@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { installSessionProvider } from './ext-provider.mjs';
 import { initRepo } from './git-repo.mjs';
 import { scorerOf } from '../monitor/scorer-file.mts';
 import { condense, score, scoreReport } from '../monitor/score.mts';
@@ -203,9 +204,18 @@ test('scoring batch checks every judge agent: the user config and each repositor
   assert.deepEqual(graded(score({ env: m.env, agent: 'claude', since: SINCE, judge: answer, now, log: () => {} })), [['job-a', 'verbosity', 'concise']]);
 });
 
-test('a Colab judge grades every due prompt of a scoring pass in one batch, and a prompt it gave no answer stays ungraded', () => {
-  const COLAB = { agent: 'opencode', model: 'colab/Qwen/Qwen3.6-27B-FP8' };
-  const m = machine({ models: { judge: [COLAB] }, features: { judge: true }, scoring: { sample: 100, scorers: ['verbosity'] } }, [ended('job-a', ['s-clean']), ended('job-b', ['s-clean'])]);
+test('a judge list of skipped candidates alone leaves the scoring without a judge, on no default one', () => {
+  const m = machine({ models: { judge: [{ agent: 'opencode', model: 'colab/Qwen/Qwen3.6-27B-FP8' }] }, features: { judge: true } }, []);
+  assert.deepEqual(judges(m.env), []);
+});
+
+test('a batch provider\'s judge grades every due prompt of a scoring pass in one batch, and a prompt it gave no answer stays ungraded', (t) => {
+  const before = process.env.XDG_STATE_HOME;
+  t.after(() => { if (before === undefined) delete process.env.XDG_STATE_HOME; else process.env.XDG_STATE_HOME = before; });
+  process.env.XDG_STATE_HOME = mkdtempSync(join(tmpdir(), 'score-ext-'));
+  installSessionProvider('', { id: 'gpu', provider: 'run', capability: 'batch' });
+  const BATCH = { agent: 'opencode', model: 'gpu/run/Qwen/Qwen3.6-27B-FP8' };
+  const m = machine({ models: { judge: [BATCH] }, features: { judge: true }, scoring: { sample: 100, scorers: ['verbosity'] } }, [ended('job-a', ['s-clean']), ended('job-b', ['s-clean'])]);
   const batches = [];
   const batch = (c, prompts) => {
     batches.push([c, prompts.length]);
@@ -213,9 +223,9 @@ test('a Colab judge grades every due prompt of a scoring pass in one batch, and 
   };
   const logged = [];
   const rows = score({ env: m.env, since: SINCE, judge: () => assert.fail('no single judge call'), batch, now, log: (l) => logged.push(l) });
-  assert.deepEqual(batches, [[COLAB, 2]]);
+  assert.deepEqual(batches, [[BATCH, 2]]);
   assert.deepEqual(rows.map((r) => [r.job, r.scorer, r.label, r.judge, r.tokens]), [
-    ['job-a', 'verbosity', 'concise', COLAB, { input: 7, output: 3, cacheWrite: 0 }],
+    ['job-a', 'verbosity', 'concise', BATCH, { input: 7, output: 3, cacheWrite: 0 }],
   ]);
   assert.deepEqual(logged, ['job-b: verbosity not graded: the batch gave no answer']);
 });

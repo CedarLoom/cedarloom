@@ -1118,9 +1118,9 @@ test('bench run picks', () => {
   assert.deepEqual(withPicks(suite, { configs: ['claude:opus:max', 'claude:opus:max', 'claude:sonnet'] }, grades).configurations, [{ agent: 'claude', model: 'opus', effort: 'max', variant: 'full' }, { agent: 'claude', model: 'sonnet', variant: 'full' }]);
   assert.deepEqual(withPicks(suite, { grade: 'fast' }, grades).configurations, [{ agent: 'claude', model: 'haiku', effort: 'medium', variant: 'full' }]);
   // OpenCode's grade runs the first open model of its row a route takes, as its routed model; none routed refuses.
-  const open = { ...suite, configurations: [{ agent: 'opencode', model: 'colab/a/old', variant: 'full' }] };
+  const open = { ...suite, configurations: [{ agent: 'opencode', model: 'gpu/a/old', variant: 'full' }] };
   const opencode = { opencode: { fast: [{ model: 'org/one' }, { model: 'org/two' }] } };
-  assert.deepEqual(withPicks(open, { grade: 'fast' }, opencode, () => ({ 'org/one': null, 'org/two': 'colab/org/two' })).configurations, [{ agent: 'opencode', model: 'colab/org/two', variant: 'full' }]);
+  assert.deepEqual(withPicks(open, { grade: 'fast' }, opencode, () => ({ 'org/one': null, 'org/two': 'gpu/org/two' })).configurations, [{ agent: 'opencode', model: 'gpu/org/two', variant: 'full' }]);
   assert.throws(() => withPicks(open, { grade: 'fast' }, opencode, () => ({ 'org/one': null, 'org/two': null })), /no fast model for opencode that a route takes/);
   assert.deepEqual(withPicks(suite, { efforts: ['xhigh'] }, grades).configurations, [{ ...CLAUDE, effort: 'xhigh' }, { ...CLAUDE, model: 'sonnet', effort: 'xhigh' }]);
   const gemini = { agent: 'antigravity', model: 'gemini-4-neon-high', variant: 'full' };

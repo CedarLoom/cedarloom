@@ -421,7 +421,7 @@ test('config: merge is on only where the owner turns it on and no layer turns it
   // Extension session provider approval is checked where the provider runs, not during config load.
   assert.equal(resolveConfig(setup({ user: { session: 'cloud-ext/sandbox' } })).session, 'cloud-ext/sandbox');
   assert.equal(resolveConfig(setup({ user: { session: 'orca' } })).session, 'orca');
-  for (const badSession of ['colab', join(tmpdir(), 'no-such-provider.mts'), '/opt/my-provider.mts', 'con/sandbox', 'a/b', 'cloud-ext/a/b', 'Cloud-Ext/p']) {
+  for (const badSession of ['nosuch', join(tmpdir(), 'no-such-provider.mts'), '/opt/my-provider.mts', 'con/sandbox', 'a/b', 'cloud-ext/a/b', 'Cloud-Ext/p']) {
     assert.throws(() => resolveConfig(setup({ user: { session: badSession } })), /session: must be one of plain, terminal, orca or <extension id>\/<provider>/, badSession);
   }
   assert.throws(() => resolveConfig(setup({ user: { sandbox: 'srt', session: 'cloud-ext/sandbox' } })), /sandbox: srt runs the plain session provider's workers only, and session is cloud-ext\/sandbox/);
@@ -1033,10 +1033,41 @@ test('config: notify.ntfy and notify.heartbeat are https URLs and containerEngin
   ]) assert.throws(() => resolveConfig({ ...setup(files), repo: 'owner/repo' }), message);
 });
 
-test('config: modelServers maps an OpenCode provider id other than colab to an extension\'s model server, in the user config only', () => {
+test('config: a colab/ candidate no extension serves is skipped in every model list, the next one takes its place, and one notice names each', () => {
+  const COLAB = candidate('opencode', 'colab/Qwen/Qwen3.8-27B-FP8'), SONNET = candidate('claude', 'sonnet', 'medium'), OPUS = candidate('claude', 'opus', 'high');
+  const user = {
+    models: { judge: [COLAB, SONNET], build: { routine: [COLAB, SONNET], critical: [OPUS] }, review: [[COLAB, OPUS]], fableFallback: COLAB },
+    flow: { triggers: { maintain: { enabled: true, models: [COLAB, SONNET] } } },
+    repos: { 'owner/repo': { models: { light: [COLAB, SONNET] } }, 'owner/other': { models: { judge: [COLAB, SONNET] } } },
+  };
+  const read = (doc) => { const at = setup({ user: doc }); return { result: resolveConfig({ ...at, repo: 'owner/repo' }), file: join(at.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json') }; };
+  const { result: { models, flow, errors, skipped }, file } = read(user);
+  assert.deepEqual([models.judge.candidates, models.levels.build.routine.candidates, models.light.candidates, flow.triggers.maintain.models], [[SONNET], [SONNET], [SONNET], [SONNET]]);
+  assert.deepEqual([models.review[0].candidates.map((c) => c.model), models.fableFallback, flow.triggers.maintain.enabled, errors], [['opus'], 'wait', true, []]);
+  assert.equal(skipped.length, 1);
+  assert.ok(skipped[0].startsWith(`${file}: models.judge[0], models.build.routine[0], models.review[0][0], models.fableFallback, flow.triggers.maintain.models[0], `), skipped[0]);
+  for (const key of ['repos["owner/repo"].models.light[0]', 'repos["owner/other"].models.judge[0]']) assert.ok(skipped[0].includes(key), key);
+  // An extension's model server under the id keeps them, and so does an extension's batch provider, whose model has four parts.
+  const served = read({ ...user, modelServers: { colab: 'colab-ext/vllm' } }).result;
+  assert.deepEqual([served.models.levels.build.routine.candidates, served.skipped], [[COLAB, SONNET], []]);
+  const batch = candidate('opencode', 'colab/run/Qwen/Qwen3.8-27B-FP8');
+  assert.deepEqual(read({ models: { judge: [batch] } }).result.models.judge.candidates, [batch]);
+});
+
+test('config: a model list of skipped candidates alone is an error of its own work, on no default model, and the rest of the config holds', () => {
+  const COLAB = candidate('opencode', 'colab/Qwen/Qwen3.8-27B-FP8');
+  const at = setup({ user: { maxNeedsOwner: 3, models: { judge: [COLAB], build: { routine: [COLAB] } }, flow: { triggers: { maintain: { enabled: true, models: [COLAB] } } } } });
+  const file = join(at.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json');
+  const { models, flow, errors, maxNeedsOwner } = resolveConfig({ ...at, repo: 'owner/repo' });
+  assert.deepEqual([models.judge.candidates, models.levels.build.routine.candidates, flow.triggers.maintain.enabled], [[], [], false]);
+  assert.deepEqual([models.levels.build.elevated.candidates.length > 0, maxNeedsOwner], [true, 3]);
+  assert.deepEqual(errors.map((e) => e.slice(0, e.indexOf(': every candidate is skipped'))), [`${file}: models.build.routine`, `${file}: models.judge`, `${file}: flow.triggers.maintain.models`]);
+});
+
+test('config: modelServers maps an OpenCode provider id to an extension\'s model server, in the user config only', () => {
   assert.deepEqual(resolveConfig({ ...setup({ user: { modelServers: { gpu: 'gpu-ext/vllm' } } }), repo: 'owner/repo' }).modelServers, { gpu: 'gpu-ext/vllm' });
   for (const [files, message] of [
-    [{ user: { modelServers: { colab: 'colab/colab' } } }, /modelServers: "?colab"? is no OpenCode provider id, or names colab/],
+    [{ user: { modelServers: { 'GPU 1': 'gpu-ext/vllm' } } }, /modelServers: .*GPU 1.* is no OpenCode provider id/],
     [{ user: { modelServers: { gpu: 'gpu-ext/vllm/x' } } }, /modelServers\.gpu: must be a model server of an approved extension/],
     [{ user: { modelServers: ['gpu-ext/vllm'] } }, /modelServers: must map an OpenCode provider id/],
     [{ project: { modelServers: { gpu: 'gpu-ext/vllm' } } }, /cedarloom\.json: modelServers: user-only/],

@@ -14,7 +14,7 @@ import { parseExtensionProvider } from './manifest.mts';
 import { escapeLines, runExtensionProvider, stopExtensionRuns } from './run.mts';
 
 const USAGE = 'usage: node batch.mts run <extension id>/<provider> (JSON on stdin)';
-// A batch runs every prompt of a judge pass: it ends within BATCH_MS, as the colab batch does, and prints at most OUTPUT_BYTES.
+// A batch runs every prompt of a judge pass: it ends within BATCH_MS and prints at most OUTPUT_BYTES.
 export const BATCH_MS = 180 * 60_000;
 const OUTPUT_BYTES = 64 << 20;
 
