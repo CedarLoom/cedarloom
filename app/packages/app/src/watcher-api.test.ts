@@ -288,6 +288,8 @@ describe('a command output of another shape', () => {
       command,
       program: 'cedarloom',
       field: '$.repo',
+      expected: 'string',
+      received: 'missing',
       version: '0.9.0',
       app: '0.9.0',
     };
@@ -1324,6 +1326,8 @@ describe('the mishaps route', () => {
           command: 'cedarloom mishaps --json',
           program: 'cedarloom',
           field: '$.schema_version',
+          expected: '1',
+          received: 'number',
           version: '0.9.0',
           app: '0.9.0',
         },

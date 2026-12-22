@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { type AttentionReads, attentionItems, TaskRecords, uptimeOf, usageMeters } from '@cedarloom/core';
+import { type AttentionReads, attentionItems, issueUrl, TaskRecords, uptimeOf, usageMeters } from '@cedarloom/core';
 import { describe, expect, it } from 'vitest';
 import { agentRoleSet, agentSetup, configCompare } from './settings.ts';
 import { benchAdd, benchCandidate, benchSuites } from './bench.ts';
@@ -30,6 +30,7 @@ import {
   watcherRuns,
   watcherState,
 } from './watcher-control.ts';
+import { flowList } from './flows.ts';
 import { costReport, flow, report } from './reports.ts';
 import {
   extensionApprove,
@@ -564,9 +565,52 @@ describe('a document of another shape', () => {
       command: 'cedarloom config compare',
       program: 'cedarloom',
       field: '$.rows.0.key',
+      expected: 'string',
+      received: 'missing',
       version: '0.48.0',
     };
     expect(await configCompare(exec)).toEqual({ ok: false, refusal: { code: 'command.shape', params } });
+  });
+
+  it('links an issue that names the command, field, types and versions, and no value of the command line or its output', async () => {
+    const line = 'cedarloom measures --json --since 30d --by week --repo acme/hidden';
+    const { exec } = fake({
+      [line]: printed('[{"tokensPerMerge": 1, "tokensPerMergeByAgent": {"acme/hidden": "/Users/octocat/hidden"}}]'),
+      'cedarloom measures --json --since 30d --rows': printed('[]'),
+      'cedarloom tasks --json': printed('[]'),
+      'cedarloom capabilities --json': printed('{"version": "0.48.0"}'),
+    });
+    const read = await costReport(exec, { since: '30d', by: 'week' }, { repos: ['acme/hidden'], owners: [] });
+    const params = read.ok ? {} : read.refusal.params;
+    const url = issueUrl({ app: '0.48.0', cli: '0.48.0', os: 'macOS' }, { params, page: '/tasks/$taskId' });
+    const command = 'cedarloom measures --json --since --by --repo';
+    expect(Object.fromEntries(new URL(url).searchParams)).toEqual({
+      template: 'bug.yml',
+      title: `fix(app): the app cannot read $.0.tokensPerMergeByAgent.* of ${command}`,
+      plain: `The app shows an error in place of data, since it cannot read what \`${command}\` printed.`,
+      steps: `1. Open the page \`/tasks/$taskId\` of the app, which runs \`${command}\`.`,
+      expected: '`$.0.tokensPerMergeByAgent.*`: number',
+      actual: '`$.0.tokensPerMergeByAgent.*`: string',
+      done: `- The app reads \`$.0.tokensPerMergeByAgent.*\` of \`${command}\`. Check: open \`/tasks/$taskId\` in the app`,
+      version: '0.48.0',
+      environment: '- App: 0.48.0\n- CedarLoom: 0.48.0\n- OS: macOS',
+    });
+    expect(url).not.toMatch(/hidden|octocat|Users/);
+  });
+});
+
+describe('a union no shape of which fits', () => {
+  it('says what each shape misses first', async () => {
+    const { exec } = fake({
+      'cedarloom flow list --json': printed('{"templates": [{"id": "hidden"}]}'),
+      'cedarloom capabilities --json': printed('{"version": "0.48.0"}'),
+    });
+    const read = await flowList(exec);
+    expect(!read.ok && read.refusal.params).toMatchObject({
+      field: '$.templates.0',
+      expected: 'name string or layer builtin | user | project',
+      received: 'object',
+    });
   });
 });
 

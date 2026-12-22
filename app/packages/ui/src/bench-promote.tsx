@@ -1,7 +1,7 @@
 import { Box, Button, Paper, Stack, Table, Text } from '@mantine/core';
 import { useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useState } from 'react';
-import { SentAnswer, useSent } from './action.tsx';
+import { SentAnswer } from './action.tsx';
 import type { Api } from './api.ts';
 import { Choice } from './choice.tsx';
 import { ConfirmBox } from './confirm-box.tsx';
@@ -12,6 +12,7 @@ import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
 import { Section } from './section.tsx';
 import { numberText, percentText, tokensText } from './task-format.ts';
+import { accepted, useRequest } from './request.ts';
 
 type Promote = components['schemas']['BenchPromote'];
 type Class = Promote['classes'][number];
@@ -155,23 +156,23 @@ const ClassEntry = ({
 // The comparison of a suite: per risk class the table, the pick and the suggested change.
 const Comparison = ({ client, repo, suite }: { client: Api; repo: string; suite: string }): ReactNode => {
   const queries = useQueryClient();
-  const { sent, send } = useSent();
+  // Apply sends the changes it showed, which the server sets only while bench promote still suggests them.
+  const applying = useRequest(
+    async ({ risk, changes }: Pick<Class, 'changes'> & { risk: Exclude<Class['risk'], 'unknown'> }) => {
+      const body = { repo, suite, risk, changes: changes.map(({ key, value }) => ({ key, value })) };
+      accepted(await client.POST('/api/bench/promote', { body }));
+      return text('ui.bench.promote.applied', { risk: text('ui.bench.promote.risk', { risk }) });
+    },
+  );
   const read = useAnswer(
     ['bench-promote', repo, suite],
     () => client.GET('/api/bench/promote', { params: { query: { repo, suite } } }),
     EVERY_MS,
   );
   // A set change leaves its class without a suggestion, so the answer shows here and not under the class.
-  // Apply sends the changes it showed, which the server sets only while bench promote still suggests them.
   const apply = async ({ risk, changes }: Class): Promise<boolean> => {
     if (risk === 'unknown') return false;
-    const done = await send(
-      () =>
-        client.POST('/api/bench/promote', {
-          body: { repo, suite, risk, changes: changes.map(({ key, value }) => ({ key, value })) },
-        }),
-      () => text('ui.bench.promote.applied', { risk: text('ui.bench.promote.risk', { risk }) }),
-    );
+    const done = await applying.send({ risk, changes });
     await queries.invalidateQueries({ queryKey: ['bench-promote', repo, suite], exact: true });
     return done;
   };
@@ -185,9 +186,9 @@ const Comparison = ({ client, repo, suite }: { client: Api; repo: string; suite:
             <Text size="sm" c="dimmed">
               {text('ui.bench.promote.about', { margin: percentText(margin) })}
             </Text>
-            <SentAnswer sent={sent} />
+            <SentAnswer shown={applying.data} failed={applying.error} />
             {classes.map((entry) => (
-              <ClassEntry key={entry.risk} entry={entry} sending={sent === 'sending'} apply={apply} />
+              <ClassEntry key={entry.risk} entry={entry} sending={applying.sending} apply={apply} />
             ))}
           </Stack>
         )

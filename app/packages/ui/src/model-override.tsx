@@ -4,6 +4,7 @@ import { type ReactNode, useRef, useState } from 'react';
 import type { Api } from './api.ts';
 import { dataOf, Failed, failureOf, received, refusalText, useAnswer } from './load.tsx';
 import { text } from './message.ts';
+import { Refused, useRequest } from './request.ts';
 import type { components } from './openapi.d.ts';
 import {
   type Efforts,
@@ -69,37 +70,27 @@ const OverrideLine = ({
     <Failed message={read.failure} focus={false} />
   );
 
-// Sends texts as issue's override (none clears it); the overrides are read again after it.
+// Sends texts as issue's override (none clears it); the overrides are read again after it. `taken` gets the override's
+// timestamp after an edit the watcher took ('none' once cleared).
 const useModelSend = (client: Api, issue: string) => {
   const queries = useQueryClient();
-  const [sending, setSending] = useState(false);
-  const [failed, setFailed] = useState<string | null>(null);
-  // The override's timestamp after the edit ('none' once cleared), or null where the watcher refused it.
-  const send = async (texts: string[], expect: string): Promise<string | null> => {
-    setSending(true);
-    setFailed(null);
-    try {
+  const request = useRequest(
+    async ({ texts, expect, taken }: { texts: string[]; expect: string; taken: (now: string) => void }) => {
       const answer = await client.POST('/api/models', { body: { issue, texts, expect } });
       const { data, error } = answer;
       if (data === undefined) {
         // A refusal may be that the override changed since it was read: it is read again.
         void queries.invalidateQueries({ queryKey: ['models'] });
-        setFailed(refusalText(error));
-        return null;
+        throw new Refused(refusalText(error));
       }
       // The answer is the overrides after the edit: kept as read, so a failed read after it does not bring the ones before it back.
       queries.setQueryData(['models'], received(answer));
       // A read that started before the edit would answer with the overrides before it: it is cancelled and read again.
       await queries.invalidateQueries({ queryKey: ['models'] });
-      return overrideOf({ overrides: data, failure: null }, issue)?.at ?? 'none';
-    } catch (error) {
-      setFailed(text('ui.unreachable'));
-      throw error;
-    } finally {
-      setSending(false);
-    }
-  };
-  return { sending, failed, send };
+      taken(overrideOf({ overrides: data, failure: null }, issue)?.at ?? 'none');
+    },
+  );
+  return { sending: request.sending, failed: request.error, send: request.send };
 };
 
 type Kind = 'vendor' | 'model' | 'effort';
@@ -456,8 +447,10 @@ const useScopeSend = ({
     // The scope's draft goes once the edit is taken, unless it was edited meanwhile; a refused edit keeps it.
     const draft = picked[scope];
     const sentAt = draft?.at ?? at;
-    void send([...textsOf(scope, picks), ...keptTexts(stored, scope, scopes)], sentAt).then((now) => {
-      if (now !== null) setPicked((drafts) => rebased(drafts, { scope, draft, from: sentAt, to: now }));
+    void send({
+      texts: [...textsOf(scope, picks), ...keptTexts(stored, scope, scopes)],
+      expect: sentAt,
+      taken: (now) => setPicked((drafts) => rebased(drafts, { scope, draft, from: sentAt, to: now })),
     });
   };
   return { sending, failed, sendScope };

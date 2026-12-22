@@ -3,11 +3,11 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { delimiter, join, resolve } from 'node:path';
+import { basename, delimiter, join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { jobContainers, removeContainers } from '../providers/session/containers.mts';
 import { hookFreeGit } from '../core/git.mts';
-import { cleanAgentWorktrees, cleanBranches, cleanUnlisted, heldPaths, jobsAt, pruneDependencies, retain, retire, salvageDue, staleContainers, sweepSessions } from '../watcher/cleanup.mts';
+import { cleanAgentWorktrees, cleanBranches, cleanUnlisted, heldPaths, jobsAt, mergedLookup, pruneDependencies, retain, retire, salvageDue, staleContainers, sweepCompileCache, sweepSessions } from '../watcher/cleanup.mts';
 import { readLog, rotate } from '../shared/log.mts';
 import { decide, salvage } from '../providers/session/salvage.mts';
 import { clonedRepo, gitAt, initRepo, plainJob } from './git-repo.mjs';
@@ -58,6 +58,51 @@ test('watcher cleanup: deletes a branch only when its tip is in a merged head an
   assert.deepEqual(result.deleted.sort(), ['behind', 'squashed']);
   assert.deepEqual(result.kept.map((k) => k.branch).sort(), ['develop', 'extra', 'held', 'unknown']);
   assert.deepEqual(git('for-each-ref', '--format=%(refname:lstrip=2)', 'refs/heads').toString().trim().split('\n').sort(), ['behind-head', 'develop', 'extra', 'held', 'main', 'open', 'unknown']);
+});
+
+test('watcher cleanup: reads the merged pull requests once, keeps a branch the read does not cover and deletes nothing when it fails', () => {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'watcher-merged-')));
+  const git = initRepo(dir);
+  let reads = 0;
+  // The only other branch is in a worktree, so it cannot go.
+  git('worktree', 'add', '-q', '-b', 'held', join(dir, '..', `${basename(dir)}-held`));
+  cleanBranches(hookFreeGit(dir), 'main', mergedLookup(() => { reads++; return []; }));
+  assert.equal(reads, 0);
+  for (const name of ['one', 'two', 'older']) git('branch', name);
+  const head = git('rev-parse', 'HEAD').toString().trim();
+  const branches = () => git('for-each-ref', '--format=%(refname:lstrip=2)', 'refs/heads').toString().trim().split('\n').sort();
+  const failed = cleanBranches(hookFreeGit(dir), 'main', mergedLookup(() => { reads++; throw new Error('rate limited'); }));
+  assert.equal(reads, 1);
+  assert.deepEqual(failed.deleted, []);
+  assert.deepEqual(failed.kept.map((k) => k.branch).sort(), ['held', 'older', 'one', 'two']);
+  assert.deepEqual(branches(), ['held', 'main', 'older', 'one', 'two']);
+  reads = 0;
+  const result = cleanBranches(hookFreeGit(dir), 'main', mergedLookup(() => { reads++; return [{ number: 1, headRefName: 'one', headRefOid: head }, { number: 2, headRefName: 'two', headRefOid: head }]; }));
+  assert.equal(reads, 1);
+  assert.deepEqual(result.deleted.sort(), ['one', 'two']);
+  assert.deepEqual(branches(), ['held', 'main', 'older']);
+});
+
+test('watcher cleanup: the compile cache goes after a plugin version change, stays without one, and no link is followed', () => {
+  const root = mkdtempSync(join(tmpdir(), 'watcher-compile-cache-'));
+  const folder = join(root, 'compile-cache'), outside = join(root, 'outside');
+  for (const path of [join(folder, 'v26'), outside]) mkdirSync(path, { recursive: true });
+  writeFileSync(join(outside, 'file'), 'x');
+  writeFileSync(join(folder, 'v26', 'code'), 'x');
+  symlinkSync(outside, join(folder, 'link'));
+  sweepCompileCache(folder, '1.0.0');
+  assert.deepEqual(readdirSync(folder), ['plugin-version']);
+  assert.equal(existsSync(join(outside, 'file')), true);
+  mkdirSync(join(folder, 'v26'));
+  sweepCompileCache(folder, '1.0.0');
+  assert.equal(existsSync(join(folder, 'v26')), true);
+  sweepCompileCache(folder, '1.1.0');
+  assert.equal(existsSync(join(folder, 'v26')), false);
+  assert.equal(sweepCompileCache(folder, '1.1.0'), false);
+  // The folder itself a link: nothing below its target goes.
+  symlinkSync(outside, join(root, 'linked'));
+  sweepCompileCache(join(root, 'linked'), '1.0.0');
+  assert.equal(existsSync(join(outside, 'file')), true);
 });
 
 test('watcher cleanup: removes a clean or ignored-only dependency agent worktree whose HEAD a merged head holds, an ignored env file keeps one, then its branch goes', () => {
