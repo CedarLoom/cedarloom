@@ -72,7 +72,12 @@ test('report: prints the scan, mishaps, tasks and held starts', () => {
   mkdirSync(watcher, { recursive: true });
   mkdirSync(join(root, 'config', 'cedarloom'), { recursive: true });
   writeFileSync(join(root, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({}));
-  writeFileSync(join(watcher, 'tasks.jsonl'), lines([failed('acme/widget', 8, '2026-11-01T10:00:00.000Z')]));
+  writeFileSync(join(watcher, 'tasks.jsonl'), lines([
+    failed('acme/widget', 8, '2026-11-01T10:00:00.000Z'),
+    // An issue that closed while it waited in the queue is no worker's task: no row.
+    { event: 'queued', at: '2026-11-01T08:00:00.000Z', repo: 'acme/widget', issue: 9, pr: null },
+    { event: 'dequeued', at: '2026-11-01T09:00:00.000Z', repo: 'acme/widget', issue: 9, pr: 19, state: 'closed' },
+  ]));
   const r = spawnSync(process.execPath, [SCRIPT, '--since', 'all'], { env: { ...process.env, CLAUDE_CONFIG_DIR: FIXTURES, CODEX_HOME: join(FIXTURES, 'codex'), HOME: root, XDG_STATE_HOME: join(root, 'state'), XDG_CONFIG_HOME: join(root, 'config') }, encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
   const data = JSON.parse(r.stdout);

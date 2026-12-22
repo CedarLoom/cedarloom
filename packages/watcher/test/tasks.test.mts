@@ -312,6 +312,24 @@ test('tasks: score leaves out waits: a task that queued a day and whose worker w
   assert.deepEqual(tasks.map((k) => score(k, medians(tasks), true)), [100, 100]);
 });
 
+test('tasks: a held issue that left the queue ends without a score, and one held again waits from then on', () => {
+  const at = (event, n, hhmm, more = {}) => ({ event, at: t(hhmm), repo: 'o/r', issue: n, pr: null, ...more });
+  const tasks = fold([
+    at('queued', 1, '08:00'), at('queued', 1, '09:00'), at('dequeued', 1, '10:00', { state: 'closed', pr: 70 }),
+    at('queued', 2, '08:00'), at('dequeued', 2, '09:00', { state: 'stopped' }),
+    at('queued', 3, '08:00'), at('dequeued', 3, '09:00', { state: 'stopped' }), at('queued', 3, '12:00'),
+    // The watcher's own follow-up on #70, which it did not build, stays a task of its own.
+    { event: 'ended', at: t('09:30'), repo: 'o/r', issue: null, pr: 70, job: 'f1', kind: 'follow-up', start: t('09:10'), outcome: null, tokens: 'unreadable' },
+  ]);
+  assert.deepEqual(tasks.map((k) => [k.issue, k.pr, k.outcome, k.end, k.phases.queued, k.jobs.length]), [
+    [1, 70, 'closed', t('10:00'), { start: t('08:00'), end: t('10:00') }, 0],
+    [2, null, 'stopped', t('09:00'), { start: t('08:00'), end: t('09:00') }, 0],
+    [3, null, null, null, { start: t('12:00'), end: null }, 0],
+    [null, 70, null, null, null, 1],
+  ]);
+  assert.deepEqual(tasks.map((k) => [score(k, new Map(), true), scoreParts(k, new Map(), true)]), Array(4).fill([null, null]));
+});
+
 test('tasks: a revert is a commit after the merge that names the merge commit, or whose subject is Revert and the merge subject, squash-merged too; the first one counts', () => {
   const closed = (pr, mergeCommit) => ({ event: 'closed', at: '2026-11-01T12:00:00.000Z', repo: 'acme/widget', issue: pr - 10, pr, state: 'merged', mergeCommit });
   const commit = (oid, at, subject, body = '') => ({ oid, at, subject, body });

@@ -12,7 +12,7 @@ import { hookSettings, resolveConfig, USAGE_REPO } from '@cedarloom/config/confi
 import { stateFolder } from '@cedarloom/shared/state';
 import { holds, readLog } from '@cedarloom/shared/log';
 import { fold, hoursToMerge, medians, read, rounds, score, shares, tokensKnown, total, type Shares } from '@cedarloom/watcher/tasks';
-import { type Tokens } from '@cedarloom/shared/task-record';
+import { endedInQueue, type Tokens } from '@cedarloom/shared/task-record';
 import { writeFileAtomic } from '@cedarloom/shared/atomic-write';
 
 const HELP = `Usage report data: the usage scan, the mishap log, the watcher's tasks and held starts as one JSON document.
@@ -89,7 +89,7 @@ const readyAt: ReadyAt = (repo, issue, merged, ms) => {
 const why = (e: unknown) => ((e as { stderr?: unknown }).stderr ? String((e as { stderr: unknown }).stderr).trim() : '').split('\n')[0] || (e instanceof Error ? e.message.split('\n')[0] : String(e));
 
 // The watcher's tasks (watcher/tasks.jsonl) that ended from the start of the period before since (an ISO time; as long as since to
-// now) to today, so a view can compare the two; with since null, all, none before. reads gets a merged issue's ready label time, once
+// now) to today, so a view can compare the two; with since null, all, none before; one that ended in the queue has no row. reads gets a merged issue's ready label time, once
 // per task; after the first failed read and past its time, the lead is null, and a warning names the unread.
 function tasks(file: string, since: string | null, hash: boolean, reads: Reads): Row[] {
   const now = new Date().toISOString();
@@ -100,7 +100,7 @@ function tasks(file: string, since: string | null, hash: boolean, reads: Reads):
   const { scores } = hookSettings().features;
   const rows = all.flatMap((t): Row[] => {
     // A clock that ran ahead can write an end after today.
-    if (!t.end || !t.outcome || t.end.slice(0, 10) > now.slice(0, 10) || t.end < from) return [];
+    if (!t.end || !t.outcome || endedInQueue(t) || t.end.slice(0, 10) > now.slice(0, 10) || t.end < from) return [];
     // In lower case, as the scan names a repository.
     const named = USAGE_REPO.test(t.repo) ? t.repo.toLowerCase() : '';
     const repo = named && hash ? hashed(named) : named;

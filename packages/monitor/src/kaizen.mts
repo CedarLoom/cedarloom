@@ -18,7 +18,7 @@ import { holds, readLog } from '@cedarloom/shared/log';
 import { builder } from '@cedarloom/config/grade';
 import { footprintThreshold } from '@cedarloom/watcher/footprint';
 import { continued, firstTry, fold, medians, read, scope, score, since, tasksFile, total } from '@cedarloom/watcher/tasks';
-import { type Task } from '@cedarloom/shared/task-record';
+import { endedInQueue, type Task } from '@cedarloom/shared/task-record';
 import { help } from '@cedarloom/shared/help';
 import { sameRepo } from '@cedarloom/shared/repository';
 
@@ -98,11 +98,11 @@ function fences(points: PointRun[], days: number, now: number, inScope: (repo: s
   return out;
 }
 
-// The measures of the tasks that ended and the jobs that ended in [from, until), and of the starts the log held then. A job counts
+// The measures of the tasks that ended, those that ended in the queue left out (endedInQueue), and the jobs that ended in [from, until), and of the starts the log held then. A job counts
 // whatever its outcome: a failed, stopped or conflict job's tokens are part of what a merged change costs.
 function measures(tasks: Task[], log: Held, points: PointRun[], from: string, until: string, footprint: number | null) {
   const inWindow = (t: string | null) => t !== null && t >= from && t < until;
-  const ended = tasks.filter((t) => t.outcome !== null && !continued(t.outcome) && inWindow(t.end));
+  const ended = tasks.filter((t) => t.outcome !== null && !continued(t.outcome) && !endedInQueue(t) && inWindow(t.end));
   const merged = ended.filter((t) => t.outcome === 'merged');
   const jobs = tasks.flatMap((t) => t.jobs).filter((j) => inWindow(j.end));
   const byAgent: Record<string, number> = {};

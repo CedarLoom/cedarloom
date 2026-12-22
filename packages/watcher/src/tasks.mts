@@ -14,7 +14,7 @@ import { QUESTION } from '@cedarloom/shared/question';
 import { REPO_NAME } from '@cedarloom/contracts/names';
 import { stateFolder } from '@cedarloom/shared/state';
 import { isLockfile } from '@cedarloom/config/verdict';
-import { KINDS, type BotThread, type Ci, type Event, type Findings, type Job, type Kind, type Outcome, type Review, type Span, type Task, type Tokens } from '@cedarloom/shared/task-record';
+import { endedInQueue, KINDS, type BotThread, type Ci, type Event, type Findings, type Job, type Kind, type Outcome, type Review, type Span, type Task, type Tokens } from '@cedarloom/shared/task-record';
 import { NOT_PASSED } from './starts/failed-runs.mts';
 import { type Text } from './records/pull-request.mts';
 
@@ -166,10 +166,11 @@ export function fixesAfter(merged: (Closed & { mergeCommit: string })[], commits
 
 type Step = Exclude<Event, { event: 'ended' }> | (Extract<Event, { event: 'ended' }> & { kind: Kind });
 // The events of each task, in the order of sorted (by time): the events of a pull request join those of the issue that an event names
-// beside it, and the runs of one job (first) the task any of them names; a job with neither is a task of its own.
+// beside it, and the runs of one job (first) the task any of them names; a job with neither is a task of its own. The pull request of a
+// dequeued event joins none: the watcher did not build it.
 export function grouped<E extends Event>(sorted: E[]): E[][] {
   const issueOf = new Map<string, number>();
-  for (const e of sorted) if (e.issue !== null && e.pr !== null) issueOf.set(`${e.repo.toLowerCase()}#${e.pr}`, e.issue);
+  for (const e of sorted) if (e.issue !== null && e.pr !== null && e.event !== 'dequeued') issueOf.set(`${e.repo.toLowerCase()}#${e.pr}`, e.issue);
   const run = (e: Event) => (e.event === 'ended' ? `${e.repo.toLowerCase()} ${e.first ?? e.job}` : '');
   const named = new Map<string, Event>();
   for (const e of sorted) if (run(e) && (e.issue !== null || e.pr !== null) && !named.has(run(e))) named.set(run(e), e);
@@ -188,7 +189,11 @@ export function grouped<E extends Event>(sorted: E[]): E[][] {
 // every key (JSON drops an undefined one).
 export function fold(events: Event[]): Task[] {
   const sorted = events.filter((e): e is Step => e.event !== 'ended' || (KINDS as readonly string[]).includes(e.kind)).toSorted((a, b) => a.at.localeCompare(b.at));
-  return grouped(sorted).map((es) => {
+  return grouped(sorted).map((all) => {
+    // An issue that left the queue and came back waits from its return on: its holds before that are over.
+    const back = all.findLastIndex((e, i) => e.event === 'dequeued' && all.slice(i + 1).some((later) => later.event !== 'dequeued'));
+    const es = all.filter((e, i) => i > back || (e.event !== 'queued' && e.event !== 'dequeued'));
+    const left = es.every((e) => e.event === 'queued' || e.event === 'dequeued') ? es.findLast((e) => e.event === 'dequeued') : undefined;
     const ended = [...new Map(es.flatMap((e) => (e.event === 'ended' ? [[e.job, e] as const] : []))).values()];
     const jobs: Job[] = ended.map((e) => ({ job: e.job, kind: e.kind, start: iso(e.start), end: e.exitAt ?? e.at, outcome: e.outcome, sessionProvider: e.sessionProvider ?? null, agent: e.agent ?? null, model: e.model ?? null, effort: e.effort ?? null, version: e.version ?? null, tokens: Array.isArray(e.tokens) ? e.tokens : null, calls: e.calls === 'unreadable' ? null : e.calls ?? null, reason: e.reason ?? null, waits: e.waits ?? null, ownerWaits: e.ownerWaits ?? [], roundGate: e.roundGate ?? null }));
     const closed = es.findLast((e) => e.event === 'closed');
@@ -201,7 +206,7 @@ export function fold(events: Event[]): Task[] {
     const claim = es.findLast((e) => e.event === 'claimed')?.at;
     const after = jobs.filter((j) => (!closed || j.start > closed.at) && (!claim || j.start >= claim));
     const retried = closed !== undefined && (after.length > 0 || es.some((e) => e.event === 'claimed' && e.at > closed.at));
-    const outcome = closed && !retried ? closed.state : after.at(-1)?.outcome ?? null;
+    const outcome = left ? left.state : closed && !retried ? closed.state : after.at(-1)?.outcome ?? null;
     const ci = closed?.ci ?? [];
     const fix = jobs.flatMap((j) => (j.kind === 'follow-up' || j.kind === 'conflict' ? [{ start: j.start, end: j.end, kind: j.kind }] : []));
     const review = closed?.reviews ?? [];
@@ -215,13 +220,13 @@ export function fold(events: Event[]): Task[] {
       pr: es.findLast((e) => e.pr !== null)?.pr ?? null,
       outcome,
       start: first([...es.map((e) => e.at), ...jobs.map((j) => j.start), closed?.pushed])!,
-      end: outcome === null ? null : closed && !retried ? closed.at : after.map((j) => j.end).sort().at(-1) ?? null,
+      end: outcome === null ? null : left ? left.at : closed && !retried ? closed.at : after.map((j) => j.end).sort().at(-1) ?? null,
       reverted,
       fixedAfter: within('fixed-after', FIX_DAYS),
       // Each merged pull request's, the last closed event that recorded bots: a reopened issue's task can hold several, and an unread retry keeps the earlier sample.
       bots: [...new Map(es.flatMap((e) => (e.event === 'closed' && e.state === 'merged' && e.bots !== undefined ? [[e.pr, e.bots] as const] : []))).values()].flat(),
       phases: {
-        queued: queuedAt ? { start: queuedAt, end: first([claimedAt, build?.start]) } : null,
+        queued: queuedAt ? { start: queuedAt, end: first([claimedAt, build?.start, es.find((e) => e.event === 'dequeued')?.at]) } : null,
         claimed: claimedAt ? { start: claimedAt, end: closed?.pushed ?? build?.end ?? null } : null,
         build,
         push: closed ? { start: closed.pushed, end: closed.opened } : null,
@@ -255,7 +260,7 @@ export function rows<T>(file: string): Partial<T>[] {
 
 // The events of file; a line that is no event (a write a crash cut off) is skipped.
 export const read = (file: string): Event[] =>
-  rows<Event>(file).filter((e): e is Event => typeof e.at === 'string' && !Number.isNaN(Date.parse(e.at)) && typeof e.repo === 'string' && ['queued', 'claimed', 'ended', 'closed', 'reverted', 'fixed-after'].includes(String(e.event)));
+  rows<Event>(file).filter((e): e is Event => typeof e.at === 'string' && !Number.isNaN(Date.parse(e.at)) && typeof e.repo === 'string' && ['queued', 'claimed', 'ended', 'closed', 'reverted', 'fixed-after', 'dequeued'].includes(String(e.event)));
 
 // The watcher's tasks.jsonl, as the watcher finds its state folder.
 export function tasksFile() {
@@ -393,10 +398,10 @@ function rawScoreParts(t: Task, kinds: Map<Kind, number>, scores: boolean): RawP
   ];
 }
 
-// The score breakdown of a finished task, null for a running one: each part of docs/monitor.md#task-scores with its scaled points
+// The score breakdown of a finished task, null for a running one and one that ended in the queue (endedInQueue): each part of docs/monitor.md#task-scores with its scaled points
 // and maxPoints out of 100 (omitted parts get points null and maxPoints 0), structured values and deduction or omission reason.
 export function scoreParts(t: Task, kinds: Map<Kind, number>, scores: boolean): ScorePart[] | null {
-  if (t.outcome === null) return null;
+  if (t.outcome === null || endedInQueue(t)) return null;
   const parts = rawScoreParts(t, kinds, scores);
   const activeWeight = parts.reduce((s, p) => s + (p.ratio === null ? 0 : p.weight), 0);
   return parts.map(({ name, weight, ratio, values, reason }) => ({
@@ -409,11 +414,11 @@ export function scoreParts(t: Task, kinds: Map<Kind, number>, scores: boolean): 
   }));
 }
 
-// The score of a finished task from 0 to 100, null for a running one, by the weights of docs/monitor.md#task-scores: each component
+// The score of a finished task from 0 to 100, null for a running one and one that ended in the queue (endedInQueue), by the weights of docs/monitor.md#task-scores: each component
 // earns its weight times a part from 0 to 1, and one the record holds no data for is left out, the rest scaled to 100. kinds: the
 // median tokens per job kind (medians()); scores: features.scores, without which the efficiency part is left out.
 export function score(t: Task, kinds: Map<Kind, number>, scores: boolean): number | null {
-  if (t.outcome === null) return null;
+  if (t.outcome === null || endedInQueue(t)) return null;
   const known = rawScoreParts(t, kinds, scores).filter((p): p is RawPart & { ratio: number } => p.ratio !== null);
   return Math.round((100 * known.reduce((s, p) => s + p.weight * p.ratio, 0)) / known.reduce((s, p) => s + p.weight, 0));
 }
