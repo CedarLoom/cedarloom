@@ -10,7 +10,7 @@ import { hosted } from '@cedarloom/providers/registry';
 import { azureLinks, azureRepository } from '../src/repository.mts';
 import { ownChecks } from '@cedarloom/config/merge';
 // A branch without rules, as branchRules reads it.
-const NO_RULES = { signedCommits: false, linearHistory: false, mergeMethods: null, requiredChecks: [], approvals: 0, codeOwners: false, lastPushApproval: false, resolvedThreads: false, requiredReviewers: [], commitPattern: [], branchPattern: [], pathLimits: { paths: [], extensions: [], maxPathLength: null, maxFileSize: null }, queue: null, noDeletion: false, noForcePush: false, bypassed: [], other: [], unread: [], bound: [] };
+const NO_RULES = { signedCommits: false, linearHistory: false, mergeMethods: null, requiredChecks: [], upToDate: false, approvals: 0, codeOwners: false, lastPushApproval: false, resolvedThreads: false, requiredReviewers: [], commitPattern: [], branchPattern: [], pathLimits: { paths: [], extensions: [], maxPathLength: null, maxFileSize: null }, queue: null, noDeletion: false, noForcePush: false, bypassed: [], other: [], unread: [], bound: [] };
 
 const FIXTURES = fileURLToPath(new URL('./fixtures/azure/', import.meta.url));
 const THREADS_SCRIPT = fileURLToPath(new URL('../../../plugins/cedarloom/skills/workflow/scripts/threads.mts', import.meta.url));

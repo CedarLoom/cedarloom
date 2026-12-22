@@ -334,7 +334,7 @@ export function withoutBots(checks: Check[], bots: () => string[], authored: () 
 // GitHub's merge state lets a merge through: CLEAN, or UNSTABLE where only review bots' checks (bots) are not green.
 export const mergeable = (state: string, bots: string[]) => state === 'CLEAN' || (state === 'UNSTABLE' && bots.length > 0);
 // decide's rules, before an approved head's label (decide).
-function decided(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boolean; texts: Text[]; trust: Trust; headDate: string; sessionEnd: string | null; running: boolean; waiting: boolean; needsOwner: NeedsOwner; labels: Labels; resume: boolean; merge: boolean; paused: boolean; defaultBranch: string; defaultHead: DefaultHead | null; redFixes: string[]; redHeads: () => string[]; contains: (pr: Pr) => boolean; adoptedRed?: number | null | undefined; self: string; appBot?: string | null; codeOwners: string[]; capRaised?: boolean; redo?: string | undefined; needsHuman?: NeedsHuman; release?: Release; now?: number; fixBots: () => boolean; followUps: number; taken?: { from: string; to: string }; restarts?: Restart[] | null; noTries?: string[] | null; review?: () => { standing: Standing; fixRounds: number } | null; approved?: (head: string) => boolean; authored?: () => Check[]; requiredChecks?: () => string[] }): Decision {
+function decided(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boolean; texts: Text[]; trust: Trust; headDate: string; sessionEnd: string | null; running: boolean; waiting: boolean; needsOwner: NeedsOwner; labels: Labels; resume: boolean; merge: boolean; paused: boolean; defaultBranch: string; defaultHead: DefaultHead | null; redFixes: string[]; redHeads: () => string[]; contains: (pr: Pr) => boolean; adoptedRed?: number | null | undefined; self: string; appBot?: string | null; codeOwners: string[]; capRaised?: boolean; redo?: string | undefined; needsHuman?: NeedsHuman; release?: Release; now?: number; fixBots: () => boolean; followUps: number; taken?: { from: string; to: string }; restarts?: Restart[] | null; noTries?: string[] | null; review?: () => { standing: Standing; fixRounds: number } | null; approved?: (head: string) => boolean; authored?: () => Check[]; requiredChecks?: () => string[]; queueFailed?: string[] }): Decision {
   const skipped = held(pr, c.running, c.waiting, c.resume, [c.self, ...(c.appBot ? [c.appBot] : []), ...c.trust.trustedAuthors, ...c.codeOwners], c.labels, c.release);
   if (skipped) return { action: 'skip', reason: skipped };
   // A review bot's text and threads count only where follow-ups fix its findings (fixBots), asked only once one would count. Where
@@ -445,13 +445,15 @@ function decided(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boolean; 
   const checks = checkStates(unbotted.checks);
   // A cancelled check has nothing to fix, but the watcher reruns its run once (infrastructure).
   // Sorted, so a count comment names the same checks in the same order on every head.
-  const failed = checks.filter((x) => x.state === 'red' && (FAILED.includes(x.conclusion) || x.conclusion === 'CANCELLED')).map((x) => x.name).sort();
+  // The checks that failed on its own change in its base's merge queue (queueFailed) count as red checks of a head whose own are green.
+  const failed = c.queueFailed ?? checks.filter((x) => x.state === 'red' && (FAILED.includes(x.conclusion) || x.conclusion === 'CANCELLED')).map((x) => x.name).sort();
+  const ciRed = `CI red${c.queueFailed ? ' in the merge queue' : ''}: ${failed.join(', ')}`;
   const conflict = pr.mergeable === 'CONFLICTING' && own ? [`a merge conflict with ${pr.baseRefName}`] : [];
   // GitHub blocks the merge of an unsigned commit, so only a blocked pull request reads the rules and commits (to save API calls).
   const unsigned = pr.mergeStateStatus === 'BLOCKED' && c.unsigned();
   const reasons = [
     ...(raised ? [RAISED] : []),
-    ...(failed.length ? [`CI red: ${failed.join(', ')}`] : []),
+    ...(failed.length ? [ciRed] : []),
     ...(unsigned ? [UNSIGNED] : []),
     ...(pr.mergeable === 'CONFLICTING' ? [`a merge conflict with ${pr.baseRefName}`] : []),
     ...(answer.length ? ['a reply to its question'] : asked.length ? [`${asked.length} trusted review text(s) asking for changes`] : []),
@@ -492,10 +494,9 @@ function decided(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boolean; 
       // shortcut: only a cancelled check counts as outside the code, so the caller can rerun it; a lost runner's failure counts as the
       // same failure. Pass the head's runs to decide once that sends too many pull requests to the owner.
       const cancelled = checks.some((x) => x.state === 'red' && x.conclusion === 'CANCELLED');
-      const ci = `CI red: ${failed.join(', ')}`;
       const same = (t: Text | undefined) => {
         const since = t?.body.match(STARTED)?.[2];
-        return since === ci || since?.startsWith(`${ci}; `);
+        return since === ciRed || since?.startsWith(`${ciRed}; `);
       };
       const stuck = head === pr.headRefOid ? `a follow-up left the head at ${head}`
         : head && failed.length && !merged && !cancelled && same(last) && same(counts.at(-2)) ? 'the same checks failed after two follow-ups in a row' : null;
@@ -546,8 +547,10 @@ function decided(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boolean; 
   // Green (or no checks) and blocked with no review missing: unresolved review threads may be all that holds it (read only then, to
   // save API calls). A CLEAN pull request merges past open threads where GitHub does not require their resolution, so with review
   // bots its threads are read too, and only a review bot's count there.
+  // BEHIND: only an up-to-date branch is missing, which the merge step makes, or leaves to the merge queue.
+  const behind = pr.mergeStateStatus === 'BEHIND';
   const blocked = pr.mergeStateStatus === 'BLOCKED' && !['REVIEW_REQUIRED', 'CHANGES_REQUESTED'].includes(pr.reviewDecision);
-  const read = !unready.length && (blocked || (mergeable(pr.mergeStateStatus, unbotted.bots) && c.trust.reviewBots.length > 0));
+  const read = !unready.length && (blocked || ((mergeable(pr.mergeStateStatus, unbotted.bots) || behind) && c.trust.reviewBots.length > 0));
   let all: Thread[] | undefined;
   const allThreads = () => (all ??= c.threads());
   // The label the watcher set for the review threads left at a head goes once none is open, the checks are green, the head moved and
@@ -586,8 +589,8 @@ function decided(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boolean; 
   if (!c.merge) return { action: 'wait', reason: 'merge is off' };
   if (c.paused) return { action: 'wait', reason: `${PAUSED}, no merge` };
   if (unready.length) return { action: 'wait', reason: `checks not green: ${unready.join(', ')}` };
-  // CLEAN: GitHub's own gate (required checks, reviews, an up-to-date base) passes too; UNSTABLE, where only review bots' checks are not green.
-  if (!mergeable(pr.mergeStateStatus, unbotted.bots)) {
+  // CLEAN: GitHub's own gate (required checks, reviews) passes too; UNSTABLE, where only review bots' checks are not green.
+  if (!behind && !mergeable(pr.mergeStateStatus, unbotted.bots)) {
     // GitHub's own required checks stay: a review bot's that it requires is named, as CedarLoom never waits on it.
     const required = unbotted.bots.length && c.requiredChecks ? c.requiredChecks().filter((n) => unbotted.bots.includes(n)) : [];
     return { action: 'wait', reason: `merge state ${pr.mergeStateStatus}${required.length ? `: the base branch requires the review bot check(s) ${required.join(', ')}, which CedarLoom does not wait on; take them out of its required checks` : ''}` };

@@ -4,6 +4,7 @@ import { holdsHuman, ownerCleared } from '@cedarloom/config/verdict';
 import { askOf, COMMIT, commitDate, headChecks, homeOf, log, noTriesOf, own, repositoryOf, restartsOf, trackerOf } from '../common.mts';
 import { labelTimes, ownerAnswer, texts } from '../ends.mts';
 import { NextPoll } from '../merge/land.mts';
+import { failedJobs, type QueueState } from '../merge/merge-queue.mts';
 import { reviewGate } from '../merge/review-gate.mts';
 import { closeLine } from '../records/closed.mts';
 import { type Decision, hasLabel, type Pr, type Text, type Trust } from '../records/pull-request.mts';
@@ -24,7 +25,8 @@ function unverified(repo: string, n: number) {
 }
 type Decided = { d: Decision; runHeld: boolean; all: Text[] };
 // What the watcher does with the pull request (watch.mts decide), and its texts.
-export function decidePull(p: PullPoll, h: PullHold): Decided {
+// queueOf: its standing to its base's merge queue, read only for a decision that would merge or push.
+export function decidePull(p: PullPoll, h: PullHold, queueOf: () => QueueState): Decided {
   const { r, pr, at, flowRuns, noReviews, labelledCritical, riskOf, approved, ours, reviewAfter } = p;
   const { repo, poll, cfg, names, base, defaultHead, clone, writes, owners, repoBot, appUnread, paused, red, adoptedRed, redFixes, redHeads, rulesOf, signs } = r;
   const { running, waits, release, newest, stage, capRaised, redo, openThreads, skipped } = h;
@@ -69,7 +71,18 @@ export function decidePull(p: PullPoll, h: PullHold): Decided {
     // The review gate holds the watcher's own pull requests (reviewGate), read once its checks are green; one handed back at review
     // gets a full review whatever its verdicts say.
     const review = stage === 'review' ? () => ({ standing: { valid: false, failed: false, recheck: null }, fixRounds: cfg.flow.gates[riskOf()].fixRounds }) : ours && !noReviews ? () => reviewGate(repo, clone, pr, cfg, poll, riskOf(), reviewAfter(), ownerAnswered) : undefined;
-    d = decide(judged, { threads: openThreads, fixBots: () => fixesBots(cfg.reviewBots.fix, flowRuns.critical || labelledCritical, () => (built?.issue !== undefined ? trackerOf(homeOf(built)).issue(homeOf(built), built.issue)?.body ?? null : flowIssue?.issue != null ? trackerOf(issueHome(flowIssue)).issue(issueHome(flowIssue), flowIssue.issue)?.body ?? null : null), () => repositoryOf(repo).pullRequest(repo, pr.number).body), unsigned, texts: all, trust, headDate, sessionEnd: sessionEnd(all, poll.self ?? '', last('labeled', names.session), last('unlabeled', names.session), last('unlabeled', names.session, last('labeled', names.session))), running, waiting: waits, needsOwner, labels: names, resume: cfg.resumeOnReply, merge: cfg.merge, paused, defaultBranch: base, defaultHead, redFixes, adoptedRed, self: poll.self ?? '', appBot: repoBot, codeOwners: owners, capRaised, redo: started, needsHuman: levelAt(levelFor(cfg.answers, 'questions'), riskOf()), release, followUps: cfg.flow.followUps, redHeads: () => redHeads(pr.headRefName, pr.headRefOid), contains: (p) => red !== null && holdsRed(repo, red, p, poll) === true, restarts: restartsOf(repo, pr.number), noTries: noTriesOf(repo, pr.number), approved, authored: () => repositoryOf(repo).commitChecks(repo, pr.headRefOid), requiredChecks: () => rulesOf(pr.baseRefName).requiredChecks, ...(review ? { review } : {}), ...(newest?.takenAt !== undefined && newest.released !== undefined ? { taken: { from: newest.takenAt, to: newest.released } } : {}) });
+    const context: Parameters<typeof decide>[1] = { threads: openThreads, fixBots: () => fixesBots(cfg.reviewBots.fix, flowRuns.critical || labelledCritical, () => (built?.issue !== undefined ? trackerOf(homeOf(built)).issue(homeOf(built), built.issue)?.body ?? null : flowIssue?.issue != null ? trackerOf(issueHome(flowIssue)).issue(issueHome(flowIssue), flowIssue.issue)?.body ?? null : null), () => repositoryOf(repo).pullRequest(repo, pr.number).body), unsigned, texts: all, trust, headDate, sessionEnd: sessionEnd(all, poll.self ?? '', last('labeled', names.session), last('unlabeled', names.session), last('unlabeled', names.session, last('labeled', names.session))), running, waiting: waits, needsOwner, labels: names, resume: cfg.resumeOnReply, merge: cfg.merge, paused, defaultBranch: base, defaultHead, redFixes, adoptedRed, self: poll.self ?? '', appBot: repoBot, codeOwners: owners, capRaised, redo: started, needsHuman: levelAt(levelFor(cfg.answers, 'questions'), riskOf()), release, followUps: cfg.flow.followUps, redHeads: () => redHeads(pr.headRefName, pr.headRefOid), contains: (p) => red !== null && holdsRed(repo, red, p, poll) === true, restarts: restartsOf(repo, pr.number), noTries: noTriesOf(repo, pr.number), approved, authored: () => repositoryOf(repo).commitChecks(repo, pr.headRefOid), requiredChecks: () => rulesOf(pr.baseRefName).requiredChecks, ...(review ? { review } : {}), ...(newest?.takenAt !== undefined && newest.released !== undefined ? { taken: { from: newest.takenAt, to: newest.released } } : {}) };
+    d = decide(judged, context);
+    if (d.action === 'merge' || d.action === 'follow-up') {
+      const { queued, away } = queueOf();
+      // A push takes a queued pull request out of the queue, or the host refuses it.
+      if (queued) d = { action: 'wait', reason: `in the merge queue of ${pr.baseRefName}, which takes no push` };
+      // Its own failure in the queue is a red check of its head. A release pull request that only merges goes to the owner (mergePull).
+      else if (d.action === 'merge' && away?.runs.length && !release?.passes) {
+        d = decide(judged, { ...context, queueFailed: failedJobs(away.runs) });
+        if (d.action === 'follow-up') d.runs = away.runs;
+      }
+    }
     // Handed back at merge, it gets no follow-up: only the merge checks decide, and one it needs goes to the owner, which ends the stage.
     if (stage === 'merge' && (d.action === 'follow-up' || d.action === 'review')) {
       const why = `handed back at merge, it needs ${d.action === 'review' ? `a review follow-up: ${d.reason}` : `a follow-up for ${d.reasons.join('; ')}`}`;

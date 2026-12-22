@@ -17,9 +17,9 @@ Each cell says how the provider supports the row:
 
 | Cells | GitHub | GitLab | Gitea | Forgejo | Azure DevOps |
 | --- | --- | --- | --- | --- | --- |
-| native | 107 | 98 | 89 | 89 | 87 |
-| emulated | 2 | 4 | 1 | 1 | 4 |
-| host lacks | 0 | 2 | 13 | 16 | 14 |
+| native | 108 | 98 | 90 | 90 | 87 |
+| emulated | 2 | 5 | 1 | 1 | 4 |
+| host lacks | 0 | 2 | 13 | 16 | 15 |
 | not built | 0 | 5 | 6 | 3 | 4 |
 | n/a | 0 | 0 | 0 | 0 | 0 |
 
@@ -166,6 +166,7 @@ Each cell says how the provider supports the row:
 | Linear history | native | emulated | host lacks | host lacks | emulated |
 | Allowed merge methods | emulated | not built ([#2575](https://github.com/CedarLoom/cedarloom/issues/2575)) | not built ([#2575](https://github.com/CedarLoom/cedarloom/issues/2575)) | not built ([#2575](https://github.com/CedarLoom/cedarloom/issues/2575)) | native |
 | Required checks by name | native | emulated | native | native | native |
+| An up-to-date branch | native | emulated | native | native | host lacks |
 | Required approving reviews | native | native | native | native | native |
 | Code owner review | native | native | host lacks | host lacks | host lacks |
 | Approval after the last push | native | not built ([#2575](https://github.com/CedarLoom/cedarloom/issues/2575)) | host lacks | host lacks | native |
@@ -187,6 +188,8 @@ Each cell says how the provider supports the row:
 - Allowed merge methods on GitLab: not built, the project's merge method and squash option, [#2575](https://github.com/CedarLoom/cedarloom/issues/2575).
 - Allowed merge methods on Gitea, Forgejo: not built, the repository's allowed merge styles, [#2575](https://github.com/CedarLoom/cedarloom/issues/2575).
 - Required checks by name on GitLab: emulated, a required pipeline shows in the merge state, not as named checks.
+- An up-to-date branch on GitLab: emulated, the project's fast-forward and semi-linear merge methods.
+- An up-to-date branch on Azure DevOps: host lacks, no policy asks for it; a build policy can expire a build once the target branch moves (unverified).
 - Code owner review on Gitea ([docs](https://docs.gitea.com/usage/code-owners)), Forgejo ([docs](https://docs.gitea.com/usage/code-owners)): host lacks, CODEOWNERS requests reviews and requires none.
 - Code owner review on Azure DevOps ([docs](https://learn.microsoft.com/en-us/azure/devops/repos/git/branch-policies?view=azure-devops)): host lacks, no CODEOWNERS file; the automatically included reviewers policy is requiredReviewers.
 - Approval after the last push on GitLab: not built, the approval setting that removes approvals on a push, [#2575](https://github.com/CedarLoom/cedarloom/issues/2575).

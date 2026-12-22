@@ -41,6 +41,8 @@ export type RepoPoll = Pick<RepoRead, 'base' | 'defaultHead' | 'codeowners' | 'p
 } & RedBranch & BranchReads & SessionReads & {
   // Whether a merge of this repository ran this poll, which moved the base; mergedNumbers leaves merged pull requests out of pulls.json.
   merged: boolean;
+  // Whether a head of this repository got the base merged in this poll (merge/merge-pull.mts updateHead).
+  updated: boolean;
   mergedNumbers: Set<number>;
 };
 // The open pull requests of repo, oldest first.

@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, 
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
 import { test } from 'node:test';
+import { noRules } from '@cedarloom/contracts/tracker';
 import { installSessionProvider } from '../../shared/test/ext-provider.mts';
 
 // The watcher reads XDG_STATE_HOME once, on import.
@@ -824,18 +825,6 @@ test('watcher merge: a head seen with pending checks 3 minutes before it turns g
   assert.ok(gate([10], { files, m }).lines.some((l) => l.startsWith('o/a#10: merged ')));
 });
 
-test('watcher merge: stale base: a green head behind the default branch gets it merged in and waits, and one that holds it merges', () => {
-  const files = '[{"path":"a.txt","previousPath":null,"status":"modified","additions":1,"patch":"@@ -1 +1 @@\\n-1\\n+2"}]';
-  const behind = tip('feat/9-x');
-  const { lines, gh } = gate([12], { files });
-  const pushed = tip('feat/9-x');
-  assert.deepEqual(git(origin, 'rev-list', '--parents', '-n', '1', pushed).split(' ').slice(1), [behind, MAIN]);
-  assert.ok(lines.includes(`o/a#12: wait: main moved to ${MAIN.slice(0, 7)}, merged it in as ${pushed.slice(0, 7)}, merges once that head is green`), lines.join('\n'));
-  assert.deepEqual(gh.filter((c) => c.startsWith('pr merge') || c.startsWith('api repos/o/a/pulls/12 ')), []);
-  // feat/7-x holds main since the conflict follow-up above merged it in.
-  assert.ok(gate([10], { files }).lines.some((l) => l.startsWith('o/a#10: merged ')));
-});
-
 test('watcher merge: after a merge, no other pull request of the repository is judged in the same poll, as its base moved', () => {
   const { lines, gh } = gate([10, 11], { files: '[{"path":"a.txt","previousPath":null,"status":"modified","additions":1,"patch":"@@ -1 +1 @@\\n-1\\n+2"}]' });
   assert.ok(lines.some((l) => l.startsWith('o/a#10: merged ')), lines.join('\n'));
@@ -1113,7 +1102,11 @@ test('watcher merge: a risk label raises the class a pull request is judged at, 
 test('watcher merge: carried verdicts merge a head the watcher merged the default branch into, with no new review', () => {
   // #10 back at its first head, behind main, with a pass on that head.
   git(origin, 'update-ref', 'refs/heads/feat/7-x', SEVEN);
-  const [behind, merged] = reviewed(SEVEN, 2);
+  // Its rules ask for an up-to-date branch.
+  const rules = join(dir, 'branch-rules.json');
+  writeFileSync(rules, JSON.stringify({ '["https://github.com/o/a.git","me","main"]': { at: new Date().toISOString(), rules: { ...noRules(), upToDate: true } } }));
+  let behind, merged;
+  try { [behind, merged] = reviewed(SEVEN, 2); } finally { rmSync(rules); }
   const pushed = tip('feat/7-x');
   assert.deepEqual(git(origin, 'rev-list', '--parents', '-n', '1', pushed).split(' ').slice(1), [SEVEN, MAIN]);
   assert.ok(behind.lines.includes(`o/a#10: wait: main moved to ${MAIN.slice(0, 7)}, merged it in as ${pushed.slice(0, 7)}, merges once that head is green`), behind.lines.join('\n'));

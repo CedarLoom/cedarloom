@@ -1,0 +1,208 @@
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { noRules } from '@cedarloom/contracts/tracker';
+import { installSessionProvider } from '../../shared/test/ext-provider.mts';
+
+// One state folder per test file: the watcher reads XDG_STATE_HOME once, on import. A home that does not exist: the host check cannot
+// read the machine and allows 2.
+const root = mkdtempSync(join(tmpdir(), 'merge-queue-'));
+const dir = join(root, 'state', 'cedarloom', 'watcher');
+mkdirSync(dir, { recursive: true });
+Object.assign(process.env, { XDG_STATE_HOME: join(root, 'state'), HOME: join(root, 'no-home'), XDG_DATA_HOME: join(root, 'data'), GIT_CONFIG_GLOBAL: join(root, '.gitconfig') });
+
+// o/a's origin is the bare repository o/a.git under root, through an ssh command of the global git config that runs git's command there.
+// main moved from OLD to MAIN, by b.txt, since feat/10-x (a.txt) and feat/12-x (c.txt) left it.
+const origin = join(root, 'o', 'a.git');
+const ssh = join(root, 'ssh');
+writeFileSync(ssh, `#!/bin/sh\nfor last; do :; done\ncd '${root}' && eval "exec git \${last#git-}"\n`, { mode: 0o755 });
+writeFileSync(join(root, '.gitconfig'), `[user]\n\tname = t\n\temail = t@example.com\n[core]\n\tsshCommand = ${ssh}\n[ssh]\n\tvariant = simple\n[commit]\n\tgpgsign = false\n`);
+const git = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();
+const work = join(root, 'work');
+mkdirSync(work);
+git(work, 'init', '--quiet', '-b', 'main');
+const commit = (file, text) => { writeFileSync(join(work, file), text); git(work, 'add', file); git(work, 'commit', '--quiet', '-m', file); };
+commit('b.txt', '1\n');
+for (const [branch, file] of [['feat/10-x', 'a.txt'], ['feat/12-x', 'c.txt']]) {
+  git(work, 'switch', '--quiet', '-c', branch, 'main');
+  commit(file, '1\n');
+}
+git(work, 'switch', '--quiet', 'main');
+commit('b.txt', '2\n');
+mkdirSync(origin, { recursive: true });
+git(origin, 'init', '--quiet', '--bare');
+git(work, 'push', '--quiet', origin, 'main', 'feat/10-x', 'feat/12-x');
+const tip = (branch) => git(origin, 'rev-parse', `refs/heads/${branch}`);
+const MAIN = tip('main'), OLD = git(work, 'rev-parse', 'main~1');
+const HEADS = { 10: tip('feat/10-x'), 12: tip('feat/12-x') };
+const clone = join(root, 'a');
+mkdirSync(clone);
+git(clone, 'init', '--quiet');
+git(clone, 'remote', 'add', 'origin', 'git@github.com:o/a.git');
+
+const bin = join(root, 'bin');
+mkdirSync(bin);
+const calls = join(root, 'gh.log');
+process.env.PATH = `${bin}:${process.env.PATH}`;
+// The session provider records the brief of each start in starts.log, one JSON string per line.
+const starts = join(root, 'starts.log');
+const session = installSessionProvider(`import { appendFileSync, readFileSync } from 'node:fs';
+const args = process.argv.slice(2);
+if (args[0] === 'capabilities') { console.log(JSON.stringify({ permissionMode: true, plugins: true, worktreesBesideClone: true, terminalCommand: false, needsYou: false, limit: true, link: true, account: false })); process.exit(0); }
+if (args[0] === 'start') appendFileSync(${JSON.stringify(starts)}, JSON.stringify(readFileSync(args[args.indexOf('--brief-file') + 1], 'utf8')) + '\\n');
+console.log(JSON.stringify(args[0] === 'start' ? { job: 'job-10' } : args[0] === 'status' ? { job: args[1], status: 'running', result: null } : { job: args[1], stopped: true }));
+`);
+mkdirSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom'), { recursive: true });
+writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 2, merge: true, session, watch: { repos: { 'o/a': { path: clone } } } }));
+
+const { cycle } = await import('../src/poll/cycle.mts');
+const { logAt } = await import('../src/common.mts');
+
+const file = (path, more = {}) => ({ path, previousPath: null, status: 'modified', additions: 1, patch: '@@ -1 +1 @@\n-1\n+2', ...more });
+const GROUP = 'd'.repeat(40), MERGE = 'e'.repeat(40);
+const RISK = '## Merge risk\n\n- Alignment: low - as asked.\n- Impact: low - one file.\n- Verification: low - a test.\n- Door: two-way - a revert.\n- Error detection: low - the test.\n';
+const json = (value) => JSON.stringify(value).replaceAll("'", `'\\''`);
+// The merge group's run 51 as gh gives it, its job unit failed in its step test.
+const run = (more = {}) => ({ id: 51, name: 'ci', path: 'ci.yml', workflowId: 1, event: 'merge_group', status: 'completed', conclusion: 'failure', attempt: 1, headSha: GROUP, headRepository: 'o/a', createdAt: '2026-12-09T00:00:00Z', updatedAt: '2026-12-09T00:00:00Z', url: 'u', ...more });
+const FAILED = { id: 61, name: 'unit', conclusion: 'failure', startedAt: '2026-12-09T00:00:00Z', completedAt: '2026-12-09T00:02:00Z', steps: [{ name: 'test', conclusion: 'failure', startedAt: '2026-12-09T00:01:00Z', completedAt: '2026-12-09T00:02:00Z' }] };
+const REMOVED = { reason: 'failed_checks', at: '2026-12-09T00:03:00Z', commit: GROUP };
+
+// One poll of o/a with the pull requests numbers, each green at its branch's tip and seen so long ago. state: their merge state;
+// mergeable; queue: what the queue read gives; testBase: the commit of main GitHub's test merge of #10 was made on; since: the files main
+// changed from OLD to MAIN; own: those #10 changes by its merge base with MAIN; rules: main's; headRun: when a run of #10's head
+// started; group: the merge group's run and jobs; under: whether main holds the commit the group stands on.
+// Its log lines, its gh calls and the briefs of the workers it started.
+function poll(numbers, { state = 'CLEAN', mergeable = 'MERGEABLE', queue = {}, testBase = MAIN, since = [file('b.txt')], own = [file('a.txt')], rules = {}, headRun = '2026-12-08T00:00:00Z', group = { run: run(), jobs: [FAILED] }, under = 'ahead' } = {}) {
+  const { required = false, queued = false, removed = null } = queue;
+  const head = (n) => tip(`feat/${n}-x`);
+  const prs = numbers.map((n) => ({ number: n, url: `https://github.com/o/a/pull/${n}`, title: 'x', author: { login: 'me' }, headRefName: `feat/${n}-x`, headRefOid: head(n), baseRefName: 'main', isDraft: false, isCrossRepository: false, labels: [], mergeable, mergeStateStatus: state, reviewDecision: '', statusCheckRollup: [{ name: 'checks', workflowName: 'ci', status: 'COMPLETED', conclusion: 'SUCCESS' }], createdAt: '2026-12-08T00:00:00Z', updatedAt: '2026-12-09T00:00:00Z' }));
+  const view = (n, merged) => json({ number: n, url: '', title: 'x', state: merged ? 'MERGED' : 'OPEN', author: { login: 'me' }, body: RISK, headRefName: `feat/${n}-x`, headRefOid: head(n), baseRefName: 'main', isDraft: false, isCrossRepository: false, labels: [], mergeStateStatus: state, autoMergeRequest: null, createdAt: '2026-12-08T00:00:00Z', closedAt: null, mergedAt: null, mergeCommit: null });
+  const text = (body) => `printf '%s\\n' '${body}'`;
+  writeFileSync(join(bin, 'gh'), `#!/bin/sh
+cat > /dev/null
+echo "$*" >> '${calls}'
+case "$*" in
+  "api user --jq .login") echo me ;;
+  *isMergeQueueEnabled*) printf '%s\\n' ${required} ${queued} '${json(removed)}' ;;
+  *enqueuePullRequest*) for a; do case "$a" in head=*) echo "\${a#head=}" ;; esac; done ;;
+  *"r0: repository"*) ${text(json({ data: { r0: { defaultBranchRef: { target: { oid: MAIN, statusCheckRollup: { state: 'SUCCESS' } } } } } }))} ;;
+  *defaultBranchRef*) ${text(json({ data: { repository: { defaultBranchRef: { name: 'main', target: { oid: MAIN, statusCheckRollup: { state: 'SUCCESS' } } }, f0: null, f1: null, f2: null, f3: null } } }))} ;;
+  "pr list -R o/a --state open"*) ${text(json(prs))} ;;
+  "pr list"*|"issue list"*) echo '[]' ;;
+${numbers.map((n) => `  "pr view ${n} -R o/a --json closingIssuesReferences "*) echo '[]' ;;
+  "pr view ${n} -R o/a --json number,"*) if grep -q '^pr merge ${n} -R o/a --squash' '${calls}'; then ${text(view(n, true))}; else ${text(view(n, false))}; fi ;;
+  "api repos/o/a/pulls/${n} --jq"*) printf '%s\\n' ${head(n)} ${MERGE} ;;`).join('\n')}
+  *"-f name=a -f oid="*) echo '{"name":"checks","status":"COMPLETED","conclusion":"SUCCESS","checkSuite":null}' ;;
+  "api repos/o/a/git/ref/heads/main --jq .object.sha") echo ${MAIN} ;;
+  "api repos/o/a/commits/${MERGE} --jq .parents"*) printf '%s\\n' ${testBase} ${head(numbers[0])} ;;
+  "api repos/o/a/commits/${GROUP} --jq .parents"*) echo ${'c'.repeat(40)} ;;
+  "api repos/o/a/compare/${'c'.repeat(40)}...main?per_page=1 --jq .status") echo ${under} ;;
+  "api repos/o/a/compare/"*"?per_page=1 --jq .status") echo ahead ;;
+  "api repos/o/a/compare/"*"...${MERGE} --jq .files"*) ${text(json([file('a.txt')]))} ;;
+  "api repos/o/a/compare/${OLD}...${MAIN} --jq .files"*) ${text(json(since))} ;;
+  "api repos/o/a/compare/${MAIN}...${head(numbers[0])} --jq .files"*) ${text(json(own))} ;;
+  "api repos/o/a/git/trees/"*) echo '{"truncated":false,"links":[],"blobs":[]}' ;;
+  "api --paginate repos/o/a/actions/runs?head_sha=${GROUP}&"*) ${text(json(group.run))} ;;
+  "api --paginate repos/o/a/actions/runs?head_sha="*) ${text(json(run({ id: 41, event: 'pull_request', conclusion: 'success', createdAt: headRun })))} ;;
+  "api --paginate repos/o/a/actions/runs/51/jobs?"*) ${group.jobs.map((j) => text(json(j))).join('; ')} ;;
+  "api --allow-escape-sequences repos/o/a/actions/jobs/61/logs") echo '2026-12-09T00:01:30Z 1 test failed: merged together' ;;
+  "api -i repos/o/a/"*"/comments?"*) printf 'HTTP/2.0 200 OK\\n\\n0\\n' ;;
+  "pr comment "*) echo 'https://github.com/o/a/pull/10#issuecomment-1' ;;
+  "api repos/o/a/commits/"*) echo 2026-12-08T00:00:00Z ;;
+  *) ;;
+esac
+`, { mode: 0o755 });
+  writeFileSync(join(dir, 'branch-rules.json'), JSON.stringify({ [JSON.stringify(['https://github.com/o/a.git', 'me', 'main'])]: { at: new Date().toISOString(), rules: { ...noRules(), ...rules } } }));
+  // Each pull request's ended build job, routine work that no review gate holds.
+  writeFileSync(join(dir, 'jobs.json'), JSON.stringify(numbers.map((n) => ({ job: `built-${n}`, sessionProvider: session, repo: 'o/a', pr: n, branch: `feat/${n}-x`, started: '2026-12-08T10:00:00Z', handled: true, outcome: true, role: { build: { candidates: [] }, risk: 'routine' } }))));
+  writeFileSync(calls, '');
+  writeFileSync(starts, '');
+  // A fresh memory, as after a restart of the watcher, but for the heads it saw green.
+  const memory = { scoped: new Map(), seen: new Map(), green: new Map(numbers.map((n) => [`o/a#${n}`, { head: head(n), since: 0 }])), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Map(), machine: { incident: null } };
+  const lines = [];
+  const log = console.log;
+  console.log = (line) => lines.push(String(line).replace(/^\S+ \w+ /, ''));
+  logAt('info');
+  try { cycle(memory); } finally { console.log = log; }
+  return { lines, gh: readFileSync(calls, 'utf8').split('\n'), briefs: readFileSync(starts, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) };
+}
+const merges = (gh) => gh.filter((c) => c.startsWith('pr merge') || c.includes('enqueuePullRequest'));
+
+test('merge queue: a head behind the base is enqueued as it is, also where the rules ask for an up-to-date branch, and no branch gets a push', () => {
+  for (const state of ['CLEAN', 'BEHIND']) {
+    const { lines } = poll([10], { state, queue: { required: true }, testBase: OLD, rules: { upToDate: true } });
+    assert.ok(lines.includes(`o/a#10: queued ${HEADS[10]}`), lines.join('\n'));
+    assert.equal(tip('feat/10-x'), HEADS[10]);
+  }
+});
+
+test('merge queue: a queued pull request gets no push, though it conflicts with the base and the merge would apply cleanly', () => {
+  const { lines, briefs } = poll([10], { mergeable: 'CONFLICTING', state: 'DIRTY', queue: { required: true, queued: true } });
+  assert.ok(lines.includes('o/a#10: wait: in the merge queue of main, which takes no push'), lines.join('\n'));
+  assert.equal(tip('feat/10-x'), HEADS[10]);
+  assert.deepEqual(briefs, []);
+});
+
+test('merge queue removal: the pull request\'s own failure in its merge group starts the red-check follow-up with that run\'s log, and enqueues it no more', () => {
+  const { lines, gh, briefs } = poll([10], { queue: { required: true, removed: REMOVED } });
+  assert.ok(lines.includes('o/a#10: follow-up 1 started: CI red in the merge queue: unit'), lines.join('\n'));
+  assert.equal(briefs.length, 1);
+  assert.ok(briefs[0].includes('ci / unit / test:\n\n> 1 test failed: merged together'), briefs[0]);
+  assert.ok(briefs[0].includes('These ran in the merge queue, on the branch merged into `main`: reproduce them there.'), briefs[0]);
+  assert.deepEqual(merges(gh), []);
+});
+
+test('merge queue removal: a cancelled run, a job that lost its runner or a group on a pull request that did not land is no red check: the owner gets it, and it is not queued again', () => {
+  const lost = { ...FAILED, conclusion: 'cancelled', steps: [] };
+  const gate = { ...FAILED, id: 62, name: 'check', startedAt: '2026-12-09T00:05:00Z' };
+  for (const [why, more] of Object.entries({
+    cancelled: { group: { run: run({ conclusion: 'cancelled' }), jobs: [lost, gate] } },
+    'lost runner': { group: { run: run(), jobs: [lost, gate] } },
+    'other pull request': { under: 'diverged' },
+  })) {
+    const { lines, gh, briefs } = poll([10], { queue: { required: true, removed: REMOVED }, ...more });
+    assert.ok(lines.includes(`o/a#10: not queued again, labelled cl:needs-human: ${HEADS[10].slice(0, 7)} left the merge queue of main unmerged: \`failed_checks\``), `${why}: ${lines.join('\n')}`);
+    assert.deepEqual([briefs, merges(gh)], [[], []], why);
+  }
+});
+
+test('merge queue removal: a head pushed since the removal is queued', () => {
+  const { lines } = poll([10], { queue: { required: true, removed: REMOVED }, headRun: '2026-12-09T00:10:00Z' });
+  assert.ok(lines.includes(`o/a#10: queued ${HEADS[10]}`), lines.join('\n'));
+});
+
+test('stale test merge: a head behind a base that asks for no up-to-date branch merges as it is, by the files of a test merge on an earlier commit of the base', () => {
+  const { lines } = poll([10], { testBase: OLD });
+  assert.ok(lines.includes(`o/a#10: merged ${HEADS[10]}`), lines.join('\n'));
+  assert.equal(tip('feat/10-x'), HEADS[10]);
+});
+
+test('stale test merge: a base that since renamed a file of the pull request, or changed one the test merge leaves out, holds the merge', () => {
+  for (const more of [
+    { since: [file('.github/workflows/a.yml', { status: 'renamed', previousPath: 'a.txt' })] },
+    { since: [file('d.txt')], own: [file('a.txt'), file('d.txt')] },
+    { since: Array.from({ length: 300 }, (_, i) => file(`f${i}`)) },
+  ]) {
+    const { lines, gh } = poll([10], { testBase: OLD, ...more });
+    assert.ok(lines.some((l) => l.startsWith('o/a#10: not merged: the base ')), lines.join('\n'));
+    assert.deepEqual(merges(gh), []);
+  }
+});
+
+test('up-to-date branch: a base that asks for one gets merged into one branch behind it per poll, by its rules or the host\'s merge state', () => {
+  const reset = () => { for (const [n, oid] of Object.entries(HEADS)) git(origin, 'update-ref', `refs/heads/feat/${n}-x`, oid); };
+  for (const more of [{ rules: { upToDate: true } }, { state: 'BEHIND' }]) {
+    try {
+      const { lines, gh } = poll([10, 12], more);
+      const pushed = tip('feat/10-x');
+      assert.deepEqual(git(origin, 'rev-list', '--parents', '-n', '1', pushed).split(' ').slice(1), [HEADS[10], MAIN]);
+      assert.ok(lines.includes(`o/a#10: wait: main moved to ${MAIN.slice(0, 7)}, merged it in as ${pushed.slice(0, 7)}, merges once that head is green`), lines.join('\n'));
+      assert.equal(tip('feat/12-x'), HEADS[12]);
+      assert.ok(lines.includes(`o/a#12: wait: main moved to ${MAIN.slice(0, 7)}, it gets merged in on a later poll, one branch per poll`), lines.join('\n'));
+      assert.deepEqual(merges(gh), []);
+    } finally { reset(); }
+  }
+});

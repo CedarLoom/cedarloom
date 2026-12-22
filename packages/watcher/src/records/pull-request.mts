@@ -3,6 +3,7 @@ import type { OpenPullRequest, Thread } from '@cedarloom/contracts/tracker';
 import { authorLogin } from '@cedarloom/shared/precheck';
 import type { Choice } from '@cedarloom/shared/question';
 import type { Kind } from '../choices.mts';
+import type { WorkflowRun } from '../starts/failed-runs.mts';
 
 // An open pull request (the repository provider's), with its files and their count where a read gave them.
 export type Pr = OpenPullRequest & { files?: { path: string }[]; changedFiles?: number };
@@ -14,10 +15,10 @@ export type Text = { kind: 'comment' | 'review' | 'review comment'; author: stri
 export type Trust = { writes: (login: string | undefined) => boolean; trustedAuthors: string[]; reviewBots: string[] };
 // n: a counted follow-up's number, of: its repository's cap (flow.followUps), head: the pull request's head it starts on; conflict: a conflict follow-up's "<default branch> <head>"; threads: the review threads it answers;
 // choice: the option the newest reply to resume that starts with an option letter chooses; overrules: the watcher's default post that
-// a person's text among texts answers.
+// a person's text among texts answers. runs: the failed runs of its merge group, with their logs, where failed names their jobs.
 // review: a fix follow-up for a review follow-up's findings, n of the risk class's fixRounds. pushed: on a second or later follow-up with
 // review bot threads, the head the last counted worker follow-up started on, from which the poll reads its push (round gate shadow).
-export type FollowUp = { reasons: string[]; failed: string[]; texts: Text[]; resume?: Text; choice?: Choice & { reply: Text }; overrules?: Text; threads?: Thread[] } & ({ n: number; of: number; head: string; review?: true; pushed?: string } | { conflict: string });
+export type FollowUp = { reasons: string[]; failed: string[]; texts: Text[]; resume?: Text; choice?: Choice & { reply: Text }; overrules?: Text; threads?: Thread[]; runs?: WorkflowRun[] } & ({ n: number; of: number; head: string; review?: true; pushed?: string } | { conflict: string });
 // comment: posted on the pull request before the label.
 export type Decision =
   | { action: 'skip' | 'wait' | 'lift'; reason: string }

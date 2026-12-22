@@ -337,6 +337,7 @@ export const gitlab = (run: Run): RepositoryProvider => {
         r.requiredReviewers = codeOwnerEntries(owners ?? '').flatMap((e) => e.owners.flatMap((o) => { const team = groupId(o); return team === null ? [] : [{ patterns: e.patterns, team }]; }));
       } catch { r.unread.push('code owner reviewers'); }
       r.linearHistory = p.merge_method === 'ff';
+      r.upToDate = p.merge_method === 'ff' || p.merge_method === 'rebase_merge';
       if (p.merge_trains_enabled === true) r.queue = { kind: 'train', method: null, groupSize: null, timeoutMinutes: null };
       r.resolvedThreads = p.only_allow_merge_if_all_discussions_are_resolved === true;
       r.approvals = Math.max(0, ...unless([403, 404], [], () => all<{ approvals_required: number }>(`${at(repo)}/approval_rules`)).map((a) => a.approvals_required));
@@ -439,14 +440,17 @@ export const gitlab = (run: Run): RepositoryProvider => {
     mergePullRequest: (repo, n, head) => { send('PUT', `${mrAt(repo, n)}/merge`, { sha: head, squash: true }); },
     // A merge train (GitLab's merge queue, Premium: https://docs.gitlab.com/api/merge_trains/): the project has one, the merge request is
     // in its active cars (a 404 for one that never was). Why a car left: the text of the newest system note
-    // that says the merge request was removed from the train (the host's words; unverified).
+    // that says the merge request was removed from the train (the host's words; unverified), and the commit of its newest train pipeline,
+    // which runs on refs/merge-requests/<n>/train.
     mergeQueue: (repo, n) => {
       if (project(repo).merge_trains_enabled !== true) return { required: false, queued: false, removed: null };
       const car = unless([404], null, () => get<{ status: string }>(`${at(repo)}/merge_trains/merge_requests/${mrNumber(n)}`));
       const queued = car !== null && CAR_ACTIVE.includes(car.status);
       if (queued) return { required: true, queued, removed: null };
       const left = all<Note>(`${mrAt(repo, n)}/notes?sort=desc&order_by=created_at`, 100).find((x) => x.system && /removed this merge request from the merge train/i.test(x.body));
-      return { required: true, queued, removed: left?.body ?? null };
+      if (!left) return { required: true, queued, removed: null };
+      const commit = all<Pipeline>(`${mrAt(repo, n)}/pipelines`, 100).find((x) => x.ref === `refs/merge-requests/${n}/train`)?.sha ?? null;
+      return { required: true, queued, removed: { reason: left.body, at: left.created_at, commit } };
     },
     // The head pinned by sha, and no auto_merge: GitLab adds the merge request at once or refuses, as a merge does.
     // The car is read after the add, as GitLab's response shape is not relied on: no active car gives no entry.

@@ -14,6 +14,7 @@ import { defaulted } from '../ends.mts';
 import { prRisk } from '../merge/grade.mts';
 import { NextPoll } from '../merge/land.mts';
 import { mergePull } from '../merge/merge-pull.mts';
+import { type QueueState, queueState } from '../merge/merge-queue.mts';
 import { labelsAddedBy, type Release, releaseCause, releaseOf, releasePasses } from '../merge/release.mts';
 import { postFindings } from '../merge/review-gate.mts';
 import { requestReviews } from '../merge/reviewers.mts';
@@ -198,13 +199,15 @@ export function pollPull(r: RepoPoll, pr: Pr) {
     stopMoved(p);
     postFindings(repo, pr, cfg, poll);
     const h = pullHold(p);
-    const { d, runHeld, all } = decidePull(p, h);
+    let queue: QueueState | undefined;
+    const queueOf = () => (queue ??= queueState(repo, pr, poll.enqueued?.get(at)));
+    const { d, runHeld, all } = decidePull(p, h, queueOf);
     // A take that landed since the poll's read holds each push, comment, label, rerun or start that follows: checked before each one
     // that comes after another read or action.
     const takenNow = () => takeMoved(poll.takes, prKeys(poll, repo, pr.number, pr.headRefName));
     const fence = () => { if (takenNow()) throw new NextPoll('skip: taken'); };
     const wait = greenWait(poll.green.get(at), pr.headRefOid, Date.now());
-    const line = actOn({ ...p, ...h, all, takenNow, fence }, d, wait);
+    const line = actOn({ ...p, ...h, all, queueOf, takenNow, fence }, d, wait);
     keep(poll.green, at, wait.green);
     if (d.action !== 'skip' && !line?.startsWith('merged ')) poll.handled.push({ repo, number: pr.number });
     // A fenced take's skip is no answer to wait for: the next poll reads the take itself.

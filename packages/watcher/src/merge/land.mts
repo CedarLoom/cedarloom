@@ -31,30 +31,46 @@ export class NextPoll extends Error {}
 // GitHub lists at most 300 files of a comparison.
 const COMPARED_FILES = 300;
 // The files the squash merge of pr's judged head would land on its base, with their patches, from GitHub, or the reason there are
-// none to judge. GitHub's test merge of the head into the base's tip, compared with that tip, is that change whatever the merge bases
-// are, and each call names its commit, so nothing is read of another head. Not from the clone: a worker that shares its git
-// directory can rewrite the history and the objects a local diff reads. A test merge GitHub has not made yet for this head and tip
-// (the base moved) throws: no merge, and the next poll judges again. baseTip is the tip baseTipOf read for this decision; after a
+// none to judge. GitHub's test merge of the head into the base, compared with the commit of the base it was made on (base), is that change
+// whatever the merge bases are, and each call names its commit, so nothing is read of another head. GitHub can keep a test merge on an
+// earlier commit of the base for hours: it still shows the change, unless the base moved in a way that lands it elsewhere (movedUnder). Not from the clone: a worker that shares its git
+// directory can rewrite the history and the objects a local diff reads. A test merge GitHub has not made yet for this head, one off
+// the base's history, or one the base moved under (movedUnder) throws: no merge, and the next poll judges again. baseTip is the tip baseTipOf read for this decision; after a
 // merge of this poll pollRepo still judges no other pull request of the repository, in case GitHub answers with the tip before it.
-export function landedFiles(repo: string, pr: Pr, baseTip: string): { files: ComparedFile[]; merge: string } | string {
+export function landedFiles(repo: string, pr: Pr, baseTip: string): { files: ComparedFile[]; base: string; merge: string } | string {
   const { head, merge } = repositoryOf(repo).testMerge(repo, pr.number);
   if (head !== pr.headRefOid) return `the head moved to ${head}`;
   if (!COMMIT.test(merge)) throw new Error('not merged: GitHub has no test merge of the head');
   const parents = repositoryOf(repo).commitParents(repo, merge);
-  if (parents.length !== 2 || parents[0] !== baseTip || parents[1] !== pr.headRefOid) throw new Error(`not merged: GitHub's test merge ${merge.slice(0, 7)} is not of the head into the base's tip`);
-  const files = repositoryOf(repo).comparedFiles(repo, baseTip, merge);
+  const [base = '', of] = parents;
+  if (parents.length !== 2 || of !== pr.headRefOid || (base !== baseTip && repositoryOf(repo).compareStatus(repo, base, baseTip, true) !== 'ahead')) throw new Error(`not merged: GitHub's test merge ${merge.slice(0, 7)} is not of the head into the base`);
+  const files = repositoryOf(repo).comparedFiles(repo, base, merge);
   if (!Array.isArray(files)) return 'GitHub compared no files';
   if (files.length >= COMPARED_FILES) return `${files.length} changed files, the most GitHub compares`;
-  return { files, merge };
+  const moved = base === baseTip ? null : movedUnder(repo, files, base, baseTip, pr.headRefOid);
+  if (moved) throw new Error(`not merged: ${moved} since GitHub's test merge ${merge.slice(0, 7)}, which it makes again later`);
+  return { files, base, merge };
 }
-// The package.json files of files whose scripts or pnpm settings the test merge changes against the base's tip (changes,
+// Why files, the change a test merge on base shows, may not be what lands at tip, a later commit of the base, else null: the base renamed a
+// file the pull request changes, so the change lands at the new path, or it changed a file the pull request changes but the test merge
+// does not show, as both held the same change then.
+function movedUnder(repo: string, files: ComparedFile[], base: string, tip: string, head: string): string | null {
+  const since = repositoryOf(repo).comparedFiles(repo, base, tip);
+  const own = repositoryOf(repo).comparedFiles(repo, tip, head);
+  if (!since || !own || Math.max(since.length, own.length) >= COMPARED_FILES) return `the base moved to ${tip.slice(0, 7)}, or the head changes, more files than GitHub compares`;
+  const paths = (list: ComparedFile[]) => new Set(list.flatMap((f) => (f.previousPath === null ? [f.path] : [f.previousPath, f.path])));
+  const shown = paths(files), changed = paths([...files, ...own]);
+  const hit = since.find((f) => (f.status === 'renamed' && f.previousPath !== null && changed.has(f.previousPath)) || (changed.has(f.path) && !shown.has(f.path)));
+  return hit ? `the base changed ${JSON.stringify(hit.path)}, which the pull request changes too,` : null;
+}
+// The package.json files of files whose scripts or pnpm settings the test merge changes against the commit of the base it was made on (changes,
 // merge-checks.mts manifestChanges) and those that add a dependency (added, addedDependencies), each side read from GitHub pinned to its
 // commit, as landedFiles reads the files; a tree GitHub truncates counts as a change.
-export function manifestHolds(repo: string, files: ComparedFile[], baseTip: string, merge: string): { changes: string[]; added: ReturnType<typeof addedDependencies> } {
+export function manifestHolds(repo: string, files: ComparedFile[], on: string, merge: string): { changes: string[]; added: ReturnType<typeof addedDependencies> } {
   if (!files.some((f) => [f.path, f.previousPath].some((p) => p !== null && isManifest(p)))) return { changes: [], added: [] };
-  const base = repositoryOf(repo).treeBlobs(repo, baseTip, 'package.json');
+  const base = repositoryOf(repo).treeBlobs(repo, on, 'package.json');
   const head = repositoryOf(repo).treeBlobs(repo, merge, 'package.json');
-  if (base.truncated || head.truncated) return { changes: [`unread: the tree of ${(base.truncated ? baseTip : merge).slice(0, 7)} is more than GitHub lists`], added: [] };
+  if (base.truncated || head.truncated) return { changes: [`unread: the tree of ${(base.truncated ? on : merge).slice(0, 7)} is more than GitHub lists`], added: [] };
   const text = (blobs: [string, string][], path: string) => { const sha = blobs.find(([p]) => p === path)?.[1]; return sha === undefined ? null : repositoryOf(repo).blobText(repo, sha); };
   // Both checks read each manifest: once each from GitHub.
   const seen = new Map<string, { base: string | null; head: string | null }>();
@@ -90,7 +106,7 @@ export function merge(repo: string, n: number, head: string, base: string, queue
   const skipped = now.isDraft ? 'a draft' : skipReason(now, false, labelsOf(repo), release(now));
   if (skipped) return `not merged: ${skipped}`;
   if (now.headRefOid !== head) return `not merged: the head moved to ${now.headRefOid}`;
-  if (checks.some((c) => c.state !== 'green') || !mergeable(now.mergeStateStatus, own.bots)) return 'not merged: the checks changed';
+  if (checks.some((c) => c.state !== 'green') || !(mergeable(now.mergeStateStatus, own.bots) || (queue && now.mergeStateStatus === 'BEHIND'))) return 'not merged: the checks changed';
   if (taken()) return 'skip: taken';
   let failed = '';
   // The head the queue entry holds, null for none.
@@ -145,12 +161,16 @@ export function merge(repo: string, n: number, head: string, base: string, queue
   if (after.state === 'OPEN') ownerLabel(repo, n, 'pull request', line);
   return line;
 }
-// Whether pr's head holds tip, the base's tip a merge judges. A head behind it was green only against an older base, and GitHub's test
-// merge may stay at that older base for hours: the watcher merges the base in first (mergeBase) and merges once the new head is green.
-export function holdsTip(clone: string, pr: Pr, tip: string): boolean {
+// Fetches pr's base and head branches into the clone of git.
+export function fetchBranches(git: (...args: string[]) => string, pr: Pick<Pr, 'baseRefName' | 'headRefName'>) {
   if (!BRANCH.test(pr.baseRefName) || !BRANCH.test(pr.headRefName)) throw new Error('a branch has no plain name');
-  const git = hookFreeGit(clone);
   git('fetch', '--quiet', 'origin', `+refs/heads/${pr.baseRefName}:refs/remotes/origin/${pr.baseRefName}`, `+refs/heads/${pr.headRefName}:refs/remotes/origin/${pr.headRefName}`);
+}
+// Whether pr's head holds tip, the base's tip a merge judges. Where the base's rules require it, the watcher merges the base into a head
+// behind it (mergeBase) and merges once the new head is green.
+export function holdsTip(clone: string, pr: Pr, tip: string): boolean {
+  const git = hookFreeGit(clone);
+  fetchBranches(git, pr);
   // Exit 1: not an ancestor; any other failure throws.
   try { git('merge-base', '--is-ancestor', tip, pr.headRefOid); } catch (e) {
     if ((e as { status?: number }).status === 1) return false;
@@ -162,8 +182,7 @@ export function holdsTip(clone: string, pr: Pr, tip: string): boolean {
 // rules require it or git has commit.gpgsign enabled; fence runs right before the push and throws to hold it. Returns the pushed
 // commit, or on a conflict, which a conflict follow-up resolves, the files it left conflicted.
 export function mergeBase(clone: string, pr: Pick<Pr, 'baseRefName' | 'headRefName' | 'headRefOid'>, signed: boolean, fence: () => void, git: (...args: string[]) => string = hookFreeGit(clone)): string | string[] {
-  if (!BRANCH.test(pr.baseRefName) || !BRANCH.test(pr.headRefName)) throw new Error('a branch has no plain name');
-  git('fetch', '--quiet', 'origin', `+refs/heads/${pr.baseRefName}:refs/remotes/origin/${pr.baseRefName}`, `+refs/heads/${pr.headRefName}:refs/remotes/origin/${pr.headRefName}`);
+  fetchBranches(git, pr);
   const tip = (branch: string) => git('rev-parse', '--verify', `refs/remotes/origin/${branch}^{commit}`).trim();
   const head = tip(pr.headRefName), base = tip(pr.baseRefName);
   if (head !== pr.headRefOid) throw new Error(`the head moved to ${head}`);

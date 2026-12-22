@@ -40,9 +40,9 @@ export function followUpPull(a: PullAct, f: On<'follow-up'>): string | null {
     return `conflict follow-up: merged ${pr.baseRefName} in code and pushed ${pushed}, no worker`;
   }
   // Runs that cannot be read (a token without Actions access, say) leave the worker without logs.
-  let runs: WorkflowRun[] = [];
+  let runs: WorkflowRun[] = f.runs ?? [];
   // Logs are read here only where a rerun can follow (CI red alone), else once the worker starts.
-  if (f.failed.length) try {
+  if (f.failed.length && !f.runs) try {
     runs = failedRuns(repo, newestRuns(repo, pr.headRefOid));
     if (f.reasons.length === 1) runs = rerunLogs(repo, runs);
   } catch (e) { note(poll, `${at} runs`, `not read: ${message(e)}`, 'warn'); }

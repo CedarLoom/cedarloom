@@ -4,7 +4,7 @@ import { afterEach, beforeEach, test } from 'node:test';
 import type { Page, RepositoryProvider } from '@cedarloom/contracts/tracker';
 import { gitlab, gitlabLinks } from '../src/repository.mts';
 // A branch without rules, as branchRules reads it.
-const NO_RULES = { signedCommits: false, linearHistory: false, mergeMethods: null, requiredChecks: [], approvals: 0, codeOwners: false, lastPushApproval: false, resolvedThreads: false, requiredReviewers: [], commitPattern: [], branchPattern: [], pathLimits: { paths: [], extensions: [], maxPathLength: null, maxFileSize: null }, queue: null, noDeletion: false, noForcePush: false, bypassed: [], other: [], unread: [], bound: [] };
+const NO_RULES = { signedCommits: false, linearHistory: false, mergeMethods: null, requiredChecks: [], upToDate: false, approvals: 0, codeOwners: false, lastPushApproval: false, resolvedThreads: false, requiredReviewers: [], commitPattern: [], branchPattern: [], pathLimits: { paths: [], extensions: [], maxPathLength: null, maxFileSize: null }, queue: null, noDeletion: false, noForcePush: false, bypassed: [], other: [], unread: [], bound: [] };
 
 // The example response of each operation in GitLab's API docs (https://docs.gitlab.com/api/rest/), by its path.
 const API = JSON.parse(readFileSync(new URL('./fixtures/gitlab/api.json', import.meta.url), 'utf8'));
@@ -368,15 +368,16 @@ test('gitlab alerts: none below Ultimate, only open numbered findings (detected/
   assert.deepEqual(on.alerts('o/r', 'secret-scanning'), []);
 });
 
-test('gitlab merge trains: a project with one requires the queue; a car in the train is queued, a removal note is the reason, and enqueue adds the merge request pinned by sha', () => {
+test('gitlab merge trains: a project with one requires the queue; a car in the train is queued, a removal note is the reason and the newest train pipeline its commit, and enqueue adds the merge request pinned by sha', () => {
   const at = 'projects/:id';
   const car = 'projects/:id/merge_trains/merge_requests/:n';
   assert.deepEqual(provider().on.mergeQueue('o/r', 133), { required: false, queued: false, removed: null });
   const base = changed(at, { merge_trains_enabled: true });
   // Newest first: a person's comment that quotes the text is no reason.
-  const notes = [{ id: 2, system: false, body: 'removed this merge request from the merge train' }, { id: 1, system: true, body: 'removed this merge request from the merge train because the pipeline failed' }];
-  const out = provider({ ...base, [car]: failed(404), 'projects/:id/merge_requests/:n/notes': notes }).on.mergeQueue('o/r', 133);
-  assert.deepEqual(out, { required: true, queued: false, removed: 'removed this merge request from the merge train because the pipeline failed' });
+  const notes = [{ id: 2, system: false, body: 'removed this merge request from the merge train' }, { id: 1, system: true, body: 'removed this merge request from the merge train because the pipeline failed', created_at: '2026-12-22T10:00:00Z' }];
+  const pipelines = [{ id: 3, ref: 'refs/merge-requests/133/head', sha: SHA }, { id: 2, ref: 'refs/merge-requests/133/train', sha: 'd'.repeat(40) }, { id: 1, ref: 'refs/merge-requests/133/train', sha: 'c'.repeat(40) }];
+  const out = provider({ ...base, [car]: failed(404), 'projects/:id/merge_requests/:n/notes': notes, 'projects/:id/merge_requests/:n/pipelines': pipelines }).on.mergeQueue('o/r', 133);
+  assert.deepEqual(out, { required: true, queued: false, removed: { reason: 'removed this merge request from the merge train because the pipeline failed', at: '2026-12-22T10:00:00Z', commit: 'd'.repeat(40) } });
   for (const status of ['idle', 'merging']) assert.deepEqual(provider({ ...base, [car]: { status } }).on.mergeQueue('o/r', 133), { required: true, queued: true, removed: null }, status);
   // The add itself answers whatever it likes; the car read after it says whether the merge request is in the train.
   assert.equal(provider({ ...base, [`POST ${car}`]: {}, [car]: failed(404) }).on.enqueuePullRequest('o/r', 133, SHA), null);
@@ -389,6 +390,12 @@ test('gitlab merge trains: a project with one requires the queue; a car in the t
   on.dequeuePullRequest('o/r', 133);
   assert.match(calls.at(-1)!.call, /^POST projects\/.*\/merge_requests\/133\/cancel_auto_merge/);
   assert.deepEqual(provider({ ...base, 'projects/:id/protected_branches': [], 'projects/:id/approval_rules': [], 'projects/:id/push_rule': failed(404) }).on.branchRules('o/r', 'main').queue, { kind: 'train', method: null, groupSize: null, timeoutMinutes: null });
+});
+
+test('gitlab up-to-date branch: the fast-forward and semi-linear merge methods ask for one, the merge commit method does not', () => {
+  for (const [method, upToDate] of [['merge', false], ['rebase_merge', true], ['ff', true]] as const) {
+    assert.equal(provider({ ...changed('projects/:id', { merge_method: method }), 'projects/:id/protected_branches': [], 'projects/:id/approval_rules': [], 'projects/:id/push_rule': failed(404) }).on.branchRules('o/r', 'main').upToDate, upToDate, method);
+  }
 });
 
 test('gitlab permission: URL-encodes valid logins, returns none for unknown users, and rejects empty or unsafe logins without calling glab', () => {

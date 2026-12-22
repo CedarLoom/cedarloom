@@ -166,17 +166,18 @@ const rulesHost = (paths) => github((args) => {
   return Array.isArray(at) ? answer(at) : answer([at], Object.keys(at).length);
 });
 
-test('github mergeQueue: the queue the base requires, whether the pull request is in it, and the reason the queue last removed it', () => {
+test('github mergeQueue: the queue the base requires, whether the pull request is in it, and the queue\'s last removal of it with its reason, time and merge group', () => {
   // GitHub's GraphQL shapes (https://docs.github.com/en/graphql/reference/objects#pullrequest, #removedfrommergequeueevent).
   const read = (pullRequest) => github((args) => {
     const jq = spawnSync('jq', ['-r', args[args.indexOf('--jq') + 1]], { input: JSON.stringify({ data: { repository: { pullRequest } } }), encoding: 'utf8', timeout: 10_000, killSignal: 'SIGKILL', windowsHide: true });
     assert.equal(jq.status, 0, jq.stderr);
     return jq.stdout.trim();
   }).mergeQueue('o/r', 7);
-  assert.deepEqual(read({ isMergeQueueEnabled: true, isInMergeQueue: false, timelineItems: { nodes: [{ reason: 'MERGE_CONFLICT' }] } }), { required: true, queued: false, removed: 'MERGE_CONFLICT' });
-  assert.deepEqual(read({ isMergeQueueEnabled: true, isInMergeQueue: true, timelineItems: { nodes: [] } }), { required: true, queued: true, removed: null });
+  const removal = { reason: 'failed_checks', createdAt: '2026-12-22T17:28:03Z', beforeCommit: { oid: 'd'.repeat(40) } };
+  assert.deepEqual(read({ isMergeQueueEnabled: true, isInMergeQueue: false, timelineItems: { nodes: [removal] } }), { required: true, queued: false, removed: { reason: 'failed_checks', at: '2026-12-22T17:28:03Z', commit: 'd'.repeat(40) } });
+  assert.deepEqual(read({ isMergeQueueEnabled: true, isInMergeQueue: true, timelineItems: { nodes: [removal] } }), { required: true, queued: true, removed: null });
   assert.deepEqual(read({ isMergeQueueEnabled: false, isInMergeQueue: false, timelineItems: { nodes: [] } }), { required: false, queued: false, removed: null });
-  // A reply with no third line gives no reason.
+  // A reply with no third line gives no removal.
   assert.deepEqual(github(() => 'true\nfalse\n').mergeQueue('o/r', 7), { required: true, queued: false, removed: null });
 });
 
@@ -185,7 +186,7 @@ test('github branchRules: maps each ruleset rule, counts the rules of a ruleset 
   const rules = [
     { type: 'pull_request', ruleset_id: 1, parameters: { required_approving_review_count: 1, required_review_thread_resolution: false, allowed_merge_methods: ['squash', 'merge'], required_reviewers: [{ file_patterns: ['docs/**'], reviewer: { id: 9, type: 'Team' } }] } },
     { type: 'pull_request', ruleset_id: 1, parameters: { required_approving_review_count: 2, required_review_thread_resolution: true, require_code_owner_review: true, require_last_push_approval: true, allowed_merge_methods: ['squash'] } },
-    { type: 'required_status_checks', ruleset_id: 1, parameters: { required_status_checks: [{ context: 'ci', integration_id: -1 }, { context: 'lint', integration_id: 15368 }] } },
+    { type: 'required_status_checks', ruleset_id: 1, parameters: { strict_required_status_checks_policy: true, required_status_checks: [{ context: 'ci', integration_id: -1 }, { context: 'lint', integration_id: 15368 }] } },
     { type: 'deletion', ruleset_id: 1 },
     { type: 'non_fast_forward', ruleset_id: 1 },
     { type: 'required_linear_history', ruleset_id: 1 },
@@ -210,7 +211,7 @@ test('github branchRules: maps each ruleset rule, counts the rules of a ruleset 
     'repos/o/r/branches/release%2F1': { protected: false, checks: {} },
   }).branchRules('o/r', 'release/1');
   assert.deepEqual(rulesOf, {
-    signedCommits: true, linearHistory: true, mergeMethods: ['squash'], requiredChecks: ['ci', 'lint', 'sign'], approvals: 5, codeOwners: true, lastPushApproval: true,
+    signedCommits: true, linearHistory: true, mergeMethods: ['squash'], requiredChecks: ['ci', 'lint', 'sign'], upToDate: true, approvals: 5, codeOwners: true, lastPushApproval: true,
     resolvedThreads: true, requiredReviewers: [{ patterns: ['docs/**'], team: 9 }, { patterns: ['*.key'], team: 3 }], commitPattern: [{ operator: 'regex', pattern: '^(feat|fix)', negate: false }],
     branchPattern: [{ operator: 'starts_with', pattern: 'tmp/', negate: true }], pathLimits: { paths: ['secrets/**'], extensions: ['.exe'], maxPathLength: null, maxFileSize: 2097152 }, queue: { kind: 'queue', method: 'squash', groupSize: 5, timeoutMinutes: 60 },
     noDeletion: true, noForcePush: true, bypassed: ['signing'], other: ['code_scanning'], unread: [], bound: [{ check: 'lint', app: 15368 }],
@@ -220,7 +221,7 @@ test('github branchRules: maps each ruleset rule, counts the rules of a ruleset 
 test('github branchRules classic protection: its rules join the rulesets, its checks count unless enforcement is off, and a protection the identity may not read is named unread', () => {
   const ruleset = [{ type: 'required_status_checks', ruleset_id: 1, parameters: { required_status_checks: [{ context: 'ci' }, { context: 'lint' }] } }];
   // GitHub's branch protection (https://docs.github.com/en/rest/branches/branch-protection#get-branch-protection).
-  const protection = { required_signatures: { enabled: true }, allow_force_pushes: { enabled: false }, allow_deletions: { enabled: true }, required_pull_request_reviews: { required_approving_review_count: 1 }, required_conversation_resolution: { enabled: true } };
+  const protection = { required_signatures: { enabled: true }, allow_force_pushes: { enabled: false }, allow_deletions: { enabled: true }, required_pull_request_reviews: { required_approving_review_count: 1 }, required_conversation_resolution: { enabled: true }, required_status_checks: { strict: true } };
   const read = (checks, classic) => rulesHost({
     'repos/o/r/rules/branches/main': ruleset,
     'repos/o/r/rulesets/1': { name: 'main', bypass: 'never' },
@@ -228,7 +229,7 @@ test('github branchRules classic protection: its rules join the rulesets, its ch
     'repos/o/r/branches/main/protection': classic,
   }).branchRules('o/r', 'main');
   const both = read({ enforcement_level: 'non_admins', contexts: ['lint', 'build (ubuntu-latest)'] }, protection);
-  assert.deepEqual([both.requiredChecks, both.signedCommits, both.noForcePush, both.noDeletion, both.approvals, both.resolvedThreads, both.unread], [['ci', 'lint', 'build (ubuntu-latest)'], true, true, false, 1, true, []]);
+  assert.deepEqual([both.requiredChecks, both.signedCommits, both.noForcePush, both.noDeletion, both.approvals, both.resolvedThreads, both.upToDate, both.unread], [['ci', 'lint', 'build (ubuntu-latest)'], true, true, false, 1, true, true, []]);
   assert.deepEqual(read({ enforcement_level: 'off', contexts: ['build (ubuntu-latest)'] }, protection).requiredChecks, ['ci', 'lint']);
   // A classic check binds to its app_id; -1 and null take any source, and enforcement off binds none.
   const checks = [{ context: 'build', app_id: 15368 }, { context: 'lint', app_id: -1 }, { context: 'docs', app_id: null }];

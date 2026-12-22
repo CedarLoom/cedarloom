@@ -3,6 +3,7 @@ import type { Thread } from '@cedarloom/contracts/tracker';
 import type { Risk } from '@cedarloom/shared/ranks';
 import { sameRepo } from '@cedarloom/shared/repository';
 import { type Job, ownerLabel, type OwnerStep } from '../common.mts';
+import type { QueueState } from '../merge/merge-queue.mts';
 import type { Release } from '../merge/release.mts';
 import type { flowRunsOf } from '../records/flow-runs.mts';
 import type { Decision, Pr, Text } from '../records/pull-request.mts';
@@ -42,8 +43,9 @@ export type PullHold = {
   state: string;
   skipped: string | null;
 };
-// A decision to act on: the pull request with its hold and texts, and whether a take landed since the poll's read, which fence throws on.
-export type PullAct = PullPoll & PullHold & { all: Text[]; takenNow: () => boolean; fence: () => void };
+// A decision to act on: the pull request with its hold and texts, its standing to its base's merge queue, read once a poll at the first
+// call, and whether a take landed since the poll's read, which fence throws on.
+export type PullAct = PullPoll & PullHold & { all: Text[]; queueOf: () => QueueState; takenNow: () => boolean; fence: () => void };
 export type On<A extends Decision['action']> = Extract<Decision, { action: A }>;
 // The pull request waits for the owner. A label set frees its open slot for this poll's starts (scoped); a failed call keeps it.
 export function ownerTakes({ r: { repo, names }, pr }: PullPoll, reason: string, step: OwnerStep = 'needs-human') {

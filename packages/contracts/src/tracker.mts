@@ -56,6 +56,7 @@ export const BRANCH_RULES = {
   linearHistory: 'Linear history',
   mergeMethods: 'Allowed merge methods',
   requiredChecks: 'Required checks by name',
+  upToDate: 'An up-to-date branch',
   approvals: 'Required approving reviews',
   codeOwners: 'Code owner review',
   lastPushApproval: 'Approval after the last push',
@@ -108,6 +109,7 @@ export const REPOSITORY_PROVIDERS: Record<string, HostedProvider<RepositoryRow>>
   gitlab: { experimental: true, guarded: true, env: GL_ENV, supportedEvents: REPOSITORY_EVENTS, support: {
     requiredChecks: { level: 'emulated', note: 'a required pipeline shows in the merge state, not as named checks' },
     linearHistory: { level: 'emulated', note: "the project's fast-forward merge method" },
+    upToDate: { level: 'emulated', note: "the project's fast-forward and semi-linear merge methods" },
     mergeMethods: RULES_LATER("the project's merge method and squash option"),
     lastPushApproval: RULES_LATER('the approval setting that removes approvals on a push'),
     pathLimits: RULES_LATER("the push rule's file name pattern and largest file"),
@@ -143,6 +145,7 @@ export const REPOSITORY_PROVIDERS: Record<string, HostedProvider<RepositoryRow>>
     codeOwners: { level: 'host', note: 'no CODEOWNERS file; the automatically included reviewers policy is requiredReviewers', source: 'https://learn.microsoft.com/en-us/azure/devops/repos/git/branch-policies?view=azure-devops' },
     queue: { level: 'host', note: 'no merge queue; auto-complete when the policies pass is chosen per pull request, and the watcher never requests it', source: 'https://learn.microsoft.com/en-us/azure/devops/repos/git/branch-policies?view=azure-devops' },
     signedCommits: { level: 'host', note: 'no commit signature verification (unverified)' },
+    upToDate: { level: 'host', note: 'no policy asks for it; a build policy can expire a build once the target branch moves (unverified)' },
     linearHistory: { level: 'emulated', note: 'a merge type policy without basic merge or semi-linear merge' },
     commitPattern: { level: 'host', note: 'no commit message policy (unverified)' },
     branchPattern: { level: 'host', note: 'no branch name policy (unverified)' },
@@ -177,9 +180,10 @@ type RulePattern = { operator: 'starts_with' | 'ends_with' | 'contains' | 'regex
 // pathLimits: the restricted file paths (globs) and extensions, the longest path and largest file in bytes. Every rule counts, as a
 // merge without a bypass meets them all, but for a rule source the identity is exempt from; bypassed names those it may always bypass; other names rule types with no field here, unread what the
 // identity may not read (on GitHub, classic branch protection without Administration read), so a gap never reads as no rule.
+// upToDate: a head must hold the branch's tip to merge.
 export type BranchRules = {
   signedCommits: boolean; linearHistory: boolean; mergeMethods: ('merge' | 'squash' | 'rebase')[] | null;
-  requiredChecks: string[]; approvals: number; codeOwners: boolean; lastPushApproval: boolean; resolvedThreads: boolean;
+  requiredChecks: string[]; upToDate: boolean; approvals: number; codeOwners: boolean; lastPushApproval: boolean; resolvedThreads: boolean;
   requiredReviewers: RequiredReviewer[]; commitPattern: RulePattern[]; branchPattern: RulePattern[];
   pathLimits: { paths: string[]; extensions: string[]; maxPathLength: number | null; maxFileSize: number | null }; queue: MergeQueueRule | null;
   noDeletion: boolean; noForcePush: boolean; bypassed: string[]; other: string[]; unread: string[];
@@ -190,9 +194,12 @@ export type BranchRules = {
 // names none), the most pull requests it merges as one group and the minutes it waits for the checks of a group, each null where the
 // host names none.
 export type MergeQueueRule = { kind: 'queue' | 'train'; method: 'merge' | 'squash' | 'rebase' | null; groupSize: number | null; timeoutMinutes: number | null };
+// A pull request's removal from its merge queue or train: the host's reason, its time, and the commit the queue tested it at (the head of
+// its merge group or train pipeline), whose runs hold the checks that failed; reason and commit null where the host names none.
+export type QueueRemoval = { reason: string | null; at: string; commit: string | null };
 // A branch without rules, which each provider's read fills in.
 export const noRules = (): BranchRules => ({
-  signedCommits: false, linearHistory: false, mergeMethods: null, requiredChecks: [], approvals: 0, codeOwners: false, lastPushApproval: false,
+  signedCommits: false, linearHistory: false, mergeMethods: null, requiredChecks: [], upToDate: false, approvals: 0, codeOwners: false, lastPushApproval: false,
   resolvedThreads: false, requiredReviewers: [], commitPattern: [], branchPattern: [], pathLimits: { paths: [], extensions: [], maxPathLength: null, maxFileSize: null }, queue: null,
   noDeletion: false, noForcePush: false, bypassed: [], other: [], unread: [], bound: [],
 });
@@ -377,11 +384,11 @@ export type RepositoryProvider = RepositoryLinks & {
   addPullRequestLabel(repo: string, n: number, name: string): void;
   removePullRequestLabel(repo: string, n: number, name: string): void;
   commentPullRequest(repo: string, n: number, body: string): string;
-  // Whether pull request n's base requires a merge queue, whether n is in it, and why the
-  // queue last took n out (the host's reason, null where it never did); enqueues it, pinned to head, and returns the pull
+  // Whether pull request n's base requires a merge queue, whether n is in it, and the last time the queue or a person took n out, null
+  // where n is in it or never was (QueueRemoval); enqueues it, pinned to head, and returns the pull
   // request's head after the enqueue, or null for no queue entry (the queue then merges it by its own merge method); takes it out of
   // the queue.
-  mergeQueue(repo: string, n: number): { required: boolean; queued: boolean; removed: string | null };
+  mergeQueue(repo: string, n: number): { required: boolean; queued: boolean; removed: QueueRemoval | null };
   enqueuePullRequest(repo: string, n: number, head: string): string | null;
   dequeuePullRequest(repo: string, n: number): void;
   // The checks of pull request n's head in repo, else in the current folder's repository; [] while none is reported. Its workflow

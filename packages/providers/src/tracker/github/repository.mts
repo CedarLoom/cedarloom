@@ -10,7 +10,7 @@ import { validLogin } from '@cedarloom/shared/precheck';
 import { AGENT_LINE } from '@cedarloom/shared/thread';
 import { githubRepositoryEvents } from './repository-events.mts';
 import { noRules } from '@cedarloom/contracts/tracker';
-import type { AlertKind, BranchRules, Check, DefaultBranch, ListedPullRequest, MergeQueueRule, OpenPullRequest, OwnedRepository, Page, PullRequest, PullRequestRef, RepositoryLinks, RepositoryProvider, Ruleset, Run } from '@cedarloom/contracts/tracker';
+import type { AlertKind, BranchRules, Check, DefaultBranch, ListedPullRequest, MergeQueueRule, OpenPullRequest, OwnedRepository, Page, PullRequest, PullRequestRef, QueueRemoval, RepositoryLinks, RepositoryProvider, Ruleset, Run } from '@cedarloom/contracts/tracker';
 type RunOptions = { tool?: string; program?: string; env?: () => NodeJS.ProcessEnv; cwd?: string; timeout?: number; maxBuffer?: number; stderr?: 'pipe' | 'inherit' | 'echo' };
 // gh as an executable file in an absolute folder of PATH, undefined where none is: Windows looks for a bare name in the working folder first.
 export const ghProgram = () => executable('gh');
@@ -142,7 +142,7 @@ type GhRule = { type: string; ruleset_id?: number; parameters?: Record<string, u
 // Classic branch protection (https://docs.github.com/en/rest/branches/branch-protection#get-branch-protection), the parts read.
 type Classic = {
   required_signatures?: { enabled?: boolean }; required_linear_history?: { enabled?: boolean }; allow_force_pushes?: { enabled?: boolean };
-  allow_deletions?: { enabled?: boolean }; required_conversation_resolution?: { enabled?: boolean };
+  allow_deletions?: { enabled?: boolean }; required_conversation_resolution?: { enabled?: boolean }; required_status_checks?: { strict?: boolean };
   required_pull_request_reviews?: { required_approving_review_count?: number; require_code_owner_reviews?: boolean; require_last_push_approval?: boolean };
 };
 // A merge queue rule's merge_method (MERGE, SQUASH, REBASE) as the contract's method, null for any other value.
@@ -185,6 +185,7 @@ function githubBranchRules(read: <T>(path: string, jq: string) => T[], repo: str
       case 'deletion': r.noDeletion = true; break;
       case 'merge_queue': r.queue = { kind: 'queue', method: mergeMethodOf(p['merge_method']), groupSize: Number(p['max_entries_to_merge']) || null, timeoutMinutes: Number(p['check_response_timeout_minutes']) || null }; break;
       case 'required_status_checks':
+        r.upToDate ||= p['strict_required_status_checks_policy'] === true;
         for (const c of (p['required_status_checks'] ?? []) as { context: string; integration_id?: number | null }[]) { r.requiredChecks.push(c.context); bind(c.context, c.integration_id); }
         break;
       case 'commit_message_pattern': r.commitPattern.push(pattern()); break;
@@ -221,6 +222,7 @@ function githubBranchRules(read: <T>(path: string, jq: string) => T[], repo: str
       r.linearHistory ||= c.required_linear_history?.enabled === true;
       r.noForcePush ||= c.allow_force_pushes?.enabled === false;
       r.noDeletion ||= c.allow_deletions?.enabled === false;
+      r.upToDate ||= c.required_status_checks?.strict === true;
       const v = c.required_pull_request_reviews;
       reviews(v?.required_approving_review_count ?? 0, v?.require_code_owner_reviews === true, v?.require_last_push_approval === true, c.required_conversation_resolution?.enabled === true);
     }
@@ -331,8 +333,8 @@ export const githubLinks: RepositoryLinks = {
 };
 
 // The merge queue queries: whether a pull request's base requires one, whether it is queued and why the queue
-// last took the pull request out (RemovedFromMergeQueueEvent.reason), and its head once enqueued.
-const QUEUE = 'query($owner: String!, $name: String!, $n: Int!) { repository(owner: $owner, name: $name) { pullRequest(number: $n) { isMergeQueueEnabled isInMergeQueue timelineItems(last: 1, itemTypes: [REMOVED_FROM_MERGE_QUEUE_EVENT]) { nodes { ... on RemovedFromMergeQueueEvent { reason } } } } } }';
+// last took the pull request out (RemovedFromMergeQueueEvent, whose beforeCommit is the merge group's head), and its head once enqueued.
+const QUEUE = 'query($owner: String!, $name: String!, $n: Int!) { repository(owner: $owner, name: $name) { pullRequest(number: $n) { isMergeQueueEnabled isInMergeQueue timelineItems(last: 1, itemTypes: [REMOVED_FROM_MERGE_QUEUE_EVENT]) { nodes { ... on RemovedFromMergeQueueEvent { reason createdAt beforeCommit { oid } } } } } } }';
 const ENQUEUE = 'mutation($id: ID!, $head: GitObjectID!) { enqueuePullRequest(input: { pullRequestId: $id, expectedHeadOid: $head }) { mergeQueueEntry { pullRequest { headRefOid } } } }';
 // GitHub's stacked pull request calls take this API version (https://docs.github.com/en/rest/pulls/stacks).
 const STACKS_API = 'X-GitHub-Api-Version: 2026-03-10';
@@ -462,8 +464,8 @@ export const github = (run: Run): RepositoryProvider => {
     removePullRequestLabel: (repo, n, name) => { gh('api', '-X', 'DELETE', `repos/${repo}/issues/${n}/labels/${encodeURIComponent(name)}`); },
     commentPullRequest: (repo, n, body) => run(['pr', 'comment', String(n), '-R', repo, '--body-file', '-'], body).trim(),
     mergeQueue: (repo, n) => {
-      const [required, queued, removed] = graphql(QUEUE, { ...ownerName(repo), n }, { jq: '.data.repository.pullRequest | .isMergeQueueEnabled, .isInMergeQueue, (.timelineItems.nodes[0].reason // null | tojson)' }).split('\n');
-      return { required: required === 'true', queued: queued === 'true', removed: removed ? JSON.parse(removed) as string | null : null };
+      const [required, queued, removed] = graphql(QUEUE, { ...ownerName(repo), n }, { jq: '.data.repository.pullRequest | .isMergeQueueEnabled, .isInMergeQueue, (.timelineItems.nodes[0] | if . == null then null else {reason, at: .createdAt, commit: (.beforeCommit.oid // null)} end | tojson)' }).split('\n');
+      return { required: required === 'true', queued: queued === 'true', removed: queued !== 'true' && removed ? JSON.parse(removed) as QueueRemoval | null : null };
     },
     // enqueuePullRequest adds it only when it can be added at once, never by turning auto-merge on, and fails otherwise.
     enqueuePullRequest: (repo, n, head) => graphql(ENQUEUE, { id: nodeId(repo, n), head }, { jq: '.data.enqueuePullRequest.mergeQueueEntry.pullRequest.headRefOid // ""' }).trim() || null,

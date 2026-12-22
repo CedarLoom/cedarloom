@@ -2,6 +2,7 @@
 import { levelFor } from '@cedarloom/config/config';
 import { GRADE_HIGH, gradeComment, inHours } from '@cedarloom/config/grade';
 import type { ComparedFile } from '@cedarloom/contracts/tracker';
+import { hookFreeGit } from '@cedarloom/shared/git';
 import { sameRepo } from '@cedarloom/shared/repository';
 import { comment, message, note, repositoryOf } from '../common.mts';
 import { type On, ownerTakes, type PullAct } from '../poll/pull-poll.mts';
@@ -14,12 +15,12 @@ import { lastPost } from '../watch.mts';
 import { TOOK } from './comments.mts';
 import { mergeGrade } from './grade.mts';
 import { mergeHold } from './hold.mts';
-import { baseLinks, baseTipOf, holdsTip, isOwnerKind, landedFiles, manifestHolds, merge, mergeBase, mergedAtNever, NextPoll, ownerListsOf } from './land.mts';
+import { baseLinks, baseTipOf, fetchBranches, holdsTip, isOwnerKind, landedFiles, manifestHolds, merge, mergeBase, mergedAtNever, NextPoll, ownerListsOf } from './land.mts';
 import { type Hold, holdLine, MERGE_HELD, mergeHolds, verifiedTree } from './merge-before.mts';
 
 // Merges the pull request, or puts it in its base's merge queue, once its base holds still and nothing holds it.
 export function mergePull(a: PullAct, d: On<'merge'>): string {
-  const { r: { repo, poll, cfg, names, base, defaultHead, clone, signs }, pr, at, flowRuns, fence } = a;
+  const { r: { repo, poll, cfg, names, base, defaultHead }, pr, flowRuns, queueOf, fence } = a;
   // A part of a stack, one a run stacked on the part below or one with a run's part on it, merges by the asynchronous merge, which takes
   // every open part below it too: so only once the part below merged, never while it is open (a retarget by hand, say).
   const parents = flowRuns.flatMap((r) => stackParent(r) ?? []);
@@ -29,31 +30,40 @@ export function mergePull(a: PullAct, d: On<'merge'>): string {
   const tip = baseTipOf(repo, base);
   // The poll judged the default branch's state (red or not) and its config at defaultHead: a base that moved since waits.
   if (tip !== defaultHead?.oid) throw new NextPoll(`not merged: ${base} moved to ${tip.slice(0, 7)} since this poll read it, judged on the next poll`);
-  // A base that requires a merge queue: the same checks of what lands, then an enqueue in place of the merge. A queued pull
-  // request waits; every other ready one is enqueued in the same poll, and the queue groups them. A head the watcher enqueued
-  // that is back (the queue or a person took it out) is not enqueued again: the owner looks, with the host's reason. The base is
-  // merged into a head behind it first, as for a merge: GitHub's test merge, which the file checks judge, is exact only at the tip.
-  const { required: queue, queued, removed } = repositoryOf(repo).mergeQueue(repo, pr.number);
-  const enqueued = (poll.enqueued ??= new Map());
-  // A head behind the tip gets it merged in and merges on a later poll, once green; a conflict waits for GitHub to report it.
-  // shortcut: GitHub reports such a conflict only once it makes a new test merge; start the conflict follow-up here if one waits long.
-  const again = queue && !queued && enqueued.get(at) === pr.headRefOid;
-  // The host's words, as one short line in one code span.
-  const reason = removed?.replace(/[\x00-\x1f\x7f-\x9f\s`]+/g, ' ').trim().slice(0, 200).trimEnd();
-  const merges = !(queued || again || holdsTip(clone(), pr, tip));
-  if (again) fence();
-  const pushed = merges ? mergeBase(clone(), pr, signs(pr.baseRefName), fence) : undefined;
-  if (queued) return `wait: in the merge queue of ${base}`;
-  if (again) {
+  // A base that requires a merge queue: the same checks of what lands, then an enqueue in place of the merge. Every ready pull request
+  // is enqueued in the same poll, and the queue groups them and tests each on the base's tip, so no branch gets the base merged in. A head
+  // the queue or a person took out without a failure of its own (decidePull starts the follow-up of one) is not enqueued again: the
+  // owner looks, with the host's reason.
+  const { required, away } = queueOf();
+  if (away) {
+    fence();
+    // The host's words, as one short line in one code span.
+    const reason = away.reason?.replace(/[\x00-\x1f\x7f-\x9f\s`]+/g, ' ').trim().slice(0, 200).trimEnd();
     const line = `not queued again, labelled ${names.needsHuman}: ${pr.headRefOid.slice(0, 7)} left the merge queue of ${base} unmerged${reason ? `: \`${reason}\`` : ''}`;
     ownerTakes(a, line);
     return line;
   }
-  if (pushed !== undefined) {
-    return Array.isArray(pushed) ? `wait: ${base} moved to ${tip.slice(0, 7)}, and merging it in conflicts in ${pushed.join(', ')}: the conflict follow-up takes it once GitHub reports it`
-      : `wait: ${base} moved to ${tip.slice(0, 7)}, merged it in as ${pushed.slice(0, 7)}, merges once that head is green`;
-  }
-  return judgeMerge(a, d, { tip, queue, stacked });
+  if (!required && outdated(a, tip)) return updateHead(a, tip);
+  return judgeMerge(a, d, { tip, queue: required, stacked });
+}
+// Whether pr's head must get the base's tip merged in before it merges: the host says it is behind, or the base's rules ask for an
+// up-to-date branch and it does not hold the tip. Rules that cannot be read ask for none, as the host still says behind.
+function outdated({ r: { repo, poll, base, clone, rulesOf }, pr }: PullAct, tip: string): boolean {
+  if (pr.mergeStateStatus === 'BEHIND') return true;
+  let required = false;
+  try { required = rulesOf(base).upToDate; } catch (e) { note(poll, `${repo} ${base} rules`, `not read, taken as no up-to-date rule: ${message(e)}`, 'warn'); }
+  return required && !holdsTip(clone(), pr, tip);
+}
+// Merges the base into a head behind it, one pull request of a repository per poll, as each push starts a CI run and the first merge
+// leaves the others behind again; it merges on a later poll, once green. A conflict waits for GitHub to report it.
+// shortcut: GitHub reports such a conflict only once it makes a new test merge; start the conflict follow-up here if one waits long.
+function updateHead({ r, pr, fence }: PullAct, tip: string): string {
+  const { base, clone, signs } = r;
+  if (r.updated) return `wait: ${base} moved to ${tip.slice(0, 7)}, it gets merged in on a later poll, one branch per poll`;
+  const pushed = mergeBase(clone(), pr, signs(pr.baseRefName), fence);
+  if (Array.isArray(pushed)) return `wait: ${base} moved to ${tip.slice(0, 7)}, and merging it in conflicts in ${pushed.join(', ')}: the conflict follow-up takes it once GitHub reports it`;
+  r.updated = true;
+  return `wait: ${base} moved to ${tip.slice(0, 7)}, merged it in as ${pushed.slice(0, 7)}, merges once that head is green`;
 }
 // How the base takes the merge: at tip, through its merge queue or not, and as part of a stack or not.
 type MergeWay = { tip: string; queue: boolean; stacked: boolean };
@@ -65,7 +75,7 @@ function judgeMerge(a: PullAct, d: On<'merge'>, way: MergeWay): string {
   const landed = landedFiles(repo, pr, tip);
   const links = typeof landed === 'string' ? landed : baseLinks(repo, tip);
   const files = typeof landed === 'string' ? landed : typeof links === 'string' ? links : landed.files;
-  const manifests = typeof landed === 'string' || typeof files === 'string' ? { changes: [], added: [] } : manifestHolds(repo, landed.files, tip, landed.merge);
+  const manifests = typeof landed === 'string' || typeof files === 'string' ? { changes: [], added: [] } : manifestHolds(repo, landed.files, landed.base, landed.merge);
   // The level of the merge row: a high-grade merge and merge.before holds are judged at critical.
   const mergeAt = levelFor(cfg.answers, 'merge');
   const hold = mergeHold(files, typeof links === 'string' ? [] : links, manifests.changes, cfg.sensitivePaths, { sensitive: levelFor(cfg.answers, 'sensitivePaths'), owned: ownerListsOf(cfg), merge: mergeAt, dependencies: levelFor(cfg.answers, 'dependencies'), dependencyScope: cfg.scopes.dependencies }, d.pass === true, manifests.added, release);
@@ -93,7 +103,7 @@ function judgeMerge(a: PullAct, d: On<'merge'>, way: MergeWay): string {
     ownerTakes(a, line, 'owner merge');
   } else if (graded?.grade === 'medium' && !inHours(cfg.mergeHours, new Date())) {
     line = `wait: ${why}, merges within mergeHours ${cfg.mergeHours}`;
-  } else if ((holds = mergeHolds(cfg.flow.points.merge.before, { repo, pr: pr.number, head: pr.headRefOid, tree: () => verifiedTree(clone(), pr.headRefOid), base: { ref: base, sha: tip }, files: (files as ComparedFile[]).map((f) => f.path) }, (text) => note(poll, `${at} merge.before`, text, 'warn'))).length && (mergeAt !== 'never' || holds.some((h) => h.step.atNever === 'hold'))) {
+  } else if ((holds = mergeHolds(cfg.flow.points.merge.before, { repo, pr: pr.number, head: pr.headRefOid, tree: () => { fetchBranches(hookFreeGit(clone()), pr); return verifiedTree(clone(), pr.headRefOid); }, base: { ref: base, sha: tip }, files: (files as ComparedFile[]).map((f) => f.path) }, (text) => note(poll, `${at} merge.before`, text, 'warn'))).length && (mergeAt !== 'never' || holds.some((h) => h.step.atNever === 'hold'))) {
     // At never only the steps set to hold keep it open, with one comment per head; elsewhere the owner takes it. Its steps ran
     // since the fence above.
     fence();
