@@ -22,7 +22,7 @@ export const opencode = {
       SessionStart: true,
       SubagentStart: { lacks: 'OpenCode has no subagent start event; its context hook adds the start context to each request of every session, a subagent\'s too' },
       UserPromptExpansion: { lacks: 'OpenCode has no prompt-expansion hook; the away skill runs the away script' },
-      UserPromptSubmit: { lacks: 'OpenCode\'s prompt hook cannot add system text; its context hook runs the question switch at each request' },
+      UserPromptSubmit: { lacks: 'OpenCode\'s prompt hook cannot add system text; its context hook runs the question switch again once the away state changed' },
     },
     tools: {
       'hooks/guard/guard.mts Bash|Monitor|PowerShell': 'shell',
