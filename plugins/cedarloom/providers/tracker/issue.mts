@@ -20,7 +20,7 @@ import { REPO_NAME } from '../../core/names.mts';
 import { hosted, runner } from '../../core/registry.mts';
 import { ownerLabels, quickCategory } from '../../core/guard-calls.mts';
 import { passingFor, RELAXED } from '../../core/guard-names.mts';
-import { doneItems } from '../../skills/workflow/scripts/text.mts';
+import { doneItems } from '../../shared/issue-text.mts';
 import type { IssueProvider } from './contract.mts';
 import { fold } from '../../shared/fold.mts';
 import { sameRepo } from '../../shared/repository.mts';

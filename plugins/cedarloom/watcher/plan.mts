@@ -13,7 +13,7 @@ import type { Run } from '../providers/tracker/contract.mts';
 import { resolveConfig, type Labels, type LabelRole } from '../core/config.mts';
 import { REPO_NAME } from '../core/names.mts';
 import { hosted, standalone } from '../core/registry.mts';
-import { ready } from '../skills/workflow/scripts/text.mts';
+import { ready } from '../shared/issue-text.mts';
 import { message } from './common.mts';
 import { PLAN_TITLE } from './watch.mts';
 

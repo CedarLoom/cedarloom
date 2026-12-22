@@ -1818,7 +1818,7 @@ export function pickReviewer(r: Role, agent: Agent, grades: Grades, read: (agent
   return others.find((c) => c.agent !== agent && vendorOf(c) !== vendorOf(first) && room(c) === most) ?? runnable.find((c) => room(c) === most) ?? first;
 }
 
-// The build role an issue of size (its Size line, text.mts size()) starts on: its size's candidates, else the role itself, whose
+// The build role an issue of size (its Size line, issue-text.mts size()) starts on: its size's candidates, else the role itself, whose
 // candidates have no size.
 export function buildFor<R extends { sized?: { size: string }[] }>(build: R, size: string | null): R | { candidates: NonNullable<R['sized']> } {
   const own = (build.sized ?? []).filter((c) => c.size === size) as NonNullable<R['sized']>;

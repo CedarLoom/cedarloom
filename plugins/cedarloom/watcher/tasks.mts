@@ -14,58 +14,14 @@ import { QUESTION } from '../core/question.mts';
 import { REPO_NAME } from '../core/names.mts';
 import { stateFolder } from '../core/state.mts';
 import { isLockfile } from '../core/verdict.mts';
+import { KINDS, type BotThread, type Ci, type Event, type Findings, type Job, type Kind, type Outcome, type Review, type Span, type Task, type Tokens } from '../shared/task-record.mts';
 import { NOT_PASSED, type Text } from './watch.mts';
 
-export type Outcome = 'merged' | 'closed' | 'failed' | 'question' | 'refused' | 'stopped' | 'timed out' | 'stalled' | 'capped' | 'limit' | 'taken';
+export type { Calls, Event, Interval, Outcome, Reason, RoundGate, Task, Tokens, WaitCause } from '../shared/task-record.mts';
 // A run that stopped at its usage limit (limit) or that a take stopped and its handback at build continues (taken) is part of a job,
 // not one: the run that continues it is.
 export const continued = (outcome: Outcome | null) => outcome === 'limit' || outcome === 'taken';
-type Span = { start: string; end: string | null };
-// A wait's time: from its start to its end.
-export type Interval = { from: string; to: string };
-// Only a worker's ended event joins a task: a scheduled run, or a job of any other kind, opens no pull request of its own.
-const KINDS = ['build', 'follow-up', 'conflict', 'review', 'fix'] as const;
-type Kind = (typeof KINDS)[number];
-type Lead = 'schedule';
-type Findings = { blocking: number; important: number; minor: number };
-// A job's tokens per agent, model, account, whether a subagent spent them and whether an external reviewer it started did, summed from
-// the usage scan's rows of its worktree and its temporary folder.
-export type Tokens = { agent: string; model: string; account: string | null; subagent: boolean; subagent_type?: string; reviewer: boolean; input_tokens: number; output_tokens: number; cache_creation_input_tokens: number; cache_read_input_tokens: number };
-// A job's failed tool calls and its repeated ones (the same tool and input as an earlier call of its session), from the usage scan.
-export type Calls = { failed: number; repeated: number };
-// Why a job ended failed, refused, timed out, stalled, stopped or capped: its class and the text the watcher logs for it.
-export type Reason = { class: 'no result' | 'job folder gone' | 'refused' | 'rerun' | 'github 5xx' | 'conflict' | 'checks red' | 'out of time' | 'cap' | 'stopped' | 'other'; text: string };
-type Ci = { start: string; end: string; result: 'red' | 'green' };
-type Review = { start: string; end: string; findings: Findings };
-// What a job waited for: owner, an answer; limit, its continue after a usage limit; unwatched, a watcher; ci, CI in a foreground call
-// (docs/watcher/start-order.md#active-time).
-export type WaitCause = 'owner' | 'limit' | 'unwatched' | 'ci';
-// queued: the start order first held the issue; claimed: a build worker started for it; ended: one of the watcher's jobs ended
-// (exitAt: its newest Claude Code transcript write, null without one and when the watcher stopped it out of time; active and waits: its
-// run's active time and waits per cause in minutes, up to exitAt, else at; ownerWaits: its run's owner waits up to that end; outcome null: done, a worker's pull request decides; sessions: the ids of its agent's sessions in its worktree; calls: null with
-// features.scores off; tokens, sessions and calls: unreadable where the usage scan could not read them; first: the first run of a job that continued after its usage limit; overridden: the owner's cap of its task applied to it, so its usage leaves its kind's caps; waitedOut: the watcher set it aside past the wait limit, so it has no worker outcome and leaves its kind's caps; modelMismatch: its own sessions ran on another model than its pin (modelMismatch); maxGap: a worker's longest active time without progress in minutes, where the watcher read its progress; reason: why it ended failed, refused, timed out, stalled, stopped or capped; version: the CedarLoom version
-// of the watcher that started it; tracker: the outside tracker whose issue the job built, where repo is the build repository; roundGate: a second or later follow-up's round gate shadow counts, roundGate); closed: its pull request merged or closed, with what GitHub holds of it (mergeCommit: the commit a merge
-// made; a line before it has none; bots: a merged one's review bot threads, botThreads); reverted: a default-branch commit, at its time,
-// reverts the merge commit of a merged task; fixed-after: a later default-branch commit, at its time, changes a file the merge of a
-// merged task changed (fixesAfter).
-export type Event = { at: string; repo: string; issue: number | null; pr: number | null } & (
-  | { event: 'queued' | 'claimed' }
-  | { event: 'ended'; job: string; kind: Kind | Lead; start: string; exitAt: string | null; active: number; waits: Record<WaitCause, number>; ownerWaits: Interval[]; outcome: Exclude<Outcome, 'merged'> | null; sessionProvider: string; agent: string | null; model: string | null; effort: string | null; tokens: Tokens[] | 'unreadable'; sessions: string[] | 'unreadable'; calls: Calls | 'unreadable' | null; first?: string; overridden?: true; waitedOut?: true; modelMismatch?: true; maxGap?: number; reason?: Reason; version?: string; roundGate?: RoundGate; tracker?: string }
-  | { event: 'closed'; state: 'merged' | 'closed'; pushed: string; opened: string; ci: Ci[]; reviews: Review[]; questions: number; owner: Span[]; mergeCommit?: string | null; bots?: BotThread[] }
-  | { event: 'reverted'; merge: string; commit: string }
-  | { event: 'fixed-after'; merge: string; commit: string }
-);
-type Job = { job: string; kind: Kind; start: string; end: string; outcome: Outcome | null; sessionProvider: string; agent: string | null; model: string | null; effort: string | null; version: string | null; tokens: Tokens[] | null; calls: Calls | null; reason: Reason | null; waits: Record<WaitCause, number> | null; ownerWaits: Interval[]; roundGate: RoundGate | null };
-// reverted: when a commit reverted the merge, within REVERT_DAYS of it; fixedAfter: when a later commit changed one of its files, within
-// FIX_DAYS of it; null for none. bots: its review bot threads, none before they were recorded.
-export type Task = {
-  repo: string; issue: number | null; pr: number | null; outcome: Outcome | null; start: string; end: string | null; reverted: string | null; fixedAfter: string | null; bots: BotThread[];
-  phases: { queued: Span | null; claimed: Span | null; build: Span | null; push: Span | null; ci: Ci[]; review: Review[]; fix: (Span & { kind: Kind })[]; owner: Span[]; merge: Span | null };
-  counts: { ciRed: number; ciGreen: number; findings: Findings; followUps: number; conflicts: number; questions: number };
-  jobs: Job[];
-};
 
-// All times as toISOString writes them, so they order as text.
 const iso = (t: string) => new Date(t).toISOString();
 const first = (times: (string | null | undefined)[]) => times.filter((t): t is string => typeof t === 'string').sort()[0] ?? null;
 
@@ -125,7 +81,6 @@ export function closing(c: { repo: string; issue: number | null; pr: number; sta
 
 // The lines within which a later change to a review bot thread's line addresses it.
 const ADDRESS_LINES = 3;
-export type BotThread = { bot: string; addressed: boolean };
 // The lines of one side a unified diff patch changes: on the old side each line it removes, and for lines it adds, the old line they
 // come before; on the new side each line it adds, and for lines it removes, the new line they come before.
 function changedLines(patch: string, side: 'old' | 'new'): number[] {
@@ -166,7 +121,6 @@ export function botThreads(comments: ReviewComment[], head: string, compared: (c
 // counts would start it where its line lies within ADDRESS_LINES of a line the last follow-up's push changed in the thread's file
 // (pushed: that push's files, new side), else it would skip. A thread with no line or on the base's side of the diff (left), a file
 // without a patch, or a push not compared (null) would start: the rule skips only what it can judge.
-export type RoundGate = { wouldStart: number; wouldSkip: number };
 export function roundGate<T extends { path: string; line: number | null; left?: true }>(threads: T[], pushed: ComparedFile[] | null): { thread: T; start: boolean }[] {
   return threads.map((thread) => {
     const file = pushed?.find((f) => f.path === thread.path);

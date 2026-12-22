@@ -16,7 +16,7 @@ import { read as readTasks } from './tasks.mts';
 import { keysOf } from './caps.mts';
 import { classModels, labelSources, resolveRunModels, shownIgnored, storedSources, type OverrideStep, type RunModels, type Source } from '../core/model-override.mts';
 import { clearExpired, expired, readOverrides, storedOf, type Stored } from './overrides.mts';
-import { doneLines, goal, size, startsAfter } from '../skills/workflow/scripts/text.mts';
+import { doneLines, goal, size, startsAfter } from '../shared/issue-text.mts';
 import { lowerOf, stackOn, stacksOn } from './stack.mts';
 import { fold } from '../shared/fold.mts';
 import { areasOf, scopeRoom, sessionOf } from '../shared/order.mts';

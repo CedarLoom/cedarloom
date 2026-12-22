@@ -365,7 +365,7 @@ async function consentShown(command: string, calls: string[][], gh: (args: strin
   const issue = view(n);
   const consent = ownersRead() ? removalOkFor(given['repo']!) : null;
   if (consent !== null && issue.labels.some((l) => l.name.toLowerCase() === consent)) return true;
-  const { doneItems } = await import('../../skills/workflow/scripts/text.mts');
+  const { doneItems } = await import('../../shared/issue-text.mts');
   const items = (body: string) => doneItems(body).map((item) => flat(item.replace(/^\s*(?:[-*+]|\d+[.)])\s+/, '')));
   if (form === 'close') {
     const canonical = given['duplicate'];

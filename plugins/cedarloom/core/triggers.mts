@@ -7,7 +7,7 @@
 // trigger on or off over the ones before them, and the project config, which comes with the repository, only narrows and switches off. validateTrigger checks a merged trigger against the providers that report
 // its event.
 import { PROGRAM, STEP_ID, TEMPLATE_ID } from './flow.mts';
-import { TRIGGER_NAME } from './journal.mts';
+import { TRIGGER_NAME } from './run-files.mts';
 import { supportsEvent } from './names.mts';
 import { FILTER_KEYS, type FilterField, type FilterKey, TRIGGER_EVENTS, TRIGGER_KINDS, type TriggerKind } from './trigger-events.mts';
 import { isTimezone, SCHEDULE_AT, SCHEDULE_AT_RULE, sooner, wallClock } from './schedule-time.mts';

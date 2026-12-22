@@ -1,5 +1,6 @@
 // The text kinds of text.mts: per kind its fields with their limits, and the function that fills its template.
 // Order in every kind: the summary (result, decision or request) first, then what changed and why, the evidence, open points, reference detail.
+import { CHECK, MAX_DONE, MAX_DONE_L, MAX_WORDS, SIZES } from '../../../shared/issue-text.mts';
 import { ID, LABEL_WORDS, OPTION_LIMITS } from '../../../core/question.mts';
 import { MERGE_RISK, MERGE_RISK_FORM, mergeRisk } from '../../../core/grade.mts';
 
@@ -90,17 +91,14 @@ const OPEN: Field = { about: 'open points, risks and the defaults taken, one per
 const AGENT: Field = { about: 'yes when the comment posts under the owner\'s login and the user did not dictate it: it then ends with the agent line', optional: true, oneOf: ['yes'], plain: true };
 const agentLine = (v: Values) => text(v, 'agent') === 'yes' && '<!-- cedarloom: agent -->';
 
-// The most Done when items of a ready spec: S and M, and L.
-export const MAX_DONE = 6;
-export const MAX_DONE_L = 8;
 export const KINDS: Record<string, Kind> = {
   goal: {
-    words: 200,
+    words: MAX_WORDS,
     fields: {
       summary: { about: 'the result wanted, in one to three sentences', words: 40 },
       why: { about: 'the problem or the reason now', optional: true, words: 60 },
       done: { about: 'what shows it is done, one per item, each with Check: and the command that checks it in a code span', items: [1, MAX_DONE_L], words: 40 },
-      size: { about: 'S, M or L (L: one coherent change that does not fit M)', oneOf: ['S', 'M', 'L'], plain: true },
+      size: { about: 'S, M or L (L: one coherent change that does not fit M)', oneOf: [...SIZES], plain: true },
       outOfScope: { about: 'what this does not cover', optional: true, items: [1, 5], words: 30 },
       links: { about: 'related issues, pull requests and documents with what each is', optional: true, items: [1, 8], words: 30 },
     },
@@ -269,12 +267,6 @@ export const KINDS: Record<string, Kind> = {
     ),
   },
 };
-
-// The sizes of a ready spec; L is one coherent change that does not fit S or M and has no independent deliverable to split off.
-export const SIZES = ['S', 'M', 'L'] as const;
-
-// A done item's check: Check: and the command in a code span, the command its first group; it never runs into a further code span.
-export const CHECK = /\bCheck: `([^`\n]*[^`\s][^`\n]*)`/;
 
 // Kind-level checks beyond the field limits.
 export const KIND_CHECKS: Record<string, (v: Values) => string[]> = {

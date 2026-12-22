@@ -53,9 +53,8 @@ import { stateFolder } from '../core/state.mts';
 import { benchLines, clears, flowRefusal, isObject, labelOf, MARGIN, modelLabel, report, reportByRisk, reviewerOf, SCORERS, SIGN_TASKS, spent, text, VARIANTS, VERSION, type Configuration, type Reviewer, type Run, type Scorer, type Tokens, type Variant } from './lines.mts';
 import { reap } from '../core/leftovers.mts';
 import { requireProgram, withLockAsync } from '../core/lock.mts';
-import { doneItems, size } from '../skills/workflow/scripts/text.mts';
+import { CHECK, doneItems, size } from '../shared/issue-text.mts';
 import { graded } from './screen.mts';
-import { CHECK } from '../skills/workflow/scripts/text-kinds.mts';
 import { sameRepo } from '../shared/repository.mts';
 
 type Env = Record<string, string | undefined>;

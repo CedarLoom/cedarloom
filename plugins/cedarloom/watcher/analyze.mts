@@ -1,6 +1,6 @@
 // The watcher's weekly analysis (docs/monitor.md#weekly-analysis), without I/O: whether it is due, the mishap causes it skips, the brief
 // its run gets and the issue drafts the watcher files from its result.
-import { ready } from '../skills/workflow/scripts/text.mts';
+import { ready } from '../shared/issue-text.mts';
 import { nextDue } from '../core/schedule-time.mts';
 import { names, publicProblem } from './plan.mts';
 import { fenced } from './watch.mts';

@@ -34,7 +34,7 @@ import { selectTemplate, type Selected, type SelectInput } from '../core/flow-se
 import { FlowNotFoundError, loadChainById, loadFlowAtRef, loadFlowById } from '../core/flows.mts';
 import { gitSigns, hookFreeGit, hookFreeGitBatch, program } from '../core/git.mts';
 import { MAX_DRAFTS } from './schedules.mts';
-import { appendEvent, atPlace, checkFiled, MAX_SUMMARY, foldRunToIndexes, type JournalEvent, listRuns, readArtifact, readJournal, recordArtifact, reduceRun, runsRoot, type RunState, type WorkerFailure } from '../core/journal.mts';
+import { appendEvent, atPlace, MAX_SUMMARY, foldRunToIndexes, type JournalEvent, listRuns, readArtifact, readJournal, recordArtifact, reduceRun, runsRoot, type RunState, type WorkerFailure } from '../core/journal.mts';
 import { DEFAULT_STEP_SKILL, formatStepSkillBrief, resolveStepSkill, validateSkillName } from '../core/skill-resolve.mts';
 import { freshness, parseVerdict, ruleHashOf, type Standing, standing, type Verdict, VERDICTS } from '../core/verdict.mts';
 import { flowOf, unbound } from './run-journal.mts';
@@ -46,11 +46,12 @@ import { cachedThreshold, FOOTPRINT_REASON, footprintBetween } from './footprint
 import { authorLogin, trusts, writers } from '../core/precheck.mts';
 import { byAgent } from '../core/thread.mts';
 import { questionComment, replies, type Text, withoutBots } from './watch.mts';
+import { checkFiled } from '../core/run-files.mts';
 import { choiceIn, QUESTION, QUESTION_SHAPE, quote } from '../core/question.mts';
 import { outsideTrust, threadText, workerRules } from './ready.mts';
 import type { Status } from '../providers/session/contract.mts';
 import { refOf } from './queue.mts';
-import { doneItems, size } from '../skills/workflow/scripts/text.mts';
+import { doneItems, size } from '../shared/issue-text.mts';
 import { sizeOfAll } from './batch.mts';
 import { checkStates } from '../core/merge.mts';
 import { ownerOnly, unsafe } from './merge-checks.mts';
@@ -357,7 +358,7 @@ const bodyOf = (state: RunState) => {
   const art = state.artifacts.find((a) => a.kind === ISSUE_BODY);
   return art ? readArtifact(state.runId, art.id).toString('utf8') : '';
 };
-// The size the run's issue body names (text.mts size), for a batch the largest of its issues' (batch.mts sizeOfAll), null where it names none.
+// The size the run's issue body names (issue-text.mts size), for a batch the largest of its issues' (batch.mts sizeOfAll), null where it names none.
 const issueSize = (state: RunState) => sizeOfAll([bodyOf(state), ...batchIssuesOf(state).map((i) => i.body)].map(size));
 // Where the run's issue lives: its outside tracker, else the run's repository.
 export const issueHome = (state: Pick<RunState, 'repo' | 'tracker'>) => state.tracker ?? state.repo ?? '';
