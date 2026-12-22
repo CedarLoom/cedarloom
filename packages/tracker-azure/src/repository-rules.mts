@@ -223,7 +223,7 @@ export const azureRules = (api: AzureApi, self: () => RepositoryProvider) => {
   const gitToken = (projectId: string, repoId: string) => `repoV2/${projectId}/${repoId}`;
 
   // The repositories of a listing below base, each with the login's permission. Where the host refuses to tell it (a 4xx answer), a
-  // repository counts as read only. A rate limit, a server error or no answer says nothing about a permission: it fails the listing,
+  // repository counts as read only. A rate limit, a timeout, a server error or no answer says nothing about a permission: it fails the listing,
   // and the watcher keeps its last one.
   const owned = (base: string, prefix: string, repos: AzureRepo[]): OwnedRepository[] => {
     const out: OwnedRepository[] = [];
@@ -236,7 +236,7 @@ export const azureRules = (api: AzureApi, self: () => RepositoryProvider) => {
         write = allowed(base, tokens, CONTRIBUTE);
       } catch (e) {
         const { status = 0 } = e as { status?: number };
-        if (status < 400 || status >= 500 || status === 429) throw e;
+        if (status < 400 || status >= 500 || status === 408 || status === 429) throw e;
       }
       out.push(...some.map((r, n) => ({
         nameWithOwner: `${prefix}/${r.name}`, isArchived: Boolean(r.isDisabled), isFork: Boolean(r.isFork),
