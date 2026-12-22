@@ -3,14 +3,14 @@
 // ($XDG_CONFIG_HOME/cedarloom/flows). Project templates: <repository top>/.cedarloom/flows/<id>.flow.json. An id in both the project and
 // the user folder is the user's. A template may only tighten flow.gates: a user template the user config's, a project template the
 // user, local and project config's, and a project template is checked tighten-only in the rest too.
-// Usage: node packages/flow/src/flows.mts list [--json]
-//        node packages/flow/src/flows.mts catalog [--json]
-//        node packages/flow/src/flows.mts show <id> [--json]
-//        node packages/flow/src/flows.mts validate <file|-> [--scope user|project] [--json]
-//        node packages/flow/src/flows.mts resolve <id> [--json]
-//        node packages/flow/src/flows.mts preview <file|-> [--scope user|project] [--json]
-//        node packages/flow/src/flows.mts save <file|-> --expect <planHash|none> [--scope user|project] [--json]
-//        node packages/flow/src/flows.mts delete <id> --expect <planHash> [--scope user|project] [--json]
+// Usage: cedarloom flow list [--json]
+//        cedarloom flow catalog [--json]
+//        cedarloom flow show <id> [--json]
+//        cedarloom flow validate <file|-> [--scope user|project] [--json]
+//        cedarloom flow resolve <id> [--json]
+//        cedarloom flow preview <file|-> [--scope user|project] [--json]
+//        cedarloom flow save <file|-> --expect <planHash|none> [--scope user|project] [--json]
+//        cedarloom flow delete <id> --expect <planHash> [--scope user|project] [--json]
 // catalog lists, reading no network, what a template's steps can name: each skill that resolves with its layer, the static scripts, the
 // model roles and each instruction file a step could read, with its layer and sha256. resolve gives the skill file of each skill and
 // merge step and the instruction file of each instruction step. validate and save read each instruction file a step names, as a run
@@ -36,7 +36,7 @@ import { PLUGIN } from '@cedarloom/shared/plugin-folder';
 const BUILTIN_FLOWS = join(PLUGIN, 'skills/workflow/assets/flows');
 const SUFFIX = '.flow.json';
 const CHAIN_SUFFIX = '.chain.json';
-const USAGE = 'usage: node packages/flow/src/flows.mts list|catalog|show <id>|validate <file|->|resolve <id>|preview <file|->|save <file|-> --expect <planHash|none> [--scope user|project] [--json]|delete <id> --expect <planHash> [--scope user|project] [--json]';
+const USAGE = 'usage: cedarloom flow list|catalog|show <id>|validate <file|->|resolve <id>|preview <file|->|save <file|-> --expect <planHash|none> [--scope user|project] [--json]|delete <id> --expect <planHash> [--scope user|project] [--json]';
 
 class BadInput extends Error {}
 
