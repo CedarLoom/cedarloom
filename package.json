@@ -13,7 +13,7 @@
     "yaml": "2.9.1"
   },
   "devDependencies": {
-    "@cedarloom/skills": "0.8.0",
+    "@cedarloom/skills": "0.9.0",
     "@types/node": "22.20.8",
     "ajv-formats": "catalog:",
     "knip": "catalog:",
