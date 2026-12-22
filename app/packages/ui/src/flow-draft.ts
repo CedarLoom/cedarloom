@@ -1,4 +1,4 @@
-import { FlowShow, type JsonValue } from '@cedarloom/core';
+import { ChoiceRisk, FlowShow, type JsonValue } from '@cedarloom/core';
 import type { Api } from './api.ts';
 import { cloneQuery } from './config-clone.ts';
 import { type FlowStep, transitionsOf } from './flow-layout.ts';
@@ -123,7 +123,7 @@ export const TERMINAL_OUTCOMES = [
   'proposals-only',
   'refine',
 ] as const;
-export const RISK_CLASSES = ['routine', 'elevated', 'critical'] as const;
+export const RISK_CLASSES = ChoiceRisk.options;
 
 export const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);

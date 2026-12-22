@@ -1,4 +1,4 @@
-import { addCandidate, type JsonValue, type SettingField } from '@cedarloom/core';
+import { addCandidate, type JsonValue, KnownAgent, type SettingField } from '@cedarloom/core';
 import {
   Button,
   Code,
@@ -34,8 +34,6 @@ export type FieldDraft =
   | { kind: 'map'; map: MapSchema; entries: MapEntry[] | undefined }
   | { kind: 'string'; text: string | undefined }
   | { kind: 'enum' | 'integer' | 'number' | 'json'; text: string };
-
-const DEFAULT_AGENTS = ['claude', 'codex', 'antigravity', 'opencode'] as const;
 
 const isRecord = (value: JsonValue | undefined): value is Record<string, JsonValue> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -226,7 +224,7 @@ const switchRoleMode = (
   if (mode === 'unset') return { mode: 'unset' };
   if (mode === 'grade') return { mode: 'grade', grade: current.mode === 'grade' ? current.grade : 'frontier' };
   const candidates: CandidateItem[] =
-    current.mode === 'candidates' ? current.candidates : addCandidate([], DEFAULT_AGENTS, knownModels);
+    current.mode === 'candidates' ? current.candidates : addCandidate([], KnownAgent.options, knownModels);
   return { mode: 'candidates', candidates };
 };
 
@@ -248,7 +246,7 @@ const RoleCandidatesField = ({
     <CandidateList
       idPrefix={idPrefix}
       candidates={candidates}
-      agents={DEFAULT_AGENTS}
+      agents={KnownAgent.options}
       knownModels={knownModels}
       disabled={disabled}
       onChange={edit}
@@ -258,7 +256,7 @@ const RoleCandidatesField = ({
         size="xs"
         variant="default"
         disabled={disabled}
-        onClick={() => edit(addCandidate(candidates, DEFAULT_AGENTS, knownModels))}
+        onClick={() => edit(addCandidate(candidates, KnownAgent.options, knownModels))}
       >
         {text('ui.agents.add-agent')}
       </Button>

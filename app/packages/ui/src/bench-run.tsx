@@ -1,4 +1,4 @@
-import { BenchGrade, type BenchState } from '@cedarloom/core';
+import { BenchGrade, type BenchState, EFFORT_LEVELS } from '@cedarloom/core';
 import {
   Box,
   Button,
@@ -32,8 +32,6 @@ const SOURCES = ['suite', 'grade', 'pick'] as const;
 // How each configuration runs: as the suite sets it, as one session, or as a flow run of a flow.
 const MODES = ['suite', 'replay', 'flow'] as const;
 const FLOWS = ['builtin/build'] as const;
-// The efforts bench run takes; none ticked keeps each configuration's.
-const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const;
 // A configuration as bench run --config takes it.
 // oxlint-disable-next-line no-control-regex -- the range refuses those characters on purpose
 const CONFIG = /^[a-z]+:[^:\s\u0000-\u001f\u007f-\u009f]+(:[\w.-]+)?$/;
@@ -164,10 +162,10 @@ const ConfigFields = ({ suites, form, change }: Part): ReactNode => (
       label={text('ui.bench.run.effort')}
       description={text('ui.bench.run.effort-kept')}
       value={form.efforts}
-      onChange={(efforts) => change({ efforts: EFFORTS.filter((effort) => efforts.includes(effort)) })}
+      onChange={(efforts) => change({ efforts: EFFORT_LEVELS.filter((effort) => efforts.includes(effort)) })}
     >
       <Group gap="sm" mt={6}>
-        {EFFORTS.map((effort) => (
+        {EFFORT_LEVELS.map((effort) => (
           <Checkbox key={effort} value={effort} label={effort} />
         ))}
       </Group>
