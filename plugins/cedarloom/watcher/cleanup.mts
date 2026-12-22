@@ -2,7 +2,7 @@
 // worker of a closed pull request goes with its work salvaged, which local branch of a merged pull request goes, which agent worktree
 // goes, which job folder no jobs.json record lists, which dependency folders of a kept worker, which worker containers and which old
 // session scratch folders go, which run journals go, the hooks' compiled code of another plugin version, and when the next run is due. It deletes work that only this machine holds only through a salvage.
-import { type Dirent, existsSync, lstatSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from 'node:fs';
+import { constants, type Dirent, existsSync, lstatSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from 'node:fs';
 import { basename, isAbsolute, join, resolve, sep } from 'node:path';
 import { foldRunToIndexes, listRuns, runDir } from '../core/journal.mts';
 import type { Containers } from '../providers/session/contract.mts';
@@ -362,7 +362,8 @@ export function sweepCompileCache(folder: string, version: string): boolean {
   if (!lstatSync(folder, { throwIfNoEntry: false })?.isDirectory()) return false;
   const marker = join(folder, 'plugin-version');
   let last: string | undefined;
-  try { if (lstatSync(marker).isFile()) last = readFileSync(marker, 'utf8'); } catch { /* none yet: the folder's version is unknown */ }
+  // One open, so nothing can swap a link or a pipe in after a check.
+  try { last = readFileSync(marker, { encoding: 'utf8', flag: constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0) }); } catch { /* none yet: the folder's version is unknown */ }
   if (last === version) return false;
   for (const name of readdirSync(folder)) try { rmSync(join(folder, name), { recursive: true, force: true }); } catch { /* it stays */ }
   writeFileAtomic(marker, version);
