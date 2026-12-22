@@ -1,13 +1,12 @@
 // cedarloom flow: the flow templates.
 import { resolve } from 'node:path';
+import { TEMPLATE_ID } from '@cedarloom/config/flow';
 import { scan, Usage } from '../arguments.mts';
 import { command } from '../command.mts';
 import { forward } from '../forward.mts';
 import { pluginScript } from '../plugin.mts';
 
 const FLOW_USAGE = 'flow list|catalog [--json], flow show|resolve <id> [--json], flow validate|preview <file|-> [--scope user|project] [--json], flow save <file|-> --expect <planHash|none> [--scope user|project] [--json] or flow delete <id> --expect <planHash> [--scope user|project] [--json]';
-// A flow template id, as the plugin's packages/config/src/flow.mts checks it: a builtin/ one is refused there, as read-only.
-const TEMPLATE_ID = /^(?:builtin\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$/;
 // flow's arguments, forwarded to the plugin's packages/flow/src/flows.mts, which checks the ids, files and templates: a file as an absolute path.
 function flowArgs(args: string[]): Flow {
   const [sub = '', ...rest] = args;
