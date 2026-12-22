@@ -16,7 +16,7 @@ Each item names what goes wrong in OpenCode's V2 plugin API (OpenCode 2) and the
 - **No hook event tells an unattended run apart**, so the question switch refuses only while away, as on Antigravity.
 - **The shell tool** is `shell`, and its input's `command` is the whole command line.
 - **Subagents:** whether the tool and context hooks run in a subagent's session has not been run.
-- **Runtime:** plugin code runs inside OpenCode, not under Node.js, so the shim starts the hook scripts with the `node` of `PATH` (`program` in `core/git.mts`), and asynchronously: a synchronous spawn would stall every session of that process.
+- **Runtime:** plugin code runs inside OpenCode, not under Node.js, so the shim starts the hook scripts with the `node` of `PATH` (`program` in `packages/shared/src/git.mts`), and asynchronously: a synchronous spawn would stall every session of that process.
 
 ## Skills, agents and commands
 
@@ -27,7 +27,7 @@ Each item names what goes wrong in OpenCode's V2 plugin API (OpenCode 2) and the
 
 ## Workers
 
-The worker provider is `plugins/cedarloom/providers/agent/opencode.mts`, built from OpenCode's source and untested against a live model.
+The worker provider is `packages/hosts/src/agent/opencode.mts`, built from OpenCode's source and untested against a live model.
 
 - **The main interface takes no model**, so every worker runs `opencode run`, also in a terminal window, where you watch it but cannot answer it. Orca launches the main interface, so the `orca` session provider refuses an OpenCode worker.
 - **Project config loads from every folder up to the root**: `.opencode`, `opencode.json` and `opencode.jsonc`, each able to add plugins. A worker refuses a branch or main checkout that holds one.

@@ -1,4 +1,4 @@
-// Parity checks between plugins/cedarloom/core/skills-version.json and every manifest or CLI pin that mirrors it.
+// Parity checks between plugins/cedarloom/skills-version.json and every manifest or CLI pin that mirrors it.
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -9,7 +9,7 @@ import { skillsVersionIssues } from './agent-files.mjs';
 function fixture(overrides = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'agent-files-'));
   const files = {
-    'plugins/cedarloom/core/skills-version.json': JSON.stringify({
+    'plugins/cedarloom/skills-version.json': JSON.stringify({
       package: '@cedarloom/skills',
       version: '0.1.0',
       constraint: '~0.1.0',

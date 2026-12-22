@@ -1,10 +1,10 @@
 # Version updates for the `uses:` pins (SHA plus version comment), the workspace's package.json files and catalogs (the
 # TypeScript toolchain and the app), site/package.json (the Docusaurus site), and the Python tools of app/tools.
 # Not covered, bumped by hand: Claude Code in .github/claude-code (pinned at the README's minimum), srt in .github/srt
-# (pinned at SRT_VERSION of plugins/cedarloom/providers/sandbox/srt.mts), the container sandbox's Claude Code, gh and Node.js
-# (TOOLS of plugins/cedarloom/providers/sandbox/container.mts, each with its SHA-256), actionlint and REUSE in ci.yml,
+# (pinned at SRT_VERSION of packages/providers/src/sandbox/srt.mts), the container sandbox's Claude Code, gh and Node.js
+# (TOOLS of packages/providers/src/sandbox/container.mts, each with its SHA-256), actionlint and REUSE in ci.yml,
 # node-version in the workflows, the Node and Python images of .devcontainer/Dockerfile, the engine test images in
-# plugins/cedarloom/test/container-engine.test.mjs and devcontainer-engine.test.mjs, and pnpm and the dev container CLI in
+# packages/providers/test/container-engine.test.mts and devcontainer-engine.test.mts, and pnpm and the dev container CLI in
 # .github/tools (esbuild, which bundles the plugin's packages at release, too) with packageManager in package.json, whose pnpm versions match (check.mjs). Each
 # version update waits until the release is 3 days old (cooldown): a release withdrawn within that time never reaches a
 # version-update pull request. Security updates are not delayed (the cooldown applies to version updates only), so they

@@ -9,7 +9,7 @@ function repository(t, pin, readme) {
   const root = mkdtempSync(join(tmpdir(), 'cl-version-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const files = {
-    'plugins/cedarloom/core/release.json': '{"claudeCode": ">=2.1.345"}',
+    'plugins/cedarloom/release.json': '{"claudeCode": ">=2.1.345"}',
     '.github/claude-code/package.json': `{"dependencies": {"@anthropic-ai/claude-code": "${pin}"}}`,
     'README.md': readme,
   };

@@ -39,11 +39,11 @@ type Schema = Node & {$defs: Record<string, Node>};
 // Reads each setting, its fields, defaults and example from the schema of the project config, cedarloom.json, so the page cannot drift from it.
 export default function settingsPlugin(context: LoadContext): Plugin<Setting[]> {
   const root = resolve(context.siteDir, '..');
-  const core = join(root, 'plugins/cedarloom/core');
+  const config = join(root, 'packages/config/src');
   return {
     name: 'cedarloom-settings',
     async loadContent() {
-      const schema = JSON.parse(readFileSync(join(core, 'cedarloom.schema.json'), 'utf8')) as Schema;
+      const schema = JSON.parse(readFileSync(join(config, 'cedarloom.schema.json'), 'utf8')) as Schema;
 
       // A $ref keeps its own description and default, if it has them, over the definition's.
       const deref = (node: Node): Node => {
@@ -123,7 +123,7 @@ export default function settingsPlugin(context: LoadContext): Plugin<Setting[]> 
       actions.setGlobalData(content);
     },
     getPathsToWatch() {
-      return [join(core, 'cedarloom.schema.json')];
+      return [join(config, 'cedarloom.schema.json')];
     },
   };
 }

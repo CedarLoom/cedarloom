@@ -1,6 +1,6 @@
 # Bench suite files
 
-This page of [the plugin](index.md) defines the bench suite file: the tasks [the bench](bench.md) runs and the configurations it runs them in. `bench.mts` checks each suite file by these rules, in `suiteOf` of `plugins/cedarloom/watcher/bench-suite.mts`, and refuses a suite with a wrong or missing field, naming each wrong suite field and the first wrong field of each configuration and task.
+This page of [the plugin](index.md) defines the bench suite file: the tasks [the bench](bench.md) runs and the configurations it runs them in. `bench.mts` checks each suite file by these rules, in `suiteOf` of `packages/watcher/src/bench-suite.mts`, and refuses a suite with a wrong or missing field, naming each wrong suite field and the first wrong field of each configuration and task.
 
 ## File
 

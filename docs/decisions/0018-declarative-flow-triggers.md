@@ -1,6 +1,6 @@
 # 0018: Declarative flow triggers
 
-Builds on [0013](0013-flow-templates-and-run-journal.md): named triggers in `flow.triggers` start runs of flow templates on events. `plugins/cedarloom/core/triggers.mts` checks and merges them.
+Builds on [0013](0013-flow-templates-and-run-journal.md): named triggers in `flow.triggers` start runs of flow templates on events. `packages/config/src/triggers.mts` checks and merges them.
 
 ## Context
 
@@ -12,7 +12,7 @@ The watcher starts work in two fixed ways: a switch builds issues labelled ready
 - `trigger` is a closed list, the event catalog of [0020](0020-trigger-event-catalog.md): issue, pull request, release, CI and push events, and `schedule`, each with its filter fields. A later kind, such as `run.ended` for chained runs, joins the catalog. The three this decision began with:
   - `issue.labeled` needs `filter.labels`. It matches an issue that carries one of those labels: when the label is added, and also when the trigger is switched on or the watcher starts, so open issues already labelled are not skipped. Each issue's event key (`dedupKey`) starts it once.
   - `pr.merged` matches a merged pull request, narrowed by `filter.branches` (its base branch) and `filter.labels`.
-  - `schedule` needs `at`: every N hours from midnight (`every 4h`, N one of 1, 2, 3, 4, 6, 8, 12 and 24), every day (`daily 04:00`), Monday to Friday (`weekdays 09:00`), a weekday and time (`Mon 04:00`), every 2 weeks (`2w Tue 04:00`, in the weeks an even number of weeks after Monday 5 January 1970) or a day of the month from the 1st to the 28th (`1st 04:00`). It takes no filter. `nextDue` in `core/schedule-time.mts` gives its next time: a time a daylight saving change skips comes at the time it moves to, and one it repeats at its second occurrence.
+  - `schedule` needs `at`: every N hours from midnight (`every 4h`, N one of 1, 2, 3, 4, 6, 8, 12 and 24), every day (`daily 04:00`), Monday to Friday (`weekdays 09:00`), a weekday and time (`Mon 04:00`), every 2 weeks (`2w Tue 04:00`, in the weeks an even number of weeks after Monday 5 January 1970) or a day of the month from the 1st to the 28th (`1st 04:00`). It takes no filter. `nextDue` in `packages/shared/src/schedule-time.mts` gives its next time: a time a daylight saving change skips comes at the time it moves to, and one it repeats at its second occurrence.
 - Each filter list holds 1 to 50 different names, each 1 to 255 characters without a control or format character or a space at either end. A zero-width joiner inside a name, as in a label that starts with a joined emoji (U+1F468 U+200D U+1F4BB), is allowed.
 - A trigger on an issue event needs an issues provider, and one on a repository event a repository provider, that lists the event in its `supportedEvents`. Otherwise the trigger is refused.
 - `activeHours` is a window of time, `HH:MM-HH:MM`, from its start to before its end. An end before the start runs across midnight.

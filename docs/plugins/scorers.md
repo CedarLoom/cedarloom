@@ -1,10 +1,10 @@
 # Scorer files
 
-This page of [the plugin](index.md) defines the scorer file: one rubric that a judge model grades finished jobs by ([Rubric scores](../monitor.md#rubric-scores)). `score.mts` checks each scorer file by these rules, in `scorerOf` of `plugins/cedarloom/monitor/scorer-file.mts`.
+This page of [the plugin](index.md) defines the scorer file: one rubric that a judge model grades finished jobs by ([Rubric scores](../monitor.md#rubric-scores)). `score.mts` checks each scorer file by these rules, in `scorerOf` of `packages/monitor/src/scorer-file.mts`.
 
 ## File
 
-A scorer is the file `<slug>/scorer.md` in a scorers folder: the plugin's `monitor/scorers/`, yours or a repository's `.cedarloom/scorers/` ([Rubric scores](../monitor.md#rubric-scores) gives the folders and their order). The slug only names the folder: `name` names the scorer. Two scorers of one `name` in one folder are an error.
+A scorer is the file `<slug>/scorer.md` in a scorers folder: the plugin's `packages/monitor/src/scorers/`, yours or a repository's `.cedarloom/scorers/` ([Rubric scores](../monitor.md#rubric-scores) gives the folders and their order). The slug only names the folder: `name` names the scorer. Two scorers of one `name` in one folder are an error.
 
 The file is front matter between two `---` lines, then the rubric.
 

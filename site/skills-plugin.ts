@@ -24,7 +24,7 @@ export default function skillsPlugin(context: LoadContext): Plugin<Skill[]> {
     name: 'cedarloom-skills',
     async loadContent() {
       const {sources} = (await import(script('skills-doc.mjs'))) as SkillsDoc;
-      const {frontMatter} = (await import(pathToFileURL(join(root, 'plugins/cedarloom/core/front-matter.mts')).href)) as Lint;
+      const {frontMatter} = (await import(pathToFileURL(join(root, 'packages/shared/src/front-matter.mts')).href)) as Lint;
       return sources().map(({name, plugin, purpose}) => {
         const fm = frontMatter(readFileSync(join(root, 'plugins', plugin, 'skills', name, 'SKILL.md'), 'utf8'));
         const startedBy: StartedBy =
