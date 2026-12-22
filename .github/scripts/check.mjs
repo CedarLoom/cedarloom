@@ -62,6 +62,8 @@ const GROUPS = {
     ['Skill lint', [node('--test', '.github/scripts/skill-lint.test.mjs'), node('.github/scripts/skill-lint.mjs'), node('.github/scripts/skills-audit.mjs')]],
     // No hand-written source file is over 800 lines; each file-size-baseline.json lists the ones waiting for their split.
     ['File size', [node('.github/scripts/file-size.mjs')]],
+    // A test ends a process group through plugins/cedarloom/core/process-group.mts (killGroup in test/leftovers.mjs), never by its own kill(-pid).
+    ['Process groups', [noMatch('\\bkill\\(\\s*-', [':(glob)**/test/**', ':(glob)**/*.test.*'], [])]],
     ['PR title pattern', [node('--test', '.github/scripts/pr-title.test.mjs')]],
     // The CedarLoom Directory reads cli/capabilities.json from @cedarloom/cli at a pinned version.
     ['Capabilities', [node('--test', '.github/scripts/capabilities.test.mjs')]],
