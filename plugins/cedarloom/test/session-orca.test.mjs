@@ -236,6 +236,18 @@ test('orca provider: a start is refused, and its worktree removed, where Claude 
   assert.deepEqual([orca().log.at(-1).slice(0, 2), orca().agents.length], [['worktree', 'rm'], launched]);
 });
 
+test('orca provider: a start is refused, and its worktree removed, where the main checkout\'s local settings turn the worker\'s hooks off', () => {
+  const { provider, orca, repo, root } = setup();
+  mkdirSync(join(repo, '.claude'));
+  // With a byte order mark, which Claude Code reads past.
+  writeFileSync(join(repo, '.claude', 'settings.local.json'), '\uFEFF{"disableAllHooks":true}');
+  const launched = orca().agents.length;
+  const r = spawnSync(process.execPath, [SCRIPT, 'start', '--agent', 'claude', '--repo', repo, '--base', 'main', '--branch', 'feat/hooks-off', '--brief-file', join(root, 'brief.md')], { env: provider.env, encoding: 'utf8' });
+  assert.equal(r.status, 2, r.stdout);
+  assert.match(r.stderr, /refused start: Claude Code would run the worker without its hooks: .*settings\.local\.json sets disableAllHooks/);
+  assert.deepEqual([orca().log.at(-1).slice(0, 2), orca().agents.length], [['worktree', 'rm'], launched]);
+});
+
 test('orca provider: start names the worktree after the repository, the issue and the job, and gives a Claude Code worker its settings', () => {
   const { orca, job, worktree } = setup();
   assert.ok(orca().log.find((a) => a[0] === 'worktree' && a[1] === 'create').includes(`--name=repo-12-${job.slice(0, 8)}`));

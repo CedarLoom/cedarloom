@@ -194,9 +194,18 @@ function excludeFiles(repo: string) {
 const worktreeName = (repo: string, branch: string, job: string) =>
   [basename(repo).toLowerCase().replace(/[^a-z0-9_-]/g, '').replace(/^[-_]+/, ''), /(?:^|\/)(\d+)(?=-|\/|$)/.exec(branch)?.[1], job.slice(0, 8)].filter(Boolean).join('-');
 
-// Writes a Claude Code worker's settings to SETTINGS in the worktree, replacing the job's earlier copy, and refuses a start that would not load CedarLoom with them. The worktree is the branch's: a tracked file there, or a link at .claude, is refused.
+// Refuses a start whose worker would get its hooks switched off: in a linked worktree Claude Code also reads the main checkout's local settings, which outrank the worktree's. Only a boolean true counts, past a byte order mark; a file it cannot parse it reads none of.
+function refuseHooksOffInMain(worktree: string) {
+  const file = join(dirname(git(worktree, 'rev-parse', '--path-format=absolute', '--git-common-dir')), SETTINGS);
+  let off = false;
+  try { off = (JSON.parse(readFileSync(file, 'utf8').replace(/^\uFEFF/, '')) as { disableAllHooks?: unknown } | null)?.disableAllHooks === true; } catch { /* no file, or no JSON */ }
+  if (off) throw new Error(`refused start: Claude Code would run the worker without its hooks: ${file} sets disableAllHooks, which outranks the worker settings`);
+}
+
+// Writes a Claude Code worker's settings to SETTINGS in the worktree, replacing the job's earlier copy, and refuses a start that would not load CedarLoom or run its hooks with them. The worktree is the branch's: a tracked file there, or a link at .claude, is refused.
 function writeSettings(worktree: string, reads: string[] = []) {
   if (git(worktree, 'ls-files', '--', SETTINGS)) throw new Error(`the branch tracks ${SETTINGS}, where the worker settings go`);
+  refuseHooksOffInMain(worktree);
   const settings = `${JSON.stringify(workerSettings(worktree, [], undefined, undefined, reads), null, 2)}\n`;
   const folder = join(worktree, '.claude');
   mkdirSync(folder, { recursive: true });
