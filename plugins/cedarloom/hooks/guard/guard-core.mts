@@ -11,7 +11,7 @@ import { hookConfig } from '../../core/hook-config.mts';
 import { type Guarded, ownerSetting, readyClass } from '../../core/config.mts';
 import { logReady, readyDecision, type ReadyTarget } from '../../core/ready-label.mts';
 import { logBodyEdit, logRemoval } from '../../core/removal-log.mts';
-import { type Edited, type Old, readEdits } from './body-edit.mts';
+import { type Edited, type Old, readEdits, sentText } from './body-edit.mts';
 import { actionOf, type ActionEntry, logActions } from './action-log.mts';
 import { OPERATIONS } from '../../providers/call.mts';
 import { PROVIDERS } from '../../providers/session/contract.mts';
@@ -113,12 +113,13 @@ const SAFE = new Set(['cat', 'tee', 'gh', 'git', 'jq', 'node', 'python', 'python
 // command itself may have put there: with a redirection, or a call before it that may write and names it, a folder above it, a bin folder or
 // what the shell fills in.
 const INSTALLED = /^(?:\/|~\/)(?:[^/]+\/)*\.?bin\/[^/]+$|(?:^|\/)(?:node_modules\/\.bin\/[^/]+|\.?venv\/bin\/python[\d.]*)$/;
-// What fills a project's own packages.
+// A project's own packages, and what fills them.
+const PROJECT = /(?:^|\/)(?:node_modules\/\.|\.?venv\/)bin\//;
 const INSTALLERS = new Set(['npm', 'npx', 'pnpm', 'yarn', 'bun', 'bunx', 'corepack', 'uv', 'uvx', 'pip', 'pip3', 'poetry', 'tar', 'unzip']);
 function installed(path: string, before: string[][]) {
   const above = (w: string) => { const named = w.replace(/^-+[\w-]*=?/, ''); return named.length > 1 && (path.startsWith(named) || named.includes(path)); };
   const writers = before.filter((c) => !reads(c) && c[0] !== path && !c.every((w) => ASSIGNMENT.test(w)));
-  const names = (c: string[]) => (INSTALLERS.has(program(c[0] ?? '')) && !/^[/~]/.test(path)) || c.some((w, i) => filled(w) || /(?:^|\/)\.?bin\/?$/.test(w) || (i > 0 && (program(w) === program(path) || above(w))));
+  const names = (c: string[]) => (INSTALLERS.has(program(c[0] ?? '')) && PROJECT.test(path)) || c.some((w, i) => filled(w) || /(?:^|\/)\.?bin\/?$/.test(w) || (i > 0 && (program(w) === program(path) || above(w))));
   return INSTALLED.test(path) && !redirects.some((to) => filled(to) || program(to) === program(path)) && !writers.some(names)
     && !(writers.length && before.some((c) => program(c[0] ?? '') === 'cd' && above(c[1] ?? '')));
 }
@@ -858,17 +859,19 @@ function readyCall(words: string[]): { refs: ReadyRef[]; record: boolean } {
   if (program(name) === 'cedarloom') return { refs: args[0] === 'backlog' ? backlogReadyRefs(args.slice(2)) : cedarloomReadyRefs(args), record: args[0] !== 'issue' };
   return { refs: [UNREAD_REF], record: true };
 }
+// The texts a command gives issues, by <repo>#<n>, a null for one the guard cannot read; null where it cannot tell which issues.
+type Sent = Map<string, (string | null)[]> | null;
 // The refs as targets with the labels each issue has, read once with gh: a new issue has none, one gh cannot show has none read.
-function readyTargets(refs: ReadyRef[]): ReadyTarget[] {
+function readyTargets(refs: ReadyRef[], sent: Sent): ReadyTarget[] {
   const seen = new Set<string>();
   return refs.filter((r) => !seen.has(JSON.stringify(r)) && seen.add(JSON.stringify(r))).map(({ repo, n, created, unread }) => {
-    if (created) return { repo, n: null, labels: unread ? null : [], body: '' };
-    if (n === null || repo === null || unread) return { repo, n, labels: null, body: '' };
+    if (created) return { repo, n: null, labels: unread ? null : [], bodies: [''] };
+    if (n === null || repo === null || unread || sent === null) return { repo, n, labels: null, bodies: [''] };
     try {
       const issue = JSON.parse(runGh(['issue', 'view', n, '-R', repo, '--json', 'labels,body'])) as { labels: { name: string }[]; body: string };
-      return { repo, n, labels: issue.labels.map((l) => l.name), body: issue.body };
+      return { repo, n, labels: issue.labels.map((l) => l.name), bodies: [issue.body, ...(sent.get(`${repo}#${n}`) ?? [])] };
     } catch {
-      return { repo, n, labels: null, body: '' };
+      return { repo, n, labels: null, bodies: [''] };
     }
   });
 }
@@ -1002,13 +1005,13 @@ type Tail<F extends (first: string, ...rest: never[]) => unknown> = Parameters<F
 // The refusal for one text of a tool command, or null, and each removal it lets through because allow passes its action (guard-names.mts RELAXED;
 // actions.<action> in every watched repository, core/config.mts hookSettings). consent: whether the owner consented to the command's
 // removal. read: gets the command's calls, for the action log. until: when the lookups of old texts end; olds: those read.
-async function textRefusal(command: string, allow: (action: Guarded, thing?: string | null) => boolean, consent: (calls: string[][]) => Promise<boolean>, ready: (words: string[]) => ReturnType<typeof readyDecision>, read: string[][], env: NodeJS.ProcessEnv = process.env, cwd = '.', until = Infinity, olds = new Map<string, Old>()) {
+async function textRefusal(command: string, allow: (action: Guarded, thing?: string | null) => boolean, consent: (calls: string[][]) => Promise<boolean>, ready: (words: string[], sent: Sent) => ReturnType<typeof readyDecision>, read: string[][], env: NodeJS.ProcessEnv = process.env, cwd = '.', until = Infinity, olds = new Map<string, Old>()) {
   const removals = new Set<string>();
   // The calls that edit an issue's or a pull request's text, each with its edits (heldEdit).
   const edits: { words: string[]; held: BodyEdit[] }[] = [];
   folder(cwd);
   // The ready decision of each call as written: every shell reading gives the call again, and gh reads an issue once for it.
-  const readied = new Map<string, ReturnType<typeof ready>>();
+  const readied = new Map<string, { words: string[]; decided: ReturnType<typeof ready> }>();
   // marked: each call's words with the SPLIT marks, which shellCategory reads; calls: as the judges read them.
   let marked: string[][];
   redirects = [];
@@ -1049,8 +1052,8 @@ async function textRefusal(command: string, allow: (action: Guarded, thing?: str
     let passed = false;
     if (found === READY) {
       const text = logged(words);
-      const decided = readied.get(text) ?? ready(words);
-      readied.set(text, decided);
+      const decided = readied.get(text)?.decided ?? ready(words, new Map());
+      readied.set(text, { words, decided });
       passed = !decided.refused;
     }
     // A label refused because no owner's label was read names the unread config, not an owner's label.
@@ -1064,13 +1067,30 @@ async function textRefusal(command: string, allow: (action: Guarded, thing?: str
   if (unread) return { reason: `CedarLoom guard refused ${SHELL_UNREAD}: \`${shown(unread.join(' ')).slice(0, 120)}\`. ${NEXT[SHELL_UNREAD]}`, removals: [], readied: [] };
   // Last, as it asks GitHub for each item's old text.
   const edited = new Map<string, Edited>();
+  const shell = { command, calls, reads, cwd, olds, until };
+  let sent: Sent = new Map();
+  const sends = (repo: string | null, n: string | null, text: string | null) => { sent?.set(`${repo?.toLowerCase()}#${n}`, [...(sent.get(`${repo?.toLowerCase()}#${n}`) ?? []), text]); };
   for (const { words, held } of edits) {
-    const read = readEdits(held, { command, calls, reads, cwd, olds, until });
-    if (read) for (const e of read) edited.set(JSON.stringify(e), e);
-    else if (allow('removals')) removals.add(logged(words));
+    const read = readEdits(held, shell);
+    if (read) for (const { text, ...e } of read) { edited.set(JSON.stringify(e), e); sends(e.repo, e.n, text); }
+    else if (allow('removals')) { removals.add(logged(words)); sent = null; }
     else return { reason: `CedarLoom guard refused ${BODY}: \`${shown(words.join(' ')).slice(0, 120)}\`. ${NEXT[BODY]}`, removals: [], readied: [] };
   }
-  return { reason: null, removals: [...removals], readied: [...readied.values()].flatMap((d) => (d.refused ? [] : d.passes)), edited: [...edited.values()] };
+  // A text the command gives the issue beside the ready label counts as the one it has, in whatever order the two run.
+  for (const [name = '', ...args] of readied.size ? calls : []) {
+    if (program(name) !== 'cedarloom' || args[0] !== 'issue' || args[1] !== 'edit') continue;
+    const [texts, files] = [optionValues(args.slice(2), '', 'body'), optionValues(args.slice(2), '', 'body-file')];
+    if (texts.length + files.length) for (const { repo, n } of cedarloomReadyRefs(args)) {
+      if (repo === null || n === null) sent = null;
+      else sends(repo, n, sentText({ texts, files }, shell));
+    }
+  }
+  for (const [text, { words }] of sent?.size === 0 ? [] : readied) {
+    const decided = ready(words, sent);
+    if (decided.refused) return { reason: `CedarLoom guard refused ${READY}: \`${shown(words.join(' ')).slice(0, 120)}\`. ${NEXT[READY]}`, removals: [], readied: [] };
+    readied.set(text, { words, decided });
+  }
+  return { reason: null, removals: [...removals], readied: [...readied.values()].flatMap(({ decided }) => (decided.refused ? [] : decided.passes)), edited: [...edited.values()] };
 }
 
 // A shell command that names an owner's file passes only when every call reads and no output goes to a file: a redirect other than to
@@ -1111,10 +1131,10 @@ export async function runGuard(rawInput: string | (() => Promise<string>), optio
     // The consent lookup runs once per command, and only for a removal it would refuse.
     let consent: Promise<boolean> | undefined;
     if (typeof command === 'string' && ('warning' in loaded || unseen || !dispatchAllowed(command, folders, loaded.settings.dispatchWorkflows, loaded.config.runGit, options.cwd ?? '.', env))) {
-      const ready = (words: string[]) => {
+      const ready = (words: string[], sent: Sent) => {
         const call = readyCall(words);
         const owners = 'warning' in loaded ? null : loaded.settings.owners;
-        const decided = readyDecision(readyTargets(call.refs), logged(words), (labels, body) => readyClass(owners, labels, body), (thing, risk) => ('warning' in loaded ? { answer: 'ask', level: 'always' } : loaded.settings.ready(thing, risk)));
+        const decided = readyDecision(readyTargets(call.refs, sent), logged(words), (labels, body) => readyClass(owners, labels, body), (thing, risk) => ('warning' in loaded ? { answer: 'ask', level: 'always' } : loaded.settings.ready(thing, risk)));
         return call.record ? decided : { ...decided, passes: [] };
       };
       const found = await refusal(command, allow, (read) => (consent ??= consented(command, read, runGh)), ready, calls, env, folder);

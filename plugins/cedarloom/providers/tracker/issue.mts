@@ -160,12 +160,12 @@ function readInputFile(path: string): string {
 
 // The ready label passes where actions.ready answers other than ask for the issue at its class (a new issue, number null, counts as
 // critical): the passes to record, which the caller records once its other checks pass, as the call runs.
-function checkReady(labels: string[], at: { repo: string; number: number | null }, issues: IssueProvider, policy: GuardPolicy, command: string) {
+function checkReady(labels: string[], at: { repo: string; number: number | null }, issues: IssueProvider, policy: GuardPolicy, command: string, body?: string) {
   const { owners } = policy;
   if (!policy.guard || owners === null || !labels.some((l) => owners.ready.includes(fold(l)))) return [];
   const issue = at.number === null ? null : issues.view(at.repo, at.number);
   const existing = issue?.labels.map((l) => l.name) ?? [];
-  const { refused, passes } = readyDecision([{ repo: at.repo.toLowerCase(), n: at.number === null ? null : String(at.number), labels: existing, body: issue?.body ?? '' }], command, (l, body) => readyClass(owners, l, body), policy.ready ?? (() => ({ answer: 'ask', level: 'always' })));
+  const { refused, passes } = readyDecision([{ repo: at.repo.toLowerCase(), n: at.number === null ? null : String(at.number), labels: existing, bodies: [issue?.body ?? '', ...(body === undefined ? [] : [body])] }], command, (l, text) => readyClass(owners, l, text), policy.ready ?? (() => ({ answer: 'ask', level: 'always' })));
   if (refused) throw new BadInput('refused by guard: the ready label needs actions.ready to pass it for this issue in the user config');
   return passes;
 }
@@ -284,7 +284,7 @@ function editCommand(rest: string[], getProvider: (repo: string) => LoadedProvid
   if (!Object.keys(change).length) throw new BadInput(`edit requires at least one change; ${usage}`);
 
   const { name, issues } = getProvider(target.repo);
-  const readied = checkReady(addLabels, target, issues, policy, 'cedarloom issue edit --add-label');
+  const readied = checkReady(addLabels, target, issues, policy, 'cedarloom issue edit --add-label', body);
   if (body !== undefined) checkBodyEdit(name, issues, target, body, policy);
   for (const pass of readied) logReady(pass, env);
   issues.edit(target.repo, target.number, change);

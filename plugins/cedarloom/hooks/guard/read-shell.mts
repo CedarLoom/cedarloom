@@ -38,7 +38,7 @@ export const NAMED = new Set(('- . : [ [[ ]] { } ! alarm alias always autoload b
 // Those that set nothing, whatever their words are.
 const SETS_NOTHING = new Set([':', '[', 'break', 'continue', 'echo', 'exit', 'false', 'kill', 'pwd', 'return', 'test', 'true', 'type', 'umask', 'which']);
 // A test's operators between two values.
-const BINARY = /^(?:==?|!=|-(?:eq|ne|lt|le|gt|ge|nt|ot|ef|a|o))$/;
+const BINARY = /^(?:==?|!=|[<>]|-(?:eq|ne|lt|le|gt|ge|nt|ot|ef|a|o))$/;
 // Variables a shell sets by itself or reads in a form of its own: what the command gives one says nothing about what it holds later.
 const SHELLS_OWN = new Set(('_ aliases argv builtins cdpath commands dirstack fignore fpath funcstack functions histchars history historywords jobdirs jobstates jobtexts keymaps mailpath manpath match mbegin mend module_path modules nameddirs options '
   + 'parameters patchars path pipestatus prompt psvar reply reswords saliases galiases signals status termcap terminfo userdirs usergroups watch widgets zsh_eval_context zsh_scheduled_events '
@@ -279,8 +279,10 @@ export function readShell(command: string, folder: (to: string) => boolean = () 
       const pipe = op === '|' || before === '|';
       if (test) unread();
       if (block && (words.length || given.length)) unread();
-      if (words.length) names.push(...run(words, given.map((g) => g.name)));
-      else for (const { name, value } of given) { set(name, value); if (!redirects.length) names.push(`$${name}`); }
+      // A redirection that fails skips the assignment beside it.
+      const steady = redirects.every((r) => r.to === '/dev/null');
+      const assigned = words.length ? run(words, given.map((g) => g.name)) : given.map(({ name, value }) => { set(name, value); return `$${name}`; });
+      if (steady) names.push(...assigned);
       if (words.length || redirects.length) {
         statement.words = words.map(textOf);
         reading.statements.push(statement);
@@ -404,7 +406,7 @@ export function readShell(command: string, folder: (to: string) => boolean = () 
     if (!/^(?:[:[]|\[\[|(?!-)[\w@%+,.~-]*\w)$/.test(name) && !/\/[^/]*[^/.]$/.test(name)) unread();
     if (!NAMED.has(name) || name === '[[') return [];
     // zsh reads a sum in the number these take, and a test one behind -t and -v, which a variable may hold.
-    if (SETS_NOTHING.has(name)) return (/^(?:break|continue|exit|return)$/.test(name) ? texts.every((t) => /^\d+$/.test(t ?? '')) : !/^(?:\[|test)$/.test(name) || texts.every((t, k) => (t === null ? k + (name === '[' ? 2 : 1) >= texts.length || BINARY.test(texts[k + 1] ?? '') : t !== '-t' && t !== '-v'))) ? [] : unread();
+    if (SETS_NOTHING.has(name)) return (/^(?:break|continue|exit|return)$/.test(name) ? texts.every((t) => /^\d+$/.test(t ?? '')) : !/^(?:\[|test)$/.test(name) || texts.every((t, k) => (t === null ? BINARY.test(texts[k + 1] ?? '') || texts[k + 1] === ')' || (k + (name === '[' ? 2 : 1) >= texts.length && (k > 0 || !args[k]!.splits)) : t !== '-t' && t !== '-v'))) ? [] : unread();
     if (args.some((w) => w.braced)) unread();
     const own = (n: string) => (NAME.test(n) ? n : unread());
     if (name === 'command' || name === 'exec') {

@@ -1,10 +1,11 @@
 // Reads the edits of a GitHub issue's or pull request's text a command makes: the new text from the call, the old one from GitHub, which keeps
 // it. The guard logs what changes; an issue edit whose texts this cannot read, and one that names a lower risk class, stays refused.
-import { closeSync, constants, fstatSync, openSync, readFileSync, realpathSync, statSync } from 'node:fs';
+import { accessSync, closeSync, constants, existsSync, fstatSync, openSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { removalOkFor } from '../../core/config.mts';
 import { ownersRead } from '../../core/guard-calls.mts';
 import { type BodyEdit, fill, program } from '../../core/guard-names.mts';
+import { githubHost } from '../../core/origins.mts';
 import { bodyChange } from '../../core/removal-log.mts';
 import { runGh } from './github.mts';
 import { enters, readShell } from './read-shell.mts';
@@ -20,23 +21,25 @@ export type Old = { labels: { name: string }[]; body: string };
 const rows = (quoted: boolean, body: string) => (quoted || !/[$`\\]/.test(body) ? body : null);
 // "$(cat <<'EOF' ...)" as a call's word.
 const WORD_DOC = /^\$\(\s*cat\s*<<(['"]?)([\w.-]+)\1[ \t]*\n([\s\S]*?)\n\2\s*\)$/;
-// Whether a call beside an edit from a file writes no file: a gh call that downloads and checks out nothing, or a curl call that saves nothing.
-const CURL_SAVES = /^(?:-[A-Za-z0-9#]*[oOJDcK]|--(?:output|remote|dump|cookie-jar|trace|config|stderr|libcurl|etag-save|hsts|alt-svc))/;
+// Whether a call beside an edit from a file writes no file: a gh call that downloads and checks out nothing, a cedarloom call on an issue, or a curl call that saves nothing.
+const CURL_SAVES = /^(?:-[A-Za-z0-9#]*[oOJDcKw]|--(?:output|write-out|remote|dump|cookie-jar|trace|config|stderr|libcurl|etag-save|hsts|alt-svc))/;
 const GH_KEEPS = new Set(['issue', 'pr', 'label', 'search', 'api', 'run']);
 const savesNone = ([first = '', sub = '', verb = '', ...rest]: string[]) => (program(first) === 'gh' && GH_KEEPS.has(sub) && ![verb, ...rest].some((w) => ['checkout', 'develop', 'download'].includes(w)))
-  || (program(first) === 'curl' && ![sub, verb, ...rest].some((w) => CURL_SAVES.test(w)));
+  || (program(first) === 'cedarloom' && ['issue', 'ready'].includes(sub)) || (program(first) === 'curl' && ![sub, verb, ...rest].some((w) => CURL_SAVES.test(w)));
 
 // The text a call's word gives, or null where the shell fills it in in a form this does not read.
 function worded(word: string, shell: Shell): string | null {
   if (!fill(word) || (shell.command.includes(`'${word}'`) && shell.command.split(word).length === shell.command.split(`'${word}'`).length)) return word;
   const [, quote = '', delimiter = '', body] = WORD_DOC.exec(word) ?? [];
-  if (body !== undefined) return body.split('\n').includes(delimiter) ? null : rows(quote !== '', body);
+  // A substitution drops the newlines at its end.
+  const cut = (text: string | null) => text?.replace(/\n+$/, '') ?? null;
+  if (body !== undefined) return body.split('\n').includes(delimiter) ? null : cut(rows(quote !== '', body));
   const file = /^\$\(\s*cat\s+(["']?)([^\s"'$`<>|;&()]+)\1\s*\)$/.exec(word)?.[2];
-  return file === undefined ? null : filed(file, shell);
+  return file === undefined ? null : cut(filed(file, shell));
 }
 
 // The programs that may stand beside an edit from a file, each run as its first word says.
-const DIRECT = new Set(['gh', 'curl', 'cat', 'echo', 'printf', 'cd', 'pushd', 'popd', 'true', 'false', 'test', '[', '[[', 'ls', 'head', 'tail', 'wc', 'grep', 'rg', 'jq', 'diff', 'git', 'sleep', 'export', 'set']);
+const DIRECT = new Set(['gh', 'cedarloom', 'curl', 'cat', 'echo', 'printf', 'cd', 'pushd', 'popd', 'true', 'false', 'test', '[', '[[', 'ls', 'head', 'tail', 'wc', 'grep', 'rg', 'jq', 'diff', 'git', 'sleep', 'export', 'set']);
 const LOOP = new Set(['for', 'do', 'done', 'if', 'then', 'else', 'fi']);
 // A path that leaves a folder it entered: through a link, it leads elsewhere than its text says.
 const LEAVES = /(?:^|\/)(?!\.\.?\/)[^/]+\/+(?:\.\/+)*\.\.(?:\/|$)/;
@@ -66,38 +69,48 @@ function filed(path: string, { command, calls, reads, cwd }: Shell): string | nu
   const moves = statements.filter((s) => ['cd', 'pushd', 'popd'].includes(s.words[0] ?? ''));
   const to = moves[0]?.words[1] ?? '';
   const moved = moves.length === 1 && moves[0] === statements[0] && moves[0]!.words.length === 2 && /^[^-$`~*?][^$`~*?]*$/.test(to) && statements.slice(1).every((s) => s.before.has(0)) && enter(to);
-  const at = (p: string | null) => (p !== null && !/[$`~*?]/.test(p) && !LEAVES.test(moved && !isAbsolute(p) ? `${to}/${p}` : p) && (isAbsolute(p) || !moves.length || moved) ? resolve(cwd, moved ? to : '', p) : null);
+  // The folder as the disk has it, so a .. of the path leads where the program's own does; unread where the cd leaves a link.
+  const real = realpathSync(resolve(cwd, moved ? to : ''));
+  if (moved && (LEAVES.test(to) || real !== realpathSync(resolve(realpathSync(cwd), to)))) return null;
+  const at = (p: string | null) => (p !== null && !/[$`~*?]/.test(p) && !LEAVES.test(p) && (isAbsolute(p) || !moves.length || moved) ? resolve(real, p) : null);
   const file = at(path);
   const written = statements.flatMap((s, n) => s.redirects.filter((r) => r.op.includes('>') && r.to !== '/dev/null' && !(r.op === '>&' && /^(?:\d+|-)$/.test(r.to ?? ''))).map((r) => ({ s, n, op: r.op, to: at(r.to) })));
   if (file === null || written.some((w) => w.to === null)) return null;
   const own = places(file);
   const here = written.filter((w) => places(w.to!).some((p) => own.includes(p)));
   if (!here.length) return contents(file);
+  // A cat that cannot write the file leaves what it holds.
+  accessSync(existsSync(file) ? file : dirname(file), constants.W_OK);
   const [{ s, n, op }] = here as [(typeof here)[0]];
   const doc = s.redirects.every((r) => r.fd === '') ? s.redirects.find((r) => r.doc)?.doc : undefined;
   const after = statements.every((o) => o === s || o.before.has(n) || !o.words.some((w) => w === null || w.includes(basename(file))));
   return here.length === 1 && op === '>' && doc && !doc.strip && s.words.length === 1 && s.words[0] === 'cat' && s.redirects.length === 2 && after ? rows(doc.quoted, doc.body) : null;
 }
 
-// The issues and pull requests a call's edits change and how, or null where one of an issue stays refused; a pull request's text is the
+// The text an edit sends, or null where the guard cannot read it or it has several.
+export function sentText({ texts = [], files = [], exact = [] }: Pick<BodyEdit, 'texts' | 'files' | 'exact'>, shell: Shell): string | null {
+  try {
+    const given = new Set([...exact, ...texts.map((t) => worded(t, shell)), ...files.map((f) => filed(f, shell))]);
+    return given.size === 1 ? [...given][0]! : null;
+  } catch {
+    // A file that is not there or cannot be written.
+    return null;
+  }
+}
+
+// The issues and pull requests a call's edits change, with the text each gets and how it changes, or null where one of an issue stays refused; a pull request's text is the
 // session's own, so an edit of it always passes. Every shell reading gives an edit again: an item is read once.
-export function readEdits(edits: BodyEdit[], shell: Shell): Edited[] | null {
+export function readEdits(edits: BodyEdit[], shell: Shell): (Edited & { text: string | null })[] | null {
   const { olds } = shell;
-  const out: Edited[] = [];
-  for (const { pull = false, refs, texts = [], files = [], exact = [] } of edits) {
-    let text: string | null = null;
-    try {
-      const given = new Set([...exact, ...texts.map((t) => worded(t, shell)), ...files.map((f) => filed(f, shell))]);
-      text = given.size === 1 ? [...given][0]! : null;
-    } catch {
-      // A file that is not there.
-    }
+  const out: (Edited & { text: string | null })[] = [];
+  for (const { pull = false, refs, ...edit } of edits) {
+    const text = sentText(edit, shell);
     const items = refs.every((r) => typeof r === 'string') ? ghReadyRefs(['issue', ...refs]) : refs;
     for (const { repo, n } of items) {
       let change: string | null = null;
       try {
         // Another host than the lookup's own would show another item.
-        if (repo !== null && n !== null && Date.now() < shell.until && !/\bGH_(?:HOST|REPO)\b|--hostname/.test(shell.command)) {
+        if (repo !== null && n !== null && Date.now() < shell.until && !/\bGH_(?:HOST|REPO)\b|--hostname/.test(shell.command) && !(githubHost() !== 'github.com' && /\b(?:api|uploads)\.github\.com\b/i.test(shell.command))) {
           const key = `${repo}#${n}`;
           const was = olds.get(key) ?? (JSON.parse(runGh([pull ? 'pr' : 'issue', 'view', n, '-R', repo, '--json', 'labels,body'])) as Old);
           olds.set(key, was);
@@ -110,7 +123,7 @@ export function readEdits(edits: BodyEdit[], shell: Shell): Edited[] | null {
         // An item no lookup shows.
       }
       if (change === null && !pull) return null;
-      out.push({ repo: repo ?? '?', n: n ?? '?', change: change ?? UNREAD_TEXT });
+      out.push({ repo: repo ?? '?', n: n ?? '?', change: change ?? UNREAD_TEXT, text });
     }
   }
   return out;
