@@ -324,10 +324,6 @@ msgid "ui.agents.default-derived"
 msgstr "Default: follows Review"
 
 #. js-lingui-explicit-id
-msgid "ui.agents.default-shipped"
-msgstr "Default: CedarLoom's shipped model, shown here while no config sets the role"
-
-#. js-lingui-explicit-id
 msgid "ui.agents.grade-effort"
 msgstr "{grade}, effort {effort}"
 

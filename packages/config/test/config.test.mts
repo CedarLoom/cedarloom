@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import type { AgentUsage, Windows } from '@cedarloom/hosts/agent/contract';
 import type { Agent } from '@cedarloom/hosts/registry';
 import type { Usage } from '../src/account-usage.mts';
-import { buildFor, configFacts, inScope, levelAt, modelLine, pickReviewer, resolveConfig, resolveProviders } from '../src/config.mts';
+import { buildFor, configFacts, configSchema, inScope, levelAt, modelLine, pickReviewer, resolveConfig, resolveProviders } from '../src/config.mts';
 import type { Resolved } from '../src/resolve.mts';
 import type { Reviewer, Role } from '../src/settings-roles.mts';
 
@@ -1645,4 +1645,9 @@ void test('decisions target: defaults to off, accepts repo across layers, and re
     [{ user: { decisions: { target: 1 } } }, /decisions\.target: must be one of off, repo/],
     [{ user: { decisions: 'repo' } }, /decisions: must be an object/],
   ] as [Files, RegExp][]) assert.throws(() => resolveConfig(setup(files)), message);
+});
+
+void test('config: the schema gives each monitor role its shipped grade', () => {
+  const { models } = configSchema()['properties'] as { models: { properties: Record<string, { default?: unknown }> } };
+  assert.deepEqual(['judge', 'improve', 'analyze'].map((r) => models.properties[r]?.default), ['fast', 'frontier', 'frontier']);
 });

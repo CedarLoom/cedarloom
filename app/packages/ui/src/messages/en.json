@@ -55,7 +55,6 @@
     "ui.agents.agent": ["Agent"],
     "ui.agents.default": ["Default: ", ["value"]],
     "ui.agents.default-derived": ["Default: follows Review"],
-    "ui.agents.default-shipped": ["Default: CedarLoom's shipped model, shown here while no config sets the role"],
     "ui.agents.effort": ["Effort"],
     "ui.agents.effort-up-to": ["(effort up to ", ["effort"], ")"],
     "ui.agents.form": [

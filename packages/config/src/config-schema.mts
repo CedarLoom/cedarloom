@@ -33,8 +33,9 @@ const EFFECTS: Record<string, Effect[]> = {
 // refused. Defaults come from the loader's resolved defaults.
 export function configSchema(): Schema {
   const d = resolveConfig({ project: null, skipUser: true });
+  const defaults = readJson(DEFAULTS) as { models: Record<string, unknown>; grades: Grades };
   const project = JSON.parse(readFileSync(fileURLToPath(new URL('cedarloom.schema.json', import.meta.url)), 'utf8').replaceAll('"#/$defs/', '"#/$defs/project/$defs/')) as { properties: Record<string, Schema> } & Schema;
-  const forms = settingForms(d);
+  const forms = settingForms(d, defaults.models);
   forms['repos'] = keyed(REPOSITORY, fields(Object.fromEntries(REPO_KEYS.map((k) => [k, forms[k] ?? {}])), 'A repository\'s settings.'), 'The local config: each repository\'s settings, by owner/repo.');
   forms['owners'] = keyed(LOGIN, fields(Object.fromEntries(OWNER_KEYS.map((k) => [k, forms[k] ?? {}])), 'An owner\'s settings, for each of its repositories.'), 'The owner config: settings each repository of an owner takes, by login, under its repos section.');
   const effects: Record<string, Effect[]> = {
@@ -60,6 +61,5 @@ export function configSchema(): Schema {
   }));
   for (const key of Object.keys(forms)) if (!keys.includes(key)) throw new Refused(`--schema: a definition of ${key}, which no layer takes`);
   const defs = Object.fromEntries(Object.entries(project).filter(([k]) => !['$schema', '$id', 'title'].includes(k)));
-  const defaults = (readJson(DEFAULTS) as { grades: Grades }).grades;
-  return { $schema: project['$schema'], title: 'CedarLoom config', description: 'Every key of the user config, an owner\'s and a repository\'s section in it (owner, local) and the project config.', type: 'object', 'x-agents': agentModelsOf(defaults), $defs: { project: defs }, properties };
+  return { $schema: project['$schema'], title: 'CedarLoom config', description: 'Every key of the user config, an owner\'s and a repository\'s section in it (owner, local) and the project config.', type: 'object', 'x-agents': agentModelsOf(defaults.grades), $defs: { project: defs }, properties };
 }

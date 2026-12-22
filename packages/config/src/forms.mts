@@ -17,9 +17,9 @@ import { TRIGGER } from './triggers.mts';
 import { IN_CODE, type Schema } from './values.mts';
 
 type Defaults = AlertSettings & FlowSettings & GuardSettings & MergeSettings & MonitorSettings & ProviderSettings & RoleSettings & SessionSettings & WatchSettings;
-// The form of each top-level key, with the defaults of d.
-export const settingForms = (d: Defaults): Record<string, Schema> => ({
-  ...roleForms(d), ...guardForms(d), ...monitorForms(d), ...mergeForms(d), ...flowForms(d), ...providerForms(d), ...alertForms(d), ...accountForms(), ...rulesForms(), ...sessionForms(d), ...watchForms(d), ...modelForms(), ...actionForms(),
+// The form of each top-level key, with the defaults of d and models.json's shipped value of each role.
+export const settingForms = (d: Defaults, shipped: Record<string, unknown>): Record<string, Schema> => ({
+  ...roleForms(d, shipped), ...guardForms(d), ...monitorForms(d), ...mergeForms(d), ...flowForms(d), ...providerForms(d), ...alertForms(d), ...accountForms(), ...rulesForms(), ...sessionForms(d), ...watchForms(d), ...modelForms(), ...actionForms(),
 });
 
 // No check reads a default, and the defaults come from a load, which checks: each is this one empty object here.
@@ -28,6 +28,6 @@ let checked: Record<string, Schema> | undefined;
 // Each form validators.mts holds a validator of: a top-level key's by its name, unless its kind's code checks all of it, and the parts
 // that code checks one by one.
 export const checkedForms = (): Record<string, Schema> => (checked ??= {
-  ...Object.fromEntries(Object.entries(settingForms(NONE)).filter(([, form]) => !(IN_CODE in form))),
+  ...Object.fromEntries(Object.entries(settingForms(NONE, {})).filter(([, form]) => !(IN_CODE in form))),
   ...WATCH_PARTS, 'flow.select': SELECT_SCHEMA, 'flow.triggers': TRIGGER,
 });

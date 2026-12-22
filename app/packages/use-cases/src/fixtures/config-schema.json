@@ -3035,7 +3035,8 @@
                 }
               }
             }
-          ]
+          ],
+          "default": "fast"
         },
         "improve": {
           "anyOf": [
@@ -3091,7 +3092,8 @@
                 }
               }
             }
-          ]
+          ],
+          "default": "frontier"
         },
         "analyze": {
           "anyOf": [
@@ -3147,7 +3149,8 @@
                 }
               }
             }
-          ]
+          ],
+          "default": "frontier"
         }
       },
       "description": "The model of each role: a grade, candidates { agent, model, effort }, or a per-risk-level map for build, review and verify; a reviewer may also be a command. The loader checks each model and effort for its agent.",
@@ -4314,7 +4317,8 @@
                         }
                       }
                     }
-                  ]
+                  ],
+                  "default": "fast"
                 },
                 "improve": {
                   "anyOf": [
@@ -4370,7 +4374,8 @@
                         }
                       }
                     }
-                  ]
+                  ],
+                  "default": "frontier"
                 },
                 "analyze": {
                   "anyOf": [
@@ -4426,7 +4431,8 @@
                         }
                       }
                     }
-                  ]
+                  ],
+                  "default": "frontier"
                 }
               },
               "description": "The model of each role: a grade, candidates { agent, model, effort }, or a per-risk-level map for build, review and verify; a reviewer may also be a command. The loader checks each model and effort for its agent."
@@ -7187,7 +7193,8 @@
                         }
                       }
                     }
-                  ]
+                  ],
+                  "default": "fast"
                 },
                 "improve": {
                   "anyOf": [
@@ -7243,7 +7250,8 @@
                         }
                       }
                     }
-                  ]
+                  ],
+                  "default": "frontier"
                 },
                 "analyze": {
                   "anyOf": [
@@ -7299,7 +7307,8 @@
                         }
                       }
                     }
-                  ]
+                  ],
+                  "default": "frontier"
                 }
               },
               "description": "The model of each role: a grade, candidates { agent, model, effort }, or a per-risk-level map for build, review and verify; a reviewer may also be a command. The loader checks each model and effort for its agent."
