@@ -25,7 +25,7 @@ const freeAt = (accounts: readonly AccountUsage[]): string | null => {
   return frees.reduce<string | null>((first, free) => (first === null || free < first ? free : first), null);
 };
 
-/** Each agent of the report with the account that has the most room, as cswap picks it; `now` in milliseconds. */
+/** Each agent of the report with the account that has the most room, as the accounts provider picks it; `now` in milliseconds. */
 export const vendorUsage = (report: UsageReport, nearPoints: number, now: number): VendorUsage[] => {
   const meters = usageMeters(report, nearPoints, now);
   return report.agents.flatMap(({ agent }) => {
