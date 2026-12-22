@@ -24,8 +24,24 @@ type Entry = { path: string[]; value?: string };
 type Toml = { keys: Entry[]; arrays: string[][] };
 // A table's or array table's header, its path in the first or second group.
 const HEADER = /^\[(?:\[((?:"(?:\\.|[^"\\])*"|'[^']*'|[^\]"'#])+)\]|((?:"(?:\\.|[^"\\])*"|'[^']*'|[^\]"'#])+))\]\s*(?:#.*)?$/;
-// The quotes of the multi-line string that text opens and does not close.
-const opened = (text: string) => ['"""', "'''"].find((quote) => text.split(quote).length % 2 === 0) ?? '';
+// The quotes of the multi-line string open at the end of a line, '' for none. quote: those open at its start.
+function open(line: string, quote = ''): string {
+  for (let i = 0; ;) {
+    if (quote) {
+      while (i < line.length && !line.startsWith(quote, i)) i += quote.startsWith('"') && line[i] === '\\' ? 2 : 1;
+      if (i >= line.length) return quote.length === 3 ? quote : '';
+      const last = quote[0];
+      i += quote.length;
+      // The text may end in up to two quotes of its own.
+      if (quote.length === 3) while (line[i] === last) i++;
+    }
+    while (i < line.length && !['"', "'", '#'].includes(line[i]!)) i++;
+    if (i >= line.length || line[i] === '#') return '';
+    const three = line[i]!.repeat(3);
+    quote = line.startsWith(three, i) ? three : line[i]!;
+    i += quote.length;
+  }
+}
 // The keys of a TOML file by their full path, and the path of each array table's header.
 // shortcut: a line reader, not a TOML parser: of an inline table only the names of its keys count, and a header inside a multi-line
 // array would pass for one. Use a parser once a bundled package has one.
@@ -35,9 +51,8 @@ function toml(source: string): Toml {
   let table: string[] = [];
   let until = '';
   for (const raw of source.split('\n')) {
-    if (until) { if (raw.includes(until)) until = ''; continue; }
+    if (until) { until = open(raw, until); continue; }
     const line = raw.trim();
-    if (line.startsWith('#')) continue;
     const header = HEADER.exec(line);
     const path = header && keyPath(header[1] ?? header[2]!);
     if (path) {
@@ -47,13 +62,13 @@ function toml(source: string): Toml {
     }
     const key = /^(?:"(?:\\.|[^"\\])*"|'[^']*'|[^=#"'])+(?==)/.exec(line)?.[0];
     const own = key === undefined ? null : keyPath(key.trim());
-    if (!own || key === undefined) { until = opened(line); continue; }
+    if (!own || key === undefined) { until = open(line); continue; }
     const value = line.slice(key.length + 1).trim();
     const full = [...table, ...own];
     const plain = /^(?:"([^"\\]*)"|'([^']*)'|(true|false))\s*(?:#.*)?$/.exec(value);
     keys.push({ path: full, ...(VALUES.includes(full.at(-1)!) && plain ? { value: plain[1] ?? plain[2] ?? plain[3]! } : {}) });
     if (value.startsWith('{')) for (const m of value.matchAll(/[{,]\s*([\w-]+)\s*=\s*(true|false)?/g)) keys.push({ path: [...full, m[1]!], ...(m[1] === 'enabled' && m[2] ? { value: m[2] } : {}) });
-    if (!plain) until = opened(value);
+    until = open(value);
   }
   return { keys, arrays };
 }
@@ -86,7 +101,7 @@ export function codex(into: Items, { home, config, dirs, managed }: Setup) {
     servers(into, Object.fromEntries(tables(keys, 'mcp_servers')), scope);
     for (const [id, own] of tables(keys, 'plugins')) plugins.set(id, own);
     for (const [role, own] of tables(keys, 'agents')) if ('config_file' in own || 'description' in own) into.agents.push({ name: name(role), source: scope, plugin: null });
-    agents(into, join(dir, 'agents'), scope, null, '.toml');
+    agents(into, join(dir, 'agents'), scope, null, { extension: '.toml' });
     hooks(into, json(into, join(dir, 'hooks.json'), `${scope} hooks`)['hooks'], scope);
     // Each [[hooks.<event>.hooks]] is one handler.
     hooks(into, Object.groupBy(arrays.filter((p) => p[0] === 'hooks' && p.length === 3 && p[2] === 'hooks'), (p) => p[1]!), scope);

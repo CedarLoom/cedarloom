@@ -52,6 +52,8 @@ function claudeHome({ home, repo, put, managed }: ReturnType<typeof sandbox>, to
   put('home/.claude/skills/notes/SKILL.md', skill('notes', 'version: 2.0.1\n'));
   put('repo/.claude/skills/deploy/SKILL.md', skill('deploy'));
   put('repo/.claude/agents/checker.md', skill('site-checker'));
+  // No agent, as it names none.
+  put('repo/.claude/agents/README.md', SECRET);
   put('home/.claude/plugins/tools/.claude-plugin/plugin.json', { name: 'tools', version: toolsVersion, homepage: `https://${SECRET}/`, hooks: './hooks/own.json', agents: ['./helpers/planner.md'], mcpServers: { search: local }, skills: '../../../../outside' });
   put('home/.claude/plugins/tools/hooks/own.json', { hooks: { SessionStart: [{ hooks: [command] }] } });
   put('home/.claude/plugins/tools/skills/lint/SKILL.md', skill('lint'));
@@ -286,7 +288,7 @@ test('inventory: a command line, a sentence or a token used as a name, and an ac
   assert.deepEqual(inventory('opencode', box.repo, given).plugins.map((p) => [p.name, p.version]), [['(unnamed)', null]]);
 });
 
-test('inventory: a commented TOML header starts its table, and a multi-line string in an array holds no header', (t) => {
+test('inventory: a commented TOML header starts its table, a multi-line string in an array holds no header, and quotes inside a comment or a string open none', (t) => {
   const box = sandbox(t);
   box.put('home/.codex/config.toml', `notify = [
 """
@@ -295,10 +297,15 @@ test('inventory: a commented TOML header starts its table, and a multi-line stri
 [shell_environment_policy.set] # copied from [old]
 model = "planted"
 [mcp_servers.search] # [x]
+command = "x" # a """ opens none
+args = ['"""', "b"]
+[mcp_servers.after]
+developer = """use ''' for \\""" code"""
+[mcp_servers.last]
 command = "x"
 `);
   const found = inventory('codex', box.repo, { env: box.env, managed: box.managed, version: null });
-  assert.deepEqual([found.host.model, found.mcp_servers.map((s) => s.name)], [null, ['search']]);
+  assert.deepEqual([found.host.model, found.mcp_servers.map((s) => s.name)], [null, ['after', 'last', 'search']]);
 });
 
 test('inventory: files a repository brings neither hold the hook nor lose the inventory', (t) => {
@@ -308,8 +315,7 @@ test('inventory: files a repository brings neither hold the hook nor lose the in
   box.put('repo/.claude/settings.json', `{"x":"${'x'.repeat(1024 * 1024)}"}`);
   symlinkSync('.mcp.json', join(box.repo, '.mcp.json'));
   const found = inventory('claude', box.repo, { env: box.env, managed: box.managed, version: null });
-  // The skill is named by its folder, as its front matter is too long to read.
-  assert.deepEqual([found.skills.map((s) => s.name), found.unread], [['big'], ['project MCP servers', 'project settings']]);
+  assert.deepEqual([found.skills.map((s) => s.name), found.unread], [['other'], ['project MCP servers', 'project settings']]);
 });
 
 test('inventory: --hash-projects hashes a private plugin that shares its name with a public one', () => {

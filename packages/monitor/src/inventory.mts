@@ -53,12 +53,17 @@ export function inventory(agent: Agent, cwd: string, given: { env?: NodeJS.Proce
   const home = env['HOME'] || homedir();
   const dirs = chain(cwd);
   READERS[agent].read(into, { env, home, config: HOSTS[agent].stateFolder(env), dirs, loaded: given.loaded ?? [], managed: given.managed ?? READERS[agent].managed });
+  const counts = new Map<string, Inventory['hooks'][number]>();
+  for (const { event, source, plugin, count } of into.hooks) {
+    const key = JSON.stringify([event, source, plugin]);
+    counts.set(key, { event, source, plugin, count: (counts.get(key)?.count ?? 0) + count });
+  }
   // Each list in one order and an item once, so the same setup gives the same text.
   const sorted = <T,>(list: T[]) => [...new Set(list.map((i) => JSON.stringify(i)))].sort().map((i) => JSON.parse(i) as T);
   return {
     schema_version: 1,
     host: { agent, version: given.version === undefined ? cliVersion(agent, env, home, dirs[0]!) : version(given.version), model: model(given.model) ?? into.model, effort: effort(given.effort) ?? into.effort, account: into.account },
-    plugins: sorted(into.plugins), skills: sorted(into.skills), agents: sorted(into.agents), hooks: sorted(into.hooks), mcp_servers: sorted(into.mcp_servers), unread: sorted(into.unread),
+    plugins: sorted(into.plugins), skills: sorted(into.skills), agents: sorted(into.agents), hooks: sorted([...counts.values()]), mcp_servers: sorted(into.mcp_servers), unread: sorted(into.unread),
   };
 }
 

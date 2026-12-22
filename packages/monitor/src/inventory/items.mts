@@ -37,7 +37,7 @@ export const name = (v: unknown) => (typeof v === 'string' && NAME.test(v) && re
 // A version starts with a number, or is a commit.
 export const version = (v: unknown) => (typeof v === 'number' || typeof v === 'string') && /^(?:v?\d[\w.+-]{0,63}|[0-9a-f]{7,40})$/.test(String(v)) ? String(v) : null;
 // A model id, with a provider before a slash; an ARN, also behind a provider, holds an account number, so it is left out.
-export const model = (v: unknown) => (typeof v === 'string' && v.length <= 100 && /^\w[\w.:-]*(?:\/[\w.:-]+){0,2}(?:\[1m\])?$/.test(v) && !/\barn:/.test(v) && redact(v) === v ? v : null);
+export const model = (v: unknown) => (typeof v === 'string' && v.length <= 100 && /^\w[\w.:-]*(?:\/[\w.:-]+){0,2}(?:\[1m\])?$/.test(v) && !v.includes('arn:') && redact(v) === v ? v : null);
 export const effort = (v: unknown) => (typeof v === 'string' && /^[a-z]{1,10}$/.test(v) ? v : null);
 
 export const items = (): Items => ({ plugins: [], skills: [], agents: [], hooks: [], mcp_servers: [], model: null, effort: null, account: null, unread: [] });
@@ -89,11 +89,18 @@ export function json(into: Items, file: string, what: string, { parse = JSON.par
 }
 
 const entries = (dir: string) => { try { return readdirSync(dir).filter((n) => !n.startsWith('.')).sort(); } catch { return []; } };
-// The front matter's fields, none where it has none, it does not parse or it is longer than 16 KB: the check for a key named twice
-// takes the square of their number.
+// The front matter's name, version and metadata, none where it has none or they do not parse. Only their lines are parsed, up to 4 KB:
+// the parser's check for a key named twice takes the square of the number of keys, and a repository can bring many files.
 function fields(source: string): Doc {
-  const block = FRONT_MATTER.exec(source.replace(/\r\n/g, '\n'))?.[0] ?? '';
-  const fm = block.length > 16 * 1024 ? {} : readFrontMatter(block);
+  const own: string[] = [];
+  let taken = false;
+  for (const line of (FRONT_MATTER.exec(source.replace(/\r\n/g, '\n'))?.[1] ?? '').split('\n')) {
+    // An indented line belongs to the key before it.
+    if (!/^\s/.test(line)) taken = /^(?:name|version|metadata):/.test(line);
+    if (taken) own.push(line);
+  }
+  const block = own.join('\n');
+  const fm = block.length > 4096 ? {} : readFrontMatter(`---\n${block}\n---\n`);
   return 'data' in fm ? doc(fm.data) : {};
 }
 
@@ -107,25 +114,24 @@ export function skills(into: Items, dir: string, source: Scope, plugin: string |
   }
 }
 
-// The agents in dir: a file with extension per agent, named by its front matter, else by the file.
-export function agents(into: Items, dir: string, source: Scope, plugin: string | null = null, extension = '.md') {
+// The agents in dir: a file with extension per agent, named by its front matter, else by the file. named: a file whose front matter
+// names none is no agent.
+export function agents(into: Items, dir: string, source: Scope, plugin: string | null = null, { extension = '.md', named = false } = {}) {
   for (const file of entries(dir)) {
     const found = file.endsWith(extension) ? text(join(dir, file)) : null;
     if (found === null) continue;
-    const named = extension === '.md' ? fields(found)['name'] : undefined;
-    into.agents.push({ name: name(typeof named === 'string' ? named : file.slice(0, -extension.length)), source, plugin });
+    const own = extension === '.md' ? fields(found)['name'] : undefined;
+    if (typeof own === 'string' || !named) into.agents.push({ name: name(typeof own === 'string' ? own : file.slice(0, -extension.length)), source, plugin });
   }
 }
 
-// The hooks of an event map, { <event>: [{ matcher, hooks: [...] } or a handler] }: how many handlers each event has.
+// The hooks of an event map, { <event>: [{ matcher, hooks: [...] } or a handler] }: how many handlers each event has. A source with
+// several maps gets an item from each; inventory() adds them up.
 export function hooks(into: Items, map: unknown, source: Scope, plugin: string | null = null) {
-  const before = new Map(into.hooks.filter((h) => h.source === source && h.plugin === plugin).map((h) => [h.event, h]));
   for (const [event, groups] of Object.entries(doc(map))) {
     if (!Array.isArray(groups) || !/^[A-Za-z]{1,40}$/.test(event)) continue;
     const count = groups.reduce((n: number, g) => n + (Array.isArray(doc(g)['hooks']) ? (doc(g)['hooks'] as unknown[]).length : 1), 0);
-    const known = before.get(event);
-    if (known) known.count += count;
-    else if (count) into.hooks.push({ event, source, plugin, count });
+    if (count) into.hooks.push({ event, source, plugin, count });
   }
 }
 

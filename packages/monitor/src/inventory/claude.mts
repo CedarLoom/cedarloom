@@ -29,8 +29,9 @@ export function claude(into: Items, { env, home, config, dirs, loaded, managed }
   skills(into, join(config, 'skills'), 'user');
   for (const d of projects) skills(into, join(d, 'skills'), 'project');
   into.skills = into.skills.filter((s) => overrides[s.name] !== 'off');
-  agents(into, join(config, 'agents'), 'user');
-  for (const d of projects) agents(into, join(d, 'agents'), 'project');
+  // Without a name a file there is documentation (https://code.claude.com/docs/en/sub-agents).
+  agents(into, join(config, 'agents'), 'user', null, { named: true });
+  for (const d of projects) agents(into, join(d, 'agents'), 'project', null, { named: true });
 
   const state = json(into, join(env['CLAUDE_CONFIG_DIR'] ? config : home, '.claude.json'), 'the Claude Code state file', { limit: Infinity });
   const uuid = doc(state['oauthAccount'])['accountUuid'];
