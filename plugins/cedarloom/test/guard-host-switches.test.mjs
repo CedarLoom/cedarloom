@@ -59,6 +59,7 @@ test('guard: a file tool sets any host setting but one that turns the hooks or t
     ['Write', { file_path: '.claude/settings.local.json', content: '{ "disable\\u0041llHooks": true }' }],
     ['Write', { file_path: local, content: '{ "enabledPlugins": { "cedarloom@cedarloom": false } }' }],
     ['Write', { file_path: local, content: '{ "env": { "XDG_CONFIG_HOME": "/srv/x" } }' }],
+    ['Write', { file_path: local, content: '{ "env": { "CEDARLOOM_STATE_DIR": "/srv/x" } }' }],
     ['Write', { file_path: user, content: '{ "model": "opus" }' }],
     ['Write', { file_path: user, content: ENABLED.slice(0, -3) }],
     ['Edit', { file_path: user, old_string: 'true', new_string: 'false' }],
@@ -106,7 +107,7 @@ test('guard: a host\'s command does not turn its CedarLoom plugin or its hooks o
     'codex plugin remove cedarloom@cedarloom', 'codex features disable hooks', 'agy plugin uninstall cedarloom', 'npx @anthropic-ai/claude-code plugin disable cedarloom', '"$CLAUDE" plugin disable cedarloom',
     `claude -p hi --settings '{"disableAllHooks":true}'`, 'claude -p hi --settings=missing.json', 'claude --bare -p hi', 'claude --safe-mode', 'claude -p hi --setting-sources project',
     'codex exec --disable hooks hi', 'codex exec -c features.hooks=false hi', 'codex exec --ignore-user-config hi', 'opencode run --pure hi',
-    'XDG_CONFIG_HOME=/srv/x claude -p hi', 'export HOME=/srv/x; codex exec hi', 'env CLAUDE_CONFIG_DIR=/srv/x claude -p hi', 'env -u XDG_CONFIG_HOME claude -p hi', 'XDG_CONFIG_HOME=/srv/x cedarloom start',
+    'XDG_CONFIG_HOME=/srv/x claude -p hi', 'export HOME=/srv/x; codex exec hi', 'env CLAUDE_CONFIG_DIR=/srv/x claude -p hi', 'env -u XDG_CONFIG_HOME claude -p hi', 'XDG_CONFIG_HOME=/srv/x cedarloom start', 'CEDARLOOM_STATE_DIR=/srv/x claude -p hi', 'env -u CEDARLOOM_STATE_DIR codex exec hi',
   ], [
     'claude plugin disable other@market', 'claude plugin update cedarloom', 'claude plugin list', 'claude plugin validate plugins/cedarloom --strict', 'agy plugin list --json',
     'claude -p --output-format json --strict-mcp-config --tools Read,Grep,Glob --model opus --effort high', `claude -p hi --settings '{"model":"opus"}'`, 'claude -p hi --setting-sources user,project',
