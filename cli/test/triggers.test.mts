@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import { eventSupport } from '@cedarloom/config/triggers';
 import { CLI, fakeHost, parses, PLUGINS, VERSION } from './fixtures.mts';
 
-function makeEnv(userConfig, projectConfig) {
+function makeEnv(userConfig: object, projectConfig?: object) {
   const home = realpathSync(mkdtempSync(join(tmpdir(), 'cli-triggers-')));
   mkdirSync(join(home, 'claude', 'plugins'), { recursive: true });
   writeFileSync(
@@ -21,7 +21,7 @@ function makeEnv(userConfig, projectConfig) {
   execFileSync('git', ['-C', repo, 'init', '-q']);
   execFileSync('git', ['-C', repo, 'remote', 'add', 'origin', 'https://github.com/acme/app.git']);
   if (projectConfig !== undefined) writeFileSync(join(repo, 'cedarloom.json'), JSON.stringify(projectConfig, null, 2));
-  const env = {
+  const env: NodeJS.ProcessEnv = {
     ...process.env,
     HOME: home,
     CLAUDE_CONFIG_DIR: join(home, 'claude'),
@@ -29,11 +29,11 @@ function makeEnv(userConfig, projectConfig) {
     XDG_STATE_HOME: join(home, 'state'),
     XDG_CACHE_HOME: join(home, 'cache'),
     XDG_DATA_HOME: join(home, 'data'),
-    PATH: `${dirname(process.execPath)}:${process.env.PATH ?? ''}`,
+    PATH: `${dirname(process.execPath)}:${process.env['PATH'] ?? ''}`,
   };
-  delete env.CLAUDE_CODE_PLUGIN_CACHE_DIR;
-  const cli = (...args) => spawnSync(process.execPath, [CLI, 'triggers', ...args], { cwd: repo, env, encoding: 'utf8' });
-  const json = (...args) => {
+  delete env['CLAUDE_CODE_PLUGIN_CACHE_DIR'];
+  const cli = (...args: string[]) => spawnSync(process.execPath, [CLI, 'triggers', ...args], { cwd: repo, env, encoding: 'utf8' });
+  const json = (...args: string[]) => {
     const out = cli(...args, '--json');
     assert.equal(out.status, 0, `${args.join(' ')}: ${out.stderr}`);
     return JSON.parse(out.stdout);
@@ -65,7 +65,7 @@ test('triggers cli: parses all five subcommands, prints valid JSON, and the more
   const listed = json('list');
   assert.equal(listed.repo, 'acme/app');
   // The default triggers come from the default layer, build on and the rest off; build's switch below is the default trigger's.
-  assert.deepEqual(listed.triggers.map((t) => [t.name, t.layer, t.builtin, t.enabled, t.supported, t.cursor]), [
+  assert.deepEqual(listed.triggers.map((t: { name: unknown; layer: unknown; builtin: unknown; enabled: unknown; supported: unknown; cursor: unknown }) => [t.name, t.layer, t.builtin, t.enabled, t.supported, t.cursor]), [
     ['backlog', 'default', true, false, true, null],
     ['backlog-merges', 'default', true, false, true, null],
     ['build', 'default', true, true, true, null],
@@ -130,7 +130,7 @@ test('triggers run and test: dry-run starts no run, and run enforces supportedEv
 
   // Every built-in provider declares its capability's event (registry.test.mts), so config rejects invalid provider names;
   // verify eventSupport fails closed on an unknown provider name.
-  const unsup = eventSupport({ enabled: true, trigger: 'pr.merged', flow: 'builtin/build' }, { issues: 'github', repository: 'none' });
+  const unsup = eventSupport({ trigger: 'pr.merged' }, { issues: 'github', repository: 'none' });
   assert.equal(unsup.supported, false);
   assert.match(unsup.reason ?? '', /does not report pr\.merged/);
   // Disabled trigger is blocked in both test and run, starting no run.
@@ -152,12 +152,12 @@ test('triggers run and test: dry-run starts no run, and run enforces supportedEv
 
 test('triggers events lists the catalog with support for the providers here and the repository labels, or why they were not read', () => {
   const { home, json } = makeEnv({ providers: { issues: 'linear' } });
-  const { host } = fakeHost(home, (capability, operation, repo, args, data) => (operation === 'labelNames' && args[0] === 'acme/app' ? (data.fail ? new Error(data.fail) : data.labels) : undefined), { labels: ['bug', 'cl:ready'] });
+  const { host } = fakeHost<{ labels?: string[]; fail?: string }>(home, (_capability, operation, _repo, args, data) => (operation === 'labelNames' && args[0] === 'acme/app' ? (data.fail ? new Error(data.fail) : data.labels) : undefined), { labels: ['bug', 'cl:ready'] });
   const doc = json('events');
   assert.equal(doc.repo, 'acme/app');
   assert.deepEqual(doc.labels, ['bug', 'cl:ready']);
   assert.equal(doc.labelsError, null);
-  assert.ok(doc.events.length > 0 && doc.events.every((e) => typeof e.supported === 'boolean'));
+  assert.ok(doc.events.length > 0 && doc.events.every((e: { supported: string }) => typeof e.supported === 'boolean'));
   host({ fail: 'HTTP 401' });
   const failed = json('events');
   assert.equal(failed.labels, null);
@@ -176,8 +176,8 @@ if (args[0] === 'issue' && args[1] === 'list' && args.includes('ready')) {
   process.stdout.write(JSON.stringify([{ number: 42, title: 'Search drops accents', state: 'OPEN', body: '', url: 'https://github.com/acme/app/issues/42', labels: [{ name: 'ready' }], createdAt: '2026-12-01T00:00:00Z', updatedAt: '2026-12-17T09:12:00Z', closedAt: null }]));
 } else { process.stderr.write('unexpected gh ' + args.join(' ') + '\\n'); process.exit(1); }
 `, { mode: 0o755 });
-  const withGh = { ...env, PATH: `${bin}:${env.PATH}` };
-  const preview = (args, input) => spawnSync(process.execPath, [CLI, 'triggers', 'preview', ...args, '--json'], { cwd: repo, env: withGh, input, encoding: 'utf8' });
+  const withGh = { ...env, PATH: `${bin}:${env['PATH']}` };
+  const preview = (args: string[], input = '') => spawnSync(process.execPath, [CLI, 'triggers', 'preview', ...args, '--json'], { cwd: repo, env: withGh, input, encoding: 'utf8' });
 
   const draft = join(home, 'draft.json');
   writeFileSync(draft, JSON.stringify({ enabled: true, trigger: 'issue.labeled', filter: { labels: ['ready'] }, flow: 'builtin/build' }));
@@ -210,7 +210,7 @@ test('triggers remove deletes the entry from the named layer only, and refuses a
   );
   const userFile = join(home, 'config', 'cedarloom', 'cedarloom.json');
   const before = readFileSync(userFile, 'utf8');
-  const refuses = (args, reason) => {
+  const refuses = (args: string[], reason: RegExp) => {
     const out = cli(...args);
     assert.equal(out.status, 1, args.join(' '));
     assert.match(out.stderr, reason);
@@ -228,6 +228,6 @@ test('triggers remove deletes the entry from the named layer only, and refuses a
   assert.deepEqual(json('remove', 'nightly'), { name: 'nightly', scope: 'user', removed: true });
   assert.deepEqual(JSON.parse(readFileSync(userFile, 'utf8')).flow.triggers, { labelled });
   assert.deepEqual(JSON.parse(readFileSync(`${userFile}.bak`, 'utf8')).flow.triggers, { nightly, labelled });
-  assert.deepEqual(json('list').triggers.map((t) => t.name), ['backlog', 'backlog-merges', 'build', 'labelled', 'maintain', 'maintain-merges', 'orgwide', 'shape']);
+  assert.deepEqual(json('list').triggers.map((t: { name: unknown }) => t.name), ['backlog', 'backlog-merges', 'build', 'labelled', 'maintain', 'maintain-merges', 'orgwide', 'shape']);
   assert.equal(cli('remove', 'nightly').status, 1);
 });

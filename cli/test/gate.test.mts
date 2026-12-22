@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import type { SpawnSyncReturns } from 'node:child_process';
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -23,8 +24,8 @@ function ownerGate() {
   // The owner gate the poll opened at head a in flow run flow-5 of issue 5, which pull request #9 holds, as the watcher writes it
   // (run-journal.mts ownerGate): its build worker j1 and the follow-up j2, each in sandbox as given, and j3 of another task; gh reads
   // the head from head.txt.
-  const gates = (build, followUp = build, other = 'srt') => {
-    const job = (id, sandbox, over) => ({ job: id, sessionProvider: 'plain', repo: 'o/r', branch: 'feat/5-x', issue: 5, pr: 9, started: '2026-12-16T11:00:00Z', handled: true, ...(sandbox ? { sandbox } : {}), ...over });
+  const gates = (build?: string, followUp = build, other = 'srt') => {
+    const job = (id: string, sandbox: string | undefined, over: object) => ({ job: id, sessionProvider: 'plain', repo: 'o/r', branch: 'feat/5-x', issue: 5, pr: 9, started: '2026-12-16T11:00:00Z', handled: true, ...(sandbox ? { sandbox } : {}), ...over });
     mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, 'jobs.json'), JSON.stringify([job('j1', build, { flow: { run: 'flow-5', step: 'build', occurrence: 1 } }), job('j2', followUp, { followUp: true }), job('j3', other, { issue: 77, pr: 78, branch: 'feat/77-y' })]));
     const run = join(dir, 'runs', 'flow-5');
@@ -41,8 +42,8 @@ function ownerGate() {
   const bin = join(home, 'bin');
   mkdirSync(bin);
   writeFileSync(join(bin, 'gh'), `#!/bin/sh\nread -r head < '${join(home, 'head.txt')}'\ncase "$*" in\n  "pr view 9 -R o/r --json "*) echo '{"number":9,"url":"https://github.com/o/r/pull/9","state":"OPEN","author":{"login":"me"},"body":"","headRefName":"feat/5-x","headRefOid":"'"$head"'","baseRefName":"main","isDraft":false,"isCrossRepository":false,"labels":[],"mergeStateStatus":"CLEAN","reviewDecision":"","autoMergeRequest":null,"createdAt":"2026-12-16T00:00:00Z","closedAt":null,"mergedAt":null,"mergeCommit":null}' ;;\n  *) exit 1 ;;\nesac\n`, { mode: 0o755 });
-  const cli = plain.env({ PATH: `${bin}:${process.env.PATH}` });
-  const refused = (r, text) => { assert.equal(r.status, 2, r.stderr); assert.match(r.stderr, text); };
+  const cli = plain.env({ PATH: `${bin}:${process.env['PATH']}` });
+  const refused = (r: SpawnSyncReturns<string>, text: RegExp) => { assert.equal(r.status, 2, r.stderr); assert.match(r.stderr, text); };
   writeFileSync(join(home, 'head.txt'), `${a}\n`);
   return { home, dir, a, b, gates, cli, refused };
 }

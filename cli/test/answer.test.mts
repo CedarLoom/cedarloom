@@ -20,7 +20,7 @@ test('answer: its arguments, and the wrong ones refused', async () => {
 
 // Stateful fake gh for `cedarloom answer` through the GitHub issue provider: serves GraphQL reads (including backward pagination
 // pages) from items.json and appends each comment gh issue or pr comment posts to both items.json and gh.log so a repeat answer sees the posted comment on its next read.
-function answering(items, viewer = 'owner') {
+function answering(items: object, viewer = 'owner') {
   const { home, cli } = setup('{}\n');
   const store = join(home, 'items.json');
   writeFileSync(store, JSON.stringify(items));
@@ -71,16 +71,16 @@ if (args[0] === 'api' && args[1] === 'graphql') {
 }
 `, { mode: 0o755 });
   const calls = () => (existsSync(join(home, 'gh.log')) ? readFileSync(join(home, 'gh.log'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []);
-  return { cli: cli.env({ PATH: `${bin}${delimiter}${process.env.PATH}` }), calls };
+  return { cli: cli.env({ PATH: `${bin}${delimiter}${process.env['PATH']}` }), calls };
 }
 
 const AGENT_MARKER = '\n\n<!-- cedarloom: agent -->';
 const prQuestion = (options = '- **A:** Use foo\n- **B:** Use bar (Recommended)\n\n**Recommended (B):** Matches the CLI.') =>
   `CedarLoom follow-up question:\n\n> Which name?\n\n${options}${AGENT_MARKER}`;
-const answerComment = (id, dbId, at, body, author = 'owner', association = 'OWNER') => ({
+const answerComment = (id: string, dbId: string, at: string, body: string, author = 'owner', association = 'OWNER') => ({
   id, fullDatabaseId: dbId, url: `https://github.com/acme/site/pull/1#issuecomment-${dbId}`, createdAt: at, body, author: author === null ? null : { login: author }, authorAssociation: association,
 });
-const labelEvent = (type, at, name = 'cl:needs-human') => ({ kind: type, createdAt: at, label: { name } });
+const labelEvent = (type: string, at: string, name = 'cl:needs-human') => ({ kind: type, createdAt: at, label: { name } });
 const answerPr = (over = {}) => ({
   repo: 'acme/site',
   permission: 'ADMIN',
@@ -243,7 +243,7 @@ test('cli: answer refuses a stale question, an unknown option or a removed needs
     [['answer', 'acme/site#16', 'A'], /no CedarLoom question found/],
     [['answer', 'acme/site#17', 'A'], /no CedarLoom question found/],
     [['answer', 'acme/site#18', 'A'], /no CedarLoom question found/],
-  ]) {
+  ] as [string[], RegExp][]) {
     const out = cli(...args);
     assert.equal(out.status, 1, `${args.join(' ')}: ${out.stdout}`);
     assert.match(out.stderr, expected, args.join(' '));

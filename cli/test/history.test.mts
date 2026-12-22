@@ -14,7 +14,7 @@ test('cli: history lists each write command after it ran, with a config write\'s
   assert.equal(cli('config', 'set', 'daysKept', '9999').status, 1);
   const out = cli('history', '--json', '--since', '1h');
   assert.equal(out.status, 0, out.stderr);
-  assert.deepEqual(JSON.parse(out.stdout).map((e) => [e.kind, e.actor, e.command, e.target, e.outcome, e.config]), [
+  assert.deepEqual(JSON.parse(out.stdout).map((e: { kind: unknown; actor: unknown; command: unknown; target: unknown; outcome: unknown; config: unknown }) => [e.kind, e.actor, e.command, e.target, e.outcome, e.config]), [
     ['action', 'cli', 'config set', 'user daysKept', 'refused', null],
     ['action', 'app', 'config set', 'user notify.ntfy', 'ok', { scope: 'user', key: 'notify.ntfy', before: null, after: null, redacted: true }],
     ['action', 'cli', 'config set', 'user daysKept', 'ok', { scope: 'user', key: 'daysKept', before: 5, after: 7, redacted: false }],

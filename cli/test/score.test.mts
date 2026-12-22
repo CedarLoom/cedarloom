@@ -7,12 +7,12 @@ import { setup } from './fixtures.mts';
 // A machine where acme/app#7 has two ended build jobs with Claude Code transcripts, b1 (of pull request #8) and b2, a follow-up job f1
 // that names only pull request #8, and other/x#7 one build job, o1; the judge
 // switch is on and the one scorer is the user's tiny; a fake claude judge answers good and counts its calls. Returns the setup.
-function scoring(config = { features: { judge: true }, scoring: { scorers: ['tiny'] }, models: { judge: [{ agent: 'claude', model: 'sonnet', effort: 'medium' }] } }) {
+function scoring(config: object = { features: { judge: true }, scoring: { scorers: ['tiny'] }, models: { judge: [{ agent: 'claude', model: 'sonnet', effort: 'medium' }] } }) {
   const ctx = setup(JSON.stringify(config));
   const { home } = ctx;
   const watcher = join(home, 'state', 'cedarloom', 'watcher');
   mkdirSync(watcher, { recursive: true });
-  const ended = (repo, issue, job, session, pr = null, kind = 'build') => ({ event: 'ended', at: '2026-01-05T10:00:00.000Z', repo, issue, pr, job, kind, start: '2026-01-05T09:00:00.000Z', exitAt: null, outcome: null, sessionProvider: 'plain', agent: 'claude', model: 'm', effort: null, tokens: [], sessions: [session], calls: null });
+  const ended = (repo: string, issue: number | null, job: string, session: string, pr: number | null = null, kind = 'build') => ({ event: 'ended', at: '2026-01-05T10:00:00.000Z', repo, issue, pr, job, kind, start: '2026-01-05T09:00:00.000Z', exitAt: null, outcome: null, sessionProvider: 'plain', agent: 'claude', model: 'm', effort: null, tokens: [], sessions: [session], calls: null });
   writeFileSync(join(watcher, 'tasks.jsonl'), [ended('acme/app', 7, 'b1', 's1', 8), ended('acme/app', 7, 'b2', 's2'), ended('acme/app', null, 'f1', 's4', 8, 'follow-up'), ended('other/x', 7, 'o1', 's3')].map((e) => `\n${JSON.stringify(e)}`).join(''));
   const projects = join(home, 'claude', 'projects', 'p');
   mkdirSync(projects, { recursive: true });
@@ -25,7 +25,7 @@ function scoring(config = { features: { judge: true }, scoring: { scorers: ['tin
 require('node:fs').appendFileSync(${JSON.stringify(join(home, 'judged'))}, 'call\\n');
 console.log(JSON.stringify({ result: '{"label": "good", "reason": "Fine."}', usage: { input_tokens: 100, output_tokens: 10, cache_creation_input_tokens: 0 } }));
 `, { mode: 0o755 });
-  return { ...ctx, run: ctx.cli.env({ PATH: `${bin}:${process.env.PATH}` }), calls: () => (existsSync(join(home, 'judged')) ? readFileSync(join(home, 'judged'), 'utf8').split('\n').filter(Boolean).length : 0) };
+  return { ...ctx, run: ctx.cli.env({ PATH: `${bin}:${process.env['PATH']}` }), calls: () => (existsSync(join(home, 'judged')) ? readFileSync(join(home, 'judged'), 'utf8').split('\n').filter(Boolean).length : 0) };
 }
 
 test('cli: score one task dry run prints the task\'s jobs, their scorers and the estimated tokens, and calls no judge', () => {
@@ -40,7 +40,7 @@ test('cli: score one task grades its jobs once each, and refuses while features.
   const { home, run, calls } = scoring();
   const first = run('score', 'acme/app#7', '--json');
   assert.equal(first.status, 0, first.stderr);
-  assert.deepEqual(JSON.parse(first.stdout).rows.map((r) => [r.job, r.scorer, r.label]), [['b1', 'tiny', 'good'], ['b2', 'tiny', 'good'], ['f1', 'tiny', 'good']]);
+  assert.deepEqual(JSON.parse(first.stdout).rows.map((r: { job: unknown; scorer: unknown; label: unknown }) => [r.job, r.scorer, r.label]), [['b1', 'tiny', 'good'], ['b2', 'tiny', 'good'], ['f1', 'tiny', 'good']]);
   const rows = readFileSync(join(home, 'state', 'cedarloom', 'scores.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l).job);
   assert.deepEqual(rows, ['b1', 'b2', 'f1']);
   // Graded already: no judge call, no row.

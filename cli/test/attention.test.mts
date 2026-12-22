@@ -23,6 +23,6 @@ test('cli: attention marks entries seen or resolved in the watcher\'s state, lis
   assert.equal(cli('attention', 'seen', 'mishap:slow-ci').status, 0);
   const listed = cli('attention', 'list', '--json');
   assert.equal(listed.status, 0, listed.stderr);
-  assert.deepEqual(JSON.parse(listed.stdout).marks.map(({ id, state }) => [id, state]), [['task-gave-up:o/r#5', 'resolved'], ['mishap:slow-ci', 'seen']]);
+  assert.deepEqual(JSON.parse(listed.stdout).marks.map(({ id, state }: { id: string; state: string }) => [id, state]), [['task-gave-up:o/r#5', 'resolved'], ['mishap:slow-ci', 'seen']]);
   assert.ok(cli('status').stdout.split('\n').includes('attention: 1 seen, 1 resolved'));
 });

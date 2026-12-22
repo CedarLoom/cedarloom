@@ -8,8 +8,8 @@ test('cli: resources --since 24h --json adds the watcher\'s readings of the last
   const { home, cli } = setup('{}');
   const dir = join(home, 'state', 'cedarloom', 'watcher');
   mkdirSync(dir, { recursive: true });
-  const hours = (n) => new Date(Date.now() - n * 3_600_000).toISOString();
-  const reading = (at, usedBytes) => ({ at, machine: { usedBytes, pressure: 'normal' }, components: { workers: { rssBytes: 100, cpuPercent: 1.5 }, watcher: { rssBytes: 50, cpuPercent: 0.2 } } });
+  const hours = (n: number) => new Date(Date.now() - n * 3_600_000).toISOString();
+  const reading = (at: string, usedBytes: number) => ({ at, machine: { usedBytes, pressure: 'normal' }, components: { workers: { rssBytes: 100, cpuPercent: 1.5 }, watcher: { rssBytes: 50, cpuPercent: 0.2 } } });
   const fixture = [reading(hours(30), 1), reading(hours(20), 2), reading(hours(1), 3)];
   writeFileSync(join(dir, 'resources.jsonl'), fixture.map((r) => `${JSON.stringify(r)}\n`).join(''));
   const out = cli('resources', '--since', '24h', '--json');

@@ -13,7 +13,7 @@ import { usageText } from '../src/commands.mts';
 const WATCHER = fileURLToPath(new URL('../../packages/watcher/src/cedarloom.mts', import.meta.url));
 
 // The owner's: a call of each, and what the guard refuses it as.
-const OWNER = {
+const OWNER: Record<string, [call: string, refusal: RegExp]> = {
   merge: ['merge', /refused cedarloom merge/],
   'merge on': ['merge on o/r', /refused a change of the owner's settings/],
   'gate approve': ['gate approve o/r#1', /refused cedarloom merge or a cedarloom gate decision/],
@@ -54,8 +54,8 @@ const SESSION = [
 const SCRIPT = ['actions', 'clones', 'end', 'sensitive'];
 
 // The subcommands a usage text names: the words before the first argument, option or description, each a|b spelled out.
-const named = (row) => row.replace(/ \| /g, '|').split(/ {2}| ?[<[(]| --?[a-z]/)[0].split(' ').filter(Boolean)
-  .reduce((names, word) => names.flatMap((name) => word.split('|').map((w) => (name ? `${name} ${w}` : w))), ['']).filter(Boolean);
+const named = (row: string) => (row.replace(/ \| /g, '|').split(/ {2}| ?[<[(]| --?[a-z]/)[0] ?? '').split(' ').filter(Boolean)
+  .reduce((names: string[], word: string) => names.flatMap((name: string) => word.split('|').map((w: string) => (name ? `${name} ${w}` : w))), ['']).filter(Boolean);
 
 test('cli: each subcommand is listed here as the owner\'s, which the guard refuses to a session, or as a session\'s', async () => {
   const commands = new Set((await usageText()).split('\n').slice(1).filter((row) => /^ {2}[a-z]/.test(row)).flatMap((row) => named(row.trim())));
@@ -69,7 +69,7 @@ test('cli: each subcommand of the watcher script is listed here too', async () =
   const { stderr } = spawnSync(process.execPath, [WATCHER, 'no-such-command'], { encoding: 'utf8' });
   const usage = /^usage: cedarloom\.mts (.*)$/m.exec(stderr)?.[1] ?? '';
   // Between two commands stands " | "; within the arguments of one, | has no blanks or stands before an option.
-  const first = new Set([...usage.matchAll(/(?:^| \| )([a-z][a-z-]*)/g)].map((m) => m[1]));
+  const first = new Set([...usage.matchAll(/(?:^| \| )([a-z][a-z-]*)/g)].map((m) => m[1] ?? ''));
   const known = new Set([...Object.keys(OWNER), ...SESSION].map((name) => name.split(' ')[0]));
   assert.deepEqual([...first].filter((name) => !known.has(name)).toSorted((a, b) => a.localeCompare(b)), SCRIPT);
   for (const call of ['gate approve o/r#1', 'gate reject o/r#1']) assert.match(await guardCommand(`node ${WATCHER} ${call}`) ?? '', /refused cedarloom merge or a cedarloom gate decision/, call);
@@ -82,7 +82,7 @@ test('cli: a gate decision is refused to a session however it is run', async () 
 test('cli: backlog apply is judged by the approved actions of its plan', async () => {
   const folder = mkdtempSync(join(tmpdir(), 'guard-backlog-'));
   let n = 0;
-  const apply = (actions, more = '--apply') => {
+  const apply = (actions: object[], more = '--apply') => {
     const file = join(folder, `plan-${n++}.json`);
     writeFileSync(file, JSON.stringify({ id: 'p', repo: 'o/r', actions }));
     return guardCommand(`cedarloom backlog apply --plan ${file} ${more}`);

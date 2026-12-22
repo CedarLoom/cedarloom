@@ -105,7 +105,7 @@ export default defineConfig({
     ...layerOverrides,
     { files: ['plugins/**'], rules: restrict(BY_NAME) },
     // test() returns a promise that node:test awaits itself.
-    { files: ['packages/*/test/**'], rules: { 'typescript/no-floating-promises': ['error', { allowForKnownSafeCalls: [{ from: 'package', name: 'test', package: 'node:test' }] }] } },
+    { files: ['packages/*/test/**', 'cli/test/**'], rules: { 'typescript/no-floating-promises': ['error', { allowForKnownSafeCalls: [{ from: 'package', name: 'test', package: 'node:test' }] }] } },
     { files: ['cli/src/**'], rules: restrict(BY_NAME, NO_PLUGIN) },
   ],
 });

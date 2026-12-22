@@ -14,8 +14,8 @@ test('bench: its arguments, and the wrong ones refused', async () => {
 });
 
 const BASE = 'a'.repeat(40), MERGE = 'd'.repeat(40);
-const pr = (merged, baseRefOid = BASE, repo = 'acme/widget') => ({ title: 'feat(cli): widgets list', merged, mergedAt: merged ? '2026-11-02T00:00:00Z' : null, baseRefOid, mergeCommit: merged ? { oid: MERGE } : null, baseRepository: { nameWithOwner: repo }, changedFiles: 2, files: { nodes: [{ path: 'test/list.test.mjs', changeType: 'ADDED' }, { path: 'src/list.mjs', changeType: 'MODIFIED' }] } });
-const done = (items, size = 'M') => `**Goal:** Widgets.\r\n\r\n**Done when:**\r\n${items.map((i) => `- ${i}`).join('\r\n')}\r\n\r\n**Size:** ${size}\r\n\r\n**Risk:** routine (local)\r\n`;
+const pr = (merged: boolean, baseRefOid = BASE, repo = 'acme/widget') => ({ title: 'feat(cli): widgets list', merged, mergedAt: merged ? '2026-11-02T00:00:00Z' : null, baseRefOid, mergeCommit: merged ? { oid: MERGE } : null, baseRepository: { nameWithOwner: repo }, changedFiles: 2, files: { nodes: [{ path: 'test/list.test.mjs', changeType: 'ADDED' }, { path: 'src/list.mjs', changeType: 'MODIFIED' }] } });
+const done = (items: string[], size = 'M') => `**Goal:** Widgets.\r\n\r\n**Done when:**\r\n${items.map((i: string) => `- ${i}`).join('\r\n')}\r\n\r\n**Size:** ${size}\r\n\r\n**Risk:** routine (local)\r\n`;
 // The issues of acme/widget a fake gh's GraphQL call returns: 5 merged with three checks (two in one item, before a further code span)
 // and closed by a later merge in another repository too, 6 merged without one, 7 with checks and no merged
 // pull request, 8 a merged fix of size S. Another issue is one GitHub does not return.
@@ -36,7 +36,7 @@ function benched() {
   // missing when the prompt is checked against that test.
   const repo = join(home, 'repo');
   mkdirSync(join(repo, 'test'), { recursive: true });
-  const git = (...args) => execFileSync('git', ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { encoding: 'utf8' }).trim();
+  const git = (...args: string[]) => execFileSync('git', ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { encoding: 'utf8' }).trim();
   git('init', '-q');
   writeFileSync(join(repo, 'README.md'), 'widget\n');
   git('add', '.');
@@ -57,7 +57,7 @@ for (const n of numbers) if (repository) repository['i' + n] = issues[n] ?? null
 console.log(JSON.stringify({ data: { repository } }));
 if (!repository || numbers.some((n) => !issues[n])) { console.error('GraphQL: Could not resolve'); process.exitCode = 1; }
 `, { mode: 0o755 });
-  const at = (cwd, extra = {}) => (...args) => spawnSync(process.execPath, [CLI, ...args], { cwd, env: { ...env, PATH: `${bin}${delimiter}${env.PATH}`, ...extra }, encoding: 'utf8' });
+  const at = (cwd: string, extra = {}) => (...args: string[]) => spawnSync(process.execPath, [CLI, ...args], { cwd, env: { ...env, PATH: `${bin}${delimiter}${env['PATH']}`, ...extra }, encoding: 'utf8' });
   return { home, repo, at, task5: { ...TASK5, startingRepoRefs: [base], mergeRef: merge } };
 }
 
@@ -88,7 +88,7 @@ test('cli: bench add writes a merged issue\'s task to the user suite folder, or 
 
 test('cli: bench add refuses an issue without Check: commands or not merged, with its reason, and writes nothing', () => {
   const { home, repo, at } = benched();
-  for (const [issue, reason] of [['acme/widget#6', 'its Done when items hold no Check: command'], ['acme/widget#7', 'no merged pull request closes it'], ['acme/widget#9', 'GitHub returns no such issue']]) {
+  for (const [issue, reason] of [['acme/widget#6', 'its Done when items hold no Check: command'], ['acme/widget#7', 'no merged pull request closes it'], ['acme/widget#9', 'GitHub returns no such issue']] as [string, string][]) {
     const out = at(repo)('bench', 'add', issue);
     assert.equal(out.status, 1, issue);
     assert.ok(out.stderr.includes(reason), out.stderr);
@@ -116,8 +116,8 @@ test('cli: bench suggest lists the repository\'s merged tasks with checks by kin
   const { home, repo, at } = benched();
   const watcher = join(home, 'state', 'cedarloom', 'watcher');
   mkdirSync(watcher, { recursive: true });
-  const ended = (issue, job, outcome = null) => ({ event: 'ended', at: '2026-11-01T10:00:00.000Z', repo: 'acme/widget', issue, pr: null, job, kind: 'build', start: '2026-11-01T09:00:00.000Z', exitAt: '2026-11-01T10:00:00.000Z', outcome, sessionProvider: 'plain', agent: 'claude', model: 'm', effort: null, tokens: 'unreadable', sessions: [], calls: null });
-  const closed = (issue) => ({ event: 'closed', at: '2026-11-01T13:00:00.000Z', repo: 'acme/widget', issue, pr: issue + 100, state: 'merged', pushed: '2026-11-01T10:00:00.000Z', opened: '2026-11-01T10:00:00.000Z', ci: [], reviews: [], questions: 0, owner: [] });
+  const ended = (issue: number, job: string, outcome: string | null = null) => ({ event: 'ended', at: '2026-11-01T10:00:00.000Z', repo: 'acme/widget', issue, pr: null, job, kind: 'build', start: '2026-11-01T09:00:00.000Z', exitAt: '2026-11-01T10:00:00.000Z', outcome, sessionProvider: 'plain', agent: 'claude', model: 'm', effort: null, tokens: 'unreadable', sessions: [], calls: null });
+  const closed = (issue: number) => ({ event: 'closed', at: '2026-11-01T13:00:00.000Z', repo: 'acme/widget', issue, pr: issue + 100, state: 'merged', pushed: '2026-11-01T10:00:00.000Z', opened: '2026-11-01T10:00:00.000Z', ci: [], reviews: [], questions: 0, owner: [] });
   // 5 merged on the first try, 8 after a second build worker; 6 has no check, 7 failed and 9 is gone from GitHub.
   const events = [ended(5, 'b5'), closed(5), ended(6, 'b6'), closed(6), ended(7, 'b7', 'failed'), ended(8, 'b8'), ended(8, 'b8x'), closed(8), ended(9, 'b9'), closed(9)];
   writeFileSync(join(watcher, 'tasks.jsonl'), events.map((e) => JSON.stringify(e)).join('\n') + '\n');

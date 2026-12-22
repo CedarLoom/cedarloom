@@ -96,7 +96,7 @@ test('cli: a watcher an update ended and did not start again shows in status and
   const { bin } = updatingClaude(home, join(PLUGINS, 'cedarloom'));
   const path = { PATH: `${bin}:/usr/bin:/bin` };
   const run = cli.env(path);
-  const step = () => JSON.parse(run('todo', '--json').stdout).steps.find((s) => s.kind === 'watcher');
+  const step = () => JSON.parse(run('todo', '--json').stdout).steps.find((s: { kind: string }) => s.kind === 'watcher');
   assert.equal(run('start').status, 0);
   const log = join(home, 'state', 'cedarloom', 'watcher', 'watcher.log');
   const pause = new Int32Array(new SharedArrayBuffer(4));
