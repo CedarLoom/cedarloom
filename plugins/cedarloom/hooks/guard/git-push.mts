@@ -6,6 +6,7 @@ import { dirname, isAbsolute, resolve } from 'node:path';
 import { gitProgram, hookFreeGit } from '../../core/git.mts';
 import { sh } from '../../core/child.mts';
 import { plainTag } from './github.mts';
+import { readShell } from './read-shell.mts';
 
 // git push's options that take the next word as their value (git 2.50); others are switches or take theirs after = .
 const VALUES = new Set(['-o', '--push-option', '--receive-pack', '--exec', '--repo']);
@@ -89,7 +90,22 @@ const TOP = /(?<=^|[\s;&|(])"?\$\(git rev-parse --show-toplevel\)"?(?=[\s;&|)]|$
 const REDIRECT = /\s*[0-9]*[<>]+\S*/g;
 // The words of cd, pushd and chdir, GIT_DIR and env -C the guard reads, over the whole command: more than this are not read.
 const MOST_TEXT = 4096;
-function lookupFolders(command: string): { dirs: string[]; envs: string[] } | null {
+// The command without the texts it gives its git commit calls: a commit message names no folder. A text a command of its own fills in
+// stays, and so does every text of a command the guard cannot read whole.
+function withoutMessages(command: string): string {
+  const spans: [number, number][] = [];
+  for (const { words, args, redirects } of readShell(command)?.statements ?? []) {
+    const at = words[1] === '-C' ? 3 : 1;
+    if (words[0] !== 'git' || words[at] !== 'commit') continue;
+    for (const arg of args.slice(at + 1)) if (!arg.splits && (!arg.pieces.includes(null) || MESSAGE_DOC.test(command.slice(arg.from, arg.to)))) spans.push([arg.from, arg.to]);
+    for (const { doc } of redirects) if (doc?.quoted) spans.push([doc.from, doc.from + doc.body.length]);
+  }
+  return spans.sort((a, b) => b[0] - a[0]).reduce((text, [from, to]) => `${text.slice(0, from)}x${text.slice(to)}`, command);
+}
+// "$(cat <<'EOF' ...)", text as the shell gives it.
+const MESSAGE_DOC = /^"\$\(cat <<(['"])([\w.-]+)\1\n(?:(?!\2\n)[^\n]*\n)*\2\n\s*\)"$/;
+function lookupFolders(text: string): { dirs: string[]; envs: string[] } | null {
+  const command = withoutMessages(text);
   // CDPATH makes a relative cd lead elsewhere.
   if (/\bCDPATH=/.test(command.replace(/["'\\]/g, ''))) return null;
   let dirs = [session];
