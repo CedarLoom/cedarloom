@@ -14,13 +14,13 @@ import { logReady, readyDecision } from '@cedarloom/config/ready-label';
 import { logBodyEdit, logRemoval } from '@cedarloom/config/removal-log';
 import { ownerLabels } from '@cedarloom/config/guard-calls';
 import { DEFAULT_AGENT, HOSTS } from '@cedarloom/hosts/registry';
-import { HOST_SWITCH, NEXT, OWNER_FILE } from '@cedarloom/config/guard-names';
+import { HOST_SWITCH, NEXT, OVER, OWNER_FILE } from '@cedarloom/config/guard-names';
 import { logActions } from './action-log.mts';
 import { consented, dispatchAllowed, runGh } from './github.mts';
 import { switchedByFile } from './host-switches.mts';
 import { actions, logged, removalTarget } from './logged.mts';
 import { disk, writesOwnerFile, writeTargets } from './owner-files.mts';
-import { readyCall, readyTargets } from './ready-call.mts';
+import { readyCall, readyTargets, type Sent } from './ready-call.mts';
 import { refusal } from './refusal.mts';
 
 type GuardLoaded = Awaited<ReturnType<typeof hookConfig>>;
@@ -53,10 +53,10 @@ export async function runGuard(rawInput: string | (() => Promise<string>), optio
     // The consent lookup runs once per command, and only for a removal it would refuse.
     let consent: Promise<boolean> | undefined;
     if (typeof command === 'string' && ('warning' in loaded || unseen || !dispatchAllowed(command, folders, loaded.settings.dispatchWorkflows, loaded.config.runGit, options.cwd ?? '.', env))) {
-      const ready = (words: string[]) => {
+      const ready = (words: string[], sent: Sent) => {
         const call = readyCall(words);
         const owners = 'warning' in loaded ? null : loaded.settings.owners;
-        const decided = readyDecision(readyTargets(call.refs), logged(words), (labels, body) => readyClass(owners, labels, body), (thing, risk) => ('warning' in loaded ? { answer: 'ask', level: 'always' } : loaded.settings.ready(thing, risk)));
+        const decided = readyDecision(readyTargets(call.refs, sent), logged(words), (labels, body) => readyClass(owners, labels, body), (thing, risk) => ('warning' in loaded ? { answer: 'ask', level: 'always' } : loaded.settings.ready(thing, risk)));
         return call.record ? decided : { ...decided, passes: [] };
       };
       const found = await refusal(command, allow, (read) => (consent ??= consented(command, read, runGh)), ready, calls, env, folder);
@@ -74,7 +74,9 @@ export async function runGuard(rawInput: string | (() => Promise<string>), optio
     }
   } catch (error) {
     // Fails closed: a call the guard could not check is refused.
-    reason = `CedarLoom guard could not check this command (${(error as Error).message}), so it is refused.`;
+    reason = error === OVER
+      ? "CedarLoom guard refused a command too long or nested too deep for it to read. Split it into shorter commands, or quote a here-document's delimiter (<<'EOF') where its body needs no expansion."
+      : `CedarLoom guard could not check this command (${(error as Error).message}), so it is refused.`;
   }
   // The action log only observes: a call it cannot classify changes no decision.
   try { if (line !== null) logActions(actions(calls, line, reason !== null), env); } catch { /* not logged */ }

@@ -1,6 +1,6 @@
 // Splits a shell line into its simple commands as each shell reads it: quotes, substitutions, redirections and here-documents.
 import { PROVIDERS } from '@cedarloom/contracts/session';
-import { CLI_FILES, CLI_PACKAGE, FILLED, program, shown, SPLIT } from '@cedarloom/config/guard-names';
+import { CLI_FILES, CLI_PACKAGE, FILLED, OVER, program, shown, SPLIT } from '@cedarloom/config/guard-names';
 import { reads } from './reads.mts';
 import { ASSIGNMENT, filled, RUN_FILL, unwrap } from './unwrap.mts';
 
@@ -16,12 +16,13 @@ const SAFE = new Set(['cat', 'tee', 'gh', 'git', 'jq', 'node', 'python', 'python
 // command itself may have put there: with a redirection, or a call before it that may write and names it, a folder above it, a bin folder or
 // what the shell fills in.
 const INSTALLED = /^(?:\/|~\/)(?:[^/]+\/)*\.?bin\/[^/]+$|(?:^|\/)(?:node_modules\/\.bin\/[^/]+|\.?venv\/bin\/python[\d.]*)$/;
-// What fills a project's own packages.
+// A project's own packages, and what fills them.
+const PROJECT = /(?:^|\/)(?:node_modules\/\.|\.?venv\/)bin\//;
 const INSTALLERS = new Set(['npm', 'npx', 'pnpm', 'yarn', 'bun', 'bunx', 'corepack', 'uv', 'uvx', 'pip', 'pip3', 'poetry', 'tar', 'unzip']);
 function installed(path: string, before: string[][]) {
   const above = (w: string) => { const named = w.replace(/^-+[\w-]*=?/, ''); return named.length > 1 && (path.startsWith(named) || named.includes(path)); };
   const writers = before.filter((c) => !reads(c) && c[0] !== path && !c.every((w) => ASSIGNMENT.test(w)));
-  const names = (c: string[]) => (INSTALLERS.has(program(c[0] ?? '')) && !/^[/~]/.test(path)) || c.some((w, i) => filled(w) || /(?:^|\/)\.?bin\/?$/.test(w) || (i > 0 && (program(w) === program(path) || above(w))));
+  const names = (c: string[]) => (INSTALLERS.has(program(c[0] ?? '')) && PROJECT.test(path)) || c.some((w, i) => filled(w) || /(?:^|\/)\.?bin\/?$/.test(w) || (i > 0 && (program(w) === program(path) || above(w))));
   return INSTALLED.test(path) && !redirects.some((to) => filled(to) || program(to) === program(path)) && !writers.some(names)
     && !(writers.length && before.some((c) => program(c[0] ?? '') === 'cd' && above(c[1] ?? '')));
 }
@@ -55,7 +56,6 @@ let scanned = 0;
 // The targets of the command's redirections, which its calls do not hold (namesOwnerFile); written: those an operator with > may write.
 export let redirects: string[] = [];
 export let written: string[] = [];
-export const OVER = new Error('over budget');
 const charge = (n: number) => {
   if ((scanned += n) > BUDGET) throw OVER;
 };
@@ -370,6 +370,13 @@ export function commands(line: string, subs: Sub[], shell: Reading, skip: boolea
       i = stop;
     } else if (c === '#' && !word && !quoted) {
       while (i + 1 < line.length && line[i + 1] !== '\n') i++;
+    } else if (line[i + 1] === '(' && (((c === '<' || c === '>') && !open(/[<>]$/)) || (c === '=' && shell.zsh && !word && !quoted))) {
+      // A process substitution is part of its word, which reads as filled in, and the call goes on after it.
+      code = true;
+      fill();
+      const end = substitution(i + 1, i + 2, '(', ')');
+      word += `$${line.slice(i + 1, end + 1)}`;
+      i = end;
     } else if (c === '<' || c === '>') {
       // >> << <<< <> stay one operator.
       const joined = open(/[<>]$/);

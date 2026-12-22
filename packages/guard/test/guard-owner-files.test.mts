@@ -5,10 +5,10 @@ import { linkSync, mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { quick } from '../../shared/test/quick.mts';
 import { consented } from '../src/github.mts';
 import { expand, writeTargets } from '../src/owner-files.mts';
 import { decideHook, guardCommand } from './guard-helper.mts';
-import { quick } from '../../shared/test/quick.mts';
 
 const REFUSED = /refused a write of a file only the owner writes/;
 // Whether the disk takes a look-alike letter in a name as the letter: macOS' and Windows' do by default, Linux's do not.
@@ -138,7 +138,7 @@ test('guard: a word\'s variables are filled in as the shell does, and a long wor
 });
 
 test('guard: a patch names a file per header with the blanks around it dropped, and a long patch is read quickly', () => {
-  const targets = (patch) => writeTargets('apply_patch', { command: patch });
+  const targets = (patch: string) => writeTargets('apply_patch', { command: patch });
   assert.deepEqual(targets('*** Begin Patch\n*** Add File: a b.ts \r\n+x\n\n \u0085*** Update File:\u0085c\t\u0085\n*** Move to:d\u2028*** Delete File: e\n*** Move to:\nf\n-*** Add File: g\n*** End Patch'), ['a b.ts', 'c', 'd', 'e']);
   assert.deepEqual(targets('*** Move to: \t\n'), ['\t']);
   assert.deepEqual(quick(() => targets(`*** Move to:a${'\t'.repeat(200_000)}b`)), [`a${'\t'.repeat(200_000)}b`]);
@@ -146,9 +146,9 @@ test('guard: a patch names a file per header with the blanks around it dropped, 
 });
 
 test('guard: the owner\'s consent is looked up for one plain close alone, and a long command is judged quickly', async () => {
-  const asked = async (command) => { let looked = false; await consented(command, [['gh', 'issue', 'close', '5', '-R', 'o/r']], () => { looked = true; return '{}'; }); return looked; };
+  const asked = async (command: string) => { let looked = false; await consented(command, [['gh', 'issue', 'close', '5', '-R', 'o/r']], () => { looked = true; return '{}'; }); return looked; };
   assert.deepEqual(await Promise.all(['gh issue close 5 -R o/r', ' gh  issue  close   5 -R "o/r"', 'gh issue close 5 -R o/r; x', 'gh issue close 5 -R o/r,x', 'gh issue close', 'gh issue closed 5 -R o/r'].map(asked)), [true, true, false, false, false, false]);
-  let judged;
+  let judged: Promise<boolean> | undefined;
   quick(() => { judged = asked(`gh issue close ${' '.repeat(200_000)};`); });
   assert.equal(await judged, false);
 });
@@ -160,7 +160,7 @@ test('guard: a command with a long run of digits is judged quickly', async () =>
 });
 
 test('guard: a command nested too deeply is refused at once', async () => {
-  const nested = (levels) => `${'${N:-${A}'.repeat(levels)}x${'}'.repeat(levels)}`;
+  const nested = (levels: number) => `${'${N:-${A}'.repeat(levels)}x${'}'.repeat(levels)}`;
   assert.equal(await guardCommand(`cat ${nested(39)}`), null);
   assert.match(await guardCommand(`cat ${nested(40)}`) ?? '', /refused a command too long or nested too deep/);
   quick(() => assert.throws(() => expand(nested(39_000), {}), /over budget/));

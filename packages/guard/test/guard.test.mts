@@ -831,14 +831,14 @@ test('guard: a body edit that names a lower Risk class is refused, one that keep
   ]) assert.match(await guard(command) ?? '', /refused an issue body edit/, command);
   // An issue of another host than the one gh asks has another text.
   const patch = `curl -X PATCH -d '{"body":"**Risk:** critical"}' https://api.github.com/repos/o/r/issues/5`;
-  const host = process.env.GH_HOST;
+  const host = process.env['GH_HOST'];
   try {
-    process.env.GH_HOST = 'ghe.example.org';
+    process.env['GH_HOST'] = 'ghe.example.org';
     assert.match(await guard(patch) ?? '', /refused an issue body edit/);
     assert.equal(await guard(`gh issue edit 5 -R o/r --body '**Risk:** critical, see api.github.com'`), null);
   } finally {
-    if (host === undefined) delete process.env.GH_HOST;
-    else process.env.GH_HOST = host;
+    if (host === undefined) delete process.env['GH_HOST'];
+    else process.env['GH_HOST'] = host;
   }
   // OpenCode runs a command in its workdir, not in the session's folder.
   writeFileSync(join(guard.folder, 'text.md'), body('critical'));
@@ -1175,7 +1175,7 @@ test('guard: the ready label passes only where every layer answers other than as
   for (const command of [`gh issue edit 5 -R o/r --body '**Risk:** routine' --add-label cl:ready-for-agent`, `gh issue edit 6 -R o/r --body '**Risk:** critical' && ${add(5)}`, `cedarloom issue edit o/r#5 --body '**Risk:** routine' && cedarloom ready o/r#5`, `cedarloom issue edit o/r#5 --body "$(cat <<'EOF'\n**Risk:** routine\nEOF\n)" --add-label cl:ready-for-agent`]) assert.equal(await critical(command), null, command);
   // The labels of one call are judged together, in every order, and so are the calls of one command for the same issue.
   const ready = 'cl:ready-for-agent', risk = 'cl:risk:critical';
-  for (const [a, b] of [[ready, risk], [risk, ready]]) {
+  for (const [a, b] of [[ready, risk], [risk, ready]] as const) {
     for (const command of [
       `gh issue edit 5 -R o/r --add-label ${a},${b}`, `gh issue edit 5 -R o/r --add-label "${a}, ${b.toUpperCase()}"`, `gh issue edit 5 -R o/r --add-label ${a} --add-label=${b}`, `gh issue edit 6 5 -R o/r --add-label ${a} --add-label ${b}`,
       `gh issue edit 5 -R o/r --add-label ${a} && gh issue edit 5 -R o/r --add-label ${b}`, `gh api repos/o/r/issues/5/labels -f "labels[]=${a}" -f "labels[]=${b}"`, `cedarloom issue edit o/r#5 --add-label ${a} --add-label ${b}`,

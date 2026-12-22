@@ -1,7 +1,7 @@
 // The calls a shell command makes, each as the words the judges read: behind wrappers, in sh -c, eval, substitutions, git aliases and
 // package runners.
-import { CLI_FILES, CLI_PACKAGE, program, RUNNERS, SCRIPT_EXTENSIONS, shown, SPLIT } from '@cedarloom/config/guard-names';
-import { commands, forgetRedirects, GIT_VALUES, OVER, READINGS, redirects, SHELLS, type Sub, written } from './commands.mts';
+import { CLI_FILES, CLI_PACKAGE, OVER, program, RUNNERS, SCRIPT_EXTENSIONS, shown, SPLIT } from '@cedarloom/config/guard-names';
+import { commands, forgetRedirects, GIT_VALUES, READINGS, redirects, SHELLS, type Sub, written } from './commands.mts';
 import { filled, RUN_FILL, unwrap } from './unwrap.mts';
 
 // Programs that run their words as a command line.
@@ -211,13 +211,8 @@ function guardLine(line: string, depth: number, skip: boolean): string[][] {
   return [...calls, ...[...subs].flatMap(([text, free]) => guardLine(text, depth + 1, free))];
 }
 
-/** The calls of a tool command, each word with the SPLIT marks, and the targets of its redirections (written: those it may write); null where it is too long or nested too deep to read. */
-export function readCalls(command: string): { calls: string[][]; redirects: string[]; written: string[] } | null {
+/** The calls of a tool command, each word with the SPLIT marks, and the targets of its redirections (written: those it may write); throws OVER where it is too long or nested too deep to read. */
+export function readCalls(command: string): { calls: string[][]; redirects: string[]; written: string[] } {
   forgetRedirects();
-  try {
-    return { calls: guardLine(command, 0, true), redirects, written };
-  } catch (error) {
-    if (error !== OVER) throw error;
-    return null;
-  }
+  return { calls: guardLine(command, 0, true), redirects, written };
 }
