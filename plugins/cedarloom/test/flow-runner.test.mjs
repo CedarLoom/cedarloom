@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { delimiter, join } from 'node:path';
 import test from 'node:test';
 import { deflateSync } from 'node:zlib';
@@ -1069,8 +1069,8 @@ test('plain flow second build: a build below the critical model whose files rais
   poll();
   const state = await advanceFlowRun(runId);
   assert.deepEqual([state.pr, state.steps.map((s) => s.step)], [7, ['ready', 'build', 'rebuild', 'checks']]);
-  // The run writes one decision record, the second build's.
-  assert.equal(readdirSync(join(tree, 'docs', 'decisions')).length, 1);
+  // The run's decision record is the second build's.
+  assert.match(readFileSync(join(tree, 'docs', 'decisions', '0001-build-it.md'), 'utf8'), /## Decision\n\ncorrected\n/);
 });
 
 test('plain flow second build: a build on the critical model gets none when its files are critical', async (t) => {
