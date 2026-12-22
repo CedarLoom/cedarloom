@@ -855,6 +855,50 @@ test('flow runner merged gate: the gate opens the run\'s pull request and waits 
   assert.match(forged.state.reason, /is no merge of main/);
 });
 
+test('flow runner stacked part: once the part below it squash-merged, its gate rebases the run\'s branch onto the default branch and records the push; a conflict fails the run', async () => {
+  const git = (dir, ...args) => execFileSync(gitProgram(), ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8' }).trim();
+  // A run stacked on pull request 5, whose branch lower holds lower.txt; the run's commit changes own.txt, or lower.txt where conflict. Then
+  // pull request 5 merged by a squash that gave main lower.txt with other text; gives the run's state after its gate read that.
+  const stacked = async (conflict) => {
+    const c = clone(), origin = join(root, `origin-${n}`);
+    // The restack commits as whoever the clone's config names.
+    git(c, 'config', 'user.name', 't');
+    git(c, 'config', 'user.email', 't@t');
+    git(origin, 'checkout', '-q', '-b', 'lower');
+    writeFileSync(join(origin, 'lower.txt'), 'one\n');
+    git(origin, 'add', '.');
+    git(origin, 'commit', '-q', '-m', 'lower');
+    const lowerHead = git(origin, 'rev-parse', 'HEAD');
+    git(origin, 'checkout', '-q', 'main');
+    git(c, 'fetch', '-q', 'origin');
+    const s = start('merged', { clone: c, base: 'lower', stack: 5 });
+    gh({ origin, branch: s.branch, checks: [] });
+    const runId = startFlowRun(s), tree = flowWorktree(runId);
+    writeFileSync(join(tree, conflict ? 'lower.txt' : 'own.txt'), 'own\n');
+    git(tree, 'add', '.');
+    git(tree, 'commit', '-q', '-m', 'Change own');
+    assert.equal((await advanceFlowRun(runId)).pr, 7);
+    writeFileSync(join(origin, 'lower.txt'), 'squashed\n');
+    git(origin, 'add', '.');
+    git(origin, 'commit', '-q', '-m', 'lower (#5)');
+    git(origin, 'update-ref', 'refs/pull/5/head', lowerHead);
+    const merged = { number: 5, url: 'https://github.com/o/r/pull/5', state: 'MERGED', author: { login: 'me' }, body: '', headRefName: 'lower', headRefOid: lowerHead, baseRefName: 'main', isDraft: false, isCrossRepository: false, labels: [], mergeStateStatus: 'CLEAN', reviewDecision: '', autoMergeRequest: null, createdAt: '2026-12-01T00:00:00Z', closedAt: null, mergedAt: '2026-12-01T00:00:00Z', mergeCommit: null };
+    gh({ origin, branch: s.branch, checks: [], answers: [['pr view 5', merged]] });
+    return { runId, tree, origin, branch: s.branch, state: await advanceFlowRun(runId) };
+  };
+  const pushes = (runId) => readJournal(runId).events.filter((e) => e.event === 'pr.pushed').map((e) => e.headSha);
+  const clean = await stacked(false);
+  const [first, second] = pushes(clean.runId);
+  assert.equal(pushes(clean.runId).length, 2);
+  assert.equal(git(clean.origin, 'rev-parse', clean.branch), second);
+  assert.equal(git(clean.origin, 'log', '--format=%s', `${git(clean.origin, 'rev-parse', 'main')}..${second}`), 'Change own');
+  assert.equal(git(clean.tree, 'rev-parse', 'HEAD'), second);
+  assert.notEqual(first, second);
+  const conflicted = await stacked(true);
+  assert.equal(conflicted.state.outcome, 'failed');
+  assert.match(conflicted.state.reason, /restacking pull request #7 onto #5 conflicts in lower\.txt/);
+});
+
 test('flow runner pull request body: the build step\'s worker gives the title and fields of the run\'s pull request, which the watcher fills into the repository\'s template in its clone and opens the pull request with, and a later text becomes its body once; none, or fields the template check refuses, fail the step, and a worker that reports the issue done writes none', async () => {
   const git = (dir, ...args) => execFileSync(gitProgram(), ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8' }).trim();
   const risk = ['Alignment: low - as the issue asks.', 'Impact: low - one file.', 'Verification: low - tested.', 'Door: two-way - a revert undoes it.', 'Error detection: low - tests fail.'];
@@ -1238,30 +1282,61 @@ test('decision record of an outside tracker\'s issue names it by its reference, 
     end('done', 'escalated'), end('failed', 'failed'),
   ]);
   const config = { ...start('outside-shipped').config, decisions: { target: 'repo' } };
-  const outside = start('outside-shipped', { risk: 'critical', issue: 12, tracker: 'PROJ', key: true, taskKeys: ['PROJ#12'], branch: 'cedarloom/proj-12', body: '**Goal:** Contoso lost its invoices.\n\nTheir admin is Jo Doe.\n', config });
-  gh({ origin: join(root, `origin-${n}`), branch: outside.branch, checks: [] });
-  const runId = startFlowRun(outside);
-  await advanceFlowRun(runId);
-  const [build] = localSteps(runId, config, {});
-  assert.match(build.brief, /the watcher writes it.*Write no file under `docs\/decisions\/`/);
-  assert.doesNotMatch(build.brief, /0001-proj-12/);
-  writeFileSync(join(build.tree, 'src', 'a.js'), 'kept\n');
-  // A worker that writes one all the same: the watcher's own takes its place.
-  mkdirSync(join(build.tree, 'docs', 'decisions'), { recursive: true });
-  writeFileSync(join(build.tree, 'docs', 'decisions', '0001-invoices.md'), '# 0001: Invoices\n\nIssues: PROJ-12\n\n## Context\n\nContoso lost its invoices.\n');
-  git(build.tree, 'add', 'src/a.js', 'docs/decisions/0001-invoices.md');
-  git(build.tree, 'commit', '-q', '-m', 'Keep invoices');
-  build.end({ status: 'done', result: { summary: 'Invoices are append-only.', reason: null } });
-  await advanceFlowRun(runId);
-  assert.equal(git(flowWorktree(runId), 'log', '-1', '--format=%s'), 'docs(decisions): record 0001 proj-12');
-  assert.equal(git(flowWorktree(runId), 'ls-files', 'docs/decisions'), 'docs/decisions/0001-proj-12.md');
-  const content = git(flowWorktree(runId), 'show', 'HEAD:docs/decisions/0001-proj-12.md');
-  assert.match(content, /^# 0001: PROJ-12\n\nIssues: PROJ-12\n\n## Context\n\nDecision record for PROJ-12\.\n\n## Decision\n\nInvoices are append-only\.\n/);
+  // A run of PROJ-12 in a repository that holds one record, whose worker changes the tree by work: the run's state after its build step.
+  const built = async (work) => {
+    const outside = start('outside-shipped', { risk: 'critical', issue: 12, tracker: 'PROJ', key: true, taskKeys: ['PROJ#12'], branch: 'cedarloom/proj-12', body: '**Goal:** Contoso lost its invoices.\n\nTheir admin is Jo Doe.\n', config });
+    const origin = join(root, `origin-${n}`);
+    mkdirSync(join(origin, 'docs', 'decisions'), { recursive: true });
+    writeFileSync(join(origin, 'docs', 'decisions', '0003-existing.md'), `# 0003: Existing\n${'\nA settled line.\n'.repeat(20)}`);
+    git(origin, 'add', 'docs');
+    git(origin, 'commit', '-q', '-m', 'Existing record');
+    gh({ origin, branch: outside.branch, checks: [] });
+    const runId = startFlowRun(outside);
+    await advanceFlowRun(runId);
+    const [build] = localSteps(runId, config, {});
+    writeFileSync(join(build.tree, 'src', 'a.js'), 'kept\n');
+    git(build.tree, 'add', 'src/a.js');
+    git(build.tree, 'commit', '-q', '-m', 'Keep invoices');
+    work(build.tree, origin);
+    build.end({ status: 'done', result: { summary: 'Invoices are append-only.', reason: null } });
+    return { runId, brief: build.brief, origin, state: await advanceFlowRun(runId) };
+  };
+
+  // Main gains a record meanwhile, which the worker merges in: the run writes its own beside it.
+  const { runId, brief, state } = await built((tree, origin) => {
+    writeFileSync(join(origin, 'docs', 'decisions', '0004-other.md'), '# 0004: Other\n');
+    git(origin, 'add', 'docs');
+    git(origin, 'commit', '-q', '-m', 'Other record');
+    git(tree, 'fetch', '-q', 'origin', '+refs/heads/main:refs/remotes/origin/main');
+    git(tree, 'merge', '-q', '--no-edit', 'refs/remotes/origin/main');
+  });
+  assert.match(brief, /the watcher writes it.*Write no file under `docs\/decisions\/`/);
+  assert.doesNotMatch(brief, /-proj-12\.md/);
+  assert.equal(state.pr, 7);
+  assert.equal(git(flowWorktree(runId), 'ls-files', 'docs/decisions'), 'docs/decisions/0003-existing.md\ndocs/decisions/0004-other.md\ndocs/decisions/0005-proj-12.md');
+  const content = git(flowWorktree(runId), 'show', 'HEAD:docs/decisions/0005-proj-12.md');
+  assert.match(content, /^# 0005: PROJ-12\n\nIssues: PROJ-12\n\n## Context\n\nDecision record for PROJ-12\.\n\n## Decision\n\nInvoices are append-only\.\n/);
   assert.doesNotMatch(content, /Contoso|Jo Doe|#12/);
   const record = JSON.parse(readArtifact(runId, stateOf(runId).artifacts.findLast((a) => a.kind === 'decision-record').id).toString('utf8'));
   assert.deepEqual(record.issues, []);
   for (const issues of [record, parseRecordIssues('o/r', content)]) assert.equal(recordMatchesGroup(issues, { issues: [12, 13] }), false);
   drop(runId);
+
+  // A record its worker wrote in any commit, also one it took back, may hold the issue's text: the run fails and pushes nothing.
+  const text = 'Contoso lost its invoices.\n';
+  const commit = (tree, message) => { git(tree, 'add', '-A', 'docs'); git(tree, 'commit', '-q', '-m', message); };
+  const at = (tree, name) => join(tree, 'docs', 'decisions', name);
+  for (const [name, work] of Object.entries({
+    'a new record': (tree) => { writeFileSync(at(tree, '0004-invoices.md'), text); commit(tree, 'Add'); },
+    'a changed record': (tree) => { writeFileSync(at(tree, '0003-existing.md'), text); commit(tree, 'Change'); },
+    'a renamed record': (tree) => { git(tree, 'mv', 'docs/decisions/0003-existing.md', 'docs/decisions/0003-invoices.md'); writeFileSync(at(tree, '0003-invoices.md'), `${readFileSync(at(tree, '0003-invoices.md'), 'utf8')}${text}`); commit(tree, 'Rename'); },
+    'a record taken back': (tree) => { writeFileSync(at(tree, '0004-invoices.md'), text); commit(tree, 'Add'); git(tree, 'revert', '--no-edit', 'HEAD'); },
+  })) {
+    const { runId: id, origin, state: ended } = await built(work);
+    assert.deepEqual([ended.outcome, ended.pr, git(origin, 'branch', '--list', 'cedarloom/proj-12')], ['failed', null, ''], name);
+    assert.match(stateOf(id).steps.findLast((s) => s.step === 'build').reason, /its decision record was not written: commit [0-9a-f]{12} changes a file under docs\/decisions\/, but/, name);
+    drop(id);
+  }
 });
 
 test('decision record group: issues linked by blocked-by or one cl:plan issue share one record whose first run writes it and whose later run writes none and holds it in its brief', async () => {

@@ -1363,14 +1363,16 @@ export const azureRepository = (customRun?: Run, now: () => number = Date.now): 
 
     commitVerifications: (repo, n) => provider.pullRequestCommits(repo, n).map(() => 'false'),
 
-    createPullRequest: (repo, head, title, body) => {
+    createPullRequest: (repo, head, base, title, body) => {
       const t = targetOf(repo);
-      const base = stripRef(getRepoMeta(repo).defaultBranch) || 'main';
       const created = reqJson<AzurePr>('POST', `${t.gitApi}/pullrequests?api-version=${API_VERSION}`, {
         body: { sourceRefName: `refs/heads/${head}`, targetRefName: `refs/heads/${base}`, title, description: body },
       });
       return azureLinks.webUrl(repo, { kind: 'pullRequest', number: created.pullRequestId });
     },
+
+    stackPullRequest: () => { throw new Error('Azure DevOps has no stacked pull requests'); },
+    mergeStack: () => { throw new Error('Azure DevOps has no stacked pull requests'); },
 
     editPullRequestBody: (repo, n, body) => {
       const t = targetOf(repo);

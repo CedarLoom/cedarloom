@@ -39,6 +39,13 @@ export function hookFreeGit(project: string, program = gitProgram(), timeout?: n
   return (...args: string[]) => git('utf8', args, undefined) as string;
 }
 
+// Whether git is configured to sign commits (commit.gpgsign = true). git commit-tree is plumbing and ignores commit.gpgsign without -S.
+export function gitSigns(git: (...args: string[]) => string): boolean {
+  try { return git('config', '--type=bool', '--get', 'commit.gpgsign').trim() === 'true'; } catch (e) {
+    if ((e as { status?: number }).status === 1) return false;
+    throw e;
+  }
+}
 // As hookFreeGit, with input as git's stdin and its output as bytes, as an object's content is stored (cat-file --batch).
 export function hookFreeGitBatch(project: string, program = gitProgram(), timeout?: number, env: Record<string, string | undefined> = {}): (args: string[], input: string) => Buffer {
   const git = guardedGit(project, program, timeout, env);

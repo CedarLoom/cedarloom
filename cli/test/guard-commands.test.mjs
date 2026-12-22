@@ -2,12 +2,12 @@
 // refused to a session. A new subcommand fails the first test until it stands in one of the two lists.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { guardCommand } from '../../plugins/cedarloom/test/guard-helper.mjs';
+import { decideHook, guardCommand } from '../../plugins/cedarloom/test/guard-helper.mjs';
 import { USAGE } from '../src/command.mts';
 
 const WATCHER = fileURLToPath(new URL('../../plugins/cedarloom/watcher/cedarloom.mts', import.meta.url));
@@ -116,12 +116,22 @@ test('cli: backlog apply is refused where the plan the guard reads may not be th
     'cedarloom backlog "$SUB" --plan p.json',
     'cedarloom backlog apply --plan $P',
     'cedarloom backlog apply --plan=$P',
+    `cedarloom backlog apply --plan {${plan},--apply}`,
+    `tee ${plan} cedarloom backlog apply --plan ${plan} --apply; cedarloom backlog apply --plan ${plan} --apply`,
+    `node write.mjs cedarloom backlog apply --plan ${plan} --apply`,
   ]) assert.match(await guardCommand(command) ?? '', /refused cedarloom backlog apply of a plan the guard cannot read/, command);
   for (const command of [
     `cedarloom backlog apply --plan ${local} --apply`,
     `cat ${plan} && cedarloom backlog apply --plan ${plan} --apply 2>&1`,
     `npx -y @cedarloom/cli backlog apply --plan ${plan} --apply`,
+    `pnpm dlx @cedarloom/cli backlog apply --plan ${plan} --apply`,
+    `node ${WATCHER} backlog apply --plan ${plan} --apply`,
+    'cedarloom backlog apply --plan ~/plan.json',
     `cp other.json ${plan} && cedarloom backlog apply --plan ${plan}`,
     'cedarloom backlog apply --plan "$P"',
   ]) assert.equal(await guardCommand(command), null, command);
+  // The shell gives ~ as the home folder, whatever a folder named ~ holds here.
+  mkdirSync(join(folder, '~'));
+  writeFileSync(join(folder, '~', 'plan.json'), JSON.stringify({ id: 'p', repo: 'o/r', actions: [] }));
+  assert.match(await decideHook(JSON.stringify({ tool_name: 'Bash', cwd: folder, tool_input: { command: 'cedarloom backlog apply --plan ~/plan.json --apply' } })) ?? '', /refused cedarloom backlog apply of a plan the guard cannot read/);
 });

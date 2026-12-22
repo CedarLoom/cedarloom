@@ -29,6 +29,7 @@ import { HOSTED, names, originRepository, refusal, REPO_NAME, status, TRACKER_KE
 import { DEFAULT_TRIGGERS, defaultTriggerErrors, defaultTriggers, mergeTriggers, TRIGGERS_SCHEMA, triggerShapeErrors, type TriggerLayer, type TriggerSpec } from './triggers.mts';
 import { RULES, styleBody, withSharedRiskClasses } from './hook-config.mts';
 import { roomOf, urgencyOf, type Usage } from '../shared/account-usage.mts';
+import { fold } from '../shared/fold.mts';
 import { onlyInLowerLevel } from '../shared/model-pick.mts';
 import { AGENT_ACCOUNTS_PROVIDERS, pickAccountsProvider, type AccountProviderName, type AccountsConfig } from '../providers/accounts/contract.mts';
 import { readAccounts } from '../providers/accounts/run.mts';
@@ -97,7 +98,7 @@ export type LabelRole = keyof typeof LABELS;
 export type Labels = Record<LabelRole, string>;
 const LABEL_ROLES = Object.keys(LABELS) as LabelRole[];
 // The settings a repo layer (local or project) may hold besides models, and those only the user config may hold.
-const REPO_SETTINGS = ['features', 'mode', 'merge', 'reviewSpecs', 'decisions', 'sensitivePaths', 'generated', 'ownerPaths', 'trustedAuthors', 'reviewBots', 'alerts', 'resumeOnReply', 'daysKept', 'dispatchWorkflows', 'scoring', 'bench', 'providers', 'labels', 'flow'];
+const REPO_SETTINGS = ['features', 'mode', 'merge', 'reviewSpecs', 'decisions', 'sensitivePaths', 'generated', 'ownerPaths', 'trustedAuthors', 'reviewBots', 'alerts', 'resumeOnReply', 'stacks', 'daysKept', 'dispatchWorkflows', 'scoring', 'bench', 'providers', 'labels', 'flow'];
 // workerPermissionMode, workers, session, sandbox, sandboxDomains, sandboxNetwork and terminalCommand are user-only: a project config must
 // not raise what a worker may do, take it out of its sandbox, open its network or name a command this machine runs; nor may it send this machine's notifications elsewhere (notify) or name the engine whose failure holds
 // its starts (containerEngine).
@@ -170,7 +171,7 @@ const SOURCE_KEYS = [
   ...USER_ONLY, 'priority', ...Object.keys(MONITOR).map((k) => `monitor.${k}`),
 ];
 // The switches any layer turns off, and the lists that add up over the layers (resolveConfig).
-const OFF_WINS = ['merge', 'alerts.enabled', 'alerts.fix', 'resumeOnReply', ...RISKS.map((r) => `reviewBots.fix.${r}`)];
+const OFF_WINS = ['merge', 'alerts.enabled', 'alerts.fix', 'resumeOnReply', 'stacks', ...RISKS.map((r) => `reviewBots.fix.${r}`)];
 const ADDED_UP = ['sensitivePaths', 'generated', 'trustedAuthors', 'reviewBots.logins', 'dispatchWorkflows'];
 const DAYS_KEPT = 7;
 const CLEANUP_TIME = '03:00';
@@ -347,6 +348,7 @@ type Resolved = {
   sessionHours: number;
   app: AppThresholds;
   resumeOnReply: boolean;
+  stacks: boolean;
   // The name of each label role (LABELS), each from the last layer that sets it.
   labels: Labels;
   priority: Priority | null;
@@ -905,6 +907,7 @@ function settingErrors(section: Record<string, unknown>, prefix: string, layer: 
     }
   }
   if (section['resumeOnReply'] !== undefined && typeof section['resumeOnReply'] !== 'boolean') found.push(`${prefix}resumeOnReply: must be true or false`);
+  if (section['stacks'] !== undefined && typeof section['stacks'] !== 'boolean') found.push(`${prefix}stacks: must be true or false`);
   const days = section['daysKept'];
   const inProject = layer === 'project';
   const alerts = section['alerts'];
@@ -1861,7 +1864,7 @@ const sameReviewer = (a: Reviewer, b: Reviewer, agents: Agent[], grades: Grades)
 // recheck, is the strongest Claude candidate of the reviewers, the default's counting too while only the project config names one,
 // so that file can raise it, never lower it. For the same reason merge is on only where the
 // user or local layer turns it on and no layer turns it off; sensitivePaths and generated add up over the layers, alerts.enabled and
-// resumeOnReply are on only while no layer turns them off, alerts.fix is on only where the user, owner or local layer turns it on and no layer turns it off, and a project limit only lowers. trustedAuthors adds up over
+// resumeOnReply and stacks are on only while no layer turns them off, alerts.fix is on only where the user, owner or local layer turns it on and no layer turns it off, and a project limit only lowers. trustedAuthors adds up over
 // the layers too, so a repo layer adds logins and never drops the user config's; so does dispatchWorkflows, which only the user and
 // local config set. Each feature, mode, daysKept and each field of scoring and bench come from the last
 // layer that sets them; monitor comes from the user config alone. priority: the project config's, which only lowers the watch entry's (order.mts priorityOf), else null. needsHuman: never where the user config sets it, else the level of the repository repo names, its watch entry's
@@ -2165,6 +2168,7 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
   const dispatchWorkflows = [...new Set(found.flatMap(({ settings }) => (settings['dispatchWorkflows'] as string[] | undefined) ?? []))];
   const alerts = { enabled: switched(['alerts', 'enabled'], true), fix: switched(['alerts', 'fix'], false) };
   const resumeOnReply = found.every(({ settings }) => settings['resumeOnReply'] !== false);
+  const stacks = found.every(({ settings }) => settings['stacks'] !== false);
   // The layer that decides each key, as it resolves: a switch any layer turns off names the first layer turning it off, merge the
   // last user or local layer turning it on, a list the last layer adding to it, any other key the last layer that sets it (an object
   // with no field set sets nothing); else default.
@@ -2272,6 +2276,7 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
     sessionHours: (user['sessionHours'] as number | undefined) ?? SESSION_HOURS,
     app: Object.fromEntries(APP_KEYS.map((key) => [key, (user['app'] as Partial<AppThresholds> | undefined)?.[key] ?? APP_THRESHOLDS[key]])) as AppThresholds,
     resumeOnReply,
+    stacks,
     labels,
     priority: (repoFile?.settings['priority'] as Priority | undefined) ?? null,
     needsHuman: level,
@@ -2446,16 +2451,16 @@ function leftOut(project: string, env: Env = process.env): { result: Resolved; w
   }
 }
 
-// The owner's labels by role, in lower case: each name the defaults, the user config or any of its owners and repos sections give the
+// The owner's labels by role, folded (shared/fold.mts): each name the defaults, the user config or any of its owners and repos sections give the
 // role, so a session cannot add one in any repository whatever folder it runs in.
 // model, effort and vendor hold prefixes: any label <prefix>:<value> is the owner's (overrideLabel). risk holds prefixes too: a label
 // <prefix>:<class> sets a task's risk class (riskLabel), so a session may add only <prefix>:critical, which lowers nothing, and remove none.
 // ready holds the ready label, which a session adds only where actions.ready passes it (not an owner's label).
 export type OwnerLabels = Record<'removalOk' | 'planAccepted' | 'uncapped' | 'ready' | 'model' | 'effort' | 'vendor' | 'risk', string[]>;
-export const overrideLabel = (o: Pick<OwnerLabels, 'model' | 'effort' | 'vendor'>, name: string) => [...o.model, ...o.effort, ...o.vendor].some((prefix) => name.toLowerCase().startsWith(`${prefix}:`));
-export const riskLabel = (o: OwnerLabels, name: string) => o.risk.some((prefix) => name.toLowerCase().startsWith(`${prefix}:`));
+export const overrideLabel = (o: Pick<OwnerLabels, 'model' | 'effort' | 'vendor'>, name: string) => [...o.model, ...o.effort, ...o.vendor].some((prefix) => fold(name).startsWith(`${prefix}:`));
+export const riskLabel = (o: OwnerLabels, name: string) => o.risk.some((prefix) => fold(name).startsWith(`${prefix}:`));
 // The classes an issue's risk labels (<prefix>:<class>) name, as indexes of RISKS.
-const riskIndexes = (o: OwnerLabels | null, labels: string[]) => labels.flatMap((l) => (o?.risk ?? []).map((p) => (l.toLowerCase().startsWith(`${p}:`) ? RISKS.indexOf(l.toLowerCase().slice(p.length + 1) as Risk) : -1))).filter((i) => i >= 0);
+const riskIndexes = (o: OwnerLabels | null, labels: string[]) => labels.flatMap((l) => (o?.risk ?? []).map((p) => (fold(l).startsWith(`${p}:`) ? RISKS.indexOf(fold(l).slice(p.length + 1) as Risk) : -1))).filter((i) => i >= 0);
 // The class the guard judges a ready label at: the highest risk label, raised to the class the issue's Risk line names where a label gives less, critical without a risk label or where the owner's labels are unread. The
 // watcher's class is the Risk line's (elevated without one) over which a risk label counts, a lower one only where the watcher's login
 // added it, as the guard cannot see who did: so the guard never judges an issue lower than the watcher runs it.
@@ -2463,14 +2468,14 @@ export const readyClass = (o: OwnerLabels | null, labels: string[], body: string
   const found = riskIndexes(o, labels);
   return found.length ? RISKS[Math.max(...found, RISKS.indexOf(issueRisk(body)))]! : 'critical';
 };
-// Whether a session may not add a label, its name in lower case.
+// Whether a session may not add a label, its name folded.
 export const ownerOnlyLabel = (o: OwnerLabels, name: string) =>
   [...o.removalOk, ...o.planAccepted, ...o.uncapped].includes(name) || overrideLabel(o, name) || (riskLabel(o, name) && !o.risk.some((prefix) => name === `${prefix}:critical`));
 function ownersOf(env: Env): OwnerLabels {
   type Sections = Record<string, { labels?: Partial<Labels> } | undefined>;
   const doc = (readJson(userFile(env)) ?? {}) as { labels?: Partial<Labels>; owners?: Sections; repos?: Sections };
   const sections = [doc.labels, ...[...Object.values(doc.owners ?? {}), ...Object.values(doc.repos ?? {})].map((entry) => entry?.labels)];
-  const names = (role: keyof OwnerLabels) => [...new Set([LABELS[role], ...sections.map((l) => l?.[role])].filter((n) => typeof n === 'string').map((n) => n.toLowerCase()))];
+  const names = (role: keyof OwnerLabels) => [...new Set([LABELS[role], ...sections.map((l) => l?.[role])].filter((n) => typeof n === 'string').map(fold))];
   // The hook reads the user file only, so it guards the yielded vendor name too, whichever layer makes the vendor role yield.
   return { removalOk: names('removalOk'), planAccepted: names('planAccepted'), uncapped: names('uncapped'), ready: names('ready'), model: names('model'), effort: names('effort'), vendor: [...names('vendor'), VENDOR_YIELDS], risk: names('risk') };
 }
@@ -2782,6 +2787,7 @@ function main() {
   console.log(`sessionHours: ${result.sessionHours}`);
   console.log(`app: stalePollMinutes ${result.app.stalePollMinutes}, failedTaskHours ${result.app.failedTaskHours}, usageNearPoints ${result.app.usageNearPoints}`);
   console.log(`resumeOnReply: ${result.resumeOnReply ? 'on' : 'off'}`);
+  console.log(`stacks: ${result.stacks ? 'on' : 'off'}`);
   const on = (value: boolean) => (value ? 'on' : 'off');
   console.log(`labels: ${LABEL_ROLES.map((r) => `${r} ${shown(result.labels[r])}`).join(', ')}`);
   console.log(`priority, the project config's: ${result.priority ?? 'none'}`);
@@ -2837,6 +2843,7 @@ const EFFECTS: Record<string, Effect[]> = {
   merge: ['merging'],
   needsHuman: ['security', 'merging'],
   resumeOnReply: ['merging'],
+  stacks: ['merging'],
   reviewSpecs: ['merging'],
   sensitivePaths: ['merging'],
   ownerPaths: ['security', 'merging'],
@@ -2848,7 +2855,7 @@ const EFFECTS: Record<string, Effect[]> = {
 // what steers its sessions; EFFECTS's keys but models, monitor, rules (a rules file only adds instructions) and the flows a session picks. The guard refuses a session's cedarloom
 // config set of one, or of a key above one, in the user, owner and local scopes (hooks/guard/guard-core.mts); a project config, a file
 // the owner merges unless actions.trustPaths passes it (core/owner-paths.mts), may change them only through a pull request. The watcher notes each change.
-export const OWNER_SETTINGS = ['needsHuman', 'levels', 'actions', 'merge', 'mergeHours', 'trustedAuthors', 'reviewBots', 'resumeOnReply', 'sensitivePaths', 'generated', 'ownerPaths', 'dispatchWorkflows', 'labels', 'providers', 'agents', 'session', 'extensions', 'workerPermissionMode', 'sandbox', 'sandboxDomains', 'sandboxNetwork', 'terminalCommand', 'workers', 'notify', 'caps', 'usage', 'watch', 'features.guard', 'features.rules', 'features.kaizen', 'flow.gates', 'flow.points'];
+export const OWNER_SETTINGS = ['needsHuman', 'levels', 'actions', 'merge', 'mergeHours', 'trustedAuthors', 'reviewBots', 'resumeOnReply', 'stacks', 'sensitivePaths', 'generated', 'ownerPaths', 'dispatchWorkflows', 'labels', 'providers', 'agents', 'session', 'extensions', 'workerPermissionMode', 'sandbox', 'sandboxDomains', 'sandboxNetwork', 'terminalCommand', 'workers', 'notify', 'caps', 'usage', 'watch', 'features.guard', 'features.rules', 'features.kaizen', 'flow.gates', 'flow.points'];
 const OWNER_PATHS = OWNER_SETTINGS.map((s) => s.split('.'));
 // A path below a repos or owners entry, from its first repository-level key: a repository name may hold dots.
 function settingPath(path: string[]): string[] {
@@ -2998,6 +3005,7 @@ export function configSchema(): Schema {
       fix: bool('true lets the watcher start a fix flow run by itself for each fixable alert, which spends usage; false opens an owner issue for it instead, as for the other alerts.', d.alerts.fix),
     }, 'The watcher\'s security alerts.'),
     resumeOnReply: bool('true lets your reply to a worker\'s question resume it.', d.resumeOnReply),
+    stacks: bool('false keeps the watcher from stacking pull requests here: an issue behind one with an open pull request waits for it to merge, and every pull request goes against the default branch.', d.stacks),
     daysKept: whole(RANGE.daysKept, 'The days the watcher keeps finished worktrees and their logs.', d.daysKept),
     labels: fields(Object.fromEntries(LABEL_ROLES.map((r) => [r, { ...pattern(LABEL, `The name of the ${r} label.`), default: d.labels[r] }])), 'The name of each label role, each unique, case aside; the user and local configs set them.'),
     dispatchWorkflows: { type: 'array', items: pattern(WORKFLOW_FILE, 'A workflow file name, as snapshots.yml.'), default: d.dispatchWorkflows, description: 'The workflows the guard lets a session dispatch; they add up over the layers.' },

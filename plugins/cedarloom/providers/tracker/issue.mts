@@ -22,6 +22,7 @@ import { quickCategory } from '../../hooks/guard/gitlab.mts';
 import { passingFor, RELAXED } from '../../hooks/guard/categories.mts';
 import { doneItems } from '../../skills/workflow/scripts/text.mts';
 import type { IssueProvider } from './contract.mts';
+import { fold } from '../../shared/fold.mts';
 import { sameRepo } from '../../shared/repository.mts';
 
 type IssueRef = { repo: string; number: number; keyForm: boolean };
@@ -111,17 +112,17 @@ export function numberFromUrl(url: string, repo: string): number | null {
   return tailMatch ? Number(tailMatch[1]) : null;
 }
 
-// Whether a label name in lower case is one only the owner sets: each while the owner's labels are unknown.
+// Whether a folded label name is one only the owner sets: each while the owner's labels are unknown.
 const ownerOnly = (owners: OwnerLabels | null) => (name: string) => owners === null || ownerOnlyLabel(owners, name);
 
-// Whether a label name in lower case is a risk label, which only the owner removes: each while the owner's labels are unknown.
+// Whether a folded label name is a risk label, which only the owner removes: each while the owner's labels are unknown.
 const riskOnly = (owners: OwnerLabels | null) => (name: string) => owners === null || riskLabel(owners, name);
 
 function checkLabels(labels: string[], isOwners: ((name: string) => boolean) | null, verb = 'set'): string[] {
   return labels.map((label) => {
     const trimmed = label.trim();
     if (!trimmed || INVALID_LABEL_CHAR.test(trimmed)) throw new BadInput(`invalid label name: ${safeLine(label)}`);
-    if (isOwners?.(trimmed.toLowerCase())) {
+    if (isOwners?.(fold(trimmed))) {
       throw new BadInput(`owner-only label cannot be ${verb} here: ${trimmed}`);
     }
     return trimmed;
@@ -161,7 +162,7 @@ function readInputFile(path: string): string {
 // critical): the passes to record, which the caller records once its other checks pass, as the call runs.
 function checkReady(labels: string[], at: { repo: string; number: number | null }, issues: IssueProvider, policy: GuardPolicy, command: string) {
   const { owners } = policy;
-  if (!policy.guard || owners === null || !labels.some((l) => owners.ready.includes(l.toLowerCase()))) return [];
+  if (!policy.guard || owners === null || !labels.some((l) => owners.ready.includes(fold(l)))) return [];
   const issue = at.number === null ? null : issues.view(at.repo, at.number);
   const existing = issue?.labels.map((l) => l.name) ?? [];
   const { refused, passes } = readyDecision([{ repo: at.repo.toLowerCase(), n: at.number === null ? null : String(at.number), labels: existing, body: issue?.body ?? '' }], command, (l, body) => readyClass(owners, l, body), policy.ready ?? (() => ({ answer: 'ask', level: 'always' })));
