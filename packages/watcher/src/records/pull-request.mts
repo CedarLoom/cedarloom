@@ -28,7 +28,9 @@ export type Decision =
   // Taken out of its base's merge queue, for the finding reason names, a trusted text's or a failed verdict's, before its follow-up
   // starts on a later poll. read: when its texts were read.
   | { action: 'dequeue'; by: 'text' | 'verdict'; reason: string; read: number }
-  // The runs whose jobs never got a runner are started again, the n-th time, for reason: no worker and no follow-up.
+  // The runs whose jobs never got a runner are started again, the n-th time, for reason: no worker and no follow-up. Before that they
+  // wait until it is due, or for the pause to end.
+  | { action: 'wait'; runner: 'due' | 'paused'; reason: string }
   | { action: 'rerun'; reason: string; runs: number[]; n: number }
   | ({ action: 'follow-up' } & FollowUp)
   // A review follow-up on head: a recheck of files since a reviewed commit, else a full review (null); findings: the findings comment of

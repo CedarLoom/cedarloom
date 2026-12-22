@@ -575,7 +575,7 @@ export function scopesNow(poll: Poll): Scope[] {
   return [...all.values()].filter((s) => s.name === 'host' || s.workers || s.open);
 }
 // An HTTP 5xx answer from GitHub, as gh reports it (`HTTP 502`, `HTTP/2.0 500`).
-export const SERVER_ERROR = /\bHTTP(?:\/[\d.]+)? 5\d\d\b/;
+const SERVER_ERROR = /\bHTTP(?:\/[\d.]+)? 5\d\d\b/;
 // How a worker that ended with status s failed outside its work, or null: it failed without a result file in its time, stalled under no
 // cap, or its result or status names a GitHub 5xx. Such a failure earns its issue one retry (ends.mts retryOnce).
 export const workerFailure = (job: Pick<Job, 'outOfTime' | 'stalled' | 'capped'>, s: Pick<Status, 'status' | 'result' | 'reason'>): WorkerFailure | null =>

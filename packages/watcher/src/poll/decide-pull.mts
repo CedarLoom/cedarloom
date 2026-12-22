@@ -14,7 +14,7 @@ import { prKeys, prTaken } from '../records/takes.mts';
 import { takeMoved } from '../run-journal.mts';
 import { issueHome, mergeHead } from '../runs/facts.mts';
 import { holdsRed } from '../select/red.mts';
-import { asPending, type Lost, lostRunner } from '../starts/lost-runner.mts';
+import { asPending, type Lost, lostRunner, refusal } from '../starts/lost-runner.mts';
 import { changesAsked, decide, fixesBots, held, sessionEnd, withoutBots } from '../watch.mts';
 import { isJobOf, type On, type PullHold, type PullPoll } from './pull-poll.mts';
 import type { RepoPoll } from './repo.mts';
@@ -32,22 +32,23 @@ export function handedBack(d: On<'follow-up' | 'review'>, needsHuman: string): O
   const why = `handed back at merge, it needs ${d.action === 'review' ? `a review follow-up: ${d.reason}` : `a follow-up for ${d.reasons.join('; ')}`}`;
   return { action: 'needs-human', reason: why, comment: `CedarLoom leaves this pull request to you: it was ${why}, and \`--stage merge\` starts none. Push a fix or remove \`${needsHuman}\`, and its follow-ups go on by the usual rules.` };
 }
-// The checks of pr's head, all of them as commitChecks reads them once, and what keeps the red ones from a runner (lostRunner): null too where the host cannot be asked, so the rules
-// for a red check hold. The list holds the first 100 checks only, commitChecks all of them. pr.checks stays as read for pulls.json, so
+// The checks of pr's head, all of them as commitChecks reads them once, and what keeps the red ones from a runner (lostRunner): null too where the host refuses to
+// say it, so the rules for a red check hold; another failed read holds the pull request until the next poll. The list holds the first 100 checks only, commitChecks all of them. pr.checks stays as read for pulls.json, so
 // a transient run-head lookup failure never persists a synthetic pending check there.
-export function checksOf({ repo, cfg, poll }: RepoPoll, pr: Pr): { checks: Check[]; lost: Lost | null; all: () => Check[] } {
+function checksOf({ repo, cfg, poll }: RepoPoll, pr: Pr): { checks: Check[]; lost: Lost | null; all: () => Check[] } {
   let read: Check[] | undefined;
   const all = () => (read ??= repositoryOf(repo).commitChecks(repo, pr.headRefOid));
   const checks = headChecks(repo, pr.headRefOid, pr.checks.length < 100 ? pr.checks : all());
   try {
     return { checks, all, lost: lostRunner(repo, { ...pr, checks: withoutBots(checks, () => cfg.reviewBots.logins, all).checks }, poll) };
   } catch (e) {
-    if (budget.paused()) throw e;
+    if (budget.paused() || !refusal(e)) throw e;
     note(poll, `${repo}#${pr.number} jobs`, `not read why they ended: ${message(e)}`, 'warn');
     return { checks, all, lost: null };
   }
 }
-type Decided = { d: Decision; runHeld: boolean; all: Text[] };
+// waiting: the lost jobs that run again without the owner.
+type Decided = { d: Decision; runHeld: boolean; all: Text[]; waiting: Lost | null };
 // What the watcher does with the pull request (watch.mts decide), and its texts.
 // queueOf: its standing to its base's merge queue, read once.
 export function decidePull(p: PullPoll, h: PullHold, queueOf: () => QueueState): Decided {
@@ -58,6 +59,7 @@ export function decidePull(p: PullPoll, h: PullHold, queueOf: () => QueueState):
   let d: Decision;
   // A skip for the run that holds the pull request, which lasts only as long as the run: never kept for a later poll.
   let runHeld = false;
+  let unstarted: Lost | null = null;
   // Read only where a needs-human verdict holds (reviewGate, below): the owner's answer to it by removing the label.
   let answered: ReturnType<typeof ownerAnswer> | undefined;
   const ownerAnswered = () => answered ??= ownerAnswer(repo, pr.number, names.needsHuman, cfg.trustedAuthors, poll.self ?? '');
@@ -91,6 +93,7 @@ export function decidePull(p: PullPoll, h: PullHold, queueOf: () => QueueState):
     if (!COMMIT.test(pr.headRefOid)) throw new Error('no head commit');
     // A job that never got a runner says nothing of the code: its check counts as pending, and what follows is decided by why it got none.
     const { checks, lost, all } = checksOf(r, pr);
+    unstarted = lost;
     const judged: Pr = { ...pr, checks: asPending(checks, lost) };
     // Once per job that names an issue, before any merge: a failed check throws and holds the pull request until the next poll. So
     // does a bot's pull request while the App bot login is not read this poll: it may be the App's, which would merge without its
@@ -153,5 +156,5 @@ export function decidePull(p: PullPoll, h: PullHold, queueOf: () => QueueState):
     if (budget.paused()) throw e;
     note(poll, `${at} queue`, `not checked for a finding in the merge queue: ${message(e)}`, 'warn');
   }
-  return { d, runHeld: runHeld && d.action === 'skip', all: read?.texts ?? [] };
+  return { d, runHeld: runHeld && d.action === 'skip', all: read?.texts ?? [], waiting: d.action === 'rerun' || ('runner' in d && d.runner === 'due') ? unstarted : null };
 }

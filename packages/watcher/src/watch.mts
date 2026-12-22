@@ -315,7 +315,7 @@ export function fixesBots(fix: Record<Risk, boolean>, critical: boolean, issue: 
 export function decide(pr: Pr, c: Context): Decision {
   const d = decided(pr, c);
   // A release pull request that actions.release passes only merges, once green, and its lost jobs run again: no follow-up, review or comment of its own.
-  if (c.release?.passes && !['merge', 'rerun', 'skip'].includes(d.action)) return { action: 'skip', reason: `a ${c.release.provider.name} pull request: merges only once green (${'reason' in d ? d.reason : d.action})` };
+  if (c.release?.passes && !['merge', 'rerun', 'skip'].includes(d.action) && !('runner' in d)) return { action: 'skip', reason: `a ${c.release.provider.name} pull request: merges only once green (${'reason' in d ? d.reason : d.action})` };
   // An approved head keeps the label: a hold that hands an unlabelled pull request to the owner waits without a word, as the label
   // already says so.
   return d.action === 'needs-human' && hasLabel(pr, c.labels.needsHuman) && c.approved?.(pr.headRefOid) ? { action: 'skip', reason: `it waits for the owner (${c.labels.needsHuman}): ${d.reason}` } : d;
@@ -599,12 +599,15 @@ function decided(pr: Pr, c: Context): Decision {
     return open ? { action: 'wait', reason: `${waits}: ${open} review thread(s) open, it goes once they are resolved` } : { action: 'lift', reason: `${needsHuman} removed: the review threads left at ${from} are resolved, the checks are green and the head moved` };
   }
   // The red checks whose jobs never got a runner, which pr holds as pending (lostRunner): they run again, also while the pull request
-  // waits for the owner, or the owner gets the reason.
+  // waits for the owner, or the owner gets the reason. No skip, which would last until the pull request changes.
   const { lost } = c;
-  if (lost && !lost.stop && !c.paused && lost.due <= (c.now ?? Date.now())) return { action: 'rerun', reason: lost.why, runs: lost.runs, n: lost.n };
+  if (lost && !lost.stop) {
+    if (c.paused) return { action: 'wait', runner: 'paused', reason: `${PAUSED}, no rerun: ${lost.why}` };
+    if (lost.due > (c.now ?? Date.now())) return { action: 'wait', runner: 'due', reason: `${lost.why}, started again after ${new Date(lost.due).toISOString()}` };
+    return { action: 'rerun', reason: lost.why, runs: lost.runs, n: lost.n };
+  }
   if (owner) return { action: 'skip', reason: waits };
   if (lost?.stop) return atNever ? open(lost.why) : { action: 'needs-human', reason: lost.why, comment: `${NO_RUNNER} ${pr.headRefOid}: ${lost.why}. No worker starts for that. Start the failed jobs again once it is settled, or push, and remove \`${needsHuman}\`.` };
-  if (lost) return { action: 'wait', reason: c.paused ? `${PAUSED}, no rerun: ${lost.why}` : `${lost.why}, started again after ${new Date(lost.due).toISOString()}` };
   // At elevated, a default taken waits DEFAULT_HOLD for the owner to overrule it.
   const until = ask === 'elevated' ? Date.parse(taken?.at ?? '') + DEFAULT_HOLD : NaN;
   if (until > (c.now ?? Date.now())) return { action: 'wait', reason: `a default was taken, it merges after ${new Date(until).toISOString()} unless you overrule it` };

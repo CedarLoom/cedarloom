@@ -26,7 +26,7 @@ mkdirSync(work);
 git(work, 'init', '--quiet', '-b', 'main');
 const commit = (file, text) => { writeFileSync(join(work, file), text); git(work, 'add', file); git(work, 'commit', '--quiet', '-m', file); };
 commit('b.txt', '1\n');
-for (const [branch, file, text] of [['feat/10-x', 'a.txt', '1\n'], ['feat/12-x', 'b.txt', '3\n']]) {
+for (const [branch, file, text] of [['feat/10-x', 'a.txt', '1\n'], ['feat/12-x', 'b.txt', '3\n'], ['release-please--main', 'c.txt', '1\n']]) {
   git(work, 'switch', '--quiet', '-c', branch, 'main');
   commit(file, text);
 }
@@ -34,7 +34,7 @@ git(work, 'switch', '--quiet', 'main');
 commit('b.txt', '2\n');
 mkdirSync(origin, { recursive: true });
 git(origin, 'init', '--quiet', '--bare');
-git(work, 'push', '--quiet', origin, 'main', 'feat/10-x', 'feat/12-x');
+git(work, 'push', '--quiet', origin, 'main', 'feat/10-x', 'feat/12-x', 'release-please--main');
 const tip = (branch) => git(origin, 'rev-parse', `refs/heads/${branch}`);
 const MAIN = tip('main');
 const clone = join(root, 'a');
@@ -66,25 +66,26 @@ const REFUSED = 'The job was not started because recent account payments have fa
 const CANCELLED = 'The run was canceled by @someone.';
 
 // One poll of o/a with pull request n, whose run 41 ended minutes ago with the job "mac" no runner took and the job "gate" that failed
-// over it. says: the annotation of "mac", null where its read is refused; beside: that of a job "linux", cancelled while it ran; step:
-// how many minutes ago a job "unit" failed in a step; lint: how many a job "lint" passed; bot: whether a review bot's status is red;
+// over it. branch: its head branch; end: when "mac" ended, by minutes; says: its annotation; unread: the host's error on that read; beside: that of a job "linux", cancelled while it ran; step:
+// how many minutes ago a job "unit" failed in a step; lint: how many a job "lint", begun before all others, passed; bot: whether a review bot's status is red;
 // refuses: the host's error on a rerun; labels: its labels; stage: that its ended build job was handed back at; state and mergeable: its
-// merge state; checks: whether it has the red checks at all; fresh: whether the reruns before are forgotten. A new memory each time, as
-// after a restart of the watcher.
-function poll({ n = 10, minutes = 20, says = LOST, beside = null, step = null, lint = null, bot = false, refuses = null, labels = [], stage = 'merge', state = 'BLOCKED', mergeable = 'MERGEABLE', checks = true, fresh = true } = {}) {
-  const head = tip(`feat/${n}-x`), end = ago(minutes);
+// merge state; checks: whether it has the red checks at all; fresh: whether the reruns before are forgotten; memory: the watcher's, a new
+// one as after its restart.
+const restarted = () => ({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Map(), machine: { incident: null } });
+function poll({ n = 10, branch = `feat/${n}-x`, minutes = 20, end = ago(minutes), says = LOST, unread = null, memory = restarted(), beside = null, step = null, lint = null, bot = false, refuses = null, labels = [], stage = 'merge', state = 'BLOCKED', mergeable = 'MERGEABLE', checks = true, fresh = true } = {}) {
+  const head = tip(branch);
   const job = (id, name, conclusion, at, step) => ({ id, name, conclusion, startedAt: at, completedAt: at, steps: step ? [{ name: step, conclusion, startedAt: at, completedAt: at }] : [] });
   const others = [
     job(81, 'mac', 'cancelled', end),
     ...(beside === null ? [] : [job(84, 'linux', 'cancelled', end, 'test')]),
     ...(step === null ? [] : [job(83, 'unit', 'failure', ago(step), 'test')]),
-    ...(lint === null ? [] : [job(85, 'lint', 'success', ago(lint), 'lint')]),
+    ...(lint === null ? [] : [{ ...job(85, 'lint', 'success', ago(lint), 'lint'), startedAt: ago(minutes + 30) }]),
   ];
   const jobs = [...others, job(82, 'gate', 'failure', others.map((j) => j.completedAt).sort().at(-1), 'needs')];
   const status = { __typename: 'StatusContext', context: 'CodeRabbit', state: 'FAILURE', targetUrl: 'https://example.com' };
   const rollup = checks ? [...(bot ? [{ ...status, startedAt: end }] : []), ...jobs.map((j) => ({ name: j.name, workflowName: 'ci', status: 'COMPLETED', conclusion: j.conclusion.toUpperCase(), startedAt: j.startedAt, completedAt: j.completedAt, detailsUrl: `https://github.com/o/a/actions/runs/41/job/${j.id}` }))]
     : [{ name: 'gate', workflowName: 'ci', status: 'COMPLETED', conclusion: 'SUCCESS' }];
-  const pr = { number: n, url: `https://github.com/o/a/pull/${n}`, title: 'x', author: { login: 'me' }, headRefName: `feat/${n}-x`, headRefOid: head, baseRefName: 'main', isDraft: false, isCrossRepository: false, labels: labels.map((name) => ({ name })), mergeable, mergeStateStatus: state, reviewDecision: '', statusCheckRollup: rollup, createdAt: '2026-12-08T00:00:00Z', updatedAt: '2026-12-09T00:00:00Z' };
+  const pr = { number: n, url: `https://github.com/o/a/pull/${n}`, title: 'x', author: { login: 'me' }, headRefName: branch, headRefOid: head, baseRefName: 'main', isDraft: false, isCrossRepository: false, labels: labels.map((name) => ({ name })), mergeable, mergeStateStatus: state, reviewDecision: '', statusCheckRollup: rollup, createdAt: '2026-12-08T00:00:00Z', updatedAt: '2026-12-09T00:00:00Z' };
   const run = { id: 41, name: 'ci', path: 'ci.yml', workflowId: 1, event: 'pull_request', status: 'completed', conclusion: 'failure', attempt: 1, headSha: head, headRepository: 'o/a', createdAt: '2026-12-08T00:00:00Z', updatedAt: end, url: 'https://github.com/o/a/actions/runs/41' };
   const text = (...bodies) => `printf '%s\\n' ${bodies.map((b) => `'${json(b)}'`).join(' ')}`;
   writeFileSync(join(bin, 'gh'), `#!/bin/sh
@@ -101,7 +102,7 @@ case "$*" in
   "api --paginate repos/o/a/actions/runs?head_sha="*) ${text(run)} ;;
   "api --paginate repos/o/a/actions/runs/41/jobs?"*'== "cancelled"'*) ${text(...others.filter((j) => j.conclusion === 'cancelled').map((j) => ({ id: j.id, name: j.name, labels: ['macos-latest'], endedAt: end, ran: j.steps.length > 0 })))} ;;
   "api --paginate repos/o/a/actions/runs/41/jobs?"*) ${text(...jobs)} ;;
-  "api repos/o/a/check-runs/81/annotations"*) ${says === null ? "echo 'HTTP 403' >&2; exit 1" : text(says)} ;;
+  "api repos/o/a/check-runs/81/annotations"*) ${unread ? `echo '${unread}' >&2; exit 1` : text(says)} ;;
   "api repos/o/a/check-runs/84/annotations"*) ${text(beside)} ;;
   *"-f name=a -f oid="*) ${text({ ...status, createdAt: end, creator: { kind: 'Bot', login: 'coderabbitai' } })} ;;
   "run rerun "*) ${refuses ? `echo '${refuses}' >&2; exit 1` : ''} ;;
@@ -112,7 +113,7 @@ case "$*" in
 esac
 `, { mode: 0o755 });
   writeFileSync(join(dir, 'branch-rules.json'), JSON.stringify({ [JSON.stringify(['https://github.com/o/a.git', 'me', 'main'])]: { at: new Date().toISOString(), rules: noRules() } }));
-  writeFileSync(join(dir, 'jobs.json'), JSON.stringify([{ job: `built-${n}`, sessionProvider: session, repo: 'o/a', pr: n, branch: `feat/${n}-x`, started: '2026-12-08T10:00:00Z', handled: true, outcome: true, ...(stage ? { stage } : {}), role: { build: { candidates: [] }, risk: 'routine' } }]));
+  writeFileSync(join(dir, 'jobs.json'), JSON.stringify([{ job: `built-${n}`, sessionProvider: session, repo: 'o/a', pr: n, branch, started: '2026-12-08T10:00:00Z', handled: true, outcome: true, ...(stage ? { stage } : {}), role: { build: { candidates: [] }, risk: 'routine' } }]));
   if (fresh) rmSync(join(dir, 'reruns.json'), { force: true });
   writeFileSync(calls, '');
   writeFileSync(starts, '');
@@ -121,7 +122,7 @@ esac
   console.log = (line) => lines.push(String(line).replace(/^\S+ \w+ /, ''));
   logAt('info');
   try {
-    cycle({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Map(), machine: { incident: null } });
+    cycle(memory);
   } finally { console.log = log; }
   const gh = readFileSync(calls, 'utf8').split('\n');
   return {
@@ -131,6 +132,7 @@ esac
     comments: gh.filter((c) => c.startsWith('pr comment')).length,
     workers: readFileSync(starts, 'utf8'),
     stage: JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8'))[0].stage,
+    lines,
   };
 }
 // Dates the reruns before two hours back.
@@ -153,7 +155,7 @@ test('lost runner: at stage merge the failed jobs run again 15, 30 and 60 minute
   }
   const last = poll({ minutes: 1, fresh: false });
   assert.deepEqual([last.reruns, last.owner, last.comments, last.workers], [[], true, 1, ''], last.line);
-  assert.match(last.line, /no macos-latest runner was free \(mac\), and gate failed after it, also after 3 reruns/);
+  assert.match(last.line, /no macos-latest runner was free \(mac\), and gate failed after it, also after 3 tries to start it again/);
 });
 
 test('lost runner: a pull request its worker did not hand back at merge gets the rerun too, and no follow-up', () => {
@@ -169,8 +171,8 @@ test('lost runner: a step that failed at stage merge before or after the lost jo
   }
 });
 
-test('lost runner: jobs the host cancelled with their matrix, a review bot\'s red status and the owner\'s label hold no rerun', () => {
-  for (const beside of [{ beside: 'The strategy configuration was canceled because "mac" failed' }, { bot: true }, { labels: ['cl:needs-human'] }]) {
+test('lost runner: jobs the host cancelled with their matrix and a review bot\'s red status hold no rerun', () => {
+  for (const beside of [{ beside: 'The strategy configuration was canceled because "mac" failed' }, { bot: true }]) {
     const { reruns, owner, workers, comments, line } = poll(beside);
     assert.deepEqual([reruns, owner, workers, comments], [RERUN, false, '', 0], line);
   }
@@ -181,14 +183,35 @@ test('lost runner: a rerun the host refuses goes to the owner with that reason, 
   const refused = poll({ fresh: false });
   assert.deepEqual([refused.reruns, refused.owner], [[], true], refused.line);
   assert.match(refused.line, /no macos-latest runner was free \(mac\), and gate failed after it, and the host refused to start it again/);
-  poll({ refuses: 'HTTP 502' });
-  const failed = poll({ fresh: false });
-  assert.deepEqual([failed.reruns, quiet(failed)], [[], UNTOUCHED], failed.line);
+  for (const refuses of ['HTTP 502', 'dial tcp: lookup api.github.com: no such host']) {
+    poll({ refuses });
+    const failed = poll({ fresh: false });
+    assert.deepEqual([failed.reruns, quiet(failed)], [[], UNTOUCHED], failed.line);
+  }
 });
 
-test('lost runner: where the host does not let the watcher read why a job ended, the rules for a red check hold', () => {
-  const { reruns, workers, comments, line } = poll({ says: null, stage: null });
+test('lost runner: the owner\'s label holds no rerun, also where an earlier poll of the same watcher found it not due', () => {
+  const memory = restarted(), end = ago(5), now = Date.now;
+  const early = poll({ end, memory, labels: ['cl:needs-human'] });
+  assert.deepEqual(early.reruns, [], early.line);
+  Date.now = () => now() + 30 * 60_000;
+  try {
+    const due = poll({ end, memory, labels: ['cl:needs-human'], fresh: false });
+    assert.deepEqual([due.reruns, due.comments, due.workers], [RERUN, 0, ''], due.line);
+  } finally { Date.now = now; }
+});
+
+test('lost runner: a release pull request the owner merges is not rerun, and its red checks stay the owner\'s step', () => {
+  const { reruns, lines } = poll({ n: 14, branch: 'release-please--main' });
+  assert.deepEqual(reruns, []);
+  assert.ok(lines.some((l) => /^o\/a#14 release: release pull request .*, red: gate, mac/.test(l)), lines.join('\n'));
+});
+
+test('lost runner: where the host refuses to say why a job ended, the rules for a red check hold; a read that fails holds the pull request', () => {
+  const { reruns, workers, comments, line } = poll({ unread: 'HTTP 403', stage: null });
   assert.deepEqual([reruns, workers, comments], [RERUN, '', 1], line);
+  const failed = poll({ unread: 'HTTP 502' });
+  assert.deepEqual([failed.reruns, quiet(failed)], [[], UNTOUCHED], failed.line);
 });
 
 test('lost runner: a cancel by a person and a refusal that waiting cannot fix go to the owner at once', () => {
