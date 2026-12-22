@@ -5,7 +5,7 @@ import type { Blocker, ClosingPullRequest, IssueEvent, IssueInventory, IssueProv
 import { issueMatch, trackerEvents } from '@cedarloom/providers/tracker/issue-events';
 import { named, questionReadOf } from '@cedarloom/providers/tracker/question-read';
 import { UNKNOWN_EDITOR, type Editor } from '@cedarloom/contracts/tracker';
-import { firstErrorLine, httpError, httpRunner, json, parseSearch } from '@cedarloom/providers/tracker/http';
+import { type Access, firstErrorLine, httpClient, httpError, httpRunner, parseSearch } from '@cedarloom/providers/tracker/http';
 
 type LinearUser = { displayName?: string | null; name?: string | null; email?: string | null; admin?: boolean | null } | null;
 type LinearState = { id: string; name: string; type: string };
@@ -66,15 +66,11 @@ const descriptionEditors = (history: LinearIssue['history']): Editor[] => {
 const issueKey = (repo: string, n: number) => `${repo}-${n}`;
 const isMissing = (errors?: { message?: string }[]) => (errors ?? []).some((e) => /entity not found/i.test(e.message ?? ''));
 
-const endpoint = () => {
+// The GraphQL endpoint and its login: an OAuth token goes as a bearer, an API key as it is.
+const access = (): Access => {
   const host = (process.env['LINEAR_HOST'] || 'api.linear.app').replace(/^https?:\/\//i, '').replace(/\/+$/, '');
-  return `https://${host}/graphql`;
-};
-
-const authHeaders = (): Record<string, string> => {
   const key = process.env['LINEAR_API_KEY'];
-  if (!key) return {};
-  return { Authorization: key.startsWith('lin_oauth_') ? `Bearer ${key}` : key };
+  return { api: `https://${host}/graphql`, headers: key ? { Authorization: key.startsWith('lin_oauth_') ? `Bearer ${key}` : key } : {} };
 };
 
 // Converts a GitHub pull request attachment into a ClosingPullRequest, or null for non-PR attachments.
@@ -165,11 +161,9 @@ const CREATE_RELATION = 'mutation($input: IssueRelationCreateInput!) { issueRela
 const DELETE_RELATION = 'mutation($id: String!) { issueRelationDelete(id: $id) { success } }';
 
 export const linearIssues = (run: Run = httpRunner()): IssueProvider => {
+  const http = httpClient(run, access);
   const gql = <T,>(query: string, variables?: Record<string, unknown>, opts: { partial?: boolean; allowMissing?: boolean } = {}): T | null => {
-    const { data: res } = json<GraphqlResponse<T>>(run, 'POST', endpoint(), {
-      headers: authHeaders(),
-      body: variables ? { query, variables } : { query },
-    });
+    const { data: res } = http.send<GraphqlResponse<T>>('POST', '', { body: variables ? { query, variables } : { query } });
     if (res.errors?.length) {
       if (opts.allowMissing && isMissing(res.errors)) return null;
       if (opts.partial && res.data) return res.data;

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { hosted, hostProgram, links, provider, unguarded } from '../src/registry.mts';
@@ -107,4 +108,23 @@ test('registry: azure is experimental and guarded, ignores bare gh runners, reso
   } finally {
     if (prev === undefined) delete process.env.AZURE_DEVOPS_ORG_URL; else process.env.AZURE_DEVOPS_ORG_URL = prev;
   }
+});
+
+// The forge packages a process loads that runs code after the registry.
+const loadedForges = (code: string): string[] => {
+  const script = `
+    import { registerHooks } from 'node:module';
+    const forges = new Set();
+    registerHooks({ load(url, context, next) { const [, forge] = /[/](tracker-[a-z]+)[/]src[/]/.exec(url) ?? []; if (forge) forges.add(forge); return next(url, context); } });
+    const registry = await import(${JSON.stringify(new URL('../src/registry.mts', import.meta.url).href)});
+    ${code}
+    console.log(JSON.stringify([...forges].sort()));`;
+  const { stdout, stderr } = spawnSync(process.execPath, ['--input-type=module', '-e', script], { encoding: 'utf8', cwd: fileURLToPath(new URL('.', import.meta.url)) });
+  assert.notEqual(stdout, '', stderr);
+  return JSON.parse(stdout) as string[];
+};
+test('registry: GitHub loads no other forge, and another forge loads on first use alone', () => {
+  assert.deepEqual(loadedForges("registry.hosted({ repository: 'github', issues: 'github' }); registry.originMatch('https://github.com/o/r.git'); registry.links('github'); registry.hostProgram('repository', 'github');"), []);
+  assert.deepEqual(loadedForges("registry.hosted({ repository: 'gitea', issues: 'gitea' });"), ['tracker-gitea']);
+  assert.deepEqual(loadedForges("if (registry.originMatch('https://dev.azure.com/acme/web/_git/app').repo !== 'acme/web/app') throw new Error('no match');"), ['tracker-azure']);
 });

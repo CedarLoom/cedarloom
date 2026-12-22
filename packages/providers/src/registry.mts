@@ -3,12 +3,11 @@
 import { createRequire } from 'node:module';
 import type { IssueProvider, RepositoryLinks, RepositoryProvider, Run } from '@cedarloom/contracts/tracker';
 import { githubIssues } from './tracker/github/issues.mts';
-import { azureLinks, azureRepository } from '@cedarloom/tracker-azure/repository';
-import { forgejoLinks, forgejoRepository, giteaLinks, giteaRepository } from '@cedarloom/tracker-gitea/repository';
 import { budget, ghProgram, github, githubLinks } from './tracker/github/repository.mts';
-import { glabProgram, gitlab, gitlabLinks } from '@cedarloom/tracker-gitlab/repository';
 import { command } from './session/run.mts';
-import { HOSTED, names, status, type Hosted } from '@cedarloom/contracts/names';
+import { executable } from '@cedarloom/shared/git';
+import { azureOrigin, giteaOrigin, githubOrigin, gitlabOrigin } from '@cedarloom/contracts/origins';
+import { HOSTED, status, type Hosted } from '@cedarloom/contracts/names';
 
 // Why the watcher starts no worker with these providers: one the guard does not cover, null when each is guarded.
 export const unguarded = (providers: Record<Hosted, string>) => {
@@ -21,32 +20,46 @@ export const unguarded = (providers: Record<Hosted, string>) => {
 const LOOKUP = { session: command };
 export const provider = (capability: keyof typeof LOOKUP, name: string) => LOOKUP[capability](name);
 
-// The repository and issue providers by name, each made over a runner of its tool. Experimental issue providers load lazily on demand
-// so commands and hooks on the default GitHub provider do not parse and strip every optional issue provider module at startup.
+// The repository and issue providers by name, each made over a runner of its tool. Every forge but GitHub loads on first use, so a
+// command or hook on GitHub parses no other forge's code.
 const load = createRequire(import.meta.url);
-const lazyIssues = (file: string, key: string) => (run?: Run): IssueProvider =>
-  (load(file) as Record<string, (run?: Run) => IssueProvider>)[key]!(run);
+const azure = {
+  issues: () => load('@cedarloom/tracker-azure/issues') as typeof import('@cedarloom/tracker-azure/issues'),
+  repository: () => load('@cedarloom/tracker-azure/repository') as typeof import('@cedarloom/tracker-azure/repository'),
+};
+const gitea = {
+  issues: () => load('@cedarloom/tracker-gitea/issues') as typeof import('@cedarloom/tracker-gitea/issues'),
+  repository: () => load('@cedarloom/tracker-gitea/repository') as typeof import('@cedarloom/tracker-gitea/repository'),
+};
+const gitlab = {
+  issues: () => load('@cedarloom/tracker-gitlab/issues') as typeof import('@cedarloom/tracker-gitlab/issues'),
+  repository: () => load('@cedarloom/tracker-gitlab/repository') as typeof import('@cedarloom/tracker-gitlab/repository'),
+};
+const jira = () => load('@cedarloom/tracker-jira/issues') as typeof import('@cedarloom/tracker-jira/issues');
+const linear = () => load('@cedarloom/tracker-linear/issues') as typeof import('@cedarloom/tracker-linear/issues');
 const CLI_REPOSITORY_PROVIDERS = new Set(['github', 'gitlab']);
 const HOSTS: { repository: Record<string, (run?: Run) => RepositoryProvider>; issues: Record<string, (run?: Run) => IssueProvider> } = {
   repository: {
     github: (run = budget) => github(run),
-    gitlab: (run = budget) => gitlab(run.of?.('glab') ?? run),
-    gitea: (run) => giteaRepository(run),
-    forgejo: (run) => forgejoRepository(run),
-    azure: (run) => azureRepository(run),
+    gitlab: (run = budget) => gitlab.repository().gitlab(run.of?.('glab') ?? run),
+    gitea: (run) => gitea.repository().giteaRepository(run),
+    forgejo: (run) => gitea.repository().forgejoRepository(run),
+    azure: (run) => azure.repository().azureRepository(run),
   },
   issues: {
     github: (run = budget) => githubIssues(run),
-    linear: lazyIssues('@cedarloom/tracker-linear/issues', 'linearIssues'),
-    jira: lazyIssues('@cedarloom/tracker-jira/issues', 'jiraIssues'),
-    gitlab: lazyIssues('@cedarloom/tracker-gitlab/issues', 'gitlabIssues'),
-    gitea: lazyIssues('@cedarloom/tracker-gitea/issues', 'giteaIssues'),
-    forgejo: lazyIssues('@cedarloom/tracker-gitea/issues', 'forgejoIssues'),
-    azure: lazyIssues('@cedarloom/tracker-azure/issues', 'azureIssues'),
+    linear: (run) => linear().linearIssues(run),
+    jira: (run) => jira().jiraIssues(run),
+    gitlab: (run) => gitlab.issues().gitlabIssues(run),
+    gitea: (run) => gitea.issues().giteaIssues(run),
+    forgejo: (run) => gitea.issues().forgejoIssues(run),
+    azure: (run) => azure.issues().azureIssues(run),
   },
 };
-const LINKS: Record<string, RepositoryLinks> = { github: githubLinks, gitlab: gitlabLinks, gitea: giteaLinks, forgejo: forgejoLinks, azure: azureLinks };
-const PROGRAMS: Record<string, () => string | undefined> = { github: ghProgram, gitlab: glabProgram, gitea: () => process.execPath, forgejo: () => process.execPath, azure: () => process.execPath };
+const LINKS: Record<string, () => RepositoryLinks> = {
+  github: () => githubLinks, gitlab: () => gitlab.repository().gitlabLinks, gitea: () => gitea.repository().giteaLinks, forgejo: () => gitea.repository().forgejoLinks, azure: () => azure.repository().azureLinks,
+};
+const PROGRAMS: Record<string, () => string | undefined> = { github: ghProgram, gitlab: () => executable('glab'), gitea: () => process.execPath, forgejo: () => process.execPath, azure: () => process.execPath };
 const made = <P,>(capability: Hosted, makers: Record<string, (run?: Run) => P>, name: string, run?: Run) => {
   status(capability, name);
   const maker = Object.hasOwn(makers, name) ? makers[name] : undefined;
@@ -58,19 +71,21 @@ export const links = (name: string): RepositoryLinks => {
   status('repository', name);
   const found = Object.hasOwn(LINKS, name) ? LINKS[name] : undefined;
   if (!found) throw new Error(`repository: ${name} has no links`);
-  return found;
+  return found();
 };
 // The CLI program of a repository or issue provider by its name, undefined where it is in no absolute folder of PATH.
 export const hostProgram = (capability: Hosted, name: string): string | undefined => {
   status(capability, name);
   return Object.hasOwn(PROGRAMS, name) ? PROGRAMS[name]!() : undefined;
 };
-// The repository and provider links an origin URL names on any registered repository provider's host. Non-GitHub providers run first
-// because GitHub's dotless SSH alias rule would otherwise claim another host's remote.
+// The repository and provider links an origin URL names on any registered repository provider's host, by the forges' URL rules alone: only
+// the forge that matches loads. GitHub goes last, because its rule for ssh aliases without a dot would otherwise claim another host's remote.
+const ORIGINS: [string, (url: string) => string | undefined][] = [
+  ['gitlab', gitlabOrigin], ['gitea', (url) => giteaOrigin(url, 'gitea')], ['forgejo', (url) => giteaOrigin(url, 'forgejo')], ['azure', azureOrigin], ['github', githubOrigin],
+];
 export const originMatch = (url: string): { repo: string; links: RepositoryLinks } | undefined => {
-  for (const name of names('repository')) if (name !== 'github') { const l = links(name); const repo = l.parseRepository(url); if (repo) return { repo, links: l }; }
-  const repo = githubLinks.parseRepository(url);
-  return repo ? { repo, links: githubLinks } : undefined;
+  for (const [name, origin] of ORIGINS) { const repo = origin(url); if (repo) return { repo, links: links(name) }; }
+  return undefined;
 };
 // The repository and issue providers names picks, as a repository's config gives them, over run: by default each provider's own
 // runner (the watcher's API budget for GitHub, run.of(tool) for other CLI repository providers, HTTP for non-GitHub HTTP providers).

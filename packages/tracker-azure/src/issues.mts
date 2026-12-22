@@ -4,7 +4,8 @@ import type { Blocker, ClosingPullRequest, IssueEvent, IssueInventory, IssueProv
 import { issueMatch, trackerEvents } from '@cedarloom/providers/tracker/issue-events';
 import { azureViewer } from './viewer.mts';
 import { UNKNOWN_EDITOR, type Editor, type Run } from '@cedarloom/contracts/tracker';
-import { conditionalGet, firstErrorLine, httpError, httpRunner, isNotFound, json, parseSearch } from '@cedarloom/providers/tracker/http';
+import { type EtagCache, firstErrorLine, httpClient, httpError, httpRunner, isNotFound, parseSearch } from '@cedarloom/providers/tracker/http';
+import { azureAccess } from './access.mts';
 
 type AzureIdentity = { displayName?: string; uniqueName?: string; id?: string } | null;
 type AzureRelation = { rel: string; url: string; attributes?: Record<string, unknown> };
@@ -170,13 +171,10 @@ function updatesToEvents(updates: AzureUpdate[], closed: Set<string> = CLOSED_ST
 }
 
 // Module-level ETag cache so repeated hosted() calls share conditional GET state across watcher polls.
-const etagCache = new Map<string, { etag: string; body: string }>();
+const etags: EtagCache = new Map();
 
 export const azureIssues = (run: Run = httpRunner()): IssueProvider => {
-  const authHeaders = (): Record<string, string> => {
-    const pat = process.env['AZURE_DEVOPS_EXT_PAT'];
-    return pat ? { Authorization: `Basic ${Buffer.from(`:${pat}`).toString('base64')}` } : {};
-  };
+  const http = httpClient(run, azureAccess, { etags });
 
   // The accounts that changed a work item's description, from its revisions; unknown where they are not all read. A failed call throws.
   const descriptionEditors = (base: string, project: string, n: number): Editor[] => {
@@ -187,18 +185,11 @@ export const azureIssues = (run: Run = httpRunner()): IssueProvider => {
     return sorted.slice(1).flatMap((r, i): Editor[] => (r.fields['System.Description'] ?? '') === (sorted[i]?.fields['System.Description'] ?? '') ? [] : [r.fields['System.ChangedBy'] ? { author: identityLogin(r.fields['System.ChangedBy']), association: 'NONE' } : UNKNOWN_EDITOR]);
   };
 
-  const getJson = <T,>(url: string, cached = false, cacheable?: (data: T) => boolean): T => {
-    const headers = authHeaders();
-    if (cached) {
-      const res = conditionalGet(run, url, { Accept: 'application/json', ...headers }, etagCache, cacheable ? (r) => cacheable(JSON.parse(r.body) as T) : undefined);
-      return JSON.parse(res.body) as T;
-    }
-    return json<T>(run, 'GET', url, { headers }).data;
-  };
+  const getJson = <T,>(url: string, cached = false, cacheable?: (data: T) => boolean): T => http.get<T>(url, { cached, cacheable });
 
   const patchItem = (base: string, project: string, n: number, ops: Record<string, unknown>[]) =>
-    json<AzureWorkItem>(run, 'PATCH', `${base}/${encodeURIComponent(project)}/_apis/wit/workitems/${n}?api-version=${API_VERSION}`, {
-      headers: { ...authHeaders(), 'Content-Type': PATCH_TYPE },
+    http.send<AzureWorkItem>('PATCH', `${base}/${encodeURIComponent(project)}/_apis/wit/workitems/${n}?api-version=${API_VERSION}`, {
+      headers: { 'Content-Type': PATCH_TYPE },
       body: ops,
     }).data;
 
@@ -269,8 +260,7 @@ export const azureIssues = (run: Run = httpRunner()): IssueProvider => {
     const byId = new Map<number, AzureWorkItem>();
     for (let i = 0; i < ids.length; i += 200) {
       const chunk = ids.slice(i, i + 200);
-      const { data } = json<{ value: AzureWorkItem[] }>(run, 'POST', `${base}/${encodeURIComponent(project)}/_apis/wit/workitemsbatch?api-version=${API_VERSION}`, {
-        headers: authHeaders(),
+      const { data } = http.send<{ value: AzureWorkItem[] }>('POST', `${base}/${encodeURIComponent(project)}/_apis/wit/workitemsbatch?api-version=${API_VERSION}`, {
         body: { ids: chunk, fields },
       });
       for (const wi of data.value) byId.set(wi.id, wi);
@@ -279,11 +269,10 @@ export const azureIssues = (run: Run = httpRunner()): IssueProvider => {
   };
 
   const wiqlIds = (base: string, project: string, query: string, limit: number): number[] => {
-    const { data } = json<{ workItems: { id: number }[] }>(
-      run,
+    const { data } = http.send<{ workItems: { id: number }[] }>(
       'POST',
       `${base}/${encodeURIComponent(project)}/_apis/wit/wiql?api-version=${API_VERSION}&timePrecision=true&$top=${limit}`,
-      { headers: authHeaders(), body: { query } },
+      { body: { query } },
     );
     return (data.workItems ?? []).map((w) => w.id).slice(0, limit);
   };
@@ -386,11 +375,10 @@ export const azureIssues = (run: Run = httpRunner()): IssueProvider => {
       const failures: { at: string; error: string }[] = [];
       let ids: number[];
       try {
-        const { data } = json<{ workItems?: { id: number }[] }>(
-          run,
+        const { data } = http.send<{ workItems?: { id: number }[] }>(
           'POST',
           `${base}/${encodeURIComponent(project)}/_apis/wit/wiql?api-version=${API_VERSION}&timePrecision=true`,
-          { headers: authHeaders(), body: { query } },
+          { body: { query } },
         );
         ids = (data.workItems ?? []).map((w) => w.id);
       } catch (e) {
@@ -402,11 +390,10 @@ export const azureIssues = (run: Run = httpRunner()): IssueProvider => {
         const chunk = ids.slice(i, i + 200);
         let batch: AzureWorkItem[];
         try {
-          const { data } = json<{ value: AzureWorkItem[] }>(
-            run,
+          const { data } = http.send<{ value: AzureWorkItem[] }>(
             'POST',
             `${base}/${encodeURIComponent(project)}/_apis/wit/workitemsbatch?api-version=${API_VERSION}`,
-            { headers: authHeaders(), body: { ids: chunk, $expand: 'relations' } },
+            { body: { ids: chunk, $expand: 'relations' } },
           );
           const byId = new Map(data.value.map((wi) => [wi.id, wi]));
           batch = chunk.flatMap((id) => { const found = byId.get(id); return found ? [found] : []; });
@@ -648,8 +635,8 @@ export const azureIssues = (run: Run = httpRunner()): IssueProvider => {
         { op: 'add', path: '/fields/System.Description', value: body },
       ];
       if (labels.length) ops.push({ op: 'add', path: '/fields/System.Tags', value: formatTags(labels) });
-      const { data } = json<AzureWorkItem>(run, 'POST', `${base}/${encodeURIComponent(project)}/_apis/wit/workitems/$Issue?api-version=${API_VERSION}`, {
-        headers: { ...authHeaders(), 'Content-Type': PATCH_TYPE },
+      const { data } = http.send<AzureWorkItem>('POST', `${base}/${encodeURIComponent(project)}/_apis/wit/workitems/$Issue?api-version=${API_VERSION}`, {
+        headers: { 'Content-Type': PATCH_TYPE },
         body: ops,
       });
       return htmlUrl(base, project, data);
@@ -679,8 +666,7 @@ export const azureIssues = (run: Run = httpRunner()): IssueProvider => {
       const workItemType = wi.fields['System.WorkItemType'] ?? 'Issue';
       const targetState = resolveWorkflowState(base, project, workItemType, true, reason);
       if (comment !== undefined) {
-        json(run, 'POST', `${base}/${encodeURIComponent(project)}/_apis/wit/workitems/${n}/comments?api-version=${COMMENTS_API_VERSION}`, {
-          headers: authHeaders(),
+        http.send('POST', `${base}/${encodeURIComponent(project)}/_apis/wit/workitems/${n}/comments?api-version=${COMMENTS_API_VERSION}`, {
           body: { text: comment },
         });
       }
@@ -753,8 +739,7 @@ export const azureIssues = (run: Run = httpRunner()): IssueProvider => {
 
     comment: (repo, n, body) => {
       const { base, project } = targetOf(repo);
-      const { data } = json<AzureComment>(run, 'POST', `${base}/${encodeURIComponent(project)}/_apis/wit/workitems/${n}/comments?api-version=${COMMENTS_API_VERSION}`, {
-        headers: authHeaders(),
+      const { data } = http.send<AzureComment>('POST', `${base}/${encodeURIComponent(project)}/_apis/wit/workitems/${n}/comments?api-version=${COMMENTS_API_VERSION}`, {
         body: { text: body },
       });
       return data.url ?? `${base}/${encodeURIComponent(project)}/_workitems/edit/${n}`;

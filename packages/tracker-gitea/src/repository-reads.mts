@@ -1,0 +1,182 @@
+// The reads of a Gitea or Forgejo repository apart from its pull requests: commits, files, workflow runs and the default branch.
+import { type AlertKind, type CiRun, type ComparedFile, type DefaultBranch, mayBeNamed, type RepositoryProvider, type RunJob } from '@cedarloom/contracts/tracker';
+import { isNotFound } from '@cedarloom/providers/tracker/http';
+import { type GiteaApi, type GtActionJob, type GtActionRun, type GtBlob, type GtBranch, type GtCommit, type GtCompare, type GtContent, type GtTree, type GtWorkflow, isBotLogin, isConflictStatus, positiveId, repoPath, safeCompareRef, safePath, safeSegment, safeTreeRef } from './api.mts';
+import { linksOf } from './links.mts';
+import { checksOf } from './repository-rules.mts';
+
+const runStatusOf = (status?: string, conclusion?: string | null): string => {
+  if (conclusion) return 'completed';
+  switch ((status ?? '').toLowerCase()) {
+    case 'completed':
+    case 'success':
+    case 'failure':
+    case 'cancelled':
+    case 'skipped': return 'completed';
+    case 'in_progress':
+    case 'running': return 'in_progress';
+    default: return 'queued';
+  }
+};
+
+export const runConclusionOf = (status?: string, conclusion?: string | null): string | null => {
+  if (conclusion) return conclusion.toLowerCase();
+  switch ((status ?? '').toLowerCase()) {
+    case 'success': return 'success';
+    case 'failure': return 'failure';
+    case 'cancelled': return 'cancelled';
+    case 'skipped': return 'skipped';
+    default: return null;
+  }
+};
+
+const workflowIdOf = (raw: string | number | undefined): number => {
+  if (typeof raw === 'number' && Number.isFinite(raw)) return raw;
+  const s = String(raw ?? '0');
+  if (/^\d+$/.test(s)) return Number(s);
+  let hash = 0;
+  for (let i = 0; i < s.length; i++) hash = ((hash * 31) + s.charCodeAt(i)) | 0;
+  return Math.abs(hash) || 1;
+};
+
+const decodeBase64 = (content: string | undefined): string =>
+  Buffer.from((content ?? '').replace(/\s+/g, ''), 'base64').toString('utf8');
+
+// The workflow runs a query names, as the API gives them.
+export const rawRunsOf = ({ http, unlessUnsupported }: GiteaApi) => (repo: string, query: string, limit = Infinity): GtActionRun[] => unlessUnsupported([], () => {
+  const res = http.send<{ workflow_runs?: GtActionRun[] } | GtActionRun[]>('GET', `/repos/${repoPath(repo)}/actions/runs${query}`);
+  return (Array.isArray(res.data) ? res.data : (res.data?.workflow_runs ?? [])).slice(0, limit);
+});
+
+export const giteaReads = (api: GiteaApi) => {
+  const { flavor, http, get, all, unlessNotFound, unlessUnsupported, getRepo } = api;
+  const links = linksOf(flavor);
+  const rawRuns = rawRunsOf(api);
+  const { combinedStatus } = checksOf(api);
+
+  // Every entry of a commit's tree.
+  const treeOf = (repo: string, sha: string) => get<GtTree>(`/repos/${repoPath(repo)}/git/trees/${safeSegment(sha, 'commit ref')}?recursive=1`).data;
+
+  const getCommit = (repo: string, sha: string) => get<GtCommit>(`/repos/${repoPath(repo)}/git/commits/${safeSegment(sha, 'commit ref')}`).data;
+
+  const toRun = (repo: string, r: GtActionRun): CiRun => {
+    const conclusion = runConclusionOf(r.status, r.conclusion);
+    return {
+      id: r.id, name: r.name || r.display_title || 'workflow', path: r.path ?? '', workflowId: workflowIdOf(r.workflow_id),
+      event: r.event ?? 'push', status: runStatusOf(r.status, conclusion), conclusion, attempt: r.run_attempt ?? 1,
+      headSha: r.head_sha ?? '', headRepository: r.head_repository?.full_name ?? r.repository?.full_name ?? repo,
+      createdAt: r.created_at ?? '', updatedAt: r.updated_at ?? r.created_at ?? '', url: r.html_url || links.webUrl(repo, { kind: 'run', number: r.id }),
+    };
+  };
+
+  const listRuns = (repo: string, query: string, limit = Infinity): CiRun[] => rawRuns(repo, query, limit).map((r) => toRun(repo, r));
+
+  return {
+    latestRelease: (repo) => unlessNotFound(null, () => get<{ tag_name: string }>(`/repos/${repoPath(repo)}/releases/latest`).data.tag_name),
+    branchTip: (repo, branch) => get<GtBranch>(`/repos/${repoPath(repo)}/branches/${safePath(branch, 'branch')}`).data.commit.id,
+    branchHead: (repo, branch) => unlessNotFound(null, () => get<GtBranch>(`/repos/${repoPath(repo)}/branches/${safePath(branch, 'branch')}`).data.commit.id),
+    commit: (repo, sha) => {
+      const c = getCommit(repo, sha);
+      return { message: c.commit.message, date: c.commit.committer?.date ?? c.commit.author?.date ?? null };
+    },
+    commitDate: (repo, sha) => {
+      const c = getCommit(repo, sha);
+      return c.commit.committer?.date ?? c.commit.author?.date ?? '';
+    },
+    commitParents: (repo, sha) => (getCommit(repo, sha).parents ?? []).map((p) => p.sha),
+    compareStatus: (repo, base, head) => {
+      if (base === head) return 'identical';
+      const rp = repoPath(repo);
+      const b = safeCompareRef(base, 'base ref');
+      const h = safeCompareRef(head, 'head ref');
+      const fwd = get<GtCompare>(`/repos/${rp}/compare/${b}...${h}`).data.total_commits ?? 0;
+      const rev = get<GtCompare>(`/repos/${rp}/compare/${h}...${b}`).data.total_commits ?? 0;
+      return fwd === 0 && rev === 0 ? 'identical' : fwd > 0 && rev === 0 ? 'ahead' : fwd === 0 && rev > 0 ? 'behind' : 'diverged';
+    },
+    comparedFiles: (repo, base, head) => {
+      const cmp = get<GtCompare>(`/repos/${repoPath(repo)}/compare/${safeCompareRef(base, 'base ref')}...${safeCompareRef(head, 'head ref')}`).data;
+      if (!Array.isArray(cmp.files)) return null;
+      return cmp.files.map((f): ComparedFile => ({
+        path: f.filename, previousPath: f.previous_filename ?? null, status: f.status ?? 'modified',
+        additions: f.additions ?? (f.patch ? f.patch.split('\n').filter((l) => l.startsWith('+') && !l.startsWith('+++')).length : 0),
+        patch: f.patch ?? null,
+      }));
+    },
+    treeFiles: (repo, ref) => get<GtTree>(`/repos/${repoPath(repo)}/git/trees/${safeTreeRef(ref, 'tree ref')}?recursive=1`).data.tree.filter((t) => t.type === 'blob').map((t) => t.path),
+    treeLinks: (repo, sha) => {
+      const t = treeOf(repo, sha);
+      return { truncated: Boolean(t.truncated), links: t.tree.filter((e) => e.mode === '120000').map((e): [string, string] => [e.path, e.sha]) };
+    },
+    treeBlobs: (repo, sha, name) => {
+      const t = treeOf(repo, sha);
+      return { truncated: Boolean(t.truncated), blobs: t.tree.filter((e) => e.type === 'blob' && e.mode !== '120000' && mayBeNamed(e.path, name)).map((e): [string, string] => [e.path, e.sha]) };
+    },
+    blobText: (repo, sha) => decodeBase64(get<GtBlob>(`/repos/${repoPath(repo)}/git/blobs/${safeSegment(sha, 'blob sha')}`).data.content),
+    folderFiles: (repo, folder) => {
+      const encoded = safePath(folder, 'folder path', true);
+      const items = get<GtContent[]>(`/repos/${repoPath(repo)}/contents${encoded ? `/${encoded}` : ''}`).data;
+      return (Array.isArray(items) ? items : []).filter((e) => e.type === 'file').map((e) => e.name);
+    },
+    rawFile: (repo, name) => http.text(`/repos/${repoPath(repo)}/raw/${safePath(name, 'file path')}`),
+
+    runHeadRepository: (repo, id) => unlessUnsupported('', () => {
+      const r = get<GtActionRun>(`/repos/${repoPath(repo)}/actions/runs/${positiveId(id, 'run id')}`).data;
+      return r.head_repository?.full_name ?? r.repository?.full_name ?? repo;
+    }),
+    headRuns: (repo, head) => listRuns(repo, `?head_sha=${encodeURIComponent(head)}`),
+    branchRuns: (repo, branch) => listRuns(repo, `?branch=${encodeURIComponent(branch)}`),
+    completedRuns: (repo, branch) => listRuns(repo, `?branch=${encodeURIComponent(branch)}&status=completed`, 100),
+    activeWorkflows: (repo) => unlessUnsupported([], () => {
+      const data = get<{ workflows?: GtWorkflow[] } | GtWorkflow[]>(`/repos/${repoPath(repo)}/actions/workflows`).data;
+      const list = Array.isArray(data) ? data : (data?.workflows ?? []);
+      return list.filter((w) => w.state === undefined || w.state === 'active').map((w) => w.id);
+    }),
+    runJobs: (repo, id) => unlessUnsupported([], () => {
+      const data = get<{ jobs?: GtActionJob[] } | GtActionJob[]>(`/repos/${repoPath(repo)}/actions/runs/${positiveId(id, 'run id')}/jobs`).data;
+      const jobs = Array.isArray(data) ? data : (data?.jobs ?? []);
+      return jobs.map((j): RunJob => ({
+        id: j.id, name: j.name, conclusion: runConclusionOf(j.status, j.conclusion),
+        startedAt: j.started_at ?? null, completedAt: j.completed_at ?? null,
+        steps: (j.steps ?? []).map((s) => ({ name: s.name, conclusion: s.conclusion ?? null, startedAt: s.started_at ?? null, completedAt: s.completed_at ?? null })),
+      }));
+    }),
+    jobLog: (repo, id) => http.text(`/repos/${repoPath(repo)}/actions/jobs/${positiveId(id, 'job id')}/logs`),
+
+    // Neither Gitea nor Forgejo exposes a security-alerts API.
+    alerts: (_repo, _kind: AlertKind) => [],
+
+    defaultBranch: (repo, paths): DefaultBranch | null => {
+      const r = getRepo(repo);
+      const name = r.default_branch;
+      if (r.empty || !name) return null;
+      let commits: GtCommit[];
+      try {
+        commits = all<GtCommit>(`/repos/${repoPath(repo)}/commits?sha=${encodeURIComponent(name)}`, 100);
+      } catch (e) {
+        if (isConflictStatus(e) || isNotFound(e)) return null;
+        throw e;
+      }
+      const oid = commits[0]?.sha;
+      if (!oid) return null;
+      const files = paths.map((file): string | null | false => {
+        const encoded = safePath(file, 'file path');
+        const entry = unlessNotFound<GtContent | null, null>(null, () => get<GtContent>(`/repos/${repoPath(repo)}/contents/${encoded}?ref=${encodeURIComponent(oid)}`).data);
+        if (!entry) return null;
+        if (entry.encoding !== 'base64' || typeof entry.content !== 'string') return false;
+        const decoded = decodeBase64(entry.content);
+        return /[\0\uFFFD]/.test(decoded) ? false : decoded;
+      });
+      return {
+        name,
+        head: { oid, state: combinedStatus(repo, oid), history: commits.map((c) => ({ oid: c.sha, bot: isBotLogin(c.author?.login) })) },
+        files,
+      };
+    },
+    defaultBranchHead: (repo) => {
+      const r = getRepo(repo);
+      const name = r.default_branch;
+      return !r.empty && name ? unlessNotFound(null, () => get<GtBranch>(`/repos/${repoPath(repo)}/branches/${safePath(name, 'branch')}`).data.commit.id) : null;
+    },
+
+  } satisfies Partial<RepositoryProvider>;
+};

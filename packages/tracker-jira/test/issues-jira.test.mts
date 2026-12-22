@@ -5,7 +5,8 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { hosted } from '@cedarloom/providers/registry';
 import { status } from '@cedarloom/contracts/names';
-import { adfToMarkdown, jiraIssues, markdownToAdf } from '../src/issues.mts';
+import { adfToMarkdown, markdownToAdf } from '../src/adf.mts';
+import { jiraIssues } from '../src/issues.mts';
 
 const FIXTURES = fileURLToPath(new URL('./fixtures/jira', import.meta.url));
 const load = (name) => {
