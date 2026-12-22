@@ -1742,6 +1742,14 @@
                     { "type": "null" }
                   ]
                 },
+                "title": { "type": ["string", "null"] },
+                "author": { "type": ["string", "null"] },
+                "authorGroup": {
+                  "anyOf": [{ "type": "string", "enum": ["team", "outside", "bot"] }, { "type": "null" }]
+                },
+                "priority": { "type": ["string", "null"] },
+                "flow": { "type": ["string", "null"] },
+                "risk": { "type": ["string", "null"] },
                 "outcome": { "type": ["string", "null"] },
                 "start": {
                   "type": "string",
@@ -1749,6 +1757,16 @@
                   "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                 },
                 "end": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                    },
+                    { "type": "null" }
+                  ]
+                },
+                "reverted": {
                   "anyOf": [
                     {
                       "type": "string",
@@ -2071,9 +2089,28 @@
                           },
                           { "type": "null" }
                         ]
+                      },
+                      "ownerWaits": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "from": {
+                              "type": "string",
+                              "format": "date-time",
+                              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                            },
+                            "to": {
+                              "type": "string",
+                              "format": "date-time",
+                              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                            }
+                          },
+                          "required": ["from", "to"]
+                        }
                       }
                     },
-                    "required": ["kind", "agent", "outcome", "tokens", "calls", "reason"]
+                    "required": ["kind", "agent", "outcome", "tokens", "calls", "reason", "ownerWaits"]
                   }
                 },
                 "score": { "type": ["number", "null"] },
@@ -2113,9 +2150,16 @@
                 "repo",
                 "issue",
                 "pr",
+                "title",
+                "author",
+                "authorGroup",
+                "priority",
+                "flow",
+                "risk",
                 "outcome",
                 "start",
                 "end",
+                "reverted",
                 "phases",
                 "counts",
                 "jobs",
@@ -2270,6 +2314,14 @@
                     { "type": "null" }
                   ]
                 },
+                "title": { "type": ["string", "null"] },
+                "author": { "type": ["string", "null"] },
+                "authorGroup": {
+                  "anyOf": [{ "type": "string", "enum": ["team", "outside", "bot"] }, { "type": "null" }]
+                },
+                "priority": { "type": ["string", "null"] },
+                "flow": { "type": ["string", "null"] },
+                "risk": { "type": ["string", "null"] },
                 "outcome": { "type": ["string", "null"] },
                 "start": {
                   "type": "string",
@@ -2277,6 +2329,16 @@
                   "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                 },
                 "end": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                    },
+                    { "type": "null" }
+                  ]
+                },
+                "reverted": {
                   "anyOf": [
                     {
                       "type": "string",
@@ -2599,9 +2661,28 @@
                           },
                           { "type": "null" }
                         ]
+                      },
+                      "ownerWaits": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "from": {
+                              "type": "string",
+                              "format": "date-time",
+                              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                            },
+                            "to": {
+                              "type": "string",
+                              "format": "date-time",
+                              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                            }
+                          },
+                          "required": ["from", "to"]
+                        }
                       }
                     },
-                    "required": ["kind", "agent", "outcome", "tokens", "calls", "reason"]
+                    "required": ["kind", "agent", "outcome", "tokens", "calls", "reason", "ownerWaits"]
                   }
                 },
                 "score": { "type": ["number", "null"] },
@@ -2641,9 +2722,16 @@
                 "repo",
                 "issue",
                 "pr",
+                "title",
+                "author",
+                "authorGroup",
+                "priority",
+                "flow",
+                "risk",
                 "outcome",
                 "start",
                 "end",
+                "reverted",
                 "phases",
                 "counts",
                 "jobs",
@@ -9403,6 +9491,14 @@
                     { "type": "null" }
                   ]
                 },
+                "title": { "type": ["string", "null"] },
+                "author": { "type": ["string", "null"] },
+                "authorGroup": {
+                  "anyOf": [{ "type": "string", "enum": ["team", "outside", "bot"] }, { "type": "null" }]
+                },
+                "priority": { "type": ["string", "null"] },
+                "flow": { "type": ["string", "null"] },
+                "risk": { "type": ["string", "null"] },
                 "outcome": { "type": ["string", "null"] },
                 "start": {
                   "type": "string",
@@ -9410,6 +9506,16 @@
                   "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                 },
                 "end": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                    },
+                    { "type": "null" }
+                  ]
+                },
+                "reverted": {
                   "anyOf": [
                     {
                       "type": "string",
@@ -9747,9 +9853,29 @@
                           },
                           { "type": "null" }
                         ]
+                      },
+                      "ownerWaits": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "from": {
+                              "type": "string",
+                              "format": "date-time",
+                              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                            },
+                            "to": {
+                              "type": "string",
+                              "format": "date-time",
+                              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                            }
+                          },
+                          "required": ["from", "to"],
+                          "additionalProperties": false
+                        }
                       }
                     },
-                    "required": ["kind", "agent", "outcome", "tokens", "calls", "reason"],
+                    "required": ["kind", "agent", "outcome", "tokens", "calls", "reason", "ownerWaits"],
                     "additionalProperties": false
                   }
                 },
@@ -9792,9 +9918,16 @@
                 "repo",
                 "issue",
                 "pr",
+                "title",
+                "author",
+                "authorGroup",
+                "priority",
+                "flow",
+                "risk",
                 "outcome",
                 "start",
                 "end",
+                "reverted",
                 "phases",
                 "counts",
                 "jobs",
@@ -9956,6 +10089,14 @@
                     { "type": "null" }
                   ]
                 },
+                "title": { "type": ["string", "null"] },
+                "author": { "type": ["string", "null"] },
+                "authorGroup": {
+                  "anyOf": [{ "type": "string", "enum": ["team", "outside", "bot"] }, { "type": "null" }]
+                },
+                "priority": { "type": ["string", "null"] },
+                "flow": { "type": ["string", "null"] },
+                "risk": { "type": ["string", "null"] },
                 "outcome": { "type": ["string", "null"] },
                 "start": {
                   "type": "string",
@@ -9963,6 +10104,16 @@
                   "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                 },
                 "end": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                    },
+                    { "type": "null" }
+                  ]
+                },
+                "reverted": {
                   "anyOf": [
                     {
                       "type": "string",
@@ -10300,9 +10451,29 @@
                           },
                           { "type": "null" }
                         ]
+                      },
+                      "ownerWaits": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "from": {
+                              "type": "string",
+                              "format": "date-time",
+                              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                            },
+                            "to": {
+                              "type": "string",
+                              "format": "date-time",
+                              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                            }
+                          },
+                          "required": ["from", "to"],
+                          "additionalProperties": false
+                        }
                       }
                     },
-                    "required": ["kind", "agent", "outcome", "tokens", "calls", "reason"],
+                    "required": ["kind", "agent", "outcome", "tokens", "calls", "reason", "ownerWaits"],
                     "additionalProperties": false
                   }
                 },
@@ -10345,9 +10516,16 @@
                 "repo",
                 "issue",
                 "pr",
+                "title",
+                "author",
+                "authorGroup",
+                "priority",
+                "flow",
+                "risk",
                 "outcome",
                 "start",
                 "end",
+                "reverted",
                 "phases",
                 "counts",
                 "jobs",

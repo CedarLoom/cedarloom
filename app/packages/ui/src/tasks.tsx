@@ -1,9 +1,8 @@
-import { failureReason } from '@cedarloom/core';
-import { Anchor, Button, Group, Stack } from '@mantine/core';
+import { failureReason, roundsOf, statusOf } from '@cedarloom/core';
+import { Anchor, Button, Stack, Text } from '@mantine/core';
 import { useLocation, useNavigate, useParams, useRouter, useSearch } from '@tanstack/react-router';
 import { type ReactNode, useState } from 'react';
 import type { Api } from './api.ts';
-import { Choice } from './choice.tsx';
 import { Empty, Listing } from './listing.tsx';
 import { focused, Load } from './load.tsx';
 import { text } from './message.ts';
@@ -13,30 +12,13 @@ import { useRecentRubricFailures } from './score-breakdown.tsx';
 import { matchingRubricFailures } from './score-parts.ts';
 import { ShowAll } from './show-all.tsx';
 import { itemOf } from './starts.tsx';
+import { TaskFilters, valueText } from './task-filters.tsx';
 import { statusText, TaskDetail } from './task.tsx';
 import { TemplateRuns } from './template-runs.tsx';
 import { durationText, numberText, percentText, tokensText } from './task-format.ts';
 import { StatusBadge } from './badge.tsx';
 import { When } from './when.tsx';
-import {
-  filtered,
-  hoursToMerge,
-  modelsOf,
-  ORDER_NAMES,
-  type Order,
-  PERIOD_NAMES,
-  type Period,
-  roundsOf,
-  STATUS_NAMES,
-  type Status,
-  statusOf,
-  sorted,
-  type Task,
-  taskKey,
-  tasksTiles,
-  tokensOf,
-  weekly,
-} from './task-measures.ts';
+import { filtered, hoursToMerge, sorted, type Task, taskKey, tasksTiles, tokensOf, weekly } from './task-measures.ts';
 import { Tiles } from './tiles.tsx';
 import { Trends } from './trends.tsx';
 import type { TasksSearch } from './view-search.ts';
@@ -44,59 +26,12 @@ import type { TasksSearch } from './view-search.ts';
 // The rows a long list shows before Show all.
 const FIRST = 50;
 
-type Shown = { model: string; status: '' | Status; period: Period; order: Order };
-
 declare module '@tanstack/react-router' {
   interface HistoryState {
     /** On the list's entry, the task it was left for: its button takes the focus back when the list returns. */
     task?: string;
   }
 }
-
-// '' for all, then each value once, sorted.
-const allOf = (values: readonly string[]): string[] => ['', ...new Set(values.toSorted())];
-
-const Filters = ({
-  tasks,
-  shown,
-  show,
-}: {
-  tasks: readonly Task[];
-  shown: Shown;
-  show: (change: TasksSearch) => void;
-}): ReactNode => (
-  <Group align="flex-end">
-    <Choice
-      name={text('ui.tasks.filter', { filter: 'model' })}
-      value={shown.model}
-      values={allOf(tasks.flatMap(modelsOf))}
-      label={(model) => model || text('ui.tasks.all', { filter: 'model' })}
-      // '' is all, which the address leaves out.
-      choose={(model) => show({ model: model || undefined })}
-    />
-    <Choice
-      name={text('ui.tasks.filter', { filter: 'status' })}
-      value={shown.status}
-      values={['', ...STATUS_NAMES]}
-      label={(status) => (status ? statusText(status) : text('ui.tasks.all', { filter: 'status' }))}
-      choose={(status) => show({ status: status || undefined })}
-    />
-    <Choice
-      name={text('ui.tasks.filter', { filter: 'period' })}
-      value={shown.period}
-      values={PERIOD_NAMES}
-      label={(period) => text('ui.tasks.period', { period })}
-      choose={(period) => show({ period })}
-    />
-    <Choice
-      name={text('ui.tasks.filter', { filter: 'sort' })}
-      value={shown.order}
-      values={ORDER_NAMES}
-      label={(sort) => text('ui.tasks.sort', { sort })}
-      choose={(order) => show({ order })}
-    />
-  </Group>
-);
 
 // The key numbers of the shown tasks.
 const TaskTiles = ({ tasks }: { tasks: readonly Task[] }): ReactNode => {
@@ -117,15 +52,42 @@ const TaskTiles = ({ tasks }: { tasks: readonly Task[] }): ReactNode => {
   );
 };
 
+// Who created a task and their group; an account the tracker names no more shows as deleted.
+const Author = ({ task: { author, authorGroup } }: { task: Task }): ReactNode => {
+  if (authorGroup === null) return valueText('created-by', 'unknown');
+  return (
+    <Stack gap={0}>
+      {author ?? text('ui.tasks.deleted')}
+      <Text size="xs" c="dimmed">
+        {text('ui.tasks.group', { group: authorGroup })}
+      </Text>
+    </Stack>
+  );
+};
+
 // A task's row: its button opens it, and takes the focus when the task was the one left for the list.
 const taskRow = (task: Task, open: (key: string) => void, left: string | null): [string, ...ReactNode[]] => {
   const key = taskKey(task);
   const hours = hoursToMerge(task);
   return [
     key,
-    <Anchor component="button" type="button" onClick={() => open(key)} ref={key === left ? focused : undefined}>
-      {itemOf({ repo: task.repo, number: task.issue ?? task.pr })}
-    </Anchor>,
+    <Stack gap={0} align="flex-start">
+      <Anchor
+        component="button"
+        type="button"
+        ta="left"
+        onClick={() => open(key)}
+        ref={key === left ? focused : undefined}
+      >
+        {itemOf({ repo: task.repo, number: task.issue ?? task.pr })}
+      </Anchor>
+      {task.title !== null && (
+        <Text size="sm" lineClamp={2}>
+          {task.title}
+        </Text>
+      )}
+    </Stack>,
+    <Author task={task} />,
     <StatusBadge kind="outcome" status={statusOf(task)}>
       {statusText(statusOf(task))}
     </StatusBadge>,
@@ -138,12 +100,13 @@ const taskRow = (task: Task, open: (key: string) => void, left: string | null): 
   ];
 };
 
-// The list, its filters and order from the address, of one read, with `templates` after the list; a task's button opens its detail.
+// The list, its filters and order from the address, of one read; a task's button opens its detail. The list is last, below `templates`, as
+// a filter changes its length and must move nothing else.
 const Dashboard = ({ tasks, templates }: { tasks: Task[]; templates: ReactNode }): ReactNode => {
   // When the read arrived: the shares of a running task are those of that time.
   const [now] = useState(Date.now);
-  const { model = '', status = '', period = 'all', order = 'newest' } = useSearch({ from: '/tasks' });
-  const shown: Shown = { model, status, period, order };
+  const search = useSearch({ from: '/tasks' });
+  const { period = 'all', order = 'newest', ...picks } = search;
   const navigate = useNavigate();
   const { history } = useRouter();
   // The task left for the list: its button takes the focus back, until a filter changes.
@@ -155,17 +118,16 @@ const Dashboard = ({ tasks, templates }: { tasks: Task[]; templates: ReactNode }
     history.flush();
     void navigate({ to: '/tasks/$taskId', params: { taskId }, search: true });
   };
-  const listed = filtered(tasks, shown, now);
-  const ordered = sorted(listed, shown.order);
+  const listed = filtered(tasks, picks, period, now);
+  const ordered = sorted(listed, order);
   // The task left for the list shows, so its button takes the focus back.
   const leftAt = ordered.findIndex((task) => taskKey(task) === left);
   return (
     <Stack>
-      <TaskTiles tasks={listed} />
-      <Trends weeks={weekly(listed)} />
-      <Filters
+      <TaskFilters
         tasks={tasks}
-        shown={shown}
+        shown={listed.length}
+        search={search}
         show={(change) => {
           // A filter that hides and shows the task again must not take the focus from the select.
           setLeft(null);
@@ -176,17 +138,19 @@ const Dashboard = ({ tasks, templates }: { tasks: Task[]; templates: ReactNode }
           });
         }}
       />
+      <TaskTiles tasks={listed} />
+      <Trends weeks={weekly(listed, tasks)} />
+      {templates}
       <ShowAll items={ordered} count={Math.max(FIRST, leftAt + 1)}>
         {(first) => (
           <Listing
-            columns={['task', 'outcome', 'reason', 'score', 'to_merge', 'rounds', 'tokens', 'started']}
+            columns={['task', 'created_by', 'outcome', 'reason', 'score', 'to_merge', 'rounds', 'tokens', 'started']}
             numbers={['score', 'to_merge', 'rounds', 'tokens']}
             empty={text('ui.empty')}
             rows={first.map((task) => taskRow(task, open, left))}
           />
         )}
       </ShowAll>
-      {templates}
     </Stack>
   );
 };

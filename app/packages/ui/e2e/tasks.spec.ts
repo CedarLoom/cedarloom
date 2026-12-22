@@ -15,6 +15,8 @@ import {
   homeTasks,
   tasksView,
   held,
+  boxOf,
+  tilesOf,
 } from './fixtures.ts';
 
 const served = appServer();
@@ -100,17 +102,64 @@ test('the Tasks view sorts and filters the tasks and shows weekly trends', async
   await panel.getByRole('button', { name: 'Failure rate' }).click();
   await expect(panel.getByRole('row', { name: /^(default|quick)/ }).first()).toContainText('quick');
   await accessibleInBoth(page);
-  // The list of tasks; with no finished task shown, the trends hold no table.
+  // The list of tasks.
   const listed = panel.getByRole('table').filter({ has: page.getByRole('columnheader', { name: 'Outcome' }) });
   await panel.getByLabel('Sort').selectOption({ label: 'Lowest score first' });
   await expect(listed.getByRole('button').first()).toHaveText('acme/app#15');
   await expect(listed.getByRole('row', { name: /acme\/app#15/ })).toContainText('ended failed without a pull request');
-  await panel.getByLabel('Status').selectOption({ label: 'Running' });
+  await panel.getByLabel('Status').selectOption({ label: 'Running (1)' });
   await expect(listed.getByRole('button')).toHaveText(['acme/app#18']);
   await panel.getByLabel('Status').selectOption({ label: 'All statuses' });
   await panel.getByLabel('Model').selectOption('gpt-6');
   await expect(listed.getByRole('button')).toHaveText(['acme/site#7']);
 });
+
+for (const width of [1280, 390]) {
+  test(`the task filters combine, stay in the address, clear at once and move nothing at ${String(width)} px`, async ({
+    page,
+  }) => {
+    const panel = await tasksView(page);
+    const listed = panel.getByRole('table').filter({ has: page.getByRole('columnheader', { name: 'Outcome' }) });
+    const names = listed.getByRole('button');
+    await expect(listed.getByRole('row', { name: /acme\/site#7/ })).toContainText(
+      'Export hangs on an empty pageritaOutside',
+    );
+    await expect(listed.getByRole('row', { name: /acme\/site#11/ })).toContainText('Deleted accountOutside');
+    await page.setViewportSize({ width, height: 844 });
+    // The parts under the filters, down to the last above the list.
+    // Each from the first filter, as a click may scroll the page.
+    const places = async () => {
+      const parts = [
+        panel.getByLabel('Search'),
+        tilesOf(panel).last(),
+        panel.getByRole('table').first(),
+        panel.getByLabel('Window'),
+      ];
+      const boxes = await Promise.all(parts.map(async (part) => boxOf(part)));
+      return boxes.map(({ x, y, width: wide, height }) => [x, y - (boxes[0]?.y ?? 0), wide, height].map(Math.round));
+    };
+    const before = await places();
+    await panel.getByLabel('Created by').selectOption({ label: 'Outside (2)' });
+    await expect(names).toHaveText(['acme/site#11', 'acme/site#7']);
+    await panel.getByRole('button', { name: 'More filters' }).click();
+    await page.getByLabel('Problem').selectOption({ label: 'First checks red (1)' });
+    await expect(names).toHaveText(['acme/site#7']);
+    expect(await places()).toEqual(before);
+    await page.keyboard.press('Escape');
+    await expect(page).toHaveURL(/\?created-by=outside&problem=first-checks-red$/);
+    await page.reload();
+    await expect(panel.getByRole('status').filter({ hasText: '1 of 5 tasks' })).toBeVisible();
+    await panel.getByLabel('Search').fill('nothing has this');
+    await expect(names).toHaveCount(0);
+    expect(await places()).toEqual(before);
+    await panel.getByRole('button', { name: 'Clear filters' }).click();
+    await expect(names).toHaveCount(5);
+    await expect(page).toHaveURL(/\/tasks$/);
+    expect(await places()).toEqual(before);
+    await panel.getByRole('button', { name: 'More filters' }).click();
+    await accessibleInBoth(page);
+  });
+}
 
 test('a queued task shows its board card: title, state, blockers, place in the start order and why it has no timeline', async ({
   page,

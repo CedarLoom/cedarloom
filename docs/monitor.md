@@ -119,7 +119,7 @@ It holds names, versions, scopes and counts only: never a URL, a command, an arg
 
 ## Task records
 
-The [watcher](watcher/index.md) keeps one record per task, from the queue or claim of its issue to the merge or close of its pull request. It appends one JSON event per line to `tasks.jsonl` in its state folder, before the job the event comes from leaves `jobs.json`, so its cleanup loses none. `cedarloom tasks [--json] [--since <time>] [--repo <owner/repo>]... [--risk <class>]` ([CLI](cli/tasks.md)) folds the events into the records and lists those that ended at or after `--since` (`<number>` and `m`, `h` or `d`, or a date) or have not ended, of the named repositories and risk class. A line a crash cut off is skipped, so a crash loses at most that event.
+The [watcher](watcher/index.md) keeps one record per task, from the queue or claim of its issue to the merge or close of its pull request. It appends one JSON event per line to `tasks.jsonl` in its state folder, before the job the event comes from leaves `jobs.json`, so its cleanup loses none. `cedarloom tasks [--json] [--since <time>] [--repo <owner/repo>]...` ([CLI](cli/tasks.md)) folds the events into the records and lists those that ended at or after `--since` (`<number>` and `m`, `h` or `d`, or a date) or have not ended, of the named repositories and the picked [filters](#task-filters). A line a crash cut off is skipped, so a crash loses at most that event.
 
 An event names `at` (UTC), `repo` (`owner/repo`), `issue` and `pr` (`null` where it has none) and one of:
 
@@ -144,7 +144,7 @@ An event names `at` (UTC), `repo` (`owner/repo`), `issue` and `pr` (`null` where
 
 The events of a pull request join those of the issue an event names beside it, and the runs of one `first` join the task any of them names; a job with neither is a task of its own. A job's `tokens`, `sessions` and `calls` come from the [usage scan](#usage-report) of its worktree's transcripts since it started: per agent, model, account, subagent mark and type and reviewer mark, its input, output, cache write and cache read tokens, those of the external reviewers below its temporary folder included (on any agent, where its session provider names that folder), the ids of its sessions, with or without tokens, and the errors and repeats of its tool rows. They are `unreadable` while `monitor.scripts` is off, since the scan refuses then.
 
-A record holds `repo`, `issue`, `pr`, `flow` (the last flow its jobs ran in) and `risk` (the highest class they ran at), each `null` without one, `outcome`, `start` and `end` (`null` until it has an outcome), `reverted` and `fixedAfter` (the time of its `reverted` or `fixed-after` event, `null` without one), its jobs (each with its `job` id, its `sessionProvider`, `agent`, `model`, `effort`, `version`, `inventory`, `flow`, `step`, `risk`, `causes`, `reviews`, `calls` and `roundGate` from its `ended` event and its `reason`, each `null` or empty without one, a job without a `step` taking its kind, and `causedBy` ([Tokens per step](#tokens-per-step)), ending at its `exitAt`, else at its event's `at`), and a start and end per phase:
+A record holds `repo`, `issue`, `pr`, `tracker` (its outside issue tracker's project, `null` where the issue is the repository's), `title`, `author`, `authorGroup` and `priority` ([Task origins](#task-origins)), `flow` (the last flow its jobs ran in) and `risk` (the highest class they ran at, else the one its issue names), each `null` without one, `outcome`, `start` and `end` (`null` until it has an outcome), `reverted` and `fixedAfter` (the time of its `reverted` or `fixed-after` event, `null` without one), its jobs (each with its `job` id, its `sessionProvider`, `agent`, `model`, `effort`, `version`, `inventory`, `flow`, `step`, `risk`, `causes`, `reviews`, `calls` and `roundGate` from its `ended` event and its `reason`, each `null` or empty without one, a job without a `step` taking its kind, and `causedBy` ([Tokens per step](#tokens-per-step)), ending at its `exitAt`, else at its event's `at`), and a start and end per phase:
 
 - `queued`: from the first hold to the claim, or to the `dequeued` event; an issue held again after that waits from its new first hold;
 - `claimed`: from the claim to the first push;
@@ -173,6 +173,36 @@ Its `counts` hold the red and green CI rounds, the review findings by severity (
 An event holds times, counts, outcomes, session provider and agent names, model names and efforts, CedarLoom versions, inventory hashes, job and session ids, flow and step names, check names, reviewer names, review bot logins and hashed account ids only, as the usage scan stores them ([What is stored](#what-is-stored)): never a prompt, reply, code, path or command, apart from what a worker or its provider wrote in a `reason` text. The `tasks` of `cedarloom report --json` hold per record that ended from the start of the period before its own to today: the day of its end, whether it ended in the period before, its outcome, repository (hashed with `--hash-projects`), score, hours to merge (`null` unless merged), hours from ready to merge, rounds (its follow-up and conflict workers), phase shares, model, agent, tokens per agent and model (input, output and cache writes; `null` unless each worker's are known), work class, issue and pull request; it drops every other field. Hours from ready to merge run from the last time its issue got the `labels.ready` of this machine's config before the merge; they are `null` unless it merged with an issue on GitHub whose label event was read. `--project` does not narrow them.
 
 `cedarloom tasks --json` adds to each record its `score` and its `scoreParts` (both `null` while it runs and for a task that ended in the queue), its `shares`, its `tokens` and its `waits`, so every reader takes them from one source. `scoreParts` is an array of the seven [task score](#task-scores) components (`merged`, `firstCi`, `rounds`, `ownerTouches`, `time`, `tokens` and `efficiency`), each with `name`, raw `weight`, scaled `points` and `maxPoints` out of 100 (`points` `null` and `maxPoints` `0` when omitted for missing data), raw `values`, and `reason` (`null` at full points, else why points were lost or the part was omitted). `tokens` holds `main` and `subagents`, the input, output and cache write tokens of its main sessions, an external reviewer's included, and of their subagents, and `cacheReads`, the cache reads of both; it is `null` unless each worker's tokens are known. `waits` holds the task's waits by cause in hours, to its end or, while it runs, to now: `queue`, from its first `queued` event to its claim or `dequeued` event; `owner`, its `cl:needs-human` spans and its jobs' `ownerWaits`, overlaps counted once, so a worker's question counts once; `ci`, its CI rounds; `limit`, its jobs' `limit` waits. Waiting is ops time, not the worker's: the score's time part leaves out `owner` and `ci`, overlaps counted once, and the `queue` before the claim. Each job of a record carries its `waits` from its `ended` event in minutes, `null` for an event without them. The table adds the score.
+
+### Task origins
+
+Who created a task, and what its tracker says of it. Each poll reads the title, author, labels and body of the issue of each task it has not read yet, or of its pull request where it has no issue, and keeps in `origins.json`, beside `tasks.jsonl`:
+
+- `title`, up to 300 characters;
+- `author`: the login, `null` for a deleted account or one the tracker names nothing of;
+- `authorGroup`: `bot` for an app or bot account, `team` for an author whose comments the watcher trusts (`trustedAuthors`, an owner, or an account with write access: the rule of [`trustedAuthors`](watcher/config.md)), else `outside`. An issue of an outside tracker counts as `team` only through `trustedAuthors` or as its owner;
+- `risk`: the class its `Risk:` line or its risk label names, the higher of both;
+- `priority`: `p0` to `p3` from its priority label.
+
+A task read keeps what the read found: a title or label changed later is not read again. A task whose read failed, or that its tracker no longer holds, stays unknown and is read again after an hour. The entry goes when retention removes the task's events.
+
+A poll makes at most 5 reads of up to 50 issues, newest tasks first, and asks for the access of at most 50 authors; a pull request the poll listed takes no read. So 1,000 old tasks of one GitHub repository fill over 4 polls in 20 reads, one more per member who wrote one, and one per poll for the repository's config. Gitea and Forgejo have no such batch read: they take one request per issue, 5 per poll. The [provider table](providers/matrix.md) names what each tracker cannot tell.
+
+### Task filters
+
+`cedarloom tasks` takes these as options and the app's Tasks page as selects, under the same names in its address:
+
+| Filter | Values |
+| --- | --- |
+| `created-by` | `team`, `outside`, `bots`, `unknown` (not read), or a person as `@login` |
+| `status` | the outcome, or for an open task `queued`, `running` or `owner` (it waits for you) |
+| `model`, `agent` | those of its workers, or `none` |
+| `built-by` | `cedarloom` when a worker was started to build or fix it, else `others` |
+| `work-done` | the kinds of its workers: `build`, `fix`, `follow-up`, `review`, `conflict` |
+| `problem` | `first-checks-red`, `many-fix-rounds` (3 or more follow-up and conflict rounds), `waited-for-you`, `reverted` |
+| `risk` | `routine`, `elevated`, `critical` or `unknown` |
+| `priority` | its priority, `none`, or `unknown` (not read) |
+| `flow` | the last flow its jobs ran in, or `none` |
 
 ### Task scores
 
@@ -203,7 +233,7 @@ Counts miss judgment failures, so a model grades a sample of finished jobs by ru
 
 ### Tokens per step
 
-`cedarloom tasks --breakdown [--json] [--since <time>] [--repo <owner/repo>]... [--risk <class>]` shows where the tokens of the tasks went. It counts a task only when each of its jobs' tokens are known, and says how many it left out. A run that continued on the same agent in the same worktree holds the tokens of the run before it, which has none of its own then. Fresh tokens are input, output and cache writes; all tokens add the cache reads. For each it gives the mean and median per task and the share.
+`cedarloom tasks --breakdown [--json] [--since <time>] [--repo <owner/repo>]...` with the same filters shows where the tokens of the tasks went. It counts a task only when each of its jobs' tokens are known, and says how many it left out. A run that continued on the same agent in the same worktree holds the tokens of the run before it, which has none of its own then. Fresh tokens are input, output and cache writes; all tokens add the cache reads. For each it gives the mean and median per task and the share.
 
 Each token row of a job in a record names the `step` it was spent in and the `role` that spent it:
 

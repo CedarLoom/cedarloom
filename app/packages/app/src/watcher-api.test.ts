@@ -1,4 +1,4 @@
-import { NO_WAITS, QUIET_COUNTS } from '@cedarloom/core/task-samples';
+import { NO_WAITS, QUIET_COUNTS, UNREAD } from '@cedarloom/core/task-samples';
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -1166,6 +1166,7 @@ const taskOf = (issue: number, outcome: string | null, end: string | null) => ({
   score: null,
   shares: { time: {}, tokens: null },
   waits: NO_WAITS,
+  ...UNREAD,
 });
 // Before the window, at its start, inside it, at its end and running: the second and third ended in it.
 const TASKS = [

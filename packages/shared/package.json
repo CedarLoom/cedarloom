@@ -36,6 +36,7 @@
     "./schedule-time": "./src/schedule-time.mts",
     "./skills": "./src/skills.mts",
     "./state": "./src/state.mts",
+    "./task-filters": "./src/task-filters.mts",
     "./task-record": "./src/task-record.mts",
     "./test-files": "./src/test-files.mts",
     "./thread": "./src/thread.mts"

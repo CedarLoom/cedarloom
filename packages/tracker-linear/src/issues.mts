@@ -440,6 +440,13 @@ export const linearIssues = (run: Run = httpRunner()): IssueProvider => {
       };
     },
 
+    // By number, not one issue(id:) each: that field is never null, so a deleted issue would void the whole answer.
+    origins: (repo, numbers) => {
+      const query = `query($filter: IssueFilter, $first: Int!) { issues(filter: $filter, first: $first, includeArchived: true) { nodes { number title description creator { displayName name email admin } labels(first: 50) { nodes { name } } } } }`;
+      const data = gql<{ issues: { nodes: LinearIssue[] } }>(query, { filter: { team: { key: { eq: repo } }, number: { in: numbers } }, first: numbers.length });
+      return new Map((data?.issues.nodes ?? []).map((i) => [i.number, { title: i.title, author: userLogin(i.creator), association: associationOf(i.creator), bot: false, labels: (i.labels?.nodes ?? []).map((l) => l.name), body: i.description ?? '' }]));
+    },
+
     labelled: (items) => {
       if (!items.length) return [];
       const body = items.map(({ repo, number }, j) =>

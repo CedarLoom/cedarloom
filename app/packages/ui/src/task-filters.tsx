@@ -1,0 +1,141 @@
+import { countsOf, TASK_FILTERS, type TaskFilter } from '@cedarloom/core';
+import { Button, NativeSelect, Popover, SimpleGrid, Text, TextInput } from '@mantine/core';
+import { type ReactNode, useState } from 'react';
+import { Choice } from './choice.tsx';
+import { text } from './message.ts';
+import { ORDER_NAMES, PERIOD_NAMES, type Task } from './task-measures.ts';
+import { statusText } from './task.tsx';
+import type { TasksSearch } from './view-search.ts';
+
+// The filters always on the page; the others are under More filters.
+const FRONT = ['created-by', 'status', 'model'] as const satisfies readonly TaskFilter[];
+const MORE = TASK_FILTERS.filter((filter) => !FRONT.some((front) => front === filter));
+
+// A message key holds no hyphen.
+const keyOf = (name: string): string => name.replaceAll('-', '_');
+
+/** A filter's value as its select shows it; a model, an agent, a priority or a flow under its own name. */
+export const valueText = (filter: TaskFilter, value: string): string => {
+  if (filter === 'status') return statusText(value);
+  return value.startsWith('@') ? value.slice(1) : text('ui.tasks.value', { key: keyOf(value), value });
+};
+
+type Props = { tasks: readonly Task[]; search: TasksSearch; show: (change: TasksSearch) => void };
+
+// A login is a value of Created by with an @, which keeps it apart from a group of that name.
+const isPerson = ({ value }: { value: string }): boolean => value.startsWith('@');
+
+// A filter's select: all, then each value with the number of tasks that have it, whatever else is picked, so no label changes with
+// another filter. The people of Created by follow its groups under a heading.
+const Pick = ({ filter, tasks, search, show }: Props & { filter: TaskFilter }): ReactNode => {
+  const picked = search[filter] ?? '';
+  const counts = countsOf(tasks, filter);
+  // A value of the address that no task has, as in an old link.
+  if (picked !== '' && !counts.has(picked)) counts.set(picked, 0);
+  const options = [...counts].map(([value, count]) => ({
+    value,
+    label: text('ui.tasks.option', { value: valueText(filter, value), count: String(count) }),
+  }));
+  const all = { value: '', label: text('ui.tasks.all', { filter }) };
+  const groups = [
+    { group: text('ui.tasks.authors', { kind: 'groups' }), items: options.filter((option) => !isPerson(option)) },
+    { group: text('ui.tasks.authors', { kind: 'people' }), items: options.filter(isPerson) },
+  ];
+  return (
+    <NativeSelect
+      label={text('ui.tasks.filter', { filter: keyOf(filter) })}
+      value={picked}
+      data={[all, ...(filter === 'created-by' ? groups.filter(({ items }) => items.length > 0) : options)]}
+      onChange={({ currentTarget: { value } }) => show({ [filter]: value || undefined })}
+    />
+  );
+};
+
+// The other filters in a popover over the page, so opening them moves nothing; its button counts those in use.
+const More = (props: Props): ReactNode => {
+  const label = text('ui.tasks.more', { count: MORE.filter((filter) => props.search[filter] !== undefined).length });
+  return (
+    <Popover position="bottom-end" withArrow shadow="md" trapFocus width="min(26rem, 92vw)">
+      <Popover.Target>
+        <Button variant="default" style={{ alignSelf: 'end' }}>
+          {label}
+        </Button>
+      </Popover.Target>
+      <Popover.Dropdown role="dialog" aria-label={label}>
+        <SimpleGrid cols={2} spacing="sm">
+          {MORE.map((filter) => (
+            <Pick key={filter} filter={filter} {...props} />
+          ))}
+        </SimpleGrid>
+      </Popover.Dropdown>
+    </Popover>
+  );
+};
+
+// Clears every filter, but not the order. It stays in place without one, and keeps the focus as it clears the last.
+const Clear = ({ search, clear }: { search: TasksSearch; clear: (change: TasksSearch) => void }): ReactNode => {
+  const inUse = (['search', 'period', ...TASK_FILTERS] as const).filter((name) => search[name] !== undefined);
+  return (
+    <Button
+      variant="subtle"
+      style={{ alignSelf: 'end' }}
+      {...(inUse.length === 0 && { 'data-disabled': true })}
+      aria-disabled={inUse.length === 0}
+      onClick={() => clear(Object.fromEntries(inUse.map((name) => [name, undefined])))}
+    >
+      {text('ui.tasks.clear')}
+    </Button>
+  );
+};
+
+/** The filters and order of the tasks in a grid of fixed cells, then how many of all `tasks` are `shown`. */
+export const TaskFilters = ({ shown, ...props }: Props & { shown: number }): ReactNode => {
+  const { tasks, search, show } = props;
+  // The address follows the field, which keeps what is typed.
+  const [typed, setTyped] = useState(search.search ?? '');
+  return (
+    <>
+      <SimpleGrid cols={{ base: 2, md: 4 }} spacing="sm">
+        <TextInput
+          type="search"
+          label={text('ui.tasks.filter', { filter: 'search' })}
+          placeholder={text('ui.tasks.search')}
+          value={typed}
+          onChange={({ currentTarget: { value } }) => {
+            setTyped(value);
+            show({ search: value.trim() || undefined });
+          }}
+        />
+        {FRONT.map((filter) => (
+          <Pick key={filter} filter={filter} {...props} />
+        ))}
+        <Choice
+          name={text('ui.tasks.filter', { filter: 'period' })}
+          value={search.period ?? 'all'}
+          values={PERIOD_NAMES}
+          label={(period) => text('ui.tasks.period', { period })}
+          // All is the default, which the address leaves out.
+          choose={(period) => show({ period: period === 'all' ? undefined : period })}
+        />
+        <Choice
+          name={text('ui.tasks.filter', { filter: 'sort' })}
+          value={search.order ?? 'newest'}
+          values={ORDER_NAMES}
+          label={(sort) => text('ui.tasks.sort', { sort })}
+          choose={(order) => show({ order })}
+        />
+        <More {...props} />
+        <Clear
+          search={search}
+          clear={(change) => {
+            setTyped('');
+            show(change);
+          }}
+        />
+      </SimpleGrid>
+      <Text role="status" size="sm" c="dimmed">
+        {text('ui.tasks.shown', { shown, all: tasks.length })}
+      </Text>
+    </>
+  );
+};

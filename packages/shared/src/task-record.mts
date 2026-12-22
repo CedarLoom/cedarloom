@@ -3,7 +3,8 @@
 
 import type { Risk } from './ranks.mts';
 
-export type Outcome = 'merged' | 'closed' | 'failed' | 'question' | 'refused' | 'stopped' | 'timed out' | 'stalled' | 'capped' | 'limit' | 'taken';
+export const OUTCOMES = ['merged', 'closed', 'failed', 'question', 'refused', 'stopped', 'timed out', 'stalled', 'capped', 'limit', 'taken'] as const;
+export type Outcome = (typeof OUTCOMES)[number];
 export type Span = { start: string; end: string | null };
 // A wait's time: from its start to its end.
 export type Interval = { from: string; to: string };
@@ -55,10 +56,17 @@ export type Event = { at: string; repo: string; issue: number | null; pr: number
 // step: the flow's step it ran, else its kind; causedBy: for a job with a cause, the step whose output its tokens count against
 // (packages/watcher/src/tasks.mts).
 export type Job = { job: string; kind: Kind; start: string; end: string; outcome: Outcome | null; sessionProvider: string | null; agent: string | null; model: string | null; effort: string | null; version: string | null; inventory: string | null; flow: string | null; step: string; risk: Risk | null; causes: Cause[]; causedBy: string | null; reviews: Reviewed[]; tokens: StepTokens[] | null; calls: Calls | null; reason: Reason | null; waits: Record<WaitCause, number> | null; ownerWaits: Interval[]; roundGate: RoundGate | null };
+// Who wrote a task's issue, or its pull request where it has no issue: team, an account the trust rule trusts (precheck.mts trusts); bot, an
+// app or bot account, trusted or not; outside, anyone else, a deleted account too.
+export type AuthorGroup = 'team' | 'outside' | 'bot';
+// What the tracker says of a task's issue or pull request (packages/watcher/src/records/origin.mts): author null for a deleted account; risk:
+// the class its text or labels name; priority: its cl:p label without the cl:, as p1; each null without one.
+export type TaskOrigin = { title: string; author: string | null; authorGroup: AuthorGroup; risk: Risk | null; priority: string | null };
 // reverted: when a commit reverted the merge, within REVERT_DAYS of it; fixedAfter: when a later commit changed one of its files, within
-// FIX_DAYS of it; null for none. flow: the last flow its jobs ran in; risk: the highest class they ran at. bots: its review bot threads, none before they were recorded.
+// FIX_DAYS of it; null for none. flow: the last flow its jobs ran in; risk: the highest class they ran at, else its origin's. title, author, authorGroup and priority: its origin's (TaskOrigin), null until the
+// tracker is read. tracker: the outside tracker that holds its issue, null for the repository's own. bots: its review bot threads, none before they were recorded.
 export type Task = {
-  repo: string; issue: number | null; pr: number | null; flow: string | null; risk: Risk | null; outcome: Outcome | null; start: string; end: string | null; reverted: string | null; fixedAfter: string | null; bots: BotThread[];
+  repo: string; issue: number | null; pr: number | null; tracker: string | null; title: string | null; author: string | null; authorGroup: AuthorGroup | null; priority: string | null; flow: string | null; risk: Risk | null; outcome: Outcome | null; start: string; end: string | null; reverted: string | null; fixedAfter: string | null; bots: BotThread[];
   phases: { queued: Span | null; claimed: Span | null; build: Span | null; push: Span | null; ci: Ci[]; review: Review[]; fix: (Span & { kind: Kind })[]; owner: Span[]; merge: Span | null };
   counts: { ciRed: number; ciGreen: number; findings: Findings; followUps: number; conflicts: number; questions: number };
   jobs: Job[];

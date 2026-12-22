@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { ChartFrame } from './chart-frame.tsx';
 import { ChartLine } from './chart-line.tsx';
 import { ticks } from './chart-ticks.ts';
-import { Listing } from './listing.tsx';
+import { Listing, None } from './listing.tsx';
 import { text } from './message.ts';
 import { Section } from './section.tsx';
 import { numberText, percentText, tokensText } from './task-format.ts';
@@ -81,9 +81,10 @@ export const Trends = ({ weeks }: { weeks: Week[] }): ReactNode => (
       rows={weeks.map(({ week, score, green, tokens }) => [
         week,
         week,
-        numberText(score),
-        percentText(green),
-        tokensText(tokens),
+        // A week whose tasks a filter leaves out keeps its row's height.
+        score === null ? <None inherit /> : numberText(score),
+        green === null ? <None inherit /> : percentText(green),
+        tokens === null ? <None inherit /> : tokensText(tokens),
       ])}
     />
   </Section>

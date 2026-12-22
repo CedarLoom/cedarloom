@@ -391,6 +391,9 @@ export const withLogLines = async (page: Page, path: string): Promise<void> => {
   await viewWith(page, { ...dashboards, 'GET /api/logs': () => [200, logLines] }, path);
 };
 
+// The key numbers of a view.
+export const tilesOf = (panel: Locator) => panel.getByRole('list', { name: 'Key numbers' }).getByRole('listitem');
+
 export const boxOf = async (locator: Locator) => {
   const box = await locator.boundingBox();
   if (box === null) throw new Error('expected visible box');

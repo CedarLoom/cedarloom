@@ -339,6 +339,22 @@ export const jiraIssues = (run: Run = httpRunner()): IssueProvider => {
         }
       }),
 
+    origins: (repo, numbers) => {
+      const fields = ['summary', 'description', 'creator', 'labels'];
+      let found: JiraIssue[];
+      try { found = searchIssues(`key in (${numbers.map((n) => `"${escapeJql(issueKey(repo, n))}"`).join(', ')})`, fields, numbers.length); } catch (e) {
+        // Jira refuses a search that names a key it does not hold: each issue on its own then, without those.
+        if (!/HTTP 400/.test(String(e))) throw e;
+        found = numbers.flatMap((n) => {
+          try { return [getJson<JiraIssue>(`/issue/${encodeURIComponent(issueKey(repo, n))}?fields=${fields.join(',')}`)]; } catch (e) {
+            if (isNotFound(e)) return [];
+            throw e;
+          }
+        });
+      }
+      return new Map(found.map((i) => [parseKey(i.key)?.number ?? Number(i.id), { title: i.fields.summary ?? '', author: userLogin(i.fields.creator), association: 'NONE', bot: i.fields.creator?.accountType === 'app', labels: i.fields.labels ?? [], body: adfToMarkdown(i.fields.description) }]));
+    },
+
     id: (repo, n) => getJson<{ id: string }>(`/issue/${encodeURIComponent(issueKey(repo, n))}?fields=id`).id,
 
     lastComment: (repo, n) => {

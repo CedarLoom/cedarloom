@@ -1,7 +1,8 @@
-import { NO_WAITS, QUIET_COUNTS } from '@cedarloom/core/task-samples';
+import { NO_WAITS, QUIET_COUNTS, UNREAD } from '@cedarloom/core/task-samples';
 import { describe, expect, it } from 'vitest';
-import { filtered, outliersOf, scoreCosts, type Task, tasksTiles, typicalTimes } from './task-measures.ts';
+import { filtered, outliersOf, scoreCosts, type Task, tasksTiles, typicalTimes, weekly } from './task-measures.ts';
 import { timelineOf } from './task-timeline.ts';
+import { tasksSearch } from './view-search.ts';
 
 // A time `hours` after midnight of 1 December 2026.
 const at = (hours: number): string => new Date(Date.UTC(2026, 11, 1) + hours * 3_600_000).toISOString();
@@ -33,6 +34,7 @@ const task: Task = {
   score: 90,
   shares: { time: {}, tokens: null },
   waits: NO_WAITS,
+  ...UNREAD,
 };
 
 describe('task timeline', () => {
@@ -57,43 +59,48 @@ describe('task timeline', () => {
   });
 });
 
-describe('task status filter', () => {
-  const running = { ...task, repo: 'acme/running', outcome: null, end: null };
-  const tasks: Task[] = [
-    task,
-    { ...task, repo: 'acme/failed', outcome: 'failed' },
-    { ...task, repo: 'acme/stopped', outcome: 'stopped' },
-    { ...task, repo: 'acme/closed', outcome: 'closed' },
-    running,
-    { ...running, repo: 'acme/owner', phases: { ...task.phases, owner: [span(1, 2), { start: at(3), end: null }] } },
-    // The start order held the issue, and no worker claimed it yet.
-    {
-      ...running,
-      repo: 'acme/queued',
-      phases: {
-        ...task.phases,
-        queued: { start: at(0), end: null },
-        build: null,
-        push: null,
-        ci: [],
-        review: [],
-        fix: [],
-        owner: [],
-        merge: null,
-      },
-    },
-  ];
-  const listed = (status: Parameters<typeof filtered>[1]['status']): string[] =>
-    filtered(tasks, { model: '', status, period: 'all' }, 0).map(({ repo }) => repo);
+describe('task filters', () => {
+  const byRita: Task = {
+    ...task,
+    repo: 'acme/rita',
+    author: 'rita',
+    authorGroup: 'outside',
+    end: '2026-12-09T10:00:00.000Z',
+  };
+  const running: Task = { ...byRita, repo: 'acme/running', end: null };
+  const now = Date.parse('2026-12-10T00:00:00.000Z');
 
-  it('lists the tasks of each status, and all of them without one', () => {
-    expect(listed('queued')).toEqual(['acme/queued']);
-    expect(listed('running')).toEqual(['acme/running']);
-    expect(listed('owner')).toEqual(['acme/owner']);
-    expect(listed('merged')).toEqual(['acme/app']);
-    expect(listed('failed')).toEqual(['acme/failed']);
-    expect(listed('stopped')).toEqual(['acme/stopped']);
-    expect(listed('')).toHaveLength(7);
+  const listed = (picks: Parameters<typeof filtered>[1], period: Parameters<typeof filtered>[2]): string[] =>
+    filtered([task, byRita, running], picks, period, now).map(({ repo }) => repo);
+
+  it('combines the filters with the period, in which a running task counts', () => {
+    expect(listed({}, 'week')).toEqual(['acme/rita', 'acme/running']);
+    expect(listed({ 'created-by': 'outside' }, 'all')).toEqual(['acme/rita', 'acme/running']);
+    expect(listed({ 'created-by': 'unknown' }, 'all')).toEqual(['acme/app']);
+    expect(listed({ 'created-by': 'unknown' }, 'week')).toEqual([]);
+  });
+
+  it('keeps the row of a week whose tasks a filter leaves out, so the page under the trends does not move', () => {
+    expect(weekly([byRita, running], [task, byRita, running])).toEqual([
+      { week: '2026-11-30', score: null, green: null, tokens: null },
+      { week: '2026-12-07', score: 90, green: 0, tokens: null },
+    ]);
+  });
+
+  it('address: keeps each filter, a search of digits too, and drops an unknown period', () => {
+    const { search, period, ...rest } = tasksSearch({
+      search: 12,
+      'created-by': '@rita',
+      problem: 'reverted',
+      period: 'x',
+    });
+    expect([search, period, rest['created-by'], rest.problem, rest.flow]).toEqual([
+      '12',
+      undefined,
+      '@rita',
+      'reverted',
+      undefined,
+    ]);
   });
 });
 
@@ -162,6 +169,7 @@ const spent = (tokens: number): Task['jobs'] => [
     tokens: [{ model: 'm', account: null, input_tokens: tokens, output_tokens: 0, cache_creation_input_tokens: 0 }],
     calls: null,
     reason: null,
+    ownerWaits: [],
   },
 ];
 const ran = (outcome: string | null, score: number | null, ci: Task['phases']['ci'], jobs: Task['jobs']): Task => ({
@@ -187,7 +195,7 @@ describe('Tasks tiles', () => {
           'merged',
           70,
           [green],
-          [{ kind: 'build', agent: null, outcome: null, tokens: null, calls: null, reason: null }],
+          [{ kind: 'build', agent: null, outcome: null, tokens: null, calls: null, reason: null, ownerWaits: [] }],
         ),
       ]),
     ).toEqual({ count: 5, merged: 3, failed: 1, score: 75, green: 0.75, tokens: 200 });

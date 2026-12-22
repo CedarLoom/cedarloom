@@ -255,15 +255,15 @@ export const azureIssues = (run: Run = httpRunner()): IssueProvider => {
     return pick.name;
   };
 
-  const batchRead = (base: string, project: string, ids: number[], fields: string[]): AzureWorkItem[] => {
+  const batchRead = (base: string, project: string, ids: number[], fields: string[], errorPolicy?: 'Omit'): AzureWorkItem[] => {
     if (!ids.length) return [];
     const byId = new Map<number, AzureWorkItem>();
     for (let i = 0; i < ids.length; i += 200) {
       const chunk = ids.slice(i, i + 200);
-      const { data } = http.send<{ value: AzureWorkItem[] }>('POST', `${base}/${encodeURIComponent(project)}/_apis/wit/workitemsbatch?api-version=${API_VERSION}`, {
-        body: { ids: chunk, fields },
+      const { data } = http.send<{ value: (AzureWorkItem | null)[] }>('POST', `${base}/${encodeURIComponent(project)}/_apis/wit/workitemsbatch?api-version=${API_VERSION}`, {
+        body: { ids: chunk, fields, ...(errorPolicy ? { errorPolicy } : {}) },
       });
-      for (const wi of data.value) byId.set(wi.id, wi);
+      for (const wi of data.value) if (wi) byId.set(wi.id, wi);
     }
     return ids.flatMap((id) => { const found = byId.get(id); return found ? [found] : []; });
   };
@@ -615,6 +615,14 @@ export const azureIssues = (run: Run = httpRunner()): IssueProvider => {
           .map((e) => ({ label: e.label!, labelUpdatedAt: e.at, at: e.at, actor: e.actor }));
         return { labels: parseTags(wi.fields['System.Tags']), added };
       }),
+
+    origins: (repo, numbers) => {
+      const { base, project } = targetOf(repo);
+      return new Map(batchRead(base, project, numbers, ['System.Title', 'System.Description', 'System.CreatedBy', 'System.Tags'], 'Omit').map((wi) => {
+        const author = identityLogin(wi.fields['System.CreatedBy']);
+        return [wi.id, { title: wi.fields['System.Title'] ?? '', author, association: null, bot: /\[bot\]$/i.test(author ?? ''), labels: parseTags(wi.fields['System.Tags']), body: wi.fields['System.Description'] ?? '' }];
+      }));
+    },
 
     id: (repo, n) => {
       const { base, project } = targetOf(repo);
