@@ -15,7 +15,7 @@ const DOORS = {
 // Baseline: these files import from a folder above their own today. Each change that moves such an import removes its file here.
 const BASELINE = ['core/point-step.mts', 'core/registry.mts', 'extensions/run.mts', 'providers/agent/codex.mts', 'providers/session/run.mts', 'shared/account-usage.mts', 'shared/model-pick.mts'];
 // Baseline: these watcher files import from monitor, bench or skills today; the provider rule holds for them.
-const WATCHER_BASELINE = ['runs', 'starts'];
+const WATCHER_BASELINE = ['bench-suite', 'starts'];
 
 const restrict = (group: string[], message: string): DummyRuleMap => ({ 'no-restricted-imports': ['error', { patterns: [{ group, message: `${message} (docs/architecture.md).` }] }] });
 const doorGroup = (only: string[]) => ['**/providers/**', ...only.map((name) => `!**/providers/*/${name}.mts`)];

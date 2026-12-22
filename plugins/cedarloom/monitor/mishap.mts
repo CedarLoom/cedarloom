@@ -3,12 +3,12 @@
 //        | list [--json] | top <n> [--status <list>] | status <slug> <status> | --help
 import { randomUUID } from 'node:crypto';
 import { closeSync, constants, linkSync, mkdirSync, openSync, readFileSync, readdirSync, realpathSync, statSync, unlinkSync, writeFileSync, writeSync } from 'node:fs';
-import { homedir } from 'node:os';
-import { isAbsolute, join } from 'node:path';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { originRepo, Refused } from '../core/config.mts';
 import { withLock } from '../core/lock.mts';
+import { mishapFolder } from '../core/mishap-folder.mts';
 import { REPO_NAME } from '../core/registry.mts';
 import { stateFolder } from '../core/state.mts';
 import { holds, parsed, readLog } from '../shared/log.mts';
@@ -75,30 +75,6 @@ A mishap is never a reason to change rules, skills, settings, memory or code you
 
 The folder: "monitor": { "folder": "<absolute path>" } in \${XDG_CONFIG_HOME:-~/.config}/cedarloom/cedarloom.json, else \${XDG_STATE_HOME}/cedarloom/mishaps, where an unset XDG_STATE_HOME is the XDG default, the state folder under ~/.local.`;
 
-// An XDG base folder: the variable when it is an absolute path (the spec ignores a relative one), else the default under home.
-const xdg = (name: string, fallback: string) => {
-  const value = process.env[name];
-  return value && isAbsolute(value) ? value : join(homedir(), fallback);
-};
-
-// monitor.folder of the user config when it sets one, else the default; other keys of the config are not read. The watcher's weekly
-// analysis reads the cause files there.
-export function folder() {
-  const config = join(xdg('XDG_CONFIG_HOME', '.config'), 'cedarloom', 'cedarloom.json');
-  let text: string | undefined;
-  try { text = readFileSync(config, 'utf8'); } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
-  let set: unknown;
-  if (text !== undefined) {
-    let monitor: unknown;
-    try { monitor = (JSON.parse(text) as { monitor?: unknown } | null)?.monitor; } catch { throw new Refused(`${config}: is not valid JSON`); }
-    if (monitor !== undefined && (monitor === null || typeof monitor !== 'object')) throw new Refused(`${config}: monitor must be an object`);
-    set = monitor !== undefined && 'folder' in monitor ? monitor.folder : undefined;
-  }
-  if (set === undefined) return join(stateFolder(), 'mishaps');
-  if (typeof set !== 'string' || !isAbsolute(set)) throw new Refused(`${config}: monitor.folder must be an absolute path`);
-  return set;
-}
-
 // The day in UTC, as list --json counts the days between a Seen date and a status date.
 const today = () => new Date().toISOString().slice(0, 10);
 
@@ -136,7 +112,7 @@ function locked<T>(file: string, fn: () => T): T {
 // Writes entry as seen on date: a new file for a new slug, else one more Seen line; returns what it did with the file's path. once
 // skips a Seen line the file already holds, so a detect run that failed before it moved its mark records nothing twice on the next.
 function write({ slug, kind, cost, who, text, idea, repo }: Entry, date: string, once = false) {
-  const dir = folder();
+  const dir = mishapFolder();
   const file = join(dir, `${slug}.md`);
   const seen = `- ${date}${repo ? ` [${repo}]` : ''} ${who}: ${cost}\n`;
   if (Buffer.byteLength(seen) > MAX_SEEN) throw new Refused(`the Seen line would be over ${MAX_SEEN} bytes: shorten --cost or --who`);
@@ -302,7 +278,7 @@ function top(args: string[]) {
   if (positionals.length !== 1 || !/^[1-9]\d*$/.test(n)) throw new Refused('top takes the number of causes, for example top 5 --status new,proposed');
   const wanted = values.status?.split(',');
   if (wanted?.some((s) => !STATUSES.includes(s))) throw new Refused(`--status takes statuses joined by commas, of: ${STATUSES.join(', ')}`);
-  const dir = folder();
+  const dir = mishapFolder();
   print(dir, causesIn(dir).filter((c) => !wanted || wanted.includes(c.status)).slice(0, Number(n)));
 }
 
@@ -315,7 +291,7 @@ function status(args: string[]) {
   if (positionals.length !== 2) throw new Refused('status takes a slug and a status, for example status flaky-test accepted');
   if (!SLUG.test(slug) || slug === 'readme') throw new Refused(`no cause ${slug}: a slug is lowercase words and hyphens`);
   if (!DECISIONS.includes(to)) throw new Refused(`the status is one of: ${DECISIONS.join(', ')}`);
-  const dir = folder();
+  const dir = mishapFolder();
   const file = join(dir, `${slug}.md`);
   try { statSync(file); } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') throw new Refused(`no cause ${slug} in ${dir}`);
@@ -335,7 +311,7 @@ function status(args: string[]) {
 
 function list(args: string[]) {
   const { values } = parseArgs({ args, options: { json: { type: 'boolean' } } });
-  const dir = folder();
+  const dir = mishapFolder();
   const causes = causesIn(dir);
   if (!values.json) return print(dir, causes);
   // Days count in UTC from a YYYY-MM-DD date; a date that is no real day, such as 2026-02-30, counts as none.
