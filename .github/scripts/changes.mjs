@@ -7,7 +7,7 @@
 //   schedule      every job but macos, on unchanged code
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join, posix, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { importGraph } from './e2e-affected.mjs';
 import { isMain } from './main.mjs';
@@ -28,10 +28,9 @@ export const AREAS = {
   app: ['app/', 'cli/contract/', 'package.json', 'pnpm-workspace.yaml', 'pnpm-lock.yaml', '.github/tools/', '.github/dependency-review-config.json', '.github/scripts/check.mjs'],
 };
 
-// The live srt tests and what they import, statically or by import(), through the plugin's own files: a file they reach only as a
+// The live srt tests and what they import, statically or by import(), through the packages and the plugin's own files: a file they reach only as a
 // spawned program or a hook of the Claude Code they start is missed here, and the merge queue, which always runs srt-linux, holds it.
-// The packages, which they import by name, count whole.
-const SRT_TESTS = ['plugins/cedarloom/test/sandbox.test.mjs', 'plugins/cedarloom/test/proxy.test.mjs'];
+const SRT_TESTS = ['packages/providers/test/sandbox.test.mts', 'packages/providers/test/proxy.test.mts'];
 function reach(graph, from) {
   const seen = new Set();
   const walk = (f) => {
@@ -52,9 +51,11 @@ function git(...args) {
 
 let srt;
 function srtFiles() {
-  const files = () => git('ls-files', '-z', '--', 'plugins/cedarloom').filter((f) => /\.m[jt]s$/.test(f));
   if (srt) return srt;
-  const graph = importGraph(files(), (f) => readFileSync(join(root, f), 'utf8'));
+  const files = git('ls-files', '-z', '--', 'packages', 'plugins/cedarloom').filter((f) => f.endsWith('.mts'));
+  // The graph reads relative imports, so a package's name becomes the path from the file.
+  const byPath = (f) => (_, name, module) => posix.relative(posix.dirname(f), `packages/${name}/src/${module}.mts`);
+  const graph = importGraph(files, (f) => readFileSync(join(root, f), 'utf8').replace(/@cedarloom\/([\w-]+)\/([\w/-]+)/g, byPath(f)));
   for (const t of SRT_TESTS) if (!graph.has(t)) throw new Error(`${t} is gone: name the live srt tests in SRT_TESTS`);
   return (srt = reach(graph, SRT_TESTS));
 }
@@ -63,19 +64,19 @@ function srtFiles() {
 const JOBS = {
   app: () => [...AREAS.app, '.github/actions/app-setup/', '.github/actions/playwright-browser/', ...SELF],
   cli: () => [...AREAS.cli, ...INSTALL, '.github/scripts/check.mjs', ...SELF],
-  srt: () => [...srtFiles(), 'packages/', ...TEST_ENV, ...INSTALL, '.github/srt/', '.github/claude-code/', ...SELF],
+  srt: () => [...srtFiles(), ...TEST_ENV, ...INSTALL, '.github/srt/', '.github/claude-code/', ...SELF],
   // The dev container and container sandbox engine tests and the code they build, start and clean up.
   devcontainer: () => [
-    ...['sandbox/devcontainer.mts', 'sandbox/container.mts', 'sandbox/contract.mts', 'sandbox/registry.mts', 'sandbox/srt.mts', 'session/plain.mts', 'session/worker-env.mts', 'session/containers.mts', 'session/process.mts', 'session/worker-files.mts'].map((f) => `plugins/cedarloom/providers/${f}`),
-    ...['test/devcontainer-engine.test.mjs', 'test/container-engine.test.mjs', 'test/git-repo.mjs', 'core/git.mts', 'core/lock.mts'].map((f) => `plugins/cedarloom/${f}`),
+    ...['sandbox/devcontainer.mts', 'sandbox/container.mts', 'sandbox/registry.mts', 'sandbox/srt.mts', 'session/plain.mts', 'session/worker-env.mts', 'session/containers.mts', 'session/process.mts', 'session/worker-files.mts'].map((f) => `packages/providers/src/${f}`),
+    'packages/contracts/src/sandbox.mts', 'packages/providers/test/devcontainer-engine.test.mts', 'packages/providers/test/container-engine.test.mts', 'packages/shared/test/git-repo.mts', 'packages/shared/src/git.mts', 'packages/shared/src/lock.mts',
     '.github/scripts/agent-files.mjs', ...INSTALL, ...SELF,
   ],
   // The plugin tests on macOS: the job itself, and the tests that only a Mac runs in full.
-  macos: () => ['.github/workflows/ci.yml', 'plugins/cedarloom/test/sandbox.test.mjs', 'plugins/cedarloom/test/watcher-merge.test.mjs'],
+  macos: () => ['.github/workflows/ci.yml', 'packages/providers/test/sandbox.test.mts', 'packages/watcher/test/watcher-merge.test.mts'],
   // What the site in site/ renders: its own sources, the pages it publishes from the repository, the skill front matter of the
-  // Skills page (skills-doc.mjs reads plugins/) and the app screenshots the app pages bundle.
+  // Skills page (skills-doc.mjs reads plugins/), the config schema of the Settings page and the app screenshots the app pages bundle.
   site: () => [
-    'site/', 'README.md', 'SECURITY.md', 'docs/', 'cli/README.md', 'app/docs/screenshots/', 'plugins/', '.claude-plugin/', 'LICENSE', 'LICENSES/', 'REUSE.toml',
+    'site/', 'README.md', 'SECURITY.md', 'docs/', 'cli/README.md', 'app/docs/screenshots/', 'plugins/', 'packages/config/src/cedarloom.schema.json', 'packages/shared/src/front-matter.mts', '.claude-plugin/', 'LICENSE', 'LICENSES/', 'REUSE.toml',
     '.github/scripts/skills-doc.mjs', '.github/scripts/main.mjs', '.github/workflows/pages.yml', ...INSTALL, ...SELF,
   ],
 };

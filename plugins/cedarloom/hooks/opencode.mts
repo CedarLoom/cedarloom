@@ -29,10 +29,10 @@ const plugin: Plugin = JSON.parse(readFileSync(new URL('opencode/plugin.json', r
 const warn = (line: string) => process.stderr.write(`${line}\n`);
 
 // A hook script's run with input in folder: its stdout parsed, its stderr passed on; a failure rejects. OpenCode runs plugins in its
-// own process, so the scripts run under the node of PATH, as on the other agents, and without blocking that process. core/git.mts
+// own process, so the scripts run under the node of PATH, as on the other agents, and without blocking that process. packages/shared/src/git.mts
 // loads here, not at the top, so a module that fails to load fails the script's run, which refuses a guarded call, not the plugin.
 async function runScript([script, ...args]: Script['args'], input: object, folder: string): Promise<Output> {
-  const { program } = await import('../core/git.mts');
+  const { program } = await import('@cedarloom/shared/git');
   return new Promise((resolve, reject) => {
     const node = program('node');
     if (!node) return reject(new Error('no node on PATH'));
@@ -68,7 +68,7 @@ const live = (script: Script) => script.args[0] === 'hooks/ask/ask.mts';
 // What that script's answer comes from: the end of the machine-wide away while it lasts, who set it, today (an end on another day is
 // said with its date) and the config files, which hold the mode and the feature.
 async function awayState(folder: string): Promise<string> {
-  const [{ claudeData, machineEnd, machineText }, { userFolder }] = await Promise.all([import('./ask/window-file.mts'), import('../core/state.mts')]);
+  const [{ claudeData, machineEnd, machineText }, { userFolder }] = await Promise.all([import('./ask/window-file.mts'), import('@cedarloom/shared/state')]);
   const env = { ...process.env, CLAUDE_PLUGIN_DATA: claudeData(process.env) };
   const now = Date.now();
   const configs = [userFolder(), folder].map((dir) => statSync(join(dir, 'cedarloom.json'), { throwIfNoEntry: false })?.mtimeMs);
@@ -81,8 +81,8 @@ export default {
     const folder = ctx.location.directory;
     // Loaded here so that a module that fails to load costs the portable skills, not the guard's hook. external-skills.mts loads the
     // yaml package: a plugin folder without its packages loses the portable skills alone.
-    const skills = await import('../core/skills.mts').catch((error: Error) => { warn(`cedarloom: the skills could not load (${error.message.split('\n')[0]}); portable skills were not registered.`); });
-    const external = skills && await import('../core/external-skills.mts').then((m) => m.loadExternalSkills(), (e: Error) => ({ root: null, skills: [], error: e.message.split('\n')[0] }));
+    const skills = await import('@cedarloom/shared/skills').catch((error: Error) => { warn(`cedarloom: the skills could not load (${error.message.split('\n')[0]}); portable skills were not registered.`); });
+    const external = skills && await import('@cedarloom/shared/external-skills').then((m) => m.loadExternalSkills(), (e: Error) => ({ root: null, skills: [], error: e.message.split('\n')[0] }));
     await ctx.skill.transform((editor) => {
       const added = new Set<string>();
       for (const { name, description, autoinvoke } of plugin.skills) {

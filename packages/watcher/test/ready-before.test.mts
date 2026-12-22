@@ -1,0 +1,144 @@
+import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { installSessionProvider } from '../../shared/test/ext-provider.mts';
+import { gitAt, initRepo } from '../../shared/test/git-repo.mts';
+import { SPEC } from '../../shared/test/spec.mts';
+
+// One state folder per test file: the watcher reads XDG_STATE_HOME once, on import.
+const root = mkdtempSync(join(tmpdir(), 'ready-before-'));
+process.env.XDG_STATE_HOME = join(root, 'state');
+const dir = join(root, 'state', 'cedarloom', 'watcher');
+mkdirSync(dir, { recursive: true });
+Object.assign(process.env, { HOME: join(root, 'no-home'), XDG_DATA_HOME: join(root, 'data') });
+
+// o/a, a clone whose origin names it, with ready issue #2, which me marked ready with admin access; no pull request, alert or blocker.
+// Issue #3 has cl:shape, added by the login in shape-by (me, an admin, or reader, who may only read). gh logs each call to gh.log.
+const clone = join(root, 'a');
+mkdirSync(clone);
+initRepo(clone)('remote', 'add', 'origin', 'https://github.com/o/a.git');
+const provider = installSessionProvider(`const args = process.argv.slice(2);
+if (args[0] === 'capabilities') { console.log(JSON.stringify({ permissionMode: true, plugins: true, worktreesBesideClone: true, terminalCommand: false, needsYou: false, limit: true, link: true, account: false, worktree: true })); process.exit(0); }
+console.log(JSON.stringify(args[0] === 'start' ? { job: 'job-' + args[args.indexOf('--branch') + 1].split('-').pop() } : args[0] === 'status' ? { job: args[1], status: 'running', result: null } : { job: args[1], stopped: true }));
+`);
+const bin = join(root, 'bin');
+mkdirSync(bin);
+const head = '{"target":{"oid":"' + 'd'.repeat(40) + '","statusCheckRollup":{"state":"SUCCESS"},"history":{"nodes":[{"oid":"' + 'd'.repeat(40) + '","author":{"email":"me@example.com"}}]}}}';
+const calls = join(root, 'gh.log');
+const shapeBy = join(root, 'shape-by');
+writeFileSync(join(bin, 'gh'), `#!/bin/sh
+cat > /dev/null
+echo "$*" >> '${calls}'
+case "$*" in
+  "api user --jq .login") echo me ;;
+  *"r0: repository"*) echo '{"data":{"r0":{"defaultBranchRef":${head}}}}' ;;
+  *"files(first: 100)"*) echo '{"data":{"repository":{}}}' ;;
+  *defaultBranchRef*) echo '{"data":{"repository":{"defaultBranchRef":{"name":"main",${head.slice(1, -1)}},"f0":null,"f1":null,"f2":null,"f3":null}}}' ;;
+  "issue list -R o/a --label cl:shape "*) echo '[{"number":3,"title":"Issue 3","labels":[{"name":"cl:shape"}],"createdAt":"2026-11-01T00:00:00Z","updatedAt":"2026-12-09T00:00:00Z","body":"Shape 3"}]' ;;
+  "issue list -R o/a"*) printf '%s\\n' '[{"number":2,"title":"Issue 2","labels":[],"createdAt":"2026-11-01T00:00:00Z","updatedAt":"2026-12-09T00:00:00Z","body":${JSON.stringify(SPEC)}}]' ;;
+  *collaborators/me/permission*) echo '{"permission":"admin"}' ;;
+  *collaborators/reader/permission*) echo '{"permission":"read"}' ;;
+  *issues/3/timeline*) read -r by < '${shapeBy}'; echo '{"event":"labeled","label":"cl:shape","actor":"'"$by"'","at":"2026-12-01T00:00:00Z"}' ;;
+  *timeline*) echo '{"event":"labeled","label":"cl:ready-for-agent","actor":"me","at":"2026-12-01T00:00:00Z"}' ;;
+  *--slurp*) echo '[[]]' ;;
+  *matching-refs*) echo '[]' ;;
+  *"/comments --jq"* | *"/comments --paginate"* | */dependencies/*) ;;
+  "api repos/o/a/issues/3 "*) echo '{"number":3,"title":"Issue 3","state":"OPEN","labels":[{"name":"cl:shape"}],"repo":"o/a","pullRequest":false,"author":"me","association":"OWNER","body":"Shape 3","at":"2026-12-01T00:00:00Z","url":"https://github.com/o/a/issues/3"}' ;;
+  "api repos/o/a/issues/2 "*) echo '{"number":2,"title":"Issue 2","state":"OPEN","labels":[{"name":"cl:ready-for-agent"}],"repo":"o/a","pullRequest":false,"author":"me","association":"OWNER","body":"Body 2","at":"2026-12-01T00:00:00Z","url":"https://github.com/o/a/issues/2"}' ;;
+  "pr list"*) echo '[]' ;;
+  *) ;;
+esac
+`, { mode: 0o755 });
+// A ready.before step on PATH: it writes its stdin to <name>.json and prints verdict, or exits 1 where verdict is empty.
+const step = (name, verdict) => writeFileSync(join(bin, name), `#!/bin/sh\ncat > '${join(root, `${name}.json`)}'\n${verdict ? `printf '%s\\n' '${verdict}'` : 'exit 1'}\n`, { mode: 0o755 });
+process.env.PATH = `${bin}:${process.env.PATH}`;
+const configWith = (steps) => writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, session: provider, sandbox: 'none', watch: { repos: { 'o/a': { path: clone } } }, flow: { triggers: { build: { enabled: true } }, points: { ready: { before: steps } } } }));
+mkdirSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom'), { recursive: true });
+
+const { cycle } = await import('../src/cedarloom.mts');
+const { logAt } = await import('../src/common.mts');
+const { openFlowRuns, stopFlowRun } = await import('../src/flow-runner.mts');
+const { gitProgram } = await import('@cedarloom/shared/git');
+const memory = () => ({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Map(), machine: { incident: null } });
+// The log lines of one cycle with no job running, and the issues it started a flow run for.
+const run = () => {
+  writeFileSync(join(dir, 'jobs.json'), '[]');
+  const lines = [];
+  const log = console.log;
+  console.log = (line) => lines.push(String(line).replace(/^\S+ \w+ /, ''));
+  logAt('info');
+  try { cycle(memory()); } finally { console.log = log; }
+  return { lines, started: lines.flatMap((l) => /^o\/a#(\d+): flow run \S+ of \S+ (?:started on|continues) /.exec(l)?.[1] ?? []).map(Number) };
+};
+const held = () => JSON.parse(readFileSync(join(dir, 'order.json'), 'utf8')).map((s) => s.held);
+
+// Runs fn while the clone's origin, an SSH alias that names o/a, reaches a repository of one commit here through a fake ssh.
+const origin = join(root, 'a-origin');
+mkdirSync(origin);
+initRepo(origin);
+writeFileSync(join(bin, 'fake-ssh'), `#!/bin/sh\nexec '${gitProgram()}' upload-pack '${origin}'\n`, { mode: 0o755 });
+const withOrigin = (fn) => {
+  Object.assign(process.env, { GIT_SSH_COMMAND: join(bin, 'fake-ssh'), GIT_SSH_VARIANT: 'simple' });
+  gitAt(clone)('remote', 'set-url', 'origin', 'ghalias:o/a.git');
+  try { fn(); } finally {
+    delete process.env.GIT_SSH_COMMAND;
+    delete process.env.GIT_SSH_VARIANT;
+    gitAt(clone)('remote', 'set-url', 'origin', 'https://github.com/o/a.git');
+  }
+};
+
+test('ready before: a step that does not pass holds the start, with its reason in the log and order.json, and gets the issue as JSON', () => {
+  step('freeze', '{"pass":false,"text":"release freeze\\nuntil Monday"}');
+  configWith([{ run: ['freeze', '--strict'] }]);
+  const { lines, started } = run();
+  assert.deepEqual(started, []);
+  assert.ok(lines.includes('o/a#2: not started: ready.before run freeze --strict (user): release freeze until Monday'), lines.join('\n'));
+  assert.deepEqual(held(), ['not started: ready.before run freeze --strict (user): release freeze until Monday']);
+  assert.deepEqual(JSON.parse(readFileSync(join(root, 'freeze.json'), 'utf8')), { point: 'ready.before', repo: 'o/a', issue: 2, title: 'Issue 2', labels: ['cl:ready-for-agent'], risk: 'elevated', branch: 'feat/2-issue-2' });
+});
+
+test('ready before: a step that fails closed holds the start, and steps that pass let its flow run start', () => {
+  step('crash', '');
+  step('ok', '{"pass":true}');
+  configWith([{ run: ['ok'] }, { run: ['crash'] }]);
+  assert.deepEqual(run().started, []);
+  assert.deepEqual(held(), ['not started: ready.before run crash (user): no verdict: exit 1']);
+  configWith([{ run: ['ok'] }]);
+  withOrigin(() => assert.deepEqual(run().started, [2]));
+  const runs = openFlowRuns().filter((r) => r.issue === 2);
+  assert.deepEqual(runs.map((r) => r.template), ['builtin/plain']);
+  stopFlowRun(runs[0].runId);
+});
+
+test('ready issue flow start, two-phase intake: a ready issue starts a flow run of the template flow.select picks by its risk, labels and repository, on its branch', () => withOrigin(() => {
+  writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, session: provider, sandbox: 'none', watch: { repos: { 'o/a': { path: clone } } }, flow: { triggers: { build: { enabled: true } }, select: [{ when: { risk: ['elevated'], repo: ['o/a'], labels: [' CL:Ready-For-Agent'] }, template: 'builtin/build' }] } }));
+  assert.deepEqual(run().started, [2]);
+  assert.deepEqual(openFlowRuns().filter((r) => r.issue === 2).map((r) => [r.repo, r.issue, r.template, r.risk, r.branch]), [['o/a', 2, 'builtin/build', 'elevated', 'feat/2-issue-2']]);
+}));
+
+test('shape trigger: an issue a writer labelled cl:shape starts one builtin/shape flow run while shape is on, and gets cl:session for cl:shape; off, or labelled by a reader, it starts none', () => withOrigin(() => {
+  const shapeRuns = () => openFlowRuns().filter((r) => r.issue === 3).map((r) => [r.repo, r.issue, r.template, r.branch]);
+  const configShape = (shape) => writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, session: provider, sandbox: 'none', watch: { repos: { 'o/a': { path: clone } } }, flow: { triggers: { shape } } }));
+  writeFileSync(shapeBy, 'me\n');
+  configShape({ enabled: false });
+  writeFileSync(calls, '');
+  run();
+  assert.deepEqual(shapeRuns(), []);
+  assert.ok(!readFileSync(calls, 'utf8').includes('--label cl:shape'));
+
+  configShape({ enabled: true });
+  writeFileSync(shapeBy, 'reader\n');
+  const { lines } = run();
+  assert.deepEqual(shapeRuns(), []);
+  assert.ok(lines.includes('o/a#3: no shape run: reader added cl:shape without write access'), lines.join('\n'));
+
+  writeFileSync(shapeBy, 'me\n');
+  writeFileSync(calls, '');
+  run();
+  assert.deepEqual(shapeRuns(), [['o/a', 3, 'builtin/shape', 'shape/3']]);
+  const gh = readFileSync(calls, 'utf8').split('\n');
+  assert.ok(gh.includes('api -X POST repos/o/a/issues/3/labels -f labels[]=cl:session'), gh.join('\n'));
+  assert.ok(gh.includes('api -X DELETE repos/o/a/issues/3/labels/cl%3Ashape'), gh.join('\n'));
+}));

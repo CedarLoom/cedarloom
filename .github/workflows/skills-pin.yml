@@ -1,6 +1,6 @@
 name: Skills pin
 
-# Moves the skills pin of plugins/cedarloom/core/skills-version.json when CedarLoom/skills released outside it: it commits the files
+# Moves the skills pin of plugins/cedarloom/skills-version.json when CedarLoom/skills released outside it: it commits the files
 # `node .github/scripts/skills-pin.mjs plan` writes to the branch skills-pin/<version> and opens one pull request, which runs the
 # whole CI against that release and merges itself when green (skills-pin-auto-merge.yml). The release App token makes CI run on
 # the commit, as LandinHaus/workflows sync-template-pins.yml does: GITHUB_TOKEN pushes start no workflow.

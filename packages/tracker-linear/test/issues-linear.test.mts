@@ -1,0 +1,309 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { hosted } from '@cedarloom/providers/registry';
+import { status } from '@cedarloom/contracts/names';
+import { assertSafeUrl, parseSearch } from '@cedarloom/providers/tracker/http';
+import { linearIssues } from '../src/issues.mts';
+
+const FIXTURES = fileURLToPath(new URL('./fixtures/linear', import.meta.url));
+const load = (name) => {
+  const f = JSON.parse(readFileSync(join(FIXTURES, `${name}.json`), 'utf8'));
+  return JSON.stringify({ status: f.status, headers: f.headers ?? {}, body: JSON.stringify(f.body) });
+};
+
+const replay = (steps) => {
+  const calls = [];
+  let i = 0;
+  const run = (args, input) => {
+    const parsed = input ? JSON.parse(input) : {};
+    calls.push({ method: args[0], url: args[1], headers: parsed.headers ?? {}, body: parsed.body ? JSON.parse(parsed.body) : undefined });
+    const next = steps[i++];
+    assert.ok(next, `unexpected call #${i}: ${args.join(' ')}`);
+    return typeof next === 'string' && !next.startsWith('{') ? load(next) : next;
+  };
+  return { run, calls };
+};
+
+test('linear registry: registered experimental and guarded, constructed through hosted', () => {
+  const { experimental, guarded } = status('issues', 'linear');
+  assert.deepEqual({ experimental, guarded }, { experimental: true, guarded: true });
+  const { run } = replay(['id']);
+  const p = hosted({ repository: 'github', issues: 'linear' }, { issues: run }).issues;
+  assert.equal(p.id('ENG', 42), '1a2b3c4d-5e6f-7a8b-9c0d-1e2f3a4b5c6d');
+});
+
+test('linear reads: list, updatedSince, view, read, closing, issue, labelled, id, lastComment', () => {
+  const prevHost = process.env.LINEAR_HOST;
+  delete process.env.LINEAR_HOST;
+  try {
+    const { run, calls } = replay(['list']);
+    const listed = linearIssues(run).list('ENG', { state: 'open', label: 'cl:ready', search: 'in:title "OAuth" author:@me', limit: 10 });
+    assert.equal(calls[0].url, 'https://api.linear.app/graphql');
+    assert.deepEqual(calls[0].body.variables.filter, {
+      team: { key: { eq: 'ENG' } },
+      state: { type: { nin: ['completed', 'canceled'] } },
+      labels: { some: { name: { eqIgnoreCase: 'cl:ready' } } },
+      title: { containsIgnoreCase: 'OAuth' },
+      creator: { isMe: { eq: true } },
+    });
+    assert.equal(listed.length, 2);
+    assert.deepEqual(listed[0], {
+      number: 42,
+      title: 'Fix OAuth token expiration bug',
+      state: 'OPEN',
+      body: 'Users are logged out randomly after token expiration.',
+      url: 'https://linear.app/acme/issue/ENG-42/fix-oauth-token-expiration-bug',
+      labels: [{ name: 'cl:ready' }, { name: 'bug' }],
+      createdAt: '2026-12-10T10:00:00.000Z',
+      updatedAt: '2026-12-11T12:00:00.000Z',
+      closedAt: null,
+    });
+    assert.equal(listed[1].state, 'CLOSED');
+    assert.equal(listed[1].closedAt, '2026-12-10T09:00:00.000Z');
+  } finally {
+    if (prevHost === undefined) delete process.env.LINEAR_HOST;
+    else process.env.LINEAR_HOST = prevHost;
+  }
+  {
+    const { run } = replay(['updated-since']);
+    assert.deepEqual(linearIssues(run).updatedSince('ENG', '2026-12-10T00:00:00.000Z', 20), [
+      { number: 42, url: 'https://linear.app/acme/issue/ENG-42', title: 'Fix OAuth token expiration bug', user: { login: 'jane@acme.example' }, labels: ['cl:ready'], createdAt: '2026-12-10T08:00:00.000Z', pullRequest: false },
+    ]);
+  }
+  {
+    const { run } = replay(['view']);
+    assert.deepEqual(linearIssues(run).view('ENG', 42), {
+      state: 'CLOSED',
+      stateReason: 'COMPLETED',
+      title: 'Fix OAuth token expiration bug',
+      body: 'Users are logged out randomly after token expiration.',
+      labels: [{ name: 'bug' }],
+      milestone: 'v1.2',
+      createdAt: '2026-12-10T10:00:00.000Z',
+      updatedAt: '2026-12-11T12:00:00.000Z',
+    });
+  }
+  {
+    const { run } = replay(['read']);
+    assert.deepEqual(linearIssues(run).read('ENG', 42), {
+      author: 'jane@acme.example',
+      association: 'OWNER',
+      editors: [],
+      body: 'Users are logged out randomly.',
+      at: '2026-12-10T10:00:00.000Z',
+      url: 'https://linear.app/acme/issue/ENG-42/fix-oauth-token-expiration-bug',
+      number: 42,
+      title: 'Fix OAuth token expiration bug',
+      state: 'OPEN',
+      labels: [{ name: 'cl:ready' }],
+      repo: 'ENG',
+      pullRequest: false,
+    });
+  }
+  {
+    const { run } = replay(['closing', 'not-found']);
+    const p = linearIssues(run);
+    assert.deepEqual(p.closing('ENG', 42), {
+      state: 'OPEN',
+      labels: ['cl:ready'],
+      closedBy: [
+        { number: 101, state: 'OPEN', headRefName: 'fix/oauth', headRefOid: 'abc1234', isCrossRepository: false },
+        { number: 99, state: 'CLOSED', headRefName: 'old/oauth', headRefOid: 'def5678', isCrossRepository: true },
+      ],
+    });
+    assert.equal(p.closing('ENG', 999), null);
+  }
+  {
+    const { run } = replay(['closing', 'not-found']);
+    const p = linearIssues(run);
+    assert.deepEqual(p.issue('ENG', 42), {
+      state: 'OPEN',
+      title: 'Fix OAuth token expiration bug',
+      body: 'Users are logged out randomly.',
+      createdAt: '2026-12-10T10:00:00.000Z',
+      updatedAt: '2026-12-11T12:00:00.000Z',
+      labels: ['cl:ready'],
+      closedBy: [{ state: 'OPEN', isCrossRepository: false }],
+    });
+    assert.equal(p.issue('ENG', 999), null);
+  }
+  {
+    const { run } = replay(['labelled']);
+    assert.deepEqual(linearIssues(run).labelled([{ repo: 'ENG', number: 42 }, { repo: 'ENG', number: 999 }]), [
+      {
+        labels: ['cl:ready'],
+        added: [{ label: 'cl:ready', labelUpdatedAt: '2026-12-01T00:00:00.000Z', at: '2026-12-10T11:00:00.000Z', actor: 'jane@acme.example' }],
+      },
+      null,
+    ]);
+  }
+  {
+    const { run } = replay(['last-comment']);
+    assert.equal(linearIssues(run).lastComment('ENG', 42), 'Root cause identified in the auth module.');
+  }
+});
+
+test('linear writes: create, edit, close, reopen, labels, comments, history and blockers', () => {
+  {
+    const { run, calls } = replay(['team', 'create-label', 'create']);
+    const url = linearIssues(run).create('ENG', 'Fix authentication bug', ['bug', 'security'], 'Body');
+    assert.equal(url, 'https://linear.app/acme/issue/ENG-43/fix-authentication-bug');
+    assert.deepEqual(calls[2].body.variables.input.labelIds, ['lbl-bug', 'lbl-sec']);
+  }
+  {
+    const { run, calls } = replay(['team', 'team', 'milestones', 'edit']);
+    linearIssues(run).edit('ENG', 42, { title: 'Updated', body: 'New body', addLabels: ['bug'], removeLabels: ['cl:ready'], milestone: 'v1.2' });
+    assert.deepEqual(calls[3].body.variables, {
+      id: 'ENG-42',
+      input: { title: 'Updated', description: 'New body', addedLabelIds: ['lbl-bug'], removedLabelIds: ['lbl-ready'], projectMilestoneId: 'ms-1' },
+    });
+  }
+  {
+    const { run, calls } = replay(['comment', 'add-blocker', 'team', 'edit', 'team', 'edit']);
+    const p = linearIssues(run);
+    assert.equal(p.canCloseAsDuplicate(), true);
+    p.close('ENG', 42, { duplicateOf: 10, comment: 'Duplicate of ENG-10' });
+    assert.deepEqual(calls[1].body.variables.input, { issueId: 'ENG-42', relatedIssueId: 'ENG-10', type: 'duplicate' });
+    assert.deepEqual(calls[3].body.variables.input, { stateId: 'st-dup' });
+    p.close('ENG', 42, { reason: 'not planned' });
+    assert.deepEqual(calls[5].body.variables.input, { stateId: 'st-canceled' });
+  }
+  {
+    const { run, calls } = replay(['team', 'edit']);
+    linearIssues(run).reopen('ENG', 42);
+    assert.deepEqual(calls[1].body.variables.input, { stateId: 'st-todo' });
+  }
+  {
+    const { run, calls } = replay(['team', 'add-label', 'issue-labels', 'remove-label', 'issue-labels']);
+    const p = linearIssues(run);
+    p.addLabel('ENG', 42, 'cl:ready');
+    assert.deepEqual(calls[1].body.variables, { id: 'ENG-42', labelId: 'lbl-ready' });
+    p.removeLabel('ENG', 42, 'cl:ready');
+    assert.deepEqual(calls[3].body.variables, { id: '1a2b3c4d-5e6f-7a8b-9c0d-1e2f3a4b5c6d', labelId: 'lbl-ready' });
+    assert.throws(() => p.removeLabel('ENG', 42, 'absent'), /HTTP 404/);
+  }
+  {
+    const { run, calls } = replay(['team', 'create-label', 'team', 'update-label']);
+    const p = linearIssues(run);
+    p.createLabel('ENG', { name: 'security', description: 'Security issues', color: 'ef4444' });
+    assert.deepEqual(calls[1].body.variables.input, { teamId: '9cfb482a-81e3-4154-b5b9-2c805e70a02d', name: 'security', description: 'Security issues', color: '#ef4444' });
+    p.createLabel('ENG', { name: 'bug', description: 'Updated', color: '#ff0000' }, true);
+    assert.equal(calls[3].body.variables.id, 'lbl-bug');
+  }
+  {
+    const { run } = replay(['comments', 'comment']);
+    const p = linearIssues(run);
+    assert.deepEqual(p.comments('ENG', 42, false), [
+      { author: 'jane@acme.example', association: 'OWNER', editors: [], body: 'First comment', at: '2026-12-10T11:00:00.000Z', url: 'https://linear.app/acme/issue/ENG-42#comment-1' },
+      { author: 'john@acme.example', association: 'NONE', editors: [], body: 'Second comment', at: '2026-12-10T12:00:00.000Z', url: 'https://linear.app/acme/issue/ENG-42#comment-2' },
+    ]);
+    assert.equal(p.comment('ENG', 42, 'New note'), 'https://linear.app/acme/issue/ENG-42#comment-3');
+  }
+  {
+    const { run } = replay(['history', 'history']);
+    const p = linearIssues(run);
+    const expected = [
+      { event: 'labeled', label: 'cl:ready', actor: 'jane@acme.example', at: '2026-12-10T10:30:00.000Z' },
+      { event: 'unlabeled', label: 'cl:ready', actor: 'jane@acme.example', at: '2026-12-10T13:00:00.000Z' },
+      { event: 'closed', label: null, actor: 'jane@acme.example', at: '2026-12-10T13:00:00.000Z' },
+    ];
+    assert.deepEqual(p.events('ENG', 42, false), expected);
+    assert.deepEqual(p.timeline('ENG', 42), expected);
+  }
+  {
+    const { run, calls } = replay(['blockers', 'add-blocker', 'blockers', 'remove-blocker']);
+    const p = linearIssues(run);
+    assert.deepEqual(p.blockers('ENG', 42, false), [{ repo: 'ENG', number: 12, state: 'OPEN' }]);
+    p.addBlocker('ENG', 42, '9a8b7c6d-5e4f-3a2b-1c0d-9e8f7a6b5c4d');
+    assert.deepEqual(calls[1].body.variables.input, { issueId: '9a8b7c6d-5e4f-3a2b-1c0d-9e8f7a6b5c4d', relatedIssueId: 'ENG-42', type: 'blocks' });
+    p.removeBlocker('ENG', 42, '9a8b7c6d-5e4f-3a2b-1c0d-9e8f7a6b5c4d');
+    assert.deepEqual(calls[3].body.variables, { id: 'rel-1' });
+  }
+});
+
+test('linear inventory and solved', () => {
+  const { run } = replay([
+    JSON.stringify({
+      status: 200,
+      headers: {},
+      body: JSON.stringify({
+        data: {
+          issues: {
+            nodes: [{
+              id: 'lin-1',
+              number: 42,
+              title: 'Fix OAuth',
+              description: 'Details',
+              url: 'https://linear.app/acme/issue/ENG-42/fix-oauth',
+              createdAt: '2026-12-10T10:00:00.000Z',
+              updatedAt: '2026-12-11T12:00:00.000Z',
+              completedAt: null,
+              canceledAt: null,
+              state: { id: 's1', name: 'In Progress', type: 'started' },
+              creator: { displayName: 'jdoe', email: 'jane@acme.example' },
+              assignee: { displayName: 'alice', email: 'alice@acme.example' },
+              projectMilestone: { id: 'm1', name: 'v1.2' },
+              labels: { nodes: [{ id: 'l1', name: 'bug' }] },
+              comments: { nodes: [{ body: 'Looks good', createdAt: '2026-12-10T11:00:00.000Z', url: 'https://linear.app/c/1', user: { displayName: 'bob', email: 'bob@acme.example' } }], pageInfo: { hasNextPage: false } },
+              attachments: { nodes: [{ url: 'https://github.com/acme/repo/pull/101', metadata: { number: 101, status: 'merged' } }] },
+            }],
+            pageInfo: { hasNextPage: false, endCursor: null },
+          },
+        },
+      }),
+    }),
+    'closing',
+    'not-found',
+  ]);
+  const p = linearIssues(run);
+  const inv = p.inventory('ENG', 'open');
+  assert.equal(inv.complete, true);
+  assert.equal(inv.viewerPermission, null);
+  assert.deepEqual(inv.failures, []);
+  assert.equal(inv.issues.length, 1);
+  assert.equal(inv.issues[0].number, 42);
+  assert.deepEqual(inv.issues[0].author, { login: 'jane@acme.example' });
+  assert.deepEqual(inv.issues[0].comments.nodes, [{ author: { login: 'bob@acme.example' }, body: 'Looks good', createdAt: '2026-12-10T11:00:00.000Z', url: 'https://linear.app/c/1' }]);
+  assert.deepEqual(inv.issues[0].closedByPullRequestsReferences.nodes, [{ number: 101, state: 'MERGED', mergedAt: null }]);
+
+  const solved = p.solved('ENG', [42, 999]);
+  assert.equal(solved.repo, 'ENG');
+  assert.deepEqual(solved.issues.get(42), {
+    title: 'Fix OAuth token expiration bug',
+    body: 'Users are logged out randomly.',
+    closedBy: [
+      { title: '', merged: false, mergedAt: null, baseRefOid: '', mergeCommit: null, baseRepository: 'acme/app', changedFiles: 0, files: [] },
+      { title: '', merged: false, mergedAt: null, baseRefOid: '', mergeCommit: null, baseRepository: 'acme/app', changedFiles: 0, files: [] },
+    ],
+  });
+  assert.equal(solved.issues.has(999), false);
+
+  // Shared HTTP transport URL guard and GitHub search parser.
+  assert.throws(() => assertSafeUrl('http://api.linear.app/graphql'), /Refusing to send requests/);
+  assert.doesNotThrow(() => assertSafeUrl('https://api.linear.app/graphql'));
+  assert.doesNotThrow(() => assertSafeUrl('http://127.0.0.1:8080/graphql'));
+  assert.deepEqual(parseSearch('in:title "Workflow failed" author:@me'), { text: 'Workflow failed', inTitle: true, inBody: false, authorMe: true });
+});
+
+// A Linear issue as the read query returns it, with the given history entries; a comment as the comments query returns it.
+const issueWith = (nodes, hasNextPage = false) => JSON.stringify({ status: 200, headers: {}, body: JSON.stringify({ data: { issue: { id: 'i', number: 42, title: 'T', description: 'Body', url: 'u', createdAt: '2026-12-10T10:00:00.000Z', state: { id: 's', name: 'Todo', type: 'unstarted' }, creator: { email: 'jane@acme.example' }, team: { id: 't', key: 'ENG' }, labels: { nodes: [] }, history: { pageInfo: { hasNextPage }, nodes } } } }) });
+const commentWith = (editedAt) => JSON.stringify({ status: 200, headers: {}, body: JSON.stringify({ data: { issue: { comments: { nodes: [{ body: 'C', createdAt: '2026-12-10T11:00:00.000Z', editedAt, url: 'c', user: { email: 'jane@acme.example' } }], pageInfo: { hasNextPage: false } } } } }) });
+
+test('linear outside edit: a description edit by another account, an unnamed one or a cut-short history is listed, an unedited one is not', () => {
+  const editors = (nodes, more) => linearIssues(replay([issueWith(nodes, more)]).run).read('ENG', 42).editors;
+  assert.deepEqual(editors([{ updatedDescription: true, actor: { email: 'mallory@acme.example' } }]), [{ author: 'mallory@acme.example', association: 'NONE' }]);
+  assert.deepEqual(editors([{ updatedDescription: true, actor: null }]), [{ author: null, association: 'NONE' }]);
+  assert.deepEqual(editors([{ updatedDescription: true, actor: { email: 'jane@acme.example' }, descriptionUpdatedBy: [{ email: 'mallory@acme.example' }, { email: 'jane@acme.example' }] }]).map((e) => e.author), ['mallory@acme.example', 'jane@acme.example', 'jane@acme.example']);
+  assert.deepEqual(editors([{ updatedDescription: true, actor: { email: 'jane@acme.example' } }]), [{ author: 'jane@acme.example', association: 'NONE' }]);
+  assert.deepEqual(editors([{ updatedDescription: true, actorId: 'gone', actor: null, descriptionUpdatedBy: [{ email: 'jane@acme.example' }] }]).map((e) => e.author), [null, 'jane@acme.example']);
+  assert.deepEqual(editors([{ updatedDescription: false, actor: { email: 'mallory@acme.example' } }]), []);
+  assert.deepEqual(editors([], true), [{ author: null, association: 'NONE' }]);
+});
+
+test('linear outside edit: an edited comment names no editor and is listed as an unknown one', () => {
+  assert.deepEqual(linearIssues(replay([commentWith('2026-12-11T00:00:00.000Z')]).run).comments('ENG', 42, false)[0].editors, [{ author: null, association: 'NONE' }]);
+  assert.deepEqual(linearIssues(replay([commentWith(null)]).run).comments('ENG', 42, false)[0].editors, []);
+});

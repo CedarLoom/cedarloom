@@ -1,6 +1,6 @@
 // No hand-written source file is over 800 lines. Generated files and tests are exempt; the files a file-size-baseline.json lists, by
 // path from the root, are over the limit and wait for their split, and a baseline only shrinks: a listed file at or under the limit
-// fails too. Each package and cli/ have their own baseline, the plugin's is beside this script, so changes to two of them share no file.
+// fails too. Each package and cli/ have their own baseline, so changes to two of them share no file.
 // Usage: node .github/scripts/file-size.mjs
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';

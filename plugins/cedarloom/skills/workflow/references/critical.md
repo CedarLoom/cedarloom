@@ -2,7 +2,7 @@
 
 The default flow of [SKILL.md](../SKILL.md) with these steps in place of its steps 2 to 4. Each reviewer on this session's agent runs at effort `high`, or its own when higher, as the SessionStart model line says; the recheck runs on the `verifier` of that line by the same rule.
 
-**Gates**, for every risk class: its line under `CedarLoom gates:`, in Config facts of a worker's brief, else at session start, else from `node <this skill's folder>/../../core/config.mts . --get flow.gates`.
+**Gates**, for every risk class: its line under `CedarLoom gates:`, in Config facts of a worker's brief, else at session start, else from `node <this skill's folder>/../../hooks/config.mts . --get flow.gates`.
 
 - `review` 0 skips steps 3 and 4 of SKILL.md; `fixRounds` is the number of fix rounds.
 - `recheck`: `never`, no recheck; `blocking`, only after a round that fixed a Blocking finding or rejected a finding or review bot comment, of any severity; `always`, after each round.

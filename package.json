@@ -8,7 +8,23 @@
     "knip": "knip --max-issues 0"
   },
   "dependencies": {
+    "@cedarloom/bench": "workspace:*",
+    "@cedarloom/config": "workspace:*",
+    "@cedarloom/contracts": "workspace:*",
+    "@cedarloom/extensions": "workspace:*",
+    "@cedarloom/flow": "workspace:*",
+    "@cedarloom/guard": "workspace:*",
     "@cedarloom/hosts": "workspace:*",
+    "@cedarloom/monitor": "workspace:*",
+    "@cedarloom/providers": "workspace:*",
+    "@cedarloom/session-orca": "workspace:*",
+    "@cedarloom/shared": "workspace:*",
+    "@cedarloom/tracker-azure": "workspace:*",
+    "@cedarloom/tracker-gitea": "workspace:*",
+    "@cedarloom/tracker-gitlab": "workspace:*",
+    "@cedarloom/tracker-jira": "workspace:*",
+    "@cedarloom/tracker-linear": "workspace:*",
+    "@cedarloom/watcher": "workspace:*",
     "ajv": "catalog:",
     "yaml": "2.9.1"
   },

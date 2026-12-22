@@ -20,19 +20,19 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { resolveProviders } from '../../../core/config.mts';
-import { hookFreeGit, program } from '../../../core/git.mts';
-import { runGroupLine } from '../../../core/process-group.mts';
-import { ATTRIBUTION, brief, EM_DASH, EMOJI, EMOTICON, prose, shown, uncommented, words } from '../../../shared/prose.mts';
-import { CHECK, doneItems, ready } from '../../../shared/issue-text.mts';
-import { REPO_NAME } from '../../../core/names.mts';
-import { hosted, hostProgram, links, runner } from '../../../core/registry.mts';
-import type { RepositoryLinks } from '../../../providers/tracker/contract.mts';
+import { resolveProviders } from '@cedarloom/config/config';
+import { hookFreeGit, program } from '@cedarloom/shared/git';
+import { runGroupLine } from '@cedarloom/shared/process-group';
+import { ATTRIBUTION, brief, EM_DASH, EMOJI, EMOTICON, prose, shown, uncommented, words } from '@cedarloom/shared/prose';
+import { CHECK, doneItems, ready } from '@cedarloom/shared/issue-text';
+import { REPO_NAME } from '@cedarloom/contracts/names';
+import { hosted, hostProgram, links, runner } from '@cedarloom/providers/registry';
+import type { RepositoryLinks } from '@cedarloom/contracts/tracker';
 import { KIND_CHECKS, KINDS, type Field, type Values } from './text-kinds.mts';
-import { MERGE_RISK, MERGE_RISK_FORM, mergeRisk } from '../../../core/grade.mts';
-import { ownImages } from '../../../core/images.mts';
-import { help } from '../../../core/help.mts';
-import { dashValues } from '../../../shared/dash-values.mts';
+import { MERGE_RISK, MERGE_RISK_FORM, mergeRisk } from '@cedarloom/config/grade';
+import { ownImages } from '@cedarloom/shared/images';
+import { help } from '@cedarloom/shared/help';
+import { dashValues } from '@cedarloom/shared/dash-values';
 
 const providersOf = (folder = '.') => resolveProviders({ project: folder, skipProject: true });
 
@@ -164,7 +164,7 @@ export const check = (text: string, template = '', issue?: string, repoLinks: Pi
   return result;
 };
 
-// A body embeds no image from an outside host (core/images.mts): make it a link, or attach the image to the forge.
+// A body embeds no image from an outside host (packages/shared/src/images.mts): make it a link, or attach the image to the forge.
 const imageProblems = (text: string) => ownImages(text).found.map((embed) => `an image embed from an outside host: ${embed} (make it a link)`);
 
 // A pull request gives one done row per Done when item of its issue.

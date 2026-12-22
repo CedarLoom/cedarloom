@@ -7,7 +7,7 @@ The away command with `off`, and the return line of the next prompt in the sessi
 - **Unattended.** When the hook line says off changed nothing, stop and give its reason.
 - `<since>` is the time the return line names; with "an unknown time", the last 24 hours.
 - `<repo>` is the current repository in `owner/name` form, where it resolves.
-- **Label names.** The steps name the default labels. Read a repository's own with `node <plugin folder>/core/config.mts <its clone, or . here> --get labels.decision`, and `labels.deferred`, `labels.removalOk` and `labels.needsHuman` the same way; `cedarloom todo` names each issue's labels in its reason.
+- **Label names.** The steps name the default labels. Read a repository's own with `node <plugin folder>/hooks/config.mts <its clone, or . here> --get labels.decision`, and `labels.deferred`, `labels.removalOk` and `labels.needsHuman` the same way; `cedarloom todo` names each issue's labels in its reason.
 
 ## 1. Read the queue
 

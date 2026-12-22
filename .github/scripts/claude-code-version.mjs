@@ -1,4 +1,4 @@
-// The minimum Claude Code version is `claudeCode` in the plugin's core/release.json: the CI pin and every version of its major
+// The minimum Claude Code version is `claudeCode` in the plugin's release.json: the CI pin and every version of its major
 // in the README equal it, so CI and the release's install check never run an older or a newer one.
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -6,7 +6,7 @@ import { isMain } from './main.mjs';
 
 export function problems(root) {
   const read = (path) => readFileSync(join(root, path), 'utf8');
-  const minimum = JSON.parse(read('plugins/cedarloom/core/release.json')).claudeCode.replace(/^>=/, '');
+  const minimum = JSON.parse(read('plugins/cedarloom/release.json')).claudeCode.replace(/^>=/, '');
   const pin = JSON.parse(read('.github/claude-code/package.json')).dependencies['@anthropic-ai/claude-code'];
   const major = minimum.split('.')[0];
   const readme = read('README.md').match(new RegExp('(?<![\\d.])' + major + '\\.\\d+\\.\\d+', 'g')) ?? [];

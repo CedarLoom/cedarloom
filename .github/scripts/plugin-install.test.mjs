@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { build } from './build.mjs';
 
 const source = fileURLToPath(new URL('../..', import.meta.url));
-const skillsPin = JSON.parse(readFileSync(join(source, 'plugins/cedarloom/core/skills-version.json'), 'utf8'));
+const skillsPin = JSON.parse(readFileSync(join(source, 'plugins/cedarloom/skills-version.json'), 'utf8'));
 const hasClaude = spawnSync('claude', ['--version'], { stdio: 'ignore' }).status === 0;
 const skip = !hasClaude && !process.env.CI;
 const root = mkdtempSync(join(tmpdir(), 'plugin-install-ref-'));

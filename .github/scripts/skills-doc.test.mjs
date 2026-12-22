@@ -4,8 +4,8 @@ import { cpSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, w
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { FEATURES } from '../../plugins/cedarloom/core/config.mts';
-import { linkBundled } from '../../plugins/cedarloom/test/bundled.mjs';
+import { FEATURES } from '../../packages/config/src/config.mts';
+import { linkPackages } from '../../packages/shared/test/bundled.mts';
 import { featureErrors, skillEntry, sources, update } from './skills-doc.mjs';
 
 const root = new URL('../../', import.meta.url).pathname;
@@ -16,7 +16,7 @@ test('docs/skills.md matches its sources', () => {
   assert.equal(update(page, sources()), page);
 });
 test('the schema holds the features a project config may set, those that call no model, each with its default', () => {
-  assert.deepEqual(featureErrors(JSON.parse(readFileSync(join(root, 'plugins/cedarloom/core/cedarloom.schema.json'), 'utf8')), FEATURES), []);
+  assert.deepEqual(featureErrors(JSON.parse(readFileSync(join(root, 'packages/config/src/cedarloom.schema.json'), 'utf8')), FEATURES), []);
   const features = { rules: { default: false }, guard: { default: true }, away: { default: true }, judge: { default: false } };
   assert.deepEqual(featureErrors({ properties: { features: { properties: features } } }, FEATURES), ['features.judge: not a feature a project config may set', 'features.rules: needs default true', 'features.scores: missing']);
 });
@@ -52,8 +52,8 @@ test('--check fails on a page that differs from its sources', () => {
   const tmp = realpathSync(mkdtempSync(join(tmpdir(), 'skills-doc-')));
   const dir = join(tmp, 'repo');
   try {
-    for (const p of ['.github/scripts', 'plugins', 'docs/skills.md', 'site/static/schema/cedarloom.json']) cpSync(join(root, p), join(dir, p), { recursive: true });
-    linkBundled(join(dir, 'plugins/cedarloom'));
+    for (const p of ['.github/scripts', 'plugins', 'packages', 'docs/skills.md', 'site/static/schema/cedarloom.json']) cpSync(join(root, p), join(dir, p), { recursive: true });
+    linkPackages(dir);
     symlinkSync(dir, join(tmp, 'link'), 'dir');
     const page = join(dir, 'docs/skills.md');
     writeFileSync(page, readFileSync(page, 'utf8').replace('| Skill |', '| Skills |'));
@@ -68,7 +68,7 @@ test('--check fails on a page that differs from its sources', () => {
     writeFileSync(schema, '{}\n');
     assert.throws(() => execFileSync(process.execPath, [join(dir, '.github/scripts/skills-doc.mjs'), '--check'], { stdio: 'pipe' }), (e) => e.status === 1 && /site\/static\/schema\/cedarloom\.json differs/.test(e.stdout));
     execFileSync(process.execPath, [join(dir, '.github/scripts/skills-doc.mjs')]);
-    assert.equal(readFileSync(schema, 'utf8'), readFileSync(join(root, 'plugins/cedarloom/core/cedarloom.schema.json'), 'utf8'));
+    assert.equal(readFileSync(schema, 'utf8'), readFileSync(join(root, 'packages/config/src/cedarloom.schema.json'), 'utf8'));
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }

@@ -1,0 +1,27 @@
+{
+  "name": "@cedarloom/watcher",
+  "private": true,
+  "description": "The watcher: it polls, starts workers, follows up pull requests and merges them.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    "./bench-lines": "./src/bench-lines.mts",
+    "./bench-suite": "./src/bench-suite.mts",
+    "./capacity": "./src/capacity.mts",
+    "./cedarloom": "./src/cedarloom.mts",
+    "./cleanup": "./src/cleanup.mts",
+    "./common": "./src/common.mts",
+    "./flow-runner": "./src/flow-runner.mts",
+    "./footprint": "./src/footprint.mts",
+    "./health-issues": "./src/health-issues.mts",
+    "./judges": "./src/judges.mts",
+    "./merge-checks": "./src/merge-checks.mts",
+    "./plan": "./src/plan.mts",
+    "./proposals": "./src/proposals.mts",
+    "./queue": "./src/queue.mts",
+    "./resources": "./src/resources.mts",
+    "./run-journal": "./src/run-journal.mts",
+    "./tasks": "./src/tasks.mts",
+    "./watch": "./src/watch.mts"
+  }
+}

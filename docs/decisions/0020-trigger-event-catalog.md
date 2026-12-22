@@ -1,6 +1,6 @@
 # 0020: Trigger event catalog
 
-Builds on [0018](0018-declarative-flow-triggers.md): the events a flow trigger fires on come from one catalog in the core, `plugins/cedarloom/core/trigger-events.mts`.
+Builds on [0018](0018-declarative-flow-triggers.md): the events a flow trigger fires on come from one catalog in the core, `packages/contracts/src/trigger-events.mts`.
 
 ## Context
 

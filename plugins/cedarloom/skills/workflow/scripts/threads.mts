@@ -6,12 +6,12 @@
 // Exit 2 on a usage error or a reply file it cannot read; a failed gh call exits 1 with gh's message.
 import { readFileSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { resolveProviders } from '../../../core/config.mts';
-import { REPO_NAME } from '../../../core/names.mts';
-import { hosted, runner } from '../../../core/registry.mts';
-import type { Run } from '../../../providers/tracker/contract.mts';
-import { AGENT_LINE, agentPost } from '../../../core/thread.mts';
-import { help } from '../../../core/help.mts';
+import { resolveProviders } from '@cedarloom/config/config';
+import { REPO_NAME } from '@cedarloom/contracts/names';
+import { hosted, runner } from '@cedarloom/providers/registry';
+import type { Run } from '@cedarloom/contracts/tracker';
+import { AGENT_LINE, agentPost } from '@cedarloom/shared/thread';
+import { help } from '@cedarloom/shared/help';
 
 const wrap = (r: Run): Run => Object.assign((args: string[], input?: string) => {
   try { return r(args, input); } catch (e) {
