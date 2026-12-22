@@ -2,11 +2,14 @@ import { z } from 'zod';
 import { ConfigLayer, ConfigScope } from './config.ts';
 import type { Refusal } from './finding.ts';
 
-// The agents cedarloom's config schema names.
-const KNOWN_AGENTS = ['claude', 'codex', 'antigravity', 'opencode'] as const;
+/** The agents cedarloom's config schema names. */
+export const KnownAgent = z.enum(['claude', 'codex', 'antigravity', 'opencode']);
+
+/** The effort levels, the least first. */
+export const Effort = z.enum(['low', 'medium', 'high', 'xhigh', 'max']);
 
 /** The effort levels the Agents editor offers beside empty (not set). */
-export const EFFORT_LEVELS = ['low', 'medium', 'high', 'xhigh', 'max'] as const;
+export const EFFORT_LEVELS = Effort.options;
 
 // Model roles `cedarloom config show` may list and `cedarloom config set` writes under `models.<role>`.
 const ModelRoleName = z.enum(['build', 'light', 'review', 'judge', 'improve', 'analyze']);
@@ -108,7 +111,7 @@ const knownOf = (
   shown: ConfigShow,
   roles: readonly RoleGroup[],
 ): { agents: string[]; knownModels: Record<string, string[]> } => {
-  const agentSet = new Set<string>([...KNOWN_AGENTS, ...shown.agents, ...Object.keys(shown.grades)]);
+  const agentSet = new Set<string>([...KnownAgent.options, ...shown.agents, ...Object.keys(shown.grades)]);
   const models = new Map<string, string[]>();
   for (const [agent, grades] of Object.entries(shown.grades)) {
     const names = [...GRADE_ORDER.filter((g) => Object.hasOwn(grades, g)), ...Object.keys(grades)];

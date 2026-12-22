@@ -17,7 +17,7 @@
         "from",
         "select",
         {
-          "account": ["cswap sets each account's lines."],
+          "account": ["The accounts provider sets each account's lines."],
           "user": ["The lines come from usage.lines in your user config."],
           "other": ["Default lines: usage.lines in your user config changes them."]
         }
