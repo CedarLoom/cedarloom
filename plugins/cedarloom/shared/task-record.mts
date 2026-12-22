@@ -41,7 +41,7 @@ export type Event = { at: string; repo: string; issue: number | null; pr: number
   | { event: 'reverted'; merge: string; commit: string }
   | { event: 'fixed-after'; merge: string; commit: string }
 );
-export type Job = { job: string; kind: Kind; start: string; end: string; outcome: Outcome | null; sessionProvider: string; agent: string | null; model: string | null; effort: string | null; version: string | null; tokens: Tokens[] | null; calls: Calls | null; reason: Reason | null; waits: Record<WaitCause, number> | null; ownerWaits: Interval[]; roundGate: RoundGate | null };
+export type Job = { job: string; kind: Kind; start: string; end: string; outcome: Outcome | null; sessionProvider: string | null; agent: string | null; model: string | null; effort: string | null; version: string | null; tokens: Tokens[] | null; calls: Calls | null; reason: Reason | null; waits: Record<WaitCause, number> | null; ownerWaits: Interval[]; roundGate: RoundGate | null };
 // reverted: when a commit reverted the merge, within REVERT_DAYS of it; fixedAfter: when a later commit changed one of its files, within
 // FIX_DAYS of it; null for none. bots: its review bot threads, none before they were recorded.
 export type Task = {
