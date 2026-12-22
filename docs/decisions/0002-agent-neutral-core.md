@@ -12,7 +12,7 @@ The rules, the workflow and the watcher are the same work on every agent and run
 
 The rules, skills, agents and hooks name no agent and no runtime. Two thin layers hold the differences.
 
-- **Agents.** The rules, skills, agents and hook scripts are the same on every agent. Each agent's differences live in its agent notes, `providers/agent/<agent>-notes.md`, which a session-start hook adds. The Claude Code files are the source; `agent-files.mjs` writes the other agents' files from them. The `Agent-neutral text` check fails on an agent's command prefix, tool or built-in command in the rules, skills, agents or hooks.
+- **Agents.** The rules, skills, agents and hook scripts are the same on every agent. Each agent's differences live in its agent notes, `packages/hosts/src/agent/<agent>-notes.md`, which a session-start hook adds. The Claude Code files are the source; `agent-files.mjs` writes the other agents' files from them. The `Agent-neutral text` check fails on an agent's command prefix, tool or built-in command in the rules, skills, agents or hooks.
 - **Runtimes.** A runtime adapter is one command with `start`, `status`, `stop` and `cleanup`, and `continue` where it reports a `limit` end, each printing one JSON object ([Session providers](../providers/session.md)). The watcher reaches every runtime through [packages/providers/src/session/run.mts](../../packages/providers/src/session/run.mts). The rest of the plugin runs no adapter itself; it imports only shared helpers of `plain.mts`.
 
 ## Consequences

@@ -274,7 +274,7 @@ Sets `merge` in the repository's section of the user config.
 
 ### `cedarloom merge`
 
-In a terminal only: lists the `merge` steps of `todo` without `cl:needs-human`, numbered, those that change the watcher's own code (`packages/watcher/src/`, `plugins/cedarloom/core/` or `packages/providers/src/`, or more changed files than it read) last, and asks once which to merge: `all`, numbers (`1 3`), or `none` (an empty answer).
+In a terminal only: lists the `merge` steps of `todo` without `cl:needs-human`, numbered, those that change the watcher's own code (a package the watcher loads, such as `packages/watcher` or `packages/config`, or more changed files than it read) last, and asks once which to merge: `all`, numbers (`1 3`), or `none` (an empty answer).
 
 - Any other answer merges nothing.
 - It merges them in that order, each read again first: a head or base other than the listed one, a pull request that is no longer such a step (labelled `cl:needs-human` meanwhile, say), or a failed merge stops the run, which names the steps not merged, and it exits 1.

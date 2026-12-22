@@ -12,9 +12,9 @@ The user config's `session` key ([Config](../watcher/config.md#keys)) picks the 
 
 | `session` | Command | Workers |
 |---|---|---|
-| `"plain"` (default) | `node <plugin folder>/providers/session/plain.mts` | headless `claude -p`, `codex exec`, `agy -p` or `opencode run --format json`, no window |
-| `"terminal"` | `node <plugin folder>/providers/session/terminal.mts` | interactive `claude`, `codex` or `agy` in a new window of your terminal app, which you can watch and answer; `opencode run`, which you can watch only |
-| `"orca"` | `node <plugin folder>/providers/session/orca.mts` ([Other providers](#other-providers)) | Orca terminal agents |
+| `"plain"` (default) | `node <plugin folder>/node_modules/@cedarloom/providers/src/session/plain.mjs` | headless `claude -p`, `codex exec`, `agy -p` or `opencode run --format json`, no window |
+| `"terminal"` | `node <plugin folder>/node_modules/@cedarloom/providers/src/session/terminal.mjs` | interactive `claude`, `codex` or `agy` in a new window of your terminal app, which you can watch and answer; `opencode run`, which you can watch only |
+| `"orca"` | `node <plugin folder>/node_modules/@cedarloom/session-orca/src/orca.mjs` ([Other providers](#other-providers)) | Orca terminal agents |
 | `"<extension id>/<provider>"` | the approved extension's `providers` entry with `capability: "session"`, run from its approved commit in the `ext run` environment; each subcommand's output must fit `cli/contract/providers/session.schema.json`, which allows no field it does not name | the extension's own |
 
 - [packages/contracts/src/session.mts](../../packages/contracts/src/session.mts) names the built-in providers, the capability flags `capabilities` prints and the JSON `status` prints.

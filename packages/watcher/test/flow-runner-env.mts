@@ -14,7 +14,7 @@ test.after(() => rmSync(root, { recursive: true, force: true }));
 // gh answers a call whose arguments hold a part of gh.json's answers with its output; else it knows the watcher's login, logs each call to gh.log, gives issue 1 of o/r, by its owner unless gh.json sets another, with the
 // comments gh.json sets, gives the default branch, with a cedarloom.json of the needsHuman gh.json sets where it sets one, and answers every other call with nothing, except as gh.json sets: of pull request 7, on the branch it names in the repository origin, which the branch's head is read from, it opens and views that, writes
 // the body it opened with, or an edit gave it, to pr-body.md, and gives its checks.
-export const ghBin = join(root, 'gh-bin');
+const ghBin = join(root, 'gh-bin');
 mkdirSync(ghBin);
 writeFileSync(join(ghBin, 'gh'), `#!${process.execPath}
 const { appendFileSync, readFileSync, writeFileSync } = require('node:fs');
@@ -50,7 +50,7 @@ process.env.PATH = `${ghBin}${delimiter}${process.env.PATH}`;
 // else running.
 export const calls = join(root, 'provider.log');
 writeFileSync(calls, '');
-export const provider = installSessionProvider(`import { appendFileSync, copyFileSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+const provider = installSessionProvider(`import { appendFileSync, copyFileSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 const args = process.argv.slice(2);
 const file = (name) => ${JSON.stringify(root)} + '/' + name;
 const at = (name) => args[args.indexOf(name) + 1];
@@ -83,7 +83,9 @@ if (args[0] === 'start') {
 export const status = (job, s) => writeFileSync(join(root, `status-${job}.json`), JSON.stringify(s));
 export const { advanceFlowRun, flowWorktree, localSteps, openFlowRuns, pickAt, pickTemplate, RERUN_ASKED, startFlowRun, stopFlowRun } = await import('../src/flow-runner.mts');
 export const { resolveConfig } = await import('@cedarloom/config/config');
-export const { acquireClaim, appendEvent, readArtifact, readJournal, recordArtifact, reduceRun, releaseClaim } = await import('@cedarloom/flow/journal');
+const journal = await import('@cedarloom/flow/journal');
+const { reduceRun } = journal;
+export const { acquireClaim, appendEvent, readArtifact, readJournal, recordArtifact, releaseClaim } = journal;
 export const { cycle } = await import('../src/cedarloom.mts');
 export const { QUESTION } = await import('@cedarloom/shared/question');
 export const { ruleHashOf, VERDICTS } = await import('@cedarloom/config/verdict');
@@ -113,7 +115,7 @@ template('fetch', 'find', [
   end('found', 'escalated'), end('failed', 'failed'),
 ]);
 // Two ready checks side by side, a parallel step.
-export const branch = (id) => ({ id, entry: `${id}-check`, steps: [{ id: `${id}-check`, kind: 'script', writeAccess: 'read-only', script: 'ready-check', transitions: { ok: `${id}-end`, rejected: `${id}-end`, fail: `${id}-end` } }, end(`${id}-end`, 'done')] });
+const branch = (id) => ({ id, entry: `${id}-check`, steps: [{ id: `${id}-check`, kind: 'script', writeAccess: 'read-only', script: 'ready-check', transitions: { ok: `${id}-end`, rejected: `${id}-end`, fail: `${id}-end` } }, end(`${id}-end`, 'done')] });
 template('two', 'both', [
   { id: 'both', kind: 'parallel', writeAccess: 'read-only', branches: [branch('one'), branch('two')], transitions: { ok: 'done', fail: 'failed' } },
   end('done', 'done'), end('failed', 'failed'),
@@ -167,7 +169,7 @@ writeFileSync(join(root, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringif
 // The host's CPU use, load, memory and usage hold no start, and small seeded memory samples keep Linux runners with low os.freemem() from holding parallel starts under the 3 GiB default seed.
 mkdirSync(watcher, { recursive: true });
 writeFileSync(join(watcher, 'host.json'), JSON.stringify({ maxWorkers: 4, memory: { reservePct: 0, compressorPct: 90, hardCompressorPct: 95, minFreeMiB: 0, hardMinFreeMiB: 0 }, cpu: { holdPct: 100, hardPct: 100 }, load: { holdPerCore: 20, hardPerCore: 20 }, usage: { enabled: false } }));
-export const seedNow = Date.now();
+const seedNow = Date.now();
 writeFileSync(join(watcher, 'worker-memory.json'), JSON.stringify({
   swap: [],
   reserves: [],
@@ -191,7 +193,7 @@ template('skill-look', 'look', [skillStep('look', 'read-only', 'done'), end('don
 template('instruction-look', 'look', [{ id: 'look', kind: 'instruction', writeAccess: 'read-only', agent: 'claude', model: 'opus', text: 'List the stale issues by age.', transitions: { ok: 'done', fail: 'failed' } }, end('done', 'done'), end('failed', 'failed')]);
 // A build whose security review runs where the gates of its run's class ask for one: critical work, not routine; and one whose
 // template asks for it at routine too.
-export const guarded = [
+const guarded = [
   skillStep('build', 'workspace', 'security'),
   { id: 'security', kind: 'skill', skill: 'workflow', writeAccess: 'read-only', role: 'securityReview', agent: 'claude', model: 'opus', text: 'Review.', transitions: { approved: 'built', findings: 'failed', fail: 'failed' } },
   end('built', 'escalated'), end('failed', 'failed'),
@@ -206,9 +208,9 @@ template('reviewed', 'build', [
 template('guarded-strict', 'build', guarded, { routine: { securityReview: true } });
 // Two tries at a build side by side, each on its own model; the same, then a pick of one, which the owner's gate follows, a pick that
 // changes nothing, or a combination of them.
-export const fan = (next) => ({ id: 'fan', kind: 'fanOut', writeAccess: 'workspace', text: 'Build it.', targets: [{ agent: 'claude', model: 'opus' }, { agent: 'claude', model: 'sonnet' }], transitions: { ok: next, fail: 'failed' } });
+const fan = (next) => ({ id: 'fan', kind: 'fanOut', writeAccess: 'workspace', text: 'Build it.', targets: [{ agent: 'claude', model: 'opus' }, { agent: 'claude', model: 'sonnet' }], transitions: { ok: next, fail: 'failed' } });
 template('fan', 'fan', [fan('built'), end('built', 'escalated'), end('failed', 'failed')]);
-export const merge = (strategy, ok, id = strategy, writeAccess = 'workspace') => ({ id, kind: 'merge', writeAccess, from: 'fan', strategy, transitions: { ok, fail: 'failed' } });
+const merge = (strategy, ok, id = strategy, writeAccess = 'workspace') => ({ id, kind: 'merge', writeAccess, from: 'fan', strategy, transitions: { ok, fail: 'failed' } });
 template('fan-pick', 'fan', [
   fan('pick'), merge('pick', 'approve'),
   { id: 'approve', kind: 'gate', writeAccess: 'read-only', role: 'gate', gateKind: 'owner', transitions: { approved: 'built', rejected: 'failed' } },
@@ -217,7 +219,7 @@ template('fan-pick', 'fan', [
 template('fan-look', 'fan', [fan('look'), merge('pick', 'built', 'look', 'read-only'), end('built', 'escalated'), end('failed', 'failed')]);
 template('fan-combine', 'fan', [fan('combine'), merge('combine', 'built'), end('built', 'escalated'), end('failed', 'failed')]);
 // A build beside a look, each branch's skill step on its own worker; the build's branch, unreviewed, ends escalated, and so does the run.
-export const leg = (id, writeAccess) => ({ id, entry: `${id}-step`, steps: [{ ...skillStep(`${id}-step`, writeAccess, `${id}-end`), transitions: { ok: `${id}-end`, fail: `${id}-end` } }, end(`${id}-end`, writeAccess === 'workspace' ? 'escalated' : 'done')] });
+const leg = (id, writeAccess) => ({ id, entry: `${id}-step`, steps: [{ ...skillStep(`${id}-step`, writeAccess, `${id}-end`), transitions: { ok: `${id}-end`, fail: `${id}-end` } }, end(`${id}-end`, writeAccess === 'workspace' ? 'escalated' : 'done')] });
 template('pair', 'both', [
   { id: 'both', kind: 'parallel', writeAccess: 'workspace', branches: [leg('make', 'workspace'), leg('look', 'read-only')], transitions: { ok: 'built', fail: 'built' } },
   end('built', 'escalated'),

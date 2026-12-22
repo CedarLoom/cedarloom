@@ -41,14 +41,16 @@ test('a bundle with another host\'s hooks or agents, a source file or a path it 
   mkdirSync(join(dir, 'opencode/agents'), { recursive: true });
   writeFileSync(join(dir, 'opencode/agents/cedarloom-review.md'), 'x');
   writeFileSync(join(dir, 'hooks.json'), '{}');
-  writeFileSync(join(dir, 'core/extra.mts'), '');
-  writeFileSync(join(dir, 'core/reads.mjs'), "import './gone.mjs';\n");
+  writeFileSync(join(dir, 'hooks/extra.mts'), '');
+  writeFileSync(join(dir, 'hooks/reads.mjs'), "import './gone.mjs';\n");
   rmSync(join(dir, 'node_modules/@cedarloom/hosts/src/claude.mjs'));
   assert.deepEqual(bundleProblems(dir, 'codex').sort(), [
-    'core/extra.mts: no bundle holds .mts sources or source maps',
-    'core/reads.mjs: names ./gone.mjs, which the bundle lacks',
     'hooks.json: a file of antigravity',
+    'hooks/extra.mts: no bundle holds .mts sources or source maps',
+    'hooks/reads.mjs: names ./gone.mjs, which the bundle lacks',
     'node_modules/@cedarloom/hosts/package.json: names src/claude.mjs, which the bundle lacks',
+    'node_modules/@cedarloom/hosts/src/agent/claude.mjs: names ../claude.mjs, which the bundle lacks',
+    'node_modules/@cedarloom/hosts/src/agent/installs.mjs: names ../claude.mjs, which the bundle lacks',
     'node_modules/@cedarloom/hosts/src/registry.mjs: names ./claude.mjs, which the bundle lacks',
     'opencode/agents/cedarloom-review.md: a file of opencode',
   ]);
@@ -62,15 +64,15 @@ test('a bundle runs its hooks, its session provider and its packages from its ow
     for (const host of Object.keys(written)) {
       const run = spawnSync(process.execPath, [join(out, 'plugins', host, 'hooks/guard/guard.mjs')], { input, env, cwd: home, encoding: 'utf8' });
       assert.equal(run.status, 0, `${host}: ${run.stderr}`);
-      for (const call of ['packages/providers/src/call.mts', join(out, 'plugins', host, 'providers/call.mjs')]) {
+      for (const call of ['packages/providers/src/call.mts', join(out, 'plugins', host, 'node_modules/@cedarloom/providers/src/call.mjs')]) {
         const label = JSON.stringify({ ...JSON.parse(input), tool_name: 'Bash', tool_input: { command: `node ${call} issues addLabel` } });
         const judged = spawnSync(process.execPath, [join(out, 'plugins', host, 'hooks/guard/guard.mjs')], { input: label, env, cwd: home, encoding: 'utf8' });
         assert.match(judged.stdout, /"permissionDecision":"deny"/, `${host} ${call}: ${judged.stderr}`);
       }
-      const session = spawnSync(process.execPath, [join(out, 'plugins', host, 'providers/session/run.mjs'), 'plain', 'capabilities', '--agent', 'claude'], { env, cwd: home, encoding: 'utf8' });
+      const session = spawnSync(process.execPath, [join(out, 'plugins', host, 'node_modules/@cedarloom/providers/src/session/run.mjs'), 'plain', 'capabilities', '--agent', 'claude'], { env, cwd: home, encoding: 'utf8' });
       assert.equal(JSON.parse(session.stdout).worktree, true, `${host}: ${session.stderr}`);
     }
-    const yaml = spawnSync(process.execPath, ['--input-type=module', '-e', "import { parse } from 'yaml'; console.log(parse('a: 1').a);"], { cwd: join(out, 'plugins/codex/core'), env, encoding: 'utf8' });
+    const yaml = spawnSync(process.execPath, ['--input-type=module', '-e', "import { parse } from 'yaml'; console.log(parse('a: 1').a);"], { cwd: join(out, 'plugins/codex/hooks'), env, encoding: 'utf8' });
     assert.equal(yaml.stdout.trim(), '1', yaml.stderr);
     assert.ok(readdirSync(join(out, 'plugins/codex/node_modules/yaml/licenses')).length > 0);
   } finally {
@@ -82,8 +84,8 @@ test('a bundle finds the plugin of another host\'s worker in that host\'s instal
   const home = mkdtempSync(join(tmpdir(), 'host-bundles-installs-'));
   try {
     const bundle = (host, path) => import(pathToFileURL(join(out, 'plugins', host, path)).href);
-    const { hostPlugin } = await bundle('claude-code', 'providers/agent/installs.mjs');
-    const { hooksOff } = await bundle('claude-code', 'providers/agent/opencode.mjs');
+    const { hostPlugin } = await bundle('claude-code', 'node_modules/@cedarloom/hosts/src/agent/installs.mjs');
+    const { hooksOff } = await bundle('claude-code', 'node_modules/@cedarloom/hosts/src/agent/opencode.mjs');
     const env = { HOME: home, CODEX_HOME: join(home, '.codex'), OPENCODE_CONFIG_DIR: join(home, 'opencode'), PATH: '' };
     assert.equal(realpathSync(hostPlugin('claude', env)), realpathSync(join(out, 'plugins/claude-code')));
     assert.equal(hostPlugin('codex', env), null);

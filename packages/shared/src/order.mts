@@ -6,8 +6,8 @@
 
 // The work classes, the first to start first: a red default branch's fix, a security alert's fix, a follow-up on an open pull request,
 // an agent step of a flow run that runs, a ready issue's build worker, a scheduled run.
-export const WORK = ['red', 'alert', 'follow-up', 'flow', 'ready', 'scheduled'] as const;
-export type Work = (typeof WORK)[number];
+const WORK = ['red', 'alert', 'follow-up', 'flow', 'ready', 'scheduled'] as const;
+type Work = (typeof WORK)[number];
 // A repository's priority in the user config's watch, the highest first.
 export const PRIORITY = ['high', 'normal', 'low'] as const;
 export type Priority = (typeof PRIORITY)[number];

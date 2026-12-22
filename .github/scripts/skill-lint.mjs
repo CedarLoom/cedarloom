@@ -252,7 +252,7 @@ const FAMILY = '(?:haiku|sonnet|opus|fable)';
 const MODEL = String.raw`(?:claude-(?:\d+-)*${FAMILY}(?:-[\w-]+)?|${FAMILY})`;
 // `--model opus`, `model: opus`, `"model": "opus"`, model `opus`, and a model name next to an effort level (`opus` at `high`).
 const LITERAL_MODEL = new RegExp(String.raw`\bmodel[\s'"*:=]+${MODEL}\b|\bmodel\s+\x60${MODEL}\b|\b${MODEL}\b[\s'"\x60*]*(?:at\s+|,\s*)?[\s'"\x60*]*\b(?:low|medium|high|xhigh|max)\b`, 'gi');
-const MAP_FILES = /(?:^|\/)(?:core\/(?:models\.json|config\.mts|cedarloom\.schema\.json)|CHANGELOG\.md)$|^plugins\/[^/]+\/(?:claude-code\/|opencode\/)?agents\/[^/]+\.md$|(?:^|\/)(?:test|evals)\//;
+const MAP_FILES = /(?:^|\/)(?:packages\/config\/src\/(?:models\.json|config\.mts|cedarloom\.schema\.json)|CHANGELOG\.md)$|^plugins\/[^/]+\/(?:claude-code\/|opencode\/)?agents\/[^/]+\.md$|(?:^|\/)(?:test|evals)\//;
 
 export const literalModels = (files) =>
   files.filter((file) => !MAP_FILES.test(relative(root, file).split(sep).join('/'))).flatMap((file) => {
@@ -260,11 +260,10 @@ export const literalModels = (files) =>
     return [...text.matchAll(LITERAL_MODEL)].map((m) => `${file}:${text.slice(0, m.index).split('\n').length}: "${m[0]}" is a literal model value; take it from the model map (packages/config/src/models.json of the cedarloom plugin)`);
   });
 
-// The files every plugin ships; its tests name commands the hooks deny.
+// The files every plugin ships, its packages included; their tests name commands the hooks deny.
 export function pluginFiles() {
-  const plugins = join(root, 'plugins');
-  return readdirSync(plugins, { withFileTypes: true }).filter((entry) => entry.isDirectory())
-    .flatMap(({ name }) => filesIn(join(plugins, name)).filter((p) => !p.slice(plugins.length).split(sep).includes('test')));
+  return ['plugins', 'packages'].map((folder) => join(root, folder)).flatMap((folder) => readdirSync(folder, { withFileTypes: true }).filter((entry) => entry.isDirectory())
+    .flatMap(({ name }) => filesIn(join(folder, name)).filter((p) => !p.slice(folder.length).split(sep).includes('test'))));
 }
 
 // Claude Code's built-in commands, their aliases and its bundled skills (https://code.claude.com/docs/en/commands), `plan` and `review`

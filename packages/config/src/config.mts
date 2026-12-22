@@ -1698,7 +1698,7 @@ export function localRules(repo: () => string | undefined, env: Env = process.en
 function instructionLayers(features: Features, env: Env, repo: string | undefined): { name: string; file: string; error?: string }[] {
   if (!features.rules) return [];
   const extra = ([['organization', organizationRules(env)], ['local', localRules(() => repo, env)]] as const).filter(([, layer]) => layer);
-  return [{ name: 'working rules', file: fileURLToPath(RULES) }, ...extra.map(([name, layer]) => ({ name, file: layer!.file, ...('error' in layer! ? { error: layer.error } : {}) }))];
+  return [{ name: 'working rules', file: RULES }, ...extra.map(([name, layer]) => ({ name, file: layer!.file, ...('error' in layer! ? { error: layer.error } : {}) }))];
 }
 
 // The layers in order; a file that does not exist is left out, and so are the user config without env, the local section

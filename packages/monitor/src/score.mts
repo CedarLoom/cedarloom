@@ -457,7 +457,7 @@ export function scoreReport({ env = process.env, since, until, inScope = () => t
 
 // The tasks, as owner/repo#n, with an ended worker job since since (7 days back by default) and no job with a row in scores.jsonl, of repo
 // only where given: the issue of a job, else its pull request, oldest first.
-export function unscored({ env = process.env, since = sinceOf('7d'), repo }: { env?: Env; since?: string; repo?: string }): string[] {
+function unscored({ env = process.env, since = sinceOf('7d'), repo }: { env?: Env; since?: string; repo?: string }): string[] {
   const rowed = new Set<string>();
   try {
     for (const line of readFileSync(join(stateFolder(env), 'scores.jsonl'), 'utf8').split('\n')) {

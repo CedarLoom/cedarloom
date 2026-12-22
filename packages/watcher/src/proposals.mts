@@ -22,7 +22,7 @@ import { stateFolder } from '@cedarloom/shared/state';
 import type { Run } from '@cedarloom/contracts/tracker';
 import { escaped, printableJson } from '@cedarloom/shared/child';
 
-export const ORIGINS = ['backlog', 'kaizen'] as const;
+const ORIGINS = ['backlog', 'kaizen'] as const;
 export type ProposalOrigin = (typeof ORIGINS)[number];
 const STATUSES = ['open', 'filed', 'dismissed'] as const;
 export type ProposalStatus = (typeof STATUSES)[number];
