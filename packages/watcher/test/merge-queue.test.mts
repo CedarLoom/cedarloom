@@ -74,10 +74,10 @@ const REMOVED = { reason: 'failed_checks', at: '2026-12-09T00:03:00Z', commit: G
 // mergeable; queue: what the queue read gives; testBase: the commit of main GitHub's test merge of #10 was made on; since: the files main
 // changed from OLD to MAIN; own: those #10 changes by its merge base with MAIN; rules: main's; headRun: when a run of #10's head
 // started, null where the runs of heads cannot be read; group: the merge group's run and jobs; under: whether main holds the commit the
-// group stands on; commits: how many the group's head has above that commit, and #10 above main;
-// review: their review decision.
+// group stands on; commits: how many the group's head has above that commit; review: their review decision; seen: since when their heads
+// are green.
 // Its log lines, its gh calls and the briefs of the workers it started.
-function poll(numbers, { state = 'CLEAN', mergeable = 'MERGEABLE', queue = {}, testBase = MAIN, since = [file('b.txt')], own = [file('a.txt')], rules = {}, headRun = '2026-12-08T00:00:00Z', group = { run: run(), jobs: [FAILED] }, under = 'ahead', commits = 1, review = '' } = {}) {
+function poll(numbers, { state = 'CLEAN', mergeable = 'MERGEABLE', queue = {}, testBase = MAIN, since = [file('b.txt')], own = [file('a.txt')], rules = {}, headRun = '2026-12-08T00:00:00Z', group = { run: run(), jobs: [FAILED] }, under = 'ahead', commits = 1, review = '', seen = 0 } = {}) {
   const { required = false, queued = false, removed = null } = queue;
   const head = (n) => tip(`feat/${n}-x`);
   const prs = numbers.map((n) => ({ number: n, url: `https://github.com/o/a/pull/${n}`, title: 'x', author: { login: 'me' }, headRefName: `feat/${n}-x`, headRefOid: head(n), baseRefName: 'main', isDraft: false, isCrossRepository: false, labels: [], mergeable, mergeStateStatus: state, reviewDecision: review, statusCheckRollup: [{ name: 'checks', workflowName: 'ci', status: 'COMPLETED', conclusion: 'SUCCESS' }], createdAt: '2026-12-08T00:00:00Z', updatedAt: '2026-12-09T00:00:00Z' }));
@@ -103,7 +103,6 @@ ${numbers.map((n) => `  "pr view ${n} -R o/a --json closingIssuesReferences "*) 
   "api repos/o/a/commits/${GROUP} --jq .parents"*) echo ${(commits === 1 ? 'c' : 'b').repeat(40)} ;;
   "api repos/o/a/commits/${'b'.repeat(40)} --jq .parents"*) echo ${'c'.repeat(40)} ;;
   "api repos/o/a/compare/${'b'.repeat(40)}...main?per_page=1 --jq .status") echo diverged ;;
-  "api --paginate repos/o/a/pulls/10/commits"*) ${text(Array(commits).fill('true').join('\n'))} ;;
   "api repos/o/a/compare/${'c'.repeat(40)}...main?per_page=1 --jq .status") echo ${under} ;;
   "api repos/o/a/compare/"*"?per_page=1 --jq .status") echo ahead ;;
   "api repos/o/a/compare/"*"...${MERGE} --jq .files"*) ${text(json([file('a.txt')]))} ;;
@@ -126,7 +125,7 @@ esac
   writeFileSync(calls, '');
   writeFileSync(starts, '');
   // A fresh memory, as after a restart of the watcher, but for the heads it saw green.
-  const memory = { scoped: new Map(), seen: new Map(), green: new Map(numbers.map((n) => [`o/a#${n}`, { head: head(n), since: 0 }])), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Map(), machine: { incident: null } };
+  const memory = { scoped: new Map(), seen: new Map(), green: new Map(numbers.map((n) => [`o/a#${n}`, { head: head(n), since: seen }])), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Map(), machine: { incident: null } };
   const lines = [];
   const log = console.log;
   console.log = (line) => lines.push(String(line).replace(/^\S+ \w+ /, ''));
@@ -180,10 +179,20 @@ test('merge queue removal: a run of the merge group that goes on holds the pull 
   assert.deepEqual([briefs, merges(gh), gh.filter((c) => c.includes('issues/10/labels -f'))], [[], [], []]);
 });
 
-test('merge queue removal: a rebase queue\'s group stands below each commit of the pull request, so its own failure starts the follow-up', () => {
+test('merge queue removal: a rebase queue\'s group stands below each commit of the pull request but its merges, so its own failure starts the follow-up', () => {
   const queue = { kind: 'queue', method: 'rebase', groupSize: null, timeoutMinutes: null };
-  const { lines } = poll([10], { queue: { required: true, removed: REMOVED }, rules: { queue }, commits: 2 });
-  assert.ok(lines.includes('o/a#10: follow-up 1 started: merge queue CI red: unit'), lines.join('\n'));
+  const own = git(work, 'commit-tree', '-p', HEADS[10], '-m', 'more', `${HEADS[10]}^{tree}`);
+  const head = git(work, 'commit-tree', '-p', own, '-p', MAIN, '-m', 'Merge main', `${own}^{tree}`);
+  git(work, 'push', '--quiet', origin, `${head}:refs/heads/feat/10-x`);
+  try {
+    const { lines } = poll([10], { queue: { required: true, removed: REMOVED }, rules: { queue }, commits: 2 });
+    assert.ok(lines.includes('o/a#10: follow-up 1 started: merge queue CI red: unit'), lines.join('\n'));
+    // One commit of its own: the group stood on another pull request's commit, which did not land.
+    const one = git(work, 'commit-tree', '-p', HEADS[10], '-p', MAIN, '-m', 'Merge main', `${HEADS[10]}^{tree}`);
+    git(work, 'push', '--quiet', '--force', origin, `${one}:refs/heads/feat/10-x`);
+    const other = poll([10], { queue: { required: true, removed: REMOVED }, rules: { queue }, commits: 2 });
+    assert.ok(other.lines.some((l) => l.startsWith('o/a#10: not queued again, labelled cl:needs-human: ')), other.lines.join('\n'));
+  } finally { git(origin, 'update-ref', 'refs/heads/feat/10-x', HEADS[10]); }
 });
 
 test('merge queue removal: runs that cannot be read hold no conflict follow-up', () => {
@@ -211,8 +220,10 @@ test('stale test merge: a base that since changed or renamed a file of the pull 
     { since: [file('d.txt')], own: [file('a.txt'), file('d.txt')] },
     { since: Array.from({ length: 300 }, (_, i) => file(`f${i}`)) },
   ]) {
-    const held = poll([10], { testBase: OLD, queue: { required: true }, ...more });
-    assert.ok(held.lines.some((l) => l.startsWith('o/a#10: not merged: the base ')), held.lines.join('\n'));
+    const held = poll([10], { testBase: OLD, queue: { required: true }, seen: Date.now() - 10 * 60_000, ...more });
+    assert.ok(held.lines.some((l) => l.startsWith('o/a#10: not merged: the base ') && !l.includes('labelled')), held.lines.join('\n'));
+    const long = poll([10], { testBase: OLD, queue: { required: true }, seen: Date.now() - 61 * 60_000, ...more });
+    assert.ok(long.lines.some((l) => l.startsWith('o/a#10: not merged: the base ') && l.endsWith(', labelled cl:needs-human: merge main into it, or merge it yourself')), long.lines.join('\n'));
     assert.equal(tip('feat/10-x'), HEADS[10]);
     const { lines, gh } = poll([10], { testBase: OLD, ...more });
     const pushed = tip('feat/10-x');
