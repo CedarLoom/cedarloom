@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { awaited, constraintOf, onlyPin, plan, verdict } from './skills-pin.mjs';
+import { awaited, builtRelease, constraintOf, onlyPin, plan, verdict } from './skills-pin.mjs';
 
 const OLD = { version: '0.6.1', constraint: '~0.6.0' };
 const RELEASE = { integrity: 'sha512-new==', node: '>=24' };
@@ -71,4 +71,11 @@ test('skills pin: a release npm lacks is asked for again until the wait runs out
   const pause = async () => {};
   assert.equal(await awaited(async () => answers.shift(), 15, pause), RELEASE);
   assert.equal(await awaited(async () => null, 15, pause), null);
+});
+
+test('skills pin: a release on npm is no release until the skills repository has its built tag', async () => {
+  const pin = { repo: 'CedarLoom/skills', bundle: 'cedarloom-skills' };
+  const tags = (...args) => (args.at(-1) === 'refs/tags/cedarloom-skills--v0.7.0' ? 'aff0\trefs/tags/cedarloom-skills--v0.7.0\n' : '');
+  assert.equal(await builtRelease(pin, '0.7.0', tags, async () => RELEASE), RELEASE);
+  assert.equal(await builtRelease(pin, '0.7.1', tags, async () => RELEASE), null);
 });
