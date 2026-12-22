@@ -42,6 +42,7 @@ Copy the jobs `pack` and `publish` of [npm-publish.yml](../assets/npm-publish.ym
 
 - Delete the lines marked for the package manager the repository does not use, and the marks `(npm only)` or `(pnpm only)` on the others.
 - Replace `<build command>`. The install runs no lifecycle scripts and packing runs only `prepack`, `prepare` and `postpack`, so every other build step, `prepublishOnly` included, goes here; delete the line when none is left.
+- Replace `<package name>` with the `name` of the root `package.json`.
 - Raise `node-version` of the job `pack` where the build needs a later Node.js.
 
 The job `release` exposes the tag it released, empty when it released none, as its output `tag`. The job `pack` builds without the permission to publish; the job `publish` holds it, builds nothing and publishes the packed tarball with provenance through npm trusted publishing. It skips a version already on npm, so a re-run of the failed job continues.
@@ -50,7 +51,7 @@ The jobs publish one public package at the repository root, with its `package-lo
 
 With `pnpm-lock.yaml`, the root `package.json` declares pnpm in `packageManager` (or `devEngines.packageManager`) before the jobs are written, because the job sets up pnpm without a version ([pnpm/action-setup](https://github.com/pnpm/action-setup#version)) and checks out the release tag, so no later fix rescues a release made without it. The owner merges no release pull request before the jobs are in place, because a release created without them is not published and the gate does not see it again. They run in the run that created the release, because the provenance names that run's commit: when the job `release` fails after it created the release, nothing publishes that tag, and the next release is the way out.
 
-`repository.url` of the published `package.json` names the repository exactly; provenance needs a public repository ([npm: provenance](https://docs.npmjs.com/generating-provenance-statements)).
+`repository.url` of the published `package.json` names the repository exactly; provenance needs a public repository ([npm: provenance](https://docs.npmjs.com/generating-provenance-statements)). Its `publishConfig` sets no npm option but `access`, `provenance`, `registry` and `tag`: the job `publish` refuses others, such as a proxy.
 
 Owner step, once: the environment `npm`, limited to the default branch, or a workflow on any branch could publish (`https://github.com/<owner>/<repo>/settings/environments`).
 

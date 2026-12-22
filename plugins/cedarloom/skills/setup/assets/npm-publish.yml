@@ -51,24 +51,30 @@ jobs:
           path: ${{ runner.temp }}/package
       - name: Publish to npm
         env:
+          NAME: "<package name>"
           TAG: ${{ needs.release.outputs.tag }}
         run: |
           package=$(echo "$RUNNER_TEMP"/package/*.tgz)
-          manifest=$(tar -xzOf "$package" package/package.json)
-          name=$(jq -er .name <<< "$manifest")
+          # The build's dependencies could have changed the tarball. npm's own reader finds the manifest npm publish uses, where tar
+          # could find another one. npm runs the code of a name that is a git address, and a publishConfig can send the publish
+          # token to a proxy: this job takes its own name and refuses such keys.
+          manifest=$(node -e 'require(process.argv[1] + "/npm/node_modules/pacote").manifest(process.argv[2], { fullMetadata: true, fullReadJson: true }).then((m) => console.log(JSON.stringify(m)))' "$(npm root -g)" "$package")
+          jq -e --arg name "$NAME" '.name == $name' <<< "$manifest" > /dev/null || { echo "::error::the packed package is not $NAME"; exit 1; }
+          jq -e '(.publishConfig // {} | keys) - ["access", "directory", "executableFiles", "linkDirectory", "provenance", "registry", "tag"] == []' <<< "$manifest" > /dev/null ||
+            { echo "::error::publishConfig of $NAME holds a key this job does not allow"; exit 1; }
           version=$(jq -er .version <<< "$manifest")
-          [[ "$TAG" =~ (^|[^0-9.])"$version"$ ]] || { echo "::error::the tag $TAG is not the version $version of $name"; exit 1; }
-          if versions=$(npm view "$name" versions --json); then
+          [[ "$TAG" =~ (^|[^0-9.])"$version"$ ]] || { echo "::error::the tag $TAG is not the version $version of $NAME"; exit 1; }
+          if versions=$(npm view "$NAME" versions --json); then
             # A rerun after the publish finds the version on npm.
             if jq -e --arg version "$version" '[.] | flatten | index($version) != null' <<< "$versions" > /dev/null; then
-              echo "$name $version is on npm already"
+              echo "$NAME $version is on npm already"
               exit 0
             fi
           elif [ "$(jq -r .error.code <<< "$versions")" = E404 ]; then
-            echo "::error::$name is not on npm yet. Create the name with npm stage publish, add the trusted publisher on npmjs.com, then re-run this job."
+            echo "::error::$NAME is not on npm yet. Create the name with npm stage publish, add the trusted publisher on npmjs.com, then re-run this job."
             exit 1
           else
-            echo "::error::npm did not answer for $name. Re-run this job."
+            echo "::error::npm did not answer for $NAME. Re-run this job."
             exit 1
           fi
-          npm publish "$package" --provenance --access public --ignore-scripts
+          npm publish "$package" --registry https://registry.npmjs.org/ --provenance --access public --ignore-scripts
