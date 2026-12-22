@@ -300,6 +300,9 @@ export async function watcherAsync<T = Record<string, unknown>>(...args: string[
   return watcherAnswer<T>(args, await started(process.execPath, [pluginScript('watcher', 'cedarloom.mts'), ...args]));
 }
 function watcherAnswer<T>(args: string[], out: ReturnType<typeof run>): T {
+  // The script did not load: the plugin lacks a file or a package of its own.
+  const lacks = /^Error \[ERR_MODULE_NOT_FOUND\]: (.+)$/m.exec(out.stderr)?.[1];
+  if (lacks) throw new Error(`the plugin in ${PLUGIN_AGENTS[pluginAgent()].name} is broken: ${lacks}. To repair it: cedarloom update`);
   if (out.status !== 0 && !(out.status === 1 && out.stdout)) throw new Error(out.stderr || `the watcher's ${args[0]} failed`);
   if (out.stderr) console.error(out.stderr);
   if (out.status !== 0) process.exitCode = 1;

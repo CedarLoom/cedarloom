@@ -1,10 +1,10 @@
 // The plugin build (docs/development.md#host-bundles): the plugin part of the generated release ref in <out>: one plugin per host in
-// <out>/plugins/<host>/ with a marketplace file per host that names it, from plugins/cedarloom and the
-// lockfile. esbuild turns each .mts module into a .mjs at the same path, unbundled: modules find their own files by
+// <out>/plugins/<host>/ with a marketplace file per host that names it, from plugins/cedarloom, the packages in packages/ it imports and
+// the lockfile. esbuild turns each .mts module into a .mjs at the same path, unbundled: modules find their own files by
 // import.meta.url, which bundling would move. Each bundle holds the shared code, the files of its own host and none of another's
-// (HOST_FILES), the host files agent-files.mjs generates, the npm packages the plugin imports (plugin-bundle.mjs) with their
-// license texts, LICENSE, THIRD_PARTY_LICENSES.md and a README. Source maps go to <out>/sourcemaps/<host>/, outside every bundle and the ref, so no
-// agent loads them. Script paths in skill texts, hook maps and code name the .mjs files.
+// (files in packages/hosts), the host files agent-files.mjs generates, each workspace package and npm package (plugin-bundle.mjs, with
+// their license texts) in node_modules, LICENSE, THIRD_PARTY_LICENSES.md and a README. Source maps go to <out>/sourcemaps/<host>/,
+// outside every bundle and the ref, so no agent loads them. Script paths in skill texts, hook maps and code name the .mjs files.
 // Usage: node .github/scripts/build.mjs [--out <empty or missing folder>]; without --out it replaces dist.
 import { execFileSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -12,44 +12,40 @@ import { createRequire } from 'node:module';
 import { dirname, join, posix, relative, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { fileURLToPath } from 'node:url';
+import { HOSTS as FACTS } from '../../packages/hosts/src/registry.mts';
 import { files as generatedFiles } from './agent-files.mjs';
 import { isMain } from './main.mjs';
-import { bundle } from './plugin-bundle.mjs';
+import { bundle, workspacePackages } from './plugin-bundle.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const SOURCE = 'plugins/cedarloom';
 // The default output, which each build replaces.
 const DIST = join(root, 'dist');
 
-// The files only one host loads, by path from the plugin folder: a folder ends in /. Every other file is shared.
-const HOST_FILES = {
-  'claude-code': ['.claude-plugin/', 'claude-code/', 'hooks/claude-code.json'],
-  codex: ['.codex-plugin/', 'codex/', 'hooks/codex.json'],
-  antigravity: ['.antigravity-plugin/', 'agents/', 'rules/', 'hooks.json', 'hooks/antigravity.mts'],
-  opencode: ['opencode/', 'package.json', 'hooks/opencode.mts'],
-};
-const HOSTS = Object.keys(HOST_FILES);
-// What no bundle holds: the tests and installed packages.
-const LEFT_OUT = ['test/', 'node_modules/'];
+// Each host by its bundle's folder. Every file no host names as its own is shared.
+const BUNDLES = Object.fromEntries(Object.values(FACTS).map((host) => [host.bundle, host]));
+const HOSTS = Object.keys(BUNDLES);
+// What no bundle holds: the tests, installed packages and the list of the file size check.
+const LEFT_OUT = ['test/', 'node_modules/', 'file-size-baseline.json'];
 const TEXT = /\.(?:md|json|toml|ya?ml|txt)$/;
 
 const under = (path, list) => list.some((p) => (p.endsWith('/') ? path.startsWith(p) : path === p));
 /** The host whose own file path is, or null for a shared file. */
-const ownerOf = (path) => HOSTS.find((host) => under(path, HOST_FILES[host])) ?? null;
+const ownerOf = (path) => HOSTS.find((host) => under(path, BUNDLES[host].files)) ?? null;
 
 // A script name of the plugin, as `x.mts`, `../a/x.mts` or `${name}.mts` in code and text. A path from the repository root
-// (plugins/..., cli/...) names a file of the user's checkout and keeps its name, and so does an escaped `\.mts` in a pattern, which
+// (plugins/..., packages/..., cli/...) names a file of the user's checkout and keeps its name, and so does an escaped `\.mts` in a pattern, which
 // matches source files; a pattern that must match a bundle too says `\.m[jt]s`.
 const SCRIPT = /(?<![\\\w./${}-])(\/?(?:[\w.${}-]+\/)*[\w${}-]*[\w}-])\.mts\b/g;
-const REPOSITORY_PATH = /^(?:\.\/)?(?:plugins|cli)\//;
+const REPOSITORY_PATH = /^(?:\.\/)?(?:plugins|packages|cli)\//;
 /** text with each script name of the plugin as the bundle names it, .mjs. */
 const toMjs = (text) => text.replace(SCRIPT, (name, path) => (REPOSITORY_PATH.test(path) ? name : `${path}.mjs`));
 // The .mts names toMjs leaves: each must be a repository path.
 const leftovers = (text) => (text.match(/[^\s`'"()<>\\]*[\w}-]\.mts\b/g) ?? []).filter((name) => !REPOSITORY_PATH.test(name));
 
-// The plugin's tracked files, by path from its folder, without what no bundle holds.
-const tracked = () => execFileSync('git', ['-C', root, 'ls-files', '-z', '--', SOURCE], { encoding: 'utf8' }).split('\0')
-  .filter(Boolean).map((p) => p.slice(SOURCE.length + 1)).filter((p) => !under(p, LEFT_OUT));
+// The tracked files of folder, by path from it, without what no bundle holds.
+const tracked = (folder) => execFileSync('git', ['-C', root, 'ls-files', '-z', '--', folder], { encoding: 'utf8' }).split('\0')
+  .filter(Boolean).map((p) => p.slice(folder.length + 1)).filter((p) => !under(p, LEFT_OUT));
 
 function walk(folder, base = '') {
   return readdirSync(join(folder, base), { withFileTypes: true }).flatMap((e) => {
@@ -59,9 +55,36 @@ function walk(folder, base = '') {
   });
 }
 
+// The files of the bundle in dir, those of the npm packages in its node_modules left out.
+const PACKAGES = 'node_modules/@cedarloom';
+const filesOf = (dir) => [...walk(dir), ...walk(join(dir, PACKAGES)).map((path) => `${PACKAGES}/${path}`)];
+
 function esbuildOf() {
   try { return createRequire(new URL('../tools/package.json', import.meta.url))('esbuild'); } catch (error) {
     throw new Error(`esbuild is not installed: run npm ci --prefix .github/tools (${error.message})`);
+  }
+}
+
+// Writes the files at paths below from into to: each .mts module alone as .mjs, with its specifiers and path strings renamed and its
+// source map in maps, and every other file, the text of made in place of the file's own.
+async function put({ from, paths, to, maps, made = new Map() }) {
+  // The maps are kept in memory and written outside the bundle.
+  const result = await esbuildOf().build({
+    entryPoints: paths.filter((p) => p.endsWith('.mts')).map((p) => join(from, p)), outbase: from, outdir: to, outExtension: { '.js': '.mjs' }, bundle: false,
+    platform: 'node', format: 'esm', target: 'node22', sourcemap: 'external', legalComments: 'eof', write: false, logLevel: 'silent',
+    plugins: [{ name: 'mjs-paths', setup: (b) => b.onLoad({ filter: /\.mts$/ }, (args) => ({ contents: toMjs(readFileSync(args.path, 'utf8')), loader: 'ts' })) }],
+  });
+  for (const file of result.outputFiles) {
+    const target = file.path.endsWith('.map') ? join(maps, relative(to, file.path)) : file.path;
+    mkdirSync(dirname(target), { recursive: true });
+    writeFileSync(target, file.contents);
+  }
+  for (const path of paths.filter((p) => !p.endsWith('.mts'))) {
+    const target = join(to, path);
+    mkdirSync(dirname(target), { recursive: true });
+    const text = made.get(path) ?? (TEXT.test(path) ? readFileSync(join(from, path), 'utf8') : null);
+    if (text === null) copyFileSync(join(from, path), target, 0);
+    else writeFileSync(target, toMjs(text));
   }
 }
 
@@ -69,9 +92,8 @@ function esbuildOf() {
 export async function build({ out = DIST } = {}) {
   if (out === DIST) rmSync(DIST, { recursive: true, force: true });
   if (existsSync(out) && readdirSync(out).length) throw new Error(`${out} is not empty`);
-  const { build: esbuild } = esbuildOf();
   const plugin = join(root, SOURCE);
-  const sources = tracked();
+  const sources = tracked(SOURCE);
   const generated = new Map(generatedFiles());
   const vendored = join(out, '.vendored');
   await bundle({ root, out: vendored });
@@ -80,26 +102,9 @@ export async function build({ out = DIST } = {}) {
     const dir = join(out, 'plugins', host);
     const own = (path) => [null, host].includes(ownerOf(path));
     const paths = [...new Set([...sources, ...generated.keys()])].filter(own).sort((a, b) => (a < b ? -1 : 1));
-    const modules = paths.filter((p) => p.endsWith('.mts'));
-    // Each module alone, with its specifiers and path strings renamed; maps kept in memory and written outside the bundle.
-    const result = await esbuild({
-      entryPoints: modules.map((p) => join(plugin, p)), outbase: plugin, outdir: dir, outExtension: { '.js': '.mjs' }, bundle: false,
-      platform: 'node', format: 'esm', target: 'node22', sourcemap: 'external', legalComments: 'eof', write: false, logLevel: 'silent',
-      plugins: [{ name: 'mjs-paths', setup: (b) => b.onLoad({ filter: /\.mts$/ }, (args) => ({ contents: toMjs(readFileSync(args.path, 'utf8')), loader: 'ts' })) }],
-    });
-    for (const file of result.outputFiles) {
-      const path = relative(dir, file.path).split('\\').join('/');
-      const target = path.endsWith('.map') ? join(out, 'sourcemaps', host, path) : file.path;
-      mkdirSync(dirname(target), { recursive: true });
-      writeFileSync(target, file.contents);
-    }
-    for (const path of paths.filter((p) => !p.endsWith('.mts'))) {
-      const target = join(dir, path);
-      mkdirSync(dirname(target), { recursive: true });
-      const text = generated.get(path) ?? (TEXT.test(path) ? readFileSync(join(plugin, path), 'utf8') : null);
-      if (text === null) copyFileSync(join(plugin, path), target, 0);
-      else writeFileSync(target, toMjs(text));
-    }
+    const maps = join(out, 'sourcemaps', host);
+    await put({ from: plugin, paths, to: dir, maps, made: generated });
+    for (const { name, folder } of workspacePackages(root)) await put({ from: join(root, folder), paths: tracked(folder), to: join(dir, 'node_modules', name), maps: join(maps, 'node_modules', name) });
     copyVendored(vendored, join(dir, 'node_modules'));
     copyFileSync(join(root, 'LICENSE'), join(dir, 'LICENSE'));
     writeFileSync(join(dir, 'THIRD_PARTY_LICENSES.md'), thirdParty(vendored));
@@ -107,7 +112,7 @@ export async function build({ out = DIST } = {}) {
     // Every file of the bundle: cedarloom update tells an install that lost one by it.
     const all = readdirSync(dir, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => relative(dir, join(e.parentPath, e.name)).split('\\').join('/'));
     writeFileSync(join(dir, 'files.json'), `${JSON.stringify(all.sort())}\n`);
-    written[host] = walk(dir);
+    written[host] = filesOf(dir);
     const problems = bundleProblems(dir, host);
     if (problems.length) throw new Error(`${host}:\n${problems.join('\n')}`);
   }
@@ -140,8 +145,7 @@ function marketplaces() {
 const MARKETPLACE_DESCRIPTION = 'CedarLoom: one plugin for Claude Code, Codex, Antigravity and OpenCode with the workflow, repository, orchestration, rules and monitor features and the session provider for Orca.';
 
 // A bundle's README: what it is and where its source and docs are.
-const readme = (host) => `# CedarLoom for ${HOST_NAMES[host]}\n\nThe \`cedarloom\` plugin ${JSON.parse(readFileSync(join(root, SOURCE, 'core/release.json'), 'utf8')).version}, built for ${HOST_NAMES[host]} from [CedarLoom/cedarloom](https://github.com/CedarLoom/cedarloom) by its release. Its source, docs and license are there; this folder holds the built plugin and the packages it uses, with their licenses in THIRD_PARTY_LICENSES.md.\n`;
-const HOST_NAMES = { 'claude-code': 'Claude Code', codex: 'Codex', antigravity: 'Antigravity', opencode: 'OpenCode' };
+const readme = (host) => `# CedarLoom for ${BUNDLES[host].name}\n\nThe \`cedarloom\` plugin ${JSON.parse(readFileSync(join(root, SOURCE, 'core/release.json'), 'utf8')).version}, built for ${BUNDLES[host].name} from [CedarLoom/cedarloom](https://github.com/CedarLoom/cedarloom) by its release. Its source, docs and license are there; this folder holds the built plugin and the packages it uses, with their licenses in THIRD_PARTY_LICENSES.md.\n`;
 
 function copyVendored(from, to) {
   for (const path of walk(from)) {
@@ -170,8 +174,7 @@ const ROOT_PATH = /(?:\$\{CLAUDE_PLUGIN_ROOT\}|\$PLUGIN_ROOT|<plugin folder>)\/(
 /** Why the bundle in dir is no complete plugin of host alone: another host's file, a .mts left, or a path that names no file. */
 export function bundleProblems(dir, host) {
   const problems = [];
-  for (const path of walk(dir)) {
-    if (path.startsWith('node_modules/')) continue;
+  for (const path of filesOf(dir)) {
     const owner = ownerOf(toMtsName(path));
     if (owner !== null && owner !== host) problems.push(`${path}: a file of ${owner}`);
     if (path.endsWith('.mts') || path.endsWith('.map')) problems.push(`${path}: no bundle holds .mts sources or source maps`);
@@ -185,14 +188,16 @@ export function bundleProblems(dir, host) {
       const skill = path.match(/^skills\/[^/]+/)?.[0];
       if (skill) for (const [, ref] of text.matchAll(SKILL_PATH)) if (missing(join(dir, skill, ref))) problems.push(`${path}: names ${ref} in ${skill}, which the bundle lacks`);
       if (!path.startsWith('providers/agent/')) {
-        for (const m of text.matchAll(ROOT_PATH)) { const ref = m[1] ?? m[2]; if (missing(join(dir, ref))) problems.push(`${path}: names ${ref}, which the bundle lacks`); }
+        // A ./ path in a package's exports map starts at the package's folder.
+        const home = path.match(/^node_modules\/@[^/]+\/[^/]+/)?.[0] ?? '';
+        for (const m of text.matchAll(ROOT_PATH)) { const ref = m[1] ?? m[2]; if (missing(join(dir, m[1] ? '' : home, ref))) problems.push(`${path}: names ${ref}, which the bundle lacks`); }
       }
     }
   }
   return problems;
 }
 
-// The source name of a bundle path, for HOST_FILES, which names sources.
+// The source name of a bundle path, for the files packages/hosts names, which are sources.
 const toMtsName = (path) => path.replace(/\.mjs$/, '.mts');
 
 if (isMain(import.meta.url)) {

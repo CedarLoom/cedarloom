@@ -123,6 +123,9 @@ importers:
 
   .:
     dependencies:
+      '@cedarloom/hosts':
+        specifier: workspace:*
+        version: link:packages/hosts
       ajv:
         specifier: 'catalog:'
         version: 8.20.0
@@ -332,6 +335,8 @@ importers:
       typescript:
         specifier: 'catalog:'
         version: 7.0.2
+
+  packages/hosts: {}
 
 packages:
 

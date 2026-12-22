@@ -1,0 +1,6 @@
+[
+  "cli/src/cedarloom.mts",
+  "cli/src/command.mts",
+  "cli/src/doctor.mts",
+  "cli/src/todo.mts"
+]

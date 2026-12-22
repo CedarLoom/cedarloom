@@ -1,5 +1,5 @@
-// The release build of the plugin's pinned npm packages (docs/releasing.md#plugin-bundle). Every package under `dependencies` of the
-// root package.json is bundled with esbuild into <out>/<package>/index.cjs, or, for the files of the package that the root
+// The release build of the plugin's pinned npm packages (docs/releasing.md#plugin-bundle). Every npm package under `dependencies` of the
+// root package.json (a workspace package there, `workspace:`, is build.mjs's to write) is bundled with esbuild into <out>/<package>/index.cjs, or, for the files of the package that the root
 // package.json's bundledEntries names, into <out>/<package>/<file>.cjs each, which the plugin imports by that path. Each has the
 // license text of each package it bundles (the package itself and its dependencies), and the folder has one manifest, bundle.json, naming package, version and integrity as pnpm-lock.yaml
 // pins them. The plugin build (build.mjs) copies <out> into each host's plugin as node_modules; main never holds it.
@@ -18,6 +18,13 @@ const ENTRY_FILE = /^(?:(?!\.{1,2}\/)[\w.-]+\/)*[\w-]+(?:\.[\w-]+)*\.c?js$/;
 const readJson = (file) => JSON.parse(readFileSync(file, 'utf8'));
 // The version a lockfile entry names, without the peer suffix pnpm appends in parentheses.
 const bare = (version) => String(version).replace(/\(.*$/, '');
+
+const npmNames = (rootJson) => Object.entries(rootJson.dependencies ?? {}).flatMap(([name, spec]) => (spec.startsWith('workspace:') ? [] : [name])).sort();
+/** The workspace packages under the dependencies of the repository at root, which the plugin imports: each one's name and its folder from root. */
+export function workspacePackages(root) {
+  const { dependencies = {} } = parse(readFileSync(join(root, 'pnpm-lock.yaml'), 'utf8')).importers['.'];
+  return Object.entries(dependencies).flatMap(([name, { version }]) => (version.startsWith('link:') ? [{ name, folder: version.slice('link:'.length) }] : []));
+}
 
 /** The package a path under a node_modules folder belongs to: its name and folder, null for a path outside any. */
 function packageOf(path) {
@@ -45,7 +52,7 @@ export async function bundle({ root, out }) {
   }
   const { build, version: esbuildVersion } = esbuild;
   const rootJson = readJson(join(root, 'package.json'));
-  const names = Object.keys(rootJson.dependencies ?? {}).sort();
+  const names = npmNames(rootJson);
   const entries = rootJson.bundledEntries ?? {};
   for (const [name, list] of Object.entries(entries)) {
     if (!names.includes(name)) throw new Error(`bundledEntries names ${name}, which is no dependency of the root package.json`);
@@ -108,7 +115,7 @@ export async function bundle({ root, out }) {
 // of each package, so the tests run it and the release job, which holds the attestation token, does not.
 export async function sameExports({ root, out }) {
   const rootJson = readJson(join(root, 'package.json'));
-  for (const name of Object.keys(rootJson.dependencies ?? {})) {
+  for (const name of npmNames(rootJson)) {
     for (const path of rootJson.bundledEntries?.[name] ?? ['.']) {
       const specifier = path === '.' ? name : `${name}/${path}`;
       const target = path === '.' ? 'index.cjs' : `${path.replace(/\.c?js$/, '')}.cjs`;
