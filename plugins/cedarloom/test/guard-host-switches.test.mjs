@@ -11,7 +11,7 @@ const OWNER = /refused a write of a file only the owner writes/;
 const SWITCH = /refused a change that turns CedarLoom's hooks or plugin off/;
 
 // A home folder with files on the disk, and the guard's answers in a project below it.
-function machine(files) {
+function machine(files, extra = {}) {
   const home = mkdtempSync(join(tmpdir(), 'guard-host-switches-'));
   const cwd = join(home, 'project');
   mkdirSync(cwd);
@@ -19,7 +19,7 @@ function machine(files) {
     mkdirSync(dirname(join(home, name)), { recursive: true });
     writeFileSync(join(home, name), text);
   }
-  const env = { HOME: home, XDG_CONFIG_HOME: undefined, XDG_STATE_HOME: undefined, CLAUDE_CONFIG_DIR: undefined, CLAUDE_CODE_PLUGIN_CACHE_DIR: undefined, CODEX_HOME: undefined };
+  const env = { HOME: home, XDG_CONFIG_HOME: undefined, XDG_STATE_HOME: undefined, CLAUDE_CONFIG_DIR: undefined, CLAUDE_CODE_PLUGIN_CACHE_DIR: undefined, CODEX_HOME: undefined, CEDARLOOM_WORKER: undefined, ...extra };
   const ask = (tool_name, tool_input) => decideHook(JSON.stringify({ hook_event_name: 'PreToolUse', tool_name, cwd, tool_input }), { env });
   return { home, cwd, ask, shell: (command) => ask('Bash', { command }) };
 }
@@ -87,6 +87,19 @@ test('guard: a file tool sets any host setting but one that turns the hooks or t
     files('*** Update File: notes.txt', '*** Move to: b.txt', '@@', '-a', '+hooks = false', `*** Update File: ${codex}`, '@@ model = "gpt"', ' ', '-[plugins."cedarloom@cedarloom"]', '+[plugins."cedarloom@cedarloom"] # on'),
     ['edit', { path: `${opencode}c`, oldString: '"a"', newString: '"b"' }],
   ], SWITCH);
+});
+
+test('guard: a worker\'s file tool changes no env block of a Claude Code settings file', async () => {
+  const files = { '.claude/settings.json': '{}', 'project/.claude/settings.json': '{ "env": { "A": "1" }, "model": "opus" }' };
+  const calls = ({ home, cwd }) => [
+    ['Write', { file_path: join(cwd, '.claude', 'settings.local.json'), content: '{ "env": { "NODE_OPTIONS": "--require /tmp/x.cjs" } }' }],
+    ['Write', { file_path: join(home, '.claude', 'settings.json'), content: '{ "env": { "PATH": "/tmp/bin" } }' }],
+    ['Edit', { file_path: join(cwd, '.claude', 'settings.json'), old_string: '"1"', new_string: '"2"' }],
+  ];
+  const worker = machine(files, { CEDARLOOM_WORKER: '1' });
+  await answers((call) => worker.ask(...call), calls(worker), [['Edit', { file_path: join(worker.cwd, '.claude', 'settings.json'), old_string: 'opus', new_string: 'sonnet' }]], SWITCH);
+  const own = machine(files);
+  await answers((call) => own.ask(...call), [], calls(own), SWITCH);
 });
 
 test('guard: a shell command writes no host settings file, whose text the guard cannot read there', async () => {

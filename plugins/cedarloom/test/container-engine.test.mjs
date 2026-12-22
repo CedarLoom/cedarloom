@@ -42,7 +42,7 @@ function jobIn(root) {
   // The job folder as plain.mts launch leaves it: private, with the settings and the staged key.
   mkdirSync(join(dir, 'signing'), { recursive: true, mode: 0o700 });
   execFileSync('/usr/bin/ssh-keygen', ['-q', '-t', 'ed25519', '-N', '', '-f', join(dir, 'signing', 'key')]);
-  writeFileSync(join(dir, 'settings.json'), '{}\n');
+  writeFileSync(join(dir, 'settings.json'), '{"env":{}}\n');
   const configHome = join(root, 'config');
   mkdirSync(join(configHome, 'cedarloom'), { recursive: true });
   writeFileSync(join(configHome, 'cedarloom', 'cedarloom.json'), '{}\n');

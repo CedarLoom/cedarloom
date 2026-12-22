@@ -36,6 +36,7 @@ import { JOB_ID, readJob, writeJob } from './process.mts';
 import { createdSince, engine, firstLine, jobContainers, removeContainers, stopContainers } from './containers.mts';
 import { BRIEF, clearRun, EXCLUDED, PROMPT, readBrief, readResult, RESULT, writeBrief, type Result } from './worker-files.mts';
 import { sameRepo } from '../../shared/repository.mts';
+import { pinEnv, quoted, repinEnv, REPO_VARS } from './pinned-env.mts';
 
 // A worker's job names its agent, the sandbox it runs in and the account it runs on with its accounts provider, where it runs on one;
 // a regenerate job runs regenerate.mts and no agent (script).
@@ -54,7 +55,6 @@ const jobsDir = () => stateDir('session/plain');
 const tempOf = (id: string) => join(jobsDir(), id, 'tmp');
 
 // The caller's GIT_* variables would point the worker at another repository; inside a git hook its -c settings go too.
-const REPO_VARS = /^GIT_(DIR|WORK_TREE|COMMON_DIR|INDEX_FILE|OBJECT_DIRECTORY|ALTERNATE_OBJECT_DIRECTORIES|NAMESPACE|PREFIX)$/;
 const CONFIG_VARS = /^GIT_CONFIG_(PARAMETERS|COUNT|KEY_\d+|VALUE_\d+)$/;
 export const workerEnv = (): NodeJS.ProcessEnv => {
   const fromHook = Object.keys(process.env).some((k) => REPO_VARS.test(k));
@@ -262,12 +262,15 @@ export function refuseUnloaded(worktree: string, file: string | null, folders: s
   if (why !== undefined) throw refusal(`refused start: Claude Code would run the worker without CedarLoom: ${why}`);
 }
 
-/** Writes a Claude Code worker's settings (workerSettings, with more over them) to file and refuses a start that would not load
- * CedarLoom with them (refuseUnloaded). Both listings together keep to the time of one. */
+/** Writes a Claude Code worker's settings (workerSettings, with more over them, and the pinned environment, pinEnv) to file and
+ * refuses a start that would not load CedarLoom with them (refuseUnloaded). Both listings together keep to the time of one. Returns
+ * the line that names the variables pinned, null where no project file sets one. */
 export function prepareClaude(worktree: string, file: string, folders: string[], account: WorkerAccount | undefined, boxed: boolean, reads: string[], more: object = {}) {
   const ms = boxed ? PLUGINS_MS : PLUGIN_LIST_MS, until = Date.now() + ms;
-  writeFileSync(file, `${JSON.stringify({ ...workerSettings(worktree, [], ms, account, reads), ...more }, null, 2)}\n`);
+  const pinned = pinEnv(worktree, account ? withoutClaudeConfigDir(workerEnv()) : workerEnv(), { boxed });
+  writeFileSync(file, `${JSON.stringify({ ...workerSettings(worktree, [], ms, account, reads), ...more, env: pinned.env }, null, 2)}\n`);
   refuseUnloaded(worktree, file, folders, { account, boxed, ms: Math.max(1, until - Date.now()) });
+  return pinned.note;
 }
 
 // Refuses a start --read folder that is no absolute path of a folder, or a link, or that holds or lies in the session providers' job
@@ -1105,6 +1108,8 @@ async function runs(output: string, cli: string, worker: Worker, box: SandboxPro
     try {
       const base = account ? { ...wrapped(account, argv), env: withoutClaudeConfigDir(process.env) } : { file: cli, args: argv, env: process.env };
       const c = box.wrap(base, job, tokens);
+      // srt builds the worker's environment anew; a container's runner pins its own (container.mts).
+      if (worker.agent === 'claude' && box.name !== 'none' && !box.engine) repinEnv(join(job.dir, 'settings.json'), c.env, { boxed: true });
       return tokens ? await streamed(c) : spawnSync(c.file, c.args, { cwd: job.worktree, stdio: 'inherit', env: c.env, windowsHide: true });
     } catch (e) { return { error: e as Error, signal: null, status: null }; }
   };
@@ -1174,7 +1179,8 @@ export const boxJobOf = (dir: string, worktree: string, repo: string, { plugin, 
 // the start.
 function launch(job: string, dir: string, worktree: string, gitDir: string, repo: string, branch: string, worker: Worker, { box, plugin, dirs, credentials, program: boxProgram }: ReturnType<typeof sandboxOf>, account: WorkerAccount | undefined, given: string | undefined, reads: string[]) {
   const cli = requireProgram(agent(worker.agent).program);
-  if (worker.agent === 'claude') prepareClaude(worktree, join(dir, 'settings.json'), pluginFolders(plugin, dirs, account, credentials !== null), account, credentials !== null, reads);
+  const note = worker.agent === 'claude' ? prepareClaude(worktree, join(dir, 'settings.json'), pluginFolders(plugin, dirs, account, credentials !== null), account, credentials !== null, reads) : null;
+  if (note) appendFileSync(join(dir, 'worker.log'), `${note}\n`, { mode: 0o600 });
   if (credentials) stageKey(dir, credentials.key);
   const boxJob = boxJobOf(dir, worktree, repo, { plugin, dirs, credentials, ...(boxProgram ? { program: boxProgram } : {}) }, reads);
   mkdirSync(tempOf(job), { recursive: true, mode: 0o700 });
@@ -1371,9 +1377,6 @@ function continueJob(id: string, argv: string[]) {
   try { boxed.box.remove?.(join(jobsDir(), id)); } catch (e) { left.push((e as Error).message); }
   return { job, worktree, branch: old.branch, containers, ...(kept.length ? { aside: kept.join('; ') } : {}), ...(left.length ? { left: left.join('; ') } : {}) };
 }
-
-// A word for sh, whatever it holds.
-export const quoted = (s: string) => `'${s.replaceAll("'", `'\\''`)}'`;
 
 // The worker's own session id and shell command to open it, from output.jsonl: Claude Code's session_id from its result object,
 // Codex's thread_id from its thread.started event, OpenCode's sessionID from its first event, null for Antigravity, regenerate jobs,

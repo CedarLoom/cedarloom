@@ -159,6 +159,7 @@ test('proxy: a job\'s runner hosts it through the resume, and it closes once the
   const dir = join(root, 'job'), worktree = join(dir, 'worktree');
   for (const folder of [worktree, join(dir, 'signing'), join(root, 'bin'), join(root, 'config'), join(root, 'home')]) mkdirSync(folder, { recursive: true });
   writeFileSync(join(dir, 'signing', 'key'), 'key\n', { mode: 0o400 });
+  writeFileSync(join(dir, 'settings.json'), '{"env":{}}\n');
   // An srt that runs the command it is given, with the proxy port of its settings as CEDARLOOM_PROXY_PORT.
   const pkg = join(root, 'srt', 'node_modules', '@anthropic-ai', 'sandbox-runtime');
   mkdirSync(join(pkg, 'dist'), { recursive: true });

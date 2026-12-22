@@ -124,14 +124,24 @@ function change(input: Record<string, unknown>, path: string, cwd: string, env: 
   return [before, after];
 }
 
-/** Whether a file tool's call writes the installed plugin, or turns the hooks or the plugin off in a host settings file. */
+// The env block of a Claude Code settings text as its reader takes it: none past a byte order mark that is no JSON.
+const envBlock = (text: string) => {
+  try { return JSON.stringify((JSON.parse(text.replace(/^\uFEFF/, '')) as { env?: unknown } | null)?.env); } catch { return undefined; }
+};
+const CLAUDE_SETTINGS = /\/\.claude\/settings(?:\.local)?\.json$/;
+
+/** Whether a file tool's call writes the installed plugin, or turns the hooks or the plugin off in a host settings file; in a worker
+ * CedarLoom started (CEDARLOOM_WORKER), also whether it changes the env block of a Claude Code settings file, which would reach its
+ * own hooks. */
 export function switchedByFile(toolName: unknown, input: Record<string, unknown>, cwd: string, env: NodeJS.ProcessEnv, keys: Keys): boolean {
   const [user, plugin] = [settings(env, keys), installed(env, keys)];
   return writeTargets(toolName, input).map((target) => toolPath(target, cwd, env)).some((path) => {
     if (plugin.is(path)) return true;
     if (!user.is(path) && !projectSettings(path)) return false;
     const changed = change(input, path, cwd, env);
-    return changed === null || turnsOff(...changed);
+    if (changed === null || turnsOff(...changed)) return true;
+    const claude = user.is(path) || [resolve(path), whole(path)].some((p) => CLAUDE_SETTINGS.test(diskFold(p)));
+    return Boolean(env['CEDARLOOM_WORKER']) && claude && envBlock(changed[0]) !== envBlock(changed[1]);
   });
 }
 

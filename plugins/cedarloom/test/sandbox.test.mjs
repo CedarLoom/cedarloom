@@ -354,7 +354,7 @@ function cloneJob(state, clone) {
   job('symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/main');
   job('checkout', '-q', '--detach', 'origin/HEAD');
   writeFileSync(join(dir, 'job.json'), JSON.stringify({ job: id, pid: 2 ** 22 + 1, started: 'never', repo: clone, worktree, gitDir: join(worktree, '.git'), branch: `feat/${id.slice(0, 8)}`, agent: 'claude', sandbox: 'srt' }));
-  writeFileSync(join(dir, 'settings.json'), '{}\n');
+  writeFileSync(join(dir, 'settings.json'), '{"env":{}}\n');
   return { id, dir, worktree };
 }
 
@@ -420,6 +420,7 @@ async function appFixture(t) {
   if (!MAC) t.after(() => rmSync(srtTempOf(id), { recursive: true, force: true }));
   for (const folder of [worktree, join(dir, 'signing'), join(s.root, 'tools')]) mkdirSync(folder, { recursive: true });
   writeFileSync(join(dir, 'signing', 'key'), 'key\n', { mode: 0o400 });
+  writeFileSync(join(dir, 'settings.json'), '{"env":{}}\n');
   const gh = join(s.root, 'tools', 'gh');
   // gh reads GH_ENTERPRISE_TOKEN for a host other than github.com and *.ghe.com, as the fake API's is.
   writeFileSync(gh, '#!/bin/sh\nprintf \'%s\\n\' "$GH_ENTERPRISE_TOKEN"\n', { mode: 0o755 });
@@ -1595,6 +1596,8 @@ mkdir -p .cedarloom && printf '{"pr":null,"summary":"ran","followUps":[]}\\n' > 
   assert.match(vars, /^PATH=\/cedarloom-tools\/claude-2\.1\.345-x64:\/cedarloom-tools\/gh-2\.107\.0-x64\/bin:\/cedarloom-tools\/node-24\.24\.0-x64\/bin:/m);
   assert.match(vars, new RegExp(`^CEDARLOOM_SANDBOX=${engine}$`, 'm'));
   assert.deepEqual(JSON.parse(readFileSync(join(dir, 'container.json'), 'utf8')), { id: 'container-id', user: 'dev', folder: worktree, arch: 'x64' });
+  // The worker settings pin the environment in the container, not the host's.
+  assert.match(JSON.parse(readFileSync(join(dir, 'settings.json'), 'utf8')).env.PATH, /^\/cedarloom-tools\/claude-2\.1\.345-x64:/);
 }
 
 test('sandbox: a container sandbox worker with a GitHub App token runs the job\'s gh first on its PATH, which execs the container\'s gh on the token file of a read-only mount', (t) => {
@@ -1605,7 +1608,7 @@ test('sandbox: a container sandbox worker with a GitHub App token runs the job\'
   const dir = join(root, 'job'), worktree = join(root, 'worktree');
   for (const folder of [join(dir, 'signing'), join(worktree, '.cedarloom')]) mkdirSync(folder, { recursive: true });
   writeFileSync(join(dir, 'signing', 'key'), 'key\n', { mode: 0o400 });
-  writeFileSync(join(dir, 'settings.json'), '{}\n');
+  writeFileSync(join(dir, 'settings.json'), '{"env":{}}\n');
   writeFileSync(join(worktree, '.cedarloom', 'brief.md'), 'do it');
   // The container the first run started, which the run reuses.
   writeFileSync(join(dir, 'container.json'), JSON.stringify({ id: 'container-id', user: 'dev', folder: worktree, arch: 'x64' }));
@@ -1628,7 +1631,7 @@ test('step output read container: a worker\'s container binds the folders of ear
   const dir = join(root, 'job'), worktree = join(root, 'worktree'), outputs = join(root, 'run.out', 'review');
   for (const folder of [join(dir, 'signing'), join(worktree, '.cedarloom'), outputs]) mkdirSync(folder, { recursive: true });
   writeFileSync(join(dir, 'signing', 'key'), 'key\n', { mode: 0o400 });
-  writeFileSync(join(dir, 'settings.json'), '{}\n');
+  writeFileSync(join(dir, 'settings.json'), '{"env":{}}\n');
   writeFileSync(join(worktree, '.cedarloom', 'brief.md'), 'do it');
   writeFileSync(join(dir, 'container.json'), JSON.stringify({ id: 'container-id', user: 'dev', folder: worktree, arch: 'x64' }));
   for (const [name, box] of [['podman', podman], ['docker', docker]]) {

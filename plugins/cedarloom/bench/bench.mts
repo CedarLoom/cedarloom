@@ -34,6 +34,7 @@ import { CHILD_ARGS, judgeOf, runChild, type Candidate, type Judge } from '../mo
 import { agent, runs, AGENTS, workerOf, type Worker, type Agent } from '../providers/agent/contract.mts';
 import { approvedAgentPlugins } from '../extensions/plugins.mts';
 import { CEDARLOOM, composeProject, git, INLINE, refuseFallback, unloaded, workerEnv, workerSettings } from '../providers/session/plain.mts';
+import { ENV_FILE, pinEnv } from '../providers/session/pinned-env.mts';
 import { hosted, REPO_NAME, runner } from '../core/registry.mts';
 import type { SolvedIssue } from '../providers/tracker/contract.mts';
 import { hookFreeGit } from '../core/git.mts';
@@ -1166,7 +1167,11 @@ async function suiteRuns(suite: Suite, { repo, k, maxTokens = null, now = () => 
           const once = async (sw: Worker, prompt: string, cwd: string, cap: number, ms: number): Promise<Session> => {
             if (sw.agent === 'claude') {
               mkdirSync(join(dir, 'memory'), { recursive: true });
-              writeFileSync(join(dir, 'settings.json'), `${JSON.stringify({ ...workerSettings(cwd, plugin === undefined ? [] : [INLINE]), autoMemoryDirectory: join(dir, 'memory') }, null, 2)}\n`);
+              const pinned = pinEnv(cwd, runEnv);
+              if (pinned.note) log(pinned.note);
+              // The diff the run is scored by leaves out the project's values pinEnv writes for the worker's commands.
+              appendFileSync(resolve(cwd, hookFreeGit(cwd)('rev-parse', '--git-path', 'info/exclude').trim()), `/${ENV_FILE}\n`);
+              writeFileSync(join(dir, 'settings.json'), `${JSON.stringify({ ...workerSettings(cwd, plugin === undefined ? [] : [INLINE]), autoMemoryDirectory: join(dir, 'memory'), env: pinned.env }, null, 2)}\n`);
               const pluginDirs = [...(plugin === undefined ? [] : [plugin]), ...h.plugins];
               const argv = ['-p', '--output-format', 'stream-json', '--verbose', ...agent(sw.agent).flags(sw), ...pluginDirs.flatMap((d) => ['--plugin-dir', d]), '--settings', join(dir, 'settings.json'), prompt];
               return work(argv, cwd, runEnv, cap, ms, (s) => { stop = s; }, config.bench.retainTrials > 0);

@@ -12,6 +12,7 @@ import { posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { executable, hookFreeGit } from '../../core/git.mts';
 import type { SandboxProvider } from './contract.mts';
+import { repinEnv } from '../session/pinned-env.mts';
 import { appGh, configFiles, configReads, gitEnv, hostVars, outputReads, tokenEnv, writeAppGh } from './srt.mts';
 import { PROVIDER_ENV } from '../../core/policy.mts';
 
@@ -276,7 +277,14 @@ async function run(spec: Spec) {
   if (spec.app) writeAppGh(spec.dir, join(toolBin('gh', started.arch), 'gh'), spec.app);
   const path = [...(spec.app ? [join(spec.dir, 'app')] : []), toolBin(spec.agent, started.arch), toolBin('gh', started.arch), toolBin('node', started.arch)].join(':');
   const vars = [...Object.entries(spec.env).flatMap(([k, v]) => ['--env', `${k}=${v}`]), ...spec.secrets.flatMap((k) => ['--env', k])];
-  const r = spawnSync(spec.engine, ['exec', '--user', started.user, '--workdir', started.folder, ...vars, started.id, '/bin/sh', '-c', 'PATH="$0:$PATH" exec "$@"', path, spec.agent, ...spec.args], { env: { ...engineEnv(process.env), ...Object.fromEntries(spec.secrets.map((k) => [k, process.env[k]])) }, stdio: ['ignore', 'inherit', 'inherit'] });
+  const inside = (command: string[], stdout: 'inherit' | 'pipe') => spawnSync(spec.engine, ['exec', '--user', started.user, '--workdir', started.folder, ...vars, started.id, '/bin/sh', '-c', 'PATH="$0:$PATH" exec "$@"', path, ...command], { env: { ...engineEnv(process.env), ...Object.fromEntries(spec.secrets.map((k) => [k, process.env[k]])) }, encoding: 'utf8', stdio: ['ignore', stdout, 'inherit'] });
+  if (spec.agent === 'claude') {
+    // A Claude Code worker's settings pin its environment to the one in the container, which its image and these variables make.
+    const seen = inside(['node', '-e', 'process.stdout.write(JSON.stringify(process.env))'], 'pipe');
+    if (seen.status !== 0) throw new Error('the environment in the container was not read');
+    repinEnv(join(spec.dir, 'settings.json'), JSON.parse(seen.stdout) as NodeJS.ProcessEnv, { boxed: true });
+  }
+  const r = inside([spec.agent, ...spec.args], 'inherit');
   if (r.error) throw r.error;
   return r.status ?? 1;
 }

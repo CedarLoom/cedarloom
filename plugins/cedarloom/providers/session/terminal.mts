@@ -14,7 +14,8 @@ import { basename, dirname, isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { agent } from '../agent/contract.mts';
 import { configDir } from '../agent/opencode.mts';
-import { accountOf, boxJobOf, capabilitiesAgent, composeProject, credentialsInput, git, pluginDirs, pluginFolders, pluginsOf, prepareClaude, probe, quoted, refusal, removeJob, renewal, runEnv, sandboxOf, stageKey, startJob, stateDir, tokensOf, workerEnv, workerPlugin, wrapped, type WorkerAccount } from './plain.mts';
+import { accountOf, boxJobOf, capabilitiesAgent, composeProject, credentialsInput, git, pluginDirs, pluginFolders, pluginsOf, prepareClaude, probe, refusal, removeJob, renewal, runEnv, sandboxOf, stageKey, startJob, stateDir, tokensOf, workerEnv, workerPlugin, wrapped, type WorkerAccount } from './plain.mts';
+import { quoted, repinEnv } from './pinned-env.mts';
 import { EXCLUDED, PROMPT, readResult, writeBrief, type Result } from './worker-files.mts';
 import { groupAlive, signalGroup } from '../../core/process-group.mts';
 import { readJob, writeJob } from './process.mts';
@@ -108,7 +109,7 @@ function start(argv: string[]) {
     // With the deny rules and plugin allowlist of a plain worker; extension agent plugins (and CedarLoom on an --account)
     // load via --plugin-dir after --settings, and under srt its wrap passes them.
     const folders = worker.agent !== 'claude' ? [] : boxed ? pluginFolders(boxed.plugin, boxed.dirs, account, true) : pluginFolders(account ? workerPlugin('claude') : '', dirs, account, false);
-    if (worker.agent === 'claude') prepareClaude(worktree, join(dir, 'settings.json'), folders, account, boxed !== undefined, reads, settings);
+    const note = worker.agent === 'claude' ? prepareClaude(worktree, join(dir, 'settings.json'), folders, account, boxed !== undefined, reads, settings) : null;
     const extra = worker.agent === 'claude' ? ['--settings', join(dir, 'settings.json'), ...(boxed ? [] : folders.flatMap((d) => ['--plugin-dir', d]))] : [];
     const cliArgs = agent(worker.agent).args(worker, 'session', PROMPT, extra);
     const execArgv = account ? (() => { const w = wrapped(account, cliArgs); return [w.file, ...w.args]; })() : [cli, ...cliArgs];
@@ -175,6 +176,8 @@ function start(argv: string[]) {
         }
         if (runner.pid === undefined || !handed) Atomics.wait(pause, 0, 0, 250);
       }
+      // After the launcher's lines, which the refusals above quote.
+      if (note) appendFileSync(join(dir, 'launch.log'), `${note}\n`);
     } catch (e) {
       try { if (!handed && runner?.pid !== undefined && alive(runner)) end(runner); } catch { /* the start's error says more */ }
       try { boxed?.box.remove?.(dir); } catch { /* the start's error says more */ }
@@ -282,6 +285,8 @@ async function boxed(folder: string) {
     // The window's terminal type and locale, which the watcher's own environment may lack.
     const shown = Object.fromEntries(Object.entries(process.env).filter(([k]) => /^(TERM|LANG|LC_[A-Z_]+)$/.test(k)));
     const c = box.wrap({ ...job.box.run, env: { ...job.box.run.env, ...shown } }, boxJob, tokens);
+    const settings = join(folder, 'settings.json');
+    if (existsSync(settings)) repinEnv(settings, c.env, { boxed: true });
     const child = spawn(c.file, c.args, { cwd: job.worktree, env: c.env, stdio: 'inherit', windowsHide: true });
     const code = await new Promise<number>((done) => {
       child.on('error', () => done(1));
@@ -302,6 +307,9 @@ function record(folder: string, pidText: string) {
   if (!isAbsolute(folder) || !Number.isInteger(pid) || pid !== process.ppid) throw new Error('usage: record takes the job folder and the process id of the launch script that runs it');
   const job = readJob<Job>(dirname(folder), basename(folder));
   if (job.pid !== undefined) throw new Error('the job recorded its worker already');
+  // The window's environment, not the start's, is the worker's: its settings are pinned to it. A sandbox's runner pins its own.
+  const settings = join(folder, 'settings.json');
+  if (!job.sandbox && existsSync(settings)) repinEnv(settings, process.env);
   writeJob(dirname(folder), { ...job, pid, started: startTime(pid) ?? '' });
   return { job: job.job, pid };
 }
