@@ -127,7 +127,7 @@ export interface MessagePlaceholders {
   'bench.unreadable': 'line' | 'path';
   'cli.bad-value': 'flag' | 'value';
   'cli.flag-conflict': 'flags';
-  'cli.internal': never;
+  'cli.internal': 'url';
   'cli.mismatch': 'app' | 'version';
   'cli.missing-argument': 'argument' | 'command';
   'cli.surplus-argument': 'argument' | 'command';

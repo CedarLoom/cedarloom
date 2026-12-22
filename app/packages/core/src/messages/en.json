@@ -100,7 +100,7 @@
     ],
     "cli.bad-value": [["value"], " is not a valid value for ", ["flag"], "."],
     "cli.flag-conflict": ["These options cannot be used together: ", ["flags"], "."],
-    "cli.internal": ["CedarLoom stopped on an unexpected error. Please report it with the output above."],
+    "cli.internal": ["CedarLoom stopped on an unexpected error. Please report it with the output above: ", ["url"]],
     "cli.mismatch": [
       "cedarloom ",
       ["version"],
@@ -154,20 +154,14 @@
         "version",
         "select",
         {
-          "null": [
-            "Update the older of the two, then load this page again; if both are the latest, report it at https://github.com/CedarLoom/cedarloom/issues."
-          ],
+          "null": ["Update the older of the two, then load this page again."],
           "other": [
             [
               "program",
               "select",
               {
-                "cedarloom": [
-                  "It is at the version of this app; report it at https://github.com/CedarLoom/cedarloom/issues."
-                ],
-                "other": [
-                  "Update the older of the two, then load this page again; if both are the latest, report it at https://github.com/CedarLoom/cedarloom/issues."
-                ]
+                "cedarloom": ["It is at the version of this app, so this is a fault of CedarLoom; please report it."],
+                "other": ["Update the older of the two, then load this page again."]
               }
             ]
           ]

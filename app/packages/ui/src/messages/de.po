@@ -2045,7 +2045,7 @@ msgstr "Diese App läuft aus {from} und kann sich nicht selbst mit {version} neu
 
 #. js-lingui-explicit-id
 msgid "ui.cli.report"
-msgstr "Problem melden"
+msgstr "Dieses Problem melden"
 
 #. js-lingui-explicit-id
 msgid "ui.factory.title"
