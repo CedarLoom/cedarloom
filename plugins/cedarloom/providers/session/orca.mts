@@ -202,14 +202,15 @@ function refuseHooksOffInMain(worktree: string) {
   if (off) throw new Error(`refused start: Claude Code would run the worker without its hooks: ${file} sets disableAllHooks, which outranks the worker settings`);
 }
 
-// Writes a Claude Code worker's settings to SETTINGS in the worktree, replacing the job's earlier copy, and refuses a start that would not load CedarLoom or run its hooks with them. The worktree is the branch's: a tracked file there, or a link at .claude, is refused.
-function writeSettings(worktree: string, reads: string[] = []) {
+// Writes a Claude Code worker's settings to SETTINGS in the worktree, replacing the job's earlier copy, and refuses a start that would not load CedarLoom or run its hooks with them. The worktree is the branch's: a tracked file there, or a link at .claude, is refused. claim runs once no refusal is left before the write.
+function writeSettings(worktree: string, reads: string[] = [], claim: () => void = () => {}) {
   if (git(worktree, 'ls-files', '--', SETTINGS)) throw new Error(`the branch tracks ${SETTINGS}, where the worker settings go`);
   refuseHooksOffInMain(worktree);
   const settings = `${JSON.stringify(workerSettings(worktree, [], undefined, undefined, reads), null, 2)}\n`;
   const folder = join(worktree, '.claude');
   mkdirSync(folder, { recursive: true });
   if (!lstatSync(folder).isDirectory()) throw new Error('.claude in the worktree is no folder');
+  claim();
   rmSync(join(worktree, SETTINGS), { force: true });
   writeFileSync(join(worktree, SETTINGS), settings, { flag: 'wx' });
   refuseUnloaded(worktree, null, []);
@@ -377,13 +378,13 @@ function continueJob(id: string, argv: string[]) {
   // A job of an earlier provider version may predate the settings' exclude line.
   excludeFiles(old.repo);
   // In a worktree its caller made, only the job's own settings are replaced.
+  let claim: (() => void) | undefined;
   if (old.given && worker.agent === 'claude' && !old.settings) {
     if (existsSync(join(old.worktree, SETTINGS))) throw new Error(`the worktree ${old.worktree} holds ${SETTINGS}, where the worker settings go`);
-    // Recorded before they are written, so the old job's cleanup removes them when this continue fails.
-    old.settings = true;
-    writeJob(old);
+    // Recorded as they are written: a refused start claims no file of the caller's, and the old job's cleanup removes them when this continue fails later.
+    claim = () => { old.settings = true; writeJob(old); };
   }
-  if (worker.agent === 'claude') writeSettings(old.worktree, old.reads);
+  if (worker.agent === 'claude') writeSettings(old.worktree, old.reads, claim);
   const open = workerTerminal(old);
   if (open?.agentIdentity) orca('terminal', 'close', `--terminal=${open.handle}`);
   // A result file the stopped run left (one stopped at its usage cap may have written it) would be read as the new run's. Only inside a .cedarloom folder: a link there must not send the removal elsewhere.

@@ -248,6 +248,25 @@ test('orca provider: a start is refused, and its worktree removed, where the mai
   assert.deepEqual([orca().log.at(-1).slice(0, 2), orca().agents.length], [['worktree', 'rm'], launched]);
 });
 
+test('orca provider: a refused continue claims no settings file in a worktree its caller made, so cleanup keeps the caller\'s own', () => {
+  const { git, provider, orca, repo, root, job: first } = setup();
+  // The fake Orca lists every terminal in any worktree.
+  provider('stop', first);
+  orca({ terminals: [], agents: [] });
+  const given = join(root, 'given');
+  git(repo, 'worktree', 'add', '-q', '--detach', given);
+  const { job } = provider('start', '--agent', 'antigravity', '--repo', repo, '--branch', 'feat/13-y', '--worktree', given, '--brief-file', join(root, 'brief.md')).out;
+  provider('stop', job);
+  mkdirSync(join(repo, '.claude'));
+  writeFileSync(join(repo, '.claude', 'settings.local.json'), '{"disableAllHooks":true}');
+  const refused = spawnSync(process.execPath, [SCRIPT, 'continue', job, '--agent', 'claude'], { env: provider.env, encoding: 'utf8' });
+  assert.equal(refused.status, 2, refused.stdout);
+  mkdirSync(join(given, '.claude'), { recursive: true });
+  writeFileSync(join(given, '.claude', 'settings.local.json'), '{"model":"opus"}');
+  assert.equal(provider('cleanup', job).code, 0);
+  assert.equal(readFileSync(join(given, '.claude', 'settings.local.json'), 'utf8'), '{"model":"opus"}');
+});
+
 test('orca provider: start names the worktree after the repository, the issue and the job, and gives a Claude Code worker its settings', () => {
   const { orca, job, worktree } = setup();
   assert.ok(orca().log.find((a) => a[0] === 'worktree' && a[1] === 'create').includes(`--name=repo-12-${job.slice(0, 8)}`));
