@@ -31,7 +31,7 @@ export const AREAS = {
 // The live srt tests and what they import, statically or by import(), through the plugin's own files: a file they reach only as a
 // spawned program or a hook of the Claude Code they start is missed here, and the merge queue, which always runs srt-linux, holds it.
 // The packages, which they import by name, count whole.
-const SRT_TESTS = ['plugins/cedarloom/test/sandbox.test.mjs', 'plugins/cedarloom/test/proxy.test.mjs'];
+const SRT_TESTS = ['packages/providers/test/sandbox.test.mts', 'packages/providers/test/proxy.test.mts'];
 function reach(graph, from) {
   const seen = new Set();
   const walk = (f) => {
@@ -67,11 +67,11 @@ const JOBS = {
   // The dev container and container sandbox engine tests and the code they build, start and clean up.
   devcontainer: () => [
     ...['sandbox/devcontainer.mts', 'sandbox/container.mts', 'sandbox/contract.mts', 'sandbox/registry.mts', 'sandbox/srt.mts', 'session/plain.mts', 'session/worker-env.mts', 'session/containers.mts', 'session/process.mts', 'session/worker-files.mts'].map((f) => `plugins/cedarloom/providers/${f}`),
-    ...['test/devcontainer-engine.test.mjs', 'test/container-engine.test.mjs', 'test/git-repo.mjs', 'core/git.mts', 'core/lock.mts'].map((f) => `plugins/cedarloom/${f}`),
+    ...['packages/providers/test/devcontainer-engine.test.mts', 'packages/providers/test/container-engine.test.mts', 'packages/shared/test/git-repo.mts', 'packages/shared/src/git.mts', 'packages/shared/src/lock.mts'].map((f) => `plugins/cedarloom/${f}`),
     '.github/scripts/agent-files.mjs', ...INSTALL, ...SELF,
   ],
   // The plugin tests on macOS: the job itself, and the tests that only a Mac runs in full.
-  macos: () => ['.github/workflows/ci.yml', 'plugins/cedarloom/test/sandbox.test.mjs', 'plugins/cedarloom/test/watcher-merge.test.mjs'],
+  macos: () => ['.github/workflows/ci.yml', 'packages/providers/test/sandbox.test.mts', 'packages/watcher/test/watcher-merge.test.mts'],
   // What the site in site/ renders: its own sources, the pages it publishes from the repository, the skill front matter of the
   // Skills page (skills-doc.mjs reads plugins/) and the app screenshots the app pages bundle.
   site: () => [

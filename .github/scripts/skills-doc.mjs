@@ -6,7 +6,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { isMain } from './main.mjs';
-import { flag, frontMatter } from '../../plugins/cedarloom/core/front-matter.mts';
+import { flag, frontMatter } from '../../packages/shared/src/front-matter.mts';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const START = '<!-- generated:skills -->';
@@ -81,7 +81,7 @@ if (isMain(import.meta.url)) {
   /** @type {[string, string, (page: string) => string][]} */
   const files = [
     ['docs/skills.md', 'the skill front matter', (page) => update(page, sources())],
-    ['site/static/schema/cedarloom.json', 'plugins/cedarloom/core/cedarloom.schema.json', () => readFileSync(`${root}/plugins/cedarloom/core/cedarloom.schema.json`, 'utf8')],
+    ['site/static/schema/cedarloom.json', 'packages/config/src/cedarloom.schema.json', () => readFileSync(`${root}/plugins/cedarloom/core/cedarloom.schema.json`, 'utf8')],
   ];
   const { values } = parseArgs({ options: { check: { type: 'boolean' } } });
   for (const [name, source, expected] of files) {
@@ -99,18 +99,18 @@ if (isMain(import.meta.url)) {
     }
   }
   // The schema is written by hand: its features are checked, not written, in both modes.
-  const schema = 'plugins/cedarloom/core/cedarloom.schema.json';
+  const schema = 'packages/config/src/cedarloom.schema.json';
   // Imported here, so the site, which imports sources from this file, loads no loader; without a top-level await, which does not
   // parse once the site's loader (jiti) compiles this file to CommonJS. A rejection ends the process with status 1, as Node.js does.
-  void Promise.all([import('../../plugins/cedarloom/core/config.mts'), import('../../plugins/cedarloom/shared/order.mts')]).then(([{ FEATURES }, { REPO_LEVELS }]) => {
+  void Promise.all([import('../../packages/config/src/config.mts'), import('../../packages/shared/src/order.mts')]).then(([{ FEATURES }, { REPO_LEVELS }]) => {
     const parsed = JSON.parse(readFileSync(`${root}/${schema}`, 'utf8'));
     for (const error of featureErrors(parsed, FEATURES)) {
-      console.log(`::error::${schema}: ${error}, as FEATURES in core/config.mts gives it`);
+      console.log(`::error::${schema}: ${error}, as FEATURES in packages/config/src/config.mts gives it`);
       process.exitCode = 1;
     }
     // A project config's needsHuman takes a repository's levels, in NEEDS_HUMAN's order.
     if (JSON.stringify(parsed.properties.needsHuman?.enum) !== JSON.stringify(REPO_LEVELS)) {
-      console.log(`::error::${schema}: needsHuman's enum is not ${REPO_LEVELS.join(', ')}, as REPO_LEVELS in shared/order.mts gives it`);
+      console.log(`::error::${schema}: needsHuman's enum is not ${REPO_LEVELS.join(', ')}, as REPO_LEVELS in packages/shared/src/order.mts gives it`);
       process.exitCode = 1;
     }
   });

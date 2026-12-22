@@ -62,7 +62,7 @@ test('a bundle runs its hooks, its session provider and its packages from its ow
     for (const host of Object.keys(written)) {
       const run = spawnSync(process.execPath, [join(out, 'plugins', host, 'hooks/guard/guard.mjs')], { input, env, cwd: home, encoding: 'utf8' });
       assert.equal(run.status, 0, `${host}: ${run.stderr}`);
-      for (const call of ['plugins/cedarloom/providers/call.mts', join(out, 'plugins', host, 'providers/call.mjs')]) {
+      for (const call of ['packages/providers/src/call.mts', join(out, 'plugins', host, 'providers/call.mjs')]) {
         const label = JSON.stringify({ ...JSON.parse(input), tool_name: 'Bash', tool_input: { command: `node ${call} issues addLabel` } });
         const judged = spawnSync(process.execPath, [join(out, 'plugins', host, 'hooks/guard/guard.mjs')], { input: label, env, cwd: home, encoding: 'utf8' });
         assert.match(judged.stdout, /"permissionDecision":"deny"/, `${host} ${call}: ${judged.stderr}`);
@@ -90,7 +90,7 @@ test('a bundle finds the plugin of another host\'s worker in that host\'s instal
     const codex = join(home, '.codex/plugins/cache/cedarloom/cedarloom/1.2.3');
     cpSync(join(out, 'plugins/codex'), codex, { recursive: true });
     assert.equal(hostPlugin('codex', env), codex);
-    writeFileSync(join(codex, 'core/release.json'), JSON.stringify({ version: '1.2.3' }));
+    writeFileSync(join(codex, 'release.json'), JSON.stringify({ version: '1.2.3' }));
     assert.equal(hostPlugin('codex', env), null);
     mkdirSync(env.OPENCODE_CONFIG_DIR);
     const config = (folder) => writeFileSync(join(env.OPENCODE_CONFIG_DIR, 'opencode.json'), JSON.stringify({ plugins: [folder] }));

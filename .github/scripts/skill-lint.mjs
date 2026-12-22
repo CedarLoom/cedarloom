@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isScalar, parseDocument } from 'yaml';
-import { FRONT_MATTER, frontMatter, readFrontMatter } from '../../plugins/cedarloom/core/front-matter.mts';
+import { FRONT_MATTER, frontMatter, readFrontMatter } from '../../packages/shared/src/front-matter.mts';
 import { budget, lint } from './skills-audit.mjs';
 import { splitDescription } from './skills-doc.mjs';
 import { isMain } from './main.mjs';
@@ -166,8 +166,8 @@ export function lintAgent(file) {
   const fm = readFrontMatter(text);
   if (!('error' in fm)) {
     errors.push(...nested(file, fm));
-    // agent-files.mjs gives each agent its role's model and effort from core/models.json.
-    for (const key of ['model', 'effort']) if (key in fm.data) errors.push(`${file}: ${key} comes from the agent's role in core/models.json; remove it here`);
+    // agent-files.mjs gives each agent its role's model and effort from packages/config/src/models.json.
+    for (const key of ['model', 'effort']) if (key in fm.data) errors.push(`${file}: ${key} comes from the agent's role in packages/config/src/models.json; remove it here`);
   }
   const at = file.lastIndexOf(`${sep}instructions${sep}agents${sep}`);
   return [...errors, ...deadLinks(at < 0 ? dirname(file) : file.slice(0, at), [file])];
@@ -257,7 +257,7 @@ const MAP_FILES = /(?:^|\/)(?:core\/(?:models\.json|config\.mts|cedarloom\.schem
 export const literalModels = (files) =>
   files.filter((file) => !MAP_FILES.test(relative(root, file).split(sep).join('/'))).flatMap((file) => {
     const text = readFileSync(file, 'utf8');
-    return [...text.matchAll(LITERAL_MODEL)].map((m) => `${file}:${text.slice(0, m.index).split('\n').length}: "${m[0]}" is a literal model value; take it from the model map (core/models.json of the cedarloom plugin)`);
+    return [...text.matchAll(LITERAL_MODEL)].map((m) => `${file}:${text.slice(0, m.index).split('\n').length}: "${m[0]}" is a literal model value; take it from the model map (packages/config/src/models.json of the cedarloom plugin)`);
   });
 
 // The files every plugin ships; its tests name commands the hooks deny.

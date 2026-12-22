@@ -1,4 +1,4 @@
-// The skills range of plugins/cedarloom/core/skills-version.json (`constraint`, the plugin manifest's dependency on
+// The skills range of plugins/cedarloom/skills-version.json (`constraint`, the plugin manifest's dependency on
 // cedarloom-skills) takes the latest release of the skills repository. A skills marketplace that follows that release, as the
 // README's install does, then still loads the plugin. A skills release outside the range only warns, as the workflow Skills pin moves
 // the pin by a pull request that merges itself (docs/development.md#checks); a pin whose own version lies outside its range fails.
@@ -38,7 +38,7 @@ export function latestRelease(lsRemote) {
 export const judge = (pin, latest) => (!takes(pin.constraint, pin.version) ? 'fail' : !takes(pin.constraint, latest) ? 'warn' : 'ok');
 
 if (isMain(import.meta.url)) {
-  const pin = JSON.parse(readFileSync(join(root, 'plugins/cedarloom/core/skills-version.json'), 'utf8'));
+  const pin = JSON.parse(readFileSync(join(root, 'plugins/cedarloom/skills-version.json'), 'utf8'));
   const listed = spawnSync('/usr/bin/git', ['ls-remote', '--tags', '--refs', `https://github.com/${pin.repo}.git`], {
     encoding: 'utf8',
     timeout: 60_000,
@@ -58,7 +58,7 @@ if (isMain(import.meta.url)) {
     const branch = `skills-pin/${latest}`;
     const open = spawnSync('/usr/bin/git', ['ls-remote', '--heads', `https://github.com/${process.env['GITHUB_REPOSITORY'] ?? 'CedarLoom/cedarloom'}.git`, branch], { encoding: 'utf8', timeout: 60_000, killSignal: 'SIGKILL', env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_SSH_COMMAND: 'ssh -o BatchMode=yes' } });
     const where = open.status === 0 && open.stdout.trim() !== '' ? `the branch ${branch} holds its pin pull request` : `the workflow Skills pin opens the pin pull request ${branch}`;
-    console.warn(`::warning::${pin.repo} released ${latest}, outside the skills range ${pin.constraint} of plugins/cedarloom/core/skills-version.json: ${where}. A skills marketplace at that release refuses to load the plugin until it merges.`);
+    console.warn(`::warning::${pin.repo} released ${latest}, outside the skills range ${pin.constraint} of plugins/cedarloom/skills-version.json: ${where}. A skills marketplace at that release refuses to load the plugin until it merges.`);
     process.exit(0);
   }
   console.log(`${pin.repo} ${latest} is inside the skills range ${pin.constraint}`);

@@ -145,7 +145,7 @@ function marketplaces() {
 const MARKETPLACE_DESCRIPTION = 'CedarLoom: one plugin for Claude Code, Codex, Antigravity and OpenCode with the workflow, repository, orchestration, rules and monitor features and the session provider for Orca.';
 
 // A bundle's README: what it is and where its source and docs are.
-const readme = (host) => `# CedarLoom for ${BUNDLES[host].name}\n\nThe \`cedarloom\` plugin ${JSON.parse(readFileSync(join(root, SOURCE, 'core/release.json'), 'utf8')).version}, built for ${BUNDLES[host].name} from [CedarLoom/cedarloom](https://github.com/CedarLoom/cedarloom) by its release. Its source, docs and license are there; this folder holds the built plugin and the packages it uses, with their licenses in THIRD_PARTY_LICENSES.md.\n`;
+const readme = (host) => `# CedarLoom for ${BUNDLES[host].name}\n\nThe \`cedarloom\` plugin ${JSON.parse(readFileSync(join(root, SOURCE, 'release.json'), 'utf8')).version}, built for ${BUNDLES[host].name} from [CedarLoom/cedarloom](https://github.com/CedarLoom/cedarloom) by its release. Its source, docs and license are there; this folder holds the built plugin and the packages it uses, with their licenses in THIRD_PARTY_LICENSES.md.\n`;
 
 function copyVendored(from, to) {
   for (const path of walk(from)) {

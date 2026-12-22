@@ -1,6 +1,6 @@
 // Writes the support matrix of docs/providers/matrix.md from the repository and issue provider declarations: each provider's
 // operations as the registry makes them, its supportedEvents, whether the guard covers it, and its support entries
-// (core/registry.mts Support). A row a provider declares nothing for is native; a declaration for a row that does not exist, an
+// (packages/providers/src/registry.mts Support). A row a provider declares nothing for is native; a declaration for a row that does not exist, an
 // unsupported event without one, or a provider whose operations differ from GitHub's fails.
 // Usage: node .github/scripts/provider-matrix.mjs [--check | --summary]   (--check: exit 1 when the page differs; --summary: counts)
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -8,11 +8,12 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { isMain } from './main.mjs';
-import { hosted, names } from '../../plugins/cedarloom/core/registry.mts';
-import { TRIGGER_EVENTS } from '../../plugins/cedarloom/core/trigger-events.mts';
-import { ISSUE_FEATURES, ISSUE_PROVIDERS } from '../../plugins/cedarloom/providers/tracker/contract.mts';
-import { BRANCH_RULES, REPOSITORY_FEATURES, REPOSITORY_PROVIDERS } from '../../plugins/cedarloom/providers/tracker/contract.mts';
-import { githubLinks } from '../../plugins/cedarloom/providers/tracker/github/repository.mts';
+import { hosted } from '../../packages/providers/src/registry.mts';
+import { names } from '../../packages/contracts/src/names.mts';
+import { TRIGGER_EVENTS } from '../../packages/contracts/src/trigger-events.mts';
+import { ISSUE_FEATURES, ISSUE_PROVIDERS } from '../../packages/contracts/src/tracker.mts';
+import { BRANCH_RULES, REPOSITORY_FEATURES, REPOSITORY_PROVIDERS } from '../../packages/contracts/src/tracker.mts';
+import { githubLinks } from '../../packages/providers/src/tracker/github/repository.mts';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const PAGE = 'docs/providers/matrix.md';

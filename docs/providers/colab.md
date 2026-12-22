@@ -2,8 +2,8 @@
 
 CedarLoom ships two experimental Colab providers ([decision 0009](../decisions/0009-providers-by-capability.md)):
 
-- The `colab` **batch** provider (`plugins/cedarloom/providers/batch/colab.mts`) runs a list of prompts as one vLLM batch on a Google Colab GPU session and brings back only the answers file. The rubric judge ([Rubric scores](../monitor.md#rubric-scores)) uses it to grade a whole scoring pass in one session instead of one hosted model call per prompt.
-- The `colab` **model server** (`plugins/cedarloom/providers/model/colab.mts`) serves one open model from a Colab GPU session to this machine, and OpenCode runs it here as `colab/<Hugging Face repo id>` ([Model server](#model-server)).
+- The `colab` **batch** provider (`packages/providers/src/batch/colab.mts`) runs a list of prompts as one vLLM batch on a Google Colab GPU session and brings back only the answers file. The rubric judge ([Rubric scores](../monitor.md#rubric-scores)) uses it to grade a whole scoring pass in one session instead of one hosted model call per prompt.
+- The `colab` **model server** (`packages/providers/src/model/colab.mts`) serves one open model from a Colab GPU session to this machine, and OpenCode runs it here as `colab/<Hugging Face repo id>` ([Model server](#model-server)).
 
 ## Model server
 

@@ -1,4 +1,4 @@
-// Moves the skills pin of plugins/cedarloom/core/skills-version.json to a release of the skills repository, by the one list of
+// Moves the skills pin of plugins/cedarloom/skills-version.json to a release of the skills repository, by the one list of
 // files below, and checks that a pull request changes nothing else.
 // Usage: node .github/scripts/skills-pin.mjs plan [--version X.Y.Z] [--dry-run] [--out <file>]
 //        node .github/scripts/skills-pin.mjs check <base sha> <head sha>
@@ -17,7 +17,7 @@ import { isMain } from './main.mjs';
 import { latestRelease, takes } from './skills-release.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
-const PIN = 'plugins/cedarloom/core/skills-version.json';
+const PIN = 'plugins/cedarloom/skills-version.json';
 const escaped = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /** The constraint that takes every patch release of `version`'s minor. */

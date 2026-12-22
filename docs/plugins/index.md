@@ -18,7 +18,7 @@ Every hook runs `node`, so Node.js must be on the PATH, in a version the [README
 
 ## Agents
 
-The sources are `hooks/claude-code.json`, one file per agent in `instructions/agents/` and the manifest `.claude-plugin/plugin.json`. `node .github/scripts/agent-files.mjs` writes each host's files from them: the Claude Code agents in `claude-code/agents/`, and the Codex, Antigravity and OpenCode hooks, agents and manifests. An agent's source sets no model or effort: each host's agent file gets the defaults of the agent's role in `core/models.json` where that host takes them, and the workflow passes the session's model line when it starts one. git holds none of them but `package.json`, and CI fails while that one is stale ([Host files](../development.md#host-files)).
+The sources are `hooks/claude-code.json`, one file per agent in `instructions/agents/` and the manifest `.claude-plugin/plugin.json`. `node .github/scripts/agent-files.mjs` writes each host's files from them: the Claude Code agents in `claude-code/agents/`, and the Codex, Antigravity and OpenCode hooks, agents and manifests. An agent's source sets no model or effort: each host's agent file gets the defaults of the agent's role in `packages/config/src/models.json` where that host takes them, and the workflow passes the session's model line when it starts one. git holds none of them but `package.json`, and CI fails while that one is stale ([Host files](../development.md#host-files)).
 
 Each agent has its notes, `providers/agent/<agent>-notes.md`: its command prefix, how questions and away work there, and its built-in review commands. The model line's `SessionStart` hook (`config.mts --hook`, with `--agent codex`, `--agent antigravity` or `--agent opencode` on those agents) adds the active agent's notes to each session. The rules, skills, agents and hook lines every agent loads name no agent's command prefix, tool or built-in command, and refer to "your agent notes" instead: the `Agent-neutral text` step of `static` fails on such a name outside the agent notes (`providers/agent/<agent>-notes.md`), the agent hook files and the generated agent folders. The `Agent text` step fails when an agent loads another agent's name: its session-start hook output, notes, agents or native rules.
 
@@ -86,9 +86,9 @@ The plugin has one `features` block in `cedarloom.json`. Each feature switches o
 Every CedarLoom caller takes a subagent's or a started session's model and effort from one map of roles: the workflow's subagents, its reviewers, the workers the watcher starts and the monitor's model calls.
 
 ```sh
-node plugins/cedarloom/core/config.mts [<project path> | [--repository <file>] [--repo <owner/repo>]] [--json | --get <key>]
-node plugins/cedarloom/core/config.mts --repos
-node plugins/cedarloom/core/config.mts --schema
+node packages/config/src/config.mts [<project path> | [--repository <file>] [--repo <owner/repo>]] [--json | --get <key>]
+node packages/config/src/config.mts --repos
+node packages/config/src/config.mts --schema
 ```
 
 | Role | Default | Runs |
@@ -131,7 +131,7 @@ Each role takes a grade (balanced) or a candidate list (strict):
 
 - It prints the agents, each role's grade (with its effort or effort range) and candidates in order with the layer that set it, each risk level of `build`, `review` and `verify` the same way, the reviewers and the verifier, then the [watcher](../watcher/config.md#keys)'s settings; `--json` prints `{ files, agents, grades, models, verifier, features, mode, merge, sensitivePaths, generated, trustedAuthors, reviewBots, dispatchWorkflows, reviewFindings, providers, alerts, daysKept, pluginAgent, usage, maxWorkers, maxOpenPullRequests, maxNeedsOwner, mergeHours, workerPermissionMode, workers, session, terminalCommand, containerEngine, worktreesBesideClone, scheduleHours, sessionHours, app, resumeOnReply, stacks, priority, needsHuman, scoring, limits, watch, featureDetails, instructions }`, where `featureDetails` gives each feature (`rules`, `guard`, `away`, `scores`, `judge`, `bench`, `kaizen`, `alerts`, `monitor`, `schedules`) as `{ key, value, default, layer, model, scopes, project, offWins, parts }`: its config key (`null` for `schedules`), its value, its default, the layer that set it, whether it calls a model, the scopes it accepts, any project-layer direction rule, whether `false` in any layer overrides `true` and its automatic-run parts, `limits` the repository's watcher limits ([Limits per scope](../watcher/start-order.md#limits-per-scope)) and `needsHuman` its level ([Needs human](../watcher/config.md#needs-human)) when `--repo` names it, else `null`.
 - It reads five layers, later ones overriding earlier ones role by role (the reviewers: [Reviewers](#reviewers)):
-  1. `default`: `plugins/cedarloom/core/models.json`.
+  1. `default`: `packages/config/src/models.json`.
   2. `user`: the user config `$XDG_CONFIG_HOME/cedarloom/cedarloom.json` (`~/.config/cedarloom/cedarloom.json` when that variable is unset or not absolute, [XDG base directory spec](https://specifications.freedesktop.org/basedir-spec/latest/)), its top-level `models`.
   3. `owner`: the owner config, `owners["<login>"].models` of the user config, for each repository of that login, found as the local config's repository is, ignoring case. It has the local config's rights.
   4. `local`: the local config, `repos["<owner/repo>"].models` of the user config. The project's owner/repo comes from `--repo`, else from its `origin` remote (in a fork's clone, the fork), read as gh reads it: an `https`, `ssh` or `git` URL or `[user@]host:path` on github.com or `GH_HOST` (an ssh alias of it included), whose path is exactly `owner/repo` (a `.git` suffix dropped). Names match without case. A project without such an origin has no local layer. With an `owners` or `repos` section the lookup runs git, and a git that fails otherwise refuses it.

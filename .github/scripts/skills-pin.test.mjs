@@ -6,7 +6,7 @@ const OLD = { version: '0.6.1', constraint: '~0.6.0' };
 const RELEASE = { integrity: 'sha512-new==', node: '>=24' };
 const NEXT = { integrity: 'sha512-next==', node: '>=26' };
 const FILES = {
-  'plugins/cedarloom/core/skills-version.json': '{\n  "version": "0.6.1",\n  "constraint": "~0.6.0"\n}\n',
+  'plugins/cedarloom/skills-version.json': '{\n  "version": "0.6.1",\n  "constraint": "~0.6.0"\n}\n',
   'plugins/cedarloom/.claude-plugin/plugin.json': '{"dependencies": [{"name": "cedarloom-skills", "version": "~0.6.0"}]}',
   'package.json': '{"devDependencies": {"@cedarloom/skills": "0.6.1", "x": "1"}}',
   'plugins/cedarloom/package.json': '{"dependencies": {"@cedarloom/skills": "0.6.1"}}',
@@ -21,7 +21,7 @@ const FILES = {
 test('skills pin: a release moves each pin file to its version, range and integrity, and nothing else', () => {
   const changed = plan((path) => FILES[path], OLD, '0.7.0', RELEASE);
   assert.deepEqual(changed, {
-    'plugins/cedarloom/core/skills-version.json': '{\n  "version": "0.7.0",\n  "constraint": "~0.7.0"\n}\n',
+    'plugins/cedarloom/skills-version.json': '{\n  "version": "0.7.0",\n  "constraint": "~0.7.0"\n}\n',
     'plugins/cedarloom/.claude-plugin/plugin.json': '{"dependencies": [{"name": "cedarloom-skills", "version": "~0.7.0"}]}',
     'package.json': '{"devDependencies": {"@cedarloom/skills": "0.7.0", "x": "1"}}',
     'plugins/cedarloom/package.json': '{"dependencies": {"@cedarloom/skills": "0.7.0"}}',
@@ -52,7 +52,7 @@ test('skills pin: a change of the pin files alone is only the pin; any other fil
 });
 
 test('skills pin: a pull request is the pin only with its planned files at a fresh base; missing or malformed head content is not', async () => {
-  const PIN = 'plugins/cedarloom/core/skills-version.json';
+  const PIN = 'plugins/cedarloom/skills-version.json';
   const base = { ...FILES, [PIN]: '{"package": "@cedarloom/skills", "version": "0.6.1", "constraint": "~0.6.0"}' };
   const old = { package: '@cedarloom/skills', version: '0.6.1', constraint: '~0.6.0' };
   const head = plan((path) => base[path], old, '0.7.0', RELEASE);

@@ -5,7 +5,7 @@
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PROVIDER_CAPABILITIES } from '../../plugins/cedarloom/extensions/manifest.mts';
+import { PROVIDER_CAPABILITIES } from '../../packages/contracts/src/manifest.mts';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const OUT = join(root, 'cli/contract/providers');

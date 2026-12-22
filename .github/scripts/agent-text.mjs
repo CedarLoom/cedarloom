@@ -23,10 +23,10 @@ export const NAMES = {
 
 // The files only one agent loads, from the plugin folder.
 const OWN = {
-  claude: ['providers/agent/claude-notes.md', 'instructions/style.md', 'instructions/worker.md', 'claude-code/agents'],
-  codex: ['providers/agent/codex-notes.md', 'codex/agents'],
-  antigravity: ['providers/agent/antigravity-notes.md', 'agents', 'rules'],
-  opencode: ['providers/agent/opencode-notes.md', 'opencode/agents'],
+  claude: ['packages/hosts/src/agent/claude-notes.md', 'instructions/style.md', 'instructions/worker.md', 'claude-code/agents'],
+  codex: ['packages/hosts/src/agent/codex-notes.md', 'codex/agents'],
+  antigravity: ['packages/hosts/src/agent/antigravity-notes.md', 'agents', 'rules'],
+  opencode: ['packages/hosts/src/agent/opencode-notes.md', 'opencode/agents'],
 };
 
 // A file or folder of the plugin: the host files as agent-files.mjs makes them, which git does not hold, else from the source.

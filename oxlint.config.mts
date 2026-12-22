@@ -13,7 +13,7 @@ const DOORS = {
   watcher: { only: ['contract', 'registry', 'run'], why: 'The watcher reaches a provider kind only through its contract.mts, registry.mts and run.mts' },
 };
 // Baseline: these files import from a folder above their own today. Each change that moves such an import removes its file here.
-const BASELINE = ['core/point-step.mts', 'core/registry.mts', 'providers/agent/codex.mts', 'shared/account-usage.mts', 'shared/model-pick.mts'];
+const BASELINE = ['packages/flow/src/point-step.mts', 'packages/providers/src/registry.mts', 'packages/hosts/src/agent/codex.mts', 'packages/config/src/account-usage.mts', 'packages/config/src/model-pick.mts'];
 
 const restrict = (group: string[], message: string): DummyRuleMap => ({ 'no-restricted-imports': ['error', { patterns: [{ group, message: `${message} (docs/architecture.md).` }] }] });
 const doorGroup = (only: string[]) => ['**/providers/**', ...only.map((name) => `!**/providers/*/${name}.mts`)];

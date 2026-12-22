@@ -69,13 +69,13 @@ test('Orca is found outside the orchestration parts of a plugin, and passes in t
   assert.deepEqual(orca('plugins/cedarloom/skills/orca/SKILL.md', 'Runs a task.'), ['orca-only-orchestration']);
   assert.deepEqual(orca('plugins/cedarloom/instructions/global.md', 'Runs in Orca.'), ['orca-only-orchestration']);
   assert.deepEqual(orca('plugins/cedarloom/skills/assistant/SKILL.md', 'Orca opens a terminal.'), []);
-  assert.deepEqual(orca('plugins/cedarloom/watcher/watch.mts', 'const orca = 1;'), []);
+  assert.deepEqual(orca('packages/watcher/src/watch.mts', 'const orca = 1;'), []);
   assert.deepEqual(orca('plugins/cedarloom/instructions/worker.md', 'Runs in Orca.'), []);
   assert.deepEqual(orca('plugins/cedarloom/hooks/a.mjs', 'const trip = majorca_trip; // Majorca'), []);
   assert.deepEqual(names('a.md', 'Runs in Orca.'), ['orca-only-orchestration']);
-  assert.deepEqual(orca('plugins/cedarloom/providers/session/orca.mts', 'const cli = process.env.ORCA_CLI_COMMAND;'), []);
-  assert.deepEqual(orca('plugins/cedarloom/providers/agent/codex.mts', '// Orca starts Codex.'), []);
-  assert.deepEqual(orca('plugins/cedarloom/test/fake-orca.mjs', 'const cli = process.env.ORCA_CLI_COMMAND;'), []);
+  assert.deepEqual(orca('packages/session-orca/src/orca.mts', 'const cli = process.env.ORCA_CLI_COMMAND;'), []);
+  assert.deepEqual(orca('packages/hosts/src/agent/codex.mts', '// Orca starts Codex.'), []);
+  assert.deepEqual(orca('packages/session-orca/test/fake-orca.mts', 'const cli = process.env.ORCA_CLI_COMMAND;'), []);
 });
 
 test('scan reads tracked files of every folder under plugins, UTF-16 text included, skips images and each plugin\'s changelog, and checks matcher prefixes against the plugin name', () => {
