@@ -260,7 +260,8 @@ const pruneKindFields = (step: FlowStep, kind: string): FlowStep => {
   // A role the new kind refuses goes, so a kind switch leaves no draft only switching back could fix.
   const role = next['role'];
   const roles = KIND_ROLES[kind];
-  if (typeof role === 'string' && (roles === undefined ? role === 'gate' || role === 'risk' : !roles.includes(role))) delete next['role'];
+  if (typeof role === 'string' && (roles === undefined ? role === 'gate' || role === 'risk' : !roles.includes(role)))
+    delete next['role'];
   return withKindDefaults(next, kind);
 };
 
