@@ -107,7 +107,7 @@ export function planBody(list: (Stored & { ticked?: boolean })[], labels: Labels
   const head = [
     `Proposals of automated runs. Nothing changed yet, and nothing is filed for an item until you accept it.`,
     '',
-    `To accept: tick the items you accept, or comment \`accept 1,3\` or \`accept all\`; then add the label \`${labels.planAccepted}\`. The watcher (or \`node packages/watcher/src/plan.mts accept\`) then files each accepted item as its own issue and closes this plan as completed; the other items are dropped and not proposed again. To drop them all, close this issue.`,
+    `To accept: tick the items you accept, or comment \`accept 1,3\` or \`accept all\`; then add the label \`${labels.planAccepted}\`. The watcher then files each accepted item as its own issue and closes this plan as completed; the other items are dropped and not proposed again. To drop them all, close this issue.`,
     '',
     `An item marked removal closes issues or drops Done when items: its issue still needs your \`${labels.removalOk}\` on each issue it removes.`,
   ];
@@ -379,7 +379,7 @@ export function pollPlans({ repo, gh, ready: readyOn, trustedAuthors, ownTrusted
 
 const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } };
 if (isMain()) {
-  const usage = 'usage: node packages/watcher/src/plan.mts accept <owner/repo> <number> [--ready]';
+  const usage = 'usage: node plan.mts accept <owner/repo> <number> [--ready]';
   try {
     const { values, positionals: [command, repo, number] } = parseArgs({ allowPositionals: true, options: { ready: { type: 'boolean' } } });
     if (command !== 'accept' || !repo || !REPO_NAME.test(repo) || !/^[1-9]\d*$/.test(number ?? '')) { console.error(usage); process.exit(2); }

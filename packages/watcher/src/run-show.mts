@@ -18,7 +18,7 @@ import { since } from './tasks.mts';
 import { escaped, printableJson } from '@cedarloom/shared/child';
 import { refOf } from './queue.mts';
 
-const USAGE = 'usage: node packages/watcher/src/run-show.mts show <runId> [--json] | list [--since <t>] [--json] | artifact <runId> <artifactId>';
+const USAGE = 'usage: node run-show.mts show <runId> [--json] | list [--since <t>] [--json] | artifact <runId> <artifactId>';
 
 class BadInput extends Error {}
 

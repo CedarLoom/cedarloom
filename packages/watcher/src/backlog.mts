@@ -402,7 +402,7 @@ const writers = (repo: string) => {
 const printable = (value: unknown) => JSON.stringify(value, null, 2).replace(/[\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
 
 function run(argv: string[], cwd: string, print: (s: string) => void): number {
-  const usage = 'usage: node packages/watcher/src/backlog.mts fetch <owner/repo> [--state open|closed|all] [--trusted-only] | apply --plan <file> [--apply] | propose <file> [--dry-run]';
+  const usage = 'usage: node backlog.mts fetch <owner/repo> [--state open|closed|all] [--trusted-only] | apply --plan <file> [--apply] | propose <file> [--dry-run]';
   let parsed;
   try {
     parsed = parseArgs({

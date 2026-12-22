@@ -17,7 +17,7 @@ import { redact } from '@cedarloom/shared/redact';
 import { stateFolder } from '@cedarloom/shared/state';
 import { dashValues } from '@cedarloom/shared/dash-values';
 
-const USAGE = 'usage: node packages/watcher/src/log-tail.mts <runId> [--step <id>] [--from <byte>] [--json]';
+const USAGE = 'usage: node log-tail.mts <runId> [--step <id>] [--from <byte>] [--json]';
 const JOB_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
 const CHUNK = 1 << 20;
 // A line longer than this is refused: it is read whole, so a secret in it is never cut.

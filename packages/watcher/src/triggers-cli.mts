@@ -29,7 +29,7 @@ import { startFlowRun } from './runs/start.mts';
 import { flowHooks } from './runs/ended.mts';
 import { backedOff, countFrom, failedRow, runsEnded } from './trigger-runner.mts';
 
-const USAGE = 'usage: node packages/watcher/src/triggers-cli.mts list|events [--json] | preview <file|-> [--json] | show|test|run <name> [--json]';
+const USAGE = 'usage: node triggers-cli.mts list|events [--json] | preview <file|-> [--json] | show|test|run <name> [--json]';
 
 class BadInput extends Error {}
 
