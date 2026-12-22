@@ -6,6 +6,7 @@ import { executable } from '../../../core/git.mts';
 import { gitlabBase, gitlabOrigin, GITLAB_NAME } from '../../../core/origins.mts';
 import { validLogin } from '../../../core/precheck.mts';
 import { AGENT_LINE } from '../../../core/thread.mts';
+import { SEVERITIES } from '../../../shared/order.mts';
 import type { AlertKind, Check, CheckState, CiRun, ComparedFile, OpenPullRequest, Page, PullRequestRef, RepositoryLinks, RepositoryProvider, Ruleset, Run } from '../contract.mts';
 import { mayBeNamed, noRules } from '../contract.mts';
 import { PER_POLL, type PullEventItem, type PullEventKind, repositoryEvents } from '../repository-events.mts';
@@ -166,7 +167,6 @@ const openOf = (mr: MergeRequest, checks: Check[]): OpenPullRequest => ({
 const isBot = (user: User | null) => user?.bot === true || /^(project|group)_\d+_bot/.test(user?.username ?? '');
 // The report types of each alert kind.
 const REPORTS: Record<AlertKind, string[]> = { dependabot: ['dependency_scanning', 'container_scanning'], 'code-scanning': ['sast', 'dast'], 'secret-scanning': ['secret_detection'] };
-const SEVERITIES = new Set(['low', 'medium', 'high', 'critical']);
 // Whether a failed glab api call got one of these HTTP statuses, which glab prints as (HTTP 404).
 const answered = (error: unknown, ...statuses: number[]) => statuses.some((s) => String((error as { stderr?: unknown }).stderr ?? '').includes(`HTTP ${s}`));
 // A protected branch's or tag's pattern as a regular expression: * matches any text, slashes too.
@@ -548,7 +548,7 @@ export const gitlab = (run: Run): RepositoryProvider => {
     rerunFailed: (repo, id) => { glab(`${at(repo)}/pipelines/${encodeURIComponent(String(id))}/retry`, ['-X', 'POST']); },
     // Below Ultimate GitLab answers 403 or 404. A finding without an id has no page.
     // shortcut: vulnerability_findings REST is deprecated in favor of GraphQL project.vulnerabilities; move with the polled reads before GitLab leaves experimental.
-    alerts: (repo, kind) => unless([403, 404], [], () => all<Finding>(`${at(repo)}/vulnerability_findings`)).filter((f) => f.id !== null && (f.state === undefined || ['detected', 'confirmed'].includes(f.state)) && REPORTS[kind].includes(f.report_type)).map((f) => ({ number: f.id!, severity: SEVERITIES.has(f.severity) ? f.severity : null, ecosystem: null, package: f.location?.dependency?.package?.name ?? null, manifest: kind === 'dependabot' ? f.location?.file ?? null : null, patched: null })),
+    alerts: (repo, kind) => unless([403, 404], [], () => all<Finding>(`${at(repo)}/vulnerability_findings`)).filter((f) => f.id !== null && (f.state === undefined || ['detected', 'confirmed'].includes(f.state)) && REPORTS[kind].includes(f.report_type)).map((f) => ({ number: f.id!, severity: (SEVERITIES as readonly string[]).includes(f.severity) ? f.severity : null, ecosystem: null, package: f.location?.dependency?.package?.name ?? null, manifest: kind === 'dependabot' ? f.location?.file ?? null : null, patched: null })),
 
     // The projects the authenticated user is a member of, directly below owner.
     ownerRepositories: (owner) => all<Project>('projects?membership=true').filter((p) => p.namespace.full_path.toLowerCase() === owner.toLowerCase()).map((p) => ({ nameWithOwner: p.path_with_namespace, isArchived: p.archived, isFork: Boolean(p.forked_from_project), viewerPermission: permissionOf(level(p)) })),

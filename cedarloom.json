@@ -1,6 +1,80 @@
 {
   "$schema": "https://cedarloom.github.io/cedarloom/schema/cedarloom.json",
   "sensitivePaths": ["plugins/cedarloom/watcher/merge-checks.mts", "plugins/cedarloom/watcher/log-tail.mts", "plugins/cedarloom/providers"],
+  "ownerPaths": {
+    "gatePaths": {
+      "block": [
+        "plugins/cedarloom/core/policy.mts",
+        "plugins/cedarloom/core/child.mts",
+        "plugins/cedarloom/core/owner-paths.mts",
+        "plugins/cedarloom/watcher/owner-settings.mts",
+        "plugins/cedarloom/watcher/merge-checks.mts",
+        "plugins/cedarloom/watcher/merge-before.mts",
+        "plugins/cedarloom/core/merge.mts",
+        "plugins/cedarloom/core/precheck.mts",
+        "plugins/cedarloom/core/thread.mts",
+        "plugins/cedarloom/shared/atomic-write.mts",
+        "plugins/cedarloom/hooks/guard",
+        "plugins/cedarloom/core/guard-names.mts",
+        "plugins/cedarloom/core/guard-calls.mts",
+        "plugins/cedarloom/core/hook-config.mts",
+        "plugins/cedarloom/hooks/claude-code.json",
+        ".github/scripts/agent-files.mjs",
+        "plugins/cedarloom/hooks/antigravity.mts",
+        "plugins/cedarloom/hooks/opencode.mts",
+        "plugins/cedarloom/.claude-plugin/plugin.json",
+        "plugins/cedarloom/.codex-plugin/plugin.json",
+        "plugins/cedarloom/skills/workflow/scripts/threads.mts",
+        "plugins/cedarloom/skills/workflow/scripts/text.mts",
+        "plugins/cedarloom/shared/issue-text.mts",
+        "plugins/cedarloom/shared/prose.mts",
+        "plugins/cedarloom/watcher/watch.mts",
+        "plugins/cedarloom/watcher/cedarloom.mts",
+        "plugins/cedarloom/watcher/common.mts",
+        "plugins/cedarloom/watcher/starts.mts",
+        "plugins/cedarloom/watcher/ends.mts",
+        "plugins/cedarloom/watcher/red.mts",
+        "plugins/cedarloom/watcher/issues.mts",
+        "plugins/cedarloom/watcher/runs.mts",
+        "plugins/cedarloom/watcher/run-journal.mts",
+        "plugins/cedarloom/watcher/poll.mts",
+        "plugins/cedarloom/watcher/ready.mts",
+        "plugins/cedarloom/core/grade.mts",
+        "plugins/cedarloom/watcher/tasks.mts",
+        "plugins/cedarloom/shared/task-record.mts",
+        "plugins/cedarloom/shared/repository.mts",
+        "plugins/cedarloom/shared/dash-values.mts",
+        "plugins/cedarloom/providers/session/plain.mts",
+        "plugins/cedarloom/providers/session/worker-files.mts",
+        "cli/src/atomic.mts"
+      ]
+    },
+    "trustPaths": {
+      "block": [
+        "plugins/cedarloom/core",
+        "plugins/cedarloom/shared/ranks.mts",
+        "plugins/cedarloom/watcher/log-tail.mts"
+      ]
+    },
+    "providerPaths": {
+      "block": [
+        "plugins/cedarloom/providers/call.mts",
+        "plugins/cedarloom/providers/model/contract.mts",
+        "plugins/cedarloom/providers/tracker/contract.mts",
+        "plugins/cedarloom/providers/tracker/github/repository.mts",
+        "plugins/cedarloom/providers/tracker/github/app.mts",
+        "plugins/cedarloom/providers/tracker/gitlab/repository.mts",
+        "plugins/cedarloom/providers/tracker/gitea/repository.mts",
+        "plugins/cedarloom/providers/tracker/azure/repository.mts",
+        "plugins/cedarloom/core/origins.mts"
+      ]
+    },
+    "supplyChainPaths": {
+      "block": [
+        "plugins/cedarloom/extensions"
+      ]
+    }
+  },
   "trustedAuthors": ["coderabbitai[bot]", "dependabot[bot]"],
   "reviewBots": { "logins": ["coderabbitai[bot]"] }
 }

@@ -1,13 +1,13 @@
 // The merge grade of a pull request the watcher would merge (docs/watcher/follow-ups.md#merge-grade): low merges, medium merges
 // within mergeHours, high goes to the owner. The highest of the worker's merge risk lines, the Risk mentions of its issues, whether
-// its build ran as critical work, and the revert rate of the agent that built it. Pure, with a type import alone: the watcher
+// its build ran as critical work, and the revert rate of the agent that built it. Pure: the watcher
 // reads the inputs, and the config loader and text.mts read its forms. A sensitive path (policy.mts OWNER_ONLY), so that no pull
 // request lowers its own grade.
+import { MERGE_GRADES, rankOf } from '../shared/ranks.mts';
 import type { Task } from '../shared/task-record.mts';
 
-const GRADES = ['low', 'medium', 'high'] as const;
-type Grade = (typeof GRADES)[number];
-const highest = (grades: Grade[]): Grade => GRADES[Math.max(0, ...grades.map((g) => GRADES.indexOf(g)))] ?? 'high';
+type Grade = (typeof MERGE_GRADES)[number];
+const highest = (grades: Grade[]): Grade => MERGE_GRADES[Math.max(0, ...grades.map((g) => rankOf(g, MERGE_GRADES)))] ?? 'high';
 
 // The heading of the worker's merge risk lines in a pull request body, and each line's label, the grade of each rating and the risk it
 // rates, in order. Each line rates a risk, so low is safe; the rollback cost reads as a door, which a revert undoes (two-way) or not.

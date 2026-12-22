@@ -1,5 +1,6 @@
 // How an issue's text is read (docs/decisions/0007-specs-checked-once-when-written.md): its goal, size, done items and start
 // conditions, and the ready check, without I/O. The workflow's text.mts, the watcher, the bench and the trackers read an issue here.
+import { SIZES } from './ranks.mts';
 import { brief, prose, shown, uncommented, words } from './prose.mts';
 
 // The most words of a ready spec.
@@ -7,8 +8,6 @@ export const MAX_WORDS = 200;
 // The most Done when items of a ready spec: S and M, and L.
 export const MAX_DONE = 6;
 export const MAX_DONE_L = 8;
-// The sizes of a ready spec; L is one coherent change that does not fit S or M and has no independent deliverable to split off.
-export const SIZES = ['S', 'M', 'L'] as const;
 
 // A done item's check: Check: and the command in a code span, the command its first group; it never runs into a further code span.
 export const CHECK = /\bCheck: `([^`\n]*[^`\s][^`\n]*)`/;

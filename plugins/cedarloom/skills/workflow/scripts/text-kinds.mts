@@ -1,6 +1,7 @@
 // The text kinds of text.mts: per kind its fields with their limits, and the function that fills its template.
 // Order in every kind: the summary (result, decision or request) first, then what changed and why, the evidence, open points, reference detail.
-import { CHECK, MAX_DONE, MAX_DONE_L, MAX_WORDS, SIZES } from '../../../shared/issue-text.mts';
+import { CHECK, MAX_DONE, MAX_DONE_L, MAX_WORDS } from '../../../shared/issue-text.mts';
+import { SIZES } from '../../../shared/ranks.mts';
 import { ID, LABEL_WORDS, OPTION_LIMITS } from '../../../core/question.mts';
 import { MERGE_RISK, MERGE_RISK_FORM, mergeRisk } from '../../../core/grade.mts';
 

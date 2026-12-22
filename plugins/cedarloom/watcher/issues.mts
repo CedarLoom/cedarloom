@@ -153,7 +153,7 @@ function pollTracker(repo: string, home: string, clone: () => string, base: stri
   const stackFor = (i: (typeof issues)[number]) => {
     if (!inside || i.queued !== undefined || !stacksOn(cfg)) return null;
     try {
-      const lower = lowerOf({ repo, blockers: openBlockers(home, i.number), after: startsAfter(i.body) }, (n) => stackRuns.find((r) => r.issue === n && issueHome(r).toLowerCase() === home.toLowerCase())?.pr ?? null);
+      const lower = lowerOf({ repo, blockers: openBlockers(home, i.number), after: startsAfter(i.body) }, (n) => stackRuns.find((r) => r.issue === n && sameRepo(issueHome(r), home))?.pr ?? null);
       const stack = lower === null ? null : stackOn(prs, lower, { def: base, needsHuman: names.needsHuman, owned: (n) => stackRuns.some((r) => r.pr === n), occupied, bots: cfg.reviewBots.logins });
       if (stack) occupied.add(stack.parent);
       return stack;
@@ -311,7 +311,7 @@ function pollTracker(repo: string, home: string, clone: () => string, base: stri
       const found = leadRisk === 'critical' || !group ? [] : group.issues.slice(1).flatMap((m) => {
         try {
           const it = trackerOf(home).read(home, m, false), h = it.labels.map((l) => l.name.toLowerCase());
-          const ok = !it.pullRequest && it.number === m && it.state === 'OPEN' && it.repo.toLowerCase() === home.toLowerCase() && h.includes(ready.toLowerCase()) && ![names.session, names.needsHuman, names.deferred].some((l) => h.includes(l.toLowerCase())) && trusted(it) && !appPending(it);
+          const ok = !it.pullRequest && it.number === m && it.state === 'OPEN' && sameRepo(it.repo, home) && h.includes(ready.toLowerCase()) && ![names.session, names.needsHuman, names.deferred].some((l) => h.includes(l.toLowerCase())) && trusted(it) && !appPending(it);
           const itRisk = ok ? taskRisk(home, inside, m, it.body, it.labels.map((l) => l.name), poll) : 'critical';
           if (itRisk === 'critical') return [];
           // The owner's ready.before steps hold each issue of the batch, as they hold one that starts alone.

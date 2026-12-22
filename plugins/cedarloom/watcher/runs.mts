@@ -9,6 +9,7 @@ import { signalGroup } from '../core/process-group.mts';
 import { AGENTS, type Agent } from '../providers/agent/contract.mts';
 import { budget } from '../core/registry.mts';
 import { burn, parseUsageSamples } from '../shared/account-usage.mts';
+import { sameRepo } from '../shared/repository.mts';
 import { HARD_MAX, measure, readings as hostReadings } from './capacity.mts';
 import { escaped } from '../core/child.mts';
 import { agentPost } from '../core/thread.mts';
@@ -127,7 +128,7 @@ export function endAnalysis(job: Job, s: Status, cfg: Config, memory: Memory): s
 // The daily health notices: with monitor.issues on and the analysis repository watched, each warned or failed health check that names a fix
 // files one issue there, or edits its open one when its status changed (health-issues.mts). Says what it did; a failed call throws.
 export function fileHealthIssues(cfg: Config, memory: Memory): string {
-  if (!watched(cfg, memory).some(([r]) => r.toLowerCase() === ANALYZE_REPO.toLowerCase())) return `${ANALYZE_REPO} is not watched`;
+  if (!watched(cfg, memory).some(([r]) => sameRepo(r, ANALYZE_REPO))) return `${ANALYZE_REPO} is not watched`;
   const { checks } = JSON.parse(exec(process.execPath, [HEALTH, '--json'])) as { checks: Check[] };
   const tracker = trackerOf(ANALYZE_REPO);
   // Only issues this login filed count: another machine's watcher, or a person, may use the same title.

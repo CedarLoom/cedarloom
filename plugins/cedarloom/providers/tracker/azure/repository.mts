@@ -5,6 +5,7 @@ import { gitProgram, hookFreeGit } from '../../../core/git.mts';
 import { checkStates } from '../../../core/merge.mts';
 import { AZURE_FIRST, AZURE_SEGMENT, type AzureConfig, azureConfig, azureOrigin, azurePair, azureRest, azureSegments, azureTriple } from '../../../core/origins.mts';
 import { byAgent } from '../../../core/thread.mts';
+import { SEVERITIES } from '../../../shared/order.mts';
 import type { Post } from '../contract.mts';
 import { conditionalGet, httpError, httpRunner, isNotFound, json, text as httpText } from '../http.mts';
 import type { AlertKind, Check, CheckState, CiRun, ComparedFile, DefaultBranch, ListedPullRequest, OpenPullRequest, OpenPullRequests, OwnedRepository, Page, PullRequest, PullRequestRef, RepositoryLinks, ReviewComment, RepositoryProvider, Ruleset, Run, RunJob, RunStep, Thread } from '../contract.mts';
@@ -310,7 +311,7 @@ const threadEvents = (pr: AzurePr, thread: AzureThread, event: PullEventKind, ur
 // The policy of the automatically included reviewers, and the alert type of Advanced Security each AlertKind is read as.
 const REVIEWERS_POLICY = 'fd2167ab-b0be-447a-8ec8-39368250530e';
 const ALERT_TYPES: Record<AlertKind, string> = { dependabot: 'dependency', 'code-scanning': 'code', 'secret-scanning': 'secret' };
-const ALERT_SEVERITIES = new Set(['low', 'medium', 'high', 'critical']);
+const ALERT_SEVERITIES = new Set<string>(SEVERITIES);
 // A path filter of the reviewers policy (/dir/, /dir/file, *.cs: a * runs across folders) as the fnmatch patterns of a required reviewer.
 // A ! filter leaves paths out, which it cannot say, and addedFilesOnly narrows the files: a reviewer may be asked once too often.
 const fnmatchOf = (filter: string): string[] => {

@@ -11,6 +11,7 @@ import { inProgress } from '../src/cedarloom.mts';
 import { mergeRun, WATCHER_CODE } from '../src/todo.mts';
 import { ownerOnly } from '../../plugins/cedarloom/watcher/merge-checks.mts';
 import { OWNER_ONLY, OWNER_ONLY_NAMES } from '../../plugins/cedarloom/core/policy.mts';
+import { REPO_BLOCKED } from '../../plugins/cedarloom/test/repo-owner-paths.mjs';
 import { fakeHost, released, setup } from './fixtures.mjs';
 import { stopAfter } from '../../plugins/cedarloom/test/leftovers.mjs';
 import { linkBundled } from '../../plugins/cedarloom/test/bundled.mjs';
@@ -1008,7 +1009,7 @@ test('cli: merge command merges in order and stops: the watcher\'s own code last
 });
 
 test('cli: the core folder a merge restarts the watcher for is owner-only, and so are the providers that decide trust', () => {
-  const policy = { merge: { ownerOnlyPaths: OWNER_ONLY, ownerOnlyNames: OWNER_ONLY_NAMES } };
+  const policy = { merge: { ownerOnlyPaths: [...OWNER_ONLY, ...REPO_BLOCKED], ownerOnlyNames: OWNER_ONLY_NAMES } };
   const files = ['plugins/cedarloom/core/x.mts', 'plugins/cedarloom/providers/call.mts'];
   assert.ok(files.every((file) => WATCHER_CODE.some((folder) => file.startsWith(folder))));
   assert.deepEqual(ownerOnly(policy, files, []), files);

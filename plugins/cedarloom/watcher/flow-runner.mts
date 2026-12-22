@@ -21,7 +21,7 @@ import { basename, dirname, isAbsolute, join, relative } from 'node:path';
 import { fingerprintOf } from '../core/fingerprint.mts';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { type Answer, buildFor, candidatesAt, configFacts, type DecisionTarget, gitEnv, LABELS, modelFloors, type OwnerPaths, Refused, resolveConfig } from '../core/config.mts';
+import { buildFor, candidatesAt, configFacts, type DecisionTarget, gitEnv, LABELS, modelFloors, type OwnerPaths, Refused, resolveConfig } from '../core/config.mts';
 import { changedDecisionRecord, DECISION_CHANGE_QUESTION, DECISION_FILE, DECISION_RECORD_KIND, decisionBriefLines, decisionHeaderLines, decisionPath, decisionSlug, type DecisionGroup, type DecisionRecord, type DecisionStart, extractIssueNumbers, findGroupDecisionInGit, isApprovedDecisionAnswer, listDecisionFilesAt, needsDecisionAsk, nextDecisionNumber, parseRecordIssues, readDecisionBlobAt, recordMatchesGroup, renderDecisionRecord, titleFromBody } from '../core/decisions.mts';
 import { workerTools } from '../providers/session/registry.mts';
 import type { Command } from '../providers/sandbox/contract.mts';
@@ -51,6 +51,7 @@ import { choiceIn, QUESTION, QUESTION_SHAPE, quote } from '../core/question.mts'
 import { outsideTrust, threadText, workerRules } from './ready.mts';
 import type { Status } from '../providers/session/contract.mts';
 import { refOf } from './queue.mts';
+import type { Answer } from '../shared/ranks.mts';
 import { doneItems, size } from '../shared/issue-text.mts';
 import { sizeOfAll } from './batch.mts';
 import { checkStates } from '../core/merge.mts';
@@ -618,7 +619,6 @@ const planHasSpec = (steps: readonly FlowStep[]): boolean => specStepIds(steps).
 function resolveDecisionGroup(repo: string, issue: number, planLabel: string, trustedAuthors: readonly string[]): DecisionGroup | null {
   const members = new Set<number>([issue]);
   const queue = [issue];
-  const sameRepo = repo.toLowerCase();
   const tracker = trackerOf(repo);
   while (queue.length && members.size < MAX_GROUP_ISSUES) {
     const cur = queue.shift()!;
@@ -626,7 +626,7 @@ function resolveDecisionGroup(repo: string, issue: number, planLabel: string, tr
     try { linked.push(...tracker.blockers(repo, cur, false)); } catch { /* tracker lacks blockers or offline */ }
     try { linked.push(...tracker.blocking(repo, cur)); } catch { /* tracker lacks blocking or offline */ }
     for (const b of linked) {
-      if (typeof b?.repo !== 'string' || typeof b?.number !== 'number' || b.repo.toLowerCase() !== sameRepo || members.has(b.number) || members.size >= MAX_GROUP_ISSUES) continue;
+      if (typeof b?.repo !== 'string' || typeof b?.number !== 'number' || !sameRepo(b.repo, repo) || members.has(b.number) || members.size >= MAX_GROUP_ISSUES) continue;
       members.add(b.number);
       queue.push(b.number);
     }
@@ -642,7 +642,7 @@ function resolveDecisionGroup(repo: string, issue: number, planLabel: string, tr
     let verified = false;
     try {
       const item = tracker.read(repo, p.number, false);
-      verified = !item.pullRequest && item.repo.toLowerCase() === sameRepo && trusted(item);
+      verified = !item.pullRequest && sameRepo(item.repo, repo) && trusted(item);
     } catch { verified = false; }
     if (!verified) continue;
     plan ??= p.number;
@@ -655,9 +655,8 @@ function resolveDecisionGroup(repo: string, issue: number, planLabel: string, tr
 // Finds an earlier open or shipped flow run's recorded decision-record artifact matching group in repo.
 // Failed, stopped or escalated ended runs are ignored so abandoned attempts never suppress a group's decision record.
 function findGroupDecisionInRuns(repo: string, group: DecisionGroup, excludeRunId?: string): DecisionRecord | null {
-  const sameRepo = repo.toLowerCase();
   const runs = listRuns({ only: isFlowRun }).runs
-    .filter((r) => r.runId !== excludeRunId && r.repo?.toLowerCase() === sameRepo && (r.status === 'open' || r.outcome === 'merged' || r.outcome === 'done'))
+    .filter((r) => r.runId !== excludeRunId && sameRepo(r.repo, repo) && (r.status === 'open' || r.outcome === 'merged' || r.outcome === 'done'))
     .sort((a, b) => (a.startedAt ?? '').localeCompare(b.startedAt ?? ''));
   for (const r of runs) {
     const art = r.artifacts.findLast((a) => a.kind === DECISION_RECORD_KIND);
@@ -1723,7 +1722,7 @@ function restackPush(runId: string, state: RunState, push: Pushed, lower: number
   const sign = () => read(`the rules of ${landing}`, () => provider.branchRules(repo, landing).signedCommits) || read('git config', () => gitSigns(own));
   let done: string | string[] | null;
   // The heads the part below it had, which this part may still hold: that part is rebased itself when the one under it merges.
-  const seen = listRuns({ only: isFlowRun }).runs.filter((r) => r.repo?.toLowerCase() === repo.toLowerCase() && r.pr === lower).flatMap((r) => readJournal(r.runId).events.filter((e): e is Pushed => e.event === 'pr.pushed').map((e) => e.headSha)).toReversed();
+  const seen = listRuns({ only: isFlowRun }).runs.filter((r) => sameRepo(r.repo, repo) && r.pr === lower).flatMap((r) => readJournal(r.runId).events.filter((e): e is Pushed => e.event === 'pr.pushed').map((e) => e.headSha)).toReversed();
   try { done = restackTo(clone, { branch, head: push.headSha, def: landing, lower: { number: lower, state: part.state, head: part.headRefOid }, seen, sign }, () => {}, own); } catch (e) {
     if (part.state === 'CLOSED') throw e;
     throw new Unread(`pull request #${push.pr} not restacked: ${message(e)}`);
