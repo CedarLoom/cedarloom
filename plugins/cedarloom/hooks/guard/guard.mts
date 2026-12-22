@@ -11,6 +11,7 @@ import { parseArgs } from 'node:util';
 const input = text(process.stdin);
 input.catch(() => {});
 try {
+  await import('../compile-cache.mts').catch(() => {});
   const { runGuard } = await import('./guard-core.mts');
   const { stdout, stderr } = await runGuard(() => input, { argv: process.argv.slice(2) });
   if (stderr) process.stderr.write(stderr);

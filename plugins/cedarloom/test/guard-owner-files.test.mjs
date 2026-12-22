@@ -16,7 +16,7 @@ function owner(t, made) {
   const home = mkdtempSync(join(tmpdir(), 'guard-owner-files-'));
   const env = { HOME: home, XDG_CONFIG_HOME: undefined, XDG_STATE_HOME: undefined };
   const config = join(home, '.config', 'cedarloom'), state = join(home, '.local', 'state', 'cedarloom');
-  const files = [join(config, 'cedarloom.json'), join(state, 'watcher', 'overrides.json'), join(config, 'flows', 'lint.flow.json'), join(state, 'extensions', 'store.json')];
+  const files = [join(config, 'cedarloom.json'), join(state, 'watcher', 'overrides.json'), join(config, 'flows', 'lint.flow.json'), join(state, 'extensions', 'store.json'), join(state, 'compile-cache', 'v26', 'guard.cache')];
   if (made) for (const file of files) {
     mkdirSync(join(file, '..'), { recursive: true });
     writeFileSync(file, '{}');
