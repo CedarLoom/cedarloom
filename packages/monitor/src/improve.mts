@@ -1,5 +1,5 @@
 // The improvement step of the kaizen skill, with features.kaizen on (docs/monitor.md#improvements). group runs the improve role's
-// first candidate as a child process to group by cause the failures read prints, except those of a mechanical cause, and records its tokens; rank decides which causes
+// first candidate as a child process to group by cause the failures read prints, except those of a known cause, and records its tokens; rank decides which causes
 // qualify and ranks them; file files the proposals as one plan issue for the owner (plan.mts): it changes no file and opens no pull
 // request. report prints the ranked causes with their plans, whatever the switch.
 // Usage: node improve.mts read [--since <n>m|h|d | <date>] [--until <n>m|h|d | <date>]   (default: the last 7 days)
@@ -7,11 +7,13 @@
 //        node improve.mts rank <failures file> <causes file>
 //        node improve.mts file <ranked file> <failures file>   (the outputs of rank and read)
 //        node improve.mts report [--since <n>m|h|d | <date>]   (default: the last 7 days)
+import { execFileSync } from 'node:child_process';
 import { appendFileSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PLUGIN } from '@cedarloom/shared/plugin-folder';
 import { parseArgs } from 'node:util';
+import { skillScript } from '@cedarloom/shared/skills';
 import { stateFolder } from '@cedarloom/shared/state';
 import { byAgent } from '@cedarloom/shared/thread';
 import { checkItem, filePlan, items, plans, publicProblem, type Item } from '@cedarloom/watcher/plan';
@@ -23,6 +25,7 @@ import { type Event } from '@cedarloom/shared/task-record';
 import type { Text } from '@cedarloom/watcher/watch';
 import { resolveConfig } from '@cedarloom/config/config';
 import { CHILD_ARGS, type Candidate } from '@cedarloom/watcher/judges';
+import { FAILED_ENDS, failedRows } from './mishap.mts';
 import { condense, runChild, transcriptOf, type Tokens } from './score.mts';
 import { help } from '@cedarloom/shared/help';
 
@@ -87,6 +90,16 @@ function texts(run: Run, repo: string, n: number): Text[] {
   ];
 }
 
+// The failed jobs whose row of failed ends the mishap log holds, seen on the day of the row's last end; none without the skills' script.
+function recordedJobs(events: Event[]): Set<string | null> {
+  const rows = failedRows(events);
+  const script = rows.length ? skillScript('kaizen', 'mishap.mts') : null;
+  if (script === null) return new Set();
+  const { causes } = JSON.parse(execFileSync(process.execPath, [script, 'list', '--json'], { encoding: 'utf8', timeout: 60_000, windowsHide: true })) as { causes: { slug: string; seen: string[] }[] };
+  const seen = causes.find((c) => c.slug === FAILED_ENDS.slug)?.seen ?? [];
+  return new Set(rows.filter((row) => seen.includes(row.at(-1)!.at.slice(0, 10))).flatMap((row) => row.map((e) => e.job)));
+}
+
 // The failures of [from, until): the failed rubric scores of scores.jsonl, the failed jobs of tasks.jsonl and the owner's replies to
 // the reviewer on the pull requests that merged or closed then. A run is a task: repo#issue, else repo#pr, as fold joins a pull
 // request to its issue (GitHub numbers both in one series); a job with neither, or a local session, is a run of its own, one with
@@ -94,6 +107,7 @@ function texts(run: Run, repo: string, n: number): Text[] {
 function failures(from: string, until: string, run: Run): Failure[] {
   const inWindow = (t: string) => t >= from && t < until;
   const events = read(join(stateFolder(), 'watcher', 'tasks.jsonl'));
+  const recorded = recordedJobs(events);
   const ended = events.filter((e): e is Extract<Event, { event: 'ended' }> => e.event === 'ended');
   const chainOf = new Map<string | null, string>(ended.map((e) => [e.job, e.first ?? e.job]));
   const issueOf = new Map(events.flatMap((e) => (e.issue !== null && e.pr !== null ? [[`${e.repo.toLowerCase()}#${e.pr}`, e.issue] as const] : [])));
@@ -110,16 +124,16 @@ function failures(from: string, until: string, run: Run): Failure[] {
       run: r.repo ? taskOf(r.repo, r.issue, r.pr, `${r.repo} ${chainOf.get(r.job) ?? r.job}`) : `session ${r.sessions[0]}`, source: 'score', repo: r.repo, pr: r.pr, scorer: r.scorer, label: r.label, reason: r.reason,
     })),
     ...ended.filter((e) => e.outcome !== null && FAILED.includes(e.outcome) && inWindow(e.at)).map((e): Failure => ({
-      run: taskOf(e.repo, e.issue, e.pr, `${e.repo} ${e.first ?? e.job}`), source: 'job', repo: e.repo, pr: e.pr, issue: e.issue, job: e.job, kind: e.kind, outcome: e.outcome, agent: e.agent, sessions: e.sessions, ...(e.reason ? { reason: { class: e.reason.class, text: part(e.reason.text) } } : {}),
+      run: taskOf(e.repo, e.issue, e.pr, `${e.repo} ${e.first ?? e.job}`), source: 'job', repo: e.repo, pr: e.pr, issue: e.issue, job: e.job, kind: e.kind, outcome: e.outcome, agent: e.agent, sessions: e.sessions, ...(e.reason ? { reason: { class: e.reason.class, text: part(e.reason.text) } } : {}), ...(recorded.has(e.job) ? { mishap: FAILED_ENDS.slug } : {}),
     })),
     ...closed.flatMap((e) => feedback(texts(run, e.repo, e.pr!), self).map((f): Failure => ({ run: taskOf(e.repo, e.issue, e.pr, ''), source: 'review', repo: e.repo, pr: e.pr, surface: REVIEW_AGENT, ...f }))),
   ];
 }
 
-// The failure reasons of a cause no instruction controls (a gone folder, a GitHub outage, a stop, a cap): group sets such job failures
-// aside itself, as the model would leave them out, and calls no model when nothing else is left.
+// The failures of a known cause: a job's reason class no instruction controls (a gone folder, a GitHub outage, a stop, a cap), or a cause
+// the mishap log holds, where the weekly analysis takes it up. group sets them aside itself and calls no model when nothing else is left.
 const MECHANICAL = ['job folder gone', 'github 5xx', 'stopped', 'cap'];
-const mechanical = (f: Failure) => f.source === 'job' && MECHANICAL.includes(String((f['reason'] as { class?: unknown } | undefined)?.class));
+const knownCause = (f: Failure) => f.source === 'job' && (typeof f['mishap'] === 'string' || MECHANICAL.includes(String((f['reason'] as { class?: unknown } | undefined)?.class)));
 
 const isString = (v: unknown): v is string => typeof v === 'string' && v.trim() !== '';
 
@@ -213,13 +227,13 @@ function withTranscripts(found: Failure[], env: Record<string, string | undefine
   });
 }
 
-// Groups the failures other than mechanical ones on the improve role's first candidate on a child agent (claude or codex), records the run's tokens as a group
+// Groups the failures of no known cause on the improve role's first candidate on a child agent (claude or codex), records the run's tokens as a group
 // row in improvements.jsonl, and returns the checked causes that rank reads.
 function group(
   found: { window?: unknown; failures: Failure[] },
   { env = process.env, cwd = process.cwd(), repo, run = runChild, now = () => new Date() }: { env?: Record<string, string | undefined>; cwd?: string; repo?: string; run?: (c: Candidate, prompt: string) => { text: string; tokens: Tokens | null }; now?: () => Date } = {},
 ): Cause[] {
-  const failures = found.failures.filter((f) => !mechanical(f));
+  const failures = found.failures.filter((f) => !knownCause(f));
   if (!failures.length) return [];
   const role = resolveConfig({ project: cwd, skipProject: true, ...(repo === undefined ? {} : { repo }), env }).models.improve;
   const candidate = role.candidates.find((c) => Object.hasOwn(CHILD_ARGS, c.agent));
