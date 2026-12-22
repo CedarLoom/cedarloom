@@ -2,9 +2,7 @@
 // configured accounts provider (cswap, signed-in or an extension's).
 // Usage: node run.mts read [--provider <agent>=<name>]... <claude | codex | antigravity>...
 //        node run.mts check [--provider <agent>=<name>]... <claude | codex | antigravity>
-import { execFileSync } from 'node:child_process';
 import { realpathSync } from 'node:fs';
-import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { help } from '../../core/help.mts';
@@ -13,8 +11,6 @@ import { AGENT_ACCOUNTS_PROVIDERS, pickAccountsProvider, type AccountLoginCheck,
 import { accountsProvider } from './registry.mts';
 
 const USAGE = 'usage: node run.mts read [--provider <agent>=<name>]... <claude | codex | antigravity>... | node run.mts check [--provider <agent>=<name>]... <claude | codex | antigravity>';
-// The whole reading, run as its own process, ends within READ_MS.
-const READ_MS = 20_000;
 const SELF = fileURLToPath(import.meta.url);
 
 // The reading of one agent through its accounts provider. Never throws.
@@ -25,20 +21,6 @@ export const readAccount = (name: Agent, configured?: AccountsConfig, now = Date
 export function checkAccounts(name: Agent, configured?: AccountsConfig): Promise<AccountLoginCheck> {
   const p = accountsProvider(pickAccountsProvider(name, configured));
   return p.check ? p.check(name) : Promise.resolve({ provider: p.name, state: 'skipped', text: `${p.name} has no login check` });
-}
-
-// The readings of agents, each read in parallel in a process of its own so a synchronous caller waits at most READ_MS. Never throws.
-export function readAccounts(agents: Agent[], configured?: AccountsConfig): AgentUsage[] {
-  if (!agents.length) return [];
-  const flags = configured
-    ? Object.entries(configured).flatMap(([a, p]) => (p ? ['--provider', `${a}=${p}`] : []))
-    : [];
-  try {
-    const read = JSON.parse(execFileSync(process.execPath, [SELF, 'read', ...flags, ...agents], { encoding: 'utf8', cwd: homedir(), env: process.env, stdio: ['ignore', 'pipe', 'ignore'], timeout: READ_MS, killSignal: 'SIGKILL', maxBuffer: 16 << 20, windowsHide: true }));
-    if (Array.isArray(read) && read.length === agents.length) return read as AgentUsage[];
-  } catch { /* each agent reads unknown below */ }
-  // An agent on an extension's accounts provider holds its starts, as a failed read of that provider does (extension.mts).
-  return agents.map((a) => ({ agent: a, reader: 'providers/accounts/run.mts', state: 'unknown', why: 'the accounts readers failed', ...(configured?.[a]?.includes('/') ? { hold: true as const } : {}) }));
 }
 
 function parseCli(argv: string[]): { command: 'read' | 'check'; configured: AccountsConfig; agents: Agent[] } | null {

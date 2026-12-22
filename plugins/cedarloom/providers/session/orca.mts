@@ -18,7 +18,7 @@ import { requireProgram } from '../../core/lock.mts';
 import type { Capabilities, Limit, SessionLink, Status } from './contract.mts';
 import { cleanupMode, decide, type Mode } from './salvage.mts';
 import { VERDICTS } from '../../core/verdict.mts';
-import { GATE_LOG, GATE_RUN, POINT_FILES } from '../../core/point-step.mts';
+import { GATE_LOG, GATE_RUN, POINT_FILES } from '../../core/run-files.mts';
 import { writeFileAtomic } from '../../shared/atomic-write.mts';
 
 // nudged: nudge sent the worker its one nudge.

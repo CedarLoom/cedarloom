@@ -41,9 +41,6 @@ import { BRIEF, clearRun, EXCLUDED, PROMPT, readBrief, readResult, RESULT, write
 import { sameRepo } from '../../shared/repository.mts';
 import { ENV_FILE, pinEnv, quoted, repinEnv } from './pinned-env.mts';
 
-// For bench/bench.mts, until the providers become a package.
-export { git, workerEnv };
-
 // A worker's job names its agent, the sandbox it runs in and the account it runs on with its accounts provider, where it runs on one;
 // a regenerate job runs regenerate.mts and no agent (script).
 // app: the owner/repo a GitHub App's token was minted for at the start, which a continue mints for alone.

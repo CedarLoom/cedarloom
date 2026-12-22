@@ -24,7 +24,7 @@ test('a judge candidate <extension id>/<provider>/<repo id> runs on that extensi
   installSessionProvider(provider(`(model, prompts) => prompts.map((p) => ({ text: model + ': ' + p, tokens: { input: p.length, output: 1, cacheWrite: 0 } }))`, seen), { id: 'gpu', provider: 'run', capability: 'batch', env });
   installSessionProvider(provider(`() => [{ error: 'one answer only' }]`), { id: 'short', provider: 'run', capability: 'batch', env });
   const { batchOf } = await import('../providers/batch/registry.mts');
-  const { judgeOf } = await import('../monitor/score.mts');
+  const { judgeOf } = await import('../watcher/judges.mts');
 
   const found = batchOf('opencode', 'gpu/run/Qwen/Qwen3.8-27B-FP8');
   assert.equal(found.model, 'Qwen/Qwen3.8-27B-FP8');

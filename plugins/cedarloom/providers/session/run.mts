@@ -3,7 +3,7 @@
 import { spawnSync } from 'node:child_process';
 import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { parseExtensionProvider } from '../../extensions/manifest.mts';
+import { parseExtensionProvider } from '../../core/names.mts';
 import { escaped } from '../../core/policy.mts';
 import { PROVIDERS } from './contract.mts';
 
