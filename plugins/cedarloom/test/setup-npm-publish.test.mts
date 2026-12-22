@@ -11,7 +11,7 @@ const template = readFileSync(new URL('../skills/setup/assets/npm-publish.yml', 
 // The template as references/release.md says to fill it for one package manager.
 function jobsFor(manager: 'npm' | 'pnpm') {
   const other = manager === 'npm' ? 'pnpm' : 'npm';
-  const lines = template.split('\n').filter((line) => !line.endsWith(`(${other} only)`));
+  const lines = template.split('\n').filter((line) => !line.includes(`# (${other} only)`));
   return parse(lines.join('\n').replace('<build command>', 'mkdir dist && echo built > dist/index.js').replace('<package name>', '@o/p')).jobs;
 }
 const uses = (job: any): string[] => job.steps.flatMap((step: any) => (step.uses ? [step.uses.split('@')[0]] : []));

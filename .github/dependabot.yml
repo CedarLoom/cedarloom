@@ -1,4 +1,5 @@
-# Version updates for the `uses:` pins (SHA plus version comment) of the workflows and the actions, the workspace's package.json files
+# Version updates for the `uses:` pins (SHA plus version comment) of the workflows, the actions and the npm-publish.yml the setup skill
+# copies into a user's repository (Dependabot reads every YAML file of a folder other than the root), the workspace's package.json files
 # and catalogs (the TypeScript toolchain and the app), site/package.json (the Docusaurus site), the CI tools of ci/tools, srt in
 # ci/srt, the Python image of .devcontainer/Dockerfile, and the Python tools of app/tools.
 # A pull request for srt fails srt-linux until SRT_VERSION of packages/providers/src/sandbox/srt.mts names the same version.
@@ -13,7 +14,7 @@
 # Each version update waits until the release is 3 days old (cooldown): a release withdrawn within that time never reaches a
 # version-update pull request. Security updates are not delayed (the cooldown applies to version updates only), so they
 # can name a newer release.
-# Each group takes minor and patch updates only: a major opens its own pull request per dependency, so it gets its own
+# Each group takes minor and patch updates only: a major opens its own pull request per dependency and folder, so it gets its own
 # review and a failing major does not hold back the patches, unless five version-update pull requests of the entry are
 # open: GitHub's default limit then holds back new ones, the group included, until one is merged or closed.
 # Security updates are grouped the same way, in the *-security groups.
@@ -21,7 +22,7 @@ version: 2
 updates:
   - package-ecosystem: github-actions
     commit-message: { prefix: chore, include: scope }
-    directories: [/, /.github/actions/*]
+    directories: [/, /.github/actions/*, /plugins/cedarloom/skills/setup/assets]
     schedule:
       interval: weekly
     cooldown:
