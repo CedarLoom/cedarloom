@@ -165,7 +165,7 @@ function checkReady(labels: string[], at: { repo: string; number: number | null 
   if (!policy.guard || owners === null || !labels.some((l) => owners.ready.includes(fold(l)))) return [];
   const issue = at.number === null ? null : issues.view(at.repo, at.number);
   const existing = issue?.labels.map((l) => l.name) ?? [];
-  const { refused, passes } = readyDecision([{ repo: at.repo.toLowerCase(), n: at.number === null ? null : String(at.number), labels: existing, bodies: [issue?.body ?? '', ...(body === undefined ? [] : [body])] }], command, (l, text) => readyClass(owners, l, text), policy.ready ?? (() => ({ answer: 'ask', level: 'always' })));
+  const { refused, passes } = readyDecision([{ repo: at.repo.toLowerCase(), n: at.number === null ? null : String(at.number), labels: existing, bodies: [issue?.body ?? '', ...(body === undefined ? [] : [body])] }], command, (l, text) => readyClass(owners, [...l, ...labels], text), policy.ready ?? (() => ({ answer: 'ask', level: 'always' })));
   if (refused) throw new BadInput('refused by guard: the ready label needs actions.ready to pass it for this issue in the user config');
   return passes;
 }

@@ -81,6 +81,8 @@ export const ownerLabel = (values: string[]) => values.some((v) => fold(v.replac
 // Whether label values (each a comma-separated list) name the ready label, which a session adds only where actions.ready passes it. The
 // owner's labels are read here: while they are not, every label counts as one (ownerLabel) and the call is refused before.
 export const readyLabel = (values: string[]) => owners !== null && values.some((v) => fold(v).split(',').some((name) => owners!.ready.includes(name.trim())));
+// Whether a call's words name the critical risk label, as a value of its own or in a list or a field.
+export const criticalLabel = (words: string[]) => owners !== null && words.some((w) => fold(w).split(/[;,="'[\]]/).some((name) => owners!.risk.some((prefix) => name.trim() === `${prefix}:critical`)));
 // Whether label values name a risk label, which a session may not remove, or a name the shell fills in ($, a backtick or FILLED).
 export const riskLabelIn = (values: string[]) => values.some((v) => fold(v).split(',').some((name) => {
   const n = name.trim();

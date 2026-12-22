@@ -15,11 +15,11 @@ import { type Edited, type Old, readEdits, sentText } from './body-edit.mts';
 import { actionOf, type ActionEntry, logActions } from './action-log.mts';
 import { OPERATIONS } from '../../providers/call.mts';
 import { PROVIDERS } from '../../providers/session/contract.mts';
-import { optionValues, ownerLabel, ownerLabels, ownersRead, readyLabel, riskLabelIn } from '../../core/guard-calls.mts';
+import { criticalLabel, optionValues, ownerLabel, ownerLabels, ownersRead, readyLabel, riskLabelIn } from '../../core/guard-calls.mts';
 import { CALL_WRITE, CLI_EXT_APPROVE, CLI_FILES, CLI_MERGE, CLI_MODEL, CLI_PACKAGE, CLI_SETTINGS, CONFIG_EDIT, HOST_SWITCH, OWNER_FILE, FILLED, GIT_ALIAS, PLAN_UNREAD, LABEL, LABEL_UNREAD, NEXT, READY, RELAXED, RELEASE, REMOVAL, REMOVALS, BODY, type BodyEdit, collectingEdits, RUNNERS, SCRIPT_EXTENSIONS, SHELL_UNREAD, SPLIT, TOKEN, held, passingFor, program, shown } from '../../core/guard-names.mts';
 import { consented, dispatchAllowed, firstRefused, ghCategory, REPLY, runGh } from './github.mts';
 import { folder, pushFolders, pushedTags } from './git-push.mts';
-import { backlogCategory, backlogReadyRefs, unreadPlan } from './backlog.mts';
+import { backlogCategory, backlogLabelRefs, unreadPlan } from './backlog.mts';
 import { switchedByFile, switchedByShell } from './host-switches.mts';
 import { known } from './known-values.mts';
 import { disk, namesOwnerFile, writesOwnerFile, writeTargets } from './owner-files.mts';
@@ -466,6 +466,13 @@ function commands(line: string, subs: Sub[], shell: Reading, skip: boolean): str
       i = stop;
     } else if (c === '#' && !word && !quoted) {
       while (i + 1 < line.length && line[i + 1] !== '\n') i++;
+    } else if (line[i + 1] === '(' && (((c === '<' || c === '>') && !open(/[<>]$/)) || (c === '=' && shell.zsh && !word && !quoted))) {
+      // A process substitution is part of its word, which reads as filled in, and the call goes on after it.
+      code = true;
+      fill();
+      const end = substitution(i + 1, i + 2, '(', ')');
+      word += `$${line.slice(i + 1, end + 1)}`;
+      i = end;
     } else if (c === '<' || c === '>') {
       // >> << <<< <> stay one operator.
       const joined = open(/[<>]$/);
@@ -856,9 +863,12 @@ function cliCategory(args: string[], _command: string, allow: boolean) {
 function readyCall(words: string[]): { refs: ReadyRef[]; record: boolean } {
   const [name = '', ...args] = words;
   if (program(name) === 'gh') return { refs: ghReadyRefs(args), record: true };
-  if (program(name) === 'cedarloom') return { refs: args[0] === 'backlog' ? backlogReadyRefs(args.slice(2)) : cedarloomReadyRefs(args), record: args[0] !== 'issue' };
+  if (program(name) === 'cedarloom') return { refs: args[0] === 'backlog' ? backlogLabelRefs(args.slice(2), readyLabel) : cedarloomReadyRefs(args), record: args[0] !== 'issue' };
   return { refs: [UNREAD_REF], record: true };
 }
+// The issues a call names beside the critical risk label, the one risk label a session may add.
+const criticalRefs = (words: string[]) =>
+  program(words[0] ?? '') === 'cedarloom' && words[1] === 'backlog' ? backlogLabelRefs(words.slice(3), criticalLabel) : criticalLabel(words) ? readyCall(words).refs : [];
 // The texts a command gives issues, by <repo>#<n>, a null for one the guard cannot read; null where it cannot tell which issues.
 type Sent = Map<string, (string | null)[]> | null;
 // The refs as targets with the labels each issue has, read once with gh: a new issue has none, one gh cannot show has none read.
@@ -1084,6 +1094,10 @@ async function textRefusal(command: string, allow: (action: Guarded, thing?: str
       if (repo === null || n === null) sent = null;
       else sends(repo, n, sentText({ texts, files }, shell));
     }
+  }
+  // So does the critical risk label a call adds: the issue is critical, in whatever order the labels stand.
+  for (const words of readied.size ? calls : []) {
+    for (const { repo, n } of criticalRefs(words)) if (repo !== null && n !== null) sends(repo, n, null);
   }
   for (const [text, { words }] of sent?.size === 0 ? [] : readied) {
     const decided = ready(words, sent);

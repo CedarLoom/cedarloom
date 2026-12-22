@@ -1173,6 +1173,15 @@ test('guard: the ready label passes only where every layer answers other than as
   const raised = `gh issue edit 5 -R o/r --body '**Risk:** critical'`;
   for (const command of [`${raised} --add-label cl:ready-for-agent`, `${raised} && ${add(5)}`, `${add(5)}; ${raised}`, `${raised} && cedarloom ready o/r#5`, `cedarloom issue edit o/r#5 --body '**Risk:** critical' && cedarloom ready o/r#5`, `cedarloom issue edit o/r#5 --body-file /nonexistent/b.md && ${add(5)}`, `cedarloom issue edit 5 --body '**Risk:** critical' && ${add(5)}`, `cedarloom issue edit o/r#5 --body "$X" && ${add(5)}`]) assert.match(await critical(command) ?? '', READY, command);
   for (const command of [`gh issue edit 5 -R o/r --body '**Risk:** routine' --add-label cl:ready-for-agent`, `gh issue edit 6 -R o/r --body '**Risk:** critical' && ${add(5)}`, `cedarloom issue edit o/r#5 --body '**Risk:** routine' && cedarloom ready o/r#5`, `cedarloom issue edit o/r#5 --body "$(cat <<'EOF'\n**Risk:** routine\nEOF\n)" --add-label cl:ready-for-agent`]) assert.equal(await critical(command), null, command);
+  // The labels of one call are judged together, in every order, and so are the calls of one command for the same issue.
+  const ready = 'cl:ready-for-agent', risk = 'cl:risk:critical';
+  for (const [a, b] of [[ready, risk], [risk, ready]]) {
+    for (const command of [
+      `gh issue edit 5 -R o/r --add-label ${a},${b}`, `gh issue edit 5 -R o/r --add-label "${a}, ${b.toUpperCase()}"`, `gh issue edit 5 -R o/r --add-label ${a} --add-label=${b}`, `gh issue edit 6 5 -R o/r --add-label ${a} --add-label ${b}`,
+      `gh issue edit 5 -R o/r --add-label ${a} && gh issue edit 5 -R o/r --add-label ${b}`, `gh api repos/o/r/issues/5/labels -f "labels[]=${a}" -f "labels[]=${b}"`, `cedarloom issue edit o/r#5 --add-label ${a} --add-label ${b}`,
+    ]) assert.match(await critical(command) ?? '', READY, command);
+  }
+  for (const command of [`gh issue edit 6 -R o/r --add-label ${risk} && ${add(5)}`, `gh issue list -R o/r -l ${risk} && ${add(5)}`, `gh issue edit 5 -R o/r --add-label bug,${ready}`, `gh issue edit 5 -R o/r --add-label ${risk}`]) assert.equal(await critical(command), null, command);
   // A new issue's labels from --input or a labels field from a file may hide the ready label or an owner's: refused as an owner's label is, where its body or other fields from a file are read as the fields they are.
   for (const command of ['gh api repos/o/r/issues --input issue.json', 'gh api repos/o/r/issues -f title=x -F labels=@labels.json', 'gh api repos/o/r/issues -f title=x -F "labels[]=@labels.txt"', 'gh api repos/o/r/issues -f title=x -F \'labels[][name]=@labels.txt\'', 'gh api repos/o/r/issues -f title=x -F "$K=@labels.txt"', 'gh api repos/o/r/issues -f title=x -F "labels[]=$FILE"', 'gh api repos/o/r/issues -f title=x -F "$K=$V"', 'gh api repos/o/r/issues --input -']) assert.match(await critical(command) ?? '', /refused a change that sets an owner's label/, command);
   for (const command of ['gh api repos/o/r/issues -f title=x -F body=@issue.md', 'gh api repos/o/r/issues -f title=x -f "labels[]=bug"']) assert.equal(await critical(command), null, command);
@@ -1186,6 +1195,13 @@ test('guard: the ready label passes only where every layer answers other than as
   for (const command of ['cedarloom ready o/r#7', 'cedarloom ready 5', 'cedarloom issue split o/r#5 a.md --label cl:ready-for-agent', 'cedarloom ready o/r#5 --now']) assert.match(await critical(command) ?? '', READY, command);
   assert.equal(await critical('cedarloom ready --help'), null);
   // A backlog plan's approved actions name the issues.
+  const planned = (...actions) => {
+    const file = join(mkdtempSync(join(tmpdir(), 'guard-plan-')), 'plan.json');
+    writeFileSync(file, JSON.stringify({ id: 'p', repo: 'o/r', actions: actions.map(([issue, ...add], i) => ({ id: `a${i}`, issue, kind: 'labels', add, approved: true })) }));
+    return `cedarloom backlog apply --plan ${file} --apply`;
+  };
+  for (const command of [planned([5, ready, risk]), planned([5, risk], [5, ready])]) assert.match(await critical(command) ?? '', READY);
+  assert.equal(await critical(planned([6, risk], [5, ready])), null);
   const applied = (...found) => {
     const file = join(mkdtempSync(join(tmpdir(), 'guard-plan-')), 'plan.json');
     writeFileSync(file, JSON.stringify({ id: 'p', repo: 'o/r', actions: found.map((issue) => ({ id: `a${issue}`, issue, kind: 'labels', add: ['cl:ready-for-agent'], approved: issue !== 7 || found.length === 1 })) }));

@@ -40,11 +40,11 @@ function approved(args: string[]) {
   return { repo: plan.repo, actions: plan.actions.filter((a) => a.approved === true) };
 }
 
-// The issues whose approved actions add the ready label (ready.mts). args: the words after backlog apply.
-export function backlogReadyRefs(args: string[]): ReadyRef[] {
+// The issues whose approved actions add a label that adds finds (ready.mts). args: the words after backlog apply.
+export function backlogLabelRefs(args: string[], adds: (labels: string[]) => boolean): ReadyRef[] {
   try {
     const { repo, actions } = approved(args);
-    const refs = actions.filter((a) => a.kind === 'labels' && readyLabel(a.add ?? [])).map((a) => (typeof a.issue === 'number' ? issueRef(`${String(repo)}#${a.issue}`) : UNREAD_REF));
+    const refs = actions.filter((a) => a.kind === 'labels' && adds(a.add ?? [])).map((a) => (typeof a.issue === 'number' ? issueRef(`${String(repo)}#${a.issue}`) : UNREAD_REF));
     return refs.length ? refs : [UNREAD_REF];
   } catch {
     return [UNREAD_REF];
