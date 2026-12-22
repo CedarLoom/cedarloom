@@ -1,16 +1,18 @@
 // Moves the skills pin of plugins/cedarloom/core/skills-version.json to a release of the skills repository, by the one list of
 // files below, and checks that a pull request changes nothing else.
-// Usage: node .github/scripts/skills-pin.mjs plan [--version X.Y.Z] [--dry-run] [--out <file>]
+// Usage: node .github/scripts/skills-pin.mjs plan [--version X.Y.Z] [--wait <minutes>] [--dry-run] [--out <file>]
 //        node .github/scripts/skills-pin.mjs check <base sha> <head sha>
 // plan: the release (the latest one outside the pin, else --version, which must be above the pin) as the files it changes, printed
 // with --dry-run, else written to the working tree, and to --out as JSON ({ version, additions: [{ path, contents }] }, base64
-// contents) for a commit. It exits 0 and writes no file when the pin takes the latest release, and 3 while the release is not on npm yet.
+// contents) for a commit. It exits 0 and writes no file when the pin takes the latest release, and 3 while the release is not on npm,
+// after asking it again for --wait minutes.
 // check: exit 1 unless the pull request from <base> to <head> (commit SHAs, the head read on GitHub with GH_TOKEN) moves the pin up
 // and changes the pin files alone, each to what `plan` writes, and the base changed no pin file since; 2 when it cannot tell (npm,
 // GitHub or git did not answer).
 import { spawnSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { isMain } from './main.mjs';
@@ -94,6 +96,15 @@ async function releaseOf(pin, version) {
   return { integrity, node: engines[0][1] };
 }
 
+/** What lookup() gives, asked again every 30 seconds while it gives null, for `minutes`; null when they run out. */
+export async function awaited(lookup, minutes, pause = sleep) {
+  for (let left = minutes * 2; ; left -= 1) {
+    const found = await lookup();
+    if (found !== null || left <= 0) return found;
+    await pause(30_000);
+  }
+}
+
 /** The title and body of the pin pull request, by the repository's template. */
 function describe(version, constraint) {
   return {
@@ -132,8 +143,9 @@ function describe(version, constraint) {
 }
 
 async function planCommand(args) {
-  const { values } = parseArgs({ args, options: { version: { type: 'string' }, out: { type: 'string' }, 'dry-run': { type: 'boolean' } } });
-  const version = values.version ?? null, out = values.out ?? null;
+  const { values } = parseArgs({ args, options: { version: { type: 'string' }, wait: { type: 'string', default: '0' }, out: { type: 'string' }, 'dry-run': { type: 'boolean' } } });
+  const version = values.version ?? null, out = values.out ?? null, wait = Number(values.wait);
+  if (!Number.isInteger(wait) || wait < 0) throw new Error(`--wait takes whole minutes, not ${JSON.stringify(values.wait)}`);
   const pin = pinOf(readFileSync(join(root, PIN), 'utf8'));
   let target = version;
   if (target === null) {
@@ -146,7 +158,7 @@ async function planCommand(args) {
     }
   }
   above(pin, target);
-  const release = await releaseOf(pin, target);
+  const release = await awaited(() => releaseOf(pin, target), wait);
   if (release === null) {
     console.log(`${pin.package}@${target} is not on npm yet`);
     return 3;
@@ -214,7 +226,7 @@ async function checkCommand([base, head]) {
 if (isMain(import.meta.url)) {
   const [command, ...rest] = process.argv.slice(2);
   try {
-    process.exitCode = command === 'plan' ? await planCommand(rest) : command === 'check' ? await checkCommand(rest) : (() => { throw new Error('usage: skills-pin.mjs plan [--version X.Y.Z] [--dry-run] [--out <file>] | check <base sha> <head sha>'); })();
+    process.exitCode = command === 'plan' ? await planCommand(rest) : command === 'check' ? await checkCommand(rest) : (() => { throw new Error('usage: skills-pin.mjs plan [--version X.Y.Z] [--wait <minutes>] [--dry-run] [--out <file>] | check <base sha> <head sha>'); })();
   } catch (error) {
     console.error(error.message);
     process.exitCode = 2;

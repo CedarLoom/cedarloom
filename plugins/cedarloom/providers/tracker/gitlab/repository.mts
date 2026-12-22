@@ -14,7 +14,7 @@ import { httpError } from '../http.mts';
 
 type User = { id: number; username: string; bot?: boolean };
 type Member = { username: string; state: string; access_level: number };
-type Project = { path_with_namespace: string; default_branch: string | null; archived: boolean; forked_from_project?: unknown; namespace: { id: number; kind: string; full_path: string }; permissions?: { project_access: { access_level: number } | null; group_access: { access_level: number } | null }; only_allow_merge_if_pipeline_succeeds?: boolean; only_allow_merge_if_all_discussions_are_resolved?: boolean; merge_trains_enabled?: boolean; merge_method?: string };
+type Project = { path_with_namespace: string; default_branch: string | null; visibility?: string; archived: boolean; forked_from_project?: unknown; namespace: { id: number; kind: string; full_path: string }; permissions?: { project_access: { access_level: number } | null; group_access: { access_level: number } | null }; only_allow_merge_if_pipeline_succeeds?: boolean; only_allow_merge_if_all_discussions_are_resolved?: boolean; merge_trains_enabled?: boolean; merge_method?: string };
 // The statuses of a merge train car that still waits or merges (https://docs.gitlab.com/api/merge_trains/).
 const CAR_ACTIVE = ['idle', 'fresh', 'stale', 'merging'];
 // A project's push rule (Premium, https://docs.gitlab.com/api/project_push_rules/), the parts branchRules reads.
@@ -314,6 +314,8 @@ export const gitlab = (run: Run): RepositoryProvider => {
       const p = project(repo);
       return { admin: level(p) >= MAINTAINER, defaultBranch: p.default_branch ?? '' };
     },
+    // An internal project counts as public: every signed-in user of the instance reads it.
+    isPublic: (repo) => project(repo).visibility !== 'private',
     // Protected branches and tags, which no one bypasses; one that lets a role push is no pull_request rule. A protected tag's create
     // levels name who may still create it.
     rulesets: (repo) => [

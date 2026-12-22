@@ -12,7 +12,8 @@
     "isFork": false,
     "project": {
       "id": "proj-guid-aaaa-bbbb-cccc-dddddddddddd",
-      "name": "web"
+      "name": "web",
+      "visibility": "private"
     }
   }
 }

@@ -6,6 +6,7 @@ import {
   compatRefusal,
   type CompiledMessage,
   type Finding,
+  issueUrl,
   type Language,
   localeLanguage,
   messageText,
@@ -203,13 +204,21 @@ const bindRefusal = (error: unknown, port: number): Refusal | undefined => {
     : undefined;
 };
 
+// Where to report a crash of the app at `version`.
+const crashParams = (version: string): Refusal['params'] => ({
+  url: issueUrl({ app: version, cli: 'unknown', os: process.platform }),
+});
+
 /** The exit code of a closing server: a failure prints its stack escaped on stderr, then cli.internal as text; with --json no second document after the start document. */
-export const closed = (io: Pick<AppIo, 'argv' | 'stderr' | 'env'>, closing: Promise<void>): Promise<number> =>
+export const closed = (
+  io: Pick<AppIo, 'argv' | 'stderr' | 'env' | 'version'>,
+  closing: Promise<void>,
+): Promise<number> =>
   closing.then(
     () => 0,
     (error: unknown) => {
       io.stderr(`${printableStack(error)}\n`);
-      if (!io.argv.includes('--json')) io.stderr(text(io.env, 'cli.internal', {}));
+      if (!io.argv.includes('--json')) io.stderr(text(io.env, 'cli.internal', crashParams(io.version)));
       return 5;
     },
   );
@@ -256,9 +265,9 @@ const report = (io: Pick<AppIo, 'stdout' | 'stderr' | 'env'>, json: boolean, ref
 };
 
 /** The exit code of a start that threw: its stack escaped on stderr, then cli.internal as the document or as text. */
-export const crashed = (io: Pick<AppIo, 'argv' | 'stdout' | 'stderr' | 'env'>, error: unknown): number => {
+export const crashed = (io: Pick<AppIo, 'argv' | 'stdout' | 'stderr' | 'env' | 'version'>, error: unknown): number => {
   io.stderr(`${printableStack(error)}\n`);
-  report(io, io.argv.includes('--json'), { code: 'cli.internal', params: {} });
+  report(io, io.argv.includes('--json'), { code: 'cli.internal', params: crashParams(io.version) });
   return 5;
 };
 

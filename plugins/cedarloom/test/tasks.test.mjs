@@ -34,7 +34,7 @@ test('tasks: one record per task from its queue to its merge, a pull request\'s 
   const events = [
     { event: 'queued', at: t('09:00'), repo: 'o/r', issue: 5, pr: null },
     { event: 'claimed', at: t('10:00'), repo: 'o/r', issue: 5, pr: null },
-    { event: 'ended', at: t('11:00'), repo: 'o/r', issue: 5, pr: 9, job: 'b1', kind: 'build', start: t('10:00'), outcome: null, sessionProvider: 'plain', agent: null, effort: null, tokens },
+    { event: 'ended', at: t('11:00'), repo: 'o/r', issue: 5, pr: 9, job: 'b1', kind: 'build', start: t('10:00'), outcome: null, tokens },
     { event: 'ended', at: t('13:00'), repo: 'o/r', issue: null, pr: 9, job: 'f1', kind: 'follow-up', start: t('12:30'), outcome: null, sessionProvider: 'plain', agent: 'codex', effort: null, tokens: 'unreadable' },
     closed,
     // Issue 6's pull request closed unmerged, then a new claim's worker failed: that attempt decides.
@@ -71,8 +71,8 @@ test('tasks: one record per task from its queue to its merge, a pull request\'s 
     },
     counts: { ciRed: 1, ciGreen: 1, findings: { blocking: 1, important: 1, minor: 1 }, followUps: 1, conflicts: 0, questions: 1 },
     jobs: [
-      { job: 'b1', kind: 'build', start: t('10:00'), end: t('11:00'), outcome: null, sessionProvider: 'plain', agent: null, effort: null, version: null, tokens, reason: null, waits: null, ownerWaits: [], roundGate: null },
-      { job: 'f1', kind: 'follow-up', start: t('12:30'), end: t('13:00'), outcome: null, sessionProvider: 'plain', agent: 'codex', effort: null, version: null, tokens: null, reason: null, waits: null, ownerWaits: [], roundGate: null },
+      { job: 'b1', kind: 'build', start: t('10:00'), end: t('11:00'), outcome: null, sessionProvider: null, agent: null, model: null, effort: null, version: null, tokens, calls: null, reason: null, waits: null, ownerWaits: [], roundGate: null },
+      { job: 'f1', kind: 'follow-up', start: t('12:30'), end: t('13:00'), outcome: null, sessionProvider: 'plain', agent: 'codex', model: null, effort: null, version: null, tokens: null, calls: null, reason: null, waits: null, ownerWaits: [], roundGate: null },
     ],
     // Merged 40, first CI red 0 of 10, one round 6.67 of 10, three owner touches 0 of 10, 2.5 hours to merge 9.38 of 10 (from the
     // claim, less 60 minutes on the owner and 30 in CI); the follow-up's tokens and both jobs' calls unknown, so tokens and efficiency
