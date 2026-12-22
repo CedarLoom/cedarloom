@@ -15,7 +15,9 @@ const AREA_ROWS = [
   ['packages/hosts/src/agents.mts', ['plugin', 'cli', 'contract', 'app']],
   ['packages/watcher/src/watch.mts', ['plugin', 'cli', 'contract']],
   ['cli/src/main.mts', ['cli', 'contract']],
+  // hosts.test.mts imports plugin.mts, which imports host.mts.
   ['cli/src/plugin.mts', ['plugin', 'cli', 'contract']],
+  ['cli/src/host.mts', ['plugin', 'cli', 'contract']],
   ['cedarloom.json', ['plugin']],
   ['cli/contract/contract.json', ['cli', 'contract', 'app']],
   ['app/packages/ui/src/main.tsx', ['app']],
