@@ -79,7 +79,7 @@ test('Link header: the next page, and quick on a long blank value', () => {
   assert.equal(next('<https://host/a?page=3>; rel="last", </a?page=2>;  rel="prev next"'), 'https://host/a?page=2');
   assert.equal(next('</a?page=2>; title=x'), null);
   assert.equal(next('</a?page=2>;\nrel=next'), null);
-  assert.equal(quick(() => next(`<a>${'\t'.repeat(200_000)}\nx`)), null);
+  assert.equal(quick(() => next(`<a>${'\t'.repeat(200_000)}x\nx`)), null);
 });
 
 test('generated files: *.generated.*, and quick on a long name', () => {

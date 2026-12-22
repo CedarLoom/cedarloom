@@ -193,7 +193,7 @@ test('account usage: agy usage gives each listed model its group\'s windows and 
   const claude = { five: { pct: 75, resetsAt: Date.parse('2026-12-07T15:00:00Z') }, seven: { pct: 50, resetsAt: Date.parse('2026-12-10T12:00:00Z') }, group: 'Claude and GPT models' };
   assert.deepEqual(parseAgyUsage(usage, models).models, { 'gemini-4-neon-high': gemini, 'gemini-pro-orchestrator-neon': gemini, 'claude-opus-5-5-high': claude, 'claude-sonnet-5-5-high': claude });
   assert.throws(() => parseAgyUsage(usage, 'other-model\tOther\n'));
-  assert.throws(() => quick(() => parseAgyUsage(usage, `other-model\t${'('.repeat(200_000)}x\n`)), /matched no model/);
+  quick(() => assert.throws(() => parseAgyUsage(usage, `other-model\t${'('.repeat(200_000)}x\n`), /matched no model/));
 });
 
 test('account usage: codex-auth gives every account by its key with its windows and reading age, and never its email', () => {
