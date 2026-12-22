@@ -38,31 +38,26 @@ The release workflow is `.github/workflows/release.yml`, in the shape of [CedarL
 
 ## npm
 
-A job `publish` in `release.yml` calls the reusable workflow `publish-npm.yml` of LandinHaus/workflows once a Release exists. With one root package, the job `release` exposes the tag it released, empty when it released none, as its output `tag`:
+Copy the jobs `pack` and `publish` of [npm-publish.yml](../assets/npm-publish.yml) into `release.yml` and change only this:
 
-```yaml
-  publish:
-    needs: release
-    if: ${{ needs.release.outputs.tag != '' }}
-    permissions:
-      contents: read
-      id-token: write
-    uses: LandinHaus/workflows/.github/workflows/publish-npm.yml@dc5f67442d1fa092d218a07a79ddfe6df852c94c # v0.2.0
-    with:
-      tag: ${{ needs.release.outputs.tag }}
-      # build-command: <command> # Include when packages need a build; the workflow runs no lifecycle scripts (install, prepare, prepack, prepublishOnly), so every build step goes here
-```
+- Delete the lines marked for the package manager the repository does not use, and the marks `(npm only)` or `(pnpm only)` on the others.
+- Replace `<build command>`. The install runs no lifecycle scripts and packing runs only `prepack` and `prepare`, so every other build step, `prepublishOnly` included, goes here; delete the line when none is left.
+- Raise `node-version` of the job `pack` where the build needs a later Node.js.
 
-With per-package releases (in a pnpm workspace only), `publish` needs `release-please`, runs when its output `releases_created` is `'true'`, and calls the workflow once: all tags of a release are on one commit, where `pnpm publish -r` publishes each package not yet on npm. That job's output `tag` (step id `release`) is any released tag, `${{ steps.release.outputs['<path>--tag_name'] || steps.release.outputs['<other path>--tag_name'] }}` (a released root path `.` is `steps.release.outputs.tag_name`). Workspace packages outside `release-please-config.json` are `"private": true`, or a release publishes them too. Pass `build-command` where packages need a build, and `node-version` where they need a later Node.js than the default 24 (an earlier one ships an npm too old for trusted publishing).
+The job `release` exposes the tag it released, empty when it released none, as its output `tag`. The job `pack` builds without the permission to publish; the job `publish` holds it, builds nothing and publishes the packed tarball with provenance through npm trusted publishing. It skips a version already on npm, so a re-run of the failed job continues.
 
-The setup pins the latest release of LandinHaus/workflows that holds `publish-npm.yml`, which may be newer than the pin above: read that tag's commit SHA from the repository provider and add its version as the comment. Check that release's `workflow_call` inputs before writing the call. The owner merges no release pull request before the call is in place, because a release created without it is not published and the gate does not see it again. The workflow publishes with provenance through npm trusted publishing and skips versions already on npm, so a re-run of the failed job continues. It installs from `pnpm-lock.yaml` (and publishes every workspace package with `pnpm publish -r`) or from `package-lock.json` (and publishes only the root package), both at the repository root, so a package below the root outside a pnpm workspace, npm workspaces, a `yarn.lock` alone, a restricted package (it always publishes with `--access public`) and a private repository (it always publishes with `--provenance`) are not covered: for such a repository the owner picks another publishing path and the setup writes no call. With `pnpm-lock.yaml`, the root `package.json` declares pnpm in `packageManager` (or `devEngines.packageManager`) before the call is written, because the workflow sets up pnpm without a version ([pnpm/action-setup](https://github.com/pnpm/action-setup#version)) and checks out the release tag, so no later fix rescues a release made without it. The call runs in the run that created the release, because the provenance names that run's commit: when the job fails after it created the release, nothing publishes that tag, and the next release is the way out.
+The jobs publish one public package at the repository root, with its `package-lock.json` or `pnpm-lock.yaml` beside it, also where `pnpm-workspace.yaml` only holds settings. Several packages are not covered yet, nor are a package below the root, a `yarn.lock` alone, a restricted package (the job always publishes with `--access public`) and a private repository (it always publishes with `--provenance`): there the setup writes no publish job, and the owner keeps the current publishing path or writes a job from [npm's example](https://docs.npmjs.com/trusted-publishers).
 
-`repository.url` of each published `package.json` names the repository exactly; provenance needs a public repository ([npm: provenance](https://docs.npmjs.com/generating-provenance-statements)).
+With `pnpm-lock.yaml`, the root `package.json` declares pnpm in `packageManager` (or `devEngines.packageManager`) before the jobs are written, because the job sets up pnpm without a version ([pnpm/action-setup](https://github.com/pnpm/action-setup#version)) and checks out the release tag, so no later fix rescues a release made without it. The owner merges no release pull request before the jobs are in place, because a release created without them is not published and the gate does not see it again. They run in the run that created the release, because the provenance names that run's commit: when the job `release` fails after it created the release, nothing publishes that tag, and the next release is the way out.
+
+`repository.url` of the published `package.json` names the repository exactly; provenance needs a public repository ([npm: provenance](https://docs.npmjs.com/generating-provenance-statements)).
+
+Owner step, once: the environment `npm`, limited to the default branch, or a workflow on any branch could publish (`https://github.com/<owner>/<repo>/settings/environments`).
 
 Owner steps for each new package. npm adds a trusted publisher only to a package that exists ([npm trust](https://docs.npmjs.com/cli/v11/commands/npm-trust)), and a trusted publisher expires unless its first publish happens within 2 days ([npm: trusted publishers](https://docs.npmjs.com/trusted-publishers)):
 
 1. Create the name: with an npm that has the `stage` command (`npm stage --help` shows it), one `npm stage publish` of a `0.0.0` placeholder from the maintainer's account ([npm stage](https://docs.npmjs.com/cli/v11/commands/npm-stage)). npm has no web form for this.
-2. Right before the release, not when the package's pull request opens, on `https://www.npmjs.com/package/<name>/access`: the trusted publisher (GitHub Actions, organization, repository, workflow `release.yml` (the file that calls `publish-npm.yml`), environment empty, allowed actions `npm publish`) and "Require two-factor authentication and disallow tokens", which is not the default for a new package ([npm: 2FA for publishing](https://docs.npmjs.com/requiring-2fa-for-package-publishing-and-settings-modification)).
+2. Right before the release, not when the package's pull request opens, on `https://www.npmjs.com/package/<name>/access`: the trusted publisher (GitHub Actions, organization, repository, workflow `release.yml`, environment `npm`, allowed actions `npm publish`) and "Require two-factor authentication and disallow tokens", which is not the default for a new package ([npm: 2FA for publishing](https://docs.npmjs.com/requiring-2fa-for-package-publishing-and-settings-modification)).
 3. Merge the release pull request within 2 days. A publish that fails because the trusted publisher is missing: set it and re-run the failed job. One that expired can no longer be used or edited: delete it, add it again and re-run.
 
 ## Pages

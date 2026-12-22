@@ -1,0 +1,74 @@
+jobs:
+  # Builds and packs the released tag. The build runs the dependencies' code, so this job cannot publish.
+  pack:
+    needs: release
+    if: ${{ needs.release.outputs.tag != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    outputs:
+      artifact: ${{ steps.upload.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ needs.release.outputs.tag }}
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1 (pnpm only)
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false # a cache another run wrote never reaches the package
+      - run: npm ci --ignore-scripts # (npm only)
+      - run: pnpm install --frozen-lockfile --ignore-scripts # (pnpm only)
+      - run: <build command>
+      - run: mkdir "$RUNNER_TEMP/package" && npm pack --pack-destination "$RUNNER_TEMP/package" # (npm only)
+      - run: mkdir "$RUNNER_TEMP/package" && pnpm pack --pack-destination "$RUNNER_TEMP/package" # (pnpm only)
+      - id: upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: npm-package
+          path: ${{ runner.temp }}/package/*.tgz
+          if-no-files-found: error
+
+  # Publishes the packed tarball by npm trusted publishing. It checks out and builds nothing: only this job may publish.
+  publish:
+    needs: [release, pack]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: npm # limited to the default branch
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24 # trusted publishing needs npm 11.5.1 or later
+          package-manager-cache: false
+      # By its ID, which no other job of the run can give to another file.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.pack.outputs.artifact }}
+          path: ${{ runner.temp }}/package
+      - name: Publish to npm
+        env:
+          TAG: ${{ needs.release.outputs.tag }}
+        run: |
+          package=$(echo "$RUNNER_TEMP"/package/*.tgz)
+          manifest=$(tar -xzOf "$package" package/package.json)
+          name=$(jq -er .name <<< "$manifest")
+          version=$(jq -er .version <<< "$manifest")
+          [[ "$TAG" == *"$version" ]] || { echo "::error::the tag $TAG is not the version $version of $name"; exit 1; }
+          if versions=$(npm view "$name" versions --json); then
+            # A rerun after the publish finds the version on npm.
+            if jq -e --arg version "$version" '[.] | flatten | index($version) != null' <<< "$versions" > /dev/null; then
+              echo "$name $version is on npm already"
+              exit 0
+            fi
+          elif [ "$(jq -r .error.code <<< "$versions")" = E404 ]; then
+            echo "::error::$name is not on npm yet. Create the name with npm stage publish, add the trusted publisher on npmjs.com, then re-run this job."
+            exit 1
+          else
+            echo "::error::npm did not answer for $name. Re-run this job."
+            exit 1
+          fi
+          npm publish "$package" --provenance --access public --ignore-scripts
