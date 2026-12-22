@@ -40,6 +40,7 @@ import { ANSWERS, NEEDS_HUMAN, rankOf, REPO_LEVELS, SIZES, type Answer, type Lev
 import { mergeSelectRules, SELECT_SCHEMA, type LayeredRule, type SelectLayer } from './flow-select.mts';
 import { globMatcher } from './glob.mts';
 import { AT_NEVER, FLOW, FLOW_RANGES, GATE_FIELDS, issueRisk, looser, MAX_STEPS, MODEL_ROLES, MONITOR_ROLES, POINT_NAMES, POINTS, PROGRAM, RECHECKS, RISKS, POINT_STEP_KINDS, BATCH_RISKS, BUILTIN_TEMPLATES, TEMPLATE_ID, type Batch, type Conflict, type Flow, type MergeStep, type ModelFloor, type PointLayer, type PointStep, type PointName, type Points, type Risk, type RunStep } from './flow.mts';
+import { served, skippedNotice } from './skipped-candidates.mts';
 import { configHome, userFolder } from './state.mts';
 import { sameRepo } from '../shared/repository.mts';
 
@@ -284,9 +285,13 @@ type Resolved = {
   // repo names one.
   sources: Record<string, Layer>;
   ignored: string[];
-  // The errors that leave one value out and keep the rest of its file, each named by its file and path: a features.improve, and a flat
-  // models.build below the critical class's model, which critical work keeps.
+  // The errors that leave one value out and keep the rest of its file, each named by its file and path: a features.improve, a flat
+  // models.build below the critical class's model, which critical work keeps, and a model list whose every candidate is skipped, whose
+  // own work holds.
   errors: string[];
+  // The notice for the model candidates of the user config, its owners and repos sections included, that the loader skips
+  // (skipped-candidates.mts); empty where it skips none.
+  skipped: string[];
   agents: Agent[];
   grades: Grades;
   models: Record<ListRole, Role> & { review: Reviewer[]; verify?: Role; levels: ModelLevels; fableFallback: 'wait' | Candidate };
@@ -425,8 +430,8 @@ export function plainFile(file: string): string | null {
 
 const isObject = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v);
 // Comment keys start with //, as in cedarloom.json.
-// An OpenCode provider id that modelServers maps to an extension's model server; colab names the built-in Colab model server.
-export const MODEL_SERVER_ID = /^(?!colab$)[a-z0-9][a-z0-9_-]{0,63}$/;
+// An OpenCode provider id that modelServers maps to an extension's model server.
+export const MODEL_SERVER_ID = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 const entries = (o: Record<string, unknown>) => Object.entries(o).filter(([k]) => !k.startsWith('//'));
 // A key from a file on its way to the terminal: a control or format character becomes a ?.
 const shown = (key: string) => key.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, '?');
@@ -1341,7 +1346,7 @@ function userErrors(doc: unknown): string[] {
   if (servers !== undefined) {
     if (!isObject(servers)) found.push('modelServers: must map an OpenCode provider id to a model server of an approved extension, <extension id>/<provider>');
     else for (const [id, ref] of entries(servers)) {
-      if (!MODEL_SERVER_ID.test(id)) found.push(`modelServers: ${escaped(id.slice(0, 80))} is no OpenCode provider id, or names colab, whose server is built in`);
+      if (!MODEL_SERVER_ID.test(id)) found.push(`modelServers: ${escaped(id.slice(0, 80))} is no OpenCode provider id`);
       else if (!isExtensionProvider(ref)) found.push(`modelServers.${id}: must be a model server of an approved extension, <extension id>/<provider>`);
     }
   }
@@ -1762,6 +1767,17 @@ function layers({ project, repository: given, text, repo, env, skipUser, skipPro
   return found;
 }
 
+// The key paths of the candidates served() skips in a user config, its owners and repos sections included.
+function skippedIn(user: Record<string, unknown>, modelServers: Record<string, string>): string[] {
+  const skipped: string[] = [];
+  const sections = (['owners', 'repos'] as const).flatMap((map) => entries((user[map] ?? {}) as Record<string, unknown>).map(([name, section]) => ({ at: `${map}[${JSON.stringify(name)}].`, section: section as Record<string, unknown> })));
+  for (const { at, section } of [{ at: '', section: user }, ...sections]) {
+    served(section['models'], `${at}models`, modelServers, skipped);
+    served((section['flow'] as { triggers?: unknown } | undefined)?.triggers, `${at}flow.triggers`, modelServers, skipped);
+  }
+  return skipped;
+}
+
 const firstClaude = (list: Candidate[]) => list.find((c) => c.agent === 'claude');
 // The floor of each model role a project flow template's step may run on (core/flow.mts verifyProjectModels): the role's strongest Claude
 // candidate over the risk classes, a review role's over its reviewers, as a template's step runs in every class. A role with no Claude
@@ -1864,7 +1880,7 @@ const reviewerKey = (r: Reviewer, agents: Agent[], grades: Grades) =>
 const sameReviewer = (a: Reviewer, b: Reviewer, agents: Agent[], grades: Grades) =>
   ('command' in a) === ('command' in b) && reviewerKey(a, agents, grades) === reviewerKey(b, agents, grades);
 
-// { files, ignored, agents, grades, models, verifier, features, monitor, mode, merge, sensitivePaths, generated, trustedAuthors, reviewBots, dispatchWorkflows, alerts, daysKept, pluginAgent, usage, caps, maxWorkers, maxOpenPullRequests, maxNeedsOwner, workerPermissionMode, workers, session, terminalCommand,
+// { files, ignored, errors, skipped, agents, grades, models, verifier, features, monitor, mode, merge, sensitivePaths, generated, trustedAuthors, reviewBots, dispatchWorkflows, alerts, daysKept, pluginAgent, usage, caps, maxWorkers, maxOpenPullRequests, maxNeedsOwner, workerPermissionMode, workers, session, terminalCommand,
 // containerEngine, worktreesBesideClone, scheduleHours, sessionHours, app, resumeOnReply, priority, needsHuman, answers, scoring, bench, limits, watch }: build's, light's and each monitor role's { grade, candidates, layer }, each layer replacing the ones before it role by role, the project config's
 // list keeping the other agents' candidates before it. A grade names its row of the grade table on each of the user config's agents,
 // in their order (claude alone by default); the user config's grades replace the default rows one by one. A repo
@@ -1879,7 +1895,7 @@ const sameReviewer = (a: Reviewer, b: Reviewer, agents: Agent[], grades: Grades)
 // the layers too, so a repo layer adds logins and never drops the user config's; so does dispatchWorkflows, which only the user and
 // local config set. Each feature, mode, daysKept and each field of scoring and bench come from the last
 // layer that sets them; monitor comes from the user config alone. priority: the project config's, which only lowers the watch entry's (order.mts priorityOf), else null. needsHuman: never where the user config sets it, else the level of the repository repo names, its watch entry's
-// made stricter by the project config's (order.mts needsHumanOf), else null. ignored: the project config's keys this version does not know, each by its path (projectErrors). errors: see Resolved.
+// made stricter by the project config's (order.mts needsHumanOf), else null. ignored: the project config's keys this version does not know, each by its path (projectErrors). errors and skipped: see Resolved.
 export function resolveConfig(lookup: Lookup = {}): Resolved {
   return resolveFull(lookup).result;
 }
@@ -1895,8 +1911,13 @@ export function resolveProviders(lookup: Lookup = {}): Resolved['providers'] {
 }
 
 function resolveFull({ project = '.', repository, text, repo, env = process.env, skipUser, skipProject, listAgents, lists }: Lookup = {}): { result: Resolved; defaultSession: string } {
-  const found = layers({ project, repository, text, repo, env, skipUser, skipProject, listAgents, lists });
-  const user = found.find(({ layer }) => layer === 'user')?.settings ?? {};
+  const read = layers({ project, repository, text, repo, env, skipUser, skipProject, listAgents, lists });
+  const userFound = read.find(({ layer }) => layer === 'user');
+  const user = userFound?.settings ?? {};
+  const modelServers = Object.fromEntries(entries((user['modelServers'] as Record<string, string> | undefined) ?? {})) as Record<string, string>;
+  const skipped = skippedNotice(userFound?.path ?? '', skippedIn(user, modelServers));
+  // The project config names Claude candidates only, so it has none to skip, and its unknown keys, any text, are not walked.
+  const found = read.map((layer) => (layer.layer === 'project' ? layer : { ...layer, models: served(layer.models, layer.at, modelServers) }));
   const agents = (user['agents'] as Agent[] | undefined) ?? ['claude'];
   const grades = gradeTable(found[0]?.settings['grades'] as Grades, user['grades']);
   // A checked grade or candidate list as resolved: a grade names its rows on each agent; a reviewer's candidate gets its agent's run line;
@@ -2027,7 +2048,6 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
   // A local section that lowers a role is the user config's error.
   if (low.length) throw new Refused(low.join('\n'), lowLayers.every((l) => l === 'project') ? 'project' : 'user');
   models.build = buildLevels.critical;
-  const review = reviewLevels.critical;
   const verifierOf = (risk: Risk): Candidate => {
     const claude = claudeOf(reviewLevels[risk]);
     const pool = claude.some(({ layer }) => layer !== 'project') ? claude.map(({ c }) => c) : [...reviewDefaults[risk], ...claude.map(({ c }) => c)];
@@ -2052,6 +2072,21 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
   models.fableFallback = fableFallback;
   const files: Resolved['files'] = {};
   for (const { layer, path, at } of found) files[layer] = layer === 'owner' || layer === 'local' ? `${path} ${at.replace(/\.models$/, '')}` : path;
+  // A checked list names a candidate, so an empty one lost them all to served(): its own work holds, as no default model steps in, and
+  // a reviewer without one leaves the reviewers, as it would review on the agent's default model. Where only the project config's reviewers
+  // are left, none is: a repository adds reviewers to the owner's and never reviews alone.
+  const holds = 'every candidate is skipped, so CedarLoom starts no work on this list until it names another model';
+  const holdsUnsized = 'every candidate without a size is skipped, so CedarLoom starts only work of the sizes this list still names, and no critical work or retry';
+  const isEmpty = (r: Reviewer) => 'candidates' in r && !r.candidates.length;
+  const roles: [string, Reviewer][] = [
+    ...(['build', 'review', 'verify'] as const).flatMap((role) => RISKS.flatMap((risk) => [models.levels![role][risk]].flat().map((r): [string, Reviewer] => [`${role}${r.byRisk ? `.${risk}` : ''}`, r]))),
+    ...LIST_ROLES.filter((r) => r !== 'build').map((r): [string, Reviewer] => [r, models[r]!]),
+  ];
+  const emptied = [...new Set(roles.flatMap(([key, r]) => (isEmpty(r) ? [`${files[r.layer]}: models.${key}: ${'sized' in r && r.sized?.length ? holdsUnsized : holds}`] : [])))];
+  for (const risk of RISKS) {
+    const left = reviewLevels[risk].filter((r) => !isEmpty(r));
+    reviewLevels[risk] = left.length < reviewLevels[risk].length && left.every((r) => r.layer === 'project') ? [] : left;
+  }
   const merges = found.flatMap(({ layer, settings }) => (typeof settings['merge'] === 'boolean' ? [{ layer, on: settings['merge'] }] : []));
   const merge = merges.some(({ layer, on }) => on && layer !== 'project') && merges.every(({ on }) => on);
   // The watcher's switches and values, field by field over the layers.
@@ -2132,9 +2167,13 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
     if (errs.length) throw new Refused(errs.map((e) => `${triggerPath.get(name) ?? 'cedarloom.json'}: ${e}`).join('\n'), triggerLayer.get(name) === 'project' ? 'project' : 'user');
     // Models come from the user, owner or local config alone: a bad one names the last of them that set it.
     const badModels = spec.models === undefined ? [] : candidateErrors(spec.models, `flow.triggers.${name}.models`, false, undefined, false);
-    if (badModels.length) {
-      const from = owners.filter(({ settings }) => valueAt(settings, ['flow', 'triggers', name, 'models']) !== undefined).at(-1);
-      throw new Refused(badModels.map((e) => `${from?.path ?? 'cedarloom.json'}: ${e}`).join('\n'), 'user');
+    const from = owners.filter(({ settings }) => valueAt(settings, ['flow', 'triggers', name, 'models']) !== undefined).at(-1);
+    if (badModels.length) throw new Refused(badModels.map((e) => `${from?.path ?? 'cedarloom.json'}: ${e}`).join('\n'), 'user');
+    // A trigger whose every candidate is skipped stays off: without models, its runs would build on the default ones.
+    if (spec.models) {
+      const left = served(spec.models, `flow.triggers.${name}.models`, modelServers);
+      mergedTriggers[name] = { ...spec, models: left, enabled: spec.enabled && left.length > 0 };
+      if (!left.length && from) emptied.push(`${from.path}: ${from.at.slice(0, -'models'.length)}flow.triggers.${name}.models: ${holds}`);
     }
   }
   const flow: Flow = {
@@ -2247,10 +2286,11 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
       files,
     sources,
     ignored: repoFile?.ignored ?? [],
-    errors: [...keptStricter, ...found.flatMap(({ path, at, settings }) => (isObject(settings['features']) && Object.hasOwn(settings['features'], 'improve') ? [`${path}: ${at.replace(/models$/, '')}features.improve: no such key, ignored; the kaizen skill's switch is features.kaizen`] : []))],
+    errors: [...keptStricter, ...found.flatMap(({ path, at, settings }) => (isObject(settings['features']) && Object.hasOwn(settings['features'], 'improve') ? [`${path}: ${at.replace(/models$/, '')}features.improve: no such key, ignored; the kaizen skill's switch is features.kaizen`] : [])), ...emptied],
+    skipped,
     agents,
     grades,
-    models: { ...models, review } as Resolved['models'],
+    models: { ...models, review: reviewLevels.critical } as Resolved['models'],
     verifier: candidate(verifier),
     features,
     monitor,
@@ -2296,7 +2336,7 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
     sandboxNetwork: (user['sandboxNetwork'] as string | undefined) ?? null,
     terminalCommand: (user['terminalCommand'] as string[] | undefined) ?? null,
     containerEngine: (user['containerEngine'] as string | undefined) ?? null,
-    modelServers: Object.fromEntries(entries((user['modelServers'] as Record<string, string> | undefined) ?? {})) as Record<string, string>,
+    modelServers,
     worktreesBesideClone: user['worktreesBesideClone'] === true,
     scheduleHours: (user['scheduleHours'] as number | undefined) ?? SCHEDULE_HOURS,
     sessionHours: (user['sessionHours'] as number | undefined) ?? SESSION_HOURS,
@@ -2364,7 +2404,7 @@ export function modelLine(result: Omit<Facts, 'trustedAuthors' | 'reviewBots' | 
   // Kept short, as it loads in every session.
   const levels = RISKS.map((r) => onAgent(result.models.levels.build[r]));
   const build = new Set(levels).size === 1 ? levels[0] : levels[0] === levels[1] ? `routine and elevated ${levels[0]}, critical ${levels[2]}` : `routine ${levels[0]}, elevated ${levels[1]}, critical ${levels[2]}`;
-  return `CedarLoom model roles: build ${build} (a session CedarLoom starts; yours runs on your model), reviewers ${result.models.review.map(runs).join('; ')} (each reviews: one on a model of this agent or as review agent in a review subagent; the others by their run lines, all in one review.mts run), verifier ${verifier} (verify, and the recheck when critical), light ${onAgent(result.models.light)} (research). Critical work runs this agent's reviewers and the verifier at effort high, or their own when higher.`;
+  return `CedarLoom model roles: build ${build} (a session CedarLoom starts; yours runs on your model), reviewers ${result.models.review.map(runs).join('; ') || 'none'} (each reviews: one on a model of this agent or as review agent in a review subagent; the others by their run lines, all in one review.mts run), verifier ${verifier} (verify, and the recheck when critical), light ${onAgent(result.models.light)} (research). Critical work runs this agent's reviewers and the verifier at effort high, or their own when higher.`;
 }
 
 // The active skills shipped in this plugin folder; away stays out while features.away is off.
@@ -2715,6 +2755,7 @@ function main() {
     return console.log(JSON.stringify({ ...(messages.length ? { systemMessage: messages.join('\n') } : {}), hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext } }));
   }
   for (const e of result.errors) console.error(`error: ${e}`);
+  for (const s of result.skipped) console.error(`warning: ${s}`);
   const printed = printedOf(result, lookup.repo, lists);
   const { instructions } = printed;
   if (json) return console.log(JSON.stringify(printed, null, 2));

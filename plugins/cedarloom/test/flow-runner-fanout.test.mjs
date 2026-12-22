@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
-import { execFileSync, spawn } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import { appendFileSync, existsSync, lstatSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
-import { createServer } from 'node:http';
 import { join } from 'node:path';
 import test from 'node:test';
 import { gitProgram } from '../core/git.mts';
@@ -326,7 +325,7 @@ test('alert flow run ready: a run without an issue, as an alert or red fix\'s, g
   if (state.status !== 'ended') stopFlowRun(runId);
 });
 
-test('flow run without worktrees: a session provider without the worktree capability hands each step the run\'s head on a branch of its own, whose pushed work the run takes, and a build on Colab-only candidates runs in the run\'s worktree; each run builds, reviews and opens its pull request, its owner gate in its journal', async () => {
+test('flow run without worktrees: a session provider without the worktree capability hands each step the run\'s head on a branch of its own, whose pushed work the run takes, and a build on candidates of a model server alone runs in the run\'s worktree; each run builds, reviews and opens its pull request, its owner gate in its journal', async () => {
   const config = join(root, 'config', 'cedarloom', 'cedarloom.json'), before = readFileSync(config, 'utf8');
   const git = (dir, ...args) => execFileSync(gitProgram(), ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8' }).trim();
   // A provider that takes no --worktree: its start clones the branch it is given from the origin the file hand-origin names.
@@ -417,39 +416,37 @@ if (args[0] === 'start') {
     assert.match(ended.steps[0].reason, /tracks \.CedarLoom\/Verdict\u017f\.jsonl/);
     drop(forged);
   } finally { writeFileSync(config, before); }
-  // Build candidates all of Colab's: the build step takes the model server, which answers, in the run's worktree.
-  const colab = join(root, 'state', 'cedarloom', 'model', 'colab');
-  // Another program holds the server's port, as a second run of this file would: the fake below takes a free one.
-  const taken = createServer((q, r) => { r.statusCode = 503; r.end(); });
-  await new Promise((done) => taken.once('error', done).listen(18000, '127.0.0.1', done));
-  const server = spawn(process.execPath, ['-e', "const s = require('node:http').createServer((q, r) => r.end('ok')).listen(0, '127.0.0.1', () => console.log(s.address().port))"], { stdio: ['ignore', 'pipe', 'inherit'] });
-  const nodeOptions = process.env.NODE_OPTIONS;
+  // Build candidates all of a model server's: the build step takes the server, which answers, in the run's worktree.
+  const gpu = installSessionProvider(`console.log(JSON.stringify(process.argv[2] === 'status' ? { state: 'up', model: 'Qwen/Qwen3.8-27B-FP8' } : { stopped: true }));`, { id: 'gpu-ext', provider: 'vllm', capability: 'model' });
   try {
-    const port = await new Promise((resolve, reject) => { server.stdout.once('data', (data) => resolve(Number(data))); server.once('exit', reject); });
-    // colab.mts has one port: its status call, which the watcher starts with this environment, asks the fake's instead.
-    const redirect = `const real = fetch; globalThis.fetch = (url, options) => real(String(url).replace('//127.0.0.1:18000/', '//127.0.0.1:${port}/'), options);`;
-    process.env.NODE_OPTIONS = `${nodeOptions ?? ''} --import=data:text/javascript,${encodeURIComponent(redirect)}`;
-    const { startTime } = await import('../core/lock.mts');
-    mkdirSync(colab, { recursive: true });
-    writeFileSync(join(colab, 'server.json'), JSON.stringify({ session: 'cedarloom-colab-model', gpu: 'L4', model: 'Qwen/Qwen3.8-27B-FP8', tunnel: { pid: server.pid, started: startTime(server.pid) } }));
-    writeFileSync(config, JSON.stringify({ ...JSON.parse(before), models: { build: { routine: [{ agent: 'opencode', model: 'colab/Qwen/Qwen3.8-27B-FP8' }] } } }));
+    writeFileSync(config, JSON.stringify({ ...JSON.parse(before), modelServers: { gpu }, models: { build: { routine: [{ agent: 'opencode', model: 'gpu/Qwen/Qwen3.8-27B-FP8' }] } } }));
     const s = start('handed', { body }), origin = join(root, `origin-${n}`);
     gh({ origin, branch: s.branch, checks: [{ name: 'test', status: 'COMPLETED', conclusion: 'SUCCESS' }] });
     const runId = startFlowRun(s);
     await advanceFlowRun(runId);
     poll();
     const build = jobs().find((j) => j.flow?.run === runId);
-    assert.deepEqual([build.model, starts().at(-1).includes(`--worktree ${flowWorktree(runId)} `)], ['colab/Qwen/Qwen3.8-27B-FP8', true]);
-    // The server goes before the next poll, which would stop it once idle.
-    rmSync(join(colab, 'server.json'));
+    assert.deepEqual([build.model, starts().at(-1).includes(`--worktree ${flowWorktree(runId)} `)], ['gpu/Qwen/Qwen3.8-27B-FP8', true]);
     await through(runId, origin, () => flowWorktree(runId));
     drop(runId);
-  } finally {
-    if (nodeOptions === undefined) delete process.env.NODE_OPTIONS;
-    else process.env.NODE_OPTIONS = nodeOptions;
-    server.kill();
-    taken.close();
-    rmSync(colab, { recursive: true, force: true });
-    writeFileSync(config, before);
-  }
+  } finally { writeFileSync(config, before); }
+});
+
+test('a build list with a skipped candidate starts its worker on the next one, and a list of skipped ones alone starts none', async () => {
+  const config = join(root, 'config', 'cedarloom', 'cedarloom.json'), before = readFileSync(config, 'utf8');
+  const skipped = { agent: 'opencode', model: 'colab/Qwen/Qwen3.8-27B-FP8' };
+  // The models of the build workers a run starts on routine.
+  const built = async (routine) => {
+    writeFileSync(config, JSON.stringify({ ...JSON.parse(before), models: { build: { routine } } }));
+    const runId = startFlowRun(start('handed'));
+    await advanceFlowRun(runId);
+    poll();
+    const models = jobs().filter((j) => j.flow?.run === runId).map((j) => j.model);
+    drop(runId);
+    return models;
+  };
+  try {
+    assert.deepEqual(await built([skipped, { agent: 'claude', model: 'sonnet', effort: 'medium' }]), ['sonnet']);
+    assert.deepEqual(await built([skipped]), []);
+  } finally { writeFileSync(config, before); }
 });

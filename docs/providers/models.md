@@ -4,7 +4,7 @@ A model provider is one serving route of the open-weight models: a hosted API or
 
 ## Open-weight models
 
-The grade table names each model by its Hugging Face repo id. A grade's list goes first one first: a pick takes the first model that has a route now, and never a model only a lower grade lists. Qwen3.8 27B goes first in `fast`: its card reports 73.0 on Terminal-Bench 2.1 and 61.7 on SWE-bench Pro, run by its vendor, and at FP8 it fits one Colab GPU, where the judge runs it as a `colab/` candidate ([Colab](colab.md)).
+The grade table names each model by its Hugging Face repo id. A grade's list goes first one first: a pick takes the first model that has a route now, and never a model only a lower grade lists. Qwen3.8 27B goes first in `fast`: its card reports 73.0 on Terminal-Bench 2.1 and 61.7 on SWE-bench Pro, run by its vendor.
 
 | Grade | Model | Parameters, total / active | Licence | Routes and their model ids |
 |---|---|---|---|---|
@@ -39,7 +39,7 @@ A pick tries the routes in this order and takes the first that is configured, se
 | MiniMax | `minimax` | `MINIMAX_API_KEY` | `https://api.minimax.io/v1` |
 | Alibaba Cloud Model Studio (Qwen) | `alibaba` | `DASHSCOPE_API_KEY` | `https://dashscope-intl.aliyuncs.com/compatible-mode/v1` |
 | Mistral | `mistral` | `MISTRAL_API_KEY` | `https://api.mistral.ai/v1` |
-| Your own endpoint: vLLM, SGLang or llama.cpp on this machine or a Colab VM | `openai-compatible` | `OPENAI_COMPATIBLE_BASE_URL`, and `OPENAI_COMPATIBLE_API_KEY` where the server takes a key | the one you set |
+| Your own endpoint: vLLM, SGLang or llama.cpp on this machine or another | `openai-compatible` | `OPENAI_COMPATIBLE_BASE_URL`, and `OPENAI_COMPATIBLE_API_KEY` where the server takes a key | the one you set |
 
 ## Enable a provider
 
@@ -66,7 +66,7 @@ An OpenCode worker of a graded build runs the grade's first open model a route t
 
 ## Model servers
 
-A model server serves one open model on a GPU machine while routine jobs use it, for an OpenCode provider id whose models a local OpenCode worker runs. The built-in one is the [Colab model server](colab.md), as `colab`; an approved extension may provide others ([Extension model servers](#extension-model-servers)). A routine job runs on one where `models.build.routine` lists its model, `{ "agent": "opencode", "model": "<provider id>/<model>" }`, before the models that take a job while it cannot.
+A model server serves one open model on a GPU machine while routine jobs use it, for an OpenCode provider id whose models a local OpenCode worker runs. An approved extension provides it, the way to add a server CedarLoom starts and stops ([Extension model servers](#extension-model-servers)). A routine job runs on one where `models.build.routine` lists its model, `{ "agent": "opencode", "model": "<provider id>/<model>" }`, before the models that take a job while it cannot.
 
 - A routine job planned for a server takes the first listed server that is free. It starts the server where it is down and waits while it starts, and only where this machine has room for one more worker under its worker cap, memory and disk. It then runs as a local OpenCode worker through your `session` provider, in a worktree on this machine, and commits and pushes as any worker does.
 - A start that fails sends routine jobs to the level's other models, another free server first, for 30 minutes.
@@ -75,7 +75,7 @@ A model server serves one open model on a GPU machine while routine jobs use it,
 
 ### Extension model servers
 
-The user config's `modelServers` maps an OpenCode provider id to the model server of an approved extension, `<extension id>/<provider>` ([Extensions](../../site/docs/extensions.mdx)). Only the user config sets it, and `colab` names the built-in server, so it is no key here:
+The user config's `modelServers` maps an OpenCode provider id to the model server of an approved extension, `<extension id>/<provider>` ([Extensions](../../site/docs/extensions.mdx)). Only the user config sets it:
 
 ```json
 { "modelServers": { "gpu": "gpu-ext/vllm" } }
@@ -93,7 +93,7 @@ The extension's provider declares the `model` capability and keeps core's schema
 
 ## Extension batch providers
 
-An approved extension may provide a batch provider: its manifest declares it with `"capability": "batch"` ([Extensions](../../site/docs/extensions.mdx)), and a judge candidate names it as `{ "agent": "opencode", "model": "<extension id>/<provider>/<Hugging Face repo id>" }`, four parts where a built-in batch provider's model has three. A four-part model counts as one only where an installed extension's manifest declares that batch provider, so a hosted OpenCode model of four parts stays no batch judge. The judge then sends all of a pass's prompts to its `run` subcommand at once, as it does to the `colab` batch provider ([Monitor](../monitor.md#rubric-scores)). Core checks what `run` takes and prints against its schema, `providers/batch/extension.schema.json`, published as `cli/contract/providers/batch.schema.json`:
+An approved extension may provide a batch provider: its manifest declares it with `"capability": "batch"` ([Extensions](../../site/docs/extensions.mdx)), and a judge candidate names it as `{ "agent": "opencode", "model": "<extension id>/<provider>/<Hugging Face repo id>" }`. A four-part model counts as one only where an installed extension's manifest declares that batch provider, so a hosted OpenCode model of four parts stays no batch judge. The judge then sends all of a pass's prompts to its `run` subcommand at once ([Monitor](../monitor.md#rubric-scores)). Core checks what `run` takes and prints against its schema, `providers/batch/extension.schema.json`, published as `cli/contract/providers/batch.schema.json`:
 
 | Subcommand | Argument | Prints |
 |---|---|---|

@@ -147,6 +147,13 @@ function linkedSpecs(git: string, folder: string, at: string, names: string[]) {
   return links;
 }
 
+// The reviewers of risk, or a refusal where the loader skipped them all: before and run both stop there, so no change passes unreviewed.
+function reviewersOf(config: ReturnType<typeof resolveConfig>, risk: Risk): Reviewer[] {
+  const reviewers = config.models.levels?.review?.[risk] ?? config.models.review;
+  if (!reviewers.length) throw new Refused(`models.review names no reviewer of ${risk} work: no review ran`);
+  return reviewers;
+}
+
 // The before command: checks the gates as run does, runs the review.before steps and prints the brief every reviewer gets: brief with
 // the text of each step that passed under `## Context from review.before`, in a new folder below the temp folder, or brief itself
 // without such text. A step that does not pass stops a critical change's review.
@@ -159,6 +166,7 @@ function before(base: string, brief: string, risk: Risk, round: number, blocking
   if (refused) throw new Refused(refused);
   let text: string;
   try { text = readFileSync(brief, 'utf8'); } catch (e) { throw new Refused(`${brief}: ${(e as Error).message}`); }
+  reviewersOf(config, risk);
   const steps = config.flow.points.review.before;
   if (!steps.length && !config.reviewSpecs) { console.log(`brief: ${brief}`); return; }
   const head = gitOut(git, ['rev-parse', '--verify', 'HEAD^{commit}']);
@@ -297,7 +305,7 @@ async function main(): Promise<number> {
   // OpenCode grade routes, found once for both --skip validation and pickReviewer.
   let found: Record<string, string | null> | undefined;
   const routed: NonNullable<Pick[5]> = () => (found ??= openRoutes([...new Set(GRADES.flatMap((g) => (config.grades.opencode?.[g] ?? []).map((row) => row.model)))]));
-  const reviewers = config.models.levels?.review?.[risk] ?? config.models.review;
+  const reviewers = reviewersOf(config, risk);
   const named = reviewers.flatMap((r) => {
     if (!('candidates' in r)) return [];
     return [...r.candidates, ...gradeRows(r, agent, config.grades, routed)].map(described);
