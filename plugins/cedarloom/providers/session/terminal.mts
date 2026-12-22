@@ -178,8 +178,8 @@ function start(argv: string[]) {
         }
         if (runner.pid === undefined || !handed) Atomics.wait(pause, 0, 0, 250);
       }
-      // After the launcher's lines, which the refusals above quote.
-      if (note) appendFileSync(join(dir, 'launch.log'), `${note}\n`);
+      // After the launcher's lines, which the refusals above quote. The worker runs by now: a log that cannot be written is no failed start.
+      try { if (note) appendFileSync(join(dir, 'launch.log'), `${note}\n`); } catch (e) { console.error(`${note} (launch.log: ${(e as Error).message})`); }
     } catch (e) {
       try { if (!handed && runner?.pid !== undefined && alive(runner)) end(runner); } catch { /* the start's error says more */ }
       try { boxed?.box.remove?.(dir); } catch { /* the start's error says more */ }

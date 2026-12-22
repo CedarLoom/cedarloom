@@ -392,28 +392,26 @@ function continueJob(id: string, argv: string[]) {
   const job = randomUUID();
   const dir = join(jobsDir(), job);
   mkdirSync(dir, { recursive: true, mode: 0o700 });
-  if (worker.agent === 'claude') {
-    try { writeSettings(old.worktree, dir, old.reads, claim); } catch (e) {
-      rmSync(dir, { recursive: true, force: true });
-      throw e;
-    }
-  }
-  const open = workerTerminal(old);
-  if (open?.agentIdentity) orca('terminal', 'close', `--terminal=${open.handle}`);
-  // A result file the stopped run left (one stopped at its usage cap may have written it) would be read as the new run's. Only inside a .cedarloom folder: a link there must not send the removal elsewhere.
-  let folder = false;
-  try { folder = lstatSync(join(old.worktree, '.cedarloom')).isDirectory(); } catch { /* none */ }
-  if (folder) rmSync(join(old.worktree, RESULT), { force: true });
-  const record: Job = { ...old, job, agent: worker.agent, paneKey: '', stopped: false, nudged: false };
-  const before = new Set(terminalsOf(old).map(paneOf));
+  // From here on, a failure takes the new job's folder with it.
+  let before: Set<string> | undefined;
   try {
+    if (worker.agent === 'claude') writeSettings(old.worktree, dir, old.reads, claim);
+    const open = workerTerminal(old);
+    if (open?.agentIdentity) orca('terminal', 'close', `--terminal=${open.handle}`);
+    // A result file the stopped run left (one stopped at its usage cap may have written it) would be read as the new run's. Only inside a .cedarloom folder: a link there must not send the removal elsewhere.
+    let folder = false;
+    try { folder = lstatSync(join(old.worktree, '.cedarloom')).isDirectory(); } catch { /* none */ }
+    if (folder) rmSync(join(old.worktree, RESULT), { force: true });
+    const record: Job = { ...old, job, agent: worker.agent, paneKey: '', stopped: false, nudged: false };
+    before = new Set(terminalsOf(old).map(paneOf));
     writeFileSync(join(dir, 'brief.md'), brief, { flag: 'wx' });
     writeJob(record);
     launch(record, worker, brief);
   } catch (e) {
     rmSync(dir, { recursive: true, force: true });
+    // Only a launch may have opened an agent terminal.
     try {
-      for (const t of terminalsOf(old)) if (t.agentIdentity && !before.has(paneOf(t))) orca('terminal', 'close', `--terminal=${t.handle}`);
+      if (before) for (const t of terminalsOf(old)) if (t.agentIdentity && !before.has(paneOf(t))) orca('terminal', 'close', `--terminal=${t.handle}`);
     } catch (undo) {
       throw new Error(`${(e as Error).message}; closing the agent it started failed too (${(undo as Error).message}): close the agent's terminal in ${old.worktree} in Orca by hand`);
     }

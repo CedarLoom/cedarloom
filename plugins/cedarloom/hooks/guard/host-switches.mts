@@ -135,12 +135,14 @@ const CLAUDE_SETTINGS = /\/\.claude\/settings(?:\.local)?\.json$/;
  * own hooks. */
 export function switchedByFile(toolName: unknown, input: Record<string, unknown>, cwd: string, env: NodeJS.ProcessEnv, keys: Keys): boolean {
   const [user, plugin] = [settings(env, keys), installed(env, keys)];
+  // The user's Claude Code settings also before they are made: a custom config folder's path alone does not name them.
+  const claudeUser = identity([join(claudeFolder(env), 'settings.json')], [], keys);
   return writeTargets(toolName, input).map((target) => toolPath(target, cwd, env)).some((path) => {
     if (plugin.is(path)) return true;
-    if (!user.is(path) && !projectSettings(path)) return false;
+    if (!user.is(path) && !claudeUser.is(path) && !projectSettings(path)) return false;
     const changed = change(input, path, cwd, env);
     if (changed === null || turnsOff(...changed)) return true;
-    const claude = user.is(path) || [resolve(path), whole(path)].some((p) => CLAUDE_SETTINGS.test(diskFold(p)));
+    const claude = claudeUser.is(path) || [resolve(path), whole(path)].some((p) => CLAUDE_SETTINGS.test(diskFold(p)));
     return Boolean(env['CEDARLOOM_WORKER']) && claude && envBlock(changed[0]) !== envBlock(changed[1]);
   });
 }

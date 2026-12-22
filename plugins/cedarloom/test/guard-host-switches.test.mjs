@@ -100,6 +100,10 @@ test('guard: a worker\'s file tool changes no env block of a Claude Code setting
   await answers((call) => worker.ask(...call), calls(worker), [['Edit', { file_path: join(worker.cwd, '.claude', 'settings.json'), old_string: 'opus', new_string: 'sonnet' }]], SWITCH);
   const own = machine(files);
   await answers((call) => own.ask(...call), [], calls(own), SWITCH);
+  // A custom config folder's settings before they are made, whose path alone does not name them.
+  const config = mkdtempSync(join(tmpdir(), 'claude-config-'));
+  const custom = machine(files, { CEDARLOOM_WORKER: '1', CLAUDE_CONFIG_DIR: config });
+  await answers((call) => custom.ask(...call), [['Write', { file_path: join(config, 'settings.json'), content: '{ "env": { "PATH": "/tmp/bin" } }' }]], [], SWITCH);
 });
 
 test('guard: a shell command writes no host settings file, whose text the guard cannot read there', async () => {
