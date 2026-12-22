@@ -3,7 +3,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { delimiter, join, resolve } from 'node:path';
+import { basename, delimiter, join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { jobContainers, removeContainers } from '../providers/session/containers.mts';
 import { hookFreeGit } from '../core/git.mts';
@@ -64,6 +64,8 @@ test('watcher cleanup: reads the merged pull requests once, keeps a branch the r
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'watcher-merged-')));
   const git = initRepo(dir);
   let reads = 0;
+  // The only other branch is in a worktree, so it cannot go.
+  git('worktree', 'add', '-q', '-b', 'held', join(dir, '..', `${basename(dir)}-held`));
   cleanBranches(hookFreeGit(dir), 'main', mergedLookup(() => { reads++; return []; }));
   assert.equal(reads, 0);
   for (const name of ['one', 'two', 'older']) git('branch', name);
@@ -72,13 +74,13 @@ test('watcher cleanup: reads the merged pull requests once, keeps a branch the r
   const failed = cleanBranches(hookFreeGit(dir), 'main', mergedLookup(() => { reads++; throw new Error('rate limited'); }));
   assert.equal(reads, 1);
   assert.deepEqual(failed.deleted, []);
-  assert.deepEqual(failed.kept.map((k) => k.branch).sort(), ['older', 'one', 'two']);
-  assert.deepEqual(branches(), ['main', 'older', 'one', 'two']);
+  assert.deepEqual(failed.kept.map((k) => k.branch).sort(), ['held', 'older', 'one', 'two']);
+  assert.deepEqual(branches(), ['held', 'main', 'older', 'one', 'two']);
   reads = 0;
   const result = cleanBranches(hookFreeGit(dir), 'main', mergedLookup(() => { reads++; return [{ number: 1, headRefName: 'one', headRefOid: head }, { number: 2, headRefName: 'two', headRefOid: head }]; }));
   assert.equal(reads, 1);
   assert.deepEqual(result.deleted.sort(), ['one', 'two']);
-  assert.deepEqual(branches(), ['main', 'older']);
+  assert.deepEqual(branches(), ['held', 'main', 'older']);
 });
 
 test('watcher cleanup: the compile cache goes after a plugin version change, stays without one, and no link is followed', () => {

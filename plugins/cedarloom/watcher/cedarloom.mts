@@ -1427,7 +1427,7 @@ export function cleanup(watched: [string, string | undefined][], daysKept: numbe
     } catch (e) { log(`cleanup: free disk at ${path} not read: ${message(e)}`, 'warn'); }
   }
   try {
-    if (sweepCompileCache(join(DIR, '..', 'compile-cache'), VERSION)) log('cleanup: compile cache of another plugin version removed');
+    if (sweepCompileCache(join(DIR, '..', 'compile-cache'), VERSION)) log(`cleanup: compile cache emptied for plugin version ${VERSION}`);
   } catch (e) { log(`cleanup: compile cache: ${message(e)}`, 'warn'); }
   // The mishap detectors print a line per cause they recorded.
   if (scripts) try { for (const line of exec(process.execPath, [MISHAP, 'detect']).split('\n').filter(Boolean)) log(`cleanup: mishap ${line}`); } catch (e) { log(`cleanup: mishaps not detected: ${message(e)}`, 'warn'); }

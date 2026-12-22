@@ -90,9 +90,11 @@ export function mergedLookup(list: () => (Merged & { headRefName: string })[]) {
 export function cleanBranches(git: Git, base: string, mergedOf: (branch: string) => Merged[]) {
   const held = new Set(git('worktree', 'list', '--porcelain', '-z').split('\0').filter((l) => l.startsWith('branch refs/heads/')).map((l) => l.slice('branch refs/heads/'.length)));
   const deleted: string[] = [], kept: { branch: string; why: string }[] = [];
-  for (const line of git('for-each-ref', '--format=%(refname:lstrip=2)%00%(objectname)%00%(symref)', 'refs/heads').split('\n').filter(Boolean)) {
-    const [branch = '', oid = '', symref = ''] = line.split('\0');
-    if (branch === base || symref || !BRANCH.test(branch)) continue;
+  const branches = git('for-each-ref', '--format=%(refname:lstrip=2)%00%(objectname)%00%(symref)', 'refs/heads').split('\n').filter(Boolean)
+    .map((line) => line.split('\0') as [string, string, string]).filter(([branch, , symref]) => branch !== base && !symref && BRANCH.test(branch));
+  // A held branch cannot go, so a clone with no other one asks for no pull request.
+  if (branches.every(([branch]) => held.has(branch))) return { deleted, kept };
+  for (const [branch, oid] of branches) {
     try {
       const prs = mergedOf(branch);
       if (!prs.length) continue;
