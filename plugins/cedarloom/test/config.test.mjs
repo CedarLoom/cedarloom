@@ -1570,3 +1570,10 @@ test('decisions target: defaults to off, accepts repo across layers, and refuses
     [{ user: { decisions: 'repo' } }, /decisions: must be an object/],
   ]) assert.throws(() => resolveConfig(setup(files)), message);
 });
+
+// The app's tests and its fake CLI read their settings from this copy of the schema.
+test("config --schema: the app's config-schema.json fixture is the schema as printed", () => {
+  const fixture = new URL('../../../app/packages/use-cases/src/fixtures/config-schema.json', import.meta.url);
+  const out = spawnSync(process.execPath, [script, '--schema'], { env: { ...process.env, ...setup().env }, encoding: 'utf8' });
+  assert.deepEqual(JSON.parse(readFileSync(fixture, 'utf8')), JSON.parse(out.stdout));
+});
