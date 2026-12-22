@@ -4,7 +4,7 @@
 import { appendFileSync, mkdirSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { escaped } from '../../core/child.mts';
-import { CLI_MERGE, CLI_SETTINGS, CONFIG_EDIT, DISPATCH, LABEL, MERGE, READY, RELEASE, REMOVALS, program } from './categories.mts';
+import { CLI_MERGE, CLI_SETTINGS, CONFIG_EDIT, DISPATCH, LABEL, MERGE, READY, RELEASE, REMOVALS, program } from '../../core/guard-names.mts';
 import { CLIENTS } from './http.mts';
 import { redact } from '../../core/redact.mts';
 import { stateFolder } from '../../core/state.mts';
@@ -148,7 +148,7 @@ function table(name: string, args: string[]): [string, string[]] | null {
   return null;
 }
 
-// The action key of a guard refusal category (hooks/guard/categories.mts), where one covers it.
+// The action key of a guard refusal category (core/guard-names.mts), where one covers it.
 const COVERS: Record<string, string> = { [MERGE]: 'merge', [CLI_MERGE]: 'merge', [RELEASE]: 'release', [DISPATCH]: 'dispatch', [LABEL]: 'ownerLabels', [READY]: 'ready', [CLI_SETTINGS]: 'configEdits', [CONFIG_EDIT]: 'configEdits', ...Object.fromEntries([...REMOVALS].map((c) => [c, 'removals'])) };
 
 // The action of one shell call (its words, program first), or null for a read or a local step. category: the guard judge's category

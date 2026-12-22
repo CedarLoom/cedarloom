@@ -3,11 +3,11 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync, realpathSync } from 'node:fs';
 import { isAbsolute, resolve } from 'node:path';
-import { ownerOnlyLabel, removalOkFor, riskLabel, type OwnerLabels } from '../../core/config.mts';
+import { removalOkFor } from '../../core/config.mts';
 import { issueRisk, RISKS } from '../../core/flow.mts';
 import { gitProgram, program as onPath } from '../../core/git.mts';
-import { fold } from '../../shared/fold.mts';
-import { ADMIN, BODY, DISPATCH, FILLED, filledWrite, headerMethods, LABEL, withOverride, MERGE, PATH_UNREAD, READY, RELEASE, REMOVAL, TOKEN, UNREAD, held } from './categories.mts';
+import { type ApiRequest, optionValues, ownerLabel, ownersRead, positionals, readyLabel, riskLabelIn, token } from '../../core/guard-calls.mts';
+import { ADMIN, BODY, DISPATCH, FILLED, filledWrite, headerMethods, LABEL, withOverride, MERGE, PATH_UNREAD, READY, RELEASE, REMOVAL, TOKEN, UNREAD, held } from '../../core/guard-names.mts';
 
 // The mutation fields of a GraphQL text: a name counts anywhere in a text that also holds the word mutation, so no comma, comment
 // or fragment before its arguments hides it. Each test scans the text once.
@@ -38,39 +38,6 @@ const ADMIN_PARTS = new Set(['transfer', 'rulesets', 'collaborators', 'invitatio
 const ORG_PARTS = new Set(['secrets', 'variables', 'rulesets', 'hooks', 'members', 'memberships', 'outside_collaborators', 'invitations', 'teams', 'actions']);
 // gh api options that take a value as the next word.
 const API_VALUES = new Set(['-H', '--header', '-q', '--jq', '-t', '--template', '--cache', '-p', '--preview', '--hostname']);
-
-// The positional words of a gh call without its empty words, option values and options; its help flags; and its arguments
-// without the first positional word, for gh and for glab, which reads options as gh does. Without values only the -R/--repo value is skipped. With values every --name without = and
-// every two-letter -x takes the next word, as cobra finds the subcommand (stripFlags: an option it does not know as a bool takes
-// a value). gh prints help and exits on -h or --help (cobra Command.execute, pflag ErrHelp). A help flag counts before -- and
-// without --help=, and not after a word that may make it a value: an option, a word the shell fills in, or a word holding < or >.
-export function positionals(args: string[], values: boolean) {
-  const words: string[] = [];
-  const help = new Set<string>();
-  let options = true;
-  let before = '';
-  let first = -1;
-  for (let i = 0; i < args.length; i++) {
-    const a = args[i] ?? '';
-    if (a === '--') options = false;
-    if (options && (a === '-h' || a === '--help') && !/^[-@]|[$`{*?[<>]/.test(before)) help.add(a);
-    if (options && a.startsWith('--help=')) help.add('--help=');
-    before = a;
-    if (values ? /^(-[^-=]|--[^=]+)$/.test(a) : a === '-R' || a === '--repo') before = args[++i] ?? '';
-    else if (a && !a.startsWith('-')) {
-      if (first < 0) first = i;
-      words.push(a);
-    }
-  }
-  return { words, help: help.has('--help=') ? new Set<string>() : help, rest: args.filter((_, k) => k !== first) };
-}
-
-// One request to GitHub's API: its method in upper case ('' for the client's default), its endpoint (a path, or a URL whose host
-// is GitHub's), the key=value words of the fields it sends, whether it sends a body the guard cannot read as fields (input), whether
-// its GraphQL query is unreadable, and the text its GraphQL query is read from (own), judged beside the whole tool command.
-// query: an HTTP client's GraphQL query as it reads it, null for none; undefined for a CLI's request. labelsUnread: whether the labels it
-// sends may be in a body the guard cannot read (a gh api --input or a labels field from a file); undefined where input says so.
-export type ApiRequest = { method: string; endpoint: string; fields: string[]; input: boolean; unread: boolean; own: string; query?: string | null; labelsUnread?: boolean };
 
 // The request of a gh api call: a query field the guard cannot read is --input, a query a command substitution fills in, or a typed
 // query field from a file or with a placeholder gh fills in. Its own text is the call's words, so quotes that split a name hide nothing.
@@ -256,62 +223,6 @@ function decoded(part: string) {
   }
 }
 
-// Whether a gh or glab auth status flag, without its =value, shows the token: --show-token, or -t among short flags.
-export const token = (flag: string) => flag === '--show-token' || (/^-[a-z]+$/.test(flag) && flag.includes('t'));
-
-// The values a gh or glab call gives an option, by its short and long name: -x v, -x=v, -xv, --name v and --name=v, also after
-// switches bundled before it (bools, the command's one-letter switches: -yx v, -yxv).
-// A word after a value option that starts with - is read as that option's value and as an option too, and words after -- are read: another
-// option of the call (-t) may take it as its value, which the guard does not know.
-export function optionValues(args: string[], short: string, long: string, bools = ''): string[] {
-  const out: string[] = [];
-  const bundled = short ? new RegExp(`^-[${bools}]*${short}`) : null;
-  const take = (i: number) => {
-    const next = args[i + 1] ?? '';
-    out.push(next);
-    return next.startsWith('-') ? i : i + 1;
-  };
-  for (let i = 0; i < args.length; i++) {
-    const a = args[i] ?? '';
-    const at = a.startsWith('--') ? null : bundled?.exec(a);
-    if (a === `--${long}`) i = take(i);
-    else if (a.startsWith(`--${long}=`)) out.push(a.slice(long.length + 3));
-    else if (at) {
-      if (at[0].length === a.length) i = take(i);
-      else out.push(a.slice(at[0].length).replace(/^=/, ''));
-    }
-  }
-  return out;
-}
-// The owner's labels (core/config.mts hookSettings), as ownerLabels set them from the config the guard loaded; null while it loaded
-// none, so every label a call names counts as one.
-let owners: OwnerLabels | null = null;
-export const ownerLabels = (names: OwnerLabels | null) => { owners = names; };
-// Whether the guard read the owner's labels: else every label counts as one (ownerLabel).
-export const ownersRead = () => owners !== null;
-// Whether label values (each a comma-separated list) name a label a session may not set at any needsHuman level (ownerOnlyLabel), or one
-// the shell fills in.
-export const ownerLabel = (values: string[]) => values.some((v) => fold(v.replaceAll(FILLED, '')).split(',').some((name) => {
-  const n = name.trim();
-  // A name the shell fills in may be any label.
-  return /[$`]/.test(n) || (owners === null ? n !== '' : ownerOnlyLabel(owners, n));
-}));
-// Whether label values (each a comma-separated list) name the ready label, which a session adds only where actions.ready passes it. The
-// owner's labels are read here: while they are not, every label counts as one (ownerLabel) and the call is refused before.
-export const readyLabel = (values: string[]) => owners !== null && values.some((v) => fold(v).split(',').some((name) => owners!.ready.includes(name.trim())));
-// Whether label values name a risk label, which a session may not remove, or a name the shell fills in ($, a backtick or FILLED).
-export const riskLabelIn = (values: string[]) => values.some((v) => fold(v).split(',').some((name) => {
-  const n = name.trim();
-  return /[$`]/.test(n) || n.includes(FILLED) || (owners === null ? n !== '' : riskLabel(owners, n));
-}));
-// Whether a text holds an owner's label name anywhere, ignoring case: also a risk label other than <prefix>:critical; any text does
-// while no config was loaded.
-export const holdsOwnerLabel = (text: string) => {
-  if (owners === null) return true;
-  const lower = fold(text);
-  return [...owners.removalOk, ...owners.planAccepted, ...owners.uncapped, ...[...owners.model, ...owners.effort, ...owners.vendor].map((p) => `${p}:`)].some((name) => lower.includes(name)) ||
-    owners.risk.some((p) => lower.split(`${p}:`).slice(1).some((after) => !after.startsWith('critical')));
-};
 // Whether a gh issue or pr call adds an owner's label (edit --add-label, create -l/--label, or --recover, whose file may hold labels) or removes a risk label (edit --remove-label).
 const addsOwnerLabel = (sub: string | undefined, rest: string[]) => (sub === 'edit' && (ownerLabel(optionValues(rest, '', 'add-label')) || riskLabelIn(optionValues(rest, '', 'remove-label')))) || (sub === 'create' && (rest.some((a) => /^--recover(=|$)/.test(a)) || ownerLabel(optionValues(rest, 'l', 'label'))));
 
@@ -452,7 +363,7 @@ async function consentShown(command: string, calls: string[][], gh: (args: strin
   if (numbers.length !== 1 || !n || !REPO.test(given['repo'] ?? '')) return false;
   const view = (number: string) => JSON.parse(gh(['issue', 'view', number, '-R', given['repo']!, '--json', 'labels,body,title'])) as { labels: { name: string }[]; body: string; title: string };
   const issue = view(n);
-  const consent = owners === null ? null : removalOkFor(given['repo']!);
+  const consent = ownersRead() ? removalOkFor(given['repo']!) : null;
   if (consent !== null && issue.labels.some((l) => l.name.toLowerCase() === consent)) return true;
   const { doneItems } = await import('../../skills/workflow/scripts/text.mts');
   const items = (body: string) => doneItems(body).map((item) => flat(item.replace(/^\s*(?:[-*+]|\d+[.)])\s+/, '')));

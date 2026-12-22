@@ -6,7 +6,7 @@ import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, relative, resolve } from 'node:path';
 import { ownerFiles, ownerFolders } from '../../core/state.mts';
 import { diskFold } from '../../shared/fold.mts';
-import { program, shown } from './categories.mts';
+import { program, shown } from '../../core/guard-names.mts';
 
 export const home = (env: NodeJS.ProcessEnv) => env['HOME'] || homedir();
 // A word's ~, $NAME, ${NAME}, ${NAME:-other} and ${NAME:+other} as the shell fills them in from env; a name env does not hold stays as
