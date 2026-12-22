@@ -68,11 +68,10 @@ const live = (script: Script) => script.args[0] === 'hooks/ask/ask.mts';
 // What that script's answer comes from: the end of the machine-wide away while it lasts, who set it, today (an end on another day is
 // said with its date) and the config files, which hold the mode and the feature.
 async function awayState(folder: string): Promise<string> {
-  const [{ claudeData, machineEnd, machineText }, { userFolder }] = await Promise.all([import('./ask/window-file.mts'), import('@cedarloom/shared/state')]);
-  const env = { ...process.env, CLAUDE_PLUGIN_DATA: claudeData(process.env) };
+  const [{ machineEnd, machineText }, { userFolder }] = await Promise.all([import('./ask/window-file.mts'), import('@cedarloom/shared/state')]);
   const now = Date.now();
   const configs = [userFolder(), folder].map((dir) => statSync(join(dir, 'cedarloom.json'), { throwIfNoEntry: false })?.mtimeMs);
-  return JSON.stringify([String(machineEnd(now, env)), machineText('by', env), new Date(now).toDateString(), configs]);
+  return JSON.stringify([String(machineEnd(now, process.env)), machineText('by', process.env), new Date(now).toDateString(), configs]);
 }
 
 export default {

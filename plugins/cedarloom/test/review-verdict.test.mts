@@ -15,7 +15,7 @@ test('review verdict raised: --raised records what the reviewers raised beside w
   writeFileSync(join(worktree, 'README.md'), '# P\nchanged\n');
   git('commit', '-qam', 'change');
   const review = fileURLToPath(new URL('../skills/workflow/scripts/review.mts', import.meta.url));
-  const verdict = (...args) => spawnSync(process.execPath, [review, 'verdict', 'main', '--risk', 'elevated', '--reviewer', 'opus', ...args], { cwd: worktree, encoding: 'utf8', env: { ...process.env, XDG_CONFIG_HOME: root, HOME: root } });
+  const verdict = (...args: string[]) => spawnSync(process.execPath, [review, 'verdict', 'main', '--risk', 'elevated', '--reviewer', 'opus', ...args], { cwd: worktree, encoding: 'utf8', env: { ...process.env, XDG_CONFIG_HOME: root, HOME: root } });
   // A review.findings step raised a taken Minor finding to Important: the totals compare, not each severity.
   const taken = verdict('--findings', '0,2,0', '--raised', '1,0,3');
   assert.equal(taken.status, 0, taken.stderr);
@@ -28,7 +28,7 @@ test('review verdict raised: --raised records what the reviewers raised beside w
   assert.equal(lines.length, 1);
 });
 
-const specRepo = (specsOnBase) => {
+const specRepo = (specsOnBase: boolean) => {
   const root = mkdtempSync(join(tmpdir(), 'review-specs-'));
   const git = initRepo(root);
   mkdirSync(join(root, 'specs'));
@@ -41,7 +41,7 @@ const specRepo = (specsOnBase) => {
   git('add', '-A');
   git('commit', '-qm', 'change');
   const review = fileURLToPath(new URL('../skills/workflow/scripts/review.mts', import.meta.url));
-  const run = (...args) => spawnSync(process.execPath, [review, ...args, '--risk', 'elevated'], { cwd: root, encoding: 'utf8', env: { ...process.env, XDG_CONFIG_HOME: root, HOME: root } });
+  const run = (...args: string[]) => spawnSync(process.execPath, [review, ...args, '--risk', 'elevated'], { cwd: root, encoding: 'utf8', env: { ...process.env, XDG_CONFIG_HOME: root, HOME: root } });
   return { run };
 };
 
@@ -56,7 +56,7 @@ test('review before loads only the specs a changed path links to, from the merge
 
 test('review verdict: surface without a spec on the base is needs-human, a taken Blocking finding stays fail, a bad reason is refused', () => {
   const { run } = specRepo(false);
-  const verdictOf = (...args) => {
+  const verdictOf = (...args: string[]) => {
     const result = run('verdict', 'main', '--reviewer', 'a', ...args);
     assert.equal(result.status, 0, result.stderr);
     return JSON.parse(result.stdout).verdict;
@@ -74,9 +74,9 @@ test('review verdict: surface with a spec on the base passes', () => {
 
 test('standing: a needs-human verdict holds the pull request whatever the passes, until a later verdict of its reviewer replaces it', async () => {
   const { holdsHuman, standing } = await import('@cedarloom/config/verdict');
-  const at = (n) => `2026-01-01T00:00:0${n}Z`;
+  const at = (n: number) => `2026-01-01T00:00:0${n}Z`;
   const tree = { treeSha: 'a'.repeat(40), baseSha: 'b'.repeat(40) };
-  const v = (reviewer, verdict, n) => ({ reviewer, verdict, ...tree, recordedAt: at(n), reason: verdict === 'needs-human' ? 'x' : undefined });
+  const v = (reviewer: string, verdict: string, n: number) => ({ reviewer, verdict, ...tree, recordedAt: at(n), reason: verdict === 'needs-human' ? 'x' : undefined }) as Parameters<typeof standing>[0][number];
   const held = [v('a', 'pass', 1), v('b', 'needs-human', 2)];
   for (const need of [0, 1]) assert.equal(standing(held, tree, need, () => ({ result: 'carry' })).valid, false);
   assert.equal(holdsHuman(held), true);
@@ -85,10 +85,10 @@ test('standing: a needs-human verdict holds the pull request whatever the passes
 
 test('ownerCleared: a needs-human verdict recorded before the label went on and removed since counts as a pass, any other stays', async () => {
   const { ownerCleared, holdsHuman } = await import('@cedarloom/config/verdict');
-  const v = (verdict, recordedAt) => ({ reviewer: 'a', verdict, recordedAt, ...(verdict === 'needs-human' ? { reason: 'x' } : {}) });
+  const v = (verdict: string, recordedAt: string) => ({ reviewer: 'a', verdict, recordedAt, ...(verdict === 'needs-human' ? { reason: 'x' } : {}) });
   const held = [v('needs-human', '2026-01-01T00:00:01Z')];
   const cleared = ownerCleared(held, '2026-01-01T00:00:02Z', '2026-01-01T00:00:05Z');
-  assert.deepEqual([cleared[0].verdict, 'reason' in cleared[0]], ['pass', false]);
+  assert.deepEqual([cleared[0]!.verdict, 'reason' in cleared[0]!], ['pass', false]);
   assert.equal(holdsHuman(ownerCleared(held, '2026-01-01T00:00:02Z', null)), true);
   assert.equal(holdsHuman(ownerCleared(held, '2026-01-01T00:00:00Z', '2026-01-01T00:00:05Z')), true);
   assert.equal(holdsHuman(ownerCleared(held, '2026-01-01T00:00:00Z', '2026-01-01T00:00:01Z')), true);
@@ -97,10 +97,10 @@ test('ownerCleared: a needs-human verdict recorded before the label went on and 
 
 test('ownerAnswerOf: only an owner login removing the label counts, not the watcher, another login or an event without an actor', async () => {
   const { ownerAnswerOf, ownerCleared, holdsHuman } = await import('@cedarloom/config/verdict');
-  const off = (by, at) => ({ event: 'unlabeled', label: 'cl:needs-human', at, by });
+  const off = (by: string | null, at: string) => ({ event: 'unlabeled', label: 'cl:needs-human', at, by });
   const on = { event: 'labeled', label: 'cl:needs-human', at: '2026-01-01T00:00:02Z', by: 'watcher' };
   const held = [{ reviewer: 'a', verdict: 'needs-human', reason: 'x', recordedAt: '2026-01-01T00:00:01Z' }];
-  const cleared = (events, owners = ['acme'], self = 'bot-login') => {
+  const cleared = (events: Parameters<typeof ownerAnswerOf>[0], owners = ['acme'], self = 'bot-login') => {
     const { labelled, unlabelled } = ownerAnswerOf(events, owners, 'cl:needs-human', self);
     return !holdsHuman(ownerCleared(held, labelled, unlabelled));
   };

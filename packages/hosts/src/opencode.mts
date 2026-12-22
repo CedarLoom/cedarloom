@@ -40,6 +40,7 @@ export const opencode = {
       'hooks/guard/guard.mts Write|Edit|MultiEdit|NotebookEdit': ['write', 'edit', 'patch'],
       'hooks/ask/ask.mts AskUserQuestion|EnterPlanMode': 'question',
     },
+    folder: true,
   },
   // The tools are OpenCode's permission actions.
   agents: {
@@ -58,4 +59,6 @@ export const opencode = {
   ownSandbox: false,
   minimum: null,
   container: null,
+  process: null,
+  style: null,
 } satisfies Host;

@@ -1,18 +1,17 @@
-// The window files of the plugin's hook ask.mts. The machine-wide one that the away command writes, read by every session of this
-// plugin install: {"awayUntil": <ISO time or SESSION>, "since": <ISO time the away began>,
-// "process": "<id>", "by": "<folder>, process <id>"}. This Claude Code process's: {"awayUntil": SESSION}
+// The window files of the plugin's hook ask.mts. The machine-wide one that the away command writes, in CedarLoom's state folder, read by
+// every session on this machine: {"awayUntil": <ISO time or SESSION>, "since": <ISO time the away began>,
+// "process": "<id>", "by": "<folder>, process <id>"}. This process's, on a host that names it (packages/hosts process): {"awayUntil": SESSION}
 // while the mode setting started it away, {"here": true} while it started here or once the away command's off ended that away.
 import { readFileSync } from 'node:fs';
-import { homedir } from 'node:os';
 import { join } from 'node:path';
+import type { Host } from '@cedarloom/hosts/host';
+import { stateFolder } from '@cedarloom/shared/state';
 import { SESSION } from './window.mts';
 
-// The plugin's data folder on another agent: that of Claude Code's marketplace install.
-export const claudeData = (env: NodeJS.ProcessEnv) => env['CLAUDE_PLUGIN_DATA'] || join(env['CLAUDE_CONFIG_DIR'] || join(env['HOME'] || env['USERPROFILE'] || homedir(), '.claude'), 'plugins', 'data', 'cedarloom-cedarloom');
-// One file per Claude Code process (CLAUDE_PID, which it sets for hook commands): clearing the context and compaction keep the state.
-export const windowDir = (env: NodeJS.ProcessEnv = process.env) => (env['CLAUDE_PLUGIN_DATA'] ? join(env['CLAUDE_PLUGIN_DATA'], 'ask') : null);
-export const processId = (env: NodeJS.ProcessEnv = process.env) => env['CLAUDE_PID'] ?? String(process.ppid);
-export const windowFile = (env: NodeJS.ProcessEnv = process.env) => { const dir = windowDir(env); return dir && join(dir, `${processId(env)}.json`); };
+// One file per process of the host, in the plugin's data folder there: clearing the context and compaction keep the state.
+export const windowDir = ({ process }: Host, env: NodeJS.ProcessEnv) => { const data = process && env[process.data]; return data ? join(data, 'ask') : null; };
+export const processId = (host: Host, env: NodeJS.ProcessEnv) => (host.process && env[host.process.id]) ?? String(process.ppid);
+export const windowFile = (host: Host, env: NodeJS.ProcessEnv) => { const dir = windowDir(host, env); return dir && join(dir, `${processId(host, env)}.json`); };
 
 export const startsAway = (value: string) => value === 'away';
 
@@ -39,8 +38,9 @@ export function awayEnd(path: string | null, now: number, start = 'here') {
   return end > now ? end : null;
 }
 
-export const machineFile = (env: NodeJS.ProcessEnv = process.env) => { const dir = windowDir(env); return dir && join(dir, 'all.json'); };
+export const machineDir = (env: NodeJS.ProcessEnv) => join(stateFolder(env), 'away');
+export const machineFile = (env: NodeJS.ProcessEnv) => join(machineDir(env), 'all.json');
 // Its end while it lasts, else null: no file is no machine-wide away whatever the mode; one it cannot read is away until off.
-export const machineEnd = (now: number, env: NodeJS.ProcessEnv = process.env) => awayEnd(machineFile(env), now);
+export const machineEnd = (now: number, env: NodeJS.ProcessEnv) => awayEnd(machineFile(env), now);
 // A text field of it (by: who set it, process: the id of the process that set it, since: when the away began, awayUntil), else null.
-export const machineText = (key: 'by' | 'since' | 'process' | 'awayUntil', env: NodeJS.ProcessEnv = process.env) => { const value = read(machineFile(env)).window?.[key]; return typeof value === 'string' ? value : null; };
+export const machineText = (key: 'by' | 'since' | 'process' | 'awayUntil', env: NodeJS.ProcessEnv) => { const value = read(machineFile(env)).window?.[key]; return typeof value === 'string' ? value : null; };

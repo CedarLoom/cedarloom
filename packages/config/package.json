@@ -23,7 +23,9 @@
     "./provider-reads": "./src/provider-reads.mts",
     "./ready-label": "./src/ready-label.mts",
     "./removal-log": "./src/removal-log.mts",
+    "./resolve": "./src/resolve.mts",
     "./setting-keys": "./src/setting-keys.mts",
+    "./settings-guard": "./src/settings-guard.mts",
     "./triggers": "./src/triggers.mts",
     "./verdict": "./src/verdict.mts"
   }

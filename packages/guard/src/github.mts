@@ -3,7 +3,7 @@
 import { execFileSync } from 'node:child_process';
 import { realpathSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { removalOkFor } from '@cedarloom/config/config';
+import { removalOkFor } from '@cedarloom/config/hook-settings';
 import { gitProgram, program as onPath } from '@cedarloom/shared/git';
 import { type ApiRequest, optionValues, ownerLabel, ownersRead, positionals, readyLabel, riskLabelIn, token } from '@cedarloom/config/guard-calls';
 import { ADMIN, BODY, DISPATCH, FILLED, filledWrite, headerMethods, LABEL, heldEdit, withOverride, MERGE, PATH_UNREAD, READY, RELEASE, REMOVAL, TOKEN, UNREAD, held } from '@cedarloom/config/guard-names';

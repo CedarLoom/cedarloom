@@ -42,7 +42,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { gitProgram, program } from '@cedarloom/shared/git';
 import { agent as providerOf } from '@cedarloom/hosts/agent/contract';
-import { AGENTS, type Agent } from '@cedarloom/hosts/registry';
+import { AGENTS, DEFAULT_AGENT, HOSTS, type Agent } from '@cedarloom/hosts/registry';
 import { RISKS, type Risk } from '@cedarloom/shared/ranks';
 import { type Gate, type PointStep } from '@cedarloom/config/flow';
 import { appendTo, fileList, gitOut, keptOut, runStep, writePoint, type StepVerdict } from '@cedarloom/flow/point-step';
@@ -225,8 +225,8 @@ function plan(r: Reviewer, agent: Agent, grades: Pick[2], skip: string[], read: 
   const dropOwn = skip.includes(agent) || kept.length < rows.length;
   const own: Pick[2] = !dropOwn
     ? grades
-    : kept.length && agent === 'antigravity' && grades.antigravity && r.grade !== undefined
-      ? { ...grades, antigravity: { ...grades.antigravity, [r.grade]: kept.map(({ model }) => ({ model })) } }
+    : kept.length && HOSTS[agent].grade === 'models' && grades[agent] && r.grade !== undefined
+      ? { ...grades, [agent]: { ...grades[agent], [r.grade]: kept.map(({ model }) => ({ model })) } }
       : Object.fromEntries(Object.entries(grades).filter(([a]) => a !== agent));
   const c = pickReviewer({ ...r, candidates: left }, agent, own, read, process.env, routes);
   if (c === undefined && (dropOwn || left.length < r.candidates.length)) throw new Refused(`reviewer ${r.candidates.map(described).join(' or ')}: no candidate left past --skip ${skip.join(', ')}: no review ran`);
@@ -257,7 +257,7 @@ function start(run: Run, folder: string): Promise<Ran> {
 }
 
 async function main(): Promise<number> {
-  const { values, positionals } = parseArgs({ allowPositionals: true, options: { agent: { type: 'string', default: 'claude' }, risk: { type: 'string' }, round: { type: 'string', default: '0' }, 'blocking-fixed': { type: 'boolean', default: false }, rejected: { type: 'boolean', default: false }, skip: { type: 'string', multiple: true, default: [] }, reviewer: { type: 'string' }, findings: { type: 'string' }, raised: { type: 'string' }, 'needs-human': { type: 'string' }, surface: { type: 'string', multiple: true, default: [] }, void: { type: 'boolean', default: false } } });
+  const { values, positionals } = parseArgs({ allowPositionals: true, options: { agent: { type: 'string', default: DEFAULT_AGENT }, risk: { type: 'string' }, round: { type: 'string', default: '0' }, 'blocking-fixed': { type: 'boolean', default: false }, rejected: { type: 'boolean', default: false }, skip: { type: 'string', multiple: true, default: [] }, reviewer: { type: 'string' }, findings: { type: 'string' }, raised: { type: 'string' }, 'needs-human': { type: 'string' }, surface: { type: 'string', multiple: true, default: [] }, void: { type: 'boolean', default: false } } });
   const [command, base = '', brief = ''] = positionals;
   if (command === 'findings') {
     if (positionals.length !== 3 || !base || base.startsWith('-') || !RISKS.includes(values.risk as Risk) || !/^\d{1,2}$/.test(values.round)) throw new Refused(USAGE);

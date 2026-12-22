@@ -3,20 +3,22 @@
 // what it changes, as the guard reads its text; a shell command's is refused, as its text may come from anywhere.
 import { existsSync, lstatSync, readFileSync, statSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
+import { AGENTS, type Agent, HOSTS } from '@cedarloom/hosts/registry';
 import { userFolder } from '@cedarloom/shared/state';
 import { diskFold } from '@cedarloom/shared/fold';
 import { fill, program, shown } from '@cedarloom/config/guard-names';
 import { cdTarget, commandFolders, expand, from, home, identity, type Keys, patchFiles, places, toolPath, whole, writeTargets } from './owner-files.mts';
 
-const claudeFolder = (env: NodeJS.ProcessEnv) => env['CLAUDE_CONFIG_DIR'] || join(home(env), '.claude');
-const codexFolder = (env: NodeJS.ProcessEnv) => env['CODEX_HOME'] || join(home(env), '.codex');
+const { stateFolder: claudeFolder } = HOSTS.claude;
+const { stateFolder: codexFolder } = HOSTS.codex;
+const { stateFolder: antigravityFolder } = HOSTS.antigravity;
 const pluginsFolder = (env: NodeJS.ProcessEnv) => env['CLAUDE_CODE_PLUGIN_CACHE_DIR'] || join(claudeFolder(env), 'plugins');
 const link = (path: string) => { try { return lstatSync(path).isSymbolicLink(); } catch { return false; } };
 
 // The user's settings of each host, which switch its plugins on, and the plugin as the hosts installed it. A link there leads to a
 // contributor's checkout, which a session edits: linked judges the link itself, which it may not remove or replace.
 const settings = (env: NodeJS.ProcessEnv, keys: Keys) => identity([join(claudeFolder(env), 'settings.json'), join(codexFolder(env), 'config.toml'), ...['opencode.json', 'opencode.jsonc'].map((name) => join(userFolder(env), '..', 'opencode', name))].filter((path) => existsSync(path)), [], keys);
-const plugins = (env: NodeJS.ProcessEnv) => [join(pluginsFolder(env), 'cache', 'cedarloom', 'cedarloom'), join(pluginsFolder(env), 'marketplaces', 'cedarloom'), join(codexFolder(env), 'plugins', 'cache', 'cedarloom', 'cedarloom'), join(home(env), '.gemini', 'antigravity', 'plugins', 'cedarloom'), join(home(env), '.gemini', 'config', 'plugins', 'cedarloom')];
+const plugins = (env: NodeJS.ProcessEnv) => [join(pluginsFolder(env), 'cache', 'cedarloom', 'cedarloom'), join(pluginsFolder(env), 'marketplaces', 'cedarloom'), join(codexFolder(env), 'plugins', 'cache', 'cedarloom', 'cedarloom'), join(antigravityFolder(env), 'antigravity', 'plugins', 'cedarloom'), join(antigravityFolder(env), 'config', 'plugins', 'cedarloom')];
 const installed = (env: NodeJS.ProcessEnv, keys: Keys) => identity([join(pluginsFolder(env), 'installed_plugins.json')].filter((path) => existsSync(path)), plugins(env).filter((path) => existsSync(path) && !link(path)), keys);
 // A path's own keys where its last name is not followed.
 const entry = (path: string, keys: Keys) => keys(dirname(path)).map((key) => `${key}/${diskFold(basename(path))}`);
@@ -149,7 +151,9 @@ export function switchedByFile(toolName: unknown, input: Record<string, unknown>
   });
 }
 
-const HOSTS = new Set(['claude', 'claude-code', 'codex', 'agy', 'antigravity', 'opencode', 'opencode-ai']);
+// The npm packages that run a host, by their last name.
+const PACKAGES = new Map<string, Agent>([['claude-code', 'claude'], ['opencode-ai', 'opencode']]);
+const hostOf = (name: string): Agent | undefined => AGENTS.find((agent) => agent === name || HOSTS[agent].program === name) ?? PACKAGES.get(name);
 const RUNS = new Set(['npx', 'bunx', 'pnpm', 'npm', 'yarn', 'bun']);
 const PLUGIN_OFF = new Set(['disable', 'uninstall', 'remove', 'rm']);
 // Whether a host's plugin command turns CedarLoom's plugin off: it names it, all plugins, none, or one the shell fills in.
@@ -165,17 +169,16 @@ function pluginOff(args: string[]): boolean {
 const values = (args: string[], name: string) => args.flatMap((w, i) => (w === name ? [args[i + 1] ?? ''] : w.startsWith(`${name}=`) ? [w.slice(name.length + 1)] : []));
 // Whether a host's option or command runs it without its hooks, or without the settings that switch the plugin on.
 const HOOKS_OFF = /\bfeatures\.(?:hooks|plugins)\s*=\s*false|\bplugins\..*cedarloom.*false/;
-function hostOff(host: string, args: string[], settingsText: (path: string) => string[]): boolean {
-  if (host.startsWith('claude')) {
-    return args.some((w) => w === '--bare' || w === '--safe-mode') || values(args, '--setting-sources').some((v) => !v.split(',').includes('user'))
-      || values(args, '--settings').some((v) => { const texts = v.trim().startsWith('{') ? [v] : settingsText(v); return !texts.length || texts.some((text) => turnsOff('', text)); });
-  }
-  if (host === 'codex') {
+const HOST_OFF: Record<Agent, (args: string[], settingsText: (path: string) => string[]) => boolean> = {
+  claude: (args, settingsText) => args.some((w) => w === '--bare' || w === '--safe-mode') || values(args, '--setting-sources').some((v) => !v.split(',').includes('user'))
+    || values(args, '--settings').some((v) => { const texts = v.trim().startsWith('{') ? [v] : settingsText(v); return !texts.length || texts.some((text) => turnsOff('', text)); }),
+  codex: (args) => {
     const off = [...values(args, '--disable'), ...(args[0] === 'features' && args[1] === 'disable' ? args.slice(2) : [])];
     return args.some((w) => w === '--ignore-user-config' || HOOKS_OFF.test(w)) || off.some((w) => w === 'hooks' || w === 'plugins');
-  }
-  return host.startsWith('opencode') && args.includes('--pure');
-}
+  },
+  antigravity: () => false,
+  opencode: (args) => args.includes('--pure'),
+};
 // A variable of VARIABLES the command sets, or takes from the call's environment.
 const OTHER_CONFIG = new RegExp(`(?:^|[\\s;&|("'])(?:(?:${VARIABLES})\\+?=|(?:-u\\s*|--unset[= ]|unset\\s+)(?:${VARIABLES})\\b)`);
 
@@ -198,10 +201,11 @@ export function switchedByShell(command: string, calls: string[][], written: str
   const elsewhere = OTHER_CONFIG.test(command), start = resolve(home(env), expand(cwd, env));
   for (const [name = '', ...rest] of calls) {
     let run = program(name), args = rest.map(shown);
-    const at = RUNS.has(run) ? args.findIndex((w) => HOSTS.has(program(w.replace(/(?<=.)@[^/@]*$/, '')))) : -1;
+    const at = RUNS.has(run) ? args.findIndex((w) => hostOf(program(w.replace(/(?<=.)@[^/@]*$/, ''))) !== undefined) : -1;
     if (at >= 0) { run = program(args[at]!.replace(/(?<=.)@[^/@]*$/, '')); args = args.slice(at + 1); }
-    if ((HOSTS.has(run) || fill(name)) && pluginOff(args)) return true;
-    if (HOSTS.has(run) && (elsewhere || hostOff(run, args, (path) => startedWith(path, calls, command, start, env)))) return true;
+    const host = hostOf(run);
+    if ((host || fill(name)) && pluginOff(args)) return true;
+    if (host && (elsewhere || HOST_OFF[host](args, (path) => startedWith(path, calls, command, start, env)))) return true;
     // A watcher started with another config merges by that one.
     if (elsewhere && run === 'cedarloom' && ['start', 'poll'].includes(args[0] ?? '')) return true;
   }

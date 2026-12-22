@@ -3,19 +3,19 @@ import { spawnSync } from 'node:child_process';
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { steers } from '../skills/workflow/scripts/behavior-free.mts';
 import { clonedRepo, gitAt, initRepo } from '../../../packages/shared/test/git-repo.mts';
 
 const script = fileURLToPath(new URL('../skills/workflow/scripts/behavior-free.mts', import.meta.url));
-const run = (repo, ...args) => spawnSync(process.execPath, [script, ...args], { cwd: repo, encoding: 'utf8' });
-const tempDir = (t) => { const dir = mkdtempSync(join(tmpdir(), 'behavior-free-')); t.after(() => rmSync(dir, { recursive: true, force: true })); return dir; };
+const run = (repo: string, ...args: string[]) => spawnSync(process.execPath, [script, ...args], { cwd: repo, encoding: 'utf8' });
+const tempDir = (t: TestContext) => { const dir = mkdtempSync(join(tmpdir(), 'behavior-free-')); t.after(() => rmSync(dir, { recursive: true, force: true })); return dir; };
 
 test('behavior-free: only plain prose nothing follows, runs or reads is behavior-free', () => {
   const none = () => false;
   for (const path of ['docs/guide.md', 'README.md', 'docs/a/b.rst', 'Guide.ADOC', 'notes.markdown']) assert.equal(steers(path, [], none), null, path);
-  const refused = [
+  const refused: [string, RegExp][] = [
     ['src/app.mjs', /not a prose file/],
     ['notes.txt', /not a prose file/],
     ['site/page.mdx', /not a prose file/],
@@ -52,7 +52,7 @@ test('behavior-free: only plain prose nothing follows, runs or reads is behavior
   assert.match(steers('docs/\ufb01le.md', [], (name) => name === '\ufb01le.md') ?? '', /named by another file/);
   assert.match(steers('docs/\ufb01le.md', [], (name) => name === 'file.md') ?? '', /named by another file/);
   // Any link of the checkout that leads to the file or a folder above it, or out of the checkout.
-  for (const [link, target] of [['src/entry.mjs', '../docs/guide.md'], ['src/dir', '../docs'], ['CHANGELOG.md', 'docs/guide.md'], ['out', '/etc'], ['up', '../'.repeat(2)], ['root', '.'], ['x', 'sub/../guide.md']]) {
+  for (const [link, target] of [['src/entry.mjs', '../docs/guide.md'], ['src/dir', '../docs'], ['CHANGELOG.md', 'docs/guide.md'], ['out', '/etc'], ['up', '../'.repeat(2)], ['root', '.'], ['x', 'sub/../guide.md']] as [string, string][]) {
     assert.match(steers('docs/guide.md', [], none, [[link, () => target]]) ?? '', /reached through the link/, link);
   }
   assert.equal(steers('docs/guide.md', [], none, [['src/entry.mjs', () => '../docs/other.md']]), null);
@@ -81,7 +81,7 @@ test('behavior-free: the script judges every committed, staged, unstaged and unt
   git('checkout', '-qb', 'feature');
   // A checkout setting that would hide a submodule from git diff.
   git('config', 'diff.ignoreSubmodules', 'all');
-  const check = (...args) => { const out = run(repo, '--changed', 'main', ...args); return [out.status, out.stdout]; };
+  const check = (...args: string[]) => { const out = run(repo, '--changed', 'main', ...args); return [out.status, out.stdout]; };
   const reset = () => { git('reset', '-q', '--hard', 'start'); git('clean', '-qfd'); };
 
   assert.deepEqual(check(), [1, 'no change\n']);
@@ -91,7 +91,7 @@ test('behavior-free: the script judges every committed, staged, unstaged and unt
   writeFileSync(join(repo, 'docs', 'notes.md'), 'n\n');
   assert.deepEqual(check(), [0, 'behavior-free: 2 prose files\n']);
 
-  const refused = [
+  const refused: [string, () => void][] = [
     // A committed code change the working tree hides, and a staged one it reverts.
     ['src/app.mjs: not a prose file', () => { writeFileSync(join(repo, 'src', 'app.mjs'), 'export const x = 2;\n'); git('commit', '-qam', 'code'); writeFileSync(join(repo, 'src', 'app.mjs'), files['src/app.mjs']); }],
     ['src/app.mjs: not a prose file', () => { writeFileSync(join(repo, 'src', 'app.mjs'), 'export const x = 2;\n'); git('add', 'src/app.mjs'); writeFileSync(join(repo, 'src', 'app.mjs'), files['src/app.mjs']); }],

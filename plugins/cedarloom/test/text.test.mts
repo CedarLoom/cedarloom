@@ -9,8 +9,8 @@ import { mergeRisk } from '@cedarloom/config/grade';
 import { doneLines, goal } from '@cedarloom/shared/issue-text';
 import { check as lint, fill, fillTemplate, redFirst, template } from '../skills/workflow/scripts/text.mts';
 
-const problems = (kind, values) => fill(kind, values).problems;
-const check = (text, template) => lint(text, template).problems;
+const problems = (kind: string, values: Parameters<typeof fill>[1]) => fill(kind, values).problems;
+const check = (text: string, template?: string) => lint(text, template).problems;
 // The five merge risk lines a pull request needs (grade.mts).
 const MERGE = ['Alignment: low - it builds what the issue asks.', 'Impact: low - one theme file.', 'Verification: low - the theme test covers it.', 'Door: two-way - a revert undoes it.', 'Error detection: low - the theme test fails on a wrong color.'];
 
@@ -41,12 +41,12 @@ test('fill puts a Before / After table with screenshots in the Summary of a pull
   const base = { summary: 'The theme changes.', closes: ['none'], risk: 'Low.', merge: MERGE };
   const pr = fill('pr', { ...base, changes });
   assert.deepEqual(pr.problems, []);
-  assert.ok(pr.text.includes('## Summary\n\nThe theme changes.\n\n| Before | After |\n| --- | --- |\n| ![Login before](./login-before.png) | ![Login after](./login-after.png) |\n| ![Settings page before](./settings-page-before.png) | ![Settings page after](./settings-page-after.png) |\n\n## Linked issue'));
-  assert.ok(fill('pr', base).text.includes('The theme changes.\n\nNo user-visible change\n\n## Linked issue'));
+  assert.ok(pr.text!.includes('## Summary\n\nThe theme changes.\n\n| Before | After |\n| --- | --- |\n| ![Login before](./login-before.png) | ![Login after](./login-after.png) |\n| ![Settings page before](./settings-page-before.png) | ![Settings page after](./settings-page-after.png) |\n\n## Linked issue'));
+  assert.ok(fill('pr', base).text!.includes('The theme changes.\n\nNo user-visible change\n\n## Linked issue'));
   const escaped = fill('pr', { ...base, changes: [{ before: 'Ran `C:\\tools\\a.exe` or a|b', after: 'Typed c\\|d' }] });
-  assert.ok(escaped.text.includes('| Ran `C:\\tools\\a.exe` or a\\|b | Typed c\\\\\\|d |'));
+  assert.ok(escaped.text!.includes('| Ran `C:\\tools\\a.exe` or a\\|b | Typed c\\\\\\|d |'));
   const span = fill('pr', { ...base, changes: [{ before: 'Code `a\\|b` and ``x|y` z``', after: 'Open `a|b' }] });
-  assert.ok(span.text.includes('| Code `a\\\\|b` and ``x\\|y` z`` | Open `a\\|b |'));
+  assert.ok(span.text!.includes('| Code `a\\\\|b` and ``x\\|y` z`` | Open `a\\|b |'));
 });
 
 test('fill refuses missing, unknown and too many fields', () => {
@@ -123,7 +123,7 @@ test('the question kind keeps the question short, named and free of IDs', () => 
     options: [{ label: 'Harden it', effect: 'Refuses the known routes.', tradeoff: 'More guard code.' }, { label: 'Drop it', effect: 'Less code.', tradeoff: 'The gap stays.' }],
     reason: 'self-approval matters', confidence: 'medium', source: 'the review', whyNow: 'The merge waits on it.', ifNoAnswer: 'The pull request waits.',
   };
-  const filled = JSON.parse(fill('question', base).text);
+  const filled = JSON.parse(fill('question', base).text!);
   assert.equal(filled.item.ask, 'CedarLoom plugins: Merge the role redesign now?');
   assert.equal(filled.tool.options[0].label, 'Harden it (Recommended)');
   assert.deepEqual(filled.item.options, ['Harden it | Refuses the known routes. Trade-off: More guard code.', 'Drop it | Less code. Trade-off: The gap stays.']);
@@ -137,8 +137,8 @@ test('the question kind keeps the question short, named and free of IDs', () => 
 test('a pull request names the issue it closes, or none', () => {
   const pr = { summary: 'The theme changes.', changes: [{ before: 'Light.', after: 'Dark.' }], risk: 'Low.', merge: MERGE };
   assert.deepEqual(problems('pr', pr), ['closes: missing']);
-  assert.ok(fill('pr', { ...pr, closes: ['acme/app#7'] }).text.includes('## Linked issue\n\nCloses acme/app#7\n'));
-  assert.ok(fill('pr', { ...pr, closes: ['none'] }).text.includes('## Linked issue\n\nNone\n'));
+  assert.ok(fill('pr', { ...pr, closes: ['acme/app#7'] }).text!.includes('## Linked issue\n\nCloses acme/app#7\n'));
+  assert.ok(fill('pr', { ...pr, closes: ['none'] }).text!.includes('## Linked issue\n\nNone\n'));
   assert.deepEqual(problems('pr', { ...pr, closes: ['none', 'acme/app#7'] }), ['closes: none is no owner/repo#number']);
 });
 
@@ -146,12 +146,12 @@ const closingPr = { summary: 'The theme changes.', changes: [{ before: 'Light.',
 
 test('a pull request lists its done rows as met or not met', () => {
   const done = [{ status: 'met', item: 'The theme is dark.', evidence: 'The theme test passed.' }, { status: 'not met', item: 'The logo is dark.', evidence: 'The logo waits on the design.' }];
-  assert.ok(fill('pr', { ...closingPr, done }).text.includes('## Done when\n\n- **Met:** The theme is dark. The theme test passed.\n- **Not met:** The logo is dark. The logo waits on the design.\n\n## Risk'));
+  assert.ok(fill('pr', { ...closingPr, done }).text!.includes('## Done when\n\n- **Met:** The theme is dark. The theme test passed.\n- **Not met:** The logo is dark. The logo waits on the design.\n\n## Risk'));
   assert.deepEqual(problems('pr', { ...closingPr, done: [{ ...done[0], status: 'partly' }] }), ['done[0].status: one of met, not met']);
 });
 
 // The exit status and error output of text.mts with args, the issue body written to issue.md and the other files to their names.
-const run = (args, files) => {
+const run = (args: string[], files: Record<string, string>) => {
   const root = mkdtempSync(join(tmpdir(), 'text-done-'));
   for (const [name, body] of Object.entries(files)) { mkdirSync(dirname(join(root, name)), { recursive: true }); writeFileSync(join(root, name), body); }
   const { status, stderr } = spawnSync(process.execPath, [fileURLToPath(new URL('../skills/workflow/scripts/text.mts', import.meta.url)), ...args], { cwd: root, encoding: 'utf8' });
@@ -161,38 +161,38 @@ const run = (args, files) => {
 
 test('a done count other than the issue\'s exits 1 naming both counts, in pr and in check', () => {
   const issue = '**Goal:** Dark theme.\n\n**Done when:**\n- Dark. Check: `a`\n- Contrast. Check: `b`\n- Logo. Check: `c`\n\n**Size:** S\n';
-  const row = (item) => ({ status: 'met', item, evidence: 'Its check passed.' });
-  const fields = (done) => JSON.stringify({ ...closingPr, done });
+  const row = (item: string) => ({ status: 'met', item, evidence: 'Its check passed.' });
+  const fields = (done: object[]) => JSON.stringify({ ...closingPr, done });
   assert.deepEqual(run(['pr', 'fields.json', 'out.md', '--issue', 'issue.md'], { 'issue.md': issue, 'fields.json': fields([row('Dark.'), row('Contrast.')]) }), { status: 1, stderr: 'done: 2 rows, the issue has 3 Done when items\n' });
   assert.equal(run(['pr', 'fields.json', 'out.md', '--issue', 'issue.md'], { 'issue.md': issue, 'fields.json': fields([row('Dark.'), row('Contrast.'), row('Logo.')]) }).status, 0);
-  const body = (rows) => `## Summary\n\nThe theme changes.\n\n## Done when\n\n${rows}\n## Linked issue\n\nCloses acme/app#7\n`;
+  const body = (rows: string) => `## Summary\n\nThe theme changes.\n\n## Done when\n\n${rows}\n## Linked issue\n\nCloses acme/app#7\n`;
   assert.deepEqual(run(['check', 'body.md', '--issue', 'issue.md'], { 'issue.md': issue, 'body.md': body('- **Met:** Dark.\n- **Met:** Contrast.\n') }), { status: 1, stderr: 'done: 2 rows, the issue has 3 Done when items\n' });
   assert.deepEqual(run(['check', 'body.md', '--issue', 'issue.md'], { 'issue.md': issue, 'body.md': body('- **Met:** Dark.\n- **Met:** Contrast.\n- **Not met:** Logo, the design waits.\n') }), { status: 0, stderr: '' });
   // A template's guidance comment under the heading, in the issue and in the body, is no row and ends no part.
-  const guided = (text) => text.replace(/(Done when:?\*{0,2}\n)/, '$1<!-- One line per item. -->\n');
+  const guided = (text: string) => text.replace(/(Done when:?\*{0,2}\n)/, '$1<!-- One line per item. -->\n');
   const three = body('- **Met:** Dark.\n- **Met:** Contrast.\n- **Met:** Logo.\n');
   assert.deepEqual(run(['check', 'body.md', '--issue', 'issue.md'], { 'issue.md': guided(issue), 'body.md': three }), { status: 0, stderr: '' });
   assert.deepEqual(run(['check', 'body.md', '--issue', 'issue.md'], { 'issue.md': issue, 'body.md': guided(three) }), { status: 0, stderr: '' });
 });
 
 test('a done item or row over several lines stays one item, in the issue and in the pull request', () => {
-  const issue = fill('goal', { summary: 'Dark theme.', done: ['Dark. Check: `a`\nMore detail.', 'Logo. Check: `b`'], size: 'S' }).text;
-  const row = (item, evidence) => ({ status: 'met', item, evidence });
-  const pr = fill('pr', { ...closingPr, done: [row('Dark.', 'Checks:\n- `a` passed.\n- `c` passed.'), row('Logo.', '`b` passed.')] }).text;
+  const issue = fill('goal', { summary: 'Dark theme.', done: ['Dark. Check: `a`\nMore detail.', 'Logo. Check: `b`'], size: 'S' }).text!;
+  const row = (item: string, evidence: string) => ({ status: 'met', item, evidence });
+  const pr = fill('pr', { ...closingPr, done: [row('Dark.', 'Checks:\n- `a` passed.\n- `c` passed.'), row('Logo.', '`b` passed.')] }).text!;
   assert.ok(pr.includes('- **Met:** Dark. Checks:\n  - `a` passed.\n  - `c` passed.\n- **Met:** Logo.'));
   assert.deepEqual(lint(pr, '', issue).problems, []);
 });
 
 test('text pr four sections: the pr kind renders Summary, Linked issue, Done when, Risk and Merge risk in that order and no other heading, and asks a UI change for screenshots', () => {
-  const body = fill('pr', { ...closingPr, ui: 'yes', done: [{ status: 'met', item: 'The theme is dark.', evidence: 'The test passed.' }] }).text;
+  const body = fill('pr', { ...closingPr, ui: 'yes', done: [{ status: 'met', item: 'The theme is dark.', evidence: 'The test passed.' }] }).text!;
   assert.deepEqual(body.match(/^## .*$/gm), ['## Summary', '## Linked issue', '## Done when', '## Risk', '## Merge risk']);
   assert.ok(body.includes('| Light. | Dark. |\n\nUI change: add before and after screenshots here.\n\n## Linked issue'));
-  assert.equal(fill('pr', closingPr).text.includes('UI change:'), false);
+  assert.equal(fill('pr', closingPr).text!.includes('UI change:'), false);
 });
 
 test('text pr merge risk graded: the merge risk lines of the pr kind are read by the grader', () => {
-  const graded = mergeRisk(fill('pr', closingPr).text);
-  assert.deepEqual(graded.lines, MERGE);
+  const graded = mergeRisk(fill('pr', closingPr).text!);
+  assert.deepEqual((graded as Extract<typeof graded, { lines: string[] }>).lines, MERGE);
   assert.equal('problem' in graded, false);
 });
 
@@ -202,7 +202,7 @@ test('pr text needs merge risk: the kind and a template refuse a pull request wi
   // merge field.
   for (const merge of [[...MERGE.slice(0, 3), 'Door: maybe - a revert may undo it.', MERGE[4]], [MERGE[0], 'Impact: constructor - one file.', ...MERGE.slice(2)], [MERGE[1], MERGE[0], ...MERGE.slice(2)]]) assert.deepEqual(problems('pr', { ...closingPr, merge }).map((p) => p.split(':')[0]), ['merge']);
   // A template without a Merge risk section: the fields add it; without them the body is refused.
-  const files = (fields) => ({ '.github/pull_request_template.md': '## Summary\n\n## Linked issue\n\nCloses #\n', 'fields.json': JSON.stringify({ Summary: 'The theme turns dark.', 'Linked issue': 'Closes acme/app#7', ...fields }) });
+  const files = (fields: object) => ({ '.github/pull_request_template.md': '## Summary\n\n## Linked issue\n\nCloses #\n', 'fields.json': JSON.stringify({ Summary: 'The theme turns dark.', 'Linked issue': 'Closes acme/app#7', ...fields }) });
   const refused = run(['pr', 'fields.json', 'out.md'], files({}));
   assert.equal(refused.status, 1);
   assert.notEqual(refused.stderr, '');
@@ -216,8 +216,8 @@ test('check refuses a template closing line left empty', () => {
   assert.deepEqual(check('## Linked issue\n\nCloses acme/app#7\n', template), []);
   assert.deepEqual(check('## Linked issue\n\nCloses #\n\n## Risk\n\nNone\n', template), ["closing line: write Closes owner/repo#number for the task's issue, or None when it has none"]);
   assert.deepEqual(check('## Linked issue\n\nNone\n', template), []);
-  const custom = { closingLine: (repo, n) => `Resolves ${repo}!${n}` };
-  assert.ok(fill('pr', { ...closingPr, closes: ['acme/app#7'] }, undefined, custom).text.includes('## Linked issue\n\nResolves acme/app!7\n'));
+  const custom = { closingLine: (repo: string, n: number) => `Resolves ${repo}!${n}` };
+  assert.ok(fill('pr', { ...closingPr, closes: ['acme/app#7'] }, undefined, custom).text!.includes('## Linked issue\n\nResolves acme/app!7\n'));
   assert.deepEqual(lint('## Linked issue\n\nResolves acme/app!7\n', template, undefined, custom).problems, []);
   assert.deepEqual(lint('## Linked issue\n\nCloses #\n', template, undefined, custom).problems, ["closing line: write Resolves owner/repo!number for the task's issue, or None when it has none"]);
 });
@@ -229,7 +229,7 @@ test('text pr one call fills the repository template by its headings, adds a sec
   writeFileSync(join(root, '.github', 'pull_request_template.md'), prTemplate);
   writeFileSync(join(root, 'issue.md'), '**Goal:** Dark theme.\n\n**Done when:**\n- Dark. Check: `a`\n- Contrast. Check: `b`\n- Logo. Check: `c`\n\n**Size:** S\n');
   const text = fileURLToPath(new URL('../skills/workflow/scripts/text.mts', import.meta.url));
-  const pr = (rows) => {
+  const pr = (rows: string) => {
     writeFileSync(join(root, 'fields.json'), JSON.stringify({ summary: 'The theme turns dark.', 'Done when': rows, 'Linked issue': 'Closes acme/app#7', 'Merge risk': MERGE.map((l) => `- ${l}`).join('\n') }));
     return spawnSync(process.execPath, [text, 'pr', 'fields.json', 'out.md', '--issue', 'issue.md'], { cwd: root, encoding: 'utf8' });
   };
@@ -283,7 +283,7 @@ test('template takes the checkout\'s own, else the owner\'s default, and says wh
 });
 
 // The exit status of text.mts ready on body.
-const readyExit = (body) => {
+const readyExit = (body: string) => {
   const root = mkdtempSync(join(tmpdir(), 'text-ready-'));
   writeFileSync(join(root, 'body.md'), body);
   const { status } = spawnSync(process.execPath, [fileURLToPath(new URL('../skills/workflow/scripts/text.mts', import.meta.url)), 'ready', join(root, 'body.md')]);
@@ -329,7 +329,7 @@ test('ready passes a body within every rule', () => {
 
 // GitHub renders an issue form field as a heading, then its value, or _No response_ for an empty optional field.
 test('ready reads the Size and Starts after fields of a GitHub issue form', () => {
-  const form = (after) => `### Goal\n\nThe ready check passes this body.\n\n### Done when\n\n- ${item}\n\n### Size\n\nS\n\n### Starts after\n\n${after}\n`;
+  const form = (after: string) => `### Goal\n\nThe ready check passes this body.\n\n### Done when\n\n- ${item}\n\n### Size\n\nS\n\n### Starts after\n\n${after}\n`;
   assert.equal(readyExit(form('_No response_')), 0);
   assert.equal(readyExit(form('2026-12-13T18:16Z, acme/lib#3')), 0);
   assert.equal(readyExit(form('release 304')), 1);
@@ -340,7 +340,7 @@ test('ready reads the Size and Starts after fields of a GitHub issue form', () =
 // A clone whose origin's default branch holds done.txt, with a local commit beyond it that adds todo.txt.
 const clone = () => {
   const root = mkdtempSync(join(tmpdir(), 'text-red-'));
-  const git = (cwd, ...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'init.defaultBranch=main', ...args], { cwd, stdio: 'pipe' });
+  const git = (cwd: string, ...args: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'init.defaultBranch=main', ...args], { cwd, stdio: 'pipe' });
   const origin = join(root, 'origin');
   const local = join(root, 'clone');
   mkdirSync(origin);
@@ -357,7 +357,7 @@ const clone = () => {
 
 test('red first refuses a body whose checks all pass on the default branch, and passes one with a failing check among them', () => {
   const { root, local } = clone();
-  const status = (done) => {
+  const status = (done: string[]) => {
     writeFileSync(join(root, 'body.md'), spec(done));
     return spawnSync(process.execPath, [fileURLToPath(new URL('../skills/workflow/scripts/text.mts', import.meta.url)), 'ready', join(root, 'body.md'), '--red-first'], { cwd: local }).status;
   };
@@ -378,5 +378,5 @@ test('red first cap: a check over the cap is stopped and reported as too slow', 
   const problems = await redFirst(spec(['It waits. Check: `sleep 30`']), local, 1000);
   rmSync(root, { recursive: true });
   assert.equal(problems.length, 1);
-  assert.match(problems[0], /^done\[0\]: .*too slow/);
+  assert.match(problems[0]!, /^done\[0\]: .*too slow/);
 });

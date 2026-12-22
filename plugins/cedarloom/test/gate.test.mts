@@ -10,14 +10,14 @@ import { gitAt, initRepo } from '../../../packages/shared/test/git-repo.mts';
 const script = fileURLToPath(new URL('../skills/workflow/scripts/gate.mts', import.meta.url));
 // Without NODE_TEST_CONTEXT, so a gate's own node --test runs on its own rather than reporting into this run.
 const { NODE_TEST_CONTEXT: _, ...env } = process.env;
-const gate = (repo, args, risk = 'routine') => spawnSync(process.execPath, [script, '--risk', risk, ...args], { cwd: repo, encoding: 'utf8', env });
+const gate = (repo: string, args: string[], risk = 'routine') => spawnSync(process.execPath, [script, '--risk', risk, ...args], { cwd: repo, encoding: 'utf8', env });
 
 test('gate exit code: a gate that fails behind its output exits with its code and prints only its failing lines and the log', () => {
   const repo = mkdtempSync(join(tmpdir(), 'gate-repo-'));
   initRepo(repo);
   const { status, stdout } = gate(repo, ['--', 'node', '-e', "console.log('PASS  lint'); console.error('FAIL  tests'); console.log('done'); process.exit(3)"]);
   assert.equal(status, 3);
-  const log = stdout.split('\n').map((line) => line.split(' ').at(-1)).find((word) => word.endsWith('gate.log'));
+  const log = stdout.split('\n').map((line) => line.split(' ').at(-1)!).find((word) => word.endsWith('gate.log'))!;
   assert.equal(readFileSync(log, 'utf8'), 'PASS  lint\nFAIL  tests\ndone\n');
   assert.match(stdout, /^FAIL {2}tests$/m);
   assert.doesNotMatch(stdout, /PASS|done/);
@@ -39,7 +39,7 @@ test('gate.before steps: each project flow.points.gate.before step runs before t
   writeFileSync(join(repo, '-c.mts'), 'z\n');
   writeFileSync(join(repo, 'notes.md'), 'n\n');
   // Each command records its arguments and rewrites b.mts, as a formatter does.
-  const record = (name) => ({ run: ['node', '-e', `const fs = require('fs'); fs.writeFileSync('${name}', JSON.stringify(process.argv.slice(1))); fs.writeFileSync('b.mts', 'formatted\\n')`] });
+  const record = (name: string) => ({ run: ['node', '-e', `const fs = require('fs'); fs.writeFileSync('${name}', JSON.stringify(process.argv.slice(1))); fs.writeFileSync('b.mts', 'formatted\\n')`] });
   writeFileSync(join(repo, 'cedarloom.json'), JSON.stringify({ flow: { points: { gate: { before: [{ ...record('mts.json'), files: ['*.mts'] }, { ...record('py.json'), files: ['*.py'] }] } } } }));
   const { status, stdout } = gate(repo, ['--changed', 'main', '--', 'node', '-e', "process.exit(require('fs').existsSync('mts.json') ? 0 : 5)"]);
   assert.equal(status, 0, stdout);
@@ -74,7 +74,7 @@ test('gate risk floor: a change under a sensitive path makes the floor critical,
   assert.equal(gate(repo, ['--changed', 'main', '--', 'node', '-e', ''], 'critical').status, 0);
   // A committed change that the index and working tree restore, a staged one that the working tree restores, and a committed
   // submodule bump that diff.ignoreSubmodules hides still set it.
-  const floor = (file) => {
+  const floor = (file: string) => {
     const { status, stdout } = gate(repo, ['--changed', 'main', '--', 'node', '-e', '']);
     assert.equal(status, 1, stdout);
     assert.match(stdout, new RegExp(`below the floor critical: the branch changes sensitivePaths ${file}`));
@@ -108,7 +108,7 @@ test('gate screenshots by ui files: a changed .tsx file prints Screenshots: requ
 });
 
 // main holds lib.mjs answering 1; the branch makes it answer 2 and adds test/lib.test.mjs asserting `expected`.
-function redRepo(expected) {
+function redRepo(expected: number) {
   const repo = mkdtempSync(join(tmpdir(), 'gate-repo-'));
   const git = initRepo(repo);
   writeFileSync(join(repo, 'lib.mjs'), 'export const answer = () => 1;\n');
@@ -142,7 +142,7 @@ test('gate cut off: a gate past gate.minutes reports timed out with its step', (
   assert.match(stdout, /^gate: gate command timed out after 7 minutes \(gate\.minutes\)$/m);
 });
 
-const redGate = (repo) => gate(repo, ['--changed', 'main', '--red-tests', '--', 'node', '--test']);
+const redGate = (repo: string) => gate(repo, ['--changed', 'main', '--red-tests', '--', 'node', '--test']);
 
 test('red tests pass on base: a branch test the merge base passes too exits 1 naming the file, and the worktree goes', () => {
   const repo = redRepo(1);
@@ -182,12 +182,12 @@ test('red tests none changed: a branch without an added or changed test file run
 });
 
 test('gate stop own run: --stop ends the gate of its own checkout and no other', async () => {
-  const start = (repo) => {
+  const start = (repo: string) => {
     const child = spawn(process.execPath, [script, '--risk', 'routine', '--', 'node', '-e', "const fs = require('fs'); const t = setInterval(() => { if (fs.existsSync('go')) { fs.writeFileSync('finished', 'x'); clearInterval(t); } }, 50)"], { cwd: repo, env, stdio: 'ignore' });
     return new Promise((resolve) => child.on('close', (code) => resolve(code)));
   };
-  const waitFor = async (file) => { for (let i = 0; i < 200 && !existsSync(file); i++) await new Promise((r) => setTimeout(r, 50)); assert.ok(existsSync(file), file); };
-  const [a, b] = [0, 1].map(() => { const repo = mkdtempSync(join(tmpdir(), 'gate-repo-')); initRepo(repo); return repo; });
+  const waitFor = async (file: string) => { for (let i = 0; i < 200 && !existsSync(file); i++) await new Promise((r) => setTimeout(r, 50)); assert.ok(existsSync(file), file); };
+  const [a, b] = [0, 1].map(() => { const repo = mkdtempSync(join(tmpdir(), 'gate-repo-')); initRepo(repo); return repo; }) as [string, string];
   const [doneA, doneB] = [start(a), start(b)];
   await Promise.all([a, b].map((repo) => waitFor(join(repo, '.cedarloom', 'gate.run'))));
   const stopped = spawnSync(process.execPath, [script, '--stop'], { cwd: a, encoding: 'utf8', env });

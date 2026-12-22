@@ -79,7 +79,7 @@ The away command runs only on some agents ([Agents](plugins/index.md#agents)).
 | `/cedarloom:away until 07:30` | away until the next 07:30, local time |
 | `/cedarloom:away off` | ends the machine-wide away and the away the mode started this session in, then asks every queued question in one message |
 
-- The away covers every session that shares this plugin install's data folder, and each that starts or resumes meanwhile. Each away line names the folder and process that set it.
+- The away covers every session on this machine that shares the CedarLoom state folder, on every agent, and each that starts or resumes meanwhile. Each away line names the folder and process that set it.
 - A span ends on its own. A span that would end before the current away, or text the command cannot read, changes nothing.
 - Only `off` ends an away sooner. It counts only in a session a person answers in; in a session nobody answers in it changes nothing and says why.
 - A session the mode started away elsewhere stays away until `off` there.
@@ -87,7 +87,7 @@ The away command runs only on some agents ([Agents](plugins/index.md#agents)).
 - `off` typed while already here only asks the queued questions.
 - A span that ends on its own starts the return at the next prompt of the session that set it, once. Other sessions, workers among them, never start it; a scheduled task or `/loop` turn in that session does. Where that session has quit, `off` asks the queue.
 
-Fails when: the plugin has no data folder, so the command cannot keep its state, and the hook fails. Some sessions on the same machine do not see the machine-wide away, such as one under another OS user ([Terminal questions](plugins/questions.md#terminal-questions)).
+Fails when: the CedarLoom state folder takes no file, so the command cannot keep its state, and the hook fails. Some sessions on the same machine do not see the machine-wide away, such as one under another OS user ([Terminal questions](plugins/questions.md#terminal-questions)).
 
 ## The question queue
 

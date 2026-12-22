@@ -35,6 +35,7 @@ export const antigravity = {
       'hooks/guard/guard.mts Write|Edit|MultiEdit|NotebookEdit': ['write_file', 'edit_file'],
       'hooks/ask/ask.mts AskUserQuestion|EnterPlanMode': 'ask_question',
     },
+    folder: false,
   },
   agents: {
     file: (agent) => `agents/${agent}.md`,
@@ -54,4 +55,6 @@ export const antigravity = {
     // The session setting that signs it in with GEMINI_API_KEY, never saved.
     args: ['--settings', JSON.stringify({ modelProvider: 'gemini' })],
   },
+  process: null,
+  style: 'file',
 } satisfies Host;

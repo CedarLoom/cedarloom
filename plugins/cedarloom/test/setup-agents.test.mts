@@ -8,13 +8,13 @@ import { fileURLToPath } from 'node:url';
 import { cswapRoom } from '@cedarloom/providers/accounts/cswap';
 import { propose } from '../skills/setup/scripts/agents.mts';
 
-const claude = (model, effort) => ({ agent: 'claude', model, effort });
+const claude = (model: string, effort: string) => ({ agent: 'claude', model, effort });
 const command = { command: 'agy -p "$(cat)" --model gemini-4-neon-high' };
 const table = {
   claude: { frontier: { model: 'opus', effort: 'high' }, standard: { model: 'sonnet', effort: 'medium' }, fast: { model: 'haiku', effort: 'medium' } },
   codex: { frontier: { model: 'gpt-a', effort: 'high' }, standard: { model: 'gpt-b', effort: 'medium' }, fast: { model: 'gpt-c', effort: 'medium' } },
 };
-const current = { build: 'frontier', review: ['frontier', command, [claude('sonnet', 'medium')]], light: [claude('opus', 'medium')] };
+const current: Parameters<typeof propose>[0] = { build: 'frontier', review: ['frontier', command, [claude('sonnet', 'medium')]], light: [claude('opus', 'medium')] };
 
 test('setup agents: balanced names each role by the weakest grade that keeps its Claude model, keeps a list no grade reaches or on another agent, and merges equal reviewers', () => {
   assert.deepEqual(propose(current, 'balanced', ['claude', 'codex'], table), { build: 'frontier', review: ['frontier', command, 'standard'], light: 'frontier' });
@@ -38,7 +38,7 @@ test('setup agents: strict keeps each list and adds its grade\'s row on each pro
 });
 
 test('setup agents: room counts the accounts under both switch lines and per model group, leaving out disabled accounts and stale readings, without reading an address', () => {
-  const account = (number, five, seven, fable, extra = {}) => ({ number, active: number === 1, usageStatus: 'ok', usageAgeSeconds: 10, ...extra, email: `a${number}@example.com`, usage: { fiveHour: { pct: five }, sevenDay: { pct: seven }, scoped: [{ name: 'Fable', pct: fable }] } });
+  const account = (number: number, five: number, seven: number, fable: number, extra = {}) => ({ number, active: number === 1, usageStatus: 'ok', usageAgeSeconds: 10, ...extra, email: `a${number}@example.com`, usage: { fiveHour: { pct: five }, sevenDay: { pct: seven }, scoped: [{ name: 'Fable', pct: fable }] } });
   const text = JSON.stringify({ schemaVersion: 1, accounts: [account(1, 10, 20, 0), account(2, 90, 20, 96), account(3, 0, 95, 3), account(5, 0, 0, 0, { disabled: true }), account(6, 0, 0, 0, { usageAgeSeconds: 3600 }), { number: 4, active: false, usageStatus: 'no_credentials' }] });
   assert.deepEqual(cswapRoom(text, JSON.stringify({ schemaVersion: 1, settings: [{ key: 'autoswitch.threshold', value: 90 }, { key: 'autoswitch.weeklyThreshold', value: 95 }] })), { accounts: 6, room: ['1 of 6 under the lines', 'fable 2 of 6 under the line'] });
 });

@@ -86,7 +86,7 @@ test('guard ordinary: reading, resolving and answering review threads passes wit
   ]);
 });
 
-const doc = (first, body, last = '') => `${first} <<'EOF'\n${body}\nEOF${last}`;
+const doc = (first: string, body: string, last = '') => `${first} <<'EOF'\n${body}\nEOF${last}`;
 test('guard ordinary: a text that quotes a command is no command', async () => {
   await passes([
     doc("sed -n 13p docs/batch.md && python3 -", "p='docs/batch.md'\ns=open(p).read()\na=\"- has a model override (a label or `cedarloom model set`),\"\nassert a in s"),

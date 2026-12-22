@@ -2,7 +2,7 @@
 // the issue call it makes. A session can write the plan and its approvals itself, so they are no owner's consent.
 import { readFileSync } from 'node:fs';
 import { isAbsolute, resolve } from 'node:path';
-import { resolveConfig } from '@cedarloom/config/config';
+import { resolveConfig } from '@cedarloom/config/resolve';
 import { optionValues, ownerLabel, readyLabel, riskLabelIn } from '@cedarloom/config/guard-calls';
 import { BODY, CLI_FILES, CLI_PACKAGE, fill, heldEdit, LABEL, PLAN_UNREAD, program, READY, REMOVAL, RUNNERS, shown, SPLIT } from '@cedarloom/config/guard-names';
 import { sessionFolder } from './git-push.mts';

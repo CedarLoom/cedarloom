@@ -12,7 +12,7 @@ const gate = fileURLToPath(new URL('../skills/workflow/scripts/gate.mts', import
 // folder outside git, with exit 2.
 test('--help prints the usage only as the first argument', () => {
   const cwd = mkdtempSync(join(tmpdir(), 'help-'));
-  const run = (...args) => spawnSync(process.execPath, [gate, ...args], { cwd, encoding: 'utf8' });
+  const run = (...args: string[]) => spawnSync(process.execPath, [gate, ...args], { cwd, encoding: 'utf8' });
   try {
     const own = run('--help');
     assert.equal(own.status, 0);

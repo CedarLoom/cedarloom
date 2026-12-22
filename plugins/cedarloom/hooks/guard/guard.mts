@@ -7,6 +7,7 @@ import { isAbsolute, join, resolve } from 'node:path';
 import { text } from 'node:stream/consumers';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import type { Agent } from '@cedarloom/hosts/registry';
 
 // Read before the guard loads, so a failed load never leaves the agent's input unread; its own failure surfaces in the guard's read.
 const input = text(process.stdin);
@@ -20,11 +21,14 @@ try {
 } catch (error) {
   const cause = String(error instanceof Error ? error.message : error).split('\n')[0];
   const { values: { agent } } = parseArgs({ args: process.argv.slice(2), options: { agent: { type: 'string' } }, strict: false });
-  // OpenCode loads a clone of the stable branch, which cedarloom update does not touch.
   // Without the trailing separator, which on Windows would escape the closing quote.
   const clone = resolve(fileURLToPath(new URL('../../', import.meta.url)));
-  const repair = agent === 'opencode' ? `git -C "${clone}" restore . && git -C "${clone}" pull` : 'cedarloom update';
-  const reason = `CedarLoom guard could not run (${cause}), so the call is refused. Run \`${repair}\` to repair it.`;
+  // A host that loads a clone of the stable branch, which cedarloom update does not touch, repairs that clone. A registry that cannot load
+  // names no host, so both are said.
+  const repair = await import('@cedarloom/hosts/registry').then(
+    ({ HOSTS, DEFAULT_AGENT }) => (HOSTS[(agent ?? DEFAULT_AGENT) as Agent].install('stable')[0]?.startsWith('git clone') ? `\`git -C "${clone}" restore . && git -C "${clone}" pull\`` : '`cedarloom update`'),
+  ).catch(() => `\`cedarloom update\`, or in a clone \`git -C "${clone}" restore . && git -C "${clone}" pull\`,`);
+  const reason = `CedarLoom guard could not run (${cause}), so the call is refused. Run ${repair} to repair it.`;
   await input.catch(() => {});
   process.stderr.write(`cedarloom: ${reason}\n`);
   process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason } }));
