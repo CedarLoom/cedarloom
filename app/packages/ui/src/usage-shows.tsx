@@ -33,6 +33,7 @@ export const usageText = (used: number | null, shows: UsageShows, digits = 0): s
 export const UsageSwitch = (): ReactNode => (
   <SegmentedControl<UsageShows>
     aria-label={text('ui.usage.switch')}
+    className="usage-switch"
     fullWidth
     size="xs"
     value={useUsageShows()}

@@ -464,6 +464,13 @@ main:focus {
     align-items: center;
   }
 
+  .usage-switch .mantine-SegmentedControl-label {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: var(--cl-size-target-coarse);
+  }
+
   [data-combobox-option] {
     display: flex;
     align-items: center;
