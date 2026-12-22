@@ -86,8 +86,7 @@
         "packages/providers/src/session/plain.mts",
         "packages/providers/src/session/pinned-env.mts",
         "packages/providers/src/session/worker-env.mts",
-        "packages/providers/src/session/worker-files.mts",
-        "cli/src/atomic.mts"
+        "packages/providers/src/session/worker-files.mts"
       ]
     },
     "trustPaths": {
