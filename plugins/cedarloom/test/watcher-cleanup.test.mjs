@@ -63,13 +63,16 @@ test('watcher cleanup: deletes a branch only when its tip is in a merged head an
 test('watcher cleanup: reads the merged pull requests once, keeps a branch the read does not cover and deletes nothing when it fails', () => {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'watcher-merged-')));
   const git = initRepo(dir);
+  let reads = 0;
+  cleanBranches(hookFreeGit(dir), 'main', mergedLookup(() => { reads++; return []; }));
+  assert.equal(reads, 0);
   for (const name of ['one', 'two', 'older']) git('branch', name);
   const head = git('rev-parse', 'HEAD').toString().trim();
   const branches = () => git('for-each-ref', '--format=%(refname:lstrip=2)', 'refs/heads').toString().trim().split('\n').sort();
-  let reads = 0;
   const failed = cleanBranches(hookFreeGit(dir), 'main', mergedLookup(() => { reads++; throw new Error('rate limited'); }));
   assert.equal(reads, 1);
   assert.deepEqual(failed.deleted, []);
+  assert.deepEqual(failed.kept.map((k) => k.branch).sort(), ['older', 'one', 'two']);
   assert.deepEqual(branches(), ['main', 'older', 'one', 'two']);
   reads = 0;
   const result = cleanBranches(hookFreeGit(dir), 'main', mergedLookup(() => { reads++; return [{ number: 1, headRefName: 'one', headRefOid: head }, { number: 2, headRefName: 'two', headRefOid: head }]; }));
@@ -93,6 +96,7 @@ test('watcher cleanup: the compile cache goes after a plugin version change, sta
   assert.equal(existsSync(join(folder, 'v26')), true);
   sweepCompileCache(folder, '1.1.0');
   assert.equal(existsSync(join(folder, 'v26')), false);
+  assert.equal(sweepCompileCache(folder, '1.1.0'), false);
   // The folder itself a link: nothing below its target goes.
   symlinkSync(outside, join(root, 'linked'));
   sweepCompileCache(join(root, 'linked'), '1.0.0');
