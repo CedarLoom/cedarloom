@@ -1,5 +1,35 @@
 # Changelog
 
+## [0.60.0](https://github.com/CedarLoom/cedarloom/compare/v0.59.0...v0.60.0) (2026-12-22)
+
+
+### ⚠ BREAKING CHANGES
+
+* **flow:** plain is the default flow for every risk class and risk picks the build model ([#2719](https://github.com/CedarLoom/cedarloom/issues/2719))
+* **guard:** every delete form of a release tag is refused, and a push is read past a cd, a GIT_DIR and the repository's config ([#2739](https://github.com/CedarLoom/cedarloom/issues/2739))
+* **watcher:** a release pull request's title and labels are read again at the merge, and a plan accepted while another run writes it loses no item ([#2736](https://github.com/CedarLoom/cedarloom/issues/2736))
+* combine the open pull requests of 2026-12-21 ([#2713](https://github.com/CedarLoom/cedarloom/issues/2713))
+
+### Features
+
+* combine the open pull requests of 2026-12-21 ([#2713](https://github.com/CedarLoom/cedarloom/issues/2713)) ([3ef0577](https://github.com/CedarLoom/cedarloom/commit/3ef057756a9ed14136d51bf60ba898ac1bf9f323))
+* **flow:** plain is the default flow for every risk class and risk picks the build model ([#2719](https://github.com/CedarLoom/cedarloom/issues/2719)) ([807105d](https://github.com/CedarLoom/cedarloom/commit/807105de3d583bc7b1e2962894477207b26028b3))
+* support Claude Opus 5.6 and Claude Sonnet 5.6 ([#2733](https://github.com/CedarLoom/cedarloom/issues/2733)) ([5c5e8db](https://github.com/CedarLoom/cedarloom/commit/5c5e8dbdaec9300a1196032ef8da9e3b5554a3cb))
+* **watcher:** stacked pull requests for a blocked issue, a split L ticket and an ordered series ([#2703](https://github.com/CedarLoom/cedarloom/issues/2703)) ([d23702b](https://github.com/CedarLoom/cedarloom/commit/d23702bb3c7ba33aa93e88e401968b46bf681985))
+
+
+### Bug fixes
+
+* **cli:** cedarloom update moves the command first, so a new release cannot stop it halfway ([#2742](https://github.com/CedarLoom/cedarloom/issues/2742)) ([3e5f815](https://github.com/CedarLoom/cedarloom/commit/3e5f815fee46071dd1777976f31a41215016db77))
+* config keys, scores, reverts, health labels and docs from the review of [#2713](https://github.com/CedarLoom/cedarloom/issues/2713) ([#2732](https://github.com/CedarLoom/cedarloom/issues/2732)) ([06e7f28](https://github.com/CedarLoom/cedarloom/commit/06e7f2847597f7bd34f654e597a0cee68bc1316a))
+* **guard:** every delete form of a release tag is refused, and a push is read past a cd, a GIT_DIR and the repository's config ([#2739](https://github.com/CedarLoom/cedarloom/issues/2739)) ([87b5f90](https://github.com/CedarLoom/cedarloom/commit/87b5f90e9548e1dac482f8b6d5004115719f75fa))
+* **plugin:** the guard compares owner files by identity, and gate decisions need the owner ([#2734](https://github.com/CedarLoom/cedarloom/issues/2734)) ([faf6f49](https://github.com/CedarLoom/cedarloom/commit/faf6f49d5e1e04df3f56a2bbd569d576cab3b2fa))
+* **plugin:** the guard keeps the owner's folders and each host's CedarLoom plugin and hooks in place ([#2738](https://github.com/CedarLoom/cedarloom/issues/2738)) ([39e1cfe](https://github.com/CedarLoom/cedarloom/commit/39e1cfe437d94e54028c25cb5db768b54deda621))
+* **session:** a worker keeps its hooks on ([#2746](https://github.com/CedarLoom/cedarloom/issues/2746)) ([52a991c](https://github.com/CedarLoom/cedarloom/commit/52a991ca1dc1fe3f97e6850932d8728f8750de73))
+* **session:** a worker keeps the plugins CedarLoom depends on ([#2737](https://github.com/CedarLoom/cedarloom/issues/2737)) ([453819e](https://github.com/CedarLoom/cedarloom/commit/453819e4050e1cc70ebf3a17bedd72f9c7a68543))
+* **watcher:** a release pull request's title and labels are read again at the merge, and a plan accepted while another run writes it loses no item ([#2736](https://github.com/CedarLoom/cedarloom/issues/2736)) ([71e26b0](https://github.com/CedarLoom/cedarloom/commit/71e26b033b46e54a5c4529b5df00167655357d15))
+* **watcher:** state that 0.59.0 left on disk no longer fails a flow run or stops a running model server ([#2731](https://github.com/CedarLoom/cedarloom/issues/2731)) ([521d0ae](https://github.com/CedarLoom/cedarloom/commit/521d0ae107076d2874fad21379587bf4aa8e3bff))
+
 ## [0.59.0](https://github.com/CedarLoom/cedarloom/compare/v0.58.0...v0.59.0) (2026-12-21)
 
 
