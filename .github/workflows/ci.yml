@@ -18,10 +18,12 @@ on:
 
 permissions: {}
 
-# The event is part of the group, so a scheduled run never replaces a push's run waiting on main.
+# The event is part of the group, so a scheduled run never replaces a push's run waiting on main. A push cancels the run before it.
+# Marking a draft ready waits for the draft's run instead: both are on one commit, and a matrix job cancelled before it starts reports
+# its bare name (`plugin-tests`), which the full run never reports again, so it would stay red beside a green `check`.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.head_ref || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' && github.event.action != 'ready_for_review' }}
 
 jobs:
   # Light for a release pull request that changes only versions and changelogs (LandinHaus/workflows release-pr.yml): the

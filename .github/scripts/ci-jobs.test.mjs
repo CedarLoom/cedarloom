@@ -71,11 +71,12 @@ test('ci.yml: a draft runs the Linux jobs its change reaches, with the static ch
   for (const id of ['gates', 'codeql', 'static']) assert.ok(run({ draft: true }).ran.includes(id), id);
 });
 
-test('ci.yml: marking a draft ready starts the full run, and a push cancels the run before it', () => {
+test('ci.yml: marking a draft ready starts the full run after the draft run, and a push cancels the run before it', () => {
   assert.deepEqual(on.pull_request.types, ['opened', 'reopened', 'synchronize', 'ready_for_review', 'converted_to_draft']);
   // One group per event and branch, the draft state no part of it.
   assert.equal(concurrency.group, '${{ github.workflow }}-${{ github.event_name }}-${{ github.head_ref || github.ref }}');
-  for (const [event, cancels] of [['pull_request', true], ['merge_group', false]]) assert.equal(value(concurrency['cancel-in-progress'], { github: { event_name: event } }), cancels, event);
+  for (const [event_name, action, cancels] of [['pull_request', 'synchronize', true], ['pull_request', 'converted_to_draft', true], ['pull_request', 'ready_for_review', false], ['merge_group', 'checks_requested', false]])
+    assert.equal(value(concurrency['cancel-in-progress'], { github: { event_name, event: { action } } }), cancels, action);
   assert.deepEqual(jobsOf(run({})), ['plugin-tests']);
   assert.deepEqual(jobsOf(run({ reached: everything })), [...linux, 'plugin-tests-macos'].sort());
 });
