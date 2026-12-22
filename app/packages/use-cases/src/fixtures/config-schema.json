@@ -12020,7 +12020,7 @@
         "claude": {
           "anyOf": [
             {
-              "enum": ["cswap", "signed-in"]
+              "enum": ["signed-in"]
             },
             {
               "type": "string",
