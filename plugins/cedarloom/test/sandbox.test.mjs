@@ -1799,3 +1799,7 @@ mkdir -p .cedarloom && printf '{"pr":null,"summary":"ran","followUps":[]}\\n' > 
   // Its mount point in the home is the host user's, made before the container: an engine would make it as root.
   assert.ok(lstatSync(join(dir, 'home', '.gemini', 'config', 'plugins', 'cedarloom')).isDirectory());
 });
+
+test("sandbox: a job's run gets the variables that name the state folder, so its hooks find the watcher's", () => {
+  assert.deepEqual(['XDG_STATE_HOME', 'CEDARLOOM_STATE_DIR'].map(runEnv), [true, true]);
+});

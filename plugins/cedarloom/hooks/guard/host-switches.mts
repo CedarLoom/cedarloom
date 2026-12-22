@@ -32,7 +32,7 @@ const PROJECT = new RegExp(`\\/(?:${CLAUDE_NAMES}|\\.codex\\/config\\.toml|openc
 const projectSettings = (path: string) => [resolve(path), whole(path)].some((p) => PROJECT.test(diskFold(p)));
 
 // The variables that lead a host to its settings and plugins, or the guard to the owner's config.
-const VARIABLES = 'HOME|XDG_CONFIG_HOME|XDG_STATE_HOME|CLAUDE_CONFIG_DIR|CLAUDE_CODE_PLUGIN_CACHE_DIR|CODEX_HOME|OPENCODE_CONFIG|OPENCODE_CONFIG_DIR';
+const VARIABLES = 'HOME|XDG_CONFIG_HOME|XDG_STATE_HOME|CEDARLOOM_STATE_DIR|CLAUDE_CONFIG_DIR|CLAUDE_CODE_PLUGIN_CACHE_DIR|CODEX_HOME|OPENCODE_CONFIG|OPENCODE_CONFIG_DIR';
 // What a settings text turns off: no new one of these may come in.
 const OFF = [/disableAllHooks"?\s*[:=]\s*true/, /"cedarloom@[^"]*"\s*:\s*false/, /\b(?:hooks|plugins)"?\s*[:=]\s*false/, /cedarloom@[^[]*?enabled"?\s*[:=]\s*false/, new RegExp(`"(?:${VARIABLES})"\\s*:`)];
 // What keeps the plugin on: none of these may go.
