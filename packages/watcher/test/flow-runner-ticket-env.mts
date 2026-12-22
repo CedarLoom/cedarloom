@@ -58,7 +58,7 @@ export function setTicket(labels: string[], { body = 'Fix the title of the start
   gh(ctl);
   save({ title: 'x', body, labels, comments: [], events: [] });
   writeFileSync(asked, '[]');
-  writeFileSync(answers, JSON.stringify(triage.map((a) => (typeof a === 'string' ? a : JSON.stringify(a)))));
+  writeFileSync(answers, JSON.stringify(triage.map((a) => (typeof a === 'string' ? a : JSON.stringify([{ ticket: 1, ...a }])))));
 }
 export const prompts = (): string[] => JSON.parse(readFileSync(asked, 'utf8'));
 // The owner's acts on the ticket, each after everything before it.
