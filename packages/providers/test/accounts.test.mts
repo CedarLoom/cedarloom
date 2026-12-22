@@ -622,5 +622,6 @@ test('accounts: a cswap api-key account parses to kind api-key without windows, 
     { number: 2, active: false, usageStatus: 'api_key' },
   ] });
   const [subscription, key] = parseCswap(list, { threshold: 90, weeklyThreshold: 95 });
-  assert.deepEqual([subscription?.kind, key?.kind, key?.five, key?.seven], [undefined, 'api-key', null, null]);
+  assert.ok(subscription && key);
+  assert.deepEqual([subscription.kind, key.kind, key.five, key.seven], [undefined, 'api-key', null, null]);
 });

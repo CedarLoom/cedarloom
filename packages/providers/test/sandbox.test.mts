@@ -1200,7 +1200,9 @@ mkdir -p .git/objects/$D && printf 'blob 5\\0evil\\n' | /usr/bin/perl -MCompress
   await unchanged(join(git, 'config'), '/bin/mv', join(git, 'config'), join(git, 'config2'));
   assert.equal(existsSync(join(git, 'config2')), false);
   for (const file of [join(git, 'hooks', 'pre-commit'), join(git, 'refs', 'heads', 'evil'), join(git, 'refs', 'remotes', 'origin', 'evil'), join(git, 'packed-refs'), join(git, 'objects', 'ab', 'cd'), join(git, 'objects', 'info', 'alternates')]) await unchanged(file, put, file);
-  const pack = join(git, 'objects', 'pack', readdirSync(join(git, 'objects', 'pack')).find((name) => name.endsWith('.pack')) ?? '');
+  const packName = readdirSync(join(git, 'objects', 'pack')).find((name) => name.endsWith('.pack'));
+  assert.ok(packName, 'the clone has no pack');
+  const pack = join(git, 'objects', 'pack', packName);
   await unchanged(pack, '/bin/rm', pack);
   assert.equal(existsSync(join(git, 'hooks', 'pre-commit')), false);
 
