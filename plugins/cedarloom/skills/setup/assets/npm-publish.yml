@@ -57,7 +57,7 @@ jobs:
           manifest=$(tar -xzOf "$package" package/package.json)
           name=$(jq -er .name <<< "$manifest")
           version=$(jq -er .version <<< "$manifest")
-          [[ "$TAG" == *"$version" ]] || { echo "::error::the tag $TAG is not the version $version of $name"; exit 1; }
+          [[ "$TAG" =~ (^|[^0-9.])"$version"$ ]] || { echo "::error::the tag $TAG is not the version $version of $name"; exit 1; }
           if versions=$(npm view "$name" versions --json); then
             # A rerun after the publish finds the version on npm.
             if jq -e --arg version "$version" '[.] | flatten | index($version) != null' <<< "$versions" > /dev/null; then

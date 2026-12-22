@@ -20,17 +20,29 @@ test('setup npm publish: only the job that builds and checks out nothing may pub
   for (const manager of ['npm', 'pnpm'] as const) {
     const { pack, publish, ...others } = jobsFor(manager);
     assert.deepEqual(others, {});
+    assert.deepEqual([pack.needs, pack.if], ['release', "${{ needs.release.outputs.tag != '' }}"]);
     assert.deepEqual(pack.permissions, { contents: 'read' });
     assert.equal(pack.steps[0].with.ref, 'refs/tags/${{ needs.release.outputs.tag }}');
     assert.equal(pack.steps[0].with['persist-credentials'], false);
     assert.deepEqual(uses(pack), ['actions/checkout', ...(manager === 'pnpm' ? ['pnpm/action-setup'] : []), 'actions/setup-node', 'actions/upload-artifact']);
 
+    // The tarball the job pack uploads is the one the job publish reads.
+    const upload = pack.steps.at(-1);
+    assert.deepEqual([upload.id, upload.with.path], ['upload', '${{ runner.temp }}/package/*.tgz']);
+    assert.deepEqual(pack.outputs, { artifact: '${{ steps.upload.outputs.artifact-id }}' });
+    assert.deepEqual(publish.steps[1].with, { 'artifact-ids': '${{ needs.pack.outputs.artifact }}', path: '${{ runner.temp }}/package' });
+
+    assert.deepEqual(publish.needs, ['release', 'pack']);
     assert.deepEqual(publish.permissions, { 'id-token': 'write' });
     assert.equal(publish.environment, 'npm');
     assert.deepEqual(uses(publish), ['actions/setup-node', 'actions/download-artifact']);
-    assert.equal(publish.steps[1].with['artifact-ids'], '${{ needs.pack.outputs.artifact }}');
-    assert.equal(publish.steps.filter((step: any) => step.run).length, 1);
-    for (const step of [...pack.steps, ...publish.steps]) if (step.uses) assert.match(step.uses, /@[0-9a-f]{40}$/);
+    // One script, and no stored token beside it.
+    assert.deepEqual(publish.steps.filter((step: any) => step.run).map((step: any) => step.env), [{ TAG: '${{ needs.release.outputs.tag }}' }]);
+    assert.doesNotMatch(template, /secrets\./);
+    for (const step of [...pack.steps, ...publish.steps]) {
+      if (step.uses) assert.match(step.uses, /@[0-9a-f]{40}$/);
+      if (step.uses?.startsWith('actions/setup-node@')) assert.equal(step.with['package-manager-cache'], false);
+    }
   }
 });
 
@@ -102,6 +114,8 @@ test('setup npm publish: a missing package, a registry error and a tag of anothe
     assert.deepEqual([failed.status, failed.calls], [1, ''], answer);
     assert.doesNotMatch(failed.stdout, /not on npm yet/);
   }
-  const other = publish('[]', 0, 'p-v1.2.4');
-  assert.deepEqual([other.status, other.calls], [1, '']);
+  for (const tag of ['p-v1.2.4', 'p-v11.2.3']) {
+    const other = publish('[]', 0, tag);
+    assert.deepEqual([other.status, other.calls], [1, ''], tag);
+  }
 });
