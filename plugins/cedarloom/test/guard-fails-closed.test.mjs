@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -56,6 +56,16 @@ for (const how of Object.keys(BROKEN)) {
     assert.ok(answer.reason.includes(FIRST[how]));
   });
 }
+
+test('guard: the repair it names is its host\'s own: cedarloom update, and for OpenCode, which that does not touch, its clone', () => {
+  // Its real path, as the guard names its own folder.
+  const root = realpathSync(broken('throws at import'));
+  const reason = (args) => JSON.parse(run(join(root, 'hooks/guard/guard.mts'), args, input).stdout).hookSpecificOutput.permissionDecisionReason;
+  for (const args of [[], ['--agent', 'codex'], ['--agent', 'antigravity']]) assert.match(reason(args), /Run `cedarloom update` to repair it\.$/);
+  const opencode = reason(['--agent', 'opencode']);
+  assert.ok(opencode.endsWith(`Run \`git -C "${root}" restore . && git -C "${root}" pull\` to repair it.`), opencode);
+  assert.ok(!opencode.includes('cedarloom update'), opencode);
+});
 
 test('guard: its compiled code goes to a folder only the user opens, never in a sandbox, and a cache that fails changes no answer', () => {
   const guard = (command, { blocked, sandbox = '' } = {}) => {

@@ -194,6 +194,14 @@ export function agyPlugins(): Doc[] {
 export function agyPlugin(): Doc | undefined {
   return agyPlugins().find((p) => p['name'] === PLUGIN);
 }
+// The first file the install at folder lacks of those its build lists (files.json), undefined for a whole one. A source checkout
+// has no list and lacks none.
+export function missingFile(folder: string): string | undefined {
+  let listed: unknown;
+  try { listed = JSON.parse(readFileSync(join(folder, 'files.json'), 'utf8')); } catch { /* lost or damaged */ }
+  if (!Array.isArray(listed)) return existsSync(join(folder, 'core', 'config.mts')) ? undefined : 'files.json';
+  return listed.map(String).find((file) => !existsSync(join(folder, file)));
+}
 // The plugin's install on agent, read at each call: an update moves it.
 export function installOf(agent: PluginAgent): Install | undefined {
   if (agent === 'claude') return claudeInstall();
