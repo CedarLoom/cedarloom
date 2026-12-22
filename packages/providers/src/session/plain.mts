@@ -35,7 +35,7 @@ import { removeAppToken, tokenEnv, writeAppToken } from '../sandbox/srt.mts';
 import { apiBase, appSync, mintInChild, normalizeHost } from '../tracker/github/app.mts';
 import { cleanupMode, decide, type Mode } from './salvage.mts';
 import type { Capabilities, RegenerateSpec, SessionLink, Status } from '@cedarloom/contracts/session';
-import { groupAlive, othersInGroup, signalGroup } from '@cedarloom/shared/process-group';
+import { groupAlive, othersInGroup, signalGroup, stopGroup } from '@cedarloom/shared/process-group';
 import { JOB_ID, readJob, writeJob } from './process.mts';
 import { createdSince, engine, firstLine, jobContainers, removeContainers, stopContainers } from './containers.mts';
 import { git, workerEnv } from './worker-env.mts';
@@ -1503,7 +1503,7 @@ function pauseContainers(job: Job, command: 'pause' | 'unpause') {
 
 function pause(id: string) {
   const job = readJob<Job>(jobsDir(), id);
-  if (!running(job) || !signalGroup(job.pid, 'SIGSTOP')) return { job: id, paused: false, reason: 'the worker is not running' };
+  if (!running(job) || !stopGroup(job.pid)) return { job: id, paused: false, reason: 'the worker is not running' };
   // The runner of a job with a GitHub App token, the group's leader, goes on alone: it only waits for the CLI and renews the token, which
   // is then fresh when the worker resumes. A runner that ended meanwhile (ESRCH) leaves nothing to renew.
   if ('app' in job && job.app) try { process.kill(job.pid, 'SIGCONT'); } catch { /* ended */ }

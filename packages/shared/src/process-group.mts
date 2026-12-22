@@ -18,26 +18,49 @@ export const signalGroup = (pid: number, signal: NodeJS.Signals | 0) => {
   }
 };
 export const groupAlive = (pid: number) => signalGroup(pid, 0);
-// Whether a live process other than this one is in process group pgid; a zombie and an exiting process count as gone. Linux: /proc,
-// which a container image without ps has. Elsewhere: ps.
-export const othersInGroup = (pgid: number) => {
+// The state of each live process other than this one in process group pgid, as ps prints it; a zombie and an exiting process count as
+// gone. Linux: /proc, which a container image without ps has. Elsewhere: ps.
+export const groupStates = (pgid: number): string[] => {
   if (process.platform === 'linux') {
-    return readdirSync('/proc').some((pid) => {
-      if (!/^\d+$/.test(pid) || Number(pid) === process.pid) return false;
+    return readdirSync('/proc').flatMap((pid) => {
+      if (!/^\d+$/.test(pid) || Number(pid) === process.pid) return [];
       let fields: string[] | undefined;
-      try { fields = readFileSync(`/proc/${pid}/stat`, 'utf8').split(') ').at(-1)?.split(' '); } catch { return false; /* ended since the listing */ }
-      return fields?.[2] === String(pgid) && fields[0] !== 'Z' && fields[0] !== 'X';
+      try { fields = readFileSync(`/proc/${pid}/stat`, 'utf8').split(') ').at(-1)?.split(' '); } catch { return []; /* ended since the listing */ }
+      const state = fields?.[0];
+      return state && fields?.[2] === String(pgid) && state !== 'Z' && state !== 'X' ? [state] : [];
     });
   }
   // ps runs in this group too: its own line is left out.
   const ps = spawnSync(psBin(), ['-A', '-o', 'pid=', '-o', 'pgid=', '-o', 'state='], { env: { LC_ALL: 'C' }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 10_000, killSignal: 'SIGKILL', windowsHide: true });
   if (ps.error) throw ps.error;
   if (ps.status !== 0) throw new Error(`ps exited with ${ps.signal ?? ps.status}`);
-  return ps.stdout.split('\n').some((line) => {
-    const [pid, group, state] = line.trim().split(/\s+/);
+  return ps.stdout.split('\n').flatMap((line) => {
+    const [pid, group, state = ''] = line.trim().split(/\s+/);
     // E: macOS's exiting, which a process shows before it is a zombie; kill already answers EPERM for it.
-    return Number(pid) !== process.pid && Number(pid) !== ps.pid && group === String(pgid) && !/^(?:Z|.*E)/.test(state ?? '');
+    return Number(pid) !== process.pid && Number(pid) !== ps.pid && group === String(pgid) && !/^(?:Z|.*E)/.test(state) ? [state] : [];
   });
+};
+export const othersInGroup = (pgid: number) => groupStates(pgid).length > 0;
+
+const STOP_TRIES = 10;
+// Freezes every process of the group pid leads; false when the group is gone. On macOS a program that a process of the group is just
+// starting can miss a signal to the group, so SIGSTOP goes out again, 50 ms apart, until each process reads as stopped (T). One in
+// Linux's uninterruptible wait (D) stops as it wakes, so the last try takes it; macOS's (U) has missed the signal. Throws when one still
+// runs then, or the group cannot be read: the whole group goes on. read: reads the states.
+export const stopGroup = (pid: number, read = groupStates) => {
+  const wait = new Int32Array(new SharedArrayBuffer(4));
+  try {
+    for (let i = 1; i <= STOP_TRIES; i++) {
+      if (i > 1) Atomics.wait(wait, 0, 0, 50);
+      if (!signalGroup(pid, 'SIGSTOP')) return false;
+      const stopped = i < STOP_TRIES ? /^t/i : /^[td]/i;
+      if (read(pid).every((state) => stopped.test(state))) return true;
+    }
+    throw new Error(`process group ${pid}: a process still runs after ${STOP_TRIES} SIGSTOP signals, so the group goes on`);
+  } catch (e) {
+    try { signalGroup(pid, 'SIGCONT'); } catch { /* the first error says why */ }
+    throw e;
+  }
 };
 
 // Ends the group pid leads at once. Nothing when pid is unset (a child that never started: the group 0 would be this process's own) or
