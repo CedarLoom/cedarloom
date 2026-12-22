@@ -363,7 +363,7 @@ test('gitlab stoppedJobs: the failure reason of a job that never started tells a
   assert.deepEqual(on.stoppedJobs('o/r', 287), [
     { name: 'mac', endedAt: '2026-12-22T18:00:00Z', by: 'runner', why: 'no runner was free' },
     { name: 'gpu', endedAt: '2026-12-22T18:00:00Z', by: 'blocked', why: 'no runner matches its tags' },
-    { name: 'ended', endedAt: '2026-12-22T18:00:00Z', by: 'person', why: 'a person cancelled it' },
+    { name: 'ended', endedAt: '2026-12-22T18:00:00Z', by: 'person', why: 'it was cancelled' },
   ]);
 });
 

@@ -1,6 +1,7 @@
 // The decision on one open pull request: what watch.mts decide reads, and what a flow run or a take changes of it.
 import { levelAt, levelFor } from '@cedarloom/config/config';
 import { holdsHuman, ownerCleared } from '@cedarloom/config/verdict';
+import type { Check } from '@cedarloom/contracts/tracker';
 import { budget } from '@cedarloom/providers/registry';
 import { askOf, COMMIT, commitDate, headChecks, homeOf, log, message, note, noTriesOf, own, repositoryOf, restartsOf, sameLabel, trackerOf } from '../common.mts';
 import { labelTimes, ownerAnswer, texts } from '../ends.mts';
@@ -13,9 +14,10 @@ import { prKeys, prTaken } from '../records/takes.mts';
 import { takeMoved } from '../run-journal.mts';
 import { issueHome, mergeHead } from '../runs/facts.mts';
 import { holdsRed } from '../select/red.mts';
-import { lostRunner } from '../starts/lost-runner.mts';
-import { changesAsked, decide, fixesBots, held, sessionEnd } from '../watch.mts';
+import { asPending, type Lost, lostRunner } from '../starts/lost-runner.mts';
+import { changesAsked, decide, fixesBots, held, sessionEnd, withoutBots } from '../watch.mts';
 import { isJobOf, type On, type PullHold, type PullPoll } from './pull-poll.mts';
+import type { RepoPoll } from './repo.mts';
 
 // The pull request's unresolved review threads, each by its opening comment; one without a readable author counts as a person's.
 export const reviewThreads = (repo: string, n: number) => repositoryOf(repo).unresolvedThreads(repo, n);
@@ -29,6 +31,21 @@ function unverified(repo: string, n: number) {
 export function handedBack(d: On<'follow-up' | 'review'>, needsHuman: string): On<'needs-human'> {
   const why = `handed back at merge, it needs ${d.action === 'review' ? `a review follow-up: ${d.reason}` : `a follow-up for ${d.reasons.join('; ')}`}`;
   return { action: 'needs-human', reason: why, comment: `CedarLoom leaves this pull request to you: it was ${why}, and \`--stage merge\` starts none. Push a fix or remove \`${needsHuman}\`, and its follow-ups go on by the usual rules.` };
+}
+// The checks of pr's head, all of them as commitChecks reads them once, and what keeps the red ones from a runner (lostRunner): null too where the host cannot be asked, so the rules
+// for a red check hold. The list holds the first 100 checks only, commitChecks all of them. pr.checks stays as read for pulls.json, so
+// a transient run-head lookup failure never persists a synthetic pending check there.
+export function checksOf({ repo, cfg, poll }: RepoPoll, pr: Pr): { checks: Check[]; lost: Lost | null; all: () => Check[] } {
+  let read: Check[] | undefined;
+  const all = () => (read ??= repositoryOf(repo).commitChecks(repo, pr.headRefOid));
+  const checks = headChecks(repo, pr.headRefOid, pr.checks.length < 100 ? pr.checks : all());
+  try {
+    return { checks, all, lost: lostRunner(repo, { ...pr, checks: withoutBots(checks, () => cfg.reviewBots.logins, all).checks }, poll) };
+  } catch (e) {
+    if (budget.paused()) throw e;
+    note(poll, `${repo}#${pr.number} jobs`, `not read why they ended: ${message(e)}`, 'warn');
+    return { checks, all, lost: null };
+  }
 }
 type Decided = { d: Decision; runHeld: boolean; all: Text[] };
 // What the watcher does with the pull request (watch.mts decide), and its texts.
@@ -47,7 +64,9 @@ export function decidePull(p: PullPoll, h: PullHold, queueOf: () => QueueState):
   const gate = () => reviewGate(repo, clone, pr, cfg, poll, riskOf(), reviewAfter(), ownerAnswered);
   // What decide and changesAsked read of it, read once.
   let read: Parameters<typeof decide>[1] | undefined;
+  let readAt = 0;
   const contextOf = () => read ??= ((): Parameters<typeof decide>[1] => {
+    readAt = Date.now();
     const all = texts(repo, pr.number);
     const trust: Trust = { writes, trustedAuthors: cfg.trustedAuthors, reviewBots: cfg.reviewBots.logins };
     const headDate = commitDate(repo, pr.headRefOid);
@@ -61,7 +80,7 @@ export function decidePull(p: PullPoll, h: PullHold, queueOf: () => QueueState):
     // The review gate holds the watcher's own pull requests (reviewGate), read once its checks are green; one handed back at review
     // gets a full review whatever its verdicts say.
     const review = stage === 'review' ? () => ({ standing: { valid: false, failed: false, recheck: null }, fixRounds: cfg.flow.gates[riskOf()].fixRounds }) : ours && !noReviews ? gate : undefined;
-    return { threads: openThreads, fixBots: () => fixesBots(cfg.reviewBots.fix, flowRuns.critical || labelledCritical, () => (built?.issue !== undefined ? trackerOf(homeOf(built)).issue(homeOf(built), built.issue)?.body ?? null : flowIssue?.issue != null ? trackerOf(issueHome(flowIssue)).issue(issueHome(flowIssue), flowIssue.issue)?.body ?? null : null), () => repositoryOf(repo).pullRequest(repo, pr.number).body), unsigned, texts: all, trust, headDate, sessionEnd: sessionEnd(all, poll.self ?? '', last('labeled', names.session), last('unlabeled', names.session), last('unlabeled', names.session, last('labeled', names.session))), running, waiting: waits, needsOwner, labels: names, resume: cfg.resumeOnReply, merge: cfg.merge, paused, defaultBranch: base, defaultHead, redFixes, adoptedRed, self: poll.self ?? '', appBot: repoBot, codeOwners: owners, capRaised, redo: started, needsHuman: levelAt(levelFor(cfg.answers, 'questions'), riskOf()), release, followUps: cfg.flow.followUps, redHeads: () => redHeads(pr.headRefName, pr.headRefOid), contains: (p) => red !== null && holdsRed(repo, red, p, poll) === true, restarts: restartsOf(repo, pr.number), noTries: noTriesOf(repo, pr.number), approved, authored: () => repositoryOf(repo).commitChecks(repo, pr.headRefOid), requiredChecks: () => rulesOf(pr.baseRefName).requiredChecks, ...(review ? { review } : {}), ...(newest?.takenAt !== undefined && newest.released !== undefined ? { taken: { from: newest.takenAt, to: newest.released } } : {}) };
+    return { threads: openThreads, fixBots: () => fixesBots(cfg.reviewBots.fix, flowRuns.critical || labelledCritical, () => (built?.issue !== undefined ? trackerOf(homeOf(built)).issue(homeOf(built), built.issue)?.body ?? null : flowIssue?.issue != null ? trackerOf(issueHome(flowIssue)).issue(issueHome(flowIssue), flowIssue.issue)?.body ?? null : null), () => repositoryOf(repo).pullRequest(repo, pr.number).body), unsigned, texts: all, trust, headDate, sessionEnd: sessionEnd(all, poll.self ?? '', last('labeled', names.session), last('unlabeled', names.session), last('unlabeled', names.session, last('labeled', names.session))), running, waiting: waits, needsOwner, labels: names, resume: cfg.resumeOnReply, merge: cfg.merge, paused, defaultBranch: base, defaultHead, redFixes, adoptedRed, self: poll.self ?? '', appBot: repoBot, codeOwners: owners, capRaised, redo: started, needsHuman: levelAt(levelFor(cfg.answers, 'questions'), riskOf()), release, followUps: cfg.flow.followUps, redHeads: () => redHeads(pr.headRefName, pr.headRefOid), contains: (p) => red !== null && holdsRed(repo, red, p, poll) === true, restarts: restartsOf(repo, pr.number), noTries: noTriesOf(repo, pr.number), approved, requiredChecks: () => rulesOf(pr.baseRefName).requiredChecks, ...(review ? { review } : {}), ...(newest?.takenAt !== undefined && newest.released !== undefined ? { taken: { from: newest.takenAt, to: newest.released } } : {}) };
   })();
   if (skipped) {
     d = { action: 'skip', reason: skipped };
@@ -70,12 +89,9 @@ export function decidePull(p: PullPoll, h: PullHold, queueOf: () => QueueState):
     if (!pr.isCrossRepository && !hasLabel(pr, names.session) && (!pr.isDraft || hasLabel(pr, names.needsHuman))) own(repo, pr.checks);
   } else {
     if (!COMMIT.test(pr.headRefOid)) throw new Error('no head commit');
-    // The list holds the first 100 checks only, commitChecks all of them. Keep pr.checks as read for pulls.json so a transient
-    // run-head lookup failure never persists a synthetic pending check there.
-    const listed: Pr = { ...pr, checks: headChecks(repo, pr.headRefOid, pr.checks.length < 100 ? pr.checks : repositoryOf(repo).commitChecks(repo, pr.headRefOid)) };
     // A job that never got a runner says nothing of the code: its check counts as pending, and what follows is decided by why it got none.
-    const lost = lostRunner(repo, listed, poll);
-    const judged: Pr = lost ? { ...listed, checks: listed.checks.map((c) => (c.runId !== null && lost.runs.includes(c.runId) && lost.names.includes(c.name) ? { ...c, state: 'pending' as const, conclusion: null } : c)) } : listed;
+    const { checks, lost, all } = checksOf(r, pr);
+    const judged: Pr = { ...pr, checks: asPending(checks, lost) };
     // Once per job that names an issue, before any merge: a failed check throws and holds the pull request until the next poll. So
     // does a bot's pull request while the App bot login is not read this poll: it may be the App's, which would merge without its
     // closing reference or lose the check for good. An outside tracker's issue has no closing reference here: its merge closes it (closeOutside).
@@ -86,7 +102,7 @@ export function decidePull(p: PullPoll, h: PullHold, queueOf: () => QueueState):
       job.closesIssue = true;
       if (added) log(`${at}: ${added}`);
     }
-    const context = { ...contextOf(), lost };
+    const context = { ...contextOf(), lost, authored: all };
     d = decide(judged, context);
     if (d.action === 'merge' || d.action === 'follow-up') {
       const { queued, away } = queueOf();
@@ -125,14 +141,14 @@ export function decidePull(p: PullPoll, h: PullHold, queueOf: () => QueueState):
   if (mine && COMMIT.test(pr.headRefOid) && mayQueue(r, pr)) try {
     const { queued } = queueOf();
     const left = poll.left?.get(at);
-    const since = left?.head === pr.headRefOid ? left.read : -Infinity;
-    const asks = queued && changesAsked(contextOf(), since);
+    const since = left?.head === pr.headRefOid ? left : { texts: -Infinity, verdicts: -Infinity };
+    const asks = queued && changesAsked(contextOf(), since.texts);
     const failed = () => {
-      if (!queued || !ours || noReviews || !verdictsOf(poll, repo, pr).some((v) => v.verdict === 'fail' && Date.parse(v.recordedAt) > since)) return false;
+      if (!queued || !ours || noReviews || !verdictsOf(poll, repo, pr).some((v) => v.verdict === 'fail' && Date.parse(v.recordedAt) > since.verdicts)) return false;
       const standing = gate()?.standing;
       return standing !== undefined && !standing.valid && standing.failed;
     };
-    if ((asks || failed()) && !takeMoved(poll.takes, prKeys(poll, repo, pr.number, pr.headRefName))) d = { action: 'dequeue', by: asks ? 'text' : 'verdict', reason: asks ? 'a trusted text asks for changes' : `a review has Blocking or Important findings at ${pr.headRefOid}` };
+    if ((asks || failed()) && !takeMoved(poll.takes, prKeys(poll, repo, pr.number, pr.headRefName))) d = { action: 'dequeue', by: asks ? 'text' : 'verdict', read: readAt, reason: asks ? 'a trusted text asks for changes' : `a review has Blocking or Important findings at ${pr.headRefOid}` };
   } catch (e) {
     if (budget.paused()) throw e;
     note(poll, `${at} queue`, `not checked for a finding in the merge queue: ${message(e)}`, 'warn');

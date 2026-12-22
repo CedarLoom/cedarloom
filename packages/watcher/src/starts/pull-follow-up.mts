@@ -55,7 +55,8 @@ export function followUpPull(a: PullAct, f: On<'follow-up'>): string | null {
   } catch (e) { note(poll, `${at} runs`, `not read: ${message(e)}`, 'warn'); }
   // A rerun GitHub refuses (a startup failure from a broken workflow file, say) leaves the follow-up to a worker.
   fence();
-  const reran = rerunAll(repo, reruns(f, runs), poll, at);
+  // A run cancelled on request is not started again.
+  const reran = poll.stopped?.get(at)?.cancelled ? [] : rerunAll(repo, reruns(f, runs), poll, at);
   if (reran.length) {
     fence();
     counted(repo, pr.number, countLine(f, reran.map((r) => r.name)));

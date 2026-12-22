@@ -44,7 +44,7 @@ export const withLogs = (repo: string, runs: WorkflowRun[]): WorkflowRun[] => ru
 // runs with the logs that can decide a rerun (a lost runner): read only while each run is on its first attempt, as infraReruns needs.
 export const rerunLogs = (repo: string, runs: WorkflowRun[]) => (runs.every((r) => r.attempt === 1) ? withLogs(repo, runs) : runs);
 // Reruns the failed jobs of runs and returns them; a refused rerun returns none, so the caller goes on as without one (reruns before it stay).
-export function rerunAll<R extends { id: number }>(repo: string, runs: R[], poll: Pick<Memory, 'seen'>, at: string): R[] {
+export function rerunAll(repo: string, runs: WorkflowRun[], poll: Pick<Memory, 'seen'>, at: string): WorkflowRun[] {
   try {
     for (const r of runs) repositoryOf(repo).rerunFailed(repo, r.id);
     return runs;

@@ -513,17 +513,18 @@ export const github = (run: Run): RepositoryProvider => {
     completedRuns: (repo, branch) => conditional(run, `repos/${repo}/actions/runs?branch=${encodeURIComponent(branch)}&status=completed`, `.workflow_runs[] | ${RUN}`),
     activeWorkflows: (repo) => conditional<number>(run, `repos/${repo}/actions/workflows`, '.workflows[] | select(.state == "active") | .id'),
     runJobs: (repo, id) => parsed(gh('api', '--paginate', `repos/${repo}/actions/runs/${id}/jobs?per_page=100`, '--jq', `.jobs[] | {id, name, conclusion, startedAt: .started_at, completedAt: .completed_at, steps: [.steps[]? | {name, conclusion, startedAt: .started_at, completedAt: .completed_at}]}`)),
-    // GitHub says why a job ended only in its check run's annotations, whose id is the job's. A step can write one too, so only the
-    // cancel by a person counts for a job that ran a step.
+    // GitHub says why a job ended only in its check run's annotations, whose id is the job's. A step can write one too, so only a
+    // cancel counts for a job that ran a step.
     stoppedJobs: (repo, id) => {
       const jobs = parsed<{ id: number; name: string; labels: string[] | null; endedAt: string | null; ran: boolean }>(gh('api', '--paginate', `repos/${repo}/actions/runs/${id}/jobs?per_page=100`, '--jq', '.jobs[] | select(.conclusion == "cancelled" or (.conclusion == "failure" and (.steps | length) == 0)) | {id, name, labels, endedAt: .completed_at, ran: ((.steps | length) > 0)}'));
       const stopped: StoppedJob[] = [];
       for (const { id: job, name, labels, endedAt, ran } of jobs) {
         const said = parsed<string>(gh('api', `repos/${repo}/check-runs/${job}/annotations`, '--jq', '.[] | select(.annotation_level == "failure") | .message | tojson'));
         const says = (text: string) => said.some((m) => m.startsWith(text));
-        // A cancel holds for the whole run, so its other jobs need no read: a newer run took its place, or a person ended it.
-        if (says('Canceling since a higher priority waiting request')) break;
-        if (says('The run was canceled by @')) return [...stopped, { name, endedAt, by: 'person', why: 'a person cancelled it' }];
+        // A cancel holds for the whole run, so its other jobs need no read: a newer run took its place, or someone ended it.
+        if (says('Canceling since a higher priority waiting request')) return [];
+        if (says('The run was canceled by @')) return jobs.map((j) => ({ name: j.name, endedAt: j.endedAt, by: 'person', why: 'its run was cancelled on request' }));
+        if (says('The strategy configuration was canceled because')) stopped.push({ name, endedAt, by: 'matrix', why: 'its matrix was cancelled' });
         const runner = labels?.length ? `${labels.join(', ').replace(/[^\w.,: -]/g, '').slice(0, 80)} runner` : 'runner';
         if (ran) continue;
         if (says('The job was not acquired by Runner')) stopped.push({ name, endedAt, by: 'runner', why: `no ${runner} was free` });

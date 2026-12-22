@@ -9,7 +9,7 @@ import { authorLogin } from '@cedarloom/shared/precheck';
 import type { Risk } from '@cedarloom/shared/ranks';
 import { sameRepo } from '@cedarloom/shared/repository';
 import { applied, capOf } from '../caps.mts';
-import { branchKey, comment, dropLabel, headChecks, key, labelsOf, log, message, namesOf, note, notes, noTried, ownerLift, ownerStep, repositoryOf, sameLabel, trackerOf, writeJobs } from '../common.mts';
+import { branchKey, comment, dropLabel, key, labelsOf, log, message, namesOf, note, notes, noTried, ownerLift, ownerStep, repositoryOf, sameLabel, trackerOf, writeJobs } from '../common.mts';
 import { defaulted } from '../ends.mts';
 import { prRisk } from '../merge/grade.mts';
 import { NextPoll } from '../merge/land.mts';
@@ -26,10 +26,10 @@ import { openFlowRuns, runsNoReviews } from '../runs/facts.mts';
 import { pickAt, pickTemplate } from '../runs/plan.mts';
 import { markStopped, provider } from '../starts.mts';
 import { movedReviews, reviewAfterOf } from '../starts/brief.mts';
-import { rerunLost } from '../starts/lost-runner.mts';
+import { asPending, rerunLost } from '../starts/lost-runner.mts';
 import { followUpPull, mergedInCode, reviewPull } from '../starts/pull-follow-up.mts';
 import { greenWait, held, releaseComment, staleSession, withoutBots, WORKTREE_MINUTES } from '../watch.mts';
-import { decidePull, handedBack, reviewThreads } from './decide-pull.mts';
+import { checksOf, decidePull, handedBack, reviewThreads } from './decide-pull.mts';
 import { isJobOf, ownerTakes, type PullAct, type PullHold, type PullPoll } from './pull-poll.mts';
 import type { RepoPoll } from './repo.mts';
 
@@ -45,11 +45,12 @@ export function endReleaseNotes({ repo, prs, poll }: RepoPoll) {
   }
 }
 // Notes a release pull request that is red or old as the owner's step.
-function noteRelease({ repo, cfg, poll }: RepoPoll, pr: Pr) {
+function noteRelease(r: RepoPoll, pr: Pr) {
+  const { repo, cfg, poll } = r;
   try {
-    // The list holds the first 100 checks only; a release is judged on all of them, and a failed read leaves its note as it is.
-    const all = () => headChecks(repo, pr.headRefOid, repositoryOf(repo).commitChecks(repo, pr.headRefOid));
-    const checks = withoutBots(pr.checks.length < 100 ? pr.checks : all(), () => cfg.reviewBots.logins, all).checks;
+    // A failed read leaves its note as it is. A job that waits for a runner is no red one.
+    const { checks: read, lost, all } = checksOf(r, pr);
+    const checks = withoutBots(lost?.stop ? read : asPending(read, lost), () => cfg.reviewBots.logins, all).checks;
     const release = releaseCause({ ...pr, checks }, Date.now());
     if (release) note(poll, releaseAt(repo, pr.number), release, 'warn', 'owner');
     // Only a confirmed green result clears it: a pending or missing check, such as a rerun of a failed one, keeps the step.

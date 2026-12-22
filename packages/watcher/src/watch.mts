@@ -598,14 +598,13 @@ function decided(pr: Pr, c: Context): Decision {
     const open = allThreads().length;
     return open ? { action: 'wait', reason: `${waits}: ${open} review thread(s) open, it goes once they are resolved` } : { action: 'lift', reason: `${needsHuman} removed: the review threads left at ${from} are resolved, the checks are green and the head moved` };
   }
+  // The red checks whose jobs never got a runner, which pr holds as pending (lostRunner): they run again, also while the pull request
+  // waits for the owner, or the owner gets the reason.
+  const { lost } = c;
+  if (lost && !lost.stop && !c.paused && lost.due <= (c.now ?? Date.now())) return { action: 'rerun', reason: lost.why, runs: lost.runs, n: lost.n };
   if (owner) return { action: 'skip', reason: waits };
-  // The red checks whose jobs never got a runner, which pr holds as pending (lostRunner): they run again, or the owner gets the reason.
-  if (c.lost?.stop) return atNever ? open(c.lost.why) : { action: 'needs-human', reason: c.lost.why, comment: `${NO_RUNNER} ${pr.headRefOid}: ${c.lost.why}. Nothing in the code failed, so no worker starts. Start the failed jobs again once that is settled, or push, and remove \`${needsHuman}\`.` };
-  if (c.lost) {
-    const { why, runs, due, n } = c.lost;
-    if (c.paused) return { action: 'wait', reason: `${PAUSED}, no rerun: ${why}` };
-    return due <= (c.now ?? Date.now()) ? { action: 'rerun', reason: why, runs, n } : { action: 'wait', reason: `${why}, started again after ${new Date(due).toISOString()}` };
-  }
+  if (lost?.stop) return atNever ? open(lost.why) : { action: 'needs-human', reason: lost.why, comment: `${NO_RUNNER} ${pr.headRefOid}: ${lost.why}. No worker starts for that. Start the failed jobs again once it is settled, or push, and remove \`${needsHuman}\`.` };
+  if (lost) return { action: 'wait', reason: c.paused ? `${PAUSED}, no rerun: ${lost.why}` : `${lost.why}, started again after ${new Date(lost.due).toISOString()}` };
   // At elevated, a default taken waits DEFAULT_HOLD for the owner to overrule it.
   const until = ask === 'elevated' ? Date.parse(taken?.at ?? '') + DEFAULT_HOLD : NaN;
   if (until > (c.now ?? Date.now())) return { action: 'wait', reason: `a default was taken, it merges after ${new Date(until).toISOString()} unless you overrule it` };

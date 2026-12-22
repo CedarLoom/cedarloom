@@ -239,8 +239,8 @@ export type RunStep = { name: string; conclusion: string | null; startedAt: stri
 export type RunJob = { id: number; name: string; conclusion: string | null; startedAt: string | null; completedAt: string | null; steps: RunStep[] };
 // A job that ended outside its code, by the host's own word, and when: no runner was free, which a later run may meet (runner); no
 // runner takes it until a person changes something, as its labels, the billing or a policy (blocked), both only for a job that ran no
-// step; or a person cancelled it (person). why: that in a few words of the provider's own, none of the host's or the workflow's but labels.
-export type StoppedJob = { name: string; endedAt: string | null; by: 'runner' | 'blocked' | 'person'; why: string };
+// step; its run was cancelled on request (person); or the host cancelled it as another job of its matrix ended (matrix). why: that in a few words of the provider's own, none of the host's or the workflow's but labels.
+export type StoppedJob = { name: string; endedAt: string | null; by: 'runner' | 'blocked' | 'person' | 'matrix'; why: string };
 
 // The kinds of security alert, and an open alert of a kind: severity (low, medium, high, critical; null for none, as a code quality
 // finding or a secret has); for a dependency alert the package, its ecosystem, the manifest that names it and the first patched

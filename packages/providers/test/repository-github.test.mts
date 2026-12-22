@@ -324,7 +324,11 @@ test('github stoppedJobs: the annotations tell a job no runner took, one a perso
     { name: 'job-0', endedAt: at, by: 'runner', why: 'no macos-latest runner was free' },
     { name: 'job-1', endedAt: at, by: 'blocked', why: 'GitHub refused to start it, for billing or a policy: its page gives the reason' },
   ]);
-  assert.deepEqual(said([{ says: 'The run was canceled by @octocat.', ran: true }]), [{ name: 'job-0', endedAt: at, by: 'person', why: 'a person cancelled it' }]);
-  assert.deepEqual(said([{ says: "Canceling since a higher priority waiting request for 'ci' exists" }]), []);
+  assert.deepEqual(said([{ says: 'The run was canceled by @octocat.', ran: true }, { says: 'The run was canceled by @octocat.' }]), [
+    { name: 'job-0', endedAt: at, by: 'person', why: 'its run was cancelled on request' },
+    { name: 'job-1', endedAt: at, by: 'person', why: 'its run was cancelled on request' },
+  ]);
+  assert.deepEqual(said([{ says: LOST }, { says: "Canceling since a higher priority waiting request for 'ci' exists" }]), []);
+  assert.deepEqual(said([{ says: LOST }, { says: 'The strategy configuration was canceled because "job-0" failed', ran: true }]).map((j) => j.by), ['runner', 'matrix']);
   assert.deepEqual(said([{ says: LOST, labels: ['x`@octocat`\n<b>'] }])[0].why, 'no xoctocatb runner was free');
 });

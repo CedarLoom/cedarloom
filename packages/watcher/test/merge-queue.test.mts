@@ -350,6 +350,16 @@ test('merge queue finding: a pull request queued again by hand after its removal
   assert.ok(again.lines.includes(OUT), again.lines.join('\n'));
 });
 
+test('merge queue finding: a text posted while the poll that removed the pull request ran is no newer finding, a verdict recorded then is', () => {
+  const now = Date.now();
+  const removed = () => ({ ...poll([10], { queue: QUEUED }).memory, left: new Map([['o/a#10', { head: HEADS[10], at: now + 60_000, verdicts: 0, texts: now }]]) });
+  // The stand-in dates the change request 2026-12-09T00:01Z and the verdict now.
+  const text = poll([10], { state: 'UNKNOWN', queue: QUEUED, asks: true, kept: removed() });
+  assert.deepEqual(text.gh.filter((c) => c.includes('dequeuePullRequest')), [], text.lines.join('\n'));
+  const verdict = poll([10], { state: 'UNKNOWN', queue: QUEUED, verdicts: ['fail'], comments: [FOUND], kept: removed() });
+  assert.ok(verdict.lines.includes(OUT), verdict.lines.join('\n'));
+});
+
 test('merge queue finding: a session on the branch holds the fix, not the removal from the queue', () => {
   git(clone, 'fetch', '--quiet', 'origin', 'feat/10-x:feat/10-x');
   const lead = join(root, 'lead');

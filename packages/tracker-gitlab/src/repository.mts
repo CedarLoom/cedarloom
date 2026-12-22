@@ -132,7 +132,7 @@ const NEVER_RUNS: Record<string, string> = {
 };
 const stoppedOf = (j: Job): StoppedJob[] => {
   const of = (by: StoppedJob['by'], why: string) => [{ name: j.name, endedAt: j.finished_at, by, why }];
-  if (j.status === 'canceled') return of('person', 'a person cancelled it');
+  if (j.status === 'canceled') return of('person', 'it was cancelled');
   if (j.status !== 'failed' || j.allow_failure || j.started_at !== null || j.failure_reason === undefined) return [];
   if (NO_RUNNER.includes(j.failure_reason)) return of('runner', 'no runner was free');
   return Object.hasOwn(NEVER_RUNS, j.failure_reason) ? of('blocked', NEVER_RUNS[j.failure_reason]!) : [];
