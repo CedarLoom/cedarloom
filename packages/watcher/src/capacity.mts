@@ -8,7 +8,7 @@ import { burn, nextUsageSamples, parseUsageSamples, snapshotOf, usageNumbers, us
 import type { AccountsConfig } from '@cedarloom/contracts/accounts';
 import { readAccounts } from '@cedarloom/config/provider-reads';
 import type { AgentUsage, Lines } from '@cedarloom/hosts/agent/contract';
-import type { Agent } from '@cedarloom/hosts/registry';
+import { type Agent, HOSTS } from '@cedarloom/hosts/registry';
 import { writeFileAtomic } from '@cedarloom/shared/atomic-write';
 const { jobContainers, stopContainers } = workerTools;
 
@@ -30,7 +30,7 @@ export const PRESSURE: Record<number, string> = { 1: 'normal', 2: 'warn', 4: 'cr
 // shortcut: every Claude Code, Codex, Antigravity or OpenCode session on the host is sampled for the memory estimate (chats too), and an npm install, which runs as node, is not; narrow to worker trees once ps can tell them apart. No session takes a slot: the caller's working workers do.
 // Antigravity's CLI runs as agy, or from the Homebrew cask as antigravity under its cask folder. Its desktop app is no session: Antigravity
 // on macOS, and antigravity on Linux, whose ps prints no folder.
-const AGENTS = ['claude', 'codex', 'agy', 'opencode'];
+const PROGRAMS = Object.values(HOSTS).map((host) => host.program);
 
 // cores: every core, for the "auto" ceiling and the load.
 // cpu: the share of every core's time spent busy over the window readCpu takes, 0 to 1; null when unreadable, so the load average decides.
@@ -78,7 +78,7 @@ export function psRows(text: string): { pid: number; ppid: number; bytes: number
 export function parsePs(text: string): { sessions: { pid: number; bytes: number }[]; other: Tree | null } {
   const rows = psRows(text).map(({ rest: path, ...row }) => {
     const name = path.split('/').at(-1) ?? '';
-    return { ...row, agent: AGENTS.includes(name) || (name === 'antigravity' && path.includes('/antigravity-cli/')), name };
+    return { ...row, agent: PROGRAMS.includes(name) || (name === 'antigravity' && path.includes('/antigravity-cli/')), name };
   });
   const byPid = new Map(rows.map((row) => [row.pid, row]));
   const children = new Map<number, typeof rows>();

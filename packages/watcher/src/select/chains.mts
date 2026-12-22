@@ -4,7 +4,7 @@ import type { Item } from '@cedarloom/contracts/tracker';
 import { FlowNotFoundError } from '@cedarloom/flow/flows';
 import { listRuns, readJournal, reduceRun, type RunState } from '@cedarloom/flow/journal';
 import { authorLogin, trusts } from '@cedarloom/shared/precheck';
-import { type Risk, RISKS } from '@cedarloom/shared/ranks';
+import { rankOf, type Risk, RISKS } from '@cedarloom/shared/ranks';
 import { sameRepo } from '@cedarloom/shared/repository';
 import { byAgent } from '@cedarloom/shared/thread';
 import { addLabel, type Config, dropLabel, key, labelsOf, log, message, note, type Poll, readJson, record, sameLabel, trackerOf, UNSETTLED } from '../common.mts';
@@ -95,7 +95,7 @@ export function chainHeld(repo: string): Set<number> {
 // A next run's risk class: issue n's (taskRisk, its body's over its risk labels), never below chain run parent's, as a worker wrote the
 // body it files.
 const linkRisk = (repo: string, n: number, item: Item, parent: RunState, poll: Pick<Poll, 'self'>): Risk =>
-  RISKS[Math.max(RISKS.indexOf(taskRisk(repo, true, n, item.body, item.labels.map((l) => l.name), poll)), RISKS.indexOf(parent.risk ?? 'routine'))]!;
+  RISKS[Math.max(rankOf(taskRisk(repo, true, n, item.body, item.labels.map((l) => l.name), poll), RISKS), rankOf(parent.risk ?? 'routine', RISKS))]!;
 // Starts the next flow of chain run parent on issue n of repo, as read now (item), and claims the issue; false where the start failed
 // other than by a refusal, so the next poll tries again.
 function startLink(repo: string, n: number, item: Item, parent: RunState, carried: Carried[], clone: () => string, base: string, cfg: Config, poll: Poll): boolean {

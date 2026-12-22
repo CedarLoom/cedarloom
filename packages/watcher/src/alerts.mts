@@ -4,6 +4,7 @@
 // never does, and no secret is read.
 import { DEVCONTAINER_SCRIPT as SCRIPT } from '@cedarloom/providers/sandbox/registry';
 import { ALERT_KINDS, type AlertKind, type RepositoryLinks, type SecurityAlert } from '@cedarloom/contracts/tracker';
+import { SEVERITIES } from '@cedarloom/shared/order';
 
 type Fix = { ecosystem: string; package: string; manifest: string; version: string };
 export type Alert = { key: string; kind: AlertKind; number: number; url: string; severity: string; fix?: Fix };
@@ -19,7 +20,6 @@ const ECOSYSTEM = /^[a-z0-9_-]{1,32}$/;
 const PACKAGE = /^[A-Za-z0-9@_][A-Za-z0-9@._/:+-]{0,213}$/;
 const MANIFEST = /^(?!\/)(?!.*(?:^|\/)\.\.?(?:\/|$))[A-Za-z0-9._/-]{1,255}$/;
 const VERSION = /^[A-Za-z0-9][A-Za-z0-9.+_~-]{0,63}$/;
-const SEVERITIES = ['low', 'medium', 'high', 'critical'];
 // The brief line of both watcher workers, follow-up (watch.mts) and fix.
 export const PUBLIC = 'The `question`, `default`, `reason` and `summary` you write may be posted publicly: they name no local path, account or secret.';
 // How a worker starts its dev container (docs/providers/session.md#shared-dev-container-image), and what it checks locally: CI runs the
@@ -46,7 +46,7 @@ export function triage(repo: string, read: Partial<Record<AlertKind, SecurityAle
       kind,
       number: a.number,
       url: links.webUrl(repo, { kind: 'alert', alert: kind, number: a.number }),
-      severity: typeof level === 'string' && SEVERITIES.includes(level) ? level : 'unknown',
+      severity: typeof level === 'string' && (SEVERITIES as readonly string[]).includes(level) ? level : 'unknown',
       ...(fix ? { fix } : {}),
     }];
   }));
