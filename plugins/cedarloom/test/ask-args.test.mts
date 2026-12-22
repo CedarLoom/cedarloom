@@ -17,7 +17,7 @@ test('awayUntil: reads no span as until off, and a span in minutes or hours', ()
     ['2h', 120],
     ['2 h', 120],
     ['2H', 120],
-  ]) assert.equal(awayUntil(args, NOW), NOW + minutes * 60_000, args);
+  ] as const) assert.equal(awayUntil(args, NOW), NOW + minutes * 60_000, args);
   assert.equal(awayUntil('off', NOW), null);
   assert.equal(awayUntil('OFF', NOW), null);
 });

@@ -14,35 +14,38 @@ function machineConfig(machine = {}) {
   const config = mkdtempSync(join(tmpdir(), 'opencode-config-'));
   mkdirSync(join(config, 'cedarloom'));
   writeFileSync(join(config, 'cedarloom', 'cedarloom.json'), JSON.stringify(machine));
-  process.env.XDG_CONFIG_HOME = config;
-  process.env.CLAUDE_PLUGIN_DATA = join(config, 'data');
+  process.env['XDG_CONFIG_HOME'] = config;
+  process.env['CEDARLOOM_STATE_DIR'] = join(config, 'state');
   return config;
 }
+type Context = Parameters<typeof shim.setup>[0];
+type Skill = Parameters<Parameters<Parameters<Context['skill']['transform']>[0]>[0]['add']>[0] & { autoinvoke?: boolean };
 // The hooks and skills setup registers with a fake OpenCode context in a new project folder.
 async function plugin() {
-  const hooks = {};
-  const skills = new Map();
-  const editor = { add: (s) => skills.set(s.id, { ...s }), update: (id, fn) => fn(skills.get(id)) };
+  let before: Parameters<Context['tool']['hook']>[1] | undefined;
+  let request: Parameters<Context['session']['hook']>[1] | undefined;
+  const skills = new Map<string, Skill>();
+  const editor = { add: (s: Skill) => { skills.set(s.id, { ...s }); }, update: (id: string, fn: (skill: { autoinvoke: boolean }) => void) => fn(skills.get(id) as { autoinvoke: boolean }) };
   await shim.setup({
     location: { directory: mkdtempSync(join(tmpdir(), 'opencode-project-')) },
     skill: { transform: async (fn) => fn(editor) },
-    tool: { hook: async (name, fn) => { hooks[name] = fn; } },
-    session: { hook: async (name, fn) => { hooks[name] = fn; } },
+    tool: { hook: async (_name, fn) => { before = fn; } },
+    session: { hook: async (_name, fn) => { request = fn; } },
   });
   // The system text one model request of session gets.
   const context = async (sessionID = 's1') => {
-    const event = { sessionID, system: [] };
-    await hooks.context(event);
+    const event: Parameters<NonNullable<typeof request>>[0] = { sessionID, system: [] };
+    await request!(event);
     return event.system.map((p) => p.text).join('\n');
   };
-  const call = (tool, input) => hooks['execute.before']({ tool, input, sessionID: 's1' });
+  const call = (tool: string, input: object) => before!({ tool, input, sessionID: 's1' });
   return { context, call, skills };
 }
 
 test('opencode shim: a guard refusal rejects the call with a reason, and a call it passes goes through', async () => {
   machineConfig();
   const { call } = await plugin();
-  await assert.rejects(call('shell', { command: 'gh pr merge 1' }), (error) => error.message.length > 0);
+  await assert.rejects(call('shell', { command: 'gh pr merge 1' }), (error: Error) => error.message.length > 0);
   await call('shell', { command: 'echo hi' });
 });
 
@@ -66,7 +69,7 @@ test('opencode shim: the question tool is refused while the mode is away and all
 
 test('opencode shim: --away 2h refuses the question tool and adds the away line to the running session, and --away off undoes both', async () => {
   machineConfig();
-  const away = (arg) => spawnSync(process.execPath, [SHIM, '--away', arg], { cwd: mkdtempSync(join(tmpdir(), 'opencode-project-')), encoding: 'utf8' });
+  const away = (arg: string) => spawnSync(process.execPath, [SHIM, '--away', arg], { cwd: mkdtempSync(join(tmpdir(), 'opencode-project-')), encoding: 'utf8' });
   const { call, context } = await plugin();
   const here = await context();
   assert.equal(away('2h').status, 0);
@@ -80,20 +83,20 @@ test('opencode shim: --away 2h refuses the question tool and adds the away line 
 test('opencode shim: a question switch or guard that fails refuses the call, as in Claude Code', async () => {
   machineConfig();
   const { call } = await plugin();
-  const path = process.env.PATH;
-  process.env.PATH = '';
+  const path = process.env['PATH'];
+  process.env['PATH'] = '';
   try {
     await assert.rejects(call('question', { questions: [] }));
     await assert.rejects(call('shell', { command: 'echo hi' }), /guard\.mts failed/);
   } finally {
-    process.env.PATH = path;
+    process.env['PATH'] = path;
   }
 });
 
 test('opencode shim: a skill only the user starts does not invoke itself', async () => {
   machineConfig();
   const { skills } = await plugin();
-  assert.equal(skills.get('cedarloom-away').autoinvoke, false);
+  assert.equal(skills.get('cedarloom-away')?.autoinvoke, false);
   assert.equal(skills.has('cedarloom-workflow'), true);
 });
 
@@ -108,21 +111,21 @@ test('opencode shim: registers @cedarloom/skills bundle alongside own skills and
   mkdirSync(join(pkg, 'skills', 'workflow'), { recursive: true });
   writeFileSync(join(pkg, 'skills', 'workflow', 'SKILL.md'), '---\nname: workflow\ndescription: "Shadow workflow."\n---\n\n# Shadow\n');
 
-  const prevDir = process.env.CEDARLOOM_SKILLS_DIR;
-  process.env.CEDARLOOM_SKILLS_DIR = pkg;
+  const prevDir = process.env['CEDARLOOM_SKILLS_DIR'];
+  process.env['CEDARLOOM_SKILLS_DIR'] = pkg;
   try {
     const { skills } = await plugin();
     assert.equal(skills.has('cedarloom-workflow'), true);
-    assert.notEqual(skills.get('cedarloom-workflow').description, 'Shadow workflow.');
+    assert.notEqual(skills.get('cedarloom-workflow')?.description, 'Shadow workflow.');
     assert.equal(skills.has('cedarloom-spec'), false);
-    assert.equal(skills.get('cedarloom-skills-spec').name, 'spec');
-    assert.equal(skills.get('cedarloom-skills-spec').description, 'Write a spec.');
-    assert.equal(skills.get('cedarloom-skills-spec').content, '# Spec body\n');
-    assert.equal(skills.get('cedarloom-skills-spec').autoinvoke, undefined);
-    assert.equal(skills.get('cedarloom-skills-kaizen').autoinvoke, false);
+    assert.equal(skills.get('cedarloom-skills-spec')?.name, 'spec');
+    assert.equal(skills.get('cedarloom-skills-spec')?.description, 'Write a spec.');
+    assert.equal(skills.get('cedarloom-skills-spec')?.content, '# Spec body\n');
+    assert.equal(skills.get('cedarloom-skills-spec')?.autoinvoke, undefined);
+    assert.equal(skills.get('cedarloom-skills-kaizen')?.autoinvoke, false);
 
     // Absent package warns non-fatally and still registers own skills.
-    process.env.CEDARLOOM_SKILLS_DIR = join(pkg, 'missing');
+    process.env['CEDARLOOM_SKILLS_DIR'] = join(pkg, 'missing');
     let stderr = '';
     const origWrite = process.stderr.write.bind(process.stderr);
     process.stderr.write = (chunk) => { stderr += String(chunk); return true; };
@@ -135,7 +138,7 @@ test('opencode shim: registers @cedarloom/skills bundle alongside own skills and
     }
     assert.match(stderr, /@cedarloom\/skills@\S+ is not installed/);
   } finally {
-    if (prevDir === undefined) delete process.env.CEDARLOOM_SKILLS_DIR;
-    else process.env.CEDARLOOM_SKILLS_DIR = prevDir;
+    if (prevDir === undefined) delete process.env['CEDARLOOM_SKILLS_DIR'];
+    else process.env['CEDARLOOM_SKILLS_DIR'] = prevDir;
   }
 });

@@ -16,13 +16,13 @@ function machineConfig(machine = {}) {
   return config;
 }
 // The adapter's answer to an Antigravity hook input for one plugin script (with its hooks.json arguments), with the user config given.
-function answer(script, input, machine = {}, config = machineConfig(machine)) {
+function answer(script: string, input: object, machine: object = {}, config = machineConfig(machine)) {
   const cwd = mkdtempSync(join(tmpdir(), 'agy-project-'));
-  const run = spawnSync(process.execPath, [ADAPTER, ...script.split(' ')], { input: JSON.stringify({ cwd, ...input }), encoding: 'utf8', env: { ...process.env, XDG_CONFIG_HOME: config, CLAUDE_PLUGIN_DATA: join(config, 'data') } });
+  const run = spawnSync(process.execPath, [ADAPTER, ...script.split(' ')], { input: JSON.stringify({ cwd, ...input }), encoding: 'utf8', env: { ...process.env, XDG_CONFIG_HOME: config, CEDARLOOM_STATE_DIR: join(config, 'state') } });
   assert.equal(run.status, 0, run.stderr);
   return JSON.parse(run.stdout);
 }
-const command = (CommandLine) => ({ hookEventName: 'PreToolUse', toolCall: { id: 't1', name: 'run_command', args: { CommandLine } } });
+const command = (CommandLine: string) => ({ hookEventName: 'PreToolUse', toolCall: { id: 't1', name: 'run_command', args: { CommandLine } } });
 
 test('antigravity adapter: a guard refusal becomes a deny with its reason, and a call it passes is allowed, since Antigravity refuses an answer without a decision', () => {
   const refused = answer('hooks/guard/guard.mts', command('gh pr merge 1'));
@@ -33,21 +33,21 @@ test('antigravity adapter: a guard refusal becomes a deny with its reason, and a
 
 test('antigravity adapter: write_file and edit_file of an owner\'s file are refused by their Path, another file is allowed', () => {
   const config = machineConfig();
-  const write = (name, Path) => ({ hookEventName: 'PreToolUse', toolCall: { id: 't4', name, args: { Path } } });
+  const write = (name: string, Path: string) => ({ hookEventName: 'PreToolUse', toolCall: { id: 't4', name, args: { Path } } });
   for (const name of ['write_file', 'edit_file']) assert.equal(answer('hooks/guard/guard.mts', write(name, join(config, 'cedarloom', 'cedarloom.json')), {}, config).decision, 'deny', name);
   assert.deepEqual(answer('hooks/guard/guard.mts', write('write_file', join(config, 'notes.md')), {}, config), { decision: 'allow' });
 });
 
 test('antigravity adapter: write_file and edit_file of a host settings file are judged by the text they give', () => {
   const Path = join('.claude', 'settings.local.json');
-  const write = (name, args) => answer('hooks/guard/guard.mts', { hookEventName: 'PreToolUse', toolCall: { id: 't5', name, args: { Path, ...args } } }).decision;
+  const write = (name: string, args: object) => answer('hooks/guard/guard.mts', { hookEventName: 'PreToolUse', toolCall: { id: 't5', name, args: { Path, ...args } } }).decision;
   assert.equal(write('write_file', { Content: '{ "model": "opus" }' }), 'allow');
   assert.equal(write('write_file', { Content: '{ "disableAllHooks": true }' }), 'deny');
   assert.equal(write('write_file', { Content: '{ "model": "opus" }', Append: true }), 'deny');
   const cwd = mkdtempSync(join(tmpdir(), 'agy-project-'));
   mkdirSync(join(cwd, '.claude'));
   writeFileSync(join(cwd, Path), '{ "model": "opus", "disableAllHooks": false }');
-  const edit = (Target, Replacement) => answer('hooks/guard/guard.mts', { cwd, hookEventName: 'PreToolUse', toolCall: { id: 't6', name: 'edit_file', args: { Path, Target, Replacement } } }).decision;
+  const edit = (Target: string, Replacement: string) => answer('hooks/guard/guard.mts', { cwd, hookEventName: 'PreToolUse', toolCall: { id: 't6', name: 'edit_file', args: { Path, Target, Replacement } } }).decision;
   assert.equal(edit('opus', 'sonnet'), 'allow');
   assert.equal(edit('false', 'true'), 'deny');
 });
@@ -68,7 +68,7 @@ test('antigravity adapter: the question tool is refused while the mode is away a
 
 test('antigravity adapter: --away 2h refuses the question tool in the next session, and --away off allows it again', () => {
   const config = machineConfig();
-  const away = (arg) => spawnSync(process.execPath, [ADAPTER, '--away', arg], { cwd: mkdtempSync(join(tmpdir(), 'agy-project-')), encoding: 'utf8', env: { ...process.env, XDG_CONFIG_HOME: config, CLAUDE_PLUGIN_DATA: join(config, 'data') } });
+  const away = (arg: string) => spawnSync(process.execPath, [ADAPTER, '--away', arg], { cwd: mkdtempSync(join(tmpdir(), 'agy-project-')), encoding: 'utf8', env: { ...process.env, XDG_CONFIG_HOME: config, CEDARLOOM_STATE_DIR: join(config, 'state') } });
   const ask = { hookEventName: 'PreToolUse', toolCall: { id: 't3', name: 'ask_question', args: { questions: [] } } };
   assert.equal(away('2h').status, 0);
   assert.equal(answer('hooks/ask/ask.mts --agent antigravity', ask, {}, config).decision, 'deny');
@@ -78,15 +78,15 @@ test('antigravity adapter: --away 2h refuses the question tool in the next sessi
 
 test('antigravity adapter: with the mode away, --away off changes nothing, so a run nobody watches cannot end the machine-wide away', () => {
   const config = machineConfig({ mode: 'away' });
-  const env = { ...process.env, XDG_CONFIG_HOME: config, CLAUDE_PLUGIN_DATA: join(config, 'data') };
-  const away = (arg) => spawnSync(process.execPath, [ADAPTER, '--away', arg], { cwd: mkdtempSync(join(tmpdir(), 'agy-project-')), encoding: 'utf8', env });
+  const env = { ...process.env, XDG_CONFIG_HOME: config, CEDARLOOM_STATE_DIR: join(config, 'state') };
+  const away = (arg: string) => spawnSync(process.execPath, [ADAPTER, '--away', arg], { cwd: mkdtempSync(join(tmpdir(), 'agy-project-')), encoding: 'utf8', env });
   assert.equal(away('2h').status, 0);
   assert.match(away('off').stdout, /changed nothing/);
-  assert.equal(existsSync(join(config, 'data', 'ask', 'all.json')), true);
+  assert.equal(existsSync(join(config, 'state', 'away', 'all.json')), true);
 });
 
 // The adapter's exit code and stdout for a raw input, with an empty user config, started where Antigravity starts it.
-function raw(script, input) {
+function raw(script: string, input: string) {
   const run = spawnSync(process.execPath, [ADAPTER, script], { cwd: fileURLToPath(new URL('..', import.meta.url)), input, encoding: 'utf8', env: { ...process.env, XDG_CONFIG_HOME: mkdtempSync(join(tmpdir(), 'agy-config-')) } });
   return { status: run.status, out: run.stdout ? JSON.parse(run.stdout) : null };
 }

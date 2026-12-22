@@ -20,33 +20,36 @@ const QUESTION = {
   tool_input: { questions: [{ question: 'Which color should be written to color.txt?', header: 'Color', options: [{ label: 'Red', description: 'Write red' }, { label: 'Blue', description: 'Write blue' }], multiSelect: false }] },
   tool_use_id: 'toolu_01',
 };
-const typed = (args) => ({ ...BASE, permission_mode: 'acceptEdits', prompt_id: '708efaa2-3c69-4830-9c29-0b03a091a6cb', hook_event_name: 'UserPromptExpansion', expansion_type: 'slash_command', command_name: 'cedarloom:away', command_args: args, command_source: 'plugin', prompt: `/cedarloom:away ${args}` });
-const start = (source) => ({ ...BASE, hook_event_name: 'SessionStart', source });
+const typed = (args: string) => ({ ...BASE, permission_mode: 'acceptEdits', prompt_id: '708efaa2-3c69-4830-9c29-0b03a091a6cb', hook_event_name: 'UserPromptExpansion', expansion_type: 'slash_command', command_name: 'cedarloom:away', command_args: args, command_source: 'plugin', prompt: `/cedarloom:away ${args}` });
+const start = (source: string) => ({ ...BASE, hook_event_name: 'SessionStart', source });
 const off = typed('off');
 const prompt = { ...BASE, permission_mode: 'default', prompt_id: '708efaa2-3c69-4830-9c29-0b03a091a6cb', hook_event_name: 'UserPromptSubmit', prompt: 'hi' };
 
 // Every run carries one CLAUDE_PID, as the hooks of one Claude Code process do, the terminal's entrypoint and no user config
 // unless a test names one.
 const ENV = { ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !['CLAUDE_CODE_ENTRYPOINT', 'ORCA_STRUCTURED_SESSION', 'ORCA_TERMINAL_HANDLE'].includes(key))), CLAUDE_CODE_ENTRYPOINT: 'cli' };
-const cleanEnv = (data, env = {}) => Object.fromEntries(Object.entries({ ...ENV, CLAUDE_PLUGIN_DATA: data, CLAUDE_PID: '4242', ...env }).filter(([, v]) => v !== undefined));
-const spawn = (data, input, env = {}) => spawnSync(process.execPath, [HOOK], { input: JSON.stringify(input), env: cleanEnv(data, env), encoding: 'utf8' });
-const run = async (data, input, env = {}) => {
+// Its CedarLoom state folder is one of the test's own, beside the plugin's data folder.
+const stateDir = (data: string) => join(data, 'state');
+const cleanEnv = (data: string | undefined, env: NodeJS.ProcessEnv = {}) => Object.fromEntries(Object.entries({ ...ENV, CLAUDE_PLUGIN_DATA: data, CEDARLOOM_STATE_DIR: stateDir(data ?? scratch()), CLAUDE_PID: '4242', ...env }).filter(([, v]) => v !== undefined));
+const spawn = (data: string | undefined, input: object, env: NodeJS.ProcessEnv = {}) => spawnSync(process.execPath, [HOOK], { input: JSON.stringify(input), env: cleanEnv(data, env), encoding: 'utf8' });
+const run = async (data: string | undefined, input: object, env: NodeJS.ProcessEnv = {}) => {
   const r = await runAsk(JSON.stringify(input), { env: cleanEnv(data, env) });
   assert.equal(r.status, 0, r.stderr);
   return r.stdout === '' ? null : JSON.parse(r.stdout).hookSpecificOutput;
 };
 // A user config with these settings, as XDG_CONFIG_HOME for the hook.
-const config = (settings) => {
+const config = (settings: object) => {
   const home = mkdtempSync(join(tmpdir(), 'ask-config-'));
   mkdirSync(join(home, 'cedarloom'));
   writeFileSync(join(home, 'cedarloom', 'cedarloom.json'), JSON.stringify(settings));
   return { XDG_CONFIG_HOME: home };
 };
-const mode = (value) => config({ mode: value });
-const decision = async (data, fields = {}, env = {}) => (await run(data, { ...QUESTION, ...fields }, env))?.permissionDecision ?? 'none';
-const file = (data) => join(data, 'ask', '4242.json');
+const mode = (value: string) => config({ mode: value });
+const decision = async (data: string | undefined, fields: object = {}, env: NodeJS.ProcessEnv = {}): Promise<string> => (await run(data, { ...QUESTION, ...fields }, env))?.permissionDecision ?? 'none';
+const file = (data: string) => join(data, 'ask', '4242.json');
 // The machine-wide window that the away command writes.
-const machine = (data) => join(data, 'ask', 'all.json');
+const machineDir = (data: string) => join(stateDir(data), 'away');
+const machine = (data: string) => join(machineDir(data), 'all.json');
 const scratch = () => mkdtempSync(join(tmpdir(), 'ask-'));
 
 test('ask hook orca worker: refused, and its off leaves the away; the owner chat keeps the question tool', async () => {
@@ -84,13 +87,13 @@ test('ask hook: /cedarloom:away refuses the question tool in every process, also
 });
 
 test('ask hook: each span form goes away until its end', async () => {
-  for (const [args, minutes] of [['30', 30], ['30m', 30], ['2h', 120]]) {
+  for (const [args, minutes] of [['30', 30], ['30m', 30], ['2h', 120]] as const) {
     const data = scratch();
     const before = Date.now();
     await run(data, typed(args));
     assert.equal(await decision(data), 'deny', args);
     const end = awayEnd(machine(data), before);
-    assert.ok(end >= before + minutes * 60_000 && end <= Date.now() + minutes * 60_000, args);
+    assert.ok(end !== null && end >= before + minutes * 60_000 && end <= Date.now() + minutes * 60_000, args);
   }
   const data = scratch();
   assert.match(((await run(data, typed('until 07:30')))).additionalContext, /^Away until (\d{4}-\d\d-\d\d )?07:30:/);
@@ -198,6 +201,7 @@ test('ask hook: with the feature away off, nothing is refused and no state is ke
   assert.equal(await run(data, typed(''), off), null);
   assert.equal(await decision(data, {}, off), 'none');
   assert.equal(existsSync(join(data, 'ask')), false);
+  assert.equal(existsSync(stateDir(data)), false);
 });
 
 test('ask hook: state it cannot read is away until off', async () => {
@@ -207,6 +211,7 @@ test('ask hook: state it cannot read is away until off', async () => {
     writeFileSync(file(data), content);
     assert.equal(await decision(data), 'deny', content);
     // The machine-wide window too, in every process, though a missing one is here.
+    mkdirSync(machineDir(data), { recursive: true });
     writeFileSync(machine(data), content);
     assert.equal(await decision(data, {}, { CLAUDE_PID: '4343' }), 'deny', content);
   }
@@ -231,7 +236,7 @@ test('ask hook: a span that ends before the current away changes nothing; a late
   const sooner = scratch();
   await run(sooner, typed('30'));
   await run(sooner, typed('2h'));
-  assert.ok(awayEnd(machine(sooner), Date.now()) > Date.now() + 90 * 60_000);
+  assert.ok(Number(awayEnd(machine(sooner), Date.now())) > Date.now() + 90 * 60_000);
 });
 
 test('ask hook: a folder in the ask folder does not stop the start, which exits 0', async () => {
@@ -271,14 +276,14 @@ test('ask hook: input it cannot read exits 2, which blocks the question tool', a
 });
 
 test('ask hook: where the input shows an unattended session, off changes nothing and stays away, and the question tool is refused', async () => {
-  const unattended = [
+  const unattended: [object, NodeJS.ProcessEnv, RegExp][] = [
     [{ permission_mode: 'dontAsk' }, {}, /dontAsk/],
     [{ permission_mode: undefined }, {}, /no permission mode/],
     // A mode the hook does not know, a later one too, refuses.
     [{ permission_mode: 'bogus' }, {}, /no permission mode/],
     [{ permission_mode: 'dontask' }, {}, /no permission mode/],
     // claude -p, the Python and TypeScript Agent SDKs, and a value an SDK may set later.
-    ...['sdk-cli', 'SDK-CLI', 'sdk-py', 'sdk-ts', 'sdk-x'].map((entrypoint) => [{ permission_mode: 'default' }, { CLAUDE_CODE_ENTRYPOINT: entrypoint }, /CLAUDE_CODE_ENTRYPOINT starts with sdk-/]),
+    ...['sdk-cli', 'SDK-CLI', 'sdk-py', 'sdk-ts', 'sdk-x'].map((entrypoint): [object, NodeJS.ProcessEnv, RegExp] => [{ permission_mode: 'default' }, { CLAUDE_CODE_ENTRYPOINT: entrypoint }, /CLAUDE_CODE_ENTRYPOINT starts with sdk-/]),
     [{ permission_mode: 'default' }, { CLAUDE_CODE_ENTRYPOINT: undefined }, /CLAUDE_CODE_ENTRYPOINT is unset/],
   ];
   for (const [fields, env, why] of unattended) {
@@ -306,7 +311,7 @@ test('ask hook: off typed under an agent that starts its own sessions, as a chat
 
 test('ask hook: on Codex a prompt that starts with $cedarloom:away sets the state, and each other prompt carries the away line while away', async () => {
   const data = scratch();
-  const codex = async (text, argv = ['--agent', 'codex'], fields = {}) => {
+  const codex = async (text: string, argv = ['--agent', 'codex'], fields = {}) => {
     const r = await runAsk(JSON.stringify({ ...prompt, prompt: text, ...fields }), { argv, env: cleanEnv(data) });
     assert.equal(r.status, 0, r.stderr);
     return r.stdout === '' ? null : JSON.parse(r.stdout).hookSpecificOutput;
@@ -326,8 +331,8 @@ test('ask hook: on Codex a prompt that starts with $cedarloom:away sets the stat
 });
 
 test('ask hook: on another agent the start line follows the mode and the machine-wide away, with no file per process and no entrypoint', async () => {
-  const agent = (data, env) => {
-    const r = spawnSync(process.execPath, [HOOK, '--agent', 'codex'], { input: JSON.stringify(start('startup')), env: { ...ENV, CLAUDE_CODE_ENTRYPOINT: '', CLAUDE_PLUGIN_DATA: data, CLAUDE_PID: '4242', ...env }, encoding: 'utf8' });
+  const agent = (data: string, env: NodeJS.ProcessEnv) => {
+    const r = spawnSync(process.execPath, [HOOK, '--agent', 'codex'], { input: JSON.stringify(start('startup')), env: cleanEnv(data, { CLAUDE_CODE_ENTRYPOINT: '', ...env }), encoding: 'utf8' });
     assert.equal(r.status, 0, r.stderr);
     return r.stdout === '' ? null : JSON.parse(r.stdout).hookSpecificOutput.additionalContext;
   };
