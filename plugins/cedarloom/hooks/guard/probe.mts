@@ -20,7 +20,7 @@ export function guardProblem(folder = OWN, args: string[] = []): string | null {
   if (!node) return 'node is not on the PATH';
   const state = mkdtempSync(join(tmpdir(), 'cedarloom-guard-'));
   try {
-    const out = spawnSync(node, [join(folder, 'hooks', 'guard', 'guard.mts'), ...args],{ cwd: state, env: { ...process.env, XDG_STATE_HOME: state, CLAUDE_PLUGIN_DATA: state }, input: input(state), encoding: 'utf8', timeout: 30_000, killSignal: 'SIGKILL' });
+    const out = spawnSync(node, [join(folder, 'hooks', 'guard', 'guard.mts'), ...args],{ cwd: state, env: { ...process.env, XDG_STATE_HOME: state, CEDARLOOM_STATE_DIR: '', CLAUDE_PLUGIN_DATA: state }, input: input(state), encoding: 'utf8', timeout: 30_000, killSignal: 'SIGKILL' });
     if (out.error) return `node did not run it: ${out.error.message}`;
     const lines = out.stderr.split('\n').filter(Boolean);
     if (out.status !== 0) return `it exited with ${out.status ?? out.signal}: ${lines.find((l) => /^\w*Error\b/.test(l)) ?? lines[0] ?? 'no error printed'}`;

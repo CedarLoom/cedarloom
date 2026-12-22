@@ -1376,10 +1376,23 @@ test('guard: a session writes neither the user config nor overrides.json, by she
     'tee ~/.local/state/cedarloom/watcher/overrides.json < overrides.json',
     `jq '.needsHuman="critical"' "\${XDG_CONFIG_HOME:-$HOME/.config}/cedarloom/cedarloom.json" > c && mv c "\${XDG_CONFIG_HOME:-$HOME/.config}/cedarloom/cedarloom.json"`,
     `printf '{}' > "$XDG_STATE_HOME/cedarloom/watcher/overrides.json"`,
+    `printf '{}' > "$CEDARLOOM_STATE_DIR/watcher/overrides.json"`,
+    `printf '{}' > "$CEDARLOOM_STATE_DIR"/watcher/overrides.json`,
+    `printf '{}' > "$CEDARLOOM_STATE_DIR//watcher/overrides.json"`,
+    `printf '{}' > "$CEDARLOOM_STATE_DIR/./watcher/overrides.json"`,
+    `printf '{}' > "$XDG_STATE_HOME/cedarloom//watcher/./overrides.json"`,
+    `printf '{}' > "\${CEDARLOOM_STATE_DIR:-/x}/watcher/overrides.json"`,
+    `cp -r e "$CEDARLOOM_STATE_DIR/./extensions/x"`,
+    `cp x "$CEDARLOOM_STATE_DIR/compile-cache/a"`,
+    `cp x "\${CEDARLOOM_STATE_DIR:-/x}//compile-cache/a"`,
+    `cp x "$XDG_STATE_HOME/cedarloom/./compile-cache/a"`,
     `cd ~/.config && jq '.x=1' cedarloom/cedarloom.json > c && mv c cedarloom/cedarloom.json`,
     `node -e "require('fs').writeFileSync(require('os').homedir() + '/.config/cedarloom/cedarloom.json', '{}')"`,
     `npx json -I -f ~/.config/cedarloom/cedarloom.json -e "this.merge=true"`,
   ]) assert.match(await guardCommand(command, env) ?? '', /refused a write of a file only the owner writes/, command);
+  // Where CEDARLOOM_STATE_DIR names the state folder, the overrides file below it is the owner's.
+  const kept = join(home, 'kept');
+  assert.match(await guardCommand(`printf '{}' > ${kept}/watcher/overrides.json`, { ...env, CEDARLOOM_STATE_DIR: kept }) ?? '', /refused a write of a file only the owner writes/);
   const inFolder = (command, cwd) => decideHook(JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', cwd, tool_input: { command } }), { env });
   assert.match(await inFolder(`sed -i '' s/always/critical/ cedarloom.json`, folder) ?? '', /refused a write of a file only the owner writes/);
   assert.equal(await inFolder(`sed -i '' s/a/b/ cedarloom.json`, home), null);

@@ -1068,8 +1068,9 @@ type Session = Awaited<ReturnType<typeof work>>;
 // run's end instead, and an owner gate is approved. The run's end leaves its final commit checked out in clone. rounds: the fix steps
 // it started.
 async function flowWork(c: Configuration, risk: Risk, prompt: string, clone: string, dir: string, config: ReturnType<typeof resolveConfig>, cap: number, timeoutMs: number, session: (w: Worker, prompt: string, cwd: string, cap: number, timeoutMs: number) => Promise<Session>, interrupted: () => boolean): Promise<Session & { rounds: number; halted?: string; reviewModels: string[] }> {
-  const previous = process.env['XDG_STATE_HOME'];
+  const previous = process.env['XDG_STATE_HOME'], previousDir = process.env['CEDARLOOM_STATE_DIR'];
   process.env['XDG_STATE_HOME'] = join(dir, 'state');
+  delete process.env['CEDARLOOM_STATE_DIR'];
   const out: Session & { rounds: number; halted?: string; reviewModels: string[] } = { tokens: usageOf({}), account: null, capped: false, timedOut: false, error: null, halt: false, calls: '', transcript: '', models: [], reviewModels: [], rounds: 0 };
   const deadline = Date.now() + timeoutMs;
   let head: string | null = null;
@@ -1121,6 +1122,7 @@ async function flowWork(c: Configuration, risk: Risk, prompt: string, clone: str
     return out;
   } finally {
     if (previous === undefined) delete process.env['XDG_STATE_HOME']; else process.env['XDG_STATE_HOME'] = previous;
+    if (previousDir !== undefined) process.env['CEDARLOOM_STATE_DIR'] = previousDir;
   }
 }
 
