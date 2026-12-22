@@ -13,7 +13,7 @@ const SCRIPT = fileURLToPath(new URL('../src/mishap.mts', import.meta.url));
 test('mishap add: a new cause writes its file, the same slug again appends a Seen line instead of a second file', () => {
   const root = mkdtempSync(join(tmpdir(), 'mishap-'));
   const env = { ...process.env, XDG_STATE_HOME: join(root, 'state'), XDG_CONFIG_HOME: join(root, 'config') };
-  const add = (who, cost) => {
+  const add = (who: string, cost: string) => {
     const r = spawnSync(process.execPath, [SCRIPT, 'add', '--slug', 'guard-refuses-heredoc', '--kind', 'rule blocked work', '--cost', cost, '--who', who, '--text', 'The guard refused a heredoc.'], { cwd: root, env, encoding: 'utf8' });
     assert.equal(r.status, 0, r.stderr);
   };
@@ -45,8 +45,8 @@ test('mishap places: a cause seen twice in a repository and once machine-wide li
   const clone = join(root, 'clone');
   mkdirSync(join(clone, 'src'), { recursive: true });
   initRepo(clone)('remote', 'add', 'origin', 'git@github.com:acme/widget.git');
-  const run = (cwd, ...args) => spawnSync(process.execPath, [SCRIPT, ...args], { cwd, env, encoding: 'utf8' });
-  const add = (cwd, ...extra) => {
+  const run = (cwd: string, ...args: string[]) => spawnSync(process.execPath, [SCRIPT, ...args], { cwd, env, encoding: 'utf8' });
+  const add = (cwd: string, ...extra: string[]) => {
     const r = run(cwd, 'add', '--slug', 'flaky-test', '--kind', 'failure', '--cost', '1 retry', '--who', 'builder', '--text', 'A test failed.', ...extra);
     assert.equal(r.status, 0, r.stderr);
   };
@@ -71,8 +71,8 @@ function listJson() {
   mkdirSync(folder, { recursive: true });
   // Each date once, so the expected values match the fixture even across UTC midnight.
   const dates = Object.fromEntries([67, 60, 50, 40, 3].map((n) => [n, new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10)]));
-  const ago = (days) => dates[days];
-  const seen = (days) => days.map((d) => `- ${ago(d)} SECRET-WHO: SECRET-COST`).join('\n');
+  const ago = (days: number) => dates[days];
+  const seen = (days: number[]) => days.map((d) => `- ${ago(d)} SECRET-WHO: SECRET-COST`).join('\n');
   writeFileSync(join(folder, 'guard-refuses-heredoc.md'), `# Guard refuses heredoc\n\n- When: ${ago(67)}\n- Who: SECRET-WHO\n- Kind: rule blocked work\n- Cost: SECRET-COST\n- Status: accepted ${ago(40)}\n\nSECRET-TEXT\n\n## Seen\n${seen([67, 60, 50, 40])}\n`);
   writeFileSync(join(folder, 'flaky-test.md'), `# Flaky test\n\n- When: ${ago(3)}\n- Who: SECRET-WHO\n- Kind: failure\n- Cost: SECRET-COST\n- Status: new\n\nSECRET-TEXT\n\n## Seen\n${seen([3])}\n`);
   const r = spawnSync(process.execPath, [SCRIPT, 'list', '--json'], { env: { ...process.env, XDG_STATE_HOME: join(root, 'state'), XDG_CONFIG_HOME: join(root, 'config') }, encoding: 'utf8' });
@@ -95,7 +95,7 @@ test('mishap list --json: the output holds only allowlisted keys and never the t
   const { stdout } = listJson();
   assert.doesNotMatch(stdout, /SECRET/);
   const allowed = ['schema_version', 'causes', 'slug', 'kind', 'status', 'status_date', 'seen', 'places', 'date', 'repo', 'seen_per_week_before', 'seen_per_week_after'];
-  const keys = (value) => (Array.isArray(value) ? value.flatMap(keys) : value && typeof value === 'object' ? Object.entries(value).flatMap(([k, v]) => [k, ...keys(v)]) : []);
+  const keys = (value: unknown): string[] => (Array.isArray(value) ? value.flatMap(keys) : value && typeof value === 'object' ? Object.entries(value).flatMap(([k, v]) => [k, ...keys(v)]) : []);
   assert.deepEqual([...new Set(keys(JSON.parse(stdout)))].filter((k) => !allowed.includes(k)), []);
 });
 
@@ -103,11 +103,11 @@ test('mishap top and status: top ranks by Seen and filters by status; status rew
   const root = mkdtempSync(join(tmpdir(), 'mishap-'));
   const folder = join(root, 'state', 'cedarloom', 'mishaps');
   mkdirSync(folder, { recursive: true });
-  const cause = (status, seen) => `# A cause\n\n- Kind: failure\n- Status: ${status}\n\nText.\n\n## Seen\n${Array.from({ length: seen }, (_, i) => `- 2026-11-0${i + 1} builder: 1 retry\n`).join('')}`;
+  const cause = (status: string, seen: number) => `# A cause\n\n- Kind: failure\n- Status: ${status}\n\nText.\n\n## Seen\n${Array.from({ length: seen }, (_, i) => `- 2026-11-0${i + 1} builder: 1 retry\n`).join('')}`;
   const files = { 'flaky-test': cause('new', 3), 'slow-ci': cause('accepted 2026-11-01', 5), 'stale-docs': cause('proposed 2026-11-02', 2), 'lost-branch': cause('new', 1) };
   for (const [slug, text] of Object.entries(files)) writeFileSync(join(folder, `${slug}.md`), text);
-  const run = (...args) => spawnSync(process.execPath, [SCRIPT, ...args], { env: { ...process.env, XDG_STATE_HOME: join(root, 'state'), XDG_CONFIG_HOME: join(root, 'config') }, encoding: 'utf8' });
-  const out = (...args) => {
+  const run = (...args: string[]) => spawnSync(process.execPath, [SCRIPT, ...args], { env: { ...process.env, XDG_STATE_HOME: join(root, 'state'), XDG_CONFIG_HOME: join(root, 'config') }, encoding: 'utf8' });
+  const out = (...args: string[]) => {
     const r = run(...args);
     assert.equal(r.status, 0, r.stderr);
     return r.stdout;
@@ -136,7 +136,7 @@ test('mishap lock: add and status wait while the cause file is locked, then both
   const before = '# Flaky test\n\n- Kind: failure\n- Status: new\n\nText.\n\n## Seen\n- 2026-11-01 builder: 1 retry\n';
   writeFileSync(file, before);
   const env = { ...process.env, XDG_STATE_HOME: join(root, 'state'), XDG_CONFIG_HOME: join(root, 'config') };
-  const run = (...args) => new Promise((done) => {
+  const run = (...args: string[]) => new Promise<{ status: number | null; stderr: string }>((done) => {
     const child = spawn(process.execPath, [SCRIPT, ...args], { cwd: root, env, stdio: ['ignore', 'ignore', 'pipe'] });
     let stderr = '';
     child.stderr.on('data', (d) => { stderr += d; });
@@ -167,7 +167,7 @@ test('mishap detect: the detectors record three failed ends in a row of one agen
   const env = { ...process.env, XDG_STATE_HOME: join(root, 'state'), XDG_CONFIG_HOME: join(root, 'config') };
   const watcher = join(root, 'state', 'cedarloom', 'watcher');
   mkdirSync(watcher, { recursive: true });
-  const end = (at, agent, model, outcome, issue) => JSON.stringify({ event: 'ended', at, repo: 'o/r', issue, pr: null, agent, model, outcome });
+  const end = (at: string, agent: string, model: string, outcome: string | null, issue: number) => JSON.stringify({ event: 'ended', at, repo: 'o/r', issue, pr: null, agent, model, outcome });
   // gemini fails three times in a row; claude's row of failures breaks at a done end.
   writeFileSync(join(watcher, 'tasks.jsonl'), [
     end('2026-11-01T01:00:00.000Z', 'gemini', 'g-pro', 'failed', 1),
@@ -189,7 +189,7 @@ test('mishap detect: the detectors record three failed ends in a row of one agen
     '2026-11-06T09:30:00.000Z info o/r#9: held: a reason nobody knows',
     '2026-11-09T10:00:00.000Z info o/r#3: follow-up 1 started: CI red: test (ubuntu, 22)',
   ].join('\n') + '\n');
-  const run = (...args) => {
+  const run = (...args: string[]) => {
     const r = spawnSync(process.execPath, [SCRIPT, ...args], { env, encoding: 'utf8' });
     assert.equal(r.status, 0, r.stderr);
     return r.stdout;
@@ -201,7 +201,7 @@ test('mishap detect: the detectors record three failed ends in a row of one agen
   rmSync(join(watcher, 'mishaps-detected'));
   run('detect');
   // The health checks of this machine are no part of what the fixture state says.
-  assert.deepEqual(JSON.parse(run('list', '--json')).causes.filter((c) => !c.slug.startsWith('health-')), [
+  assert.deepEqual(JSON.parse(run('list', '--json')).causes.filter((c: { slug: string }) => !c.slug.startsWith('health-')), [
     { slug: 'ci-job-red-on-three-pull-requests', kind: 'failure', status: 'new', status_date: null, seen: ['2026-11-09'], places: [{ date: '2026-11-09', repo: null }] },
     { slug: 'start-held-for-reason-other', kind: 'rule blocked work', status: 'new', status_date: null, seen: ['2026-11-06'], places: [{ date: '2026-11-06', repo: null }] },
     { slug: 'worker-ends-failed', kind: 'failure', status: 'new', status_date: null, seen: ['2026-11-02'], places: [{ date: '2026-11-02', repo: null }] },
@@ -212,7 +212,7 @@ test('health mishap once: a failing health check records one mishap a day howeve
   const root = mkdtempSync(join(tmpdir(), 'mishap-'));
   const env = { ...process.env, XDG_STATE_HOME: join(root, 'state'), XDG_CONFIG_HOME: join(root, 'config') };
   mkdirSync(join(root, 'state', 'cedarloom', 'watcher'), { recursive: true });
-  const run = (...args) => {
+  const run = (...args: string[]) => {
     const r = spawnSync(process.execPath, [SCRIPT, ...args], { env, encoding: 'utf8' });
     assert.equal(r.status, 0, r.stderr);
     return r.stdout;
@@ -224,7 +224,7 @@ test('health mishap once: a failing health check records one mishap a day howeve
   // The mark of the first run would hide none of it: a run without the mark reads every check again.
   rmSync(join(root, 'state', 'cedarloom', 'watcher', 'mishaps-detected'));
   run('detect');
-  const cause = JSON.parse(run('list', '--json')).causes.find((c) => c.slug === 'health-watcher-alive');
+  const cause = JSON.parse(run('list', '--json')).causes.find((c: { slug: string }) => c.slug === 'health-watcher-alive');
   // One line per day: two days only if the runs crossed UTC midnight.
   assert.deepEqual([cause.kind, cause.status, cause.seen], ['failure', 'new', [...new Set([first, day()])]]);
 });

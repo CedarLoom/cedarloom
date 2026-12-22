@@ -9,9 +9,9 @@ import { fileURLToPath } from 'node:url';
 const SCRIPT = fileURLToPath(new URL('../src/report.mts', import.meta.url));
 const FIXTURES = fileURLToPath(new URL('fixtures', import.meta.url));
 // tasks.jsonl lines: a pull request of repo merged or closed at at, and a worker without one that ended at at.
-const closed = (repo, pr, at, state = 'merged') => ({ event: 'closed', at, repo, issue: null, pr, state, pushed: at, opened: at, ci: [], reviews: [], questions: 0, owner: [] });
-const failed = (repo, issue, at) => ({ event: 'ended', at, repo, issue, pr: null, job: `j${issue}`, kind: 'build', start: at, outcome: 'failed', sessionProvider: 'plain', agent: 'claude', tokens: 'unreadable' });
-const lines = (events) => events.map((e) => `${JSON.stringify(e)}\n`).join('');
+const closed = (repo: string, pr: number, at: string, state = 'merged') => ({ event: 'closed', at, repo, issue: null, pr, state, pushed: at, opened: at, ci: [], reviews: [], questions: 0, owner: [] });
+const failed = (repo: string, issue: number, at: string) => ({ event: 'ended', at, repo, issue, pr: null, job: `j${issue}`, kind: 'build', start: at, outcome: 'failed', sessionProvider: 'plain', agent: 'claude', tokens: 'unreadable' });
+const lines = (events: object[]) => events.map((e) => `${JSON.stringify(e)}\n`).join('');
 
 test('report: the data holds the scan and mishap data but none of the prompt text, paths or cause text in their sources', () => {
   const root = mkdtempSync(join(tmpdir(), 'report-'));
@@ -78,8 +78,8 @@ test('report: prints the scan, mishaps, tasks and held starts', () => {
   const data = JSON.parse(r.stdout);
   assert.deepEqual(Object.keys(data), ['scan', 'mishaps', 'tasks', 'held']);
   assert.equal(data.scan.since, null);
-  assert.ok(data.scan.usage.some((row) => row.project === '-home-dev-alpha'), r.stdout);
-  assert.deepEqual(data.tasks.map(({ day, outcome, repo, issue }) => ({ day, outcome, repo, issue })), [{ day: '2026-11-01', outcome: 'failed', repo: 'acme/widget', issue: 8 }]);
+  assert.ok(data.scan.usage.some((row: { project: string }) => row.project === '-home-dev-alpha'), r.stdout);
+  assert.deepEqual(data.tasks.map(({ day, outcome, repo, issue }: Record<string, unknown>) => ({ day, outcome, repo, issue })), [{ day: '2026-11-01', outcome: 'failed', repo: 'acme/widget', issue: 8 }]);
   assert.deepEqual(data.held, []);
 });
 
@@ -99,8 +99,8 @@ const path = process.argv[3];
 if (path === 'repos/acme/widget/issues/5/events') process.stdout.write([['labeled', 'bug', '2026-11-01T20:00:00Z'], ['labeled', 'CL:Ready-For-Agent', '2026-11-01T21:00:00Z'], ['labeled', 'cl:ready-for-agent', '2026-11-01T22:00:00Z'], ['labeled', 'cl:ready-for-agent', '2026-11-03T08:00:00Z']].map(([event, label, at]) => JSON.stringify({ event, label, actor: 'o', at }) + '\\n').join(''));
 else { process.stderr.write('HTTP 404: Not Found'); process.exit(1); }
 `, { mode: 0o755 });
-  const tokens = (agent, model, account, input) => ({ agent, model, account, input_tokens: input, output_tokens: 10, cache_creation_input_tokens: 5, cache_read_input_tokens: 1000 });
-  const job = (repo, issue, pr, at, spent) => ({ event: 'ended', at, repo, issue, pr, job: `j${issue}`, kind: 'build', start: '2026-11-02T08:00:00.000Z', outcome: null, sessionProvider: 'plain', agent: 'claude', tokens: spent });
+  const tokens = (agent: string, model: string, account: string | null, input: number) => ({ agent, model, account, input_tokens: input, output_tokens: 10, cache_creation_input_tokens: 5, cache_read_input_tokens: 1000 });
+  const job = (repo: string, issue: number, pr: number | null, at: string, spent: unknown) => ({ event: 'ended', at, repo, issue, pr, job: `j${issue}`, kind: 'build', start: '2026-11-02T08:00:00.000Z', outcome: null, sessionProvider: 'plain', agent: 'claude', tokens: spent });
   writeFileSync(join(watcher, 'tasks.jsonl'), lines([
     job('acme/widget', 5, 7, '2026-11-02T09:00:00.000Z', [tokens('claude', 'opus', 'a1', 100), tokens('claude', 'opus', 'b2', 200), tokens('codex', 'gpt-5', null, 50)]),
     { ...closed('acme/widget', 7, '2026-11-02T10:00:00.000Z'), issue: 5 },
@@ -126,7 +126,7 @@ else { process.stderr.write('HTTP 404: Not Found'); process.exit(1); }
     '2026-11-03T09:10:00.000Z info acme/tool#6: not picked: blocked by #4',
     'not a log line',
   ].join('\n'));
-  const env = { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, CLAUDE_CONFIG_DIR: FIXTURES, CODEX_HOME: join(FIXTURES, 'codex'), HOME: root, XDG_STATE_HOME: join(root, 'state'), XDG_CONFIG_HOME: join(root, 'config') };
+  const env = { ...process.env, PATH: `${bin}${delimiter}${process.env['PATH']}`, CLAUDE_CONFIG_DIR: FIXTURES, CODEX_HOME: join(FIXTURES, 'codex'), HOME: root, XDG_STATE_HOME: join(root, 'state'), XDG_CONFIG_HOME: join(root, 'config') };
   const r = spawnSync(process.execPath, [SCRIPT, '--since', 'all'], { env, encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
   return { bin, env, data: JSON.parse(r.stdout) };
@@ -135,7 +135,7 @@ else { process.stderr.write('HTTP 404: Not Found'); process.exit(1); }
 test('report: a merged issue gets its hours from the ready label, its tokens per agent and model, and the log its held starts per reason', () => {
   const { data } = throughput();
   // The last ready label before the merge at 10:00, in any case: 12 hours; cache reads and accounts left out of the tokens.
-  assert.deepEqual(data.tasks.map(({ repo, lead, tokens }) => ({ repo, lead, tokens })), [
+  assert.deepEqual(data.tasks.map(({ repo, lead, tokens }: Record<string, unknown>) => ({ repo, lead, tokens })), [
     { repo: 'acme/widget', lead: 12, tokens: [{ agent: 'claude', model: 'opus', tokens: 330 }, { agent: 'codex', model: 'gpt-5', tokens: 65 }] },
     { repo: 'acme/tool', lead: null, tokens: null },
   ]);
@@ -147,19 +147,19 @@ test('report: a ready label time read once is not read from GitHub again, and an
   writeFileSync(join(bin, 'gh'), `#!${process.execPath}\nprocess.stderr.write('HTTP 503: Service Unavailable'); process.exit(1);\n`, { mode: 0o755 });
   const r = spawnSync(process.execPath, [SCRIPT, '--since', 'all'], { env, encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
-  assert.deepEqual(JSON.parse(r.stdout).tasks.map(({ repo, lead }) => ({ repo, lead })), [{ repo: 'acme/widget', lead: 12 }, { repo: 'acme/tool', lead: null }]);
+  assert.deepEqual(JSON.parse(r.stdout).tasks.map(({ repo, lead }: Record<string, unknown>) => ({ repo, lead })), [{ repo: 'acme/widget', lead: 12 }, { repo: 'acme/tool', lead: null }]);
   assert.match(r.stderr, /the ready label of 1 merged issues not read, .*acme\/tool#6: HTTP 503/);
 });
 
 test('context report: with monitor.context off the scan data holds no context list; on, it holds the startup, cache rewrite and tool result lists', () => {
   const root = mkdtempSync(join(tmpdir(), 'report-context-'));
-  const config = (context) => {
+  const config = (context: boolean) => {
     const home = mkdtempSync(join(root, 'config-'));
     mkdirSync(join(home, 'cedarloom'));
     writeFileSync(join(home, 'cedarloom', 'cedarloom.json'), JSON.stringify({ monitor: { context } }));
     return home;
   };
-  const env = (home) => ({ ...process.env, CLAUDE_CONFIG_DIR: FIXTURES, CODEX_HOME: join(FIXTURES, 'codex'), HOME: root, XDG_STATE_HOME: join(root, 'state'), XDG_CONFIG_HOME: home });
+  const env = (home: string) => ({ ...process.env, CLAUDE_CONFIG_DIR: FIXTURES, CODEX_HOME: join(FIXTURES, 'codex'), HOME: root, XDG_STATE_HOME: join(root, 'state'), XDG_CONFIG_HOME: home });
   const off = spawnSync(process.execPath, [SCRIPT, '--since', 'all'], { env: env(config(false)), encoding: 'utf8' });
   assert.equal(off.status, 0, off.stderr);
   assert.deepEqual(Object.keys(JSON.parse(off.stdout).scan).filter((k) => ['startup', 'cache_rewrites', 'tool_results'].includes(k)), []);

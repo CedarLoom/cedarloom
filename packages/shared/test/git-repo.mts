@@ -4,12 +4,12 @@ import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 // git from a system folder, so the PATH search does not decide which program runs.
-const GIT = ['/usr/bin/git', '/usr/local/bin/git', '/opt/homebrew/bin/git'].find((p) => existsSync(p));
+const GIT = ['/usr/bin/git', '/usr/local/bin/git', '/opt/homebrew/bin/git'].find((p) => existsSync(p)) ?? '';
 
 // Makes dir a git repository on main with one commit (README.md) and returns a git runner in it.
-export function initRepo(dir) {
+export function initRepo(dir: string) {
   if (!GIT) throw new Error('git is not in /usr/bin, /usr/local/bin or /opt/homebrew/bin');
-  const git = (...a) => execFileSync(GIT, ['-C', dir, ...a], { stdio: 'pipe' });
+  const git = (...a: string[]) => execFileSync(GIT, ['-C', dir, ...a], { stdio: 'pipe' });
   git('init', '-q', '-b', 'main');
   git('config', 'user.email', 't@example.com');
   git('config', 'user.name', 't');
@@ -22,10 +22,10 @@ export function initRepo(dir) {
 }
 
 // A git runner in a folder, as initRepo returns one.
-export const gitAt = (dir) => (...a) => execFileSync(GIT, ['-C', dir, ...a], { stdio: 'pipe' });
+export const gitAt = (dir: string) => (...a: string[]) => execFileSync(GIT, ['-C', dir, ...a], { stdio: 'pipe' });
 
 // root/clone, a clone of the bare root/origin.git whose main holds initRepo's commit, with origin/HEAD set as git clone sets it.
-export function clonedRepo(root) {
+export function clonedRepo(root: string) {
   mkdirSync(join(root, 'seed'), { recursive: true });
   initRepo(join(root, 'seed'));
   execFileSync(GIT, ['clone', '-q', '--bare', join(root, 'seed'), join(root, 'origin.git')], { stdio: 'pipe' });
@@ -40,7 +40,7 @@ export function clonedRepo(root) {
 
 // A job of the plain session provider under state (its XDG_STATE_HOME) whose worker no longer runs, in a new detached worktree of
 // clone at origin/HEAD, beside the clone: its id, worktree and git folder.
-export function plainJob(state, clone) {
+export function plainJob(state: string, clone: string) {
   const id = randomUUID();
   const worktree = `${clone}-${id.slice(0, 8)}`;
   gitAt(clone)('worktree', 'add', '-q', '--detach', worktree, 'origin/HEAD');

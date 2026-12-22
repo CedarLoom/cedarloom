@@ -1,0 +1,74 @@
+// A bench session on a host whose output names a turn's tokens only when it ends: the usage scan reads them from the session files the
+// agent writes as it works.
+import { execFile } from 'node:child_process';
+import { realpathSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
+import { runGroup } from '@cedarloom/shared/process-group';
+import { agent } from '@cedarloom/hosts/agent/contract';
+import type { Agent, Worker } from '@cedarloom/hosts/registry';
+import { isObject, MODEL_ID, spent, type Tokens } from '@cedarloom/watcher/bench-lines';
+import { requireProgram } from '@cedarloom/shared/lock';
+import { type BenchHost, type Doc, type Env, said, type Session, type SessionRun, usageOf } from './session.mts';
+
+const SCAN = fileURLToPath(new URL('../../monitor/src/scan.mts', import.meta.url));
+
+// How often a run reads its tokens: at its end alone would be too late for the cap.
+const SCAN_MS = 30_000;
+const execFileAsync = promisify(execFile);
+
+// The tokens of a's sessions in clone since since and the models of their own responses, as the usage scan reads them; else why they are
+// unread: the scan failed or found no session.
+async function tokensOf(a: Agent, clone: string, since: string, env: Env): Promise<{ tokens: Tokens; models: string[] } | string> {
+  let rows: unknown;
+  try { rows = (JSON.parse((await execFileAsync(process.execPath, [SCAN, '--json', '--since', since, '--agent', a, '--worktree', clone], { env, maxBuffer: 64 << 20, timeout: 120_000, killSignal: 'SIGKILL', windowsHide: true })).stdout) as Doc)['tokens']; } catch (e) { return `the usage scan: ${said(e)}`; }
+  if (!Array.isArray(rows) || !rows.length) return 'the usage scan found no session of the run';
+  const tokens = rows.reduce((t: Tokens, r: unknown) => { const u = usageOf(isObject(r) ? r : {}); return { input_tokens: t.input_tokens + u.input_tokens, output_tokens: t.output_tokens + u.output_tokens, cache_creation_input_tokens: t.cache_creation_input_tokens + u.cache_creation_input_tokens, cache_read_input_tokens: t.cache_read_input_tokens + u.cache_read_input_tokens }; }, usageOf({}));
+  // shortcut: the scan marks no Antigravity subagent, so one on another model is listed too; drop it once the scan marks them.
+  const models = rows.flatMap((r: unknown) => (isObject(r) && r['subagent'] !== true && typeof r['model'] === 'string' && MODEL_ID.test(r['model']) ? [r['model']] : []));
+  return { tokens, models: [...new Set(models)] };
+}
+
+// Runs worker w on prompt in the run's working folder, with the print arguments the plain provider gives it, and reads its tokens
+// with the usage scan every SCAN_MS and once at its end. Past cap, after timeoutMs, when stop is called, or once it ends, its process group is
+// killed. error: its usage limit, an exit other than 0, or tokens the scan could not read.
+async function session(w: Worker, prompt: string, { cwd, env, cap, timeoutMs, onStop }: SessionRun): Promise<Session> {
+  // The scan matches a session by the working folder its agent records, the resolved path.
+  const clone = realpathSync(cwd);
+  const since = new Date().toISOString();
+  const { child, kill, ended } = runGroup(requireProgram(agent(w.agent).program), agent(w.agent).args(w, 'print', prompt), { cwd: clone, env, stdio: ['ignore', 'pipe', 'ignore'], timeoutMs });
+  // The end of its output, where its last events name a usage limit.
+  let output = '', capped = false, timedOut = false, stopped = false, busy = false;
+  let read: Awaited<ReturnType<typeof tokensOf>> = 'the usage scan found no session of the run';
+  child.stdout!.setEncoding('utf8');
+  child.stdout!.on('data', (chunk: string) => { output = (output + chunk).slice(-(1 << 20)); });
+  onStop(() => { stopped = true; kill(); });
+  const poll = setInterval(() => {
+    if (busy) return;
+    busy = true;
+    void tokensOf(w.agent, clone, since, env).then((r) => {
+      busy = false;
+      if (typeof r === 'string') return;
+      read = r;
+      if (!capped && spent(r.tokens) > cap) { capped = true; kill(); }
+    });
+  }, SCAN_MS);
+  const result = await ended;
+  timedOut = result.timedOut;
+  const end = result.error?.message ?? result.signal ?? `exit ${result.code}`;
+  clearInterval(poll);
+  // An interrupted run records nothing, so it reads no more.
+  const last = stopped ? read : await tokensOf(w.agent, clone, since, env);
+  if (typeof last !== 'string' || typeof read === 'string') read = last;
+  const tokens = typeof read === 'string' ? usageOf({}) : read.tokens;
+  if (!capped && spent(tokens) > cap) capped = true;
+  const limited = agent(w.agent).limitOf(output, Date.now()) !== null;
+  const error = stopped ? 'interrupted' : limited ? `${w.agent} hit its usage limit` : capped || timedOut ? null : end !== 'exit 0' ? `${agent(w.agent).program} ended: ${end}` : typeof read === 'string' ? `its tokens are unread: ${read}` : null;
+  const models = typeof read === 'string' ? [] : read.models;
+  // The scan names no account of a Codex or Antigravity session.
+  // shortcut: no tool calls of a Codex or Antigravity run are read, as their output format is not parsed here; add them when it is.
+  // shortcut: a signed-out Codex, Antigravity or OpenCode worker is not told apart and fails its run alone; add it once its output is known.
+  return { tokens, account: null, capped, timedOut, error, halt: !stopped && limited, calls: '', transcript: output, models };
+}
+
+export const scanned = (facts: Pick<BenchHost, 'needsEffort' | 'routed'> = {}): BenchHost => ({ session, scanned: true, ...facts });

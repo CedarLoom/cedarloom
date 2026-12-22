@@ -17,7 +17,7 @@ const FAILURES = {
   ],
 };
 
-function setup(config, { failures = FAILURES, cwd, extraEnv = {} } = {}) {
+function setup(config: object, { failures = FAILURES, cwd, extraEnv = {} }: { failures?: object; cwd?: string; extraEnv?: NodeJS.ProcessEnv } = {}) {
   const home = mkdtempSync(join(tmpdir(), 'improve-group-'));
   const bin = join(home, 'bin');
   mkdirSync(join(home, 'config', 'cedarloom'), { recursive: true });
@@ -25,8 +25,8 @@ function setup(config, { failures = FAILURES, cwd, extraEnv = {} } = {}) {
   writeFileSync(join(home, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({ features: { kaizen: true }, ...config }));
   const failuresFile = join(home, 'failures.json');
   writeFileSync(failuresFile, JSON.stringify(failures));
-  const env = { ...process.env, XDG_CONFIG_HOME: join(home, 'config'), XDG_STATE_HOME: join(home, 'state'), CLAUDE_CONFIG_DIR: join(home, 'claude'), PATH: `${bin}:${process.env.PATH}`, ...extraEnv };
-  const run = (...args) => spawnSync(process.execPath, [IMPROVE, ...args], { ...(cwd ? { cwd } : {}), env, encoding: 'utf8' });
+  const env = { ...process.env, XDG_CONFIG_HOME: join(home, 'config'), XDG_STATE_HOME: join(home, 'state'), CLAUDE_CONFIG_DIR: join(home, 'claude'), PATH: `${bin}:${process.env['PATH']}`, ...extraEnv };
+  const run = (...args: string[]) => spawnSync(process.execPath, [IMPROVE, ...args], { ...(cwd ? { cwd } : {}), env, encoding: 'utf8' });
   const rows = () => readFileSync(join(home, 'state', 'cedarloom', 'improvements.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
   return { home, bin, failuresFile, run, rows };
 }
@@ -239,7 +239,7 @@ console.log(JSON.stringify({ type: 'result', result: '[]', usage: { input_tokens
   const prompt = readFileSync(promptFile, 'utf8');
   const match = /<failures>\n([\s\S]*?)\n<\/failures>/.exec(prompt);
   assert.ok(match, 'prompt contains <failures> block');
-  const sent = JSON.parse(match[1]);
+  const sent = JSON.parse(match[1]!);
   assert.equal(sent.length, 3);
   assert.deepEqual(sent[0].reason, { class: 'other', text: 'API 503 outage during check' });
   assert.equal(typeof sent[0].transcript, 'string');

@@ -6,11 +6,11 @@ import { pathToFileURL } from 'node:url';
 import { program } from '../src/git.mts';
 import { stateFolder } from '../src/state.mts';
 
-const quote = (s) => `'${s.replaceAll("'", "'\\''")}'`;
+const quote = (s: string) => `'${s.replaceAll("'", "'\\''")}'`;
 
 // Symlinks the host's git binary into a test's minimal bin folder (when a test sets PATH = bin alone).
-export function linkGit(bin, env = process.env) {
-  const realGit = program('git', env.PATH);
+export function linkGit(bin: string, env: NodeJS.ProcessEnv = process.env) {
+  const realGit = program('git', env['PATH']);
   if (!realGit) throw new Error('git not found on PATH');
   const dest = join(bin, 'git');
   rmSync(dest, { force: true });
@@ -18,9 +18,10 @@ export function linkGit(bin, env = process.env) {
   return dest;
 }
 
+type Options = { id?: string; provider?: string; capability?: string; approved?: boolean; settings?: unknown; settingsValues?: unknown; env?: NodeJS.ProcessEnv; gitBin?: string };
 // Writes an extension with a session provider script (ESM JS source) into the user-scope extension store and marks it approved.
 // Returns "<id>/<provider>" for use as config.session or job.sessionProvider.
-export function installSessionProvider(scriptSource, opts = {}) {
+export function installSessionProvider(scriptSource: string, opts: Options = {}) {
   const {
     id = 'test-session',
     provider = 'fake',
@@ -29,7 +30,7 @@ export function installSessionProvider(scriptSource, opts = {}) {
     settings,
     settingsValues,
     env = process.env,
-    gitBin = program('git', env.PATH) ?? program('git'),
+    gitBin = program('git', env['PATH']) ?? program('git'),
   } = opts;
   if (!gitBin) throw new Error('git not found on PATH');
 
@@ -54,11 +55,11 @@ export function installSessionProvider(scriptSource, opts = {}) {
   };
   writeFileSync(join(extDir, 'cedarloom-extension.json'), `${JSON.stringify(manifest, null, 2)}\n`);
 
-  const git = (...args) => execFileSync(gitBin, ['-c', 'commit.gpgsign=false', '-c', 'tag.gpgsign=false', '-c', 'core.hooksPath=/dev/null', '-c', 'user.name=Test', '-c', 'user.email=test@example.com', ...args], {
+  const git = (...args: string[]) => execFileSync(gitBin, ['-c', 'commit.gpgsign=false', '-c', 'tag.gpgsign=false', '-c', 'core.hooksPath=/dev/null', '-c', 'user.name=Test', '-c', 'user.email=test@example.com', ...args], {
     cwd: extDir,
     env: {
-      PATH: env.PATH ?? process.env.PATH,
-      HOME: env.HOME ?? process.env.HOME,
+      PATH: env['PATH'] ?? process.env['PATH'],
+      HOME: env['HOME'] ?? process.env['HOME'],
       GIT_CONFIG_GLOBAL: '/dev/null',
       GIT_CONFIG_NOSYSTEM: '1',
     },
@@ -72,8 +73,8 @@ export function installSessionProvider(scriptSource, opts = {}) {
   const commit = git('rev-parse', 'HEAD');
 
   const recordsFile = join(store, 'extensions.json');
-  let records = {};
-  try { records = JSON.parse(readFileSync(recordsFile, 'utf8')); } catch (e) { if (e.code !== 'ENOENT') throw e; }
+  let records: Record<string, unknown> = {};
+  try { records = JSON.parse(readFileSync(recordsFile, 'utf8')); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
   records[id] = {
     source: pathToFileURL(extDir).href,
     commit,
@@ -86,8 +87,8 @@ export function installSessionProvider(scriptSource, opts = {}) {
 
   if (settingsValues !== undefined) {
     const settingsFile = join(store, 'settings.json');
-    let allSettings = {};
-    try { allSettings = JSON.parse(readFileSync(settingsFile, 'utf8')); } catch (e) { if (e.code !== 'ENOENT') throw e; }
+    let allSettings: Record<string, unknown> = {};
+    try { allSettings = JSON.parse(readFileSync(settingsFile, 'utf8')); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
     allSettings[id] = settingsValues;
     writeFileSync(settingsFile, `${JSON.stringify(allSettings, null, 2)}\n`, { mode: 0o600 });
   }

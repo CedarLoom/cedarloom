@@ -1,0 +1,471 @@
+// Running a bench suite: the harness of each run, the CedarLoom version a configuration pins, the checks before the first run, and each
+// task in each configuration k times, one line of bench.jsonl per run.
+import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { writeFileAtomic } from '@cedarloom/shared/atomic-write';
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, relative, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { type Judge, runChild } from '@cedarloom/monitor/score';
+import { agent } from '@cedarloom/hosts/agent/contract';
+import { type Agent, type Worker, workerOf } from '@cedarloom/hosts/registry';
+import { approvedAgentPlugins } from '@cedarloom/extensions/plugins';
+import { composeProject, INLINE, refuseFallback, unloaded, workerSettings } from '@cedarloom/providers/session/plain';
+import { git, workerEnv } from '@cedarloom/providers/session/worker-env';
+import { hookFreeGit } from '@cedarloom/shared/git';
+import { escaped } from '@cedarloom/shared/child';
+import { configHome, originRepo, resolveConfig } from '@cedarloom/config/config';
+import type { Risk } from '@cedarloom/shared/ranks';
+import { advanceFlowRun, type FlowHooks, flowWorktree, localSteps, startFlowRun } from '@cedarloom/watcher/flow-runner';
+import { readResult } from '@cedarloom/providers/session/worker-files';
+import type { Status } from '@cedarloom/contracts/session';
+import { stateFolder } from '@cedarloom/shared/state';
+import { type Configuration, isObject, labelOf, modelLabel, type Reviewer, type Run, spent, type Variant } from '@cedarloom/watcher/bench-lines';
+import { reap } from '@cedarloom/shared/leftovers';
+import { requireProgram, withLockAsync } from '@cedarloom/shared/lock';
+import { sameRepo } from '@cedarloom/shared/repository';
+import { diffReviewers, type Suite } from '@cedarloom/watcher/bench-suite';
+import { versionAt } from './claude.mts';
+import { check, checkEnvOf, cloneAt, findingsLeft, install, launched, readsAnswer, retainTrial, scoreKey, screen, writeReference } from './grade.mts';
+import { BENCH_HOSTS } from './hosts.mts';
+import { type Doc, type Env, said, type Session, sumOf, TRANSCRIPT_MAX, usageOf } from './session.mts';
+import { riskOf } from './suite.mts';
+
+const RUN_MS = 60 * 60_000;
+const PREAMBLE = `# Task
+
+Build the change the task below asks for, in this repository.
+
+- Finish at a local commit on the current branch. Leave nothing uncommitted.
+- There is no GitHub remote: \`origin\` is a local bare repository. Open no pull request, and call no GitHub command or API.
+- Nobody answers questions. Decide each open point by the safest option and go on.
+
+The task:`;
+const NO_REVIEW = 'Skip the review and fix steps of the workflow: no reviewer reviews this change.';
+const NO_RECHECK = 'Skip the recheck of the workflow\'s fix step: after a fix round, no reviewer reviews the fix diff.';
+// The variables that carry a forge credential: a worker of the bench gets none.
+const FORGE_VARS = /^(?:GH|GITHUB|GITLAB|GLAB|GITEA|TEA|FORGEJO|CODEBERG|BITBUCKET|AZURE_DEVOPS)_/;
+// The entries of the user's config folder a run's config folder does not link: CedarLoom's config, which the run replaces, and each
+// forge CLI's login.
+const UNLINKED = new Set(['cedarloom', 'gh', 'glab-cli', 'tea', 'forgejo-cli']);
+// A run's git reads no global or system config, so no credential helper of yours (a keychain's, gh's) answers a worker; the clone
+// holds the commit identity.
+const NO_GIT_CREDENTIALS = { GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1', GIT_TERMINAL_PROMPT: '0' };
+
+// The only repository a pinned version's plugin code comes from.
+const SOURCE = 'https://github.com/CedarLoom/cedarloom.git';
+
+// The harness of a run in variant, from the full one: the user config the run's hooks read, the extension agent plugin folders
+// and the prompt. Each variant switches off one layer and keeps the rest as full has it. review, the configuration's,
+// becomes the user config's one reviewer.
+export function harness(variant: Variant, base: Doc, plugins: string[], prompt: string, review?: Reviewer): { user: Doc; plugins: string[]; prompt: string } {
+  const user = review === undefined ? base : { ...base, models: { ...(isObject(base['models']) ? base['models'] : {}), review: [[review]] } };
+  const full = { user, plugins, prompt: `${PREAMBLE}\n\n${prompt}` };
+  if (variant === 'no-plugins') return { ...full, plugins: [] };
+  if (variant === 'no-rules') return { ...full, user: { ...user, features: { ...(isObject(user['features']) ? user['features'] : {}), rules: false } } };
+  if (variant === 'no-review') return { ...full, prompt: `${full.prompt}\n\n${NO_REVIEW}` };
+  if (variant === 'no-recheck') return { ...full, prompt: `${full.prompt}\n\n${NO_RECHECK}` };
+  return full;
+}
+
+// The CedarLoom plugin folder of version, checked out of source into a new folder under dir, and its commit. A release v<x.y.z> is its
+// Claude Code bundle on the generated tag plugin-v<x.y.z>. A branch, another tag, a commit id, or pull/<n> (the head of that pull
+// request) is its source, with the host files git does not hold written by its own agent-files.mjs: Node.js alone, no install, so
+// nothing runs that the version's plugin would not run anyway. Throws why when the version does not resolve or holds no plugin.
+function pluginAt(source: string, version: string, dir: string): { folder: string; commit: string } {
+  const checkout = mkdtempSync(join(dir, 'version-'));
+  git(checkout, 'init', '-q');
+  const release = /^v\d+\.\d+\.\d+$/.test(version);
+  const ref = release ? `refs/tags/plugin-${version}` : /^pull\/\d+$/.test(version) ? `refs/${version}/head` : version;
+  try {
+    git(checkout, 'fetch', '-q', '--depth', '1', '--no-tags', '--end-of-options', source, ref);
+  } catch (e) {
+    throw new Error(`${version} does not resolve at ${source}${release ? ` as plugin-${version}, its generated tag` : ''}: ${said(e)}`);
+  }
+  git(checkout, 'checkout', '-q', '--detach', 'FETCH_HEAD');
+  const plugin = join(checkout, 'plugins', release ? 'claude-code' : 'cedarloom');
+  try { readFileSync(join(plugin, '.claude-plugin', 'plugin.json')); } catch { throw new Error(`${version} holds no CedarLoom plugin at ${relative(checkout, plugin)}`); }
+  if (!release) {
+    const writer = join(checkout, '.github', 'scripts', 'agent-files.mjs');
+    if (!existsSync(writer)) throw new Error(`${version} has no .github/scripts/agent-files.mjs to write its host files`);
+    // It reads front matter with yaml, which the checkout has not installed: it gets the npm packages of the folder this plugin loads
+    // yaml from. The packages of CedarLoom that its plugin imports are its own.
+    const yaml = fileURLToPath(import.meta.resolve('yaml'));
+    const at = yaml.lastIndexOf(`${sep}node_modules${sep}`);
+    if (at < 0) throw new Error(`${version}: yaml, which its agent-files.mjs reads, is in no node_modules folder of this plugin (${yaml})`);
+    const from = yaml.slice(0, at + `${sep}node_modules`.length), to = join(checkout, 'node_modules'), own = join(checkout, 'packages');
+    mkdirSync(join(to, '@cedarloom'), { recursive: true });
+    for (const name of readdirSync(from)) if (name !== '@cedarloom') symlinkSync(join(from, name), join(to, name));
+    if (existsSync(own)) for (const name of readdirSync(own)) symlinkSync(join(own, name), join(to, '@cedarloom', name));
+    try {
+      execFileSync(process.execPath, [writer], { cwd: checkout, env: { PATH: process.env['PATH'] ?? '' }, stdio: ['ignore', 'ignore', 'pipe'], timeout: 60_000, killSignal: 'SIGKILL', windowsHide: true });
+    } catch (e) {
+      throw new Error(`${version}: its .github/scripts/agent-files.mjs did not write its host files: ${said(e)}`);
+    }
+  }
+  return { folder: plugin, commit: git(checkout, 'rev-parse', 'HEAD') };
+}
+
+// The version a's --version prints, with env; null when unread.
+function agentVersionOf(a: Agent, env: Env): string | null {
+  try {
+    return /\d+(?:\.\d+)+/.exec(execFileSync(requireProgram(agent(a).program), ['--version'], { env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 20_000, killSignal: 'SIGKILL', windowsHide: true }))?.[0] ?? null;
+  } catch { return null; }
+}
+
+// Why Claude Code would not run a pinned plugin folder in a worker, undefined when it would (unloaded): it lists no INLINE plugin at that
+// folder (its manifest is malformed), or lists it off or with an error. It runs in dir, with env and a worker's own settings.
+function loadRefusal(plugin: string, env: Env, dir: string): string | undefined {
+  const settings = join(dir, 'inline.json');
+  try {
+    writeFileSync(settings, `${JSON.stringify(workerSettings(dir, [INLINE]))}\n`);
+    const why = unloaded(INLINE, dir, ['--plugin-dir', plugin, '--settings', settings], undefined, undefined, env);
+    return why === undefined ? undefined : `Claude Code does not load it as ${INLINE}: ${why}`;
+  } catch (e) {
+    return `claude plugin list fails on it: ${said(e)}`;
+  }
+}
+
+// A plugin folder's config loader, as its own hooks/claude-code.json starts it on SessionStart (node <script> . --hook), so a folder
+// of any version names its own, config.mts in a source and config.mjs in a release bundle; undefined when the file names none in the plugin folder.
+const loaderOf = (plugin: string) => {
+  const ROOT = '${CLAUDE_PLUGIN_ROOT}/';
+  let groups: unknown;
+  try { groups = (JSON.parse(readFileSync(join(plugin, 'hooks', 'claude-code.json'), 'utf8')) as { hooks?: { SessionStart?: unknown } } | null)?.hooks?.SessionStart; } catch { return undefined; }
+  for (const group of Array.isArray(groups) ? (groups as { hooks?: unknown }[]) : []) {
+    for (const hook of Array.isArray(group?.hooks) ? (group.hooks as { command?: unknown; args?: unknown }[]) : []) {
+      const [script, ...rest] = Array.isArray(hook?.args) ? (hook.args as unknown[]) : [];
+      if (hook?.command !== 'node' || typeof script !== 'string' || !script.startsWith(ROOT) || !/\/config\.m[jt]s$/.test(script) || !rest.includes('--hook')) continue;
+      const path = script.slice(ROOT.length);
+      if (path.split('/').every((part) => part !== '' && part !== '.' && part !== '..')) return join(plugin, path);
+    }
+  }
+  return undefined;
+};
+
+// Why a pinned plugin's own config loader would not run its workers on the variant's user config, undefined when it would: it refuses
+// that config (an older version refuses a key it does not know, and its hooks then leave the whole user config out), or no-rules does
+// not turn its rules off; a version without one is refused too. The loader runs in a new empty project folder under dir.
+function loaderRefusal(plugin: string, { variant, review }: Configuration, user: Doc, env: Env, dir: string): string | undefined {
+  const loader = loaderOf(plugin) ?? '';
+  try { readFileSync(loader); } catch { return 'it holds no config loader that its hooks/claude-code.json starts'; }
+  const at = mkdtempSync(join(dir, 'loader-'));
+  mkdirSync(join(at, 'project'));
+  let features: unknown;
+  try {
+    const out = execFileSync(process.execPath, [loader, join(at, 'project'), '--json'], { env: { ...env, XDG_CONFIG_HOME: configFolder(at, env, harness(variant, user, [], '', review).user) }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 << 20, timeout: 60_000, killSignal: 'SIGKILL', windowsHide: true });
+    features = (JSON.parse(out) as Doc)['features'];
+  } catch (e) {
+    return `its config loader refuses the run's user config: ${said(e)}`;
+  }
+  if (variant === 'no-rules' && !(isObject(features) && features['rules'] === false)) return 'its config loader does not turn features.rules off for no-rules';
+  return undefined;
+}
+
+// The run's config folder: a link to each entry of the user's config folder but cedarloom and the forge CLIs' logins, and cedarloom/cedarloom.json
+// with the harness's user config.
+function configFolder(dir: string, env: Env, user: Doc): string {
+  const folder = join(dir, 'config');
+  mkdirSync(join(folder, 'cedarloom'), { recursive: true });
+  let names: string[] = [];
+  try { names = readdirSync(configHome(env)); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
+  for (const name of names.filter((n) => !UNLINKED.has(n))) symlinkSync(join(configHome(env), name), join(folder, name));
+  writeFileSync(join(folder, 'cedarloom', 'cedarloom.json'), `${JSON.stringify(user, null, 2)}\n`);
+  return folder;
+}
+
+// source: where pinned versions come from, CedarLoom/cedarloom on GitHub; tests name a local repository. maxTokens: the tokens the
+// suite run may spend, none without it.
+type Options = { repo: string; k: number; maxTokens?: number | null; now?: () => Date; log?: (line: string) => void; timeoutMs?: number; source?: string };
+
+// The commits of each task's start and merge, after the checks a run would fail on, so a suite that cannot run spends nothing: each
+// agent a configuration launches as a worker of the user config's workerPermissionMode, as the plain provider refuses a
+// worker there and, on a scanned host, with monitor.scripts on for the usage scan, no-plugins with at least one approved extension agent plugin, and
+// no-rules by the loader on the commit's project config under the no-rules user config: refused, or turning features.rules on; and a
+// task whose repo is not origin, the owner/repo of the origin of the repository bench run runs in.
+function preflight(suite: Suite, repo: string, origin: string | null, config: ReturnType<typeof resolveConfig>, env: Env, user: Doc, extPlugins: string[]): { start: string; merge?: string }[] {
+  for (const c of suite.configurations) for (const m of launched(c)) {
+    const w = workerOf({ agent: m.agent, 'permission-mode': config.workerPermissionMode, model: m.model, effort: m.effort });
+    if (BENCH_HOSTS[m.agent].scanned && !config.monitor.scripts) throw new Error(`${labelOf(c)}: its tokens come from the usage scan, which monitor.scripts turns off`);
+    agent(m.agent).refuseHooksOff?.();
+    refuseFallback(requireProgram(agent(m.agent).program), w, repo);
+    if (c.variant === 'no-plugins' && !extPlugins.length) throw new Error(`${labelOf(c)}: no approved extension declares an agent plugin to switch off`);
+  }
+  return suite.tasks.map((t) => {
+    if (origin !== null && t.repo !== undefined && !sameRepo(t.repo, origin)) throw new Error(`${t.title}: a task of ${t.repo}, not ${origin}, the repository bench run runs in`);
+    const commit = (field: string, ref: string) => {
+      try { return git(repo, 'rev-parse', '--verify', '--end-of-options', `${ref}^{commit}`); } catch { throw new Error(`${t.title}: ${field} names ${ref}, no commit of ${repo}`); }
+    };
+    const ref = t.startingRepoRefs[0]!;
+    const sha = commit('startingRepoRefs', ref);
+    const merge = t.mergeRef === undefined ? {} : { merge: commit('mergeRef', t.mergeRef) };
+    if (suite.configurations.some((c) => c.variant === 'no-rules')) {
+      const dir = mkdtempSync(join(tmpdir(), 'cedarloom-bench-'));
+      try {
+        let project: string | null = null;
+        try { project = git(repo, 'show', `${sha}:cedarloom.json`); } catch { /* the commit has none */ }
+        if (project !== null) writeFileSync(join(dir, 'cedarloom.json'), project);
+        let rules: boolean;
+        try { rules = resolveConfig({ project: dir, env: { ...env, XDG_CONFIG_HOME: configFolder(dir, env, harness('no-rules', user, [], '').user) } }).features.rules; } catch (e) { throw new Error(`${t.title}: no-rules at ${ref}: ${(e as Error).message}`); }
+        if (rules) throw new Error(`${t.title}: the project config at ${ref} turns features.rules on, which no-rules cannot switch off`);
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    }
+    return { start: sha, ...merge };
+  });
+}
+
+// The latest bench run's state in the state folder: { suite, started, pid } while it runs, then also ended and stopped (why it stopped
+// early, null when it ran each planned run). The app reads it to tell a running suite from a stopped one.
+const BENCH_RUN = 'bench-run.json';
+
+// Runs each task in each configuration k times and appends each run to bench.jsonl as it ends. Before the first run it runs each
+// task's checks at its start and its merge, its reference files written over the clone, and refuses the suite, naming each task they
+// pass at its start or fail at its merge. A pinned configuration's workers load
+// its version's plugin folder with --plugin-dir, with INLINE turned on in their settings; one whose version does not resolve, that
+// Claude Code would not load, or whose config loader would not run it on the variant's user config, is refused, with why, and runs
+// nothing. A run that passes its token cap or its time limit is unsolved and runs no check; any other gets its task's reference files
+// over its clone and is solved when each check exits 0. A run at its agent's usage limit or signed out ends that agent's runs, and the
+// suite stops once no agent is left; SIGINT and SIGTERM stop it, which kill the running worker or check and record nothing of that run; any other failed run fails alone. stopped
+// names why. Once its runs have spent maxTokens, it starts no more. One suite runs at a time on the machine: a second one is refused
+// while the first holds bench-run.lock.
+export async function runSuite(suite: Suite, options: Options): Promise<{ runs: Run[]; stopped: string | null; refused: Map<string, string> }> {
+  const now = options.now ?? (() => new Date());
+  const started = now().toISOString();
+  const folder = stateFolder(workerEnv());
+  const file = join(folder, BENCH_RUN);
+  const state = (more: Record<string, unknown>) => {
+    writeFileAtomic(file, JSON.stringify({ suite: suite.name, started, pid: process.pid, ...more }));
+  };
+  mkdirSync(folder, { recursive: true, mode: 0o700 });
+  return withLockAsync(join(folder, 'bench-run.lock'), async () => {
+    state({});
+    try {
+      const ran = await suiteRuns(suite, { ...options, now }, started);
+      state({ ended: now().toISOString(), stopped: ran.stopped });
+      return ran;
+    } catch (e) {
+      state({ ended: now().toISOString(), stopped: (e as Error).message });
+      throw e;
+    }
+  });
+}
+
+// A flow run of c on prompt in clone: the watcher's flow runner runs c's flow template there with no forge, its state under dir (so no
+// watcher on the machine sees it), its build steps on c's model and its reviews on c's review where it names one. Each agent step runs
+// as one session (session, on cap tokens and the time left of timeoutMs); a pull request step passes, as the task's checks grade the
+// run's end instead, and an owner gate is approved. The run's end leaves its final commit checked out in clone. rounds: the fix steps
+// it started.
+async function flowWork(c: Configuration, risk: Risk, prompt: string, clone: string, dir: string, config: ReturnType<typeof resolveConfig>, cap: number, timeoutMs: number, session: (w: Worker, prompt: string, cwd: string, cap: number, timeoutMs: number) => Promise<Session>, interrupted: () => boolean): Promise<Session & { rounds: number; halted?: string; reviewModels: string[] }> {
+  const previous = process.env['XDG_STATE_HOME'], previousDir = process.env['CEDARLOOM_STATE_DIR'];
+  process.env['XDG_STATE_HOME'] = join(dir, 'state');
+  delete process.env['CEDARLOOM_STATE_DIR'];
+  const out: Session & { rounds: number; halted?: string; reviewModels: string[] } = { tokens: usageOf({}), account: null, capped: false, timedOut: false, error: null, halt: false, calls: '', transcript: '', models: [], reviewModels: [], rounds: 0 };
+  const deadline = Date.now() + timeoutMs;
+  let head: string | null = null;
+  try {
+    const hooks: FlowHooks = { pullRequest: (_state, step) => ({ outcome: step.kind === 'gate' ? 'approved' : 'ok' }), approve: () => true, ending: (state) => { head = git(flowWorktree(state.runId), 'rev-parse', 'HEAD'); } };
+    const asked = (m: Reviewer) => ({ candidates: [{ agent: m.agent, model: m.model, ...(m.effort === undefined ? {} : { effort: m.effort }) }], from: 'cli' as const, asked: [`bench ${modelLabel(m)}`] });
+    const runId = startFlowRun({ repo: 'bench/local', clone, base: 'main', branch: 'bench', issue: null, body: prompt, risk, labels: [], models: { build: asked(c), ...(c.review === undefined ? {} : { review: asked(c.review) }) }, taskKeys: [], template: c.flow!, sandbox: 'none', files: [], config }, hooks);
+    // The run's work so far, left checked out in clone, for a run that ends early as for one that ends.
+    const land = () => git(clone, 'checkout', '-q', '--detach', git(flowWorktree(runId), 'rev-parse', 'HEAD'));
+    for (;;) {
+      if (interrupted()) return out;
+      const state = await advanceFlowRun(runId, hooks);
+      if (interrupted()) return out;
+      if (state.status === 'ended') {
+        // A run that ended with work to grade (merged past its gates, done, or escalated as a reviewer gave up) is graded; any other
+        // ends with an error naming the step that failed it: no session or no finished work stands behind it.
+        const last = state.steps.findLast((s) => s.status === 'failed');
+        const why = state.reason ?? (last === undefined ? null : `${last.step}: ${last.reason ?? 'failed'}`);
+        if (!['merged', 'done', 'escalated'].includes(state.outcome ?? '')) out.error ??= `the flow run ended ${state.outcome}${why === null ? '' : ` at ${why}`}`;
+        break;
+      }
+      const steps = localSteps(runId, config, hooks);
+      if (!steps.length) throw new Error('the flow run waits at no agent step');
+      for (const step of steps) {
+        if (interrupted()) return out;
+        const left = deadline - Date.now(), budget = cap - spent(out.tokens);
+        if (left <= 0 || budget <= 0) [out.timedOut, out.capped] = [left <= 0, budget <= 0];
+        const { agent: a, model, effort } = step.candidates[0]!;
+        const ran = out.timedOut || out.capped ? null : await session(workerOf({ agent: a, 'permission-mode': config.workerPermissionMode, model, effort }), step.brief, step.tree, budget, left);
+        if (step.role === 'fix' && ran !== null) out.rounds++;
+        if (ran?.halt) out.halted = a;
+        if (ran !== null) Object.assign(out, { tokens: sumOf(out.tokens, ran.tokens), account: out.account ?? ran.account, capped: ran.capped, timedOut: ran.timedOut, error: ran.error, halt: ran.halt, calls: out.calls + ran.calls, transcript: (out.transcript + ran.transcript).slice(-TRANSCRIPT_MAX) });
+        // A review's model is not the configuration's: together they would name another row.
+        if (ran !== null) {
+          const into = a === c.agent && model === c.model ? out.models : out.reviewModels;
+          into.push(...ran.models.filter((m) => !into.includes(m)));
+        }
+        if (ran === null || ran.capped || ran.timedOut || ran.error !== null) {
+          step.end({ status: 'failed', result: null, reason: out.error ?? (out.capped ? 'its token cap was spent' : 'its time was spent') });
+          land();
+          return out;
+        }
+        let result: Status['result'] = null;
+        try { result = readResult(step.tree, () => ''); } catch (e) { result = { question: null, reason: said(e) }; }
+        step.end({ status: result?.reason ? 'failed' : 'done', result, ...(result?.reason ? { reason: result.reason } : {}) });
+      }
+    }
+    if (head !== null) git(clone, 'checkout', '-q', '--detach', head);
+    return out;
+  } finally {
+    if (previous === undefined) delete process.env['XDG_STATE_HOME']; else process.env['XDG_STATE_HOME'] = previous;
+    if (previousDir !== undefined) process.env['CEDARLOOM_STATE_DIR'] = previousDir;
+  }
+}
+
+// The suite run of runSuite, started at started.
+async function suiteRuns(suite: Suite, { repo, k, maxTokens = null, now = () => new Date(), log = console.error, timeoutMs = RUN_MS, source = SOURCE }: Options, started: string): Promise<{ runs: Run[]; stopped: string | null; refused: Map<string, string> }> {
+  const env = workerEnv();
+  const config = resolveConfig({ project: repo, env });
+  const user = config.files.user === undefined ? {} : JSON.parse(readFileSync(config.files.user, 'utf8')) as Doc;
+  const origin = originRepo(repo) ?? null;
+  const extPlugins = suite.configurations.some((c) => BENCH_HOSTS[c.agent].pluginFolders) ? approvedAgentPlugins(env) : [];
+  const refs = preflight(suite, repo, origin, config, env, user, extPlugins);
+  // The tokens of the final-diff reviews and their judges, which count toward maxTokens with the runs'.
+  let reviewed = 0;
+  const counted: Judge = (c, prompt) => {
+    const answer = runChild(c, prompt);
+    if (answer.tokens) reviewed += answer.tokens.input + answer.tokens.output + answer.tokens.cacheWrite;
+    return answer;
+  };
+  const file = join(stateFolder(env), 'bench.jsonl');
+  const runs: Run[] = [];
+  const refused = new Map<string, string>();
+  let stop: (() => void) | null = null, interrupted = false;
+  const signal = () => { interrupted = true; stop?.(); };
+  const versions = mkdtempSync(join(tmpdir(), 'cedarloom-bench-versions-'));
+  process.on('SIGINT', signal);
+  process.on('SIGTERM', signal);
+  try {
+    let screened;
+    try { screened = await screen(suite, repo, refs, env, (s) => { stop = s; }, () => interrupted); } catch (e) { if (interrupted) return { runs, stopped: 'interrupted', refused }; throw e; }
+    const { wrong, references } = screened;
+    stop = null;
+    if (interrupted) return { runs, stopped: 'interrupted', refused };
+    if (wrong.length) throw new Error(`each task's checks must fail at its start and pass at its merge: ${wrong.join('; ')}`);
+    // Each pinned version is checked out once, before the first run.
+    const plugins = new Map<string, { folder: string; commit: string }>(), unusable = new Map<string, string>();
+    for (const version of new Set(suite.configurations.flatMap((c) => (c.version === undefined ? [] : [c.version])))) {
+      let pinned: { folder: string; commit: string };
+      try { pinned = pluginAt(source, version, versions); } catch (e) { unusable.set(version, (e as Error).message); continue; }
+      const why = loadRefusal(pinned.folder, env, versions);
+      if (why === undefined) plugins.set(version, pinned); else unusable.set(version, why);
+    }
+    for (const c of suite.configurations) {
+      if (c.version === undefined) continue;
+      const pinned = plugins.get(c.version);
+      const why = pinned === undefined ? unusable.get(c.version) : loaderRefusal(pinned.folder, c, user, env, versions);
+      if (why !== undefined) { refused.set(labelOf(c), why); log(`${labelOf(c)}: refused, ${why}`); }
+    }
+    // A configuration that launches an agent the watcher holds at its usage limit (limits.json, the whole agent) starts no run before its
+    // reset.
+    let limits: Doc = {};
+    try { limits = JSON.parse(readFileSync(join(stateFolder(env), 'watcher', 'limits.json'), 'utf8')) as Doc; } catch { /* none held */ }
+    for (const c of suite.configurations) {
+      const held = launched(c).find((m) => typeof limits[m.agent] === 'string' && Date.parse(limits[m.agent] as string) > now().getTime());
+      if (!refused.has(labelOf(c)) && held !== undefined) { refused.set(labelOf(c), `${held.agent} is at its usage limit until ${limits[held.agent] as string}`); log(`${labelOf(c)}: refused, ${refused.get(labelOf(c))}`); }
+    }
+    const cells = suite.tasks.flatMap((t) => suite.configurations.filter((c) => !refused.has(labelOf(c))).map((c) => ({ task: t.title, configuration: c })));
+    const planned = cells.length * k;
+    const installed = new Map([...new Set(suite.configurations.map((c) => c.agent))].map((a) => [a, BENCH_HOSTS[a].installedVersion?.(env, repo) ?? null]));
+    // The agents whose run ended at their usage limit or signed out: their later runs are skipped, the others' go on.
+    const out = new Map<string, string>();
+    // A configuration whose build or review agent is cut off cannot finish a run.
+    const cut = (c: Configuration) => out.has(c.agent) || (c.review !== undefined && out.has(c.review.agent));
+    for (const [t, task] of suite.tasks.entries()) for (const c of suite.configurations) {
+      if (refused.has(labelOf(c)) || cut(c)) continue;
+      const pinned = c.version === undefined ? undefined : plugins.get(c.version);
+      const plugin = pinned?.folder;
+      const loaded = pinned === undefined ? { version: installed.get(c.agent) ?? null } : { version: versionAt(pinned.folder), commit: pinned.commit };
+      const w = workerOf({ agent: c.agent, 'permission-mode': config.workerPermissionMode, model: c.model, effort: c.effort });
+      const h = harness(c.variant, user, extPlugins, task.prompt, c.review);
+      const { reviewer, judge } = diffReviewers(config.models, c.agent);
+      for (let i = 1; i <= k; i++) {
+        if (interrupted) return { runs, stopped: 'interrupted', refused };
+        const used = runs.reduce((n, r) => n + spent(r.tokens), reviewed);
+        if (maxTokens !== null && used >= maxTokens) return { runs, stopped: `bench.maxTokens is spent: ${used} tokens, at most ${maxTokens}`, refused };
+        const dir = mkdtempSync(join(tmpdir(), 'cedarloom-bench-'));
+        // The tokens of the run's sessions so far, which a run that fails after them still counts toward maxTokens.
+        let workerTokens = usageOf({});
+        // Read per run: an agent that updated itself during the suite shows in the report.
+        const agentVersion = agentVersionOf(c.agent, env);
+        try {
+          const clone = cloneAt(repo, refs[t]!.start, dir);
+          const temp = join(dir, 'tmp');
+          mkdirSync(temp);
+          const runEnv: Env = { ...Object.fromEntries(Object.entries(env).filter(([k]) => !FORGE_VARS.test(k))), ...NO_GIT_CREDENTIALS, XDG_CONFIG_HOME: configFolder(dir, env, h.user), TMPDIR: temp, COMPOSE_PROJECT_NAME: composeProject(clone, createHash('sha256').update(dir).digest('hex')) };
+          await install(task, clone, runEnv, (k) => { stop = k; });
+          const begun = Date.now();
+          // One session of worker sw on prompt in cwd: a replay's one, or a flow run's step's.
+          const session = async (sw: Worker, prompt: string, cwd: string, cap: number, ms: number): Promise<Session> => {
+            const s = await BENCH_HOSTS[sw.agent].session(sw, prompt, { cwd, dir, env: runEnv, cap, timeoutMs: ms, plugin, plugins: h.plugins, keep: config.bench.retainTrials > 0, onStop: (end) => { stop = end; }, log });
+            workerTokens = sumOf(workerTokens, s.tokens);
+            return s;
+          };
+          const risk = riskOf(task, suite);
+          const ran: Session & { rounds?: number; halted?: string; reviewModels?: string[] } = c.flow === undefined ? await session(w, h.prompt, clone, suite.tokenCap, timeoutMs) : await flowWork(c, risk === 'unknown' ? 'elevated' : risk, task.prompt, clone, dir, config, suite.tokenCap, timeoutMs, session, () => interrupted);
+          stop = null;
+          if (interrupted) return { runs, stopped: 'interrupted', refused };
+          const wallMs = Date.now() - begun;
+          const checkEnv = checkEnvOf(runEnv);
+          // The diff is read before the reference tests replace the worker's own.
+          let findings: number | null = null, trial: string | undefined, diff: string | undefined;
+          try {
+            git(clone, 'add', '-A');
+            // Untrimmed: git apply needs the patch's last line, blank context or binary data's end included.
+            if (config.bench.retainTrials > 0) diff = hookFreeGit(clone)('diff', '--cached', '--binary', refs[t]!.start);
+            if (ran.error === null) findings = findingsLeft(task.prompt, git(clone, 'diff', '--cached', refs[t]!.start), reviewer, judge, counted);
+          } catch (e) { log(`${task.title} ${labelOf(c)} run ${i}: its diff was not read or reviewed: ${said(e)}`); }
+          const checks: (number | null)[] = [], outputs: string[] = [];
+          if (!ran.capped && !ran.timedOut && ran.error === null) {
+            writeReference(clone, references[t]!);
+            for (const command of task.successCriteria) {
+              const done = await check(command, clone, checkEnv, (s) => { stop = s; });
+              checks.push(done.code);
+              outputs.push(done.tail);
+            }
+          }
+          stop = null;
+          if (interrupted) return { runs, stopped: 'interrupted', refused };
+          if (diff !== undefined) {
+            try { trial = retainTrial(env, suite.name, `${now().toISOString().replace(/\D/g, '')}-${createHash('sha256').update(`${task.title}\0${labelOf(c)}\0${i}`).digest('hex').slice(0, 8)}`, { diff, transcript: ran.transcript, checks: task.successCriteria.slice(0, outputs.length).map((command, n) => `$ ${command}\nexit ${checks[n] ?? 'killed'}\n${outputs[n]}`).join('\n\n') }, config.bench.retainTrials); } catch (e) { log(`${task.title} ${labelOf(c)} run ${i}: its trial was not kept: ${said(e)}`); }
+          }
+          const run: Run = { at: now().toISOString(), repo: origin, suite: suite.name, started, planned, k, cells, task: task.title, ...(task.heading === undefined ? {} : { heading: task.heading }), configuration: c, plugin: loaded, agentVersion, ...(ran.models.length ? { models: ran.models.toSorted() } : {}), ...(ran.reviewModels?.length ? { reviewModels: ran.reviewModels.toSorted() } : {}), run: i, solved: checks.length > 0 && checks.every((s) => s === 0), capped: ran.capped, timedOut: ran.timedOut, error: ran.error, checks, account: ran.account, tokens: ran.tokens, wallMs, findings, ...(riskOf(task, suite) === 'unknown' ? {} : { risk: riskOf(task, suite) as Risk }), ...(readsAnswer(ran.calls, task.title) ? { contaminated: true as const } : {}), ...(trial === undefined ? {} : { trial }), ...(ran.rounds === undefined ? {} : { rounds: ran.rounds }), scored: { ...(checks.length ? { checks: scoreKey('checks', task, reviewer, judge) } : {}), ...(typeof findings === 'number' ? { findings: scoreKey('findings', task, reviewer, judge) } : {}) } };
+          mkdirSync(stateFolder(env), { recursive: true, mode: 0o700 });
+          // Each line after a line break, as tasks.jsonl: a write a crash cut off stays a line of its own.
+          appendFileSync(file, `\n${JSON.stringify(run)}`);
+          runs.push(run);
+          log(`${task.title} ${labelOf(c)} run ${i}/${k}: ${run.error ?? (run.capped ? 'capped' : run.timedOut ? 'timed out' : run.solved ? 'solved' : 'unsolved')}${run.contaminated ? ', contaminated' : ''}, ${spent(run.tokens)} tokens, ${Math.round(wallMs / 1000)}s`);
+          if (ran.halt) {
+            const limited = ran.halted ?? c.agent;
+            out.set(limited, `${task.title} ${labelOf(c)} run ${i}: ${run.error}`);
+            if (suite.configurations.every((o) => refused.has(labelOf(o)) || cut(o))) return { runs, stopped: [...out.values()].join('; '), refused };
+            log(`${limited}: no further run: ${run.error}`);
+            break;
+          }
+        } catch (e) {
+          if (interrupted) return { runs, stopped: 'interrupted', refused };
+          // A run that could not run fails alone, as a worker's error does.
+          const run: Run = { at: now().toISOString(), repo: origin, suite: suite.name, started, planned, k, cells, task: task.title, ...(task.heading === undefined ? {} : { heading: task.heading }), configuration: c, plugin: loaded, agentVersion, run: i, solved: false, capped: false, timedOut: false, error: escaped((e as Error).message), checks: [], account: null, tokens: workerTokens, wallMs: 0, findings: null };
+          mkdirSync(stateFolder(env), { recursive: true, mode: 0o700 });
+          appendFileSync(file, `\n${JSON.stringify(run)}`);
+          runs.push(run);
+          log(`${task.title} ${labelOf(c)} run ${i}/${k}: ${run.error}`);
+        } finally {
+          reap(dir);
+          rmSync(dir, { recursive: true, force: true });
+        }
+      }
+    }
+    // An agent cut off by its limit stopped part of the suite.
+    return { runs, stopped: out.size ? [...out.values()].join('; ') : null, refused };
+  } finally {
+    rmSync(versions, { recursive: true, force: true });
+    process.off('SIGINT', signal);
+    process.off('SIGTERM', signal);
+  }
+}
