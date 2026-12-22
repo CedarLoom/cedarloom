@@ -175,7 +175,7 @@ Counts miss judgment failures, so a model grades a sample of finished jobs by ru
 
 `shares.time` gives each phase its share of the task's time, from its start to its end, or to now while it runs. Phases overlap, so an instant goes to the first phase active in this order: `owner`, `ci`, `review`, `fix`, `build`, `push`, `merge`, `claimed`, `queued`. So a slow CI shows as `ci` while a worker waits on it, and a review as `review` once CI is done. An instant in no phase is `wait`.
 
-`shares.tokens` gives each phase its share of the task's tokens: a `build` or `fix` worker's count for `build`, a `follow-up` or `conflict` worker's for `fix`. It is `null` unless each worker's tokens are known. A share is a fraction rounded to three digits; a phase without time or tokens is left out.
+`shares.tokens` gives each phase its share of the task's tokens: a `build` or `fix` worker's and a class check's count for `build`, a `follow-up` or `conflict` worker's for `fix`. It is `null` unless each worker's tokens are known. A share is a fraction rounded to three digits; a phase without time or tokens is left out.
 
 ### Kaizen measures
 

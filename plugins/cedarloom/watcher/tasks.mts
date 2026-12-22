@@ -198,7 +198,8 @@ export function fold(events: Event[]): Task[] {
     const build = builds.length ? { start: builds[0]!.start, end: builds.map((j) => j.end).sort().at(-1)! } : null;
     // A claim or a worker after the close is the issue's next attempt, whose jobs decide; a claim's workers start when it does.
     const claim = es.findLast((e) => e.event === 'claimed')?.at;
-    const after = jobs.filter((j) => (!closed || j.start > closed.at) && (!claim || j.start >= claim));
+    // A class check decides no task: its run goes on to the build however it ends.
+    const after = jobs.filter((j) => j.kind !== 'check' && (!closed || j.start > closed.at) && (!claim || j.start >= claim));
     const retried = closed !== undefined && (after.length > 0 || es.some((e) => e.event === 'claimed' && e.at > closed.at));
     const outcome = closed && !retried ? closed.state : after.at(-1)?.outcome ?? null;
     const ci = closed?.ci ?? [];
@@ -422,8 +423,8 @@ export function score(t: Task, kinds: Map<Kind, number>, scores: boolean): numbe
 const ORDER = ['owner', 'ci', 'review', 'fix', 'build', 'push', 'merge', 'claimed', 'queued'] as const;
 export type Shares = { time: Partial<Record<(typeof ORDER)[number] | 'wait', number>>; tokens: Partial<Record<'build' | 'fix', number>> | null };
 const share = (parts: Record<string, number>, whole: number) => Object.fromEntries(Object.entries(parts).filter(([, n]) => n > 0).map(([k, n]) => [k, Math.round((n / whole) * 1000) / 1000]));
-// Each phase's share of a task's time from its start to its end, or to now while it runs, and of its tokens: a build or fix worker's
-// count for build, a follow-up or conflict worker's for fix; tokens null unless each worker's are known.
+// Each phase's share of a task's time from its start to its end, or to now while it runs, and of its tokens: a build or fix worker's and
+// a class check's count for build, a follow-up or conflict worker's for fix; tokens null unless each worker's are known.
 export function shares(t: Task, now: string): Shares {
   const end = t.end ?? now;
   const spans = ORDER.map((p) => [p, ([] as (Span | null)[]).concat(t.phases[p]).filter((s): s is Span => s !== null)] as const);
@@ -437,7 +438,7 @@ export function shares(t: Task, now: string): Shares {
   const tokens = spentBy(t);
   const byPhase: Record<string, number> = {};
   for (const j of t.jobs) {
-    const p = j.kind === 'build' || j.kind === 'fix' ? 'build' : 'fix';
+    const p = j.kind === 'build' || j.kind === 'fix' || j.kind === 'check' ? 'build' : 'fix';
     byPhase[p] = (byPhase[p] ?? 0) + (total(j.tokens) ?? 0);
   }
   return { time: share(ms, Date.parse(end) - Date.parse(t.start)), tokens: tokens === null ? null : share(byPhase, tokens) };

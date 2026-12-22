@@ -1797,8 +1797,8 @@ export function pickTemplate(flow: Flow, input: SelectInput, at: PickAt): Select
   return selectTemplate(flow.select, flow.default, input, { flow, load: (id) => pickable(id, flow, at).template });
 }
 
-// The steps a plan runs that check a write: its reviews, fixes, rechecks and specs by role, and its gates by kind.
-const checks = (plan: FlowPlan) => new Set(plan.steps.flatMap((s) => (s.kind === 'gate' ? [`gate ${s.gateKind}`] : isAgentStep(s) && s.role ? [s.role] : [])));
+// The steps a plan runs that check a write: its reviews, fixes, rechecks and specs by role, and its gates by kind. A class check reads the issue alone.
+const checks = (plan: FlowPlan) => new Set(plan.steps.flatMap((s) => (s.kind === 'gate' ? [`gate ${s.gateKind}`] : isAgentStep(s) && s.role && s.role !== 'risk' ? [s.role] : [])));
 
 // The step roles a run of the repository whose config is flow takes an override on: those of the plan of the template pickTemplate picks.
 export const flowOverrideSteps = (flow: Flow, input: SelectInput, at: PickAt): OverrideStep[] => overrideSteps(compileFlow(pickable(pickTemplate(flow, input, at).template, flow, at).template, flow, input.risk));
@@ -1942,7 +1942,7 @@ export async function advanceFlowRun(runId: string, hooks: FlowHooks = {}): Prom
     };
     const out = await advanceFlow(plan, {
       // A template the run escalated to may hold no class check, whose end changed nothing but the class: its plan goes on without it.
-      completed: completedOf({ ...state, steps: state.steps.filter((s) => s.role !== 'risk' || planStep(plan.steps, s.step) !== undefined) }),
+      completed: completedOf({ ...state, steps: state.steps.filter((s) => s.role !== 'risk' || planStep(plan.steps, s.step)?.role === 'risk') }),
       ...(state.entry === null ? {} : { entry: state.entry }),
       onComplete: (done) => {
         const at = placeOf(done);
@@ -2157,10 +2157,10 @@ function candidatesOf(p: AgentStep, cfg: Resolved, risk: Risk, onServer: boolean
   return { candidates: found.map(({ agent, model, effort }) => ({ agent, model, ...(effort === undefined ? {} : { effort }) })), override: false, ...(!sizedStart && ranged.some((r) => r.effort && r.effort.low !== r.effort.high) ? { effort: `effort ${efforts}: ${why ?? 'the low end of its range'}` } : {}) };
 }
 
-// Whether c, a build's candidate, is on a model the class critical does not build on: the build of a run that the files it changed raise
-// to critical is then built once more (flowStepEnded). An override too low for critical counts as below.
-function builtBelow(p: AgentStep, cfg: Resolved, c: Candidate): boolean {
-  try { return !candidatesOf(p, cfg, 'critical', true).candidates.some((k) => k.agent === c.agent && k.model === c.model); } catch { return true; }
+// The models the class critical builds step p on, each as `<agent> <model>`: a build that ended on none of them, and whose changed files
+// raised its run to critical, is built once more (flowStepEnded). None where the issue's model override is too low for critical.
+function criticalModels(p: AgentStep, cfg: Resolved): string[] {
+  try { return candidatesOf(p, cfg, 'critical', true).candidates.map((c) => `${c.agent} ${c.model}`); } catch { return []; }
 }
 
 // The text of an instruction file as the run's start recorded it; a run without that record throws, which fails its step.
@@ -2253,14 +2253,15 @@ function briefOf({ state, step, place, occurrence, tree }: AgentStep, thread: st
 
 // The brief of a class check's worker (a step of role risk): the class rules of @cedarloom/skills and the text of the run's issues as data
 // between two marks that text cannot know. It asks nothing and follows no other text, so it takes none of a build worker's rules.
-function checkBrief({ state, step }: AgentStep, thread: string): string {
+function checkBrief({ state, step }: AgentStep, thread: string, outputs: string): string {
   const rules = loadRiskClasses(), mark = `ISSUE-${randomBytes(8).toString('hex')}`;
   if (!rules) throw new Error('the risk-class rules of @cedarloom/skills were not found');
   return [
     `# CedarLoom flow run ${state.runId}: step ${step.id}, a check of the risk class`,
     '',
     `Check the risk class of ${issuesOf(state).map((n) => refOf(issueHome(state), n, state.key)).join(', ')}, a ${state.risk} task now, before a worker builds it. Nobody is watching or answers: work alone, ask nothing and start no other agent.`,
-    ...(step.kind === 'instruction' && step.text ? ['', fillText(step.text, state.runId, state, null)] : []),
+    ...(step.text ? ['', fillText(step.text, state.runId, state, outputs)] : []),
+    ...(step.kind === 'instruction' && step.file !== undefined ? ['', fillText(instructionOf(state, step.file), state.runId, state, outputs)] : []),
     '',
     'The class rules:',
     '',
@@ -2453,7 +2454,7 @@ const LINGER_MS = 10 * 60_000;
 // When the last step of state ended, 0 for none.
 const lastEnd = (state: RunState) => Math.max(0, ...state.steps.map((s) => Date.parse(s.endedAt ?? '') || 0));
 // Why a class check gave no class, as its step's end records it.
-const unchecked = (state: RunState, why: string) => `the risk class was not checked, so it stays ${state.risk}: ${why}`;
+const unchecked = (state: RunState, why: string) => `the risk class was not checked, so it stays ${state.risk}: ${why.split('\n')[0] ?? ''}`;
 // Ends a step a worker runs with the transition fail and why.
 const failStep = ({ state, step, place }: AgentStep, reason: string) => appendEvent(state.runId, { event: 'step.ended', step: step.id, outcome: 'failed', transition: 'fail', reason: step.role === 'risk' ? unchecked(state, reason) : reason, ...placeFields(place) });
 
@@ -2578,14 +2579,14 @@ export function queueFlowSteps(poll: Poll, repos: [string, string | undefined][]
         asks = step.role !== 'risk' && topLevel(p) && cfg.resumeOnReply && state.tracker === null;
         // The step's own outputs folder, made anew: only the outputs its text names are copied in (valueOf).
         rmSync(outputs, { recursive: true, force: true });
-        text = step.role === 'risk' ? checkBrief(p, read.thread ?? '') : briefOf(p, read.thread, 'usage' in room && room.usage ? configFacts(cfg, room.candidate.agent, room.usage) : '', asks, hands ? handOffBranch(runId) : null, outputs, canRead);
+        text = step.role === 'risk' ? checkBrief(p, read.thread ?? '', outputs) : briefOf(p, read.thread, 'usage' in room && room.usage ? configFacts(cfg, room.candidate.agent, room.usage) : '', asks, hands ? handOffBranch(runId) : null, outputs, canRead);
       } catch (e) { return fail(message(e)); }
       let pushed = false;
       try {
         recordStart(p);
         const handed = asked?.flow?.handOff ?? (hands ? handOff(state) : undefined);
         pushed = !asked && handed !== undefined;
-        const job = startWorker(from, text, { repo, branch: state.branch ?? runId, ...(state.issue === null ? {} : { issue: state.issue }), ...(state.tracker === null ? {} : { tracker: state.tracker, ...(state.key ? { key: true as const } : {}) }), ...(state.queued ? { queued: true as const } : {}), ...(handed ? {} : { worktree: tree }), flow: { run: runId, step: step.id, occurrence, ...placeFields(place), kind: step.role === 'fix' ? 'follow-up' : step.role === 'risk' ? 'check' : step.writeAccess === 'workspace' ? 'build' : 'review', ...(risk !== 'critical' && step.role === 'build' && builtBelow(p, cfg, room.candidate) ? { below: true as const } : {}), ...(asks ? { asks: true as const } : {}), ...(handed ? { handOff: handed } : {}) } }, undefined, { ...room, ...(existsSync(outputs) ? { reads: [outputs] } : {}) }, poll, asked ?? null);
+        const job = startWorker(from, text, { repo, branch: state.branch ?? runId, ...(state.issue === null ? {} : { issue: state.issue }), ...(state.tracker === null ? {} : { tracker: state.tracker, ...(state.key ? { key: true as const } : {}) }), ...(state.queued ? { queued: true as const } : {}), ...(handed ? {} : { worktree: tree }), flow: { run: runId, step: step.id, occurrence, ...placeFields(place), kind: step.role === 'fix' ? 'follow-up' : step.role === 'risk' ? 'check' : step.writeAccess === 'workspace' ? 'build' : 'review', ...(risk !== 'critical' && step.role === 'build' ? { critical: criticalModels(p, cfg) } : {}), ...(asks ? { asks: true as const } : {}), ...(handed ? { handOff: handed } : {}) } }, undefined, { ...room, ...(existsSync(outputs) ? { reads: [outputs] } : {}) }, poll, asked ?? null);
         poll.running.add(live(job));
         // The asked worker ends with its continue: one set aside, in startWorker's swap.
         if (asked && !asked.waitedOut) {
@@ -2736,7 +2737,7 @@ const CHECK_WHY = 300;
 function classAnswer(r: Status['result']): { risk: Risk; why: string } | string {
   const risk = RISKS.find((k) => k === r?.risk), why = typeof r?.summary === 'string' ? r.summary.trim() : '';
   if (risk === undefined) return `its worker named no class of ${RISKS.join(', ')}`;
-  return why && why.length <= CHECK_WHY && !/\p{Cc}/u.test(why) ? { risk, why } : `its worker gave no reason of one line up to ${CHECK_WHY} characters`;
+  return why && why.length <= CHECK_WHY && !/[\p{C}\p{Zl}\p{Zp}]/u.test(why) ? { risk, why } : `its worker gave no reason of one line up to ${CHECK_WHY} characters`;
 }
 // Ends a class check's step: its worker's class raises the run's where it is above it (escalate), and one below changes nothing. A check
 // that failed or answered neither class nor reason leaves the class, and the run goes on by the step's fail. Nothing else its worker left
@@ -2844,7 +2845,7 @@ export function flowStepEnded(job: Job & { flow: NonNullable<Job['flow']> }, s: 
   }
   // A build made below the critical model whose files raised the run to critical goes on by escalated where its template has a step for
   // it, which builds once more: that step runs in a critical run, so its own end never does.
-  if (transition === 'ok' && job.flow.below) {
+  if (transition === 'ok' && job.flow.critical && !job.flow.critical.includes(`${job.agent} ${job.model}`)) {
     const latest = reduceRun(runId, readJournal(runId).events), next = latest.risk === 'critical' ? planStep(runPlan(latest).steps, job.flow.step) : undefined;
     if (next && isAgentStep(next) && next.transitions.escalated !== undefined) transition = 'escalated';
   }

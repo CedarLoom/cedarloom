@@ -95,7 +95,7 @@ node plugins/cedarloom/core/config.mts --schema
 |---|---|---|
 | `build` | `standard`, `medium` to `high` | a session CedarLoom starts to build and fix, such as a worker; a session you start builds on your own model |
 | `review` | one reviewer, `frontier` | the reviewers of a change and the docs pass's analysts ([Reviewers](#reviewers)) |
-| `light` | `standard` | research, and the recheck of a fix |
+| `light` | `standard` | research, the recheck of a fix, and the [class check](../workflow.md#class-check-and-second-build) before a Plain build |
 | `judge` | `fast` | the judge of the [rubric scores](../monitor.md#rubric-scores) |
 | `improve` | `frontier` | the kaizen skill's [improvement step](../monitor.md#improvements), on its Claude or Codex candidates |
 | `analyze` | `frontier` | the watcher's [weekly analysis](../monitor.md#weekly-analysis), on its Claude candidates |

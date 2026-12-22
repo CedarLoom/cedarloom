@@ -51,7 +51,7 @@ export const size = (body: string) => {
 };
 
 // A Risk line with its class (`**Risk:** elevated (why)`), also in a list or a quote, or a Risk form field; its first group is what core/flow.mts issueRisk reads.
-const RISK_LINE = new RegExp(String.raw`^(?:[-*>#\s]|\d+[.)])*(Risk\W{0,6}(?:${RISKS.join('|')}))\b`, 'gim');
+const RISK_LINE = new RegExp(String.raw`^(?:[-*># \t]|\d+[.)])*(Risk\W{0,6}(?:${RISKS.join('|')}))\b`, 'gim');
 
 // The value of an issue body's Goal line (`**Goal:** text`) outside code, else the first line of its Goal heading or form field, null
 // without one.

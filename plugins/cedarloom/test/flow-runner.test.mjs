@@ -1006,20 +1006,21 @@ const buildIn = (tree, file, title) => {
   mkdirSync(join(tree, '.cedarloom'), { recursive: true });
   writeFileSync(join(tree, '.cedarloom', 'pull-request.json'), JSON.stringify({ title, fields: { Summary: 'Builds it.', 'Done when': '- It builds: met, `true` passes.', 'Merge risk': ['Alignment: low - as the issue asks.', 'Impact: low - one file.', 'Verification: low - tested.', 'Door: two-way - a revert undoes it.', 'Error detection: low - tests fail.'].join('\n') } }));
 };
-// The class rules a class check's brief holds, in a skills folder of the test's own.
+// The class rules a class check's brief holds, and the spec skill of builtin/build, in a skills folder of the test's own.
 const classRules = (t) => {
   const skills = join(root, 'skills-classes'), before = process.env.CEDARLOOM_SKILLS_DIR;
   mkdirSync(join(skills, 'skills', 'spec', 'references'), { recursive: true });
   writeFileSync(join(skills, 'package.json'), '{"name": "skills", "version": "0.0.0"}');
   writeFileSync(join(skills, 'skills', 'spec', 'references', 'risk-classes.md'), '# Classes\n');
+  writeFileSync(join(skills, 'skills', 'spec', 'SKILL.md'), '---\nname: spec\ndescription: Writes a spec.\n---\nSpec.\n');
   process.env.CEDARLOOM_SKILLS_DIR = skills;
   t.after(() => { if (before === undefined) delete process.env.CEDARLOOM_SKILLS_DIR; else process.env.CEDARLOOM_SKILLS_DIR = before; });
 };
 // A plain run of an issue of risk whose class check ends as answer says; the check's and the build's worker as [step, model, effort], and the state.
-const checkedPlain = async (t, risk, answer) => {
+const checkedPlain = async (t, risk, answer, extra = {}) => {
   classRules(t);
   const config = join(root, 'config', 'cedarloom', 'cedarloom.json'), before = readFileSync(config, 'utf8');
-  writeFileSync(config, JSON.stringify({ ...JSON.parse(before), models: PLAIN_MODELS }));
+  writeFileSync(config, JSON.stringify({ ...JSON.parse(before), models: PLAIN_MODELS, ...extra }));
   t.after(() => writeFileSync(config, before));
   const runId = startFlowRun(plainStart(risk)), workers = [];
   t.after(() => drop(runId));
@@ -1066,6 +1067,11 @@ test('plain flow class check: a check that fails or answers no class or no reaso
 
 test('plain flow class check: an issue already critical builds without one', async (t) => {
   assert.deepEqual((await checkedPlain(t, 'critical')).ran, [['build', 'opus', 'high']]);
+});
+
+test('plain flow class check: a rise to a class whose flow.select rule picks builtin/build moves the run to that template', async (t) => {
+  const { ran, state } = await checkedPlain(t, 'routine', classed('critical'), { flow: { select: [{ when: { risk: ['critical'] }, template: 'builtin/build' }] } });
+  assert.deepEqual([state.template, state.status, ran.at(-1)], ['builtin/build', 'open', ['spec', 'opus', 'high']]);
 });
 
 test('plain flow second build: a build below the critical model whose files raise the run to critical is built once more on that model, on the first build\'s commits, and never a third time', async (t) => {
