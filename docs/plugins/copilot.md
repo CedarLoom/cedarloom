@@ -6,7 +6,7 @@ Copilot support is experimental: it is built from GitHub's documentation and has
 
 ## Install
 
-You need Copilot CLI 1.0.119 or later, which runs a plugin's hooks in a folder you have not trusted too ([changelog](https://github.com/github/copilot-cli/blob/main/changelog.md)), and the Node.js version of the [README](../../README.md#requirements). Linux and macOS; Windows is untested.
+You need Copilot CLI 1.0.119 or later, which runs a plugin's hooks in a folder you have not trusted too ([changelog](https://github.com/github/copilot-cli/blob/main/changelog.md#10119---2026-12-02)), and the Node.js version of the [README](../../README.md#requirements). Linux and macOS; Windows is untested.
 
 ```sh
 copilot plugin marketplace add CedarLoom/cedarloom#stable

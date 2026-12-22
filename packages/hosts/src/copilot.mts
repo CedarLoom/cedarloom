@@ -52,7 +52,8 @@ export const copilot = {
   stateVar: 'COPILOT_HOME',
   workerSettings: false,
   ownSandbox: false,
-  minimum: null,
+  // An older one may skip a plugin's hooks, the guard among them, in a folder the user has not trusted, as a new worktree is.
+  minimum: 'copilotCli',
   container: null,
   process: null,
   style: null,
