@@ -11,10 +11,10 @@ import { type Edit, type SetKey } from '../config-edit.mts';
 import { write } from '../config-write.mts';
 import { extensionFindings } from '../extensions.mts';
 import { HANDED_HOSTS, HANDED_ON } from '../handed-on.mts';
-import { configuredHosts, host, installOf, loaderPath, PLUGIN_AGENTS, type PluginAgent, pluginFolder, pluginScript, readSkillsPin, skillsTag, type Resolved, userFile, VERSION } from '../plugin.mts';
+import { configuredHosts, host, installOf, loaderPath, PLUGIN_AGENTS, type PluginAgent, pluginFolder, pluginScript, readSkillsPin, type Resolved, userFile, VERSION } from '../plugin.mts';
 import { onPath, run } from '../process.mts';
 import { ownerRepositories } from '../repositories.mts';
-import { copilotSkillsInstalled, SKILLS } from '../skills-bundle.mts';
+import { SKILLS } from '../skills-bundle.mts';
 import { type Doc, isObject, readJson, same } from '../values.mts';
 
 // Whether the user answers yes in the terminal.
@@ -79,12 +79,9 @@ async function setupCommand(command: Setup) {
 
   steps.push(...SELECTED.filter((a) => agents.includes(a)).flatMap((a) => shortAnswerSteps(a, c.path)));
 
-  // Check @cedarloom/skills plugin presence across detected hosts (keeping copilot out of agents.mts).
+  // Check @cedarloom/skills plugin presence across detected hosts.
   const skillsPin = readSkillsPin(pluginFolder());
   for (const [agent, skills] of Object.entries(SKILLS)) if (agents.includes(agent) && !skills.installed(skillsPin)) steps.push(`skills plugin (${PLUGIN_AGENTS[agent as PluginAgent].name}): ${skills.install(skillsPin)}`);
-  if (onPath('copilot') && !copilotSkillsInstalled(skillsPin)) {
-    steps.push(`skills plugin (Copilot CLI): copilot plugin marketplace add ${skillsPin.repo}#${skillsTag(skillsPin)} && copilot plugin install ${skillsPin.bundle}@${skillsPin.marketplace}`);
-  }
 
   if (cfg.extensions?.length) {
     const extChecks = await extensionFindings(pluginFolder(), cfg.extensions);
@@ -147,7 +144,7 @@ const PROGRAMS = SELECTED.map((agent) => HOSTS[agent].program);
 
 // setup's options, each at most once, in any order; --apply alone, since the plan file names the path and the agents.
 function setupArgs(argv: string[]): Setup {
-  const usage = 'setup [<path>] [--yes] [--agents <claude,codex,agy,opencode>] [--plan <file>] | setup --apply <file>';
+  const usage = 'setup [<path>] [--yes] [--agents <claude,codex,agy,opencode,copilot>] [--plan <file>] | setup --apply <file>';
   const s = scan(argv, { yes: {}, agents: { value: 'plain' }, plan: { value: 'plain' }, apply: { value: 'plain' } }, usage, { max: 1 });
   const agents = s.one('agents')?.split(','), [path] = s.positionals;
   if (agents && !agents.every((a) => PROGRAMS.includes(a))) throw new Usage(usage);
@@ -163,8 +160,9 @@ export default command({
   help: { order: 270, text: `  setup [<path>] [--yes] [--agents <list>] [--plan <file>]
                                    set up CedarLoom for a repository (the current folder) and this machine: the user config keys it
                                    lacks (agents and model roles of the agents found, or of those --agents names of claude, codex,
-                                   agy and opencode, the watch entry) and the labels the repository lacks; prints the plan, applies it
-                                   after one yes (--yes: without asking), then the warnings; --plan also saves the plan in a file
+                                   agy, opencode and copilot, the watch entry) and the labels the repository lacks; prints the plan,
+                                   applies it after one yes (--yes: without asking), then the warnings; --plan also saves the plan in
+                                   a file
   setup --apply <file>             apply the plan setup --plan saved, without asking, only while a plan made now is the same` },
   parse: setupArgs,
   run: setupCommand,

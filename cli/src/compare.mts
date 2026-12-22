@@ -1,24 +1,25 @@
 // Each agent's CedarLoom keys against the suggested values.
 import { type SpawnOptions } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { REPOSITORY } from '@cedarloom/hosts/host';
 import { AGENTS, HOSTS } from '@cedarloom/hosts/registry';
-import { AGY_INSTALL, agyPlugin, claudeInstall, codexCache, codexHome, configuredHosts, installedList, installOf, loaderOf, MARKETPLACE, newest, PLUGIN, PLUGIN_AGENTS, pluginAgent, scriptIn, SOURCE, userFile, versionOf } from './plugin.mts';
+import { AGY_INSTALL, agyPlugin, claudeInstall, codexCache, codexHome, configuredHosts, copilotHome, installedList, installOf, loaderOf, MARKETPLACE, newest, PLUGIN, PLUGIN_AGENTS, pluginAgent, scriptIn, SOURCE, userFile, versionOf } from './plugin.mts';
 import { onPath, started } from './process.mts';
 import { releasedTag } from './release.mts';
 import { tomlTables } from './skills-bundle.mts';
 import { type Doc, isObject, quoted, readJson, same } from './values.mts';
 
 // A host as the rows name it: by its plugin bundle.
-export type AgentName = 'claude-code' | 'codex' | 'antigravity' | 'opencode';
+export type AgentName = 'claude-code' | 'codex' | 'antigravity' | 'opencode' | 'copilot';
 export const agentOf = (name: AgentName) => AGENTS.find((agent) => HOSTS[agent].bundle === name) ?? 'claude';
-// The roles compared on each host. Setup proposes none on OpenCode, whose grades pick an open model by route at run time; the
-// verifier runs on a Claude model.
+// The roles compared on each host. Setup proposes none on OpenCode, whose grades pick an open model by route at run time, and none on
+// Copilot CLI; the verifier runs on a Claude model.
 const COMPARED: Record<AgentName, { roles: boolean; verifier: boolean }> = {
   'claude-code': { roles: true, verifier: true }, codex: { roles: true, verifier: false }, antigravity: { roles: true, verifier: false }, opencode: { roles: false, verifier: false },
+  copilot: { roles: false, verifier: false },
 };
 type CompareScope = 'user' | 'owner' | 'local' | 'project';
 const isCompareScope = (layer: unknown): layer is CompareScope => layer === 'user' || layer === 'owner' || layer === 'local' || layer === 'project';
@@ -151,6 +152,29 @@ export async function compare(): Promise<{ rows: Row[]; folders: Partial<Record<
       compared('opencode', 'version', latest, typeof version === 'string' ? version : null, versionFix(`git -C ${quoted(openFolder)} pull && node ${quoted(scriptIn(openFolder, 'opencode/install.mts'))}`)),
       compared('opencode', 'enabled', true, on, `add "${PLUGIN}" after the last "-" entry that matches it in plugins in ${openFile}`),
     ]));
+  }
+
+  const inCopilot = installOf('copilot');
+  if (!inCopilot) absent('copilot', PLUGIN_AGENTS.copilot.install);
+  else {
+    installedAgents.push('copilot');
+    folders.copilot = inCopilot.folder;
+    const bin = onPath(PLUGIN_AGENTS.copilot.program);
+    const listing = bin ? started(bin, ['plugin', 'list', '--json'], { timeout: 15_000, killSignal: 'SIGKILL' }) : undefined;
+    const file = join(copilotHome(), 'settings.json');
+    // shortcut: reads plain JSON, where Copilot takes comments too, and shows a file it cannot read as not read; add a reader once a user keeps comments.
+    const settings = existsSync(file) ? readJson(file) : {};
+    agentRows.push(Promise.all([releasing, listing]).then(([{ latest, versionFix }, listed]) => {
+      let plugins: unknown;
+      try { plugins = listed?.status === 0 ? JSON.parse(listed.stdout) : undefined; } catch { /* not read */ }
+      const entry = (Array.isArray(plugins) ? plugins : []).find((p) => isObject(p) && p['name'] === PLUGIN && p['marketplace'] === MARKETPLACE);
+      return [
+        compared('copilot', 'installed', true, true, ''),
+        compared('copilot', 'version', latest, inCopilot.version, versionFix(updateFix())),
+        compared('copilot', 'enabled', true, isObject(entry) && typeof entry['enabled'] === 'boolean' ? entry['enabled'] : null, `copilot plugin enable ${PLUGIN}`),
+        compared('copilot', 'hooks', true, isObject(settings) ? [undefined, false].includes(settings['disableAllHooks'] as undefined) : null, `remove disableAllHooks from ${file}, in plain JSON without comments`),
+      ];
+    }));
   }
 
   // The folder of the plugin agent's install, else the first agent's, whose config loader resolves the features and model roles.

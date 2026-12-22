@@ -276,6 +276,20 @@ test('cli: doctor checks the Codex hooks only while the user config\'s agents li
   assert.equal(codexHooks('{ "agents": ["claude", "codex"] }').status, 'fail');
 });
 
+test('cli: doctor runs the Copilot CLI hooks with Copilot\'s input, and fails them while Copilot has every hook off', () => {
+  const { home, cli } = setup('{ "agents": ["claude", "copilot"] }');
+  const bin = join(home, 'bin');
+  mkdirSync(bin);
+  symlinkSync(process.execPath, join(bin, 'node'));
+  writeFileSync(join(bin, 'copilot'), `#!/bin/sh\necho '[{"name":"cedarloom","marketplace":"cedarloom","enabled":true}]'\n`, { mode: 0o755 });
+  mkdirSync(join(home, 'copilot', 'installed-plugins', 'cedarloom'), { recursive: true });
+  symlinkSync(join(PLUGINS, 'cedarloom'), join(home, 'copilot', 'installed-plugins', 'cedarloom', 'cedarloom'));
+  const hooks = () => JSON.parse(cli.env({ PATH: bin, COPILOT_HOME: join(home, 'copilot') })('doctor', '--json').stdout).checks.find((c: { id: string }) => c.id === 'hooks:copilot');
+  assert.deepEqual(hooks(), { id: 'hooks:copilot', status: 'pass', text: 'copilot hooks: each ran, the guard refused a planted merge, the startup added the working rules' });
+  writeFileSync(join(home, 'copilot', 'settings.json'), '{ "disableAllHooks": true }');
+  assert.equal(hooks().status, 'fail');
+});
+
 test('cli: doctor advises on a plugin its marketplace no longer lists and a skill unused for 30 days', () => {
   const { home, cli } = setup('{}');
   const claude = join(home, 'claude');

@@ -128,4 +128,19 @@ function updateAntigravity(u: Updating) {
   runAll(u, 'antigravity', [{ args: ['plugin', 'install', `https://github.com/${pin.repo}/tree/${skillsTag(pin)}`] }]);
   return undefined;
 }
-export const UPDATES: Record<PluginAgent, (u: Updating) => string | undefined> = { claude: updateClaude, codex: updateCodex, antigravity: updateAntigravity };
+// Copilot refuses to add a marketplace name it has registered, so the old one goes first; --force takes its plugin with it.
+function updateCopilot(u: Updating) {
+  runAll(u, 'copilot', [
+    { args: ['plugin', 'marketplace', 'remove', MARKETPLACE, '--force'], optional: true },
+    { args: ['plugin', 'marketplace', 'add', `${REPOSITORY}#${u.tag}`] },
+    { args: ['plugin', 'install', `${PLUGIN}@${MARKETPLACE}`] },
+  ]);
+  const pin = readSkillsPin(installOf('copilot')?.folder);
+  runAll(u, 'copilot', [
+    { args: ['plugin', 'marketplace', 'remove', pin.marketplace, '--force'], optional: true },
+    { args: ['plugin', 'marketplace', 'add', `${pin.repo}#${skillsTag(pin)}`] },
+    { args: ['plugin', 'install', `${pin.bundle}@${pin.marketplace}`] },
+  ]);
+  return undefined;
+}
+export const UPDATES: Record<PluginAgent, (u: Updating) => string | undefined> = { claude: updateClaude, codex: updateCodex, antigravity: updateAntigravity, copilot: updateCopilot };

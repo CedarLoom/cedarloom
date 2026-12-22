@@ -10,10 +10,9 @@ import { HANDED_HOSTS, HANDED_ON } from '../handed-on.mts';
 import { inProgress, type Job, task } from '../jobs.mts';
 import { NPM_LIMITS, npmGlobalFolder, npmPublishedVersion, updateApp } from '../npm.mts';
 import { UPDATES } from '../plugin-update.mts';
-import { allowMismatch, below, configsOf, configuredHosts, installOf, loaderPath, missingFile, PACKAGE, PACKAGE_FOLDER, PLUGIN, PLUGIN_AGENTS, pluginAgent, type PluginAgent, readSkillsPin, skillsTag, stateFolder, userFile, VERSION, versionOf, watcher } from '../plugin.mts';
+import { allowMismatch, below, configsOf, configuredHosts, installOf, loaderPath, missingFile, PACKAGE, PACKAGE_FOLDER, PLUGIN, PLUGIN_AGENTS, pluginAgent, type PluginAgent, stateFolder, userFile, VERSION, versionOf, watcher } from '../plugin.mts';
 import { onPath, run } from '../process.mts';
 import { releasedTag } from '../release.mts';
-import { copilotSkillsInstalled } from '../skills-bundle.mts';
 import { isObject, printable, real } from '../values.mts';
 import { start } from './start.mts';
 
@@ -96,13 +95,18 @@ async function updateSteps(step: Step) {
     console.log(`v${latest} waits for npm (${PACKAGE} on npm is ${version}); the plugins and the command stay at ${version}`);
     return;
   }
+  // An experimental host stops no other, unless the command runs its install.
+  const warnsOnly = (host: PluginAgent) => PLUGIN_AGENTS[host].experimental === true && host !== active;
   // Preflight every target host CLI before changing anything, so a missing program never leaves hosts drifted.
   const bins = new Map<PluginAgent, string>();
   for (const host of hosts) {
     Object.assign(step, { at: `before changing ${PLUGIN_AGENTS[host].name}`, next: `command -v ${PLUGIN_AGENTS[host].program}, then cedarloom update once it names a file` });
     const bin = onPath(PLUGIN_AGENTS[host].program);
-    if (!bin) throw new Error(`${PLUGIN_AGENTS[host].program} not found on PATH: cannot update ${PLUGIN_AGENTS[host].name}`);
-    bins.set(host, bin);
+    if (bin) bins.set(host, bin);
+    else if (warnsOnly(host)) {
+      console.error(`warning: ${PLUGIN_AGENTS[host].program} not found on PATH: the plugin in ${PLUGIN_AGENTS[host].name} was not updated`);
+      process.exitCode = 1;
+    } else throw new Error(`${PLUGIN_AGENTS[host].program} not found on PATH: cannot update ${PLUGIN_AGENTS[host].name}`);
   }
   Object.assign(step, { at: 'reading the watcher', next: 'cedarloom doctor' });
   // A handed-on run leaves the watcher to the command that started it.
@@ -126,9 +130,9 @@ async function updateSteps(step: Step) {
   let claudeDriftedFile: string | undefined;
   mkdirSync(stateFolder(), { recursive: true });
   writeFileSync(unfinished, `${version}\n`);
-  for (const host of hosts) {
+  let failed = false;
+  for (const [host, bin] of bins) {
     try {
-      const bin = bins.get(host)!;
       Object.assign(step, { at: `updating the plugin in ${PLUGIN_AGENTS[host].name}`, next: 'cedarloom doctor' });
       // An agent's command of this step: a failure names it, to run by hand.
       const agentRun = (args: string[], options: SpawnSyncOptions) => {
@@ -137,38 +141,19 @@ async function updateSteps(step: Step) {
       };
       claudeDriftedFile = UPDATES[host]({ version, tag, step, run: agentRun }) ?? claudeDriftedFile;
     } catch (e) {
-      // A host that had no install stops no other: the command and the installed hosts still move, and todo names it.
-      if (installed.includes(host)) {
-        if (installOf(host)) throw e;
-        throw new Error(`${(e as Error).message}; ${PLUGIN_AGENTS[host].name} now has no ${PLUGIN} plugin, so its sessions run unguarded`);
-      }
-      console.error(`warning: the plugin was not installed in ${PLUGIN_AGENTS[host].name}: ${(e as Error).message}; to install it: ${PLUGIN_AGENTS[host].install}`);
+      failed ||= installed.includes(host);
+      const left = installOf(host) !== undefined;
+      const why = `${(e as Error).message}${installed.includes(host) && !left ? `; ${PLUGIN_AGENTS[host].name} now has no ${PLUGIN} plugin, so its sessions run unguarded` : ''}`;
+      if (installed.includes(host) && !warnsOnly(host)) throw left ? e : new Error(why);
+      // A host that had no install stops no other either: the command and the installed hosts still move, and todo names it.
+      console.error(`warning: the plugin was not ${left ? `updated in ${PLUGIN_AGENTS[host].name}: ${why}; to go on: ${step.next}` : `installed in ${PLUGIN_AGENTS[host].name}: ${why}; to install it: ${PLUGIN_AGENTS[host].install}`}`);
       process.exitCode = 1;
     }
   }
-  rmSync(unfinished, { force: true });
+  if (!failed) rmSync(unfinished, { force: true });
   if (handedOn !== undefined || !npm) return;
   Object.assign(step, { at: 'after the plugins', next: 'cedarloom doctor' });
   updateApp(npm, npmGlobalFolder(npm), VERSION);
-  const copilotBin = onPath('copilot');
-  if (copilotBin) {
-    const activePin = readSkillsPin(installOf(active)?.folder);
-    if (copilotSkillsInstalled(activePin)) {
-      // Copilot refuses to add a marketplace name it has registered, so the old one goes first; --force takes its plugin with it.
-      const add = ['plugin', 'marketplace', 'add', `${activePin.repo}#${skillsTag(activePin)}`];
-      const install = ['plugin', 'install', `${activePin.bundle}@${activePin.marketplace}`];
-      const cmds: { args: string[]; optional?: true }[] = [
-        { args: ['plugin', 'marketplace', 'remove', activePin.marketplace, '--force'], optional: true },
-        { args: add },
-        { args: install },
-      ];
-      for (const { args, optional } of cmds) {
-        Object.assign(step, { at: 'updating cedarloom-skills in the Copilot CLI', next: `${args === install ? '' : `copilot ${add.join(' ')} && `}copilot ${install.join(' ')} to see and fix why it fails` });
-        const out = run(copilotBin, args, { stdio: 'inherit', ...NPM_LIMITS });
-        if (out.status !== 0 && !optional) throw new Error(`copilot ${args.join(' ')} failed`);
-      }
-    }
-  }
   if (newerWaiting) {
     console.log(claudeDriftedFile
       ? `v${latest} still waits for npm; updated other installs to ${version} (Claude Code follows extraKnownMarketplaces in ${claudeDriftedFile}). Run cedarloom update again once npm has ${latest}.`

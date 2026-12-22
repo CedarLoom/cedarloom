@@ -25,7 +25,7 @@ export function agySkillsInstalled(pin: SkillsPin, listed = agyPlugins()): boole
   const names = new Set(listed.map((p) => (typeof p['name'] === 'string' ? p['name'] : '')).filter(Boolean));
   return names.has(pin.bundle) || names.has(pin.package);
 }
-export function copilotSkillsInstalled(pin: SkillsPin): boolean {
+function copilotSkillsInstalled(pin: SkillsPin): boolean {
   const base = join(copilotHome(), 'installed-plugins');
   const names = new Set([...entries(join(base, pin.marketplace)), ...entries(join(base, '_direct'))]);
   return names.has(pin.bundle);
@@ -53,4 +53,5 @@ export const SKILLS: Record<PluginAgent, { installed: (pin: SkillsPin) => boolea
   claude: { installed: claudeSkillsInstalled, install: (pin) => `claude plugin marketplace add ${pin.repo}#${skillsTag(pin)} && claude plugin install ${pin.bundle}@${pin.marketplace} --scope user` },
   codex: { installed: (pin) => codexSkillsInstalled(pin), install: (pin) => `codex plugin marketplace add ${pin.repo}@${skillsTag(pin)} && codex plugin add ${pin.bundle}@${pin.marketplace}` },
   antigravity: { installed: (pin) => agySkillsInstalled(pin), install: (pin) => agySkillsInstall(skillsTag(pin), pin.repo) },
+  copilot: { installed: copilotSkillsInstalled, install: (pin) => `copilot plugin marketplace add ${pin.repo}#${skillsTag(pin)} && copilot plugin install ${pin.bundle}@${pin.marketplace}` },
 };

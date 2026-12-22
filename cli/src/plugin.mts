@@ -11,7 +11,7 @@ import { enabledOf, type Watch } from '@cedarloom/shared/order';
 import { stateFolder as cedarloomState, userFolder } from '@cedarloom/shared/state';
 import { call, calls, type Capability } from './host.mts';
 import { onPath, run, started } from './process.mts';
-import { type Doc, isObject, same } from './values.mts';
+import { type Doc, isObject, readJson, same } from './values.mts';
 
 export const VERSION = (JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version: string }).version;
 export const MARKETPLACE = 'cedarloom';
@@ -30,11 +30,11 @@ const agyInstall = (ref: string) => `agy plugin install https://github.com/${REP
 export const agySkillsInstall = (ref: string, repo = SKILLS_REPO) => `agy plugin install https://github.com/${repo}/tree/${ref}`;
 export const AGY_INSTALL = agyInstall('stable');
 // The agents whose plugin install this command runs, by the user config's pluginAgent: each one's name and CLI program, its install
-// command, its install as it is now, why it refuses to load the plugin where it tells, and whether an update replaces the installed
-// folder in place.
-export type PluginAgent = 'claude' | 'codex' | 'antigravity';
+// command, its install as it is now, why it refuses to load the plugin where it tells, whether an update replaces the installed
+// folder in place, and whether its support is experimental, so its failed update stops no other's.
+export type PluginAgent = 'claude' | 'codex' | 'antigravity' | 'copilot';
 const factsOf = (agent: PluginAgent) => ({ name: HOSTS[agent].name, program: HOSTS[agent].program });
-export const PLUGIN_AGENTS: Record<PluginAgent, { name: string; program: string; install: string; installed: () => Install | undefined; loadErrors?: () => string[]; inPlace?: true }> = {
+export const PLUGIN_AGENTS: Record<PluginAgent, { name: string; program: string; install: string; installed: () => Install | undefined; loadErrors?: () => string[]; inPlace?: true; experimental?: true }> = {
   claude: {
     ...factsOf('claude'), installed: claudeInstall, loadErrors: claudeLoadErrors,
     install: `claude plugin marketplace add ${SKILLS_REPO}#${SKILLS_TAG} && claude plugin marketplace add ${SOURCE} && claude plugin install ${PLUGIN}@${MARKETPLACE} --scope user`,
@@ -46,6 +46,10 @@ export const PLUGIN_AGENTS: Record<PluginAgent, { name: string; program: string;
   antigravity: {
     ...factsOf('antigravity'), installed: agyInstalled, inPlace: true,
     install: `${AGY_INSTALL} && ${agySkillsInstall(SKILLS_TAG)}`,
+  },
+  copilot: {
+    ...factsOf('copilot'), installed: copilotInstall, inPlace: true, experimental: true,
+    install: `copilot plugin marketplace add ${SOURCE} && copilot plugin install ${PLUGIN}@${MARKETPLACE} && copilot plugin marketplace add ${SKILLS_REPO}#${SKILLS_TAG} && copilot plugin install ${SKILLS_BUNDLE}@${SKILLS_MARKETPLACE}`,
   },
 };
 // Claude Code's list of installed plugins.
@@ -211,6 +215,13 @@ function codexInstall(): Install | undefined {
 function agyInstalled(): Install | undefined {
   const agy = agyPlugin();
   return typeof agy?.['path'] === 'string' && isAbsolute(agy['path']) ? { folder: agy['path'], version: typeof agy['version'] === 'string' ? agy['version'] : 'unknown' } : undefined;
+}
+// Copilot keeps one copy per marketplace and plugin (https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-plugin-reference).
+function copilotInstall(): Install | undefined {
+  const folder = join(copilotHome(), 'installed-plugins', MARKETPLACE, PLUGIN);
+  if (!existsSync(folder)) return undefined;
+  const manifest = readJson(join(folder, 'plugin.json'));
+  return { folder, version: isObject(manifest) && typeof manifest['version'] === 'string' ? manifest['version'] : 'unknown' };
 }
 // The plugin's install on agent, read at each call: an update moves it.
 export const installOf = (agent: PluginAgent) => PLUGIN_AGENTS[agent].installed();
