@@ -25,13 +25,13 @@
   "devDependencies": {
     "@docusaurus/module-type-aliases": "3.10.2",
     "@docusaurus/types": "3.10.2",
-    "@lhci/cli": "0.17.0",
+    "@lhci/cli": "0.18.0",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
     "chrome-launcher": "1.2.3",
     "pagefind": "1.6.0",
-    "puppeteer-core": "26.1.0",
-    "typescript": "7.0.2"
+    "puppeteer-core": "26.3.0",
+    "typescript": "7.1.2"
   },
   "browserslist": {
     "production": [
