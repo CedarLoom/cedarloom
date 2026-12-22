@@ -7,7 +7,7 @@ description: "Technical reference for the cedarloom plugin and CLI: install, rev
 
 # CedarLoom
 
-CedarLoom is one plugin (`cedarloom`) and one CLI (`cedarloom`) for Claude Code, Codex, Antigravity and OpenCode. It adds risk-sized review workflows, a guard, away mode and an optional watcher for issues and pull requests.
+CedarLoom is one plugin (`cedarloom`) and one CLI (`cedarloom`) for Claude Code, Codex, Antigravity, OpenCode and Copilot CLI. It adds risk-sized review workflows, a guard, away mode and an optional watcher for issues and pull requests.
 
 ## Install
 
@@ -30,7 +30,7 @@ npm install --global @cedarloom/cli
 cedarloom setup
 ```
 
-Install steps for [Codex](/reference#codex), [Antigravity](/reference#antigravity) and [OpenCode](/reference#opencode), updates and full requirements: [Get started](/reference#install).
+Install steps for [Codex](/reference#codex), [Antigravity](/reference#antigravity), [OpenCode](/reference#opencode) and [Copilot CLI](/reference#github-copilot-cli), updates and full requirements: [Get started](/reference#install).
 
 ## Review workflow and watcher
 
@@ -47,7 +47,7 @@ System layout, state files and trust boundaries: [Architecture](../../docs/archi
 
 ## Host support
 
-All four hosts run the same hook scripts and skills, with host-specific limits ([full comparison](/reference/plugins#agents)):
+All hosts run the same hook scripts and skills, with host-specific limits ([full comparison](/reference/plugins#agents)):
 
 | Host | Skill syntax | Hooks and review agents | Away mode | Watcher workers |
 |---|---|---|---|---|
@@ -55,6 +55,7 @@ All four hosts run the same hook scripts and skills, with host-specific limits (
 | [Codex](/reference#codex) | `$cedarloom:<name>` or `$cedarloom-skills:<name>` (required by Codex 0.174 for plugin skills) | Working rules and guard (after trusting hooks in `/hooks`); copy agents to a Codex agents folder | Instruction only; read at session start | Yes (`plain`, `terminal`, `orca`; `auto` or `bypassPermissions`) |
 | [Antigravity](/reference#antigravity) | bare `/<name>` (without `/cedarloom-skills:`) | Working rules, guard and plugin review agents | Refuses `ask_question`, not plan mode | Yes (`plain`, `terminal`, `orca`; `auto` or `bypassPermissions`) |
 | [OpenCode](/reference#opencode) | `@cedarloom-<name>` or `@cedarloom-skills-<name>` | Working rules per request, guard; install review agents with `opencode/install.mjs` of the plugin folder in the `stable` clone | Refuses `question`, not the `plan` agent | Experimental (`plain`, `terminal`; `auto` or `bypassPermissions`) |
+| [Copilot CLI](/reference#github-copilot-cli) (experimental) | `/<name>` or `/cedarloom-skills/<name>` | Working rules (sessions and subagents), guard and plugin review agents | Refuses `ask_user`, not plan mode | Experimental (`plain`, `terminal`; `auto` or `bypassPermissions`) |
 
 ## Reference
 

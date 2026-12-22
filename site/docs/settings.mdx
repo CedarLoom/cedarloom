@@ -49,7 +49,7 @@ In `alerts` and `flow.triggers` the file may only switch off, raise a trigger's 
 
 A key that starts with `//` is a comment. A setting you leave out takes its default. The sections below come from the [schema](https://cedarloom.github.io/cedarloom/schema/cedarloom.json) that editors read from the `$schema` line: a table of the settings, then one section per setting with its fields and an example. A field path such as `models.build[].agent` names the `agent` of each entry of the `models.build` list.
 
-Each model role is a grade (`frontier`, `standard` or `fast`), which runs that grade's model on each agent your user config names, or a list of candidates `{ agent, model, effort }`, first one first: in order of preference. This file names `claude` candidates only; Codex, Antigravity and OpenCode candidates, the agents and the grade table go in your user config ([Model map](../../docs/plugins/index.md#model-map)).
+Each model role is a grade (`frontier`, `standard` or `fast`), which runs that grade's model on each agent your user config names, or a list of candidates `{ agent, model, effort }`, first one first: in order of preference. This file names `claude` candidates only; every other agent's candidates, the agents and the grade table go in your user config ([Model map](../../docs/plugins/index.md#model-map)).
 
 Every key this page does not list goes in your user config, never in this file, and so do `rules` (your user config or its `repos` section) and `needsHuman` `"never"` or a name of `levels`. `cedarloom config schema --json` prints each key with the scopes that take it (`x-scopes`: `user`, `owner`, `local`, `project`).
 

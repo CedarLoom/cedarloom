@@ -17,7 +17,7 @@ flowchart LR
       hooks["Hooks, skills, agents, instructions"]
     end
     tools["Session tools: plain, terminal, or the Orca app"]
-    agent["Agent session: Claude Code, Codex, Antigravity or OpenCode"]
+    agent["Agent session: Claude Code, Codex, Antigravity, OpenCode or Copilot CLI"]
   end
   github[("GitHub: issues, pull requests, checks")]
   subgraph views["Optional views, in their own repositories"]
