@@ -5,7 +5,7 @@ import { type Access, httpClient, isNotFound, nextLink } from '@cedarloom/provid
 
 export type GtUser = { id?: number; login: string; is_admin?: boolean } | null;
 export type GtRepo = { full_name: string; default_branch?: string; private?: boolean; empty?: boolean; archived?: boolean; fork?: boolean; owner?: { id?: number; login?: string; is_admin?: boolean; type?: string }; permissions?: { admin?: boolean; push?: boolean; pull?: boolean } };
-export type GtBranch = { name: string; commit: { id: string } };
+export type GtBranch = { name: string; commit: { id: string; timestamp?: string } };
 export type GtBranchProtection = { branch_name?: string; rule_name?: string; enable_push?: boolean; enable_push_whitelist?: boolean; enable_merge_whitelist?: boolean; enable_status_check?: boolean; block_on_rejected_reviews?: boolean; required_approvals?: number; status_check_contexts?: string[]; require_signed_commits?: boolean; enable_force_push?: boolean };
 export type GtCommit = { sha: string; commit: { message: string; committer?: { date?: string }; author?: { date?: string; email?: string }; verification?: { verified?: boolean } }; parents?: { sha: string }[]; author?: GtUser };
 type GtCompareFile = { filename: string; previous_filename?: string; status?: string; additions?: number; patch?: string };
@@ -16,7 +16,7 @@ export type GtContent = { name: string; type: string; content?: string; encoding
 export type GtLabel = { id: number; name: string };
 export type GtPr = {
   number: number; title: string; body?: string | null; state: string; html_url: string; draft?: boolean; merged?: boolean;
-  mergeable?: boolean | null; merge_commit_sha?: string | null; created_at: string; updated_at: string; closed_at?: string | null; merged_at?: string | null;
+  mergeable?: boolean | null; mergeable_state?: string; merge_commit_sha?: string | null; created_at: string; updated_at: string; closed_at?: string | null; merged_at?: string | null;
   user?: GtUser; labels?: GtLabel[]; changed_files?: number; requested_reviewers?: GtUser[]; requested_reviewers_teams?: { name?: string; slug?: string }[];
   head?: { ref?: string; sha?: string; repo?: { full_name?: string } | null } | null;
   base?: { ref?: string; sha?: string; repo?: { full_name?: string } | null } | null;
@@ -35,6 +35,9 @@ export type GtActionRun = {
   run_attempt?: number; run_number?: number; head_sha?: string; head_branch?: string; created_at?: string; updated_at?: string; html_url?: string;
   repository?: { full_name?: string } | null; head_repository?: { full_name?: string } | null;
 };
+// A run of Forgejo's list, which names no workflow, conclusion or head branch: status is the conclusion, workflow_id the workflow's
+// file name, prettyref the branch or tag, `#<n>` for a pull request's run, whose event_payload (JSON text) names the head branch.
+export type GtForgejoRun = { id: number; workflow_id: string; status: string; prettyref?: string; event_payload?: string; is_fork_pull_request?: boolean; updated: string; stopped?: string; index_in_repo: number; html_url: string };
 export type GtActionJob = { id: number; name: string; status?: string; conclusion?: string | null; started_at?: string | null; completed_at?: string | null; html_url?: string; steps?: { name: string; conclusion?: string | null; started_at?: string | null; completed_at?: string | null }[] };
 export type GtWorkflow = { id: number; state?: string };
 export type GtTeam = { id: number; name: string };

@@ -43,8 +43,8 @@ const decodeBase64 = (content: string | undefined): string =>
   Buffer.from((content ?? '').replace(/\s+/g, ''), 'base64').toString('utf8');
 
 // The workflow runs a query names, as the API gives them.
-export const rawRunsOf = ({ http, unlessUnsupported }: GiteaApi) => (repo: string, query: string, limit = Infinity): GtActionRun[] => unlessUnsupported([], () => {
-  const res = http.send<{ workflow_runs?: GtActionRun[] } | GtActionRun[]>('GET', `/repos/${repoPath(repo)}/actions/runs${query}`);
+export const rawRunsOf = ({ http, unlessUnsupported }: GiteaApi) => <R = GtActionRun>(repo: string, query: string, limit = Infinity): R[] => unlessUnsupported([], () => {
+  const res = http.send<{ workflow_runs?: R[] } | R[]>('GET', `/repos/${repoPath(repo)}/actions/runs${query}`);
   return (Array.isArray(res.data) ? res.data : (res.data?.workflow_runs ?? [])).slice(0, limit);
 });
 
