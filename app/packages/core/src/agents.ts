@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { ConfigLayer, ConfigScope } from './config.ts';
+import { ChoiceRisk } from './choices.ts';
+import { ConfigLayer, type ConfigScope } from './config.ts';
 import type { Refusal } from './finding.ts';
 
 /** The agents cedarloom's config schema names. */
@@ -11,33 +12,33 @@ export const Effort = z.enum(['low', 'medium', 'high', 'xhigh', 'max']);
 /** The effort levels the Agents editor offers beside empty (not set). */
 export const EFFORT_LEVELS = Effort.options;
 
-// Model roles `cedarloom config show` may list and `cedarloom config set` writes under `models.<role>`.
-const ModelRoleName = z.enum(['build', 'light', 'review', 'judge', 'improve', 'analyze']);
-type ModelRoleName = z.infer<typeof ModelRoleName>;
+/** The grades a model role may name, the weakest first. */
+export const ModelGrade = z.enum(['fast', 'standard', 'frontier']);
+export type ModelGrade = z.infer<typeof ModelGrade>;
 
-// Roles allowed in a repository's project config (cedarloom.json).
-const PROJECT_MODEL_ROLES: ReadonlySet<ModelRoleName> = new Set(['build', 'light', 'review']);
+/** Every model role the config knows, as `models.<role>`. */
+export const ModelRole = z.enum(['build', 'review', 'verify', 'light', 'judge', 'improve', 'analyze', 'fableFallback']);
+export type ModelRole = z.infer<typeof ModelRole>;
 
-// Identifiers that reach `cedarloom config set`: non-empty, printable, no leading dash or whitespace.
-const AgentId = z.string().regex(/^[a-z][a-z0-9-]{0,31}$/);
-const ModelId = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._:/@-]{0,199}$/);
-const EffortId = z.string().regex(/^[a-z][a-z0-9-]{0,31}$/);
-
-// A candidate of a model role: agent, model and optional effort (null when not set).
-const RoleCandidate = z.strictObject({
-  agent: AgentId,
-  model: ModelId,
-  effort: EffortId.nullable(),
-});
+// Roles a repository's project config (cedarloom.json) may set; the others spend this machine's usage.
+const PROJECT_MODEL_ROLES: ReadonlySet<ModelRole> = new Set(['build', 'review', 'verify', 'light']);
 
 // effort: none for an agent without effort levels.
 const ShowCandidate = z.object({ agent: z.string(), model: z.string(), effort: z.string().optional() });
-const ShowRole = z.object({ candidates: z.array(ShowCandidate), layer: ConfigLayer });
+// grade and effort: set where the role names a grade, effort where it names one for it.
+const ShowRole = z.object({
+  grade: z.string().optional(),
+  effort: z.object({ low: z.string(), high: z.string() }).optional(),
+  candidates: z.array(ShowCandidate),
+  layer: ConfigLayer,
+});
+const ShowReviewer = z.union([ShowRole, z.object({ command: z.string(), layer: ConfigLayer })]);
+const perRisk = <T extends z.ZodType>(entry: T) => z.object({ routine: entry, elevated: entry, critical: entry });
 const ShowRow = z.object({ model: z.string(), effort: z.string().optional() });
 // An opencode grade lists several open-weight models.
 const ShowGrade = z.union([ShowRow, z.array(ShowRow)]);
 
-/** `cedarloom config show --json`: model roles with layers, grades, verifier and repo. */
+/** `cedarloom config show --json`: model roles with layers, grades and repo. */
 export const ConfigShow = z.object({
   repo: z.string().nullable(),
   // error: why the rules hook does not add the layer.
@@ -45,12 +46,19 @@ export const ConfigShow = z.object({
   agents: z.array(z.string()),
   grades: z.record(z.string(), z.record(z.string(), ShowGrade)),
   models: z.object({
+    // build, review and verifier: the app reads `levels`, the JSON contract promises them to other readers.
     build: ShowRole,
+    review: z.array(ShowReviewer),
     light: ShowRole,
-    review: z.array(z.union([ShowRole, z.object({ command: z.string(), layer: ConfigLayer })])),
     judge: ShowRole,
     improve: ShowRole,
     analyze: ShowRole,
+    levels: z.object({
+      build: perRisk(ShowRole),
+      review: perRisk(z.array(ShowReviewer)),
+      verify: perRisk(ShowRole),
+    }),
+    fableFallback: z.union([z.literal('wait'), ShowCandidate]),
   }),
   verifier: ShowCandidate,
 });
@@ -58,38 +66,38 @@ export type ConfigShow = z.infer<typeof ConfigShow>;
 
 const ShownCandidate = z.strictObject({ agent: z.string(), model: z.string(), effort: z.string().nullable() });
 
-/** A model role entry: its candidates in preference order (or a command reviewer's command) and deciding layer. */
-export const RoleGroup = z.strictObject({
-  role: ModelRoleName,
-  /** Zero-based index in `models.review` for review entries; null for single-list roles. */
-  reviewer: z.int().nonnegative().nullable(),
+// One model or reviewer in effect: its grade where it names one, its candidates in preference order (or a command
+// reviewer's command) and the deciding layer.
+const ModelInEffect = z.strictObject({
+  layer: ConfigLayer,
+  grade: z.string().nullable(),
+  /** The upper end of the grade's effort range; the candidates hold the lower one. */
+  effortTo: z.string().nullable(),
   candidates: z.array(ShownCandidate),
   command: z.string().nullable(),
-  layer: ConfigLayer,
 });
-export type RoleGroup = z.infer<typeof RoleGroup>;
+export type ModelInEffect = z.infer<typeof ModelInEffect>;
+
+/** What a role runs for a risk class; `risk` null where every class runs the same. */
+const RoleInEffect = z.strictObject({
+  role: ModelRole.exclude(['fableFallback']),
+  risk: ChoiceRisk.nullable(),
+  models: z.array(ModelInEffect),
+});
+type RoleInEffect = z.infer<typeof RoleInEffect>;
 
 /**
  * The Agents tab read: the watched repository whose clone it ran in, which the local and project layers need, known
- * agents and CLI-reported models per agent, each model role's ordered candidates, and the derived verifier.
+ * agents and CLI-reported models per agent, what each model role runs and what follows a full Fable bucket (null waits).
  */
 export const AgentSetup = z.strictObject({
   repo: z.string().nullable(),
   agents: z.array(z.string()),
   knownModels: z.record(z.string(), z.array(z.string())),
-  roles: z.array(RoleGroup),
-  verifier: ShownCandidate,
+  inEffect: z.array(RoleInEffect),
+  fableFallback: ShownCandidate.nullable(),
 });
 export type AgentSetup = z.infer<typeof AgentSetup>;
-
-/** Replaces a model role's candidates (or one reviewer entry in `models.review`) in a config scope. */
-export const AgentRoleEdit = z.strictObject({
-  role: ModelRoleName,
-  reviewer: z.int().min(0).max(20).nullable().optional(),
-  scope: ConfigScope,
-  candidates: z.array(RoleCandidate).min(1).max(20),
-});
-export type AgentRoleEdit = z.infer<typeof AgentRoleEdit>;
 
 const GRADE_ORDER = ['frontier', 'standard', 'fast'] as const;
 
@@ -106,10 +114,10 @@ const remember = (map: Map<string, string[]>, key: string, value: string): void 
   map.set(key, list);
 };
 
-// Collects known agents and models per agent from grades and current role candidates.
+// Collects known agents and models per agent from grades and the candidates in effect.
 const knownOf = (
   shown: ConfigShow,
-  roles: readonly RoleGroup[],
+  candidates: readonly z.infer<typeof ShownCandidate>[],
 ): { agents: string[]; knownModels: Record<string, string[]> } => {
   const agentSet = new Set<string>([...KnownAgent.options, ...shown.agents, ...Object.keys(shown.grades)]);
   const models = new Map<string, string[]>();
@@ -120,8 +128,7 @@ const knownOf = (
       for (const { model } of [entry ?? []].flat()) remember(models, agent, model);
     }
   }
-  const allCandidates = [...roles.flatMap(({ candidates }) => candidates), toCandidate(shown.verifier)];
-  for (const { agent, model } of allCandidates) {
+  for (const { agent, model } of candidates) {
     agentSet.add(agent);
     remember(models, agent, model);
   }
@@ -131,47 +138,65 @@ const knownOf = (
   };
 };
 
-const singleRole = (role: Exclude<ModelRoleName, 'review'>, entry: z.infer<typeof ShowRole>): RoleGroup[] => [
-  { role, reviewer: null, candidates: entry.candidates.map(toCandidate), command: null, layer: entry.layer },
-];
+const modelInEffect = (entry: z.infer<typeof ShowReviewer>): ModelInEffect =>
+  'command' in entry
+    ? { layer: entry.layer, grade: null, effortTo: null, candidates: [], command: entry.command }
+    : {
+        layer: entry.layer,
+        grade: entry.grade ?? null,
+        effortTo: entry.effort === undefined || entry.effort.high === entry.effort.low ? null : entry.effort.high,
+        candidates: entry.candidates.map(toCandidate),
+        command: null,
+      };
 
-const rolesOf = (models: ConfigShow['models']): RoleGroup[] => {
-  const reviews: RoleGroup[] = models.review.map((entry, index) =>
-    'command' in entry
-      ? { role: 'review', reviewer: index, candidates: [], command: entry.command, layer: entry.layer }
-      : {
-          role: 'review',
-          reviewer: index,
-          candidates: entry.candidates.map(toCandidate),
-          command: null,
-          layer: entry.layer,
-        },
-  );
+// One entry per risk class, or one for all of them where they run the same.
+const perClass = (
+  role: RoleInEffect['role'],
+  levels: Record<ChoiceRisk, z.infer<typeof ShowReviewer>[]>,
+): RoleInEffect[] => {
+  const classes = ChoiceRisk.options.map((risk) => ({ role, risk, models: levels[risk].map(modelInEffect) }));
+  const same = new Set(classes.map(({ models }) => JSON.stringify(models))).size === 1;
+  return same ? [{ role, risk: null, models: classes[0]?.models ?? [] }] : classes;
+};
+
+const single = (role: RoleInEffect['role'], entry: z.infer<typeof ShowRole>): RoleInEffect => ({
+  role,
+  risk: null,
+  models: [modelInEffect(entry)],
+});
+
+const inEffectOf = (models: ConfigShow['models']): RoleInEffect[] => {
+  const { build, review, verify } = models.levels;
+  const listed = (levels: typeof build) => ({
+    routine: [levels.routine],
+    elevated: [levels.elevated],
+    critical: [levels.critical],
+  });
   return [
-    ...singleRole('build', models.build),
-    ...singleRole('light', models.light),
-    ...reviews,
-    ...singleRole('judge', models.judge),
-    ...singleRole('improve', models.improve),
-    ...singleRole('analyze', models.analyze),
+    ...perClass('build', listed(build)),
+    ...perClass('review', review),
+    ...perClass('verify', listed(verify)),
+    single('light', models.light),
+    single('judge', models.judge),
+    single('improve', models.improve),
+    single('analyze', models.analyze),
   ];
 };
 
 /** Maps `cedarloom config show --json` into the Agents tab model. */
 export const agentSetupOf = (shown: ConfigShow): AgentSetup => {
-  const roles = rolesOf(shown.models);
-  const { agents, knownModels } = knownOf(shown, roles);
-  return {
-    repo: shown.repo,
-    agents,
-    knownModels,
-    roles,
-    verifier: toCandidate(shown.verifier),
-  };
+  const inEffect = inEffectOf(shown.models);
+  const fallback = shown.models.fableFallback;
+  const fableFallback = fallback === 'wait' ? null : toCandidate(fallback);
+  const candidates = [
+    ...inEffect.flatMap(({ models }) => models.flatMap((model) => model.candidates)),
+    ...(fableFallback === null ? [] : [fableFallback]),
+  ];
+  return { repo: shown.repo, ...knownOf(shown, candidates), inEffect, fableFallback };
 };
 
 /** Whether a model role is allowed in the project config (`cedarloom.json`). */
-export const roleAllowedInProject = (role: ModelRoleName): boolean => PROJECT_MODEL_ROLES.has(role);
+export const roleAllowedInProject = (role: ModelRole): boolean => PROJECT_MODEL_ROLES.has(role);
 
 /** Why a write to `scope` for `key` is refused here, or null when allowed. */
 export const agentScopeRefusal = (
@@ -185,12 +210,6 @@ export const agentScopeRefusal = (
   else if (scope === 'project' && !projectAllowed) reason = 'schema';
   return reason === null ? null : { code: 'config.scope', params: { key, scope, reason, layer: null } };
 };
-
-/** Formats role candidates for `cedarloom config set`, omitting empty effort. */
-export const formatCandidates = (
-  candidates: readonly { agent: string; model: string; effort: string | null }[],
-): { agent: string; model: string; effort?: string }[] =>
-  candidates.map(({ agent, model, effort }) => (effort === null ? { agent, model } : { agent, model, effort }));
 
 /** Moves the candidate at `from` to `to`, returning a new list; out-of-range indices leave the list unchanged. */
 export const reorderCandidates = <T>(candidates: readonly T[], from: number, to: number): T[] => {

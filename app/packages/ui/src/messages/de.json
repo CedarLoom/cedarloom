@@ -53,22 +53,107 @@
     "ui.again": ["Erneut versuchen"],
     "ui.agents.add-agent": ["Agent hinzufügen"],
     "ui.agents.agent": ["Agent"],
-    "ui.agents.command-reviewer": ["Befehls-Prüfer (schreibgeschützt)"],
-    "ui.agents.effort": ["Aufwand"],
-    "ui.agents.intro": [
-      "Bearbeiten Sie für jede Modellrolle die Agenten, Reihenfolge, Modelle und den Aufwand. Änderungen schreiben über cedarloom config set in die gewählte Konfigurationsebene."
+    "ui.agents.default": ["Standard: ", ["value"]],
+    "ui.agents.default-derived": ["Standard: folgt dem Review"],
+    "ui.agents.default-shipped": [
+      "Standard: das Modell von CedarLoom, hier sichtbar, solange keine Konfiguration die Rolle setzt"
     ],
+    "ui.agents.effort": ["Aufwand"],
+    "ui.agents.effort-up-to": ["(Aufwand bis ", ["effort"], ")"],
+    "ui.agents.form": [
+      [
+        "form",
+        "select",
+        {
+          "unset": ["Nicht gesetzt"],
+          "models": ["Modelle"],
+          "reviewers": ["Reviewer"],
+          "grade": ["Stufe"],
+          "classes": ["Je Risikoklasse"],
+          "wait": ["Warten"],
+          "one": ["Ein Modell"],
+          "other": [["form"]]
+        }
+      ]
+    ],
+    "ui.agents.form-of": ["Arbeit der Klasse ", ["risk"]],
+    "ui.agents.grade": ["Stufe"],
+    "ui.agents.grade-effort": [["grade"], ", Aufwand ", ["effort"]],
+    "ui.agents.here": ["In der ", ["scope"], "-Konfiguration"],
+    "ui.agents.intro": [
+      "Was jede Modellrolle ausführt und was eine Konfigurationsebene dafür festlegt. Nur dieser Tab ändert Modelle; Speichern schreibt über cedarloom config set in die gewählte Ebene."
+    ],
+    "ui.agents.kept": ["Ein Reviewer ohne Felder bleibt unverändert. Ändern mit:"],
     "ui.agents.layer": ["Gesetzt durch ", ["layer"]],
     "ui.agents.model": ["Modell"],
     "ui.agents.move-down": ["Nach unten"],
     "ui.agents.move-up": ["Nach oben"],
     "ui.agents.order-hint": ["Der erste Agent läuft zuerst."],
+    "ui.agents.read-only": [
+      "Der Editor kann diesen Wert nicht vollständig anzeigen, daher bleibt er unverändert. Ändern mit:"
+    ],
     "ui.agents.remove-agent": ["Entfernen"],
+    "ui.agents.remove-value": ["Aus dieser Konfiguration entfernen"],
     "ui.agents.reset": ["Zurücksetzen"],
-    "ui.agents.role-saved": [["role"], " in der ", ["scope"], "-Konfiguration gespeichert."],
+    "ui.agents.reviewer": ["Reviewer ", ["position"]],
+    "ui.agents.risk": [
+      [
+        "risk",
+        "select",
+        { "routine": ["Routine"], "elevated": ["Erhöht"], "critical": ["Kritisch"], "other": [["risk"]] }
+      ]
+    ],
+    "ui.agents.role-about": [
+      [
+        "role",
+        "select",
+        {
+          "build": [
+            "Sitzungen, die CedarLoom zum Bauen startet, etwa Worker. Eine von dir gestartete Sitzung läuft mit deinem Modell."
+          ],
+          "review": [
+            "Reviewer einer Änderung. Deine Benutzerkonfiguration ersetzt den Standard; die anderen Ebenen fügen Reviewer hinzu."
+          ],
+          "verify": ["Nachprüfungen und Verifizierer. Ohne Wert folgt es dem Review."],
+          "light": ["Rechercheaufgaben."],
+          "judge": ["Bewertet Aufträge mit den Rubrik-Bewertern."],
+          "improve": ["Der Verbesserungsschritt des Kaizen-Skills."],
+          "analyze": ["Die wöchentliche Analyse des Watchers."],
+          "fableFallback": ["Was läuft, wenn das Fable-Kontingent jedes Kontos voll ist."],
+          "other": [["role"]]
+        }
+      ]
+    ],
+    "ui.agents.role-name": [
+      [
+        "role",
+        "select",
+        {
+          "build": ["Bauen"],
+          "review": ["Review"],
+          "verify": ["Verifizieren"],
+          "light": ["Leichte Aufgaben"],
+          "judge": ["Bewerten"],
+          "improve": ["Verbessern"],
+          "analyze": ["Analysieren"],
+          "fableFallback": ["Fable-Ersatz"],
+          "other": [["role"]]
+        }
+      ]
+    ],
+    "ui.agents.role-saved": [
+      [
+        "removed",
+        "select",
+        {
+          "true": [["role"], " aus der ", ["scope"], "-Konfiguration entfernt."],
+          "other": [["role"], " in der ", ["scope"], "-Konfiguration gespeichert."]
+        }
+      ]
+    ],
     "ui.agents.scopes": ["Konfigurationsebene für Änderungen"],
     "ui.agents.section": ["Modellrollen"],
-    "ui.agents.verifier": ["Aus der Build-Rolle abgeleitet; zum Ändern Build bearbeiten."],
+    "ui.agents.waits": ["Wartet, bis das Kontingent wieder frei ist"],
     "ui.artifacts.download": [["name"], " herunterladen"],
     "ui.artifacts.open": ["Öffnen"],
     "ui.artifacts.size": [["unit", "select", { "bytes": [["amount"], " B"], "other": [["amount"], " KiB"] }]],

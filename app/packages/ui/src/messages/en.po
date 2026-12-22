@@ -224,10 +224,6 @@ msgid "ui.usage.intro"
 msgstr "From cedarloom report: what your agents did in the window, across Claude Code, Codex and Antigravity. The held starts and mishaps name no repository, so the filter leaves them whole. The first read takes a minute or more."
 
 #. js-lingui-explicit-id
-msgid "ui.agents.intro"
-msgstr "Edit each model role's agents, order, models and effort. Changes write through cedarloom config set to the config layer you pick."
-
-#. js-lingui-explicit-id
 msgid "ui.agents.section"
 msgstr "Model roles"
 
@@ -276,16 +272,80 @@ msgid "ui.agents.reset"
 msgstr "Reset"
 
 #. js-lingui-explicit-id
+msgid "ui.agents.intro"
+msgstr "What each model role runs, and what a config layer sets for it. Only this tab edits models; a save writes through cedarloom config set to the layer you pick."
+
+#. js-lingui-explicit-id
+msgid "ui.agents.role-name"
+msgstr "{role, select, build {Build} review {Review} verify {Verify} light {Light tasks} judge {Judge} improve {Improve} analyze {Analyze} fableFallback {Fable fallback} other {{role}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.agents.role-about"
+msgstr "{role, select, build {Sessions CedarLoom starts to build, such as workers. A session you start runs on your model.} review {Reviewers of a change. Your user config replaces the default; the other layers add reviewers.} verify {Rechecks and verifiers. Unset, it follows Review.} light {Research tasks.} judge {Scores jobs against the rubric scorers.} improve {The improvement step of the kaizen skill.} analyze {The watcher's weekly analysis.} fableFallback {What runs when every account's Fable bucket is full.} other {{role}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.agents.risk"
+msgstr "{risk, select, routine {Routine} elevated {Elevated} critical {Critical} other {{risk}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.agents.form"
+msgstr "{form, select, unset {Not set} models {Models} reviewers {Reviewers} grade {Grade} classes {By risk class} wait {Wait} one {One model} other {{form}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.agents.here"
+msgstr "In the {scope} config"
+
+#. js-lingui-explicit-id
+msgid "ui.agents.form-of"
+msgstr "{risk} work"
+
+#. js-lingui-explicit-id
+msgid "ui.agents.grade"
+msgstr "Grade"
+
+#. js-lingui-explicit-id
+msgid "ui.agents.reviewer"
+msgstr "Reviewer {position}"
+
+#. js-lingui-explicit-id
+msgid "ui.agents.kept"
+msgstr "A reviewer without fields here stays as written. Change it with:"
+
+#. js-lingui-explicit-id
+msgid "ui.agents.waits"
+msgstr "Waits for the bucket to refill"
+
+#. js-lingui-explicit-id
+msgid "ui.agents.default"
+msgstr "Default: {value}"
+
+#. js-lingui-explicit-id
+msgid "ui.agents.default-derived"
+msgstr "Default: follows Review"
+
+#. js-lingui-explicit-id
+msgid "ui.agents.default-shipped"
+msgstr "Default: CedarLoom's shipped model, shown here while no config sets the role"
+
+#. js-lingui-explicit-id
+msgid "ui.agents.grade-effort"
+msgstr "{grade}, effort {effort}"
+
+#. js-lingui-explicit-id
+msgid "ui.agents.effort-up-to"
+msgstr "(effort up to {effort})"
+
+#. js-lingui-explicit-id
+msgid "ui.agents.read-only"
+msgstr "The editor cannot show all of this value, so it stays as it is. Change it with:"
+
+#. js-lingui-explicit-id
+msgid "ui.agents.remove-value"
+msgstr "Remove from this config"
+
+#. js-lingui-explicit-id
 msgid "ui.agents.role-saved"
-msgstr "Saved {role} in the {scope} config."
-
-#. js-lingui-explicit-id
-msgid "ui.agents.verifier"
-msgstr "Derived from the build role; edit build to change it."
-
-#. js-lingui-explicit-id
-msgid "ui.agents.command-reviewer"
-msgstr "Command reviewer (read-only)"
+msgstr "{removed, select, true {Removed {role} from the {scope} config.} other {Saved {role} in the {scope} config.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.steps.machine"

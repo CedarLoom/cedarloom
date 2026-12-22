@@ -171,7 +171,9 @@ const structuredCompareRows: EditableRow[] = [
   rowWithSet('hooks', [true, false], 'claude plugin enable cedarloom'),
 ];
 
-// Model roles with a command reviewer and derived verifier.
+// What two roles and a command reviewer run.
+const inEffect = (role: string, model: object) => ({ role, risk: null, models: [model] });
+const resolved = { layer: 'default', grade: null, effortTo: null, candidates: [], command: null };
 const agents = {
   repo: 'acme/app',
   agents: ['claude', 'codex', 'antigravity', 'opencode'],
@@ -181,40 +183,16 @@ const agents = {
     antigravity: ['gemini-4-neon-high'],
     opencode: [],
   },
-  roles: [
-    {
-      role: 'light',
-      reviewer: null,
+  inEffect: [
+    inEffect('review', { ...resolved, layer: 'project', command: 'review-bot' }),
+    inEffect('verify', { ...resolved, candidates: [{ agent: 'codex', model: 'gpt-6', effort: 'xhigh' }] }),
+    inEffect('light', {
+      ...resolved,
+      grade: 'standard',
       candidates: [{ agent: 'claude', model: 'sonnet', effort: 'medium' }],
-      command: null,
-      layer: 'default',
-    },
-    {
-      role: 'review',
-      reviewer: 0,
-      candidates: [],
-      command: 'review-bot',
-      layer: 'project',
-    },
+    }),
   ],
-  verifier: { agent: 'codex', model: 'gpt-6', effort: 'xhigh' },
-};
-
-const agentsAfterRole = {
-  ...agents,
-  roles: [
-    {
-      role: 'light',
-      reviewer: null,
-      candidates: [
-        { agent: 'codex', model: 'gpt-6.2-sol', effort: 'medium' },
-        { agent: 'claude', model: 'sonnet', effort: 'medium' },
-      ],
-      command: null,
-      layer: 'local',
-    },
-    agents.roles[1],
-  ],
+  fableFallback: null,
 };
 
 test('the features tab of Settings groups compact rows with toggles, shows config source only when set, and switches in the chosen scope', async ({
@@ -469,7 +447,11 @@ test('settings: a change that affects security asks first, then says it is saved
 test('settings: the Config and Agents tabs open from their addresses', async ({ page }) => {
   await viewWith(
     page,
-    { 'GET /api/config': () => [200, compared], 'GET /api/agents': () => [200, agents] },
+    {
+      'GET /api/config': () => [200, compared],
+      'GET /api/agents': () => [200, agents],
+      'GET /api/settings': () => [200, settingsRead],
+    },
     '/settings?tab=config',
   );
   await expect(page.getByRole('tablist').first().getByRole('tab', { selected: true })).toHaveText('Config');
@@ -477,7 +459,7 @@ test('settings: the Config and Agents tabs open from their addresses', async ({ 
   await accessibleInBoth(page);
   await page.goto(new URL('/settings?tab=agents', target.url).href);
   await expect(page.getByRole('tab', { selected: true })).toHaveText('Agents');
-  await expect(page.getByRole('group', { name: 'light' })).toBeVisible();
+  await expect(page.getByRole('group', { name: 'Light tasks' })).toBeVisible();
   await accessibleInBoth(page);
 });
 
@@ -573,37 +555,25 @@ test('the view of agents edits model roles in the picked config layer', async ({
     page,
     {
       'GET /api/agents': () => [200, agents],
-      'POST /api/agents/role': () => [200, agentsAfterRole],
+      'GET /api/settings': () => [200, settingsRead],
+      'POST /api/settings': () => [200, settingsRead],
     },
     '/settings?tab=agents',
   );
   page.on('request', (request) => {
     if (request.method() === 'POST') sent.push([new URL(request.url()).pathname, request.postDataJSON()]);
   });
-  await expect(page.getByRole('group', { name: 'review' })).toContainText('review-bot');
-  await expect(page.getByRole('group', { name: 'verifier' })).toContainText('codex / gpt-6 / xhigh');
+  await expect(page.getByRole('group', { name: 'Review' })).toContainText('review-bot');
+  await expect(page.getByRole('group', { name: 'Verify' })).toContainText('codex / gpt-6 / xhigh');
   await inBothSchemes(page, 'agents');
 
   await page.getByRole('radio', { name: /^Local:/ }).click();
-  const light = page.getByRole('group', { name: 'light' });
-  await light.getByRole('button', { name: 'Add agent' }).click();
-  await light.getByRole('button', { name: 'Move up 2' }).click();
+  const light = page.getByRole('group', { name: 'Light tasks' });
+  await light.getByRole('combobox', { name: 'In the local config' }).selectOption('Grade');
+  await light.getByRole('combobox', { name: 'Grade', exact: true }).selectOption('fast');
   await light.getByRole('button', { name: 'Save' }).click();
-  await expect(light.getByRole('status')).toHaveText('Saved light in the local config.');
-  expect(sent).toEqual([
-    [
-      '/api/agents/role',
-      {
-        role: 'light',
-        reviewer: null,
-        scope: 'local',
-        candidates: [
-          { agent: 'codex', model: 'gpt-6.2-sol', effort: 'medium' },
-          { agent: 'claude', model: 'sonnet', effort: 'medium' },
-        ],
-      },
-    ],
-  ]);
+  await expect(light.getByRole('status')).toHaveText('Saved Light tasks in the local config.');
+  expect(sent).toEqual([['/api/settings', { path: ['models', 'light'], scope: 'local', value: 'fast' }]]);
 });
 
 test('the Shortcuts view pauses a repository, shows the log lines while the status fails and leads to the Usage report view', async ({

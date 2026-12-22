@@ -2252,24 +2252,6 @@ describe('settings apply refusals', () => {
   });
 });
 
-describe('agents edit routes', () => {
-  const show = readFileSync(new URL('../../use-cases/src/fixtures/config-show.json', import.meta.url), 'utf8');
-
-  it('agents role edit: POST /api/agents/role writes through cedarloom config set and answers the updated setup', async () => {
-    const value = JSON.stringify([{ agent: 'codex', model: 'gpt-6.2-sol', effort: 'high' }]);
-    const line = `cedarloom config set --scope user models.build ${value}`;
-    const { send, ran } = await served({ [SHOW]: show, [line]: 'written\n' });
-    const [status, body] = await send('POST', '/api/agents/role', {
-      role: 'build',
-      scope: 'user',
-      candidates: [{ agent: 'codex', model: 'gpt-6.2-sol', effort: 'high' }],
-    });
-    expect(status).toBe(200);
-    expect(body.repo).toBeNull();
-    expect(commands(ran)).toEqual(['config show', 'config set', 'config show']);
-  });
-});
-
 const triggerFixture = (name: string) =>
   readFileSync(new URL(`../../use-cases/src/fixtures/${name}`, import.meta.url), 'utf8');
 
