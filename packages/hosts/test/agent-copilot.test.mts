@@ -17,7 +17,7 @@ test('copilot worker: no start where the branch or the main checkout holds hooks
   const clean = folder('.github/workflows/ci.yml', '.claude/skills/a/SKILL.md');
   copilot.refuseBranchHooks(clean, clean);
   copilot.refuseBranchHooks(commit({ root: [['tree', 'g', '.github'], ['tree', 'c', '.claude']], g: [['tree', 'w', 'workflows']], c: [['tree', 's', 'skills']] }), clean);
-  for (const file of ['.github/hooks/a.json', '.github/copilot/settings.json', '.claude/settings.json', '.claude/settings.local.json', '.mcp.json', '.github/mcp.json', '.github/extensions/a/index.js', '.copilot/mcp-config.json']) {
+  for (const file of ['.github/hooks/a.json', '.github/copilot/settings.json', '.claude/settings.json', '.claude/settings.local.json', '.mcp.json', '.github/mcp.json', '.github/lsp.json', '.github/extensions/a/index.js', '.copilot/mcp-config.json']) {
     assert.throws(() => copilot.refuseBranchHooks(folder(file), clean), /^Error: the branch has/, file);
     assert.throws(() => copilot.refuseBranchHooks(clean, folder(file)), /^Error: the main checkout has/, file);
   }
@@ -40,7 +40,7 @@ test('copilot worker: no start where Copilot\'s settings turn the hooks off, or 
   const settings = (text: string) => writeFileSync(join(home, 'settings.json'), text);
   settings('{ "disableAllHooks": false }');
   copilot.refuseHooksOff();
-  for (const text of ['{ "disableAllHooks": true }', '{ "disable\\u0041llHooks": true }', '{ "disableAllHooks": /* x */ true }', '[]']) {
+  for (const text of ['{ "disableAllHooks": true }', '{ "disable_all_hooks": true }', '{ "disable\\u0041llHooks": true }', '{ "disableAllHooks": /* x */ true }', '[]']) {
     settings(text);
     assert.throws(() => copilot.refuseHooksOff(), /would run without the CedarLoom hooks/, text);
   }

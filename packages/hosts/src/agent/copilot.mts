@@ -2,9 +2,9 @@
 // starting. Experimental: built from GitHub's docs (https://docs.github.com/en/copilot/reference/copilot-cli-reference), untested live.
 // Its --assisted-approval runs with -p alone, so a session worker runs one prompt too: a person watches it, and answers nothing.
 import { spawnSync } from 'node:child_process';
-import { existsSync, lstatSync, readFileSync } from 'node:fs';
+import { lstatSync } from 'node:fs';
 import { join } from 'node:path';
-import { copilot as host } from '../copilot.mts';
+import { copilot as host, hooksDisabled } from '../copilot.mts';
 import type { WorkerProvider } from './contract.mts';
 import type { Worker } from '../registry.mts';
 import { firstSession, isObject, lastJson, SESSION_ID, unknown } from './usage.mts';
@@ -16,10 +16,10 @@ const flags = ({ mode, model, effort }: Worker) => [
   ...(model === undefined ? [] : [`--model=${model}`]), ...(effort === undefined ? [] : [`--effort=${effort}`]),
 ];
 
-// What a checkout may hold that Copilot reads as hooks, as settings, which can turn every hook off (disableAllHooks), or as MCP servers
-// and extensions, which it starts before any hook: at the root, and by folder.
+// What a checkout may hold that Copilot reads as hooks, as settings, which can turn every hook off (disableAllHooks), or as MCP servers,
+// language servers and extensions, which it starts outside any hook: at the root, and by folder.
 const ROOT_FILES = ['.mcp.json', '.copilot'];
-const PROJECT_FILES: Record<string, string[]> = { '.github': ['hooks', 'copilot', 'mcp.json', 'extensions'], '.claude': ['settings.json', 'settings.local.json'] };
+const PROJECT_FILES: Record<string, string[]> = { '.github': ['hooks', 'copilot', 'mcp.json', 'lsp.json', 'extensions'], '.claude': ['settings.json', 'settings.local.json'] };
 
 // A Copilot worker does not start where the branch or the main checkout holds one of these files, or a link in place of their folder;
 // nothing is read. Tree names compare case-folded, as macOS checks them out, and a non-ASCII name refuses, as it may fold to one.
@@ -54,11 +54,8 @@ function hooksOff(env: NodeJS.ProcessEnv): string | null {
   const own: unknown = Array.isArray(plugins) ? plugins.find((p) => isObject(p) && p['name'] === 'cedarloom' && p['marketplace'] === 'cedarloom') : undefined;
   if (!isObject(own)) return 'copilot plugin list --json names no cedarloom plugin of the marketplace cedarloom: install it with cedarloom setup';
   if (own['enabled'] !== true) return 'turn the plugin on with copilot plugin enable cedarloom';
-  const file = join(host.stateFolder(env), 'settings.json');
-  // shortcut: reads plain JSON, where Copilot takes comments too, and refuses what it cannot read; add a reader once a user keeps comments.
-  let settings: unknown;
-  try { settings = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {}; } catch { return `make ${file} readable as plain JSON without comments`; }
-  return !isObject(settings) || ![undefined, false].includes(settings['disableAllHooks'] as undefined) ? `remove disableAllHooks from ${file}` : null;
+  const file = join(host.stateFolder(env), 'settings.json'), off = hooksDisabled(env);
+  return off === null ? `make ${file} readable as plain JSON without comments` : off ? `remove disableAllHooks from ${file}` : null;
 }
 
 export const copilot = {

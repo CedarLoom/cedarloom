@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { type Host, listErrors, listProblem, PLUGIN_ID, REPOSITORY, UNATTENDED, vendorModelErrors, vendorModelProblem } from './host.mts';
@@ -58,3 +59,13 @@ export const copilot = {
   process: null,
   style: null,
 } satisfies Host;
+
+/** Whether the user's Copilot settings (settings.json in its state folder) turn every hook off, or null for a file that is no plain JSON.
+ * Copilot takes a key in snake_case too. */
+// shortcut: reads plain JSON, where Copilot takes comments too, and tells such a file as not read; add a reader once a user keeps comments.
+export function hooksDisabled(env: NodeJS.ProcessEnv): boolean | null {
+  let settings: unknown;
+  try { settings = JSON.parse(readFileSync(join(copilot.stateFolder(env), 'settings.json'), 'utf8')); } catch (e) { return (e as NodeJS.ErrnoException).code === 'ENOENT' ? false : null; }
+  if (settings === null || typeof settings !== 'object' || Array.isArray(settings)) return null;
+  return Object.entries(settings).some(([key, value]) => /^disable_?all_?hooks$/i.test(key) && value !== false);
+}
