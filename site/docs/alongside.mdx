@@ -32,6 +32,28 @@ Not sure where to start? [A recommended setup](/recommended-setup) walks through
 
 The `maintain` skill of `@cedarloom/skills` can help you get there. Its `forge` category compares a repository or a whole organization with the recommended setup, tells you what it would change and why, and on your yes writes the change as code in a pull request ([maintain](https://github.com/CedarLoom/skills/tree/main/skills/maintain)). It changes no live setting by itself.
 
+## Several agents in one chat
+
+For work in one chat whose parts do not depend on each other and whose results can be checked, we recommend the `swarm` skill of [pstack](https://github.com/cursor/plugins/tree/main/pstack) (MIT license). It starts several agents at once and returns one report. CedarLoom neither ships nor needs it.
+
+Good uses:
+
+- A hard bug with several possible causes, one agent per cause.
+- Several tries at one task, where the best one wins.
+- Many similar checks: tickets, repositories, docs pages or app pages.
+- Research with one source per agent.
+- An unclear test failure, run many times.
+
+Do not use it for agents that change the same files, for small tasks, or to build tickets: a flow's parallel steps and [batches](/reference/watcher/batch) do that.
+
+The original is written for Cursor. A [mirror for other agents](https://github.com/backnotprop/pstack) installs into Claude Code, Codex, Antigravity and OpenCode:
+
+```bash
+npx skills add backnotprop/pstack --skill swarm
+```
+
+Set the worker model first, since each agent costs usage and the default is an expensive one, Opus at high effort. In Claude Code, put the line `swarm workers: sonnet medium` into `~/.claude/rules/pstack-models.md`; other agents read `~/.agents/pstack-models.md`. Then start it by its command, `/swarm` (Codex: `$swarm`).
+
 ## What the plugins add to every session
 
 Both plugins reach beyond CedarLoom's own runs. Once installed, they shape every agent session on the machine, also work that has nothing to do with the watcher. Each part is optional, and you can swap it for your own.

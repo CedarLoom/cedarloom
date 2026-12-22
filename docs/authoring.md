@@ -40,8 +40,8 @@ A file the owner allows over its cap is listed in `AT_SIZE` in the lint at that 
 
 ## Invocation
 
-- `disable-model-invocation: true` for a user-only skill, by the rule in [Skills](skills.md). Claude Code leaves it out of the model's listing; for Codex the lint requires `policy.allow_implicit_invocation: false` in the skill's OpenAI YAML, and `true` for every other skill, beside `interface.display_name` and `interface.short_description` for the Codex picker ([Codex skills](https://developers.openai.com/codex/skills)).
-- `user-invocable: false` for background knowledge the model loads when it applies but nobody types as a command: the skill leaves the `/` menu and stays in the model's listing.
+- Every skill sets `disable-model-invocation: true` ([Skills](skills.md)): Claude Code leaves it out of the model's listing and its Skill tool refuses it. For Codex the lint requires `policy.allow_implicit_invocation: false` in the skill's OpenAI YAML, beside `interface.display_name` and `interface.short_description` for the Codex picker ([Codex skills](https://developers.openai.com/codex/skills)).
+- A text never tells the agent to start another skill. It names that skill's file as the first instruction of its step ("Read `<path>` now and follow it"), or runs the skill's script: `node <skill folder>/../../core/skill-run.mts <skill> <script>` finds the installed `@cedarloom/skills`.
 
 ## Writing
 
