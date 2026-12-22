@@ -9,6 +9,12 @@ import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
+import type { ContextRows } from '../src/context.mts';
+import type { CallRow, Tokens, Usage } from '../src/scan/usage.mts';
+
+type Report = { since: string | null; files: number; sessions: number; skipped_lines: number; usage: (Usage & { repo: string | null })[]; calls: CallRow[]; tokens: (Tokens & { repo: string | null; reviewer: boolean })[] } & ContextRows;
+const reportOf = (stdout: string) => JSON.parse(stdout) as Report;
+
 const SCRIPT = fileURLToPath(new URL('../src/scan.mts', import.meta.url));
 const FIXTURES = fileURLToPath(new URL('fixtures', import.meta.url));
 const ALPHA = '-home-dev-alpha 11111111-1111-4111-8111-111111111111';
@@ -27,15 +33,15 @@ db.prepare("INSERT INTO trajectory_metadata_blob VALUES ('main', ?)").run(Buffer
 db.close();
 
 // A user config with monitor.scripts set to on, as XDG_CONFIG_HOME.
-const monitor = (on) => {
+const monitor = (on: boolean) => {
   const home = mkdtempSync(join(tmpdir(), 'scan-config-'));
   mkdirSync(join(home, 'cedarloom'));
   writeFileSync(join(home, 'cedarloom', 'cedarloom.json'), JSON.stringify({ monitor: { scripts: on } }));
   return home;
 };
 const ON = monitor(true);
-const spawn = (home, args, env = {}) => spawnSync(process.execPath, [SCRIPT, '--since', 'all', '--json', ...args], { env: { ...process.env, CLAUDE_CONFIG_DIR: FIXTURES, CODEX_HOME: join(FIXTURES, 'codex'), HOME, XDG_CONFIG_HOME: home, XDG_STATE_HOME: join(HOME, 'state'), XDG_DATA_HOME: join(HOME, 'data'), ...env }, encoding: 'utf8', timeout: 60_000 });
-const scan = (...args) => {
+const spawn = (home: string, args: string[], env: NodeJS.ProcessEnv = {}) => spawnSync(process.execPath, [SCRIPT, '--since', 'all', '--json', ...args], { env: { ...process.env, CLAUDE_CONFIG_DIR: FIXTURES, CODEX_HOME: join(FIXTURES, 'codex'), HOME, XDG_CONFIG_HOME: home, XDG_STATE_HOME: join(HOME, 'state'), XDG_DATA_HOME: join(HOME, 'data'), ...env }, encoding: 'utf8', timeout: 60_000 });
+const scan = (...args: string[]) => {
   const r = spawn(ON, args);
   assert.equal(r.status, 0, r.stderr);
   assert.equal(r.stderr, '');
@@ -47,15 +53,16 @@ test('scan switch: refuses while monitor.scripts is off', () => {
   assert.equal(r.status, 1);
   assert.match(r.stderr, /^scan: monitor\.scripts is off/);
 });
-const rows = (report) => ({
+const rows = (report: Report) => ({
   usage: report.usage.map((r) => `${r.agent} ${r.project} ${r.session} ${r.day} ${r.kind} ${r.name} ${r.count} ${r.errors}`),
   tokens: report.tokens.map((r) => `${r.agent} ${r.project} ${r.session} ${r.day} ${r.model}${r.subagent ? ' subagent' : ''} ${r.input_tokens} ${r.output_tokens} ${r.cache_creation_input_tokens} ${r.cache_read_input_tokens}`),
 });
 
 test('scan: counts tools, skills, subagents, errors and tokens per agent, project, session and day, with subagent transcripts in their session as subagent rows', () => {
   const { stdout } = scan();
-  const report = JSON.parse(stdout);
-  const { usage, calls, tokens, schema_version, startup, cache_rewrites, tool_results, ...head } = report;
+  const report = reportOf(stdout);
+  const ROWS = ['usage', 'calls', 'tokens', 'schema_version', 'startup', 'cache_rewrites', 'tool_results'];
+  const head = Object.fromEntries(Object.entries(report).filter(([key]) => !ROWS.includes(key)));
   assert.deepEqual(head, { since: null, files: 7, sessions: 4, skipped_lines: 2 });
   assert.deepEqual(rows(report), {
     usage: [
@@ -101,17 +108,17 @@ test('scan: the output holds only allowlisted keys and none of the prompt, think
   const { stdout } = scan();
   assert.doesNotMatch(stdout, /MARKER|\/home\//);
   const allowed = ['schema_version', 'since', 'files', 'sessions', 'skipped_lines', 'usage', 'calls', 'tokens', 'agent', 'project', 'repo', 'session', 'day', 'kind', 'name', 'count', 'errors', 'repeats', 'ci_waits', 'last_used', 'model', 'account', 'subagent', 'subagent_type', 'reviewer', 'input_tokens', 'output_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens', 'startup', 'cache_rewrites', 'tool_results', 'role', 'resend', 'flagged', 'cause', 'largest', 'total'];
-  const keys = (value) => (Array.isArray(value) ? value.flatMap(keys) : value && typeof value === 'object' ? Object.entries(value).flatMap(([k, v]) => [k, ...keys(v)]) : []);
-  assert.deepEqual([...new Set(keys(JSON.parse(stdout)))].filter((k) => !allowed.includes(k)), []);
+  const keys = (value: unknown): string[] => (Array.isArray(value) ? value.flatMap(keys) : value && typeof value === 'object' ? Object.entries(value).flatMap(([k, v]) => [k, ...keys(v)]) : []);
+  assert.deepEqual([...new Set(keys(reportOf(stdout)))].filter((k) => !allowed.includes(k)), []);
 });
 
 test('scan: --hash-projects labels a project with a short hash of its folder name, and --project selects by name or label', () => {
-  assert.deepEqual(rows(JSON.parse(scan('--project', 'BETA', '--hash-projects').stdout)).usage, ['claude eed55abbd0ec 22222222-2222-4222-8222-222222222222 2026-12-02 tool Bash 1 1']);
-  assert.deepEqual(rows(JSON.parse(scan('--project', 'eed55abbd0ec', '--hash-projects').stdout)).usage, ['claude eed55abbd0ec 22222222-2222-4222-8222-222222222222 2026-12-02 tool Bash 1 1']);
+  assert.deepEqual(rows(reportOf(scan('--project', 'BETA', '--hash-projects').stdout)).usage, ['claude eed55abbd0ec 22222222-2222-4222-8222-222222222222 2026-12-02 tool Bash 1 1']);
+  assert.deepEqual(rows(reportOf(scan('--project', 'eed55abbd0ec', '--hash-projects').stdout)).usage, ['claude eed55abbd0ec 22222222-2222-4222-8222-222222222222 2026-12-02 tool Bash 1 1']);
 });
 
 test('scan: --agent keeps the sessions of one agent', () => {
-  assert.deepEqual(rows(JSON.parse(scan('--agent', 'codex').stdout)), {
+  assert.deepEqual(rows(reportOf(scan('--agent', 'codex').stdout)), {
     usage: [
       `codex ${CODEX} 2026-12-03 skill cedarloom:report 1 0`,
       `codex ${CODEX} 2026-12-03 skill tdd 1 1`,
@@ -127,7 +134,7 @@ test('scan: --agent keeps the sessions of one agent', () => {
 test('scan: sessions in two folders of one repository count as one repo, a repository without origin as local/<main work tree>', () => {
   const root = mkdtempSync(join(tmpdir(), 'scan-repos-'));
   const projects = join(root, 'claude', 'projects');
-  const transcript = (cwd, session) => {
+  const transcript = (cwd: string, session: string) => {
     const folder = join(projects, cwd.replace(/[^a-zA-Z0-9]/g, '-'));
     mkdirSync(folder, { recursive: true });
     writeFileSync(join(folder, `${session}.jsonl`), `${JSON.stringify({ type: 'assistant', cwd, timestamp: '2026-12-02T08:00:00.000Z', message: { id: session, model: 'claude-opus-5-5', content: [], usage: { input_tokens: 1, output_tokens: 1 } } })}\n`);
@@ -142,18 +149,18 @@ test('scan: sessions in two folders of one repository count as one repo, a repos
   transcript(join(root, 'solo-job'), 'solo-job');
   const r = spawn(ON, ['--agent', 'claude'], { CLAUDE_CONFIG_DIR: join(root, 'claude') });
   assert.equal(r.status, 0, r.stderr);
-  const repos = JSON.parse(r.stdout).tokens.map((t) => `${t.session} ${t.repo}`);
+  const repos = reportOf(r.stdout).tokens.map((t) => `${t.session} ${t.repo}`);
   assert.deepEqual(repos, ['clone-a acme/widget', 'clone-b acme/widget', 'solo-job local/solo']);
 });
 
 test('scan: --worktree keeps the sessions of one working folder, their tokens per account its session-owner records name, hashed', () => {
   const root = mkdtempSync(join(tmpdir(), 'scan-worktree-'));
-  const transcript = (cwd, lines, session = 's1') => {
+  const transcript = (cwd: string, lines: object[], session = 's1') => {
     const folder = join(root, 'claude', 'projects', cwd.replace(/[^a-zA-Z0-9]/g, '-'));
     mkdirSync(folder, { recursive: true });
     writeFileSync(join(folder, `${session}.jsonl`), lines.map((l) => `${JSON.stringify({ cwd, timestamp: '2026-12-02T08:00:00.000Z', ...l })}\n`).join(''));
   };
-  const reply = (id, input) => ({ type: 'assistant', message: { id, model: 'claude-opus-5-5', content: [], usage: { input_tokens: input, output_tokens: 1 } } });
+  const reply = (id: string, input: number) => ({ type: 'assistant', message: { id, model: 'claude-opus-5-5', content: [], usage: { input_tokens: input, output_tokens: 1 } } });
   transcript('/w/job-a', [{ type: 'session-owner', accountUuid: 'acct-1' }, reply('m1', 10), { type: 'session-owner', accountUuid: 'acct-2' }, reply('m2', 20), reply('m3', 30)]);
   transcript('/w/job-b', [reply('m4', 40)]);
   // /w/job_a shares the folder name of /w/job-a.
@@ -164,13 +171,13 @@ test('scan: --worktree keeps the sessions of one working folder, their tokens pe
   writeFileSync(join(folder, 'agent-1.jsonl'), `${JSON.stringify({ cwd: '/w/job-a', timestamp: '2026-12-02T08:00:00.000Z', ...reply('m5', 5) })}\n`);
   const r = spawn(ON, ['--worktree', '/w/job-a'], { CLAUDE_CONFIG_DIR: join(root, 'claude') });
   assert.equal(r.status, 0, r.stderr);
-  assert.deepEqual(JSON.parse(r.stdout).tokens.map((t) => `${t.agent} ${t.account} ${t.input_tokens}`), ['claude ba36a4edd92d 10', 'claude e19576827aa4 50', 'claude e19576827aa4 5']);
+  assert.deepEqual(reportOf(r.stdout).tokens.map((t) => `${t.agent} ${t.account} ${t.input_tokens}`), ['claude ba36a4edd92d 10', 'claude e19576827aa4 50', 'claude e19576827aa4 5']);
 });
 
 test('scan reads sandboxed job sessions', () => {
   const root = mkdtempSync(join(tmpdir(), 'scan-sandbox-'));
-  const home = (job) => join(root, 'state', 'cedarloom', 'session', 'plain', job, 'home');
-  const session = (folder, id) => {
+  const home = (job: string) => join(root, 'state', 'cedarloom', 'session', 'plain', job, 'home');
+  const session = (folder: string, id: string) => {
     mkdirSync(folder, { recursive: true });
     writeFileSync(join(folder, `${id}.jsonl`), `${JSON.stringify({ type: 'assistant', cwd: '/w/job-1', timestamp: '2026-12-02T08:00:00.000Z', message: { id: `m-${id}`, model: 'claude-opus-5-5', content: [], usage: { input_tokens: 10, output_tokens: 1 } } })}\n`);
   };
@@ -190,15 +197,15 @@ test('scan reads sandboxed job sessions', () => {
   for (const config of [join(root, 'none'), claude]) {
     const r = spawn(ON, ['--agent', 'claude'], { CLAUDE_CONFIG_DIR: config, XDG_STATE_HOME: join(root, 'state') });
     assert.equal(r.status, 0, r.stderr);
-    const report = JSON.parse(r.stdout);
+    const report = reportOf(r.stdout);
     assert.deepEqual([report.files, report.sessions, report.tokens.map((t) => `${t.session} ${t.input_tokens}`)], [1, 1, ['s1 10']]);
   }
 });
 
 test('scan reads container Codex job sessions', () => {
   const root = mkdtempSync(join(tmpdir(), 'scan-codex-job-'));
-  const sessions = (job) => join(root, 'state', 'cedarloom', 'session', 'plain', job, 'home', '.codex', 'sessions');
-  const rollout = (folder, id) => {
+  const sessions = (job: string) => join(root, 'state', 'cedarloom', 'session', 'plain', job, 'home', '.codex', 'sessions');
+  const rollout = (folder: string, id: string) => {
     mkdirSync(join(folder, '2026', '12', '02'), { recursive: true });
     writeFileSync(join(folder, '2026', '12', '02', `rollout-${id}.jsonl`), [{ type: 'session_meta', payload: { id, cwd: '/w/job-1' } }, { type: 'token_usage_record', payload: { model: 'gpt-x', response_id: `r-${id}`, usage: { input_tokens: 10, output_tokens: 1 } } }].map((l) => `${JSON.stringify({ timestamp: '2026-12-02T08:00:00.000Z', ...l })}\n`).join(''));
   };
@@ -209,14 +216,14 @@ test('scan reads container Codex job sessions', () => {
   symlinkSync(join(root, 'outside'), sessions('job-2'));
   const r = spawn(ON, ['--agent', 'codex', '--since', '2026-12-01'], { CODEX_HOME: join(root, 'none'), XDG_STATE_HOME: join(root, 'state') });
   assert.equal(r.status, 0, r.stderr);
-  assert.deepEqual(JSON.parse(r.stdout).tokens.map((t) => `${t.session} ${t.input_tokens}`), ['c1 10']);
+  assert.deepEqual(reportOf(r.stdout).tokens.map((t) => `${t.session} ${t.input_tokens}`), ['c1 10']);
 });
 
 test('scan reads container Antigravity job sessions', () => {
   const root = mkdtempSync(join(tmpdir(), 'scan-agy-job-'));
-  const job = (id) => join(root, 'state', 'cedarloom', 'session', 'plain', id);
-  const cli = (id) => join(job(id), 'home', '.gemini', 'antigravity-cli');
-  const conversation = (folder, id) => {
+  const job = (id: string) => join(root, 'state', 'cedarloom', 'session', 'plain', id);
+  const cli = (id: string) => join(job(id), 'home', '.gemini', 'antigravity-cli');
+  const conversation = (folder: string, id: string) => {
     mkdirSync(join(folder, 'brain', id, '.system_generated', 'logs'), { recursive: true });
     writeFileSync(join(folder, 'brain', id, '.system_generated', 'logs', 'transcript_full.jsonl'), `${JSON.stringify({ type: 'PLANNER_RESPONSE', created_at: '2026-12-02T08:00:00Z', model: 'gemini-x', input_tokens: 10, output_tokens: 1, tool_calls: [] })}\n`);
   };
@@ -236,19 +243,19 @@ test('scan reads container Antigravity job sessions', () => {
   symlinkSync(join(root, 'outside', 'brain', 'a2', '.system_generated'), join(cli('job-3'), 'brain', 'a3', '.system_generated'));
   const r = spawn(ON, ['--agent', 'antigravity', '--since', '2026-12-01'], { HOME: join(root, 'none'), XDG_STATE_HOME: join(root, 'state') });
   assert.equal(r.status, 0, r.stderr);
-  assert.deepEqual(JSON.parse(r.stdout).tokens.map((t) => `${t.project} ${t.session} ${t.input_tokens}`), ['-w-job-1 a1 10']);
+  assert.deepEqual(reportOf(r.stdout).tokens.map((t) => `${t.project} ${t.session} ${t.input_tokens}`), ['-w-job-1 a1 10']);
 });
 
 test('scan: --temp keeps the sessions below the temporary folder as reviewer rows, their subagents too, on any agent, beside those of --worktree and --agent', () => {
   const root = mkdtempSync(join(tmpdir(), 'scan-temp-'));
-  const transcript = (cwd, input, session, sub = '') => {
+  const transcript = (cwd: string, input: number, session: string, sub = '') => {
     const folder = join(root, 'claude', 'projects', cwd.replace(/[^a-zA-Z0-9]/g, '-'), sub);
     mkdirSync(folder, { recursive: true });
     const file = join(folder, `${sub ? 'agent-1' : session}.jsonl`);
     writeFileSync(file, `${JSON.stringify({ cwd, timestamp: '2026-12-02T08:00:00.000Z', type: 'assistant', message: { id: `m-${session}-${input}`, model: 'claude-opus-5-5', content: [], usage: { input_tokens: input, output_tokens: 1 } } })}\n`);
     return file;
   };
-  const old = (file) => utimesSync(file, new Date('2026-11-01T00:00:00Z'), new Date('2026-11-01T00:00:00Z'));
+  const old = (file: string) => utimesSync(file, new Date('2026-11-01T00:00:00Z'), new Date('2026-11-01T00:00:00Z'));
   transcript('/w/job-r', 10, 's1');
   transcript('/w/tmp-r/rev1', 20, 's2');
   transcript('/w/tmp-r/rev1', 5, 's2', join('s2', 'subagents'));
@@ -262,21 +269,21 @@ test('scan: --temp keeps the sessions below the temporary folder as reviewer row
   // A Codex reviewer below the temporary folder, and a Codex session in the worktree, which --agent claude leaves out.
   const codex = join(root, 'codex', 'sessions', '2026', '12', '02');
   mkdirSync(codex, { recursive: true });
-  const rollout = (id, cwd, input) => [{ type: 'session_meta', payload: { id, cwd } }, { type: 'token_usage_record', payload: { model: 'gpt-x', response_id: `r-${id}`, usage: { input_tokens: input, output_tokens: 1 } } }].map((l) => `${JSON.stringify({ timestamp: '2026-12-02T08:00:00.000Z', ...l })}\n`).join('');
+  const rollout = (id: string, cwd: string, input: number) => [{ type: 'session_meta', payload: { id, cwd } }, { type: 'token_usage_record', payload: { model: 'gpt-x', response_id: `r-${id}`, usage: { input_tokens: input, output_tokens: 1 } } }].map((l) => `${JSON.stringify({ timestamp: '2026-12-02T08:00:00.000Z', ...l })}\n`).join('');
   writeFileSync(join(codex, 'rollout-1.jsonl'), rollout('c1', '/w/tmp-r/rev2', 30));
   writeFileSync(join(codex, 'rollout-2.jsonl'), rollout('c2', '/w/job-r', 50));
   const r = spawn(ON, ['--since', '2026-12-01', '--worktree', '/w/job-r', '--temp', '/w/tmp-r/', '--agent', 'claude'], { CLAUDE_CONFIG_DIR: join(root, 'claude'), CODEX_HOME: join(root, 'codex') });
   assert.equal(r.status, 0, r.stderr);
-  assert.deepEqual(JSON.parse(r.stdout).tokens.map((t) => `${t.agent} ${t.session} ${t.subagent} ${t.reviewer} ${t.input_tokens}`), ['claude s1 false false 10', 'claude s2 false true 20', 'claude s2 true true 5', 'claude s5 true true 9', 'codex c1 false true 30']);
+  assert.deepEqual(reportOf(r.stdout).tokens.map((t) => `${t.agent} ${t.session} ${t.subagent} ${t.reviewer} ${t.input_tokens}`), ['claude s1 false false 10', 'claude s2 false true 20', 'claude s2 true true 5', 'claude s5 true true 9', 'codex c1 false true 30']);
 });
 
 test('scan ci wait: a foreground call that watches CI counts from its call to its result, a running one up to the scan; a background call or command, a quoted mention and a subagent\'s call count none', () => {
   const root = mkdtempSync(join(tmpdir(), 'scan-ci-'));
   const folder = join(root, 'claude', 'projects', '-w-job-c');
   mkdirSync(join(folder, 's1', 'subagents'), { recursive: true });
-  const call = (id, at, command, background) => ({ cwd: '/w/job-c', timestamp: at, type: 'assistant', message: { content: [{ type: 'tool_use', id, name: 'Bash', input: { command, ...(background ? { run_in_background: true } : {}) } }] } });
-  const result = (id, at) => ({ cwd: '/w/job-c', timestamp: at, type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, content: 'MARKER' }] } });
-  const write = (file, lines) => writeFileSync(file, lines.map((l) => `${JSON.stringify(l)}\n`).join(''));
+  const call = (id: string, at: string, command: string, background?: boolean) => ({ cwd: '/w/job-c', timestamp: at, type: 'assistant', message: { content: [{ type: 'tool_use', id, name: 'Bash', input: { command, ...(background ? { run_in_background: true } : {}) } }] } });
+  const result = (id: string, at: string) => ({ cwd: '/w/job-c', timestamp: at, type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, content: 'MARKER' }] } });
+  const write = (file: string, lines: object[]) => writeFileSync(file, lines.map((l) => `${JSON.stringify(l)}\n`).join(''));
   write(join(folder, 's1.jsonl'), [
     call('t1', '2026-12-02T08:00:00.000Z', 'gh pr checks 5 --watch --interval 30', false), result('t1', '2026-12-02T08:03:00.000Z'),
     call('t2', '2026-12-02T08:10:00.000Z', "node '/p/skills/workflow/scripts/wait-checks.mts' 5 -R o/r", false), result('t2', '2026-12-02T08:12:30.000Z'),
@@ -292,9 +299,9 @@ test('scan ci wait: a foreground call that watches CI counts from its call to it
   const r = spawn(ON, [], { CLAUDE_CONFIG_DIR: join(root, 'claude') });
   const after = Date.now();
   assert.equal(r.status, 0, r.stderr);
-  const usage = JSON.parse(r.stdout).usage;
+  const usage = reportOf(r.stdout).usage;
   assert.deepEqual(usage.filter((u) => u.session === 's1').map((u) => [u.day, u.name, u.count, u.ci_waits]), [['2026-12-02', 'Bash', 7, [['2026-12-02T08:00:00.000Z', '2026-12-02T08:03:00.000Z'], ['2026-12-02T08:10:00.000Z', '2026-12-02T08:12:30.000Z']]]]);
-  const [[from, to]] = usage.find((u) => u.session === 's2').ci_waits;
+  const [from, to] = usage.find((u) => u.session === 's2')!.ci_waits![0]!;
   assert.equal(from, started.toISOString());
   assert.ok(Date.parse(to) >= before && Date.parse(to) <= after, to);
   assert.doesNotMatch(r.stdout, /MARKER|gh |watch/);
@@ -303,7 +310,7 @@ test('scan ci wait: a foreground call that watches CI counts from its call to it
 test('scan: profile session tokens: counts cswap profile transcripts without double-counting shared symlinks or following symlinked profiles', () => {
   const root = mkdtempSync(join(tmpdir(), 'scan-profile-'));
   const home = join(root, 'home');
-  const writeSession = (folder, id, input, accountUuid) => {
+  const writeSession = (folder: string, id: string, input: number, accountUuid: string) => {
     mkdirSync(folder, { recursive: true });
     writeFileSync(
       join(folder, `${id}.jsonl`),
@@ -324,7 +331,7 @@ test('scan: profile session tokens: counts cswap profile transcripts without dou
 
   const r = spawn(ON, ['--agent', 'claude', '--worktree', '/w/profile-job'], { HOME: home, CLAUDE_CONFIG_DIR: defaultClaude, XDG_STATE_HOME: join(root, 'state'), XDG_DATA_HOME: join(root, 'data') });
   assert.equal(r.status, 0, r.stderr);
-  const report = JSON.parse(r.stdout);
+  const report = reportOf(r.stdout);
   assert.equal(report.sessions, 2);
   assert.deepEqual(
     report.tokens.map((t) => [t.session, t.input_tokens, t.output_tokens, t.cache_creation_input_tokens, t.cache_read_input_tokens, typeof t.account === 'string' && t.account.length > 0]),
@@ -333,7 +340,7 @@ test('scan: profile session tokens: counts cswap profile transcripts without dou
       ['s-profile', 250, 7, 3, 11, true],
     ],
   );
-  assert.notEqual(report.tokens[0].account, report.tokens[1].account);
+  assert.notEqual(report.tokens[0]!.account, report.tokens[1]!.account);
 
   // Linux XDG_DATA_HOME/claude-swap/sessions/<profile>/projects is scanned when absolute; relative XDG_DATA_HOME falls back to ~/.local/share.
   const xdgData = join(root, 'xdg-data');
@@ -358,7 +365,7 @@ test('scan: profile session tokens: counts cswap profile transcripts without dou
 
 test('report call tokens: attributes tool turn splits, subagent transcripts and active skill turns across agents', () => {
   const root = mkdtempSync(join(tmpdir(), 'scan-call-tokens-'));
-  const jsonl = (items) => items.map((e) => `${JSON.stringify(e)}\n`).join('');
+  const jsonl = (items: object[]) => items.map((e) => `${JSON.stringify(e)}\n`).join('');
   // Claude: multi-line turn splits across 2 tool calls; subagents matched by toolUseResult.agentId and .meta.json;
   // skill stays active until the next skill load or a real user prompt.
   const claudeDir = join(root, 'claude', 'projects', '-w-alpha');
@@ -416,8 +423,8 @@ test('report call tokens: attributes tool turn splits, subagent transcripts and 
   ]));
   const r = spawn(ON, [], { CLAUDE_CONFIG_DIR: join(root, 'claude'), CODEX_HOME: join(root, 'codex'), HOME: root });
   assert.equal(r.status, 0, r.stderr);
-  const { calls } = JSON.parse(r.stdout);
-  const by = (agent, kind, n) => {
+  const { calls } = reportOf(r.stdout);
+  const by = (agent: string, kind: string, n: string) => {
     const row = calls.find((c) => c.agent === agent && c.kind === kind && c.name === n);
     assert.ok(row, `${agent} ${kind} ${n} missing`);
     return [row.input_tokens, row.output_tokens, row.cache_creation_input_tokens, row.cache_read_input_tokens];
@@ -439,7 +446,7 @@ test('report call tokens: attributes tool turn splits, subagent transcripts and 
 
 test('report call tokens: skips matched or unclosed Claude windows, isolates skipped Codex turns, ignores failed skills and splits multi-day Codex spawns', () => {
   const root = mkdtempSync(join(tmpdir(), 'scan-call-edge-'));
-  const jsonl = (items) => items.map((e) => `${JSON.stringify(e)}\n`).join('');
+  const jsonl = (items: object[]) => items.map((e) => `${JSON.stringify(e)}\n`).join('');
   const claudeDir = join(root, 'claude', 'projects', '-w-edge');
   mkdirSync(join(claudeDir, 's1', 'subagents'), { recursive: true });
   writeFileSync(join(claudeDir, 's1.jsonl'), jsonl([
@@ -543,13 +550,13 @@ test('report call tokens: skips matched or unclosed Claude windows, isolates ski
   // Mid-turn cutoff: Read keeps its 50-token share even though Bash (08:01:01) is before --since.
   const cut = spawn(ON, ['--since', '2026-12-01T08:01:02.000Z'], env);
   assert.equal(cut.status, 0, cut.stderr);
-  const cutRead = JSON.parse(cut.stdout).calls.find((c) => c.agent === 'claude' && c.name === 'Read');
+  const cutRead = reportOf(cut.stdout).calls.find((c) => c.agent === 'claude' && c.name === 'Read')!;
   assert.deepEqual([cutRead.input_tokens, cutRead.output_tokens], [50, 5]);
   // Full run: matched/unclosed Claude spawns, skipped Codex turn, failed skills, checkpoint and multi-day Codex spawns.
   const full = spawn(ON, [], env);
   assert.equal(full.status, 0, full.stderr);
-  const report = JSON.parse(full.stdout);
-  const callInput = (agent, kind, n) => report.calls.find((c) => c.agent === agent && c.kind === kind && c.name === n)?.input_tokens;
+  const report = reportOf(full.stdout);
+  const callInput = (agent: string, kind: string, n: string) => report.calls.find((c) => c.agent === agent && c.kind === kind && c.name === n)?.input_tokens;
   assert.equal(callInput('claude', 'skill', 'alpha'), 151);
   assert.equal(callInput('claude', 'skill', 'broken'), 0);
   assert.equal(callInput('claude', 'skill', 'tpyo'), 0);
@@ -569,10 +576,10 @@ test('report call tokens: skips matched or unclosed Claude windows, isolates ski
 
 test('report call sessions: counts distinct sessions across days and reports latest last_used time', () => {
   const root = mkdtempSync(join(tmpdir(), 'scan-call-sessions-'));
-  const jsonl = (items) => items.map((e) => `${JSON.stringify(e)}\n`).join('');
+  const jsonl = (items: object[]) => items.map((e) => `${JSON.stringify(e)}\n`).join('');
   const claudeDir = join(root, 'claude', 'projects', '-w-beta');
   mkdirSync(claudeDir, { recursive: true });
-  const call = (id, ts, tool) => ({ type: 'assistant', timestamp: ts, message: { id, model: 'claude-opus-5-5', content: [{ type: 'tool_use', id: `tu-${id}`, name: tool, input: {} }], usage: { input_tokens: 10, output_tokens: 2, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 } } });
+  const call = (id: string, ts: string, tool: string) => ({ type: 'assistant', timestamp: ts, message: { id, model: 'claude-opus-5-5', content: [{ type: 'tool_use', id: `tu-${id}`, name: tool, input: {} }], usage: { input_tokens: 10, output_tokens: 2, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 } } });
   writeFileSync(join(claudeDir, 's1.jsonl'), jsonl([
     call('m1', '2026-12-01T10:00:00.000Z', 'Bash'),
     call('m2', '2026-12-02T11:30:00.000Z', 'Bash'),
@@ -583,7 +590,7 @@ test('report call sessions: counts distinct sessions across days and reports lat
   ]));
   const r = spawn(ON, [], { CLAUDE_CONFIG_DIR: join(root, 'claude'), CODEX_HOME: join(root, 'none'), HOME: root });
   assert.equal(r.status, 0, r.stderr);
-  const { calls } = JSON.parse(r.stdout);
+  const { calls } = reportOf(r.stdout);
   assert.deepEqual(
     calls.map(({ kind, name: n, count, sessions, last_used }) => ({ kind, name: n, count, sessions, last_used })),
     [
@@ -594,12 +601,12 @@ test('report call sessions: counts distinct sessions across days and reports lat
 });
 
 // A Claude Code assistant line of one model call: its id, time, model, prompt tokens (uncached input, cache write, cache read) and content.
-const turn = (id, at, model, [input, write, read], content = [], extra = {}) => ({ cwd: '/w/r', timestamp: at, type: 'assistant', message: { id, model, content, usage: { input_tokens: input, output_tokens: 5, cache_creation_input_tokens: write, cache_read_input_tokens: read, ...extra } } });
-const jsonl = (items) => items.map((e) => `${JSON.stringify(e)}\n`).join('');
+const turn = (id: string, at: string, model: string, [input, write, read]: [number, number, number], content: object[] = [], extra: object = {}) => ({ cwd: '/w/r', timestamp: at, type: 'assistant', message: { id, model, content, usage: { input_tokens: input, output_tokens: 5, cache_creation_input_tokens: write, cache_read_input_tokens: read, ...extra } } });
+const jsonl = (items: object[]) => items.map((e) => `${JSON.stringify(e)}\n`).join('');
 
 test('scan startup context: each group gets its median first prompt, its calls and resend floor, a group at twice its agent\'s other groups is flagged, and the largest tool results per tool', () => {
   const root = mkdtempSync(join(tmpdir(), 'scan-startup-'));
-  const session = (project, id, startup, calls, content = []) => {
+  const session = (project: string, id: string, startup: number, calls: number, content: object[] = []) => {
     mkdirSync(join(root, 'projects', project), { recursive: true });
     writeFileSync(join(root, 'projects', project, `${id}.jsonl`), jsonl(Array.from({ length: calls }, (_, i) => turn(`${id}-${i}`, `2026-12-02T08:0${i}:00.000Z`, 'claude-opus-5-5', i ? [10, 0, startup] : [10, startup - 10, 0], i ? [] : content))));
   };
@@ -610,7 +617,7 @@ test('scan startup context: each group gets its median first prompt, its calls a
   writeFileSync(join(root, 'projects', '-w-a', 's1.jsonl'), jsonl([{ cwd: '/w/r', timestamp: '2026-12-02T08:00:30.000Z', type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'r1', content: 'MARKER'.repeat(10) }] } }]), { flag: 'a' });
   const r = spawn(ON, [], { CLAUDE_CONFIG_DIR: root });
   assert.equal(r.status, 0, r.stderr);
-  const report = JSON.parse(r.stdout);
+  const report = reportOf(r.stdout);
   assert.deepEqual(report.startup.filter((s) => s.agent === 'claude').map((s) => [s.project, s.role, s.sessions, s.tokens, s.calls, s.resend, s.flagged]), [
     ['-w-a', 'session', 2, 2000, 5, 11000, false],
     ['-w-b', 'session', 1, 1000, 1, 1000, false],
@@ -623,7 +630,7 @@ test('scan startup context: each group gets its median first prompt, its calls a
 test('scan cache rewrites: a call that writes more than half its prompt again counts under its cause: an expired cache, a CI wait, a model switch, a compaction or a prefix change', () => {
   const root = mkdtempSync(join(tmpdir(), 'scan-rewrites-'));
   mkdirSync(join(root, 'projects', '-w-r'), { recursive: true });
-  const at = (m) => `2026-12-02T08:${String(m).padStart(2, '0')}:00.000Z`;
+  const at = (m: number) => `2026-12-02T08:${String(m).padStart(2, '0')}:00.000Z`;
   writeFileSync(join(root, 'projects', '-w-r', 's1.jsonl'), jsonl([
     turn('m0', at(0), 'claude-opus-5-5', [0, 1000, 0]),
     turn('m1', at(6), 'claude-opus-5-5', [0, 900, 100]),
@@ -640,5 +647,5 @@ test('scan cache rewrites: a call that writes more than half its prompt again co
   ]));
   const r = spawn(ON, [], { CLAUDE_CONFIG_DIR: root });
   assert.equal(r.status, 0, r.stderr);
-  assert.deepEqual(JSON.parse(r.stdout).cache_rewrites.filter((c) => c.agent === 'claude').map((c) => [c.cause, c.count, c.tokens]), [['ci-wait', 1, 900], ['compaction', 1, 700], ['expired', 1, 900], ['model', 1, 800], ['prefix', 2, 1150]]);
+  assert.deepEqual(reportOf(r.stdout).cache_rewrites.filter((c) => c.agent === 'claude').map((c) => [c.cause, c.count, c.tokens]), [['ci-wait', 1, 900], ['compaction', 1, 700], ['expired', 1, 900], ['model', 1, 800], ['prefix', 2, 1150]]);
 });

@@ -12,21 +12,21 @@ const TREE = 'a'.repeat(40);
 const BASE = 'b'.repeat(40);
 
 // A state folder whose run journals hold, per run, its repository and its flow point verdicts: [point, reviewer, verdict, at, durationMs].
-function state(runs) {
+function state(runs: [run: string, repo: string, verdicts: [point: string, reviewer: string, verdict: 'pass' | 'fail' | 'needs-human' | 'void', at: string, durationMs?: number][]][]) {
   const home = mkdtempSync(join(tmpdir(), 'flow-points-'));
   const env = { ...process.env, XDG_STATE_HOME: join(home, 'state'), XDG_CONFIG_HOME: join(home, 'config') };
   for (const [runId, repo, verdicts] of runs) {
-    appendEvent(runId, { event: 'run.started', repo, template: 'builtin/build', risk: 'critical', pr: 10 }, { env, at: verdicts[0][3] });
+    appendEvent(runId, { event: 'run.started', repo, template: 'builtin/build', risk: 'critical', pr: 10 }, { env, at: verdicts[0]![3] });
     for (const [step, reviewer, verdict, at, durationMs] of verdicts) appendEvent(runId, { event: 'verdict.recorded', step, reviewer, verdict, treeSha: TREE, baseSha: BASE, ruleHash: 'r', ...(durationMs === undefined ? {} : { durationMs }) }, { env, at });
   }
   return env;
 }
-const kaizen = (env, ...args) => {
+const kaizen = (env: NodeJS.ProcessEnv, ...args: string[]) => {
   const r = spawnSync(process.execPath, [SCRIPT, ...args], { env, encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
   return JSON.parse(r.stdout);
 };
-const daysAgo = (n) => new Date(Date.now() - n * 86_400_000).toISOString();
+const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString();
 
 test('flow point measures: each point step\'s runs, holds and run time in the window, by its name without its place, a review verdict left out', () => {
   const env = state([
@@ -53,7 +53,7 @@ test('flow point measures: --propose records a local fence-prune proposal for a 
     ['merge-2', 'acme/other', [['merge.before', '1. run shared (user)', 'fail', daysAgo(10), 1000]]],
     ['job-3', 'acme/widget', [['pr.before', '1. run lint (user)', 'pass', daysAgo(40)], ['pr.before', '1. run lint (user)', 'pass', daysAgo(10)]]],
   ]);
-  assert.deepEqual(kaizen(env, '--propose', '--repo', 'acme/widget').added.map((a) => a.repo), ['acme/widget']);
+  assert.deepEqual(kaizen(env, '--propose', '--repo', 'acme/widget').added.map((a: { repo: string }) => a.repo), ['acme/widget']);
   const events = readFileSync(join(env.XDG_STATE_HOME, 'cedarloom', 'watcher', 'proposals.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
   assert.deepEqual(events.map((e) => [e.event, e.origin, e.repo, e.key, e.removal]), [['proposal.created', 'kaizen', 'acme/widget', 'fence-prune merge.before run quiet (user)', true]]);
   assert.equal(kaizen(env, '--propose').skipped.length, 1);

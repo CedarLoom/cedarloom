@@ -13,7 +13,7 @@ const SCRIPT = fileURLToPath(new URL('../src/kaizen.mts', import.meta.url));
 const WINDOW = ['--since', '2026-11-01', '--until', '2026-11-03'];
 
 // kaizen.mts with args over a watcher state folder holding these events and log lines, and the log parts by name, for the two days of WINDOW.
-function measures(events, log = [], args = [], parts = {}) {
+function measures(events: object[], log: string[] = [], args: string[] = [], parts: Record<string, string[]> = {}) {
   const state = mkdtempSync(join(tmpdir(), 'kaizen-'));
   const watcher = join(state, 'cedarloom', 'watcher');
   mkdirSync(watcher, { recursive: true });
@@ -26,10 +26,10 @@ function measures(events, log = [], args = [], parts = {}) {
 }
 
 // Input, output and cache writes count, cache reads do not: each row counts n tokens.
-const tokens = (agent, n) => [{ agent, model: 'm', account: null, subagent: false, reviewer: false, input_tokens: n - 300, output_tokens: 200, cache_creation_input_tokens: 100, cache_read_input_tokens: 5000 }];
-const claimed = (issue, at) => ({ event: 'claimed', at, repo: 'acme/widget', issue, pr: null });
-const ended = (issue, job, kind, start, exitAt, outcome, t) => ({ event: 'ended', at: exitAt, repo: 'acme/widget', issue, pr: null, job, kind, start, exitAt, outcome, sessionProvider: 'plain', agent: 'claude', model: 'm', effort: null, tokens: t, sessions: [], calls: null });
-const merged = (issue, pr, opened, at, owner, questions) => ({ event: 'closed', at, repo: 'acme/widget', issue, pr, state: 'merged', pushed: opened, opened, ci: [], reviews: [], questions, owner });
+const tokens = (agent: string, n: number) => [{ agent, model: 'm', account: null, subagent: false, reviewer: false, input_tokens: n - 300, output_tokens: 200, cache_creation_input_tokens: 100, cache_read_input_tokens: 5000 }];
+const claimed = (issue: number, at: string) => ({ event: 'claimed', at, repo: 'acme/widget', issue, pr: null });
+const ended = (issue: number, job: string, kind: string, start: string, exitAt: string, outcome: string | null, t: unknown) => ({ event: 'ended', at: exitAt, repo: 'acme/widget', issue, pr: null, job, kind, start, exitAt, outcome, sessionProvider: 'plain', agent: 'claude', model: 'm', effort: null, tokens: t, sessions: [], calls: null });
+const merged = (issue: number, pr: number, opened: string, at: string, owner: unknown[], questions: number) => ({ event: 'closed', at, repo: 'acme/widget', issue, pr, state: 'merged', pushed: opened, opened, ci: [], reviews: [], questions, owner });
 
 test('kaizen: the measures of a window with merged, failed and stopped tasks and held starts', () => {
   const out = measures([
@@ -87,8 +87,8 @@ test('kaizen: the measures of a window with merged, failed and stopped tasks and
 
 // Four merges on 2026-11-01, each by its own build worker on agent and model, with a merge commit; revert e reverts one of them at the
 // time given.
-const build = (issue, agent, model) => [claimed(issue, '2026-11-01T09:00:00.000Z'), { ...ended(issue, `b${issue}`, 'build', '2026-11-01T09:00:00.000Z', '2026-11-01T09:30:00.000Z', null, []), agent, model }, { ...merged(issue, 10 + issue, '2026-11-01T10:00:00.000Z', '2026-11-01T12:00:00.000Z', [], 0), mergeCommit: `m${issue}` }];
-const revert = (issue, at) => ({ event: 'reverted', at, repo: 'acme/widget', issue, pr: 10 + issue, merge: `m${issue}`, commit: `r${issue}` });
+const build = (issue: number, agent: string, model: string): [object, object, object] => [claimed(issue, '2026-11-01T09:00:00.000Z'), { ...ended(issue, `b${issue}`, 'build', '2026-11-01T09:00:00.000Z', '2026-11-01T09:30:00.000Z', null, []), agent, model }, { ...merged(issue, 10 + issue, '2026-11-01T10:00:00.000Z', '2026-11-01T12:00:00.000Z', [], 0), mergeCommit: `m${issue}` }];
+const revert = (issue: number, at: string) => ({ event: 'reverted', at, repo: 'acme/widget', issue, pr: 10 + issue, merge: `m${issue}`, commit: `r${issue}` });
 
 test('kaizen: reverted merge counts within 14 days of the merge, and one reverted on day 15 does not', () => {
   const out = measures([...build(1, 'claude', 'opus'), ...build(2, 'claude', 'opus'), ...build(3, 'claude', 'opus'), ...build(4, 'claude', 'opus'),
@@ -97,7 +97,7 @@ test('kaizen: reverted merge counts within 14 days of the merge, and one reverte
 });
 
 test('kaizen: fixedAfterRate: the merged tasks a later change fixed within 14 days, over the merges', () => {
-  const fixed = (issue, at) => ({ ...revert(issue, at), event: 'fixed-after' });
+  const fixed = (issue: number, at: string) => ({ ...revert(issue, at), event: 'fixed-after' });
   const out = measures([...build(1, 'claude', 'opus'), ...build(2, 'claude', 'opus'), ...build(3, 'claude', 'opus'), ...build(4, 'claude', 'opus'),
     fixed(1, '2026-11-15T12:00:00.000Z'), fixed(2, '2026-11-15T12:00:01.000Z'), fixed(3, '2026-11-02T00:00:00.000Z')]);
   assert.deepEqual([out.merges, out.reverts, out.fixedAfterRate], [4, 0, 0.5]);
@@ -113,9 +113,9 @@ test('kaizen: reverts by agent and model of the worker that built the reverted c
 });
 
 test('kaizen: addressed rate: a bot thread on a line a later commit changed within 3 lines is addressed, one elsewhere is not, grouped by bot', () => {
-  const comment = (thread, author, line, at = '2026-11-01T10:10:00Z', bot = true) => ({ author, association: 'NONE', body: 'x', at, url: 'u', thread, bot, path: 'src/a.ts', line, commit: 'c1' });
+  const comment = (thread: string, author: string, line: number, at = '2026-11-01T10:10:00Z', bot = true) => ({ author, association: 'NONE', body: 'x', at, url: 'u', thread, bot, path: 'src/a.ts', line, commit: 'c1' });
   // From c1 to the head, lines 10 and 11 of src/a.ts change (one removed, one added before old line 11).
-  const compared = (commit) => (commit === 'c1' ? [{ path: 'src/a.ts', previousPath: null, status: 'modified', additions: 1, patch: '@@ -8,4 +8,4 @@\n a\n b\n-c\n+d\n e' }] : null);
+  const compared = (commit: string) => (commit === 'c1' ? [{ path: 'src/a.ts', previousPath: null, status: 'modified', additions: 1, patch: '@@ -8,4 +8,4 @@\n a\n b\n-c\n+d\n e' }] : null);
   const comments = [
     comment('1', 'rabbit[bot]', 13), comment('1', 'rabbit[bot]', 13, '2026-11-01T11:00:00Z'),
     comment('2', 'rabbit[bot]', 20), comment('3', 'qodo[bot]', 7),
@@ -130,7 +130,7 @@ test('kaizen: addressed rate: a bot thread on a line a later commit changed with
 });
 
 test('kaizen: wouldSkipShare: the round gate shadow counts of the follow-ups that ended in the window, over their review bot threads', () => {
-  const followUp = (job, exitAt, roundGate) => ({ ...ended(1, job, 'follow-up', new Date(Date.parse(exitAt) - 600_000).toISOString(), exitAt, null, []), ...(roundGate ? { roundGate } : {}) });
+  const followUp = (job: string, exitAt: string, roundGate?: object) => ({ ...ended(1, job, 'follow-up', new Date(Date.parse(exitAt) - 600_000).toISOString(), exitAt, null, []), ...(roundGate ? { roundGate } : {}) });
   const out = measures([...build(1, 'claude', 'opus'),
     followUp('f1', '2026-11-01T10:30:00.000Z', { wouldStart: 1, wouldSkip: 2 }), followUp('f2', '2026-11-01T11:00:00.000Z', { wouldStart: 2, wouldSkip: 3 }),
     // A first follow-up records none; one that ended before the window does not count.
@@ -144,9 +144,9 @@ test('kaizen: reverted task is no first try, though one worker built it with no 
 });
 
 test('kaizen: per merge conflicts and ci runs: the conflict jobs and the red and green CI rounds of the merged tasks, per merged task; --repo narrows them to a repository', () => {
-  const ci = (result) => ({ start: '2026-11-01T10:00:00.000Z', end: '2026-11-01T10:10:00.000Z', result });
-  const other = (e) => ({ ...e, repo: 'acme/other' });
-  const out = (args) => measures([
+  const ci = (result: string) => ({ start: '2026-11-01T10:00:00.000Z', end: '2026-11-01T10:10:00.000Z', result });
+  const other = (e: object) => ({ ...e, repo: 'acme/other' });
+  const out = (args: string[]) => measures([
     // acme/widget: two conflicts and three CI rounds on #1, none and one round on #2. acme/other: no conflict and one round on #3.
     claimed(1, '2026-11-01T09:00:00.000Z'),
     ended(1, 'c1', 'conflict', '2026-11-01T09:00:00.000Z', '2026-11-01T09:30:00.000Z', null, []),
@@ -217,13 +217,13 @@ test('kaizen: rows reason: --rows carries why each job failed, null for a job th
     { ...ended(1, 'b1', 'build', '2026-11-01T09:00:00.000Z', '2026-11-01T10:00:00.000Z', 'failed', []), reason },
     ended(2, 'b2', 'build', '2026-11-01T11:00:00.000Z', '2026-11-01T12:00:00.000Z', null, []),
   ], [], ['--rows']);
-  assert.deepEqual(rows.map((r) => [r.job, r.reason]), [['b1', reason], ['b2', null]]);
+  assert.deepEqual(rows.map((r: { job: string; reason: unknown }) => [r.job, r.reason]), [['b1', reason], ['b2', null]]);
 });
 
 const IMPROVE = fileURLToPath(new URL('../src/improve.mts', import.meta.url));
 
 // improve.mts with args in cwd and env, with features.kaizen on in the user config; returns its exit status, output and state folder.
-function improve(args, cwd = tmpdir(), home = mkdtempSync(join(tmpdir(), 'improve-')), env = {}) {
+function improve(args: string[], cwd = tmpdir(), home = mkdtempSync(join(tmpdir(), 'improve-')), env: NodeJS.ProcessEnv = {}) {
   mkdirSync(join(home, 'config', 'cedarloom'), { recursive: true });
   writeFileSync(join(home, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({ features: { kaizen: true } }));
   const r = spawnSync(process.execPath, [IMPROVE, ...args], { cwd, env: { ...process.env, XDG_CONFIG_HOME: join(home, 'config'), XDG_STATE_HOME: join(home, 'state'), ...env }, encoding: 'utf8' });
@@ -231,7 +231,7 @@ function improve(args, cwd = tmpdir(), home = mkdtempSync(join(tmpdir(), 'improv
 }
 
 // rank over these failures (run and source each) and the model's causes, from files.
-function rank(failures, causes) {
+function rank(failures: [run: string, source: string][], causes: object[]): { ranked: { cause: string; runs: number; severity: number; score: number; proposal: boolean; reason: string }[]; state: string } {
   const dir = mkdtempSync(join(tmpdir(), 'rank-'));
   writeFileSync(join(dir, 'failures.json'), JSON.stringify({ window: { since: '2026-11-01T00:00:00.000Z', until: '2026-11-08T00:00:00.000Z' }, failures: failures.map(([run, source]) => ({ run, source, repo: 'acme/widget', pr: null })) }));
   writeFileSync(join(dir, 'causes.json'), JSON.stringify(causes));
@@ -239,7 +239,7 @@ function rank(failures, causes) {
   assert.equal(r.status, 0, r.stderr);
   return { ranked: JSON.parse(r.stdout), state: r.state };
 }
-const cause = (name, runs, rule = null) => ({ cause: name, surface: 'skills/workflow/SKILL.md', runs, rule, change: `replace the line on ${name}` });
+const cause = (name: string, runs: string[], rule: string | null = null) => ({ cause: name, surface: 'skills/workflow/SKILL.md', runs, rule, change: `replace the line on ${name}` });
 
 test('improve: the improvement bar takes a cause seen in two runs, and neither one seen once nor an ignored existing rule', () => {
   const { ranked, state } = rank([['acme/widget b1', 'job'], ['acme/widget b2', 'job'], ['acme/widget b3', 'score']], [
@@ -273,12 +273,12 @@ test('improve: ranked causes order by runs affected times severity, and the top 
     ['scores', 4, 1, 4, true],
     ['two scores', 2, 1, 2, false],
   ]);
-  assert.equal(ranked[3].reason, 'ranked below the top 3 proposals');
+  assert.equal(ranked[3]!.reason, 'ranked below the top 3 proposals');
 });
 
 // A gh on PATH that lists the CedarLoom plans given for gh issue list, prints a new issue's URL for gh issue create, and fails for any
 // other call; each call's arguments go to calls.jsonl in bin.
-function fakeGh(bin, listed) {
+function fakeGh(bin: string, listed: unknown) {
   mkdirSync(bin, { recursive: true });
   writeFileSync(join(bin, 'gh'), [
     `#!${process.execPath}`,
@@ -293,18 +293,18 @@ function fakeGh(bin, listed) {
 
 test('improve files one plan, no pull request: its proposals as items, labelled cl:from-improve and cl:needs-human, none with a private name', () => {
   const home = mkdtempSync(join(tmpdir(), 'improve-'));
-  const title = (name) => `improve: ${name.replace(' ', '-')} in skills/workflow/SKILL.md`;
+  const title = (name: string) => `improve: ${name.replace(' ', '-')} in skills/workflow/SKILL.md`;
   const calls = fakeGh(join(home, 'bin'), []);
-  const ranked = (name, proposal, change = `replace the line on ${name}`) => ({ cause: name, surface: 'skills/workflow/SKILL.md', runs: 2, severity: 3, score: 6, proposal, reason: 'seen in 2 runs at severity 3', change, title: title(name) });
-  const run = (entries) => {
+  const ranked = (name: string, proposal: boolean, change = `replace the line on ${name}`) => ({ cause: name, surface: 'skills/workflow/SKILL.md', runs: 2, severity: 3, score: 6, proposal, reason: 'seen in 2 runs at severity 3', change, title: title(name) });
+  const run = (entries: object[]) => {
     writeFileSync(join(home, 'ranked.json'), JSON.stringify(entries));
     writeFileSync(join(home, 'failures.json'), JSON.stringify({ window: {}, failures: [{ run: 'acme/billing#3', source: 'job', repo: 'acme/billing', pr: null }] }));
-    return improve(['file', join(home, 'ranked.json'), join(home, 'failures.json')], tmpdir(), home, { PATH: `${join(home, 'bin')}:${process.env.PATH}` });
+    return improve(['file', join(home, 'ranked.json'), join(home, 'failures.json')], tmpdir(), home, { PATH: `${join(home, 'bin')}:${process.env['PATH']}` });
   };
   const r = run([ranked('retries', true), ranked('stale docs', true), ranked('leaks', true, 'name the billing repo of acme'), ranked('agent outage', false)]);
   assert.equal(r.status, 0, r.stderr);
   const out = JSON.parse(r.stdout);
-  assert.deepEqual([out.plan, out.added.map((i) => i.title), out.unfit], ['https://github.com/CedarLoom/cedarloom/issues/77', [title('retries'), title('stale docs')], [{ title: title('leaks'), why: 'not proposed: it names acme' }]]);
+  assert.deepEqual([out.plan, out.added.map((i: { title: string }) => i.title), out.unfit], ['https://github.com/CedarLoom/cedarloom/issues/77', [title('retries'), title('stale docs')], [{ title: title('leaks'), why: 'not proposed: it names acme' }]]);
   const made = calls();
   assert.deepEqual(made.map((a) => a.slice(0, 2)), [['issue', 'list'], ['issue', 'create']]);
   assert.match(made[1][5], /^Plan: kaizen \d{4}-\d\d-\d\d$/);
@@ -324,9 +324,9 @@ test('improve run cannot open a pull request: improve.mts names no pull request 
 
 test('improve: owner feedback is the owner\'s replies to the reviewer, each on the review agent', async () => {
   const { feedback } = await import('../src/improve.mts');
-  const at = (m) => `2026-11-01T10:${m}:00Z`;
+  const at = (m: string) => `2026-11-01T10:${m}:00Z`;
   const review = '1. **Important: the test computes its expected value.**\n\n<!-- cedarloom: agent -->';
-  const text = (author, body, m, kind = 'comment') => ({ kind, author, association: 'OWNER', body, at: at(m) });
+  const text = (author: string, body: string, m: string, kind: 'comment' | 'review comment' = 'comment') => ({ url: 'u', kind, author, association: 'OWNER', body, at: at(m) });
   assert.deepEqual(feedback([
     text('owner', 'Before any review.', '00'),
     text('owner', review, '01'),
@@ -348,7 +348,7 @@ test('improve: owner feedback is the owner\'s replies to the reviewer, each on t
 
 test('improvements report: the window\'s newest row per cause, ranked by score, each with the plan that holds it and the state counts', () => {
   const home = mkdtempSync(join(tmpdir(), 'improve-'));
-  const row = (at, cause, score, more = {}) => ({ at, window: { since: '2026-11-01T00:00:00.000Z', until: '2026-11-08T00:00:00.000Z' }, cause, surface: 'skills/workflow/SKILL.md', runs: 2, severity: score / 2, score, proposal: true, reason: `seen in 2 runs at severity ${score / 2}`, change: `replace the line on ${cause}`, title: `improve: ${cause.toLowerCase().replace(' ', '-')} in skills/workflow/SKILL.md`, ...more });
+  const row = (at: string, cause: string, score: number, more: object = {}) => ({ at, window: { since: '2026-11-01T00:00:00.000Z', until: '2026-11-08T00:00:00.000Z' }, cause, surface: 'skills/workflow/SKILL.md', runs: 2, severity: score / 2, score, proposal: true, reason: `seen in 2 runs at severity ${score / 2}`, change: `replace the line on ${cause}`, title: `improve: ${cause.toLowerCase().replace(' ', '-')} in skills/workflow/SKILL.md`, ...more });
   mkdirSync(join(home, 'state', 'cedarloom'), { recursive: true });
   writeFileSync(join(home, 'state', 'cedarloom', 'improvements.jsonl'), [
     row('2026-10-20T10:00:00.000Z', 'old cause', 6),
@@ -360,15 +360,15 @@ test('improvements report: the window\'s newest row per cause, ranked by score, 
   ].map((r) => `\n${JSON.stringify(r)}`).join(''));
   const bin = join(home, 'bin');
   // Plans, newest first, by the titles of their items.
-  const plan = (number, state, ...titles) => ({ number, url: `https://github.com/CedarLoom/cedarloom/issues/${number}`, state, title: 'Plan: kaizen 2026-11-09', body: planBody(titles.map((t, i) => ({ key: t, title: t, why: 'w', impact: 'i', evidence: 'e', removal: false, body: 'b', n: i + 1 })), LABELS) });
+  const plan = (number: number, state: string, ...titles: string[]) => ({ number, url: `https://github.com/CedarLoom/cedarloom/issues/${number}`, state, title: 'Plan: kaizen 2026-11-09', body: planBody(titles.map((t, i) => ({ key: t, title: t, why: 'w', impact: 'i', evidence: 'e', removal: false, body: 'b', n: i + 1, at: '2026-11-09T00:00:00.000Z' })), LABELS) });
   fakeGh(bin, [
     plan(43, 'CLOSED', 'improve: stale-docs in skills/workflow/SKILL.md'),
     plan(41, 'CLOSED', 'improve: retries in skills/workflow/SKILL.md'),
     plan(42, 'OPEN', 'improve: stale-docs in skills/workflow/SKILL.md'),
   ]);
-  const r = improve(['report', '--since', '2026-11-01'], tmpdir(), home, { PATH: `${bin}:${process.env.PATH}` });
+  const r = improve(['report', '--since', '2026-11-01'], tmpdir(), home, { PATH: `${bin}:${process.env['PATH']}` });
   assert.equal(r.status, 0, r.stderr);
-  const cause = (name, score, issue, more = {}) => ({ cause: name, surface: 'skills/workflow/SKILL.md', runs: 2, severity: score / 2, score, proposal: true, reason: `seen in 2 runs at severity ${score / 2}`, change: `replace the line on ${name}`, issue, ...more });
+  const cause = (name: string, score: number, issue: { number: number; url: string; state: string } | null, more: object = {}) => ({ cause: name, surface: 'skills/workflow/SKILL.md', runs: 2, severity: score / 2, score, proposal: true, reason: `seen in 2 runs at severity ${score / 2}`, change: `replace the line on ${name}`, issue, ...more });
   const out = JSON.parse(r.stdout);
   assert.deepEqual([out.causes, out.counts], [[
     cause('retries', 6, { number: 41, url: 'https://github.com/CedarLoom/cedarloom/issues/41', state: 'closed' }),
@@ -380,11 +380,11 @@ test('improvements report: the window\'s newest row per cause, ranked by score, 
 
 // A clone of acme/widget at its default folder under data, with commit i (1 to count) replacing src/app.js by 2 * i lines, so changing 4 * i - 2 of
 // them, and the lockfile by 100 + i, and the watcher's events for count merged tasks, task i merged by commit i a day ago, task i marked fixed where fixed(i).
-function footprints(count, fixed) {
+function footprints(count: number, fixed: (i: number) => boolean) {
   const root = mkdtempSync(join(tmpdir(), 'footprint-'));
   const clone = join(root, 'data', 'cedarloom', 'clones', 'acme', 'widget');
   mkdirSync(join(clone, 'src'), { recursive: true });
-  const git = (...args) => execFileSync('git', ['-C', clone, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8' }).trim();
+  const git = (...args: string[]) => execFileSync('git', ['-C', clone, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8' }).trim();
   git('init', '-q', '-b', 'main');
   git('remote', 'add', 'origin', 'https://github.com/acme/widget.git');
   writeFileSync(join(clone, 'README.md'), 'x\n');

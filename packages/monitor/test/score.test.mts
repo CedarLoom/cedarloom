@@ -8,49 +8,49 @@ import { fileURLToPath } from 'node:url';
 import { installSessionProvider } from '../../shared/test/ext-provider.mts';
 import { initRepo } from '../../shared/test/git-repo.mts';
 import { scorerOf } from '../src/scorer-file.mts';
-import { condense, score, scoreReport } from '../src/score.mts';
+import { condense, type Judge, score, scoreReport } from '../src/score.mts';
 import * as efficiency from '../src/scorers/efficiency.mts';
 import * as procedureCompliance from '../src/scorers/procedure-compliance.mts';
 import { untouched } from '../src/scorers/redundant-tests.mts';
-import { judgeOf, judges } from '@cedarloom/watcher/judges';
+import { type Candidate, judgeOf, judges } from '@cedarloom/watcher/judges';
 
 const FIXTURES = fileURLToPath(new URL('fixtures/score', import.meta.url));
 const SCORE = fileURLToPath(new URL('../src/score.mts', import.meta.url));
 const SINCE = '2026-01-01T00:00:00.000Z';
 const now = () => new Date('2026-12-12T10:00:00.000Z');
-const ended = (job, sessions, more = {}) => ({ at: '2026-12-11T09:00:00.000Z', repo: 'acme/app', issue: 7, pr: 8, event: 'ended', job, kind: 'build', start: '2026-12-11T08:00:00.000Z', exitAt: null, outcome: null, sessionProvider: 'plain', agent: 'claude', model: 'opus', effort: 'high', tokens: 'unreadable', sessions, calls: null, ...more });
-const CLAUDE = { agent: 'claude', model: 'sonnet', effort: 'medium' };
-const CODEX = { agent: 'codex', model: 'gpt-y', effort: 'medium' };
+const ended = (job: string, sessions: string[], more: object = {}) => ({ at: '2026-12-11T09:00:00.000Z', repo: 'acme/app', issue: 7, pr: 8, event: 'ended', job, kind: 'build', start: '2026-12-11T08:00:00.000Z', exitAt: null, outcome: null, sessionProvider: 'plain', agent: 'claude', model: 'opus', effort: 'high', tokens: 'unreadable', sessions, calls: null, ...more });
+const CLAUDE: Candidate = { agent: 'claude', model: 'sonnet', effort: 'medium' };
+const CODEX: Candidate = { agent: 'codex', model: 'gpt-y', effort: 'medium' };
 
 // A machine with the user config, the watcher's task events and the fixture transcripts as Claude Code's config folder.
-function machine(config, events) {
+function machine(config: object, events: object[]) {
   const root = mkdtempSync(join(tmpdir(), 'score-'));
-  const env = { PATH: process.env.PATH, HOME: root, XDG_CONFIG_HOME: join(root, 'config'), XDG_STATE_HOME: join(root, 'state'), CLAUDE_CONFIG_DIR: FIXTURES };
-  for (const [file, text] of [[join(root, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify(config)], [join(root, 'state', 'cedarloom', 'watcher', 'tasks.jsonl'), events.map((e) => `\n${JSON.stringify(e)}`).join('')]]) {
+  const env = { PATH: process.env['PATH'], HOME: root, XDG_CONFIG_HOME: join(root, 'config'), XDG_STATE_HOME: join(root, 'state'), CLAUDE_CONFIG_DIR: FIXTURES };
+  for (const [file, text] of [[join(root, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify(config)], [join(root, 'state', 'cedarloom', 'watcher', 'tasks.jsonl'), events.map((e) => `\n${JSON.stringify(e)}`).join('')]] as [string, string][]) {
     mkdirSync(dirname(file), { recursive: true });
     writeFileSync(file, text);
   }
   return { env, scores: join(root, 'state', 'cedarloom', 'scores.jsonl') };
 }
 
-const write = (file, text) => { mkdirSync(dirname(file), { recursive: true }); writeFileSync(file, text); };
-const scorer = (name, labels) => `---\nname: ${name}\ndescription: "Judges ${name}."\nscopeMode: task\nlabels:\n${labels.map((l, i) => `  - value: ${l}\n    score: ${i ? 0 : 1}\n`).join('')}passingScore: 0.5\n---\nGrade it.\n`;
+const write = (file: string, text: string) => { mkdirSync(dirname(file), { recursive: true }); writeFileSync(file, text); };
+const scorer = (name: string, labels: string[]) => `---\nname: ${name}\ndescription: "Judges ${name}."\nscopeMode: task\nlabels:\n${labels.map((l, i) => `  - value: ${l}\n    score: ${i ? 0 : 1}\n`).join('')}passingScore: 0.5\n---\nGrade it.\n`;
 // A clone of repo with project files.
-function clone(repo, files) {
+function clone(repo: string, files: Record<string, string>) {
   const root = mkdtempSync(join(tmpdir(), 'score-clone-'));
   initRepo(root)('remote', 'add', 'origin', `https://github.com/${repo}.git`);
   for (const [path, text] of Object.entries(files)) write(join(root, path), text);
   return root;
 }
 // A fake judge that answers the first label of the prompt.
-const first = (c, prompt) => ({ text: `{"label": "${/^- (\S+) \(score/m.exec(prompt)[1]}", "reason": "First."}`, tokens: null });
-const graded = (rows) => rows.map((r) => [r.job, r.scorer, r.label]);
+const first: Judge = (_c, prompt) => ({ text: `{"label": "${/^- (\S+) \(score/m.exec(prompt)![1]}", "reason": "First."}`, tokens: null });
+const graded = (rows: { job: string | null; scorer: string; label: string }[]) => rows.map((r) => [r.job, r.scorer, r.label]);
 
-function scoringProcess(env, judge) {
+function scoringProcess(env: NodeJS.ProcessEnv, judge: () => unknown) {
   return spawnSync(process.execPath, ['--input-type=module', '--eval', `
 import { score } from ${JSON.stringify(new URL('../src/score.mts', import.meta.url).href)};
 try {
-  score({ since: ${JSON.stringify(SINCE)}, judge: ${judge} });
+  score({ since: ${JSON.stringify(SINCE)}, judge: ${String(judge)} });
 } catch (error) {
   console.error(error.message);
   process.exitCode = 1;
@@ -63,7 +63,7 @@ const lockAnswer = () => ({ text: '{"label":"concise"}', tokens: null });
 
 test('scoring lock excludes a second process until the first has written its rows', () => {
   const m = lockMachine();
-  let contender;
+  let contender!: ReturnType<typeof scoringProcess>;
   score({ env: m.env, since: SINCE, judge: () => {
     contender = scoringProcess(m.env, lockAnswer);
     return lockAnswer();
@@ -104,7 +104,7 @@ test('scorer selection: scoring.scorers of the local config narrows the run for 
   assert.deepEqual(graded(score({ env: narrowed.env, project, since: SINCE, judge: first, now, log: () => {} })), [['job-a', 'verbosity', 'concise'], ...others]);
   // A refused project config leaves its repository's jobs ungraded, and only those.
   const refused = machine(config, jobs);
-  const lines = [];
+  const lines: string[] = [];
   const sampled = clone('acme/app', { 'cedarloom.json': JSON.stringify({ scoring: { sample: 100 } }) });
   assert.deepEqual(graded(score({ env: refused.env, project: sampled, since: SINCE, judge: first, now, log: (l) => lines.push(l) })), others);
   assert.equal(lines.filter((l) => l.startsWith('acme/app: not graded')).length, 1);
@@ -116,7 +116,7 @@ test('tests-run scorer: a transcript that ran tests after its last edit passes, 
   const rows = score({ env: m.env, since: SINCE, judge: noJudge, now, log: () => {} });
   assert.deepEqual(graded(rows), [['job-a', 'tests-run', 'failed'], ['job-b', 'tests-run', 'passed']]);
   assert.deepEqual(rows.map((r) => [r.passed, r.judge, r.tokens]), [[false, null, { input: 0, output: 0, cacheWrite: 0 }], [true, null, { input: 0, output: 0, cacheWrite: 0 }]]);
-  assert.equal(rows[0].scoreId, '6fa38ad9930ec646');
+  assert.equal(rows[0]!.scoreId, '6fa38ad9930ec646');
   assert.deepEqual(score({ env: m.env, since: SINCE, judge: noJudge, now, log: () => {} }), []);
   assert.equal(readFileSync(m.scores, 'utf8').trim().split('\n').length, 2);
 });
@@ -137,9 +137,9 @@ test('a scorer file is read by its format, and names what breaks it', () => {
 const LABELS = 'labels:\n  - value: tidy\n    score: 1\n  - value: messy\n    score: 0\npassingScore: 0.5\n';
 
 test('a scorer description that is no string is refused, and a block scalar is read', () => {
-  const read = (description) => scorerOf('tidy', `---\nname: tidy\n${description}scopeMode: task\n${LABELS}---\nGrade the mess.\n`);
+  const read = (description: string) => scorerOf('tidy', `---\nname: tidy\n${description}scopeMode: task\n${LABELS}---\nGrade the mess.\n`);
   assert.deepEqual(read('description: [tidy]\n').findings.map((f) => `${f.line} ${f.message}`), ['3 description must be a string']);
-  assert.equal(read('description: |\n  Tidy runs.\n').scorer.description, 'Tidy runs.');
+  assert.equal(read('description: |\n  Tidy runs.\n').scorer!.description, 'Tidy runs.');
 });
 
 test('a label\'s x- value is checked as its other keys are', () => {
@@ -159,9 +159,9 @@ test('the runner condenses each job\'s transcript for the judge and writes its g
   // job-d continues job-d0, which stopped at its usage limit: one run by both their sessions.
   const m = machine({ models: { judge: [CLAUDE] }, features: { judge: true }, scoring: { sample: 100, scorers: ['verbosity'] } }, [ended('job-a', ['s-clean']), ended('job-b', ['s-errors']), ended('job-d0', ['s-clean'], { outcome: 'limit' }), ended('job-d', ['s-meta'], { first: 'job-d0' })]);
   // A fake judge: a run with a failed call is wasteful.
-  const judge = (c, prompt) => ({ text: `Graded.\n{"label": "${/^error /m.test(prompt) ? 'bloated' : 'concise'}", "reason": "Read\\u0007 the calls."}`, tokens: null });
+  const judge: Judge = (_c, prompt) => ({ text: `Graded.\n{"label": "${/^error /m.test(prompt) ? 'bloated' : 'concise'}", "reason": "Read\\u0007 the calls."}`, tokens: null });
   const rows = score({ env: m.env, since: SINCE, judge, now, log: () => {} });
-  const row = (job, sessions, label, s) => ({ at: '2026-12-12T10:00:00.000Z', scorer: 'verbosity', label, score: s, reason: 'Read  the calls.', passed: s >= 0.5, repo: 'acme/app', issue: 7, pr: 8, job, sessions, judge: CLAUDE, tokens: null });
+  const row = (job: string, sessions: string[], label: string, s: number) => ({ at: '2026-12-12T10:00:00.000Z', scorer: 'verbosity', label, score: s, reason: 'Read  the calls.', passed: s >= 0.5, repo: 'acme/app', issue: 7, pr: 8, job, sessions, judge: CLAUDE, tokens: null });
   const expected = [row('job-a', ['s-clean'], 'concise', 1), row('job-b', ['s-errors'], 'bloated', 0), row('job-d', ['s-clean', 's-meta'], 'bloated', 0)];
   assert.deepEqual(rows, expected);
   assert.deepEqual(readFileSync(m.scores, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)), expected);
@@ -170,13 +170,13 @@ test('the runner condenses each job\'s transcript for the judge and writes its g
 
 test('the runner reads a sandboxed job\'s transcripts in its private home, and no project folder there that is a link', () => {
   const m = machine({ models: { judge: [CLAUDE] }, features: { judge: true }, scoring: { sample: 100, scorers: ['efficiency'] } }, [ended('job-h', ['s-home']), ended('job-l', ['s-linked'])]);
-  const projects = (job) => join(m.env.XDG_STATE_HOME, 'cedarloom', 'session', 'plain', job, 'home', '.claude', 'projects');
+  const projects = (job: string) => join(m.env.XDG_STATE_HOME, 'cedarloom', 'session', 'plain', job, 'home', '.claude', 'projects');
   const transcript = readFileSync(join(FIXTURES, 'projects', '-work-alpha', 's-clean.jsonl'), 'utf8');
   write(join(projects('job-h'), '-w-job-h', 's-home.jsonl'), transcript);
   write(join(m.env.HOME, 'outside', 's-linked.jsonl'), transcript);
   mkdirSync(projects('job-l'), { recursive: true });
   symlinkSync(join(m.env.HOME, 'outside'), join(projects('job-l'), '-w-job-l'));
-  const logged = [];
+  const logged: string[] = [];
   assert.deepEqual(graded(score({ env: m.env, since: SINCE, judge: () => ({ text: '{"label": "efficient"}', tokens: null }), now, log: (line) => logged.push(line) })), [['job-h', 'efficiency', 'efficient']]);
   assert.deepEqual(logged, ['job-l: a transcript of its sessions is gone, not graded']);
 });
@@ -206,32 +206,32 @@ test('scoring batch checks every judge agent: the user config and each repositor
 
 test('a repository whose judge candidates the loader all skipped leaves its jobs ungraded, and the scoring pass goes on', () => {
   const m = machine({ models: { judge: [CLAUDE] }, features: { judge: true }, scoring: { sample: 100, scorers: ['verbosity'] }, repos: { 'acme/app': { models: { judge: [{ agent: 'opencode', model: 'colab/Qwen/Qwen3.6-27B-FP8' }] } } } }, [ended('job-a', ['s-clean']), ended('job-o', ['s-clean'], { repo: 'acme/other' })]);
-  const lines = [];
+  const lines: string[] = [];
   assert.deepEqual(graded(score({ env: m.env, since: SINCE, judge: first, now, log: (l) => lines.push(l) })), [['job-o', 'verbosity', 'concise']]);
   assert.equal(lines.filter((l) => l.startsWith('job-a: not graded: models.judge names no candidate')).length, 1);
 });
 
 test('a dry run without a judge plans the script scorers the scoring pass records, at no tokens, and leaves out the rubric ones', () => {
   const m = machine({ models: { judge: [{ agent: 'opencode', model: 'colab/Qwen/Qwen3.6-27B-FP8' }] }, features: { judge: true }, scoring: { sample: 100, scorers: ['tests-run', 'verbosity'] } }, [ended('job-a', ['s-clean'])]);
-  const plan = [];
+  const plan: { job: string | null; scorers: string[]; tokens: number }[] = [];
   score({ env: m.env, since: SINCE, plan, now, log: () => {} });
   assert.deepEqual(plan, [{ job: 'job-a', scorers: ['tests-run'], tokens: 0 }]);
   assert.deepEqual(graded(score({ env: m.env, since: SINCE, now, log: () => {} })), [['job-a', 'tests-run', 'failed']]);
 });
 
 test('a batch provider\'s judge grades every due prompt of a scoring pass in one batch, and a prompt it gave no answer stays ungraded', (t) => {
-  const before = process.env.XDG_STATE_HOME;
-  t.after(() => { if (before === undefined) delete process.env.XDG_STATE_HOME; else process.env.XDG_STATE_HOME = before; });
-  process.env.XDG_STATE_HOME = mkdtempSync(join(tmpdir(), 'score-ext-'));
+  const before = process.env['XDG_STATE_HOME'];
+  t.after(() => { if (before === undefined) delete process.env['XDG_STATE_HOME']; else process.env['XDG_STATE_HOME'] = before; });
+  process.env['XDG_STATE_HOME'] = mkdtempSync(join(tmpdir(), 'score-ext-'));
   installSessionProvider('', { id: 'gpu', provider: 'run', capability: 'batch' });
-  const BATCH = { agent: 'opencode', model: 'gpu/run/Qwen/Qwen3.6-27B-FP8' };
+  const BATCH: Candidate = { agent: 'opencode', model: 'gpu/run/Qwen/Qwen3.6-27B-FP8' };
   const m = machine({ models: { judge: [BATCH] }, features: { judge: true }, scoring: { sample: 100, scorers: ['verbosity'] } }, [ended('job-a', ['s-clean']), ended('job-b', ['s-clean'])]);
-  const batches = [];
-  const batch = (c, prompts) => {
+  const batches: [Candidate, number][] = [];
+  const batch = (c: Candidate, prompts: string[]) => {
     batches.push([c, prompts.length]);
-    return prompts.map((p, i) => (i === 1 ? { error: 'the batch gave no answer' } : { text: first(null, p).text, tokens: { input: 7, output: 3, cacheWrite: 0 } }));
+    return prompts.map((p, i) => (i === 1 ? { error: 'the batch gave no answer' } : { text: first(c, p).text, tokens: { input: 7, output: 3, cacheWrite: 0 } }));
   };
-  const logged = [];
+  const logged: string[] = [];
   const rows = score({ env: m.env, since: SINCE, judge: () => assert.fail('no single judge call'), batch, now, log: (l) => logged.push(l) });
   assert.deepEqual(batches, [[BATCH, 2]]);
   assert.deepEqual(rows.map((r) => [r.job, r.scorer, r.label, r.judge, r.tokens]), [
@@ -249,7 +249,7 @@ const prompt = require('node:fs').readFileSync(0, 'utf8');
 const label = /^- (\\S+) \\(score/m.exec(prompt)[1];
 console.log(JSON.stringify({ type: 'result', result: JSON.stringify({ label, reason: 'First.' }), usage: { input_tokens: 1200, output_tokens: 80, cache_creation_input_tokens: 300, cache_read_input_tokens: 9000 } }));
 `, { mode: 0o755 });
-  const out = spawnSync(process.execPath, [SCORE, '--since', SINCE], { env: { ...m.env, PATH: `${bin}:${process.env.PATH}` }, encoding: 'utf8' });
+  const out = spawnSync(process.execPath, [SCORE, '--since', SINCE], { env: { ...m.env, PATH: `${bin}:${process.env['PATH']}` }, encoding: 'utf8' });
   assert.equal(out.status, 0, out.stderr);
   const rows = readFileSync(m.scores, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
   assert.deepEqual(rows.map((r) => [r.job, r.scorer, r.tokens]), [['job-a', 'verbosity', { input: 1200, output: 80, cacheWrite: 300 }]]);
@@ -262,7 +262,7 @@ const label = /^- (\\S+) \\(score/m.exec(prompt)[1];
 console.log(JSON.stringify({ type: 'item.completed', item: { type: 'agent_message', text: JSON.stringify({ label, reason: 'First.' }) } }));
 console.log(JSON.stringify({ type: 'turn.completed', usage: { input_tokens: 1500, cached_input_tokens: 400, cache_write_input_tokens: 100, output_tokens: 60 } }));
 `, { mode: 0o755 });
-  const codexOut = spawnSync(process.execPath, [SCORE, '--since', SINCE], { env: { ...c.env, PATH: `${bin}:${process.env.PATH}` }, encoding: 'utf8' });
+  const codexOut = spawnSync(process.execPath, [SCORE, '--since', SINCE], { env: { ...c.env, PATH: `${bin}:${process.env['PATH']}` }, encoding: 'utf8' });
   assert.equal(codexOut.status, 0, codexOut.stderr);
   const codexRows = readFileSync(c.scores, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
   assert.deepEqual(codexRows.map((r) => [r.job, r.scorer, r.tokens]), [['job-b', 'verbosity', { input: 1000, output: 60, cacheWrite: 100 }]]);
@@ -270,7 +270,7 @@ console.log(JSON.stringify({ type: 'turn.completed', usage: { input_tokens: 1500
 
 test('scores report: each scorer\'s graded and passed runs per UTC day of the window, and its failed rows newest first', () => {
   const m = machine({}, []);
-  const row = (at, scorer, passed, more = {}) => ({ at, scorer, label: passed ? 'good' : 'bad', score: passed ? 1 : 0, passed, reason: 'Fine.', repo: 'acme/app', issue: 7, pr: 8, job: 'job-a', sessions: ['s-clean'], judge: CLAUDE, ...more });
+  const row = (at: string, scorer: string, passed: boolean, more: object = {}) => ({ at, scorer, label: passed ? 'good' : 'bad', score: passed ? 1 : 0, passed, reason: 'Fine.', repo: 'acme/app', issue: 7, pr: 8, job: 'job-a', sessions: ['s-clean'], judge: CLAUDE, ...more });
   write(m.scores, [
     row('2026-11-30T23:59:00.000Z', 'efficiency', false),
     row('2026-12-10T08:00:00.000Z', 'efficiency', true),
@@ -279,8 +279,7 @@ test('scores report: each scorer\'s graded and passed runs per UTC day of the wi
     row('2026-12-11T11:00:00.000Z', 'verbosity', false, { label: 'wordy', reason: 'Long.', issue: 9, pr: null, job: 'job-b' }),
   ].map((r) => `\n${JSON.stringify(r)}`).join('') + '\n{"at": "2026-12-11T12:00');
   // The judge's tokens are the CLI's scores tokens test.
-  const report = scoreReport({ env: m.env, since: '2026-12-01T00:00:00.000Z', until: '2026-12-12T00:00:00.000Z' });
-  delete report.tokens;
+  const { tokens: _tokens, ...report } = scoreReport({ env: m.env, since: '2026-12-01T00:00:00.000Z', until: '2026-12-12T00:00:00.000Z' });
   assert.deepEqual(report, {
     window: { since: '2026-12-01T00:00:00.000Z', until: '2026-12-12T00:00:00.000Z' },
     scorers: [
@@ -295,42 +294,42 @@ test('scores report: each scorer\'s graded and passed runs per UTC day of the wi
 });
 
 // A transcript from steps: text, an Edit of a file, a Bash command (failing with `!`), or another tool as 'Name:{json}'.
-const transcript = (...steps) => steps.flatMap((step, i) => {
-  const line = (type, content) => JSON.stringify({ type, cwd: '/w', message: { content } });
+const transcript = (...steps: string[]) => steps.flatMap((step, i) => {
+  const line = (type: string, content: object[]) => JSON.stringify({ type, cwd: '/w', message: { content } });
   if (step.startsWith('text ')) return [line('assistant', [{ type: 'text', text: step.slice(5) }])];
   const [name, arg] = step.startsWith('edit ') ? ['Edit', { file_path: `/w/${step.slice(5)}` }] : step.startsWith('$') ? ['Bash', { command: step.replace(/^\$!? /, '') }] : [step.split(':')[0], JSON.parse(step.slice(step.indexOf(':') + 1))];
   return [line('assistant', [{ type: 'tool_use', id: `t${i}`, name, input: arg }]), line('user', [{ type: 'tool_result', tool_use_id: `t${i}`, is_error: step.startsWith('$!') }])];
 }).join('\n');
-const label = (g) => g.label;
+const label = (g: { label: string }) => g.label;
 
 test('script scorers: efficiency counts repeated calls with no edit between and procedure-compliance checks the workflow steps, with no judge call', () => {
-  const reads = (n) => Array.from({ length: n }, () => 'Read:{"file_path":"/w/a"}');
+  const reads = (n: number) => Array.from({ length: n }, () => 'Read:{"file_path":"/w/a"}');
   assert.deepEqual([[], reads(1), reads(2), [...reads(1), 'edit a', ...reads(1)], reads(11)].map((s) => label(efficiency.grade([transcript(...s)]))), ['efficient', 'efficient', 'some-waste', 'efficient', 'wasteful']);
   const ok = ['text Risk: routine (x)', 'edit a.mts', '$ node .github/scripts/check.mjs', '$ git push'];
-  const steps = (...cut) => ok.filter((s) => !cut.includes(s));
-  const grade = (s) => label(procedureCompliance.grade([transcript(...s)]));
+  const steps = (...cut: string[]) => ok.filter((s) => !cut.includes(s));
+  const grade = (s: string[]) => label(procedureCompliance.grade([transcript(...s)]));
   assert.deepEqual([[], ok, steps('text Risk: routine (x)'), steps('$ node .github/scripts/check.mjs'), [...ok, '$ pnpm exec playwright test'], ['text Risk: elevated (x)', 'edit a.mts', 'Agent:{"subagent_type":"cedarloom:review"}', '$ node .github/scripts/check.mjs', '$ git push'], ['text Risk: elevated (x)', ...ok.slice(1)], ['text Risk: routine (x)', 'edit a.mts', '$ node s/gate.mts --risk routine -- node .github/scripts/check.mjs --changed origin/main', '$ git push']].map(grade),
     ['compliant', 'compliant', 'skipped-rules', 'skipped-rules', 'minor-gap', 'compliant', 'minor-gap', 'compliant']);
   // A check and the push in one command, in either order; reading or searching end-to-end tests, then running them.
-  const after = (...commands) => grade(['text Risk: routine (x)', 'edit a.mts', ...commands.map((c) => `$ ${c}`)]);
+  const after = (...commands: string[]) => grade(['text Risk: routine (x)', 'edit a.mts', ...commands.map((c) => `$ ${c}`)]);
   assert.deepEqual([after('pnpm test && git push'), after('git push && pnpm test')], ['compliant', 'skipped-rules']);
   assert.deepEqual(['cat app/packages/ui/e2e/x.spec.ts', 'grep -rn "playwright test" docs', 'pnpm install && grep -rn e2e src', 'pnpm exec biome check ui/e2e/x.spec.ts', 'pnpm exec playwright install'].map((c) => after(c)), Array(5).fill('compliant'));
   assert.deepEqual(['npx playwright test x.spec.ts', 'cd app && pnpm --filter ui exec playwright test', 'pnpm --dir app run e2e', 'npm run test:e2e', 'CI=1 yarn cypress run'].map((c) => after(c)), Array(5).fill('minor-gap'));
   // A repeated Bash command is no waste unless its first run failed.
   assert.deepEqual([['$ git status', '$ git status'], ['$! make', '$ make']].map((s) => label(efficiency.grade([transcript(...s)]))), ['efficient', 'some-waste']);
-  assert.equal(untouched([transcript('edit src/a.mts')]).label, 'justified');
+  assert.equal(untouched([transcript('edit src/a.mts')])!.label, 'justified');
   assert.equal(untouched([transcript('edit test/a.test.mjs')]), null);
 });
 
 test('score many: several tasks give each its due jobs, and --unscored picks only tasks without a score row', () => {
   const m = machine({ features: { judge: true }, models: { judge: [CLAUDE] }, scoring: { sample: 100, scorers: ['verbosity'] } }, [ended('job-a', ['s-clean'], { issue: 7 }), ended('job-b', ['s-clean'], { issue: 9 }), ended('job-c', ['s-clean'], { issue: 11 })]);
   writeFileSync(m.scores, `\n${JSON.stringify({ at: SINCE, scorer: 'verbosity', label: 'concise', score: 1, passed: true, reason: 'x', repo: 'acme/app', issue: 11, pr: 8, job: 'job-c', sessions: ['s-clean'], judge: null, tokens: null })}`);
-  const run = (...args) => {
+  const run = (...args: string[]) => {
     const out = spawnSync(process.execPath, [SCORE, ...args], { env: m.env, encoding: 'utf8' });
     assert.equal(out.status, 0, out.stderr);
     return JSON.parse(out.stdout);
   };
-  const jobs = (answer) => answer.tasks.map((t) => [t.task, t.jobs.map((j) => j.job)]);
+  const jobs = (answer: { tasks: { task: string; jobs: { job: string }[] }[] }) => answer.tasks.map((t) => [t.task, t.jobs.map((j) => j.job)]);
   assert.deepEqual(jobs(run('--task', 'acme/app#7', '--task', 'acme/app#9', '--dry-run')), [['acme/app#7', ['job-a']], ['acme/app#9', ['job-b']]]);
   assert.deepEqual(jobs(run('--unscored', '--since', '2026-01-01', '--dry-run')), [['acme/app#7', ['job-a']], ['acme/app#9', ['job-b']]]);
   assert.deepEqual(jobs(run('--unscored', '--since', '2026-01-01', '--repo', 'acme/other', '--dry-run')), []);
