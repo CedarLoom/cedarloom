@@ -709,8 +709,9 @@ function withClaude(plugins) {
   return { root, origin, repo, bin, env, brief, start, settings };
 }
 
-test('plain provider: worker settings: a Claude Code worker runs with --settings that deny git stash, git gc, gh pr merge and podman system reset', async () => {
-  const { permissions } = await withClaude([]).settings();
+test('plain provider: worker settings: a Claude Code worker runs with --settings that deny git stash, git gc, gh pr merge and podman system reset, and keep its hooks on', async () => {
+  const { permissions, disableAllHooks } = await withClaude([]).settings();
+  assert.equal(disableAllHooks, false);
   assert.deepEqual(permissions.deny, ['Bash(git stash:*)', 'Bash(git gc:*)', 'Bash(gh pr merge:*)', 'Bash(podman system reset:*)']);
 });
 
