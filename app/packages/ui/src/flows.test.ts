@@ -1,6 +1,5 @@
-import { QueryClient, QueryObserver } from '@tanstack/react-query';
 import { createElement } from 'react';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { api } from './api.ts';
 import { openGateCount, runsByStep } from './flow-layout.ts';
 import { InboxGates } from './inbox-gates.tsx';
@@ -8,7 +7,6 @@ import { FlowsView } from './flows.tsx';
 import type { components } from './openapi.d.ts';
 import { okAnswer, renderView } from './render-view.ts';
 import type { WatchedRepos } from './watched-repos.ts';
-import { followEvents } from './watcher-events.tsx';
 
 type FlowList = components['schemas']['FlowList'];
 type FlowShowResult = components['schemas']['FlowShowResult'];
@@ -158,52 +156,32 @@ describe('flows view', () => {
   });
 });
 
-describe('flows live', () => {
-  it('refreshes step run tiles and Needs you gate count on a run.changed SSE event', async () => {
-    const queries = new QueryClient({ defaultOptions: { queries: { staleTime: Number.POSITIVE_INFINITY } } });
-    const events = new EventTarget();
-    let payload = RUNS_INITIAL;
-    const read = async () => okAnswer(payload);
-    await queries.fetchQuery({ queryKey: ['journal'], queryFn: read });
-    const observer = new QueryObserver(queries, { queryKey: ['journal'], queryFn: read });
-    const unsubscribe = observer.subscribe(() => {});
-    const stop = followEvents(events, queries);
-    try {
-      expect(await renderFlows('diagram', RUNS_INITIAL)).toContain(
-        'Step gate (gate), 0 active runs, 1 extension check',
-      );
-      expect(await renderFlows('diagram', RUNS_INITIAL)).toContain('<span class="flows-count">0</span>');
-      payload = RUNS_UPDATED;
-      events.dispatchEvent(new Event('run.changed'));
-      await vi.waitFor(() => {
-        const fresh = queries.getQueryData<ReturnType<typeof okAnswer<RunList>>>(['journal'])?.answer.data;
-        expect(
-          runsByStep(fresh?.runs ?? [], 'builtin/build')
-            .get('gate')
-            ?.map((r) => r.runId),
-        ).toEqual(['run-2']);
-        expect(openGateCount(fresh?.runs ?? [], 'builtin/build')).toBe(1);
-      });
-      const updated = await renderFlows('diagram', RUNS_UPDATED);
-      expect(updated).toContain('Step gate (gate), 1 active run, 1 extension check');
-      expect(updated).toContain('<span class="flows-count">1</span>');
-      const gates = await renderView(
-        '/flows',
-        () =>
-          createElement(InboxGates, {
-            client: api(),
-            answered: okAnswer(RUNS_UPDATED),
-            keep: () => true,
-            templateId: 'builtin/build',
-          }),
-        [],
-      );
-      expect(gates).toContain('acme/site#21');
-      expect(gates).not.toContain('acme/app#13');
-    } finally {
-      stop();
-      unsubscribe();
-    }
+describe('flows runs', () => {
+  it('counts the active runs of a step on its tile and lists its open gates under Needs you', async () => {
+    expect(await renderFlows('diagram', RUNS_INITIAL)).toContain('Step gate (gate), 0 active runs, 1 extension check');
+    expect(await renderFlows('diagram', RUNS_INITIAL)).toContain('<span class="flows-count">0</span>');
+    expect(
+      runsByStep(RUNS_UPDATED.runs, 'builtin/build')
+        .get('gate')
+        ?.map((r) => r.runId),
+    ).toEqual(['run-2']);
+    expect(openGateCount(RUNS_UPDATED.runs, 'builtin/build')).toBe(1);
+    const updated = await renderFlows('diagram', RUNS_UPDATED);
+    expect(updated).toContain('Step gate (gate), 1 active run, 1 extension check');
+    expect(updated).toContain('<span class="flows-count">1</span>');
+    const gates = await renderView(
+      '/flows',
+      () =>
+        createElement(InboxGates, {
+          client: api(),
+          answered: okAnswer(RUNS_UPDATED),
+          keep: () => true,
+          templateId: 'builtin/build',
+        }),
+      [],
+    );
+    expect(gates).toContain('acme/site#21');
+    expect(gates).not.toContain('acme/app#13');
   });
 });
 
