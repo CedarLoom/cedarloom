@@ -49,7 +49,7 @@ export async function runAsk(rawInput: string | (() => Promise<string>), options
   const event = input?.hook_event_name;
   const { agent } = parseArgs({ args: options.argv ?? [], options: { agent: { type: 'string', default: 'claude' } } }).values;
   // Claude Code's prompt hook acts only in the process that set the machine-wide away: every other prompt ends before the config loads.
-  // Codex's prompt hook reads the config too, as the mode away needs no file.
+  // Not Codex's: with the mode away each Codex prompt carries the away line, and only the config tells it, as no file holds that away.
   if (event === 'UserPromptSubmit' && agent === 'claude' && machineText('process', env) !== processId(env)) return { stdout: '', stderr: '', status: 0 };
   const settings = (await import('../../core/config.mts')).hookSettings('.', env);
   // Off while the feature away is off: no state, no refusal.

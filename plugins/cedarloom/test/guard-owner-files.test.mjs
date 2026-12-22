@@ -91,6 +91,23 @@ test('guard: an owner file is refused behind a cd through links, a bundled optio
   for (const command of ['cp x.json a/back/../deep/deeper/../new.json', 'cd -- far && cp x.json cedarloom.json', 'sort -uoother x.json', 'cp x.json "${HOME%/}/other"', 'cp x.json "${NONE:+$HOME/same}"']) assert.equal(await shell(command), null, command);
 });
 
+test('guard: a write of the hooks\' compiled code is refused through the XDG variable, set or not, its default and a cd', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'guard-compile-cache-')), far = mkdtempSync(join(tmpdir(), 'guard-state-'));
+  mkdirSync(join(far, 'cedarloom', 'compile-cache'), { recursive: true });
+  for (const XDG_STATE_HOME of [undefined, far]) {
+    const shell = (command) => decideHook(JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', cwd: home, tool_input: { command } }), { env: { HOME: home, XDG_CONFIG_HOME: undefined, XDG_STATE_HOME } });
+    for (const command of [
+      'cp x "$XDG_STATE_HOME/cedarloom/compile-cache/a"',
+      'cp x "${XDG_STATE_HOME}/cedarloom/compile-cache/a"',
+      'cp x "${XDG_STATE_HOME:-$HOME/.local/state}/cedarloom/compile-cache/a"',
+      'XDG_STATE_HOME=~/.local/state; rm -rf "$XDG_STATE_HOME/cedarloom/compile-cache"',
+      'echo x > ~/.local/state/cedarloom/compile-cache/a',
+      `cd ${far}/cedarloom/compile-cache && cp ~/x a`,
+    ].slice(0, XDG_STATE_HOME ? 6 : 5)) assert.match(await shell(command) ?? '', REFUSED, `${XDG_STATE_HOME} ${command}`);
+    assert.equal(await shell('cp x "$XDG_STATE_HOME/cedarloom/compile-cache-notes"'), null);
+  }
+});
+
 test('guard: a file tool\'s path in OpenCode\'s local environment is judged as the file of this machine', async (t) => {
   const { files, ask, home } = owner(t, false);
   for (const path of [`local:${files[0]}`, 'local:~/.config/cedarloom/cedarloom.json', `local:${files[2]}`]) {
