@@ -7,7 +7,8 @@
 import { readFileSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { resolveProviders } from '../../../core/config.mts';
-import { hosted, REPO_NAME, runner } from '../../../core/registry.mts';
+import { REPO_NAME } from '../../../core/names.mts';
+import { hosted, runner } from '../../../core/registry.mts';
 import type { Run } from '../../../providers/tracker/contract.mts';
 import { AGENT_LINE, agentPost } from '../../../core/thread.mts';
 import { help } from '../../../core/help.mts';

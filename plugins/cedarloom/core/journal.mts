@@ -25,17 +25,19 @@ import { basename, dirname, join, sep } from 'node:path';
 import { RISKS, TEMPLATE_ID, TRANSITION_OUTCOMES, type Risk, type TransitionOutcome } from './flow.mts';
 import { OVERRIDE_SOURCES, OVERRIDE_STEPS, type RunModels } from './model-override.mts';
 import { withLock } from './lock.mts';
-import { REPO_NAME, TRACKER_KEY } from './registry.mts';
+import { REPO_NAME, TRACKER_KEY } from './names.mts';
 import { REVIEWER, VERDICT_VALUES as VERDICTS } from './verdict.mts';
+import { checkFiled, isPosInt, TRIGGER_NAME } from './run-files.mts';
 import { stateFolder } from './state.mts';
 import { writeFileAtomic } from '../shared/atomic-write.mts';
+
+export { checkFiled, TRIGGER_NAME };
 
 export const MAX_ARTIFACT_BYTES = 5 * 1024 * 1024;
 const DEFAULT_LOCK_WAIT_MS = 5_000;
 
 const RUN_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
-// A flow trigger's name, and the key of the event a trigger fired on: printable ASCII without a space.
-export const TRIGGER_NAME = /^[a-z][a-z0-9-]{0,62}[a-z0-9]$/;
+// The key of the event a flow trigger fired on: printable ASCII without a space.
 export const DEDUP_KEY = /^[\x21-\x7e]{1,256}$/;
 // The deepest a chain of runs started by run.ended goes.
 export const MAX_CHAIN_DEPTH = 3;
@@ -148,7 +150,7 @@ export type JournalEventPayload =
       durationMs?: number | undefined;
       // The summary a worker step's worker wrote, as checkSummary takes it: untrusted, a later step's text takes it as data.
       summary?: string | undefined;
-      // The issues of the run's repository a worker step's worker says it filed, 1 to MAX_FILED, as a chain's next run takes them once
+      // The issues of the run's repository a worker step's worker says it filed, as checkFiled takes them, as a chain's next run takes them once
       // the watcher checked each (watcher/issues.mts followChains).
       filed?: number[] | undefined;
     } & StepPlace)
@@ -558,7 +560,7 @@ type FoldedMarkers = {
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const isNonEmptyString = (v: unknown): v is string => typeof v === 'string' && v.trim().length > 0;
-const isPosInt = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v >= 1;
+
 const isNonNegInt = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v >= 0;
 const isRisk = (v: unknown): v is Risk => typeof v === 'string' && (RISKS as readonly string[]).includes(v);
 const riskRank = (r: Risk): number => RISKS.indexOf(r);
@@ -861,13 +863,6 @@ export const isStage = (value: unknown): value is Stage => (STAGES as readonly u
 
 // The longest handback summary a claim.released event holds.
 export const MAX_SUMMARY = 2000;
-// The most issues one step's worker may name as filed: a split files three parts at most, with room to spare.
-const MAX_FILED = 10;
-// A list of filed issue numbers: 1 to MAX_FILED different positive whole numbers.
-export function checkFiled(value: unknown): void {
-  if (!Array.isArray(value) || value.length < 1 || value.length > MAX_FILED || !value.every(isPosInt) || new Set(value).size !== value.length) throw new Error(`filed must list 1 to ${MAX_FILED} different issue numbers`);
-}
-
 // Throws unless value is a handback summary or a worker step's summary: text of at most MAX_SUMMARY characters with no control character but newline and tab.
 export function checkSummary(value: unknown): void {
   if (typeof value !== 'string' || value.length > MAX_SUMMARY || /[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/.test(value)) {

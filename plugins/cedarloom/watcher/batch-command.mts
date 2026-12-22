@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import type { Planned } from './batch.mts';
 import { DIR, edited, readJson, repoConfig, writeJson } from './common.mts';
 import { entryOf, refOf } from './queue.mts';
+import { sameRepo } from '../shared/repository.mts';
 
 const PLANNED = join(DIR, 'batches.json');
 const HAND = join(DIR, 'batch-hand.json');
@@ -16,7 +17,7 @@ type Plans = Record<string, { repo: string; read: string; batches: Planned[] }>;
 // The issues of repo that the owner grouped by hand, one group per list, as numbers.
 export const handGroups = (repo: string): number[][] => readJson<string[][]>(HAND, []).flatMap((group) => {
   const entries = group.map(entryOf);
-  return entries.every((e) => e !== null && !e.key && e.tracker.toLowerCase() === repo.toLowerCase()) ? [entries.map((e) => e!.n)] : [];
+  return entries.every((e) => e !== null && !e.key && sameRepo(e.tracker, repo)) ? [entries.map((e) => e!.n)] : [];
 });
 
 // Takes each issue of repo in numbers, which a run claimed, out of the groups started by hand; a group with fewer than two issues left ends.
@@ -53,17 +54,16 @@ export function batchCommand(rest: string[]) {
   mkdirSync(DIR, { recursive: true, mode: 0o700 });
   return edited(HAND, () => {
     const groups = readJson<string[][]>(HAND, []);
-    const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
     if (verb === 'drop') {
-      const kept = groups.filter((g) => !g.some((r) => same(r, refs[0]!)));
+      const kept = groups.filter((g) => !g.some((r) => sameRepo(r, refs[0])));
       if (kept.length === groups.length) throw new Error(`${refs[0]} is in no group started by hand`);
       writeJson(HAND, kept);
       return { hand: kept };
     }
     const repo = entries[0]!.tracker;
-    if (entries.some((e) => !same(e!.tracker, repo))) throw new Error('a batch holds issues of one repository');
+    if (entries.some((e) => !sameRepo(e!.tracker, repo))) throw new Error('a batch holds issues of one repository');
     if (new Set(refs.map((r) => r.toLowerCase())).size !== refs.length) throw new Error('a batch names each issue once');
-    const known = refs.find((r) => groups.some((g) => g.some((o) => same(o, r))));
+    const known = refs.find((r) => groups.some((g) => g.some((o) => sameRepo(o, r))));
     if (known) throw new Error(`${known} is in a group started by hand already: cedarloom batch drop ${known}`);
     const read = repoConfig(repo);
     if (!read) throw new Error(`${repo}: its default branch was not read`);

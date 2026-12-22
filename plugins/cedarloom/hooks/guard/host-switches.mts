@@ -5,7 +5,7 @@ import { existsSync, lstatSync, readFileSync, statSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { userFolder } from '../../core/state.mts';
 import { diskFold } from '../../shared/fold.mts';
-import { fill, program, shown } from './categories.mts';
+import { fill, program, shown } from '../../core/guard-names.mts';
 import { cdTarget, commandFolders, expand, from, home, identity, type Keys, PATCH_FILE, places, toolPath, whole, writeTargets } from './owner-files.mts';
 
 const claudeFolder = (env: NodeJS.ProcessEnv) => env['CLAUDE_CONFIG_DIR'] || join(home(env), '.claude');

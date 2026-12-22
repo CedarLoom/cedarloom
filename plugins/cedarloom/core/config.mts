@@ -18,27 +18,25 @@ import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { gitProgram, hookFreeGit, program } from './git.mts';
-import { escaped } from './policy.mts';
+import { escaped } from './child.mts';
 import { OWNER_KIND_NAMES, OWNER_KINDS, type OwnerKind } from './owner-paths.mts';
-import { EXTENSION_PROVIDER, ID, isExtensionProvider, parseUrl } from '../extensions/manifest.mts';
 import { PROVIDERS } from '../providers/session/contract.mts';
 import { CONTAINER_SANDBOXES, NETWORK, SANDBOXES } from '../providers/sandbox/contract.mts';
-import { HOST_NAME } from '../providers/sandbox/srt.mts';
-import { host as githubHost } from '../providers/tracker/github/repository.mts';
-import { HOSTED, names, originRepository, refusal, REPO_NAME, status, TRACKER_KEY, type Hosted } from './registry.mts';
+import { EXTENSION_PROVIDER, HOSTED, ID, isExtensionProvider, names, originRepository, parseUrl, refusal, REPO_NAME, status, TRACKER_KEY, type Hosted } from './names.mts';
+import { githubHost, HOST_NAME } from './origins.mts';
+import { openRoutes, readAccounts } from './provider-reads.mts';
 import { DEFAULT_TRIGGERS, defaultTriggerErrors, defaultTriggers, mergeTriggers, TRIGGERS_SCHEMA, triggerShapeErrors, type TriggerLayer, type TriggerSpec } from './triggers.mts';
 import { RULES, styleBody, withSharedRiskClasses } from './hook-config.mts';
 import { roomOf, urgencyOf, type Usage } from '../shared/account-usage.mts';
 import { fold } from '../shared/fold.mts';
 import { onlyInLowerLevel } from '../shared/model-pick.mts';
 import { AGENT_ACCOUNTS_PROVIDERS, pickAccountsProvider, type AccountProviderName, type AccountsConfig } from '../providers/accounts/contract.mts';
-import { readAccounts } from '../providers/accounts/run.mts';
-import { openRoutes } from '../providers/model/run.mts';
 import { AGENTS, agent, CODEX_EFFORTS, EFFORTS, LOW, MODELS, OPENCODE_MODEL, rank, VENDOR_MODEL, WORKER_MODES, type Agent, type AgentUsage } from '../providers/agent/contract.mts';
 import { CAPS, METRICS, WAIT_HOURS, type Metric } from '../shared/metrics.mts';
-import { LEVELS, type LogLevel } from '../shared/log.mts';
 import { HOURS, MERGE_HOURS } from './grade.mts';
-import { actionsOf, HOST_OPEN, limitsOf, NEEDS_HUMAN, needsHumanOf, PRIORITY, rankOf, REPO_LEVELS, sessionOf, SHARED, type Limits, type NeedsHuman, type Level, type Priority, type Watch as Watched } from '../shared/order.mts';
+import { LEVELS, type LogLevel } from '../shared/log.mts';
+import { actionsOf, HOST_OPEN, limitsOf, needsHumanOf, PRIORITY, sessionOf, SHARED, type Limits, type Priority, type Watch as Watched } from '../shared/order.mts';
+import { ANSWERS, NEEDS_HUMAN, rankOf, REPO_LEVELS, SIZES, type Answer, type Level, type NeedsHuman } from '../shared/ranks.mts';
 import { mergeSelectRules, SELECT_SCHEMA, type LayeredRule, type SelectLayer } from './flow-select.mts';
 import { globMatcher } from './glob.mts';
 import { AT_NEVER, FLOW, FLOW_RANGES, GATE_FIELDS, issueRisk, looser, MAX_STEPS, MODEL_ROLES, MONITOR_ROLES, POINT_NAMES, POINTS, PROGRAM, RECHECKS, RISKS, POINT_STEP_KINDS, BATCH_RISKS, BUILTIN_TEMPLATES, TEMPLATE_ID, type Batch, type Conflict, type Flow, type MergeStep, type ModelFloor, type PointLayer, type PointStep, type PointName, type Points, type Risk, type RunStep } from './flow.mts';
@@ -98,7 +96,7 @@ export type LabelRole = keyof typeof LABELS;
 export type Labels = Record<LabelRole, string>;
 const LABEL_ROLES = Object.keys(LABELS) as LabelRole[];
 // The settings a repo layer (local or project) may hold besides models, and those only the user config may hold.
-const REPO_SETTINGS = ['features', 'mode', 'merge', 'reviewSpecs', 'decisions', 'sensitivePaths', 'generated', 'ownerPaths', 'trustedAuthors', 'reviewBots', 'alerts', 'resumeOnReply', 'stacks', 'daysKept', 'dispatchWorkflows', 'scoring', 'bench', 'providers', 'labels', 'flow'];
+const REPO_SETTINGS = ['features', 'mode', 'merge', 'reviewSpecs', 'decisions', 'sensitivePaths', 'generated', 'ownerPaths', 'trustedAuthors', 'reviewBots', 'alerts', 'resumeOnReply', 'stacks', 'daysKept', 'dispatchWorkflows', 'scoring', 'bench', 'providers', 'labels', 'flow', 'gate'];
 // workerPermissionMode, workers, session, sandbox, sandboxDomains, sandboxNetwork and terminalCommand are user-only: a project config must
 // not raise what a worker may do, take it out of its sandbox, open its network or name a command this machine runs; nor may it send this machine's notifications elsewhere (notify) or name the engine whose failure holds
 // its starts (containerEngine).
@@ -163,8 +161,8 @@ const PROJECT_KEYS = ['$schema', 'priority', 'needsHuman', 'actions', 'extension
 // The keys sources names: each feature and each setting, labels by their fields; the model roles carry their own layer.
 const SOURCE_KEYS = [
   ...Object.keys(FEATURES).map((k) => `features.${k}`),
-  ...REPO_SETTINGS.filter((k) => !['features', 'alerts', 'bench', 'providers', 'labels', 'reviewBots', 'flow', 'decisions'].includes(k)),
-  'decisions.target',
+  ...REPO_SETTINGS.filter((k) => !['features', 'alerts', 'bench', 'providers', 'labels', 'reviewBots', 'flow', 'gate', 'decisions'].includes(k)),
+  'decisions.target', 'gate.minutes',
   'flow.followUps', 'flow.recheckShare', 'flow.default', 'flow.batch.enabled', 'flow.batch.flow', 'flow.batch.issues', 'flow.batch.softFiles', 'flow.batch.hardFiles', ...RISKS.flatMap((r) => GATE_FIELDS.map((f) => `flow.gates.${r}.${f}`)),
   'providers.repository', 'providers.issues', 'providers.issueMap', ...Object.keys(LABELS).map((r) => `labels.${r}`), 'reviewBots.logins', ...RISKS.map((r) => `reviewBots.fix.${r}`),
   'bench.suites', 'bench.k', 'bench.maxTokens', 'bench.auto', 'bench.retainTrials', 'scoring.auto', 'alerts.enabled', 'alerts.fix',
@@ -178,6 +176,8 @@ const CLEANUP_TIME = '03:00';
 const LOG_DAYS = 90;
 const LOG_LEVEL: LogLevel = 'info';
 // The hours a scheduled run of the watcher runs before the watcher stops it.
+// The minutes one gate command of the workflow may run (skills/workflow/scripts/gate.mts).
+const GATE_MINUTES = 60;
 const SCHEDULE_HOURS = 8;
 // The hours a pull request with cl:session and no worker on it stays unchanged, or an issue claim goes without a heartbeat, before the watcher removes the label.
 const SESSION_HOURS = 2;
@@ -198,7 +198,7 @@ const MAX_OPEN = 1000;
 // The default maxNeedsOwner: the watcher's open pull requests with the needs-human label at which no ready issue starts.
 const NEEDS_OWNER_MAX = 10;
 // The range of each bounded number, which the loader checks and --schema prints: [lowest, highest].
-const RANGE = { ...FLOW_RANGES, unusedFenceDays: [1, 365], sample: [0, 100], benchK: [1, 99], daysKept: [0, 365], retainTrials: [0, 1000], usageLine: [1, 100], hours: [1, 168], logDays: [7, 365], maxTokens: [1, Number.MAX_SAFE_INTEGER], positive: [1, Number.MAX_SAFE_INTEGER] } as const;
+const RANGE = { ...FLOW_RANGES, unusedFenceDays: [1, 365], sample: [0, 100], gateMinutes: [1, 1440], benchK: [1, 99], daysKept: [0, 365], retainTrials: [0, 1000], usageLine: [1, 100], hours: [1, 168], logDays: [7, 365], maxTokens: [1, Number.MAX_SAFE_INTEGER], positive: [1, Number.MAX_SAFE_INTEGER] } as const;
 const TIME_OF_DAY = /^([01]\d|2[0-3]):[0-5]\d$/;
 // The credentials a sandboxed worker gets (providers/session/plain.mts), each named by a file or a command, never given as the secret:
 // these, and workers.tokens, the token of each repository and issue provider by its name (TOKEN_PROVIDERS).
@@ -244,8 +244,8 @@ type ListRole = (typeof LIST_ROLES)[number];
 // line that reads the brief and the diff on stdin and prints its findings.
 type Candidate = { agent: Agent; model: string; effort?: string; run?: string[] };
 // The sizes a model candidate is benched at; a ticket's size L is not one of them.
-const SIZES = ['S', 'M'] as const;
-type Size = (typeof SIZES)[number];
+type Size = Exclude<(typeof SIZES)[number], 'L'>;
+const BENCH_SIZES = SIZES.filter((s): s is Size => s !== 'L');
 // A build candidate for the issues of one size, with the bench run that chose it.
 type Sized = Candidate & { size: Size; bench: string };
 export type Grade = (typeof GRADES)[number];
@@ -309,9 +309,9 @@ type Resolved = {
   // The review gates per risk class and the follow-up cap (core/flow.mts), field by field from the last layer that sets it; the steps
   // of each point, each with its layer: gate.before's from every layer in order, followUp.conflict's from the project config alone.
   flow: Flow;
-  // The repository and issue providers of the repository (core/registry.mts), each from the last layer that sets it, else github.
+  // The repository and issue providers of the repository (core/names.mts), each from the last layer that sets it, else github.
   providers: Record<Hosted, string>;
-  // providers.issueMap: each key of an outside tracker with its issue provider (core/registry.mts) and the watched repository its
+  // providers.issueMap: each key of an outside tracker with its issue provider (core/names.mts) and the watched repository its
   // issues build in, as the last layer that sets a key gives the map; none by default.
   issueMap: Record<string, TrackerEntry>;
   // The capabilities whose provider is experimental, untested against a live account.
@@ -319,6 +319,8 @@ type Resolved = {
   // Whether the watcher reads the repository's security alerts, and whether it starts a fix flow run for a fixable one (else the
   // alert gets an owner issue as the others do).
   alerts: { enabled: boolean; fix: boolean };
+  // The minutes one gate command of the workflow may run before it is ended.
+  gate: { minutes: number };
   daysKept: number;
   pluginAgent: string;
   accounts: Record<Agent, { provider: AccountProviderName; layer: 'user' | 'default' }>;
@@ -502,7 +504,7 @@ export function modelOnAgent(agent: Agent, entry: Record<string, unknown>, at: s
 function sizeErrors(size: unknown, bench: unknown, at: string): string[] {
   if (size === undefined) return bench === undefined ? [] : [`${at}.bench: cites the bench run of a size's candidate, set size`];
   return [
-    ...(SIZES.includes(size as Size) ? [] : [`${at}.size: must be one of ${SIZES.join(', ')}`]),
+    ...(BENCH_SIZES.includes(size as Size) ? [] : [`${at}.size: must be one of ${BENCH_SIZES.join(', ')}`]),
     ...(typeof bench === 'string' && BENCH.test(bench) ? [] : [`${at}.bench: must cite the bench run that chose the candidate for its size, one line of 1 to 200 characters`]),
   ];
 }
@@ -917,6 +919,12 @@ function settingErrors(section: Record<string, unknown>, prefix: string, layer: 
     if (bad.length || !isObject(alerts)) found.push(...bad);
     else found.push(...switchErrors(alerts['enabled'], `${prefix}alerts.enabled`, inProject), ...switchErrors(alerts['fix'], `${prefix}alerts.fix`, inProject));
   }
+  const gate = section['gate'];
+  if (gate !== undefined) {
+    const bad = unknownKeys(gate, `${prefix}gate`, ['minutes'], ignored);
+    if (bad.length || !isObject(gate)) found.push(...bad);
+    else if (gate['minutes'] !== undefined && !isWhole(gate['minutes'], RANGE.gateMinutes)) found.push(`${prefix}gate.minutes: ${wholeRule(RANGE.gateMinutes)}`);
+  }
   const labels = section['labels'];
   if (labels !== undefined && !inProject) {
     const bad = unknownKeys(labels, `${prefix}labels`, LABEL_ROLES, ignored);
@@ -1015,10 +1023,6 @@ export type Action = (typeof ACTIONS)[number];
 // the user config passes it (passesEverywhere).
 export const GUARDED = ['removals', 'release', 'dispatch', 'configEdits'] as const;
 export type Guarded = (typeof GUARDED)[number];
-// The answers, the loosest first: allow does it and logs it, notify also lists it in the choices made for the owner, ask leaves it to
-// the owner.
-export const ANSWERS = ['allow', 'notify', 'ask'] as const;
-export type Answer = (typeof ANSWERS)[number];
 type AnswerRow = Record<Risk, Answer>;
 export type Answers = Record<Action, AnswerRow>;
 // The match fields of each action whose row scopes it by allow and block lists: a list entry is an object of one or more of them, each a
@@ -1039,7 +1043,7 @@ const OPT_IN: readonly Action[] = ['release', 'plans', ...OWNER_KIND_NAMES];
 const presetRow = (level: NeedsHuman): AnswerRow => Object.fromEntries(RISKS.map((r, i) => [r, i >= rankOf(level) ? 'ask' : 'notify'])) as AnswerRow;
 const rowOver = (base: AnswerRow, set: RowSet | undefined): AnswerRow => (set === undefined ? base : typeof set === 'string' ? Object.fromEntries(RISKS.map((r) => [r, set])) as AnswerRow : Object.fromEntries(RISKS.map((r) => [r, set[r] ?? base[r]])) as AnswerRow);
 const ALLOW_ROW = rowOver(presetRow('never'), 'allow');
-const stricter = (a: Answer, b: Answer) => (ANSWERS.indexOf(a) >= ANSWERS.indexOf(b) ? a : b);
+const stricter = (a: Answer, b: Answer) => (rankOf(a, ANSWERS) >= rankOf(b, ANSWERS) ? a : b);
 type Overrides = Partial<Record<Action, RowSet>>;
 // action's row of level (a built-in one, else a table of levels, whose missing cells take always's), then replaced by each layer of
 // overrides in turn, the most specific last. release, plans and the owner-only kinds ask at every built-in level, never included: only actions passes them.
@@ -1821,7 +1825,7 @@ export function pickReviewer(r: Role, agent: Agent, grades: Grades, read: (agent
   return others.find((c) => c.agent !== agent && vendorOf(c) !== vendorOf(first) && room(c) === most) ?? runnable.find((c) => room(c) === most) ?? first;
 }
 
-// The build role an issue of size (its Size line, text.mts size()) starts on: its size's candidates, else the role itself, whose
+// The build role an issue of size (its Size line, issue-text.mts size()) starts on: its size's candidates, else the role itself, whose
 // candidates have no size.
 export function buildFor<R extends { sized?: { size: string }[] }>(build: R, size: string | null): R | { candidates: NonNullable<R['sized']> } {
   const own = (build.sized ?? []).filter((c) => c.size === size) as NonNullable<R['sized']>;
@@ -2180,6 +2184,7 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
   };
   const dispatchWorkflows = [...new Set(found.flatMap(({ settings }) => (settings['dispatchWorkflows'] as string[] | undefined) ?? []))];
   const alerts = { enabled: switched(['alerts', 'enabled'], true), fix: switched(['alerts', 'fix'], false) };
+  const gate = { minutes: (found.map(({ settings }) => valueAt(settings, ['gate', 'minutes'])).findLast((v) => v !== undefined) as number | undefined) ?? GATE_MINUTES };
   const resumeOnReply = found.every(({ settings }) => settings['resumeOnReply'] !== false);
   const stacks = found.every(({ settings }) => settings['stacks'] !== false);
   // The layer that decides each key, as it resolves: a switch any layer turns off names the first layer turning it off, merge the
@@ -2259,6 +2264,7 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
     issueMap: Object.fromEntries(entries((found.findLast(({ settings }) => setsField(valueAt(settings, ['providers', 'issueMap'])))?.settings['providers'] as { issueMap: Record<string, TrackerEntry> } | undefined)?.issueMap ?? {}).map(([key, entry]) => [key, { issues: (entry as TrackerEntry).issues, repo: (entry as TrackerEntry).repo }])) as Record<string, TrackerEntry>,
     experimental: HOSTED.filter((c) => status(c, providers[c]).experimental),
     alerts,
+    gate,
     daysKept,
     pluginAgent: (user['pluginAgent'] as string | undefined) ?? 'claude',
     accounts: Object.fromEntries(AGENTS.map((agent) => {
@@ -2770,6 +2776,7 @@ function main() {
   }
   console.log(`dispatchWorkflows: ${list(result.dispatchWorkflows)}`);
   console.log(`providers: ${HOSTED.map((c) => `${c} ${result.providers[c]}${result.experimental.includes(c) ? ' (experimental)' : ''}`).join(', ')}`);
+  console.log(`gate: minutes ${result.gate.minutes}`);
   console.log(`alerts: ${result.alerts.enabled ? 'on' : 'off'}, fix ${result.alerts.fix ? 'on' : 'off'}`);
   console.log(`daysKept: ${result.daysKept}`);
   console.log(`pluginAgent: ${result.pluginAgent}`);
@@ -2940,7 +2947,7 @@ export function configSchema(): Schema {
   const entry = { priority: { enum: [...PRIORITY], description: 'Its priority in the watcher\'s start order.' }, needsHuman: { anyOf: [{ enum: [...REPO_LEVELS] }, { type: 'string', description: 'A name of levels.' }], description: `How much the watcher asks the owner there: ${REPO_LEVELS.join(', ')} or a level of levels.` }, actions: actions('Rows over its level\'s, per action; the repository\'s entry\'s over its owner\'s.'), enabled: bool('false switches it off.'), session: sessionSchema, ...limits };
   const repoEntry = fields({ path: pattern(ABSOLUTE, 'The absolute path of the repository\'s clone.'), ...entry, areas: { type: 'object', description: 'Areas of the repository, each a list of path globs or { paths, maxWorkers, maxOpenPullRequests }.' } }, 'A watched repository.');
   const riskMap = (entry: Schema): Schema => fields(Object.fromEntries(RISKS.map((r) => [r, entry])), 'One entry per risk level (routine, elevated, critical).');
-  const buildEntry: Schema = { anyOf: [grade, candidates({ size: { enum: [...SIZES] }, bench: { type: 'string' } })] };
+  const buildEntry: Schema = { anyOf: [grade, candidates({ size: { enum: [...BENCH_SIZES] }, bench: { type: 'string' } })] };
   const reviewEntry: Schema = { anyOf: [grade, { type: 'array', minItems: 1, items: { anyOf: [grade, candidates(), fields({ command: pattern(COMMAND, 'A command line that reads the brief on stdin.') }, 'A command reviewer.')] } }] };
   const forms: Record<string, Schema> = {
     models: fields({
@@ -3019,6 +3026,9 @@ export function configSchema(): Schema {
       enabled: bool('false keeps the watcher from reading the repository\'s security alerts.', d.alerts.enabled),
       fix: bool('true lets the watcher start a fix flow run by itself for each fixable alert, which spends usage; false opens an owner issue for it instead, as for the other alerts.', d.alerts.fix),
     }, 'The watcher\'s security alerts.'),
+    gate: fields({
+      minutes: whole(RANGE.gateMinutes, 'The minutes one gate command of the workflow may run before it is ended.', d.gate.minutes),
+    }, 'The workflow\'s gate commands.'),
     resumeOnReply: bool('true lets your reply to a worker\'s question resume it.', d.resumeOnReply),
     stacks: bool('false keeps the watcher from stacking pull requests here: an issue behind one with an open pull request waits for it to merge, and every pull request goes against the default branch.', d.stacks),
     daysKept: whole(RANGE.daysKept, 'The days the watcher keeps finished worktrees and their logs.', d.daysKept),

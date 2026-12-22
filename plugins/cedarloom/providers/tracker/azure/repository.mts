@@ -3,7 +3,9 @@
 import { createHash } from 'node:crypto';
 import { gitProgram, hookFreeGit } from '../../../core/git.mts';
 import { checkStates } from '../../../core/merge.mts';
+import { AZURE_FIRST, AZURE_SEGMENT, type AzureConfig, azureConfig, azureOrigin, azurePair, azureRest, azureSegments, azureTriple } from '../../../core/origins.mts';
 import { byAgent } from '../../../core/thread.mts';
+import { SEVERITIES } from '../../../shared/order.mts';
 import type { Post } from '../contract.mts';
 import { conditionalGet, httpError, httpRunner, isNotFound, json, text as httpText } from '../http.mts';
 import type { AlertKind, Check, CheckState, CiRun, ComparedFile, DefaultBranch, ListedPullRequest, OpenPullRequest, OpenPullRequests, OwnedRepository, Page, PullRequest, PullRequestRef, RepositoryLinks, ReviewComment, RepositoryProvider, Ruleset, Run, RunJob, RunStep, Thread } from '../contract.mts';
@@ -16,8 +18,6 @@ const GIT_SECURITY_NAMESPACE = '2e9eb7ed-3c0a-47d4-87c1-0ffdd275fd87';
 const NIL_GUID = '00000000-0000-0000-0000-000000000000';
 const JOB_LOG_STRIDE = 1_000_000;
 
-const FIRST_SEG = /^[A-Za-z0-9_][A-Za-z0-9._-]*$/;
-const SAFE_SEG = /^(?!\.\.?$)[A-Za-z0-9._-]+$/;
 const HEX_SHA = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/i;
 const POSITIVE_INT = /^[1-9]\d*$/;
 const THREAD_REF = /^azure:([^#]+)#([1-9]\d*):([1-9]\d*)$/;
@@ -108,53 +108,13 @@ type AzureTimelineRecord = {
   log?: { id?: number; url?: string } | null;
 };
 
-type EnvConfig =
-  | { kind: 'services-default'; origin: string; host: string; hasOrg: false }
-  | { kind: 'services-org'; origin: string; host: string; org: string; baseUrl: string; hasOrg: true }
-  | { kind: 'services-vs'; origin: string; host: string; org: string; baseUrl: string; hasOrg: true }
-  | { kind: 'server'; origin: string; host: string; hostname: string; baseUrl: string; collectionSegs: string[]; hasOrg: true };
-
-function envConfig(): EnvConfig {
-  const raw = process.env['AZURE_DEVOPS_ORG_URL']?.trim().replace(/\/+$/, '');
-  if (!raw) return { kind: 'services-default', origin: 'https://dev.azure.com', host: 'dev.azure.com', hasOrg: false };
-  const parsed = new URL(/^https?:\/\//i.test(raw) ? raw : `https://${raw}`);
-  const rawSegs = parsed.pathname.split('/').filter(Boolean);
-  const segs = rawSegs.map((s) => {
-    const decoded = decodeSegment(s);
-    if (decoded === undefined) throw new Error(`Invalid AZURE_DEVOPS_ORG_URL path encoding: ${s}`);
-    return decoded;
-  });
-  const hostLower = parsed.host.toLowerCase();
-  const hostnameLower = parsed.hostname.toLowerCase();
-  if (hostnameLower === 'dev.azure.com') {
-    if (segs.length === 0) return { kind: 'services-default', origin: parsed.origin, host: hostLower, hasOrg: false };
-    const org = segs[0]!;
-    return { kind: 'services-org', origin: parsed.origin, host: hostLower, org, baseUrl: `${parsed.origin}/${enc(org)}`, hasOrg: true };
-  }
-  const vs = /^([a-z0-9-]+)\.visualstudio\.com$/i.exec(hostnameLower);
-  if (vs?.[1]) {
-    const baseUrl = segs.length ? `${parsed.origin}/${segs.map(enc).join('/')}` : parsed.origin;
-    return { kind: 'services-vs', origin: parsed.origin, host: hostLower, org: vs[1], baseUrl, hasOrg: true };
-  }
-  const baseUrl = segs.length ? `${parsed.origin}/${segs.map(enc).join('/')}` : parsed.origin;
-  return { kind: 'server', origin: parsed.origin, host: hostLower, hostname: hostnameLower, baseUrl, collectionSegs: segs, hasOrg: true };
-}
-
-function validateSegs(parts: string[]): boolean {
-  if (parts.length < 2 || parts.length > 3) return false;
-  if (!FIRST_SEG.test(parts[0]!)) return false;
-  for (let i = 1; i < parts.length; i++) if (!SAFE_SEG.test(parts[i]!)) return false;
-  if (/\.git$/i.test(parts.at(-1)!)) return false;
-  return true;
-}
-
 type Target = { base: string; project: string; gitRepo: string; repoWeb: string; gitApi: string; projectApi: string };
 
 function targetOf(repo: string): Target {
   if (!repo || /[\p{Cc}\p{Cf}]/u.test(repo)) throw new Error(`Invalid Azure DevOps repository: ${repo}`);
   const parts = repo.split('/');
-  if (!validateSegs(parts)) throw new Error(`Invalid Azure DevOps repository: ${repo}`);
-  const cfg = envConfig();
+  if (!azureSegments(parts)) throw new Error(`Invalid Azure DevOps repository: ${repo}`);
+  const cfg = azureConfig();
   let base: string;
   let project: string;
   let gitRepo: string;
@@ -213,91 +173,6 @@ function decodeJobLogId(id: number): { buildId: number; logId: number } {
   return { buildId: Math.floor(valid / JOB_LOG_STRIDE), logId: valid % JOB_LOG_STRIDE };
 }
 
-function stripGitSuffix(name: string): string {
-  return name.replace(/\.git$/i, '');
-}
-
-function validPair(a: string, b: string): string | undefined {
-  const cleanB = stripGitSuffix(b);
-  if (!cleanB || !validateSegs([a, cleanB])) return undefined;
-  return `${a}/${cleanB}`;
-}
-
-function validTriple(a: string, b: string, c: string): string | undefined {
-  const cleanC = stripGitSuffix(c);
-  if (!cleanC || !validateSegs([a, b, cleanC])) return undefined;
-  return `${a}/${b}/${cleanC}`;
-}
-
-function matchPrefix(segs: string[], prefix: string[]): string[] | undefined {
-  if (segs.length < prefix.length) return undefined;
-  for (let i = 0; i < prefix.length; i++) {
-    if (segs[i]!.toLowerCase() !== prefix[i]!.toLowerCase()) return undefined;
-  }
-  return segs.slice(prefix.length);
-}
-
-function parseSshServices(path: string, cfg: EnvConfig): string | undefined {
-  const segs = path.replace(/^\/+/, '').split('/').filter(Boolean).map(decodeSegment);
-  if (segs.some((s) => s === undefined)) return undefined;
-  const parts = segs as string[];
-  if (parts.length !== 4 || parts[0]!.toLowerCase() !== 'v3') return undefined;
-  const [, org, project, repo] = parts;
-  if (cfg.kind === 'services-default') return validTriple(org!, project!, repo!);
-  if ((cfg.kind === 'services-org' || cfg.kind === 'services-vs') && org!.toLowerCase() === cfg.org.toLowerCase()) {
-    return validPair(project!, repo!);
-  }
-  return undefined;
-}
-
-function parseSshServer(host: string, path: string, cfg: EnvConfig): string | undefined {
-  if (cfg.kind !== 'server' || host.toLowerCase() !== cfg.hostname) return undefined;
-  const raw = path.replace(/^\/+/, '').split('/').filter(Boolean).map(decodeSegment);
-  if (raw.some((s) => s === undefined)) return undefined;
-  const rest = matchPrefix(raw as string[], cfg.collectionSegs);
-  if (!rest || rest.length !== 3 || rest[1]!.toLowerCase() !== '_git') return undefined;
-  return validPair(rest[0]!, rest[2]!);
-}
-
-function decodeSegment(s: string): string | undefined {
-  try { return decodeURIComponent(s); } catch { return undefined; }
-}
-
-// Extracts the post-org/post-collection path segments for an HTTP(S) Azure DevOps URL, plus the org when on services-default.
-function matchHttpPrefix(u: URL, cfg: EnvConfig): { org?: string; rest: string[] } | undefined {
-  if (u.protocol !== 'https:' && u.protocol !== 'http:') return undefined;
-  const raw = u.pathname.split('/').filter(Boolean).map(decodeSegment);
-  if (raw.some((s) => s === undefined)) return undefined;
-  const segs = raw as string[];
-  const hostnameLower = u.hostname.toLowerCase();
-  const vs = /^([a-z0-9-]+)\.visualstudio\.com$/i.exec(hostnameLower);
-
-  if (cfg.kind === 'services-default') {
-    if (hostnameLower === 'dev.azure.com' && segs.length >= 2) {
-      return { org: segs[0]!, rest: segs.slice(1) };
-    }
-    if (vs?.[1]) {
-      const rest = segs[0]?.toLowerCase() === 'defaultcollection' ? segs.slice(1) : segs;
-      return { org: vs[1], rest };
-    }
-    return undefined;
-  }
-  if (cfg.kind === 'services-org' || cfg.kind === 'services-vs') {
-    if (hostnameLower === 'dev.azure.com' && segs[0]?.toLowerCase() === cfg.org.toLowerCase()) {
-      return { rest: segs.slice(1) };
-    }
-    if (vs?.[1]?.toLowerCase() === cfg.org.toLowerCase()) {
-      const rest = segs[0]?.toLowerCase() === 'defaultcollection' ? segs.slice(1) : segs;
-      return { rest };
-    }
-    return undefined;
-  }
-  // Azure DevOps Server: match host (with port if specified) and full collection path.
-  if (u.host.toLowerCase() !== cfg.host) return undefined;
-  const rest = matchPrefix(segs, cfg.collectionSegs);
-  return rest ? { rest } : undefined;
-}
-
 export const azureLinks: RepositoryLinks = {
   webUrl: (repo, page: Page) => {
     const t = targetOf(repo);
@@ -312,63 +187,29 @@ export const azureLinks: RepositoryLinks = {
   },
 
   cloneUrl: (repo) => targetOf(repo).repoWeb,
-  origin: () => envConfig().origin,
+  origin: () => azureConfig().origin,
 
   closingLine: (_repo, n) => `Fixes #${validateId(n, 'work item')}`,
 
-  parseRepository: (url) => {
-    const trimmed = url.trim();
-    if (!trimmed || /[\p{Cc}\p{Cf}]/u.test(trimmed)) return undefined;
-    let cfg: EnvConfig;
-    try { cfg = envConfig(); } catch { return undefined; }
-
-    // SCP-style SSH: git@ssh.dev.azure.com:v3/org/project/repo or git@host:collection/project/_git/repo
-    const scp = /^(?:[^@/\s]+@)?([^:/\s]+):(.+)$/.exec(trimmed);
-    if (scp && !/^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed)) {
-      const [, host = '', path = ''] = scp;
-      if (host.toLowerCase() === 'ssh.dev.azure.com') return parseSshServices(path, cfg);
-      return parseSshServer(host, path, cfg);
-    }
-
-    let u: URL;
-    try { u = new URL(trimmed); } catch { return undefined; }
-
-    if (u.protocol === 'ssh:') {
-      if (u.hostname.toLowerCase() === 'ssh.dev.azure.com') return parseSshServices(u.pathname, cfg);
-      return parseSshServer(u.hostname, u.pathname, cfg);
-    }
-
-    const matched = matchHttpPrefix(u, cfg);
-    if (!matched) return undefined;
-    const { org, rest } = matched;
-    // Standard form: /{project}/_git/{repo}
-    if (rest.length === 3 && rest[1]!.toLowerCase() === '_git') {
-      return org !== undefined ? validTriple(org, rest[0]!, rest[2]!) : validPair(rest[0]!, rest[2]!);
-    }
-    // Short form when repo name equals project name: /_git/{project}
-    if (rest.length === 2 && rest[0]!.toLowerCase() === '_git') {
-      return org !== undefined ? validTriple(org, rest[1]!, rest[1]!) : validPair(rest[1]!, rest[1]!);
-    }
-    return undefined;
-  },
+  parseRepository: azureOrigin,
 
   parseWebUrl: (url) => {
     const trimmed = url.trim();
     if (!trimmed || /[\p{Cc}\p{Cf}]/u.test(trimmed)) return undefined;
-    let cfg: EnvConfig;
+    let cfg: AzureConfig;
     let u: URL;
     try {
-      cfg = envConfig();
+      cfg = azureConfig();
       u = new URL(trimmed);
     } catch { return undefined; }
 
-    const matched = matchHttpPrefix(u, cfg);
+    const matched = azureRest(u, cfg);
     if (!matched) return undefined;
     const { org, rest } = matched;
 
     // Pull request: /{project}/_git/{repo}/pullrequest/{n}[/...]
     if (rest.length >= 5 && rest[1]!.toLowerCase() === '_git' && rest[3]!.toLowerCase() === 'pullrequest' && POSITIVE_INT.test(rest[4]!)) {
-      const repo = org !== undefined ? validTriple(org, rest[0]!, rest[2]!) : validPair(rest[0]!, rest[2]!);
+      const repo = org !== undefined ? azureTriple(org, rest[0]!, rest[2]!) : azurePair(rest[0]!, rest[2]!);
       const n = Number(rest[4]);
       if (repo && Number.isSafeInteger(n)) return { repo, kind: 'pullRequest', number: n };
       return undefined;
@@ -377,7 +218,7 @@ export const azureLinks: RepositoryLinks = {
     // Work item (issue): /{project}/_workitems/edit/{n}
     if (rest.length === 4 && rest[1]!.toLowerCase() === '_workitems' && rest[2]!.toLowerCase() === 'edit' && POSITIVE_INT.test(rest[3]!)) {
       const project = rest[0]!;
-      const repo = org !== undefined ? validPair(org, project) : (FIRST_SEG.test(project) ? project : undefined);
+      const repo = org !== undefined ? azurePair(org, project) : (AZURE_FIRST.test(project) ? project : undefined);
       const n = Number(rest[3]);
       if (repo && Number.isSafeInteger(n)) return { repo, kind: 'issue', number: n };
       return undefined;
@@ -388,7 +229,7 @@ export const azureLinks: RepositoryLinks = {
       const buildIdStr = u.searchParams.get('buildId') ?? '';
       if (!POSITIVE_INT.test(buildIdStr)) return undefined;
       const project = rest[0]!;
-      const repo = org !== undefined ? validPair(org, project) : (FIRST_SEG.test(project) ? project : undefined);
+      const repo = org !== undefined ? azurePair(org, project) : (AZURE_FIRST.test(project) ? project : undefined);
       const n = Number(buildIdStr);
       if (repo && Number.isSafeInteger(n)) return { repo, kind: 'run', number: n };
       return undefined;
@@ -470,7 +311,7 @@ const threadEvents = (pr: AzurePr, thread: AzureThread, event: PullEventKind, ur
 // The policy of the automatically included reviewers, and the alert type of Advanced Security each AlertKind is read as.
 const REVIEWERS_POLICY = 'fd2167ab-b0be-447a-8ec8-39368250530e';
 const ALERT_TYPES: Record<AlertKind, string> = { dependabot: 'dependency', 'code-scanning': 'code', 'secret-scanning': 'secret' };
-const ALERT_SEVERITIES = new Set(['low', 'medium', 'high', 'critical']);
+const ALERT_SEVERITIES = new Set<string>(SEVERITIES);
 // A path filter of the reviewers policy (/dir/, /dir/file, *.cs: a * runs across folders) as the fnmatch patterns of a required reviewer.
 // A ! filter leaves paths out, which it cannot say, and addedFilesOnly narrows the files: a reviewer may be asked once too often.
 const fnmatchOf = (filter: string): string[] => {
@@ -954,7 +795,7 @@ export const azureRepository = (customRun?: Run, now: () => number = Date.now): 
     ...azureLinks,
 
     login: () => {
-      const cfg = envConfig();
+      const cfg = azureConfig();
       if (cfg.hasOrg) {
         const data = reqJson<{ authenticatedUser?: { id?: string; providerDisplayName?: string; properties?: { Account?: { $value?: string } } } }>(
           'GET',
@@ -1006,18 +847,18 @@ export const azureRepository = (customRun?: Run, now: () => number = Date.now): 
     },
 
     teamMembers: (org, team) => {
-      const cfg = envConfig();
+      const cfg = azureConfig();
       let base: string;
       let project: string;
       if (!cfg.hasOrg) {
         const parts = org.split('/').filter(Boolean);
-        if (parts.length !== 2 || !FIRST_SEG.test(parts[0]!) || !SAFE_SEG.test(parts[1]!)) {
+        if (parts.length !== 2 || !AZURE_FIRST.test(parts[0]!) || !AZURE_SEGMENT.test(parts[1]!)) {
           throw new Error(`Azure DevOps teamMembers requires org/project when AZURE_DEVOPS_ORG_URL is unset: ${org}`);
         }
         base = `${cfg.origin}/${enc(parts[0]!)}`;
         project = parts[1]!;
       } else {
-        if (!FIRST_SEG.test(org)) throw new Error(`Invalid Azure DevOps project: ${org}`);
+        if (!AZURE_FIRST.test(org)) throw new Error(`Invalid Azure DevOps project: ${org}`);
         base = cfg.baseUrl;
         project = org;
       }
@@ -1680,7 +1521,7 @@ export const azureRepository = (customRun?: Run, now: () => number = Date.now): 
     // The active alerts of Advanced Security (an add-on, on Azure DevOps Services alone): none where the project lacks it or the token may not read it.
     // shortcut: the first 100 alerts of the default branch; page on the x-ms-continuationtoken header once a repository has more open ones.
     alerts: (repo, kind) => {
-      const t = targetOf(repo), cfg = envConfig();
+      const t = targetOf(repo), cfg = azureConfig();
       const host = t.base.startsWith('https://dev.azure.com/') ? t.base.replace('https://dev.azure.com/', 'https://advsec.dev.azure.com/') : cfg.kind === 'services-vs' ? `https://advsec.dev.azure.com/${enc(cfg.org)}` : null;
       if (host === null) return [];
       const q = new URLSearchParams({ 'criteria.alertType': ALERT_TYPES[kind], 'criteria.states': 'active', top: '100', 'api-version': '7.2-preview.1' });
@@ -1701,9 +1542,9 @@ export const azureRepository = (customRun?: Run, now: () => number = Date.now): 
     },
 
     ownerRepositories: (owner): OwnedRepository[] => {
-      const cfg = envConfig();
+      const cfg = azureConfig();
       const parts = owner.split('/').filter(Boolean);
-      if (!parts.length || !FIRST_SEG.test(parts[0]!) || parts.slice(1).some((p) => !SAFE_SEG.test(p))) {
+      if (!parts.length || !AZURE_FIRST.test(parts[0]!) || parts.slice(1).some((p) => !AZURE_SEGMENT.test(p))) {
         throw new Error(`Invalid Azure DevOps owner: ${owner}`);
       }
       const out: OwnedRepository[] = [];

@@ -7,7 +7,8 @@ import { test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { resolveConfig } from '../core/config.mts';
 import { withLockAsync } from '../core/lock.mts';
-import { cellOf, clean, compared, estimateOf, promote, findingsLeft, harness, keptLines, matrix, ofRisk, ofSplit, withPicks, readsAnswer, rescore, riskOf, runSuite, splitOf, suiteOf } from '../bench/bench.mts';
+import { cellOf, clean, compared, estimateOf, promote, findingsLeft, harness, keptLines, matrix, ofRisk, withPicks, readsAnswer, rescore, riskOf, runSuite, splitOf } from '../bench/bench.mts';
+import { ofSplit, suiteOf } from '../watcher/bench-suite.mts';
 import { changes, currentModel, labelOf, report, reportByRisk, withinMargin } from '../bench/lines.mts';
 
 const CLAUDE = { agent: 'claude', model: 'opus', effort: 'high', variant: 'full' };

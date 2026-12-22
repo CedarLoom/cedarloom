@@ -3,7 +3,8 @@
 // resolveRunModels gives in the run's start (run.started.models), which each step's start reads.
 import { AGENTS, CODEX_EFFORTS, EFFORTS, rank, type Agent, workerOf } from '../providers/agent/contract.mts';
 import type { Candidate } from '../shared/account-usage.mts';
-import { escaped } from './policy.mts';
+import { EFFORT_ORDER, rankOf } from '../shared/ranks.mts';
+import { escaped } from './child.mts';
 import { type AgentFlowStep, type FlowStep, isAgentStep, type MergeFlowStep, type Risk } from './flow.mts';
 
 const GRADE_ORDER = ['fast', 'standard', 'frontier'] as const;
@@ -50,8 +51,6 @@ type Model = Candidate & { effort?: string };
 type StepModels = { candidates: Model[]; from: Source['from']; by?: string; asked: string[] };
 export type RunModels = Partial<Record<OverrideStep, StepModels>> & { ignored?: { what: string; why: string }[] };
 
-// Every effort a candidate may carry, weakest first: Claude's and Codex's, which share their names.
-const EFFORT_ORDER = ['low', 'medium', 'high', 'xhigh', 'max'];
 // A model name as a label or the CLI gives it: letters, digits, ., _, :, - and / (an OpenCode open model's owner/name).
 const MODEL = /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,199}$/;
 const isGrade = (v: string): v is Grade => (GRADE_ORDER as readonly string[]).includes(v);
@@ -69,7 +68,7 @@ function targetOf(text: string): Pick | string {
   return MODEL.test(t) ? { model: t } : `${t} is no grade (${GRADE_ORDER.join(', ')}), agent (${AGENTS.join(', ')}), model or agent/model`;
 }
 // An effort an override may set: one of Claude's or Codex's (low is neither's, and ranks only).
-const EFFORT_NAMES = EFFORT_ORDER.slice(1);
+const EFFORT_NAMES: string[] = EFFORT_ORDER.slice(1);
 const effortOf = (text: string): string | null => (EFFORT_NAMES.includes(text.trim().toLowerCase()) ? text.trim().toLowerCase() : null);
 
 // The picks of a list of override texts, each `[<step>:]<target>` of kind model, `[<step>:]<effort>` of kind effort or `[<step>:]<agent>`
@@ -160,7 +159,7 @@ const rowsOf = (table: Table, agent: Agent, grade: Grade): Model[] => {
 };
 // The highest grade whose row on c's agent names c's model, -1 for none.
 const gradeIndex = (table: Table, c: Candidate) => GRADE_ORDER.reduce((best, g, i) => (rowsOf(table, c.agent, g).some((r) => r.model.toLowerCase() === c.model.toLowerCase()) ? i : best), -1);
-const effortIndex = (c: { effort?: string | undefined }) => EFFORT_ORDER.indexOf(c.effort ?? '');
+const effortIndex = (c: { effort?: string | undefined }) => rankOf(c.effort ?? '', EFFORT_ORDER);
 // Whether an agent's candidates carry an effort of their own: Antigravity's and OpenCode's carry it in the model name.
 const takesEffort = (agent: Agent) => agent === 'claude' || agent === 'codex';
 const effortOn = (agent: Agent, effort: string) => (agent === 'claude' ? EFFORTS : agent === 'codex' ? CODEX_EFFORTS : []).includes(effort);

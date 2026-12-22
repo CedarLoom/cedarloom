@@ -2,8 +2,10 @@
 // and the watcher's API budget, which the issue calls share: one rate gate and one count of the calls each poll makes. gh reads
 // GH_HOST and GH_CONFIG_DIR from the environment, so a GitHub Enterprise host works as with gh alone.
 import { execFileSync } from 'node:child_process';
+import { escaped, watcherEnv } from '../../../core/child.mts';
 import { executable } from '../../../core/git.mts';
-import { escaped, keep, RATE_LIMIT, watcherEnv } from '../../../core/policy.mts';
+import { GITHUB_NAME, githubHost, githubOrigin, onGithub } from '../../../core/origins.mts';
+import { keep, RATE_LIMIT } from '../../../core/policy.mts';
 import { validLogin } from '../../../core/precheck.mts';
 import { AGENT_LINE } from '../../../core/thread.mts';
 import { githubRepositoryEvents } from './repository-events.mts';
@@ -300,14 +302,6 @@ const POST = (at: string) => `{author: .user.login, association: .author_associa
 const TEXTS = (repo: string, n: number, list: string) => `repos/${repo}/pulls/${n}/${list}`;
 const ISSUE_TEXTS = (repo: string, n: number, list: string) => `repos/${repo}/issues/${n}/${list}`;
 
-// A GitHub repository's name: owner/repo, with no . or .. as the repository.
-const REPO_NAME = /^[A-Za-z0-9][A-Za-z0-9-]*\/(?!\.\.?$)[A-Za-z0-9._-]+$/;
-// A host as gh names it: in lower case, and a subdomain of github.com (www., ssh.) as github.com.
-const normal = (name: string) => { const lower = name.toLowerCase(); return lower.endsWith('.github.com') ? 'github.com' : lower; };
-/** The host CedarLoom's GitHub links use and gh asks outside a clone: GH_HOST, else github.com. */
-export const host = () => normal(process.env['GH_HOST'] || 'github.com');
-// Whether a URL's host is the one gh asks, www. aside.
-const ours = (name: string) => normal(name).replace(/^www\./, '') === host().replace(/^www\./, '');
 // A page's path below its repository.
 const path = (page: Page) => {
   switch (page.kind) {
@@ -322,28 +316,14 @@ const path = (page: Page) => {
 
 // GitHub's links on gh's host. A repository is owner/repo.
 export const githubLinks: RepositoryLinks = {
-  webUrl: (repo, page) => `https://${host()}/${repo}/${path(page)}`,
-  cloneUrl: (repo) => `https://${host()}/${repo}.git`,
-  origin: () => `https://${host()}`,
+  webUrl: (repo, page) => `https://${githubHost()}/${repo}/${path(page)}`,
+  cloneUrl: (repo) => `https://${githubHost()}/${repo}.git`,
+  origin: () => `https://${githubHost()}`,
   closingLine: (repo, n) => `Closes ${repo}#${n}`,
-  // As gh reads a remote: a URL with a scheme, or the scp form [user@]host:path, whose path is exactly owner/repo once the slashes
-  // around it and a .git suffix are dropped. An scp host without a dot, or gh's host with a -suffix, is an ssh alias of it.
-  // ssh.github.com, github.com's ssh endpoint on port 443, is github.com.
-  parseRepository: (url) => {
-    const scheme = /^(?:https?|ssh|git|git\+ssh|git\+https):\/\/(?:[^@/?#\\\s]*@)?([a-z0-9._-]*)(?::\d*)?(\/.*)?$/i.exec(url);
-    const scp = scheme || /^[a-z][a-z0-9+.-]*:\/\/|^[a-z]:[\\/]/i.test(url) ? null : /^(?:[^@/:\s]+@)?([^@/:\s]+):(.*)$/.exec(url);
-    const named = (scheme?.[1] ?? scp?.[1])?.toLowerCase();
-    const gh = host();
-    const alias = scp !== null && named !== undefined && !(named.startsWith(`${gh}-`) ? named.slice(gh.length) : named).includes('.');
-    if (!(named !== undefined && ours(named)) && !alias) return undefined;
-    const parts = (scheme ? (scheme[2] ?? '') : scp?.[2])?.replace(/^\/+|\/+$/g, '').split('/');
-    if (parts?.length !== 2) return undefined;
-    const name = `${parts[0]}/${parts[1]?.replace(/\.git$/, '')}`;
-    return REPO_NAME.test(name) ? name : undefined;
-  },
+  parseRepository: githubOrigin,
   parseWebUrl: (url) => {
     const [, at = '', repo = '', path, n, run] = /^https:\/\/([^/?#\\@]+)\/([^/?#]+\/[^/?#]+)\/(?:(issues|pull)\/([1-9][0-9]{0,15})$|actions\/runs\/([1-9][0-9]{0,15})(?:[/?#]|$))/.exec(url) ?? [];
-    if (!ours(at) || !REPO_NAME.test(repo)) return undefined;
+    if (!onGithub(at) || !GITHUB_NAME.test(repo)) return undefined;
     const found = Number(n ?? run);
     if (!Number.isSafeInteger(found)) return undefined;
     return { repo, kind: path === 'pull' ? 'pullRequest' : path === 'issues' ? 'issue' : 'run', number: found };
