@@ -105,8 +105,9 @@ const GROUPS = {
     ['E2E map', [node('--test', '.github/scripts/e2e-affected.test.mjs'), node('.github/scripts/e2e-affected.mjs', 'check')]],
     // No unused file, export or dependency in the plugin, CLI, scripts and app (knip.json at the root).
     ['Knip', [['pnpm', 'install', '--frozen-lockfile', '--ignore-scripts'], ['pnpm', 'run', 'knip']]],
-    // The jobs of ci.yml a change reaches, and the test groups of --changed (changes.mjs) with the test files each runs.
-    ['Changes', [node('--test', '.github/scripts/changes.test.mjs', '.github/scripts/check.test.mjs')]],
+    // The jobs of ci.yml a change reaches, and the test groups of --changed (changes.mjs) with the test files each runs; then which jobs and
+    // which required check each kind of run gives (ci-jobs.test.mjs), and which runs get their macOS jobs again (macos-rerun.mjs).
+    ['Changes', [node('--test', '.github/scripts/changes.test.mjs', '.github/scripts/check.test.mjs', '.github/scripts/ci-jobs.test.mjs', '.github/scripts/macos-rerun.test.mjs')]],
     // The budget in .github/token-budget.json binds here; the job `static` of ci.yml also writes a pull request's change into its summary.
     ['Token budget', [node('--test', '.github/scripts/token-budget-repo.test.mjs'), node('.github/scripts/token-budget.mjs', 'check', '--budget-only')]],
   ],

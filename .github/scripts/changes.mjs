@@ -3,7 +3,7 @@
 // Usage: node .github/scripts/changes.mjs <event> <base>  prints one `<job>=true|false` line per job of JOBS, for $GITHUB_OUTPUT:
 //   pull_request  each job whose paths the change since <base> reaches
 //   push          the same, for pages.yml's deploy of a site change on main
-//   merge_group   the same for app, devcontainer and site; cli and srt always, since the queue is the full test of what reaches main;
+//   merge_group   the same for plugin, app, devcontainer and site; cli and srt always, since the queue is the full test of what reaches main;
 //                 macos never, since a job GitHub finds no Mac for would drop the entry
 //   schedule      every job but macos, on unchanged code
 import { spawnSync } from 'node:child_process';
@@ -29,11 +29,11 @@ function git(...args) {
 }
 
 let graph;
-// The imports of the packages, the plugin and the app. A file that is gone stays in it without imports, tracked or only named by one
+// The imports of the packages, the plugin, the CLI and the app. A file that is gone stays in it without imports, tracked or only named by one
 // that imports it: its removal is a change to what imports it.
 function sourceGraph() {
   if (graph) return graph;
-  const files = new Set(git('ls-files', '-z', '--', 'packages', 'plugins/cedarloom', 'app/packages').filter((f) => /\.(?:mts|tsx?)$/.test(f)));
+  const files = new Set(git('ls-files', '-z', '--', 'packages', 'plugins/cedarloom', 'cli/src', 'app/packages').filter((f) => /\.(?:mts|tsx?)$/.test(f)));
   const texts = new Map();
   for (const f of files) {
     // The graph reads relative imports, so a package's name becomes the path from the file.
@@ -63,10 +63,13 @@ function appImports() {
   const files = reach([...sourceGraph().keys()].filter((f) => f.startsWith('app/'))).filter((f) => f.startsWith('packages/'));
   return [...files, ...new Set(files.map((f) => `${f.split('/', 2).join('/')}/package.json`))];
 }
+// The files of cli/ the packages, the plugin and their tests import.
+const cliImports = () => reach([...sourceGraph().keys()].filter((f) => /^(?:packages|plugins)\//.test(f))).filter((f) => f.startsWith('cli/'));
 
 // The area of each test group of check.mjs, as path prefixes; its core group always runs.
 export const AREAS = {
-  plugin: ['plugins/', 'packages/', ...TEST_ENV],
+  // hosts.test.mts reads this repository's own config.
+  get plugin() { return ['plugins/', 'packages/', ...cliImports(), 'cedarloom.json', ...TEST_ENV]; },
   cli: ['cli/', 'plugins/', 'packages/', ...TEST_ENV],
   contract: ['cli/', 'plugins/', 'packages/', '.github/scripts/contract', '.github/scripts/main.mjs', 'package.json', 'pnpm-lock.yaml', ...TEST_ENV.slice(0, 2)],
   get app() { return ['app/', ...appImports(), 'cli/contract/', 'package.json', 'pnpm-workspace.yaml', 'pnpm-lock.yaml', 'ci/tools/', '.github/dependency-review-config.json', '.github/scripts/check.mjs']; },
@@ -82,6 +85,8 @@ function srtFiles() {
 
 /** The path prefixes of each path-scoped job of ci.yml. */
 const JOBS = {
+  // Scopes plugin-tests on a draft alone: every other run has them.
+  plugin: () => [...AREAS.plugin, ...INSTALL, '.github/scripts/check.mjs', ...SELF],
   app: () => [...AREAS.app, SETUP, '.github/actions/playwright-browser/', ...SELF],
   cli: () => [...AREAS.cli, ...INSTALL, '.github/scripts/check.mjs', ...SELF],
   srt: () => [...srtFiles(), 'packages/providers/src/session/', ...TEST_ENV, ...INSTALL, 'ci/srt/', '.github/claude-code/', ...SELF],

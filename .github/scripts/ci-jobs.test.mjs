@@ -1,0 +1,112 @@
+// Which jobs of ci.yml run, and whether the required check `check` is reported and passes: evaluates the `if`, `name` and `env` of its
+// jobs and runs the skip list of `check`, as GitHub does.
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { runInNewContext } from 'node:vm';
+import { parse } from 'yaml';
+
+const { on, concurrency, jobs } = parse(readFileSync(new URL('../workflows/ci.yml', import.meta.url), 'utf8'));
+const list = (x) => (x === undefined ? [] : [x].flat());
+
+// An expression in JavaScript, whose operators do the same on the strings and booleans used here; a missing property is null in GitHub.
+function value(source, scope) {
+  const js = String(source).replace(/^\$\{\{|\}\}$/g, '').replace(/\.([a-z][\w-]*)/gi, '?.["$1"]');
+  return runInNewContext(js, scope);
+}
+
+// A run of ci.yml. reached: the outputs of `changes` that are true; failed: jobs that fail; cancelled: jobs GitHub cancels.
+function run({ event = 'pull_request', draft = false, branch = 'topic', reached = [], light = false, failed = [], cancelled = [] }) {
+  const pull = event === 'pull_request';
+  const github = { event_name: event, head_ref: pull ? branch : '', event: pull ? { pull_request: { draft } } : {} };
+  const outputs = { changes: { specs: reached.includes('app') ? 'all' : 'none' }, 'release-pr': { light: String(light) } };
+  for (const k of ['plugin', 'app', 'cli', 'srt', 'devcontainer', 'macos', 'site']) outputs.changes[k] = String(reached.includes(k));
+  const results = {};
+  const scope = (id) => {
+    const needs = Object.fromEntries(list(jobs[id].needs).map((n) => [n, { result: results[n], outputs: results[n] === 'success' ? outputs[n] : {} }]));
+    return { github, needs, always: () => true, cancelled: () => false, startsWith: (a, b) => (a ?? '').startsWith(b), contains: () => false };
+  };
+  const finish = (id) => {
+    if (id in results) return;
+    list(jobs[id].needs).forEach(finish);
+    const s = scope(id), cond = String(jobs[id].if ?? 'true');
+    const open = /(always|cancelled)\(\)/.test(cond) || Object.values(s.needs).every((n) => n.result === 'success');
+    results[id] = !open || !value(cond, s) ? 'skipped' : failed.includes(id) ? 'failure' : cancelled.includes(id) ? 'cancelled' : 'success';
+  };
+  Object.keys(jobs).forEach(finish);
+  const { name, steps } = jobs.check, s = scope('check');
+  const runs = steps.filter((step) => step.if === undefined || value(step.if, s));
+  const skips = runs.find((step) => step.id === 'skips');
+  let passes = true;
+  if (skips) {
+    assert.ok(runs.some((step) => step.uses?.startsWith('re-actors/alls-green@')));
+    const dir = mkdtempSync(join(tmpdir(), 'ci-jobs-'));
+    try {
+      const env = Object.fromEntries(Object.entries(skips.env).map(([k, v]) => [k, String(value(v, s) ?? '')]));
+      const r = spawnSync('bash', ['-e', '-c', skips.run], { env: { PATH: process.env.PATH, ...env, GITHUB_OUTPUT: join(dir, 'out') }, encoding: 'utf8' });
+      assert.equal(r.status, 0, r.stderr);
+      const allowed = readFileSync(join(dir, 'out'), 'utf8').trim().replace('list=', '').split(',');
+      passes = Object.entries(s.needs).every(([n, { result }]) => result === 'success' || (result === 'skipped' && allowed.includes(n)));
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  }
+  const ran = Object.keys(jobs).filter((id) => results[id] !== 'skipped' && id !== 'check');
+  return { ran, check: results.check === 'skipped' ? 'skipped' : (name === undefined ? 'check' : value(name, s)) === 'check' ? passes : 'not reported' };
+}
+const ALWAYS = ['gates', 'codeql', 'static', 'changes', 'release-pr'];
+const jobsOf = (r) => r.ran.filter((id) => !ALWAYS.includes(id)).sort();
+const everything = ['plugin', 'app', 'cli', 'srt', 'devcontainer', 'macos', 'site'];
+const linux = ['app', 'app-e2e', 'app-e2e-report', 'cli', 'devcontainer', 'plugin-tests', 'site', 'srt-linux'];
+
+test('ci.yml: a draft never reports `check`, whatever its jobs did', () => {
+  for (const c of [{}, { reached: everything }, { failed: ['static'] }, { cancelled: ['changes'] }, { branch: 'release-please--main' }]) assert.equal(run({ draft: true, ...c }).check, 'not reported', JSON.stringify(c));
+});
+
+test('ci.yml: a draft runs the Linux jobs its change reaches, with the static checks and CodeQL', () => {
+  assert.deepEqual(jobsOf(run({ draft: true })), []);
+  assert.deepEqual(jobsOf(run({ draft: true, reached: ['plugin', 'cli'] })), ['cli', 'plugin-tests']);
+  assert.deepEqual(jobsOf(run({ draft: true, reached: everything })), linux);
+  for (const id of ['gates', 'codeql', 'static']) assert.ok(run({ draft: true }).ran.includes(id), id);
+});
+
+test('ci.yml: marking a draft ready starts the full run after the draft run, and a push cancels the run before it', () => {
+  assert.deepEqual(on.pull_request.types, ['opened', 'reopened', 'synchronize', 'ready_for_review', 'converted_to_draft']);
+  // One group per event and branch, the draft state no part of it.
+  assert.equal(concurrency.group, '${{ github.workflow }}-${{ github.event_name }}-${{ github.head_ref || github.ref }}');
+  for (const [event_name, action, cancels] of [['pull_request', 'synchronize', true], ['pull_request', 'converted_to_draft', true], ['pull_request', 'ready_for_review', false], ['merge_group', 'checks_requested', false]])
+    assert.equal(value(concurrency['cancel-in-progress'], { github: { event_name, event: { action } } }), cancels, action);
+  assert.deepEqual(jobsOf(run({})), ['plugin-tests']);
+  assert.deepEqual(jobsOf(run({ reached: everything })), [...linux, 'plugin-tests-macos'].sort());
+});
+
+test('ci.yml: on a ready pull request `check` passes only with every job its change needs', () => {
+  assert.equal(run({}).check, true);
+  assert.equal(run({ reached: everything }).check, true);
+  for (const id of ['gates', 'static', 'changes', ...linux, 'plugin-tests-macos']) {
+    assert.equal(run({ reached: everything, failed: [id] }).check, false, `${id} failed`);
+    assert.equal(run({ reached: everything, cancelled: [id] }).check, false, `${id} cancelled`);
+  }
+});
+
+test('ci.yml: `check` judges every job but CodeQL, which has its own rule, and no job hides its failure', () => {
+  assert.deepEqual(new Set(jobs.check.needs), new Set(Object.keys(jobs).filter((id) => !['check', 'codeql', 'failure-issue'].includes(id))));
+  assert.deepEqual(jobs.check.steps.find((step) => step.uses?.startsWith('re-actors/alls-green@')).with, { jobs: '${{ toJSON(needs) }}', 'allowed-skips': '${{ steps.skips.outputs.list }}' });
+  for (const [id, job] of Object.entries(jobs)) assert.equal(job['continue-on-error'], undefined, id);
+  for (const step of jobs.check.steps) assert.equal(step['continue-on-error'], undefined);
+});
+
+test('ci.yml: a red `static` keeps a pull request off the Macs, never the release pull request', () => {
+  assert.ok(!run({ reached: ['macos'], failed: ['static'] }).ran.includes('plugin-tests-macos'));
+  assert.ok(run({ branch: 'release-please--main', failed: ['static'] }).ran.includes('plugin-tests-macos'));
+});
+
+test('ci.yml: the merge queue, the weekly run and the release pull request run their full sets', () => {
+  const queue = run({ event: 'merge_group', reached: ['cli', 'srt'] });
+  assert.deepEqual([jobsOf(queue), queue.check], [['cli', 'plugin-tests', 'srt-linux'], true]);
+  const weekly = run({ event: 'schedule', reached: everything.filter((k) => k !== 'macos') });
+  assert.deepEqual([jobsOf(weekly), weekly.check], [[...linux, 'app-platforms', 'failure-issue'].sort(), true]);
+  const release = run({ branch: 'release-please--main', light: true });
+  assert.deepEqual([jobsOf(release), release.check], [['cli-windows', 'plugin-tests-macos'], true]);
+});

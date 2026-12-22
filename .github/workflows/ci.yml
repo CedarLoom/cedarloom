@@ -1,14 +1,15 @@
 name: CI
 
 # `check` is the one required check, a gate over the parallel jobs it needs. The gates and CodeQL are the shared workflows of
-# LandinHaus/workflows. A pull request runs the jobs its change reaches (the job `changes`); the merge queue tests what reaches main
-# in full, so a push to main runs CodeQL alone, which keeps the default branch's code scanning current. The app's jobs never run
-# inside the plugin's jobs.
+# LandinHaus/workflows. A pull request runs the jobs its change reaches (the job `changes`), a draft no macOS job and the plugin tests
+# only where its change reaches them; a draft's run never reports `check`. Marking it ready starts the full run, and turning it back into
+# a draft replaces that run, so its macOS jobs free their Macs. The merge queue tests what reaches main in full, so a push to main runs
+# CodeQL alone, which keeps the default branch's code scanning current. The app's jobs never run inside the plugin's jobs.
 on:
   push:
     branches: [main]
   pull_request:
-    types: [opened, reopened, synchronize]
+    types: [opened, reopened, synchronize, ready_for_review, converted_to_draft]
   merge_group:
   # Monday 05:37: every job but the macOS, Windows CLI and Firefox ones on unchanged code, the app's dependency audit included.
   schedule:
@@ -17,10 +18,12 @@ on:
 
 permissions: {}
 
-# The event is part of the group, so a scheduled run never replaces a push's run waiting on main.
+# The event is part of the group, so a scheduled run never replaces a push's run waiting on main. A push cancels the run before it.
+# Marking a draft ready waits for the draft's run instead: both are on one commit, and a matrix job cancelled before it starts reports
+# its bare name (`plugin-tests`), which the full run never reports again, so it would stay red beside a green `check`.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.head_ref || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' && github.event.action != 'ready_for_review' }}
 
 jobs:
   # Light for a release pull request that changes only versions and changelogs (LandinHaus/workflows release-pr.yml): the
@@ -145,10 +148,11 @@ jobs:
           node .github/scripts/contract-bump.mjs HEAD^1 "--title=$title"
 
   # The plugins' scripts and hooks under Node.js with the packages the release bundles (yaml): no app. A pull request runs Node.js 26
-  # alone; the merge queue and the weekly run add 22.18.0, so a break on it holds the merge.
+  # alone; the merge queue and the weekly run add 22.18.0, so a break on it holds the merge. A draft runs them only where its change
+  # reaches them (`plugin` of changes.mjs).
   plugin-tests:
-    needs: release-pr
-    if: ${{ !cancelled() && github.event_name != 'push' && needs.release-pr.outputs.light != 'true' }}
+    needs: [release-pr, changes]
+    if: ${{ !cancelled() && github.event_name != 'push' && needs.release-pr.outputs.light != 'true' && (!github.event.pull_request.draft || needs.changes.outputs.plugin == 'true') }}
     strategy:
       fail-fast: false
       matrix:
@@ -210,11 +214,13 @@ jobs:
 
   # The plugin tests on macOS, which the README supports, on the release pull request (its branch starts with release-please--), also
   # when it is light: a macOS break holds the release. Also on a pull request that changes this file or a test that needs a Mac
-  # (`macos` of changes.mjs), never in the merge queue, where a job GitHub finds no Mac for drops the entry. Node.js 26 alone,
-  # in the three shards of plugin-tests.
+  # (`macos` of changes.mjs), never in the merge queue, where a job GitHub finds no Mac for drops the entry, nor on a draft. Node.js 26
+  # alone, in the three shards of plugin-tests. The organization gets 5 Macs at once, so a pull request with a red `static` takes none;
+  # on the release pull request they run whatever `static` says. GitHub cancels a job that waited 15 minutes for a Mac: macos-rerun.yml
+  # runs it again.
   plugin-tests-macos:
-    needs: changes
-    if: needs.changes.outputs.macos == 'true' || startsWith(github.head_ref, 'release-please--')
+    needs: [changes, static]
+    if: ${{ !cancelled() && !github.event.pull_request.draft && needs.changes.result == 'success' && (startsWith(github.head_ref, 'release-please--') || (needs.changes.outputs.macos == 'true' && needs.static.result == 'success')) }}
     strategy:
       fail-fast: false
       matrix:
@@ -274,7 +280,7 @@ jobs:
           CEDARLOOM_SRT_LIVE: '1'
         run: node --import ./.github/scripts/plugin-test-env.mjs --test packages/providers/test/sandbox.test.mts packages/providers/test/proxy.test.mts
 
-  # The jobs a change reaches (changes.mjs): app, cli, srt, devcontainer, macos and site. The base is HEAD^1, the base branch's head in a pull
+  # The jobs a change reaches (changes.mjs): plugin, app, cli, srt, devcontainer, macos and site. The base is HEAD^1, the base branch's head in a pull
   # request's merge commit; a merge group's is the base branch's head it was built on, so the whole group counts (the clone holds its
   # history). The merge queue runs cli and srt whatever the change and never macos, and the weekly run every job but macos on unchanged
   # code.
@@ -285,6 +291,7 @@ jobs:
     permissions:
       contents: read
     outputs:
+      plugin: ${{ steps.diff.outputs.plugin }}
       app: ${{ steps.diff.outputs.app }}
       cli: ${{ steps.diff.outputs.cli }}
       srt: ${{ steps.diff.outputs.srt }}
@@ -547,13 +554,20 @@ jobs:
   # where no spec is reached by the change; app-e2e-firefox and app-platforms, on a pull request other than the release pull request,
   # and app-e2e-firefox in the weekly run; cli-windows, off the release pull request, and plugin-tests-macos there too, in
   # the merge queue and where `changes` found no change that reaches it; release-pr, on every other pull request and event.
+  # A draft's run skips jobs a merge needs, so it reports this job under another name and never `check`: the ruleset then waits for the
+  # full run. The job runs on a draft all the same, as GitHub counts a skipped required check as passed; and it passes there, whatever
+  # the other jobs did, since the full run on the same commit does not report that name again and a red one would stay.
   check:
+    name: ${{ github.event.pull_request.draft && 'draft (mark ready to start the full run)' || 'check' }}
     if: ${{ always() && github.event_name != 'push' }}
     needs: [release-pr, gates, static, plugin-tests, plugin-tests-macos, cli, cli-windows, srt-linux, changes, devcontainer, site, app, app-e2e, app-e2e-firefox, app-e2e-report, app-platforms]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - id: skips
+      - if: ${{ github.event.pull_request.draft }}
+        run: echo "A draft runs the static checks and the tests its change reaches, on Linux. Mark the pull request ready to start the full run, which reports the required check." >> "$GITHUB_STEP_SUMMARY"
+      - if: ${{ !github.event.pull_request.draft }}
+        id: skips
         env:
           EVENT: ${{ github.event_name }}
           LIGHT: ${{ needs.release-pr.outputs.light }}
@@ -582,7 +596,8 @@ jobs:
           [ "$SPECS" = none ] && skips="$skips,app-e2e,app-e2e-firefox"
           [ "$E2E" = skipped ] && [ "$E2E_FIREFOX" = skipped ] && skips="$skips,app-e2e-report"
           echo "list=$skips" >> "$GITHUB_OUTPUT"
-      - uses: re-actors/alls-green@b5b5b37504aa4183270bd3d855c52a67f212be35 # v1.3.0
+      - if: ${{ !github.event.pull_request.draft }}
+        uses: re-actors/alls-green@b5b5b37504aa4183270bd3d855c52a67f212be35 # v1.3.0
         with:
           jobs: ${{ toJSON(needs) }}
           allowed-skips: ${{ steps.skips.outputs.list }}
