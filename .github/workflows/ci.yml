@@ -651,3 +651,11 @@ jobs:
         with:
           jobs: ${{ toJSON(needs) }}
           allowed-skips: ${{ steps.skips.outputs.list }}
+  # A failed weekly run keeps one open issue (LandinHaus/workflows docs/ci-conventions.md, Scheduled run failures).
+  failure-issue:
+    needs: [check, codeql]
+    if: ${{ !cancelled() && github.event_name == 'schedule' }}
+    permissions: { issues: write }
+    uses: LandinHaus/workflows/.github/workflows/failure-issue.yml@54adaf0502e1f8dc2228813b2672b05fba7ab2d7 # v0.17.0
+    with:
+      failed: ${{ contains(needs.*.result, 'failure') }}

@@ -23,19 +23,17 @@ const agyInstall = (ref: string) => `agy plugin install https://github.com/${REP
 export const agySkillsInstall = (ref: string, repo = SKILLS_REPO) => `agy plugin install https://github.com/${repo}/tree/${ref}`;
 export const AGY_INSTALL = agyInstall('stable');
 // The agents whose plugin install this command runs, by the user config's pluginAgent: each one's name, CLI program, install
-// command, the command that restores a broken install (Claude Code changes nothing at the same version) and tag-pinned update commands, and whether an update replaces the installed folder in place. Antigravity has no update
+// command and tag-pinned update commands, and whether an update replaces the installed folder in place. Antigravity has no update
 // command: installing again replaces its copy.
 export type PluginAgent = 'claude' | 'codex' | 'antigravity';
-export const PLUGIN_AGENTS: Record<PluginAgent, { name: string; program: string; install: string; reinstall: string; update?: (tag: string) => { cmd: string[]; optional?: true }[]; inPlace?: true }> = {
+export const PLUGIN_AGENTS: Record<PluginAgent, { name: string; program: string; install: string; update?: (tag: string) => { cmd: string[]; optional?: true }[]; inPlace?: true }> = {
   claude: {
     name: 'Claude Code', program: 'claude',
     install: `claude plugin marketplace add ${SKILLS_REPO}#v${SKILLS_VERSION_DEFAULT} && claude plugin marketplace add ${SOURCE} && claude plugin install ${PLUGIN}@${MARKETPLACE} --scope user`,
-    reinstall: `claude plugin uninstall ${PLUGIN}@${MARKETPLACE} --scope user && claude plugin install ${PLUGIN}@${MARKETPLACE} --scope user`,
   },
   codex: {
     name: 'Codex', program: 'codex',
     install: `codex plugin marketplace add ${SOURCE.replace('#', '@')} && codex plugin add ${PLUGIN}@${MARKETPLACE} && codex plugin marketplace add ${SKILLS_REPO}@v${SKILLS_VERSION_DEFAULT} && codex plugin add ${SKILLS_BUNDLE}@${SKILLS_MARKETPLACE}`,
-    reinstall: `codex plugin add ${PLUGIN}@${MARKETPLACE}`,
     update: (tag) => [
       { cmd: ['codex', 'plugin', 'marketplace', 'remove', MARKETPLACE], optional: true },
       { cmd: ['codex', 'plugin', 'marketplace', 'add', `${REPO_SOURCE}@${tag}`] },
@@ -43,7 +41,7 @@ export const PLUGIN_AGENTS: Record<PluginAgent, { name: string; program: string;
     ],
   },
   antigravity: {
-    name: 'Antigravity', program: 'agy', install: `${AGY_INSTALL} && ${agySkillsInstall(`v${SKILLS_VERSION_DEFAULT}`)}`, reinstall: AGY_INSTALL,
+    name: 'Antigravity', program: 'agy', install: `${AGY_INSTALL} && ${agySkillsInstall(`v${SKILLS_VERSION_DEFAULT}`)}`,
     update: (tag) => [{ cmd: ['agy', 'plugin', 'install', `https://github.com/${REPO_SOURCE}/tree/${tag}/plugins/antigravity`] }],
     inPlace: true,
   },
@@ -196,6 +194,14 @@ export function agyPlugins(): Doc[] {
 export function agyPlugin(): Doc | undefined {
   return agyPlugins().find((p) => p['name'] === PLUGIN);
 }
+// The first file the install at folder lacks of those its build lists (files.json), undefined for a whole one. A source checkout
+// has no list and lacks none.
+export function missingFile(folder: string): string | undefined {
+  let listed: unknown;
+  try { listed = JSON.parse(readFileSync(join(folder, 'files.json'), 'utf8')); } catch { /* lost or damaged */ }
+  if (!Array.isArray(listed)) return existsSync(join(folder, 'core', 'config.mts')) ? undefined : 'files.json';
+  return listed.map(String).find((file) => !existsSync(join(folder, file)));
+}
 // The plugin's install on agent, read at each call: an update moves it.
 export function installOf(agent: PluginAgent): Install | undefined {
   if (agent === 'claude') return claudeInstall();
@@ -296,10 +302,7 @@ export async function watcherAsync<T = Record<string, unknown>>(...args: string[
 function watcherAnswer<T>(args: string[], out: ReturnType<typeof run>): T {
   // The script did not load: the plugin lacks a file or a package of its own.
   const lacks = /^Error \[ERR_MODULE_NOT_FOUND\]: (.+)$/m.exec(out.stderr)?.[1];
-  if (lacks) {
-    const { name, reinstall } = PLUGIN_AGENTS[pluginAgent()];
-    throw new Error(`the plugin in ${name} is broken: ${lacks}. Install it again: ${reinstall}`);
-  }
+  if (lacks) throw new Error(`the plugin in ${PLUGIN_AGENTS[pluginAgent()].name} is broken: ${lacks}. To repair it: cedarloom update`);
   if (out.status !== 0 && !(out.status === 1 && out.stdout)) throw new Error(out.stderr || `the watcher's ${args[0]} failed`);
   if (out.stderr) console.error(out.stderr);
   if (out.status !== 0) process.exitCode = 1;

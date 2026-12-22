@@ -109,6 +109,9 @@ export async function build({ out = DIST } = {}) {
     copyFileSync(join(root, 'LICENSE'), join(dir, 'LICENSE'));
     writeFileSync(join(dir, 'THIRD_PARTY_LICENSES.md'), thirdParty(vendored));
     writeFileSync(join(dir, 'README.md'), readme(host));
+    // Every file of the bundle: cedarloom update tells an install that lost one by it.
+    const all = readdirSync(dir, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => relative(dir, join(e.parentPath, e.name)).split('\\').join('/'));
+    writeFileSync(join(dir, 'files.json'), `${JSON.stringify(all.sort())}\n`);
     written[host] = filesOf(dir);
     const problems = bundleProblems(dir, host);
     if (problems.length) throw new Error(`${host}:\n${problems.join('\n')}`);
