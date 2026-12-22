@@ -27,6 +27,7 @@ test('each host bundle holds its own manifest, hooks and agents and none of anot
     assert.ok(['LICENSE', 'THIRD_PARTY_LICENSES.md', 'README.md'].every((f) => files.includes(f)), host);
   }
   assert.ok(existsSync(join(out, 'sourcemaps/claude-code/core/config.mjs.map')));
+  assert.ok(existsSync(join(out, 'sourcemaps/claude-code/node_modules/@cedarloom/hosts/src/registry.mjs.map')));
   // Each host's marketplace file names its own bundle, under the plugin's one name.
   const source = (path) => JSON.parse(readFileSync(join(out, path), 'utf8')).plugins.map((p) => [p.name, p.source.path ?? p.source]);
   assert.deepEqual(source('.claude-plugin/marketplace.json'), [['cedarloom', './plugins/claude-code']]);
@@ -42,10 +43,13 @@ test('a bundle with another host\'s hooks or agents, a source file or a path it 
   writeFileSync(join(dir, 'hooks.json'), '{}');
   writeFileSync(join(dir, 'core/extra.mts'), '');
   writeFileSync(join(dir, 'core/reads.mjs'), "import './gone.mjs';\n");
+  rmSync(join(dir, 'node_modules/@cedarloom/hosts/src/claude.mjs'));
   assert.deepEqual(bundleProblems(dir, 'codex').sort(), [
     'core/extra.mts: no bundle holds .mts sources or source maps',
     'core/reads.mjs: names ./gone.mjs, which the bundle lacks',
     'hooks.json: a file of antigravity',
+    'node_modules/@cedarloom/hosts/package.json: names src/claude.mjs, which the bundle lacks',
+    'node_modules/@cedarloom/hosts/src/registry.mjs: names ./claude.mjs, which the bundle lacks',
     'opencode/agents/cedarloom-review.md: a file of opencode',
   ]);
 });

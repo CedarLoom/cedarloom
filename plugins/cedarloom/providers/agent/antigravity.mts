@@ -1,6 +1,7 @@
 // The agent provider of Antigravity (contract.mts): its CLI agy, its worker's command line, its usage-limit end, its usage reader
 // (`agy usage --json` with `agy models`) and its model list (`agy models`, one "<slug>\t<name>" line each).
 import { execFileSync } from 'node:child_process';
+import { antigravity as host } from '@cedarloom/hosts/antigravity';
 import { program } from '../../core/git.mts';
 import { agyInstall } from './installs.mts';
 import type { Account, AgentUsage, Worker, WorkerProvider } from './contract.mts';
@@ -75,8 +76,8 @@ function limitMessage(said: string, at: number, fromText: boolean): { resetsAt: 
 }
 
 export const antigravity = {
-  program: 'agy',
-  token: { key: 'antigravityToken', env: 'GEMINI_API_KEY', experimental: true },
+  program: host.program,
+  token: host.token,
   models: async (file) => {
     const out = execFileSync(file, ['models'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: LIST_MS, killSignal: 'SIGKILL', windowsHide: true });
     return out.split('\n').flatMap((line) => /^(\S+)\t/.exec(line)?.[1] ?? []);

@@ -1,0 +1,40 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+import { AGY_INSTALL, PLUGIN_AGENTS } from '../../../cli/src/plugin.mts';
+import { AGENTS, HOSTS } from '../src/registry.mts';
+
+type Group = { matcher?: string; hooks: { args: string[] }[] };
+const { hooks } = JSON.parse(readFileSync(new URL('../../../plugins/cedarloom/hooks/claude-code.json', import.meta.url), 'utf8')) as { hooks: Record<string, Group[]> };
+
+test('each host names what it runs each Claude Code hook on, or why it lacks it, and names no hook Claude Code does not have', () => {
+  const events = Object.keys(hooks).filter((event) => event !== 'PreToolUse').sort();
+  const tools = (hooks['PreToolUse'] ?? []).flatMap((g) => g.hooks.map((h) => `${h.args[0]?.replace('${CLAUDE_PLUGIN_ROOT}/', '')} ${g.matcher}`)).sort();
+  for (const agent of AGENTS) {
+    const host = HOSTS[agent].hooks;
+    assert.deepEqual(Object.keys(host.events).sort(), events, agent);
+    assert.deepEqual(Object.keys(host.tools).sort(), tools, agent);
+    for (const on of [...Object.values(host.events), ...Object.values(host.tools)]) {
+      if (typeof on === 'object' && !Array.isArray(on)) assert.match(on.lacks, /^\S.* \S/, agent);
+    }
+  }
+});
+
+test('the guard runs on each host\'s shell and file tools, and away on Codex\'s prompt submit', () => {
+  const guard = (matcher: 'Bash|Monitor|PowerShell' | 'Write|Edit|MultiEdit|NotebookEdit') => AGENTS.map((agent) => HOSTS[agent].hooks.tools[`hooks/guard/guard.mts ${matcher}`]);
+  assert.deepEqual(guard('Bash|Monitor|PowerShell'), [true, 'Bash', 'run_command', 'shell']);
+  assert.deepEqual(guard('Write|Edit|MultiEdit|NotebookEdit'), [true, 'apply_patch', ['write_file', 'edit_file'], ['write', 'edit', 'patch']]);
+  assert.equal(HOSTS.codex.hooks.events.UserPromptSubmit, true);
+});
+
+test('a change to the package counts as sensitive, and only the owner merges it', () => {
+  const { sensitivePaths, ownerPaths } = JSON.parse(readFileSync(new URL('../../../cedarloom.json', import.meta.url), 'utf8')) as { sensitivePaths: string[]; ownerPaths: { gatePaths: { block: string[] } } };
+  assert.ok(sensitivePaths.includes('packages/hosts'));
+  assert.ok(ownerPaths.gatePaths.block.includes('packages/hosts'));
+});
+
+// The command cannot import a package yet, so its own install commands are held to these.
+test('the cedarloom command installs the plugin with each host\'s commands', () => {
+  for (const agent of ['claude', 'codex', 'antigravity'] as const) for (const command of HOSTS[agent].install('stable')) assert.ok(PLUGIN_AGENTS[agent].install.split(' && ').includes(command), command);
+  assert.deepEqual(HOSTS.antigravity.install('stable'), [AGY_INSTALL]);
+});

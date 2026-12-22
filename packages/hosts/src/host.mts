@@ -1,0 +1,54 @@
+// What CedarLoom knows of a host, the agent CLI a session or a worker runs on. Each host is one file beside this one, and Host makes
+// each fact required, so a new host cannot leave one out; registry.mts lists them.
+
+// The hooks of the plugin's hooks/claude-code.json: its events, and its PreToolUse hooks as "<script> <matcher>".
+type HookEvent = 'SessionStart' | 'SubagentStart' | 'UserPromptExpansion' | 'UserPromptSubmit';
+type ToolHook =
+  | 'hooks/guard/guard.mts Bash|Monitor|PowerShell'
+  | 'hooks/guard/guard.mts Write|Edit|MultiEdit|NotebookEdit'
+  | 'hooks/ask/ask.mts AskUserQuestion|EnterPlanMode';
+// What the host runs a Claude Code hook on: its event of the same name (true), its tool or tools, or lacks: why it has no counterpart.
+type RunsOn = true | string | string[] | { lacks: string };
+
+export type Host = {
+  // The name people read.
+  name: string;
+  // The CLI's program on PATH.
+  program: string;
+  // The folder of the host's built plugin, plugins/<bundle>.
+  bundle: string;
+  // The plugin's files only this host loads, by path from the plugin folder: a folder ends in /.
+  files: string[];
+  // The one of them that names its hooks: a plugin folder that holds it serves the host.
+  hookFile: string;
+  // The permission modes a worker runs in.
+  modes: string[];
+  // Why a worker takes no such model or effort, as the end of a usage error; null where it does.
+  modelProblem: (model: string) => string | null;
+  effortProblem: (effort: string) => string | null;
+  // The effort of a worker whose start names a model and none; null: the CLI's own default.
+  defaultEffort: string | null;
+  // The user config key under workers of a sandboxed worker's token and the variable the CLI reads it from (experimental: untested
+  // live); null: the host runs in no sandbox but none.
+  token: { key: 'claudeToken' | 'codexToken' | 'antigravityToken'; env: string; experimental?: true } | null;
+  hooks: { events: Record<HookEvent, RunsOn>; tools: Record<ToolHook, RunsOn> };
+  // The host's file of a plugin agent, by path from the plugin folder. tools: Claude Code's tool names as the file names them, a tool
+  // without a counterpart left out; null: the file takes Claude Code's names or none.
+  agents: { file: (agent: string) => string; tools: Record<string, string> | null };
+  // The commands that install the plugin from ref, a generated branch or tag, in order.
+  install: (ref: string) => string[];
+  // The folder the CLI keeps its settings and plugins in.
+  stateFolder: (env: NodeJS.ProcessEnv) => string;
+};
+
+export const REPOSITORY = 'CedarLoom/cedarloom';
+// The plugin's id in a marketplace.
+export const PLUGIN_ID = 'cedarloom@cedarloom';
+
+// Codex, Antigravity and OpenCode run a worker unattended in these permission modes only.
+export const UNATTENDED = ['auto', 'bypassPermissions'];
+// An effort below medium in an Antigravity slug's suffix or an OpenCode variant, and a vendor model name.
+export const LOW = /(?:^|-)(?:minimal|low)$/i;
+export const VENDOR_MODEL = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/;
+export const vendorModelProblem = (model: string, agent: string) => (VENDOR_MODEL.test(model) ? null : `--model must be a model name of letters, digits, ., _, : and - for ${agent}`);
+export const listProblem = (flag: string, value: string, list: string[], agent: string) => (list.includes(value) ? null : `${flag} must be one of ${list.join(', ')} for ${agent}`);

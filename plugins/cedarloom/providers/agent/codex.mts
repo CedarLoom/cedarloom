@@ -11,16 +11,16 @@
 import { spawn } from 'node:child_process';
 import { closeSync, constants, fstatSync, lstatSync, openSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { createHash } from 'node:crypto';
-import { homedir } from 'node:os';
 import { basename, join, relative } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
+import { codex as host } from '@cedarloom/hosts/codex';
+import { PLUGIN_ID as ID } from '@cedarloom/hosts/host';
 import { program } from '../../core/git.mts';
-import { guardProblem } from '../../hooks/guard/probe.mts';
+import { guardProblem } from './guard-probe.mts';
 import type { Account, AgentUsage, Windows, Worker, WorkerProvider } from './contract.mts';
 import { blank, boundedReset, call, converse, env, isObject, json, lastJson, LIST_MS, percent, reading, seconds, text, TEXT_PREFIX, nextClock, unknown } from './usage.mts';
 
-const ID = 'cedarloom@cedarloom';
 // trusted: null where the plugin or its hooks file is not read. fix: what to do, empty when trusted.
 type Trust = { trusted: boolean | null; fix: string };
 
@@ -209,7 +209,7 @@ const CODEX_HOOK_FILES = ['hooks.json', 'hooks', 'config.toml'];
 // Codex runs the call of a hook that cannot start, so a worker whose guard hook, in Codex's own plugin copy, would not run is refused;
 // refuseHooksOff and refuseUntrustedHooks refuse a Codex without the plugin before this runs.
 function refuseGuardDown() {
-  const folder = pluginFolder(process.env['CODEX_HOME'] || join(homedir(), '.codex'));
+  const folder = pluginFolder(host.stateFolder(process.env));
   const problem = folder === undefined ? null : guardProblem(folder, ['--agent', 'codex']);
   if (problem) throw new Error(`a Codex worker would run its calls unguarded, as its guard hook does not run: ${problem}; cedarloom update repairs the install, cedarloom doctor shows it under hooks:codex`);
 }
@@ -354,8 +354,8 @@ function limitMessage(said: string, at: number, anchored: boolean): { resetsAt: 
 }
 
 export const codex = {
-  program: 'codex',
-  token: { key: 'codexToken', env: 'CODEX_API_KEY' },
+  program: host.program,
+  token: host.token,
   models,
   reviewRun: (model, effort) => ['codex', 'exec', '--json', '--sandbox', 'read-only', '--skip-git-repo-check', '-m', model, ...(effort === undefined ? [] : ['-c', `model_reasoning_effort="${effort}"`]), '-'],
   // The text of its last agent_message.
@@ -377,17 +377,17 @@ export const codex = {
   refuseBranchHooks,
   // Throws while Codex would run no CedarLoom hook, even with --dangerously-bypass-hook-trust, or its guard hook would not run.
   refuseHooksOff: () => {
-    const fix = codexHooksOff(process.env['CODEX_HOME'] || join(homedir(), '.codex'));
+    const fix = codexHooksOff(host.stateFolder(process.env));
     if (fix) throw new Error(`a Codex worker would run without the CedarLoom hooks, the guard among them: ${fix}`);
     refuseGuardDown();
   },
   // Throws while Codex would skip a CedarLoom hook, or its guard hook would not run.
   refuseUntrustedHooks: () => {
-    const { trusted, fix } = codexHooks(process.env['CODEX_HOME'] || join(homedir(), '.codex'));
+    const { trusted, fix } = codexHooks(host.stateFolder(process.env));
     if (trusted !== true) throw new Error(`a Codex worker would run without the CedarLoom hooks, the guard among them: ${fix}`);
     refuseGuardDown();
   },
 } satisfies WorkerProvider;
 
 const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } };
-if (isMain()) console.log(JSON.stringify(codexHooks(process.env['CODEX_HOME'] || join(homedir(), '.codex'))));
+if (isMain()) console.log(JSON.stringify(codexHooks(host.stateFolder(process.env))));
