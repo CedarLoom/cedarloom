@@ -18,7 +18,7 @@ This folder is outside `skills/` and `agents/`, so the token budget does not cou
 
 - One suite per skill or agent, tagged `skill-<name>` or `agent-<name>`, and the suite `rules`, tagged `rules`. Case names are `skill-<name>-<case>`, `agent-<name>-<case>` or `rules-<case>`.
 - Each case cites the public issue or pull request it comes from in its `description`. A constructed case, for a rule no public task shows, says so in its `description` and names the rule's file and line instead.
-- A trigger case is named `trigger-<skill>-<case>` and tagged `trigger-<skill>` and its split, `split:dev` or `split:heldout`, by the bench's rule (`splitOf` in `packages/bench/src/bench.mts`: one name in three is held out). Its prompt is the request alone; its one grader checks that the session loads `cedarloom:<skill>` (`min: 1`) or, for a near miss, never does (`min: 0`, `max: 0`).
+- A trigger case is named `trigger-<skill>-<case>` and tagged `trigger-<skill>` and its split, `split:dev` or `split:heldout`, by the bench's rule (`splitOf` in `packages/bench/src/suite.mts`: one name in three is held out). Its prompt is the request alone; its one grader checks that the session loads `cedarloom:<skill>` (`min: 1`) or, for a near miss, never does (`min: 0`, `max: 0`).
 - A case that only checks classification ends its prompt with a stop line ("write the lines ..., then stop"), so it costs a few turns.
 
 ### Tools
@@ -92,7 +92,7 @@ claude plugin eval plugins/cedarloom --tag split:heldout --case 'trigger-workflo
 
 - `--ablation none` makes the `tool_used: Skill` grader count: by default a run adds a no-plugin arm and reports that grader only as whether the plugin fired.
 - A trigger case needs no scaffold and no gated tool; it stops within 3 turns.
-- A new case takes its split tag from its name: `node --input-type=module -e "import { splitOf } from './packages/bench/src/bench.mts'; console.log(splitOf('trigger-<skill>-<case>'))"`.
+- A new case takes its split tag from its name: `node --input-type=module -e "import { splitOf } from './packages/bench/src/suite.mts'; console.log(splitOf('trigger-<skill>-<case>'))"`.
 
 ## Cost
 

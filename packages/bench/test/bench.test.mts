@@ -7,7 +7,10 @@ import { test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { resolveConfig } from '@cedarloom/config/config';
 import { withLockAsync } from '@cedarloom/shared/lock';
-import { cellOf, clean, compared, estimateOf, promote, findingsLeft, harness, keptLines, matrix, ofRisk, withPicks, readsAnswer, rescore, riskOf, runSuite, splitOf } from '../src/bench.mts';
+import { clean, findingsLeft, readsAnswer, rescore } from '../src/grade.mts';
+import { cellOf, estimateOf, keptLines, matrix, promote } from '../src/report.mts';
+import { harness, runSuite } from '../src/run.mts';
+import { compared, ofRisk, riskOf, splitOf, withPicks } from '../src/suite.mts';
 import { ofSplit, suiteOf } from '@cedarloom/watcher/bench-suite';
 import { changes, currentModel, labelOf, report, reportByRisk, withinMargin } from '@cedarloom/watcher/bench-lines';
 
