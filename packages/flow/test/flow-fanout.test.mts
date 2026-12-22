@@ -6,13 +6,7 @@ import test from 'node:test';
 import { FlowValidationError } from '@cedarloom/config/flow';
 import { executeFlow, WorkerLimiter } from '../src/flow-exec.mts';
 
-function deferred() {
-  let resolve;
-  const promise = new Promise((r) => {
-    resolve = r;
-  });
-  return { promise, resolve };
-}
+const deferred = () => Promise.withResolvers<void>();
 
 function multiVendorReviewTemplate() {
   return {
@@ -95,8 +89,8 @@ test('flow-fanout: runs each agent/model target in its own isolated workspace an
   const root = mkdtempSync(join(tmpdir(), 'cedarloom-fanout-test-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
 
-  const seenWorkspaces = [];
-  const mergedFindings = [];
+  const seenWorkspaces: string[] = [];
+  const mergedFindings: string[] = [];
   const allThreeIn = deferred();
   const markers = ['marker-claude-opus', 'marker-codex-astra', 'marker-antigravity-neon'];
 
@@ -109,7 +103,7 @@ test('flow-fanout: runs each agent/model target in its own isolated workspace an
     },
     async runFanOutTarget({ target, index, workspace }) {
       seenWorkspaces.push(workspace);
-      writeFileSync(join(workspace, 'marker.txt'), markers[index]);
+      writeFileSync(join(workspace, 'marker.txt'), markers[index]!);
       if (seenWorkspaces.length === 3) allThreeIn.resolve();
       await allThreeIn.promise;
       return {
@@ -133,7 +127,7 @@ test('flow-fanout: runs each agent/model target in its own isolated workspace an
         results.map((r) => readFileSync(join(r.workspace, 'marker.txt'), 'utf8')),
         ['marker-claude-opus', 'marker-codex-astra', 'marker-antigravity-neon'],
       );
-      for (const r of results) mergedFindings.push(...r.output.findings);
+      for (const r of results) mergedFindings.push(...(r.output as { findings: string[] }).findings);
       return { outcome: mergedFindings.length > 0 ? 'findings' : 'ok', output: { combined: mergedFindings } };
     },
   });
@@ -183,14 +177,14 @@ test('flow-fanout: pick merge requires a valid successful selectedIndex and reje
     async runMerge({ strategy, results }) {
       assert.equal(strategy, 'pick');
       assert.equal(results.length, 2);
-      assert.equal(readFileSync(join(results[1].workspace, 'patch.txt'), 'utf8'), 'patch-from-antigravity');
-      return { outcome: 'ok', selectedIndex: 1, output: { winner: results[1].agent, model: results[1].model } };
+      assert.equal(readFileSync(join(results[1]!.workspace, 'patch.txt'), 'utf8'), 'patch-from-antigravity');
+      return { outcome: 'ok', selectedIndex: 1, output: { winner: results[1]!.agent, model: results[1]!.model } };
     },
   });
 
   assert.equal(result.terminalOutcome, 'done');
   assert.deepEqual(result.outputs.get('pick-winner'), { winner: 'antigravity', model: 'gemini-4-neon-high' });
-  assert.equal(result.trace.find((tr) => tr.stepId === 'pick-winner').selectedIndex, 1);
+  assert.equal(result.trace.find((tr) => tr.stepId === 'pick-winner')?.selectedIndex, 1);
   assert.equal(limiter.peakActive, 2);
 
   // Missing selectedIndex on successful pick fails closed.
@@ -245,8 +239,8 @@ test('flow-fanout: pick merge requires a valid successful selectedIndex and reje
   );
 
   // pick.retry transitions to fallback cleanly without requiring a selectedIndex.
-  const retryPick = fanOutPickBuildTemplate();
-  retryPick.steps[1] = { ...retryPick.steps[1], transitions: { ok: 'review', retry: 'failed', fail: 'failed' } };
+  const picks = fanOutPickBuildTemplate();
+  const retryPick = { ...picks, steps: picks.steps.map((s, i) => (i === 1 ? { ...s, transitions: { ok: 'review', retry: 'failed', fail: 'failed' } } : s)) };
   const retryRes = await executeFlow(retryPick, {
     workspaceRoot: root,
     async runStep() {
@@ -286,10 +280,10 @@ test('flow-fanout: handles partial/total/negative outcomes, fails closed on vali
     },
     async runMerge({ results }) {
       assert.equal(results.length, 3);
-      assert.equal(results[0].status, 'ok');
-      assert.equal(results[1].status, 'fail');
-      assert.equal(results[1].error, 'codex usage limit');
-      assert.equal(results[2].status, 'ok');
+      assert.equal(results[0]?.status, 'ok');
+      assert.equal(results[1]?.status, 'fail');
+      assert.equal(results[1]?.error, 'codex usage limit');
+      assert.equal(results[2]?.status, 'ok');
       return { outcome: 'ok', output: 'merged-2-of-3' };
     },
   });
@@ -297,7 +291,7 @@ test('flow-fanout: handles partial/total/negative outcomes, fails closed on vali
   assert.equal(limiter.peakActive, 2);
 
   // All targets returning negative outcomes (rejected / escalated / retry) produce aggregate fail without invoking merge.
-  for (const negOutcome of ['rejected', 'escalated', 'retry']) {
+  for (const negOutcome of ['rejected', 'escalated', 'retry'] as const) {
     let mergeCalled = false;
     const negRes = await executeFlow(multiVendorReviewTemplate(), {
       workspaceRoot: root,
@@ -325,7 +319,7 @@ test('flow-fanout: handles partial/total/negative outcomes, fails closed on vali
         return { outcome: 'ok' };
       },
       async runFanOutTarget({ index }) {
-        return { outcome: index === 0 ? 'NOT_VALID' : 'ok' };
+        return { outcome: index === 0 ? ('NOT_VALID' as never) : 'ok' };
       },
       async runMerge() {
         return { outcome: 'ok' };
@@ -339,7 +333,7 @@ test('flow-fanout: handles partial/total/negative outcomes, fails closed on vali
   const symWs = join(root, 'ws-sym');
   mkdirSync(realWs, { recursive: true });
   symlinkSync(realWs, symWs);
-  const cleaned = [];
+  const cleaned: string[] = [];
   await assert.rejects(
     () => executeFlow(fanOutPickBuildTemplate(), {
       createWorkspace: (_step, _target, index) => (index === 0 ? realWs : symWs),
@@ -402,7 +396,7 @@ test('flow-fanout: handles partial/total/negative outcomes, fails closed on vali
     const lowerWs = join(root, 'case-ws');
     const upperWs = join(root, 'CASE-WS');
     mkdirSync(lowerWs, { recursive: true });
-    const caseCleaned = [];
+    const caseCleaned: string[] = [];
     await assert.rejects(
       () => executeFlow(fanOutPickBuildTemplate(), {
         createWorkspace: (_step, _target, index) => (index === 0 ? lowerWs : upperWs),
@@ -422,8 +416,8 @@ test('flow-fanout: handles partial/total/negative outcomes, fails closed on vali
     assert.deepEqual(caseCleaned, [lowerWs]);
   }
   // A composed and a decomposed accent, and an s and a long s.
-  if (process.platform === 'darwin') for (const [ws, aliasWs] of [['caf\u00e9', 'cafe\u0301'], ['tasks', 'ta\u017Fks']].map((names) => names.map((name) => join(root, name)))) {
-    const uniCleaned = [];
+  if (process.platform === 'darwin') for (const [ws, aliasWs] of ([['caf\u00e9', 'cafe\u0301'], ['tasks', 'ta\u017Fks']] as const).map(([a, b]) => [join(root, a), join(root, b)] as const)) {
+    const uniCleaned: string[] = [];
     await assert.rejects(
       () => executeFlow(fanOutPickBuildTemplate(), {
         createWorkspace: (_step, _target, index) => (index === 0 ? ws : aliasWs),

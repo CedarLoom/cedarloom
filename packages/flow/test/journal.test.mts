@@ -17,7 +17,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import test from 'node:test';
+import test, { type TestContext } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import {
   acquireClaim,
@@ -27,6 +27,8 @@ import {
   effectiveClaimKeys,
   foldRunToIndexes,
   isValidIsoTimestamp,
+  type JournalEvent,
+  type JournalEventPayload,
   journalPath,
   listRuns,
   MAX_ARTIFACT_BYTES,
@@ -47,7 +49,7 @@ const SHA_A = 'a'.repeat(40);
 const SHA_B = 'b'.repeat(40);
 const SHA_C = 'c'.repeat(40);
 
-function makeEnv(t) {
+function makeEnv(t: TestContext) {
   const root = mkdtempSync(join(tmpdir(), 'cedarloom-journal-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const state = join(root, 'state');
@@ -87,7 +89,7 @@ test('journal: appends schema-checked events with monotonic seq, rejects invalid
   }, { env, at: '2026-12-16T10:00:00.000Z' });
   assert.equal(e1.seq, 1);
   // Persisted taskKeys, an outside tracker key's too, are normalized lowercase and deduplicated on disk.
-  const persistedFirst = JSON.parse(readFileSync(journalPath(runId, env), 'utf8').trim().split('\n')[0]);
+  const persistedFirst = JSON.parse(readFileSync(journalPath(runId, env), 'utf8').trim().split('\n')[0]!) as { taskKeys: string[] };
   assert.deepEqual(persistedFirst.taskKeys, ['acme/app#42', 'acme/app#99', 'proj#42']);
 
   // Malformed nested taskEvent (e.g. ci: [null], reviews: [null]) is rejected.
@@ -153,7 +155,7 @@ test('journal: appends schema-checked events with monotonic seq, rejects invalid
 
 test('journal trigger fields: run.started records and reduces trigger, dedupKey, parentRunId and chainDepth, refusing a chainDepth above 3', (t) => {
   const { env } = makeEnv(t);
-  const start = { event: 'run.started', repo: 'acme/app', template: 'builtin/build', risk: 'routine' };
+  const start = { event: 'run.started', repo: 'acme/app', template: 'builtin/build', risk: 'routine' } as const;
   appendEvent('plain', start, { env });
   const plain = reduceRun('plain', readJournal('plain', { env }).events);
   assert.deepEqual([plain.trigger, plain.dedupKey, plain.parentRunId, plain.chainDepth], [null, null, null, 0]);
@@ -163,6 +165,7 @@ test('journal trigger fields: run.started records and reduces trigger, dedupKey,
   appendEvent('first', { ...start, trigger: 'build', dedupKey: 'acme/app#7@2026-12-18T00:00:00Z', chainDepth: 0 }, { env });
   assert.equal(reduceRun('first', readJournal('first', { env }).events).chainDepth, 0);
   for (const [extra, why] of [
+    // Each breaks a rule, so none has the event's type.
     [{ parentRunId: 'plain', chainDepth: 4 }, /chainDepth must be an integer from 0 to 3/],
     [{ chainDepth: -1 }, /chainDepth/],
     [{ parentRunId: 'plain', chainDepth: 1.5 }, /chainDepth/],
@@ -177,7 +180,7 @@ test('journal trigger fields: run.started records and reduces trigger, dedupKey,
     [{ trigger: 'build', dedupKey: 'a key' }, /dedupKey must be/],
     [{ trigger: 'build', dedupKey: 'k'.repeat(257) }, /dedupKey must be/],
     [{ parentRunId: 'refused', chainDepth: 1 }, /names the run itself/],
-  ]) {
+  ] as [object, RegExp][]) {
     assert.throws(() => appendEvent('refused', { ...start, ...extra }, { env }), why, JSON.stringify(extra));
   }
   assert.equal(readJournal('refused', { env }).events.length, 0);
@@ -186,7 +189,7 @@ test('journal trigger fields: run.started records and reduces trigger, dedupKey,
 test('journal flow resume fields: step.ended records its transition, run.started its planHash, and run.escalated the template and planHash it goes on with', (t) => {
   const { env } = makeEnv(t);
   const hash = 'a'.repeat(64), next = 'b'.repeat(64);
-  const start = { event: 'run.started', repo: 'acme/app', template: 'builtin/build', risk: 'routine' };
+  const start = { event: 'run.started', repo: 'acme/app', template: 'builtin/build', risk: 'routine' } as const;
   appendEvent('resumed', { ...start, planHash: hash }, { env });
   appendEvent('resumed', { event: 'step.started', step: 'review', kind: 'skill' }, { env });
   appendEvent('resumed', { event: 'step.ended', step: 'review', outcome: 'ok', transition: 'findings' }, { env });
@@ -202,7 +205,7 @@ test('journal flow resume fields: step.ended records its transition, run.started
   appendEvent('plain', start, { env });
   assert.equal(reduceRun('plain', readJournal('plain', { env }).events).planHash, null);
 
-  for (const [extra, why] of [[{ planHash: 'A'.repeat(64) }, /planHash must be 64/], [{ planHash: 'a'.repeat(63) }, /planHash must be 64/], [{ planHash: 7 }, /planHash must be 64/]]) {
+  for (const [extra, why] of [[{ planHash: 'A'.repeat(64) }, /planHash must be 64/], [{ planHash: 'a'.repeat(63) }, /planHash must be 64/], [{ planHash: 7 }, /planHash must be 64/]] as [object, RegExp][]) {
     assert.throws(() => appendEvent('refused', { ...start, ...extra }, { env }), why, JSON.stringify(extra));
   }
   appendEvent('steps', start, { env });
@@ -211,13 +214,13 @@ test('journal flow resume fields: step.ended records its transition, run.started
     [{ outcome: 'ok', transition: 1 }, /transition is invalid/],
     [{ outcome: 'stopped', transition: 'ok' }, /goes only with the outcome ok or failed/],
     [{ outcome: 'skipped', transition: 'ok' }, /goes only with the outcome ok or failed/],
-  ]) {
+  ] as [object, RegExp][]) {
     appendEvent('steps', { event: 'step.started', step: 'build', kind: 'skill' }, { env });
-    assert.throws(() => appendEvent('steps', { event: 'step.ended', step: 'build', ...ended }, { env }), why, JSON.stringify(ended));
+    assert.throws(() => appendEvent('steps', { event: 'step.ended', step: 'build', ...ended } as JournalEventPayload, { env }), why, JSON.stringify(ended));
     appendEvent('steps', { event: 'step.ended', step: 'build', outcome: 'stopped' }, { env });
   }
-  const escalated = { event: 'run.escalated', fromRisk: 'routine', toRisk: 'critical', reason: 'auth' };
-  for (const [extra, why] of [[{ template: 'builtin/build' }, /template goes with its planHash/], [{ template: '', planHash: next }, /template must be non-empty/], [{ planHash: 'x' }, /planHash must be 64/]]) {
+  const escalated = { event: 'run.escalated', fromRisk: 'routine', toRisk: 'critical', reason: 'auth' } as const;
+  for (const [extra, why] of [[{ template: 'builtin/build' }, /template goes with its planHash/], [{ template: '', planHash: next }, /template must be non-empty/], [{ planHash: 'x' }, /planHash must be 64/]] as [object, RegExp][]) {
     assert.throws(() => appendEvent('plain', { ...escalated, ...extra }, { env }), why, JSON.stringify(extra));
   }
   assert.equal(readJournal('refused', { env }).events.length, 0);
@@ -286,7 +289,7 @@ test('journal: recovers UTF-8 truncated tails, heals missing newline on valid ta
   assert.throws(() => readJournal(badSeqTail, { env }));
 
   // Direct replay-tampering checks via reduceRun() and readJournal() (wrong seq, headSha mismatch, stale claim generation, downgrade, post-end).
-  const baseStart = { seq: 1, at: '2026-12-16T10:00:00.000Z', event: 'run.started', repo: 'acme/app', template: 'builtin/build', risk: 'elevated' };
+  const baseStart: JournalEvent = { seq: 1, at: '2026-12-16T10:00:00.000Z', event: 'run.started', repo: 'acme/app', template: 'builtin/build', risk: 'elevated' };
   assert.throws(() => reduceRun('r', [baseStart, { seq: 3, at: '2026-12-16T10:01:00.000Z', event: 'step.started', step: 's', kind: 'skill' }]));
   assert.throws(() => reduceRun('r', [
     baseStart,
@@ -358,7 +361,7 @@ test('journal: pure reduceRun enforces all 19 ADR 0013 event types, generation f
   // Gate opened bound to SHA_A: wrong headSha or authenticated !== true is refused.
   appendEvent(runId, { event: 'gate.opened', gateId: 'merge-gate', kind: 'owner-merge', headSha: SHA_A, summary: 'Ready for merge' }, { env, at: '2026-12-16T10:03:00.000Z' });
   assert.throws(() => appendEvent(runId, { event: 'gate.resolved', gateId: 'merge-gate', decision: 'approved', actor: 'owner', authenticated: true, headSha: SHA_C }, { env }));
-  assert.throws(() => appendEvent(runId, { event: 'gate.resolved', gateId: 'merge-gate', decision: 'approved', actor: 'owner', authenticated: false, headSha: SHA_A }, { env }));
+  assert.throws(() => appendEvent(runId, { event: 'gate.resolved', gateId: 'merge-gate', decision: 'approved', actor: 'owner', authenticated: false as never, headSha: SHA_A }, { env }));
   appendEvent(runId, { event: 'gate.resolved', gateId: 'merge-gate', decision: 'approved', actor: 'owner', authenticated: true, headSha: SHA_A, reason: 'lgtm' }, { env, at: '2026-12-16T10:04:00.000Z' });
 
   // Questions.
@@ -417,7 +420,7 @@ test('journal: pure reduceRun enforces all 19 ADR 0013 event types, generation f
   appendEvent(runId, { event: 'run.ended', outcome: 'merged' }, { env, at: '2026-12-16T10:10:00.000Z' });
 
   const { events } = readJournal(runId, { env });
-  const deepFreeze = (obj) => {
+  const deepFreeze = <T,>(obj: T): T => {
     if (obj && typeof obj === 'object') {
       Object.freeze(obj);
       for (const v of Object.values(obj)) deepFreeze(v);
@@ -432,16 +435,16 @@ test('journal: pure reduceRun enforces all 19 ADR 0013 event types, generation f
   assert.equal(s1.risk, 'critical');
   assert.equal(s1.escalations.length, 1);
   assert.equal(s1.steps.length, 1);
-  assert.equal(s1.steps[0].status, 'ok');
+  assert.equal(s1.steps[0]?.status, 'ok');
   assert.equal(s1.artifacts.length, 1);
   assert.equal(s1.verdicts.length, 1);
-  assert.equal(s1.verdicts[0].treeSha, SHA_A);
-  assert.equal(s1.gates['merge-gate'].status, 'resolved');
-  assert.equal(s1.gates['merge-gate'].authenticated, true);
-  assert.equal(s1.questions['q-1'].status, 'answered');
+  assert.equal(s1.verdicts[0]?.treeSha, SHA_A);
+  assert.equal(s1.gates['merge-gate']?.status, 'resolved');
+  assert.equal(s1.gates['merge-gate']?.authenticated, true);
+  assert.equal(s1.questions['q-1']?.status, 'answered');
   assert.equal(s1.claim.active, false);
   assert.equal(s1.claim.generation, 2);
-  assert.equal(s1.proposals[fp].status, 'filed');
+  assert.equal(s1.proposals[fp]?.status, 'filed');
   assert.equal(s1.scores.length, 1);
 });
 
@@ -481,7 +484,7 @@ test('journal: recordArtifact enforces O_NOFOLLOW, regular-file check, 5 MiB cap
 
   // Valid regular file copied atomically as 0o400.
   // An id follows a run id's pattern, as the app's artifact query does: none starts with '.', '_' or '-'.
-  for (const id of ['.a', '_a', '-a']) assert.throws(() => recordArtifact(runId, { sourcePath: regular, name: 'note.txt', kind: 'log', id }, { env }), undefined, id);
+  for (const id of ['.a', '_a', '-a']) assert.throws(() => recordArtifact(runId, { sourcePath: regular, name: 'note.txt', kind: 'log', id }, { env }), Error, id);
   const res1 = recordArtifact(runId, { sourcePath: regular, name: 'note.txt', kind: 'log', id: 'a1' }, { env });
   const expectedSha = createHash('sha256').update('immutable payload\n').digest('hex');
   assert.equal(res1.event.sha256, expectedSha);
@@ -716,8 +719,8 @@ test('journal: foldRunToIndexes idempotently folds tasks.jsonl, scores.jsonl (in
   const tasksFile = join(state, 'cedarloom', 'watcher', 'tasks.jsonl');
   const foldedTasks = foldTasks(readTasks(tasksFile));
   assert.equal(foldedTasks.length, 1);
-  assert.equal(foldedTasks[0].repo, 'acme/app');
-  assert.equal(foldedTasks[0].jobs[0].job, 'job-5');
+  assert.equal(foldedTasks[0]?.repo, 'acme/app');
+  assert.equal(foldedTasks[0]?.jobs[0]?.job, 'job-5');
 
   const scoresFile = join(state, 'cedarloom', 'scores.jsonl');
   const scoreRows = readFileSync(scoresFile, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l));
@@ -730,15 +733,15 @@ test('journal: foldRunToIndexes idempotently folds tasks.jsonl, scores.jsonl (in
   assert.equal(proposalEvents.length, 11);
   const foldedAll = foldProposalEvents(proposalEvents).proposals;
   const byId = Object.fromEntries(foldedAll.map((p) => [p.id, p]));
-  assert.equal(byId[idKeep].status, 'open');
-  assert.equal(byId[idReopen].status, 'open');
-  assert.equal(byId[idReopen].dismissedAt, undefined);
-  assert.equal(byId[idLink].status, 'open');
-  assert.equal(byId[idLink].issue, 120);
-  assert.equal(byId[idLink].url, 'https://github.com/acme/app/issues/120');
-  assert.equal(byId[idFiled].status, 'filed');
-  assert.equal(byId[idFiled].issue, 121);
-  assert.equal(byId[idDismiss].status, 'dismissed');
+  assert.equal(byId[idKeep]?.status, 'open');
+  assert.equal(byId[idReopen]?.status, 'open');
+  assert.equal(byId[idReopen]?.dismissedAt, undefined);
+  assert.equal(byId[idLink]?.status, 'open');
+  assert.equal(byId[idLink]?.issue, 120);
+  assert.equal(byId[idLink]?.url, 'https://github.com/acme/app/issues/120');
+  assert.equal(byId[idFiled]?.status, 'filed');
+  assert.equal(byId[idFiled]?.issue, 121);
+  assert.equal(byId[idDismiss]?.status, 'dismissed');
   assert.deepEqual(listProposals({ status: 'open', file: proposalsFile }).map((p) => p.id).sort(), [idKeep, idLink, idReopen].sort());
   assert.deepEqual(listProposals({ status: 'filed', file: proposalsFile }).map((p) => p.id), [idFiled]);
   assert.deepEqual(listProposals({ status: 'dismissed', file: proposalsFile }).map((p) => p.id), [idDismiss]);
@@ -760,7 +763,7 @@ test('journal: foldRunToIndexes idempotently folds tasks.jsonl, scores.jsonl (in
   });
   assert.equal(retry.added.length, 0);
   assert.equal(retry.skipped.length, 1);
-  assert.equal(retry.skipped[0].fingerprint, fpDismiss);
+  assert.equal(retry.skipped[0]?.fingerprint, fpDismiss);
 });
 
 test('journal: activeClaims and effectiveClaimKeys handle non-task claims and unreadable journals fail closed', (t) => {
@@ -779,7 +782,7 @@ test('journal: activeClaims and effectiveClaimKeys handle non-task claims and un
   acquireClaim('tz-older', { holder: 'owner', taskKeys: ['acme/app#20'] }, { env, at: '2026-12-16T11:00:00+02:00' });
   acquireClaim('tz-newer', { holder: 'owner', taskKeys: ['acme/app#20'] }, { env, at: '2026-12-16T10:00:00Z' });
   const tzSnap = activeClaims({ env });
-  assert.equal(tzSnap.claims['acme/app#20'].runId, 'tz-newer');
+  assert.equal(tzSnap.claims['acme/app#20']?.runId, 'tz-newer');
 
   // Corrupt another run directory -> unreadable is non-empty so callers fail closed while preserving readable claims.
   const badDir = runDir('corrupt-run', env);
@@ -787,8 +790,8 @@ test('journal: activeClaims and effectiveClaimKeys handle non-task claims and un
   writeFileSync(journalPath('corrupt-run', env), '{"seq":1,"event":"bad"}\n');
   const failed = activeClaims({ env });
   assert.equal(failed.unreadable.length, 1);
-  assert.equal(failed.unreadable[0].runId, 'corrupt-run');
-  assert.equal(failed.claims['acme/app#10'].runId, 'task-run');
+  assert.equal(failed.unreadable[0]?.runId, 'corrupt-run');
+  assert.equal(failed.claims['acme/app#10']?.runId, 'task-run');
 });
 
 test('journal: withLock enforces mutual exclusion under cross-process lock contention', async (t) => {
@@ -808,10 +811,10 @@ test('journal: withLock enforces mutual exclusion under cross-process lock conte
   ], { env, stdio: ['ignore', 'pipe', 'pipe'] });
   t.after(() => { try { holder.kill('SIGKILL'); } catch { /* exited */ } });
 
-  const holderDone = new Promise((resolve, reject) => {
+  const holderDone = new Promise<void>((resolve, reject) => {
     holder.on('exit', (code) => (code === 0 ? resolve() : reject(new Error(`holder exit ${code}`))));
   });
-  await new Promise((resolve, reject) => {
+  await new Promise<void>((resolve, reject) => {
     let out = '';
     holder.stdout.on('data', (chunk) => {
       out += chunk.toString('utf8');
@@ -827,7 +830,7 @@ test('journal: withLock enforces mutual exclusion under cross-process lock conte
   // 2. Concurrent child processes appending to the same journal produce strictly monotonic 1..N seq with zero lost events.
   const workers = 4;
   const perWorker = 3;
-  const procs = Array.from({ length: workers }, (_, w) => new Promise((resolve, reject) => {
+  const procs = Array.from({ length: workers }, (_, w) => new Promise<void>((resolve, reject) => {
     const child = spawn(process.execPath, [
       '-e',
       `import { appendEvent } from ${JSON.stringify(JOURNAL_URL)};
@@ -859,8 +862,8 @@ test('journal: withLock enforces mutual exclusion under cross-process lock conte
 
 test('journal: stale generation step: a step.started fenced on the claim generation a poll read is refused once a take moved it', (t) => {
   const { env } = makeEnv(t);
-  const fence = (generation) => ({ keys: ['o/r#7'], generation, only: (id) => id.endsWith('.take'), unreadable: [] });
-  const step = (name, generation) => appendEvent('job', { event: 'step.started', step: name, kind: 'skill' }, { env, fence: fence(generation) });
+  const fence = (generation: number) => ({ keys: ['o/r#7'], generation, only: (id: string) => id.endsWith('.take'), unreadable: [] });
+  const step = (name: string, generation: number) => appendEvent('job', { event: 'step.started', step: name, kind: 'skill' }, { env, fence: fence(generation) });
   appendEvent('job', { event: 'run.started', repo: 'o/r', template: 'builtin/build', risk: 'routine', pr: 7, taskKeys: ['o/r#7'] }, { env });
   // The poll read no take of o/r#7 (generation 0); a take lands before the step starts.
   acquireClaim('other.take', { holder: 'owner', taskKeys: ['o/r#7'], repo: 'o/r' }, { env });
@@ -880,9 +883,11 @@ test('journal: stale generation step: a step.started fenced on the claim generat
 test('journal: proposal recurrence: a fingerprint dismissed as fixed or wrong opens again with recurrenceOf, one dismissed as wontfix or with no type stays dismissed', (t) => {
   const { root, env } = makeEnv(t);
   const file = join(root, 'proposals.jsonl');
-  const item = (key) => ({ key, title: `Fix ${key}`, why: 'w', impact: 'i', evidence: 'e', removal: false, body: 'b' });
-  const record = (keys, at) => recordProposals({ origin: 'kaizen', repo: 'acme/app', items: keys.map(item), now: new Date(at), file });
-  const ids = Object.fromEntries(record(['fixed', 'wrong', 'wontfix', 'untyped'], '2026-12-16T09:00:00Z').added.map((a) => [a.title.slice(4), a.id]));
+  const item = (key: string) => ({ key, title: `Fix ${key}`, why: 'w', impact: 'i', evidence: 'e', removal: false, body: 'b' });
+  const record = (keys: string[], at: string) => recordProposals({ origin: 'kaizen', repo: 'acme/app', items: keys.map(item), now: new Date(at), file });
+  const first = record(['fixed', 'wrong', 'wontfix', 'untyped'], '2026-12-16T09:00:00Z').added;
+  const idOf = (key: string) => first.find((a) => a.title === `Fix ${key}`)!.id;
+  const ids = { fixed: idOf('fixed'), wrong: idOf('wrong'), wontfix: idOf('wontfix'), untyped: idOf('untyped') };
   dismissProposal({ id: ids.fixed, type: 'fixed', file });
   dismissProposal({ id: ids.wrong, type: 'wrong', file });
   dismissProposal({ id: ids.wontfix, type: 'wontfix', file });
@@ -896,22 +901,23 @@ test('journal: proposal recurrence: a fingerprint dismissed as fixed or wrong op
   assert.deepEqual(open.map((p) => [p.title, p.recurrenceOf]), [['Fix fixed', ids.fixed], ['Fix wrong', ids.wrong]]);
   assert.ok(open.every((p) => !Object.values(ids).includes(p.id)), 'a recurrence takes an id of its own');
   // The dismissed proposals stay listed beside their recurrences.
-  assert.deepEqual(listProposals({ status: 'dismissed', file }).map((p) => [p.id, p.dismissType]).sort(), [[ids.fixed, 'fixed'], [ids.untyped, 'wontfix'], [ids.wontfix, 'wontfix'], [ids.wrong, 'wrong']].sort());
+  const byId = (a: { id: string }, b: { id: string }) => (a.id < b.id ? -1 : 1);
+  assert.deepEqual(listProposals({ status: 'dismissed', file }).map((p) => ({ id: p.id, type: p.dismissType })).sort(byId), [{ id: ids.fixed, type: 'fixed' }, { id: ids.untyped, type: 'wontfix' }, { id: ids.wontfix, type: 'wontfix' }, { id: ids.wrong, type: 'wrong' }].sort(byId));
   // Proposed a third time while the recurrence is open: no second proposal.
   assert.deepEqual(record(['fixed'], '2026-12-18T09:00:00Z').added, []);
 
   // The run journal folds the same way.
   const fp = fingerprintOf('kaizen', 'acme/app', 'journal');
   const id = proposalIdOf(fp);
-  const created = { event: 'proposal.created', id, fingerprint: fp, origin: 'kaizen', repo: 'acme/app', key: 'journal', title: 't', why: 'w', impact: 'i', evidence: 'e', removal: false, body: 'b' };
+  const created: JournalEventPayload = { event: 'proposal.created', id, fingerprint: fp, origin: 'kaizen', repo: 'acme/app', key: 'journal', title: 't', why: 'w', impact: 'i', evidence: 'e', removal: false, body: 'b' };
   appendEvent('run-recur', { event: 'run.started', repo: 'acme/app', template: 'builtin/build', risk: 'routine' }, { env, at: '2026-12-16T10:00:00.000Z' });
   appendEvent('run-recur', created, { env, at: '2026-12-16T10:01:00.000Z' });
   appendEvent('run-recur', { event: 'proposal.dismissed', id, fingerprint: fp }, { env, at: '2026-12-16T10:02:00.000Z' });
   appendEvent('run-recur', { ...created, id: 'aaaaaaaaaaaa', recurrenceOf: id }, { env, at: '2026-12-16T10:03:00.000Z' });
-  assert.equal(reduceRun('run-recur', readJournal('run-recur', { env }).events).proposals[fp].status, 'dismissed');
+  assert.equal(reduceRun('run-recur', readJournal('run-recur', { env }).events).proposals[fp]?.status, 'dismissed');
   appendEvent('run-recur', { event: 'proposal.undismissed', id, fingerprint: fp }, { env, at: '2026-12-16T10:04:00.000Z' });
   appendEvent('run-recur', { event: 'proposal.dismissed', id, fingerprint: fp, type: 'wrong' }, { env, at: '2026-12-16T10:05:00.000Z' });
   appendEvent('run-recur', { ...created, id: 'bbbbbbbbbbbb', recurrenceOf: id }, { env, at: '2026-12-16T10:06:00.000Z' });
   const recurred = reduceRun('run-recur', readJournal('run-recur', { env }).events).proposals[fp];
-  assert.deepEqual([recurred.id, recurred.status, recurred.recurrenceOf], ['bbbbbbbbbbbb', 'open', id]);
+  assert.deepEqual([recurred?.id, recurred?.status, recurred?.recurrenceOf], ['bbbbbbbbbbbb', 'open', id]);
 });

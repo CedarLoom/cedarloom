@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import test from 'node:test';
+import test, { type TestContext } from 'node:test';
 import {
   formatStepSkillBrief,
   resolveStepSkill,
@@ -11,13 +11,13 @@ import {
   SkillResolutionError,
 } from '../src/skill-resolve.mts';
 
-function makeRoot(t) {
+function makeRoot(t: TestContext) {
   const root = mkdtempSync(join(tmpdir(), 'cedarloom-skill-res-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   return root;
 }
 
-function writeSkill(baseDir, name, content) {
+function writeSkill(baseDir: string, name: string, content: string) {
   const dir = join(baseDir, name);
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, 'SKILL.md'), content);

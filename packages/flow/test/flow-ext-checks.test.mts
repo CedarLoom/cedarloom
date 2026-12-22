@@ -10,7 +10,7 @@ import { runStep } from '../src/point-step.mts';
 const EXT = fileURLToPath(new URL('../../extensions/src/ext.mts', import.meta.url));
 const FLOWS = fileURLToPath(new URL('../src/flows.mts', import.meta.url));
 const GIT_ENV = { ...process.env, GIT_AUTHOR_NAME: 'Test', GIT_AUTHOR_EMAIL: 'test@example.com', GIT_COMMITTER_NAME: 'Test', GIT_COMMITTER_EMAIL: 'test@example.com', GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' };
-const git = (cwd, ...args) => execFileSync('git', ['-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=/dev/null', ...args], { cwd, env: GIT_ENV, encoding: 'utf8' });
+const git = (cwd: string, ...args: string[]) => execFileSync('git', ['-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=/dev/null', ...args], { cwd, env: GIT_ENV, encoding: 'utf8' });
 
 // A home whose user-scope store holds merge-ext approved, its check licenses naming merge.before only and passing a pull request 10.
 function approvedHome() {
@@ -52,7 +52,7 @@ test('flow show --json: each ext step of the config with its point, extension an
   const show = () => {
     const r = spawnSync(process.execPath, [FLOWS, 'show', 'builtin/build', '--json'], { cwd: root, env, encoding: 'utf8' });
     assert.equal(r.status, 0, r.stderr);
-    return JSON.parse(r.stdout).extensionChecks.map(({ why, ...c }) => ({ ...c, why: why !== null }));
+    return (JSON.parse(r.stdout) as { extensionChecks: ({ why: string | null } & Record<string, unknown>)[] }).extensionChecks.map(({ why, ...c }): Record<string, unknown> => ({ ...c, why: why !== null }));
   };
   assert.deepEqual(show(), [
     { point: 'ready.before', extension: 'other-ext', check: 'scan', layer: 'user', attached: false, why: true },
@@ -62,12 +62,12 @@ test('flow show --json: each ext step of the config with its point, extension an
   ]);
   // ext run verifies the store folder against the approved commit before a check runs, and so does the listing.
   rmSync(join(env.XDG_STATE_HOME, 'cedarloom', 'extensions', 'merge-ext'), { recursive: true, force: true });
-  assert.equal(show().at(-1).attached, false);
+  assert.equal(show().at(-1)?.['attached'], false);
 });
 
 test('an ext step keeps point input in a private file and out of both argument lists', () => {
   const { root, env } = approvedHome();
-  const result = runStep('merge.before', { ext: 'merge-ext/licenses' }, { pr: 10, log: 'private-ci-line' }, root, env);
+  const result = runStep('merge.before', { ext: 'merge-ext/licenses', layer: 'user' }, { pr: 10, log: 'private-ci-line' }, root, env);
   assert.equal(result.verdict, 'pass', result.text);
   const { input, file, mode, folder, runner, argv } = JSON.parse(result.text);
   assert.deepEqual(input, { pr: 10, log: 'private-ci-line' });

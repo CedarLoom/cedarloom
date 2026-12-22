@@ -1,0 +1,12 @@
+{
+  "extends": "../../../tsconfig.json",
+  "include": [
+    "default-flow.test.mts",
+    "flow-exec-resume.test.mts",
+    "flow-ext-checks.test.mts",
+    "flow-fanout.test.mts",
+    "flow-parallel.test.mts",
+    "journal.test.mts",
+    "skill-resolve.test.mts"
+  ]
+}

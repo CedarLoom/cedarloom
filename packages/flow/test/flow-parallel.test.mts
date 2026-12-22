@@ -3,13 +3,7 @@ import test from 'node:test';
 import { FlowValidationError } from '@cedarloom/config/flow';
 import { executeFlow, WorkerLimiter } from '../src/flow-exec.mts';
 
-function deferred() {
-  let resolve;
-  const promise = new Promise((r) => {
-    resolve = r;
-  });
-  return { promise, resolve };
-}
+const deferred = () => Promise.withResolvers<void>();
 
 function parallelReadOnlyTemplate(overrides = {}) {
   return {
@@ -55,7 +49,7 @@ function parallelReadOnlyTemplate(overrides = {}) {
 
 test('flow-parallel: runs branches concurrently and waits for all branches before starting the next step', async () => {
   const started = [];
-  const finished = [];
+  const finished: string[] = [];
   const bothStarted = deferred();
 
   const result = await executeFlow(parallelReadOnlyTemplate(), {
@@ -69,7 +63,7 @@ test('flow-parallel: runs branches concurrently and waits for all branches befor
       if (started.length === 2) bothStarted.resolve();
       // Both branches must reach this barrier simultaneously; sequential execution would never resolve it.
       await bothStarted.promise;
-      finished.push(branchId);
+      finished.push(branchId!);
       return { outcome: 'ok', output: `${branchId}-ok` };
     },
   });
@@ -79,9 +73,9 @@ test('flow-parallel: runs branches concurrently and waits for all branches befor
   assert.equal(result.limiter.peakActive, 2);
   assert.equal(result.limiter.inFlight, 0);
   const auditTrace = result.trace.find((t) => t.stepId === 'audit');
-  assert.equal(auditTrace.outcome, 'ok');
+  assert.equal(auditTrace?.outcome, 'ok');
   assert.deepEqual(
-    auditTrace.branches.map((b) => ({ id: b.branchId, status: b.status, terminal: b.terminalOutcome })),
+    auditTrace.branches?.map((b) => ({ id: b.branchId, status: b.status, terminal: b.terminalOutcome })),
     [
       { id: 'alpha', status: 'ok', terminal: 'done' },
       { id: 'beta', status: 'ok', terminal: 'done' },
@@ -121,7 +115,7 @@ test('flow-parallel: waits for sibling branches to settle and fails the group wh
   assert.equal(res1.terminalOutcome, 'failed');
   assert.deepEqual(res1.stepsExecuted, ['audit', 'failed']);
   assert.deepEqual(
-    res1.trace[0].branches.map((b) => ({ id: b.branchId, status: b.status })),
+    res1.trace[0]?.branches?.map((b) => ({ id: b.branchId, status: b.status })),
     [
       { id: 'alpha', status: 'fail' },
       { id: 'beta', status: 'ok' },
@@ -150,16 +144,16 @@ test('flow-parallel: waits for sibling branches to settle and fails the group wh
 
   assert.equal(betaSettled2, true);
   assert.equal(res2.terminalOutcome, 'failed');
-  assert.equal(res2.trace[0].branches[0].status, 'fail');
-  assert.equal(res2.trace[0].branches[0].error, 'alpha crashed');
-  assert.equal(res2.trace[0].branches[1].status, 'ok');
+  assert.equal(res2.trace[0]?.branches?.[0]?.status, 'fail');
+  assert.equal(res2.trace[0]?.branches?.[0]?.error, 'alpha crashed');
+  assert.equal(res2.trace[0]?.branches?.[1]?.status, 'ok');
 
   // Case 3: FlowValidationError inside a branch (e.g. invalid handler return) fails closed instead of soft branch fail.
   await assert.rejects(
     () => executeFlow(parallelReadOnlyTemplate(), {
       maxWorkers: 4,
       async runStep({ branchId }) {
-        if (branchId === 'alpha') return null;
+        if (branchId === 'alpha') return null as never;
         return { outcome: 'ok' };
       },
     }),
@@ -257,7 +251,7 @@ test('flow-parallel: counts every branch against WorkerLimiter, avoids deadlock 
   const limiter2 = new WorkerLimiter(2);
   const twoRunning = deferred();
   const activeHandlers = new Set();
-  const completedSteps = [];
+  const completedSteps: string[] = [];
   let observedMax = 0;
   const res2 = await executeFlow(nested, {
     limiter: limiter2,
