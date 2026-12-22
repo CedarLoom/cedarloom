@@ -1,5 +1,6 @@
-// The agent provider of Claude Code (contract.mts, which holds its models, efforts and permission modes): its worker's command line, its
+// The agent provider of Claude Code (contract.mts): its worker's command line, its
 // usage-limit end and its signed-in usage reader through Claude Code's get_usage control request.
+import { claude as host } from '@cedarloom/hosts/claude';
 import { program } from '../../core/git.mts';
 import type { Account, AgentUsage, Window, Windows, Worker, WorkerProvider } from './contract.mts';
 import { boundedReset, converse, iso, isObject, lastJson, nextClock, percent, reading, text, TEXT_PREFIX, unknown } from './usage.mts';
@@ -66,8 +67,8 @@ function limitMessage(said: string, at: number, anchored: boolean): { resetsAt: 
 }
 
 export const claude = {
-  program: 'claude',
-  token: { key: 'claudeToken', env: 'CLAUDE_CODE_OAUTH_TOKEN' },
+  program: host.program,
+  token: host.token,
   flags,
   args: (w, how, text, extra = []) => [...(how === 'print' ? ['-p', '--output-format', 'json'] : []), ...flags(w), ...extra, text],
   // Read-only by its tools: it reads, greps and globs, and starts no MCP server, whose tools --tools does not cover.

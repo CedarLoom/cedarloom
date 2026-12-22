@@ -10,7 +10,7 @@ on:
   pull_request:
     types: [opened, reopened, synchronize]
   merge_group:
-  # Monday 05:37: every job but the release pull request's on unchanged code, the app's dependency audit included.
+  # Monday 05:37: every job but the macOS, Windows CLI and Firefox ones on unchanged code, the app's dependency audit included.
   schedule:
     - cron: '37 5 * * 1'
       timezone: Europe/Berlin
@@ -232,10 +232,12 @@ jobs:
       - name: Tests
         run: node --import ./.github/scripts/plugin-test-env.mjs --test cli/test/windows-programs.test.mjs
 
-  # The plugin tests on macOS, which the README supports, on the release pull request only (its branch starts with release-please--),
-  # also when it is light: a macOS break holds the release. Node.js 26 alone, in the three shards of plugin-tests.
+  # The plugin tests on macOS, which the README supports, on the release pull request (its branch starts with release-please--), also
+  # when it is light: a macOS break holds the release. Also where the change reaches this file or a test that needs a Mac (`macos` of
+  # changes.mjs). Node.js 26 alone, in the three shards of plugin-tests.
   plugin-tests-macos:
-    if: startsWith(github.head_ref, 'release-please--')
+    needs: changes
+    if: needs.changes.outputs.macos == 'true' || startsWith(github.head_ref, 'release-please--')
     strategy:
       fail-fast: false
       matrix:
@@ -307,9 +309,9 @@ jobs:
           CEDARLOOM_SRT_LIVE: '1'
         run: node --import ./.github/scripts/plugin-test-env.mjs --test plugins/cedarloom/test/sandbox.test.mjs plugins/cedarloom/test/proxy.test.mjs
 
-  # The jobs a change reaches (changes.mjs): app, cli, srt, devcontainer and site. The base is HEAD^1, the base branch's head in a pull
+  # The jobs a change reaches (changes.mjs): app, cli, srt, devcontainer, macos and site. The base is HEAD^1, the base branch's head in a pull
   # request's merge commit; a merge group's is the base branch's head it was built on, so the whole group counts (the clone holds its
-  # history). The merge queue runs cli and srt whatever the change, and the weekly run every job on unchanged code.
+  # history). The merge queue runs cli and srt whatever the change, and the weekly run every job but macos on unchanged code.
   changes:
     if: github.event_name != 'push'
     runs-on: ubuntu-latest
@@ -321,6 +323,7 @@ jobs:
       cli: ${{ steps.diff.outputs.cli }}
       srt: ${{ steps.diff.outputs.srt }}
       devcontainer: ${{ steps.diff.outputs.devcontainer }}
+      macos: ${{ steps.diff.outputs.macos }}
       site: ${{ steps.diff.outputs.site }}
       specs: ${{ steps.diff.outputs.specs }}
     steps:
@@ -604,8 +607,8 @@ jobs:
   # Required check: passes when every needed job passed. A skipped job passes only where its gate says so: the jobs release-pr
   # gates, on a light release pull request; the path-scoped jobs, where `changes` found no change that reaches them; the e2e jobs,
   # where no spec is reached by the change; app-e2e-firefox and app-platforms, on a pull request other than the release pull request,
-  # and app-e2e-firefox in the weekly run; cli-windows and plugin-tests-macos, off the release pull request; release-pr, on every
-  # other pull request and event.
+  # and app-e2e-firefox in the weekly run; cli-windows, off the release pull request, and plugin-tests-macos there too, where
+  # `changes` found no change that reaches it; release-pr, on every other pull request and event.
   check:
     if: ${{ always() && github.event_name != 'push' }}
     needs: [release-pr, gates, static, plugin-tests, plugin-tests-macos, cli, cli-windows, srt-linux, changes, devcontainer, site, app, app-e2e, app-e2e-firefox, app-e2e-report, app-platforms]
@@ -620,6 +623,7 @@ jobs:
           CLI: ${{ needs.changes.outputs.cli }}
           SRT: ${{ needs.changes.outputs.srt }}
           DEVCONTAINER: ${{ needs.changes.outputs.devcontainer }}
+          MACOS: ${{ needs.changes.outputs.macos }}
           SITE: ${{ needs.changes.outputs.site }}
           RELEASE_PR: ${{ startsWith(github.head_ref, 'release-please--') }}
           SPECS: ${{ needs.changes.outputs.specs }}
@@ -633,7 +637,8 @@ jobs:
           [ "$SRT" = false ] && skips="$skips,srt-linux"
           [ "$DEVCONTAINER" = false ] && skips="$skips,devcontainer"
           [ "$SITE" = false ] && skips="$skips,site"
-          [ "$RELEASE_PR" != true ] && skips="$skips,cli-windows,plugin-tests-macos"
+          [ "$RELEASE_PR" != true ] && skips="$skips,cli-windows"
+          [ "$RELEASE_PR" != true ] && [ "$MACOS" = false ] && skips="$skips,plugin-tests-macos"
           [ "$EVENT" = pull_request ] && [ "$RELEASE_PR" != true ] && skips="$skips,app-e2e-firefox,app-platforms"
           [ "$EVENT" = schedule ] && skips="$skips,app-e2e-firefox"
           [ "$SPECS" = none ] && skips="$skips,app-e2e,app-e2e-firefox"

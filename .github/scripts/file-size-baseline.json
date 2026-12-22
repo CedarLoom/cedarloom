@@ -1,8 +1,4 @@
 [
-  "cli/src/cedarloom.mts",
-  "cli/src/command.mts",
-  "cli/src/doctor.mts",
-  "cli/src/todo.mts",
   "plugins/cedarloom/bench/bench.mts",
   "plugins/cedarloom/core/config.mts",
   "plugins/cedarloom/core/flow.mts",

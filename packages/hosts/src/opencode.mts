@@ -1,0 +1,46 @@
+import { homedir } from 'node:os';
+import { isAbsolute, join } from 'node:path';
+import { type Host, LOW, REPOSITORY, UNATTENDED, VENDOR_MODEL } from './host.mts';
+
+// An OpenCode model is provider/model; its variant goes in effort.
+export const OPENCODE_MODEL = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}\/[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$/;
+
+export const opencode = {
+  name: 'OpenCode',
+  program: 'opencode',
+  bundle: 'opencode',
+  files: ['opencode/', 'package.json', 'hooks/opencode.mts'],
+  hookFile: 'hooks/opencode.mts',
+  modes: UNATTENDED,
+  modelProblem: (model) => (OPENCODE_MODEL.test(model) ? null : '--model must be provider/model of letters, digits, ., _, :, - and / for opencode'),
+  effortProblem: (effort) => (VENDOR_MODEL.test(effort) && !LOW.test(effort) ? null : '--effort must be a variant name of letters, digits, ., _, : and -, not below medium, for opencode'),
+  defaultEffort: null,
+  token: null,
+  // https://opencode.ai/docs/build/plugins/server and OpenCode's tool sources (write, edit, patch)
+  hooks: {
+    events: {
+      SessionStart: true,
+      SubagentStart: { lacks: 'OpenCode has no subagent start event; its context hook adds the start context to each request of every session, a subagent\'s too' },
+      UserPromptExpansion: { lacks: 'OpenCode has no prompt-expansion hook; the away skill runs the away script' },
+      UserPromptSubmit: { lacks: 'OpenCode\'s prompt hook cannot add system text; its context hook runs the question switch at each request' },
+    },
+    tools: {
+      'hooks/guard/guard.mts Bash|Monitor|PowerShell': 'shell',
+      // OpenCode offers a model either write and edit or patch.
+      'hooks/guard/guard.mts Write|Edit|MultiEdit|NotebookEdit': ['write', 'edit', 'patch'],
+      'hooks/ask/ask.mts AskUserQuestion|EnterPlanMode': 'question',
+    },
+  },
+  // The tools are OpenCode's permission actions.
+  agents: {
+    file: (agent) => `opencode/agents/cedarloom-${agent}.md`,
+    tools: { Read: 'read', Grep: 'grep', Glob: 'glob', Edit: 'edit', Write: 'edit', Bash: 'shell', WebFetch: 'webfetch', WebSearch: 'websearch', Agent: 'subagent', Skill: 'skill' },
+  },
+  // The user then adds the clone's plugins/opencode folder to plugins in opencode.json.
+  install: (ref) => [`git clone --branch ${ref} https://github.com/${REPOSITORY}.git <folder>/cedarloom`, 'node <folder>/cedarloom/plugins/opencode/opencode/install.mjs'],
+  // OPENCODE_CONFIG_DIR, else opencode under the XDG config home.
+  stateFolder: (env) => {
+    const home = env['XDG_CONFIG_HOME'] && isAbsolute(env['XDG_CONFIG_HOME']) ? env['XDG_CONFIG_HOME'] : join(env['HOME'] || homedir(), '.config');
+    return env['OPENCODE_CONFIG_DIR'] || join(home, 'opencode');
+  },
+} satisfies Host;

@@ -3,9 +3,9 @@
 // (`opencode run`), untested live. OpenCode's main interface takes no --model, so a session worker runs `opencode run` too: a person
 // watches it, and answers nothing.
 import { lstatSync, readFileSync } from 'node:fs';
-import { homedir } from 'node:os';
-import { dirname, isAbsolute, join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { opencode as host } from '@cedarloom/hosts/opencode';
 import type { Account, AgentUsage, Worker, WorkerProvider } from './contract.mts';
 import { servesHost } from './installs.mts';
 import { isObject, lastJson, reading, text } from './usage.mts';
@@ -36,11 +36,8 @@ function refuseBranchHooks(branch: string | { commit: string; lsTree: (tree: str
   }
 }
 
-// OpenCode's global config folder: OPENCODE_CONFIG_DIR, else opencode under the XDG config home.
-export function configDir(env: NodeJS.ProcessEnv): string {
-  const home = env['XDG_CONFIG_HOME'] && isAbsolute(env['XDG_CONFIG_HOME']) ? env['XDG_CONFIG_HOME'] : join(env['HOME'] || homedir(), '.config');
-  return env['OPENCODE_CONFIG_DIR'] || join(home, 'opencode');
-}
+// OpenCode's global config folder.
+export const configDir = host.stateFolder;
 
 // What keeps an OpenCode worker from the CedarLoom hooks, or null: the global opencode.json must list the plugin's OpenCode folder (this
 // one, or the OpenCode bundle beside another host's) in plugins,
@@ -69,7 +66,7 @@ export function hooksOff(env: NodeJS.ProcessEnv): string | null {
 }
 
 export const opencode = {
-  program: 'opencode',
+  program: host.program,
   flags,
   // --archived keeps a worker's sessions out of the user's session lists.
   args: (w, how, text) => ['run', ...(how === 'print' ? ['--format', 'json'] : []), '--archived', ...flags(w), text],
