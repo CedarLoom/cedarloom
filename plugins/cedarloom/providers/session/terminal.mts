@@ -109,7 +109,7 @@ function start(argv: string[]) {
     // With the deny rules and plugin allowlist of a plain worker; extension agent plugins (and CedarLoom on an --account)
     // load via --plugin-dir after --settings, and under srt its wrap passes them.
     const folders = worker.agent !== 'claude' ? [] : boxed ? pluginFolders(boxed.plugin, boxed.dirs, account, true) : pluginFolders(account ? workerPlugin('claude') : '', dirs, account, false);
-    const note = worker.agent === 'claude' ? prepareClaude(worktree, join(dir, 'settings.json'), folders, account, boxed !== undefined, reads, settings) : null;
+    const note = worker.agent === 'claude' ? prepareClaude(worktree, join(dir, 'settings.json'), folders, account, boxed !== undefined, reads, settings, boxed?.box.name === 'srt') : null;
     const extra = worker.agent === 'claude' ? ['--settings', join(dir, 'settings.json'), ...(boxed ? [] : folders.flatMap((d) => ['--plugin-dir', d]))] : [];
     const cliArgs = agent(worker.agent).args(worker, 'session', PROMPT, extra);
     const execArgv = account ? (() => { const w = wrapped(account, cliArgs); return [w.file, ...w.args]; })() : [cli, ...cliArgs];

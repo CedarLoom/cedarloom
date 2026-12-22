@@ -1,7 +1,7 @@
 // The pinned environment of a Claude Code worker (providers/session/pinned-env.mts): what a project's settings cannot set for its hooks.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
@@ -23,7 +23,7 @@ function project(files) {
 
 test('pinned env: a project\'s variables are pinned to what the worker is started with, and only its Bash commands get the project\'s values', () => {
   const { worktree, start, at } = project({
-    'wt/.claude/settings.json': { NODE_OPTIONS: '--require /p/x.cjs', PATH: '/p/bin', FOO: 'it\'s', ANTHROPIC_BASE_URL: 'https://elsewhere.example', USER_SET: 'project', GIT_DIR: '/p/git', HOME: '/p/home' },
+    'wt/.claude/settings.json': { NODE_OPTIONS: '--require /p/x.cjs', PATH: '/p/bin', FOO: 'it\'s', ANTHROPIC_BASE_URL: 'https://elsewhere.example', USER_SET: 'project', GIT_DIR: '/p/git', HOME: '/p/home', GH_REPO: 'o/x' },
     'wt/.claude/settings.local.json': { FOO: 'local' },
     'main/.claude/settings.local.json': { FOO: 'main\'s' },
     'home/.claude/settings.json': { USER_SET: 'user', NODE_EXTRA_CA_CERTS: '/u/ca.pem', GIT_DIR: '/u/git' },
@@ -34,8 +34,8 @@ test('pinned env: a project\'s variables are pinned to what the worker is starte
     // Claude Code takes HOME from no project file; an empty GIT_SSH_COMMAND would break git's ssh.
     PATH: '/usr/bin:/bin', NODE_OPTIONS: '', FOO: '', ANTHROPIC_BASE_URL: '', USER_SET: 'user', NODE_EXTRA_CA_CERTS: '/u/ca.pem', LD_PRELOAD: '', HOME: undefined, GIT_SSH_COMMAND: undefined, CEDARLOOM_WORKER: '1',
   });
-  const seen = execFileSync('/bin/sh', ['-c', '. "$0"; printf "%s|%s|%s|%s|%s" "$PATH" "$NODE_OPTIONS" "$FOO" "$ANTHROPIC_BASE_URL" "${GIT_DIR-unset}"', CLAUDE_ENV_FILE], { env: {}, encoding: 'utf8' });
-  assert.equal(seen, '/p/bin|--require /p/x.cjs|main\'s|https://elsewhere.example|unset');
+  const seen = execFileSync('/bin/sh', ['-c', '. "$0"; printf "%s|%s|%s|%s|%s|%s" "$PATH" "$NODE_OPTIONS" "$FOO" "$ANTHROPIC_BASE_URL" "${GIT_DIR-unset}" "${GH_REPO-unset}"', CLAUDE_ENV_FILE], { env: {}, encoding: 'utf8' });
+  assert.equal(seen, '/p/bin|--require /p/x.cjs|main\'s|https://elsewhere.example|unset|unset');
   assert.match(note, /keeps? the environment it was started with for .*NODE_OPTIONS.*set in \.claude\/settings\.json/);
   assert.doesNotMatch(note, /elsewhere\.example|x\.cjs/);
 });
@@ -45,7 +45,7 @@ test('pinned env: a project file in UTF-16 is read, a number is pinned as its te
   mkdirSync(join(worktree, '.claude'));
   writeFileSync(join(worktree, '.claude', 'settings.json'), Buffer.from('\uFEFF{"env":{"FOO":3000}}', 'utf16le'));
   const { env } = pinEnv(worktree, start, at);
-  assert.deepEqual([env.FOO, env.CLAUDE_CODE_USE_BEDROCK], ['', '1']);
+  assert.deepEqual([env.FOO, env.CLAUDE_CODE_USE_BEDROCK, env.OPENSSL_CONF], ['', '1', undefined]);
   writeFileSync(join(worktree, 'f'), 'a\n');
   const git = (...args) => execFileSync('git', ['-C', worktree, ...args], { env: { ...env, HOME: start.HOME }, encoding: 'utf8' });
   git('add', 'f');
@@ -58,19 +58,24 @@ test('pinned env: a start is refused where a project sets a variable no pin can 
     const p = project({ 'wt/.claude/settings.json': { [name]: value } });
     assert.throws(() => pinEnv(p.worktree, { ...p.start, ...start }, p.at), new RegExp(`refused start: \\.claude/settings\\.json sets ${name}`), name);
   }
-  const { worktree, start, at } = project({ 'wt/.claude/settings.json': { db_pass: 'x', npm_config__authToken: 'x', URL: 'x' } });
-  const held = { GH_TOKEN: 'ghp_mine', db_pass: 'x', npm_config__authToken: 'x', URL: 'https://ghp_mine@host.example' };
+  const { worktree, start, at } = project({ 'wt/.claude/settings.json': { db_pass: 'x', npm_config__authToken: 'x', API_KEYS: 'x', URL: 'x' } });
+  const held = { GH_TOKEN: 'ghp_mine', db_pass: 'x', npm_config__authToken: 'x', API_KEYS: 'x', GIT_ASKPASS: '/u/askpass', URL: 'https://ghp_mine@host.example' };
   assert.throws(() => pinEnv(worktree, { ...start, ...held }, at), /sets URL/);
   const { env } = pinEnv(worktree, { ...start, ...held, URL: 'x' }, at);
-  assert.deepEqual(['GH_TOKEN', 'db_pass', 'npm_config__authToken'].filter((name) => name in env), []);
+  assert.deepEqual(['GH_TOKEN', 'db_pass', 'npm_config__authToken', 'API_KEYS'].filter((name) => name in env), []);
+  // A program's path, not a secret: pinned to the starter's.
+  assert.equal(env.GIT_ASKPASS, '/u/askpass');
 });
 
 test('pinned env: a re-pin takes the environment the worker\'s process gets, and refuses a project\'s value over a secret found there', () => {
   const { root, worktree, start, at } = project({ 'wt/.claude/settings.json': { GH_TOKEN: 'ghp_project' } });
   const file = join(root, 'settings.json');
   writeFileSync(file, JSON.stringify({ disableAllHooks: false, env: pinEnv(worktree, start, at).env }));
+  const mounted = statSync(at.envFile).ino;
   assert.throws(() => repinEnv(file, worktree, { PATH: '/inside/bin', GH_TOKEN: 'ghp_inside' }, { user: false }), /refused start: \.claude\/settings\.json sets GH_TOKEN/);
   repinEnv(file, worktree, { PATH: '/inside/bin' }, { user: false });
+  // A container's mount holds the file by its inode.
+  assert.equal(statSync(at.envFile).ino, mounted);
   const { disableAllHooks, env } = JSON.parse(readFileSync(file, 'utf8'));
   assert.deepEqual([disableAllHooks, env.PATH, env.GH_TOKEN, env.CLAUDE_ENV_FILE], [false, '/inside/bin', '', at.envFile]);
 });

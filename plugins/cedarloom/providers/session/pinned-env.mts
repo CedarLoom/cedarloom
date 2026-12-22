@@ -2,7 +2,7 @@
 // reaches every process Claude Code starts, so a project's env could stop the guard or send the session elsewhere. The worker's
 // settings, which outrank the project's and local files, set each such variable to what the worker was started with, and the
 // project's values go to the worker's Bash commands alone, through CLAUDE_ENV_FILE.
-import { readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import { hookFreeGit } from '../../core/git.mts';
@@ -20,25 +20,28 @@ const ALWAYS = [
   'LD_PRELOAD', 'LD_LIBRARY_PATH', 'LD_AUDIT', 'DYLD_INSERT_LIBRARIES', 'DYLD_LIBRARY_PATH', 'DYLD_FRAMEWORK_PATH', 'DYLD_FALLBACK_LIBRARY_PATH',
   'DYLD_FALLBACK_FRAMEWORK_PATH', 'DYLD_VERSIONED_LIBRARY_PATH', 'DYLD_VERSIONED_FRAMEWORK_PATH', 'DYLD_IMAGE_SUFFIX',
   'GIT_EXEC_PATH', 'GIT_ASKPASS', 'GIT_PROXY_COMMAND', 'GIT_CONFIG_COUNT', 'GIT_CONFIG_PARAMETERS',
-  'GH_HOST', 'GH_CONFIG_DIR', 'GH_TOKEN', 'GH_ENTERPRISE_TOKEN', 'OPENSSL_CONF',
+  'GH_HOST', 'GH_CONFIG_DIR', 'GH_TOKEN', 'GH_ENTERPRISE_TOKEN',
   'CLAUDE_CODE_SHELL', 'CLAUDE_CODE_SHELL_PREFIX', 'CLAUDE_CODE_SIMPLE', 'CLAUDE_CODE_SAFE_MODE', 'CLAUDE_CODE_USE_BEDROCK',
   'CLAUDE_CODE_USE_VERTEX', 'CLAUDE_CODE_USE_FOUNDRY', 'ANTHROPIC_BASE_URL', 'ANTHROPIC_BEDROCK_BASE_URL', 'ANTHROPIC_VERTEX_BASE_URL',
   'ANTHROPIC_FOUNDRY_BASE_URL', 'ANTHROPIC_CUSTOM_HEADERS',
 ];
 // git, Node.js or OpenSSL reads an empty value as a value: these are pinned only where the worker is started with one.
-const VALUE_ONLY = new Set(['SSL_CERT_FILE', 'SSL_CERT_DIR', 'OPENSSL_MODULES', 'GIT_DIR', 'GIT_WORK_TREE', 'GIT_CONFIG_GLOBAL',
+const VALUE_ONLY = new Set(['SSL_CERT_FILE', 'SSL_CERT_DIR', 'OPENSSL_CONF', 'OPENSSL_MODULES', 'GIT_DIR', 'GIT_WORK_TREE', 'GIT_CONFIG_GLOBAL',
   'GIT_CONFIG_SYSTEM', 'GIT_SSH', 'GIT_SSH_COMMAND', 'GIT_EXTERNAL_DIFF', 'GIT_TEMPLATE_DIR']);
 // What Claude Code itself takes from no project or local file, so no pin goes over what a launch sets.
 const DROPPED = /^(HOME|TMPDIR|TMP|TEMP|XDG_.*|CLAUDE_CONFIG_DIR|CLAUDE_CODE_TMPDIR|CLAUDE_PLUGIN_.*|CLAUDE_PROJECT_DIR)$/;
 // Set by CedarLoom in every worker: the guard's sign that it runs in one, and the file of the project's values.
 const OWN = ['CEDARLOOM_WORKER', 'CLAUDE_ENV_FILE'];
+// What points gh or git at another repository than the guard reads for a command: not given back to Bash either.
+const ELSEWHERE = /^(GH_REPO|GH_HOST|GIT_CONFIG_COUNT|GIT_CONFIG_PARAMETERS)$/;
 // The srt sandbox sets these inside, with a port and a token of each run: no pin can name them.
 const SRT_OWN = /^(GIT_CONFIG_PARAMETERS|GIT_CONFIG_COUNT|GIT_SSH_COMMAND|(HTTPS?|ALL|NO|FTP|GRPC|RSYNC)_PROXY)$/i;
 // The account and provider variables, which a terminal or an account's profile may set where the caller does not.
 const ACCOUNT = /^(GH_|ANTHROPIC_|CLAUDE_CODE_USE_|NODE_EXTRA_CA_CERTS$)/;
-// A value no settings file is written with: by its name, or a URL with a user in it.
-const SECRET = /(^|_)([A-Z]*(KEY|TOKEN|SECRET|PASS|PASSWORD|PASSWD|PASSPHRASE|CREDENTIALS?|COOKIE|AUTH|AUTHORIZATION|HEADERS?|BEARER)|PAT)(_|$)|[A-Z0-9]_PWD(_|$)/i;
-const secret = (name: string, value: string) => value !== '' && ((SECRET.test(name) && !/^GIT_CONFIG_KEY_\d+$/.test(name)) || /:\/\/[^/@\s]+@/.test(value));
+// A value no settings file is written with: by its name, or a URL with a user in it. PLAIN: names that only look like a secret's.
+const SECRET = /(^|_)([A-Z]*(KEY|TOKEN|SECRET|PASS|PASSWORD|PASSWD|PASSPHRASE|CREDENTIAL|COOKIE|AUTH|AUTHORIZATION|HEADER|BEARER|JWT)S?\d*|PAT)(_|$)|[A-Z0-9]_PWD(_|$)|^GIT_CONFIG_VALUE_\d+$/i;
+const PLAIN = /^(GIT_CONFIG_KEY_\d+|(GIT|SSH|SUDO)_ASKPASS|\w*MAX_\w*TOKENS)$/;
+const secret = (name: string, value: string) => value !== '' && ((SECRET.test(name) && !PLAIN.test(name)) || /:\/\/[^/@\s]+@/.test(value));
 
 type Env = Record<string, string | undefined>;
 /** A settings file as Claude Code reads it, in UTF-8, or UTF-16 by its byte order mark; empty where it reads none: no file, or no JSON. */
@@ -86,10 +89,10 @@ export function pinEnv(worktree: string, env: Env, { envFile, user = true, local
       throw Object.assign(new Error(`refused start: ${shown(file)} sets ${name}, which a worker's settings cannot keep from its hooks: remove it there${user ? ', or set it in your user settings' : ''}`), { refused: true });
     }
   }
-  const restore = [...project].flatMap(([name, { value }]) => (/^[A-Za-z_]\w*$/.test(name) && !REPO_VARS.test(name) && !/^(CLAUDE|CEDARLOOM)_/.test(name) ? [`export ${name}=${quoted(value)}`] : []));
+  const restore = [...project].flatMap(([name, { value }]) => (/^[A-Za-z_]\w*$/.test(name) && !REPO_VARS.test(name) && !ELSEWHERE.test(name) && !/^(CLAUDE|CEDARLOOM)_/.test(name) ? [`export ${name}=${quoted(value)}`] : []));
   const before = trusted['CLAUDE_ENV_FILE'];
-  rmSync(envFile, { force: true });
-  writeFileSync(envFile, `${[...(before && before !== envFile ? [`[ -f ${quoted(before)} ] && . ${quoted(before)}`] : []), ...restore].join('\n')}\n`, { flag: 'wx', mode: 0o600 });
+  // Written in place: a container holds the file by its own mount, which a new file would leave behind.
+  writeFileSync(envFile, `${[...(before && before !== envFile ? [`if [ -f ${quoted(before)} ]; then . ${quoted(before)}; fi`] : []), ...restore].join('\n')}\n`, { mode: 0o600 });
   const names = [...new Set([...ALWAYS, ...VALUE_ONLY, ...project.keys()])].filter((name) => !OWN.includes(name) && !(srt && SRT_OWN.test(name)));
   const pinned = names.flatMap((name): [string, string][] => {
     const value = trusted[name];
