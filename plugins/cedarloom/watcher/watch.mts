@@ -386,9 +386,17 @@ export function greenWait(green: Green | undefined, head: string, now: number): 
   return { merges: now - green.since >= POLL, green };
 }
 
+// A CODEOWNERS line without its comment. A \r, U+2028 or U+2029 within the line ends a comment before it, which then stays: the search
+// starts at the last one, so it reads the line once.
+function uncommented(line: string): string {
+  const from = Math.max(0, ...['\r', '\u2028', '\u2029'].map((end) => line.lastIndexOf(end)));
+  const at = line.slice(from).search(/(?:^|\s)#/);
+  return (at < 0 ? line : line.slice(0, from + at)).trim();
+}
+
 // The CODEOWNERS file's owners: @login entries and @org/team entries; email entries and comments are left out.
 export function codeOwners(text: string): { logins: string[]; teams: [string, string][] } {
-  const owners = text.split(/\r?\n/).flatMap((line) => line.replace(/(^|\s)#.*$/, '').trim().split(/\s+/).slice(1));
+  const owners = text.split(/\r?\n/).flatMap((line) => uncommented(line).split(/\s+/).slice(1));
   return {
     logins: [...new Set(owners.filter((o) => /^@(?!-)(?!\.)(?!.*\.\.)[A-Za-z0-9._-]+$/.test(o)).map((o) => o.slice(1).toLowerCase()))],
     teams: [...new Set(owners.filter((o) => /^@(?!-)(?!\.)(?!.*\.\.)[A-Za-z0-9._-]+\/[A-Za-z0-9_][A-Za-z0-9_.-]*$/.test(o)))].map((o) => o.slice(1).split('/') as [string, string]),
@@ -410,7 +418,7 @@ function ownerPattern(p: string): RegExp {
 
 // The owners CODEOWNERS gives the changed files: for each file the owners of the last line whose pattern matches it.
 export function changedOwners(text: string, files: string[]) {
-  const rules = text.split(/\r?\n/).map((l) => l.replace(/(^|\s)#.*$/, '').trim()).filter(Boolean).map((line) => ({ line, re: ownerPattern(line.split(/\s+/)[0] ?? '') }));
+  const rules = text.split(/\r?\n/).map(uncommented).filter(Boolean).map((line) => ({ line, re: ownerPattern(line.split(/\s+/)[0] ?? '') }));
   return codeOwners(files.map((f) => rules.findLast((r) => r.re.test(f))?.line ?? '').join('\n'));
 }
 
