@@ -55,9 +55,6 @@
     "ui.agents.agent": ["Agent"],
     "ui.agents.default": ["Standard: ", ["value"]],
     "ui.agents.default-derived": ["Standard: folgt dem Review"],
-    "ui.agents.default-shipped": [
-      "Standard: das Modell von CedarLoom, hier sichtbar, solange keine Konfiguration die Rolle setzt"
-    ],
     "ui.agents.effort": ["Aufwand"],
     "ui.agents.effort-up-to": ["(Aufwand bis ", ["effort"], ")"],
     "ui.agents.form": [
