@@ -1,9 +1,11 @@
-// The watcher's daily cleanup (docs/watcher/scheduled.md#daily-cleanup), without gh or the session provider: which ended worker goes, when a
-// worker of a closed pull request goes with its work salvaged, which local branch of a merged pull request goes, which agent worktree
-// goes, which job folder no jobs.json record lists, which dependency folders of a kept worker, which worker containers and which old
-// session scratch folders go, what goes early from one whose project folder is gone, which run journals go, the compiled code of another plugin version, and when the next run is due. It deletes work that only this machine holds only through a salvage.
+// The watcher's daily cleanup (docs/watcher/scheduled.md#daily-cleanup), without gh or the session provider: which ended worker goes,
+// when a worker of a closed pull request goes with its work salvaged, which local branch of a merged pull request goes, which agent
+// worktree goes, which job folder no jobs.json record lists, which dependency folders of a kept worker, which worker containers and which
+// old session scratch folders go, what goes early from one whose project folder is gone, which run journals go, the compiled code of
+// another plugin version, and when the next run is due. It deletes work that only this machine holds only through a salvage, except in a
+// scratch folder, which goes whole after its 3 or 30 days.
 import { closeSync, constants, copyFileSync, type Dirent, existsSync, lstatSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { hostname, tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { BRANCH } from '@cedarloom/config/policy';
 import type { Containers } from '@cedarloom/contracts/session';
@@ -242,7 +244,8 @@ export function sweepSessions(root: string, configDirs: string[], held: string[]
   if (!existsSync(dir)) return { removed, failed, kept };
   const st = lstatSync(dir);
   if (!st.isDirectory() || st.uid !== process.getuid?.()) throw new Error(`${root} is no folder of this user`);
-  const top = realpathSync(dir);
+  // As the disk spells it, which is how lsof names the files in use.
+  const top = realpathSync.native(dir);
   const changed = (file: string) => { try { const s = statSync(file); return Math.max(s.mtimeMs, s.ctimeMs); } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return 0; throw e; } };
   // Each session's newest transcript change.
   const transcripts = new Map<string, number>();
@@ -356,10 +359,15 @@ function sweepOrphan(session: string, now: number, end: number, cwds: () => stri
 }
 
 // Whether url reaches another machine over HTTPS or SSH, so that what it serves is a copy elsewhere, from the host it names.
+// shortcut: a name that only ssh's or the system's own config maps to this machine counts as another; ask `ssh -G` if that misleads.
 const elsewhere = (url: string) => {
   const host = /^(?:https|ssh):\/\/(?:[^/@]*@)?(\[[^\]]*\]|\w[^/:]*)/i.exec(url)?.[1] ?? /^(?:[\w.-]+@)?(\w[\w.-]+):(?!\/\/|:)/.exec(url)?.[1];
-  return host !== undefined && !/^(?:localhost|127\..*|0\.0\.0\.0|\[::1?\])$/i.test(host);
+  const name = (text: string) => text.toLowerCase().replace(/\.$/, '').replace(/\.local$/, '');
+  return host !== undefined && !name(host).endsWith('localhost') && name(host) !== name(hostname()) && !/^(?:127\..*|0\.0\.0\.0|\[::1?\])$/.test(host);
 };
+
+// What git itself writes at the top of .git and a push or a fetch gives back; hooks is read on its own.
+const GITS_OWN = new Set(['HEAD', 'ORIG_HEAD', 'FETCH_HEAD', 'COMMIT_EDITMSG', 'branches', 'config', 'description', 'gc.log', 'hooks', 'index', 'info', 'logs', 'objects', 'packed-refs', 'refs', 'shallow']);
 
 // How many of tips, commits of clone, and of tags, its tag objects, the remotes on another machine do not serve now; null when none of
 // remotes, the URLs clone names, is on one. clone's own refs/remotes prove nothing: they stay as they are when a remote's URL changes or
@@ -393,9 +401,10 @@ function unserved(clone: string, remotes: string[], tips: string[], tags: string
 }
 
 // Why clone, a folder with a .git folder of its own, holds something its remotes on other machines do not, or null: a change, an
-// untracked or an ignored file outside a dependency folder (checkoutState), a commit or tag of any ref or reflog that they do not serve now
-// (unserved), a hook, another repository or a linked worktree, or a process works in it. Read again after these checks, so a change
-// made meanwhile keeps it. A read that fails throws. Its other settings in .git (config, info/exclude) go with it.
+// untracked or an ignored file outside a dependency folder (checkoutState), a commit or tag of any ref or reflog that they do not serve
+// now (unserved), a hook, a file in .git that is not git's own (such as Git LFS's), another repository or a linked worktree, or a process
+// works in it. Read again after these checks, so a change made meanwhile keeps it. A read that fails throws. Its other settings in .git
+// (config, info/exclude) go with it.
 // shortcut: a clone made with --shared or --reference from this one loses the objects it borrowed, which its remote still serves; look for
 // its objects/info/alternates if that happens.
 function cloneHolds(clone: string, cwds: () => string[]): string | null {
@@ -408,9 +417,10 @@ function cloneHolds(clone: string, cwds: () => string[]): string | null {
       newest: Math.max(...parts.map((p) => p.newest)),
       nested: parts.some((p) => p.name !== '.git' && p.git) || existsSync(join(clone, '.git', 'modules')),
       hooks: names(join(clone, '.git', 'hooks')).filter((name) => !name.endsWith('.sample')).length,
+      foreign: names(join(clone, '.git')).find((name) => !GITS_OWN.has(name)),
       worktrees: git('worktree', 'list', '--porcelain', '-z').split('\0').filter((l) => l.startsWith('worktree ')).length,
       urls: git('config', '--local', '-z', '--list').split('\0').flatMap((entry) => /^remote\..+\.url\n(.+)$/s.exec(entry)?.[1] ?? []),
-      tips: git('rev-list', '--no-walk', '--all', '--reflog', 'HEAD').split('\n').filter(Boolean),
+      tips: git('rev-list', '--no-walk', '--all', '--reflog', 'HEAD', ...(existsSync(join(clone, '.git', 'ORIG_HEAD')) ? ['ORIG_HEAD'] : [])).split('\n').filter(Boolean),
       tags: git('for-each-ref', '--format=%(objecttype) %(objectname)').split('\n').filter((line) => line && !line.startsWith('commit ')).map((line) => line.split(' ')[1] ?? ''),
       state: checkoutState(clone, git, SCRATCH_DEPENDENCIES),
     };
@@ -421,6 +431,7 @@ function cloneHolds(clone: string, cwds: () => string[]): string | null {
   if (checked.hooks) return 'it has git hooks of its own';
   const work = uncommitted(checked.state);
   if (work !== null) return work;
+  if (checked.foreign !== undefined) return `its .git folder holds ${checked.foreign}, which is not git's own`;
   const missing = unserved(clone, [...new Set(checked.urls)], checked.tips, checked.tags);
   if (missing === null) return 'it has no remote on another machine';
   if (missing) return `${missing} commits or tags, of a branch, tag, stash or reflog, that no remote serves`;

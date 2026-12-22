@@ -468,6 +468,11 @@ test('watcher cleanup: a scratch folder whose project folder is gone loses its d
     tag: clone(join(here, 'tag'), (git) => git('tag', '-a', 'v9', '-m', 'notes')),
     result: clone(join(here, 'result'), (_git, path) => fill(join(path, 'build'), '.env')),
     hook: clone(join(here, 'hook'), (_git, path) => fill(join(path, '.git', 'hooks'), 'pre-commit')),
+    // Only ORIG_HEAD still names its commit.
+    original: clone(join(here, 'original'), (git) => { commit(git); git('reset', '-q', '--hard', 'HEAD~1'); git('reflog', 'expire', '--expire=now', '--all'); }),
+    // A file no push of git's sends, as Git LFS keeps it.
+    foreign: clone(join(here, 'foreign'), (_git, path) => fill(join(path, '.git', 'lfs', 'objects'))),
+    loopback: clone(join(here, 'loopback'), (git, _path, source) => git('remote', 'set-url', 'origin', `ssh://localhost.${source}/origin.git`)),
     // No answer from its remote.
     offline: clone(join(here, 'offline'), (_git, _path, source) => renameSync(join(source, 'origin.git'), join(source, 'moved.git'))),
     // The user's git config turns its remote's URL into a folder of this machine.
