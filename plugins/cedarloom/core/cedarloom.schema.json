@@ -399,7 +399,8 @@
           "default": 60,
           "description": "The minutes one gate command may run before it is ended. Raise it where the checks take longer, such as on a loaded machine."
         }
-      }
+      },
+      "examples": [{ "minutes": 90 }]
     },
     "alerts": {
       "type": "object",
