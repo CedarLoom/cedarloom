@@ -99,7 +99,7 @@ An inventory names what was active when a session, a watcher's job or a bench ru
 - `agents`: `name`, `source` and `plugin`;
 - `hooks`: per `event`, `source` and `plugin`, the `count` of its handlers;
 - `mcp_servers`: `name`, `scope`, `transport` (`stdio`, `http`, `sse`, or `null` for another) and `plugin`;
-- `unread`: the places of the config files that do not parse, such as `user settings`, whose items are missing.
+- `unread`: the places of the config files that do not parse, cannot be read or are larger than 1 MB, such as `user settings`, whose items are missing. Claude Code's own `.claude.json` and list of installed plugins have no such limit.
 
 A scope or source is `managed`, `user`, `project`, `local`, `plugin`, `bundled` or `session` (a plugin folder of `--plugin-dir`).
 
@@ -112,7 +112,7 @@ A scope or source is `managed`, `user`, `project`, `local`, `plugin`, `bundled` 
 
 The files show no option of the command line, no connector of an account, no skill Claude Code brings along, and no setting that a device management profile sets.
 
-It holds names, versions, scopes and counts only: never a URL, a command, an argument, an environment value, a header, a file path, a prompt or the text of a skill. A name holds letters, digits, spaces and `. _ -`, with an npm scope at most; any other, such as a server named by its URL, reads `(unnamed)`. A file that does not parse is named by its place, never by its text. Codex's account is in the file of its tokens, which is not read. Nothing is read from the network.
+It holds names, versions, scopes and counts only: never a URL, a command, an argument, an environment value, a header, a file path, a prompt or the text of a skill. A name is at most four words of letters, digits and `. _ -`, with an npm scope at most; any other, such as a server named by its URL, a command line or a token of a known form, reads `(unnamed)`. A secret with no such form that someone uses as a name is stored as one. A file that does not parse is named by its place, never by its text. Codex's account is in the file of its tokens, which is not read. Nothing is read from the network.
 
 `node <plugin folder>/node_modules/@cedarloom/monitor/src/inventory.mjs show [<hash> | --session <id> | --job <id> | --bench <started>] [--hash-projects] [--json]` prints one, by default the newest session's. `--hash-projects` replaces each name with the first 12 hex digits of its SHA-256, but those of plugins from the agents' own marketplaces and CedarLoom's, of what these plugins bring, and of what the agent brings along. `diff <hash> <hash> [--json]` prints what the second adds and removes and which versions, switches and counts differ; a skill whose version is its plugin's changes with the plugin and is not listed again. The daily cleanup deletes an inventory after `watch.logDays` without a session that started with it, unless a kept task event or a bench run names it.
 

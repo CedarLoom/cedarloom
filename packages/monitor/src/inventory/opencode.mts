@@ -3,7 +3,7 @@
 import { readdirSync, statSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { agents, type Doc, doc, effort, isDoc, type Items, json, model, name, plainJson, real, type Scope, servers, type Setup, skills, version } from './items.mts';
+import { agents, type Doc, doc, effort, isDoc, type Items, json, model, name, plainJson, real, type Scope, servers, type Setup, skills, UNNAMED, version } from './items.mts';
 
 export const MANAGED = '/etc/opencode';
 
@@ -17,8 +17,10 @@ function pluginOf(into: Items, entry: string, dir: string): { name: string; vers
     const own = statSync(path, { throwIfNoEntry: false })?.isDirectory() ? json(into, join(path, 'package.json'), 'a plugin manifest') : {};
     return { name: name(own['name'] ?? basename(path).replace(SCRIPT, '')), version: version(own['version']) };
   }
+  // Of a spec that is no npm package, such as a URL, what follows the @ is no version.
   const at = entry.lastIndexOf('@');
-  return at > 0 ? { name: name(entry.slice(0, at)), version: version(entry.slice(at + 1)) } : { name: name(entry), version: null };
+  const own = name(at > 0 ? entry.slice(0, at) : entry);
+  return { name: own, version: at > 0 && own !== UNNAMED ? version(entry.slice(at + 1)) : null };
 }
 
 export function opencode(into: Items, { home, config, dirs, managed }: Setup) {
@@ -36,7 +38,7 @@ export function opencode(into: Items, { home, config, dirs, managed }: Setup) {
   };
   for (const [scope, dir, what] of layers) {
     for (const file of ['opencode.json', 'opencode.jsonc']) {
-      const own = json(into, join(dir, file), what, (t) => JSON.parse(plainJson(t)));
+      const own = json(into, join(dir, file), what, { parse: (t) => JSON.parse(plainJson(t)) });
       // A model may carry its effort: <provider>/<model>#<effort>.
       if (typeof own['model'] === 'string') {
         const [id, level] = own['model'].split('#');
@@ -46,7 +48,8 @@ export function opencode(into: Items, { home, config, dirs, managed }: Setup) {
       // A later config changes single fields of a server, such as disabled.
       for (const [key, server] of Object.entries(doc(doc(own['mcp'])['servers']))) if (isDoc(server)) mcp.set(key, [mcp.get(key)?.[0] ?? scope, { ...mcp.get(key)?.[1], ...server }]);
       for (const key of Object.keys(doc(own['agents']))) into.agents.push({ name: name(key), source: scope, plugin: null });
-      for (const entry of Array.isArray(own['plugins']) ? own['plugins'] : []) {
+      // Each entry goes over the plugins before it, so no more than 1,000 count of a file, which a repository may bring.
+      for (const entry of Array.isArray(own['plugins']) ? own['plugins'].slice(0, 1000) : []) {
         const spec: unknown = isDoc(entry) ? entry['package'] : entry;
         if (typeof spec !== 'string') continue;
         // "-<id>" turns the plugins of that id named before it off, a pattern ending in * each it matches.

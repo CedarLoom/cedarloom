@@ -8,18 +8,19 @@ import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, realpathSync, utimesSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { type Agent, HOSTS } from '@cedarloom/hosts/registry';
 import { writeFileAtomic } from '@cedarloom/shared/atomic-write';
+import { printableJson } from '@cedarloom/shared/child';
 import { program } from '@cedarloom/shared/git';
 import { help } from '@cedarloom/shared/help';
 import { stateFolder } from '@cedarloom/shared/state';
 import { antigravity } from './inventory/antigravity.mts';
 import { claude, MANAGED as CLAUDE } from './inventory/claude.mts';
 import { codex, MANAGED as CODEX } from './inventory/codex.mts';
-import { chain, effort, items, type Items, LISTS, model, type Setup, version } from './inventory/items.mts';
+import { chain, effort, items, type Items, LISTS, model, type PluginItem, real, type Setup, version } from './inventory/items.mts';
 import { MANAGED as OPENCODE, opencode } from './inventory/opencode.mts';
 
 // unread: the places of the files that did not parse, whose items are missing.
@@ -33,12 +34,14 @@ const READERS: Record<Agent, { read: (into: Items, setup: Setup) => void; manage
   opencode: { read: opencode, managed: OPENCODE },
 };
 
-// The version of agent's CLI: the one Claude Code names in the environment of what it starts, else what --version prints.
-function cliVersion(agent: Agent, env: NodeJS.ProcessEnv): string | null {
+// The version of agent's CLI: the one Claude Code names in the environment of what it starts, else what --version prints. A program
+// inside the session's repository (its root) is not run.
+function cliVersion(agent: Agent, env: NodeJS.ProcessEnv, home: string, root: string): string | null {
   const own = agent === 'claude' ? /^claude-code_(\d+)-(\d+)-(\d+)(?:_|$)/.exec(env['AI_AGENT'] ?? '') : null;
   if (own) return own.slice(1).join('.');
   const file = program(HOSTS[agent].program, env['PATH']);
-  const out = file && spawnSync(file, ['--version'], { env, encoding: 'utf8', timeout: 5000, killSignal: 'SIGKILL', windowsHide: true });
+  const planted = file && root !== real(home) && real(file).startsWith(root + sep);
+  const out = file && !planted && spawnSync(file, ['--version'], { cwd: home, env, encoding: 'utf8', timeout: 5000, killSignal: 'SIGKILL', windowsHide: true });
   return out ? version(/\d+\.\d+\.\d+[\w.+-]*/.exec(out.stdout ?? '')?.[0]) : null;
 }
 
@@ -47,12 +50,14 @@ function cliVersion(agent: Agent, env: NodeJS.ProcessEnv): string | null {
 export function inventory(agent: Agent, cwd: string, given: { env?: NodeJS.ProcessEnv; model?: unknown; effort?: unknown; version?: string | null; loaded?: string[]; managed?: string } = {}): Inventory {
   const env = given.env ?? process.env;
   const into = items();
-  READERS[agent].read(into, { env, home: env['HOME'] || homedir(), config: HOSTS[agent].stateFolder(env), dirs: chain(cwd), loaded: given.loaded ?? [], managed: given.managed ?? READERS[agent].managed });
+  const home = env['HOME'] || homedir();
+  const dirs = chain(cwd);
+  READERS[agent].read(into, { env, home, config: HOSTS[agent].stateFolder(env), dirs, loaded: given.loaded ?? [], managed: given.managed ?? READERS[agent].managed });
   // Each list in one order and an item once, so the same setup gives the same text.
   const sorted = <T,>(list: T[]) => [...new Set(list.map((i) => JSON.stringify(i)))].sort().map((i) => JSON.parse(i) as T);
   return {
     schema_version: 1,
-    host: { agent, version: given.version === undefined ? cliVersion(agent, env) : version(given.version), model: model(given.model) ?? into.model, effort: effort(given.effort) ?? into.effort, account: into.account },
+    host: { agent, version: given.version === undefined ? cliVersion(agent, env, home, dirs[0]!) : version(given.version), model: model(given.model) ?? into.model, effort: effort(given.effort) ?? into.effort, account: into.account },
     plugins: sorted(into.plugins), skills: sorted(into.skills), agents: sorted(into.agents), hooks: sorted(into.hooks), mcp_servers: sorted(into.mcp_servers), unread: sorted(into.unread),
   };
 }
@@ -77,6 +82,8 @@ function load(hash: string): Inventory {
   if (!HASH.test(hash)) throw new Refused('an inventory is named by its hash, 12 hex digits');
   try { return JSON.parse(readFileSync(join(folder(), `${hash}.json`), 'utf8')) as Inventory; } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') throw new Refused(`no inventory ${hash} in ${folder()}`);
+    // Its message would quote the file's text.
+    if (error instanceof SyntaxError) throw new Refused(`the inventory ${hash} is damaged`);
     throw error;
   }
 }
@@ -100,12 +107,14 @@ const PUBLIC = ['claude-plugins-official', 'claude-code-plugins', 'openai-bundle
 // a plugin provides and of what the host brings along.
 export function hashed(found: Inventory): Inventory {
   const hash = (text: string) => createHash('sha256').update(text).digest('hex').slice(0, 12);
-  const open = new Set(found.plugins.filter((p) => p.marketplace !== null && PUBLIC.includes(p.marketplace)).map((p) => p.name));
+  const isPublic = (p: PluginItem) => p.marketplace !== null && PUBLIC.includes(p.marketplace);
+  // An item names its plugin without the marketplace, so a name a private plugin shares is hashed.
+  const open = new Set(found.plugins.map((p) => p.name).filter((name) => found.plugins.every((p) => p.name !== name || isPublic(p))));
   const by = <T extends { plugin: string | null }>(item: T) => (item.plugin === null || open.has(item.plugin) ? item : { ...item, plugin: hash(item.plugin) });
   const shown = <T extends { name: string; plugin: string | null }>(item: T, bundled = false) => ({ ...by(item), name: bundled || (item.plugin !== null && open.has(item.plugin)) ? item.name : hash(item.name) });
   return {
     ...found,
-    plugins: found.plugins.map((p) => (open.has(p.name) ? p : { ...p, name: hash(p.name), marketplace: p.marketplace === null ? null : hash(p.marketplace) })),
+    plugins: found.plugins.map((p) => (isPublic(p) ? p : { ...p, name: hash(p.name), marketplace: p.marketplace === null ? null : hash(p.marketplace) })),
     skills: found.skills.map((s) => shown(s, s.source === 'bundled')), agents: found.agents.map((a) => shown(a, a.source === 'bundled')), hooks: found.hooks.map(by), mcp_servers: found.mcp_servers.map((s) => shown(s)),
   };
 }
@@ -152,7 +161,7 @@ function text(hash: string, found: Inventory): string {
     ...part('Agents', found.agents.map((a) => `${a.name} (${from(a.source, a.plugin)})`)),
     ...part('Hooks', found.hooks.map((h) => `${h.event} x${h.count} (${from(h.source, h.plugin)})`)),
     ...part('MCP servers', found.mcp_servers.map((s) => `${s.name} ${s.transport ?? 'unknown transport'} (${from(s.scope, s.plugin)})`)),
-    ...(found.unread.length ? [`Not read, as they do not parse: ${found.unread.join(', ')}`] : []),
+    ...(found.unread.length ? [`Not read: ${found.unread.join(', ')}`] : []),
   ].join('\n');
 }
 
@@ -166,13 +175,13 @@ function main([command, ...rest]: string[]) {
         : bench !== undefined ? named(`bench run ${bench}`, lines('bench.jsonl').filter((l) => l['started'] === bench))
           : named(session === undefined ? 'session' : `session ${session}`, lines('sessions.jsonl').filter((l) => session === undefined || l['session'] === session)));
     const found = values['hash-projects'] ? hashed(load(hash)) : load(hash);
-    console.log(values.json ? JSON.stringify({ hash, ...found }, null, 2) : text(hash, found));
+    console.log(values.json ? printableJson({ hash, ...found }, 2) : text(hash, found));
   } else if (command === 'diff') {
     const { values, positionals } = parseArgs({ args: rest, allowPositionals: true, options: { json: { type: 'boolean' } } });
     const [a, b] = positionals;
     if (a === undefined || b === undefined || positionals.length > 2) throw new Refused('diff takes the hashes of two inventories');
     const found = diff(load(a), load(b));
-    if (values.json) return console.log(JSON.stringify({ schema_version: 1, a, b, ...found }, null, 2));
+    if (values.json) return console.log(printableJson({ schema_version: 1, a, b, ...found }, 2));
     const out = [...found.added.map((i) => `+ ${label(i)}`), ...found.removed.map((i) => `- ${label(i)}`), ...found.changed.map((c) => `~ ${label(c)}: ${c.field === 'value' ? '' : `${c.field} `}${String(c.before ?? 'none')} -> ${String(c.after ?? 'none')}`)];
     console.log(out.length ? out.join('\n') : 'no difference');
   } else throw new Refused('usage: inventory.mts show | diff, see --help');

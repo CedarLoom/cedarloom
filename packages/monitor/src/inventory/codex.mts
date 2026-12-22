@@ -2,7 +2,7 @@
 // trusted project, the plugin cache, skill and agent folders. Its account is in auth.json beside its tokens, so it is not read.
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { agents, effort, hooks, type Items, json, type Layout, manifestOf, model, name, type PluginItem, provided, real, type Scope, servers, type Setup, skills, text, version } from './items.mts';
+import { agents, config as configText, effort, hooks, type Items, json, type Layout, manifestOf, model, name, type PluginItem, provided, real, type Scope, servers, type Setup, skills, version } from './items.mts';
 
 export const MANAGED = '/etc/codex';
 const LAYOUT: Layout = { manifest: ['.codex-plugin/plugin.json', '.claude-plugin/plugin.json'], hooks: 'hooks/hooks.json', mcp: '.mcp.json' };
@@ -22,6 +22,10 @@ function keyPath(key: string): string[] | null {
 const VALUES = ['enabled', 'model', 'model_reasoning_effort', 'trust_level'];
 type Entry = { path: string[]; value?: string };
 type Toml = { keys: Entry[]; arrays: string[][] };
+// A table's or array table's header, its path in the first or second group.
+const HEADER = /^\[(?:\[((?:"(?:\\.|[^"\\])*"|'[^']*'|[^\]"'#])+)\]|((?:"(?:\\.|[^"\\])*"|'[^']*'|[^\]"'#])+))\]\s*(?:#.*)?$/;
+// The quotes of the multi-line string that text opens and does not close.
+const opened = (text: string) => ['"""', "'''"].find((quote) => text.split(quote).length % 2 === 0) ?? '';
 // The keys of a TOML file by their full path, and the path of each array table's header.
 // shortcut: a line reader, not a TOML parser: of an inline table only the names of its keys count, and a header inside a multi-line
 // array would pass for one. Use a parser once a bundled package has one.
@@ -33,24 +37,23 @@ function toml(source: string): Toml {
   for (const raw of source.split('\n')) {
     if (until) { if (raw.includes(until)) until = ''; continue; }
     const line = raw.trim();
-    if (line.startsWith('[')) {
-      const array = line.startsWith('[[');
-      const end = line.lastIndexOf(array ? ']]' : ']');
-      const path = end < 0 ? null : keyPath(line.slice(array ? 2 : 1, end));
-      if (!path) continue;
+    if (line.startsWith('#')) continue;
+    const header = HEADER.exec(line);
+    const path = header && keyPath(header[1] ?? header[2]!);
+    if (path) {
       table = path;
-      if (array) arrays.push(path);
+      if (header[1] !== undefined) arrays.push(path);
       continue;
     }
     const key = /^(?:"(?:\\.|[^"\\])*"|'[^']*'|[^=#"'])+(?==)/.exec(line)?.[0];
     const own = key === undefined ? null : keyPath(key.trim());
-    if (!own || key === undefined) continue;
+    if (!own || key === undefined) { until = opened(line); continue; }
     const value = line.slice(key.length + 1).trim();
-    const path = [...table, ...own];
+    const full = [...table, ...own];
     const plain = /^(?:"([^"\\]*)"|'([^']*)'|(true|false))\s*(?:#.*)?$/.exec(value);
-    keys.push({ path, ...(VALUES.includes(path.at(-1)!) && plain ? { value: plain[1] ?? plain[2] ?? plain[3]! } : {}) });
-    if (value.startsWith('{')) for (const m of value.matchAll(/[{,]\s*([\w-]+)\s*=\s*(true|false)?/g)) keys.push({ path: [...path, m[1]!], ...(m[1] === 'enabled' && m[2] ? { value: m[2] } : {}) });
-    for (const quote of ['"""', "'''"]) if (value.startsWith(quote) && !value.includes(quote, 3)) until = quote;
+    keys.push({ path: full, ...(VALUES.includes(full.at(-1)!) && plain ? { value: plain[1] ?? plain[2] ?? plain[3]! } : {}) });
+    if (value.startsWith('{')) for (const m of value.matchAll(/[{,]\s*([\w-]+)\s*=\s*(true|false)?/g)) keys.push({ path: [...full, m[1]!], ...(m[1] === 'enabled' && m[2] ? { value: m[2] } : {}) });
+    if (!plain) until = opened(value);
   }
   return { keys, arrays };
 }
@@ -67,13 +70,13 @@ function tables(keys: Entry[], key: string): Map<string, Record<string, unknown>
 }
 
 export function codex(into: Items, { home, config, dirs, managed }: Setup) {
-  const read = (dir: string) => toml(text(join(dir, 'config.toml')) ?? '');
-  const user = read(config);
+  const read = (dir: string, scope: Scope) => toml(configText(into, join(dir, 'config.toml'), `${scope} config`) ?? '');
+  const user = read(config, 'user');
   const trusted = [...tables(user.keys, 'projects')].some(([path, own]) => own['trust_level'] === 'trusted' && dirs.includes(real(path)));
   const layers: [Scope, string, Toml][] = [
-    ['managed', managed, read(managed)],
+    ['managed', managed, read(managed, 'managed')],
     ['user', config, user],
-    ...(trusted ? dirs.map((d) => join(d, '.codex')).filter((d) => d !== real(config)).map((d): [Scope, string, Toml] => ['project', d, read(d)]) : []),
+    ...(trusted ? dirs.map((d) => join(d, '.codex')).filter((d) => d !== real(config)).map((d): [Scope, string, Toml] => ['project', d, read(d, 'project')]) : []),
   ];
   const plugins = new Map<string, Record<string, unknown>>();
   for (const [scope, dir, { keys, arrays }] of layers) {

@@ -6,7 +6,7 @@ import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { builder } from '@cedarloom/config/grade';
-import { escaped } from '@cedarloom/shared/child';
+import { escaped, printableJson } from '@cedarloom/shared/child';
 import type { Risk } from '@cedarloom/shared/ranks';
 import type { Job, StepTokens, Task, Tokens } from '@cedarloom/shared/task-record';
 import { continued, fold, hoursToMerge, median, PICKS, picked, read, tasksFile, tokensKnown } from './tasks.mts';
@@ -153,7 +153,7 @@ if (isMain()) {
   try {
     const { values } = parseArgs({ options: PICKS });
     const spent = breakdown(picked(fold(read(tasksFile())), values));
-    console.log(values.json ? JSON.stringify(spent, null, 2) : breakdownLines(spent).join('\n'));
+    console.log(values.json ? printableJson(spent, 2) : breakdownLines(spent).join('\n'));
   } catch (e) {
     console.error(`tasks: ${(e as Error).message}`);
     process.exitCode = 1;

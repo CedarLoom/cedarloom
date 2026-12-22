@@ -605,7 +605,9 @@ export function retain(dir: string, state: string, cutoff: string): string[] {
   if (actions.length) done.push(`${actions.length} action logs`);
   const setups = join(state, 'inventories');
   const inUse = new Set([...rows<{ inventory: string }>(tasks), ...rows<{ inventory: string }>(join(state, 'bench.jsonl'))].map((l) => `${l.inventory}.json`));
-  const unused = names(setups).filter((name) => !inUse.has(name) && lstatSync(join(setups, name)).mtimeMs < Date.parse(cutoff));
+  // Only what keep writes (packages/monitor/src/inventory.mts), and nothing through a link.
+  const written = lstatSync(setups, { throwIfNoEntry: false })?.isDirectory() ? names(setups).filter((name) => /^[0-9a-f]{12}\.json(?:\..+\.tmp)?$/.test(name)) : [];
+  const unused = written.filter((name) => !inUse.has(name) && lstatSync(join(setups, name)).mtimeMs < Date.parse(cutoff));
   for (const name of unused) rmSync(join(setups, name), { force: true });
   if (unused.length) done.push(`${unused.length} inventories`);
   const salvaged = join(state, 'salvage');

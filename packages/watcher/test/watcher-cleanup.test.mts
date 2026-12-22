@@ -865,14 +865,16 @@ test('log retention: a log over 10 MB rotates, and parts, session lines, tasks a
 
   // An inventory of January goes, but not the one a bench run names.
   mkdirSync(join(state, 'inventories'));
-  lines(join(state, 'bench.jsonl'), [{ inventory: 'benched' }]);
-  for (const [name, at] of [['old', '2026-01-01T00:00:00.000Z'], ['benched', '2026-01-01T00:00:00.000Z'], ['new', '2026-07-01T00:00:00.000Z']]) {
+  const [unused, benched, recent] = ['a', 'b', 'c'].map((c) => c.repeat(12));
+  lines(join(state, 'bench.jsonl'), [{ inventory: benched }]);
+  // Nor a file that is no inventory.
+  for (const [name, at] of [[unused, '2026-01-01T00:00:00.000Z'], [benched, '2026-01-01T00:00:00.000Z'], [recent, '2026-07-01T00:00:00.000Z'], ['mine', '2026-01-01T00:00:00.000Z']]) {
     writeFileSync(join(state, 'inventories', `${name}.json`), '{}');
     utimesSync(join(state, 'inventories', `${name}.json`), new Date(at), new Date(at));
   }
 
   assert.deepEqual(retain(dir, state, '2026-06-01T00:00:00.000Z'), ['1 log parts', '1 task events', '1 session lines', '1 inventories', '1 salvaged jobs']);
-  assert.deepEqual(readdirSync(join(state, 'inventories')).sort(), ['benched.json', 'new.json']);
+  assert.deepEqual(readdirSync(join(state, 'inventories')).sort(), [`${benched}.json`, `${recent}.json`, 'mine.json']);
   assert.deepEqual(readdirSync(join(state, 'salvage')), ['new']);
   assert.deepEqual(readdirSync(dir).filter((n) => n.startsWith('watcher.log')).sort(), ['watcher.log', 'watcher.log.2026-07-02T00-00-00-000Z']);
   assert.deepEqual(readFileSync(join(dir, 'tasks.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l)), [event(1, '2026-01-01T00:00:00.000Z'), event(1, '2026-07-01T00:00:00.000Z')]);

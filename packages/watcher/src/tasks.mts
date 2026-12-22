@@ -9,6 +9,7 @@ import type { CiRun, ComparedFile, ReviewComment } from '@cedarloom/contracts/tr
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import { printableJson } from '@cedarloom/shared/child';
 import { hookSettings, LOGIN } from '@cedarloom/config/config';
 import { QUESTION } from '@cedarloom/shared/question';
 import { REPO_NAME } from '@cedarloom/contracts/names';
@@ -492,7 +493,7 @@ function main(args: string[]) {
   const kinds = medians(all);
   const { scores } = hookSettings().features;
   const tasks = picked(all, values).map((t) => ({ ...t, score: score(t, kinds, scores), scoreParts: scoreParts(t, kinds, scores), shares: shares(t, now), tokens: tokenParts(t), waits: waits(t, now) }));
-  if (values.json) return console.log(JSON.stringify(tasks, null, 2));
+  if (values.json) return console.log(printableJson(tasks, 2));
   if (!tasks.length) return console.log('no tasks');
   const rows = [['TASK', 'OUTCOME', 'SCORE', 'START', 'END', 'CI RED/GREEN', 'FINDINGS B/I/M', 'FOLLOW-UPS', 'QUESTIONS', 'TOKENS'], ...tasks.map((t) => {
     const tokens = t.jobs.map((j) => total(j.tokens));

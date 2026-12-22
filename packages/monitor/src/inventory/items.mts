@@ -1,9 +1,10 @@
 // What an inventory holds, and the readers every host's inventory shares. The config files read here can hold secrets, so nothing of
 // them passes on but names, versions, scopes and counts: each value goes through name, version, model or effort below, and an error
 // of a file names the file's place, never its text (JSON.parse puts the text in its message).
-import { readdirSync, realpathSync, statSync } from 'node:fs';
+import { lstatSync, readdirSync, realpathSync, statSync } from 'node:fs';
 import { basename, dirname, join, resolve, sep } from 'node:path';
-import { readFrontMatter } from '@cedarloom/shared/front-matter';
+import { FRONT_MATTER, readFrontMatter } from '@cedarloom/shared/front-matter';
+import { redact } from '@cedarloom/shared/redact';
 import { readText } from '@cedarloom/shared/skills';
 
 // session: loaded for one session only, as claude --plugin-dir does.
@@ -26,20 +27,38 @@ export const isDoc = (v: unknown): v is Doc => typeof v === 'object' && v !== nu
 export const doc = (v: unknown): Doc => (isDoc(v) ? v : {});
 const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : v === undefined || v === null ? [] : [v]);
 
-// A name as an inventory holds one: letters, digits, space and . _ -, with an npm scope at most, so no URL, path, assignment or
-// command line passes. Any other value is counted under a fixed text.
-const NAME = /^(?:@[\w.-]{1,60}\/)?\w[\w .-]{0,79}$/;
-export const name = (v: unknown) => (typeof v === 'string' && NAME.test(v) ? v : '(unnamed)');
+// A name as an inventory holds one: at most four words of letters, digits and . _ -, with an npm scope at most, so no URL, path,
+// assignment, option or sentence passes; nor does the shape of a token (redact) or a run of 24 letters and digits. Any other value is
+// counted under a fixed text.
+export const UNNAMED = '(unnamed)';
+const NAME = /^(?:@[\w.-]{1,60}\/)?\w[\w.-]{0,79}(?: \w[\w.-]{0,39}){0,3}$/;
+const RUN = /(?=[A-Za-z]{0,80}\d)[A-Za-z\d]{24}/;
+export const name = (v: unknown) => (typeof v === 'string' && NAME.test(v) && redact(v) === v && !RUN.test(v) ? v : UNNAMED);
 // A version starts with a number, or is a commit.
 export const version = (v: unknown) => (typeof v === 'number' || typeof v === 'string') && /^(?:v?\d[\w.+-]{0,63}|[0-9a-f]{7,40})$/.test(String(v)) ? String(v) : null;
-// A model id, with a provider before a slash; an ARN holds an account number, so it is left out.
-export const model = (v: unknown) => (typeof v === 'string' && v.length <= 100 && /^\w[\w.:-]*(?:\/[\w.:-]+){0,2}(?:\[1m\])?$/.test(v) && !v.startsWith('arn:') ? v : null);
+// A model id, with a provider before a slash; an ARN, also behind a provider, holds an account number, so it is left out.
+export const model = (v: unknown) => (typeof v === 'string' && v.length <= 100 && /^\w[\w.:-]*(?:\/[\w.:-]+){0,2}(?:\[1m\])?$/.test(v) && !/\barn:/.test(v) && redact(v) === v ? v : null);
 export const effort = (v: unknown) => (typeof v === 'string' && /^[a-z]{1,10}$/.test(v) ? v : null);
 
 export const items = (): Items => ({ plugins: [], skills: [], agents: [], hooks: [], mcp_servers: [], model: null, effort: null, account: null, unread: [] });
 
-// A regular file's text, or null: a FIFO in a project would hold the hook.
-export const text = (file: string) => (statSync(file, { throwIfNoEntry: false })?.isFile() ? readText(file) : null);
+// A repository can bring any file, and the SessionStart hook waits for the inventory: a larger one is not read.
+const LIMIT = 1024 * 1024;
+// A regular file's text, or null, also for a link that leads nowhere: a FIFO in a project would hold the hook.
+function text(file: string, limit = LIMIT): string | null {
+  try {
+    const found = statSync(file, { throwIfNoEntry: false });
+    return found?.isFile() && found.size <= limit ? readText(file) : null;
+  } catch { return null; }
+}
+// A config file's text, or null. what names the file's place in unread when it is there but cannot be read.
+export function config(into: Items, file: string, what: string, limit?: number): string | null {
+  const found = text(file, limit);
+  let there = found === null;
+  if (there) try { there = lstatSync(file, { throwIfNoEntry: false }) !== undefined; } catch { there = false; }
+  if (there) into.unread.push(what);
+  return found;
+}
 
 // JSON with // and /* comments and trailing commas as plain JSON, in one pass.
 export function plainJson(source: string): string {
@@ -62,16 +81,21 @@ export function plainJson(source: string): string {
   return out.join('');
 }
 
-// A JSON file as an object, empty where there is none. what names the file's place in unread when it does not parse.
-export function json(into: Items, file: string, what: string, parse: (text: string) => unknown = JSON.parse): Doc {
-  const source = text(file);
+// A JSON file as an object, empty where there is none. what names the file's place in unread when it cannot be read or does not parse.
+export function json(into: Items, file: string, what: string, { parse = JSON.parse, limit }: { parse?: (text: string) => unknown; limit?: number } = {}): Doc {
+  const source = config(into, file, what, limit);
   if (source === null || source.trim() === '') return {};
   try { return doc(parse(source)); } catch { into.unread.push(what); return {}; }
 }
 
 const entries = (dir: string) => { try { return readdirSync(dir).filter((n) => !n.startsWith('.')).sort(); } catch { return []; } };
-// The front matter's fields, none where it has none or it does not parse.
-const fields = (source: string): Doc => { const fm = readFrontMatter(source); return 'error' in fm ? {} : fm.data; };
+// The front matter's fields, none where it has none, it does not parse or it is longer than 16 KB: the check for a key named twice
+// takes the square of their number.
+function fields(source: string): Doc {
+  const block = FRONT_MATTER.exec(source.replace(/\r\n/g, '\n'))?.[0] ?? '';
+  const fm = block.length > 16 * 1024 ? {} : readFrontMatter(block);
+  return 'data' in fm ? doc(fm.data) : {};
+}
 
 // The skills in dir, each a folder with a SKILL.md, or dir itself where it is one. The version is the front matter's, else its plugin's.
 export function skills(into: Items, dir: string, source: Scope, plugin: string | null = null, ofPlugin: string | null = null) {
@@ -95,10 +119,11 @@ export function agents(into: Items, dir: string, source: Scope, plugin: string |
 
 // The hooks of an event map, { <event>: [{ matcher, hooks: [...] } or a handler] }: how many handlers each event has.
 export function hooks(into: Items, map: unknown, source: Scope, plugin: string | null = null) {
+  const before = new Map(into.hooks.filter((h) => h.source === source && h.plugin === plugin).map((h) => [h.event, h]));
   for (const [event, groups] of Object.entries(doc(map))) {
     if (!Array.isArray(groups) || !/^[A-Za-z]{1,40}$/.test(event)) continue;
     const count = groups.reduce((n: number, g) => n + (Array.isArray(doc(g)['hooks']) ? (doc(g)['hooks'] as unknown[]).length : 1), 0);
-    const known = into.hooks.find((h) => h.event === event && h.source === source && h.plugin === plugin);
+    const known = before.get(event);
     if (known) known.count += count;
     else if (count) into.hooks.push({ event, source, plugin, count });
   }

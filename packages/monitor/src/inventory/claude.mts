@@ -32,7 +32,7 @@ export function claude(into: Items, { env, home, config, dirs, loaded, managed }
   agents(into, join(config, 'agents'), 'user');
   for (const d of projects) agents(into, join(d, 'agents'), 'project');
 
-  const state = json(into, join(env['CLAUDE_CONFIG_DIR'] ? config : home, '.claude.json'), 'the Claude Code state file');
+  const state = json(into, join(env['CLAUDE_CONFIG_DIR'] ? config : home, '.claude.json'), 'the Claude Code state file', { limit: Infinity });
   const uuid = doc(state['oauthAccount'])['accountUuid'];
   if (typeof uuid === 'string') into.account = accountHash(uuid);
   servers(into, state['mcpServers'], 'user');
@@ -45,7 +45,7 @@ export function claude(into: Items, { env, home, config, dirs, loaded, managed }
 
   const enabled = Object.assign({}, ...settings.map(([, s]) => doc(s['enabledPlugins']))) as Doc;
   const plugins = env['CLAUDE_CODE_PLUGIN_CACHE_DIR'] || join(config, 'plugins');
-  const installed = doc(json(into, join(plugins, 'installed_plugins.json'), 'the list of installed plugins')['plugins']);
+  const installed = doc(json(into, join(plugins, 'installed_plugins.json'), 'the list of installed plugins', { limit: Infinity })['plugins']);
   let active: { item: PluginItem; folder: string }[] = [];
   for (const [id, copies] of Object.entries(installed)) {
     // The copy of this session: the nearest scope's, a project's only in that project.
