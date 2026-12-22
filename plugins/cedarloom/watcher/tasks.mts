@@ -198,8 +198,8 @@ export function fold(events: Event[]): Task[] {
     const build = builds.length ? { start: builds[0]!.start, end: builds.map((j) => j.end).sort().at(-1)! } : null;
     // A claim or a worker after the close is the issue's next attempt, whose jobs decide; a claim's workers start when it does.
     const claim = es.findLast((e) => e.event === 'claimed')?.at;
-    // A class check that failed on its own decides no task: its run goes on to the build. One stopped or taken ended with its run.
-    const wentOn = (j: Job) => j.kind === 'check' && j.outcome !== 'stopped' && j.outcome !== 'taken';
+    // A class check decides no task, as its run goes on to the build, except one stopped with its run.
+    const wentOn = (j: Job) => j.kind === 'check' && j.outcome !== 'stopped';
     const after = jobs.filter((j) => !wentOn(j) && (!closed || j.start > closed.at) && (!claim || j.start >= claim));
     const retried = closed !== undefined && (after.length > 0 || es.some((e) => e.event === 'claimed' && e.at > closed.at));
     const outcome = closed && !retried ? closed.state : after.at(-1)?.outcome ?? null;

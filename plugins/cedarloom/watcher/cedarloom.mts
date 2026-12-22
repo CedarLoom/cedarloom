@@ -893,10 +893,10 @@ export function cycle(memory: Memory) {
         }
       }
       if (job.flow) {
-        // Nobody answers a flow run's step: one that waits is stopped. Its end goes to its flow run, then its ended event with its usage to
+        // Nobody answers a flow run's step: one that waits is stopped, a class check as failed, since its run goes on. Its end goes to its flow run, then its ended event with its usage to
         // tasks.jsonl: no pull request, label or follow-up.
         if (s.status === 'needs-you') { try { provider(job.sessionProvider, 'stop', job.job); } catch (e) { log(`${job.repo}: ${what} ${job.job} not stopped: ${message(e)}`, 'warn'); } }
-        const end = s.status === 'needs-you' ? { ...s, status: 'stopped' as const, reason: "stopped by the watcher: nobody answers a flow run's step" } : s;
+        const end = s.status === 'needs-you' ? { ...s, status: job.flow.kind === 'check' ? 'failed' as const : 'stopped' as const, reason: "stopped by the watcher: nobody answers a flow run's step" } : s;
         try {
           const line = flowStepEnded(job as Job & { flow: NonNullable<Job['flow']> }, end, flowHooks);
           ended(job, end.status === 'done' && !job.stopped && !end.result?.question ? null : outcomeOf(job, end), end);
