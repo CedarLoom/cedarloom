@@ -40,6 +40,7 @@ export const claude = {
       'hooks/guard/guard.mts Write|Edit|MultiEdit|NotebookEdit': true,
       'hooks/ask/ask.mts AskUserQuestion|EnterPlanMode': true,
     },
+    folder: true,
   },
   agents: { file: (agent) => `claude-code/agents/${agent}.md`, tools: null },
   install: (ref) => [`claude plugin marketplace add ${REPOSITORY}#${ref}`, `claude plugin install ${PLUGIN_ID} --scope user`],
@@ -49,4 +50,6 @@ export const claude = {
   ownSandbox: false,
   minimum: 'claudeCode',
   container: { plugin: null, config: null, env: (home) => ({ CLAUDE_CONFIG_DIR: join(home, '.claude'), DISABLE_AUTOUPDATER: '1' }), args: [] },
+  process: { id: 'CLAUDE_PID', entrypoint: 'CLAUDE_CODE_ENTRYPOINT', data: 'CLAUDE_PLUGIN_DATA' },
+  style: 'setting',
 } satisfies Host;

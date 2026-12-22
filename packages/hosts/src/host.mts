@@ -46,7 +46,8 @@ export type Host = {
   // The user config key under workers of a sandboxed worker's token and the variable the CLI reads it from (experimental: untested
   // live); null: the host runs in no sandbox but none.
   token: { key: 'claudeToken' | 'codexToken' | 'antigravityToken'; env: string; experimental?: true } | null;
-  hooks: { events: Record<HookEvent, RunsOn>; tools: Record<ToolHook, RunsOn> };
+  // folder: whether a tool hook's input names the folder the shell command runs in.
+  hooks: { events: Record<HookEvent, RunsOn>; tools: Record<ToolHook, RunsOn>; folder: boolean };
   // The host's file of a plugin agent, by path from the plugin folder. tools: Claude Code's tool names as the file names them, a tool
   // without a counterpart left out; null: the file takes Claude Code's names or none.
   agents: { file: (agent: string) => string; tools: Record<string, string> | null };
@@ -66,6 +67,11 @@ export type Host = {
   // What a worker's container gives the CLI, its paths below the worker's HOME: the folder it loads the plugin from (null: the worker's
   // options name it), a config file with its text, its variables and its first arguments; null: the host runs in no container.
   container: { plugin: string | null; config: { path: string; text: string } | null; env: (home: string) => Record<string, string>; args: string[] } | null;
+  // The variables the host sets for a hook: its process id, how the session was started and the plugin's data folder; null: it sets none.
+  process: { id: string; entrypoint: string; data: string } | null;
+  // How the host itself loads Write for the reader (instructions/style.md): a setting selects it as the output style, or a file of the plugin
+  // holds it; null: the working rules hook adds it.
+  style: 'setting' | 'file' | null;
 };
 
 export const REPOSITORY = 'CedarLoom/cedarloom';

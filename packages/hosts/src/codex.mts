@@ -36,6 +36,7 @@ export const codex = {
       'hooks/guard/guard.mts Write|Edit|MultiEdit|NotebookEdit': 'apply_patch',
       'hooks/ask/ask.mts AskUserQuestion|EnterPlanMode': { lacks: 'Codex has no question tool or plan mode to refuse' },
     },
+    folder: false,
   },
   agents: { file: (agent) => `codex/agents/cedarloom-${agent}.toml`, tools: null },
   install: (ref) => [`codex plugin marketplace add ${REPOSITORY}@${ref}`, `codex plugin add ${PLUGIN_ID}`],
@@ -52,4 +53,6 @@ export const codex = {
     env: (home) => ({ CODEX_HOME: join(home, '.codex') }),
     args: [],
   },
+  process: null,
+  style: null,
 } satisfies Host;
