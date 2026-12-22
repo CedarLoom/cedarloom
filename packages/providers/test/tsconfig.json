@@ -2,6 +2,7 @@
   "extends": "../../../tsconfig.json",
   "include": [
     "accounts-extension.test.mts", "accounts.test.mts", "batch-extension.test.mts", "container-engine.test.mts", "devcontainer-engine.test.mts", "devcontainer.test.mts", "open-models.test.mts",
-    "pinned-env.test.mts", "proxy.test.mts", "sandbox.test.mts", "session-plain.test.mts", "session-run.test.mts", "session-terminal.test.mts"
+    "pinned-env.test.mts", "proxy.test.mts", "question-read.test.mts", "registry.test.mts", "sandbox.test.mts", "session-plain.test.mts", "session-run.test.mts", "session-terminal.test.mts",
+    "tracker-http.test.mts", "trigger-events.test.mts"
   ]
 }
