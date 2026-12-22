@@ -180,7 +180,7 @@ The watcher fires your own triggers, those beside `build` and `shape`, with its 
 - A trigger whose event changes keeps its name, but its cursor belongs to its old event: the trigger starts as one seen the first time.
 - The run's issue keeps its labels: a run that ends otherwise than done, merged or with proposals only says so on the issue once, naming the run. A run's pull request goes to you as an issue run's does.
 
-`cedarloom triggers run` starts one of your triggers' flow at once ([The cedarloom command](../../cli/README.md#cedarloom-triggers-run-name---json)).
+`cedarloom triggers run` starts one of your triggers' flow at once ([The cedarloom command](../cli/triggers.md#cedarloom-triggers-run-name---json)).
 
 ### `labels`
 

@@ -1,0 +1,78 @@
+# cedarloom ext
+
+## `cedarloom ext add <git url | catalog id> [--commit <sha>]`
+
+Fetches one commit of an extension repository into the user-scope store (`$XDG_STATE_HOME/cedarloom/extensions/<id>`, or `extensions/<id>` of an absolute `$CEDARLOOM_STATE_DIR`) via the plugin's `ext.mts`, validates `cedarloom-extension.json` from git's object database, and records it in `extensions.json` as not approved.
+
+- Accepts `https://`, `ssh://`, `file://` or scp-like URLs without embedded credentials, or an extension `id` from the approved catalog (`packages/extensions/src/extension-catalog.json`).
+- Without `--commit`, pins the catalog entry's commit (for a catalog id) or the remote `HEAD` (for a URL); with `--commit`, requires a full 40- or 64-character hex commit id. A given commit, the catalog's included, installs only when a branch or tag of the source holds it: GitHub serves any commit of a repository's fork network by its id, and a commit only a fork holds is refused with exit 1. A commit that is no branch or tag tip has the source's branches and tags fetched once, with their whole history, into a temporary repository in the store that is removed after.
+- Fetches and checks out with hooks, submodules and filters off; nothing from the extension runs at `add`.
+- Follows your git config's `url.<base>.insteadOf` rewrites: an https or ssh URL may be fetched over either, a `file://` URL over file alone, and a rewrite to any other transport is refused. `extensions.json` records the URL as typed.
+- Refuses an extension id already in the store, a catalog id whose manifest `id` does not match, a symbolic-link or oversized manifest, or any manifest contract error, leaving nothing behind.
+
+## `cedarloom ext list [--json] [--catalog]`
+
+Prints each installed extension from `extensions.json` (`id`, `version`, `commit`, approval state, catalog status, `source` and contributions), or `No extensions.` when none are installed.
+
+- `--json` prints an array of `{ id, version, source, commit, approved, catalog, contributions, views, actions, settings }`, sorted by `id`, where `catalog` is `match`, `different-commit` or `unlisted`, each view and setting carries optional `slot`, each action carries `view` or `slot` plus optional `when`, `row`, `input`, `timeout` and `reply`, and `granted`, whether the app runs it without asking ([`ext grant`](#cedarloom-ext-grant-id-action---commit-sha)), and each setting carries `value` when stored.
+- `--catalog` prints the approved catalog entries sorted by `id` (as JSON with `--json`), or `No catalog extensions.` when empty.
+
+## `cedarloom ext approve <id> [--yes | --confirm <id>]`
+
+Prints the installed extension's `source`, pinned `commit`, catalog status, description and every contribution, then marks that commit approved in `extensions.json` (`approved: true`, `approvedAt`, `approvedCommit`).
+
+- For an exact catalog match (matching `id`, `repository` and `commit`), accepts one confirmation (`y`/`yes` on a TTY, `--yes`, or `--confirm <id>`).
+- For anything else (unlisted, different repository URL or different commit), prints a warning, refuses `--yes`, and requires typing `<id>` back on a TTY or passing `--confirm <id>`.
+- Refused by the guard in agent sessions so only the owner approves outside code.
+
+## `cedarloom ext update <id> [--commit <sha>]`
+
+Fetches the remote `HEAD` (or given full 40- or 64-character hex `--commit`, which a branch or tag of the source must hold, as for `ext add`) from the extension's stored `source`, validates `cedarloom-extension.json` (requiring the same `id`), swaps the store folder atomically when the commit or manifest changed, and resets `approved` to `false` (clearing `approvedAt` and `approvedCommit`) and drops the extension's grants.
+
+- When already at that commit with the same manifest and store folder present, reports already up to date and leaves `extensions.json` unchanged.
+
+## `cedarloom ext set <id> <key> <value>`
+
+Validates the JSON text `<value>` against the JSON Schema of `<key>` in the installed extension's `settings` list and stores it under `$XDG_STATE_HOME/cedarloom/extensions/settings.json` (mode `0600`).
+
+- Refuses undeclared keys, invalid JSON, values that fail the setting's schema, or settings whose schema marks them secret (`writeOnly`, `secret`, `x-secret`, or `format: "password"`), writing nothing.
+
+## `cedarloom ext grant <id> <action> [--commit <sha>]`
+
+Lets the app run an action of an approved extension on a click, without its confirmation, and records that in `$XDG_STATE_HOME/cedarloom/extensions/grants.json` (mode `0600`) with the approved commit. The app's confirmation has the same choice as **Do not ask again for this action**.
+
+- The grant holds for that commit only: an `ext update` to another commit drops it, and the app asks again. With `--commit <sha>`, the grant is refused unless the extension is installed at that commit; the app passes the commit its list showed.
+- Refuses an extension that is not approved, an action it does not declare, and an action with `input` or `timeout`, which the app asks before each run.
+- Refused by the guard in agent sessions, as `ext approve` is, which also refuses a write to `grants.json` and `extensions.json`. `ext list` names the granted actions, and Plugins, Installed in the app lists them with Revoke. A `grants.json` that cannot be read hides no extension: `ext list` still lists them, with no action granted, and prints the file's error on standard error; `ext grant`, `ext revoke`, `ext update` and `ext remove` refuse and leave the file as it is.
+
+## `cedarloom ext revoke <id> <action>`
+
+Removes the grant of an action from `grants.json`, so the app asks before each run of it again; exits 1 when it has none. `ext remove` drops every grant of the extension.
+
+## `cedarloom ext run <id> <command> [--commit <sha>] [--row <json>] [--input <json>] [--confirm] [--json]`
+
+Runs a command or action declared in the approved extension's `cedarloom-extension.json` as a child process without a shell, verifies its stdout is JSON matching the entry's `output` schema, and prints the validated JSON.
+
+- When an action declares an `input` JSON Schema, `--input <json>` is required and validated against `input` before any code runs; valid input is passed as one JSON text argument after the action's `argv`. Passing `--input` to a command or an action without `input` is refused before any code runs.
+- When an action declares a `row` (the key column of its table view, or `"id"` on `accounts.row`), `--row <json>`, the row's key as a JSON string or finite number, is required, and the action gets one JSON text argument after its `argv` instead of the bare input: `{"row": <key>}`, plus `"input"` when it declares one. Passing `--row` to a command or an action without `row` is refused before any code runs.
+- An action runs only with `--confirm`, the owner's confirmation of this run, or where it is granted at the approved commit (`ext grant`); otherwise it is refused before any code runs, as is an action with a grant of another commit, or one that takes an `input` or has a `timeout`, which no grant covers. A command needs neither. The guard refuses `--confirm` in agent sessions; the app passes it when its confirmation was given.
+- With `--commit <sha>`, refuses an extension installed at another commit before any code runs; the app passes the commit its list showed.
+- Refuses unapproved extensions, mismatched `approvedCommit`, modified or untracked store folders, tampered manifests, or symlinked executables before running any code.
+- Passes only an allowlist of environment variables (`PATH`, `HOME`, `USER`, `LOGNAME`, `LANG`, `LC_ALL`, `LC_CTYPE`, `TMPDIR`, `TZ`, plus `GIT_TERMINAL_PROMPT=0`); no GitHub, agent or provider tokens are forwarded.
+- Passes the extension's validated settings from `$XDG_STATE_HOME/cedarloom/extensions/settings.json` (or `{}` when unset) as JSON on stdin.
+- Runs the process in its own process group, kills the group when the command finishes, times out (30 seconds) or exceeds the stdout cap (1 MiB), or when `ext run` gets `SIGINT`, `SIGTERM` or `SIGHUP`, and refuses non-JSON or schema-failing output.
+- An action that declares `timeout` (1 to 3600 seconds) runs up to it and prints JSON lines as they come: `{"progress": text}`, `{"ask": text}` and, last, `{"output": value}`, its checked output. Where it declares `reply`, each line on standard input must be JSON that passes `reply`, and is passed on to it ([Long-running actions](../../site/docs/extensions.mdx#long-running-actions)).
+- These limits are not a sandbox: the process runs as you, with your files and your network.
+
+## `cedarloom ext view <id> <view> [--json]`
+
+Prints the data of a view of an approved extension as `ext run` prints its command's output, for the app to draw ([Scheduled refreshes](../../site/docs/extensions.mdx#scheduled-refreshes)).
+
+- For a view with `refresh`, it prints the output the watcher's last refresh kept in `$XDG_STATE_HOME/cedarloom/extension-views/<id>/<view>.json` while that is younger than twice the interval and of the approved commit and settings that are current.
+- Otherwise, and for a view without `refresh`, it runs the view's command at once with the `ext run` checks and limits, holding the store's lock, and waits up to 45 seconds for a change of the store or a refresh to finish; a view with `refresh` keeps that output.
+
+## `cedarloom ext remove <id>`
+
+Deletes an extension's record from `extensions.json`, its folder from `$XDG_STATE_HOME/cedarloom/extensions/` and its views' kept outputs from `$XDG_STATE_HOME/cedarloom/extension-views/`.
+
+- Exits 1 when the id has neither a record, a folder nor kept view outputs; removes an orphan folder or kept outputs left without a record, as after a removal that failed while it deleted them.
