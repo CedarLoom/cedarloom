@@ -1,0 +1,15 @@
+{
+  "name": "@cedarloom/hosts",
+  "private": true,
+  "description": "What CedarLoom knows of each agent CLI it runs on: its program, model and effort rules, hooks, agent files, install commands and state folder.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    "./antigravity": "./src/antigravity.mts",
+    "./claude": "./src/claude.mts",
+    "./codex": "./src/codex.mts",
+    "./host": "./src/host.mts",
+    "./opencode": "./src/opencode.mts",
+    "./registry": "./src/registry.mts"
+  }
+}

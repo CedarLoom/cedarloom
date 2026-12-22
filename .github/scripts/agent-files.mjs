@@ -9,10 +9,12 @@
 // OpenCode loads the plugin folder itself: package.json names hooks/opencode.mts, which reads opencode/plugin.json.
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join, posix, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { isMain } from './main.mjs';
+// By path, not by name: the bench writes a version's host files in a checkout without an install (bench.mts pluginAt).
+import { AGENTS, HOSTS } from '../../packages/hosts/src/registry.mts';
 import { flag, frontMatter, readFrontMatter } from '../../plugins/cedarloom/core/front-matter.mts';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -24,34 +26,8 @@ const COMMITTED = ['package.json'];
 
 // The role whose model each agent runs on; verify runs on the verifier, the strongest reviewer.
 const ROLES = { recheck: 'light', research: 'light', review: 'review', verify: 'review' };
-// The hook map: per Claude Code hook, what each other host runs it on, or { lacks } with why that host has no counterpart.
-// EVENTS: per event, the host's event of the same name, true, or { lacks }. TOOLS: per PreToolUse script and matcher, the host's
-// tool or tools. Sources: https://learn.chatgpt.com/docs/hooks, https://antigravity.google/docs/hooks,
-// https://opencode.ai/docs/build/plugins/server and OpenCode's tool sources (write, edit, patch).
-const EVENTS = {
-  SessionStart: { codex: true, antigravity: true, opencode: true },
-  SubagentStart: {
-    codex: true,
-    antigravity: { lacks: 'Antigravity has no subagent start event; a subagent works from its brief' },
-    opencode: { lacks: 'OpenCode has no subagent start event; its context hook adds the start context to each request of every session, a subagent\'s too' },
-  },
-  UserPromptExpansion: {
-    codex: { lacks: 'Codex has no prompt-expansion event; its UserPromptSubmit hook reads a typed $cedarloom:away' },
-    antigravity: { lacks: 'Antigravity has no prompt-expansion event; /away runs the away script' },
-    opencode: { lacks: 'OpenCode has no prompt-expansion hook; the away skill runs the away script' },
-  },
-  UserPromptSubmit: {
-    codex: true,
-    antigravity: { lacks: 'Antigravity\'s hooks have no prompt-submit event (PreInvocation may fire at each model step); the question switch reads the away state at each ask_question call' },
-    opencode: { lacks: 'OpenCode\'s prompt hook cannot add system text; its context hook runs the question switch at each request' },
-  },
-};
-const TOOLS = {
-  'hooks/guard/guard.mts Bash|Monitor|PowerShell': { codex: 'Bash', antigravity: 'run_command', opencode: 'shell' },
-  // Codex writes files through apply_patch alone; OpenCode offers a model either write and edit or patch.
-  'hooks/guard/guard.mts Write|Edit|MultiEdit|NotebookEdit': { codex: 'apply_patch', antigravity: ['write_file', 'edit_file'], opencode: ['write', 'edit', 'patch'] },
-  'hooks/ask/ask.mts AskUserQuestion|EnterPlanMode': { codex: { lacks: 'Codex has no question tool or plan mode to refuse' }, antigravity: 'ask_question', opencode: 'question' },
-};
+// The hosts besides Claude Code, whose own hook file is the source of their hooks.
+const OTHERS = AGENTS.filter((agent) => agent !== 'claude');
 // The scripts that take the agent they run on.
 const AGENT_ARG = ['core/config.mts', 'hooks/ask/ask.mts', 'hooks/guard/guard.mts', 'hooks/working-rules.mts'];
 // Codex cuts SessionStart context above about 2,500 tokens; the working rules and the agent notes arrive whole under this limit.
@@ -61,18 +37,15 @@ const AGENT_DESCRIPTION = 'Picks the flow for each task by its risk class, sets 
 // Only Claude Code fills in ${CLAUDE_PLUGIN_ROOT}, so an agent body's link to the findings rule becomes the rule itself.
 const FINDINGS_LINK = /\[failure scenario\]\(\$\{CLAUDE_PLUGIN_ROOT\}\/skills\/workflow\/references\/review-findings\.md\)/g;
 const FINDINGS_RULE = 'failure scenario (the inputs or state and the wrong result, or a written rule it breaks: of the repository, the workflow skill or the spec)';
-// Claude Code tool names as Antigravity names them; a tool without a counterpart is left out.
-const AGY_TOOLS = { Read: 'read_file', Grep: 'read_file', Glob: 'read_file', Edit: 'edit_file', Write: 'write_file', Bash: 'run_command', WebFetch: 'search_web', WebSearch: 'search_web', Agent: 'invoke_subagent' };
-// Claude Code tool names as OpenCode's permission actions, and the effect each gets in an OpenCode agent: every other action, MCP
-// tools included, is denied. Shell commands and edits ask, as a Claude Code subagent's do by default, so no user rule is widened.
-const OPENCODE_ACTIONS = { Read: 'read', Grep: 'grep', Glob: 'glob', Edit: 'edit', Write: 'edit', Bash: 'shell', WebFetch: 'webfetch', WebSearch: 'websearch', Agent: 'subagent', Skill: 'skill' };
+// The effect an allowed action gets in an OpenCode agent: every other action, MCP tools included, is denied. Shell commands and edits
+// ask, as a Claude Code subagent's do by default, so no user rule is widened.
 const OPENCODE_ASKS = ['shell', 'edit'];
 
 const readJson = (path) => JSON.parse(readFileSync(path, 'utf8'));
 const json = (value) => `${JSON.stringify(value, null, 2)}\n`;
 
 // The hook handlers of claude-code.json for an agent: each { event, matcher, tool, script, args, block }, one per tool; block: the host
-// refuses the call when the script fails. A Claude Code hook the map does not name fails, so none is left out unseen.
+// refuses the call when the script fails. A Claude Code hook the host's file in packages/hosts does not name fails, so none is left out unseen.
 export function handlers(agent) {
   const { hooks } = readJson(join(plugin, 'hooks/claude-code.json'));
   const out = [];
@@ -81,10 +54,10 @@ export function handlers(agent) {
       for (const { args, onFailure } of group.hooks) {
         const script = args[0].replace('${CLAUDE_PLUGIN_ROOT}/', '');
         const rest = AGENT_ARG.includes(script) ? [...args.slice(1), '--agent', agent] : args.slice(1);
-        const entry = event === 'PreToolUse' ? `${script} ${group.matcher}` : event;
-        // Claude Code runs its own hooks as they are.
-        const on = agent === 'claude' ? true : (event === 'PreToolUse' ? TOOLS : EVENTS)[entry]?.[agent];
-        if (on === undefined) throw new Error(`${event} ${entry}: add its ${agent} counterpart to the hook map in agent-files.mjs`);
+        const { events, tools } = HOSTS[agent].hooks;
+        const [map, entry] = event === 'PreToolUse' ? [tools, `${script} ${group.matcher}`] : [events, event];
+        const on = map[entry];
+        if (on === undefined) throw new Error(`${event} ${entry}: add its ${agent} counterpart to packages/hosts/src/${agent}.mts`);
         if (on.lacks) continue;
         const block = onFailure === 'block';
         if (on === true) out.push({ event, matcher: group.matcher, script, args: rest, block });
@@ -95,7 +68,7 @@ export function handlers(agent) {
   return out;
 }
 
-// docs/plugins/index.md with its hook table written from the hook map: each Claude Code hook and what each other host runs it on.
+// docs/plugins/index.md with its hook table written from the hosts' hooks: each Claude Code hook and what each other host runs it on.
 const HOOKS_DOC = join(root, 'docs/plugins/index.md');
 function hooksDoc(text = readFileSync(HOOKS_DOC, 'utf8')) {
   const [start, end] = ['<!-- generated:hooks -->', '<!-- /generated:hooks -->'];
@@ -103,11 +76,13 @@ function hooksDoc(text = readFileSync(HOOKS_DOC, 'utf8')) {
   const after = rest?.split(end)[1];
   if (after === undefined) throw new Error(`docs/plugins/index.md: add the lines ${start} and ${end} around the hook table`);
   const cell = (on) => (on === true ? 'yes' : on.lacks ? `no: ${on.lacks}` : `yes: ${[on].flat().map((t) => `\`${t}\``).join(', ')}`);
-  const rows = [...Object.entries(EVENTS), ...Object.entries(TOOLS).map(([key, on]) => [`PreToolUse ${key.replace(' ', ' on ')}`, on])];
+  const row = (kind, key) => OTHERS.map((agent) => cell(HOSTS[agent].hooks[kind][key]));
+  const { events, tools } = HOSTS.claude.hooks;
+  const rows = [...Object.keys(events).map((key) => [key, ...row('events', key)]), ...Object.keys(tools).map((key) => [`PreToolUse ${key.replace(' ', ' on ')}`, ...row('tools', key)])];
   const table = [
-    '| Claude Code hook | Codex | Antigravity | OpenCode |',
+    `| ${['Claude Code hook', ...OTHERS.map((agent) => HOSTS[agent].name)].join(' | ')} |`,
     '| --- | --- | --- | --- |',
-    ...rows.map(([hook, on]) => `| ${[hook, ...['codex', 'antigravity', 'opencode'].map((a) => cell(on[a]))].map((c) => c.replace(/[\\|]/g, '\\$&')).join(' | ')} |`),
+    ...rows.map((cells) => `| ${cells.map((c) => c.replace(/[\\|]/g, '\\$&')).join(' | ')} |`),
   ];
   return `${before}${start}\n${table.join('\n')}\n${end}${after}`;
 }
@@ -208,7 +183,7 @@ function codexAgent({ name, description, body, role }, models) {
 
 // Each agent as an Antigravity subagent, on its role's first Antigravity candidate where the defaults name one, else the agent default.
 function antigravityAgent({ name, description, tools, body, role }, models) {
-  const mapped = [...new Set(tools.flatMap((t) => AGY_TOOLS[t] ?? []))];
+  const mapped = [...new Set(tools.flatMap((t) => HOSTS.antigravity.agents.tools[t] ?? []))];
   const tier = firstOn(models, role, 'antigravity')?.model ?? 'inherit';
   return `---\nname: ${name}\ndescription: ${JSON.stringify(description)}\ntools: [${mapped.join(', ')}]\nmodel: ${tier}\nmainAgent: false\nsubagent: true\n---\n\n${body}`;
 }
@@ -217,7 +192,7 @@ function antigravityAgent({ name, description, tools, body, role }, models) {
 // OpenCode candidate where the defaults name one, else the model of the session that starts it.
 function opencodeAgent({ description, tools, body, role }, models) {
   const rule = (action, effect) => `  - action: ${JSON.stringify(action)}\n    resource: "*"\n    effect: ${effect}\n`;
-  const allowed = [...new Set(tools.flatMap((t) => OPENCODE_ACTIONS[t] ?? []))];
+  const allowed = [...new Set(tools.flatMap((t) => HOSTS.opencode.agents.tools[t] ?? []))];
   const rules = [rule('*', 'deny'), ...allowed.map((a) => rule(a, OPENCODE_ASKS.includes(a) ? 'ask' : 'allow'))].join('');
   const c = firstOn(models, role, 'opencode');
   const model = c ? `model: ${c.model}${c.effort ? `#${c.effort}` : ''}\n` : '';
@@ -237,20 +212,21 @@ export function files() {
   const manifest = readJson(join(plugin, '.claude-plugin/plugin.json'));
   const skills = readJson(join(plugin, 'core/skills-version.json'));
   const list = agents();
+  const written = (agent, write) => list.map((a) => [HOSTS[agent].agents.file(a.name), write(a, models)]);
   // The manifest's agents replace Claude Code's default agents/ scan, which now holds the Antigravity agents.
-  const listed = list.map((a) => `./claude-code/agents/${a.name}.md`);
+  const listed = list.map((a) => `./${HOSTS.claude.agents.file(a.name)}`);
   if (JSON.stringify(manifest.agents) !== JSON.stringify(listed)) throw new Error(`.claude-plugin/plugin.json: set agents to ${JSON.stringify(listed)}`);
   return [
-    ...list.map((a) => [`claude-code/agents/${a.name}.md`, claudeAgent(a, models)]),
+    ...written('claude', claudeAgent),
     ['hooks/codex.json', json(codexHooks())],
-    ...list.map((a) => [`codex/agents/cedarloom-${a.name}.toml`, codexAgent(a, models)]),
+    ...written('codex', codexAgent),
     ['.antigravity-plugin/plugin.json', json({ name: manifest.name, displayName: manifest.displayName, version: manifest.version, description: AGENT_DESCRIPTION })],
     ['hooks.json', json(antigravityHooks())],
-    ...list.map((a) => [`agents/${a.name}.md`, antigravityAgent(a, models)]),
+    ...written('antigravity', antigravityAgent),
     ['rules/writing.md', antigravityRule()],
     ['package.json', json({ name: manifest.name, version: manifest.version, description: AGENT_DESCRIPTION, private: true, exports: { '.': './hooks/opencode.mts' }, dependencies: { [skills.package]: skills.version } })],
     ['opencode/plugin.json', json(opencodePlugin())],
-    ...list.map((a) => [`opencode/agents/cedarloom-${a.name}.md`, opencodeAgent(a, models)]),
+    ...written('opencode', opencodeAgent),
   ];
 }
 
@@ -267,7 +243,7 @@ function writeFiles() {
     writeFileSync(file, content);
   }
   const paths = new Set(made.map(([p]) => p));
-  for (const dir of ['claude-code/agents', 'codex/agents', 'agents', 'opencode/agents', 'rules']) {
+  for (const dir of [...AGENTS.map((agent) => posix.dirname(HOSTS[agent].agents.file('x'))), 'rules']) {
     if (!existsSync(join(plugin, dir))) continue;
     for (const f of readdirSync(join(plugin, dir), { withFileTypes: true }).filter((e) => e.isFile())) if (!paths.has(`${dir}/${f.name}`)) rmSync(join(plugin, dir, f.name));
   }
@@ -327,7 +303,7 @@ if (isMain(import.meta.url)) {
   }
   if (check) {
     if (readFileSync(HOOKS_DOC, 'utf8') !== hooksDoc()) {
-      console.log('::error::docs/plugins/index.md: its hook table differs from the hook map: run node .github/scripts/agent-files.mjs');
+      console.log('::error::docs/plugins/index.md: its hook table differs from the hooks in packages/hosts: run node .github/scripts/agent-files.mjs');
       stale = true;
     }
     // A host file git holds after all, such as one added with git add -f: the bundles would ship it unchecked.

@@ -3,9 +3,10 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
-// A copy of the plugin folder gets the bundled packages where an installed plugin has them, in its node_modules: the root package.json's dependencies.
+// A copy of the plugin folder gets the bundled packages where an installed plugin has them, in its node_modules: the root package.json's dependencies, the workspace package from packages/.
 export function linkBundled(plugin) {
-  mkdirSync(join(plugin, 'node_modules'), { recursive: true });
+  mkdirSync(join(plugin, 'node_modules/@cedarloom'), { recursive: true });
+  symlinkSync(dirname(dirname(createRequire(import.meta.url).resolve('@cedarloom/hosts/host'))), join(plugin, 'node_modules/@cedarloom/hosts'));
   for (const name of ['ajv', 'yaml']) {
     symlinkSync(dirname(createRequire(import.meta.url).resolve(`${name}/package.json`)), join(plugin, 'node_modules', name));
   }

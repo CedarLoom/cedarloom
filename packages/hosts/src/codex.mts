@@ -1,0 +1,36 @@
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+import { type Host, listProblem, PLUGIN_ID, REPOSITORY, UNATTENDED, vendorModelProblem } from './host.mts';
+
+export const CODEX_EFFORTS = ['medium', 'high', 'xhigh'];
+
+export const codex = {
+  name: 'Codex',
+  program: 'codex',
+  bundle: 'codex',
+  files: ['.codex-plugin/', 'codex/', 'hooks/codex.json'],
+  hookFile: 'hooks/codex.json',
+  modes: UNATTENDED,
+  modelProblem: (model) => vendorModelProblem(model, 'codex'),
+  effortProblem: (effort) => listProblem('--effort', effort, CODEX_EFFORTS, 'codex'),
+  defaultEffort: null,
+  token: { key: 'codexToken', env: 'CODEX_API_KEY' },
+  // https://learn.chatgpt.com/docs/hooks
+  hooks: {
+    events: {
+      SessionStart: true,
+      SubagentStart: true,
+      UserPromptExpansion: { lacks: 'Codex has no prompt-expansion event; its UserPromptSubmit hook reads a typed $cedarloom:away' },
+      UserPromptSubmit: true,
+    },
+    tools: {
+      'hooks/guard/guard.mts Bash|Monitor|PowerShell': 'Bash',
+      // Codex writes files through apply_patch alone.
+      'hooks/guard/guard.mts Write|Edit|MultiEdit|NotebookEdit': 'apply_patch',
+      'hooks/ask/ask.mts AskUserQuestion|EnterPlanMode': { lacks: 'Codex has no question tool or plan mode to refuse' },
+    },
+  },
+  agents: { file: (agent) => `codex/agents/cedarloom-${agent}.toml`, tools: null },
+  install: (ref) => [`codex plugin marketplace add ${REPOSITORY}@${ref}`, `codex plugin add ${PLUGIN_ID}`],
+  stateFolder: (env) => env['CODEX_HOME'] || join(env['HOME'] || homedir(), '.codex'),
+} satisfies Host;

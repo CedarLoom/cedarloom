@@ -52,7 +52,7 @@ This table is the source of the differences between agents:
 | SessionStart | yes | yes | yes |
 | SubagentStart | yes | no: Antigravity has no subagent start event; a subagent works from its brief | no: OpenCode has no subagent start event; its context hook adds the start context to each request of every session, a subagent's too |
 | UserPromptExpansion | no: Codex has no prompt-expansion event; its UserPromptSubmit hook reads a typed $cedarloom:away | no: Antigravity has no prompt-expansion event; /away runs the away script | no: OpenCode has no prompt-expansion hook; the away skill runs the away script |
-| UserPromptSubmit | yes | no: Antigravity's hooks have no prompt-submit event (PreInvocation may fire at each model step); the question switch reads the away state at each ask_question call | no: OpenCode's prompt hook cannot add system text; its context hook runs the question switch at each request |
+| UserPromptSubmit | yes | no: Antigravity's hooks have no prompt-submit event (PreInvocation may fire at each model step); the question switch reads the away state at each ask_question call | no: OpenCode's prompt hook cannot add system text; its context hook runs the question switch again once the away state changed |
 | PreToolUse hooks/guard/guard.mts on Bash\|Monitor\|PowerShell | yes: `Bash` | yes: `run_command` | yes: `shell` |
 | PreToolUse hooks/guard/guard.mts on Write\|Edit\|MultiEdit\|NotebookEdit | yes: `apply_patch` | yes: `write_file`, `edit_file` | yes: `write`, `edit`, `patch` |
 | PreToolUse hooks/ask/ask.mts on AskUserQuestion\|EnterPlanMode | no: Codex has no question tool or plan mode to refuse | yes: `ask_question` | yes: `question` |

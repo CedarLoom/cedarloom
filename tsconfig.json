@@ -28,5 +28,5 @@
     "erasableSyntaxOnly": true,
     "skipLibCheck": false
   },
-  "include": ["plugins/*/**/*.mts", "cli/src/*.mts", "oxlint.config.mts"]
+  "include": ["packages/*/src/**/*.mts", "plugins/*/**/*.mts", "cli/src/*.mts", "oxlint.config.mts"]
 }
