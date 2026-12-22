@@ -6,6 +6,7 @@ import { CAPS, type Metric, METRICS, WAIT_HOURS } from '@cedarloom/shared/metric
 import { HOST_OPEN, type Limits, limitsOf, type Priority, PRIORITY, SHARED, type Watch as Watched } from '@cedarloom/shared/order';
 import { REPO_LEVELS } from '@cedarloom/shared/ranks';
 import { HOURS, MERGE_HOURS } from './grade.mts';
+import { WATCH_REPO_KEYS } from './setting-keys.mts';
 import { actionsErrors, actionsForm, askErrors } from './settings-actions.mts';
 import { sandboxSessionWhy, SESSION_FORM } from './settings-session.mts';
 import { ABSOLUTE, bool, type Effect, entries, fields, GLOB, isObject, isStrings, isWhole, keyed, type Layer, type Layers, once, oneOf, pattern, REPOSITORY, type Schema, shown, type Sources, unknownKeys, whole, wholeRule } from './values.mts';
@@ -164,7 +165,7 @@ export function watchErrors(doc: Record<string, unknown>): string[] {
     if (days !== undefined && !isWhole(days, RANGE.logDays)) found.push(`watch.logDays: ${wholeRule(RANGE.logDays)}`);
     // The owners with an entry, in lower case.
     const owners = new Set<string>();
-    const repoEntries = (repos: unknown, at: string, owner?: string) => repoKeyErrors(repos, at, (entry, where) => watchEntryErrors(entry, where, ['path', 'priority', 'needsHuman', 'actions', 'enabled', 'session', 'maxWorkers', 'maxOpenPullRequests', 'areas'], named, activeBox))
+    const repoEntries = (repos: unknown, at: string, owner?: string) => repoKeyErrors(repos, at, (entry, where) => watchEntryErrors(entry, where, WATCH_REPO_KEYS, named, activeBox))
       .concat(isObject(repos) ? entries(repos).flatMap(([name]) => (owner === undefined || name.toLowerCase().startsWith(`${owner.toLowerCase()}/`) ? [] : [`${at}[${JSON.stringify(shown(name))}]: not a repository of ${shown(owner)}`])) : []);
     const ownerMap = watch['owners'];
     if (ownerMap !== undefined && !isObject(ownerMap)) found.push('watch.owners: must be an object keyed by GitHub user or organization login');
