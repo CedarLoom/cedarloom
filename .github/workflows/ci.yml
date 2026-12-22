@@ -2,14 +2,14 @@ name: CI
 
 # `check` is the one required check, a gate over the parallel jobs it needs. The gates and CodeQL are the shared workflows of
 # LandinHaus/workflows. A pull request runs the jobs its change reaches (the job `changes`), a draft no macOS job and the plugin tests
-# only where its change reaches them; a draft's run never reports `check`, and marking it ready starts the full run. The merge queue
-# tests what reaches main in full, so a push to main runs CodeQL alone, which keeps the default branch's code scanning current. The
-# app's jobs never run inside the plugin's jobs.
+# only where its change reaches them; a draft's run never reports `check`. Marking it ready starts the full run, and turning it back into
+# a draft replaces that run, so its macOS jobs free their Macs. The merge queue tests what reaches main in full, so a push to main runs
+# CodeQL alone, which keeps the default branch's code scanning current. The app's jobs never run inside the plugin's jobs.
 on:
   push:
     branches: [main]
   pull_request:
-    types: [opened, reopened, synchronize, ready_for_review]
+    types: [opened, reopened, synchronize, ready_for_review, converted_to_draft]
   merge_group:
   # Monday 05:37: every job but the macOS, Windows CLI and Firefox ones on unchanged code, the app's dependency audit included.
   schedule:

@@ -2,7 +2,7 @@ name: macOS rerun
 
 # GitHub cancels a macOS job that waited 15 minutes for a Mac, which fails `check`. When a pull request's CI run ends and nothing else
 # failed, this runs those jobs again (.github/scripts/macos-rerun.mjs), up to four times per run; a run that failed otherwise takes no
-# Mac. It only repeats jobs of the same run on the same commit, so `check` still needs each of them to pass.
+# Mac, nor does one of a fork. It only repeats jobs of the same run on the same commit, so `check` still needs each of them to pass.
 on:
   workflow_run: # zizmor: ignore[dangerous-triggers] runs the default branch's script alone, and reads the run through the API
     workflows: [CI]
@@ -12,7 +12,7 @@ permissions: {}
 
 jobs:
   rerun:
-    if: ${{ github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.run_attempt < 5 && github.event.workflow_run.head_repository.full_name == github.repository }}
+    if: ${{ github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.run_attempt < 5 && github.event.workflow_run.head_repository.full_name == 'CedarLoom/cedarloom' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

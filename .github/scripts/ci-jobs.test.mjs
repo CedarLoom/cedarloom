@@ -6,6 +6,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { runInNewContext } from 'node:vm';
 import { parse } from 'yaml';
 
 const { on, concurrency, jobs } = parse(readFileSync(new URL('../workflows/ci.yml', import.meta.url), 'utf8'));
@@ -14,7 +15,7 @@ const list = (x) => (x === undefined ? [] : [x].flat());
 // An expression in JavaScript, whose operators do the same on the strings and booleans used here; a missing property is null in GitHub.
 function value(source, scope) {
   const js = String(source).replace(/^\$\{\{|\}\}$/g, '').replace(/\.([a-z][\w-]*)/gi, '?.["$1"]');
-  return new Function(...Object.keys(scope), `return (${js})`)(...Object.values(scope));
+  return runInNewContext(js, scope);
 }
 
 // A run of ci.yml. reached: the outputs of `changes` that are true; failed: jobs that fail; cancelled: jobs GitHub cancels.
@@ -71,7 +72,7 @@ test('ci.yml: a draft runs the Linux jobs its change reaches, with the static ch
 });
 
 test('ci.yml: marking a draft ready starts the full run, and a push cancels the run before it', () => {
-  assert.deepEqual(on.pull_request.types, ['opened', 'reopened', 'synchronize', 'ready_for_review']);
+  assert.deepEqual(on.pull_request.types, ['opened', 'reopened', 'synchronize', 'ready_for_review', 'converted_to_draft']);
   // One group per event and branch, the draft state no part of it.
   assert.equal(concurrency.group, '${{ github.workflow }}-${{ github.event_name }}-${{ github.head_ref || github.ref }}');
   for (const [event, cancels] of [['pull_request', true], ['merge_group', false]]) assert.equal(value(concurrency['cancel-in-progress'], { github: { event_name: event } }), cancels, event);
@@ -86,6 +87,13 @@ test('ci.yml: on a ready pull request `check` passes only with every job its cha
     assert.equal(run({ reached: everything, failed: [id] }).check, false, `${id} failed`);
     assert.equal(run({ reached: everything, cancelled: [id] }).check, false, `${id} cancelled`);
   }
+});
+
+test('ci.yml: `check` judges every job but CodeQL, which has its own rule, and no job hides its failure', () => {
+  assert.deepEqual(new Set(jobs.check.needs), new Set(Object.keys(jobs).filter((id) => !['check', 'codeql', 'failure-issue'].includes(id))));
+  assert.deepEqual(jobs.check.steps.find((step) => step.uses?.startsWith('re-actors/alls-green@')).with, { jobs: '${{ toJSON(needs) }}', 'allowed-skips': '${{ steps.skips.outputs.list }}' });
+  for (const [id, job] of Object.entries(jobs)) assert.equal(job['continue-on-error'], undefined, id);
+  for (const step of jobs.check.steps) assert.equal(step['continue-on-error'], undefined);
 });
 
 test('ci.yml: a red `static` keeps a pull request off the Macs, never the release pull request', () => {

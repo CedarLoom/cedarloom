@@ -14,6 +14,8 @@ const AREA_ROWS = [
   ['plugins/cedarloom/hooks/claude-code.json', ['plugin', 'cli', 'contract']],
   ['packages/hosts/src/codex.mts', ['plugin', 'cli', 'contract']],
   ['cli/src/main.mts', ['cli', 'contract']],
+  ['cli/src/plugin.mts', ['plugin', 'cli', 'contract']],
+  ['cedarloom.json', ['plugin']],
   ['cli/contract/contract.json', ['cli', 'contract', 'app']],
   ['app/packages/ui/src/main.tsx', ['app']],
   ['package.json', ['contract', 'app']],

@@ -24,7 +24,8 @@ const INSTALL = [SETUP, '.github/tools/', 'package.json', 'pnpm-workspace.yaml',
 
 // The area of each test group of check.mjs, as path prefixes; its core group always runs.
 export const AREAS = {
-  plugin: ['plugins/', 'packages/', ...TEST_ENV],
+  // hosts.test.mts reads the CLI's install code and this repository's own config.
+  plugin: ['plugins/', 'packages/', 'cli/src/plugin.mts', 'cedarloom.json', ...TEST_ENV],
   cli: ['cli/', 'plugins/', 'packages/', ...TEST_ENV],
   contract: ['cli/', 'plugins/', 'packages/', '.github/scripts/contract', '.github/scripts/main.mjs', 'package.json', 'pnpm-lock.yaml', ...TEST_ENV.slice(0, 2)],
   app: ['app/', 'cli/contract/', 'package.json', 'pnpm-workspace.yaml', 'pnpm-lock.yaml', '.github/tools/', '.github/dependency-review-config.json', '.github/scripts/check.mjs'],
