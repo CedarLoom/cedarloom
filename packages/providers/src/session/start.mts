@@ -12,7 +12,7 @@ import { PROVIDER_ENV } from '@cedarloom/config/policy';
 import type { SandboxJob, SandboxProvider, Tokens } from '@cedarloom/contracts/sandbox';
 import type { RegenerateSpec } from '@cedarloom/contracts/session';
 import { agent } from '@cedarloom/hosts/agent/contract';
-import { workerOf, type Worker } from '@cedarloom/hosts/registry';
+import { HOSTS, workerOf, type Worker } from '@cedarloom/hosts/registry';
 import { executable } from '@cedarloom/shared/git';
 import { requireProgram, running, startTime } from '@cedarloom/shared/lock';
 import { PLUGIN } from '@cedarloom/shared/plugin-folder';
@@ -25,7 +25,7 @@ import { createdSince, jobContainers, removeContainers } from './containers.mts'
 import { credentialsInput, credentialsOf, scrubbed, stageKey, type Credentials } from './credentials.mts';
 import { credentialed } from './origin.mts';
 import { readJob, writeJob } from './process.mts';
-import { accountOf, inBox, pluginDirs, pluginFolders, pluginsOf, prepareClaude, refuseHooksOff, refuseOldClaude, workerPlugin } from './settings.mts';
+import { accountOf, inBox, pluginDirs, pluginFolders, pluginsOf, prepareClaude, refuseHooksOff, refuseOldCli, workerPlugin } from './settings.mts';
 import { jobsDir, tempOf, type Job } from './status.mts';
 import { checkReads, COMMIT, composeProject, continuedBrief, git, inside, mergeArg, refusal, refuseFallback, workerEnv, type WorkerAccount } from './worker.mts';
 import { BRIEF, EXCLUDED, readBrief, RESULT, writeBrief } from './worker-files.mts';
@@ -80,12 +80,12 @@ export function startJob(argv: string[], root: string, excluded: string[], launc
 // nothing and reads no credential.
 export function sandboxOf(worker: Worker, name: string | undefined, plugins: string[], repo: string, bound?: string): { box: SandboxProvider; plugin: string; dirs: string[]; credentials: Credentials | null; program?: string } {
   if (name === undefined) throw new Error('usage: --sandbox is required');
-  const box = sandbox(name);
-  // Under none, a Claude Code worker on an account loads its plugin by --plugin-dir; other workers load their host's install themselves.
-  if (box.name === 'none') return { box, plugin: worker.agent === 'claude' ? workerPlugin('claude') : PLUGIN, dirs: worker.agent === 'claude' ? pluginDirs(plugins) : [], credentials: null };
-  if (!box.engine && worker.agent !== 'claude') throw refusal(`refused start: ${box.name}: runs Claude Code workers only, and ${worker.agent === 'opencode' ? 'an OpenCode worker is untested inside it' : `${worker.agent} starts a sandbox of its own, which ${box.name} cannot nest`}`);
+  const box = sandbox(name), host = HOSTS[worker.agent];
+  // Under none, a worker on an account loads its plugin by --plugin-dir; other workers load their host's install themselves.
+  if (box.name === 'none') return { box, plugin: host.workerSettings ? workerPlugin(worker.agent) : PLUGIN, dirs: host.workerSettings ? pluginDirs(plugins) : [], credentials: null };
+  if (!box.engine && !host.workerSettings) throw refusal(`refused start: ${box.name}: runs Claude Code workers only, and ${host.ownSandbox ? `${worker.agent} starts a sandbox of its own, which ${box.name} cannot nest` : `an ${host.name} worker is untested inside it`}`);
   const plugin = workerPlugin(worker.agent);
-  const dirs = worker.agent === 'claude' ? [...new Set([...pluginDirs(plugins, box.name), ...claudeDependencyPluginDirs()])] : [];
+  const dirs = host.workerSettings ? [...new Set([...pluginDirs(plugins, box.name), ...claudeDependencyPluginDirs()])] : [];
   const cli = executable(agent(worker.agent).program);
   // A container runs the pinned CLI the host's names.
   if (box.engine && !cli) throw refusal(`refused start: ${box.name}: ${agent(worker.agent).program} is in no absolute folder of PATH, and it names the CLI the container runs`);
@@ -156,7 +156,7 @@ export const boxJobOf = (dir: string, worktree: string, repo: string, { plugin, 
 // the start.
 function launch(job: string, dir: string, worktree: string, gitDir: string, repo: string, branch: string, worker: Worker, { box, plugin, dirs, credentials, program: boxProgram }: ReturnType<typeof sandboxOf>, account: WorkerAccount | undefined, given: string | undefined, reads: string[]) {
   const cli = requireProgram(agent(worker.agent).program);
-  const note = worker.agent === 'claude' ? prepareClaude(worktree, join(dir, 'settings.json'), pluginFolders(plugin, dirs, account, credentials !== null), account, credentials ? { name: box.name, tokens: credentials.tokens } : undefined, reads) : null;
+  const note = HOSTS[worker.agent].workerSettings ? prepareClaude(worktree, join(dir, 'settings.json'), pluginFolders(plugin, dirs, account, credentials !== null), account, credentials ? { name: box.name, tokens: credentials.tokens } : undefined, reads) : null;
   if (note) appendFileSync(join(dir, 'worker.log'), `${note}\n`, { mode: 0o600 });
   if (credentials) stageKey(dir, credentials.key);
   const boxJob = boxJobOf(dir, worktree, repo, { plugin, dirs, credentials, ...(boxProgram ? { program: boxProgram } : {}) }, reads);
@@ -195,7 +195,7 @@ export function start(argv: string[]) {
   let account: WorkerAccount | undefined;
   const excluded = [...EXCLUDED];
   return startJob(argv, jobsDir(), excluded, ({ job, dir, worktree, gitDir, repo, branch, worker, brief, given, reads }) => {
-    refuseOldClaude(requireProgram(agent(worker.agent).program), worker, dir, boxed?.credentials ? VERSION_MS : undefined);
+    refuseOldCli(requireProgram(agent(worker.agent).program), worker, dir, boxed?.credentials ? VERSION_MS : undefined);
     refuseFallback(requireProgram(agent(worker.agent).program), inBox(worker, boxed?.box), dir);
     writeBrief(worktree, brief);
     // The job's own copy, out of the worker's reach, which continue runs again.
@@ -300,7 +300,7 @@ export function continueJob(id: string, argv: string[]) {
   // A job's own clone keeps the origin URL it started with in its config, which its worker reads.
   if (clone && credentialed(git(old.worktree, 'remote', 'get-url', 'origin'))) throw refusal('refused start: the origin URL of the job\'s clone carries a user name or password, which the sandboxed worker would read: start a new worker');
   if (clone !== cloned({ sandbox: boxed.box.name })) throw new Error(`the job's worktree is ${clone ? 'a clone of its own' : 'a linked worktree of the clone'}, and sandbox ${boxed.box.name} runs in ${clone ? 'a linked worktree' : 'a clone of its own'}: continue it with its own sandbox, or start a new worker`);
-  refuseOldClaude(requireProgram(agent(worker.agent).program), worker, join(jobsDir(), id), boxed.credentials ? VERSION_MS : undefined);
+  refuseOldCli(requireProgram(agent(worker.agent).program), worker, join(jobsDir(), id), boxed.credentials ? VERSION_MS : undefined);
   refuseFallback(requireProgram(agent(worker.agent).program), inBox(worker, boxed.box), join(jobsDir(), id));
   const next = continuedBrief(values['brief-file'], join(jobsDir(), id, 'brief.md'));
   // The old job's folder goes below, with anything in it.

@@ -7,7 +7,7 @@ import { ACCOUNT_ID, type AccountProviderName } from '@cedarloom/contracts/accou
 import type { SandboxProvider, Tokens } from '@cedarloom/contracts/sandbox';
 import { agent } from '@cedarloom/hosts/agent/contract';
 import { hostPlugin } from '@cedarloom/hosts/agent/installs';
-import type { Agent, Worker } from '@cedarloom/hosts/registry';
+import { HOSTS, type Agent, type Worker } from '@cedarloom/hosts/registry';
 import { PLUGIN } from '@cedarloom/shared/plugin-folder';
 import { claudeDependencyPluginDirs } from '@cedarloom/shared/skills';
 import { accountsProvider } from '../accounts/registry.mts';
@@ -72,11 +72,11 @@ export function pluginDirs(plugins: string[], boxName?: string): string[] {
 export function accountOf(worker: Worker, value: string | undefined, providerName: string | undefined, boxName = 'none'): WorkerAccount | undefined {
   if (value === undefined && providerName === undefined) return undefined;
   if (value === undefined || providerName === undefined) throw new Error('usage: --account and --accounts-provider go together');
-  if (worker.agent !== 'claude') throw new Error('usage: --account is for claude only');
+  if (!HOSTS[worker.agent].workerSettings) throw new Error('usage: --account is for claude only');
   if (boxName !== 'none') throw new Error(`usage: --account requires --sandbox none, not ${boxName}`);
   if (!ACCOUNT_ID.test(value)) throw new Error('usage: --account must be an account id of letters, digits, ., _, : and -');
   if (!accountsProvider(providerName as AccountProviderName).wrap) throw new Error(`usage: accounts provider ${providerName} wraps no command`);
-  workerPlugin('claude');
+  workerPlugin(worker.agent);
   return { id: value, provider: providerName as AccountProviderName };
 }
 
@@ -107,28 +107,27 @@ export function prepareClaude(worktree: string, file: string, folders: string[],
   return pinned.note;
 }
 
-// A worker its agent would run without the CedarLoom hooks, the guard among them, is refused. An Antigravity worker in a sandbox does not
-// read the machine's plugins: the container mounts CedarLoom as its own.
+// A worker its agent would run without the CedarLoom hooks, the guard among them, is refused.
 export function refuseHooksOff(worker: Worker, box = 'none') {
-  if (worker.agent === 'antigravity' && box !== 'none') return;
-  try { agent(worker.agent).refuseHooksOff?.(); } catch (e) { throw refusal(`refused start: ${(e as Error).message}, then restart the watcher`); }
+  try { agent(worker.agent).refuseHooksOff?.(box !== 'none'); } catch (e) { throw refusal(`refused start: ${(e as Error).message}, then restart the watcher`); }
 }
 
-// A Claude Code below the plugin's Claude Code minimum (release.json claudeCode, as engines.claude-code of its Claude Code manifest) stalls subagents, and its -p stops before resuming a session of another
+// A CLI below the plugin's minimum for it (release.json, by the host's key) is refused. Claude Code's, as engines.claude-code of its manifest: an older one stalls subagents, and its -p stops before resuming a session of another
 // account, as the one resume of run may be after an account switch. An unreadable version refuses too.
-export function refuseOldClaude(cli: string, worker: Worker, dir: string, ms = 20_000) {
-  if (worker.agent !== 'claude') return;
+export function refuseOldCli(cli: string, worker: Worker, dir: string, ms = 20_000) {
+  const host = HOSTS[worker.agent];
+  if (host.minimum === null) return;
   const version = (text: string) => /(\d+)\.(\d+)\.(\d+)/.exec(text)?.slice(1).map(Number);
-  const release = JSON.parse(readFileSync(join(PLUGIN, 'release.json'), 'utf8')) as { claudeCode?: unknown };
-  const min = version(String(release.claudeCode ?? ''));
-  if (!min) throw new Error('the plugin\'s release.json names no Claude Code minimum in claudeCode');
+  const release = JSON.parse(readFileSync(join(PLUGIN, 'release.json'), 'utf8')) as Record<string, unknown>;
+  const min = version(String(release[host.minimum] ?? ''));
+  if (!min) throw new Error(`the plugin's release.json names no ${host.name} minimum in ${host.minimum}`);
   const probe = spawnSync(cli, ['--version'], { cwd: dir, env: workerEnv(), encoding: 'utf8', timeout: ms, killSignal: 'SIGKILL', windowsHide: true });
   if (probe.error) throw probe.error;
   const have = probe.status === 0 ? version(probe.stdout) : undefined;
   const below = !have || ((have[0] ?? 0) - (min[0] ?? 0) || (have[1] ?? 0) - (min[1] ?? 0) || (have[2] ?? 0) - (min[2] ?? 0)) < 0;
-  if (below) throw refusal(`refused start: claude --version prints ${have ? have.join('.') : 'no version'}, and a worker needs Claude Code ${min.join('.')} or later: run claude update, then restart the watcher`);
+  if (below) throw refusal(`refused start: ${host.program} --version prints ${have ? have.join('.') : 'no version'}, and a worker needs ${host.name} ${min.join('.')} or later: run ${host.program} update, then restart the watcher`);
 }
 
-// Codex's and Antigravity's own sandboxes do not start in a container, which holds the worker instead: there each runs without one,
+// A CLI's own sandbox does not start in a container, which holds the worker instead: there it runs without one,
 // in auto too, so no probe of the host's agy holds it.
-export const inBox = (worker: Worker, box: SandboxProvider | undefined): Worker => box?.engine && worker.agent !== 'claude' ? { ...worker, mode: 'bypassPermissions' } : worker;
+export const inBox = (worker: Worker, box: SandboxProvider | undefined): Worker => box?.engine && HOSTS[worker.agent].ownSandbox ? { ...worker, mode: 'bypassPermissions' } : worker;

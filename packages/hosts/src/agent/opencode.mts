@@ -38,7 +38,7 @@ function refuseBranchHooks(branch: string | { commit: string; lsTree: (tree: str
 }
 
 // OpenCode's global config folder.
-export const configDir = host.stateFolder;
+const configDir = host.stateFolder;
 
 // What keeps an OpenCode worker from the CedarLoom hooks, or null: the global opencode.json must list the plugin's OpenCode folder (this
 // one, or the OpenCode bundle beside another host's) in plugins,

@@ -204,12 +204,12 @@ export function refuseUnloaded(worktree: string, file: string | null, folders: s
   if (why !== undefined) throw refusal(`refused start: Claude Code would run the worker without CedarLoom: ${why}`);
 }
 
-// agy runs a --mode the signed-in account lacks in its default mode, which denies a headless worker every file read, with one stderr
-// warning. A print run cut off after 1 ms prints that warning and spends no tokens, so the start is refused before the worker runs.
+// Refuses a worker whose signed-in account lacks its mode (modeCheck), before it runs.
 export function refuseFallback(cli: string, worker: Worker, dir: string) {
-  if (worker.agent !== 'antigravity' || worker.mode !== 'auto') return;
-  const probe = spawnSync(cli, ['--print-timeout', '1ms', ...agent(worker.agent).args(worker, 'print', 'Reply OK.')], { cwd: dir, env: workerEnv(), encoding: 'utf8', timeout: 20_000, killSignal: 'SIGKILL', windowsHide: true });
+  const check = agent(worker.agent).modeCheck?.(worker);
+  if (!check) return;
+  const probe = spawnSync(cli, check.args, { cwd: dir, env: workerEnv(), encoding: 'utf8', timeout: 20_000, killSignal: 'SIGKILL', windowsHide: true });
   if (probe.error) throw probe.error;
-  const warned = /--mode \S+ is not available for this account/.exec(probe.stderr);
-  if (warned) throw refusal(`refused start: agy says ${warned[0]}, and its default mode lets a headless worker read no file`);
+  const problem = check.problem(probe.stderr);
+  if (problem !== null) throw refusal(`refused start: ${problem}`);
 }

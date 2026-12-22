@@ -7,7 +7,7 @@ import { dirname, join } from 'node:path';
 import type { AccountProviderName } from '@cedarloom/contracts/accounts';
 import type { SandboxJob, SandboxProvider, Tokens } from '@cedarloom/contracts/sandbox';
 import { agent } from '@cedarloom/hosts/agent/contract';
-import type { Worker } from '@cedarloom/hosts/registry';
+import { HOSTS, type Worker } from '@cedarloom/hosts/registry';
 import { othersInGroup, signalGroup } from '@cedarloom/shared/process-group';
 import { startProxy } from '../sandbox/proxy.mts';
 import { sandbox } from '../sandbox/registry.mts';
@@ -16,7 +16,7 @@ import { jobContainers, stopContainers } from './containers.mts';
 import { renewal, scrubbed, tokensOf, type App } from './credentials.mts';
 import { repinEnv } from './pinned-env.mts';
 import { inBox, pluginFolders } from './settings.mts';
-import { GRACE, runsOf } from './status.mts';
+import { GRACE } from './status.mts';
 import { NUDGE, withoutClaudeConfigDir, wrapped, type WorkerAccount } from './worker.mts';
 import { BRIEF, PROMPT, RESULT } from './worker-files.mts';
 
@@ -58,6 +58,7 @@ export async function run(output: string, cli: string, json: string, name: strin
 }
 
 async function runs(output: string, cli: string, worker: Worker, box: SandboxProvider, job: SandboxJob, tokens: Tokens | undefined, app: App | undefined, account?: WorkerAccount) {
+  const { args, limitOf, resume, turns } = agent(worker.agent), { workerSettings } = HOSTS[worker.agent];
   const hidden = tokens ? [tokens.agent.value, ...Object.values(tokens.providers)] : [];
   // An App's token is in the job's token file while the runs go on, renewed (renewal), and leaves the job folder with them.
   if (app && tokens) writeAppToken(job.dir, tokens.providers['github'] ?? '');
@@ -97,7 +98,7 @@ async function runs(output: string, cli: string, worker: Worker, box: SandboxPro
       const c = box.wrap(base, job, tokens);
       // Again at each run: srt builds the worker's environment anew, and the project files may have changed before a resume. A
       // container's runner pins its own (container.mts).
-      if (worker.agent === 'claude' && !box.engine) repinEnv(join(job.dir, 'settings.json'), job.worktree, c.env, { user: box.name === 'none' && !account, elsewhere: account !== undefined, srt: box.name === 'srt' });
+      if (workerSettings && !box.engine) repinEnv(join(job.dir, 'settings.json'), job.worktree, c.env, { user: box.name === 'none' && !account, elsewhere: account !== undefined, srt: box.name === 'srt' });
       return tokens ? await streamed(c) : spawnSync(c.file, c.args, { cwd: job.worktree, stdio: 'inherit', env: c.env, windowsHide: true });
     } catch (e) { return { error: e as Error, signal: null, status: null }; }
   };
@@ -110,19 +111,19 @@ async function runs(output: string, cli: string, worker: Worker, box: SandboxPro
   // via --plugin-dir after --settings; under srt, srt.wrap already prepends them.
   const extra = [
     '--settings', join(dirname(output), 'settings.json'),
-    ...(worker.agent === 'claude' && box.name === 'none' ? pluginFolders(job.plugin, job.plugins, account, false).flatMap((d) => ['--plugin-dir', d]) : []),
+    ...(workerSettings && box.name === 'none' ? pluginFolders(job.plugin, job.plugins, account, false).flatMap((d) => ['--plugin-dir', d]) : []),
   ];
   // A signal that arrived while spawnSync blocked runs its handler only once the event loop turns.
   const turn = () => new Promise((done) => setImmediate(done));
   try {
-    const first = await once(agent(worker.agent).args(worker, 'print', PROMPT, extra));
+    const first = await once(args(worker, 'print', PROMPT, extra));
     await turn();
-    if (worker.agent === 'claude' && !signalled && first.signal === null && !existsSync(join(job.worktree, RESULT))) {
+    if (turns && resume && !signalled && first.signal === null && !existsSync(join(job.worktree, RESULT))) {
       const text = readFileSync(output, 'utf8');
-      const last = runsOf(text).at(-1);
+      const last = turns(text).at(-1);
       // The watcher may have switched the Claude account since the first run.
-      if (last?.session && !agent('claude').limitOf(text, Date.now())) {
-        await once(agent(worker.agent).args(worker, 'print', last.stopped ? RESUME : NUDGE, [...extra, '--resume', last.session, '--allow-account-switch']));
+      if (last?.session && !limitOf(text, Date.now())) {
+        await once(args(worker, 'print', last.stopped ? RESUME : NUDGE, [...extra, ...resume(last.session)]));
         await turn();
       }
     }

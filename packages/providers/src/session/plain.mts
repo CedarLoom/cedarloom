@@ -9,6 +9,8 @@
 import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import type { Capabilities } from '@cedarloom/contracts/session';
+import { agent } from '@cedarloom/hosts/agent/contract';
+import { HOSTS } from '@cedarloom/hosts/registry';
 import { cleanup, pause, resume, stop } from './cleanup.mts';
 import { known, scrubbed } from './credentials.mts';
 import { run } from './runner.mts';
@@ -18,8 +20,8 @@ import { status } from './status.mts';
 import { capabilitiesAgent } from './worker.mts';
 
 function capabilities(argv: string[]): Capabilities {
-  const a = capabilitiesAgent(argv);
-  return { permissionMode: true, plugins: a === 'claude', worktreesBesideClone: true, terminalCommand: false, needsYou: false, limit: true, link: a !== 'antigravity', account: a === 'claude', worktree: true, read: true };
+  const a = capabilitiesAgent(argv), { workerSettings } = HOSTS[a];
+  return { permissionMode: true, plugins: workerSettings, worktreesBesideClone: true, terminalCommand: false, needsYou: false, limit: true, link: agent(a).session !== undefined, account: workerSettings, worktree: true, read: true };
 }
 
 function main() {
