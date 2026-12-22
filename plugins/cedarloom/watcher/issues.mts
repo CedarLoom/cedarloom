@@ -295,7 +295,7 @@ function pollTracker(repo: string, home: string, clone: () => string, base: stri
         // An area's room holds no scheduled run, which counts in no area: its issue is read again at the next read.
         if (!limit?.startsWith('area ')) {
           poll.issuesRead.delete(issue.queued === undefined ? repo.toLowerCase() : QUEUE_READ);
-          if (now.fits || !first) waiting(!now.fits);
+          if (now.fits || (!first && own.candidates.length)) waiting(!now.fits);
         }
         return hold(`not picked: it waits for room under ${limit ?? 'the worker cap'}`);
       }

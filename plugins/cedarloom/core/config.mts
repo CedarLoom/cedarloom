@@ -2076,7 +2076,7 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
   // a reviewer without one leaves the reviewers, as it would review on the agent's default model. Where only the project config's reviewers
   // are left, none is: a repository adds reviewers to the owner's and never reviews alone.
   const holds = 'every candidate is skipped, so CedarLoom starts no work on this list until it names another model';
-  const holdsUnsized = 'every candidate without a size is skipped, so CedarLoom starts only work of the sizes this list still names';
+  const holdsUnsized = 'every candidate without a size is skipped, so CedarLoom starts only work of the sizes this list still names, and no critical work or retry';
   const isEmpty = (r: Reviewer) => 'candidates' in r && !r.candidates.length;
   const roles: [string, Reviewer][] = [
     ...(['build', 'review', 'verify'] as const).flatMap((role) => RISKS.flatMap((risk) => [models.levels![role][risk]].flat().map((r): [string, Reviewer] => [`${role}${r.byRisk ? `.${risk}` : ''}`, r]))),

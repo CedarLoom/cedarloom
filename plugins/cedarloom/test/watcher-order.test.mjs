@@ -292,3 +292,16 @@ test('watcher: an issue whose class or whole models.build lost every candidate t
     assert.deepEqual(lines.filter((l) => l.includes('a start waits')), []);
   }
 });
+
+test('watcher: an issue with an emptied build list and an override that names no build model holds no leftover run while its repository is at a limit of its own', () => {
+  writeFileSync(join(dir, 'queue.json'), '[]');
+  writeFileSync(join(dir, 'overrides.json'), JSON.stringify({ 'o/lo#1': { from: 'cli', at: new Date().toISOString(), texts: ['effort:review:max'] } }));
+  writeFileSync(join(root, 'prs-lo.json'), JSON.stringify([pr(6, 'issue-9')]));
+  writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, session: provider, models: { build: [{ agent: 'opencode', model: 'colab/Qwen/Qwen3.8-27B-FP8' }] }, features: { judge: true }, scoring: { auto: true }, flow: { triggers: { build: { enabled: true } } }, watch: { repos: { 'o/hi': { enabled: false }, 'o/lo': { path: join(root, 'lo'), maxOpenPullRequests: 1 } } } }));
+  try {
+    const { lines, started } = run([{ job: 'worker-9', sessionProvider: provider, repo: 'o/lo', branch: 'issue-9', pr: 6, handled: true, started: new Date().toISOString() }]);
+    assert.deepEqual(started, []);
+    assert.ok(lines.includes('o/lo#1: not picked: it waits for room under repo o/lo maxOpenPullRequests 1 (1 open, 0 starting)'), lines.join('\n'));
+    assert.deepEqual(lines.filter((l) => l.includes('a start waits')), []);
+  } finally { for (const f of [join(root, 'prs-lo.json'), join(dir, 'overrides.json')]) rmSync(f); }
+});
