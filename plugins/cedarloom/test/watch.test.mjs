@@ -1681,7 +1681,8 @@ test('watcher: take fences merge: a take recorded after the poll read takes and 
 
 test('watcher: a follow-up on a pull request no flow run built leaves its recheck to a review follow-up only where the flow picked for it reviews', () => {
   assert.ok(takeFence('red', 'never', undefined, false, {}).brief.includes(RECHECK));
-  assert.ok(!takeFence('red', 'never', undefined, false, { default: 'builtin/build' }).brief.includes(RECHECK));
+  const { brief: reviewedLater } = takeFence('red', 'never', undefined, false, { default: 'builtin/build' });
+  assert.ok(reviewedLater && !reviewedLater.includes(RECHECK), reviewedLater);
 });
 
 test('watcher: take fences follow-up: a take recorded after the poll queued a follow-up holds its start', () => {

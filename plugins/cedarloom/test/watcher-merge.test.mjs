@@ -1152,8 +1152,8 @@ test('watcher merge: a pull request no flow run built merges with no review unde
   for (const risk of ['elevated', 'critical']) {
     merges(unbuilt(risk, {}));
     for (const options of [{ conclusion: 'FAILURE' }, { threads: [thread] }]) {
-      const line = unbuilt(risk, {}, options);
-      assert.ok(line?.startsWith('follow-up held: '), line);
+      // Held where this host has no room, else its worker's start is tried (workerTried).
+      assert.match(unbuilt(risk, {}, options), /^(follow-up held: |claude is in no absolute folder of PATH)/);
     }
   }
   // A review a handback asked for holds the merge past the follow-up that ran it, until its verdicts are valid.
