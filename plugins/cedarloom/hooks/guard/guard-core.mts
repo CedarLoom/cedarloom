@@ -1079,7 +1079,7 @@ async function textRefusal(command: string, allow: (action: Guarded, thing?: str
   // A text the command gives the issue beside the ready label counts as the one it has, in whatever order the two run.
   for (const [name = '', ...args] of readied.size ? calls : []) {
     if (program(name) !== 'cedarloom' || args[0] !== 'issue' || args[1] !== 'edit') continue;
-    const [texts, files] = [optionValues(args.slice(2), '', 'body'), optionValues(args.slice(2), '', 'body-file')];
+    const [texts, files] = [optionValues(args.slice(2), '', 'body').map(shown), optionValues(args.slice(2), '', 'body-file').map(shown)];
     if (texts.length + files.length) for (const { repo, n } of cedarloomReadyRefs(args)) {
       if (repo === null || n === null) sent = null;
       else sends(repo, n, sentText({ texts, files }, shell));
