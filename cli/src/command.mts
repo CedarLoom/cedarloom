@@ -186,8 +186,8 @@ export const USAGE = `usage: cedarloom <command>
                                    one; reads the reference files in this clone
   bench clean                      remove the kept trials (bench.retainTrials) last written more than 14 days ago
   bench report [<suite>] [--since <t>] [--latest]
-                                   each configuration's solve rate in bench.jsonl with its 95% interval clustered by task, and the
-                                   paired difference of two configurations on the same tasks (--since: m, h, d or a date; --latest:
+                                   each configuration's solve rate in bench.jsonl per model it ran, with its 95% interval clustered
+                                   by task, and the paired difference of two on the same tasks (--since: m, h, d or a date; --latest:
                                    each suite's newest suite run per repository alone)
   bench promote [<suite>] [--json]
                                    per risk class of the suite's held-out runs: each configuration's solve rate with its 95%
