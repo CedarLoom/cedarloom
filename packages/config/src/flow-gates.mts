@@ -1,0 +1,62 @@
+// The gates of each risk class and the flow's defaults (docs/decisions/0010-flow-as-code.md).
+import { rankOf, RECHECKS, type Risk, RISKS } from '@cedarloom/shared/ranks';
+import type { Points } from './flow-points.mts';
+import type { LayeredRule } from './flow-select.mts';
+import type { TriggerSpec } from './triggers.mts';
+
+export type Gate = { review: number; fixRounds: number; recheck: (typeof RECHECKS)[number]; spec: boolean; securityReview: boolean };
+// The highest risk class an issue's body names (`Risk: routine|elevated|critical`, also in Markdown emphasis); defaults to elevated
+// when none is named, so unlabelled issues never drop to routine.
+const ISSUE_RISK = new RegExp(String.raw`\bRisk\W{0,6}(${RISKS.join('|')})\b`, 'gi');
+export function issueRisk(body: string): Risk {
+  const found = [...body.matchAll(ISSUE_RISK)].map((m) => (m[1] ?? '').toLowerCase() as Risk);
+  return found.length ? RISKS[Math.max(...found.map((r) => rankOf(r, RISKS)))]! : 'elevated';
+}
+// default: the flow template a run follows when no selection rule picks another (packages/flow/src/flow-plan.mts compiles it); select: those
+// rules, the later layer's first (packages/config/src/flow-select.mts). recheckShare: the most of a pull request's changed lines, lockfiles left out, a
+// new head may move and still get a recheck of the moved files in place of a review (packages/config/src/verdict.mts freshness).
+// batch: the watcher's grouping of related ready issues into one flow run and one pull request (packages/watcher/src/batch.mts). enabled: whether it
+// groups; flow: the template or chain id each batch's run follows, per class of the batch (its highest, never critical: a critical issue
+// keeps its own run); issues: the most issues in a batch; softFiles: where a batch stops taking issues, by the files its issues name; hardFiles:
+// the most files a batch's diff may change before its run stops with no pull request. A label cl:batch:<name> (BATCH_LABEL) names a batch.
+export const BATCH_LABEL = 'cl:batch';
+export const BATCH_RISKS = ['routine', 'elevated'] as const;
+export type Batch = { enabled: boolean; flow: Record<(typeof BATCH_RISKS)[number], string>; issues: number; softFiles: number; hardFiles: number };
+export type Flow = { followUps: number; recheckShare: number; gates: Record<Risk, Gate>; points: Points; default: string; select: LayeredRule[]; triggers: Record<string, TriggerSpec>; batch: Batch };
+// The template flow.default names, and a batch's flow until a layer names one.
+const DEFAULT_TEMPLATE = 'builtin/plain';
+export const FLOW: Flow & { conflictFollowUps: number } = {
+  followUps: 2,
+  recheckShare: 0.25,
+  conflictFollowUps: 3,
+  gates: {
+    routine: { review: 1, fixRounds: 1, recheck: 'blocking', spec: false, securityReview: false },
+    elevated: { review: 1, fixRounds: 1, recheck: 'blocking', spec: false, securityReview: false },
+    critical: { review: 1, fixRounds: 2, recheck: 'always', spec: true, securityReview: true },
+  },
+  points: { ready: { before: [] }, gate: { before: [] }, followUp: { conflict: null, redCi: [] }, merge: { before: [] }, review: { before: [], findings: [] }, pr: { before: [] } },
+  default: DEFAULT_TEMPLATE,
+  select: [],
+  triggers: {},
+  batch: { enabled: false, flow: { routine: DEFAULT_TEMPLATE, elevated: DEFAULT_TEMPLATE }, issues: 5, softFiles: 80, hardFiles: 100 },
+};
+export const GATE_FIELDS = Object.keys(FLOW.gates.routine) as (keyof Gate)[];
+
+export const FLOW_RANGES = {
+  review: [0, 1] as const,
+  fixRounds: [0, 5] as const,
+  followUps: [0, 10] as const,
+  batchIssues: [2, 20] as const,
+  batchFiles: [1, 1000] as const,
+};
+
+// Why who's value of a gate field of risk is refused against before, the value found where from says, as the text after the value, or
+// null where it is equal or tighter. Only more critical fix rounds are a tighter gate: for another class they are the user's to set.
+export function looser<K extends keyof Gate>(risk: Risk, field: K, value: Gate[K], before: Gate[K], who = 'a project config', from = 'from the layers before it'): string | null {
+  if (value === before) return null;
+  const than = `is looser than ${String(before)} ${from}`;
+  if (field === 'fixRounds') return risk !== 'critical' ? `differs from ${String(before)} ${from}: the fix rounds of routine and elevated work are the user's to set, in the user or local config` : value < before ? `${than}; ${who} may only raise it` : null;
+  // A recheck ranks by its list; a review count and a switch by their number, off below on.
+  const strictness = (v: Gate[K]): number => (typeof v === 'string' ? rankOf(v, RECHECKS) : Number(v));
+  return strictness(value) < strictness(before) ? `${than}; ${who} may only tighten it` : null;
+}

@@ -259,7 +259,7 @@ export function candidatesOf(models: unknown, path: string): [string, Candidate]
 }
 
 const firstClaude = (list: Candidate[]) => list.find((c) => ranked(c.agent));
-// The floor of each model role a project flow template's step may run on (packages/config/src/flow.mts verifyProjectModels): the role's strongest Claude
+// The floor of each model role a project flow template's step may run on (packages/config/src/flow-checks.mts verifyProjectModels): the role's strongest Claude
 // candidate over the risk classes, a review role's over its reviewers, as a template's step runs in every class. A role with no Claude
 // candidate has none.
 export function modelFloors(models: RoleSettings['models']): ModelFloor {
