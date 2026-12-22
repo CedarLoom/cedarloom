@@ -1,6 +1,6 @@
 // The run journals in the watcher's state folder (packages/flow/src/journal.mts, docs/decisions/0013-flow-templates-and-run-journal.md), for
 // `cedarloom run`.
-// Usage: node packages/watcher/src/run-show.mts show <runId> [--json] | list [--since <t>] [--json] | artifact <runId> <artifactId>
+// Usage: node run-show.mts show <runId> [--json] | list [--since <t>] [--json] | artifact <runId> <artifactId>
 // show prints one run: with --json {"state": <its reduced RunState, each time in UTC>, "events": [<its journal events>], "recoveredTail": <whether a torn
 // last line was left out>}, else a summary; each verdict of the JSON carries current (currents). list prints each open run and each run that ended since --since (tasks.mts since): with
 // --json {"runs": [<its listed state>], "unreadable": [{"runId", "error"}]}, else a line per run. artifact writes the bytes of a recorded

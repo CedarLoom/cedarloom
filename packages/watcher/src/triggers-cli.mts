@@ -1,10 +1,10 @@
 // CLI backend for `cedarloom triggers list|events|preview|test|run` (enable/disable mutate config through cli/src/cedarloom.mts write()).
-// Usage: node packages/watcher/src/triggers-cli.mts list [--json]
-//        node packages/watcher/src/triggers-cli.mts events [--json]
-//        node packages/watcher/src/triggers-cli.mts preview <file|-> [--json]
-//        node packages/watcher/src/triggers-cli.mts test <name> [--json]
-//        node packages/watcher/src/triggers-cli.mts run <name> [--json]
-//        node packages/watcher/src/triggers-cli.mts show <name> [--json]
+// Usage: node triggers-cli.mts list [--json]
+//        node triggers-cli.mts events [--json]
+//        node triggers-cli.mts preview <file|-> [--json]
+//        node triggers-cli.mts test <name> [--json]
+//        node triggers-cli.mts run <name> [--json]
+//        node triggers-cli.mts show <name> [--json]
 // Exit 0 ok, 1 unknown trigger, missing repo, unsupported event, a failed read or readyHold refusal, 2 bad input or an invalid draft.
 import { readFileSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';

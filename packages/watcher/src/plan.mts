@@ -1,6 +1,6 @@
 // Plan issues (docs/plugins/questions.md#plan-issues): an automated backlog, maintain or kaizen run files at most one issue for the owner, a numbered
 // checklist of its proposals; the owner accepts items, and `accept`, a script with no model, files only those as ordinary issues.
-// Usage: node packages/watcher/src/plan.mts accept <owner/repo> <number> [--ready]
+// Usage: node plan.mts accept <owner/repo> <number> [--ready]
 // Exit 0 ok, 1 refused or failed, 2 usage error.
 import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
