@@ -34,7 +34,7 @@ import { stateFolder } from '@cedarloom/shared/state';
 import { benchLines, changes, currentModel, labelOf, MARGIN, reportByRisk, type Run, type Scorer, SCORERS } from '@cedarloom/watcher/bench-lines';
 import { ofSplit, type Split, SPLITS, suiteDoc, suiteOf } from '@cedarloom/watcher/bench-suite';
 import { clean, gapsOf, rescore } from './grade.mts';
-import { type Current, details, estimateOf, heldRuns, keptLines, matrix, promote, promoteLines, reportLines, type Role } from './report.mts';
+import { type Current, details, estimateOf, heldRuns, keptLines, matrix, promote, promoteLines, reportLines, type Role, stepReport } from './report.mts';
 import { runSuite } from './run.mts';
 import { addTask, BENCH_OFF, clone, compared, init, listSuites, namedSuite, ofRisk, plan, removeTask, type Scope, SCOPES, suggest, suggestLines, suites, withPicks } from './suite.mts';
 
@@ -119,7 +119,8 @@ async function main() {
     const runs = values.latest ? all.filter((r) => typeof r.started === 'string' && r.started === newest.get(runOf(r))) : all;
     const table = reportLines(reportByRisk(runs, given, since)), after = keptLines(runs, process.env, given, since);
     const changed = changes(runs.filter((r) => (given === undefined || r.suite === given) && (since === undefined || r.at >= since)));
-    const lines = [...(table.length > 1 ? table : []), ...changed, ...after];
+    const steps = stepReport(runs, given, since);
+    const lines = [...(table.length > 1 ? table : []), ...(steps.length ? ['', ...steps, ''] : []), ...changed, ...after];
     console.log(lines.length ? lines.join('\n') : `no run in ${join(stateFolder(), 'bench.jsonl')}${given === undefined ? '' : ` of the suite ${escaped(given)}`}${values.since === undefined ? '' : ` since ${escaped(values.since)}`}`);
     return;
   }

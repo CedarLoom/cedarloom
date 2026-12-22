@@ -45,8 +45,10 @@ export type Tokens = { input_tokens: number; output_tokens: number; cache_creati
 // contaminated: its worker's tool calls reached a forge or named its task's issue (readsAnswer); bench report leaves it out and counts it.
 // trial: the folder of its retained diff and transcript (bench.retainTrials), under the suite's folder in bench-trials. scored: per
 // scorer, the key of the checks or the review that graded it (scoreKey); bench rescore grades again where the key differs.
-// risk: its task's risk class (riskOf); a line without one, of a task of unknown risk, reports as unknown.
-export type Run = { at: string; repo: string | null; suite: string; started: string; planned: number; k: number; cells: { task: string; configuration: Configuration }[]; task: string; heading?: string; configuration: Configuration; plugin: { version: string | null; commit?: string }; agentVersion: string | null; inventory?: string; models?: string[]; reviewModels?: string[]; run: number; solved: boolean; capped: boolean; timedOut: boolean; error: string | null; checks: (number | null)[]; account: string | null; tokens: Tokens; wallMs: number; findings?: number | null; risk?: Risk; contaminated?: true; trial?: string; scored?: Partial<Record<Scorer, string>>; rounds?: number };
+// steps: a flow run's agent steps in the order they ran, each with the agent and model it ran on and its tokens; none for a replay, one
+// session. risk: its task's risk class (riskOf); a line without one, of a task of unknown risk, reports as unknown.
+export type Run = { at: string; repo: string | null; suite: string; started: string; planned: number; k: number; cells: { task: string; configuration: Configuration }[]; task: string; heading?: string; configuration: Configuration; plugin: { version: string | null; commit?: string }; agentVersion: string | null; inventory?: string; models?: string[]; reviewModels?: string[]; run: number; solved: boolean; capped: boolean; timedOut: boolean; error: string | null; checks: (number | null)[]; account: string | null; tokens: Tokens; wallMs: number; findings?: number | null; risk?: Risk; contaminated?: true; trial?: string; scored?: Partial<Record<Scorer, string>>; rounds?: number; steps?: StepSpend[] };
+export type StepSpend = { step: string; agent: Agent; model: string; tokens: Tokens };
 
 // The scorers bench rescore grades again: the task's checks (solved, checks) and the review of the final diff (findings).
 export const SCORERS = ['checks', 'findings'] as const;

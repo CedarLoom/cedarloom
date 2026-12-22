@@ -10,7 +10,7 @@ import type { Judge } from '@cedarloom/monitor/score';
 import { withLockAsync } from '@cedarloom/shared/lock';
 import type { Risk } from '@cedarloom/shared/ranks';
 import { clean, findingsLeft, readsAnswer, rescore } from '../src/grade.mts';
-import { cellOf, estimateOf, keptLines, matrix, promote, type Current, type Role } from '../src/report.mts';
+import { cellOf, estimateOf, keptLines, matrix, promote, stepReport, type Current, type Role } from '../src/report.mts';
 import { harness, runSuite } from '../src/run.mts';
 import { compared, ofRisk, riskOf, splitOf, withPicks } from '../src/suite.mts';
 import { ofSplit, suiteOf, type Suite, type Task } from '@cedarloom/watcher/bench-suite';
@@ -198,6 +198,8 @@ test('bench: a flow run of builtin/build builds, reviews, fixes and rechecks, it
   const { runs: [run] } = await runSuite({ ...suite, configurations: [{ ...CLAUDE, model: 'sonnet', flow: 'builtin/build' }] }, { repo, k: 1, log: () => {} });
   assert.ok(run);
   assert.deepEqual([run.error, run.solved, run.checks, run.rounds, run.tokens.output_tokens], [null, true, [0], 1, 200]);
+  assert.deepEqual(run.steps!.map((s) => [s.step, s.model, s.tokens.output_tokens]), [['build', 'sonnet', 50], ['review', 'opus', 50], ['fix', 'sonnet', 50], ['recheck', 'opus', 50]]);
+  assert.deepEqual(stepReport([run]).map((l) => l.split(/ {2,}/).slice(1, 6)), [['STEP', 'RUNS', 'FRESH MEAN', 'MEDIAN', 'SHARE'], ...['build', 'review', 'fix', 'recheck'].map((step) => [step, '1', '200', '200', '25%'])]);
   // The reviewers' model is not the configuration's, so it names no row.
   assert.deepEqual([run.models, run.reviewModels], [['claude-sonnet'], ['claude-opus']]);
   assert.equal(readFileSync(process.env['FAKE_COUNT']!, 'utf8'), '4');
