@@ -3,8 +3,8 @@
     {
       "id": "cswap",
       "repository": "https://github.com/CedarLoom/cedarloom-cswap.git",
-      "commit": "8ff666b8f5facf47f2dcfc9cbef675d13b761233",
-      "description": "cswap on the CedarLoom Accounts page: switching to an account, its own 5-hour limit, the global limits, and the command that signs an account in again."
+      "commit": "6e7422e5fc41d12f09255219001cfaed15c5590f",
+      "description": "cswap accounts for CedarLoom: reads their usage, picks one for each worker, and adds controls to the Accounts page: switching to an account, its limits, signing in, adding and removing accounts."
     },
     {
       "id": "ponytail",
