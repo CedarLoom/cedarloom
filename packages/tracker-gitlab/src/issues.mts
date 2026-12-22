@@ -1,4 +1,4 @@
-// The GitLab issue provider (../contract.mts), over GitLab's REST API v4 (https://docs.gitlab.com/api/issues/).
+// The GitLab issue provider (packages/contracts/src/tracker.mts), over GitLab's REST API v4 (https://docs.gitlab.com/api/issues/).
 // A repository is a project path (for example group/project or group/sub/project), URL-encoded on the API path.
 import type { Run } from '@cedarloom/contracts/tracker';
 import type { Blocker, ClosingPullRequest, IssueEvent, IssueInventory, IssueProvider, LabelHistory, ListedIssue, IssuePost, SolvedIssue, SolvedPullRequest } from '@cedarloom/contracts/tracker';
@@ -6,7 +6,7 @@ import { issueMatch, trackerEvents } from '@cedarloom/providers/tracker/issue-ev
 import { questionReadOf } from '@cedarloom/providers/tracker/question-read';
 import { level, permissionOf } from './repository.mts';
 import { UNKNOWN_EDITOR, type Editor } from '@cedarloom/contracts/tracker';
-import { conditionalGet, firstErrorLine, httpError, httpRunner, isNotFound, json, nextLink, parseSearch } from '@cedarloom/providers/tracker/http';
+import { type EtagCache, firstErrorLine, httpClient, httpError, httpRunner, isNotFound, nextLink, parseSearch } from '@cedarloom/providers/tracker/http';
 
 type GitLabUser = { id?: number; username?: string; name?: string } | null;
 type GitLabIssue = {
@@ -68,7 +68,7 @@ function repoFromUrl(webUrl: string | undefined, fallback: string): string {
 }
 
 // Module-level ETag cache so repeated hosted() calls share conditional GET state across watcher polls.
-const etagCache = new Map<string, { etag: string; body: string }>();
+const etags: EtagCache = new Map();
 
 export const gitlabIssues = (run: Run = httpRunner()): IssueProvider => {
   const config = () => {
@@ -78,13 +78,13 @@ export const gitlabIssues = (run: Run = httpRunner()): IssueProvider => {
     const headers: Record<string, string> = token ? { 'PRIVATE-TOKEN': token } : {};
     return { base, api: `${base}/api/v4`, headers };
   };
+  const http = httpClient(run, config, { etags });
   const project = (repo: string) => `/projects/${encodeURIComponent(repo)}`;
 
   // The account that last edited an issue's description, which only GraphQL names (no earlier editor); unknown where the answer lacks the issue. A failed call throws.
   const descriptionEditors = (repo: string, n: number): Editor[] => {
-    const { base, headers } = config();
-    const res = json<{ data?: { project?: { issue?: { lastEditedAt: string | null; lastEditedBy: { username: string } | null } | null } | null }; errors?: unknown }>(run, 'POST', `${base}/api/graphql`, {
-      headers,
+    const { base } = config();
+    const res = http.send<{ data?: { project?: { issue?: { lastEditedAt: string | null; lastEditedBy: { username: string } | null } | null } | null }; errors?: unknown }>('POST', `${base}/api/graphql`, {
       body: { query: 'query($path: ID!, $iid: String!) { project(fullPath: $path) { issue(iid: $iid) { lastEditedAt lastEditedBy { username } } } }', variables: { path: repo, iid: String(n) } },
     }).data;
     const issue = res.errors ? undefined : res.data?.project?.issue;
@@ -92,36 +92,8 @@ export const gitlabIssues = (run: Run = httpRunner()): IssueProvider => {
     return issue.lastEditedAt === null ? [] : [{ author: issue.lastEditedBy?.username ?? null, association: 'NONE' }];
   };
 
-  const getJson = <T,>(path: string, cached = false): T => {
-    const { api, headers } = config();
-    const url = `${api}${path}`;
-    if (cached) return JSON.parse(conditionalGet(run, url, { Accept: 'application/json', ...headers }, etagCache).body) as T;
-    return json<T>(run, 'GET', url, { headers }).data;
-  };
-
-  const getPages = <T,>(path: string, limit?: number, cached = false): T[] => {
-    const { api, headers } = config();
-    let url: string | null = `${api}${path}`;
-    const out: T[] = [];
-    let first = true;
-    while (url) {
-      if (cached && first) {
-        const currentUrl = url;
-        const res = conditionalGet(run, currentUrl, { Accept: 'application/json', ...headers }, etagCache, (r) => nextLink(r.headers['link'], currentUrl, api) === null);
-        const page = JSON.parse(res.body) as T[];
-        out.push(...page);
-        url = nextLink(res.headers['link'], currentUrl, api);
-        first = false;
-      } else {
-        const res = json<T[]>(run, 'GET', url, { headers });
-        out.push(...res.data);
-        url = nextLink(res.headers['link'], url, api);
-        first = false;
-      }
-      if (limit !== undefined && out.length >= limit) return out.slice(0, limit);
-    }
-    return out;
-  };
+  const getJson = <T,>(path: string, cached = false): T => http.get<T>(path, { cached });
+  const getPages = http.pages;
 
   const readEvents = (repo: string, n: number, cached: boolean): IssueEvent[] => {
     const labelEvents = getPages<GitLabLabelEvent>(`${project(repo)}/issues/${n}/resource_label_events?per_page=100`, undefined, cached);
@@ -195,7 +167,7 @@ export const gitlabIssues = (run: Run = httpRunner()): IssueProvider => {
     },
 
     inventory: (repo, state): IssueInventory => {
-      const { base, api, headers } = config();
+      const { base, api } = config();
       const q = new URLSearchParams({
         state: state === 'open' ? 'opened' : state,
         order_by: 'created_at',
@@ -212,7 +184,7 @@ export const gitlabIssues = (run: Run = httpRunner()): IssueProvider => {
         const currentUrl = url;
         let res: { status: number; headers: Record<string, string>; data: GitLabIssue[] };
         try {
-          res = json<GitLabIssue[]>(run, 'GET', currentUrl, { headers });
+          res = http.send<GitLabIssue[]>('GET', currentUrl);
         } catch (e) {
           failures.push({ at: `page ${pageNum}`, error: firstErrorLine(e) });
           break;
@@ -411,10 +383,10 @@ export const gitlabIssues = (run: Run = httpRunner()): IssueProvider => {
     },
 
     lastComment: (repo, n) => {
-      const { api, headers } = config();
+      const { api } = config();
       let url: string | null = `${api}${project(repo)}/issues/${n}/notes?sort=desc&order_by=created_at&per_page=100`;
       while (url) {
-        const res = json<GitLabNote[]>(run, 'GET', url, { headers });
+        const res = http.send<GitLabNote[]>('GET', url);
         const human = res.data.find((note) => !note.system);
         if (human) return human.body;
         url = nextLink(res.headers['link'], url, api);
@@ -423,16 +395,13 @@ export const gitlabIssues = (run: Run = httpRunner()): IssueProvider => {
     },
 
     create: (repo, title, labels, body) => {
-      const { api, headers } = config();
-      const { data } = json<GitLabIssue>(run, 'POST', `${api}${project(repo)}/issues`, {
-        headers,
+      const { data } = http.send<GitLabIssue>('POST', `${project(repo)}/issues`, {
         body: { title, description: body, ...(labels.length ? { labels: labels.join(',') } : {}) },
       });
       return data.web_url;
     },
 
     edit: (repo, n, { title, body, addLabels = [], removeLabels = [], milestone }) => {
-      const { api, headers } = config();
       const payload: Record<string, unknown> = {};
       if (title !== undefined) payload['title'] = title;
       if (body !== undefined) payload['description'] = body;
@@ -448,52 +417,47 @@ export const gitlabIssues = (run: Run = httpRunner()): IssueProvider => {
         if (!found) throw httpError(404, `GitLab milestone ${milestone} not found`);
         payload['milestone_id'] = found.id;
       }
-      if (Object.keys(payload).length) json(run, 'PUT', `${api}${project(repo)}/issues/${n}`, { headers, body: payload });
+      if (Object.keys(payload).length) http.send('PUT', `${project(repo)}/issues/${n}`, { body: payload });
     },
 
     close: (repo, n, { duplicateOf, comment }) => {
-      const { api, headers } = config();
       if (comment !== undefined) {
-        json(run, 'POST', `${api}${project(repo)}/issues/${n}/notes`, { headers, body: { body: comment } });
+        http.send('POST', `${project(repo)}/issues/${n}/notes`, { body: { body: comment } });
       }
       if (duplicateOf !== undefined) {
-        json(run, 'POST', `${api}${project(repo)}/issues/${n}/notes`, { headers, body: { body: `/duplicate #${duplicateOf}` } });
+        http.send('POST', `${project(repo)}/issues/${n}/notes`, { body: { body: `/duplicate #${duplicateOf}` } });
         return;
       }
-      json(run, 'PUT', `${api}${project(repo)}/issues/${n}`, { headers, body: { state_event: 'close' } });
+      http.send('PUT', `${project(repo)}/issues/${n}`, { body: { state_event: 'close' } });
     },
 
     reopen: (repo, n) => {
-      const { api, headers } = config();
-      json(run, 'PUT', `${api}${project(repo)}/issues/${n}`, { headers, body: { state_event: 'reopen' } });
+      http.send('PUT', `${project(repo)}/issues/${n}`, { body: { state_event: 'reopen' } });
     },
 
     canCloseAsDuplicate: () => true,
 
     addLabel: (repo, n, name) => {
-      const { api, headers } = config();
-      json(run, 'PUT', `${api}${project(repo)}/issues/${n}`, { headers, body: { add_labels: name } });
+      http.send('PUT', `${project(repo)}/issues/${n}`, { body: { add_labels: name } });
     },
 
     removeLabel: (repo, n, name) => {
-      const { api, headers } = config();
       const i = getJson<GitLabIssue>(`${project(repo)}/issues/${n}`);
       if (!(i.labels ?? []).includes(name)) throw httpError(404, `Label ${name} is not on ${repo}#${n}`);
-      json(run, 'PUT', `${api}${project(repo)}/issues/${n}`, { headers, body: { remove_labels: name } });
+      http.send('PUT', `${project(repo)}/issues/${n}`, { body: { remove_labels: name } });
     },
 
     createLabel: (repo, { name, description, color }, force = false) => {
-      const { api, headers } = config();
       const hex = color === undefined ? '#428BCA' : color.startsWith('#') ? color : `#${color}`;
       if (force) {
         const list = getJson<GitLabLabel[]>(`${project(repo)}/labels?search=${encodeURIComponent(name)}`);
         const existing = list.find((l) => l.name === name);
         if (existing) {
-          json(run, 'PUT', `${api}${project(repo)}/labels/${existing.id}`, { headers, body: { new_name: name, description, color: hex } });
+          http.send('PUT', `${project(repo)}/labels/${existing.id}`, { body: { new_name: name, description, color: hex } });
           return;
         }
       }
-      json(run, 'POST', `${api}${project(repo)}/labels`, { headers, body: { name, description, color: hex } });
+      http.send('POST', `${project(repo)}/labels`, { body: { name, description, color: hex } });
     },
 
     comments: (repo, n, cached) => {
@@ -510,8 +474,8 @@ export const gitlabIssues = (run: Run = httpRunner()): IssueProvider => {
     },
 
     comment: (repo, n, body) => {
-      const { base, api, headers } = config();
-      const { data } = json<GitLabNote>(run, 'POST', `${api}${project(repo)}/issues/${n}/notes`, { headers, body: { body } });
+      const { base } = config();
+      const { data } = http.send<GitLabNote>('POST', `${project(repo)}/issues/${n}/notes`, { body: { body } });
       return `${base}/${repo}/-/issues/${n}#note_${data.id}`;
     },
 
@@ -544,16 +508,13 @@ export const gitlabIssues = (run: Run = httpRunner()): IssueProvider => {
     blocking: (repo, n) => links(repo, n, 'blocks', false),
 
     addBlocker: (repo, n, id) => {
-      const { api, headers } = config();
       const [targetProject, targetIid] = id.includes(':') ? id.split(':', 2) : id.includes('#') ? id.split('#', 2) : [repo, id];
-      json(run, 'POST', `${api}${project(repo)}/issues/${n}/links`, {
-        headers,
+      http.send('POST', `${project(repo)}/issues/${n}/links`, {
         body: { target_project_id: targetProject, target_issue_iid: targetIid, link_type: 'is_blocked_by' },
       });
     },
 
     removeBlocker: (repo, n, id) => {
-      const { api, headers } = config();
       const [targetProject, targetIid] = id.includes(':') ? id.split(':', 2) : id.includes('#') ? id.split('#', 2) : ['', id];
       const links = getPages<GitLabLink>(`${project(repo)}/issues/${n}/links`);
       const found = links.find((l) =>
@@ -561,7 +522,7 @@ export const gitlabIssues = (run: Run = httpRunner()): IssueProvider => {
         && (String(l.issue_link_id) === id || (String(l.iid) === targetIid && (!targetProject || String(l.project_id) === targetProject || repoFromUrl(l.web_url, '') === targetProject))),
       );
       if (!found) throw httpError(404, `Blocker ${id} is not on ${repo}#${n}`);
-      json(run, 'DELETE', `${api}${project(repo)}/issues/${n}/links/${found.issue_link_id}`, { headers });
+      http.send('DELETE', `${project(repo)}/issues/${n}/links/${found.issue_link_id}`);
     },
   };
   return issues;

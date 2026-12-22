@@ -1,16 +1,12 @@
-// Synchronous HTTP transport over Run (packages/contracts/src/tracker.mts) for HTTP-based issue providers.
-// Secrets stay in stdin (input), never in argv; redirect: 'error' keeps credentials from crossing hosts.
-import { execFileSync } from 'node:child_process';
-import { resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { watcherEnv } from '@cedarloom/shared/child';
+// The HTTP client of the forges without a CLI (Gitea and Forgejo, Azure DevOps, Jira, Linear), synchronous over Run
+// (packages/contracts/src/tracker.mts). Secrets stay in input, never in args; redirect: 'error' keeps credentials from crossing hosts.
+import { MessageChannel, type MessagePort, receiveMessageOnPort, Worker } from 'node:worker_threads';
 import { keep } from '@cedarloom/config/policy';
 import type { Run } from '@cedarloom/contracts/tracker';
+import { type Answer, type HttpRequest, serve, type WorkerData } from './http-worker.mts';
 
-export type HttpResponse = { status: number; headers: Record<string, string>; body: string };
+type HttpResponse = { status: number; headers: Record<string, string>; body: string };
 type Payload = { headers?: Record<string, string>; body?: string };
-
-const SELF = fileURLToPath(import.meta.url);
 
 // An error carrying an HTTP status, response headers, and a stderr line matching gh's "HTTP <code>" shape.
 export function httpError(status: number, message: string, headers: Record<string, string> = {}): Error & { status: number; stderr: string; headers: Record<string, string> } {
@@ -64,21 +60,43 @@ export function parseSearch(search: string): ParsedSearch {
   return { text: terms.join(' '), inTitle, inBody, authorMe, ...(author !== undefined ? { author } : {}) };
 }
 
-// The default Run that executes one HTTP request in a Node.js child using built-in fetch.
+// The thread that sends this process's requests (serve, http-worker.mts), started at the first one: a request then costs no process start
+// and keeps its connection. It never holds the process open, and one that dies makes room for a new one. It runs serve's source, not its
+// file, which a plugin update may have removed since this process started.
+let thread: { worker: Worker; port: MessagePort; done: Int32Array } | undefined;
+const started = () => {
+  const { port1: port, port2 } = new MessageChannel();
+  const done = new Int32Array(new SharedArrayBuffer(4));
+  const worker = new Worker(`(${serve.toString()})()`, { eval: true, execArgv: [], workerData: { port: port2, done } satisfies WorkerData, transferList: [port2] });
+  worker.on('error', () => { if (thread?.worker === worker) thread = undefined; });
+  worker.unref();
+  port.unref();
+  return { worker, port, done };
+};
+// Past the thread's own time limit of a request: a thread that does not answer by then is given up.
+const GIVE_UP = 130_000;
+function sent(request: HttpRequest): string {
+  thread ??= started();
+  const { worker, port, done } = thread;
+  Atomics.store(done, 0, 0);
+  port.postMessage(request);
+  const waited = Atomics.wait(done, 0, 0, GIVE_UP);
+  const answer = receiveMessageOnPort(port)?.message as Answer | undefined;
+  if (!answer) {
+    thread = undefined;
+    void worker.terminate();
+    throw new Error(`${request.method} ${new URL(request.url).host}: no answer (${waited})`);
+  }
+  if ('error' in answer) throw new Error(answer.error);
+  return answer.response;
+}
+
+// The default Run: one HTTP request, args its method and URL, input its headers and body.
 export const httpRunner = (): Run => (args, input) => {
   const [method = 'GET', url = ''] = args;
   assertSafeUrl(url);
-  const payload = input ? (JSON.parse(input) as Payload) : {};
-  return execFileSync(process.execPath, [SELF], {
-    input: JSON.stringify({ method, url, headers: payload.headers ?? {}, ...(payload.body === undefined ? {} : { body: payload.body }) }),
-    encoding: 'utf8',
-    env: watcherEnv(),
-    stdio: ['pipe', 'pipe', 'pipe'],
-    maxBuffer: 64 << 20,
-    timeout: 120_000,
-    killSignal: 'SIGKILL',
-    windowsHide: true,
-  });
+  const { headers = {}, body } = input ? (JSON.parse(input) as Payload) : {};
+  return sent({ method, url, headers, ...(body === undefined ? {} : { body }) });
 };
 
 // Normalizes response header keys to lower case.
@@ -104,7 +122,7 @@ function request(
 }
 
 // Runs one non-JSON HTTP request and returns its raw text body (for raw files, logs, etc.), sending Accept: text/plain by default.
-export function text(
+function text(
   run: Run,
   method: string,
   url: string,
@@ -116,7 +134,7 @@ export function text(
 }
 
 // Runs one JSON HTTP request and parses the JSON body (undefined on 204 or empty body).
-export function json<T>(
+function json<T>(
   run: Run,
   method: string,
   url: string,
@@ -133,13 +151,15 @@ export function json<T>(
   return { status: res.status, headers: res.headers, data };
 }
 
+// The last body and ETag of each URL.
+export type EtagCache = Map<string, { etag: string; body: string }>;
 // Conditional GET with ETag caching: sends If-None-Match when cached and reuses the cached body on 304.
 // Only responses accepted by cacheable are retained, so multi-page lists are never truncated by a stale page-1 304.
-export function conditionalGet(
+function conditionalGet(
   run: Run,
   url: string,
   headers: Record<string, string>,
-  cache: Map<string, { etag: string; body: string }>,
+  cache: EtagCache,
   cacheable: (res: HttpResponse) => boolean = () => true,
 ): HttpResponse {
   const known = cache.get(url);
@@ -153,6 +173,56 @@ export function conditionalGet(
   if (etag && cacheable(res)) keep(cache, url, { etag, body: res.body });
   else cache.delete(url);
   return res;
+}
+
+// Where a forge's API is and the headers of its login, both read from the environment at each request.
+export type Access = { api: string; headers: Record<string, string> };
+type Send = { headers?: Record<string, string>; body?: unknown; ok?: number[] };
+type Read<T> = { cached?: boolean; cacheable?: ((data: T, headers: Record<string, string>) => boolean) | undefined };
+type Reply<T> = { status: number; headers: Record<string, string>; data: T };
+
+// A forge's client over run. A path is below access's api, or a whole URL. cached reads go through etags, which keep the responses
+// cacheable takes; around runs each request, for a forge that counts its rate limit.
+export function httpClient(run: Run, access: () => Access, { etags = new Map(), around = (call) => call() }: { etags?: EtagCache; around?: <R extends { headers: Record<string, string> }>(call: () => R) => R } = {}) {
+  const at = (path: string) => {
+    const { api, headers } = access();
+    return { url: /^https?:\/\//i.test(path) ? path : `${api}${path}`, headers };
+  };
+  const send = <T,>(method: string, path: string, opts: Send = {}): Reply<T> => around(() => {
+    const { url, headers } = at(path);
+    return json<T>(run, method, url, { ...opts, headers: { ...headers, ...opts.headers } });
+  });
+  const read = <T,>(path: string, { cached = false, cacheable }: Read<T> = {}): Reply<T> => {
+    if (!cached) return send<T>('GET', path);
+    return around(() => {
+      const { url, headers } = at(path);
+      const res = conditionalGet(run, url, { Accept: 'application/json', ...headers }, etags, cacheable && ((r) => cacheable(JSON.parse(r.body) as T, r.headers)));
+      return { status: res.status, headers: res.headers, data: JSON.parse(res.body) as T };
+    });
+  };
+  // Every entry of a list, by its Link headers, at most limit. cached keeps a first page alone, and only where it is the whole list.
+  const pages = <T,>(path: string, limit = Infinity, cached = false): T[] => {
+    const { api } = access();
+    const start = at(path).url;
+    const out: T[] = [];
+    for (let url: string | null = start; url && out.length < limit;) {
+      const here: string = url;
+      const page = read<T[]>(here, { cached: cached && here === start, cacheable: (_, headers) => nextLink(headers['link'], here, api) === null });
+      out.push(...page.data);
+      url = nextLink(page.headers['link'], here, api);
+    }
+    return out.slice(0, limit);
+  };
+  return {
+    send,
+    read,
+    pages,
+    get: <T,>(path: string, opts?: Read<T>): T => read<T>(path, opts).data,
+    text: (path: string): string => around(() => {
+      const { url, headers } = at(path);
+      return text(run, 'GET', url, { headers });
+    }).body,
+  };
 }
 
 // Parses the RFC 8288 Link header for an exact rel="next" parameter, resolves relative URLs against currentUrl,
@@ -178,29 +248,4 @@ export function nextLink(link: string | undefined, currentUrl: string, apiUrl: s
     return resolved.href;
   }
   return null;
-}
-
-// Child process entry point: reads one JSON request on stdin, fetches it, prints one JSON response on stdout.
-if (process.argv[1] && resolve(process.argv[1]) === SELF) {
-  void (async () => {
-    const chunks: Buffer[] = [];
-    for await (const chunk of process.stdin) chunks.push(typeof chunk === 'string' ? Buffer.from(chunk) : (chunk as Buffer));
-    const req = JSON.parse(Buffer.concat(chunks).toString('utf8')) as { method: string; url: string; headers?: Record<string, string>; body?: string };
-    assertSafeUrl(req.url);
-    const init: RequestInit = {
-      method: req.method,
-      headers: req.headers ?? {},
-      redirect: 'error',
-      signal: AbortSignal.timeout(120_000),
-      ...(req.body === undefined ? {} : { body: req.body }),
-    };
-    const response = await fetch(req.url, init);
-    const body = await response.text();
-    const headers: Record<string, string> = {};
-    response.headers.forEach((value, key) => { headers[key.toLowerCase()] = value; });
-    process.stdout.write(JSON.stringify({ status: response.status, headers, body }));
-  })().catch((err: unknown) => {
-    process.stderr.write(`${String((err as Error)?.message ?? err)}\n`);
-    process.exitCode = 1;
-  });
 }

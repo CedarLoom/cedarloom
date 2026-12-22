@@ -1,0 +1,152 @@
+// What the parts of the Gitea and Forgejo providers share: the REST types, checked path segments, and the client of the API (/api/v1).
+import { giteaBase, type GiteaFlavor, GITEA_PART, giteaVars } from '@cedarloom/contracts/origins';
+import type { Run } from '@cedarloom/contracts/tracker';
+import { type Access, httpClient, isNotFound, nextLink } from '@cedarloom/providers/tracker/http';
+
+export type GtUser = { id?: number; login: string; is_admin?: boolean } | null;
+export type GtRepo = { full_name: string; default_branch?: string; private?: boolean; empty?: boolean; archived?: boolean; fork?: boolean; owner?: { id?: number; login?: string; is_admin?: boolean; type?: string }; permissions?: { admin?: boolean; push?: boolean; pull?: boolean } };
+export type GtBranch = { name: string; commit: { id: string } };
+export type GtBranchProtection = { branch_name?: string; rule_name?: string; enable_push?: boolean; enable_push_whitelist?: boolean; enable_merge_whitelist?: boolean; enable_status_check?: boolean; block_on_rejected_reviews?: boolean; required_approvals?: number; status_check_contexts?: string[]; require_signed_commits?: boolean; enable_force_push?: boolean };
+export type GtCommit = { sha: string; commit: { message: string; committer?: { date?: string }; author?: { date?: string; email?: string }; verification?: { verified?: boolean } }; parents?: { sha: string }[]; author?: GtUser };
+type GtCompareFile = { filename: string; previous_filename?: string; status?: string; additions?: number; patch?: string };
+export type GtCompare = { total_commits?: number; commits?: GtCommit[]; files?: GtCompareFile[] };
+export type GtTree = { truncated?: boolean; tree: { path: string; type: string; mode: string; sha: string }[] };
+export type GtBlob = { content?: string; encoding?: string };
+export type GtContent = { name: string; type: string; content?: string; encoding?: string };
+export type GtLabel = { id: number; name: string };
+export type GtPr = {
+  number: number; title: string; body?: string | null; state: string; html_url: string; draft?: boolean; merged?: boolean;
+  mergeable?: boolean | null; merge_commit_sha?: string | null; created_at: string; updated_at: string; closed_at?: string | null; merged_at?: string | null;
+  user?: GtUser; labels?: GtLabel[]; changed_files?: number; requested_reviewers?: GtUser[]; requested_reviewers_teams?: { name?: string; slug?: string }[];
+  head?: { ref?: string; sha?: string; repo?: { full_name?: string } | null } | null;
+  base?: { ref?: string; sha?: string; repo?: { full_name?: string } | null } | null;
+};
+export type GtPrFile = { filename: string; previous_filename?: string; status?: string };
+export type GtStatus = { id?: number; status?: string; state?: string; context?: string; target_url?: string; created_at?: string; updated_at?: string };
+export type GtCombinedStatus = { state?: string; statuses?: GtStatus[] };
+export type GtReview = { id: number; user?: GtUser; body?: string; state: string; dismissed?: boolean; commit_id?: string; submitted_at?: string; html_url?: string };
+export type GtReviewComment = {
+  id: number; user?: GtUser; body: string; path?: string; position?: number; original_position?: number; diff_hunk?: string;
+  commit_id?: string; original_commit_id?: string; created_at: string; html_url?: string; resolver?: GtUser;
+};
+
+export type GtActionRun = {
+  id: number; name?: string; display_title?: string; path?: string; workflow_id?: string | number; event?: string; status?: string; conclusion?: string | null;
+  run_attempt?: number; run_number?: number; head_sha?: string; head_branch?: string; created_at?: string; updated_at?: string; html_url?: string;
+  repository?: { full_name?: string } | null; head_repository?: { full_name?: string } | null;
+};
+export type GtActionJob = { id: number; name: string; status?: string; conclusion?: string | null; started_at?: string | null; completed_at?: string | null; html_url?: string; steps?: { name: string; conclusion?: string | null; started_at?: string | null; completed_at?: string | null }[] };
+export type GtWorkflow = { id: number; state?: string };
+export type GtTeam = { id: number; name: string };
+export type GtTimeline = { id?: number; type?: string; body?: string; removed_assignee?: boolean; created_at?: string; old_title?: string; new_title?: string; assignee?: GtUser | null; assignee_team?: { name?: string } | null; ref_action?: string; ref_issue?: { number?: number; pull_request?: unknown; repository?: { full_name?: string } | null } | null };
+
+const POSITIVE_INT = /^[1-9]\d*$/;
+export const COMMIT_SHA = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/i;
+
+export function safeSegment(value: string, kind: string): string {
+  if (!value || value === '.' || value === '..' || value.includes('/') || /[\0\r\n]/.test(value)) {
+    throw new Error(`Invalid ${kind}: ${value}`);
+  }
+  return encodeURIComponent(value);
+}
+
+export function safePath(value: string, kind: string, allowEmpty = false): string {
+  const parts = value.split('/').filter((p, i, arr) => !(p === '' && (i === 0 || i === arr.length - 1)));
+  if (!parts.length) {
+    if (allowEmpty) return '';
+    throw new Error(`Invalid ${kind}: ${value}`);
+  }
+  return parts.map((p) => safeSegment(p, kind)).join('/');
+}
+
+export function safeCompareRef(value: string, kind: string): string {
+  if (value.includes('...')) throw new Error(`Invalid ${kind}: ${value}`);
+  return safePath(value, kind);
+}
+
+export function safeTreeRef(value: string, kind: string): string {
+  // Validate path segments against traversal while encoding slashes as %2F for /git/trees/{sha}.
+  safePath(value, kind);
+  return encodeURIComponent(value);
+}
+
+// Validates and encodes an owner/repo path into two URL-safe segments.
+export function repoPath(repo: string): string {
+  const parts = repo.split('/');
+  if (parts.length !== 2 || !GITEA_PART.test(parts[0] ?? '') || !GITEA_PART.test(parts[1] ?? '')) {
+    throw new Error(`Invalid Gitea/Forgejo repository: ${repo}`);
+  }
+  return `${encodeURIComponent(parts[0]!)}/${encodeURIComponent(parts[1]!)}`;
+}
+
+export function positiveId(value: number | string, kind: string): string {
+  const s = String(value);
+  if (!POSITIVE_INT.test(s)) throw new Error(`Invalid ${kind}: ${s}`);
+  return s;
+}
+
+export const isConflictStatus = (e: unknown): boolean => {
+  const status = (e as { status?: unknown }).status;
+  return status === 409 || /\bHTTP 409\b/.test(String((e as { stderr?: unknown; message?: unknown }).stderr ?? (e as { message?: unknown }).message ?? ''));
+};
+
+export const isUnsupportedStatus = (e: unknown): boolean => {
+  const status = (e as { status?: unknown }).status;
+  if (status === 404 || status === 405 || status === 501) return true;
+  return /\bHTTP (?:404|405|501)\b/.test(String((e as { stderr?: unknown; message?: unknown }).stderr ?? (e as { message?: unknown }).message ?? ''));
+};
+
+export const permOf = (p?: { admin?: boolean; push?: boolean; pull?: boolean }): string | null =>
+  p?.admin ? 'ADMIN' : p?.push ? 'WRITE' : p?.pull ? 'READ' : null;
+
+export const isBotLogin = (login: string | null | undefined): boolean =>
+  Boolean(login && /\[bot\]$|^gitea-actions$|^forgejo-actions$/i.test(login));
+
+// The API of flavor's host and the login its token variable holds.
+export const giteaAccess = (flavor: GiteaFlavor) => (): Access => {
+  const token = process.env[giteaVars(flavor).tokenVar];
+  return { api: `${giteaBase(flavor).base}/api/v1`, headers: token ? { Authorization: `token ${token}` } : {} };
+};
+
+// The client over run and the reads several parts share.
+export type GiteaApi = ReturnType<typeof giteaApi>;
+export const giteaApi = (run: Run, flavor: GiteaFlavor) => {
+  const access = giteaAccess(flavor);
+  const http = httpClient(run, access);
+  const get = <T,>(path: string): { data: T } => http.read<T>(path);
+  const send = <T,>(method: string, path: string, body?: unknown, ok: number[] = []): { data: T } => http.send<T>(method, path, { ok, ...(body === undefined ? {} : { body }) });
+
+  const all = <T,>(path: string, limit = Infinity): T[] => {
+    const { api } = access();
+    const perPage = Math.min(50, limit);
+    let url: string | null = `${api}${path}${path.includes('?') ? '&' : '?'}limit=${perPage}&page=1`;
+    const out: T[] = [];
+    const seen = new Set<string>();
+    for (let page = 1; url && out.length < limit && !seen.has(url); page++) {
+      seen.add(url);
+      const res = http.send<T[]>('GET', url);
+      const items = Array.isArray(res.data) ? res.data : [];
+      out.push(...items);
+      if (out.length >= limit) break;
+      const next = nextLink(res.headers['link'], url, api);
+      if (next) { url = next; continue; }
+      if (items.length < perPage) break;
+      url = `${api}${path}${path.includes('?') ? '&' : '?'}limit=${perPage}&page=${page + 1}`;
+    }
+    return out.slice(0, limit);
+  };
+
+  const unlessNotFound = <T, O>(other: O, read: () => T): T | O => {
+    try { return read(); } catch (e) { if (isNotFound(e)) return other; throw e; }
+  };
+  const unlessUnsupported = <T, O>(other: O, read: () => T): T | O => {
+    try { return read(); } catch (e) { if (isUnsupportedStatus(e)) return other; throw e; }
+  };
+
+  const getRepo = (repo: string) => get<GtRepo>(`/repos/${repoPath(repo)}`).data;
+  const getPr = (repo: string, n: number | string) => get<GtPr>(`/repos/${repoPath(repo)}/pulls/${positiveId(n, 'pull request number')}`).data;
+
+  const getReviews = (repo: string, n: number | string) => all<GtReview>(`/repos/${repoPath(repo)}/pulls/${positiveId(n, 'pull request number')}/reviews`);
+
+  return { flavor, http, get, send, all, unlessNotFound, unlessUnsupported, getRepo, getPr, getReviews };
+};

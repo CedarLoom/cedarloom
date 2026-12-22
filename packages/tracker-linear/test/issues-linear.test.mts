@@ -9,20 +9,23 @@ import { assertSafeUrl, parseSearch } from '@cedarloom/providers/tracker/http';
 import { linearIssues } from '../src/issues.mts';
 
 const FIXTURES = fileURLToPath(new URL('./fixtures/linear', import.meta.url));
-const load = (name) => {
+const load = (name: string) => {
   const f = JSON.parse(readFileSync(join(FIXTURES, `${name}.json`), 'utf8'));
   return JSON.stringify({ status: f.status, headers: f.headers ?? {}, body: JSON.stringify(f.body) });
 };
 
-const replay = (steps) => {
-  const calls = [];
+const sentBy = (args: string[], input?: string) => {
+  const parsed = input ? JSON.parse(input) : {};
+  return { method: args[0]!, url: args[1]!, headers: parsed.headers ?? {}, body: parsed.body ? JSON.parse(parsed.body) : undefined };
+};
+const replay = (steps: string[]) => {
+  const calls: ReturnType<typeof sentBy>[] = [];
   let i = 0;
-  const run = (args, input) => {
-    const parsed = input ? JSON.parse(input) : {};
-    calls.push({ method: args[0], url: args[1], headers: parsed.headers ?? {}, body: parsed.body ? JSON.parse(parsed.body) : undefined });
+  const run = (args: string[], input?: string) => {
+    calls.push(sentBy(args, input));
     const next = steps[i++];
     assert.ok(next, `unexpected call #${i}: ${args.join(' ')}`);
-    return typeof next === 'string' && !next.startsWith('{') ? load(next) : next;
+    return next.startsWith('{') ? next : load(next);
   };
   return { run, calls };
 };
@@ -36,13 +39,13 @@ test('linear registry: registered experimental and guarded, constructed through 
 });
 
 test('linear reads: list, updatedSince, view, read, closing, issue, labelled, id, lastComment', () => {
-  const prevHost = process.env.LINEAR_HOST;
-  delete process.env.LINEAR_HOST;
+  const prevHost = process.env['LINEAR_HOST'];
+  delete process.env['LINEAR_HOST'];
   try {
     const { run, calls } = replay(['list']);
     const listed = linearIssues(run).list('ENG', { state: 'open', label: 'cl:ready', search: 'in:title "OAuth" author:@me', limit: 10 });
-    assert.equal(calls[0].url, 'https://api.linear.app/graphql');
-    assert.deepEqual(calls[0].body.variables.filter, {
+    assert.equal(calls[0]!.url, 'https://api.linear.app/graphql');
+    assert.deepEqual(calls[0]!.body.variables.filter, {
       team: { key: { eq: 'ENG' } },
       state: { type: { nin: ['completed', 'canceled'] } },
       labels: { some: { name: { eqIgnoreCase: 'cl:ready' } } },
@@ -61,11 +64,11 @@ test('linear reads: list, updatedSince, view, read, closing, issue, labelled, id
       updatedAt: '2026-12-11T12:00:00.000Z',
       closedAt: null,
     });
-    assert.equal(listed[1].state, 'CLOSED');
-    assert.equal(listed[1].closedAt, '2026-12-10T09:00:00.000Z');
+    assert.equal(listed[1]!.state, 'CLOSED');
+    assert.equal(listed[1]!.closedAt, '2026-12-10T09:00:00.000Z');
   } finally {
-    if (prevHost === undefined) delete process.env.LINEAR_HOST;
-    else process.env.LINEAR_HOST = prevHost;
+    if (prevHost === undefined) delete process.env['LINEAR_HOST'];
+    else process.env['LINEAR_HOST'] = prevHost;
   }
   {
     const { run } = replay(['updated-since']);
@@ -151,12 +154,12 @@ test('linear writes: create, edit, close, reopen, labels, comments, history and 
     const { run, calls } = replay(['team', 'create-label', 'create']);
     const url = linearIssues(run).create('ENG', 'Fix authentication bug', ['bug', 'security'], 'Body');
     assert.equal(url, 'https://linear.app/acme/issue/ENG-43/fix-authentication-bug');
-    assert.deepEqual(calls[2].body.variables.input.labelIds, ['lbl-bug', 'lbl-sec']);
+    assert.deepEqual(calls[2]!.body.variables.input.labelIds, ['lbl-bug', 'lbl-sec']);
   }
   {
     const { run, calls } = replay(['team', 'team', 'milestones', 'edit']);
     linearIssues(run).edit('ENG', 42, { title: 'Updated', body: 'New body', addLabels: ['bug'], removeLabels: ['cl:ready'], milestone: 'v1.2' });
-    assert.deepEqual(calls[3].body.variables, {
+    assert.deepEqual(calls[3]!.body.variables, {
       id: 'ENG-42',
       input: { title: 'Updated', description: 'New body', addedLabelIds: ['lbl-bug'], removedLabelIds: ['lbl-ready'], projectMilestoneId: 'ms-1' },
     });
@@ -166,32 +169,32 @@ test('linear writes: create, edit, close, reopen, labels, comments, history and 
     const p = linearIssues(run);
     assert.equal(p.canCloseAsDuplicate(), true);
     p.close('ENG', 42, { duplicateOf: 10, comment: 'Duplicate of ENG-10' });
-    assert.deepEqual(calls[1].body.variables.input, { issueId: 'ENG-42', relatedIssueId: 'ENG-10', type: 'duplicate' });
-    assert.deepEqual(calls[3].body.variables.input, { stateId: 'st-dup' });
+    assert.deepEqual(calls[1]!.body.variables.input, { issueId: 'ENG-42', relatedIssueId: 'ENG-10', type: 'duplicate' });
+    assert.deepEqual(calls[3]!.body.variables.input, { stateId: 'st-dup' });
     p.close('ENG', 42, { reason: 'not planned' });
-    assert.deepEqual(calls[5].body.variables.input, { stateId: 'st-canceled' });
+    assert.deepEqual(calls[5]!.body.variables.input, { stateId: 'st-canceled' });
   }
   {
     const { run, calls } = replay(['team', 'edit']);
     linearIssues(run).reopen('ENG', 42);
-    assert.deepEqual(calls[1].body.variables.input, { stateId: 'st-todo' });
+    assert.deepEqual(calls[1]!.body.variables.input, { stateId: 'st-todo' });
   }
   {
     const { run, calls } = replay(['team', 'add-label', 'issue-labels', 'remove-label', 'issue-labels']);
     const p = linearIssues(run);
     p.addLabel('ENG', 42, 'cl:ready');
-    assert.deepEqual(calls[1].body.variables, { id: 'ENG-42', labelId: 'lbl-ready' });
+    assert.deepEqual(calls[1]!.body.variables, { id: 'ENG-42', labelId: 'lbl-ready' });
     p.removeLabel('ENG', 42, 'cl:ready');
-    assert.deepEqual(calls[3].body.variables, { id: '1a2b3c4d-5e6f-7a8b-9c0d-1e2f3a4b5c6d', labelId: 'lbl-ready' });
+    assert.deepEqual(calls[3]!.body.variables, { id: '1a2b3c4d-5e6f-7a8b-9c0d-1e2f3a4b5c6d', labelId: 'lbl-ready' });
     assert.throws(() => p.removeLabel('ENG', 42, 'absent'), /HTTP 404/);
   }
   {
     const { run, calls } = replay(['team', 'create-label', 'team', 'update-label']);
     const p = linearIssues(run);
     p.createLabel('ENG', { name: 'security', description: 'Security issues', color: 'ef4444' });
-    assert.deepEqual(calls[1].body.variables.input, { teamId: '9cfb482a-81e3-4154-b5b9-2c805e70a02d', name: 'security', description: 'Security issues', color: '#ef4444' });
+    assert.deepEqual(calls[1]!.body.variables.input, { teamId: '9cfb482a-81e3-4154-b5b9-2c805e70a02d', name: 'security', description: 'Security issues', color: '#ef4444' });
     p.createLabel('ENG', { name: 'bug', description: 'Updated', color: '#ff0000' }, true);
-    assert.equal(calls[3].body.variables.id, 'lbl-bug');
+    assert.equal(calls[3]!.body.variables.id, 'lbl-bug');
   }
   {
     const { run } = replay(['comments', 'comment']);
@@ -218,9 +221,9 @@ test('linear writes: create, edit, close, reopen, labels, comments, history and 
     const p = linearIssues(run);
     assert.deepEqual(p.blockers('ENG', 42, false), [{ repo: 'ENG', number: 12, state: 'OPEN' }]);
     p.addBlocker('ENG', 42, '9a8b7c6d-5e4f-3a2b-1c0d-9e8f7a6b5c4d');
-    assert.deepEqual(calls[1].body.variables.input, { issueId: '9a8b7c6d-5e4f-3a2b-1c0d-9e8f7a6b5c4d', relatedIssueId: 'ENG-42', type: 'blocks' });
+    assert.deepEqual(calls[1]!.body.variables.input, { issueId: '9a8b7c6d-5e4f-3a2b-1c0d-9e8f7a6b5c4d', relatedIssueId: 'ENG-42', type: 'blocks' });
     p.removeBlocker('ENG', 42, '9a8b7c6d-5e4f-3a2b-1c0d-9e8f7a6b5c4d');
-    assert.deepEqual(calls[3].body.variables, { id: 'rel-1' });
+    assert.deepEqual(calls[3]!.body.variables, { id: 'rel-1' });
   }
 });
 
@@ -264,10 +267,10 @@ test('linear inventory and solved', () => {
   assert.equal(inv.viewerPermission, null);
   assert.deepEqual(inv.failures, []);
   assert.equal(inv.issues.length, 1);
-  assert.equal(inv.issues[0].number, 42);
-  assert.deepEqual(inv.issues[0].author, { login: 'jane@acme.example' });
-  assert.deepEqual(inv.issues[0].comments.nodes, [{ author: { login: 'bob@acme.example' }, body: 'Looks good', createdAt: '2026-12-10T11:00:00.000Z', url: 'https://linear.app/c/1' }]);
-  assert.deepEqual(inv.issues[0].closedByPullRequestsReferences.nodes, [{ number: 101, state: 'MERGED', mergedAt: null }]);
+  assert.equal(inv.issues[0]!['number'], 42);
+  assert.deepEqual(inv.issues[0]!['author'], { login: 'jane@acme.example' });
+  assert.deepEqual((inv.issues[0]!['comments'] as { nodes: unknown }).nodes, [{ author: { login: 'bob@acme.example' }, body: 'Looks good', createdAt: '2026-12-10T11:00:00.000Z', url: 'https://linear.app/c/1' }]);
+  assert.deepEqual((inv.issues[0]!['closedByPullRequestsReferences'] as { nodes: unknown }).nodes, [{ number: 101, state: 'MERGED', mergedAt: null }]);
 
   const solved = p.solved('ENG', [42, 999]);
   assert.equal(solved.repo, 'ENG');
@@ -289,11 +292,11 @@ test('linear inventory and solved', () => {
 });
 
 // A Linear issue as the read query returns it, with the given history entries; a comment as the comments query returns it.
-const issueWith = (nodes, hasNextPage = false) => JSON.stringify({ status: 200, headers: {}, body: JSON.stringify({ data: { issue: { id: 'i', number: 42, title: 'T', description: 'Body', url: 'u', createdAt: '2026-12-10T10:00:00.000Z', state: { id: 's', name: 'Todo', type: 'unstarted' }, creator: { email: 'jane@acme.example' }, team: { id: 't', key: 'ENG' }, labels: { nodes: [] }, history: { pageInfo: { hasNextPage }, nodes } } } }) });
-const commentWith = (editedAt) => JSON.stringify({ status: 200, headers: {}, body: JSON.stringify({ data: { issue: { comments: { nodes: [{ body: 'C', createdAt: '2026-12-10T11:00:00.000Z', editedAt, url: 'c', user: { email: 'jane@acme.example' } }], pageInfo: { hasNextPage: false } } } } }) });
+const issueWith = (nodes: unknown[], hasNextPage = false) => JSON.stringify({ status: 200, headers: {}, body: JSON.stringify({ data: { issue: { id: 'i', number: 42, title: 'T', description: 'Body', url: 'u', createdAt: '2026-12-10T10:00:00.000Z', state: { id: 's', name: 'Todo', type: 'unstarted' }, creator: { email: 'jane@acme.example' }, team: { id: 't', key: 'ENG' }, labels: { nodes: [] }, history: { pageInfo: { hasNextPage }, nodes } } } }) });
+const commentWith = (editedAt: string | null) => JSON.stringify({ status: 200, headers: {}, body: JSON.stringify({ data: { issue: { comments: { nodes: [{ body: 'C', createdAt: '2026-12-10T11:00:00.000Z', editedAt, url: 'c', user: { email: 'jane@acme.example' } }], pageInfo: { hasNextPage: false } } } } }) });
 
 test('linear outside edit: a description edit by another account, an unnamed one or a cut-short history is listed, an unedited one is not', () => {
-  const editors = (nodes, more) => linearIssues(replay([issueWith(nodes, more)]).run).read('ENG', 42).editors;
+  const editors = (nodes: unknown[], more?: boolean) => linearIssues(replay([issueWith(nodes, more)]).run).read('ENG', 42).editors;
   assert.deepEqual(editors([{ updatedDescription: true, actor: { email: 'mallory@acme.example' } }]), [{ author: 'mallory@acme.example', association: 'NONE' }]);
   assert.deepEqual(editors([{ updatedDescription: true, actor: null }]), [{ author: null, association: 'NONE' }]);
   assert.deepEqual(editors([{ updatedDescription: true, actor: { email: 'jane@acme.example' }, descriptionUpdatedBy: [{ email: 'mallory@acme.example' }, { email: 'jane@acme.example' }] }]).map((e) => e.author), ['mallory@acme.example', 'jane@acme.example', 'jane@acme.example']);
@@ -304,6 +307,6 @@ test('linear outside edit: a description edit by another account, an unnamed one
 });
 
 test('linear outside edit: an edited comment names no editor and is listed as an unknown one', () => {
-  assert.deepEqual(linearIssues(replay([commentWith('2026-12-11T00:00:00.000Z')]).run).comments('ENG', 42, false)[0].editors, [{ author: null, association: 'NONE' }]);
-  assert.deepEqual(linearIssues(replay([commentWith(null)]).run).comments('ENG', 42, false)[0].editors, []);
+  assert.deepEqual(linearIssues(replay([commentWith('2026-12-11T00:00:00.000Z')]).run).comments('ENG', 42, false)[0]!.editors, [{ author: null, association: 'NONE' }]);
+  assert.deepEqual(linearIssues(replay([commentWith(null)]).run).comments('ENG', 42, false)[0]!.editors, []);
 });

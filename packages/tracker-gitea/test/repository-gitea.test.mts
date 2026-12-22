@@ -3,12 +3,13 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import type { Page, RepositoryProvider } from '@cedarloom/contracts/tracker';
 import { forgejoLinks, forgejoRepository, giteaLinks, giteaRepository } from '../src/repository.mts';
 // A branch without rules, as branchRules reads it.
 const NO_RULES = { signedCommits: false, linearHistory: false, mergeMethods: null, requiredChecks: [], approvals: 0, codeOwners: false, lastPushApproval: false, resolvedThreads: false, requiredReviewers: [], commitPattern: [], branchPattern: [], pathLimits: { paths: [], extensions: [], maxPathLength: null, maxFileSize: null }, queue: null, noDeletion: false, noForcePush: false, bypassed: [], other: [], unread: [], bound: [] };
 
 const FIXTURES = fileURLToPath(new URL('./fixtures/gitea', import.meta.url));
-const load = (name) => {
+const load = (name: string) => {
   const f = JSON.parse(readFileSync(join(FIXTURES, `${name}.json`), 'utf8'));
   return { status: f.status, headers: f.headers ?? {}, body: typeof f.body === 'string' ? f.body : JSON.stringify(f.body) };
 };
@@ -16,11 +17,17 @@ const load = (name) => {
 const SHA = 'bbbb2222bbbb2222bbbb2222bbbb2222bbbb2222';
 const BASE_SHA = 'aaaa1111aaaa1111aaaa1111aaaa1111aaaa1111';
 
+type Reply = { status: number; headers: Record<string, string>; body: string };
+type Route = string | Reply | ((path: string) => Reply);
+const sentBy = (method: string, path: string, input?: string) => {
+  const parsed = input ? JSON.parse(input) : {};
+  return { method, path, headers: parsed.headers ?? {}, body: parsed.body ? JSON.parse(parsed.body) : undefined };
+};
 // Routes each HTTP request (method + path below /api/v1) to a fixture or custom handler.
-const makeProvider = (overrides = {}, flavor = 'gitea') => {
-  const calls = [];
+const makeProvider = (overrides: Record<string, Route> = {}, flavor = 'gitea') => {
+  const calls: ReturnType<typeof sentBy>[] = [];
   const base = flavor === 'forgejo' ? 'https://forgejo.example.com/api/v1' : 'https://gitea.example.com/api/v1';
-  const routes = {
+  const routes: Record<string, Route> = {
     'GET /user': 'repo-user',
     'GET /repos/acme/app': 'repo-repo',
     'GET /repos/acme/app/collaborators/owner1/permission': { status: 200, headers: {}, body: JSON.stringify({ permission: 'owner', user: { id: 1, login: 'owner1' } }) },
@@ -75,33 +82,31 @@ const makeProvider = (overrides = {}, flavor = 'gitea') => {
     'DELETE /repos/acme/app/issues/12/labels/5': 'no-content',
     'POST /repos/acme/app/issues/12/comments': { status: 201, headers: {}, body: JSON.stringify({ id: 204, html_url: 'https://gitea.example.com/acme/app/pulls/12#issuecomment-204' }) },
   };
-  const run = (args, input) => {
-    const [method, url] = args;
+  const run = ([method = '', url = '']: string[], input?: string) => {
     assert.ok(url.startsWith(base), `unexpected host url: ${url}`);
-    const parsed = input ? JSON.parse(input) : {};
     const pathAndQuery = url.slice(base.length);
     const [pathname] = pathAndQuery.split('?');
     const key = `${method} ${pathname}`;
-    calls.push({ method, path: pathAndQuery, headers: parsed.headers ?? {}, body: parsed.body ? JSON.parse(parsed.body) : undefined });
+    calls.push(sentBy(method, pathAndQuery, input));
     const handler = Object.hasOwn(overrides, key) ? overrides[key] : routes[key];
     assert.ok(handler !== undefined, `no fixture for ${key}`);
-    const out = typeof handler === 'function' ? handler(pathAndQuery, parsed) : typeof handler === 'string' ? load(handler) : handler;
+    const out = typeof handler === 'function' ? handler(pathAndQuery) : typeof handler === 'string' ? load(handler) : handler;
     return JSON.stringify(out);
   };
   return { calls, on: flavor === 'forgejo' ? forgejoRepository(run) : giteaRepository(run) };
 };
 
 const envBefore = {
-  GITEA_HOST: process.env.GITEA_HOST,
-  GITEA_TOKEN: process.env.GITEA_TOKEN,
-  FORGEJO_HOST: process.env.FORGEJO_HOST,
-  FORGEJO_TOKEN: process.env.FORGEJO_TOKEN,
+  GITEA_HOST: process.env['GITEA_HOST'],
+  GITEA_TOKEN: process.env['GITEA_TOKEN'],
+  FORGEJO_HOST: process.env['FORGEJO_HOST'],
+  FORGEJO_TOKEN: process.env['FORGEJO_TOKEN'],
 };
 beforeEach(() => {
-  process.env.GITEA_HOST = 'https://gitea.example.com';
-  process.env.GITEA_TOKEN = 'gt-secret';
-  process.env.FORGEJO_HOST = 'https://forgejo.example.com';
-  process.env.FORGEJO_TOKEN = 'fj-secret';
+  process.env['GITEA_HOST'] = 'https://gitea.example.com';
+  process.env['GITEA_TOKEN'] = 'gt-secret';
+  process.env['FORGEJO_HOST'] = 'https://forgejo.example.com';
+  process.env['FORGEJO_TOKEN'] = 'fj-secret';
 });
 afterEach(() => {
   for (const [k, v] of Object.entries(envBefore)) {
@@ -110,7 +115,7 @@ afterEach(() => {
 });
 
 test('gitea and forgejo links: parse remotes, subpaths, ports, web URLs, and reject malformed hosts', () => {
-  for (const [host, url, repo] of [
+  const remotes: [string, string, string | undefined][] = [
     ['gitea.com', 'git@gitea.com:acme/app.git', 'acme/app'],
     ['https://git.example.com/gitea/', 'https://git.example.com/gitea/acme/app.git', 'acme/app'],
     ['https://git.example.com/gitea/', 'https://git.example.com/other/app.git', undefined],
@@ -120,40 +125,46 @@ test('gitea and forgejo links: parse remotes, subpaths, ports, web URLs, and rej
     ['https://git.example.com:8443', 'https://git.example.com:9999/acme/app.git', undefined],
     ['gitea.com', 'https://github.com/acme/app.git', undefined],
     ['bad host', 'https://gitea.com/acme/app.git', undefined],
-  ]) {
-    process.env.GITEA_HOST = host;
+  ];
+  for (const [host, url, repo] of remotes) {
+    process.env['GITEA_HOST'] = host;
     assert.equal(giteaLinks.parseRepository(url), repo, `${host} ${url}`);
   }
-  for (const [host, url, found] of [
+  const urls: [string, string, object | undefined][] = [
     ['codeberg.org', 'https://codeberg.org/acme/app/issues/5', { repo: 'acme/app', kind: 'issue', number: 5 }],
     ['Codeberg.ORG', 'https://codeberg.org/acme/app/pulls/12', { repo: 'acme/app', kind: 'pullRequest', number: 12 }],
     ['https://git.example.com/fj', 'https://git.example.com/fj/acme/app/actions/runs/50/jobs/70', { repo: 'acme/app', kind: 'run', number: 50 }],
     ['codeberg.org', 'https://codeberg.org/acme/app/pulls/12/files', undefined],
     ['codeberg.org', 'https://codeberg.org/acme/app/pull/12', undefined],
     ['bad host', 'https://codeberg.org/acme/app/pulls/12', undefined],
-  ]) {
-    process.env.FORGEJO_HOST = host;
+  ];
+  for (const [host, url, found] of urls) {
+    process.env['FORGEJO_HOST'] = host;
     assert.deepEqual(forgejoLinks.parseWebUrl(url), found, `${host} ${url}`);
   }
-  process.env.GITEA_HOST = 'https://git.example.com/gitea';
+  process.env['GITEA_HOST'] = 'https://git.example.com/gitea';
   assert.equal(giteaLinks.cloneUrl('acme/app'), 'https://git.example.com/gitea/acme/app.git');
   assert.equal(giteaLinks.closingLine('acme/app', 7), 'Closes acme/app#7');
-  for (const [page, expected] of [
+  const pages: [Page, string][] = [
     [{ kind: 'issue', number: 3 }, 'https://git.example.com/gitea/acme/app/issues/3'],
     [{ kind: 'pullRequest', number: 4 }, 'https://git.example.com/gitea/acme/app/pulls/4'],
     [{ kind: 'run', number: 5 }, 'https://git.example.com/gitea/acme/app/actions/runs/5'],
     [{ kind: 'commit', sha: SHA }, `https://git.example.com/gitea/acme/app/commit/${SHA}`],
     [{ kind: 'checks', sha: SHA }, `https://git.example.com/gitea/acme/app/commit/${SHA}`],
     [{ kind: 'alert', alert: 'code-scanning', number: 6 }, 'https://git.example.com/gitea/acme/app/security/advisories/6'],
-  ]) assert.equal(giteaLinks.webUrl('acme/app', page), expected, page.kind);
+  ];
+  for (const [page, expected] of pages) assert.equal(giteaLinks.webUrl('acme/app', page), expected, page.kind);
 });
+
+// An operation, its arguments and what it gives.
+type Operation = { [K in keyof RepositoryProvider]: [K, Parameters<RepositoryProvider[K]>, unknown] }[keyof RepositoryProvider];
 
 test('gitea: every RepositoryProvider operation keeps the contract against documented REST v1 responses', () => {
   const { on, calls } = makeProvider();
-  const exercised = new Set();
-  const callOp = (op, ...args) => { exercised.add(op); return on[op](...args); };
+  const exercised = new Set<string>();
+  const callOp = <K extends keyof RepositoryProvider>(op: K, ...args: Parameters<RepositoryProvider[K]>) => { exercised.add(op); return (on[op] as (...args: unknown[]) => unknown)(...args) as ReturnType<RepositoryProvider[K]>; };
 
-  for (const [op, args, expected] of [
+  const operations: Operation[] = [
     ['webUrl', ['acme/app', { kind: 'pullRequest', number: 12 }], 'https://gitea.example.com/acme/app/pulls/12'],
     ['cloneUrl', ['acme/app'], 'https://gitea.example.com/acme/app.git'],
     ['origin', [], 'https://gitea.example.com'],
@@ -217,33 +228,34 @@ test('gitea: every RepositoryProvider operation keeps the contract against docum
     ['defaultBranch', ['acme/app', ['cedarloom.json']], { name: 'main', head: { oid: SHA, state: 'SUCCESS', history: [{ oid: SHA, bot: false }, { oid: BASE_SHA, bot: true }] }, files: ['{"merge":true}'] }],
     ['defaultBranchHead', ['acme/app'], BASE_SHA],
     ['headFiles', ['acme/app', [12]], [{ number: 12, head: SHA, files: ['src/app.ts', 'src/new.ts'] }]],
-  ]) assert.deepEqual(callOp(op, ...args), expected, op);
+  ];
+  for (const [op, args, expected] of operations) assert.deepEqual(callOp(op, ...args), expected, op);
 
-  assert.equal(callOp('openPullRequestList', 'acme/app', 5)[0].changedFiles, 2);
+  assert.equal(callOp('openPullRequestList', 'acme/app', 5)[0]!.changedFiles, 2);
   assert.equal(callOp('createPullRequest', 'acme/app', 'feat/cache', 'main', 'Add feature', 'Body'), 'https://gitea.example.com/acme/app/pulls/12');
   callOp('editPullRequestBody', 'acme/app', 12, 'Updated');
   callOp('mergePullRequest', 'acme/app', 12, SHA);
   assert.deepEqual(callOp('mergeQueue', 'acme/app', 12), { required: false, queued: false, removed: null });
   assert.throws(() => callOp('enqueuePullRequest', 'acme/app', 12, SHA), /unsupported/);
   assert.throws(() => callOp('dequeuePullRequest', 'acme/app', 12), /unsupported/);
-  for (const op of ['stackPullRequest', 'mergeStack']) assert.throws(() => callOp(op, 'acme/app', 12, 13), /no stacked pull requests/, op);
+  for (const op of ['stackPullRequest', 'mergeStack'] as const) assert.throws(() => callOp(op, 'acme/app', 12, 13), /no stacked pull requests/, op);
   callOp('disableAutoMerge', 'acme/app', 12);
   assert.equal(callOp('pullRequestChecks', '12', 'acme/app').length, 2);
   callOp('requestReviewers', 'acme/app', 12, { users: ['bob'], teams: ['core'] });
   assert.equal(callOp('replyInThread', 'acme/app', 12, 201, 'Handled'), 'https://gitea.example.com/acme/app/pulls/12#issuecomment-203');
   callOp('resolveThread', 'gitea:acme/app#201');
-  assert.equal(callOp('headRuns', 'acme/app', SHA)[0].id, 50);
-  assert.equal(callOp('branchRuns', 'acme/app', 'main')[0].id, 50);
-  assert.equal(callOp('completedRuns', 'acme/app', 'main')[0].id, 50);
+  assert.equal(callOp('headRuns', 'acme/app', SHA)[0]!.id, 50);
+  assert.equal(callOp('branchRuns', 'acme/app', 'main')[0]!.id, 50);
+  assert.equal(callOp('completedRuns', 'acme/app', 'main')[0]!.id, 50);
   callOp('rerunFailed', 'acme/app', 50);
   const [open] = callOp('openPullRequests', [{ repo: 'acme/app', list: 1 }]);
-  assert.deepEqual([open.count, open.head, open.prs[0].mergeStateStatus, open.prs[0].checks.length], [1, { oid: BASE_SHA, state: 'SUCCESS' }, 'CLEAN', 2]);
+  assert.deepEqual([open?.count, open?.head, open?.prs?.[0]?.mergeStateStatus, open?.prs?.[0]?.checks.length], [1, { oid: BASE_SHA, state: 'SUCCESS' }, 'CLEAN', 2]);
   assert.deepEqual(callOp('commitChecks', 'acme/app', SHA).map((c) => [c.name, c.conclusion]), [['ci/test', 'SUCCESS'], ['ci/lint', 'NEUTRAL']]);
   assert.equal(callOp('recentPullRequestChecks', 'acme/app').length, 2);
   assert.equal(typeof callOp('pullRequestDigest', 'acme/app', [12]), 'string');
   assert.ok(Array.isArray(callOp('triggerEvents', 'acme/app', 'pr.opened', {}, '2026-01-01T00:00:00Z')));
   callOp('addPullRequestLabel', 'acme/app', 12, 'cl:needs-human');
-  assert.deepEqual(calls.at(-1).body, { labels: [5] });
+  assert.deepEqual(calls.at(-1)!.body, { labels: [5] });
   callOp('removePullRequestLabel', 'acme/app', 12, 'cl:needs-human');
   assert.throws(() => callOp('removePullRequestLabel', 'acme/app', 12, 'absent'), /HTTP 404/);
   assert.equal(callOp('commentPullRequest', 'acme/app', 12, 'Note'), 'https://gitea.example.com/acme/app/pulls/12#issuecomment-204');
@@ -251,16 +263,16 @@ test('gitea: every RepositoryProvider operation keeps the contract against docum
   // Every single RepositoryProvider operation must be exercised.
   assert.deepEqual(Object.keys(on).filter((k) => !exercised.has(k)), []);
   // Auth token goes in headers, never URL.
-  assert.equal(calls[0].headers.Authorization, 'token gt-secret');
+  assert.equal(calls[0]!.headers.Authorization, 'token gt-secret');
 });
 
 test('gitea merge: pins head_commit_id with squash and never sends merge_when_checks_succeed; disableAutoMerge tolerates 404', () => {
   const { on, calls } = makeProvider({ 'DELETE /repos/acme/app/pulls/12/merge': 'not-found' });
   on.mergePullRequest('acme/app', 12, SHA);
-  assert.deepEqual(calls[0].body, { Do: 'squash', head_commit_id: SHA });
-  assert.equal('merge_when_checks_succeed' in calls[0].body, false);
+  assert.deepEqual(calls[0]!.body, { Do: 'squash', head_commit_id: SHA });
+  assert.equal('merge_when_checks_succeed' in calls[0]!.body, false);
   on.disableAutoMerge('acme/app', 12);
-  assert.equal(calls[1].method, 'DELETE');
+  assert.equal(calls[1]!.method, 'DELETE');
 });
 
 test('forgejo flavor: uses FORGEJO_HOST/FORGEJO_TOKEN, falls back from rerun-failed-jobs to rerun, and reports unsupported on 404 resolve/reply', () => {
@@ -274,7 +286,7 @@ test('forgejo flavor: uses FORGEJO_HOST/FORGEJO_TOKEN, falls back from rerun-fai
     'GET /repos/acme/app/actions/runs/50/jobs': 'not-found',
   }, 'forgejo');
   assert.equal(on.login(), 'gitea-bot');
-  assert.equal(calls[0].headers.Authorization, 'token fj-secret');
+  assert.equal(calls[0]!.headers.Authorization, 'token fj-secret');
   // Older servers without Actions degrade cleanly.
   assert.deepEqual(on.headRuns('acme/app', SHA), []);
   assert.deepEqual(on.activeWorkflows('acme/app'), []);
@@ -349,7 +361,7 @@ test('gitea edge cases: owner permission, @me author filter, stale change reques
   assert.equal(on.branchHead('acme/app', 'feat/1638-gitea'), BASE_SHA);
   assert.equal(calls.some((c) => c.path === '/repos/acme/app/branches/feat/1638-gitea'), true);
   assert.equal(on.compareStatus('acme/app', 'release/1.0', SHA, false), 'ahead');
-  assert.equal(on.comparedFiles('acme/app', 'release/1.0', SHA).length, 1);
+  assert.equal(on.comparedFiles('acme/app', 'release/1.0', SHA)?.length, 1);
   assert.deepEqual(on.treeFiles('acme/app', 'release/1.0'), ['README.md', 'docs/link']);
   assert.deepEqual(on.closingIssues('acme/app', 12), [{ repo: 'acme/app', number: 5 }]);
 

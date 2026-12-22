@@ -1,4 +1,4 @@
-// The GitHub repository provider (../contract.mts), through gh. It owns the gh runner (program lookup, environment and time limits)
+// The GitHub repository provider (packages/contracts/src/tracker.mts), through gh. It owns the gh runner (program lookup, environment and time limits)
 // and the watcher's API budget, which the issue calls share: one rate gate and one count of the calls each poll makes. gh reads
 // GH_HOST and GH_CONFIG_DIR from the environment, so a GitHub Enterprise host works as with gh alone.
 import { execFileSync } from 'node:child_process';

@@ -136,9 +136,9 @@
         "packages/contracts/src/tracker.mts",
         "packages/providers/src/tracker/github/repository.mts",
         "packages/providers/src/tracker/github/app.mts",
-        "packages/tracker-gitlab/src/repository.mts",
-        "packages/tracker-gitea/src/repository.mts",
-        "packages/tracker-azure/src/repository.mts",
+        "packages/tracker-gitlab/src",
+        "packages/tracker-gitea/src",
+        "packages/tracker-azure/src",
         "packages/contracts/src/origins.mts"
       ]
     },

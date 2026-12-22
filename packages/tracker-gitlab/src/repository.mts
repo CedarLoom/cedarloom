@@ -1,8 +1,7 @@
-// The GitLab repository provider (../contract.mts), through glab api, which brings the login and the host: GITLAB_HOST, a host or a base
+// The GitLab repository provider (packages/contracts/src/tracker.mts), through glab api, which brings the login and the host: GITLAB_HOST, a host or a base
 // URL, else gitlab.com. A repository is group/project (GITLAB_NAME): a project in a subgroup is not read. Experimental: it keeps the
 // contract against the responses GitLab's API docs record (test/fixtures/gitlab/, https://docs.gitlab.com/api/rest/).
 // shortcut: REST reads one merge request, pipeline or commit at a time, without conditional requests; move the polled reads to GraphQL before GitLab leaves experimental.
-import { executable } from '@cedarloom/shared/git';
 import { gitlabBase, gitlabOrigin, GITLAB_NAME } from '@cedarloom/contracts/origins';
 import { validLogin } from '@cedarloom/shared/precheck';
 import { AGENT_LINE } from '@cedarloom/shared/thread';
@@ -69,9 +68,6 @@ const noteEvents = (mr: MergeRequest, n: Note, event: PullEventKind): PullEventI
   }
 };
 const DISCUSSION_ID = /^projects\/(?:[A-Za-z0-9_.~%-]+|:fullpath)\/merge_requests\/[1-9]\d*\/discussions\/[A-Za-z0-9]+$/;
-
-// glab as an executable file in an absolute folder of PATH, undefined where none is.
-export const glabProgram = () => executable('glab');
 
 const base = () => gitlabBase().base;
 const host = () => gitlabBase().url.host;

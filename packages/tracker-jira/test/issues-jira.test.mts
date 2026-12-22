@@ -5,16 +5,17 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { hosted } from '@cedarloom/providers/registry';
 import { status } from '@cedarloom/contracts/names';
-import { adfToMarkdown, jiraIssues, markdownToAdf } from '../src/issues.mts';
+import { adfToMarkdown, markdownToAdf } from '../src/adf.mts';
+import { jiraIssues } from '../src/issues.mts';
 
 const FIXTURES = fileURLToPath(new URL('./fixtures/jira', import.meta.url));
-const load = (name) => {
+const load = (name: string) => {
   const f = JSON.parse(readFileSync(join(FIXTURES, `${name}.json`), 'utf8'));
   return JSON.stringify({ status: f.status, headers: f.headers ?? {}, body: typeof f.body === 'string' ? f.body : JSON.stringify(f.body) });
 };
 
-const withEnv = (vars, fn) => {
-  const prev = {};
+const withEnv = <T,>(vars: Record<string, string | undefined>, fn: () => T): T => {
+  const prev: Record<string, string | undefined> = {};
   for (const [k, v] of Object.entries(vars)) {
     prev[k] = process.env[k];
     if (v === undefined) delete process.env[k];
@@ -28,15 +29,18 @@ const withEnv = (vars, fn) => {
   }
 };
 
-const replay = (steps) => {
-  const calls = [];
+const sentBy = (args: string[], input?: string) => {
+  const parsed = input ? JSON.parse(input) : {};
+  return { method: args[0]!, url: args[1]!, headers: parsed.headers ?? {}, body: parsed.body ? JSON.parse(parsed.body) : undefined };
+};
+const replay = (steps: string[]) => {
+  const calls: ReturnType<typeof sentBy>[] = [];
   let i = 0;
-  const run = (args, input) => {
-    const parsed = input ? JSON.parse(input) : {};
-    calls.push({ method: args[0], url: args[1], headers: parsed.headers ?? {}, body: parsed.body ? JSON.parse(parsed.body) : undefined });
+  const run = (args: string[], input?: string) => {
+    calls.push(sentBy(args, input));
     const next = steps[i++];
     assert.ok(next, `unexpected call #${i}: ${args.join(' ')}`);
-    return typeof next === 'string' && !next.startsWith('{') ? load(next) : next;
+    return next.startsWith('{') ? next : load(next);
   };
   return { run, calls };
 };
@@ -52,7 +56,7 @@ test('jira registry and ADF round-trip conversion', () => {
   assert.equal(adfToMarkdown('plain text'), 'plain text');
   assert.deepEqual(markdownToAdf('```\n```').content, [{ type: 'codeBlock', content: [] }]);
   // Bare heading markers and malformed fences must always advance without looping.
-  assert.equal(markdownToAdf('# \n``` ts').content.length, 2);
+  assert.equal(markdownToAdf('# \n``` ts').content!.length, 2);
 });
 
 test('jira Cloud (/rest/api/3, Basic auth, ADF) reads and writes', () => withEnv(
@@ -62,9 +66,9 @@ test('jira Cloud (/rest/api/3, Basic auth, ADF) reads and writes', () => withEnv
       const { run, calls } = replay(['search']);
       const p = hosted({ repository: 'github', issues: 'jira' }, { issues: run }).issues;
       const list = p.list('PROJ', { state: 'closed', label: 'urgent', search: 'in:title "Example" author:@me', limit: 25 });
-      assert.equal(calls[0].url, 'https://your-domain.atlassian.net/rest/api/3/search/jql');
-      assert.ok(calls[0].headers.Authorization.startsWith('Basic '));
-      assert.match(calls[0].body.jql, /project = "PROJ" AND statusCategory = Done AND labels = "urgent" AND summary ~ "Example" AND reporter = currentUser\(\)/);
+      assert.equal(calls[0]!.url, 'https://your-domain.atlassian.net/rest/api/3/search/jql');
+      assert.ok(calls[0]!.headers.Authorization.startsWith('Basic '));
+      assert.match(calls[0]!.body.jql, /project = "PROJ" AND statusCategory = Done AND labels = "urgent" AND summary ~ "Example" AND reporter = currentUser\(\)/);
       assert.deepEqual(list[0], {
         number: 1,
         title: 'Example issue summary',
@@ -146,17 +150,17 @@ test('jira Cloud (/rest/api/3, Basic auth, ADF) reads and writes', () => withEnv
       const { run, calls } = replay(['create', 'no-content', 'comment-create', 'no-content', 'transitions', 'no-content', 'transitions', 'no-content', 'transitions', 'no-content']);
       const p = jiraIssues(run);
       assert.equal(p.create('PROJ', 'New task', ['cl:ready'], 'Body text'), 'https://your-domain.atlassian.net/browse/PROJ-124');
-      assert.equal(calls[0].body.fields.description.type, 'doc');
+      assert.equal(calls[0]!.body.fields.description.type, 'doc');
       p.edit('PROJ', 123, { title: 'Edited', body: 'Updated', addLabels: ['a'], removeLabels: ['b'], milestone: 'v3.0' });
-      assert.deepEqual(calls[1].body.update.labels, [{ add: 'a' }, { remove: 'b' }]);
+      assert.deepEqual(calls[1]!.body.update.labels, [{ add: 'a' }, { remove: 'b' }]);
       assert.equal(p.canCloseAsDuplicate(), true);
       p.close('PROJ', 123, { duplicateOf: 100, comment: 'Dup of PROJ-100' });
-      assert.deepEqual(calls[3].body, { type: { name: 'Duplicate' }, outwardIssue: { key: 'PROJ-123' }, inwardIssue: { key: 'PROJ-100' } });
-      assert.deepEqual(calls[5].body, { transition: { id: '31' }, fields: { resolution: { name: 'Duplicate' } } });
+      assert.deepEqual(calls[3]!.body, { type: { name: 'Duplicate' }, outwardIssue: { key: 'PROJ-123' }, inwardIssue: { key: 'PROJ-100' } });
+      assert.deepEqual(calls[5]!.body, { transition: { id: '31' }, fields: { resolution: { name: 'Duplicate' } } });
       p.close('PROJ', 123, { reason: 'not planned' });
-      assert.deepEqual(calls[7].body, { transition: { id: '31' }, fields: { resolution: { name: "Won't Do" } } });
+      assert.deepEqual(calls[7]!.body, { transition: { id: '31' }, fields: { resolution: { name: "Won't Do" } } });
       p.reopen('PROJ', 123);
-      assert.deepEqual(calls[9].body, { transition: { id: '11' } });
+      assert.deepEqual(calls[9]!.body, { transition: { id: '11' } });
     }
     {
       const changelogPage = JSON.stringify({
@@ -177,7 +181,7 @@ test('jira Cloud (/rest/api/3, Basic auth, ADF) reads and writes', () => withEnv
       const firstComments = p.comments('PROJ', 123, true);
       const cachedComments = p.comments('PROJ', 123, true);
       assert.deepEqual(cachedComments, firstComments);
-      assert.equal(calls[5].headers['If-None-Match'], '"cmt-v1"');
+      assert.equal(calls[5]!.headers['If-None-Match'], '"cmt-v1"');
       assert.equal(p.comment('PROJ', 123, 'Hello'), 'https://your-domain.atlassian.net/browse/PROJ-123?focusedCommentId=10001');
       const events = [
         { event: 'labeled', label: 'cl:ready', actor: 'cat@example.com', at: '2026-03-21T10:00:00.000+0000' },
@@ -188,10 +192,10 @@ test('jira Cloud (/rest/api/3, Basic auth, ADF) reads and writes', () => withEnv
       assert.deepEqual(p.timeline('PROJ', 123), events);
       assert.deepEqual(p.blockers('PROJ', 123, false), [{ repo: 'PROJ', number: 125, state: 'OPEN' }]);
       p.addBlocker('PROJ', 123, '10004');
-      assert.deepEqual(calls[10].body, { type: { name: 'Blocks' }, outwardIssue: { id: '10004' }, inwardIssue: { key: 'PROJ-123' } });
+      assert.deepEqual(calls[10]!.body, { type: { name: 'Blocks' }, outwardIssue: { id: '10004' }, inwardIssue: { key: 'PROJ-123' } });
       p.removeBlocker('PROJ', 123, '10004');
-      assert.equal(calls[12].method, 'DELETE');
-      assert.equal(calls[12].url, 'https://your-domain.atlassian.net/rest/api/3/issueLink/10001');
+      assert.equal(calls[12]!.method, 'DELETE');
+      assert.equal(calls[12]!.url, 'https://your-domain.atlassian.net/rest/api/3/issueLink/10001');
       // Editable displayName must never be returned as author login when name/emailAddress are absent.
       const displayOnly = JSON.stringify({
         status: 200,
@@ -209,18 +213,18 @@ test('jira Data Center (/rest/api/2, Bearer token, plain text body)', () => with
     const { run, calls } = replay(['issue-dc', 'create']);
     const p = jiraIssues(run);
     const viewed = p.view('OPS', 7);
-    assert.equal(calls[0].url, 'https://jira.internal.example/rest/api/2/issue/OPS-7');
-    assert.equal(calls[0].headers.Authorization, 'Bearer dc-pat');
+    assert.equal(calls[0]!.url, 'https://jira.internal.example/rest/api/2/issue/OPS-7');
+    assert.equal(calls[0]!.headers.Authorization, 'Bearer dc-pat');
     assert.equal(viewed.state, 'OPEN');
     assert.equal(viewed.body, 'Plain text body in Jira Data Center v2.');
     p.create('OPS', 'Server task', [], 'Plain markdown body');
-    assert.equal(calls[1].url, 'https://jira.internal.example/rest/api/2/issue');
-    assert.equal(calls[1].body.fields.description, 'Plain markdown body');
+    assert.equal(calls[1]!.url, 'https://jira.internal.example/rest/api/2/issue');
+    assert.equal(calls[1]!.body.fields.description, 'Plain markdown body');
   },
 ));
 
 test('jira labelNames: Cloud lists every label by page, Data Center none', () => {
-  const page = (startAt, values, isLast) => JSON.stringify({ status: 200, headers: {}, body: JSON.stringify({ startAt, maxResults: 1000, total: 3, isLast, values }) });
+  const page = (startAt: number, values: unknown[], isLast: boolean) => JSON.stringify({ status: 200, headers: {}, body: JSON.stringify({ startAt, maxResults: 1000, total: 3, isLast, values }) });
   withEnv({ JIRA_URL: 'https://your-domain.atlassian.net', JIRA_EMAIL: 'bot@example.com', JIRA_API_TOKEN: 'tok' }, () => {
     const { run, calls } = replay([page(0, ['bug', 'cl:ready'], false), page(2, ['triage'], true)]);
     assert.deepEqual(jiraIssues(run).labelNames('PROJ'), ['bug', 'cl:ready', 'triage']);
@@ -241,8 +245,8 @@ test('jira inventory and solved', () => withEnv(
     assert.equal(inv.viewerPermission, null);
     assert.deepEqual(inv.failures, []);
     assert.equal(inv.issues.length, 1);
-    assert.equal(inv.issues[0].number, 1);
-    assert.deepEqual(inv.issues[0].author, { login: 'admin@example.com' });
+    assert.equal(inv.issues[0]!['number'], 1);
+    assert.deepEqual(inv.issues[0]!['author'], { login: 'admin@example.com' });
 
     const solved = p.solved('PROJ', [123, 999]);
     assert.equal(solved.repo, 'PROJ');
@@ -258,13 +262,13 @@ test('jira inventory and solved', () => withEnv(
   },
 ));
 
-const jiraReply = (body) => JSON.stringify({ status: 200, headers: {}, body: JSON.stringify(body) });
-const user = (emailAddress) => ({ accountId: emailAddress, emailAddress });
-const issueOf = (changelog) => jiraReply({ id: '1', key: 'PROJ-2', changelog, fields: { summary: 'T', description: 'Body', status: { name: 'Open' }, creator: user('jane@example.com'), reporter: user('mallory@example.com') } });
-const edit = (who, field = 'description') => ({ created: '2026-03-21T10:00:00.000+0000', author: who && user(who), items: [{ field }] });
+const jiraReply = (body: unknown) => JSON.stringify({ status: 200, headers: {}, body: JSON.stringify(body) });
+const user = (emailAddress: string) => ({ accountId: emailAddress, emailAddress });
+const issueOf = (changelog: unknown) => jiraReply({ id: '1', key: 'PROJ-2', changelog, fields: { summary: 'T', description: 'Body', status: { name: 'Open' }, creator: user('jane@example.com'), reporter: user('mallory@example.com') } });
+const edit = (who: string | null, field = 'description') => ({ created: '2026-03-21T10:00:00.000+0000', author: who && user(who), items: [{ field }] });
 
 test('jira outside edit: a description edit by another account or an unnamed one, or a cut-short changelog, is listed; the creator, not the reporter, is the author', () => {
-  const read = (changelog) => jiraIssues(replay([issueOf(changelog)]).run).read('PROJ', 2);
+  const read = (changelog: unknown) => jiraIssues(replay([issueOf(changelog)]).run).read('PROJ', 2);
   assert.equal(read({ total: 0, histories: [] }).author, 'jane@example.com');
   assert.deepEqual(read({ total: 1, histories: [edit('mallory@example.com')] }).editors, [{ author: 'mallory@example.com', association: 'NONE' }]);
   assert.deepEqual(read({ total: 1, histories: [edit(null)] }).editors, [{ author: null, association: 'NONE' }]);
@@ -273,8 +277,8 @@ test('jira outside edit: a description edit by another account or an unnamed one
 });
 
 test('jira outside edit: an edited comment lists its last editor, or an unknown one where none is named', () => {
-  const comment = (extra) => jiraReply({ startAt: 0, maxResults: 100, total: 1, comments: [{ id: '1', author: user('jane@example.com'), body: 'C', created: '2026-03-21T10:00:00.000+0000', ...extra }] });
-  const editors = (extra) => jiraIssues(replay([comment(extra)]).run).comments('PROJ', 2, false)[0].editors;
+  const comment = (extra: object) => jiraReply({ startAt: 0, maxResults: 100, total: 1, comments: [{ id: '1', author: user('jane@example.com'), body: 'C', created: '2026-03-21T10:00:00.000+0000', ...extra }] });
+  const editors = (extra: object) => jiraIssues(replay([comment(extra)]).run).comments('PROJ', 2, false)[0]!.editors;
   assert.deepEqual(editors({ updated: '2026-03-22T10:00:00.000+0000', updateAuthor: user('mallory@example.com') }), [{ author: 'mallory@example.com', association: 'NONE' }]);
   assert.deepEqual(editors({ updated: '2026-03-22T10:00:00.000+0000' }), [{ author: null, association: 'NONE' }]);
   assert.deepEqual(editors({ updated: '2026-03-21T10:00:00.000+0000', updateAuthor: user('jane@example.com') }), []);

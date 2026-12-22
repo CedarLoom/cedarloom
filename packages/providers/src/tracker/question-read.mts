@@ -1,4 +1,4 @@
-// An issue as cedarloom answer reads it again before it posts the owner's choice (contract.mts questionRead), built from the issue
+// An issue as cedarloom answer reads it again before it posts the owner's choice (packages/contracts/src/tracker.mts questionRead), built from the issue
 // provider's own operations; GitHub's provider reads it in one GraphQL call instead. The trust rules are packages/shared/src/question.mts's: a post
 // can be the question only when its author is the viewer. Some hosts name only the last editor of a post, so an edited post names no
 // author here, whoever edited it.

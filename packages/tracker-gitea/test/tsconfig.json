@@ -1,0 +1,4 @@
+{
+  "extends": "../../../tsconfig.json",
+  "include": ["issues-gitea.test.mts", "repository-gitea.test.mts"]
+}

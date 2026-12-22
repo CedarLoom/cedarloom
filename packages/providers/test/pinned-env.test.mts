@@ -58,7 +58,7 @@ test('pinned env: a project file in UTF-16 is read, a number is pinned as its te
 test('pinned env: a start is refused where a project sets a variable no pin can hold, and a secret is never written', () => {
   for (const [name, value, start] of [['GIT_SSH_COMMAND', 'ssh -i key', {}], ['SSL_CERT_FILE', '/p/ca.pem', {}], ['ANTHROPIC_API_KEY', 'sk-project', { ANTHROPIC_API_KEY: 'sk-mine' }]]) {
     const p = project({ 'wt/.claude/settings.json': { [name]: value } });
-    assert.throws(() => pinEnv(p.worktree, { ...p.start, ...start }, p.at), new RegExp(`refused start: \\.claude/settings\\.json sets ${name}`), name);
+    assert.throws(() => pinEnv(p.worktree, { ...p.start, ...start }, p.at), new RegExp(`refused start: \\.claude/settings\\.json sets ${String(name)}`), name);
   }
   const { worktree, start, at } = project({ 'wt/.claude/settings.json': { db_pass: 'x', npm_config__authToken: 'x', API_KEYS: 'x', URL: 'x' } });
   const held = { GH_TOKEN: 'ghp_mine', db_pass: 'x', npm_config__authToken: 'x', API_KEYS: 'x', GIT_ASKPASS: '/u/askpass', URL: 'https://ghp_mine@host.example' };

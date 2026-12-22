@@ -1,12 +1,12 @@
-// The Gitea and Forgejo issue provider (../contract.mts), over the shared REST API v1 (/api/v1).
+// The Gitea and Forgejo issue provider (packages/contracts/src/tracker.mts), over the shared REST API v1 (/api/v1).
 // One implementation serves both provider names (`gitea` and `forgejo`).
 import type { Run } from '@cedarloom/contracts/tracker';
 import type { Blocker, ClosingPullRequest, IssueEvent, IssueInventory, IssueProvider, LabelHistory, ListedIssue, IssuePost, SolvedIssue, SolvedPullRequest } from '@cedarloom/contracts/tracker';
 import { issueMatch, trackerEvents } from '@cedarloom/providers/tracker/issue-events';
 import { questionReadOf } from '@cedarloom/providers/tracker/question-read';
-import { permOf } from './repository.mts';
 import { UNKNOWN_EDITOR } from '@cedarloom/contracts/tracker';
-import { conditionalGet, firstErrorLine, httpError, httpRunner, isNotFound, json, nextLink, parseSearch } from '@cedarloom/providers/tracker/http';
+import { type EtagCache, firstErrorLine, httpClient, httpError, httpRunner, isNotFound, nextLink, parseSearch } from '@cedarloom/providers/tracker/http';
+import { giteaAccess, permOf } from './api.mts';
 
 type GiteaUser = { login?: string; is_admin?: boolean } | null;
 type GiteaLabel = { id: number; name: string; color?: string; description?: string };
@@ -103,54 +103,16 @@ function timelineEvents(entries: GiteaTimelineEvent[]): IssueEvent[] {
 }
 
 // Module-level ETag cache so repeated hosted() calls share conditional GET state across watcher polls.
-const etagCache = new Map<string, { etag: string; body: string }>();
+const etags: EtagCache = new Map();
 
 export const giteaIssues = (run: Run = httpRunner(), flavor: 'gitea' | 'forgejo' = 'gitea'): IssueProvider => {
-  const hostVar = flavor === 'forgejo' ? 'FORGEJO_HOST' : 'GITEA_HOST';
-  const tokenVar = flavor === 'forgejo' ? 'FORGEJO_TOKEN' : 'GITEA_TOKEN';
-  const defaultHost = flavor === 'forgejo' ? 'https://codeberg.org' : 'https://gitea.com';
-
-  const config = () => {
-    const raw = (process.env[hostVar] || defaultHost).replace(/\/+$/, '');
-    const base = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
-    const token = process.env[tokenVar];
-    const headers: Record<string, string> = token ? { Authorization: `token ${token}` } : {};
-    return { api: `${base}/api/v1`, headers };
-  };
-
-  const getJson = <T,>(path: string, cached = false): T => {
-    const { api, headers } = config();
-    const url = `${api}${path}`;
-    if (cached) return JSON.parse(conditionalGet(run, url, { Accept: 'application/json', ...headers }, etagCache).body) as T;
-    return json<T>(run, 'GET', url, { headers }).data;
-  };
-
-  const getPages = <T,>(path: string, limit?: number, cached = false): T[] => {
-    const { api, headers } = config();
-    let url: string | null = `${api}${path}`;
-    const out: T[] = [];
-    let first = true;
-    while (url) {
-      if (cached && first) {
-        const currentUrl = url;
-        const res = conditionalGet(run, currentUrl, { Accept: 'application/json', ...headers }, etagCache, (r) => nextLink(r.headers['link'], currentUrl, api) === null);
-        out.push(...(JSON.parse(res.body) as T[]));
-        url = nextLink(res.headers['link'], currentUrl, api);
-        first = false;
-      } else {
-        const res = json<T[]>(run, 'GET', url, { headers });
-        out.push(...res.data);
-        url = nextLink(res.headers['link'], url, api);
-        first = false;
-      }
-      if (limit !== undefined && out.length >= limit) return out.slice(0, limit);
-    }
-    return out;
-  };
+  const access = giteaAccess(flavor);
+  const http = httpClient(run, access, { etags });
+  const getJson = <T,>(path: string, cached = false): T => http.get<T>(path, { cached });
+  const getPages = http.pages;
 
   const ensureLabelIds = (repo: string, names: string[], createMissing: boolean): number[] => {
     if (!names.length) return [];
-    const { api, headers } = config();
     const rp = repoPath(repo);
     const existing = getPages<GiteaLabel>(`/repos/${rp}/labels?limit=50`);
     const byLower = new Map(existing.map((l) => [l.name.toLowerCase(), l.id]));
@@ -162,7 +124,7 @@ export const giteaIssues = (run: Run = httpRunner(), flavor: 'gitea' | 'forgejo'
         continue;
       }
       if (!createMissing) continue;
-      const { data } = json<GiteaLabel>(run, 'POST', `${api}/repos/${rp}/labels`, { headers, body: { name, color: '#428bca', description: '' } });
+      const { data } = http.send<GiteaLabel>('POST', `/repos/${rp}/labels`, { body: { name, color: '#428bca', description: '' } });
       byLower.set(name.toLowerCase(), data.id);
       ids.push(data.id);
     }
@@ -246,7 +208,7 @@ export const giteaIssues = (run: Run = httpRunner(), flavor: 'gitea' | 'forgejo'
     },
 
     inventory: (repo, state): IssueInventory => {
-      const { api, headers } = config();
+      const { api } = access();
       const rp = repoPath(repo);
       const q = new URLSearchParams({ type: 'issues', state, limit: '50' });
       let url: string | null = `${api}/repos/${rp}/issues?${q.toString()}`;
@@ -259,7 +221,7 @@ export const giteaIssues = (run: Run = httpRunner(), flavor: 'gitea' | 'forgejo'
         const currentUrl = url;
         let res: { status: number; headers: Record<string, string>; data: GiteaIssue[] };
         try {
-          res = json<GiteaIssue[]>(run, 'GET', currentUrl, { headers });
+          res = http.send<GiteaIssue[]>('GET', currentUrl);
         } catch (e) {
           failures.push({ at: `page ${pageNum}`, error: firstErrorLine(e) });
           break;
@@ -462,17 +424,14 @@ export const giteaIssues = (run: Run = httpRunner(), flavor: 'gitea' | 'forgejo'
     },
 
     create: (repo, title, labels, body) => {
-      const { api, headers } = config();
       const labelIds = ensureLabelIds(repo, labels, true);
-      const { data } = json<GiteaIssue>(run, 'POST', `${api}/repos/${repoPath(repo)}/issues`, {
-        headers,
+      const { data } = http.send<GiteaIssue>('POST', `/repos/${repoPath(repo)}/issues`, {
         body: { title, body, ...(labelIds.length ? { labels: labelIds } : {}) },
       });
       return data.html_url;
     },
 
     edit: (repo, n, { title, body, addLabels = [], removeLabels = [], milestone }) => {
-      const { api, headers } = config();
       const rp = repoPath(repo);
       const patch: Record<string, unknown> = {};
       if (title !== undefined) patch['title'] = title;
@@ -484,67 +443,62 @@ export const giteaIssues = (run: Run = httpRunner(), flavor: 'gitea' | 'forgejo'
         if (!found) throw httpError(404, `Milestone ${milestone} not found`);
         patch['milestone'] = found.id;
       }
-      if (Object.keys(patch).length) json(run, 'PATCH', `${api}/repos/${rp}/issues/${n}`, { headers, body: patch });
+      if (Object.keys(patch).length) http.send('PATCH', `/repos/${rp}/issues/${n}`, { body: patch });
       if (addLabels.length) {
         const ids = ensureLabelIds(repo, addLabels, true);
-        if (ids.length) json(run, 'POST', `${api}/repos/${rp}/issues/${n}/labels`, { headers, body: { labels: ids } });
+        if (ids.length) http.send('POST', `/repos/${rp}/issues/${n}/labels`, { body: { labels: ids } });
       }
       if (removeLabels.length) {
         const current = getJson<GiteaLabel[]>(`/repos/${rp}/issues/${n}/labels`);
         for (const name of removeLabels) {
           const found = current.find((l) => l.name.toLowerCase() === name.toLowerCase());
-          if (found) json(run, 'DELETE', `${api}/repos/${rp}/issues/${n}/labels/${found.id}`, { headers });
+          if (found) http.send('DELETE', `/repos/${rp}/issues/${n}/labels/${found.id}`);
         }
       }
     },
 
     close: (repo, n, { duplicateOf, comment }) => {
-      const { api, headers } = config();
       const rp = repoPath(repo);
-      if (comment !== undefined) json(run, 'POST', `${api}/repos/${rp}/issues/${n}/comments`, { headers, body: { body: comment } });
+      if (comment !== undefined) http.send('POST', `/repos/${rp}/issues/${n}/comments`, { body: { body: comment } });
       if (duplicateOf !== undefined) {
         const [dupId] = ensureLabelIds(repo, ['duplicate'], true);
-        if (dupId !== undefined) json(run, 'POST', `${api}/repos/${rp}/issues/${n}/labels`, { headers, body: { labels: [dupId] } });
+        if (dupId !== undefined) http.send('POST', `/repos/${rp}/issues/${n}/labels`, { body: { labels: [dupId] } });
       }
-      json(run, 'PATCH', `${api}/repos/${rp}/issues/${n}`, { headers, body: { state: 'closed' } });
+      http.send('PATCH', `/repos/${rp}/issues/${n}`, { body: { state: 'closed' } });
     },
 
     reopen: (repo, n) => {
-      const { api, headers } = config();
-      json(run, 'PATCH', `${api}/repos/${repoPath(repo)}/issues/${n}`, { headers, body: { state: 'open' } });
+      http.send('PATCH', `/repos/${repoPath(repo)}/issues/${n}`, { body: { state: 'open' } });
     },
 
     canCloseAsDuplicate: () => true,
 
     addLabel: (repo, n, name) => {
-      const { api, headers } = config();
       const [id] = ensureLabelIds(repo, [name], true);
       if (id === undefined) throw new Error(`Could not resolve label ${name}`);
-      json(run, 'POST', `${api}/repos/${repoPath(repo)}/issues/${n}/labels`, { headers, body: { labels: [id] } });
+      http.send('POST', `/repos/${repoPath(repo)}/issues/${n}/labels`, { body: { labels: [id] } });
     },
 
     removeLabel: (repo, n, name) => {
-      const { api, headers } = config();
       const rp = repoPath(repo);
       const current = getJson<GiteaLabel[]>(`/repos/${rp}/issues/${n}/labels`);
       const found = current.find((l) => l.name.toLowerCase() === name.toLowerCase());
       if (!found) throw httpError(404, `Label ${name} is not on ${repo}#${n}`);
-      json(run, 'DELETE', `${api}/repos/${rp}/issues/${n}/labels/${found.id}`, { headers });
+      http.send('DELETE', `/repos/${rp}/issues/${n}/labels/${found.id}`);
     },
 
     createLabel: (repo, { name, description, color }, force = false) => {
-      const { api, headers } = config();
       const rp = repoPath(repo);
       const hex = color === undefined ? '#428bca' : color.startsWith('#') ? color : `#${color}`;
       if (force) {
         const list = getPages<GiteaLabel>(`/repos/${rp}/labels?limit=50`);
         const existing = list.find((l) => l.name.toLowerCase() === name.toLowerCase());
         if (existing) {
-          json(run, 'PATCH', `${api}/repos/${rp}/labels/${existing.id}`, { headers, body: { name, description, color: hex } });
+          http.send('PATCH', `/repos/${rp}/labels/${existing.id}`, { body: { name, description, color: hex } });
           return;
         }
       }
-      json(run, 'POST', `${api}/repos/${rp}/labels`, { headers, body: { name, description, color: hex } });
+      http.send('POST', `/repos/${rp}/labels`, { body: { name, description, color: hex } });
     },
 
     comments: (repo, n, cached) =>
@@ -553,8 +507,7 @@ export const giteaIssues = (run: Run = httpRunner(), flavor: 'gitea' | 'forgejo'
         .map((c): IssuePost => ({ author: c.user?.login ?? null, association: associationOf(c.user, repo), editors: editorsOf(c), body: c.body, at: c.created_at, url: c.html_url })),
 
     comment: (repo, n, body) => {
-      const { api, headers } = config();
-      return json<GiteaComment>(run, 'POST', `${api}/repos/${repoPath(repo)}/issues/${n}/comments`, { headers, body: { body } }).data.html_url;
+      return http.send<GiteaComment>('POST', `/repos/${repoPath(repo)}/issues/${n}/comments`, { body: { body } }).data.html_url;
     },
 
     login: () => getJson<{ login: string }>('/user').login,
@@ -575,13 +528,11 @@ export const giteaIssues = (run: Run = httpRunner(), flavor: 'gitea' | 'forgejo'
     blocking: (repo, n) => related(repo, n, 'blocks', false),
 
     addBlocker: (repo, n, id) => {
-      const { api, headers } = config();
-      json(run, 'POST', `${api}/repos/${repoPath(repo)}/issues/${n}/dependencies`, { headers, body: parseIssueMeta(repo, id) });
+      http.send('POST', `/repos/${repoPath(repo)}/issues/${n}/dependencies`, { body: parseIssueMeta(repo, id) });
     },
 
     removeBlocker: (repo, n, id) => {
-      const { api, headers } = config();
-      json(run, 'DELETE', `${api}/repos/${repoPath(repo)}/issues/${n}/dependencies`, { headers, body: parseIssueMeta(repo, id) });
+      http.send('DELETE', `/repos/${repoPath(repo)}/issues/${n}/dependencies`, { body: parseIssueMeta(repo, id) });
     },
   };
   return issues;

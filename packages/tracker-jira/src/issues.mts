@@ -1,270 +1,16 @@
-// The Jira issue provider (../contract.mts), for Jira Cloud (/rest/api/3, ADF) and Jira Data Center (/rest/api/2, Bearer token).
+// The Jira issue provider (packages/contracts/src/tracker.mts), for Jira Cloud (/rest/api/3, ADF) and Jira Data Center (/rest/api/2, Bearer token).
 // A repository is a Jira project key (for example PROJ); issues are addressed as <PROJ>-<n>.
 import type { Run } from '@cedarloom/contracts/tracker';
-import type { Blocker, ClosingPullRequest, IssueEvent, IssueInventory, IssueProvider, LabelHistory, ListedIssue, IssuePost, SolvedIssue, SolvedPullRequest } from '@cedarloom/contracts/tracker';
+import type { Blocker, ClosingPullRequest, IssueEvent, IssueInventory, IssueProvider, LabelHistory, ListedIssue, IssuePost, SolvedIssue } from '@cedarloom/contracts/tracker';
 import { issueMatch, trackerEvents } from '@cedarloom/providers/tracker/issue-events';
 import { named, questionReadOf } from '@cedarloom/providers/tracker/question-read';
-import { UNKNOWN_EDITOR, type Editor } from '@cedarloom/contracts/tracker';
-import { conditionalGet, firstErrorLine, httpError, httpRunner, isNotFound, json, parseSearch } from '@cedarloom/providers/tracker/http';
-
-type AdfMark = { type: string; attrs?: Record<string, unknown> };
-export type AdfNode = { type: string; version?: number; text?: string; attrs?: Record<string, unknown>; marks?: AdfMark[]; content?: AdfNode[] };
-
-type JiraUser = { accountId?: string; name?: string; emailAddress?: string; displayName?: string } | null;
-type JiraStatus = { name?: string; statusCategory?: { key?: string } } | null;
-type JiraLink = {
-  id: string;
-  type: { name: string; inward?: string; outward?: string };
-  inwardIssue?: { id: string; key: string; fields?: { status?: JiraStatus } };
-  outwardIssue?: { id: string; key: string; fields?: { status?: JiraStatus } };
-};
-type JiraHistoryItem = { field: string; fromString?: string | null; toString?: string | null; to?: string | null };
-type JiraHistory = { created: string; author?: JiraUser; items: JiraHistoryItem[] };
-type JiraIssue = {
-  id: string;
-  key: string;
-  self?: string;
-  fields: {
-    summary?: string;
-    description?: unknown;
-    labels?: string[];
-    status?: JiraStatus;
-    resolution?: { name?: string } | null;
-    resolutiondate?: string | null;
-    created?: string;
-    updated?: string;
-    project?: { key?: string };
-    fixVersions?: { name: string }[];
-    creator?: JiraUser;
-    reporter?: JiraUser;
-    assignee?: JiraUser;
-    comment?: { comments?: JiraComment[]; total?: number };
-    issuelinks?: JiraLink[];
-  };
-  changelog?: { total?: number; histories: JiraHistory[] };
-};
-type JiraComment = { id: string; author?: JiraUser; updateAuthor?: JiraUser; body?: unknown; created: string; updated?: string };
-type JiraTransition = { id: string; name: string; to: { name: string; statusCategory?: { key?: string } }; fields?: Record<string, unknown> };
-type JiraRemoteLink = { id?: number; relationship?: string; object?: { url?: string; title?: string; summary?: string; status?: { resolved?: boolean; icon?: { title?: string } } } };
-
-const KEY_RE = /^([A-Z][A-Z0-9_]*)-(\d+)$/i;
-const PR_URL_RE = /^https?:\/\/[^/]+\/.+\/(?:pull|pulls|merge_requests|pullrequest)\/(\d+)(?:[/?#]|$)/i;
-const DONE_STATUS_RE = /^(done|closed|resolved|canceled|cancelled)$/i;
-
-const issueKey = (repo: string, n: number) => `${repo}-${n}`;
-const parseKey = (key: string): { repo: string; number: number } | null => {
-  const m = KEY_RE.exec(key);
-  return m?.[1] && m[2] ? { repo: m[1], number: Number(m[2]) } : null;
-};
-const stateOf = (status?: JiraStatus) => (status?.statusCategory?.key === 'done' || DONE_STATUS_RE.test(status?.name ?? '') ? 'CLOSED' : 'OPEN');
-const reasonOf = (status?: JiraStatus, resolution?: { name?: string } | null): string | null => {
-  if (stateOf(status) !== 'CLOSED') return null;
-  const name = resolution?.name ?? '';
-  if (/duplicate/i.test(name)) return 'DUPLICATE';
-  if (/won'?t|cannot|declined/i.test(name)) return 'NOT_PLANNED';
-  return 'COMPLETED';
-};
-const userLogin = (user?: JiraUser): string | null => user?.name || user?.emailAddress || user?.accountId || null;
-const escapeJql = (value: string) => value.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
-const jqlDate = (iso: string) => {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return iso;
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`;
-};
-
-// Converts an Atlassian Document Format tree (Cloud v3) or plain string (Data Center v2) into Markdown.
-export function adfToMarkdown(doc: unknown): string {
-  if (typeof doc === 'string') return doc;
-  if (!doc || typeof doc !== 'object') return '';
-  const inline = (nodes: AdfNode[] | undefined): string =>
-    (nodes ?? []).map((n) => {
-      if (n.type === 'hardBreak') return '\n';
-      if (n.type === 'mention') return String(n.attrs?.['text'] ?? '');
-      if (n.type === 'inlineCard') return String(n.attrs?.['url'] ?? '');
-      if (n.type === 'text') {
-        let out = n.text ?? '';
-        for (const m of n.marks ?? []) {
-          if (m.type === 'code') out = `\`${out}\``;
-          else if (m.type === 'strong') out = `**${out}**`;
-          else if (m.type === 'em') out = `*${out}*`;
-          else if (m.type === 'strike') out = `~~${out}~~`;
-          else if (m.type === 'link' && typeof m.attrs?.['href'] === 'string') out = `[${out}](${m.attrs['href']})`;
-        }
-        return out;
-      }
-      return inline(n.content);
-    }).join('');
-  const block = (node: AdfNode): string => {
-    switch (node.type) {
-      case 'doc': return (node.content ?? []).map(block).filter(Boolean).join('\n\n');
-      case 'paragraph': return inline(node.content);
-      case 'heading': return `${'#'.repeat(Math.min(6, Math.max(1, Number(node.attrs?.['level'] ?? 1))))} ${inline(node.content)}`;
-      case 'codeBlock': {
-        const lang = typeof node.attrs?.['language'] === 'string' ? node.attrs['language'] : '';
-        return `\`\`\`${lang}\n${(node.content ?? []).map((c) => c.text ?? '').join('')}\n\`\`\``;
-      }
-      case 'blockquote': return (node.content ?? []).map(block).join('\n').split('\n').map((l) => `> ${l}`).join('\n');
-      case 'bulletList': return (node.content ?? []).map((li) => `- ${(li.content ?? []).map(block).join('\n  ')}`).join('\n');
-      case 'orderedList': return (node.content ?? []).map((li, i) => `${i + 1}. ${(li.content ?? []).map(block).join('\n   ')}`).join('\n');
-      case 'rule': return '---';
-      default: return (node.content ?? []).map(block).filter(Boolean).join('\n');
-    }
-  };
-  return block(doc as AdfNode);
-}
-
-// Parses inline Markdown formatting (code, bold, italic, links) into ADF text nodes.
-function inlineToAdf(text: string): AdfNode[] {
-  const nodes: AdfNode[] = [];
-  const re = /(`[^`]+`|\*\*[^*]+\*\*|\*[^*]+\*|\[([^\]]+)\]\(([^)]+)\))/g;
-  let last = 0;
-  for (const m of text.matchAll(re)) {
-    const idx = m.index ?? 0;
-    if (idx > last) nodes.push({ type: 'text', text: text.slice(last, idx) });
-    const tok = m[0];
-    if (tok.startsWith('`')) nodes.push({ type: 'text', text: tok.slice(1, -1), marks: [{ type: 'code' }] });
-    else if (tok.startsWith('**')) nodes.push({ type: 'text', text: tok.slice(2, -2), marks: [{ type: 'strong' }] });
-    else if (tok.startsWith('*')) nodes.push({ type: 'text', text: tok.slice(1, -1), marks: [{ type: 'em' }] });
-    else if (m[2] !== undefined && m[3] !== undefined) nodes.push({ type: 'text', text: m[2], marks: [{ type: 'link', attrs: { href: m[3] } }] });
-    last = idx + tok.length;
-  }
-  if (last < text.length) nodes.push({ type: 'text', text: text.slice(last) });
-  return nodes;
-}
-
-// Converts Markdown into an Atlassian Document Format v1 document for Jira Cloud (/rest/api/3).
-export function markdownToAdf(markdown: string): AdfNode {
-  const lines = markdown.replace(/\r\n/g, '\n').split('\n');
-  const content: AdfNode[] = [];
-  let i = 0;
-  while (i < lines.length) {
-    const line = lines[i] ?? '';
-    if (!line.trim()) { i++; continue; }
-    const fence = /^```(\S*)\s*$/.exec(line);
-    if (fence) {
-      const lang = fence[1] || undefined;
-      const body: string[] = [];
-      i++;
-      while (i < lines.length && !/^```\s*$/.test(lines[i] ?? '')) body.push(lines[i++] ?? '');
-      if (i < lines.length) i++;
-      const text = body.join('\n');
-      content.push({ type: 'codeBlock', ...(lang ? { attrs: { language: lang } } : {}), content: text ? [{ type: 'text', text }] : [] });
-      continue;
-    }
-    const heading = /^(#{1,6})\s+(.+)$/.exec(line);
-    if (heading?.[1] && heading[2]) {
-      content.push({ type: 'heading', attrs: { level: heading[1].length }, content: inlineToAdf(heading[2]) });
-      i++;
-      continue;
-    }
-    if (/^(?:---+|\*\*\*+)\s*$/.test(line)) { content.push({ type: 'rule' }); i++; continue; }
-    if (line.startsWith('> ')) {
-      const quoted: string[] = [];
-      while (i < lines.length && (lines[i] ?? '').startsWith('> ')) quoted.push((lines[i++] ?? '').slice(2));
-      content.push({ type: 'blockquote', content: [{ type: 'paragraph', content: inlineToAdf(quoted.join('\n')) }] });
-      continue;
-    }
-    if (/^[-*]\s+/.test(line)) {
-      const items: AdfNode[] = [];
-      while (i < lines.length && /^[-*]\s+/.test(lines[i] ?? '')) {
-        items.push({ type: 'listItem', content: [{ type: 'paragraph', content: inlineToAdf((lines[i++] ?? '').replace(/^[-*]\s+/, '')) }] });
-      }
-      content.push({ type: 'bulletList', content: items });
-      continue;
-    }
-    if (/^\d+\.\s+/.test(line)) {
-      const items: AdfNode[] = [];
-      while (i < lines.length && /^\d+\.\s+/.test(lines[i] ?? '')) {
-        items.push({ type: 'listItem', content: [{ type: 'paragraph', content: inlineToAdf((lines[i++] ?? '').replace(/^\d+\.\s+/, '')) }] });
-      }
-      content.push({ type: 'orderedList', content: items });
-      continue;
-    }
-    const para: string[] = [];
-    do {
-      para.push(lines[i++] ?? '');
-    } while (i < lines.length && (lines[i] ?? '').trim() && !/^(```|#{1,6}\s|>\s|[-*]\s|\d+\.\s|---+\s*$|\*\*\*+\s*$)/.test(lines[i] ?? ''));
-    content.push({ type: 'paragraph', content: inlineToAdf(para.join('\n')) });
-  }
-  return { type: 'doc', version: 1, content };
-}
-
-// Extracts closing pull requests from remote links whose title or branch names the issue key.
-function closingFromLinks(key: string, links: JiraRemoteLink[]): ClosingPullRequest[] {
-  const keyMatch = new RegExp(`\\b${key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i');
-  const out: ClosingPullRequest[] = [];
-  for (const link of links) {
-    const url = link.object?.url ?? '';
-    const m = PR_URL_RE.exec(url);
-    if (!m?.[1]) continue;
-    const title = link.object?.title ?? '';
-    const summary = link.object?.summary ?? '';
-    const branchMatch = /(?:branch[:\s]+)([^\s,)]+)/i.exec(summary) ?? /(?:branch[:\s]+)([^\s,)]+)/i.exec(title);
-    const headRefName = branchMatch?.[1] ?? '';
-    if (!keyMatch.test(title) && !keyMatch.test(summary) && !keyMatch.test(headRefName)) continue;
-    const statusText = (link.object?.status?.icon?.title ?? '').toLowerCase();
-    const state = statusText.includes('merged') ? 'MERGED' : statusText.includes('closed') || statusText.includes('declined') || link.object?.status?.resolved ? 'CLOSED' : 'OPEN';
-    out.push({ number: Number(m[1]), state, headRefName, headRefOid: '', isCrossRepository: false });
-  }
-  return out;
-}
-
-function solvedFromLinks(key: string, links: JiraRemoteLink[]): SolvedPullRequest[] {
-  const keyMatch = new RegExp(`\\b${key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i');
-  const out: SolvedPullRequest[] = [];
-  for (const link of links) {
-    const url = link.object?.url ?? '';
-    const m = /^https?:\/\/[^/]+\/(.+?)(?:\/-)?\/(?:pull|pulls|merge_requests|pullrequest)\/(\d+)(?:[/?#]|$)/i.exec(url);
-    if (!m?.[1]) continue;
-    const title = link.object?.title ?? '';
-    const summary = link.object?.summary ?? '';
-    const branchMatch = /(?:branch[:\s]+)([^\s,)]+)/i.exec(summary) ?? /(?:branch[:\s]+)([^\s,)]+)/i.exec(title);
-    const headRefName = branchMatch?.[1] ?? '';
-    if (!keyMatch.test(title) && !keyMatch.test(summary) && !keyMatch.test(headRefName)) continue;
-    const statusText = (link.object?.status?.icon?.title ?? '').toLowerCase();
-    const merged = statusText.includes('merged');
-    out.push({ title, merged, mergedAt: null, baseRefOid: '', mergeCommit: null, baseRepository: m[1], changedFiles: 0, files: [] });
-  }
-  return out;
-}
-
-// The accounts that changed an issue's description, from its changelog; unknown where the changelog came back cut short or without authors.
-function descriptionEditors(changelog: JiraIssue['changelog']): Editor[] {
-  if (!changelog || (changelog.total ?? changelog.histories.length) > changelog.histories.length) return [UNKNOWN_EDITOR];
-  const edits = changelog.histories.filter((h) => h.items.some((item) => item.field === 'description'));
-  return edits.map((h) => (h.author ? { author: userLogin(h.author), association: 'NONE' } : UNKNOWN_EDITOR));
-}
-
-// Converts Jira changelog histories into chronological IssueEvents.
-function changelogEvents(histories: JiraHistory[]): IssueEvent[] {
-  const sorted = [...histories].sort((a, b) => a.created.localeCompare(b.created));
-  const events: IssueEvent[] = [];
-  for (const h of sorted) {
-    const actor = userLogin(h.author);
-    for (const item of h.items) {
-      if (item.field === 'labels') {
-        const before = new Set((item.fromString ?? '').split(/\s+/).filter(Boolean));
-        const after = new Set((item.toString ?? '').split(/\s+/).filter(Boolean));
-        for (const label of after) if (!before.has(label)) events.push({ event: 'labeled', label, actor, at: h.created });
-        for (const label of before) if (!after.has(label)) events.push({ event: 'unlabeled', label, actor, at: h.created });
-      } else if (item.field === 'status') {
-        const fromDone = DONE_STATUS_RE.test(item.fromString ?? '');
-        const toDone = DONE_STATUS_RE.test(item.toString ?? '');
-        if (item.toString) events.push({ event: 'moved', label: null, actor, at: h.created, to: item.toString });
-        if (!fromDone && toDone) events.push({ event: 'closed', label: null, actor, at: h.created });
-        else if (fromDone && !toDone) events.push({ event: 'reopened', label: null, actor, at: h.created });
-      } else if (item.field === 'assignee' && (item.to || item.toString)) {
-        // The assignee by account id, which history items give, else by display name.
-        events.push({ event: 'assigned', label: null, actor, at: h.created, to: item.to || item.toString || '' });
-      }
-    }
-  }
-  return events;
-}
+import { UNKNOWN_EDITOR } from '@cedarloom/contracts/tracker';
+import { type EtagCache, firstErrorLine, httpClient, httpError, httpRunner, isNotFound, parseSearch } from '@cedarloom/providers/tracker/http';
+import { adfToMarkdown, markdownToAdf } from './adf.mts';
+import { changelogEvents, closingFromLinks, descriptionEditors, DONE_STATUS_RE, escapeJql, issueKey, type JiraComment, type JiraHistory, type JiraIssue, type JiraRemoteLink, type JiraTransition, type JiraUser, jqlDate, parseKey, reasonOf, solvedFromLinks, stateOf, userLogin } from './model.mts';
 
 // Module-level ETag cache so repeated hosted() calls share conditional GET state across watcher polls.
-const etagCache = new Map<string, { etag: string; body: string }>();
+const etags: EtagCache = new Map();
 
 export const jiraIssues = (run: Run = httpRunner()): IssueProvider => {
   const config = () => {
@@ -282,28 +28,20 @@ export const jiraIssues = (run: Run = httpRunner()): IssueProvider => {
     }
     return { base, cloud, api, headers };
   };
+  const http = httpClient(run, config, { etags });
   const encodeBody = (text: string, cloud: boolean) => (cloud ? markdownToAdf(text) : text);
 
-  const getJson = <T,>(path: string, cached = false, cacheable?: (data: T) => boolean): T => {
-    const { api, headers } = config();
-    const url = `${api}${path}`;
-    if (cached) {
-      const res = conditionalGet(run, url, { Accept: 'application/json', ...headers }, etagCache, cacheable ? (r) => cacheable(JSON.parse(r.body) as T) : undefined);
-      return JSON.parse(res.body) as T;
-    }
-    return json<T>(run, 'GET', url, { headers }).data;
-  };
+  const getJson = <T,>(path: string, cached = false, cacheable?: (data: T) => boolean): T => http.get<T>(path, { cached, cacheable });
 
   // Searches issues via /rest/api/3/search/jql (nextPageToken) on Cloud and /rest/api/2/search (startAt) on Data Center.
   const searchIssues = (jql: string, fields: string[], limit: number): JiraIssue[] => {
-    const { cloud, api, headers } = config();
+    const { cloud } = config();
     const out: JiraIssue[] = [];
     if (cloud) {
       let nextPageToken: string | undefined;
       while (out.length < limit) {
         const maxResults = Math.min(100, limit - out.length);
-        const { data } = json<{ issues: JiraIssue[]; nextPageToken?: string; isLast?: boolean }>(run, 'POST', `${api}/search/jql`, {
-          headers,
+        const { data } = http.send<{ issues: JiraIssue[]; nextPageToken?: string; isLast?: boolean }>('POST', `/search/jql`, {
           body: { jql, maxResults, fields, ...(nextPageToken ? { nextPageToken } : {}) },
         });
         out.push(...(data.issues ?? []));
@@ -315,8 +53,7 @@ export const jiraIssues = (run: Run = httpRunner()): IssueProvider => {
     let startAt = 0;
     while (out.length < limit) {
       const maxResults = Math.min(100, limit - out.length);
-      const { data } = json<{ issues: JiraIssue[]; total?: number }>(run, 'POST', `${api}/search`, {
-        headers,
+      const { data } = http.send<{ issues: JiraIssue[]; total?: number }>('POST', `/search`, {
         body: { jql, startAt, maxResults, fields },
       });
       const batch = data.issues ?? [];
@@ -390,7 +127,7 @@ export const jiraIssues = (run: Run = httpRunner()): IssueProvider => {
     },
 
     inventory: (repo, state): IssueInventory => {
-      const { base, cloud, api, headers } = config();
+      const { base, cloud } = config();
       const parts = [`project = "${escapeJql(repo)}"`];
       if (state === 'open') parts.push('statusCategory != Done');
       else if (state === 'closed') parts.push('statusCategory = Done');
@@ -451,8 +188,7 @@ export const jiraIssues = (run: Run = httpRunner()): IssueProvider => {
           const at = `page after ${nextPageToken ?? 'start'}`;
           let data: { issues?: JiraIssue[]; nextPageToken?: string; isLast?: boolean };
           try {
-            data = json<{ issues?: JiraIssue[]; nextPageToken?: string; isLast?: boolean }>(run, 'POST', `${api}/search/jql`, {
-              headers,
+            data = http.send<{ issues?: JiraIssue[]; nextPageToken?: string; isLast?: boolean }>('POST', `/search/jql`, {
               body: { jql, maxResults: 50, fields, ...(nextPageToken ? { nextPageToken } : {}) },
             }).data;
           } catch (e) {
@@ -471,8 +207,7 @@ export const jiraIssues = (run: Run = httpRunner()): IssueProvider => {
           const at = `page at ${startAt}`;
           let data: { issues?: JiraIssue[]; total?: number };
           try {
-            data = json<{ issues?: JiraIssue[]; total?: number }>(run, 'POST', `${api}/search`, {
-              headers,
+            data = http.send<{ issues?: JiraIssue[]; total?: number }>('POST', `/search`, {
               body: { jql, startAt, maxResults: 50, fields },
             }).data;
           } catch (e) {
@@ -620,9 +355,8 @@ export const jiraIssues = (run: Run = httpRunner()): IssueProvider => {
     },
 
     create: (repo, title, labels, body) => {
-      const { base, cloud, api, headers } = config();
-      const { data } = json<{ key: string }>(run, 'POST', `${api}/issue`, {
-        headers,
+      const { base, cloud } = config();
+      const { data } = http.send<{ key: string }>('POST', `/issue`, {
         body: {
           fields: {
             project: { key: repo },
@@ -637,7 +371,7 @@ export const jiraIssues = (run: Run = httpRunner()): IssueProvider => {
     },
 
     edit: (repo, n, { title, body, addLabels = [], removeLabels = [], milestone }) => {
-      const { cloud, api, headers } = config();
+      const { cloud } = config();
       const fields: Record<string, unknown> = {};
       if (title !== undefined) fields['summary'] = title;
       if (body !== undefined) fields['description'] = encodeBody(body, cloud);
@@ -647,18 +381,17 @@ export const jiraIssues = (run: Run = httpRunner()): IssueProvider => {
       const payload: Record<string, unknown> = {};
       if (Object.keys(fields).length) payload['fields'] = fields;
       if (labelOps.length) payload['update'] = { labels: labelOps };
-      if (Object.keys(payload).length) json(run, 'PUT', `${api}/issue/${encodeURIComponent(issueKey(repo, n))}`, { headers, body: payload });
+      if (Object.keys(payload).length) http.send('PUT', `/issue/${encodeURIComponent(issueKey(repo, n))}`, { body: payload });
     },
 
     close: (repo, n, { reason, duplicateOf, comment }) => {
-      const { cloud, api, headers } = config();
+      const { cloud } = config();
       const key = issueKey(repo, n);
       if (comment !== undefined) {
-        json(run, 'POST', `${api}/issue/${encodeURIComponent(key)}/comment`, { headers, body: { body: encodeBody(comment, cloud) } });
+        http.send('POST', `/issue/${encodeURIComponent(key)}/comment`, { body: { body: encodeBody(comment, cloud) } });
       }
       if (duplicateOf !== undefined) {
-        json(run, 'POST', `${api}/issueLink`, {
-          headers,
+        http.send('POST', `/issueLink`, {
           body: { type: { name: 'Duplicate' }, outwardIssue: { key }, inwardIssue: { key: issueKey(repo, duplicateOf) } },
         });
       }
@@ -668,36 +401,32 @@ export const jiraIssues = (run: Run = httpRunner()): IssueProvider => {
       if (!target) throw new Error(`Jira: no closing transition available for ${key}`);
       const resolutionName = duplicateOf !== undefined ? 'Duplicate' : /^not[_ ]planned$/i.test(reason ?? '') ? "Won't Do" : 'Done';
       const hasResolution = target.fields !== undefined && Object.hasOwn(target.fields, 'resolution');
-      json(run, 'POST', `${api}/issue/${encodeURIComponent(key)}/transitions`, {
-        headers,
+      http.send('POST', `/issue/${encodeURIComponent(key)}/transitions`, {
         body: { transition: { id: target.id }, ...(hasResolution ? { fields: { resolution: { name: resolutionName } } } : {}) },
       });
     },
 
     reopen: (repo, n) => {
-      const { api, headers } = config();
       const key = issueKey(repo, n);
       const { transitions } = getJson<{ transitions: JiraTransition[] }>(`/issue/${encodeURIComponent(key)}/transitions`);
       const target = transitions.find((t) => /reopen/i.test(t.name))
         ?? transitions.find((t) => t.to.statusCategory?.key === 'new')
         ?? transitions.find((t) => t.to.statusCategory?.key !== 'done');
       if (!target) throw new Error(`Jira: no reopen transition available for ${key}`);
-      json(run, 'POST', `${api}/issue/${encodeURIComponent(key)}/transitions`, { headers, body: { transition: { id: target.id } } });
+      http.send('POST', `/issue/${encodeURIComponent(key)}/transitions`, { body: { transition: { id: target.id } } });
     },
 
     canCloseAsDuplicate: () => true,
 
     addLabel: (repo, n, name) => {
-      const { api, headers } = config();
-      json(run, 'PUT', `${api}/issue/${encodeURIComponent(issueKey(repo, n))}`, { headers, body: { update: { labels: [{ add: name }] } } });
+      http.send('PUT', `/issue/${encodeURIComponent(issueKey(repo, n))}`, { body: { update: { labels: [{ add: name }] } } });
     },
 
     removeLabel: (repo, n, name) => {
-      const { api, headers } = config();
       const key = issueKey(repo, n);
       const i = getJson<JiraIssue>(`/issue/${encodeURIComponent(key)}?fields=labels`);
       if (!(i.fields.labels ?? []).includes(name)) throw httpError(404, `Label ${name} is not on ${key}`);
-      json(run, 'PUT', `${api}/issue/${encodeURIComponent(key)}`, { headers, body: { update: { labels: [{ remove: name }] } } });
+      http.send('PUT', `/issue/${encodeURIComponent(key)}`, { body: { update: { labels: [{ remove: name }] } } });
     },
 
     // Jira creates labels automatically when added to an issue; there is no separate label creation endpoint.
@@ -730,10 +459,9 @@ export const jiraIssues = (run: Run = httpRunner()): IssueProvider => {
     },
 
     comment: (repo, n, body) => {
-      const { base, cloud, api, headers } = config();
+      const { base, cloud } = config();
       const key = issueKey(repo, n);
-      const { data } = json<{ id: string }>(run, 'POST', `${api}/issue/${encodeURIComponent(key)}/comment`, {
-        headers,
+      const { data } = http.send<{ id: string }>('POST', `/issue/${encodeURIComponent(key)}/comment`, {
         body: { body: encodeBody(body, cloud) },
       });
       return `${base}/browse/${key}?focusedCommentId=${data.id}`;
@@ -794,23 +522,20 @@ export const jiraIssues = (run: Run = httpRunner()): IssueProvider => {
     },
 
     addBlocker: (repo, n, id) => {
-      const { api, headers } = config();
       const blocker = /^\d+$/.test(id) ? { id } : { key: id };
-      json(run, 'POST', `${api}/issueLink`, {
-        headers,
+      http.send('POST', `/issueLink`, {
         body: { type: { name: 'Blocks' }, outwardIssue: blocker, inwardIssue: { key: issueKey(repo, n) } },
       });
     },
 
     removeBlocker: (repo, n, id) => {
-      const { api, headers } = config();
       const key = issueKey(repo, n);
       const i = getJson<JiraIssue>(`/issue/${encodeURIComponent(key)}?fields=issuelinks`);
       const found = (i.fields.issuelinks ?? []).find(
         (l) => l.inwardIssue && (l.type.name.toLowerCase() === 'blocks' || /blocked by/i.test(l.type.inward ?? '')) && (l.inwardIssue.id === id || l.inwardIssue.key === id),
       );
       if (!found) throw httpError(404, `Blocker ${id} is not on ${key}`);
-      json(run, 'DELETE', `${api}/issueLink/${encodeURIComponent(found.id)}`, { headers });
+      http.send('DELETE', `/issueLink/${encodeURIComponent(found.id)}`);
     },
   };
   return issues;
