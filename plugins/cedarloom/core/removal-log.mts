@@ -2,7 +2,7 @@
 // actions.removals passes it (docs/plugins/github.md#removals-need-your-consent). The guard cannot tell a body edit that drops items from one that keeps them.
 import { appendFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { escaped } from './policy.mts';
+import { escaped } from './child.mts';
 import { stamp } from '../shared/log.mts';
 import { redact } from './redact.mts';
 import { stateFolder } from './state.mts';

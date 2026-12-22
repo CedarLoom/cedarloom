@@ -2,6 +2,7 @@
 // One implementation serves both names: `gitea` (GITEA_HOST default gitea.com, GITEA_TOKEN) and `forgejo` (FORGEJO_HOST default
 // codeberg.org, FORGEJO_TOKEN). Experimental: tested against documented Gitea/Forgejo REST API v1 responses in test/fixtures/gitea/.
 import { gitProgram, hookFreeGit } from '../../../core/git.mts';
+import { GITEA_PART, giteaBase, giteaOrigin, giteaVars, isGiteaName, type GiteaFlavor } from '../../../core/origins.mts';
 import { AGENT_LINE } from '../../../core/thread.mts';
 import { after } from '../../../core/trigger-events.mts';
 import { httpError, httpRunner, isNotFound, json, nextLink, text as httpText } from '../http.mts';
@@ -9,7 +10,7 @@ import type { AlertKind, Check, CheckState, CiRun, ComparedFile, DefaultBranch, 
 import { mayBeNamed, noRules } from '../contract.mts';
 import { PER_POLL, type PullEventItem, repositoryEvents } from '../repository-events.mts';
 
-type Flavor = 'gitea' | 'forgejo';
+
 type GtUser = { id?: number; login: string; is_admin?: boolean } | null;
 type GtRepo = { full_name: string; default_branch?: string; empty?: boolean; archived?: boolean; fork?: boolean; owner?: { id?: number; login?: string; is_admin?: boolean; type?: string }; permissions?: { admin?: boolean; push?: boolean; pull?: boolean } };
 type GtBranch = { name: string; commit: { id: string } };
@@ -48,7 +49,6 @@ type GtWorkflow = { id: number; state?: string };
 type GtTeam = { id: number; name: string };
 type GtTimeline = { id?: number; type?: string; body?: string; removed_assignee?: boolean; created_at?: string; old_title?: string; new_title?: string; assignee?: GtUser | null; assignee_team?: { name?: string } | null; ref_action?: string; ref_issue?: { number?: number; pull_request?: unknown; repository?: { full_name?: string } | null } | null };
 
-const REPO_PART = /^(?!\.\.?$)[A-Za-z0-9._-]+$/;
 const POSITIVE_INT = /^[1-9]\d*$/;
 const COMMIT_SHA = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/i;
 const THREAD_ID = /^(gitea|forgejo):([A-Za-z0-9._-]+\/[A-Za-z0-9._-]+)#([1-9]\d*)$/;
@@ -80,27 +80,10 @@ function safeTreeRef(value: string, kind: string): string {
   return encodeURIComponent(value);
 }
 
-// Host and token env vars per flavor.
-const hostConfig = (flavor: Flavor) => ({
-  hostVar: flavor === 'forgejo' ? 'FORGEJO_HOST' : 'GITEA_HOST',
-  tokenVar: flavor === 'forgejo' ? 'FORGEJO_TOKEN' : 'GITEA_TOKEN',
-  defaultHost: flavor === 'forgejo' ? 'https://codeberg.org' : 'https://gitea.com',
-});
-
-// Base URL of the configured host without a trailing slash.
-function baseUrl(flavor: Flavor): { url: URL; base: string } {
-  const { hostVar, defaultHost } = hostConfig(flavor);
-  const raw = (process.env[hostVar] || defaultHost).trim().replace(/\/+$/, '');
-  const url = new URL(/^https?:\/\//i.test(raw) ? raw : `https://${raw}`);
-  const pathname = url.pathname.replace(/\/+$/, '');
-  url.pathname = pathname || '/';
-  return { url, base: `${url.origin}${pathname}` };
-}
-
 // Validates and encodes an owner/repo path into two URL-safe segments.
 function repoPath(repo: string): string {
   const parts = repo.split('/');
-  if (parts.length !== 2 || !REPO_PART.test(parts[0] ?? '') || !REPO_PART.test(parts[1] ?? '')) {
+  if (parts.length !== 2 || !GITEA_PART.test(parts[0] ?? '') || !GITEA_PART.test(parts[1] ?? '')) {
     throw new Error(`Invalid Gitea/Forgejo repository: ${repo}`);
   }
   return `${encodeURIComponent(parts[0]!)}/${encodeURIComponent(parts[1]!)}`;
@@ -111,11 +94,6 @@ function positiveId(value: number | string, kind: string): string {
   if (!POSITIVE_INT.test(s)) throw new Error(`Invalid ${kind}: ${s}`);
   return s;
 }
-
-const isRepoName = (name: string) => {
-  const parts = name.split('/');
-  return parts.length === 2 && REPO_PART.test(parts[0] ?? '') && REPO_PART.test(parts[1] ?? '');
-};
 
 const pagePath = (page: Page): string => {
   switch (page.kind) {
@@ -128,36 +106,17 @@ const pagePath = (page: Page): string => {
   }
 };
 
-function makeLinks(flavor: Flavor): RepositoryLinks {
+function makeLinks(flavor: GiteaFlavor): RepositoryLinks {
   return {
-    webUrl: (repo, page) => `${baseUrl(flavor).base}/${repo}/${pagePath(page)}`,
-    cloneUrl: (repo) => `${baseUrl(flavor).base}/${repo}.git`,
-    origin: () => baseUrl(flavor).url.origin,
+    webUrl: (repo, page) => `${giteaBase(flavor).base}/${repo}/${pagePath(page)}`,
+    cloneUrl: (repo) => `${giteaBase(flavor).base}/${repo}.git`,
+    origin: () => giteaBase(flavor).url.origin,
     closingLine: (repo, n) => `Closes ${repo}#${n}`,
-    parseRepository: (url) => {
-      let own: URL;
-      try { own = baseUrl(flavor).url; } catch { return undefined; }
-      const scheme = /^(https?|ssh|git|git\+ssh|git\+https):\/\/(?:[^@/?#\\\s]*@)?([^@/:?#\\\s]+)(?::(\d+))?\/([^?#\s]*)$/i.exec(url);
-      const scp = scheme ? null : /^(?:[^@/:\s]+@)?([^@/:\s]+):(?!\/\/)([^?#\s]*)$/.exec(url);
-      const matchedHost = (scheme?.[2] ?? scp?.[1])?.toLowerCase();
-      if (!matchedHost || matchedHost !== own.hostname.toLowerCase()) return undefined;
-      const proto = scheme?.[1]?.toLowerCase() ?? '';
-      const isHttp = proto === 'http' || proto === 'https' || proto === 'git+https';
-      if (isHttp) {
-        const port = scheme?.[3] ?? '';
-        const norm = (proto === 'http' && port === '80') || ((proto === 'https' || proto === 'git+https') && port === '443') ? '' : port;
-        if (norm !== own.port) return undefined;
-      }
-      const root = own.pathname.replace(/^\/+|\/+$/g, '');
-      const below = (scheme?.[4] ?? scp?.[2] ?? '').replace(/^\/+|\/+$/g, '');
-      if (isHttp && root && !below.startsWith(`${root}/`)) return undefined;
-      const name = (isHttp && root ? below.slice(root.length + 1) : below).replace(/\.git$/, '');
-      return isRepoName(name) ? name : undefined;
-    },
+    parseRepository: (url) => giteaOrigin(url, flavor),
     parseWebUrl: (url) => {
       let parsed: URL;
       let own: URL;
-      try { parsed = new URL(url); own = baseUrl(flavor).url; } catch { return undefined; }
+      try { parsed = new URL(url); own = giteaBase(flavor).url; } catch { return undefined; }
       if (parsed.origin.toLowerCase() !== own.origin.toLowerCase()) return undefined;
       const prefix = `${own.pathname.replace(/\/+$/, '')}/`;
       if (!parsed.pathname.startsWith(prefix)) return undefined;
@@ -165,7 +124,7 @@ function makeLinks(flavor: Flavor): RepositoryLinks {
       const [, repo = '', kind, n, run] = /^([^/?#]+\/[^/?#]+)\/(?:(issues|pulls)\/([1-9][0-9]{0,15})$|actions\/runs\/([1-9][0-9]{0,15})(?:\/|$))/.exec(rest) ?? [];
       if (!run && (parsed.search || parsed.hash)) return undefined;
       const number = Number(n ?? run);
-      if (!isRepoName(repo) || !Number.isSafeInteger(number)) return undefined;
+      if (!isGiteaName(repo) || !Number.isSafeInteger(number)) return undefined;
       return { repo, kind: run ? 'run' : kind === 'pulls' ? 'pullRequest' : 'issue', number };
     },
   };
@@ -305,12 +264,12 @@ function originFromCwd(links: RepositoryLinks): string {
   return repo;
 }
 
-export const giteaRepository = (run: Run = httpRunner(), flavor: Flavor = 'gitea'): RepositoryProvider => {
+export const giteaRepository = (run: Run = httpRunner(), flavor: GiteaFlavor = 'gitea'): RepositoryProvider => {
   const links = flavor === 'forgejo' ? forgejoLinks : giteaLinks;
-  const { tokenVar } = hostConfig(flavor);
+  const { tokenVar } = giteaVars(flavor);
 
   const apiConfig = () => {
-    const { base } = baseUrl(flavor);
+    const { base } = giteaBase(flavor);
     const token = process.env[tokenVar];
     const headers: Record<string, string> = token ? { Authorization: `token ${token}` } : {};
     return { api: `${base}/api/v1`, headers };
@@ -614,7 +573,7 @@ export const giteaRepository = (run: Run = httpRunner(), flavor: Flavor = 'gitea
       for (const e of timeline) {
         if (e.type === 'issue_ref' && e.ref_action === 'closes' && e.ref_issue?.number && !e.ref_issue.pull_request) {
           const targetRepo = e.ref_issue.repository?.full_name ?? repo;
-          if (isRepoName(targetRepo) && Number.isSafeInteger(e.ref_issue.number) && e.ref_issue.number > 0) {
+          if (isGiteaName(targetRepo) && Number.isSafeInteger(e.ref_issue.number) && e.ref_issue.number > 0) {
             found.set(`${targetRepo.toLowerCase()}#${e.ref_issue.number}`, { repo: targetRepo, number: e.ref_issue.number });
           }
         }
@@ -623,7 +582,7 @@ export const giteaRepository = (run: Run = httpRunner(), flavor: Flavor = 'gitea
       for (const m of body.matchAll(/\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s+(?:([A-Za-z0-9._-]+\/[A-Za-z0-9._-]+))?#([1-9]\d*)\b/gi)) {
         const targetRepo = m[1] || repo;
         const issueNum = Number(m[2]);
-        if (isRepoName(targetRepo) && Number.isSafeInteger(issueNum) && issueNum > 0) {
+        if (isGiteaName(targetRepo) && Number.isSafeInteger(issueNum) && issueNum > 0) {
           found.set(`${targetRepo.toLowerCase()}#${issueNum}`, { repo: targetRepo, number: issueNum });
         }
       }
@@ -772,7 +731,7 @@ export const giteaRepository = (run: Run = httpRunner(), flavor: Flavor = 'gitea
     },
     resolveThread: (id) => {
       const match = THREAD_ID.exec(id);
-      if (!match || match[1] !== flavor || !isRepoName(match[2]!)) throw new Error(`Invalid ${flavor} thread id: ${id}`);
+      if (!match || match[1] !== flavor || !isGiteaName(match[2]!)) throw new Error(`Invalid ${flavor} thread id: ${id}`);
       const [, , repo, commentId] = match;
       try {
         send('POST', `/repos/${repoPath(repo!)}/pulls/comments/${commentId}/resolve`);

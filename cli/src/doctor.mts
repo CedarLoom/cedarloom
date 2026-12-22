@@ -157,7 +157,7 @@ export async function doctor(json: boolean) {
     try { failure = JSON.parse(readFileSync(join(stateFolder(), 'guard-failure.json'), 'utf8')); } catch { /* none kept */ }
     const at = isObject(failure) && typeof failure['at'] === 'string' ? Date.parse(failure['at']) : Number.NaN;
     if (!isObject(failure) || Number.isNaN(at) || Date.now() - at > 7 * 24 * 3_600_000) return line('guard', true, 'no guard failure kept on this host in the last 7 days');
-    return line('guard', false, printable(`the guard could not run on ${String(failure['agent'])} at ${String(failure['at'])} (${String(failure['cause']).slice(0, 200)}) and refused the call: cedarloom update repairs an install; this check passes 7 days after the last failure`));
+    return line('guard', false, printable(`the guard could not run on ${String(failure['agent'])} at ${String(failure['at'])} (${String(failure['cause']).slice(0, 200)}) and refused the call: ${failure['agent'] === 'opencode' ? 'git restore . and git pull in the clone of its plugin repair it' : 'cedarloom update repairs an install'}; this check passes 7 days after the last failure`));
   };
   // notify.heartbeat of the user config, and the watcher's last ping, from heartbeat.json in its state folder.
   const heartbeat = (set: boolean): Check => {
@@ -985,6 +985,7 @@ async function hookRuns(agent: AgentName, folder: string, guard: boolean, rules:
   try {
     const env: NodeJS.ProcessEnv = { ...process.env, XDG_STATE_HOME: state, CLAUDE_PLUGIN_DATA: state, CLAUDE_PLUGIN_ROOT: folder, PLUGIN_ROOT: folder };
     delete env['CLAUDE_ENV_FILE'];
+    delete env['CEDARLOOM_STATE_DIR'];
     const problems: string[] = [];
     let refused = false, context = '';
     const hooks = hooksOf(agent, folder);

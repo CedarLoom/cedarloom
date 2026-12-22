@@ -10,8 +10,9 @@
 // gitlab, gitea, forgejo and azure). A repository is the provider's repository or tracker path (owner/repo, team key, project key, or
 // org/project/repo). A pull request's labels and comments are the repository provider's. With cached, supported REST reads use conditional ETag requests. Each operation throws on a failed call, with "HTTP 404" in the error on
 // missing labels or resources. A state is OPEN or CLOSED.
+import { REPOSITORY_VARS } from '../../core/child.mts';
+import type { HostedProvider, ProviderEnv, Support } from '../../core/names.mts';
 import type { AnswerInput } from '../../core/question.mts';
-import type { HostedProvider, ProviderEnv, Support } from '../../core/registry.mts';
 import type { EventReader, TriggerEvent } from '../../core/trigger-events.mts';
 
 // One call of the provider's command line tool by its arguments and stdin: its stdout; a failed call throws with the tool's status,
@@ -25,11 +26,11 @@ const GH_ENV: ProviderEnv = {
   token: (host) => (!host || /^(github\.com|[^:]+\.ghe\.com)(:\d+)?$/i.test(host) ? 'GH_TOKEN' : 'GH_ENTERPRISE_TOKEN'),
   host: 'GH_HOST',
   config: ['GH_CONFIG_DIR'],
-  repo: ['GH_REPO'],
+  repo: [REPOSITORY_VARS.gh],
 };
 
 // glab's variables, which GitLab's repository and issue providers share: one token for any host, plus GITLAB_SUBFOLDER for subpath instances (https://docs.gitlab.com/cli/).
-const GL_ENV: ProviderEnv = { token: () => 'GITLAB_TOKEN', host: 'GITLAB_HOST', extra: ['GITLAB_SUBFOLDER'], config: ['GLAB_CONFIG_DIR'], repo: ['GITLAB_REPO'] };
+const GL_ENV: ProviderEnv = { token: () => 'GITLAB_TOKEN', host: 'GITLAB_HOST', extra: ['GITLAB_SUBFOLDER'], config: ['GLAB_CONFIG_DIR'], repo: [REPOSITORY_VARS.glab] };
 const GITEA_ENV: ProviderEnv = { token: () => 'GITEA_TOKEN', host: 'GITEA_HOST', config: [], repo: [] };
 const FORGEJO_ENV: ProviderEnv = { token: () => 'FORGEJO_TOKEN', host: 'FORGEJO_HOST', config: [], repo: [] };
 const AZURE_ENV: ProviderEnv = { token: () => 'AZURE_DEVOPS_EXT_PAT', host: 'AZURE_DEVOPS_ORG_URL', config: ['AZURE_CONFIG_DIR'], repo: [] };

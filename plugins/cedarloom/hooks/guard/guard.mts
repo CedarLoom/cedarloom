@@ -3,21 +3,28 @@
 // and Antigravity's adapter and OpenCode's shim map this deny to their own. The stderr line is what `cedarloom doctor` reports.
 import { mkdirSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { isAbsolute, join } from 'node:path';
+import { isAbsolute, join, resolve } from 'node:path';
 import { text } from 'node:stream/consumers';
+import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
 // Read before the guard loads, so a failed load never leaves the agent's input unread; its own failure surfaces in the guard's read.
 const input = text(process.stdin);
 input.catch(() => {});
 try {
+  await import('../compile-cache.mts').catch(() => {});
   const { runGuard } = await import('./guard-core.mts');
   const { stdout, stderr } = await runGuard(() => input, { argv: process.argv.slice(2) });
   if (stderr) process.stderr.write(stderr);
   if (stdout) process.stdout.write(stdout);
 } catch (error) {
   const cause = String(error instanceof Error ? error.message : error).split('\n')[0];
-  const reason = `CedarLoom guard could not run (${cause}), so the call is refused. Run \`cedarloom update\` to repair it.`;
+  const { values: { agent } } = parseArgs({ args: process.argv.slice(2), options: { agent: { type: 'string' } }, strict: false });
+  // OpenCode loads a clone of the stable branch, which cedarloom update does not touch.
+  // Without the trailing separator, which on Windows would escape the closing quote.
+  const clone = resolve(fileURLToPath(new URL('../../', import.meta.url)));
+  const repair = agent === 'opencode' ? `git -C "${clone}" restore . && git -C "${clone}" pull` : 'cedarloom update';
+  const reason = `CedarLoom guard could not run (${cause}), so the call is refused. Run \`${repair}\` to repair it.`;
   await input.catch(() => {});
   process.stderr.write(`cedarloom: ${reason}\n`);
   process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason } }));
@@ -26,9 +33,8 @@ try {
   // over it, so the watcher never reads half of one and a link or pipe at its path is replaced, not followed. It loads the shared helper only
   // here: a guard whose module tree is broken still refuses, and then writes no record.
   try {
-    const set = process.env['XDG_STATE_HOME'];
-    const folder = join(set && isAbsolute(set) ? set : join(process.env['HOME'] || homedir(), '.local', 'state'), 'cedarloom', 'watcher');
-    const { values: { agent } } = parseArgs({ args: process.argv.slice(2), options: { agent: { type: 'string' } }, strict: false });
+    const set = process.env['XDG_STATE_HOME'], own = process.env['CEDARLOOM_STATE_DIR'];
+    const folder = join(own && isAbsolute(own) ? own : join(set && isAbsolute(set) ? set : join(process.env['HOME'] || homedir(), '.local', 'state'), 'cedarloom'), 'watcher');
     mkdirSync(folder, { recursive: true, mode: 0o700 });
     const { writeFileAtomic } = await import('../../shared/atomic-write.mts');
     writeFileAtomic(join(folder, 'guard-failure.json'), `${JSON.stringify({ at: new Date().toISOString(), agent: typeof agent === 'string' && agent ? agent : 'claude', cause })}\n`);

@@ -2,9 +2,8 @@
 // its own. Mutations are read by name in the request's text, its variables included, as the guard cannot resolve ids: a state or label
 // id may name a canceled state or an owner's label, so either is refused. Linear has no consent label, so a removal or description
 // edit needs actions.removals to pass it.
-import { LABEL, LN_ADMIN, LN_BODY, LN_REMOVAL, UNREAD } from './categories.mts';
-import { holdsOwnerLabel, type ApiRequest } from './github.mts';
-import { unescape } from './gitlab.mts';
+import { type ApiRequest, holdsOwnerLabel, unescape } from '../../core/guard-calls.mts';
+import { LABEL, LN_ADMIN, LN_BODY, LN_REMOVAL, UNREAD } from '../../core/guard-names.mts';
 
 // GraphQL's ignored tokens between a name and what follows it: white space, commas and comments.
 const IGNORED = String.raw`(?:[\s,\uFEFF]|#[^\n\r]*)*`;

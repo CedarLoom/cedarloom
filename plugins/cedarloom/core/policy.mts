@@ -1,8 +1,10 @@
-// The built-in sensitive paths of the watcher's merge (docs/watcher/follow-ups.md#sensitive-paths), and the child process and git helpers the watcher and hookFreeGit share.
-import { execFileSync } from 'node:child_process';
+// The built-in sensitive paths of the watcher's merge (docs/watcher/follow-ups.md#sensitive-paths), and what the watcher and the providers
+// share about branches, rate limits and each provider's variables.
 import { ISSUE_PROVIDERS, REPOSITORY_PROVIDERS } from '../providers/tracker/contract.mts';
 import { OWNER_KIND_NAMES, OWNER_KINDS } from './owner-paths.mts';
-import type { ProviderEnv } from './registry.mts';
+import type { ProviderEnv } from './names.mts';
+
+export { childEnv, escaped, OWN, printableJson, settings, sh, watcherEnv } from './child.mts';
 
 // The built-in owner-only paths of core/owner-paths.mts, every kind together, and the config's sensitivePaths add to them and cannot shorten them. Text agents only read, such as AGENTS.md, CLAUDE.md or docs/agents, and Dependabot's update settings merge on green.
 export const OWNER_ONLY: string[] = OWNER_KIND_NAMES.flatMap((kind) => OWNER_KINDS[kind].paths);
@@ -13,38 +15,14 @@ export const CHECK_DEFINITION_NAMES: string[] = ['.devcontainer', '.devcontainer
 // The names of core/owner-paths.mts, every kind together: a path with one as a segment is the owner's at any depth.
 export const OWNER_ONLY_NAMES: string[] = OWNER_KIND_NAMES.flatMap((kind) => OWNER_KINDS[kind].names);
 
-// Text of a file, a path, a remote or a program on its way to the terminal: a control or format character could rewrite the line or cut the message, so each becomes a ?, or what `to` gives.
-const CONTROL = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu;
-export const escaped = (text: string, to: string | ((c: string) => string) = '?'): string => (typeof to === 'string' ? text.replace(CONTROL, to) : text.replace(CONTROL, to));
-// JSON on its way to the terminal: JSON.stringify escapes U+0000 to U+001F in strings and leaves the rest of escaped()'s characters, which become \u escapes.
-export const printableJson = (value: unknown, space?: number): string => JSON.stringify(value, null, space).replace(/[\u007f-\u009f\p{Cf}\p{Zl}\p{Zp}]/gu, (c) => [...Array(c.length).keys()].map((i) => `\\u${c.charCodeAt(i).toString(16).padStart(4, '0')}`).join(''));
-
 // A plain branch name, safe as one argument and in a brief: no leading -, no .., not HEAD.
 export const BRANCH = /^(?!-)(?!.*\.\.)(?!HEAD$)[A-Za-z0-9._/-]+$/;
 
 // gh's wording for GitHub's rate limits: HTTP 429, or a 403 that names a primary or secondary limit. A permission 403 is no rate limit, and a looser match would catch a label or title.
 export const RATE_LIMIT = /API rate limit (already )?exceeded|secondary rate limit|was submitted too quickly|HTTP 429/i;
 
-// Started from a hook or `git rebase --exec`, these variables name another repository and carry that command's -c settings: neither reaches git here, and git fails instead of asking.
-const REPO_VARS = /^GIT_(DIR|WORK_TREE|COMMON_DIR|INDEX_FILE|OBJECT_DIRECTORY|ALTERNATE_OBJECT_DIRECTORIES|NAMESPACE|PREFIX)$/;
-const CONFIG_VARS = /^GIT_CONFIG_(PARAMETERS|COUNT|KEY_\d+|VALUE_\d+)$/;
-// The variables of each repository and issue provider's CLI by provider name (core/registry.mts ProviderEnv), and those of every
-// provider that would point its CLI at another repository than the one named, as GH_REPO points gh.
+// The variables of each repository and issue provider's CLI by provider name (names.mts ProviderEnv).
 export const PROVIDER_ENV: Record<string, ProviderEnv> = Object.fromEntries([...Object.entries(REPOSITORY_PROVIDERS), ...Object.entries(ISSUE_PROVIDERS)].map(([name, p]) => [name, p.env]));
-const ELSEWHERE = new Set(Object.values(PROVIDER_ENV).flatMap((env) => env.repo));
-export const childEnv = (): NodeJS.ProcessEnv => {
-  const fromHook = Object.keys(process.env).some((k) => REPO_VARS.test(k));
-  return {
-    ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !ELSEWHERE.has(k) && !REPO_VARS.test(k) && !(fromHook && CONFIG_VARS.test(k)))),
-    GIT_TERMINAL_PROMPT: '0',
-    // A worker shares the git directory: a replace ref it wrote must not swap one object for another.
-    GIT_NO_REPLACE_OBJECTS: '1',
-    // Nor a promisor remote it configured run its transport command to fetch a missing object. A git that ignores this variable (unpatched releases below 2.45) still fetches lazily; hookFreeGit refuses any promisor (partialClone).
-    GIT_NO_LAZY_FETCH: '1',
-  };
-};
-// The watcher's children, gh among them: the caller's environment without the variables that point git or a provider's CLI (GH_REPO) at another repository, with git's prompts off.
-export const watcherEnv = (): NodeJS.ProcessEnv => ({ ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !ELSEWHERE.has(k) && !REPO_VARS.test(k))), GIT_TERMINAL_PROMPT: '0' });
 // Sets key to value as the newest entry of map, dropping the oldest above 500.
 // shortcut: a bound by count, about 4 entries per handled pull request in the watcher's maps; prune by pull request if its memory grows.
 export const keep = <K, V>(map: Map<K, V>, key: K, value: V): V => {
@@ -53,22 +31,3 @@ export const keep = <K, V>(map: Map<K, V>, key: K, value: V): V => {
   for (const old of map.keys()) { if (map.size <= 500) break; map.delete(old); }
   return value;
 };
-// 64 MB: a thousand pull requests with their bodies do not fit Node's default of 1 MB. Two minutes by default: a stalled transfer or a prompt ssh waits at ends; SIGKILL, since a child that ignores SIGTERM would outlive the timeout. env adds to the child's environment.
-// encoding 'buffer' gives the output as bytes, up to 128 MiB, past the 100 MiB GitHub takes in a file; input: the program's stdin.
-export function sh(cwd: string, cmd: string, args: string[], timeout?: number, env?: Record<string, string>, encoding?: 'utf8', input?: string): string;
-export function sh(cwd: string, cmd: string, args: string[], timeout: number | undefined, env: Record<string, string> | undefined, encoding: 'buffer', input?: string): Buffer;
-export function sh(cwd: string, cmd: string, args: string[], timeout: number | undefined, env: Record<string, string> | undefined, encoding: 'utf8' | 'buffer', input?: string): string | Buffer;
-export function sh(cwd: string, cmd: string, args: string[], timeout = 120_000, env: Record<string, string> = {}, encoding: 'utf8' | 'buffer' = 'utf8', input?: string): string | Buffer {
-  return execFileSync(cmd, args, { cwd, env: { ...childEnv(), ...env }, encoding, ...(input === undefined ? { stdio: ['ignore', 'pipe', 'pipe'] } : { input: Buffer.from(input), stdio: ['pipe', 'pipe', 'pipe'] }), maxBuffer: encoding === 'buffer' ? 128 << 20 : 64 << 20, timeout, killSignal: 'SIGKILL' });
-}
-
-// -z prints the scope, then the key, a line break and the value of each setting: [scope, key, value] each.
-// The split keeps its trailing empty string, [scope, key, value, ''], as flow-run state stored on disk compares it.
-type Setting = [scope: string, key: string, ...rest: string[]];
-export const settings = (output: string): Setting[] => output.split('\0').flatMap((entry, i, all): Setting[] => (i % 2 ? [[all[i - 1] ?? '', ...(entry.split(/\n(.*)/s) as [string, ...string[]])]] : []));
-export const OWN: string[] = ['local', 'worktree'];
-// A subsection can hold a URL with a token in it, so only the section and the name are shown.
-export const redacted = (key: string): string => escaped(key.replace(/^([^.]+)\..+\.([^.]+)$/s, '$1.*.$2'));
-// A setting that makes a remote a promisor, at any scope and under any remote name: some git releases run its lazy fetch in spite of GIT_NO_LAZY_FETCH.
-const PROMISOR = /^(?:remote\.(.+)\.(?:promisor|partialclonefilter)|extensions\.partialclone)$/is;
-export const partialClone = (found: Setting[]): boolean => found.some(([, key]) => PROMISOR.test(key));

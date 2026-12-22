@@ -194,6 +194,14 @@ export function agyPlugins(): Doc[] {
 export function agyPlugin(): Doc | undefined {
   return agyPlugins().find((p) => p['name'] === PLUGIN);
 }
+// The first file the install at folder lacks of those its build lists (files.json), undefined for a whole one. A source checkout
+// has no list and lacks none.
+export function missingFile(folder: string): string | undefined {
+  let listed: unknown;
+  try { listed = JSON.parse(readFileSync(join(folder, 'files.json'), 'utf8')); } catch { /* lost or damaged */ }
+  if (!Array.isArray(listed)) return existsSync(join(folder, 'core', 'config.mts')) ? undefined : 'files.json';
+  return listed.map(String).find((file) => !existsSync(join(folder, file)));
+}
 // The plugin's install on agent, read at each call: an update moves it.
 export function installOf(agent: PluginAgent): Install | undefined {
   if (agent === 'claude') return claudeInstall();
@@ -303,10 +311,11 @@ export const userFile = () => {
   return join(xdg && isAbsolute(xdg) ? xdg : join(homedir(), '.config'), 'cedarloom', 'cedarloom.json');
 };
 export const PACKAGE = '@cedarloom/cli';
-// The watcher's state folder, as the watcher finds it: $XDG_STATE_HOME when absolute, else ~/.local/state.
+// The watcher's state folder, as the watcher finds it: `watcher` in $CEDARLOOM_STATE_DIR when absolute, else in $XDG_STATE_HOME/cedarloom
+// when absolute, else in ~/.local/state/cedarloom.
 export const stateFolder = () => {
-  const xdg = process.env['XDG_STATE_HOME'];
-  return join(xdg && isAbsolute(xdg) ? xdg : join(homedir(), '.local', 'state'), 'cedarloom', 'watcher');
+  const own = process.env['CEDARLOOM_STATE_DIR'], xdg = process.env['XDG_STATE_HOME'];
+  return join(own && isAbsolute(own) ? own : join(xdg && isAbsolute(xdg) ? xdg : join(homedir(), '.local', 'state'), 'cedarloom'), 'watcher');
 };
 // A user tool as the watcher's capacity check finds it: a file in PATH's absolute folders.
 // The file names a program goes by: on Windows its name with each extension in PATHEXT, such as npm.cmd, as Windows looks it up.

@@ -1,8 +1,8 @@
 // The guard's judge of GitLab (guard.mts): of glab calls, and of requests to GitLab's REST and GraphQL API, from glab api or an HTTP
 // client (http.mts). GitLab runs quick actions from issue, merge request and epic descriptions and from notes and commit comments, so a
 // text sent there is read for the quick actions that merge, release, remove or set labels, and one the guard cannot read is refused.
-import { DISPATCH, FILLED, filledWrite, GL_ADMIN, headerMethods, withOverride, GL_BODY, GL_REMOVAL, GL_TOKEN, GL_UNREAD, LABEL, MERGE, PATH_UNREAD, RELEASE, UNREAD, held } from './categories.mts';
-import { optionValues, ownerLabel, positionals, riskLabelIn, token, type ApiRequest } from './github.mts';
+import { type ApiRequest, decode, filled, optionValues, ownerLabel, positionals, quickCategory, riskLabelIn, token, unescape } from '../../core/guard-calls.mts';
+import { DISPATCH, FILLED, filledWrite, GL_ADMIN, headerMethods, withOverride, GL_BODY, GL_REMOVAL, GL_TOKEN, GL_UNREAD, LABEL, MERGE, PATH_UNREAD, RELEASE, UNREAD, held } from '../../core/guard-names.mts';
 
 // GraphQL mutation names by category (GitLab's app/graphql/mutations), counted where the text also holds the word mutation.
 const MUTATION = /\bmutation\b/;
@@ -27,49 +27,6 @@ const BODY_FIELDS = /\b(description|descriptionWidget)\b/;
 // by name in any mutation, which this reading does not tell from a selection. A removed or deleted one may be a risk label.
 const LABEL_MUTATIONS = /\b(mergeRequestSetLabels|issueSetLabels|labelIds|addLabelIds|addedLabelIds|removeLabelIds|removeLabels|labelsWidget|issueMoveList|labelUpdate|labelDelete)\b|\blabels\s*:/;
 
-// A quick action: a line of a text that starts with /<name>, matched without case, its arguments the rest of the line. A line also ends
-// at \n or \r written in the text, and in GraphQL or JSON source (QUOTED) a string's opening quote starts one. GitLab skips quick
-// actions in code blocks and quotes; this reading does not, so it refuses more.
-const QUICK = /(?:^|\n|\r|\\n|\\r)[ \t]*\/([A-Za-z_]+)([^\n\r]*)/g;
-const QUOTED = /(?:^|\n|\r|\\n|\\r|")[ \t]*\/([A-Za-z_]+)([^\n\r"\\]*)/g;
-const QUICK_MERGE = new Set(['merge', 'approve', 'unapprove']);
-const QUICK_RELEASE = new Set(['tag']);
-const QUICK_DISPATCH = new Set(['run_pipeline']);
-// /status sets a work item status; one in the Canceled category, such as Won't do or Duplicate, closes it.
-// /type converts a work item, as workItemConvert does.
-const QUICK_REMOVAL = new Set(['duplicate', 'move', 'promote', 'promote_to', 'promote_to_incident', 'status', 'type']);
-const QUICK_LABEL = new Set(['label', 'labels', 'relabel', 'board_move']);
-const QUICK_UNLABEL = new Set(['unlabel', 'remove_label']);
-// The label names of /label arguments: each ~"two words" and ~name anywhere in them, as GitLab finds label references, and each word
-// or quoted name between spaces, commas and parentheses.
-const QUICK_NAMES = /"([^"]*)"|([^\s,()~"]+)/g;
-
-// The category of the quick actions in a text, or null: a merge or approval (also /submit_review approve); a pipeline run or a tag;
-// unless allow (actions.removals), a duplicate, move, promotion or status; a label set that names an owner's label (ownerLabel), a label by
-// number, labels the guard cannot read, or labels copied from another issue (/copy_metadata); a risk label or every label taken off
-// (/unlabel), and labels replaced (/relabel, /board_move, which drops the other lists' labels). quoted: the text is GraphQL or JSON
-// source, where a name sits between escaped quotes, so any label set or removal is refused.
-export function quickCategory(text: string, allow: boolean, quoted = false) {
-  for (const [, raw = '', args = ''] of text.matchAll(quoted ? QUOTED : QUICK)) {
-    const name = raw.toLowerCase();
-    if (QUICK_MERGE.has(name) || (name === 'submit_review' && /\bapprove\b/i.test(args))) return MERGE;
-    if (QUICK_RELEASE.has(name) && held(RELEASE)) return RELEASE;
-    if (QUICK_DISPATCH.has(name) && held(DISPATCH)) return DISPATCH;
-    if (!allow && QUICK_REMOVAL.has(name)) return GL_REMOVAL;
-    if (name === 'copy_metadata') return LABEL;
-    const unlabel = QUICK_UNLABEL.has(name);
-    if (!QUICK_LABEL.has(name) && !unlabel) continue;
-    if (quoted || filled(args) || name === 'relabel' || name === 'board_move') return LABEL;
-    const names = [...args.matchAll(QUICK_NAMES)].map(([, quoted, bare]) => quoted ?? bare ?? '');
-    if (names.some((n) => /^\d+$/.test(n)) || (unlabel ? !names.length || riskLabelIn(names) : ownerLabel(names))) return LABEL;
-  }
-  return null;
-}
-
-// Whether a value may be one the shell fills in: the shell reader keeps a word as written, where a substitution or variable shows as
-// $ or a backtick, as does a literal $ in single quotes, which reads as filled too.
-const filled = (value: string) => /[$`]/.test(value) || value.includes(FILLED);
-
 // The category of a text GitLab may run quick actions from, or null; GL_UNREAD for one the shell may fill in, or for - where glab opens
 // an editor for it (editor).
 const textCategory = (value: string, allow: boolean, editor: boolean) => (filled(value) || (editor && value === '-') ? GL_UNREAD : quickCategory(value, allow));
@@ -88,15 +45,6 @@ const LABEL_FIELDS = new Set(['labels', 'add_labels']);
 // and commit comments.
 const TEXT_PARTS = ['issues', 'merge_requests', 'epics', 'notes', 'draft_notes', 'discussions', 'comments'];
 
-// A path part with its percent escapes decoded; a malformed escape stays as written.
-export const decode = (part: string) => {
-  try {
-    return decodeURIComponent(part);
-  } catch {
-    return part;
-  }
-};
-
 // The parts of a path as GitLab routes them: split at / before decoding, so an encoded project or group path (acme%2Fcore) stays one
 // part; in lower case, empty parts dropped, as GitLab squeezes repeated slashes; and the format suffix Rails takes on graphql and
 // Grape on the last part (graphql.json, merge.json) dropped.
@@ -105,22 +53,6 @@ function pathParts(path: string) {
   const last = parts.length - 1;
   if (last >= 0) parts[last] = parts[last]!.replace(/^graphql\.\w+$/, 'graphql').replace(/\.json$/, '');
   return parts;
-}
-
-// A GraphQL or JSON text with its string escapes \uXXXX and \/ decoded, as GitLab reads the strings, until none is left, so an escaped
-// escape is read too.
-export function unescape(text: string) {
-  for (let last = ''; last !== text; ) {
-    last = text;
-    text = text
-      .replace(/\\u([0-9a-fA-F]{4})/g, (_, hex: string) => String.fromCharCode(parseInt(hex, 16)))
-      .replace(/\\u\{([0-9a-fA-F]+)\}/g, (all, hex: string) => {
-        const code = parseInt(hex, 16);
-        return code <= 0x10ffff ? String.fromCodePoint(code) : all;
-      })
-      .replace(/\\\//g, '/');
-  }
-  return text;
 }
 
 // The category of a request to GitLab's API, or null. endpoint: a path below /api/v4 with its query string, or graphql (a URL or

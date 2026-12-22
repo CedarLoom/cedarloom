@@ -524,6 +524,16 @@ test('cli: doctor guard: a guard failure of the last 7 days fails the check, an 
   assert.equal(row({ at: ago(8), agent: 'codex', cause: 'no import' }), 'pass');
 });
 
+test('cli: doctor guard: the failure is read in the folder an absolute CEDARLOOM_STATE_DIR names, and a relative one is ignored', () => {
+  const { home, cli } = setup('{}');
+  const own = join(home, 'own');
+  mkdirSync(join(own, 'watcher'), { recursive: true });
+  writeFileSync(join(own, 'watcher', 'guard-failure.json'), JSON.stringify({ at: new Date().toISOString(), agent: 'codex', cause: 'no import' }));
+  const status = (dir) => JSON.parse(cli.env({ PATH: join(home, 'none'), CEDARLOOM_STATE_DIR: dir })('doctor', '--json').stdout).checks.find((x) => x.id === 'guard').status;
+  assert.equal(status(own), 'fail');
+  assert.equal(status('own'), 'pass');
+});
+
 test('cli: doctor marks workers.antigravityToken experimental when set and omits the check when unset', () => {
   const check = (config) => {
     const { home, cli } = setup(config);
@@ -644,6 +654,11 @@ test('cli: doctor runs each Claude Code hook with planted input on a temporary s
   // The monitor hook records the session and the ask hook its window file, each only in the temporary folder.
   assert.ok(!existsSync(join(home, 'state', 'cedarloom', 'sessions.jsonl')));
   assert.ok(!existsSync(join(home, 'claude', 'plugins', 'data')));
+  // A CEDARLOOM_STATE_DIR in the doctor's environment does not take the hooks out of the temporary folder.
+  const named = join(home, 'named');
+  const out = cli.env({ PATH: bin, CODEX_HOME: join(home, 'codex'), CEDARLOOM_STATE_DIR: named })('doctor', '--json');
+  assert.equal(JSON.parse(out.stdout).checks.find((c) => c.id === 'hooks:claude-code').status, 'pass');
+  assert.ok(!existsSync(join(named, 'sessions.jsonl')));
 
   // A copy of the plugin whose working rules hook exits 1 and whose guard lets every call through.
   const copy = join(home, 'copy');
@@ -1007,11 +1022,16 @@ test('cli: merge command merges in order and stops: the watcher\'s own code last
   assert.deepEqual(await run('2', { 'o/r#3': () => ({ unknown: true, why: null }) }), { done: false, merges: [] });
 });
 
-test('cli: the core folder a merge restarts the watcher for is owner-only, and so are the providers that decide trust', () => {
-  const policy = { merge: { ownerOnlyPaths: OWNER_ONLY, ownerOnlyNames: OWNER_ONLY_NAMES } };
-  const files = ['plugins/cedarloom/core/x.mts', 'plugins/cedarloom/providers/call.mts'];
-  assert.ok(files.every((file) => WATCHER_CODE.some((folder) => file.startsWith(folder))));
-  assert.deepEqual(ownerOnly(policy, files, []), files);
+test("cli: the watcher's own code that decides merges, trust and the guard is owner-only by this repository's cedarloom.json, and its helpers are on none of the lists", () => {
+  const { ownerPaths } = JSON.parse(readFileSync(new URL('../../cedarloom.json', import.meta.url), 'utf8'));
+  const policy = { merge: { ownerOnlyPaths: [...OWNER_ONLY, ...Object.values(ownerPaths).flatMap((kind) => kind.block)], ownerOnlyNames: OWNER_ONLY_NAMES } };
+  const watcher = ['plugins/cedarloom/core/config.mts', 'plugins/cedarloom/providers/call.mts'];
+  assert.ok(watcher.every((file) => WATCHER_CODE.some((folder) => file.startsWith(folder))));
+  const plugin = (files) => files.map((f) => `plugins/cedarloom/${f}`);
+  const owners = [...watcher, ...plugin(['core/extension-catalog.json', 'extensions/ext.mts', 'skills/workflow/scripts/threads.mts', 'skills/workflow/scripts/text.mts', 'core/policy.mts', 'hooks/guard/guard.mts', 'hooks/claude-code.json', '.claude-plugin/plugin.json', 'watcher/merge-before.mts', 'shared/issue-text.mts', 'shared/prose.mts', 'watcher/merge-checks.mts', 'core/merge.mts', 'watcher/ready.mts', 'core/precheck.mts', 'core/thread.mts', 'core/git.mts', 'core/grade.mts', 'core/hook-config.mts', 'hooks/guard/action-log.mts', 'shared/ranks.mts', 'watcher/log-tail.mts', 'providers/model/contract.mts', 'providers/tracker/contract.mts', 'providers/tracker/github/repository.mts', 'providers/tracker/github/app.mts', 'providers/tracker/gitlab/repository.mts', 'providers/tracker/gitea/repository.mts', 'providers/tracker/azure/repository.mts', 'providers/session/plain.mts', 'providers/session/worker-files.mts']), 'cli/src/atomic.mts'];
+  const others = plugin(['shared/order.mts', 'shared/metrics.mts', 'shared/log.mts', 'shared/model-pick.mts', 'shared/account-usage.mts', 'providers/agent/claude.mts', 'providers/accounts/cswap.mts', 'providers/tracker/issue.mts', 'providers/tracker/github/issues.mts', 'providers/sandbox/srt.mts', 'providers/notify/ntfy.mts', 'providers/batch/colab.mts', 'providers/model/openrouter.mts', 'providers/tracker/repository-events.mts']);
+  for (const file of [...owners, ...others]) assert.ok(existsSync(new URL(`../../${file}`, import.meta.url)), file);
+  assert.deepEqual(ownerOnly(policy, [...others, ...owners], []), owners);
 });
 
 test('cli: merge refuses without a terminal before any read of GitHub', () => {
@@ -1612,6 +1632,166 @@ test('cli: update keeps the watcher on a refused config, and names the refused k
   assert.ok(updated.stderr.includes('cedarloom.json: needsHuman: takes only "never"'), updated.stderr);
   assert.equal(pid(), before);
   assert.doesNotThrow(() => process.kill(before, 0), 'the old supervisor still runs');
+});
+
+// A built plugin install at folder, as its files.json lists it: a loader of an empty config and a watcher script of the given
+// source. Without whole, the watcher script is missing, as in a broken install.
+function builtPlugin(folder, watcher, whole = true) {
+  for (const part of ['core', 'watcher']) mkdirSync(join(folder, part), { recursive: true });
+  writeFileSync(join(folder, 'core', 'config.mts'), "console.log('{}');\n");
+  writeFileSync(join(folder, 'files.json'), JSON.stringify(['core/config.mts', 'watcher/cedarloom.mts']));
+  if (whole) writeFileSync(join(folder, 'watcher', 'cedarloom.mts'), watcher);
+  else rmSync(join(folder, 'watcher', 'cedarloom.mts'), { force: true });
+}
+const IDLE_WATCHER = "console.log(JSON.stringify(process.argv[2] === 'list' ? [] : { running: false }));\n";
+
+test('cli: update restores a plugin file its own version lacks on each host, leaves a whole install alone, and names a host a failed reinstall leaves unguarded', () => {
+  const { home, file, cli } = setup('{}\n');
+  const bin = join(home, 'bin');
+  mkdirSync(bin);
+  const calls = join(home, 'calls');
+  const [claude, agy, codex] = [join(home, 'claude-plugin'), join(home, 'agy-plugin'), join(home, 'codex')];
+  const cached = join(codex, 'plugins', 'cache', 'cedarloom', 'cedarloom', VERSION);
+  const list = join(home, 'claude', 'plugins', 'installed_plugins.json');
+  const installed = JSON.stringify({ version: 2, plugins: { 'cedarloom@cedarloom': [{ scope: 'user', installPath: claude, version: VERSION }] } });
+  // What each host's install command brings back.
+  const script = join(home, 'watcher.mts');
+  writeFileSync(script, IDLE_WATCHER);
+  writeFileSync(join(bin, 'claude'), `#!/bin/sh
+echo "claude $*" >> '${calls}'
+case "$2" in
+  uninstall) echo '{"version":2,"plugins":{}}' > '${list}';;
+  install) [ -z "$FAKE_FAIL" ] || exit 1; echo '${installed}' > '${list}'; cp '${script}' '${join(claude, 'watcher', 'cedarloom.mts')}';;
+esac
+`, { mode: 0o755 });
+  writeFileSync(join(bin, 'codex'), `#!/bin/sh
+echo "codex $*" >> '${calls}'
+if [ "$*" = "plugin add cedarloom@cedarloom" ]; then cp '${script}' '${join(cached, 'watcher', 'cedarloom.mts')}'; fi
+`, { mode: 0o755 });
+  writeFileSync(join(bin, 'agy'), `#!/bin/sh
+if [ "$2" = list ]; then echo '${JSON.stringify([{ name: 'cedarloom', path: agy, version: VERSION }])}'; exit; fi
+echo "agy $*" >> '${calls}'
+case "$*" in *plugins/antigravity) cp '${script}' '${join(agy, 'watcher', 'cedarloom.mts')}';; esac
+`, { mode: 0o755 });
+  writeFileSync(join(bin, 'npm'), `#!/bin/sh\nif [ "$1" = view ]; then echo '${VERSION}'; fi\n`, { mode: 0o755 });
+  const update = (extra = {}) => {
+    rmSync(calls, { force: true });
+    const out = cli.env({ PATH: `${bin}:/usr/bin:/bin`, CODEX_HOME: codex, ...extra })('update');
+    return { ...out, calls: existsSync(calls) ? readFileSync(calls, 'utf8') : '' };
+  };
+  const waiting = released(home, 'v99.0.0');
+  const install = (claudeWhole, codexWhole, agyWhole) => {
+    writeFileSync(list, installed);
+    for (const [folder, whole] of [[claude, claudeWhole], [cached, codexWhole], [agy, agyWhole]]) builtPlugin(folder, IDLE_WATCHER, whole);
+  };
+
+  // The broken install is the plugin agent's, so its watcher status fails; a newer release that waits for npm does not skip it.
+  install(false, false, false);
+  const repaired = update(waiting);
+  assert.equal(repaired.status, 0, repaired.stderr + repaired.stdout);
+  assert.match(repaired.calls, /claude plugin uninstall cedarloom@cedarloom --scope user --keep-data\nclaude plugin install cedarloom@cedarloom --scope user\n/);
+  assert.match(repaired.calls, /^codex plugin add cedarloom@cedarloom$/m);
+  assert.match(repaired.calls, /^agy plugin install .*\/plugins\/antigravity$/m);
+  for (const folder of [claude, cached, agy]) assert.ok(existsSync(join(folder, 'watcher', 'cedarloom.mts')), folder);
+
+  // Whole installs: nothing while the release waits, and no reinstall on Claude Code without that wait.
+  assert.equal(update(waiting).calls, '');
+  const plain = update();
+  assert.equal(plain.status, 0, plain.stderr);
+  assert.match(plain.calls, /^claude plugin update cedarloom@cedarloom --scope user$/m);
+  assert.ok(!plain.calls.includes('uninstall'), plain.calls);
+
+  writeFileSync(file, '{}\n');
+  install(false, true, true);
+  const failed = update({ FAKE_FAIL: '1' });
+  assert.equal(failed.status, 1);
+  assert.match(failed.stderr, /Claude Code now has no cedarloom plugin, so its sessions run unguarded$/m);
+  assert.match(failed.stderr, /^To go on: claude plugin install cedarloom@cedarloom --scope user /m);
+});
+
+// A watcher script that runs until \`end\`, then on in its poll until the file released exists, and which then reports the end of
+// reason. It logs each command to calls.
+const pollingWatcher = (calls, released, reason) => `import { appendFileSync, existsSync, readFileSync } from 'node:fs';
+const command = process.argv[2];
+appendFileSync(${JSON.stringify(calls)}, command + '\\n');
+const running = !readFileSync(${JSON.stringify(calls)}, 'utf8').includes('end') || !existsSync(${JSON.stringify(released)});
+const out = { list: [], end: { watcher: 'ending' }, start: { pid: 1, log: 'log' }, status: { running, ...(running ? {} : { ended: 'x ERROR ended: planned (${reason}) after 1 s' }) } };
+console.log(JSON.stringify(out[command] ?? {}));
+if (command === 'end') process.exitCode = 1;
+`;
+
+test('cli: update waits for a watcher in a long poll and starts it again, also when the command is killed meanwhile, and not after cedarloom stop', async (t) => {
+  const { home, env, file, cli } = setup('{}\n');
+  const bin = join(home, 'bin');
+  mkdirSync(bin);
+  const [calls, pollEnded, plugin] = [join(home, 'calls'), join(home, 'poll-ended'), join(home, 'installed')];
+  const installed = { version: 2, plugins: { 'cedarloom@cedarloom': [{ scope: 'user', installPath: plugin, version: VERSION }] } };
+  writeFileSync(join(home, 'claude', 'plugins', 'installed_plugins.json'), JSON.stringify(installed));
+  writeFileSync(join(bin, 'claude'), '#!/bin/sh\n', { mode: 0o755 });
+  writeFileSync(join(bin, 'npm'), `#!/bin/sh\nif [ "$1" = view ]; then echo '${VERSION}'; fi\n`, { mode: 0o755 });
+  const log = () => (existsSync(calls) ? readFileSync(calls, 'utf8').split('\n') : []);
+  const reset = (reason) => {
+    rmSync(calls, { force: true });
+    rmSync(pollEnded, { force: true });
+    builtPlugin(plugin, pollingWatcher(calls, pollEnded, reason));
+  };
+  const path = { PATH: `${bin}:/usr/bin:/bin` };
+
+  reset('update');
+  const child = spawn(process.execPath, [CLI, 'update'], { env: { ...env, ...path }, stdio: ['ignore', 'pipe', 'pipe'] });
+  t.after(() => { writeFileSync(pollEnded, ''); child.kill(); });
+  let printed = '';
+  child.stdout.on('data', (d) => { printed += d; });
+  child.stderr.on('data', (d) => { printed += d; });
+  const until = async (holds, what) => {
+    for (const end = Date.now() + 30_000; !holds(); await new Promise((r) => setTimeout(r, 100))) assert.ok(Date.now() < end, `${what}: ${printed}`);
+  };
+  await until(() => printed.includes('waiting for the watcher to end the poll it runs'), 'no waiting line');
+  assert.ok(!log().includes('start'));
+  // As the app ends the command at its time limit.
+  child.kill('SIGTERM');
+  await new Promise((r) => child.on('exit', r));
+  writeFileSync(pollEnded, '');
+  await until(() => log().includes('start'), 'not started again');
+
+  reset('stop');
+  writeFileSync(pollEnded, '');
+  const stopped = cli.env(path)('update');
+  assert.equal(stopped.status, 0, stopped.stderr);
+  assert.ok(log().includes('end') && !log().includes('start'), log().join());
+
+  // Antigravity's install replaces the watcher's folder, so it ends first: a failed install starts it again.
+  writeFileSync(file, '{"pluginAgent":"antigravity","agents":["antigravity"]}\n');
+  writeFileSync(join(home, 'claude', 'plugins', 'installed_plugins.json'), '{"version":2,"plugins":{}}');
+  writeFileSync(join(bin, 'agy'), `#!/bin/sh
+if [ "$2" = list ]; then echo '${JSON.stringify([{ name: 'cedarloom', path: plugin, version: VERSION }])}'; else exit 1; fi
+`, { mode: 0o755 });
+  reset('update');
+  writeFileSync(pollEnded, '');
+  const broke = cli.env(path)('update');
+  assert.equal(broke.status, 1);
+  assert.match(broke.stderr, /cedarloom update stopped updating the plugin in Antigravity/);
+  assert.ok(log().indexOf('start') > log().indexOf('end') && log().includes('end'), log().join());
+});
+
+test('cli: a watcher an update ended and did not start again shows in status and as a todo step, until it is started', (t) => {
+  const { home, env, cli } = setup('{}\n');
+  stopAfter(t, home);
+  const { bin } = updatingClaude(home, join(PLUGINS, 'cedarloom'));
+  const path = { PATH: `${bin}:/usr/bin:/bin` };
+  const run = cli.env(path);
+  const step = () => JSON.parse(run('todo', '--json').stdout).steps.find((s) => s.kind === 'watcher');
+  assert.equal(run('start').status, 0);
+  const log = join(home, 'state', 'cedarloom', 'watcher', 'watcher.log');
+  const pause = new Int32Array(new SharedArrayBuffer(4));
+  for (const end = Date.now() + 30_000; Date.now() < end && !(existsSync(log) && readFileSync(log, 'utf8').includes(' started\n'));) Atomics.wait(pause, 0, 0, 100);
+  const ended = spawnSync(process.execPath, [join(PLUGINS, 'cedarloom', 'watcher', 'cedarloom.mts'), 'end'], { env: { ...env, ...path, CEDARLOOM_END_REASON: 'update' }, encoding: 'utf8' });
+  assert.equal(ended.status, 0, ended.stderr);
+  assert.match(run('status').stdout, /^an update ended the watcher and did not start it again: cedarloom start$/m);
+  assert.equal(step().reason, 'the watcher is not running: an update ended it and did not start it again');
+  assert.equal(run('start').status, 0);
+  assert.ok(!run('status').stdout.includes('an update ended the watcher'));
+  assert.equal(step(), undefined);
 });
 
 test('cli: each command runs the install of the user config\'s pluginAgent, and update runs that agent\'s update commands', () => {

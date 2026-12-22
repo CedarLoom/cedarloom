@@ -428,7 +428,9 @@ async function appFixture(t) {
   const id = randomUUID(), dir = join(s.root, id), worktree = join(dir, 'worktree');
   if (!MAC) t.after(() => rmSync(srtTempOf(id), { recursive: true, force: true }));
   for (const folder of [worktree, join(dir, 'signing'), join(s.root, 'tools')]) mkdirSync(folder, { recursive: true });
+  execFileSync('git', ['init', '-q', worktree]);
   writeFileSync(join(dir, 'signing', 'key'), 'key\n', { mode: 0o400 });
+  writeFileSync(join(dir, 'settings.json'), '{}\n');
   const gh = join(s.root, 'tools', 'gh');
   // gh reads GH_ENTERPRISE_TOKEN for a host other than github.com and *.ghe.com, as the fake API's is.
   writeFileSync(gh, '#!/bin/sh\nprintf \'%s\\n\' "$GH_ENTERPRISE_TOKEN"\n', { mode: 0o755 });
@@ -800,7 +802,7 @@ test('sandbox: srt wraps the CLI as Node.js running the pinned srt with the job\
   const [mode, settings] = settingsFile(join(dir, 'srt.json'));
   assert.equal(mode, 0o600);
   const secrets = ['.ssh', '.config/gh', '.config/glab-cli', '.config/tea', '.config/gt', '.config/gitea', '.config/gitea-cli', '.config/forgejo-cli', '.local/share/forgejo-cli', '.azure', '.codex', '.claude', '.gnupg', '.aws', '.kube', '.docker', '.colima', '.lima', '.rd', '.local/share/containers', '.config/containers', ...(MAC ? ['Library/Keychains', 'Library/Application Support/glab-cli', 'Library/Application Support/tea', 'Library/Application Support/gt', 'Library/Application Support/gitea', 'Library/Application Support/gitea-cli', 'Library/Application Support/forgejo-cli', 'Library/Application Support/Cyborus.forgejo-cli', '.orbstack'] : ['.local/share/keyrings', '.password-store'])];
-  const own = [join(dir, 'signing', 'key'), worktree, home, tmp, join(dir, 'bin'), join(dir, 'job.json'), join(dir, 'settings.json')];
+  const own = [join(dir, 'signing', 'key'), worktree, home, tmp, join(dir, 'bin'), join(dir, 'job.json'), join(dir, 'settings.json'), join(dir, 'env.sh')];
   const beside = [PLUGIN, other, config, rules, local, join(root, 'tools'), dirname(realpathSync(process.execPath))];
   // A full Xcode, as on GitHub's macOS runners, lies outside the system roots and opens its Contents folder; the command line tools do not.
   const selected = MAC ? realpathSync(execFileSync('/usr/bin/xcode-select', ['-p'], { env: {}, encoding: 'utf8' }).trim()) : '';
@@ -1599,6 +1601,22 @@ mkdir -p .cedarloom && printf '{"pr":null,"summary":"ran","followUps":[]}\\n' > 
   assert.match(vars, /^PATH=\/cedarloom-tools\/claude-2\.1\.345-x64:\/cedarloom-tools\/gh-2\.107\.0-x64\/bin:\/cedarloom-tools\/node-24\.24\.0-x64\/bin:/m);
   assert.match(vars, new RegExp(`^CEDARLOOM_SANDBOX=${engine}$`, 'm'));
   assert.deepEqual(JSON.parse(readFileSync(join(dir, 'container.json'), 'utf8')), { id: 'container-id', user: 'dev', folder: worktree, arch: 'x64' });
+  // The worker settings pin the environment in the container, not the host's.
+  assert.match(JSON.parse(readFileSync(join(dir, 'settings.json'), 'utf8')).env.PATH, /^\/cedarloom-tools\/claude-2\.1\.345-x64:/);
+
+  // A project's value over a token or git config the run sets is refused at the start, not once the job runs.
+  for (const name of ['GH_TOKEN', 'GIT_CONFIG_VALUE_0']) {
+    git('checkout', '-qb', name, 'main');
+    mkdirSync(join(clone, '.claude'), { recursive: true });
+    writeFileSync(join(clone, '.claude', 'settings.json'), JSON.stringify({ env: { [name]: 'project' } }));
+    git('add', '-f', '.claude/settings.json');
+    git('commit', '-qm', name);
+    git('push', '-q', 'origin', name);
+    git('checkout', '-q', 'main');
+    const refused = start(name);
+    assert.equal(refused.status, 3, `${name}: ${refused.stdout}${refused.stderr}`);
+    assert.match(refused.stderr, new RegExp(`^refused start: \\.claude/settings\\.json sets ${name},`), name);
+  }
 }
 
 test('sandbox: a container sandbox worker with a GitHub App token runs the job\'s gh first on its PATH, which execs the container\'s gh on the token file of a read-only mount', (t) => {
@@ -1608,8 +1626,10 @@ test('sandbox: a container sandbox worker with a GitHub App token runs the job\'
   fakeEngine(bin, log, 'podman');
   const dir = join(root, 'job'), worktree = join(root, 'worktree');
   for (const folder of [join(dir, 'signing'), join(worktree, '.cedarloom')]) mkdirSync(folder, { recursive: true });
+  execFileSync('git', ['init', '-q', worktree]);
   writeFileSync(join(dir, 'signing', 'key'), 'key\n', { mode: 0o400 });
   writeFileSync(join(dir, 'settings.json'), '{}\n');
+  writeFileSync(join(dir, 'env.sh'), '');
   writeFileSync(join(worktree, '.cedarloom', 'brief.md'), 'do it');
   // The container the first run started, which the run reuses.
   writeFileSync(join(dir, 'container.json'), JSON.stringify({ id: 'container-id', user: 'dev', folder: worktree, arch: 'x64' }));
@@ -1633,6 +1653,7 @@ test('step output read container: a worker\'s container binds the folders of ear
   for (const folder of [join(dir, 'signing'), join(worktree, '.cedarloom'), outputs]) mkdirSync(folder, { recursive: true });
   writeFileSync(join(dir, 'signing', 'key'), 'key\n', { mode: 0o400 });
   writeFileSync(join(dir, 'settings.json'), '{}\n');
+  writeFileSync(join(dir, 'env.sh'), '');
   writeFileSync(join(worktree, '.cedarloom', 'brief.md'), 'do it');
   writeFileSync(join(dir, 'container.json'), JSON.stringify({ id: 'container-id', user: 'dev', folder: worktree, arch: 'x64' }));
   for (const [name, box] of [['podman', podman], ['docker', docker]]) {
@@ -1781,4 +1802,8 @@ mkdir -p .cedarloom && printf '{"pr":null,"summary":"ran","followUps":[]}\\n' > 
   assert.ok(override.mounts.includes(`type=bind,source=${plugin},target=${join(dir, 'home')}/.gemini/config/plugins/cedarloom,readonly`), JSON.stringify(override.mounts));
   // Its mount point in the home is the host user's, made before the container: an engine would make it as root.
   assert.ok(lstatSync(join(dir, 'home', '.gemini', 'config', 'plugins', 'cedarloom')).isDirectory());
+});
+
+test("sandbox: a job's run gets the variables that name the state folder, so its hooks find the watcher's", () => {
+  assert.deepEqual(['XDG_STATE_HOME', 'CEDARLOOM_STATE_DIR'].map(runEnv), [true, true]);
 });

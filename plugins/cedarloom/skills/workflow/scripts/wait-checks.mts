@@ -9,9 +9,10 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { resolveProviders } from '../../../core/config.mts';
-import { hosted, hostProgram, REPO_NAME, runner } from '../../../core/registry.mts';
+import { REPO_NAME } from '../../../core/names.mts';
+import { hosted, hostProgram, runner } from '../../../core/registry.mts';
 import type { Check, RepositoryProvider } from '../../../providers/tracker/contract.mts';
-import { escaped } from '../../../core/policy.mts';
+import { escaped } from '../../../core/child.mts';
 import { help } from '../../../core/help.mts';
 
 const USAGE = 'usage: node wait-checks.mts <pr> [-R <owner/repo>]';

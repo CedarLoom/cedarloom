@@ -13,8 +13,8 @@ import { writeFileAtomic } from './atomic.mts';
 import { changeOf, type ConfigChange, record } from './actions.mts';
 import { run, runLine } from './process.mts';
 import { AGENTS, type Command, type Doc, edit, isObject, keyOf, parse, REPO, same, Usage, USAGE } from './command.mts';
-import { agentIn, agentLine, allowMismatch, agySkillsInstall, below, claudeExtraMarketplaceFile, claudeHasKnownMarketplace, claudeLoadErrors, claudeMarketplaceLocation, claudeUserMarketplaceRef, configIn, configsOf, host, hostEach, installedList, installOf, type Labels, labelsFor, labelsOf, loaderPath, MARKETPLACE, onPath, PACKAGE, PLUGIN, PLUGIN_AGENTS, pluginAgent, type PluginAgent, pluginFolder, pluginInstall, readSkillsPin, REPO_SOURCE, repoConfigOf, type Resolved, resolved, resolving, type SkillsPin, stateFolder, userFile, VERSION, versionOf, watcher, watcherAsync, pluginScript, configuredHosts } from './plugin.mts';
-import { allGreen, cedarloomFile, cedarloomFiles, GOOD, labelled, type Listed, mergeSteps, type Note, openSteps, ownerRepositories, type PrCheck, printable, PUSH, readPolledPulls, releasedTag, todo, warn, watched, watchedRepos, watcherNotes } from './todo.mts';
+import { agentIn, agentLine, allowMismatch, agySkillsInstall, below, claudeExtraMarketplaceFile, claudeHasKnownMarketplace, claudeLoadErrors, claudeMarketplaceLocation, claudeUserMarketplaceRef, configIn, configsOf, host, hostEach, installedList, installOf, type Labels, labelsFor, labelsOf, loaderPath, MARKETPLACE, missingFile, onPath, PACKAGE, PLUGIN, PLUGIN_AGENTS, pluginAgent, type PluginAgent, pluginFolder, pluginInstall, readSkillsPin, REPO_SOURCE, repoConfigOf, type Resolved, resolved, resolving, type SkillsPin, stateFolder, userFile, VERSION, versionOf, watcher, watcherAsync, pluginScript, configuredHosts } from './plugin.mts';
+import { allGreen, cedarloomFile, cedarloomFiles, endedByUpdate, GOOD, labelled, type Listed, mergeSteps, type Note, openSteps, ownerRepositories, type PrCheck, printable, PUSH, readPolledPulls, releasedTag, todo, warn, watched, watchedRepos, watcherNotes } from './todo.mts';
 import { agySkillsInstalled, codexSkillsInstalled, compare, copilotSkillsInstalled, doctor, extensionFindings, gib, LIMITS, readJson, real } from './doctor.mts';
 function claudeSkillsInstalled(pin: SkillsPin): boolean {
   const records = (readJson(installedList()) as { plugins?: Record<string, unknown[]> } | undefined)?.plugins ?? {};
@@ -506,6 +506,7 @@ async function status(json: boolean) {
   }
   try { if (!storedLine()) await liveCounts(true); } catch (e) { warn(`count line: ${(e as Error).message}`); }
   console.log(s['running'] ? `watcher: running, process ${String(s['pid'])}` : 'watcher: not running');
+  if (endedByUpdate(s)) console.log('an update ended the watcher and did not start it again: cedarloom start');
   // Absent before a first start; null after a SIGKILL or a power loss.
   if ('ended' in s) console.log(`last end: ${String(s['ended'] ?? 'not logged')}`);
   console.log(`last poll ended: ${shown(s['polled'])}`);
@@ -762,11 +763,13 @@ async function latestReleaseVersion(): Promise<string | null> {
 }
 
 // Where an update is, and the command that gets the user further should it stop there.
-type Step = { at?: string; next?: string };
+type Step = { at?: string; next?: string; ended?: boolean };
 // A failure names the step it stopped at and that command, never cedarloom update alone, which just failed.
 async function update() {
   const step: Step = {};
   try { await updateSteps(step); } catch (e) {
+    // A watcher this update ended runs again, whatever stopped the update.
+    if (step.ended) await restart();
     if (!step.at) throw e;
     throw new Error(`cedarloom update stopped ${step.at}: ${(e as Error).message}\nTo go on: ${step.next}`);
   }
@@ -776,8 +779,15 @@ async function update() {
 // generated release tag `plugin-v<version>`, then restarts a running watcher from the new folder. A release still waiting on npm is never installed
 // anywhere. Its workers keep running: each runs outside the watcher, and the new watcher picks them up from jobs.json. Where the
 // plugin agent replaces the folder in place, the watcher ends before the install. The command moves first: the new one runs
-// the rest.
+// the rest. At its own version too it repairs an install that lacks a file.
 async function updateSteps(step: Step) {
+  // The process restart() starts: it only ends the watcher and starts it.
+  if (process.env[RESTART] !== undefined) {
+    delete process.env[RESTART];
+    Object.assign(step, { at: 'restarting the watcher', next: 'cedarloom status, then cedarloom start' });
+    if (endAfterPoll()) start(false);
+    return;
+  }
   // The version a command that installed this one hands on: this run then moves only the plugins, to that version.
   const handedOn = process.env[HANDED_ON];
   // The hosts a setup hands on with its version, those its plan named: that run moves those alone.
@@ -819,7 +829,8 @@ async function updateSteps(step: Step) {
   const latest = await latestReleaseVersion();
   const newerWaiting = latest !== null && below(versionOf(version)!, versionOf(latest)!);
   const allAtNpm = VERSION === version && hosts.every((h) => installOf(h)?.version === version);
-  if (newerWaiting && allAtNpm && handedOn === undefined && !existsSync(unfinished)) {
+  const whole = () => hosts.every((h) => missingFile(installOf(h)?.folder ?? '') === undefined);
+  if (newerWaiting && allAtNpm && handedOn === undefined && !existsSync(unfinished) && whole()) {
     // The command stays at npm's version: the app follows the command's version.
     updateApp(npm!, npmGlobalFolder(npm!), VERSION);
     console.log(`v${latest} waits for npm (${PACKAGE} on npm is ${version}); the plugins and the command stay at ${version}`);
@@ -836,14 +847,22 @@ async function updateSteps(step: Step) {
   Object.assign(step, { at: 'reading the watcher', next: 'cedarloom doctor' });
   // A handed-on run leaves the watcher to the command that started it.
   const watched = handedOn === undefined && installOf(active) !== undefined;
-  const running = watched && watcher('status')['running'] === true;
-  const kept = watched ? inProgress(watcher<Job[]>('list')) : [];
+  const isRunning = () => watcher('status')['running'] === true;
+  // A broken install may not answer: the plugins come first then, and the watcher is read again after them.
+  let running: boolean | undefined = watched ? undefined : false;
+  let kept: Job[] = [];
+  if (watched) try {
+    running = isRunning();
+    kept = inProgress(watcher<Job[]>('list'));
+  } catch (e) { console.error(`warning: the watcher is not read before the update: ${(e as Error).message}`); }
   // Without usage or session provider: the installed plugin, still the version before the update, need not list the fields this
   // command reads.
   if (kept.length) console.log(`kept running:\n${kept.map((j) => { const [what, , status, job] = task(j); return [what, status, job].join('\t'); }).join('\n')}`);
-  const endFirst = running && PLUGIN_AGENTS[active].inPlace === true;
   Object.assign(step, { at: 'ending the watcher', next: 'cedarloom stop, then cedarloom update' });
-  if (endFirst && !ended('plugin not updated: the watcher ends after the poll it runs; its workers keep running. Run cedarloom update again once cedarloom status says not running, then cedarloom start.')) return;
+  if (running && PLUGIN_AGENTS[active].inPlace === true) {
+    if (endAfterPoll()) step.ended = true;
+    else running = false;
+  }
   let claudeDriftedFile: string | undefined;
   mkdirSync(stateFolder(), { recursive: true });
   writeFileSync(unfinished, `${version}\n`);
@@ -905,14 +924,26 @@ async function updateSteps(step: Step) {
         // #stable, serves skills releases outside the plugin's range, and Claude Code then refuses to load the plugin.
         const skillsRef = `v${targetPin.version}`;
         const skillsExtraFile = refreshMarket(targetPin.marketplace, targetPin.repo, skillsRef, true);
+        // `plugin update` leaves an install at its own version as it is, so one that lacks a file is installed again. Its data
+        // folder, which holds the away state, stays.
+        const own = installOf('claude');
+        const lacks = own?.version === version ? missingFile(own.folder) : undefined;
+        if (lacks) console.log(`${PLUGIN} ${version} in ${PLUGIN_AGENTS.claude.name} lacks ${lacks}: installing it again`);
         // A host the config names without an install takes one; its dependency, the skills bundle, comes with it.
         const cmds: { args: string[]; optional?: true }[] = [
-          { args: ['plugin', installOf('claude') === undefined ? 'install' : 'update', `${PLUGIN}@${MARKETPLACE}`, '--scope', 'user'] },
+          ...(lacks ? [{ args: ['plugin', 'uninstall', `${PLUGIN}@${MARKETPLACE}`, '--scope', 'user', '--keep-data'] }] : []),
+          { args: ['plugin', lacks || own === undefined ? 'install' : 'update', `${PLUGIN}@${MARKETPLACE}`, '--scope', 'user'] },
           { args: ['plugin', 'update', `${targetPin.bundle}@${targetPin.marketplace}`, '--scope', 'user'], optional: true },
         ];
         for (const { args, optional } of cmds) {
           const out = agentRun(args, claudeOpts);
           if (out.status !== 0 && !optional) throw new Error(`claude ${args.join(' ')} failed`);
+        }
+        const repaired = lacks ? installOf('claude') : undefined;
+        const left = repaired && missingFile(repaired.folder);
+        if (repaired && left) {
+          step.next = `delete ${repaired.folder}, then cedarloom update`;
+          throw new Error(`the plugin still lacks ${left} after its reinstall`);
         }
         const installedClaude = installOf('claude')?.version;
         if (extraFile && installedClaude && installedClaude !== version) {
@@ -953,7 +984,10 @@ async function updateSteps(step: Step) {
     }
     } catch (e) {
       // A host that had no install stops no other: the command and the installed hosts still move, and todo names it.
-      if (installed.includes(host)) throw e;
+      if (installed.includes(host)) {
+        if (installOf(host)) throw e;
+        throw new Error(`${(e as Error).message}; ${PLUGIN_AGENTS[host].name} now has no ${PLUGIN} plugin, so its sessions run unguarded`);
+      }
       console.error(`warning: the plugin was not installed in ${PLUGIN_AGENTS[host].name}: ${(e as Error).message}; to install it: ${PLUGIN_AGENTS[host].install}`);
       process.exitCode = 1;
     }
@@ -979,6 +1013,8 @@ async function updateSteps(step: Step) {
       : `v${latest} still waits for npm; installed ${version} everywhere. Run cedarloom update again once npm has ${latest}.`);
   }
   if (installOf(active) === undefined) return;
+  Object.assign(step, { at: 'reading the watcher', next: 'cedarloom doctor' });
+  running ??= isRunning();
   // The new version's loader reads the config before the old watcher ends: a config it refuses would keep the new watcher from
   // starting. Its refusal, which names each key, comes last.
   Object.assign(step, { at: 'reading the user config', next: 'cedarloom config show' });
@@ -989,9 +1025,13 @@ async function updateSteps(step: Step) {
     console.error(`${before}the new version refuses the user config: ${refused}\nFix ${userFile()}${after}.`);
   };
   const updated = `updated to ${version}, but `;
-  if (check.status !== 0) return report(running ? `${endFirst ? 'watcher not restarted' : 'watcher kept running on the version before'}: ` : updated, running ? `, then run cedarloom ${endFirst ? 'start' : 'update again'}` : '');
+  if (check.status !== 0) {
+    // A watcher ended before the install cannot start on a refused config.
+    if (step.ended) return report('watcher not restarted: ', ', then run cedarloom start');
+    return report(running ? 'watcher kept running on the version before: ' : updated, running ? ', then run cedarloom update again' : '');
+  }
   Object.assign(step, { at: 'restarting the watcher', next: 'cedarloom status, then cedarloom start' });
-  if (running && (endFirst || ended('watcher not restarted: it ends after the poll it runs; its workers keep running. Run cedarloom start once cedarloom status says not running.'))) start(false);
+  if (running) await restart();
   // A refused section stops its repositories only, not the watcher.
   if (refused) report(updated, '');
 }
@@ -1006,24 +1046,47 @@ async function sectionRefusals(): Promise<string[]> {
   const configs = await configsOf(new Map(repos.map((r) => [r, null])));
   return [...configs].flatMap(([repo, cfg]) => (cfg instanceof Error ? [cfg.message.slice(repo.length + 2)] : []));
 }
-// Ends the watcher for an update; false with the message, exit status 1, while it still runs its poll.
-function ended(message: string) {
+// Ends the watcher for an update and waits, however long, for the poll it runs; false where `cedarloom stop` ended it, meanwhile or
+// since the update read it running.
+function endAfterPoll(): boolean {
+  const exitCode = process.exitCode;
   const prev = process.env['CEDARLOOM_END_REASON'];
   process.env['CEDARLOOM_END_REASON'] = 'update';
+  let ending: boolean;
   try {
-    if (watcher<{ watcher: string }>('end').watcher !== 'ending') return true;
+    ending = watcher<{ watcher: string }>('end').watcher === 'ending';
   } finally {
     if (prev === undefined) delete process.env['CEDARLOOM_END_REASON'];
     else process.env['CEDARLOOM_END_REASON'] = prev;
   }
-  process.exitCode = 1;
-  console.error(message);
-  return false;
+  // `end` exits 1 while the poll runs, which is no failure of this wait.
+  process.exitCode = exitCode;
+  if (ending) console.log('waiting for the watcher to end the poll it runs; the update starts it again after that. Its workers keep running; cedarloom stop keeps it stopped.');
+  const pause = new Int32Array(new SharedArrayBuffer(4));
+  let status = watcher('status');
+  while (ending && status['running'] === true) {
+    Atomics.wait(pause, 0, 0, 2000);
+    status = watcher('status');
+  }
+  return !/\bended: planned \(stop\)/.test(String(status['ended']));
+}
+// Restarts the watcher from a process group of its own, so it starts again though this command is interrupted or its caller ends
+// it, as the app does after 5 minutes. Its failure, which it prints, is this command's exit status.
+function restart() {
+  const env: NodeJS.ProcessEnv = { ...process.env, [RESTART]: '1' };
+  // Orca ends every process that carries its session's tag when it closes that session.
+  delete env['ORCA_PROVIDER_TREE'];
+  const child = spawn(process.execPath, [realpathSync(process.argv[1] ?? ''), 'update'], { detached: true, stdio: ['ignore', 'inherit', 'inherit'], env, windowsHide: true });
+  return new Promise<void>((done, failed) => {
+    child.on('error', failed);
+    child.on('exit', (code) => { if (code !== 0) process.exitCode = code ?? 1; done(); });
+  });
 }
 const NPM_LIMITS = { timeout: 300_000, killSignal: 'SIGKILL' } as const;
 const HANDED_ON = 'CEDARLOOM_UPDATE_HANDED_ON';
 const HANDED_HOSTS = 'CEDARLOOM_UPDATE_HOSTS';
 const INSTALLED = 'CEDARLOOM_UPDATE_INSTALLED';
+const RESTART = 'CEDARLOOM_UPDATE_RESTART';
 // The CedarLoom app's npm package, which update keeps current where it is installed globally.
 const APP = '@cedarloom/app';
 

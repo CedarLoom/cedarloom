@@ -2,10 +2,9 @@
 // with the most remaining quota per hour until reset among the models its risk level lists. A limited candidate is skipped, a level
 // never uses a model only a lower level lists, and a full Fable bucket follows models.fableFallback (wait by default, else a model
 // allowed for that level). Antigravity's model families (Gemini Models, Claude and GPT models) are tracked as separate buckets.
-import type { Risk } from '../core/flow.mts';
-import { RISKS } from '../core/flow.mts';
 import type { Account, Agent, Lines, Window } from '../providers/agent/contract.mts';
 import type { Pick } from '../providers/accounts/contract.mts';
+import { rankOf, RISKS, type Risk } from './ranks.mts';
 import { counted, LOOK_AHEAD_MS, type Candidate, type Usage } from './account-usage.mts';
 
 const WEEK_HOURS = 7 * 24;
@@ -46,7 +45,7 @@ export function bucketKeyOf(usage: Usage, c: Candidate): string {
 
 // Whether candidate appears in a lower risk level than risk and in neither risk nor any higher level.
 export function onlyInLowerLevel(levels: Partial<Record<Risk, Candidate[]>>, risk: Risk, candidate: Candidate): boolean {
-  const idx = RISKS.indexOf(risk);
+  const idx = rankOf(risk, RISKS);
   if (idx <= 0) return false;
   const lower = RISKS.slice(0, idx).flatMap((r) => levels[r] ?? []);
   const atOrAbove = RISKS.slice(idx).flatMap((r) => levels[r] ?? []);

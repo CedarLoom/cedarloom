@@ -23,17 +23,17 @@ import { SKILL_NAME } from './skills.mts';
 import { rank, workerOf, type Agent } from '../providers/agent/contract.mts';
 import type { TriggerSpec } from './triggers.mts';
 import { writeFileAtomic } from '../shared/atomic-write.mts';
+import { rankOf, RECHECKS, RISKS, type Risk } from '../shared/ranks.mts';
 
-export const RECHECKS = ['never', 'blocking', 'always'] as const;
+export { RECHECKS, RISKS, type Risk };
+
 export type Gate = { review: number; fixRounds: number; recheck: (typeof RECHECKS)[number]; spec: boolean; securityReview: boolean };
-export const RISKS = ['routine', 'elevated', 'critical'] as const;
-export type Risk = (typeof RISKS)[number];
 // The highest risk class an issue's body names (`Risk: routine|elevated|critical`, also in Markdown emphasis); defaults to elevated
 // when none is named, so unlabelled issues never drop to routine.
 const ISSUE_RISK = /\bRisk\W{0,6}(routine|elevated|critical)\b/gi;
 export function issueRisk(body: string): Risk {
   const found = [...body.matchAll(ISSUE_RISK)].map((m) => (m[1] ?? '').toLowerCase() as Risk);
-  return found.length ? RISKS[Math.max(...found.map((r) => RISKS.indexOf(r)))]! : 'elevated';
+  return found.length ? RISKS[Math.max(...found.map((r) => rankOf(r, RISKS)))]! : 'elevated';
 }
 // default: the flow template a run follows when no selection rule picks another (core/flow-plan.mts compiles it); select: those
 // rules, the later layer's first (core/flow-select.mts). recheckShare: the most of a pull request's changed lines, lockfiles left out, a
