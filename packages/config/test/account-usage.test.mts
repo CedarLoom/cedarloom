@@ -17,7 +17,7 @@ const read = (...accounts: Account[]): Usage => ({ state: 'on', agents: [claude(
 const NO_BURN: Burn = { b5: null, b7: null };
 const OPUS: Candidate = { agent: 'claude', model: 'opus' };
 // The user config's default lines on every agent, and cswap's as its defaults set them.
-const LINES = { claude: { fiveHour: 90, weekly: 95 }, codex: { fiveHour: 90, weekly: 95 }, antigravity: { fiveHour: 90, weekly: 95 }, opencode: { fiveHour: 90, weekly: 95 } };
+const LINES = { claude: { fiveHour: 90, weekly: 95 }, codex: { fiveHour: 90, weekly: 95 }, antigravity: { fiveHour: 90, weekly: 95 }, opencode: { fiveHour: 90, weekly: 95 }, copilot: { fiveHour: 90, weekly: 95 } };
 const CSWAP = { threshold: 90, weeklyThreshold: 95 };
 // [by, value] of each usage term, for a start on candidate.
 const terms = (usage: Usage, rate = NO_BURN, candidate = OPUS, lines = LINES) => usageTerms(usage, rate, candidate, NOW, lines).terms.map((t) => [t.by, t.value]);
