@@ -3,7 +3,7 @@
 // Usage: node .github/scripts/changes.mjs <event> <base>  prints one `<job>=true|false` line per job of JOBS, for $GITHUB_OUTPUT:
 //   pull_request  each job whose paths the change since <base> reaches
 //   push          the same, for pages.yml's deploy of a site change on main
-//   merge_group   the same for app, devcontainer and site; cli and srt always, since the queue is the full test of what reaches main;
+//   merge_group   the same for plugin, app, devcontainer and site; cli and srt always, since the queue is the full test of what reaches main;
 //                 macos never, since a job GitHub finds no Mac for would drop the entry
 //   schedule      every job but macos, on unchanged code
 import { spawnSync } from 'node:child_process';
@@ -64,6 +64,8 @@ function srtFiles() {
 
 /** The path prefixes of each path-scoped job of ci.yml. */
 const JOBS = {
+  // Scopes plugin-tests on a draft alone: every other run has them.
+  plugin: () => [...AREAS.plugin, ...INSTALL, '.github/scripts/check.mjs', ...SELF],
   app: () => [...AREAS.app, SETUP, '.github/actions/playwright-browser/', ...SELF],
   cli: () => [...AREAS.cli, ...INSTALL, '.github/scripts/check.mjs', ...SELF],
   srt: () => [...srtFiles(), ...TEST_ENV, ...INSTALL, '.github/srt/', '.github/claude-code/', ...SELF],
