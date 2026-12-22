@@ -1,8 +1,10 @@
+import { HOURS } from '@cedarloom/config/grade';
+import { TRIGGER_NAME } from '@cedarloom/shared/run-files';
+import { SCHEDULE_AT } from '@cedarloom/shared/schedule-time';
 import { z } from 'zod';
 import { ConfigScope } from './config.ts';
 
-// Valid declarative flow trigger name: 2 to 64 lowercase letters, digits and hyphens.
-const TriggerName = z.string().regex(/^[a-z][a-z0-9-]{0,62}[a-z0-9]$/);
+const TriggerName = z.string().regex(TRIGGER_NAME);
 
 // An event of the plugin's trigger event catalog, as `flow.triggers.<name>.trigger` names it; `cedarloom triggers events` lists them.
 const TriggerKind = z.string().regex(/^[a-z]+(?:\.[a-z]+(?:-[a-z]+)*)?$/);
@@ -12,14 +14,10 @@ const TriggerLayer = z.enum(['user', 'owner', 'local', 'project']);
 
 const FlowId = z.string().regex(/^(?:builtin\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$/);
 const StepId = z.string().regex(/^[a-z][a-z0-9-]{0,62}[a-z0-9]$/);
-const TriggerAt = z
-  .string()
-  .regex(
-    /^(?:every (?:[1-46]|8|12|24)h|(?:daily|weekdays|(?:2w )?(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)|1st|2nd|3rd|[4-9]th|1\dth|20th|21st|22nd|23rd|2[4-8]th) (?:[01]\d|2[0-3]):[0-5]\d)$/,
-  );
+const TriggerAt = z.string().regex(SCHEDULE_AT);
 // An IANA time zone name for `at` and `activeHours`; `cedarloom config set` checks that the runtime knows it.
 const Timezone = z.string().regex(/^[A-Za-z][A-Za-z0-9_+\-/]{0,63}$/);
-const ActiveHours = z.string().regex(/^([01]\d|2[0-3]):([0-5]\d)-([01]\d|2[0-3]):([0-5]\d)$/);
+const ActiveHours = z.string().regex(HOURS);
 // Printable non-control text without leading or trailing whitespace; `cedarloom config set` enforces full Unicode rules.
 // eslint-disable-next-line no-control-regex
 const FilterEntry = z.string().regex(/^[^\s\x00-\x1f\x7f](?:[^\x00-\x1f\x7f]{0,253}[^\s\x00-\x1f\x7f])?$/);

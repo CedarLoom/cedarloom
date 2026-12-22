@@ -1,5 +1,5 @@
 # Python, to install uv from app/tools/uv-requirements.txt with --require-hashes.
-FROM mirror.gcr.io/library/python:3.15.3-slim-bookworm@sha256:703fe652e2a2e47adbeaad9e7513221004a80f013c7c2e01a5ddccf2854c43cc AS uv
+FROM mirror.gcr.io/library/python:3.15.3-slim-bookworm@sha256:d774b04182cb28e408cc2857045ca7de23fcd4e813e901ea7c7038c0f43c8017 AS uv
 COPY app/tools/uv-requirements.txt /tmp/uv-requirements.txt
 RUN python -m pip install --no-cache-dir --require-hashes --no-deps --prefix /opt/uv -r /tmp/uv-requirements.txt
 

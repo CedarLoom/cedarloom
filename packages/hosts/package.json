@@ -12,6 +12,7 @@
     "./agent/installs": "./src/agent/installs.mts",
     "./agent/opencode": "./src/agent/opencode.mts",
     "./agent/usage": "./src/agent/usage.mts",
+    "./agents": "./src/agents.mts",
     "./claude": "./src/claude.mts",
     "./codex": "./src/codex.mts",
     "./host": "./src/host.mts",
