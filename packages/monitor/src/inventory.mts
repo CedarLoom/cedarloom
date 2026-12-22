@@ -57,7 +57,7 @@ export function inventory(agent: Agent, cwd: string, given: { env?: NodeJS.Proce
   };
 }
 
-const HASH = /^[0-9a-f]{12}$/;
+export const HASH = /^[0-9a-f]{12}$/;
 const folder = (env?: NodeJS.ProcessEnv) => join(stateFolder(env), 'inventories');
 // Keeps the inventory in the state folder of env and returns its hash. One kept already gets the time of now, by which the daily cleanup keeps it.
 export function keep(found: Inventory, env?: NodeJS.ProcessEnv): string {

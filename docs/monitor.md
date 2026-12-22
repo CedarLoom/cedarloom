@@ -80,6 +80,7 @@ The scan writes no file, `report.mts` only `report-ready.json` in the state fold
 - the start of the period, the day of each count and the last use time of each tool, skill and subagent;
 - session ids, from the transcript file names, Codex's session records and Antigravity's conversation folders;
 - model names and token totals, per model and subagent type and attributed per tool, skill and subagent;
+- the hash of a session's [inventory](#inventory);
 - the start and end of a session's foreground calls that watched CI;
 - with `monitor.context` on, token sums, call counts and causes per group, and tool result sizes in characters per tool;
 - an account: the first 12 hex digits of the SHA-256 of the Claude Code account id its transcript's session owner records name, `null` on Codex and Antigravity;
@@ -333,6 +334,7 @@ With `features.guard` on, the [guard](plugins/github.md#guard) appends one line 
 | `usage` | one row per agent, project, session, day, kind and name: `agent`, `project`, `repo` (the session's repository or `null`), `session`, `day`, `kind` (`tool`, `skill` or `subagent`), `name`, `count`, `errors`, `last_used` (latest UTC ISO 8601 call time), `input_tokens`, `output_tokens`, `cache_creation_input_tokens`, `cache_read_input_tokens`, `reviewer` (`true` for a session below `--temp`), on a `tool` row while `features.scores` is on `repeats` (its repeated calls), and on a Claude Code `Bash` row whose session watched CI `ci_waits`: one `[start, end]` pair of UTC times per foreground call of the session that runs `node <plugin>/skills/workflow/scripts/wait-checks.mts`, `gh run watch` or `gh pr checks --watch` as one of its commands, from the call to its result, or to the scan while it still waits; a call that sends that command to the background with `&` or `run_in_background`, one that only quotes it, as an `echo` does, and a subagent's call count none |
 | `calls` | one row per agent, repository, kind and name, rolled up from `usage`: `agent`, `repo`, `kind`, `name`, `count`, `errors`, `sessions` (distinct sessions), `last_used` (latest UTC ISO 8601 call time), `input_tokens`, `output_tokens`, `cache_creation_input_tokens`, `cache_read_input_tokens` |
 | `tokens` | one row per agent, project, session, day, model, account and subagent mark and type: `agent`, `project`, `repo`, `session`, `day`, `model`, `account`, `subagent` (`true` for a subagent transcript's tokens), `subagent_type` (the type a Claude Code or Codex subagent transcript names; left out without one), `reviewer` (`true` for a session below `--temp`), `input_tokens`, `output_tokens`, `cache_creation_input_tokens`, `cache_read_input_tokens` |
+| `inventories` | one row per counted session whose [inventory](#inventory) was recorded: `session`, `inventory` (the hash) |
 
 ### Token attribution
 
