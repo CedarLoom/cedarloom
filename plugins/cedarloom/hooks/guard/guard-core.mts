@@ -1095,9 +1095,13 @@ async function textRefusal(command: string, allow: (action: Guarded, thing?: str
       else sends(repo, n, sentText({ texts, files }, shell));
     }
   }
-  // So does the critical risk label a call adds: the issue is critical, in whatever order the labels stand.
+  // So does the critical risk label a call adds: the issue is critical, in whatever order the labels stand, and an edit of an issue it cannot tell counts for each.
   for (const words of readied.size ? calls : []) {
-    for (const { repo, n } of criticalRefs(words)) if (repo !== null && n !== null) sends(repo, n, null);
+    const edits = words[1] === 'api' || (words[1] === 'issue' && words[2] === 'edit');
+    for (const { repo, n, created } of criticalRefs(words)) {
+      if (repo !== null && n !== null) sends(repo, n, null);
+      else if (edits && !created) sent = null;
+    }
   }
   for (const [text, { words }] of sent?.size === 0 ? [] : readied) {
     const decided = ready(words, sent);

@@ -1181,7 +1181,11 @@ test('guard: the ready label passes only where every layer answers other than as
       `gh issue edit 5 -R o/r --add-label ${a} && gh issue edit 5 -R o/r --add-label ${b}`, `gh api repos/o/r/issues/5/labels -f "labels[]=${a}" -f "labels[]=${b}"`, `cedarloom issue edit o/r#5 --add-label ${a} --add-label ${b}`,
     ]) assert.match(await critical(command) ?? '', READY, command);
   }
-  for (const command of [`gh issue edit 6 -R o/r --add-label ${risk} && ${add(5)}`, `gh issue list -R o/r -l ${risk} && ${add(5)}`, `gh issue edit 5 -R o/r --add-label bug,${ready}`, `gh issue edit 5 -R o/r --add-label ${risk}`]) assert.equal(await critical(command), null, command);
+  for (const command of [`gh issue edit 6 -R o/r --add-label ${risk} && ${add(5)}`, `gh issue create -R o/r -t x -l ${risk} && ${add(5)}`, `gh issue list -R o/r -l ${risk} && ${add(5)}`, `gh issue edit 5 -R o/r --add-label bug,${ready}`, `gh issue edit 5 -R o/r --add-label ${risk}`]) assert.equal(await critical(command), null, command);
+  for (const call of ['gh issue edit 5', 'gh issue edit "$N" -R o/r', 'cedarloom issue edit 5']) assert.match(await critical(`${call} --add-label ${risk} && ${add(5)}`) ?? '', READY, call);
+  // Every word of the call counts beside a text the guard cannot read, in either order.
+  const text = '--body-file <(cat r.md)', label = `--add-label ${ready}`;
+  for (const words of [`${text} ${label}`, `${label} ${text}`]) assert.match(await critical(`gh issue edit 5 -R o/r ${words}`) ?? '', READY, words);
   // A new issue's labels from --input or a labels field from a file may hide the ready label or an owner's: refused as an owner's label is, where its body or other fields from a file are read as the fields they are.
   for (const command of ['gh api repos/o/r/issues --input issue.json', 'gh api repos/o/r/issues -f title=x -F labels=@labels.json', 'gh api repos/o/r/issues -f title=x -F "labels[]=@labels.txt"', 'gh api repos/o/r/issues -f title=x -F \'labels[][name]=@labels.txt\'', 'gh api repos/o/r/issues -f title=x -F "$K=@labels.txt"', 'gh api repos/o/r/issues -f title=x -F "labels[]=$FILE"', 'gh api repos/o/r/issues -f title=x -F "$K=$V"', 'gh api repos/o/r/issues --input -']) assert.match(await critical(command) ?? '', /refused a change that sets an owner's label/, command);
   for (const command of ['gh api repos/o/r/issues -f title=x -F body=@issue.md', 'gh api repos/o/r/issues -f title=x -f "labels[]=bug"']) assert.equal(await critical(command), null, command);
