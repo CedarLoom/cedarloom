@@ -238,7 +238,7 @@ test('plain provider: start runs the agent\'s CLI in the permission mode, model 
   }
   const codex = provider('start', '--sandbox', 'none', '--agent', 'codex', '--repo', repo, '--branch', 'main', '--brief-file', brief('clean'), '--permission-mode', 'auto', '--model', 'gpt-x', '--effort', 'xhigh').out;
   assert.equal((await finished(codex.job)).status, 'done');
-  assert.ok(log(codex.job).startsWith(`exec --json --approve-for-me -c sandbox_workspace_write.network_access=true --dangerously-bypass-hook-trust -m gpt-x -c model_reasoning_effort="xhigh" ${PROMPT}`));
+  assert.ok(log(codex.job).startsWith(`exec --json --approve-for-me -c sandbox_workspace_write.network_access=true --dangerously-bypass-hook-trust -m gpt-x -c model_reasoning_effort="xhigh" -c model_verbosity="low" ${PROMPT}`));
   provider('cleanup', codex.job);
   const agy = provider('start', '--sandbox', 'none', '--agent', 'antigravity', '--repo', repo, '--branch', 'main', '--brief-file', brief('clean'), '--permission-mode', 'bypassPermissions', '--model', 'gemini-x').out;
   assert.equal((await finished(agy.job)).status, 'done');
@@ -716,6 +716,18 @@ function withClaude(plugins: unknown[]) {
   };
   return { root, origin, repo, bin, env, brief, start, settings };
 }
+
+test('plain provider: short answers: a Claude Code worker starts with Concise, also over the removed style, and the user\'s own style wins', async () => {
+  const at = withClaude([]);
+  const claude = join(at.root, 'claude');
+  mkdirSync(claude);
+  at.env['CLAUDE_CONFIG_DIR'] = claude;
+  assert.equal((await at.settings()).outputStyle, 'Concise');
+  writeFileSync(join(claude, 'settings.json'), '{"outputStyle":"cedarloom:CedarLoom"}');
+  assert.equal((await at.settings()).outputStyle, 'Concise');
+  writeFileSync(join(claude, 'settings.json'), '{"outputStyle":"Explanatory"}');
+  assert.equal((await at.settings()).outputStyle, undefined);
+});
 
 test('plain provider: worker settings: a Claude Code worker runs with --settings that deny git stash, git gc, gh pr merge and podman system reset, and keep its hooks on', async () => {
   const { permissions, disableAllHooks } = await withClaude([]).settings();

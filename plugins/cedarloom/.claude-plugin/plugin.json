@@ -26,6 +26,5 @@
     "./claude-code/agents/review.md",
     "./claude-code/agents/verify.md"
   ],
-  "hooks": "./hooks/claude-code.json",
-  "outputStyles": "./instructions/style.md"
+  "hooks": "./hooks/claude-code.json"
 }

@@ -57,7 +57,7 @@ export const copilot = {
   minimum: 'copilotCli',
   container: null,
   process: null,
-  style: null,
+  shortAnswers: null,
 } satisfies Host;
 
 /** Whether the user's Copilot settings (settings.json in its state folder) turn every hook off, or null for a file that is no plain JSON.

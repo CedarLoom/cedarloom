@@ -1,11 +1,10 @@
 // Usage, as a hook command: node working-rules.mts [--agent claude|codex|antigravity|opencode|copilot]
 // SessionStart hook: adds the working rules (instructions/global.md) to the context of a session, then the organization's rules file
-// (rules.extra of the user config) and the repository's local rules file (rules.extra of its repos section), unless the feature rules is off. Their section Write for the reader (instructions/style.md) loads as the plugin's
-// rules/writing.md in Antigravity, and in Claude Code as the output style cedarloom:CedarLoom where the settings select it; elsewhere
-// the hook adds it after the rules. At SubagentStart (Claude Code, Codex and Copilot CLI, whose built-in general-purpose agent sends none) it adds the SUBAGENT_SECTIONS of the rules to each subagent but the plugin's own, which
+// (rules.extra of the user config) and the repository's local rules file (rules.extra of its repos section), unless the feature rules is off.
+// At SubagentStart (Claude Code, Codex and Copilot CLI, whose built-in general-purpose agent sends none) it adds the SUBAGENT_SECTIONS of the rules to each subagent but the plugin's own, which
 // carry their own lines; a subagent's brief carries the rest.
 import { readFileSync } from 'node:fs';
-import { basename, join } from 'node:path';
+import { basename } from 'node:path';
 import { text as read } from 'node:stream/consumers';
 import { parseArgs } from 'node:util';
 import type { Agent } from '@cedarloom/hosts/registry';
@@ -21,22 +20,7 @@ if (subagent && String(agent).startsWith(basename(host.agents.file('')).startsWi
 // The sections of the rules a subagent gets, by heading, in the rules' order: those no request loosens.
 const SUBAGENT_SECTIONS = ['Safe by default', 'Claims carry evidence'];
 
-// Whether Claude Code's settings select the plugin's output style: the outputStyle of the last of the user, project and local settings
-// that sets one. A file that cannot be read sets none, so Write for the reader comes from the hook then.
-// shortcut: managed settings and --settings go unread, so a style selected only there loads Write for the reader twice; read them when a launcher sets it there.
-function styleSelected(): boolean {
-  // Claude Code reads the project settings in the folder it started in, which CLAUDE_PROJECT_DIR names; the session may have moved since.
-  const project = join(process.env['CLAUDE_PROJECT_DIR'] || cwd || process.cwd(), '.claude');
-  let style: unknown;
-  for (const file of [join(host.stateFolder(process.env), 'settings.json'), join(project, 'settings.json'), join(project, 'settings.local.json')]) {
-    try {
-      style = JSON.parse(readFileSync(file, 'utf8')).outputStyle ?? style;
-    } catch {}
-  }
-  return style === 'cedarloom:CedarLoom';
-}
-
-const { hookConfig, RULES, STYLE, styleBody, withSharedRiskClasses } = await import('@cedarloom/config/hook-config');
+const { hookConfig, RULES, withSharedRiskClasses } = await import('@cedarloom/config/hook-config');
 const loaded = await hookConfig('working rules');
 // A config that cannot load leaves the rules on, their default, so an unattended worker keeps them.
 if (!('warning' in loaded) && !loaded.settings.features.rules) process.exit(0);
@@ -45,7 +29,6 @@ if (!('warning' in loaded) && !loaded.settings.features.rules) process.exit(0);
 // The session start already showed a config warning, so a subagent start does not repeat it.
 const warnings = 'warning' in loaded && !subagent ? [loaded.warning] : [];
 const context: string[] = [];
-let file = RULES;
 try {
   const rules = readFileSync(RULES, 'utf8');
   let text = subagent ? rules : withSharedRiskClasses(rules);
@@ -54,11 +37,9 @@ try {
     if (sections.length !== SUBAGENT_SECTIONS.length) throw new Error(`no sections ${SUBAGENT_SECTIONS.join(' and ')}`);
     text = sections.map((s) => s.trimEnd()).join('\n\n');
   }
-  file = STYLE;
-  const style = subagent || host.style === 'file' || (host.style === 'setting' && styleSelected()) ? [] : [styleBody()];
-  context.push(text, ...style);
+  context.push(text);
 } catch (error) {
-  const warning = `cedarloom: cannot read ${file} (${(error as NodeJS.ErrnoException).code ?? (error as Error).message}), the working rules were not added`;
+  const warning = `cedarloom: cannot read ${RULES} (${(error as NodeJS.ErrnoException).code ?? (error as Error).message}), the working rules were not added`;
   process.stderr.write(`${warning}\n`);
   warnings.push(warning);
 }

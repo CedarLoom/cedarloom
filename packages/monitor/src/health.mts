@@ -7,6 +7,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PLUGIN } from '@cedarloom/shared/plugin-folder';
 import { parseArgs } from 'node:util';
+import { goneStyles } from '@cedarloom/hosts/short-answers';
 import { type Check, type Status } from '@cedarloom/shared/health-check';
 import { activeClaims } from '@cedarloom/flow/journal';
 import { startTime, withLock } from '@cedarloom/shared/lock';
@@ -39,7 +40,7 @@ const json = <T,>(file: string): T | null => {
 };
 
 // What the checks read; each one that fails to read is unknown, never an error of the command.
-export type Sources = { folder: string; now: number; machine: () => Machine | null; containers: () => string[] | null; orphans: () => number | null };
+export type Sources = { folder: string; now: number; machine: () => Machine | null; containers: () => string[] | null; orphans: () => number | null; goneStyles: () => string[] };
 
 // The workers of jobs.json the watcher has not handled.
 const liveJobs = (folder: string) => (json<{ job: string; repo?: string; pr?: number; issue?: number; agent?: string; model?: string; started?: string; worktree?: string | null; handled?: boolean }[]>(join(folder, 'jobs.json')) ?? []).filter((j) => !j.handled);
@@ -72,6 +73,7 @@ const defaults = (): Sources => {
       const rs = readResources({ jobs, supervisor: up(w?.supervisor), run: up(w), plugin: PLUGIN, folder });
       return rs.components.find((c) => c.id === 'other')?.processes ?? 0;
     },
+    goneStyles,
   };
 };
 
@@ -84,6 +86,7 @@ const FIXES: Record<string, string> = {
   'stale-claims': 'Release a claim nothing tracks with `cedarloom claim release --owner <name>`.',
   'leftover-containers': 'Stop the containers `podman ps` or `docker ps` lists that no worker uses.',
   'orphan-processes': 'Stop the CedarLoom processes `cedarloom resources` lists under other, which no worker or the watcher owns.',
+  'short-answers': 'Replace the output style your settings name, which no longer exists: `cedarloom setup` names the file and the new value.',
 };
 
 // The checks as health.json last recorded them, by id: each keeps the time its status changed.
@@ -214,6 +217,11 @@ export function health(src: Sources = defaults()): Health {
     ];
   });
 
+  guard('settings', ['short-answers'], () => {
+    const gone = src.goneStyles();
+    return [one('short-answers', 'settings', gone.length ? 'warn' : 'ok', gone.join(', ') || 'ok', 'a style that exists', 'cedarloom setup')];
+  });
+
   const at = new Date(now).toISOString();
   const before = (() => { try { return json<Recorded>(join(folder, 'health.json')) ?? {}; } catch { return {}; } })();
   return { schema_version: 1, at, checks: checks.map((c) => ({ ...c, since: before[c.id]?.status === c.status ? before[c.id]!.since : at, fix: c.status === 'ok' ? null : FIXES[c.id] ?? null })) };
@@ -230,7 +238,7 @@ const record = (h: Health): void => {
   writeFileAtomic(file, JSON.stringify({ ...Object.fromEntries(kept), ...Object.fromEntries(h.checks.map((c) => [c.id, c.status === 'unknown' && before[c.id] ? before[c.id] : { status: c.status, since: c.since }])) }));
 };
 
-const line = (c: Check) => `${c.status.padEnd(7)} ${c.id.padEnd(28)} ${String(c.value ?? '-').padEnd(24)} ${c.threshold ?? '-'}`;
+const line = (c: Check) => `${c.status.padEnd(7)} ${c.id.padEnd(28)} ${String(c.value ?? '-').padEnd(24)} ${c.threshold ?? '-'}${c.fix === null || c.status === 'unknown' ? '' : `\n        ${c.fix}`}`;
 
 if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
   const { values } = parseArgs({ options: { json: { type: 'boolean' } }, strict: true });

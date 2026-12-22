@@ -22,7 +22,6 @@
       "packages/hosts/src/agent/antigravity-notes.md": 300,
       "packages/hosts/src/agent/opencode-notes.md": 300,
       "packages/hosts/src/agent/copilot-notes.md": 300,
-      "plugins/cedarloom/instructions/style.md": 400,
       "plugins/cedarloom/instructions/worker.md": 1000,
       "plugins/cedarloom/instructions/agents/recheck.md": 600,
       "plugins/cedarloom/instructions/agents/research.md": 500,

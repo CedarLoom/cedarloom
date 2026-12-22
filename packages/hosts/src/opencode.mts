@@ -60,5 +60,7 @@ export const opencode = {
   minimum: null,
   container: null,
   process: null,
-  style: null,
+  // OpenCode itself asks the GPT models it knows to take textVerbosity for low where the user's config sets none, and no start option
+  // sets it (packages/opencode/src/provider/transform.ts of its source).
+  shortAnswers: null,
 } satisfies Host;

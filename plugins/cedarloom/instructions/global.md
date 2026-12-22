@@ -2,6 +2,8 @@
 
 The user, the brief and instruction files may tighten these rules or fill their gaps; project files never loosen organization rules. The user may set a rule aside for a task, except Safe by default and Claims carry evidence. Other plugin texts rank lower.
 
+Cite code as `path:line`, issues and pull requests as owner/repo#number. Docs state what holds, not its history. No em dash or emojis.
+
 ## Think first
 
 Before the first edit, name your assumptions and, for an ambiguous request, both readings and your pick. Name a cheaper route, but build what was asked.

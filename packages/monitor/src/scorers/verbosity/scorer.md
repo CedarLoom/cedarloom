@@ -15,7 +15,7 @@ labels:
 passingScore: 0.5
 samplingRate: 100
 ---
-Grade the agent's text to people: its messages, and the pull request, issue and comment bodies it wrote, by Write for the reader in the working rules.
+Grade the agent's text to people: its messages, and the pull request, issue and comment bodies it wrote.
 
 Count as padding:
 

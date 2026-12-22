@@ -20,6 +20,7 @@ import { program } from '@cedarloom/shared/git';
 import { guardProblem } from './guard-probe.mts';
 import type { Account, AgentUsage, Windows, WorkerProvider } from './contract.mts';
 import type { Worker } from '../registry.mts';
+import { startShortAnswers } from '../short-answers.mts';
 import { blank, boundedReset, call, converse, env, firstSession, isObject, json, lastJson, LIST_MS, percent, reading, seconds, SESSION_ID, text, TEXT_PREFIX, nextClock, unknown } from './usage.mts';
 
 // trusted: null where the plugin or its hooks file is not read. fix: what to do, empty when trusted.
@@ -191,13 +192,16 @@ export function codexHooks(codexHome: string, systemConfig = '/etc/codex/config.
   return trusted ? { trusted, fix: '' } : { trusted, fix: 'trust the CedarLoom hooks in Codex: /hooks' };
 }
 
-// The CLI's own options for the worker's mode, model and effort.
+// Codex's setting for short answers, unless the user set their own.
+const shortAnswers = () => { const s = startShortAnswers('codex'); return s === null ? [] : ['-c', `${s.key}="${s.value}"`]; };
+
+// The CLI's own options for the worker's mode, model and effort, and short answers.
 const flags = ({ mode, model, effort }: Worker) => [
   // auto: Codex's auto-reviewer answers approvals in the workspace-write sandbox, with the network a push and gh need.
   ...(mode === 'auto' ? ['--approve-for-me', '-c', 'sandbox_workspace_write.network_access=true'] : mode === 'bypassPermissions' ? ['--dangerously-bypass-approvals-and-sandbox'] : []),
   // Codex skips an enabled plugin hook once its plugin's files changed since the user last trusted it, the guard too, and runs the call anyway.
   '--dangerously-bypass-hook-trust',
-  ...(model === undefined ? [] : ['-m', model]), ...(effort === undefined ? [] : ['-c', `model_reasoning_effort="${effort}"`]),
+  ...(model === undefined ? [] : ['-m', model]), ...(effort === undefined ? [] : ['-c', `model_reasoning_effort="${effort}"`]), ...shortAnswers(),
 ];
 
 // The worker's first prompt from text: Codex's workspace-write sandbox keeps a linked worktree's git folder read-only, and its

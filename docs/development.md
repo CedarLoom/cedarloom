@@ -84,7 +84,7 @@ The plugin boundary check (`.github/scripts/plugin-boundary.mjs`) fails when a t
 
 `packages/<name>` is a workspace package `@cedarloom/<name>`: its sources in `src/`, its tests in `test/`. [Architecture](architecture.md#parts) says what each holds and which may import which. Its `package.json` names each module it offers under `exports`, by its `.mts` source. The plugin imports it by name, as a dependency of the root `package.json` (`workspace:*`): from the root `node_modules` in a checkout, from the plugin's own in a [host bundle](#host-bundles). A script of `.github/scripts` that runs without an install imports it by path.
 
-`packages/hosts` holds what CedarLoom knows of each host (Claude Code, Codex, Antigravity, OpenCode and Copilot CLI), one file per host of the type `Host` in `src/host.mts`: its program, model and effort rules, the event or tool it runs each hook on or why it lacks it, its agent file format, its install commands and its state folder.
+`packages/hosts` holds what CedarLoom knows of each host (Claude Code, Codex, Antigravity, OpenCode and Copilot CLI), one file per host of the type `Host` in `src/host.mts`: its program, model and effort rules, the event or tool it runs each hook on or why it lacks it, its agent file format, its install commands, its state folder and its setting for short answers.
 
 Two limits hold for a hook that uses a package:
 
@@ -93,7 +93,7 @@ Two limits hold for a hook that uses a package:
 
 ### Host files
 
-git holds the plugin's sources and two files generated from them, whose versions release-please sets: `package.json` and `.codex-plugin/plugin.json`. The other host files, the agents and hook maps each host loads (`claude-code/`, `codex/`, `agents/`, `rules/`, `hooks.json`, `hooks/codex.json`, `.antigravity-plugin/`, `opencode/plugin.json`, `opencode/agents/`, `plugin.json` and `copilot/` in `plugins/cedarloom`), are generated: `node .github/scripts/agent-files.mjs` writes them from `hooks/claude-code.json`, `instructions/agents/`, the manifest and the hook map in `packages/hosts`, and `.gitignore` leaves them out. Run it once before running the tests or loading `plugins/cedarloom` in a host from a checkout, and again after changing a source; `check.mjs` and the build write them themselves. Every install reads a build: the README, `cedarloom setup` and `cedarloom update` install from the generated ref (`stable`, `plugin-v<x.y.z>`), and no source branch has a marketplace file.
+git holds the plugin's sources and two files generated from them, whose versions release-please sets: `package.json` and `.codex-plugin/plugin.json`. The other host files, the agents and hook maps each host loads (`claude-code/`, `codex/`, `agents/`, `hooks.json`, `hooks/codex.json`, `.antigravity-plugin/`, `opencode/plugin.json`, `opencode/agents/`, `plugin.json` and `copilot/` in `plugins/cedarloom`), are generated: `node .github/scripts/agent-files.mjs` writes them from `hooks/claude-code.json`, `instructions/agents/`, the manifest and the hook map in `packages/hosts`, and `.gitignore` leaves them out. Run it once before running the tests or loading `plugins/cedarloom` in a host from a checkout, and again after changing a source; `check.mjs` and the build write them themselves. Every install reads a build: the README, `cedarloom setup` and `cedarloom update` install from the generated ref (`stable`, `plugin-v<x.y.z>`), and no source branch has a marketplace file.
 
 ### Host bundles
 

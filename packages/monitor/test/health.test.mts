@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { goneStyles } from '@cedarloom/hosts/short-answers';
 import { health, type Health } from '../src/health.mts';
 import { stateFolder } from '@cedarloom/shared/state';
 import { healthIssues } from '@cedarloom/watcher/health-issues';
@@ -37,7 +38,7 @@ function state() {
 
 test('health checks: each area reads fixture state', () => {
   const folder = state();
-  const out = health({ folder, now: NOW, machine: () => ({ available: 100 * 2 ** 20, free: 0, compressor: null, total: 2 ** 34, pressure: null, swapped: 0, cpu: 0.9, load: 1, cores: 4, diskFree: 2 ** 40 }), containers: () => ['a', 'b'], orphans: () => 0 });
+  const out = health({ folder, now: NOW, machine: () => ({ available: 100 * 2 ** 20, free: 0, compressor: null, total: 2 ** 34, pressure: null, swapped: 0, cpu: 0.9, load: 1, cores: 4, diskFree: 2 ** 40 }), containers: () => ['a', 'b'], orphans: () => 0, goneStyles: () => [] });
   const by = Object.fromEntries(out.checks.map((c) => [c.id, c]));
   assert.equal(out.at, new Date(NOW).toISOString());
   assert.deepEqual([by['watcher-alive']!.status, by['watcher-poll-duration']!.status, by['watcher-poll-duration']!.value], ['ok', 'fail', 700]);
@@ -57,7 +58,7 @@ test('health checks: each area reads fixture state', () => {
 
 test('health checks: an empty state reads unknown, never an error', () => {
   const folder = join(mkdtempSync(join(tmpdir(), 'health-')), 'watcher');
-  const out = health({ folder, now: NOW, machine: () => null, containers: () => null, orphans: () => null });
+  const out = health({ folder, now: NOW, machine: () => null, containers: () => null, orphans: () => null, goneStyles: () => [] });
   const by = Object.fromEntries(out.checks.map((c) => [c.id, c.status]));
   assert.deepEqual([by['watcher-alive'], by['watcher-poll-age'], by['cpu-busy'], by['leftover-containers']], ['fail', 'unknown', 'unknown', 'unknown']);
 });
@@ -75,7 +76,7 @@ test('health app: the app area reports its startup, p95 render and route latency
   const before = process.env['CEDARLOOM_STATE_DIR'];
   process.env['CEDARLOOM_STATE_DIR'] = mkdtempSync(join(tmpdir(), 'health-other-'));
   let by;
-  try { by = Object.fromEntries(health({ folder, now: NOW, machine: () => null, containers: () => null, orphans: () => null }).checks.map((c) => [c.id, c])); } finally { if (before === undefined) delete process.env['CEDARLOOM_STATE_DIR']; else process.env['CEDARLOOM_STATE_DIR'] = before; }
+  try { by = Object.fromEntries(health({ folder, now: NOW, machine: () => null, containers: () => null, orphans: () => null, goneStyles: () => [] }).checks.map((c) => [c.id, c])); } finally { if (before === undefined) delete process.env['CEDARLOOM_STATE_DIR']; else process.env['CEDARLOOM_STATE_DIR'] = before; }
   assert.deepEqual([by['app-startup']!.value, by['app-startup']!.status], [6000, 'warn']);
   assert.deepEqual([by['app-render-p95']!.value, by['app-render-p95']!.status], [300, 'ok']);
   assert.deepEqual([by['app-route-p95']!.value, by['app-route-p95']!.status], [1900, 'warn']);
@@ -84,7 +85,7 @@ test('health app: the app area reports its startup, p95 render and route latency
 
 test('health app: an app that never ran reads unknown', () => {
   const folder = state();
-  const by = Object.fromEntries(health({ folder, now: NOW, machine: () => null, containers: () => null, orphans: () => null }).checks.map((c) => [c.id, c.status]));
+  const by = Object.fromEntries(health({ folder, now: NOW, machine: () => null, containers: () => null, orphans: () => null, goneStyles: () => [] }).checks.map((c) => [c.id, c.status]));
   assert.deepEqual([by['app-startup'], by['app-route-p95'], by['app-client-errors']], ['unknown', 'unknown', 'unknown']);
 });
 
@@ -127,7 +128,19 @@ test('health issue once: an issue without the agent line is not the check\'s, an
 test('health checks: since keeps the time a status last changed, and only the checks of the machine name a fix', () => {
   const folder = state();
   writeFileSync(join(folder, 'health.json'), JSON.stringify({ 'watcher-alive': { status: 'ok', since: '2026-12-01T00:00:00.000Z' }, 'watcher-poll-duration': { status: 'warn', since: '2026-12-02T00:00:00.000Z' } }));
-  const by = Object.fromEntries(health({ folder, now: NOW, machine: () => null, containers: () => ['a'], orphans: () => 0 }).checks.map((c) => [c.id, c]));
+  const by = Object.fromEntries(health({ folder, now: NOW, machine: () => null, containers: () => ['a'], orphans: () => 0, goneStyles: () => [] }).checks.map((c) => [c.id, c]));
   assert.deepEqual([by['watcher-alive']!.since, by['watcher-poll-duration']!.since], ['2026-12-01T00:00:00.000Z', new Date(NOW).toISOString()]);
   assert.deepEqual([by['leftover-containers']!.fix !== null, by['cpu-busy']!.fix, by[`branch-red:${REPO}`]!.fix], [true, null, null]);
+});
+
+test('health settings: an output style that no longer exists warns, the user\'s own passes', () => {
+  const home = mkdtempSync(join(tmpdir(), 'health-claude-'));
+  const check = (outputStyle: string) => {
+    writeFileSync(join(home, 'settings.json'), JSON.stringify({ outputStyle }));
+    const out = health({ folder: state(), now: NOW, machine: () => null, containers: () => null, orphans: () => null, goneStyles: () => goneStyles({ CLAUDE_CONFIG_DIR: home }) });
+    const found = out.checks.find((c) => c.id === 'short-answers');
+    return [found?.status, found?.value];
+  };
+  assert.deepEqual(check('cedarloom:CedarLoom'), ['warn', 'cedarloom:CedarLoom']);
+  assert.deepEqual(check('Explanatory'), ['ok', 'ok']);
 });
