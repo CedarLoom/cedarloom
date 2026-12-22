@@ -266,7 +266,7 @@ test('default flow: builtin/shape and builtin/build name a model role on each sk
   } finally {
     rmSync(home, { recursive: true, force: true });
   }
-  // A draft that fails the ready check stays in shaping; only the owner's approval files it.
+  // A draft that fails the ready check ends not ready; only the owner's approval files it.
   const plan = graph(compileFlow(shape, FLOW, 'routine'));
   assert.deepEqual([plan.ready, plan.unready, plan.approve], [{ ok: 'approve', rejected: 'unready', fail: 'failed' }, 'not-ready', { approved: 'file', rejected: 'stopped' }]);
 });

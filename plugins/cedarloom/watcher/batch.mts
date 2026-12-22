@@ -59,5 +59,5 @@ export function groupBatches(issues: BatchIssue[], batch: Batch, solo: Set<numbe
 const why = (g: { kind: string; keys: Set<string> }) => `${g.kind} ${[...g.keys].join(', ')}`;
 
 // The size a batch's build runs at, from the Size each issue's body names (null for none): S where every issue names S, L where one names L, null
-// (as L, the class's own candidates) where one names none or another size, else M.
+// (the class's own candidates) where one names none or another size, else M.
 export const sizeOfAll = (sizes: (string | null)[]): string | null => (sizes.includes('L') ? 'L' : sizes.every((s) => s === 'S') ? 'S' : sizes.every((s) => s === 'S' || s === 'M') ? 'M' : null);

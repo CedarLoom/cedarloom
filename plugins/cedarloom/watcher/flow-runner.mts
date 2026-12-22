@@ -1069,7 +1069,7 @@ async function execStaticScript(
     const x = e as { code?: unknown; signal?: unknown; stdout?: string; stderr?: string; message: string };
     const status = typeof x.code === 'number' ? x.code : null;
     const printed = x.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER' || x.signal ? null : (x.stdout ?? '');
-    const said = x.signal ? `ended by ${String(x.signal)}${x.signal === 'SIGKILL' ? `, past ${SCRIPT_MS / 60_000} minutes` : ''}` : (x.stderr || x.stdout || x.message).trim().split('\n').slice(...(status !== null && desc.exits[status] ? [0, 10] : [-1])).join('; ');
+    const said = x.signal ? `ended by ${String(x.signal)}${x.signal === 'SIGKILL' ? `, past ${SCRIPT_MS / 60_000} minutes` : ''}` : (x.stderr || x.stdout || x.message).trim().split('\n').slice(...(status !== null && desc.exits[status] ? [0, 10] : [-1])).map((line) => escaped(line)).join('; ');
     return { status, said, printed };
   }
 }
@@ -2149,9 +2149,10 @@ function candidatesOf(p: AgentStep, cfg: Resolved, risk: Risk, onServer: boolean
 }
 
 // The models the class critical builds step p on, each as `<agent> <model>`: a build that ended on none of them, and whose changed files
-// raised its run to critical, is built once more (flowStepEnded). None where the issue's model override is too low for critical.
+// raised its run to critical, is built once more (flowStepEnded): those of its role, as a model the step names itself says nothing of the class.
+// None where the issue's model override is too low for critical.
 function criticalModels(p: AgentStep, cfg: Resolved): string[] {
-  try { return candidatesOf(p, cfg, 'critical', true).candidates.map((c) => `${c.agent} ${c.model}`); } catch { return []; }
+  try { return candidatesOf({ ...p, step: { ...p.step, agent: undefined, model: undefined } as AgentStep['step'] }, cfg, 'critical', true).candidates.map((c) => `${c.agent} ${c.model}`); } catch { return []; }
 }
 
 // The text of an instruction file as the run's start recorded it; a run without that record throws, which fails its step.
@@ -2748,6 +2749,9 @@ export function flowStepEnded(job: Job & { flow: NonNullable<Job['flow']> }, s: 
   // changes cannot be read, or whose second pick fails, ends failed, as it would go on under gates its changes may not allow. Its commits
   // stay in the worktree whatever its transition, so every end is judged.
   let escalated: string | null = null;
+  // A build made below the critical model whose files raised the run to critical goes on by escalated where its template has a step for
+  // it, which builds once more and writes the run's decision record: that step runs in a critical run, so its own end never does.
+  let again = false;
   if (!broken && step.step.writeAccess === 'workspace' && step.tree === flowWorktree(runId)) {
     try { escalated = escalate(runId); } catch (e) {
       const why = `the run's changes were not judged: ${message(e).split('\n')[0] ?? ''}`;
@@ -2756,8 +2760,12 @@ export function flowStepEnded(job: Job & { flow: NonNullable<Job['flow']> }, s: 
       endFlowRun(runId, 'failed', `step ${id}: ${why}`, hooks);
       return `step ${id} of flow run ${runId} ended fail and the run failed: ${why}`;
     }
-    if (transition !== 'fail' && !unbuilt(state, step.tree)) {
-      const latest = reduceRun(runId, readJournal(runId).events);
+    const latest = reduceRun(runId, readJournal(runId).events);
+    if (transition === 'ok' && latest.risk === 'critical' && job.flow.critical && !job.flow.critical.includes(`${job.agent} ${job.model}`)) {
+      const now = planStep(runPlan(latest).steps, job.flow.step);
+      again = now !== undefined && isAgentStep(now) && now.transitions.escalated !== undefined;
+    }
+    if (transition !== 'fail' && !again && !unbuilt(state, step.tree)) {
       try { ensureDecisionRecord(runId, latest, step.tree, job.flow.step, summary); } catch (e) { [transition, reason] = ['fail', `its decision record was not written: ${message(e).split('\n')[0] ?? ''}`]; }
     }
   }
@@ -2765,12 +2773,7 @@ export function flowStepEnded(job: Job & { flow: NonNullable<Job['flow']> }, s: 
     const latest = reduceRun(runId, readJournal(runId).events);
     try { checkDecisionChange(runId, latest, step.tree, job.flow.step, hooks, typeof s.result?.decisionChange === 'string' ? s.result.decisionChange : undefined); } catch (e) { [transition, reason] = ['fail', message(e).split('\n')[0] ?? 'decision change check failed']; }
   }
-  // A build made below the critical model whose files raised the run to critical goes on by escalated where its template has a step for
-  // it, which builds once more: that step runs in a critical run, so its own end never does.
-  if (transition === 'ok' && job.flow.critical && !job.flow.critical.includes(`${job.agent} ${job.model}`)) {
-    const latest = reduceRun(runId, readJournal(runId).events), next = latest.risk === 'critical' ? planStep(runPlan(latest).steps, job.flow.step) : undefined;
-    if (next && isAgentStep(next) && next.transitions.escalated !== undefined) transition = 'escalated';
-  }
+  if (again && transition === 'ok') transition = 'escalated';
   // A builtin/maintain step's drafts are kept for the run's end, which files them; drafts that cannot be kept fail the step.
   if (!broken && transition !== 'fail' && state.template === 'builtin/maintain') {
     if (!Array.isArray(s.result?.drafts)) [transition, reason] = ['fail', 'its result has no drafts list'];

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { delimiter, join } from 'node:path';
 import test from 'node:test';
 import { deflateSync } from 'node:zlib';
@@ -990,8 +990,8 @@ test('batch pull request: a batch run\'s pull request closes each issue and hold
 // The body of a ready issue of a risk class.
 const plainBody = (risk) => `**Goal:** Build it.\n\n**Done when:**\n- It builds. Check: \`true\`\n\n**Risk:** ${risk}\n\n**Size:** S\n`;
 // The start of a plain run of an issue of risk, in a clone whose pull request template has a Summary and a Merge risk section.
-const plainStart = (risk) => {
-  const s = start('builtin/plain', { risk, body: plainBody(risk) });
+const plainStart = (risk, extra = {}) => {
+  const s = start('builtin/plain', { risk, body: plainBody(risk), ...extra });
   mkdirSync(join(s.clone, '.github'), { recursive: true });
   writeFileSync(join(s.clone, '.github', 'pull_request_template.md'), '## Summary\n\n## Merge risk\n');
   return s;
@@ -1043,7 +1043,7 @@ const builtPlain = async (t, model) => {
   const config = join(root, 'config', 'cedarloom', 'cedarloom.json'), before = readFileSync(config, 'utf8');
   writeFileSync(config, JSON.stringify({ ...JSON.parse(before), models: { build: { routine: [{ agent: 'claude', model, effort: 'medium' }], elevated: [{ agent: 'claude', model, effort: 'high' }], critical: [{ agent: 'claude', model: 'opus', effort: 'high' }] } } }));
   t.after(() => writeFileSync(config, before));
-  const s = plainStart('routine');
+  const s = plainStart('routine', { config: { ...start('builtin/plain').config, decisions: { target: 'repo' } } });
   gh({ origin: join(root, `origin-${n}`), branch: s.branch, checks: [] });
   const runId = startFlowRun(s);
   t.after(() => drop(runId));
@@ -1069,6 +1069,8 @@ test('plain flow second build: a build below the critical model whose files rais
   poll();
   const state = await advanceFlowRun(runId);
   assert.deepEqual([state.pr, state.steps.map((s) => s.step)], [7, ['ready', 'build', 'rebuild', 'checks']]);
+  // The run writes one decision record, the second build's.
+  assert.equal(readdirSync(join(tree, 'docs', 'decisions')).length, 1);
 });
 
 test('plain flow second build: a build on the critical model gets none when its files are critical', async (t) => {
