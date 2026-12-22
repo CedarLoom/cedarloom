@@ -92,46 +92,24 @@
             "build": {
               "type": "object",
               "properties": {
-                "candidates": {
-                  "type": "array",
-                  "items": {
-                    "type": "object",
-                    "properties": {
-                      "agent": {
-                        "type": "string"
-                      },
-                      "model": {
-                        "type": "string"
-                      },
-                      "effort": {
-                        "type": "string"
-                      }
-                    },
-                    "required": [
-                      "agent",
-                      "model"
-                    ]
-                  }
+                "grade": {
+                  "type": "string"
                 },
-                "layer": {
-                  "type": "string",
-                  "enum": [
-                    "default",
-                    "user",
-                    "owner",
-                    "local",
-                    "project"
+                "effort": {
+                  "type": "object",
+                  "properties": {
+                    "low": {
+                      "type": "string"
+                    },
+                    "high": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "low",
+                    "high"
                   ]
-                }
-              },
-              "required": [
-                "candidates",
-                "layer"
-              ]
-            },
-            "light": {
-              "type": "object",
-              "properties": {
+                },
                 "candidates": {
                   "type": "array",
                   "items": {
@@ -176,6 +154,24 @@
                   {
                     "type": "object",
                     "properties": {
+                      "grade": {
+                        "type": "string"
+                      },
+                      "effort": {
+                        "type": "object",
+                        "properties": {
+                          "low": {
+                            "type": "string"
+                          },
+                          "high": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "low",
+                          "high"
+                        ]
+                      },
                       "candidates": {
                         "type": "array",
                         "items": {
@@ -238,9 +234,85 @@
                 ]
               }
             },
+            "light": {
+              "type": "object",
+              "properties": {
+                "grade": {
+                  "type": "string"
+                },
+                "effort": {
+                  "type": "object",
+                  "properties": {
+                    "low": {
+                      "type": "string"
+                    },
+                    "high": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "low",
+                    "high"
+                  ]
+                },
+                "candidates": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "agent": {
+                        "type": "string"
+                      },
+                      "model": {
+                        "type": "string"
+                      },
+                      "effort": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "agent",
+                      "model"
+                    ]
+                  }
+                },
+                "layer": {
+                  "type": "string",
+                  "enum": [
+                    "default",
+                    "user",
+                    "owner",
+                    "local",
+                    "project"
+                  ]
+                }
+              },
+              "required": [
+                "candidates",
+                "layer"
+              ]
+            },
             "judge": {
               "type": "object",
               "properties": {
+                "grade": {
+                  "type": "string"
+                },
+                "effort": {
+                  "type": "object",
+                  "properties": {
+                    "low": {
+                      "type": "string"
+                    },
+                    "high": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "low",
+                    "high"
+                  ]
+                },
                 "candidates": {
                   "type": "array",
                   "items": {
@@ -281,6 +353,24 @@
             "improve": {
               "type": "object",
               "properties": {
+                "grade": {
+                  "type": "string"
+                },
+                "effort": {
+                  "type": "object",
+                  "properties": {
+                    "low": {
+                      "type": "string"
+                    },
+                    "high": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "low",
+                    "high"
+                  ]
+                },
                 "candidates": {
                   "type": "array",
                   "items": {
@@ -321,6 +411,24 @@
             "analyze": {
               "type": "object",
               "properties": {
+                "grade": {
+                  "type": "string"
+                },
+                "effort": {
+                  "type": "object",
+                  "properties": {
+                    "low": {
+                      "type": "string"
+                    },
+                    "high": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "low",
+                    "high"
+                  ]
+                },
                 "candidates": {
                   "type": "array",
                   "items": {
@@ -357,15 +465,692 @@
                 "candidates",
                 "layer"
               ]
+            },
+            "levels": {
+              "type": "object",
+              "properties": {
+                "build": {
+                  "type": "object",
+                  "properties": {
+                    "routine": {
+                      "type": "object",
+                      "properties": {
+                        "grade": {
+                          "type": "string"
+                        },
+                        "effort": {
+                          "type": "object",
+                          "properties": {
+                            "low": {
+                              "type": "string"
+                            },
+                            "high": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "low",
+                            "high"
+                          ]
+                        },
+                        "candidates": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "agent": {
+                                "type": "string"
+                              },
+                              "model": {
+                                "type": "string"
+                              },
+                              "effort": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "agent",
+                              "model"
+                            ]
+                          }
+                        },
+                        "layer": {
+                          "type": "string",
+                          "enum": [
+                            "default",
+                            "user",
+                            "owner",
+                            "local",
+                            "project"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "candidates",
+                        "layer"
+                      ]
+                    },
+                    "elevated": {
+                      "type": "object",
+                      "properties": {
+                        "grade": {
+                          "type": "string"
+                        },
+                        "effort": {
+                          "type": "object",
+                          "properties": {
+                            "low": {
+                              "type": "string"
+                            },
+                            "high": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "low",
+                            "high"
+                          ]
+                        },
+                        "candidates": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "agent": {
+                                "type": "string"
+                              },
+                              "model": {
+                                "type": "string"
+                              },
+                              "effort": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "agent",
+                              "model"
+                            ]
+                          }
+                        },
+                        "layer": {
+                          "type": "string",
+                          "enum": [
+                            "default",
+                            "user",
+                            "owner",
+                            "local",
+                            "project"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "candidates",
+                        "layer"
+                      ]
+                    },
+                    "critical": {
+                      "type": "object",
+                      "properties": {
+                        "grade": {
+                          "type": "string"
+                        },
+                        "effort": {
+                          "type": "object",
+                          "properties": {
+                            "low": {
+                              "type": "string"
+                            },
+                            "high": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "low",
+                            "high"
+                          ]
+                        },
+                        "candidates": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "agent": {
+                                "type": "string"
+                              },
+                              "model": {
+                                "type": "string"
+                              },
+                              "effort": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "agent",
+                              "model"
+                            ]
+                          }
+                        },
+                        "layer": {
+                          "type": "string",
+                          "enum": [
+                            "default",
+                            "user",
+                            "owner",
+                            "local",
+                            "project"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "candidates",
+                        "layer"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "routine",
+                    "elevated",
+                    "critical"
+                  ]
+                },
+                "review": {
+                  "type": "object",
+                  "properties": {
+                    "routine": {
+                      "type": "array",
+                      "items": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "grade": {
+                                "type": "string"
+                              },
+                              "effort": {
+                                "type": "object",
+                                "properties": {
+                                  "low": {
+                                    "type": "string"
+                                  },
+                                  "high": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "low",
+                                  "high"
+                                ]
+                              },
+                              "candidates": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "agent": {
+                                      "type": "string"
+                                    },
+                                    "model": {
+                                      "type": "string"
+                                    },
+                                    "effort": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "agent",
+                                    "model"
+                                  ]
+                                }
+                              },
+                              "layer": {
+                                "type": "string",
+                                "enum": [
+                                  "default",
+                                  "user",
+                                  "owner",
+                                  "local",
+                                  "project"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "candidates",
+                              "layer"
+                            ]
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "command": {
+                                "type": "string"
+                              },
+                              "layer": {
+                                "type": "string",
+                                "enum": [
+                                  "default",
+                                  "user",
+                                  "owner",
+                                  "local",
+                                  "project"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "command",
+                              "layer"
+                            ]
+                          }
+                        ]
+                      }
+                    },
+                    "elevated": {
+                      "type": "array",
+                      "items": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "grade": {
+                                "type": "string"
+                              },
+                              "effort": {
+                                "type": "object",
+                                "properties": {
+                                  "low": {
+                                    "type": "string"
+                                  },
+                                  "high": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "low",
+                                  "high"
+                                ]
+                              },
+                              "candidates": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "agent": {
+                                      "type": "string"
+                                    },
+                                    "model": {
+                                      "type": "string"
+                                    },
+                                    "effort": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "agent",
+                                    "model"
+                                  ]
+                                }
+                              },
+                              "layer": {
+                                "type": "string",
+                                "enum": [
+                                  "default",
+                                  "user",
+                                  "owner",
+                                  "local",
+                                  "project"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "candidates",
+                              "layer"
+                            ]
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "command": {
+                                "type": "string"
+                              },
+                              "layer": {
+                                "type": "string",
+                                "enum": [
+                                  "default",
+                                  "user",
+                                  "owner",
+                                  "local",
+                                  "project"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "command",
+                              "layer"
+                            ]
+                          }
+                        ]
+                      }
+                    },
+                    "critical": {
+                      "type": "array",
+                      "items": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "grade": {
+                                "type": "string"
+                              },
+                              "effort": {
+                                "type": "object",
+                                "properties": {
+                                  "low": {
+                                    "type": "string"
+                                  },
+                                  "high": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "low",
+                                  "high"
+                                ]
+                              },
+                              "candidates": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "agent": {
+                                      "type": "string"
+                                    },
+                                    "model": {
+                                      "type": "string"
+                                    },
+                                    "effort": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "agent",
+                                    "model"
+                                  ]
+                                }
+                              },
+                              "layer": {
+                                "type": "string",
+                                "enum": [
+                                  "default",
+                                  "user",
+                                  "owner",
+                                  "local",
+                                  "project"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "candidates",
+                              "layer"
+                            ]
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "command": {
+                                "type": "string"
+                              },
+                              "layer": {
+                                "type": "string",
+                                "enum": [
+                                  "default",
+                                  "user",
+                                  "owner",
+                                  "local",
+                                  "project"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "command",
+                              "layer"
+                            ]
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "routine",
+                    "elevated",
+                    "critical"
+                  ]
+                },
+                "verify": {
+                  "type": "object",
+                  "properties": {
+                    "routine": {
+                      "type": "object",
+                      "properties": {
+                        "grade": {
+                          "type": "string"
+                        },
+                        "effort": {
+                          "type": "object",
+                          "properties": {
+                            "low": {
+                              "type": "string"
+                            },
+                            "high": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "low",
+                            "high"
+                          ]
+                        },
+                        "candidates": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "agent": {
+                                "type": "string"
+                              },
+                              "model": {
+                                "type": "string"
+                              },
+                              "effort": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "agent",
+                              "model"
+                            ]
+                          }
+                        },
+                        "layer": {
+                          "type": "string",
+                          "enum": [
+                            "default",
+                            "user",
+                            "owner",
+                            "local",
+                            "project"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "candidates",
+                        "layer"
+                      ]
+                    },
+                    "elevated": {
+                      "type": "object",
+                      "properties": {
+                        "grade": {
+                          "type": "string"
+                        },
+                        "effort": {
+                          "type": "object",
+                          "properties": {
+                            "low": {
+                              "type": "string"
+                            },
+                            "high": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "low",
+                            "high"
+                          ]
+                        },
+                        "candidates": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "agent": {
+                                "type": "string"
+                              },
+                              "model": {
+                                "type": "string"
+                              },
+                              "effort": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "agent",
+                              "model"
+                            ]
+                          }
+                        },
+                        "layer": {
+                          "type": "string",
+                          "enum": [
+                            "default",
+                            "user",
+                            "owner",
+                            "local",
+                            "project"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "candidates",
+                        "layer"
+                      ]
+                    },
+                    "critical": {
+                      "type": "object",
+                      "properties": {
+                        "grade": {
+                          "type": "string"
+                        },
+                        "effort": {
+                          "type": "object",
+                          "properties": {
+                            "low": {
+                              "type": "string"
+                            },
+                            "high": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "low",
+                            "high"
+                          ]
+                        },
+                        "candidates": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "agent": {
+                                "type": "string"
+                              },
+                              "model": {
+                                "type": "string"
+                              },
+                              "effort": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "agent",
+                              "model"
+                            ]
+                          }
+                        },
+                        "layer": {
+                          "type": "string",
+                          "enum": [
+                            "default",
+                            "user",
+                            "owner",
+                            "local",
+                            "project"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "candidates",
+                        "layer"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "routine",
+                    "elevated",
+                    "critical"
+                  ]
+                }
+              },
+              "required": [
+                "build",
+                "review",
+                "verify"
+              ]
+            },
+            "fableFallback": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "const": "wait"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "agent": {
+                      "type": "string"
+                    },
+                    "model": {
+                      "type": "string"
+                    },
+                    "effort": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "agent",
+                    "model"
+                  ]
+                }
+              ]
             }
           },
           "required": [
             "build",
-            "light",
             "review",
+            "light",
             "judge",
             "improve",
-            "analyze"
+            "analyze",
+            "levels",
+            "fableFallback"
           ]
         },
         "verifier": {

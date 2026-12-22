@@ -7,7 +7,7 @@
 //                 macos never, since a job GitHub finds no Mac for would drop the entry
 //   schedule      every job but macos, on unchanged code
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, posix, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { importGraph } from './e2e-affected.mjs';
@@ -22,45 +22,63 @@ const SELF = ['.github/workflows/ci.yml', '.github/scripts/changes.mjs', '.githu
 const SETUP = '.github/actions/setup/';
 const INSTALL = [SETUP, '.github/tools/', 'package.json', 'pnpm-workspace.yaml', 'pnpm-lock.yaml'];
 
-// The area of each test group of check.mjs, as path prefixes; its core group always runs.
-export const AREAS = {
-  // hosts.test.mts reads the CLI's install code and this repository's own config.
-  plugin: ['plugins/', 'packages/', 'cli/src/plugin.mts', 'cedarloom.json', ...TEST_ENV],
-  cli: ['cli/', 'plugins/', 'packages/', ...TEST_ENV],
-  contract: ['cli/', 'plugins/', 'packages/', '.github/scripts/contract', '.github/scripts/main.mjs', 'package.json', 'pnpm-lock.yaml', ...TEST_ENV.slice(0, 2)],
-  app: ['app/', 'cli/contract/', 'package.json', 'pnpm-workspace.yaml', 'pnpm-lock.yaml', '.github/tools/', '.github/dependency-review-config.json', '.github/scripts/check.mjs'],
-};
-
-// The live srt tests and what they import, statically or by import(), through the packages and the plugin's own files: a file they reach only as a
-// spawned program or a hook of the Claude Code they start is missed here, and the merge queue, which always runs srt-linux, holds it.
-const SRT_TESTS = ['packages/providers/test/sandbox.test.mts', 'packages/providers/test/proxy.test.mts'];
-function reach(graph, from) {
-  const seen = new Set();
-  const walk = (f) => {
-    if (seen.has(f)) return;
-    seen.add(f);
-    const edges = graph.get(f);
-    if (edges) for (const t of [...edges.static, ...edges.dynamic]) walk(t);
-  };
-  from.forEach(walk);
-  return [...seen].sort((a, b) => a.localeCompare(b));
-}
-
 function git(...args) {
   const r = spawnSync(GIT, args, { cwd: root, encoding: 'utf8' });
   if (r.status !== 0) throw new Error(`git ${args.join(' ')} failed: ${r.error?.message ?? r.stderr.trim()}`);
   return r.stdout.split('\0').filter(Boolean);
 }
 
-let srt;
+let graph;
+// The imports of the packages, the plugin and the app. A file that is gone stays in it without imports, tracked or only named by one
+// that imports it: its removal is a change to what imports it.
+function sourceGraph() {
+  if (graph) return graph;
+  const files = new Set(git('ls-files', '-z', '--', 'packages', 'plugins/cedarloom', 'app/packages').filter((f) => /\.(?:mts|tsx?)$/.test(f)));
+  const texts = new Map();
+  for (const f of files) {
+    // The graph reads relative imports, so a package's name becomes the path from the file.
+    const byPath = (whole, name, module) => {
+      if (!existsSync(join(root, 'packages', name))) return whole;
+      const target = `packages/${name}/src/${module}.mts`;
+      files.add(target);
+      return posix.relative(posix.dirname(f), target);
+    };
+    if (existsSync(join(root, f))) texts.set(f, readFileSync(join(root, f), 'utf8').replace(/@cedarloom\/([\w-]+)\/([\w/-]+)/g, byPath));
+  }
+  return (graph = importGraph([...files], (f) => texts.get(f) ?? ''));
+}
+function reach(from) {
+  const seen = new Set();
+  const walk = (f) => {
+    if (seen.has(f)) return;
+    seen.add(f);
+    const edges = sourceGraph().get(f);
+    if (edges) for (const t of [...edges.static, ...edges.dynamic]) walk(t);
+  };
+  from.forEach(walk);
+  return [...seen].sort((a, b) => a.localeCompare(b));
+}
+// The files of packages/ the app imports, with the package.json that exports each.
+function appImports() {
+  const files = reach([...sourceGraph().keys()].filter((f) => f.startsWith('app/'))).filter((f) => f.startsWith('packages/'));
+  return [...files, ...new Set(files.map((f) => `${f.split('/', 2).join('/')}/package.json`))];
+}
+
+// The area of each test group of check.mjs, as path prefixes; its core group always runs.
+export const AREAS = {
+  // hosts.test.mts reads the CLI's install code and this repository's own config.
+  plugin: ['plugins/', 'packages/', 'cli/src/plugin.mts', 'cedarloom.json', ...TEST_ENV],
+  cli: ['cli/', 'plugins/', 'packages/', ...TEST_ENV],
+  contract: ['cli/', 'plugins/', 'packages/', '.github/scripts/contract', '.github/scripts/main.mjs', 'package.json', 'pnpm-lock.yaml', ...TEST_ENV.slice(0, 2)],
+  get app() { return ['app/', ...appImports(), 'cli/contract/', 'package.json', 'pnpm-workspace.yaml', 'pnpm-lock.yaml', '.github/tools/', '.github/dependency-review-config.json', '.github/scripts/check.mjs']; },
+};
+
+// The live srt tests and what they import, statically or by import(), through the packages and the plugin's own files: a file they reach only as a
+// spawned program or a hook of the Claude Code they start is missed here, and the merge queue, which always runs srt-linux, holds it.
+const SRT_TESTS = ['packages/providers/test/sandbox.test.mts', 'packages/providers/test/proxy.test.mts'];
 function srtFiles() {
-  if (srt) return srt;
-  const files = git('ls-files', '-z', '--', 'packages', 'plugins/cedarloom').filter((f) => f.endsWith('.mts'));
-  // The graph reads relative imports, so a package's name becomes the path from the file.
-  const byPath = (f) => (_, name, module) => posix.relative(posix.dirname(f), `packages/${name}/src/${module}.mts`);
-  const graph = importGraph(files, (f) => readFileSync(join(root, f), 'utf8').replace(/@cedarloom\/([\w-]+)\/([\w/-]+)/g, byPath(f)));
-  for (const t of SRT_TESTS) if (!graph.has(t)) throw new Error(`${t} is gone: name the live srt tests in SRT_TESTS`);
-  return (srt = reach(graph, SRT_TESTS));
+  for (const t of SRT_TESTS) if (!sourceGraph().has(t)) throw new Error(`${t} is gone: name the live srt tests in SRT_TESTS`);
+  return reach(SRT_TESTS);
 }
 
 /** The path prefixes of each path-scoped job of ci.yml. */

@@ -1,247 +1,41 @@
-import {
-  addCandidate,
-  type AgentSetup,
-  agentScopeRefusal,
-  type ConfigScope,
-  type RoleGroup,
-  roleAllowedInProject,
-} from '@cedarloom/core';
-import { Button, Code, Group, Paper, Stack, Text, Title } from '@mantine/core';
-import { useQueryClient } from '@tanstack/react-query';
+import { type AgentSetup, type ConfigScope, ModelRole, type SettingsRead } from '@cedarloom/core';
+import { Stack, Text } from '@mantine/core';
 import { type ReactNode, useState } from 'react';
-import { useConfigClone } from './config-clone.ts';
 import type { Api } from './api.ts';
-import { Failed, focused, Load, type Received } from './load.tsx';
+import { useConfigClone } from './config-clone.ts';
+import { Load } from './load.tsx';
 import { text } from './message.ts';
-import type { components } from './openapi.d.ts';
-import { accepted, useRequest } from './request.ts';
-import { type CandidateItem, CandidateList } from './role-candidates.tsx';
+import { RoleCard } from './role-card.tsx';
 import { ScopePick } from './scope-pick.tsx';
 import { Section } from './section.tsx';
 
-type Candidate = CandidateItem;
-const sameCandidates = (left: readonly Candidate[], right: readonly Candidate[]): boolean =>
-  left.length === right.length &&
-  left.every(
-    (entry, index) =>
-      entry.agent === right[index]?.agent &&
-      entry.model === right[index]?.model &&
-      entry.effort === right[index]?.effort,
-  );
-
-// Status message or refusal alert shown after a save attempt, anew for each.
-const SaveStatus = ({ saving, saved }: { saving: AgentSave; saved: string }): ReactNode => {
-  if (saving.error !== null) return <Failed message={saving.error} focus />;
-  if (saving.data === undefined) return null;
-  return (
-    <Text key={saving.submittedAt} size="sm" role="status" tabIndex={-1} ref={focused}>
-      {saved}
-    </Text>
-  );
-};
-
-// Role card heading and layer badge.
-const RoleHead = ({ id, title, layer }: { id: string; title: string; layer: string }): ReactNode => (
-  <Group gap="sm">
-    <Title order={3} size="h5" id={id}>
-      <Code fz="inherit">{title}</Code>
-    </Title>
-    <Text size="sm" c="dimmed">
-      {text('ui.agents.layer', { layer })}
-    </Text>
-  </Group>
-);
-
-// Card shell for one model role entry (editable or read-only command reviewer).
-const RoleCard = ({
-  id,
-  title,
-  layer,
-  hint,
-  children,
+const AgentsEditor = ({
+  client,
+  setup,
+  settings,
 }: {
-  id: string;
-  title: string;
-  layer: string;
-  hint: string;
-  children: ReactNode;
-}): ReactNode => (
-  <Paper withBorder radius="md" p="md" role="group" aria-labelledby={id}>
-    <Stack gap="xs">
-      <RoleHead id={id} title={title} layer={layer} />
-      <Text size="xs" c="dimmed">
-        {hint}
-      </Text>
-      {children}
-    </Stack>
-  </Paper>
-);
-
-// Sends a role's candidates and updates the cached agents read of the picked clone, calling `onSaved` with it.
-const useAgentSave = (client: Api, onSaved: (data: AgentSetup) => void) => {
-  const queries = useQueryClient();
-  const { key, query } = useConfigClone('agents');
-  return useRequest(async (body: components['schemas']['AgentRoleEditInput']) => {
-    const answer = await client.POST('/api/agents/role', { params: { query }, body });
-    const data = accepted(answer);
-    onSaved(data);
-    await queries.cancelQueries({ queryKey: key });
-    queries.setQueryData<Received<AgentSetup>>(key, { answer: { data, response: answer.response }, kept: null });
-    return body.scope;
-  });
-};
-type AgentSave = ReturnType<typeof useAgentSave>;
-
-// Action buttons under a model role's candidate list: add agent, save and reset.
-const RoleActions = ({
-  sending,
-  dirty,
-  canSave,
-  add,
-  save,
-  reset,
-}: {
-  sending: boolean;
-  dirty: boolean;
-  canSave: boolean;
-  add: () => void;
-  save: () => void;
-  reset: () => void;
-}): ReactNode => (
-  <Group gap="xs" mt={4}>
-    <Button size="xs" variant="default" disabled={sending} onClick={add}>
-      {text('ui.agents.add-agent')}
-    </Button>
-    <Button size="xs" loading={sending} disabled={!canSave} onClick={save}>
-      {text('ui.settings.save')}
-    </Button>
-    {dirty && (
-      <Button size="xs" variant="default" disabled={sending} onClick={reset}>
-        {text('ui.agents.reset')}
-      </Button>
-    )}
-  </Group>
-);
-
-const roleTitle = (group: RoleGroup, reviewCount: number): string =>
-  group.role === 'review' && reviewCount > 1 && group.reviewer !== null
-    ? `${group.role} #${group.reviewer + 1}`
-    : group.role;
-
-interface RoleEditorProps {
   client: Api;
   setup: AgentSetup;
-  group: RoleGroup;
-  reviewCount: number;
-  scope: ConfigScope;
-}
-
-const normalizeCandidates = (draft: readonly Candidate[]): Candidate[] =>
-  draft.map(({ agent, model, effort }) => ({ agent, model: model.trim(), effort }));
-
-const candidatesValid = (candidates: readonly Candidate[]): boolean =>
-  candidates.length > 0 && candidates.every(({ agent, model }) => agent !== '' && model !== '');
-
-const updatedCandidates = (data: AgentSetup, group: RoleGroup, fallback: Candidate[]): Candidate[] =>
-  data.roles.find((one) => one.role === group.role && one.reviewer === group.reviewer)?.candidates ?? fallback;
-
-const CommandReviewer = ({
-  id,
-  title,
-  layer,
-  command,
-}: {
-  id: string;
-  title: string;
-  layer: string;
-  command: string;
-}): ReactNode => (
-  <RoleCard id={id} title={title} layer={layer} hint={text('ui.agents.command-reviewer')}>
-    <Code block>{command}</Code>
-  </RoleCard>
-);
-
-// Editable card for one model role (or one reviewer entry of `review`), writing through `POST /api/agents/role`.
-const RoleEditor = ({ client, setup, group, reviewCount, scope }: RoleEditorProps): ReactNode => {
-  const [draft, setDraft] = useState<Candidate[]>(group.candidates);
-  const saving = useAgentSave(client, (data) => setDraft(updatedCandidates(data, group, normalizeCandidates(draft))));
-  const title = roleTitle(group, reviewCount);
-  const id = `agent-role-${group.role}${group.reviewer === null ? '' : `-${group.reviewer}`}`;
-  if (group.command !== null)
-    return <CommandReviewer id={id} title={title} layer={group.layer} command={group.command} />;
-  const scopeIssue = agentScopeRefusal(setup.repo, scope, `models.${group.role}`, roleAllowedInProject(group.role));
-  const normalized = normalizeCandidates(draft);
-  const dirty = !sameCandidates(normalized, group.candidates);
-  const body = { role: group.role, reviewer: group.reviewer, scope, candidates: normalized };
-  return (
-    <RoleCard id={id} title={title} layer={group.layer} hint={text('ui.agents.order-hint')}>
-      <CandidateList
-        idPrefix={id}
-        candidates={draft}
-        agents={setup.agents}
-        knownModels={setup.knownModels}
-        disabled={saving.sending}
-        onChange={setDraft}
-      />
-      <RoleActions
-        sending={saving.sending}
-        dirty={dirty}
-        canSave={dirty && candidatesValid(normalized) && scopeIssue === null}
-        add={() => setDraft((list) => addCandidate(list, setup.agents, setup.knownModels))}
-        save={() => void saving.send(body)}
-        reset={() => {
-          setDraft(group.candidates);
-          saving.reset();
-        }}
-      />
-      {scopeIssue !== null && (
-        <Text size="sm" c="dimmed">
-          {text(scopeIssue.code, scopeIssue.params)}
-        </Text>
-      )}
-      <SaveStatus saving={saving} saved={text('ui.agents.role-saved', { role: title, scope: saving.data ?? scope })} />
-    </RoleCard>
-  );
-};
-
-// Read-only card for the derived verifier role.
-const VerifierCard = ({ verifier }: { verifier: AgentSetup['verifier'] }): ReactNode => (
-  <Paper withBorder radius="md" p="md" role="group" aria-labelledby="agent-role-verifier">
-    <Stack gap="xs">
-      <Title order={3} size="h5" id="agent-role-verifier">
-        <Code fz="inherit">verifier</Code>
-      </Title>
-      <Text size="sm">
-        {[verifier.agent, verifier.model, verifier.effort].filter((part): part is string => part !== null).join(' / ')}
-      </Text>
-      <Text size="xs" c="dimmed">
-        {text('ui.agents.verifier')}
-      </Text>
-    </Stack>
-  </Paper>
-);
-
-// The editable Agents view once loaded: layer picker, model role editors and derived verifier.
-const AgentsEditor = ({ client, setup }: { client: Api; setup: AgentSetup }): ReactNode => {
+  settings: SettingsRead;
+}): ReactNode => {
   const [scope, setScope] = useState<ConfigScope>('user');
-  const reviewCount = setup.roles.filter(({ role }) => role === 'review').length;
   return (
     <Stack gap="lg">
       <Text>{text('ui.agents.intro')}</Text>
       <ScopePick repo={setup.repo} scope={scope} pick={setScope} label={text('ui.agents.scopes')} />
       <Section title={text('ui.agents.section')}>
         <Stack gap="sm">
-          {setup.roles.map((group) => (
-            <RoleEditor
-              key={`${group.role}-${group.reviewer ?? ''}`}
+          {ModelRole.options.map((role) => (
+            // Keyed by layer too, so a draft never moves to another one.
+            <RoleCard
+              key={`${scope}-${role}`}
               client={client}
               setup={setup}
-              group={group}
-              reviewCount={reviewCount}
+              settings={settings}
+              role={role}
               scope={scope}
             />
           ))}
-          <VerifierCard verifier={setup.verifier} />
         </Stack>
       </Section>
     </Stack>
@@ -249,14 +43,22 @@ const AgentsEditor = ({ client, setup }: { client: Api; setup: AgentSetup }): Re
 };
 
 /**
- * Editable Agents tab: picks a config layer (user, local or project) and edits each model role's ordered candidates
- * (agent, model and effort) through `cedarloom config set`.
+ * The Agents tab, the one place that edits model roles: what each runs, and per config layer its models, grade or
+ * choice per risk class, written through `cedarloom config set`.
  */
 export const Agents = ({ client }: { client: Api }): ReactNode => {
-  const { key, query } = useConfigClone('agents');
+  const agents = useConfigClone('agents');
+  const settings = useConfigClone('settings');
   return (
-    <Load queryKey={key} request={() => client.GET('/api/agents', { params: { query } })}>
-      {(setup) => <AgentsEditor client={client} setup={setup} />}
+    <Load queryKey={agents.key} request={() => client.GET('/api/agents', { params: { query: agents.query } })}>
+      {(setup) => (
+        <Load
+          queryKey={settings.key}
+          request={() => client.GET('/api/settings', { params: { query: settings.query } })}
+        >
+          {(read) => <AgentsEditor client={client} setup={setup} settings={read} />}
+        </Load>
+      )}
     </Load>
   );
 };

@@ -20,6 +20,9 @@
     "messages": "node scripts/compile-messages.ts && biome format --write src/messages"
   },
   "dependencies": {
+    "@cedarloom/config": "workspace:*",
+    "@cedarloom/hosts": "workspace:*",
+    "@cedarloom/shared": "workspace:*",
     "zod": "catalog:"
   },
   "devDependencies": {

@@ -21,20 +21,35 @@ export const MESSAGE_IDS = [
   'ui.again',
   'ui.agents.add-agent',
   'ui.agents.agent',
-  'ui.agents.command-reviewer',
+  'ui.agents.default',
+  'ui.agents.default-derived',
+  'ui.agents.default-shipped',
   'ui.agents.effort',
+  'ui.agents.effort-up-to',
+  'ui.agents.form',
+  'ui.agents.form-of',
+  'ui.agents.grade',
+  'ui.agents.grade-effort',
+  'ui.agents.here',
   'ui.agents.intro',
+  'ui.agents.kept',
   'ui.agents.layer',
   'ui.agents.model',
   'ui.agents.move-down',
   'ui.agents.move-up',
   'ui.agents.order-hint',
+  'ui.agents.read-only',
   'ui.agents.remove-agent',
+  'ui.agents.remove-value',
   'ui.agents.reset',
+  'ui.agents.reviewer',
+  'ui.agents.risk',
+  'ui.agents.role-about',
+  'ui.agents.role-name',
   'ui.agents.role-saved',
   'ui.agents.scopes',
   'ui.agents.section',
-  'ui.agents.verifier',
+  'ui.agents.waits',
   'ui.artifacts.download',
   'ui.artifacts.open',
   'ui.artifacts.size',
@@ -966,20 +981,35 @@ export interface MessagePlaceholders {
   'ui.again': never;
   'ui.agents.add-agent': never;
   'ui.agents.agent': never;
-  'ui.agents.command-reviewer': never;
+  'ui.agents.default': 'value';
+  'ui.agents.default-derived': never;
+  'ui.agents.default-shipped': never;
   'ui.agents.effort': never;
+  'ui.agents.effort-up-to': 'effort';
+  'ui.agents.form': 'form';
+  'ui.agents.form-of': 'risk';
+  'ui.agents.grade': never;
+  'ui.agents.grade-effort': 'effort' | 'grade';
+  'ui.agents.here': 'scope';
   'ui.agents.intro': never;
+  'ui.agents.kept': never;
   'ui.agents.layer': 'layer';
   'ui.agents.model': never;
   'ui.agents.move-down': never;
   'ui.agents.move-up': never;
   'ui.agents.order-hint': never;
+  'ui.agents.read-only': never;
   'ui.agents.remove-agent': never;
+  'ui.agents.remove-value': never;
   'ui.agents.reset': never;
-  'ui.agents.role-saved': 'role' | 'scope';
+  'ui.agents.reviewer': 'position';
+  'ui.agents.risk': 'risk';
+  'ui.agents.role-about': 'role';
+  'ui.agents.role-name': 'role';
+  'ui.agents.role-saved': 'removed' | 'role' | 'scope';
   'ui.agents.scopes': never;
   'ui.agents.section': never;
-  'ui.agents.verifier': never;
+  'ui.agents.waits': never;
   'ui.artifacts.download': 'name';
   'ui.artifacts.open': never;
   'ui.artifacts.size': 'amount' | 'unit';

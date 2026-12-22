@@ -197,72 +197,67 @@
             "propertyNames": { "type": "string" },
             "additionalProperties": { "type": "array", "items": { "type": "string" } }
           },
-          "roles": {
+          "inEffect": {
             "type": "array",
             "items": {
               "type": "object",
               "properties": {
-                "role": { "type": "string", "enum": ["build", "light", "review", "judge", "improve", "analyze"] },
-                "reviewer": {
-                  "anyOf": [{ "type": "integer", "minimum": 0, "maximum": 9007199254740991 }, { "type": "null" }]
+                "role": {
+                  "type": "string",
+                  "enum": ["build", "review", "verify", "light", "judge", "improve", "analyze"]
                 },
-                "candidates": {
+                "risk": {
+                  "anyOf": [{ "type": "string", "enum": ["routine", "elevated", "critical"] }, { "type": "null" }]
+                },
+                "models": {
                   "type": "array",
                   "items": {
                     "type": "object",
                     "properties": {
-                      "agent": { "type": "string" },
-                      "model": { "type": "string" },
-                      "effort": { "type": ["string", "null"] }
+                      "layer": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] },
+                      "grade": { "type": ["string", "null"] },
+                      "effortTo": { "type": ["string", "null"] },
+                      "candidates": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "agent": { "type": "string" },
+                            "model": { "type": "string" },
+                            "effort": { "type": ["string", "null"] }
+                          },
+                          "required": ["agent", "model", "effort"],
+                          "additionalProperties": false
+                        }
+                      },
+                      "command": { "type": ["string", "null"] }
                     },
-                    "required": ["agent", "model", "effort"],
+                    "required": ["layer", "grade", "effortTo", "candidates", "command"],
                     "additionalProperties": false
                   }
-                },
-                "command": { "type": ["string", "null"] },
-                "layer": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] }
+                }
               },
-              "required": ["role", "reviewer", "candidates", "command", "layer"],
+              "required": ["role", "risk", "models"],
               "additionalProperties": false
             }
           },
-          "verifier": {
-            "type": "object",
-            "properties": {
-              "agent": { "type": "string" },
-              "model": { "type": "string" },
-              "effort": { "type": ["string", "null"] }
-            },
-            "required": ["agent", "model", "effort"],
-            "additionalProperties": false
-          }
-        },
-        "required": ["repo", "agents", "knownModels", "roles", "verifier"],
-        "additionalProperties": false
-      },
-      "AgentRoleEditInput": {
-        "type": "object",
-        "properties": {
-          "role": { "type": "string", "enum": ["build", "light", "review", "judge", "improve", "analyze"] },
-          "reviewer": { "anyOf": [{ "type": "integer", "minimum": 0, "maximum": 20 }, { "type": "null" }] },
-          "scope": { "type": "string", "enum": ["user", "owner", "local", "project"] },
-          "candidates": {
-            "minItems": 1,
-            "maxItems": 20,
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "agent": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,31}$" },
-                "model": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@-]{0,199}$" },
-                "effort": { "anyOf": [{ "type": "string", "pattern": "^[a-z][a-z0-9-]{0,31}$" }, { "type": "null" }] }
+          "fableFallback": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "agent": { "type": "string" },
+                  "model": { "type": "string" },
+                  "effort": { "type": ["string", "null"] }
+                },
+                "required": ["agent", "model", "effort"],
+                "additionalProperties": false
               },
-              "required": ["agent", "model", "effort"],
-              "additionalProperties": false
-            }
+              { "type": "null" }
+            ]
           }
         },
-        "required": ["role", "scope", "candidates"],
+        "required": ["repo", "agents", "knownModels", "inEffect", "fableFallback"],
         "additionalProperties": false
       },
       "AttentionThresholdsInput": {
@@ -7836,72 +7831,67 @@
             "propertyNames": { "type": "string" },
             "additionalProperties": { "type": "array", "items": { "type": "string" } }
           },
-          "roles": {
+          "inEffect": {
             "type": "array",
             "items": {
               "type": "object",
               "properties": {
-                "role": { "type": "string", "enum": ["build", "light", "review", "judge", "improve", "analyze"] },
-                "reviewer": {
-                  "anyOf": [{ "type": "integer", "minimum": 0, "maximum": 9007199254740991 }, { "type": "null" }]
+                "role": {
+                  "type": "string",
+                  "enum": ["build", "review", "verify", "light", "judge", "improve", "analyze"]
                 },
-                "candidates": {
+                "risk": {
+                  "anyOf": [{ "type": "string", "enum": ["routine", "elevated", "critical"] }, { "type": "null" }]
+                },
+                "models": {
                   "type": "array",
                   "items": {
                     "type": "object",
                     "properties": {
-                      "agent": { "type": "string" },
-                      "model": { "type": "string" },
-                      "effort": { "type": ["string", "null"] }
+                      "layer": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] },
+                      "grade": { "type": ["string", "null"] },
+                      "effortTo": { "type": ["string", "null"] },
+                      "candidates": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "agent": { "type": "string" },
+                            "model": { "type": "string" },
+                            "effort": { "type": ["string", "null"] }
+                          },
+                          "required": ["agent", "model", "effort"],
+                          "additionalProperties": false
+                        }
+                      },
+                      "command": { "type": ["string", "null"] }
                     },
-                    "required": ["agent", "model", "effort"],
+                    "required": ["layer", "grade", "effortTo", "candidates", "command"],
                     "additionalProperties": false
                   }
-                },
-                "command": { "type": ["string", "null"] },
-                "layer": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] }
+                }
               },
-              "required": ["role", "reviewer", "candidates", "command", "layer"],
+              "required": ["role", "risk", "models"],
               "additionalProperties": false
             }
           },
-          "verifier": {
-            "type": "object",
-            "properties": {
-              "agent": { "type": "string" },
-              "model": { "type": "string" },
-              "effort": { "type": ["string", "null"] }
-            },
-            "required": ["agent", "model", "effort"],
-            "additionalProperties": false
-          }
-        },
-        "required": ["repo", "agents", "knownModels", "roles", "verifier"],
-        "additionalProperties": false
-      },
-      "AgentRoleEdit": {
-        "type": "object",
-        "properties": {
-          "role": { "type": "string", "enum": ["build", "light", "review", "judge", "improve", "analyze"] },
-          "reviewer": { "anyOf": [{ "type": "integer", "minimum": 0, "maximum": 20 }, { "type": "null" }] },
-          "scope": { "type": "string", "enum": ["user", "owner", "local", "project"] },
-          "candidates": {
-            "minItems": 1,
-            "maxItems": 20,
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "agent": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,31}$" },
-                "model": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@-]{0,199}$" },
-                "effort": { "anyOf": [{ "type": "string", "pattern": "^[a-z][a-z0-9-]{0,31}$" }, { "type": "null" }] }
+          "fableFallback": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "agent": { "type": "string" },
+                  "model": { "type": "string" },
+                  "effort": { "type": ["string", "null"] }
+                },
+                "required": ["agent", "model", "effort"],
+                "additionalProperties": false
               },
-              "required": ["agent", "model", "effort"],
-              "additionalProperties": false
-            }
+              { "type": "null" }
+            ]
           }
         },
-        "required": ["role", "scope", "candidates"],
+        "required": ["repo", "agents", "knownModels", "inEffect", "fableFallback"],
         "additionalProperties": false
       },
       "AttentionThresholds": {
@@ -15536,40 +15526,6 @@
     },
     "/api/agents": {
       "get": {
-        "parameters": [
-          {
-            "schema": {
-              "type": "string",
-              "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
-            },
-            "in": "query",
-            "name": "clone",
-            "required": false,
-            "description": "The watched repository whose clone the request acts on, from GET /api/watcher/repos."
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Default Response",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AgentSetup" } } }
-          },
-          "4XX": {
-            "description": "Default Response",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
-          },
-          "5XX": {
-            "description": "Default Response",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
-          }
-        }
-      }
-    },
-    "/api/agents/role": {
-      "post": {
-        "requestBody": {
-          "required": true,
-          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AgentRoleEditInput" } } }
-        },
         "parameters": [
           {
             "schema": {
