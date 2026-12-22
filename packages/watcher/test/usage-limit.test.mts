@@ -90,10 +90,10 @@ test('usage limit: without a reset in the output the pause lasts until the readi
 });
 
 const no = () => false;
-test('usage limit: a limit held on two cswap accounts leaves the signed-in one with room to start, and holds claude while the signed-in one is held', () => {
+test('usage limit: a limit held on two accounts leaves the signed-in one with room to start, and holds claude while the signed-in one is held', () => {
   const until = Date.parse('2026-12-21T06:59:59.732Z');
-  const cswap = (id, active, p5, p7) => ({ agent: 'claude', id, active, disabled: false, status: 'ok', age: 0, five: { pct: p5, resetsAt: two }, seven: { pct: p7, resetsAt: until }, models: {} });
-  const usage = { state: 'on', agents: [{ agent: 'claude', reader: 'cswap', state: 'read', accounts: [cswap('4', false, 0, 100), cswap('7', false, 0, 100), cswap('9', true, 7, 3)] }] };
+  const pooled = (id, active, p5, p7) => ({ agent: 'claude', id, active, disabled: false, status: 'ok', age: 0, five: { pct: p5, resetsAt: two }, seven: { pct: p7, resetsAt: until }, models: {} });
+  const usage = { state: 'on', agents: [{ agent: 'claude', reader: 'pool/acc', state: 'read', accounts: [pooled('4', false, 0, 100), pooled('7', false, 0, 100), pooled('9', true, 7, 3)] }] };
   const opus = [{ agent: 'claude', model: 'opus' }];
   // A whole-agent key holds no start while the reading is read, and that reading settles it, so a later unread reading holds nothing.
   const room = heldBy(usage, { claude: until, 'claude@4': until, 'claude@7': until - 60_000 }, at, no);
@@ -104,17 +104,17 @@ test('usage limit: a limit held on two cswap accounts leaves the signed-in one w
   assert.deepEqual([signedIn.paused, signedIn.held], [{ claude: two }, { claude: ['9'] }]);
   assert.deepEqual(unpaused(opus, signedIn.paused, at), []);
   // No reachable account left: claude waits for the earliest held reset.
-  const usedUp = { state: 'on', agents: [{ ...usage.agents[0], accounts: [cswap('4', false, 0, 100), cswap('7', false, 0, 100)] }] };
+  const usedUp = { state: 'on', agents: [{ ...usage.agents[0], accounts: [pooled('4', false, 0, 100), pooled('7', false, 0, 100)] }] };
   const none = heldBy(usedUp, { 'claude@4': until, 'claude@7': until - 60_000 }, at, no);
   assert.deepEqual([none.paused, none.held], [{ claude: until - 60_000 }, { claude: ['4', '7'] }]);
   // A start that can pass --account passes over the held signed-in account; with none else reachable the agent waits.
   const picked = heldBy(usage, { 'claude@9': two }, at, () => true);
   assert.deepEqual([picked.paused, picked.held], [{}, {}]);
-  const alone = heldBy({ state: 'on', agents: [{ ...usage.agents[0], accounts: [cswap('9', true, 7, 3)] }] }, { 'claude@9': two }, at, () => true);
+  const alone = heldBy({ state: 'on', agents: [{ ...usage.agents[0], accounts: [pooled('9', true, 7, 3)] }] }, { 'claude@9': two }, at, () => true);
   assert.deepEqual([alone.paused, alone.held], [{ claude: two }, { claude: ['9'] }]);
   // A hold past its reset holds nothing; an unread reading keeps a held account's agent until the latest held reset.
   assert.deepEqual(heldBy(usage, { 'claude@9': at - 1 }, at, no).paused, {});
-  assert.deepEqual(heldBy({ state: 'on', agents: [{ agent: 'claude', reader: 'cswap', state: 'unknown', why: 'test' }] }, { claude: two, 'claude@9': until, 'claude@4': two }, at, no).paused, { claude: until });
+  assert.deepEqual(heldBy({ state: 'on', agents: [{ agent: 'claude', reader: 'pool/acc', state: 'unknown', why: 'test' }] }, { claude: two, 'claude@9': until, 'claude@4': two }, at, no).paused, { claude: until });
 });
 
 // The usage report script with a state folder holding samples, if given, and a user config.
@@ -131,8 +131,8 @@ const report = (samples, config) => {
 
 test('usage report: each account of the kept readings prints by its number with its percents, resets and the lines in force', () => {
   const read = Date.parse('2026-12-14T09:00:00Z'), five = Date.parse('2026-12-14T12:00:00Z'), week = Date.parse('2026-12-18T00:00:00Z');
-  const cswap = (id, active, p5, p7, lines) => ({ agent: 'claude', id, active, disabled: false, status: 'ok', age: 0, five: { pct: p5, resetsAt: five }, seven: { pct: p7, resetsAt: week }, models: {}, lines });
-  const claude = { agent: 'claude', reader: 'cswap', state: 'read', accounts: [cswap('2', true, 91, 40, { fiveHour: 90, weekly: 95 }), cswap('5', false, 12.5, 96, { fiveHour: 80, weekly: 80 })] };
+  const pooled = (id, active, p5, p7, lines) => ({ agent: 'claude', id, active, disabled: false, status: 'ok', age: 0, five: { pct: p5, resetsAt: five }, seven: { pct: p7, resetsAt: week }, models: {}, lines });
+  const claude = { agent: 'claude', reader: 'pool/acc', state: 'read', accounts: [pooled('2', true, 91, 40, { fiveHour: 90, weekly: 95 }), pooled('5', false, 12.5, 96, { fiveHour: 80, weekly: 80 })] };
   // Codex accounts by their codex-auth keys, which print as their places; the codex lines come from the user config.
   const codex = { at: read, working: 1, accounts: { 'key-b': { p5: 30, r5: null, p7: 70, r7: week }, 'key-a': { p5: 0, r5: null, p7: 5, r7: null } } };
   const out = report({ claude: { reading: snapshotOf(claude, 2, read), samples: [] }, codex: { reading: codex, samples: [] } }, { usage: { lines: { codex: { fiveHour: 70 } } } });
@@ -153,7 +153,7 @@ test('accounts report: each agent prints its provider and reader and each accoun
   const now = Date.parse('2026-12-14T09:00:00Z'), five = Date.parse('2026-12-14T12:00:00Z');
   const base = { disabled: false, status: 'ok', age: 60, five: null, seven: null, models: {} };
   const readings = [
-    { agent: 'claude', reader: 'cswap', state: 'read', accounts: [
+    { agent: 'claude', reader: 'pool/acc', state: 'read', accounts: [
       { ...base, agent: 'claude', id: '2', name: 'work', active: true, five: { pct: 91, resetsAt: five }, seven: { pct: 40, resetsAt: null }, lines: { fiveHour: 90, weekly: 95 } },
       { ...base, agent: 'claude', id: '3', active: false, disabled: true, status: 'relogin_required', age: Infinity },
     ] },
@@ -164,12 +164,12 @@ test('accounts report: each agent prints its provider and reader and each accoun
   ];
   const lines = (fiveHour, weekly, layer) => ({ fiveHour, weekly, layer });
   const resolved = {
-    accounts: { claude: { provider: 'cswap' }, codex: { provider: 'signed-in' }, antigravity: { provider: 'signed-in' }, opencode: { provider: 'signed-in' } },
+    accounts: { claude: { provider: 'pool/acc' }, codex: { provider: 'signed-in' }, antigravity: { provider: 'signed-in' }, opencode: { provider: 'signed-in' } },
     usage: { lines: { claude: lines(90, 95, 'default'), codex: lines(70, 95, 'user'), antigravity: lines(90, 95, 'default'), opencode: lines(90, 95, 'default') } },
   };
   const account = (id, extra) => ({ id, kind: 'subscription', name: null, active: true, disabled: false, status: 'ok', readAt: '2026-12-14T08:59:00.000Z', fiveHour: null, sevenDay: null, models: {}, ...extra });
   assert.deepEqual(accountsReport(readings, resolved, now), { agents: [
-    { agent: 'claude', provider: 'cswap', reader: 'cswap', vendor: 'anthropic', state: 'read', accounts: [
+    { agent: 'claude', provider: 'pool/acc', reader: 'pool/acc', vendor: 'anthropic', state: 'read', accounts: [
       account('2', { name: 'work', fiveHour: { pct: 91, resetsAt: '2026-12-14T12:00:00.000Z' }, sevenDay: { pct: 40, resetsAt: null }, lines: { fiveHour: 90, weekly: 95, from: 'account' } }),
       account('3', { active: false, disabled: true, status: 'relogin_required', readAt: null, lines: { fiveHour: 90, weekly: 95, from: 'default' } }),
     ] },

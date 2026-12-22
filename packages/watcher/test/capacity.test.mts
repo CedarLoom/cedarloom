@@ -72,7 +72,7 @@ test('host capacity: an unreadable machine allows at most 2, an invalid host.jso
   assert.equal(decide({ machine: null }).limit, 2);
   assert.equal(decide({ machine: null, config: { ...CONFIG, maxWorkers: 1 } }).limit, 1);
   assert.deepEqual([decide({ config: null }).limit, decide({ config: null }).limitedBy], [0, 'ceiling']);
-  const spent = { state: 'on', agents: [{ agent: 'claude', reader: 'cswap', state: 'read', accounts: [{ agent: 'claude', id: '1', active: true, disabled: false, status: 'relogin_required', age: 10, five: null, seven: null, models: {} }] }] };
+  const spent = { state: 'on', agents: [{ agent: 'claude', reader: 'pool/acc', state: 'read', accounts: [{ agent: 'claude', id: '1', active: true, disabled: false, status: 'relogin_required', age: 10, five: null, seven: null, models: {} }] }] };
   assert.deepEqual([decide({ usage: spent }).limit, decide({ usage: spent }).limitedBy], [0, 'account']);
 });
 
@@ -274,7 +274,7 @@ const window = (pct) => ({ pct, resetsAt: Date.now() + 4 * H });
 const account = (agent, id, p5, { models = {}, active = true } = {}) => ({ agent, id, active, disabled: false, status: 'ok', age: 0, five: window(p5), seven: { pct: 10, resetsAt: Date.now() + 72 * H }, models });
 const readings = (...agents) => reader({ room: 5, usage: (wanted) => agents.filter((h) => wanted.includes(h.agent)) });
 
-test('host capacity: Claude without cswap reads the signed-in account through Claude Code\'s get_usage, and unknown without claude', async () => {
+test('host capacity: Claude reads the signed-in account through Claude Code\'s get_usage, and unknown without claude', async () => {
   // The answer captured from Claude Code 2.1.334, its spend settings cleared; the stand-in answers only a get_usage request and stays up as Claude Code does.
   const answer = fileURLToPath(new URL('fixtures/claude/get-usage.jsonl', import.meta.url));
   const claude = folder({ claude: `#!/bin/sh\nread line\ncase "$line" in *'"subtype":"get_usage"'*) /bin/cat '${answer}' ;; esac\nexec /bin/sleep 30\n` });
@@ -291,32 +291,20 @@ test('host capacity: Claude without cswap reads the signed-in account through Cl
   } finally { process.env.PATH = path; }
 });
 
-test('host capacity: cswap whose lines cannot be read holds Claude starts and names the cause, and a Codex candidate starts', async () => {
-  const bin = folder({ cswap: '#!/bin/sh\ncase "$1" in config) exit 3 ;; list) echo \'{"schemaVersion": 1, "accounts": []}\' ;; esac\n' });
-  chmodSync(join(bin, 'cswap'), 0o755);
-  const path = process.env.PATH;
-  let claude, threshold;
-  try {
-    process.env.PATH = bin;
-    claude = await readAccount('claude');
-    // An account's own threshold that cannot be read holds too.
-    writeFileSync(join(bin, 'cswap'), `#!/bin/sh\ncase "$1" in config) echo '{"schemaVersion": 1, "settings": [{"key": "autoswitch.threshold", "value": 95}]}' ;; list) echo '{"schemaVersion": 1, "accounts": [{"number": 1, "active": true, "usageStatus": "ok", "threshold": 0}]}' ;; esac\n`);
-    threshold = await readAccount('claude');
-  } finally { process.env.PATH = path; }
-  assert.deepEqual(claude, { agent: 'claude', reader: 'cswap', state: 'unknown', why: 'its lines unreadable: cswap failed', hold: true });
-  assert.equal(threshold.hold, true);
+test('host capacity: a held reading holds Claude starts and names the cause, and a Codex candidate starts', () => {
+  const claude = { agent: 'claude', reader: 'pool/acc', state: 'unknown', why: 'its lines unreadable: pool failed', hold: true };
   const codex = { agent: 'codex', model: 'gpt-x', effort: 'high' };
   const read = readings(claude, { agent: 'codex', reader: 'codex-auth', state: 'read', accounts: [account('codex', '1', 10)] });
   const held = check(folder({ 'worker-memory.json': SAMPLED }), read, 0, [OPUS]);
   assert.deepEqual([held.fits, held.limitedBy], [false, 'usage-lines']);
-  assert.match(held.line, /claude usage lines unknown \(cswap: its lines unreadable: cswap failed\)/);
+  assert.match(held.line, /claude usage lines unknown \(pool\/acc: its lines unreadable: pool failed\)/);
   assert.deepEqual(check(folder({ 'worker-memory.json': SAMPLED }), read, 0, [OPUS, codex]).candidate, codex);
 });
 
 test('host capacity: an Antigravity account with room admits a Gemini candidate while every Claude account is at its line', () => {
   const gemini = { agent: 'antigravity', model: 'gemini-4-neon-high' };
   const agy = { agent: 'antigravity', id: 'signed-in', active: true, disabled: false, status: 'ok', age: 0, five: null, seven: null, models: { [gemini.model]: { five: window(20), seven: { pct: 30, resetsAt: null } } } };
-  const read = readings({ agent: 'claude', reader: 'cswap', state: 'read', accounts: [account('claude', '1', 90), account('claude', '2', 95, { active: false })] }, { agent: 'antigravity', reader: 'agy usage', state: 'read', accounts: [agy] });
+  const read = readings({ agent: 'claude', reader: 'pool/acc', state: 'read', accounts: [account('claude', '1', 90), account('claude', '2', 95, { active: false })] }, { agent: 'antigravity', reader: 'agy usage', state: 'read', accounts: [agy] });
   const held = check(folder({ 'worker-memory.json': SAMPLED }), read, 0, [OPUS]);
   assert.deepEqual([held.fits, held.limitedBy], [false, 'usage-5h']);
   const started = check(folder({ 'worker-memory.json': SAMPLED }), read, 0, [OPUS, gemini]);
@@ -326,14 +314,14 @@ test('host capacity: an Antigravity account with room admits a Gemini candidate 
 test('host capacity: an opus candidate whose model window is full is skipped and the sonnet candidate below it starts', () => {
   const sonnet = { agent: 'claude', model: 'sonnet' };
   const models = { opus: { five: null, seven: { pct: 96, resetsAt: null } }, sonnet: { five: null, seven: { pct: 20, resetsAt: null } } };
-  const read = readings({ agent: 'claude', reader: 'cswap', state: 'read', accounts: [account('claude', '1', 10, { models })] });
+  const read = readings({ agent: 'claude', reader: 'pool/acc', state: 'read', accounts: [account('claude', '1', 10, { models })] });
   const picked = check(folder({ 'worker-memory.json': SAMPLED }), read, 0, [OPUS, sonnet]);
   assert.deepEqual([picked.fits, picked.candidate], [true, sonnet]);
 });
 
 test('host capacity: each agent\'s usage sample counts that agent\'s workers', () => {
   const dir = folder({ 'worker-memory.json': SAMPLED });
-  const read = readings({ agent: 'claude', reader: 'cswap', state: 'read', accounts: [account('claude', '1', 10)] }, { agent: 'codex', reader: 'codex', state: 'read', accounts: [account('codex', '1', 10)] });
+  const read = readings({ agent: 'claude', reader: 'pool/acc', state: 'read', accounts: [account('claude', '1', 10)] }, { agent: 'codex', reader: 'codex', state: 'read', accounts: [account('codex', '1', 10)] });
   const codex = { agent: 'codex', model: 'gpt-x', effort: 'high' };
   capacity({ folder: dir, working: 3, byAgent: { claude: 1, codex: 2 }, lines: LINES, diskFloor: GiB, candidates: [OPUS, codex], jobs: [] }, measure(dir, ['claude', 'codex'], read));
   const saved = JSON.parse(readFileSync(join(dir, 'usage-samples.json'), 'utf8'));
@@ -342,7 +330,7 @@ test('host capacity: each agent\'s usage sample counts that agent\'s workers', (
 
 test('host capacity: a usage term holds the candidate agent\'s workers alone, beside the workers on other agents', () => {
   // 80 points of Claude 5-hour room at 40 per worker-hour over the 2-hour look-ahead: one Claude worker.
-  const usage = { state: 'on', agents: [{ agent: 'claude', reader: 'cswap', state: 'read', accounts: [account('claude', '1', 10)] }] };
+  const usage = { state: 'on', agents: [{ agent: 'claude', reader: 'pool/acc', state: 'read', accounts: [account('claude', '1', 10)] }] };
   const fields = { machine: machine({ available: 40 * GiB }), usage, burn: { b5: 40, b7: null } };
   // One Codex worker runs: the Claude start fits.
   assert.deepEqual([decide({ ...fields, working: 1, others: 1 }).limit, decide({ ...fields, working: 1, others: 1 }).limitedBy], [2, 'usage-5h']);

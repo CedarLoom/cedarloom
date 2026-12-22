@@ -23,8 +23,8 @@ const iso = (ms: number | null) => {
 const windowOf = (w: Window | null): ReportWindow => (w ? { pct: w.pct, resetsAt: iso(w.resetsAt) } : null);
 
 // Per agent, its accounts provider, the command its reader runs, its vendor and either its accounts or why the reading is unknown. An
-// account's name is its provider's (cswap's alias), null where it gives none; a model's group the quota it shares, null where it has its
-// own. An account's readAt is null where its reader gives no age; its lines are its own where the provider gives them (cswap), else the
+// account's name is its provider's, null where it gives none; a model's group the quota it shares, null where it has its
+// own. An account's readAt is null where its reader gives no age; its lines are its own where the provider gives them, else the
 // agent's of the user config. Times are ISO 8601 in UTC; now in milliseconds.
 export function accountsReport(readings: AgentUsage[], { accounts, usage }: Pick<Resolved, 'accounts' | 'usage'>, now: number) {
   return { agents: readings.map((r) => {

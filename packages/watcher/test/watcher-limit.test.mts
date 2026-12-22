@@ -75,7 +75,7 @@ test('watcher usage limit: a worker that `cedarloom stop` found ended at its lim
 
 // A Claude reading: the signed-in account at 60% of its weekly line of 100, so 40% weekly room, whose 7-day window resets in hours.
 const HOUR = 3_600_000;
-const reading = (now, hours) => ({ state: 'on', agents: [{ agent: 'claude', reader: 'cswap', state: 'read', accounts: [{ agent: 'claude', id: '1', active: true, disabled: false, status: 'ok', age: 0, five: { pct: 0, resetsAt: now + HOUR }, seven: { pct: 60, resetsAt: now + hours * HOUR }, models: {} }] }] });
+const reading = (now, hours) => ({ state: 'on', agents: [{ agent: 'claude', reader: 'pool/acc', state: 'read', accounts: [{ agent: 'claude', id: '1', active: true, disabled: false, status: 'ok', age: 0, five: { pct: 0, resetsAt: now + HOUR }, seven: { pct: 60, resetsAt: now + hours * HOUR }, models: {} }] }] });
 const lines = { fiveHour: 90, weekly: 100 };
 const rate = { b5: 1, b7: 1 };
 
