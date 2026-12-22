@@ -36,7 +36,7 @@ import { JOB_ID, readJob, writeJob } from './process.mts';
 import { createdSince, engine, firstLine, jobContainers, removeContainers, stopContainers } from './containers.mts';
 import { BRIEF, clearRun, EXCLUDED, PROMPT, readBrief, readResult, RESULT, writeBrief, type Result } from './worker-files.mts';
 import { sameRepo } from '../../shared/repository.mts';
-import { pinEnv, quoted, repinEnv, REPO_VARS } from './pinned-env.mts';
+import { ENV_FILE, pinEnv, quoted, repinEnv, REPO_VARS } from './pinned-env.mts';
 
 // A worker's job names its agent, the sandbox it runs in and the account it runs on with its accounts provider, where it runs on one;
 // a regenerate job runs regenerate.mts and no agent (script).
@@ -267,7 +267,7 @@ export function refuseUnloaded(worktree: string, file: string | null, folders: s
  * the line that names the variables pinned, null where no project file sets one. */
 export function prepareClaude(worktree: string, file: string, folders: string[], account: WorkerAccount | undefined, boxed: boolean, reads: string[], more: object = {}) {
   const ms = boxed ? PLUGINS_MS : PLUGIN_LIST_MS, until = Date.now() + ms;
-  const pinned = pinEnv(worktree, account ? withoutClaudeConfigDir(workerEnv()) : workerEnv(), { boxed });
+  const pinned = pinEnv(worktree, account ? withoutClaudeConfigDir(workerEnv()) : workerEnv(), { envFile: join(dirname(file), ENV_FILE), user: !boxed && !account, elsewhere: account !== undefined });
   writeFileSync(file, `${JSON.stringify({ ...workerSettings(worktree, [], ms, account, reads), ...more, env: pinned.env }, null, 2)}\n`);
   refuseUnloaded(worktree, file, folders, { account, boxed, ms: Math.max(1, until - Date.now()) });
   return pinned.note;
@@ -1108,8 +1108,9 @@ async function runs(output: string, cli: string, worker: Worker, box: SandboxPro
     try {
       const base = account ? { ...wrapped(account, argv), env: withoutClaudeConfigDir(process.env) } : { file: cli, args: argv, env: process.env };
       const c = box.wrap(base, job, tokens);
-      // srt builds the worker's environment anew; a container's runner pins its own (container.mts).
-      if (worker.agent === 'claude' && box.name !== 'none' && !box.engine) repinEnv(join(job.dir, 'settings.json'), c.env, { boxed: true });
+      // Again at each run: srt builds the worker's environment anew, and the project files may have changed before a resume. A
+      // container's runner pins its own (container.mts).
+      if (worker.agent === 'claude' && !box.engine) repinEnv(join(job.dir, 'settings.json'), job.worktree, c.env, { user: box.name === 'none' && !account, elsewhere: account !== undefined, srt: box.name === 'srt' });
       return tokens ? await streamed(c) : spawnSync(c.file, c.args, { cwd: job.worktree, stdio: 'inherit', env: c.env, windowsHide: true });
     } catch (e) { return { error: e as Error, signal: null, status: null }; }
   };

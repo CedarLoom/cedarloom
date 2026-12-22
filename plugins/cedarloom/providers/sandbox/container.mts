@@ -12,7 +12,7 @@ import { posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { executable, hookFreeGit } from '../../core/git.mts';
 import type { SandboxProvider } from './contract.mts';
-import { repinEnv } from '../session/pinned-env.mts';
+import { ENV_FILE, repinEnv } from '../session/pinned-env.mts';
 import { appGh, configFiles, configReads, gitEnv, hostVars, outputReads, tokenEnv, writeAppGh } from './srt.mts';
 import { PROVIDER_ENV } from '../../core/policy.mts';
 
@@ -173,7 +173,7 @@ function provider(engine: string): SandboxProvider {
       prepare(dir, points);
       if (agent === 'codex') writeFileSync(join(dir, 'codex.toml'), CODEX_CONFIG, { mode: 0o644 });
       const own = agent === 'claude'
-        ? { mounts: [join(dir, 'settings.json'), ...plugins].map((p) => at(p, true)), env: { CLAUDE_CONFIG_DIR: join(home, '.claude'), DISABLE_AUTOUPDATER: '1' }, args: plugins.flatMap((d) => ['--plugin-dir', d]) }
+        ? { mounts: [join(dir, 'settings.json'), join(dir, ENV_FILE), ...plugins].map((p) => at(p, true)), env: { CLAUDE_CONFIG_DIR: join(home, '.claude'), DISABLE_AUTOUPDATER: '1' }, args: plugins.flatMap((d) => ['--plugin-dir', d]) }
         : agent === 'codex'
           ? { mounts: [bind(plugins[0] as string, join(codexHome, CODEX_PLUGIN), true), bind(must(join(dir, 'codex.toml')), join(codexHome, 'config.toml'), true)], env: { CODEX_HOME: codexHome }, args: [] }
           : { mounts: [bind(plugins[0] as string, join(home, AGY_PLUGIN), true)], env: { AGY_CLI_DISABLE_AUTO_UPDATE: 'true' }, args: ['--settings', AGY_SETTINGS] };
@@ -282,7 +282,7 @@ async function run(spec: Spec) {
     // A Claude Code worker's settings pin its environment to the one in the container, which its image and these variables make.
     const seen = inside(['node', '-e', 'process.stdout.write(JSON.stringify(process.env))'], 'pipe');
     if (seen.status !== 0) throw new Error('the environment in the container was not read');
-    repinEnv(join(spec.dir, 'settings.json'), JSON.parse(seen.stdout) as NodeJS.ProcessEnv, { boxed: true });
+    repinEnv(join(spec.dir, 'settings.json'), spec.worktree, JSON.parse(seen.stdout) as NodeJS.ProcessEnv, { user: false });
   }
   const r = inside([spec.agent, ...spec.args], 'inherit');
   if (r.error) throw r.error;

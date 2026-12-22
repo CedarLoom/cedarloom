@@ -354,7 +354,7 @@ function cloneJob(state, clone) {
   job('symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/main');
   job('checkout', '-q', '--detach', 'origin/HEAD');
   writeFileSync(join(dir, 'job.json'), JSON.stringify({ job: id, pid: 2 ** 22 + 1, started: 'never', repo: clone, worktree, gitDir: join(worktree, '.git'), branch: `feat/${id.slice(0, 8)}`, agent: 'claude', sandbox: 'srt' }));
-  writeFileSync(join(dir, 'settings.json'), '{"env":{}}\n');
+  writeFileSync(join(dir, 'settings.json'), '{}\n');
   return { id, dir, worktree };
 }
 
@@ -419,8 +419,9 @@ async function appFixture(t) {
   const id = randomUUID(), dir = join(s.root, id), worktree = join(dir, 'worktree');
   if (!MAC) t.after(() => rmSync(srtTempOf(id), { recursive: true, force: true }));
   for (const folder of [worktree, join(dir, 'signing'), join(s.root, 'tools')]) mkdirSync(folder, { recursive: true });
+  execFileSync('git', ['init', '-q', worktree]);
   writeFileSync(join(dir, 'signing', 'key'), 'key\n', { mode: 0o400 });
-  writeFileSync(join(dir, 'settings.json'), '{"env":{}}\n');
+  writeFileSync(join(dir, 'settings.json'), '{}\n');
   const gh = join(s.root, 'tools', 'gh');
   // gh reads GH_ENTERPRISE_TOKEN for a host other than github.com and *.ghe.com, as the fake API's is.
   writeFileSync(gh, '#!/bin/sh\nprintf \'%s\\n\' "$GH_ENTERPRISE_TOKEN"\n', { mode: 0o755 });
@@ -798,7 +799,7 @@ test('sandbox: srt wraps the CLI as Node.js running the pinned srt with the job\
   const [mode, settings] = settingsFile(join(dir, 'srt.json'));
   assert.equal(mode, 0o600);
   const secrets = ['.ssh', '.config/gh', '.config/glab-cli', '.config/tea', '.config/gt', '.config/gitea', '.config/gitea-cli', '.config/forgejo-cli', '.local/share/forgejo-cli', '.azure', '.codex', '.claude', '.gnupg', '.aws', '.kube', '.docker', '.colima', '.lima', '.rd', '.local/share/containers', '.config/containers', ...(MAC ? ['Library/Keychains', 'Library/Application Support/glab-cli', 'Library/Application Support/tea', 'Library/Application Support/gt', 'Library/Application Support/gitea', 'Library/Application Support/gitea-cli', 'Library/Application Support/forgejo-cli', 'Library/Application Support/Cyborus.forgejo-cli', '.orbstack'] : ['.local/share/keyrings', '.password-store'])];
-  const own = [join(dir, 'signing', 'key'), worktree, home, tmp, join(dir, 'bin'), join(dir, 'job.json'), join(dir, 'settings.json')];
+  const own = [join(dir, 'signing', 'key'), worktree, home, tmp, join(dir, 'bin'), join(dir, 'job.json'), join(dir, 'settings.json'), join(dir, 'env.sh')];
   const beside = [PLUGIN, other, config, rules, local, join(root, 'tools'), dirname(realpathSync(process.execPath))];
   // A full Xcode, as on GitHub's macOS runners, lies outside the system roots and opens its Contents folder; the command line tools do not.
   const selected = MAC ? realpathSync(execFileSync('/usr/bin/xcode-select', ['-p'], { env: {}, encoding: 'utf8' }).trim()) : '';
@@ -1607,8 +1608,10 @@ test('sandbox: a container sandbox worker with a GitHub App token runs the job\'
   fakeEngine(bin, log, 'podman');
   const dir = join(root, 'job'), worktree = join(root, 'worktree');
   for (const folder of [join(dir, 'signing'), join(worktree, '.cedarloom')]) mkdirSync(folder, { recursive: true });
+  execFileSync('git', ['init', '-q', worktree]);
   writeFileSync(join(dir, 'signing', 'key'), 'key\n', { mode: 0o400 });
-  writeFileSync(join(dir, 'settings.json'), '{"env":{}}\n');
+  writeFileSync(join(dir, 'settings.json'), '{}\n');
+  writeFileSync(join(dir, 'env.sh'), '');
   writeFileSync(join(worktree, '.cedarloom', 'brief.md'), 'do it');
   // The container the first run started, which the run reuses.
   writeFileSync(join(dir, 'container.json'), JSON.stringify({ id: 'container-id', user: 'dev', folder: worktree, arch: 'x64' }));
@@ -1631,7 +1634,8 @@ test('step output read container: a worker\'s container binds the folders of ear
   const dir = join(root, 'job'), worktree = join(root, 'worktree'), outputs = join(root, 'run.out', 'review');
   for (const folder of [join(dir, 'signing'), join(worktree, '.cedarloom'), outputs]) mkdirSync(folder, { recursive: true });
   writeFileSync(join(dir, 'signing', 'key'), 'key\n', { mode: 0o400 });
-  writeFileSync(join(dir, 'settings.json'), '{"env":{}}\n');
+  writeFileSync(join(dir, 'settings.json'), '{}\n');
+  writeFileSync(join(dir, 'env.sh'), '');
   writeFileSync(join(worktree, '.cedarloom', 'brief.md'), 'do it');
   writeFileSync(join(dir, 'container.json'), JSON.stringify({ id: 'container-id', user: 'dev', folder: worktree, arch: 'x64' }));
   for (const [name, box] of [['podman', podman], ['docker', docker]]) {

@@ -1167,10 +1167,8 @@ async function suiteRuns(suite: Suite, { repo, k, maxTokens = null, now = () => 
           const once = async (sw: Worker, prompt: string, cwd: string, cap: number, ms: number): Promise<Session> => {
             if (sw.agent === 'claude') {
               mkdirSync(join(dir, 'memory'), { recursive: true });
-              const pinned = pinEnv(cwd, runEnv);
+              const pinned = pinEnv(cwd, runEnv, { envFile: join(dir, ENV_FILE) });
               if (pinned.note) log(pinned.note);
-              // The diff the run is scored by leaves out the project's values pinEnv writes for the worker's commands.
-              appendFileSync(resolve(cwd, hookFreeGit(cwd)('rev-parse', '--git-path', 'info/exclude').trim()), `/${ENV_FILE}\n`);
               writeFileSync(join(dir, 'settings.json'), `${JSON.stringify({ ...workerSettings(cwd, plugin === undefined ? [] : [INLINE]), autoMemoryDirectory: join(dir, 'memory'), env: pinned.env }, null, 2)}\n`);
               const pluginDirs = [...(plugin === undefined ? [] : [plugin]), ...h.plugins];
               const argv = ['-p', '--output-format', 'stream-json', '--verbose', ...agent(sw.agent).flags(sw), ...pluginDirs.flatMap((d) => ['--plugin-dir', d]), '--settings', join(dir, 'settings.json'), prompt];

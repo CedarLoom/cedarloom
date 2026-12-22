@@ -32,7 +32,7 @@ import { requireProgram, startTime } from '../../core/lock.mts';
 // window's process group with the sandboxed CLI in it.
 type Boxed = { worker: Worker; job: SandboxJob; run: Command };
 // given: the worktree is its caller's (start --worktree), which cleanup keeps: when the job took it (ISO).
-type Job = { job: string; repo: string; worktree: string; gitDir: string; branch: string; given?: string; pid?: number; started?: string; sandbox?: string; box?: Boxed };
+type Job = { job: string; repo: string; worktree: string; gitDir: string; branch: string; given?: string; pid?: number; started?: string; sandbox?: string; box?: Boxed; account?: true };
 
 const SELF = fileURLToPath(import.meta.url);
 // The time a window gets to record its worker before start fails.
@@ -88,7 +88,7 @@ function start(argv: string[]) {
     const launcher = isAbsolute(first) ? first : requireProgram(first);
     const cli = requireProgram(agent(worker.agent).program);
     writeBrief(worktree, brief);
-    const record: Job = { job, repo, worktree, gitDir, branch, ...(given ? { given } : {}), ...(boxed ? { sandbox: boxed.box.name } : {}) };
+    const record: Job = { job, repo, worktree, gitDir, branch, ...(given ? { given } : {}), ...(boxed ? { sandbox: boxed.box.name } : {}), ...(account ? { account: true as const } : {}) };
     const states = stateFolder(dir, record);
     if (boxed) mkdirSync(states, { mode: 0o700 });
     // Hooks of a Claude Code worker's session: a notification that it waits for a person (a permission prompt, an idle prompt, a form) means
@@ -286,7 +286,7 @@ async function boxed(folder: string) {
     const shown = Object.fromEntries(Object.entries(process.env).filter(([k]) => /^(TERM|LANG|LC_[A-Z_]+)$/.test(k)));
     const c = box.wrap({ ...job.box.run, env: { ...job.box.run.env, ...shown } }, boxJob, tokens);
     const settings = join(folder, 'settings.json');
-    if (existsSync(settings)) repinEnv(settings, c.env, { boxed: true });
+    if (existsSync(settings)) repinEnv(settings, job.worktree, c.env, { user: false, elsewhere: job.account === true, srt: true });
     const child = spawn(c.file, c.args, { cwd: job.worktree, env: c.env, stdio: 'inherit', windowsHide: true });
     const code = await new Promise<number>((done) => {
       child.on('error', () => done(1));
@@ -309,7 +309,7 @@ function record(folder: string, pidText: string) {
   if (job.pid !== undefined) throw new Error('the job recorded its worker already');
   // The window's environment, not the start's, is the worker's: its settings are pinned to it. A sandbox's runner pins its own.
   const settings = join(folder, 'settings.json');
-  if (!job.sandbox && existsSync(settings)) repinEnv(settings, process.env);
+  if (!job.sandbox && existsSync(settings)) repinEnv(settings, job.worktree, process.env, { user: !job.account, elsewhere: job.account === true });
   writeJob(dirname(folder), { ...job, pid, started: startTime(pid) ?? '' });
   return { job: job.job, pid };
 }

@@ -9,7 +9,7 @@ import { parseArgs } from 'node:util';
 import { agent, workerOf, type Agent, type Worker } from '../agent/contract.mts';
 import { MAX_RESET_MS } from '../agent/usage.mts';
 import { capabilitiesAgent, checkReads, continuedBrief, git, inside, otherHolder, realOr, mergeArg, mergeInto, NUDGE, refuseUnloaded, stateDir, workerEnv, workerSettings } from './plain.mts';
-import { ENV_FILE, envOf, pinEnv, quoted } from './pinned-env.mts';
+import { ENV_FILE, envOf, pinEnv, quoted, settingsOf } from './pinned-env.mts';
 import { clearRun, FLOW_DRAFT, PR_FIELDS, readBrief, readResult, RESULT, type Result } from './worker-files.mts';
 import { createdSince, jobContainers, removeContainers } from './containers.mts';
 import { JOB_ID } from './process.mts';
@@ -180,7 +180,7 @@ function excludeFiles(repo: string) {
     }
   }
   const lines = excluded.split(/\r?\n/);
-  const missing = [RESULT, SETTINGS, ENV_FILE, VERDICTS, POINT_FILES, GATE_LOG, GATE_RUN, PR_FIELDS, FLOW_DRAFT].map((path) => `/${path}`).filter((line) => !lines.includes(line));
+  const missing = [RESULT, SETTINGS, VERDICTS, POINT_FILES, GATE_LOG, GATE_RUN, PR_FIELDS, FLOW_DRAFT].map((path) => `/${path}`).filter((line) => !lines.includes(line));
   if (!missing.length) return;
   mkdirSync(dirname(exclude), { recursive: true });
   const fd = openSync(exclude, constants.O_WRONLY | constants.O_APPEND | constants.O_CREAT | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
@@ -195,22 +195,20 @@ function excludeFiles(repo: string) {
 const worktreeName = (repo: string, branch: string, job: string) =>
   [basename(repo).toLowerCase().replace(/[^a-z0-9_-]/g, '').replace(/^[-_]+/, ''), /(?:^|\/)(\d+)(?=-|\/|$)/.exec(branch)?.[1], job.slice(0, 8)].filter(Boolean).join('-');
 
-// Refuses a start whose worker would get its hooks switched off or its pinned environment overridden: in a linked worktree Claude Code also reads the main checkout's local settings, which outrank the worktree's, where the worker settings go. Only a boolean true switches the hooks off, past a byte order mark; a file it cannot parse it reads none of.
+// Refuses a start whose worker would get its hooks switched off or its pinned environment overridden: in a linked worktree Claude Code also reads the main checkout's local settings, which outrank the worktree's, where the worker settings go. Only a boolean true switches the hooks off, in a file as Claude Code reads it (settingsOf).
 function refuseMainSettings(worktree: string) {
   const file = join(dirname(git(worktree, 'rev-parse', '--path-format=absolute', '--git-common-dir')), SETTINGS);
-  let off = false;
-  try { off = (JSON.parse(readFileSync(file, 'utf8').replace(/^\uFEFF/, '')) as { disableAllHooks?: unknown } | null)?.disableAllHooks === true; } catch { /* no file, or no JSON */ }
-  if (off) throw new Error(`refused start: Claude Code would run the worker without its hooks: ${file} sets disableAllHooks, which outranks the worker settings`);
+  if (settingsOf(file)['disableAllHooks'] === true) throw new Error(`refused start: Claude Code would run the worker without its hooks: ${file} sets disableAllHooks, which outranks the worker settings`);
   const names = Object.keys(envOf(file));
   if (names.length) throw new Error(`refused start: ${file} sets env ${names.join(', ')}, which outranks the worker settings: move it to your user settings`);
 }
 
 // Writes a Claude Code worker's settings to SETTINGS in the worktree, replacing the job's earlier copy, and refuses a start that would not load CedarLoom or run its hooks with them. The worktree is the branch's: a tracked file there, or a link at .claude, is refused. claim runs once no refusal is left before the write.
-function writeSettings(worktree: string, reads: string[] = [], claim: () => void = () => {}) {
+function writeSettings(worktree: string, dir: string, reads: string[] = [], claim: () => void = () => {}) {
   if (git(worktree, 'ls-files', '--', SETTINGS)) throw new Error(`the branch tracks ${SETTINGS}, where the worker settings go`);
   refuseMainSettings(worktree);
   // Orca's agent starts in an environment of its own, which no settings can name: the pins are the caller's, whose git, gh and node run CedarLoom.
-  const pinned = pinEnv(worktree, workerEnv(), { local: false });
+  const pinned = pinEnv(worktree, workerEnv(), { envFile: join(dir, ENV_FILE), local: false, elsewhere: true });
   const settings = `${JSON.stringify({ ...workerSettings(worktree, [], undefined, undefined, reads), env: pinned.env }, null, 2)}\n`;
   const folder = join(worktree, '.claude');
   mkdirSync(folder, { recursive: true });
@@ -228,8 +226,6 @@ function dropSettings(worktree: string) {
   let folder = false;
   try { folder = lstatSync(join(worktree, '.claude')).isDirectory(); } catch { /* none */ }
   if (folder) rmSync(join(worktree, SETTINGS), { force: true });
-  try { folder = lstatSync(join(worktree, '.cedarloom')).isDirectory(); } catch { folder = false; }
-  if (folder) rmSync(join(worktree, ENV_FILE), { force: true });
 }
 
 // Starts the worker's agent in the job's worktree as an Orca terminal agent with the brief as its first prompt, and records its pane key in job.json before the prompt check, so stop reaches its terminal.
@@ -315,7 +311,7 @@ function start(argv: string[]) {
     // Recorded before the launch, so a worktree whose removal fails keeps a job that stop and cleanup reach.
     writeJob(record);
     if (merge !== undefined) mergeInto(record.worktree, merge);
-    if (worker.agent === 'claude') writeSettings(record.worktree, record.reads);
+    if (worker.agent === 'claude') writeSettings(record.worktree, join(jobsDir(), job), record.reads);
     launch(record, worker, brief);
   } catch (e) {
     // Undone here, as the caller gets no job id. Removing the worktree stops its terminals. A create whose reply was lost or refused may still have made one: it is found by its name.
@@ -356,7 +352,7 @@ function startIn(worktree: string, repo: string, branch: string, worker: Worker,
     clearRun(record.worktree);
     writeFileSync(join(dir, 'brief.md'), brief, { flag: 'wx' });
     writeJob(record);
-    if (worker.agent === 'claude') writeSettings(record.worktree, record.reads);
+    if (worker.agent === 'claude') writeSettings(record.worktree, dir, record.reads);
     launch(record, worker, brief);
   } catch (e) {
     rmSync(dir, { recursive: true, force: true });
@@ -392,18 +388,24 @@ function continueJob(id: string, argv: string[]) {
     // Recorded as they are written: a refused start claims no file of the caller's, and the old job's cleanup removes them when this continue fails later.
     claim = () => { old.settings = true; writeJob(old); };
   }
-  if (worker.agent === 'claude') writeSettings(old.worktree, old.reads, claim);
+  // The new job's folder, where the settings' env file goes.
+  const job = randomUUID();
+  const dir = join(jobsDir(), job);
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  if (worker.agent === 'claude') {
+    try { writeSettings(old.worktree, dir, old.reads, claim); } catch (e) {
+      rmSync(dir, { recursive: true, force: true });
+      throw e;
+    }
+  }
   const open = workerTerminal(old);
   if (open?.agentIdentity) orca('terminal', 'close', `--terminal=${open.handle}`);
   // A result file the stopped run left (one stopped at its usage cap may have written it) would be read as the new run's. Only inside a .cedarloom folder: a link there must not send the removal elsewhere.
   let folder = false;
   try { folder = lstatSync(join(old.worktree, '.cedarloom')).isDirectory(); } catch { /* none */ }
   if (folder) rmSync(join(old.worktree, RESULT), { force: true });
-  const job = randomUUID();
-  const dir = join(jobsDir(), job);
   const record: Job = { ...old, job, agent: worker.agent, paneKey: '', stopped: false, nudged: false };
   const before = new Set(terminalsOf(old).map(paneOf));
-  mkdirSync(dir, { recursive: true, mode: 0o700 });
   try {
     writeFileSync(join(dir, 'brief.md'), brief, { flag: 'wx' });
     writeJob(record);

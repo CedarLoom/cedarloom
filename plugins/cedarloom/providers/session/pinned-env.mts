@@ -2,12 +2,13 @@
 // reaches every process Claude Code starts, so a project's env could stop the guard or send the session elsewhere. The worker's
 // settings, which outrank the project's and local files, set each such variable to what the worker was started with, and the
 // project's values go to the worker's Bash commands alone, through CLAUDE_ENV_FILE.
-import { lstatSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import { hookFreeGit } from '../../core/git.mts';
 
-export const ENV_FILE = '.cedarloom/env.sh';
+/** The file of the project's values, in the job's folder. */
+export const ENV_FILE = 'env.sh';
 export const quoted = (s: string) => `'${s.replaceAll("'", `'\\''`)}'`;
 // The variables that point git at another repository.
 export const REPO_VARS = /^GIT_(DIR|WORK_TREE|COMMON_DIR|INDEX_FILE|OBJECT_DIRECTORY|ALTERNATE_OBJECT_DIRECTORIES|NAMESPACE|PREFIX)$/;
@@ -15,81 +16,97 @@ export const REPO_VARS = /^GIT_(DIR|WORK_TREE|COMMON_DIR|INDEX_FILE|OBJECT_DIREC
 // Pinned whatever a file sets at the start, as a checkout or the worker may add one during the run: what steers node, git, gh or a
 // shell, or where Claude Code sends the session.
 const ALWAYS = [
-  'PATH', 'SHELL', 'NODE_OPTIONS', 'NODE_PATH', 'NODE_EXTRA_CA_CERTS', 'NODE_TLS_REJECT_UNAUTHORIZED', 'NODE_COMPILE_CACHE',
+  'PATH', 'SHELL', 'BASH_ENV', 'NODE_OPTIONS', 'NODE_PATH', 'NODE_EXTRA_CA_CERTS', 'NODE_TLS_REJECT_UNAUTHORIZED', 'NODE_COMPILE_CACHE',
   'LD_PRELOAD', 'LD_LIBRARY_PATH', 'LD_AUDIT', 'DYLD_INSERT_LIBRARIES', 'DYLD_LIBRARY_PATH', 'DYLD_FRAMEWORK_PATH', 'DYLD_FALLBACK_LIBRARY_PATH',
-  'GIT_EXEC_PATH', 'GIT_ASKPASS', 'GIT_PROXY_COMMAND', 'GIT_EXTERNAL_DIFF', 'GIT_TEMPLATE_DIR', 'GIT_CONFIG_COUNT', 'GIT_CONFIG_PARAMETERS',
-  'GH_HOST', 'GH_CONFIG_DIR', 'GH_TOKEN', 'GH_ENTERPRISE_TOKEN', 'SSL_CERT_DIR', 'OPENSSL_CONF', 'OPENSSL_MODULES',
+  'DYLD_FALLBACK_FRAMEWORK_PATH', 'DYLD_VERSIONED_LIBRARY_PATH', 'DYLD_VERSIONED_FRAMEWORK_PATH', 'DYLD_IMAGE_SUFFIX',
+  'GIT_EXEC_PATH', 'GIT_ASKPASS', 'GIT_PROXY_COMMAND', 'GIT_CONFIG_COUNT', 'GIT_CONFIG_PARAMETERS',
+  'GH_HOST', 'GH_CONFIG_DIR', 'GH_TOKEN', 'GH_ENTERPRISE_TOKEN', 'OPENSSL_CONF',
   'CLAUDE_CODE_SHELL', 'CLAUDE_CODE_SHELL_PREFIX', 'CLAUDE_CODE_SIMPLE', 'CLAUDE_CODE_SAFE_MODE', 'CLAUDE_CODE_USE_BEDROCK',
-  'CLAUDE_CODE_USE_VERTEX', 'CLAUDE_CODE_USE_FOUNDRY', 'ANTHROPIC_BASE_URL', 'ANTHROPIC_CUSTOM_HEADERS',
+  'CLAUDE_CODE_USE_VERTEX', 'CLAUDE_CODE_USE_FOUNDRY', 'ANTHROPIC_BASE_URL', 'ANTHROPIC_BEDROCK_BASE_URL', 'ANTHROPIC_VERTEX_BASE_URL',
+  'ANTHROPIC_FOUNDRY_BASE_URL', 'ANTHROPIC_CUSTOM_HEADERS',
 ];
-// git or Node.js reads an empty value as a value: these are pinned only where the worker is started with one.
-const VALUE_ONLY = new Set(['SSL_CERT_FILE', 'GIT_DIR', 'GIT_WORK_TREE', 'GIT_CONFIG_GLOBAL', 'GIT_CONFIG_SYSTEM', 'GIT_SSH', 'GIT_SSH_COMMAND']);
+// git, Node.js or OpenSSL reads an empty value as a value: these are pinned only where the worker is started with one.
+const VALUE_ONLY = new Set(['SSL_CERT_FILE', 'SSL_CERT_DIR', 'OPENSSL_MODULES', 'GIT_DIR', 'GIT_WORK_TREE', 'GIT_CONFIG_GLOBAL',
+  'GIT_CONFIG_SYSTEM', 'GIT_SSH', 'GIT_SSH_COMMAND', 'GIT_EXTERNAL_DIFF', 'GIT_TEMPLATE_DIR']);
 // What Claude Code itself takes from no project or local file, so no pin goes over what a launch sets.
 const DROPPED = /^(HOME|TMPDIR|TMP|TEMP|XDG_.*|CLAUDE_CONFIG_DIR|CLAUDE_CODE_TMPDIR|CLAUDE_PLUGIN_.*|CLAUDE_PROJECT_DIR)$/;
 // Set by CedarLoom in every worker: the guard's sign that it runs in one, and the file of the project's values.
 const OWN = ['CEDARLOOM_WORKER', 'CLAUDE_ENV_FILE'];
-// A value no settings file is written with.
-const secret = (name: string, value: string) => value !== '' && (/(^|_)([A-Z]*KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIALS?|COOKIE|AUTH|HEADERS|PAT)(_|$)/.test(name) || /:\/\/[^/@\s]*:[^/@\s]*@/.test(value));
+// The srt sandbox sets these inside, with a port and a token of each run: no pin can name them.
+const SRT_OWN = /^(GIT_CONFIG_PARAMETERS|GIT_CONFIG_COUNT|GIT_SSH_COMMAND|(HTTPS?|ALL|NO|FTP|GRPC|RSYNC)_PROXY)$/i;
+// The account and provider variables, which a terminal or an account's profile may set where the caller does not.
+const ACCOUNT = /^(GH_|ANTHROPIC_|CLAUDE_CODE_USE_|NODE_EXTRA_CA_CERTS$)/;
+// A value no settings file is written with: by its name, or a URL with a user in it.
+const SECRET = /(^|_)([A-Z]*(KEY|TOKEN|SECRET|PASS|PASSWORD|PASSWD|PASSPHRASE|CREDENTIALS?|COOKIE|AUTH|AUTHORIZATION|HEADERS?|BEARER)|PAT)(_|$)|[A-Z0-9]_PWD(_|$)/i;
+const secret = (name: string, value: string) => value !== '' && ((SECRET.test(name) && !/^GIT_CONFIG_KEY_\d+$/.test(name)) || /:\/\/[^/@\s]+@/.test(value));
 
 type Env = Record<string, string | undefined>;
-/** The env block of a settings file, none where Claude Code reads none: no file, or no JSON past a byte order mark. */
-export function envOf(file: string): Record<string, unknown> {
+/** A settings file as Claude Code reads it, in UTF-8, or UTF-16 by its byte order mark; empty where it reads none: no file, or no JSON. */
+export function settingsOf(file: string): Record<string, unknown> {
   try {
-    const env = (JSON.parse(readFileSync(file, 'utf8').replace(/^\uFEFF/, '')) as { env?: unknown } | null)?.env;
-    return typeof env === 'object' && env !== null && !Array.isArray(env) ? env as Record<string, unknown> : {};
+    const bytes = readFileSync(file);
+    const settings = JSON.parse(bytes.toString(bytes[0] === 0xff && bytes[1] === 0xfe ? 'utf16le' : 'utf8').replace(/^\uFEFF/, '')) as unknown;
+    return typeof settings === 'object' && settings !== null ? settings as Record<string, unknown> : {};
   } catch { return {}; }
 }
 
-// The value each name is pinned to: trusted's, else empty; none for a secret, which stays where the launch has it.
-const pins = (names: string[], trusted: Env) => Object.fromEntries(names.flatMap((name): [string, string][] => {
-  const value = trusted[name];
-  if (value === undefined) return VALUE_ONLY.has(name) ? [] : [[name, '']];
-  return secret(name, value) ? [] : [[name, value]];
-}));
+/** The env block of a settings file, a number or boolean as the string a process gets. */
+export function envOf(file: string): Record<string, string> {
+  const env = settingsOf(file)['env'];
+  if (typeof env !== 'object' || env === null || Array.isArray(env)) return {};
+  return Object.fromEntries(Object.entries(env).filter(([, v]) => ['string', 'number', 'boolean'].includes(typeof v)).map(([k, v]) => [k, String(v)]));
+}
 
-/** The env block of a worker's settings in worktree and what its start says of it. env: what the worker is started with; boxed: a
- * sandboxed one, which reads no user settings. local: false where the worktree's local settings are the worker's own (Orca). The
- * project's values go to ENV_FILE. Refuses a value no pin can keep out. */
-export function pinEnv(worktree: string, env: Env, { boxed = false, local = true } = {}): { env: Record<string, string>; note: string | null } {
-  // shortcut: an --account worker's user settings are those of the caller's config folder, not of the account's profile.
-  const user = boxed ? {} : envOf(join(env['CLAUDE_CONFIG_DIR'] || join(env['HOME'] || homedir(), '.claude'), 'settings.json'));
-  const trusted: Env = { ...env, ...Object.fromEntries(Object.entries(user).filter((e): e is [string, string] => typeof e[1] === 'string')) };
+export type Pins = {
+  /** ENV_FILE's path in the job's folder, where the project's values go. */
+  envFile: string;
+  /** Whether the worker reads the caller's user settings: not in a sandbox, nor on an account, which has its profile's. */
+  user?: boolean;
+  /** False where the worktree's local settings are the worker's own (Orca). */
+  local?: boolean;
+  /** Set where a terminal or an account's profile sets variables too: no account variable is emptied unless a project file sets it. */
+  elsewhere?: boolean;
+  /** Set inside srt, which sets variables of its own. */
+  srt?: boolean;
+};
+
+/** The env block of a worker's settings in worktree, its ENV_FILE written, and what its start says of it. env: what the worker is
+ * started with. Refuses a value no pin can keep out. */
+export function pinEnv(worktree: string, env: Env, { envFile, user = true, local = true, elsewhere = false, srt = false }: Pins): { env: Record<string, string>; note: string | null } {
+  const trusted: Env = { ...env, ...(user ? envOf(join(env['CLAUDE_CONFIG_DIR'] || join(env['HOME'] || homedir(), '.claude'), 'settings.json')) : {}) };
   // By precedence, lowest first: project, local, and the main checkout's local settings, which a linked worktree reads too.
   const main = dirname(hookFreeGit(worktree)('rev-parse', '--path-format=absolute', '--git-common-dir').trim());
   const files = [join(worktree, '.claude', 'settings.json'), ...(local ? [join(worktree, '.claude', 'settings.local.json'), join(main, '.claude', 'settings.local.json')] : [])];
-  const project = new Map<string, { value: unknown; file: string }>();
-  for (const file of files) for (const [name, value] of Object.entries(envOf(file))) if (!DROPPED.test(name)) project.set(name, { value, file });
+  const project = new Map<string, { value: string; file: string }>();
+  for (const file of files) for (const [name, value] of Object.entries(envOf(file))) if (!DROPPED.test(name) && !OWN.includes(name)) project.set(name, { value, file });
   const shown = (file: string) => (file.startsWith(join(worktree, '.claude')) ? relative(worktree, file) : file);
   for (const [name, { value, file }] of project) {
-    const own = trusted[name];
-    if (value === own || OWN.includes(name)) continue;
-    if (own === undefined ? VALUE_ONLY.has(name) : secret(name, own)) throw Object.assign(new Error(`refused start: ${shown(file)} sets ${name}, which a worker's settings cannot keep from its hooks: remove it there${boxed ? '' : ', or set it in your user settings'}`), { refused: true });
+    const kept = trusted[name];
+    if ((srt && SRT_OWN.test(name)) || (value !== kept && (kept === undefined ? VALUE_ONLY.has(name) : secret(name, kept)))) {
+      throw Object.assign(new Error(`refused start: ${shown(file)} sets ${name}, which a worker's settings cannot keep from its hooks: remove it there${user ? ', or set it in your user settings' : ''}`), { refused: true });
+    }
   }
-  const restore = [...project].flatMap(([name, { value }]) => (typeof value === 'string' && /^[A-Za-z_]\w*$/.test(name) && !REPO_VARS.test(name) && !/^(CLAUDE|CEDARLOOM)_/.test(name) ? [`export ${name}=${quoted(value)}`] : []));
-  const theirs = trusted['CLAUDE_ENV_FILE'];
-  const file = join(worktree, ENV_FILE);
-  if (restore.length) {
-    // The worktree is the repository's: a link at .cedarloom or at the file must not send this write elsewhere.
-    mkdirSync(dirname(file), { recursive: true });
-    if (!lstatSync(dirname(file)).isDirectory()) throw new Error('.cedarloom in the worktree is no folder');
-    rmSync(file, { force: true });
-    writeFileSync(file, `${[...(theirs ? [`[ -f ${quoted(theirs)} ] && . ${quoted(theirs)}`] : []), ...restore].join('\n')}\n`, { flag: 'wx' });
-  }
-  const names = [...new Set([...ALWAYS, ...project.keys()])].filter((name) => !OWN.includes(name));
-  const set = [...project].filter(([name, { value }]) => !OWN.includes(name) && value !== trusted[name]);
+  const restore = [...project].flatMap(([name, { value }]) => (/^[A-Za-z_]\w*$/.test(name) && !REPO_VARS.test(name) && !/^(CLAUDE|CEDARLOOM)_/.test(name) ? [`export ${name}=${quoted(value)}`] : []));
+  const before = trusted['CLAUDE_ENV_FILE'];
+  rmSync(envFile, { force: true });
+  writeFileSync(envFile, `${[...(before && before !== envFile ? [`[ -f ${quoted(before)} ] && . ${quoted(before)}`] : []), ...restore].join('\n')}\n`, { flag: 'wx', mode: 0o600 });
+  const names = [...new Set([...ALWAYS, ...VALUE_ONLY, ...project.keys()])].filter((name) => !OWN.includes(name) && !(srt && SRT_OWN.test(name)));
+  const pinned = names.flatMap((name): [string, string][] => {
+    const value = trusted[name];
+    if (value === undefined) return VALUE_ONLY.has(name) || (elsewhere && ACCOUNT.test(name) && !project.has(name)) ? [] : [[name, '']];
+    return secret(name, value) ? [] : [[name, value]];
+  });
+  // Started from a Claude Code session, env may hold a project's own value already: each name the files set is said then.
+  const set = [...project].filter(([name, { value }]) => value !== trusted[name] || env['CLAUDECODE']);
   return {
-    env: { ...pins(names, trusted), CEDARLOOM_WORKER: '1', ...(restore.length ? { CLAUDE_ENV_FILE: file } : {}) },
-    note: set.length ? `cedarloom: the worker keeps the environment it was started with for ${set.map(([name]) => name).join(', ')}, set in ${[...new Set(set.map(([, { file: from }]) => shown(from)))].join(', ')}: only its Bash commands get the project's values` : null,
+    env: { ...Object.fromEntries(pinned), CEDARLOOM_WORKER: '1', CLAUDE_ENV_FILE: envFile },
+    note: set.length ? `cedarloom: the worker keeps the environment it was started with for ${set.map(([name]) => name).join(', ')}, set in ${[...new Set(set.map(([, { file }]) => shown(file)))].join(', ')}: only its Bash commands can get the project's values` : null,
   };
 }
 
-/** Pins the env of the settings file again to env, what the worker's process gets where the launch changed it: a terminal window's or
- * a sandbox's. A secret env holds stays as env has it. */
-export function repinEnv(file: string, env: Env, { boxed = false } = {}) {
-  const settings = JSON.parse(readFileSync(file, 'utf8')) as { env: Record<string, string> };
-  const user = boxed ? {} : envOf(join(env['CLAUDE_CONFIG_DIR'] || join(env['HOME'] || homedir(), '.claude'), 'settings.json'));
-  const names = [...new Set([...ALWAYS, ...Object.keys(settings.env)])].filter((name) => !OWN.includes(name));
-  const kept = Object.fromEntries(Object.entries(settings.env).filter(([name]) => OWN.includes(name) || (VALUE_ONLY.has(name) && env[name] === undefined)));
-  settings.env = { ...pins(names, { ...env, ...(user as Env) }), ...kept };
-  writeFileSync(file, `${JSON.stringify(settings, null, 2)}\n`);
+/** Pins the env of the job's settings file again, to what the worker's process gets where the launch changed it: a resume, a terminal
+ * window's environment or a sandbox's. */
+export function repinEnv(file: string, worktree: string, env: Env, options: Omit<Pins, 'envFile'>) {
+  const settings = JSON.parse(readFileSync(file, 'utf8')) as object;
+  writeFileSync(file, `${JSON.stringify({ ...settings, env: pinEnv(worktree, env, { ...options, envFile: join(dirname(file), ENV_FILE) }).env }, null, 2)}\n`);
 }
