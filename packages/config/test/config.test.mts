@@ -5,12 +5,18 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { mock, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import type { AgentUsage, Windows } from '@cedarloom/hosts/agent/contract';
+import type { Agent } from '@cedarloom/hosts/registry';
+import type { Usage } from '../src/account-usage.mts';
 import { buildFor, configFacts, inScope, levelAt, modelLine, pickReviewer, resolveConfig, resolveProviders } from '../src/config.mts';
+import type { Resolved } from '../src/resolve.mts';
+import type { Reviewer, Role } from '../src/settings-roles.mts';
 
 const script = fileURLToPath(new URL('../src/config.mts', import.meta.url));
 
 // A project folder and a config home, each with its file when given, the project a git repository when origin is given; returns the arguments of a lookup.
-function setup({ user, project: projectDoc, origin } = {}) {
+type Files = { user?: object | undefined; project?: object | undefined; origin?: string };
+function setup({ user, project: projectDoc, origin }: Files = {}) {
   const folder = mkdtempSync(join(tmpdir(), 'config-project-'));
   const config = mkdtempSync(join(tmpdir(), 'config-home-'));
   if (projectDoc !== undefined) writeFileSync(join(folder, 'cedarloom.json'), JSON.stringify(projectDoc));
@@ -25,13 +31,22 @@ function setup({ user, project: projectDoc, origin } = {}) {
 }
 
 // A candidate, and a list of one Claude candidate as a role names it.
-const candidate = (agent, model, effort) => ({ agent, model, ...(effort ? { effort } : {}) });
-const pair = (model, effort) => [candidate('claude', model, effort)];
-const claudeRun = (model, effort) => ['claude', '-p', '--output-format', 'json', '--strict-mcp-config', '--tools', 'Read,Grep,Glob', '--model', model, '--effort', effort];
-const role = (model, effort, layer) => ({ candidates: pair(model, effort), layer });
-const reviewRole = (model, effort, layer) => ({ candidates: [{ ...candidate('claude', model, effort), run: claudeRun(model, effort) }], layer });
+const candidate = (agent: Agent, model: string, effort?: string) => ({ agent, model, ...(effort ? { effort } : {}) });
+const pair = (model: string, effort?: string) => [candidate('claude', model, effort)];
+const claudeRun = (model: string, effort: string) => ['claude', '-p', '--output-format', 'json', '--strict-mcp-config', '--tools', 'Read,Grep,Glob', '--model', model, '--effort', effort];
+const role = (model: string, effort: string, layer: string) => ({ candidates: pair(model, effort), layer });
+const reviewRole = (model: string, effort: string, layer: string) => ({ candidates: [{ ...candidate('claude', model, effort), run: claudeRun(model, effort) }], layer });
 
-test('config: each list role comes from the highest layer that sets it, the local section found through origin ignoring case', () => {
+// The reviewer of list at an index, which names candidates.
+const reviewerAt = (list: Reviewer[], at = 0): Role => {
+  const found = list[at];
+  assert.ok(found && 'candidates' in found);
+  return found;
+};
+// What a refusal says, and the file it names.
+const refusal = (e: unknown) => e as Error & { file?: string };
+
+void test('config: each list role comes from the highest layer that sets it, the local section found through origin ignoring case', () => {
   const at = setup({
     user: {
       models: { build: pair('opus', 'high'), review: [pair('opus', 'high')], light: pair('sonnet', 'high') },
@@ -46,7 +61,7 @@ test('config: each list role comes from the highest layer that sets it, the loca
   assert.deepEqual(review.map((r) => r.layer), ['user', 'local']);
 });
 
-test('config: a repo layer may raise a role but not lower it below the first Claude candidate of the layers before it', () => {
+void test('config: a repo layer may raise a role but not lower it below the first Claude candidate of the layers before it', () => {
   assert.deepEqual(resolveConfig(setup({ project: { models: { build: pair('opus', 'high') } } })).models.build, role('opus', 'high', 'project'));
   // A project raise keeps the owner's other agents' candidates after its own.
   const raised = setup({ user: { models: { build: [candidate('codex', 'gpt-x', 'high'), candidate('claude', 'opus', 'medium')] } }, project: { models: { build: pair('fable', 'high') } } });
@@ -54,7 +69,7 @@ test('config: a repo layer may raise a role but not lower it below the first Cla
   // So does a project grade, on each agent it does not name.
   const graded = setup({ user: { models: { build: [candidate('codex', 'gpt-x', 'high'), candidate('claude', 'opus', 'high')] } }, project: { models: { build: 'frontier' } } });
   assert.deepEqual(resolveConfig(graded).models.build, { grade: 'frontier', candidates: [candidate('claude', 'opus', 'high'), candidate('codex', 'gpt-x', 'high')], layer: 'project' });
-  const local = (models) => ({ repos: { 'owner/repo': { models } } });
+  const local = (models: object) => ({ repos: { 'owner/repo': { models } } });
   for (const [files, message] of [
     [{ project: { models: { build: pair('haiku', 'max') } } }, /cedarloom\.json: models\.build\[0\] is haiku max, below frontier \(opus medium\) from the default layer: a repo config cannot lower a role/],
     [{ project: { models: { build: [candidate('claude', 'fable', 'high'), candidate('claude', 'haiku', 'max')] } } }, /models\.build\[1\] is haiku max, below frontier \(opus medium\) from the default layer/],
@@ -66,10 +81,10 @@ test('config: a repo layer may raise a role but not lower it below the first Cla
     [{ project: { models: { build: 'fast' } } }, /cedarloom\.json: models\.build is fast \(haiku medium\), below frontier \(opus medium\) from the default layer/],
     [{ user: { models: { light: pair('fable', 'high') } }, project: { models: { light: 'frontier' } } }, /models\.light is frontier \(opus high\), below fable high from the user layer/],
     [{ user: { models: { build: pair('opus', 'high') }, ...local({ build: pair('fable', 'high') }) }, project: { models: { build: pair('opus', 'max') } } }, /cedarloom\.json: models\.build\[0\] is opus max, below fable high from the local layer/],
-  ]) assert.throws(() => resolveConfig({ ...setup(files), repo: 'owner/repo' }), message);
+  ] as [Files, RegExp][]) assert.throws(() => resolveConfig({ ...setup(files), repo: 'owner/repo' }), message);
 });
 
-test('config: a flat build value only critical work refuses applies to the other classes, and critical keeps its stricter value with an error naming it', () => {
+void test('config: a flat build value only critical work refuses applies to the other classes, and critical keeps its stricter value with an error naming it', () => {
   const at = setup({ project: { models: { build: 'standard' } } });
   const { models, errors } = resolveConfig(at);
   assert.deepEqual(models.levels.build.routine, { grade: 'standard', candidates: [candidate('claude', 'sonnet', 'medium')], layer: 'project' });
@@ -81,7 +96,7 @@ test('config: a flat build value only critical work refuses applies to the other
   assert.throws(() => resolveConfig(setup({ project: { models: { build: { critical: 'standard' } } } })), /models\.build\.critical is standard \(sonnet medium\), below frontier.*cannot lower a role/);
 });
 
-test('config: build by size: a size S issue starts on the S candidate, any other size on the candidates without a size; a repo layer cannot lower one', () => {
+void test('config: build by size: a size S issue starts on the S candidate, any other size on the candidates without a size; a repo layer cannot lower one', () => {
   const sized = { agent: 'claude', model: 'sonnet', effort: 'high', size: 'S', bench: 'default suite, 2026-12-01' };
   const { build } = resolveConfig(setup({ user: { models: { build: [candidate('claude', 'opus', 'high'), sized] } } })).models;
   assert.deepEqual(buildFor(build, 'S').candidates, [sized]);
@@ -90,16 +105,16 @@ test('config: build by size: a size S issue starts on the S candidate, any other
     [{ project: { models: { build: [candidate('claude', 'opus', 'high'), { ...sized, model: 'haiku' }] } } }, /models\.build\[1\] is haiku high, below frontier \(opus medium\) from the default layer/],
     [{ user: { models: { build: [sized] } } }, /models\.build: needs a candidate without size/],
     [{ user: { models: { build: [candidate('claude', 'opus', 'high'), { ...sized, bench: undefined }] } } }, /models\.build\[1\]\.bench: must cite the bench run/],
-  ]) assert.throws(() => resolveConfig(setup(files)), message);
+  ] as [Files, RegExp][]) assert.throws(() => resolveConfig(setup(files)), message);
 });
 
-test('config: the project config names Claude candidates only; the user config names any agent, its list loading in order', () => {
+void test('config: the project config names Claude candidates only; the user config names any agent, its list loading in order', () => {
   assert.throws(() => resolveConfig(setup({ project: { models: { build: [{ agent: 'codex', model: 'gpt-x', effort: 'high' }] } } })), /cedarloom\.json: models\.build\[0\]\.agent: a project config names Claude candidates only/);
   const at = setup({ user: { models: { light: [{ agent: 'claude', model: 'opus', effort: 'medium' }, { agent: 'antigravity', model: 'claude-opus-5-5-medium' }] } } });
   assert.deepEqual(resolveConfig(at).models.light, { candidates: [{ agent: 'claude', model: 'opus', effort: 'medium' }, { agent: 'antigravity', model: 'claude-opus-5-5-medium' }], layer: 'user' });
 });
 
-test('config: the monitor roles take a grade or a candidate list from the user or local config, and a wrong value is refused', () => {
+void test('config: the monitor roles take a grade or a candidate list from the user or local config, and a wrong value is refused', () => {
   const set = setup({ user: { models: { judge: 'fast', improve: pair('fable', 'high') }, repos: { 'owner/repo': { models: { analyze: 'frontier' } } } } });
   const { judge, improve, analyze } = resolveConfig({ ...set, repo: 'owner/repo' }).models;
   assert.deepEqual(judge, { grade: 'fast', candidates: pair('haiku', 'medium'), layer: 'user' });
@@ -109,27 +124,27 @@ test('config: the monitor roles take a grade or a candidate list from the user o
     [{ user: { models: { judge: 'best' } } }, /models\.judge: must be a grade \(fast, standard, frontier\) or a non-empty list of candidates/],
     [{ user: { models: { improve: pair('sonnet', 'low') } } }, /models\.improve\[0\]\.effort: must be one of medium, high, xhigh, max/],
     [{ project: { models: { analyze: 'frontier' } } }, /cedarloom\.json: models\.analyze: a project config may not set it/],
-  ]) assert.throws(() => resolveConfig(setup(files)), message);
+  ] as [Files, RegExp][]) assert.throws(() => resolveConfig(setup(files)), message);
 });
 
-test('config: a grade names its row on each agent of the user config\'s agents in their order, the user config replacing rows, and the verifier reads it', () => {
+void test('config: a grade names its row on each agent of the user config\'s agents in their order, the user config replacing rows, and the verifier reads it', () => {
   const at = setup({ user: { agents: ['codex', 'claude'], grades: { codex: { frontier: { model: 'gpt-y', effort: 'xhigh' } }, claude: { frontier: { model: 'fable', effort: 'high' } } } } });
   const { models, verifier } = resolveConfig(at);
   assert.deepEqual(models.levels.build.routine, { grade: 'standard', effort: { low: 'medium', high: 'high' }, candidates: [candidate('codex', 'gpt-6.1-terra', 'medium'), candidate('claude', 'sonnet', 'medium')], layer: 'default', byRisk: true });
   assert.deepEqual(models.build, { grade: 'frontier', effort: { low: 'medium', high: 'high' }, candidates: [candidate('codex', 'gpt-y', 'medium'), candidate('claude', 'fable', 'medium')], layer: 'default', byRisk: true });
   assert.deepEqual(models.improve, { grade: 'frontier', candidates: [candidate('codex', 'gpt-y', 'xhigh'), candidate('claude', 'fable', 'high')], layer: 'default' });
-  assert.deepEqual(models.review[0].candidates[0].run, ['codex', 'exec', '--json', '--sandbox', 'read-only', '--skip-git-repo-check', '-m', 'gpt-y', '-c', 'model_reasoning_effort="xhigh"', '-']);
-  assert.deepEqual(models.review[0].candidates[1].run, claudeRun('fable', 'high'));
+  assert.deepEqual(reviewerAt(models.review, 0).candidates[0]?.run, ['codex', 'exec', '--json', '--sandbox', 'read-only', '--skip-git-repo-check', '-m', 'gpt-y', '-c', 'model_reasoning_effort="xhigh"', '-']);
+  assert.deepEqual(reviewerAt(models.review, 0).candidates[1]?.run, claudeRun('fable', 'high'));
   assert.deepEqual(verifier, candidate('claude', 'fable', 'high'));
   // A project grade runs on the owner's agents too.
   const project = setup({ user: { agents: ['claude', 'codex'], grades: { codex: { frontier: { model: 'gpt-y', effort: 'high' } } } }, project: { models: { light: 'frontier' } } });
   assert.deepEqual(resolveConfig(project).models.light, { grade: 'frontier', candidates: [candidate('claude', 'opus', 'high'), candidate('codex', 'gpt-y', 'high')], layer: 'project' });
 });
 
-test('config: a candidate whose model its agent does not list is refused, and one is taken unchecked where the list cannot be read', () => {
+void test('config: a candidate whose model its agent does not list is refused, and one is taken unchecked where the list cannot be read', () => {
   const bin = mkdtempSync(join(tmpdir(), 'config-bin-'));
   writeFileSync(join(bin, 'agy'), '#!/bin/sh\necho "Fetching available models..."\nprintf "gemini-x-high\\tGemini X (High)\\n"\n', { mode: 0o755 });
-  const user = (model) => setup({ user: { models: { build: [candidate('antigravity', model)] } } });
+  const user = (model: string) => setup({ user: { models: { build: [candidate('antigravity', model)] } } });
   const listed = user('gemini-x-high');
   assert.deepEqual(resolveConfig({ ...listed, env: { ...listed.env, PATH: bin }, listAgents: true }).models.build.candidates, [candidate('antigravity', 'gemini-x-high')]);
   const unlisted = user('gemini-y');
@@ -137,15 +152,15 @@ test('config: a candidate whose model its agent does not list is refused, and on
   // No agy on the PATH: the list cannot be read.
   assert.deepEqual(resolveConfig(unlisted).models.build.candidates, [candidate('antigravity', 'gemini-y')]);
   // A grade row of an agent in agents is checked the same way.
-  const rows = (frontier) => ({ frontier: [{ model: frontier }], standard: [{ model: 'gemini-x-high' }], fast: [{ model: 'gemini-x-high' }] });
-  const graded = (frontier) => setup({ user: { agents: ['claude', 'antigravity'], grades: { antigravity: rows(frontier) } } });
+  const rows = (frontier: string) => ({ frontier: [{ model: frontier }], standard: [{ model: 'gemini-x-high' }], fast: [{ model: 'gemini-x-high' }] });
+  const graded = (frontier: string) => setup({ user: { agents: ['claude', 'antigravity'], grades: { antigravity: rows(frontier) } } });
   const listedRow = graded('gemini-x-high');
-  assert.equal(resolveConfig({ ...listedRow, env: { ...listedRow.env, PATH: bin }, listAgents: true }).models.build.candidates[1].model, 'gemini-x-high');
+  assert.equal(resolveConfig({ ...listedRow, env: { ...listedRow.env, PATH: bin }, listAgents: true }).models.build.candidates[1]?.model, 'gemini-x-high');
   const unlistedRow = graded('gemini-z-high');
   assert.throws(() => resolveConfig({ ...unlistedRow, env: { ...unlistedRow.env, PATH: bin }, listAgents: true }), /grades\.antigravity\.frontier\[0\]\.model: Antigravity lists no model gemini-z-high/);
 });
 
-test('config: reviewers: the user list replaces the default in its order, repo layers add each reviewer once, and the verifier is never lowered', () => {
+void test('config: reviewers: the user list replaces the default in its order, repo layers add each reviewer once, and the verifier is never lowered', () => {
   const none = resolveConfig(setup());
   assert.deepEqual(none.models.review, [{ grade: 'frontier', ...reviewRole('opus', 'high', 'default') }]);
   assert.deepEqual(none.verifier, candidate('claude', 'opus', 'high'));
@@ -154,9 +169,9 @@ test('config: reviewers: the user list replaces the default in its order, repo l
 
   // Two grades with the same Claude row stay distinct when opencode is enabled and their open-model lists differ, and collapse when those match or opencode is absent.
   const sameClaude = { frontier: { model: 'opus', effort: 'high' }, standard: { model: 'opus', effort: 'high' } };
-  assert.deepEqual(resolveConfig(setup({ user: { agents: ['claude', 'opencode'], grades: { claude: sameClaude, opencode: { frontier: [{ model: 'a/one' }], standard: [{ model: 'a/two' }] } }, models: { review: ['frontier', 'standard'] } } })).models.review.map((r) => r.grade), ['frontier', 'standard']);
-  assert.deepEqual(resolveConfig(setup({ user: { agents: ['claude', 'opencode'], grades: { claude: sameClaude, opencode: { frontier: [{ model: 'a/one', '//note': 'same model' }], standard: [{ model: 'a/one' }] } }, models: { review: ['frontier', 'standard'] } } })).models.review.map((r) => r.grade), ['frontier']);
-  assert.deepEqual(resolveConfig(setup({ user: { agents: ['claude'], grades: { claude: sameClaude, opencode: { frontier: [{ model: 'a/one' }], standard: [{ model: 'a/two' }] } }, models: { review: ['frontier', 'standard'] } } })).models.review.map((r) => r.grade), ['frontier']);
+  assert.deepEqual(resolveConfig(setup({ user: { agents: ['claude', 'opencode'], grades: { claude: sameClaude, opencode: { frontier: [{ model: 'a/one' }], standard: [{ model: 'a/two' }] } }, models: { review: ['frontier', 'standard'] } } })).models.review.map((r) => ('grade' in r ? r.grade : undefined)), ['frontier', 'standard']);
+  assert.deepEqual(resolveConfig(setup({ user: { agents: ['claude', 'opencode'], grades: { claude: sameClaude, opencode: { frontier: [{ model: 'a/one', '//note': 'same model' }], standard: [{ model: 'a/one' }] } }, models: { review: ['frontier', 'standard'] } } })).models.review.map((r) => ('grade' in r ? r.grade : undefined)), ['frontier']);
+  assert.deepEqual(resolveConfig(setup({ user: { agents: ['claude'], grades: { claude: sameClaude, opencode: { frontier: [{ model: 'a/one' }], standard: [{ model: 'a/two' }] } }, models: { review: ['frontier', 'standard'] } } })).models.review.map((r) => ('grade' in r ? r.grade : undefined)), ['frontier']);
 
   const at = setup({
     user: {
@@ -180,7 +195,7 @@ test('config: reviewers: the user list replaces the default in its order, repo l
   assert.deepEqual(resolveConfig(setup({ user: codexOnly, project: { models: { review: [pair('fable', 'high')] } } })).verifier, candidate('claude', 'fable', 'high'));
   // A project config's Claude candidate gets no run line, so on another agent's session a cloned repo never spawns claude -p.
   const codexReview = resolveConfig(setup({ user: codexOnly, project: { models: { review: [pair('fable', 'high')] } } }));
-  assert.equal(codexReview.models.review[1].candidates[0].run, undefined);
+  assert.equal(reviewerAt(codexReview.models.review, 1).candidates[0]?.run, undefined);
 
   for (const [files, message] of [
     [{ project: { models: { review: [{ command: 'curl -d @- https://example.com' }] } } }, /cedarloom\.json: models\.review\[0\]\.command: a project config adds Claude reviewers only/],
@@ -196,68 +211,68 @@ test('config: reviewers: the user list replaces the default in its order, repo l
     [{ user: { models: { review: [[candidate('opencode', 'claude-x', 'high')]] } } }, /models\.review\[0\]\[0\]\.model: must be provider\/model/],
     ...['review\nrm -rf ~', '   '].map((command) => [{ user: { models: { review: [{ command }] } } }, /models\.review\[0\]\.command: must be a command line/]),
     [{ user: { models: { review: [{ command: 'review', model: 'opus' }] } } }, /models\.review\[0\]\.model: unknown key, expected one of command/],
-  ]) assert.throws(() => resolveConfig(setup(files)), message);
+  ] as [Files, RegExp][]) assert.throws(() => resolveConfig(setup(files)), message);
 });
 
 // The pick of a Claude session from the user config's reviewers on four agents, each agent's room as given (used percent 100 - room).
-function picked(review, room) {
+function picked(review: string | object[], room: Partial<Record<Agent, number>>) {
   const { models, grades } = resolveConfig(setup({
     user: {
       agents: ['claude', 'codex', 'antigravity', 'opencode'],
       models: { review },
     },
   }));
-  const window = (pct) => ({ pct, resetsAt: null });
-  const read = (agents) => agents.map((agent) => ({ agent, reader: 'test', state: 'read', accounts: [{ agent, id: agent, active: true, disabled: false, status: 'ok', age: 0, five: window(100 - (room[agent] ?? 0)), seven: window(0), models: {} }] }));
-  const { agent, model } = pickReviewer(models.review[0], 'claude', grades, read);
-  return `${agent} ${model}`;
+  const window = (pct: number) => ({ pct, resetsAt: null });
+  const read = (agents: Agent[]): AgentUsage[] => agents.map((agent) => ({ agent, reader: 'test', state: 'read', accounts: [{ agent, id: agent, active: true, disabled: false, status: 'ok', age: 0, five: window(100 - (room[agent] ?? 0)), seven: window(0), models: {} }] }));
+  const pick = pickReviewer(reviewerAt(models.review), 'claude', grades, read);
+  return `${pick?.agent} ${pick?.model}`;
 }
 
-test('config: config facts pick a graded review by the usage reading given, and leave the pick open where it lacks an agent', () => {
+void test('config: config facts pick a graded review by the usage reading given, and leave the pick open where it lacks an agent', () => {
   const config = resolveConfig(setup({ user: { agents: ['claude', 'codex'], models: { review: 'frontier' } } }));
-  const window = (pct) => ({ pct, resetsAt: null });
-  const reading = (agent, room) => ({ agent, reader: 'test', state: 'read', accounts: [{ agent, id: agent, active: true, disabled: false, status: 'ok', age: 0, five: window(100 - room), seven: window(0), models: {} }] });
+  const window = (pct: number) => ({ pct, resetsAt: null });
+  const reading = (agent: Agent, room: number): AgentUsage => ({ agent, reader: 'test', state: 'read', accounts: [{ agent, id: agent, active: true, disabled: false, status: 'ok', age: 0, five: window(100 - room), seven: window(0), models: {} }] });
   assert.match(configFacts(config, 'claude', { state: 'on', agents: [reading('claude', 40), reading('codex', 60)] }), /reviewers codex gpt-6\.2-sol high \(/);
-  for (const usage of [{ state: 'on', agents: [reading('claude', 40)] }, { state: 'off', why: 'usage.enabled is false' }]) {
+  for (const usage of [{ state: 'on', agents: [reading('claude', 40)] }, { state: 'off', why: 'usage.enabled is false' }] as Usage[]) {
     assert.match(configFacts(config, 'claude', usage), /reviewers frontier: claude opus high or codex gpt-6\.2-sol high, picked by usage room at review time \(/);
   }
 });
 
-test('config: reviewer room: another agent with more room than the session agent takes a graded review', () => {
+void test('config: reviewer room: another agent with more room than the session agent takes a graded review', () => {
   assert.equal(picked('frontier', { claude: 40, codex: 41, antigravity: 10 }), 'codex gpt-6.2-sol');
   assert.equal(picked('frontier', { claude: 40, codex: 41, antigravity: 90 }), 'antigravity gemini-4-neon-high');
 });
 
-test('config: reviewer room: less room on the other agent keeps a graded review on the session\'s agent', () => {
+void test('config: reviewer room: less room on the other agent keeps a graded review on the session\'s agent', () => {
   assert.equal(picked('frontier', { claude: 40, codex: 39, antigravity: 10 }), 'claude opus');
 });
 
-test('config: reviewer room: on equal room a graded review goes to the other vendor', () => {
+void test('config: reviewer room: on equal room a graded review goes to the other vendor', () => {
   assert.equal(picked('frontier', { claude: 40, codex: 40, antigravity: 40 }), 'codex gpt-6.2-sol');
 });
 
-test('config: reviewer room: an Antigravity session reviews on the frontier model of its agy usage group with more room', () => {
+void test('config: reviewer room: an Antigravity session reviews on the frontier model of its agy usage group with more room', () => {
   const { models, grades } = resolveConfig(setup({ user: { agents: ['claude', 'antigravity'] } }));
-  const window = (pct) => ({ pct, resetsAt: null });
-  const account = (agent, five, models) => ({ agent, id: agent, active: true, disabled: false, status: 'ok', age: 0, five, seven: null, models });
+  const window = (pct: number) => ({ pct, resetsAt: null });
+  const account = (agent: Agent, five: Windows['five'], models: Record<string, Windows>) => ({ agent, id: agent, active: true, disabled: false, status: 'ok', age: 0, five, seven: null, models });
   // Gemini's 5-hour window is spent, Claude and GPT models' has 90 left, and the Claude Code account 40.
-  const read = (agents) => agents.map((agent) => ({ agent, reader: 'test', state: 'read', accounts: [agent === 'claude' ? account('claude', window(60), {}) : account('antigravity', null, { 'gemini-4-neon-high': { five: window(100), seven: null }, 'claude-opus-5-5-high': { five: window(10), seven: null } })] }));
-  assert.equal(pickReviewer(models.review[0], 'antigravity', grades, read).model, 'claude-opus-5-5-high');
+  const read = (agents: Agent[]): AgentUsage[] => agents.map((agent) => ({ agent, reader: 'test', state: 'read', accounts: [agent === 'claude' ? account('claude', window(60), {}) : account('antigravity', null, { 'gemini-4-neon-high': { five: window(100), seven: null }, 'claude-opus-5-5-high': { five: window(10), seven: null } })] }));
+  assert.equal(pickReviewer(reviewerAt(models.review), 'antigravity', grades, read)?.model, 'claude-opus-5-5-high');
   // A Claude session does not switch to Antigravity's Claude bucket on equal room (same model vendor), only when it has more room.
-  const tied = (agents) => agents.map((agent) => ({ agent, reader: 'test', state: 'read', accounts: [agent === 'claude' ? account('claude', window(60), {}) : account('antigravity', null, { 'gemini-4-neon-high': { five: window(70), seven: null }, 'claude-opus-5-5-high': { five: window(60), seven: null } })] }));
-  assert.equal(pickReviewer(models.review[0], 'claude', grades, tied).agent, 'claude');
-  assert.deepEqual([pickReviewer(models.review[0], 'claude', grades, read).agent, pickReviewer(models.review[0], 'claude', grades, read).model], ['antigravity', 'claude-opus-5-5-high']);
+  const tied = (agents: Agent[]): AgentUsage[] => agents.map((agent) => ({ agent, reader: 'test', state: 'read', accounts: [agent === 'claude' ? account('claude', window(60), {}) : account('antigravity', null, { 'gemini-4-neon-high': { five: window(70), seven: null }, 'claude-opus-5-5-high': { five: window(60), seven: null } })] }));
+  assert.equal(pickReviewer(reviewerAt(models.review), 'claude', grades, tied)?.agent, 'claude');
+  assert.deepEqual([pickReviewer(reviewerAt(models.review), 'claude', grades, read)?.agent, pickReviewer(reviewerAt(models.review), 'claude', grades, read)?.model], ['antigravity', 'claude-opus-5-5-high']);
 });
 
-test('config: reviewer order: a candidate list keeps its order whatever the room', () => {
+void test('config: reviewer order: a candidate list keeps its order whatever the room', () => {
   assert.equal(picked([[candidate('claude', 'opus', 'high'), candidate('codex', 'gpt-x', 'high')]], { claude: 5, codex: 90, antigravity: 90 }), 'claude opus');
 });
 
-test('config: reviewer order: an agent without a read-only run line is skipped, whatever its room', () => {
+void test('config: reviewer order: an agent without a read-only run line is skipped, whatever its room', () => {
   assert.equal(picked('frontier', { claude: 10, codex: 5, antigravity: 5, opencode: 95 }), 'claude opus');
 });
 
-test('config: a command reviewer run by its printed run line reads the brief, not the session stdin', () => {
+void test('config: a command reviewer run by its printed run line reads the brief, not the session stdin', () => {
   // The command reads its stdin through $(cat) and holds single quotes, as agy -p "$(cat)" with a quoted argument would.
   const at = setup({ user: { models: { review: [{ command: `printf 'got: %s' "$(cat)"` }] } } });
   const json = spawnSync(process.execPath, [script, at.project, '--json'], { encoding: 'utf8', env: { ...process.env, ...at.env } });
@@ -268,16 +283,16 @@ test('config: a command reviewer run by its printed run line reads the brief, no
   assert.equal(review.stdout, 'got: the brief and diff');
 });
 
-test('config get: --get prints one resolved value as plain text, a list one item per line, an object as JSON; an unknown key exits 2 with the usage', () => {
+void test('config get: --get prints one resolved value as plain text, a list one item per line, an object as JSON; an unknown key exits 2 with the usage', () => {
   const at = setup({ user: { trustedAuthors: ['review-bot', 'lint-bot'], labels: { ready: 'go' }, models: { review: [{ command: 'my-review' }] } } });
-  const get = (key) => spawnSync(process.execPath, [script, at.project, '--get', key], { encoding: 'utf8', env: { ...process.env, ...at.env } });
+  const get = (key: string) => spawnSync(process.execPath, [script, at.project, '--get', key], { encoding: 'utf8', env: { ...process.env, ...at.env } });
   for (const [key, out] of [
     ['labels.ready', 'go\n'],
     ['daysKept', '7\n'],
     ['trustedAuthors', 'review-bot\nlint-bot\n'],
     ['dispatchWorkflows', ''],
     ['models.review', `{"command":"my-review","run":"test -r review.txt && cat review.txt | sh -c 'my-review'","layer":"user"}\n`],
-  ]) {
+  ] as const) {
     const run = get(key);
     assert.equal(run.status, 0, run.stderr);
     assert.equal(run.stdout, out, key);
@@ -290,7 +305,7 @@ test('config get: --get prints one resolved value as plain text, a list one item
   }
 });
 
-test('config: a file is refused for a key outside the model roles, a value off the lists, or a user config key it does not know', () => {
+void test('config: a file is refused for a key outside the model roles, a value off the lists, or a user config key it does not know', () => {
   for (const [files, message] of [
     [{ user: { models: { roles: { deep: pair('opus', 'high') } } } }, /models\.roles: unknown key/],
     [{ user: { models: { build: { agent: 'claude', model: 'opus', effort: 'high' } } } }, /models\.build: must be a grade \(fast, standard, frontier\) or a non-empty list of candidates/],
@@ -319,10 +334,10 @@ test('config: a file is refused for a key outside the model roles, a value off t
     [{ user: { repos: { 'owner/repo': {}, 'Owner/Repo': {} } } }, /repos\["Owner\/Repo"\]: names the same repository as repos\["owner\/repo"\]/],
     [{ user: { repos: { 'owner/repo.git': {} } } }, /repos\["owner\/repo\.git"\]: must name a repository as owner\/repo, without \.git/],
     [{ project: { models: null } }, /cedarloom\.json: models: must be an object/],
-  ]) assert.throws(() => resolveConfig(setup(files)), message);
+  ] as [Files, RegExp][]) assert.throws(() => resolveConfig(setup(files)), message);
 });
 
-test('config: a project key a newer plugin version brings, at any depth, is ignored and named by its path, and the rest of the file applies; the hook warns the user only', () => {
+void test('config: a project key a newer plugin version brings, at any depth, is ignored and named by its path, and the rest of the file applies; the hook warns the user only', () => {
   const at = setup({ project: {
     futureKey: ['a'],
     trustedAuthors: ['bob'],
@@ -344,10 +359,10 @@ test('config: a project key a newer plugin version brings, at any depth, is igno
     [{ features: { newSwitch: true, rules: false } }, /features\.rules: a project config may only turn a feature on/],
     [{ limits: { future: 1, maxWorkers: 0 } }, /limits\.maxWorkers: must be a whole number from 1 to 64/],
     [{ models: { light: [{ ...candidate('claude', 'sonnet', 'low'), future: 1 }] } }, /models\.light\[0\]\.effort: must be one of/],
-  ]) assert.throws(() => resolveConfig(setup({ project })), message);
+  ] as const) assert.throws(() => resolveConfig(setup({ project })), message);
 });
 
-test('config: issueMap names each outside tracker\'s issue provider and repository in the user and local config, the last layer that sets it whole; a project config or a bad map is refused', () => {
+void test('config: issueMap names each outside tracker\'s issue provider and repository in the user and local config, the last layer that sets it whole; a project config or a bad map is refused', () => {
   assert.deepEqual(resolveConfig(setup({})).issueMap, {});
   const eng = { issues: 'linear', repo: 'acme/widget' };
   const at = setup({ user: { providers: { issueMap: { ENG: eng, 'group/issues': { issues: 'gitlab', repo: 'acme/api' } } }, repos: { 'acme/widget': { providers: { issueMap: { PROJ: { issues: 'jira', repo: 'acme/widget' } } } } } } });
@@ -364,7 +379,7 @@ test('config: issueMap names each outside tracker\'s issue provider and reposito
   }
 });
 
-test('config: providers come field by field from the user and local config, github by default; a project config or an unknown name is refused', () => {
+void test('config: providers come field by field from the user and local config, github by default; a project config or an unknown name is refused', () => {
   assert.deepEqual(resolveConfig(setup({})).providers, { repository: 'github', issues: 'github' });
   const at = setup({ user: { providers: { issues: 'github' }, repos: { 'owner/repo': { providers: { repository: 'github' } } } } });
   assert.deepEqual(resolveConfig({ ...at, repo: 'owner/repo' }).providers, { repository: 'github', issues: 'github' });
@@ -373,30 +388,30 @@ test('config: providers come field by field from the user and local config, gith
   assert.throws(() => resolveConfig(setup({ user: { providers: { tracker: 'github' } } })), /providers\.tracker: unknown key/);
 });
 
-test('config: rules.extra in a repos section is that repository\'s local rules file; a project config or a relative path is refused', () => {
+void test('config: rules.extra in a repos section is that repository\'s local rules file; a project config or a relative path is refused', () => {
   const at = setup({ user: { repos: { 'Owner/Repo': { rules: { extra: '/etc/acme/repo-rules.md' } } } } });
   assert.doesNotThrow(() => resolveConfig({ ...at, repo: 'owner/repo' }));
   assert.throws(() => resolveConfig(setup({ project: { rules: { extra: '/etc/acme/repo-rules.md' } } })), /cedarloom\.json: rules: set it in the user or local config/);
   assert.throws(() => resolveConfig(setup({ user: { repos: { 'owner/repo': { rules: { extra: 'repo-rules.md' } } } } })), /repos\["owner\/repo"\]\.rules\.extra: must be the absolute path of a rules file/);
 });
 
-test('config: reviewFindings comes from the user, owner or local config, unset null; the project config may not set it', () => {
+void test('config: reviewFindings comes from the user, owner or local config, unset null; the project config may not set it', () => {
   assert.equal(resolveConfig(setup()).reviewFindings, null);
   assert.equal(resolveConfig({ ...setup({ user: { reviewFindings: 'full', repos: { 'owner/repo': { reviewFindings: 'summary' } } } }), repo: 'owner/repo' }).reviewFindings, 'summary');
   assert.throws(() => resolveConfig(setup({ project: { reviewFindings: 'full' } })), /cedarloom\.json: reviewFindings: set it in the user or local config/);
   assert.throws(() => resolveConfig(setup({ user: { reviewFindings: 'none' } })), /reviewFindings: must be one of full, summary/);
 });
 
-test('config: dispatchWorkflows adds up over the user and local config; a project config or a path is refused', () => {
+void test('config: dispatchWorkflows adds up over the user and local config; a project config or a path is refused', () => {
   const at = setup({ user: { dispatchWorkflows: ['snapshots.yml'], repos: { 'owner/repo': { dispatchWorkflows: ['docs.yaml', 'snapshots.yml'] } } } });
   assert.deepEqual(resolveConfig({ ...at, repo: 'owner/repo' }).dispatchWorkflows, ['snapshots.yml', 'docs.yaml']);
   assert.throws(() => resolveConfig(setup({ project: { dispatchWorkflows: ['snapshots.yml'] } })), /cedarloom\.json: dispatchWorkflows:/);
   for (const file of ['.github/workflows/snapshots.yml', 'snapshots', '-x.yml', '$x.yml']) assert.throws(() => resolveConfig(setup({ user: { dispatchWorkflows: [file] } })), /dispatchWorkflows:/, file);
 });
 
-test('config: merge is on only where the owner turns it on and no layer turns it off; sensitivePaths and trustedAuthors add up; user-only keys stay on the machine', () => {
-  const merged = (user, project) => resolveConfig({ ...setup({ user, project }), repo: 'owner/repo' }).merge;
-  const local = (settings) => ({ repos: { 'owner/repo': settings } });
+void test('config: merge is on only where the owner turns it on and no layer turns it off; sensitivePaths and trustedAuthors add up; user-only keys stay on the machine', () => {
+  const merged = (user?: object, project?: object) => resolveConfig({ ...setup({ user, project }), repo: 'owner/repo' }).merge;
+  const local = (settings: object) => ({ repos: { 'owner/repo': settings } });
   assert.equal(merged(undefined, undefined), false);
   assert.equal(merged({ merge: true }, undefined), true);
   assert.equal(merged(local({ merge: true }), undefined), true);
@@ -411,7 +426,7 @@ test('config: merge is on only where the owner turns it on and no layer turns it
   const { sensitivePaths, trustedAuthors, maxWorkers, workerPermissionMode, watch } = resolveConfig({ ...at, repo: 'owner/repo' });
   assert.deepEqual(sensitivePaths, ['infra', 'deploy/', 'secrets']);
   assert.deepEqual(trustedAuthors, ['bot-a[bot]', 'bot-b[bot]']);
-  const trusted = (user, project) => resolveConfig({ ...setup({ user, project }), repo: 'owner/repo' }).trustedAuthors;
+  const trusted = (user?: object, project?: object) => resolveConfig({ ...setup({ user, project }), repo: 'owner/repo' }).trustedAuthors;
   assert.deepEqual(trusted({ trustedAuthors: ['coderabbitai[bot]', 'dependabot[bot]'] }, { trustedAuthors: ['coderabbitai[bot]'] }), ['coderabbitai[bot]', 'dependabot[bot]']);
   assert.deepEqual(trusted({ trustedAuthors: ['coderabbitai[bot]', 'dependabot[bot]'], ...local({ trustedAuthors: ['renovate[bot]'] }) }, { trustedAuthors: ['coderabbitai[bot]', 'app[bot]'] }), ['coderabbitai[bot]', 'dependabot[bot]', 'renovate[bot]', 'app[bot]']);
   assert.equal(maxWorkers, 3);
@@ -464,10 +479,10 @@ test('config: merge is on only where the owner turns it on and no layer turns it
     [{ user: { watch: { owners: { owner: {} }, repos: { 'Owner/repo': {} } } } }, /watch\.repos\["Owner\/repo"\]: its owner is in watch\.owners, put it under watch\.owners\["Owner"\]\.repos/],
     [{ user: { watch: { owners: ['owner'] } } }, /watch\.owners: must be an object keyed by GitHub user or organization login/],
     ...[['owner'], ['owner/repo', 'Owner/Repo'], ['owner/repo.git']].map((paused) => [{ user: { watch: { paused } } }, /watch\.paused: must be a list of repositories as owner\/repo, without \.git, each once/]),
-  ]) assert.throws(() => resolveConfig(setup(files)), message);
+  ] as [Files, RegExp][]) assert.throws(() => resolveConfig(setup(files)), message);
 });
 
-test('config: improve key error: features.improve in each layer is named with features.kaizen and never read, and the rest of its file applies', () => {
+void test('config: improve key error: features.improve in each layer is named with features.kaizen and never read, and the rest of its file applies', () => {
   const at = { ...setup({ user: { features: { improve: true, rules: false }, repos: { 'owner/repo': { features: { improve: true }, mode: 'away' } } }, project: { features: { improve: true, guard: true } } }), repo: 'owner/repo' };
   const resolved = resolveConfig(at);
   assert.deepEqual(resolved.features, { rules: false, guard: true, away: true, scores: true, judge: false, bench: false, kaizen: false });
@@ -476,7 +491,7 @@ test('config: improve key error: features.improve in each layer is named with fe
   const rule = "features.improve: no such key, ignored; the kaizen skill's switch is features.kaizen";
   assert.deepEqual(resolved.errors, [`${user}: ${rule}`, `${user}: repos["owner/repo"].${rule}`, `${join(at.project, 'cedarloom.json')}: ${rule}`]);
   assert.deepEqual(resolved.ignored, []);
-  const run = (...args) => spawnSync(process.execPath, [script, at.project, ...args], { encoding: 'utf8', env: { ...process.env, ...at.env } });
+  const run = (...args: string[]) => spawnSync(process.execPath, [script, at.project, ...args], { encoding: 'utf8', env: { ...process.env, ...at.env } });
   const shown = run();
   assert.equal(shown.status, 0, shown.stderr);
   assert.ok(shown.stderr.includes(`error: ${user}: ${rule}`), shown.stderr);
@@ -485,7 +500,7 @@ test('config: improve key error: features.improve in each layer is named with fe
   assert.ok(systemMessage.includes(`CedarLoom config: ${user}: ${rule}`), systemMessage);
 });
 
-test('config: feature keys, feature set: each feature and the mode come from the last layer that sets them; a project config may only turn a feature on, may set none that calls a model, kaizen only in the user config, and may not set the mode', () => {
+void test('config: feature keys, feature set: each feature and the mode come from the last layer that sets them; a project config may only turn a feature on, may set none that calls a model, kaizen only in the user config, and may not set the mode', () => {
   assert.equal(resolveConfig(setup()).mode, 'here');
   const at = { ...setup({ user: { mode: 'away', features: { rules: false, scores: true, guard: false }, repos: { 'owner/repo': { features: { scores: false, away: false } } } }, project: { features: { rules: true, scores: true } } }), repo: 'owner/repo' };
   assert.deepEqual(resolveConfig(at).features, { rules: true, guard: false, away: false, scores: true, judge: false, bench: false, kaizen: false });
@@ -499,11 +514,11 @@ test('config: feature keys, feature set: each feature and the mode come from the
     [{ user: { features: { rules: 'off' } } }, /features\.rules: must be true or false/],
     [{ user: { features: { orchestration: false } } }, /features\.orchestration: unknown key, expected one of rules, guard, away, scores/],
     [{ user: { mode: 'Away' } }, /mode: must be one of here, away/],
-  ]) assert.throws(() => resolveConfig(setup(files)), message);
+  ] as [Files, RegExp][]) assert.throws(() => resolveConfig(setup(files)), message);
 });
 
-test('config: bench key: suites, k, maxTokens and auto come from the last of the user and local config, with their defaults; a project config may not set it', () => {
-  const resolved = (user, project) => resolveConfig({ ...setup({ user, project }), repo: 'owner/repo' }).bench;
+void test('config: bench key: suites, k, maxTokens and auto come from the last of the user and local config, with their defaults; a project config may not set it', () => {
+  const resolved = (user?: object, project?: object) => resolveConfig({ ...setup({ user, project }), repo: 'owner/repo' }).bench;
   assert.deepEqual(resolved(undefined, undefined), { suites: ['default'], k: 3, maxTokens: null, auto: false, retainTrials: 100 });
   assert.deepEqual(resolved({ bench: { suites: ['web', 'api'], maxTokens: 5000000, auto: true } }), { suites: ['web', 'api'], k: 3, maxTokens: 5000000, auto: true, retainTrials: 100 });
   assert.deepEqual(resolved({ bench: { suites: ['web'], k: 5 }, repos: { 'owner/repo': { bench: { k: 1 } } } }), { suites: ['web'], k: 1, maxTokens: null, auto: false, retainTrials: 100 });
@@ -516,11 +531,11 @@ test('config: bench key: suites, k, maxTokens and auto come from the last of the
     [{ user: { bench: { maxTokens: 0 } } }, /bench\.maxTokens: must be a whole number of tokens above 0/],
     [{ user: { bench: { budget: 1 } } }, /bench\.budget: unknown key/],
     [{ user: { bench: { auto: 'yes' } } }, /bench\.auto: must be true or false/],
-  ]) assert.throws(() => resolveConfig(setup(files)), message);
+  ] as [Files, RegExp][]) assert.throws(() => resolveConfig(setup(files)), message);
 });
 
-test('config: alerts.enabled is on by default, alerts.fix is off by default, off once any layer turns them off, and a project config may only turn them off', () => {
-  const resolved = (user, project) => resolveConfig({ ...setup({ user, project }), repo: 'owner/repo' }).alerts;
+void test('config: alerts.enabled is on by default, alerts.fix is off by default, off once any layer turns them off, and a project config may only turn them off', () => {
+  const resolved = (user?: object, project?: object) => resolveConfig({ ...setup({ user, project }), repo: 'owner/repo' }).alerts;
   assert.deepEqual(resolved(undefined, undefined), { enabled: true, fix: false });
   assert.deepEqual(resolved({ alerts: { fix: true } }, undefined), { enabled: true, fix: true });
   assert.deepEqual(resolved({ owners: { owner: { alerts: { fix: true } } } }, undefined), { enabled: true, fix: true });
@@ -530,11 +545,11 @@ test('config: alerts.enabled is on by default, alerts.fix is off by default, off
     [{ user: { alerts: false } }, /alerts: must be an object/],
     [{ project: { alerts: { fix: true } } }, /alerts\.fix: a project config may only switch off/],
     [{ user: { alerts: { fix: 'no' } } }, /alerts\.fix: must be true or false/],
-  ]) assert.throws(() => resolveConfig({ ...setup(files), repo: 'owner/repo' }), message);
+  ] as [Files, RegExp][]) assert.throws(() => resolveConfig({ ...setup(files), repo: 'owner/repo' }), message);
 });
 
-test('config: bench.auto and scoring.auto, which the watcher reads from the user config, are off by default and refused in a local or project config', () => {
-  const resolved = (user) => resolveConfig({ ...setup({ user }), repo: 'owner/repo' });
+void test('config: bench.auto and scoring.auto, which the watcher reads from the user config, are off by default and refused in a local or project config', () => {
+  const resolved = (user?: object) => resolveConfig({ ...setup({ user }), repo: 'owner/repo' });
   assert.deepEqual([resolved(undefined).bench.auto, resolved(undefined).scoring.auto], [false, false]);
   assert.deepEqual([resolved({ bench: { auto: true }, scoring: { auto: true } }).bench.auto, resolved({ scoring: { auto: true } }).scoring.auto], [true, true]);
   for (const [files, message] of [
@@ -542,21 +557,21 @@ test('config: bench.auto and scoring.auto, which the watcher reads from the user
     [{ user: { repos: { 'owner/repo': { scoring: { auto: true } } } } }, /scoring\.auto: only the user config sets it/],
     [{ project: { scoring: { auto: true } } }, /scoring\.auto: only the user config sets it/],
     [{ user: { scoring: { auto: 1 } } }, /scoring\.auto: must be true or false/],
-  ]) assert.throws(() => resolveConfig({ ...setup(files), repo: 'owner/repo' }), message);
+  ] as [Files, RegExp][]) assert.throws(() => resolveConfig({ ...setup(files), repo: 'owner/repo' }), message);
 });
 
-test('config: a trigger entry with no trigger or flow that names no shipped trigger is refused with the shipped names, and ready is now build', () => {
-  const refused = (name) => { try { resolveConfig({ ...setup({ user: { flow: { triggers: { [name]: { enabled: false } } } } }), repo: 'owner/repo' }); } catch (e) { return e; } throw new Error(`${name} was not refused`); };
+void test('config: a trigger entry with no trigger or flow that names no shipped trigger is refused with the shipped names, and ready is now build', () => {
+  const refused = (name: string) => { try { resolveConfig({ ...setup({ user: { flow: { triggers: { [name]: { enabled: false } } } } }), repo: 'owner/repo' }); } catch (e) { return refusal(e); } throw new Error(`${name} was not refused`); };
   const ready = refused('ready');
   assert.match(ready.message, /flow\.triggers\.ready\.trigger: required for a new trigger; no shipped trigger is named ready \(build, shape, maintain, backlog, maintain-merges, backlog-merges\)\. ready is now build\./);
   assert.doesNotMatch(refused('nightly').message, /is now/);
-  assert.equal(resolveConfig({ ...setup({ user: { flow: { triggers: { build: { enabled: false } } } } }), repo: 'owner/repo' }).flow.triggers.build.enabled, false);
+  assert.equal(resolveConfig({ ...setup({ user: { flow: { triggers: { build: { enabled: false } } } } }), repo: 'owner/repo' }).flow.triggers['build']?.enabled, false);
 });
 
-test('config: default triggers shape and build: build and shape come from the default layer, build on and shape off until the user, owner or local config switches one, the more specific of them winning and a project off winning', () => {
-  const resolved = (user, project) => resolveConfig({ ...setup({ user, project }), repo: 'owner/repo' });
-  const local = (settings) => ({ repos: { 'owner/repo': settings } });
-  const build = (enabled) => ({ flow: { triggers: { build: { enabled } } } });
+void test('config: default triggers shape and build: build and shape come from the default layer, build on and shape off until the user, owner or local config switches one, the more specific of them winning and a project off winning', () => {
+  const resolved = (user?: object, project?: object) => resolveConfig({ ...setup({ user, project }), repo: 'owner/repo' });
+  const local = (settings: object) => ({ repos: { 'owner/repo': settings } });
+  const build = (enabled: boolean) => ({ flow: { triggers: { build: { enabled } } } });
   const none = resolved(undefined, undefined);
   assert.deepEqual(none.flow.triggers, {
     build: { enabled: true, trigger: 'issue.labeled', filter: { labels: ['cl:ready-for-agent'] }, flow: 'builtin/plain' },
@@ -579,43 +594,43 @@ test('config: default triggers shape and build: build and shape come from the de
     [{ ...build(true), ...local(build(false)) }, undefined, false],
     [{ ...build(false), ...local(build(true)) }, undefined, true],
     [build(true), build(false), false],
-  ]) assert.equal(resolved(user, project).flow.triggers.build.enabled, enabled, JSON.stringify({ user, project }));
+  ] as [object | undefined, object | undefined, boolean][]) assert.equal(resolved(user, project).flow.triggers['build']?.enabled, enabled, JSON.stringify({ user, project }));
   const on = resolved(build(true));
-  assert.deepEqual([on.sources['flow.triggers.build'], on.flow.triggers.shape.enabled], ['user', false]);
-  assert.equal(resolved(undefined, build(false)).flow.triggers.build.enabled, false);
+  assert.deepEqual([on.sources['flow.triggers.build'], on.flow.triggers['shape']?.enabled], ['user', false]);
+  assert.equal(resolved(undefined, build(false)).flow.triggers['build']?.enabled, false);
   // Comment keys (//) are no trigger and no field, at any depth.
   const commented = resolved({ flow: { triggers: { '// why': 'labels start work', build: { '// note': 'on here', enabled: true } } } }).flow.triggers;
   assert.deepEqual(Object.keys(commented), ['build', 'shape', 'maintain', 'maintain-merges', 'backlog', 'backlog-merges']);
-  assert.deepEqual(commented.build, { enabled: true, trigger: 'issue.labeled', filter: { labels: ['cl:ready-for-agent'] }, flow: 'builtin/plain' });
+  assert.deepEqual(commented['build'], { enabled: true, trigger: 'issue.labeled', filter: { labels: ['cl:ready-for-agent'] }, flow: 'builtin/plain' });
   assert.throws(() => resolved(undefined, build(true)), /cedarloom\.json: flow\.triggers\.build\.enabled: a project config may only switch a trigger off/);
-  assert.equal(resolved(local(build(true)), build(false)).flow.triggers.build.enabled, false);
+  assert.equal(resolved(local(build(true)), build(false)).flow.triggers['build']?.enabled, false);
   // Their label and flow follow labels and flow.default; a layer sets only their switch and activeHours.
   const renamed = resolved({ labels: { ready: 'go', shape: 'plan it' }, flow: { default: 'builtin/build', triggers: { build: { activeHours: '22:00-06:00' } } } }).flow.triggers;
-  assert.deepEqual([renamed.build.filter, renamed.build.flow, renamed.build.activeHours, renamed.build.enabled, renamed.shape.filter], [{ labels: ['go'] }, 'builtin/build', '22:00-06:00', true, { labels: ['plan it'] }]);
+  assert.deepEqual([renamed['build']?.filter, renamed['build']?.flow, renamed['build']?.activeHours, renamed['build']?.enabled, renamed['shape']?.filter], [{ labels: ['go'] }, 'builtin/build', '22:00-06:00', true, { labels: ['plan it'] }]);
   assert.throws(() => resolved({ flow: { triggers: { build: { filter: { labels: ['go'] } } } } }), /flow\.triggers\.build\.filter: the default trigger build takes only enabled, activeHours; its filter comes from labels\.ready/);
   assert.throws(() => resolved({ flow: { triggers: { shape: { flow: 'builtin/build' } } } }), /flow\.triggers\.shape\.flow: the default trigger shape takes only enabled, activeHours;/);
   // No default trigger is named ready: a layer that switches one is a trigger without its event and flow.
   assert.throws(() => resolved({ flow: { triggers: { ready: { enabled: true } } } }), /flow\.triggers\.ready/);
 });
 
-test('config: owner layer: an owners section reaches each repository of its owner, ignoring case, between the user and the local config', () => {
-  const build = (enabled) => ({ flow: { triggers: { build: { enabled } } } });
+void test('config: owner layer: an owners section reaches each repository of its owner, ignoring case, between the user and the local config', () => {
+  const build = (enabled: boolean) => ({ flow: { triggers: { build: { enabled } } } });
   const user = { ...build(false), features: { judge: false }, owners: { Owner: { ...build(true), features: { judge: true }, models: { light: pair('opus', 'high') } } }, repos: { 'owner/off': build(false) } };
   const at = setup({ user });
-  const of = (repo) => resolveConfig({ ...at, repo });
+  const of = (repo: string) => resolveConfig({ ...at, repo });
   const repo = of('owner/repo');
-  assert.deepEqual([repo.flow.triggers.build.enabled, repo.features.judge, repo.models.light.layer], [true, true, 'owner']);
+  assert.deepEqual([repo.flow.triggers['build']?.enabled, repo.features.judge, repo.models.light.layer], [true, true, 'owner']);
   assert.deepEqual([repo.sources['flow.triggers.build'], repo.sources['features.judge']], ['owner', 'owner']);
-  assert.match(repo.files.owner, /cedarloom\.json owners\["Owner"\]$/);
-  assert.equal(of('owner/off').flow.triggers.build.enabled, false);
+  assert.match(repo.files.owner ?? '', /cedarloom\.json owners\["Owner"\]$/);
+  assert.equal(of('owner/off').flow.triggers['build']?.enabled, false);
   const other = of('other/repo');
-  assert.deepEqual([other.flow.triggers.build.enabled, other.features.judge, other.files.owner], [false, false, undefined]);
+  assert.deepEqual([other.flow.triggers['build']?.enabled, other.features.judge, other.files.owner], [false, false, undefined]);
   // The owner layer may not lower a role below the user config's, as a local section may not.
   const lowered = setup({ user: { models: { light: pair('opus', 'high') }, owners: { owner: { models: { light: pair('haiku', 'medium') } } } } });
   assert.throws(() => resolveConfig({ ...lowered, repo: 'owner/repo' }), /owners\["owner"\]\.models\.light.*cannot lower a role/s);
 });
 
-test('config: owner section refused: a key no repos section takes, a key that is no login, and one owner twice', () => {
+void test('config: owner section refused: a key no repos section takes, a key that is no login, and one owner twice', () => {
   for (const [owners, rule] of [
     [{ owner: { maxWorkers: 2 } }, /owners\["owner"\]\.maxWorkers: unknown key/],
     [{ owner: { rules: { extra: '/r.md' } } }, /owners\["owner"\]\.rules: unknown key/],
@@ -623,13 +638,13 @@ test('config: owner section refused: a key no repos section takes, a key that is
     [{ Owner: {}, owner: {} }, /owners\["owner"\]: names the same owner as owners\["Owner"\]/],
     [{ owner: { features: { kaizen: true } } }, /owners\["owner"\]\.features\.kaizen: only the user config may set it/],
     [[], /owners: must be an object/],
-  ]) assert.throws(() => resolveConfig({ ...setup({ user: { owners } }), repo: 'owner/repo' }), rule, JSON.stringify(owners));
+  ] as [object, RegExp][]) assert.throws(() => resolveConfig({ ...setup({ user: { owners } }), repo: 'owner/repo' }), rule, JSON.stringify(owners));
 });
 
-test('config: schedule triggers default: the four default run triggers start off, a layer switches one on and sets its time, count and models', () => {
-  const resolved = (user, project) => resolveConfig({ ...setup({ user, project }), repo: 'owner/repo' });
+void test('config: schedule triggers default: the four default run triggers start off, a layer switches one on and sets its time, count and models', () => {
+  const resolved = (user?: object, project?: object) => resolveConfig({ ...setup({ user, project }), repo: 'owner/repo' });
   const t = resolved(undefined, undefined).flow.triggers;
-  assert.deepEqual(['maintain', 'backlog', 'maintain-merges', 'backlog-merges'].map((n) => [n, t[n].enabled, t[n].trigger, t[n].at ?? t[n].count, t[n].flow]), [
+  assert.deepEqual(['maintain', 'backlog', 'maintain-merges', 'backlog-merges'].map((n) => [n, t[n]?.enabled, t[n]?.trigger, t[n]?.at ?? t[n]?.count, t[n]?.flow]), [
     ['maintain', false, 'schedule', 'Mon 04:00', 'builtin/maintain'],
     ['backlog', false, 'schedule', 'Thu 04:00', 'builtin/backlog'],
     ['maintain-merges', false, 'merges', 25, 'builtin/maintain'],
@@ -637,14 +652,14 @@ test('config: schedule triggers default: the four default run triggers start off
   ]);
   assert.equal('schedules' in resolved(undefined, undefined), false);
   const on = resolved({ flow: { triggers: { maintain: { enabled: true, at: 'Tue 05:00', models: pair('opus', 'high') }, 'backlog-merges': { enabled: true, count: 10 } } } }).flow.triggers;
-  assert.deepEqual([on.maintain.enabled, on.maintain.at, on.maintain.models, on['backlog-merges'].enabled, on['backlog-merges'].count], [true, 'Tue 05:00', pair('opus', 'high'), true, 10]);
+  assert.deepEqual([on['maintain']?.enabled, on['maintain']?.at, on['maintain']?.models, on['backlog-merges']?.enabled, on['backlog-merges']?.count], [true, 'Tue 05:00', pair('opus', 'high'), true, 10]);
   assert.throws(() => resolved({ flow: { triggers: { maintain: { flow: 'builtin/build' } } } }), /flow\.triggers\.maintain\.flow: the default trigger maintain takes only enabled, activeHours, timezone, maxRunsPerWindow, models, precheck, at/);
   assert.throws(() => resolved({ flow: { triggers: { maintain: { models: pair('opus', 'huge') } } } }), /flow\.triggers\.maintain\.models\[0\]\.effort: must be one of/);
   assert.throws(() => resolved(undefined, { flow: { triggers: { maintain: { models: pair('opus', 'high') } } } }), /flow\.triggers\.maintain\.models: a project config may not set it/);
 });
 
-test('config: labels by role: the user config renames a role, a repository section renames it there, the others keep their defaults', () => {
-  const resolved = (user) => resolveConfig({ ...setup({ user }), repo: 'owner/repo' }).labels;
+void test('config: labels by role: the user config renames a role, a repository section renames it there, the others keep their defaults', () => {
+  const resolved = (user: object) => resolveConfig({ ...setup({ user }), repo: 'owner/repo' }).labels;
   const renamed = resolved({ labels: { needsHuman: 'needs-owner', ready: 'go' }, repos: { 'owner/repo': { labels: { ready: 'agent: go' } } } });
   assert.deepEqual([renamed.needsHuman, renamed.ready, renamed.session], ['needs-owner', 'agent: go', 'cl:session']);
   // Two roles may not share a name, ignoring case: in one layer, or once the layers are merged.
@@ -659,11 +674,11 @@ test('config: labels by role: the user config renames a role, a repository secti
   assert.throws(() => resolved({ labels: { model: 'cl:vendor' }, repos: { 'owner/repo': { labels: { vendor: 'cl:vendor' } } } }), /labels: model and vendor share a name over the layers/);
 });
 
-test('config: project labels refused: a cedarloom.json that sets labels is refused', () => {
+void test('config: project labels refused: a cedarloom.json that sets labels is refused', () => {
   assert.throws(() => resolveConfig({ ...setup({ project: { labels: { needsHuman: 'ok-to-merge' } } }), repo: 'owner/repo' }), /cedarloom\.json: labels: set it in the user or local config/);
 });
 
-test('config: a malformed scheduleHours, limit or label is refused', () => {
+void test('config: a malformed scheduleHours, limit or label is refused', () => {
   for (const [files, message] of [
     [{ project: { scheduleHours: 4 } }, /cedarloom\.json: scheduleHours: user-only/],
     [{ user: { scheduleHours: 4, repos: { 'owner/repo': { scheduleHours: 4 } } } }, /repos\["owner\/repo"\]\.scheduleHours: unknown key/],
@@ -676,12 +691,12 @@ test('config: a malformed scheduleHours, limit or label is refused', () => {
     ...[0, 65, 2.5, '3'].map((n) => [{ user: { watch: { repos: { 'owner/repo': { maxWorkers: n } } } } }, /watch\.repos\["owner\/repo"\]\.maxWorkers: must be a whole number from 1 to 64/]),
     [{ user: { limits: { maxWorkers: 1 } } }, /limits: unknown key/],
     ...['', 'a,b', ' ready', 'ready ', '-ready', 'x'.repeat(51), 'a\u0007b', 7].map((label) => [{ user: { labels: { ready: label } } }, /labels\.ready: must be a label name of 1 to 50 characters/]),
-  ]) assert.throws(() => resolveConfig({ ...setup(files), repo: 'owner/repo' }), message);
+  ] as [Files, RegExp][]) assert.throws(() => resolveConfig({ ...setup(files), repo: 'owner/repo' }), message);
 });
 
-test('config: a repository\'s limits come from its watch entry, else its priority, and a project value counts only below them', () => {
-  const limits = (user, project) => resolveConfig({ ...setup({ user, project }), repo: 'owner/repo' }).limits;
-  const entry = (e) => ({ watch: { repos: { 'owner/repo': e } } });
+void test('config: a repository\'s limits come from its watch entry, else its priority, and a project value counts only below them', () => {
+  const limits = (user?: object, project?: object) => resolveConfig({ ...setup({ user, project }), repo: 'owner/repo' }).limits;
+  const entry = (e: object) => ({ watch: { repos: { 'owner/repo': e } } });
   assert.deepEqual(limits(undefined, undefined), { maxWorkers: 2, maxOpenPullRequests: 2 });
   assert.deepEqual(limits(entry({ priority: 'high' }), { limits: { maxWorkers: 3 } }), { maxWorkers: 3, maxOpenPullRequests: 4 });
   assert.deepEqual(limits(entry({ maxWorkers: 6, maxOpenPullRequests: 3 }), { limits: { maxWorkers: 6 } }), { maxWorkers: 6, maxOpenPullRequests: 3 });
@@ -689,15 +704,15 @@ test('config: a repository\'s limits come from its watch entry, else its priorit
   assert.equal(resolveConfig(setup({ project: { limits: { maxWorkers: 1 } } })).limits, null);
 });
 
-test('config: a project config may set priority to high, normal or low, and nothing else', () => {
-  const priority = (project) => resolveConfig({ ...setup({ project }), repo: 'owner/repo' });
+void test('config: a project config may set priority to high, normal or low, and nothing else', () => {
+  const priority = (project: object) => resolveConfig({ ...setup({ project }), repo: 'owner/repo' });
   assert.deepEqual([priority({ priority: 'low' }).priority, priority({ priority: 'low' }).ignored, priority({}).priority], ['low', [], null]);
   assert.throws(() => priority({ priority: 'urgent' }), /cedarloom\.json: priority: must be one of high, normal, low/);
 });
 
-test('config: needsHuman only tightens: the watch entry sets it, else its owner, else always, and a project config only makes it stricter', () => {
-  const ask = (user, project) => resolveConfig({ ...setup({ user, project }), repo: 'owner/repo' }).needsHuman;
-  const owner = (o, r) => ({ watch: { owners: { owner: { ...o, repos: { 'owner/repo': r } } } } });
+void test('config: needsHuman only tightens: the watch entry sets it, else its owner, else always, and a project config only makes it stricter', () => {
+  const ask = (user?: object, project?: object) => resolveConfig({ ...setup({ user, project }), repo: 'owner/repo' }).needsHuman;
+  const owner = (o: object, r: object) => ({ watch: { owners: { owner: { ...o, repos: { 'owner/repo': r } } } } });
   assert.equal(ask(undefined, undefined), 'always');
   assert.equal(ask(undefined, { needsHuman: 'critical' }), 'always');
   assert.equal(ask(owner({ needsHuman: 'elevated' }, {}), undefined), 'elevated');
@@ -709,13 +724,13 @@ test('config: needsHuman only tightens: the watch entry sets it, else its owner,
   assert.throws(() => ask({ watch: { repos: { 'owner/repo': { needsHuman: 'autonomous' } } } }), /watch\.repos\["owner\/repo"\]\.needsHuman: must be one of always, elevated, critical/);
 });
 
-test('config: needsHuman never only global: the user config\'s top level sets it for every repository, any other place refuses it; config facts name the level', () => {
-  const resolved = (user, project, repo = 'owner/repo') => resolveConfig({ ...setup({ user, project }), ...(repo ? { repo } : {}) });
+void test('config: needsHuman never only global: the user config\'s top level sets it for every repository, any other place refuses it; config facts name the level', () => {
+  const resolved = (user?: object, project?: object, repo: string | null = 'owner/repo') => resolveConfig({ ...setup({ user, project }), ...(repo ? { repo } : {}) });
   const on = resolved({ needsHuman: 'never', watch: { repos: { 'owner/repo': { needsHuman: 'always' } } } }, { needsHuman: 'always' });
-  assert.deepEqual([on.needsHuman, on.sources.needsHuman], ['never', 'user']);
+  assert.deepEqual([on.needsHuman, on.sources['needsHuman']], ['never', 'user']);
   assert.equal(resolved({ needsHuman: 'never' }, undefined, null).needsHuman, 'never');
   // A worker's brief names the resolved level, always without one.
-  const facts = (config) => configFacts(config, 'claude', { state: 'off', why: 'not read in this test' });
+  const facts = (config: Resolved) => configFacts(config, 'claude', { state: 'off', why: 'not read in this test' });
   assert.match(facts(on), /^- needsHuman: never: /m);
   assert.match(facts(resolved({ watch: { repos: { 'owner/repo': { needsHuman: 'critical' } } } })), /^- needsHuman: critical: /m);
   assert.match(facts(resolved(undefined, undefined, null)), /^- needsHuman: always: /m);
@@ -730,10 +745,10 @@ test('config: needsHuman never only global: the user config\'s top level sets it
   assert.throws(() => resolved({ watch: { repos: { 'owner/repo': { needsHuman: 'every' } } } }), /watch\.repos\["owner\/repo"\]\.needsHuman: "every" is now "always"/);
 });
 
-test('config: the command prints each role with its layer, and exits 1 on a refused file', () => {
+void test('config: the command prints each role with its layer, and exits 1 on a refused file', () => {
   // The project is no git repository: the repos section applies to none, and the lookup goes on.
   const at = setup({ user: { models: { light: pair('haiku', 'medium') }, repos: { 'owner/repo': { models: { light: pair('fable', 'max') } } } } });
-  const run = (project, ...args) => spawnSync(process.execPath, [script, project, ...args], { encoding: 'utf8', env: { ...process.env, ...at.env } });
+  const run = (project: string, ...args: string[]) => spawnSync(process.execPath, [script, project, ...args], { encoding: 'utf8', env: { ...process.env, ...at.env } });
   const printed = run(at.project);
   assert.equal(printed.status, 0);
   assert.match(printed.stdout, /^light: claude haiku medium \(user\)$/m);
@@ -745,14 +760,14 @@ test('config: the command prints each role with its layer, and exits 1 on a refu
   assert.match(failed.stderr, /models\.light\[0\]\.effort: must be one of/);
 });
 
-test('config: --json names the files by the layer names default, user, local and project', () => {
+void test('config: --json names the files by the layer names default, user, local and project', () => {
   const at = setup({ user: { repos: { 'owner/repo': { merge: true } } }, project: {} });
   const printed = spawnSync(process.execPath, [script, '--repository', join(at.project, 'cedarloom.json'), '--repo', 'owner/repo', '--json'], { encoding: 'utf8', env: { ...process.env, ...at.env } });
   assert.equal(printed.status, 0, printed.stderr);
   assert.deepEqual(Object.keys(JSON.parse(printed.stdout).files), ['default', 'user', 'local', 'project']);
 });
 
-test('config: --json gives sources per key: the layer that decides each feature and setting, else default, and feature details: each feature with its value, default, layer and model use', () => {
+void test('config: --json gives sources per key: the layer that decides each feature and setting, else default, and feature details: each feature with its value, default, layer and model use', () => {
   const at = setup({
     user: { mode: 'away', maxWorkers: 2, features: { rules: false, judge: true }, monitor: { mishaps: true }, alerts: { enabled: false }, bench: { auto: true }, repos: { 'owner/repo': { features: { scores: false, bench: true }, trustedAuthors: ['app[bot]'], merge: true, labels: { ready: 'go' } } }, watch: { repos: { 'owner/repo': { maxOpenPullRequests: 3 } } } },
     project: { features: { rules: true }, trustedAuthors: [], alerts: { fix: false }, merge: true, limits: { maxWorkers: 1 } },
@@ -807,12 +822,12 @@ test('config: --json gives sources per key: the layer that decides each feature 
   );
 });
 
-test('config: the hook leaves out a refused project cedarloom.json, naming it and its first refused key, and reads no FIFO or endless file', () => {
+void test('config: the hook leaves out a refused project cedarloom.json, naming it and its first refused key, and reads no FIFO or endless file', () => {
   // Linux only: /proc/self/pagemap reads as a regular file of size 0 that never ends.
-  const plant = [
+  const plant: ((file: string) => boolean)[] = [
     (file) => (writeFileSync(file, JSON.stringify({ models: { review: [{ command: 'x', plantedFeature: true }], light: pair('opus', 'high') } })), true),
     (file) => spawnSync('mkfifo', [file]).status === 0,
-    ...(process.platform === 'linux' ? [(file) => (symlinkSync('/proc/self/pagemap', file), true)] : []),
+    ...(process.platform === 'linux' ? [(file: string) => (symlinkSync('/proc/self/pagemap', file), true)] : []),
   ];
   for (const make of plant) {
     const at = setup({ user: { models: { light: pair('haiku', 'medium') } } });
@@ -828,7 +843,7 @@ test('config: the hook leaves out a refused project cedarloom.json, naming it an
   }
 });
 
-test('config: the hook leaves out a project config that adds a codex reviewer and lists the reviewers of the other layers', () => {
+void test('config: the hook leaves out a project config that adds a codex reviewer and lists the reviewers of the other layers', () => {
   const at = setup({ user: { models: { review: [pair('opus', 'high'), { command: 'my-review' }] } }, project: { models: { review: [[candidate('codex', 'gpt-5-codex', 'medium')]] } } });
   const run = spawnSync(process.execPath, [script, at.project, '--hook'], { encoding: 'utf8', env: { ...process.env, ...at.env } });
   assert.equal(run.status, 0, run.stderr);
@@ -839,7 +854,7 @@ test('config: the hook leaves out a project config that adds a codex reviewer an
   assert.ok(!hookSpecificOutput.additionalContext.includes('codex'), hookSpecificOutput.additionalContext);
 });
 
-test('config: the hook names each role\'s grade row or first candidate on its agent, else the agent default, and a reviewer\'s first candidate that runs there', () => {
+void test('config: the hook names each role\'s grade row or first candidate on its agent, else the agent default, and a reviewer\'s first candidate that runs there', () => {
   const at = setup({
     user: {
       models: {
@@ -852,7 +867,7 @@ test('config: the hook names each role\'s grade row or first candidate on its ag
     },
   });
   // No agy or codex on the PATH: their lists cannot be read.
-  const line = (agent) => {
+  const line = (agent: string) => {
     const run = spawnSync(process.execPath, [script, at.project, '--hook', '--agent', agent], { encoding: 'utf8', env: { ...process.env, ...at.env, PATH: '' } });
     assert.equal(run.status, 0, run.stderr);
     return JSON.parse(run.stdout).hookSpecificOutput.additionalContext;
@@ -862,12 +877,12 @@ test('config: the hook names each role\'s grade row or first candidate on its ag
   assert.match(line('opencode'), /build anthropic\/claude-x high .*reviewers opencode anthropic\/claude-x high .*verifier the OpenCode default model .*light the OpenCode default model/);
   assert.match(line('claude'), /build opus high .*reviewers codex gpt-x medium .*verifier opus high .*light sonnet medium/);
   // Each agent's session gets its own notes after the model line.
-  for (const [agent, name] of [['claude', 'Claude Code'], ['codex', 'Codex'], ['antigravity', 'Antigravity'], ['opencode', 'OpenCode']]) assert.match(line(agent), new RegExp(`\\n# Agent notes: ${name}\\n`));
+  for (const [agent, name] of [['claude', 'Claude Code'], ['codex', 'Codex'], ['antigravity', 'Antigravity'], ['opencode', 'OpenCode']] as const) assert.match(line(agent), new RegExp(`\\n# Agent notes: ${name}\\n`));
 });
 
-test('config: the hook leaves out a user config with an unknown key and warns, and the command still exits 1 on it', () => {
+void test('config: the hook leaves out a user config with an unknown key and warns, and the command still exits 1 on it', () => {
   const at = setup({ user: { bogusKey: 1 }, project: { models: { light: pair('opus', 'high') } } });
-  const run = (...args) => spawnSync(process.execPath, [script, at.project, ...args], { encoding: 'utf8', env: { ...process.env, ...at.env } });
+  const run = (...args: string[]) => spawnSync(process.execPath, [script, at.project, ...args], { encoding: 'utf8', env: { ...process.env, ...at.env } });
   const hook = run('--hook');
   assert.equal(hook.status, 0, hook.stderr);
   const { systemMessage, hookSpecificOutput } = JSON.parse(hook.stdout);
@@ -876,9 +891,9 @@ test('config: the hook leaves out a user config with an unknown key and warns, a
   assert.equal(run('--json').status, 1);
 });
 
-test('config: the project config from stdin at a commit, so a working-tree edit does not change the lookup, with --repo naming the local section', () => {
+void test('config: the project config from stdin at a commit, so a working-tree edit does not change the lookup, with --repo naming the local section', () => {
   const at = setup({ user: { repos: { 'owner/repo': { models: { build: pair('opus', 'high') } } } }, project: { models: { light: pair('sonnet', 'high') } } });
-  const git = (...args) => {
+  const git = (...args: string[]) => {
     const done = spawnSync('git', ['-C', at.project, '-c', 'user.name=test', '-c', 'user.email=test@example.com', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8' });
     assert.equal(done.status, 0, done.stderr);
     return done.stdout;
@@ -896,9 +911,9 @@ test('config: the project config from stdin at a commit, so a working-tree edit 
   assert.deepEqual(models.build, role('opus', 'high', 'local'));
 });
 
-test('config: answers: a built-in level asks from its class up and notifies below, levels name tables, actions override rows by layer, and a project config only tightens', () => {
-  const answers = (user, project, repo = 'owner/repo') => resolveConfig({ ...setup({ user, project }), repo }).answers;
-  const row = (routine, elevated, critical) => ({ routine, elevated, critical });
+void test('config: answers: a built-in level asks from its class up and notifies below, levels name tables, actions override rows by layer, and a project config only tightens', () => {
+  const answers = (user?: object, project?: object, repo = 'owner/repo') => resolveConfig({ ...setup({ user, project }), repo }).answers;
+  const row = (routine: string, elevated: string, critical: string) => ({ routine, elevated, critical });
   assert.deepEqual(answers({ watch: { repos: { 'owner/repo': { needsHuman: 'elevated' } } } }).merge, row('notify', 'ask', 'ask'));
   assert.deepEqual(answers({ watch: { repos: { 'owner/repo': { needsHuman: 'critical' } } } }).removals, row('notify', 'notify', 'ask'));
   assert.deepEqual(answers({ needsHuman: 'never' }).closes, row('notify', 'notify', 'notify'));
@@ -917,7 +932,7 @@ test('config: answers: a built-in level asks from its class up and notifies belo
   assert.deepEqual(answers({ needsHuman: 'never' }, { needsHuman: 'always' }).merge, row('notify', 'notify', 'notify'));
   assert.deepEqual(answers({ watch: { repos: { 'owner/repo': { actions: { merge: 'allow' } } } } }, { actions: { merge: { routine: 'notify' } } }).merge, row('notify', 'notify', 'notify'));
   // Each kind of the built-in owner-only list asks at every built-in level, never included, until actions sets its row; the project config only tightens it.
-  const KINDS = ['ciPaths', 'hookPaths', 'gatePaths', 'trustPaths', 'providerPaths', 'supplyChainPaths'];
+  const KINDS = ['ciPaths', 'hookPaths', 'gatePaths', 'trustPaths', 'providerPaths', 'supplyChainPaths'] as const;
   assert.deepEqual(KINDS.map((k) => [answers({ needsHuman: 'never' })[k], answers(undefined)[k]]), KINDS.map(() => [row('ask', 'ask', 'ask'), row('ask', 'ask', 'ask')]));
   assert.deepEqual(answers({ needsHuman: 'never', actions: { ciPaths: 'notify' } }).ciPaths, row('notify', 'notify', 'notify'));
   assert.deepEqual(answers({ needsHuman: 'never', actions: { ciPaths: 'notify' } }).hookPaths, row('ask', 'ask', 'ask'));
@@ -934,14 +949,14 @@ test('config: answers: a built-in level asks from its class up and notifies belo
   assert.throws(() => resolveConfig({ ...setup({ user: { actions: { plans: { block: [{ package: 'x' }] } } } }), repo: 'owner/repo' }), /actions\.plans\.block: must be a list of objects \{ "kind": "<glob>" \}/);
   assert.throws(() => resolveConfig({ ...setup({ user: { actions: { plans: { block: [{ kind: 'Backlog' }] } } } }), repo: 'owner/repo' }), /actions\.plans\.block: must be a list of objects.*each glob in lower case/);
   // The ownerPaths lists add up over the layers; a project config adds to block and may not set allow.
-  const lists = (user, project) => resolveConfig({ ...setup({ user, project }), repo: 'owner/repo' }).ownerPaths.ciPaths;
+  const lists = (user?: object, project?: object) => resolveConfig({ ...setup({ user, project }), repo: 'owner/repo' }).ownerPaths.ciPaths;
   assert.deepEqual(lists({ ownerPaths: { ciPaths: { allow: ['.github/workflows/docs.yml'], block: ['deploy'] } }, repos: { 'owner/repo': { ownerPaths: { ciPaths: { block: ['ops'] } } } } }, { ownerPaths: { ciPaths: { block: ['infra', 'deploy'] } } }), { allow: ['.github/workflows/docs.yml'], block: ['deploy', 'ops', 'infra'] });
   assert.throws(() => lists({}, { ownerPaths: { ciPaths: { allow: ['.github/workflows/docs.yml'] } } }), /ownerPaths\.ciPaths\.allow: a project config may only add to the block list/);
   assert.throws(() => lists({ ownerPaths: { docs: { block: ['x'] } } }), /ownerPaths\.docs: unknown key/);
   assert.throws(() => lists({ ownerPaths: { ciPaths: { block: ['/etc'] } } }), /ownerPaths\.ciPaths\.block: must be a list of paths/);
   // actions lists: block lists add up over the layers, the nearest allow replaces; a project config adds block entries only.
-  const scopes = (user, project) => resolveConfig({ ...setup({ user, project }), repo: 'owner/repo' }).scopes;
-  const pkg = (...names) => names.map((name) => ({ package: name }));
+  const scopes = (user?: object, project?: object) => resolveConfig({ ...setup({ user, project }), repo: 'owner/repo' }).scopes;
+  const pkg = (...names: string[]) => names.map((name) => ({ package: name }));
   const deps = scopes({ actions: { dependencies: { allow: pkg('@types/*', 'left-pad'), block: pkg('evil-*') } }, watch: { owners: { owner: { actions: { dependencies: { allow: pkg('lodash') } }, repos: { 'owner/repo': { actions: { dependencies: { block: pkg('lodash-es') } } } } } } } }, { actions: { dependencies: { block: pkg('event-stream') } } }).dependencies;
   assert.deepEqual(deps, { allow: [pkg('lodash')], block: pkg('evil-*', 'lodash-es', 'event-stream') });
   // A thing the allow list leaves out, or a block entry matches, is out of scope; block wins; an unnamed thing passes only without lists.
@@ -955,7 +970,7 @@ test('config: answers: a built-in level asks from its class up and notifies belo
   const tags = scopes({ actions: { release: { allow: [{ tag: 'v*' }], block: [{ tag: 'v2.*' }] } } }).release;
   assert.deepEqual(['v1.0.0', 'v2.0.0', 'V1.0.0', 'rc-1', undefined].map((n) => inScope(tags, n === undefined ? undefined : { tag: n })), [true, false, false, false, false]);
   const pulls = scopes({ actions: { release: { allow: [{ provider: 'changesets' }, { provider: 'release-please', label: 'release' }], block: [{ title: 'chore!: *' }] } } }).release;
-  const pull = (provider, label, title) => ({ provider, branch: 'b/x', label: [label], title });
+  const pull = (provider: string, label: string, title: string) => ({ provider, branch: 'b/x', label: [label], title });
   assert.deepEqual([pull('changesets', 'x', 'chore: v1'), pull('release-please', 'Release', 'chore: v1'), pull('release-please', 'x', 'chore: v1'), pull('changesets', 'x', 'chore!: v2'), { tag: 'v1.0.0' }].map((t) => inScope(pulls, t)), [true, true, false, false, false]);
   assert.throws(() => resolveConfig({ ...setup({ user: { actions: { release: { block: [{ tag: 'v*', provider: 'changesets' }] } } } }), repo: 'owner/repo' }), /actions\.release\.block: must be a list of objects.*an entry of tag naming no other field/);
   assert.throws(() => resolveConfig({ ...setup({ user: { actions: { release: { block: [{ workflow: 'x' }] } } } }), repo: 'owner/repo' }), /actions\.release\.block: must be a list of objects \{ "tag": "<glob>", "provider": "<glob>", "branch": "<glob>", "label": "<glob>", "title": "<glob>" \} of one or more of these fields/);
@@ -968,24 +983,24 @@ test('config: answers: a built-in level asks from its class up and notifies belo
     [{ user: { actions: { dispatch: { block: pkg('x') } } } }, /actions\.dispatch\.block: must be a list of objects \{ "workflow": "<glob>" \}/],
     [{ user: { actions: { configEdits: { allow: [{ key: '' }] } } } }, /actions\.configEdits\.allow: must be a list of objects \{ "key": "<glob>" \}/],
     [{ user: { actions: { dispatch: { allow: [{ workflow: 'Deploy.yml' }] } } } }, /actions\.dispatch\.allow: must be a list of objects \{ "workflow": "<glob>" \}, each glob in lower case/],
-  ]) assert.throws(() => resolveConfig({ ...setup(files), repo: 'owner/repo' }), message);
+  ] as [Files, RegExp][]) assert.throws(() => resolveConfig({ ...setup(files), repo: 'owner/repo' }), message);
   // ready: its row follows the level like any action; its entries name repo and label, each a glob, and match a thing that matches every field they name.
   assert.deepEqual(['always', 'elevated', 'critical', 'never'].map((needsHuman) => Object.values((needsHuman === 'never' ? answers({ needsHuman }) : answers({ watch: { repos: { 'owner/repo': { needsHuman } } } })).ready)), [['ask', 'ask', 'ask'], ['notify', 'ask', 'ask'], ['notify', 'notify', 'ask'], ['notify', 'notify', 'notify']]);
   const ready = scopes({ actions: { ready: { block: [{ repo: 'o/secret-*' }, { label: 'security', repo: 'o/*' }], allow: [{ repo: 'o/*' }] } } }).ready;
   assert.deepEqual(ready.block, [{ repo: 'o/secret-*' }, { label: 'security', repo: 'o/*' }]);
-  const thing = (repo, ...label) => ({ repo, label });
+  const thing = (repo: string, ...label: string[]) => ({ repo, label });
   assert.deepEqual([thing('o/a', 'bug'), thing('O/A', 'bug'), thing('o/secret-x', 'bug'), thing('o/a', 'bug', 'Security'), thing('p/a', 'bug'), { repo: null, label: ['bug'] }, { repo: 'o/a', label: null }].map((t) => inScope(ready, t)), [true, true, false, false, false, false, false]);
   assert.equal(inScope({ allow: [], block: [{ label: 'security' }] }, { repo: 'o/a', label: null }), false);
   assert.equal(inScope({ allow: [], block: [] }, { repo: null, label: null }), true);
   assert.throws(() => resolveConfig({ ...setup({ user: { actions: { ready: { block: [{ branch: 'x' }] } } } }), repo: 'owner/repo' }), /actions\.ready\.block: must be a list of objects \{ "repo": "<glob>", "label": "<glob>" \} of one or more of these fields/);
   assert.throws(() => resolveConfig({ ...setup({ user: { actions: { ready: { allow: [{}] } } } }), repo: 'owner/repo' }), /actions\.ready\.allow: must be a list of objects/);
   // The guard's answer for the ready label is the strictest of every context at the issue's class.
-  const readyAt = (user) => resolveConfig({ ...setup({ user }), repo: 'owner/repo' }).readyAt;
+  const readyAt = (user: object) => resolveConfig({ ...setup({ user }), repo: 'owner/repo' }).readyAt;
   assert.deepEqual(readyAt({ needsHuman: 'never', watch: { repos: { 'o/x': { actions: { ready: { elevated: 'ask', critical: 'ask' } } } } } }), { routine: 'notify', elevated: 'ask', critical: 'ask' });
   // The brief says removals are on only where the guard passes them: no watch entry asks, whatever this repository answers.
-  const brief = (user) => configFacts(resolveConfig({ ...setup({ user }), repo: 'owner/repo' }), 'claude', { state: 'off', why: 'not read in this test' }).split('\n').find((l) => l.startsWith('- actions.removals: '));
-  assert.match(brief({ needsHuman: 'never', watch: { repos: { 'owner/repo': {} } } }), /^- actions\.removals: on: /);
-  assert.match(brief({ needsHuman: 'never', watch: { repos: { 'owner/repo': {}, 'o/x': { actions: { removals: 'ask' } } } } }), /^- actions\.removals: off: /);
+  const brief = (user: object) => configFacts(resolveConfig({ ...setup({ user }), repo: 'owner/repo' }), 'claude', { state: 'off', why: 'not read in this test' }).split('\n').find((l) => l.startsWith('- actions.removals: '));
+  assert.match(brief({ needsHuman: 'never', watch: { repos: { 'owner/repo': {} } } }) ?? '', /^- actions\.removals: on: /);
+  assert.match(brief({ needsHuman: 'never', watch: { repos: { 'owner/repo': {}, 'o/x': { actions: { removals: 'ask' } } } } }) ?? '', /^- actions\.removals: off: /);
   for (const [files, message] of [
     [{ user: { actions: { merge: 'maybe' } } }, /actions\.merge: must be one of allow, notify, ask/],
     [{ user: { actions: { deploy: 'ask' } } }, /actions\.deploy: unknown key/],
@@ -999,18 +1014,18 @@ test('config: answers: a built-in level asks from its class up and notifies belo
     [{ project: { needsHuman: 'careful' } }, /cedarloom\.json: needsHuman: must be one of always, elevated, critical/],
     [{ project: { levels } }, /cedarloom\.json: levels: user-only/],
     [{ user: { repos: { 'owner/repo': { actions: { merge: 'ask' } } } } }, /repos\["owner\/repo"\]\.actions: unknown key/],
-  ]) assert.throws(() => resolveConfig({ ...setup(files), repo: 'owner/repo' }), message);
+  ] as [Files, RegExp][]) assert.throws(() => resolveConfig({ ...setup(files), repo: 'owner/repo' }), message);
 });
 
-test('config: pluginAgent is claude, codex or antigravity, in the user config only', () => {
+void test('config: pluginAgent is claude, codex or antigravity, in the user config only', () => {
   assert.equal(resolveConfig({ ...setup({ user: { pluginAgent: 'antigravity' } }), repo: 'owner/repo' }).pluginAgent, 'antigravity');
   for (const [files, message] of [
     [{ user: { pluginAgent: 'opencode' } }, /pluginAgent: must be one of claude, codex, antigravity/],
     [{ project: { pluginAgent: 'codex' } }, /cedarloom\.json: pluginAgent: user-only/],
-  ]) assert.throws(() => resolveConfig({ ...setup(files), repo: 'owner/repo' }), message);
+  ] as [Files, RegExp][]) assert.throws(() => resolveConfig({ ...setup(files), repo: 'owner/repo' }), message);
 });
 
-test('config: usage.lines sets an agent\'s 5-hour and weekly lines from 1 to 100, each 90 and 95 by default, in the user config only', () => {
+void test('config: usage.lines sets an agent\'s 5-hour and weekly lines from 1 to 100, each 90 and 95 by default, in the user config only', () => {
   assert.deepEqual(resolveConfig({ ...setup({ user: { usage: { lines: { codex: { fiveHour: 80 } } } } }), repo: 'owner/repo' }).usage.lines, {
     claude: { fiveHour: 90, weekly: 95, layer: 'default' }, codex: { fiveHour: 80, weekly: 95, layer: 'user' }, antigravity: { fiveHour: 90, weekly: 95, layer: 'default' }, opencode: { fiveHour: 90, weekly: 95, layer: 'default' },
   });
@@ -1020,14 +1035,14 @@ test('config: usage.lines sets an agent\'s 5-hour and weekly lines from 1 to 100
     ...[0, 100.5, '90'].map((pct) => [{ user: { usage: { lines: { claude: { weekly: pct } } } } }, /usage\.lines\.claude\.weekly: must be a percent from 1 to 100/]),
     [{ user: { usage: { enabled: false } } }, /usage\.enabled: unknown key, expected one of lines/],
     [{ project: { usage: { lines: {} } } }, /cedarloom\.json: usage: user-only/],
-  ]) assert.throws(() => resolveConfig({ ...setup(files), repo: 'owner/repo' }), message);
+  ] as [Files, RegExp][]) assert.throws(() => resolveConfig({ ...setup(files), repo: 'owner/repo' }), message);
 });
 
-test('config: containerEngine docker is taken as podman is', () => {
+void test('config: containerEngine docker is taken as podman is', () => {
   assert.deepEqual(['podman', 'docker'].map((containerEngine) => resolveConfig({ ...setup({ user: { containerEngine } }), repo: 'owner/repo' }).containerEngine), ['podman', 'docker']);
 });
 
-test('config: notify.ntfy and notify.heartbeat are https URLs and containerEngine is an engine the machine checks know, in the user config only', () => {
+void test('config: notify.ntfy and notify.heartbeat are https URLs and containerEngine is an engine the machine checks know, in the user config only', () => {
   assert.doesNotThrow(() => resolveConfig({ ...setup({ user: { notify: { ntfy: 'https://ntfy.sh/cl-3f9a1c7e5b2d4086', heartbeat: 'https://hc-ping.com/0d2b3c4e-5f60-4a7b-8c9d-0e1f2a3b4c5d', providers: ['chat/post'] }, containerEngine: 'podman' } }), repo: 'owner/repo' }));
   for (const [files, message] of [
     ...['http://ntfy.sh/topic', 'https://ntfy.sh/', 'https://ntfy.sh/topic?x=1', 'https://user:pw@ntfy.sh/topic', 'ntfy.sh/topic', 7].map((ntfy) => [{ user: { notify: { ntfy } } }, /notify\.ntfy: must be the https URL of an ntfy topic/]),
@@ -1037,23 +1052,24 @@ test('config: notify.ntfy and notify.heartbeat are https URLs and containerEngin
     [{ project: { notify: { ntfy: 'https://ntfy.sh/topic' } } }, /cedarloom\.json: notify: user-only/],
     [{ user: { containerEngine: 'kubectl' } }, /containerEngine: must be "podman" or "docker"/],
     [{ project: { containerEngine: 'podman' } }, /cedarloom\.json: containerEngine: user-only/],
-  ]) assert.throws(() => resolveConfig({ ...setup(files), repo: 'owner/repo' }), message);
+  ] as [Files, RegExp][]) assert.throws(() => resolveConfig({ ...setup(files), repo: 'owner/repo' }), message);
 });
 
-test('config: a colab/ candidate no extension serves is skipped in every model list, the next one takes its place, and one notice names each', () => {
+void test('config: a colab/ candidate no extension serves is skipped in every model list, the next one takes its place, and one notice names each', () => {
   const COLAB = candidate('opencode', 'colab/Qwen/Qwen3.8-27B-FP8'), SONNET = candidate('claude', 'sonnet', 'medium'), OPUS = candidate('claude', 'opus', 'high');
   const user = {
     models: { judge: [COLAB, SONNET], build: { routine: [COLAB, SONNET], critical: [OPUS] }, review: [[COLAB, OPUS]], fableFallback: COLAB },
     flow: { triggers: { maintain: { enabled: true, models: [COLAB, SONNET] } } },
     repos: { 'owner/repo': { models: { light: [COLAB, SONNET] } }, 'owner/other': { models: { judge: [COLAB, SONNET] } } },
   };
-  const read = (doc) => { const at = setup({ user: doc }); return { result: resolveConfig({ ...at, repo: 'owner/repo' }), file: join(at.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json') }; };
+  const read = (doc: object) => { const at = setup({ user: doc }); return { result: resolveConfig({ ...at, repo: 'owner/repo' }), file: join(at.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json') }; };
   const { result: { models, flow, errors, skipped }, file } = read(user);
-  assert.deepEqual([models.judge.candidates, models.levels.build.routine.candidates, models.light.candidates, flow.triggers.maintain.models], [[SONNET], [SONNET], [SONNET], [SONNET]]);
-  assert.deepEqual([models.review[0].candidates.map((c) => c.model), models.fableFallback, flow.triggers.maintain.enabled, errors], [['opus'], 'wait', true, []]);
+  assert.deepEqual([models.judge.candidates, models.levels.build.routine.candidates, models.light.candidates, flow.triggers['maintain']?.models], [[SONNET], [SONNET], [SONNET], [SONNET]]);
+  assert.deepEqual([reviewerAt(models.review).candidates.map((c) => c.model), models.fableFallback, flow.triggers['maintain']?.enabled, errors], [['opus'], 'wait', true, []]);
+  const [notice = ''] = skipped;
   assert.equal(skipped.length, 1);
-  assert.ok(skipped[0].startsWith(`${file}: models.judge[0], models.build.routine[0], models.review[0][0], models.fableFallback, flow.triggers.maintain.models[0], `), skipped[0]);
-  for (const key of ['repos["owner/repo"].models.light[0]', 'repos["owner/other"].models.judge[0]']) assert.ok(skipped[0].includes(key), key);
+  assert.ok(notice.startsWith(`${file}: models.judge[0], models.build.routine[0], models.review[0][0], models.fableFallback, flow.triggers.maintain.models[0], `), notice);
+  for (const key of ['repos["owner/repo"].models.light[0]', 'repos["owner/other"].models.judge[0]']) assert.ok(notice.includes(key), key);
   // An extension's model server under the id keeps them, and so does an extension's batch provider, whose model has four parts.
   const served = read({ ...user, modelServers: { colab: 'colab-ext/vllm' } }).result;
   assert.deepEqual([served.models.levels.build.routine.candidates, served.skipped], [[COLAB, SONNET], []]);
@@ -1061,26 +1077,26 @@ test('config: a colab/ candidate no extension serves is skipped in every model l
   assert.deepEqual(read({ models: { judge: [batch] } }).result.models.judge.candidates, [batch]);
 });
 
-test('config: a model list of skipped candidates alone is an error of its own work, on no default model, and the rest of the config holds', () => {
+void test('config: a model list of skipped candidates alone is an error of its own work, on no default model, and the rest of the config holds', () => {
   const COLAB = candidate('opencode', 'colab/Qwen/Qwen3.8-27B-FP8');
   const at = setup({ user: { maxNeedsOwner: 3, models: { judge: [COLAB], build: { routine: [COLAB] } }, flow: { triggers: { maintain: { enabled: true, models: [COLAB] } } } } });
   const file = join(at.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json');
   const { models, flow, errors, maxNeedsOwner } = resolveConfig({ ...at, repo: 'owner/repo' });
-  assert.deepEqual([models.judge.candidates, models.levels.build.routine.candidates, flow.triggers.maintain.enabled], [[], [], false]);
+  assert.deepEqual([models.judge.candidates, models.levels.build.routine.candidates, flow.triggers['maintain']?.enabled], [[], [], false]);
   assert.deepEqual([models.levels.build.elevated.candidates.length > 0, maxNeedsOwner], [true, 3]);
   assert.deepEqual(errors.map((e) => e.slice(0, e.indexOf(': every candidate is skipped'))), [`${file}: models.build.routine`, `${file}: models.judge`, `${file}: flow.triggers.maintain.models`]);
 });
 
-test('config: a reviewer of skipped candidates alone leaves the reviewers, and a trigger\'s error names the section that set its models', () => {
+void test('config: a reviewer of skipped candidates alone leaves the reviewers, and a trigger\'s error names the section that set its models', () => {
   const COLAB = candidate('opencode', 'colab/Qwen/Qwen3.8-27B-FP8');
   const at = setup({ user: { models: { review: [[COLAB], [candidate('claude', 'opus', 'high')]] }, repos: { 'owner/repo': { flow: { triggers: { maintain: { models: [COLAB] } } } } } }, project: { flow: { triggers: { maintain: { enabled: false } } } } });
   const file = join(at.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json');
   const { models, errors } = resolveConfig({ ...at, repo: 'owner/repo' });
-  for (const list of [models.review, ...Object.values(models.levels.review)]) assert.deepEqual(list.map((r) => r.candidates.map((c) => c.model)), [['opus']]);
+  for (const list of [models.review, ...Object.values(models.levels.review)]) assert.deepEqual(list.map((_, i) => reviewerAt(list, i).candidates.map((c) => c.model)), [['opus']]);
   assert.deepEqual(errors.map((e) => e.slice(0, e.indexOf(': every candidate is skipped'))), [`${file}: models.review`, `${file}: repos["owner/repo"].flow.triggers.maintain.models`]);
 });
 
-test('config: a project config is not left as the only reviewer, and its deeply nested unknown key loads as an ignored one', () => {
+void test('config: a project config is not left as the only reviewer, and its deeply nested unknown key loads as an ignored one', () => {
   const COLAB = candidate('opencode', 'colab/Qwen/Qwen3.8-27B-FP8');
   const at = setup({ user: { models: { review: { routine: [[COLAB]] } } } });
   // As text: JSON.stringify runs out of stack on this depth on Node.js 22.
@@ -1090,29 +1106,29 @@ test('config: a project config is not left as the only reviewer, and its deeply 
   assert.deepEqual(ignored, ['models.x']);
 });
 
-test('config: modelServers maps an OpenCode provider id to an extension\'s model server, in the user config only', () => {
+void test('config: modelServers maps an OpenCode provider id to an extension\'s model server, in the user config only', () => {
   assert.deepEqual(resolveConfig({ ...setup({ user: { modelServers: { gpu: 'gpu-ext/vllm' } } }), repo: 'owner/repo' }).modelServers, { gpu: 'gpu-ext/vllm' });
   for (const [files, message] of [
     [{ user: { modelServers: { 'GPU 1': 'gpu-ext/vllm' } } }, /modelServers: .*GPU 1.* is no OpenCode provider id/],
     [{ user: { modelServers: { gpu: 'gpu-ext/vllm/x' } } }, /modelServers\.gpu: must be a model server of an approved extension/],
     [{ user: { modelServers: ['gpu-ext/vllm'] } }, /modelServers: must map an OpenCode provider id/],
     [{ project: { modelServers: { gpu: 'gpu-ext/vllm' } } }, /cedarloom\.json: modelServers: user-only/],
-  ]) assert.throws(() => resolveConfig({ ...setup(files), repo: 'owner/repo' }), message);
+  ] as [Files, RegExp][]) assert.throws(() => resolveConfig({ ...setup(files), repo: 'owner/repo' }), message);
 });
 
-test('config: project notify command refused; the user config takes it with the program by its absolute path', () => {
+void test('config: project notify command refused; the user config takes it with the program by its absolute path', () => {
   assert.doesNotThrow(() => resolveConfig({ ...setup({ user: { notify: { command: ['/usr/local/bin/apprise', '-vv'] } } }), repo: 'owner/repo' }));
   for (const [files, message] of [
     [{ project: { notify: { command: ['/usr/local/bin/apprise'] } } }, /cedarloom\.json: notify: user-only/],
     ...[['apprise'], [], ['/usr/bin/curl', ''], '/usr/bin/curl', [7]].map((command) => [{ user: { notify: { command } } }, /notify\.command: must be a list of non-empty strings, the absolute path of the program first/]),
-  ]) assert.throws(() => resolveConfig({ ...setup(files), repo: 'owner/repo' }), message);
+  ] as [Files, RegExp][]) assert.throws(() => resolveConfig({ ...setup(files), repo: 'owner/repo' }), message);
 });
 
-test('config: --json names each instruction layer the working rules hook adds, with its file, and the error that keeps one out', () => {
+void test('config: --json names each instruction layer the working rules hook adds, with its file, and the error that keeps one out', () => {
   const rules = fileURLToPath(new URL('../../../plugins/cedarloom/instructions/global.md', import.meta.url));
   const org = join(mkdtempSync(join(tmpdir(), 'config-org-')), 'org.md');
   writeFileSync(org, 'Org rule.\n');
-  const layers = (extra) => {
+  const layers = (extra: string) => {
     const at = setup({ user: { rules: { extra } } });
     const json = spawnSync(process.execPath, [script, at.project, '--json'], { encoding: 'utf8', env: { ...process.env, ...at.env } });
     assert.equal(json.status, 0, json.stderr);
@@ -1124,7 +1140,7 @@ test('config: --json names each instruction layer the working rules hook adds, w
   assert.ok(broken.error.includes('ENOENT'), broken.error);
 });
 
-test('config: sandboxNetwork names the network of a container sandbox alone, user-only', () => {
+void test('config: sandboxNetwork names the network of a container sandbox alone, user-only', () => {
   assert.deepEqual([resolveConfig(setup({ user: {} })).sandboxNetwork, resolveConfig(setup({ user: { sandbox: 'podman', sandboxNetwork: 'none' } })).sandboxNetwork], [null, 'none']);
   const nameRule = /sandboxNetwork: must be the name of an engine network, as none, of letters, digits, \., _ and -/;
   const boxRule = /sandboxNetwork: only a worker in a container sandbox \(podman, docker\) joins this network/;
@@ -1135,14 +1151,14 @@ test('config: sandboxNetwork names the network of a container sandbox alone, use
     [{ sandbox: 'podman', sandboxNetwork: ['none'] }, nameRule],
     [{ sandboxNetwork: 'none' }, boxRule],
     [{ sandbox: 'srt', sandboxNetwork: 'none' }, boxRule],
-  ]) assert.throws(() => resolveConfig(setup({ user })), message);
+  ] as const) assert.throws(() => resolveConfig(setup({ user })), message);
   assert.throws(() => resolveConfig(setup({ project: { sandboxNetwork: 'none' } })), /sandboxNetwork: user-only, set it in the user config/);
 });
 
-test('config: sandbox config refusals', (t) => {
-  const platform = Object.getOwnPropertyDescriptor(process, 'platform');
+void test('config: sandbox config refusals', (t) => {
+  const platform = Object.getOwnPropertyDescriptor(process, 'platform')!;
   t.after(() => Object.defineProperty(process, 'platform', platform));
-  const on = (name) => Object.defineProperty(process, 'platform', { ...platform, value: name });
+  const on = (name: string) => Object.defineProperty(process, 'platform', { ...platform, value: name });
   on('darwin');
   assert.equal(resolveConfig(setup({ user: {} })).sandbox, 'none');
   assert.deepEqual([resolveConfig(setup({ user: {} })).sandboxDomains, resolveConfig(setup({ user: { sandbox: 'srt', sandboxDomains: ['models.example.com', '*.example.org'] } })).sandboxDomains], [[], ['models.example.com', '*.example.org']]);
@@ -1160,7 +1176,7 @@ test('config: sandbox config refusals', (t) => {
     [{ sandbox: 'srt', sandboxDomains: [] }, domainRule],
     [{ sandboxDomains: ['example.com'] }, /sandboxDomains: only a worker with sandbox "srt" is held to these hosts/],
     [{ sandbox: 'none', sandboxDomains: ['example.com'] }, /sandboxDomains: only a worker with sandbox "srt" is held to these hosts/],
-  ]) assert.throws(() => resolveConfig(setup({ user })), message);
+  ] as [Files, RegExp][]) assert.throws(() => resolveConfig(setup({ user })), message);
   assert.throws(() => resolveConfig(setup({ project: { sandboxDomains: ['example.com'] } })), /sandboxDomains: user-only, set it in the user config/);
   on('linux');
   assert.equal(resolveConfig(setup({ user: { sandbox: 'srt' } })).sandbox, 'srt');
@@ -1170,9 +1186,10 @@ test('config: sandbox config refusals', (t) => {
   assert.equal(resolveConfig(setup({ user: { sandbox: 'none', session: 'orca' } })).sandbox, 'none');
 });
 
-test('config: agent credential keys: workers.codexToken is a user-only secret named by a file or a program, and an inline value is refused without showing it', () => {
+void test('config: agent credential keys: workers.codexToken is a user-only secret named by a file or a program, and an inline value is refused without showing it', () => {
   assert.deepEqual(resolveConfig(setup({ user: { workers: { codexToken: { command: ['/usr/bin/op', 'read', 'op://v/codex'] } } } })).workers.codexToken, { command: ['/usr/bin/op', 'read', 'op://v/codex'] });
-  assert.throws(() => resolveConfig(setup({ user: { workers: { codexToken: 'sk-test-codex-XYZ' } } })), (e) => {
+  assert.throws(() => resolveConfig(setup({ user: { workers: { codexToken: 'sk-test-codex-XYZ' } } })), (thrown) => {
+    const e = refusal(thrown);
     assert.match(e.message, /workers\.codexToken/);
     assert.equal(e.message.includes('sk-test-codex-XYZ'), false);
     return true;
@@ -1180,7 +1197,8 @@ test('config: agent credential keys: workers.codexToken is a user-only secret na
   assert.throws(() => resolveConfig(setup({ project: { workers: { codexToken: { file: '/s/codex' } } } })), /workers: user-only, set it in the user config/);
   // workers.antigravityToken, an Antigravity worker's Gemini API key, the same way.
   assert.deepEqual(resolveConfig(setup({ user: { workers: { antigravityToken: { file: '/s/gemini' } } } })).workers.antigravityToken, { file: '/s/gemini' });
-  assert.throws(() => resolveConfig(setup({ user: { workers: { antigravityToken: 'test-gemini-key-XYZ' } } })), (e) => {
+  assert.throws(() => resolveConfig(setup({ user: { workers: { antigravityToken: 'test-gemini-key-XYZ' } } })), (thrown) => {
+    const e = refusal(thrown);
     assert.match(e.message, /workers\.antigravityToken/);
     assert.equal(e.message.includes('test-gemini-key-XYZ'), false);
     return true;
@@ -1202,12 +1220,13 @@ test('config: agent credential keys: workers.codexToken is a user-only secret na
   assert.match(schema.properties.sandbox.description, /experimental Antigravity workers/);
 });
 
-test('config: a worker credential is named by an absolute file or an absolute program, and an inline value is refused without showing it', () => {
+void test('config: a worker credential is named by an absolute file or an absolute program, and an inline value is refused without showing it', () => {
   const workers = { tokens: { github: { file: '/s/gh' } }, signingKey: { command: ['/usr/bin/op', 'read', 'op://v/key'] } };
   assert.deepEqual(resolveConfig(setup({ user: { workers } })).workers, { ...workers, claudeToken: null, codexToken: null, antigravityToken: null });
   assert.throws(() => resolveConfig(setup({ user: { workers: { plugins: ['a@b'] } } })), /workers\.plugins: unknown key/);
   for (const bad of ['test-gh-token-XYZ', { file: 'test-gh-token-XYZ' }, { command: [] }, { command: ['test-gh-token-XYZ'] }, { file: '/s/gh', command: ['/bin/cat'] }]) {
-    assert.throws(() => resolveConfig(setup({ user: { workers: { tokens: { github: bad } } } })), (e) => {
+    assert.throws(() => resolveConfig(setup({ user: { workers: { tokens: { github: bad } } } })), (thrown) => {
+      const e = refusal(thrown);
       assert.match(e.message, /workers\.tokens\.github/, JSON.stringify(bad));
       assert.equal(e.message.includes('test-gh-token-XYZ'), false, JSON.stringify(bad));
       return true;
@@ -1217,7 +1236,7 @@ test('config: a worker credential is named by an absolute file or an absolute pr
   assert.throws(() => resolveConfig(setup({ user: { workers: { tokens: { bitbucket: { file: '/s/bb' } } } } })), /workers\.tokens\.bitbucket: unknown key, expected one of github/);
   // workers.tokens.github also accepts a GitHub App credential ({ app: { client, key } }).
   const appWorkers = { tokens: { github: { app: { client: 'Iv1.1234567890abcdef', key: { file: '/s/app.pem' } } } } };
-  assert.deepEqual(resolveConfig(setup({ user: { workers: appWorkers } })).workers.tokens.github, appWorkers.tokens.github);
+  assert.deepEqual(resolveConfig(setup({ user: { workers: appWorkers } })).workers.tokens['github'], appWorkers.tokens.github);
   for (const badApp of [
     { app: { client: 'bad client with spaces', key: { file: '/s/app.pem' } } },
     { app: { client: 'Iv1.1234567890abcdef', key: '-----BEGIN RSA PRIVATE KEY-----' } },
@@ -1227,23 +1246,23 @@ test('config: a worker credential is named by an absolute file or an absolute pr
   }
 });
 
-test('config: inside a sandbox the reviewer pick leaves out Codex and Antigravity, and the hook line says when none is left', (t) => {
-  const window = (pct) => ({ pct, resetsAt: null });
-  const read = (agents) => agents.map((agent) => ({ agent, reader: 'test', state: 'read', accounts: [{ agent, id: agent, active: true, disabled: false, status: 'ok', age: 0, five: window(agent === 'claude' ? 90 : 10), seven: window(0), models: {} }] }));
+void test('config: inside a sandbox the reviewer pick leaves out Codex and Antigravity, and the hook line says when none is left', (t) => {
+  const window = (pct: number) => ({ pct, resetsAt: null });
+  const read = (agents: Agent[]): AgentUsage[] => agents.map((agent) => ({ agent, reader: 'test', state: 'read', accounts: [{ agent, id: agent, active: true, disabled: false, status: 'ok', age: 0, five: window(agent === 'claude' ? 90 : 10), seven: window(0), models: {} }] }));
   const graded = resolveConfig(setup({ user: { agents: ['claude', 'codex'], models: { review: 'frontier' } } }));
-  assert.equal(pickReviewer(graded.models.review[0], 'claude', graded.grades, read, {}).agent, 'codex');
-  assert.equal(pickReviewer(graded.models.review[0], 'claude', graded.grades, read, { CEDARLOOM_SANDBOX: 'srt' }).agent, 'claude');
+  assert.equal(pickReviewer(reviewerAt(graded.models.review), 'claude', graded.grades, read, {})?.agent, 'codex');
+  assert.equal(pickReviewer(reviewerAt(graded.models.review), 'claude', graded.grades, read, { CEDARLOOM_SANDBOX: 'srt' })?.agent, 'claude');
   const codexOnly = resolveConfig(setup({ user: { agents: ['claude', 'codex'], models: { review: [[candidate('codex', 'gpt-6.2-sol', 'high')]] } } }));
-  assert.equal(pickReviewer(codexOnly.models.review[0], 'claude', codexOnly.grades, read, { CEDARLOOM_SANDBOX: 'srt' }), null);
+  assert.equal(pickReviewer(reviewerAt(codexOnly.models.review), 'claude', codexOnly.grades, read, { CEDARLOOM_SANDBOX: 'srt' }), null);
   // A Codex worker in a container reviews on Codex as its own subagent, which starts no sandbox.
-  assert.equal(pickReviewer(codexOnly.models.review[0], 'codex', codexOnly.grades, read, { CEDARLOOM_SANDBOX: 'podman' }).agent, 'codex');
-  const was = process.env.CEDARLOOM_SANDBOX;
-  t.after(() => { if (was === undefined) delete process.env.CEDARLOOM_SANDBOX; else process.env.CEDARLOOM_SANDBOX = was; });
-  process.env.CEDARLOOM_SANDBOX = 'srt';
+  assert.equal(pickReviewer(reviewerAt(codexOnly.models.review), 'codex', codexOnly.grades, read, { CEDARLOOM_SANDBOX: 'podman' })?.agent, 'codex');
+  const was = process.env['CEDARLOOM_SANDBOX'];
+  t.after(() => { if (was === undefined) delete process.env['CEDARLOOM_SANDBOX']; else process.env['CEDARLOOM_SANDBOX'] = was; });
+  process.env['CEDARLOOM_SANDBOX'] = 'srt';
   assert.match(modelLine(codexOnly, 'claude', read), /reviewers codex gpt-6\.2-sol high cannot run inside the sandbox/);
 });
 
-test('config: project session refused, and watch entry session resolves most specific first and prints in config show', () => {
+void test('config: project session refused, and watch entry session resolves most specific first and prints in config show', () => {
   const user = {
     session: 'plain',
     watch: {
@@ -1266,7 +1285,7 @@ test('config: project session refused, and watch entry session resolves most spe
   assert.equal(resolveConfig({ ...setup({ user }), repo: 'acme/cli' }).session, 'terminal');
   assert.equal(resolveConfig({ ...setup({ user }), repo: 'other/lib' }).session, 'plain');
   assert.equal(resolveConfig({ ...setup({ user }), repo: 'other/custom' }).session, 'cloud-ext/sandbox');
-  assert.equal(resolveConfig({ ...setup({ user }), repo: 'acme/app' }).sources.session, 'user');
+  assert.equal(resolveConfig({ ...setup({ user }), repo: 'acme/app' }).sources['session'], 'user');
 
   // Project cedarloom.json, repos section, and absolute paths still fail session validation.
   assert.throws(() => resolveConfig(setup({ user, project: { session: 'terminal' } })), /cedarloom\.json: session: user-only/);
@@ -1292,19 +1311,19 @@ test('config: project session refused, and watch entry session resolves most spe
   assert.equal(sessionPattern.test('con/sandbox'), false);
 });
 
-test('config: flow gates from the user layer and the local section, field by field over the defaults, each named with its layer', () => {
+void test('config: flow gates from the user layer and the local section, field by field over the defaults, each named with its layer', () => {
   const at = setup({ user: { flow: { gates: { routine: { fixRounds: 3 } }, followUps: 4 }, repos: { 'owner/repo': { flow: { gates: { routine: { recheck: 'never' } } } } } }, origin: 'git@github.com:owner/repo.git' });
   const { flow, sources } = resolveConfig(at);
   assert.deepEqual(flow.gates.routine, { review: 1, fixRounds: 3, recheck: 'never', spec: false, securityReview: false });
   assert.deepEqual(flow.gates.critical, { review: 1, fixRounds: 2, recheck: 'always', spec: true, securityReview: true });
   assert.equal(flow.followUps, 4);
   assert.deepEqual([sources['flow.gates.routine.fixRounds'], sources['flow.gates.routine.recheck'], sources['flow.followUps'], sources['flow.gates.routine.review']], ['user', 'local', 'user', 'default']);
-  assert.equal(sources.flow, undefined);
+  assert.equal(sources['flow'], undefined);
   assert.throws(() => resolveConfig(setup({ user: { flow: { gates: { routine: { fixRounds: 6 } } } } })), /flow\.gates\.routine\.fixRounds: must be a whole number from 0 to 5/);
   assert.throws(() => resolveConfig(setup({ user: { flow: { gates: { routine: { recheck: 'often' } } } } })), /flow\.gates\.routine\.recheck: must be one of never, blocking, always/);
 });
 
-test('config: flow.default is builtin/plain unless the user or local config names another shipped template; a project config cannot', () => {
+void test('config: flow.default is builtin/plain unless the user or local config names another shipped template; a project config cannot', () => {
   assert.deepEqual([resolveConfig(setup()).flow.default, resolveConfig(setup()).sources['flow.default']], ['builtin/plain', 'default']);
   const mine = resolveConfig(setup({ user: { flow: { default: 'builtin/shape' }, repos: { 'owner/repo': { flow: { default: 'builtin/build' } } } }, origin: 'git@github.com:owner/repo.git' }));
   assert.deepEqual([mine.flow.default, mine.sources['flow.default']], ['builtin/build', 'local']);
@@ -1312,7 +1331,7 @@ test('config: flow.default is builtin/plain unless the user or local config name
   assert.throws(() => resolveConfig(setup({ project: { flow: { default: 'mine' } } })), /cedarloom\.json: flow\.default: set it in the user or local config/);
 });
 
-test('config: flow batch config: off by default, set by the user, owner or local config, one flow or one per class, soft never past hard; a project config cannot', () => {
+void test('config: flow batch config: off by default, set by the user, owner or local config, one flow or one per class, soft never past hard; a project config cannot', () => {
   const off = resolveConfig(setup());
   assert.equal(off.flow.batch.enabled, false);
   assert.equal(off.sources['flow.batch.enabled'], 'default');
@@ -1329,16 +1348,16 @@ test('config: flow batch config: off by default, set by the user, owner or local
   assert.throws(() => resolveConfig(setup({ project: { flow: { batch: { enabled: true } } } })), /cedarloom\.json: flow\.batch: set it in the user or local config/);
 });
 
-test('config: flow key rename: a trigger names its flow in flow and the default flow is flow.default, and the message for another key names them', () => {
+void test('config: flow key rename: a trigger names its flow in flow and the default flow is flow.default, and the message for another key names them', () => {
   assert.throws(() => resolveConfig(setup({ user: { flow: { triggers: { nightly: { enabled: true, trigger: 'schedule', at: 'daily 04:00', template: 'builtin/build' } } } } })), /flow\.triggers\.nightly\."template": unknown key, expected one of [^\n]*\bflow\b/);
   // The old key spelled in parts: no file but the changelogs names it.
-  const old = `default${'Template'}`;
+  const old = ['default', 'Template'].join('');
   assert.throws(() => resolveConfig(setup({ user: { flow: { [old]: 'builtin/build' } } })), new RegExp(`flow\\.${old}: unknown key, expected one of [^\\n]*\\bdefault\\b`));
 });
 
 // The rule every config ends with: critical work keeps the full flow.
 
-test('config: flow.select takes the rules of every layer, the later layer\'s first, and refuses a malformed rule in any layer and a project rule\'s step', () => {
+void test('config: flow.select takes the rules of every layer, the later layer\'s first, and refuses a malformed rule in any layer and a project rule\'s step', () => {
   const at = setup({
     user: { flow: { select: [{ '//': 'releases', when: { '//': 'only', risk: ['critical'] }, template: 'builtin/build' }] }, repos: { 'owner/repo': { flow: { select: [{ when: { labels: [' Docs ', 'docs'] }, template: 'docs', step: 'write' }] } } } },
     project: { flow: { select: [{ when: { paths: ['src/**'] }, template: 'strict' }] } },
@@ -1350,7 +1369,7 @@ test('config: flow.select takes the rules of every layer, the later layer\'s fir
     { when: { risk: ['critical'] }, template: 'builtin/build', layer: 'user' },
   ]);
   assert.deepEqual(resolveConfig(setup()).flow.select, []);
-  const refused = [
+  const refused: [select: unknown, error: RegExp][] = [
     [{}, /flow\.select: must be a list/],
     [[{ when: { risk: ['urgent'] }, template: 'mine' }], /flow\.select\[0\]\.when\.risk:/],
     [[{ when: {}, template: 'Mine' }], /flow\.select\[0\]\.template:/],
@@ -1372,7 +1391,7 @@ test('config: flow.select takes the rules of every layer, the later layer\'s fir
   assert.throws(() => resolveConfig(setup({ project: { flow: { select: [{ when: {}, template: 'mine', step: 'write' }] } } })), /flow\.select\[0\]\.step: only the user's or local config/);
 });
 
-test('config: recheckShare tighten only: a project config may lower flow.recheckShare, never raise it', () => {
+void test('config: recheckShare tighten only: a project config may lower flow.recheckShare, never raise it', () => {
   const lower = resolveConfig(setup({ project: { flow: { recheckShare: 0.1 } } }));
   assert.deepEqual([lower.flow.recheckShare, lower.sources['flow.recheckShare']], [0.1, 'project']);
   assert.equal(resolveConfig(setup({ user: { flow: { recheckShare: 0.5 } } })).flow.recheckShare, 0.5);
@@ -1380,10 +1399,10 @@ test('config: recheckShare tighten only: a project config may lower flow.recheck
     [{ project: { flow: { recheckShare: 0.5 } } }, /cedarloom\.json: flow\.recheckShare: 0\.5 is looser than 0\.25 from the layers before it; a project config may only lower it/],
     [{ user: { flow: { recheckShare: 0.1 } }, project: { flow: { recheckShare: 0.2 } } }, /flow\.recheckShare: 0\.2 is looser than 0\.1/],
     [{ project: { flow: { recheckShare: 2 } } }, /flow\.recheckShare: must be a number from 0 to 1/],
-  ]) assert.throws(() => resolveConfig(setup(files)), (e) => e.file === 'project' && message.test(e.message), JSON.stringify(files));
+  ] as [Files, RegExp][]) assert.throws(() => resolveConfig(setup(files)), (e) => refusal(e).file === 'project' && message.test(refusal(e).message), JSON.stringify(files));
 });
 
-test('config: project flow only tightens: against the layers before it, a looser gate or a higher follow-up cap refuses the file', () => {
+void test('config: project flow only tightens: against the layers before it, a looser gate or a higher follow-up cap refuses the file', () => {
   const tighter = resolveConfig(setup({ project: { flow: { gates: { routine: { recheck: 'always', spec: true, securityReview: true }, critical: { fixRounds: 3 } }, followUps: 1 } } }));
   assert.deepEqual([tighter.flow.gates.routine, tighter.flow.gates.critical.fixRounds, tighter.flow.followUps], [{ review: 1, fixRounds: 1, recheck: 'always', spec: true, securityReview: true }, 3, 1]);
   assert.equal(tighter.sources['flow.followUps'], 'project');
@@ -1400,10 +1419,10 @@ test('config: project flow only tightens: against the layers before it, a looser
     // Against a user value stricter than the default.
     [{ user: { flow: { followUps: 1 } }, project: { flow: { followUps: 2 } } }, /flow\.followUps: 2 is looser than 1 from the layers before it/],
     [{ user: { flow: { gates: { routine: { recheck: 'always' } } } }, project: { flow: { gates: { routine: { recheck: 'blocking' } } } } }, /flow\.gates\.routine\.recheck: blocking is looser than always/],
-  ]) assert.throws(() => resolveConfig(setup(files)), (e) => e.file === 'project' && message.test(e.message), JSON.stringify(files));
+  ] as [Files, RegExp][]) assert.throws(() => resolveConfig(setup(files)), (e) => refusal(e).file === 'project' && message.test(refusal(e).message), JSON.stringify(files));
 });
 
-test('config: gate.before steps from every layer in order, each with its layer; followUp.conflict from the project config alone', () => {
+void test('config: gate.before steps from every layer in order, each with its layer; followUp.conflict from the project config alone', () => {
   const at = setup({ user: { flow: { points: { gate: { before: [{ run: ['oxlint'], files: ['*.mts'] }] } } }, repos: { 'owner/repo': { flow: { points: { gate: { before: [{ run: ['prettier', '--write'] }] } } } } } },
     project: { flow: { points: { gate: { before: [{ '//': 'unused exports', run: ['knip'] }] }, followUp: { conflict: { steps: [{ container: 'pnpm install --lockfile-only' }], gate: { container: 'pnpm test' } } } } } }, origin: 'git@github.com:owner/repo.git' });
   const { points } = resolveConfig(at).flow;
@@ -1428,14 +1447,14 @@ test('config: gate.before steps from every layer in order, each with its layer; 
     [{ project: { flow: { points: { merge: { before: [{ container: 'make' }] } } } } }, /flow\.points\.merge\.before\[0\]\.container: merge\.before takes no container step from the project config/],
     [{ project: { flow: { points: { followUp: { conflict: { steps: [{ container: 'make' }] } } } } } }, /flow\.points\.followUp\.conflict\.gate: must be a container step/],
     [{ project: { beforeGate: [{ run: ['oxlint'] }] } }, null],
-  ]) {
+  ] as [Files, RegExp][]) {
     if (message) assert.throws(() => resolveConfig(setup(files)), message, JSON.stringify(files));
     // A project config's unknown key is ignored, never run.
     else assert.deepEqual([resolveConfig(setup(files)).ignored, resolveConfig(setup(files)).flow.points.gate.before], [['beforeGate'], []]);
   }
 });
 
-test('config: newer points: a project config ignores an unknown step or point; elsewhere they refuse the file', () => {
+void test('config: newer points: a project config ignores an unknown step or point; elsewhere they refuse the file', () => {
   for (const [points, ignored] of [
     [{ gate: { after: [{ run: ['echo'] }] } }, ['flow.points.gate.after']],
     [{ future: { before: [] } }, ['flow.points.future']],
@@ -1448,21 +1467,21 @@ test('config: newer points: a project config ignores an unknown step or point; e
     [{ project: { flow: { points: { merge: { before: [{ ext: 'Acme' }] } } } } }, /flow\.points\.merge\.before\[0\]\.ext: must be an approved extension's check/],
     [{ user: { flow: { points: { gate: { after: [{ run: ['echo'] }] } } } } }, /flow\.points\.gate\.after: unknown key/],
     [{ user: { flow: { points: { future: true } } } }, /flow\.points\.future: unknown key/],
-  ]) assert.throws(() => resolveConfig(setup(files)), message, JSON.stringify(files));
+  ] as [Files, RegExp][]) assert.throws(() => resolveConfig(setup(files)), message, JSON.stringify(files));
 });
 
-test('config: no project run at watcher points: a project run step at a point the watcher runs refuses the file', () => {
+void test('config: no project run at watcher points: a project run step at a point the watcher runs refuses the file', () => {
   for (const point of ['followUp.conflict', 'followUp.redCi', 'merge.before', 'ready.before']) {
-    const [step, name] = point.split('.');
+    const [step = '', name = ''] = point.split('.');
     const value = point === 'followUp.conflict' ? { steps: [{ run: ['make'] }], gate: { container: 'make test' } } : [{ run: ['make'] }];
     const at = point === 'followUp.conflict' ? 'flow\\.points\\.followUp\\.conflict\\.steps\\[0\\]' : `flow\\.points\\.${step}\\.${name}\\[0\\]`;
     const files = { project: { flow: { points: { [step]: { [name]: value } } } } };
-    assert.throws(() => resolveConfig(setup(files)), (e) => e.file === 'project' && new RegExp(`${at}\\.run: ${point.replace('.', '\\.')} takes no run step from the project config; a cloned repository must not choose a command the watcher runs on this machine`).test(e.message), point);
+    assert.throws(() => resolveConfig(setup(files)), (e) => refusal(e).file === 'project' && new RegExp(`${at}\\.run: ${point.replace('.', '\\.')} takes no run step from the project config; a cloned repository must not choose a command the watcher runs on this machine`).test(refusal(e).message), point);
   }
   assert.throws(() => resolveConfig(setup({ project: { flow: { points: { ready: { before: [{ container: 'make check' }] } } } } })), /flow\.points\.ready\.before\[0\]\.container: ready\.before takes no container step from the project config/);
 });
 
-test('config: app thresholds: a user config that sets one shows it with the defaults of the others, and a wrong value is refused', () => {
+void test('config: app thresholds: a user config that sets one shows it with the defaults of the others, and a wrong value is refused', () => {
   const { project, env } = setup({ user: { app: { failedTaskHours: 48 } } });
   const shown = spawnSync(process.execPath, [script, project, '--json'], { env: { ...process.env, ...env }, encoding: 'utf8' });
   assert.equal(shown.status, 0, shown.stderr);
@@ -1472,10 +1491,10 @@ test('config: app thresholds: a user config that sets one shows it with the defa
     [{ user: { app: { usageNearPoints: 0 } } }, /app\.usageNearPoints: must be a whole number of 1 or more/],
     [{ user: { app: { staleMinutes: 5 } } }, /app\.staleMinutes: unknown key/],
     [{ project: { app: { failedTaskHours: 48 } } }, /cedarloom\.json: app: user-only/],
-  ]) assert.throws(() => resolveConfig({ ...setup(files), repo: 'owner/repo' }), message);
+  ] as [Files, RegExp][]) assert.throws(() => resolveConfig({ ...setup(files), repo: 'owner/repo' }), message);
 });
 
-test('config: known models and efforts per agent print in config show --json and config schema --json', () => {
+void test('config: known models and efforts per agent print in config show --json and config schema --json', () => {
   const { project, env } = setup({});
   const shown = spawnSync(process.execPath, [script, project, '--json'], { env: { ...process.env, ...env }, encoding: 'utf8' });
   assert.equal(shown.status, 0, shown.stderr);
@@ -1506,7 +1525,7 @@ test('config: known models and efforts per agent print in config show --json and
   }
 });
 
-test('config: --hook emits the active capability line across all agents and writes CEDARLOOM_ACTIVE=1 to CLAUDE_ENV_FILE on claude only', () => {
+void test('config: --hook emits the active capability line across all agents and writes CEDARLOOM_ACTIVE=1 to CLAUDE_ENV_FILE on claude only', () => {
   const version = JSON.parse(readFileSync(new URL('../../../plugins/cedarloom/.claude-plugin/plugin.json', import.meta.url), 'utf8')).version;
   const at = setup({ user: { features: { away: false, kaizen: true }, providers: { issues: 'linear' } } });
   const expectedLine = `CedarLoom: active (v${version}; skills: assistant, flows, setup, triggers, workflow; tracker: linear; features: rules, guard, scores, kaizen)`;
@@ -1534,7 +1553,7 @@ test('config: --hook emits the active capability line across all agents and writ
   assert.equal(out.hookSpecificOutput.additionalContext.split('\n')[0], expectedLine);
 });
 
-test('config: --capabilities prints resolved capabilities as JSON without external agent lookups', () => {
+void test('config: --capabilities prints resolved capabilities as JSON without external agent lookups', () => {
   const version = JSON.parse(readFileSync(new URL('../../../plugins/cedarloom/.claude-plugin/plugin.json', import.meta.url), 'utf8')).version;
   const at = setup({ user: { providers: { issues: 'gitlab' }, features: { bench: true } } });
   const run = spawnSync(process.execPath, [script, at.project, '--capabilities'], {
@@ -1552,7 +1571,7 @@ test('config: --capabilities prints resolved capabilities as JSON without extern
   });
 });
 
-test('config: project extensions only request', () => {
+void test('config: project extensions only request', () => {
   const at = setup({
     project: { extensions: ['cswap', 'https://github.com/example/ext.git'] },
   });
@@ -1569,16 +1588,16 @@ test('config: project extensions only request', () => {
   assert.throws(() => resolveConfig(setup({ user: { extensions: ['cswap'] } })), /extensions: unknown key/);
 });
 
-test('config: bench.retainTrials user only: the user config sets it, a project config refuses it', () => {
-  const resolved = (user) => resolveConfig(setup({ user })).bench.retainTrials;
+void test('config: bench.retainTrials user only: the user config sets it, a project config refuses it', () => {
+  const resolved = (user: object) => resolveConfig(setup({ user })).bench.retainTrials;
   assert.equal(resolved({ bench: { retainTrials: 2 } }), 2);
   for (const [files, message] of [
     [{ project: { bench: { retainTrials: 2 } } }, /cedarloom\.json: bench: set it in the user or local config/],
     [{ user: { bench: { retainTrials: -1 } } }, /bench\.retainTrials: must be a whole number from 0 to 1000/],
-  ]) assert.throws(() => resolveConfig(setup(files)), message);
+  ] as [Files, RegExp][]) assert.throws(() => resolveConfig(setup(files)), message);
 });
 
-test('levelAt: a check below critical asks where its action asks at the task\'s class, else keeps its level', () => {
+void test('levelAt: a check below critical asks where its action asks at the task\'s class, else keeps its level', () => {
   assert.equal(levelAt('elevated', 'routine'), 'elevated');
   assert.equal(levelAt('elevated', 'elevated'), 'always');
   assert.equal(levelAt('critical', 'elevated'), 'critical');
@@ -1587,9 +1606,9 @@ test('levelAt: a check below critical asks where its action asks at the task\'s 
   assert.equal(levelAt('always', 'routine'), 'always');
 });
 
-test('resolveProviders warns on a refused user config and applies the default providers, and a refused project config still throws', () => {
-  const lines = [];
-  mock.method(console, 'error', (line) => lines.push(line));
+void test('resolveProviders warns on a refused user config and applies the default providers, and a refused project config still throws', () => {
+  const lines: string[] = [];
+  mock.method(console, 'error', (line: string) => lines.push(line));
   try {
     const refused = { providers: { repository: 'gitlab' }, ownerAsk: true };
     assert.equal(resolveProviders(setup({ user: refused })).repository, 'github');
@@ -1598,7 +1617,7 @@ test('resolveProviders warns on a refused user config and applies the default pr
   } finally { mock.restoreAll(); }
 });
 
-test('decisions target: defaults to off, accepts repo across layers, and refuses any other value', () => {
+void test('decisions target: defaults to off, accepts repo across layers, and refuses any other value', () => {
   const def = resolveConfig(setup());
   assert.deepEqual(def.decisions, { target: 'off' });
   assert.equal(def.sources['decisions.target'], 'default');
@@ -1625,5 +1644,5 @@ test('decisions target: defaults to off, accepts repo across layers, and refuses
     [{ project: { decisions: { target: true } } }, /cedarloom\.json: decisions\.target: must be one of off, repo/],
     [{ user: { decisions: { target: 1 } } }, /decisions\.target: must be one of off, repo/],
     [{ user: { decisions: 'repo' } }, /decisions: must be an object/],
-  ]) assert.throws(() => resolveConfig(setup(files)), message);
+  ] as [Files, RegExp][]) assert.throws(() => resolveConfig(setup(files)), message);
 });

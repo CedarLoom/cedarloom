@@ -6,20 +6,25 @@ import { test } from 'node:test';
 import { resolveConfig } from '../src/config.mts';
 import { parseAgyUsage } from '@cedarloom/hosts/agent/antigravity';
 import { parseCswap, parseCswapConfig } from '@cedarloom/providers/accounts/cswap';
+import type { Account, Lines, Windows } from '@cedarloom/hosts/agent/contract';
+import type { Agent } from '@cedarloom/hosts/registry';
+import type { Risk } from '@cedarloom/shared/ranks';
+import type { Candidate, Usage } from '../src/account-usage.mts';
 import { bucketKeyOf, isFableFull, pickModel } from '../src/model-pick.mts';
 import { issueRisk } from '../src/flow.mts';
 
 const H = 3_600_000, NOW = Date.parse('2026-12-16T12:00:00Z');
-const LINES = { claude: { fiveHour: 90, weekly: 95 }, codex: { fiveHour: 90, weekly: 95 }, antigravity: { fiveHour: 90, weekly: 95 } };
-const OPUS = { agent: 'claude', model: 'opus', effort: 'high' };
-const FABLE = { agent: 'claude', model: 'fable', effort: 'high' };
-const SONNET = { agent: 'claude', model: 'sonnet', effort: 'medium' };
-const HAIKU = { agent: 'claude', model: 'haiku', effort: 'medium' };
-const NEON = { agent: 'antigravity', model: 'gemini-4-neon-high' };
-const AGY_OPUS = { agent: 'antigravity', model: 'claude-opus-5-5-high' };
-const CODEX = { agent: 'codex', model: 'gpt-6.2-sol', effort: 'high' };
+const LINES = { claude: { fiveHour: 90, weekly: 95 }, codex: { fiveHour: 90, weekly: 95 }, antigravity: { fiveHour: 90, weekly: 95 }, opencode: { fiveHour: 90, weekly: 95 } };
+const OPUS: Candidate & { effort?: string } = { agent: 'claude', model: 'opus', effort: 'high' };
+const FABLE: Candidate & { effort?: string } = { agent: 'claude', model: 'fable', effort: 'high' };
+const SONNET: Candidate & { effort?: string } = { agent: 'claude', model: 'sonnet', effort: 'medium' };
+const HAIKU: Candidate & { effort?: string } = { agent: 'claude', model: 'haiku', effort: 'medium' };
+const NEON: Candidate & { effort?: string } = { agent: 'antigravity', model: 'gemini-4-neon-high' };
+const AGY_OPUS: Candidate & { effort?: string } = { agent: 'antigravity', model: 'claude-opus-5-5-high' };
+const CODEX: Candidate & { effort?: string } = { agent: 'codex', model: 'gpt-6.2-sol', effort: 'high' };
 
-const acct = (agent, id, { active = true, disabled = false, p5 = 0, r5 = NOW + 4 * H, p7 = 0, r7 = NOW + 24 * H, models = {}, lines } = {}) => ({
+type Fields = { active?: boolean; disabled?: boolean; p5?: number | null; r5?: number; p7?: number | null; r7?: number; models?: Record<string, Windows>; lines?: Lines };
+const acct = (agent: Agent, id: string, { active = true, disabled = false, p5 = 0, r5 = NOW + 4 * H, p7 = 0, r7 = NOW + 24 * H, models = {}, lines }: Fields = {}): Account => ({
   agent, id, active, disabled, status: 'ok', age: 30,
   five: p5 === null ? null : { pct: p5, resetsAt: r5 },
   seven: p7 === null ? null : { pct: p7, resetsAt: r7 },
@@ -27,10 +32,10 @@ const acct = (agent, id, { active = true, disabled = false, p5 = 0, r5 = NOW + 4
   ...(lines ? { lines } : {}),
 });
 
-test('model pick: a level with two models spreads starts by remaining quota per hour until reset, including critical', () => {
+void test('model pick: a level with two models spreads starts by remaining quota per hour until reset, including critical', () => {
   // Gemini Neon: 45% left (50% used, 95 line) over 15h = 3.0/h.
   // Claude Opus: 55% left (40% used, 95 line) over 25h = 2.2/h.
-  const usage = {
+  const usage: Usage = {
     state: 'on',
     agents: [
       { agent: 'antigravity', reader: 'agy usage', state: 'read', accounts: [acct('antigravity', 'signed-in', { p5: null, p7: null, models: { 'gemini-4-neon-high': { five: { pct: 10, resetsAt: NOW + 3 * H }, seven: { pct: 50, resetsAt: NOW + 15 * H } } } })] },
@@ -38,9 +43,10 @@ test('model pick: a level with two models spreads starts by remaining quota per 
     ],
   };
   const levels = { critical: [OPUS, NEON], elevated: [SONNET], routine: [HAIKU] };
-  const started = {};
+  const started: Record<string, number> = {};
   const first = pickModel({ risk: 'critical', levels, usage, lines: LINES, started, now: NOW });
   assert.equal(first.picked?.candidate.model, 'gemini-4-neon-high');
+  assert.ok(first.picked);
   started[first.picked.bucketKey] = 1;
   // After one start on Neon (3.0 / 2 = 1.5 < Opus 2.2), the next critical start spreads to Claude Opus.
   const second = pickModel({ risk: 'critical', levels, usage, lines: LINES, started, now: NOW });
@@ -48,28 +54,30 @@ test('model pick: a level with two models spreads starts by remaining quota per 
   assert.deepEqual(second.picked?.account, { id: '1', active: true });
 });
 
-test('model pick: Antigravity\'s grades list its Claude models beside Gemini, each scored against its own agy usage bucket', () => {
+void test('model pick: Antigravity\'s grades list its Claude models beside Gemini, each scored against its own agy usage bucket', () => {
   const dir = mkdtempSync(join(tmpdir(), 'model-pick-agy-'));
   try {
     mkdirSync(join(dir, 'config', 'cedarloom'), { recursive: true });
     writeFileSync(join(dir, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({ agents: ['claude', 'antigravity'] }));
     const { models } = resolveConfig({ project: null, env: { HOME: dir, XDG_CONFIG_HOME: join(dir, 'config'), PATH: '' } });
     // By default improve runs the frontier grade, light standard and judge fast.
-    const onAgy = (role) => models[role].candidates.filter((c) => c.agent === 'antigravity');
+    const onAgy = (role: 'improve' | 'light' | 'judge') => models[role].candidates.filter((c) => c.agent === 'antigravity');
     const levels = { critical: onAgy('improve'), elevated: onAgy('light'), routine: onAgy('judge') };
-    const bucket = (window, remaining_fraction, reset_time) => ({ window, remaining_fraction, reset_time });
-    const group = (name, listed, weekly, five) => ({ name, description: `Models within this group: ${listed}`, buckets: [bucket('weekly', ...weekly), bucket('5h', ...five)] });
+    type Left = [fraction: number, reset: string];
+    type Group = [weekly: Left, five: Left];
+    const bucket = (window: string, ...[remaining_fraction, reset_time]: Left) => ({ window, remaining_fraction, reset_time });
+    const group = (name: string, listed: string, ...[weekly, five]: Group) => ({ name, description: `Models within this group: ${listed}`, buckets: [bucket('weekly', ...weekly), bucket('5h', ...five)] });
     const modelsText = ['gemini-4-neon-high\tGemini 4 Neon (High)', 'gemini-helium-high\tGemini Helium (High)', 'gemini-helium-medium\tGemini Helium (Medium)', 'claude-opus-5-5-high\tClaude Opus 5.5 (High)', 'claude-sonnet-5-5-high\tClaude Sonnet 5.5 (High)'].join('\n');
-    const usage = (gemini, claude) => {
+    const usage = (gemini: Group, claude: Group): Usage => {
       const groups = [group('Gemini Models', 'Gemini 4 Neon, Gemini Helium', ...gemini), group('Claude and GPT models', 'Claude Opus 5.5, Claude Sonnet 5.5', ...claude)];
       return { state: 'on', agents: [{ agent: 'antigravity', reader: 'agy usage', state: 'read', accounts: [parseAgyUsage(JSON.stringify({ status: 'SUCCESS', command: { name: 'usage', data: { groups } } }), modelsText)] }] };
     };
-    const picked = (risk, u) => pickModel({ risk, levels, usage: u, lines: LINES, now: NOW }).picked?.candidate.model;
+    const picked = (risk: Risk, u: Usage) => pickModel({ risk, levels, usage: u, lines: LINES, now: NOW }).picked?.candidate.model;
     // Weekly room under the 95 line over the hours to its reset: low 40 points over 96 hours (0.42/h), high 85 over 48 (1.77/h), with
     // its 5-hour window unused (reset 1970). spent: the 5-hour window at 0% remaining.
-    const low = [[0.45, '2026-12-20T12:00:00Z'], [0.9, '2026-12-16T16:00:00Z']];
-    const high = [[0.9, '2026-12-18T12:00:00Z'], [1, '1970-01-01T00:00:00Z']];
-    const spent = ([weekly]) => [weekly, [0, '2026-12-16T13:00:00Z']];
+    const low: Group = [[0.45, '2026-12-20T12:00:00Z'], [0.9, '2026-12-16T16:00:00Z']];
+    const high: Group = [[0.9, '2026-12-18T12:00:00Z'], [1, '1970-01-01T00:00:00Z']];
+    const spent = ([weekly]: Group): Group => [weekly, [0, '2026-12-16T13:00:00Z']];
     assert.notEqual(bucketKeyOf(usage(low, high), NEON), bucketKeyOf(usage(low, high), AGY_OPUS));
     assert.equal(picked('critical', usage(low, high)), 'claude-opus-5-5-high');
     assert.equal(picked('elevated', usage(low, high)), 'claude-sonnet-5-5-high');
@@ -83,7 +91,7 @@ test('model pick: Antigravity\'s grades list its Claude models beside Gemini, ea
   }
 });
 
-test('model pick: multi-account cswap picks the best non-active account even when the active account is full', () => {
+void test('model pick: multi-account cswap picks the best non-active account even when the active account is full', () => {
   const cfg = parseCswapConfig(JSON.stringify({ schemaVersion: 1, settings: [{ key: 'autoswitch.threshold', value: 90 }, { key: 'autoswitch.weeklyThreshold', value: 95 }] }));
   const accounts = parseCswap(JSON.stringify({
     schemaVersion: 1,
@@ -93,15 +101,15 @@ test('model pick: multi-account cswap picks the best non-active account even whe
       { number: 3, active: false, usageStatus: 'ok', usageAgeSeconds: 10, usage: { fiveHour: { pct: 10, resetsAt: '2026-12-16T17:00:00Z' }, sevenDay: { pct: 25, resetsAt: '2026-12-22T12:00:00Z' } } },
     ],
   }), cfg);
-  const usage = { state: 'on', agents: [{ agent: 'claude', reader: 'cswap', state: 'read', accounts }] };
+  const usage: Usage = { state: 'on', agents: [{ agent: 'claude', reader: 'cswap', state: 'read', accounts }] };
   const res = pickModel({ risk: 'critical', levels: { critical: [OPUS] }, usage, lines: LINES, now: NOW });
   assert.equal(res.picked?.candidate.model, 'opus');
   // Account 2 resets in 12h (70/12 = 5.83/h) vs account 3 in 144h (70/144 = 0.49/h).
   assert.deepEqual(res.picked?.account, { id: '2', active: false });
 });
 
-test('model pick: a critical job never picks a model only a lower level lists', () => {
-  const usage = {
+void test('model pick: a critical job never picks a model only a lower level lists', () => {
+  const usage: Usage = {
     state: 'on',
     agents: [
       { agent: 'claude', reader: 'cswap', state: 'read', accounts: [acct('claude', '1', { p5: 10, p7: 10, models: { opus: { five: null, seven: { pct: 96, resetsAt: NOW + 24 * H } } } })] },
@@ -117,8 +125,8 @@ test('model pick: a critical job never picks a model only a lower level lists', 
   assert.equal(elev.picked?.candidate.model, 'sonnet');
 });
 
-test('model pick: with every candidate limited the job waits, and a full Fable bucket follows models.fableFallback', () => {
-  const fableFull = {
+void test('model pick: with every candidate limited the job waits, and a full Fable bucket follows models.fableFallback', () => {
+  const fableFull: Usage = {
     state: 'on',
     agents: [
       {
@@ -149,7 +157,7 @@ test('model pick: with every candidate limited the job waits, and a full Fable b
   assert.equal(lowerBlocked.picked, null);
 
   // When one account still has Fable room, Fable itself is picked and fallback is not used.
-  const oneAccountFree = {
+  const oneAccountFree: Usage = {
     state: 'on',
     agents: [
       {
@@ -172,7 +180,7 @@ test('model pick: with every candidate limited the job waits, and a full Fable b
   assert.equal(allPaused.picked, null);
 });
 
-test('model pick: user config resolves per-risk build, review, verify and fableFallback, and refuses lower-level fableFallback', () => {
+void test('model pick: user config resolves per-risk build, review, verify and fableFallback, and refuses lower-level fableFallback', () => {
   const dir = mkdtempSync(join(tmpdir(), 'model-pick-cfg-'));
   try {
     const cfgDir = join(dir, 'config', 'cedarloom');
@@ -208,7 +216,7 @@ test('model pick: user config resolves per-risk build, review, verify and fableF
   }
 });
 
-test('model pick: issueRisk extracts highest Risk class and defaults to elevated', () => {
+void test('model pick: issueRisk extracts highest Risk class and defaults to elevated', () => {
   assert.equal(issueRisk('**Why:** Risk: routine (typo fix).'), 'routine');
   assert.equal(issueRisk('**Why:** Risk: **critical** (auth).'), 'critical');
   assert.equal(issueRisk('**Why:** Risk: routine, upgraded to Risk: elevated.'), 'elevated');
