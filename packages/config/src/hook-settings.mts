@@ -44,11 +44,7 @@ export function removalOkFor(repo: string, env: Env = process.env): string | nul
   }
 }
 
-// Which guarded actions a session in project may take without the owner (GUARDED). The guard cannot tell which repository a call
-// reaches (gh reads GH_REPO, the set default, a cd, a node id), so an action passes only where the user config's top level and every
-// watch entry (owners and repositories) answer other than ask at critical, each with project's project config, which only tightens, and
-// a scoped action's thing only where every context's lists pass it (Resolved.scopes). A target repository's own committed config is not
-// read. Where a file is left out, what it tightens is unknown, so every action asks.
+// Where a file is left out, what it tightens is unknown, so every action asks.
 const NOTHING_PASSES: Pick<Resolved, 'passes' | 'scopes' | 'readyAt'> = {
   passes: Object.fromEntries(GUARDED.map((a) => [a, false])) as Record<Guarded, boolean>,
   readyAt: Object.fromEntries(RISKS.map((r) => [r, 'ask'])) as Record<Risk, Answer>,
@@ -63,6 +59,11 @@ export function hookSettings(project = '.', env: Env = process.env): { features:
     const { result, warnings } = leftOut(project, env);
     const { features, monitor, mode, dispatchWorkflows } = result;
     const user = warnings.some((w) => w.layer === 'user');
+    // Which guarded actions a session in project may take without the owner (GUARDED). The guard cannot tell which repository a call
+    // reaches (gh reads GH_REPO, the set default, a cd, a node id), so an action passes only where the user config's top level and every
+    // watch entry (owners and repositories) answer other than ask at critical, each with project's project config, which only tightens, and
+    // a scoped action's thing only where every context's lists pass it (Resolved.scopes). A target repository's own committed config is not
+    // read.
     const { passes: allowed, scopes, readyAt } = warnings.length ? NOTHING_PASSES : result;
     // thing: the workflow or key a call names, undefined where it names none; null reads the action's row alone. A key is matched as
     // its setting's path, below a repos.<owner/repo> or owners.<login> section; a key that names a whole section names no setting.

@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { hookSettings } from '../src/hook-settings.mts';
 
+const { openSync } = fs;
 const PASSING = { actions: { removals: 'allow', ready: 'allow' } };
 
 // The settings of a project whose user config and project config hold these texts, and how often its project config was opened since.
@@ -16,7 +17,6 @@ function load(t: TestContext, user: string, project: string) {
   mkdirSync(join(root, 'config', 'cedarloom'), { recursive: true });
   writeFileSync(join(root, 'config', 'cedarloom', 'cedarloom.json'), user);
   writeFileSync(file, project);
-  const { openSync } = fs;
   let opened = 0;
   fs.openSync = (...args: Parameters<typeof openSync>) => {
     if (args[0] === file) opened += 1;
