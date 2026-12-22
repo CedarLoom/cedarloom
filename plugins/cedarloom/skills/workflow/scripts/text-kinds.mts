@@ -5,6 +5,9 @@ import { SIZES } from '@cedarloom/shared/ranks';
 import { ID, LABEL_WORDS, OPTION_LIMITS } from '@cedarloom/shared/question';
 import { MERGE_RISK, MERGE_RISK_FORM, mergeRisk } from '@cedarloom/config/grade';
 
+// An ID with the owner/repo before it. That name starts at its word's start or behind another ID, so a long word is read once.
+const NAMED_ID = new RegExp(String.raw`(?:(?:(?<![\w.-])|(?!\d)(?<=#\d+))[\w.-]+\/[\w.-]+)?` + ID.source, 'g');
+
 export type Field = {
   about: string;
   optional?: true;
@@ -289,7 +292,7 @@ export const KIND_CHECKS: Record<string, (v: Values) => string[]> = {
       ...(ask.trimEnd().endsWith('?') ? [] : ['decision: ends with ?']),
       ...(text(v, 'header').length <= 12 ? [] : ['header: at most 12 characters']),
       ...[text(v, 'decision'), ...rows(v, 'options').map((o) => o['label'] ?? '')].filter((said) => ID.test(said)).map((said) => `"${said}" holds an ID: name the thing in words, and give the ID in where or state`),
-      ...(text(v, 'where').replace(new RegExp(ID.source, 'g'), ' ').split(/\s+/).filter((w) => /\p{L}{2}/u.test(w)).length >= 2 ? [] : ['where: name it in words, not by an ID alone']),
+      ...(text(v, 'where').replace(NAMED_ID, ' ').split(/\s+/).filter((w) => /\p{L}{2}/u.test(w)).length >= 2 ? [] : ['where: name it in words, not by an ID alone']),
     ];
   },
   release: (v) => (['breaking', 'features', 'fixes'].some((name) => v[name] !== undefined) ? [] : ['release: at least one of breaking, features or fixes']),

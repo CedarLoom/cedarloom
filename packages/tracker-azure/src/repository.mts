@@ -691,7 +691,9 @@ export const azureRepository = (customRun?: Run, now: () => number = Date.now): 
       return '';
     }
     if (!b.repository.name) return null;
-    return b.repository.name.toLowerCase() === t.gitRepo.toLowerCase() ? repo : repo.replace(/[^/]+$/, b.repository.name);
+    const last = /[^/]+/y;
+    last.lastIndex = repo.lastIndexOf('/') + 1;
+    return b.repository.name.toLowerCase() === t.gitRepo.toLowerCase() ? repo : repo.replace(last, b.repository.name);
   };
 
   const toCiRun = (repo: string, b: AzureBuild): CiRun => {

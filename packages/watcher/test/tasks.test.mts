@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { reasonOf } from '../src/starts.mts';
+import { quick } from '../../shared/test/quick.mts';
 import { closing, fixesAfter, fold, medians, modelMismatch, reverts, score, scoreParts, tokenParts, tokensOf, waits } from '../src/tasks.mts';
 
 const SCRIPT = fileURLToPath(new URL('../src/tasks.mts', import.meta.url));
@@ -194,6 +195,9 @@ test('tasks: modelMismatch: main-session rows on another model than the pin set 
   const row = (model, subagent = false, reviewer = false) => ({ agent: 'claude', model, account: null, subagent, reviewer, input_tokens: 1, output_tokens: 1, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 });
   assert.equal(modelMismatch('opus', [row('claude-opus-5-5'), row('claude-haiku-5-5', true), row('gpt-x', false, true)]), false);
   assert.equal(modelMismatch('claude-opus-5-5[1m]', [row('claude-opus-5-5')]), false);
+  assert.equal(modelMismatch('opus[a][1m]', [row('opus')]), true);
+  assert.equal(modelMismatch('opus[a][1m]', [row('opus[a]')]), false);
+  assert.equal(quick(() => modelMismatch('['.repeat(200_000), [row('opus')])), true);
   assert.equal(modelMismatch('opus', [row('claude-opus-5-5'), row('claude-sonnet-5-5')]), true);
   assert.equal(modelMismatch('gpt-x', [row('gpt-y')]), true);
   // An Antigravity subagent runs as a session of its own, on its own model.

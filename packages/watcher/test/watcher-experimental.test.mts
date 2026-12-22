@@ -3,7 +3,6 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, w
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { fileURLToPath } from 'node:url';
 import { initRepo } from '../../shared/test/git-repo.mts';
 import { copyPlugin } from '../../shared/test/bundled.mts';
 import { buildFirst } from './flow-start.mts';

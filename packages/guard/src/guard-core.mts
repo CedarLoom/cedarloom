@@ -1099,7 +1099,7 @@ const READERS = new Set(['cat', 'head', 'tail', 'less', 'more', 'grep', 'egrep',
 // git's subcommands that only read, without --output, which writes the diff to a file.
 const GIT_READS = new Set(['diff', 'log', 'show', 'status', 'blame', 'grep', 'ls-files']);
 const reads = (words: string[]) => READERS.has(program(words[0] ?? '')) || (program(words[0] ?? '') === 'git' && GIT_READS.has(words.slice(1).find((w) => !w.startsWith('-')) ?? '') && !words.some((w) => w.startsWith('--output')));
-const QUIET_REDIRECT = /\d*>&\d+|\d*>\s*\/dev\/null\b/g;
+const QUIET_REDIRECT = />&\d+|>\s*\/dev\/null\b/g;
 const WRITE_REDIRECT = />/;
 type GuardLoaded = Awaited<ReturnType<typeof hookConfig>>;
 export type GuardOptions = { argv?: string[]; env?: NodeJS.ProcessEnv; cwd?: string; loaded?: GuardLoaded };

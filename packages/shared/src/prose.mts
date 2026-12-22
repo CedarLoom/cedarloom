@@ -13,10 +13,16 @@ export const ATTRIBUTION = [
 
 // One word for a code span or URL that keeps its letters and digits, so two lines that differ only there are not the same fact.
 const token = (kind: string, value: string) => `${kind}_${value.replace(/[^\p{L}\p{N}]+/gu, '_')}`;
-// Without HTML comments, also one that a removed comment leaves behind (<!-<!-- -->- x -->).
+// Without HTML comments: each becomes a blank, so the text around one never makes another (<!-<!-- -->- x -->).
 export const uncommented = (value: string): string => {
-  const next = value.replace(/<!--[\s\S]*?-->/g, ' ');
-  return next === value ? value : uncommented(next);
+  let out = '', at = 0;
+  for (;;) {
+    const open = value.indexOf('<!--', at);
+    const close = open < 0 ? -1 : value.indexOf('-->', open + 4);
+    if (close < 0) return out + value.slice(at);
+    out += `${value.slice(at, open)} `;
+    at = close + 3;
+  }
 };
 // Prose without fenced code, HTML comments, inline code and URLs: a code span or a URL counts as one word.
 export const prose = (value: string) => uncommented(value)
