@@ -25,3 +25,8 @@ registerHooks({ load(url, context, next) { appendFileSync(process.env.LOADED, ur
     assert.deepEqual(loaded.filter((name) => name === 'poll.mts' || name.startsWith('poll/')), [], args.join(' '));
   }
 });
+
+test('a list with a malformed repository name is refused whole', () => {
+  const run = spawnSync(process.execPath, [ENTRY, 'clones', '["o/r","../../x"]'], { encoding: 'utf8' });
+  assert.deepEqual([run.status, run.stdout, run.stderr], [2, '', '../../x: must name a repository as owner/repo\n']);
+});

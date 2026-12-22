@@ -47,7 +47,7 @@ export function status() {
 }
 
 // `status --full`: the status with what CedarLoom uses now and how many workers run, taken ones included; each null with a warning and
-// exit 1 when it is not read. A flag of its own, as the working folders of all processes can take seconds to read.
+// exit 1 when it is not read. A flag of its own, as Podman's listings take seconds on a loaded machine.
 export function fullStatus() {
   const orNull = <T,>(what: string, read: () => T): T | null => { try { return read(); } catch (e) { process.exitCode = 1; console.error(`warning: ${what}: ${message(e)}`); return null; } };
   return {
