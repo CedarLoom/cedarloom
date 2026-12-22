@@ -49,7 +49,12 @@ jobs:
     # The writes go through the App token; the job's own token only checks out.
     permissions:
       contents: read
+    outputs:
+      # Empty when a newer run replaced this job while it was pending, so it never ran (job failure-issue).
+      started: ${{ steps.started.outputs.started }}
     steps:
+      - id: started
+        run: echo started=true >> "$GITHUB_OUTPUT"
       - id: app-token
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
@@ -590,3 +595,19 @@ jobs:
       - uses: LandinHaus/workflows/actions/finish-release@54adaf0502e1f8dc2228813b2672b05fba7ab2d7 # v0.17.0
         with:
           tag: v${{ needs.release.outputs.version }}
+
+  # One open issue while a release run on main fails (failure-issue.yml of LandinHaus/workflows); the next run that
+  # releases closes it. A job past its timeout-minutes ends as cancelled. So does a pending release-please job that a newer
+  # run replaces, without having started: such a run changes no issue unless another job failed.
+  failure-issue:
+    needs: [release-please, release, plugin-bundle, plugin-ref, stable-install, cli-pack, npm, app-pack, app-npm, app-smoke, finish]
+    if: >-
+      ${{ !cancelled() && github.ref == 'refs/heads/main'
+      && (contains(needs.*.result, 'failure')
+      || (!(needs.release-please.result == 'cancelled' && needs.release-please.outputs.started != 'true')
+      && (contains(needs.*.result, 'cancelled') || needs.release.outputs.version != ''))) }}
+    permissions: { issues: write }
+    uses: LandinHaus/workflows/.github/workflows/failure-issue.yml@5451cd779cb51580a4562ffdd9d8843a836294cf # v0.18.0
+    with:
+      subject: Release run
+      failed: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
