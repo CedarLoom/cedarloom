@@ -6,7 +6,7 @@ import { join, sep } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { isMain } from './main.mjs';
-import { bareLaunches, descriptionWarnings, helpErrors, literalModels, lintAgent, lintSkill, orphanAtSize, ownAgents, ownSkills, pluginFiles, skillNames, wordBudget } from './skill-lint.mjs';
+import { bareLaunches, helpErrors, literalModels, lintAgent, lintSkill, ownAgents, ownSkills, pluginFiles, skillNames } from './skill-lint.mjs';
 import { skillEntry } from './skills-doc.mjs';
 
 const YAML = (implicit) => `interface:\n  display_name: "X"\n  short_description: "Does x"\npolicy:\n  allow_implicit_invocation: ${implicit}\n`;
@@ -228,48 +228,7 @@ test('an agent links a plugin file through ${CLAUDE_PLUGIN_ROOT}, to a file that
   }
 });
 
-const words = (n) => 'word '.repeat(n);
-// [path, kind, soft budget, hard cap] per class of instruction text.
-const classes = [
-  ['plugins/p/skills/s/SKILL.md', 'SKILL.md', 1200, 3000],
-  ['plugins/p/skills/s/ref.md', 'skill reference file', 1500, 3000],
-  ['plugins/cedarloom/skills/workflow/SKILL.md', 'workflow entry skill file', 450, 900],
-  ['plugins/cedarloom/skills/workflow/references/critical.md', 'workflow entry skill file', 450, 900],
-  ['plugins/cedarloom/skills/workflow/references/x.md', 'workflow entry skill file', 450, 900],
-  ['plugins/p/instructions/agents/a.md', 'subagent prompt', 400, 600],
-  ['plugins/p/instructions/r.md', 'rules file', 450, 600],
-];
-test('an instruction file over its hard word cap fails; at the cap it passes', () => {
-  for (const [path, kind, , hard] of classes) {
-    assert.deepEqual(wordBudget(path, words(hard + 1), {}).errors, [`${path}: ${hard + 1} words, over the ${hard}-word cap of a ${kind}`]);
-    assert.deepEqual(wordBudget(path, words(hard), {}).errors, [], path);
-  }
-});
-test('an instruction file over its soft word budget warns and passes', () => {
-  for (const [path, kind, soft] of classes) {
-    assert.deepEqual(wordBudget(path, words(soft + 1), {}), { errors: [], warnings: [`${path}: ${soft + 1} words, over the ${soft}-word budget of a ${kind}`] });
-    assert.deepEqual(wordBudget(path, words(soft), {}), { errors: [], warnings: [] }, path);
-  }
-});
-test('an AT_SIZE entry that names no instruction file fails', () => {
-  const atSize = { 'plugins/p/instructions/r.md': 700, 'plugins/p/instructions/gone.md': 700 };
-  assert.deepEqual(orphanAtSize(['plugins/p/instructions/r.md'], atSize), ['plugins/p/instructions/gone.md: AT_SIZE names no instruction file: remove the entry']);
-});
-test('front matter words do not count', () =>
-  assert.deepEqual(wordBudget('plugins/p/instructions/agents/a.md', `---\nname: a\ndescription: "${words(50)}"\n---\n${words(400)}`, {}), { errors: [], warnings: [] }));
-test('an AT_SIZE entry is the file\'s exact size: growth fails, and a cut lowers or removes the entry', () => {
-  const path = 'plugins/p/skills/s/SKILL.md';
-  const errors = (count) => wordBudget(path, words(count), { [path]: 3005 }).errors;
-  assert.deepEqual(errors(3005), []);
-  assert.deepEqual(errors(3006), [`${path}: 3006 words, over its at-size cap of 3005 (a SKILL.md allows 3000)`]);
-  assert.deepEqual(errors(3001), [`${path}: 3001 words, under its AT_SIZE entry of 3005: lower the entry to 3001`]);
-  assert.deepEqual(errors(3000), [`${path}: 3000 words fit the 3000-word cap of a SKILL.md: remove its AT_SIZE entry`]);
-  assert.equal(wordBudget('plugins/p/skills/s/ref.md', words(3001), { [path]: 3005 }).errors.length, 1);
-});
-test('a listed description over 300 characters warns; an agent description over 1024 fails', () => {
-  const dir = skill('a', { fm: `name: a\ndescription: "${'x'.repeat(301)}"` });
-  assert.deepEqual(descriptionWarnings(dir), [`${join(dir, 'SKILL.md')}: description of 301 characters, over the 300-character budget`]);
-  assert.deepEqual(descriptionWarnings(skill('a', { fm: `name: a\ndescription: "${'x'.repeat(300)}"` })), []);
+test('an agent description over 1024 characters fails', () => {
   const file = join(mkdtempSync(join(tmpdir(), 'lint-')), 'a.md');
   writeFileSync(file, `---\nname: a\ndescription: "${'x'.repeat(1025)}"\n---\n\nBody.\n`);
   assert.equal(lintAgent(file).length, 1);

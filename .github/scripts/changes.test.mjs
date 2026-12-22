@@ -19,6 +19,7 @@ test('changes: a pull request runs the jobs its files reach', () => {
   assert.deepEqual(decide('pull_request', ['packages/watcher/test/watcher-merge.test.mts']), { ...none, cli: true, macos: true });
   assert.deepEqual(decide('pull_request', ['.github/srt/pnpm-lock.yaml']), { ...none, srt: true });
   assert.deepEqual(decide('pull_request', ['.github/workflows/ci.yml']), all);
+  assert.deepEqual(decide('pull_request', ['.github/actions/setup/action.yml']), all);
 });
 
 test('changes: the merge queue always runs cli and srt and never macos, the weekly run every job but macos', () => {

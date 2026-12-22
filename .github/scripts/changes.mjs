@@ -1,5 +1,5 @@
 // Which areas a change reaches: check.mjs --changed runs the test groups of AREAS, and the job `changes` of ci.yml decides its
-// path-scoped jobs from JOBS, which add what only CI installs (the workflow, the tool pins, the app's setup action).
+// path-scoped jobs from JOBS, which add what only CI installs (the workflow, the tool pins, the actions).
 // Usage: node .github/scripts/changes.mjs <event> <base>  prints one `<job>=true|false` line per job of JOBS, for $GITHUB_OUTPUT:
 //   pull_request  each job whose paths the change since <base> reaches
 //   push          the same, for pages.yml's deploy of a site change on main
@@ -18,8 +18,9 @@ const GIT = '/usr/bin/git';
 const TEST_ENV = ['.github/scripts/plugin-test-env.mjs', '.github/scripts/ts-strip-cache.mjs', '.github/scripts/agent-files.mjs'];
 // A change to how CI picks its jobs runs them all.
 const SELF = ['.github/workflows/ci.yml', '.github/scripts/changes.mjs', '.github/scripts/e2e-affected.mjs'];
-// What every Node.js job installs: pnpm from .github/tools, then the workspace's packages.
-const INSTALL = ['.github/tools/', 'package.json', 'pnpm-workspace.yaml', 'pnpm-lock.yaml'];
+// What every Node.js job installs, and the action that does it: pnpm from .github/tools, then the workspace's packages.
+const SETUP = '.github/actions/setup/';
+const INSTALL = [SETUP, '.github/tools/', 'package.json', 'pnpm-workspace.yaml', 'pnpm-lock.yaml'];
 
 // The area of each test group of check.mjs, as path prefixes; its core group always runs.
 export const AREAS = {
@@ -63,7 +64,7 @@ function srtFiles() {
 
 /** The path prefixes of each path-scoped job of ci.yml. */
 const JOBS = {
-  app: () => [...AREAS.app, '.github/actions/app-setup/', '.github/actions/playwright-browser/', ...SELF],
+  app: () => [...AREAS.app, SETUP, '.github/actions/playwright-browser/', ...SELF],
   cli: () => [...AREAS.cli, ...INSTALL, '.github/scripts/check.mjs', ...SELF],
   srt: () => [...srtFiles(), ...TEST_ENV, ...INSTALL, '.github/srt/', '.github/claude-code/', ...SELF],
   // The dev container and container sandbox engine tests and the code they build, start and clean up.
@@ -72,8 +73,8 @@ const JOBS = {
     'packages/contracts/src/sandbox.mts', 'packages/providers/test/devcontainer-engine.test.mts', 'packages/providers/test/container-engine.test.mts', 'packages/shared/test/git-repo.mts', 'packages/shared/src/git.mts', 'packages/shared/src/lock.mts',
     '.github/scripts/agent-files.mjs', ...INSTALL, ...SELF,
   ],
-  // The plugin tests on macOS: the job itself, and the tests that only a Mac runs in full.
-  macos: () => ['.github/workflows/ci.yml', 'packages/providers/test/sandbox.test.mts', 'packages/watcher/test/watcher-merge.test.mts'],
+  // The plugin tests on macOS: the job itself with its setup, and the tests that only a Mac runs in full.
+  macos: () => ['.github/workflows/ci.yml', SETUP, 'packages/providers/test/sandbox.test.mts', 'packages/watcher/test/watcher-merge.test.mts'],
   // What the site in site/ renders: its own sources, the pages it publishes from the repository, the skill front matter of the
   // Skills page (skills-doc.mjs reads plugins/), the config schema of the Settings page and the app screenshots the app pages bundle.
   site: () => [

@@ -16,6 +16,7 @@ import { parseArgs } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { NAMES as AGENT_NAMES } from './agent-text.mjs';
 import { AREAS } from './changes.mjs';
+import { isMain } from './main.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const GIT = '/usr/bin/git';
@@ -26,12 +27,24 @@ const tmp = mkdtempSync(join(tmpdir(), 'cl-check-'));
 process.on('exit', () => rmSync(tmp, { recursive: true, force: true }));
 // git grep: 0 match, 1 no match, anything else an error (for example a pattern PCRE rejects, as in a non-UTF-8 locale).
 const noMatch = (pattern, pathspecs, scope = ['.']) => ({ argv: [GIT, 'grep', '-nIP', pattern, '--', ...scope, ...pathspecs], pass: 1, env: { LC_ALL: 'C.UTF-8' } });
-// The test files in the given folders, sorted: readdir order differs by checkout, and the shards must split one list. A step with none fails rather than passing with no test run.
-function tests(...dirs) {
-  const files = dirs.flatMap(d => (existsSync(join(root, d)) ? readdirSync(join(root, d)).filter(f => f.endsWith('.test.mjs') || f.endsWith('.test.mts')).sort().map(f => `${d}/${f}`) : []));
+/** The folders whose test files each test group runs. */
+export const TEST_DIRS = {
+  plugin: [
+    ...readdirSync(join(root, 'packages')).map(p => `packages/${p}/test`),
+    ...readdirSync(join(root, 'plugins')).map(p => `plugins/${p}/test`),
+  ],
+  cli: ['cli/test'],
+};
+/** The test files in the given folders of base, sorted: readdir order differs by checkout, and the shards must split one list. */
+export const testFiles = (dirs, base = root) => dirs.flatMap(d => (existsSync(join(base, d)) ? readdirSync(join(base, d)).filter(f => f.endsWith('.test.mjs') || f.endsWith('.test.mts')).sort().map(f => `${d}/${f}`) : []));
+// A step with no test file fails rather than passing with no test run.
+function tests(dirs) {
+  const files = testFiles(dirs);
   if (!files.length) return { error: `no test files in ${dirs.join(', ')}` };
   return { argv: node(...testEnv, '--test-reporter=spec', ...(values.shard ? [`--test-shard=${values.shard}`] : []), ...files), env: { NODE_COMPILE_CACHE: process.env.NODE_COMPILE_CACHE ?? join(tmp, 'compile-cache') } };
 }
+/** Whether --changed runs the group for these changed files: always where the group has no area. */
+export const reaches = (group, files) => !AREAS[group] || files.some(f => AREAS[group].some(p => f.startsWith(p)));
 
 const { values } = parseArgs({ options: { changed: { type: 'string' }, only: { type: 'string' }, shard: { type: 'string' } } });
 if (values.shard !== undefined && !/^[1-9]\d*\/[1-9]\d*$/.test(values.shard)) fail('--shard takes <i>/<n>, for example 1/4');
@@ -60,7 +73,7 @@ const GROUPS = {
       ['pnpm', 'exec', 'oxlint', 'packages', 'plugins', 'cli', '.github/scripts'], node('.github/scripts/typescript-sources.mjs'), node('--test', '.github/scripts/tsconfig-check.test.mjs'), node('.github/scripts/tsconfig-check.mjs')]],
     // The release's bundle of the plugin's pinned packages builds from the lockfile (plugin-bundle.mjs), and so does each host's plugin (build.mjs); both need the install above and the esbuild of .github/tools. No source branch holds them.
     ['Plugin bundle', [node('--test', '.github/scripts/plugin-bundle.test.mjs'), node('--test', '.github/scripts/host-bundles.test.mjs'), noMatch('.', [], [':(glob)plugins/*/node_modules/**', ':(glob)dist/**'])]],
-    // Own skills: front matter, name, quoted description, size, link targets, Codex policy; then the instruction lint every
+    // Own skills: front matter, name, quoted description, link targets, Codex policy; then the instruction lint every
     // repository gets (the skills linter, skills-audit.mjs), which fails on an error and prints its warnings.
     ['Skill lint', [node('--test', '.github/scripts/skill-lint.test.mjs'), node('.github/scripts/skill-lint.mjs'), node('.github/scripts/skills-audit.mjs')]],
     // No hand-written source file is over 800 lines; each file-size-baseline.json lists the ones waiting for their split.
@@ -92,19 +105,16 @@ const GROUPS = {
     ['E2E map', [node('--test', '.github/scripts/e2e-affected.test.mjs'), node('.github/scripts/e2e-affected.mjs', 'check')]],
     // No unused file, export or dependency in the plugin, CLI, scripts and app (knip.json at the root).
     ['Knip', [['pnpm', 'install', '--frozen-lockfile', '--ignore-scripts'], ['pnpm', 'run', 'knip']]],
-    // The jobs of ci.yml a change reaches, and the test groups of --changed (changes.mjs).
-    ['Changes', [node('--test', '.github/scripts/changes.test.mjs')]],
+    // The jobs of ci.yml a change reaches, and the test groups of --changed (changes.mjs) with the test files each runs.
+    ['Changes', [node('--test', '.github/scripts/changes.test.mjs', '.github/scripts/check.test.mjs')]],
     // The budget in .github/token-budget.json binds here; the job `static` of ci.yml also writes a pull request's change into its summary.
     ['Token budget', [node('--test', '.github/scripts/token-budget-repo.test.mjs'), node('.github/scripts/token-budget.mjs', 'check', '--budget-only')]],
   ],
   // The packages, and the plugin's scripts and hooks, under Node.js with the root install (the packages and yaml, which the release
   // bundles): no app.
-  plugin: [['Plugin tests', [node('.github/scripts/agent-files.mjs'), tests(
-    ...readdirSync(join(root, 'packages')).map(p => `packages/${p}/test`),
-    ...readdirSync(join(root, 'plugins')).map(p => `plugins/${p}/test`),
-  )]]],
+  plugin: [['Plugin tests', [node('.github/scripts/agent-files.mjs'), tests(TEST_DIRS.plugin)]]],
   // The CLI runs the plugin's scripts, so a plugin change reaches its tests too.
-  cli: [['CLI tests', [node('.github/scripts/agent-files.mjs'), tests('cli/test')]]],
+  cli: [['CLI tests', [node('.github/scripts/agent-files.mjs'), tests(TEST_DIRS.cli)]]],
   // The CLI's JSON contract (cli/README.md#json-contract): each document on a test state fits its schema, and contract.json moves only
   // as the release derives it.
   contract: [['CLI contract', [['pnpm', 'install', '--frozen-lockfile', '--ignore-scripts'], node(...testEnv, '--test-reporter=spec', '.github/scripts/contract.test.mjs'), node('--test', '.github/scripts/contract-bump.test.mjs'), node('.github/scripts/contract-bump.mjs', values.changed ?? 'origin/main')]]],
@@ -148,30 +158,31 @@ function run(commands, out) {
   return { ok: true, text };
 }
 
-if (values.only !== undefined && !Object.hasOwn(GROUPS, values.only)) fail(`--only takes one of ${Object.keys(GROUPS).join(', ')}`);
-const files = values.changed === undefined ? null : changedFiles(values.changed);
-let failed = false;
-for (const [group, steps] of Object.entries(GROUPS)) {
-  if (values.only !== undefined && group !== values.only) continue;
-  if (group === 'core' && !CI) console.log('SKIP  actionlint, REUSE, zizmor: they run in ci.yml');
-  const area = AREAS[group];
-  if (files && area && values.only === undefined && !files.some(f => area.some(p => f.startsWith(p)))) {
-    for (const [name] of steps) console.log(`SKIP  ${name}: no change under ${area.join(', ')}`);
-    continue;
-  }
-  for (const [name, commands] of steps) {
-    const start = Date.now();
-    const { ok, text } = run(commands, join(tmp, 'out'));
-    failed ||= !ok;
-    console.log(`${ok ? 'PASS' : 'FAIL'}  ${name} (${((Date.now() - start) / 1000).toFixed(1)}s)`);
-    // CI prints each step's whole output unindented, so its ::warning:: and ::error:: lines become annotations.
-    if (CI) {
-      if (text.trim()) console.log(text.trimEnd());
-      if (!ok) console.log(`::error::${name} failed`);
-    } else if (!ok) {
-      for (const line of text.trimEnd().split('\n').slice(-40)) console.log(`      ${line}`);
+if (isMain(import.meta.url)) {
+  if (values.only !== undefined && !Object.hasOwn(GROUPS, values.only)) fail(`--only takes one of ${Object.keys(GROUPS).join(', ')}`);
+  const files = values.changed === undefined ? null : changedFiles(values.changed);
+  let failed = false;
+  for (const [group, steps] of Object.entries(GROUPS)) {
+    if (values.only !== undefined && group !== values.only) continue;
+    if (group === 'core' && !CI) console.log('SKIP  actionlint, REUSE, zizmor: they run in ci.yml');
+    if (files && values.only === undefined && !reaches(group, files)) {
+      for (const [name] of steps) console.log(`SKIP  ${name}: no change under ${AREAS[group].join(', ')}`);
+      continue;
+    }
+    for (const [name, commands] of steps) {
+      const start = Date.now();
+      const { ok, text } = run(commands, join(tmp, 'out'));
+      failed ||= !ok;
+      console.log(`${ok ? 'PASS' : 'FAIL'}  ${name} (${((Date.now() - start) / 1000).toFixed(1)}s)`);
+      // CI prints each step's whole output unindented, so its ::warning:: and ::error:: lines become annotations.
+      if (CI) {
+        if (text.trim()) console.log(text.trimEnd());
+        if (!ok) console.log(`::error::${name} failed`);
+      } else if (!ok) {
+        for (const line of text.trimEnd().split('\n').slice(-40)) console.log(`      ${line}`);
+      }
     }
   }
+  // Not process.exit: on a pipe the runner reads slowly, the output past its 64 KiB buffer is still queued, and an exit drops it.
+  process.exitCode = failed ? 1 : 0;
 }
-// Not process.exit: on a pipe the runner reads slowly, the output past its 64 KiB buffer is still queued, and an exit drops it.
-process.exitCode = failed ? 1 : 0;

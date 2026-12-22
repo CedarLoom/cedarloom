@@ -29,7 +29,7 @@ jobs:
   release-pr:
     if: github.event_name != 'push'
     permissions: { contents: read }
-    uses: LandinHaus/workflows/.github/workflows/release-pr.yml@54adaf0502e1f8dc2228813b2672b05fba7ab2d7 # v0.17.0
+    uses: LandinHaus/workflows/.github/workflows/release-pr.yml@5451cd779cb51580a4562ffdd9d8843a836294cf # v0.18.0
     with:
       # The release job writes the derived CLI contract version onto the release branch as a second commit; the job `contract` checks it.
       derived: cli/contract/contract.json
@@ -37,7 +37,7 @@ jobs:
   gates:
     if: github.event_name != 'push'
     permissions: { contents: read, pull-requests: read }
-    uses: LandinHaus/workflows/.github/workflows/gates.yml@54adaf0502e1f8dc2228813b2672b05fba7ab2d7 # v0.17.0
+    uses: LandinHaus/workflows/.github/workflows/gates.yml@5451cd779cb51580a4562ffdd9d8843a836294cf # v0.18.0
     with:
       pr-title-subject-pattern: ^[^\u2014\u2300-\u23FF\u2600-\u27BF\u2B00-\u2BFF\uFE0F\uD83C-\uD83E]+$
       # The license policy of .github/dependency-review-config.json, which the app's licenses check reads too: change both places together.
@@ -51,7 +51,7 @@ jobs:
     # The ruleset's code scanning rule does not gate a merge group, and the push to main scans the merged tree.
     if: ${{ github.event_name != 'merge_group' }}
     permissions: { security-events: write, contents: read, actions: read }
-    uses: LandinHaus/workflows/.github/workflows/codeql.yml@54adaf0502e1f8dc2228813b2672b05fba7ab2d7 # v0.17.0
+    uses: LandinHaus/workflows/.github/workflows/codeql.yml@5451cd779cb51580a4562ffdd9d8843a836294cf # v0.18.0
     with:
       languages: '["actions", "javascript-typescript"]'
       queries: security-and-quality
@@ -79,15 +79,7 @@ jobs:
       # A docker step because the allowed-actions list lacks fsfe/reuse-action; mirror.gcr.io avoids Docker Hub rate limits, and the image trusts git only at /data.
       - name: REUSE
         run: docker run --rm -v "$PWD":/data:ro -w /data mirror.gcr.io/fsfe/reuse@sha256:2748d04c2adeb747c9a44831bc99a9cbfd7bf7ff6fc371a4b63204944e3e47b6 lint # 6.3.0
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 26.13.0
-      # pnpm by the hash in .github/tools/package-lock.json.
-      - name: Install pnpm
-        run: npm ci --prefix .github/tools --no-audit --no-fund && echo "$PWD/.github/tools/node_modules/.bin" >> "$GITHUB_PATH"
-      # check.mjs, the plugin and the build load yaml, which the release bundles: no install scripts.
-      - name: Install
-        run: pnpm install --frozen-lockfile --ignore-scripts
+      - uses: ./.github/actions/setup # zizmor: ignore[self-repository] actionlint does not read the `$/` form yet
       # The estimated token change of the files agents load, base against head, in the job summary. It never fails here: the core
       # checks bind the budget. It runs before any step writes generated files into the checkout, and the base sits outside the
       # checkout, where its files would count as untracked files of the head.
@@ -124,9 +116,6 @@ jobs:
             grep -q '"modules"' "$mods" || [ -n "$(find "$dir/hooks" -name '*.test.ts' -o -name '*.test.tsx')" ] || continue
             claude plugin test "$dir"
           done
-      # A broken manifest and a broken skill front matter must fail the validation (fixtures built from a valid scratch plugin).
-      - name: Validation fixtures
-        run: node --test .github/scripts/plugin-validate.test.mjs
       # One plugin per host from the lockfile (build.mjs fails on a bundle with another host's file or a path it lacks); Claude
       # Code validates its own and the marketplace file the build writes, the only one there is.
       - name: Build the host bundles
@@ -175,15 +164,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - uses: ./.github/actions/setup # zizmor: ignore[self-repository] actionlint does not read the `$/` form yet
         with:
           node-version: ${{ matrix.node }}
-      # pnpm by the hash in .github/tools/package-lock.json.
-      - name: Install pnpm
-        run: npm ci --prefix .github/tools --no-audit --no-fund && echo "$PWD/.github/tools/node_modules/.bin" >> "$GITHUB_PATH"
-      # check.mjs and the plugin load yaml, which the release bundles: no install scripts.
-      - name: Install
-        run: pnpm install --frozen-lockfile --ignore-scripts
       - name: Plugin tests
         run: node .github/scripts/check.mjs --only plugin --shard ${{ matrix.shard }}/3
 
@@ -200,15 +183,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 26.13.0
-      # pnpm by the hash in .github/tools/package-lock.json.
-      - name: Install pnpm
-        run: npm ci --prefix .github/tools --no-audit --no-fund && echo "$PWD/.github/tools/node_modules/.bin" >> "$GITHUB_PATH"
-      # check.mjs and the plugin load yaml, which the release bundles: no install scripts.
-      - name: Install
-        run: pnpm install --frozen-lockfile --ignore-scripts
+      - uses: ./.github/actions/setup # zizmor: ignore[self-repository] actionlint does not read the `$/` form yet
       - name: Tests
         run: node .github/scripts/check.mjs --only cli
       - name: Pack, install and run
@@ -229,9 +204,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 26.13.0
+      - uses: ./.github/actions/setup # zizmor: ignore[self-repository] actionlint does not read the `$/` form yet
       - name: Tests
         run: node --import ./.github/scripts/plugin-test-env.mjs --test cli/test/windows-programs.test.mts
 
@@ -254,21 +227,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 26.13.0
-      # pnpm by the hash in .github/tools/package-lock.json.
-      - name: Install pnpm
-        run: npm ci --prefix .github/tools --no-audit --no-fund && echo "$PWD/.github/tools/node_modules/.bin" >> "$GITHUB_PATH"
-      # check.mjs and the plugin load yaml, which the release bundles: no install scripts.
-      - name: Install
-        run: pnpm install --frozen-lockfile --ignore-scripts
+      - uses: ./.github/actions/setup # zizmor: ignore[self-repository] actionlint does not read the `$/` form yet
       - name: Plugin tests
         run: node .github/scripts/check.mjs --only plugin --shard ${{ matrix.shard }}/3
 
-  # The live srt tests on Linux, which no other job runs: srt pinned by `.github/srt/pnpm-lock.yaml` at SRT_VERSION of srt.mts, bumped
-  # by hand, bubblewrap, socat and ripgrep from apt, Claude Code as `static` pins it, and the runner's gh. On a pull request whose
-  # change reaches the tests' imports (changes.mjs), and always in the merge queue.
+  # The live srt tests on Linux, which no other job runs: srt pinned by `.github/srt/pnpm-lock.yaml`, which Dependabot moves, at
+  # SRT_VERSION of srt.mts, which follows by hand in the same pull request; bubblewrap, socat and ripgrep from apt, Claude Code as
+  # `static` pins it, and the runner's gh. On a pull request whose change reaches the tests' imports (changes.mjs), and always in the
+  # merge queue.
   srt-linux:
     needs: [release-pr, changes]
     if: ${{ !cancelled() && needs.release-pr.outputs.light != 'true' && needs.changes.outputs.srt == 'true' }}
@@ -280,12 +246,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 26.13.0
-      # pnpm by the hash in .github/tools/package-lock.json.
-      - name: Install pnpm
-        run: npm ci --prefix .github/tools --no-audit --no-fund && echo "$PWD/.github/tools/node_modules/.bin" >> "$GITHUB_PATH"
+      - uses: ./.github/actions/setup # zizmor: ignore[self-repository] actionlint does not read the `$/` form yet
       # Ubuntu 24.04 lets AppArmor restrict unprivileged user namespaces, which bubblewrap needs: the job lifts that on the runner.
       - name: Install bubblewrap, socat and ripgrep
         run: |
@@ -305,9 +266,9 @@ jobs:
         working-directory: .github/claude-code
         run: pnpm install --frozen-lockfile --ignore-scripts && echo "$PWD/node_modules/@anthropic-ai/claude-code-linux-x64" >> "$GITHUB_PATH"
       # The host files git does not hold, which the sandbox tests read (docs/development.md#host-files); agent-files.mjs reads front
-      # matter with yaml. No install scripts.
+      # matter with yaml.
       - name: Write the plugin's host files
-        run: pnpm install --frozen-lockfile --ignore-scripts && node .github/scripts/agent-files.mjs
+        run: node .github/scripts/agent-files.mjs
       - name: Live srt tests
         env:
           CEDARLOOM_SRT_LIVE: '1'
@@ -366,16 +327,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 26.13.0
-      # pnpm and the dev container CLI by the hash in .github/tools/package-lock.json.
-      - name: Install the dev container CLI
-        run: npm ci --prefix .github/tools --no-audit --no-fund && echo "$PWD/.github/tools/node_modules/.bin" >> "$GITHUB_PATH"
+      - uses: ./.github/actions/setup # zizmor: ignore[self-repository] actionlint does not read the `$/` form yet
       # The host files git does not hold, which the container sandbox test reads (docs/development.md#host-files); agent-files.mjs
-      # reads front matter with yaml. No install scripts.
+      # reads front matter with yaml.
       - name: Write the plugin's host files
-        run: pnpm install --frozen-lockfile --ignore-scripts && node .github/scripts/agent-files.mjs
+        run: node .github/scripts/agent-files.mjs
       # A selected builder that cannot read the engine's image store: the script builds on the engine's own builder all the same.
       - name: Select a docker-container builder
         run: docker buildx create --name container --driver docker-container --use
@@ -402,15 +358,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 26.13.0
-      # pnpm by the hash in .github/tools/package-lock.json.
-      - name: Install pnpm
-        run: npm ci --prefix .github/tools --no-audit --no-fund && echo "$PWD/.github/tools/node_modules/.bin" >> "$GITHUB_PATH"
-      # No install scripts: the site needs none. The root install gives the plugin code that the site's skills page loads its packages (yaml).
-      - name: Install the plugin's packages
-        run: pnpm install --frozen-lockfile --ignore-scripts
+      - uses: ./.github/actions/setup # zizmor: ignore[self-repository] actionlint does not read the `$/` form yet
       - name: Install
         working-directory: site
         run: pnpm install --frozen-lockfile --ignore-scripts
@@ -443,7 +391,7 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 2
-      - uses: ./.github/actions/app-setup # zizmor: ignore[self-repository] actionlint does not read the `$/` form yet
+      - uses: ./.github/actions/setup # zizmor: ignore[self-repository] actionlint does not read the `$/` form yet
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.14'
@@ -478,7 +426,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: ./.github/actions/app-setup # zizmor: ignore[self-repository] actionlint does not read the `$/` form yet
+      - uses: ./.github/actions/setup # zizmor: ignore[self-repository] actionlint does not read the `$/` form yet
       - uses: ./.github/actions/playwright-browser # zizmor: ignore[self-repository] actionlint does not read the `$/` form yet
         with:
           browser: chromium
@@ -530,7 +478,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: ./.github/actions/app-setup # zizmor: ignore[self-repository] actionlint does not read the `$/` form yet
+      - uses: ./.github/actions/setup # zizmor: ignore[self-repository] actionlint does not read the `$/` form yet
       - uses: ./.github/actions/playwright-browser # zizmor: ignore[self-repository] actionlint does not read the `$/` form yet
         with:
           browser: firefox
@@ -574,7 +522,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: ./.github/actions/app-setup # zizmor: ignore[self-repository] actionlint does not read the `$/` form yet
+      - uses: ./.github/actions/setup # zizmor: ignore[self-repository] actionlint does not read the `$/` form yet
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: blob-report-*
@@ -604,7 +552,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: ./.github/actions/app-setup # zizmor: ignore[self-repository] actionlint does not read the `$/` form yet
+      - uses: ./.github/actions/setup # zizmor: ignore[self-repository] actionlint does not read the `$/` form yet
       - run: pnpm run typecheck
       - run: pnpm run test
       - run: sh scripts/packed.sh
@@ -658,6 +606,6 @@ jobs:
     needs: [check, codeql]
     if: ${{ !cancelled() && github.event_name == 'schedule' }}
     permissions: { issues: write }
-    uses: LandinHaus/workflows/.github/workflows/failure-issue.yml@54adaf0502e1f8dc2228813b2672b05fba7ab2d7 # v0.17.0
+    uses: LandinHaus/workflows/.github/workflows/failure-issue.yml@5451cd779cb51580a4562ffdd9d8843a836294cf # v0.18.0
     with:
       failed: ${{ contains(needs.*.result, 'failure') }}

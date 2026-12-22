@@ -211,21 +211,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.release.outputs.revision }}
-          path: release
           persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - uses: ./.github/actions/setup # zizmor: ignore[self-repository] actionlint does not read the `$/` form yet
         with:
-          node-version: 26.13.0
-          package-manager-cache: false
-      # pnpm and esbuild by the hashes in the release commit's .github/tools/package-lock.json.
-      - name: Install pnpm and esbuild
-        run: npm ci --prefix release/.github/tools --no-audit --no-fund && echo "$PWD/release/.github/tools/node_modules/.bin" >> "$GITHUB_PATH"
+          cache: 'false'
       # One tar with sorted names, fixed owner and times, so the same bundle has the same digest.
       - id: build
         name: Build the host plugins
         run: |
-          pnpm --dir release install --frozen-lockfile --ignore-scripts
-          node release/.github/scripts/build.mjs --out "$RUNNER_TEMP/bundle"
+          node .github/scripts/build.mjs --out "$RUNNER_TEMP/bundle"
           mv "$RUNNER_TEMP/bundle/sourcemaps" "$RUNNER_TEMP/sourcemaps"
           mkdir "$RUNNER_TEMP/bundle-archive"
           tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -C "$RUNNER_TEMP/bundle" -cf "$RUNNER_TEMP/bundle-archive/plugin-bundle.tar" plugins .claude-plugin .agents
@@ -412,20 +406,15 @@ jobs:
         with:
           ref: ${{ needs.release.outputs.revision }}
           persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - uses: ./.github/actions/setup # zizmor: ignore[self-repository] actionlint does not read the `$/` form yet
         with:
-          node-version: 26.13.0
-          package-manager-cache: false
-      # pnpm by the hash in .github/tools/package-lock.json.
-      - name: Install pnpm
-        run: npm ci --prefix .github/tools --no-audit --no-fund && echo "$PWD/.github/tools/node_modules/.bin" >> "$GITHUB_PATH"
+          cache: 'false'
       # npm pack runs prepack, which builds the JavaScript with the TypeScript of the root package.json.
       - id: pack
         name: Pack the cedarloom command
         env:
           VERSION: ${{ needs.release.outputs.version }}
         run: |
-          pnpm install --frozen-lockfile --ignore-scripts
           mkdir "$RUNNER_TEMP/cli-package"
           npm pack ./cli --pack-destination "$RUNNER_TEMP/cli-package"
           [ "$(ls "$RUNNER_TEMP/cli-package")" = "cedarloom-cli-$VERSION.tgz" ] || { echo "::error::the pack is not cedarloom-cli-$VERSION.tgz"; exit 1; }
@@ -487,16 +476,11 @@ jobs:
         with:
           ref: ${{ needs.release.outputs.revision }}
           persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - uses: ./.github/actions/setup # zizmor: ignore[self-repository] actionlint does not read the `$/` form yet
         with:
-          node-version: 26.13.0
-          package-manager-cache: false
-      # pnpm by the hash in .github/tools/package-lock.json.
-      - name: Install pnpm
-        run: npm ci --prefix .github/tools --no-audit --no-fund && echo "$PWD/.github/tools/node_modules/.bin" >> "$GITHUB_PATH"
+          cache: 'false'
       - name: Pack the app
         run: |
-          pnpm install --frozen-lockfile --ignore-scripts
           pnpm --dir app run build
           pnpm --dir app/packages/app pack --pack-destination "$RUNNER_TEMP/app-package"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -588,7 +572,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: LandinHaus/workflows/actions/finish-release@54adaf0502e1f8dc2228813b2672b05fba7ab2d7 # v0.17.0
+      - uses: LandinHaus/workflows/actions/finish-release@5451cd779cb51580a4562ffdd9d8843a836294cf # v0.18.0
         with:
           tag: v${{ needs.release.outputs.version }}
 

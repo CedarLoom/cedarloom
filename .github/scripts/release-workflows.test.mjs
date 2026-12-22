@@ -138,9 +138,17 @@ test('release.yml finishes the release of the commit of a tag on main, and of no
     assert.equal(releaseCommit(bad).status, 1, JSON.stringify(bad));
 });
 
+// The jobs that build a package take the setup action, never with its cache: a cache another run wrote would reach what the release ships.
+test('release.yml sets up the jobs that build a package with the setup action, without its cache', () => {
+  for (const name of ['plugin-bundle', 'cli-pack', 'app-pack']) {
+    assert.match(job(name), /\n {6}- uses: \.\/\.github\/actions\/setup # .*\n {8}with:\n {10}cache: 'false'\n/, name);
+    assert.doesNotMatch(job(name), /actions\/setup-node|actions\/cache/, name);
+  }
+});
+
 // CodeQL (actions/cache-poisoning): a job that checks out a release commit and holds a write token or an OIDC token restores and saves no cache.
-test('release.yml sets up Node.js without a package cache in every job that checks out the release commit', () => {
-  for (const name of ['release-please', 'plugin-bundle', 'cli-pack', 'app-pack', 'app-smoke'])
+test('release.yml sets up Node.js without a package cache in the jobs that keep their own setup', () => {
+  for (const name of ['release-please', 'stable-install', 'app-smoke'])
     assert.match(job(name), /actions\/setup-node@\S+ # v[\d.]+\n {8}with:\n {10}node-version: [\d.]+\n {10}package-manager-cache: false\n/, name);
 });
 
@@ -169,4 +177,14 @@ gh() {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('the setup action pins the setup-node and Node.js of release.yml, and caches only where its input says so', () => {
+  const action = readFileSync(new URL('../actions/setup/action.yml', import.meta.url), 'utf8');
+  const pins = (text) => [...new Set(text.match(/actions\/setup-node@\S+ # v[\d.]+/g))];
+  assert.deepEqual(pins(release), pins(action));
+  assert.deepEqual([...new Set(release.match(/(?<=node-version: )[\d.]+$/gm))], action.match(/(?<=^ {4}default: )\d+\.\d+\.\d+$/gm));
+  assert.match(action, /\n {8}package-manager-cache: false\n/);
+  assert.match(action, /\n {4}- if: inputs\.cache == 'true'\n {6}uses: actions\/cache@/);
+  assert.equal(action.match(/uses: actions\/cache/g).length, 1);
 });
