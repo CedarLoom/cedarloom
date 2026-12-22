@@ -10,7 +10,7 @@ import type { Agent } from '@cedarloom/hosts/registry';
 export type Secret = { file: string } | { command: string[] };
 export type GithubApp = { client: string; key: Secret };
 
-// The providers that ship in this folder, each as <name>.mts.
+// The built-in providers by name; run.mts finds each one's script.
 export const PROVIDERS = ['plain', 'terminal', 'orca'];
 
 // The capability flags a session provider's `capabilities --agent <agent>` prints, each true or false; an optional one it leaves out is

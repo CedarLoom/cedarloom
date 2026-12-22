@@ -1,4 +1,4 @@
-// A session provider's job records: the job.json of each job folder. The plain, terminal and orca providers and the watcher read them.
+// A session provider's job records: the job.json of each job folder. The session providers and the watcher read them.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { writeFileAtomic } from '@cedarloom/shared/atomic-write';
