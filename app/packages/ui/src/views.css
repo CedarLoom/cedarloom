@@ -414,6 +414,11 @@ main:focus {
   border-top: 1px solid var(--cl-line);
 }
 
+/* Mantine's gray for the other choice is below text contrast on the control's ground. */
+.usage-switch .mantine-SegmentedControl-label:not([data-active]) {
+  color: var(--cl-ink-2);
+}
+
 /* On a phone one top bar holds the brand, the theme switch and the menu button. */
 @media (max-width: 48em) {
   .shell {
