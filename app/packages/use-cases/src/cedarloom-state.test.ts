@@ -10,7 +10,11 @@ describe('cedarloomState', () => {
   });
 
   it('ignores an empty or relative CEDARLOOM_STATE_DIR, as the plugin does', () => {
-    expect(cedarloomState({ CEDARLOOM_STATE_DIR: '', XDG_STATE_HOME: '/xdg' }, '/home/u')).toBe(join('/xdg', 'cedarloom'));
-    expect(cedarloomState({ CEDARLOOM_STATE_DIR: 'state' }, '/home/u')).toBe(join('/home/u', '.local', 'state', 'cedarloom'));
+    expect(cedarloomState({ CEDARLOOM_STATE_DIR: '', XDG_STATE_HOME: '/xdg' }, '/home/u')).toBe(
+      join('/xdg', 'cedarloom'),
+    );
+    expect(cedarloomState({ CEDARLOOM_STATE_DIR: 'state' }, '/home/u')).toBe(
+      join('/home/u', '.local', 'state', 'cedarloom'),
+    );
   });
 });
