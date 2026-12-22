@@ -46,13 +46,15 @@ Good uses:
 
 Do not use it for agents that change the same files, for small tasks, or to build tickets: a flow's parallel steps and [batches](/reference/watcher/batch) do that.
 
-The original is written for Cursor. A [mirror for other agents](https://github.com/backnotprop/pstack) installs into Claude Code, Codex, Antigravity and OpenCode:
+The original is written for Cursor. A [mirror](https://github.com/backnotprop/pstack), which neither Cursor nor CedarLoom maintains, adapts it for other agents and installs into Claude Code, Codex, Antigravity and OpenCode:
 
 ```bash
 npx skills add backnotprop/pstack --skill swarm
 ```
 
-Set the worker model first, since each agent costs usage and the default is an expensive one, Opus at high effort. In Claude Code, put the line `swarm workers: sonnet medium` into `~/.claude/rules/pstack-models.md`; other agents read `~/.agents/pstack-models.md`. Then start it by its command, `/swarm` (Codex: `$swarm`).
+Read the installed `SKILL.md` before you use it.
+
+Set the worker model first, since each agent costs usage and the default is an expensive one, Opus at high effort. In Claude Code, put the line `swarm workers: sonnet medium` into `~/.claude/rules/pstack-models.md`. Other agents read `~/.agents/pstack-models.md`: name a mid-priced model of your agent there. Then start it by its command, `/swarm` (Codex: `$swarm`).
 
 ## What the plugins add to every session
 
