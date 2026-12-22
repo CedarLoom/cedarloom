@@ -103,6 +103,8 @@ function validatorsModule() {
     strict: true, strictTypes: false, strictRequired: false, strictTuples: false, allErrors: true, ownProperties: true, messages: false, validateFormats: false, inlineRefs: false,
     code: { source: true, esm: true, lines: true },
   });
+  // The caps take no unevaluatedProperties or unevaluatedItems, the one reader of what ajv then tracks in each validator.
+  ajv.opts.unevaluated = false;
   const forms = Object.entries(checkedForms());
   const { parts, shared } = shareForms(forms.map(([name, form]) => {
     const part = checkedPart(form), problems = schemaErrors(part);
@@ -113,12 +115,15 @@ function validatorsModule() {
   parts.forEach((part, i) => ajv.addSchema(part, `form${i}`));
   const code = standalone(ajv, Object.fromEntries(forms.map((_, i) => [`form${i}`, `form${i}`])));
   const exported = new Map([...code.matchAll(/export const (form\d+) = (validate\d+);/g)].map(([, id, name]) => [id, name]));
-  const body = code.replaceAll(/export const form\d+ = validate\d+;/g, '').replace(/^"use strict";/, '')
+  const read = code.replaceAll(/export const form\d+ = validate\d+;/g, '').replace(/^"use strict";/, '')
     // Of a failure, check.mts reads its place and the key it names.
     .replaceAll(/schemaPath:"(?:[^"\\]|\\.)*",keyword:"\w+",/g, '')
     .replaceAll(/params:\{(?!additionalProperty|missingProperty)(?:"(?:[^"\\]|\\.)*"|[^"{}])*\}/g, 'params:{}')
     // ajv copies all failures so far for each value that fails, and takes a list's second "__proto__" for its first.
-    .replaceAll(/vErrors === null \? (validate\d+\.errors) : vErrors\.concat\(\1\)/g, 'joined(vErrors, $1)').replaceAll(/(const indices\d+ = )\{\};/g, '$1Object.create(null);');
+    .replaceAll(/vErrors === null \? (validate\d+\.errors) : vErrors\.concat\(\1\)/g, 'joined(vErrors, $1)').replaceAll(/(const indices\d+ = )\{\};/g, '$1Object.create(null);')
+    // What nothing reads: CodeQL's warning on it holds a pull request.
+    .replaceAll(/^(?:let j\d+;|j\d+ = indices\d+\[item\d+\];|var valid\d+ = _errs\d+ === errors;(?=\n\}))\n/gm, '');
+  const body = read.replaceAll(/^const (schema\d+) = .*\n/gm, (line, name) => (read.split(name).length === 2 ? '' : line));
   const foreign = body.match(/\brequire\(|\bimport\b|\bexport\b|ucs2length|\bequal\b|\.concat\(|indices\d+ = \{/)?.[0];
   if (foreign || exported.size !== forms.length) throw new Error(`the validators need code of ajv (${foreign ?? 'an export is missing'}): write the form without it, as with a type for the items of a uniqueItems list`);
   return `/* oxlint-disable */
