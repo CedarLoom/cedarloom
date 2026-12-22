@@ -1,14 +1,11 @@
 // The changes a command makes to a config file: the path of a dotted key and the edit of the parsed file.
+import { REPO_KEYS, WATCH_REPO_KEYS } from '@cedarloom/config/setting-keys';
 import { type Doc, isObject, same } from './values.mts';
 
 // The config files config set writes, named as the loader names its layers.
 export const SCOPES = ['user', 'project', 'owner', 'local'] as const;
 export type ConfigScope = (typeof SCOPES)[number];
 
-// The keys of a repository's section, as the loader names them (the plugin's packages/config/src/setting-keys.mts).
-const REPO_KEYS = ['models', 'rules', 'features', 'mode', 'merge', 'reviewSpecs', 'reviewFindings', 'decisions', 'sensitivePaths', 'generated', 'ownerPaths', 'trustedAuthors', 'reviewBots', 'alerts', 'resumeOnReply', 'stacks', 'daysKept', 'labels', 'dispatchWorkflows', 'scoring', 'bench', 'providers', 'flow', 'gate'];
-// The keys of a repository's watch entry, under watch.repos or an owner's watch.owners.<login>.repos.
-const WATCH_KEYS = ['path', 'priority', 'needsHuman', 'actions', 'enabled', 'session', 'maxWorkers', 'maxOpenPullRequests', 'areas'];
 // The path of a dotted key. Under repos, watch.repos or watch.owners.<login>.repos, a segment holding a / starts an owner/repo name
 // that keeps its dots, up to the next key of a repository's section under repos (repos.o/site.github.io.merge is repos,
 // o/site.github.io, merge). Under the others it runs to the last segment, which names a key of its watch entry when it is one: an
@@ -19,7 +16,7 @@ export function keyPath(text: string): string[] {
   if (at < 0 || !parts[at]?.includes('/')) return parts;
   let end = at + 1;
   if (at === 1) while (end < parts.length && !REPO_KEYS.includes(parts[end] ?? '')) end++;
-  else end = parts.length > end && WATCH_KEYS.includes(parts.at(-1) ?? '') ? parts.length - 1 : parts.length;
+  else end = parts.length > end && WATCH_REPO_KEYS.includes(parts.at(-1) ?? '') ? parts.length - 1 : parts.length;
   return [...parts.slice(0, at), parts.slice(at, end).join('.'), ...parts.slice(end)];
 }
 // A JSON value as written (true, 3, "auto", ["a"], null), else the text itself.
