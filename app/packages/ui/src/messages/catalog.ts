@@ -23,7 +23,6 @@ export const MESSAGE_IDS = [
   'ui.agents.agent',
   'ui.agents.default',
   'ui.agents.default-derived',
-  'ui.agents.default-shipped',
   'ui.agents.effort',
   'ui.agents.effort-up-to',
   'ui.agents.form',
@@ -983,7 +982,6 @@ export interface MessagePlaceholders {
   'ui.agents.agent': never;
   'ui.agents.default': 'value';
   'ui.agents.default-derived': never;
-  'ui.agents.default-shipped': never;
   'ui.agents.effort': never;
   'ui.agents.effort-up-to': 'effort';
   'ui.agents.form': 'form';

@@ -100,9 +100,9 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26.13.0
-      # pnpm by the hash in .github/tools/package-lock.json.
+      # pnpm by the hash in ci/tools/package-lock.json.
       - name: Install pnpm
-        run: npm ci --prefix next/.github/tools --no-audit --no-fund && echo "$PWD/next/.github/tools/node_modules/.bin" >> "$GITHUB_PATH"
+        run: npm ci --prefix next/ci/tools --no-audit --no-fund && echo "$PWD/next/ci/tools/node_modules/.bin" >> "$GITHUB_PATH"
       # No install scripts: the site needs none. The root install gives the plugin code that the site's skills page loads its packages (yaml).
       - name: Install the plugin's packages
         working-directory: next

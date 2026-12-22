@@ -1,13 +1,16 @@
 # Version updates for the `uses:` pins (SHA plus version comment) of the workflows and the actions, the workspace's package.json files
-# and catalogs (the TypeScript toolchain and the app), site/package.json (the Docusaurus site), the CI tools of .github/tools, srt in
-# .github/srt, the images of .devcontainer/Dockerfile, and the Python tools of app/tools.
+# and catalogs (the TypeScript toolchain and the app), site/package.json (the Docusaurus site), the CI tools of ci/tools, srt in
+# ci/srt, the Python image of .devcontainer/Dockerfile, and the Python tools of app/tools.
 # A pull request for srt fails srt-linux until SRT_VERSION of packages/providers/src/sandbox/srt.mts names the same version.
+# ci/tools and ci/srt are outside .github/, below which Dependabot opens pull requests for the github-actions ecosystem alone
+# (https://github.com/dependabot/dependabot-core/issues/15237).
 # Not covered, bumped by hand: Claude Code in .github/claude-code (pinned at the README's minimum), the container sandbox's Claude
 # Code, gh and Node.js (TOOLS of packages/providers/src/sandbox/container.mts, each with its SHA-256), actionlint and REUSE in
-# ci.yml, node-version in the workflows and the setup action with the version of the Node image in .devcontainer/Dockerfile, its Debian
-# packages, the engine test images in packages/providers/test/container-engine.test.mts and devcontainer-engine.test.mts, and pnpm in
-# .github/tools with packageManager in package.json, whose versions match (check.mjs). Each
-# version update waits until the release is 3 days old (cooldown): a release withdrawn within that time never reaches a
+# ci.yml, node-version in the workflows and the setup action with the Node image (version and digest) in .devcontainer/Dockerfile and the
+# npm that packageManager of ci/tools/package.json names, the Debian packages of that Dockerfile, the engine test images in
+# packages/providers/test/container-engine.test.mts and devcontainer-engine.test.mts, and pnpm in ci/tools with packageManager in
+# package.json, whose versions match (check.mjs).
+# Each version update waits until the release is 3 days old (cooldown): a release withdrawn within that time never reaches a
 # version-update pull request. Security updates are not delayed (the cooldown applies to version updates only), so they
 # can name a newer release.
 # Each group takes minor and patch updates only: a major opens its own pull request per dependency, so it gets its own
@@ -36,6 +39,8 @@ updates:
         update-types: [minor, patch]
   # The root's @types/node stays on the major of the plugin's Node.js runtime floor (22), so a newer Node API fails the type
   # check; the app's, in the catalog, on the major of its floor (26).
+  # openapi-types stays on the major 12 that fastify-type-provider-zod names as its peer: strictPeerDependencies refuses another, which
+  # fails the entry's run.
   # The npm ecosystem updates pnpm-lock.yaml with pnpm.
   - package-ecosystem: npm
     commit-message: { prefix: chore, include: scope }
@@ -46,6 +51,8 @@ updates:
       default-days: 3
     ignore:
       - dependency-name: '@types/node'
+        update-types: ['version-update:semver-major']
+      - dependency-name: openapi-types
         update-types: ['version-update:semver-major']
     groups:
       all:
@@ -72,9 +79,11 @@ updates:
         patterns: ['*']
         update-types: [minor, patch]
   # The dev container CLI and esbuild, by npm. pnpm moves by hand with packageManager in package.json: one without the other fails check.mjs.
+  # packageManager in ci/tools/package.json names npm, at the version of CI's Node.js and moved by hand with it: without it Dependabot
+  # reads the root's pnpm workspace into this entry.
   - package-ecosystem: npm
     commit-message: { prefix: chore, include: scope }
-    directory: /.github/tools
+    directory: /ci/tools
     schedule:
       interval: weekly
     cooldown:
@@ -91,7 +100,7 @@ updates:
         update-types: [minor, patch]
   - package-ecosystem: npm
     commit-message: { prefix: chore, include: scope }
-    directory: /.github/srt
+    directory: /ci/srt
     schedule:
       interval: weekly
     cooldown:
@@ -114,7 +123,6 @@ updates:
       default-days: 3
     ignore:
       - dependency-name: library/node
-        update-types: ['version-update:semver-major', 'version-update:semver-minor', 'version-update:semver-patch']
     groups:
       devcontainer:
         patterns: ['*']

@@ -18,7 +18,7 @@ test('changes: a pull request runs the jobs its files reach', () => {
   assert.deepEqual(decide('pull_request', ['packages/hosts/src/codex.mts']), { ...none, plugin: true, app: true, cli: true, srt: true });
   assert.deepEqual(decide('pull_request', ['plugins/cedarloom/skills/workflow/SKILL.md']), { ...none, plugin: true, cli: true, site: true });
   assert.deepEqual(decide('pull_request', ['packages/watcher/test/watcher-merge.test.mts']), { ...none, plugin: true, cli: true, macos: true });
-  assert.deepEqual(decide('pull_request', ['.github/srt/pnpm-lock.yaml']), { ...none, srt: true });
+  assert.deepEqual(decide('pull_request', ['ci/srt/pnpm-lock.yaml']), { ...none, srt: true });
   assert.deepEqual(decide('pull_request', ['.github/workflows/ci.yml']), all);
   assert.deepEqual(decide('pull_request', ['.github/actions/setup/action.yml']), all);
 });

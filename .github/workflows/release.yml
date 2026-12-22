@@ -359,12 +359,12 @@ jobs:
         with:
           node-version: 26.13.0
           package-manager-cache: false
-      # pnpm by the hash in .github/tools/package-lock.json; Claude Code by .github/claude-code/pnpm-lock.yaml, without install
+      # pnpm by the hash in ci/tools/package-lock.json; Claude Code by .github/claude-code/pnpm-lock.yaml, without install
       # scripts: the native binary of the runner's platform package goes on PATH.
       - name: Install Claude Code
         run: |
-          npm ci --prefix stable/.github/tools --no-audit --no-fund
-          export PATH="$PWD/stable/.github/tools/node_modules/.bin:$PATH"
+          npm ci --prefix stable/ci/tools --no-audit --no-fund
+          export PATH="$PWD/stable/ci/tools/node_modules/.bin:$PATH"
           pnpm --dir stable/.github/claude-code install --frozen-lockfile --ignore-scripts
           echo "$PWD/stable/.github/claude-code/node_modules/@anthropic-ai/claude-code-linux-x64" >> "$GITHUB_PATH"
       - name: Install from stable

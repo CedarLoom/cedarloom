@@ -2,6 +2,7 @@
   "name": "ci-tools",
   "private": true,
   "description": "pnpm, the dev container CLI and esbuild (the host plugins of build.mjs) for CI and the dev container, installed by npm ci: package-lock.json pins each by hash.",
+  "packageManager": "npm@11.20.0",
   "dependencies": {
     "@devcontainers/cli": "0.90.0",
     "esbuild": "0.28.2",
