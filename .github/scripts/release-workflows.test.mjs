@@ -1,4 +1,5 @@
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -106,6 +107,53 @@ test('release.yml gives id-token to the job npm of the CLI, for the release on m
   assert.match(npm, /^ {4}if: .*github\.ref == 'refs\/heads\/main'.*needs\.release\.outputs\.version != ''/m);
   assert.doesNotMatch(npm, /uses: actions\/checkout|pnpm install|npm ci/);
 });
+
+// Runs a publish step on a tarball of these manifests. Stubs: gh answers with the check script, and npm answers `view` with the version
+// when it is on npm and logs every call. The check itself runs with the real node and npm, which read the tarball.
+const checkScript = readFileSync(new URL('packed-package.mjs', import.meta.url), 'utf8');
+function publishStep(step, manifests, { onNpm = false, gh = 'cat script' } = {}) {
+  const dir = mkdtempSync(join(tmpdir(), 'publish-step-'));
+  try {
+    for (const [folder, manifest] of Object.entries(manifests)) {
+      mkdirSync(join(dir, folder));
+      writeFileSync(join(dir, folder, 'package.json'), JSON.stringify(manifest));
+    }
+    const PACKAGE = join(dir, 'p.tgz');
+    assert.equal(spawnSync('tar', ['-czf', PACKAGE, ...Object.keys(manifests)], { cwd: dir }).status, 0);
+    writeFileSync(join(dir, 'script'), checkScript);
+    writeFileSync(join(dir, 'calls'), '');
+    const stubs = `gh() { ${gh}; }
+npm() { echo "$1" >> calls; case "$1" in view) ${onNpm ? 'echo 1.2.3' : 'return 1'} ;; esac; }
+`;
+    const out = spawnSync('bash', ['-e', '-c', stubs + runBlock(release, step)], {
+      cwd: dir, encoding: 'utf8',
+      env: { ...process.env, RUNNER_TEMP: dir, GITHUB_REPOSITORY: 'o/r', GITHUB_SHA: 'aaaa', VERSION: '1.2.3', PACKAGE, DIGEST: createHash('sha256').update(readFileSync(PACKAGE)).digest('hex') },
+    });
+    return { status: out.status, calls: readFileSync(join(dir, 'calls'), 'utf8').trim().split('\n').join(' ') };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+for (const [jobName, step, name] of [['npm', 'Publish the cedarloom command', '@cedarloom/cli'], ['app-npm', 'Publish the app', '@cedarloom/app']]) {
+  const good = { name, version: '1.2.3', publishConfig: { access: 'public' } };
+  test(`release.yml publishes the checked package in the job ${jobName}, and a rerun skips a version on npm`, () => {
+    assert.deepEqual(publishStep(step, { package: good }), { status: 0, calls: 'view publish' });
+    assert.deepEqual(publishStep(step, { package: good }, { onNpm: true }), { status: 0, calls: 'view' });
+  });
+  test(`release.yml publishes nothing in the job ${jobName} when the manifest is refused or the check stops`, () => {
+    const refused = [
+      { package: { ...good, name: '@cedarloom/other' } },
+      { package: { ...good, version: '1.2.4' } },
+      { package: { ...good, publishConfig: { access: 'public', tag: 'next' } } },
+      // npm reads the later of two manifests.
+      { package: good, second: { ...good, version: '1.2.4' } },
+    ];
+    for (const manifests of refused) assert.deepEqual(publishStep(step, manifests), { status: 1, calls: '' }, JSON.stringify(manifests));
+    for (const gh of ['return 1', 'true', 'echo "process.exit(0)"', 'echo "throw 1"'])
+      assert.deepEqual(publishStep(step, { package: good }, { gh }), { status: 1, calls: '' }, gh);
+  });
+}
 
 // Runs the step "The release commit" with a stub gh that answers by its arguments; returns its exit status, outputs and message.
 function releaseCommit({ tag, ref = 'refs/heads/main', commit = 'c0ffee', tagObject = commit, compare = 'ahead' }) {

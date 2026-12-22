@@ -47,7 +47,7 @@ const NO_SRT = FOLDERS.filter((folder) => !existsSync(join(folder, 'srt'))).join
 const GH = installed('gh', '/opt/homebrew/bin/gh', '/usr/local/bin/gh');
 // CEDARLOOM_SRT_LIVE=1, as the run before a push and the srt-linux job set it, fails the live tests instead of skipping them without srt.
 const LIVE = process.env['CEDARLOOM_SRT_LIVE'] === '1';
-const LIVE_SKIP = !SRT && !LIVE ? 'srt is not installed: install @anthropic-ai/sandbox-runtime@0.0.83, or set CEDARLOOM_SRT_LIVE=1 to fail here' : false;
+const LIVE_SKIP = !SRT && !LIVE ? 'srt is not installed: install @anthropic-ai/sandbox-runtime@0.0.84, or set CEDARLOOM_SRT_LIVE=1 to fail here' : false;
 // The TCP ports process pid listens on, by lsof.
 const LSOF = ['/usr/sbin/lsof', '/usr/bin/lsof'].find((file) => existsSync(file)) ?? 'lsof';
 const listening = (pid: number) => spawnSync(LSOF, ['-a', '-p', String(pid), '-iTCP', '-sTCP:LISTEN', '-n', '-P', '-Fn'], { encoding: 'utf8' }).stdout.split('\n').filter((line) => line.startsWith('n')).map((line) => line.slice(1));
@@ -91,7 +91,7 @@ const DENIED = MAC ? /Operation not permitted/ : /No such file|Read-only file sy
 function pinnedSrt() {
   assert.ok(SRT, 'CEDARLOOM_SRT_LIVE=1 is set and no srt is on PATH');
   const file = realpathSync(SRT);
-  assert.equal(execFileSync(process.execPath, [file, '--version'], { encoding: 'utf8' }).trim(), '0.0.83');
+  assert.equal(execFileSync(process.execPath, [file, '--version'], { encoding: 'utf8' }).trim(), '0.0.84');
   return file;
 }
 
@@ -167,15 +167,15 @@ test('srt sandbox refuses instead of running unsandboxed', () => {
   const state = join(root, 'state');
   // A sandboxed job to continue, made before the cases: every refusal leaves it and its worktree as they were.
   const { id, worktree } = cloneJob(state, clone);
-  const install = 'npm install -g @anthropic-ai/sandbox-runtime@0.0.83';
-  const writable = fakeSrt(join(state, 'cedarloom', 'tools'), '0.0.83');
+  const install = 'npm install -g @anthropic-ai/sandbox-runtime@0.0.84';
+  const writable = fakeSrt(join(state, 'cedarloom', 'tools'), '0.0.84');
   // An srt outside, one of whose node_modules packages links into the state folder.
-  const linked = fakeSrt(join(root, 'linked'), '0.0.83');
+  const linked = fakeSrt(join(root, 'linked'), '0.0.84');
   mkdirSync(join(state, 'cedarloom', 'planted'), { recursive: true });
   symlinkSync(join(state, 'cedarloom', 'planted'), join(root, 'linked', 'node_modules', 'planted'));
   // A PATH of an srt and the fake CLIs, with fakes of srt's Linux tools, bwrap running script unless it is null, and the real git: no
   // real bwrap is on it.
-  const linux = (name: string, script: string | null, srtBin = fakeSrt(join(root, name), '0.0.83').bin) => {
+  const linux = (name: string, script: string | null, srtBin = fakeSrt(join(root, name), '0.0.84').bin) => {
     const tools = join(root, `${name}-tools`);
     mkdirSync(tools);
     const programs: [tool: string, text: string][] = [['socat', 'exit 0'], ['rg', 'exit 0']];
@@ -187,8 +187,8 @@ test('srt sandbox refuses instead of running unsandboxed', () => {
   let restricted = false;
   try { restricted = readFileSync('/proc/sys/kernel/apparmor_restrict_unprivileged_userns', 'utf8').trim() === '1'; } catch { /* no AppArmor setting */ }
   const cases = [
-    ['no srt', path, 'srt is in no absolute folder of PATH: install it with npm install -g @anthropic-ai/sandbox-runtime@0.0.83'],
-    ['another version', `${fakeSrt(join(root, 'old'), '0.0.82').bin}${delimiter}${path}`, `srt --version prints 0.0.82, and CedarLoom runs srt 0.0.83 only: ${install}`],
+    ['no srt', path, 'srt is in no absolute folder of PATH: install it with npm install -g @anthropic-ai/sandbox-runtime@0.0.84'],
+    ['another version', `${fakeSrt(join(root, 'old'), '0.0.82').bin}${delimiter}${path}`, `srt --version prints 0.0.82, and CedarLoom runs srt 0.0.84 only: ${install}`],
     ['a folder a worker writes', `${writable.bin}${delimiter}${path}`, `srt's ${writable.cli} overlaps ${join(state, 'cedarloom')}, which a worker can write: install srt outside it, as with ${install}`],
     ['a module linked into a folder a worker writes', `${linked.bin}${delimiter}${path}`, `srt's ${join(state, 'cedarloom', 'planted')} overlaps ${join(state, 'cedarloom')}, which a worker can write: install srt outside it, as with ${install}`],
     // The probe's output holds the GitHub token, which the reason shows replaced.
@@ -196,7 +196,7 @@ test('srt sandbox refuses instead of running unsandboxed', () => {
     // On Linux: a missing tool, a package without the seccomp helper, and a bubblewrap that makes no user namespace, by AppArmor or else.
     ...(MAC ? [] : [
       ['no bwrap', linux('nobwrap', null), 'srt needs bwrap, which this machine lacks: install them with sudo apt-get install bubblewrap socat ripgrep openssh-client, or your distribution\'s packages of those tools'],
-      ['no seccomp helper', linux('noseccomp', 'exit 0', fakeSrt(join(root, 'noseccomp'), '0.0.83', { seccomp: false }).bin), `srt has no seccomp helper for this ${process.arch} processor in ${join(root, 'noseccomp', 'node_modules', '@anthropic-ai', 'sandbox-runtime')}, and without one a worker opens unix sockets: install srt again with ${install}`],
+      ['no seccomp helper', linux('noseccomp', 'exit 0', fakeSrt(join(root, 'noseccomp'), '0.0.84', { seccomp: false }).bin), `srt has no seccomp helper for this ${process.arch} processor in ${join(root, 'noseccomp', 'node_modules', '@anthropic-ai', 'sandbox-runtime')}, and without one a worker opens unix sockets: install srt again with ${install}`],
       ['no user namespace', linux('userns', 'echo \'bwrap: setting up uid map: Permission denied\' >&2; exit 1'), restricted ? 'bubblewrap cannot make a user namespace, as AppArmor restricts them: run sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0, or grant bwrap userns in an AppArmor profile' : 'bubblewrap cannot make a user namespace (exit code 1): bwrap: setting up uid map: Permission denied'],
     ]),
   ];
@@ -221,9 +221,9 @@ test('step output paths: plain start and continue --sandbox srt give srt each --
   t.after(() => removeRoot(root));
   const state = join(root, 'state');
   // An srt whose probe keeps the settings file it was given, then fails, so the start ends there.
-  const fake = fakeSrt(join(root, 'kept'), '0.0.83');
+  const fake = fakeSrt(join(root, 'kept'), '0.0.84');
   const kept = join(root, 'kept.json');
-  writeFileSync(fake.cli, `import { copyFileSync } from 'node:fs';\nif (process.argv[2] === '--version') { console.log('0.0.83'); process.exit(0); }\ncopyFileSync(process.argv[process.argv.indexOf('--settings') + 1], ${JSON.stringify(kept)});\nprocess.exit(71);\n`, { mode: 0o755 });
+  writeFileSync(fake.cli, `import { copyFileSync } from 'node:fs';\nif (process.argv[2] === '--version') { console.log('0.0.84'); process.exit(0); }\ncopyFileSync(process.argv[process.argv.indexOf('--settings') + 1], ${JSON.stringify(kept)});\nprocess.exit(71);\n`, { mode: 0o755 });
   const tools = join(root, 'tools');
   mkdirSync(tools);
   for (const tool of ['socat', 'rg', 'bwrap']) writeFileSync(join(tools, tool), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
@@ -259,7 +259,7 @@ test('start worktree sandbox: under srt a linked worktree of the clone, and the 
   mkdirSync(tools);
   for (const tool of ['socat', 'rg', 'bwrap']) writeFileSync(join(tools, tool), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
   symlinkSync(GIT, join(tools, 'git'));
-  const PATH = [fakeSrt(join(root, 'srt'), '0.0.83').bin, bin, tools].join(delimiter);
+  const PATH = [fakeSrt(join(root, 'srt'), '0.0.84').bin, bin, tools].join(delimiter);
   const start = (worktree: string) => plain(['start', '--repo', clone, '--branch', 'main', '--worktree', worktree, '--brief-file', brief, '--agent', 'claude', '--permission-mode', 'auto', '--sandbox', 'srt'], { PATH });
   const linked = join(root, 'linked');
   gitAt(clone)('worktree', 'add', '-q', '--detach', linked, 'origin/HEAD');
@@ -443,7 +443,7 @@ async function appFixture(t: TestContext) {
   const gh = join(s.root, 'tools', 'gh');
   // gh reads GH_ENTERPRISE_TOKEN for a host other than github.com and *.ghe.com, as the fake API's is.
   writeFileSync(gh, '#!/bin/sh\nprintf \'%s\\n\' "$GH_ENTERPRISE_TOKEN"\n', { mode: 0o755 });
-  const fake = fakeSrt(join(s.root, 'srt-run'), '0.0.83', { run: true });
+  const fake = fakeSrt(join(s.root, 'srt-run'), '0.0.84', { run: true });
   const mint = { client: CLIENT, key: privateKey, api: `https://${host}/api/v3`, repo: 'acme/widgets', proxy: {} };
   const runJob = (cli: string, input: unknown) => new Promise<{ status: number | null; stderr: string; argv: string }>((resolve) => {
     const job = { dir, worktree, plugin: PLUGIN, scripts: PLUGIN, plugins: [], read: [], configHome: s.configHome, domains: ['example.org'], program: fake.cli, git: { gh, name: 't', email: 't@example.com', provider: 'github', origin: 'https://github.com' } };
@@ -684,7 +684,7 @@ test('sandbox: plain start --sandbox srt rewrites an SSH alias origin in the job
   const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048, privateKeyEncoding: { type: 'pkcs1', format: 'pem' }, publicKeyEncoding: { type: 'spki', format: 'pem' } });
   writeFileSync(join(s.secrets, 'app.pem'), privateKey, { mode: 0o600 });
   writeUser(s.configHome, { ...s.sources, tokens: { github: { app: { client: CLIENT, key: { file: join(s.secrets, 'app.pem') } } } } });
-  const fake = fakeSrt(join(s.root, 'srt-alias'), '0.0.83', { run: true });
+  const fake = fakeSrt(join(s.root, 'srt-alias'), '0.0.84', { run: true });
   for (const tool of ['bwrap', 'socat', 'rg']) writeFileSync(join(s.bin, tool), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
   writeFileSync(join(s.bin, 'ssh'), `#!/bin/sh
 if [ "$1" = '-G' ]; then
@@ -770,7 +770,7 @@ test('sandbox: srt wraps the CLI as Node.js running the pinned srt with the job\
   t.after(() => rmSync(srtTemp, { recursive: true, force: true }));
   mkdirSync(join(dir, 'signing'));
   writeFileSync(join(dir, 'signing', 'key'), 'key\n', { mode: 0o400 });
-  const fake = fakeSrt(join(root, 'srt'), '0.0.83');
+  const fake = fakeSrt(join(root, 'srt'), '0.0.84');
   mkdirSync(join(root, 'tools'));
   const gh = join(root, 'tools', 'gh'), cli = join(root, 'tools', 'claude');
   for (const file of [gh, cli]) writeFileSync(file, '#!/bin/sh\n', { mode: 0o755 });
@@ -869,7 +869,7 @@ test('step output read srt: a worker reads the folders of earlier steps\' output
   if (!MAC) t.after(() => rmSync(srtTempOf(id), { recursive: true, force: true }));
   mkdirSync(join(dir, 'signing'));
   writeFileSync(join(dir, 'signing', 'key'), 'key\n', { mode: 0o400 });
-  const fake = fakeSrt(join(root, 'srt'), '0.0.83');
+  const fake = fakeSrt(join(root, 'srt'), '0.0.84');
   mkdirSync(join(root, 'tools'));
   const gh = join(root, 'tools', 'gh'), cli = join(root, 'tools', 'claude');
   for (const file of [gh, cli]) writeFileSync(file, '#!/bin/sh\n', { mode: 0o755 });
@@ -892,7 +892,7 @@ test('sandbox: Jira worker identity forwards JIRA_EMAIL alongside JIRA_URL and c
   t.after(() => rmSync(srtTemp, { recursive: true, force: true }));
   mkdirSync(join(dir, 'signing'));
   writeFileSync(join(dir, 'signing', 'key'), 'key\n', { mode: 0o400 });
-  const fake = fakeSrt(join(root, 'srt'), '0.0.83');
+  const fake = fakeSrt(join(root, 'srt'), '0.0.84');
   const gh = join(bin, 'gh'), cli = join(bin, 'claude');
   const job = { dir, worktree, repo: clone, plugin: PLUGIN, scripts: PLUGIN, plugins: [], read: [], configHome: join(root, 'config'), domains: ['models.example.com'], program: fake.cli, git: { gh, name: 'Owner Name', email: 'owner@example.com', provider: 'github', origin: 'https://github.com' } };
   const host = {
@@ -917,9 +917,9 @@ test('sandbox: Jira worker identity forwards JIRA_EMAIL alongside JIRA_URL and c
   assert.deepEqual(['JIRA_URL', 'JIRA_EMAIL'].map(runEnv), [true, true]);
   assert.deepEqual(['JIRA_API_TOKEN', 'GH_CONFIG_DIR', 'GLAB_CONFIG_DIR', 'AZURE_CONFIG_DIR'].map(runEnv), [false, false, false, false]);
   // Through plain.mts start -> runEnv -> boxEnv -> probe -> srt.wrap -> srtEnv end-to-end.
-  const probeSrt = fakeSrt(join(root, 'probe-srt'), '0.0.83');
+  const probeSrt = fakeSrt(join(root, 'probe-srt'), '0.0.84');
   const probeEnv = join(root, 'probe-env.json');
-  writeFileSync(probeSrt.cli, `import { writeFileSync } from 'node:fs';\nif (process.argv[2] === '--version') console.log('0.0.83');\nelse { writeFileSync(${JSON.stringify(probeEnv)}, JSON.stringify(process.env)); process.exit(71); }\n`, { mode: 0o755 });
+  writeFileSync(probeSrt.cli, `import { writeFileSync } from 'node:fs';\nif (process.argv[2] === '--version') console.log('0.0.84');\nelse { writeFileSync(${JSON.stringify(probeEnv)}, JSON.stringify(process.env)); process.exit(71); }\n`, { mode: 0o755 });
   const tools = join(root, 'probe-tools');
   mkdirSync(tools);
   for (const tool of ['bwrap', 'socat', 'rg']) writeFileSync(join(tools, tool), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
@@ -1281,7 +1281,7 @@ mkdir -p .git/objects/$D && printf 'blob 5\\0evil\\n' | /usr/bin/perl -MCompress
   }
   assert.match(gitAt(worktree)('log', '-1', '--format=%s').toString(), /^x\n$/);
 
-  // srt's write-deny placeholders for the names it protects (srt 0.0.83), which it makes in the checkout on Linux: device files
+  // srt's write-deny placeholders for the names it protects (srt 0.0.84), which it makes in the checkout on Linux: device files
   // inside, and empty files on the host once a SIGKILL stops srt. The job's info/exclude keeps them out of git add -A inside, and out
   // of git status on the host after a normal run and after a SIGKILL, so no salvage commits them.
   const PROTECTED = ['.gitconfig', '.gitmodules', '.bashrc', '.bash_profile', '.zshrc', '.zprofile', '.profile', '.ripgreprc', '.mcp.json', '.vscode', '.idea', '.claude/commands', '.claude/agents'];
