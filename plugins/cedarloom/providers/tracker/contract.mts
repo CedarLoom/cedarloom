@@ -76,7 +76,11 @@ export type RepositoryRow = Exclude<keyof RepositoryProvider, keyof RepositoryLi
 const GITEA_API = 'https://gitea.com/swagger.v1.json';
 const FORGEJO_API = 'https://codeberg.org/swagger.v1.json';
 const AZURE_GIT = 'https://learn.microsoft.com/en-us/rest/api/azure/devops/git/';
-const STACKS = { level: 'unbuilt', note: 'no stack is recognized or merged in order', issue: 2519 } as const;
+// A forge with no native stack API takes sequential pull requests: the next part starts once the one below merged. The forge-specific
+// rows say what the host has that the provider does not use yet (issue 2691).
+const STACKS = { level: 'emulated', note: 'sequential pull requests: the next part starts once the one below merged' } as const;
+const STACK_OP = (note: string, source?: string) => ({ level: 'unbuilt', note, ...(source ? { source } : {}), issue: 2691 }) as const;
+const NO_STACK_OP = (note: string) => ({ level: 'host', note }) as const;
 const RULES_LATER = (note: string) => ({ level: 'unbuilt', note, issue: 2575 }) as const;
 const GITEA_REPOSITORY_SUPPORT = (api: string): Partial<Record<RepositoryRow, Support>> => ({
   'pr.conflicted': { level: 'unbuilt', note: "the list's mergeable is false for a draft and while the host tests the merge too, so it tells no conflict", source: api, issue: 2521 },
@@ -103,7 +107,6 @@ export const REPOSITORY_PROVIDERS: Record<string, HostedProvider<RepositoryRow>>
   github: { experimental: false, guarded: true, env: GH_ENV, supportedEvents: GITHUB_REPOSITORY_EVENTS, support: {
     bypass: { level: 'emulated', note: "a ruleset's bypass list; classic branch protection's admin exemption is not named" },
     mergeMethods: { level: 'emulated', note: "a ruleset's allowed merge methods; the repository's merge settings are not read" },
-    stacks: { ...STACKS, source: 'https://docs.github.com/en/pull-requests/get-started/about-stacked-prs' },
   } },
   gitlab: { experimental: true, guarded: true, env: GL_ENV, supportedEvents: GITLAB_EVENTS, support: {
     requiredChecks: { level: 'emulated', note: 'a required pipeline shows in the merge state, not as named checks' },
@@ -114,13 +117,17 @@ export const REPOSITORY_PROVIDERS: Record<string, HostedProvider<RepositoryRow>>
     bypass: { level: 'host', note: 'protected branches name who may push and merge; no rule has a bypass list' },
     rateLimits: { level: 'host', note: 'limits come in response headers alone; a 429 answer holds the calls' },
     activeWorkflows: { level: 'emulated', note: "a project's pipeline counts as its one workflow" },
-    stacks: { ...STACKS, source: 'https://docs.gitlab.com/user/project/merge_requests/reviews/stacked_merge_requests/' },
+    stacks: STACKS,
+    stackPullRequest: STACK_OP('a merge request that targets another one\'s source branch is a stack, which glab stack (an experiment) manages', 'https://docs.gitlab.com/user/project/merge_requests/reviews/stacked_merge_requests/'),
+    mergeStack: STACK_OP('a merge train takes the merge requests of a stack in order (Premium)', 'https://docs.gitlab.com/ci/pipelines/merge_trains/'),
   } },
   gitea: { experimental: true, guarded: true, env: GITEA_ENV, supportedEvents: GITEA_EVENTS, support: {
     ...GITEA_REPOSITORY_SUPPORT(GITEA_API),
     enqueuePullRequest: { level: 'unbuilt', note: 'Gitea 29.0 (unreleased) adds a merge queue API', source: GITEA_API, issue: 2519 },
     dequeuePullRequest: { level: 'unbuilt', note: 'Gitea 29.0 (unreleased) adds a merge queue API', source: GITEA_API, issue: 2519 },
     mergeQueue: { level: 'unbuilt', note: 'Gitea 29.0 (unreleased) adds a merge queue API', source: GITEA_API, issue: 2519 },
+    stackPullRequest: NO_STACK_OP('no stack feature: a pull request on another one\'s branch retargets once that one merges (unverified)'),
+    mergeStack: NO_STACK_OP('no stack feature'),
   } },
   forgejo: { experimental: true, guarded: true, env: FORGEJO_ENV, supportedEvents: FORGEJO_EVENTS, support: {
     ...GITEA_REPOSITORY_SUPPORT(FORGEJO_API),
@@ -128,6 +135,8 @@ export const REPOSITORY_PROVIDERS: Record<string, HostedProvider<RepositoryRow>>
     mergeQueue: { level: 'host', note: 'no merge queue', source: FORGEJO_API },
     enqueuePullRequest: { level: 'host', note: 'no merge queue', source: FORGEJO_API },
     dequeuePullRequest: { level: 'host', note: 'no merge queue', source: FORGEJO_API },
+    stackPullRequest: NO_STACK_OP('no stack feature: a pull request on another one\'s branch retargets once that one merges'),
+    mergeStack: NO_STACK_OP('no stack feature'),
   } },
   azure: { experimental: true, guarded: true, env: AZURE_ENV, supportedEvents: AZURE_EVENTS, support: {
     'release.published': { level: 'host', note: 'Azure Repos has no releases' },
@@ -150,6 +159,8 @@ export const REPOSITORY_PROVIDERS: Record<string, HostedProvider<RepositoryRow>>
     rateLimits: { level: 'emulated', note: 'from the rate limit headers of earlier answers' },
     teamSlug: { level: 'emulated', note: "a team's id stands for its slug" },
     stacks: STACKS,
+    stackPullRequest: NO_STACK_OP('no stack feature: the target branch of a pull request changes by hand'),
+    mergeStack: NO_STACK_OP('no stack feature'),
   } },
 };
 
@@ -351,12 +362,18 @@ export type RepositoryProvider = RepositoryLinks & {
   // The paths its files have and had (a rename gives both), and whether each of its commits has a verified signature (true, false).
   pullRequestFiles(repo: string, n: number): string[];
   commitVerifications(repo: string, n: number): string[];
-  // Opens a pull request of head and returns gh's output, its link; edits one's body; merges one by squash, pinned to head; turns
-  // auto-merge off.
-  createPullRequest(repo: string, head: string, title: string, body: string): string;
+  // Opens a pull request of head into base and returns gh's output, its link; edits one's body; merges one by squash, pinned to head;
+  // turns auto-merge off.
+  createPullRequest(repo: string, head: string, base: string, title: string, body: string): string;
   editPullRequestBody(repo: string, n: number, body: string): void;
   mergePullRequest(repo: string, n: number, head: string): void;
   disableAutoMerge(repo: string, n: number): void;
+  // Stacked pull requests: puts pull request n, whose base is pull request below's head branch, on the top of the stack that holds
+  // below, or makes a stack of the two. Merges pull request n by squash, pinned to head, with the open pull requests below it in its
+  // stack, or queues them where the base has a merge queue, and says what happened: merged, queued, or pending (the host works on it).
+  // A host with no stack feature throws.
+  stackPullRequest(repo: string, below: number, n: number): void;
+  mergeStack(repo: string, n: number, head: string): 'merged' | 'queued' | 'pending';
   // Adds a label to pull request n, which repo gets where it has none of that name; removes one, and throws an HTTP 404 where it has
   // none; comments on it and returns the comment's link. A pull request's own number, which on GitLab and Azure DevOps is no issue's.
   addPullRequestLabel(repo: string, n: number, name: string): void;

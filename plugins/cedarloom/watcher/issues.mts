@@ -16,7 +16,9 @@ import { read as readTasks } from './tasks.mts';
 import { keysOf } from './caps.mts';
 import { classModels, labelSources, resolveRunModels, shownIgnored, storedSources, type OverrideStep, type RunModels, type Source } from '../core/model-override.mts';
 import { clearExpired, expired, readOverrides, storedOf, type Stored } from './overrides.mts';
-import { doneLines, goal, size } from '../skills/workflow/scripts/text.mts';
+import { doneLines, goal, size, startsAfter } from '../skills/workflow/scripts/text.mts';
+import { lowerOf, stackOn, stacksOn } from './stack.mts';
+import { fold } from '../shared/fold.mts';
 import { areasOf, scopeRoom, sessionOf } from '../shared/order.mts';
 import { busyServers, planRoutine, serverOf, type AnyCandidate } from './model-servers.mts';
 import { refOf } from './queue.mts';
@@ -29,7 +31,7 @@ import { defaulted, headOf, labelTimes, ownerAnswer, ownerIssue, RETRY, RETRY_BR
 import { issueText, type Handled } from './alerts.mts';
 import { readyHold } from './start-points.mts';
 import { listRuns, MAX_CHAIN_DEPTH, readJournal, reduceRun, type RunState } from '../core/journal.mts';
-import { alertsOf, batchIssuesOf, CANCELLED, isFlowRun, issueHome, openFlowRuns, pickAt, pickTemplate, redOf, runDrafts, runFilesOf, startFlowRun } from './flow-runner.mts';
+import { alertsOf, batchIssuesOf, CANCELLED, isFlowRun, issueHome, openFlowRuns, pickAt, pickTemplate, redOf, runDrafts, runFilesOf, stackParent, startFlowRun } from './flow-runner.mts';
 import { FlowNotFoundError } from '../core/flows.mts';
 import { holdsHuman, ownerCleared } from '../core/verdict.mts';
 import { filedPlan } from './runs.mts';
@@ -142,8 +144,28 @@ function pollTracker(repo: string, home: string, clone: () => string, base: stri
   if (areas.length) readPrFiles(repo, prs, poll);
   const batchOn = inside && cfg.flow.batch.enabled;
   const files = areas.length || batchOn ? filesOf(treeOf(repo, head, base, poll)) : (_named: string[]): string[] => [];
+  // The pull request a ready issue stacks on, where it is one of the three cases (stack.mts): the pull request of the open flow run of the
+  // issue it follows, so one the watcher itself opened. An outside tracker's issue and a queued one do not stack. A stacked issue is held by
+  // neither its blocker nor its Starts after line; one whose read fails stays blocked. occupied: the pull requests an open run, or an issue
+  // picked in this read, stacks on already.
+  const stackRuns = openFlowRuns().filter((r) => sameRepo(r.repo, repo));
+  const occupied = new Set(stackRuns.flatMap((r) => stackParent(r) ?? []));
+  const stackFor = (i: (typeof issues)[number]) => {
+    if (!inside || i.queued !== undefined || !stacksOn(cfg)) return null;
+    try {
+      const lower = lowerOf({ repo, blockers: openBlockers(home, i.number), after: startsAfter(i.body) }, (n) => stackRuns.find((r) => r.issue === n && issueHome(r).toLowerCase() === home.toLowerCase())?.pr ?? null);
+      const stack = lower === null ? null : stackOn(prs, lower, { def: base, needsHuman: names.needsHuman, owned: (n) => stackRuns.some((r) => r.pr === n), occupied, bots: cfg.reviewBots.logins });
+      if (stack) occupied.add(stack.parent);
+      return stack;
+    } catch (e) { note(poll, `${repo}#${i.number} stack`, `not stacked: ${message(e)}`, 'warn'); return null; }
+  };
+  const stacked = new Map<number, NonNullable<ReturnType<typeof stackFor>>>();
   // A queued issue's blockers were read with the queue: it comes here only once none is open.
-  const candidates = issues.map((i) => ({ number: i.number, labels: i.labels, files: files(paths(i.body)), body: i.body, ...(i.queued !== undefined ? { queued: i.queued, labeler: null, blockers: [] } : free(i) ? { labeler: labeler(i.number, i.updatedAt), blockers: blockers(i.number) } : { labeler: null, blockers: [] }) }));
+  const candidates = issues.map((i) => {
+    const stack = free(i) ? stackFor(i) : null;
+    if (stack) stacked.set(i.number, stack);
+    return { number: i.number, labels: i.labels, files: files(paths(i.body)), body: i.body, ...(i.queued !== undefined ? { queued: i.queued, labeler: null, blockers: [] } : free(i) ? { labeler: labeler(i.number, i.updatedAt), blockers: stack ? [] : blockers(i.number), ...(stack ? { stacked: true as const } : {}) } : { labeler: null, blockers: [] }) };
+  });
   const blockersRead = (i: (typeof issues)[number]) => (free(i) || i.queued !== undefined ? candidates.find((c) => c.number === i.number)?.blockers ?? null : null);
   board(blockersRead);
   // Each area's room under its own limits now, so an issue held there takes no slot of the worker cap from another area's.
@@ -196,11 +218,11 @@ function pollTracker(repo: string, home: string, clone: () => string, base: stri
     waits(i, tier(i), `${alone(i)} waits for ${alone(i) === 'critical work' ? 'the first build candidate or one within the bench margin' : 'the first build candidate'}: ${(alone(i) === 'critical work' ? criticalRoom : retryRoom)?.line}`);
   }
   // Batches (flow.batch, batch.mts): the issues that would start but for their open blockers and the room, which stay with their run
-  // where it is the owner's queue, a retry, a model override or critical work. A batch starts as its first issue, with that issue's turn and
+  // where it is the owner's queue, a stacked part, a retry, a model override or critical work. A batch starts as its first issue, with that issue's turn and
   // slot, and the files and risk of all; its other issues leave the pick and wait with it.
   const overrideOf = (i: (typeof issues)[number]) => i.labels.some((l) => isOverrideLabel(home, l.name)) || (() => { try { const o = storedOf(readOverrides(), ref(i.number)); return o !== undefined && !expired(o, Date.now()); } catch { return true; } })();
   const planned: Planned[] = batchOn ? (() => {
-    const solo = new Set(issues.filter((i) => !free(i) || i.queued !== undefined || held.includes(i.number) || retried(i) || overrideOf(i) || unbatched.has(ref(i.number))).map((i) => i.number));
+    const solo = new Set(issues.filter((i) => !free(i) || i.queued !== undefined || stacked.has(i.number) || held.includes(i.number) || retried(i) || overrideOf(i) || unbatched.has(ref(i.number))).map((i) => i.number));
     const eligible = new Set(pick(candidates.map((c) => ({ ...c, blockers: [] })), { ...options, room: Infinity, areas: [], areaRoom: [] }).picked);
     let groups: number[][] = [];
     try { groups = handGroups(repo); } catch (e) { note(poll, 'batches', `groups started by hand not read: ${message(e)}`, 'warn'); }
@@ -331,7 +353,10 @@ function pollTracker(repo: string, home: string, clone: () => string, base: stri
       const kept = pushed !== undefined && headOf({ repo, branch: pushed }) !== null ? pushed : undefined;
       // An issue whose body's author is not trusted starts no run.
       const outside = inside ? undefined : { tracker: home, ref: ref(n) };
-      const trustedBrief = workerBrief({ repo, number: n, ...(outside ? { outside } : {}), title: item.title, labels: item.labels.map((l) => l.name), base, issue: item, comments, trusted, template: readFileSync(WORKER, 'utf8'), kept, facts: '', reviewAfter });
+      // A stacked issue's pull request goes into the head branch of the one below it, which its worker starts from.
+      const stack = stacked.get(n);
+      const into = stack?.base ?? base;
+      const trustedBrief = workerBrief({ repo, number: n, ...(outside ? { outside } : {}), title: item.title, labels: item.labels.map((l) => l.name), base: into, issue: item, comments, trusted, template: readFileSync(WORKER, 'utf8'), kept, facts: '', reviewAfter });
       if (!trustedBrief) {
         if (appPending(item)) {
           poll.issuesRead.delete(issue.queued === undefined ? repo.toLowerCase() : QUEUE_READ);
@@ -355,7 +380,7 @@ function pollTracker(repo: string, home: string, clone: () => string, base: stri
       const { template } = picked;
       const continues = headOf({ repo, branch: trustedBrief.branch }) !== null;
       let runId: string;
-      try { runId = startFlowRun({ repo, clone: clone(), base, branch: trustedBrief.branch, issue: n, ...(inside ? {} : { tracker: home, key: issue.key === true }), ...(issue.queued === undefined ? {} : { queued: true }), ...(retry ? { retry: true } : {}), ...(batched.length ? { batch: { issues: batched.map((b) => ({ number: b.item.number, title: b.item.title, body: b.item.body })), hardFiles: cfg.flow.batch.hardFiles } } : {}), body: item.body, risk: freshRisk, labels, models, continues, taskKeys: [key(home, n), ...batched.map((b) => key(home, b.item.number))], template, step: picked.step, sandbox: poll.cfg.sandbox, files: candidate.files, config: cfg }, flowHooks); } catch (e) {
+      try { runId = startFlowRun({ repo, clone: clone(), base: into, ...(stack ? { stack: stack.parent } : {}), branch: trustedBrief.branch, issue: n, ...(inside ? {} : { tracker: home, key: issue.key === true }), ...(issue.queued === undefined ? {} : { queued: true }), ...(retry ? { retry: true } : {}), ...(batched.length ? { batch: { issues: batched.map((b) => ({ number: b.item.number, title: b.item.title, body: b.item.body })), hardFiles: cfg.flow.batch.hardFiles } } : {}), body: item.body, risk: freshRisk, labels, models, continues, taskKeys: [key(home, n), ...batched.map((b) => key(home, b.item.number))], template, step: picked.step, sandbox: poll.cfg.sandbox, files: candidate.files, config: cfg }, flowHooks); } catch (e) {
         if (e instanceof FlowValidationError || e instanceof FlowNotFoundError) {
           if (batched.length) unbatched.add(ref(n));
           return hold(`not started: ${e.message}`);
@@ -493,7 +518,7 @@ function milestoneOf(home: string, i: { number: number; updatedAt: string }): st
 // Whether a label of home is a model override label: of the model, effort or vendor prefix (labels.model, labels.effort, labels.vendor).
 const isOverrideLabel = (home: string, name: string) => {
   const { model, effort, vendor } = labelsOf(home);
-  return overrideLabel({ model: [model.toLowerCase()], effort: [effort.toLowerCase()], vendor: [vendor.toLowerCase()] }, name);
+  return overrideLabel({ model: [fold(model)], effort: [fold(effort)], vendor: [fold(vendor)] }, name);
 };
 // The model override of issue n of home, task as the queue writes it (model-override.mts): the owner's stored one (overrides.json),
 // which replaces its labels, else its labels. Each label of the model, effort or vendor prefix counts where a

@@ -12,7 +12,8 @@ import { fnmatch } from './watch.mts';
 // An open issue with the ready label, the login of whoever last added that label (from its timeline), or null when no event names one,
 // its open blocking issues (`#12`, or `owner/repo#12` in another repository), the repository's files it names (filesOf) and its body.
 // queued: its position in the owner's local queue, which needs no label: the owner put it there on this machine.
-export type ReadyIssue = { number: number; labels: { name: string }[]; labeler: string | null; blockers: string[]; files: string[]; body: string; queued?: number };
+// stacked: its pull request stacks on the one below it (stack.mts), so no blocker or Starts after line holds it.
+export type ReadyIssue = { number: number; labels: { name: string }[]; labeler: string | null; blockers: string[]; files: string[]; body: string; queued?: number; stacked?: true };
 
 // The priority labels the watcher creates, with their descriptions. Any cl:p<number> ranks by its number, the lowest first.
 export const PRIORITIES = [['cl:p1', 'CedarLoom priority 1: starts before cl:p2'], ['cl:p2', 'CedarLoom priority 2, as an unlabelled issue: starts before cl:p3'], ['cl:p3', 'CedarLoom priority 3: starts after unlabelled ready issues']] as const;
@@ -100,7 +101,7 @@ export function pick(issues: ReadyIssue[], { trusted, room, waits, now, pull, la
       : owner ? `it waits for the owner (${names.needsHuman})`
       : parked ? `it is on hold (${names.deferred})`
       : untrusted ?? (problems.length ? `its body fails the ready check: ${problems.join('; ')}`
-      : issue.blockers.length ? `blocked by ${issue.blockers.join(', ')}` : after(issue.body) ?? (full ? `it waits for room under ${full.by}` : taken[sourceOf(issue)] >= room ? `it waits for ${waits}` : null));
+      : issue.blockers.length ? `blocked by ${issue.blockers.join(', ')}` : (issue.stacked ? null : after(issue.body)) ?? (full ? `it waits for room under ${full.by}` : taken[sourceOf(issue)] >= room ? `it waits for ${waits}` : null));
     if (reason) skipped.push({ number: issue.number, reason, ...(problems.length ? { problems } : {}) });
     else {
       picked.push(issue.number);

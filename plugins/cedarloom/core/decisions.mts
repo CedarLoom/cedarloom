@@ -173,11 +173,11 @@ export function titleFromBody(body: string, fallback: string): string {
   return (first ?? fallback).slice(0, 120);
 }
 
-// Metadata header lines naming the group or issue a decision record covers.
-export function decisionHeaderLines(repo: string, issue: number | null, group: DecisionGroup | null): string[] {
-  const members = group?.issues.length ? group.issues : issue !== null ? [issue] : [];
+// Metadata header lines naming the group, or without one the issue by its reference, a decision record covers.
+export function decisionHeaderLines(repo: string, issue: string | null, group: DecisionGroup | null): string[] {
+  const members = group?.issues.length ? group.issues.map((n) => `${repo}#${n}`) : issue !== null ? [issue] : [];
   return [
-    ...(members.length ? [`Issues: ${members.map((n) => `${repo}#${n}`).join(', ')}`] : []),
+    ...(members.length ? [`Issues: ${members.join(', ')}`] : []),
     ...(group?.plan === undefined ? [] : [`Plan: ${repo}#${group.plan}`]),
   ];
 }
@@ -196,7 +196,7 @@ export function renderDecisionRecord({
   number: number;
   title: string;
   repo: string;
-  issue: number | null;
+  issue: string | null;
   group: DecisionGroup | null;
   body: string;
   specSummary?: string | null;
@@ -222,13 +222,14 @@ export function renderDecisionRecord({
     'Later runs in this group follow this record. Changing a settled group decision asks the owner once at the configured needsHuman level.',
     '',
   ].join('\n');
-  const rawContext = cleanBlock(body) || `Decision record for ${repo}${issue === null ? '' : `#${issue}`}.`;
+  const rawContext = cleanBlock(body) || `Decision record for ${issue ?? repo}.`;
   const overhead = Buffer.byteLength(format(''), 'utf8');
   const budget = Math.max(256, Math.min(MAX_DECISION_SECTION_CHARS, MAX_DECISION_BYTES - overhead));
   return format(fitBytes(rawContext, budget));
 }
 
-// Brief lines for a flow step when decisions.target is "repo".
+// Brief lines for a flow step when decisions.target is "repo". outside: the issue is an outside tracker's, whose record only the watcher
+// writes, as a worker knows the issue's private text.
 export function decisionBriefLines({
   existing,
   nextPath,
@@ -236,6 +237,7 @@ export function decisionBriefLines({
   headerLines,
   stepRole,
   writeAccess,
+  outside,
 }: {
   existing: DecisionRecord | null;
   nextPath: string | null;
@@ -243,6 +245,7 @@ export function decisionBriefLines({
   headerLines: string[];
   stepRole: string | undefined;
   writeAccess: string;
+  outside: boolean;
 }): string[] {
   if (existing) {
     const fence = '`'.repeat(Math.max(3, ...[...existing.content.matchAll(/`+/g)].map((m) => m[0].length + 1)));
@@ -255,6 +258,9 @@ export function decisionBriefLines({
     ];
   }
   if (!owesRecord || !nextPath) return [];
+  if (outside) {
+    return stepRole === 'spec' || writeAccess === 'workspace' ? [`Decision record: this run adds one numbered record under \`${DECISIONS_DIR}/\` into its pull request, and the watcher writes it from your result summary. Write no file under \`${DECISIONS_DIR}/\`; put the settled decisions in the summary, without the issue's own text.`] : [];
+  }
   if (stepRole === 'spec') {
     return [`Decision record: this run writes one numbered record at \`${nextPath}\` under \`${DECISIONS_DIR}/\`. Summarize the settled decisions concisely in your result summary so the record captures them.`];
   }

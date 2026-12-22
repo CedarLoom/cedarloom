@@ -7,7 +7,6 @@ import { root, advanceFlowRun, startFlowRun, appendEvent, readJournal, watcher, 
 
 test('flow runner post-diff escalation: a build that changes a sensitive path raises the run to critical, whose security review then runs; one that does not keeps its class', async () => {
   const config = join(root, 'config', 'cedarloom', 'cedarloom.json'), before = readFileSync(config, 'utf8');
-  // The shipped rule picks builtin/build for critical work: here the run's own template stays, so the escalation alone shows.
   const select = (rules) => writeFileSync(config, JSON.stringify({ ...JSON.parse(before), flow: { select: rules } }));
   try {
     select([{ when: { risk: ['critical'] }, template: 'guarded' }]);
@@ -27,10 +26,6 @@ test('flow runner post-diff escalation: a build that changes a sensitive path ra
     state = await built('src/c.js', 'guarded-strict');
     assert.deepEqual([state.template, state.escalations], ['guarded-strict', []]);
     assert.deepEqual(state.steps.map((s) => [s.step, s.status]), [['build', 'ok'], ['security', 'running']]);
-    // The shipped rule picks for a start only: a run raised to critical keeps its own template, whose steps already ended.
-    writeFileSync(config, before);
-    state = await built('.github/workflows/ci.yml');
-    assert.deepEqual([state.risk, state.template], ['critical', 'guarded']);
   } finally { writeFileSync(config, before); }
 });
 

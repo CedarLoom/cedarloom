@@ -6,6 +6,7 @@ import { isAbsolute, resolve } from 'node:path';
 import { ownerOnlyLabel, removalOkFor, riskLabel, type OwnerLabels } from '../../core/config.mts';
 import { issueRisk, RISKS } from '../../core/flow.mts';
 import { gitProgram, program as onPath } from '../../core/git.mts';
+import { fold } from '../../shared/fold.mts';
 import { ADMIN, BODY, DISPATCH, FILLED, filledWrite, headerMethods, LABEL, withOverride, MERGE, PATH_UNREAD, READY, RELEASE, REMOVAL, TOKEN, UNREAD, held } from './categories.mts';
 
 // The mutation fields of a GraphQL text: a name counts anywhere in a text that also holds the word mutation, so no comma, comment
@@ -219,7 +220,7 @@ function routeCategory({ method, endpoint, fields, input, unread, own: text, lab
   // A label renamed to an owner's label puts it on every issue and pull request that carries the label.
   if (first === 'labels' && second !== undefined && (input || ownerLabel(fields.filter((f) => f.startsWith('new_name=')).map((f) => f.slice('new_name='.length))))) return LABEL;
   if (first === 'labels' && second !== undefined && readyLabel(fields.filter((f) => f.startsWith('new_name=')).map((f) => f.slice('new_name='.length)))) return READY;
-  if ((first === 'pulls' && third === 'merge') || first === 'merges' || (first === 'pulls' && parts.includes('dismissals'))) return MERGE;
+  if ((first === 'pulls' && (third === 'merge' || third === 'merge-async')) || first === 'merges' || (first === 'pulls' && parts.includes('dismissals'))) return MERGE;
   // A release names its tag in tag_name where it is created; another write of one, and a body from --input, name none.
   if ((first === 'releases' && second !== 'generate-notes') && held(RELEASE, parts.length === 4 && method === 'POST' && !input ? plainTag(fieldValue(fields, 'tag_name')) : undefined)) return RELEASE;
   if (first === 'git' && (second === 'refs' || second === 'tags')) {
@@ -290,16 +291,16 @@ export const ownerLabels = (names: OwnerLabels | null) => { owners = names; };
 export const ownersRead = () => owners !== null;
 // Whether label values (each a comma-separated list) name a label a session may not set at any needsHuman level (ownerOnlyLabel), or one
 // the shell fills in.
-export const ownerLabel = (values: string[]) => values.some((v) => v.replaceAll(FILLED, '').toLowerCase().split(',').some((name) => {
+export const ownerLabel = (values: string[]) => values.some((v) => fold(v.replaceAll(FILLED, '')).split(',').some((name) => {
   const n = name.trim();
   // A name the shell fills in may be any label.
   return /[$`]/.test(n) || (owners === null ? n !== '' : ownerOnlyLabel(owners, n));
 }));
 // Whether label values (each a comma-separated list) name the ready label, which a session adds only where actions.ready passes it. The
 // owner's labels are read here: while they are not, every label counts as one (ownerLabel) and the call is refused before.
-export const readyLabel = (values: string[]) => owners !== null && values.some((v) => v.toLowerCase().split(',').some((name) => owners!.ready.includes(name.trim())));
+export const readyLabel = (values: string[]) => owners !== null && values.some((v) => fold(v).split(',').some((name) => owners!.ready.includes(name.trim())));
 // Whether label values name a risk label, which a session may not remove, or a name the shell fills in ($, a backtick or FILLED).
-export const riskLabelIn = (values: string[]) => values.some((v) => v.toLowerCase().split(',').some((name) => {
+export const riskLabelIn = (values: string[]) => values.some((v) => fold(v).split(',').some((name) => {
   const n = name.trim();
   return /[$`]/.test(n) || n.includes(FILLED) || (owners === null ? n !== '' : riskLabel(owners, n));
 }));
@@ -307,7 +308,7 @@ export const riskLabelIn = (values: string[]) => values.some((v) => v.toLowerCas
 // while no config was loaded.
 export const holdsOwnerLabel = (text: string) => {
   if (owners === null) return true;
-  const lower = text.toLowerCase();
+  const lower = fold(text);
   return [...owners.removalOk, ...owners.planAccepted, ...owners.uncapped, ...[...owners.model, ...owners.effort, ...owners.vendor].map((p) => `${p}:`)].some((name) => lower.includes(name)) ||
     owners.risk.some((p) => lower.split(`${p}:`).slice(1).some((after) => !after.startsWith('critical')));
 };
@@ -341,7 +342,7 @@ function judge({ words, help, rest }: ReturnType<typeof positionals>, command: s
   if (help.has('--help') || (help.has('-h') && group !== 'auth' && !(group === 'repo' && sub === 'edit'))) return null;
   if (group === 'api') return firstRefused(withOverride([ghRequest(rest)], headerMethods(rest)).map((request) => apiCategory(request, command, allow)));
   if (group === 'issue') return issueCategory(sub, rest, allow);
-  if (group === 'pr' && sub === 'merge') return MERGE;
+  if ((group === 'pr' || group === 'stack') && sub === 'merge') return MERGE;
   if (group === 'pr' && addsOwnerLabel(sub, rest)) return LABEL;
   if (group === 'label' && sub === 'edit' && ownerLabel(optionValues(rest, 'n', 'name'))) return LABEL;
   // A risk label deleted or renamed leaves every issue and pull request that carries it.

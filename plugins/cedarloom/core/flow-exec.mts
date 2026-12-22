@@ -32,6 +32,7 @@ import {
   type ValidateFlowOptions,
   type WriteAccess,
 } from './flow.mts';
+import { diskFold } from '../shared/fold.mts';
 import type { Agent } from '../providers/agent/contract.mts';
 import type { FlowPlan } from './flow-plan.mts';
 
@@ -40,7 +41,6 @@ const FANOUT_TARGET_SUCCESS_OUTCOMES: ReadonlySet<TransitionOutcome> = new Set([
 const MERGE_PICK_SUCCESS_OUTCOMES: ReadonlySet<TransitionOutcome> = new Set(['ok', 'approved', 'findings']);
 const MERGE_CHECKPOINT_ROLES: ReadonlySet<StepRole> = new Set(['review', 'recheck', 'securityReview']);
 const MAX_SYMLINK_HOPS = 40;
-const CASE_INSENSITIVE_FS = process.platform === 'darwin' || process.platform === 'win32';
 
 // Bounded concurrency pool counting every parallel branch and fan-out target against worker limits.
 export class WorkerLimiter {
@@ -356,15 +356,9 @@ function canonicalWorkspacePath(raw: unknown, stepId: string, index: number): st
   return resolvedSegs.length > 0 ? join(curRoot, ...resolvedSegs) : curRoot;
 }
 
-function workspaceComparisonKey(canonicalPath: string): string {
-  if (process.platform === 'darwin') return canonicalPath.normalize('NFD').toLowerCase();
-  if (CASE_INSENSITIVE_FS) return canonicalPath.toLowerCase();
-  return canonicalPath;
-}
-
 function pathsOverlap(a: string, b: string): boolean {
-  const ka = workspaceComparisonKey(a);
-  const kb = workspaceComparisonKey(b);
+  const ka = diskFold(a);
+  const kb = diskFold(b);
   if (ka === kb) return true;
   const aPrefix = ka.endsWith(sep) ? ka : `${ka}${sep}`;
   const bPrefix = kb.endsWith(sep) ? kb : `${kb}${sep}`;

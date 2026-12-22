@@ -32,7 +32,7 @@ import { compileFlow, type FlowPlan } from '../core/flow-plan.mts';
 import { type AgentFlowStep, effectiveGateFor, type InstructionFile, type FanOutFlowStep, type Flow, FlowAccessError, type MergeFlowStep, type FlowTemplate, FlowValidationError, type FlowLayer, type FlowStep, type ModelFloor, type Gate, GATE_FIELDS, looser, resolveStaticScript, type Risk, RISKS, type TransitionOutcome, isAgentStep, exitsOf, fillPlaceholders, namedOutputs, variableOf, verifyPlaceholders } from '../core/flow.mts';
 import { selectTemplate, type Selected, type SelectInput } from '../core/flow-select.mts';
 import { FlowNotFoundError, loadChainById, loadFlowAtRef, loadFlowById } from '../core/flows.mts';
-import { hookFreeGit, hookFreeGitBatch, program } from '../core/git.mts';
+import { gitSigns, hookFreeGit, hookFreeGitBatch, program } from '../core/git.mts';
 import { MAX_DRAFTS } from './schedules.mts';
 import { appendEvent, atPlace, checkFiled, MAX_SUMMARY, foldRunToIndexes, type JournalEvent, listRuns, readArtifact, readJournal, recordArtifact, reduceRun, runsRoot, type RunState, type WorkerFailure } from '../core/journal.mts';
 import { DEFAULT_STEP_SKILL, formatStepSkillBrief, resolveStepSkill, validateSkillName } from '../core/skill-resolve.mts';
@@ -62,6 +62,7 @@ import { admitted, capabilitiesOf, endWaits, provider, queue, resolveRoomBeforeS
 import { sessionOf } from '../shared/order.mts';
 import { hostedCandidates } from './model-servers.mts';
 import { filesOffHead, gitFolderState, snapshotWorktree, verifyWriteAccess, type WorktreeSnapshot } from './write-access.mts';
+import { restackTo } from './stack.mts';
 import { sameRepo } from '../shared/repository.mts';
 const { excludeIn, sandboxOrigin, clearRun, excluded: EXCLUDED, pullRequestFields: PR_FIELDS, flowDraft: FLOW_DRAFT } = workerTools;
 
@@ -298,15 +299,17 @@ const decisionStartField = (v: unknown): DecisionStart | null => {
   };
 };
 // The run's start (START), each value null where it cannot be read: a null sandbox counts as one other than none.
-function runStart(state: RunState): { sandbox: string | null; baseBranch: string | null; base: string | null; continued: string | null; baseTree: string | null; labels: string[]; origin: string | null; review: ReviewConfig | null; files: string[]; clone: string | null; alerts: string[]; retries: number | null; red: { oid: string } | null; decisions: DecisionStart | null } {
+function runStart(state: RunState): { sandbox: string | null; baseBranch: string | null; base: string | null; continued: string | null; baseTree: string | null; labels: string[]; origin: string | null; review: ReviewConfig | null; files: string[]; clone: string | null; alerts: string[]; retries: number | null; red: { oid: string } | null; decisions: DecisionStart | null; stack: number | null } {
   const art = state.artifacts.find((a) => a.name === START);
   const strings = (v: unknown) => (Array.isArray(v) ? v.filter((l): l is string => typeof l === 'string') : []);
   try {
-    const { sandbox, baseBranch, base, continued, baseTree, labels, origin, review, files, clone, alerts, retries, red, decisions } = JSON.parse(readArtifact(state.runId, art?.id ?? '').toString('utf8')) as { sandbox?: unknown; baseBranch?: unknown; base?: unknown; continued?: unknown; baseTree?: unknown; labels?: unknown; origin?: unknown; review?: unknown; files?: unknown; clone?: unknown; alerts?: unknown; retries?: unknown; red?: unknown; decisions?: unknown };
+    const { sandbox, baseBranch, base, continued, baseTree, labels, origin, review, files, clone, alerts, retries, red, decisions, stack } = JSON.parse(readArtifact(state.runId, art?.id ?? '').toString('utf8')) as { sandbox?: unknown; baseBranch?: unknown; base?: unknown; continued?: unknown; baseTree?: unknown; labels?: unknown; origin?: unknown; review?: unknown; files?: unknown; clone?: unknown; alerts?: unknown; retries?: unknown; red?: unknown; decisions?: unknown; stack?: unknown };
     const hex = (v: unknown, n: string) => (typeof v === 'string' && new RegExp(`^[0-9a-f]{${n}}$`).test(v) ? v : null);
-    return { sandbox: typeof sandbox === 'string' ? sandbox : null, baseBranch: typeof baseBranch === 'string' && baseBranch ? baseBranch : null, base: hex(base, '40,64'), continued: hex(continued, '40,64'), baseTree: hex(baseTree, '64'), labels: strings(labels), origin: typeof origin === 'string' && origin ? origin : null, review: reviewOf(review), files: strings(files), clone: typeof clone === 'string' && isAbsolute(clone) ? clone : null, alerts: strings(alerts), retries: Number.isSafeInteger(retries) ? retries as number : null, red: redField(red), decisions: decisionStartField(decisions) };
-  } catch { return { sandbox: null, baseBranch: null, base: null, continued: null, baseTree: null, labels: [], origin: null, review: null, files: [], clone: null, alerts: [], retries: null, red: null, decisions: null }; }
+    return { sandbox: typeof sandbox === 'string' ? sandbox : null, baseBranch: typeof baseBranch === 'string' && baseBranch ? baseBranch : null, base: hex(base, '40,64'), continued: hex(continued, '40,64'), baseTree: hex(baseTree, '64'), labels: strings(labels), origin: typeof origin === 'string' && origin ? origin : null, review: reviewOf(review), files: strings(files), clone: typeof clone === 'string' && isAbsolute(clone) ? clone : null, alerts: strings(alerts), retries: Number.isSafeInteger(retries) ? retries as number : null, red: redField(red), decisions: decisionStartField(decisions), stack: Number.isSafeInteger(stack) ? stack as number : null };
+  } catch { return { sandbox: null, baseBranch: null, base: null, continued: null, baseTree: null, labels: [], origin: null, review: null, files: [], clone: null, alerts: [], retries: null, red: null, decisions: null, stack: null }; }
 }
+// The pull request a run's pull request stacks on (FlowStart's stack), null for a run that builds on the default branch.
+export const stackParent = (state: RunState) => runStart(state).stack;
 // The red default branch commit a red fix's run fixes (red.mts fixRed), null for another run or one whose start was
 // not recorded. A recorded start that cannot be read throws, as alertsOf does, so no caller takes a red fix's run for another.
 export function redOf(state: RunState): { oid: string } | null {
@@ -373,6 +376,10 @@ const closingOf = (state: RunState, issue: number) => (state.tracker === null ? 
 const run = promisify(execFile);
 
 export const isFlowRun = (runId: string) => runId.startsWith('flow-');
+// Whether the run follows a builtin or user template that runs no review at any class (noReviews): the review gate and the review follow-up skip its pull request. A template that does not load keeps the gate.
+export const runsNoReviews = (state: RunState): boolean => {
+  try { return loadFlowById(state.template ?? '', { project: null, owner: true }).template.noReviews === true; } catch { return false; }
+};
 // The run's worktree, beside the runs folder, so a worker in it never reaches the run's journal.
 export const flowWorktree = (runId: string) => join(dirname(runsRoot()), 'flow-worktrees', runId);
 // The folder of a run's side worktrees: one per fanOut target and per read-only parallel branch, beside the run's worktree.
@@ -537,9 +544,11 @@ export type FlowHooks = {
 
 export type FlowStart = {
   repo: string;
-  // The repository's clone, which the run's worktree is added to, and its default branch, fetched, which the worktree starts at.
+  // The repository's clone, which the run's worktree is added to, and the branch the run's pull request goes into, fetched, which the
+  // worktree starts at: the default branch, or with stack the head branch of the pull request below, that stack's number.
   clone: string;
   base: string;
+  stack?: number;
   branch: string;
   // The issue the run builds, none for an alert fix's run, which fixes the alert keys alerts and retries the owner issue retries of a
   // failed fix, where it does.
@@ -686,6 +695,14 @@ function decisionStateOf(state: RunState): DecisionStart | null {
   return dec;
 }
 
+// What a decision record holds of the run's issue: its reference, its text and the record's title. An outside tracker's issue gives its
+// reference alone, as its text may be private and the record is committed to the repository.
+function decisionIssue(state: RunState): { issue: string | null; body: string; title: string } {
+  const issue = state.issue === null ? null : refOf(issueHome(state), state.issue, state.key);
+  const body = state.tracker === null ? bodyOf(state) : '';
+  return { issue, body, title: titleFromBody(body, (state.tracker === null ? state.branch : issue) ?? state.runId) };
+}
+
 // Whether state's run should write a new numbered decision record under docs/decisions/.
 function owesDecisionRecord(state: RunState, dec: DecisionStart | null): boolean {
   if (!dec || dec.target !== 'repo' || dec.existing !== null) return false;
@@ -693,25 +710,40 @@ function owesDecisionRecord(state: RunState, dec: DecisionStart | null): boolean
   try { return planHasSpec(runPlan(state).steps); } catch { return false; }
 }
 
+// Throws where a commit of the run that is not on origin yet touches docs/decisions/ other than to write own, the watcher's record: on an
+// outside tracker's issue the worker's file may hold the issue's private text, which the push would publish with the commit, also where
+// a later commit takes it back.
+function onlyOwnRecord(runId: string, state: RunState, git: (...args: string[]) => string, own: DecisionRecord | null) {
+  const { base, baseBranch, continued } = runStart(state), folder = 'docs/decisions/';
+  const known = [lastPush(runId)?.headSha ?? continued ?? base, baseBranch === null ? null : `refs/remotes/origin/${baseBranch}`].filter((c) => c !== null);
+  for (const commit of git('rev-list', '--full-history', 'HEAD', ...known.map((c) => `^${c}`), '--', folder).split('\n').filter(Boolean)) {
+    const paths = git('diff-tree', '--root', '-r', '-c', '--no-renames', '--no-commit-id', '--name-only', '-z', commit, '--', folder).split('\0').filter(Boolean);
+    // The file's name stays out of the reason, as it may hold the issue's words.
+    if (paths.some((p) => p !== own?.path || readDecisionBlobAt(git, commit, p) !== own.content)) throw new Error(`commit ${commit.slice(0, 12)} changes a file under ${folder}, but on an outside tracker's issue the watcher alone writes the record, as the issue's text may be private: take the change out of the branch's history`);
+  }
+}
+
 // Commits one numbered decision record under docs/decisions/ into tree via git plumbing when the run owes one and has not added one yet,
-// and records or refreshes the decision-record artifact so later runs of its group can read and follow it.
+// and records or refreshes the decision-record artifact so later runs of its group can read and follow it. On an outside tracker's issue
+// only the watcher writes the record (onlyOwnRecord).
 function ensureDecisionRecord(runId: string, state: RunState, tree: string, stepId: string, stepSummary?: string | null) {
   const dec = decisionStateOf(state);
   if (!owesDecisionRecord(state, dec)) return;
-  const { base } = runStart(state);
+  const { base, continued } = runStart(state);
   if (base === null) return;
+  const { issue, body, title } = decisionIssue(state);
   const git = hookFreeGit(tree);
-  const added = git('diff', '--name-only', '--diff-filter=A', '-z', base, 'HEAD').split('\0').filter((p) => DECISION_FILE.test(p));
+  const prev = state.artifacts.findLast((a) => a.kind === DECISION_RECORD_KIND);
+  let last: DecisionRecord | null = null;
+  try { if (prev) last = decisionRecordField(JSON.parse(readArtifact(runId, prev.id).toString('utf8'))); } catch { /* refresh unreadable artifact */ }
+  if (state.tracker !== null) onlyOwnRecord(runId, state, git, last);
+  // On an outside tracker's issue, the record the run wrote, else one the branch it continues added.
+  const added = state.tracker !== null && last !== null && readDecisionBlobAt(git, 'HEAD', last.path) !== null ? [last.path] :
+    git('diff', '--name-only', '--diff-filter=A', '-z', base, state.tracker === null ? 'HEAD' : continued ?? base).split('\0').filter((p) => DECISION_FILE.test(p));
   const record = (path: string, content: string) => {
-    const prev = state.artifacts.findLast((a) => a.kind === DECISION_RECORD_KIND);
-    if (prev) {
-      try {
-        const last = decisionRecordField(JSON.parse(readArtifact(runId, prev.id).toString('utf8')));
-        if (last && last.path === path && last.content === content) return;
-      } catch { /* refresh unreadable artifact */ }
-    }
+    if (last && last.path === path && last.content === content) return;
     const parsed = parseRecordIssues(state.repo ?? '', content);
-    const issues = [...new Set([...(dec!.group?.issues ?? []), ...(state.issue === null ? [] : [state.issue]), ...parsed.issues])].sort((a, b) => a - b);
+    const issues = [...new Set([...(dec!.group?.issues ?? []), ...(state.issue === null || state.tracker !== null ? [] : [state.issue]), ...parsed.issues])].sort((a, b) => a - b);
     const plan = dec!.group?.plan ?? parsed.plan;
     recordJson(runId, 'decision-record.json', DECISION_RECORD_KIND, stepId, { path, content, issues, ...(plan === undefined ? {} : { plan }) });
   };
@@ -719,21 +751,20 @@ function ensureDecisionRecord(runId: string, state: RunState, tree: string, step
     const content = readDecisionBlobAt(git, 'HEAD', added[0]!);
     if (content === null) throw new Error(`${added[0]} is not a valid decision record (symlink or over size limit)`);
     if (dec!.group !== null && !recordMatchesGroup(parseRecordIssues(state.repo ?? '', content), dec!.group)) {
-      const expected = decisionHeaderLines(state.repo ?? '', state.issue, dec!.group).join(' and ');
+      const expected = decisionHeaderLines(state.repo ?? '', issue, dec!.group).join(' and ');
       throw new Error(`${added[0]} lacks the group header (${expected}) before its first ## heading`);
     }
     record(added[0]!, content);
     return;
   }
   const existing = listDecisionFilesAt(git, 'HEAD');
-  const title = titleFromBody(bodyOf(state), state.branch ?? runId);
   const num = nextDecisionNumber(existing);
   const path = decisionPath(existing, title);
   let specs = new Set<string>();
   try { specs = specStepIds(runPlan(state).steps); } catch { specs = new Set<string>(); }
   const specSummary = state.steps.findLast((s) => specs.has(s.step) && s.status !== 'running' && s.summary)?.summary ?? null;
   const buildSummary = stepSummary || (state.steps.findLast((s) => s.status !== 'running' && s.summary)?.summary ?? null);
-  const content = renderDecisionRecord({ number: num, title, repo: state.repo ?? '', issue: state.issue, group: dec!.group, body: bodyOf(state), specSummary, buildSummary });
+  const content = renderDecisionRecord({ number: num, title, repo: state.repo ?? '', issue, group: dec!.group, body, specSummary, buildSummary });
   const head = git('rev-parse', '--verify', 'HEAD^{commit}').trim();
   const blobOid = hookFreeGitBatch(tree)(['hash-object', '-w', '--stdin'], content).toString('utf8').trim();
   const idxDir = mkdtempSync(join(tmpdir(), 'cedarloom-adr-'));
@@ -750,8 +781,9 @@ function ensureDecisionRecord(runId: string, state: RunState, tree: string, step
   try { sign = git('config', '--bool', 'commit.gpgsign').trim() === 'true'; } catch { sign = false; }
   const identity = hasAuthor ? [] : ['-c', 'user.name=CedarLoom', '-c', 'user.email=cedarloom@users.noreply.github.com'];
   const commit = git(...identity, 'commit-tree', ...(sign ? ['-S'] : []), newTree, '-p', head, '-m', `docs(decisions): record ${String(num).padStart(4, '0')} ${decisionSlug(title)}`).trim();
-  git('merge', '--quiet', '--ff-only', commit);
+  // Recorded first: a watcher stopped before the merge writes the record again, one stopped after it takes the commit for its own.
   record(path, content);
+  git('merge', '--quiet', '--ff-only', commit);
 }
 
 const postDecisionQuestion = (runId: string, repo: string, issue: number, prompt: string, recordPath: string) => {
@@ -898,7 +930,7 @@ function unsupported(step: FlowStep, inBranch: boolean, sandbox: string | null):
 // The plan of template, a builtin, user or project one (the worktree's, held to the config's gates and the watcher's points: it may only add or tighten steps), for a run of repo at risk under project's config, refused where entry names no step of
 // it, where the runner cannot run a step of it, or where a script or agent step has no transition for an outcome its script or worker
 // gives. Of the worktree it reads the project config alone: a worker of the run writes the rest, as its git folder.
-function planOf(template: string, project: string, repo: string, risk: Risk, entry: string | undefined, sandbox: string | null, instructions = false): { plan: FlowPlan; planHash: string; layer: FlowLayer; instructions: InstructionFile[]; watcherReviews: boolean } {
+function planOf(template: string, project: string, repo: string, risk: Risk, entry: string | undefined, sandbox: string | null, instructions = false): { plan: FlowPlan; planHash: string; layer: FlowLayer; instructions: InstructionFile[] } {
   const loaded = loadFlowById(template, { project, instructions });
   const plan = compileFlow(loaded.template, resolveConfig({ project, repo }).flow, risk);
   if (entry !== undefined && !plan.steps.some((s) => s.id === entry && s.kind !== 'end')) throw new FlowValidationError(`template ${template} has no step ${entry} to start at in a ${risk} run`);
@@ -917,7 +949,7 @@ function planOf(template: string, project: string, repo: string, risk: Risk, ent
   check(plan.steps, false);
   // The placeholders hold for the plan the run follows, from its own entry: its risk drops steps, and a start past the entry skips some.
   verifyPlaceholders(plan.steps, entry ?? plan.entry, `template ${template}: `, new Map(), new Map(loaded.instructions.map((i) => [i.step, i.text])));
-  return { plan, planHash: loaded.planHash, layer: loaded.layer, instructions: loaded.instructions, watcherReviews: loaded.template.watcherReviews === true };
+  return { plan, planHash: loaded.planHash, layer: loaded.layer, instructions: loaded.instructions };
 }
 
 // A new flow run's id, which isFlowRun takes.
@@ -938,10 +970,7 @@ export function startFlowRun(given: FlowStart, hooks: FlowHooks = {}): string {
   try {
     let plan: FlowPlan;
     let layer: FlowLayer;
-    let leavesReviews: boolean;
-    ({ plan, planHash, layer, instructions, watcherReviews: leavesReviews } = planOf(start.template, tree, start.repo, start.risk, start.step, start.sandbox, true));
-    // Critical work starts on a template with its own reviews; a run that rises to critical after its build keeps its template, and the watcher's review follow-up covers it.
-    if (leavesReviews && start.risk === 'critical') throw new FlowValidationError(`template ${start.template} leaves its reviews to the watcher, and critical work starts on the full flow (builtin/build)`);
+    ({ plan, planHash, layer, instructions } = planOf(start.template, tree, start.repo, start.risk, start.step, start.sandbox, true));
     // The pick read a project template from the base branch: a run whose worktree, a continued branch, holds other flow files follows none of them.
     if (layer === 'project') {
       const git = hookFreeGit(tree), flowsAt = (rev: string) => { try { return git('rev-parse', '--verify', `${rev}:.cedarloom/flows`).trim(); } catch { return ''; } };
@@ -970,7 +999,7 @@ export function startFlowRun(given: FlowStart, hooks: FlowHooks = {}): string {
         writeFileSync(join(tmp, 'batch-issues.json'), JSON.stringify(start.batch.issues));
         recordArtifact(runId, { sourcePath: join(tmp, 'batch-issues.json'), name: 'batch-issues.json', kind: BATCH_ISSUES });
       }
-      writeFileSync(join(tmp, START), JSON.stringify({ sandbox: start.sandbox, baseBranch: start.base, base: head, continued, baseTree, labels: start.labels, origin, review: reviewConfigOf(start.config), files: start.files, clone: start.clone, decisions, ...(start.alerts ? { alerts: start.alerts } : {}), ...(start.retries === undefined ? {} : { retries: start.retries }), ...(start.red ? { red: start.red } : {}) }));
+      writeFileSync(join(tmp, START), JSON.stringify({ sandbox: start.sandbox, baseBranch: start.base, base: head, continued, baseTree, labels: start.labels, origin, ...(start.stack === undefined ? {} : { stack: start.stack }), review: reviewConfigOf(start.config), files: start.files, clone: start.clone, decisions, ...(start.alerts ? { alerts: start.alerts } : {}), ...(start.retries === undefined ? {} : { retries: start.retries }), ...(start.red ? { red: start.red } : {}) }));
       recordArtifact(runId, { sourcePath: join(tmp, START), name: START, kind: 'run-start' });
       if (instructions.length) {
         writeFileSync(join(tmp, INSTRUCTIONS), JSON.stringify(Object.fromEntries(instructions.map((i) => [i.file, { sha256: i.sha256, text: i.text }]))));
@@ -1410,6 +1439,10 @@ function pushPullRequest(runId: string, state: RunState) {
     if (at !== leased) throw new Error(`branch ${branch} holds ${at ?? 'nothing'}, which the run did not push${continued === null ? '' : ` or continue`}`);
     try { git('push', '--quiet', `--force-with-lease=refs/heads/${branch}:${leased ?? ''}`, 'origin', `${nextHead}:refs/heads/${branch}`); } catch (e) { throw new Unread(`${nextHead} not pushed to ${branch}: ${message(e)}`); }
   }
+  // A pull request of a stacked run joins the stack of the one below it, again on each push (the call keeps one that holds it). A link
+  // that fails changes nothing else: the part still lands after the one below it, by the poll's own gates.
+  const below = runStart(state).stack;
+  const link = (n: number) => { if (below !== null) try { provider.stackPullRequest(repo, below, n); } catch (e) { log(`${repo}#${n} not stacked on #${below}: ${message(e)}`, 'warn'); } };
   let pr = state.pr;
   if (pr === null) {
     const open = read(`the pull requests of ${branch}`, () => provider.pullRequests(repo, { state: 'open', head: branch })).filter((p) => p.headRefName === branch && !p.isCrossRepository);
@@ -1422,16 +1455,18 @@ function pushPullRequest(runId: string, state: RunState) {
     if (pr === null) {
       const { title, body, text } = textOf(runId, state, nextHead);
       try {
-        const url = provider.createPullRequest(repo, branch, title, body).trim();
+        const url = provider.createPullRequest(repo, branch, baseBranch, title, body).trim();
         const made = provider.parseWebUrl(url);
         if (made?.kind !== 'pullRequest') throw new Error(`its link names none: ${url}`);
         pr = made.number;
       } catch (e) { throw new Unread(`pull request of ${branch} not opened: ${message(e)}`); }
+      link(pr);
       if (text) posted(runId, text);
       appendEvent(runId, { event: 'pr.pushed', pr, headSha: nextHead });
       return;
     }
   }
+  link(pr);
   postText(runId, state, pr);
   appendEvent(runId, { event: 'pr.pushed', pr, headSha: nextHead });
 }
@@ -1569,21 +1604,25 @@ function postText(runId: string, state: RunState, pr: number) {
 // adopted (adoptHead) where a follow-up of the watcher left it or it merges the base branch into that push, as the poll's own merge of the
 // base does (mergeBase).
 function pullRequestGate(runId: string, state: RunState, step: Extract<LeafFlowStep, { kind: 'gate' }>): { outcome: TransitionOutcome } | typeof STEP_PENDING {
-  const repo = state.repo ?? '', { baseBranch } = runStart(state), push = lastPush(runId)!, provider = repositoryOf(repo);
+  const repo = state.repo ?? '', { baseBranch, stack } = runStart(state), push = lastPush(runId)!, provider = repositoryOf(repo);
   const pr = read(`pull request #${push.pr}`, () => provider.pullRequest(repo, push.pr));
   const login = read('the login', () => provider.login());
-  const ours = pr.author?.login === login && pr.headRefName === state.branch && !pr.isCrossRepository && pr.baseRefName === baseBranch;
+  // A stacked run's pull request goes to the default branch once the part below it merged, where the default branch's rules apply to it.
+  const landing = stack !== null ? repoConfig(repo)?.base ?? null : null;
+  const into = landing !== null && pr.baseRefName === landing ? landing : null;
+  const ours = pr.author?.login === login && pr.headRefName === state.branch && !pr.isCrossRepository && (pr.baseRefName === baseBranch || (landing !== null && pr.baseRefName === landing));
   const followed = pr.headRefOid === push.headSha ? [] : followUpOf(state, push);
+  if (ours && pr.state === 'OPEN' && pr.headRefOid === push.headSha && followUpOf(state, push) !== 'running' && stack !== null && restackPush(runId, state, push, stack, landing)) return STEP_PENDING;
   if (step.gateKind === 'merged' && pr.state === 'CLOSED') return { outcome: 'rejected' };
   if (step.gateKind === 'merged' && pr.state === 'MERGED') {
     if (!ours || followed === 'running') throw new Error(`pull request #${push.pr} merged at ${pr.headRefOid}, which the run did not push`);
-    if (pr.headRefOid !== push.headSha && !followed.includes(pr.headRefOid)) return adoptHead(runId, state, push, pr.headRefOid, 'merged');
+    if (pr.headRefOid !== push.headSha && !followed.includes(pr.headRefOid)) return adoptHead(runId, state, push, pr.headRefOid, 'merged', into);
     return { outcome: 'approved' };
   }
   if (pr.state === 'OPEN' && pr.headRefOid !== push.headSha) {
     if (followed === 'running') return STEP_PENDING;
-    if (followed.includes(pr.headRefOid)) return adoptHead(runId, state, push, pr.headRefOid, 'follow-up');
-    if (ours) return adoptHead(runId, state, push, pr.headRefOid, 'open');
+    if (followed.includes(pr.headRefOid)) return adoptHead(runId, state, push, pr.headRefOid, 'follow-up', into);
+    if (ours) return adoptHead(runId, state, push, pr.headRefOid, 'open', into);
   }
   if (pr.state !== 'OPEN' || !ours || pr.headRefOid !== push.headSha) throw new Error(`pull request #${push.pr} is no longer the run's: open, by ${login}, from ${state.branch} at ${push.headSha} into ${baseBranch}`);
   if (step.gateKind === 'checks') {
@@ -1595,7 +1634,8 @@ function pullRequestGate(runId: string, state: RunState, step: Extract<LeafFlowS
       return { all, checks: checkStates(withoutBots(all, bots, () => all).checks) };
     });
     const reported = all.map((c) => c.name);
-    const rules = read(`the rules of ${baseBranch}`, () => keptBranchRules(provider, login, repo, baseBranch ?? '')), bound = rules.bound;
+    const ruled = landing ?? baseBranch ?? '';
+    const rules = read(`the rules of ${ruled}`, () => keptBranchRules(provider, login, repo, ruled)), bound = rules.bound;
     // A check the base branch binds to an app is met by that app's check run alone, which each binding judges apart from a newer run of the
     // same name from another source; a commit status of its name cannot meet it but, as at GitHub, still blocks while it is red (checks).
     // shortcut: a commit status written by the bound app counts at GitHub and not here (a status holds no app id); read its creator's slug once such an app reports by status.
@@ -1631,9 +1671,10 @@ function pullRequestGate(runId: string, state: RunState, step: Extract<LeafFlowS
 // A head judged so is recorded (HEAD_JUDGED), once: the poll merges the run's pull request at that head alone (mergeHead).
 function restand(state: RunState, step: Extract<LeafFlowStep, { kind: 'gate' }>, head: string): { outcome: 'findings' | 'retry' } | null {
   if (mergeHead(state) === head) return null;
-  const { base, baseBranch, review } = runStart(state);
+  const { base, baseBranch, review, stack } = runStart(state);
   const judged = <T,>(f: () => T): T => { try { return f(); } catch (e) { throw new Error(`its verdicts were not judged at ${head}: ${message(e)}`); } };
-  const onRunBase = () => baseBranch !== null && judged(() => hookFreeGit(flowWorktree(state.runId))('merge-base', `refs/remotes/origin/${baseBranch}`, head).trim()) === base;
+  // A stacked run's head is a rebase onto the part below it, never on the base the run started at: the poll's review gate judges its verdicts.
+  const onRunBase = () => stack === null && baseBranch !== null && judged(() => hookFreeGit(flowWorktree(state.runId))('merge-base', `refs/remotes/origin/${baseBranch}`, head).trim()) === base;
   if (state.verdicts.length && review !== null && !state.verdicts.some((v) => v.headSha === head) && onRunBase()) {
     const { found } = judged(() => reviewStanding(state, flowWorktree(state.runId), head, []));
     const plan = runPlan(state), to = (outcome: 'findings' | 'retry') => plan.steps.find((s) => s.id === step.transitions[outcome])?.role;
@@ -1668,8 +1709,35 @@ function followUpOf(state: RunState, push: Pushed): 'running' | string[] {
 // merged, as its branch may be gone), head must descend from that push, and its commits, new trees and new blobs read as their IDs name them, none
 // but the base branch's own keeping CI from running (verifyHead). The worktree moves to it, recorded as pr.pushed, and the gate reads it
 // again. Else the step fails as for a push by anyone else, also where the head of a merged pull request cannot be fetched.
-function adoptHead(runId: string, state: RunState, push: Pushed, head: string, as: 'follow-up' | 'open' | 'merged'): typeof STEP_PENDING {
-  const repo = state.repo ?? '', branch = state.branch ?? '', { baseBranch, clone } = runStart(state), tree = flowWorktree(runId);
+// The run's part, pushed at push.headSha, brought up to date with the part below it, #lower, or the default branch (landing), once that
+// merged: rebased by the watcher (stack.mts, decision 0023), signed where the base's rules or git's config sign, and recorded as the run's
+// push, as a worker's push is. True where it pushed. A conflict fails the run: the owner takes the pull request. A lower part closed
+// unmerged fails it too.
+function restackPush(runId: string, state: RunState, push: Pushed, lower: number, landing: string | null): boolean {
+  const repo = state.repo ?? '', branch = state.branch ?? '', { clone } = runStart(state), provider = repositoryOf(repo);
+  if (clone === null || landing === null) throw new Error('the run recorded no clone, or its repository has no default branch');
+  const part = read(`pull request #${lower}`, () => provider.pullRequest(repo, lower));
+  const own = hookFreeGit(clone);
+  const sign = () => read(`the rules of ${landing}`, () => provider.branchRules(repo, landing).signedCommits) || read('git config', () => gitSigns(own));
+  let done: string | string[] | null;
+  // The heads the part below it had, which this part may still hold: that part is rebased itself when the one under it merges.
+  const seen = listRuns({ only: isFlowRun }).runs.filter((r) => r.repo?.toLowerCase() === repo.toLowerCase() && r.pr === lower).flatMap((r) => readJournal(r.runId).events.filter((e): e is Pushed => e.event === 'pr.pushed').map((e) => e.headSha)).toReversed();
+  try { done = restackTo(clone, { branch, head: push.headSha, def: landing, lower: { number: lower, state: part.state, head: part.headRefOid }, seen, sign }, () => {}, own); } catch (e) {
+    if (part.state === 'CLOSED') throw e;
+    throw new Unread(`pull request #${push.pr} not restacked: ${message(e)}`);
+  }
+  if (done === null) return false;
+  if (Array.isArray(done)) throw new Error(`restacking pull request #${push.pr} onto #${lower} conflicts in ${done.join(', ')}`);
+  const tree = flowWorktree(runId), git = runGit(state, tree);
+  try { git('fetch', '--quiet', '--no-tags', 'origin', `+refs/heads/${branch}:refs/remotes/origin/${branch}`); git('checkout', '--quiet', '--detach', done); } catch (e) { throw new Unread(`the restack ${done} not fetched: ${message(e)}`); }
+  appendEvent(runId, { event: 'pr.pushed', pr: push.pr, headSha: done });
+  return true;
+}
+
+function adoptHead(runId: string, state: RunState, push: Pushed, head: string, as: 'follow-up' | 'open' | 'merged', into: string | null): typeof STEP_PENDING {
+  const repo = state.repo ?? '', branch = state.branch ?? '', { baseBranch: started, clone } = runStart(state), tree = flowWorktree(runId);
+  // The branch the pull request goes into now: the default branch for a stacked run whose part below merged.
+  const baseBranch = into ?? started;
   if (baseBranch === null) throw new Error('the run recorded no base branch');
   const lead = `pull request #${push.pr} ${as === 'merged' ? `merged at ${head}, which the run did not push` : 'is no longer the run\'s'}`;
   const unfetched = (what: string, e: unknown) => (as === 'merged' ? new Error(`${lead}, and ${what} was not fetched: ${message(e)}`) : new Unread(`${what} not fetched: ${message(e)}`));
@@ -2123,10 +2191,10 @@ function briefOf({ state, step, place, occurrence, tree }: AgentStep, thread: st
   const owes = owesDecisionRecord(state, dec);
   let nextDecision: string | null = null;
   if (owes) {
-    try { nextDecision = decisionPath(listDecisionFilesAt(hookFreeGit(tree), 'HEAD'), titleFromBody(bodyOf(state), state.branch ?? state.runId)); } catch { nextDecision = null; }
+    try { nextDecision = decisionPath(listDecisionFilesAt(hookFreeGit(tree), 'HEAD'), decisionIssue(state).title); } catch { nextDecision = null; }
   }
-  const headerLines = dec?.target === 'repo' ? decisionHeaderLines(state.repo ?? '', state.issue, dec.group) : [];
-  const decisionLines = dec?.target === 'repo' ? decisionBriefLines({ existing: dec.existing, nextPath: nextDecision, owesRecord: owes, headerLines, stepRole: step.role, writeAccess: step.writeAccess }) : [];
+  const headerLines = dec?.target === 'repo' ? decisionHeaderLines(state.repo ?? '', decisionIssue(state).issue, dec.group) : [];
+  const decisionLines = dec?.target === 'repo' ? decisionBriefLines({ existing: dec.existing, nextPath: nextDecision, owesRecord: owes, headerLines, stepRole: step.role, writeAccess: step.writeAccess, outside: state.tracker !== null }) : [];
   return [
     `# CedarLoom flow run ${state.runId}: step ${step.id}`,
     '',

@@ -24,6 +24,7 @@ export function folder(path: string) {
   known.clear();
   pushUrls.clear();
 }
+export const sessionFolder = () => session;
 // Where a relative path leads from dir, by its text and by the folders on disk (a symlink before a .. leads elsewhere than its text).
 const physical = (dir: string, path: string) => path.split('/').reduce((here, part) => {
   if (part === '..') { try { return dirname(realpathSync(here)); } catch { return resolve(here, part); } }

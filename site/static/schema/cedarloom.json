@@ -150,7 +150,7 @@
             }
           ],
           "description": "A session CedarLoom starts to build, such as a worker: a grade, candidates first one first, or a per-risk-level map (routine, elevated, critical). A candidate with a size and the bench run that chose it builds the issues of that size; every other issue starts on the candidates without a size. A session you start runs on your model.",
-          "default": { "grade": "standard", "effort": ["medium", "high"] }
+          "default": { "routine": { "grade": "standard", "effort": ["medium", "high"] }, "elevated": { "grade": "standard", "effort": ["medium", "high"] }, "critical": { "grade": "frontier", "effort": ["medium", "high"] } }
         },
         "review": {
           "anyOf": [
@@ -742,6 +742,12 @@
       "type": "boolean",
       "default": true,
       "description": "true lets your reply to a worker's question on a pull request lift cl:needs-human and start the follow-up worker with your answer. false leaves a worker's question on a cl:needs-human pull request for you to take up by hand. false in any config layer wins. Set false where you answer workers' questions by hand.",
+      "examples": [false]
+    },
+    "stacks": {
+      "type": "boolean",
+      "default": true,
+      "description": "false keeps the watcher from stacking pull requests here: an issue behind one with an open pull request waits for it to merge, and every pull request goes against the default branch. false in any config layer wins. Set false in a repository whose pull requests you review one at a time, or whose host has no stacked pull requests.",
       "examples": [false]
     },
     "priority": {
