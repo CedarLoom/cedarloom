@@ -1024,7 +1024,9 @@ test('cli: merge command merges in order and stops: the watcher\'s own code last
 });
 
 test("cli: the watcher's own code that decides merges, trust and the guard is owner-only by this repository's cedarloom.json, and its helpers are on none of the lists", () => {
-  const { ownerPaths } = JSON.parse(readFileSync(new URL('../../cedarloom.json', import.meta.url), 'utf8'));
+  const { ownerPaths, sensitivePaths } = JSON.parse(readFileSync(new URL('../../cedarloom.json', import.meta.url), 'utf8'));
+  // An entry whose file moved away holds nothing.
+  for (const path of [...Object.values(ownerPaths).flatMap((kind) => kind.block), ...sensitivePaths]) assert.ok(existsSync(new URL('../../' + path, import.meta.url)), path);
   const policy = { merge: { ownerOnlyPaths: [...OWNER_ONLY, ...Object.values(ownerPaths).flatMap((kind) => kind.block)], ownerOnlyNames: OWNER_ONLY_NAMES } };
   const watcher = ['packages/config/src/config.mts', 'packages/providers/src/call.mts'];
   assert.ok(watcher.every((file) => WATCHER_CODE.some((folder) => file.startsWith(folder))));

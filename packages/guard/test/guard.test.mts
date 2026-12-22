@@ -888,18 +888,18 @@ test('guard: refuses cedarloom model set and clear, also through the watcher scr
 
 test('guard: refuses the writes of the cedarloom command\'s call.mts, however it is run, and lets its reads pass', async () => {
   for (const command of [
-    'node /p/providers/call.mts repository mergePullRequest < calls.json',
-    'node --no-warnings /p/providers/call.mts repository disableAutoMerge',
-    "echo '[]' | node /p/providers/call.mts issues addLabel",
-    "echo '[]' | node /p/providers/call.mts issues removeLabel",
-    '/p/providers/call.mts issues create',
-    "bash -c 'node /p/providers/call.mts issues addLabel'",
-    'node --title call.mts /p/providers/call.mts repository mergePullRequest < calls.json',
+    'node /p/packages/providers/src/call.mts repository mergePullRequest < calls.json',
+    'node --no-warnings /p/packages/providers/src/call.mts repository disableAutoMerge',
+    "echo '[]' | node /p/packages/providers/src/call.mts issues addLabel",
+    "echo '[]' | node /p/packages/providers/src/call.mts issues removeLabel",
+    '/p/packages/providers/src/call.mts issues create',
+    "bash -c 'node /p/packages/providers/src/call.mts issues addLabel'",
+    'node --title call.mts /p/packages/providers/src/call.mts repository mergePullRequest < calls.json',
     'node call.mjs repository mergePullRequest',
-  ]) assert.match(await guard(command) ?? '', /refused a write through the cedarloom command's providers\/call\.mts/, command);
+  ]) assert.match(await guard(command) ?? '', /refused a write through the cedarloom command's packages\/providers\/src\/call\.mts/, command);
   // A read of call.mts beside the cedarloom command's merge hides no merge.
-  assert.notEqual(await guard('node --import /p/providers/call.mts cli/src/cedarloom.mts merge'), null);
-  for (const command of ['node /p/providers/call.mts repository pullRequest < calls.json', 'node /p/providers/call.mts issues labelNames']) assert.equal(await guard(command), null, command);
+  assert.notEqual(await guard('node --import /p/packages/providers/src/call.mts cli/src/cedarloom.mts merge'), null);
+  for (const command of ['node /p/packages/providers/src/call.mts repository pullRequest < calls.json', 'node /p/packages/providers/src/call.mts issues labelNames']) assert.equal(await guard(command), null, command);
 });
 
 test('guard refuses ext grant, which lets the app run an action without asking, and passes ext revoke', async () => {
