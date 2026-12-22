@@ -380,7 +380,11 @@ function scoreRows(file: string, { env = process.env, project = null, since, ses
     if (!plan) { for (const s of scripts) recordScript(run, s); for (const [s, g] of settled) recordGraded(run, s, g); }
     if (!judged.length) continue;
     const c = judgeOf(config.models.judge, run.builder);
-    if (!c) throw new Error(`models.judge names no candidate on claude or codex, the agents a judge runs on, nor a batch provider's model`);
+    if (!c) {
+      if (plan && judged.length < due.length) plan.push({ job: run.job, scorers: due.filter((s) => !judged.includes(s)).map((s) => s.name), tokens: 0 });
+      log(`${named(run)}: not graded: models.judge names no candidate on claude or codex, the agents a judge runs on, nor a batch provider's model`);
+      continue;
+    }
     if (only !== undefined && c.agent !== only) continue;
     const transcript = capped(run.transcripts.map((t, i) => `session ${run.sessions[i]}:\n${condense(t)}`).join('\n\n'));
     if (plan) {

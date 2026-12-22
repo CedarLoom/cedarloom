@@ -534,6 +534,18 @@ test('cli: doctor guard: the failure is read in the folder an absolute CEDARLOOM
   assert.equal(status('own'), 'pass');
 });
 
+test('cli: doctor advises once on the model candidates the config loader skips, and on none without one', () => {
+  const checks = (config) => {
+    const { home, cli } = setup(config);
+    return JSON.parse(cli.env({ PATH: join(home, 'none') })('doctor', '--json').stdout).checks.filter((x) => x.id === 'skipped-candidates');
+  };
+  assert.deepEqual(checks('{}'), []);
+  const open = { agent: 'opencode', model: 'colab/Qwen/Qwen3.8-27B-FP8' };
+  const [found, ...more] = checks(JSON.stringify({ models: { judge: [open], light: [open] } }));
+  assert.deepEqual([found?.status, more], ['advice', []]);
+  assert.match(found?.text ?? '', /models\.judge\[0\], models\.light\[0\]: skipped/);
+});
+
 test('cli: doctor marks workers.antigravityToken experimental when set and omits the check when unset', () => {
   const check = (config) => {
     const { home, cli } = setup(config);
@@ -1031,7 +1043,7 @@ test("cli: the watcher's own code that decides merges, trust and the guard is ow
   assert.ok(watcher.every((file) => WATCHER_CODE.some((folder) => file.startsWith(folder))));
   const plugin = (files) => files.map((f) => `plugins/cedarloom/${f}`);
   const owners = [...watcher, ...plugin(['core/extension-catalog.json', 'extensions/ext.mts', 'skills/workflow/scripts/threads.mts', 'skills/workflow/scripts/text.mts', 'core/policy.mts', 'hooks/guard/guard.mts', 'hooks/claude-code.json', '.claude-plugin/plugin.json', 'watcher/merge-before.mts', 'shared/issue-text.mts', 'shared/prose.mts', 'watcher/merge-checks.mts', 'core/merge.mts', 'watcher/ready.mts', 'core/precheck.mts', 'core/thread.mts', 'core/git.mts', 'core/grade.mts', 'core/hook-config.mts', 'hooks/guard/action-log.mts', 'shared/ranks.mts', 'watcher/log-tail.mts', 'providers/agent/guard-probe.mts', 'providers/model/contract.mts', 'providers/model/registry.mts', 'providers/session/pinned-env.mts', 'providers/session/worker-env.mts', 'providers/tracker/contract.mts', 'providers/tracker/github/repository.mts', 'providers/tracker/github/app.mts', 'providers/tracker/gitlab/repository.mts', 'providers/tracker/gitea/repository.mts', 'providers/tracker/azure/repository.mts', 'providers/session/plain.mts', 'providers/session/worker-files.mts']), 'cli/src/atomic.mts'];
-  const others = plugin(['shared/order.mts', 'shared/metrics.mts', 'shared/log.mts', 'shared/model-pick.mts', 'shared/account-usage.mts', 'providers/agent/claude.mts', 'providers/accounts/cswap.mts', 'providers/tracker/issue.mts', 'providers/tracker/github/issues.mts', 'providers/sandbox/srt.mts', 'providers/notify/ntfy.mts', 'providers/batch/colab.mts', 'providers/model/openrouter.mts', 'providers/tracker/repository-events.mts']);
+  const others = plugin(['shared/order.mts', 'shared/metrics.mts', 'shared/log.mts', 'shared/model-pick.mts', 'shared/account-usage.mts', 'providers/agent/claude.mts', 'providers/accounts/cswap.mts', 'providers/tracker/issue.mts', 'providers/tracker/github/issues.mts', 'providers/sandbox/srt.mts', 'providers/notify/ntfy.mts', 'providers/batch/extension.mts', 'providers/model/openrouter.mts', 'providers/tracker/repository-events.mts']);
   for (const file of [...owners, ...others]) assert.ok(existsSync(new URL(`../../${file}`, import.meta.url)), file);
   assert.deepEqual(ownerOnly(policy, [...others, ...owners], []), owners);
 });

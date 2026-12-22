@@ -96,6 +96,12 @@ test('review run skip: --skip codex hands a reviewer to its next candidate; a re
   assert.match(unrunnable.stderr, /no candidate left past --skip codex/);
 });
 
+test('review run: models.review whose every candidate the loader skipped exits 2, as no review ran', () => {
+  const none = review([[{ agent: 'opencode', model: 'colab/Qwen/Qwen3.8-27B-FP8' }]]);
+  assert.equal(none.status, 2, none.stdout);
+  assert.match(none.stderr, /models\.review names no reviewer of routine work: no review ran/);
+});
+
 test('review run skip: --skip of one candidate hands only its reviewer over; another reviewer on that agent keeps its own', () => {
   const reviewers = [[{ agent: 'antigravity', model: 'gemini-a' }, { agent: 'claude', model: 'opus', effort: 'high' }], [{ agent: 'antigravity', model: 'gemini-b' }]];
   const { status, stdout, stderr } = review(reviewers, ['--risk', 'routine', '--skip', 'antigravity gemini-a']);

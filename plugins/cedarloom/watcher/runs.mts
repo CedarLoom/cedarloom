@@ -239,7 +239,7 @@ export function pollLeftover(poll: Poll, repos: [string, string | undefined][]) 
     }
   }
   const bench = suites.size ? { suites: [...suites].map(([name, s]) => ({ name, runs: s.runs, extra: s.extra })) } : null;
-  // A leftover run spends a child-run judge agent's usage room; a batch provider's judge (Colab) has none, so cedarloom score runs it.
+  // A leftover run spends a child-run judge agent's usage room; a batch provider's judge has none, so cedarloom score runs it.
   const judges = judgeAuto ? judgesOf().filter((j) => Object.hasOwn(CHILD_ARGS, j.agent)) : [];
   const benchAgents = AGENTS.filter((a) => [...suites.values()].some((s) => (s.runs[a] ?? 0) > 0));
   const extraAgents = [...suites.values()].flatMap((s) => Object.values(s.extra).flat());

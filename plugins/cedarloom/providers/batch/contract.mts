@@ -1,8 +1,6 @@
 // The batch providers (docs/decisions/0009-providers-by-capability.md): where a list of prompts runs as one job and only the answers
-// come back. colab runs them as one vLLM batch on a Colab GPU session (experimental). A judge candidate names its provider as the
-// first part of an OpenCode model, as { "agent": "opencode", "model": "colab/<Hugging Face repo id>" }, or an approved extension's
-// batch provider as its first two, as "<extension id>/<provider>/<Hugging Face repo id>" (extension.mts). registry.mts
-// finds the provider a model names.
+// come back. Each is an approved extension's (extension.mts): a judge candidate names it by the first two parts of an OpenCode model, as
+// { "agent": "opencode", "model": "<extension id>/<provider>/<Hugging Face repo id>" }. registry.mts finds the provider a model names.
 
 // One prompt's answer: its text and its tokens (null where unread), or why it has none.
 export type Answer = { text: string; tokens: { input: number; output: number; cacheWrite: number } | null } | { error: string };

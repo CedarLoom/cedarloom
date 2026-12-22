@@ -134,6 +134,9 @@ export async function doctor(json: boolean) {
       guardRan(),
     ];
     if (cfg.status === 0) {
+      // The model candidates the loader skips, in its own words.
+      const { skipped = [] } = JSON.parse(cfg.stdout) as { skipped?: string[] };
+      checks.push(...skipped.map((text): Check => ({ id: 'skipped-candidates', status: 'advice', text: printable(text) })));
       // The repositories the user config names that the watcher polls: a watch entry, or a section of a watched owner's repository;
       // the rest of watch.owners need discovery, which the watcher does.
       let doc: { repos?: Doc; notify?: Doc } = {};
