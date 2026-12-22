@@ -298,7 +298,17 @@ describe('usage thresholds', () => {
       {
         code: 'attention.usage-near',
         severity: 'warning',
-        params: { agent: 'claude', account: 1, window: 'sevenDay', pct: 87, line: 95, shows: 'used', over: false },
+        params: {
+          agent: 'claude',
+          account: 1,
+          window: 'sevenDay',
+          used: 87,
+          usedLine: 95,
+          over: false,
+          pct: 87,
+          line: 95,
+          shows: 'used',
+        },
       },
     ]);
     expect(attentionItems({ ...near, thresholds: ConfigThresholds.parse(shown({})) }, NOW)).toEqual([]);
@@ -307,7 +317,17 @@ describe('usage thresholds', () => {
       {
         code: 'attention.usage-near',
         severity: 'warning',
-        params: { agent: 'claude', account: 1, window: 'fiveHour', pct: 96, line: 95, shows: 'used', over: true },
+        params: {
+          agent: 'claude',
+          account: 1,
+          window: 'fiveHour',
+          used: 96,
+          usedLine: 95,
+          over: true,
+          pct: 96,
+          line: 95,
+          shows: 'used',
+        },
       },
     ]);
     // Once its window reset, a reading from before it holds no use.

@@ -1424,6 +1424,23 @@ const account = (number: number, fiveHour: object, sevenDay: object) => ({
   sevenDay: { line: 95, near: false, ...sevenDay },
 });
 
+// The warning of account 2's 5-hour window at 93 of its line at 95.
+const nearOfAccount2 = {
+  code: 'attention.usage-near',
+  severity: 'warning',
+  params: {
+    agent: 'claude',
+    account: 2,
+    window: 'fiveHour',
+    used: 93,
+    usedLine: 95,
+    over: false,
+    pct: 93,
+    line: 95,
+    shows: 'used',
+  },
+};
+
 describe('the usage and runs of the watcher', () => {
   it('usage meters: each account against its lines, the one within 5 points of its 5-hour line near', async () => {
     const read = await usageReport(fake({ 'cedarloom usage --json': printed(recorded('usage.json')) }).exec);
@@ -1438,13 +1455,7 @@ describe('the usage and runs of the watcher', () => {
       account(3, { pct: 0, resetsAt: null }, { pct: 83, resetsAt: '2026-12-17T12:00:00.234Z' }),
       account(6, { pct: 22, resetsAt: '2026-12-14T18:10:00.048Z' }, { pct: 85, resetsAt: '2026-12-19T09:00:00.048Z' }),
     ]);
-    expect(attentionItems({ ...unread, usage: read.value }, now)).toEqual([
-      {
-        code: 'attention.usage-near',
-        severity: 'warning',
-        params: { agent: 'claude', account: 2, window: 'fiveHour', pct: 93, line: 95, shows: 'used', over: false },
-      },
-    ]);
+    expect(attentionItems({ ...unread, usage: read.value }, now)).toEqual([nearOfAccount2]);
   });
 
   it('watcher runs warned: status --json with exit code 1 gives its runs and a partial warning', async () => {

@@ -92,3 +92,14 @@
   grid-column: 2 / 4;
   color: var(--cl-ink-2);
 }
+
+/* Two windows beside the name leave the meters no width on a narrow screen: each window takes a line of its own. */
+@media (max-width: 48em) {
+  .usage-account {
+    grid-template-columns: 6rem minmax(0, 1fr);
+  }
+
+  .usage-window {
+    grid-column: 2;
+  }
+}
