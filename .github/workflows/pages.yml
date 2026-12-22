@@ -4,9 +4,9 @@ name: Pages
 # under /next/. It deploys after a run of the Release workflow that published a release (the newest release's tag is that run's
 # commit and was published after that run started), on a push to main that changes the site (changes.mjs) and by hand. The merge
 # of a release pull request changes plugins/, so it deploys twice: on its push, with the previous release at the root, then after
-# its Release run, with the new one; the concurrency group runs them in order. A Release created with GITHUB_TOKEN starts no
-# `release` run, and a run started from a tag may not deploy to the github-pages environment. The job `site` of ci.yml checks the
-# site on pull requests and in the merge queue.
+# its Release run, with the new one; the concurrency group runs them in order. It listens to no `release` event: a run started
+# from a tag may not deploy to the github-pages environment. The job `site` of ci.yml checks the site on pull requests and in
+# the merge queue.
 on:
   push:
     branches: [main]
