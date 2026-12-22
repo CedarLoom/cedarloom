@@ -1,8 +1,8 @@
-// Usage, as a hook command: node working-rules.mts [--agent claude|codex|antigravity|opencode]
+// Usage, as a hook command: node working-rules.mts [--agent claude|codex|antigravity|opencode|copilot]
 // SessionStart hook: adds the working rules (instructions/global.md) to the context of a session, then the organization's rules file
 // (rules.extra of the user config) and the repository's local rules file (rules.extra of its repos section), unless the feature rules is off. Their section Write for the reader (instructions/style.md) loads as the plugin's
 // rules/writing.md in Antigravity, and in Claude Code as the output style cedarloom:CedarLoom where the settings select it; elsewhere
-// the hook adds it after the rules. At SubagentStart (Claude Code and Codex) it adds the SUBAGENT_SECTIONS of the rules to each subagent but the plugin's own, which
+// the hook adds it after the rules. At SubagentStart (Claude Code, Codex and Copilot CLI) it adds the SUBAGENT_SECTIONS of the rules to each subagent but the plugin's own, which
 // carry their own lines; a subagent's brief carries the rest.
 import { readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';

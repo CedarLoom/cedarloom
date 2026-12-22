@@ -32,7 +32,7 @@ test('the when column is the description after its first sentence', () => {
   assert.equal(agentOnly.start, 'the agent');
   const user = skillEntry(skill(['name: u', 'description: "Does u. Use when asked."', 'disable-model-invocation: true', 'metadata:', '  writes: "x"']), 'cedarloom');
   assert.equal(user.when, 'Use when asked.');
-  assert.equal(user.start, 'you: `/u` or `/cedarloom:u` (Codex `$cedarloom:u`, Antigravity `/u`, OpenCode `@cedarloom-u`)');
+  assert.equal(user.start, 'you: `/u` or `/cedarloom:u` (Codex `$cedarloom:u`, Antigravity `/u`, OpenCode `@cedarloom-u`, Copilot CLI `/u`)');
 });
 test('the when column starts at the "Use" sentence after what the skill does', () => {
   const entry = (d) => skillEntry(skill(['name: a', `description: "${d}"`, 'metadata:', '  writes: "c"']));

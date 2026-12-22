@@ -321,7 +321,7 @@ void test('config: a file is refused for a key outside the model roles, a value 
     [{ user: { grades: { codex: { top: { model: 'gpt-x', effort: 'high' } } } } }, /grades\.codex\.top: unknown key, expected one of fast, standard, frontier/],
     [{ user: { grades: { codex: { fast: { agent: 'claude', model: 'gpt-x', effort: 'high' } } } } }, /grades\.codex\.fast\.agent: unknown key/],
     [{ user: { grades: { antigravity: { fast: { model: 'gemini-x-high' } } } } }, /grades\.antigravity\.fast: must be a non-empty list of models \{ model \}/],
-    [{ user: { agents: ['codex'] } }, /agents: must be a list of agents from claude, codex, antigravity, opencode, each once, claude among them/],
+    [{ user: { agents: ['codex'] } }, /agents: must be a list of agents from claude, codex, antigravity, opencode, copilot, each once, claude among them/],
     [{ user: { agents: ['claude', 'claude'] } }, /agents: must be a list of agents/],
     [{ project: { agents: ['claude'] } }, /cedarloom\.json: agents: user-only, set it in the user config/],
     [{ user: { repos: { 'owner/repo': { grades: {} } } } }, /repos\["owner\/repo"\]\.grades: unknown key/],
@@ -1027,7 +1027,7 @@ void test('config: pluginAgent is claude, codex or antigravity, in the user conf
 
 void test('config: usage.lines sets an agent\'s 5-hour and weekly lines from 1 to 100, each 90 and 95 by default, in the user config only', () => {
   assert.deepEqual(resolveConfig({ ...setup({ user: { usage: { lines: { codex: { fiveHour: 80 } } } } }), repo: 'owner/repo' }).usage.lines, {
-    claude: { fiveHour: 90, weekly: 95, layer: 'default' }, codex: { fiveHour: 80, weekly: 95, layer: 'user' }, antigravity: { fiveHour: 90, weekly: 95, layer: 'default' }, opencode: { fiveHour: 90, weekly: 95, layer: 'default' },
+    claude: { fiveHour: 90, weekly: 95, layer: 'default' }, codex: { fiveHour: 80, weekly: 95, layer: 'user' }, antigravity: { fiveHour: 90, weekly: 95, layer: 'default' }, opencode: { fiveHour: 90, weekly: 95, layer: 'default' }, copilot: { fiveHour: 90, weekly: 95, layer: 'default' },
   });
   for (const [files, message] of [
     [{ user: { usage: { lines: { gemini: { fiveHour: 80 } } } } }, /usage\.lines\.gemini: unknown key, expected one of claude, codex, antigravity, opencode/],
@@ -1169,7 +1169,7 @@ void test('config: sandbox config refusals', (t) => {
     [{ sandbox: 'srt', session: 'terminal' }, /sandbox: srt holds a terminal session's worker on Linux only, as on darwin it would reach every terminal of the user: use session plain for a sandboxed worker there, and session is terminal/],
     [{ sandbox: 'podman', session: 'terminal' }, /sandbox: podman runs the plain session provider's workers only, and the terminal one's under srt on Linux, and session is terminal/],
     [{ sandbox: 'bwrap' }, /sandbox: must be one of none, srt, podman, docker$/],
-    [{ sandbox: 'srt', agents: ['codex'] }, /agents: must be a list of agents from claude, codex, antigravity, opencode, each once, claude among them/],
+    [{ sandbox: 'srt', agents: ['codex'] }, /agents: must be a list of agents from claude, codex, antigravity, opencode, copilot, each once, claude among them/],
     ...['https://example.com', 'example.com/path', 'example.com:443', '127.0.0.1', '*', 'localhost', ''].map((domain) => [{ sandboxDomains: [domain] }, domainRule]),
     [{ sandboxDomains: 'example.com' }, domainRule],
     // An empty list would open the network it seems to close; a list without srt holds no worker to it.
@@ -1504,7 +1504,7 @@ void test('config: known models and efforts per agent print in config show --jso
   const schema = JSON.parse(schemaOut.stdout);
 
   for (const table of [doc.agentModels, schema['x-agents']]) {
-    assert.deepEqual(Object.keys(table), ['claude', 'codex', 'antigravity', 'opencode']);
+    assert.deepEqual(Object.keys(table), ['claude', 'codex', 'antigravity', 'opencode', 'copilot']);
     assert.deepEqual(table.claude, { models: ['haiku', 'sonnet', 'opus', 'fable'], efforts: ['medium', 'high', 'xhigh', 'max'] });
     assert.deepEqual(table.codex.models, ['gpt-6-luna', 'gpt-6.1-terra', 'gpt-6.2-sol']);
     assert.deepEqual(table.codex.efforts, ['medium', 'high', 'xhigh']);
@@ -1515,6 +1515,8 @@ void test('config: known models and efforts per agent print in config show --jso
     assert.equal(agyModel.test('gemini-4-neon-high'), true);
     assert.equal(agyModel.test('gemini-4-low'), false);
     assert.equal(agyModel.test('gemini-4-MINIMAL'), false);
+    assert.deepEqual(table.copilot.models, ['claude-haiku-5.5', 'claude-sonnet-5.5', 'claude-opus-5.5']);
+    assert.deepEqual(table.copilot.efforts, ['medium', 'high', 'xhigh', 'max']);
     assert.deepEqual(table.opencode.models, []);
     assert.equal(table.opencode.efforts, null);
     assert.equal(typeof table.opencode.modelPattern, 'string');

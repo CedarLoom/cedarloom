@@ -1,0 +1,59 @@
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+import { type Host, listErrors, listProblem, PLUGIN_ID, REPOSITORY, UNATTENDED, vendorModelErrors, vendorModelProblem } from './host.mts';
+
+// --effort also takes low, below what CedarLoom starts (https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference#command-line-options).
+export const COPILOT_EFFORTS = ['medium', 'high', 'xhigh', 'max'];
+
+// The facts are from https://docs.github.com/en/copilot/reference/copilot-cli-reference, untested live.
+export const copilot = {
+  name: 'Copilot CLI',
+  program: 'copilot',
+  bundle: 'copilot',
+  files: ['plugin.json', 'copilot/', 'hooks/copilot.mts'],
+  hookFile: 'copilot/hooks.json',
+  modes: UNATTENDED,
+  modelProblem: (model) => vendorModelProblem(model, 'copilot'),
+  effortProblem: (effort) => listProblem('--effort', effort, COPILOT_EFFORTS, 'copilot'),
+  // Not every model has effort levels.
+  candidate: { model: vendorModelErrors, effort: (effort) => (effort === undefined ? [] : listErrors(effort, COPILOT_EFFORTS)) },
+  grade: 'model',
+  efforts: COPILOT_EFFORTS,
+  rank: null,
+  // Copilot serves the models of several vendors.
+  vendor: (model) => (/^claude-/i.test(model) ? 'claude' : /^gpt-/i.test(model) ? 'codex' : /^gemini-/i.test(model) ? 'antigravity' : 'copilot'),
+  quota: 'account',
+  envFile: null,
+  defaultEffort: null,
+  token: null,
+  // https://docs.github.com/en/copilot/reference/hooks-reference
+  hooks: {
+    events: {
+      SessionStart: true,
+      SubagentStart: true,
+      UserPromptExpansion: { lacks: 'Copilot CLI has no prompt-expansion event; the away skill runs the away script' },
+      UserPromptSubmit: { lacks: 'Copilot CLI drops what a prompt hook prints; the question switch reads the away state at each ask_user call' },
+    },
+    tools: {
+      'hooks/guard/guard.mts Bash|Monitor|PowerShell': ['bash', 'powershell'],
+      // Some models write files with apply_patch instead of create and edit.
+      'hooks/guard/guard.mts Write|Edit|MultiEdit|NotebookEdit': ['create', 'edit', 'str_replace_editor', 'apply_patch'],
+      'hooks/ask/ask.mts AskUserQuestion|EnterPlanMode': 'ask_user',
+    },
+    folder: false,
+  },
+  // The tools are Copilot's aliases, which cover each shell and edit tool (https://docs.github.com/en/copilot/reference/custom-agents-configuration#tool-aliases).
+  agents: {
+    file: (agent) => `copilot/agents/cedarloom-${agent}.agent.md`,
+    tools: { Read: 'read', Grep: 'search', Glob: 'search', Edit: 'edit', Write: 'edit', Bash: 'execute', WebFetch: 'web', WebSearch: 'web', Agent: 'agent', Skill: 'skill' },
+  },
+  install: (ref) => [`copilot plugin marketplace add ${REPOSITORY}#${ref}`, `copilot plugin install ${PLUGIN_ID}`],
+  stateFolder: (env) => env['COPILOT_HOME'] || join(env['HOME'] || homedir(), '.copilot'),
+  stateVar: 'COPILOT_HOME',
+  workerSettings: false,
+  ownSandbox: false,
+  minimum: null,
+  container: null,
+  process: null,
+  style: null,
+} satisfies Host;

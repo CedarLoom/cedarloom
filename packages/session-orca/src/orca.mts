@@ -244,7 +244,7 @@ function launch(job: Job, worker: Worker, brief: string) {
 // The worker of start and continue: Orca's agent launch takes no permission flag and answers the workspace trust question only for agents it starts, so the worker runs in the mode of Orca's own setting; Orca starts Codex without --dangerously-bypass-hook-trust.
 function workerFrom(values: { agent?: string | undefined; 'permission-mode'?: string | undefined; model?: string | undefined; effort?: string | undefined }) {
   const worker = workerOf(values);
-  refuseOpenCode(worker.agent);
+  refuseUnlaunched(worker.agent);
   const { refuseUntrustedHooks, refuseHooksOff } = agent(worker.agent);
   (refuseUntrustedHooks ?? refuseHooksOff)?.();
   if (worker.mode !== undefined) console.error(`--permission-mode ${worker.mode} is ignored: Orca's agent permission setting applies`);
@@ -489,14 +489,16 @@ function cleanup(id: string, mode: Mode) {
   return { job: id, removed: true, ...(go.salvaged ? { salvaged: go.salvaged } : {}), containers: removeContainers(containers) };
 }
 
-// OpenCode's main interface, which Orca launches, takes no model, and a worker must run the picked one.
-function refuseOpenCode(name: string) {
+// OpenCode's main interface, which Orca launches, takes no model, and a worker must run the picked one. A Copilot CLI worker runs
+// unattended with -p alone, which Orca's launch does not pass.
+function refuseUnlaunched(name: string) {
   if (name === 'opencode') throw new Error('orca runs no OpenCode worker: OpenCode\'s main interface takes no model; use the plain or terminal session provider');
+  if (name === 'copilot') throw new Error('orca runs no Copilot CLI worker: Copilot CLI runs unattended with -p alone, which Orca does not pass; use the plain or terminal session provider');
 }
 
 function capabilities(argv: string[]): Capabilities {
   const name = capabilitiesAgent(argv);
-  refuseOpenCode(name);
+  refuseUnlaunched(name);
   return { permissionMode: false, plugins: false, worktreesBesideClone: false, terminalCommand: false, needsYou: true, limit: Boolean(agent(name).limitInText), link: true, account: false, worktree: true, read: true };
 }
 

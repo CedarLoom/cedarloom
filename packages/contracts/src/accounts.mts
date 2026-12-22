@@ -19,6 +19,7 @@ export const AGENT_ACCOUNTS_PROVIDERS: Record<Agent, readonly BuiltInAccountsPro
   codex: ['signed-in'],
   antigravity: ['signed-in'],
   opencode: ['signed-in'],
+  copilot: ['signed-in'],
 };
 
 export type AccountsConfig = Partial<Record<Agent, AccountProviderName>>;

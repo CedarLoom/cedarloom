@@ -8,7 +8,7 @@
 // list's items are no keys): a string or number as is, a list one item per line, an object as JSON; a key it lacks exits 2. With --hook, it prints the
 // SessionStart hook's JSON, its context holding the active capability line, the model roles line, the gates line of each risk class and the agent notes: a refused user config or project config is named in one warning and left out, and the other layers apply. On Claude Code it also appends export CEDARLOOM_ACTIVE=1 to CLAUDE_ENV_FILE when set.
 // --capabilities prints the active plugin's version, features, providers and active skills as JSON with zero network or model calls.
-// --agent (claude, codex, antigravity or opencode) names the models the hook's agent runs: a graded role's row on that agent, else its
+// --agent (claude, codex, antigravity, opencode or copilot) names the models the hook's agent runs: a graded role's row on that agent, else its
 // first candidate there, and each reviewer as pickReviewer() picks it; the hook adds that agent's notes (packages/hosts/src/agent/<agent>-notes.md).
 // --schema prints one JSON Schema of every key of the three layers, with the scopes and effects of each (configSchema).
 // This file is the entry: it exports the loader's public names. Each kind of setting is in its settings-<kind>.mts, the layers' checks in

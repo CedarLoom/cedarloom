@@ -1,11 +1,12 @@
 // The agent providers (docs/decisions/0009-providers-by-capability.md): one file per agent CLI beside this one, with its notes as
-// <agent>-notes.md. A worker runs on any of them, on OpenCode experimentally. Every session provider checks its --agent,
+// <agent>-notes.md. A worker runs on any of them, on OpenCode and Copilot CLI experimentally. Every session provider checks its --agent,
 // --permission-mode, --model and --effort here (docs/providers/session.md#command). run.mts runs the model lists.
 import type { Host } from '../host.mts';
 import type { Agent, Worker } from '../registry.mts';
 import { antigravity } from './antigravity.mts';
 import { claude } from './claude.mts';
 import { codex } from './codex.mts';
+import { copilot } from './copilot.mts';
 import { opencode } from './opencode.mts';
 
 // The hosts' names and rules (packages/hosts).
@@ -60,5 +61,5 @@ export type WorkerProvider = Common & {
   token?: NonNullable<Host['token']>;
 };
 
-const PROVIDERS: Record<Agent, WorkerProvider> = { claude, codex, antigravity, opencode };
+const PROVIDERS: Record<Agent, WorkerProvider> = { claude, codex, antigravity, opencode, copilot };
 export const agent = (name: Agent): WorkerProvider => PROVIDERS[name];

@@ -15,6 +15,7 @@
     "./agents": "./src/agents.mts",
     "./claude": "./src/claude.mts",
     "./codex": "./src/codex.mts",
+    "./copilot": "./src/copilot.mts",
     "./host": "./src/host.mts",
     "./opencode": "./src/opencode.mts",
     "./registry": "./src/registry.mts"

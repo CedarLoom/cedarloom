@@ -1,4 +1,4 @@
-// Usage, as a hook command: node ask.mts [--agent claude|codex|antigravity|opencode]
+// Usage, as a hook command: node ask.mts [--agent claude|codex|antigravity|opencode|copilot]
 // Entrypoint that always runs when started or imported; implementation lives in ask-core.mts.
 import { text } from 'node:stream/consumers';
 

@@ -9,8 +9,10 @@ cli/dist/
 /plugins/cedarloom/agents/
 /plugins/cedarloom/claude-code/
 /plugins/cedarloom/codex/
+/plugins/cedarloom/copilot/
 /plugins/cedarloom/hooks.json
 /plugins/cedarloom/hooks/codex.json
 /plugins/cedarloom/opencode/agents/
 /plugins/cedarloom/opencode/plugin.json
+/plugins/cedarloom/plugin.json
 /plugins/cedarloom/rules/

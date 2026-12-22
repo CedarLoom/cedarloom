@@ -19,6 +19,7 @@ export const NAMES = {
   codex: ['\\$cedarloom:', '\\$cedarloom-skills:'],
   antigravity: ['ask_question', 'run_command', 'invoke_subagent', 'search_web'],
   opencode: ['@cedarloom-', '@cedarloom-skills-', '`(?:question|shell|subagent|skill|webfetch|websearch)` tool'],
+  copilot: ['ask_user'],
 };
 
 // The files only one agent loads, from the plugin folder; its notes from the repository.
@@ -27,6 +28,7 @@ const OWN = {
   codex: ['packages/hosts/src/agent/codex-notes.md', 'codex/agents'],
   antigravity: ['packages/hosts/src/agent/antigravity-notes.md', 'agents', 'rules'],
   opencode: ['packages/hosts/src/agent/opencode-notes.md', 'opencode/agents'],
+  copilot: ['packages/hosts/src/agent/copilot-notes.md', 'copilot/agents'],
 };
 
 // A file or folder of the plugin: the host files as agent-files.mjs makes them, which git does not hold, else from the source.

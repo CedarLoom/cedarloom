@@ -126,13 +126,14 @@ export async function build({ out = DIST } = {}) {
 
 // The repository's marketplace as each host reads it from the generated ref, the only tree that has one: Claude Code's
 // .claude-plugin/marketplace.json names its bundle; Codex reads .agents/plugins/marketplace.json before that file (checked with
-// codex-cli 0.174.0), which names its own. Both keep the plugin's name, so cedarloom@cedarloom installs each host's bundle; the
-// plugin's description and its skills dependency's marketplace come from the plugin's manifest.
+// codex-cli 0.174.0), which names its own, and Copilot CLI .github/plugin/marketplace.json before Claude Code's
+// (https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-plugin-reference). Each keeps the plugin's name, so
+// cedarloom@cedarloom installs each host's bundle; the plugin's description and its skills dependency's marketplace come from the plugin's manifest.
 function marketplaces() {
   const manifest = JSON.parse(readFileSync(join(root, SOURCE, '.claude-plugin/plugin.json'), 'utf8'));
+  const shared = { name: manifest.name, owner: manifest.author };
   const claude = {
-    name: manifest.name,
-    owner: manifest.author,
+    ...shared,
     description: MARKETPLACE_DESCRIPTION,
     allowCrossMarketplaceDependenciesOn: manifest.dependencies.map((d) => d.marketplace),
     plugins: [{ name: manifest.name, source: './plugins/claude-code', description: manifest.description, category: 'development' }],
@@ -140,9 +141,10 @@ function marketplaces() {
   return [
     ['.claude-plugin/marketplace.json', claude],
     ['.agents/plugins/marketplace.json', { name: manifest.name, interface: { displayName: manifest.displayName }, plugins: [{ name: manifest.name, source: { source: 'local', path: './plugins/codex' }, policy: { installation: 'AVAILABLE', authentication: 'ON_INSTALL' }, category: 'Coding', description: manifest.description }] }],
+    ['.github/plugin/marketplace.json', { ...shared, metadata: { description: MARKETPLACE_DESCRIPTION, version: manifest.version }, plugins: [{ name: manifest.name, source: './plugins/copilot', description: manifest.description, version: manifest.version }] }],
   ];
 }
-const MARKETPLACE_DESCRIPTION = 'CedarLoom: one plugin for Claude Code, Codex, Antigravity and OpenCode with the workflow, repository, orchestration, rules and monitor features and the session provider for Orca.';
+const MARKETPLACE_DESCRIPTION = 'CedarLoom: one plugin for Claude Code, Codex, Antigravity, OpenCode and Copilot CLI with the workflow, repository, orchestration, rules and monitor features and the session provider for Orca.';
 
 // A bundle's README: what it is and where its source and docs are.
 const readme = (host) => `# CedarLoom for ${BUNDLES[host].name}\n\nThe \`cedarloom\` plugin ${JSON.parse(readFileSync(join(root, SOURCE, 'release.json'), 'utf8')).version}, built for ${BUNDLES[host].name} from [CedarLoom/cedarloom](https://github.com/CedarLoom/cedarloom) by its release. Its source, docs and license are there; this folder holds the built plugin and the packages it uses, with their licenses in THIRD_PARTY_LICENSES.md.\n`;

@@ -78,7 +78,7 @@ export const REPOSITORY = 'CedarLoom/cedarloom';
 // The plugin's id in a marketplace.
 export const PLUGIN_ID = 'cedarloom@cedarloom';
 
-// Codex, Antigravity and OpenCode run a worker unattended in these permission modes only.
+// Codex, Antigravity, OpenCode and Copilot CLI run a worker unattended in these permission modes only.
 export const UNATTENDED = ['auto', 'bypassPermissions'];
 // An effort below medium in an Antigravity slug's suffix or an OpenCode variant, and a vendor model name.
 export const LOW = /(?:^|-)(?:minimal|low)$/i;

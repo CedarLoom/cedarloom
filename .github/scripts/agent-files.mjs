@@ -1,5 +1,5 @@
 // Writes the host files of the cedarloom plugin from its sources: every host's agents from instructions/agents/*.md, each with
-// the defaults of its role in packages/config/src/models.json where that host's agent file takes them, the Codex, Antigravity and OpenCode hooks of hooks/claude-code.json, the skills OpenCode registers, the other hosts' manifests from the Claude Code one, and Antigravity's rule from the output style.
+// the defaults of its role in packages/config/src/models.json where that host's agent file takes them, the Codex, Antigravity, OpenCode and Copilot CLI hooks of hooks/claude-code.json, the skills OpenCode registers, the other hosts' manifests from the Claude Code one, and Antigravity's rule from the output style.
 // git holds none of them but the Codex manifest and package.json, the plugin's workspace package (.gitignore): the build writes them into each host's
 // bundle, and running the plugin from its source needs them written into plugins/cedarloom first (docs/development.md#host-files).
 // Usage: node .github/scripts/agent-files.mjs [--check]   --check: exit 1 when one of those two differs, git holds a host file or a
@@ -7,6 +7,7 @@
 // Antigravity reads agents/, rules/ and hooks.json from the plugin root alone, so its files sit there, its manifest in
 // .antigravity-plugin/, and the Claude Code agents in claude-code/agents/, which the Claude Code manifest lists.
 // OpenCode loads the plugin folder itself: package.json names hooks/opencode.mts, which reads opencode/plugin.json.
+// Copilot CLI reads plugin.json at the plugin root, which names its agents and hooks in copilot/.
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, posix, resolve } from 'node:path';
@@ -81,7 +82,7 @@ function hooksDoc(text = readFileSync(HOOKS_DOC, 'utf8')) {
   const rows = [...Object.keys(events).map((key) => [key, ...row('events', key)]), ...Object.keys(tools).map((key) => [`PreToolUse ${key.replace(' ', ' on ')}`, ...row('tools', key)])];
   const table = [
     `| ${['Claude Code hook', ...OTHERS.map((agent) => HOSTS[agent].name)].join(' | ')} |`,
-    '| --- | --- | --- | --- |',
+    `|${' --- |'.repeat(OTHERS.length + 1)}`,
     ...rows.map((cells) => `| ${cells.map((c) => c.replace(/[\\|]/g, '\\$&')).join(' | ')} |`),
   ];
   return `${before}${start}\n${table.join('\n')}\n${end}${after}`;
@@ -114,6 +115,19 @@ function antigravityHooks() {
     }
   }
   return { cedarloom: hook };
+}
+
+// Copilot's hook file: each command runs the script through the adapter, which gets the event and the sources of a session start.
+// The adapter answers within 25 seconds, before the timeout, after which Copilot would let the call through.
+function copilotHooks() {
+  const hooks = {};
+  for (const { event, matcher, script, args } of handlers('copilot')) {
+    const on = `${event[0].toLowerCase()}${event.slice(1)}`;
+    const start = event === 'SessionStart';
+    const command = ['node', '"$PLUGIN_ROOT/hooks/copilot.mts"', start ? `'${on}:${matcher}'` : on, script, ...args].join(' ');
+    (hooks[on] ??= []).push({ type: 'command', ...(matcher && !start ? { matcher } : {}), bash: command, timeoutSec: 60 });
+  }
+  return { version: 1, hooks };
 }
 
 // OpenCode's plugin.json, which hooks/opencode.mts reads: the start scripts and the tool scripts by tool, each { args, block },
@@ -199,8 +213,16 @@ function opencodeAgent({ description, tools, body, role }, models) {
   return `---\ndescription: ${JSON.stringify(description)}\nmode: subagent\n${model}permissions:\n${rules}---\n\n${body}`;
 }
 
+// Each agent as a Copilot custom agent, on its role's first Copilot candidate where the defaults name one.
+function copilotAgent({ name, description, tools, body, role }, models) {
+  const mapped = [...new Set(tools.flatMap((t) => HOSTS.copilot.agents.tools[t] ?? []))];
+  const c = firstOn(models, role, 'copilot');
+  const model = c ? `model: ${c.model}\n${c.effort ? `reasoningEffort: ${c.effort}\n` : ''}` : '';
+  return `---\nname: cedarloom-${name}\ndescription: ${JSON.stringify(description)}\ntools: ${JSON.stringify(mapped)}\n${model}---\n\n${body}`;
+}
+
 // Write for the reader, the working rules' section in Claude Code's output style (instructions/style.md), as an Antigravity rule the plugin loads in
-// every session (https://antigravity.google/docs/build-plugins); the rules hook adds it on Codex and OpenCode.
+// every session (https://antigravity.google/docs/build-plugins); the rules hook adds it on Codex, OpenCode and Copilot CLI.
 function antigravityRule() {
   const text = readFileSync(join(plugin, 'instructions/style.md'), 'utf8');
   return `---\ntrigger: always_on\ndescription: ${JSON.stringify(frontMatter(text).description ?? '')}\n---\n\n${text.replace(/^---\n[\s\S]*?\n---\n+/, '')}`;
@@ -228,6 +250,9 @@ export function files() {
     ['package.json', json({ name: manifest.name, version: manifest.version, description: described(manifest, 'opencode'), private: true, exports: { '.': './hooks/opencode.mts' }, dependencies: { [skills.package]: skills.version } })],
     ['opencode/plugin.json', json(opencodePlugin())],
     ...written('opencode', opencodeAgent),
+    ['plugin.json', json({ name: manifest.name, description: described(manifest, 'copilot'), version: manifest.version, author: manifest.author, license: manifest.license, agents: './copilot/agents/', skills: './skills/', hooks: './copilot/hooks.json' })],
+    ['copilot/hooks.json', json(copilotHooks())],
+    ...written('copilot', copilotAgent),
   ];
 }
 

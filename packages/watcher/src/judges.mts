@@ -8,15 +8,15 @@ export type Candidate = { agent: string; model: string; effort?: string };
 
 // The agents a child run uses (the rubric judge and kaizen's improve step), each with its JSON print mode's arguments after the
 // program: no hook, MCP server, user config or kept session, and no tool on Claude Code; Codex keeps its shell in its read-only sandbox.
-// shortcut: Antigravity and OpenCode child runs are not run; add their print mode once one is the only other vendor a user enables.
+// shortcut: Antigravity, OpenCode and Copilot CLI child runs are not run; add their print mode once one is the only other vendor a user enables.
 export const CHILD_ARGS: Record<string, (c: Candidate) => string[]> = {
   claude: (c) => ['-p', '--output-format', 'json', '--no-session-persistence', '--setting-sources', 'user', '--strict-mcp-config', '--settings', '{"disableAllHooks":true}', '--model', c.model, ...(c.effort ? ['--effort', c.effort] : []), '--tools', ''],
   codex: (c) => ['exec', '--json', '--sandbox', 'read-only', '--skip-git-repo-check', '--ephemeral', '--ignore-user-config', '-m', c.model, ...(c.effort ? ['-c', `model_reasoning_effort="${c.effort}"`] : []), '-'],
 };
 
 // The judge of a run whose builder ran on builder: the judge role's first candidate on a judge agent (or a batch provider's model) of
-// another vendor than the builder's, else its first there. shortcut: an agent stands for its vendor, so an Antigravity or OpenCode
-// model of the builder's vendor counts as another.
+// another vendor than the builder's, else its first there. shortcut: an agent stands for its vendor, so an Antigravity, OpenCode or
+// Copilot CLI model of the builder's vendor counts as another.
 export function judgeOf(role: { candidates: Candidate[] }, builder: string | null): Candidate | undefined {
   const runnable = role.candidates.filter((c) => Object.hasOwn(CHILD_ARGS, c.agent) || batchOf(c.agent, c.model));
   return runnable.find((c) => c.agent !== builder) ?? runnable[0];
