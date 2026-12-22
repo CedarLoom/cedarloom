@@ -14,7 +14,7 @@ Every workflow:
 The required checks:
 
 - `check` is the one required check; keep it green. A job change keeps this name: a branch rule requires a check by its name, and a required check that no job reports stays pending and blocks the merge.
-- It runs on pull requests into `main`, in the merge queue and weekly; the dependency review step of `gates` and the title and token budget steps of `static` run on pull requests only, and the title step of `gates` runs in the merge queue too. CodeQL skips the merge queue. A push to `main` runs CodeQL alone: the merge queue already ran every other job on the tree that reaches `main`.
+- It runs on pull requests into `main`, in the merge queue and weekly; the dependency review step of `gates` and the title and token budget steps of `static` run on pull requests only, and the title step of `gates` runs in the merge queue too. CodeQL skips the merge queue. A push to `main` runs CodeQL alone: the merge queue already ran every other job on the tree that reaches `main`. A failed weekly run opens one issue, `Scheduled run failed: CI`, which the next weekly run that passes closes.
 
 `ci.yml` calls the shared `gates.yml` and `codeql.yml` of [LandinHaus/workflows](https://github.com/LandinHaus/workflows/blob/main/docs/ci-conventions.md): workflow lint, zizmor, typos, dependency review, the pull request title and CodeQL. The one required check is `check`.
 
