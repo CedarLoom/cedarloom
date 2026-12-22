@@ -617,7 +617,7 @@
     "ui.choices.since": [
       ["since", "select", { "24h": ["Last 24 hours"], "7d": ["Last 7 days"], "other": ["Last 30 days"] }]
     ],
-    "ui.cli.report": ["Report an issue"],
+    "ui.cli.report": ["Report this issue"],
     "ui.cli.restart-failed": ["CedarLoom did not come back. Start it in a terminal with: ", ["step"]],
     "ui.cli.restart-manual": [
       "This app runs from ",

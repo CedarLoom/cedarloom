@@ -2045,7 +2045,7 @@ msgstr "This app runs from {from} and cannot restart itself at {version}. Start 
 
 #. js-lingui-explicit-id
 msgid "ui.cli.report"
-msgstr "Report an issue"
+msgstr "Report this issue"
 
 #. js-lingui-explicit-id
 msgid "ui.factory.title"

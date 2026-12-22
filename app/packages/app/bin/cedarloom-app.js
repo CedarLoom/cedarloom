@@ -93,7 +93,9 @@ Promise.all([coreModule('node-range.js'), coreModule('language.js')])
         },
       )
       .then(function () {
-        const refusal = { code: 'cli.internal', params: {} };
+        // Only the version: core, which fills in the form, may be what failed to load.
+        const url = 'https://github.com/CedarLoom/cedarloom/issues/new?template=bug.yml&version=' + manifest.version;
+        const refusal = { code: 'cli.internal', params: { url: url } };
         report({ result: null, findings: [], refusals: [refusal] }, refusal);
         process.exitCode = 5;
       });

@@ -194,7 +194,6 @@ export {
 } from './kaizen.ts';
 export { JsonValue } from './canonical-json.ts';
 export {
-  APP_ISSUES_URL,
   APP_RELEASES_URL,
   APP_REPO_URL,
   AppRestart,
@@ -208,6 +207,7 @@ export {
   extractCliVersion,
 } from './cli-compat.ts';
 export { Code, Finding, Params, Refusal } from './finding.ts';
+export { type IssueInfo, issueUrl } from './issue-link.ts';
 export { type Language, languageOf, localeLanguage } from './language.js';
 export {
   type CompiledMessage,
