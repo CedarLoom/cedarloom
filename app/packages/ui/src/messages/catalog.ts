@@ -730,18 +730,15 @@ export const MESSAGE_IDS = [
   'ui.settings.map-remove',
   'ui.settings.map-value',
   'ui.settings.model',
+  'ui.settings.models-link',
   'ui.settings.no-matches',
   'ui.settings.none',
   'ui.settings.part-description',
   'ui.settings.remove',
   'ui.settings.resolved',
-  'ui.settings.role-grade',
-  'ui.settings.role-mode',
-  'ui.settings.role-mode-option',
   'ui.settings.save',
   'ui.settings.saved',
   'ui.settings.scope-note',
-  'ui.settings.scope-short',
   'ui.settings.scopes',
   'ui.settings.search',
   'ui.settings.search-placeholder',
@@ -1688,18 +1685,15 @@ export interface MessagePlaceholders {
   'ui.settings.map-remove': 'entry' | 'key';
   'ui.settings.map-value': 'entry' | 'key';
   'ui.settings.model': never;
+  'ui.settings.models-link': never;
   'ui.settings.no-matches': never;
   'ui.settings.none': never;
   'ui.settings.part-description': 'part';
   'ui.settings.remove': never;
   'ui.settings.resolved': 'value';
-  'ui.settings.role-grade': 'key';
-  'ui.settings.role-mode': 'key';
-  'ui.settings.role-mode-option': 'mode';
   'ui.settings.save': never;
   'ui.settings.saved': 'key' | 'removed' | 'scope';
   'ui.settings.scope-note': 'file' | 'repo' | 'scope';
-  'ui.settings.scope-short': 'scope';
   'ui.settings.scopes': never;
   'ui.settings.search': never;
   'ui.settings.search-placeholder': never;

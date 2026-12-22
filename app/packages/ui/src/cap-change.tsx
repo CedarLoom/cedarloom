@@ -1,9 +1,10 @@
 import { Anchor, Button, Group, Stack, Text, TextInput } from '@mantine/core';
 import { type ReactNode, useId, useRef, useState } from 'react';
-import { SentAnswer, useSent } from './action.tsx';
+import { SentAnswer } from './action.tsx';
 import type { Api } from './api.ts';
 import { focused } from './load.tsx';
 import { text } from './message.ts';
+import { accepted, useRequest } from './request.ts';
 
 type CapValue = number | 'x2' | 'unlimited';
 
@@ -60,17 +61,14 @@ const LiftQuestion = ({ task, lift, keep }: { task: string; lift: () => void; ke
 // that had it is gone. Keeping the cap returns the focus to Lift.
 const Choices = ({ client, task, double }: { client: Api; task: string; double: boolean }): ReactNode => {
   const [lifting, setLifting] = useState(false);
-  const [answers, setAnswers] = useState(0);
   const lift = useRef<HTMLButtonElement>(null);
-  const { sent, send } = useSent();
-  const busy = sent === 'sending';
+  const capping = useRequest(
+    async (value: CapValue) => accepted(await client.POST('/api/watcher/cap', { body: { task, value } })).output,
+  );
+  const busy = capping.sending;
   const cap = (value: CapValue): void => {
     setLifting(false);
-    setAnswers(answers + 1);
-    void send(
-      () => client.POST('/api/watcher/cap', { body: { task, value } }),
-      ({ output }) => output,
-    );
+    void capping.send(value);
   };
   return (
     <>
@@ -95,7 +93,7 @@ const Choices = ({ client, task, double }: { client: Api; task: string; double: 
           }}
         />
       )}
-      <SentAnswer key={answers} sent={sent} focus />
+      <SentAnswer key={capping.submittedAt} shown={capping.data} failed={capping.error} focus />
     </>
   );
 };

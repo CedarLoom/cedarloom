@@ -11,7 +11,6 @@ import {
   overview,
   dashboards,
   accessibleInBoth,
-  inBothSchemes,
   tasks,
   homeTasks,
   tasksView,
@@ -100,7 +99,7 @@ test('the Tasks view sorts and filters the tasks and shows weekly trends', async
   await expect(panel.getByRole('row', { name: /^quick/ })).toContainText('0%5 min1');
   await panel.getByRole('button', { name: 'Failure rate' }).click();
   await expect(panel.getByRole('row', { name: /^(default|quick)/ }).first()).toContainText('quick');
-  await inBothSchemes(page, 'tasks');
+  await accessibleInBoth(page);
   // The list of tasks; with no finished task shown, the trends hold no table.
   const listed = panel.getByRole('table').filter({ has: page.getByRole('columnheader', { name: 'Outcome' }) });
   await panel.getByLabel('Sort').selectOption({ label: 'Lowest score first' });
@@ -161,7 +160,7 @@ test('a task opens on its timeline, with tabs of its scores, artifacts and metad
     'Merge6.8 h',
     'Waiting20 hIdle for 20 h',
   ]);
-  await inBothSchemes(page, 'task');
+  await accessibleInBoth(page);
   await panel.getByRole('tab', { name: 'Artifacts' }).click();
   await expect(panel.getByRole('link', { name: 'Issue acme/site#7' })).toHaveAttribute(
     'href',

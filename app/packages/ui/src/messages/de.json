@@ -662,7 +662,7 @@
     "ui.choices.since": [
       ["since", "select", { "24h": ["Letzte 24 Stunden"], "7d": ["Letzte 7 Tage"], "other": ["Letzte 30 Tage"] }]
     ],
-    "ui.cli.report": ["Problem melden"],
+    "ui.cli.report": ["Dieses Problem melden"],
     "ui.cli.restart-failed": ["CedarLoom kam nicht zurück. Starten Sie es in einem Terminal mit: ", ["step"]],
     "ui.cli.restart-manual": [
       "Diese App läuft aus ",
@@ -2867,6 +2867,7 @@
     "ui.settings.map-remove": [["entry"], " aus ", ["key"], " entfernen"],
     "ui.settings.map-value": ["Wert von ", ["entry"], " in ", ["key"]],
     "ui.settings.model": ["Ruft ein Modell auf"],
+    "ui.settings.models-link": ["Modelle im Tab „Agenten“ bearbeiten"],
     "ui.settings.no-matches": ["Keine Einstellungen passen zum aktuellen Filter."],
     "ui.settings.none": ["Nicht gesetzt"],
     "ui.settings.part-description": [
@@ -2904,11 +2905,6 @@
     ],
     "ui.settings.remove": ["Entfernen"],
     "ui.settings.resolved": ["Ergibt: ", ["value"], "."],
-    "ui.settings.role-grade": ["Stufe für ", ["key"]],
-    "ui.settings.role-mode": ["Modus für ", ["key"]],
-    "ui.settings.role-mode-option": [
-      ["mode", "select", { "unset": ["Nicht gesetzt"], "grade": ["Stufe"], "other": ["Eigene Kandidaten"] }]
-    ],
     "ui.settings.save": ["Speichern"],
     "ui.settings.saved": [
       [
@@ -2931,9 +2927,6 @@
           "other": ["Schreibt in die cedarloom.json des Repositorys."]
         }
       ]
-    ],
-    "ui.settings.scope-short": [
-      ["scope", "select", { "user": ["Benutzer"], "owner": ["Organisation"], "local": ["Lokal"], "other": ["Projekt"] }]
     ],
     "ui.settings.scopes": ["Die Konfiguration, die angezeigt und geändert wird"],
     "ui.settings.search": ["Einstellungen suchen"],

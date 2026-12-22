@@ -219,22 +219,23 @@ const writeHandler =
       onWatch();
       return { exitCode: 0, stdout: WATCH_LIST, stderr: '' };
     }
+    const line = args.join(' ');
+    const answers = (sub: string, extra = '', scope = 'project') =>
+      line === `flow ${sub} -${extra} --scope ${scope} --json`;
     if (args[0] !== 'flow') return null;
-    expect(args[2]).toBe('-');
     seenInputs.push(input);
     expect(input !== undefined && JSON.parse(input)).toEqual(SAMPLE);
-    if (args[1] === 'validate') return ok({ valid: true, id: 'quick-check', scope: 'user', planHash: HASH_B });
-    if (args[1] === 'preview') return ok(PREVIEW);
-    if (args[1] === 'save') {
-      if (args[args.indexOf('--expect') + 1] === HASH_A) {
-        return {
-          exitCode: 1,
-          stdout: '',
-          stderr: `/u/quick-check.flow.json: planHash mismatch: ${HASH_C}, expected ${HASH_A}\n`,
-        };
-      }
-      return ok({ id: 'quick-check', file: '/u/quick-check.flow.json', previousPlanHash: HASH_C, planHash: HASH_B });
+    if (answers('validate', '', 'user')) return ok({ valid: true, id: 'quick-check', scope: 'user', planHash: HASH_B });
+    if (answers('preview')) return ok(PREVIEW);
+    if (answers('save', ` --expect ${HASH_A}`)) {
+      return {
+        exitCode: 1,
+        stdout: '',
+        stderr: `/u/quick-check.flow.json: planHash mismatch: ${HASH_C}, expected ${HASH_A}\n`,
+      };
     }
+    if (answers('save', ` --expect ${HASH_C}`))
+      return ok({ id: 'quick-check', file: '/u/quick-check.flow.json', previousPlanHash: HASH_C, planHash: HASH_B });
     return null;
   };
 
@@ -242,7 +243,7 @@ describe('flows write routes', () => {
   it('validates, previews, and saves via stdin with --expect and typed conflict refusals', async () => {
     const seenInputs: (string | undefined)[] = [];
     let watchReads = 0;
-    const { send, calls } = await start(writeHandler(seenInputs, () => watchReads++));
+    const { send } = await start(writeHandler(seenInputs, () => watchReads++));
     expect(await send('POST', '/api/flows/validate', { scope: 'user', template: SAMPLE })).toEqual([
       200,
       { valid: true, id: 'quick-check', scope: 'user', planHash: HASH_B },
@@ -262,14 +263,6 @@ describe('flows write routes', () => {
     ]);
     expect(watchReads).toBe(3);
     expect(seenInputs.length).toBe(4);
-    expect(calls.findLast((c) => c.args[1] === 'save')?.args.slice(2)).toEqual([
-      '-',
-      '--expect',
-      HASH_C,
-      '--scope',
-      'project',
-      '--json',
-    ]);
   });
 });
 
@@ -365,8 +358,8 @@ it('flows delete: deletes at the expected planHash in the clone; stale, missing,
   };
   const { send, calls } = await start((args) => {
     if (args.join(' ') === 'watch list --json') return { exitCode: 0, stdout: WATCH_LIST, stderr: '' };
-    if (args[1] !== 'delete') return null;
     const expected = args[args.indexOf('--expect') + 1];
+    if (args.join(' ') !== `flow delete quick-check --expect ${expected} --scope project --json`) return null;
     if (expected === HASH_B) {
       return { exitCode: 1, stdout: '', stderr: `flow template planHash mismatch: expected ${HASH_B}, actual null\n` };
     }
@@ -374,11 +367,7 @@ it('flows delete: deletes at the expected planHash in the clone; stale, missing,
     return ok(deleted);
   });
   expect(await send('POST', '/api/flows/delete?clone=acme/app', deleteBody(HASH_A))).toEqual([200, deleted]);
-  expect(calls.find((c) => c.args[1] === 'delete')).toEqual({
-    args: ['flow', 'delete', 'quick-check', '--expect', HASH_A, '--scope', 'project', '--json'],
-    folder: CLONE,
-    input: undefined,
-  });
+  expect(calls.find((c) => c.args[1] === 'delete')?.folder).toBe(CLONE);
   expect(await send('POST', '/api/flows/delete?clone=acme/app', deleteBody(HASH_B))).toEqual([
     409,
     { code: 'flow.conflict', params: { id: 'quick-check', expected: HASH_B, actual: 'null' } },

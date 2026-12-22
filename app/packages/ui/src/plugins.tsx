@@ -8,10 +8,11 @@ import { StatusBadge } from './badge.tsx';
 import { ConfirmBox } from './confirm-box.tsx';
 import { inTurn } from './in-turn.ts';
 import { Empty } from './listing.tsx';
-import { type Answer, dataOf, Failed, failureOf, focused, Load, received, refusalText, useAnswer } from './load.tsx';
+import { type Answer, dataOf, Failed, failureOf, focused, Load, received, useAnswer } from './load.tsx';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
 import { canApproveInstalled, canInstallFromUrl, shortCommit } from './plugins-state.ts';
+import { accepted, useRequest } from './request.ts';
 import { InventoryTab } from './inventory.tsx';
 import { PLUGINS_TABS, type PluginsTab } from './plugins-tab.ts';
 import { ViewTabs } from './view-tabs.tsx';
@@ -20,7 +21,6 @@ const listed = (client: Api) => client.GET('/api/extensions');
 type Listed = NonNullable<Awaited<ReturnType<typeof listed>>['data']>;
 type InstalledExtension = Listed[number];
 type CatalogExtension = components['schemas']['ExtensionCatalog'][number];
-type Step = 'idle' | 'sending' | { ok: string } | { failed: string };
 type InstalledAction = 'approve' | 'update' | 'remove';
 
 const shellQuote = (value: string): string => `'${value.replaceAll("'", "'\\''")}'`;
@@ -31,46 +31,36 @@ const installedCommand = (action: InstalledAction, id: string, catalog: Installe
   return catalog === 'match' ? `cedarloom ext approve ${id} --yes` : `cedarloom ext approve ${id} --confirm ${id}`;
 };
 
-// Serializes extension writes, invalidates stale extension caches, and never leaves an unhandled rejection.
-const runExtensionMutation = async (opts: {
-  queries: ReturnType<typeof useQueryClient>;
-  setStep: (step: Step) => void;
-  okMessage: string;
-  request: () => Promise<Answer<Listed>>;
-  targetId?: string;
-}): Promise<boolean> => {
-  const { queries, setStep, okMessage, request, targetId } = opts;
-  setStep('sending');
-  let succeeded = false;
-  await inTurn('extensions', async () => {
-    try {
-      const answer = await request();
-      if (!answer.response.ok || answer.data === undefined) {
-        setStep({ failed: refusalText(answer.error) });
-        await queries.invalidateQueries({ queryKey: ['extensions'], exact: true });
-        return;
-      }
-      await queries.cancelQueries({ queryKey: ['extensions'], exact: true });
-      queries.setQueryData(['extensions'], received(answer));
-      if (targetId !== undefined) await queries.invalidateQueries({ queryKey: ['extensions', targetId] });
-      setStep({ ok: okMessage });
-      succeeded = true;
-    } catch {
-      setStep({ failed: refusalText(undefined) });
-      await queries.invalidateQueries({ queryKey: ['extensions'], exact: true });
-    }
-  });
-  return succeeded;
+// An extension write, run in turn with the others, that reads the extensions again; its data is `done`.
+const useExtensionWrite = () => {
+  const queries = useQueryClient();
+  return useRequest(
+    ({ request, done, targetId }: { request: () => Promise<Answer<Listed>>; done: string; targetId: string }) =>
+      inTurn('extensions', async () => {
+        try {
+          const answer = await request();
+          accepted(answer);
+          await queries.cancelQueries({ queryKey: ['extensions'], exact: true });
+          queries.setQueryData(['extensions'], received(answer));
+          await queries.invalidateQueries({ queryKey: ['extensions', targetId] });
+          return done;
+        } catch (error) {
+          void queries.invalidateQueries({ queryKey: ['extensions'], exact: true });
+          throw error;
+        }
+      }),
+  );
 };
+type ExtensionWrite = ReturnType<typeof useExtensionWrite>;
 
-const FeedbackSlot = ({ step }: { step: Step }): ReactNode => (
+const FeedbackSlot = ({ write }: { write: ExtensionWrite }): ReactNode => (
   <Box className="plugins-feedback">
-    {typeof step === 'object' && 'ok' in step && (
+    {write.data !== undefined && (
       <Text size="sm" role="status" tabIndex={-1} ref={focused}>
-        {step.ok}
+        {write.data}
       </Text>
     )}
-    {typeof step === 'object' && 'failed' in step && <Failed message={step.failed} focus />}
+    {write.error !== null && <Failed message={write.error} focus />}
   </Box>
 );
 
@@ -201,9 +191,8 @@ type InstalledRowProps = { client: Api; extension: InstalledExtension; onRemoved
 const useInstalledRow = ({ client, extension, onRemoved }: InstalledRowProps) => {
   const [asking, setAsking] = useState<InstalledAction | null>(null);
   const [typedId, setTypedId] = useState('');
-  const [step, setStep] = useState<Step>('idle');
+  const write = useExtensionWrite();
   const opener = useRef<HTMLButtonElement | null>(null);
-  const queries = useQueryClient();
   const open = (action: InstalledAction, button: HTMLButtonElement): void => {
     opener.current = button;
     setAsking(action);
@@ -217,20 +206,14 @@ const useInstalledRow = ({ client, extension, onRemoved }: InstalledRowProps) =>
   const confirm = async (): Promise<void> => {
     if (asking === null) return;
     const action = asking;
-    const report =
-      action === 'remove'
-        ? (next: Step) => (typeof next === 'object' && 'ok' in next ? onRemoved(next.ok) : setStep(next))
-        : setStep;
-    const ok = await runExtensionMutation({
-      queries,
-      setStep: report,
-      okMessage: text('ui.plugins.done', { action, id: extension.id }),
-      request: () => postInstalledAction(client, extension, action, typedId),
-      targetId: extension.id,
-    });
-    if (ok) close(false);
+    const done = text('ui.plugins.done', { action, id: extension.id });
+    const request = () => postInstalledAction(client, extension, action, typedId);
+    if (!(await write.send({ request, done, targetId: extension.id }))) return;
+    // A removed extension leaves the list with its row, so the list says it.
+    if (action === 'remove') onRemoved(done);
+    close(false);
   };
-  return { asking, typedId, setTypedId, step, setStep, open, close, confirm };
+  return { asking, typedId, setTypedId, write, open, close, confirm };
 };
 
 // The actions the app runs on a click without asking (`ext grant`), each with Revoke, after which it asks before each run
@@ -238,23 +221,18 @@ const useInstalledRow = ({ client, extension, onRemoved }: InstalledRowProps) =>
 const GrantedActions = ({
   client,
   extension,
-  sending,
-  setStep,
+  write,
 }: {
   client: Api;
   extension: InstalledExtension;
-  sending: boolean;
-  setStep: (step: Step) => void;
+  write: ExtensionWrite;
 }): ReactNode => {
-  const queries = useQueryClient();
   const { id } = extension;
   const granted = extension.actions.filter((action) => action.granted === true);
   if (granted.length === 0) return null;
   const revoke = (action: string) =>
-    runExtensionMutation({
-      queries,
-      setStep,
-      okMessage: text('ui.plugins.revoked', { action, id }),
+    write.send({
+      done: text('ui.plugins.revoked', { action, id }),
       request: () =>
         client.POST('/api/extensions/{id}/actions/{action}/revoke', {
           params: { path: { id, action } },
@@ -271,7 +249,7 @@ const GrantedActions = ({
           <Button
             size="compact-xs"
             variant="default"
-            disabled={sending}
+            disabled={write.sending}
             aria-label={text('ui.plugins.revoke.label', { action: name })}
             onClick={() => void revoke(name)}
           >
@@ -285,25 +263,25 @@ const GrantedActions = ({
 
 const InstalledRow = (props: InstalledRowProps): ReactNode => {
   const { extension } = props;
-  const { asking, typedId, setTypedId, step, setStep, open, close, confirm } = useInstalledRow(props);
+  const { asking, typedId, setTypedId, write, open, close, confirm } = useInstalledRow(props);
   return (
     <Paper withBorder radius="md" p="md" role="group" aria-labelledby={`plugin-installed-${extension.id}`}>
       <Stack gap="xs">
-        <InstalledHeader extension={extension} sending={step === 'sending'} onAsk={open} />
+        <InstalledHeader extension={extension} sending={write.sending} onAsk={open} />
         <ExtensionMeta source={extension.source} commit={extension.commit} />
-        <GrantedActions client={props.client} extension={extension} sending={step === 'sending'} setStep={setStep} />
+        <GrantedActions client={props.client} extension={extension} write={write} />
         {asking !== null && !(asking === 'approve' && extension.approved) && (
           <InstalledConfirm
             extension={extension}
             action={asking}
             typedId={typedId}
-            sending={step === 'sending'}
+            sending={write.sending}
             onTypedId={setTypedId}
             onConfirm={() => void confirm()}
             onCancel={() => close(true)}
           />
         )}
-        <FeedbackSlot step={step} />
+        <FeedbackSlot write={write} />
       </Stack>
     </Paper>
   );
@@ -366,14 +344,11 @@ type ApprovedRowProps = { client: Api; entry: CatalogExtension; installed: boole
 const ApprovedRow = ({ client, entry, installed, loadingInstalled }: ApprovedRowProps): ReactNode => {
   const { id, repository, commit, description } = entry;
   const [asking, setAsking] = useState(false);
-  const [step, setStep] = useState<Step>('idle');
+  const write = useExtensionWrite();
   const opener = useRef<HTMLButtonElement | null>(null);
-  const queries = useQueryClient();
   const install = async (): Promise<void> => {
-    const ok = await runExtensionMutation({
-      queries,
-      setStep,
-      okMessage: text('ui.plugins.done', { action: 'install', id }),
+    const ok = await write.send({
+      done: text('ui.plugins.done', { action: 'install', id }),
       request: () => client.POST('/api/extensions/install-approved', { body: { id, confirm: true } }),
       targetId: id,
     });
@@ -385,7 +360,7 @@ const ApprovedRow = ({ client, entry, installed, loadingInstalled }: ApprovedRow
         <ApprovedHeader
           id={id}
           installed={installed}
-          disabled={loadingInstalled || step === 'sending'}
+          disabled={loadingInstalled || write.sending}
           onAsk={(btn) => {
             opener.current = btn;
             setAsking(true);
@@ -397,7 +372,7 @@ const ApprovedRow = ({ client, entry, installed, loadingInstalled }: ApprovedRow
           <ConfirmBox
             label={text('ui.plugins.confirm.label', { action: 'install', id })}
             prompt={text('ui.plugins.confirm.prompt', { action: 'install', id })}
-            sending={step === 'sending'}
+            sending={write.sending}
             confirmLabel={text('ui.plugins.confirm.button', { action: 'install' })}
             onConfirm={() => void install()}
             onCancel={() => {
@@ -408,7 +383,7 @@ const ApprovedRow = ({ client, entry, installed, loadingInstalled }: ApprovedRow
             <Code fz="xs">{`cedarloom ext add ${id} && cedarloom ext approve ${id} --yes`}</Code>
           </ConfirmBox>
         )}
-        <FeedbackSlot step={step} />
+        <FeedbackSlot write={write} />
       </Stack>
     </Paper>
   );
@@ -472,8 +447,7 @@ type UrlInstallFormProps = {
   urlError: string | undefined;
   idError: string | undefined;
   ready: boolean;
-  sending: boolean;
-  step: Step;
+  write: ExtensionWrite;
   onUrl: (value: string) => void;
   onTypedId: (value: string) => void;
   onBlurUrl: () => void;
@@ -486,7 +460,7 @@ const UrlInstallForm = (props: UrlInstallFormProps): ReactNode => (
     <form
       onSubmit={(e: FormEvent) => {
         e.preventDefault();
-        if (props.ready && !props.sending) props.onInstall();
+        if (props.ready && !props.write.sending) props.onInstall();
       }}
     >
       <Stack gap="md">
@@ -498,7 +472,7 @@ const UrlInstallForm = (props: UrlInstallFormProps): ReactNode => (
           spellCheck={false}
           error={props.urlError}
           value={props.url}
-          disabled={props.sending}
+          disabled={props.write.sending}
           onChange={(e) => props.onUrl(e.currentTarget.value)}
           onBlur={props.onBlurUrl}
         />
@@ -510,17 +484,17 @@ const UrlInstallForm = (props: UrlInstallFormProps): ReactNode => (
           spellCheck={false}
           error={props.idError}
           value={props.typedId}
-          disabled={props.sending}
+          disabled={props.write.sending}
           onChange={(e) => props.onTypedId(e.currentTarget.value)}
           onBlur={props.onBlurId}
         />
         <UrlCommandPreview url={props.url} typedId={props.typedId} ready={props.ready} />
         <Group>
-          <Button type="submit" disabled={!props.ready || props.sending} loading={props.sending}>
+          <Button type="submit" disabled={!props.ready || props.write.sending} loading={props.write.sending}>
             {text('ui.plugins.url.install')}
           </Button>
         </Group>
-        <FeedbackSlot step={props.step} />
+        <FeedbackSlot write={props.write} />
       </Stack>
     </form>
   </Paper>
@@ -540,18 +514,15 @@ const AddPluginFromUrl = ({ client }: { client: Api }): ReactNode => {
   const [typedId, setTypedId] = useState('');
   const [urlTouched, setUrlTouched] = useState(false);
   const [idTouched, setIdTouched] = useState(false);
-  const [step, setStep] = useState<Step>('idle');
-  const queries = useQueryClient();
+  const write = useExtensionWrite();
   const ready = canInstallFromUrl(url, typedId);
   const { urlError, idError } = urlValidationErrors(url, typedId, urlTouched, idTouched);
   const install = async (): Promise<void> => {
     if (!ready) return;
     const cleanUrl = url.trim();
     const cleanId = typedId.trim();
-    const ok = await runExtensionMutation({
-      queries,
-      setStep,
-      okMessage: text('ui.plugins.done', { action: 'install', id: cleanId }),
+    const ok = await write.send({
+      done: text('ui.plugins.done', { action: 'install', id: cleanId }),
       request: () => client.POST('/api/extensions/install-url', { body: { url: cleanUrl, id: cleanId } }),
       targetId: cleanId,
     });
@@ -573,8 +544,7 @@ const AddPluginFromUrl = ({ client }: { client: Api }): ReactNode => {
         urlError={urlError}
         idError={idError}
         ready={ready}
-        sending={step === 'sending'}
-        step={step}
+        write={write}
         onUrl={setUrl}
         onTypedId={setTypedId}
         onBlurUrl={() => setUrlTouched(true)}

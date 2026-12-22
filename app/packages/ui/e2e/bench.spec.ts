@@ -8,9 +8,9 @@ import {
   type Answers,
   viewWith,
   accessibleIn,
-  inBothSchemes,
   tasksView,
   recordedRead,
+  accessibleInBoth,
 } from './fixtures.ts';
 import { USER_CONFIG, featuresOf } from './view-fixtures.ts';
 
@@ -101,7 +101,7 @@ test('the bench view names its picks or says the top two are not separable, plot
   await expect(panel.getByRole('table').last().locator('tbody tr').last()).toHaveText(
     'claudeclaude-opus-5-5highfullv0.30.067%–none100%0%525K350K22 min3',
   );
-  await inBothSchemes(page, 'bench');
+  await accessibleInBoth(page);
   await panel.getByLabel('Horizontal axis').selectOption({ label: 'Wall time per run' });
   await expect(panel.getByRole('img', { name: 'pass@k against Wall time per run per configuration' })).toBeVisible();
   await panel.getByLabel('Suite').selectOption('smoke');

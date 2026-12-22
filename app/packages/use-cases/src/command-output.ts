@@ -59,6 +59,70 @@ const parsedJson = (text: string): unknown => {
   }
 };
 
+// The field names a schema declares.
+const declared = (schema: z.ZodType): Set<string> => {
+  const names = new Set<string>();
+  JSON.stringify(z.toJSONSchema(schema, { io: 'input', unrepresentable: 'any' }), (key, value: unknown) => {
+    if (key === 'properties') for (const name of Object.keys(Object(value))) names.add(name);
+    return value;
+  });
+  return names;
+};
+
+const typeOf = (value: unknown): string => {
+  if (value === undefined) return 'missing';
+  if (value === null) return 'null';
+  return Array.isArray(value) ? 'array' : typeof value;
+};
+
+type Names = ReadonlySet<string>;
+
+// A path in a document. A key the schema does not declare, such as a repository a record is keyed by, reads `*`, since a report
+// of the refusal is public.
+const pathOf = (path: readonly PropertyKey[], names: Names): string[] =>
+  path.map((key) => (typeof key === 'number' || names.has(String(key)) ? String(key) : '*'));
+
+// What the schema wants where an issue lies: for a union, what each of its shapes misses first.
+const expectedBy = (issue: z.core.$ZodIssue, names: Names): string => {
+  switch (issue.code) {
+    case 'invalid_type':
+      return issue.expected;
+    case 'invalid_format':
+      return issue.format;
+    case 'invalid_value':
+      return issue.values.join(' | ');
+    case 'too_small':
+      return `${issue.origin} from ${String(issue.minimum)}`;
+    case 'too_big':
+      return `${issue.origin} up to ${String(issue.maximum)}`;
+    case 'unrecognized_keys':
+      return 'no undeclared field';
+    case 'invalid_union':
+      return issue.errors
+        .flatMap(([first]) =>
+          first === undefined ? [] : [[...pathOf(first.path, names), expectedBy(first, names)].join(' ')],
+        )
+        .join(' or ');
+    default:
+      return `a value that passes ${issue.code}`;
+  }
+};
+
+const Keyed = z.record(z.string(), z.unknown());
+
+// Where a document first differs from its schema: the field, what the schema expects there and the type that came.
+const mismatchOf = (json: unknown, schema: z.ZodType, issue: z.core.$ZodIssue): Record<string, string> => {
+  const names = declared(schema);
+  let came = json;
+  for (const key of issue.path)
+    came = Array.isArray(came) ? came[Number(key)] : Keyed.safeParse(came).data?.[String(key)];
+  return {
+    field: ['$', ...pathOf(issue.path, names)].join('.'),
+    expected: expectedBy(issue, names),
+    received: typeOf(came),
+  };
+};
+
 // The document a command printed on stdout, its exit code and stderr: doctor and todo exit 1 with a whole document after a failed check.
 export const document = async <T>(
   exec: Exec,
@@ -75,8 +139,13 @@ export const document = async <T>(
   const line = [command, ...args].join(' ');
   if (json === undefined) return { ok: false, refusal: { code: 'command.unreadable', params: { command: line } } };
   // JSON of another shape: the first field the schema refuses, and what printed it.
-  const field = ['$', ...(parsed.error.issues[0]?.path ?? [])].join('.');
-  const params = { command: line, program: command, field, ...(await printedBy(exec, command)) };
+  const [issue] = parsed.error.issues;
+  const params = {
+    command: line,
+    program: command,
+    ...(issue === undefined ? {} : mismatchOf(json, schema, issue)),
+    ...(await printedBy(exec, command)),
+  };
   return { ok: false, refusal: { code: 'command.shape', params } };
 };
 

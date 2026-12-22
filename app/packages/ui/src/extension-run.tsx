@@ -3,10 +3,10 @@ import { type JsonValue, Refusal } from '@cedarloom/core';
 import { Anchor, Box, Button, Stack, Text } from '@mantine/core';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Fragment, type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
-import type { Sent } from './action.tsx';
 import type { Api } from './api.ts';
 import { extensionField } from './extension-field.ts';
 import { refusalText } from './load.tsx';
+import { Refused, useRequest } from './request.ts';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
 import { type FieldDraft, SettingControl } from './setting-control.tsx';
@@ -33,18 +33,18 @@ const goingOf = (read: Read | undefined): string | null =>
 
 // Why a request was refused while the run goes, else the run's output or refusal once it ends, or why it could not be
 // read; nothing while it runs.
-const sentOf = (read: Read | undefined, refused: string | null): Sent => {
+const answerOf = (read: Read | undefined, refused: string | null): { shown?: string; failed?: string } => {
   if (refused !== null && read?.state?.ended !== true) return { failed: refused };
-  if (read === undefined) return null;
+  if (read === undefined) return {};
   if (read.failed !== null) return { failed: read.failed };
-  if (read.state === null || !read.state.ended) return null;
+  if (read.state === null || !read.state.ended) return {};
   return read.state.output === undefined ? { failed: refusalText(read.state.refusal) } : { shown: read.state.output };
 };
 
 // What shows below the confirmation, and whether it takes the focus: a failed read of a run that still goes shows
 // without it, so a reply being typed keeps it, while a refused request takes it, as the control that sent it may go.
-const outcomeOf = (read: Read | undefined, refused: string | null): { sent: Sent; focus: boolean } => ({
-  sent: sentOf(read, refused),
+const outcomeOf = (read: Read | undefined, refused: string | null) => ({
+  ...answerOf(read, refused),
   focus: refused !== null || read?.failed == null || goingOf(read) === null,
 });
 
@@ -73,36 +73,21 @@ const useRead = (client: Api, run: string | null): Read | undefined => {
 };
 
 // Sends a request on a run, after dropping a read in flight so an older answer cannot undo it; its answer is the run as
-// it stands, shown at once, and `onRun` gets its id. A refused request leaves the run as it was and says why; `sent`
-// says whether it was taken.
-const useRequest = (run: string | null, onRun: (run: string) => void) => {
+// it stands, shown at once, and `onRun` gets its id. A refused request leaves the run as it was and says why.
+const useRunRequest = (run: string | null, onRun: (run: string) => void) => {
   const queries = useQueryClient();
-  const [sending, setSending] = useState(false);
-  const [refused, setRefused] = useState<string | null>(null);
-  const sent = async (request: () => Promise<{ data?: RunState; error?: unknown }>): Promise<boolean> => {
-    setSending(true);
-    setRefused(null);
-    try {
-      await queries.cancelQueries({ queryKey: keyOf(run) });
-      const answer = await request();
-      // A read that started while the request went out answered the run as it was before it.
-      await queries.cancelQueries({ queryKey: keyOf(run) });
-      if (answer.data === undefined) {
-        setRefused(refusalText(answer.error));
-        if (unknownRun(answer.error)) queries.setQueryData<Read>(keyOf(run), (read) => read && { ...read, gone: true });
-        return false;
-      }
-      queries.setQueryData<Read>(keyOf(answer.data.run), { state: answer.data, failed: null, gone: false });
-      onRun(answer.data.run);
-      return true;
-    } catch (error) {
-      setRefused(refusalText(undefined));
-      throw error;
-    } finally {
-      setSending(false);
+  return useRequest(async (post: () => Promise<{ data?: RunState; error?: unknown }>) => {
+    await queries.cancelQueries({ queryKey: keyOf(run) });
+    const answer = await post();
+    // A read that started while the request went out answered the run as it was before it.
+    await queries.cancelQueries({ queryKey: keyOf(run) });
+    if (answer.data === undefined) {
+      if (unknownRun(answer.error)) queries.setQueryData<Read>(keyOf(run), (read) => read && { ...read, gone: true });
+      throw new Refused(refusalText(answer.error));
     }
-  };
-  return { sending, refused, sent };
+    queries.setQueryData<Read>(keyOf(answer.data.run), { state: answer.data, failed: null, gone: false });
+    onRun(answer.data.run);
+  });
 };
 
 // The views of `refresh` read their data again once per run that ends; `refresh` is a new array at each render.
@@ -176,7 +161,7 @@ export const useExtensionRun = ({
   const live = useRef<string | null>(null);
   // A run that starts after the page was left is stopped at once; one that starts before is stopped if the page leaves
   // before it renders.
-  const { sending, refused, sent } = useRequest(run, (started) => {
+  const request = useRunRequest(run, (started) => {
     if (left.current) {
       void stopRun(client, started);
       return;
@@ -192,15 +177,15 @@ export const useExtensionRun = ({
   const path = { params: { path: { run: run ?? '' } } };
   return {
     lines: state?.lines ?? [],
-    sending,
+    sending: request.sending,
     running: going !== null,
     // A run the server knows no more asks nothing, whatever its last read said.
     asking: going !== null && state?.asking === true,
-    outcome: outcomeOf(read, refused),
+    outcome: outcomeOf(read, request.error),
     start: (input: JsonValue | undefined) => {
       // A new run starts from nothing: the last one's lines and outcome go.
       setRun(null);
-      return sent(() =>
+      return request.send(() =>
         client.POST('/api/extensions/{id}/actions/{action}/runs', {
           params: { path: { id, action } },
           body: startOf(row, input),
@@ -208,8 +193,8 @@ export const useExtensionRun = ({
       );
     },
     reply: (value: JsonValue, ask: number) =>
-      sent(() => client.POST('/api/extension-runs/{run}/reply', { ...path, body: { value, ask } })),
-    stop: () => sent(() => client.POST('/api/extension-runs/{run}/stop', path)),
+      request.send(() => client.POST('/api/extension-runs/{run}/reply', { ...path, body: { value, ask } })),
+    stop: () => request.send(() => client.POST('/api/extension-runs/{run}/stop', path)),
   };
 };
 
@@ -312,7 +297,7 @@ const ReplyField = ({
   const value = currentDraftValue(field, draft);
   return (
     <Stack gap="xs" align="flex-start">
-      <SettingControl field={field} draft={draft} knownModels={{}} disabled={sending} onChange={edit} />
+      <SettingControl field={field} draft={draft} disabled={sending} onChange={edit} />
       <Button
         size="xs"
         loading={sending}

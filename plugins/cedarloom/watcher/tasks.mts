@@ -183,12 +183,13 @@ export function grouped<E extends Event>(sorted: E[]): E[][] {
   return [...groups.values()];
 }
 
-// One record per task (grouped). A job's ended event counts once, its last.
+// One record per task (grouped). A job's ended event counts once, its last; a field an older event does not hold is null, so --json prints
+// every key (JSON drops an undefined one).
 export function fold(events: Event[]): Task[] {
   const sorted = events.filter((e): e is Step => e.event !== 'ended' || (KINDS as readonly string[]).includes(e.kind)).toSorted((a, b) => a.at.localeCompare(b.at));
   return grouped(sorted).map((es) => {
     const ended = [...new Map(es.flatMap((e) => (e.event === 'ended' ? [[e.job, e] as const] : []))).values()];
-    const jobs: Job[] = ended.map((e) => ({ job: e.job, kind: e.kind, start: iso(e.start), end: e.exitAt ?? e.at, outcome: e.outcome, sessionProvider: e.sessionProvider, agent: e.agent, model: e.model, effort: e.effort, version: e.version ?? null, tokens: Array.isArray(e.tokens) ? e.tokens : null, calls: e.calls === 'unreadable' ? null : e.calls, reason: e.reason ?? null, waits: e.waits ?? null, ownerWaits: e.ownerWaits ?? [], roundGate: e.roundGate ?? null }));
+    const jobs: Job[] = ended.map((e) => ({ job: e.job, kind: e.kind, start: iso(e.start), end: e.exitAt ?? e.at, outcome: e.outcome, sessionProvider: e.sessionProvider ?? null, agent: e.agent ?? null, model: e.model ?? null, effort: e.effort ?? null, version: e.version ?? null, tokens: Array.isArray(e.tokens) ? e.tokens : null, calls: e.calls === 'unreadable' ? null : e.calls ?? null, reason: e.reason ?? null, waits: e.waits ?? null, ownerWaits: e.ownerWaits ?? [], roundGate: e.roundGate ?? null }));
     const closed = es.findLast((e) => e.event === 'closed');
     const queuedAt = es.find((e) => e.event === 'queued')?.at;
     const claimedAt = es.find((e) => e.event === 'claimed')?.at;

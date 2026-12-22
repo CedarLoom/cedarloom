@@ -10,13 +10,14 @@
 //   re-pointed in modelServers, and `cedarloom stop` still stop it.
 // - Hard guard: elevated and critical jobs (and Claude-only, fix, retry, judge, continued and capped roles) never run on a model server.
 import { spawn } from 'node:child_process';
-import { closeSync, mkdirSync, openSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { closeSync, mkdirSync, openSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Risk } from '../core/flow.mts';
 import { running as alive, startTime } from '../core/lock.mts';
 import { escaped, watcherEnv } from '../core/policy.mts';
 import { stateFolder } from '../core/state.mts';
+import { writeFileAtomic } from '../shared/atomic-write.mts';
 import type { Agent } from '../providers/agent/contract.mts';
 import { COLAB_SERVER, colabFolder } from '../providers/model/registry.mts';
 import { exec, live, message, type Poll } from './common.mts';
@@ -68,9 +69,7 @@ export function serversUp(): { id: string; ref: string }[] {
 function remember(id: string, ref: string, up: boolean): void {
   const list = [...serversUp().filter((e) => e.id !== id || e.ref !== ref), ...(up ? [{ id, ref }] : [])];
   mkdirSync(join(stateFolder(process.env), 'model'), { recursive: true, mode: 0o700 });
-  const tmp = `${upFile()}.${process.pid}.tmp`;
-  writeFileSync(tmp, JSON.stringify(list), { mode: 0o600 });
-  renameSync(tmp, upFile());
+  writeFileAtomic(upFile(), JSON.stringify(list), { mode: 0o600 });
 }
 
 // The OpenCode provider id of a candidate's or a job's model, which names the model server it runs on where one has that id; null for

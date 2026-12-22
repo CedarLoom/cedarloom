@@ -346,7 +346,7 @@ jobs:
           fi
 
   # The shared dev container images, the package cache volume and their cleanup (providers/sandbox/devcontainer.mts and
-  # providers/session/plain.mts, containers.mts, process.mts and worker-files.mts of plugins/cedarloom) on Docker Engine with the dev
+  # providers/session/plain.mts, containers.mts, process.mts, worker-env.mts and worker-files.mts of plugins/cedarloom) on Docker Engine with the dev
   # container CLI: plugins/cedarloom/test/devcontainer-engine.test.mjs, alone, which the plugin tests skip; and the docker container
   # sandbox (providers/sandbox/container.mts): plugins/cedarloom/test/container-engine.test.mjs. On a change that reaches them
   # (changes.mjs), in the pull request and the merge queue.

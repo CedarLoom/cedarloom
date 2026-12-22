@@ -436,7 +436,11 @@ describe('crashed', () => {
     /^Error: lost\\u000a    at forged\n {4}at [^]*\n\[cause\]: Error: disk gone\n {4}at /,
   );
   it.each([
-    ['--json', ['{"result":null,"findings":[],"refusals":[{"code":"cli.internal","params":{}}]}\n'], []],
+    [
+      '--json',
+      [expect.stringMatching(/"code":"cli.internal","params":\{"url":"https:\S+\?template=bug.yml&version=/)],
+      [],
+    ],
     // cli.internal as one line of text after the stack.
     ['text', [], [expect.stringMatching(/^\S[^\n]*\n$/)]],
   ])('reports a crash in %s mode by its stack and cli.internal, exit 5', (mode, document, text) => {
@@ -522,7 +526,20 @@ describe('bin/cedarloom-app.js, broken by a preload', () => {
     );
     expect([child.status, JSON.parse(child.stdout), child.stderr]).toEqual([
       5,
-      { result: null, findings: [], refusals: [{ code: 'cli.internal', params: {} }] },
+      {
+        result: null,
+        findings: [],
+        refusals: [
+          {
+            code: 'cli.internal',
+            params: {
+              url: expect.stringMatching(
+                /^https:\/\/github\.com\/CedarLoom\/cedarloom\/issues\/new\?template=bug\.yml&version=\d/,
+              ),
+            },
+          },
+        ],
+      },
       expect.stringMatching(/^Error: lost\\u000a {4}at forged\n {4}at /),
     ]);
   });

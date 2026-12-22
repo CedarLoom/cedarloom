@@ -31,7 +31,8 @@ jobs:
     runs-on: ubuntu-latest
     # The release App's private key is a secret of this environment, which only main may deploy to.
     environment: release
-    timeout-minutes: 10
+    # The plan waits up to 15 minutes for npm.
+    timeout-minutes: 25
     permissions:
       contents: read
     env:
@@ -50,13 +51,11 @@ jobs:
           VERSION: ${{ inputs.version }}
         run: |
           set -euo pipefail
-          args=(plan --out "$RUNNER_TEMP/pin.json")
+          args=(plan --wait 15 --out "$RUNNER_TEMP/pin.json")
           if [ -n "$VERSION" ]; then args+=(--version "$VERSION"); fi
-          status=0
-          node .github/scripts/skills-pin.mjs "${args[@]}" || status=$?
-          # 3: the release is not on npm yet; the next run tries again.
-          if [ "$status" -ne 0 ] && [ "$status" -ne 3 ]; then exit "$status"; fi
-          if [ "$status" -eq 0 ] && [ -f "$RUNNER_TEMP/pin.json" ] && ! git diff --quiet; then
+          # A release still missing on npm after the wait fails the run: nothing was pinned.
+          node .github/scripts/skills-pin.mjs "${args[@]}"
+          if [ -f "$RUNNER_TEMP/pin.json" ] && ! git diff --quiet; then
             echo "changed=true" >> "$GITHUB_OUTPUT"
             echo "version=$(jq -r .version "$RUNNER_TEMP/pin.json")" >> "$GITHUB_OUTPUT"
           else
@@ -106,7 +105,8 @@ jobs:
               } }
             }' "$RUNNER_TEMP/pin.json" | gh api graphql --input - --jq '.data.createCommitOnBranch.commit.oid'
           }
-          head=$(gh api "repos/$GH_REPO/git/ref/heads/$branch" --jq .object.sha 2> /dev/null || true)
+          # On a 404 gh api prints the error body to stdout: only the exit status tells whether the branch is there.
+          head=$(gh api "repos/$GH_REPO/git/ref/heads/$branch" --jq .object.sha 2> /dev/null) || head=''
           if [ -z "$head" ]; then
             gh api "repos/$GH_REPO/git/refs" -f "ref=refs/heads/$branch" -f "sha=$main" > /dev/null
             commit "$main"
@@ -123,7 +123,8 @@ jobs:
             elif [ "$status" -eq 1 ]; then
               # Not the pin as it stands on main: start the branch again from main, which restarts its checks. The update holds only
               # while the branch is still at the head checked above, so a push in between stays.
-              gh api graphql -f query="$RESET" -f repo="$(gh api "repos/$GH_REPO" --jq .node_id)" -f name="refs/heads/$branch" \
+              repo=$(gh api "repos/$GH_REPO" --jq .node_id)
+              gh api graphql -f query="$RESET" -f repo="$repo" -f name="refs/heads/$branch" \
                 -f before="$head" -f after="$main" > /dev/null
               commit "$main"
             else

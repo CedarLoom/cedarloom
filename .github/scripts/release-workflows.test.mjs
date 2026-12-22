@@ -143,3 +143,30 @@ test('release.yml sets up Node.js without a package cache in every job that chec
   for (const name of ['release-please', 'plugin-bundle', 'cli-pack', 'app-pack', 'app-smoke'])
     assert.match(job(name), /actions\/setup-node@\S+ # v[\d.]+\n {8}with:\n {10}node-version: [\d.]+\n {10}package-manager-cache: false\n/, name);
 });
+
+// gh api prints a 404's body to stdout and exits 1. Stubs: git names main's commit, gh logs each call into calls.
+test('skills-pin.yml creates the pin branch from main when GitHub has none', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'skills-pin-step-'));
+  try {
+    writeFileSync(join(dir, 'pin.json'), JSON.stringify({ title: 't', body: 'b', additions: [] }));
+    const stubs = `git() { echo mainsha; }
+node() { echo "node $*" >> calls; return 2; }
+gh() {
+  echo "gh $*" >> calls
+  case "$*" in
+    *git/ref/heads/*) echo '{"message":"Not Found","status":"404"}'; return 1 ;;
+    *'graphql --input'*) cat > /dev/null ;;
+  esac
+}
+`;
+    const run = spawnSync('bash', ['-c', stubs + runBlock(workflow('skills-pin.yml'), 'Commit the pin and open its pull request')], {
+      cwd: dir, encoding: 'utf8', env: { PATH: process.env.PATH, RUNNER_TEMP: dir, GH_REPO: 'o/r', VERSION: '0.8.0', BOT: 'app[bot]', COMMITS: 'q', RESET: 'm' },
+    });
+    assert.equal(run.status, 0, run.stderr);
+    const calls = readFileSync(join(dir, 'calls'), 'utf8');
+    assert.match(calls, /^gh api repos\/o\/r\/git\/refs -f ref=refs\/heads\/skills-pin\/0\.8\.0 -f sha=mainsha$/m);
+    assert.match(calls, /^gh api graphql --input /m);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
