@@ -2,33 +2,32 @@
 // so a worker of another host loads that host's own install of the plugin, found as the cedarloom command's doctor finds it.
 import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { homedir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { Agent } from './contract.mts';
+import { claude } from '@cedarloom/hosts/claude';
+import { codex } from '@cedarloom/hosts/codex';
+import { PLUGIN_ID } from '@cedarloom/hosts/host';
+import { type Agent, HOSTS } from '@cedarloom/hosts/registry';
 
 // This plugin's folder: the source tree, which serves every host, or one host's bundle.
 const PLUGIN = fileURLToPath(new URL('../../', import.meta.url));
-const ID = 'cedarloom@cedarloom';
-// The hook map each host's plugin holds, which no other host's bundle does.
-const HOOKS: Record<Agent, string> = { claude: 'hooks/claude-code.json', codex: 'hooks/codex.json', antigravity: 'hooks.json', opencode: 'hooks/opencode.mts' };
 /** Whether folder holds the plugin of agent's host. */
-export const servesHost = (folder: string, agent: Agent) => existsSync(join(folder, HOOKS[agent]));
+export const servesHost = (folder: string, agent: Agent) => existsSync(join(folder, HOSTS[agent].hookFile));
 
 const absolute = (p: unknown): p is string => typeof p === 'string' && isAbsolute(p);
 
 // Claude Code's user-scope install, from its list of installed plugins.
 function claudeInstall(env: NodeJS.ProcessEnv): string | undefined {
-  const dir = env['CLAUDE_CODE_PLUGIN_CACHE_DIR'] || join(env['CLAUDE_CONFIG_DIR'] || join(env['HOME'] || homedir(), '.claude'), 'plugins');
+  const dir = env['CLAUDE_CODE_PLUGIN_CACHE_DIR'] || join(claude.stateFolder(env), 'plugins');
   try {
     const list = JSON.parse(readFileSync(join(dir, 'installed_plugins.json'), 'utf8')) as { plugins?: Record<string, { scope?: string; installPath?: unknown }[]> };
-    return list.plugins?.[ID]?.find((i) => i.scope === 'user' && absolute(i.installPath))?.installPath as string | undefined;
+    return list.plugins?.[PLUGIN_ID]?.find((i) => i.scope === 'user' && absolute(i.installPath))?.installPath as string | undefined;
   } catch { return undefined; }
 }
 
 // Codex's plugin cache, one folder per version: the newest.
 function codexInstall(env: NodeJS.ProcessEnv): string | undefined {
-  const cache = join(env['CODEX_HOME'] || join(env['HOME'] || homedir(), '.codex'), 'plugins', 'cache', 'cedarloom', 'cedarloom');
+  const cache = join(codex.stateFolder(env), 'plugins', 'cache', 'cedarloom', 'cedarloom');
   let versions: string[];
   try { versions = readdirSync(cache); } catch { return undefined; }
   // As the cedarloom command's newest orders them: by the first x.y.z in the name.

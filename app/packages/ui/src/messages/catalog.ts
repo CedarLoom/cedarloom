@@ -222,6 +222,7 @@ export const MESSAGE_IDS = [
   'ui.doctor.status',
   'ui.empty',
   'ui.extension.actions',
+  'ui.extension.actions-of',
   'ui.extension.ask',
   'ui.extension.ask.label',
   'ui.extension.ask.row',
@@ -927,12 +928,16 @@ export const MESSAGE_IDS = [
   'ui.usage.resets',
   'ui.usage.section',
   'ui.usage.series',
+  'ui.usage.share',
+  'ui.usage.shows',
   'ui.usage.since',
   'ui.usage.stop',
   'ui.usage.stop-tip',
+  'ui.usage.switch',
   'ui.usage.tag',
   'ui.usage.tile',
   'ui.usage.title',
+  'ui.usage.unknown',
   'ui.usage.value',
   'ui.usage.window',
   'ui.view',
@@ -946,7 +951,7 @@ export const MESSAGE_IDS = [
  */
 export interface MessagePlaceholders {
   'ui.accounts.group': 'count' | 'name';
-  'ui.accounts.legend': never;
+  'ui.accounts.legend': 'end';
   'ui.accounts.limit-line': 'line' | 'window';
   'ui.accounts.limits': never;
   'ui.accounts.limits-of': 'id';
@@ -1173,6 +1178,7 @@ export interface MessagePlaceholders {
   'ui.doctor.status': 'status';
   'ui.empty': never;
   'ui.extension.actions': never;
+  'ui.extension.actions-of': 'id';
   'ui.extension.ask': 'action' | 'id';
   'ui.extension.ask.label': 'action';
   'ui.extension.ask.row': 'action' | 'id' | 'row';
@@ -1869,7 +1875,7 @@ export interface MessagePlaceholders {
   'ui.usage.account': 'account';
   'ui.usage.ago': 'hours';
   'ui.usage.calls-sort': 'sort';
-  'ui.usage.chart': never;
+  'ui.usage.chart': 'shows';
   'ui.usage.intro': never;
   'ui.usage.line': 'line';
   'ui.usage.meter': 'account' | 'agent' | 'window';
@@ -1878,13 +1884,17 @@ export interface MessagePlaceholders {
   'ui.usage.resets': 'when';
   'ui.usage.section': 'section';
   'ui.usage.series': 'account' | 'agent';
+  'ui.usage.share': 'pct' | 'shows';
+  'ui.usage.shows': 'shows';
   'ui.usage.since': never;
   'ui.usage.stop': 'line';
-  'ui.usage.stop-tip': 'line';
+  'ui.usage.stop-tip': 'end' | 'line';
+  'ui.usage.switch': never;
   'ui.usage.tag': 'tag';
   'ui.usage.tile': 'tile';
   'ui.usage.title': never;
-  'ui.usage.value': 'line' | 'pct';
+  'ui.usage.unknown': never;
+  'ui.usage.value': 'line' | 'use';
   'ui.usage.window': 'window';
   'ui.view': 'view';
   'ui.view.failed': never;

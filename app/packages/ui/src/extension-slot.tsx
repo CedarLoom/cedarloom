@@ -1,8 +1,8 @@
 import { type ExtensionSlot as Slot, type SlotContext, type Slotted as SlottedOf, slotted } from '@cedarloom/core';
 import { Button, Group, Modal, Stack, Text } from '@mantine/core';
-import { type ReactNode, useState } from 'react';
+import { Fragment, type ReactNode, useState } from 'react';
 import type { Api } from './api.ts';
-import { ExtensionActions, ExtensionDialogAction } from './extension-actions.tsx';
+import { actionLabel, ExtensionActionMenu, ExtensionActions, ExtensionDialogAction } from './extension-actions.tsx';
 import { ListedSetting } from './extension-settings.tsx';
 import { ViewWithActions } from './extension-view.tsx';
 import { dataOf, failureOf, Load, useAnswer } from './load.tsx';
@@ -132,41 +132,69 @@ const SettingsDialog = ({
 };
 
 /**
- * A built-in page's toolbar slot, `board.toolbar` or `accounts.header`: each approved extension's actions as buttons whose
- * confirmation opens in a dialog, its settings behind a button that opens them in one, then its `stat` views as compact
- * figures, so the toolbar keeps its height; nothing where none mounts.
+ * What a toolbar slot mounts: each extension's actions as buttons whose confirmation opens in a dialog, labeled by `label`
+ * or their names, its settings behind a button that opens them in one, then its `stat` views as compact figures, so the
+ * toolbar keeps its height; nothing where none mounts.
  */
-export const ExtensionSlotToolbar = (props: SlotProps): ReactNode => {
-  const { client } = props;
-  const parts = useSlotted(props);
-  return (
-    parts.length > 0 && (
-      <Group className="page-toolbar" gap="sm" wrap="nowrap" role="group" aria-label={text('ui.extension.toolbar')}>
-        {parts.flatMap(({ id, actions }) =>
-          actions.map((action) => (
-            <ExtensionDialogAction
-              key={`${id}:${action.name}`}
-              client={client}
-              id={id}
-              refresh={ON_SCREEN}
-              action={action}
-            />
-          )),
-        )}
-        {parts.map(
-          ({ id, settings }) =>
-            settings.length > 0 && <SettingsDialog key={id} client={client} id={id} settings={settings} />,
-        )}
-        {parts.flatMap(({ id, views }) =>
-          views.map((view) => <StatLine key={`${id}:${view.name}`} client={client} id={id} view={view} />),
-        )}
-      </Group>
-    )
+export const ToolbarParts = ({
+  client,
+  parts,
+  label,
+}: {
+  client: Api;
+  parts: Slotted[];
+  label?: (name: string) => string;
+}): ReactNode =>
+  parts.length > 0 && (
+    <Group className="page-toolbar" gap="sm" wrap="nowrap" role="group" aria-label={text('ui.extension.toolbar')}>
+      {parts.flatMap(({ id, actions }) =>
+        actions.map((action) => (
+          <ExtensionDialogAction
+            key={`${id}:${action.name}`}
+            client={client}
+            id={id}
+            refresh={ON_SCREEN}
+            action={action}
+            {...(label && { label: label(action.name) })}
+          />
+        )),
+      )}
+      {parts.map(
+        ({ id, settings }) =>
+          settings.length > 0 && <SettingsDialog key={id} client={client} id={id} settings={settings} />,
+      )}
+      {parts.flatMap(({ id, views }) =>
+        views.map((view) => <StatLine key={`${id}:${view.name}`} client={client} id={id} view={view} />),
+      )}
+    </Group>
   );
-};
 
-/** The Board's toolbar slot, matched against the one repository the filter keeps, if it keeps one. */
+/**
+ * The extension controls of a section's heading row: per extension, its one action as a button or several behind a menu, then
+ * its settings; they wrap on a narrow screen.
+ */
+export const SectionControls = ({ client, parts }: { client: Api; parts: Slotted[] }): ReactNode =>
+  parts.length > 0 && (
+    <Group gap="xs" role="group" aria-label={text('ui.extension.toolbar')}>
+      {parts.map(({ id, actions, settings }) => {
+        const props = { client, id, refresh: ON_SCREEN };
+        const [first, ...more] = actions;
+        return (
+          <Fragment key={id}>
+            {more.length > 0 && <ExtensionActionMenu {...props} actions={actions} />}
+            {first !== undefined && more.length === 0 && (
+              <ExtensionDialogAction {...props} action={first} label={actionLabel(first.name)} />
+            )}
+            {settings.length > 0 && <SettingsDialog client={client} id={id} settings={settings} />}
+          </Fragment>
+        );
+      })}
+    </Group>
+  );
+
+/** The Board's toolbar slot, `board.toolbar`, matched against the one repository the filter keeps, if it keeps one. */
 export const BoardToolbar = ({ client }: { client: Api }): ReactNode => {
   const repo = useScopedRepo();
-  return <ExtensionSlotToolbar client={client} slot="board.toolbar" contexts={[repo === undefined ? {} : { repo }]} />;
+  const parts = useSlotted({ client, slot: 'board.toolbar', contexts: [repo === undefined ? {} : { repo }] });
+  return <ToolbarParts client={client} parts={parts} />;
 };

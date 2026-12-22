@@ -66,21 +66,27 @@ test('issue cli: runIssue enforces guard rules, owner labels, split parent check
     assert.throws(() => runIssue(['block', 'ENG-5', 'ENG-5'], { provider: linear, guardPolicy: guarded }), BadInput);
     assert.throws(() => runIssue(['block', 'ENG-5', '5'], { provider: linear, guardPolicy: guarded }), BadInput);
 
-    // Non-GitHub body edits require actions.removals to pass them when guard is on.
-    assert.throws(() => runIssue(['edit', 'ENG-5', '--body', 'Updated'], { provider: linear, guardPolicy: guarded }), BadInput);
+    // Without the old text kept by the tracker, a body edit needs actions.removals, and is then recorded.
+    const jira = makeProvider('jira');
+    assert.throws(() => runIssue(['edit', 'ENG-5', '--body', 'Updated'], { provider: jira, guardPolicy: guarded }), BadInput);
     assert.equal(calls.length, 0);
-    // With actions.removals passing it the same edit passes and is recorded with its repository and issue.
     const removed = [];
-    assert.equal(runIssue(['edit', 'ENG-5', '--body', 'Updated'], { provider: linear, guardPolicy: { ...guarded, passes: (action) => action === 'removals', removed: (...args) => removed.push(args) }, print: () => {} }), 0);
+    assert.equal(runIssue(['edit', 'ENG-5', '--body', 'Updated'], { provider: jira, guardPolicy: { ...guarded, passes: (action) => action === 'removals', removed: (...args) => removed.push(args) }, print: () => {} }), 0);
     assert.deepEqual(removed.map(([repo, number]) => [repo, number]), [['ENG', 5]]);
 
-    // GitHub body edit drops Done when -> refused; keeping Done when -> allowed; cl:removal-ok -> allowed.
-    const twoDone = '**Done when:**\n- A. Check: `a`\n- B. Check: `b`\n';
-    const oneDone = '**Done when:**\n- A. Check: `a`\n';
-    const ghStrict = makeProvider('github', { labels: [], body: twoDone });
-    assert.throws(() => runIssue(['edit', 'acme/site#1', '--body', oneDone], { provider: ghStrict, guardPolicy: guarded }), BadInput);
-    assert.equal(runIssue(['edit', 'acme/site#1', '--body', twoDone], { provider: ghStrict, guardPolicy: guarded, print: () => {} }), 0);
-    const ghConsented = makeProvider('github', { labels: [{ name: 'cl:removal-ok' }], body: twoDone });
+    // With it, the edit passes and what changes is recorded; a lower risk class needs the owner's consent.
+    const critical = '**Done when:**\n- A. Check: `a`\n- B. Check: `b`\n\n**Risk:** critical\n';
+    for (const [name, ref] of [['github', 'acme/site#1'], ['gitea', 'acme/site#1'], ['forgejo', 'acme/site#1'], ['linear', 'ENG-1']]) {
+      const edited = [];
+      const policy = { ...guarded, edited: (...args) => edited.push(args) };
+      const provider = makeProvider(name, { labels: [], body: critical });
+      assert.equal(runIssue(['edit', ref, '--body', '**Done when:**\n- A. Check: `a`\n\n**Risk:** critical\n'], { provider, guardPolicy: policy, print: () => {} }), 0, name);
+      assert.equal(edited.length, 1, name);
+      assert.match(edited[0][2], /Done when items gone: "B\."$/, name);
+      assert.throws(() => runIssue(['edit', ref, '--body', 'x'], { provider, guardPolicy: policy }), BadInput, name);
+      assert.equal(edited.length, 1, name);
+    }
+    const ghConsented = makeProvider('github', { labels: [{ name: 'cl:removal-ok' }], body: critical });
     assert.equal(runIssue(['edit', 'acme/site#1', '--body', ''], { provider: ghConsented, guardPolicy: guarded, print: () => {} }), 0);
 
     // GitLab quick actions refused on both edit (even with actions.removals passing for owner labels) and split.
@@ -129,8 +135,12 @@ test('issue cli: the ready label passes where actions.ready answers other than a
     assert.equal(runIssue(['edit', 'o/r#5', '--add-label', 'cl:ready-for-agent'], { provider, guardPolicy: policy, env, print: () => {} }), 0);
     assert.deepEqual(seen, [[{ repo: 'o/r', label: ['cl:risk:routine'] }, 'routine']]);
     assert.equal(recorded(), 1);
+    // The higher class of the old and the new text counts.
+    assert.throws(() => runIssue(['edit', 'o/r#5', '--add-label', 'cl:ready-for-agent', '--body', '**Risk:** critical'], { provider, guardPolicy: policy, env }), /refused by guard: the ready label needs actions\.ready/);
+    // The labels of one call are judged together.
+    for (const labels of [['cl:ready-for-agent', 'cl:risk:critical'], ['cl:risk:critical', 'cl:ready-for-agent']]) assert.throws(() => runIssue(['edit', 'o/r#5', ...labels.flatMap((l) => ['--add-label', l])], { provider, guardPolicy: policy, env }), /refused by guard: the ready label needs actions\.ready/);
     // A pass is recorded once, after the command's other checks: a refused body edit leaves none.
-    assert.throws(() => runIssue(['edit', 'o/r#5', '--add-label', 'cl:ready-for-agent', '--body', 'x'], { provider, guardPolicy: policy, env }), BadInput);
+    assert.throws(() => runIssue(['edit', 'o/r#5', '--add-label', 'cl:ready-for-agent', '--body', 'x'], { provider: () => ({ ...provider(), name: 'jira' }), guardPolicy: policy, env }), BadInput);
     assert.equal(recorded(), 1);
     assert.throws(() => runIssue(['edit', 'o/r#6', '--add-label', 'cl:ready-for-agent'], { provider, guardPolicy: policy, env }), /refused by guard: the ready label needs actions\.ready/);
     // A risk label under a higher Risk line does not lower the class.

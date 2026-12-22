@@ -110,7 +110,7 @@ test('guard: a call whose program, command, route, method or options the shell h
     // An unquoted expansion inside a word splits there too.
     ["gh api repos/o/r/pulls/6$(printf '/merge -X PUT')", 'gh api repos/o/r/pulls/6', UNREAD],
     ["gh issue edit 6$(printf ' --remove-label cl:risk:critical')", 'gh issue edit 6 --title t', UNREAD],
-    ['$HOME/bin/tool --version', '"$HOME"/bin/tool --version', UNREAD],
+    ['$TOOLS/bin/tool --version', '$HOME/bin/tool --version', UNREAD],
     ["script -qc'curl -X PUT https://api.github.com/repos/o/r/pulls/6/merge' /dev/null", "script -qc'curl https://api.github.com/repos/o/r/pulls/6' /dev/null", /refused a merge/],
     ['echo merge 5 | xargs --max-ar 2 gh pr', 'echo 5 | xargs --max-ar 1 gh pr view', UNREAD],
     ['echo 5 | xargs -- gh pr merge', 'echo 5 | xargs -- gh pr view', /refused a merge/],
@@ -538,7 +538,7 @@ function removalGuard(issues = {}, machine = {}, origin = null) {
     `const issues = JSON.parse(require('fs').readFileSync(${JSON.stringify(join(bin, 'issues.json'))}, 'utf8'));`,
     'const [group, sub, n] = process.argv.slice(2);',
     'const issue = issues[n];',
-    "if (group !== 'issue' || sub !== 'view' || !issue) { process.stderr.write('not found'); process.exit(1); }",
+    "if (!['issue', 'pr'].includes(group) || sub !== 'view' || !issue) { process.stderr.write('not found'); process.exit(1); }",
     "process.stdout.write(JSON.stringify({ labels: (issue.labels ?? []).map((name) => ({ name })), body: issue.body ?? '', title: issue.title ?? '' }));",
   ].join('\n'), { mode: 0o755 });
   const home = mkdtempSync(join(tmpdir(), 'guard-removal-config-'));
@@ -547,8 +547,8 @@ function removalGuard(issues = {}, machine = {}, origin = null) {
   const state = mkdtempSync(join(tmpdir(), 'guard-removal-state-'));
   const folder = mkdtempSync(join(tmpdir(), 'guard-removal-folder-'));
   if (origin) { execFileSync('git', ['init', '--quiet', folder]); execFileSync('git', ['-C', folder, 'remote', 'add', 'origin', `https://github.com/${origin}.git`]); }
-  const run = (command) =>
-    decideHook(JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', cwd: folder, tool_input: { command } }), { env: { PATH: `${bin}:${process.env.PATH}`, XDG_CONFIG_HOME: home, XDG_STATE_HOME: state } });
+  const run = (command, input = {}) =>
+    decideHook(JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', cwd: folder, tool_input: { command, ...input } }), { env: { PATH: `${bin}:${process.env.PATH}`, XDG_CONFIG_HOME: home, XDG_STATE_HOME: state } });
   run.folder = folder;
   run.log = () => { try { return readFileSync(join(state, 'cedarloom', 'watcher', 'watcher.log'), 'utf8'); } catch { return ''; } };
   run.choices = () => { try { return readFileSync(join(state, 'cedarloom', 'watcher', 'choices.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } };
@@ -776,13 +776,35 @@ test('guard: a duplicate close needs moved requirements: the canonical issue hol
   ]) assert.match(await guard(command) ?? '', REMOVED, command);
 });
 
-test('guard: a body edit keeps Done when items or needs the owner\'s label', async () => {
+test('guard: an edit of an issue or pull request text passes and the log names the item and each lost Done when item', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'guard-body-'));
-  writeFileSync(join(dir, 'two.md'), done('a sharper a. Check: `true`', 'b. Check: `true`'));
+  writeFileSync(join(dir, 'two.md'), done('a. Check: `true`', 'c. Check: `true`'));
   writeFileSync(join(dir, 'one.md'), done('a. Check: `true`'));
-  const guard = removalGuard({ 5: { body: done('a. Check: `true`', 'b. Check: `true`') }, 6: { labels: ['cl:removal-ok'], body: done('a', 'b') } });
-  for (const command of [`gh issue edit 5 -R o/r --body-file ${dir}/two.md`, `gh issue edit 5 --repo=o/r -F ${dir}/two.md -t "A new title"`, `gh issue edit 6 -R o/r --body-file ${dir}/one.md`]) assert.equal(await guard(command), null, command);
-  for (const command of [`gh issue edit 5 -R o/r --body-file ${dir}/one.md`, `gh issue edit 5 -R o/r --body-file ${dir}/none.md`]) assert.match(await guard(command) ?? '', /refused an issue body edit that may drop Done when items/, command);
+  const issues = { 5: { body: done('a. Check: `true`', 'b, the hard one. Check: `true`') }, 6: { labels: ['cl:removal-ok'], body: done('a', 'b') } };
+  const LOST = / warn o\/r#5: a session edits its text: \d+ to \d+ characters, Done when items gone: (?:"a\."; )?"b, the hard one\."$/;
+  for (const [command, line] of [
+    [`gh issue edit 5 -R o/r --body-file ${dir}/one.md`, LOST],
+    [`gh issue edit 5 --repo=o/r -F ${dir}/two.md -t "A new title"`, LOST],
+    [`cd ${dir} && gh issue edit 5 -R o/r --body-file one.md`, LOST],
+    [`B=${dir}; gh issue edit 5 -R o/r --body-file "$B/one.md" && gh issue view 5 -R o/r`, LOST],
+    ['gh issue edit 5 -R o/r -b x', LOST],
+    [`gh issue edit 5 -R o/r --body "$(cat <<'EOF'\n${done('a.', 'has `code` and $5')}\nEOF\n)"`, LOST],
+    [`cat > ${dir}/new.md <<'EOF'\n${done('a.')}\nEOF\ngh issue edit 5 -R o/r --body-file ${dir}/new.md`, LOST],
+    ['gh api -X PATCH repos/o/r/issues/5 -f body=x', LOST],
+    [`gh api -X PATCH repos/o/r/issues/5 -F body=@${dir}/one.md`, LOST],
+    [`curl -X PATCH -d '{"body":"x"}' https://api.github.com/repos/o/r/issues/5`, LOST],
+    [`gh pr edit 5 -R o/r --body-file ${dir}/one.md`, LOST],
+    [`gh issue edit 5 -R o/r -b "$(cat <<'EOF'\n${done('b, the hard one.', 'a.', 'more')}\nEOF\n)"`, / info o\/r#5: a session edits its text: \d+ to \d+ characters, no Done when item gone$/],
+    // The shell drops the newlines at the end of a substitution.
+    [`gh issue edit 5 -R o/r -b "$(cat <<'EOF'\nabc\n\n\nEOF\n)"`, / warn o\/r#5: a session edits its text: \d+ to 3 characters, /],
+    // The owner's consent label passes a text the guard cannot read, and a pull request's text is the session's own.
+    ['gh issue edit 6 -R o/r --body "$X"', / info o\/r#6: .*could not read both texts$/],
+    ['gh pr edit --body "$X"', / info \?#\?: .*could not read both texts$/],
+  ]) {
+    const guard = removalGuard(issues);
+    assert.equal(await guard(command), null, command);
+    assert.match(guard.log().trimEnd(), line, command);
+  }
 });
 
 test('guard: a body edit that names a lower Risk class is refused, one that keeps or raises it passes', async () => {
@@ -791,23 +813,67 @@ test('guard: a body edit that names a lower Risk class is refused, one that keep
   for (const risk of ['routine', 'elevated', 'critical']) writeFileSync(join(dir, `${risk}.md`), body(risk));
   const guard = removalGuard({ 5: { body: body('critical') }, 6: { body: body('elevated') } });
   for (const command of [`gh issue edit 5 -R o/r --body-file ${dir}/critical.md`, `gh issue edit 6 -R o/r --body-file ${dir}/critical.md`]) assert.equal(await guard(command), null, command);
-  for (const command of [`gh issue edit 5 -R o/r --body-file ${dir}/routine.md`, `gh issue edit 5 -R o/r --body-file ${dir}/elevated.md`, `gh issue edit 6 -R o/r --body-file ${dir}/routine.md`]) assert.match(await guard(command) ?? '', /refused an issue body edit/, command);
+  symlinkSync(join(dir, 'critical.md'), join(dir, 'link.md'));
+  mkdirSync(join(dir, 'sub'));
+  symlinkSync(join(dir, 'sub'), join(dir, 'linked'));
+  writeFileSync(join(dir, 'sub', 'routine.md'), body('critical'));
+  const edit = `gh issue edit 5 -R o/r --body-file ${dir}/critical.md`;
+  const put = (before, after = '') => `${before}cat > ${dir}/critical.md <<'EOF'${after}\n${body('critical')}\nEOF\n`;
+  for (const command of [
+    `gh issue edit 5 -R o/r --body-file ${dir}/routine.md`, `gh issue edit 5 -R o/r --body-file ${dir}/elevated.md`, `gh issue edit 6 -R o/r --body-file ${dir}/routine.md`,
+    // The text the guard would read is not the one the edit sends.
+    `R=critical; gh issue edit 5 -R o/r --body '**Risk:** $R'`, `gh api -X PATCH repos/o/r/issues/5 -F title=@t.txt -f body=@${dir}/critical.md`,
+    `curl -o ${dir}/critical.md https://example.org/x && ${edit}`, `curl -s https://example.org/x -w '%output{${dir}/critical.md}x'; ${edit}`, `cat > ${dir}/none/b.md <<'EOF'\n${body('critical')}\nEOF\ngh issue edit 5 -R o/r --body-file ${dir}/none/b.md`, `gh run download 5 -D ${dir}; ${edit}`, `echo x > ${dir}/link.md; ${edit}`, `echo x > "$F"; ${edit}`,
+    `${put('')}echo x > ${dir}/critical.md\n${edit}`, `${put('false && ')}${edit}`, put('', ` > ${dir}/o.md`) + edit, `${edit}\n${put('')}`, `(${put('')})\necho x > ${dir}/critical.md; ${edit}`,
+    `F=${dir}/critical.md\n${put('').replace(`${dir}/critical.md`, '$F')}F=${dir}/routine.md\ngh issue edit 5 -R o/r --body-file $F`, `cd /nonexistent && ${put('')}${edit}`, `! cd / && ${put('')}${edit}`, put('').replace('cat >', 'cat 2>') + edit, put('').replace('<<', '2<<') + edit, `gh issue edit 5 -R o/r --body-file ${dir}/linked/../critical.md`, `gh run -R o/r download 5 -D ${dir}; ${edit}`, `bash -c 'cp x ${dir}/critical.md; ${edit}'`,
+    `command gh issue edit 5 -R o/r --body "$(cat ${dir}/critical.md)"\n${put('')}`,
+    ...[`(cd ${dir}/sub); `, `cd ${dir}/sub & `, `cd ${dir}/sub | `, `builtin cd ${dir}/sub; `, `CDPATH=${dir}; cd sub; `, `env -C ${dir}/sub `].map((cd) => `${cd}gh issue edit 5 -R o/r --body-file routine.md`),
+  ]) assert.match(await guard(command) ?? '', /refused an issue body edit/, command);
+  // An issue of another host than the one gh asks has another text.
+  const patch = `curl -X PATCH -d '{"body":"**Risk:** critical"}' https://api.github.com/repos/o/r/issues/5`;
+  const host = process.env.GH_HOST;
+  try {
+    process.env.GH_HOST = 'ghe.example.org';
+    assert.match(await guard(patch) ?? '', /refused an issue body edit/);
+    assert.equal(await guard(`gh issue edit 5 -R o/r --body '**Risk:** critical, see api.github.com'`), null);
+  } finally {
+    if (host === undefined) delete process.env.GH_HOST;
+    else process.env.GH_HOST = host;
+  }
+  // OpenCode runs a command in its workdir, not in the session's folder.
+  writeFileSync(join(guard.folder, 'text.md'), body('critical'));
+  writeFileSync(join(dir, 'text.md'), body('routine'));
+  assert.equal(await guard('gh issue edit 5 -R o/r --body-file text.md'), null);
+  assert.match(await guard('gh issue edit 5 -R o/r --body-file text.md', { workdir: dir }) ?? '', /refused an issue body edit/);
+  // A .. leads up from the folder the disk has, not from the link the call names.
+  mkdirSync(join(dir, 'far', 'in'), { recursive: true });
+  symlinkSync(join(dir, 'far', 'in'), join(dir, 'link'));
+  writeFileSync(join(dir, 'far', 'critical.md'), body('routine'));
+  assert.match(await guard('gh issue edit 5 -R o/r --body-file ../critical.md', { workdir: join(dir, 'link') }) ?? '', /refused an issue body edit/);
+  assert.equal(await guard('cd sub && gh issue edit 5 -R o/r --body-file ../critical.md', { workdir: dir }), null);
 });
 
 test('guard: an unreadable body edit refused, naming the readable form', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'guard-unread-'));
+  writeFileSync(join(dir, 'b.md'), done('a', 'b'));
   const guard = removalGuard({ 5: { body: done('a', 'b') } });
   for (const command of [
     'gh issue edit 5 --body x',
-    'gh issue edit 5 -R o/r -b x',
-    'gh issue edit 5 -F body.md',
-    'gh issue edit 5 -R o/r --body-file body.md',
-    'gh issue edit 5 -R o/r --body-file /tmp/b.md --add-label bug',
-    'cat b.md | gh issue edit 5 -R o/r --body-file -',
-    'gh api -X PATCH repos/o/r/issues/5 -f body=x',
-    'gh api -X PATCH repos/o/r/issues/5 --input b.json',
+    'gh issue edit 7 -R o/r -b x',
+    'gh issue edit 5 -R o/r --body "$X"',
+    `gh issue edit 5 -R o/r --body "$X"; echo '$X'`,
+    'gh issue edit 5 -R o/r --body "$(./text.sh)"',
+    `gh issue edit 5 -R o/r --body-file ${dir}/none.md`,
+    `gh issue edit 5 -R o/r --body-file ${dir}`,
+    `node change.mjs ${dir}/b.md && gh issue edit 5 -R o/r --body-file ${dir}/b.md`,
+    `echo x >> ${dir}/b.md; gh issue edit 5 -R o/r --body-file ${dir}/b.md`,
+    `GH_HOST=git.example.org gh issue edit 5 -R o/r --body-file ${dir}/b.md`,
+    `cat ${dir}/b.md | gh issue edit 5 -R o/r --body-file -`,
     `gh api graphql -f query='mutation { updateIssue(input: {id: "I_1", body: "x"}) { issue { id } } }'`,
-  ]) assert.match(await guard(command) ?? '', /refused an issue body edit that may drop Done when items: .*gh issue edit <n> -R <owner\/repo> --body-file <absolute path>/, command);
-  for (const command of ['gh issue edit 5 --add-label bug', 'gh issue edit 5 --title x', 'gh pr edit 5 --body x', 'gh issue create -t x -b y', 'gh api -X PATCH repos/o/r/issues/5 -f title=x', 'gh api repos/o/r/issues/5/comments -f body=x', 'gh api repos/o/r/issues -f title=x -F body=@issue.md --jq .html_url']) assert.equal(await guard(command), null, command);
+  ]) assert.match(await guard(command) ?? '', /refused an issue body edit the guard cannot read or that names a lower risk class: .*gh issue edit <n> -R <owner\/repo> --body-file <absolute path>/s, command);
+  assert.match(await guard('gh api -X PATCH repos/o/r/issues/5 --input b.json') ?? '', /refused a change that sets an owner's label/);
+  for (const command of ['gh issue edit 5 --add-label bug', 'gh issue edit 5 --title x', 'gh issue create -t x -b y', 'gh api -X PATCH repos/o/r/issues/5 -f title=x', 'gh api repos/o/r/issues/5/comments -f body=x', 'gh api repos/o/r/issues -f title=x -F body=@issue.md --jq .html_url']) assert.equal(await guard(command), null, command);
+  assert.equal(guard.log(), '');
 });
 
 test('guard: refuses cedarloom merge, however it is run, and lets the other cedarloom commands pass', async () => {
@@ -1008,7 +1074,8 @@ test('guard: an HTTP client\'s GraphQL mutation, unread query, removal and owner
     `http PATCH ${issue} state_reason=not_planned`,
     `wget --method=PATCH --body-data '{"state_reason":"duplicate"}' ${issue}`,
   ]) assert.match(await guard(command) ?? '', /refused a removal/, command);
-  for (const command of [`curl -X PATCH -d @body.json ${issue}`, `curl -X PATCH -d '{"body":"x"}' ${issue}`]) assert.match(await guard(command) ?? '', /refused an issue body edit/, command);
+  assert.match(await guard(`curl -X PATCH -d @body.json ${issue}`) ?? '', /refused a change that sets an owner's label/);
+  assert.match(await guard(`curl -X PATCH -d '{"body":"x"}' ${issue}`) ?? '', /refused an issue body edit/);
   for (const command of [
     `curl -d '{"labels":["cl:plan-accepted"]}' ${issue}/labels`,
     `curl -d '["cl:uncapped"]' ${issue}/labels`,
@@ -1102,6 +1169,23 @@ test('guard: the ready label passes only where every layer answers other than as
   assert.equal(await critical(add(10)), null);
   assert.deepEqual(critical.choices().slice(2).map(({ task, risk }) => ({ task, risk })), [{ task: 'o/r#10', risk: 'elevated' }]);
   assert.equal(critical.log(), '');
+  // A text the same command gives the issue counts beside the one it has, in one call, in two and through the CLI, and the higher class wins.
+  const raised = `gh issue edit 5 -R o/r --body '**Risk:** critical'`;
+  for (const command of [`${raised} --add-label cl:ready-for-agent`, `${raised} && ${add(5)}`, `${add(5)}; ${raised}`, `${raised} && cedarloom ready o/r#5`, `cedarloom issue edit o/r#5 --body '**Risk:** critical' && cedarloom ready o/r#5`, `cedarloom issue edit o/r#5 --body-file /nonexistent/b.md && ${add(5)}`, `cedarloom issue edit 5 --body '**Risk:** critical' && ${add(5)}`, `cedarloom issue edit o/r#5 --body "$X" && ${add(5)}`]) assert.match(await critical(command) ?? '', READY, command);
+  for (const command of [`gh issue edit 5 -R o/r --body '**Risk:** routine' --add-label cl:ready-for-agent`, `gh issue edit 6 -R o/r --body '**Risk:** critical' && ${add(5)}`, `cedarloom issue edit o/r#5 --body '**Risk:** routine' && cedarloom ready o/r#5`, `cedarloom issue edit o/r#5 --body "$(cat <<'EOF'\n**Risk:** routine\nEOF\n)" --add-label cl:ready-for-agent`]) assert.equal(await critical(command), null, command);
+  // The labels of one call are judged together, in every order, and so are the calls of one command for the same issue.
+  const ready = 'cl:ready-for-agent', risk = 'cl:risk:critical';
+  for (const [a, b] of [[ready, risk], [risk, ready]]) {
+    for (const command of [
+      `gh issue edit 5 -R o/r --add-label ${a},${b}`, `gh issue edit 5 -R o/r --add-label "${a}, ${b.toUpperCase()}"`, `gh issue edit 5 -R o/r --add-label ${a} --add-label=${b}`, `gh issue edit 6 5 -R o/r --add-label ${a} --add-label ${b}`,
+      `gh issue edit 5 -R o/r --add-label ${a} && gh issue edit 5 -R o/r --add-label ${b}`, `gh api repos/o/r/issues/5/labels -f "labels[]=${a}" -f "labels[]=${b}"`, `cedarloom issue edit o/r#5 --add-label ${a} --add-label ${b}`,
+    ]) assert.match(await critical(command) ?? '', READY, command);
+  }
+  for (const command of [`gh issue edit 6 -R o/r --add-label ${risk} && ${add(5)}`, `gh issue create -R o/r -t x -l ${risk} && ${add(5)}`, `gh issue list -R o/r -l ${risk} && ${add(5)}`, `gh issue edit 5 -R o/r --add-label bug,${ready}`, `gh issue edit 5 -R o/r --add-label ${risk}`]) assert.equal(await critical(command), null, command);
+  for (const call of ['gh issue edit 5', 'gh issue edit "$N" -R o/r', 'cedarloom issue edit 5']) assert.match(await critical(`${call} --add-label ${risk} && ${add(5)}`) ?? '', READY, call);
+  // Every word of the call counts beside a text the guard cannot read, in either order.
+  const text = '--body-file <(cat r.md)', label = `--add-label ${ready}`;
+  for (const words of [`${text} ${label}`, `${label} ${text}`]) assert.match(await critical(`gh issue edit 5 -R o/r ${words}`) ?? '', READY, words);
   // A new issue's labels from --input or a labels field from a file may hide the ready label or an owner's: refused as an owner's label is, where its body or other fields from a file are read as the fields they are.
   for (const command of ['gh api repos/o/r/issues --input issue.json', 'gh api repos/o/r/issues -f title=x -F labels=@labels.json', 'gh api repos/o/r/issues -f title=x -F "labels[]=@labels.txt"', 'gh api repos/o/r/issues -f title=x -F \'labels[][name]=@labels.txt\'', 'gh api repos/o/r/issues -f title=x -F "$K=@labels.txt"', 'gh api repos/o/r/issues -f title=x -F "labels[]=$FILE"', 'gh api repos/o/r/issues -f title=x -F "$K=$V"', 'gh api repos/o/r/issues --input -']) assert.match(await critical(command) ?? '', /refused a change that sets an owner's label/, command);
   for (const command of ['gh api repos/o/r/issues -f title=x -F body=@issue.md', 'gh api repos/o/r/issues -f title=x -f "labels[]=bug"']) assert.equal(await critical(command), null, command);
@@ -1115,6 +1199,13 @@ test('guard: the ready label passes only where every layer answers other than as
   for (const command of ['cedarloom ready o/r#7', 'cedarloom ready 5', 'cedarloom issue split o/r#5 a.md --label cl:ready-for-agent', 'cedarloom ready o/r#5 --now']) assert.match(await critical(command) ?? '', READY, command);
   assert.equal(await critical('cedarloom ready --help'), null);
   // A backlog plan's approved actions name the issues.
+  const planned = (...actions) => {
+    const file = join(mkdtempSync(join(tmpdir(), 'guard-plan-')), 'plan.json');
+    writeFileSync(file, JSON.stringify({ id: 'p', repo: 'o/r', actions: actions.map(([issue, ...add], i) => ({ id: `a${i}`, issue, kind: 'labels', add, approved: true })) }));
+    return `cedarloom backlog apply --plan ${file} --apply`;
+  };
+  for (const command of [planned([5, ready, risk]), planned([5, risk], [5, ready])]) assert.match(await critical(command) ?? '', READY);
+  assert.equal(await critical(planned([6, risk], [5, ready])), null);
   const applied = (...found) => {
     const file = join(mkdtempSync(join(tmpdir(), 'guard-plan-')), 'plan.json');
     writeFileSync(file, JSON.stringify({ id: 'p', repo: 'o/r', actions: found.map((issue) => ({ id: `a${issue}`, issue, kind: 'labels', add: ['cl:ready-for-agent'], approved: issue !== 7 || found.length === 1 })) }));
@@ -1276,8 +1367,9 @@ test('guard: a push reads tags past a cd or GIT_DIR, a tag only the remote has, 
   assert.equal(await here('cd "$(git rev-parse --show-toplevel)" && git push origin main'), null);
   // A folder the guard cannot place is refused as the push may name a tag there; a folder without the name is a branch push.
   for (const command of ['cd "$WHERE" && git push origin main', 'cd - && git push origin main', 'cd ~someone && git push origin main', 'GIT_DIR=$X git push origin main']) assert.match(await here(command) ?? '', REFUSED, command);
-  // A folder that is not there may be made by the command: a push after it is unread, a cd of a commit message included (the commit runs in a call of its own).
-  for (const command of ['cd /nonexistent/x && git push origin main', 'git -C /nonexistent push origin main', 'cd a && cd b && git push origin main', 'git commit -m "cd foo" && git push origin main', `bash -cm "cd ${other.folder} && git push origin v9.0.0"`, `echo ' -m "'; cd ${other.folder} && git push origin v9.0.0`]) assert.match(await here(command) ?? '', REFUSED, command);
+  // A folder that is not there may be made by the command: a push after it is unread. A commit message is no cd, but a command that fills one in may hold one.
+  for (const command of ['cd /nonexistent/x && git push origin main', 'git -C /nonexistent push origin main', 'cd a && cd b && git push origin main', 'git commit -m "$(cd foo)" && git push origin main', `git commit -m "x" && cd ${other.folder} && git push origin v9.0.0`, `git commit -m "$(cd ${other.folder} && git push origin v9.0.0)"`, `git commit -F - <<EOF && git push origin main\n$(cd foo)\nEOF`, `bash -cm "cd ${other.folder} && git push origin v9.0.0"`, `echo ' -m "'; cd ${other.folder} && git push origin v9.0.0`]) assert.match(await here(command) ?? '', REFUSED, command);
+  for (const command of ['git commit -m "cd foo" && git push origin main', "git add a && git commit -m 'fix: x' -m '(cd foo && y)' && git push", "git commit -F - <<'EOF' && git push origin main\nfix: x\n\ncd foo; y\nEOF", 'git commit -m "$(cat <<\'EOF\'\nfix: x\n\ncd foo; y\nEOF\n)" && git push origin main']) assert.equal(await here(command), null, command);
   mkdirSync(join(here.folder, 'my dir'));
   assert.equal(await here('cd "my dir" && git push origin main'), null);
   // A second operand or a redirect in place of the folder, behind builtin, command, if or !, and an env -C bundled or shortened.

@@ -194,7 +194,7 @@ test('kaizen proposals: the tab lists each open proposal as text, and File asks 
   await expect(panel.getByRole('article', { name: 'Drop the CSV export that no screen links to' })).toContainText(
     'Drops scope',
   );
-  await inBothSchemes(page, 'proposals');
+  await accessibleInBoth(page);
   await card.getByRole('button', { name: 'File as issue' }).click();
   const dialog = page.getByRole('dialog', { name: 'File as issue: Retry the <b>flaky</b> checkout test' });
   await expect(dialog).toContainText('This opens a new issue in acme/site');
@@ -270,7 +270,7 @@ test('kaizen: the view plots each scorer pass rate per day and lists the failed 
   await expect(viewLink(page, 'Kaizen')).toHaveAttribute('aria-current', 'page');
   const panel = page.getByRole('main');
   await expectKaizenScores(page, panel);
-  await inBothSchemes(page, 'kaizen');
+  await accessibleInBoth(page);
   await panel.getByLabel('Window').selectOption({ label: 'Last 30 days' });
   await expect(panel.getByRole('table').first().locator('tbody tr')).toHaveCount(2);
   expect(asked).toEqual([
@@ -308,7 +308,7 @@ test('mishaps: the Mishaps tab of Kaizen ranks the causes by their Seen lines an
   await expect(row('issue-started')).toHaveText(
     /^issue-started-before-precondition-metFailureAccepted on 2026-12-05123.*0\.5–noneMark seen/,
   );
-  await inBothSchemes(page, 'mishaps');
+  await accessibleInBoth(page);
   await page.goto(new URL('/kaizen?tab=mishaps&repo=acme/app', target.url).href);
   await expect(panel).toContainText(
     'Filtered to acme/app: the counts and lists cover 17 of 35 items. 6 items without a repository are hidden.',

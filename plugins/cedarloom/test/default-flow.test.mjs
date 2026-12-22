@@ -16,15 +16,15 @@ const BUILD = builtin('build');
 // The plan's graph as step id -> its transitions, a terminal as its outcome.
 const graph = (plan) => Object.fromEntries(plan.steps.map((s) => [s.id, s.kind === 'end' ? s.outcome : s.transitions]));
 const flowWith = (gates = {}, rest = {}) => ({ ...FLOW, ...rest, gates: Object.fromEntries(Object.entries(FLOW.gates).map(([risk, gate]) => [risk, { ...gate, ...gates[risk] }])) });
-const ends = { ...Object.fromEntries(TERMINALS.map((t) => [t, t])), 'already-done': 'stopped', refine: 'refine' };
+const ends = { ...Object.fromEntries(TERMINALS.map((t) => [t, t])), 'already-done': 'stopped', 'not-ready': 'not-ready' };
 
 // Today's spine, as skills/workflow/SKILL.md, docs/review-loop.md and docs/workflow.md describe it per risk class: the ready check first,
-// which sends an issue that fails it back to shaping, and the stale check before the review and again before the gate, where a task done
+// which ends an issue that fails it as not ready, and the stale check before the review and again before the gate, where a task done
 // elsewhere stops. At recheck blocking a fix round that fixed no Blocking
 // finding (approved) goes on without a recheck.
 const STALE = { rejected: 'already-done', fail: 'failed' };
 const SPINE = {
-  ready: { ok: 'classify', rejected: 'refine', fail: 'failed' },
+  ready: { ok: 'classify', rejected: 'not-ready', fail: 'failed' },
   classify: { ok: 'build', fail: 'failed' },
   build: { ok: 'stale', fail: 'failed' },
   stale: { ok: 'review', ...STALE },
@@ -132,7 +132,7 @@ test('default flow: builtin/plain runs no reviews at any class, whatever the gat
   const PLAIN = builtin('plain');
   const strict = flowWith({ elevated: { securityReview: true }, critical: { review: 2, securityReview: true } });
   for (const risk of ['routine', 'elevated', 'critical']) {
-    for (const flow of [FLOW, strict]) assert.deepEqual(compileFlow(PLAIN, flow, risk).steps.map((s) => s.id), ['ready', 'build', 'checks', 'merge', 'merged', 'stopped', 'failed', 'refine'], risk);
+    for (const flow of [FLOW, strict]) assert.deepEqual(compileFlow(PLAIN, flow, risk).steps.map((s) => s.id), ['ready', 'build', 'rebuild', 'checks', 'merge', 'merged', 'stopped', 'failed', 'not-ready'], risk);
   }
   const { noReviews: _w, ...bare } = PLAIN;
   assert.throws(() => compileFlow(bare, FLOW, 'routine'), /dominance \(routine\): workspace step build can reach a shipping end step without a passing fresh read-only review step/);
@@ -266,8 +266,8 @@ test('default flow: builtin/shape and builtin/build name a model role on each sk
   } finally {
     rmSync(home, { recursive: true, force: true });
   }
-  // A draft that fails the ready check stays in shaping; only the owner's approval files it.
+  // A draft that fails the ready check ends not ready; only the owner's approval files it.
   const plan = graph(compileFlow(shape, FLOW, 'routine'));
-  assert.deepEqual([plan.ready, plan.unready, plan.approve], [{ ok: 'approve', rejected: 'unready', fail: 'failed' }, 'refine', { approved: 'file', rejected: 'stopped' }]);
+  assert.deepEqual([plan.ready, plan.unready, plan.approve], [{ ok: 'approve', rejected: 'unready', fail: 'failed' }, 'not-ready', { approved: 'file', rejected: 'stopped' }]);
 });
 

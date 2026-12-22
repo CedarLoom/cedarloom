@@ -14,6 +14,6 @@
     {"id": "done", "kind": "end", "writeAccess": "read-only", "outcome": "done"},
     {"id": "stopped", "kind": "end", "writeAccess": "read-only", "outcome": "stopped"},
     {"id": "failed", "kind": "end", "writeAccess": "read-only", "outcome": "failed"},
-    {"id": "unready", "kind": "end", "writeAccess": "read-only", "outcome": "refine"}
+    {"id": "unready", "kind": "end", "writeAccess": "read-only", "outcome": "not-ready"}
   ]
 }

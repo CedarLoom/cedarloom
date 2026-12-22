@@ -1,12 +1,25 @@
-import { Stack, Title } from '@mantine/core';
+import { Group, Stack, Title } from '@mantine/core';
 import type { ReactNode } from 'react';
 
-/** A part of a view under its heading; `id` lets a link lead to it. */
-export const Section = ({ title, id, children }: { title: string; id?: string; children: ReactNode }): ReactNode => (
+/** A part of a view under its heading, with `aside` in the heading's row; `id` lets a link lead to it. */
+export const Section = ({
+  title,
+  id,
+  aside,
+  children,
+}: {
+  title: string;
+  id?: string;
+  aside?: ReactNode;
+  children: ReactNode;
+}): ReactNode => (
   <Stack gap="xs" id={id}>
-    <Title order={2} size="h4">
-      {title}
-    </Title>
+    <Group justify="space-between" gap="xs">
+      <Title order={2} size="h4">
+        {title}
+      </Title>
+      {aside}
+    </Group>
     {children}
   </Stack>
 );

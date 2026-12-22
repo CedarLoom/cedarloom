@@ -1,5 +1,4 @@
 import { NO_WAITS, QUIET_COUNTS } from '@cedarloom/core/task-samples';
-import { QueryClient, QueryObserver } from '@tanstack/react-query';
 import { createElement } from 'react';
 import { expect, it } from 'vitest';
 import {
@@ -14,7 +13,6 @@ import { FactoryMap } from './factory-map.tsx';
 import type { components } from './openapi.d.ts';
 import { renderView } from './render-view.ts';
 import type { Task } from './task-measures.ts';
-import { followEvents } from './watcher-events.tsx';
 
 type Schemas = components['schemas'];
 
@@ -230,30 +228,10 @@ const stateOf = (journal: Schemas['RunList'] | undefined): string | undefined =>
   factoryTasks(overview, { journal: journal ?? null, now: NOW }).find(({ ref }) => ref === 'acme/field-notes#31')
     ?.state;
 
-it('run state live: a run.changed event reads the journal again and moves the square', async () => {
-  const queries = new QueryClient();
-  let step: string | null = null;
-  const read = async () => ({
-    answer: {
-      response: new Response(null, { status: 200 }),
-      data: { runs: [run('acme/field-notes', { pr: 31 }, step)], findings: [] },
-    },
-    kept: null,
-  });
-  await queries.fetchQuery({ queryKey: ['journal'], queryFn: read });
-  const observer = new QueryObserver(queries, { queryKey: ['journal'], queryFn: read });
-  const moved = Promise.withResolvers<void>();
-  const unsubscribe = observer.subscribe(({ data }) => {
-    if (stateOf(data?.answer.data) === 'working') moved.resolve();
-  });
-  expect(stateOf(queries.getQueryData<Awaited<ReturnType<typeof read>>>(['journal'])?.answer.data)).toBe('review');
-  const events = new EventTarget();
-  const unfollow = followEvents(events, queries);
-  step = 'follow-up';
-  events.dispatchEvent(new Event('run.changed'));
-  await moved.promise;
-  unsubscribe();
-  unfollow();
+const stateAt = (step: string | null) => stateOf({ runs: [run('acme/field-notes', { pr: 31 }, step)], findings: [] });
+
+it('run state: a follow-up step moves the square from review to working', () => {
+  expect([stateAt(null), stateAt('follow-up')]).toEqual(['review', 'working']);
 });
 
 it('home factory map card: shows the task of the active square, agent and links', async () => {

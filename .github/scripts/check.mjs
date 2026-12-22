@@ -51,17 +51,19 @@ const GROUPS = {
     ['Agent text', [node('--test', '.github/scripts/agent-text.test.mjs'), node('.github/scripts/agent-text.mjs')]],
     // CI and the dev container install the pnpm that .github/tools/package-lock.json pins by hash; packageManager in package.json, which Dependabot reads, names the same one.
     ['pnpm version', [node('-e', "const r = p => require('./' + p); if (r('package.json').packageManager !== 'pnpm@' + r('.github/tools/package.json').dependencies.pnpm) { console.error('packageManager in package.json and pnpm in .github/tools/package.json differ'); process.exit(1); }")]],
-    // tsc type-checks the .mts sources Node runs as they are (noEmit), Oxlint lints the plugin's .mts sources, the CLI and these
-    // scripts by oxlint.config.mts; every plugin script is a .mts; every tsconfig is strict, with
+    // tsc type-checks the .mts sources Node runs as they are (noEmit), Oxlint lints the packages, the plugin's .mts sources, the CLI and
+    // these scripts by oxlint.config.mts; every plugin script is a .mts; every tsconfig is strict, with
     // noUncheckedIndexedAccess, noImplicitOverride and noFallthroughCasesInSwitch (tsconfig-check.mjs).
-    ['TypeScript check', [['pnpm', 'install', '--frozen-lockfile', '--ignore-scripts'], node('node_modules/typescript/bin/tsc', '-p', '.'), ['pnpm', 'exec', 'oxlint', 'plugins', 'cli', '.github/scripts'], node('.github/scripts/typescript-sources.mjs'), node('--test', '.github/scripts/tsconfig-check.test.mjs'), node('.github/scripts/tsconfig-check.mjs')]],
+    ['TypeScript check', [['pnpm', 'install', '--frozen-lockfile', '--ignore-scripts'], node('node_modules/typescript/bin/tsc', '-p', '.'), ['pnpm', 'exec', 'oxlint', 'packages', 'plugins', 'cli', '.github/scripts'], node('.github/scripts/typescript-sources.mjs'), node('--test', '.github/scripts/tsconfig-check.test.mjs'), node('.github/scripts/tsconfig-check.mjs')]],
     // The release's bundle of the plugin's pinned packages builds from the lockfile (plugin-bundle.mjs), and so does each host's plugin (build.mjs); both need the install above and the esbuild of .github/tools. No source branch holds them.
     ['Plugin bundle', [node('--test', '.github/scripts/plugin-bundle.test.mjs'), node('--test', '.github/scripts/host-bundles.test.mjs'), noMatch('.', [], [':(glob)plugins/*/node_modules/**', ':(glob)dist/**'])]],
     // Own skills: front matter, name, quoted description, size, link targets, Codex policy; then the instruction lint every
     // repository gets (the skills linter, skills-audit.mjs), which fails on an error and prints its warnings.
     ['Skill lint', [node('--test', '.github/scripts/skill-lint.test.mjs'), node('.github/scripts/skill-lint.mjs'), node('.github/scripts/skills-audit.mjs')]],
-    // No hand-written source file is over 800 lines; file-size-baseline.json lists the ones waiting for their split.
+    // No hand-written source file is over 800 lines; each file-size-baseline.json lists the ones waiting for their split.
     ['File size', [node('.github/scripts/file-size.mjs')]],
+    // A test ends a process group through plugins/cedarloom/core/process-group.mts (killGroup in test/leftovers.mjs), never by its own kill(-pid).
+    ['Process groups', [noMatch('\\bkill\\(\\s*-', [':(glob)**/test/**', ':(glob)**/*.test.*'], [])]],
     ['PR title pattern', [node('--test', '.github/scripts/pr-title.test.mjs')]],
     // The CedarLoom Directory reads cli/capabilities.json from @cedarloom/cli at a pinned version.
     ['Capabilities', [node('--test', '.github/scripts/capabilities.test.mjs')]],
@@ -92,8 +94,10 @@ const GROUPS = {
     // The budget in .github/token-budget.json binds here; the job `static` of ci.yml also writes a pull request's change into its summary.
     ['Token budget', [node('--test', '.github/scripts/token-budget-repo.test.mjs'), node('.github/scripts/token-budget.mjs', 'check', '--budget-only')]],
   ],
-  // The plugin's scripts and hooks under Node.js with the root packages installed (yaml, which the release bundles): no app.
+  // The packages, and the plugin's scripts and hooks, under Node.js with the root install (the packages and yaml, which the release
+  // bundles): no app.
   plugin: [['Plugin tests', [node('.github/scripts/agent-files.mjs'), tests(
+    ...readdirSync(join(root, 'packages')).map(p => `packages/${p}/test`),
     ...readdirSync(join(root, 'plugins')).flatMap(p => [`plugins/${p}/test`, `plugins/${p}/core`, `plugins/${p}/watcher`]),
   )]]],
   // The CLI runs the plugin's scripts, so a plugin change reaches its tests too.

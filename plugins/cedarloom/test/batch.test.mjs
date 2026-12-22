@@ -50,5 +50,5 @@ test('batch group: a batch builds at the largest size of its issues', () => {
   assert.equal(sizeOfAll(['S', 'S']), 'S');
   assert.equal(sizeOfAll(['S', 'M']), 'M');
   assert.equal(sizeOfAll(['S', null]), null);
-  assert.equal(sizeOfAll(['M', 'L']), null);
+  assert.equal(sizeOfAll(['M', 'L']), 'L');
 });

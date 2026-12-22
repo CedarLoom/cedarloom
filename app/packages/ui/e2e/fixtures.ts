@@ -7,6 +7,8 @@ import { expect, type Locator, type Page, type Request } from '@playwright/test'
 export const target = { url: '' };
 
 export const accessible = async (page: Page): Promise<void> => {
+  // One browser scans: axe reads the same markup and styles in each.
+  if (page.context().browser()?.browserType().name() !== 'chromium') return;
   const { violations } = await new AxeBuilder({ page })
     .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
     .analyze();

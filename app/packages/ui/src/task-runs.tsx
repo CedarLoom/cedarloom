@@ -19,7 +19,11 @@ import { When } from './when.tsx';
 type Run = components['schemas']['TaskRuns']['runs'][number];
 
 /** The query key of a task's runs, which its end narrows; a `run.changed` event reads every task's runs again (watcher-events.tsx). */
-export const taskRunsKey = (task: Task): (string | null)[] => ['task-runs', taskKey(task), task.end];
+export const taskRunsKey = (task: Parameters<typeof taskKey>[0] & Pick<Task, 'end'>): (string | null)[] => [
+  'task-runs',
+  taskKey(task),
+  task.end,
+];
 
 // The query that names the task to the server: its repository, issue or pull request, start and end.
 const queryOf = ({ repo, issue, pr, start, end }: Task) => ({

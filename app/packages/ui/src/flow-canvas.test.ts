@@ -106,7 +106,7 @@ const FAILING: FlowStep[] = [
     id: 'ready',
     kind: 'script',
     writeAccess: 'read-only',
-    transitions: { ok: 'spec', rejected: 'refine', fail: 'failed' },
+    transitions: { ok: 'spec', rejected: 'not-ready', fail: 'failed' },
   },
   {
     id: 'spec',
@@ -124,7 +124,7 @@ const FAILING: FlowStep[] = [
   },
   { id: 'done', kind: 'end', writeAccess: 'read-only', outcome: 'merged' },
   { id: 'failed', kind: 'end', writeAccess: 'read-only', outcome: 'failed' },
-  { id: 'refine', kind: 'end', writeAccess: 'read-only', outcome: 'refine' },
+  { id: 'not-ready', kind: 'end', writeAccess: 'read-only', outcome: 'not-ready' },
 ];
 
 const placed = (layout: ReturnType<typeof layoutFlow>, id: string) => {
@@ -140,14 +140,14 @@ it('flows layout: runs the main path top to bottom and puts end steps only side 
   const build = placed(layout, 'build');
   const done = placed(layout, 'done');
   const failed = placed(layout, 'failed');
-  const refine = placed(layout, 'refine');
+  const notReady = placed(layout, 'not-ready');
   expect(ready.y < spec.y && spec.y < build.y && build.y < done.y).toBe(true);
   const right = Math.max(...[ready, spec, build, done].map((c) => c.x + c.width));
-  expect(failed.x).toBe(refine.x);
+  expect(failed.x).toBe(notReady.x);
   expect(failed.x).toBeGreaterThan(right);
-  expect(layout.steps.map((c) => c.step.id)).toEqual(['ready', 'spec', 'build', 'done', 'failed', 'refine']);
+  expect(layout.steps.map((c) => c.step.id)).toEqual(['ready', 'spec', 'build', 'done', 'failed', 'not-ready']);
   expect(layout.edges.filter((e) => e.side).map((e) => e.id)).toEqual([
-    'ready:rejected:refine',
+    'ready:rejected:not-ready',
     'ready:fail:failed',
     'spec:fail:failed',
     'build:fail:failed',

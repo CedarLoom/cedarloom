@@ -192,11 +192,11 @@ test.describe('the usage chip in UTC', () => {
     await expect(usageChip).toHaveAttribute('data-tone', 'bad');
     await usageChip.focus();
     const card = page.getByRole('tooltip');
-    await expect(card.getByRole('meter', { name: 'claude account 1: 5-hour use' })).toHaveAttribute(
+    await expect(card.getByRole('meter', { name: 'claude account 1: 5-hour window' })).toHaveAttribute(
       'aria-valuenow',
       '40',
     );
-    await expect(card.getByRole('meter', { name: 'claude account 1: 7-day use' })).toHaveAttribute(
+    await expect(card.getByRole('meter', { name: 'claude account 1: 7-day window' })).toHaveAttribute(
       'aria-valuenow',
       '60',
     );

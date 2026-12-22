@@ -151,16 +151,16 @@ test('accounts: a row per account with its name, state, whole-number meters and 
   const main = page.getByRole('main');
   const claude = main.getByRole('table').first();
   await expect(claude.getByRole('row', { name: /^work 1 / }).first()).toContainText('Active');
-  await expect(main.getByRole('meter', { name: 'claude account 1 fable: 7-day use' })).toHaveAttribute(
+  await expect(main.getByRole('meter', { name: 'claude account 1 fable: 7-day window' })).toHaveAttribute(
     'aria-valuenow',
     '4',
   );
   await expect(claude.getByRole('row', { name: /^2 / })).toContainText('Off');
-  await expect(main.getByRole('meter', { name: 'claude account 2: 5-hour use' })).toHaveAttribute(
+  await expect(main.getByRole('meter', { name: 'claude account 2: 5-hour window' })).toHaveAttribute(
     'aria-valuenow',
     '88',
   );
-  await expect(main.getByRole('meter', { name: 'codex account signed-in gpt-6: 5-hour use' })).toHaveAttribute(
+  await expect(main.getByRole('meter', { name: 'codex account signed-in gpt-6: 5-hour window' })).toHaveAttribute(
     'aria-valuenow',
     '12',
   );
@@ -178,6 +178,8 @@ test('accounts: a row per account with its name, state, whole-number meters and 
   await expect(main.getByRole('switch', { name: 'Account 2 on' })).not.toBeChecked();
   await main.getByRole('button', { name: 'More actions for signed-in' }).click();
   await expect(page.getByRole('menuitem', { name: 'login for signed-in' })).toBeVisible();
+  // The menu takes Escape once it has the focus, which moves there a timer task after it appears.
+  await expect(page.getByRole('menu').locator(':focus')).toHaveCount(1);
   await page.keyboard.press('Escape');
   await expect(page.getByRole('menu')).toHaveCount(0);
   const toolbar = main.getByRole('group', { name: 'Extension controls' });

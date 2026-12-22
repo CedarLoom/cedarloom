@@ -6,17 +6,52 @@ import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, relative, resolve } from 'node:path';
 import { ownerFiles, ownerFolders } from '../../core/state.mts';
 import { diskFold } from '../../shared/fold.mts';
-import { program, shown } from '../../core/guard-names.mts';
+import { OVER, program, shown } from '../../core/guard-names.mts';
 
 export const home = (env: NodeJS.ProcessEnv) => env['HOME'] || homedir();
 // A word's ~, $NAME, ${NAME}, ${NAME:-other} and ${NAME:+other} as the shell fills them in from env; a name env does not hold stays as
-// written, and an operator that takes a part off a value (${NAME%/}) leaves it whole here.
-export const expand = (word: string, env: NodeJS.ProcessEnv): string => word.replace(/^~(?=\/|$)/, home(env)).replace(/\$(?:\{(\w+)(?:(:?[-+=])((?:\$\{[^{}]*\}|[^}])*)|[%#/^,:@][^}]*)?\}|(\w+))/g, (text, braced?: string, how?: string, other = '', plain?: string) => {
-  const name = braced ?? plain ?? '';
-  const value = name === 'HOME' ? home(env) : env[name];
-  if (how?.endsWith('+')) return value ? expand(other, env) : '';
-  return value || (how === undefined ? text : expand(other, env));
-});
+// written, and an operator that takes a part off a value (${NAME%/}) leaves it whole here. Each level inside another reads its text
+// again, so past 20 levels, which no command needs, the word is not read.
+export const expand = (word: string, env: NodeJS.ProcessEnv, depth = 0): string => {
+  if (depth > 20) throw OVER;
+  const text = word.replace(/^~(?=\/|$)/, home(env));
+  // No ${ closes behind the last }.
+  const last = text.lastIndexOf('}');
+  let out = '', at = 0;
+  for (let dollar = text.indexOf('$'); dollar >= 0; dollar = text.indexOf('$', at)) {
+    out += text.slice(at, dollar);
+    const braced = text[dollar + 1] === '{';
+    const start = dollar + (braced ? 2 : 1);
+    const name = run(/\w+/y, text, start);
+    let end = start + name.length, how = '', other = '';
+    if (braced && name) {
+      how = run(/:?[-+=]/y, text, end);
+      const from = end + how.length;
+      const close = last < from ? -1 : how ? closing(text, from, last) : text[end] === '}' || /[%#/^,:@]/.test(text[end]!) ? text.indexOf('}', end) : -1;
+      other = how && text.slice(from, close);
+      end = close + 1;
+    }
+    if (!name || !end) { out += '$'; at = dollar + 1; continue; }
+    at = end;
+    const value = name === 'HOME' ? home(env) : env[name];
+    if (how.endsWith('+')) out += value ? expand(other, env, depth + 1) : '';
+    else out += value || (how ? expand(other, env, depth + 1) : text.slice(dollar, end));
+  }
+  return out + text.slice(at);
+};
+// What a sticky pattern takes of text at from.
+const run = (pattern: RegExp, text: string, from: number) => { pattern.lastIndex = from; return pattern.exec(text)?.[0] ?? ''; };
+// The } that closes a ${NAME:-other} whose other starts at from: the first that closes no ${...} within it, else the last one of text.
+function closing(text: string, from: number, last: number): number {
+  for (let i = from; i <= last; i++) {
+    if (text[i] === '}') return i;
+    if (text[i] !== '$' || text[i + 1] !== '{') continue;
+    let brace = i + 2;
+    while (text[brace] !== '{' && text[brace] !== '}') brace++;
+    if (text[brace] === '}') i = brace;
+  }
+  return last;
+}
 // A path from folder on, its .. left for the disk to resolve, which follows a link before it: so does realpathSync.native, while
 // realpathSync takes a .. off the text first on some Node.js versions.
 export const from = (folder: string, path: string) => (isAbsolute(path) ? path : `${folder}/${path}`);
@@ -180,12 +215,21 @@ export function places([name = '', ...args]: string[], folders: string[], env: N
 // The files a file-write tool names: Claude Code's file_path or notebook_path (Antigravity's Path, which its adapter maps to file_path),
 // OpenCode's path, and each file of a patch: Codex's apply_patch command or OpenCode's patchText. A patch names a file on an Add, Delete
 // or Update header and a rename's target on Move to. The hosts trim the line and the path, Codex by Rust's whitespace, which holds
-// U+0085, so the guard trims both as widely; between the colon and the path no line break, so an empty header takes no next line.
-export const PATCH_FILE = /^[\s\u0085]*\*\*\* (Add File|Delete File|Update File|Move to):(?:[^\S\r\n\u2028\u2029]|\u0085)*(.+?)[\s\u0085]*$/gm;
+// U+0085, so the guard trims both as widely; between the colon and the path no line break, so an empty header takes no next line; one
+// with blanks alone names the last of them.
+const PATCH_SPACE = /[\s\u0085]/;
+export const patchFiles = (patch: string): { kind: string; file: string }[] => patch.split(/[\r\n\u2028\u2029]/).flatMap((line) => {
+  const header = /^[\s\u0085]*\*\*\* (Add File|Delete File|Update File|Move to):/.exec(line);
+  if (!header) return [];
+  let from = header[0].length, to = line.length;
+  while (from < to - 1 && PATCH_SPACE.test(line[from]!)) from++;
+  while (to > from + 1 && PATCH_SPACE.test(line[to - 1]!)) to--;
+  return from < to ? [{ kind: header[1]!, file: line.slice(from, to) }] : [];
+});
 export function writeTargets(toolName: unknown, input: Record<string, unknown>): string[] {
   const patch = toolName === 'apply_patch' ? input['command'] : input['patchText'];
   const paths = [input['file_path'], input['notebook_path'], input['path']].filter((p): p is string => typeof p === 'string');
-  return typeof patch === 'string' ? [...paths, ...[...patch.matchAll(PATCH_FILE)].map((m) => m[2]!)] : paths;
+  return typeof patch === 'string' ? [...paths, ...patchFiles(patch).map((p) => p.file)] : paths;
 }
 // Whether a file-write tool's target is an owner's file, by its path from the session's folder. OpenCode names this machine's files
 // also as local:/path and local:~/path (its machines flag); a path in another environment is a name in the session's folder here.

@@ -46,6 +46,11 @@
         "@cedarloom/skills"
       ]
     },
+    "packages/*": {
+      "entry": [
+        "test/*.test.mts"
+      ]
+    },
     "app/packages/ui": {
       "ignoreDependencies": [
         "@cedarloom/brand"

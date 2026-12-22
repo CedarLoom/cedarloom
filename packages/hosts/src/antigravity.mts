@@ -1,0 +1,37 @@
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+import { type Host, LOW, REPOSITORY, UNATTENDED, vendorModelProblem } from './host.mts';
+
+export const antigravity = {
+  name: 'Antigravity',
+  program: 'agy',
+  bundle: 'antigravity',
+  // Antigravity reads agents/, rules/ and hooks.json from the plugin root alone.
+  files: ['.antigravity-plugin/', 'agents/', 'rules/', 'hooks.json', 'hooks/antigravity.mts'],
+  hookFile: 'hooks.json',
+  modes: UNATTENDED,
+  modelProblem: (model) => vendorModelProblem(model, 'antigravity') ?? (LOW.test(model) ? '--model names an effort below medium' : null),
+  effortProblem: () => '--effort is for claude, codex and opencode: an Antigravity model name holds its effort',
+  defaultEffort: null,
+  token: { key: 'antigravityToken', env: 'GEMINI_API_KEY', experimental: true },
+  // https://antigravity.google/docs/hooks
+  hooks: {
+    events: {
+      SessionStart: true,
+      SubagentStart: { lacks: 'Antigravity has no subagent start event; a subagent works from its brief' },
+      UserPromptExpansion: { lacks: 'Antigravity has no prompt-expansion event; /away runs the away script' },
+      UserPromptSubmit: { lacks: 'Antigravity\'s hooks have no prompt-submit event (PreInvocation may fire at each model step); the question switch reads the away state at each ask_question call' },
+    },
+    tools: {
+      'hooks/guard/guard.mts Bash|Monitor|PowerShell': 'run_command',
+      'hooks/guard/guard.mts Write|Edit|MultiEdit|NotebookEdit': ['write_file', 'edit_file'],
+      'hooks/ask/ask.mts AskUserQuestion|EnterPlanMode': 'ask_question',
+    },
+  },
+  agents: {
+    file: (agent) => `agents/${agent}.md`,
+    tools: { Read: 'read_file', Grep: 'read_file', Glob: 'read_file', Edit: 'edit_file', Write: 'write_file', Bash: 'run_command', WebFetch: 'search_web', WebSearch: 'search_web', Agent: 'invoke_subagent' },
+  },
+  install: (ref) => [`agy plugin install https://github.com/${REPOSITORY}/tree/${ref}/plugins/antigravity`],
+  stateFolder: (env) => join(env['HOME'] || homedir(), '.gemini'),
+} satisfies Host;

@@ -712,7 +712,9 @@ test('cli: config compare finds a Codex install from a branch checkout with untr
   // Codex's cache holds this repository's plugin, whose hooks/codex.json has more hooks than the one trusted below.
   mkdirSync(join(codex, 'plugins', 'cache', 'cedarloom', 'cedarloom'), { recursive: true });
   // A copy, as Codex installs it: Codex loads no linked version folder.
-  cpSync(join(PLUGINS, 'cedarloom'), join(codex, 'plugins', 'cache', 'cedarloom', 'cedarloom', '9.9.0'), { recursive: true });
+  const plugin = join(codex, 'plugins', 'cache', 'cedarloom', 'cedarloom', '9.9.0');
+  cpSync(join(PLUGINS, 'cedarloom'), plugin, { recursive: true });
+  linkBundled(plugin);
   writeFileSync(join(codex, 'config.toml'), [
     '[marketplaces.cedarloom]', 'source_type = "local"', 'source = "/src/cedarloom"', '',
     '[plugins."cedarloom@cedarloom"]', 'enabled = true', '',
@@ -1040,7 +1042,7 @@ test("cli: the watcher's own code that decides merges, trust and the guard is ow
   const watcher = ['plugins/cedarloom/core/config.mts', 'plugins/cedarloom/providers/call.mts'];
   assert.ok(watcher.every((file) => WATCHER_CODE.some((folder) => file.startsWith(folder))));
   const plugin = (files) => files.map((f) => `plugins/cedarloom/${f}`);
-  const owners = [...watcher, ...plugin(['core/extension-catalog.json', 'extensions/ext.mts', 'skills/workflow/scripts/threads.mts', 'skills/workflow/scripts/text.mts', 'core/policy.mts', 'hooks/guard/guard.mts', 'hooks/claude-code.json', '.claude-plugin/plugin.json', 'watcher/merge-before.mts', 'shared/issue-text.mts', 'shared/prose.mts', 'watcher/merge-checks.mts', 'core/merge.mts', 'watcher/ready.mts', 'core/precheck.mts', 'core/thread.mts', 'core/git.mts', 'core/grade.mts', 'core/hook-config.mts', 'hooks/guard/action-log.mts', 'shared/ranks.mts', 'watcher/log-tail.mts', 'providers/model/contract.mts', 'providers/model/registry.mts', 'providers/session/pinned-env.mts', 'providers/session/worker-env.mts', 'providers/tracker/contract.mts', 'providers/tracker/github/repository.mts', 'providers/tracker/github/app.mts', 'providers/tracker/gitlab/repository.mts', 'providers/tracker/gitea/repository.mts', 'providers/tracker/azure/repository.mts', 'providers/session/plain.mts', 'providers/session/worker-files.mts']), 'cli/src/atomic.mts'];
+  const owners = [...watcher, ...plugin(['core/extension-catalog.json', 'extensions/ext.mts', 'skills/workflow/scripts/threads.mts', 'skills/workflow/scripts/text.mts', 'core/policy.mts', 'hooks/guard/guard.mts', 'hooks/claude-code.json', '.claude-plugin/plugin.json', 'watcher/merge-before.mts', 'shared/issue-text.mts', 'shared/prose.mts', 'watcher/merge-checks.mts', 'core/merge.mts', 'watcher/ready.mts', 'core/precheck.mts', 'core/thread.mts', 'core/git.mts', 'core/grade.mts', 'core/hook-config.mts', 'hooks/guard/action-log.mts', 'shared/ranks.mts', 'watcher/log-tail.mts', 'providers/agent/guard-probe.mts', 'providers/model/contract.mts', 'providers/model/registry.mts', 'providers/session/pinned-env.mts', 'providers/session/worker-env.mts', 'providers/tracker/contract.mts', 'providers/tracker/github/repository.mts', 'providers/tracker/github/app.mts', 'providers/tracker/gitlab/repository.mts', 'providers/tracker/gitea/repository.mts', 'providers/tracker/azure/repository.mts', 'providers/session/plain.mts', 'providers/session/worker-files.mts']), 'cli/src/atomic.mts'];
   const others = plugin(['shared/order.mts', 'shared/metrics.mts', 'shared/log.mts', 'shared/model-pick.mts', 'shared/account-usage.mts', 'providers/agent/claude.mts', 'providers/accounts/cswap.mts', 'providers/tracker/issue.mts', 'providers/tracker/github/issues.mts', 'providers/sandbox/srt.mts', 'providers/notify/ntfy.mts', 'providers/batch/extension.mts', 'providers/model/openrouter.mts', 'providers/tracker/repository-events.mts']);
   for (const file of [...owners, ...others]) assert.ok(existsSync(new URL(`../../${file}`, import.meta.url)), file);
   assert.deepEqual(ownerOnly(policy, [...others, ...owners], []), owners);
@@ -1558,6 +1560,19 @@ if [ "$2" = update ]; then echo '${JSON.stringify(list)}' > '${join(home, 'claud
 }
 // The command line of process pid.
 const argsOf = (pid) => spawnSync('ps', ['-o', 'args=', '-p', String(pid)], { encoding: 'utf8' }).stdout;
+
+test('cli: start names what a broken plugin lacks and the command that repairs it', () => {
+  const { home, cli } = setup('{}\n');
+  // A copy without its packages.
+  const folder = join(home, 'broken');
+  cpSync(join(PLUGINS, 'cedarloom'), folder, { recursive: true });
+  const list = join(home, 'claude', 'plugins', 'installed_plugins.json');
+  writeFileSync(list, readFileSync(list, 'utf8').replace(JSON.stringify(join(PLUGINS, 'cedarloom')), JSON.stringify(folder)));
+  const out = cli('start');
+  assert.equal(out.status, 1);
+  assert.match(out.stderr, /the plugin in Claude Code is broken: Cannot find package '[^']+' imported from .+\. To repair it: cedarloom update\n$/);
+  assert.doesNotMatch(out.stderr, /node:internal/);
+});
 
 test('cli: update restarts the watcher on the new version, and its running worker keeps running and stays the watcher\'s', (t) => {
   const { home, cli } = setup('{}\n');

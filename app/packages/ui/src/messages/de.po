@@ -113,7 +113,7 @@ msgstr "CedarLoom gibt es als Plugin cedarloom für Claude Code, Codex, Antigrav
 
 #. js-lingui-explicit-id
 msgid "ui.column"
-msgstr "{column, select, check {Prüfung} status {Status} run {Lauf} action {Aktion} started {Gestartet} setting {Einstellung} suggested {Vorschlag} actual {Aktuell} state {Zustand} fix {Korrektur} target {Ziel} reason {Grund} repo {Repository} kind {Art} what {Was} title {Titel} checks {Checks} merge {Merge-Status} note {Hinweis} merged {Gemergt} time {Zeit} position {Position} class {Klasse} source {Quelle} priority {Priorität} detail {Detail} move {Verschieben} task {Aufgabe} outcome {Ergebnis} score {Punkte} to_merge {Zeit bis zum Merge} rounds {Runden} tokens {Tokens} phase {Phase} share {Zeitanteil} typical {Üblich} timeline {Zeitachse} agent {Agent} model {Modell} account {Konto} week {Woche} green {Beim ersten Mal grün} per_merged {Tokens je gemergter Änderung} role {Rolle} effort {Aufwand} layer {Ebene} merges {Merges} period {Zeitraum} first_try {Quote beim ersten Versuch} agents {Je Agent} failed_calls {Fehlgeschlagene Tool-Aufrufe} repeated_calls {Wiederholte Tool-Aufrufe} jobs {Jobs} day {Tag} opened {Geöffnet} build {Bau} follow_up {Nacharbeit} conflict {Konflikt} variant {Variante} version {CedarLoom-Version} pass_at_k {pass@k} pass_hat_k {pass^k} per_solved {Tokens je gelöster Aufgabe} per_run {Tokens je Lauf} wall {Laufzeit je Lauf} runs {Läufe} scope {Bereich} workers {Worker} open_pulls {Offene Pull Requests} held {Zurückgehaltene Starts} solve_rate {Lösungsquote} interval {95-%-Intervall} scorer {Bewerter} graded {Bewertet} passed {Bestanden} rate {Bestehensquote} label {Urteil} cause {Ursache} surface {Fläche} issue {Issue} days_7 {7 Tage} days_14 {14 Tage} seen {Insgesamt} trend {Letzte 14 Tage} before {Pro Woche davor} after {Pro Woche danach} level {Stufe} line {Zeile} repeats {Anzahl} five_hour {5-Stunden-Nutzung} seven_day {7-Tage-Nutzung} sessions {Sitzungen} name {Name} calls {Aufrufe} errors {Fehler} last_used {Zuletzt genutzt} sightings {Gesehen} count {Anzahl} wait {Wartezeit} queue {Warteschlange} owner {Wartet auf Sie} ci {CI} limit {Nutzungslimit} risk {Risiko} choice {Entscheidung} link {Kommentar} component {Komponente} processes {Prozesse} memory {Speicher} cedarloom_share {Anteil an CedarLoom} cpu {CPU} running {Läuft seit} age {Alter} part {Anteil} error_rate {Fehlerrate} date {Datum} owner_pulls {Für Sie} ready_pulls {Bereit zum Mergen} open_issues {Offene Issues} ready_issues {Bereite Issues} main {Prüfungen auf main} release {Letztes Release} tokens_7d {Tokens, 7 Tage} links {Öffnen} step {Schritt} duration {Dauer} reviewer {Prüfer} verdict {Urteil} freshness {Aktualität} findings {Befunde} size {Größe} head {Head} bot {Review-Bot} threads {Threads} addressed {Umgesetzt} actor {Akteur} pick {Auswahl} template {Vorlage} failure_rate {Fehlerquote} average {Durchschnittliche Laufzeit} latest_merged {Zuletzt gemergter Pull Request} clone {Clone} other {{column}}}"
+msgstr "{column, select, check {Prüfung} status {Status} run {Lauf} action {Aktion} started {Gestartet} setting {Einstellung} suggested {Vorschlag} actual {Aktuell} state {Zustand} fix {Korrektur} target {Ziel} reason {Grund} repo {Repository} kind {Art} what {Was} title {Titel} checks {Checks} merge {Merge-Status} note {Hinweis} merged {Gemergt} time {Zeit} position {Position} class {Klasse} source {Quelle} priority {Priorität} detail {Detail} move {Verschieben} task {Aufgabe} outcome {Ergebnis} score {Punkte} to_merge {Zeit bis zum Merge} rounds {Runden} tokens {Tokens} phase {Phase} share {Zeitanteil} typical {Üblich} timeline {Zeitachse} agent {Agent} model {Modell} account {Konto} week {Woche} green {Beim ersten Mal grün} per_merged {Tokens je gemergter Änderung} role {Rolle} effort {Aufwand} layer {Ebene} merges {Merges} period {Zeitraum} first_try {Quote beim ersten Versuch} agents {Je Agent} failed_calls {Fehlgeschlagene Tool-Aufrufe} repeated_calls {Wiederholte Tool-Aufrufe} jobs {Jobs} day {Tag} opened {Geöffnet} build {Bau} follow_up {Nacharbeit} conflict {Konflikt} variant {Variante} version {CedarLoom-Version} pass_at_k {pass@k} pass_hat_k {pass^k} per_solved {Tokens je gelöster Aufgabe} per_run {Tokens je Lauf} wall {Laufzeit je Lauf} runs {Läufe} scope {Bereich} workers {Worker} open_pulls {Offene Pull Requests} held {Zurückgehaltene Starts} solve_rate {Lösungsquote} interval {95-%-Intervall} scorer {Bewerter} graded {Bewertet} passed {Bestanden} rate {Bestehensquote} label {Urteil} cause {Ursache} surface {Fläche} issue {Issue} days_7 {7 Tage} days_14 {14 Tage} seen {Insgesamt} trend {Letzte 14 Tage} before {Pro Woche davor} after {Pro Woche danach} level {Stufe} line {Zeile} repeats {Anzahl} five_hour {5-Stunden-Fenster} seven_day {7-Tage-Fenster} sessions {Sitzungen} name {Name} calls {Aufrufe} errors {Fehler} last_used {Zuletzt genutzt} sightings {Gesehen} count {Anzahl} wait {Wartezeit} queue {Warteschlange} owner {Wartet auf Sie} ci {CI} limit {Nutzungslimit} risk {Risiko} choice {Entscheidung} link {Kommentar} component {Komponente} processes {Prozesse} memory {Speicher} cedarloom_share {Anteil an CedarLoom} cpu {CPU} running {Läuft seit} age {Alter} part {Anteil} error_rate {Fehlerrate} date {Datum} owner_pulls {Für Sie} ready_pulls {Bereit zum Mergen} open_issues {Offene Issues} ready_issues {Bereite Issues} main {Prüfungen auf main} release {Letztes Release} tokens_7d {Tokens, 7 Tage} links {Öffnen} step {Schritt} duration {Dauer} reviewer {Prüfer} verdict {Urteil} freshness {Aktualität} findings {Befunde} size {Größe} head {Head} bot {Review-Bot} threads {Threads} addressed {Umgesetzt} actor {Akteur} pick {Auswahl} template {Vorlage} failure_rate {Fehlerquote} average {Durchschnittliche Laufzeit} latest_merged {Zuletzt gemergter Pull Request} clone {Clone} other {{column}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.unreachable"
@@ -645,11 +645,11 @@ msgstr "{name} ({count})"
 
 #. js-lingui-explicit-id
 msgid "ui.usage.stop"
-msgstr "Neue Arbeit stoppt bei {line} %"
+msgstr "Neue Arbeit stoppt bei {line}"
 
 #. js-lingui-explicit-id
 msgid "ui.usage.stop-tip"
-msgstr "Ab {line} % startet der Watcher keine neue Arbeit, die dieses Fenster nutzt. Laufende Arbeit geht bis zum Limit bei 100 % weiter."
+msgstr "Ab {line} startet der Watcher keine neue Arbeit, die dieses Fenster nutzt. Laufende Arbeit geht bis zum Limit bei {end} weiter."
 
 #. js-lingui-explicit-id
 msgid "ui.accounts.unknown"
@@ -665,7 +665,7 @@ msgstr "{state, select, active {Aktiv} off {Aus} other {Bereit}}"
 
 #. js-lingui-explicit-id
 msgid "ui.accounts.legend"
-msgstr "Der Strich auf jedem Balken markiert seine Grenze: Ab dort startet keine neue Arbeit in diesem Fenster, laufende Arbeit geht bis 100 % weiter. Zeige auf einen Balken oder fokussiere ihn für seine Grenze."
+msgstr "Der Strich auf jedem Balken markiert seine Grenze: Ab dort startet keine neue Arbeit in diesem Fenster, laufende Arbeit geht bis {end} weiter. Zeige auf einen Balken oder fokussiere ihn für seine Grenze."
 
 #. js-lingui-explicit-id
 msgid "ui.accounts.why"
@@ -685,11 +685,15 @@ msgstr "Grenzen von {id}"
 
 #. js-lingui-explicit-id
 msgid "ui.accounts.limit-line"
-msgstr "{window, select, fiveHour {5 Stunden} other {7 Tage}}: neue Arbeit stoppt bei {line} %"
+msgstr "{window, select, fiveHour {5 Stunden} other {7 Tage}}: neue Arbeit stoppt bei {line}"
 
 #. js-lingui-explicit-id
 msgid "ui.accounts.more"
 msgstr "Weitere Aktionen für {id}"
+
+#. js-lingui-explicit-id
+msgid "ui.extension.actions-of"
+msgstr "Aktionen von {id}"
 
 #. js-lingui-explicit-id
 msgid "ui.extension.settings-of"
@@ -1525,11 +1529,11 @@ msgstr "Nutzung gegen die Linien"
 
 #. js-lingui-explicit-id
 msgid "ui.usage.meter"
-msgstr "{agent}-Konto {account}: {window, select, fiveHour {5-Stunden-Nutzung} other {7-Tage-Nutzung}}"
+msgstr "{agent}-Konto {account}: {window, select, fiveHour {5-Stunden-Fenster} other {7-Tage-Fenster}}"
 
 #. js-lingui-explicit-id
 msgid "ui.usage.value"
-msgstr "{pct} %, neue Arbeit stoppt bei {line} %"
+msgstr "{use}, neue Arbeit stoppt bei {line}"
 
 #. js-lingui-explicit-id
 msgid "ui.usage.account"
@@ -1553,7 +1557,7 @@ msgstr "Der Watcher hat noch keine Nutzung gelesen."
 
 #. js-lingui-explicit-id
 msgid "ui.usage.chart"
-msgstr "5-Stunden-Nutzung, letzte 24 Stunden"
+msgstr "5-Stunden-Fenster, Prozent {shows, select, left {frei} other {belegt}}, letzte 24 Stunden"
 
 #. js-lingui-explicit-id
 msgid "ui.usage.series"
@@ -1561,7 +1565,7 @@ msgstr "{agent}-Konto {account}"
 
 #. js-lingui-explicit-id
 msgid "ui.usage.line"
-msgstr "Linie {line} %"
+msgstr "Linie bei {line}"
 
 #. js-lingui-explicit-id
 msgid "ui.usage.ago"
@@ -2285,7 +2289,7 @@ msgstr "Starten"
 
 #. js-lingui-explicit-id
 msgid "ui.top.usage"
-msgstr "{name} 5 h {five} % · 7 T {week} %"
+msgstr "{name} 5 h {five} · 7 T {week}"
 
 #. js-lingui-explicit-id
 msgid "ui.top.free"
@@ -3735,3 +3739,19 @@ msgstr "Warte auf Ausgabe."
 #. js-lingui-explicit-id
 msgid "ui.settings.models-link"
 msgstr "Modelle im Tab „Agenten“ bearbeiten"
+
+#. js-lingui-explicit-id
+msgid "ui.usage.share"
+msgstr "{shows, select, left {{pct} % frei} other {{pct} % belegt}}"
+
+#. js-lingui-explicit-id
+msgid "ui.usage.shows"
+msgstr "{shows, select, left {% frei} other {% belegt}}"
+
+#. js-lingui-explicit-id
+msgid "ui.usage.switch"
+msgstr "Nutzung anzeigen als"
+
+#. js-lingui-explicit-id
+msgid "ui.usage.unknown"
+msgstr "unbekannt"
