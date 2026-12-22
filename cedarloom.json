@@ -51,6 +51,7 @@
         "packages/flow/package.json",
         "packages/guard/package.json",
         "packages/providers/package.json",
+        "packages/session-orca/package.json",
         "packages/shared/package.json",
         "packages/tracker-azure/package.json",
         "packages/tracker-gitea/package.json",
