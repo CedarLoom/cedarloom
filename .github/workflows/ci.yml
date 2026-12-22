@@ -312,7 +312,7 @@ jobs:
           fi
 
   # The shared dev container images, the package cache volume and their cleanup (packages/providers/src/sandbox/devcontainer.mts and
-  # packages/providers/src/session/plain.mts, containers.mts, process.mts, worker-env.mts and worker-files.mts beside it) on Docker Engine with the dev
+  # the session providers in packages/providers/src/session/) on Docker Engine with the dev
   # container CLI: packages/providers/test/devcontainer-engine.test.mts, alone, which the plugin tests skip; and the docker container
   # sandbox (packages/providers/src/sandbox/container.mts): packages/providers/test/container-engine.test.mts. On a change that reaches them
   # (changes.mjs), in the pull request and the merge queue.

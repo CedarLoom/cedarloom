@@ -8,7 +8,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { closeSync, constants, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, delimiter, dirname, isAbsolute, join, posix, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { git, workerEnv } from '../session/worker-env.mts';
+import { git, workerEnv } from '../session/worker.mts';
 import { BRIEF, RESULT } from '../session/worker-files.mts';
 import { IMAGE_PREFIX, packagesVolume } from '../session/containers.mts';
 import { requireProgram } from '@cedarloom/shared/lock';

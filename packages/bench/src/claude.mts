@@ -8,7 +8,7 @@ import { runGroup } from '@cedarloom/shared/process-group';
 import { accountHash } from '@cedarloom/monitor/account';
 import { agent } from '@cedarloom/hosts/agent/contract';
 import type { Worker } from '@cedarloom/hosts/registry';
-import { CEDARLOOM, INLINE, workerSettings } from '@cedarloom/providers/session/plain';
+import { CEDARLOOM, INLINE, workerSettings } from '@cedarloom/providers/session/worker';
 import { ENV_FILE, pinEnv } from '@cedarloom/providers/session/pinned-env';
 import { escaped } from '@cedarloom/shared/child';
 import { isObject, MODEL_ID, spent, type Tokens } from '@cedarloom/watcher/bench-lines';

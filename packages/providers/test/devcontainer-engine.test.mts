@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { imageRepository, SCRIPT } from '../src/sandbox/devcontainer.mts';
-import { composeProject } from '../src/session/plain.mts';
+import { composeProject } from '../src/session/worker.mts';
 import { jobContainers, removeContainers } from '../src/session/containers.mts';
 import { requireProgram } from '@cedarloom/shared/lock';
 import { initRepo } from '../../shared/test/git-repo.mts';

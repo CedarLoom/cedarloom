@@ -1,7 +1,7 @@
 // The accounts provider of an approved extension, <extension id>/<provider> (docs/providers/accounts.md#extension-providers): each
 // call runs packages/extensions/src/accounts.mts as a child process, which verifies the extension, runs its subcommand and checks the answer; this
 // layer never imports the extensions layer. read and check never throw: a failed read holds the agent's starts; pick throws a failure
-// that names the provider, and wrap one its caller names it in (packages/providers/src/session/plain.mts wrapped).
+// that names the provider, and wrap one its caller names it in (packages/providers/src/session/worker.mts wrapped).
 import { execFile, execFileSync } from 'node:child_process';
 import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';

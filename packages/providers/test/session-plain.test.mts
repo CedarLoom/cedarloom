@@ -13,7 +13,9 @@ import { clonedRepo, gitAt, initRepo, plainJob } from '../../shared/test/git-rep
 import { killGroup } from '../../shared/test/leftovers.mts';
 
 const SCRIPT = fileURLToPath(new URL('../src/session/plain.mts', import.meta.url));
-const { boxJobOf, cloneOriginUrl, pluginDirs } = await import('../src/session/plain.mts');
+const { cloneOriginUrl } = await import('../src/session/origin.mts');
+const { pluginDirs } = await import('../src/session/settings.mts');
+const { boxJobOf } = await import('../src/session/start.mts');
 const { readResult } = await import('../src/session/worker-files.mts');
 const { running, startTime } = await import('@cedarloom/shared/lock');
 

@@ -25,7 +25,7 @@ const stagedKey = (path, key) => {
 
 const PLAIN = fileURLToPath(new URL('../src/session/plain.mts', import.meta.url));
 const PLUGIN = realpathSync(fileURLToPath(new URL('../../../plugins/cedarloom/', import.meta.url)));
-const { runEnv } = await import('../src/session/plain.mts');
+const { runEnv } = await import('../src/session/start.mts');
 const { srt, srtSettings, configFiles } = await import('../src/sandbox/srt.mts');
 const { docker, podman } = await import('../src/sandbox/container.mts');
 const { startProxy } = await import('../src/sandbox/proxy.mts');
@@ -1025,7 +1025,7 @@ test('sandbox: cleanup of a sandboxed job\'s own clone runs nothing its hostile 
 });
 
 test('sandbox: job clone survives shared gc: with its base gone from the clone and pruned there, the job keeps its commits, passes fsck and is salvaged, and holds no alternates, local branch or tag of the clone', async () => {
-  const { startJob } = await import('../src/session/plain.mts');
+  const { startJob } = await import('../src/session/start.mts');
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'sandbox-')));
   const clone = clonedRepo(root);
   // A base branch on origin, never checked out in the clone.

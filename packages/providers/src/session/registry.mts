@@ -3,10 +3,13 @@
 import { jobContainers, engine, removeContainers, stopContainers } from './containers.mts';
 import type { WorkerHost, WorkerTools } from '@cedarloom/contracts/session';
 import { running } from '@cedarloom/shared/lock';
-import { appBotLogin, configuredApp, excludeIn, sandboxOrigin, stateDir } from './plain.mts';
+import { appBotLogin, configuredApp } from './credentials.mts';
+import { sandboxOrigin } from './origin.mts';
 import { readJob } from './process.mts';
 import { hiddenFiles, operations } from './salvage.mts';
 import { clearRun, EXCLUDED, FLOW_DRAFT, PR_FIELDS, RESULT } from './worker-files.mts';
+import { stateDir } from './worker.mts';
+import { excludeIn } from './worktree.mts';
 
 // plain records each worker's process in its job.json; terminal and orca run theirs in a terminal or an Orca session, which this
 // machine's watcher cannot see, so they cannot tell, and neither can an extension's provider.
