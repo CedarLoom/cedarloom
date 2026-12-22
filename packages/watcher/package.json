@@ -9,7 +9,6 @@
     "./bench-lines": "./src/bench-lines.mts",
     "./bench-suite": "./src/bench-suite.mts",
     "./capacity": "./src/capacity.mts",
-    "./cedarloom": "./src/cedarloom.mts",
     "./cleanup": "./src/cleanup.mts",
     "./common": "./src/common.mts",
     "./flow-runner": "./src/flow-runner.mts",
