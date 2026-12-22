@@ -12,14 +12,16 @@ import { cdTarget, commandFolders, expand, from, home, identity, type Keys, patc
 const { stateFolder: claudeFolder } = HOSTS.claude;
 const { stateFolder: codexFolder } = HOSTS.codex;
 const { stateFolder: antigravityFolder } = HOSTS.antigravity;
+const { stateFolder: copilotFolder } = HOSTS.copilot;
 const pluginsFolder = (env: NodeJS.ProcessEnv) => env['CLAUDE_CODE_PLUGIN_CACHE_DIR'] || join(claudeFolder(env), 'plugins');
 const link = (path: string) => { try { return lstatSync(path).isSymbolicLink(); } catch { return false; } };
 
 // The user's settings of each host, which switch its plugins on, and the plugin as the hosts installed it. A link there leads to a
-// contributor's checkout, which a session edits: linked judges the link itself, which it may not remove or replace.
-const settings = (env: NodeJS.ProcessEnv, keys: Keys) => identity([join(claudeFolder(env), 'settings.json'), join(codexFolder(env), 'config.toml'), ...['opencode.json', 'opencode.jsonc'].map((name) => join(userFolder(env), '..', 'opencode', name))].filter((path) => existsSync(path)), [], keys);
-const plugins = (env: NodeJS.ProcessEnv) => [join(pluginsFolder(env), 'cache', 'cedarloom', 'cedarloom'), join(pluginsFolder(env), 'marketplaces', 'cedarloom'), join(codexFolder(env), 'plugins', 'cache', 'cedarloom', 'cedarloom'), join(antigravityFolder(env), 'antigravity', 'plugins', 'cedarloom'), join(antigravityFolder(env), 'config', 'plugins', 'cedarloom')];
-const installed = (env: NodeJS.ProcessEnv, keys: Keys) => identity([join(pluginsFolder(env), 'installed_plugins.json')].filter((path) => existsSync(path)), plugins(env).filter((path) => existsSync(path) && !link(path)), keys);
+// contributor's checkout, which a session edits: linked judges the link itself, which it may not remove or replace. Copilot keeps its
+// list of installed plugins in config.json, which it alone writes.
+const settings = (env: NodeJS.ProcessEnv, keys: Keys) => identity([join(claudeFolder(env), 'settings.json'), join(codexFolder(env), 'config.toml'), join(copilotFolder(env), 'settings.json'), ...['opencode.json', 'opencode.jsonc'].map((name) => join(userFolder(env), '..', 'opencode', name))].filter((path) => existsSync(path)), [], keys);
+const plugins = (env: NodeJS.ProcessEnv) => [join(pluginsFolder(env), 'cache', 'cedarloom', 'cedarloom'), join(pluginsFolder(env), 'marketplaces', 'cedarloom'), join(codexFolder(env), 'plugins', 'cache', 'cedarloom', 'cedarloom'), join(antigravityFolder(env), 'antigravity', 'plugins', 'cedarloom'), join(antigravityFolder(env), 'config', 'plugins', 'cedarloom'), join(copilotFolder(env), 'installed-plugins', 'cedarloom', 'cedarloom')];
+const installed = (env: NodeJS.ProcessEnv, keys: Keys) => identity([join(pluginsFolder(env), 'installed_plugins.json'), join(copilotFolder(env), 'config.json')].filter((path) => existsSync(path)), plugins(env).filter((path) => existsSync(path) && !link(path)), keys);
 // A path's own keys where its last name is not followed.
 const entry = (path: string, keys: Keys) => keys(dirname(path)).map((key) => `${key}/${diskFold(basename(path))}`);
 function linked(env: NodeJS.ProcessEnv, keys: Keys): (path: string) => boolean {
@@ -30,11 +32,11 @@ function linked(env: NodeJS.ProcessEnv, keys: Keys): (path: string) => boolean {
 const CLAUDE_NAMES = '\\.claude\\/settings(?:\\.local)?\\.json|cedarloom\\/session\\/[^/]+\\/[^/]+\\/settings\\.json';
 const CLAUDE_SETTINGS = new RegExp(`\\/(?:${CLAUDE_NAMES})$`);
 // A host settings file of any project, by its name.
-const PROJECT = new RegExp(`\\/(?:${CLAUDE_NAMES}|\\.codex\\/config\\.toml|opencode\\.jsonc?)$`);
+const PROJECT = new RegExp(`\\/(?:${CLAUDE_NAMES}|\\.codex\\/config\\.toml|\\.github\\/copilot\\/settings(?:\\.local)?\\.json|opencode\\.jsonc?)$`);
 const projectSettings = (path: string) => [resolve(path), whole(path)].some((p) => PROJECT.test(diskFold(p)));
 
 // The variables that lead a host to its settings and plugins, or the guard to the owner's config.
-const VARIABLES = 'HOME|XDG_CONFIG_HOME|XDG_STATE_HOME|CEDARLOOM_STATE_DIR|CLAUDE_CONFIG_DIR|CLAUDE_CODE_PLUGIN_CACHE_DIR|CODEX_HOME|OPENCODE_CONFIG|OPENCODE_CONFIG_DIR';
+const VARIABLES = 'HOME|XDG_CONFIG_HOME|XDG_STATE_HOME|CEDARLOOM_STATE_DIR|CLAUDE_CONFIG_DIR|CLAUDE_CODE_PLUGIN_CACHE_DIR|CODEX_HOME|COPILOT_HOME|OPENCODE_CONFIG|OPENCODE_CONFIG_DIR';
 // What a settings text turns off: no new one of these may come in.
 const OFF = [/disableAllHooks"?\s*[:=]\s*true/, /"cedarloom@[^"]*"\s*:\s*false/, /\b(?:hooks|plugins)"?\s*[:=]\s*false/, /cedarloom@[^[]*?enabled"?\s*[:=]\s*false/, new RegExp(`"(?:${VARIABLES})"\\s*:`)];
 // What keeps the plugin on: none of these may go.
@@ -178,6 +180,13 @@ const HOST_OFF: Record<Agent, (args: string[], settingsText: (path: string) => s
   },
   antigravity: () => false,
   opencode: (args) => args.includes('--pure'),
+  // copilot config [--rm] <key> [<value>]: a key alone is a read.
+  copilot: (args) => {
+    const [command, key = '', value] = args.filter((w) => !w.startsWith('-'));
+    if (args.some((w) => w === '--config-dir' || w.startsWith('--config-dir='))) return true;
+    if (command !== 'config' || (value === undefined && !args.includes('--rm'))) return false;
+    return fill(key) || /^enabledPlugins(?:$|\..*cedarloom)/i.test(key) || (/^disableAllHooks$/i.test(key) && !args.includes('--rm') && !/^(?:off|false)$/i.test(value ?? ''));
+  },
 };
 // A variable of VARIABLES the command sets, or takes from the call's environment.
 const OTHER_CONFIG = new RegExp(`(?:^|[\\s;&|("'])(?:(?:${VARIABLES})\\+?=|(?:-u\\s*|--unset[= ]|unset\\s+)(?:${VARIABLES})\\b)`);

@@ -20,7 +20,7 @@ function machine(files: Record<string, string>, extra: NodeJS.ProcessEnv = {}) {
     mkdirSync(dirname(join(home, name)), { recursive: true });
     writeFileSync(join(home, name), text);
   }
-  const env = { HOME: home, XDG_CONFIG_HOME: undefined, XDG_STATE_HOME: undefined, CLAUDE_CONFIG_DIR: undefined, CLAUDE_CODE_PLUGIN_CACHE_DIR: undefined, CODEX_HOME: undefined, CEDARLOOM_WORKER: undefined, ...extra };
+  const env = { HOME: home, XDG_CONFIG_HOME: undefined, XDG_STATE_HOME: undefined, CLAUDE_CONFIG_DIR: undefined, CLAUDE_CODE_PLUGIN_CACHE_DIR: undefined, CODEX_HOME: undefined, COPILOT_HOME: undefined, CEDARLOOM_WORKER: undefined, ...extra };
   const ask = (tool_name: string, tool_input: object) => decideHook(JSON.stringify({ hook_event_name: 'PreToolUse', tool_name, cwd, tool_input }), { env });
   return { home, cwd, ask, shell: (command: string) => ask('Bash', { command }) };
 }
@@ -127,11 +127,14 @@ test('guard: a host\'s command does not turn its CedarLoom plugin or its hooks o
     'codex plugin remove cedarloom@cedarloom', 'codex features disable hooks', 'agy plugin uninstall cedarloom', 'npx @anthropic-ai/claude-code plugin disable cedarloom', '"$CLAUDE" plugin disable cedarloom',
     `claude -p hi --settings '{"disableAllHooks":true}'`, 'claude -p hi --settings=missing.json', 'claude --bare -p hi', 'claude --safe-mode', 'claude -p hi --setting-sources project',
     'codex exec --disable hooks hi', 'codex exec -c features.hooks=false hi', 'codex exec --ignore-user-config hi', 'opencode run --pure hi',
+    'copilot plugin disable cedarloom', 'copilot plugin uninstall cedarloom@cedarloom', 'copilot plugin marketplace remove cedarloom --force', 'npx @github/copilot plugin disable cedarloom', 'copilot --config-dir=/srv/x -p hi', 'copilot --config-dir /srv/x -p hi',
+    'copilot config disableAllHooks on', 'copilot config --repo disableAllHooks true', 'copilot config enabledPlugins.cedarloom@cedarloom false', 'copilot config --rm enabledPlugins', 'copilot config "$KEY" true', 'COPILOT_HOME=/srv/x copilot -p hi',
     'XDG_CONFIG_HOME=/srv/x claude -p hi', 'export HOME=/srv/x; codex exec hi', 'env CLAUDE_CONFIG_DIR=/srv/x claude -p hi', 'env -u XDG_CONFIG_HOME claude -p hi', 'XDG_CONFIG_HOME=/srv/x cedarloom start', 'CEDARLOOM_STATE_DIR=/srv/x claude -p hi', 'env -u CEDARLOOM_STATE_DIR codex exec hi',
   ], [
     'claude plugin disable other@market', 'claude plugin update cedarloom', 'claude plugin list', 'claude plugin validate plugins/cedarloom --strict', 'agy plugin list --json',
     'claude -p --output-format json --strict-mcp-config --tools Read,Grep,Glob --model opus --effort high', `claude -p hi --settings '{"model":"opus"}'`, 'claude -p hi --setting-sources user,project',
     'codex exec --json --sandbox read-only --skip-git-repo-check -m gpt -c model_reasoning_effort="high" -', 'git init --bare origin.git', '"$GIT" init --bare origin.git',
+    'copilot plugin list --json', 'copilot plugin update cedarloom', 'copilot -p hi --allow-all --no-ask-user', 'copilot config disableAllHooks', 'copilot config --rm disableAllHooks', 'copilot config theme dark', 'copilot config enabledPlugins.other@market false',
     'HOME=/srv/x npm test', 'XDG_CONFIG_HOME=/srv/x cedarloom config show', 'echo claude plugin disable cedarloom',
   ], SWITCH);
 });
@@ -154,4 +157,16 @@ test('guard: the installed plugin is not written, a checkout of it is', async ()
     `node ~/${cache}/skills/workflow/scripts/text.mjs pr`, `cp ~/${cache}/hooks/guard/guard.mts guard.mts`, 'rm -rf ~/.claude/plugins/cache/other', 'echo > plugins/cedarloom/hooks/guard/guard.mts',
     'cp guard.mts ~/.gemini/config/plugins/cedarloom/hooks/guard/', 'rm plugins/cedarloom/hooks/guard/guard.mts', 'rm ~/.gemini/config/plugins/other',
   ], SWITCH);
+});
+
+test('guard: the settings and the installed plugin of Copilot CLI are not written', async () => {
+  const plugin = '.copilot/installed-plugins/cedarloom/cedarloom/hooks/guard/guard.mts';
+  const { home, ask, shell } = machine({ [plugin]: '', '.copilot/config.json': '{}', '.copilot/settings.json': ENABLED, '.copilot/installed-plugins/other/other/a': '' });
+  const off = '{ "disableAllHooks": true }';
+  // A file tool that gives the path alone, as Copilot's adapter does, shows no change the guard could judge.
+  await answers((input: object) => ask('Edit', input), [
+    { file_path: join(home, plugin) }, { file_path: join(home, '.copilot/config.json') }, { file_path: join(home, '.copilot/settings.json') }, { file_path: '.github/copilot/settings.json' }, { file_path: '.github/copilot/settings.local.json' },
+  ], [{ file_path: join(home, '.copilot/mcp-config.json') }, { file_path: '.github/copilot/notes.md' }, { file_path: join(home, '.copilot/installed-plugins/other/other/a') }], SWITCH);
+  await answers((input: object) => ask('Write', input), [{ file_path: '.github/copilot/settings.json', content: off }], [{ file_path: '.github/copilot/settings.json', content: '{ "model": "x" }' }], SWITCH);
+  await answers(shell, ['rm -rf ~/.copilot/installed-plugins', 'cp x.json ~/.copilot/settings.json', 'echo x > .github/copilot/settings.local.json', 'mv ~/.copilot ~/old'], ['cat ~/.copilot/settings.json', 'rm -rf ~/.copilot/installed-plugins/other'], SWITCH);
 });
