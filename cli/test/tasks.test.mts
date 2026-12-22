@@ -25,8 +25,8 @@ test('cli: tasks prints the watcher\'s task records, and a refused --since exits
   assert.deepEqual(JSON.parse(cli('tasks', '--json', '--repo', 'o/other').stdout), []);
   const spent = cli('tasks', '--breakdown', '--json', '--repo', 'o/r');
   assert.equal(spent.status, 0, spent.stderr);
-  // The task has no job yet, so its tokens are not known.
-  assert.deepEqual([JSON.parse(spent.stdout).tasks, JSON.parse(spent.stdout).unread], [0, 1]);
+  // No worker had the task yet.
+  assert.deepEqual([JSON.parse(spent.stdout).tasks, JSON.parse(spent.stdout).unread], [0, 0]);
   const refused = cli('tasks', '--since', '3w');
   assert.equal(refused.status, 1);
   assert.match(refused.stderr, /^tasks: --since takes .* not 3w$/m);
