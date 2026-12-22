@@ -1,4 +1,4 @@
-import { failureReason } from '@cedarloom/core';
+import { endedInQueue, failureReason } from '@cedarloom/core';
 import { GITHUB } from './github-page.ts';
 import type { components } from './openapi.d.ts';
 import { hoursToMerge, type Phase, phaseTokens, scoreCosts, type Task, tokensOf } from './task-measures.ts';
@@ -31,7 +31,7 @@ export interface ScorePart {
 
 const outcomePart = (task: Task): ScorePart => {
   let status: ScorePartStatus = 'deducted';
-  if (task.outcome === null) status = 'unknown';
+  if (task.outcome === null || endedInQueue(task)) status = 'unknown';
   else if (task.outcome === 'merged') status = 'ok';
   return {
     part: 'outcome',

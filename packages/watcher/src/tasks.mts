@@ -166,11 +166,10 @@ export function fixesAfter(merged: (Closed & { mergeCommit: string })[], commits
 
 type Step = Exclude<Event, { event: 'ended' }> | (Extract<Event, { event: 'ended' }> & { kind: Kind });
 // The events of each task, in the order of sorted (by time): the events of a pull request join those of the issue that an event names
-// beside it, and the runs of one job (first) the task any of them names; a job with neither is a task of its own. The pull request of a
-// dequeued event joins none: the watcher did not build it.
+// beside it, and the runs of one job (first) the task any of them names; a job with neither is a task of its own.
 export function grouped<E extends Event>(sorted: E[]): E[][] {
   const issueOf = new Map<string, number>();
-  for (const e of sorted) if (e.issue !== null && e.pr !== null && e.event !== 'dequeued') issueOf.set(`${e.repo.toLowerCase()}#${e.pr}`, e.issue);
+  for (const e of sorted) if (e.issue !== null && e.pr !== null) issueOf.set(`${e.repo.toLowerCase()}#${e.pr}`, e.issue);
   const run = (e: Event) => (e.event === 'ended' ? `${e.repo.toLowerCase()} ${e.first ?? e.job}` : '');
   const named = new Map<string, Event>();
   for (const e of sorted) if (run(e) && (e.issue !== null || e.pr !== null) && !named.has(run(e))) named.set(run(e), e);
@@ -217,7 +216,7 @@ export function fold(events: Event[]): Task[] {
     return {
       repo: last.repo,
       issue: es.find((e) => e.issue !== null)?.issue ?? null,
-      pr: es.findLast((e) => e.pr !== null)?.pr ?? null,
+      pr: es.findLast((e) => e.pr !== null)?.pr ?? left?.closedBy ?? null,
       outcome,
       start: first([...es.map((e) => e.at), ...jobs.map((j) => j.start), closed?.pushed])!,
       end: outcome === null ? null : left ? left.at : closed && !retried ? closed.at : after.map((j) => j.end).sort().at(-1) ?? null,

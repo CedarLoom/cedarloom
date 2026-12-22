@@ -1,3 +1,4 @@
+import { endedInQueue } from '@cedarloom/core';
 import type { Task } from './task-measures.ts';
 
 const DAY_MS = 86_400_000;
@@ -22,15 +23,21 @@ const sum = (counts: readonly number[]): number => counts.reduce((total, n) => t
 
 /** The tasks that ended within the 14 days before `now`, in milliseconds: those the trends count. */
 export const endedWithin = (tasks: readonly Task[], now: number): Task[] =>
-  tasks.filter(({ outcome, end }) => outcome !== null && end !== null && now - Date.parse(end) < 2 * WEEK * DAY_MS);
+  tasks.filter(
+    (task) =>
+      task.outcome !== null &&
+      task.end !== null &&
+      !endedInQueue(task) &&
+      now - Date.parse(task.end) < 2 * WEEK * DAY_MS,
+  );
 
 /** The trends of the tasks that ended within 14 days before `now`, in milliseconds. */
 export const trendsOf = (tasks: readonly Task[], now: number): Trends => {
   // The clock reads up to a minute late, so a task that ended after its reading counts in the last day.
-  const ended = tasks.flatMap(({ outcome, end }) =>
-    outcome === null || end === null
+  const ended = tasks.flatMap((task) =>
+    task.outcome === null || task.end === null || endedInQueue(task)
       ? []
-      : [{ outcome, back: Math.max(0, Math.floor((now - Date.parse(end)) / DAY_MS)) }],
+      : [{ outcome: task.outcome, back: Math.max(0, Math.floor((now - Date.parse(task.end)) / DAY_MS)) }],
   );
   // An outcome's counts in the 7 days that end `skip` days before now.
   const week = (outcome: string, skip = 0): Days =>

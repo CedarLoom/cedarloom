@@ -31,9 +31,10 @@ const task: Task = {
   counts: QUIET_COUNTS,
 };
 
-// A task of `outcome` that ended `hours` before NOW.
+// A task of `outcome` whose pull request ended `hours` before NOW.
 const ended = (outcome: string, hours: number): Task => ({
   ...task,
+  phases: { ...task.phases, push: { start: task.start, end: task.start } },
   outcome,
   end: new Date(NOW - hours * HOUR).toISOString(),
 });
@@ -41,6 +42,8 @@ const ended = (outcome: string, hours: number): Task => ({
 describe('home tiles', () => {
   it('count the merges of the last 24 hours and the failures of 7 days against the 7 before, per day and outcome', () => {
     const tasks = [
+      // Closed while it waited in the queue: it counts nowhere.
+      { ...ended('closed', 1), phases: task.phases },
       ended('merged', 2),
       ended('merged', 23),
       // Ended after the clock's last reading, which runs up to a minute late.

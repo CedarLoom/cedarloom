@@ -17,7 +17,7 @@ initRepo(clone)('remote', 'add', 'origin', 'https://github.com/o/a.git');
 
 // The issues of o/a as gh gives them: #1 closed by the merged #91, #2 closed as not planned, #3 open without cl:ready-for-agent, #4 open and
 // ready, in the listing, #5 open and ready, past the listing's end, #6 unreadable, #7 closed by a pull request of another repository, whose
-// number #97 is another change here; each from 100 on closed by hand.
+// number #97 is another change here, #8 by one whose number no pull request has here, #9 open without a label; each from 100 on closed by hand.
 const bin = join(root, 'bin');
 mkdirSync(bin);
 const head = '{"target":{"oid":"' + 'd'.repeat(40) + '","statusCheckRollup":{"state":"SUCCESS"},"history":{"nodes":[{"oid":"' + 'd'.repeat(40) + '","author":{"email":"me@example.com"}}]}}}';
@@ -37,9 +37,10 @@ case "$*" in
   *includeClosedPrs*n=[45]) ${issue('OPEN', ['cl:ready-for-agent'])} ;;
   *includeClosedPrs*n=6) echo 'HTTP 502' >&2; exit 1 ;;
   *includeClosedPrs*n=7) ${issue('CLOSED', [], [[97, 'b7']])} ;;
+  *includeClosedPrs*n=8) ${issue('CLOSED', [], [[500, 'd8']])} ;;
+  *includeClosedPrs*n=9) ${issue('OPEN')} ;;
   *includeClosedPrs*n=1??) ${issue('CLOSED')} ;;
-  "pr view 91 "*) echo '{"number":91,"state":"MERGED","headRefOid":"a1","author":null,"labels":[],"closedAt":null,"mergedAt":null,"mergeCommit":null}' ;;
-  "pr view 97 "*) echo '{"number":97,"state":"MERGED","headRefOid":"c9","author":null,"labels":[],"closedAt":null,"mergedAt":null,"mergeCommit":null}' ;;
+  "pr list "*"--head x "*) echo '[{"number":91,"headRefOid":"a1","headRefName":"x","labels":[],"closedAt":null},{"number":97,"headRefOid":"c9","headRefName":"x","labels":[],"closedAt":null}]' ;;
   *issues/3/events*) ${event({ event: 'unlabeled', label: 'cl:ready-for-agent', at: '2026-12-01T11:00:00Z' })} ;;
   *issues/*/events*) ${event({ event: 'closed', at: '2026-12-01T10:00:00Z' })} ;;
   *) echo '[]' ;;
@@ -58,10 +59,10 @@ const queued = (n) => ({ event: 'queued', at: '2026-12-01T08:00:00.000Z', repo: 
 const write = (events) => writeFileSync(file, events.map((e) => JSON.stringify(e)).join('\n'));
 const events = () => readFileSync(file, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
 const quiet = (run) => { const { log } = console; console.log = () => {}; try { run(); } finally { console.log = log; } };
-const left = () => events().filter((e) => e.event === 'dequeued').map((e) => [e.issue, e.state, e.pr, e.at]).sort((a, b) => a[0] - b[0]);
+const left = () => events().filter((e) => e.event === 'dequeued').map((e) => [e.issue, e.state, e.closedBy, e.at]).sort((a, b) => a[0] - b[0]);
 
 test('queued tasks: a held issue that closed or lost its ready label leaves the queue, one still ready or unread stays, and one made ready again is queued again', () => {
-  write([1, 2, 3, 4, 5, 6, 7].map(queued));
+  write([1, 2, 3, 4, 5, 6, 7, 8].map(queued));
   const kept = memory();
   kept.seen.set('o/a#3', 'held: x');
   quiet(() => cycle(kept));
@@ -70,6 +71,7 @@ test('queued tasks: a held issue that closed or lost its ready label leaves the 
     [2, 'closed', null, '2026-12-01T10:00:00.000Z'],
     [3, 'stopped', null, '2026-12-01T11:00:00.000Z'],
     [7, 'closed', null, '2026-12-01T10:00:00.000Z'],
+    [8, 'closed', null, '2026-12-01T10:00:00.000Z'],
   ]);
   // The start order holds #3 again in the same watcher run.
   const start = { repo: 'o/a', work: 'ready', at: 'o/a#3', number: 3, title: 't', tier: 2, age: '2026-11-01T00:00:00Z', run: (hold) => hold('held: x') };
@@ -81,4 +83,10 @@ test('queued tasks: one read of a repository reads at most 20 issues, and the ne
   write(Array.from({ length: 45 }, (_, i) => queued(100 + i)));
   const counts = [1, 2, 3].map(() => { quiet(() => pollDequeued('o/a', { jobs: [], seen: new Map(), starts: [] })); return left().length; });
   assert.deepEqual(counts, [20, 40, 45]);
+});
+
+test("queued tasks: an unlabelled issue the owner's queue holds, as an entry or its blocker, stays until the queue is empty", () => {
+  write([queued(9)]);
+  const round = (queue) => { writeFileSync(join(dir, 'queue.json'), JSON.stringify(queue)); quiet(() => pollDequeued('o/a', { jobs: [], seen: new Map(), starts: [] })); return left().map(([n, state]) => [n, state]); };
+  assert.deepEqual([round(['o/a#9']), round(['o/a#10']), round([])], [[], [], [[9, 'stopped']]]);
 });

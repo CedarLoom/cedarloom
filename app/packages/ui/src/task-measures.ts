@@ -1,3 +1,4 @@
+import { endedInQueue } from '@cedarloom/core';
 import type { components } from './openapi.d.ts';
 
 /** A task record of `cedarloom tasks --json`. */
@@ -184,7 +185,7 @@ export const phaseTime = (task: Task, phase: Phase, now: number): number =>
 /** Each phase's median time over the repository's finished tasks that spent time in it, in milliseconds. */
 export const typicalTimes = (tasks: readonly Task[], repo: string): Partial<Record<Phase, number>> => {
   // A finished task's time ends at its end, so no `now` counts.
-  const finished = tasks.filter((task) => task.repo === repo && task.end !== null);
+  const finished = tasks.filter((task) => task.repo === repo && task.end !== null && !endedInQueue(task));
   const typical: Partial<Record<Phase, number>> = {};
   for (const phase of PHASES) {
     const time = median(finished.map((task) => phaseTime(task, phase, 0)).filter((ms) => ms > 0));

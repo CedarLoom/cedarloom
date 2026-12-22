@@ -315,7 +315,7 @@ test('tasks: score leaves out waits: a task that queued a day and whose worker w
 test('tasks: a held issue that left the queue ends without a score, and one held again waits from then on', () => {
   const at = (event, n, hhmm, more = {}) => ({ event, at: t(hhmm), repo: 'o/r', issue: n, pr: null, ...more });
   const tasks = fold([
-    at('queued', 1, '08:00'), at('queued', 1, '09:00'), at('dequeued', 1, '10:00', { state: 'closed', pr: 70 }),
+    at('queued', 1, '08:00'), at('queued', 1, '09:00'), at('dequeued', 1, '10:00', { state: 'closed', closedBy: 70 }),
     at('queued', 2, '08:00'), at('dequeued', 2, '09:00', { state: 'stopped' }),
     at('queued', 3, '08:00'), at('dequeued', 3, '09:00', { state: 'stopped' }), at('queued', 3, '12:00'),
     // The watcher's own follow-up on #70, which it did not build, stays a task of its own.

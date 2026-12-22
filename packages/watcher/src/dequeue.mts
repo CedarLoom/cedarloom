@@ -4,7 +4,6 @@ import type { ClosingPullRequest } from '@cedarloom/contracts/tracker';
 import { sameRepo } from '@cedarloom/shared/repository';
 import type { Event, Task } from '@cedarloom/shared/task-record';
 import { HOUR, homeOf, key, labelsOf, message, note, type Poll, QUEUE, readJson, record, repositoryOf, sameLabel, TASKS, trackerOf } from './common.mts';
-import { entryOf } from './queue.mts';
 import { takenIn } from './select/issue-reads.mts';
 import { fold, read as readTasks } from './tasks.mts';
 
@@ -23,19 +22,23 @@ const waits = (t: Task): t is Waiting => t.issue !== null && t.phases.queued !==
 function closer(repo: string, closedBy: ClosingPullRequest[]): number | null {
   const merged = closedBy.findLast((pr) => pr.state === 'MERGED');
   if (!merged) return null;
-  return !merged.headRefOid || repositoryOf(repo).pullRequest(repo, merged.number).headRefOid === merged.headRefOid ? merged.number : null;
+  const own = repositoryOf(repo).pullRequests(repo, { state: 'merged', head: merged.headRefName, limit: 100 });
+  return own.some((pr) => pr.number === merged.number && (!merged.headRefOid || pr.headRefOid === merged.headRefOid)) ? merged.number : null;
 }
 
-// The dequeued event of a waiting task by its issue now; null while it is open and ready or in the owner's queue (inQueue), or stopped before and
-// still open. It ends when the tracker says the issue closed or lost its ready label, else now, never before its last hold (held).
-function endOf(repo: string, t: Waiting, held: string, inQueue: boolean): Event | null {
+// The dequeued event of a waiting task by its issue now; null while it is open and ready, or stopped before and still open. It ends when
+// the tracker says the issue closed or lost its ready label since its last hold (held), else now. queue: the owner's queue (queue.json),
+// which holds its entries and their open blockers without the label.
+// shortcut: which issues block an entry is not read, so an issue taken out of the queue without ever having the label waits until the
+// queue is empty; read the blockers once that misleads.
+function endOf(repo: string, t: Waiting, held: string, queue: string[]): Event | null {
   const { ready } = labelsOf(repo);
   const issue = trackerOf(repo).closing(repo, t.issue);
   const closed = issue?.state === 'CLOSED';
-  if (!closed && (t.outcome === 'stopped' || (issue && (inQueue || issue.labels.some((l) => sameLabel(l, ready)))))) return null;
-  const last = issue && trackerOf(repo).events(repo, t.issue, false).findLast((e) => (closed ? e.event === 'closed' : e.event === 'unlabeled' && e.label !== null && sameLabel(e.label, ready)));
-  const at = last ? new Date(last.at).toISOString() : new Date().toISOString();
-  return { event: 'dequeued', at: at > held ? at : held, repo: t.repo, issue: t.issue, pr: closed ? closer(repo, issue.closedBy) : null, state: closed ? 'closed' : 'stopped' };
+  if (!closed && (t.outcome === 'stopped' || issue?.labels.some((l) => sameLabel(l, ready)) || queue.some((e) => e.toLowerCase() === key(repo, t.issue)))) return null;
+  const last = issue && trackerOf(repo).events(repo, t.issue, false).findLast((e) => e.at !== '' && new Date(e.at).toISOString() >= held && (closed ? e.event === 'closed' : e.event === 'unlabeled' && e.label !== null && sameLabel(e.label, ready)));
+  if (issue && !closed && !last && queue.length) return null;
+  return { event: 'dequeued', at: new Date(last?.at ?? Date.now()).toISOString(), repo: t.repo, issue: t.issue, pr: null, state: closed ? 'closed' : 'stopped', closedBy: closed ? closer(repo, issue.closedBy) : null };
 }
 
 // Ends the records of repo's held issues that are closed or no longer ready, at most READS issues per call, the longest unread first. An
@@ -44,7 +47,7 @@ export function pollDequeued(repo: string, poll: Poll) {
   const events = readTasks(TASKS).filter((e) => sameRepo(e.repo, repo));
   const tasks = fold(events).filter(waits);
   if (!tasks.length) return;
-  const queue = readJson<string[]>(QUEUE, []).flatMap((e) => { const q = entryOf(e); return q && sameRepo(q.tracker, repo) ? [q.n] : []; });
+  const queue = readJson<string[]>(QUEUE, []);
   const ready = tasks.some((t) => t.outcome === null) ? trackerOf(repo).list(repo, { state: 'open', label: labelsOf(repo).ready, limit: 100 }).map((i) => i.number) : [];
   const skip = new Set([...ready, ...takenIn(repo), ...poll.jobs.flatMap((j) => (j.issue !== undefined && sameRepo(homeOf(j), repo) ? [j.issue] : []))]);
   const readAt = (t: Waiting) => lastRead.get(key(repo, t.issue)) ?? 0;
@@ -54,7 +57,7 @@ export function pollDequeued(repo: string, poll: Poll) {
     lastRead.set(key(repo, t.issue), Date.now());
     try {
       const held = events.filter((e) => e.issue === t.issue && (e.event === 'queued' || e.event === 'dequeued')).map((e) => e.at).sort().at(-1)!;
-      const end = endOf(repo, t, held, queue.includes(t.issue));
+      const end = endOf(repo, t, held, queue);
       if (!end) continue;
       record(end, at);
       // Its next hold is a first one again (starts.mts startAll).

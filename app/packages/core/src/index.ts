@@ -243,6 +243,7 @@ export { flowWaits } from './flow-waits.ts';
 export { restartedAt, type Uptime, uptimeOf } from './watcher-runs.ts';
 export { shellLine } from './shell-line.ts';
 export { failureReason } from './task-reason.ts';
+export { endedInQueue } from '@cedarloom/shared/task-record';
 export {
   ConfigFiles,
   featureEffects,
