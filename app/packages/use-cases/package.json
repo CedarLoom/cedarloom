@@ -13,6 +13,7 @@
     "contract": "node scripts/contract.ts"
   },
   "dependencies": {
+    "@cedarloom/config": "workspace:*",
     "@cedarloom/core": "workspace:*",
     "zod": "catalog:"
   },

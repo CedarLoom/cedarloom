@@ -33,17 +33,29 @@ export function plainFile(file: string): string | null {
 // The largest file read; the SessionStart hook reads the repository's file in every session.
 const MAX_FILE = 1_000_000;
 
-// A regular file's text. The open waits on no FIFO, so a FIFO or a link to a device is refused, not read; the read stops past
-// MAX_FILE, as a procfs file reads as a regular file of size 0.
-export function readFile(path: string): string {
-  const fd = openSync(path, constants.O_RDONLY | (constants.O_NONBLOCK ?? 0));
+// Why readFile refuses a file: a link it may not follow, no regular file, or more than MAX_FILE bytes.
+export class FileRefused extends Refused {
+  reason: 'link' | 'kind' | 'size';
+  constructor(path: string, reason: FileRefused['reason']) {
+    super(`${path}: ${reason === 'link' ? 'is a link' : `is no regular file of at most ${MAX_FILE} bytes`}`);
+    this.reason = reason;
+  }
+}
+
+// A regular file's text; link false refuses a link. The open waits on no FIFO, so a FIFO or a link to a device is refused, not read;
+// the read stops past MAX_FILE, as a procfs file reads as a regular file of size 0.
+export function readFile(path: string, { link = true }: { link?: boolean } = {}): string {
+  let fd: number;
+  try { fd = openSync(path, constants.O_RDONLY | (constants.O_NONBLOCK ?? 0) | (link ? 0 : (constants.O_NOFOLLOW ?? 0))); } catch (e) {
+    if (!link && codeOf(e) === 'ELOOP') throw new FileRefused(path, 'link');
+    throw e;
+  }
   try {
-    const refused = new Refused(`${path}: is no regular file of at most ${MAX_FILE} bytes`);
-    if (!fstatSync(fd).isFile()) throw refused;
+    if (!fstatSync(fd).isFile()) throw new FileRefused(path, 'kind');
     const buffer = Buffer.alloc(MAX_FILE + 1);
     let size = 0;
     for (let read = 1; read > 0 && size < buffer.length; size += read) read = readSync(fd, buffer, size, buffer.length - size, null);
-    if (size > MAX_FILE) throw refused;
+    if (size > MAX_FILE) throw new FileRefused(path, 'size');
     return buffer.toString('utf8', 0, size);
   } finally {
     closeSync(fd);

@@ -275,6 +275,15 @@ importers:
 
   app/packages/core:
     dependencies:
+      '@cedarloom/config':
+        specifier: workspace:*
+        version: link:../../../packages/config
+      '@cedarloom/hosts':
+        specifier: workspace:*
+        version: link:../../../packages/hosts
+      '@cedarloom/shared':
+        specifier: workspace:*
+        version: link:../../../packages/shared
       zod:
         specifier: 'catalog:'
         version: 4.6.7
@@ -364,6 +373,9 @@ importers:
 
   app/packages/use-cases:
     dependencies:
+      '@cedarloom/config':
+        specifier: workspace:*
+        version: link:../../../packages/config
       '@cedarloom/core':
         specifier: workspace:*
         version: link:../core
