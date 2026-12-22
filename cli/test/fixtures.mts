@@ -1,10 +1,10 @@
 // The CLI tests' fixtures: a home with this repository's plugin installed, a faked repository and issue provider, and a faked latest release.
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { stagedSkills } from '../../packages/shared/test/bundled.mts';
+import { copyPlugin, stagedSkills } from '../../packages/shared/test/bundled.mts';
 
 const CLI = fileURLToPath(new URL('../src/cedarloom.mts', import.meta.url));
 const PLUGINS = fileURLToPath(new URL('../../plugins/', import.meta.url));
@@ -25,6 +25,17 @@ export function setup(user) {
   delete env.CLAUDE_CODE_PLUGIN_CACHE_DIR;
   const run = (extra) => (...args) => spawnSync(process.execPath, [CLI, ...args], { env: { ...env, ...extra }, encoding: 'utf8', maxBuffer: 2 ** 30 });
   return { home, file, env, cli: Object.assign(run({}), { env: run }) };
+}
+
+// A copy of this repository's plugin as version in Codex's cache, since Codex loads no linked version folder, with its packages where a
+// checkout has them; returns its folder.
+export function codexPlugin(codex, version) {
+  const cache = join(codex, 'plugins', 'cache', 'cedarloom'), folder = join(cache, 'cedarloom', version);
+  mkdirSync(join(cache, 'cedarloom'), { recursive: true });
+  const copy = copyPlugin(cache);
+  renameSync(copy, folder);
+  symlinkSync(folder, copy);
+  return folder;
 }
 
 // Points setup's install at a plugin folder whose packages/providers/src/call.mts answers each repository and issue provider call by

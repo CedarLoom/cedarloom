@@ -11,7 +11,7 @@ import { inProgress } from '../src/cedarloom.mts';
 import { mergeRun, WATCHER_CODE } from '../src/todo.mts';
 import { ownerOnly } from '@cedarloom/watcher/merge-checks';
 import { OWNER_ONLY, OWNER_ONLY_NAMES } from '@cedarloom/config/policy';
-import { fakeHost, released, setup } from './fixtures.mts';
+import { codexPlugin, fakeHost, released, setup } from './fixtures.mts';
 import { stopAfter } from '../../packages/shared/test/leftovers.mts';
 import { copyPlugin } from '../../packages/shared/test/bundled.mts';
 
@@ -698,10 +698,7 @@ test('cli: config compare finds a Codex install from a branch checkout with untr
   mkdirSync(bin);
   const codex = join(home, 'codex');
   // Codex's cache holds this repository's plugin, whose hooks/codex.json has more hooks than the one trusted below.
-  mkdirSync(join(codex, 'plugins', 'cache', 'cedarloom', 'cedarloom'), { recursive: true });
-  // A copy, as Codex installs it: Codex loads no linked version folder.
-  const plugin = join(codex, 'plugins', 'cache', 'cedarloom', 'cedarloom', '9.9.0');
-  cpSync(join(PLUGINS, 'cedarloom'), plugin, { recursive: true });
+  codexPlugin(codex, '9.9.0');
   writeFileSync(join(codex, 'config.toml'), [
     '[marketplaces.cedarloom]', 'source_type = "local"', 'source = "/src/cedarloom"', '',
     '[plugins."cedarloom@cedarloom"]', 'enabled = true', '',
@@ -1605,7 +1602,7 @@ console.log(JSON.stringify(cmd === 'status' ? { job: id, status: 'running', bran
   assert.equal(updated.status, 0, updated.stderr);
   assert.match(updated.stdout, /o\/r#1\trunning\tw1/);
   assert.equal(pids.size, 2, 'the watcher runs again as a new process');
-  assert.ok(argsOf(pid()).includes(folder), 'the new supervisor runs from the new version\'s folder');
+  assert.ok(argsOf(pid()).includes(join(home, 'new-version')), 'the new supervisor runs from the new version\'s folder');
   // The new watcher's first poll read the worker: wait for its end.
   const polled = () => JSON.parse(readFileSync(join(state, 'watcher.json'), 'utf8')).polled;
   for (const end = Date.now() + 60_000; Date.now() < end && !polled();) Atomics.wait(pause, 0, 0, 200);
@@ -1849,7 +1846,7 @@ if [ "$2" = list ]; then echo '${JSON.stringify([{ name: 'cedarloom', path: join
   assert.match(missing.stderr, /Codex.*codex plugin add cedarloom@cedarloom/);
   // The newest version folder of Codex's cache; the older one holds no plugin.
   mkdirSync(join(codex, 'plugins', 'cache', 'cedarloom', 'cedarloom', '9.10.0'), { recursive: true });
-  symlinkSync(join(PLUGINS, 'cedarloom'), join(codex, 'plugins', 'cache', 'cedarloom', 'cedarloom', '9.11.0'));
+  codexPlugin(codex, '9.11.0');
   // A plugin at another version than the command's: a command that runs its scripts refuses, the new agent's loader for a change of
   // pluginAgent too, which names the command's install at the newer plugin's version, and update repairs it.
   rmSync(file);

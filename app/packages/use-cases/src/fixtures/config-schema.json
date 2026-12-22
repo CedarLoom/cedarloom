@@ -6038,7 +6038,7 @@
                       "description": "The pull request step's points."
                     }
                   },
-                  "description": "Steps at the flow's hook points (core/flow.mts POINTS); followUp.conflict is the project config's alone."
+                  "description": "Steps at the flow's hook points (packages/config/src/flow.mts POINTS); followUp.conflict is the project config's alone."
                 }
               },
               "description": "The review gates per risk class, the follow-up cap and the hook points' steps; a project config may only tighten the gates and add steps."
@@ -8922,7 +8922,7 @@
                       "description": "The pull request step's points."
                     }
                   },
-                  "description": "Steps at the flow's hook points (core/flow.mts POINTS); followUp.conflict is the project config's alone."
+                  "description": "Steps at the flow's hook points (packages/config/src/flow.mts POINTS); followUp.conflict is the project config's alone."
                 }
               },
               "description": "The review gates per risk class, the follow-up cap and the hook points' steps; a project config may only tighten the gates and add steps."
@@ -11939,7 +11939,7 @@
               "description": "The pull request step's points."
             }
           },
-          "description": "Steps at the flow's hook points (core/flow.mts POINTS); followUp.conflict is the project config's alone."
+          "description": "Steps at the flow's hook points (packages/config/src/flow.mts POINTS); followUp.conflict is the project config's alone."
         }
       },
       "description": "The review gates per risk class, the follow-up cap and the hook points' steps; a project config may only tighten the gates and add steps.",
