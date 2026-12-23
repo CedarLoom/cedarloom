@@ -7,9 +7,10 @@ import { parses, setup } from './fixtures.mts';
 test('tasks: its arguments, and the wrong ones refused', async () => {
   await parses([
     [['tasks'], { name: 'tasks', breakdown: false, args: [] }],
-    [['tasks', '--since', '7d', '--json'], { name: 'tasks', breakdown: false, args: ['--since', '7d', '--json'] }],
-    [['tasks', '--breakdown', '--repo', 'o/r', '--repo', 'o/s', '--risk', 'critical'], { name: 'tasks', breakdown: true, args: ['--repo', 'o/r', '--repo', 'o/s', '--risk', 'critical'] }],
-    [['tasks', '--created-by', 'outside', '--built-by', 'cedarloom', '--search', 'export'], { name: 'tasks', breakdown: false, args: ['--created-by', 'outside', '--built-by', 'cedarloom', '--search', 'export'] }],
+    [['tasks', '--since', '7d', '--json'], { name: 'tasks', breakdown: false, args: ['--since=7d', '--json'] }],
+    [['tasks', '--breakdown', '--repo', 'o/r', '--repo', 'o/s', '--risk', 'critical'], { name: 'tasks', breakdown: true, args: ['--repo=o/r', '--repo=o/s', '--risk=critical'] }],
+    [['tasks', '--created-by', 'outside', '--built-by', 'cedarloom', '--search', 'export'], { name: 'tasks', breakdown: false, args: ['--created-by=outside', '--built-by=cedarloom', '--search=export'] }],
+    [['tasks', '--search', '-retry'], { name: 'tasks', breakdown: false, args: ['--search=-retry'] }],
   ], [
     ['tasks', '--since'], ['tasks', '--yaml'], ['tasks', '--since=7d'], ['tasks', '--breakdown', '--breakdown'], ['tasks', '--repo']
   ]);

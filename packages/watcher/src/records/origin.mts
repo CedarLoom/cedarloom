@@ -89,18 +89,19 @@ function readsOf(missing: Missing[]): { of: Missing[]; read: () => Map<number, O
   });
 }
 
-// Fills origins.json for the tasks of tasks.jsonl it lacks, and drops those no task has any more. A pull request this poll listed needs
-// no read. A failed read leaves its records as they are, noted, to be read again after an hour.
-export function fillOrigins(poll: Poll, now = Date.now()) {
+// Fills origins.json for the tasks of tasks.jsonl it lacks whose repository is one of repos, those this poll watched, and drops those no
+// task has any more. A pull request this poll listed needs no read. A failed read leaves its records as they are, noted, to be read again after an hour.
+export function fillOrigins(repos: string[], poll: Poll, now = Date.now()) {
+  const watched = new Set(repos.map((repo) => repo.toLowerCase()));
   const stat = statSync(TASKS, { throwIfNoEntry: false });
-  const file = `${stat?.mtimeMs} ${stat?.size}`;
+  const file = `${stat?.mtimeMs} ${stat?.size} ${[...watched].sort().join(' ')}`;
   if (!stat || (file === settled.file && now < settled.due)) return;
   if (now >= accessUntil) { access.clear(); accessUntil = now + HOUR; }
   const tasks = new Map(fold(read(TASKS)).toSorted((a, b) => b.start.localeCompare(a.start)).flatMap((t) => { const key = originKey(t); return key === null ? [] : [[key, t] as const]; }));
   const before = readOrigins();
   const origins = Object.fromEntries(Object.entries(before).filter(([key]) => tasks.has(key)));
   let changed = Object.keys(origins).length < Object.keys(before).length;
-  const missing = [...tasks].filter(([key]) => !Object.hasOwn(origins, key)).map(([key, t]) => missingOf(t, key));
+  const missing = [...tasks].filter(([key, t]) => !Object.hasOwn(origins, key) && watched.has(t.repo.toLowerCase())).map(([key, t]) => missingOf(t, key));
   lookups = 0;
   const unread = (ms: Missing[], e: unknown) => {
     if (e instanceof Enough) return;

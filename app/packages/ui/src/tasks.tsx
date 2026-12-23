@@ -123,10 +123,9 @@ const Dashboard = ({ tasks, templates }: { tasks: Task[]; templates: ReactNode }
     history.flush();
     void navigate({ to: '/tasks/$taskId', params: { taskId }, search: true });
   };
-  const listed = filtered(tasks, picks, period, now);
-  const ordered = sorted(listed, order);
+  const listed = sorted(filtered(tasks, picks, period, now), order);
   // The task left for the list shows, so its button takes the focus back.
-  const leftAt = ordered.findIndex((task) => taskKey(task) === left);
+  const leftAt = listed.findIndex((task) => taskKey(task) === left);
   return (
     <Stack>
       {/* Another visit of the page starts from its address, not from what was typed. */}
@@ -134,6 +133,7 @@ const Dashboard = ({ tasks, templates }: { tasks: Task[]; templates: ReactNode }
         key={visit}
         tasks={tasks}
         shown={listed.length}
+        now={now}
         search={search}
         show={(change) => {
           // A filter that hides and shows the task again must not take the focus from the select.
@@ -148,7 +148,7 @@ const Dashboard = ({ tasks, templates }: { tasks: Task[]; templates: ReactNode }
       <TaskTiles tasks={listed} />
       <Trends weeks={weekly(listed, tasks)} />
       {templates}
-      <ShowAll items={ordered} count={Math.max(FIRST, leftAt + 1)}>
+      <ShowAll items={listed} count={Math.max(FIRST, leftAt + 1)}>
         {(first) => (
           <Listing
             columns={['task', 'created_by', 'outcome', 'reason', 'score', 'to_merge', 'rounds', 'tokens', 'started']}

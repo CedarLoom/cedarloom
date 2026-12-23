@@ -46,7 +46,7 @@ const fill = (now: number, prs: object[] = []) => {
   writeFileSync(calls, '');
   const log = console.log;
   console.log = () => {};
-  try { fillOrigins({ seen: new Map(), configs: new Map(), pulls: new Map([['o/r', { repo: 'o/r', prs }]]) } as never, now); } finally { console.log = log; }
+  try { fillOrigins(['o/r', 'O/old'], { seen: new Map(), configs: new Map(), pulls: new Map([['o/r', { repo: 'o/r', prs }]]) } as never, now); } finally { console.log = log; }
   return readFileSync(calls, 'utf8').split('\n').filter(Boolean);
 };
 const shown = () => tasksNow().map((t) => [t.issue ?? t.pr, t.title, t.author, t.authorGroup, t.risk, t.priority]);
@@ -100,6 +100,9 @@ test('origin: the title, author, author group, risk and priority of each task, o
   writeFileSync(hub, JSON.stringify({ access: {}, items: { 12: item('Elsewhere', 'OWNER', user('ow\u001b\u202Ener')) } }));
   fill(now + 7 * HOUR);
   assert.deepEqual(shown(), [[12, 'Elsewhere', 'ow  ner', 'outside', null, null]]);
+  // A repository that is not watched is not read.
+  record([queued('o/off', 1)]);
+  assert.deepEqual(fill(now + 8 * HOUR), []);
 });
 
 test('origin: 1,000 old records fill over bounded polls in few requests, and a failed read leaves the rest as they are', (t) => {

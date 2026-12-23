@@ -83,6 +83,6 @@ export function pickedBy<T extends Filterable>(tasks: readonly T[], picks: Picks
   const picked = FILTER_NAMES.filter((name) => picks[name]);
   return tasks.filter((t) => {
     const text = `${t.title ?? ''} ${t.repo}#${t.issue ?? ''} ${t.repo}#${t.pr ?? ''}`.toLowerCase();
-    return text.includes(search) && picked.every((name) => (FILTERS[name] as Spec).of(t).includes(picks[name]!));
+    return text.includes(search) && picked.every((name) => (FILTERS[name] as Spec).of(t).some((v) => v.toLowerCase() === picks[name]!.toLowerCase()));
   });
 }

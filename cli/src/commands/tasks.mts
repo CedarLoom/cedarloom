@@ -13,7 +13,7 @@ export default command({
   // The plugin's scripts check the values.
   parse(args) {
     const s = scan(args, { breakdown: {}, json: { multiple: true }, since: { value: 'text', multiple: true }, repo: { value: 'text', multiple: true }, search: { value: 'text' }, ...Object.fromEntries(FILTER_NAMES.map((name) => [name, { value: 'text' } as const])) }, 'tasks [--breakdown] [--json] [--since <number>m|h|d or a date] [--repo <owner/repo>]... [--search <text>] [--created-by|--status|--model|--built-by|--work-done|--problem|--agent|--risk|--priority|--flow <value>]...');
-    return { name: 'tasks', breakdown: s.has('breakdown'), args: s.forwarded(['breakdown']) };
+    return { name: 'tasks', breakdown: s.has('breakdown'), args: s.forwarded(['breakdown'], true) };
   },
   run(c) { process.stdout.write(outputOf(pluginScript(`packages/watcher/src/${c.breakdown ? 'breakdown' : 'tasks'}.mts`), c.args, 'the watcher\'s tasks failed')); },
 });

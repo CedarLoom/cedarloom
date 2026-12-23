@@ -333,14 +333,14 @@ test('github stoppedJobs: the annotations tell a job no runner took, one a perso
   assert.deepEqual(said([{ says: LOST, labels: ['x`@octocat`\n<b>'] }])[0].why, 'no xoctocatb runner was free');
 });
 
-test('github origins: issues and pull requests in one request; one that is gone is left out, a deleted account is null, and no answer throws', () => {
+test('github origins: issues and pull requests in one request; one that is gone or whose labels were not read is left out, a deleted account is null, and no answer throws', () => {
   const raw = (author: object | null) => ({ title: 'A', body: 'B', authorAssociation: 'NONE', author, labels: { nodes: [{ name: 'cl:p1' }] } });
   const calls: string[][] = [];
   // gh exits 1 for the alias that failed and prints the others.
   const read = githubIssues((args) => {
     calls.push(args);
-    throw Object.assign(new Error('gh'), { status: 1, stderr: 'gh: Could not resolve', stdout: JSON.stringify({ data: { repository: { i1: raw({ __typename: 'User', login: 'ada' }), i2: raw({ __typename: 'Bot', login: 'renovate' }), i3: raw(null), i4: null } } }) });
-  }).origins('o/r', [1, 2, 3, 4]);
+    throw Object.assign(new Error('gh'), { status: 1, stderr: 'gh: Could not resolve', stdout: JSON.stringify({ data: { repository: { i1: raw({ __typename: 'User', login: 'ada' }), i2: raw({ __typename: 'Bot', login: 'renovate' }), i3: raw(null), i4: null, i5: { ...raw(null), labels: null } } } }) });
+  }).origins('o/r', [1, 2, 3, 4, 5]);
   const shown = (author: string | null, bot: boolean) => ({ title: 'A', author, association: 'NONE', bot, labels: ['cl:p1'], body: 'B' });
   assert.deepEqual([...read], [[1, shown('ada', false)], [2, shown('renovate[bot]', true)], [3, shown(null, false)]]);
   assert.equal(calls.length, 1);

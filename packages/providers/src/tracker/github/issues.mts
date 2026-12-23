@@ -32,8 +32,8 @@ const NO_ISSUE = /Could not resolve to an issue/i;
 const LABELED = 'labels(first: 50) { nodes { name } } timelineItems(itemTypes: LABELED_EVENT, last: 50) { nodes { ... on LabeledEvent { createdAt label { name updatedAt } actor { __typename login } } } }';
 type LabeledActor = { __typename?: string; login?: string | null };
 type Labeled = { labels: { nodes: { name: string }[] } | null; timelineItems: { nodes: ({ createdAt: string; label: { name: string; updatedAt: string } | null; actor: LabeledActor | null } | null)[] | null } | null } | null;
-// Where an issue or pull request came from (origins).
-const ORIGIN = 'title body authorAssociation author { __typename login } labels(first: 50) { nodes { name } }';
+// Where an issue or pull request came from (origins); GitHub allows it 100 labels.
+const ORIGIN = 'title body authorAssociation author { __typename login } labels(first: 100) { nodes { name } }';
 type RawOrigin = { title: string; body: string; authorAssociation: string; author: LabeledActor | null; labels: { nodes: { name: string }[] } | null };
 type LabeledAnswer = { data?: Record<string, { issueOrPullRequest: Labeled } | null> | null };
 // A backlog inventory page: 50 issues per GraphQL call, ordered oldest first, with their first 100 comments and 20 closing PRs.
@@ -357,8 +357,10 @@ export const githubIssues = (run: Run): IssueProvider => {
       const found = aliased(repo, numbers.map((n) => `i${n}: issueOrPullRequest(number: ${n}) { ... on Issue { ${ORIGIN} } ... on PullRequest { ${ORIGIN} } }`).join(' '));
       return new Map(numbers.flatMap((n) => {
         const o = found[`i${n}`] as RawOrigin | null | undefined;
-        const author = o ? actorLogin(o.author) : null;
-        return o ? [[n, { title: o.title, author, association: o.authorAssociation, bot: author?.endsWith('[bot]') === true, labels: (o.labels?.nodes ?? []).map((l) => l.name), body: o.body }] as const] : [];
+        // Labels GitHub answers null for were not read: the item is left out, to be read again.
+        if (!o?.labels) return [];
+        const author = actorLogin(o.author);
+        return [[n, { title: o.title, author, association: o.authorAssociation, bot: author?.endsWith('[bot]') === true, labels: o.labels.nodes.map((l) => l.name), body: o.body }] as const];
       }));
     },
     id: (repo, n) => gh('api', `repos/${repo}/issues/${n}`, '--jq', '.id').trim(),

@@ -28,7 +28,7 @@ test('task filters: each value picks the tasks that have it', () => {
   const cases: [Picks, number[]][] = [
     [{ 'created-by': 'team' }, [2]], [{ 'created-by': 'outside' }, [3, 5]], [{ 'created-by': 'bots' }, [4]], [{ 'created-by': 'unknown' }, [1]], [{ 'created-by': '@ada' }, [2]],
     [{ status: 'queued' }, [1]], [{ status: 'running' }, [5]], [{ status: 'owner' }, [4]], [{ status: 'merged' }, [2]], [{ status: 'timed out' }, [3]],
-    [{ model: 'gpt' }, [2]], [{ model: 'none' }, [1, 5]],
+    [{ model: 'gpt' }, [2]], [{ model: 'GPT' }, [2]], [{ model: 'none' }, [1, 5]],
     [{ 'built-by': 'cedarloom' }, [2, 4, 5]], [{ 'built-by': 'others' }, [1, 3]],
     [{ 'work-done': 'build' }, [2]], [{ 'work-done': 'follow-up' }, [2]], [{ 'work-done': 'conflict' }, [2]], [{ 'work-done': 'review' }, [3]], [{ 'work-done': 'fix' }, [4]],
     [{ problem: 'first-checks-red' }, [2]], [{ problem: 'many-fix-rounds' }, [2]], [{ problem: 'waited-for-you' }, [2, 4]], [{ problem: 'reverted' }, [2]],

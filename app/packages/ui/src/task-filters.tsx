@@ -3,7 +3,7 @@ import { Button, NativeSelect, Popover, SimpleGrid, Text, TextInput } from '@man
 import { type ReactNode, useState } from 'react';
 import { Choice } from './choice.tsx';
 import { text } from './message.ts';
-import { ORDER_NAMES, PERIOD_NAMES, type Task } from './task-measures.ts';
+import { filtered, ORDER_NAMES, type Period, PERIOD_NAMES, type Task } from './task-measures.ts';
 import { statusText } from './task.tsx';
 import type { TasksSearch } from './view-search.ts';
 
@@ -17,6 +17,8 @@ const keyOf = (name: string): string => name.replaceAll('-', '_');
 /** A filter's value as its select shows it; a model, an agent, a priority or a flow under its own name. */
 export const valueText = (filter: TaskFilter, value: string): string => {
   if (filter === 'status') return statusText(value);
+  // A flow may be named as a kind of work or a risk class is, which have translations.
+  if (filter === 'flow' && value !== 'none') return value;
   return value.startsWith('@') ? value.slice(1) : text('ui.tasks.value', { key: keyOf(value), value });
 };
 
@@ -95,8 +97,15 @@ const Clear = ({ search, clear }: { search: TasksSearch; clear: (change: TasksSe
   );
 };
 
+// A period with the number of tasks in it, whatever else is picked; all time counts none, as the All of the other filters.
+const periodText = (tasks: readonly Task[], period: Period, now: number): string => {
+  const value = text('ui.tasks.period', { period });
+  if (period === 'all') return value;
+  return text('ui.tasks.option', { value, count: String(filtered(tasks, {}, period, now).length) });
+};
+
 /** The filters and order of the tasks in a grid of fixed cells, then how many of all `tasks` are `shown`. */
-export const TaskFilters = ({ shown, ...props }: Props & { shown: number }): ReactNode => {
+export const TaskFilters = ({ shown, now, ...props }: Props & { shown: number; now: number }): ReactNode => {
   const { tasks, search, show } = props;
   // The address follows the field, which keeps what is typed.
   const [typed, setTyped] = useState(search.search ?? '');
@@ -120,7 +129,7 @@ export const TaskFilters = ({ shown, ...props }: Props & { shown: number }): Rea
           name={text('ui.tasks.filter', { filter: 'period' })}
           value={search.period ?? 'all'}
           values={PERIOD_NAMES}
-          label={(period) => text('ui.tasks.period', { period })}
+          label={(period) => periodText(tasks, period, now)}
           // All is the default, which the address leaves out.
           choose={(period) => show({ period: period === 'all' ? undefined : period })}
         />
