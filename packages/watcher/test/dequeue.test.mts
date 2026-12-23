@@ -27,6 +27,8 @@ writeFileSync(join(bin, 'gh'), `#!/bin/sh
 cat > /dev/null
 case "$*" in
   "api user --jq .login") echo me ;;
+  *name=gone*|"repo view o/gone "*) echo "GraphQL: Could not resolve to a Repository with the name 'o/gone'. (repository)" >&2; exit 1 ;;
+  *name=down*|"repo view o/down "*) echo 'HTTP 502' >&2; exit 1 ;;
   *"r0: repository"*) echo '{"data":{"r0":{"defaultBranchRef":${head}}}}' ;;
   *"files(first: 100)"*) echo '{"data":{"repository":{}}}' ;;
   *defaultBranchRef*) echo '{"data":{"repository":{"defaultBranchRef":{"name":"main",${head.slice(1, -1)}},"f0":null,"f1":null,"f2":null,"f3":null}}}' ;;
@@ -48,9 +50,9 @@ esac
 `, { mode: 0o755 });
 process.env.PATH = `${bin}:${process.env.PATH}`;
 mkdirSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom'), { recursive: true });
-writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ sandbox: 'none', watch: { repos: { 'o/a': { path: clone } } }, flow: { triggers: { build: { enabled: false }, shape: { enabled: false } } } }));
+writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ sandbox: 'none', watch: { repos: { 'o/a': { path: clone }, 'o/gone': {}, 'o/down': {} } }, flow: { triggers: { build: { enabled: false }, shape: { enabled: false } } } }));
 
-const { pollDequeued } = await import('../src/dequeue.mts');
+const { endUnpolled, pollDequeued } = await import('../src/dequeue.mts');
 const { cycle } = await import('../src/poll/cycle.mts');
 const { startAll } = await import('../src/starts.mts');
 const memory = () => ({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Map(), machine: { incident: null } });
@@ -89,4 +91,22 @@ test("queued tasks: an unlabelled issue the owner's queue holds, as an entry or 
   write([queued(9)]);
   const round = (queue) => { writeFileSync(join(dir, 'queue.json'), JSON.stringify(queue)); quiet(() => pollDequeued('o/a', { jobs: [], seen: new Map(), starts: [] })); return left().map(([n, state]) => [n, state]); };
   assert.deepEqual([round(['o/a#9']), round(['o/a#10']), round([])], [[], [], [[9, 'stopped']]]);
+});
+
+test('queued tasks: those of a repository that is not watched or that its host no longer finds stop; those of one that did not answer, of an owner not listed yet or with a job stay', () => {
+  const of = (repo) => ({ ...queued(1), repo });
+  const stopped = () => events().filter((e) => e.event === 'dequeued').map((e) => [e.repo, e.state]).sort();
+  write(['o/dropped', 'o/gone', 'o/down'].map(of));
+  const kept = memory();
+  kept.seen.set('o/dropped#1', 'held: x');
+  quiet(() => cycle(kept));
+  assert.deepEqual(stopped(), [['o/dropped', 'stopped'], ['o/gone', 'stopped']]);
+  // Watched again, the start order holds the issue again.
+  const start = { repo: 'o/dropped', work: 'ready', at: 'o/dropped#1', number: 1, title: 't', tier: 2, age: '2026-11-01T00:00:00Z', run: (hold) => hold('held: x') };
+  quiet(() => startAll({ ...kept, jobs: [], starts: [start] }));
+  assert.deepEqual(events().filter((e) => e.repo === 'o/dropped').map((e) => e.event), ['queued', 'dequeued', 'queued']);
+  write(['p/a', 'q/a', 'r/a'].map(of));
+  const poll = { ...memory(), jobs: [{ repo: 'r/a', issue: 1 }], discovered: new Map([['q', { at: 0, listed: [] }]]), cfg: { watch: { owners: { p: {}, q: {} } } } };
+  quiet(() => endUnpolled([], [], poll));
+  assert.deepEqual(stopped(), [['q/a', 'stopped']]);
 });

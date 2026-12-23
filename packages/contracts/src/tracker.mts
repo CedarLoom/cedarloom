@@ -473,6 +473,8 @@ const BOARD_EVENTS: readonly TriggerEvent[] = [...FORGE_EVENTS, 'issue.status-ch
 // The matrix rows of an issue provider beside its operations and events (docs/providers/matrix.md), each by its description.
 export const ISSUE_FEATURES = {
   selfHosted: 'A self-hosted instance, through the host variable',
+  authorAccess: "An author's write access to the repository is read, for the author group of a task",
+  authorBot: 'An issue an app or bot account wrote is told apart',
 } as const;
 export type IssueRow = keyof IssueProvider | TriggerEvent | keyof typeof ISSUE_FEATURES;
 
@@ -480,6 +482,8 @@ const NO_STATUS = { level: 'host', note: 'issues have no workflow status' } as c
 const GITEA_ISSUE_SUPPORT: Partial<Record<IssueRow, Support>> = {
   'issue.status-changed': NO_STATUS,
   close: { level: 'emulated', note: 'a duplicate gets the duplicate label and is closed' },
+  origins: { level: 'emulated', note: 'one request per issue' },
+  authorBot: { level: 'emulated', note: 'by the login: one that ends in [bot] and the Actions user' },
 };
 
 // The issue providers by name: whether each is experimental, whether the guard refuses its owner steps (guarded), the variables of its
@@ -490,15 +494,20 @@ export const ISSUE_PROVIDERS: Record<string, HostedProvider<IssueRow>> = {
   } },
   linear: { experimental: true, guarded: true, env: LINEAR_ENV, supportedEvents: BOARD_EVENTS, support: {
     selfHosted: { level: 'host', note: 'Linear is a cloud service; LINEAR_HOST only moves the API host' },
+    authorAccess: { level: 'host', note: 'its accounts are no repository logins, so an author counts as Team by trustedAuthors alone' },
   } },
   jira: { experimental: true, guarded: true, env: JIRA_ENV, supportedEvents: BOARD_EVENTS, support: {
     createLabel: { level: 'emulated', note: 'a label exists once an issue carries it' },
+    authorAccess: { level: 'host', note: 'its accounts are no repository logins, so an author counts as Team by trustedAuthors alone' },
   } },
-  gitlab: { experimental: true, guarded: true, env: GL_ENV, supportedEvents: BOARD_EVENTS, support: {} },
+  gitlab: { experimental: true, guarded: true, env: GL_ENV, supportedEvents: BOARD_EVENTS, support: {
+    authorBot: { level: 'emulated', note: 'by the login GitLab gives the bot user of an access token' },
+  } },
   gitea: { experimental: true, guarded: true, env: GITEA_ENV, supportedEvents: FORGE_EVENTS, support: GITEA_ISSUE_SUPPORT },
   forgejo: { experimental: true, guarded: true, env: FORGEJO_ENV, supportedEvents: FORGE_EVENTS, support: GITEA_ISSUE_SUPPORT },
   azure: { experimental: true, guarded: true, env: AZURE_ENV, supportedEvents: BOARD_EVENTS, support: {
     createLabel: { level: 'emulated', note: 'a tag exists once a work item carries it' },
+    authorBot: { level: 'emulated', note: 'by a login that ends in [bot]; a service account reads as a person' },
   } },
 };
 
@@ -539,6 +548,10 @@ export type ClosingPullRequest = { number: number; state: string; headRefName: s
 // (labelUpdatedAt: the label's last change, or '9999-12-31T23:59:59.000Z' when the provider cannot verify label renames so
 // cap-unlock checks fail closed), when it was added and by whom (null: a deleted account).
 export type LabelHistory = { labels: string[]; added: { label: string; labelUpdatedAt: string; at: string; actor: string | null }[] };
+
+// Where an issue or pull request came from: its title, its author (a login, null for a deleted account), the author's tie to the
+// repository as Post names it (null where the tracker does not say), whether an app or bot account wrote it, its label names and body.
+export type Origin = { title: string; author: string | null; association: string | null; bot: boolean; labels: string[]; body: string };
 
 // Every issue of a repository in a state for a backlog inventory: viewerPermission (ADMIN, MAINTAIN, WRITE, TRIAGE, READ; null
 // where unknown), complete (false when a page failed or hit a rate limit), the issues read before that, and any per-page or
@@ -589,6 +602,9 @@ export type IssueProvider = {
   // In one read, the label history of each of items; null for an item the answer lacks, as one deleted. The read fails as a whole
   // only where it gives no answer.
   labelled(items: { repo: string; number: number }[]): (LabelHistory | null)[];
+  // Where each of the issues of repo by number came from, in one read (at most 50 numbers); on GitHub, Gitea and Forgejo, whose pull
+  // requests share the issues' numbers, a pull request's too. A number the tracker does not hold is left out.
+  origins(repo: string, numbers: number[]): Map<number, Origin>;
   // Its REST id, which the dependency calls take, and the body of its last comment, '' with none.
   id(repo: string, n: number): string;
   lastComment(repo: string, n: number): string;

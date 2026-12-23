@@ -14,6 +14,7 @@ import {
   accessibleIn,
   inBothSchemes,
   tasksView,
+  tilesOf,
   flow,
   kaizenAnswers,
   accessibleInBoth,
@@ -35,7 +36,6 @@ const cost = {
 };
 
 // The tiles of a view, in their order, each its name, value and detail.
-const tilesOf = (panel: Locator) => panel.getByRole('list', { name: 'Key numbers' }).getByRole('listitem');
 // The top of an element on the page.
 const top = async (shown: Locator): Promise<number> => (await shown.boundingBox())?.y ?? Number.NaN;
 
@@ -75,16 +75,16 @@ test('Tasks and Cost open with their key numbers first, in light and dark', asyn
     'First-time green rate67%',
     'Median tokens per merged change2M',
   ]);
-  // The tiles, then the trends, then the filters above the list of tasks.
+  // The filters, then the tiles and the trends that follow them, then the list of tasks.
   const [tiles, trends, sort, listed] = await Promise.all([
     top(tilesOf(panel).first()),
     top(panel.getByRole('table').first()),
     top(panel.getByLabel('Sort')),
-    top(panel.getByRole('table').nth(1)),
+    top(panel.getByRole('columnheader', { name: 'Outcome' })),
   ]);
+  expect(sort).toBeLessThan(tiles);
   expect(tiles).toBeLessThan(trends);
-  expect(trends).toBeLessThan(sort);
-  expect(sort).toBeLessThan(listed);
+  expect(trends).toBeLessThan(listed);
   await accessibleIn(page, 'light');
   await accessibleIn(page, 'dark');
   await viewWith(page, { 'GET /api/cost': () => [200, cost] }, '/cost');

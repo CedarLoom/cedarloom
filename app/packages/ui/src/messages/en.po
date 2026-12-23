@@ -113,7 +113,7 @@ msgstr "CedarLoom comes as the cedarloom plugin for Claude Code, Codex, Antigrav
 
 #. js-lingui-explicit-id
 msgid "ui.column"
-msgstr "{column, select, check {Check} status {Status} run {Run} action {Action} started {Started} setting {Setting} suggested {Suggested} actual {Actual} state {State} fix {Fix} target {Target} reason {Reason} repo {Repository} kind {Kind} what {What} title {Title} checks {Checks} merge {Merge state} note {Note} merged {Merged} time {Time} position {Position} class {Class} source {Source} priority {Priority} detail {Detail} move {Move} task {Task} outcome {Outcome} score {Score} to_merge {Time to merge} rounds {Rounds} tokens {Tokens} phase {Phase} share {Share of time} typical {Typical} timeline {Timeline} agent {Agent} model {Model} account {Account} week {Week} green {First-time green} per_merged {Tokens per merged change} role {Role} effort {Effort} layer {Layer} merges {Merges} period {Period} first_try {First-try rate} agents {Per agent} failed_calls {Failed tool calls} repeated_calls {Repeated tool calls} jobs {Jobs} day {Day} opened {Opened} build {Build} follow_up {Follow-up} conflict {Conflict} variant {Variant} version {CedarLoom version} pass_at_k {pass@k} pass_hat_k {pass^k} per_solved {Tokens per solved task} per_run {Tokens per run} wall {Wall time per run} runs {Runs} scope {Scope} workers {Workers} open_pulls {Open pull requests} held {Held starts} solve_rate {Solve rate} interval {95% interval} scorer {Scorer} graded {Graded} passed {Passed} rate {Pass rate} label {Label} cause {Cause} surface {Surface} issue {Issue} days_7 {7 days} days_14 {14 days} seen {All time} trend {Last 14 days} before {Per week before} after {Per week after} level {Level} line {Line} repeats {Times} five_hour {5-hour window} seven_day {7-day window} sessions {Sessions} name {Name} calls {Calls} errors {Errors} last_used {Last use} sightings {Seen} count {Count} wait {Wait} queue {Queue} owner {Owner} ci {CI} limit {Usage limit} risk {Risk} choice {Choice} link {Comment} component {Component} processes {Processes} memory {Memory} cedarloom_share {Share of CedarLoom} cpu {CPU} running {Running for} age {Age} part {Part} error_rate {Error rate} date {Date} owner_pulls {For you} ready_pulls {Ready to merge} open_issues {Open issues} ready_issues {Ready issues} main {Checks on main} release {Last release} tokens_7d {Tokens, 7 days} links {Open} step {Step} duration {Duration} reviewer {Reviewer} verdict {Verdict} freshness {Freshness} findings {Findings} size {Size} head {Head} bot {Review bot} threads {Threads} addressed {Addressed} actor {Actor} pick {Select} template {Template} failure_rate {Failure rate} average {Average run time} latest_merged {Latest merged pull request} clone {Clone} other {{column}}}"
+msgstr "{column, select, check {Check} status {Status} run {Run} action {Action} started {Started} setting {Setting} suggested {Suggested} actual {Actual} state {State} fix {Fix} target {Target} reason {Reason} repo {Repository} kind {Kind} what {What} title {Title} checks {Checks} merge {Merge state} note {Note} merged {Merged} time {Time} position {Position} class {Class} source {Source} priority {Priority} detail {Detail} move {Move} task {Task} outcome {Outcome} score {Score} to_merge {Time to merge} rounds {Rounds} tokens {Tokens} phase {Phase} share {Share of time} typical {Typical} timeline {Timeline} agent {Agent} model {Model} account {Account} week {Week} green {First-time green} per_merged {Tokens per merged change} role {Role} effort {Effort} layer {Layer} merges {Merges} period {Period} first_try {First-try rate} agents {Per agent} failed_calls {Failed tool calls} repeated_calls {Repeated tool calls} jobs {Jobs} day {Day} opened {Opened} build {Build} follow_up {Follow-up} conflict {Conflict} variant {Variant} version {CedarLoom version} pass_at_k {pass@k} pass_hat_k {pass^k} per_solved {Tokens per solved task} per_run {Tokens per run} wall {Wall time per run} runs {Runs} scope {Scope} workers {Workers} open_pulls {Open pull requests} held {Held starts} solve_rate {Solve rate} interval {95% interval} scorer {Scorer} graded {Graded} passed {Passed} rate {Pass rate} label {Label} cause {Cause} surface {Surface} issue {Issue} days_7 {7 days} days_14 {14 days} seen {All time} trend {Last 14 days} before {Per week before} after {Per week after} level {Level} line {Line} repeats {Times} five_hour {5-hour window} seven_day {7-day window} sessions {Sessions} name {Name} calls {Calls} errors {Errors} last_used {Last use} sightings {Seen} count {Count} wait {Wait} queue {Queue} owner {Owner} ci {CI} limit {Usage limit} risk {Risk} choice {Choice} link {Comment} component {Component} processes {Processes} memory {Memory} cedarloom_share {Share of CedarLoom} cpu {CPU} running {Running for} age {Age} part {Part} error_rate {Error rate} date {Date} owner_pulls {For you} ready_pulls {Ready to merge} open_issues {Open issues} ready_issues {Ready issues} main {Checks on main} release {Last release} tokens_7d {Tokens, 7 days} links {Open} step {Step} duration {Duration} reviewer {Reviewer} verdict {Verdict} freshness {Freshness} findings {Findings} size {Size} head {Head} bot {Review bot} threads {Threads} addressed {Addressed} actor {Actor} pick {Select} template {Template} failure_rate {Failure rate} average {Average run time} latest_merged {Latest merged pull request} clone {Clone} created_by {Created by} other {{column}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.unreachable"
@@ -501,11 +501,11 @@ msgstr "No queued items match the filters."
 
 #. js-lingui-explicit-id
 msgid "ui.tasks.outcome"
-msgstr "{key, select, queued {Queued} running {Running} owner {Waiting for you} merged {Merged} closed {Closed} failed {Failed} stopped {Stopped} timed_out {Timed out} other {{outcome}}}"
+msgstr "{key, select, queued {Queued} running {Running} owner {Waiting for you} merged {Merged} closed {Closed} failed {Failed} stopped {Stopped} timed_out {Timed out} question {Asked a question} refused {Refused} stalled {Stalled} capped {Stopped at its cap} limit {At the usage limit} taken {Taken over} other {{outcome}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.tasks.filter"
-msgstr "{filter, select, model {Model} status {Status} period {Period} sort {Sort} window {Window} other {{filter}}}"
+msgstr "{filter, select, model {Model} status {Status} period {Period} sort {Sort} window {Window} search {Search} created_by {Created by} built_by {Built by} work_done {Work done} problem {Problem} agent {Agent} risk {Risk} priority {Priority} flow {Flow} other {{filter}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.tasks.all"
@@ -518,6 +518,42 @@ msgstr "{period, select, week {Last 7 days} month {Last 30 days} quarter {Last 9
 #. js-lingui-explicit-id
 msgid "ui.tasks.sort"
 msgstr "{sort, select, newest {Newest first} oldest {Oldest first} worst {Lowest score first} best {Highest score first} slowest {Longest time to merge first} rounds {Most rounds first} tokens {Most tokens first} other {{sort}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.tasks.value"
+msgstr "{key, select, team {Team} outside {Outside} bots {Bots} unknown {Unknown} none {None} cedarloom {CedarLoom} others {Others} build {Build} fix {Fix} follow_up {Follow-up} review {Review} conflict {Conflict} first_checks_red {First checks red} many_fix_rounds {3 or more fix rounds} waited_for_you {Waited for you} reverted {Reverted later} routine {Routine} elevated {Elevated} critical {Critical} other {{value}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.tasks.option"
+msgstr "{value} ({count})"
+
+#. js-lingui-explicit-id
+msgid "ui.tasks.authors"
+msgstr "{kind, select, groups {Groups} other {People}}"
+
+#. js-lingui-explicit-id
+msgid "ui.tasks.group"
+msgstr "{group, select, team {Team} outside {Outside} other {Bot}}"
+
+#. js-lingui-explicit-id
+msgid "ui.tasks.no-author"
+msgstr "No account named"
+
+#. js-lingui-explicit-id
+msgid "ui.tasks.search"
+msgstr "Title or number"
+
+#. js-lingui-explicit-id
+msgid "ui.tasks.more"
+msgstr "{count, plural, =0 {More filters} other {More filters (#)}}"
+
+#. js-lingui-explicit-id
+msgid "ui.tasks.shown"
+msgstr "{all, plural, one {{shown} of # task} other {{shown} of # tasks}}"
+
+#. js-lingui-explicit-id
+msgid "ui.tasks.clear"
+msgstr "Clear filters"
 
 #. js-lingui-explicit-id
 msgid "ui.artifacts.open"

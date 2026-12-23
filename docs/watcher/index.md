@@ -111,6 +111,7 @@ It runs the plugin's watcher script, [`cedarloom.mts`](../../packages/watcher/sr
   - `ready.json` (per repository, the ready and queued issues its last [ready read](start-order.md#ready-issues) found, without those a build worker took, with their priority label, Size line, labels, risk class, Goal line, Done when items and open blockers);
   - `ready-comments.json` (per repository, a hash of the body each issue that failed the [ready check](start-order.md#ready-issues) got its comment on);
   - `tasks.jsonl` (the events of each task, from its queue or claim to its pull request's merge or close: [Task records](../monitor.md#task-records));
+  - `origins.json` (per task, the title, author, author group, risk and priority its issue or pull request names: [Task origins](../monitor.md#task-origins));
   - `choices.jsonl` (each default it took in place of asking you: [Choices](../monitor.md#choices));
   - `notes.json` (the newest line the running watcher logged of each key since it started, at any level, and whether it holds a start or a red default branch's merges or leaves a step to you, as a failed push-only run or a red default branch whose fix is used up, written at its start and after each poll);
   - `owner.json` (why it labelled each pull request `cl:needs-human`: the line it logged and, for a worker it stopped past its usage cap, that cap's metric; the watcher's removal of the label drops it);

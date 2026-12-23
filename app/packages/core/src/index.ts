@@ -277,3 +277,12 @@ export {
   FlowValidateResult,
   MAX_FLOW_BYTES,
 } from './flows.ts';
+export {
+  countsOf,
+  type Filter as TaskFilter,
+  FILTER_NAMES as TASK_FILTERS,
+  pickedBy,
+  type Picks,
+  rounds as roundsOf,
+  statusOf,
+} from '@cedarloom/shared/task-filters';

@@ -1,4 +1,4 @@
-import { endedInQueue } from '@cedarloom/core';
+import { endedInQueue, pickedBy, type Picks, roundsOf } from '@cedarloom/core';
 import type { components } from './openapi.d.ts';
 
 /** A task record of `cedarloom tasks --json`. */
@@ -33,14 +33,6 @@ export const phaseTokens = (task: Task): Partial<Record<'build' | 'fix', number>
   return sums;
 };
 
-/** The models whose tokens a task's workers spent. */
-export const modelsOf = (task: Task): string[] => [
-  ...new Set(task.jobs.flatMap(({ tokens }) => tokens?.map(({ model }) => model) ?? [])),
-];
-
-/** The follow-up and conflict workers a task took. */
-export const roundsOf = (task: Task): number => task.counts.followUps + task.counts.conflicts;
-
 /** Hours from a merged task's start to its merge, else null. */
 export const hoursToMerge = (task: Task): number | null =>
   task.outcome === 'merged' && task.end !== null ? (Date.parse(task.end) - Date.parse(task.start)) / HOUR_MS : null;
@@ -53,33 +45,11 @@ export const PERIOD_NAMES = ['week', 'month', 'quarter', 'all'] as const;
 export type Period = (typeof PERIOD_NAMES)[number];
 const PERIODS: Record<Period, number | null> = { week: 7, month: 30, quarter: 90, all: null };
 
-export const STATUS_NAMES = ['queued', 'running', 'owner', 'merged', 'failed', 'stopped'] as const;
-export type Status = (typeof STATUS_NAMES)[number];
-
-/**
- * A task's outcome; while it has none, owner when its last needs-owner wait is open, queued while no worker claimed it
- * (the start order holding an issue writes its record), else running.
- */
-export const statusOf = (task: Task): string => {
-  if (task.outcome !== null) return task.outcome;
-  if (task.phases.owner.at(-1)?.end === null) return 'owner';
-  return task.phases.claimed === null && task.phases.build === null && task.jobs.length === 0 ? 'queued' : 'running';
-};
-
-/** The tasks of a model and a status ('' for all) that ended within the period before `now`, or still run. */
-export const filtered = (
-  tasks: readonly Task[],
-  { model, status, period }: { model: string; status: '' | Status; period: Period },
-  now: number,
-): Task[] => {
+/** The tasks every filter picks that ended within the period before `now`, or still run. */
+export const filtered = (tasks: readonly Task[], picks: Picks, period: Period, now: number): Task[] => {
   const days = PERIODS[period];
   const from = days === null ? '' : new Date(now - days * DAY_MS).toISOString();
-  return tasks.filter(
-    (task) =>
-      (model === '' || modelsOf(task).includes(model)) &&
-      (status === '' || statusOf(task) === status) &&
-      (task.end === null || task.end >= from),
-  );
+  return pickedBy(tasks, picks).filter(({ end }) => end === null || end >= from);
 };
 
 export const ORDER_NAMES = ['newest', 'oldest', 'worst', 'best', 'slowest', 'rounds', 'tokens'] as const;
@@ -139,20 +109,20 @@ export const mondayOf = (time: string): string => {
   return day.toISOString().slice(0, 10);
 };
 
-/** The finished tasks' measures per week of their end, oldest week first. */
-export const weekly = (tasks: readonly Task[]): Week[] => {
-  const weeks = Map.groupBy(
-    tasks.filter((task): task is Task & { end: string } => task.end !== null),
-    (task) => mondayOf(task.end),
-  );
-  return [...weeks]
-    .toSorted(([a], [b]) => a.localeCompare(b))
-    .map(([week, ended]) => ({
-      week,
-      score: mean(scoresOf(ended)),
-      green: greenOf(ended),
-      tokens: mean(mergedTokens(ended)),
-    }));
+/**
+ * The finished tasks' measures per week of their end, oldest week first: a row for each week in which one of `all` ended, so the
+ * weeks stay when a filter leaves tasks out.
+ */
+export const weekly = (tasks: readonly Task[], all: readonly Task[]): Week[] => {
+  const weekOf = ({ end }: Task): string => (end === null ? '' : mondayOf(end));
+  const weeks = Map.groupBy(tasks, weekOf);
+  return [...new Set(all.map(weekOf))]
+    .filter((week) => week !== '')
+    .toSorted()
+    .map((week) => {
+      const ended = weeks.get(week) ?? [];
+      return { week, score: mean(scoresOf(ended)), green: greenOf(ended), tokens: mean(mergedTokens(ended)) };
+    });
 };
 
 /** The key numbers of the shown tasks: their count, merged and failed ones, median score, first-time green rate and median tokens per merged change. */

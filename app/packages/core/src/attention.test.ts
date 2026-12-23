@@ -1,4 +1,4 @@
-import { NO_WAITS, QUIET_COUNTS } from './task-samples.ts';
+import { NO_WAITS, QUIET_COUNTS, UNREAD } from './task-samples.ts';
 import { describe, expect, it } from 'vitest';
 import { type Entry, type EntryReads, entryState, itemEntry } from './attention-entries.ts';
 import { type AttentionReads, attentionItems, attentionVerdict } from './attention.ts';
@@ -47,6 +47,7 @@ const task = {
   score: null,
   shares: { time: {}, tokens: null },
   waits: NO_WAITS,
+  ...UNREAD,
 };
 const thresholds = { stalePollMinutes: 10, failedTaskHours: 24, usageNearPoints: 5 };
 // The watcher in one run since two days, and an account well under its lines.
@@ -224,11 +225,16 @@ describe('attention rows of jobs', () => {
   it("gives a failed task's row the failure reason of its last job, and none where it has none", () => {
     const reason = { class: 'no result', text: 'ended failed without a pull request' };
     const tasks = [
-      { ...task, jobs: [{ kind: 'build', agent: 'codex', outcome: null, tokens: null, calls: null, reason }] },
+      {
+        ...task,
+        jobs: [{ kind: 'build', agent: 'codex', outcome: null, tokens: null, calls: null, reason, ownerWaits: [] }],
+      },
       {
         ...task,
         issue: 14,
-        jobs: [{ kind: 'build', agent: 'codex', outcome: null, tokens: null, calls: null, reason: null }],
+        jobs: [
+          { kind: 'build', agent: 'codex', outcome: null, tokens: null, calls: null, reason: null, ownerWaits: [] },
+        ],
       },
     ];
     expect(attentionItems({ ...calm, tasks }, NOW)).toEqual([

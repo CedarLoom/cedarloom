@@ -32,6 +32,9 @@ const NO_ISSUE = /Could not resolve to an issue/i;
 const LABELED = 'labels(first: 50) { nodes { name } } timelineItems(itemTypes: LABELED_EVENT, last: 50) { nodes { ... on LabeledEvent { createdAt label { name updatedAt } actor { __typename login } } } }';
 type LabeledActor = { __typename?: string; login?: string | null };
 type Labeled = { labels: { nodes: { name: string }[] } | null; timelineItems: { nodes: ({ createdAt: string; label: { name: string; updatedAt: string } | null; actor: LabeledActor | null } | null)[] | null } | null } | null;
+// Where an issue or pull request came from (origins); GitHub allows it 100 labels.
+const ORIGIN = 'title body authorAssociation author { __typename login } labels(first: 100) { nodes { name } }';
+type RawOrigin = { title: string; body: string; authorAssociation: string; author: LabeledActor | null; labels: { nodes: { name: string }[] } | null };
 type LabeledAnswer = { data?: Record<string, { issueOrPullRequest: Labeled } | null> | null };
 // A backlog inventory page: 50 issues per GraphQL call, ordered oldest first, with their first 100 comments and 20 closing PRs.
 const INVENTORY_PAGE = 50;
@@ -228,6 +231,24 @@ export const githubIssues = (run: Run): IssueProvider => {
     }
   };
   const read = <T,>(repo: string, n: number, list: string, jq: string, cached: boolean) => (cached ? conditional<T>(run, LIST(repo, n, list), jq) : parsed<T>(gh('api', LIST(repo, n, list), '--paginate', '--jq', jq)));
+  // The fields of repo that a query of aliases names; gh exits 1 when an alias fails and still prints the rest, which then lacks that one.
+  const aliased = (repo: string, fields: string): Record<string, unknown> => {
+    const [owner = '', name = ''] = repo.split('/');
+    let out = '', failed = 'exit status 0';
+    try { out = gh('api', 'graphql', '-f', `query=query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { ${fields} } }`, '-f', `owner=${owner}`, '-f', `name=${name}`); } catch (e) {
+      const error = e as Error & { stdout?: string; stderr?: string; status?: number | null };
+      out = error.stdout ?? '';
+      failed = error.stderr?.trim().split('\n')[0] || (typeof error.status === 'number' ? `exit status ${error.status}` : error.message.split('\n')[0] ?? '');
+    }
+    let doc: Record<string, unknown> = {};
+    try { const parsed = JSON.parse(out); if (isObject(parsed)) doc = parsed; } catch { /* no JSON: the error below */ }
+    const repository = isObject(doc['data']) ? doc['data']['repository'] : null;
+    if (!isObject(repository)) {
+      const msg = Array.isArray(doc['errors']) && isObject(doc['errors'][0]) ? String(doc['errors'][0]['message']) : '';
+      throw new Error(`gh api graphql: ${repo}: ${escaped(msg || failed)}`);
+    }
+    return repository;
+  };
   const list: IssueProvider['list'] = (repo, { state, label, search, limit }) => (JSON.parse(gh('issue', 'list', '-R', repo, ...(label === undefined ? [] : ['--label', label]), '--state', state, ...(search === undefined ? [] : ['--search', search]), '--limit', String(limit), '--json', LISTED)) as (Omit<ListedIssue, 'assignees'> & { assignees?: { login: string }[] })[])
     .map(({ assignees, ...i }) => ({ ...i, ...(assignees ? { assignees: assignees.map((a) => a.login) } : {}), closedAt: time(i.closedAt) }));
   return {
@@ -276,26 +297,12 @@ export const githubIssues = (run: Run): IssueProvider => {
       return { viewerPermission, complete, issues, failures };
     },
     solved: (repo, numbers) => {
-      const [owner = '', name = ''] = repo.split('/');
       const issues = new Map<number, SolvedIssue>();
       let full = repo;
       for (let i = 0; i < numbers.length; i += 50) {
         const part = numbers.slice(i, i + 50);
-        const query = `query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { nameWithOwner ${part.map((n) => `i${n}: issue(number: ${n}) { ${SOLVED_FIELDS} }`).join(' ')} } }`;
-        // gh exits 1 when an alias fails and still prints the rest: that issue is left out.
-        let out = '', failed = 'exit status 0';
-        try { out = gh('api', 'graphql', '-f', `query=${query}`, '-f', `owner=${owner}`, '-f', `name=${name}`); } catch (e) {
-          const error = e as Error & { stdout?: string; stderr?: string; status?: number | null };
-          out = error.stdout ?? '';
-          failed = error.stderr?.trim().split('\n')[0] || (typeof error.status === 'number' ? `exit status ${error.status}` : error.message.split('\n')[0] ?? '');
-        }
-        let doc: Record<string, unknown> = {};
-        try { const parsed = JSON.parse(out); if (isObject(parsed)) doc = parsed; } catch { /* no JSON: the error below */ }
-        const repository = isObject(doc['data']) ? doc['data']['repository'] : null;
-        if (!isObject(repository)) {
-          const msg = Array.isArray(doc['errors']) && isObject(doc['errors'][0]) ? String(doc['errors'][0]['message']) : '';
-          throw new Error(`gh api graphql: ${repo}: ${escaped(msg || failed)}`);
-        }
+        const query = `nameWithOwner ${part.map((n) => `i${n}: issue(number: ${n}) { ${SOLVED_FIELDS} }`).join(' ')}`;
+        const repository = aliased(repo, query);
         full = String(repository['nameWithOwner']);
         for (const n of part) {
           const raw = repository[`i${n}`];
@@ -345,6 +352,16 @@ export const githubIssues = (run: Run): IssueProvider => {
         // A list GitHub answers null for reads as empty, so it fails no other item of the read.
         return item ? { labels: (item.labels?.nodes ?? []).map((l) => l.name), added: (item.timelineItems?.nodes ?? []).flatMap((e) => (e?.label ? [{ label: e.label.name, labelUpdatedAt: e.label.updatedAt, at: e.createdAt, actor: actorLogin(e.actor) }] : [])) } : null;
       });
+    },
+    origins: (repo, numbers) => {
+      const found = aliased(repo, numbers.map((n) => `i${n}: issueOrPullRequest(number: ${n}) { ... on Issue { ${ORIGIN} } ... on PullRequest { ${ORIGIN} } }`).join(' '));
+      return new Map(numbers.flatMap((n) => {
+        const o = found[`i${n}`] as RawOrigin | null | undefined;
+        // Labels GitHub answers null for were not read: the item is left out, to be read again.
+        if (!o?.labels) return [];
+        const author = actorLogin(o.author);
+        return [[n, { title: o.title, author, association: o.authorAssociation, bot: author?.endsWith('[bot]') === true, labels: o.labels.nodes.map((l) => l.name), body: o.body }] as const];
+      }));
     },
     id: (repo, n) => gh('api', `repos/${repo}/issues/${n}`, '--jq', '.id').trim(),
     lastComment: (repo, n) => gh('issue', 'view', String(n), '-R', repo, '--json', 'comments', '--jq', '.comments[-1].body // ""'),

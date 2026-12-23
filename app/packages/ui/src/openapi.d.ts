@@ -6907,10 +6907,17 @@ export interface components {
         repo: string;
         issue: number | null;
         pr: number | null;
+        title: string | null;
+        author: string | null;
+        authorGroup: ('team' | 'outside' | 'bot') | null;
+        priority: string | null;
+        flow: string | null;
+        risk: string | null;
         outcome: string | null;
         /** Format: date-time */
         start: string;
         end: string | null;
+        reverted: string | null;
         phases: {
           queued: {
             /** Format: date-time */
@@ -6996,6 +7003,12 @@ export interface components {
             class: string;
             text: string;
           } | null;
+          ownerWaits: {
+            /** Format: date-time */
+            from: string;
+            /** Format: date-time */
+            to: string;
+          }[];
         }[];
         score: number | null;
         shares: {
@@ -7056,10 +7069,17 @@ export interface components {
         repo: string;
         issue: number | null;
         pr: number | null;
+        title: string | null;
+        author: string | null;
+        authorGroup: ('team' | 'outside' | 'bot') | null;
+        priority: string | null;
+        flow: string | null;
+        risk: string | null;
         outcome: string | null;
         /** Format: date-time */
         start: string;
         end: string | null;
+        reverted: string | null;
         phases: {
           queued: {
             /** Format: date-time */
@@ -7145,6 +7165,12 @@ export interface components {
             class: string;
             text: string;
           } | null;
+          ownerWaits: {
+            /** Format: date-time */
+            from: string;
+            /** Format: date-time */
+            to: string;
+          }[];
         }[];
         score: number | null;
         shares: {
@@ -10620,10 +10646,17 @@ export interface components {
         repo: string;
         issue: number | null;
         pr: number | null;
+        title: string | null;
+        author: string | null;
+        authorGroup: ('team' | 'outside' | 'bot') | null;
+        priority: string | null;
+        flow: string | null;
+        risk: string | null;
         outcome: string | null;
         /** Format: date-time */
         start: string;
         end: string | null;
+        reverted: string | null;
         phases: {
           queued: {
             /** Format: date-time */
@@ -10709,6 +10742,12 @@ export interface components {
             class: string;
             text: string;
           } | null;
+          ownerWaits: {
+            /** Format: date-time */
+            from: string;
+            /** Format: date-time */
+            to: string;
+          }[];
         }[];
         score: number | null;
         shares: {
@@ -10769,10 +10808,17 @@ export interface components {
         repo: string;
         issue: number | null;
         pr: number | null;
+        title: string | null;
+        author: string | null;
+        authorGroup: ('team' | 'outside' | 'bot') | null;
+        priority: string | null;
+        flow: string | null;
+        risk: string | null;
         outcome: string | null;
         /** Format: date-time */
         start: string;
         end: string | null;
+        reverted: string | null;
         phases: {
           queued: {
             /** Format: date-time */
@@ -10858,6 +10904,12 @@ export interface components {
             class: string;
             text: string;
           } | null;
+          ownerWaits: {
+            /** Format: date-time */
+            from: string;
+            /** Format: date-time */
+            to: string;
+          }[];
         }[];
         score: number | null;
         shares: {

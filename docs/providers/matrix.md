@@ -223,9 +223,9 @@ Each cell says how the provider supports the row:
 
 | Cells | GitHub | Linear | Jira | GitLab | Gitea | Forgejo | Azure DevOps |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| native | 42 | 42 | 42 | 43 | 41 | 41 | 42 |
-| emulated | 0 | 0 | 1 | 0 | 1 | 1 | 1 |
-| host lacks | 1 | 1 | 0 | 0 | 1 | 1 | 0 |
+| native | 45 | 44 | 44 | 45 | 42 | 42 | 44 |
+| emulated | 0 | 0 | 1 | 1 | 3 | 3 | 2 |
+| host lacks | 1 | 2 | 1 | 0 | 1 | 1 | 0 |
 | not built | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | n/a | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 
@@ -254,6 +254,7 @@ Each cell says how the provider supports the row:
 | `lastComment` | native | native | native | native | native | native | native |
 | `list` | native | native | native | native | native | native | native |
 | `login` | native | native | native | native | native | native | native |
+| `origins` | native | native | native | native | emulated | emulated | native |
 | `questionRead` | native | native | native | native | native | native | native |
 | `read` | native | native | native | native | native | native | native |
 | `removeBlocker` | native | native | native | native | native | native | native |
@@ -269,6 +270,7 @@ Each cell says how the provider supports the row:
 - `close` on Gitea, Forgejo: emulated, a duplicate gets the duplicate label and is closed.
 - `createLabel` on Jira: emulated, a label exists once an issue carries it.
 - `createLabel` on Azure DevOps: emulated, a tag exists once a work item carries it.
+- `origins` on Gitea, Forgejo: emulated, one request per issue.
 
 ### Issue trigger events
 
@@ -292,6 +294,12 @@ Each cell says how the provider supports the row:
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | The guard refuses its owner steps, so the watcher starts workers on it | native | native | native | native | native | native | native |
 | A self-hosted instance, through the host variable | native, `GH_HOST` | host lacks | native, `JIRA_URL` | native, `GITLAB_HOST` | native, `GITEA_HOST` | native, `FORGEJO_HOST` | native, `AZURE_DEVOPS_ORG_URL` |
+| An author's write access to the repository is read, for the author group of a task | native | host lacks | host lacks | native | native | native | native |
+| An issue an app or bot account wrote is told apart | native | native | native | emulated | emulated | emulated | emulated |
 
 - A self-hosted instance, through the host variable on Linear: host lacks, Linear is a cloud service; LINEAR_HOST only moves the API host.
+- An author's write access to the repository is read, for the author group of a task on Linear, Jira: host lacks, its accounts are no repository logins, so an author counts as Team by trustedAuthors alone.
+- An issue an app or bot account wrote is told apart on GitLab: emulated, by the login GitLab gives the bot user of an access token.
+- An issue an app or bot account wrote is told apart on Gitea, Forgejo: emulated, by the login: one that ends in [bot] and the Actions user.
+- An issue an app or bot account wrote is told apart on Azure DevOps: emulated, by a login that ends in [bot]; a service account reads as a person.
 <!-- /generated:provider-matrix -->
