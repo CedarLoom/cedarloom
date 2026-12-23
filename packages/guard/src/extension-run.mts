@@ -50,8 +50,10 @@ export function ranExtension(command: string, raw: string[][], calls: string[][]
   // Each word once, with a command that has it: every shell reading gives the commands again.
   const named = new Map(raw.flatMap((words) => runs(words).map((word): [string, string[]] => [word, words])));
   const commands = [...named.values()];
-  for (const { targets, folders } of readings(command, calls, [...named.keys()], resolve(home(env), expand(cwd, env)), env, () => above([store]))) {
+  for (const { targets, folders, lost } of readings(command, calls, [...named.keys()], resolve(home(env), expand(cwd, env)), env, () => above([store]))) {
     for (const [i, word] of targets.entries()) for (const folder of folders) {
+      // In a folder the guard cannot tell, a bare word names no file by itself (owner-files.mts).
+      if (lost && !/[./]/.test(word)) continue;
       const path = reached(folder, expand(shown(word), env));
       if (path === null || !inside.is(whole(path))) continue;
       const words = commands[i]!;

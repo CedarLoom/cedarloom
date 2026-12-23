@@ -71,6 +71,7 @@ test('guard extension run: a file named as a program the guard knows is judged b
 test('guard extension run: reading the store, cedarloom ext run and a write keep their answers', async () => {
   const { folder, shell } = installed();
   for (const command of [`cat ${folder}/bin/tool`, `ls ${folder}`, `cd ${folder} && cat bin/tool && ls`, `cd ${folder} && bash -lc 'ls && cat bin/tool | head -5'`, `cd ${folder} && TMPDIR=/tmp cat bin/tool`, 'ls link/bin | xargs -I{} diff link/bin/tool {}', 'grep -n x link/bin/tool', 'nohup cat link/bin/tool', 'watch cat link/bin/env', "bash -c 'cat link/bin/tool' now", 'node -e "print(link/bin/tool)"', 'node lib/*.mjs', 'cedarloom ext run acme sync', 'cedarloom ext list', 'node x.mjs', './link.mjs']) assert.equal(await shell(command), null, command);
+  assert.equal(await shell('npm run extensions', undefined, { CEDARLOOM_SHELL_FOLDER: 'kept' }), null);
   assert.match(await shell(`rm ${folder}/bin/tool`) ?? '', / \[owner-files\]$/);
   assert.match(await shell('cedarloom ext run acme sync --confirm') ?? '', / \[cedarloom-ext-approve\]$/);
 });
