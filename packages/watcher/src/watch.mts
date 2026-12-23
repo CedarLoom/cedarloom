@@ -390,10 +390,10 @@ function unanswered(c: Context) {
   // When the watcher first named a text to the owner under EDITED_LEFT, or null.
   const told = (t: Text) => c.texts.filter((x) => x.kind === 'comment' && x.author?.toLowerCase() === c.self.toLowerCase() && byAgent(x.body) && x.body.startsWith(EDITED_LEFT) && soundText(x, c.trust) && x.body.split(/\r?\n/).includes(`- ${t.url}`)).map((x) => Date.parse(x.at)).sort((a, b) => a - b)[0] ?? null;
   // The texts of accounts that count that ask for changes and were edited by an account that does not: no worker reads them, so they are the
-  // owner's, until a session answers them, their thread is resolved, or the needsHuman label goes after the comment that named them. A
+  // owner's, until a session answers them or, once a comment named them, their thread is resolved or the needsHuman label goes. A
   // review bot's inline comment is its thread's (soundThread).
-  const edited = () => since(c.trust, session, authorTrust).filter((t) => !soundText(t, c.trust) && !settled(t) && !(t.kind === 'review comment' && listed(t.author))
-    && !(Date.parse(c.needsOwner.unlabelled ?? '') > (told(t) ?? Infinity)));
+  const edited = () => since(c.trust, session, authorTrust).filter((t) => !soundText(t, c.trust) && !(t.kind === 'review comment' && listed(t.author))
+    && !(told(t) !== null && (settled(t) || Date.parse(c.needsOwner.unlabelled ?? '') > (told(t) ?? Infinity))));
   // Whether a thread's opening comment counts by its editors, so a worker may read it.
   const soundThread = (th: Thread) => { const [first] = c.texts.filter((t) => th.comment !== null && t.thread === th.comment).sort((a, b) => Date.parse(a.at) - Date.parse(b.at)); return !first || soundText(first, c.trust); };
   return { listed, fixing, kept, counts, counted, conflicts, session, raised, since, requested, edited, told, soundThread };
@@ -433,15 +433,15 @@ function decided(pr: Pr, c: Context): Decision {
   };
   // Only a reply's follow-up goes past a worker that waits for an answer, and it stops that worker.
   if (c.running && !(answer.length && counts.length < c.followUps)) return { action: 'skip', reason: waits };
-  // The texts edited() leaves to the owner, each named once. At never they hold the merge alone; else the label comes first, and follow-ups
-  // for the rest go on under it.
+  // The texts edited() leaves to the owner, each named once, before anything else starts. At never they then hold the merge alone; else the
+  // label comes first, and follow-ups for the rest go on under it.
   const uncounted = edited();
   const editedLeft = (): Decision => {
     const why = `${uncounted.length} text(s) asking for changes were edited by an account whose text does not count`, untold = uncounted.filter((t) => told(t) === null);
     const comment = `${EDITED_LEFT} ${pr.headRefOid}: an account whose text does not count edited them, or the host does not name who did, so no worker reads them. Write what still holds as a new comment. ${atNever ? `The pull request stays open until their threads are resolved, or you add \`${needsHuman}\` and remove it. ${NO_LABEL}` : `Then remove \`${needsHuman}\`.`}\n\n${untold.map((t) => `- ${t.url}`).join('\n')}`;
     return { ...(atNever ? { action: 'wait' as const, took: { kind: 'edited texts' as const, reason: why } } : { action: 'needs-human' as const }), reason: `${atNever ? 'left open by needsHuman never: ' : ''}${why}`, ...(untold.length ? { comment } : {}) };
   };
-  if (uncounted.length && !owner && !atNever) return editedLeft();
+  if (!owner && uncounted.some((t) => !atNever || told(t) === null)) return editedLeft();
   // A question newer than the last counted follow-up that no reply resumes (also one asked while the label was on for another
   // reason, which a reply does not lift) holds the counted follow-ups: the owner answers it first.
   const asking = owner && !answer.length && Date.parse(lastPost(c.texts, c.self, QUESTION)?.at ?? '') > Math.max(0, ...counted);
@@ -563,8 +563,6 @@ function decided(pr: Pr, c: Context): Decision {
     if (!owner && atNever && (capped ? !all.some((t) => t.body.includes(`${MORE} (`) && CAP_MORE.test(t.body)) && here <= 1 : here === 1)) return c.paused ? paused : { action: 'follow-up', conflict: at, reasons: [...on, `${MORE} (${why})`], failed: [], texts: [] };
     if (!owner) return atNever ? open(why) : { action: 'needs-human', reason: why, comment: stopComment(why, c.followUps, needsHuman) };
   }
-  // At never the comment names the edited texts at once, whatever else the merge waits for.
-  if (atNever && !owner && uncounted.some((t) => told(t) === null)) return editedLeft();
   // The reply's follow-up counts toward the cap too; the label is on already.
   if (owner && (question || asking)) return { action: 'skip', reason: answer.length ? `${waits}: ${counts.length} follow-ups ran, so a reply starts none` : waits };
   // A review bot's text whose findings no follow-up fixes goes to the owner, once: each such text since the session's end that no such
