@@ -19,9 +19,9 @@ function value(source, scope) {
 }
 
 // A run of ci.yml. reached: the outputs of `changes` that are true; failed: jobs that fail; cancelled: jobs GitHub cancels.
-function run({ event = 'pull_request', draft = false, branch = 'topic', reached = [], light = false, failed = [], cancelled = [] }) {
+function run({ event = 'pull_request', draft = false, branch = 'topic', reached = [], light = false, failed = [], cancelled = [], action = 'synchronize', changes }) {
   const pull = event === 'pull_request';
-  const github = { event_name: event, head_ref: pull ? branch : '', event: pull ? { pull_request: { draft } } : {} };
+  const github = { event_name: event, head_ref: pull ? branch : '', event: pull ? { action, changes, pull_request: { draft } } : {} };
   const outputs = { changes: { specs: reached.includes('app') ? 'all' : 'none' }, 'release-pr': { light: String(light) } };
   for (const k of ['plugin', 'app', 'cli', 'srt', 'devcontainer', 'macos', 'site']) outputs.changes[k] = String(reached.includes(k));
   const results = {};
@@ -72,9 +72,11 @@ test('ci.yml: a draft runs the Linux jobs its change reaches, with the static ch
 });
 
 test('ci.yml: marking a draft ready starts the full run after the draft run, and a push cancels the run before it', () => {
-  assert.deepEqual(on.pull_request.types, ['opened', 'reopened', 'synchronize', 'ready_for_review', 'converted_to_draft']);
+  assert.deepEqual(on.pull_request.types, ['opened', 'reopened', 'synchronize', 'ready_for_review', 'converted_to_draft', 'edited']);
   // One group per event and branch, the draft state no part of it.
-  assert.equal(concurrency.group, '${{ github.workflow }}-${{ github.event_name }}-${{ github.head_ref || github.ref }}');
+  const group = (action, changes) => value(concurrency.group.split('-${{').at(-1).replace(/^/, '${{'), { github: { run_id: 7, event: { action, changes } } });
+  assert.match(concurrency.group, /^\$\{\{ github\.workflow \}\}-\$\{\{ github\.event_name \}\}-\$\{\{ github\.head_ref \|\| github\.ref \}\}-/);
+  assert.deepEqual([group('synchronize'), group('edited', { base: {} }), group('edited', { title: {} })], ['', '', 7]);
   for (const [event_name, action, cancels] of [['pull_request', 'synchronize', true], ['pull_request', 'converted_to_draft', true], ['pull_request', 'ready_for_review', false], ['merge_group', 'checks_requested', false]])
     assert.equal(value(concurrency['cancel-in-progress'], { github: { event_name, event: { action } } }), cancels, action);
   assert.deepEqual(jobsOf(run({})), ['plugin-tests']);
@@ -95,6 +97,15 @@ test('ci.yml: `check` judges every job but CodeQL, which has its own rule, and n
   assert.deepEqual(jobs.check.steps.find((step) => step.uses?.startsWith('re-actors/alls-green@')).with, { jobs: '${{ toJSON(needs) }}', 'allowed-skips': '${{ steps.skips.outputs.list }}' });
   for (const [id, job] of Object.entries(jobs)) assert.equal(job['continue-on-error'], undefined, id);
   for (const step of jobs.check.steps) assert.equal(step['continue-on-error'], undefined);
+});
+
+test('ci.yml: a changed base starts the full run of a ready pull request and the draft run of a draft, a changed title or text nothing', () => {
+  const base = { action: 'edited', changes: { base: { ref: { from: 'topic-below' } } }, reached: everything };
+  const ready = run(base), draft = run({ ...base, draft: true });
+  assert.deepEqual([jobsOf(ready), ready.check], [[...linux, 'plugin-tests-macos'].sort(), true]);
+  assert.deepEqual([jobsOf(draft), draft.check], [linux, 'not reported']);
+  for (const isDraft of [false, true]) for (const branch of ['topic', 'release-please--main'])
+    assert.deepEqual(run({ action: 'edited', changes: { body: { from: '' } }, reached: everything, draft: isDraft, branch }), { ran: [], check: 'skipped' });
 });
 
 test('ci.yml: a red `static` keeps a pull request off the Macs, never the release pull request', () => {
