@@ -1319,8 +1319,11 @@ test('guard: a tag push or a tag ref write is a release, and actions.release sco
   };
   const strict = withTags(removalGuard({}, {}, 'o/r'), 'v1.0.0', 'rc-1', 'docs-1');
   const tagged = withTags(removalGuard({}, { needsHuman: 'never', actions: { release: 'allow' } }, 'o/r'), 'v1.0.0', 'rc-1', 'docs-1');
-  const pushes = ['git push origin refs/tags/v1.0.0', 'git push origin v1.0.0', 'git push origin tag v1.0.0', 'git push origin +HEAD:refs/tags/v1.0.0', 'git push origin :refs/tags/v1.0.0', 'git push --delete origin v1.0.0', 'git push origin HEAD v1.0.0', 'git push --tags', 'git push origin --follow-tags', 'git push --mirror origin', 'git push origin refs/tags/*:refs/tags/*', 'git -C . push origin v1.0.0', 'git push origin v1.0.0:release', 'git push -o ci.skip origin refs/tags/v1.0.0', 'git push --tag origin', 'git push --follow origin main', 'git push --mirr origin', 'git push origin tags/v1.0.0', 'git push -f origin HEAD:v1.0.0', 'git push origin :tags/v1.0.0', "git push origin 'refs/*:refs/*'", "git push --prune origin 'refs/t*:refs/t*'", 'git tag v3.0.0 && git push origin v3.0.0', 'git fetch --tags && git push origin v9.9.9', 'git fetch origin --tags; git push origin x9', 'git pull -t&&git push origin x9', 'git --git-dir x tag v5; git push origin x9', 'git -C "a b" tag v5; git push origin x9', 'git -P tag v5; git push origin x9', 'git -c push.followTags=true push origin main', "git -c remote.origin.push='refs/tags/*:refs/tags/*' push origin"];
+  const pushes = ['git push origin refs/tags/v1.0.0', 'git push origin v1.0.0', 'git push origin tag v1.0.0', 'git push origin +HEAD:refs/tags/v1.0.0', 'git push origin :refs/tags/v1.0.0', 'git push --delete origin v1.0.0', 'git push origin HEAD v1.0.0', 'git push --tags', 'git push origin --follow-tags', 'git push --mirror origin', 'git push origin refs/tags/*:refs/tags/*', 'git -C . push origin v1.0.0', 'git push origin v1.0.0:release', 'git push -o ci.skip origin refs/tags/v1.0.0', 'git push --tag origin', 'git push --follow origin main', 'git push --mirr origin', 'git push origin tags/v1.0.0', 'git push -f origin HEAD:v1.0.0', 'git push origin :tags/v1.0.0', "git push origin 'refs/*:refs/*'", "git push --prune origin 'refs/t*:refs/t*'", 'git -c push.followTags=true push origin main', "git -c remote.origin.push='refs/tags/*:refs/tags/*' push origin"];
   for (const command of pushes) assert.match(await strict(command) ?? '', /refused a release/, command);
+  // A name the command may tag first may be a branch or a tag.
+  const made = ['git tag v3.0.0 && git push origin v3.0.0', 'git fetch --tags && git push origin v9.9.9', 'git fetch origin --tags; git push origin x9', 'git pull -t&&git push origin x9', 'git --git-dir x tag v5; git push origin x9', 'git -C "a b" tag v5; git push origin x9', 'git -P tag v5; git push origin x9'];
+  for (const command of made) assert.match(await strict(command) ?? '', /refused a push it cannot read/, command);
   // The lookup follows the repository the options name: -C, --git-dir and --work-tree.
   const other = withTags(removalGuard({}, {}, 'o/x'), 'v9.0.0');
   for (const command of [`git -C ${other.folder} push origin v9.0.0`, `git --git-dir=${other.folder}/.git push origin v9.0.0`, `git --git-dir ${other.folder}/.git push origin v9.0.0`, `git --work-tree=${other.folder} push origin v9.0.0`, 'git -c push.followTags push origin main', 'git -c remote.origin.mirror=true push origin', 'git --config-env=push.followTags=X push origin main']) assert.match(await strict(command) ?? '', /refused a release/, command);
@@ -1332,7 +1335,7 @@ test('guard: a tag push or a tag ref write is a release, and actions.release sco
   for (const command of api) assert.match(await strict(command) ?? '', /refused (a release|a write to an API path the shell fills in)/, command);
   for (const command of ['gh api repos/o/r/git/refs -f ref=refs/heads/topic -f sha=abc', 'gh api -X DELETE repos/o/r/git/refs/heads/topic', 'gh api repos/o/r/git/ref/tags/v1.0.0']) assert.equal(await strict(command), null, command);
   // Where actions.release passes with no list, all of them pass.
-  for (const command of [...pushes.filter((c) => !c.includes('*') && !c.includes('--tags')), ...api.slice(0, 4)]) assert.equal(await tagged(command), null, command);
+  for (const command of [...made, ...pushes.filter((c) => !c.includes('*') && !c.includes('--tags')), ...api.slice(0, 4)]) assert.equal(await tagged(command), null, command);
   // A tag passes only where it is in every context's allow list and in no block list; one the guard cannot read as one tag is refused
   // while a list is set.
   const listed = withTags(removalGuard({}, { needsHuman: 'never', actions: { release: { routine: 'allow', elevated: 'allow', critical: 'allow', allow: [{ tag: 'v*' }], block: [{ tag: 'v2.*' }] } } }, 'o/r'), 'v1.0.0', 'v2.0.0', 'rc-1');
@@ -1349,7 +1352,7 @@ test('guard: a tag push or a tag ref write is a release, and actions.release sco
 });
 
 test('guard: a push reads tags past a cd or GIT_DIR, a tag only the remote has, and the repository config\'s push settings', async () => {
-  const REFUSED = /refused a release/;
+  const REFUSED = /refused a (?:release|push it cannot read)/;
   const git = (folder: string, ...args: string[]) => execFileSync('git', ['-C', folder, '-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgSign=false', '-c', 'tag.gpgSign=false', ...args], { encoding: 'utf8' });
   const repo = (...tags: string[]) => {
     const guard = removalGuard({}, {}, 'o/r');
@@ -1443,7 +1446,7 @@ test('guard: a push reads tags past a cd or GIT_DIR, a tag only the remote has, 
   // A setting that makes hookFreeGit refuse a repository does not hide what the push reads from it.
   assert.equal(await configured(['credential.helper', 'store'])('git push origin main'), null);
   assert.match(await configured(['credential.helper', 'store'], ['push.followTags', 'true'])('git push origin main') ?? '', REFUSED);
-  // A config git cannot read counts as every tag.
+  // A config git cannot read may push any tag.
   const broken = repo('v1.0.0');
   writeFileSync(join(broken.folder, '.git', 'config'), '[push\n');
   assert.match(await broken('git push origin main') ?? '', REFUSED);
