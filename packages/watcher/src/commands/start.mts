@@ -3,6 +3,7 @@ import { spawn } from 'node:child_process';
 import { chmodSync, closeSync, mkdirSync, openSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { withoutPushHook } from '@cedarloom/config/push-hook';
 import { escaped } from '@cedarloom/shared/child';
 import { startTime } from '@cedarloom/shared/lock';
 import { type LogLevel, stamp } from '@cedarloom/shared/log';
@@ -99,8 +100,8 @@ export function start(debug: boolean) {
   if (service.kind) return { ...load(service.kind, [process.execPath, SELF, 'supervise', level], DIR, log), log, ...warning };
   const out = openSync(log, 'a');
   // Without the Orca session tag of the agent session that starts it: Orca signals every process that carries it when it closes that
-  // session, which would end the supervisor, the watcher and its workers with it.
-  const env = { ...process.env };
+  // session, which would end the supervisor, the watcher and its workers with it. Without that session's release check in git push too.
+  const env = withoutPushHook(process.env);
   delete env['ORCA_PROVIDER_TREE'];
   const child = spawn(process.execPath, [SELF, 'supervise', level], { cwd: DIR, env, detached: true, stdio: ['ignore', out, out], windowsHide: true });
   child.on('error', () => {});

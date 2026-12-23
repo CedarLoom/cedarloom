@@ -340,8 +340,9 @@ const ELSEWHERE = ['GH_REPO', 'GH_HOST', 'GIT_DIR', 'GIT_WORK_TREE', 'GIT_COMMON
 // OpenCode's workdir). Any error in the check refuses.
 export function dispatchAllowed(command: string, folders: unknown[], allowed: string[], runGit: (git: string, folder: string, args: string[]) => string, cwd = '.', env: NodeJS.ProcessEnv = process.env) {
   try {
+    const own = withoutPushHook(env);
     const [, file = '', ref = ''] = LISTED_RUN.exec(command.trim()) ?? [];
-    if (!allowed.includes(file) || /^(head|refs|heads|tags|remotes)(\/|$)/i.test(ref) || ELSEWHERE.some((name) => withoutPushHook(env)[name])) return false;
+    if (!allowed.includes(file) || /^(head|refs|heads|tags|remotes)(\/|$)/i.test(ref) || ELSEWHERE.some((name) => own[name])) return false;
     if (!folders.every((folder) => folder === undefined || (typeof folder === 'string' && realpathSync(resolve(cwd, folder)) === realpathSync(cwd)))) return false;
     const program = gitProgram();
     if (!program) return false;

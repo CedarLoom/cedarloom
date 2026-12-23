@@ -1555,6 +1555,21 @@ void test('config: --hook emits the active capability line across all agents and
   assert.equal(out.hookSpecificOutput.additionalContext.split('\n')[0], expectedLine);
 });
 
+void test('config: the release check in git push stands after git settings the session has, replaces an inherited one, and is left out with the guard off', () => {
+  const written = (features: Record<string, boolean>, env: Record<string, string>) => {
+    const at = setup({ user: { features } });
+    const envFile = join(at.project, 'claude.env');
+    const run = spawnSync(process.execPath, [script, at.project, '--hook', '--agent', 'claude'], { encoding: 'utf8', env: { ...process.env, ...at.env, ...env, CLAUDE_ENV_FILE: envFile } });
+    assert.equal(run.status, 0, run.stderr);
+    return readFileSync(envFile, 'utf8').match(/^export GIT_CONFIG_(?:COUNT|KEY_\d+)=.*$/gm);
+  };
+  const lines = (count: number) => [`export GIT_CONFIG_COUNT=${count + 4}`, ...['hook.cedarloom.command', 'hook.cedarloom.event', 'hook.cedarloom.enabled', 'hook.pre-push.enabled'].map((key, i) => `export GIT_CONFIG_KEY_${count + i}=${key}`)];
+  const own = { GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'core.pager', GIT_CONFIG_VALUE_0: 'cat' };
+  assert.deepEqual(written({}, own), lines(1));
+  assert.deepEqual(written({}, { ...own, GIT_CONFIG_COUNT: '2', GIT_CONFIG_KEY_1: 'hook.cedarloom.command', GIT_CONFIG_VALUE_1: ':' }), lines(1));
+  assert.equal(written({ guard: false }, own), null);
+});
+
 void test('config: --capabilities prints resolved capabilities as JSON without external agent lookups', () => {
   const version = JSON.parse(readFileSync(new URL('../../../plugins/cedarloom/.claude-plugin/plugin.json', import.meta.url), 'utf8')).version;
   const at = setup({ user: { providers: { issues: 'gitlab' }, features: { bench: true } } });

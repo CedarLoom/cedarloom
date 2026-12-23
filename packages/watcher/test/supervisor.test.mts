@@ -190,23 +190,23 @@ WantedBy=default.target
   }
 });
 
-test('watcher: start drops the session tag: a watcher started with ORCA_PROVIDER_TREE set runs, and runs its programs, without it', async (t) => {
+test('watcher: start drops the session tag and the release check in git push: a watcher started with them runs, and runs its programs, without them', async (t) => {
   const root = mkdtempSync(join(tmpdir(), 'supervised-tag-'));
   stopAfter(t, root);
   const bin = join(root, 'bin');
   const seen = join(root, 'seen');
   mkdirSync(bin);
-  // Each gh call the watcher makes appends the tag it got, or unset.
-  writeFileSync(join(bin, 'gh'), `#!/bin/sh\necho "\${ORCA_PROVIDER_TREE-unset}" >> '${seen}'\necho "[]"\n`);
+  // Each gh call the watcher makes appends the tag and the count of git settings it got, or unset.
+  writeFileSync(join(bin, 'gh'), `#!/bin/sh\necho "\${ORCA_PROVIDER_TREE-unset} \${GIT_CONFIG_COUNT-unset}" >> '${seen}'\necho "[]"\n`);
   chmodSync(join(bin, 'gh'), 0o755);
   // No service manager answers, so start runs the supervisor itself; HOME and XDG_CONFIG_HOME keep stop off the user's service files.
   for (const name of ['launchctl', 'systemctl']) writeFileSync(join(bin, name), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
-  const env = { ...process.env, ORCA_PROVIDER_TREE: 'session-1', HOME: root, XDG_CONFIG_HOME: join(root, 'config'), XDG_STATE_HOME: join(root, 'state'), XDG_DATA_HOME: join(root, 'data'), PATH: `${bin}:/usr/bin:/bin` };
+  const env = { ...process.env, ORCA_PROVIDER_TREE: 'session-1', GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'hook.cedarloom.command', GIT_CONFIG_VALUE_0: ':', HOME: root, XDG_CONFIG_HOME: join(root, 'config'), XDG_STATE_HOME: join(root, 'state'), XDG_DATA_HOME: join(root, 'data'), PATH: `${bin}:/usr/bin:/bin` };
   const run = (command) => JSON.parse(spawnSync(process.execPath, [WATCHER, command], { env, encoding: 'utf8' }).stdout);
   run('start');
   // The shell creates the file before it writes the line: wait for a whole line.
   await until(() => existsSync(seen) && readFileSync(seen, 'utf8').includes('\n'));
-  assert.deepEqual([...new Set(readFileSync(seen, 'utf8').split('\n').filter(Boolean))], ['unset']);
+  assert.deepEqual([...new Set(readFileSync(seen, 'utf8').split('\n').filter(Boolean))], ['unset unset']);
 });
 
 test('watcher: a watcher ended by a signal and its supervisor each leave their end line at error level, with the start line the only lines at that log level', async (t) => {

@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
+import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pushHookLines } from '@cedarloom/config/push-hook';
@@ -15,10 +15,10 @@ const elsewhere = at("else 'where' $x");
 // The home folder lies in the machine's temporary folder, so of the two only TMPDIR counts as one here.
 const env: Record<string, string> = {
   PATH: process.env['PATH']!, HOME: at('home'), TMPDIR: at('tmp'), XDG_CONFIG_HOME: at('config'), XDG_STATE_HOME: at('state'),
-  GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@example.invalid', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@example.invalid',
+  GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@example.invalid', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@example.invalid', GITLAB_HOST: 'git.example.invalid',
 };
 const [, major, minor] = /(\d+)\.(\d+)/.exec(execFileSync('git', ['--version'], { encoding: 'utf8' })) ?? [];
-const skip = Number(major) < 3 && Number(minor) < 54 && 'git here runs no hook from its config';
+const skip = process.platform === 'win32' || Number(major) < 3 && Number(minor) < 54 && 'git here runs no hook from its config';
 const lines = pushHookLines(elsewhere, env);
 const envFile = at('start.sh');
 writeFileSync(envFile, `export CEDARLOOM_ACTIVE=1\n${lines}`);
@@ -111,15 +111,25 @@ void test('push step: actions.release of the session and of the pushed repositor
   const logged = () => readdirSync(state).filter((n) => n.startsWith('actions-')).flatMap((n) => readFileSync(join(state, n), 'utf8').trim().split('\n').map((l) => JSON.parse(l) as { action: string; refused: boolean; command: string }));
   const { work, refs } = repository();
   git(work, 'tag', 'w1');
+  const before = logged().length;
   assert.equal(run(`cd ${work}; git push origin v9`).status, 0);
   assert.match(pushed(`cd ${work}; git push origin w1`), REFUSED);
   assert.equal(refs(), 'refs/tags/v9');
-  const { action, refused, command } = logged().at(-1)!;
-  assert.deepEqual([action, refused, command], ['release', true, 'git push refs/tags/w1']);
-  // The pushed repository's config may be stricter than the session's.
+  assert.deepEqual(logged().map((l) => [l.action, l.refused, l.command]).slice(before), [['release', true, 'git push refs/tags/w1']]);
+  // Either folder's config may be stricter.
+  const session = join(elsewhere, 'cedarloom.json');
+  writeFileSync(session, JSON.stringify({ actions: { release: { critical: 'ask' } } }));
+  assert.match(pushed(`cd ${work} && git push origin v9:refs/tags/v7`), REFUSED);
+  rmSync(session);
   const strict = repository();
   writeFileSync(join(strict.work, 'cedarloom.json'), JSON.stringify({ actions: { release: { critical: 'ask' } } }));
   assert.match(pushed(`cd ${strict.work} && git push origin v9`), REFUSED);
+  // The config of a repository on a host of the user's own, which the environment names, though the command sets another.
+  const hosted = repository();
+  git(hosted.work, 'remote', 'set-url', 'origin', 'https://git.example.invalid/group/app.git');
+  git(hosted.work, 'remote', 'set-url', '--push', 'origin', hosted.remote);
+  writeFileSync(config, JSON.stringify({ features: { guard: false }, repos: { 'group/app': { features: { guard: true } } } }));
+  assert.match(pushed(`export GITLAB_HOST=; cd ${hosted.work} && git push origin v9`), REFUSED);
   // A config that cannot be read passes no tag.
   appendFileSync(config, 'x');
   assert.match(pushed(`cd ${work} && git push origin v9:refs/tags/v7`), REFUSED);

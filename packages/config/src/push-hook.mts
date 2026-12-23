@@ -4,6 +4,7 @@
 import { realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
+import { REPOSITORY_PROVIDERS } from '@cedarloom/contracts/tracker';
 import { PLUGIN } from '@cedarloom/shared/plugin-folder';
 import type { Env } from './values.mts';
 
@@ -12,14 +13,16 @@ const inner = (s: string) => `'${s.replaceAll("'", `'"'"'`)}'`;
 const outer = (s: string) => `"${s.replace(/[\\"$`]/g, '\\$&')}"`;
 const real = (path: string) => { try { return realpathSync(path); } catch { return null; } };
 
-// What the check runs with, whatever the pushing command sets: the config the guard reads and the folders a temporary repository lies in.
-const PINNED = ['HOME', 'PATH', 'XDG_CONFIG_HOME', 'XDG_STATE_HOME', 'CEDARLOOM_STATE_DIR', 'CEDARLOOM_SANDBOX'];
+// What the check runs with, whatever the pushing command sets: where the config, the state and git's own config lie, and the hosts by which
+// the config knows a repository's origin.
+const PINNED = ['HOME', 'PATH', 'XDG_CONFIG_HOME', 'XDG_STATE_HOME', 'CEDARLOOM_STATE_DIR', 'CEDARLOOM_SANDBOX', 'GIT_CONFIG_GLOBAL', 'GIT_CONFIG_SYSTEM', 'GIT_CONFIG_NOSYSTEM',
+  ...new Set(Object.values(REPOSITORY_PROVIDERS).flatMap(({ env }) => [env.host, ...(env.extra ?? [])]))];
 function command(project: string, env: Env): string {
   const temporary = [...new Set([env['TMPDIR'] ?? '', '/tmp'].filter((f) => isAbsolute(f)).map(real).filter((f) => f !== null && f !== '/' && !`${real(env['HOME'] || homedir()) ?? ''}/`.startsWith(`${f}/`)))];
   const pinned = PINNED.flatMap((name) => (env[name] ? [inner(`${name}=${env[name]}`)] : []));
   const refuse = `{ echo 'CedarLoom: the release check refused this push or could not run, so nothing is pushed.' >&2; exit 1; }`;
-  // Only a push whose lines name a tag starts Node.js, which reads them.
-  return `r=$(cat) || ${refuse}; case "$r" in *' refs/'[Tt][Aa][Gg][Ss]/*) printf '%s\\n' "$r" | /usr/bin/env -i ${pinned.join(' ')} node ${inner(join(PLUGIN, 'hooks/guard/pre-push.mts'))} ${inner(JSON.stringify({ project, temporary }))} "$2" || ${refuse};; esac; :`;
+  // Only a push whose lines name a tag starts Node.js, which reads them, from / so no version file of the pushed repository picks another one.
+  return `r=$(cat) || ${refuse}; case "$r" in *' refs/'[Tt][Aa][Gg][Ss]/*) f=$PWD; printf '%s\\n' "$r" | (cd / && /usr/bin/env -i ${pinned.join(' ')} node ${inner(join(PLUGIN, 'hooks/guard/pre-push.mts'))} ${inner(JSON.stringify({ project, temporary }))} "$2" "$f") || ${refuse};; esac; :`;
 }
 
 // The settings git reads the hook from. enabled goes over a false of the repository's config, for the hook and, in a later git, for the event.
@@ -41,6 +44,9 @@ export function withoutPushHook(env: Env): Env {
   const all = Number(env['GIT_CONFIG_COUNT'] || 0);
   let count = all;
   for (; count > 0 && own.includes(kept[`GIT_CONFIG_KEY_${count - 1}`] ?? ''); count--) for (const part of ['KEY', 'VALUE']) delete kept[`GIT_CONFIG_${part}_${count - 1}`];
-  if (count < all) kept['GIT_CONFIG_COUNT'] = count ? String(count) : undefined;
+  if (count < all) {
+    if (count) kept['GIT_CONFIG_COUNT'] = String(count);
+    else delete kept['GIT_CONFIG_COUNT'];
+  }
   return kept;
 }

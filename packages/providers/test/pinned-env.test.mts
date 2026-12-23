@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { pinEnv, repinEnv } from '../src/session/pinned-env.mts';
+import { workerEnv } from '../src/session/worker.mts';
 
 // A repository with a linked worktree, a home folder with user settings, and each given settings file.
 function project(files: Record<string, Record<string, string | number>>) {
@@ -107,8 +108,11 @@ test('pinned env: variables another launcher sets are not emptied, and a project
 
 test('pinned env: a worker started from a session does not get half of the release check that session gives its commands', () => {
   const { worktree, start, at } = project({});
-  const check = (from: number) => Object.fromEntries(['command', 'event', 'enabled'].flatMap((key, i) => [[`GIT_CONFIG_KEY_${from + i}`, `hook.cedarloom.${key}`], [`GIT_CONFIG_VALUE_${from + i}`, 'x']]));
-  assert.equal(pinEnv(worktree, { ...start, ...check(0), GIT_CONFIG_COUNT: '3' }, at).env['GIT_CONFIG_COUNT'], '');
+  const check = (from: number) => Object.fromEntries(['hook.cedarloom.command', 'hook.cedarloom.event', 'hook.cedarloom.enabled', 'hook.pre-push.enabled'].flatMap((key, i) => [[`GIT_CONFIG_KEY_${from + i}`, key], [`GIT_CONFIG_VALUE_${from + i}`, 'x']]));
+  assert.equal(pinEnv(worktree, { ...start, ...check(0), GIT_CONFIG_COUNT: '4' }, at).env['GIT_CONFIG_COUNT'], '');
   // A setting the caller has besides stays.
-  assert.equal(pinEnv(worktree, { ...start, GIT_CONFIG_KEY_0: 'core.pager', GIT_CONFIG_VALUE_0: 'cat', ...check(1), GIT_CONFIG_COUNT: '4' }, at).env['GIT_CONFIG_COUNT'], '1');
+  assert.equal(pinEnv(worktree, { ...start, GIT_CONFIG_KEY_0: 'core.pager', GIT_CONFIG_VALUE_0: 'cat', ...check(1), GIT_CONFIG_COUNT: '5' }, at).env['GIT_CONFIG_COUNT'], '1');
+  // Nor does a worker of another agent, which gets the caller's environment.
+  Object.assign(process.env, { ...check(0), GIT_CONFIG_COUNT: '4' });
+  assert.deepEqual(Object.keys(workerEnv()).filter((name) => /^GIT_CONFIG_(?:COUNT|KEY|VALUE)/.test(name)), []);
 });
