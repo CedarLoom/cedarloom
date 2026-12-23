@@ -35,6 +35,13 @@ const LIMITS = {
 // A value past the warn limit warns, past the fail limit fails; null is unknown.
 const over = (value: number | null, [warn, fail]: readonly [number, number]): Status => (value === null ? 'unknown' : value > fail ? 'fail' : value > warn ? 'warn' : 'ok');
 const round = (n: number) => Math.round(n * 100) / 100;
+// A finding that did not pass names what to look at before its number.
+const named = <V extends number | null>(status: Status, what: string | undefined, value: V) => (status === 'ok' || status === 'unknown' || !what ? value : `${what}: ${value}`);
+const ref = (t: Task) => `${t.repo}#${t.issue ?? t.pr}`;
+// The task with the highest of a number.
+const top = (tasks: Task[], of: (t: Task) => number) => tasks.toSorted((a, b) => of(b) - of(a))[0];
+// A worker stopped because its pull request merged or closed while it ran (records/closed.mts) ended well: no failure.
+const settled = (j: Task['jobs'][number]) => j.reason?.class === 'stopped' && /^its pull request (merged|closed) while it ran$/.test(j.reason.text);
 
 const json = <T,>(file: string): T | null => {
   try { return JSON.parse(readFileSync(file, 'utf8')) as T; } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return null; throw e; }
@@ -121,24 +128,42 @@ export function health(src: Sources = defaults()): Health {
     const hours = median(merged.flatMap((t) => hoursToMerge(t) ?? []));
     const roundsPerTask = merged.length ? merged.reduce((s, t) => s + rounds(t), 0) / merged.length : null;
     const jobs = week.flatMap((t) => t.jobs).filter((j) => !continued(j.outcome));
-    const failed = jobs.filter((j) => j.outcome !== null && !['merged', 'closed', 'question'].includes(j.outcome));
+    const isFailed = (j: Task['jobs'][number]) => j.outcome !== null && !['merged', 'closed', 'question'].includes(j.outcome) && !settled(j);
+    const failed = jobs.filter(isFailed);
     const share = jobs.length ? failed.length / jobs.length : null;
+    const idle = started && !merged.length ? 'warn' : 'ok';
+    const slow = over(merged.length ? hours : null, LIMITS.readyToMergeHours);
+    const reworked = over(roundsPerTask, LIMITS.followUpRounds);
+    const failing = over(share, LIMITS.failedShare);
+    const worstFailed = top(week.filter((t) => t.jobs.some(isFailed)), (t) => t.jobs.filter(isFailed).length);
     return [
-      one('merges-per-day', 'throughput', started && !merged.length ? 'warn' : 'ok', round(merged.length / 7), '> 0 with work started', 'cedarloom tasks --since 7d'),
-      one('ready-to-merge-hours', 'throughput', over(merged.length ? hours : null, LIMITS.readyToMergeHours), merged.length ? round(hours) : null, `${LIMITS.readyToMergeHours[0]} hours`, 'cedarloom tasks --since 7d'),
-      one('follow-up-rounds', 'throughput', over(roundsPerTask, LIMITS.followUpRounds), roundsPerTask === null ? null : round(roundsPerTask), `${LIMITS.followUpRounds[0]} per merged task`, 'cedarloom tasks --since 7d'),
-      one('failed-runs', 'throughput', over(share, LIMITS.failedShare), failed.length, `${LIMITS.failedShare[0] * 100}% of ${jobs.length} runs`, 'cedarloom tasks --since 7d'),
+      one('merges-per-day', 'throughput', idle, named(idle, week.filter((t) => !endedInQueue(t)).map(ref)[0], round(merged.length / 7)), '> 0 with work started', 'cedarloom tasks --since 7d'),
+      one('ready-to-merge-hours', 'throughput', slow, named(slow, merged.length ? ref(top(merged, (t) => hoursToMerge(t) ?? 0)!) : undefined, merged.length ? round(hours) : null), `${LIMITS.readyToMergeHours[0]} hours`, 'cedarloom tasks --since 7d'),
+      one('follow-up-rounds', 'throughput', reworked, named(reworked, merged.length ? ref(top(merged, rounds)!) : undefined, roundsPerTask === null ? null : round(roundsPerTask)), `${LIMITS.followUpRounds[0]} per merged task`, 'cedarloom tasks --since 7d'),
+      one('failed-runs', 'throughput', failing, named(failing, worstFailed && ref(worstFailed), failed.length), `${LIMITS.failedShare[0] * 100}% of ${jobs.length} runs`, 'cedarloom tasks --since 7d'),
     ];
   });
 
   guard('queue', ['oldest-ready-wait', 'stale-claims'], () => {
     // Every task that still waits, however long ago it queued: an issue left over a week is the one that matters most.
-    const waiting = (tasks ?? []).filter((t) => t.phases.queued && !t.phases.claimed && t.outcome === null).map((t) => (now - Date.parse(t.phases.queued!.start)) / HOUR);
-    const oldest = tasks === null ? null : waiting.length ? Math.max(...waiting) : 0;
+    // Only what the watcher would start now: a watched repository's issue, open and ready at a recent ready read or in the owner's queue.
+    const watched = new Set(Object.keys(json<{ repos?: Record<string, unknown> }>(join(folder, 'pulls.json'))?.repos ?? {}).map((r) => r.toLowerCase()));
+    const ready = json<Record<string, { read: string; issues: { number: number }[] }>>(join(folder, 'ready.json')) ?? {};
+    const queued = new Set((json<string[]>(join(folder, 'queue.json')) ?? []).map((e) => e.toLowerCase()));
+    const startable = (t: Task) => {
+      const repo = t.repo.toLowerCase();
+      const read = ready[repo];
+      return watched.has(repo) && (queued.has(`${repo}#${t.issue}`) || (read !== undefined && now - Date.parse(read.read) <= LIMITS.pollAgeMin[1] * 60_000 && read.issues.some((i) => i.number === t.issue)));
+    };
+    const age = (t: Task) => (now - Date.parse(t.phases.queued!.start)) / HOUR;
+    const waiting = (tasks ?? []).filter((t) => t.phases.queued && !t.phases.claimed && t.outcome === null && startable(t));
+    const longest = top(waiting, age);
+    const oldest = tasks === null ? null : longest ? age(longest) : 0;
+    const waits = over(oldest, LIMITS.readyWaitHours);
     const claims = Object.values(activeClaims({ env: { ...process.env, CEDARLOOM_STATE_DIR: dirname(folder) } }).claims).filter((c) => now - Date.parse(c.at) > LIMITS.staleClaimHours[0] * HOUR);
     return [
-      one('oldest-ready-wait', 'queue', over(oldest, LIMITS.readyWaitHours), oldest === null ? null : round(oldest), `${LIMITS.readyWaitHours[0]} hours`, 'cedarloom queue'),
-      one('stale-claims', 'queue', claims.length ? 'warn' : 'ok', claims.length, `claims older than ${LIMITS.staleClaimHours[0]} hours`, 'cedarloom list'),
+      one('oldest-ready-wait', 'queue', waits, named(waits, longest && ref(longest), oldest === null ? null : round(oldest)), `${LIMITS.readyWaitHours[0]} hours`, 'cedarloom queue'),
+      one('stale-claims', 'queue', claims.length ? 'warn' : 'ok', named(claims.length ? 'warn' : 'ok', claims.map((c) => c.holder).join(', '), claims.length), `claims older than ${LIMITS.staleClaimHours[0]} hours`, 'cedarloom list'),
     ];
   });
 
@@ -183,21 +208,25 @@ export function health(src: Sources = defaults()): Health {
   guard('bugs', ['log-errors', 'repeated-job-failures'], () => {
     const errors = readLog(folder, new Date(now - DAY).toISOString()).split('\n').flatMap((l) => { const p = parsed(l); return p && p.level === 'error' && Date.parse(p.at) >= now - DAY ? [p.text.replace(/\b[0-9a-f]{7,40}\b|\d+/g, 'N')] : []; });
     const worst = [...Map.groupBy(errors, (e) => e)].toSorted((a, b) => b[1].length - a[1].length)[0];
-    const failures = Map.groupBy((week ?? []).flatMap((t) => t.jobs).filter((j) => j.reason), (j) => j.reason!.class);
+    const failures = Map.groupBy((week ?? []).flatMap((t) => t.jobs).filter((j) => j.reason && !settled(j)), (j) => j.reason!.class);
     const repeated = [...failures].toSorted((a, b) => b[1].length - a[1].length)[0];
+    const noisy = over(worst ? worst[1].length : 0, LIMITS.logErrors);
     return [
-      one('log-errors', 'bugs', over(worst ? worst[1].length : 0, LIMITS.logErrors), worst ? worst[1].length : 0, `${LIMITS.logErrors[0]} of one pattern in 24 hours`, 'cedarloom logs --level error --since 24h'),
+      one('log-errors', 'bugs', noisy, named(noisy, worst?.[0].slice(0, 80), worst ? worst[1].length : 0), `${LIMITS.logErrors[0]} of one pattern in 24 hours`, 'cedarloom logs --level error --since 24h'),
       // Without the task history no failure is known, which is no zero.
       one('repeated-job-failures', 'bugs', week === null ? 'unknown' : over(repeated ? repeated[1].length : 0, LIMITS.repeatedFailures), week === null ? null : repeated ? `${repeated[0]}: ${repeated[1].length}` : 0, `${LIMITS.repeatedFailures[0]} of one reason in 7 days`, 'cedarloom tasks --since 7d'),
     ];
   });
 
   guard('tokens', ['tokens-per-task'], () => {
-    const known = (week ?? []).filter((t: Task) => tokensKnown(t));
-    const sums = known.map((t) => t.jobs.reduce((s, j) => s + (total(j.tokens) ?? 0), 0));
-    const mid = median(sums);
-    const ratio = known.length && mid > 0 ? Math.max(...sums) / mid : null;
-    return [one('tokens-per-task', 'tokens', over(ratio, LIMITS.tokenRatio), ratio === null ? null : round(ratio), `${LIMITS.tokenRatio[0]}x the median`, 'cedarloom tasks --since 7d')];
+    const spent = (t: Task) => t.jobs.reduce((s, j) => s + (total(j.tokens) ?? 0), 0);
+    const known = (week ?? []).filter((t) => tokensKnown(t)).toSorted((a, b) => spent(b) - spent(a));
+    const mid = median(known.map(spent));
+    const ratio = (t: Task | undefined) => (t && mid > 0 ? spent(t) / mid : null);
+    // One large task alone only warns; it fails once a second one is as large.
+    const [first, second] = [ratio(known[0]), ratio(known[1])];
+    const status = over(second, LIMITS.tokenRatio) === 'fail' ? 'fail' : over(first, LIMITS.tokenRatio) === 'fail' ? 'warn' : over(first, LIMITS.tokenRatio);
+    return [one('tokens-per-task', 'tokens', status, named(status, known[0] && ref(known[0]), first === null ? null : round(first)), `${LIMITS.tokenRatio[0]}x the median`, 'cedarloom tasks --since 7d')];
   });
 
   guard('app', ['app-startup', 'app-render-p95', 'app-route-p95', 'app-client-errors'], () => {
