@@ -10,7 +10,7 @@ CedarLoom supports Claude Code, Codex, Antigravity, OpenCode and Copilot CLI. Co
 
 Other agents that read `AGENTS.md` or Claude Code files may load parts of CedarLoom. That is untested and unsupported: the guard and the workers are not enforced there.
 
-A further agent is added only when all three hold:
+A further agent is added only when the first two hold, and counts as experimental until the third does:
 
 - A user asks for it in an issue.
 - The agent documents a command hook that can deny a tool call, and a session-start hook that adds context.

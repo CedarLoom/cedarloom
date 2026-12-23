@@ -13,6 +13,8 @@ copilot plugin marketplace add CedarLoom/cedarloom#stable
 copilot plugin install cedarloom@cedarloom
 ```
 
+The skills of `@cedarloom/skills`, such as `/refine`, are a second plugin: run the two `cedarloom-skills` commands of the [README](../../README.md#github-copilot-cli) too.
+
 Copilot reads `.github/plugin/marketplace.json` of the generated branch, which names the Copilot build in `plugins/copilot` ([plugin reference](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-plugin-reference)).
 
 ## What loads
@@ -26,7 +28,7 @@ Copilot reads `.github/plugin/marketplace.json` of the generated branch, which n
 
 ## Workers
 
-A worker on Copilot is experimental too, and runs in the `plain` and `terminal` session providers ([Session providers](../providers/session.md#the-plain-provider)). It runs `copilot -p` ([programmatic reference](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-programmatic-reference)). Copilot has no command that prints its usage, so its room reads as unknown.
+A worker on Copilot is experimental too, and runs in the `plain` and `terminal` session providers ([Session providers](../providers/session.md#the-plain-provider)). It runs `copilot -p` ([programmatic reference](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-programmatic-reference)). Copilot has no command that prints its usage, so its room reads as unknown, and the [bench](bench.md) refuses a run on it.
 
 ## What only a real run proves
 

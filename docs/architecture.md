@@ -33,7 +33,7 @@ flowchart LR
   cli -- "starts and steers, edits the user config" --> watcher
   watcher -- "start, status, stop, cleanup" --> providers
   providers --> tools
-  tools -- "runs each worker in Claude Code, Codex or Antigravity" --> agent
+  tools -- "runs each worker in" --> agent
   agent -. "loads" .-> hooks
   watcher -- "polls, follows up, merges" --> github
   agent -- "pushes, opens pull requests" --> github
