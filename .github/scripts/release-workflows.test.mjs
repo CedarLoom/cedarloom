@@ -212,7 +212,7 @@ gh() {
   case "$*" in
     *git/ref/heads/*) echo '{"message":"Not Found","status":"404"}'; return 1 ;;
     *'graphql --input'*) cat > /dev/null; echo pinsha ;;
-    'pr view'*) echo PR_1 ;;
+    'pr list'*id,autoMergeRequest*) echo PR_1 ;;
   esac
 }
 `;

@@ -137,13 +137,15 @@ jobs:
               exit "$status"
             fi
           fi
-          if [ -z "$(gh pr list --head "$branch" --state open --json number --jq '.[0].number // empty')" ]; then
+          # A fork's pull request from a branch of the same name is never this one.
+          own='map(select(.isCrossRepository | not))[0]'
+          if [ -z "$(gh pr list --head "$branch" --state open --json number,isCrossRepository --jq "$own.number // empty")" ]; then
             jq -r .body "$RUNNER_TEMP/pin.json" > "$RUNNER_TEMP/body.md"
             gh pr create --base main --head "$branch" --title "$(jq -r .title "$RUNNER_TEMP/pin.json")" --body-file "$RUNNER_TEMP/body.md"
             if [ "$status" = 0 ]; then enable=$head; fi
           fi
           if [ -n "$enable" ]; then
-            id=$(gh pr view "$branch" --json id,autoMergeRequest --jq 'select(.autoMergeRequest == null) | .id')
+            id=$(gh pr list --head "$branch" --state open --json id,autoMergeRequest,isCrossRepository --jq "$own | select(. != null and .autoMergeRequest == null) | .id")
             if [ -n "$id" ]; then gh api graphql -f id="$id" -f head="$enable" -f query="$ENABLE" > /dev/null; fi
           fi
           # An older pin pull request is replaced by this one.
