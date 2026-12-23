@@ -15,6 +15,7 @@ import { writeFileAtomic } from '@cedarloom/shared/atomic-write';
 import { hookFreeGit, hookFreeGitBatch } from '@cedarloom/shared/git';
 import { requireProgram } from '@cedarloom/shared/lock';
 import { dropParts } from '@cedarloom/shared/log';
+import { claudeProfiles } from '@cedarloom/shared/state';
 import { exec } from './common.mts';
 import { claimRun } from './run-journal.mts';
 import { isFlowRun } from './runs/facts.mts';
@@ -232,14 +233,16 @@ export function pruneDependencies(job: { handled?: boolean; count?: string }, st
   return { removed, failed };
 }
 
-// Removes each Claude Code session scratch folder root/<project>/<session>/ once nothing in it changed for 3 days, no process holds
-// a path in it (held), no live session of configDirs names it and its transcript <configDir>/projects/*/<session>.jsonl did not
-// change for 3 days. Without a transcript in configDirs (Claude Code deleted it, or the session uses another config folder) the folder
-// waits 30 days, Claude Code's default transcript retention. One that stays while its project folder is gone (projectGone) loses its
-// dependency folders and clones early (sweepOrphan). root must be this user's own folder. Returns what went, what could not go and
-// each clone kept, why. cwds: the working folders of this machine's processes, read right before each clone's removal.
-export function sweepSessions(root: string, configDirs: string[], held: string[], now: number, cwds: () => string[]) {
+// Removes each Claude Code session scratch folder root/<project>/<session>/ once nothing in it changed for 3 days, no process holds a
+// path in it (held), no live session of configDirs (configs and each session profile an accounts provider named) names it and its
+// transcript <configDir>/projects/*/<session>.jsonl did not change for 3 days. Without a transcript in configDirs (Claude Code deleted
+// it, or the session uses another config folder) the folder waits 30 days, Claude Code's default transcript retention. One that stays
+// while its project folder is gone (projectGone) loses its dependency folders and clones early (sweepOrphan). root must be this user's
+// own folder. Returns what went, what could not go and each clone kept, why. cwds: the working folders of this machine's processes,
+// read right before each clone's removal.
+export function sweepSessions(root: string, configs: string[], held: string[], now: number, cwds: () => string[]) {
   const removed: Removal[] = [], failed: Failure[] = [], kept: Failure[] = [];
+  const configDirs = [...configs, ...claudeProfiles()];
   const dir = resolve(root);
   if (!existsSync(dir)) return { removed, failed, kept };
   const st = lstatSync(dir);

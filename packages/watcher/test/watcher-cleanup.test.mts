@@ -380,6 +380,41 @@ test('watcher cleanup: a session scratch folder goes 3 days after its last chang
   assert.ok(existsSync(join(root, '-proj', 'not-a-session', 'f')) && existsSync(join(base, 'elsewhere', id(6), 'f')));
 });
 
+test('watcher cleanup: a session open in a profile an accounts provider named keeps its scratch folder, and no scratch folder goes while the profiles cannot be read', (t) => {
+  const base = realpathSync(mkdtempSync(join(tmpdir(), 'watcher-profiles-')));
+  const root = join(base, 'claude-1'), config = join(base, 'config'), profiles = join(base, 'pool', 'sessions'), state = join(base, 'state', 'cedarloom');
+  const before = process.env.XDG_STATE_HOME;
+  process.env.XDG_STATE_HOME = join(base, 'state');
+  t.after(() => { if (before === undefined) delete process.env.XDG_STATE_HOME; else process.env.XDG_STATE_HOME = before; });
+  // Its project folder is gone, so its dependency folder would go after 12 hours. Its projects folder is the shared one, by a link.
+  const open = '00000001-0000-4000-8000-000000000000', ended = '00000002-0000-4000-8000-000000000000';
+  const project = projectName(join(base, 'gone'));
+  const modules = (session) => join(root, project, session, 'node_modules');
+  for (const session of [open, ended]) fill(join(modules(session), 'dep'));
+  mkdirSync(join(config, 'projects'), { recursive: true });
+  mkdirSync(join(profiles, '5-account', 'sessions'), { recursive: true });
+  symlinkSync(join(config, 'projects'), join(profiles, '5-account', 'projects'));
+  writeFileSync(join(profiles, '5-account', 'sessions', `${process.pid}.json`), JSON.stringify({ pid: process.pid, sessionId: open }));
+  writeFileSync(join(profiles, 'sequence.json'), '{}');
+  mkdirSync(state, { recursive: true });
+  const named = (text) => writeFileSync(join(state, 'account-profiles.json'), text);
+  const folders = (...list) => named(JSON.stringify({ claude: { provider: 'pool/acc', folders: list } }));
+  const sweep = () => sweepSessions(root, [config], [], Date.now() + 13 * 3_600_000, () => []);
+
+  symlinkSync(profiles, join(base, 'link'));
+  folders(join(base, 'link'));
+  assert.throws(sweep, /link not read: not a real folder/);
+  for (const damaged of ['{', 'null', '{"claude":{}}']) {
+    named(damaged);
+    assert.throws(sweep, /account-profiles\.json/, damaged);
+  }
+  assert.ok(existsSync(modules(ended)));
+  // A folder that does not exist holds no session. The extension of pool/acc is not installed: its session is open all the same.
+  folders(join(base, 'missing'), profiles);
+  assert.deepEqual(sweep().removed.map((r) => r.path), [modules(ended)]);
+  assert.ok(existsSync(join(modules(open), 'dep', 'f')));
+});
+
 // The folder name Claude Code gives a project in its scratch root.
 const projectName = (path) => path.replace(/[^a-zA-Z0-9]/g, '-');
 

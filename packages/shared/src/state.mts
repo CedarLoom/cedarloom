@@ -58,8 +58,9 @@ export const accountProfilesFile = (env: NodeJS.ProcessEnv = process.env) => joi
 export function accountProfiles(env: NodeJS.ProcessEnv = process.env): AccountProfiles {
   let kept: unknown;
   try { kept = JSON.parse(readFileSync(accountProfilesFile(env), 'utf8')); } catch { return {}; }
-  return Object.fromEntries(Object.entries(kept ?? {}).filter(([, of]) => typeof of?.provider === 'string' && Array.isArray(of.folders) && of.folders.every((folder: unknown) => typeof folder === 'string')));
+  return wellFormed(kept);
 }
+const wellFormed = (kept: unknown): AccountProfiles => Object.fromEntries(Object.entries(kept ?? {}).filter(([, of]) => typeof of?.provider === 'string' && Array.isArray(of.folders) && of.folders.every((folder: unknown) => typeof folder === 'string')));
 // Why the usage scan does not read a folder an accounts provider named, null when it does. The folder comes from an extension: it must
 // be a plain absolute path to a real folder, never a link, that belongs to the user.
 export function profilesRefusal(folder: string): string | null {
@@ -76,6 +77,25 @@ const profileFolders = (agent: string, env: NodeJS.ProcessEnv) => {
 };
 // Why claudeProjects skips a folder an accounts provider named, one reason per folder it skips.
 export const skippedProfiles = (env: NodeJS.ProcessEnv = process.env): string[] => profileFolders('claude', env).flatMap(({ why }) => why ?? []);
+
+// Claude Code's config folder of each session profile in the folders the accounts provider named, for the cleanup, which must know every
+// open session: a profile keeps its own list of them, also where its projects folder is a link to ~/.claude/projects. So this throws
+// where a profile could be missed, and counts the folders of a provider whose extension is gone too, as its sessions can still run.
+export function claudeProfiles(env: NodeJS.ProcessEnv = process.env): string[] {
+  const file = accountProfilesFile(env);
+  let text: string;
+  try { text = readFileSync(file, 'utf8'); } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return []; throw e; }
+  let kept: unknown;
+  try { kept = JSON.parse(text); } catch { throw new Error(`${file} is no JSON`); }
+  const folders = wellFormed(kept)['claude']?.folders;
+  if (!folders && (typeof kept !== 'object' || kept === null || 'claude' in kept)) throw new Error(`${file} names no session profiles that can be read`);
+  return (folders ?? []).flatMap((folder) => {
+    const why = profilesRefusal(folder);
+    if (why === 'does not exist') return [];
+    if (why !== null) throw new Error(`session profiles in ${folder} not read: ${why}`);
+    return readdirSync(folder).map((profile) => join(folder, profile));
+  });
+}
 
 // Claude Code's projects folders of session transcripts: first the config folder's, then each plain job's private home's, where a
 // sandboxed worker's CLAUDE_CONFIG_DIR puts its sessions (packages/providers/src/sandbox/srt.mts), and each session profile's own projects
