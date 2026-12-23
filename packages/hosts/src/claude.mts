@@ -51,6 +51,7 @@ export const claude = {
   marksSubagents: true,
   envVersion: (env) => /^claude-code_(\d+)-(\d+)-(\d+)(?:_|$)/.exec(env['AI_AGENT'] ?? '')?.slice(1).join('.') ?? null,
   stateFolder: (env) => env['CLAUDE_CONFIG_DIR'] || join(env['HOME'] || homedir(), '.claude'),
+  noMainInterface: null,
   stateVar: 'CLAUDE_CONFIG_DIR',
   workerSettings: true,
   ownSandbox: false,

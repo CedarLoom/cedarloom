@@ -102,9 +102,6 @@ export const benchPromoteApply = async (
   return benchPromote(exec, suite);
 };
 
-// What the bench run lock's refusal says when another suite run holds it.
-const LOCK_HELD = /bench-run\.lock: held by PID/;
-
 // The refusal of a start while the suite run of state still runs, else null.
 const running = (state: BenchState | null): Opened<never> | null =>
   state?.running === true
@@ -126,7 +123,7 @@ export const benchStart = async (
   const started = await start('cedarloom', args);
   if (started === null) return { ok: false, refusal: { code: 'command.missing', params: { command: 'cedarloom' } } };
   if (started === 'started') return { ok: true, value: { started: true } };
-  return (LOCK_HELD.test(started.stderr) ? running(await readState()) : null) ?? failed('cedarloom', args, started);
+  return running(await readState()) ?? failed('cedarloom', args, started);
 };
 
 // What `cedarloom bench add --dry-run --json` prints: the suite file, the task, and why bench suggest ranks it.

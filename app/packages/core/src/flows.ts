@@ -25,7 +25,7 @@ const FlowExpect = z.string().regex(/^(?:none|[0-9a-f]{64})$/);
 export const FlowId = z.string().regex(/^(?:builtin\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$/);
 
 /** A writable (user or project) flow template identifier. */
-export const EditableFlowId = z.string().regex(/^[a-z][a-z0-9-]{0,62}[a-z0-9]$/);
+const EditableFlowId = z.string().regex(/^[a-z][a-z0-9-]{0,62}[a-z0-9]$/);
 
 const SkillName = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
 const WriteAccess = z.enum(['read-only', 'workspace']);
