@@ -51,7 +51,7 @@ const jobChains = (env: NodeJS.ProcessEnv, sub: string[]) => {
 };
 
 // The session profile folders each agent's accounts provider named in its last good reading, with that provider, and past, those named
-// before that still exist, for the cleanup alone (packages/providers/src/accounts/profiles.mts writes them).
+// before, for the cleanup alone (packages/providers/src/accounts/profiles.mts writes them).
 export type AccountProfiles = Record<string, { provider: string; folders: string[]; past?: string[] }>;
 export const accountProfilesFile = (env: NodeJS.ProcessEnv = process.env) => join(stateFolder(env), 'account-profiles.json');
 // A missing or unreadable file, or an entry of another shape, names none: the next good reading writes it anew.

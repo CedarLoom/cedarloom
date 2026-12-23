@@ -7,8 +7,8 @@ import type { AgentUsage } from '@cedarloom/hosts/agent/contract';
 import { writeFileAtomic } from '@cedarloom/shared/atomic-write';
 import { accountProfiles, accountProfilesFile, profilesRefusal, stateFolder } from '@cedarloom/shared/state';
 
-// Keeps the folders of a good reading in place of its agent's before, which become past ones while they exist, as sessions in them can run
-// on. A failed reading keeps those its provider named last, and makes another provider's past ones, under that provider's name: its own
+// Keeps the folders of a good reading in place of its agent's before, which become past ones for good, as sessions in them can run on, also
+// in one a reading finds gone for a while. A failed reading keeps those its provider named last, and makes another provider's past ones, under that provider's name: its own
 // has named none yet. Returns the reading with each folder the scan skips and why, which the scan checks again at each read, or why the
 // list was not kept. Never throws.
 export function settleProfiles(provider: string, { profiles = [], ...usage }: AccountReading): AgentUsage {
@@ -17,7 +17,7 @@ export function settleProfiles(provider: string, { profiles = [], ...usage }: Ac
   try {
     const { [agent]: before, ...others } = accountProfiles();
     const failed = state === 'unknown';
-    const past = [...new Set([...before?.folders ?? [], ...before?.past ?? []])].filter((folder) => !profiles.includes(folder) && profilesRefusal(folder) !== 'does not exist');
+    const past = [...new Set([...before?.folders ?? [], ...before?.past ?? []])].filter((folder) => !profiles.includes(folder));
     const now = failed && before?.provider === provider ? before : { provider: failed ? before?.provider ?? '' : provider, folders: failed ? [] : profiles, ...(past.length ? { past } : {}) };
     // Nothing to keep of a built-in provider, which has no profiles, or of a first reading that failed.
     const next = JSON.stringify(now.provider.includes('/') || now.past ? { ...others, [agent]: now } : others);

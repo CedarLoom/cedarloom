@@ -176,19 +176,19 @@ export function cleanup(watched: [string, string | undefined][], daysKept: numbe
       if (names.length) log(`cleanup: ${names.length} stopped ${engine} containers, not removed: ${names.join(', ')}`);
     } catch (e) { log(`cleanup: ${engine} containers not read: ${message(e)}`, 'warn'); }
   }
-  // Read again: the work above can take minutes.
-  const openNow = process.getuid && openPaths('session scratch folders');
-  if (openNow) {
-    try {
-      const accounts = accountsMap(loader(undefined, '{}').accounts);
-      const from = pickAccountsProvider('claude', accounts);
-      // A reading names the session profiles. No start asked for one yet, as after an update; none runs while host.json turns them off.
-      if (!profilesNamed(from) && readHost(DIR)?.usage) readAccounts(['claude'], accounts);
+  if (process.getuid) try {
+    const accounts = accountsMap(loader(undefined, '{}').accounts);
+    const from = pickAccountsProvider('claude', accounts);
+    // A reading names the session profiles. No start asked for one yet, as after an update; none runs while host.json turns them off.
+    if (!profilesNamed(from) && readHost(DIR)?.usage) readAccounts(['claude'], accounts);
+    // Read again: the work above can take minutes.
+    const openNow = openPaths('session scratch folders');
+    if (openNow) {
       const swept = sweepSessions(scratchRoot(), configDirs(), from, openNow, Date.now(), cwds);
       logRemovals('cleanup: session scratch', swept);
       for (const k of swept.kept) log(`cleanup: session scratch: kept clone ${k.path}: ${k.why}`);
-    } catch (e) { log(`cleanup: session scratch: ${message(e)}`, 'warn'); }
-  }
+    }
+  } catch (e) { log(`cleanup: session scratch: ${message(e)}`, 'warn'); }
   for (const path of new Set([DIR, ...clones])) {
     const free = freeAt(path);
     if (free === null) log(`cleanup: free disk at ${path} not read`, 'warn');
