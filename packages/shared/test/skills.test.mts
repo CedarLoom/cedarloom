@@ -12,7 +12,7 @@ import {
 } from '../src/skills.mts';
 import { loadExternalSkills } from '../src/external-skills.mts';
 
-function writeSkill(pluginRoot, skillName) {
+function writeSkill(pluginRoot: string, skillName: string) {
   const dir = join(pluginRoot, 'skills', skillName);
   mkdirSync(dir, { recursive: true });
   const file = join(dir, 'SKILL.md');
@@ -20,7 +20,7 @@ function writeSkill(pluginRoot, skillName) {
   return file;
 }
 
-function emptyEnv(root) {
+function emptyEnv(root: string) {
   return {
     HOME: join(root, 'home'),
     CLAUDE_CONFIG_DIR: join(root, 'claude'),
@@ -111,14 +111,14 @@ test('loadExternalSkills keeps the body of a skill with empty front matter up to
     writeFileSync(join(root, 'package.json'), '{}');
     mkdirSync(join(root, 'skills', 'c'), { recursive: true });
     writeFileSync(join(root, 'skills', 'c', 'SKILL.md'), '---\n---\nBefore.\n\n---\n\nAfter.\n');
-    assert.equal(loadExternalSkills({ skillsDir: root }).skills[0].content, 'Before.\n\n---\n\nAfter.\n');
+    assert.equal(loadExternalSkills({ skillsDir: root }).skills[0]?.content, 'Before.\n\n---\n\nAfter.\n');
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
 });
 
 // A skills package with the kaizen skill and its script, as the repository (.mts) or the published package (.mts and the built .mjs) has it.
-function writePackage(root, built = false) {
+function writePackage(root: string, built = false) {
   writeSkill(root, 'kaizen');
   const scripts = join(root, 'skills', 'kaizen', 'scripts');
   mkdirSync(scripts, { recursive: true });

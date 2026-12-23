@@ -15,6 +15,8 @@ export type Host = {
   name: string;
   // The CLI's program on PATH.
   program: string;
+  // The other name the CLI's process runs under and a folder of its path then, since another program has that name too; null: it has none.
+  otherProcess: { name: string; folder: string } | null;
   // The folder of the host's built plugin, plugins/<bundle>.
   bundle: string;
   // The plugin's files only this host loads, by path from the plugin folder: a folder ends in /.

@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { redact } from '../src/redact.mts';
 
 test('redact: a secret of a known shape goes, including in JSON-escaped text,', () => {
-  const cases = [
+  const cases: [string, string][] = [
     ['token ghp_abcdefghijklmnopqrstuvwxyz0123456789 here', 'token [redacted] here'],
     ['key sk-ant-api03-abcdefghijklmnopqrstu end', 'key [redacted] end'],
     ['Authorization: Bearer abcdefghijklmnopqrstuvwxyz012345', 'Authorization: Bearer [redacted]'],

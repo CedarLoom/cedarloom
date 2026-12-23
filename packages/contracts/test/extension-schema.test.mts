@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { schemaErrors, validateSchema } from '../src/schema.mts';
 
-const nested = (levels) => { let schema = { type: 'string' }; for (let i = 0; i < levels; i++) schema = { type: 'array', items: schema }; return schema; };
+const nested = (levels: number) => { let schema: object = { type: 'string' }; for (let i = 0; i < levels; i++) schema = { type: 'array', items: schema }; return schema; };
 
-const paths = (errors) => errors.map((e) => e.split(':')[0]);
+const paths = (errors: string[]) => errors.map((e) => e.split(':')[0]!);
 
 test('extension schema: a keyword outside the allowed list is refused on any branch, before ajv sees it', () => {
   for (const keyword of ['$ref', '$data', '$defs', 'format', 'dependentRequired', 'if', 'unevaluatedProperties', 'x-secret', 'contains']) {
@@ -44,7 +44,7 @@ test('extension schema: a property name or value that looks like code is data, a
   const schema = JSON.parse(`{"type":"object","required":[${JSON.stringify(key)}, "__proto__"],"properties":{${JSON.stringify(key)}:{"enum":[${JSON.stringify(key)}]}}}`);
   assert.deepEqual(validateSchema(schema, { [key]: key, ['__proto__']: 1 }), []);
   assert.equal(validateSchema(schema, {}).length, 2);
-  assert.equal(globalThis.cedarloomSchemaRan, undefined);
+  assert.equal('cedarloomSchemaRan' in globalThis, false);
 });
 
 test('extension schema: a value is checked as the schema says, and an error is at the path of its value', () => {
@@ -55,7 +55,7 @@ test('extension schema: a value is checked as the schema says, and an error is a
 });
 
 test('extension schema: multipleOf reads numbers as the decimals they are written as, and is exact', () => {
-  const multiple = (of, value) => validateSchema({ type: 'number', multipleOf: of }, value).length === 0;
+  const multiple = (of: number, value: number) => validateSchema({ type: 'number', multipleOf: of }, value).length === 0;
   assert.deepEqual([multiple(0.1, 0.3), multiple(0.1, 0.35), multiple(1, 1e-13), multiple(3, 1e20), multiple(0.25, 1e300), multiple(7, -21)], [true, false, false, false, true, true]);
   assert.deepEqual(paths(validateSchema({ type: 'object', properties: { a: { type: 'array', items: { type: 'number', multipleOf: 0.1 } } } }, { a: [0.1, 0.35] })), ['$.a[1]']);
 });
@@ -73,7 +73,7 @@ test('extension schema: a schema edited after its first use is checked again', (
 });
 
 test('extension schema: a value nested past 128 levels fails closed, one at 128 passes', () => {
-  const value = (levels) => { let v = 'x'; for (let i = 0; i < levels; i++) v = [v]; return v; };
+  const value = (levels: number) => { let v: unknown = 'x'; for (let i = 0; i < levels; i++) v = [v]; return v; };
   assert.deepEqual(validateSchema({}, value(128)), []);
   assert.deepEqual(validateSchema({}, value(129)), ['$: value nesting exceeds 128 levels']);
   assert.deepEqual(validateSchema({ enum: [[1]] }, value(100_000)), ['$: value nesting exceeds 128 levels']);
