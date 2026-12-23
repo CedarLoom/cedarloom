@@ -55,11 +55,11 @@ function find(words: string[], shell: Shell): { text: number; file: number; open
   return { text: command ? place : 0, file: command ? 0 : place, open: 0, loose };
 }
 
-// Whether a word may be an option that holds -c: letters with a c, and nothing behind them but a -, blanks, the name behind an o or what the
+// Whether a word may be an option that holds -c: letters with a c, and nothing behind them but a -, blanks, the name behind a later o or what the
 // shell fills in.
 function commandOption(word: string): boolean {
   const [, letters, rest] = /^[-+]([A-Za-z0-9]*)(.*)$/s.exec(word) ?? ['', '', ''];
-  return letters.includes('c') && (letters.includes('o') || filled(word) || !/[^-\s]/.test(rest));
+  return letters.includes('c') && ((letters.includes('o') && letters.split('o')[0]!.includes('c')) || filled(word) || !/[^-\s]/.test(rest));
 }
 
 /** The texts a shell call (its words with the SPLIT marks) may run as commands, by any shell's reading, as a program's name does not tell which shell it is. maybe: filled words that may be the text or an argument, judged by the calls they show. script: whether the call may run a script or its input instead. unread: whether the guard cannot tell which word is the text. */

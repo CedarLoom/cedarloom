@@ -22,7 +22,7 @@ function shellCalls(words: string[], depth: number, known: boolean): string[][] 
   if (known && unread) return [words, [RUN_FILL]];
   const read = (text: string) => guardLine(text, depth + 1, false);
   // Of the variables a filled text starts with, the last one stands for all.
-  const shows = maybe.flatMap((text) => read(text.replace(/^(?:\$(?:\w+|\{\w+\})\s+)+(?=\$)/, '')));
+  const shows = maybe.flatMap((text) => read(text.replace(/^(?:\$[\w{}$:,./-]*\s+)+(?=\$)/, '')));
   return [...(script ? [words] : []), ...texts.flatMap(read), ...shows.filter((call) => call[0] === RUN_FILL || !filled(call[0] ?? ''))];
 }
 
