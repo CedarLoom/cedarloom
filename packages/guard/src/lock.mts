@@ -14,12 +14,13 @@ import { type Host, LOCK_FOLDER } from '@cedarloom/hosts/host';
 import { type Agent, HOSTS } from '@cedarloom/hosts/registry';
 import { help } from '@cedarloom/shared/help';
 import { PLUGIN } from '@cedarloom/shared/plugin-folder';
+import { stateFolder, userFolder } from '@cedarloom/shared/state';
 import { lockedSettings, PLACES } from './locked.mts';
 
 const HOOK = 'hooks/guard/guard.mts';
 const CODE = new Set(['.mts', '.mjs', '.js', '.cjs']);
 // A quoted module name: a relative path or one of CedarLoom's packages anywhere, as code also loads by a table of names, and any other in an import or a require.
-const MODULES = /(?:\b(?:from|import|require|load)\s*\(?\s*)(['"`])([^'"`\s$]+)\1|(['"`])((?:\.{1,2}\/|@cedarloom\/)[^'"`\s$]+)\3/g;
+const MODULES = /\b(?:from|import|require|load)[\s(]{0,9}(['"`])([^'"`\s$]+)\1|(['"`])((?:\.{1,2}\/|@cedarloom\/)[^'"`\s$]+)\3/g;
 
 // The guard's code in the plugin folder: each module its hook can load, with its text.
 function modules(plugin: string): Map<string, string> {
@@ -97,7 +98,8 @@ function folderState(folder: string, admin: number, plugin: string, env: NodeJS.
   else if (text) {
     const own = openOf(node, admin);
     if (own) problems.push(`its Node.js: ${own}`);
-    for (const name of PLACES) if ((env[name] || undefined) !== new Map(set).get(name)) problems.push(`${script} does not set ${name} as this user has it, so the locked guard reads another config`);
+    const there = { HOME: env['HOME'], ...Object.fromEntries(set) };
+    for (const place of [userFolder, stateFolder]) if (place(env) !== place(there)) problems.push(`${script} leads the guard to ${place(there)}, where this user has ${place(env)}`);
   }
   try {
     const inside = readdirSync(copy, { recursive: true, encoding: 'utf8' }).map((path) => join(copy, path));
@@ -153,7 +155,7 @@ const steps = (lines: string[]) => lines.map((l) => `  ${l}`).join('\n');
 const heredoc = (path: string, text: string) => `sudo tee '${path}' > /dev/null <<'EOF'\n${text}EOF`;
 
 /** The lock's files and the steps to set it up, update it and remove it, as text. */
-export function lockText(env: NodeJS.ProcessEnv = process.env): string {
+function lockText(env: NodeJS.ProcessEnv = process.env): string {
   // A checkout's packages are links out of the plugin's folder, and Node.js runs no TypeScript below node_modules.
   if (lstatSync(join(PLUGIN, 'node_modules', '@cedarloom', 'guard'), { throwIfNoEntry: false })?.isDirectory() !== true) throw new Error(`the lock needs an installed release of the plugin, not the checkout in ${PLUGIN}`);
   const own = join(LOCK_FOLDER, 'node');
@@ -162,7 +164,7 @@ export function lockText(env: NodeJS.ProcessEnv = process.env): string {
   const quoted = [PLUGIN, node ?? '', ...set.map(([, value]) => value)].find((value) => /['\n]/.test(value));
   if (quoted !== undefined) throw new Error(`the lock takes no path with a quote or a line break: ${quoted}`);
   const copy = [
-    `sudo mkdir -p ${LOCK_FOLDER}`,
+    `sudo mkdir -p -m 755 ${LOCK_FOLDER}`,
     `sudo rm -rf ${LOCK_FOLDER}/plugin.new`,
     `sudo cp -R '${PLUGIN.replace(/\/$/, '')}' ${LOCK_FOLDER}/plugin.new`,
     `sudo chown -R 0:0 ${LOCK_FOLDER}/plugin.new`,
@@ -174,7 +176,7 @@ export function lockText(env: NodeJS.ProcessEnv = process.env): string {
   const owned = (paths: string[]) => `sudo chown 0:0 ${paths.map((p) => `'${p}'`).join(' ')}\nsudo chmod 644 ${paths.map((p) => `'${p}'`).join(' ')}`;
   const hosts = LOCKED.map(({ agent, lock }) => {
     const file = lock.file(process.platform), text = lock.text(runOf(agent, LOCK_FOLDER));
-    const shared = lock.shared && existsSync(file) ? `${file} exists. Add these lines to it by hand, each below its table:\n\n${text}` : `sudo mkdir -p '${dirname(file)}'\n${heredoc(file, text)}\n${owned([file])}`;
+    const shared = lock.shared && existsSync(file) ? `${file} exists. Add these lines to it by hand, each below its table:\n\n${text}` : `sudo mkdir -p -m 755 '${dirname(file)}'\n${heredoc(file, text)}\n${owned([file])}`;
     return `# ${HOSTS[agent].name}\n${shared}`;
   });
   return `The lock on CedarLoom's guard
@@ -190,7 +192,7 @@ SET UP
 ${node ? steps([`${node} is one. guard.sh below runs it.`]) : steps([
     'This machine has none: the lock would run a Node.js any session can replace.',
     `Install the official build from https://nodejs.org/en/download, check its SHASUMS256.txt, and copy its bin/node to ${own}:`,
-    `sudo mkdir -p ${LOCK_FOLDER} && sudo cp bin/node ${own} && sudo chown 0:0 ${own} && sudo chmod 755 ${own}`,
+    `sudo mkdir -p -m 755 ${LOCK_FOLDER} && sudo cp bin/node ${own} && sudo chown 0:0 ${own} && sudo chmod 755 ${own}`,
     'A Node.js of a version manager or of Homebrew does not do: its files or libraries belong to a user.',
   ])}
 

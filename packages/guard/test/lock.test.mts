@@ -60,7 +60,7 @@ test('lock: each fault is named', () => {
   chmodSync(bin, 0o777);
   symlinkSync(node, join(bin, 'node'));
   changed(script, () => writeFileSync(script, scriptOf(folder, join(bin, 'node'), [['XDG_CONFIG_HOME', config]])), () => assert.match(states()[0]!.problems.join('; '), /its Node\.js: .*open can be written by other users/));
-  assert.match(states(false, { XDG_CONFIG_HOME: '/elsewhere' })[0]!.problems.join('; '), /does not set XDG_CONFIG_HOME as this user has it/);
+  assert.match(states(false, { XDG_CONFIG_HOME: '/elsewhere' })[0]!.problems.join('; '), /leads the guard to .*config\/cedarloom, where this user has \/elsewhere\/cedarloom/);
   assert.match(lockStates({ env, plugin, place: { root, admin: place.admin + 1 } })[0]!.problems.join('; '), /belongs to the user/);
 });
 
