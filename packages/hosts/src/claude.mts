@@ -48,6 +48,8 @@ export const claude = {
   repair: null,
   projectFolders: true,
   benchesNewModels: true,
+  marksSubagents: true,
+  envVersion: (env) => /^claude-code_(\d+)-(\d+)-(\d+)(?:_|$)/.exec(env['AI_AGENT'] ?? '')?.slice(1).join('.') ?? null,
   stateFolder: (env) => env['CLAUDE_CONFIG_DIR'] || join(env['HOME'] || homedir(), '.claude'),
   stateVar: 'CLAUDE_CONFIG_DIR',
   workerSettings: true,

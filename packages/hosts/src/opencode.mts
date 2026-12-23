@@ -53,6 +53,8 @@ export const opencode = {
   repair: 'run git restore . and git pull in the clone of its plugin',
   projectFolders: false,
   benchesNewModels: false,
+  marksSubagents: true,
+  envVersion: () => null,
   // OPENCODE_CONFIG_DIR, else opencode under the XDG config home.
   stateFolder: (env) => {
     const home = env['XDG_CONFIG_HOME'] && isAbsolute(env['XDG_CONFIG_HOME']) ? env['XDG_CONFIG_HOME'] : join(env['HOME'] || homedir(), '.config');
