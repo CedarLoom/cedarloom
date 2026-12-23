@@ -32,6 +32,11 @@ export const GuardRule = z.object({
 });
 
 // cedarloom guard list --json. locked: whether an administrator locked the guard on this machine.
-const GuardList = z.object({ on: z.boolean(), locked: z.boolean(), repo: z.string().nullable(), rules: z.array(GuardRule) });
+const GuardList = z.object({
+  on: z.boolean(),
+  locked: z.boolean(),
+  repo: z.string().nullable(),
+  rules: z.array(GuardRule),
+});
 
 export const readers = [GuardList];
