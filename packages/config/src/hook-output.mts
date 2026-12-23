@@ -9,6 +9,7 @@ import { type NeedsHuman, RISKS } from '@cedarloom/shared/ranks';
 import type { Usage } from './account-usage.mts';
 import type { Flow } from './flow.mts';
 import { openRoutes, readAccounts } from './provider-reads.mts';
+import { pushHookLines } from './push-hook.mts';
 import type { Resolved } from './resolve.mts';
 import { commandLabel, pickReviewer, type Routes, rowsOn, SANDBOXED_REVIEW } from './role-picks.mts';
 import { accountsMap } from './settings-accounts.mts';
@@ -99,15 +100,16 @@ export function activeLine(result: Pick<Resolved, 'features' | 'providers'>): st
 }
 
 // The session's agent sources the file variable names (Claude Code's CLAUDE_ENV_FILE) before each shell command; returns a warning message
-// on failure so the hook stays non-blocking.
-export function writeSessionEnv(variable: string, env: Env): string | undefined {
+// on failure so the hook stays non-blocking. project: the session's folder, for the release check in git push (push-hook.mts), null
+// without it; lines a later start adds go over those before.
+export function writeSessionEnv(variable: string, env: Env, project: string | null): string | undefined {
   const file = env[variable];
   if (!file) return undefined;
   let fd: number | undefined;
   try {
     fd = openSync(file, constants.O_WRONLY | constants.O_APPEND | constants.O_CREAT | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0), 0o600);
     if (!fstatSync(fd).isFile()) return `CedarLoom config: could not write ${variable}: ${shown(file)} is not a regular file`;
-    writeFileSync(fd, 'export CEDARLOOM_ACTIVE=1\n', 'utf8');
+    writeFileSync(fd, `export CEDARLOOM_ACTIVE=1\n${project === null ? '' : pushHookLines(project, env)}`, 'utf8');
     return undefined;
   } catch (error) {
     return `CedarLoom config: could not write ${variable}: ${(error as Error).message}`;

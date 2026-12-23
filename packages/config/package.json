@@ -21,6 +21,7 @@
     "./model-pick": "./src/model-pick.mts",
     "./policy": "./src/policy.mts",
     "./provider-reads": "./src/provider-reads.mts",
+    "./push-hook": "./src/push-hook.mts",
     "./ready-label": "./src/ready-label.mts",
     "./removal-log": "./src/removal-log.mts",
     "./resolve": "./src/resolve.mts",

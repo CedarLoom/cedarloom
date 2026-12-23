@@ -104,3 +104,11 @@ test('pinned env: variables another launcher sets are not emptied, and a project
   const proxied = project({ 'wt/.claude/settings.json': { HTTPS_PROXY: 'http://proxy.example' } });
   assert.throws(() => pinEnv(proxied.worktree, proxied.start, { ...proxied.at, srt: true }), /sets HTTPS_PROXY/);
 });
+
+test('pinned env: a worker started from a session does not get half of the release check that session gives its commands', () => {
+  const { worktree, start, at } = project({});
+  const check = (from: number) => Object.fromEntries(['command', 'event', 'enabled'].flatMap((key, i) => [[`GIT_CONFIG_KEY_${from + i}`, `hook.cedarloom.${key}`], [`GIT_CONFIG_VALUE_${from + i}`, 'x']]));
+  assert.equal(pinEnv(worktree, { ...start, ...check(0), GIT_CONFIG_COUNT: '3' }, at).env['GIT_CONFIG_COUNT'], '');
+  // A setting the caller has besides stays.
+  assert.equal(pinEnv(worktree, { ...start, GIT_CONFIG_KEY_0: 'core.pager', GIT_CONFIG_VALUE_0: 'cat', ...check(1), GIT_CONFIG_COUNT: '4' }, at).env['GIT_CONFIG_COUNT'], '1');
+});

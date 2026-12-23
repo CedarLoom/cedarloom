@@ -1527,7 +1527,7 @@ void test('config: known models and efforts per agent print in config show --jso
   }
 });
 
-void test('config: --hook emits the active capability line across all agents and writes CEDARLOOM_ACTIVE=1 to CLAUDE_ENV_FILE on claude only', () => {
+void test('config: --hook emits the active capability line across all agents and writes CEDARLOOM_ACTIVE=1 and the release check in git push to CLAUDE_ENV_FILE on claude only', () => {
   const version = JSON.parse(readFileSync(new URL('../../../plugins/cedarloom/.claude-plugin/plugin.json', import.meta.url), 'utf8')).version;
   const at = setup({ user: { features: { away: false, kaizen: true }, providers: { issues: 'linear' } } });
   const expectedLine = `CedarLoom: active (v${version}; skills: assistant, flows, setup, triggers, workflow; tracker: linear; features: rules, guard, scores, kaizen)`;
@@ -1535,12 +1535,12 @@ void test('config: --hook emits the active capability line across all agents and
     const envFile = join(at.project, `${agent}.env`);
     const run = spawnSync(process.execPath, [script, at.project, '--hook', '--agent', agent], {
       encoding: 'utf8',
-      env: { ...process.env, ...at.env, PATH: '', CLAUDE_ENV_FILE: envFile },
+      env: { ...process.env, ...at.env, PATH: '', GIT_CONFIG_COUNT: '', CLAUDE_ENV_FILE: envFile },
     });
     assert.equal(run.status, 0, run.stderr);
     const out = JSON.parse(run.stdout);
     assert.equal(out.hookSpecificOutput.additionalContext.split('\n')[0], expectedLine);
-    if (agent === 'claude') assert.equal(readFileSync(envFile, 'utf8'), 'export CEDARLOOM_ACTIVE=1\n');
+    if (agent === 'claude') assert.match(readFileSync(envFile, 'utf8'), /^export CEDARLOOM_ACTIVE=1\nexport GIT_CONFIG_COUNT=4\nexport GIT_CONFIG_KEY_0=hook\.cedarloom\.command\n/);
     else assert.equal(existsSync(envFile), false);
   }
   // An unwritable CLAUDE_ENV_FILE warns via systemMessage instead of failing SessionStart.

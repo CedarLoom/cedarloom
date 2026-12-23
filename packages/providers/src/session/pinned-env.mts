@@ -5,6 +5,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
+import { withoutPushHook } from '@cedarloom/config/push-hook';
 import { hookFreeGit } from '@cedarloom/shared/git';
 
 /** The file of the project's values, in the job's folder. */
@@ -81,7 +82,8 @@ export const mainCheckout = (dir: string) => dirname(hookFreeGit(dir)('rev-parse
 /** The env block of a worker's settings in worktree, its ENV_FILE written, and what its start says of it. env: what the worker is
  * started with. Refuses a value no pin can keep out. */
 export function pinEnv(worktree: string, env: Env, { envFile, user = true, local = true, elsewhere = false, boxed = false, srt = false }: Pins): { env: Record<string, string>; note: string | null } {
-  const trusted: Env = { ...env, ...(user ? envOf(join(env['CLAUDE_CONFIG_DIR'] || join(env['HOME'] || homedir(), '.claude'), 'settings.json')) : {}) };
+  // The release check of the session that starts the worker is that session's: the worker's own start sets one.
+  const trusted: Env = { ...withoutPushHook(env), ...(user ? envOf(join(env['CLAUDE_CONFIG_DIR'] || join(env['HOME'] || homedir(), '.claude'), 'settings.json')) : {}) };
   // By precedence, lowest first: project, local, and the main checkout's local settings, which a linked worktree reads too.
   const files = [join(worktree, '.claude', 'settings.json'), ...(local ? [join(worktree, '.claude', 'settings.local.json'), join(mainCheckout(worktree), '.claude', 'settings.local.json')] : [])];
   const project = new Map<string, { value: string; file: string }>();

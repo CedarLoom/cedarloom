@@ -8,6 +8,7 @@
     "./action-log": "./src/action-log.mts",
     "./attended": "./src/attended.mts",
     "./guard-core": "./src/guard-core.mts",
-    "./probe": "./src/probe.mts"
+    "./probe": "./src/probe.mts",
+    "./pushed-refs": "./src/pushed-refs.mts"
   }
 }

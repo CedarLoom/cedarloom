@@ -1,5 +1,6 @@
 // The command line of config.mts, whose head names its arguments.
 import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { HOSTED, REPO_NAME } from '@cedarloom/contracts/names';
@@ -157,7 +158,7 @@ function main() {
   if (hook) {
     // Claude Code shows systemMessage to the user as a warning, not as a hook failure.
     const { envFile } = HOSTS[name as Agent];
-    const envWarning = envFile ? writeSessionEnv(envFile, process.env) : undefined;
+    const envWarning = envFile ? writeSessionEnv(envFile, process.env, result.features.guard ? resolve(lookup.project ?? '.') : null) : undefined;
     const roles = modelLine(result, name as Agent);
     // The agent notes: what differs per agent, which the shared rules, skills and agents leave out.
     const notes = readFileSync(fileURLToPath(new URL(`../../hosts/src/agent/${name}-notes.md`, import.meta.url)), 'utf8').trim();
