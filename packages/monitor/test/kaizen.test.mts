@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { LABELS } from '@cedarloom/config/config';
@@ -423,4 +423,32 @@ test('kaizen footprintThreshold: the lowest percentile of a merged task\'s chang
   // The same tasks with fewer than 40 merged, or where no percentile holds, give none.
   assert.equal(footprints(39, (i) => i <= 10 || i >= 30), null);
   assert.equal(footprints(50, () => false), null);
+});
+
+test('kaizen: reference prune: --propose records one proposal for a reference file no session read in 30 days and none for one read on day 29, for one a script reads or while the transcripts do not reach back to the start of the 30 days', () => {
+  const root = mkdtempSync(join(tmpdir(), 'kaizen-references-'));
+  const skills = join(root, 'skills-package');
+  const put = (file: string, text: string) => { mkdirSync(dirname(file), { recursive: true }); writeFileSync(file, text); };
+  put(join(skills, 'package.json'), '{}');
+  for (const file of ['x/SKILL.md', 'x/references/unread.md', 'x/references/read.md', 'spec/references/risk-classes.md']) put(join(skills, 'skills', file), 'text\n');
+  const env = { ...process.env, HOME: root, CLAUDE_CONFIG_DIR: join(root, 'claude'), CODEX_HOME: join(root, 'codex'), XDG_STATE_HOME: join(root, 'state'), XDG_CONFIG_HOME: join(root, 'config'), CEDARLOOM_SKILLS_DIR: skills };
+  // One session that read a file of the skill x days days ago.
+  const reads = (days: number, file: string) => put(join(root, 'claude', 'projects', '-w-alpha', `s${days}.jsonl`), JSON.stringify({ type: 'assistant', cwd: '/w/alpha', timestamp: new Date(Date.now() - days * 86_400_000).toISOString(), message: { id: `m${days}`, content: [{ type: 'tool_use', id: `t${days}`, name: 'Read', input: { file_path: `/p/skills/x/${file}` } }] } }) + '\n');
+  const propose = () => {
+    const r = spawnSync(process.execPath, [SCRIPT, '--propose', '--repo', 'CedarLoom/skills'], { env, encoding: 'utf8' });
+    assert.equal(r.status, 0, r.stderr);
+    return { ...(JSON.parse(r.stdout) as { added: { repo: string; title: string }[]; skipped: unknown[] }), stderr: r.stderr };
+  };
+  reads(10, 'references/read.md');
+  // Another agent's older session does not stand in for the transcripts this one deleted.
+  put(join(root, 'codex', 'sessions', 'rollout-1.jsonl'), ['session_meta', 'response_item'].map((type) => JSON.stringify({ timestamp: new Date(Date.now() - 29 * 86_400_000).toISOString(), type, payload: { type: 'function_call', id: 'c1', call_id: 'cc1', name: 'exec', arguments: '{}', cwd: '/w/alpha' } })).join('\n') + '\n');
+  const short = propose();
+  assert.deepEqual(short.added, []);
+  assert.match(short.stderr, /no reference-prune proposal recorded: no transcript of claude from /);
+  reads(10, 'SKILL.md');
+  reads(29, 'references/read.md');
+  reads(31, 'references/unread.md');
+  assert.deepEqual(propose().added.map((a) => [a.repo, a.title]), [['CedarLoom/skills', 'Remove the reference file skills/x/references/unread.md: unread for 30 days']]);
+  const again = propose();
+  assert.deepEqual([again.added.length, again.skipped.length], [0, 1]);
 });

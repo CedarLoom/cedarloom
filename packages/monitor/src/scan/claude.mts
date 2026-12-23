@@ -5,7 +5,7 @@ import { claudeProjects, stateFolder } from '@cedarloom/shared/state';
 import { accountHash } from '../account.mts';
 import { resultChars } from '../context.mts';
 import { entries, files, lines, parsed, readObject } from './files.mts';
-import { addSpent, folderOf, hasTokens, NAME, name, type Reader, type Scan, type Spent, splitSpent, type Usage, zero } from './usage.mts';
+import { addSpent, folderOf, hasTokens, NAME, name, references, type Reader, type Scan, type Spent, splitSpent, type Usage, zero } from './usage.mts';
 
 // A command that watches CI: the workflow's wait-checks.mts, gh run watch and gh pr checks --watch, after variable assignments or
 // timeout <duration>.
@@ -181,8 +181,10 @@ async function read(scan: Scan) {
               if (call) pendingSkills.set(call, skillRow);
               else unmatchedSkill = skillRow;
             }
-            if (call) calls.set(call, rows);
             const command = input['command'];
+            const read = tool === 'Read' ? path : tool === 'Bash' ? command : undefined;
+            if (typeof read === 'string') for (const reference of references(read)) rows.push(count.bump(time, 'reference', reference));
+            if (call) calls.set(call, rows);
             if (call && !subagent && tool === 'Bash' && input['run_in_background'] !== true && typeof command === 'string' && watchesCi(command) && Number.isFinite(Date.parse(String(line.timestamp)))) watches.set(call, { row: toolRow, from: Date.parse(String(line.timestamp)) });
           }
         } else if (line.type === 'user') {

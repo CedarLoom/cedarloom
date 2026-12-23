@@ -59,6 +59,7 @@ It counts per agent, project, session and day (UTC):
 - tools, Claude Code's MCP tools (`mcp__<server>__<tool>`) included, and the calls whose result was an error. Codex runs most tools from a script through its `exec` tool, which counts as one call and as an error when the script fails; a script that outlasts its call reports its failure on the `wait` call that collects it;
 - repeated tool calls: a call with the same tool and input as an earlier call of its session, while `features.scores` is on ([Features](plugins/index.md#features)). The scan compares hashes of the inputs in memory;
 - skills: a `Skill` tool call, a slash command whose skill text follows it, and a read of a `SKILL.md` file (named by its folder): on Codex each `SKILL.md` path in a call's input and a skill the user names, on Antigravity a `read_file` of one;
+- reference files of skills: a read of `skills/<skill>/references/<file>.md`, named `<skill>/<file>.md`: on Claude Code by a `Read` or `Bash` call, on Codex each such path in a call's input, on Antigravity by a `read_file` or `run_command` call. A command that names the file another way, as after a change into its folder, is not counted. `--json` holds these rows, with `kind` `reference`; the table leaves them out;
 - subagents: the `subagent_type` of an `Agent` or `Task` call (`general-purpose` when it names none), the `agent_type` of a Codex `spawn_agent` call and the `TypeName` of an Antigravity `invoke_subagent` call (`other` when either names none);
 - tokens per model: input, output, cache write and cache read. Codex counts reasoning tokens as output; Antigravity reports no cache writes, and a compaction's tokens count for the model before it.
 
@@ -75,9 +76,9 @@ It skips records it does not know and counts the lines it cannot parse. `--proje
 The scan writes no file, `report.mts` only `report-ready.json` in the state folder. The scan and the mishap list make no network call. `report.mts` reads, with `gh`, the label events of each merged task's issue, for its [hours from ready to merge](#task-records), for at most 2 minutes; the first read that fails ends the reads, and the tasks left unread get no value and a warning. Each time read goes into `report-ready.json`, by repository, issue and merge time, and is not read again: the label events before a merge do not change. Nothing else leaves the machine. Its output, the table or the JSON, holds only these fields, and the script refuses to print any other key:
 
 - the agent: `claude`, `codex` or `antigravity`;
-- tool, skill, subagent, plugin and MCP server names, each one word of letters, digits and `. _ : @ -` (anything else becomes `other`);
+- tool, skill, subagent, plugin and MCP server names, each one word of letters, digits and `. _ : @ -` (anything else becomes `other`), and a reference file as `<skill>/<file>.md`;
 - counts and error counts, including distinct session counts per call row;
-- the start of the period, the day of each count and the last use time of each tool, skill and subagent;
+- the start of the period, the day of each count and the last use time of each tool, skill, subagent and reference file;
 - session ids, from the transcript file names, Codex's session records and Antigravity's conversation folders;
 - model names and token totals, per model and subagent type and attributed per tool, skill and subagent;
 - the hash of a session's [inventory](#inventory);
@@ -268,7 +269,10 @@ Further options:
 - `--by day` or `--by week` prints an array of these objects, one per UTC day or week from Monday that the window touches, each cut to the window;
 - `--rows` prints an array of one row per job that ended in the window, by its end: `repo`, `issue`, `pr`, `job`, `kind`, `agent`, `start`, `end`, `outcome`, `reason` (as its `ended` event holds it, or `null`), `tokens` (input, output and cache writes; `null` where unread), `calls` (its `failed` and `repeated` tool calls, or `null`), `taskOutcome`, `taskScore` (the [task score](#task-scores), as `cedarloom tasks` gives it) and `scores` (its newest [rubric score](#rubric-scores) per scorer from `scores.jsonl`);
 - `--repo <owner/repo>` and `--owner <owner>`, each repeatable, keep the tasks, jobs, held starts and flow point steps of those repositories, case aside;
-- `--propose`, with only `--repo` and `--owner`, prints no measures: it records one local `fence-prune` proposal, which `cedarloom proposals list` shows, for each `merge.before` step that ran in the last `kaizen.unusedFenceDays` days of the user config (30 by default, 1 to 365) without a hold and ran before them too, and prints the `added` and `skipped` ones. A user config step that held in any repository in those days is kept. Its key is `fence-prune <point> <step>`; it files no issue, a proposal already open, filed or dismissed is skipped, and it records nothing while a run journal cannot be read.
+- `--propose`, with only `--repo` and `--owner`, prints no measures: it records one local `fence-prune` proposal, which `cedarloom proposals list` shows, for each `merge.before` step that ran in the last `kaizen.unusedFenceDays` days of the user config (30 by default, 1 to 365) without a hold and ran before them too, and prints the `added` and `skipped` ones. A user config step that held in any repository in those days is kept. Its key is `fence-prune <point> <step>`; it files no issue, a proposal already open, filed or dismissed is skipped, and it records nothing while a run journal cannot be read. It also records one `reference-prune` proposal, with the key `reference-prune <skill>/<file>.md`, for each reference file of the `cedarloom` and `cedarloom-skills` plugins that no session read in the last 30 days by the [usage scan](#usage-report), in CedarLoom/cedarloom or CedarLoom/skills:
+  - A file a script reads itself gets none, as no transcript shows that read.
+  - It records none, with the reason on stderr, where the scan may miss a read: `monitor.scripts` is off, a session profile's folder was skipped, or an agent with sessions in the 30 days has none in the first 3 of them. Claude Code deletes its transcripts after the `cleanupPeriodDays` of its settings, so with fewer than 30 days there it records none.
+  - A pull request for an issue filed from a kaizen proposal waits for you ([Merge grade](watcher/follow-ups.md#merge-grade)).
 
 ### Improvements
 
