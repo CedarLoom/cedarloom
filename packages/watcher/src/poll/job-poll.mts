@@ -66,6 +66,9 @@ function quietJob({ cfg }: JobsPoll, job: Job, now: number): boolean {
   }
   return quiet;
 }
+// Whether a session provider's call failed as a process the ended worker left may still run and write its worktree (exit 4,
+// docs/providers/session.md#command): the job's end waits for a later poll.
+const mayRun = (e: unknown) => (e as { status?: unknown } | undefined)?.status === 4;
 // Its status, or why it could not be read.
 function readStatus({ dropped }: JobsPoll, job: Job): { s: Status | undefined; unread: unknown } {
   // Its status; one that cannot be read is decided once its active time is known, below.
@@ -140,7 +143,8 @@ function regenerateJob({ jobs, running, merging }: JobsPoll, job: PullJob & { re
 // Stops the job past its time limit, its usage cap or its progress, and nudges one at its prompt: its status after it, or null when a
 // take landed meanwhile.
 // A job past its time limit (late), or a worker that stalled or passed its usage cap, is stopped and ends below as out of time, also when its status or
-// its stop fails (both logged), so a hung one never holds slots, ready issues, a pull request or the next time of a run. A worker
+// its stop fails (both logged), so a hung one never holds slots, ready issues, a pull request or the next time of a run, but for one
+// whose processes may still run (mayRun). A worker
 // that waits for an answer is not stopped, and its wait does not count as active time (late). Once out of time it stays
 // ended, so an end that fails part-way is retried as one, whatever its status says.
 function withinLimits(p: JobsPoll, job: Job, read: { s: Status | undefined; unread: unknown }, quiet: boolean, now: number): Status | null {
@@ -158,7 +162,7 @@ function withinLimits(p: JobsPoll, job: Job, read: { s: Status | undefined; unre
   const timed = !job.stopped && !job.outOfTime && !job.ended && cap.minutes !== undefined && timesOf(job, now).active > cap.minutes;
   const overdue = quiet || timed || late(job, now, cfg.scheduleHours);
   if (s === undefined) {
-    if (!overdue) throw unread;
+    if (!overdue || mayRun(unread)) throw unread;
     log(`${job.repo}: ${what} ${job.job}: status not read: ${message(unread)}`, 'warn');
     s = { status: 'running', result: null };
   }
@@ -183,12 +187,17 @@ function withinLimits(p: JobsPoll, job: Job, read: { s: Status | undefined; unre
     if (!job.outOfTime) {
       // Its usage read can take a while: a take meanwhile stops the worker itself, and its job does not end out of time.
       if (takeLanded(p, job)) return null;
-      try { provider(job.sessionProvider, 'stop', job.job); } catch (e) { log(`${job.repo}: ${what} ${job.job} not stopped: ${message(e)}`, 'warn'); }
+      let left: unknown;
+      try { provider(job.sessionProvider, 'stop', job.job); } catch (e) {
+        if (mayRun(e)) left = e;
+        else log(`${job.repo}: ${what} ${job.job} not stopped: ${message(e)}`, 'warn');
+      }
       job.outOfTime = true;
       if (quiet) job.stalled = true;
       if (passed !== undefined) job.capped = { metric: passed, cap: cap[passed]! };
       else if (!quiet) job.hours = cfg.scheduleHours;
       writeJobs(jobs);
+      if (left) throw left;
     }
     s = { status: 'stopped', result: null };
   }

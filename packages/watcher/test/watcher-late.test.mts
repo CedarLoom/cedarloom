@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -251,6 +252,18 @@ test('watcher: time cap stop: a build past its active minutes stops as capped wi
   const git = (...a) => spawnSync('git', ['-C', path, ...a], { encoding: 'utf8' }).stdout.trim();
   assert.deepEqual([git('rev-parse', 'HEAD'), readFileSync(join(path, 'work.txt'), 'utf8')], [head, 'committed\nuncommitted\n']);
   assert.equal(script('cap', 'o/r#2', 'x2').json.metrics.minutes.cap, 180);
+});
+
+// The plain provider's sweep of an ended srt job fails where the job's home folder is missing, and has nothing to end without srt.json.
+test('watcher: a worker whose processes may still run keeps its job and slot past its time limit, and ends once they are gone', { skip: process.platform !== 'darwin' && 'srt ends them itself on Linux' }, () => {
+  const id = randomUUID(), folder = join(root, 'state', 'cedarloom', 'session', 'plain', id);
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(join(folder, 'job.json'), JSON.stringify({ job: id, pid: 99_999_999, started: 'ended', repo: root, worktree: worktree(id).path, gitDir: root, branch: 'feat/3-x', agent: 'claude', sandbox: 'srt' }));
+  writeFileSync(join(folder, 'srt.json'), '{}');
+  const held = poll([{ job: id, sessionProvider: 'plain', repo: 'o/r', branch: 'feat/3-x', issue: 3, started: minutesAgo(91), agent: 'claude', sandbox: 'srt', caps: { minutes: 90 } }]);
+  assert.deepEqual([held.jobs[0].handled, held.workers, endedOf(id)], [undefined, 1, []]);
+  rmSync(join(folder, 'srt.json'));
+  assert.equal(poll().jobs[0].handled, true);
 });
 
 test('watcher: schedule hours ci: the CI watch the scan reads before the stop decision keeps a scheduled run under its scheduleHours running', () => {

@@ -1347,7 +1347,8 @@ mkdir -p .git/objects/$D && printf 'blob 5\\0evil\\n' | /usr/bin/perl -MCompress
 // sleep whose command line starts with $ARGV[0].
 const DETACH = `use POSIX; if (!fork) { setsid; if (!fork) { open F, ">", $ARGV[1]; print F $$; close F; exec {"/bin/sleep"} $ARGV[0], "300" } } `;
 const pidIn = (file: string) => Number(readFileSync(file, 'utf8'));
-const endPid = (file: string) => { try { process.kill(pidIn(file), 'SIGKILL'); } catch { /* it ended, or never started */ } };
+// An empty file's 0 would name this process's own group.
+const endPid = (file: string) => { try { process.kill(pidIn(file) || NaN, 'SIGKILL'); } catch { /* it ended, or never started */ } };
 
 test('sandbox: an srt detached process ends with the job, also of a runner killed before it could end it', { skip: LIVE_SKIP }, async (t) => {
   pinnedSrt();
@@ -1390,11 +1391,12 @@ ${pluginList()}
 
   const killed = await job('sleep 300');
   assert.equal(killed.running().length, 1);
-  killGroup(JSON.parse(readFileSync(join(killed.dir, 'job.json'), 'utf8')).pid);
+  // The runner alone: srt and the CLI go on in its group.
+  process.kill(JSON.parse(readFileSync(join(killed.dir, 'job.json'), 'utf8')).pid, 'SIGKILL');
   assert.deepEqual([(await killed.ended()).status, killed.running()], ['failed', []]);
 });
 
-test('sandbox: the end of a macOS sandbox kills its orphans and no process of another sandbox or of none', { skip: !MAC && 'Seatbelt is macOS\'s' }, async (t) => {
+test('sandbox: the end of a macOS sandbox kills its orphans beside one that forks all the time, and no process of another sandbox or of none', { skip: !MAC && 'Seatbelt is macOS\'s' }, async (t) => {
   const { endSandboxed } = await import('../src/sandbox/seatbelt.mts');
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'cl-sb-')));
   const names = ['job', 'other', 'none'];
@@ -1407,9 +1409,12 @@ test('sandbox: the end of a macOS sandbox kills its orphans and no process of an
     execFileSync(file, args, { stdio: 'ignore' });
     assert.ok(await until(() => existsSync(join(root, name, 'tmp', 'pid')) && readFileSync(join(root, name, 'tmp', 'pid'), 'utf8')), name);
   }
+  writeFileSync(join(root, 'job', 'srt.json'), '{}');
+  const forks = spawn('/usr/bin/sandbox-exec', ['-p', '(version 1)(allow default)(deny file-write*)', '/usr/bin/perl', '-e', 'while (1) { if (!fork) { exit } wait }'], { stdio: 'ignore' });
+  t.after(() => { forks.kill('SIGKILL'); });
   endSandboxed(join(root, 'job'));
   const alive = (name: string) => { try { return process.kill(pidIn(join(root, name, 'tmp', 'pid')), 0); } catch { return false; } };
-  assert.deepEqual(names.map(alive), [false, true, true]);
+  assert.deepEqual([...names.map(alive), forks.exitCode ?? forks.signalCode], [false, true, true, null]);
 });
 
 test('sandbox: an srt worker gets its configured tokens from the guide\'s setup, signs with the staged key as the owner despite a git config it may not read, is resumed on its session, and no token reaches argv, the runner, job files or errors', { skip: LIVE_SKIP || (!GH && !LIVE && 'gh is not installed') }, async (t) => {
