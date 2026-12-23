@@ -3,6 +3,7 @@
 // session's variables come as data.
 import { readFileSync } from 'node:fs';
 import { userInfo } from 'node:os';
+import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 
 /** The locked settings in file: off, whether they switch the guard off, and what is wrong with them. A file with a problem switches nothing off. */
@@ -19,13 +20,15 @@ export function lockedSettings(file: string): { off: boolean; problem: string | 
 // What leads to the config and the state, which the session may not choose: only guard.sh sets them.
 export const PLACES = ['XDG_CONFIG_HOME', 'XDG_STATE_HOME', 'CEDARLOOM_STATE_DIR'];
 /**
- * Reads the session's variables, as `env -0` prints them, from the file descriptor fd into process.env, for gh and git.
- * @returns the environment the guard reads its config and paths by: the session's, with the home folder of the system's user database and PLACES as this process got them
+ * Reads the session's variables, as `env -0` prints them, from the file descriptor fd into process.env, for gh and git, but PLACES as this process got them.
+ * @returns the environment the guard reads its config and paths by: the same with the home folder of the system's user database
  */
 export function sessionEnv(fd: number): NodeJS.ProcessEnv {
-  const own = { ...process.env };
+  const own = { ...process.env }, home = userInfo().homedir;
+  // Set also where guard.sh sets none, as the HOME of the session would lead elsewhere.
+  const places = { XDG_CONFIG_HOME: join(home, '.config'), XDG_STATE_HOME: join(home, '.local', 'state'), CEDARLOOM_STATE_DIR: '', ...Object.fromEntries(PLACES.flatMap((name) => (own[name] ? [[name, own[name]]] : []))) };
   const session = Object.fromEntries(readFileSync(fd, 'utf8').split('\0').filter((line) => line.indexOf('=') > 0).map((line) => [line.slice(0, line.indexOf('=')), line.slice(line.indexOf('=') + 1)]));
   for (const name of Object.keys(own)) delete process.env[name];
-  Object.assign(process.env, session);
-  return { ...session, ...Object.fromEntries(PLACES.map((name) => [name, own[name]])), HOME: userInfo().homedir };
+  Object.assign(process.env, session, places);
+  return { ...process.env, HOME: home };
 }

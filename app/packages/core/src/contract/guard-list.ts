@@ -31,10 +31,10 @@ export const GuardRule = z.object({
   state: z.enum(['on', 'off', 'changed', 'locked']),
 });
 
-// An administrator's lock on the guard for one agent. outdated: it holds, with other guard code than the installed plugin.
+// An administrator's lock on the guard for one agent. outdated: it holds, with other guard code than the installed plugin; open: its settings let the user config switch the guard off.
 const GuardLock = z.object({
   agent: z.string(),
-  state: z.enum(['locked', 'outdated', 'faulty', 'none']),
+  state: z.enum(['locked', 'outdated', 'open', 'faulty', 'none']),
   problems: z.array(z.string()),
 });
 

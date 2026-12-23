@@ -255,8 +255,9 @@ function routeCategory({ method, endpoint, fields, input, unread, own: sentText,
     if (write && held('github-release', tag)) return 'github-release';
   }
   if ((first === 'dispatches' || (first === 'actions' && second === 'workflows' && parts.at(-1) === 'dispatches')) && held('github-dispatch')) return 'github-dispatch';
+  const settings = ['code-scanning', 'secret-scanning', 'dependabot'].includes(first ?? '') && ADMIN_SETTINGS.has(second ?? '');
   const secrets = ['actions', 'dependabot', 'codespaces'].includes(first ?? '') && ['secrets', 'variables', 'permissions'].includes(second ?? '');
-  return first === undefined || ADMIN_PARTS.has(first) || ADMIN_SETTINGS.has(second ?? '') || secrets || (first === 'branches' && parts.includes('protection')) ? 'github-admin' : null;
+  return first === undefined || ADMIN_PARTS.has(first) || settings || secrets || (first === 'branches' && parts.includes('protection')) ? 'github-admin' : null;
 }
 
 // The endpoint of a request to a host and a path as written, decoded, where the host serves GitHub's API, else null: api. and uploads. of github.com and of

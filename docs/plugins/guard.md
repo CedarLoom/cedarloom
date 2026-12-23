@@ -94,9 +94,10 @@ Without a lock, `features.guard: false` in the user config switches the guard of
 | `/etc/codex/requirements.toml` | The hook of Codex ([hooks](https://learn.chatgpt.com/docs/hooks)), beside the administrator's other requirements |
 
 - **Settings.** The guard is off only where the user config and `guard.json` both say so. The user config may be stricter than `guard.json`. The levels and `actions` of the config count as before.
-- **Hooks.** The lock adds a hook and leaves every other one on. The plugin's own guard hook goes on beside it, and alone writes the logs.
+- **Hooks.** The lock adds a hook and leaves every other one on. The plugin's own guard hook goes on beside it and writes the logs; where the user config switches that one off, the locked guard writes them.
 - **Node.js.** The lock needs a Node.js only an administrator can write, such as one of the system's packages in `/usr/bin`. Where there is none, the command prints how to install one into `/etc/cedarloom`.
 - **Environment.** Node.js starts with an empty environment and loads code from the locked copy alone. The session's variables reach the guard as data, so it knows which host `gh` asks. The home folder comes from the system's user database. `XDG_CONFIG_HOME`, `XDG_STATE_HOME` and `CEDARLOOM_STATE_DIR` count only as `guard.sh` sets them; the command prints them in where they are set.
+- **Start of the hook.** Claude Code's locked settings empty `LD_PRELOAD`, `LD_AUDIT` and `LD_LIBRARY_PATH` for the session and its commands; a command that needs one sets it itself. Codex has no such setting and starts a hook through the user's shell, so its lock holds only where the user starts Codex in an ordinary environment. The guard refuses a session that starts an agent with a variable that changes this, and `cedarloom doctor` tries the hook through the same shell.
 - **Update.** `cedarloom update` does not touch the copy. `cedarloom doctor` compares the guard's code in both and asks for an update only where it differs.
 - **Policy from elsewhere.** Claude Code reads one source of managed settings. Where an organization sets its policy from the server or by device management, Claude Code ignores the file: add the hook to that policy. `cedarloom doctor` does not see this.
 

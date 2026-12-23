@@ -8,6 +8,14 @@ const codexFolder = (env: NodeJS.ProcessEnv) => env['CODEX_HOME'] || join(env['H
 
 const lockLines = (run: string[]) => ['[features]', 'hooks = true', '', '[hooks]', `managed_dir = "${LOCK_FOLDER}"`, ...['^Bash$', '^apply_patch$'].flatMap((matcher) => ['', '[[hooks.PreToolUse]]', `matcher = "${matcher}"`, '', '[[hooks.PreToolUse.hooks]]', 'type = "command"', `command = "${run.join(' ')}"`, 'onFailure = "block"']), ''];
 
+// The tables of a TOML text by their header lines, each with its other lines.
+type Table = { name: string; lines: string[] };
+const tables = (text: string) => text.replace(/"""[^]*?"""|'''[^]*?'''/g, '').split('\n').map((line) => line.trim()).reduce((all: Table[], line) => {
+  if (line.startsWith('[')) all.push({ name: line, lines: [] });
+  else if (line && !line.startsWith('#')) all.at(-1)?.lines.push(line);
+  return all;
+}, []);
+
 export const codex = {
   name: 'Codex',
   program: 'codex',
@@ -80,12 +88,17 @@ export const codex = {
     file: () => '/etc/codex/requirements.toml',
     shared: true,
     text: (run) => lockLines(run).join('\n'),
+    // As lockLines writes it, beside other tables and keys: [features] and [hooks] once, and each hook's two tables one after the other.
     // The administrator's own folder of hooks may stand in managed_dir, as Codex takes one.
     holds: (text, run) => {
-      const count = (lines: string[], line: string) => lines.filter((l) => l.trim() === line).length;
-      const lines = lockLines(run), found = text.split('\n');
-      return lines.every((line) => line === '' || line.startsWith('managed_dir') || count(found, line) >= count(lines, line));
+      const found = tables(text), wanted = tables(lockLines(run).join('\n'));
+      const has = (at: number, { name, lines }: Table) => found[at]?.name === name && lines.every((line) => found[at]!.lines.some((l) => l === line || (line.startsWith('managed_dir') && l.startsWith('managed_dir = "/'))));
+      return wanted.every((table, i) => {
+        if (!table.name.startsWith('[[')) return found.filter(({ name }) => name === table.name).length === 1 && has(found.findIndex(({ name }) => name === table.name), table);
+        return table.name !== '[[hooks.PreToolUse]]' || found.some((_, at) => has(at, table) && has(at + 1, wanted[i + 1]!));
+      });
     },
+    shell: true,
     broken: 'one that is no TOML, or that the user may not read, stops every session at its start',
   },
   // https://developers.openai.com/codex/config-reference; unset, the model's default. A value in any table, as a profile's, is the user's own.

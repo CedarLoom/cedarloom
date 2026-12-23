@@ -6,7 +6,7 @@ Shows the [guard](../plugins/github.md#guard)'s rules ([Guard rules](../plugins/
 
 Prints whether the guard is on, and each rule with its id, what the guard does with a match (`refuse` or `allow`), the row of `actions` that decides it, and what it matches. The action is the one that holds in the current folder. With `--repo`, whether the guard is on is read for that repository.
 
-`--json` prints `{"on", "locked", "lock", "repo", "rules"}`. `locked` says whether an administrator [locked the guard](../plugins/guard.md#lock-the-guard) for some agent on this machine; `on` is then true also where the config switches the guard off. `lock` lists each agent that has a lock as `{"agent", "state", "problems"}`: `state` is `locked`, `outdated` (it holds, with other guard code than the installed plugin), `faulty` or `none`. Each rule holds:
+`--json` prints `{"on", "locked", "lock", "repo", "rules"}`. `locked` says whether an administrator [locked the guard](../plugins/guard.md#lock-the-guard) for some agent on this machine; `on` is then true also where the config switches the guard off. `lock` lists each agent that has a lock as `{"agent", "state", "problems"}`: `state` is `locked`, `outdated` (it holds, with other guard code than the installed plugin), `open` (`guard.json` lets the user config switch the guard off), `faulty` or `none`. Each rule holds:
 
 - `id`, `provider`, `description` and `kind`: `pattern` (the words of the call decide), `check` (the guard looks something up) or `both`.
 - `match`: what the rule matches, a list of `{"check"}` in words.

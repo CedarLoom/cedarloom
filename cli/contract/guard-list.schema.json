@@ -23,6 +23,7 @@
             "enum": [
               "locked",
               "outdated",
+              "open",
               "faulty",
               "none"
             ]

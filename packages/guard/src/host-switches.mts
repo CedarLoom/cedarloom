@@ -34,10 +34,11 @@ const projectSettings = (path: string) => [resolve(path), whole(path)].some((p) 
 
 // The variables that lead a host to its settings and plugins, or the guard to the owner's config.
 const VARIABLES = ['HOME', 'XDG_CONFIG_HOME', 'XDG_STATE_HOME', 'CEDARLOOM_STATE_DIR', ...SWITCHES.flatMap((s) => s.vars)].join('|');
-// Those that start a host without its hooks.
+// Those that start a host without its hooks, and those that load other code into each program it starts.
 const BARE = SWITCHES.flatMap((s) => s.bare).join('|');
+const LOADERS = 'LD_PRELOAD|LD_AUDIT';
 // What a settings text turns off: no new one of these may come in.
-const OFF = [/disable_?all_?hooks"?\s*[:=]\s*true/i, /"cedarloom@[^"]*"\s*:\s*false/, /\b(?:hooks|plugins)"?\s*[:=]\s*false/, /cedarloom@[^[]*?enabled"?\s*[:=]\s*false/, new RegExp(`"(?:${VARIABLES}|${BARE})"\\s*:`)];
+const OFF = [/disable_?all_?hooks"?\s*[:=]\s*true/i, /"cedarloom@[^"]*"\s*:\s*false/, /\b(?:hooks|plugins)"?\s*[:=]\s*false/, /cedarloom@[^[]*?enabled"?\s*[:=]\s*false/, new RegExp(`"(?:${VARIABLES}|${BARE}|${LOADERS})"\\s*:`)];
 // What keeps the plugin on: none of these may go.
 const ON = [/"cedarloom@[^"]*"\s*:(?!\s*false)/, /plugins\.["']?cedarloom@/, /cedarloom/i];
 // A JSON text, also with comments and trailing commas (OpenCode's), as its reader takes it, or undefined.
@@ -172,7 +173,7 @@ function after(args: string[], name: string): string[] | undefined {
   return at >= 0 && args.slice(0, at).every((w, i) => w.startsWith('-') || args[i - 1]?.startsWith('-')) ? args.slice(at + 1) : undefined;
 }
 // Copilot's settings that switch the plugin on, or set a variable of VARIABLES for its hooks. Copilot takes a key in snake_case too.
-const COPILOT_KEY = new RegExp(`^(?:enabled_?plugins(?:$|\\..*cedarloom)|env(?:$|\\.(?:${VARIABLES}|${BARE})$))`, 'i');
+const COPILOT_KEY = new RegExp(`^(?:enabled_?plugins(?:$|\\..*cedarloom)|env(?:$|\\.(?:${VARIABLES}|${BARE}|${LOADERS})$))`, 'i');
 // Whether a host's option or command runs it without its hooks, or without the settings that switch the plugin on.
 const HOOKS_OFF = /\bfeatures\.(?:hooks|plugins)\s*=\s*false|\bplugins\..*cedarloom.*false/;
 const HOST_OFF: Record<Agent, (args: string[], settingsText: (path: string) => string[]) => boolean> = {
@@ -196,19 +197,32 @@ const HOST_OFF: Record<Agent, (args: string[], settingsText: (path: string) => s
 // A variable of VARIABLES the command sets, or takes from the call's environment.
 const OTHER_CONFIG = new RegExp(`(?:^|[\\s;&|("'])(?:(?:${VARIABLES})\\+?=|(?:-u\\s*|--unset[= ]|unset\\s+)(?:${VARIABLES})\\b)`);
 
-// A variable of BARE the command sets to a value, or the one that changes how the Node.js that runs the hooks starts.
-const STARTS_BARE = new RegExp(`(?:^|[\\s;&|("'])(?:${BARE}|NODE_OPTIONS)\\+?=(?![\\s;&|)]|$)`);
+// A variable of BARE the command sets to a value, or one that changes how the Node.js or the shell that runs the hooks starts.
+const STARTS_BARE = new RegExp(`(?:^|[\\s;&|("'])(?:${BARE}|NODE_OPTIONS|SHELLOPTS|BASH_ENV|ZDOTDIR|LD_LIBRARY_PATH|${LOADERS})\\+?=(?![\\s;&|)]|$)`);
 // Whether a PATH the command sets may start another Node.js than the session's, which runs the hooks by its name.
-const PATHS = /(?:^|[\s;&|("'])PATH=("[^"]*"|'[^']*'|[^\s;&|)]*)/g;
-const nodeIn = (path: string, cwd: string) => {
-  for (const folder of path.split(':')) {
-    if (/[$`]/.test(folder)) return null;
-    const file = join(resolve(cwd, folder), 'node');
-    if (existsSync(file)) return whole(file);
-  }
-  return null;
-};
-const otherNode = (command: string, cwd: string, env: NodeJS.ProcessEnv) => [...command.matchAll(PATHS)].some(([, value = '']) => nodeIn(expand(value.replace(/["']/g, ''), env), cwd) !== nodeIn(env['PATH'] ?? '', cwd));
+const PATHS = /(?:^|[\s;&|("'])PATH=((?:"[^"]*"|'[^']*'|[^\s;&|)"'])*)/g;
+function otherNode(command: string, calls: string[][], start: string, env: NodeJS.ProcessEnv): boolean {
+  const values = new Set([...command.matchAll(PATHS)].map(([, value = '']) => value.replace(/["']/g, '')));
+  if (!values.size) return false;
+  const folders = commandFolders(calls, start, env), there = new Map<string, string | null>();
+  const node = (folder: string) => {
+    if (!there.has(folder)) there.set(folder, existsSync(join(folder, 'node')) ? whole(join(folder, 'node')) : null);
+    return there.get(folder)!;
+  };
+  // The first node of a PATH, null where a folder before it is one the guard cannot tell; a relative folder counts from each the command leads to.
+  const first = (path: string) => {
+    for (const written of path.split(':')) {
+      for (const folder of expand(written, env).split(':')) {
+        if (/[$`]/.test(folder)) return null;
+        const found = (isAbsolute(folder) ? [folder] : folders.map((f) => resolve(f, folder))).map(node).find((file) => file !== null);
+        if (found) return found;
+      }
+    }
+    return null;
+  };
+  const own = first(env['PATH'] ?? '');
+  return [...values].some((value) => first(value) !== own);
+}
 
 // An option that starts a command in another folder.
 const ELSEWHERE = /\s(?:-C|-D|--chdir|--cwd|--dir)(?![a-z-])/;
@@ -226,6 +240,7 @@ function startedWith(path: string, calls: string[][], command: string, start: st
 /** Whether a shell command turns the hooks or the plugin off: a host's command, or a write of its settings or of the installed plugin. written: the targets its redirects write. */
 export function switchedByShell(command: string, calls: string[][], written: string[], cwd: string, env: NodeJS.ProcessEnv, keys: Keys): boolean {
   const elsewhere = OTHER_CONFIG.test(command), bare = STARTS_BARE.test(command), start = resolve(home(env), expand(cwd, env));
+  let other: boolean | undefined;
   for (const [name = '', ...rest] of calls) {
     let run = program(name), args = rest.map(shown);
     const at = RUNS.has(run) ? args.findIndex((w) => hostOf(program(w.replace(/(?<=.)@[^/@]*$/, ''))) !== undefined) : -1;
@@ -235,7 +250,7 @@ export function switchedByShell(command: string, calls: string[][], written: str
     if (copilot) { run = 'copilot'; args = copilot; }
     const host = hostOf(run);
     if ((host || fill(name)) && pluginOff(args)) return true;
-    if (host && (elsewhere || bare || otherNode(command, start, env) || HOST_OFF[host](args, (path) => startedWith(path, calls, command, start, env)))) return true;
+    if (host && (elsewhere || bare || (other ??= otherNode(command, calls, start, env)) || HOST_OFF[host](args, (path) => startedWith(path, calls, command, start, env)))) return true;
     // A watcher started with another config merges by that one.
     if (elsewhere && run === 'cedarloom' && ['start', 'poll'].includes(args[0] ?? '')) return true;
   }

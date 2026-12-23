@@ -109,10 +109,10 @@ const say = (text: string): void => { process.stdout.write(`${text}\n`); };
 async function main([verb, ...rest]: string[]): Promise<void> {
   const { values, positionals } = parseArgs({ args: rest, allowPositionals: true, options: { json: { type: 'boolean' }, repo: { type: 'string' }, path: { type: 'string' } } });
   const loaded = await hookConfig('guard', '.', process.env);
-  const lock = lockStates(), kept = locksOn(lock), locked = lock.some(({ state }) => state === 'locked' || state === 'outdated');
-  let on = kept || 'warning' in loaded || loaded.settings.features.guard;
+  const lock = lockStates(), locked = locksOn(lock);
+  let on = locked || 'warning' in loaded || loaded.settings.features.guard;
   if (verb === 'list' && !positionals.length && values.path === undefined) {
-    if (values.repo !== undefined) on = kept || resolveConfig({ project: null, repo: values.repo, env: process.env }).features.guard;
+    if (values.repo !== undefined) on = locked || resolveConfig({ project: null, repo: values.repo, env: process.env }).features.guard;
     const rules = await ruleRows(passesIn(loaded));
     if (values.json) return say(printableJson({ on, locked, lock, repo: values.repo ?? null, rules }, 2));
     say(`the guard is ${on ? 'on' : 'off'}; ${lock.map(({ agent, state, problems }) => `${HOSTS[agent].name}: ${LOCK_STATES[state]}${problems.length ? ` (${problems.join('; ')})` : ''}`).join(', ')}`);

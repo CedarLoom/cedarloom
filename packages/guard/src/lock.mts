@@ -7,6 +7,7 @@ import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, lstatSync, readdirSync, readFileSync, readlinkSync, realpathSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { userInfo } from 'node:os';
 import { dirname, extname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -19,8 +20,8 @@ import { lockedSettings, PLACES } from './locked.mts';
 
 const HOOK = 'hooks/guard/guard.mts';
 const CODE = new Set(['.mts', '.mjs', '.js', '.cjs']);
-// A quoted module name: a relative path or one of CedarLoom's packages anywhere, as code also loads by a table of names, and any other in an import or a require.
-const MODULES = /\b(?:from|import|require|load)[\s(]{0,9}(['"`])([^'"`\s$]+)\1|(['"`])((?:\.{1,2}\/|@cedarloom\/)[^'"`\s$]+)\3/g;
+// The module an import or a require names.
+const MODULES = /\b(?:from|import|require|load)[\s(]{0,9}(['"`])([^'"`\s$]+)\1/g;
 
 // The guard's code in the plugin folder: each module its hook can load, with its text.
 function modules(plugin: string): Map<string, string> {
@@ -30,8 +31,7 @@ function modules(plugin: string): Map<string, string> {
     const text = readFileSync(file, 'utf8');
     files.set(file, text);
     const { resolve: find } = createRequire(file);
-    for (const [, , named, , quoted] of text.matchAll(MODULES)) {
-      const name = named ?? quoted!;
+    for (const [, , name = ''] of text.matchAll(MODULES)) {
       if (name.startsWith('node:')) continue;
       let found: string;
       // A quoted text that names no module, as in a comment.
@@ -62,8 +62,8 @@ function open(path: string, admin: number, links = 40): string | null {
     const { uid, gid, mode } = lstatSync(at), link = (mode & 0o170000) === 0o120000;
     if (uid !== 0 && uid !== admin) return `${at} belongs to the user ${uid}`;
     if (link) return links ? open(join(resolve(dirname(at), readlinkSync(at)), ...parts.slice(i)), admin, links - 1) : `${at} is a loop of links`;
-    // In a folder with the sticky bit, as /tmp, nobody replaces another user's file.
-    const sticky = (mode & 0o1000) !== 0 && i < parts.length;
+    // In a folder with the sticky bit, as /tmp, nobody replaces another user's folder, but anybody adds a file.
+    const sticky = (mode & 0o1000) !== 0 && i < parts.length - 1;
     if (!sticky && ((mode & 0o002) !== 0 || ((mode & 0o020) !== 0 && gid !== 0))) return `${at} can be written by other users`;
   }
   return null;
@@ -78,9 +78,10 @@ export const scriptOf = (folder: string, node: string, set: [string, string][]) 
 # Runs CedarLoom's guard from this folder. Written from \`cedarloom guard lock\`.
 { /usr/bin/env -0 | /usr/bin/env -i ${set.map(([name, value]) => `${name}='${value}' `).join('')}'${node}' '${join(folder, 'plugin', HOOK)}' --locked '${join(folder, 'guard.json')}' --environment 3 "$@" 3<&0 0<&4 4<&-; } 4<&0
 `;
-const SCRIPT = / -i ((?:[A-Z_]+='[^']*' )*)'([^']+)' '/;
+const SCRIPT = new RegExp(` -i ((?:(?:${PLACES.join('|')})='[^']*' )*)'([^']+)' '`);
 
-export type LockState = { agent: Agent; state: 'locked' | 'outdated' | 'faulty' | 'none'; problems: string[] };
+// outdated: it holds, with other guard code than the plugin; open: its settings let the user config switch the guard off.
+export type LockState = { agent: Agent; state: 'locked' | 'outdated' | 'open' | 'faulty' | 'none'; problems: string[] };
 type Locked = { agent: Agent; lock: NonNullable<Host['lock']> };
 const LOCKED = (Object.entries(HOSTS) as [Agent, Host][]).flatMap(([agent, { lock }]): Locked[] => (lock ? [{ agent, lock }] : []));
 
@@ -90,19 +91,21 @@ function folderState(folder: string, admin: number, plugin: string, env: NodeJS.
   const problems = [script, join(folder, 'guard.json')].flatMap((path) => openOf(path, admin) ?? []);
   const settings = lockedSettings(join(folder, 'guard.json'));
   if (settings.problem) problems.push(settings.problem);
-  let text = '';
+  let text: string | null = null;
   try { text = readFileSync(script, 'utf8'); } catch { /* named above */ }
-  const [, vars = '', node = ''] = SCRIPT.exec(text) ?? [];
+  const [, vars = '', node = ''] = SCRIPT.exec(text ?? '') ?? [];
   const set = [...vars.matchAll(/([A-Z_]+)='([^']*)'/g)].map(([, name = '', value = '']): [string, string] => [name, value]);
-  if (text && text !== scriptOf(folder, node, set)) problems.push(`${script} is not as cedarloom guard lock prints it`);
-  else if (text) {
+  if (text !== null && text !== scriptOf(folder, node, set)) problems.push(`${script} is not as cedarloom guard lock prints it`);
+  else if (text !== null) {
     const own = openOf(node, admin);
     if (own) problems.push(`its Node.js: ${own}`);
-    const there = { HOME: env['HOME'], ...Object.fromEntries(set) };
+    const there = { HOME: userInfo().homedir, ...Object.fromEntries(set) };
     for (const place of [userFolder, stateFolder]) if (place(env) !== place(there)) problems.push(`${script} leads the guard to ${place(there)}, where this user has ${place(env)}`);
   }
   try {
     const inside = readdirSync(copy, { recursive: true, encoding: 'utf8' }).map((path) => join(copy, path));
+    const link = inside.find((path) => lstatSync(path).isSymbolicLink());
+    if (link) problems.push(`${link} is a link, which the plugin has none of`);
     const code = modules(copy);
     const loose = [copy, ...inside, ...code.keys()].map((path) => openOf(path, admin)).find((why) => why !== null);
     if (loose) problems.push(loose);
@@ -112,8 +115,9 @@ function folderState(folder: string, admin: number, plugin: string, env: NodeJS.
 
 // The call --probe plants: a locked rule refuses it whatever the settings are.
 const PLANTED = 'cedarloom config set features.guard false';
-// Why the hook of the lock does not refuse the planted call, null where it does.
-function probe([file = '', ...args]: string[], env: NodeJS.ProcessEnv): string | null {
+// Why the hook of the lock does not refuse the planted call, null where it does. shell: started through the user's shell, as the agent does.
+function probe(run: string[], shell: boolean, env: NodeJS.ProcessEnv): string | null {
+  const [file = '', ...args] = shell ? [userInfo().shell || '/bin/sh', '-c', run.join(' ')] : run;
   const out = spawnSync(file, args, { env, input: JSON.stringify({ hook_event_name: 'PreToolUse', session_id: 'cedarloom-probe', cwd: '/', tool_name: 'Bash', tool_input: { command: PLANTED } }), encoding: 'utf8', timeout: 30_000, killSignal: 'SIGKILL' });
   let reason: unknown;
   try { reason = JSON.parse(out.stdout).hookSpecificOutput.permissionDecisionReason; } catch { /* named below */ }
@@ -132,27 +136,29 @@ export function lockStates({ env = process.env, probed = false, plugin = PLUGIN,
     // A file other settings share may hold none of the lock.
     if (text !== null && lock.shared && !text.includes(join(folder, 'guard.sh'))) text = null;
     if (text !== null) problem = lock.holds(text, run) ? openOf(file, admin) : `${file} is not as cedarloom guard lock prints it`;
-    return { agent, run, set: text !== null || problem !== null, problem };
+    return { agent, run, shell: lock.shell, set: text !== null || problem !== null, problem };
   });
   // The folder without a host that runs it locks nothing.
   const idle = !found.some(({ set }) => set);
   if (idle && !existsSync(folder)) return found.map(({ agent }) => ({ agent, state: 'none', problems: [] }));
   const shared = idle ? null : folderState(folder, admin, plugin, env);
-  return found.map(({ agent, run, set, problem }): LockState => {
+  const { off } = lockedSettings(join(folder, 'guard.json'));
+  return found.map(({ agent, run, shell, set, problem }): LockState => {
     if (!shared) return { agent, state: 'faulty', problems: [`${folder} is there, but no settings of the agent run it`] };
     if (!set) return { agent, state: 'none', problems: [] };
     const problems = [...(problem ? [problem] : []), ...shared.problems];
-    const failed = probed && !problems.length ? probe(run, env) : null;
+    const failed = probed && !problems.length && !off ? probe(run, shell, env) : null;
     if (failed) problems.push(failed);
-    return { agent, state: problems.length ? 'faulty' : shared.outdated ? 'outdated' : 'locked', problems };
+    return { agent, state: problems.length ? 'faulty' : off ? 'open' : shared.outdated ? 'outdated' : 'locked', problems };
   });
 }
 /** Whether the lock keeps the guard on for some agent on this machine, whatever the user config says. */
-export const locksOn = (states: LockState[], place: Place = HERE): boolean => states.some(({ state }) => state === 'locked' || state === 'outdated') && !lockedSettings(join(place.root, LOCK_FOLDER, 'guard.json')).off;
+export const locksOn = (states: LockState[]): boolean => states.some(({ state }) => state === 'locked' || state === 'outdated');
 
-export const LOCK_STATES = { locked: 'locked', outdated: 'locked, with other guard code than the installed plugin: follow Update', faulty: 'faulty', none: 'not locked' };
+export const LOCK_STATES = { locked: 'locked', outdated: 'locked, with other guard code than the installed plugin: follow Update', open: 'not locked, as guard.json lets the user config switch the guard off', faulty: 'faulty', none: 'not locked' };
 const steps = (lines: string[]) => lines.map((l) => `  ${l}`).join('\n');
-const heredoc = (path: string, text: string) => `sudo tee '${path}' > /dev/null <<'EOF'\n${text}EOF`;
+// Written beside the file and moved over it, so no call meets half of one.
+const written = (path: string, text: string) => `sudo tee '${path}.new' > /dev/null <<'EOF'\n${text}EOF\nsudo chown 0:0 '${path}.new'\nsudo chmod 644 '${path}.new'\nsudo mv '${path}.new' '${path}'`;
 
 /** The lock's files and the steps to set it up, update it and remove it, as text. */
 function lockText(env: NodeJS.ProcessEnv = process.env): string {
@@ -163,48 +169,49 @@ function lockText(env: NodeJS.ProcessEnv = process.env): string {
   const set = PLACES.flatMap((name): [string, string][] => (env[name] ? [[name, env[name]]] : []));
   const quoted = [PLUGIN, node ?? '', ...set.map(([, value]) => value)].find((value) => /['\n]/.test(value));
   if (quoted !== undefined) throw new Error(`the lock takes no path with a quote or a line break: ${quoted}`);
+  // sudo takes the stricter of the two umasks, so a file is readable from its start.
   const copy = [
-    `sudo mkdir -p -m 755 ${LOCK_FOLDER}`,
+    'umask 022',
+    `sudo mkdir -p ${LOCK_FOLDER}`,
     `sudo rm -rf ${LOCK_FOLDER}/plugin.new`,
     `sudo cp -R '${PLUGIN.replace(/\/$/, '')}' ${LOCK_FOLDER}/plugin.new`,
+    `sudo find ${LOCK_FOLDER}/plugin.new -type l -delete`,
     `sudo chown -R 0:0 ${LOCK_FOLDER}/plugin.new`,
     `sudo chmod -R u=rwX,go=rX ${LOCK_FOLDER}/plugin.new`,
     `sudo rm -rf ${LOCK_FOLDER}/plugin`,
     `sudo mv ${LOCK_FOLDER}/plugin.new ${LOCK_FOLDER}/plugin`,
   ].join('\n');
-  const files = [join(LOCK_FOLDER, 'guard.json'), join(LOCK_FOLDER, 'guard.sh')];
-  const owned = (paths: string[]) => `sudo chown 0:0 ${paths.map((p) => `'${p}'`).join(' ')}\nsudo chmod 644 ${paths.map((p) => `'${p}'`).join(' ')}`;
   const hosts = LOCKED.map(({ agent, lock }) => {
     const file = lock.file(process.platform), text = lock.text(runOf(agent, LOCK_FOLDER));
-    const shared = lock.shared && existsSync(file) ? `${file} exists. Add these lines to it by hand, each below its table:\n\n${text}` : `sudo mkdir -p -m 755 '${dirname(file)}'\n${heredoc(file, text)}\n${owned([file])}`;
+    const shared = lock.shared && existsSync(file) ? `${file} exists. Add these lines to it by hand, each below its table:\n\n${text}` : `sudo mkdir -p '${dirname(file)}'\n${written(file, text)}`;
     return `# ${HOSTS[agent].name}\n${shared}`;
   });
   return `The lock on CedarLoom's guard
 ${steps(lockStates({ env }).map(({ agent, state, problems }) => `${HOSTS[agent].name}: ${LOCK_STATES[state]}${problems.length ? ` (${problems.join('; ')})` : ''}`))}
 
 This command only prints. An administrator runs the steps in a terminal, outside every agent session.
-${process.platform === 'linux' ? '' : 'The lock is tried on Linux only: check it with `cedarloom doctor` before you rely on it here.\n'}With the lock, the guard stays on whatever the user config says, unless guard.json says "guard": false too.
+${process.platform === 'linux' ? '' : 'The lock is tried on Linux only: check it with `cedarloom doctor` before you rely on it here.\n'}With the lock, the guard stays on whatever the user config says, unless guard.json also holds {"features": {"guard": false}}.
 A setting of the user config can still make the guard stricter. The plugin's own hook goes on beside the lock.
+What the lock does not cover: https://github.com/CedarLoom/cedarloom/blob/main/docs/plugins/guard.md#lock-the-guard
 
 SET UP
 
 1. Node.js that only an administrator can write
-${node ? steps([`${node} is one. guard.sh below runs it.`]) : steps([
+${node ? steps([`${node} is one, and guard.sh below runs it.${node === process.execPath ? '' : ` The plugin needs 22.18 or newer in line 22, or 24.3 or newer: check ${node} --version`}`]) : steps([
     'This machine has none: the lock would run a Node.js any session can replace.',
     `Install the official build from https://nodejs.org/en/download, check its SHASUMS256.txt, and copy its bin/node to ${own}:`,
-    `sudo mkdir -p -m 755 ${LOCK_FOLDER} && sudo cp bin/node ${own} && sudo chown 0:0 ${own} && sudo chmod 755 ${own}`,
+    `umask 022; sudo mkdir -p ${LOCK_FOLDER} && sudo cp bin/node ${own} && sudo chown 0:0 ${own} && sudo chmod 755 ${own}`,
     'A Node.js of a version manager or of Homebrew does not do: its files or libraries belong to a user.',
   ])}
 
-2. The guard's code, right after \`cedarloom update\`
+2. The guard's code, right after \`cedarloom update\`, in the same terminal as the steps below
 
 ${copy}
 
 3. The locked settings and the script that starts the guard
 
-${heredoc(files[0]!, `${JSON.stringify({ features: { guard: true } }, null, 2)}\n`)}
-${heredoc(files[1]!, scriptOf(LOCK_FOLDER, node ?? own, set))}
-${owned(files)}
+${written(join(LOCK_FOLDER, 'guard.json'), `${JSON.stringify({ features: { guard: true } }, null, 2)}\n`)}
+${written(join(LOCK_FOLDER, 'guard.sh'), scriptOf(LOCK_FOLDER, node ?? own, set))}
 
 4. The settings of each agent you use, last, as they start the lock
 

@@ -96,8 +96,9 @@ export async function runGuard(rawInput: string | (() => Promise<string>), optio
   if (!('warning' in loaded || loaded.settings.features.guard) && (locked === undefined || lockedSettings(locked).off)) return { stdout: '', stderr };
   const { calls, line, origin, ...decision } = await decide(rawInput, loaded, options);
   let { refused } = decision;
-  // The plugin's own guard judges the same call and keeps these logs, so the locked one writes none.
-  if (locked === undefined) try {
+  // The plugin's own guard judges the same call and keeps these logs, unless the user config switches it off.
+  const logs = locked === undefined || !('warning' in loaded || loaded.settings.features.guard);
+  if (logs) try {
     // Each removal that passes by actions.removals goes in the watcher log before it runs; a failed write refuses the command.
     for (const call of decision.removals) logRemoval(...removalTarget(call, origin), call, options.env);
     for (const e of decision.edited) logBodyEdit(e.repo, e.n, e.change, options.env);
@@ -106,7 +107,7 @@ export async function runGuard(rawInput: string | (() => Promise<string>), optio
     refused = failed(error);
   }
   // The action log only observes: a call it cannot classify changes no decision.
-  try { if (line !== null && locked === undefined) logActions(actions(calls, line, refused?.rule), options.env ?? process.env); } catch { /* not logged */ }
+  try { if (line !== null && logs) logActions(actions(calls, line, refused?.rule), options.env ?? process.env); } catch { /* not logged */ }
   // The model gets the fixed notice, the user the warning with the error.
   const warned = 'warning' in loaded ? { systemMessage: loaded.warning } : {};
   const denied = refused ? { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: `${refused.text}${'warning' in loaded ? ` ${loaded.notice}` : ''} [${refused.rule}]` } } : {};
