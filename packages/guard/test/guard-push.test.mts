@@ -25,8 +25,8 @@ mkdirSync(join(work, 'web', 'detect'), { recursive: true });
 test('guard push: a push the guard cannot tell is not called a release, and the message says what to do', async () => {
   const unsure = [
     'cd "$NOWHERE" && git push origin main',
-    `cd ${work}; (cd web && typos); git push -q -u origin feature/hover-save 2>&1 | tail -2`,
-    `cd ${work}; git push 2>&1 | tail -1; git fetch -q; cd web/detect; npm test`,
+    `cd ${work}; (cd web && typos); git push -q -u origin "$BRANCH" 2>&1 | tail -2; cd nowhere`,
+    `cd ${work}; cd web/detect; git push`,
     `cd ${work} && git fetch --tags && git push origin main`,
     'git config remote.origin.push x; git push origin main',
     'git push /nonexistent/remote.git --delete topic',
@@ -63,4 +63,81 @@ test('guard push: each command reads the settings of its repository anew', async
   assert.equal(await decide(changed, 'git push origin main'), null);
   execFileSync('git', ['-C', changed, 'config', 'push.followTags', 'true']);
   assert.match(await decide(changed, 'git push origin main') ?? '', RELEASE);
+});
+
+test('guard push: in a plain line each push is judged as a command of its own in the folders it may run in', async () => {
+  // A repository with the tag v1.0.0 and a folder sub, and one without the tag, where the lines start.
+  const tagged = repository(), start = repository();
+  const git = (folder: string, ...args: string[]) => execFileSync('git', ['-C', folder, '-c', 'user.name=a', '-c', 'user.email=a@example.com', ...args]);
+  for (const folder of [tagged, start]) git(folder, 'commit', '--quiet', '--allow-empty', '-m', 'a');
+  git(tagged, 'tag', '-a', '-m', 'a', 'v1.0.0');
+  for (const folder of [tagged, start]) mkdirSync(join(folder, 'sub'));
+  const push = 'git push origin v1.0.0';
+  assert.equal(await decide(start, push), null);
+  assert.match(await decide(tagged, push) ?? '', RELEASE);
+
+  // Each push of these runs in start alone, or in a folder where it passes too.
+  for (const line of [
+    `cd ${work}; (cd web && typos); git push -q -u origin feature/hover-save 2>&1 | tail -2`,
+    `cd ${work}; git push 2>&1 | tail -1; git fetch -q; cd web/detect; npm test`,
+    `${push}; cd ${tagged}; npm test`,
+    `${push} && cd ${tagged} && npm test`,
+    `(cd ${tagged} && npm test) && ${push}`,
+    `(cd ${tagged}; (cd sub && ls) | tail -1) >/dev/null; ${push}`,
+    `cd ${tagged} && cd ${start} && ${push}`,
+    `cd sub && ${push} || echo "failed: see above"; cd '${tagged}'`,
+  ]) assert.equal(await decide(start, line), null, line);
+  // One push of each of these may run in tagged.
+  for (const line of [
+    `cd ${tagged}; ${push}`,
+    `cd ${tagged} && ${push}`,
+    `cd ${tagged}; cd ${start}; ${push}`,
+    `cd ${tagged} && cd ${start}; ${push}`,
+    `cd ${tagged} && cd ${start} || ${push}`,
+    `true || cd ${tagged} && ${push}`,
+    `cd ${tagged} && true || cd ${start} && ${push}`,
+    `${push}; cd ${tagged}; ${push}`,
+    `(cd ${start}); cd ${tagged} && (cd sub); ${push}`,
+    `git push origin main; git -C ${tagged} push origin v1.0.0`,
+    `cd sub && git -C ${tagged} push origin v1.0.0; cd ${start}`,
+  ]) assert.match(await decide(start, line) ?? '', RELEASE, line);
+  // A release is one in every line, wherever it runs.
+  for (const release of ['--tags', '--follow-tags', '--mirror', 'refs/tags/v2.0.0', 'tag v2.0.0', 'HEAD:refs/tags/v2.0.0']) for (const line of [`git push origin ${release}; cd ${tagged}`, `(cd sub && ls); git push origin ${release} 2>&1 | tail -1`]) assert.match(await decide(start, line) ?? '', RELEASE, line);
+  // A command that may make the tag first leaves the push unsure.
+  assert.match(await decide(start, `git fetch --tags; ${push}; cd ${tagged}`) ?? '', UNSURE);
+});
+
+test('guard push: a line that is not plain counts every folder it names', async () => {
+  const tagged = repository(), start = repository();
+  execFileSync('git', ['-C', tagged, '-c', 'user.name=a', '-c', 'user.email=a@example.com', 'commit', '--quiet', '--allow-empty', '-m', 'a']);
+  execFileSync('git', ['-C', tagged, '-c', 'user.name=a', '-c', 'user.email=a@example.com', 'tag', '-a', '-m', 'a', 'v1.0.0']);
+  const push = 'git push origin v1.0.0', cd = `cd ${tagged}`;
+  assert.equal(await decide(start, `${push}; ${cd}`), null);
+  for (const line of [
+    `for i in 1 2; do ${push}; ${cd}; done`,
+    `while true; do ${push}; ${cd}; done`,
+    `if true; then ${push}; fi; ${cd}`,
+    `{ ${push}; }; ${cd}`,
+    `(${push}); ${cd}`,
+    `f() { ${push}; }; ${cd}; f`,
+    `alias x=ls; ${push}; ${cd}`,
+    `eval '${push}'; ${cd}`,
+    `source ./env.sh; ${push}; ${cd}`,
+    `trap ls EXIT; ${push}; ${cd}`,
+    `sh -c '${push}'; ${cd}`,
+    `env ${push}; ${cd}`,
+    `A=1 ${push}; ${cd}`,
+    `A=1; ${push}; ${cd}`,
+    `export A=1; ${push}; ${cd}`,
+    `${push}; echo "$(date)"; ${cd}`,
+    `${push} & ${cd}`,
+    `${push} > out.txt; ${cd}`,
+    `${push}\n${cd}`,
+    `${push}; ${cd} | cat`,
+    `${push}; pushd ${tagged}`,
+    `${push}; env -C ${tagged} ls`,
+    `${push}; ./run.sh; ${cd}`,
+    `${push}; Make all; ${cd}`,
+    `${push}; echo "${push}"; ${cd}`,
+  ]) assert.match(await decide(start, line) ?? '', /refused a (?:release|push it cannot read): /, line);
 });
