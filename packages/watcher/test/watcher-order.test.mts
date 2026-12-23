@@ -193,7 +193,7 @@ test('watcher limits: an alert fix skips open limit, so in a low repository at i
   built();
   try {
     // Outside the trigger's activeHours the fix waits.
-    const at = (h) => `${String((new Date().getHours() + h) % 24).padStart(2, '0')}:00`;
+    const hour = new Date().getHours(), at = (h) => `${String((hour + h) % 24).padStart(2, '0')}:00`;
     config({ activeHours: `${at(2)}-${at(3)}` });
     const waits = run([], true).lines;
     assert.ok(waits.includes(`o/lo dependabot alert #7: fix held: outside activeHours ${at(2)}-${at(3)} of the trigger alerts`), waits.join('\n'));
