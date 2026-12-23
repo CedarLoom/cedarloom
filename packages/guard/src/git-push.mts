@@ -1,6 +1,6 @@
 // The tags a git push names (docs/plugins/github.md#releases-and-tags), for the guard to judge each as a release (actions.release). A push
 // that names no tag is no release here: it pushes the branches its refspecs or the repository's settings name.
-import { devNull, homedir } from 'node:os';
+import { devNull, homedir, userInfo } from 'node:os';
 import { existsSync, realpathSync } from 'node:fs';
 import { dirname, isAbsolute, resolve } from 'node:path';
 import { gitProgram, hookFreeGit } from '@cedarloom/shared/git';
@@ -249,11 +249,16 @@ function plainFolders(command: string): { dirs: string[]; pushes: Set<string> } 
   }
   return end('') && !outer.length && pushed.size ? { dirs: [...pushed], pushes } : null;
 }
+// PowerShell reads a line by rules of its own: brackets start no subshell there. The tool's name tells it, or the user's login shell, which
+// Codex runs under the name Bash.
+let shLine = true;
+export function shellTool(tool: unknown, env: NodeJS.ProcessEnv) {
+  let login: string | null = null;
+  try { login = userInfo().shell; } catch { /* no account entry */ }
+  shLine = ![tool, login, env['SHELL']].some((name) => /\b(?:pwsh|powershell)\b/i.test(String(name)));
+}
 // What each push of a command reads of its text, whatever its own options: whether the session's folder is lost, the branches the command makes
 // before its pushes where it is, and the folders of lookupFolders.
-// PowerShell reads a line by rules of its own: brackets start no subshell there.
-let shLine = true;
-export const shellTool = (tool: unknown) => { shLine = tool !== 'PowerShell'; };
 const lineFolders = new Map<string, { lost: boolean; made: Set<string>; plain: ReturnType<typeof plainFolders>; found: ReturnType<typeof lookupFolders> }>();
 function readLine(command: string) {
   let line = lineFolders.get(command);
