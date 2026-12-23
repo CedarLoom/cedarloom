@@ -109,6 +109,8 @@ test('cli flow: saves, previews, lists, shows and resolves templates in the proj
   writeFileSync(file, JSON.stringify(template({ steps: [list, { ...triage, role: 'nobody' }, ...ends] })));
   const [status, { error }] = failure('validate', file) as [number, { error: { code: string; params: { step?: string } } }];
   assert.deepEqual([status, error.code, error.params.step], [1, 'flow.invalid', 'triage']);
+  writeFileSync(file, JSON.stringify(template({ steps: [list, triage, triage, ...ends] })));
+  assert.equal((failure('validate', file)[1] as { error: { params: { step?: string } } }).error.params.step, 'triage');
 
   // `-` reads bounded JSON from stdin without touching a draft file, rejecting invalid JSON and inputs past MAX_FLOW_BYTES.
   const stdinCli = (input: string, ...args: string[]) => spawnSync(process.execPath, [CLI, 'flow', ...args], { cwd: repo, env, encoding: 'utf8', input });

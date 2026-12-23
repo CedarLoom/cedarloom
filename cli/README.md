@@ -30,6 +30,7 @@ The `--json` documents promised to readers outside this repository form one cont
 | `tasks` | `cedarloom tasks --json` | the Orca panel |
 | `run-list` | `cedarloom run list --json` | the Orca panel |
 | `usage` | `cedarloom usage --json` | the Orca panel |
+| `attention` | `cedarloom attention list --json` | the Orca panel, scripts |
 | `error` | any command with `--json` that fails ([Errors](#errors)) | every reader |
 
 Every other `--json` document is read by the app (`app/`) alone, which reads only a cedarloom command at its own version, and changes without a new contract version.

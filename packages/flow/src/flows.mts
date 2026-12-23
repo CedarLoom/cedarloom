@@ -254,12 +254,12 @@ function idIn(raw: unknown, file: string): string {
 
 // The template validate, preview or save read, for the code of its refusal.
 let draft: unknown;
-// The id of the draft's step that a reason of this script names, by its place (steps[<n>]) or its id (step <id>).
+// The id of the draft's step that a reason of this script names, by its place (steps[<n>]) or its id (step <id>, step id: <id>).
 function stepIn(reason: string): string | undefined {
   const steps = (draft as { steps?: unknown } | null | undefined)?.steps;
   const ids = (Array.isArray(steps) ? steps : []).map((s: { id?: unknown } | null) => s?.id);
   const at = /\bsteps\[(\d+)\]/.exec(reason)?.[1];
-  const named = at !== undefined ? ids[Number(at)] : [...reason.matchAll(/\bstep ([^\s:,()]+)/g)].map((m) => m[1]).find((id) => ids.includes(id));
+  const named = at !== undefined ? ids[Number(at)] : [...reason.matchAll(/\bstep (?:id: )?([^\s:,()]+)/g)].map((m) => m[1]).find((id) => ids.includes(id));
   return typeof named === 'string' ? named : undefined;
 }
 // The code of a failure of sub on target, a template's id or a file; none where it has no code of its own.
