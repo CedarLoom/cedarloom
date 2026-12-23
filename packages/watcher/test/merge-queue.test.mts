@@ -271,7 +271,7 @@ test('up-to-date branch: a base that asks for one gets merged into one branch be
 
 test('up-to-date branch: a pull request behind its base that lacks a review gets no push', () => {
   const { lines } = poll([10], { state: 'BEHIND', review: 'REVIEW_REQUIRED' });
-  assert.ok(lines.includes('o/a#10: wait: merge state BEHIND'), lines.join('\n'));
+  assert.ok(lines.includes('o/a#10: wait: merge state BEHIND: a required review is missing'), lines.join('\n'));
   assert.equal(tip('feat/10-x'), HEADS[10]);
 });
 
