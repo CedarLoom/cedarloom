@@ -47,3 +47,11 @@ void test('a rule pattern: RE2 flags and escapes run as the host reads them, and
   assert.equal(rulePattern('(?m)^b$')?.test('a\nb'), true);
   for (const pattern of ['\\Aa', 'a\\z', '\\pL', '(?P<n>a)', '[[:alpha:]]', '(']) assert.equal(rulePattern(pattern), null, pattern);
 });
+
+void test('a host\'s regex runs as RE2 reads it: five spaces, a line that ends at \\n alone, and no part JavaScript reads otherwise', () => {
+  const runs = (pattern: string, text: string) => rulePattern(pattern)?.test(text);
+  assert.deepEqual([runs('^feat:\\sx', 'feat:\u00a0x'), runs('^feat:\\sx', 'feat: x'), runs('^a[\\s_]b$', 'a\tb'), runs('^\\S+$', 'a\u00a0b')], [false, true, true, true]);
+  assert.deepEqual([runs('a.b', 'a\rb'), runs('a.b', 'a\nb'), runs('(?s)a.b', 'a\nb'), runs('[.]', 'x')], [true, false, true, false]);
+  assert.deepEqual([runs('(?m)^b$', 'a\nb\nc'), runs('(?m)^b$', 'a\rb'), runs('^b$', 'a\nb'), runs('(?i)^FEAT', 'feat')], [true, false, false, true]);
+  assert.deepEqual(['[^\\S]', '[\\s-z]', '(?s:a.b)', '[[:alpha:]]'].map(rulePattern), [null, null, null, null]);
+});

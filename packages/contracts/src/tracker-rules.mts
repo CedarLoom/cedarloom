@@ -33,13 +33,41 @@ export function inForce(host: BranchRules, own: OwnBranchRules): BranchRules {
   return { ...kept, ...joined(kept, own.add), ...(own.off.includes('requiredChecks') ? { bound: [] } : {}) };
 }
 
-// A regex rule's pattern as JavaScript runs it, null for one it cannot run as the host does. GitHub's are RE2 (https://docs.github.com/en/enterprise-cloud@latest/organizations/managing-organization-settings/creating-rulesets-for-repositories-in-your-organization#using-regular-expressions-for-commit-metadata):
-// flags open the pattern there, and any punctuation may be escaped. The u flag refuses what JavaScript would else read as other text (\A, \pL).
+// A regex rule's pattern as JavaScript runs it, null for one it cannot run as the host does. GitHub's are RE2 (https://docs.github.com/en/enterprise-cloud@latest/organizations/managing-organization-settings/creating-rulesets-for-repositories-in-your-organization#using-regular-expressions-for-commit-metadata,
+// https://github.com/google/re2/wiki/Syntax): flags open the pattern there, any punctuation may be escaped, \s is the five ASCII spaces, and
+// a line ends at \n alone, so each such part is written out. The u flag refuses what JavaScript would else read as other text (\A, \pL).
+const SPACES = '\\t\\n\\f\\r\\x20';
 export function rulePattern(pattern: string): RegExp | null {
-  const flags = /^\(\?([ims]+)\)/.exec(pattern);
-  const body = pattern.slice(flags?.[0].length ?? 0).replace(/\\([!-/:-@[-`{-~])/g, (_, c: string) => `\\x${c.charCodeAt(0).toString(16)}`);
-  try { return new RegExp(body, [...new Set(`${flags?.[1] ?? ''}u`)].join('')); } catch { return null; }
+  const flags = /^\(\?([ims]+)\)/.exec(pattern)?.[1] ?? '';
+  const body = pattern.slice(flags ? flags.length + 3 : 0);
+  // Flags for a part of the pattern would change the parts written out below.
+  if (/\(\?[a-zA-Z-]+:/.test(body)) return null;
+  let set = false, differs = false;
+  const source = body.replace(/\\[^]|[^]/g, (t, at: number) => {
+    if (/^\\[!-/:-@[-`{-~]$/.test(t)) return `\\x${t.charCodeAt(1).toString(16)}`;
+    if (set) {
+      if (t === ']') set = false;
+      if (t !== '\\s' && t !== '\\S') return t;
+      // A set cannot hold the complement, and a - beside the spaces would make a range of them.
+      if (t === '\\S' || body[at - 1] === '-' || body[at + 2] === '-') differs = true;
+      return SPACES;
+    }
+    switch (t) {
+      case '[': set = true; return t;
+      case '\\s': return `[${SPACES}]`;
+      case '\\S': return `[^${SPACES}]`;
+      case '.': return flags.includes('s') ? '[^]' : '[^\\n]';
+      case '^': return flags.includes('m') ? '(?<![^\\n])' : t;
+      case '$': return flags.includes('m') ? '(?![^\\n])' : t;
+      default: return t;
+    }
+  });
+  if (differs) return null;
+  try { return new RegExp(source, flags.includes('i') ? 'iu' : 'u'); } catch { return null; }
 }
+
+// What a host's read leaves unread of a branch it does not have yet: an answer that no longer holds once the branch is there.
+export const NO_BRANCH_YET = 'classic branch protection of a branch the host does not have yet';
 
 // A ruleset ref pattern as a test: ~ALL, ~DEFAULT_BRANCH, else Ruby's File.fnmatch with FNM_PATHNAME on the full ref, as GitHub's
 // ruleset docs say: no wildcard or [set] matches /, **/ at the start of a folder is zero or more folders, any other ** is *.
@@ -47,8 +75,10 @@ export function rulePattern(pattern: string): RegExp | null {
 function refMatcher(pattern: string, defaultBranch: string): (ref: string) => boolean {
   if (pattern === '~ALL') return () => true;
   if (pattern === '~DEFAULT_BRANCH') return (ref) => ref === `refs/heads/${defaultBranch}`;
-  const source = pattern.replace(/\*\*\/|\*+|\?|\[[^[\]]*\]|[^]/g, (t, at: number) => {
-    if (t === '**/') return at === 0 || pattern[at - 1] === '/' ? '(?:[^/]*/)*' : '[^/]*/';
+  // Folders repeated without end would try each split of them.
+  const once = pattern.replace(/(^|\/)(?:\*\*\/)+/g, '$1**/');
+  const source = once.replace(/\*\*\/|\*+|\?|\[[^[\]]*\]|[^]/g, (t, at: number) => {
+    if (t === '**/') return at === 0 || once[at - 1] === '/' ? '(?:[^/]*/)*' : '[^/]*/';
     if (t[0] === '*') return '[^/]*';
     if (t === '?') return '[^/]';
     if (t.length > 1) return `(?!/)[${t.slice(1, -1).replace(/^!/, '^').replace(/\\/g, '\\\\')}]`;

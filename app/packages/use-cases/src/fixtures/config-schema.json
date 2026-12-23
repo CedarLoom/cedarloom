@@ -800,7 +800,7 @@
               "description": "The files no commit may change, and the longest path and largest file."
             }
           },
-          "description": "Rules CedarLoom checks on a pull request and before a worker's push, beside the branch rules it reads from the repository's host. A value here only adds: the stricter of it, your user config's and the host's holds. Set a rule the host cannot enforce on its plan.",
+          "description": "Rules CedarLoom's branch check holds a pull request or a push to, beside the branch rules it reads from the repository's host. A value here only adds: the stricter of it, your user config's and the host's holds. Set a rule the host cannot enforce on its plan.",
           "examples": [
             {
               "signedCommits": true

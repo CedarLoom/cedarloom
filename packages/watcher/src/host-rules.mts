@@ -2,7 +2,7 @@
 // cedarloom doctor. It reads the host whatever branch-rules.json keeps, keeps that read (branch-rules.mts), and changes nothing at the host.
 // Usage: node host-rules.mts <owner/repo>
 // Prints one JSON document: branch, the default branch; guarded, whether a rule compared protects it or a rule source this login may not read could; missing, the rules not found, by
-// their names at the host; unread, what this login or this provider's read does not show; bypassed, the rule sources this login may
+// their names at the host; unread, what this login or this provider's read does not show; uncertain, the branch rules not found that a source this login may not read could hold; bypassed, the rule sources this login may
 // always bypass; changed, the rules that differ from the last read kept, null where none was. Exit 0; 1 a failed read; 2 a usage error.
 import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -30,7 +30,7 @@ const HOSTS: Record<string, Names> = {
   azure: { branch: { pull: 'a required branch policy', checks: 'Build validation' }, unread: ['the permissions Force push, Create tag, Bypass policies and Edit policies'] },
 };
 
-export type Compared = { branch: string; guarded: boolean; missing: string[]; unread: string[]; bypassed: string[] };
+export type Compared = { branch: string; guarded: boolean; missing: string[]; unread: string[]; uncertain: string[]; bypassed: string[] };
 export function compared(host: string, facts: { branch: string; rules: BranchRules; rulesets: Ruleset[]; tag: string | null }): Compared {
   const { branch, rules, rulesets, tag } = facts, names = HOSTS[host];
   if (!names) throw new Error(`no list of the rules of ${host}`);
@@ -38,21 +38,26 @@ export function compared(host: string, facts: { branch: string; rules: BranchRul
   const types = rulesCovering(rulesets.map((r) => ({ ...r, bypassed: false })), branch, 'branch', `refs/heads/${branch}`);
   const has: Record<BranchRule, boolean> = {
     // Azure DevOps takes a change by a pull request alone once any policy is required.
-    pull: types.has('pull_request') || rules.approvals > 0 || (host === 'azure' && types.size > 0),
+    // Classic protection's approvals need one too; GitLab's bind a merge request alone.
+    pull: types.has('pull_request') || (host === 'github' && rules.approvals > 0) || (host === 'azure' && types.size > 0),
     checks: rules.requiredChecks.length > 0,
     force: rules.noForcePush,
     deletion: rules.noDeletion,
   };
   const listed = Object.entries(names.branch) as [BranchRule, string][];
   const onTag = names.tag && tag !== null ? rulesCovering(rulesets, branch, 'tag', `refs/tags/${tag}`) : undefined;
+  const lacking = listed.flatMap(([rule, name]) => (has[rule] ? [] : [`${branch}: ${name}`]));
+  // The one source of a branch's protection a login may see nothing of.
+  const hidden = rules.unread.includes('classic branch protection');
   return {
     branch,
-    guarded: listed.some(([rule]) => has[rule]) || rules.unread.length > 0,
+    guarded: listed.some(([rule]) => has[rule]) || hidden,
     missing: [
-      ...listed.flatMap(([rule, name]) => (has[rule] ? [] : [`${branch}: ${name}`])),
+      ...(hidden ? [] : lacking),
       ...(onTag ? Object.entries(names.tag ?? {}).flatMap(([rule, name]) => (onTag.has(rule) ? [] : [`the release tag ${tag}: ${name}`])) : []),
     ],
     unread: [...rules.unread, ...names.unread],
+    uncertain: hidden ? lacking : [],
     bypassed: rules.bypassed,
   };
 }

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -85,6 +85,19 @@ test('branch rules kept: an entry without rules is read again', (t) => {
   assert.deepEqual(keptBranchRules(provider(asked), 'worker-bot', 'o/r', 'main', at, file), { ...noRules(), signedCommits: false });
   assert.deepEqual(keptBranchRules(provider(asked), 'worker-bot', 'o/r', 'dev', at, file), { ...noRules(), signedCommits: true });
   assert.deepEqual(asked, ['o/r main', 'o/r dev']);
+});
+
+test('branch rules kept: those of a branch the host does not have yet are read again', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'branch-rules-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const file = join(dir, 'state', 'branch-rules.json');
+  let there = false;
+  const host = { cloneUrl: () => 'https://git.example.com/o/r.git', branchRules: () => ({ ...noRules(), signedCommits: there, unread: there ? [] : ['classic branch protection of a branch the host does not have yet'] }) };
+  assert.equal(keptBranchRules(host, 'worker-bot', 'o/r', 'feat', at, file).signedCommits, false);
+  there = true;
+  assert.equal(keptBranchRules(host, 'worker-bot', 'o/r', 'feat', at, file).signedCommits, true);
+  // Kept in a folder that was not there.
+  assert.equal(existsSync(file), true);
 });
 
 test('branch rules refreshed: the host is read again within the day, and what changed since the last read is named', (t) => {
