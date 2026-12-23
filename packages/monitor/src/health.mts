@@ -128,7 +128,7 @@ export function health(src: Sources = defaults()): Health {
     const hours = median(merged.flatMap((t) => hoursToMerge(t) ?? []));
     const roundsPerTask = merged.length ? merged.reduce((s, t) => s + rounds(t), 0) / merged.length : null;
     const jobs = week.flatMap((t) => t.jobs).filter((j) => !continued(j.outcome));
-    const isFailed = (j: Task['jobs'][number]) => j.outcome !== null && !['merged', 'closed', 'question'].includes(j.outcome) && !settled(j);
+    const isFailed = (j: Task['jobs'][number]) => j.outcome !== null && !continued(j.outcome) && !['merged', 'closed', 'question'].includes(j.outcome) && !settled(j);
     const failed = jobs.filter(isFailed);
     const share = jobs.length ? failed.length / jobs.length : null;
     const idle = started && !merged.length ? 'warn' : 'ok';
@@ -163,7 +163,7 @@ export function health(src: Sources = defaults()): Health {
     const claims = Object.values(activeClaims({ env: { ...process.env, CEDARLOOM_STATE_DIR: dirname(folder) } }).claims).filter((c) => now - Date.parse(c.at) > LIMITS.staleClaimHours[0] * HOUR);
     return [
       one('oldest-ready-wait', 'queue', waits, named(waits, longest && ref(longest), oldest === null ? null : round(oldest)), `${LIMITS.readyWaitHours[0]} hours`, 'cedarloom queue'),
-      one('stale-claims', 'queue', claims.length ? 'warn' : 'ok', named(claims.length ? 'warn' : 'ok', claims.map((c) => c.holder).join(', '), claims.length), `claims older than ${LIMITS.staleClaimHours[0]} hours`, 'cedarloom list'),
+      one('stale-claims', 'queue', claims.length ? 'warn' : 'ok', named(claims.length ? 'warn' : 'ok', [...new Set(claims.map((c) => c.holder))].join(', '), claims.length), `claims older than ${LIMITS.staleClaimHours[0]} hours`, 'cedarloom list'),
     ];
   });
 
