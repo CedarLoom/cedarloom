@@ -705,13 +705,13 @@ test('watcher cleanup: an unlisted job folder goes through the provider once day
   const salvage = join(root, 'salvage');
   const remove = (id, salvaged) => JSON.parse(spawnSync(process.execPath, [join(import.meta.dirname, '../../providers/src/session/plain.mts'), 'cleanup', id, ...(salvaged ? ['--salvage', join(salvage, id)] : [])], { env: { ...process.env, XDG_STATE_HOME: join(root, 'state') }, encoding: 'utf8' }).stdout);
   git('symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/main');
-  const result = cleanUnlisted(jobs, new Set([listed]), now, 7, [], remove);
+  const result = cleanUnlisted(jobs, new Set([listed]), now, 7, () => [], remove);
   assert.deepEqual(result.removed, [clean]);
   assert.deepEqual(result.kept.map((k) => k.job), [dirty]);
   assert.deepEqual([clean, dirty, young, listed].map((job) => existsSync(join(jobs, job))), [false, true, true, true]);
   assert.equal(readFileSync(join(jobs, dirty, 'worktree', 'notes.txt'), 'utf8'), 'only here\n');
   // Eight days on: a file's change time cannot be set back, so the clock moves instead.
-  const later = (held) => cleanUnlisted(jobs, new Set([listed, young]), now + 8 * 86_400_000, 7, held, remove);
+  const later = (held) => cleanUnlisted(jobs, new Set([listed, young]), now + 8 * 86_400_000, 7, () => held, remove);
   for (const held of [undefined, [join(jobs, dirty, 'worktree')]]) assert.deepEqual(later(held).removed, []);
   // A commit of today changes no file in the worktree.
   const gitDir = join(repo, '.git', 'worktrees', 'worktree1');
@@ -734,15 +734,15 @@ test('watcher cleanup: an unlisted job folder goes through the provider once day
 test('watcher cleanup: an unlisted job whose worker ended loses its dependency folders, unless a process holds one, a listed or a running job uses the worktree, or it runs itself', () => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'watcher-unlisted-deps-')));
   const clone = clonedRepo(root);
-  const worktree = join(root, 'slot');
-  gitAt(clone)('worktree', 'add', '-q', '--detach', worktree, 'origin/main');
+  const worktree = join(`${clone}.worktrees`, 'slot'), elsewhere = join(root, 'checkout');
+  for (const at of [worktree, elsewhere]) gitAt(clone)('worktree', 'add', '-q', '--detach', at, 'origin/main');
   writeFileSync(join(clone, '.git', 'info', 'exclude'), 'node_modules/\n.env\n');
   const modules = join(worktree, 'node_modules');
   fill(join(modules, 'dep'));
   writeFileSync(join(worktree, '.env'), 'only here\n');
   const starting = join(root, 'starting');
   mkdirSync(starting);
-  const prune = ({ holders = [], listed = [], held = [], status = {}, unread = [] } = {}) => pruneUnlisted('a', { worktree }, 'plain', () => ({ jobsOf: () => [{ root: 'plain', id: 'a' }, ...holders], unread }), new Set(listed), (id) => ({ job: id, status: status[id] ?? 'done', worktree }), () => held).removed.map((r) => r.path);
+  const prune = ({ holders = [], listed = [], held = [], status = {}, unread = [], at = worktree } = {}) => pruneUnlisted('a', { worktree: at, repo: clone }, 'plain', () => ({ jobsOf: () => [{ root: 'plain', id: 'a' }, ...holders], unread }), new Set(listed), (id) => ({ job: id, status: status[id] ?? 'done', worktree }), () => held).removed.map((r) => r.path);
   const other = [{ root: 'plain', id: 'b' }];
   assert.deepEqual(prune({ held: [join(modules, 'dep', 'f')] }), []);
   assert.deepEqual(prune({ holders: other, listed: ['b'] }), []);
@@ -750,7 +750,10 @@ test('watcher cleanup: an unlisted job whose worker ended loses its dependency f
   assert.deepEqual(prune({ holders: [{ root: 'orca', id: 'b' }] }), []);
   assert.deepEqual(prune({ status: { a: 'running' } }), []);
   assert.deepEqual(prune({ unread: [starting] }), []);
-  assert.ok(existsSync(join(modules, 'dep', 'f')));
+  // A linked worktree where no start makes one is the user's own.
+  fill(join(elsewhere, 'node_modules'));
+  assert.deepEqual(prune({ at: elsewhere }), []);
+  assert.ok(existsSync(join(modules, 'dep', 'f')) && existsSync(join(elsewhere, 'node_modules', 'f')));
   assert.deepEqual(prune({ holders: other }), [modules]);
   assert.deepEqual([existsSync(modules), readFileSync(join(worktree, '.env'), 'utf8')], [false, 'only here\n']);
   // A worktree its caller made is none of the job's.

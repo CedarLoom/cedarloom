@@ -68,7 +68,7 @@ export function cleanPlan(): CleanRow[] {
         else {
           const out = dry(name, job);
           if (out.wouldRemove) { row('remove', 'no jobs.json record lists it'); continue; }
-          if (out.salvage === true && quiet(own, now, daysKept, open)) { row('salvage', `no jobs.json record lists it; ${out.reason}, saved to ${join(SALVAGE, job)} first`); continue; }
+          if (out.salvage === true && quiet(own, now, daysKept, () => open)) { row('salvage', `no jobs.json record lists it; ${out.reason}, saved to ${join(SALVAGE, job)} first`); continue; }
           keep = [out.reason ?? 'refused', ...(out.salvage === true ? [`salvaged ${daysKept} days after the last change in its worktree`] : typeof out.salvage === 'string' ? [out.salvage] : [])].join('; ');
         }
         const dependencies = own ? pruneUnlisted(job, own, root, () => jobsAt(roots), listed, (id) => provider(name, 'status', id) as Status, () => open ?? [], false).removed : [];

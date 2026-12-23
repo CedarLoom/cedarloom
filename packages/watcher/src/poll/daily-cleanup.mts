@@ -129,7 +129,7 @@ export function cleanup(watched: [string, string | undefined][], daysKept: numbe
   for (const name of UNLISTED_PROVIDERS) {
     const root = join(DIR, '..', 'session', name);
     try {
-      const { removed, kept } = cleanUnlisted(root, listed, Date.now(), daysKept, open, (id, salvage) => {
+      const { removed, kept } = cleanUnlisted(root, listed, Date.now(), daysKept, () => openPaths(`unsaved work of ${name} job folders`), (id, salvage) => {
         const out = provider(name, 'cleanup', id, ...(salvage ? ['--salvage', join(SALVAGE, id)] : [])) as Cleaned;
         if (out.removed && (out.salvaged || out.containers && (out.containers.removed.length || out.containers.kept.length))) log(`cleanup: ${name} job folder ${id}: ${cleaned(out)}`);
         return out;

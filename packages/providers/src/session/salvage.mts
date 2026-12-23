@@ -59,9 +59,11 @@ function refusal(worktree: string, git: Git): string | null {
   return null;
 }
 
+// Whether the checkout is a clone of the job's own: its .git is the git folder itself, and no link to it, as one in a linked worktree could be.
+const ownClone = ({ worktree, gitDir }: Checkout) => lstatSync(join(worktree, '.git'), { throwIfNoEntry: false })?.isDirectory() === true && real(gitDir) === real(join(worktree, '.git'));
 // The refs besides HEAD, as "<object> <ref>", that go with a clone of the job's own and whose commits origin's default branch does not
 // hold; none for a linked worktree, whose clone keeps them. origin's own branches are left out.
-const ownRefs = ({ worktree, gitDir }: Checkout, git: Git) => (real(gitDir) === real(join(worktree, '.git'))
+const ownRefs = (at: Checkout, git: Git) => (ownClone(at)
   ? git('for-each-ref', '--no-merged=refs/remotes/origin/HEAD', '--format=%(objectname) %(refname)').split('\n').filter((line) => line && !line.includes(' refs/remotes/origin/')) : []);
 
 // Why cleanup keeps worktree, or null: an unfinished operation or, in a clone of the job's own, a stash or a linked worktree, which no
@@ -72,7 +74,7 @@ function held(at: Checkout): { reason: string; salvageable: boolean } | null {
   const git = gitOf(at);
   const unfinished = operations(at.worktree, git);
   if (unfinished.length) return { reason: `an unfinished git operation: ${unfinished.join(', ')}`, salvageable: false };
-  const own = real(at.gitDir) === real(join(at.worktree, '.git'));
+  const own = ownClone(at);
   if (own && existsSync(join(at.gitDir, 'worktrees')) && readdirSync(join(at.gitDir, 'worktrees')).length) return { reason: 'its own clone has linked worktrees, which a salvage does not save; remove them', salvageable: false };
   if (own && git('for-each-ref', 'refs/stash')) return { reason: 'a git stash in its own clone, which a salvage does not save; apply or drop it', salvageable: false };
   const changed = changes(git);
