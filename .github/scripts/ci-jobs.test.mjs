@@ -19,9 +19,9 @@ function value(source, scope) {
 }
 
 // A run of ci.yml. reached: the outputs of `changes` that are true; failed: jobs that fail; cancelled: jobs GitHub cancels.
-function run({ event = 'pull_request', draft = false, branch = 'topic', reached = [], light = false, failed = [], cancelled = [] }) {
+function run({ event = 'pull_request', draft = false, branch = 'topic', reached = [], light = false, failed = [], cancelled = [], action = 'synchronize', changes }) {
   const pull = event === 'pull_request';
-  const github = { event_name: event, head_ref: pull ? branch : '', event: pull ? { pull_request: { draft } } : {} };
+  const github = { event_name: event, head_ref: pull ? branch : '', event: pull ? { action, changes, pull_request: { draft } } : {} };
   const outputs = { changes: { specs: reached.includes('app') ? 'all' : 'none' }, 'release-pr': { light: String(light) } };
   for (const k of ['plugin', 'app', 'cli', 'srt', 'devcontainer', 'macos', 'site']) outputs.changes[k] = String(reached.includes(k));
   const results = {};
@@ -37,7 +37,7 @@ function run({ event = 'pull_request', draft = false, branch = 'topic', reached 
     results[id] = !open || !value(cond, s) ? 'skipped' : failed.includes(id) ? 'failure' : cancelled.includes(id) ? 'cancelled' : 'success';
   };
   Object.keys(jobs).forEach(finish);
-  const { name, steps } = jobs.check, s = scope('check');
+  const { name, steps } = jobs.required, s = scope('required');
   const runs = steps.filter((step) => step.if === undefined || value(step.if, s));
   const skips = runs.find((step) => step.id === 'skips');
   let passes = true;
@@ -52,8 +52,10 @@ function run({ event = 'pull_request', draft = false, branch = 'topic', reached 
       passes = Object.entries(s.needs).every(([n, { result }]) => result === 'success' || (result === 'skipped' && allowed.includes(n)));
     } finally { rmSync(dir, { recursive: true, force: true }); }
   }
-  const ran = Object.keys(jobs).filter((id) => results[id] !== 'skipped' && id !== 'check');
-  return { ran, check: results.check === 'skipped' ? 'skipped' : (name === undefined ? 'check' : value(name, s)) === 'check' ? passes : 'not reported' };
+  const ran = Object.keys(jobs).filter((id) => results[id] !== 'skipped' && id !== 'required');
+  // A skipped job may show under its name or its key: either being `check` would report a skipped `check`, which counts as passed.
+  const shown = value(name, s), skipped = results.required === 'skipped';
+  return { ran, check: skipped ? (shown === 'check' ? 'skipped check' : 'not reported') : shown === 'check' ? passes : 'not reported' };
 }
 const ALWAYS = ['gates', 'codeql', 'static', 'changes', 'release-pr'];
 const jobsOf = (r) => r.ran.filter((id) => !ALWAYS.includes(id)).sort();
@@ -72,9 +74,11 @@ test('ci.yml: a draft runs the Linux jobs its change reaches, with the static ch
 });
 
 test('ci.yml: marking a draft ready starts the full run after the draft run, and a push cancels the run before it', () => {
-  assert.deepEqual(on.pull_request.types, ['opened', 'reopened', 'synchronize', 'ready_for_review', 'converted_to_draft']);
+  assert.deepEqual(on.pull_request.types, ['opened', 'reopened', 'synchronize', 'ready_for_review', 'converted_to_draft', 'edited']);
   // One group per event and branch, the draft state no part of it.
-  assert.equal(concurrency.group, '${{ github.workflow }}-${{ github.event_name }}-${{ github.head_ref || github.ref }}');
+  const group = (action, changes) => value(concurrency.group.split('-${{').at(-1).replace(/^/, '${{'), { github: { run_id: 7, event: { action, changes } } });
+  assert.match(concurrency.group, /^\$\{\{ github\.workflow \}\}-\$\{\{ github\.event_name \}\}-\$\{\{ github\.head_ref \|\| github\.ref \}\}-/);
+  assert.deepEqual([group('synchronize'), group('edited', { base: {} }), group('edited', { title: {} })], ['', '', 7]);
   for (const [event_name, action, cancels] of [['pull_request', 'synchronize', true], ['pull_request', 'converted_to_draft', true], ['pull_request', 'ready_for_review', false], ['merge_group', 'checks_requested', false]])
     assert.equal(value(concurrency['cancel-in-progress'], { github: { event_name, event: { action } } }), cancels, action);
   assert.deepEqual(jobsOf(run({})), ['plugin-tests']);
@@ -91,10 +95,30 @@ test('ci.yml: on a ready pull request `check` passes only with every job its cha
 });
 
 test('ci.yml: `check` judges every job but CodeQL, which has its own rule, and no job hides its failure', () => {
-  assert.deepEqual(new Set(jobs.check.needs), new Set(Object.keys(jobs).filter((id) => !['check', 'codeql', 'failure-issue'].includes(id))));
-  assert.deepEqual(jobs.check.steps.find((step) => step.uses?.startsWith('re-actors/alls-green@')).with, { jobs: '${{ toJSON(needs) }}', 'allowed-skips': '${{ steps.skips.outputs.list }}' });
+  assert.deepEqual(new Set(jobs.required.needs), new Set(Object.keys(jobs).filter((id) => !['required', 'codeql', 'failure-issue'].includes(id))));
+  assert.deepEqual(jobs.required.steps.find((step) => step.uses?.startsWith('re-actors/alls-green@')).with, { jobs: '${{ toJSON(needs) }}', 'allowed-skips': '${{ steps.skips.outputs.list }}' });
   for (const [id, job] of Object.entries(jobs)) assert.equal(job['continue-on-error'], undefined, id);
-  for (const step of jobs.check.steps) assert.equal(step['continue-on-error'], undefined);
+  for (const step of jobs.required.steps) assert.equal(step['continue-on-error'], undefined);
+});
+
+test('ci.yml: no job has the key `check`, which a skipped job may show under', () => assert.equal(jobs.check, undefined));
+
+test('ci.yml: a changed base starts the full run of a ready pull request and the draft run of a draft, a changed title or text nothing', () => {
+  const base = { action: 'edited', changes: { base: { ref: { from: 'topic-below' } } }, reached: everything };
+  const ready = run(base), draft = run({ ...base, draft: true });
+  assert.deepEqual([jobsOf(ready), ready.check], [[...linux, 'plugin-tests-macos'].sort(), true]);
+  assert.deepEqual([jobsOf(draft), draft.check], [linux, 'not reported']);
+  for (const isDraft of [false, true]) for (const branch of ['topic', 'release-please--main'])
+    assert.deepEqual(run({ action: 'edited', changes: { body: { from: '' } }, reached: everything, draft: isDraft, branch }), { ran: [], check: 'not reported' });
+});
+
+test('ci.yml: macOS takes every plugin test on the release pull request, one job of the tests that need a Mac elsewhere', () => {
+  const { strategy, steps } = jobs['plugin-tests-macos'];
+  const matrix = (head_ref) => [...value(strategy.matrix.tests, { github: { head_ref }, fromJSON: JSON.parse, startsWith: (a, b) => a.startsWith(b) })];
+  assert.deepEqual([matrix('release-please--main'), matrix('topic')], [['1/3', '2/3', '3/3'], ['mac-only']]);
+  const named = (tests) => steps.filter((step) => step.name && value(step.if, { matrix: { tests } })).map((step) => step.name);
+  assert.deepEqual([named('1/3'), named('mac-only')], [['Plugin tests'], ['Tests that need a Mac']]);
+  assert.ok(steps.find((step) => step.name === 'Tests that need a Mac').run.includes('--test packages/providers/test/sandbox.test.mts packages/watcher/test/watcher-merge.test.mts\n'));
 });
 
 test('ci.yml: a red `static` keeps a pull request off the Macs, never the release pull request', () => {

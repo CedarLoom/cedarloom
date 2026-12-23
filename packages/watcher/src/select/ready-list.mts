@@ -1,16 +1,15 @@
 // The ready issues of one tracker as a poll lists them, and what the pick and a start ask of one.
 import type { Labels } from '@cedarloom/config/config';
 import { labelRisk } from '@cedarloom/config/flow';
-import type { Post } from '@cedarloom/contracts/tracker';
 import { doneLines, goal, size } from '@cedarloom/shared/issue-text';
-import { authorLogin, trusts } from '@cedarloom/shared/precheck';
 import { sameRepo } from '@cedarloom/shared/repository';
 import { recordPlan } from '../batch-command.mts';
 import { type Config, key, labelsOf, log, message, note, noteHeld, type Poll, type Queued, readJson, READY, sameLabel, trackerOf, writeJson } from '../common.mts';
-import { retryPost, withBot } from '../ends.mts';
+import { retryPost } from '../ends.mts';
+import { issueTrust } from '../issue-trust.mts';
 import { expired, readOverrides, storedOf } from '../overrides.mts';
 import { refOf } from '../queue.mts';
-import { branchStem, outsideTrust, PRIORITIES, priority } from '../ready.mts';
+import { branchStem, PRIORITIES, priority } from '../ready.mts';
 import type { Pr } from '../records/pull-request.mts';
 import { queue } from '../starts.mts';
 import { createLabels, isOverrideLabel, takenIn } from './issue-reads.mts';
@@ -64,7 +63,7 @@ export function readyList(input: ReadyInput): ReadyList | null {
   if (labelled) createLabels(repo, [[ready, 'Ready for a CedarLoom worker'], ...PRIORITIES], poll);
   const listed = labelled ? trackerOf(repo).list(repo, { state: 'open', label: ready, limit: 100 }) : [];
   // shortcut: the newest 100 ready issues only; page through gh api once a repository keeps more ready.
-  // An issue a build worker of jobs.json or an open flow run holds is not read again, also one whose claim was not labelled.
+  // An issue a worker of jobs.json or an open flow run holds is not read again, also one whose claim was not labelled.
   const taken = takenIn(home);
   // An outside tracker's issue whose worker's or trigger's pull request is open waits for it: no Closes line of the repository links the two.
   const building = (n: number) => !inside && prs.some((pr) => !pr.isCrossRepository && new RegExp(`^(?:(?:feat|fix)/${branchStem(home, n)}-|cedarloom/[a-z0-9-]+/${branchStem(home, n)}$)`).test(pr.headRefName));
@@ -114,20 +113,8 @@ export function retried({ home, poll, inside, ref }: ReadyList, i: ListedIssue):
 }
 // Whether an issue has a model override, by a label or stored on this machine; an unreadable overrides.json counts as one.
 export const overrideOf = ({ home, ref }: ReadyList, i: ListedIssue) => i.labels.some((l) => isOverrideLabel(home, l.name)) || (() => { try { const o = storedOf(readOverrides(), ref(i.number)); return o !== undefined && !expired(o, Date.now()); } catch { return true; } })();
-export type Posts = { trusted: (post: Post) => boolean; appPending: (post: Post) => boolean };
 // Whose text of home's issues counts, and which waits for the App bot's login.
-export function postsOf({ cfg, writes, poll, inside }: ReadyList): Posts {
-  const { trustedAuthors } = cfg;
-  // The App bot posts in the repository's own tracker only.
-  const appBot = inside && cfg.providers.issues === 'github';
-  const byPolicy = trusts({ trustedAuthors: withBot(trustedAuthors, appBot ? poll.appBot : null) }, writes);
-  // An outside tracker's text counts by outsideTrust (ready.mts); the repository's own tracker needs no editor check, as only the author
-  // and users with write access edit another's text there.
-  const trusted = inside ? byPolicy : outsideTrust(byPolicy);
-  // A bot's body while the App bot login is unread may be the App's: it waits for the next poll, its labels kept.
-  const appPending = (item: Post) => appBot && poll.appBot === undefined && authorLogin(item.author).endsWith('[bot]');
-  return { trusted, appPending };
-}
+export const trustOf = ({ repo, home, cfg, writes, poll }: ReadyList) => issueTrust({ repo, home, cfg, writes, appBot: poll.appBot });
 // The issues whose start as the lead of a batch was held for a reason of their own (the owner's ready.before step, a size without a
 // runnable candidate, a template that is gone): they start alone, so the batch's other issues do not wait on them. Lasts until the watcher restarts.
 export const unbatched = new Set<string>();

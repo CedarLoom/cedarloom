@@ -11,6 +11,7 @@ import { appendFileSync, closeSync, constants, fstatSync, mkdirSync, openSync, r
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import { HOSTS, isAgent } from '@cedarloom/hosts/registry';
 import { gitProgram } from '@cedarloom/shared/git';
 import type { Answer } from '@cedarloom/contracts/batch';
 import { batchOf } from '@cedarloom/providers/batch/registry';
@@ -18,7 +19,7 @@ import { originRepo, plainFile, projectFolder, resolveConfig, runGit, userFolder
 import { REPO_NAME } from '@cedarloom/contracts/names';
 import { withLock } from '@cedarloom/shared/lock';
 import { claudeProjects, stateFolder } from '@cedarloom/shared/state';
-import { CHILD_ARGS, judgeOf, runChild, type Candidate, type Judge, type Tokens } from '@cedarloom/watcher/judges';
+import { CHILDREN, judgeOf, runChild, type Candidate, type Judge, type Tokens } from '@cedarloom/watcher/judges';
 import { continued, grouped, read, scope, since as sinceOf } from '@cedarloom/watcher/tasks';
 import { scorerOf, type Scorer } from './scorer-file.mts';
 import * as efficiency from './scorers/efficiency.mts';
@@ -276,7 +277,7 @@ function scoreRows(file: string, { env = process.env, project = null, since, ses
         if (continued(e.outcome) || !member?.has(e)) return [];
       } else if (continued(e.outcome) || e.at < (since ?? sinceOf('7d'))) return [];
       // shortcut: only Claude Code transcripts are read, so Codex and Antigravity jobs go ungraded; read theirs as scan.mts does.
-      if (e.agent !== 'claude' || !Array.isArray(e.sessions) || !e.sessions.length || !on(e.repo)) return [];
+      if (!(isAgent(e.agent) && HOSTS[e.agent].projectFolders) || !Array.isArray(e.sessions) || !e.sessions.length || !on(e.repo)) return [];
       const chain = e.first ?? e.job;
       const ids = [...new Set(ended.filter((x) => x.repo === e.repo && (x.first ?? x.job) === chain).flatMap((x) => (Array.isArray(x.sessions) ? x.sessions : [])))];
       const transcripts = ids.map((id) => transcriptOf(env, id));
@@ -414,7 +415,7 @@ function unscored({ env = process.env, since = sinceOf('7d'), repo }: { env?: En
   const tasks = new Map<string, boolean>();
   for (const e of read(join(stateFolder(env), 'watcher', 'tasks.jsonl')).toSorted((a, b) => a.at.localeCompare(b.at))) {
     const n = e.issue ?? e.pr;
-    if (e.event !== 'ended' || !WORKERS.includes(e.kind) || continued(e.outcome) || e.agent !== 'claude' || !Array.isArray(e.sessions) || !e.sessions.length || n === null) continue;
+    if (e.event !== 'ended' || !WORKERS.includes(e.kind) || continued(e.outcome) || !(isAgent(e.agent) && HOSTS[e.agent].projectFolders) || !Array.isArray(e.sessions) || !e.sessions.length || n === null) continue;
     if (e.at < since || (repo !== undefined && !sameRepo(e.repo, repo))) continue;
     const ref = `${e.repo}#${n}`;
     tasks.set(ref, (tasks.get(ref) ?? false) || rowed.has(e.job));
@@ -435,7 +436,7 @@ function main() {
     return console.log(JSON.stringify(scoreReport({ since: sinceOf(values.since ?? '7d'), until, inScope: scope(values.repo ?? [], values.owner ?? []) }), null, 2));
   }
   if (values.owner || (values.repo && !values.unscored)) throw new Error('--repo narrows score.mts report and --unscored only, and --owner report only');
-  if (values.agent !== undefined && !Object.hasOwn(CHILD_ARGS, values.agent)) throw new Error(`--agent takes ${Object.keys(CHILD_ARGS).join(', ')}, the agents a judge runs on`);
+  if (values.agent !== undefined && !Object.hasOwn(CHILDREN, values.agent)) throw new Error(`--agent takes ${Object.keys(CHILDREN).join(', ')}, the agents a judge runs on`);
   const usage = 'usage: score.mts [--since <time>] [--session <id or transcript file>]... [--agent <agent>] | --task <owner/repo#n>... [--dry-run] | --unscored [--since <time>] [--repo <owner/repo>] [--dry-run] | report [--since <time>] [--repo <owner/repo>]... [--owner <owner>]...';
   if (positionals.length) throw new Error(usage);
   if (values.task !== undefined || values.unscored || values['dry-run']) {

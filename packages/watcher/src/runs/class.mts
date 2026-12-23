@@ -6,8 +6,10 @@ import { join } from 'node:path';
 import { FlowValidationError, labelRisk, whenOf } from '@cedarloom/config/flow';
 import type { FlowPlan } from '@cedarloom/flow/flow-plan';
 import { appendEvent, recordArtifact, type RunState } from '@cedarloom/flow/journal';
+import { writers } from '@cedarloom/shared/precheck';
 import { rankOf, type Risk, RISKS } from '@cedarloom/shared/ranks';
-import { type Config, labelsOf, log, message, repoConfig, sameLabel, trackerOf } from '../common.mts';
+import { type Config, labelsOf, log, message, repoConfig, repositoryOf, sameLabel, trackerOf } from '../common.mts';
+import { issueTrust } from '../issue-trust.mts';
 import { bodyOf, type FlowHooks, ISSUE_BODY, issueHome, runStart } from './facts.mts';
 import { pickAt, pickTemplate } from './plan.mts';
 
@@ -24,6 +26,16 @@ function returnWhy(state: RunState, { flow }: Config, risk: Risk | null, now: st
     if (template !== state.template) return `${template} builds this ${risk} ticket`;
   } catch (e) { if (!(e instanceof FlowValidationError)) throw e; }
   return flow.batch.enabled && risk !== 'critical' && state.tracker === null && !state.queued && !state.retry && stack === null ? 'flow.batch may group it with other tickets' : null;
+}
+
+// The body of issue n of home as it is now, null where its text does not count (issue-trust.mts).
+function countedText(state: RunState, home: string, n: number, appBot: string | null | undefined): string | null {
+  const repo = state.repo ?? '', cfg = repoConfig(repo)?.cfg;
+  if (!cfg) throw new Error('its default branch was not read');
+  const trust = issueTrust({ repo, home, cfg, appBot, writes: writers((login) => repositoryOf(repo).permission(repo, login)) });
+  const item = trackerOf(home).read(home, n, true);
+  if (trust.waits(item)) throw new Error('a bot wrote or edited it, and the GitHub App bot login was not read');
+  return trust.issue(item) ? item.body : null;
 }
 
 // Settles the run on its ticket before its first step without a when starts: null where the step starts, 'again' where the run's class changed,
@@ -51,11 +63,13 @@ export function settleTicket(runId: string, state: RunState, plan: FlowPlan, hoo
       appendEvent(runId, { event: 'run.returned', reason: why });
       return 'returned';
     }
-    // The build's checks read the text its worker is briefed with: the refined one, or the one its owner changed.
-    if (item.body !== bodyOf(state)) {
+    // The build's checks read the text its worker is briefed with: the refined one, or the one its owner changed. One that does not count
+    // is not recorded, and fails the next agent step (briefs.mts threadOf).
+    const text = item.body === bodyOf(state) ? null : countedText(state, home, state.issue, hooks.appBot);
+    if (text !== null) {
       const tmp = mkdtempSync(join(tmpdir(), 'cedarloom-flow-'));
       try {
-        writeFileSync(join(tmp, 'issue.md'), item.body);
+        writeFileSync(join(tmp, 'issue.md'), text);
         recordArtifact(runId, { sourcePath: join(tmp, 'issue.md'), name: 'issue.md', kind: ISSUE_BODY });
       } finally { rmSync(tmp, { recursive: true, force: true }); }
     }

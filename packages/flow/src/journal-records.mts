@@ -97,7 +97,7 @@ export type JournalEventPayload =
       transition?: TransitionOutcome | undefined;
       // A pick merge's chosen fanOut target, which its replay takes again.
       selectedIndex?: number | undefined;
-      // How a failed step's worker failed outside its work, which earns its run's issue one retry, as a build worker's.
+      // How a failed step's worker failed outside its work, which earns its run's issue one retry.
       failure?: WorkerFailure | undefined;
       reason?: string | undefined;
       durationMs?: number | undefined;

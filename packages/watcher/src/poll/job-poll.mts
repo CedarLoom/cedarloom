@@ -7,7 +7,7 @@ import { hookFreeGit } from '@cedarloom/shared/git';
 import { measure as usageOf } from '@cedarloom/shared/metrics';
 import { parseQuestion, QUESTION } from '@cedarloom/shared/question';
 import { applied, capOf, overrides } from '../caps.mts';
-import { COMMIT, homeOf, type Job, labelsOf, live, log, message, ownerLift, ownRepository, syncCancelled, writeJobs } from '../common.mts';
+import { COMMIT, homeOf, type Job, labelsOf, live, log, message, missingJob, ownerLift, ownRepository, syncCancelled, writeJobs } from '../common.mts';
 import { isTaken, labelTimes, late, limitEnd, setAside, stalled, texts, wait } from '../ends.mts';
 import { linkOf } from '../records/takes.mts';
 import { ciWaited, ended, endWaits, GONE, provider, spent, timesOf } from '../starts.mts';
@@ -15,7 +15,7 @@ import { counted, countJob } from '../starts/follow-up.mts';
 import { labelComment } from '../watch.mts';
 import { cappedStep, endStep, isCappedStep, isIssueStep, issueStep } from './flow-job-ends.mts';
 import { endOutOfTime, endPull, endSchedule } from './job-ends.mts';
-import { gone, hold, inFlow, type JobsPoll, onPull, outcomeOf, pastWaits, polledStatus, type PullJob, REGENERATE_MINUTES, regenerates, takeLanded, whatOf } from './jobs.mts';
+import { gone, hold, inFlow, type JobsPoll, onPull, pastWaits, polledStatus, type PullJob, REGENERATE_MINUTES, regenerates, takeLanded, whatOf } from './jobs.mts';
 const { result: RESULT } = workerTools;
 
 // Whether the job is not read this poll: a person has it, or it waits for its usage limit or set aside.
@@ -66,6 +66,9 @@ function quietJob({ cfg }: JobsPoll, job: Job, now: number): boolean {
   }
   return quiet;
 }
+// Whether a session provider's call failed as a process the ended worker left may still run and write its worktree (exit 4,
+// docs/providers/session.md#command): the job's end waits for a later poll.
+const mayRun = (e: unknown) => (e as { status?: unknown } | undefined)?.status === 4;
 // Its status, or why it could not be read.
 function readStatus({ dropped }: JobsPoll, job: Job): { s: Status | undefined; unread: unknown } {
   // Its status; one that cannot be read is decided once its active time is known, below.
@@ -140,11 +143,13 @@ function regenerateJob({ jobs, running, merging }: JobsPoll, job: PullJob & { re
 // Stops the job past its time limit, its usage cap or its progress, and nudges one at its prompt: its status after it, or null when a
 // take landed meanwhile.
 // A job past its time limit (late), or a worker that stalled or passed its usage cap, is stopped and ends below as out of time, also when its status or
-// its stop fails (both logged), so a hung one never holds slots, ready issues, a pull request or the next time of a run. A worker
+// its stop fails (both logged), so a hung one never holds slots, ready issues, a pull request or the next time of a run, but for one
+// whose processes may still run (mayRun): it is recorded as out of time and unended, and only a stop that succeeds ends it, or the
+// removal of its job folder (dropped), which a clean-up does once they are gone. A worker
 // that waits for an answer is not stopped, and its wait does not count as active time (late). Once out of time it stays
 // ended, so an end that fails part-way is retried as one, whatever its status says.
 function withinLimits(p: JobsPoll, job: Job, read: { s: Status | undefined; unread: unknown }, quiet: boolean, now: number): Status | null {
-  const { cfg, on, caps, jobs, memory } = p;
+  const { cfg, on, caps, jobs, memory, dropped } = p;
   const what = whatOf(job);
   const { unread } = read;
   let { s } = read;
@@ -159,13 +164,14 @@ function withinLimits(p: JobsPoll, job: Job, read: { s: Status | undefined; unre
   const overdue = quiet || timed || late(job, now, cfg.scheduleHours);
   if (s === undefined) {
     if (!overdue) throw unread;
+    if (mayRun(unread)) job.unended = true;
     log(`${job.repo}: ${what} ${job.job}: status not read: ${message(unread)}`, 'warn');
     s = { status: 'running', result: null };
   }
   // An agent that refused the worker's work, as its permission mode for its account, gets no start until the watcher restarts.
   if (s.refused) {
     job.refused = true;
-    if (job.agent && (job.pr === undefined || job.followUp)) memory.refused.set(job.agent, { why: escaped(s.reason ?? 'refused its work'), at: null });
+    if (job.agent) memory.refused.set(job.agent, { why: escaped(s.reason ?? 'refused its work'), at: null });
   }
   // A running worker's usage of each metric switched on, for list; it is capped once one passes its cap in force. Unreadable tokens
   // never do, and keep the last usage read; minutes is its active time. The owner's cap marks only a job it applies to while it runs.
@@ -179,16 +185,29 @@ function withinLimits(p: JobsPoll, job: Job, read: { s: Status | undefined; unre
   }
   const passed = timed ? 'minutes' : !overdue && s.status === 'running' && !job.stopped ? on.find((m) => cap[m] !== undefined && job.used?.[m] !== undefined && job.used[m] > cap[m]) : undefined;
   const capped = passed !== undefined;
-  if ((overdue || capped) && (job.outOfTime || s.status === 'running' || ((job.schedule !== undefined || job.flow !== undefined) && s.status === 'needs-you'))) {
-    if (!job.outOfTime) {
+  if (dropped.has(job)) delete job.unended;
+  if (job.unended || ((overdue || capped) && (job.outOfTime || s.status === 'running' || ((job.schedule !== undefined || job.flow !== undefined) && s.status === 'needs-you')))) {
+    if (!job.outOfTime || job.unended) {
       // Its usage read can take a while: a take meanwhile stops the worker itself, and its job does not end out of time.
       if (takeLanded(p, job)) return null;
-      try { provider(job.sessionProvider, 'stop', job.job); } catch (e) { log(`${job.repo}: ${what} ${job.job} not stopped: ${message(e)}`, 'warn'); }
-      job.outOfTime = true;
-      if (quiet) job.stalled = true;
-      if (passed !== undefined) job.capped = { metric: passed, cap: cap[passed]! };
-      else if (!quiet) job.hours = cfg.scheduleHours;
+      let left: unknown;
+      try {
+        provider(job.sessionProvider, 'stop', job.job);
+        delete job.unended;
+      } catch (e) {
+        if (mayRun(e)) job.unended = true;
+        if (job.unended) left = e;
+        else log(`${job.repo}: ${what} ${job.job} not stopped: ${message(e)}`, 'warn');
+      }
+      // A retried stop keeps what the first one recorded.
+      if (!job.outOfTime) {
+        job.outOfTime = true;
+        if (quiet) job.stalled = true;
+        if (passed !== undefined) job.capped = { metric: passed, cap: cap[passed]! };
+        else if (!quiet) job.hours = cfg.scheduleHours;
+      }
       writeJobs(jobs);
+      if (left) throw left;
     }
     s = { status: 'stopped', result: null };
   }
@@ -282,15 +301,20 @@ function endJob(p: JobsPoll, job: Job, read: Status, now: number) {
     return endStep(p, job, s);
   }
   if (job.schedule) return endSchedule(p, job, s);
-  // A job without a pull request that no path above ended, none of which the watcher starts, ends as its worker did and leaves.
-  if (!onPull(job)) {
-    job.handled = true;
-    ended(job, outcomeOf(job, s) ?? 'failed', s);
-    log(`${job.repo} ${job.branch}: worker ${job.job} ${s.status} without a pull request`);
-    return;
-  }
-  if (job.outOfTime) return endOutOfTime(job, s);
-  endPull(p, job, s);
+  if (onPull(job)) return job.outOfTime ? endOutOfTime(job, s) : endPull(p, job, s);
+}
+// Ends a job that no flow run, pull request or schedule holds: the watcher starts none, so jobs.json lists one only where another
+// version wrote it. Its worker is stopped, never continued. A stop that fails is tried again on the next poll.
+const HELD_BY_NONE = 'no flow run, pull request or schedule holds it';
+function endLoose({ jobs }: JobsPoll, job: Job) {
+  try { provider(job.sessionProvider, 'stop', job.job); } catch (e) { if (!missingJob(e)) throw e; }
+  endWaits(job, Date.now());
+  // Its failed end replaces a usage-limit end.
+  delete job.outcome;
+  job.handled = true;
+  ended(job, 'failed', { status: 'failed', result: null, reason: HELD_BY_NONE });
+  writeJobs(jobs);
+  log(`${job.repo} ${job.branch}: worker ${job.job} stopped, ends as failed: ${HELD_BY_NONE}`, 'warn');
 }
 // Polls one job: its status, its limits, and its end.
 function pollJob(p: JobsPoll, job: Job) {
@@ -300,6 +324,7 @@ function pollJob(p: JobsPoll, job: Job) {
   if (job.handled) return;
   // Its stop failed (endUnlisted): it holds its slot, and nothing goes to its repository.
   if (job.unlisted) return hold(p, job);
+  if (!inFlow(job) && !job.schedule && !onPull(job) && !isTaken(job)) return endLoose(p, job);
   if (unreadJob(p, job)) return;
   const now = Date.now();
   const quiet = quietJob(p, job, now);

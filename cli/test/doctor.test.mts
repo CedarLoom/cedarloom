@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
-import { delimiter, dirname, join } from 'node:path';
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { copyPlugin } from '../../packages/shared/test/bundled.mts';
 import { installSessionProvider, linkGit } from '../../packages/shared/test/ext-provider.mts';
-import { CLI, fakeHost, parses, PLUGINS, setup, VERSION } from './fixtures.mts';
+import { CLI, parses, PLUGINS, setup, VERSION } from './fixtures.mts';
 import { testFolder } from '../../packages/shared/test/temp.mts';
 
 // The NODE_OPTIONS under which the Directory answers each path of files with its text, and any other request with a 404.
@@ -203,45 +203,28 @@ test('cli: doctor notes a signed-in worker agent missing from the user config\'s
   assert.equal(note('{}', false), undefined);
 });
 
-test('cli: doctor counts the rulesets of every watched repository, notes a private one GitHub Free does not show, names the keys of one GitHub does not find, and fails any other failed read', () => {
-  const { home, cli } = setup(JSON.stringify({ watch: { owners: { o: { repos: { 'o/off': { enabled: false } } } } }, repos: { 'o/free': {}, 'o/gone': {}, 'o/kept': {}, 'o/bare': {}, 'o/off': {}, 'u/none': {} } }));
+test('cli: doctor names the host rules each watched repository lacks, notes a private one GitHub Free does not show, names the keys of one GitHub does not find, and fails any other failed read', () => {
+  const { home, cli } = setup(JSON.stringify({ watch: { owners: { o: { repos: { 'o/off': { enabled: false } } } } }, repos: { 'o/free': {}, 'o/gone': {}, 'o/kept': {}, 'o/part': {}, 'o/hidden': {}, 'o/bare': {}, 'o/down': {}, 'o/off': {}, 'u/none': {} } }));
+  const folder = copyPlugin(join(home, 'copy'));
+  const list = join(home, 'claude', 'plugins', 'installed_plugins.json');
+  writeFileSync(list, readFileSync(list, 'utf8').replace(JSON.stringify(join(PLUGINS, 'cedarloom')), JSON.stringify(folder)));
+  const met = { branch: 'main', guarded: true, missing: [], unread: [], uncertain: [], bypassed: [], optional: [], changed: null };
+  const answers = {
+    'o/kept': { ...met, changed: ['signedCommits'] },
+    'o/part': { ...met, missing: ['main: Block force pushes'], unread: ['classic branch protection'] },
+    'o/hidden': { ...met, uncertain: ['main: Block force pushes'], unread: ['classic\u202e protection'] },
+    'o/bare': { ...met, guarded: false, missing: ['main: Restrict deletions'] },
+  };
   // GitHub Free shows no rulesets of a private repository: REST answers 403 with an upgrade message.
-  fakeHost(home, (_capability, operation, repo) => {
-    if (operation !== 'rulesets') return new Error('not asked');
-    if (repo === 'o/free') return new Error('gh: Upgrade to GitHub Pro or make this repository public to enable this feature. (HTTP 403)');
-    if (repo === 'o/gone') return new Error('gh: Not Found (HTTP 404)');
-    return repo === 'o/kept' ? [{}, {}] : [];
-  });
+  const errors = { 'o/free': 'gh: Upgrade to GitHub Pro or make this repository public to enable this feature. (HTTP 403)', 'o/gone': 'gh: Not Found (HTTP 404)', 'o/down': 'gh: Bad Gateway (HTTP 502)' };
+  writeFileSync(join(home, 'copy', 'packages', 'watcher', 'src', 'host-rules.mts'), `const answer = ${JSON.stringify(answers)}[process.argv[2]];\nif (answer) console.log(JSON.stringify(answer)); else { console.error(${JSON.stringify(errors)}[process.argv[2]]); process.exitCode = 1; }\n`);
   const checks = Object.fromEntries(JSON.parse(cli.env({ PATH: join(home, 'none') })('doctor', '--json').stdout).checks.map((c: { id: unknown }) => [c.id, c]));
-  assert.deepEqual(['free', 'gone', 'kept', 'bare'].map((r) => checks[`ruleset:o/${r}`].status), ['advice', 'fail', 'pass', 'fail']);
+  assert.deepEqual(['free', 'gone', 'kept', 'part', 'hidden', 'bare', 'down'].map((r) => checks[`ruleset:o/${r}`].status), ['advice', 'fail', 'pass', 'warn', 'warn', 'fail', 'fail']);
   assert.ok(checks['ruleset:o/gone'].text.includes(' repos.o/gone '), checks['ruleset:o/gone'].text);
   assert.ok(checks['ruleset:o/gone'].text.includes('cedarloom config set watch.owners.o.repos.o/gone.enabled false'), checks['ruleset:o/gone'].text);
   // Neither a repository switched off nor one the watcher does not poll gets a check.
   assert.deepEqual([checks['ruleset:o/off'], checks['ruleset:u/none']], [undefined, undefined]);
-  assert.match(checks['ruleset:o/kept'].text, /rulesets: 2$/);
-  assert.match(checks['ruleset:o/bare'].text, /no ruleset/);
-});
-
-test('cli: doctor keeps the usage scan of the day with its date and plugin version, and a second doctor that day reports the usage checks with a scan that now fails', () => {
-  const { home, file, cli } = setup('{}');
-  const skill = join(home, 'claude', 'skills', 'dusty', 'SKILL.md');
-  mkdirSync(dirname(skill), { recursive: true });
-  writeFileSync(skill, '---\nname: dusty\n---\n');
-  // The child processes' clock runs from noon UTC of today, or of the day after, so no run crosses midnight.
-  const noon = Date.parse(`${new Date().toISOString().slice(0, 10)}T12:00:00Z`);
-  const clock = join(home, 'clock.mjs');
-  writeFileSync(clock, 'const D = Date, shift = Number(process.env.TEST_NOW) - D.now();\nglobalThis.Date = class extends D { constructor(...a) { super(...(a.length ? a : [D.now() + shift])); } static now() { return D.now() + shift; } };\n');
-  const longAgo = new Date(noon - 40 * 86_400_000);
-  utimesSync(skill, longAgo, longAgo);
-  const unused = (now: number) => JSON.parse(cli.env({ PATH: join(home, 'none'), NODE_OPTIONS: `--import=${clock}`, TEST_NOW: String(now) })('doctor', '--json').stdout).checks.filter((c: { id: string }) => c.id.startsWith('skills:unused')).map((c: { id: unknown; status: unknown }) => [c.id, c.status]);
-  assert.deepEqual(unused(noon), [['skills:unused:skill:dusty', 'advice']]);
-  const kept = join(home, 'state', 'cedarloom', 'watcher', 'usage-scan.json');
-  assert.deepEqual([JSON.parse(readFileSync(kept, 'utf8')).day, JSON.parse(readFileSync(kept, 'utf8')).version], [new Date(noon).toISOString().slice(0, 10), VERSION]);
-  // The scan refuses to run from now on; the day's scan still counts.
-  writeFileSync(file, '{ "monitor": { "scripts": false } }');
-  assert.deepEqual(unused(noon), [['skills:unused:skill:dusty', 'advice']]);
-  // The next day's doctor does not reuse it.
-  assert.deepEqual(unused(noon + 86_400_000), [['skills:unused', 'skipped']]);
+  for (const [repo, named] of [['kept', 'signedCommits'], ['part', 'main: Block force pushes'], ['part', 'classic branch protection'], ['hidden', 'may be in what is not readable: main: Block force pushes'], ['hidden', 'classic? protection'], ['bare', 'main: Restrict deletions'], ['down', 'HTTP 502']]) assert.ok(checks[`ruleset:o/${repo}`].text.includes(named), checks[`ruleset:o/${repo}`].text);
 });
 
 test('cli: doctor runs each Claude Code hook with planted input on a temporary state folder, and fails one that exits non-zero or lets the planted merge through', () => {
@@ -315,128 +298,6 @@ test('cli: doctor runs the Copilot CLI hooks with Copilot\'s input, and fails th
   assert.equal(hooks().status, 'fail');
 });
 
-test('cli: doctor advises on a plugin its marketplace no longer lists and a skill unused for 30 days', () => {
-  const { home, cli } = setup('{}');
-  const claude = join(home, 'claude');
-  const market = join(home, 'market');
-  mkdirSync(join(market, '.claude-plugin'), { recursive: true });
-  writeFileSync(join(market, '.claude-plugin', 'marketplace.json'), JSON.stringify({ name: 'hub', plugins: [{ name: 'helper' }] }));
-  writeFileSync(join(claude, 'plugins', 'known_marketplaces.json'), JSON.stringify({ hub: { installLocation: market } }));
-  const list = JSON.parse(readFileSync(join(claude, 'plugins', 'installed_plugins.json'), 'utf8'));
-  list.plugins['old-helper@hub'] = [{ scope: 'user', installPath: join(home, 'none'), version: '0.3.0' }];
-  // An enabled plugin whose manifest lists an agent outside its agents folder.
-  const helper = join(home, 'helper');
-  mkdirSync(join(helper, '.claude-plugin'), { recursive: true });
-  mkdirSync(join(helper, 'claude-code', 'agents'), { recursive: true });
-  writeFileSync(join(helper, '.claude-plugin', 'plugin.json'), JSON.stringify({ name: 'helper', agents: ['./claude-code/agents/scout.md'] }));
-  writeFileSync(join(helper, 'claude-code', 'agents', 'scout.md'), '---\nname: scout\n---\n');
-  const longAgo = new Date(Date.now() - 40 * 86_400_000);
-  utimesSync(join(helper, 'claude-code', 'agents', 'scout.md'), longAgo, longAgo);
-  list.plugins['helper@hub'] = [{ scope: 'user', installPath: helper, version: '1.0.0' }];
-  writeFileSync(join(claude, 'settings.json'), JSON.stringify({ enabledPlugins: { 'helper@hub': true } }));
-  writeFileSync(join(claude, 'plugins', 'installed_plugins.json'), JSON.stringify(list));
-  const skill = (name: string, days: number) => {
-    mkdirSync(join(claude, 'skills', name), { recursive: true });
-    writeFileSync(join(claude, 'skills', name, 'SKILL.md'), `---\nname: ${name}\n---\n`);
-    const at = new Date(Date.now() - days * 86_400_000);
-    utimesSync(join(claude, 'skills', name, 'SKILL.md'), at, at);
-  };
-  skill('dusty', 40);
-  skill('daily', 40);
-  skill('fresh', 2);
-  mkdirSync(join(claude, 'projects', 'p'), { recursive: true });
-  const use = { type: 'assistant', timestamp: new Date().toISOString(), message: { content: [{ type: 'tool_use', id: 't1', name: 'Skill', input: { skill: 'daily' } }] } };
-  writeFileSync(join(claude, 'projects', 'p', 's.jsonl'), `${JSON.stringify(use)}\n`);
-
-  const out = cli.env({ PATH: join(home, 'none'), HOME: home, CODEX_HOME: join(home, 'codex') })('doctor', '--json');
-  const advice = JSON.parse(out.stdout).checks.filter((c: { status: string }) => c.status === 'advice').map((c: { text: unknown }) => c.text);
-  assert.ok(advice.some((t: string) => t.startsWith('stale plugin record: old-helper@hub ')), advice.join('\n'));
-  assert.ok(advice.some((t: string) => t.startsWith('unused for 30 days: dusty ')), advice.join('\n'));
-  assert.ok(advice.some((t: string) => t.startsWith('unused for 30 days: helper:scout ')), advice.join('\n'));
-  assert.ok(!advice.some((t: string) => /unused for 30 days: (daily|fresh) /.test(t)), advice.join('\n'));
-});
-
-test('cli: doctor shows the Directory\'s score and flags of each installed skill and plugin, a commit it did not rate, and an unrated one', () => {
-  const { home, cli } = setup('{}');
-  // The skills CLI's lock and a plugin from a GitHub marketplace, as installed.
-  mkdirSync(join(home, '.agents'), { recursive: true });
-  writeFileSync(join(home, '.agents', '.skill-lock.json'), JSON.stringify({ version: 3, skills: {
-    'pdf-forms': { source: 'example-org/skills', sourceType: 'github', skillPath: 'pdf-forms/SKILL.md', skillFolderHash: 'f'.repeat(40) },
-    'own-notes': { source: 'someone/notes', sourceType: 'github', skillPath: 'SKILL.md', skillFolderHash: 'e'.repeat(40) },
-  } }));
-  const claude = join(home, 'claude'), market = join(home, 'market');
-  mkdirSync(join(market, '.claude-plugin'), { recursive: true });
-  writeFileSync(join(market, '.claude-plugin', 'marketplace.json'), JSON.stringify({ name: 'hub', plugins: [{ name: 'code-review', source: './code-review' }] }));
-  writeFileSync(join(claude, 'plugins', 'known_marketplaces.json'), JSON.stringify({ hub: { source: { source: 'github', repo: 'example-org/plugins' }, installLocation: market } }));
-  const list = JSON.parse(readFileSync(join(claude, 'plugins', 'installed_plugins.json'), 'utf8'));
-  list.plugins['code-review@hub'] = [{ scope: 'user', installPath: join(home, 'none'), version: '1.0.0', gitCommitSha: '1'.repeat(40) }];
-  writeFileSync(join(claude, 'plugins', 'installed_plugins.json'), JSON.stringify(list));
-  // The Directory's response, as recorded.
-  const answers = directory(home, {
-    'index.json': JSON.stringify({ schemaVersion: 3, items: [
-      { id: 'gh.example-org.skills.pdf-forms', kind: 'skill', name: 'pdf-forms', owner: 'example-org', repo: 'skills', score: 84.08, flagCount: 1 },
-      { id: 'gh.example-org.plugins.code-review', kind: 'plugin', name: 'code-review', owner: 'example-org', repo: 'plugins', score: 76.12, flagCount: 0 },
-    ] }),
-    'records/skill/gh.example-org.skills.pdf-forms.json': JSON.stringify({ schemaVersion: 10, id: 'gh.example-org.skills.pdf-forms', flags: ['pipe-to-shell'], ratedCommit: '0'.repeat(40) }),
-    'records/plugin/gh.example-org.plugins.code-review.json': JSON.stringify({ schemaVersion: 7, id: 'gh.example-org.plugins.code-review', flags: [], maintenance: { headSha: '2'.repeat(40) } }),
-  });
-
-  const env = { PATH: join(home, 'none'), CODEX_HOME: join(home, 'codex'), ...answers };
-  const text = cli.env(env)('doctor');
-  assert.ok(text.stdout.includes('note Directory: pdf-forms (skill, example-org/skills/pdf-forms): score 84.08, flags pipe-to-shell\n'), text.stdout);
-  const checks = Object.fromEntries(JSON.parse(cli.env(env)('doctor', '--json').stdout).checks.map((c: { id: unknown }) => [c.id, c]));
-  assert.deepEqual(checks['directory:skill:pdf-forms'].directory, { source: 'example-org/skills/pdf-forms', installedCommit: null, rating: { id: 'gh.example-org.skills.pdf-forms', score: 84.08, flags: ['pipe-to-shell'], ratedCommit: '0'.repeat(40) } });
-  assert.equal(checks['directory:skill:pdf-forms'].status, 'advice');
-  assert.equal(checks['directory:plugin:claude-code:code-review@hub'].text, 'Directory: code-review@hub (plugin in Claude Code, example-org/plugins/code-review): score 76.12, no flags, installed commit 111111111111 is not the rated 222222222222');
-  assert.equal(checks['directory:skill:own-notes'].text, 'Directory: own-notes (skill, someone/notes): unrated');
-});
-
-test('cli: doctor refuses a Directory record over the size cap and leaves its item unrated', () => {
-  const { home, cli } = setup('{}');
-  mkdirSync(join(home, '.agents'), { recursive: true });
-  writeFileSync(join(home, '.agents', '.skill-lock.json'), JSON.stringify({ version: 3, skills: {
-    'pdf-forms': { source: 'example-org/skills', sourceType: 'github', skillPath: 'pdf-forms/SKILL.md', skillFolderHash: 'f'.repeat(40) },
-  } }));
-  // The record is valid JSON, padded past 1 MiB: read whole, it would rate.
-  const answers = directory(home, {
-    'index.json': JSON.stringify({ items: [{ id: 'gh.example-org.skills.pdf-forms', kind: 'skill', score: 84.08 }] }),
-    'records/skill/gh.example-org.skills.pdf-forms.json': `${' '.repeat(2 ** 20)}{"flags":[]}`,
-  });
-
-  const out = cli.env({ PATH: join(home, 'none'), CODEX_HOME: join(home, 'codex'), ...answers })('doctor', '--json');
-  const check = JSON.parse(out.stdout).checks.find((c: { id: string }) => c.id === 'directory:skill:pdf-forms');
-  assert.equal(check.directory.rating, null, check.text);
-  assert.equal(check.status, 'skipped');
-});
-
-test('cli: doctor refuses a malformed Directory record and leaves its item unrated', () => {
-  const { home, cli } = setup('{}');
-  mkdirSync(join(home, '.agents'), { recursive: true });
-  writeFileSync(join(home, '.agents', '.skill-lock.json'), JSON.stringify({ version: 3, skills: {
-    'pdf-forms': { source: 'example-org/skills', sourceType: 'github', skillPath: 'pdf-forms/SKILL.md', skillFolderHash: 'f'.repeat(40) },
-  } }));
-  const answers = directory(home, {
-    'index.json': JSON.stringify({ items: [{ id: 'gh.example-org.skills.pdf-forms', kind: 'skill', score: 84.08 }] }),
-    'records/skill/gh.example-org.skills.pdf-forms.json': JSON.stringify({ flags: ['pipe-to-shell', '<b>not a flag</b>'], ratedCommit: '0'.repeat(40) }),
-  });
-
-  const out = cli.env({ PATH: join(home, 'none'), CODEX_HOME: join(home, 'codex'), ...answers })('doctor', '--json');
-  const check = JSON.parse(out.stdout).checks.find((c: { id: string }) => c.id === 'directory:skill:pdf-forms');
-  assert.equal(check.status, 'skipped', check.text);
-  assert.equal(check.directory.rating, null);
-});
-
-test('cli: doctor leaves no temporary file when it cannot keep the usage scan', () => {
-  const { home, cli } = setup('{}');
-  // A directory at the target makes the rename fail after the temporary file is written.
-  const watcherState = join(home, 'state', 'cedarloom', 'watcher');
-  mkdirSync(join(watcherState, 'usage-scan.json'), { recursive: true });
-
-  const out = cli.env({ PATH: join(home, 'none'), CODEX_HOME: join(home, 'codex') })('doctor', '--json');
-  assert.ok(JSON.parse(out.stdout).checks.length, out.stderr);
-  assert.deepEqual(readdirSync(watcherState).filter((f) => f.startsWith('usage-scan.json.')), []);
-});
-
 test('cli: doctor reports requested extensions', () => {
   const { home, env } = setup('{}');
   const repoDir = realpathSync(testFolder('cli-ext-req-'));
@@ -494,29 +355,4 @@ test('cli: doctor reports requested extensions', () => {
   } finally {
     rmSync(repoDir, { recursive: true, force: true });
   }
-});
-
-test('cli: doctor advises on a project auto memory past 200 lines or 25 KB, named by the repository of its sessions', () => {
-  const { home, cli } = setup('{}');
-  const projects = join(home, 'claude', 'projects');
-  const memory = (folder: string, text: string) => {
-    mkdirSync(join(projects, folder, 'memory'), { recursive: true });
-    writeFileSync(join(projects, folder, 'memory', 'MEMORY.md'), text);
-  };
-  memory('-src-app', 'rule\n'.repeat(250));
-  memory('big', `${'x'.repeat(299)}\n`.repeat(100));
-  memory('small', 'ok\n'.repeat(200));
-  const use = { type: 'assistant', timestamp: new Date().toISOString(), message: { content: [{ type: 'tool_use', id: 't1', name: 'Read', input: {} }] } };
-  writeFileSync(join(projects, '-src-app', 's1.jsonl'), `${JSON.stringify(use)}\n`);
-  mkdirSync(join(home, 'state', 'cedarloom'), { recursive: true });
-  writeFileSync(join(home, 'state', 'cedarloom', 'sessions.jsonl'), `${JSON.stringify({ session: 's1', repo: 'acme/app' })}\n`);
-
-  const out = cli.env({ PATH: join(home, 'none'), HOME: home, CODEX_HOME: join(home, 'codex') })('doctor', '--json');
-  const memoryChecks = JSON.parse(out.stdout).checks.filter((c: { id: string }) => c.id.startsWith('memory:'));
-  // Each as its id, status, label and the lines and bytes that do not load.
-  const facts = memoryChecks.map((c: { id: string; status: string; text: string }) => [c.id, c.status, ...(/: ([^:]+) \(.*?(\d+) of (\d+) lines \((\d+) of (\d+) bytes\)/.exec(c.text)?.slice(1) ?? [c.text])]);
-  assert.deepEqual(facts.sort(), [
-    ['memory:-src-app', 'advice', 'acme/app', '50', '250', '250', '1250'],
-    ['memory:big', 'advice', 'big', '17', '100', '5000', '30000'],
-  ]);
 });

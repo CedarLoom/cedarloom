@@ -15,5 +15,5 @@ export default command({
     if (!args.length) throw new Usage('claim <ref> --owner <name> [--json] | claim release --owner <name> [--repo <repo>] [--json]');
     return { name: 'claim', args };
   },
-  run(c) { forward(pluginScript('packages/providers/src/tracker/issue.mts'), ['claim', ...c.args]); },
+  run: (c) => forward(pluginScript('packages/providers/src/tracker/issue.mts'), ['claim', ...c.args]),
 });

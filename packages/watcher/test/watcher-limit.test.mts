@@ -57,7 +57,7 @@ test('watcher usage limit: a follow-up that stopped at the claude limit pauses c
   const during = (time) => Date.parse(time) >= before && Date.parse(time) <= after;
   assert.deepEqual(waited.map((w) => [w.cause, during(w.from), during(w.to)]), [['limit', true, true]]);
   assert.ok(during(begun), begun);
-  const [{ at, tokens, sessions, ...event }] = readFileSync(join(dir, 'tasks.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+  const [{ at: _at, tokens: _tokens, sessions: _sessions, ...event }] = readFileSync(join(dir, 'tasks.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
   assert.deepEqual(event, { event: 'ended', repo: 'o/r', issue: null, pr: 7, job: 'old', kind: 'follow-up', start: started, exitAt: null, active: 0, waits: { owner: 0, limit: 0, unwatched: 0, ci: 0 }, ownerWaits: [], outcome: 'limit', sessionProvider: provider, agent: 'claude', model: null, effort: null, calls: 'unreadable' });
 });
 
@@ -184,9 +184,9 @@ setInterval(() => {}, 1000);
   const fd = openSync(out, 'w+');
   const run = spawn(process.execPath, [fileURLToPath(new URL('../src/leftover-run.mts', import.meta.url)), String(until), script], { detached: true, stdio: ['ignore', fd, fd] });
   const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
-  for (let i = 0; i < 300 && alive(-run.pid); i++) await new Promise((done) => setTimeout(done, 100));
+  for (let i = 0; i < 300 && alive(-run.pid!); i++) await new Promise((done) => setTimeout(done, 100));
   assert.ok(Date.now() >= until);
-  assert.equal(alive(-run.pid), false);
+  assert.equal(alive(-run.pid!), false);
   const text = Buffer.alloc(fstatSync(fd).size);
   readSync(fd, text, 0, text.length, 0);
   closeSync(fd);

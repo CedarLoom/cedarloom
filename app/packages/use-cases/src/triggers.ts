@@ -29,8 +29,6 @@ const classify = <T>(name: string, done: Opened<T>, exits: readonly unknown[] = 
     .split(/\s*\n\s*/)
     .join(' ');
   const reason = flat.length > MAX_REASON ? `${flat.slice(0, MAX_REASON)}…` : flat;
-  if (flat === `trigger ${name}: not found`)
-    return { ok: false, refusal: { code: 'trigger.unknown', params: { name } } };
   return { ok: false, refusal: { code: 'trigger.refused', params: { name, reason } } };
 };
 

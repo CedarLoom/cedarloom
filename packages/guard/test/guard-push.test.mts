@@ -48,6 +48,17 @@ test('guard push: a push the guard cannot tell is not called a release, and the 
   }
 });
 
+test('guard push: a folder whose name holds a quote, and cd calls up and down, are read where the shell goes', async () => {
+  const start = repository();
+  for (const name of ["it's", 'its', 'sub']) mkdirSync(join(start, name));
+  const git = (...args: string[]) => execFileSync('git', ['-C', join(start, "it's"), '-c', 'user.name=a', '-c', 'user.email=a@example.com', ...args]);
+  git('init', '--quiet');
+  git('commit', '--quiet', '--allow-empty', '-m', 'a');
+  git('tag', '-a', '-m', 'a', 'v1.0.0');
+  for (const command of ['cd "it\'s" && git push origin v1.0.0', 'git -C "it\'s" push origin v1.0.0']) assert.match(await decide(start, command) ?? '', RELEASE, command);
+  assert.equal(await decide(start, 'cd sub; cd ..; cd sub; cd ..; cd sub; cd ..; ls'), null);
+});
+
 test('guard push: where the host\'s shell keeps its folder, a bare name that is no branch of the session\'s repository may be a tag', async () => {
   const git = (...args: string[]) => execFileSync('git', ['-C', session, '-c', 'user.name=a', '-c', 'user.email=a@example.com', ...args]);
   git('commit', '--quiet', '--allow-empty', '-m', 'a');

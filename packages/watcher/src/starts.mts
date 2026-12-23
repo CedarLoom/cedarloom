@@ -368,7 +368,7 @@ const experimentalSandboxLogged = new Set<string>();
 // options the provider's capabilities allow (permissionMode, terminalCommand, worktreesBesideClone, plugins) on the build candidate admitted() picked (room), and records it with its
 // agent, role and own usage caps in jobs.json; the brief names the caps in force, the owner's cap of its task applied (caps.mts). With
 // capped (cappedRun), the worker continues in that run's worktree through its provider's continue, with the continuesCapped section in
-// its brief; a continue that fails (a provider without it, say), other than a refusal (exit 3), is logged and the worker starts from
+// its brief; a continue that fails (a provider without it, say), other than a refusal (exit 3) or one whose old processes may still run (exit 4), is logged and the worker starts from
 // origin, while the capped run keeps its worktree; a flow run's step worker's throws, as its run's worktree is the capped run's. merge: the commit of origin's base branch that the provider's start merges into the
 // new worktree (--merge); a continued run merges it in itself. A flow run's step (job.flow) starts in job.worktree, the run's worktree
 // (--worktree), on a provider with the worktree capability, else it throws; a hand-off step (job.flow.handOff) starts on its branch on
@@ -423,7 +423,9 @@ export function startWorker(clone: string, text: string, job: Omit<Job, 'job' | 
           capped.continued = true;
           log(`${at}: worker ${out.job} continues in the worktree of ${was} worker ${capped.job}${leftOf(out)}`);
         } catch (e) {
-          if ((e as { status?: unknown }).status === 3 || capped.flow) throw e;
+          // Exit 4: a process the old worker left may still run, so no other worker starts beside it: the next poll tries again.
+          const { status } = e as { status?: unknown };
+          if (status === 3 || status === 4 || capped.flow) throw e;
           log(`${at}: ${was} worker ${capped.job} not continued, the next worker starts from origin: ${message(e)}`, 'warn');
           write(null);
         }
@@ -534,12 +536,12 @@ function usage(poll: Poll, only: (k: string) => boolean = () => true): Map<strin
   return use;
 }
 // repo's areas that set a limit, each a scope that counts the workers and the workers' open pull requests whose files fall in it: a
-// pull request's changed files, a running build worker's and a flow run's without a pull request the files its issue names. named: only the areas of a ready issue's files.
+// pull request's changed files, a flow run's without a pull request the files its issue names. named: only the areas of a ready issue's files.
 export function areaScopes(poll: Poll, repo: string, named?: string[]): (Scope & { area: string })[] {
   const own = poll.scoped.get(repo.toLowerCase())?.limits ?? limitsOf(poll.cfg.watch, repo, poll.committed.get(repo.toLowerCase())).repo;
   const areas = areasOf(poll.cfg.watch, repo);
   const mine = named && inAreas(named, areas);
-  const changed = (k: string) => poll.prFiles.get(k)?.files ?? poll.jobs.find((j) => live(j) === k)?.files ?? poll.runFiles.get(k) ?? [];
+  const changed = (k: string) => poll.prFiles.get(k)?.files ?? poll.runFiles.get(k) ?? [];
   return areas.filter((a) => Object.keys(a.limits).length && (!mine || mine.includes(a.name))).map((a) => {
     const holds = (k: string) => inAreas(changed(k), areas).includes(a.name);
     const u = usage(poll, holds).get(repo.toLowerCase()) ?? { workers: 0, starting: 0 };

@@ -20,9 +20,9 @@ export type SessionRun = { cwd: string; dir: string; env: Env; cap: number; time
 
 // session: runs one session of worker w on prompt and counts its tokens. pluginFolders: its workers load a plugin folder a run names, so a
 // configuration may pin a CedarLoom version and switch extension agent plugins off. scanned: its tokens come from the usage scan.
-// namesAccount: its session names the signed-in account. needsEffort: a candidate on it names an effort. routed: its grade models run
-// only where a route takes them. unread: why the bench refuses a suite that launches it. installedVersion: the version of the installed CedarLoom its workers load.
-export type BenchHost = { session: (w: Worker, prompt: string, run: SessionRun) => Promise<Session>; pluginFolders?: true; scanned?: true; namesAccount?: true; needsEffort?: true; routed?: true; unread?: string; installedVersion?: (env: Env, dir: string) => string | null };
+// namesAccount: its session names the signed-in account. needsEffort: a candidate on it names an effort.
+// unread: why the bench refuses a suite that launches it. installedVersion: the version of the installed CedarLoom its workers load.
+export type BenchHost = { session: (w: Worker, prompt: string, run: SessionRun) => Promise<Session>; pluginFolders?: true; scanned?: true; namesAccount?: true; needsEffort?: true; unread?: string; installedVersion?: (env: Env, dir: string) => string | null };
 export const usageOf = (u: Doc): Tokens => ({ input_tokens: Number(u['input_tokens']) || 0, output_tokens: Number(u['output_tokens']) || 0, cache_creation_input_tokens: Number(u['cache_creation_input_tokens']) || 0, cache_read_input_tokens: Number(u['cache_read_input_tokens']) || 0 });
 
 export const sumOf = (s: Tokens, t: Tokens): Tokens => ({ input_tokens: s.input_tokens + t.input_tokens, output_tokens: s.output_tokens + t.output_tokens, cache_creation_input_tokens: s.cache_creation_input_tokens + t.cache_creation_input_tokens, cache_read_input_tokens: s.cache_read_input_tokens + t.cache_read_input_tokens });
