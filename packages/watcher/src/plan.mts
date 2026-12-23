@@ -281,7 +281,15 @@ function fileItems({ repo, n, hosts, names, list, accepted, readyOn, trust, own 
   const mine = new Set(list);
   let recent: { number: number; body: string; title: string }[] | undefined;
   const posts = new Map<number, boolean>();
-  const trustedPost = (number: number) => { if (!posts.has(number)) posts.set(number, trust.counts(tracker.read(repo, number, true))); return posts.get(number)!; };
+  const trustedPost = (number: number) => {
+    if (!posts.has(number)) {
+      const found = tracker.read(repo, number, true);
+      // It may be the item's own issue, so nothing is filed beside it until that is known.
+      if (trust.waits(found)) throw new Error(`a bot wrote or edited ${repo}#${number}, which names an item of it, and the GitHub App bot login was not read`);
+      posts.set(number, trust.counts(found));
+    }
+    return posts.get(number)!;
+  };
   const earlier = (i: Stored) => {
     recent ??= tracker.list(repo, { state: 'all', limit: 100 });
     const line = filedLine(repo, n, i);

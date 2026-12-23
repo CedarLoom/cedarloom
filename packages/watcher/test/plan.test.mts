@@ -204,6 +204,11 @@ test('plan own acceptance: items a run added while it filed keep the plan open, 
   };
   assert.throws(() => acceptOwn({ repo: 'acme/app', n: 7, gh: crash }), /stopped/);
   assert.equal(items(crashing.issues[7].body)[0].issue, undefined);
+  // The App bot edited the issue: while its login is unread, no second one is filed.
+  crashing.issues[101].editors = ['app[bot]'];
+  assert.throws(() => acceptOwn({ repo: 'acme/app', n: 7, gh: crashing.gh }), /login was not read/);
+  assert.equal(Object.keys(crashing.issues).length, 2);
+  crashing.issues[101].editors = [];
   // An account that is no writer files an issue with the same title and marker line: the run does not take it for its own.
   crashing.issues[150] = { state: 'OPEN', title: 'Title 1', body: 'From item 1 of the plan acme/app#7, which CedarLoom accepted under actions.plans.', labels: [], comments: [], author: 'stranger', association: 'NONE' };
   assert.deepEqual(acceptOwn({ repo: 'acme/app', n: 7, gh: crash }).filed, [{ n: 1, issue: 101 }]);
