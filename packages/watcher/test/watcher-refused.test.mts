@@ -88,7 +88,7 @@ test('watcher refused start: an Antigravity start agy would run in its default m
 });
 
 test('watcher refused start: a worker whose agent denied its work ends as refused', () => {
-  writeFileSync(join(dir, 'jobs.json'), JSON.stringify([{ job: 'denied', sessionProvider: providerScript, repo: 'o/x', branch: 'feat/1-x', issue: 1, agent: 'antigravity', started: new Date().toISOString() }]));
+  writeFileSync(join(dir, 'jobs.json'), JSON.stringify([{ job: 'denied', sessionProvider: providerScript, repo: 'o/x', pr: 1, followUp: true, branch: 'feat/1-x', agent: 'antigravity', started: new Date().toISOString() }]));
   run(memory());
   const ended = readFileSync(join(dir, 'tasks.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l)).filter((e) => e.job === 'denied');
   assert.deepEqual(ended.map((e) => e.outcome), ['refused']);

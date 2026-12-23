@@ -131,16 +131,14 @@ export function toOwner(repo: string, n: number, why: string | null, ready: stri
   if (why !== null) trackerOf(repo).comment(repo, n, agentPost(`${why}, so it waits for you. ${next ?? `To retry, remove \`${labelsOf(repo).needsHuman}\`${retry}.`}${quoted}`));
   label(repo, n, 'issue');
 }
-// An outside tracker's issue once its worker's or flow run's pull request (url) merged: no closing reference of the repository reaches
+// The outside tracker's issue of a flow run whose pull request (url) merged: no closing reference of the repository reaches
 // it, so the watcher closes it as completed with the link, then drops cl:session, which holds its queue entry until then. A failed call
 // throws, so the next poll tries again.
-export function closeOutside(job: Pick<Job, 'tracker' | 'issue'>, url: string) {
-  const { tracker, issue } = job;
-  if (tracker === undefined || issue === undefined) return;
+export function closeOutside(tracker: string, issue: number, url: string) {
   if (trackerOf(tracker).view(tracker, issue).state === 'OPEN') trackerOf(tracker).close(tracker, issue, { reason: 'completed', comment: agentPost(`Its CedarLoom worker's pull request merged: ${url}`) });
   dropLabel(tracker, issue, 'issue', labelsOf(tracker).session);
 }
-// Where the closes row reaches never (no class asks), the issue of a build worker that reports every done check passing at sha (a full commit id) closes as completed,
+// Where the closes row reaches never (no class asks), the issue of a flow run whose step's worker reports every done check passing at sha (a full commit id) closes as completed,
 // with the commit in its close comment, when sha is on the default branch, the issue is unfinished, not queued by the owner and its
 // text trusted (issue-trust.mts). The
 // close's log line, or null, and nothing changed, where the issue goes to the owner. No done check runs here: a reopen undoes it.
@@ -166,13 +164,13 @@ export function closeDone(job: Pick<Job, 'repo' | 'issue' | 'queued'> & { ready:
   });
   return `closed as completed at ${sha.slice(0, 7)} by actions.closes`;
 }
-// The heading of the comment with which the watcher retries a build worker's issue once (needsHuman looser than always), and the words
+// The heading of the comment with which the watcher retries a flow run's issue once (needsHuman looser than always), and the words
 // before the branch it names where the retried worker pushed one.
 export const RETRY = 'CedarLoom retries this issue once:';
 export const RETRY_BRANCH = 'which continues the branch';
 // Whether a comment by author with body is the watcher's (self) retry comment.
 export const retryPost = (author: string | null | undefined, body: string | null, self: string) => self !== '' && author?.toLowerCase() === self.toLowerCase() && byAgent(body) && body?.startsWith(RETRY) === true;
-// The issue of a build worker that failed outside its work (why) gets one retry in place of the owner, as needsHuman ask allows: the
+// The issue of a flow run whose worker failed outside its work (why) gets one retry in place of the owner, as needsHuman ask allows: the
 // issue loses cl:session and gets its ready label again (a queued one stays queued), so the next worker continues the branch this one
 // pushed, or starts afresh where it pushed nothing. False, and nothing changed, when the issue is not unfinished or has the watcher's
 // (self) retry comment already, or is an outside tracker's, whose comments the watcher cannot tell as its own: the failure goes to the
@@ -187,15 +185,6 @@ export function retryOnce(job: Pick<Job, 'repo' | 'branch' | 'issue' | 'tracker'
   // Posted at allow too: the comment is how the watcher tells the retry was taken once (retryPost).
   defaulted({ repo: job.repo, n, kind: 'retry', ask, reason: `its worker ${why} without a pull request`, ...(job.risk ? { risk: job.risk } : {}) }, () => trackerOf(job.repo).comment(job.repo, n, agentPost(`${RETRY} its CedarLoom worker ${why} without a pull request. By \`needsHuman\` ${ask}, CedarLoom takes the default in place of asking you: one more worker, ${headOf(job) ? `${RETRY_BRANCH} \`${job.branch}\` where this one pushed it` : 'from the default branch, as this one pushed nothing'}. If that one fails too, the issue ${ask === 'never' ? 'stays open with no worker on it' : 'waits for you'}. To stop the retry, add \`${labelsOf(job.repo).needsHuman}\`.`)));
   return true;
-}
-// The pull request of a job, looked up by its branch, from now on stands for it (job.pr). Never takes the worker's result.pr,
-// which could name any pull request, nor an earlier attempt's on a reused branch: one opened before the job started (10 minutes allowed
-// for this machine's clock) or closed before it. True when there is one.
-export function prOf(job: Job): boolean {
-  const prs = repositoryOf(job.repo).pullRequests(job.repo, { state: 'all', head: job.branch });
-  const opened = prs.find((pr) => pr.headRefName === job.branch && !pr.isCrossRepository && Date.parse(pr.createdAt) >= Date.parse(job.started) - 10 * 60_000 && !(pr.closedAt && Date.parse(pr.closedAt) < Date.parse(job.started)));
-  if (opened) job.pr = opened.number;
-  return opened !== undefined;
 }
 export const waitsOn = (job: Pick<Job, 'waited'>, cause: WaitCause) => job.waited?.some((w) => w.cause === cause && w.to === undefined) ?? false;
 // Opens a wait of cause at at, unless one lasts.
@@ -335,7 +324,7 @@ export function limitEnd(job: Job, limit: Limit, jobs: Job[], accounts?: Config[
 // Each job that waits after its usage limit, or handed back at build (its stage), continues as a new run on the next candidate with room, by the role it started on
 // (admitted, which leaves out the agents at their limit): its provider's continue hands the worktree and branch, uncommitted edits
 // included, to the new run, whose brief adds the continue note. The new run takes the job's place in jobs.json with its own id and
-// agent, its start kept (prOf links a pull request the first run opened), its waits ended and its time limit counted from now (begun), with no count
+// agent, its start kept, its waits ended and its time limit counted from now (begun), with no count
 // comment; alerts.json follows the new id. The waiting jobs hold no slot against each other here, only against the starts after them.
 // A job its candidates hold, or whose old processes may still run (exit 4), waits for the next poll; one whose continue fails is stuck and ends as a failed worker (cycle).
 export function continueLimited(poll: Poll) {

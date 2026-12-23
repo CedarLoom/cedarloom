@@ -187,7 +187,7 @@ type Started = { runId: string; template: string; continues: boolean };
 function startRun({ l: { repo, home, clone, base, cfg, poll, inside, ref }, issue, files }: ReadyStart, retry: boolean, item: Item, batched: Fresh['batched'], { freshRisk, models }: { freshRisk: Risk; models: RunModels }, { branch, into, parent }: Placed, hold: HoldStart): Started | null {
   const n = issue.number;
   // The template flow.select picks for the issue's risk, labels and repository, else flow.default (pickTemplate): the issue starts a
-  // flow run of it (flow-runner.mts), whose agent steps' workers start on later polls. Where its branch is on origin, the run continues it from its head, as a build worker continues it: only a login with
+  // flow run of it (flow-runner.mts), whose agent steps' workers start on later polls. Where its branch is on origin, the run continues it from its head: only a login with
   // write access to the repository, or the watcher, pushes a branch there.
   const labels = item.labels.map((l) => l.name);
   let picked: Selected;
@@ -215,7 +215,7 @@ function claimRun({ l: { repo, home, poll, inside, names, ready, ref, board }, c
   // A run whose start was not recorded ended at once, and its end gave the issue to the owner (flowEnded).
   const run = reduceRun(runId, readJournal(runId).events);
   if (run.status === 'ended') return hold(`not started: flow run ${runId} ended ${run.outcome ?? ''} at its start: ${run.reason ?? ''}`, null);
-  // The run holds its build's slot from its start (holdRunSlots), as a build worker does: later starts of this poll count it.
+  // The run holds its build's slot from its start (holdRunSlots): later starts of this poll count it.
   poll.running.add(branchKey(repo, branch));
   poll.runFiles.set(branchKey(repo, branch), files);
   // Task records hold the repository's own issues only, as a build's do.

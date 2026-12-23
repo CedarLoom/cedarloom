@@ -239,36 +239,23 @@ esac
   assert.equal(failed.status, 0, failed.stderr);
   assert.equal(failed.gh.some((c) => c.startsWith('pr merge 10')), false);
 
-  // 4) The closing reference while GET /app fails, the App's bot trusted by name: the App's pull request waits, its check not marked
-  //    done and no merge, while the watcher's own gets its Closes line; once GET /app answers again, the App's gets its line too.
+  // 4) GET /app still fails, the App's bot trusted by name: its green pull request is not graded, as it would read as another author's
+  //    and go to the owner.
   writeFileSync(join(configHome, 'cedarloom', 'cedarloom.json'), JSON.stringify({
     merge: true,
     trustedAuthors: ['cedar-app[bot]'],
     workers: { tokens: { github: { app: { client: CLIENT, key: { file: keyFile } } } } },
     watch: { repos: { 'o/r': { path: clone } } },
   }));
-  const routine = { build: { candidates: [] }, risk: 'routine' };
-  const closing = [
-    { job: 'c10', sessionProvider: provider, repo: 'o/r', pr: 10, issue: 31, branch: 'feat/10', started: '2026-12-01T00:00:00Z', agent: 'claude', handled: true, role: routine },
-    { job: 'c13', sessionProvider: provider, repo: 'o/r', pr: 13, issue: 32, branch: 'feat/13', started: '2026-12-01T00:00:00Z', agent: 'claude', handled: true, role: routine },
-    { job: 'c14', sessionProvider: provider, repo: 'o/r', pr: 14, issue: 33, branch: 'feat/14', started: '2026-12-01T00:00:00Z', agent: 'claude', handled: true, closesIssue: true, role: routine },
-  ];
-  writeFileSync(join(watcherDir, 'jobs.json'), JSON.stringify(closing));
-  writeFileSync(prsFile, JSON.stringify([prObj(10, 'app/cedar-app'), prObj(13, 'me'), prObj(14, 'app/cedar-app')]));
-  const edits = (run) => run.gh.filter((c) => c.endsWith('--body-file -')).map((c) => c.split(' ')[2]);
+  writeFileSync(join(watcherDir, 'jobs.json'), JSON.stringify([{ job: 'c14', sessionProvider: provider, repo: 'o/r', issue: 33, branch: 'feat/14', started: '2026-12-01T00:00:00Z', agent: 'claude', handled: true, flow: { run: 'r14', step: 'build', occurrence: 1, kind: 'build' }, role: { build: { candidates: [] }, risk: 'routine' } }]));
+  writeFileSync(prsFile, JSON.stringify([prObj(14, 'app/cedar-app')]));
   const unread = await runCycle(`mem.green.set('o/r#14', { head: ${JSON.stringify(HEAD)}, since: 0 }); mem.alerted.set('o/r', Date.now()); mem.issuesRead.set('o/r', Date.now());`);
   assert.equal(unread.status, 0, unread.stderr);
-  assert.deepEqual(edits(unread), ['13'], unread.gh.join('\n') + '\n' + unread.stdout);
-  assert.deepEqual(JSON.parse(readFileSync(join(watcherDir, 'jobs.json'), 'utf8')).map((j) => [j.job, j.closesIssue ?? false]), [['c10', false], ['c13', true], ['c14', true]]);
-  assert.equal(unread.gh.some((c) => c.startsWith('pr merge 10')), false, unread.gh.join('\n'));
-  // Its closing reference checked, the App's pull request is not graded either: it would read as another author's and go to the owner.
+  assert.match(unread.stdout, /o\/r#14: .*not graded: the GitHub App bot login was not read this poll/);
   assert.deepEqual(unread.gh.filter((c) => / 14( |$)/.test(c) && /^pr (merge|edit)|^issue edit/.test(c)), [], unread.gh.join('\n') + '\n' + unread.stdout);
   apiMode = 'ok';
-  const read = await runCycle(`mem.alerted.set('o/r', Date.now()); mem.issuesRead.set('o/r', Date.now());`);
-  assert.equal(read.status, 0, read.stderr);
-  assert.deepEqual(edits(read), ['10'], read.gh.join('\n') + '\n' + read.stdout);
 
-  // 5) A done build worker on the App's issue under needsHuman never while the App's bot login is unread: the issue stays open, with no label
+  // 5) A worker's done report on the App's issue under needsHuman never while the App's bot login is unread: the issue stays open, with no label
   //    change, and nothing is decided; once it is read, the issue closes.
   writeFileSync(join(configHome, 'cedarloom', 'cedarloom.json'), JSON.stringify({
     merge: true,
