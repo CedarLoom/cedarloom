@@ -99,7 +99,7 @@ An inventory names what was active when a session, a watcher's job or a bench ru
 - `agents`: `name`, `source` and `plugin`;
 - `hooks`: per `event`, `source` and `plugin`, the `count` of its handlers;
 - `mcp_servers`: `name`, `scope`, `transport` (`stdio`, `http`, `sse`, or `null` for another) and `plugin`;
-- `unread`: the places of the config files that do not parse, cannot be read or are larger than 1 MB, such as `user settings`, whose items are missing. Claude Code's own `.claude.json` and list of installed plugins have no such limit.
+- `unread`: the places of the config files that do not parse, cannot be read, are larger than 1 MB, or come after the first 4 MB of config files, such as `user settings`, whose items are missing. Claude Code's own `.claude.json` and list of installed plugins count in neither limit.
 
 A scope or source is `managed`, `user`, `project`, `local`, `plugin`, `bundled` or `session` (a plugin folder of `--plugin-dir`).
 
