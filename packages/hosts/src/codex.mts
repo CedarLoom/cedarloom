@@ -6,6 +6,8 @@ export const CODEX_EFFORTS = ['medium', 'high', 'xhigh'];
 
 const codexFolder = (env: NodeJS.ProcessEnv) => env['CODEX_HOME'] || join(env['HOME'] || homedir(), '.codex');
 
+const lockLines = (run: string[]) => ['[features]', 'hooks = true', '', '[hooks]', `managed_dir = "${LOCK_FOLDER}"`, ...['^Bash$', '^apply_patch$'].flatMap((matcher) => ['', '[[hooks.PreToolUse]]', `matcher = "${matcher}"`, '', '[[hooks.PreToolUse.hooks]]', 'type = "command"', `command = "${run.join(' ')}"`, 'onFailure = "block"']), ''];
+
 export const codex = {
   name: 'Codex',
   program: 'codex',
@@ -77,7 +79,14 @@ export const codex = {
   lock: {
     file: () => '/etc/codex/requirements.toml',
     shared: true,
-    text: (run) => ['[features]', 'hooks = true', '', '[hooks]', `managed_dir = "${LOCK_FOLDER}"`, ...['^Bash$', '^apply_patch$'].flatMap((matcher) => ['', '[[hooks.PreToolUse]]', `matcher = "${matcher}"`, '', '[[hooks.PreToolUse.hooks]]', 'type = "command"', `command = "${run.join(' ')}"`, 'onFailure = "block"']), ''].join('\n'),
+    text: (run) => lockLines(run).join('\n'),
+    // The administrator's own folder of hooks may stand in managed_dir, as Codex takes one.
+    holds: (text, run) => {
+      const count = (lines: string[], line: string) => lines.filter((l) => l.trim() === line).length;
+      const lines = lockLines(run), found = text.split('\n');
+      return lines.every((line) => line === '' || line.startsWith('managed_dir') || count(found, line) >= count(lines, line));
+    },
+    broken: 'one that is no TOML, or that the user may not read, stops every session at its start',
   },
   // https://developers.openai.com/codex/config-reference; unset, the model's default. A value in any table, as a profile's, is the user's own.
   shortAnswers: { key: 'model_verbosity', value: 'low', file: 'config.toml', own: (text) => /^[ \t]*["']?model_verbosity["']?[ \t]*=[ \t]*["']?(\w+)/m.exec(text)?.[1] },

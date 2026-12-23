@@ -1,12 +1,12 @@
 # cedarloom guard
 
-Shows the [guard](../plugins/github.md#guard)'s rules ([Guard rules](../plugins/guard.md)) and what it answers for a call. Both commands only read.
+Shows the [guard](../plugins/github.md#guard)'s rules ([Guard rules](../plugins/guard.md)), what it answers for a call, and how an administrator locks it. All three commands only read.
 
 ## `cedarloom guard list [--repo <owner/repo>] [--json]`
 
 Prints whether the guard is on, and each rule with its id, what the guard does with a match (`refuse` or `allow`), the row of `actions` that decides it, and what it matches. The action is the one that holds in the current folder. With `--repo`, whether the guard is on is read for that repository.
 
-`--json` prints `{"on", "locked", "repo", "rules"}`. `locked` says whether the guard is locked on this machine. Each rule holds:
+`--json` prints `{"on", "locked", "lock", "repo", "rules"}`. `locked` says whether an administrator [locked the guard](../plugins/guard.md#lock-the-guard) for some agent on this machine; `on` is then true also where the config switches the guard off. `lock` lists each agent that has a lock as `{"agent", "state", "problems"}`: `state` is `locked`, `outdated` (it holds, with other guard code than the installed plugin), `faulty` or `none`. Each rule holds:
 
 - `id`, `provider`, `description` and `kind`: `pattern` (the words of the call decide), `check` (the guard looks something up) or `both`.
 - `match`: what the rule matches, a list of `{"check"}` in words.
@@ -27,3 +27,7 @@ The answer holds for every agent; where they differ, it is `depends`. A worker's
 Give the command as one quoted word: `cedarloom guard test "gh pr merge 5"`. Exit code 0 whatever the answer, 1 on an error, 2 on a usage error.
 
 `--json` prints `{"on", "locked", "outcome", "otherwise", "rule", "reason", "asks", "rules"}`: `otherwise` is the other answer of `depends`, else null, `asks` the open questions, `rule` the id that decides or null, and `rules` the rules the call meets as `guard list` prints them.
+
+## `cedarloom guard lock`
+
+Prints the files of the [lock](../plugins/guard.md#lock-the-guard) with their content, the steps to set it up, update it and remove it, and what a broken file does. It runs and writes nothing: an administrator follows the steps. It needs an installed release of the plugin, not a checkout.

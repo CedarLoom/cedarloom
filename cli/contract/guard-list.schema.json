@@ -10,6 +10,37 @@
     "locked": {
       "type": "boolean"
     },
+    "lock": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "agent": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "locked",
+              "outdated",
+              "faulty",
+              "none"
+            ]
+          },
+          "problems": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "agent",
+          "state",
+          "problems"
+        ]
+      }
+    },
     "repo": {
       "type": [
         "string",
@@ -135,6 +166,7 @@
   "required": [
     "on",
     "locked",
+    "lock",
     "repo",
     "rules"
   ]

@@ -1,5 +1,6 @@
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import { type Host, listErrors, listProblem, PLUGIN_ID, REPOSITORY } from './host.mts';
 
 // Claude Code's models and efforts. Rank for "never lower": the model first, then the effort. An effort below medium is refused on every agent.
@@ -15,6 +16,8 @@ export const WORKER_MODES = ['default', 'acceptEdits', 'auto', 'dontAsk', 'bypas
 
 const claudeFolder = (env: NodeJS.ProcessEnv) => env['CLAUDE_CONFIG_DIR'] || join(env['HOME'] || homedir(), '.claude');
 const pluginsFolder = (env: NodeJS.ProcessEnv) => env['CLAUDE_CODE_PLUGIN_CACHE_DIR'] || join(claudeFolder(env), 'plugins');
+
+const lockSettings = ([command, ...args]: string[]) => ({ hooks: { PreToolUse: ['Bash|Monitor|PowerShell', 'Write|Edit|MultiEdit|NotebookEdit'].map((matcher) => ({ matcher, hooks: [{ type: 'command', command, args, onFailure: 'block' }] })) } });
 
 export const claude = {
   name: 'Claude Code',
@@ -77,7 +80,9 @@ export const claude = {
   lock: {
     file: (platform) => join(platform === 'darwin' ? '/Library/Application Support/ClaudeCode' : '/etc/claude-code', 'managed-settings.d', '50-cedarloom.json'),
     shared: false,
-    text: ([command, ...args]) => `${JSON.stringify({ hooks: { PreToolUse: ['Bash|Monitor|PowerShell', 'Write|Edit|MultiEdit|NotebookEdit'].map((matcher) => ({ matcher, hooks: [{ type: 'command', command, args, onFailure: 'block' }] })) } }, null, 2)}\n`,
+    text: (run) => `${JSON.stringify(lockSettings(run), null, 2)}\n`,
+    holds: (text, run) => { try { return isDeepStrictEqual(JSON.parse(text), lockSettings(run)); } catch { return false; } },
+    broken: 'one that is no JSON stops every session at its start; one the user may not read does not lock, nor does one beside a policy from the server or device management, which Claude Code reads instead',
   },
   // https://code.claude.com/docs/en/output-styles: the value's letter case counts.
   shortAnswers: {

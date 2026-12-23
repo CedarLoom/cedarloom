@@ -95,8 +95,9 @@ export type Host = {
   };
   // The settings only an administrator writes, where the CLI runs a hook from them whatever the user's settings say. file: where they
   // stand; shared: whether other settings of the administrator stand in the same file; text: the settings that run the command line run
-  // before each shell and file tool; null: the CLI has none CedarLoom uses.
-  lock: { file: (platform: NodeJS.Platform) => string; shared: boolean; text: (run: string[]) => string } | null;
+  // before each shell and file tool; holds: whether a file's text has them; broken: what a file the CLI cannot read does; null: the CLI
+  // has none CedarLoom uses.
+  lock: { file: (platform: NodeJS.Platform) => string; shared: boolean; text: (run: string[]) => string; holds: (text: string, run: string[]) => boolean; broken: string } | null;
   // The CLI's own setting for short answers: its key and the value for them, the file in stateFolder that holds it, project, a
   // project's own files that hold it too (local, kept out of git, wins over shared, and the main checkout's local over a linked worktree's),
   // own, the value in such a file's text, and gone, a value of it that names nothing any more; null: the CLI documents none a user or start sets.

@@ -31,10 +31,18 @@ export const GuardRule = z.object({
   state: z.enum(['on', 'off', 'changed', 'locked']),
 });
 
-// cedarloom guard list --json. locked: whether an administrator locked the guard on this machine.
+// An administrator's lock on the guard for one agent. outdated: it holds, with other guard code than the installed plugin.
+const GuardLock = z.object({
+  agent: z.string(),
+  state: z.enum(['locked', 'outdated', 'faulty', 'none']),
+  problems: z.array(z.string()),
+});
+
+// cedarloom guard list --json. locked: whether an administrator locked the guard for some agent on this machine.
 const GuardList = z.object({
   on: z.boolean(),
   locked: z.boolean(),
+  lock: z.array(GuardLock),
   repo: z.string().nullable(),
   rules: z.array(GuardRule),
 });

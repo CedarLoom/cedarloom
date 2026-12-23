@@ -48,7 +48,7 @@ const SESSION = [
   'bench add', 'bench remove', 'bench list', 'bench suggest', 'bench rescore', 'bench screen', 'bench clean', 'bench report', 'bench promote', 'ext add', 'ext list',
   'ext update', 'ext revoke', 'ext view', 'ext remove', 'backlog fetch', 'backlog propose', 'proposals list', 'proposals file', 'proposals dismiss',
   'proposals restore', 'flow list', 'flow catalog', 'flow show', 'flow validate', 'flow resolve', 'flow preview', 'triggers list', 'triggers events',
-  'triggers preview', 'triggers test', 'triggers run', 'guard list', 'guard test', 'run show', 'run list', 'run artifact', 'run log',
+  'triggers preview', 'triggers test', 'triggers run', 'guard list', 'guard test', 'guard lock', 'run show', 'run list', 'run artifact', 'run log',
 ];
 // The watcher script's own, beside the commands above that the cedarloom command passes on to it.
 const SCRIPT = ['actions', 'clones', 'end', 'memory', 'sensitive'];
