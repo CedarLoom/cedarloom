@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { FULL_SHA, manifestErrors } from '@cedarloom/contracts/manifest';
 import type { Scheme } from '@cedarloom/contracts/names';
 import { escaped, sh } from '@cedarloom/shared/child';
+import { Failure } from '@cedarloom/shared/failure';
 import { hookFreeGit } from '@cedarloom/shared/git';
 import { fail } from './store.mts';
 const UNADVERTISED = /unadvertised object|not our ref|Server does not allow request|couldn't find remote ref|no such remote ref/i;
@@ -176,7 +177,7 @@ export function fetchAndValidate(
     const id = manifest['id'] as string;
     const version = manifest['version'] as string;
     if (expectedId !== undefined && id !== expectedId) {
-      fail(`manifest id ${escaped(id)} does not match expected ${expectedId}`);
+      throw new Failure(`manifest id ${escaped(id)} does not match expected ${expectedId}`, { code: 'extension.id-mismatch', params: { expected: expectedId, actual: id } });
     }
 
     try {

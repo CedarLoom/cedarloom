@@ -286,20 +286,11 @@
       " has no grant to revoke. Run cedarloom ext list to see the granted actions."
     ],
     "extension.id-mismatch": [
-      "The repository at that URL declared extension ",
+      "The repository at that URL declares extension ",
       ["actual"],
       ", not ",
       ["expected"],
-      ", so it was removed without approval."
-    ],
-    "extension.id-mismatch-kept": [
-      "The repository at that URL declared extension ",
-      ["actual"],
-      ", not ",
-      ["expected"],
-      ", and automatic removal failed for ",
-      ["kept"],
-      ". Remove it with cedarloom ext remove."
+      ". Nothing was installed."
     ],
     "extension.installed": [
       "The extension ",

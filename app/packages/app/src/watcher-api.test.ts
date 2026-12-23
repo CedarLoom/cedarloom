@@ -2436,8 +2436,8 @@ it('triggers api: returns typed refusals for unknown clones, missing triggers an
   const { send } = await served({
     'cedarloom triggers test missing-one --json': {
       exitCode: 1,
-      stdout: '',
-      stderr: 'trigger missing-one: not found\n',
+      stdout: JSON.stringify({ error: { code: 'trigger.unknown', params: { name: 'missing-one' } } }),
+      stderr: '',
     },
     'cedarloom triggers test bad-tpl --json': { exitCode: 1, stdout: '', stderr: 'template builtin/x: not found\n' },
     'cedarloom triggers run nightly --json': {
@@ -2724,7 +2724,6 @@ describe('plugins page install routes', () => {
     const standup = pluginRow('standup', false, 'unlisted', 'https://github.com/acme/cedarloom-standup.git');
     const addedPending = pluginRow('changelog', false, 'match', 'https://github.com/CedarLoom/cedarloom-changelog.git');
     const added = pluginRow('changelog', true, 'match', 'https://github.com/CedarLoom/cedarloom-changelog.git');
-    const notesUnapproved = pluginRow('notes', false, 'unlisted', url);
     const notesApproved = pluginRow('notes', true, 'unlisted', url);
     const { get, send } = await served({
       'cedarloom ext list --catalog --json': JSON.stringify(PLUGIN_CATALOG),
@@ -2732,13 +2731,11 @@ describe('plugins page install routes', () => {
         JSON.stringify([standup]),
         JSON.stringify([standup, addedPending]),
         JSON.stringify([standup, added]),
-        JSON.stringify([standup, added]),
-        JSON.stringify([standup, added, notesUnapproved]),
         JSON.stringify([standup, added, notesApproved]),
       ],
       'cedarloom ext add changelog': 'added\n',
       'cedarloom ext approve changelog --yes': 'Approved changelog.\n',
-      [`cedarloom ext add ${url}`]: 'added\n',
+      [`cedarloom ext add ${url} --id notes --json`]: '{"id":"notes"}\n',
       'cedarloom ext approve notes --confirm notes': 'Approved notes.\n',
     });
 
@@ -2795,31 +2792,22 @@ describe('plugins page manage routes', () => {
 });
 
 describe('plugins page concurrency', () => {
-  it('serializes concurrent extension install-url requests so each sees only its own addition', async () => {
+  it('serializes concurrent extension install-url requests one after another', async () => {
     const first = Promise.withResolvers<string>();
     const urlA = 'https://github.com/acme/alpha.git';
     const urlB = 'https://github.com/acme/beta.git';
-    const alpha = pluginRow('alpha', false, 'unlisted', urlA);
     const alphaApproved = pluginRow('alpha', true, 'unlisted', urlA);
-    const beta = pluginRow('beta', false, 'unlisted', urlB);
     const betaApproved = pluginRow('beta', true, 'unlisted', urlB);
     const { send } = await served({
-      'cedarloom ext list --json': [
-        JSON.stringify([]),
-        JSON.stringify([alpha]),
-        JSON.stringify([alphaApproved]),
-        JSON.stringify([alphaApproved]),
-        JSON.stringify([alphaApproved, beta]),
-        JSON.stringify([alphaApproved, betaApproved]),
-      ],
-      [`cedarloom ext add ${urlA}`]: first.promise,
+      'cedarloom ext list --json': [JSON.stringify([alphaApproved]), JSON.stringify([alphaApproved, betaApproved])],
+      [`cedarloom ext add ${urlA} --id alpha --json`]: first.promise,
       'cedarloom ext approve alpha --confirm alpha': 'Approved alpha.\n',
-      [`cedarloom ext add ${urlB}`]: 'added beta\n',
+      [`cedarloom ext add ${urlB} --id beta --json`]: '{"id":"beta"}\n',
       'cedarloom ext approve beta --confirm beta': 'Approved beta.\n',
     });
     const reqA = send('POST', '/api/extensions/install-url', { url: urlA, id: 'alpha' });
     const reqB = send('POST', '/api/extensions/install-url', { url: urlB, id: 'beta' });
-    first.resolve('added alpha\n');
+    first.resolve('{"id":"alpha"}\n');
     expect(await Promise.all([reqA, reqB])).toEqual([
       [200, [alphaApproved]],
       [200, [alphaApproved, betaApproved]],

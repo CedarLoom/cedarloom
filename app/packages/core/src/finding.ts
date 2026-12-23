@@ -16,6 +16,10 @@ export type Params = z.infer<typeof Params>;
 export const Finding = z.strictObject({ code: Code, severity: z.enum(['error', 'warning', 'info']), params: Params });
 export type Finding = z.infer<typeof Finding>;
 
+/** What a failed `cedarloom <command> --json` prints: a code of packages/shared/src/failure.mts with its parameters. A code this app does not know is no error, so a newer command can add one. */
+export const ErrorDocument = z.object({ error: z.object({ code: z.string(), params: Params }) });
+export type ErrorDocument = z.infer<typeof ErrorDocument>;
+
 /** Why a command stopped. */
 export const Refusal = z.strictObject({ code: Code, params: Params });
 export type Refusal = z.infer<typeof Refusal>;

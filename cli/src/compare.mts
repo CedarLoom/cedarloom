@@ -189,7 +189,7 @@ export async function compare(): Promise<{ rows: Row[]; folders: Partial<Record<
   // An install older than this command holds its loader elsewhere, or nowhere, so no config is read.
   if (loaderFile && !existsSync(loaderFile)) {
     const agent = installedAgents.find((a) => folders[a] === loader)!;
-    const fix = `the config loader is not in ${loader}: run ${agent === 'opencode' ? openFix(loader) : updateFix()}`;
+    const fix = `the config loader is not in ${loader}: run ${Object.values(HOSTS).find((h) => h.bundle === agent)?.repair ? openFix(loader) : updateFix()}`;
     throw new NoLoader(fix, byAgent([...rows, ...(await Promise.all(agentRows)).flat(), compared(agent, 'config', true, null, fix)]));
   }
   type Resolved = { files: Record<string, string>; grades: Record<string, Record<string, Doc | Doc[]>>; models: Record<'build' | 'light', Doc> & { review: Doc[]; levels: Record<'build' | 'verify', Record<string, Doc>> & { review: Record<string, Doc[]> } }; verifier: Doc; features: Record<string, boolean> };

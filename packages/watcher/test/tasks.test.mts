@@ -375,7 +375,7 @@ test('tasks: a held issue that left the queue ends without a score, and one held
     [3, null, null, null, { start: t('12:00'), end: null }, 0],
     [null, 70, null, null, null, 1],
   ]);
-  assert.deepEqual(tasks.map((k) => [score(k, new Map(), true), scoreParts(k, new Map(), true)]), Array(4).fill([null, null]));
+  assert.deepEqual(tasks.map((k) => [score(k, new Map(), true), scoreParts(k, new Map(), true)]), Array.from({ length: 4 }, () => [null, null]));
 });
 
 test('tasks: a revert is a commit after the merge that names the merge commit, or whose subject is Revert and the merge subject, squash-merged too; the first one counts', () => {

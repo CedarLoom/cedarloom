@@ -6,7 +6,7 @@ import { scan, Usage } from '../arguments.mts';
 import { command } from '../command.mts';
 import { type ConfigScope, SCOPES } from '../config-edit.mts';
 import { repoHere, write } from '../config-write.mts';
-import { forward } from '../forward.mts';
+import { documentOf, forward } from '../forward.mts';
 import { host, pluginScript, userFile } from '../plugin.mts';
 import { run } from '../process.mts';
 import { isObject, printable, readJson } from '../values.mts';
@@ -65,20 +65,12 @@ type Triggers =
   | { name: 'triggers toggle'; enable: boolean; trigger: string; scope: ConfigScope; json: boolean }
   | { name: 'triggers remove'; trigger: string; scope: ConfigScope; json: boolean };
 const cli = () => pluginScript('packages/watcher/src/triggers-cli.mts');
-// The trigger as the script shows it; without one, its exit status is this command's.
-function shownTrigger(trigger: string): { enabled?: boolean } | undefined {
-  const out = run(process.execPath, [cli(), 'show', trigger, '--json']);
-  if (out.status === 0) return JSON.parse(out.stdout) as { enabled?: boolean };
-  if (out.stderr) console.error(out.stderr.trimEnd());
-  process.exitCode = out.status;
-  return undefined;
-}
-function toggle(c: Extract<Triggers, { name: 'triggers toggle' }>) {
-  if (!shownTrigger(c.trigger)) return;
+// The trigger as the script shows it; without one, this command fails as the script does.
+const shownTrigger = (trigger: string) => documentOf(cli(), ['show', trigger, '--json']) as Promise<{ enabled?: boolean }>;
+async function toggle(c: Extract<Triggers, { name: 'triggers toggle' }>) {
+  await shownTrigger(c.trigger);
   write({ name: 'config set', scope: c.scope, key: ['flow', 'triggers', c.trigger, 'enabled'], value: c.enable }, undefined, c.json);
-  const after = shownTrigger(c.trigger);
-  if (!after) return;
-  const effective = Boolean(after.enabled);
+  const effective = Boolean((await shownTrigger(c.trigger)).enabled);
   if (c.json) console.log(JSON.stringify({ name: c.trigger, scope: c.scope, enabled: c.enable, effective }));
   else console.log(`${c.trigger}: set enabled=${String(c.enable)} in ${c.scope} (effective: ${effective ? 'enabled' : 'disabled'})`);
 }
@@ -107,7 +99,7 @@ export default command({
     if (c.name === 'triggers toggle') return toggle(c);
     if (c.name === 'triggers remove') return remove(c);
     if (c.sub === 'events') return triggerEvents(c.json);
-    forward(cli(), [c.sub, ...(c.nameArg === undefined ? [] : [c.nameArg]), ...(c.json ? ['--json'] : [])]);
+    return forward(cli(), [c.sub, ...(c.nameArg === undefined ? [] : [c.nameArg]), ...(c.json ? ['--json'] : [])]);
   },
   action(c) {
     if (c.name === 'triggers') return undefined;

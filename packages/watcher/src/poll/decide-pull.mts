@@ -3,12 +3,10 @@ import { levelAt, levelFor } from '@cedarloom/config/config';
 import { holdsHuman, ownerCleared } from '@cedarloom/config/verdict';
 import type { Check } from '@cedarloom/contracts/tracker';
 import { budget } from '@cedarloom/providers/registry';
-import { askOf, COMMIT, commitDate, headChecks, log, message, note, noTriesOf, own, repositoryOf, restartsOf, sameLabel } from '../common.mts';
+import { askOf, COMMIT, commitDate, headChecks, message, note, noTriesOf, own, repositoryOf, restartsOf, sameLabel } from '../common.mts';
 import { labelTimes, ownerAnswer, texts } from '../ends.mts';
-import { NextPoll } from '../merge/land.mts';
 import { failedJobs, mayQueue, type QueueState } from '../merge/merge-queue.mts';
 import { reviewGate, verdictsOf } from '../merge/review-gate.mts';
-import { closeLine } from '../records/closed.mts';
 import { type Decision, hasLabel, type Pr, type Text, type Trust } from '../records/pull-request.mts';
 import { prKeys, prTaken } from '../records/takes.mts';
 import { takeMoved } from '../run-journal.mts';
@@ -16,7 +14,7 @@ import { mergeHead } from '../runs/facts.mts';
 import { holdsRed } from '../select/red.mts';
 import { asPending, type Lost, lostRunner, refusal } from '../starts/lost-runner.mts';
 import { changesAsked, decide, fixesBots, held, sessionEnd, withoutBots } from '../watch.mts';
-import { isJobOf, type On, type PullHold, type PullPoll } from './pull-poll.mts';
+import type { On, PullHold, PullPoll } from './pull-poll.mts';
 import type { RepoPoll } from './repo.mts';
 
 // The pull request's unresolved review threads, each by its opening comment; one without a readable author counts as a person's.
@@ -53,7 +51,7 @@ type Decided = { d: Decision; runHeld: boolean; all: Text[]; waiting: Lost | nul
 // queueOf: its standing to its base's merge queue, read once.
 export function decidePull(p: PullPoll, h: PullHold, queueOf: () => QueueState): Decided {
   const { r, pr, at, flowRuns, noReviews, riskOf, approved, ours, reviewAfter } = p;
-  const { repo, poll, cfg, names, base, defaultHead, clone, writes, owners, repoBot, appUnread, paused, red, adoptedRed, redFixes, rulesOf, signs } = r;
+  const { repo, poll, cfg, names, base, defaultHead, clone, writes, owners, repoBot, paused, red, adoptedRed, redFixes, rulesOf, signs } = r;
   const { running, waits, release, newest, stage, capRaised, redo, openThreads, skipped } = h;
   let d: Decision;
   // A skip for the run that holds the pull request, which lasts only as long as the run: never kept for a later poll.
@@ -92,16 +90,6 @@ export function decidePull(p: PullPoll, h: PullHold, queueOf: () => QueueState):
     const { checks, lost, all } = checksOf(r, pr);
     unstarted = lost;
     const judged: Pr = { ...pr, checks: asPending(checks, lost) };
-    // Once per job that names an issue, before any merge: a failed check throws and holds the pull request until the next poll. So
-    // does a bot's pull request while the App bot login is not read this poll: it may be the App's, which would merge without its
-    // closing reference or lose the check for good. An outside tracker's issue has no closing reference here: its merge closes it (closeOutside).
-    const job = poll.jobs.find((j) => isJobOf(repo, pr, j) && j.issue !== undefined && j.tracker === undefined && !j.closesIssue);
-    if (job?.issue !== undefined) {
-      if (appUnread(pr)) throw new NextPoll('closing reference not checked: the GitHub App bot login was not read this poll');
-      const added = closeLine(repo, pr.number, job.issue, poll.self ?? '', repoBot);
-      job.closesIssue = true;
-      if (added) log(`${at}: ${added}`);
-    }
     const context = { ...contextOf(), lost, authored: all };
     d = decide(judged, context);
     if (d.action === 'merge' || d.action === 'follow-up') {

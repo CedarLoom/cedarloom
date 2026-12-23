@@ -51,6 +51,7 @@ export const antigravity = {
   marksSubagents: false,
   envVersion: () => null,
   stateFolder: (env) => join(env['HOME'] || homedir(), '.gemini'),
+  noMainInterface: null,
   stateVar: null,
   workerSettings: false,
   ownSandbox: true,

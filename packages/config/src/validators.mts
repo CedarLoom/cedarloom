@@ -70,12 +70,7 @@ let vErrors = null;
 let errors = 0;
 if(!((data === "here") || (data === "away"))){
 const err0 = {instancePath,params:{}};
-if(vErrors === null){
-vErrors = [err0];
-}
-else {
-vErrors.push(err0);
-}
+vErrors = joined(vErrors, [err0]);
 errors++;
 }
 validate52.errors = vErrors;
@@ -94,23 +89,13 @@ let errors = 0;
 if(typeof data === "string"){
 if(!pattern4.test(data)){
 const err0 = {instancePath,params:{}};
-if(vErrors === null){
-vErrors = [err0];
-}
-else {
-vErrors.push(err0);
-}
+vErrors = joined(vErrors, [err0]);
 errors++;
 }
 }
 else {
 const err1 = {instancePath,params:{}};
-if(vErrors === null){
-vErrors = [err1];
-}
-else {
-vErrors.push(err1);
-}
+vErrors = joined(vErrors, [err1]);
 errors++;
 }
 validate54.errors = vErrors;
@@ -125,12 +110,7 @@ if(data && typeof data == "object" && !Array.isArray(data)){
 for(const key0 of Object.keys(data)){
 if(!((func0.call(schema20.properties, key0)) || (pattern3.test(key0)))){
 const err0 = {instancePath,params:{additionalProperty: key0}};
-if(vErrors === null){
-vErrors = [err0];
-}
-else {
-vErrors.push(err0);
-}
+vErrors = joined(vErrors, [err0]);
 errors++;
 }
 }
@@ -257,12 +237,7 @@ errors = vErrors.length;
 }
 else {
 const err1 = {instancePath,params:{}};
-if(vErrors === null){
-vErrors = [err1];
-}
-else {
-vErrors.push(err1);
-}
+vErrors = joined(vErrors, [err1]);
 errors++;
 }
 validate53.errors = vErrors;
@@ -282,35 +257,20 @@ let data0 = data[i0];
 if(typeof data0 === "string"){
 if(!pattern5.test(data0)){
 const err0 = {instancePath:instancePath+"/" + i0,params:{}};
-if(vErrors === null){
-vErrors = [err0];
-}
-else {
-vErrors.push(err0);
-}
+vErrors = joined(vErrors, [err0]);
 errors++;
 }
 }
 else {
 const err1 = {instancePath:instancePath+"/" + i0,params:{}};
-if(vErrors === null){
-vErrors = [err1];
-}
-else {
-vErrors.push(err1);
-}
+vErrors = joined(vErrors, [err1]);
 errors++;
 }
 }
 }
 else {
 const err2 = {instancePath,params:{}};
-if(vErrors === null){
-vErrors = [err2];
-}
-else {
-vErrors.push(err2);
-}
+vErrors = joined(vErrors, [err2]);
 errors++;
 }
 validate75.errors = vErrors;
@@ -326,84 +286,49 @@ if(data && typeof data == "object" && !Array.isArray(data)){
 for(const key0 of Object.keys(data)){
 if(!(((((((key0 === "folder") || (key0 === "scripts")) || (key0 === "mishaps")) || (key0 === "analyze")) || (key0 === "context")) || (key0 === "issues")) || (pattern3.test(key0)))){
 const err0 = {instancePath,params:{additionalProperty: key0}};
-if(vErrors === null){
-vErrors = [err0];
-}
-else {
-vErrors.push(err0);
-}
+vErrors = joined(vErrors, [err0]);
 errors++;
 }
 }
 if(data.scripts !== undefined && func0.call(data, "scripts")){
 if(typeof data.scripts !== "boolean"){
 const err1 = {instancePath:instancePath+"/scripts",params:{}};
-if(vErrors === null){
-vErrors = [err1];
-}
-else {
-vErrors.push(err1);
-}
+vErrors = joined(vErrors, [err1]);
 errors++;
 }
 }
 if(data.mishaps !== undefined && func0.call(data, "mishaps")){
 if(typeof data.mishaps !== "boolean"){
 const err2 = {instancePath:instancePath+"/mishaps",params:{}};
-if(vErrors === null){
-vErrors = [err2];
-}
-else {
-vErrors.push(err2);
-}
+vErrors = joined(vErrors, [err2]);
 errors++;
 }
 }
 if(data.analyze !== undefined && func0.call(data, "analyze")){
 if(typeof data.analyze !== "boolean"){
 const err3 = {instancePath:instancePath+"/analyze",params:{}};
-if(vErrors === null){
-vErrors = [err3];
-}
-else {
-vErrors.push(err3);
-}
+vErrors = joined(vErrors, [err3]);
 errors++;
 }
 }
 if(data.context !== undefined && func0.call(data, "context")){
 if(typeof data.context !== "boolean"){
 const err4 = {instancePath:instancePath+"/context",params:{}};
-if(vErrors === null){
-vErrors = [err4];
-}
-else {
-vErrors.push(err4);
-}
+vErrors = joined(vErrors, [err4]);
 errors++;
 }
 }
 if(data.issues !== undefined && func0.call(data, "issues")){
 if(typeof data.issues !== "boolean"){
 const err5 = {instancePath:instancePath+"/issues",params:{}};
-if(vErrors === null){
-vErrors = [err5];
-}
-else {
-vErrors.push(err5);
-}
+vErrors = joined(vErrors, [err5]);
 errors++;
 }
 }
 }
 else {
 const err6 = {instancePath,params:{}};
-if(vErrors === null){
-vErrors = [err6];
-}
-else {
-vErrors.push(err6);
-}
+vErrors = joined(vErrors, [err6]);
 errors++;
 }
 validate76.errors = vErrors;
@@ -419,12 +344,7 @@ if(data && typeof data == "object" && !Array.isArray(data)){
 for(const key0 of Object.keys(data)){
 if(!((key0 === "unusedFenceDays") || (pattern3.test(key0)))){
 const err0 = {instancePath,params:{additionalProperty: key0}};
-if(vErrors === null){
-vErrors = [err0];
-}
-else {
-vErrors.push(err0);
-}
+vErrors = joined(vErrors, [err0]);
 errors++;
 }
 }
@@ -432,33 +352,18 @@ if(data.unusedFenceDays !== undefined && func0.call(data, "unusedFenceDays")){
 let data0 = data.unusedFenceDays;
 if(!(((typeof data0 == "number") && (!(data0 % 1) && !isNaN(data0))) && (isFinite(data0)))){
 const err1 = {instancePath:instancePath+"/unusedFenceDays",params:{}};
-if(vErrors === null){
-vErrors = [err1];
-}
-else {
-vErrors.push(err1);
-}
+vErrors = joined(vErrors, [err1]);
 errors++;
 }
 if((typeof data0 == "number") && (isFinite(data0))){
 if(data0 > 365 || isNaN(data0)){
 const err2 = {instancePath:instancePath+"/unusedFenceDays",params:{}};
-if(vErrors === null){
-vErrors = [err2];
-}
-else {
-vErrors.push(err2);
-}
+vErrors = joined(vErrors, [err2]);
 errors++;
 }
 if(data0 < 1 || isNaN(data0)){
 const err3 = {instancePath:instancePath+"/unusedFenceDays",params:{}};
-if(vErrors === null){
-vErrors = [err3];
-}
-else {
-vErrors.push(err3);
-}
+vErrors = joined(vErrors, [err3]);
 errors++;
 }
 }
@@ -466,12 +371,7 @@ errors++;
 }
 else {
 const err4 = {instancePath,params:{}};
-if(vErrors === null){
-vErrors = [err4];
-}
-else {
-vErrors.push(err4);
-}
+vErrors = joined(vErrors, [err4]);
 errors++;
 }
 validate77.errors = vErrors;
@@ -488,12 +388,7 @@ if(data && typeof data == "object" && !Array.isArray(data)){
 for(const key0 of Object.keys(data)){
 if(!((((key0 === "sample") || (key0 === "scorers")) || (key0 === "auto")) || (pattern3.test(key0)))){
 const err0 = {instancePath,params:{additionalProperty: key0}};
-if(vErrors === null){
-vErrors = [err0];
-}
-else {
-vErrors.push(err0);
-}
+vErrors = joined(vErrors, [err0]);
 errors++;
 }
 }
@@ -501,33 +396,18 @@ if(data.sample !== undefined && func0.call(data, "sample")){
 let data0 = data.sample;
 if(!(((typeof data0 == "number") && (!(data0 % 1) && !isNaN(data0))) && (isFinite(data0)))){
 const err1 = {instancePath:instancePath+"/sample",params:{}};
-if(vErrors === null){
-vErrors = [err1];
-}
-else {
-vErrors.push(err1);
-}
+vErrors = joined(vErrors, [err1]);
 errors++;
 }
 if((typeof data0 == "number") && (isFinite(data0))){
 if(data0 > 100 || isNaN(data0)){
 const err2 = {instancePath:instancePath+"/sample",params:{}};
-if(vErrors === null){
-vErrors = [err2];
-}
-else {
-vErrors.push(err2);
-}
+vErrors = joined(vErrors, [err2]);
 errors++;
 }
 if(data0 < 0 || isNaN(data0)){
 const err3 = {instancePath:instancePath+"/sample",params:{}};
-if(vErrors === null){
-vErrors = [err3];
-}
-else {
-vErrors.push(err3);
-}
+vErrors = joined(vErrors, [err3]);
 errors++;
 }
 }
@@ -537,12 +417,7 @@ let data1 = data.scorers;
 if(Array.isArray(data1)){
 if(data1.length < 1){
 const err4 = {instancePath:instancePath+"/scorers",params:{}};
-if(vErrors === null){
-vErrors = [err4];
-}
-else {
-vErrors.push(err4);
-}
+vErrors = joined(vErrors, [err4]);
 errors++;
 }
 const len0 = data1.length;
@@ -551,23 +426,13 @@ let data2 = data1[i0];
 if(typeof data2 === "string"){
 if(!pattern9.test(data2)){
 const err5 = {instancePath:instancePath+"/scorers/" + i0,params:{}};
-if(vErrors === null){
-vErrors = [err5];
-}
-else {
-vErrors.push(err5);
-}
+vErrors = joined(vErrors, [err5]);
 errors++;
 }
 }
 else {
 const err6 = {instancePath:instancePath+"/scorers/" + i0,params:{}};
-if(vErrors === null){
-vErrors = [err6];
-}
-else {
-vErrors.push(err6);
-}
+vErrors = joined(vErrors, [err6]);
 errors++;
 }
 }
@@ -581,12 +446,7 @@ continue;
 }
 if(typeof indices0[item0] == "number"){
 const err7 = {instancePath:instancePath+"/scorers",params:{}};
-if(vErrors === null){
-vErrors = [err7];
-}
-else {
-vErrors.push(err7);
-}
+vErrors = joined(vErrors, [err7]);
 errors++;
 break;
 }
@@ -596,36 +456,21 @@ indices0[item0] = i1;
 }
 else {
 const err8 = {instancePath:instancePath+"/scorers",params:{}};
-if(vErrors === null){
-vErrors = [err8];
-}
-else {
-vErrors.push(err8);
-}
+vErrors = joined(vErrors, [err8]);
 errors++;
 }
 }
 if(data.auto !== undefined && func0.call(data, "auto")){
 if(typeof data.auto !== "boolean"){
 const err9 = {instancePath:instancePath+"/auto",params:{}};
-if(vErrors === null){
-vErrors = [err9];
-}
-else {
-vErrors.push(err9);
-}
+vErrors = joined(vErrors, [err9]);
 errors++;
 }
 }
 }
 else {
 const err10 = {instancePath,params:{}};
-if(vErrors === null){
-vErrors = [err10];
-}
-else {
-vErrors.push(err10);
-}
+vErrors = joined(vErrors, [err10]);
 errors++;
 }
 validate78.errors = vErrors;
@@ -640,33 +485,18 @@ let vErrors = null;
 let errors = 0;
 if(!(((typeof data == "number") && (!(data % 1) && !isNaN(data))) && (isFinite(data)))){
 const err0 = {instancePath,params:{}};
-if(vErrors === null){
-vErrors = [err0];
-}
-else {
-vErrors.push(err0);
-}
+vErrors = joined(vErrors, [err0]);
 errors++;
 }
 if((typeof data == "number") && (isFinite(data))){
 if(data > 9007199254740991 || isNaN(data)){
 const err1 = {instancePath,params:{}};
-if(vErrors === null){
-vErrors = [err1];
-}
-else {
-vErrors.push(err1);
-}
+vErrors = joined(vErrors, [err1]);
 errors++;
 }
 if(data < 1 || isNaN(data)){
 const err2 = {instancePath,params:{}};
-if(vErrors === null){
-vErrors = [err2];
-}
-else {
-vErrors.push(err2);
-}
+vErrors = joined(vErrors, [err2]);
 errors++;
 }
 }
@@ -682,12 +512,7 @@ if(data && typeof data == "object" && !Array.isArray(data)){
 for(const key0 of Object.keys(data)){
 if(!((((((key0 === "suites") || (key0 === "k")) || (key0 === "maxTokens")) || (key0 === "auto")) || (key0 === "retainTrials")) || (pattern3.test(key0)))){
 const err0 = {instancePath,params:{additionalProperty: key0}};
-if(vErrors === null){
-vErrors = [err0];
-}
-else {
-vErrors.push(err0);
-}
+vErrors = joined(vErrors, [err0]);
 errors++;
 }
 }
@@ -696,12 +521,7 @@ let data0 = data.suites;
 if(Array.isArray(data0)){
 if(data0.length < 1){
 const err1 = {instancePath:instancePath+"/suites",params:{}};
-if(vErrors === null){
-vErrors = [err1];
-}
-else {
-vErrors.push(err1);
-}
+vErrors = joined(vErrors, [err1]);
 errors++;
 }
 const len0 = data0.length;
@@ -710,23 +530,13 @@ let data1 = data0[i0];
 if(typeof data1 === "string"){
 if(!pattern11.test(data1)){
 const err2 = {instancePath:instancePath+"/suites/" + i0,params:{}};
-if(vErrors === null){
-vErrors = [err2];
-}
-else {
-vErrors.push(err2);
-}
+vErrors = joined(vErrors, [err2]);
 errors++;
 }
 }
 else {
 const err3 = {instancePath:instancePath+"/suites/" + i0,params:{}};
-if(vErrors === null){
-vErrors = [err3];
-}
-else {
-vErrors.push(err3);
-}
+vErrors = joined(vErrors, [err3]);
 errors++;
 }
 }
@@ -740,12 +550,7 @@ continue;
 }
 if(typeof indices0[item0] == "number"){
 const err4 = {instancePath:instancePath+"/suites",params:{}};
-if(vErrors === null){
-vErrors = [err4];
-}
-else {
-vErrors.push(err4);
-}
+vErrors = joined(vErrors, [err4]);
 errors++;
 break;
 }
@@ -755,12 +560,7 @@ indices0[item0] = i1;
 }
 else {
 const err5 = {instancePath:instancePath+"/suites",params:{}};
-if(vErrors === null){
-vErrors = [err5];
-}
-else {
-vErrors.push(err5);
-}
+vErrors = joined(vErrors, [err5]);
 errors++;
 }
 }
@@ -768,33 +568,18 @@ if(data.k !== undefined && func0.call(data, "k")){
 let data2 = data.k;
 if(!(((typeof data2 == "number") && (!(data2 % 1) && !isNaN(data2))) && (isFinite(data2)))){
 const err6 = {instancePath:instancePath+"/k",params:{}};
-if(vErrors === null){
-vErrors = [err6];
-}
-else {
-vErrors.push(err6);
-}
+vErrors = joined(vErrors, [err6]);
 errors++;
 }
 if((typeof data2 == "number") && (isFinite(data2))){
 if(data2 > 99 || isNaN(data2)){
 const err7 = {instancePath:instancePath+"/k",params:{}};
-if(vErrors === null){
-vErrors = [err7];
-}
-else {
-vErrors.push(err7);
-}
+vErrors = joined(vErrors, [err7]);
 errors++;
 }
 if(data2 < 1 || isNaN(data2)){
 const err8 = {instancePath:instancePath+"/k",params:{}};
-if(vErrors === null){
-vErrors = [err8];
-}
-else {
-vErrors.push(err8);
-}
+vErrors = joined(vErrors, [err8]);
 errors++;
 }
 }
@@ -808,12 +593,7 @@ errors = vErrors.length;
 if(data.auto !== undefined && func0.call(data, "auto")){
 if(typeof data.auto !== "boolean"){
 const err9 = {instancePath:instancePath+"/auto",params:{}};
-if(vErrors === null){
-vErrors = [err9];
-}
-else {
-vErrors.push(err9);
-}
+vErrors = joined(vErrors, [err9]);
 errors++;
 }
 }
@@ -821,33 +601,18 @@ if(data.retainTrials !== undefined && func0.call(data, "retainTrials")){
 let data5 = data.retainTrials;
 if(!(((typeof data5 == "number") && (!(data5 % 1) && !isNaN(data5))) && (isFinite(data5)))){
 const err10 = {instancePath:instancePath+"/retainTrials",params:{}};
-if(vErrors === null){
-vErrors = [err10];
-}
-else {
-vErrors.push(err10);
-}
+vErrors = joined(vErrors, [err10]);
 errors++;
 }
 if((typeof data5 == "number") && (isFinite(data5))){
 if(data5 > 1000 || isNaN(data5)){
 const err11 = {instancePath:instancePath+"/retainTrials",params:{}};
-if(vErrors === null){
-vErrors = [err11];
-}
-else {
-vErrors.push(err11);
-}
+vErrors = joined(vErrors, [err11]);
 errors++;
 }
 if(data5 < 0 || isNaN(data5)){
 const err12 = {instancePath:instancePath+"/retainTrials",params:{}};
-if(vErrors === null){
-vErrors = [err12];
-}
-else {
-vErrors.push(err12);
-}
+vErrors = joined(vErrors, [err12]);
 errors++;
 }
 }
@@ -855,12 +620,7 @@ errors++;
 }
 else {
 const err13 = {instancePath,params:{}};
-if(vErrors === null){
-vErrors = [err13];
-}
-else {
-vErrors.push(err13);
-}
+vErrors = joined(vErrors, [err13]);
 errors++;
 }
 validate79.errors = vErrors;
@@ -874,12 +634,7 @@ let vErrors = null;
 let errors = 0;
 if(typeof data !== "boolean"){
 const err0 = {instancePath,params:{}};
-if(vErrors === null){
-vErrors = [err0];
-}
-else {
-vErrors.push(err0);
-}
+vErrors = joined(vErrors, [err0]);
 errors++;
 }
 validate82.errors = vErrors;
@@ -895,23 +650,13 @@ let errors = 0;
 if(typeof data === "string"){
 if(!pattern12.test(data)){
 const err0 = {instancePath,params:{}};
-if(vErrors === null){
-vErrors = [err0];
-}
-else {
-vErrors.push(err0);
-}
+vErrors = joined(vErrors, [err0]);
 errors++;
 }
 }
 else {
 const err1 = {instancePath,params:{}};
-if(vErrors === null){
-vErrors = [err1];
-}
-else {
-vErrors.push(err1);
-}
+vErrors = joined(vErrors, [err1]);
 errors++;
 }
 validate83.errors = vErrors;
@@ -925,12 +670,7 @@ let vErrors = null;
 let errors = 0;
 if(!((data === "full") || (data === "summary"))){
 const err0 = {instancePath,params:{}};
-if(vErrors === null){
-vErrors = [err0];
-}
-else {
-vErrors.push(err0);
-}
+vErrors = joined(vErrors, [err0]);
 errors++;
 }
 validate84.errors = vErrors;
@@ -946,12 +686,7 @@ if(data && typeof data == "object" && !Array.isArray(data)){
 for(const key0 of Object.keys(data)){
 if(!((key0 === "target") || (pattern3.test(key0)))){
 const err0 = {instancePath,params:{additionalProperty: key0}};
-if(vErrors === null){
-vErrors = [err0];
-}
-else {
-vErrors.push(err0);
-}
+vErrors = joined(vErrors, [err0]);
 errors++;
 }
 }
@@ -959,24 +694,14 @@ if(data.target !== undefined && func0.call(data, "target")){
 let data0 = data.target;
 if(!((data0 === "off") || (data0 === "repo"))){
 const err1 = {instancePath:instancePath+"/target",params:{}};
-if(vErrors === null){
-vErrors = [err1];
-}
-else {
-vErrors.push(err1);
-}
+vErrors = joined(vErrors, [err1]);
 errors++;
 }
 }
 }
 else {
 const err2 = {instancePath,params:{}};
-if(vErrors === null){
-vErrors = [err2];
-}
-else {
-vErrors.push(err2);
-}
+vErrors = joined(vErrors, [err2]);
 errors++;
 }
 validate85.errors = vErrors;
@@ -991,23 +716,13 @@ let errors = 0;
 if(typeof data === "string"){
 if(!pattern12.test(data)){
 const err0 = {instancePath,params:{}};
-if(vErrors === null){
-vErrors = [err0];
-}
-else {
-vErrors.push(err0);
-}
+vErrors = joined(vErrors, [err0]);
 errors++;
 }
 }
 else {
 const err1 = {instancePath,params:{}};
-if(vErrors === null){
-vErrors = [err1];
-}
-else {
-vErrors.push(err1);
-}
+vErrors = joined(vErrors, [err1]);
 errors++;
 }
 validate87.errors = vErrors;
@@ -1029,12 +744,7 @@ errors = vErrors.length;
 }
 else {
 const err0 = {instancePath,params:{}};
-if(vErrors === null){
-vErrors = [err0];
-}
-else {
-vErrors.push(err0);
-}
+vErrors = joined(vErrors, [err0]);
 errors++;
 }
 validate86.errors = vErrors;
@@ -1057,12 +767,7 @@ errors = vErrors.length;
 }
 else {
 const err0 = {instancePath,params:{}};
-if(vErrors === null){
-vErrors = [err0];
-}
-else {
-vErrors.push(err0);
-}
+vErrors = joined(vErrors, [err0]);
 errors++;
 }
 validate91.errors = vErrors;
@@ -1077,12 +782,7 @@ if(data && typeof data == "object" && !Array.isArray(data)){
 for(const key0 of Object.keys(data)){
 if(!(((key0 === "allow") || (key0 === "block")) || (pattern3.test(key0)))){
 const err0 = {instancePath,params:{additionalProperty: key0}};
-if(vErrors === null){
-vErrors = [err0];
-}
-else {
-vErrors.push(err0);
-}
+vErrors = joined(vErrors, [err0]);
 errors++;
 }
 }
@@ -1101,12 +801,7 @@ errors = vErrors.length;
 }
 else {
 const err1 = {instancePath,params:{}};
-if(vErrors === null){
-vErrors = [err1];
-}
-else {
-vErrors.push(err1);
-}
+vErrors = joined(vErrors, [err1]);
 errors++;
 }
 validate90.errors = vErrors;
@@ -1121,12 +816,7 @@ if(data && typeof data == "object" && !Array.isArray(data)){
 for(const key0 of Object.keys(data)){
 if(!(((((((key0 === "ciPaths") || (key0 === "hookPaths")) || (key0 === "gatePaths")) || (key0 === "trustPaths")) || (key0 === "providerPaths")) || (key0 === "supplyChainPaths")) || (pattern3.test(key0)))){
 const err0 = {instancePath,params:{additionalProperty: key0}};
-if(vErrors === null){
-vErrors = [err0];
-}
-else {
-vErrors.push(err0);
-}
+vErrors = joined(vErrors, [err0]);
 errors++;
 }
 }
@@ -1169,12 +859,7 @@ errors = vErrors.length;
 }
 else {
 const err1 = {instancePath,params:{}};
-if(vErrors === null){
-vErrors = [err1];
-}
-else {
-vErrors.push(err1);
-}
+vErrors = joined(vErrors, [err1]);
 errors++;
 }
 validate89.errors = vErrors;
@@ -1194,35 +879,20 @@ let data0 = data[i0];
 if(typeof data0 === "string"){
 if(!pattern17.test(data0)){
 const err0 = {instancePath:instancePath+"/" + i0,params:{}};
-if(vErrors === null){
-vErrors = [err0];
-}
-else {
-vErrors.push(err0);
-}
+vErrors = joined(vErrors, [err0]);
 errors++;
 }
 }
 else {
 const err1 = {instancePath:instancePath+"/" + i0,params:{}};
-if(vErrors === null){
-vErrors = [err1];
-}
-else {
-vErrors.push(err1);
-}
+vErrors = joined(vErrors, [err1]);
 errors++;
 }
 }
 }
 else {
 const err2 = {instancePath,params:{}};
-if(vErrors === null){
-vErrors = [err2];
-}
-else {
-vErrors.push(err2);
-}
+vErrors = joined(vErrors, [err2]);
 errors++;
 }
 validate101.errors = vErrors;
@@ -1241,35 +911,20 @@ let data0 = data[i0];
 if(typeof data0 === "string"){
 if(!pattern9.test(data0)){
 const err0 = {instancePath:instancePath+"/" + i0,params:{}};
-if(vErrors === null){
-vErrors = [err0];
-}
-else {
-vErrors.push(err0);
-}
+vErrors = joined(vErrors, [err0]);
 errors++;
 }
 }
 else {
 const err1 = {instancePath:instancePath+"/" + i0,params:{}};
-if(vErrors === null){
-vErrors = [err1];
-}
-else {
-vErrors.push(err1);
-}
+vErrors = joined(vErrors, [err1]);
 errors++;
 }
 }
 }
 else {
 const err2 = {instancePath,params:{}};
-if(vErrors === null){
-vErrors = [err2];
-}
-else {
-vErrors.push(err2);
-}
+vErrors = joined(vErrors, [err2]);
 errors++;
 }
 validate102.errors = vErrors;
@@ -1288,35 +943,20 @@ let data0 = data[i0];
 if(typeof data0 === "string"){
 if(!pattern9.test(data0)){
 const err0 = {instancePath:instancePath+"/" + i0,params:{}};
-if(vErrors === null){
-vErrors = [err0];
-}
-else {
-vErrors.push(err0);
-}
+vErrors = joined(vErrors, [err0]);
 errors++;
 }
 }
 else {
 const err1 = {instancePath:instancePath+"/" + i0,params:{}};
-if(vErrors === null){
-vErrors = [err1];
-}
-else {
-vErrors.push(err1);
-}
+vErrors = joined(vErrors, [err1]);
 errors++;
 }
 }
 }
 else {
 const err2 = {instancePath,params:{}};
-if(vErrors === null){
-vErrors = [err2];
-}
-else {
-vErrors.push(err2);
-}
+vErrors = joined(vErrors, [err2]);
 errors++;
 }
 validate104.errors = vErrors;
@@ -1331,12 +971,7 @@ if(data && typeof data == "object" && !Array.isArray(data)){
 for(const key0 of Object.keys(data)){
 if(!(((key0 === "logins") || (key0 === "fix")) || (pattern3.test(key0)))){
 const err0 = {instancePath,params:{additionalProperty: key0}};
-if(vErrors === null){
-vErrors = [err0];
-}
-else {
-vErrors.push(err0);
-}
+vErrors = joined(vErrors, [err0]);
 errors++;
 }
 }
@@ -1352,72 +987,42 @@ if(data1 && typeof data1 == "object" && !Array.isArray(data1)){
 for(const key1 of Object.keys(data1)){
 if(!((((key1 === "routine") || (key1 === "elevated")) || (key1 === "critical")) || (pattern3.test(key1)))){
 const err1 = {instancePath:instancePath+"/fix",params:{additionalProperty: key1}};
-if(vErrors === null){
-vErrors = [err1];
-}
-else {
-vErrors.push(err1);
-}
+vErrors = joined(vErrors, [err1]);
 errors++;
 }
 }
 if(data1.routine !== undefined && func0.call(data1, "routine")){
 if(typeof data1.routine !== "boolean"){
 const err2 = {instancePath:instancePath+"/fix/routine",params:{}};
-if(vErrors === null){
-vErrors = [err2];
-}
-else {
-vErrors.push(err2);
-}
+vErrors = joined(vErrors, [err2]);
 errors++;
 }
 }
 if(data1.elevated !== undefined && func0.call(data1, "elevated")){
 if(typeof data1.elevated !== "boolean"){
 const err3 = {instancePath:instancePath+"/fix/elevated",params:{}};
-if(vErrors === null){
-vErrors = [err3];
-}
-else {
-vErrors.push(err3);
-}
+vErrors = joined(vErrors, [err3]);
 errors++;
 }
 }
 if(data1.critical !== undefined && func0.call(data1, "critical")){
 if(typeof data1.critical !== "boolean"){
 const err4 = {instancePath:instancePath+"/fix/critical",params:{}};
-if(vErrors === null){
-vErrors = [err4];
-}
-else {
-vErrors.push(err4);
-}
+vErrors = joined(vErrors, [err4]);
 errors++;
 }
 }
 }
 else {
 const err5 = {instancePath:instancePath+"/fix",params:{}};
-if(vErrors === null){
-vErrors = [err5];
-}
-else {
-vErrors.push(err5);
-}
+vErrors = joined(vErrors, [err5]);
 errors++;
 }
 }
 }
 else {
 const err6 = {instancePath,params:{}};
-if(vErrors === null){
-vErrors = [err6];
-}
-else {
-vErrors.push(err6);
-}
+vErrors = joined(vErrors, [err6]);
 errors++;
 }
 validate103.errors = vErrors;
@@ -1431,12 +1036,7 @@ let vErrors = null;
 let errors = 0;
 if(typeof data !== "boolean"){
 const err0 = {instancePath,params:{}};
-if(vErrors === null){
-vErrors = [err0];
-}
-else {
-vErrors.push(err0);
-}
+vErrors = joined(vErrors, [err0]);
 errors++;
 }
 validate106.errors = vErrors;
@@ -1450,12 +1050,7 @@ let vErrors = null;
 let errors = 0;
 if(typeof data !== "boolean"){
 const err0 = {instancePath,params:{}};
-if(vErrors === null){
-vErrors = [err0];
-}
-else {
-vErrors.push(err0);
-}
+vErrors = joined(vErrors, [err0]);
 errors++;
 }
 validate107.errors = vErrors;
@@ -1469,33 +1064,18 @@ let vErrors = null;
 let errors = 0;
 if(!(((typeof data == "number") && (!(data % 1) && !isNaN(data))) && (isFinite(data)))){
 const err0 = {instancePath,params:{}};
-if(vErrors === null){
-vErrors = [err0];
-}
-else {
-vErrors.push(err0);
-}
+vErrors = joined(vErrors, [err0]);
 errors++;
 }
 if((typeof data == "number") && (isFinite(data))){
 if(data > 365 || isNaN(data)){
 const err1 = {instancePath,params:{}};
-if(vErrors === null){
-vErrors = [err1];
-}
-else {
-vErrors.push(err1);
-}
+vErrors = joined(vErrors, [err1]);
 errors++;
 }
 if(data < 0 || isNaN(data)){
 const err2 = {instancePath,params:{}};
-if(vErrors === null){
-vErrors = [err2];
-}
-else {
-vErrors.push(err2);
-}
+vErrors = joined(vErrors, [err2]);
 errors++;
 }
 }
@@ -1512,12 +1092,7 @@ let errors = 0;
 if(Array.isArray(data)){
 if(data.length < 1){
 const err0 = {instancePath,params:{}};
-if(vErrors === null){
-vErrors = [err0];
-}
-else {
-vErrors.push(err0);
-}
+vErrors = joined(vErrors, [err0]);
 errors++;
 }
 const len0 = data.length;
@@ -1526,35 +1101,20 @@ let data0 = data[i0];
 if(typeof data0 === "string"){
 if(!pattern9.test(data0)){
 const err1 = {instancePath:instancePath+"/" + i0,params:{}};
-if(vErrors === null){
-vErrors = [err1];
-}
-else {
-vErrors.push(err1);
-}
+vErrors = joined(vErrors, [err1]);
 errors++;
 }
 }
 else {
 const err2 = {instancePath:instancePath+"/" + i0,params:{}};
-if(vErrors === null){
-vErrors = [err2];
-}
-else {
-vErrors.push(err2);
-}
+vErrors = joined(vErrors, [err2]);
 errors++;
 }
 }
 }
 else {
 const err3 = {instancePath,params:{}};
-if(vErrors === null){
-vErrors = [err3];
-}
-else {
-vErrors.push(err3);
-}
+vErrors = joined(vErrors, [err3]);
 errors++;
 }
 validate110.errors = vErrors;
@@ -1570,12 +1130,7 @@ let valid0 = false;
 const _errs1 = errors;
 if(!(data === false)){
 const err0 = {instancePath,params:{}};
-if(vErrors === null){
-vErrors = [err0];
-}
-else {
-vErrors.push(err0);
-}
+vErrors = joined(vErrors, [err0]);
 errors++;
 }
 var _valid0 = _errs1 === errors;
@@ -1585,12 +1140,7 @@ const _errs2 = errors;
 if(Array.isArray(data)){
 if(data.length < 1){
 const err1 = {instancePath,params:{}};
-if(vErrors === null){
-vErrors = [err1];
-}
-else {
-vErrors.push(err1);
-}
+vErrors = joined(vErrors, [err1]);
 errors++;
 }
 const len0 = data.length;
@@ -1599,33 +1149,18 @@ let data0 = data[i0];
 if(data0 && typeof data0 == "object" && !Array.isArray(data0)){
 if((data0.operator === undefined) || (!(func0.call(data0, "operator")))){
 const err2 = {instancePath:instancePath+"/" + i0,params:{missingProperty: "operator"}};
-if(vErrors === null){
-vErrors = [err2];
-}
-else {
-vErrors.push(err2);
-}
+vErrors = joined(vErrors, [err2]);
 errors++;
 }
 if((data0.pattern === undefined) || (!(func0.call(data0, "pattern")))){
 const err3 = {instancePath:instancePath+"/" + i0,params:{missingProperty: "pattern"}};
-if(vErrors === null){
-vErrors = [err3];
-}
-else {
-vErrors.push(err3);
-}
+vErrors = joined(vErrors, [err3]);
 errors++;
 }
 for(const key0 of Object.keys(data0)){
 if(!(((key0 === "operator") || (key0 === "pattern")) || (key0 === "negate"))){
 const err4 = {instancePath:instancePath+"/" + i0,params:{additionalProperty: key0}};
-if(vErrors === null){
-vErrors = [err4];
-}
-else {
-vErrors.push(err4);
-}
+vErrors = joined(vErrors, [err4]);
 errors++;
 }
 }
@@ -1633,12 +1168,7 @@ if(data0.operator !== undefined && func0.call(data0, "operator")){
 let data1 = data0.operator;
 if(!((((data1 === "starts_with") || (data1 === "ends_with")) || (data1 === "contains")) || (data1 === "regex"))){
 const err5 = {instancePath:instancePath+"/" + i0+"/operator",params:{}};
-if(vErrors === null){
-vErrors = [err5];
-}
-else {
-vErrors.push(err5);
-}
+vErrors = joined(vErrors, [err5]);
 errors++;
 }
 }
@@ -1647,59 +1177,34 @@ let data2 = data0.pattern;
 if(typeof data2 === "string"){
 if(!pattern9.test(data2)){
 const err6 = {instancePath:instancePath+"/" + i0+"/pattern",params:{}};
-if(vErrors === null){
-vErrors = [err6];
-}
-else {
-vErrors.push(err6);
-}
+vErrors = joined(vErrors, [err6]);
 errors++;
 }
 }
 else {
 const err7 = {instancePath:instancePath+"/" + i0+"/pattern",params:{}};
-if(vErrors === null){
-vErrors = [err7];
-}
-else {
-vErrors.push(err7);
-}
+vErrors = joined(vErrors, [err7]);
 errors++;
 }
 }
 if(data0.negate !== undefined && func0.call(data0, "negate")){
 if(typeof data0.negate !== "boolean"){
 const err8 = {instancePath:instancePath+"/" + i0+"/negate",params:{}};
-if(vErrors === null){
-vErrors = [err8];
-}
-else {
-vErrors.push(err8);
-}
+vErrors = joined(vErrors, [err8]);
 errors++;
 }
 }
 }
 else {
 const err9 = {instancePath:instancePath+"/" + i0,params:{}};
-if(vErrors === null){
-vErrors = [err9];
-}
-else {
-vErrors.push(err9);
-}
+vErrors = joined(vErrors, [err9]);
 errors++;
 }
 }
 }
 else {
 const err10 = {instancePath,params:{}};
-if(vErrors === null){
-vErrors = [err10];
-}
-else {
-vErrors.push(err10);
-}
+vErrors = joined(vErrors, [err10]);
 errors++;
 }
 var _valid0 = _errs2 === errors;
@@ -1707,12 +1212,7 @@ valid0 = valid0 || _valid0;
 }
 if(!valid0){
 const err11 = {instancePath,params:{}};
-if(vErrors === null){
-vErrors = [err11];
-}
-else {
-vErrors.push(err11);
-}
+vErrors = joined(vErrors, [err11]);
 errors++;
 }
 else {
@@ -1738,36 +1238,21 @@ if(data && typeof data == "object" && !Array.isArray(data)){
 for(const key0 of Object.keys(data)){
 if(!((func0.call(schema44.properties, key0)) || (pattern3.test(key0)))){
 const err0 = {instancePath,params:{additionalProperty: key0}};
-if(vErrors === null){
-vErrors = [err0];
-}
-else {
-vErrors.push(err0);
-}
+vErrors = joined(vErrors, [err0]);
 errors++;
 }
 }
 if(data.signedCommits !== undefined && func0.call(data, "signedCommits")){
 if(typeof data.signedCommits !== "boolean"){
 const err1 = {instancePath:instancePath+"/signedCommits",params:{}};
-if(vErrors === null){
-vErrors = [err1];
-}
-else {
-vErrors.push(err1);
-}
+vErrors = joined(vErrors, [err1]);
 errors++;
 }
 }
 if(data.linearHistory !== undefined && func0.call(data, "linearHistory")){
 if(typeof data.linearHistory !== "boolean"){
 const err2 = {instancePath:instancePath+"/linearHistory",params:{}};
-if(vErrors === null){
-vErrors = [err2];
-}
-else {
-vErrors.push(err2);
-}
+vErrors = joined(vErrors, [err2]);
 errors++;
 }
 }
@@ -1778,12 +1263,7 @@ let valid1 = false;
 const _errs8 = errors;
 if(!(data2 === false)){
 const err3 = {instancePath:instancePath+"/mergeMethods",params:{}};
-if(vErrors === null){
-vErrors = [err3];
-}
-else {
-vErrors.push(err3);
-}
+vErrors = joined(vErrors, [err3]);
 errors++;
 }
 var _valid0 = _errs8 === errors;
@@ -1793,12 +1273,7 @@ const _errs9 = errors;
 if(Array.isArray(data2)){
 if(data2.length < 1){
 const err4 = {instancePath:instancePath+"/mergeMethods",params:{}};
-if(vErrors === null){
-vErrors = [err4];
-}
-else {
-vErrors.push(err4);
-}
+vErrors = joined(vErrors, [err4]);
 errors++;
 }
 const len0 = data2.length;
@@ -1806,24 +1281,14 @@ for(let i0=0; i0<len0; i0++){
 let data3 = data2[i0];
 if(!(((data3 === "merge") || (data3 === "squash")) || (data3 === "rebase"))){
 const err5 = {instancePath:instancePath+"/mergeMethods/" + i0,params:{}};
-if(vErrors === null){
-vErrors = [err5];
-}
-else {
-vErrors.push(err5);
-}
+vErrors = joined(vErrors, [err5]);
 errors++;
 }
 }
 }
 else {
 const err6 = {instancePath:instancePath+"/mergeMethods",params:{}};
-if(vErrors === null){
-vErrors = [err6];
-}
-else {
-vErrors.push(err6);
-}
+vErrors = joined(vErrors, [err6]);
 errors++;
 }
 var _valid0 = _errs9 === errors;
@@ -1831,12 +1296,7 @@ valid1 = valid1 || _valid0;
 }
 if(!valid1){
 const err7 = {instancePath:instancePath+"/mergeMethods",params:{}};
-if(vErrors === null){
-vErrors = [err7];
-}
-else {
-vErrors.push(err7);
-}
+vErrors = joined(vErrors, [err7]);
 errors++;
 }
 else {
@@ -1858,12 +1318,7 @@ let valid4 = false;
 const _errs14 = errors;
 if(!(data4 === false)){
 const err8 = {instancePath:instancePath+"/requiredChecks",params:{}};
-if(vErrors === null){
-vErrors = [err8];
-}
-else {
-vErrors.push(err8);
-}
+vErrors = joined(vErrors, [err8]);
 errors++;
 }
 var _valid1 = _errs14 === errors;
@@ -1879,12 +1334,7 @@ valid4 = valid4 || _valid1;
 }
 if(!valid4){
 const err9 = {instancePath:instancePath+"/requiredChecks",params:{}};
-if(vErrors === null){
-vErrors = [err9];
-}
-else {
-vErrors.push(err9);
-}
+vErrors = joined(vErrors, [err9]);
 errors++;
 }
 else {
@@ -1902,12 +1352,7 @@ vErrors = null;
 if(data.upToDate !== undefined && func0.call(data, "upToDate")){
 if(typeof data.upToDate !== "boolean"){
 const err10 = {instancePath:instancePath+"/upToDate",params:{}};
-if(vErrors === null){
-vErrors = [err10];
-}
-else {
-vErrors.push(err10);
-}
+vErrors = joined(vErrors, [err10]);
 errors++;
 }
 }
@@ -1918,12 +1363,7 @@ let valid5 = false;
 const _errs20 = errors;
 if(!(data6 === false)){
 const err11 = {instancePath:instancePath+"/approvals",params:{}};
-if(vErrors === null){
-vErrors = [err11];
-}
-else {
-vErrors.push(err11);
-}
+vErrors = joined(vErrors, [err11]);
 errors++;
 }
 var _valid2 = _errs20 === errors;
@@ -1932,33 +1372,18 @@ if(!valid5){
 const _errs21 = errors;
 if(!(((typeof data6 == "number") && (!(data6 % 1) && !isNaN(data6))) && (isFinite(data6)))){
 const err12 = {instancePath:instancePath+"/approvals",params:{}};
-if(vErrors === null){
-vErrors = [err12];
-}
-else {
-vErrors.push(err12);
-}
+vErrors = joined(vErrors, [err12]);
 errors++;
 }
 if((typeof data6 == "number") && (isFinite(data6))){
 if(data6 > 10 || isNaN(data6)){
 const err13 = {instancePath:instancePath+"/approvals",params:{}};
-if(vErrors === null){
-vErrors = [err13];
-}
-else {
-vErrors.push(err13);
-}
+vErrors = joined(vErrors, [err13]);
 errors++;
 }
 if(data6 < 1 || isNaN(data6)){
 const err14 = {instancePath:instancePath+"/approvals",params:{}};
-if(vErrors === null){
-vErrors = [err14];
-}
-else {
-vErrors.push(err14);
-}
+vErrors = joined(vErrors, [err14]);
 errors++;
 }
 }
@@ -1967,12 +1392,7 @@ valid5 = valid5 || _valid2;
 }
 if(!valid5){
 const err15 = {instancePath:instancePath+"/approvals",params:{}};
-if(vErrors === null){
-vErrors = [err15];
-}
-else {
-vErrors.push(err15);
-}
+vErrors = joined(vErrors, [err15]);
 errors++;
 }
 else {
@@ -1990,48 +1410,28 @@ vErrors = null;
 if(data.codeOwners !== undefined && func0.call(data, "codeOwners")){
 if(!(data.codeOwners === false)){
 const err16 = {instancePath:instancePath+"/codeOwners",params:{}};
-if(vErrors === null){
-vErrors = [err16];
-}
-else {
-vErrors.push(err16);
-}
+vErrors = joined(vErrors, [err16]);
 errors++;
 }
 }
 if(data.lastPushApproval !== undefined && func0.call(data, "lastPushApproval")){
 if(!(data.lastPushApproval === false)){
 const err17 = {instancePath:instancePath+"/lastPushApproval",params:{}};
-if(vErrors === null){
-vErrors = [err17];
-}
-else {
-vErrors.push(err17);
-}
+vErrors = joined(vErrors, [err17]);
 errors++;
 }
 }
 if(data.resolvedThreads !== undefined && func0.call(data, "resolvedThreads")){
 if(typeof data.resolvedThreads !== "boolean"){
 const err18 = {instancePath:instancePath+"/resolvedThreads",params:{}};
-if(vErrors === null){
-vErrors = [err18];
-}
-else {
-vErrors.push(err18);
-}
+vErrors = joined(vErrors, [err18]);
 errors++;
 }
 }
 if(data.requiredReviewers !== undefined && func0.call(data, "requiredReviewers")){
 if(!(data.requiredReviewers === false)){
 const err19 = {instancePath:instancePath+"/requiredReviewers",params:{}};
-if(vErrors === null){
-vErrors = [err19];
-}
-else {
-vErrors.push(err19);
-}
+vErrors = joined(vErrors, [err19]);
 errors++;
 }
 }
@@ -2054,12 +1454,7 @@ let valid6 = false;
 const _errs32 = errors;
 if(!(data13 === false)){
 const err20 = {instancePath:instancePath+"/pathLimits",params:{}};
-if(vErrors === null){
-vErrors = [err20];
-}
-else {
-vErrors.push(err20);
-}
+vErrors = joined(vErrors, [err20]);
 errors++;
 }
 var _valid3 = _errs32 === errors;
@@ -2069,23 +1464,13 @@ const _errs33 = errors;
 if(data13 && typeof data13 == "object" && !Array.isArray(data13)){
 if(Object.keys(data13).length < 1){
 const err21 = {instancePath:instancePath+"/pathLimits",params:{}};
-if(vErrors === null){
-vErrors = [err21];
-}
-else {
-vErrors.push(err21);
-}
+vErrors = joined(vErrors, [err21]);
 errors++;
 }
 for(const key1 of Object.keys(data13)){
 if(!((((key1 === "paths") || (key1 === "extensions")) || (key1 === "maxPathLength")) || (key1 === "maxFileSize"))){
 const err22 = {instancePath:instancePath+"/pathLimits",params:{additionalProperty: key1}};
-if(vErrors === null){
-vErrors = [err22];
-}
-else {
-vErrors.push(err22);
-}
+vErrors = joined(vErrors, [err22]);
 errors++;
 }
 }
@@ -2105,33 +1490,18 @@ if(data13.maxPathLength !== undefined && func0.call(data13, "maxPathLength")){
 let data16 = data13.maxPathLength;
 if(!(((typeof data16 == "number") && (!(data16 % 1) && !isNaN(data16))) && (isFinite(data16)))){
 const err23 = {instancePath:instancePath+"/pathLimits/maxPathLength",params:{}};
-if(vErrors === null){
-vErrors = [err23];
-}
-else {
-vErrors.push(err23);
-}
+vErrors = joined(vErrors, [err23]);
 errors++;
 }
 if((typeof data16 == "number") && (isFinite(data16))){
 if(data16 > 32767 || isNaN(data16)){
 const err24 = {instancePath:instancePath+"/pathLimits/maxPathLength",params:{}};
-if(vErrors === null){
-vErrors = [err24];
-}
-else {
-vErrors.push(err24);
-}
+vErrors = joined(vErrors, [err24]);
 errors++;
 }
 if(data16 < 1 || isNaN(data16)){
 const err25 = {instancePath:instancePath+"/pathLimits/maxPathLength",params:{}};
-if(vErrors === null){
-vErrors = [err25];
-}
-else {
-vErrors.push(err25);
-}
+vErrors = joined(vErrors, [err25]);
 errors++;
 }
 }
@@ -2140,33 +1510,18 @@ if(data13.maxFileSize !== undefined && func0.call(data13, "maxFileSize")){
 let data17 = data13.maxFileSize;
 if(!(((typeof data17 == "number") && (!(data17 % 1) && !isNaN(data17))) && (isFinite(data17)))){
 const err26 = {instancePath:instancePath+"/pathLimits/maxFileSize",params:{}};
-if(vErrors === null){
-vErrors = [err26];
-}
-else {
-vErrors.push(err26);
-}
+vErrors = joined(vErrors, [err26]);
 errors++;
 }
 if((typeof data17 == "number") && (isFinite(data17))){
 if(data17 > 1099511627776 || isNaN(data17)){
 const err27 = {instancePath:instancePath+"/pathLimits/maxFileSize",params:{}};
-if(vErrors === null){
-vErrors = [err27];
-}
-else {
-vErrors.push(err27);
-}
+vErrors = joined(vErrors, [err27]);
 errors++;
 }
 if(data17 < 1 || isNaN(data17)){
 const err28 = {instancePath:instancePath+"/pathLimits/maxFileSize",params:{}};
-if(vErrors === null){
-vErrors = [err28];
-}
-else {
-vErrors.push(err28);
-}
+vErrors = joined(vErrors, [err28]);
 errors++;
 }
 }
@@ -2174,12 +1529,7 @@ errors++;
 }
 else {
 const err29 = {instancePath:instancePath+"/pathLimits",params:{}};
-if(vErrors === null){
-vErrors = [err29];
-}
-else {
-vErrors.push(err29);
-}
+vErrors = joined(vErrors, [err29]);
 errors++;
 }
 var _valid3 = _errs33 === errors;
@@ -2187,12 +1537,7 @@ valid6 = valid6 || _valid3;
 }
 if(!valid6){
 const err30 = {instancePath:instancePath+"/pathLimits",params:{}};
-if(vErrors === null){
-vErrors = [err30];
-}
-else {
-vErrors.push(err30);
-}
+vErrors = joined(vErrors, [err30]);
 errors++;
 }
 else {
@@ -2210,12 +1555,7 @@ vErrors = null;
 }
 else {
 const err31 = {instancePath,params:{}};
-if(vErrors === null){
-vErrors = [err31];
-}
-else {
-vErrors.push(err31);
-}
+vErrors = joined(vErrors, [err31]);
 errors++;
 }
 validate109.errors = vErrors;
@@ -2231,12 +1571,7 @@ if(data && typeof data == "object" && !Array.isArray(data)){
 for(const key0 of Object.keys(data)){
 if(!((((((key0 === "review") || (key0 === "fixRounds")) || (key0 === "recheck")) || (key0 === "spec")) || (key0 === "securityReview")) || (pattern3.test(key0)))){
 const err0 = {instancePath,params:{additionalProperty: key0}};
-if(vErrors === null){
-vErrors = [err0];
-}
-else {
-vErrors.push(err0);
-}
+vErrors = joined(vErrors, [err0]);
 errors++;
 }
 }
@@ -2244,33 +1579,18 @@ if(data.review !== undefined && func0.call(data, "review")){
 let data0 = data.review;
 if(!(((typeof data0 == "number") && (!(data0 % 1) && !isNaN(data0))) && (isFinite(data0)))){
 const err1 = {instancePath:instancePath+"/review",params:{}};
-if(vErrors === null){
-vErrors = [err1];
-}
-else {
-vErrors.push(err1);
-}
+vErrors = joined(vErrors, [err1]);
 errors++;
 }
 if((typeof data0 == "number") && (isFinite(data0))){
 if(data0 > 1 || isNaN(data0)){
 const err2 = {instancePath:instancePath+"/review",params:{}};
-if(vErrors === null){
-vErrors = [err2];
-}
-else {
-vErrors.push(err2);
-}
+vErrors = joined(vErrors, [err2]);
 errors++;
 }
 if(data0 < 0 || isNaN(data0)){
 const err3 = {instancePath:instancePath+"/review",params:{}};
-if(vErrors === null){
-vErrors = [err3];
-}
-else {
-vErrors.push(err3);
-}
+vErrors = joined(vErrors, [err3]);
 errors++;
 }
 }
@@ -2279,33 +1599,18 @@ if(data.fixRounds !== undefined && func0.call(data, "fixRounds")){
 let data1 = data.fixRounds;
 if(!(((typeof data1 == "number") && (!(data1 % 1) && !isNaN(data1))) && (isFinite(data1)))){
 const err4 = {instancePath:instancePath+"/fixRounds",params:{}};
-if(vErrors === null){
-vErrors = [err4];
-}
-else {
-vErrors.push(err4);
-}
+vErrors = joined(vErrors, [err4]);
 errors++;
 }
 if((typeof data1 == "number") && (isFinite(data1))){
 if(data1 > 5 || isNaN(data1)){
 const err5 = {instancePath:instancePath+"/fixRounds",params:{}};
-if(vErrors === null){
-vErrors = [err5];
-}
-else {
-vErrors.push(err5);
-}
+vErrors = joined(vErrors, [err5]);
 errors++;
 }
 if(data1 < 0 || isNaN(data1)){
 const err6 = {instancePath:instancePath+"/fixRounds",params:{}};
-if(vErrors === null){
-vErrors = [err6];
-}
-else {
-vErrors.push(err6);
-}
+vErrors = joined(vErrors, [err6]);
 errors++;
 }
 }
@@ -2314,48 +1619,28 @@ if(data.recheck !== undefined && func0.call(data, "recheck")){
 let data2 = data.recheck;
 if(!(((data2 === "never") || (data2 === "blocking")) || (data2 === "always"))){
 const err7 = {instancePath:instancePath+"/recheck",params:{}};
-if(vErrors === null){
-vErrors = [err7];
-}
-else {
-vErrors.push(err7);
-}
+vErrors = joined(vErrors, [err7]);
 errors++;
 }
 }
 if(data.spec !== undefined && func0.call(data, "spec")){
 if(typeof data.spec !== "boolean"){
 const err8 = {instancePath:instancePath+"/spec",params:{}};
-if(vErrors === null){
-vErrors = [err8];
-}
-else {
-vErrors.push(err8);
-}
+vErrors = joined(vErrors, [err8]);
 errors++;
 }
 }
 if(data.securityReview !== undefined && func0.call(data, "securityReview")){
 if(typeof data.securityReview !== "boolean"){
 const err9 = {instancePath:instancePath+"/securityReview",params:{}};
-if(vErrors === null){
-vErrors = [err9];
-}
-else {
-vErrors.push(err9);
-}
+vErrors = joined(vErrors, [err9]);
 errors++;
 }
 }
 }
 else {
 const err10 = {instancePath,params:{}};
-if(vErrors === null){
-vErrors = [err10];
-}
-else {
-vErrors.push(err10);
-}
+vErrors = joined(vErrors, [err10]);
 errors++;
 }
 validate118.errors = vErrors;
@@ -2368,33 +1653,18 @@ let vErrors = null;
 let errors = 0;
 if(!(((typeof data == "number") && (!(data % 1) && !isNaN(data))) && (isFinite(data)))){
 const err0 = {instancePath,params:{}};
-if(vErrors === null){
-vErrors = [err0];
-}
-else {
-vErrors.push(err0);
-}
+vErrors = joined(vErrors, [err0]);
 errors++;
 }
 if((typeof data == "number") && (isFinite(data))){
 if(data > 1000 || isNaN(data)){
 const err1 = {instancePath,params:{}};
-if(vErrors === null){
-vErrors = [err1];
-}
-else {
-vErrors.push(err1);
-}
+vErrors = joined(vErrors, [err1]);
 errors++;
 }
 if(data < 1 || isNaN(data)){
 const err2 = {instancePath,params:{}};
-if(vErrors === null){
-vErrors = [err2];
-}
-else {
-vErrors.push(err2);
-}
+vErrors = joined(vErrors, [err2]);
 errors++;
 }
 }
@@ -2410,12 +1680,7 @@ if(data && typeof data == "object" && !Array.isArray(data)){
 for(const key0 of Object.keys(data)){
 if(!(((((((((key0 === "gates") || (key0 === "followUps")) || (key0 === "recheckShare")) || (key0 === "points")) || (key0 === "default")) || (key0 === "select")) || (key0 === "triggers")) || (key0 === "batch")) || (pattern3.test(key0)))){
 const err0 = {instancePath,params:{additionalProperty: key0}};
-if(vErrors === null){
-vErrors = [err0];
-}
-else {
-vErrors.push(err0);
-}
+vErrors = joined(vErrors, [err0]);
 errors++;
 }
 }
@@ -2425,12 +1690,7 @@ if(data0 && typeof data0 == "object" && !Array.isArray(data0)){
 for(const key1 of Object.keys(data0)){
 if(!((((key1 === "routine") || (key1 === "elevated")) || (key1 === "critical")) || (pattern3.test(key1)))){
 const err1 = {instancePath:instancePath+"/gates",params:{additionalProperty: key1}};
-if(vErrors === null){
-vErrors = [err1];
-}
-else {
-vErrors.push(err1);
-}
+vErrors = joined(vErrors, [err1]);
 errors++;
 }
 }
@@ -2455,12 +1715,7 @@ errors = vErrors.length;
 }
 else {
 const err2 = {instancePath:instancePath+"/gates",params:{}};
-if(vErrors === null){
-vErrors = [err2];
-}
-else {
-vErrors.push(err2);
-}
+vErrors = joined(vErrors, [err2]);
 errors++;
 }
 }
@@ -2468,33 +1723,18 @@ if(data.followUps !== undefined && func0.call(data, "followUps")){
 let data4 = data.followUps;
 if(!(((typeof data4 == "number") && (!(data4 % 1) && !isNaN(data4))) && (isFinite(data4)))){
 const err3 = {instancePath:instancePath+"/followUps",params:{}};
-if(vErrors === null){
-vErrors = [err3];
-}
-else {
-vErrors.push(err3);
-}
+vErrors = joined(vErrors, [err3]);
 errors++;
 }
 if((typeof data4 == "number") && (isFinite(data4))){
 if(data4 > 10 || isNaN(data4)){
 const err4 = {instancePath:instancePath+"/followUps",params:{}};
-if(vErrors === null){
-vErrors = [err4];
-}
-else {
-vErrors.push(err4);
-}
+vErrors = joined(vErrors, [err4]);
 errors++;
 }
 if(data4 < 0 || isNaN(data4)){
 const err5 = {instancePath:instancePath+"/followUps",params:{}};
-if(vErrors === null){
-vErrors = [err5];
-}
-else {
-vErrors.push(err5);
-}
+vErrors = joined(vErrors, [err5]);
 errors++;
 }
 }
@@ -2504,33 +1744,18 @@ let data5 = data.recheckShare;
 if((typeof data5 == "number") && (isFinite(data5))){
 if(data5 > 1 || isNaN(data5)){
 const err6 = {instancePath:instancePath+"/recheckShare",params:{}};
-if(vErrors === null){
-vErrors = [err6];
-}
-else {
-vErrors.push(err6);
-}
+vErrors = joined(vErrors, [err6]);
 errors++;
 }
 if(data5 < 0 || isNaN(data5)){
 const err7 = {instancePath:instancePath+"/recheckShare",params:{}};
-if(vErrors === null){
-vErrors = [err7];
-}
-else {
-vErrors.push(err7);
-}
+vErrors = joined(vErrors, [err7]);
 errors++;
 }
 }
 else {
 const err8 = {instancePath:instancePath+"/recheckShare",params:{}};
-if(vErrors === null){
-vErrors = [err8];
-}
-else {
-vErrors.push(err8);
-}
+vErrors = joined(vErrors, [err8]);
 errors++;
 }
 }
@@ -2538,12 +1763,7 @@ if(data.default !== undefined && func0.call(data, "default")){
 let data6 = data.default;
 if(!((((data6 === "builtin/implement-review") || (data6 === "builtin/implement")) || (data6 === "builtin/refine")) || (data6 === "builtin/shape"))){
 const err9 = {instancePath:instancePath+"/default",params:{}};
-if(vErrors === null){
-vErrors = [err9];
-}
-else {
-vErrors.push(err9);
-}
+vErrors = joined(vErrors, [err9]);
 errors++;
 }
 }
@@ -2553,24 +1773,14 @@ if(data7 && typeof data7 == "object" && !Array.isArray(data7)){
 for(const key2 of Object.keys(data7)){
 if(!((((((key2 === "enabled") || (key2 === "flow")) || (key2 === "issues")) || (key2 === "softFiles")) || (key2 === "hardFiles")) || (pattern3.test(key2)))){
 const err10 = {instancePath:instancePath+"/batch",params:{additionalProperty: key2}};
-if(vErrors === null){
-vErrors = [err10];
-}
-else {
-vErrors.push(err10);
-}
+vErrors = joined(vErrors, [err10]);
 errors++;
 }
 }
 if(data7.enabled !== undefined && func0.call(data7, "enabled")){
 if(typeof data7.enabled !== "boolean"){
 const err11 = {instancePath:instancePath+"/batch/enabled",params:{}};
-if(vErrors === null){
-vErrors = [err11];
-}
-else {
-vErrors.push(err11);
-}
+vErrors = joined(vErrors, [err11]);
 errors++;
 }
 }
@@ -2578,33 +1788,18 @@ if(data7.issues !== undefined && func0.call(data7, "issues")){
 let data9 = data7.issues;
 if(!(((typeof data9 == "number") && (!(data9 % 1) && !isNaN(data9))) && (isFinite(data9)))){
 const err12 = {instancePath:instancePath+"/batch/issues",params:{}};
-if(vErrors === null){
-vErrors = [err12];
-}
-else {
-vErrors.push(err12);
-}
+vErrors = joined(vErrors, [err12]);
 errors++;
 }
 if((typeof data9 == "number") && (isFinite(data9))){
 if(data9 > 20 || isNaN(data9)){
 const err13 = {instancePath:instancePath+"/batch/issues",params:{}};
-if(vErrors === null){
-vErrors = [err13];
-}
-else {
-vErrors.push(err13);
-}
+vErrors = joined(vErrors, [err13]);
 errors++;
 }
 if(data9 < 2 || isNaN(data9)){
 const err14 = {instancePath:instancePath+"/batch/issues",params:{}};
-if(vErrors === null){
-vErrors = [err14];
-}
-else {
-vErrors.push(err14);
-}
+vErrors = joined(vErrors, [err14]);
 errors++;
 }
 }
@@ -2624,24 +1819,14 @@ errors = vErrors.length;
 }
 else {
 const err15 = {instancePath:instancePath+"/batch",params:{}};
-if(vErrors === null){
-vErrors = [err15];
-}
-else {
-vErrors.push(err15);
-}
+vErrors = joined(vErrors, [err15]);
 errors++;
 }
 }
 }
 else {
 const err16 = {instancePath,params:{}};
-if(vErrors === null){
-vErrors = [err16];
-}
-else {
-vErrors.push(err16);
-}
+vErrors = joined(vErrors, [err16]);
 errors++;
 }
 validate117.errors = vErrors;
@@ -2657,12 +1842,7 @@ if(data && typeof data == "object" && !Array.isArray(data)){
 for(const key0 of Object.keys(data)){
 if(!((key0 === "minutes") || (pattern3.test(key0)))){
 const err0 = {instancePath,params:{additionalProperty: key0}};
-if(vErrors === null){
-vErrors = [err0];
-}
-else {
-vErrors.push(err0);
-}
+vErrors = joined(vErrors, [err0]);
 errors++;
 }
 }
@@ -2670,33 +1850,18 @@ if(data.minutes !== undefined && func0.call(data, "minutes")){
 let data0 = data.minutes;
 if(!(((typeof data0 == "number") && (!(data0 % 1) && !isNaN(data0))) && (isFinite(data0)))){
 const err1 = {instancePath:instancePath+"/minutes",params:{}};
-if(vErrors === null){
-vErrors = [err1];
-}
-else {
-vErrors.push(err1);
-}
+vErrors = joined(vErrors, [err1]);
 errors++;
 }
 if((typeof data0 == "number") && (isFinite(data0))){
 if(data0 > 1440 || isNaN(data0)){
 const err2 = {instancePath:instancePath+"/minutes",params:{}};
-if(vErrors === null){
-vErrors = [err2];
-}
-else {
-vErrors.push(err2);
-}
+vErrors = joined(vErrors, [err2]);
 errors++;
 }
 if(data0 < 1 || isNaN(data0)){
 const err3 = {instancePath:instancePath+"/minutes",params:{}};
-if(vErrors === null){
-vErrors = [err3];
-}
-else {
-vErrors.push(err3);
-}
+vErrors = joined(vErrors, [err3]);
 errors++;
 }
 }
@@ -2704,12 +1869,7 @@ errors++;
 }
 else {
 const err4 = {instancePath,params:{}};
-if(vErrors === null){
-vErrors = [err4];
-}
-else {
-vErrors.push(err4);
-}
+vErrors = joined(vErrors, [err4]);
 errors++;
 }
 validate125.errors = vErrors;
@@ -2725,12 +1885,7 @@ let vErrors = null;
 let errors = 0;
 if(!(((((((data === "github") || (data === "linear")) || (data === "jira")) || (data === "gitlab")) || (data === "gitea")) || (data === "forgejo")) || (data === "azure"))){
 const err0 = {instancePath,params:{}};
-if(vErrors === null){
-vErrors = [err0];
-}
-else {
-vErrors.push(err0);
-}
+vErrors = joined(vErrors, [err0]);
 errors++;
 }
 validate127.errors = vErrors;
@@ -2745,12 +1900,7 @@ if(data && typeof data == "object" && !Array.isArray(data)){
 for(const key0 of Object.keys(data)){
 if(!((((key0 === "repository") || (key0 === "issues")) || (key0 === "issueMap")) || (pattern3.test(key0)))){
 const err0 = {instancePath,params:{additionalProperty: key0}};
-if(vErrors === null){
-vErrors = [err0];
-}
-else {
-vErrors.push(err0);
-}
+vErrors = joined(vErrors, [err0]);
 errors++;
 }
 }
@@ -2758,12 +1908,7 @@ if(data.repository !== undefined && func0.call(data, "repository")){
 let data0 = data.repository;
 if(!(((((data0 === "github") || (data0 === "gitlab")) || (data0 === "gitea")) || (data0 === "forgejo")) || (data0 === "azure"))){
 const err1 = {instancePath:instancePath+"/repository",params:{}};
-if(vErrors === null){
-vErrors = [err1];
-}
-else {
-vErrors.push(err1);
-}
+vErrors = joined(vErrors, [err1]);
 errors++;
 }
 }
@@ -2779,12 +1924,7 @@ if(data2 && typeof data2 == "object" && !Array.isArray(data2)){
 for(const key1 of Object.keys(data2)){
 if(!((pattern3.test(key1)) || (pattern32.test(key1)))){
 const err2 = {instancePath:instancePath+"/issueMap",params:{additionalProperty: key1}};
-if(vErrors === null){
-vErrors = [err2];
-}
-else {
-vErrors.push(err2);
-}
+vErrors = joined(vErrors, [err2]);
 errors++;
 }
 }
@@ -2794,33 +1934,18 @@ let data3 = data2[key3];
 if(data3 && typeof data3 == "object" && !Array.isArray(data3)){
 if((data3.issues === undefined) || (!(func0.call(data3, "issues")))){
 const err3 = {instancePath:instancePath+"/issueMap/" + key3.replace(/~/g, "~0").replace(/\//g, "~1"),params:{missingProperty: "issues"}};
-if(vErrors === null){
-vErrors = [err3];
-}
-else {
-vErrors.push(err3);
-}
+vErrors = joined(vErrors, [err3]);
 errors++;
 }
 if((data3.repo === undefined) || (!(func0.call(data3, "repo")))){
 const err4 = {instancePath:instancePath+"/issueMap/" + key3.replace(/~/g, "~0").replace(/\//g, "~1"),params:{missingProperty: "repo"}};
-if(vErrors === null){
-vErrors = [err4];
-}
-else {
-vErrors.push(err4);
-}
+vErrors = joined(vErrors, [err4]);
 errors++;
 }
 for(const key4 of Object.keys(data3)){
 if(!(((key4 === "issues") || (key4 === "repo")) || (pattern3.test(key4)))){
 const err5 = {instancePath:instancePath+"/issueMap/" + key3.replace(/~/g, "~0").replace(/\//g, "~1"),params:{additionalProperty: key4}};
-if(vErrors === null){
-vErrors = [err5];
-}
-else {
-vErrors.push(err5);
-}
+vErrors = joined(vErrors, [err5]);
 errors++;
 }
 }
@@ -2835,35 +1960,20 @@ let data5 = data3.repo;
 if(typeof data5 === "string"){
 if(!pattern36.test(data5)){
 const err6 = {instancePath:instancePath+"/issueMap/" + key3.replace(/~/g, "~0").replace(/\//g, "~1")+"/repo",params:{}};
-if(vErrors === null){
-vErrors = [err6];
-}
-else {
-vErrors.push(err6);
-}
+vErrors = joined(vErrors, [err6]);
 errors++;
 }
 }
 else {
 const err7 = {instancePath:instancePath+"/issueMap/" + key3.replace(/~/g, "~0").replace(/\//g, "~1")+"/repo",params:{}};
-if(vErrors === null){
-vErrors = [err7];
-}
-else {
-vErrors.push(err7);
-}
+vErrors = joined(vErrors, [err7]);
 errors++;
 }
 }
 }
 else {
 const err8 = {instancePath:instancePath+"/issueMap/" + key3.replace(/~/g, "~0").replace(/\//g, "~1"),params:{}};
-if(vErrors === null){
-vErrors = [err8];
-}
-else {
-vErrors.push(err8);
-}
+vErrors = joined(vErrors, [err8]);
 errors++;
 }
 }
@@ -2871,24 +1981,14 @@ errors++;
 }
 else {
 const err9 = {instancePath:instancePath+"/issueMap",params:{}};
-if(vErrors === null){
-vErrors = [err9];
-}
-else {
-vErrors.push(err9);
-}
+vErrors = joined(vErrors, [err9]);
 errors++;
 }
 }
 }
 else {
 const err10 = {instancePath,params:{}};
-if(vErrors === null){
-vErrors = [err10];
-}
-else {
-vErrors.push(err10);
-}
+vErrors = joined(vErrors, [err10]);
 errors++;
 }
 validate126.errors = vErrors;
@@ -2904,36 +2004,21 @@ if(data && typeof data == "object" && !Array.isArray(data)){
 for(const key0 of Object.keys(data)){
 if(!((key0 === "enabled") || (pattern3.test(key0)))){
 const err0 = {instancePath,params:{additionalProperty: key0}};
-if(vErrors === null){
-vErrors = [err0];
-}
-else {
-vErrors.push(err0);
-}
+vErrors = joined(vErrors, [err0]);
 errors++;
 }
 }
 if(data.enabled !== undefined && func0.call(data, "enabled")){
 if(typeof data.enabled !== "boolean"){
 const err1 = {instancePath:instancePath+"/enabled",params:{}};
-if(vErrors === null){
-vErrors = [err1];
-}
-else {
-vErrors.push(err1);
-}
+vErrors = joined(vErrors, [err1]);
 errors++;
 }
 }
 }
 else {
 const err2 = {instancePath,params:{}};
-if(vErrors === null){
-vErrors = [err2];
-}
-else {
-vErrors.push(err2);
-}
+vErrors = joined(vErrors, [err2]);
 errors++;
 }
 validate130.errors = vErrors;
@@ -2950,12 +2035,7 @@ let errors = 0;
 if(Array.isArray(data)){
 if(data.length < 1){
 const err0 = {instancePath,params:{}};
-if(vErrors === null){
-vErrors = [err0];
-}
-else {
-vErrors.push(err0);
-}
+vErrors = joined(vErrors, [err0]);
 errors++;
 }
 const len0 = data.length;
@@ -2964,23 +2044,13 @@ let data0 = data[0];
 if(typeof data0 === "string"){
 if(!pattern39.test(data0)){
 const err1 = {instancePath:instancePath+"/0",params:{}};
-if(vErrors === null){
-vErrors = [err1];
-}
-else {
-vErrors.push(err1);
-}
+vErrors = joined(vErrors, [err1]);
 errors++;
 }
 }
 else {
 const err2 = {instancePath:instancePath+"/0",params:{}};
-if(vErrors === null){
-vErrors = [err2];
-}
-else {
-vErrors.push(err2);
-}
+vErrors = joined(vErrors, [err2]);
 errors++;
 }
 }
@@ -2993,23 +2063,13 @@ const _errs3 = errors;
 if(typeof data1 === "string"){
 if(!pattern9.test(data1)){
 const err3 = {instancePath:instancePath+"/" + i0,params:{}};
-if(vErrors === null){
-vErrors = [err3];
-}
-else {
-vErrors.push(err3);
-}
+vErrors = joined(vErrors, [err3]);
 errors++;
 }
 }
 else {
 const err4 = {instancePath:instancePath+"/" + i0,params:{}};
-if(vErrors === null){
-vErrors = [err4];
-}
-else {
-vErrors.push(err4);
-}
+vErrors = joined(vErrors, [err4]);
 errors++;
 }
 }
@@ -3017,12 +2077,7 @@ errors++;
 }
 else {
 const err5 = {instancePath,params:{}};
-if(vErrors === null){
-vErrors = [err5];
-}
-else {
-vErrors.push(err5);
-}
+vErrors = joined(vErrors, [err5]);
 errors++;
 }
 validate132.errors = vErrors;
@@ -3037,12 +2092,7 @@ if(data && typeof data == "object" && !Array.isArray(data)){
 for(const key0 of Object.keys(data)){
 if(!(((((key0 === "ntfy") || (key0 === "heartbeat")) || (key0 === "command")) || (key0 === "providers")) || (pattern3.test(key0)))){
 const err0 = {instancePath,params:{additionalProperty: key0}};
-if(vErrors === null){
-vErrors = [err0];
-}
-else {
-vErrors.push(err0);
-}
+vErrors = joined(vErrors, [err0]);
 errors++;
 }
 }
@@ -3061,23 +2111,13 @@ let data2 = data1[i0];
 if(typeof data2 === "string"){
 if(!pattern41.test(data2)){
 const err1 = {instancePath:instancePath+"/providers/" + i0,params:{}};
-if(vErrors === null){
-vErrors = [err1];
-}
-else {
-vErrors.push(err1);
-}
+vErrors = joined(vErrors, [err1]);
 errors++;
 }
 }
 else {
 const err2 = {instancePath:instancePath+"/providers/" + i0,params:{}};
-if(vErrors === null){
-vErrors = [err2];
-}
-else {
-vErrors.push(err2);
-}
+vErrors = joined(vErrors, [err2]);
 errors++;
 }
 }
@@ -3091,12 +2131,7 @@ continue;
 }
 if(typeof indices0[item0] == "number"){
 const err3 = {instancePath:instancePath+"/providers",params:{}};
-if(vErrors === null){
-vErrors = [err3];
-}
-else {
-vErrors.push(err3);
-}
+vErrors = joined(vErrors, [err3]);
 errors++;
 break;
 }
@@ -3106,24 +2141,14 @@ indices0[item0] = i1;
 }
 else {
 const err4 = {instancePath:instancePath+"/providers",params:{}};
-if(vErrors === null){
-vErrors = [err4];
-}
-else {
-vErrors.push(err4);
-}
+vErrors = joined(vErrors, [err4]);
 errors++;
 }
 }
 }
 else {
 const err5 = {instancePath,params:{}};
-if(vErrors === null){
-vErrors = [err5];
-}
-else {
-vErrors.push(err5);
-}
+vErrors = joined(vErrors, [err5]);
 errors++;
 }
 validate131.errors = vErrors;
@@ -3138,23 +2163,13 @@ let errors = 0;
 if(typeof data === "string"){
 if(!pattern41.test(data)){
 const err0 = {instancePath,params:{}};
-if(vErrors === null){
-vErrors = [err0];
-}
-else {
-vErrors.push(err0);
-}
+vErrors = joined(vErrors, [err0]);
 errors++;
 }
 }
 else {
 const err1 = {instancePath,params:{}};
-if(vErrors === null){
-vErrors = [err1];
-}
-else {
-vErrors.push(err1);
-}
+vErrors = joined(vErrors, [err1]);
 errors++;
 }
 validate136.errors = vErrors;
@@ -3170,12 +2185,7 @@ let valid0 = false;
 const _errs1 = errors;
 if(!(data === "signed-in")){
 const err0 = {instancePath,params:{}};
-if(vErrors === null){
-vErrors = [err0];
-}
-else {
-vErrors.push(err0);
-}
+vErrors = joined(vErrors, [err0]);
 errors++;
 }
 var _valid0 = _errs1 === errors;
@@ -3191,12 +2201,7 @@ valid0 = valid0 || _valid0;
 }
 if(!valid0){
 const err1 = {instancePath,params:{}};
-if(vErrors === null){
-vErrors = [err1];
-}
-else {
-vErrors.push(err1);
-}
+vErrors = joined(vErrors, [err1]);
 errors++;
 }
 else {
@@ -3222,12 +2227,7 @@ if(data && typeof data == "object" && !Array.isArray(data)){
 for(const key0 of Object.keys(data)){
 if(!((((((key0 === "claude") || (key0 === "codex")) || (key0 === "antigravity")) || (key0 === "opencode")) || (key0 === "copilot")) || (pattern3.test(key0)))){
 const err0 = {instancePath,params:{additionalProperty: key0}};
-if(vErrors === null){
-vErrors = [err0];
-}
-else {
-vErrors.push(err0);
-}
+vErrors = joined(vErrors, [err0]);
 errors++;
 }
 }
@@ -3264,12 +2264,7 @@ errors = vErrors.length;
 }
 else {
 const err1 = {instancePath,params:{}};
-if(vErrors === null){
-vErrors = [err1];
-}
-else {
-vErrors.push(err1);
-}
+vErrors = joined(vErrors, [err1]);
 errors++;
 }
 validate134.errors = vErrors;
@@ -3284,33 +2279,18 @@ let errors = 0;
 if((typeof data == "number") && (isFinite(data))){
 if(data > 100 || isNaN(data)){
 const err0 = {instancePath,params:{}};
-if(vErrors === null){
-vErrors = [err0];
-}
-else {
-vErrors.push(err0);
-}
+vErrors = joined(vErrors, [err0]);
 errors++;
 }
 if(data < 1 || isNaN(data)){
 const err1 = {instancePath,params:{}};
-if(vErrors === null){
-vErrors = [err1];
-}
-else {
-vErrors.push(err1);
-}
+vErrors = joined(vErrors, [err1]);
 errors++;
 }
 }
 else {
 const err2 = {instancePath,params:{}};
-if(vErrors === null){
-vErrors = [err2];
-}
-else {
-vErrors.push(err2);
-}
+vErrors = joined(vErrors, [err2]);
 errors++;
 }
 validate145.errors = vErrors;
@@ -3325,12 +2305,7 @@ if(data && typeof data == "object" && !Array.isArray(data)){
 for(const key0 of Object.keys(data)){
 if(!(((key0 === "fiveHour") || (key0 === "weekly")) || (pattern3.test(key0)))){
 const err0 = {instancePath,params:{additionalProperty: key0}};
-if(vErrors === null){
-vErrors = [err0];
-}
-else {
-vErrors.push(err0);
-}
+vErrors = joined(vErrors, [err0]);
 errors++;
 }
 }
@@ -3349,12 +2324,7 @@ errors = vErrors.length;
 }
 else {
 const err1 = {instancePath,params:{}};
-if(vErrors === null){
-vErrors = [err1];
-}
-else {
-vErrors.push(err1);
-}
+vErrors = joined(vErrors, [err1]);
 errors++;
 }
 validate144.errors = vErrors;
@@ -3369,12 +2339,7 @@ if(data && typeof data == "object" && !Array.isArray(data)){
 for(const key0 of Object.keys(data)){
 if(!((key0 === "lines") || (pattern3.test(key0)))){
 const err0 = {instancePath,params:{additionalProperty: key0}};
-if(vErrors === null){
-vErrors = [err0];
-}
-else {
-vErrors.push(err0);
-}
+vErrors = joined(vErrors, [err0]);
 errors++;
 }
 }
@@ -3384,12 +2349,7 @@ if(data0 && typeof data0 == "object" && !Array.isArray(data0)){
 for(const key1 of Object.keys(data0)){
 if(!((((((key1 === "claude") || (key1 === "codex")) || (key1 === "antigravity")) || (key1 === "opencode")) || (key1 === "copilot")) || (pattern3.test(key1)))){
 const err1 = {instancePath:instancePath+"/lines",params:{additionalProperty: key1}};
-if(vErrors === null){
-vErrors = [err1];
-}
-else {
-vErrors.push(err1);
-}
+vErrors = joined(vErrors, [err1]);
 errors++;
 }
 }
@@ -3426,24 +2386,14 @@ errors = vErrors.length;
 }
 else {
 const err2 = {instancePath:instancePath+"/lines",params:{}};
-if(vErrors === null){
-vErrors = [err2];
-}
-else {
-vErrors.push(err2);
-}
+vErrors = joined(vErrors, [err2]);
 errors++;
 }
 }
 }
 else {
 const err3 = {instancePath,params:{}};
-if(vErrors === null){
-vErrors = [err3];
-}
-else {
-vErrors.push(err3);
-}
+vErrors = joined(vErrors, [err3]);
 errors++;
 }
 validate143.errors = vErrors;
@@ -3457,12 +2407,7 @@ let vErrors = null;
 let errors = 0;
 if(!((((data === "claude") || (data === "codex")) || (data === "antigravity")) || (data === "copilot"))){
 const err0 = {instancePath,params:{}};
-if(vErrors === null){
-vErrors = [err0];
-}
-else {
-vErrors.push(err0);
-}
+vErrors = joined(vErrors, [err0]);
 errors++;
 }
 validate153.errors = vErrors;
@@ -3476,12 +2421,7 @@ let vErrors = null;
 let errors = 0;
 if(!(((((data === "default") || (data === "acceptEdits")) || (data === "auto")) || (data === "dontAsk")) || (data === "bypassPermissions"))){
 const err0 = {instancePath,params:{}};
-if(vErrors === null){
-vErrors = [err0];
-}
-else {
-vErrors.push(err0);
-}
+vErrors = joined(vErrors, [err0]);
 errors++;
 }
 validate154.errors = vErrors;
@@ -3500,23 +2440,13 @@ const _errs1 = errors;
 if(data && typeof data == "object" && !Array.isArray(data)){
 if((data.file === undefined) || (!(func0.call(data, "file")))){
 const err0 = {instancePath,params:{missingProperty: "file"}};
-if(vErrors === null){
-vErrors = [err0];
-}
-else {
-vErrors.push(err0);
-}
+vErrors = joined(vErrors, [err0]);
 errors++;
 }
 for(const key0 of Object.keys(data)){
 if(!(key0 === "file")){
 const err1 = {instancePath,params:{additionalProperty: key0}};
-if(vErrors === null){
-vErrors = [err1];
-}
-else {
-vErrors.push(err1);
-}
+vErrors = joined(vErrors, [err1]);
 errors++;
 }
 }
@@ -3525,35 +2455,20 @@ let data0 = data.file;
 if(typeof data0 === "string"){
 if(!pattern39.test(data0)){
 const err2 = {instancePath:instancePath+"/file",params:{}};
-if(vErrors === null){
-vErrors = [err2];
-}
-else {
-vErrors.push(err2);
-}
+vErrors = joined(vErrors, [err2]);
 errors++;
 }
 }
 else {
 const err3 = {instancePath:instancePath+"/file",params:{}};
-if(vErrors === null){
-vErrors = [err3];
-}
-else {
-vErrors.push(err3);
-}
+vErrors = joined(vErrors, [err3]);
 errors++;
 }
 }
 }
 else {
 const err4 = {instancePath,params:{}};
-if(vErrors === null){
-vErrors = [err4];
-}
-else {
-vErrors.push(err4);
-}
+vErrors = joined(vErrors, [err4]);
 errors++;
 }
 var _valid0 = _errs1 === errors;
@@ -3563,23 +2478,13 @@ const _errs6 = errors;
 if(data && typeof data == "object" && !Array.isArray(data)){
 if((data.command === undefined) || (!(func0.call(data, "command")))){
 const err5 = {instancePath,params:{missingProperty: "command"}};
-if(vErrors === null){
-vErrors = [err5];
-}
-else {
-vErrors.push(err5);
-}
+vErrors = joined(vErrors, [err5]);
 errors++;
 }
 for(const key1 of Object.keys(data)){
 if(!(key1 === "command")){
 const err6 = {instancePath,params:{additionalProperty: key1}};
-if(vErrors === null){
-vErrors = [err6];
-}
-else {
-vErrors.push(err6);
-}
+vErrors = joined(vErrors, [err6]);
 errors++;
 }
 }
@@ -3592,12 +2497,7 @@ errors = vErrors.length;
 }
 else {
 const err7 = {instancePath,params:{}};
-if(vErrors === null){
-vErrors = [err7];
-}
-else {
-vErrors.push(err7);
-}
+vErrors = joined(vErrors, [err7]);
 errors++;
 }
 var _valid0 = _errs6 === errors;
@@ -3605,12 +2505,7 @@ valid0 = valid0 || _valid0;
 }
 if(!valid0){
 const err8 = {instancePath,params:{}};
-if(vErrors === null){
-vErrors = [err8];
-}
-else {
-vErrors.push(err8);
-}
+vErrors = joined(vErrors, [err8]);
 errors++;
 }
 else {
@@ -3636,12 +2531,7 @@ if(data && typeof data == "object" && !Array.isArray(data)){
 for(const key0 of Object.keys(data)){
 if(!((((((key0 === "tokens") || (key0 === "signingKey")) || (key0 === "claudeToken")) || (key0 === "codexToken")) || (key0 === "antigravityToken")) || (pattern3.test(key0)))){
 const err0 = {instancePath,params:{additionalProperty: key0}};
-if(vErrors === null){
-vErrors = [err0];
-}
-else {
-vErrors.push(err0);
-}
+vErrors = joined(vErrors, [err0]);
 errors++;
 }
 }
@@ -3651,12 +2541,7 @@ if(data0 && typeof data0 == "object" && !Array.isArray(data0)){
 for(const key1 of Object.keys(data0)){
 if(!((((((((key1 === "github") || (key1 === "gitlab")) || (key1 === "gitea")) || (key1 === "forgejo")) || (key1 === "azure")) || (key1 === "linear")) || (key1 === "jira")) || (pattern3.test(key1)))){
 const err1 = {instancePath:instancePath+"/tokens",params:{additionalProperty: key1}};
-if(vErrors === null){
-vErrors = [err1];
-}
-else {
-vErrors.push(err1);
-}
+vErrors = joined(vErrors, [err1]);
 errors++;
 }
 }
@@ -3676,23 +2561,13 @@ const _errs8 = errors;
 if(data1 && typeof data1 == "object" && !Array.isArray(data1)){
 if((data1.app === undefined) || (!(func0.call(data1, "app")))){
 const err2 = {instancePath:instancePath+"/tokens/github",params:{missingProperty: "app"}};
-if(vErrors === null){
-vErrors = [err2];
-}
-else {
-vErrors.push(err2);
-}
+vErrors = joined(vErrors, [err2]);
 errors++;
 }
 for(const key2 of Object.keys(data1)){
 if(!(key2 === "app")){
 const err3 = {instancePath:instancePath+"/tokens/github",params:{additionalProperty: key2}};
-if(vErrors === null){
-vErrors = [err3];
-}
-else {
-vErrors.push(err3);
-}
+vErrors = joined(vErrors, [err3]);
 errors++;
 }
 }
@@ -3701,33 +2576,18 @@ let data2 = data1.app;
 if(data2 && typeof data2 == "object" && !Array.isArray(data2)){
 if((data2.client === undefined) || (!(func0.call(data2, "client")))){
 const err4 = {instancePath:instancePath+"/tokens/github/app",params:{missingProperty: "client"}};
-if(vErrors === null){
-vErrors = [err4];
-}
-else {
-vErrors.push(err4);
-}
+vErrors = joined(vErrors, [err4]);
 errors++;
 }
 if((data2.key === undefined) || (!(func0.call(data2, "key")))){
 const err5 = {instancePath:instancePath+"/tokens/github/app",params:{missingProperty: "key"}};
-if(vErrors === null){
-vErrors = [err5];
-}
-else {
-vErrors.push(err5);
-}
+vErrors = joined(vErrors, [err5]);
 errors++;
 }
 for(const key3 of Object.keys(data2)){
 if(!((key3 === "client") || (key3 === "key"))){
 const err6 = {instancePath:instancePath+"/tokens/github/app",params:{additionalProperty: key3}};
-if(vErrors === null){
-vErrors = [err6];
-}
-else {
-vErrors.push(err6);
-}
+vErrors = joined(vErrors, [err6]);
 errors++;
 }
 }
@@ -3736,23 +2596,13 @@ let data3 = data2.client;
 if(typeof data3 === "string"){
 if(!pattern50.test(data3)){
 const err7 = {instancePath:instancePath+"/tokens/github/app/client",params:{}};
-if(vErrors === null){
-vErrors = [err7];
-}
-else {
-vErrors.push(err7);
-}
+vErrors = joined(vErrors, [err7]);
 errors++;
 }
 }
 else {
 const err8 = {instancePath:instancePath+"/tokens/github/app/client",params:{}};
-if(vErrors === null){
-vErrors = [err8];
-}
-else {
-vErrors.push(err8);
-}
+vErrors = joined(vErrors, [err8]);
 errors++;
 }
 }
@@ -3765,24 +2615,14 @@ errors = vErrors.length;
 }
 else {
 const err9 = {instancePath:instancePath+"/tokens/github/app",params:{}};
-if(vErrors === null){
-vErrors = [err9];
-}
-else {
-vErrors.push(err9);
-}
+vErrors = joined(vErrors, [err9]);
 errors++;
 }
 }
 }
 else {
 const err10 = {instancePath:instancePath+"/tokens/github",params:{}};
-if(vErrors === null){
-vErrors = [err10];
-}
-else {
-vErrors.push(err10);
-}
+vErrors = joined(vErrors, [err10]);
 errors++;
 }
 var _valid0 = _errs8 === errors;
@@ -3790,12 +2630,7 @@ valid2 = valid2 || _valid0;
 }
 if(!valid2){
 const err11 = {instancePath:instancePath+"/tokens/github",params:{}};
-if(vErrors === null){
-vErrors = [err11];
-}
-else {
-vErrors.push(err11);
-}
+vErrors = joined(vErrors, [err11]);
 errors++;
 }
 else {
@@ -3849,12 +2684,7 @@ errors = vErrors.length;
 }
 else {
 const err12 = {instancePath:instancePath+"/tokens",params:{}};
-if(vErrors === null){
-vErrors = [err12];
-}
-else {
-vErrors.push(err12);
-}
+vErrors = joined(vErrors, [err12]);
 errors++;
 }
 }
@@ -3885,12 +2715,7 @@ errors = vErrors.length;
 }
 else {
 const err13 = {instancePath,params:{}};
-if(vErrors === null){
-vErrors = [err13];
-}
-else {
-vErrors.push(err13);
-}
+vErrors = joined(vErrors, [err13]);
 errors++;
 }
 validate155.errors = vErrors;
@@ -3907,12 +2732,7 @@ let valid0 = false;
 const _errs1 = errors;
 if(!(((data === "plain") || (data === "terminal")) || (data === "orca"))){
 const err0 = {instancePath,params:{}};
-if(vErrors === null){
-vErrors = [err0];
-}
-else {
-vErrors.push(err0);
-}
+vErrors = joined(vErrors, [err0]);
 errors++;
 }
 var _valid0 = _errs1 === errors;
@@ -3928,12 +2748,7 @@ valid0 = valid0 || _valid0;
 }
 if(!valid0){
 const err1 = {instancePath,params:{}};
-if(vErrors === null){
-vErrors = [err1];
-}
-else {
-vErrors.push(err1);
-}
+vErrors = joined(vErrors, [err1]);
 errors++;
 }
 else {
@@ -3958,12 +2773,7 @@ let vErrors = null;
 let errors = 0;
 if(!((((data === "none") || (data === "srt")) || (data === "podman")) || (data === "docker"))){
 const err0 = {instancePath,params:{}};
-if(vErrors === null){
-vErrors = [err0];
-}
-else {
-vErrors.push(err0);
-}
+vErrors = joined(vErrors, [err0]);
 errors++;
 }
 validate172.errors = vErrors;
@@ -3979,12 +2789,7 @@ let errors = 0;
 if(Array.isArray(data)){
 if(data.length < 1){
 const err0 = {instancePath,params:{}};
-if(vErrors === null){
-vErrors = [err0];
-}
-else {
-vErrors.push(err0);
-}
+vErrors = joined(vErrors, [err0]);
 errors++;
 }
 const len0 = data.length;
@@ -3993,35 +2798,20 @@ let data0 = data[i0];
 if(typeof data0 === "string"){
 if(!pattern51.test(data0)){
 const err1 = {instancePath:instancePath+"/" + i0,params:{}};
-if(vErrors === null){
-vErrors = [err1];
-}
-else {
-vErrors.push(err1);
-}
+vErrors = joined(vErrors, [err1]);
 errors++;
 }
 }
 else {
 const err2 = {instancePath:instancePath+"/" + i0,params:{}};
-if(vErrors === null){
-vErrors = [err2];
-}
-else {
-vErrors.push(err2);
-}
+vErrors = joined(vErrors, [err2]);
 errors++;
 }
 }
 }
 else {
 const err3 = {instancePath,params:{}};
-if(vErrors === null){
-vErrors = [err3];
-}
-else {
-vErrors.push(err3);
-}
+vErrors = joined(vErrors, [err3]);
 errors++;
 }
 validate173.errors = vErrors;
@@ -4037,23 +2827,13 @@ let errors = 0;
 if(typeof data === "string"){
 if(!pattern52.test(data)){
 const err0 = {instancePath,params:{}};
-if(vErrors === null){
-vErrors = [err0];
-}
-else {
-vErrors.push(err0);
-}
+vErrors = joined(vErrors, [err0]);
 errors++;
 }
 }
 else {
 const err1 = {instancePath,params:{}};
-if(vErrors === null){
-vErrors = [err1];
-}
-else {
-vErrors.push(err1);
-}
+vErrors = joined(vErrors, [err1]);
 errors++;
 }
 validate174.errors = vErrors;
@@ -4068,12 +2848,7 @@ let errors = 0;
 if(Array.isArray(data)){
 if(data.length < 1){
 const err0 = {instancePath,params:{}};
-if(vErrors === null){
-vErrors = [err0];
-}
-else {
-vErrors.push(err0);
-}
+vErrors = joined(vErrors, [err0]);
 errors++;
 }
 const len0 = data.length;
@@ -4082,35 +2857,20 @@ let data0 = data[i0];
 if(typeof data0 === "string"){
 if(!pattern9.test(data0)){
 const err1 = {instancePath:instancePath+"/" + i0,params:{}};
-if(vErrors === null){
-vErrors = [err1];
-}
-else {
-vErrors.push(err1);
-}
+vErrors = joined(vErrors, [err1]);
 errors++;
 }
 }
 else {
 const err2 = {instancePath:instancePath+"/" + i0,params:{}};
-if(vErrors === null){
-vErrors = [err2];
-}
-else {
-vErrors.push(err2);
-}
+vErrors = joined(vErrors, [err2]);
 errors++;
 }
 }
 }
 else {
 const err3 = {instancePath,params:{}};
-if(vErrors === null){
-vErrors = [err3];
-}
-else {
-vErrors.push(err3);
-}
+vErrors = joined(vErrors, [err3]);
 errors++;
 }
 validate175.errors = vErrors;
@@ -4124,12 +2884,7 @@ let vErrors = null;
 let errors = 0;
 if(typeof data !== "boolean"){
 const err0 = {instancePath,params:{}};
-if(vErrors === null){
-vErrors = [err0];
-}
-else {
-vErrors.push(err0);
-}
+vErrors = joined(vErrors, [err0]);
 errors++;
 }
 validate176.errors = vErrors;
@@ -4143,12 +2898,7 @@ let vErrors = null;
 let errors = 0;
 if(!((data === "podman") || (data === "docker"))){
 const err0 = {instancePath,params:{}};
-if(vErrors === null){
-vErrors = [err0];
-}
-else {
-vErrors.push(err0);
-}
+vErrors = joined(vErrors, [err0]);
 errors++;
 }
 validate177.errors = vErrors;
@@ -4162,33 +2912,18 @@ let vErrors = null;
 let errors = 0;
 if(!(((typeof data == "number") && (!(data % 1) && !isNaN(data))) && (isFinite(data)))){
 const err0 = {instancePath,params:{}};
-if(vErrors === null){
-vErrors = [err0];
-}
-else {
-vErrors.push(err0);
-}
+vErrors = joined(vErrors, [err0]);
 errors++;
 }
 if((typeof data == "number") && (isFinite(data))){
 if(data > 168 || isNaN(data)){
 const err1 = {instancePath,params:{}};
-if(vErrors === null){
-vErrors = [err1];
-}
-else {
-vErrors.push(err1);
-}
+vErrors = joined(vErrors, [err1]);
 errors++;
 }
 if(data < 1 || isNaN(data)){
 const err2 = {instancePath,params:{}};
-if(vErrors === null){
-vErrors = [err2];
-}
-else {
-vErrors.push(err2);
-}
+vErrors = joined(vErrors, [err2]);
 errors++;
 }
 }
@@ -4204,48 +2939,28 @@ if(data && typeof data == "object" && !Array.isArray(data)){
 for(const key0 of Object.keys(data)){
 if(!((((((key0 === "tokens") || (key0 === "outputTokens")) || (key0 === "minutes")) || (key0 === "waits")) || (key0 === "progress")) || (pattern3.test(key0)))){
 const err0 = {instancePath,params:{additionalProperty: key0}};
-if(vErrors === null){
-vErrors = [err0];
-}
-else {
-vErrors.push(err0);
-}
+vErrors = joined(vErrors, [err0]);
 errors++;
 }
 }
 if(data.tokens !== undefined && func0.call(data, "tokens")){
 if(typeof data.tokens !== "boolean"){
 const err1 = {instancePath:instancePath+"/tokens",params:{}};
-if(vErrors === null){
-vErrors = [err1];
-}
-else {
-vErrors.push(err1);
-}
+vErrors = joined(vErrors, [err1]);
 errors++;
 }
 }
 if(data.outputTokens !== undefined && func0.call(data, "outputTokens")){
 if(typeof data.outputTokens !== "boolean"){
 const err2 = {instancePath:instancePath+"/outputTokens",params:{}};
-if(vErrors === null){
-vErrors = [err2];
-}
-else {
-vErrors.push(err2);
-}
+vErrors = joined(vErrors, [err2]);
 errors++;
 }
 }
 if(data.minutes !== undefined && func0.call(data, "minutes")){
 if(typeof data.minutes !== "boolean"){
 const err3 = {instancePath:instancePath+"/minutes",params:{}};
-if(vErrors === null){
-vErrors = [err3];
-}
-else {
-vErrors.push(err3);
-}
+vErrors = joined(vErrors, [err3]);
 errors++;
 }
 }
@@ -4256,12 +2971,7 @@ let valid1 = false;
 const _errs10 = errors;
 if(false !== data3){
 const err4 = {instancePath:instancePath+"/waits",params:{}};
-if(vErrors === null){
-vErrors = [err4];
-}
-else {
-vErrors.push(err4);
-}
+vErrors = joined(vErrors, [err4]);
 errors++;
 }
 var _valid0 = _errs10 === errors;
@@ -4277,12 +2987,7 @@ valid1 = valid1 || _valid0;
 }
 if(!valid1){
 const err5 = {instancePath:instancePath+"/waits",params:{}};
-if(vErrors === null){
-vErrors = [err5];
-}
-else {
-vErrors.push(err5);
-}
+vErrors = joined(vErrors, [err5]);
 errors++;
 }
 else {
@@ -4300,24 +3005,14 @@ vErrors = null;
 if(data.progress !== undefined && func0.call(data, "progress")){
 if(typeof data.progress !== "boolean"){
 const err6 = {instancePath:instancePath+"/progress",params:{}};
-if(vErrors === null){
-vErrors = [err6];
-}
-else {
-vErrors.push(err6);
-}
+vErrors = joined(vErrors, [err6]);
 errors++;
 }
 }
 }
 else {
 const err7 = {instancePath,params:{}};
-if(vErrors === null){
-vErrors = [err7];
-}
-else {
-vErrors.push(err7);
-}
+vErrors = joined(vErrors, [err7]);
 errors++;
 }
 validate178.errors = vErrors;
@@ -4331,33 +3026,18 @@ let vErrors = null;
 let errors = 0;
 if(!(((typeof data == "number") && (!(data % 1) && !isNaN(data))) && (isFinite(data)))){
 const err0 = {instancePath,params:{}};
-if(vErrors === null){
-vErrors = [err0];
-}
-else {
-vErrors.push(err0);
-}
+vErrors = joined(vErrors, [err0]);
 errors++;
 }
 if((typeof data == "number") && (isFinite(data))){
 if(data > 64 || isNaN(data)){
 const err1 = {instancePath,params:{}};
-if(vErrors === null){
-vErrors = [err1];
-}
-else {
-vErrors.push(err1);
-}
+vErrors = joined(vErrors, [err1]);
 errors++;
 }
 if(data < 1 || isNaN(data)){
 const err2 = {instancePath,params:{}};
-if(vErrors === null){
-vErrors = [err2];
-}
-else {
-vErrors.push(err2);
-}
+vErrors = joined(vErrors, [err2]);
 errors++;
 }
 }
@@ -4374,12 +3054,7 @@ let valid0 = false;
 const _errs1 = errors;
 if("auto" !== data){
 const err0 = {instancePath,params:{}};
-if(vErrors === null){
-vErrors = [err0];
-}
-else {
-vErrors.push(err0);
-}
+vErrors = joined(vErrors, [err0]);
 errors++;
 }
 var _valid0 = _errs1 === errors;
@@ -4395,12 +3070,7 @@ valid0 = valid0 || _valid0;
 }
 if(!valid0){
 const err1 = {instancePath,params:{}};
-if(vErrors === null){
-vErrors = [err1];
-}
-else {
-vErrors.push(err1);
-}
+vErrors = joined(vErrors, [err1]);
 errors++;
 }
 else {
@@ -4425,33 +3095,18 @@ let vErrors = null;
 let errors = 0;
 if(!(((typeof data == "number") && (!(data % 1) && !isNaN(data))) && (isFinite(data)))){
 const err0 = {instancePath,params:{}};
-if(vErrors === null){
-vErrors = [err0];
-}
-else {
-vErrors.push(err0);
-}
+vErrors = joined(vErrors, [err0]);
 errors++;
 }
 if((typeof data == "number") && (isFinite(data))){
 if(data > 1000 || isNaN(data)){
 const err1 = {instancePath,params:{}};
-if(vErrors === null){
-vErrors = [err1];
-}
-else {
-vErrors.push(err1);
-}
+vErrors = joined(vErrors, [err1]);
 errors++;
 }
 if(data < 1 || isNaN(data)){
 const err2 = {instancePath,params:{}};
-if(vErrors === null){
-vErrors = [err2];
-}
-else {
-vErrors.push(err2);
-}
+vErrors = joined(vErrors, [err2]);
 errors++;
 }
 }
@@ -4466,33 +3121,18 @@ let vErrors = null;
 let errors = 0;
 if(!(((typeof data == "number") && (!(data % 1) && !isNaN(data))) && (isFinite(data)))){
 const err0 = {instancePath,params:{}};
-if(vErrors === null){
-vErrors = [err0];
-}
-else {
-vErrors.push(err0);
-}
+vErrors = joined(vErrors, [err0]);
 errors++;
 }
 if((typeof data == "number") && (isFinite(data))){
 if(data > 1000 || isNaN(data)){
 const err1 = {instancePath,params:{}};
-if(vErrors === null){
-vErrors = [err1];
-}
-else {
-vErrors.push(err1);
-}
+vErrors = joined(vErrors, [err1]);
 errors++;
 }
 if(data < 1 || isNaN(data)){
 const err2 = {instancePath,params:{}};
-if(vErrors === null){
-vErrors = [err2];
-}
-else {
-vErrors.push(err2);
-}
+vErrors = joined(vErrors, [err2]);
 errors++;
 }
 }
@@ -4509,23 +3149,13 @@ let errors = 0;
 if(typeof data === "string"){
 if(!pattern55.test(data)){
 const err0 = {instancePath,params:{}};
-if(vErrors === null){
-vErrors = [err0];
-}
-else {
-vErrors.push(err0);
-}
+vErrors = joined(vErrors, [err0]);
 errors++;
 }
 }
 else {
 const err1 = {instancePath,params:{}};
-if(vErrors === null){
-vErrors = [err1];
-}
-else {
-vErrors.push(err1);
-}
+vErrors = joined(vErrors, [err1]);
 errors++;
 }
 validate187.errors = vErrors;
@@ -4541,12 +3171,7 @@ let valid0 = false;
 const _errs1 = errors;
 if(false !== data){
 const err0 = {instancePath,params:{}};
-if(vErrors === null){
-vErrors = [err0];
-}
-else {
-vErrors.push(err0);
-}
+vErrors = joined(vErrors, [err0]);
 errors++;
 }
 var _valid0 = _errs1 === errors;
@@ -4562,12 +3187,7 @@ valid0 = valid0 || _valid0;
 }
 if(!valid0){
 const err1 = {instancePath,params:{}};
-if(vErrors === null){
-vErrors = [err1];
-}
-else {
-vErrors.push(err1);
-}
+vErrors = joined(vErrors, [err1]);
 errors++;
 }
 else {
@@ -4592,33 +3212,18 @@ let vErrors = null;
 let errors = 0;
 if(!(((typeof data == "number") && (!(data % 1) && !isNaN(data))) && (isFinite(data)))){
 const err0 = {instancePath,params:{}};
-if(vErrors === null){
-vErrors = [err0];
-}
-else {
-vErrors.push(err0);
-}
+vErrors = joined(vErrors, [err0]);
 errors++;
 }
 if((typeof data == "number") && (isFinite(data))){
 if(data > 168 || isNaN(data)){
 const err1 = {instancePath,params:{}};
-if(vErrors === null){
-vErrors = [err1];
-}
-else {
-vErrors.push(err1);
-}
+vErrors = joined(vErrors, [err1]);
 errors++;
 }
 if(data < 1 || isNaN(data)){
 const err2 = {instancePath,params:{}};
-if(vErrors === null){
-vErrors = [err2];
-}
-else {
-vErrors.push(err2);
-}
+vErrors = joined(vErrors, [err2]);
 errors++;
 }
 }
@@ -4633,33 +3238,18 @@ let vErrors = null;
 let errors = 0;
 if(!(((typeof data == "number") && (!(data % 1) && !isNaN(data))) && (isFinite(data)))){
 const err0 = {instancePath,params:{}};
-if(vErrors === null){
-vErrors = [err0];
-}
-else {
-vErrors.push(err0);
-}
+vErrors = joined(vErrors, [err0]);
 errors++;
 }
 if((typeof data == "number") && (isFinite(data))){
 if(data > 168 || isNaN(data)){
 const err1 = {instancePath,params:{}};
-if(vErrors === null){
-vErrors = [err1];
-}
-else {
-vErrors.push(err1);
-}
+vErrors = joined(vErrors, [err1]);
 errors++;
 }
 if(data < 1 || isNaN(data)){
 const err2 = {instancePath,params:{}};
-if(vErrors === null){
-vErrors = [err2];
-}
-else {
-vErrors.push(err2);
-}
+vErrors = joined(vErrors, [err2]);
 errors++;
 }
 }
@@ -4677,12 +3267,7 @@ if(data && typeof data == "object" && !Array.isArray(data)){
 for(const key0 of Object.keys(data)){
 if(!(((((((key0 === "owners") || (key0 === "repos")) || (key0 === "paused")) || (key0 === "cleanupTime")) || (key0 === "logLevel")) || (key0 === "logDays")) || (pattern3.test(key0)))){
 const err0 = {instancePath,params:{additionalProperty: key0}};
-if(vErrors === null){
-vErrors = [err0];
-}
-else {
-vErrors.push(err0);
-}
+vErrors = joined(vErrors, [err0]);
 errors++;
 }
 }
@@ -4695,23 +3280,13 @@ let data1 = data0[i0];
 if(typeof data1 === "string"){
 if(!pattern36.test(data1)){
 const err1 = {instancePath:instancePath+"/paused/" + i0,params:{}};
-if(vErrors === null){
-vErrors = [err1];
-}
-else {
-vErrors.push(err1);
-}
+vErrors = joined(vErrors, [err1]);
 errors++;
 }
 }
 else {
 const err2 = {instancePath:instancePath+"/paused/" + i0,params:{}};
-if(vErrors === null){
-vErrors = [err2];
-}
-else {
-vErrors.push(err2);
-}
+vErrors = joined(vErrors, [err2]);
 errors++;
 }
 }
@@ -4725,12 +3300,7 @@ continue;
 }
 if(typeof indices0[item0] == "number"){
 const err3 = {instancePath:instancePath+"/paused",params:{}};
-if(vErrors === null){
-vErrors = [err3];
-}
-else {
-vErrors.push(err3);
-}
+vErrors = joined(vErrors, [err3]);
 errors++;
 break;
 }
@@ -4740,12 +3310,7 @@ indices0[item0] = i1;
 }
 else {
 const err4 = {instancePath:instancePath+"/paused",params:{}};
-if(vErrors === null){
-vErrors = [err4];
-}
-else {
-vErrors.push(err4);
-}
+vErrors = joined(vErrors, [err4]);
 errors++;
 }
 }
@@ -4754,23 +3319,13 @@ let data2 = data.cleanupTime;
 if(typeof data2 === "string"){
 if(!pattern58.test(data2)){
 const err5 = {instancePath:instancePath+"/cleanupTime",params:{}};
-if(vErrors === null){
-vErrors = [err5];
-}
-else {
-vErrors.push(err5);
-}
+vErrors = joined(vErrors, [err5]);
 errors++;
 }
 }
 else {
 const err6 = {instancePath:instancePath+"/cleanupTime",params:{}};
-if(vErrors === null){
-vErrors = [err6];
-}
-else {
-vErrors.push(err6);
-}
+vErrors = joined(vErrors, [err6]);
 errors++;
 }
 }
@@ -4778,12 +3333,7 @@ if(data.logLevel !== undefined && func0.call(data, "logLevel")){
 let data3 = data.logLevel;
 if(!(((((data3 === "off") || (data3 === "error")) || (data3 === "warn")) || (data3 === "info")) || (data3 === "debug"))){
 const err7 = {instancePath:instancePath+"/logLevel",params:{}};
-if(vErrors === null){
-vErrors = [err7];
-}
-else {
-vErrors.push(err7);
-}
+vErrors = joined(vErrors, [err7]);
 errors++;
 }
 }
@@ -4791,33 +3341,18 @@ if(data.logDays !== undefined && func0.call(data, "logDays")){
 let data4 = data.logDays;
 if(!(((typeof data4 == "number") && (!(data4 % 1) && !isNaN(data4))) && (isFinite(data4)))){
 const err8 = {instancePath:instancePath+"/logDays",params:{}};
-if(vErrors === null){
-vErrors = [err8];
-}
-else {
-vErrors.push(err8);
-}
+vErrors = joined(vErrors, [err8]);
 errors++;
 }
 if((typeof data4 == "number") && (isFinite(data4))){
 if(data4 > 365 || isNaN(data4)){
 const err9 = {instancePath:instancePath+"/logDays",params:{}};
-if(vErrors === null){
-vErrors = [err9];
-}
-else {
-vErrors.push(err9);
-}
+vErrors = joined(vErrors, [err9]);
 errors++;
 }
 if(data4 < 7 || isNaN(data4)){
 const err10 = {instancePath:instancePath+"/logDays",params:{}};
-if(vErrors === null){
-vErrors = [err10];
-}
-else {
-vErrors.push(err10);
-}
+vErrors = joined(vErrors, [err10]);
 errors++;
 }
 }
@@ -4825,12 +3360,7 @@ errors++;
 }
 else {
 const err11 = {instancePath,params:{}};
-if(vErrors === null){
-vErrors = [err11];
-}
-else {
-vErrors.push(err11);
-}
+vErrors = joined(vErrors, [err11]);
 errors++;
 }
 validate191.errors = vErrors;
@@ -4846,12 +3376,7 @@ if(data && typeof data == "object" && !Array.isArray(data)){
 for(const key0 of Object.keys(data)){
 if(!((((key0 === "stalePollMinutes") || (key0 === "failedTaskHours")) || (key0 === "usageNearPoints")) || (pattern3.test(key0)))){
 const err0 = {instancePath,params:{additionalProperty: key0}};
-if(vErrors === null){
-vErrors = [err0];
-}
-else {
-vErrors.push(err0);
-}
+vErrors = joined(vErrors, [err0]);
 errors++;
 }
 }
@@ -4876,12 +3401,7 @@ errors = vErrors.length;
 }
 else {
 const err1 = {instancePath,params:{}};
-if(vErrors === null){
-vErrors = [err1];
-}
-else {
-vErrors.push(err1);
-}
+vErrors = joined(vErrors, [err1]);
 errors++;
 }
 validate192.errors = vErrors;
@@ -4895,12 +3415,7 @@ let vErrors = null;
 let errors = 0;
 if(!(((data === "high") || (data === "normal")) || (data === "low"))){
 const err0 = {instancePath,params:{}};
-if(vErrors === null){
-vErrors = [err0];
-}
-else {
-vErrors.push(err0);
-}
+vErrors = joined(vErrors, [err0]);
 errors++;
 }
 validate196.errors = vErrors;
@@ -4916,12 +3431,7 @@ if(data && typeof data == "object" && !Array.isArray(data)){
 for(const key0 of Object.keys(data)){
 if(!(((key0 === "maxWorkers") || (key0 === "maxOpenPullRequests")) || (pattern3.test(key0)))){
 const err0 = {instancePath,params:{additionalProperty: key0}};
-if(vErrors === null){
-vErrors = [err0];
-}
-else {
-vErrors.push(err0);
-}
+vErrors = joined(vErrors, [err0]);
 errors++;
 }
 }
@@ -4940,12 +3450,7 @@ errors = vErrors.length;
 }
 else {
 const err1 = {instancePath,params:{}};
-if(vErrors === null){
-vErrors = [err1];
-}
-else {
-vErrors.push(err1);
-}
+vErrors = joined(vErrors, [err1]);
 errors++;
 }
 validate197.errors = vErrors;
@@ -4962,12 +3467,7 @@ let valid0 = false;
 const _errs1 = errors;
 if(!(((data === "plain") || (data === "terminal")) || (data === "orca"))){
 const err0 = {instancePath,params:{}};
-if(vErrors === null){
-vErrors = [err0];
-}
-else {
-vErrors.push(err0);
-}
+vErrors = joined(vErrors, [err0]);
 errors++;
 }
 var _valid0 = _errs1 === errors;
@@ -4983,12 +3483,7 @@ valid0 = valid0 || _valid0;
 }
 if(!valid0){
 const err1 = {instancePath,params:{}};
-if(vErrors === null){
-vErrors = [err1];
-}
-else {
-vErrors.push(err1);
-}
+vErrors = joined(vErrors, [err1]);
 errors++;
 }
 else {
@@ -5014,12 +3509,7 @@ if(data && typeof data == "object" && !Array.isArray(data)){
 for(const key0 of Object.keys(data)){
 if(!(((((((((key0 === "priority") || (key0 === "needsHuman")) || (key0 === "actions")) || (key0 === "enabled")) || (key0 === "session")) || (key0 === "maxWorkers")) || (key0 === "maxOpenPullRequests")) || (key0 === "repos")) || (pattern3.test(key0)))){
 const err0 = {instancePath,params:{additionalProperty: key0}};
-if(vErrors === null){
-vErrors = [err0];
-}
-else {
-vErrors.push(err0);
-}
+vErrors = joined(vErrors, [err0]);
 errors++;
 }
 }
@@ -5027,24 +3517,14 @@ if(data.priority !== undefined && func0.call(data, "priority")){
 let data0 = data.priority;
 if(!(((data0 === "high") || (data0 === "normal")) || (data0 === "low"))){
 const err1 = {instancePath:instancePath+"/priority",params:{}};
-if(vErrors === null){
-vErrors = [err1];
-}
-else {
-vErrors.push(err1);
-}
+vErrors = joined(vErrors, [err1]);
 errors++;
 }
 }
 if(data.enabled !== undefined && func0.call(data, "enabled")){
 if(typeof data.enabled !== "boolean"){
 const err2 = {instancePath:instancePath+"/enabled",params:{}};
-if(vErrors === null){
-vErrors = [err2];
-}
-else {
-vErrors.push(err2);
-}
+vErrors = joined(vErrors, [err2]);
 errors++;
 }
 }
@@ -5069,12 +3549,7 @@ errors = vErrors.length;
 }
 else {
 const err3 = {instancePath,params:{}};
-if(vErrors === null){
-vErrors = [err3];
-}
-else {
-vErrors.push(err3);
-}
+vErrors = joined(vErrors, [err3]);
 errors++;
 }
 validate200.errors = vErrors;
@@ -5091,12 +3566,7 @@ if(data && typeof data == "object" && !Array.isArray(data)){
 for(const key0 of Object.keys(data)){
 if(!((func0.call(schema89.properties, key0)) || (pattern3.test(key0)))){
 const err0 = {instancePath,params:{additionalProperty: key0}};
-if(vErrors === null){
-vErrors = [err0];
-}
-else {
-vErrors.push(err0);
-}
+vErrors = joined(vErrors, [err0]);
 errors++;
 }
 }
@@ -5104,24 +3574,14 @@ if(data.priority !== undefined && func0.call(data, "priority")){
 let data0 = data.priority;
 if(!(((data0 === "high") || (data0 === "normal")) || (data0 === "low"))){
 const err1 = {instancePath:instancePath+"/priority",params:{}};
-if(vErrors === null){
-vErrors = [err1];
-}
-else {
-vErrors.push(err1);
-}
+vErrors = joined(vErrors, [err1]);
 errors++;
 }
 }
 if(data.enabled !== undefined && func0.call(data, "enabled")){
 if(typeof data.enabled !== "boolean"){
 const err2 = {instancePath:instancePath+"/enabled",params:{}};
-if(vErrors === null){
-vErrors = [err2];
-}
-else {
-vErrors.push(err2);
-}
+vErrors = joined(vErrors, [err2]);
 errors++;
 }
 }
@@ -5146,12 +3606,7 @@ errors = vErrors.length;
 }
 else {
 const err3 = {instancePath,params:{}};
-if(vErrors === null){
-vErrors = [err3];
-}
-else {
-vErrors.push(err3);
-}
+vErrors = joined(vErrors, [err3]);
 errors++;
 }
 validate206.errors = vErrors;
@@ -5169,23 +3624,13 @@ let errors = 0;
 if(typeof data === "string"){
 if(!pattern68.test(data)){
 const err0 = {instancePath,params:{}};
-if(vErrors === null){
-vErrors = [err0];
-}
-else {
-vErrors.push(err0);
-}
+vErrors = joined(vErrors, [err0]);
 errors++;
 }
 }
 else {
 const err1 = {instancePath,params:{}};
-if(vErrors === null){
-vErrors = [err1];
-}
-else {
-vErrors.push(err1);
-}
+vErrors = joined(vErrors, [err1]);
 errors++;
 }
 validate211.errors = vErrors;
@@ -5200,23 +3645,13 @@ let errors = 0;
 if(typeof data === "string"){
 if(!pattern69.test(data)){
 const err0 = {instancePath,params:{}};
-if(vErrors === null){
-vErrors = [err0];
-}
-else {
-vErrors.push(err0);
-}
+vErrors = joined(vErrors, [err0]);
 errors++;
 }
 }
 else {
 const err1 = {instancePath,params:{}};
-if(vErrors === null){
-vErrors = [err1];
-}
-else {
-vErrors.push(err1);
-}
+vErrors = joined(vErrors, [err1]);
 errors++;
 }
 validate213.errors = vErrors;
@@ -5230,12 +3665,7 @@ let errors = 0;
 if(Array.isArray(data)){
 if(data.length > 50){
 const err0 = {instancePath,params:{}};
-if(vErrors === null){
-vErrors = [err0];
-}
-else {
-vErrors.push(err0);
-}
+vErrors = joined(vErrors, [err0]);
 errors++;
 }
 const len0 = data.length;
@@ -5244,33 +3674,18 @@ let data0 = data[i0];
 if(data0 && typeof data0 == "object" && !Array.isArray(data0)){
 if((data0.when === undefined) || (!(func0.call(data0, "when")))){
 const err1 = {instancePath:instancePath+"/" + i0,params:{missingProperty: "when"}};
-if(vErrors === null){
-vErrors = [err1];
-}
-else {
-vErrors.push(err1);
-}
+vErrors = joined(vErrors, [err1]);
 errors++;
 }
 if((data0.template === undefined) || (!(func0.call(data0, "template")))){
 const err2 = {instancePath:instancePath+"/" + i0,params:{missingProperty: "template"}};
-if(vErrors === null){
-vErrors = [err2];
-}
-else {
-vErrors.push(err2);
-}
+vErrors = joined(vErrors, [err2]);
 errors++;
 }
 for(const key0 of Object.keys(data0)){
 if(!((((key0 === "when") || (key0 === "template")) || (key0 === "step")) || (pattern3.test(key0)))){
 const err3 = {instancePath:instancePath+"/" + i0,params:{additionalProperty: key0}};
-if(vErrors === null){
-vErrors = [err3];
-}
-else {
-vErrors.push(err3);
-}
+vErrors = joined(vErrors, [err3]);
 errors++;
 }
 }
@@ -5280,12 +3695,7 @@ if(data1 && typeof data1 == "object" && !Array.isArray(data1)){
 for(const key1 of Object.keys(data1)){
 if(!(((((key1 === "risk") || (key1 === "repo")) || (key1 === "paths")) || (key1 === "labels")) || (pattern3.test(key1)))){
 const err4 = {instancePath:instancePath+"/" + i0+"/when",params:{additionalProperty: key1}};
-if(vErrors === null){
-vErrors = [err4];
-}
-else {
-vErrors.push(err4);
-}
+vErrors = joined(vErrors, [err4]);
 errors++;
 }
 }
@@ -5294,22 +3704,12 @@ let data2 = data1.risk;
 if(Array.isArray(data2)){
 if(data2.length > 50){
 const err5 = {instancePath:instancePath+"/" + i0+"/when/risk",params:{}};
-if(vErrors === null){
-vErrors = [err5];
-}
-else {
-vErrors.push(err5);
-}
+vErrors = joined(vErrors, [err5]);
 errors++;
 }
 if(data2.length < 1){
 const err6 = {instancePath:instancePath+"/" + i0+"/when/risk",params:{}};
-if(vErrors === null){
-vErrors = [err6];
-}
-else {
-vErrors.push(err6);
-}
+vErrors = joined(vErrors, [err6]);
 errors++;
 }
 const len1 = data2.length;
@@ -5317,22 +3717,12 @@ for(let i1=0; i1<len1; i1++){
 let data3 = data2[i1];
 if(typeof data3 !== "string"){
 const err7 = {instancePath:instancePath+"/" + i0+"/when/risk/" + i1,params:{}};
-if(vErrors === null){
-vErrors = [err7];
-}
-else {
-vErrors.push(err7);
-}
+vErrors = joined(vErrors, [err7]);
 errors++;
 }
 if(!(((data3 === "routine") || (data3 === "elevated")) || (data3 === "critical"))){
 const err8 = {instancePath:instancePath+"/" + i0+"/when/risk/" + i1,params:{}};
-if(vErrors === null){
-vErrors = [err8];
-}
-else {
-vErrors.push(err8);
-}
+vErrors = joined(vErrors, [err8]);
 errors++;
 }
 }
@@ -5346,12 +3736,7 @@ continue;
 }
 if(typeof indices0[item0] == "number"){
 const err9 = {instancePath:instancePath+"/" + i0+"/when/risk",params:{}};
-if(vErrors === null){
-vErrors = [err9];
-}
-else {
-vErrors.push(err9);
-}
+vErrors = joined(vErrors, [err9]);
 errors++;
 break;
 }
@@ -5361,12 +3746,7 @@ indices0[item0] = i2;
 }
 else {
 const err10 = {instancePath:instancePath+"/" + i0+"/when/risk",params:{}};
-if(vErrors === null){
-vErrors = [err10];
-}
-else {
-vErrors.push(err10);
-}
+vErrors = joined(vErrors, [err10]);
 errors++;
 }
 }
@@ -5375,22 +3755,12 @@ let data4 = data1.repo;
 if(Array.isArray(data4)){
 if(data4.length > 50){
 const err11 = {instancePath:instancePath+"/" + i0+"/when/repo",params:{}};
-if(vErrors === null){
-vErrors = [err11];
-}
-else {
-vErrors.push(err11);
-}
+vErrors = joined(vErrors, [err11]);
 errors++;
 }
 if(data4.length < 1){
 const err12 = {instancePath:instancePath+"/" + i0+"/when/repo",params:{}};
-if(vErrors === null){
-vErrors = [err12];
-}
-else {
-vErrors.push(err12);
-}
+vErrors = joined(vErrors, [err12]);
 errors++;
 }
 const len2 = data4.length;
@@ -5399,23 +3769,13 @@ let data5 = data4[i3];
 if(typeof data5 === "string"){
 if(!pattern36.test(data5)){
 const err13 = {instancePath:instancePath+"/" + i0+"/when/repo/" + i3,params:{}};
-if(vErrors === null){
-vErrors = [err13];
-}
-else {
-vErrors.push(err13);
-}
+vErrors = joined(vErrors, [err13]);
 errors++;
 }
 }
 else {
 const err14 = {instancePath:instancePath+"/" + i0+"/when/repo/" + i3,params:{}};
-if(vErrors === null){
-vErrors = [err14];
-}
-else {
-vErrors.push(err14);
-}
+vErrors = joined(vErrors, [err14]);
 errors++;
 }
 }
@@ -5429,12 +3789,7 @@ continue;
 }
 if(typeof indices1[item1] == "number"){
 const err15 = {instancePath:instancePath+"/" + i0+"/when/repo",params:{}};
-if(vErrors === null){
-vErrors = [err15];
-}
-else {
-vErrors.push(err15);
-}
+vErrors = joined(vErrors, [err15]);
 errors++;
 break;
 }
@@ -5444,12 +3799,7 @@ indices1[item1] = i4;
 }
 else {
 const err16 = {instancePath:instancePath+"/" + i0+"/when/repo",params:{}};
-if(vErrors === null){
-vErrors = [err16];
-}
-else {
-vErrors.push(err16);
-}
+vErrors = joined(vErrors, [err16]);
 errors++;
 }
 }
@@ -5458,22 +3808,12 @@ let data6 = data1.paths;
 if(Array.isArray(data6)){
 if(data6.length > 50){
 const err17 = {instancePath:instancePath+"/" + i0+"/when/paths",params:{}};
-if(vErrors === null){
-vErrors = [err17];
-}
-else {
-vErrors.push(err17);
-}
+vErrors = joined(vErrors, [err17]);
 errors++;
 }
 if(data6.length < 1){
 const err18 = {instancePath:instancePath+"/" + i0+"/when/paths",params:{}};
-if(vErrors === null){
-vErrors = [err18];
-}
-else {
-vErrors.push(err18);
-}
+vErrors = joined(vErrors, [err18]);
 errors++;
 }
 const len3 = data6.length;
@@ -5482,23 +3822,13 @@ let data7 = data6[i5];
 if(typeof data7 === "string"){
 if(!pattern66.test(data7)){
 const err19 = {instancePath:instancePath+"/" + i0+"/when/paths/" + i5,params:{}};
-if(vErrors === null){
-vErrors = [err19];
-}
-else {
-vErrors.push(err19);
-}
+vErrors = joined(vErrors, [err19]);
 errors++;
 }
 }
 else {
 const err20 = {instancePath:instancePath+"/" + i0+"/when/paths/" + i5,params:{}};
-if(vErrors === null){
-vErrors = [err20];
-}
-else {
-vErrors.push(err20);
-}
+vErrors = joined(vErrors, [err20]);
 errors++;
 }
 }
@@ -5512,12 +3842,7 @@ continue;
 }
 if(typeof indices2[item2] == "number"){
 const err21 = {instancePath:instancePath+"/" + i0+"/when/paths",params:{}};
-if(vErrors === null){
-vErrors = [err21];
-}
-else {
-vErrors.push(err21);
-}
+vErrors = joined(vErrors, [err21]);
 errors++;
 break;
 }
@@ -5527,12 +3852,7 @@ indices2[item2] = i6;
 }
 else {
 const err22 = {instancePath:instancePath+"/" + i0+"/when/paths",params:{}};
-if(vErrors === null){
-vErrors = [err22];
-}
-else {
-vErrors.push(err22);
-}
+vErrors = joined(vErrors, [err22]);
 errors++;
 }
 }
@@ -5541,22 +3861,12 @@ let data8 = data1.labels;
 if(Array.isArray(data8)){
 if(data8.length > 50){
 const err23 = {instancePath:instancePath+"/" + i0+"/when/labels",params:{}};
-if(vErrors === null){
-vErrors = [err23];
-}
-else {
-vErrors.push(err23);
-}
+vErrors = joined(vErrors, [err23]);
 errors++;
 }
 if(data8.length < 1){
 const err24 = {instancePath:instancePath+"/" + i0+"/when/labels",params:{}};
-if(vErrors === null){
-vErrors = [err24];
-}
-else {
-vErrors.push(err24);
-}
+vErrors = joined(vErrors, [err24]);
 errors++;
 }
 const len4 = data8.length;
@@ -5565,23 +3875,13 @@ let data9 = data8[i7];
 if(typeof data9 === "string"){
 if(!pattern67.test(data9)){
 const err25 = {instancePath:instancePath+"/" + i0+"/when/labels/" + i7,params:{}};
-if(vErrors === null){
-vErrors = [err25];
-}
-else {
-vErrors.push(err25);
-}
+vErrors = joined(vErrors, [err25]);
 errors++;
 }
 }
 else {
 const err26 = {instancePath:instancePath+"/" + i0+"/when/labels/" + i7,params:{}};
-if(vErrors === null){
-vErrors = [err26];
-}
-else {
-vErrors.push(err26);
-}
+vErrors = joined(vErrors, [err26]);
 errors++;
 }
 }
@@ -5595,12 +3895,7 @@ continue;
 }
 if(typeof indices3[item3] == "number"){
 const err27 = {instancePath:instancePath+"/" + i0+"/when/labels",params:{}};
-if(vErrors === null){
-vErrors = [err27];
-}
-else {
-vErrors.push(err27);
-}
+vErrors = joined(vErrors, [err27]);
 errors++;
 break;
 }
@@ -5610,24 +3905,14 @@ indices3[item3] = i8;
 }
 else {
 const err28 = {instancePath:instancePath+"/" + i0+"/when/labels",params:{}};
-if(vErrors === null){
-vErrors = [err28];
-}
-else {
-vErrors.push(err28);
-}
+vErrors = joined(vErrors, [err28]);
 errors++;
 }
 }
 }
 else {
 const err29 = {instancePath:instancePath+"/" + i0+"/when",params:{}};
-if(vErrors === null){
-vErrors = [err29];
-}
-else {
-vErrors.push(err29);
-}
+vErrors = joined(vErrors, [err29]);
 errors++;
 }
 }
@@ -5646,24 +3931,14 @@ errors = vErrors.length;
 }
 else {
 const err30 = {instancePath:instancePath+"/" + i0,params:{}};
-if(vErrors === null){
-vErrors = [err30];
-}
-else {
-vErrors.push(err30);
-}
+vErrors = joined(vErrors, [err30]);
 errors++;
 }
 }
 }
 else {
 const err31 = {instancePath,params:{}};
-if(vErrors === null){
-vErrors = [err31];
-}
-else {
-vErrors.push(err31);
-}
+vErrors = joined(vErrors, [err31]);
 errors++;
 }
 validate210.errors = vErrors;
@@ -5681,33 +3956,18 @@ let vErrors = null;
 let errors = 0;
 if(!(((typeof data == "number") && (!(data % 1) && !isNaN(data))) && (isFinite(data)))){
 const err0 = {instancePath,params:{}};
-if(vErrors === null){
-vErrors = [err0];
-}
-else {
-vErrors.push(err0);
-}
+vErrors = joined(vErrors, [err0]);
 errors++;
 }
 if((typeof data == "number") && (isFinite(data))){
 if(data > 100 || isNaN(data)){
 const err1 = {instancePath,params:{}};
-if(vErrors === null){
-vErrors = [err1];
-}
-else {
-vErrors.push(err1);
-}
+vErrors = joined(vErrors, [err1]);
 errors++;
 }
 if(data < 1 || isNaN(data)){
 const err2 = {instancePath,params:{}};
-if(vErrors === null){
-vErrors = [err2];
-}
-else {
-vErrors.push(err2);
-}
+vErrors = joined(vErrors, [err2]);
 errors++;
 }
 }
@@ -5723,22 +3983,12 @@ let errors = 0;
 if(Array.isArray(data)){
 if(data.length > 50){
 const err0 = {instancePath,params:{}};
-if(vErrors === null){
-vErrors = [err0];
-}
-else {
-vErrors.push(err0);
-}
+vErrors = joined(vErrors, [err0]);
 errors++;
 }
 if(data.length < 1){
 const err1 = {instancePath,params:{}};
-if(vErrors === null){
-vErrors = [err1];
-}
-else {
-vErrors.push(err1);
-}
+vErrors = joined(vErrors, [err1]);
 errors++;
 }
 const len0 = data.length;
@@ -5747,23 +3997,13 @@ let data0 = data[i0];
 if(typeof data0 === "string"){
 if(!pattern73.test(data0)){
 const err2 = {instancePath:instancePath+"/" + i0,params:{}};
-if(vErrors === null){
-vErrors = [err2];
-}
-else {
-vErrors.push(err2);
-}
+vErrors = joined(vErrors, [err2]);
 errors++;
 }
 }
 else {
 const err3 = {instancePath:instancePath+"/" + i0,params:{}};
-if(vErrors === null){
-vErrors = [err3];
-}
-else {
-vErrors.push(err3);
-}
+vErrors = joined(vErrors, [err3]);
 errors++;
 }
 }
@@ -5777,12 +4017,7 @@ continue;
 }
 if(typeof indices0[item0] == "number"){
 const err4 = {instancePath,params:{}};
-if(vErrors === null){
-vErrors = [err4];
-}
-else {
-vErrors.push(err4);
-}
+vErrors = joined(vErrors, [err4]);
 errors++;
 break;
 }
@@ -5792,12 +4027,7 @@ indices0[item0] = i1;
 }
 else {
 const err5 = {instancePath,params:{}};
-if(vErrors === null){
-vErrors = [err5];
-}
-else {
-vErrors.push(err5);
-}
+vErrors = joined(vErrors, [err5]);
 errors++;
 }
 validate218.errors = vErrors;
@@ -5812,24 +4042,14 @@ if(data && typeof data == "object" && !Array.isArray(data)){
 for(const key0 of Object.keys(data)){
 if(!((func0.call(schema93.properties, key0)) || (pattern3.test(key0)))){
 const err0 = {instancePath,params:{additionalProperty: key0}};
-if(vErrors === null){
-vErrors = [err0];
-}
-else {
-vErrors.push(err0);
-}
+vErrors = joined(vErrors, [err0]);
 errors++;
 }
 }
 if(data.enabled !== undefined && func0.call(data, "enabled")){
 if(typeof data.enabled !== "boolean"){
 const err1 = {instancePath:instancePath+"/enabled",params:{}};
-if(vErrors === null){
-vErrors = [err1];
-}
-else {
-vErrors.push(err1);
-}
+vErrors = joined(vErrors, [err1]);
 errors++;
 }
 }
@@ -5837,12 +4057,7 @@ if(data.trigger !== undefined && func0.call(data, "trigger")){
 let data1 = data.trigger;
 if(!((((((((((((((((((((((((((data1 === "issue.opened") || (data1 === "issue.labeled")) || (data1 === "issue.unlabeled")) || (data1 === "issue.assigned")) || (data1 === "issue.commented")) || (data1 === "issue.closed")) || (data1 === "issue.reopened")) || (data1 === "issue.status-changed")) || (data1 === "issue.matched")) || (data1 === "pr.opened")) || (data1 === "pr.ready")) || (data1 === "pr.review-requested")) || (data1 === "pr.reviewed")) || (data1 === "pr.checks-failed")) || (data1 === "pr.checks-passed")) || (data1 === "pr.conflicted")) || (data1 === "pr.merged")) || (data1 === "pr.closed")) || (data1 === "release.published")) || (data1 === "workflow.completed")) || (data1 === "branch.pushed")) || (data1 === "branch.red")) || (data1 === "alert.opened")) || (data1 === "run.ended")) || (data1 === "merges")) || (data1 === "schedule"))){
 const err2 = {instancePath:instancePath+"/trigger",params:{}};
-if(vErrors === null){
-vErrors = [err2];
-}
-else {
-vErrors.push(err2);
-}
+vErrors = joined(vErrors, [err2]);
 errors++;
 }
 }
@@ -5851,23 +4066,13 @@ let data2 = data.at;
 if(typeof data2 === "string"){
 if(!pattern71.test(data2)){
 const err3 = {instancePath:instancePath+"/at",params:{}};
-if(vErrors === null){
-vErrors = [err3];
-}
-else {
-vErrors.push(err3);
-}
+vErrors = joined(vErrors, [err3]);
 errors++;
 }
 }
 else {
 const err4 = {instancePath:instancePath+"/at",params:{}};
-if(vErrors === null){
-vErrors = [err4];
-}
-else {
-vErrors.push(err4);
-}
+vErrors = joined(vErrors, [err4]);
 errors++;
 }
 }
@@ -5883,12 +4088,7 @@ if(data4 && typeof data4 == "object" && !Array.isArray(data4)){
 for(const key1 of Object.keys(data4)){
 if(!((func0.call(schema93.properties.filter.properties, key1)) || (pattern3.test(key1)))){
 const err5 = {instancePath:instancePath+"/filter",params:{additionalProperty: key1}};
-if(vErrors === null){
-vErrors = [err5];
-}
-else {
-vErrors.push(err5);
-}
+vErrors = joined(vErrors, [err5]);
 errors++;
 }
 }
@@ -5967,12 +4167,7 @@ errors = vErrors.length;
 }
 else {
 const err6 = {instancePath:instancePath+"/filter",params:{}};
-if(vErrors === null){
-vErrors = [err6];
-}
-else {
-vErrors.push(err6);
-}
+vErrors = joined(vErrors, [err6]);
 errors++;
 }
 }
@@ -5999,33 +4194,18 @@ let data20 = data.maxRunsPerWindow;
 if(data20 && typeof data20 == "object" && !Array.isArray(data20)){
 if((data20.runs === undefined) || (!(func0.call(data20, "runs")))){
 const err7 = {instancePath:instancePath+"/maxRunsPerWindow",params:{missingProperty: "runs"}};
-if(vErrors === null){
-vErrors = [err7];
-}
-else {
-vErrors.push(err7);
-}
+vErrors = joined(vErrors, [err7]);
 errors++;
 }
 if((data20.minutes === undefined) || (!(func0.call(data20, "minutes")))){
 const err8 = {instancePath:instancePath+"/maxRunsPerWindow",params:{missingProperty: "minutes"}};
-if(vErrors === null){
-vErrors = [err8];
-}
-else {
-vErrors.push(err8);
-}
+vErrors = joined(vErrors, [err8]);
 errors++;
 }
 for(const key2 of Object.keys(data20)){
 if(!(((key2 === "runs") || (key2 === "minutes")) || (pattern3.test(key2)))){
 const err9 = {instancePath:instancePath+"/maxRunsPerWindow",params:{additionalProperty: key2}};
-if(vErrors === null){
-vErrors = [err9];
-}
-else {
-vErrors.push(err9);
-}
+vErrors = joined(vErrors, [err9]);
 errors++;
 }
 }
@@ -6039,33 +4219,18 @@ if(data20.minutes !== undefined && func0.call(data20, "minutes")){
 let data22 = data20.minutes;
 if(!(((typeof data22 == "number") && (!(data22 % 1) && !isNaN(data22))) && (isFinite(data22)))){
 const err10 = {instancePath:instancePath+"/maxRunsPerWindow/minutes",params:{}};
-if(vErrors === null){
-vErrors = [err10];
-}
-else {
-vErrors.push(err10);
-}
+vErrors = joined(vErrors, [err10]);
 errors++;
 }
 if((typeof data22 == "number") && (isFinite(data22))){
 if(data22 > 10080 || isNaN(data22)){
 const err11 = {instancePath:instancePath+"/maxRunsPerWindow/minutes",params:{}};
-if(vErrors === null){
-vErrors = [err11];
-}
-else {
-vErrors.push(err11);
-}
+vErrors = joined(vErrors, [err11]);
 errors++;
 }
 if(data22 < 1 || isNaN(data22)){
 const err12 = {instancePath:instancePath+"/maxRunsPerWindow/minutes",params:{}};
-if(vErrors === null){
-vErrors = [err12];
-}
-else {
-vErrors.push(err12);
-}
+vErrors = joined(vErrors, [err12]);
 errors++;
 }
 }
@@ -6073,12 +4238,7 @@ errors++;
 }
 else {
 const err13 = {instancePath:instancePath+"/maxRunsPerWindow",params:{}};
-if(vErrors === null){
-vErrors = [err13];
-}
-else {
-vErrors.push(err13);
-}
+vErrors = joined(vErrors, [err13]);
 errors++;
 }
 }
@@ -6087,22 +4247,12 @@ let data23 = data.precheck;
 if(Array.isArray(data23)){
 if(data23.length > 50){
 const err14 = {instancePath:instancePath+"/precheck",params:{}};
-if(vErrors === null){
-vErrors = [err14];
-}
-else {
-vErrors.push(err14);
-}
+vErrors = joined(vErrors, [err14]);
 errors++;
 }
 if(data23.length < 1){
 const err15 = {instancePath:instancePath+"/precheck",params:{}};
-if(vErrors === null){
-vErrors = [err15];
-}
-else {
-vErrors.push(err15);
-}
+vErrors = joined(vErrors, [err15]);
 errors++;
 }
 const len0 = data23.length;
@@ -6111,23 +4261,13 @@ let data24 = data23[0];
 if(typeof data24 === "string"){
 if(!pattern75.test(data24)){
 const err16 = {instancePath:instancePath+"/precheck/0",params:{}};
-if(vErrors === null){
-vErrors = [err16];
-}
-else {
-vErrors.push(err16);
-}
+vErrors = joined(vErrors, [err16]);
 errors++;
 }
 }
 else {
 const err17 = {instancePath:instancePath+"/precheck/0",params:{}};
-if(vErrors === null){
-vErrors = [err17];
-}
-else {
-vErrors.push(err17);
-}
+vErrors = joined(vErrors, [err17]);
 errors++;
 }
 }
@@ -6140,23 +4280,13 @@ const _errs36 = errors;
 if(typeof data25 === "string"){
 if(!pattern76.test(data25)){
 const err18 = {instancePath:instancePath+"/precheck/" + i0,params:{}};
-if(vErrors === null){
-vErrors = [err18];
-}
-else {
-vErrors.push(err18);
-}
+vErrors = joined(vErrors, [err18]);
 errors++;
 }
 }
 else {
 const err19 = {instancePath:instancePath+"/precheck/" + i0,params:{}};
-if(vErrors === null){
-vErrors = [err19];
-}
-else {
-vErrors.push(err19);
-}
+vErrors = joined(vErrors, [err19]);
 errors++;
 }
 }
@@ -6164,24 +4294,14 @@ errors++;
 }
 else {
 const err20 = {instancePath:instancePath+"/precheck",params:{}};
-if(vErrors === null){
-vErrors = [err20];
-}
-else {
-vErrors.push(err20);
-}
+vErrors = joined(vErrors, [err20]);
 errors++;
 }
 }
 }
 else {
 const err21 = {instancePath,params:{}};
-if(vErrors === null){
-vErrors = [err21];
-}
-else {
-vErrors.push(err21);
-}
+vErrors = joined(vErrors, [err21]);
 errors++;
 }
 validate215.errors = vErrors;

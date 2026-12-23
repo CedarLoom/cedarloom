@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { resolveConfig } from '@cedarloom/config/config';
 import { type Risk, RISKS } from '@cedarloom/shared/ranks';
 import { loadRiskClasses } from '@cedarloom/shared/skills';
-import { CHILD_ARGS, runChild } from './judges.mts';
+import { CHILDREN, runChild } from './judges.mts';
 
 // missing: what a worker would have to guess, empty where the text is enough; priority: the number of its cl:p<number> label; value: why.
 export type Triage = { risk: Risk; enough: boolean; missing: string[]; reason: string; priority: number; value: string };
@@ -107,8 +107,8 @@ export function triage(tickets: Ticket[], call: (prompt: string, tickets: number
 export const callMs = (tickets: number) => 90_000 + 6_000 * (tickets - 1);
 // The triage on the triage role's candidates that make a call without tools; the second call takes the next candidate.
 function main([repo = '']: string[]) {
-  const candidates = resolveConfig({ project: null, repo }).models.triage.candidates.filter((c) => Object.hasOwn(CHILD_ARGS, c.agent));
-  if (!candidates.length) throw new Error(`models.triage names no candidate on an agent that makes a call without tools (${Object.keys(CHILD_ARGS).join(', ')})`);
+  const candidates = resolveConfig({ project: null, repo }).models.triage.candidates.filter((c) => Object.hasOwn(CHILDREN, c.agent));
+  if (!candidates.length) throw new Error(`models.triage names no candidate on an agent that makes a call without tools (${Object.keys(CHILDREN).join(', ')})`);
   let i = 0;
   console.log(JSON.stringify([...triage(JSON.parse(readFileSync(0, 'utf8')) as Ticket[], (prompt, tickets) => runChild(candidates[i++ % candidates.length]!, prompt, callMs(tickets)).text)]));
 }

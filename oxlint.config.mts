@@ -1,6 +1,5 @@
 // The lint of the packages, the plugin's sources, the CLI and the repository scripts (docs/development.md#checks). The layer rules come
 // from LAYERS, the one place that holds the order of the packages (docs/architecture.md).
-import { existsSync, readdirSync } from 'node:fs';
 import { defineConfig, type DummyRuleMap } from 'oxlint';
 
 // The packages from the bottom up: a package imports only from its own layer and the layers below it. The plugin's hooks and skills
@@ -28,15 +27,11 @@ const layerOverrides = LAYERS.map((layer, i) => {
   };
 });
 
-// A test folder of a package is linted once it has its own tsconfig.json, which types it.
-const packages = new URL('packages/', import.meta.url);
-const UNTYPED = readdirSync(packages).filter((name) => !existsSync(new URL(`${name}/test/tsconfig.json`, packages))).map((name) => `packages/${name}/test/**`);
-
 export default defineConfig({
   "plugins": ["typescript", "unicorn", "oxc", "import", "node"],
   "categories": { "correctness": "error", "suspicious": "error", "perf": "error" },
   "options": { "typeAware": true, "denyWarnings": true, "reportUnusedDisableDirectives": "error" },
-  "ignorePatterns": [...UNTYPED, "plugins/*/test/**", "**/*.js"],
+  "ignorePatterns": ["plugins/*/test/**", "**/*.js"],
   "rules": {
     // Off: many existing functions take more than ten paths; splitting them is a refactor.
     "complexity": ["off", { "max": 10 }],

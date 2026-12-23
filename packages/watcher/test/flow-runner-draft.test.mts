@@ -184,8 +184,8 @@ test('flow draft builtin/shape split: parts proposed by split reach ready-check,
     authenticated: true,
     headSha: state.gates['approve.1'].headSha,
   });
-  let created = [];
-  let blockers = [];
+  const created = [];
+  const blockers = [];
   await runStep(runId, 'file', (step) => {
     const approvedDraft = readDraft(tree);
     assert.equal(approvedDraft.parts.length, 2);

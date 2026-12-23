@@ -27,5 +27,5 @@ test('cli: lint passes the skills linter\'s findings and exit status through', (
   assert.deepEqual(JSON.parse(clean.stdout).findings, []);
   const missing = cli('lint', join(repo, 'missing'), '--json');
   assert.equal(missing.status, 2);
-  assert.equal(missing.stdout, '');
+  assert.equal(missing.stdout, '{"error":{"code":"failed","params":{}}}\n');
 });

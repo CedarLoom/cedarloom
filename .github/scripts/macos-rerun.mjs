@@ -10,7 +10,9 @@ export function lacksMac(jobs) {
 }
 
 /** Whether the run still decides an open pull request that is ready: its commit is the head, and no newer run or attempt started. */
-export function stillDecides({ id, attempt, sha }, pulls, newest) {
+export function stillDecides({ id, attempt, sha }, pulls, runs) {
+  // runs: the branch's, newest first. One that is skipped as a whole, as a change of title or text starts it, decides nothing.
+  const newest = runs.find((r) => r.conclusion !== 'skipped');
   return pulls.some((p) => !p.draft && p.head.sha === sha) && newest?.id === id && newest.run_attempt === attempt;
 }
 
@@ -24,9 +26,9 @@ if (isMain(import.meta.url)) {
   const { REPO, RUN_ID, ATTEMPT, HEAD_SHA, HEAD_BRANCH } = process.env;
   const { jobs } = JSON.parse(gh(`repos/${REPO}/actions/runs/${RUN_ID}/attempts/${ATTEMPT}/jobs?per_page=100`));
   const pulls = JSON.parse(gh('--method', 'GET', `repos/${REPO}/pulls`, '-f', 'state=open', '-f', `head=${REPO.split('/')[0]}:${HEAD_BRANCH}`));
-  const { workflow_runs: [newest] } = JSON.parse(gh('--method', 'GET', `repos/${REPO}/actions/workflows/ci.yml/runs`, '-f', 'event=pull_request', '-f', `branch=${HEAD_BRANCH}`, '-f', 'per_page=1'));
+  const { workflow_runs: runs } = JSON.parse(gh('--method', 'GET', `repos/${REPO}/actions/workflows/ci.yml/runs`, '-f', 'event=pull_request', '-f', `branch=${HEAD_BRANCH}`, '-f', 'per_page=100'));
   // An older run, run again, would cancel the newer one in ci.yml's concurrency group.
-  if (!lacksMac(jobs) || !stillDecides({ id: Number(RUN_ID), attempt: Number(ATTEMPT), sha: HEAD_SHA }, pulls, newest)) console.log('Nothing to run again.');
+  if (!lacksMac(jobs) || !stillDecides({ id: Number(RUN_ID), attempt: Number(ATTEMPT), sha: HEAD_SHA }, pulls, runs)) console.log('Nothing to run again.');
   else {
     gh('--method', 'POST', `repos/${REPO}/actions/runs/${RUN_ID}/rerun-failed-jobs`);
     console.log(`Run ${RUN_ID}: its macOS jobs run again after attempt ${ATTEMPT}.`);

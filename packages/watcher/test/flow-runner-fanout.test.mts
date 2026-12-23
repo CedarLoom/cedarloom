@@ -12,7 +12,7 @@ test('flow runner parallel: each branch runs at once, a read-only one in a side 
   // Two read-only script branches end in one advance.
   const scripts = startFlowRun(start('two'));
   let state = await advanceFlowRun(scripts);
-  assert.deepEqual(state.steps.map((s) => [s.step, s.branchPath, s.status]).sort(), [['one-check', ['both:one'], 'ok'], ['two-check', ['both:two'], 'ok']]);
+  assert.deepEqual(state.steps.map((s) => [s.step, s.branchPath, s.status]).sort((a, b) => String(a).localeCompare(String(b))), [['one-check', ['both:one'], 'ok'], ['two-check', ['both:two'], 'ok']]);
   assert.deepEqual([state.outcome, existsSync(`${flowWorktree(scripts)}.w`)], ['done', false]);
   // A side worktree's folder that holds files but no repository is refused, as git there would find another one, and the run fails.
   const taken = startFlowRun(start('two'));

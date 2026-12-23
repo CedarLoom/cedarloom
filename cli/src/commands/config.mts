@@ -50,7 +50,7 @@ export default command({
       const { rows } = await compare().catch((e: unknown) => { if (e instanceof NoLoader) return e; throw e; });
       console.log(JSON.stringify({ rows }, null, 2));
     }
-    else forward(loaderPath(), c.name === 'config show' ? [process.cwd(), '--models', ...(c.json ? ['--json'] : [])] : ['--schema']);
+    else await forward(loaderPath(), c.name === 'config show' ? [process.cwd(), '--models', ...(c.json ? ['--json'] : [])] : ['--schema']);
   },
   action: (c) => (c.name === 'config set' ? { command: c.name, target: `${c.scope} ${c.key.join('.')}` } : undefined),
 });
