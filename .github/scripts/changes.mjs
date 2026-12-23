@@ -83,6 +83,9 @@ function srtFiles() {
   return reach(SRT_TESTS);
 }
 
+/** The plugin tests that only a Mac runs in full: what plugin-tests-macos of ci.yml runs off the release pull request. */
+const MAC_TESTS = ['packages/providers/test/sandbox.test.mts', 'packages/watcher/test/watcher-merge.test.mts'];
+
 /** The path prefixes of each path-scoped job of ci.yml. */
 const JOBS = {
   // Scopes plugin-tests on a draft alone: every other run has them.
@@ -97,8 +100,8 @@ const JOBS = {
     'packages/contracts/src/sandbox.mts', 'packages/providers/test/devcontainer-engine.test.mts', 'packages/providers/test/container-engine.test.mts', 'packages/shared/test/git-repo.mts', 'packages/shared/src/git.mts', 'packages/shared/src/lock.mts',
     '.github/scripts/agent-files.mjs', ...INSTALL, ...SELF,
   ],
-  // The plugin tests on macOS: the job itself with its setup, and the tests that only a Mac runs in full.
-  macos: () => ['.github/workflows/ci.yml', SETUP, 'packages/providers/test/sandbox.test.mts', 'packages/watcher/test/watcher-merge.test.mts'],
+  // The plugin tests on macOS: the job itself with its setup, and MAC_TESTS.
+  macos: () => ['.github/workflows/ci.yml', SETUP, ...MAC_TESTS],
   // What the site in site/ renders: its own sources, the pages it publishes from the repository, the skill front matter of the
   // Skills page (skills-doc.mjs reads plugins/), the config schema of the Settings page, the agents' names and the app screenshots the app pages bundle.
   site: () => [

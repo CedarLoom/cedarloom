@@ -1,5 +1,5 @@
 // The watcher (docs/watcher/index.md): polls the open pull requests, security alerts and, where the default trigger implement is on, ready issues of the watched repositories
-// (every repository with a watch entry and every repository of watch.owners it can push to), starts follow-up, fix and build workers, flow runs and the
+// (every repository with a watch entry and every repository of watch.owners it can push to), starts follow-up workers, flow runs and the
 // weekly analysis through the configured session provider, merges on green CI where the config allows it, cleans up daily, and stops
 // everything on `stop`; `end` ends the watcher alone, and the next start picks up its running workers from jobs.json. A supervisor runs
 // it and starts it again after an end no stop asked for (supervisor.mts); the user's service manager runs the supervisor and starts it

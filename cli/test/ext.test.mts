@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
@@ -11,6 +11,7 @@ test('ext: its arguments, and the wrong ones refused', async () => {
     [['ext', 'add', 'https://example.com/ext.git'], { name: 'ext', args: ['add', 'https://example.com/ext.git'] }],
     [['ext', 'add', 'sample-ext'], { name: 'ext', args: ['add', 'sample-ext'] }],
     [['ext', 'add', 'https://example.com/ext.git', '--commit', 'a'.repeat(40)], { name: 'ext', args: ['add', 'https://example.com/ext.git', '--commit', 'a'.repeat(40)] }],
+    [['ext', 'add', 'https://example.com/ext.git', '--id', 'sample-ext', '--json'], { name: 'ext', args: ['add', 'https://example.com/ext.git', '--id', 'sample-ext', '--json'] }],
     [['ext', 'list'], { name: 'ext', args: ['list'] }],
     [['ext', 'list', '--json'], { name: 'ext', args: ['list', '--json'] }],
     [['ext', 'list', '--catalog'], { name: 'ext', args: ['list', '--catalog'] }],
@@ -105,4 +106,30 @@ setTimeout(() => {}, 60000);
     }
     assert.equal(alive, false, `pid ${pid} outlived the stopped command`);
   }
+});
+
+test('cedarloom ext add --id: an extension whose manifest declares another id installs nothing, and the error document names both ids', (t) => {
+  const { home, env, cli } = setup('{}');
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  const repo = join(home, 'repo');
+  mkdirSync(repo);
+  writeFileSync(join(repo, 'run.mjs'), '');
+  writeFileSync(join(repo, 'cedarloom-extension.json'), JSON.stringify({ id: 'real-ext', version: '1.0.0', description: 'One command.', commands: [{ name: 'status', description: 'Status.', argv: ['run.mjs'], output: { type: 'object' } }] }));
+  const git = (...args: string[]) => execFileSync('git', ['-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=/dev/null', '-c', 'user.name=Test', '-c', 'user.email=test@example.com', ...args], { cwd: repo, env: { ...env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' }, encoding: 'utf8' });
+  git('init', '-q', '-b', 'main');
+  git('add', '-A');
+  git('commit', '-q', '-m', 'init');
+  const url = pathToFileURL(repo).href;
+
+  const wrong = cli('ext', 'add', url, '--id', 'other-ext', '--json');
+  assert.deepEqual([wrong.status, wrong.stdout], [1, '{"error":{"code":"extension.id-mismatch","params":{"expected":"other-ext","actual":"real-ext"}}}\n']);
+  assert.equal(cli('ext', 'list', '--json').stdout.trim(), '[]');
+  assert.deepEqual(readdirSync(join(home, 'state', 'cedarloom', 'extensions')).filter((name) => !name.startsWith('.')), []);
+
+  const invalid = cli('ext', 'add', 'not-a-url!', '--json');
+  assert.deepEqual([invalid.status, JSON.parse(invalid.stdout).error.code], [2, 'usage']);
+  const added = cli('ext', 'add', url, '--id', 'real-ext', '--json');
+  assert.deepEqual(JSON.parse(added.stdout), { id: 'real-ext', version: '1.0.0', commit: git('rev-parse', 'HEAD').trim(), source: url, approved: false });
+  const again = cli('ext', 'add', url, '--id', 'real-ext', '--json');
+  assert.deepEqual([again.status, again.stdout], [1, '{"error":{"code":"extension.installed","params":{"id":"real-ext"}}}\n']);
 });

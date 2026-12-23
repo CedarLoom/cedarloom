@@ -16,12 +16,12 @@ export type Tokens = { input: number; output: number; cacheWrite: number };
 // A judge answers a prompt on a candidate with its text and its call's tokens, null where they were not read.
 export type Judge = (c: Candidate, prompt: string) => { text: string; tokens: Tokens | null };
 
-// The agents a child run uses (the rubric judge, kaizen's improve step and a ticket's triage), each with its JSON print mode's arguments after the
-// program: no hook, MCP server, user config or kept session, and no tool on Claude Code; Codex keeps its shell in its read-only sandbox.
+// The agents a child run uses (the rubric judge, kaizen's improve step and a ticket's triage), each with what reads its answer and its JSON print
+// mode's arguments after the program: no hook, MCP server, user config or kept session, and no tool on Claude Code; Codex keeps its shell in its read-only sandbox.
 // shortcut: Antigravity, OpenCode and Copilot CLI child runs are not run; add their print mode once one is the only other vendor a user enables.
-export const CHILD_ARGS: Record<string, (c: Candidate) => string[]> = {
-  claude: (c) => ['-p', '--output-format', 'json', '--no-session-persistence', '--setting-sources', 'user', '--strict-mcp-config', '--settings', '{"disableAllHooks":true}', '--model', c.model, ...(c.effort ? ['--effort', c.effort] : []), '--tools', ''],
-  codex: (c) => ['exec', '--json', '--sandbox', 'read-only', '--skip-git-repo-check', '--ephemeral', '--ignore-user-config', '-m', c.model, ...(c.effort ? ['-c', `model_reasoning_effort="${c.effort}"`] : []), '-'],
+export const CHILDREN: Record<string, { answer: (out: string) => ReturnType<Judge>; args: (c: Candidate) => string[] }> = {
+  claude: { answer: claudeAnswer, args: (c) => ['-p', '--output-format', 'json', '--no-session-persistence', '--setting-sources', 'user', '--strict-mcp-config', '--settings', '{"disableAllHooks":true}', '--model', c.model, ...(c.effort ? ['--effort', c.effort] : []), '--tools', ''] },
+  codex: { answer: codexAnswer, args: (c) => ['exec', '--json', '--sandbox', 'read-only', '--skip-git-repo-check', '--ephemeral', '--ignore-user-config', '-m', c.model, ...(c.effort ? ['-c', `model_reasoning_effort="${c.effort}"`] : []), '-'] },
 };
 
 // Claude Code's -p --output-format json answer: its result text and the call's usage.
@@ -60,14 +60,15 @@ function codexAnswer(out: string): { text: string; tokens: Tokens | null } {
 
 // One child run on its agent's CLI, in an empty folder so no project instructions load, with the prompt on stdin, for at most ms.
 export const runChild = (c: Candidate, text: string, ms = 600_000): ReturnType<Judge> => {
-  if (!Object.hasOwn(CHILD_ARGS, c.agent)) throw new Error(`${c.agent}: unsupported child agent; supported are ${Object.keys(CHILD_ARGS).join(', ')}`);
+  const child = Object.hasOwn(CHILDREN, c.agent) ? CHILDREN[c.agent] : undefined;
+  if (!child) throw new Error(`${c.agent}: unsupported child agent; supported are ${Object.keys(CHILDREN).join(', ')}`);
   const { program: name } = agent(c.agent as Agent);
   const file = program(name);
   if (!file) throw new Error(`${c.agent}: its program ${name} is not on PATH`);
   const dir = mkdtempSync(join(tmpdir(), 'cedarloom-child-'));
   try {
-    const out = execFileSync(file, CHILD_ARGS[c.agent]!(c), { cwd: dir, input: text, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'], maxBuffer: 1 << 24, timeout: ms, killSignal: 'SIGKILL', windowsHide: true });
-    return c.agent === 'claude' ? claudeAnswer(out) : codexAnswer(out);
+    const out = execFileSync(file, child.args(c), { cwd: dir, input: text, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'], maxBuffer: 1 << 24, timeout: ms, killSignal: 'SIGKILL', windowsHide: true });
+    return child.answer(out);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -77,7 +78,7 @@ export const runChild = (c: Candidate, text: string, ms = 600_000): ReturnType<J
 // another vendor than the builder's, else its first there. shortcut: an agent stands for its vendor, so an Antigravity, OpenCode or
 // Copilot CLI model of the builder's vendor counts as another.
 export function judgeOf(role: { candidates: Candidate[] }, builder: string | null): Candidate | undefined {
-  const runnable = role.candidates.filter((c) => Object.hasOwn(CHILD_ARGS, c.agent) || batchOf(c.agent, c.model));
+  const runnable = role.candidates.filter((c) => Object.hasOwn(CHILDREN, c.agent) || batchOf(c.agent, c.model));
   return runnable.find((c) => c.agent !== builder) ?? runnable[0];
 }
 

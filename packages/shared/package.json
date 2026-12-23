@@ -11,6 +11,7 @@
     "./compile-cache": "./src/compile-cache.mts",
     "./dash-values": "./src/dash-values.mts",
     "./external-skills": "./src/external-skills.mts",
+    "./failure": "./src/failure.mts",
     "./fold": "./src/fold.mts",
     "./front-matter": "./src/front-matter.mts",
     "./git": "./src/git.mts",

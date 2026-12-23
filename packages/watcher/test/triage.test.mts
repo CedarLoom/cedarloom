@@ -3,7 +3,7 @@ import test from 'node:test';
 import { stagedSkills } from '../../shared/test/bundled.mts';
 import { triage, triageAnswer, triagePrompt } from '../src/triage.mts';
 
-process.env.CEDARLOOM_SKILLS_DIR = stagedSkills();
+process.env['CEDARLOOM_SKILLS_DIR'] = stagedSkills();
 
 const good = { risk: 'elevated', enough: true, missing: [], reason: 'Changes shared behavior.', priority: 2, value: 'Ordinary work.' };
 const entry = (ticket: number, over: object = {}) => ({ ticket, ...good, ...over });

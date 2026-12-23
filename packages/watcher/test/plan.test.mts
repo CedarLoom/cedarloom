@@ -15,7 +15,7 @@ function github(issues = {}) {
     const flag = (name) => args[args.indexOf(name) + 1];
     if (group === 'issue' && sub === 'list') {
       const label = args.includes('--label') ? flag('--label') : undefined;
-      return JSON.stringify(Object.entries(issues).reverse().filter(([, i]) => (!label || i.labels.includes(label)) && (flag('--state') === 'all' || i.state === 'OPEN')).map(([number, i]) => ({ ...i, number: Number(number), url: `https://github.com/acme/app/issues/${number}`, labels: i.labels.map((name) => ({ name })) })));
+      return JSON.stringify(Object.entries(issues).toReversed().filter(([, i]) => (!label || i.labels.includes(label)) && (flag('--state') === 'all' || i.state === 'OPEN')).map(([number, i]) => ({ ...i, number: Number(number), url: `https://github.com/acme/app/issues/${number}`, labels: i.labels.map((name) => ({ name })) })));
     }
     if (group === 'issue' && sub === 'view') { const i = issues[n]; return JSON.stringify({ createdAt: '2026-12-14T04:00:00Z', ...i, labels: i.labels.map((name) => ({ name })) }); }
     if (group === 'issue' && sub === 'create') {
@@ -35,7 +35,7 @@ function github(issues = {}) {
       const i = issues[sub.split('/').at(-1)];
       return JSON.stringify({ author: i.author ?? 'owner', association: i.association ?? 'OWNER', body: i.body, at: '2026-12-14T04:00:00Z', url: '', title: i.title, state: i.state, labels: i.labels.map((name) => ({ name })), repo: 'acme/app', pullRequest: false });
     }
-    if (group === 'api' && sub === 'graphql') return JSON.stringify({ data: { repository: { issueOrPullRequest: { userContentEdits: { pageInfo: { hasNextPage: false }, nodes: (issues[args[args.indexOf('-F') + 1].slice(2)].editors ?? []).map((login) => ({ editor: { login } })) }, timelineItems: { pageInfo: { hasNextPage: false }, nodes: [] } } } } });
+    if (group === 'api' && sub === 'graphql') return JSON.stringify({ data: { repository: { issueOrPullRequest: { userContentEdits: { pageInfo: { hasNextPage: false }, nodes: (issues[args[args.indexOf('-F') + 1].slice(2)].editors ?? []).map((login) => ({ editor: { __typename: login.endsWith('[bot]') ? 'Bot' : 'User', login: login.replace('[bot]', '') } })) }, timelineItems: { pageInfo: { hasNextPage: false }, nodes: [] } } } } });
     if (group === 'api' && /issues\/\d+\/comments$/.test(sub)) return issues[sub.split('/').at(-2)].comments.map((c) => JSON.stringify({ author: c.user.login, association: c.author_association, body: c.body, at: c.created_at ?? '', url: '' })).join('\n');
     if (group === 'api' && /issues\/\d+\/events$/.test(sub)) return (issues[sub.split('/').at(-2)].events ?? []).map(([actor, at = '2026-12-23T09:00:00Z']) => JSON.stringify({ event: 'labeled', label: 'cl:plan-accepted', actor, at })).join('\n');
     if (group === 'api' && /collaborators\/.+\/permission$/.test(sub)) return JSON.stringify({ permission: PERMISSIONS[sub.split('/').at(-2)] ?? 'read' });
@@ -112,6 +112,19 @@ test('plan accept: only with the label of a writer; files the ticked and the ans
   assert.deepEqual(items(issues[7].body).map((i) => i.issue), [101, undefined, 102, undefined, undefined]);
   assert.deepEqual([issues[7].state, issues[7].reason], ['CLOSED', 'completed']);
   assert.throws(accept, /no open plan/);
+});
+
+test('plan accept: a plan someone without write access edited files nothing and loses the label', () => {
+  const { gh, issues } = github({ 7: { state: 'OPEN', title: 'Plan: backlog 2026-12-14', body: planBody([{ ...stored(1), ticked: true }], LABELS), labels: ['cl:from-backlog', 'cl:plan-accepted'], comments: [], events: [['owner']], editors: ['owner', 'triager'] } });
+  assert.match(acceptPlan({ repo: 'acme/app', n: 7, gh, ready: true }).refused, /edited by an account whose text does not count/);
+  assert.deepEqual([Object.keys(issues), issues[7].labels], [['7'], ['cl:from-backlog']]);
+});
+
+test('plan accept: a plan the App bot edited keeps its label while the bot login is unread, and files its items once it is', () => {
+  const { gh, issues } = github({ 7: { state: 'OPEN', title: 'Plan: backlog 2026-12-14', body: planBody([{ ...stored(1), ticked: true }], LABELS), labels: ['cl:from-backlog', 'cl:plan-accepted'], comments: [], events: [['owner']], editors: ['app[bot]'] } });
+  assert.throws(() => acceptPlan({ repo: 'acme/app', n: 7, gh, ready: true }), /login was not read/);
+  assert.deepEqual([issues[7].labels, issues[7].comments], [['cl:from-backlog', 'cl:plan-accepted'], []]);
+  assert.equal(acceptPlan({ repo: 'acme/app', n: 7, gh, ready: true, appBot: 'app[bot]' }).filed.length, 1);
 });
 
 test('plan accept: a body that passes the ready check gets the ready label; a rerun files no item twice', () => {
@@ -191,6 +204,11 @@ test('plan own acceptance: items a run added while it filed keep the plan open, 
   };
   assert.throws(() => acceptOwn({ repo: 'acme/app', n: 7, gh: crash }), /stopped/);
   assert.equal(items(crashing.issues[7].body)[0].issue, undefined);
+  // The App bot edited the issue: while its login is unread, no second one is filed.
+  crashing.issues[101].editors = ['app[bot]'];
+  assert.throws(() => acceptOwn({ repo: 'acme/app', n: 7, gh: crashing.gh }), /login was not read/);
+  assert.equal(Object.keys(crashing.issues).length, 2);
+  crashing.issues[101].editors = [];
   // An account that is no writer files an issue with the same title and marker line: the run does not take it for its own.
   crashing.issues[150] = { state: 'OPEN', title: 'Title 1', body: 'From item 1 of the plan acme/app#7, which CedarLoom accepted under actions.plans.', labels: [], comments: [], author: 'stranger', association: 'NONE' };
   assert.deepEqual(acceptOwn({ repo: 'acme/app', n: 7, gh: crash }).filed, [{ n: 1, issue: 101 }]);
@@ -242,7 +260,7 @@ test('plan poll: the owner\'s accepted plans run first, then the plans of the ki
   const poll = (gh, over = {}) => {
     const logs = [];
     const chosen = [];
-    pollPlans({ repo: 'acme/app', gh, ready: false, trustedAuthors: [], ownTrusted: [], own: true, inScope: (kind) => kind !== 'maintain', log: (line, level) => logs.push([level ?? 'info', line]), chose: (n, kind) => chosen.push([n, kind]), ...over });
+    pollPlans({ repo: 'acme/app', gh, ready: false, trustedAuthors: [], appBot: null, own: true, inScope: (kind) => kind !== 'maintain', log: (line, level) => logs.push([level ?? 'info', line]), chose: (n, kind) => chosen.push([n, kind]), ...over });
     return { logs, chosen };
   };
   const { gh, issues } = setup();

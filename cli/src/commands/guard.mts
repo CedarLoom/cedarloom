@@ -23,5 +23,5 @@ export default command({
     if ((s.positionals.length === 1) === s.has('path')) throw new Usage(TEST);
     return { name: 'guard test', args: ['test', ...s.forwarded([], true), ...(s.positionals.length ? ['--', ...s.positionals] : [])] };
   },
-  run(c) { forward(pluginScript('packages/guard/src/rules.mts'), c.args); },
+  run: (c) => forward(pluginScript('packages/guard/src/rules.mts'), c.args),
 });

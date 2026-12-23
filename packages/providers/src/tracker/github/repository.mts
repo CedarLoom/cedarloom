@@ -10,7 +10,8 @@ import { validLogin } from '@cedarloom/shared/precheck';
 import { AGENT_LINE } from '@cedarloom/shared/thread';
 import { githubRepositoryEvents } from './repository-events.mts';
 import { noRules } from '@cedarloom/contracts/tracker';
-import type { AlertKind, BranchRules, Check, DefaultBranch, ListedPullRequest, MergeQueueRule, OpenPullRequest, OwnedRepository, Page, PullRequest, PullRequestRef, QueueRemoval, RepositoryLinks, RepositoryProvider, Ruleset, Run, StoppedJob } from '@cedarloom/contracts/tracker';
+import { NO_BRANCH_YET } from '@cedarloom/contracts/tracker-rules';
+import type { AlertKind, BranchRules, Check, DefaultBranch, ListedPullRequest, MergeQueueRule, OpenPullRequest, OwnedRepository, Page, PullRequest, PullRequestRef, QueueRemoval, RepositoryLinks, RepositoryProvider, RepositorySettings, Ruleset, Run, StoppedJob } from '@cedarloom/contracts/tracker';
 type RunOptions = { tool?: string; program?: string; env?: () => NodeJS.ProcessEnv; cwd?: string; timeout?: number; maxBuffer?: number; stderr?: 'pipe' | 'inherit' | 'echo' };
 // gh as an executable file in an absolute folder of PATH, undefined where none is: Windows looks for a bare name in the working folder first.
 export const ghProgram = () => executable('gh');
@@ -103,6 +104,35 @@ const listed = (out: string) => out.split('\n').filter(Boolean);
 // The page size of a conditional read, GitHub's largest.
 const PAGE = 100;
 // The ETag and --jq output of each conditional read, by its path and filter.
+// The settings of repo. GitHub leaves out of its answers, or refuses with a 403, what the login may not read, and answers 404 for a switch that is
+// off, as it does to a login without Administration read (https://docs.github.com/en/rest/repos/repos), so a 404 counts for an admin alone.
+function githubSettings(gh: (...args: string[]) => string, repo: string): RepositorySettings {
+  type Shown = { admin: boolean; org: string | null; autoMerge: boolean | null; deletes: boolean | null; security: Record<string, { status?: string } | undefined> | null };
+  const shown = JSON.parse(gh('api', `repos/${repo}`, '--jq', '{admin: (.permissions.admin == true), org: (if .owner.type == "Organization" then .owner.login else null end), autoMerge: .allow_auto_merge, deletes: .delete_branch_on_merge, security: .security_and_analysis}')) as Shown;
+  // What jq gives on every page. In a list, as gh prints a null as nothing, like the empty answer of a switch that is on.
+  const read = (path: string, jq: string, missing: false | null): unknown[] | null => {
+    try { const out = gh('api', path, '--paginate', '--jq', `[${jq}]`).trim(); return out ? out.split('\n').flatMap((page) => JSON.parse(page) as unknown[]) : [true]; } catch (e) {
+      const why = String((e as { stderr?: string }).stderr ?? '');
+      if (/HTTP 404/.test(why)) return missing === null ? null : [missing];
+      if (/HTTP 403/.test(why) && !RATE_LIMIT.test(why)) return null;
+      throw e;
+    }
+  };
+  const off = shown.admin ? false : null, flag = (path: string, jq: string, missing: false | null = null) => { const value = read(path, jq, missing)?.[0]; return typeof value === 'boolean' ? value : null; };
+  // A plan without a feature leaves it out of the block.
+  const secured = (name: string, feature: string): RepositorySettings => (shown.security === null ? { [name]: null } : shown.security[feature] ? { [name]: shown.security[feature].status === 'enabled' } : {});
+  const environments = read(`repos/${repo}/environments?per_page=100`, '.environments[] | .deployment_branch_policy != null', null);
+  return {
+    immutableReleases: flag(`repos/${repo}/immutable-releases`, '.enabled', off),
+    autoMerge: shown.autoMerge, deleteMergedBranches: shown.deletes,
+    dependencyAlerts: flag(`repos/${repo}/vulnerability-alerts`, '.', off),
+    ...secured('dependencyUpdates', 'dependabot_security_updates'), ...secured('secretScanning', 'secret_scanning'), ...secured('pushProtection', 'secret_scanning_push_protection'),
+    pinnedActions: flag(`repos/${repo}/actions/permissions`, '.sha_pinning_required'),
+    ...(environments?.length === 0 ? {} : { limitedEnvironments: environments && environments.every(Boolean) }),
+    ...(shown.org === null ? {} : { keptIssues: flag(`orgs/${shown.org}`, 'if .members_can_delete_issues == null then null else (.members_can_delete_issues | not) end') }),
+  };
+}
+
 const answers = new Map<string, { etag: string; out: string }>();
 // Each line of a GET of path through --jq jq, as parsed gives it, by a conditional request: it sends the ETag of its last answer, and
 // a 304, which GitHub's rate limit does not count, reuses that answer. A full page is read again with --paginate and not kept: a 304
@@ -153,7 +183,8 @@ const MB = 1024 * 1024;
 // request. A ruleset the identity is exempt from adds no rule, as GitHub does not evaluate it for that identity. A ruleset it may
 // always bypass adds its rules, as a merge without a bypass (the watcher's) must meet them, and is named in bypassed. A ruleset
 // deleted while read, or one the identity may not read, adds its rules. Classic
-// protection needs Administration read: without it the read names the gap in unread and keeps the required checks the branch read shows.
+// protection needs Administration read: without it the read names the gap in unread and keeps the required checks the branch read shows. For a branch
+// GitHub does not have yet it shows none of a classic pattern that covers the name, which is the same gap.
 function githubBranchRules(read: <T>(path: string, jq: string) => T[], repo: string, branch: string): BranchRules {
   const at = `repos/${repo}/branches/${encodeURIComponent(branch)}`;
   const r = noRules();
@@ -177,6 +208,8 @@ function githubBranchRules(read: <T>(path: string, jq: string) => T[], repo: str
   const least = (a: number | null, b: number) => (a === null ? b : Math.min(a, b));
   for (const { type, ruleset_id, parameters: p = {} } of all) {
     if (ruleset_id !== undefined && exempt.has(ruleset_id)) continue;
+    // BranchRules holds no files a push rule lets through, so such a rule counts as one without a field.
+    if (Array.isArray(p['ignored_file_paths']) && p['ignored_file_paths'].length) { r.other.push(`${type} with ignored_file_paths`); continue; }
     const pattern = () => ({ operator: p['operator'] as BranchRules['commitPattern'][number]['operator'], pattern: String(p['pattern']), negate: p['negate'] === true });
     switch (type) {
       case 'required_signatures': r.signedCommits = true; break;
@@ -204,7 +237,11 @@ function githubBranchRules(read: <T>(path: string, jq: string) => T[], repo: str
     }
   }
   // The branch read shows classic protection's required checks to anyone who reads the repository; enforcement off requires none.
-  const [branchRead] = read<{ protected: boolean; checks: { enforcement_level?: string; contexts?: string[]; checks?: { context: string; app_id?: number | null }[] } }>(at, '{protected, checks: (.protection.required_status_checks // {})}');
+  let branchRead: { protected: boolean; checks: { enforcement_level?: string; contexts?: string[]; checks?: { context: string; app_id?: number | null }[] } } | undefined;
+  try { [branchRead] = read(at, '{protected, checks: (.protection.required_status_checks // {})}'); } catch (e) {
+    if (!/Branch not found/.test(status(e))) throw e;
+    r.unread.push(NO_BRANCH_YET);
+  }
   const { protected: guarded = false, checks = {} } = branchRead ?? {};
   if (checks.enforcement_level !== 'off') {
     r.requiredChecks.push(...checks.contexts ?? []);
@@ -381,6 +418,7 @@ export const github = (run: Run): RepositoryProvider => {
       }
     }),
     branchRules: (repo, branch) => githubBranchRules((path, jq) => conditional(run, path, jq), repo, branch),
+    repositorySettings: (repo) => githubSettings(gh, repo),
     // GitHub answers 404 for a repository without a release.
     latestRelease: (repo) => {
       try { return gh('api', `repos/${repo}/releases/latest`, '--jq', '.tag_name').trim() || null; } catch (error) {
@@ -417,7 +455,7 @@ export const github = (run: Run): RepositoryProvider => {
       const time = (at: string | null) => (at && !at.startsWith('0001-') ? at : null);
       return { ...rest, author: author && { login: author.login }, labels: labels.map((l) => ({ name: l.name })), closedAt: time(rest.closedAt), mergedAt: time(rest.mergedAt), autoMerge: Boolean(autoMergeRequest), mergeCommit: mergeCommit?.oid ?? null };
     },
-    pullRequestCommits: (repo, n) => listed(gh('pr', 'view', String(n), '-R', repo, '--json', 'commits', '--jq', '.commits[].oid')),
+    pullRequestCommits: (repo, n) => listed(gh('api', '--paginate', `repos/${repo}/pulls/${n}/commits?per_page=100`, '--jq', '.[].sha')),
     closingIssues: (repo, n) => JSON.parse(gh('pr', 'view', String(n), '-R', repo, '--json', 'closingIssuesReferences', '--jq', '[.closingIssuesReferences[] | {repo: (.repository.owner.login + "/" + .repository.name), number}]')) as { repo: string; number: number }[],
     pullRequestState: (repo, n) => {
       const [state = '', merged] = gh('api', `repos/${repo}/pulls/${n}`, '--jq', '.state + " " + (.merged | tostring)').trim().split(' ');

@@ -1,6 +1,6 @@
 // The extensions a project asks for that are missing or not approved.
 import { ID } from '@cedarloom/contracts/names';
-import { directoryItems, githubRepo, type IndexItem, type Rating, ratingOf } from './directory.mts';
+import { directoryItems, githubRepo, type IndexItem, type Rating, ratingOf } from '@cedarloom/extensions/directory';
 import { type Check } from './doctor.mts';
 import { scriptIn } from './plugin.mts';
 import { started } from './process.mts';

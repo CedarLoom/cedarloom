@@ -40,5 +40,5 @@ export default command({
                                    record backlog proposals locally in proposals.jsonl, skipping suppressed fingerprints and creating zero tracker issues` },
   helps: true,
   parse: backlogArgs,
-  run(c) { forward(pluginScript('packages/watcher/src/backlog.mts'), c.args); },
+  run: (c) => forward(pluginScript('packages/watcher/src/backlog.mts'), c.args),
 });

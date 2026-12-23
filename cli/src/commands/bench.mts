@@ -82,5 +82,5 @@ export default command({
                                    interval, tokens and minutes per solved task, the cheapest one not significantly worse than the
                                    best, or what would decide it, and the models.build and models.review changes it suggests; applies nothing` },
   parse: bench,
-  run(c) { forward(pluginScript('packages/bench/src/bench.mts'), c.name === 'bench run' ? ['run', ...c.args] : c.args); },
+  run: (c) => forward(pluginScript('packages/bench/src/bench.mts'), c.name === 'bench run' ? ['run', ...c.args] : c.args),
 });

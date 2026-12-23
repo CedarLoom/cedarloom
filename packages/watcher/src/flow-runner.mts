@@ -154,7 +154,7 @@ export async function advanceFlowRun(runId: string, hooks: FlowHooks = {}): Prom
         started(runId, step, place);
         // An agent step waits for its worker, which the next poll starts (queueFlowSteps) and whose end records the step's (flowStepEnded).
         if (isAgentStep(step)) return STEP_PENDING;
-        if (step.kind === 'script' && step.script === 'triage') return runTriage(runId, now, step.id);
+        if (step.kind === 'script' && step.script === 'triage') return runTriage(runId, now, step.id, hooks.appBot);
         if (step.kind === 'script' && step.script === 'write-ticket') return writeTicket(now, step.id);
         if (onPr && hooks.pullRequest) return hooks.pullRequest(now, step);
         if (onPr) {
@@ -240,7 +240,7 @@ function retireFlowJobs(poll: Poll) {
 // worktrees start beside each other, each under the worker cap. Its StartState is recorded first. A step
 // whose worker ended without its end recorded fails, or its run stops where `cedarloom cancel` ended the worker; so does a step whose
 // worker cannot start: its brief or candidates cannot be made, or its start fails other than by an agent's refusal (exit 3, which tries
-// the next candidate) or a take.
+// the next candidate), a continue whose old processes may still run (exit 4) or a take.
 export function queueFlowSteps(poll: Poll, repos: [string, string | undefined][], hooks: FlowHooks) {
   const pending: (AgentStep & { asked?: Job })[] = [];
   for (const state of openFlowRuns()) {
@@ -305,7 +305,7 @@ export function queueFlowSteps(poll: Poll, repos: [string, string | undefined][]
       // The asked worker's own slot is the one its continue takes, as the run's is its step's while no other step of it runs.
       if (asked) poll.running.delete(live(asked));
       if (own && !poll.jobs.some((j) => j.flow?.run === runId && !j.handled && j !== asked && poll.running.has(live(j)))) poll.running.delete(own);
-      // A routine step may run on a model server, as a build worker of a ready issue may (resolveRoomBeforeStart), unless it
+      // A routine step may run on a model server (resolveRoomBeforeStart), unless it
       // continues an asked worker, whose continue no model server takes.
       const role: Role = { build: { candidates }, risk, ...(asked ? { noModelServer: true as const } : {}), ...(risk === 'critical' ? { critical: true as const } : {}), ...(state.retry && retried(p) ? { retry: true as const } : {}), ...(override ? { override: true as const } : {}) };
       const admittedRoom = admitted(poll, role);
@@ -357,6 +357,11 @@ export function queueFlowSteps(poll: Poll, repos: [string, string | undefined][]
         if (pushed) dropHandOff(state, handOffBranch(runId));
         if (message(e) === 'skip: taken') return hold('skip: taken');
         if ((e as { status?: unknown }).status === 3) return hold(`not started, tried again on the next candidate: ${message(e)}`, null);
+        // Exit 4: a process the asked worker left may still run: it keeps its slot, and the next poll tries again.
+        if (asked && (e as { status?: unknown }).status === 4) {
+          poll.running.add(live(asked));
+          return hold(`not continued, tried again at the next poll: ${message(e)}`, null);
+        }
         // An asked worker whose continue failed ends with its step.
         if (asked) {
           asked.handled = true;

@@ -63,14 +63,21 @@ test('run journal: the cleanup removes ended runs and released takes after daysK
   releaseClaim('e.take', { holder: 'owner' }, { at: started });
   // An open flow run, which waits on its gate however long.
   appendEvent('flow-f', { event: 'run.started', repo: 'o/r', template: 't', risk: 'routine', taskKeys: ['o/r#7'] }, { at: started });
+  // An ended flow run whose pull request #8 is open, and one whose #9 is closed.
+  for (const [runId, pr] of [['flow-g', 8], ['flow-h', 9]]) {
+    appendEvent(runId, { event: 'run.started', repo: 'o/r', template: 't', risk: 'routine', taskKeys: ['o/r#7'] }, { at: started });
+    appendEvent(runId, { event: 'pr.pushed', pr, headSha: 'a'.repeat(40) }, { at: started });
+    appendEvent(runId, { event: 'run.ended', outcome: 'failed' }, { at: started });
+  }
+  const open = (repo, pr) => repo === 'o/r' && pr === 8;
   // a's end is written at the real time, so now counts from it.
   const day = 86_400_000, now = Date.now() + 8 * day;
   // d runs and holds its take; e's take was released and its job is gone; a ended; c is unreadable.
-  assert.deepEqual(expiredRuns([d], now, 7 * day).runs.sort(), ['a', 'e.take']);
-  assert.deepEqual(expiredRuns([d], now, 7 * day).unreadable.map((u) => u.runId), ['c']);
-  assert.deepEqual(expiredRuns([d], Date.parse('2026-12-17T00:00:00.000Z'), 7 * day).runs, []);
+  assert.deepEqual(expiredRuns([d], now, 7 * day, open).runs.sort(), ['a', 'e.take', 'flow-h']);
+  assert.deepEqual(expiredRuns([d], now, 7 * day, open).unreadable.map((u) => u.runId), ['c']);
+  assert.deepEqual(expiredRuns([d], Date.parse('2026-12-17T00:00:00.000Z'), 7 * day, open).runs, []);
   // Once jobs.json no longer holds d, its open run without an end goes too; its take, still claimed, stays.
-  assert.deepEqual(expiredRuns([], now, 7 * day).runs.sort(), ['a', 'd', 'e.take']);
+  assert.deepEqual(expiredRuns([], now, 7 * day, open).runs.sort(), ['a', 'd', 'e.take', 'flow-h']);
   const rows = tasks().length;
   assert.deepEqual(sweepRuns(['a', 'e.take']), { removed: ['a', 'e.take'], kept: [] });
   assert.deepEqual([existsSync(join(dir, 'runs', 'a')), existsSync(join(dir, 'runs', 'd')), existsSync(join(dir, 'runs', 'c')), tasks().length], [false, true, true, rows]);
@@ -255,30 +262,4 @@ test('run journal: gate log artifact: the gate log the workflow kept in the work
   runStarted(h, 'build', [h]);
   assert.ok(quiet(() => runEnded(h, ended('h'), false)));
   assert.deepEqual(readJournal('h').events.filter((e) => e.event === 'artifact.recorded').map((e) => e.kind), []);
-});
-
-test('run journal: merge risk artifact: the merge risk section of the pull request body is recorded at the job\'s end as kind merge-risk; a body without one records none', () => {
-  const bin = mkdtempSync(join(root, 'bin-'));
-  const bodyFile = join(bin, 'body.json');
-  writeFileSync(join(bin, 'gh'), `#!/bin/sh\ncase "$*" in\n  "pr view 9 -R o/r --json "*) printf '%s\\n' '{"number":9,"url":"https://github.com/o/r/pull/9","state":"OPEN","author":{"login":"me"},"body":'"$(cat '${bodyFile}')"',"headRefName":"feat/5-x","headRefOid":"${'a'.repeat(40)}","baseRefName":"main","isDraft":false,"isCrossRepository":false,"labels":[],"mergeStateStatus":"CLEAN","autoMergeRequest":null,"createdAt":"2026-12-16T00:00:00Z","closedAt":null,"mergedAt":null,"mergeCommit":null}' ;;\n  *) exit 1 ;;\nesac\n`, { mode: 0o755 });
-  const path = process.env.PATH;
-  process.env.PATH = `${bin}:${path}`;
-  const recorded = (id) => readJournal(id).events.filter((e) => e.event === 'artifact.recorded' && e.kind === 'merge-risk').map((e) => readFileSync(join(dir, 'runs', id, e.path), 'utf8'));
-  try {
-    writeFileSync(bodyFile, JSON.stringify('## Summary\n\nx\n\n## Merge risk\n\n- Alignment: low - the rows pass\n- Impact: low - one file\n'));
-    const m = job('m', { pr: 9 });
-    runStarted(m, 'build', [m]);
-    assert.ok(quiet(() => runEnded(m, ended('m', { pr: 9 }), false)));
-    assert.deepEqual(recorded('m'), ['Alignment: low - the rows pass\nImpact: low - one file\n']);
-    // A follow-up's pull request may be a person's: its body is not the worker's rating.
-    const f = job('f', { pr: 9, followUp: true });
-    runStarted(f, 'review', [f]);
-    assert.ok(quiet(() => runEnded(f, ended('f', { pr: 9, kind: 'follow-up' }), false)));
-    assert.deepEqual(recorded('f'), []);
-    writeFileSync(bodyFile, JSON.stringify('## Summary\n\nno risk lines\n'));
-    const n = job('n', { pr: 9 });
-    runStarted(n, 'build', [n]);
-    assert.ok(quiet(() => runEnded(n, ended('n', { pr: 9 }), false)));
-    assert.deepEqual(recorded('n'), []);
-  } finally { process.env.PATH = path; }
 });

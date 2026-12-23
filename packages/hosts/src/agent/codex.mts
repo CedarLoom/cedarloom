@@ -32,7 +32,7 @@ const uncommented = (line: string) => line.replace(/("[^"]*"|'[^']*')|#.*/g, (_,
 // The tables of a TOML file, each as its header text and its key = value lines.
 // shortcut: reads only one-line `key = value` pairs, enough for Codex's plugin and hook tables; a value it misses reads as unset, so a
 // trust written in another TOML form fails closed, and hooksOn refuses a CedarLoom hook's state in another form.
-function tomlTables(text: string): Map<string, Record<string, string>> {
+export function tomlTables(text: string): Map<string, Record<string, string>> {
   const tables = new Map<string, Record<string, string>>();
   let at: Record<string, string> = {};
   // The quotes that close a multi-line string an earlier line opened: its lines are no keys or headers.
@@ -109,7 +109,7 @@ function identifiers(a: string[], b: string[]): number {
   return 0;
 }
 // compare_plugin_versions in codex-rs: semver order where both names parse, a prerelease below its release, else byte order.
-function compareVersions(a: string, b: string): number {
+export function compareVersions(a: string, b: string): number {
   const [x, y] = [SEMVER.exec(a), SEMVER.exec(b)];
   if (!x || !y) return order(a, b);
   return identifiers(x.slice(1, 4), y.slice(1, 4))

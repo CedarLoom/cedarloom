@@ -32,7 +32,7 @@ test('cli: status and status --json print the stored counts while they are fresh
   assert.deepEqual(JSON.parse(json.stdout).counts, stored);
 });
 
-test('cli: status --json exits 1 after a warning with its document whole, the part not read null, and prints none on an error', () => {
+test('cli: status --json exits 1 after a warning with its document whole, the part not read null, and prints the error document on an error', () => {
   const { home, file, cli } = setup(JSON.stringify({ watch: { repos: { 'o/r': { path: '/tmp/o-r' } } } }));
   const bin = join(home, 'bin');
   mkdirSync(bin);
@@ -45,7 +45,7 @@ test('cli: status --json exits 1 after a warning with its document whole, the pa
   writeFileSync(file, '{');
   const broken = cli.env({ PATH: `${bin}:/usr/bin:/bin` })('status', '--json');
   assert.notEqual(broken.status, 0);
-  assert.equal(broken.stdout, '');
+  assert.deepEqual(JSON.parse(broken.stdout), { error: { code: 'failed', params: {} } });
 });
 
 test('cli: status names needsHuman never while the user config sets it, which config set writes there and refuses for a repository, and config set writes a watch entry\'s actions', () => {

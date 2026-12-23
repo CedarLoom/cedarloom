@@ -110,8 +110,12 @@ test('github repository events: each kind from recorded API answers, filtered by
       { id: 103, run_attempt: 1, name: 'docs', head_branch: 'main', conclusion: 'failure', updated_at: NEW, html_url: 'w103', run_number: 9 },
       { id: 104, run_attempt: 1, name: 'ci', head_branch: 'main', conclusion: 'timed_out', updated_at: NEW, html_url: 'w104', run_number: 10, head_repository: { full_name: 'x/r' }, repository: { full_name: 'o/r' } },
       { id: 105, run_attempt: 1, name: 'ci', head_branch: 'cedarloom/flow-1-a1b2c3d4', conclusion: 'timed_out', updated_at: NEW, html_url: 'w105', run_number: 11 },
+      { id: 107, run_attempt: 1, name: 'ci', event: 'push', head_branch: 'main', head_sha: 'tagged', conclusion: 'timed_out', updated_at: NEW, html_url: 'w107', run_number: 13 },
+      { id: 109, run_attempt: 1, name: 'ci', event: 'push', head_branch: 'main', head_sha: 'other', conclusion: 'timed_out', updated_at: NEW, html_url: 'w109', run_number: 15 },
+      { id: 108, run_attempt: 1, name: 'ci', event: 'release', head_branch: 'main', conclusion: 'timed_out', updated_at: NEW, html_url: 'w108', run_number: 14 },
       { id: 106, run_attempt: 1, name: 'ci', event: 'merge_group', head_branch: 'gh-readonly-queue/main/pr-7-abc', conclusion: 'timed_out', updated_at: NEW, html_url: 'w106', run_number: 12 },
     ] },
+    'repos/o/r/tags': [{ name: 'main', commit: { sha: 'tagged' } }],
     'repos/o/r/branches/release%2F1': { name: 'release/1', commit: { sha: 's1', commit: { committer: { date: NEW } } }, _links: { html: 'b1' } },
     'repos/o/r/branches/main': { name: 'main', commit: { sha: 's2', commit: { committer: { date: OLD } } }, _links: { html: 'b2' } },
   };
@@ -129,7 +133,7 @@ test('github repository events: each kind from recorded API answers, filtered by
   assert.deepEqual(read('pr.checks-passed'), ['pr:112:h112']);
   assert.deepEqual(read('pr.conflicted', { branches: ['dev'] }), ['pr:113:h113']);
   assert.deepEqual(read('release.published'), ['release:91']);
-  assert.deepEqual(read('workflow.completed', { workflows: ['ci'], conclusions: ['timed-out'] }), ['run:101:2']);
+  assert.deepEqual(read('workflow.completed', { workflows: ['ci'], conclusions: ['timed-out'], branches: ['main'] }), ['run:101:2', 'run:109:1']);
   assert.deepEqual(read('branch.pushed', { branches: ['release/1', 'main'] }), ['push:release/1:s1', 'push:main:s2']);
   assert.throws(() => reader('o/r', 'issue.opened', {}, SINCE), /not a repository event/);
 });
@@ -356,4 +360,12 @@ test('forge issue events: issue.matched takes each host\'s own query language, c
     assert.match(sent.find((r) => r.url.includes('/wiql?'))!.body.query, /AND \[System.State\] NOT IN \('Done'\) AND \(\[System.AssignedTo\] = @Me\) ORDER BY/);
     assert.throws(() => az('acme/web', 'issue.matched', { query: ['[System.Id] > 0 ORDER BY [System.Id]'] }, SINCE), /leave ORDER BY out/);
   });
+});
+
+test('github issue editors: a bot is named with its mark, and a deleted account or a history cut short is unknown', { skip: !jqFound }, () => {
+  const editors = (edits: unknown[], renames: unknown[], hasNextPage = false) => githubIssues((args: string[]) => (args[1] === 'graphql'
+    ? JSON.stringify({ data: { repository: { issueOrPullRequest: { userContentEdits: { pageInfo: { hasNextPage }, nodes: edits.map((editor) => ({ editor })) }, timelineItems: { pageInfo: { hasNextPage: false }, nodes: renames.map((actor) => ({ actor })) } } } } })
+    : fakeGh({ 'repos/o/r/issues/1': { ...issue(1, []), state: 'open', body: '', created_at: OLD, user: { login: 'ana' }, author_association: 'OWNER', repository_url: 'https://api.github.com/repos/o/r' } })(args))).read('o/r', 1, true).editors.map((e) => e.author);
+  assert.deepEqual(editors([{ __typename: 'Bot', login: 'ana' }, null], [{ __typename: 'Bot', login: 'app' }, { __typename: 'User', login: 'bo' }]), ['ana[bot]', null, 'app[bot]', 'bo']);
+  assert.deepEqual(editors([{ __typename: 'User', login: 'bo' }], [], true), [null]);
 });

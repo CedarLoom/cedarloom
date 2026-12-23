@@ -105,6 +105,8 @@ async function runs(output: string, cli: string, worker: Worker, box: SandboxPro
   const once = async (argv: string[]) => {
     const r = await spawned(argv);
     console.error(scrubbed(`${new Date().toISOString()} worker ended: ${r.error ? `not started: ${r.error.message}` : r.signal ? `signal ${r.signal}` : `exit code ${r.status}`}`, hidden));
+    // What the CLI left in its sandbox ends with it. Where it may not have, status reports no end until it did (endLeft).
+    try { box.end?.(job.dir); } catch (e) { console.error(scrubbed(`${new Date().toISOString()} ${(e as Error).message}`, hidden)); }
     return r;
   };
   // Under sandbox none, pass each extension agent plugin folder (and CedarLoom itself when running on an account)

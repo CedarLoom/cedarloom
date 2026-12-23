@@ -327,6 +327,7 @@ export const gitlab = (run: Run): RepositoryProvider => {
       const p = project(repo);
       return { admin: level(p) >= MAINTAINER, defaultBranch: p.default_branch ?? '' };
     },
+    repositorySettings: (repo) => ({ mergeNeedsPipeline: project(repo).only_allow_merge_if_pipeline_succeeds ?? null }),
     // An internal project counts as public: every signed-in user of the instance reads it.
     isPublic: (repo) => project(repo).visibility !== 'private',
     // Protected branches and tags, which no one bypasses; one that lets a role push is no pull_request rule. A protected tag's create
@@ -452,7 +453,7 @@ export const gitlab = (run: Run): RepositoryProvider => {
     testMerge: (repo, n) => ({ merge: unless([400], '', () => get<{ commit_id: string }>(`${mrAt(repo, n)}/merge_ref`).commit_id), head: mergeRequest(repo, n).sha ?? '' }),
     pullRequestFiles: (repo, n) => diffs(repo, n).flatMap((d) => (d.old_path === d.new_path ? [d.new_path] : [d.new_path, d.old_path])),
     // GitLab answers 404 for an unsigned commit.
-    commitVerifications: (repo, n) => all<Commit>(`${mrAt(repo, n)}/commits`).map((c) => String(unless([404], '', () => get<{ verification_status: string }>(`${commitAt(repo, c.id)}/signature`).verification_status).startsWith('verified'))),
+    commitVerifications: (repo, n) => all<Commit>(`${mrAt(repo, n)}/commits`).map((c) => String(unless([404], '', () => get<{ verification_status: string }>(`${commitAt(repo, c.id)}/signature`).verification_status).startsWith('verified'))).toReversed(),
     createPullRequest: (repo, head, base, title, body) => send<MergeRequest>('POST', `${at(repo)}/merge_requests`, { source_branch: head, target_branch: base, title, description: inert(body) }).web_url,
     editPullRequestBody: (repo, n, body) => { send('PUT', mrAt(repo, n), { description: inert(body) }); },
     stackPullRequest: () => { throw new Error('the GitLab provider builds no stacked merge requests'); },
