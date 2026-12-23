@@ -8,6 +8,7 @@ import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { program } from '@cedarloom/shared/git';
 import type { RepositoryProvider, Ruleset } from '@cedarloom/contracts/tracker';
+import { rulesCovering } from '@cedarloom/contracts/tracker-rules';
 import { resolveConfig } from '@cedarloom/config/config';
 import { hosted, hostProgram, runner } from '@cedarloom/providers/registry';
 import { REPO_NAME } from '@cedarloom/contracts/names';
@@ -16,45 +17,15 @@ import { help } from '@cedarloom/shared/help';
 // What GitHub says about the repository; stable: whether the branch exists; tag: the newest release's tag, none where nothing releases.
 export type Facts = { repo: string; admin: boolean; defaultBranch: string; rulesets: Ruleset[]; stable: boolean; tag?: string | undefined };
 
-// A ruleset ref pattern as a test: ~ALL, ~DEFAULT_BRANCH, else Ruby's File.fnmatch with FNM_PATHNAME on the full ref, as GitHub's
-// ruleset docs say: no wildcard or [set] matches /, **/ at the start of a folder is zero or more folders, any other ** is *.
-// [!set] and [^set] complement the set as in fnmatch. Git ref names hold no [, ?, * or \, so these are never literal in a ref.
-function matcher(pattern: string, defaultBranch: string): (ref: string) => boolean {
-  if (pattern === '~ALL') return () => true;
-  if (pattern === '~DEFAULT_BRANCH') return (ref) => ref === `refs/heads/${defaultBranch}`;
-  const source = pattern.replace(/\*\*\/|\*+|\?|\[[^\]]*\]|[^]/g, (t, at: number) => {
-    if (t === '**/') return at === 0 || pattern[at - 1] === '/' ? '(?:[^/]*/)*' : '[^/]*/';
-    if (t[0] === '*') return '[^/]*';
-    if (t === '?') return '[^/]';
-    if (t.length > 1) return `(?!/)[${t.slice(1, -1).replace(/^!/, '^').replace(/\\/g, '\\\\')}]`;
-    return t.replace(/[.+^${}()|[\]\\]/g, '\\$&');
-  });
-  let re: RegExp;
-  try {
-    re = new RegExp(`^${source}$`);
-  } catch {
-    return () => false; // a set such as [z-a], which fnmatch matches nothing with
-  }
-  return (ref) => re.test(ref);
-}
-
-// The rule types of the active rulesets of target that cover ref and that the gh login can neither always bypass nor is exempt
-// from; an exclude pattern wins over an include one.
-function ruleTypes({ rulesets, defaultBranch }: Facts, target: 'branch' | 'tag', ref: string): Set<string> {
-  const covers = (patterns: string[]) => patterns.some((p) => matcher(p, defaultBranch)(ref));
-  const active = rulesets.filter((r) => r.active && !r.bypassed && r.target === target && covers(r.include) && !covers(r.exclude));
-  return new Set(active.flatMap((r) => r.rules));
-}
-
 export function warnings(facts: Facts): string[] {
   const found: string[] = [];
   if (facts.admin) found.push(`Your gh login is an admin of ${facts.repo}: a session under it can change settings, rulesets and protected refs that the guard does not recognize. Give agents a login with write access.`);
   if (facts.tag !== undefined) {
-    const types = ruleTypes(facts, 'tag', `refs/tags/${facts.tag}`);
+    const types = rulesCovering(facts.rulesets, facts.defaultBranch, 'tag', `refs/tags/${facts.tag}`);
     if (!types.has('deletion') || !types.has('update')) found.push(`No active ruleset of ${facts.repo} blocks deleting and moving the release tag ${facts.tag}: add a tag ruleset with "Restrict deletions" and "Restrict updates".`);
   }
   if (facts.stable) {
-    const types = ruleTypes(facts, 'branch', 'refs/heads/stable');
+    const types = rulesCovering(facts.rulesets, facts.defaultBranch, 'branch', 'refs/heads/stable');
     if (!types.has('deletion') || !types.has('non_fast_forward')) found.push(`No active ruleset of ${facts.repo} blocks force pushes to and deletion of the branch stable: add a branch ruleset with "Restrict deletions" and "Block force pushes".`);
   }
   return found;

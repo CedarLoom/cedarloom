@@ -212,6 +212,8 @@ function main() {
   console.log(`generated, besides the built-in list: ${list(result.generated)}`);
   console.log(`trustedAuthors: ${list(result.trustedAuthors)}`);
   console.log(`reviewBots: ${list(result.reviewBots.logins)}; fix at ${RISKS.map((r) => `${r} ${result.reviewBots.fix[r] ? 'on' : 'off'}`).join(', ')}`);
+  const { off, add } = result.branchRules;
+  console.log(`branchRules, beside the host's: off ${list(off)}; added ${Object.keys(add).length ? shown(JSON.stringify(add)) : 'none'}`);
   const layerOf = (key: string) => result.sources[`flow.${key}`];
   console.log(`flow: followUps ${result.flow.followUps} (${layerOf('followUps')}), recheckShare ${result.flow.recheckShare} (${layerOf('recheckShare')})`);
   console.log(`flow.default: ${result.flow.default} (${layerOf('default')})`);

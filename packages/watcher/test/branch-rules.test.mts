@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { noRules } from '@cedarloom/contracts/tracker';
-import { keptBranchRules } from '../src/branch-rules.mts';
+import { keptBranchRules, refreshedBranchRules } from '../src/branch-rules.mts';
 
 const H = 3_600_000;
 const at = Date.parse('2026-12-21T10:00:00Z');
@@ -85,4 +85,17 @@ test('branch rules kept: an entry without rules is read again', (t) => {
   assert.deepEqual(keptBranchRules(provider(asked), 'worker-bot', 'o/r', 'main', at, file), { ...noRules(), signedCommits: false });
   assert.deepEqual(keptBranchRules(provider(asked), 'worker-bot', 'o/r', 'dev', at, file), { ...noRules(), signedCommits: true });
   assert.deepEqual(asked, ['o/r main', 'o/r dev']);
+});
+
+test('branch rules refreshed: the host is read again within the day, and what changed since the last read is named', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'branch-rules-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const file = join(dir, 'branch-rules.json');
+  const asked = [];
+  const host = provider(asked);
+  assert.deepEqual(refreshedBranchRules(host, 'worker-bot', 'o/r', 'main', at, file), { rules: noRules(), changed: null });
+  assert.deepEqual(refreshedBranchRules(host, 'worker-bot', 'o/r', 'main', at + H, file).changed, ['signedCommits']);
+  assert.deepEqual(refreshedBranchRules(host, 'worker-bot', 'o/r', 'main', at + 2 * H, file).changed, []);
+  assert.equal(keptBranchRules(host, 'worker-bot', 'o/r', 'main', at + 3 * H, file).signedCommits, true);
+  assert.equal(asked.length, 3);
 });

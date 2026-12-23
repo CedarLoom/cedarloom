@@ -8,6 +8,7 @@ import { resolveConfig } from './resolve.mts';
 import { OWNER_KEYS, PROJECT_KEYS, REPO_KEYS, USER_KEYS } from './setting-keys.mts';
 import { ACTION_EFFECTS } from './settings-actions.mts';
 import { ALERT_EFFECTS } from './settings-alerts.mts';
+import { BRANCH_RULE_EFFECTS } from './settings-branch-rules.mts';
 import { FLOW_EFFECTS } from './settings-flow.mts';
 import { FEATURES, GUARD_EFFECTS } from './settings-guard.mts';
 import { MERGE_EFFECTS } from './settings-merge.mts';
@@ -22,7 +23,7 @@ import { type Effect, fields, keyed, Refused, REPOSITORY, type Schema } from './
 
 // The keys of each effect, as --schema labels them; features and repos carry the effects of what they hold.
 const EFFECTS: Record<string, Effect[]> = {
-  ...ROLE_EFFECTS, ...GUARD_EFFECTS, ...MONITOR_EFFECTS, ...MERGE_EFFECTS, ...FLOW_EFFECTS, ...PROVIDER_EFFECTS, ...ALERT_EFFECTS, ...RULES_EFFECTS, ...SESSION_EFFECTS, ...WATCH_EFFECTS, ...ACTION_EFFECTS,
+  ...ROLE_EFFECTS, ...GUARD_EFFECTS, ...MONITOR_EFFECTS, ...MERGE_EFFECTS, ...BRANCH_RULE_EFFECTS, ...FLOW_EFFECTS, ...PROVIDER_EFFECTS, ...ALERT_EFFECTS, ...RULES_EFFECTS, ...SESSION_EFFECTS, ...WATCH_EFFECTS, ...ACTION_EFFECTS,
 };
 
 // The JSON Schema --schema prints: every top-level key of USER_KEYS, REPO_KEYS and PROJECT_KEYS, and each features.<name>, with

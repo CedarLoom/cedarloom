@@ -10,6 +10,7 @@ import { originOnce } from './origin.mts';
 import { NOT_PROJECT, OWNER_KEYS, PROJECT_KEYS, REPO_KEYS, REPO_SETTINGS, USER_KEYS, USER_ONLY } from './setting-keys.mts';
 import { actionErrors, actionsErrors, askErrors, rowOrderErrors } from './settings-actions.mts';
 import { alertErrors, notifyErrors } from './settings-alerts.mts';
+import { branchRuleErrors } from './settings-branch-rules.mts';
 import { flowErrors } from './settings-flow.mts';
 import { featureErrors, labelErrors } from './settings-guard.mts';
 import { ownerPathErrors } from './settings-merge.mts';
@@ -38,6 +39,7 @@ function settingErrors(section: Record<string, unknown>, prefix: string, layer: 
   return [
     ...featureErrors(section, prefix, layer, ignored),
     ...ownerPathErrors(section, layer),
+    ...branchRuleErrors(section['branchRules'], prefix, layer),
     ...(section['flow'] === undefined ? [] : flowErrors(section['flow'], `${prefix}flow`, layer as PointLayer, ignored)),
     ...issueMapErrors(section['providers'], prefix),
     ...alertErrors(section['alerts'], layer),

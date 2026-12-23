@@ -241,6 +241,13 @@ test('github branchRules classic protection: its rules join the rulesets, its ch
   assert.throws(() => read({}, refused('Server Error (HTTP 500)')), /HTTP 500/);
 });
 
+test('github branchRules of a branch GitHub does not have yet: its rulesets hold, and classic branch protection is named unread', () => {
+  const fresh = (answer) => rulesHost({ 'repos/o/r/rules/branches/feat': [{ type: 'required_signatures', ruleset_id: 1 }], 'repos/o/r/rulesets/1': { name: 'all', bypass: 'never' }, 'repos/o/r/branches/feat': answer }).branchRules('o/r', 'feat');
+  const rules = fresh(refused('gh: Branch not found (HTTP 404)'));
+  assert.deepEqual([rules.signedCommits, rules.unread], [true, ['classic branch protection']]);
+  assert.throws(() => fresh(refused('gh: Not Found (HTTP 404)')), /HTTP 404/);
+});
+
 test('github permission: URL-encodes valid logins, maps missing-user 404 to none, rethrows other errors, and rejects unsafe logins without calling gh', () => {
   const seen = [];
   const encoded = github((args) => {

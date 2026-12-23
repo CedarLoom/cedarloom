@@ -153,7 +153,8 @@ const MB = 1024 * 1024;
 // request. A ruleset the identity is exempt from adds no rule, as GitHub does not evaluate it for that identity. A ruleset it may
 // always bypass adds its rules, as a merge without a bypass (the watcher's) must meet them, and is named in bypassed. A ruleset
 // deleted while read, or one the identity may not read, adds its rules. Classic
-// protection needs Administration read: without it the read names the gap in unread and keeps the required checks the branch read shows.
+// protection needs Administration read: without it the read names the gap in unread and keeps the required checks the branch read shows. For a branch
+// GitHub does not have yet it shows none of a classic pattern that covers the name, which is the same gap.
 function githubBranchRules(read: <T>(path: string, jq: string) => T[], repo: string, branch: string): BranchRules {
   const at = `repos/${repo}/branches/${encodeURIComponent(branch)}`;
   const r = noRules();
@@ -204,7 +205,11 @@ function githubBranchRules(read: <T>(path: string, jq: string) => T[], repo: str
     }
   }
   // The branch read shows classic protection's required checks to anyone who reads the repository; enforcement off requires none.
-  const [branchRead] = read<{ protected: boolean; checks: { enforcement_level?: string; contexts?: string[]; checks?: { context: string; app_id?: number | null }[] } }>(at, '{protected, checks: (.protection.required_status_checks // {})}');
+  let branchRead: { protected: boolean; checks: { enforcement_level?: string; contexts?: string[]; checks?: { context: string; app_id?: number | null }[] } } | undefined;
+  try { [branchRead] = read(at, '{protected, checks: (.protection.required_status_checks // {})}'); } catch (e) {
+    if (!/Branch not found/.test(status(e))) throw e;
+    r.unread.push('classic branch protection');
+  }
   const { protected: guarded = false, checks = {} } = branchRead ?? {};
   if (checks.enforcement_level !== 'off') {
     r.requiredChecks.push(...checks.contexts ?? []);
