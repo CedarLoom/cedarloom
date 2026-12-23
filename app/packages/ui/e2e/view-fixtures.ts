@@ -68,7 +68,7 @@ const STATIC_FEATURES = {
     default: false,
     scopes: [],
     project: null,
-    parts: ['maintain', 'backlog', 'maintain-merges', 'backlog-merges'].map((n) =>
+    parts: ['maintain', 'backlog', 'maintain-merges', 'backlog-merges', 'triage', 'triage-opened'].map((n) =>
       autoPart(`flow.triggers.${n}.enabled`, ALL_SCOPES, 'off-only'),
     ),
   }),

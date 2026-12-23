@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, realpathSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, mkdirSync, realpathSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { type Edit, edit } from '../src/config-edit.mts';
 import type { Doc } from '../src/values.mts';
 import { fakeHost, type HostData, hostAnswer, parses, setup } from './fixtures.mts';
+import { testFolder } from '../../packages/shared/test/temp.mts';
 
 test('watch: its arguments, and the wrong ones refused', async () => {
   await parses([
@@ -59,7 +59,7 @@ test('cli: watch list gives each repository its own merge from its default branc
 });
 
 test('cli: watch list clone names the folder the watcher works in for each repository, and whether the watcher would work there', () => {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), 'cli-clone-')));
+  const root = realpathSync(testFolder('cli-clone-'));
   // A Git working tree at name with origin's URL, and config set in it.
   const repo = (name: string, origin: string | null, config: string[][] = []) => {
     const dir = join(root, name);

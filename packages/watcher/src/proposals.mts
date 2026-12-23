@@ -393,6 +393,15 @@ export function foldProposalEvents(events: ProposalEvent[]) {
 
 export const foldProposals = (events: ProposalEvent[]): Proposal[] => foldProposalEvents(events).proposals;
 
+// Every issue a filed or linked event ever named for a proposal, as owner/repo#n in lower case, but those of proposals only the backlog
+// created. The events decide, not their fold: a later one that names another issue takes none back, and a proposal without its created
+// event counts.
+export function kaizenIssues(events: ProposalEvent[] = readProposalEvents()): Set<string> {
+  const origins = Map.groupBy(events.filter((e) => e.event === 'proposal.created'), (e) => e.fingerprint);
+  const backlog = (fingerprint: string) => origins.get(fingerprint)?.every((e) => e.origin === 'backlog') ?? false;
+  return new Set(events.flatMap((e) => ((e.event === 'proposal.filed' || e.event === 'proposal.linked') && e.issue !== null && !backlog(e.fingerprint) ? [`${e.repo}#${e.issue}`.toLowerCase()] : [])));
+}
+
 // Records local proposal.created events in proposals.jsonl, skipping suppressed and duplicate fingerprints and creating zero tracker issues.
 export function recordProposals({
   origin,
@@ -567,6 +576,7 @@ export function fileProposal({
     const parsed = repository.parseWebUrl(url);
     const issue = parsed?.kind === 'issue' ? parsed.number : parseIssueNumber(providers.issues, url);
     const at = now.toISOString();
+    if (issue === null && p.origin === 'kaizen') console.error(escaped(`warning: no issue number read from ${url}: the watcher will not hold its pull request for you, so label that one cl:needs-human yourself`));
     appendEvents(file, [{ event: 'proposal.filed', id: p.id, fingerprint: p.fingerprint, repo: p.repo, issue, url, at }]);
     return { id: p.id, fingerprint: p.fingerprint, repo: p.repo, issue, url, status: 'filed' as const, at };
   }, LOCK_WAIT_MS);

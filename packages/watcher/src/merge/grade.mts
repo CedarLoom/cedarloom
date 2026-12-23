@@ -31,14 +31,20 @@ function issueRisk(repo: string, n: number): Risk | null | undefined {
 }
 // Whether job is a build job of pr of repo (no follow-up, regenerate or schedule), by its pull request, else its branch.
 const buildOf = (repo: string, pr: Pr) => (j: Job) => sameRepo(j.repo, repo) && !j.followUp && !j.regenerate && !j.schedule && (j.pr === undefined ? j.branch === pr.headRefName : j.pr === pr.number);
-export function mergeGrade(repo: string, pr: Pr, jobs: Job[], runs: ReturnType<typeof flowRunsOf>, labelledCritical: boolean, self: string, appBot?: string | null): Graded {
-  const built = jobs.findLast((j) => buildOf(repo, pr)(j) && j.agent !== undefined);
+const builtBy = (repo: string, pr: Pr, jobs: Job[]) => jobs.findLast((j) => buildOf(repo, pr)(j) && j.agent !== undefined);
+// The issues of pr, by owner/repo#n in lower case: its closing issues and the issues of its build job and of its flow runs.
+export function issuesOfPull(repo: string, pr: Pr, jobs: Job[], runs: ReturnType<typeof flowRunsOf>): Map<string, { repo: string; number: number }> {
+  const built = builtBy(repo, pr, jobs);
   const refs = new Map(repositoryOf(repo).closingIssues(repo, pr.number).map((i) => [`${i.repo}#${i.number}`.toLowerCase(), i]));
   if (built?.issue !== undefined) refs.set(`${homeOf(built)}#${built.issue}`.toLowerCase(), { repo: homeOf(built), number: built.issue });
   for (const r of runs) for (const n of [r.issue, ...(r.batch?.issues ?? [])]) if (n !== null) refs.set(`${issueHome(r)}#${n}`.toLowerCase(), { repo: issueHome(r), number: n });
+  return refs;
+}
+export function mergeGrade(repo: string, pr: Pr, issues: ReturnType<typeof issuesOfPull>, jobs: Job[], runs: ReturnType<typeof flowRunsOf>, labelledCritical: boolean, self: string, appBot?: string | null): Graded {
+  const built = builtBy(repo, pr, jobs);
   return grade({
     body: isOwnAuthor(pr.author?.login, self, appBot) ? repositoryOf(repo).pullRequest(repo, pr.number).body : null,
-    issues: [...refs.values()].map((i) => {
+    issues: [...issues.values()].map((i) => {
       const ref = `${i.repo}#${i.number}`;
       try { return { ref, risk: issueRisk(i.repo, i.number) }; } catch (e) {
         if (RATE_LIMIT.test(`${message(e)} ${String((e as { stderr?: unknown }).stderr ?? '')}`)) throw e;

@@ -1,6 +1,6 @@
 # Watcher: scheduled work
 
-This page states the work the [watcher](index.md) does on a clock rather than per pull request: the scheduled audits, the leftover runs, the security alert reads, the daily cleanup and the machine checks before each poll. The other watcher pages: [the overview](index.md), [start order and limits](start-order.md), [follow-ups and merges](follow-ups.md), [config](config.md).
+This page states the work the [watcher](index.md) does on a clock rather than per pull request: the scheduled audits, the triage run, the leftover runs, the security alert reads, the daily cleanup and the machine checks before each poll. The other watcher pages: [the overview](index.md), [start order and limits](start-order.md), [follow-ups and merges](follow-ups.md), [config](config.md).
 
 ## Maintain and backlog runs
 
@@ -11,6 +11,18 @@ The default [triggers](config.md#flowtriggers) `maintain` and `backlog` start th
 - **No change, no run.** A due time starts nothing when nothing changed since the last run the trigger or its `-merges` twin started: for `maintain` no merge to the default branch, bots' merges left out; for `backlog` no such merge and no issue or pull request changed but the watcher's own backlog and maintain plans. The time passes, and the log says why. A `-merges` twin counts its merges from that last run too, so neither starts the same audit right after the other. A manual `cedarloom triggers run` counts for neither.
 - **Backlog.** The `backlog` run fetches with `--trusted-only` and reads issues from that fetch only ([Limits](#limits)), and writes to GitHub only with `bl propose --apply`: one plan issue, `Plan: backlog <date>`, labelled `cl:from-backlog` and `cl:needs-human`, with one item per decision card or cluster, at most 10, or those items added to the open plan. The watcher builds nothing from it until you accept items.
 - **Plan.** A `maintain` run writes nothing to GitHub. When it ends done, the watcher files its findings, its result's `drafts`, as one plan issue `Plan: maintain <date>`, labelled `cl:needs-human` and `cl:from-maintain`, or adds them to its open plan, and logs which items it filed. A draft that fails the plan's checks is left out, named in the log. Security findings stay out of the plan: the summary gives only their count.
+
+## Triage run
+
+A triage run gives each open ticket without a risk or a priority label the missing one, so a ready ticket builds at once and its place in the [start order](start-order.md#start-order) is known. It suggests only: it asks nothing, changes no text, starts no work, and never replaces a label.
+
+- **Start.** Two default [triggers](config.md#flowtriggers) start the flow `builtin/triage`, both off until the user, owner or local config switches them on: `triage` every day at 05:00, and `triage-opened` when a ticket opens, on the watcher's next read of the repository's issues. A run takes every ticket that lacks a label, so a ticket that opens while one runs starts no second. By hand: `cedarloom triage [<owner/repo>]`, with `--dry-run` to set nothing.
+- **Which tickets.** A script lists the open tickets of the repository, and of each [outside tracker](start-order.md#outside-trackers-experimental) whose issues build in it; plan issues and questions to you are left out. Where none lacks a label, no model runs.
+- **The call.** One call on the `triage` role, without tools, judges up to 20 tickets, by the same prompt and answer check as the [triage step](start-order.md#triage-and-refine) of a ready ticket. The watcher runs one round a poll until no ticket is left, and asks once more for a ticket whose answer was unusable; after that it has no triage until the next run.
+- **Priority.** `cl:p1`, `cl:p2` or `cl:p3` says what the ticket brings your users and your work, not how hard or risky it is; unsure, `cl:p2`. A priority changes the start order alone, never the model, the effort or the checks.
+- **Tickets of others.** A ticket whose author's text does not count ([trusted text](follow-ups.md#trusted-text)) is judged in a call of its own and gets at least `cl:risk:elevated` and at most `cl:p2`.
+- **Too thin.** A ticket a worker would have to guess at gets no label and is listed with what is missing. It is judged again once it changes.
+- **Result.** `cedarloom triage --last` prints the last triage: the labels it set with their reasons, the tickets too thin, and those without a usable answer. It is kept in `triage.json` in the watcher's state folder.
 
 ## Leftover runs
 

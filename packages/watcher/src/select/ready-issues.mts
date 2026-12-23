@@ -114,26 +114,24 @@ function emptied(l: ReadyList, i: ListedIssue): Risk | null {
 }
 // Whether a ticket has no class yet or is still to be refined, so it starts alone (planBatches).
 const raw = (home: string, labels: string[]) => labelRisk(labels, [labelsOf(home).risk]) === null || labels.some((l) => sameLabel(l, labelsOf(home).refine));
-// Whether the flows that may build an issue triage a ticket themselves (a triage step), its own pick's and, where one may take it, its batch's:
-// its body then needs no ready form. One whose flow cannot be picked keeps the ready check.
-function triagesOf({ repo, clone, base, cfg, home, issues }: ReadyList) {
+// Whether the flow flowOf names for an issue triages a ticket itself (a triage step): its body then needs no ready form. One whose flow
+// cannot be picked keeps the ready check.
+function triagesOf({ repo, clone, base, cfg, home, issues }: ReadyList, flowOf: (risk: Risk, labels: string[], at: ReturnType<typeof pickAt>) => string) {
   const known = new Map<string, boolean>();
   return (n: number): boolean => {
     const labels = issues.find((i) => i.number === n)?.labels.map((l) => l.name) ?? [], risk = taskRisk(home, labels);
     try {
       const at = pickAt(clone(), base, repo);
-      const flows = [pickFlow(cfg, 'implement', { risk, repo, paths: [], labels }, at).template, ...(cfg.flow.batch.enabled && risk !== 'critical' && !raw(home, labels) ? [cfg.flow.batch.flow[risk]] : [])];
-      return flows.every((id) => {
-        if (!known.has(id)) known.set(id, pickable(id, cfg.flow, at).template.steps.some((s) => s.kind === 'script' && s.script === 'triage'));
-        return known.get(id)!;
-      });
+      const id = flowOf(risk, labels, at);
+      if (!known.has(id)) known.set(id, pickable(id, cfg.flow, at).template.steps.some((s) => s.kind === 'script' && s.script === 'triage'));
+      return known.get(id)!;
     } catch { return false; }
   };
 }
 type PickOptions = Parameters<typeof pick>[1] & Required<Pick<Parameters<typeof pick>[1], 'areaRoom' | 'formless'>>;
 // What the pick judges the issues by, each pull request a body names read once.
 function pickOptions(l: ReadyList, limit: Limit, areas: Candidates['areas']): PickOptions {
-  const { repo, writes, poll, names } = l;
+  const { repo, cfg, writes, poll, names } = l;
   // Each area's room under its own limits now, so an issue held there takes no slot of the worker cap from another area's.
   const areaRoom = areaScopes(poll, repo).map((s) => ({ area: s.area, ...scopeRoom([s], true) }));
   const pullStates = new Map<string, ReturnType<typeof pullState>>();
@@ -145,7 +143,7 @@ function pickOptions(l: ReadyList, limit: Limit, areas: Candidates['areas']): Pi
     pullStates.set(k, state);
     return state;
   };
-  return { trusted: writes, ...limit, now: Date.now(), pull, areas, areaRoom, labels: names, formless: triagesOf(l) };
+  return { trusted: writes, ...limit, now: Date.now(), pull, areas, areaRoom, labels: names, formless: triagesOf(l, (risk, labels, at) => pickFlow(cfg, 'implement', { risk, repo, paths: [], labels }, at).template) };
 }
 // A critical issue starts on the build role's first candidate or one within the bench margin, a retried one on the first alone, at
 // no size's model. While none of its candidates has room it waits alone: they take no slot from the other issues and hold neither a leftover run (hostWaits) nor a scheduled run (readyWaits).
@@ -171,14 +169,15 @@ function heldAlone(l: ReadyList, { candidates }: Candidates, options: PickOption
 }
 // Batches (flow.batch, batch.mts): the issues that would start but for their open blockers and the room, which stay with their run
 // where it is the owner's queue, a stacked part, a retry, a model override or critical work, or where it has no class yet or is still to be refined, which its run does
-// first and then gives it back (runs/class.mts). A batch starts as its first issue, with that issue's turn and
+// first and then gives it back (runs/class.mts). So does one without the ready form where the batch's flow has no triage. A batch starts as its first issue, with that issue's turn and
 // slot, and the files and risk of all; its other issues leave the pick and wait with it.
 function planBatches(l: ReadyList, { areas, batchOn, stacked, candidates }: Candidates, options: PickOptions, held: number[]): Planned[] {
   const { repo, home, cfg, poll, issues, ref, free } = l;
   const untriaged = (i: ListedIssue) => options.formless(i.number) && raw(home, i.labels.map((l) => l.name));
+  const batchTriages = triagesOf(l, (risk) => cfg.flow.batch.flow[risk as keyof typeof cfg.flow.batch.flow]);
   const planned: Planned[] = batchOn ? (() => {
     const solo = new Set(issues.filter((i) => !free(i) || i.queued !== undefined || stacked.has(i.number) || held.includes(i.number) || emptied(l, i) !== null || untriaged(i) || retried(l, i) || overrideOf(l, i) || unbatched.has(ref(i.number))).map((i) => i.number));
-    const eligible = new Set(pick(candidates.map((c) => ({ ...c, blockers: [] })), { ...options, room: Infinity, areas: [], areaRoom: [] }).picked);
+    const eligible = new Set(pick(candidates.map((c) => ({ ...c, blockers: [] })), { ...options, formless: (n) => options.formless(n) && batchTriages(n), room: Infinity, areas: [], areaRoom: [] }).picked);
     let groups: number[][] = [];
     try { groups = handGroups(repo); } catch (e) { note(poll, 'batches', `groups started by hand not read: ${message(e)}`, 'warn'); }
     const hand = new Map(groups.flatMap((g, i) => g.map((n) => [n, `hand:${i}`] as const)));

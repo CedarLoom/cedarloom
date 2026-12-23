@@ -141,7 +141,7 @@ Each layer's rules come before the rules of the layers before it, so the first m
 
 ### `flow.triggers`
 
-`flow.triggers` names the triggers that start flow runs ([ADR 0018](../decisions/0018-declarative-flow-triggers.md)). The default layer holds nine, `implement`, `refine` and `red-main` on and the other six off, which `cedarloom config show` and `cedarloom triggers list` name with the layer `default`:
+`flow.triggers` names the triggers that start flow runs ([ADR 0018](../decisions/0018-declarative-flow-triggers.md)). The default layer holds eleven, `implement`, `refine` and `red-main` on and the others off, which `cedarloom config show` and `cedarloom triggers list` name with the layer `default`:
 
 | Trigger | Starts, unless a layer sets its `flow` | On |
 |---|---|---|
@@ -154,12 +154,14 @@ Each layer's rules come before the rules of the layers before it, so the first m
 | `maintain-merges` | `builtin/maintain` | `merges` 25 |
 | `backlog` | `builtin/backlog` | `schedule` Thu 04:00 |
 | `backlog-merges` | `builtin/backlog` | `merges` 25 |
+| `triage` | `builtin/triage` | `schedule` daily 05:00 ([Triage run](scheduled.md#triage-run)) |
+| `triage-opened` | `builtin/triage` | `issue.opened` |
 
 Every default trigger takes `flow`, the id of the flow it starts, in the user, owner and local configs, the most specific winning; a project config that sets it is refused. For `implement`, `red-main` and `alerts` a flow a layer set comes first, then `flow.select`, then `flow.default`; it names one flow template, not a chain, and a template that loosens `flow.gates` ([Keys](#keys)) holds the start. Set it with `cedarloom config set --scope <user|owner|local> flow.triggers.<name>.flow <id>`. The plan issue of a maintain run comes from `builtin/maintain` alone, so another flow on `maintain` or `maintain-merges` files none.
 
 The watcher's read of labelled issues starts `implement`, `refine` and `shape` ([Flow runs](index.md#flow-runs)), and its reads of the default branches and the security alerts start `red-main` and `alerts`, paced by the worker cap and [limits](start-order.md#limits-per-scope), so a layer sets only their `enabled`, `flow` and `activeHours`. The events `branch.red` and `alert.opened` are for `red-main` and `alerts` alone: a trigger of your own on one is refused, as a second trigger on it would start a second fix. The switch of a default trigger merges as every trigger's: the user, owner and local configs each switch it on or off over the ones before them, so the most specific wins; a project config may only switch one off or narrow its `activeHours`. `implement` and `refine` ship on: a watcher that watches a repository starts a run for each issue labelled ready or refine; one that only fixes needs both off. Switch it off for each repository of one organization in its `owners["<login>"]` section, and on again for one repository in its `repos["<owner/repo>"]` section, or off for all of them with `flow.triggers.implement.enabled` `false` in your user config:
 
-The poll fires `maintain`, `backlog` and their `-merges` twins as it fires your own triggers ([Maintain and backlog runs](scheduled.md#maintain-and-backlog-runs)): a layer sets their `enabled`, `flow`, `at` (the schedules) or `count` (the merges twins), `activeHours`, `timezone`, `maxRunsPerWindow`, `models` and, in the user config, `precheck`, never their event.
+The poll fires `maintain`, `backlog` and their `-merges` twins as it fires your own triggers ([Maintain and backlog runs](scheduled.md#maintain-and-backlog-runs)): a layer sets their `enabled`, `flow`, `at` (the schedules) or `count` (the merges twins), `activeHours`, `timezone`, `maxRunsPerWindow`, `models` and, in the user config, `precheck`, never their event. It fires `triage` and `triage-opened` the same way; they take no `models`, since their call runs on the `triage` role, and only `triage` takes `at`.
 
 ```json
 { "owners": { "acme": { "flow": { "triggers": { "implement": { "enabled": false } } } } }, "repos": { "acme/site": { "flow": { "triggers": { "implement": { "enabled": true } } } } } }
@@ -282,7 +284,7 @@ A level is a table: for each action and each risk class (`routine`, `elevated`, 
 | Action | What it decides | Class |
 |---|---|---|
 | `questions` | The watcher's stops above and the worker's questions | the failed build run's retry `routine`; a worker's question at the class its level lets it decide; every other stop `critical` |
-| `merge` | A high merge grade, weakened tests and `merge.before` holds | `critical` |
+| `merge` | A high merge grade, weakened tests and `merge.before` holds; a [kaizen proposal](follow-ups.md#merge-grade)'s pull request asks at every level | `critical` |
 | `sensitivePaths` | Your `sensitivePaths` | `critical` |
 | `ciPaths` | The built-in workflows and CI: `.github/workflows` and its peers on every host, Copilot's custom agents ([Sensitive paths](follow-ups.md#sensitive-paths)) | `critical` |
 | `hookPaths` | The built-in hooks and host-run config: `orca.yaml`, agent settings, skills and subagents, MCP servers, editor tasks, git hooks, dev containers and container files | `critical` |

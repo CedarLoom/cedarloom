@@ -36,6 +36,11 @@
       "candidates": [{ "agent": "claude", "model": "opus", "effort": "high" }],
       "layer": "default"
     },
+    "triage": {
+      "grade": "fast",
+      "candidates": [{ "agent": "claude", "model": "sonnet", "effort": "medium" }],
+      "layer": "default"
+    },
     "review": [
       {
         "candidates": [{ "agent": "codex", "model": "gpt-6", "effort": "xhigh", "run": ["codex", "exec", "-"] }],
@@ -306,6 +311,26 @@
         },
         {
           "key": "flow.triggers.backlog-merges.enabled",
+          "value": false,
+          "default": false,
+          "layer": "default",
+          "model": true,
+          "scopes": ["user", "owner", "local", "project"],
+          "project": "off-only",
+          "offWins": false
+        },
+        {
+          "key": "flow.triggers.triage.enabled",
+          "value": false,
+          "default": false,
+          "layer": "default",
+          "model": true,
+          "scopes": ["user", "owner", "local", "project"],
+          "project": "off-only",
+          "offWins": false
+        },
+        {
+          "key": "flow.triggers.triage-opened.enabled",
           "value": false,
           "default": false,
           "layer": "default",

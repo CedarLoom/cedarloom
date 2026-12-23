@@ -3,7 +3,7 @@ import { join, sep } from 'node:path';
 import { codexSessions } from '@cedarloom/shared/state';
 import { resultChars } from '../context.mts';
 import { entries, files, parsed } from './files.mts';
-import { addSpent, type Counter, folderOf, hasTokens, NAME, name, type Reader, type Scan, type Spent, splitSpent, type Usage, type Window, zero } from './usage.mts';
+import { addSpent, type Counter, folderOf, hasTokens, NAME, name, references, type Reader, type Scan, type Spent, splitSpent, type Usage, type Window, zero } from './usage.mts';
 
 type CodexLine = { type?: unknown; timestamp?: unknown; payload?: { type?: unknown; id?: unknown; role?: unknown; content?: unknown; cwd?: unknown; source?: { subagent?: { thread_spawn?: { parent_thread_id?: unknown; agent_role?: unknown } } }; name?: unknown; call_id?: unknown; input?: unknown; arguments?: unknown; output?: unknown; model?: unknown; effort?: unknown; response_id?: unknown; usage?: Record<string, unknown> } };
 
@@ -102,6 +102,7 @@ async function read(scan: Scan) {
           rows.push(skillRow);
           pendingSkills.push({ call, row: skillRow });
         }
+        for (const reference of references(input)) rows.push(count.bump(time, 'reference', reference));
         if (call) calls.set(call, rows);
       } else if (line?.type === 'response_item' && p.type === 'message' && p.role === 'user') {
         // A skill the user names ($<skill>) arrives as a user message that opens with its name.

@@ -1,13 +1,13 @@
 // The CLI tests' fixtures: a home with this repository's plugin installed, a faked repository and issue provider, and a faked latest release.
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, symlinkSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { Usage } from '../src/arguments.mts';
 import { parse } from '../src/commands.mts';
 import { copyPlugin, stagedSkills } from '../../packages/shared/test/bundled.mts';
+import { testFolder } from '../../packages/shared/test/temp.mts';
 
 export const CLI = fileURLToPath(new URL('../src/cedarloom.mts', import.meta.url));
 export const PLUGINS = fileURLToPath(new URL('../../plugins/', import.meta.url));
@@ -17,7 +17,7 @@ export const VERSION = (JSON.parse(readFileSync(new URL('../package.json', impor
 // A Claude Code config whose installed plugin list names this repository's cedarloom plugin, a user config holding user,
 // and an empty watcher state, where CedarLoom's latest release is v0.0.0 (released); returns a run of the command line.
 export function setup(user: string) {
-  const home = mkdtempSync(join(tmpdir(), 'cli-'));
+  const home = testFolder('cli-');
   const list = { version: 2, plugins: { 'cedarloom@cedarloom': [{ scope: 'user', installPath: join(PLUGINS, 'cedarloom'), version: VERSION }] } };
   mkdirSync(join(home, 'claude', 'plugins'), { recursive: true });
   writeFileSync(join(home, 'claude', 'plugins', 'installed_plugins.json'), JSON.stringify(list));
@@ -93,7 +93,7 @@ globalThis.fetch = async (url, init) => {
 
 // A git repository whose origin is Acme/Site on GitHub, and config set run in it.
 export function inRepository(env: NodeJS.ProcessEnv) {
-  const folder = realpathSync(mkdtempSync(join(tmpdir(), 'cli-repo-')));
+  const folder = realpathSync(testFolder('cli-repo-'));
   for (const args of [['init', '--quiet'], ['remote', 'add', 'origin', 'https://github.com/Acme/Site.git']]) assert.equal(spawnSync('git', ['-C', folder, ...args]).status, 0);
   return { folder, project: join(folder, 'cedarloom.json'), set: (...args: string[]) => spawnSync(process.execPath, [CLI, 'config', 'set', ...args], { cwd: folder, env, encoding: 'utf8' }) };
 }

@@ -190,6 +190,21 @@
       "layer": "user",
       "from": "light"
     },
+    "triage": {
+      "candidates": [
+        {
+          "agent": "claude",
+          "model": "sonnet",
+          "effort": "medium"
+        },
+        {
+          "agent": "antigravity",
+          "model": "gemini-4-neon-medium"
+        }
+      ],
+      "layer": "user",
+      "from": "light"
+    },
     "review": [
       {
         "grade": "frontier",
@@ -458,6 +473,26 @@
         },
         {
           "key": "flow.triggers.backlog-merges.enabled",
+          "value": true,
+          "default": false,
+          "layer": "user",
+          "model": true,
+          "scopes": ["user", "owner", "local", "project"],
+          "project": "off-only",
+          "offWins": false
+        },
+        {
+          "key": "flow.triggers.triage.enabled",
+          "value": true,
+          "default": false,
+          "layer": "user",
+          "model": true,
+          "scopes": ["user", "owner", "local", "project"],
+          "project": "off-only",
+          "offWins": false
+        },
+        {
+          "key": "flow.triggers.triage-opened.enabled",
           "value": true,
           "default": false,
           "layer": "user",

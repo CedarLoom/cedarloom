@@ -66,19 +66,19 @@ const fire = (cfg, p, now, given) => {
 };
 
 test('trigger runner fires: a matching issue event starts one flow run of the trigger\'s flow, a replay none, and the cursor moves', () => {
-  const cfg = configure({ triage: { enabled: true, trigger: 'issue.opened', flow: 'builtin/implement-review' } });
+  const cfg = configure({ opened: { enabled: true, trigger: 'issue.opened', flow: 'builtin/implement-review' } });
   const p = poll();
   const { starts, io: given } = io([issueEvent(4, 5)]);
   // Seen the first time, it fires on no earlier event.
   fire(cfg, p, T(0), given);
   assert.equal(starts.length, 0);
-  assert.equal(triggerCursor('o/r', 'triage', 'issue.opened'), T(0).toISOString());
+  assert.equal(triggerCursor('o/r', 'opened', 'issue.opened'), T(0).toISOString());
   fire(cfg, p, T(10), given);
-  assert.deepEqual(starts.map((s) => [s.issue, s.branch, s.template, s.trigger.name, s.trigger.dedupKey, s.taskKeys, s.continues]), [[4, 'cedarloom/triage-4', 'builtin/implement-review', 'triage', 'o/r#4@5', ['o/r#4'], false]]);
+  assert.deepEqual(starts.map((s) => [s.issue, s.branch, s.template, s.trigger.name, s.trigger.dedupKey, s.taskKeys, s.continues]), [[4, 'cedarloom/opened-4', 'builtin/implement-review', 'opened', 'o/r#4@5', ['o/r#4'], false]]);
   assert.match(starts[0].runId, /^flow-/);
   const run = reduceRun(starts[0].runId, readJournal(starts[0].runId).events);
-  assert.deepEqual([run.trigger, run.dedupKey], ['triage', 'o/r#4@5']);
-  assert.equal(triggerCursor('o/r', 'triage', 'issue.opened'), T(5).toISOString());
+  assert.deepEqual([run.trigger, run.dedupKey], ['opened', 'o/r#4@5']);
+  assert.equal(triggerCursor('o/r', 'opened', 'issue.opened'), T(5).toISOString());
   // The provider gives the event again: it starts nothing.
   fire(cfg, p, T(20), given);
   assert.equal(starts.length, 1);
@@ -277,6 +277,32 @@ test('subjectless trigger fires: a release.published event starts one flow run o
   assert.deepEqual(starts.map((s) => [s.issue, s.taskKeys, s.branch === `cedarloom/${s.runId}`, s.trigger.dedupKey, s.body]), [
     [null, [], true, 'o/r@v1.0.0', 'Flow trigger released fired on release.published: https://github.com/o/r/releases/tag/v1.0.0\n'],
   ]);
+});
+
+test('triage trigger fires: a new ticket, also an outsider\'s, starts one run of no ticket, and an open one takes the next ticket', () => {
+  const cfg = configure({ 'triage-opened': { enabled: true } });
+  const p = poll();
+  const { starts, io: given } = io([issueEvent(41, 5), issueEvent(42, 6)], { issue: { author: 'stranger', association: 'NONE' } });
+  fire(cfg, p, T(0), given);
+  fire(cfg, p, T(10), given);
+  assert.deepEqual(starts.map((s) => [s.issue, s.template, s.taskKeys, s.trigger.name]), [[null, 'builtin/triage', [], 'triage-opened']]);
+  assert.equal(triggerCursor('o/r', 'triage-opened', 'issue.opened'), T(6).toISOString());
+  endRun(starts[0].runId, 'done');
+  const next = io([issueEvent(43, 15)]);
+  fire(cfg, p, T(20), next.io);
+  assert.deepEqual(next.starts.map((s) => s.issue), [null]);
+});
+
+test('triage trigger with a flow a layer set: it starts that flow on the new ticket, and nothing on an outsider\'s', () => {
+  const cfg = configure({ 'triage-opened': { enabled: true, flow: 'builtin/implement-review' } });
+  const p = poll();
+  const outside = io([issueEvent(51, 5)], { issue: { author: 'stranger', association: 'NONE' } });
+  fire(cfg, p, T(0), outside.io);
+  fire(cfg, p, T(10), outside.io);
+  assert.deepEqual(outside.starts, []);
+  const own = io([issueEvent(52, 15)]);
+  fire(cfg, p, T(20), own.io);
+  assert.deepEqual(own.starts.map((s) => [s.issue, s.template]), [[52, 'builtin/implement-review']]);
 });
 
 test('schedule trigger failed start: a due time whose start failed is given up once a later one comes due, which starts its run', () => {

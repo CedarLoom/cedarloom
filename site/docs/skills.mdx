@@ -8,7 +8,7 @@ import SkillList from '@site/src/components/SkillList';
 
 # Skills
 
-A skill is a set of instructions the agent loads for one kind of work. The agent starts `research`, `spec`, `scout` and `audit` when you ask for their work in plain words. Every other skill, `workflow` too, waits until you type its command; the watcher puts the text of the skill a worker needs in its brief. Each command also runs by its long form, such as `/cedarloom:setup` or `/cedarloom-skills:spec`, which works even where another plugin has a command of that name (bare `/<name>` works in Claude Code). Codex 0.174 requires `$cedarloom:<name>` or `$cedarloom-skills:<name>` for plugin skills; Antigravity lists bare `/<name>` without `/cedarloom-skills:`.
+A skill is a set of instructions the agent loads for one kind of work. No skill starts on its own: each waits until you type its command, or a flow step or the watcher brings its text to a worker. Only Antigravity's agent can still pick one by itself. Each command also runs by its long form, such as `/cedarloom:setup` or `/cedarloom-skills:spec`, which works even where another plugin has a command of that name (bare `/<name>` works in Claude Code). Codex 0.174 requires `$cedarloom:<name>` or `$cedarloom-skills:<name>` for plugin skills; Antigravity lists bare `/<name>` without `/cedarloom-skills:`.
 
 This list comes from each skill's front matter, the same source as the in-depth page, which also says when each skill runs and what it writes.
 

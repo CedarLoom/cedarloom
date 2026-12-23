@@ -51,7 +51,7 @@ function printedOf(result: Resolved, repo: string | undefined, lists?: Lists) {
     offWins: OFF_WINS.includes(key),
   });
   const triggerPart = (name: string) => partOf(`flow.triggers.${name}.enabled`, ALL_SCOPES, 'off-only');
-  const scheduleParts = ['maintain', 'backlog', 'maintain-merges', 'backlog-merges'].map(triggerPart);
+  const scheduleParts = ['maintain', 'backlog', 'maintain-merges', 'backlog-merges', 'triage', 'triage-opened'].map(triggerPart);
   const featureDetails = {
     ...Object.fromEntries(Object.entries(FEATURES).map(([key, f]) => {
       const scopes = 'userOnly' in f ? USER_SCOPE : f.model ? OWNER_SCOPES : ALL_SCOPES;

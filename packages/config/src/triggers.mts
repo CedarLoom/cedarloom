@@ -225,6 +225,7 @@ export function mergeTriggers(base: Readonly<Record<string, TriggerSpec>>, overr
 // alerts, flow.select and flow.default pick it (triggerState). The run triggers:
 // maintain and backlog start builtin/maintain and builtin/backlog weekly, and their merges twins after 25 merges; the poll fires them
 // (packages/watcher/src/trigger-runner.mts), and a layer sets their switch, flow, time or count, hours, zone, run limit, models and precheck.
+// triage starts TRIAGE_FLOW every day, and triage-opened as a ticket opens; its model comes from models.triage, so neither takes models.
 const LABEL_TRIGGERS = ['implement', 'refine', 'shape'] as const;
 // The default triggers that ship on; any other is off until a layer switches it.
 export const ON_TRIGGERS: readonly string[] = ['implement', 'refine', 'red-main'];
@@ -243,7 +244,13 @@ export const runPair = (name: string): keyof typeof RUN_TRIGGERS | null => {
 const RUN_TIMES = { maintain: 'Mon 04:00', backlog: 'Thu 04:00' } as const;
 // The merges a run trigger's twin counts by default.
 const RUN_MERGES = 25;
-export const DEFAULT_TRIGGERS = [...LABEL_TRIGGERS, ...FIX_TRIGGERS, 'maintain', 'backlog', 'maintain-merges', 'backlog-merges'] as const;
+// The flow that triages a repository's open tickets, whatever event starts it.
+export const TRIAGE_FLOW = 'builtin/triage';
+const TRIAGE_TRIGGERS: Record<'triage' | 'triage-opened', TriggerSpec> = {
+  triage: { enabled: true, trigger: 'schedule', at: 'daily 05:00', flow: TRIAGE_FLOW },
+  'triage-opened': { enabled: true, trigger: 'issue.opened', flow: TRIAGE_FLOW },
+};
+export const DEFAULT_TRIGGERS = [...LABEL_TRIGGERS, ...FIX_TRIGGERS, 'maintain', 'backlog', 'maintain-merges', 'backlog-merges', 'triage', 'triage-opened'] as const;
 const isShipped = (name: string) => (DEFAULT_TRIGGERS as readonly string[]).includes(name);
 const EVENT_FIELDS = ['enabled', 'flow', 'activeHours'];
 const RUN_FIELDS = [...EVENT_FIELDS, 'timezone', 'maxRunsPerWindow', 'models', 'precheck'];
@@ -261,6 +268,7 @@ export function defaultTriggers(labels: { ready: string; refine: string; shape: 
     'red-main': { enabled: true, trigger: 'branch.red', flow },
     alerts: { enabled: true, trigger: 'alert.opened', flow },
     ...Object.fromEntries(runs),
+    ...structuredClone(TRIAGE_TRIGGERS),
   };
 }
 // The errors of a layer's flow.triggers (override) at path against the default triggers: a field a default trigger does not take, a
@@ -273,7 +281,8 @@ export function defaultTriggerErrors(override: unknown, path: string, switched: 
     if (!isObject(entry)) continue;
     if (typeof entry['enabled'] === 'boolean') switched.add(name);
     const label = (LABEL_TRIGGERS as readonly string[]).includes(name);
-    const takes = label || (FIX_TRIGGERS as readonly string[]).includes(name) ? EVENT_FIELDS : [...RUN_FIELDS, name.endsWith('-merges') ? 'count' : 'at'];
+    const triage = Object.hasOwn(TRIAGE_TRIGGERS, name);
+    const takes = label || (FIX_TRIGGERS as readonly string[]).includes(name) ? EVENT_FIELDS : [...RUN_FIELDS.filter((f) => !triage || f !== 'models'), ...(name === 'triage-opened' ? [] : [name.endsWith('-merges') ? 'count' : 'at'])];
     for (const key of Object.keys(entry).filter((k) => !takes.includes(k) && !k.startsWith('//'))) {
       // A label trigger's filter comes from its label; a field another trigger takes does not apply to this one.
       const why = (label || key !== 'filter' ? BOUND[key] : undefined) ?? (Object.hasOwn(TRIGGER['properties'] as object, key) ? 'does not apply to it' : 'is not a trigger field');

@@ -12,7 +12,7 @@ import { program } from '@cedarloom/shared/git';
 import { classModels, overrideBelow } from '@cedarloom/config/model-override';
 import type { Item } from '@cedarloom/contracts/tracker';
 import type { PullRequest } from '@cedarloom/contracts/tracker';
-import { eventSupport, inActiveHours, READ_TRIGGERS, runPair, type TriggerSpec, triggerState, withinRunWindow } from '@cedarloom/config/triggers';
+import { eventSupport, inActiveHours, READ_TRIGGERS, runPair, TRIAGE_FLOW, type TriggerSpec, triggerState, withinRunWindow } from '@cedarloom/config/triggers';
 import type { TrackerEntry } from '@cedarloom/config/config';
 import type { Candidate } from '@cedarloom/config/account-usage';
 import { isFlowRun, issueHome, newFlowRunId, openFlowRuns, type FlowStart } from './runs/facts.mts';
@@ -305,10 +305,14 @@ function fire(repo: string, home: string, issues: string, name: string, spec: Tr
     // A run.ended event's run follows the run that ended, on that run's issue of repo, if any, one deeper in its chain.
     const parent = ended?.runs.get(m.key) ?? null;
     const depth = parent === null ? null : parent.chainDepth + 1;
-    const n = parent !== null ? (parent.tracker === null ? parent.issue : null) : subject === undefined ? null : m.subject!.number!;
+    // A triage run lists the open tickets itself, so it follows no one ticket, and an open one takes a new ticket too.
+    const triage = spec.flow === TRIAGE_FLOW, triaging = triage ? openFlowRuns(runs()).find((r) => r.template === TRIAGE_FLOW && sameRepo(r.repo, repo)) : undefined;
+    const n = triage ? null : parent !== null ? (parent.tracker === null ? parent.issue : null) : subject === undefined ? null : m.subject!.number!;
     const where = n === null ? `${repo} trigger ${name} ${parent?.runId ?? m.key}` : `${refOf(home, n, byKey)} trigger ${name}`;
     const runId = newFlowRunId();
     const found: Found = depth !== null && depth > MAX_CHAIN_DEPTH ? { skip: `flow run ${parent!.runId} is ${parent!.chainDepth} deep in its chain, and a chain goes ${MAX_CHAIN_DEPTH} deep at most` }
+      : triaging ? { skip: `flow run ${triaging.runId} triages the open tickets` }
+      : triage ? { body: subjectless(name, spec, m), title: `trigger ${name}`, labels: [], branch: `cedarloom/${runId}` }
       : subject === 'pull-request' ? pullStart(io.pull(repo, n!), repo, n!, base, poll)
       : n !== null ? issueStart(io.issue(home, n, outside), repo, home, n, spec.trigger === 'issue.closed' || parent?.outcome === 'merged', cfg, writes, poll)
       : parent !== null ? { body: '', title: `flow run ${parent.runId}`, labels: [], branch: `cedarloom/${name}-${parent.runId}` }
@@ -338,7 +342,7 @@ function fire(repo: string, home: string, issues: string, name: string, spec: Tr
       if (checked.status === 1) { dropUnstarted(home, name, m.key); passEvent(home, name, m.key); later(m); continue; }
     }
     const start: FlowStart = {
-      repo, clone: clone(), base, branch, issue: subject === 'pull-request' ? null : n, ...(outside ? { tracker: home, ...(byKey ? { key: true } : {}) } : {}), body: found.body, risk, labels: found.labels,
+      repo, clone: clone(), base, branch, issue: subject === 'pull-request' ? null : n, ...(outside && n !== null ? { tracker: home, ...(byKey ? { key: true } : {}) } : {}), body: found.body, risk, labels: found.labels,
       taskKeys: n === null ? [] : [key(home, n)], template: spec.flow, ...(spec.models === undefined ? {} : { models: { build: { candidates: spec.models as Candidate[], from: 'trigger' as const, by: name, asked: [] } } }), ...(spec.step === undefined ? {} : { step: spec.step }), sandbox: poll.cfg.sandbox, files: [], config: cfg,
       continues: io.head(repo, branch) !== null, ...(parent === null ? {} : { chain: { parentRunId: parent.runId, depth: depth! } }),
     };

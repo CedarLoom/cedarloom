@@ -19,6 +19,7 @@ import { ScoreMany } from './score-many.tsx';
 import { Section } from './section.tsx';
 import { numberText, percentText, timeText, tokensText } from './task-format.ts';
 import { Tiles } from './tiles.tsx';
+import { TriageView } from './triage.tsx';
 import { ViewTabs } from './view-tabs.tsx';
 import type { WatchedRepos } from './watched-repos.ts';
 import { WindowPicker } from './window-picker.tsx';
@@ -204,11 +205,12 @@ const Scores = ({ client, watched }: { client: Api; watched: WatchedRepos }): Re
  * takes no repository filter). Each read loads on its own and another window or filter asks the server again. Mishaps:
  * the causes of `cedarloom mishaps` of the filter's repositories, named as `watched` names them. Proposals: the
  * watcher's local proposals, to file, dismiss or restore. Choices made for you:
- * the defaults CedarLoom took in place of asking the owner. Only the open tab reads.
+ * the defaults CedarLoom took in place of asking the owner. Triage: each repository's last triage of its open tickets. Only
+ * the open tab reads.
  */
 export const Kaizen = ({ client, watched }: { client: Api; watched: WatchedRepos }): ReactNode => (
   <ViewTabs
-    tabs={['scores', 'mishaps', 'proposals', 'choices']}
+    tabs={['scores', 'mishaps', 'proposals', 'choices', 'triage']}
     tab={useSearch({ from: '/kaizen', select: ({ tab }) => tab })}
     name={(tab) => text('ui.kaizen.tab', { tab })}
     panels={{
@@ -216,6 +218,7 @@ export const Kaizen = ({ client, watched }: { client: Api; watched: WatchedRepos
       mishaps: <Mishaps client={client} watched={watched} />,
       proposals: <ProposalsView client={client} />,
       choices: <ChoicesView client={client} />,
+      triage: <TriageView client={client} watched={watched} />,
     }}
   />
 );

@@ -110,7 +110,7 @@ export const labelerOf = (repo: string, label: string, poll: Poll) => (n: number
   return login;
 };
 // Each label, once per watcher run, without --force, so an owner's color and description stay.
-export function createLabels(repo: string, labels: (readonly [string, string])[], poll: Poll) {
+export function createLabels(repo: string, labels: readonly (readonly [string, string])[], poll: Pick<Poll, 'readyLabelled'>) {
   const labelKey = `${repo.toLowerCase()} ${labels[0]![0].toLowerCase()}`;
   if (poll.readyLabelled.has(labelKey)) return;
   for (const [name, description] of labels) try { trackerOf(repo).createLabel(repo, { name, description, color: 'ededed' }); } catch (e) {
@@ -121,7 +121,7 @@ export function createLabels(repo: string, labels: (readonly [string, string])[]
 // Not picked again: an issue whose body's author is not trusted goes to the owner, without its text. Gives why, for the log.
 export function bodyToOwner(repo: string, n: number, item: Post & { editors?: Editor[] }, ready: string, queued: boolean) {
   const by = item.author ?? 'a deleted account';
-  const why = `its body is by ${by}, whose text does not count, or was edited by an account whose text does not`;
+  const why = `its body is by ${by}, whose text does not count, or its title or body was edited by an account whose text does not`;
   // needs-human first: a failed call keeps the label, so the next poll tries again, and needs-human alone already holds it.
   toOwner(repo, n, `No CedarLoom worker started for this issue: ${why}`, ready, queued, null);
   dropLabel(repo, n, 'issue', ready);
