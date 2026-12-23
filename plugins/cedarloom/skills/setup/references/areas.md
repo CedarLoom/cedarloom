@@ -6,6 +6,16 @@ What each area of `assets/areas.json` compares in Read only and applies, by the 
 
 `cedarloom setup` sets up CedarLoom itself: the keys the user config lacks (the model roles of the selected agents, the repository's `watch` entry) and the labels the repository lacks, then its warnings. It runs the plugin installed in Claude Code, Codex, Antigravity or Copilot CLI; without one, its error is the user's step. Read only runs `cedarloom setup --agents <selected> --plan <plan file> </dev/null`, `<selected>` the programs of the selected agents, comma-separated (`claude,agy`), `<plan file>` a new file in a temporary folder: without a terminal it prints its plan, saves it there and applies nothing. Apply runs `cedarloom setup --apply <plan file>`, which applies nothing when its plan changed since: run the Read only command again, show the new plan, ask again and apply that file.
 
+Read only also runs `node <skill folder>/scripts/advice.mts` in the repository root, with a shell timeout of 5 minutes. It changes nothing; its requests to the public Directory name the installed items listed there. Show its lines grouped by kind, `note` a finding with its evidence, `skip` what it could not read. The steps are the user's, never setup's:
+
+- `loaded twice`: remove the skill folder, or turn the plugin off.
+- `stale plugin record`: add a marketplace that is gone again; uninstall a plugin its marketplace does not list.
+- `record bloat`: harmless; leave the records. A plain uninstall removes the user-scope install too.
+- `no lock entry`: nothing updates this global skill: install it with the skills CLI, unless the user wrote it.
+- `unused for 30 days`: remove it if the user does not miss it.
+- `auto memory does not fully load`: shorten that `MEMORY.md`; Claude Code drops the lines past its limit.
+- `Directory`: the [CedarLoom Directory](https://cedarloom.github.io/directory/)'s score and safety flags, `unrated` without a record. Before its next use, look at an item with a flag or another commit than the rated one.
+
 ## sandbox
 
 - `none`: nothing more.
