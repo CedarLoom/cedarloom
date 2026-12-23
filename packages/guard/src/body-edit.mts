@@ -1,5 +1,5 @@
 // Reads the edits of a GitHub issue's or pull request's text a command makes: the new text from the call, the old one from GitHub, which keeps
-// it. The guard logs what changes; an issue edit whose texts this cannot read, and one that names a lower risk class, stays refused.
+// it. The guard logs what changes; an issue edit whose texts this cannot read stays refused.
 import { accessSync, closeSync, constants, existsSync, fstatSync, openSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { removalOkFor } from '@cedarloom/config/hook-settings';
@@ -88,7 +88,7 @@ function filed(path: string, { command, calls, reads, cwd }: Shell): string | nu
 }
 
 // The text an edit sends, or null where the guard cannot read it or it has several.
-export function sentText({ texts = [], files = [], exact = [] }: Pick<BodyEdit, 'texts' | 'files' | 'exact'>, shell: Shell): string | null {
+function sentText({ texts = [], files = [], exact = [] }: Pick<BodyEdit, 'texts' | 'files' | 'exact'>, shell: Shell): string | null {
   try {
     const given = new Set([...exact, ...texts.map((t) => worded(t, shell)), ...files.map((f) => filed(f, shell))]);
     return given.size === 1 ? [...given][0]! : null;
@@ -98,11 +98,11 @@ export function sentText({ texts = [], files = [], exact = [] }: Pick<BodyEdit, 
   }
 }
 
-// The issues and pull requests a call's edits change, with the text each gets and how it changes, or null where one of an issue stays refused; a pull request's text is the
+// The issues and pull requests a call's edits change, with how its text changes, or null where one of an issue stays refused; a pull request's text is the
 // session's own, so an edit of it always passes. Every shell reading gives an edit again: an item is read once.
-export function readEdits(edits: BodyEdit[], shell: Shell): (Edited & { text: string | null })[] | null {
+export function readEdits(edits: BodyEdit[], shell: Shell): Edited[] | null {
   const { olds } = shell;
-  const out: (Edited & { text: string | null })[] = [];
+  const out: Edited[] = [];
   for (const { pull = false, refs, ...edit } of edits) {
     const text = sentText(edit, shell);
     const items = refs.every((r) => typeof r === 'string') ? ghReadyRefs(['issue', ...refs]) : refs;
@@ -116,14 +116,14 @@ export function readEdits(edits: BodyEdit[], shell: Shell): (Edited & { text: st
           olds.set(key, was);
           // The owner's consent label on the issue passes any edit of its text.
           const consent = ownersRead() ? removalOkFor(repo) : null;
-          const agreed = pull || (consent !== null && was.labels.some((l) => l.name.toLowerCase() === consent));
-          change = text === null ? (agreed ? UNREAD_TEXT : null) : bodyChange(was.body, text, agreed);
+          if (text !== null) change = bodyChange(was.body, text);
+          else if (consent !== null && was.labels.some((l) => l.name.toLowerCase() === consent)) change = UNREAD_TEXT;
         }
       } catch {
         // An item no lookup shows.
       }
       if (change === null && !pull) return null;
-      out.push({ repo: repo ?? '?', n: n ?? '?', change: change ?? UNREAD_TEXT, text });
+      out.push({ repo: repo ?? '?', n: n ?? '?', change: change ?? UNREAD_TEXT });
     }
   }
   return out;

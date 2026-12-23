@@ -10,7 +10,7 @@ import type { Agent } from '@cedarloom/hosts/registry';
 import type { Risk } from '@cedarloom/shared/ranks';
 import type { Candidate, Usage } from '../src/account-usage.mts';
 import { bucketKeyOf, isFableFull, pickModel } from '../src/model-pick.mts';
-import { issueRisk } from '../src/flow.mts';
+import { labelRisk } from '../src/flow.mts';
 
 const H = 3_600_000, NOW = Date.parse('2026-12-16T12:00:00Z');
 const LINES = { claude: { fiveHour: 90, weekly: 95 }, codex: { fiveHour: 90, weekly: 95 }, antigravity: { fiveHour: 90, weekly: 95 }, opencode: { fiveHour: 90, weekly: 95 } };
@@ -212,9 +212,9 @@ void test('model pick: user config resolves per-risk build, review, verify and f
   }
 });
 
-void test('model pick: issueRisk extracts highest Risk class and defaults to elevated', () => {
-  assert.equal(issueRisk('**Why:** Risk: routine (typo fix).'), 'routine');
-  assert.equal(issueRisk('**Why:** Risk: **critical** (auth).'), 'critical');
-  assert.equal(issueRisk('**Why:** Risk: routine, upgraded to Risk: elevated.'), 'elevated');
-  assert.equal(issueRisk('No risk class named here.'), 'elevated');
+void test('model pick: the highest risk label is the class, and there is none without one', () => {
+  assert.equal(labelRisk(['bug', 'CL:Risk:Routine'], ['cl:risk']), 'routine');
+  assert.equal(labelRisk(['cl:risk:critical', 'cl:risk:routine'], ['cl:risk']), 'critical');
+  assert.equal(labelRisk(['level:elevated', 'cl:risk:critical'], ['level']), 'elevated');
+  assert.equal(labelRisk(['cl:risk:none', 'cl:riskless'], ['cl:risk']), null);
 });

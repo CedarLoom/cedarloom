@@ -3,7 +3,7 @@
 // the signed-in account's next 7-day reset of the run's agent would discard,
 // and a Claude bench run for each Claude model that models.json gains, which waits for such room too. A leftover run never takes room the build workers could use before that reset.
 import { counted, type Burn, type Usage } from '@cedarloom/config/account-usage';
-import { AGENTS, type Agent } from '@cedarloom/hosts/registry';
+import { AGENTS, type Agent, HOSTS } from '@cedarloom/hosts/registry';
 import { type Lines } from '@cedarloom/hosts/agent/contract';
 
 // The hours one task run of a bench takes at most: its worker stops after 60 minutes (bench.mts), and its checks run after it.
@@ -84,7 +84,7 @@ export function nextRun(kept: Kept, bench: { agents: { agent: Agent; left: Left 
     });
     if (s && left) {
       const until = Math.min(left.resetsAt, ...extras(s).flatMap((a) => { const r = roomOf(a); return r ? [r.resetsAt] : []; }));
-      return { kind: 'bench', suite: s.name, agent, model: agent === 'claude' ? kept.pending[0] ?? null : null, hours: hours(s), until };
+      return { kind: 'bench', suite: s.name, agent, model: HOSTS[agent].benchesNewModels ? kept.pending[0] ?? null : null, hours: hours(s), until };
     }
   }
   const judge = judges.find((j) => fits(j.left, JUDGE_HOURS, kept.used.judge[j.agent]));

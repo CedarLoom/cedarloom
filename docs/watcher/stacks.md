@@ -18,7 +18,7 @@ An issue that stacks is not held by the blocker or the line. One that fails any 
 
 ## Building
 
-The worker of a stacked issue starts from the head branch of the pull request below, its flow run opens the pull request ready for review on that branch, and the watcher links it into the stack with GitHub's stacks endpoint (`POST /repos/<owner>/<repo>/stacks`, or `/stacks/<number>/add`). Each part has its own risk class, checks and, where its flow template reviews, review (the default, `builtin/plain`, runs none), and closes only its own issue (`Closes <owner>/<repo>#<number>`). A link that fails is logged and tried again on the next push: it changes nothing else.
+The worker of a stacked issue starts from the head branch of the pull request below, its flow run opens the pull request ready for review on that branch, and the watcher links it into the stack with GitHub's stacks endpoint (`POST /repos/<owner>/<repo>/stacks`, or `/stacks/<number>/add`). Each part has its own risk class, checks and, where its flow template reviews, review (the default, `builtin/implement`, runs none), and closes only its own issue (`Closes <owner>/<repo>#<number>`). A link that fails is logged and tried again on the next push: it changes nothing else.
 
 ## Restack
 

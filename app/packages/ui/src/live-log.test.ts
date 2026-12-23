@@ -1,4 +1,4 @@
-import { NO_WAITS, QUIET_COUNTS } from '@cedarloom/core/task-samples';
+import { NO_WAITS, QUIET_COUNTS, UNREAD } from '@cedarloom/core/task-samples';
 import { createElement } from 'react';
 import { expect, it } from 'vitest';
 import { api } from './api.ts';
@@ -33,6 +33,7 @@ const runningTask: Task = {
   score: null,
   shares: { time: {}, tokens: null },
   waits: NO_WAITS,
+  ...UNREAD,
 };
 
 const openRun: JournalRun = {

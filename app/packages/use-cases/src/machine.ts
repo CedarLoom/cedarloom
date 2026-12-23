@@ -1,4 +1,5 @@
 import {
+  AnonymousReport,
   type CliCompat,
   cliCompat,
   type NeedsHumanNever,
@@ -29,6 +30,10 @@ export const mishapLog = (exec: Exec): Promise<Opened<MishapLog>> =>
 /** Each check of how CedarLoom performs, from `cedarloom health --json`, which reads local files and makes no model call. */
 export const healthReport = (exec: Exec): Promise<Opened<HealthReport>> =>
   whole(exec, 'cedarloom', ['health', '--json'], HealthReport);
+
+/** How CedarLoom ran on this machine in the last 30 days without a name, path or text of the user's, from `cedarloom export --json`. */
+export const anonymousReport = (exec: Exec): Promise<Opened<AnonymousReport>> =>
+  whole(exec, 'cedarloom', ['export', '--json'], AnonymousReport);
 
 /** The checks of `cedarloom doctor --json`, which exits 1 with all of them when one fails. */
 export const setupChecks = async (exec: Exec): Promise<Opened<SetupChecks>> => {

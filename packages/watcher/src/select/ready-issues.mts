@@ -1,6 +1,7 @@
 // The ready issues of one tracker: which may start, in which batch, stack or hold, and the flow run each starts (issues.mts pollIssues).
 import { createHash } from 'node:crypto';
 import { buildFor } from '@cedarloom/config/config';
+import { labelRisk } from '@cedarloom/config/flow';
 import type { Post } from '@cedarloom/contracts/tracker';
 import { size, startsAfter } from '@cedarloom/shared/issue-text';
 import { areasOf, scopeRoom, sessionOf } from '@cedarloom/shared/order';
@@ -9,12 +10,13 @@ import { sameRepo } from '@cedarloom/shared/repository';
 import { agentPost } from '@cedarloom/shared/thread';
 import { handGroups, recordPlan } from '../batch-command.mts';
 import { groupBatches, type Planned } from '../batch.mts';
-import { key, message, note, noteHeld, type Poll, readJson, READY_COMMENTS, repositoryOf, sameLabel, trackerOf, writeJson } from '../common.mts';
+import { key, labelsOf, message, note, noteHeld, type Poll, readJson, READY_COMMENTS, repositoryOf, sameLabel, trackerOf, writeJson } from '../common.mts';
 import { fenced } from '../merge/comments.mts';
 import { busyServers, planRoutine } from '../model-servers.mts';
 import { filesOf, paths, pick, tier } from '../ready.mts';
 import type { Pr } from '../records/pull-request.mts';
 import { issueHome, openFlowRuns, stackParent } from '../runs/facts.mts';
+import { pickable, pickAt, pickTemplate } from '../runs/plan.mts';
 import { lowerOf, stackOn, stacksOn } from '../stack.mts';
 import { admitted, areaScopes, hostRoom, queue, QUEUE_READ } from '../starts.mts';
 import { type ReadyStart, startReady } from '../starts/ready-start.mts';
@@ -103,16 +105,35 @@ function readCandidates({ repo, home, base, head, prs, cfg, poll, inside, names,
   return { areas, batchOn, stacked, candidates, blockersRead };
 }
 // Why an issue starts on the first build candidate alone, else null.
-const alone = (l: ReadyList, i: ListedIssue) => (retried(l, i) ? 'a retry' : taskRisk(l.home, l.inside, i.number, i.body, i.labels.map((l) => l.name), l.poll) === 'critical' ? 'critical work' : null);
+const alone = (l: ReadyList, i: ListedIssue) => (retried(l, i) ? 'a retry' : taskRisk(l.home, i.labels.map((l) => l.name)) === 'critical' ? 'critical work' : null);
 // The risk class of an issue whose build list names no candidate, which waits alone too unless it has a model override; else null.
 function emptied(l: ReadyList, i: ListedIssue): Risk | null {
-  const risk = taskRisk(l.home, l.inside, i.number, i.body, i.labels.map((l) => l.name), l.poll);
+  const risk = taskRisk(l.home, i.labels.map((l) => l.name));
   const level = l.cfg.models.levels?.build[risk] ?? l.cfg.models.build;
   return level.candidates.length || (alone(l, i) === null && buildFor(level, size(i.body)).candidates.length) || overrideOf(l, i) ? null : risk;
 }
-type PickOptions = Parameters<typeof pick>[1] & Required<Pick<Parameters<typeof pick>[1], 'areaRoom'>>;
+// Whether a ticket has no class yet or is still to be refined, so it starts alone (planBatches).
+const raw = (home: string, labels: string[]) => labelRisk(labels, [labelsOf(home).risk]) === null || labels.some((l) => sameLabel(l, labelsOf(home).refine));
+// Whether the flows that may build an issue triage a ticket themselves (a triage step), its own pick's and, where one may take it, its batch's:
+// its body then needs no ready form. One whose flow cannot be picked keeps the ready check.
+function triagesOf({ repo, clone, base, cfg, home, issues }: ReadyList) {
+  const known = new Map<string, boolean>();
+  return (n: number): boolean => {
+    const labels = issues.find((i) => i.number === n)?.labels.map((l) => l.name) ?? [], risk = taskRisk(home, labels);
+    try {
+      const at = pickAt(clone(), base, repo);
+      const flows = [pickTemplate(cfg.flow, { risk, repo, paths: [], labels }, at).template, ...(cfg.flow.batch.enabled && risk !== 'critical' && !raw(home, labels) ? [cfg.flow.batch.flow[risk]] : [])];
+      return flows.every((id) => {
+        if (!known.has(id)) known.set(id, pickable(id, cfg.flow, at).template.steps.some((s) => s.kind === 'script' && s.script === 'triage'));
+        return known.get(id)!;
+      });
+    } catch { return false; }
+  };
+}
+type PickOptions = Parameters<typeof pick>[1] & Required<Pick<Parameters<typeof pick>[1], 'areaRoom' | 'formless'>>;
 // What the pick judges the issues by, each pull request a body names read once.
-function pickOptions({ repo, writes, poll, names }: ReadyList, limit: Limit, areas: Candidates['areas']): PickOptions {
+function pickOptions(l: ReadyList, limit: Limit, areas: Candidates['areas']): PickOptions {
+  const { repo, writes, poll, names } = l;
   // Each area's room under its own limits now, so an issue held there takes no slot of the worker cap from another area's.
   const areaRoom = areaScopes(poll, repo).map((s) => ({ area: s.area, ...scopeRoom([s], true) }));
   const pullStates = new Map<string, ReturnType<typeof pullState>>();
@@ -124,7 +145,7 @@ function pickOptions({ repo, writes, poll, names }: ReadyList, limit: Limit, are
     pullStates.set(k, state);
     return state;
   };
-  return { trusted: writes, ...limit, now: Date.now(), pull, areas, areaRoom, labels: names };
+  return { trusted: writes, ...limit, now: Date.now(), pull, areas, areaRoom, labels: names, formless: triagesOf(l) };
 }
 // A critical issue starts on the build role's first candidate or one within the bench margin, a retried one on the first alone, at
 // no size's model. While none of its candidates has room it waits alone: they take no slot from the other issues and hold neither a leftover run (hostWaits) nor a scheduled run (readyWaits).
@@ -149,18 +170,20 @@ function heldAlone(l: ReadyList, { candidates }: Candidates, options: PickOption
   return held;
 }
 // Batches (flow.batch, batch.mts): the issues that would start but for their open blockers and the room, which stay with their run
-// where it is the owner's queue, a stacked part, a retry, a model override or critical work. A batch starts as its first issue, with that issue's turn and
+// where it is the owner's queue, a stacked part, a retry, a model override or critical work, or where it has no class yet or is still to be refined, which its run does
+// first and then gives it back (runs/class.mts). A batch starts as its first issue, with that issue's turn and
 // slot, and the files and risk of all; its other issues leave the pick and wait with it.
 function planBatches(l: ReadyList, { areas, batchOn, stacked, candidates }: Candidates, options: PickOptions, held: number[]): Planned[] {
-  const { repo, home, cfg, poll, inside, issues, ref, free } = l;
+  const { repo, home, cfg, poll, issues, ref, free } = l;
+  const untriaged = (i: ListedIssue) => options.formless(i.number) && raw(home, i.labels.map((l) => l.name));
   const planned: Planned[] = batchOn ? (() => {
-    const solo = new Set(issues.filter((i) => !free(i) || i.queued !== undefined || stacked.has(i.number) || held.includes(i.number) || emptied(l, i) !== null || retried(l, i) || overrideOf(l, i) || unbatched.has(ref(i.number))).map((i) => i.number));
+    const solo = new Set(issues.filter((i) => !free(i) || i.queued !== undefined || stacked.has(i.number) || held.includes(i.number) || emptied(l, i) !== null || untriaged(i) || retried(l, i) || overrideOf(l, i) || unbatched.has(ref(i.number))).map((i) => i.number));
     const eligible = new Set(pick(candidates.map((c) => ({ ...c, blockers: [] })), { ...options, room: Infinity, areas: [], areaRoom: [] }).picked);
     let groups: number[][] = [];
     try { groups = handGroups(repo); } catch (e) { note(poll, 'batches', `groups started by hand not read: ${message(e)}`, 'warn'); }
     const hand = new Map(groups.flatMap((g, i) => g.map((n) => [n, `hand:${i}`] as const)));
     const startable = issues.filter((i) => eligible.has(i.number)).sort((a, b) => tier(a) - tier(b) || a.number - b.number);
-    return groupBatches(startable.map((i) => ({ number: i.number, labels: i.labels.map((l) => l.name), milestone: milestoneOf(home, i), ...(hand.has(i.number) ? { group: hand.get(i.number)! } : {}), files: candidates.find((c) => c.number === i.number)?.files ?? [], risk: taskRisk(home, inside, i.number, i.body, i.labels.map((l) => l.name), poll), blockers: candidates.find((c) => c.number === i.number)?.blockers ?? [] })), cfg.flow.batch, solo, areas);
+    return groupBatches(startable.map((i) => ({ number: i.number, labels: i.labels.map((l) => l.name), milestone: milestoneOf(home, i), ...(hand.has(i.number) ? { group: hand.get(i.number)! } : {}), files: candidates.find((c) => c.number === i.number)?.files ?? [], risk: taskRisk(home, i.labels.map((l) => l.name)), blockers: candidates.find((c) => c.number === i.number)?.blockers ?? [] })), cfg.flow.batch, solo, areas);
   })() : [];
   if (batchOn) try { recordPlan(repo, planned); } catch (e) { note(poll, 'batches', `not written: ${message(e)}`, 'error'); }
   return planned;

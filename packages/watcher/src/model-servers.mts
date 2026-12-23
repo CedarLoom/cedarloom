@@ -15,7 +15,7 @@ import type { Risk } from '@cedarloom/shared/ranks';
 import { escaped } from '@cedarloom/shared/child';
 import { stateFolder } from '@cedarloom/shared/state';
 import { writeFileAtomic } from '@cedarloom/shared/atomic-write';
-import type { Agent } from '@cedarloom/hosts/registry';
+import { type Agent, runsOpenModels } from '@cedarloom/hosts/registry';
 import { exec, live, message, type Poll } from './common.mts';
 
 const SERVER_COOLDOWN_MS = 30 * 60_000;
@@ -70,7 +70,7 @@ function remember(id: string, ref: string, up: boolean): void {
 // The OpenCode provider id of a candidate's or a job's model, which names the model server it runs on where one has that id; null for
 // another agent's. A server that left the config still has its job by it.
 export const serverIdOf = ({ agent, model }: { agent?: string; model?: string }): string | null =>
-  (agent === 'opencode' && model !== undefined ? model.slice(0, Math.max(model.indexOf('/'), 0)) : null);
+  (runsOpenModels(agent) && model !== undefined ? model.slice(0, Math.max(model.indexOf('/'), 0)) : null);
 
 export const busyServers = ({ jobs, running }: Pick<Poll, 'jobs' | 'running'>): Set<string> =>
   new Set(jobs.filter((j) => !j.handled && running.has(live(j))).flatMap((j) => serverIdOf(j) ?? []));

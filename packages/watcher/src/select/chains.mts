@@ -4,7 +4,7 @@ import type { Item } from '@cedarloom/contracts/tracker';
 import { FlowNotFoundError } from '@cedarloom/flow/flows';
 import { listRuns, readJournal, reduceRun, type RunState } from '@cedarloom/flow/journal';
 import { authorLogin, trusts } from '@cedarloom/shared/precheck';
-import { rankOf, type Risk, RISKS } from '@cedarloom/shared/ranks';
+import type { Risk } from '@cedarloom/shared/ranks';
 import { sameRepo } from '@cedarloom/shared/repository';
 import { byAgent } from '@cedarloom/shared/thread';
 import { addLabel, type Config, dropLabel, key, labelsOf, log, message, note, type Poll, readJson, record, sameLabel, trackerOf, UNSETTLED } from '../common.mts';
@@ -46,7 +46,7 @@ export function followChains(repo: string, clone: () => string, base: string, cf
       if (children().some((r) => r.issue === n)) continue;
       const why = linkRefusal(repo, n, own, since, labels, trusted, appBotUnread);
       let hold: string | null = null;
-      if (typeof why !== 'string') try { hold = linkHold(repo, n, why, cfg, labels.deferred, linkRisk(repo, n, why, parent, poll)); } catch (e) { hold = `its blockers not read: ${message(e)}`; }
+      if (typeof why !== 'string') try { hold = linkHold(repo, n, why, cfg, labels.deferred, linkRisk(repo, why, parent)); } catch (e) { hold = `its blockers not read: ${message(e)}`; }
       if (why === 'wait' || hold !== null) { waits = true; if (hold !== null) note(poll, `${repo}#${n}`, `the ${next} run after flow run ${parent.runId} waits: ${hold}`); continue; }
       if (typeof why === 'string') { note(poll, `${repo}#${n}`, `no ${next} run after flow run ${parent.runId}: ${why}`, 'warn'); continue; }
       // A batch's chain goes on with the batch where its first issue does: its other issues are read again, and one that is gone, closed,
@@ -57,9 +57,9 @@ export function followChains(repo: string, clone: () => string, base: string, cf
         const read = linkRefusal(repo, m.number, m.number, since, labels, trusted, appBotUnread);
         if (read === 'wait') { late = true; break; }
         if (typeof read === 'string') { note(poll, `${repo}#${m.number}`, `not carried to the ${next} run after flow run ${parent.runId}: ${read}`, 'warn'); continue; }
-        const risk = taskRisk(repo, true, m.number, read.body, read.labels.map((l) => l.name), poll);
+        const risk = taskRisk(repo, read.labels.map((l) => l.name));
         let held: string | null = risk === 'critical' ? 'it is critical now' : null;
-        if (held === null) try { held = linkHold(repo, m.number, read, cfg, labels.deferred, linkRisk(repo, m.number, read, parent, poll)); } catch (e) { held = `its blockers not read: ${message(e)}`; }
+        if (held === null) try { held = linkHold(repo, m.number, read, cfg, labels.deferred, linkRisk(repo, read, parent)); } catch (e) { held = `its blockers not read: ${message(e)}`; }
         if (held !== null) { note(poll, `${repo}#${m.number}`, `not carried to the ${next} run after flow run ${parent.runId}: ${held}`, 'warn'); continue; }
         carried.push({ number: m.number, title: read.title, body: read.body, risk });
       }
@@ -92,17 +92,15 @@ export function chainHeld(repo: string): Set<number> {
     } catch { return []; }
   }));
 }
-// A next run's risk class: issue n's (taskRisk, its body's over its risk labels), never below chain run parent's, as a worker wrote the
-// body it files.
-const linkRisk = (repo: string, n: number, item: Item, parent: RunState, poll: Pick<Poll, 'self'>): Risk =>
-  RISKS[Math.max(rankOf(taskRisk(repo, true, n, item.body, item.labels.map((l) => l.name), poll), RISKS), rankOf(parent.risk ?? 'routine', RISKS))]!;
+// A next run's risk class: its issue's (taskRisk), never below chain run parent's, as a worker filed the issue.
+const linkRisk = (repo: string, item: Item, parent: RunState): Risk => higher(taskRisk(repo, item.labels.map((l) => l.name)), parent.risk ?? 'routine');
 // Starts the next flow of chain run parent on issue n of repo, as read now (item), and claims the issue; false where the start failed
 // other than by a refusal, so the next poll tries again.
 function startLink(repo: string, n: number, item: Item, parent: RunState, carried: Carried[], clone: () => string, base: string, cfg: Config, poll: Poll): boolean {
   const next = parent.next[0]!, labels = item.labels.map((l) => l.name);
   const branch = branchOf(branchStem(null, n), item.title, labels);
   try {
-    const risk = carried.reduce((r, c) => higher(r, c.risk), linkRisk(repo, n, item, parent, poll));
+    const risk = carried.reduce((r, c) => higher(r, c.risk), linkRisk(repo, item, parent));
     const child = startFlowRun({ repo, clone: clone(), base, branch, issue: n, body: item.body, risk, labels, continues: headOf({ repo, branch }) !== null, taskKeys: [key(repo, n), ...carried.map((i) => key(repo, i.number))], ...(carried.length ? { batch: { issues: carried.map(({ number, title, body }) => ({ number, title, body })), hardFiles: parent.batch!.hardFiles } } : {}), template: next, links: { of: parent.chainOf!, next: parent.next.slice(1) }, chain: { parentRunId: parent.runId, depth: parent.chainDepth + 1 }, sandbox: poll.cfg.sandbox, files: [], config: cfg }, flowHooks);
     for (const m of [n, ...carried.map((c) => c.number)]) record({ event: 'claimed', at: new Date().toISOString(), repo, issue: m, pr: null }, `${repo}#${m}`);
     const { session, ready } = labelsOf(repo);

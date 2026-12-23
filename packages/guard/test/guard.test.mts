@@ -45,7 +45,12 @@ test('guard: an owner label any repository section of the user config renames is
   assert.equal(run(renamed, 'gh issue edit 5 -R acme/b --add-label bug'), null);
   // A name whose letters fold into others is the owner's in the spelling the config gives, as a label and as a prefix.
   const folded = { labels: { planAccepted: 'Groß', model: 'Maß', risk: 'Straße' } };
-  for (const label of ['Groß', 'maß:x', 'straße:routine']) assert.match(run(folded, `gh issue edit 5 -R acme/b --add-label ${label}`) ?? '', /refused a change that sets an owner's label/, label);
+  for (const label of ['Groß', 'maß:x', 'straße:none']) assert.match(run(folded, `gh issue edit 5 -R acme/b --add-label ${label}`) ?? '', /refused a change that sets an owner's label/, label);
+  // A prefix that ends in a colon makes a GitLab scope, of which an issue keeps one label: a lower class would take the higher one's place.
+  const scoped = { labels: { risk: 'risk:' } };
+  assert.match(run(scoped, 'glab issue update 5 --label risk::routine') ?? '', /refused a change that sets an owner's label/);
+  assert.equal(run(scoped, 'glab issue update 5 --label risk::critical'), null);
+  assert.match(run({ labels: { risk: 'cl::risk' } }, 'glab issue update 5 --label cl::risk:routine') ?? '', /refused a change that sets an owner's label/);
   assert.match(run({ ...renamed, typo: 1 }, 'gh issue edit 5 -R acme/b --add-label bug') ?? '', /refused a label change while the CedarLoom config could not be read/);
 });
 
@@ -471,6 +476,52 @@ function dispatchRepo(machine: object | string = { repos: { 'o/r': { dispatchWor
   return { dir, git, run, env: { ...env, XDG_CONFIG_HOME: home } };
 }
 
+test('guard: an agent\'s comment on a watched repository needs the agent line; one the user dictated passes, but not in a worker', async () => {
+  const { dir, run } = dispatchRepo({ watch: { repos: { 'o/r': {} } } });
+  const line = '<!-- cedarloom: agent -->';
+  writeFileSync(join(dir, 'plain.md'), 'Fixed.\n');
+  writeFileSync(join(dir, 'marked.md'), `Fixed.\n\n${line}\n`);
+  writeFileSync(join(dir, 'marked.json'), JSON.stringify({ body: `Fixed.\n\n${line}` }));
+  const reason = async (command: string, extra: NodeJS.ProcessEnv = {}) => (await run(command, {}, { CEDARLOOM_WORKER: '', ...extra })) ?? '';
+  for (const command of [
+    'gh issue comment 1 --body "Fixed."',
+    'gh pr comment 1 --body-file plain.md',
+    'gh pr review 1 --comment -b "Fixed."',
+    'gh issue close 1 -c "Fixed."',
+    'gh api repos/o/r/issues/1/comments -f body="Fixed."',
+    'gh issue comment 1 -R O/R --body "Fixed."',
+    'cd /tmp && gh issue comment 1 --body "Fixed."',
+    `gh issue comment 1 --body "See ${line} here."`,
+    'gh issue comment 1 --body marked.md',
+    'gh pr review 1 -cb "Fixed."',
+    `gh api repos/o/r/issues/1/comments -f body="Fixed.\\n\\n${line}\\n"`,
+    'gh issue comment 1 --body "Use CEDARLOOM_DICTATED=1 here."',
+    `gh issue comment 1 --body "Fixed.\n\n${line}\n" && gh issue comment 2 --body "Fixed."`,
+    `gh issue comment 1 --body "Fixed.\n\n${line}\n" && gh issue comment 2 --body-file plain.md`,
+    'CEDARLOOM_DICTATED=1 gh issue comment 1 --body "Hi." && gh issue comment 2 --body "Fixed."',
+  ]) assert.match(await reason(command), /comment without the line.*<!-- cedarloom: agent -->/, command);
+  for (const command of [
+    `gh issue comment 1 --body "Fixed.\n\n${line}"`,
+    'gh pr comment 1 --body-file marked.md',
+    `gh pr comment 1 --body-file - <<'EOF'\nFixed.\n\n${line}\nEOF`,
+    'gh api repos/o/r/issues/1/comments --input marked.json',
+    'CEDARLOOM_DICTATED=1 gh issue comment 1 --body "Fixed."',
+    'if true; then CEDARLOOM_DICTATED=1 GH_PAGER="a b" gh issue comment 1 --body "Fixed."; fi',
+    `BODY="Fixed.\n\n${line}"; gh issue comment 1 --body "$BODY"`,
+    `cat > new.md <<'EOF'\nFixed.\n\n${line}\nEOF\ngh issue comment 1 --body-file new.md && gh issue comment 2 --body-file new.md`,
+    'gh issue comment 1 -R other/repo --body "Fixed."',
+    'gh issue comment 1 -R other/repo --body "addComment runs after cd."',
+    'gh pr review 1 --approve',
+    'gh issue view 1 --comments',
+    'gh api repos/o/r/issues/1/comments',
+  ]) assert.equal(await reason(command), '', command);
+  assert.match(await reason('CEDARLOOM_DICTATED=1 gh issue comment 1 --body "Fixed."', { CEDARLOOM_WORKER: '1' }), /comment without the line/);
+  assert.equal(await reason('gh issue comment 1 --body "Fixed."', { GH_REPO: 'other/repo' }), '');
+  // An owner entry covers its repositories; a switched-off entry covers none, wherever the call goes.
+  assert.match(await dispatchRepo({ watch: { owners: { o: {} } } }).run('gh issue comment 1 --body "Fixed."') ?? '', /comment without the line/);
+  assert.equal(await dispatchRepo({ watch: { repos: { 'o/r': { enabled: false } } } }).run('cd /tmp && gh issue comment 1 --body "Fixed."'), null);
+});
+
 test('guard: gh workflow run of an allowed file on a pushed branch other than the default branch passes', async () => {
   const { dir, run } = dispatchRepo();
   for (const command of ['gh workflow run snapshots.yml --ref feat/x', 'gh workflow run snapshots.yml --ref=feat/x']) assert.equal(await run(command), null, command);
@@ -642,13 +693,10 @@ test('guard: a removal passes with consent: the owner\'s label on the issue, or 
   assert.equal(await scoped('gh issue close 6 -R acme/b --reason "not planned"'), null);
 });
 
-test('guard: on GitHub a session adds cl:risk:critical alone of the risk labels and removes none, at needsHuman never too', async () => {
+test('guard: on GitHub a session adds a risk label and removes none, at needsHuman never too', async () => {
   const never = removalGuard({}, { needsHuman: 'never' });
   for (const command of [
-    'gh issue edit 6 --add-label cl:risk:routine',
-    'gh pr edit 6 --add-label bug,CL:Risk:Elevated',
-    'gh issue create -t x -b y -l cl:risk:elevated',
-    "gh api repos/o/r/issues/6/labels -f 'labels[]=cl:risk:routine'",
+    'gh issue edit 6 --add-label cl:risk:none',
     'gh issue edit 6 --remove-label cl:risk:critical',
     'gh pr edit 6 --remove-label bug,cl:risk:elevated',
     'gh pr edit 6 --remove-label "$LABEL"',
@@ -662,7 +710,7 @@ test('guard: on GitHub a session adds cl:risk:critical alone of the risk labels 
     `gh api graphql -f query='mutation { removeLabelsFromLabelable(input: {labelableId: "I_1", labelIds: ["L_1"]}) { clientMutationId } }'`,
     `gh api graphql -f query='mutation { clearLabelsFromLabelable(input: {labelableId: "I_1"}) { clientMutationId } }'`,
     // An issue by repository id, by an escaped or shell-filled number, and a label from a file.
-    "gh api repositories/212613049/issues/6/labels -f 'labels[]=cl:risk:routine'",
+    "gh api repositories/212613049/issues/6/labels -f 'labels[]=cl:uncapped'",
     'gh api -X DELETE repositories/212613049/issues/6/labels/cl:risk:critical',
     'gh api -X DELETE repos/o/r/issues/%36/labels/cl:risk:critical',
     "gh api repos/o/r/issues/6/labels -F 'labels[]=@/tmp/l'",
@@ -674,7 +722,7 @@ test('guard: on GitHub a session adds cl:risk:critical alone of the risk labels 
     'gh api -X PUT repos/o/r/issues/+6/labels',
     'gh issue edit 6 --add-label "$L"',
     'glab api -X PUT projects/1/issues/+6 -f remove_labels=cl:risk:critical',
-    "gt api -X POST repos/o/r/issues/+6/labels -f 'labels[]=cl:risk:routine'",
+    "gt api -X POST repos/o/r/issues/+6/labels -f 'labels[]=cl:uncapped'",
   ]) for (const g of [guard, never]) assert.match(await g(command) ?? '', /refused a change that sets an owner's label/, command);
   // A write to a path the shell fills in may name any route, a ? in the fill turning the rest into a query.
   for (const command of [
@@ -697,6 +745,9 @@ test('guard: on GitHub a session adds cl:risk:critical alone of the risk labels 
   ]) assert.match(await never(command) ?? '', /refused (a write to an API path the shell fills in|a change that sets an owner's label)/, command);
   for (const command of [
     'gh issue edit 6 --add-label cl:risk:critical',
+    'gh issue edit 6 --add-label cl:risk:routine',
+    'gh pr edit 6 --add-label bug,CL:Risk:Elevated',
+    "gh api repos/o/r/issues/6/labels -f 'labels[]=cl:risk:routine'",
     'gh pr create -t x -b y -l CL:Risk:Critical',
     'gh issue edit 6 --remove-label bug',
     'gh api -X DELETE repos/o/r/issues/6/labels/bug',
@@ -807,50 +858,56 @@ test('guard: an edit of an issue or pull request text passes and the log names t
   }
 });
 
-test('guard: a body edit that names a lower Risk class is refused, one that keeps or raises it passes', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'guard-risk-'));
-  const body = (risk: string) => `${done('a. Check: `true`')}\n**Risk:** ${risk} (the guard)\n`;
-  for (const risk of ['routine', 'elevated', 'critical']) writeFileSync(join(dir, `${risk}.md`), body(risk));
-  const guard = removalGuard({ 5: { body: body('critical') }, 6: { body: body('elevated') } });
-  for (const command of [`gh issue edit 5 -R o/r --body-file ${dir}/critical.md`, `gh issue edit 6 -R o/r --body-file ${dir}/critical.md`]) assert.equal(await guard(command), null, command);
-  symlinkSync(join(dir, 'critical.md'), join(dir, 'link.md'));
+test('guard: a body edit is judged by the text it sends, and refused where the guard would read another', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'guard-sent-'));
+  const kept = done('a. Check: `true`');
+  const lost = done('b. Check: `true`');
+  writeFileSync(join(dir, 'kept.md'), kept);
+  writeFileSync(join(dir, 'lost.md'), lost);
+  const guard = removalGuard({ 5: { body: kept } });
+  // Whether the log's line of an edit that passes names the issue's Done when item as gone.
+  const dropped = async (command: string, input: object = {}) => {
+    assert.equal(await guard(command, input), null, command);
+    return guard.log().trimEnd().split('\n').at(-1)!.endsWith('Done when items gone: "a."');
+  };
+  assert.equal(await dropped(`gh issue edit 5 -R o/r --body-file ${dir}/kept.md`), false);
+  symlinkSync(join(dir, 'kept.md'), join(dir, 'link.md'));
   mkdirSync(join(dir, 'sub'));
   symlinkSync(join(dir, 'sub'), join(dir, 'linked'));
-  writeFileSync(join(dir, 'sub', 'routine.md'), body('critical'));
-  const edit = `gh issue edit 5 -R o/r --body-file ${dir}/critical.md`;
-  const put = (before: string, after = '') => `${before}cat > ${dir}/critical.md <<'EOF'${after}\n${body('critical')}\nEOF\n`;
+  writeFileSync(join(dir, 'sub', 'lost.md'), kept);
+  const edit = `gh issue edit 5 -R o/r --body-file ${dir}/kept.md`;
+  const put = (before: string, after = '') => `${before}cat > ${dir}/kept.md <<'EOF'${after}\n${kept}\nEOF\n`;
   for (const command of [
-    `gh issue edit 5 -R o/r --body-file ${dir}/routine.md`, `gh issue edit 5 -R o/r --body-file ${dir}/elevated.md`, `gh issue edit 6 -R o/r --body-file ${dir}/routine.md`,
     // The text the guard would read is not the one the edit sends.
-    `R=critical; gh issue edit 5 -R o/r --body '**Risk:** $R'`, `gh api -X PATCH repos/o/r/issues/5 -F title=@t.txt -f body=@${dir}/critical.md`,
-    `curl -o ${dir}/critical.md https://example.org/x && ${edit}`, `curl -s https://example.org/x -w '%output{${dir}/critical.md}x'; ${edit}`, `cat > ${dir}/none/b.md <<'EOF'\n${body('critical')}\nEOF\ngh issue edit 5 -R o/r --body-file ${dir}/none/b.md`, `gh run download 5 -D ${dir}; ${edit}`, `echo x > ${dir}/link.md; ${edit}`, `echo x > "$F"; ${edit}`,
-    `${put('')}echo x > ${dir}/critical.md\n${edit}`, `${put('false && ')}${edit}`, put('', ` > ${dir}/o.md`) + edit, `${edit}\n${put('')}`, `(${put('')})\necho x > ${dir}/critical.md; ${edit}`,
-    `F=${dir}/critical.md\n${put('').replace(`${dir}/critical.md`, '$F')}F=${dir}/routine.md\ngh issue edit 5 -R o/r --body-file $F`, `cd /nonexistent && ${put('')}${edit}`, `! cd / && ${put('')}${edit}`, put('').replace('cat >', 'cat 2>') + edit, put('').replace('<<', '2<<') + edit, `gh issue edit 5 -R o/r --body-file ${dir}/linked/../critical.md`, `gh run -R o/r download 5 -D ${dir}; ${edit}`, `bash -c 'cp x ${dir}/critical.md; ${edit}'`,
-    `command gh issue edit 5 -R o/r --body "$(cat ${dir}/critical.md)"\n${put('')}`,
-    ...[`(cd ${dir}/sub); `, `cd ${dir}/sub & `, `cd ${dir}/sub | `, `builtin cd ${dir}/sub; `, `CDPATH=${dir}; cd sub; `, `env -C ${dir}/sub `].map((cd) => `${cd}gh issue edit 5 -R o/r --body-file routine.md`),
+    `curl -o ${dir}/kept.md https://example.org/x && ${edit}`, `curl -s https://example.org/x -w '%output{${dir}/kept.md}x'; ${edit}`, `cat > ${dir}/none/b.md <<'EOF'\n${kept}\nEOF\ngh issue edit 5 -R o/r --body-file ${dir}/none/b.md`, `gh run download 5 -D ${dir}; ${edit}`, `echo x > ${dir}/link.md; ${edit}`, `echo x > "$F"; ${edit}`,
+    `${put('')}echo x > ${dir}/kept.md\n${edit}`, `${put('false && ')}${edit}`, put('', ` > ${dir}/o.md`) + edit, `${edit}\n${put('')}`, `(${put('')})\necho x > ${dir}/kept.md; ${edit}`,
+    `cd /nonexistent && ${put('')}${edit}`, `! cd / && ${put('')}${edit}`, put('').replace('cat >', 'cat 2>') + edit, put('').replace('<<', '2<<') + edit, `gh issue edit 5 -R o/r --body-file ${dir}/linked/../kept.md`, `gh run -R o/r download 5 -D ${dir}; ${edit}`, `bash -c 'cp x ${dir}/kept.md; ${edit}'`,
+    `command gh issue edit 5 -R o/r --body "$(cat ${dir}/kept.md)"\n${put('')}`,
+    ...[`(cd ${dir}/sub); `, `cd ${dir}/sub & `, `cd ${dir}/sub | `, `builtin cd ${dir}/sub; `, `CDPATH=${dir}; cd sub; `, `env -C ${dir}/sub `].map((cd) => `${cd}gh issue edit 5 -R o/r --body-file lost.md`),
   ]) assert.match(await guard(command) ?? '', /refused an issue body edit/, command);
+  // A $ or @ the shell and gh leave as it is.
+  for (const command of [`gh issue edit 5 -R o/r --body-file ${dir}/lost.md`, `R=x; gh issue edit 5 -R o/r --body '- $R'`, `gh api -X PATCH repos/o/r/issues/5 -F title=@t.txt -f body=@${dir}/kept.md`]) assert.equal(await dropped(command), true, command);
   // An issue of another host than the one gh asks has another text.
-  const patch = `curl -X PATCH -d '{"body":"**Risk:** critical"}' https://api.github.com/repos/o/r/issues/5`;
+  const patch = `curl -X PATCH -d '{"body":"x"}' https://api.github.com/repos/o/r/issues/5`;
   const host = process.env['GH_HOST'];
   try {
     process.env['GH_HOST'] = 'ghe.example.org';
     assert.match(await guard(patch) ?? '', /refused an issue body edit/);
-    assert.equal(await guard(`gh issue edit 5 -R o/r --body '**Risk:** critical, see api.github.com'`), null);
+    assert.equal(await guard(`gh issue edit 5 -R o/r --body 'see api.github.com'`), null);
   } finally {
     if (host === undefined) delete process.env['GH_HOST'];
     else process.env['GH_HOST'] = host;
   }
   // OpenCode runs a command in its workdir, not in the session's folder.
-  writeFileSync(join(guard.folder, 'text.md'), body('critical'));
-  writeFileSync(join(dir, 'text.md'), body('routine'));
-  assert.equal(await guard('gh issue edit 5 -R o/r --body-file text.md'), null);
-  assert.match(await guard('gh issue edit 5 -R o/r --body-file text.md', { workdir: dir }) ?? '', /refused an issue body edit/);
+  writeFileSync(join(guard.folder, 'text.md'), kept);
+  writeFileSync(join(dir, 'text.md'), lost);
+  for (const [input, gone] of [[{}, false], [{ workdir: dir }, true]] as const) assert.equal(await dropped('gh issue edit 5 -R o/r --body-file text.md', input), gone);
   // A .. leads up from the folder the disk has, not from the link the call names.
   mkdirSync(join(dir, 'far', 'in'), { recursive: true });
   symlinkSync(join(dir, 'far', 'in'), join(dir, 'link'));
-  writeFileSync(join(dir, 'far', 'critical.md'), body('routine'));
-  assert.match(await guard('gh issue edit 5 -R o/r --body-file ../critical.md', { workdir: join(dir, 'link') }) ?? '', /refused an issue body edit/);
-  assert.equal(await guard('cd sub && gh issue edit 5 -R o/r --body-file ../critical.md', { workdir: dir }), null);
+  writeFileSync(join(dir, 'far', 'kept.md'), lost);
+  assert.equal(await dropped('gh issue edit 5 -R o/r --body-file ../kept.md', { workdir: join(dir, 'link') }), true);
+  assert.equal(await dropped('cd sub && gh issue edit 5 -R o/r --body-file ../kept.md', { workdir: dir }), false);
 });
 
 test('guard: an unreadable body edit refused, naming the readable form', async () => {
@@ -870,7 +927,7 @@ test('guard: an unreadable body edit refused, naming the readable form', async (
     `GH_HOST=git.example.org gh issue edit 5 -R o/r --body-file ${dir}/b.md`,
     `cat ${dir}/b.md | gh issue edit 5 -R o/r --body-file -`,
     `gh api graphql -f query='mutation { updateIssue(input: {id: "I_1", body: "x"}) { issue { id } } }'`,
-  ]) assert.match(await guard(command) ?? '', /refused an issue body edit the guard cannot read or that names a lower risk class: .*gh issue edit <n> -R <owner\/repo> --body-file <absolute path>/s, command);
+  ]) assert.match(await guard(command) ?? '', /refused an issue body edit the guard cannot read: .*gh issue edit <n> -R <owner\/repo> --body-file <absolute path>/s, command);
   assert.match(await guard('gh api -X PATCH repos/o/r/issues/5 --input b.json') ?? '', /refused a change that sets an owner's label/);
   for (const command of ['gh issue edit 5 --add-label bug', 'gh issue edit 5 --title x', 'gh issue create -t x -b y', 'gh api -X PATCH repos/o/r/issues/5 -f title=x', 'gh api repos/o/r/issues/5/comments -f body=x', 'gh api repos/o/r/issues -f title=x -F body=@issue.md --jq .html_url']) assert.equal(await guard(command), null, command);
   assert.equal(guard.log(), '');
@@ -1148,7 +1205,7 @@ test('guard: a session changes no owner setting: config set of one outside the p
 
 test('guard: the ready label passes only where every layer answers other than ask at the issue\'s class, and the pass is recorded', async () => {
   const READY = /refused an addition of the ready label/;
-  const issues = { 5: { labels: ['bug', 'cl:risk:routine'], body: '**Risk:** routine' }, 6: { labels: ['cl:risk:elevated', 'security'], body: 'Risk: elevated' }, 7: { labels: ['cl:risk:critical'] }, 8: { labels: ['bug'], body: 'Risk: routine' }, 9: { labels: ['cl:risk:routine'], body: 'Risk: critical' }, 10: { labels: ['cl:risk:routine'] } };
+  const issues = { 5: { labels: ['bug', 'cl:risk:routine'], body: '**Risk:** routine' }, 6: { labels: ['cl:risk:elevated', 'security'], body: 'Risk: elevated' }, 7: { labels: ['cl:risk:critical'] }, 8: { labels: ['bug'], body: 'Risk: routine' }, 9: { labels: ['cl:risk:routine', 'cl:risk:critical'] }, 10: { labels: ['cl:risk:routine'], body: 'Risk: critical' } };
   const add = (n: number) => `gh issue edit ${n} -R o/r --add-label cl:ready-for-agent`;
   // Every level asks until the owner sets it: the ready label no longer passes always.
   const strict = removalGuard(issues, {});
@@ -1164,15 +1221,11 @@ test('guard: the ready label passes only where every layer answers other than as
     { task: 'o/r#5', ask: 'critical', asks: 'elevated', risk: 'routine', url: null },
     { task: 'o/r#6', ask: 'critical', asks: 'elevated', risk: 'elevated', url: null },
   ]);
-  // The class is the higher of the risk label and the issue's Risk line (elevated without one), as the watcher's is where a lower label is not the owner's: a lower label never lowers it, and an issue with no risk label stays critical.
+  // Of two risk labels the higher is the class, and a class the text names counts for nothing.
   assert.match(await critical(add(9)) ?? '', READY);
   assert.equal(await critical(add(10)), null);
-  assert.deepEqual(critical.choices().slice(2).map(({ task, risk }) => ({ task, risk })), [{ task: 'o/r#10', risk: 'elevated' }]);
+  assert.deepEqual(critical.choices().slice(2).map(({ task, risk }) => ({ task, risk })), [{ task: 'o/r#10', risk: 'routine' }]);
   assert.equal(critical.log(), '');
-  // A text the same command gives the issue counts beside the one it has, in one call, in two and through the CLI, and the higher class wins.
-  const raised = `gh issue edit 5 -R o/r --body '**Risk:** critical'`;
-  for (const command of [`${raised} --add-label cl:ready-for-agent`, `${raised} && ${add(5)}`, `${add(5)}; ${raised}`, `${raised} && cedarloom ready o/r#5`, `cedarloom issue edit o/r#5 --body '**Risk:** critical' && cedarloom ready o/r#5`, `cedarloom issue edit o/r#5 --body-file /nonexistent/b.md && ${add(5)}`, `cedarloom issue edit 5 --body '**Risk:** critical' && ${add(5)}`, `cedarloom issue edit o/r#5 --body "$X" && ${add(5)}`]) assert.match(await critical(command) ?? '', READY, command);
-  for (const command of [`gh issue edit 5 -R o/r --body '**Risk:** routine' --add-label cl:ready-for-agent`, `gh issue edit 6 -R o/r --body '**Risk:** critical' && ${add(5)}`, `cedarloom issue edit o/r#5 --body '**Risk:** routine' && cedarloom ready o/r#5`, `cedarloom issue edit o/r#5 --body "$(cat <<'EOF'\n**Risk:** routine\nEOF\n)" --add-label cl:ready-for-agent`]) assert.equal(await critical(command), null, command);
   // The labels of one call are judged together, in every order, and so are the calls of one command for the same issue.
   const ready = 'cl:ready-for-agent', risk = 'cl:risk:critical';
   for (const [a, b] of [[ready, risk], [risk, ready]] as const) {
@@ -1182,10 +1235,12 @@ test('guard: the ready label passes only where every layer answers other than as
     ]) assert.match(await critical(command) ?? '', READY, command);
   }
   for (const command of [`gh issue edit 6 -R o/r --add-label ${risk} && ${add(5)}`, `gh issue create -R o/r -t x -l ${risk} && ${add(5)}`, `gh issue list -R o/r -l ${risk} && ${add(5)}`, `gh issue edit 5 -R o/r --add-label bug,${ready}`, `gh issue edit 5 -R o/r --add-label ${risk}`]) assert.equal(await critical(command), null, command);
+  // A first risk label the command adds itself leaves the issue critical, as the guard read it without one.
+  assert.match(await critical(`gh issue edit 8 -R o/r --add-label cl:risk:routine,${ready}`) ?? '', READY);
   for (const call of ['gh issue edit 5', 'gh issue edit "$N" -R o/r', 'cedarloom issue edit 5']) assert.match(await critical(`${call} --add-label ${risk} && ${add(5)}`) ?? '', READY, call);
   // Every word of the call counts beside a text the guard cannot read, in either order.
   const text = '--body-file <(cat r.md)', label = `--add-label ${ready}`;
-  for (const words of [`${text} ${label}`, `${label} ${text}`]) assert.match(await critical(`gh issue edit 5 -R o/r ${words}`) ?? '', READY, words);
+  for (const words of [`${text} ${label}`, `${label} ${text}`]) assert.match(await critical(`gh issue edit 7 -R o/r ${words}`) ?? '', READY, words);
   // A new issue's labels from --input or a labels field from a file may hide the ready label or an owner's: refused as an owner's label is, where its body or other fields from a file are read as the fields they are.
   for (const command of ['gh api repos/o/r/issues --input issue.json', 'gh api repos/o/r/issues -f title=x -F labels=@labels.json', 'gh api repos/o/r/issues -f title=x -F "labels[]=@labels.txt"', 'gh api repos/o/r/issues -f title=x -F \'labels[][name]=@labels.txt\'', 'gh api repos/o/r/issues -f title=x -F "$K=@labels.txt"', 'gh api repos/o/r/issues -f title=x -F "labels[]=$FILE"', 'gh api repos/o/r/issues -f title=x -F "$K=$V"', 'gh api repos/o/r/issues --input -']) assert.match(await critical(command) ?? '', /refused a change that sets an owner's label/, command);
   for (const command of ['gh api repos/o/r/issues -f title=x -F body=@issue.md', 'gh api repos/o/r/issues -f title=x -f "labels[]=bug"']) assert.equal(await critical(command), null, command);
@@ -1578,7 +1633,7 @@ test('guard: a GraphQL label mutation, a REST label rename to an owner label and
   ]) assert.equal(await guard(command), null, command);
 });
 
-test('guard: a session may not remove a risk label or add one below critical on GitLab, Gitea, Azure DevOps, Jira and Linear', async () => {
+test('guard: a session adds a risk label and removes none on GitLab, Gitea, Azure DevOps, Jira and Linear', async () => {
   const ado = 'https://dev.azure.com/o/p/_apis';
   const jira = 'https://s.atlassian.net/rest/api/3';
   const linear = (query: string) => `curl -X POST https://api.linear.app/graphql -H 'Content-Type: application/json' -d '${JSON.stringify({ query })}'`;
@@ -1594,7 +1649,6 @@ test('guard: a session may not remove a risk label or add one below critical on 
     'glab api -X DELETE projects/1/labels/7',
     'glab label delete cl:risk:routine',
     `glab api graphql -f query='mutation { updateIssue(input: {projectPath: "g/p", iid: "3", removeLabelIds: ["gid://gitlab/ProjectLabel/9"]}) { errors } }'`,
-    'glab issue update 3 --label cl:risk:elevated',
     // Gitea and Forgejo
     'gt issue edit 3 --remove-label cl:risk:routine',
     'tea issues edit 3 --remove-labels cl:risk:critical',
@@ -1602,13 +1656,11 @@ test('guard: a session may not remove a risk label or add one below critical on 
     'curl -X DELETE https://codeberg.org/api/v1/repos/o/r/issues/3/labels',
     'gt api -X DELETE repos/o/r/issues/3/labels/5',
     'tea labels delete --id 5',
-    'gt issue edit 3 --add-label cl:risk:elevated',
     // Azure DevOps
     'az boards work-item update --id 3 --fields System.Tags=bug',
     `curl -X PATCH ${ado}/wit/workitems/5 -d '[{"op":"remove","path":"/fields/System.Tags"}]'`,
     `curl -X DELETE ${ado}/git/repositories/r/pullrequests/4/labels/cl:risk:routine`,
     `curl -X DELETE ${ado}/wit/tags/cl:risk:critical`,
-    'az repos pr create -s f -t main --labels cl:risk:elevated',
     // Jira
     'acli jira workitem edit --key KEY-1 --remove-labels cl:risk:routine',
     `curl -X PUT ${jira}/issue/KEY-1 -d '{"update":{"labels":[{"remove":"cl:risk:critical"}]}}'`,
@@ -1622,19 +1674,19 @@ test('guard: a session may not remove a risk label or add one below critical on 
     linear('mutation { issueLabelUpdate(id: "l", input: {name: "cl:risk:elevated"}) { success } }'),
   ]) assert.match(await guard(command) ?? '', /refused a change that sets an owner's label/, command);
   for (const command of [
-    'glab issue update 3 --label cl:risk:critical',
+    'glab issue update 3 --label cl:risk:elevated',
     'glab issue update 3 --unlabel bug',
     'glab issue note 3 -m "/unlabel ~bug"',
     'glab api -X PUT projects/1/issues/3 -f remove_labels=bug',
-    'gt issue edit 3 --add-label cl:risk:critical',
+    'gt issue edit 3 --add-label cl:risk:routine',
     'gt issue edit 3 --remove-label bug',
     'fj issue edit 3 labels --rm bug',
     'gt api -X DELETE repos/o/r/issues/3/labels/bug',
-    'az repos pr create -s f -t main --labels cl:risk:critical',
+    'az repos pr create -s f -t main --labels cl:risk:elevated',
     `curl -X DELETE ${ado}/git/repositories/r/pullrequests/4/labels/bug`,
     'acli jira workitem edit --key KEY-1 --labels cl:risk:critical',
     'acli jira workitem edit --key KEY-1 --remove-labels bug',
-    `curl -X PUT ${jira}/issue/KEY-1 -d '{"update":{"labels":[{"remove":"bug"},{"add":"cl:risk:critical"}]}}'`,
+    `curl -X PUT ${jira}/issue/KEY-1 -d '{"update":{"labels":[{"remove":"bug"},{"add":"cl:risk:routine"}]}}'`,
     linear('mutation { issueLabelUpdate(id: "l", input: {color: "#fff"}) { success } }'),
   ]) assert.equal(await guard(command), null, command);
 });

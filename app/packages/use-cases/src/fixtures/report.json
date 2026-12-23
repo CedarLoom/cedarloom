@@ -59,6 +59,7 @@
         "reviewer": false
       }
     ],
+    "inventories": [{ "session": "s1", "inventory": "3f9a1c27d0be" }],
     "tokens": [
       {
         "agent": "claude",

@@ -12,7 +12,7 @@ import { closeSync, constants, fstatSync, openSync, readFileSync, realpathSync }
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { claimComment, claimOf, OWNER, releaseComment } from '@cedarloom/shared/claim';
-import { hookSettings, originRepo, ownerOnlyLabel, readyClass, removalOkFor, riskLabel, resolveConfig, type Guarded, type OwnerLabels } from '@cedarloom/config/config';
+import { hookSettings, originRepo, ownerOnlyLabel, readyClass, riskLabel, resolveConfig, type Guarded, type OwnerLabels } from '@cedarloom/config/config';
 import { help } from '@cedarloom/shared/help';
 import { logReady, readyDecision } from '@cedarloom/config/ready-label';
 import { bodyChange, KEEPS_TEXT, logBodyEdit, logRemoval } from '@cedarloom/config/removal-log';
@@ -28,10 +28,8 @@ type IssueRef = { repo: string; number: number; keyForm: boolean };
 // session: the label that marks an issue claimed.
 type LoadedProvider = { name: string; issues: IssueProvider; session: string };
 // owners: the owner's labels (packages/config/src/config.mts hookSettings), which issue edit and split never add; null where the config was not
-// read, so they add no label. removalOk: resolves the target repository's own consent label (never another repository's). removals:
-// whether actions.removals passes removals in every watched repository (packages/config/src/config.mts hookSettings): there a body edit needs no consent;
-// removed and edited record each one in the watcher log.
-type GuardPolicy = { guard: boolean; passes: (action: Guarded) => boolean; ready?: ReturnType<typeof hookSettings>['ready']; owners: OwnerLabels | null; removalOk?: (repo: string) => string | null; removed?: (repo: string, number: number, command: string) => void; edited?: (repo: string, number: number, change: string) => void };
+// read, so they add no label. removed and edited record each one in the watcher log.
+type GuardPolicy = { guard: boolean; passes: (action: Guarded) => boolean; ready?: ReturnType<typeof hookSettings>['ready']; owners: OwnerLabels | null; removed?: (repo: string, number: number, command: string) => void; edited?: (repo: string, number: number, change: string) => void };
 type RunDeps = {
   cwd?: string;
   env?: NodeJS.ProcessEnv;
@@ -140,8 +138,8 @@ function defaultProvider(cwd: string, env: NodeJS.ProcessEnv): (repo: string) =>
 function readGuardPolicy(cwd: string, env: NodeJS.ProcessEnv): GuardPolicy {
   const settings = hookSettings(cwd, env);
   const edited: GuardPolicy['edited'] = (repo, number, change) => logBodyEdit(repo, String(number), change, env);
-  if (settings.error) return { guard: true, passes: () => false, owners: null, removalOk: () => null, edited };
-  return { guard: settings.features.guard, passes: settings.passes, ready: settings.ready, owners: settings.owners, removalOk: (repo) => removalOkFor(repo, env), removed: (repo, number, command) => logRemoval(repo, String(number), command, env), edited };
+  if (settings.error) return { guard: true, passes: () => false, owners: null, edited };
+  return { guard: settings.features.guard, passes: settings.passes, ready: settings.ready, owners: settings.owners, removed: (repo, number, command) => logRemoval(repo, String(number), command, env), edited };
 }
 
 // Reads a regular file without hanging on a FIFO or special device.
@@ -160,12 +158,11 @@ function readInputFile(path: string): string {
 
 // The ready label passes where actions.ready answers other than ask for the issue at its class (a new issue, number null, counts as
 // critical): the passes to record, which the caller records once its other checks pass, as the call runs.
-function checkReady(labels: string[], at: { repo: string; number: number | null }, issues: IssueProvider, policy: GuardPolicy, command: string, body?: string) {
+function checkReady(labels: string[], at: { repo: string; number: number | null }, issues: IssueProvider, policy: GuardPolicy, command: string) {
   const { owners } = policy;
   if (!policy.guard || owners === null || !labels.some((l) => owners.ready.includes(fold(l)))) return [];
-  const issue = at.number === null ? null : issues.view(at.repo, at.number);
-  const existing = issue?.labels.map((l) => l.name) ?? [];
-  const { refused, passes } = readyDecision([{ repo: at.repo.toLowerCase(), n: at.number === null ? null : String(at.number), labels: existing, bodies: [issue?.body ?? '', ...(body === undefined ? [] : [body])] }], command, (l, text) => readyClass(owners, [...l, ...labels], text), policy.ready ?? (() => ({ answer: 'ask', level: 'always' })));
+  const existing = at.number === null ? [] : issues.view(at.repo, at.number).labels.map((l) => l.name);
+  const { refused, passes } = readyDecision([{ repo: at.repo.toLowerCase(), n: at.number === null ? null : String(at.number), labels: existing, added: labels }], command, (has, added) => readyClass(owners, has, added), policy.ready ?? (() => ({ answer: 'ask', level: 'always' })));
   if (refused) throw new BadInput('refused by guard: the ready label needs actions.ready to pass it for this issue in the user config');
   return passes;
 }
@@ -182,11 +179,7 @@ function checkBodyEdit(name: string, issues: IssueProvider, target: IssueRef, bo
   if (name === 'gitlab') checkGitLabBody(body, policy);
   const allowed = policy.passes('removals');
   if (KEEPS_TEXT.has(name)) {
-    const existing = issues.view(target.repo, target.number);
-    const consent = name !== 'github' || policy.owners === null ? null : (policy.removalOk ? policy.removalOk(target.repo) : removalOkFor(target.repo));
-    const change = bodyChange(existing.body, body, allowed || (consent !== null && existing.labels.some((l) => l.name.toLowerCase() === consent)));
-    if (change === null) throw new BadInput("refused by guard: the new text names a lower risk class, which only the owner sets");
-    policy.edited?.(target.repo, target.number, change);
+    policy.edited?.(target.repo, target.number, bodyChange(issues.view(target.repo, target.number).body, body));
   } else if (allowed) policy.removed?.(target.repo, target.number, 'cedarloom issue edit --body');
   else throw new BadInput(`refused by guard: ${name} issue body edits require actions.removals to pass them in the user config`);
 }
@@ -284,7 +277,7 @@ function editCommand(rest: string[], getProvider: (repo: string) => LoadedProvid
   if (!Object.keys(change).length) throw new BadInput(`edit requires at least one change; ${usage}`);
 
   const { name, issues } = getProvider(target.repo);
-  const readied = checkReady(addLabels, target, issues, policy, 'cedarloom issue edit --add-label', body);
+  const readied = checkReady(addLabels, target, issues, policy, 'cedarloom issue edit --add-label');
   if (body !== undefined) checkBodyEdit(name, issues, target, body, policy);
   for (const pass of readied) logReady(pass, env);
   issues.edit(target.repo, target.number, change);

@@ -3,12 +3,13 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { resolveConfig } from '@cedarloom/config/config';
-import { type FlowLayer, FlowValidationError, type InstructionFile } from '@cedarloom/config/flow';
+import { type FlowLayer, FlowValidationError, type InstructionFile, labelRisk } from '@cedarloom/config/flow';
 import type { FlowPlan } from '@cedarloom/flow/flow-plan';
 import { loadChainById } from '@cedarloom/flow/flows';
 import { appendEvent, recordArtifact } from '@cedarloom/flow/journal';
 import { workerTools } from '@cedarloom/providers/session/registry';
 import { hookFreeGit } from '@cedarloom/shared/git';
+import { labelsOf } from '../common.mts';
 import { SKIPS_CI } from './changes.mts';
 import { resolveDecisionStart } from './decisions.mts';
 import { endFlowRun, removeWorktree } from './end.mts';
@@ -67,7 +68,7 @@ export function startFlowRun(given: FlowStart, hooks: FlowHooks = {}): string {
   if (!isFlowRun(runId)) throw new Error(`${runId}: not a flow run's id`);
   const tree = flowWorktree(runId);
   const { head, continued, origin } = addWorktree(start.clone, start.base, tree, start.sandbox, start.continues ? start.branch : undefined);
-  let planHash: string, baseTree: string | null, instructions: InstructionFile[];
+  let planHash: string, baseTree: string | null, instructions: InstructionFile[], unclassed: boolean;
   try {
     let plan: FlowPlan;
     let layer: FlowLayer;
@@ -78,6 +79,9 @@ export function startFlowRun(given: FlowStart, hooks: FlowHooks = {}): string {
       // A branch behind a base that changed them holds the files of its merge base, which changes nothing.
       if (flowsAt('HEAD') !== flowsAt(`refs/remotes/origin/${start.base}`) && flowsAt('HEAD') !== flowsAt(head)) throw new FlowValidationError(`template ${start.template} is a project template, and ${start.branch} changes .cedarloom/flows against ${start.base}`);
     }
+    // A ticket without a risk label gets its class from the run's triage step (class.mts settleTicket); a batch and a run that follows
+    // another keep their own.
+    unclassed = start.issue !== null && !start.batch && !start.chain && labelRisk(start.labels, [labelsOf(start.repo).risk]) === null && plan.steps.some((s) => s.kind === 'script' && s.script === 'triage');
     baseTree = comparesBase(plan.steps) ? treeOf(start.clone, head) : null;
   } catch (e) {
     removeWorktree(tree);
@@ -85,7 +89,7 @@ export function startFlowRun(given: FlowStart, hooks: FlowHooks = {}): string {
   }
   // A start the journal refuses leaves no worktree behind.
   try {
-    appendEvent(runId, { event: 'run.started', repo: start.repo, template: start.template, risk: start.risk, issue: start.issue, ...(start.tracker === undefined ? {} : { tracker: start.tracker, ...(start.key ? { key: true as const } : {}) }), ...(start.queued ? { queued: true as const } : {}), ...(start.retry ? { retry: true as const } : {}), ...(start.batch ? { batch: { issues: start.batch.issues.map((i) => i.number), hardFiles: start.batch.hardFiles } } : {}), pr: null, branch: start.branch, taskKeys: start.taskKeys, planHash, ...(start.step === undefined ? {} : { entry: start.step }), ...(start.trigger === undefined ? {} : { trigger: start.trigger.name, dedupKey: start.trigger.dedupKey }), ...(start.chain === undefined ? {} : { parentRunId: start.chain.parentRunId, chainDepth: start.chain.depth }), ...(start.links === undefined ? {} : { chainOf: start.links.of, ...(start.links.next.length ? { next: start.links.next } : {}) }), ...(start.models && Object.keys(start.models).length ? { models: start.models } : {}) });
+    appendEvent(runId, { event: 'run.started', repo: start.repo, template: start.template, risk: unclassed ? null : start.risk, issue: start.issue, ...(start.tracker === undefined ? {} : { tracker: start.tracker, ...(start.key ? { key: true as const } : {}) }), ...(start.queued ? { queued: true as const } : {}), ...(start.retry ? { retry: true as const } : {}), ...(start.batch ? { batch: { issues: start.batch.issues.map((i) => i.number), hardFiles: start.batch.hardFiles } } : {}), pr: null, branch: start.branch, taskKeys: start.taskKeys, planHash, ...(start.step === undefined ? {} : { entry: start.step }), ...(start.trigger === undefined ? {} : { trigger: start.trigger.name, dedupKey: start.trigger.dedupKey }), ...(start.chain === undefined ? {} : { parentRunId: start.chain.parentRunId, chainDepth: start.chain.depth }), ...(start.links === undefined ? {} : { chainOf: start.links.of, ...(start.links.next.length ? { next: start.links.next } : {}) }), ...(start.models && Object.keys(start.models).length ? { models: start.models } : {}) });
   } catch (e) {
     removeWorktree(tree);
     throw e;

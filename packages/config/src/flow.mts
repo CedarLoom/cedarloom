@@ -1,6 +1,6 @@
 // The public entry of the flow templates (docs/decisions/0010-flow-as-code.md, docs/decisions/0013-flow-templates-and-run-journal.md): the
 // gates of each risk class, a template's steps and hook points, its schema, the checks of its graph, its placeholders and its files.
-export { type Gate, issueRisk, BATCH_LABEL, BATCH_RISKS, type Batch, type Flow, FLOW, GATE_FIELDS, FLOW_RANGES, looser } from './flow-gates.mts';
+export { type Gate, labelRisk, BATCH_LABEL, BATCH_RISKS, type Batch, type Flow, FLOW, GATE_FIELDS, FLOW_RANGES, looser } from './flow-gates.mts';
 export {
   type WriteAccess,
   type MergeStrategy,
@@ -34,6 +34,8 @@ export {
   TEMPLATE_ID,
   STEP_ID,
   resolveStaticScript,
+  type StepWhen,
+  whenOf,
   nextStep,
 } from './flow-steps.mts';
 export {
@@ -50,6 +52,7 @@ export {
   type MergeStep,
   type Points,
 } from './flow-points.mts';
+export { whenUnmet } from './flow-when.mts';
 export { maxConcurrentWorkers } from './flow-graph.mts';
 export { skipsReview, stepAt, templateAt, effectiveGateFor, verifyWriteDominance, verifyTightenOnly } from './flow-checks.mts';
 export { RUN_VARIABLES, STEP_VARIABLE_FIELDS, variableOf, namedOutputs, fillPlaceholders, verifyPlaceholders } from './flow-placeholders.mts';

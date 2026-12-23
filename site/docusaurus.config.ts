@@ -3,6 +3,7 @@ import type {Config} from '@docusaurus/types';
 import type * as Preset from '@docusaurus/preset-classic';
 import {cpSync, readFileSync} from 'node:fs';
 import {dirname, relative, resolve} from 'node:path';
+import {pathToFileURL} from 'node:url';
 import {referencePages, repoLinks, repoRef} from './repo-links';
 import {repoFacts} from './scripts/repo-facts.mts';
 
@@ -34,10 +35,16 @@ const lightCode = {
   styles: prismThemes.github.styles.map((s) => ({...s, style: {...s.style, color: darker[s.style.color ?? ''] ?? s.style.color}})),
 };
 
-// An async config creator, so the build can read the repository facts first.
+// The supported agents by name, from the registry the plugin reads (packages/hosts/src/registry.mts), as one phrase.
+async function agentNames(): Promise<string> {
+  const {AGENTS, HOSTS} = (await import(pathToFileURL(resolve(root, 'packages/hosts/src/registry.mts')).href)) as {AGENTS: string[]; HOSTS: Record<string, {name: string}>};
+  return new Intl.ListFormat('en-GB').format(AGENTS.map((agent) => HOSTS[agent]!.name));
+}
+
+// An async config creator, so the build can read the agents' names and the repository facts first.
 export default async (): Promise<Config> => ({
   title: 'CedarLoom',
-  tagline: 'A workflow for Claude Code, Codex, Antigravity and OpenCode, sized to the risk of each task.',
+  tagline: `A workflow for ${await agentNames()}, sized to the risk of each task.`,
   favicon: 'cedarloom-icon.svg',
   future: {v4: true},
   url: 'https://cedarloom.github.io',
@@ -80,8 +87,8 @@ export default async (): Promise<Config> => ({
       } satisfies Preset.Options,
     ],
   ],
-  // The Skills page links each SKILL.md at the same ref as the docs.
-  customFields: {repoBlob: `${repo}/blob/${ref}`},
+  // The Skills page links each SKILL.md at the same ref as the docs; AgentNames prints agentNames.
+  customFields: {repoBlob: `${repo}/blob/${ref}`, agentNames: await agentNames()},
   plugins: [
     './skills-plugin.ts',
     './settings-plugin.ts',

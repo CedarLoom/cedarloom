@@ -1,19 +1,8 @@
 import { join } from 'node:path';
 import { PLUGIN } from '@cedarloom/shared/plugin-folder';
-import { loadRiskClasses } from '@cedarloom/shared/skills';
 
 // The working rules the working rules hook adds and the config loader names.
 export const RULES = join(PLUGIN, 'instructions/global.md');
-
-// Replaces ## Classify the risk in global.md with the canonical classes and escalation rules from @cedarloom/skills when installed.
-export function withSharedRiskClasses(rules: string): string {
-  const shared = loadRiskClasses();
-  if (!shared) return rules;
-  const trimmed = shared.text.replace(/^# .*\r?\n+/, '').split(/^## Care by class\b/m)[0]?.trim();
-  if (!trimmed) return rules;
-  const body = trimmed.replace(/^## /gm, '### ');
-  return rules.replace(/^## Classify the risk\r?\n[\s\S]*?(?=\r?\n## )/m, () => `## Classify the risk\n\n${body}\n`);
-}
 
 // The config a hook reads first, loaded inside its error handling: hook-settings.mts is imported here, not at the hook's start, so a module
 // that fails to load is caught like a config that cannot be resolved. Either gives a warning, and the hook runs on its defaults; a

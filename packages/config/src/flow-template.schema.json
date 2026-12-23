@@ -74,7 +74,7 @@
         "review-prep",
         "backlog-fetch",
         "backlog-propose",
-        "proposals-list"
+        "triage", "write-ticket", "proposals-list"
       ]
     },
     "partialGate": {
@@ -102,6 +102,30 @@
         "retry": { "$ref": "#/$defs/stepId" }
       }
     },
+    "when": {
+      "description": "The labels the run's ticket must have, all of them, and must lack for the step to run. An unmet step is skipped and its ok transition taken, so the step needs one; a spec, review, recheck, securityReview or fix step takes no when.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["labels"],
+      "properties": {
+        "labels": {
+          "type": "object",
+          "additionalProperties": false,
+          "minProperties": 1,
+          "properties": {
+            "has": { "$ref": "#/$defs/whenLabels" },
+            "lacks": { "$ref": "#/$defs/whenLabels" }
+          }
+        }
+      }
+    },
+    "whenLabels": {
+      "description": "Label names, case aside; @refine and @risk name the labels the config sets for these roles, @risk a risk label of any class.",
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 20,
+      "items": { "type": "string", "minLength": 1, "maxLength": 100, "pattern": "^(?:[^@]|@(?:refine|risk)$)" }
+    },
     "skillStep": {
       "type": "object",
       "additionalProperties": false,
@@ -123,11 +147,12 @@
         "modelRole": {
           "description": "The config's model role the step runs on; the step's own agent, model and effort win over it.",
           "type": "string",
-          "enum": ["build", "review", "verify", "light", "judge", "improve", "analyze"]
+          "enum": ["build", "review", "verify", "light", "judge", "improve", "analyze", "triage"]
         },
         "agent": { "type": "string", "enum": ["claude", "codex", "antigravity", "opencode", "copilot"] },
         "model": { "description": "A model the agent's workers take.", "type": "string", "minLength": 1 },
         "effort": { "description": "An effort the agent's workers take; Antigravity takes none.", "type": "string", "minLength": 1 },
+        "when": { "$ref": "#/$defs/when" },
         "transitions": { "$ref": "#/$defs/transitions" }
       }
     },
@@ -155,11 +180,12 @@
         "modelRole": {
           "description": "The config's model role the step runs on; the step's own agent, model and effort win over it.",
           "type": "string",
-          "enum": ["build", "review", "verify", "light", "judge", "improve", "analyze"]
+          "enum": ["build", "review", "verify", "light", "judge", "improve", "analyze", "triage"]
         },
         "agent": { "type": "string", "enum": ["claude", "codex", "antigravity", "opencode", "copilot"] },
         "model": { "description": "A model the agent's workers take.", "type": "string", "minLength": 1 },
         "effort": { "description": "An effort the agent's workers take; Antigravity takes none.", "type": "string", "minLength": 1 },
+        "when": { "$ref": "#/$defs/when" },
         "transitions": { "$ref": "#/$defs/transitions" }
       }
     },
@@ -200,6 +226,7 @@
           "propertyNames": { "pattern": "^(?:0|[1-9][0-9]?|1[0-9]{2}|2[0-4][0-9]|25[0-5])$" },
           "additionalProperties": { "enum": ["ok", "fail", "findings", "approved", "rejected", "escalated", "retry"] }
         },
+        "when": { "$ref": "#/$defs/when" },
         "transitions": { "$ref": "#/$defs/transitions" }
       }
     },
@@ -364,7 +391,7 @@
         "modelRole": {
           "description": "The config's model role the step runs on; the step's own agent, model and effort win over it.",
           "type": "string",
-          "enum": ["build", "review", "verify", "light", "judge", "improve", "analyze"]
+          "enum": ["build", "review", "verify", "light", "judge", "improve", "analyze", "triage"]
         },
         "agent": { "type": "string", "enum": ["claude", "codex", "antigravity", "opencode", "copilot"] },
         "model": { "description": "A model the agent's workers take.", "type": "string", "minLength": 1 },

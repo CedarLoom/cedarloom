@@ -22,6 +22,7 @@ test('an extension accounts provider reads, picks and wraps through core\'s sche
   const env = { ...process.env };
   installSessionProvider(provider(`${reading}, check: () => ({ state: 'read', accounts: [{ id: 'a1', status: 'ok' }] }), pick: () => ({ account: { id: 'a1', active: false } }), wrap: (a) => ({ file: '/usr/bin/env', args: ['pool', a.account, ...a.args] })`), { id: 'pool', provider: 'acc', capability: 'accounts', env });
   installSessionProvider(provider(`${reading}, pick: () => ({ account: { id: 'elsewhere', active: false } }), wrap: () => ({ file: 'relative', args: [] })`), { id: 'rogue', provider: 'acc', capability: 'accounts', env });
+  installSessionProvider(provider(`pick: (a) => ({ account: { id: 'a1', active: !a.usage.accounts[0].active } })`), { id: 'flips', provider: 'acc', capability: 'accounts', env });
   installSessionProvider(provider(`read: () => ({ agent: 'codex', state: 'unknown', why: 'wrong agent' }), wrap: () => ({ file: '/usr/bin/env\\u0000x', args: [] })`), { id: 'other', provider: 'acc', capability: 'accounts', env });
   installSessionProvider(provider(`read: (a) => ({ agent: a.agent, state: 'read', accounts: [{ agent: 'codex', id: 'a1', active: false, disabled: false, status: 'ok', age: 1, models: {}, five: null, seven: null }] })`), { id: 'mixed', provider: 'acc', capability: 'accounts', env });
   const { checkAccounts } = await import('../src/accounts/run.mts');
@@ -53,10 +54,14 @@ test('an extension accounts provider reads, picks and wraps through core\'s sche
   assert.match(failedCheck.text, /^accounts provider other\/acc check failed/);
   assert.throws(() => accountsProvider('other/acc').wrap?.('a1', []), /output failed schema/);
   assert.throws(() => pickAccount('claude', { ...usage, reader: 'rogue/acc' }, { claude: 'rogue/acc' }), /accounts provider rogue\/acc pick failed: .*picked account elsewhere, which its reading does not hold/);
+  // So is a picked account whose active flag differs from the reading's, in either direction.
+  const flips = (active: boolean) => () => pickAccount('claude', { ...usage, reader: 'flips/acc', accounts: usage.accounts.map((a) => ({ ...a, active })) }, { claude: 'flips/acc' });
+  assert.throws(flips(false), /accounts provider flips\/acc pick failed: .*picked account a1 as active, which its reading holds as not active/);
+  assert.throws(flips(true), /accounts provider flips\/acc pick failed: .*picked account a1 as not active, which its reading holds as active/);
   assert.throws(() => accountsProvider('rogue/acc').wrap?.('a1', []), /output failed schema/);
 });
 
-test('the session profile folders of a reading replace the ones before, stay after a failed reading and go with their provider', async (t) => {
+test('the session profile folders of a reading replace the ones before, which stay as past ones, and stay after a failed reading', async (t) => {
   const root = mkdtempSync(join(tmpdir(), 'accounts-profiles-'));
   const { XDG_STATE_HOME: state, PATH: path } = process.env;
   t.after(() => {
@@ -82,18 +87,28 @@ test('the session profile folders of a reading replace the ones before, stay aft
   assert.equal(usage.state, 'read');
   assert.deepEqual(usage.skipped, [`${link} (not a real folder)`, `${gone} (does not exist)`]);
   await read({ profiles: [second] });
-  assert.deepEqual(kept(), { claude: { provider: 'pool/acc', folders: [second] } });
+  assert.deepEqual(kept(), { claude: { provider: 'pool/acc', folders: [second], past: [first, link, gone] } });
   assert.equal((await read({ state: 'broken' })).state, 'unknown');
-  assert.deepEqual(kept(), { claude: { provider: 'pool/acc', folders: [second] } });
+  assert.deepEqual(kept(), { claude: { provider: 'pool/acc', folders: [second], past: [first, link, gone] } });
   // A damaged list names no folder, and the next good reading replaces it.
   const { claudeProjects } = await import('@cedarloom/shared/state');
-  for (const damaged of ['null', '{"claude":{}}', '{"claude":{"provider":"pool/acc"}}']) {
+  for (const damaged of ['{', 'null', '{"claude":{}}', '{"claude":{"provider":"pool/acc"}}']) {
     writeFileSync(join(root, 'state', 'cedarloom', 'account-profiles.json'), damaged);
     assert.equal(claudeProjects({ XDG_STATE_HOME: join(root, 'state'), HOME: root }).length, 1);
     await read({ profiles: [first] });
     assert.deepEqual(kept(), { claude: { provider: 'pool/acc', folders: [first] } });
   }
-  // No claude program on PATH: the signed-in reading fails, and still drops the other provider's folders.
+  // No claude program on PATH: the signed-in reading fails, and still makes the other provider's folders past ones, in no scan.
+  process.env['PATH'] = root;
+  await read({}, 'signed-in');
+  assert.deepEqual(kept(), { claude: { provider: 'pool/acc', folders: [], past: [first] } });
+  // A good reading that names none keeps an entry, which tells the cleanup that the provider answered.
+  process.env['PATH'] = path;
+  writeFileSync(join(root, 'state', 'cedarloom', 'account-profiles.json'), '{}');
+  await read({});
+  assert.deepEqual(kept(), { claude: { provider: 'pool/acc', folders: [] } });
+  // A damaged list is repaired by a failed reading too, which names nothing.
+  writeFileSync(join(root, 'state', 'cedarloom', 'account-profiles.json'), '{"claude":{}}');
   process.env['PATH'] = root;
   await read({}, 'signed-in');
   assert.deepEqual(kept(), {});

@@ -215,19 +215,19 @@ jobs:
       - name: Tests
         run: node --import ./.github/scripts/plugin-test-env.mjs --test cli/test/windows-programs.test.mts
 
-  # The plugin tests on macOS, which the README supports, on the release pull request (its branch starts with release-please--), also
-  # when it is light: a macOS break holds the release. Also on a pull request that changes this file or a test that needs a Mac
-  # (`macos` of changes.mjs), never in the merge queue, where a job GitHub finds no Mac for drops the entry, nor on a draft. Node.js 26
-  # alone, in the three shards of plugin-tests. The organization gets 5 Macs at once, so a pull request with a red `static` takes none;
-  # on the release pull request they run whatever `static` says. GitHub cancels a job that waited 15 minutes for a Mac: macos-rerun.yml
-  # runs it again.
+  # The plugin tests on macOS, which the README supports: all of them, in the three shards of plugin-tests, on the release pull request
+  # (its branch starts with release-please--), also when it is light: a macOS break holds the release. A pull request that changes this
+  # file, the setup action or a test that needs a Mac (`macos` of changes.mjs) runs those tests alone (MAC_TESTS there) in one job, since
+  # GitHub gives the organization few Macs at once; never in the merge queue, where a job it finds no Mac for drops the entry, nor on a
+  # draft. Node.js 26 alone. A pull request with a red `static` takes no Mac; the release pull request's jobs run whatever `static`
+  # says. GitHub cancels a job that waited 15 minutes for a Mac: macos-rerun.yml runs it again.
   plugin-tests-macos:
     needs: [changes, static]
     if: ${{ !cancelled() && !github.event.pull_request.draft && needs.changes.result == 'success' && (startsWith(github.head_ref, 'release-please--') || (needs.changes.outputs.macos == 'true' && needs.static.result == 'success')) }}
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        tests: ${{ fromJSON(startsWith(github.head_ref, 'release-please--') && '["1/3", "2/3", "3/3"]' || '["mac-only"]') }}
     runs-on: macos-latest
     timeout-minutes: 20
     permissions:
@@ -237,8 +237,15 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup # zizmor: ignore[self-repository] actionlint does not read the `$/` form yet
-      - name: Plugin tests
-        run: node .github/scripts/check.mjs --only plugin --shard ${{ matrix.shard }}/3
+      - if: ${{ matrix.tests != 'mac-only' }}
+        name: Plugin tests
+        run: node .github/scripts/check.mjs --only plugin --shard ${{ matrix.tests }}
+      # The host files git does not hold, which the sandbox tests read (docs/development.md#host-files).
+      - if: ${{ matrix.tests == 'mac-only' }}
+        name: Tests that need a Mac
+        run: |
+          node .github/scripts/agent-files.mjs
+          node --import ./.github/scripts/plugin-test-env.mjs --test packages/providers/test/sandbox.test.mts packages/watcher/test/watcher-merge.test.mts
 
   # The live srt tests on Linux, which no other job runs: srt pinned by `ci/srt/pnpm-lock.yaml`, which Dependabot moves, at
   # SRT_VERSION of srt.mts, which follows by hand in the same pull request; bubblewrap, socat and ripgrep from apt, Claude Code as

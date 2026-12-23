@@ -7,7 +7,8 @@ import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFi
 import { tmpdir } from 'node:os';
 import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { type Judge, runChild } from '@cedarloom/monitor/score';
+import { inventory, keep } from '@cedarloom/monitor/inventory';
+import { type Judge, runChild } from '@cedarloom/watcher/judges';
 import { agent } from '@cedarloom/hosts/agent/contract';
 import { type Agent, type Worker, workerOf } from '@cedarloom/hosts/registry';
 import { approvedAgentPlugins } from '@cedarloom/extensions/plugins';
@@ -20,7 +21,7 @@ import { advanceFlowRun, type FlowHooks, flowWorktree, localSteps, startFlowRun 
 import { readResult } from '@cedarloom/providers/session/worker-files';
 import type { Status } from '@cedarloom/contracts/session';
 import { stateFolder } from '@cedarloom/shared/state';
-import { type Configuration, isObject, labelOf, modelLabel, type Reviewer, type Run, spent, type Variant } from '@cedarloom/watcher/bench-lines';
+import { type Configuration, isObject, labelOf, modelLabel, type Reviewer, type Run, spent, type StepSpend, type Variant } from '@cedarloom/watcher/bench-lines';
 import { reap } from '@cedarloom/shared/leftovers';
 import { requireProgram, withLockAsync } from '@cedarloom/shared/lock';
 import { sameRepo } from '@cedarloom/shared/repository';
@@ -256,12 +257,12 @@ export async function runSuite(suite: Suite, options: Options): Promise<{ runs: 
 // watcher on the machine sees it), its build steps on c's model and its reviews on c's review where it names one. Each agent step runs
 // as one session (session, on cap tokens and the time left of timeoutMs); a pull request step passes, as the task's checks grade the
 // run's end instead, and an owner gate is approved. The run's end leaves its final commit checked out in clone. rounds: the fix steps
-// it started.
-async function flowWork(c: Configuration, risk: Risk, prompt: string, clone: string, dir: string, config: ReturnType<typeof resolveConfig>, cap: number, timeoutMs: number, session: (w: Worker, prompt: string, cwd: string, cap: number, timeoutMs: number) => Promise<Session>, interrupted: () => boolean): Promise<Session & { rounds: number; halted?: string; reviewModels: string[] }> {
+// it started; steps: each agent step's session and its tokens.
+async function flowWork(c: Configuration, risk: Risk, prompt: string, clone: string, dir: string, config: ReturnType<typeof resolveConfig>, cap: number, timeoutMs: number, session: (w: Worker, prompt: string, cwd: string, cap: number, timeoutMs: number) => Promise<Session>, interrupted: () => boolean): Promise<Session & { rounds: number; halted?: string; reviewModels: string[]; steps: StepSpend[] }> {
   const previous = process.env['XDG_STATE_HOME'], previousDir = process.env['CEDARLOOM_STATE_DIR'];
   process.env['XDG_STATE_HOME'] = join(dir, 'state');
   delete process.env['CEDARLOOM_STATE_DIR'];
-  const out: Session & { rounds: number; halted?: string; reviewModels: string[] } = { tokens: usageOf({}), account: null, capped: false, timedOut: false, error: null, halt: false, calls: '', transcript: '', models: [], reviewModels: [], rounds: 0 };
+  const out: Session & { rounds: number; halted?: string; reviewModels: string[]; steps: StepSpend[] } = { tokens: usageOf({}), account: null, capped: false, timedOut: false, error: null, halt: false, calls: '', transcript: '', models: [], reviewModels: [], rounds: 0, steps: [] };
   const deadline = Date.now() + timeoutMs;
   let head: string | null = null;
   try {
@@ -291,6 +292,7 @@ async function flowWork(c: Configuration, risk: Risk, prompt: string, clone: str
         const { agent: a, model, effort } = step.candidates[0]!;
         const ran = out.timedOut || out.capped ? null : await session(workerOf({ agent: a, 'permission-mode': config.workerPermissionMode, model, effort }), step.brief, step.tree, budget, left);
         if (step.role === 'fix' && ran !== null) out.rounds++;
+        if (ran !== null) out.steps.push({ step: step.step, agent: a, model, tokens: ran.tokens });
         if (ran?.halt) out.halted = a;
         if (ran !== null) Object.assign(out, { tokens: sumOf(out.tokens, ran.tokens), account: out.account ?? ran.account, capped: ran.capped, timedOut: ran.timedOut, error: ran.error, halt: ran.halt, calls: out.calls + ran.calls, transcript: (out.transcript + ran.transcript).slice(-TRANSCRIPT_MAX) });
         // A review's model is not the configuration's: together they would name another row.
@@ -392,11 +394,15 @@ async function suiteRuns(suite: Suite, { repo, k, maxTokens = null, now = () => 
         let workerTokens = usageOf({});
         // Read per run: an agent that updated itself during the suite shows in the report.
         const agentVersion = agentVersionOf(c.agent, env);
+        let setup: string | undefined;
         try {
           const clone = cloneAt(repo, refs[t]!.start, dir);
           const temp = join(dir, 'tmp');
           mkdirSync(temp);
           const runEnv: Env = { ...Object.fromEntries(Object.entries(env).filter(([k]) => !FORGE_VARS.test(k))), ...NO_GIT_CREDENTIALS, XDG_CONFIG_HOME: configFolder(dir, env, h.user), TMPDIR: temp, COMPOSE_PROJECT_NAME: composeProject(clone, createHash('sha256').update(dir).digest('hex')) };
+          try {
+            setup = keep(inventory(c.agent, clone, { env: runEnv, model: c.model, effort: c.effort, version: agentVersion, loaded: [...(plugin === undefined ? [] : [plugin]), ...h.plugins] }), env);
+          } catch (e) { log(`${task.title} ${labelOf(c)} run ${i}: its inventory was not kept: ${(e as NodeJS.ErrnoException).code ?? (e as Error).name}`); }
           await install(task, clone, runEnv, (k) => { stop = k; });
           const begun = Date.now();
           // One session of worker sw on prompt in cwd: a replay's one, or a flow run's step's.
@@ -406,7 +412,7 @@ async function suiteRuns(suite: Suite, { repo, k, maxTokens = null, now = () => 
             return s;
           };
           const risk = riskOf(task, suite);
-          const ran: Session & { rounds?: number; halted?: string; reviewModels?: string[] } = c.flow === undefined ? await session(w, h.prompt, clone, suite.tokenCap, timeoutMs) : await flowWork(c, risk === 'unknown' ? 'elevated' : risk, task.prompt, clone, dir, config, suite.tokenCap, timeoutMs, session, () => interrupted);
+          const ran: Session & { rounds?: number; halted?: string; reviewModels?: string[]; steps?: StepSpend[] } = c.flow === undefined ? await session(w, h.prompt, clone, suite.tokenCap, timeoutMs) : await flowWork(c, risk === 'unknown' ? 'elevated' : risk, task.prompt, clone, dir, config, suite.tokenCap, timeoutMs, session, () => interrupted);
           stop = null;
           if (interrupted) return { runs, stopped: 'interrupted', refused };
           const wallMs = Date.now() - begun;
@@ -433,7 +439,7 @@ async function suiteRuns(suite: Suite, { repo, k, maxTokens = null, now = () => 
           if (diff !== undefined) {
             try { trial = retainTrial(env, suite.name, `${now().toISOString().replace(/\D/g, '')}-${createHash('sha256').update(`${task.title}\0${labelOf(c)}\0${i}`).digest('hex').slice(0, 8)}`, { diff, transcript: ran.transcript, checks: task.successCriteria.slice(0, outputs.length).map((command, n) => `$ ${command}\nexit ${checks[n] ?? 'killed'}\n${outputs[n]}`).join('\n\n') }, config.bench.retainTrials); } catch (e) { log(`${task.title} ${labelOf(c)} run ${i}: its trial was not kept: ${said(e)}`); }
           }
-          const run: Run = { at: now().toISOString(), repo: origin, suite: suite.name, started, planned, k, cells, task: task.title, ...(task.heading === undefined ? {} : { heading: task.heading }), configuration: c, plugin: loaded, agentVersion, ...(ran.models.length ? { models: ran.models.toSorted() } : {}), ...(ran.reviewModels?.length ? { reviewModels: ran.reviewModels.toSorted() } : {}), run: i, solved: checks.length > 0 && checks.every((s) => s === 0), capped: ran.capped, timedOut: ran.timedOut, error: ran.error, checks, account: ran.account, tokens: ran.tokens, wallMs, findings, ...(riskOf(task, suite) === 'unknown' ? {} : { risk: riskOf(task, suite) as Risk }), ...(readsAnswer(ran.calls, task.title) ? { contaminated: true as const } : {}), ...(trial === undefined ? {} : { trial }), ...(ran.rounds === undefined ? {} : { rounds: ran.rounds }), scored: { ...(checks.length ? { checks: scoreKey('checks', task, reviewer, judge) } : {}), ...(typeof findings === 'number' ? { findings: scoreKey('findings', task, reviewer, judge) } : {}) } };
+          const run: Run = { at: now().toISOString(), repo: origin, suite: suite.name, started, planned, k, cells, task: task.title, ...(task.heading === undefined ? {} : { heading: task.heading }), configuration: c, plugin: loaded, agentVersion, ...(setup === undefined ? {} : { inventory: setup }), ...(ran.models.length ? { models: ran.models.toSorted() } : {}), ...(ran.reviewModels?.length ? { reviewModels: ran.reviewModels.toSorted() } : {}), run: i, solved: checks.length > 0 && checks.every((s) => s === 0), capped: ran.capped, timedOut: ran.timedOut, error: ran.error, checks, account: ran.account, tokens: ran.tokens, wallMs, findings, ...(riskOf(task, suite) === 'unknown' ? {} : { risk: riskOf(task, suite) as Risk }), ...(readsAnswer(ran.calls, task.title) ? { contaminated: true as const } : {}), ...(trial === undefined ? {} : { trial }), ...(ran.rounds === undefined ? {} : { rounds: ran.rounds }), ...(ran.steps?.length ? { steps: ran.steps } : {}), scored: { ...(checks.length ? { checks: scoreKey('checks', task, reviewer, judge) } : {}), ...(typeof findings === 'number' ? { findings: scoreKey('findings', task, reviewer, judge) } : {}) } };
           mkdirSync(stateFolder(env), { recursive: true, mode: 0o700 });
           // Each line after a line break, as tasks.jsonl: a write a crash cut off stays a line of its own.
           appendFileSync(file, `\n${JSON.stringify(run)}`);
@@ -449,7 +455,7 @@ async function suiteRuns(suite: Suite, { repo, k, maxTokens = null, now = () => 
         } catch (e) {
           if (interrupted) return { runs, stopped: 'interrupted', refused };
           // A run that could not run fails alone, as a worker's error does.
-          const run: Run = { at: now().toISOString(), repo: origin, suite: suite.name, started, planned, k, cells, task: task.title, ...(task.heading === undefined ? {} : { heading: task.heading }), configuration: c, plugin: loaded, agentVersion, run: i, solved: false, capped: false, timedOut: false, error: escaped((e as Error).message), checks: [], account: null, tokens: workerTokens, wallMs: 0, findings: null };
+          const run: Run = { at: now().toISOString(), repo: origin, suite: suite.name, started, planned, k, cells, task: task.title, ...(task.heading === undefined ? {} : { heading: task.heading }), configuration: c, plugin: loaded, agentVersion, ...(setup === undefined ? {} : { inventory: setup }), run: i, solved: false, capped: false, timedOut: false, error: escaped((e as Error).message), checks: [], account: null, tokens: workerTokens, wallMs: 0, findings: null };
           mkdirSync(stateFolder(env), { recursive: true, mode: 0o700 });
           appendFileSync(file, `\n${JSON.stringify(run)}`);
           runs.push(run);

@@ -1,4 +1,4 @@
-import { EFFORT_LEVELS, removeCandidate, reorderCandidates } from '@cedarloom/core';
+import { EFFORT_LEVELS, removeCandidate, reorderCandidates, takesEffort } from '@cedarloom/core';
 import { Button, Group, NativeSelect, Stack, Text, TextInput } from '@mantine/core';
 import type { ReactNode } from 'react';
 import { text } from './message.ts';
@@ -129,7 +129,7 @@ const switchedAgent = (
   const nextModels = knownModels[nextAgent] ?? [];
   const model =
     nextModels.length > 0 && !nextModels.includes(candidate.model) ? (nextModels[0] ?? '') : candidate.model;
-  return { agent: nextAgent, model, effort: nextAgent === 'antigravity' ? null : candidate.effort };
+  return { agent: nextAgent, model, effort: takesEffort(nextAgent) ? candidate.effort : null };
 };
 
 interface CandidateRowProps {

@@ -1,0 +1,619 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cedarloom.github.io/cedarloom/schema/cli/export.schema.json",
+  "title": "cedarloom export --json",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "type": "number",
+      "const": 1
+    },
+    "from": {
+      "type": "string",
+      "pattern": "^\\d{4}-W\\d{2}$"
+    },
+    "to": {
+      "type": "string",
+      "pattern": "^\\d{4}-W\\d{2}$"
+    },
+    "versions": {
+      "type": "object",
+      "properties": {
+        "cedarloom": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^\\d{1,5}\\.\\d{1,5}\\.\\d{1,5}$"
+          }
+        },
+        "node": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^\\d{1,5}\\.\\d{1,5}\\.\\d{1,5}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "cedarloom",
+        "node"
+      ],
+      "additionalProperties": false
+    },
+    "machine": {
+      "type": "object",
+      "properties": {
+        "system": {
+          "type": "string",
+          "enum": [
+            "darwin",
+            "linux",
+            "win32",
+            "other"
+          ]
+        },
+        "processor": {
+          "type": "string",
+          "enum": [
+            "arm64",
+            "x64",
+            "other"
+          ]
+        },
+        "cores": {
+          "type": "string",
+          "enum": [
+            "1-4",
+            "5-8",
+            "9-16",
+            "17-32",
+            "over 32"
+          ]
+        },
+        "memory_gib": {
+          "type": "string",
+          "enum": [
+            "under 1",
+            "1-4",
+            "4-8",
+            "8-16",
+            "16-32",
+            "32-64",
+            "64-128",
+            "128-256",
+            "over 256"
+          ]
+        }
+      },
+      "required": [
+        "system",
+        "processor",
+        "cores",
+        "memory_gib"
+      ],
+      "additionalProperties": false
+    },
+    "agents": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "agent": {
+            "type": "string",
+            "enum": [
+              "claude",
+              "codex",
+              "antigravity",
+              "opencode",
+              "copilot",
+              "other"
+            ]
+          },
+          "versions": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^\\d{1,5}\\.\\d{1,5}\\.\\d{1,5}$"
+            }
+          },
+          "sessions": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "jobs": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "agent",
+          "versions",
+          "sessions",
+          "jobs"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "steps": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "week": {
+            "type": "string",
+            "pattern": "^\\d{4}-W\\d{2}$"
+          },
+          "flow": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "builtin/backlog",
+                  "builtin/full",
+                  "builtin/implement",
+                  "builtin/implement-review",
+                  "builtin/maintain",
+                  "builtin/refine",
+                  "builtin/shape",
+                  "custom"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "step": {
+            "type": "string",
+            "enum": [
+              "groom",
+              "done",
+              "failed",
+              "plan",
+              "refine",
+              "split",
+              "ready",
+              "approve",
+              "file",
+              "stopped",
+              "unready",
+              "classify",
+              "spec",
+              "build",
+              "stale",
+              "behavior",
+              "review",
+              "security",
+              "security-findings",
+              "fix",
+              "recheck",
+              "stale-again",
+              "gate",
+              "merge",
+              "merged",
+              "escalated",
+              "not-ready",
+              "already-done",
+              "triage",
+              "write",
+              "rebuild",
+              "checks",
+              "waits",
+              "audit",
+              "follow-up",
+              "conflict",
+              "schedule",
+              "custom"
+            ]
+          },
+          "runs": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "retries": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "results": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "result": {
+                  "type": "string",
+                  "enum": [
+                    "done",
+                    "merged",
+                    "closed",
+                    "failed",
+                    "question",
+                    "refused",
+                    "stopped",
+                    "timed out",
+                    "stalled",
+                    "capped",
+                    "limit",
+                    "taken",
+                    "other"
+                  ]
+                },
+                "runs": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": [
+                "result",
+                "runs"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "active_minutes": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "tokens": {
+            "type": "object",
+            "properties": {
+              "input": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "output": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "cache_write": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "cache_read": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "input",
+              "output",
+              "cache_write",
+              "cache_read"
+            ],
+            "additionalProperties": false
+          },
+          "tokens_unread": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "week",
+          "flow",
+          "step",
+          "runs",
+          "retries",
+          "results",
+          "active_minutes",
+          "tokens",
+          "tokens_unread"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "failures": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "week": {
+            "type": "string",
+            "pattern": "^\\d{4}-W\\d{2}$"
+          },
+          "result": {
+            "type": "string",
+            "enum": [
+              "done",
+              "merged",
+              "closed",
+              "failed",
+              "question",
+              "refused",
+              "stopped",
+              "timed out",
+              "stalled",
+              "capped",
+              "limit",
+              "taken",
+              "other"
+            ]
+          },
+          "cause": {
+            "type": "string",
+            "enum": [
+              "no result",
+              "job folder gone",
+              "refused",
+              "rerun",
+              "github 5xx",
+              "conflict",
+              "checks red",
+              "out of time",
+              "cap",
+              "stopped",
+              "other"
+            ]
+          },
+          "runs": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "week",
+          "result",
+          "cause",
+          "runs"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "held_starts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "week": {
+            "type": "string",
+            "pattern": "^\\d{4}-W\\d{2}$"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "blocked",
+              "starts after",
+              "red branch",
+              "rate limit",
+              "paused",
+              "conflict follow-up",
+              "machine",
+              "usage",
+              "worker cap",
+              "limit",
+              "other"
+            ]
+          },
+          "starts": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "week",
+          "reason",
+          "starts"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "refused_calls": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "week": {
+            "type": "string",
+            "pattern": "^\\d{4}-W\\d{2}$"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "merge",
+              "release",
+              "dispatch",
+              "dependencies",
+              "configEdits",
+              "removals",
+              "ready",
+              "ownerLabels",
+              "unclassified",
+              "other"
+            ]
+          },
+          "calls": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "week",
+          "action",
+          "calls"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "cleanups": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "week": {
+            "type": "string",
+            "pattern": "^\\d{4}-W\\d{2}$"
+          },
+          "runs": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "freed_gib": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "under 1",
+                  "1-4",
+                  "4-8",
+                  "8-16",
+                  "16-32",
+                  "32-64",
+                  "64-128",
+                  "128-256",
+                  "over 256"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "least_free_gib": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "under 1",
+                  "1-4",
+                  "4-8",
+                  "8-16",
+                  "16-32",
+                  "32-64",
+                  "64-128",
+                  "128-256",
+                  "over 256"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "week",
+          "runs",
+          "freed_gib",
+          "least_free_gib"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "memory": {
+      "type": "object",
+      "properties": {
+        "cedarloom_gib": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "under 1",
+                "1-4",
+                "4-8",
+                "8-16",
+                "16-32",
+                "32-64",
+                "64-128",
+                "128-256",
+                "over 256"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "machine_percent": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "under 25",
+                "25-50",
+                "50-75",
+                "75-90",
+                "over 90"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "cedarloom_gib",
+        "machine_percent"
+      ],
+      "additionalProperties": false
+    },
+    "settings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[A-Za-z]{1,40}(?:\\.[A-Za-z]{1,40}){0,6}$"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "string",
+                    "pattern": "^[A-Za-z][A-Za-z/-]{0,39}$"
+                  }
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "value"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "schema_version",
+    "from",
+    "to",
+    "versions",
+    "machine",
+    "agents",
+    "steps",
+    "failures",
+    "held_starts",
+    "refused_calls",
+    "cleanups",
+    "memory",
+    "settings"
+  ],
+  "additionalProperties": false
+}

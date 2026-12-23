@@ -14,3 +14,14 @@ export const QUIET_COUNTS: TaskRecord['counts'] = {
 
 /** For tests: the waits of a task that waited on nothing. */
 export const NO_WAITS: TaskRecord['waits'] = { queue: 0, owner: 0, ci: 0, limit: 0 };
+
+/** For tests: what a task record holds when no read gave its title, author, class or flow. */
+export const UNREAD = {
+  title: null,
+  author: null,
+  authorGroup: null,
+  priority: null,
+  flow: null,
+  risk: null,
+  reverted: null,
+} satisfies Partial<TaskRecord>;

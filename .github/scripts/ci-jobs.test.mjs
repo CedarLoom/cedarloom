@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { runInNewContext } from 'node:vm';
 import { parse } from 'yaml';
+import { MAC_TESTS } from './changes.mjs';
 
 const { on, concurrency, jobs } = parse(readFileSync(new URL('../workflows/ci.yml', import.meta.url), 'utf8'));
 const list = (x) => (x === undefined ? [] : [x].flat());
@@ -110,6 +111,13 @@ test('ci.yml: a changed base starts the full run of a ready pull request and the
   assert.deepEqual([jobsOf(draft), draft.check], [linux, 'not reported']);
   for (const isDraft of [false, true]) for (const branch of ['topic', 'release-please--main'])
     assert.deepEqual(run({ action: 'edited', changes: { body: { from: '' } }, reached: everything, draft: isDraft, branch }), { ran: [], check: 'not reported' });
+});
+
+test('ci.yml: macOS takes every plugin test on the release pull request, one job of the tests that need a Mac elsewhere', () => {
+  const { strategy, steps } = jobs['plugin-tests-macos'];
+  const matrix = (head_ref) => [...value(strategy.matrix.tests, { github: { head_ref }, fromJSON: JSON.parse, startsWith: (a, b) => a.startsWith(b) })];
+  assert.deepEqual([matrix('release-please--main'), matrix('topic')], [['1/3', '2/3', '3/3'], ['mac-only']]);
+  assert.ok(steps.find((step) => step.name === 'Tests that need a Mac').run.includes(`--test ${MAC_TESTS.join(' ')}\n`));
 });
 
 test('ci.yml: a red `static` keeps a pull request off the Macs, never the release pull request', () => {

@@ -1,0 +1,152 @@
+{
+  "schema_version": 1,
+  "from": "2026-W47",
+  "to": "2026-W51",
+  "versions": {
+    "cedarloom": ["0.60.0", "0.61.0"],
+    "node": "26.14.0"
+  },
+  "machine": {
+    "system": "darwin",
+    "processor": "arm64",
+    "cores": "17-32",
+    "memory_gib": "32-64"
+  },
+  "agents": [
+    {
+      "agent": "claude",
+      "versions": ["2.1.345"],
+      "sessions": 41,
+      "jobs": 36
+    },
+    {
+      "agent": "codex",
+      "versions": [],
+      "sessions": 0,
+      "jobs": 4
+    }
+  ],
+  "steps": [
+    {
+      "week": "2026-W50",
+      "flow": "builtin/implement-review",
+      "step": "build",
+      "runs": 21,
+      "retries": 2,
+      "results": [
+        {
+          "result": "done",
+          "runs": 19
+        },
+        {
+          "result": "failed",
+          "runs": 2
+        }
+      ],
+      "active_minutes": 612,
+      "tokens": {
+        "input": 41200,
+        "output": 388000,
+        "cache_write": 2150000,
+        "cache_read": 61400000
+      },
+      "tokens_unread": 0
+    },
+    {
+      "week": "2026-W51",
+      "flow": "builtin/implement-review",
+      "step": "build",
+      "runs": 14,
+      "retries": 1,
+      "results": [
+        {
+          "result": "done",
+          "runs": 14
+        }
+      ],
+      "active_minutes": 388,
+      "tokens": {
+        "input": 27900,
+        "output": 254000,
+        "cache_write": 1490000,
+        "cache_read": 40800000
+      },
+      "tokens_unread": 0
+    },
+    {
+      "week": "2026-W51",
+      "flow": "builtin/implement-review",
+      "step": "fix",
+      "runs": 5,
+      "retries": 5,
+      "results": [
+        {
+          "result": "done",
+          "runs": 4
+        },
+        {
+          "result": "timed out",
+          "runs": 1
+        }
+      ],
+      "active_minutes": 96,
+      "tokens": {
+        "input": 8100,
+        "output": 61000,
+        "cache_write": 402000,
+        "cache_read": 9700000
+      },
+      "tokens_unread": 0
+    }
+  ],
+  "failures": [
+    {
+      "week": "2026-W50",
+      "result": "failed",
+      "cause": "checks red",
+      "runs": 2
+    },
+    {
+      "week": "2026-W51",
+      "result": "timed out",
+      "cause": "out of time",
+      "runs": 1
+    }
+  ],
+  "held_starts": [
+    {
+      "week": "2026-W51",
+      "reason": "machine",
+      "starts": 3
+    }
+  ],
+  "refused_calls": [
+    {
+      "week": "2026-W51",
+      "action": "merge",
+      "calls": 2
+    }
+  ],
+  "cleanups": [
+    {
+      "week": "2026-W51",
+      "runs": 3,
+      "freed_gib": "8-16",
+      "least_free_gib": "64-128"
+    }
+  ],
+  "memory": {
+    "cedarloom_gib": "8-16",
+    "machine_percent": "50-75"
+  },
+  "settings": [
+    {
+      "name": "features.judge",
+      "value": true
+    },
+    {
+      "name": "watch.repos",
+      "value": null
+    }
+  ]
+}

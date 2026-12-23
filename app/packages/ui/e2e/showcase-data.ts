@@ -103,10 +103,10 @@ export const ANSWERS: Record<string, unknown> = {
   // The ended runs of the last 7 days that the Tasks view groups by template.
   'GET /api/runs': RunListResult.parse({
     runs: [
-      endedRun('run-90', 'builtin/build', 52, 'done'),
-      endedRun('run-91', 'builtin/build', 38, 'failed'),
-      endedRun('run-92', 'builtin/build', 61, 'done'),
-      endedRun('run-93', 'builtin/build', 44, 'done'),
+      endedRun('run-90', 'builtin/implement-review', 52, 'done'),
+      endedRun('run-91', 'builtin/implement-review', 38, 'failed'),
+      endedRun('run-92', 'builtin/implement-review', 61, 'done'),
+      endedRun('run-93', 'builtin/implement-review', 44, 'done'),
       endedRun('run-94', 'builtin/shape', 12, 'done'),
       endedRun('run-95', 'builtin/shape', 18, 'failed'),
     ],

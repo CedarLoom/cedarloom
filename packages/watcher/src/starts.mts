@@ -6,7 +6,8 @@ import { isAbsolute, join } from 'node:path';
 import type { PickedAccount } from '@cedarloom/contracts/accounts';
 import { pickAccount } from '@cedarloom/providers/accounts/registry';
 import { agent } from '@cedarloom/hosts/agent/contract';
-import { runs, type Agent } from '@cedarloom/hosts/registry';
+import { FABLE } from '@cedarloom/hosts/claude';
+import { DEFAULT_AGENT, HOSTS, isAgent, runs, type Agent } from '@cedarloom/hosts/registry';
 import { CONTAINER_SANDBOXES } from '@cedarloom/contracts/sandbox';
 import { isExtensionProvider } from '@cedarloom/contracts/names';
 import { parseCapabilities, type Capabilities, type Status } from '@cedarloom/contracts/session';
@@ -30,6 +31,8 @@ import { modelMismatch, read as readTasks, tokensOf, within } from './tasks.mts'
 import { type Calls, type Event, type Interval, type Outcome, type Reason, type Tokens, type WaitCause } from '@cedarloom/shared/task-record';
 import { benchLines, MARGIN, withinMargin } from './bench-lines.mts';
 import { CAPPED } from './merge/comments.mts';
+import { flowPart } from './records/cause.mts';
+import { inventoryOf } from './records/inventory.mts';
 import { hasLabel } from './records/pull-request.mts';
 import { type Ended, runEnded, runStarted, stepEnded, takeMoved } from './run-journal.mts';
 import type { WorkerFailure } from '@cedarloom/flow/journal';
@@ -43,7 +46,7 @@ export const limitOf = (job: Pick<Job, 'stalled' | 'capped' | 'hours' | 'stall'>
 export const DISK_FLOOR = 20 * 2 ** 30;
 // The queue's key in issuesRead, which no owner/repo is.
 export const QUEUE_READ = 'queue';
-// What a continue left behind (plain.mts continueJob): the old run's brief or result file moved aside, and the old job's folder.
+// What a continue left behind (packages/providers/src/session/start.mts continueJob): the old run's brief or result file moved aside, and the old job's folder.
 export const leftOf = (out: { aside?: unknown; left?: unknown }) => `${typeof out.aside === 'string' ? `; its old brief or result file stays aside: ${out.aside}` : ''}${typeof out.left === 'string' ? `; its old job folder stays: ${out.left}` : ''}`;
 // The owner's caps (caps.mts). An unreadable caps.json applies none, said once per read: each job keeps its own cap.
 export function readCaps(say: (line: string, level: Level) => void = log): Caps {
@@ -79,7 +82,8 @@ const namedSession = (name: string) => (NAME.test(name) || isExtensionProvider(n
 // When job exited: the newest write of its Claude Code transcripts since its start (lastWrite), as an ISO time; null without one or
 // unread (logged), on another agent (as stalled reads them), and for one the watcher stopped out of time, whose stop is its exit.
 function exitOf(job: Job, say: (line: string, level: Level) => void = log): string | null {
-  if (!job.worktree || (job.agent ?? 'claude') !== 'claude' || job.outOfTime) return null;
+  const on = job.agent ?? DEFAULT_AGENT;
+  if (!job.worktree || !isAgent(on) || !HOSTS[on].projectFolders || job.outOfTime) return null;
   let at: number | null;
   // Beside each config folder's, the projects folders of the jobs' private homes, where a sandboxed worker's sessions land.
   try { at = lastWrite(job.worktree, [...configDirs().map((dir) => join(dir, 'projects')), ...claudeProjects().slice(1)]); } catch (e) { say(`${job.repo}: job ${job.job}: exit time not read: ${message(e)}`, 'warn'); return null; }
@@ -105,7 +109,11 @@ export function ended(job: Job, outcome: Exclude<Outcome, 'merged'> | null, s: P
   const { exitAt, ci, ...used } = precomputed ?? collectEnded(job, say);
   if (ci !== null) ciWaited(job, ci);
   const end = Date.parse(exitAt ?? at);
-  const event: Ended = { event: 'ended', at, repo: job.repo, issue: job.issue ?? null, ...(job.tracker === undefined ? {} : { tracker: job.tracker }), pr: job.pr ?? null, job: job.job, kind: kindOf(job), start: job.started, exitAt, ...timesOf(job, end), ownerWaits: ownerWaits(job, end), outcome, sessionProvider: namedSession(job.sessionProvider), agent: job.agent ?? null, model: job.model === undefined ? null : named(job.model), effort: job.effort === undefined ? null : named(job.effort), ...used, ...(job.first === undefined ? {} : { first: job.first }), ...(job.overridden ? { overridden: true } : {}), ...(job.waitedOut ? { waitedOut: true } : {}), ...(job.begun === undefined && modelMismatch(job.model, used.tokens) ? { modelMismatch: true } : {}), ...(job.state === undefined ? {} : { maxGap: Math.max(job.maxGap ?? 0, Math.round(quietOf(job, end) / 60_000)) }), ...(reason ? { reason } : {}), ...(job.version === undefined ? {} : { version: job.version }), ...(job.roundGate ? { roundGate: job.roundGate } : {}) };
+  const inventory = inventoryOf(used.sessions);
+  // A follow-up's role holds the class its models were picked at, not its task's, so only its flow run or a build names one.
+  let part: Partial<Ended> = { ...(job.role?.risk === undefined || job.followUp ? {} : { risk: job.role.risk }), ...(job.causes ? { causes: job.causes } : {}) };
+  if (job.flow) try { part = flowPart(job.flow); } catch (e) { say(`${job.repo}: job ${job.job}: its flow run was not read, its ended event names the step alone: ${message(e)}`, 'warn'); part = { step: job.flow.step }; }
+  const event: Ended = { event: 'ended', at, repo: job.repo, issue: job.issue ?? null, ...(job.tracker === undefined ? {} : { tracker: job.tracker }), pr: job.pr ?? null, job: job.job, kind: kindOf(job), start: job.started, exitAt, ...timesOf(job, end), ownerWaits: ownerWaits(job, end), outcome, sessionProvider: namedSession(job.sessionProvider), agent: job.agent ?? null, model: job.model === undefined ? null : named(job.model), effort: job.effort === undefined ? null : named(job.effort), ...used, ...(job.first === undefined ? {} : { first: job.first }), ...(job.overridden ? { overridden: true } : {}), ...(job.waitedOut ? { waitedOut: true } : {}), ...(job.begun === undefined && modelMismatch(job.model, used.tokens) ? { modelMismatch: true } : {}), ...(job.state === undefined ? {} : { maxGap: Math.max(job.maxGap ?? 0, Math.round(quietOf(job, end) / 60_000)) }), ...(reason ? { reason } : {}), ...(job.version === undefined ? {} : { version: job.version }), ...(inventory === undefined ? {} : { inventory }), ...part, ...(job.roundGate ? { roundGate: job.roundGate } : {}) };
   // A flow run's step job has no run of its own: its flow run's journal holds the step (flow-runner.mts).
   if (job.flow ? stepEnded(job, event, strict, say) : runEnded(job, event, strict, say)) job.outcome = true;
 }
@@ -144,7 +152,7 @@ export function provider(name: string, ...args: string[]) {
 // The host limit for one more start on build's candidates whose agent runs a worker in workerPermissionMode, in the order routed()
 // gives by each agent's urgency, without the agents at their usage limit (limits.json): critical work keeps the first candidate and those
 // the bench shows within MARGIN of it, the first going first, and a retry the first alone, so without another such candidate
-// they wait for that agent's reset. claude keeps Claude's alone, for the weekly analysis, whose unattended runs are tested on Claude Code
+// they wait for that agent's reset. only keeps one agent's alone, as for the weekly analysis, whose unattended runs are tested on Claude Code
 // only. candidate is the first one with room, which startWorker starts, and room its usage room in percent (null: unknown). An open machine incident holds every start. While a red default
 // branch's fix goes first (redWaits), nothing but a red fix (fix) starts. A start it holds goes into hostWaits, which stops a leftover
 // run (pollLeftover). judge keeps the candidates of every agent, as a judge runs as no worker.
@@ -189,7 +197,7 @@ function withOpen(build: Build, cfg: Config): Candidate[] {
   return [...build.candidates.slice(0, at), { agent: 'opencode', model: row.model }, ...build.candidates.slice(at)];
 }
 export function hostRoom(poll: Poll, role: Role) {
-  const { build, risk = role.critical ? 'critical' : 'elevated', noModelServer = false, claude = false, fix = false, critical = false, retry = false, judge = false, override = false } = role;
+  const { build, risk = role.critical ? 'critical' : 'elevated', noModelServer = false, only, fix = false, critical = false, retry = false, judge = false, override = false } = role;
   const alone = critical || retry;
   if (poll.machine.incident) return { limit: 0, fits: false, limitedBy: 'ceiling' as const, line: 'machine incident', candidate: null, room: null, role };
   const { cfg } = poll;
@@ -203,7 +211,7 @@ export function hostRoom(poll: Poll, role: Role) {
     servers,
     pools: poll.serverPools,
     busy: busyServers(poll),
-    noModelServer: Boolean(noModelServer || claude || fix || critical || retry || judge),
+    noModelServer: Boolean(noModelServer || only || fix || critical || retry || judge),
   });
   if (serverPlan.eligible) {
     // The worker runs on this machine: its worker cap, memory, load and disk hold it as any other; the model server spends no usage.
@@ -215,14 +223,14 @@ export function hostRoom(poll: Poll, role: Role) {
   // An agent that refused a worker's start or work gets none while its refusal holds (expireRefusals).
   // Per-risk build lists spread across every listed model of that risk level; a flat list keeps critical on the first candidate or
   // one within MARGIN of it (withinMargin), and a retry keeps the first alone.
-  const pool = claude || (!judge && !runs('opencode', cfg.workerPermissionMode)) ? hosted : withOpen({ ...build, candidates: hosted }, cfg);
-  const usable = pool.filter((c) => (claude ? c.agent === 'claude' : judge || runs(c.agent, cfg.workerPermissionMode)));
+  const pool = only || (!judge && !runs('opencode', cfg.workerPermissionMode)) ? hosted : withOpen({ ...build, candidates: hosted }, cfg);
+  const usable = pool.filter((c) => (!only || c.agent === only) && (judge || runs(c.agent, cfg.workerPermissionMode)));
   const candidates = (retry ? usable.slice(0, 1) : critical && !build.byRisk ? criticalCandidates(usable) : usable).filter((c) => !poll.refused.has(c.agent));
   const refused = poll.refused.size ? `, as ${[...poll.refused].map(([agent, { why }]) => `${agent} (${why})`).join(', ')} refused a worker (a refused start holds an hour, refused work until the watcher restarts)` : '';
   // Nothing can start: held before the analysis is marked as run or a clone is made.
-  if (!candidates.length) return { limit: 0, fits: false, limitedBy: 'ceiling' as const, line: claude ? `its role names no Claude candidate, and the weekly analysis starts on Claude Code${refused}` : alone && usable[0] ? `${retry ? `a retry starts on ${usable[0].agent} alone, which` : `critical work starts on ${usable[0].agent} or a candidate within the bench margin, and those`} refused a worker (a refused start holds an hour, refused work until the watcher restarts): ${poll.refused.get(usable[0].agent)?.why ?? ''}` : `models.build names no candidate whose agent runs a worker in workerPermissionMode ${cfg.workerPermissionMode}: Codex, Antigravity and OpenCode run in auto and bypassPermissions only${refused}`, candidate: null, room: null, role };
+  if (!candidates.length) return { limit: 0, fits: false, limitedBy: 'ceiling' as const, line: only ? `its role starts on ${HOSTS[only].name} alone and names no candidate of it that runs in workerPermissionMode ${cfg.workerPermissionMode}${refused}` : alone && usable[0] ? `${retry ? `a retry starts on ${usable[0].agent} alone, which` : `critical work starts on ${usable[0].agent} or a candidate within the bench margin, and those`} refused a worker (a refused start holds an hour, refused work until the watcher restarts): ${poll.refused.get(usable[0].agent)?.why ?? ''}` : `models.build names no candidate whose agent runs a worker in workerPermissionMode ${cfg.workerPermissionMode}: Codex, Antigravity and OpenCode run in auto and bypassPermissions only${refused}`, candidate: null, room: null, role };
   // A model override starts on its own candidates or waits for their room: no fallback below it.
-  const fallback = !override && cfg.models.fableFallback && cfg.models.fableFallback !== 'wait' && !poll.refused.has(cfg.models.fableFallback.agent) && (claude ? cfg.models.fableFallback.agent === 'claude' : judge || runs(cfg.models.fableFallback.agent, cfg.workerPermissionMode)) ? cfg.models.fableFallback : undefined;
+  const fallback = !override && cfg.models.fableFallback && cfg.models.fableFallback !== 'wait' && !poll.refused.has(cfg.models.fableFallback.agent) && (!only || cfg.models.fableFallback.agent === only) && (judge || runs(cfg.models.fableFallback.agent, cfg.workerPermissionMode)) ? cfg.models.fableFallback : undefined;
   const agentsToMeasure = [...new Set([...candidates.map((c) => c.agent), ...(fallback ? [fallback.agent] : [])])];
   const now = Date.now();
   const read = measure(DIR, agentsToMeasure, () => hostReadings(accountsMap(cfg.accounts)));
@@ -235,7 +243,7 @@ export function hostRoom(poll: Poll, role: Role) {
   const quiet = (h: Agent) => poll.noResult?.get(h)?.until ?? 0;
   let order: Candidate[];
   let skipWhy = '';
-  const hasFable = candidates.some((c) => c.agent === 'claude' && c.model.toLowerCase() === 'fable');
+  const hasFable = candidates.some((c) => c.agent === FABLE.agent && c.model.toLowerCase() === FABLE.model);
   // An override goes by its models' own quota buckets too, so a model at its limit holds it (pickModel).
   if (build.byRisk || hasFable || override) {
     const allowed = candidates.filter((c) => quiet(c.agent) <= now);

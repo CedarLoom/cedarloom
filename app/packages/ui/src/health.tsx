@@ -5,6 +5,7 @@ import type { ReactNode } from 'react';
 import type { Api } from './api.ts';
 import { StatusBadge } from './badge.tsx';
 import { CapBar } from './cap-bar.tsx';
+import { ExportReport } from './export-report.tsx';
 import { WithFindings } from './findings.tsx';
 import { type CheckList, checkList, type Gauge, heldBars, scopeLimits } from './health-measures.ts';
 import { Empty, Listing } from './listing.tsx';
@@ -219,7 +220,7 @@ const CheckReads = ({
 /**
  * The watcher's health: tiles of the watcher, its last poll and the checks that pass; the failed and warning checks;
  * each scope's limits as meters against their caps from `cedarloom overview`; the watcher's runs of the last 7 days and
- * each account's usage against its lines; the held starts of the last 7 days by the class of their reason; the guard's action counts per day from `cedarloom overview`; then every check, the passed ones and the advice folded, and where the cedarloom plugin lives.
+ * each account's usage against its lines; the held starts of the last 7 days by the class of their reason; the guard's action counts per day from `cedarloom overview`; then every check, the passed ones and the advice folded, the anonymous report to save, and where the cedarloom plugin lives.
  * The checks are those of `cedarloom doctor` and `cedarloom health`, shown as each answers. Each read loads on its own.
  */
 export const Health = ({ client }: { client: Api }): ReactNode => {
@@ -261,6 +262,7 @@ export const Health = ({ client }: { client: Api }): ReactNode => {
       <Held flow={flow} />
       <Actions overview={overview} />
       {checks !== null && <AllChecks checks={checks} client={client} />}
+      <ExportReport client={client} />
       <Text>
         {text('ui.doctor.plugin')} <Anchor href={PLUGIN}>{PLUGIN}</Anchor>
       </Text>

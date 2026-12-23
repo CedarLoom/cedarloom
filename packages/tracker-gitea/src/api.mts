@@ -18,7 +18,7 @@ export type GtPr = {
   number: number; title: string; body?: string | null; state: string; html_url: string; draft?: boolean; merged?: boolean;
   mergeable?: boolean | null; mergeable_state?: string; merge_commit_sha?: string | null; created_at: string; updated_at: string; closed_at?: string | null; merged_at?: string | null;
   user?: GtUser; labels?: GtLabel[]; changed_files?: number; requested_reviewers?: GtUser[]; requested_reviewers_teams?: { name?: string; slug?: string }[];
-  head?: { ref?: string; sha?: string; repo?: { full_name?: string } | null } | null;
+  head?: { ref?: string; label?: string; sha?: string; repo?: { full_name?: string } | null } | null;
   base?: { ref?: string; sha?: string; repo?: { full_name?: string } | null } | null;
 };
 export type GtPrFile = { filename: string; previous_filename?: string; status?: string };
@@ -35,9 +35,10 @@ export type GtActionRun = {
   run_attempt?: number; run_number?: number; head_sha?: string; head_branch?: string; created_at?: string; updated_at?: string; html_url?: string;
   repository?: { full_name?: string } | null; head_repository?: { full_name?: string } | null;
 };
-// A run of Forgejo's list, which names no workflow, conclusion or head branch: status is the conclusion, workflow_id the workflow's
-// file name, prettyref the branch or tag, `#<n>` for a pull request's run, whose event_payload (JSON text) names the head branch.
-export type GtForgejoRun = { id: number; workflow_id: string; status: string; prettyref?: string; event_payload?: string; is_fork_pull_request?: boolean; updated: string; stopped?: string; index_in_repo: number; html_url: string };
+// A run of Forgejo's, which names no workflow name, conclusion, head branch or head repository: status is the conclusion once it
+// ended, workflow_id the workflow's file name, prettyref the branch or tag, `#<n>` for a pull request's run, whose event_payload
+// (JSON text) names the head.
+export type GtForgejoRun = { id: number; workflow_id: string; status: string; commit_sha: string; event: string; trigger_event?: string; prettyref?: string; event_payload?: string; is_fork_pull_request?: boolean; created: string; updated: string; stopped?: string; index_in_repo: number; html_url: string };
 export type GtActionJob = { id: number; name: string; status?: string; conclusion?: string | null; started_at?: string | null; completed_at?: string | null; html_url?: string; steps?: { name: string; conclusion?: string | null; started_at?: string | null; completed_at?: string | null }[] };
 export type GtWorkflow = { id: number; state?: string };
 export type GtTeam = { id: number; name: string };

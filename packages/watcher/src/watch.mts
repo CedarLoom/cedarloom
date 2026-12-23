@@ -288,17 +288,8 @@ export function redTask({ repo, base, oid, checks }: { repo: string; base: strin
   ].join('\n');
 }
 
-// Whether follow-ups fix the review bots' findings on a pull request (reviewBots.fix): at its risk class, critical for work built as
-// critical, else the class the first line that starts with Risk names in its build issue (issue(), null without one), else in its
-// body (body()), else critical. Both are read only where the classes differ.
-export const riskClass = (text: string | null) =>
-  /^[\s*_>#-]*Risk\W{0,6}(routine|elevated|critical)\b/i.exec((text ?? '').split('\n').find((l) => /^[\s*_>#-]*Risk\b/i.test(l)) ?? '')?.[1];
-export function fixesBots(fix: Record<Risk, boolean>, critical: boolean, issue: () => string | null, body: () => string): boolean {
-  if (RISKS.every((r) => fix[r] === fix.routine)) return fix.routine;
-  if (critical) return fix.critical;
-  const named = riskClass(issue()) ?? riskClass(body());
-  return fix[(named?.toLowerCase() ?? 'critical') as Risk];
-}
+// Whether follow-ups fix the review bots' findings on a pull request (reviewBots.fix) at its risk class, read only where the classes differ.
+export const fixesBots = (fix: Record<Risk, boolean>, risk: () => Risk): boolean => (RISKS.every((r) => fix[r] === fix.routine) ? fix.routine : fix[risk()]);
 
 // What to do with pr. headDate: the head commit's committer date; sessionEnd: when cl:session was last removed, or null; taken: the
 // last take of its newest job, from a person's `take` to its release, whose text counts until a follow-up after the release counted;

@@ -62,7 +62,7 @@ A pick tries the routes in this order and takes the first that is configured, se
 }
 ```
 
-An OpenCode worker of a graded build runs the grade's first open model a route takes ([Start order](../watcher/start-order.md#candidate-order)). Each OpenCode session searches the routes once when it starts, and its model line names the route's OpenCode model, such as `openrouter/z-ai/glm-5.3`, for each graded role, and the agent's default model where no model of the grade has a route.
+An OpenCode worker of a graded build runs the grade's first open model a route takes ([Start order](../watcher/start-order.md#candidate-order)). In an OpenCode session `config.mts --roles` searches the routes, and its model roles line names the route's OpenCode model, such as `openrouter/z-ai/glm-5.3`, for each graded role, and the agent's default model where no model of the grade has a route.
 
 ## Model servers
 

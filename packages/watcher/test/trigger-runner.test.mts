@@ -66,7 +66,7 @@ const fire = (cfg, p, now, given) => {
 };
 
 test('trigger runner fires: a matching issue event starts one flow run of the trigger\'s flow, a replay none, and the cursor moves', () => {
-  const cfg = configure({ triage: { enabled: true, trigger: 'issue.opened', flow: 'builtin/build' } });
+  const cfg = configure({ triage: { enabled: true, trigger: 'issue.opened', flow: 'builtin/implement-review' } });
   const p = poll();
   const { starts, io: given } = io([issueEvent(4, 5)]);
   // Seen the first time, it fires on no earlier event.
@@ -74,7 +74,7 @@ test('trigger runner fires: a matching issue event starts one flow run of the tr
   assert.equal(starts.length, 0);
   assert.equal(triggerCursor('o/r', 'triage', 'issue.opened'), T(0).toISOString());
   fire(cfg, p, T(10), given);
-  assert.deepEqual(starts.map((s) => [s.issue, s.branch, s.template, s.trigger.name, s.trigger.dedupKey, s.taskKeys, s.continues]), [[4, 'cedarloom/triage-4', 'builtin/build', 'triage', 'o/r#4@5', ['o/r#4'], false]]);
+  assert.deepEqual(starts.map((s) => [s.issue, s.branch, s.template, s.trigger.name, s.trigger.dedupKey, s.taskKeys, s.continues]), [[4, 'cedarloom/triage-4', 'builtin/implement-review', 'triage', 'o/r#4@5', ['o/r#4'], false]]);
   assert.match(starts[0].runId, /^flow-/);
   const run = reduceRun(starts[0].runId, readJournal(starts[0].runId).events);
   assert.deepEqual([run.trigger, run.dedupKey], ['triage', 'o/r#4@5']);
@@ -85,7 +85,7 @@ test('trigger runner fires: a matching issue event starts one flow run of the tr
 });
 
 test('trigger runner holds: outside activeHours, at maxRunsPerWindow, under a ready.before hold or with an event its provider does not report, no run starts and the reason is logged once', () => {
-  const triage = { enabled: true, trigger: 'issue.labeled', filter: { labels: ['bug'] }, flow: 'builtin/build' };
+  const triage = { enabled: true, trigger: 'issue.labeled', filter: { labels: ['bug'] }, flow: 'builtin/implement-review' };
   const held = (cfg, events, name) => {
     const p = poll();
     const { starts, io: given } = io(events);
@@ -109,14 +109,14 @@ test('trigger runner holds: outside activeHours, at maxRunsPerWindow, under a re
   assert.equal(starts.length, 0);
   assert.equal(said.length, 1);
   assert.match(said[0], /release freeze/);
-  const cfg = configure({ pulls: { enabled: true, trigger: 'pr.opened', flow: 'builtin/build' } });
+  const cfg = configure({ pulls: { enabled: true, trigger: 'pr.opened', flow: 'builtin/implement-review' } });
   ({ starts, said } = held({ ...cfg, providers: { ...cfg.providers, repository: 'none' } }, [pullEvent(9, 1)], 'pulls'));
   assert.equal(starts.length, 0);
   assert.equal(said.length, 1);
 });
 
 test('trigger runner pull request: a pull request event\'s run continues its head branch, only for an open one the watcher opened into the default branch; a fork\'s, another author\'s or one into another branch starts nothing', () => {
-  const cfg = configure({ reviewing: { enabled: true, trigger: 'pr.ready', flow: 'builtin/build' } });
+  const cfg = configure({ reviewing: { enabled: true, trigger: 'pr.ready', flow: 'builtin/implement-review' } });
   const p = poll();
   let { starts, io: given } = io([pullEvent(9, 5)], { head: 'a'.repeat(40) });
   fire(cfg, p, T(0), given);
@@ -131,7 +131,7 @@ test('trigger runner pull request: a pull request event\'s run continues its hea
 });
 
 test('trigger runner same second: an event held after another of the same second started fires once the hold lifts', () => {
-  const cfg = configure({ tied: { enabled: true, trigger: 'issue.opened', flow: 'builtin/build' } });
+  const cfg = configure({ tied: { enabled: true, trigger: 'issue.opened', flow: 'builtin/implement-review' } });
   const p = poll();
   fire(cfg, p, T(0), io([]).io);
   // #12's body is a bot's while the App bot login is unread: it waits, though #11 of its second started.
@@ -146,7 +146,7 @@ test('trigger runner same second: an event held after another of the same second
 
 test('trigger runner failed start: a start the flow refuses passes its event, another failure retries it next poll, and neither holds back a later event', async () => {
   const { FlowValidationError } = await import('@cedarloom/config/flow');
-  const cfg = configure({ flaky: { enabled: true, trigger: 'issue.opened', flow: 'builtin/build' } });
+  const cfg = configure({ flaky: { enabled: true, trigger: 'issue.opened', flow: 'builtin/implement-review' } });
   const p = poll();
   fire(cfg, p, T(0), io([]).io);
   const refused = io([issueEvent(13, 5), issueEvent(14, 6)], { start: (s) => { if (s.issue === 13) throw new FlowValidationError('its branch shares no commit with main'); } });
@@ -161,7 +161,7 @@ test('trigger runner failed start: a start the flow refuses passes its event, an
   fire(cfg, p, T(30), flaky.io);
   assert.deepEqual(flaky.starts.map((s) => s.issue), [15, 16]);
   // An event that started, read again from the cursor's second once its run ended, holds back no retry of a later failed start.
-  const stalled = configure({ stalled: { enabled: true, trigger: 'issue.opened', flow: 'builtin/build' } });
+  const stalled = configure({ stalled: { enabled: true, trigger: 'issue.opened', flow: 'builtin/implement-review' } });
   fire(stalled, p, T(0), io([]).io);
   fail = true;
   const again = io([issueEvent(17, 9), issueEvent(18, 11)], { strict: true, start: (s) => { if (s.issue === 18 && fail) throw new Error('fetch failed'); } });
@@ -171,7 +171,7 @@ test('trigger runner failed start: a start the flow refuses passes its event, an
   fire(stalled, p, T(41), again.io);
   assert.deepEqual(again.starts.map((s) => s.issue), [17, 18]);
   // An event whose start failed, then closed before the next poll, is given up and holds back no later event.
-  const closing = configure({ closing: { enabled: true, trigger: 'issue.opened', flow: 'builtin/build' } });
+  const closing = configure({ closing: { enabled: true, trigger: 'issue.opened', flow: 'builtin/implement-review' } });
   fire(closing, p, T(0), io([]).io);
   const failing = io([issueEvent(19, 12)], { start: () => { throw new Error('fetch failed'); } });
   fire(closing, p, T(42), failing.io);
@@ -181,7 +181,7 @@ test('trigger runner failed start: a start the flow refuses passes its event, an
 });
 
 test('trigger runner skips: an issue with cl:session or cl:needs-human, or one an untrusted author wrote, starts nothing, and the cursor moves past it', () => {
-  const cfg = configure({ skipping: { enabled: true, trigger: 'issue.opened', flow: 'builtin/build' } });
+  const cfg = configure({ skipping: { enabled: true, trigger: 'issue.opened', flow: 'builtin/implement-review' } });
   const p = poll();
   fire(cfg, p, T(0), io([]).io);
   for (const [minutes, issue] of [[5, { labels: [{ name: 'cl:session' }] }], [6, { labels: [{ name: 'cl:needs-human' }] }], [7, { author: 'stranger', association: 'NONE' }]]) {
@@ -197,18 +197,18 @@ const endedRun = (runId, template, outcome, issue = null, depth = 0) => {
   appendEvent(runId, { event: 'run.started', repo: 'o/r', template, risk: 'routine', issue, pr: null, branch: `b/${runId}`, taskKeys: issue === null ? [] : [`o/r#${issue}`], ...(depth ? { parentRunId: 'flow-1-root0000', chainDepth: depth } : {}) });
   appendEvent(runId, { event: 'run.ended', outcome });
 };
-const chained = { enabled: true, trigger: 'run.ended', filter: { templates: ['builtin/shape'], outcomes: ['done'] }, flow: 'builtin/build' };
+const chained = { enabled: true, trigger: 'run.ended', filter: { templates: ['builtin/shape'], outcomes: ['done'] }, flow: 'builtin/implement-review' };
 
 test('flow chain starts: a run of a template and outcome the trigger names that ends starts its flow after it, on its issue, with parentRunId and the next chainDepth', () => {
   const cfg = configure({ chained });
   const p = poll();
   fire(cfg, p, T(0), io([]).io);
   endedRun('flow-2-shape001', 'builtin/shape', 'done', 21, 1);
-  endedRun('flow-3-other001', 'builtin/build', 'done', 22);
+  endedRun('flow-3-other001', 'builtin/implement-review', 'done', 22);
   endedRun('flow-4-shape002', 'builtin/shape', 'failed', 23);
   const { starts, io: given } = io([]);
   fire(cfg, p, T(40), given);
-  assert.deepEqual(starts.map((s) => [s.issue, s.branch, s.template, s.chain, s.trigger.dedupKey]), [[21, 'cedarloom/chained-21', 'builtin/build', { parentRunId: 'flow-2-shape001', depth: 2 }, 'flow-2-shape001:chained']]);
+  assert.deepEqual(starts.map((s) => [s.issue, s.branch, s.template, s.chain, s.trigger.dedupKey]), [[21, 'cedarloom/chained-21', 'builtin/implement-review', { parentRunId: 'flow-2-shape001', depth: 2 }, 'flow-2-shape001:chained']]);
   const run = reduceRun(starts[0].runId, readJournal(starts[0].runId).events);
   assert.deepEqual([run.parentRunId, run.chainDepth], ['flow-2-shape001', 2]);
 });
@@ -236,7 +236,7 @@ test('flow chain dedup: a run.ended read again starts no second chained run', ()
 });
 
 test('flow chain stopped: a stopped run starts no chained run, a merged run on its closed issue does, and a failed one on its closed issue does not', () => {
-  const cfg = configure({ stops: { enabled: true, trigger: 'run.ended', filter: { templates: ['t/stop'] }, flow: 'builtin/build' } });
+  const cfg = configure({ stops: { enabled: true, trigger: 'run.ended', filter: { templates: ['t/stop'] }, flow: 'builtin/implement-review' } });
   const p = poll();
   fire(cfg, p, T(0), io([]).io);
   endedRun('flow-7-stop0001', 't/stop', 'stopped');
@@ -248,7 +248,7 @@ test('flow chain stopped: a stopped run starts no chained run, a merged run on i
 });
 
 test('schedule trigger fires: a due schedule starts one flow run of no issue, none again before its next due time or while its run is open, and only the latest of the times it missed', () => {
-  const cfg = configure({ hourly: { enabled: true, trigger: 'schedule', at: 'every 1h', timezone: 'UTC', flow: 'builtin/build' } });
+  const cfg = configure({ hourly: { enabled: true, trigger: 'schedule', at: 'every 1h', timezone: 'UTC', flow: 'builtin/implement-review' } });
   const p = poll();
   const { starts, io: given } = io([]);
   fire(cfg, p, new Date('2026-12-20T10:10:00Z'), given);
@@ -267,7 +267,7 @@ test('schedule trigger fires: a due schedule starts one flow run of no issue, no
 });
 
 test('subjectless trigger fires: a release.published event starts one flow run of no issue whose body holds the release link, a replay none', () => {
-  const cfg = configure({ released: { enabled: true, trigger: 'release.published', flow: 'builtin/build' } });
+  const cfg = configure({ released: { enabled: true, trigger: 'release.published', flow: 'builtin/implement-review' } });
   const p = poll();
   const release = { key: 'o/r@v1.0.0', at: T(5).toISOString(), subject: { kind: 'release', number: null, title: 'v1.0.0', url: 'https://github.com/o/r/releases/tag/v1.0.0' } };
   const { starts, io: given } = io([release]);
@@ -280,7 +280,7 @@ test('subjectless trigger fires: a release.published event starts one flow run o
 });
 
 test('schedule trigger failed start: a due time whose start failed is given up once a later one comes due, which starts its run', () => {
-  const cfg = configure({ 'flaky-due': { enabled: true, trigger: 'schedule', at: 'every 1h', timezone: 'UTC', flow: 'builtin/build' } });
+  const cfg = configure({ 'flaky-due': { enabled: true, trigger: 'schedule', at: 'every 1h', timezone: 'UTC', flow: 'builtin/implement-review' } });
   const p = poll();
   let fail = true;
   const { starts, io: given } = io([], { start: () => { if (fail) throw new Error('fetch failed'); } });
@@ -294,7 +294,7 @@ test('schedule trigger failed start: a due time whose start failed is given up o
 });
 
 test('merges trigger fires: a merges trigger with count 3 fires once after the third merge to the default branch since the watcher last fired it, bots\' merges left out', () => {
-  const cfg = configure({ merged: { enabled: true, trigger: 'merges', count: 3, flow: 'builtin/build' } });
+  const cfg = configure({ merged: { enabled: true, trigger: 'merges', count: 3, flow: 'builtin/implement-review' } });
   const p = poll();
   const commit = (oid, bot = false) => ({ oid, bot });
   let commits = [commit('0000000000000000000000000000000000000000')];
@@ -319,19 +319,19 @@ test('merges trigger cursor: a trigger whose event changes counts its old event\
   const commits = Array.from({ length: 20 }, (_, i) => ({ oid: String(i % 10).repeat(40).slice(0, 39) + 'a', bot: false }));
   const { starts, io: given } = io([], { history: () => ({ oid: commits[0].oid, history: commits }) });
   // A schedule's time cursor, then the trigger becomes a merges trigger: it counts from the head, starting nothing.
-  fire(configure({ moved: { enabled: true, trigger: 'schedule', at: 'every 1h', timezone: 'UTC', flow: 'builtin/build' } }), p, new Date('2026-12-20T10:10:00Z'), given);
-  fire(configure({ moved: { enabled: true, trigger: 'merges', count: 3, flow: 'builtin/build' } }), p, new Date('2026-12-20T10:20:00Z'), given);
+  fire(configure({ moved: { enabled: true, trigger: 'schedule', at: 'every 1h', timezone: 'UTC', flow: 'builtin/implement-review' } }), p, new Date('2026-12-20T10:10:00Z'), given);
+  fire(configure({ moved: { enabled: true, trigger: 'merges', count: 3, flow: 'builtin/implement-review' } }), p, new Date('2026-12-20T10:20:00Z'), given);
   assert.equal(starts.length, 0);
   assert.equal(triggerCursor('o/r', 'moved', 'merges'), commits[0].oid);
   // Back to a schedule: the head cursor counts as none, and the next due time fires.
-  const back = configure({ moved: { enabled: true, trigger: 'schedule', at: 'every 1h', timezone: 'UTC', flow: 'builtin/build' } });
+  const back = configure({ moved: { enabled: true, trigger: 'schedule', at: 'every 1h', timezone: 'UTC', flow: 'builtin/implement-review' } });
   fire(back, p, new Date('2026-12-20T10:30:00Z'), given);
   fire(back, p, new Date('2026-12-20T11:05:00Z'), given);
   assert.deepEqual(starts.map((s) => s.trigger.dedupKey), ['schedule:2026-12-20T11:00:00.000Z']);
 });
 
 test('merges trigger past: a cursor past the newest 100 commits, bots\' among them, fires a count of 100', () => {
-  const cfg = configure({ far: { enabled: true, trigger: 'merges', count: 100, flow: 'builtin/build' } });
+  const cfg = configure({ far: { enabled: true, trigger: 'merges', count: 100, flow: 'builtin/implement-review' } });
   const p = poll();
   const oid = (n) => n.toString(16).padStart(40, '0');
   let commits = [{ oid: oid(1), bot: false }];
@@ -345,8 +345,8 @@ test('merges trigger past: a cursor past the newest 100 commits, bots\' among th
 test('trigger switch of time events: a trigger moved from one time-cursor event to another fires on no earlier event of the new one', () => {
   const p = poll();
   const { starts, io: given } = io([issueEvent(31, 5)]);
-  fire(configure({ switched: { enabled: true, trigger: 'release.published', flow: 'builtin/build' } }), p, T(0), io([]).io);
-  fire(configure({ switched: { enabled: true, trigger: 'issue.opened', flow: 'builtin/build' } }), p, T(10), given);
+  fire(configure({ switched: { enabled: true, trigger: 'release.published', flow: 'builtin/implement-review' } }), p, T(0), io([]).io);
+  fire(configure({ switched: { enabled: true, trigger: 'issue.opened', flow: 'builtin/implement-review' } }), p, T(10), given);
   assert.equal(starts.length, 0);
   assert.equal(triggerCursor('o/r', 'switched', 'issue.opened'), T(10).toISOString());
 });
@@ -363,9 +363,9 @@ test('trigger models: a default run trigger switched on fires on its schedule, i
 });
 
 test('trigger models floor: a trigger whose models run below the build floor starts no run of critical work, and its event passes', () => {
-  const cfg = configure({ floored: { enabled: true, trigger: 'issue.opened', flow: 'builtin/build', models: [{ agent: 'claude', model: 'haiku', effort: 'high' }] } });
+  const cfg = configure({ floored: { enabled: true, trigger: 'issue.opened', flow: 'builtin/implement-review', models: [{ agent: 'claude', model: 'haiku', effort: 'high' }] } });
   const p = poll();
-  const { starts, io: given } = io([issueEvent(41, 5)], { issue: { body: 'Risk: critical\n' } });
+  const { starts, io: given } = io([issueEvent(41, 5)], { issue: { labels: [{ name: 'cl:risk:critical' }] } });
   fire(cfg, p, T(0), given);
   const lines = fire(cfg, p, T(10), given);
   assert.equal(starts.length, 0);
@@ -421,7 +421,7 @@ test('default run triggers skip without change: backlog with no merge starts on 
 });
 
 test('background trigger holds: a schedule trigger starts nothing while a ready issue of its repository waits, another schedule or merges trigger\'s run there is open, the weekly analysis runs there, or its usage room is 30% or less', () => {
-  const daily = { enabled: true, trigger: 'schedule', at: 'every 1h', timezone: 'UTC', flow: 'builtin/build' };
+  const daily = { enabled: true, trigger: 'schedule', at: 'every 1h', timezone: 'UTC', flow: 'builtin/implement-review' };
   const cfg = configure({ first: daily, second: daily });
   const p = poll();
   const fires = (now, given) => fire(cfg, p, new Date(now), given);
@@ -460,7 +460,7 @@ test('background room by risk: a schedule trigger without models checks room on 
 });
 
 test('trigger precheck: exit 1 starts no session and logs skip, and the skipped event stays skipped; exit 0 and exit 2 start the run', () => {
-  const cfg = configure({ checked: { enabled: true, trigger: 'issue.opened', flow: 'builtin/build', precheck: ['check-it', '--fast'] } });
+  const cfg = configure({ checked: { enabled: true, trigger: 'issue.opened', flow: 'builtin/implement-review', precheck: ['check-it', '--fast'] } });
   const p = poll();
   const statuses = [1, 0, 2, 0];
   const ran = [];
@@ -476,7 +476,7 @@ test('trigger precheck: exit 1 starts no session and logs skip, and the skipped 
 });
 
 test('trigger backoff: two failed runs in a row double the due times skipped, capped at every 8th, and a completed run resets it', () => {
-  const cfg = configure({ backing: { enabled: true, trigger: 'schedule', at: 'every 1h', timezone: 'UTC', flow: 'builtin/build' } });
+  const cfg = configure({ backing: { enabled: true, trigger: 'schedule', at: 'every 1h', timezone: 'UTC', flow: 'builtin/implement-review' } });
   const p = poll();
   const { starts, io: given } = io([]);
   fire(cfg, p, new Date('2026-12-21T00:10:00.000Z'), given);
@@ -510,7 +510,7 @@ const trackerEvent = (home, n, minutes) => ({ key: `${home}#${n}@${minutes}`, at
 
 test('trigger runner outside tracker: its issue event starts one flow run in the mapped repository, a replay none, and its cursor moves apart from the repository\'s', () => {
   const user = { trustedAuthors: ['writer'] };
-  const trigger = (name) => ({ [name]: { enabled: true, trigger: 'issue.opened', flow: 'builtin/build' } });
+  const trigger = (name) => ({ [name]: { enabled: true, trigger: 'issue.opened', flow: 'builtin/implement-review' } });
   // A tracker named by a path and one named by a key, each mapped to o/r in turn, with its own trigger.
   const cases = [
     ['tracked', 'o/tracker', { issues: 'github', repo: 'o/r' }, 172, [undefined, 'cedarloom/tracked/o-tracker-172', ['o/tracker#172']]],
@@ -535,7 +535,7 @@ test('trigger runner outside tracker: its issue event starts one flow run in the
   // A tracker's text counts by trustedAuthors alone: write access to the repository, an author outside the list or an editor outside it starts nothing, and its cursor passes the event.
   for (const [minutes, user, issue] of [[11, { trustedAuthors: [] }, {}], [12, { trustedAuthors: ['writer'] }, { author: 'stranger' }], [13, { trustedAuthors: ['writer'] }, { editors: [{ author: 'stranger', association: 'NONE' }] }], [14, { trustedAuthors: ['writer'] }, { labels: [{ name: 'cl:session' }] }]]) {
     const given = io((home) => (home === 'o/tracker' ? [trackerEvent('o/tracker', 20 + minutes, minutes)] : []), { trackers: [cases[0].slice(1, 3)], issue: { editors: [], ...issue } });
-    fire(configure({ tracked: { enabled: true, trigger: 'issue.opened', flow: 'builtin/build' } }, user), p, T(30), given.io);
+    fire(configure({ tracked: { enabled: true, trigger: 'issue.opened', flow: 'builtin/implement-review' } }, user), p, T(30), given.io);
     assert.equal(given.starts.length, 0, JSON.stringify([user, issue]));
     assert.equal(triggerCursor('o/tracker', 'tracked', 'issue.opened'), T(minutes).toISOString());
   }
@@ -543,7 +543,7 @@ test('trigger runner outside tracker: its issue event starts one flow run in the
 
 test('trigger runner outside tracker holds: a trigger whose event the mapped tracker\'s provider does not report starts no run there, and the reason is logged once', () => {
   // The repository's own issue provider reports a status change; the tracker's, Gitea's, does not.
-  const cfg = configure({ assigned: { enabled: true, trigger: 'issue.status-changed', flow: 'builtin/build' } }, { trustedAuthors: ['writer'], providers: { issues: 'gitlab' } });
+  const cfg = configure({ assigned: { enabled: true, trigger: 'issue.status-changed', flow: 'builtin/implement-review' } }, { trustedAuthors: ['writer'], providers: { issues: 'gitlab' } });
   const p = poll();
   const { starts, io: given } = io((home) => (home === 'o/r' ? [issueEvent(74, 5)] : [trackerEvent('o/tracker', 75, 5)]), { trackers: [['o/tracker', { issues: 'gitea', repo: 'o/r' }]], issue: { editors: [] } });
   const said = [...fire(cfg, p, T(0), given), ...fire(cfg, p, T(10), given), ...fire(cfg, p, T(20), given)].filter((l) => l.includes('o/tracker trigger assigned'));
