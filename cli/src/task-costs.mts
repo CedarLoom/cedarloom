@@ -15,7 +15,9 @@ function costsOf(agents: string[]): SessionCosts {
   const file = join(stateFolder(), 'session-costs.json');
   const kept = readJson(file);
   if (isObject(kept) && typeof kept['at'] === 'number' && Date.now() - kept['at'] < HOUR && String(kept['agents']) === String(agents)) return kept['costs'] as SessionCosts;
-  const costs = sessionCosts(ccusage(), agents);
+  const script = ccusage();
+  const costs = sessionCosts(script, agents);
+  if (!script) return costs;
   mkdirSync(stateFolder(), { recursive: true, mode: 0o700 });
   writeFileAtomic(file, JSON.stringify({ at: Date.now(), agents, costs }));
   return costs;
