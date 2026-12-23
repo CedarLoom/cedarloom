@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import type { Agent } from '@cedarloom/hosts/registry';
 import { escaped } from '@cedarloom/shared/child';
 import { ENTRY } from '@cedarloom/watcher/queue';
+import { stepLines, stepsOf } from '@cedarloom/watcher/breakdown';
 import { median } from '@cedarloom/watcher/tasks';
 import type { Risk } from '@cedarloom/shared/ranks';
 import { changes, clears, type Configuration, currentModel, labelOf, MARGIN, report, reportByRisk, rowOf, rowsOf, type Run, SIGN_TASKS, spent } from '@cedarloom/watcher/bench-lines';
@@ -104,6 +105,14 @@ export function reportLines(classes: ReturnType<typeof reportByRisk>): string[] 
     ...differences.map((d) => `${d.risk}: ${d.a} - ${d.b} on ${d.tasks} tasks: ${n(d.difference)}, SE ${n(d.se)}, 95% interval ${interval(d.low, d.high)}${d.separable ? '' : ', not separable'}`),
     ...(contaminated ? [`${contaminated} contaminated run${contaminated === 1 ? '' : 's'} left out: the worker reached a forge or named its task's issue`] : []),
   ];
+}
+
+// Where the tokens of the runs report counts went, per configuration and flow step, as `cedarloom tasks --breakdown` counts a task's: the
+// runs that recorded their steps, a flow run's; none without one.
+export function stepReport(all: Run[], suite?: string, since?: string): string[] {
+  const runs = all.filter((r) => r.steps !== undefined && r.error === null && r.contaminated !== true && (suite === undefined || r.suite === suite) && (since === undefined || r.at >= since));
+  const row = rowsOf(runs);
+  return stepLines(stepsOf(runs.map((r) => ({ flow: row(r), rows: r.steps!.map((s) => ({ step: s.step, ...s.tokens })) }))), 'CONFIGURATION', 'RUNS');
 }
 
 // A configuration as models takes it: agent, model and effort.

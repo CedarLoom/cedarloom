@@ -456,6 +456,12 @@
                             "type": "integer",
                             "minimum": -9007199254740991,
                             "maximum": 9007199254740991
+                          },
+                          "step": {
+                            "type": "string"
+                          },
+                          "role": {
+                            "type": "string"
                           }
                         },
                         "required": [
@@ -463,7 +469,9 @@
                           "account",
                           "input_tokens",
                           "output_tokens",
-                          "cache_creation_input_tokens"
+                          "cache_creation_input_tokens",
+                          "step",
+                          "role"
                         ]
                       }
                     },
@@ -519,6 +527,92 @@
                       "type": "null"
                     }
                   ]
+                },
+                "inventory": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{12}$"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "flow": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "step": {
+                  "type": "string"
+                },
+                "risk": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "causes": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string"
+                      },
+                      "names": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "names"
+                    ]
+                  }
+                },
+                "causedBy": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "reviews": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "reviewer": {
+                        "type": "string"
+                      },
+                      "raised": {
+                        "anyOf": [
+                          {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "taken": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      }
+                    },
+                    "required": [
+                      "reviewer",
+                      "raised",
+                      "taken"
+                    ]
+                  }
                 }
               },
               "required": [
@@ -527,7 +621,14 @@
                 "outcome",
                 "tokens",
                 "calls",
-                "reason"
+                "reason",
+                "inventory",
+                "flow",
+                "step",
+                "risk",
+                "causes",
+                "causedBy",
+                "reviews"
               ]
             }
           },
@@ -597,6 +698,18 @@
               "ci",
               "limit"
             ]
+          },
+          "flow": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "risk": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
@@ -611,7 +724,9 @@
           "jobs",
           "score",
           "shares",
-          "waits"
+          "waits",
+          "flow",
+          "risk"
         ]
       }
     },

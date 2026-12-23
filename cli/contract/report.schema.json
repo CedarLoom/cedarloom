@@ -215,13 +215,33 @@
               "cache_creation_input_tokens"
             ]
           }
+        },
+        "inventories": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "session": {
+                "type": "string"
+              },
+              "inventory": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{12}$"
+              }
+            },
+            "required": [
+              "session",
+              "inventory"
+            ]
+          }
         }
       },
       "required": [
         "since",
         "usage",
         "calls",
-        "tokens"
+        "tokens",
+        "inventories"
       ]
     },
     "mishaps": {

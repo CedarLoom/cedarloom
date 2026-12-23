@@ -6,6 +6,7 @@ import { comment, type Job, key, log, message, note, ownerLift, type Role, sameL
 import { conflicted, countLine, reviewLine, startedLine } from '../merge/comments.mts';
 import { mergeBase, NextPoll } from '../merge/land.mts';
 import type { On, PullAct } from '../poll/pull-poll.mts';
+import { causesOf } from '../records/cause.mts';
 import { hasLabel } from '../records/pull-request.mts';
 import { inFull } from '../review-record.mts';
 import { factsOf } from '../select/issue-reads.mts';
@@ -115,7 +116,7 @@ function runFollowUp(a: PullAct, f: On<'follow-up'>, runs: WorkflowRun[], confli
     ownerLift(repo, pr.number, 'pull request');
     pr.labels = pr.labels.filter((l) => !sameLabel(l.name, names.needsHuman));
   }
-  if (!regenerating && resolvedRoom) startFollowUp(repo, clone(), pr, { ...f, ...('review' in f && f.review ? { texts: inFull(repo, pr.number, f.texts) } : {}), signed: signs(pr.baseRefName), logs: failedLogs(withLogs(repo, runs)), facts: factsOf(cfg, resolvedRoom), redCi: cfg.flow.points.followUp.redCi, reviewAfter: reviewAfter() }, resolvedRoom, poll);
+  if (!regenerating && resolvedRoom) startFollowUp(repo, clone(), pr, { ...f, ...('review' in f && f.review ? { texts: inFull(repo, pr.number, f.texts) } : {}), signed: signs(pr.baseRefName), logs: failedLogs(withLogs(repo, runs)), facts: factsOf(cfg, resolvedRoom), redCi: cfg.flow.points.followUp.redCi, reviewAfter: reviewAfter(), causes: causesOf(f, cfg.reviewBots.logins) }, resolvedRoom, poll);
   poll.running.add(key(repo, pr.number));
   if (merges) poll.merging.add(repo.toLowerCase());
   note(poll, at, regenerating ? `conflict follow-up: regenerate job ${regenerating.job} started for ${regenerating.regenerate?.files.join(', ')}, no worker` : startedLine(f, conflicts));

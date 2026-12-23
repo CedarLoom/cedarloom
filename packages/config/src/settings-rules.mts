@@ -65,7 +65,7 @@ function rulesRoom(): number {
   return room;
 }
 
-// The organization layer: rules.extra of the user config with its text, read alone as mishap.mts reads monitor.folder, so a user
+// The organization layer: rules.extra of the user config with its text, read alone, so a user
 // config refused for another key still loads it. None when there is no user config, or none that sets rules.extra. A user
 // config that cannot be read, or no JSON that names "rules", a malformed setting (file: the user config), a file that cannot be
 // read or one too long for the session context gives the error instead of the text, so a broken layer is never skipped unseen.

@@ -61,7 +61,7 @@ const rows = (report: Report) => ({
 test('scan: counts tools, skills, subagents, errors and tokens per agent, project, session and day, with subagent transcripts in their session as subagent rows', () => {
   const { stdout } = scan();
   const report = reportOf(stdout);
-  const ROWS = ['usage', 'calls', 'tokens', 'schema_version', 'startup', 'cache_rewrites', 'tool_results'];
+  const ROWS = ['usage', 'calls', 'tokens', 'schema_version', 'startup', 'cache_rewrites', 'tool_results', 'inventories'];
   const head = Object.fromEntries(Object.entries(report).filter(([key]) => !ROWS.includes(key)));
   assert.deepEqual(head, { since: null, files: 7, sessions: 4, skipped_lines: 2, skipped_folders: [] });
   assert.deepEqual(rows(report), {
@@ -107,7 +107,7 @@ test('scan: counts tools, skills, subagents, errors and tokens per agent, projec
 test('scan: the output holds only allowlisted keys and none of the prompt, thinking, tool input or output text or paths in the transcripts', () => {
   const { stdout } = scan();
   assert.doesNotMatch(stdout, /MARKER|\/home\//);
-  const allowed = ['schema_version', 'since', 'files', 'sessions', 'skipped_lines', 'skipped_folders', 'usage', 'calls', 'tokens', 'agent', 'project', 'repo', 'session', 'day', 'kind', 'name', 'count', 'errors', 'repeats', 'ci_waits', 'last_used', 'model', 'account', 'subagent', 'subagent_type', 'reviewer', 'input_tokens', 'output_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens', 'startup', 'cache_rewrites', 'tool_results', 'role', 'resend', 'flagged', 'cause', 'largest', 'total'];
+  const allowed = ['schema_version', 'since', 'files', 'sessions', 'skipped_lines', 'skipped_folders', 'usage', 'calls', 'tokens', 'agent', 'project', 'repo', 'session', 'day', 'kind', 'name', 'count', 'errors', 'repeats', 'ci_waits', 'last_used', 'model', 'account', 'subagent', 'subagent_type', 'reviewer', 'input_tokens', 'output_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens', 'startup', 'cache_rewrites', 'tool_results', 'role', 'resend', 'flagged', 'cause', 'largest', 'total', 'inventories', 'inventory'];
   const keys = (value: unknown): string[] => (Array.isArray(value) ? value.flatMap(keys) : value && typeof value === 'object' ? Object.entries(value).flatMap(([k, v]) => [k, ...keys(v)]) : []);
   assert.deepEqual([...new Set(keys(reportOf(stdout)))].filter((k) => !allowed.includes(k)), []);
 });
