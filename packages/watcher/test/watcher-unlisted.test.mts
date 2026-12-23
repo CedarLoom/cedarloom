@@ -12,11 +12,12 @@ const dir = join(root, 'state', 'cedarloom', 'watcher');
 mkdirSync(dir, { recursive: true });
 mkdirSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom'), { recursive: true });
 // acme/entry has a watch entry; acme/gone and acme/kept come from acme's listing.
-// A session provider that records each stop, which fails while the file stuck exists.
+// A session provider that records each stop, which fails while the file stuck exists, and for g3, whose job folder is gone.
 const stops = join(root, 'stops.log'), stuck = join(root, 'stuck');
 const providerScript = installSessionProvider(`import { appendFileSync, existsSync } from 'node:fs';
 const args = process.argv.slice(2);
 if (args[0] === 'capabilities') { console.log(JSON.stringify({ permissionMode: true, plugins: true, worktreesBesideClone: true, terminalCommand: false, needsYou: false, limit: true, link: true, account: false })); process.exit(0); }
+if (args[0] === 'stop' && args[1] === 'g3') { console.error("ENOENT: no such file or directory, open '/jobs/g3/job.json'"); process.exit(2); }
 if (args[0] === 'stop' && existsSync(${JSON.stringify(stuck)})) { console.error('a process still runs'); process.exit(4); }
 if (args[0] === 'stop') appendFileSync(${JSON.stringify(stops)}, args[1] + '\\n');
 console.log(JSON.stringify(args[0] === 'status' ? { job: args[1], status: 'running', result: null, worktree: '/w/' + args[1] } : args[0] === 'stop' ? { job: args[1], stopped: true } : { job: args[1], removed: true, kept: [] }));
@@ -44,16 +45,16 @@ test('watcher poll: a listed repository whose poll fails and that its owner no l
   const memory = { scoped: new Map(), refused: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(),
     discovered: new Map([['acme', { at: Date.now() - 60_000, listed: [listed('acme/gone'), listed('acme/kept')] }]]) };
   const job = (id, repo, over = {}) => ({ job: id, sessionProvider: providerScript, repo, branch: `feat/${id}`, started: polled, agent: 'claude', ...over });
-  writeFileSync(join(dir, 'jobs.json'), JSON.stringify([job('g1', 'acme/gone', { issue: 1 }), job('g2', 'acme/gone', { issue: 2, handled: true }), job('k1', 'acme/kept', { issue: 3 }), job('e1', 'acme/entry', { issue: 4 })]));
+  writeFileSync(join(dir, 'jobs.json'), JSON.stringify([job('g1', 'acme/gone', { issue: 1 }), job('g2', 'acme/gone', { issue: 2, handled: true }), job('g3', 'acme/gone', { issue: 5 }), job('k1', 'acme/kept', { issue: 3 }), job('e1', 'acme/entry', { issue: 4 })]));
   writeFileSync(stops, '');
   const marks = () => JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8')).map((j) => [j.job, j.handled === true]);
   // A worker whose stop fails keeps its job, which a later poll stops, though none drops the repository again.
   writeFileSync(stuck, '');
   cycle(memory);
-  assert.deepEqual(marks(), [['g1', false], ['g2', true], ['k1', false], ['e1', false]]);
+  assert.deepEqual(marks(), [['g1', false], ['g2', true], ['g3', true], ['k1', false], ['e1', false]]);
   rmSync(stuck);
   const { repos, unread } = cycle(memory);
-  assert.deepEqual(marks(), [['g1', true], ['g2', true], ['k1', false], ['e1', false]]);
+  assert.deepEqual(marks(), [['g1', true], ['g2', true], ['g3', true], ['k1', false], ['e1', false]]);
   assert.ok(readFileSync(stops, 'utf8').split('\n').includes('g1'));
   assert.ok(!readFileSync(stops, 'utf8').split('\n').some((id) => ['g2', 'k1', 'e1'].includes(id)));
   assert.deepEqual(repos.map(([repo]) => repo).sort(), ['acme/entry', 'acme/kept']);

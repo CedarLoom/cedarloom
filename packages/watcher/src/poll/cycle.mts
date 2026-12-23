@@ -209,6 +209,7 @@ export function cycle(memory: Memory) {
   const appBot = resolveAppBot(memory);
   const unhandled = jobs.filter((j) => !j.handled);
   const p: JobsPoll = { cfg, on, memory, jobs, caps, takes, appBot, wall, before, dropped, ends, running, waiting, aside, merging };
+  endUnlisted(jobs, (j) => j.unlisted === true);
   pollJobs(p);
   // After the jobs, whose poll ends a worker that a run's end could not stop.
   clearEndedRuns(memory);
@@ -237,7 +238,8 @@ export function cycle(memory: Memory) {
   // The repositories whose poll failed, which the change probe keeps reading, and those of them the last poll logged no such error for.
   const { unread, newlyFailed } = pollRepositories(poll, memory, listedRepos);
   const repos = dropUnlisted(cfg, memory, listedFrom, listedRepos, newlyFailed);
-  endUnlisted(jobs, new Set(listedRepos.filter(([repo]) => !repos.some(([kept]) => kept === repo)).map(([repo]) => repo.toLowerCase())));
+  const unlisted = new Set(listedRepos.filter(([repo]) => !repos.some(([kept]) => kept === repo)).map(([repo]) => repo.toLowerCase()));
+  endUnlisted(jobs, (j) => unlisted.has(j.repo.toLowerCase()));
   retireUnpolled(poll, repos);
   if (queueDue) try { endUnpolled(repos.map(([repo]) => repo), unread, poll); } catch (e) { note(poll, 'queued tasks', message(e), 'warn'); }
   try { queueFlowSteps(poll, repos, flowHooks); } catch (e) { note(poll, 'flow runs', `steps not started, tried again next poll: ${message(e)}`, 'error'); }

@@ -174,11 +174,11 @@ export function dropUnlisted(cfg: Config, memory: Memory, listedFrom: number, re
   });
 }
 
-// The jobs of the repositories dropUnlisted dropped end with them: each unhandled one is stopped where it runs and marked handled, so
-// no poll checks, continues or reports it again. One whose stop fails may still run: it keeps its slot and is marked unlisted, as no
-// later poll drops the repository again, and each poll tries the stop again.
-export function endUnlisted(jobs: Job[], dropped: Set<string>) {
-  const unlisted = jobs.filter((j) => !j.handled && (j.unlisted || dropped.has(j.repo.toLowerCase())));
+// The jobs of the repositories dropUnlisted dropped (which) end with them: each unhandled one is stopped where it runs and marked
+// handled, so no poll checks, continues or reports it again. One whose stop fails may still run: it keeps its slot and is marked
+// unlisted, as no later poll drops the repository again, and each poll tries the stop again before it reads the jobs.
+export function endUnlisted(jobs: Job[], which: (job: Job) => boolean) {
+  const unlisted = jobs.filter((j) => !j.handled && which(j));
   for (const job of unlisted) {
     try { provider(job.sessionProvider, 'stop', job.job); } catch (e) {
       if (!missingJob(e)) {
