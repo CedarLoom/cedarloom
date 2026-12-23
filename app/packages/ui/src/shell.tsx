@@ -20,6 +20,7 @@ import {
   FlaskConical,
   FolderGit2,
   Gauge,
+  Heart,
   HeartPulse,
   History,
   House,
@@ -70,6 +71,9 @@ import { TopBar, useWatcherState } from './top-bar.tsx';
 import { listedOf, useWatchedRepos, type WatchedRepos } from './watched-repos.ts';
 import { WatcherEvents } from './watcher-events.tsx';
 import { Clock } from './when.tsx';
+
+// The CedarLoom site's page on giving money to the project.
+const SUPPORT_URL = 'https://cedarloom.github.io/sponsor';
 
 // Each view's path, in its group of the navigation; a change's path falls under its view. The filter applies to a view
 // marked filtered, or to its tabs named so.
@@ -332,7 +336,7 @@ const PageHeader = ({ title, toolbar }: { title: string | undefined; toolbar: Re
     </div>
   );
 
-// Sidebar footer links: single GitHub repo link, installed version next to What's new, and Report a bug.
+// Sidebar footer links: the GitHub repo, supporting the project, installed version next to What's new, and Report a bug.
 const SideLinks = ({
   version,
   notesUrl,
@@ -346,6 +350,10 @@ const SideLinks = ({
     <a href={APP_REPO_URL} target="_blank" rel="noreferrer" className="side-link">
       <GitHubMark size={16} />
       {text('ui.sidebar.link', { link: 'repo' })}
+    </a>
+    <a href={SUPPORT_URL} target="_blank" rel="noreferrer" className="side-link">
+      <Heart size={16} aria-hidden />
+      {text('ui.sidebar.link', { link: 'support' })}
     </a>
     <div className="side-version">
       <span className="side-version-num">{version === null ? '\u00a0' : `v${version.replace(/^v/, '')}`}</span>
@@ -423,10 +431,19 @@ const linkCommands = (bugUrl: string, notesUrl: string): PaletteCommand[] => {
       icon: <GitHubMark size={16} />,
       href: APP_REPO_URL,
     },
+    {
+      id: 'action:support',
+      label: text('ui.sidebar.link', { link: 'support' }),
+      group,
+      kind: 'view',
+      keywords: text('ui.palette.keywords', { link: 'support' }),
+      icon: <Heart size={16} aria-hidden />,
+      href: SUPPORT_URL,
+    },
   ];
 };
 
-// Navigation, actions and external GitHub commands shown in the command palette.
+// Navigation, actions and external link commands shown in the command palette.
 const usePaletteCommands = (
   extensions: readonly ExtensionLink[],
   bugUrl: string,
@@ -595,7 +612,7 @@ const Sidebar = ({
   );
 };
 
-// The shell: the sidebar with views, filter and GitHub footer, the top bar, command palette, and the active view.
+// The shell: the sidebar with views, filter and footer links, the top bar, command palette, and the active view.
 const Shell = (): ReactNode => {
   const opened = useSession(root.useRouteContext({ select: (context) => context.session }));
   const { filtered, main, title, top } = useShellRoute();
