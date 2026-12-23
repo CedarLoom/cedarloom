@@ -290,7 +290,7 @@ test('bench otel: a Codex run sends its events to this machine and no content on
     writeFileSync(user, JSON.stringify({ workerPermissionMode: 'bypassPermissions', monitor: { otel: true } }));
     assert.deepEqual(await options(), [
       '-c', 'otel.exporter={ otlp-http = { endpoint = "http://127.0.0.1:14318/v1/logs", protocol = "binary" } }',
-      '-c', 'otel.log_user_prompt=false', '-c', 'otel.log_agent_responses=false', '-c', 'otel.log_guardian_assessments=false', '-c', 'otel.log_sse_deltas=false',
+      '-c', 'otel.log_user_prompt=false', '-c', 'otel.log_agent_responses=false', '-c', 'otel.log_guardian_assessments=false', '-c', 'otel.log_sse_deltas=false', '-c', 'otel.tool_result.max_bytes=0',
     ]);
   } finally { rmSync(user); }
 });

@@ -32,7 +32,7 @@ function collectorConfig(folder: string, days: number) {
       filter: { error_mode: 'propagate', logs: { log_record: [EVENTS.map((name) => `log.attributes["event.name"] != "${name}"`).join(' and ')] } },
       transform: { error_mode: 'propagate', log_statements: ['keep_keys(resource.attributes, [])', 'keep_keys(scope.attributes, [])', `keep_keys(log.attributes, [${ATTRIBUTES.map((key) => `"${key}"`).join(', ')}])`, 'set(log.body, "")'] },
     },
-    exporters: { file: { path: join(folder, 'events.jsonl'), rotation: { max_megabytes: 10, max_days: days } }, nop: {} },
+    exporters: { file: { path: join(folder, 'events.jsonl'), rotation: { max_megabytes: 10, max_days: days, max_backups: 100 } }, nop: {} },
     service: {
       telemetry: { metrics: { level: 'none' } },
       pipelines: { logs: { receivers: ['otlp'], processors: ['filter', 'transform'], exporters: ['file'] }, metrics: { receivers: ['otlp'], exporters: ['nop'] } },

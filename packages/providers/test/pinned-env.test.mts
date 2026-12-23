@@ -106,8 +106,8 @@ test('pinned env: variables another launcher sets are not emptied, and a project
 });
 
 test('pinned env otel: with monitor.otel a worker sends its events to this machine alone and no content with them; without it, and in a sandbox, no variable is set', () => {
-  const { root, worktree, start, at } = project({ 'home/.claude/settings.json': { OTEL_LOG_USER_PROMPTS: '1', OTEL_LOG_RAW_API_BODIES: 'file:/u/bodies', OTEL_EXPORTER_OTLP_LOGS_ENDPOINT: 'https://elsewhere.example' } });
-  const telemetry = (options = {}) => Object.fromEntries(Object.entries(pinEnv(worktree, start, { ...at, ...options }).env).filter(([name]) => /OTEL|TELEMETRY/.test(name)));
+  const { root, worktree, start, at } = project({ 'home/.claude/settings.json': { OTEL_LOG_USER_PROMPTS: '1', OTEL_LOG_RAW_API_BODIES: 'file:/u/bodies', OTEL_EXPORTER_OTLP_LOGS_ENDPOINT: 'https://elsewhere.example', ENABLE_BETA_TRACING_DETAILED: '1', BETA_TRACING_ENDPOINT: 'https://elsewhere.example' } });
+  const telemetry = (options = {}) => Object.fromEntries(Object.entries(pinEnv(worktree, start, { ...at, ...options }).env).filter(([name]) => /OTEL|TELEMETRY|TRACING/.test(name)));
   const before = process.env['XDG_CONFIG_HOME'];
   process.env['XDG_CONFIG_HOME'] = join(root, 'config');
   try {
@@ -119,6 +119,7 @@ test('pinned env otel: with monitor.otel a worker sends its events to this machi
       OTEL_EXPORTER_OTLP_ENDPOINT: 'http://127.0.0.1:14318', OTEL_EXPORTER_OTLP_LOGS_ENDPOINT: 'http://127.0.0.1:14318/v1/logs', OTEL_EXPORTER_OTLP_METRICS_ENDPOINT: 'http://127.0.0.1:14318/v1/metrics',
       OTEL_EXPORTER_OTLP_PROTOCOL: 'http/protobuf', OTEL_EXPORTER_OTLP_LOGS_PROTOCOL: 'http/protobuf', OTEL_EXPORTER_OTLP_METRICS_PROTOCOL: 'http/protobuf',
       OTEL_EXPORTER_OTLP_HEADERS: '', OTEL_EXPORTER_OTLP_LOGS_HEADERS: '', OTEL_EXPORTER_OTLP_METRICS_HEADERS: '',
+      ENABLE_BETA_TRACING_DETAILED: '0', BETA_TRACING_ENDPOINT: '',
       OTEL_LOG_TOOL_DETAILS: '1', OTEL_LOG_USER_PROMPTS: '0', OTEL_LOG_ASSISTANT_RESPONSES: '0', OTEL_LOG_TOOL_CONTENT: '0', OTEL_LOG_RAW_API_BODIES: '0',
     };
     assert.deepEqual(telemetry(), sent);

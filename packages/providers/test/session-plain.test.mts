@@ -252,7 +252,7 @@ test('plain provider: start runs the agent\'s CLI in the permission mode, model 
   const sending = otel('codex'), told = otel('claude');
   assert.equal((await finished(sending)).status, 'done');
   assert.equal((await finished(told)).status, 'done');
-  assert.ok(log(sending).startsWith('-c otel.exporter={ otlp-http = { endpoint = "http://127.0.0.1:14318/v1/logs", protocol = "binary" } } -c otel.log_user_prompt=false -c otel.log_agent_responses=false -c otel.log_guardian_assessments=false -c otel.log_sse_deltas=false exec --json '), log(sending));
+  assert.ok(log(sending).startsWith('-c otel.exporter={ otlp-http = { endpoint = "http://127.0.0.1:14318/v1/logs", protocol = "binary" } } -c otel.log_user_prompt=false -c otel.log_agent_responses=false -c otel.log_guardian_assessments=false -c otel.log_sse_deltas=false -c otel.tool_result.max_bytes=0 exec --json '), log(sending));
   const variables = (job: string) => (JSON.parse(readFileSync(join(root, 'state', 'cedarloom', 'session', 'plain', job, 'settings.json'), 'utf8')) as { env: Record<string, string> }).env;
   assert.deepEqual([variables(told)['OTEL_EXPORTER_OTLP_ENDPOINT'], variables(told)['OTEL_LOG_USER_PROMPTS']], ['http://127.0.0.1:14318', '0']);
   for (const job of [sending, told]) provider('cleanup', job);

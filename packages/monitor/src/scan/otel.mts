@@ -81,7 +81,7 @@ function replace(scan: Scan, own: Tokens[], { session, calls, skills }: Session)
   };
   for (const { time, model, spent, usd, subagent, skill, tool } of calls) {
     const day = time.slice(0, 10), key = ['claude', project, session, day, model, account, subagent !== null, subagent].join('\0');
-    const row = scan.tokens.get(key) ?? { ...at, day, model, account, subagent: subagent !== null, ...(subagent === null ? {} : { subagent_type: subagent }), usd: 0, ...zero() };
+    const row = scan.tokens.get(key) ?? { ...at, day, model, account, subagent: subagent !== null, ...(subagent === null || subagent === 'other' ? {} : { subagent_type: subagent }), usd: 0, ...zero() };
     addSpent(row, spent);
     row.usd! += usd;
     scan.tokens.set(key, row);

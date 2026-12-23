@@ -36,7 +36,7 @@ test('cli otel: doctor reports the collector missing, at another version or runn
   const otel = (stdout: string) => (JSON.parse(stdout) as Checks).checks.filter((c) => c.id === 'otel').map((c) => [c.status, c.text]);
   assert.deepEqual(otel(cli.env(withCollector(home, null))('doctor', '--json').stdout), [['fail', 'telemetry: monitor.otel is on and otelcol-contrib is not on PATH, so the workers\' telemetry is lost: install version 0.167.0']]);
   assert.equal(existsSync(config), false);
-  assert.deepEqual(otel(cli.env(withCollector(home, '0.150.1'))('doctor', '--json').stdout), [['warn', `telemetry: otelcol-contrib is at version 0.150.1, and its config is written for 0.167.0: install that version, then start it with otelcol-contrib --config ${config}`]]);
+  assert.deepEqual(otel(cli.env(withCollector(home, '0.150.1'))('doctor', '--json').stdout), [['warn', `telemetry: otelcol-contrib is at version 0.150.1, and its config is written for 0.167.0: install that version, then start it with otelcol-contrib --config '${config}'`]]);
   assert.equal((JSON.parse(readFileSync(config, 'utf8')) as { exporters: { file: { rotation: { max_days: number } } } }).exporters.file.rotation.max_days, 9);
   // Something that listens there: this server, or a collector that runs on this machine.
   const server = createServer().on('error', () => {});
@@ -45,7 +45,7 @@ test('cli otel: doctor reports the collector missing, at another version or runn
     const child = spawn(process.execPath, [CLI, 'doctor', '--json'], { env: { ...env, ...withCollector(home, '0.167.0') }, stdio: ['ignore', 'pipe', 'ignore'] });
     let out = '';
     for await (const chunk of child.stdout) out += String(chunk);
-    assert.deepEqual(otel(out), [['pass', 'telemetry: otelcol-contrib 0.167.0 receives on 127.0.0.1:14318']]);
+    assert.deepEqual(otel(out), [['pass', 'telemetry: otelcol-contrib 0.167.0 is installed, and a program listens on 127.0.0.1:14318']]);
   } finally { server.close(); }
   assert.deepEqual(otel(setup('{}').cli('doctor', '--json').stdout), []);
 });

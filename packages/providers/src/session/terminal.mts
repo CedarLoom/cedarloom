@@ -16,7 +16,7 @@ import { removeJob } from './cleanup.mts';
 import { credentialsInput, renewal, stageKey, tokensOf } from './credentials.mts';
 import { accountOf, pluginDirs, pluginFolders, pluginsOf, prepareClaude, workerPlugin } from './settings.mts';
 import { boxJobOf, probe, runEnv, sandboxOf, startJob } from './start.mts';
-import { telemetryArgs } from './otel.mts';
+import { telemetryArgs, telemetryProxyLines } from './otel.mts';
 import { quoted, repinEnv } from './pinned-env.mts';
 import { capabilitiesAgent, composeProject, git, refusal, stateDir, workerEnv, wrapped, type WorkerAccount } from './worker.mts';
 import { EXCLUDED, PROMPT, readResult, writeBrief, type Result } from './worker-files.mts';
@@ -147,7 +147,7 @@ function start(argv: string[]) {
         ...(stateVar !== null && !CLAUDE_VARS.includes(stateVar) ? [`export ${stateVar}=${quoted(hostFolder(process.env))}`] : []),
         `cd ${quoted(worktree)} || exit 1`,
         // A sandboxed job's runner holds its tokens in memory, so no Node.js option of the window's environment loads code into it.
-        ...(boxed ? ['unset NODE_OPTIONS'] : []),
+        ...(boxed ? ['unset NODE_OPTIONS'] : telemetryProxyLines(worker.agent)),
         // The job folder, not the job id: the window's environment may set another XDG_STATE_HOME than this call's.
         `${quoted(process.execPath)} ${quoted(SELF)} record ${quoted(dir)} "$$" || exit 1`,
         // A sandboxed job's runner reads its tokens from the FIFO: this script holds none.

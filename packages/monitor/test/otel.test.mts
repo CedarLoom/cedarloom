@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { executable } from '@cedarloom/shared/git';
-import { writeCollectorConfig } from '../src/otel.mts';
+import { receiving, writeCollectorConfig } from '../src/otel.mts';
 
 test('otel collector: it listens on 127.0.0.1 alone and stores the listed attributes of the listed events, nothing else', () => {
   const file = writeCollectorConfig(30);
@@ -20,12 +20,12 @@ test('otel collector: it listens on 127.0.0.1 alone and stores the listed attrib
       'set(log.body, "")',
     ] },
   });
-  assert.deepEqual(exporters, { file: { path: join(dirname(file), 'events.jsonl'), rotation: { max_megabytes: 10, max_days: 30 } }, nop: {} });
+  assert.deepEqual(exporters, { file: { path: join(dirname(file), 'events.jsonl'), rotation: { max_megabytes: 10, max_days: 30, max_backups: 100 } }, nop: {} });
   assert.deepEqual(service.pipelines, { logs: { receivers: ['otlp'], processors: ['filter', 'transform'], exporters: ['file'] }, metrics: { receivers: ['otlp'], exporters: ['nop'] } });
 });
 
 const collector = executable('otelcol-contrib');
-test('otel collector: an event with prompt, response, tool, command and body text is stored without them', { skip: collector ? false : 'otelcol-contrib is not on PATH' }, async (t) => {
+test('otel collector: an event with prompt, response, tool, command and body text is stored without them', { skip: !collector ? 'otelcol-contrib is not on PATH' : await receiving() ? 'another collector runs on this machine' : false }, async (t) => {
   const file = writeCollectorConfig(30);
   const child = spawn(collector!, ['--config', file], { stdio: ['ignore', 'ignore', 'pipe'] });
   t.after(() => child.kill('SIGKILL'));
