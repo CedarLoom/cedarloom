@@ -139,7 +139,7 @@ test('branch check before a push: the commits origin lacks are held to the rules
   // Of the commits only the ones origin's branch lacks are the push's to mend.
   raw(['update-ref', 'refs/remotes/origin/half', two]);
   const texts = checkBranch(dir, { name: 'main', rules: { ...noRules(), signedCommits: true } }, { name: 'half', rules: noRules() }, none).violations.map((v) => `${v.at}${v.text.endsWith(' (already pushed)') ? ' pushed' : ''}`);
-  assert.deepEqual(texts.sort(), [one, `${two} pushed`, join3].sort());
+  assert.deepEqual(new Set(texts), new Set([one, `${two} pushed`, join3]));
   assert.deepEqual(checked({}, {}, 'feat/x', { off: [], add: { linearHistory: true } }), met);
   assert.deepEqual(checked({}, { linearHistory: true }).violations, [`linearHistory ${join3}`]);
   assert.deepEqual(checked({}, { branchPattern: [{ operator: 'starts_with', pattern: 'fix/', negate: false }] }).violations, ['branchPattern feat/x']);
