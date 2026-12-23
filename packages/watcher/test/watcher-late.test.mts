@@ -264,7 +264,7 @@ function unswept(id) {
 }
 test('watcher: a worker whose processes may still run keeps its job and slot past its time limit, and ends once they are gone', { skip: process.platform !== 'darwin' && 'srt ends them itself on Linux' }, () => {
   const id = randomUUID(), folder = unswept(id);
-  const held = poll([{ job: id, sessionProvider: 'plain', repo: 'o/r', branch: 'feat/3-x', issue: 3, started: minutesAgo(91), agent: 'claude', sandbox: 'srt', caps: { minutes: 90 } }]);
+  const held = poll([{ job: id, sessionProvider: 'plain', repo: 'o/r', branch: 'cedarloom/maintain', schedule: 'maintain', started: minutesAgo(91), agent: 'claude', sandbox: 'srt', caps: { minutes: 90 } }]);
   assert.deepEqual([held.jobs[0].handled, held.workers, held.jobs[0].capped, endedOf(id)], [undefined, 1, { metric: 'minutes', cap: 90 }, []]);
   // A status that fails another way confirms nothing.
   const record = readFileSync(join(folder, 'job.json'));
