@@ -1136,11 +1136,9 @@ test('bench run picks', () => {
   assert.deepEqual(one.configurations, suite.configurations);
   assert.deepEqual(withPicks(suite, { configs: ['claude:opus:max', 'claude:opus:max', 'claude:sonnet'] }, grades).configurations, [{ agent: 'claude', model: 'opus', effort: 'max', variant: 'full' }, { agent: 'claude', model: 'sonnet', variant: 'full' }]);
   assert.deepEqual(withPicks(suite, { grade: 'fast' }, grades).configurations, [{ agent: 'claude', model: 'haiku', effort: 'medium', variant: 'full' }]);
-  // OpenCode's grade runs the first open model of its row a route takes, as its routed model; none routed refuses.
+  // A grade of an agent the bench cannot read is refused before its models are picked.
   const open: Suite = { ...suite, configurations: [{ agent: 'opencode', model: 'gpu/a/old', variant: 'full' }] };
-  const opencode = { opencode: { fast: [{ model: 'org/one' }, { model: 'org/two' }], standard: [], frontier: [] } };
-  assert.deepEqual(withPicks(open, { grade: 'fast' }, opencode, () => ({ 'org/one': null, 'org/two': 'gpu/org/two' })).configurations, [{ agent: 'opencode', model: 'gpu/org/two', variant: 'full' }]);
-  assert.throws(() => withPicks(open, { grade: 'fast' }, opencode, () => ({ 'org/one': null, 'org/two': null })), /no fast model for opencode that a route takes/);
+  assert.throws(() => withPicks(open, { grade: 'fast' }, {}), /the bench cannot read the tokens of OpenCode/);
   assert.deepEqual(withPicks(suite, { efforts: ['xhigh'] }, grades).configurations, [{ ...CLAUDE, effort: 'xhigh' }, { ...CLAUDE, model: 'sonnet', effort: 'xhigh' }]);
   const gemini: Configuration = { agent: 'antigravity', model: 'gemini-4-neon-high', variant: 'full' };
   assert.deepEqual(withPicks({ ...suite, configurations: [CLAUDE, gemini] }, { efforts: ['max'] }, grades).configurations, [{ ...CLAUDE, effort: 'max' }, gemini]);

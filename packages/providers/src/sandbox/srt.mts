@@ -14,6 +14,7 @@ import { PROVIDER_ENV } from '@cedarloom/config/policy';
 import { REPOSITORY_PROVIDERS } from '@cedarloom/contracts/tracker';
 import type { Command, SandboxJob, SandboxProvider, Tokens } from '@cedarloom/contracts/sandbox';
 import { writeFileAtomic } from '@cedarloom/shared/atomic-write';
+import { endSandboxed } from './seatbelt.mts';
 
 const { basename, dirname, isAbsolute, join, normalize } = posix;
 
@@ -444,8 +445,12 @@ export const srt: SandboxProvider = {
     return { file: process.execPath, args: [job.program, '--settings', join(dir, 'srt.json'), '--', must(command.file), ...args], env: srtEnv(command.env, dir, reach.entries, job.configHome, git, secrets, app) };
   },
   proxied: (job) => job.domains.length === 0,
-  // srt's temp folder of the job, which on Linux lies outside the job folder: only a real folder of this user's, never through a link.
+  // On Linux srt runs bubblewrap with --unshare-pid and --die-with-parent: the kernel ends the namespace's processes with its first one.
+  ...(LINUX ? {} : { end: endSandboxed }),
+  // What still runs in the sandbox, as a flow run's command step (srtStep) ends with this alone. Then srt's temp folder of the job, which
+  // on Linux lies outside the job folder: only a real folder of this user's, never through a link.
   remove(dir) {
+    srt.end?.(dir);
     const temp = srtTemp(dir);
     let st;
     try { st = lstatSync(temp); } catch { return; }

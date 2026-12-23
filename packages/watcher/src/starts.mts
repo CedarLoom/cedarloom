@@ -368,7 +368,7 @@ const experimentalSandboxLogged = new Set<string>();
 // options the provider's capabilities allow (permissionMode, terminalCommand, worktreesBesideClone, plugins) on the build candidate admitted() picked (room), and records it with its
 // agent, role and own usage caps in jobs.json; the brief names the caps in force, the owner's cap of its task applied (caps.mts). With
 // capped (cappedRun), the worker continues in that run's worktree through its provider's continue, with the continuesCapped section in
-// its brief; a continue that fails (a provider without it, say), other than a refusal (exit 3), is logged and the worker starts from
+// its brief; a continue that fails (a provider without it, say), other than a refusal (exit 3) or one whose old processes may still run (exit 4), is logged and the worker starts from
 // origin, while the capped run keeps its worktree; a flow run's step worker's throws, as its run's worktree is the capped run's. merge: the commit of origin's base branch that the provider's start merges into the
 // new worktree (--merge); a continued run merges it in itself. A flow run's step (job.flow) starts in job.worktree, the run's worktree
 // (--worktree), on a provider with the worktree capability, else it throws; a hand-off step (job.flow.handOff) starts on its branch on
@@ -423,7 +423,9 @@ export function startWorker(clone: string, text: string, job: Omit<Job, 'job' | 
           capped.continued = true;
           log(`${at}: worker ${out.job} continues in the worktree of ${was} worker ${capped.job}${leftOf(out)}`);
         } catch (e) {
-          if ((e as { status?: unknown }).status === 3 || capped.flow) throw e;
+          // Exit 4: a process the old worker left may still run, so no other worker starts beside it: the next poll tries again.
+          const { status } = e as { status?: unknown };
+          if (status === 3 || status === 4 || capped.flow) throw e;
           log(`${at}: ${was} worker ${capped.job} not continued, the next worker starts from origin: ${message(e)}`, 'warn');
           write(null);
         }
