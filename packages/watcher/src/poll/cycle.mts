@@ -19,6 +19,7 @@ import { writePulls } from '../records/pulls.mts';
 import { finishTake, markTaken, readActiveTakes, releaseOf, takenOf, takenStopped } from '../records/takes.mts';
 import { isTakeRun } from '../run-journal.mts';
 import { pollLeftover } from '../runs.mts';
+import { clearEndedRuns } from '../runs/end.mts';
 import { flowHooks, settleFlowRuns } from '../runs/ended.mts';
 import { ALERT_POLL } from '../select/alert-runs.mts';
 import { expireRefusals, NO_RESULT_ENDS, QUEUE_READ, readCaps, scopesNow, startAll } from '../starts.mts';
@@ -209,6 +210,8 @@ export function cycle(memory: Memory) {
   const unhandled = jobs.filter((j) => !j.handled);
   const p: JobsPoll = { cfg, on, memory, jobs, caps, takes, appBot, wall, before, dropped, ends, running, waiting, aside, merging };
   pollJobs(p);
+  // After the jobs, whose poll ends a worker that a run's end could not stop.
+  clearEndedRuns(memory);
   const host = restContainers(p, unhandled);
   noResultEnds(p);
   dropGone(p);

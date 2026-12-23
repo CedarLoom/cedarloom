@@ -1,7 +1,7 @@
 // What a poll reads before its repositories: the owner's queue, the heads and lists in one call, the GitHub App's bot; and the repositories no longer watched.
 import { workerTools } from '@cedarloom/providers/session/registry';
 import { sameRepo } from '@cedarloom/shared/repository';
-import { COMMIT, type Config, edited, type Job, labelsOf, log, mappedOf, type Memory, message, namesOf, note, noteHeld, ownState, QUEUE, type Queued, readJson, repositoryOf, trackerOf, watched, watchEntries, writeJobs, writeJson } from '../common.mts';
+import { COMMIT, type Config, edited, type Job, labelsOf, log, mappedOf, type Memory, message, missingJob, namesOf, note, noteHeld, ownState, QUEUE, type Queued, readJson, repositoryOf, trackerOf, watched, watchEntries, writeJobs, writeJson } from '../common.mts';
 import { entryOf, type Place, resolve } from '../queue.mts';
 import { openBlockers } from '../select/issue-reads.mts';
 import { markRed } from '../select/red.mts';
@@ -175,12 +175,18 @@ export function dropUnlisted(cfg: Config, memory: Memory, listedFrom: number, re
 }
 
 // The jobs of the repositories dropUnlisted dropped end with them: each unhandled one is stopped where it runs and marked handled, so
-// no poll checks, continues or reports it again. A stop that fails is logged; the job is marked all the same, as no later poll drops
-// the repository again.
+// no poll checks, continues or reports it again. One whose stop fails may still run: it keeps its slot and is marked unlisted, as no
+// later poll drops the repository again, and each poll tries the stop again.
 export function endUnlisted(jobs: Job[], dropped: Set<string>) {
-  const unlisted = jobs.filter((j) => !j.handled && dropped.has(j.repo.toLowerCase()));
+  const unlisted = jobs.filter((j) => !j.handled && (j.unlisted || dropped.has(j.repo.toLowerCase())));
   for (const job of unlisted) {
-    try { provider(job.sessionProvider, 'stop', job.job); } catch (e) { log(`${job.repo}: worker ${job.job} not stopped: ${message(e)}`, 'warn'); }
+    try { provider(job.sessionProvider, 'stop', job.job); } catch (e) {
+      if (!missingJob(e)) {
+        job.unlisted = true;
+        log(`${job.repo}: worker ${job.job} not stopped, tried again next poll: ${message(e)}`, 'warn');
+        continue;
+      }
+    }
     job.stopped = true;
     job.handled = true;
     ended(job, 'stopped', { status: 'stopped', result: null, reason: 'stopped by the watcher: its repository is not listed by its owner any more' });
