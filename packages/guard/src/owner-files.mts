@@ -192,7 +192,7 @@ export const above = (paths: string[]) => [...new Set(paths.flatMap((path) => [p
   return folders.filter(isFolder).map(whole);
 }))];
 // A word whose path starts at the shell's folder or the one before it, or leads up first, without that start.
-const down = (word: string) => word.replace(/^((?:-{0,2}[\w-]+=)?)(?:~[-+]\d*|~\d+|\$(?:OLD)?PWD|\$\{(?:OLD)?PWD\})(?=\/|$)/, '$1.').replace(/^((?:-{0,2}[\w-]+=)?|-\w+)((?:[^=]*\/)?\.\.(?:\/[^]*)?)$/, (all, head: string, path: string) => (/^[/~$]/.test(path) ? all : head + (normalize(path).replace(/^(?:\.\.(?:\/|$))+/, '') || '.')));
+const down = (word: string) => word.replace(/^((?:-{0,2}[\w-]+=)?)(?:~[-+]\d*|~\d+|\$(?:OLD)?PWD|\$\{(?:OLD)?PWD[^}]*\}|\$\(\s*pwd\b[^()]*\)|`\s*pwd\b[^`]*`)(?=\/|$)/, '$1.').replace(/^((?:-{0,2}[\w-]+=)?|-\w{1,16})((?:[^=]*\/)?\.\.(?:\/[^]*)?)$/, (all, head: string, path: string) => (/^[/~$]/.test(path) ? all : head + (normalize(path).replace(/^(?:\.\.(?:\/|$))+/, '') || '.')));
 /** How to read a command's relative words: from the session's folder and, where the guard cannot tell the folder the command starts in
  * (lost), from each of others, the folders above what it guards. As it may start beside or below one of them too, a word counts there
  * without the ../ it starts with. */

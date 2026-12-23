@@ -38,7 +38,7 @@ test('copilot worker: no start where a custom agent of the project declares MCP 
     for (const description of ['Reviews the mcp-servers and the hooks', '"Reviews React hooks: state and effects"', '>\n  Use for git hooks: all of them', 'Use this agent when: asked']) copilot.refuseBranchHooks(agent(file, plain(description)), folder());
     copilot.refuseBranchHooks(agent(file, '# How we use hooks: see the docs\n'), folder());
     const clean = agent(file, plain('x'));
-    for (const key of ['mcp-servers:', '"mcp-servers":', '"mcp\\x2dservers":', 'mcpServers:', 'hooks:', '? mcp-servers\n:', '? mcp-servers # c\n:', '"mcp\\U0000002dservers":', 'model: &k mcp-servers\n*k :', 'description: Use when: asked\nmcp-servers:']) {
+    for (const key of ['mcp-servers:', '"mcp-servers":', '"mcp\\x2dservers":', 'mcpServers:', 'hooks:', '? mcp-servers\n:', '? mcp-servers # c\n:', '"mcp\\U0000002dservers":', 'model: &k mcp-servers\n*k :', 'description: Use when: asked\nmcp-servers:', 'description: Use when: asked\n!!str hooks:', 'description: Use when: asked\n? hooks # c\n:']) {
       const declared = agent(file, `---\nname: a\n${key}\n  x: {}\n---\nText\n`);
       assert.throws(() => copilot.refuseBranchHooks(declared, clean), /^Error: the branch has/, key);
       assert.throws(() => copilot.refuseBranchHooks(clean, declared), /^Error: the main checkout has/, key);
