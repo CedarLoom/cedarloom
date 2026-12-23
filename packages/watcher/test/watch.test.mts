@@ -28,7 +28,7 @@ const run = (name, conclusion) => ({ name, workflow: 'ci', state: conclusion ? '
 const pr = (over = {}) => ({ number: 7, url: 'https://github.com/o/r/pull/7', headRefName: 'feat/x', headRefOid: HEAD, baseRefName: 'main', isDraft: false, isCrossRepository: false, labels: [], mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN', checks: [run('checks', 'SUCCESS')], author: { login: 'me' }, ...over });
 const trust = { writes: (login) => login === 'collab', trustedAuthors: ['rabbit[bot]'], reviewBots: ['rabbit[bot]'] };
 const say = (author, association, body, at, kind = 'comment', state) => ({ kind, author, association, body, at, ...(state ? { state } : {}) });
-const ctx = (over = {}) => ({ threads: () => [], unsigned: () => false, texts: [], trust, headDate: '2026-12-01T09:00:00Z', sessionEnd: null, running: false, waiting: false, needsOwner: { labelled: null, unlabelled: null }, resume: false, merge: true, defaultBranch: 'main', redFixes: [], redHeads: () => [], contains: () => true, self: 'me', codeOwners: [], fixBots: () => true, followUps: 2, labels: LABELS, ...over });
+const ctx = (over = {}) => ({ threads: () => [], rules: () => ({ violations: [], unchecked: [] }), texts: [], trust, headDate: '2026-12-01T09:00:00Z', sessionEnd: null, running: false, waiting: false, needsOwner: { labelled: null, unlabelled: null }, resume: false, merge: true, defaultBranch: 'main', redFixes: [], redHeads: () => [], contains: () => true, self: 'me', codeOwners: [], fixBots: () => true, followUps: 2, labels: LABELS, ...over });
 const red = { checks: [run('checks', 'FAILURE')] };
 const [PLEASE, CHANGESETS] = RELEASE_PROVIDERS;
 // What a release pull request is to actions.release: of provider, the owner's or passed.
@@ -536,10 +536,47 @@ test('watch: bot threads not fixed: with fix off for the pull request\'s risk cl
 
 test('watch: a blocked pull request with an unsigned commit on a base that requires signatures gets a counted re-sign follow-up, within the cap', () => {
   const blocked = pr({ mergeStateStatus: 'BLOCKED', reviewDecision: '' });
-  const d = decide(blocked, ctx({ unsigned: () => true }));
+  const broken = [{ rule: 'signedCommits', at: 'aaaaaaa', text: 'no verified signature', by: 'worker' }];
+  const rules = () => ({ violations: broken, unchecked: [] });
+  const d = decide(blocked, ctx({ rules }));
   assert.deepEqual([d.action, d.n, d.reasons], ['follow-up', 1, ['unsigned commits']]);
   const count = (n) => say('me', 'OWNER', `CedarLoom follow-up ${n} of 6 at ${'b'.repeat(40)}: unsigned commits. A worker is on it.${AGENT}`, `2026-12-01T1${n}:00:00Z`);
-  assert.equal(decide(blocked, ctx({ unsigned: () => true, texts: [1, 2, 3, 4, 5, 6].map(count) })).action, 'needs-human');
+  assert.equal(decide(blocked, ctx({ rules, texts: [1, 2, 3, 4, 5, 6].map(count) })).action, 'needs-human');
+});
+
+// What of the base's rules a pull request breaks, by the part asked for.
+const breaks = (part, ...list) => (asked) => ({ violations: asked === part ? list.map(([rule, by]) => ({ rule, at: 'x', text: 'broken', by })) : [], unchecked: [] });
+const RULES_LEFT = 'CedarLoom leaves these branch rules to you at';
+
+test('watch: a commit rule the host does not tell of starts a follow-up in place of the merge, and its brief rewrites the commits', () => {
+  const d = decide(pr(), ctx({ rules: breaks('commits', ['commitPattern', 'worker'], ['linearHistory', 'worker']) }));
+  assert.deepEqual([d.action, d.reasons], ['follow-up', ['broken branch rules: commitPattern, linearHistory']]);
+  const text = brief({ repo: 'o/r', labels: LABELS, facts, pr: pr(), ...d });
+  assert.match(text, /--force-with-lease=refs\/heads\/feat\/x:/);
+  assert.match(text, /^> commitPattern: x: broken$/m);
+  // A follow-up that breaks no rule on its commits may not force a push.
+  assert.doesNotMatch(brief({ repo: 'o/r', labels: LABELS, facts, pr: pr(), ...decide(pr(red), ctx()) }), /--force-with-lease/);
+});
+
+test('watch: a branch rule only the owner can meet holds the merge for them, by its name; one a check still settles waits', () => {
+  for (const mergeStateStatus of ['CLEAN', 'BLOCKED']) {
+    const d = decide(pr({ mergeStateStatus, reviewDecision: '' }), ctx({ rules: breaks('gate', ['mergeMethods', 'owner']) }));
+    assert.equal(d.action, 'needs-human', mergeStateStatus);
+    assert.ok(d.comment.startsWith(`${RULES_LEFT} ${HEAD}`) && d.reason.includes('mergeMethods: x: broken'), d.comment);
+    assert.deepEqual([decide(pr({ mergeStateStatus, reviewDecision: '' }), ctx({ needsHuman: 'never', rules: breaks('gate', ['mergeMethods', 'owner']) })).action], ['wait']);
+    assert.match(decide(pr({ mergeStateStatus, reviewDecision: '' }), ctx({ rules: breaks('gate', ['requiredChecks', 'check']) })).reason, /requiredChecks: x: broken/);
+  }
+  // A review the host waits for keeps the wait: its reviewers are asked.
+  assert.deepEqual(decide(pr({ mergeStateStatus: 'BLOCKED', reviewDecision: 'REVIEW_REQUIRED' }), ctx({ rules: breaks('gate', ['approvals', 'owner']) })), { action: 'wait', reason: 'merge state BLOCKED: a required review is missing' });
+});
+
+test('watch: the label set for a rule left to the owner goes once the rule is met, and one set by hand stays', () => {
+  const labelled = pr({ labels: [{ name: 'cl:needs-human' }] });
+  const texts = [say('me', 'OWNER', `${RULES_LEFT} ${HEAD}. No worker can meet them.${AGENT}`, '2026-12-01T11:00:00Z')];
+  const at = (time) => ({ texts, needsOwner: { labelled: time, unlabelled: null } });
+  assert.equal(decide(labelled, ctx(at('2026-12-01T11:00:05Z'))).action, 'lift');
+  assert.equal(decide(labelled, ctx({ ...at('2026-12-01T11:00:05Z'), rules: breaks('gate', ['approvals', 'owner']) })).action, 'skip');
+  assert.equal(decide(labelled, ctx(at('2026-12-01T12:00:00Z'))).action, 'skip');
 });
 
 test('watch: follow-up cap of 2: two trusted follow-up comments reach the safety stop, which tells the owner why; a review bot\'s text after a follow-up starts the next', () => {

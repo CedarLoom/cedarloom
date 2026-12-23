@@ -63,7 +63,7 @@ test('branch check of a pull request: a rule that is off is not read, and one th
   assert.deepEqual(found({ approvals: 1 }, {}, { off: [], add: { approvals: 2 } }, { ...pr, reviewDecision: 'APPROVED' }).violations, ['approvals reviews owner']);
   assert.deepEqual(found({ approvals: 1 }, {}, { off: [], add: { approvals: 1 } }, { ...pr, reviewDecision: 'APPROVED' }), met);
   assert.deepEqual(found({}, {}, { off: [], add: { branchPattern: [{ operator: 'starts_with', pattern: 'fix/', negate: false }], pathLimits: { paths: ['.github/**'], extensions: ['*.exe'], maxPathLength: null, maxFileSize: null } } }).violations,
-    ['branchPattern feat/x worker', 'pathLimits .github/workflows/ci.yml worker', 'pathLimits dist/app.exe worker']);
+    ['branchPattern feat/x owner', 'pathLimits .github/workflows/ci.yml worker', 'pathLimits dist/app.exe worker']);
 });
 
 test('branch check of a pull request: approvals are counted by who may write, whatever the host decided', () => {

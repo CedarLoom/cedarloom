@@ -5,9 +5,9 @@ import { checkStates, ownChecks } from '@cedarloom/config/merge';
 import { REPO_NAME } from '@cedarloom/contracts/names';
 import { writeFileAtomic } from '@cedarloom/shared/atomic-write';
 import { Usage } from './arguments.mts';
-import { configIn, configsOf, host, hostEach, type Labels, labelsFor, labelsOf, repoConfigOf, type Resolved, resolving, stateFolder, watcherAsync } from './plugin.mts';
+import { configIn, configsOf, host, hostEach, type Labels, labelsFor, labelsOf, pluginScript, repoConfigOf, type Resolved, resolving, stateFolder, watcherAsync } from './plugin.mts';
 import { type PolledBucket, type Pr, type PrCheck, readPolledPulls } from './polled-pulls.mts';
-import { gate } from './process.mts';
+import { gate, started } from './process.mts';
 import { cedarloomFile, cedarloomFiles, watchedRepos } from './repositories.mts';
 import { HOUR, isObject, printable, warn } from './values.mts';
 
@@ -224,32 +224,13 @@ export async function backText(repo: string, pr: Pr): Promise<string> {
   return pr.changedFiles > pr.files.length ? `; ${pr.files.length} of its ${pr.changedFiles} changed files read: the label may come back after removal` : '';
 }
 export const UNMERGEABLE: Record<string, string> = { DIRTY: 'a merge conflict', BEHIND: 'behind its base', UNSTABLE: 'a failed check', CLEAN: 'a check not green' };
-// Whether a commit of the pull request may have no verified signature, as the watcher reads it (unverified in the plugin's watcher):
-// GitHub lists a pull request's first 250 commits only, so a listing of 250 counts too.
-async function unverified(repo: string, n: number) {
-  const verified = await host<string[]>('repository', 'commitVerifications', repo, repo, n);
-  return verified.length >= 250 || verified.includes('false');
-}
-// What blocks a pull request the host reports BLOCKED: the unmet rules of its base branch, with its unresolved review threads. A
-// review the host's review decision misses counts, whichever rule asks for it; names from the host are made printable.
-async function blocker(repo: string, n: number, pr: Pr): Promise<string> {
-  const [threads, rules] = await Promise.all([
-    host<unknown[]>('repository', 'unresolvedThreads', repo, repo, n).then((t) => t.length),
-    host<{ approvals: number; resolvedThreads: boolean; requiredChecks: string[]; signedCommits: boolean; unread: string[] }>('repository', 'branchRules', repo, repo, pr.baseRefName),
-  ]);
-  const notGreen = rules.requiredChecks.filter((name) => !allGreen(pr.checks.filter((c) => c.name === name)));
-  const unsigned = rules.signedCommits && await unverified(repo, n);
-  const unmet = [
-    ...(threads && rules.resolvedThreads ? [`${threads} unresolved review thread(s); the rules require thread resolution`] : []),
-    ...(['REVIEW_REQUIRED', 'CHANGES_REQUESTED'].includes(pr.reviewDecision) ? [`${pr.reviewDecision === 'CHANGES_REQUESTED' ? 'changes requested' : 'a required review missing'}${rules.approvals ? `; the rules require ${rules.approvals} approving review(s)` : ''}`] : []),
-    ...(notGreen.length ? [`${notGreen.join(', ')} not green; the rules require these checks`] : []),
-    ...(unsigned ? ['a commit without a verified signature; the rules require signed commits'] : []),
-  ];
-  return printable(`blocked: ${unmet.length ? unmet.join('; ') : `none of the ${pr.baseRefName} rules todo reads (thread resolution, reviews, signed commits and checks), ${threads} unresolved review thread(s)`}${rules.unread.length ? `; not read: ${rules.unread.join(', ')}` : ''}`);
-}
-// A read that fails (a plan without rulesets, say) keeps the step, with what was not read.
-export async function blocked(repo: string, n: number, pr: Pr): Promise<string> {
-  try { return await blocker(repo, n, pr); } catch (e) { return printable(`blocked, its rules or review threads not read: ${(e as Error).message}`); }
+// What blocks a pull request the host reports BLOCKED: the branch rules it breaks, as the plugin's check script names them, with what it
+// could not check. A read that fails (a plan without rulesets, say) keeps the step, with what was not read.
+export async function blocked(repo: string, n: number): Promise<string> {
+  const out = await scriptGate(() => started(process.execPath, [pluginScript('packages/watcher/src/branch-check.mts'), String(n), '-R', repo, '--json'], { timeout: 120_000, killSignal: 'SIGKILL' }));
+  if (![0, 1, 3].includes(out.status ?? 2) || !out.stdout.trim()) return printable(`blocked, its branch rules not read: ${out.stderr.trim() || 'no answer'}`);
+  const { violations, unchecked } = JSON.parse(out.stdout) as { violations: { rule: string; at: string; text: string }[]; unchecked: string[] };
+  return printable(`blocked: ${[violations.length ? violations.map((v) => `${v.rule}: ${v.at}: ${v.text}`).join('; ') : 'it breaks none of the branch rules CedarLoom checks', ...unchecked.map((u) => `not checked: ${u}`)].join('; ')}`);
 }
 
 // Reads target again at the next prOf.

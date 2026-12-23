@@ -83,7 +83,7 @@ export const TODO_KINDS: Kind[] = [
       const [repo, n, pr] = await prOf(t);
       const l = await labelsFor(repo);
       if (pr.state !== 'OPEN' || !labelled(pr, l.needsHuman) || labelled(pr, l.session) || mergeable(pr, l)) return null;
-      return `labelled ${printable(l.needsHuman)}: ${pr.mergeStateStatus === 'BLOCKED' ? await blocked(repo, n, pr) : UNMERGEABLE[pr.mergeStateStatus] ?? 'not mergeable yet'}${printable(await backText(repo, pr))}`;
+      return `labelled ${printable(l.needsHuman)}: ${pr.mergeStateStatus === 'BLOCKED' ? await blocked(repo, n) : UNMERGEABLE[pr.mergeStateStatus] ?? 'not mergeable yet'}${printable(await backText(repo, pr))}`;
     },
     sensitive: async (t) => { const [repo, , pr] = await prOf(t); return (await comesBack(repo, pr)) ?? []; },
     page: async (t) => { const [, , pr] = await prOf(t); return pr.url; },

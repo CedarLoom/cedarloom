@@ -4,7 +4,8 @@
 //        node branch-check.mts --branch <name> [--base <branch>] [-R <owner/repo>] [--json]
 // The second form checks the commits of HEAD in the current folder that origin's base (by default origin's default branch) lacks, as a
 // push to the branch <name> would send them. Without -R the repository is origin's.
-// Prints a line per violation, `<rule> (<who meets it>): <where>: <what>`, and one per rule it could not check, `not checked: <what>`.
+// Prints a line per violation, `<rule> (<who meets it>): <where>: <what>`, and one per rule it could not check, `not checked: <what>`; the
+// second form first one per rule a commit or the push must meet, `in force: <rule>: <what>`.
 // Exit 0 every rule in force is met, 1 a violation, 2 a usage error or nothing could be read, 3 no violation but a rule was not checked.
 import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -15,17 +16,17 @@ import { checkStates } from '@cedarloom/config/merge';
 import { BRANCH } from '@cedarloom/config/policy';
 import { REPO_NAME } from '@cedarloom/contracts/names';
 import { type BranchRules, type Check, noRules, type PullRequest, type RepositoryProvider } from '@cedarloom/contracts/tracker';
-import { type BranchRuleName, inForce, joined, type NamePattern, type OwnBranchRules, rulePattern } from '@cedarloom/contracts/tracker-rules';
+import { BRANCH_RULE_NAMES, type BranchRuleName, inForce, joined, type NamePattern, type OwnBranchRules, rulePattern, withLearned } from '@cedarloom/contracts/tracker-rules';
 import { escaped, printableJson } from '@cedarloom/shared/child';
 import { hookFreeGit, hookFreeGitBatch } from '@cedarloom/shared/git';
 import { globMatcher } from '@cedarloom/shared/glob';
 import { help } from '@cedarloom/shared/help';
-import { keptBranchRules } from './branch-rules.mts';
+import { keptBranchRules, learnedBranchRules } from './branch-rules.mts';
 import { headChecks, loader, message, namesOf, repositoryOf } from './common.mts';
 
 // A rule a pull request or branch breaks: at names the commit, file or field, by who can meet it (a worker; the owner; a check that
 // still runs).
-type Violation = { rule: BranchRuleName | 'noForcePush'; at: string; text: string; by: 'worker' | 'owner' | 'check' };
+export type Violation = { rule: BranchRuleName | 'noForcePush'; at: string; text: string; by: 'worker' | 'owner' | 'check' };
 // unchecked: what no check could judge, so no caller takes it for met.
 export type Checked = { violations: Violation[]; unchecked: string[] };
 type Commit = { sha: string; message: string; parents: number; signed: boolean };
@@ -64,17 +65,18 @@ const landsAll = (rules: BranchRules) => (rules.queue ? rules.queue.method === '
 const merges = (commits: Commit[]): Violation[] => commits.filter((c) => c.parents > 1).map((c) => ({ rule: 'linearHistory', at: short(c.sha), text: 'a merge commit', by: 'worker' }));
 
 const listed = (names: string[]) => `${names.slice(0, 5).join(', ')}${names.length > 5 ? ` and ${names.length - 5} more` : ''}`;
+const ending = (extension: string) => `.${extension.replace(/^\*?\.?/, '')}`;
 // The path limits of rules on files; gone: the files a change removes, which only a restricted path covers; size gives a file's bytes,
 // undefined where they are not read.
 function files(limits: BranchRules['pathLimits'], paths: string[], gone: Set<string>, size: ((path: string) => number) | undefined, out: Checked) {
   const add = (at: string, text: string) => out.violations.push({ rule: 'pathLimits', at, text, by: 'worker' });
   const globs = limits.paths.map((glob) => ({ glob, covers: globMatcher(glob) }));
-  const endings = limits.extensions.map((e) => `.${e.replace(/^\*?\.?/, '')}`);
+  const endings = limits.extensions.map(ending);
   for (const path of paths) {
-    const glob = globs.find((g) => g.covers(path)), ending = endings.find((e) => path.endsWith(e));
+    const glob = globs.find((g) => g.covers(path)), end = endings.find((e) => path.endsWith(e));
     if (glob) add(path, `restricted by ${glob.glob}`);
     if (gone.has(path)) continue;
-    if (ending) add(path, `files that end in ${ending} are restricted`);
+    if (end) add(path, `files that end in ${end} are restricted`);
     if (limits.maxPathLength !== null && path.length > limits.maxPathLength) add(path, `its path is longer than ${limits.maxPathLength} characters`);
     if (limits.maxFileSize !== null && size && size(path) > limits.maxFileSize) add(path, `larger than ${limits.maxFileSize} bytes`);
   }
@@ -116,9 +118,10 @@ function reviews(provider: RepositoryProvider, repo: string, pr: Pick<PullReques
 }
 
 // Pull request pr of repo against host, the rules of its base, and own. The branch name and path limits of the host were judged at the
-// push, so only own's are checked here. Each read is made for a rule in force alone.
-export function checkPull(provider: RepositoryProvider, repo: string, pr: Pick<PullRequest, 'number' | 'isCrossRepository' | 'headRefName' | 'headRefOid' | 'baseRefName' | 'reviewDecision'>, host: BranchRules, own: OwnBranchRules, github = namesOf(repo).repository === 'github'): Checked {
-  const rules = inForce({ ...host, branchPattern: [], pathLimits: noRules().pathLimits }, own);
+// push, so only own's are checked here. Each read is made for a rule in force alone, and for one of only, where it is given.
+export function checkPull(provider: RepositoryProvider, repo: string, pr: Pick<PullRequest, 'number' | 'isCrossRepository' | 'headRefName' | 'headRefOid' | 'baseRefName' | 'reviewDecision'>, host: BranchRules, own: OwnBranchRules, github = namesOf(repo).repository === 'github', only: readonly BranchRuleName[] = BRANCH_RULE_NAMES): Checked {
+  const none = noRules(), whole = inForce({ ...host, branchPattern: none.branchPattern, pathLimits: none.pathLimits }, own);
+  const rules: BranchRules = { ...whole, ...Object.fromEntries(BRANCH_RULE_NAMES.filter((name) => !only.includes(name)).map((name) => [name, none[name]])) };
   const out: Checked = { violations: [], unchecked: gaps(pr.baseRefName, host) };
   const add = (rule: Violation['rule'], at: string, text: string, by: Violation['by']) => out.violations.push({ rule, at, text, by });
   let read: string[] | undefined;
@@ -128,7 +131,7 @@ export function checkPull(provider: RepositoryProvider, repo: string, pr: Pick<P
     shas().forEach((sha, i) => { if (verified[i] !== 'true') add('signedCommits', short(sha), 'no verified signature', 'worker'); });
   }
   if (rules.commitPattern.length) patterns('commitPattern', rules.commitPattern, shas().map((sha) => ({ at: short(sha), text: provider.commit(repo, sha).message.replace(/\n$/, '') })), out);
-  if (rules.linearHistory && landsAll(rules)) out.violations.push(...merges(shas().map((sha) => ({ sha, message: '', signed: true, parents: provider.commitParents(repo, sha).length }))));
+  if (rules.linearHistory && landsAll(whole)) out.violations.push(...merges(shas().map((sha) => ({ sha, message: '', signed: true, parents: provider.commitParents(repo, sha).length }))));
   // GitHub lists a pull request's first 250 commits only, and Azure DevOps is read by its first page.
   const most = github ? 250 : 100;
   if ((read?.length ?? 0) >= most) out.unchecked.push(`signedCommits, commitPattern and linearHistory: the commits after the first ${most}`);
@@ -155,7 +158,10 @@ export function checkPull(provider: RepositoryProvider, repo: string, pr: Pick<P
     const open = provider.unresolvedThreads(repo, pr.number);
     if (open.length) add('resolvedThreads', listed(open.map((t) => t.path)), `${open.length} unresolved review thread(s)`, open.every((t) => t.bot) ? 'worker' : 'owner');
   }
-  patterns('branchPattern', rules.branchPattern, [{ at: pr.headRefName, text: pr.headRefName }], out);
+  // A host closes a pull request whose branch is renamed, so the owner decides.
+  const names: Checked = { violations: [], unchecked: out.unchecked };
+  patterns('branchPattern', rules.branchPattern, [{ at: pr.headRefName, text: pr.headRefName }], names);
+  out.violations.push(...names.violations.map((v): Violation => ({ ...v, by: 'owner' })));
   if (hasLimits(rules.pathLimits)) {
     const paths = provider.pullRequestFiles(repo, pr.number);
     // shortcut: a file the pull request removes is listed without a mark, so its extension counts too; read the marks once a removal is refused.
@@ -201,18 +207,31 @@ function changedFiles(git: (...args: string[]) => string, range: string[]): Map<
 // The commits of HEAD in project that origin's base lacks, as a push to branch sends them: base and pushed are the host's rules of those two
 // branches. What a review, a check or the merge decides is judged on the pull request; a base that moved on is merged in before the merge.
 // gitlab: the host is GitLab, whose approvals, threads, merge method and trains are settings of the project's merge requests, not of a push.
-export function checkBranch(project: string, base: { name: string; rules: BranchRules }, pushed: { name: string; rules: BranchRules }, own: OwnBranchRules, gitlab = false): Checked {
+// asked: what the commits and the push must meet, for who makes them.
+export function checkBranch(project: string, base: { name: string; rules: BranchRules }, pushed: { name: string; rules: BranchRules }, own: OwnBranchRules, gitlab = false): Checked & { asked: string[] } {
   const git = hookFreeGit(project);
   // own's linear history is of the branch merged into: a merge commit on the pushed one lands squashed.
   const onto = inForce(base.rules, own), here = inForce(pushed.rules, own), none = noRules();
   const hosts = inForce(gitlab ? { ...pushed.rules, approvals: none.approvals, resolvedThreads: none.resolvedThreads, linearHistory: none.linearHistory, queue: none.queue } : pushed.rules, { off: own.off, add: {} });
   const both = joined({ signedCommits: onto.signedCommits, commitPattern: onto.commitPattern }, { signedCommits: here.signedCommits, commitPattern: here.commitPattern });
-  const out: Checked = { violations: [], unchecked: [...gaps(base.name, base.rules), ...(pushed.name === base.name ? [] : gaps(pushed.name, pushed.rules))] };
+  const linear = hosts.linearHistory || (onto.linearHistory && (pushed.name === base.name || landsAll(onto))), limits = here.pathLimits;
+  const asked = [
+    ...(both.signedCommits ? ['signedCommits: each commit is signed, a merge commit too'] : []),
+    ...(linear ? ['linearHistory: no merge commit'] : []),
+    ...(both.commitPattern ?? []).map((p) => `commitPattern: each commit message ${wanted(p)}`),
+    ...here.branchPattern.map((p) => `branchPattern: the branch name ${wanted(p)}`),
+    ...limits.paths.map((glob) => `pathLimits: no file at ${glob}`),
+    ...limits.extensions.map((e) => `pathLimits: no file that ends in ${ending(e)}`),
+    ...(limits.maxPathLength === null ? [] : [`pathLimits: no path longer than ${limits.maxPathLength} characters`]),
+    ...(limits.maxFileSize === null ? [] : [`pathLimits: no file larger than ${limits.maxFileSize} bytes`]),
+    ...(here.noForcePush ? ['noForcePush: no forced push'] : []),
+  ];
+  const out = { asked, violations: [] as Violation[], unchecked: [...gaps(base.name, base.rules), ...(pushed.name === base.name ? [] : gaps(pushed.name, pushed.rules))] };
   const range = ['HEAD', `^refs/remotes/origin/${base.name}`];
   const batch = hookFreeGitBatch(project), commits = commitsOf(batch, git('rev-list', ...range).split('\n').filter(Boolean));
   if (both.signedCommits) out.violations.push(...commits.filter((c) => !c.signed).map((c): Violation => ({ rule: 'signedCommits', at: short(c.sha), text: 'no signature', by: 'worker' })));
   patterns('commitPattern', both.commitPattern ?? [], commits.map((c) => ({ at: short(c.sha), text: c.message })), out);
-  if (hosts.linearHistory || (pushed.name === base.name && onto.linearHistory) || (onto.linearHistory && landsAll(onto))) out.violations.push(...merges(commits));
+  if (linear) out.violations.push(...merges(commits));
   patterns('branchPattern', here.branchPattern, [{ at: pushed.name, text: pushed.name }], out);
   if (hasLimits(here.pathLimits)) {
     const blobs = changedFiles(git, range);
@@ -255,17 +274,19 @@ function run(argv: string[]): number {
   const file = project?.files[0];
   if (file === false) throw new Error('cedarloom.json of the default branch cannot be read as text');
   const own = loader(repo, file ?? undefined).branchRules;
-  let checked: Checked;
+  // What a refused merge named counts too.
+  const ownAt = (name: string) => (login === undefined ? own : withLearned(own, learnedBranchRules(provider, login, repo, name)));
+  let checked: Checked & { asked?: string[] };
   if (pr !== undefined) {
     const found = provider.pullRequest(repo, Number(pr));
-    checked = checkPull(provider, repo, found, rulesOf(found.baseRefName), own);
+    checked = checkPull(provider, repo, found, rulesOf(found.baseRefName), ownAt(found.baseRefName));
   } else {
     const base = into ?? project?.name;
     if (!base) throw new Error(`${repo} has no default branch: give --base <branch>`);
-    checked = checkBranch(process.cwd(), { name: base, rules: rulesOf(base) }, { name: branch!, rules: rulesOf(branch!) }, own, namesOf(repo).repository === 'gitlab');
+    checked = checkBranch(process.cwd(), { name: base, rules: rulesOf(base) }, { name: branch!, rules: rulesOf(branch!) }, ownAt(base), namesOf(repo).repository === 'gitlab');
   }
   if (json) console.log(printableJson({ repo, ...checked }, 2));
-  else for (const line of [...checked.violations.map(lineOf), ...checked.unchecked.map((u) => `not checked: ${u}`)]) console.log(escaped(line));
+  else for (const line of [...(checked.asked ?? []).map((a) => `in force: ${a}`), ...checked.violations.map(lineOf), ...checked.unchecked.map((u) => `not checked: ${u}`)]) console.log(escaped(line));
   return checked.violations.length ? 1 : checked.unchecked.length ? 3 : 0;
 }
 const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } };

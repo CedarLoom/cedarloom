@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { fakeHost, type HostData, hostAnswer, openPr, parses, ranCheck, setup } from './fixtures.mts';
@@ -108,12 +108,19 @@ test('cli: todo lists owner issues: each open needs-human or decision issue of a
   assert.equal(run('todo', '--check', 'owner-issue', 'o/a#2').stdout.trim(), 'done: no longer open');
 });
 
-test('cli: todo names the unmet rule and the unresolved review threads of a blocked needs-human pull request', () => {
+test('cli: todo names the branch rules a blocked needs-human pull request breaks, as the check script finds them', () => {
   const { home, cli } = setup(JSON.stringify({ watch: { repos: { 'o/r': { path: '/tmp/o-r' } } } }));
-  // The rules require thread resolution and no approving review; 5 review threads are unresolved.
-  fakeHost(home, hostAnswer, { open: { 'o/r': [openPr('o/r', 1, 'BLOCKED')] }, heads: { 1: 'o/r' }, threads: { 'o/r#1': [{}, {}, {}, {}, {}] }, rules: { approvals: 0, resolvedThreads: true, requiredChecks: [], signedCommits: false, unread: [] } });
+  fakeHost(home, hostAnswer, { open: { 'o/r': [openPr('o/r', 1, 'BLOCKED'), openPr('o/r', 2, 'BLOCKED')] }, heads: { 1: 'o/r', 2: 'o/r' } });
+  // The watcher's scripts, with another check script: it reads #1 and fails at #2.
+  const watcher = join(home, 'host', 'packages', 'watcher'), real = realpathSync(watcher);
+  rmSync(watcher);
+  mkdirSync(join(watcher, 'src'), { recursive: true });
+  for (const entry of readdirSync(real)) if (entry !== 'src') symlinkSync(join(real, entry), join(watcher, entry));
+  for (const entry of readdirSync(join(real, 'src'))) if (entry !== 'branch-check.mts') symlinkSync(join(real, 'src', entry), join(watcher, 'src', entry));
+  writeFileSync(join(watcher, 'src', 'branch-check.mts'), "if (process.argv[2] === '2') { console.error('gh: Bad Gateway (HTTP 502)'); process.exitCode = 2; } else { console.log(JSON.stringify({ violations: [{ rule: 'approvals', at: 'reviews', text: '0 of 1', by: 'owner' }], unchecked: ['classic branch protection of main: not readable'] })); process.exitCode = 1; }\n");
   const listed = cli.env({ PATH: '/usr/bin:/bin' })('todo', '--json');
-  assert.deepEqual(JSON.parse(listed.stdout).steps.filter((s: { kind: string }) => s.kind === 'needs-human').map((s: { reason: unknown }) => s.reason), ['labelled cl:needs-human: blocked: 5 unresolved review thread(s); the rules require thread resolution']);
+  const reasons = JSON.parse(listed.stdout).steps.filter((s: { kind: string }) => s.kind === 'needs-human').map((s: { reason: unknown }) => s.reason).sort();
+  assert.deepEqual(reasons, ['labelled cl:needs-human: blocked, its branch rules not read: gh: Bad Gateway (HTTP 502)', 'labelled cl:needs-human: blocked: approvals: reviews: 0 of 1; not checked: classic branch protection of main: not readable']);
 });
 
 test('cli: todo names a host the user config\'s agents name, with its CLI, that lacks the plugin at this version', () => {

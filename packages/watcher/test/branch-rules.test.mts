@@ -4,7 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { noRules } from '@cedarloom/contracts/tracker';
-import { keptBranchRules, refreshedBranchRules } from '../src/branch-rules.mts';
+import { keptBranchRules, learnBranchRules, learnedBranchRules, refreshedBranchRules } from '../src/branch-rules.mts';
+import { refusedRules } from '../src/merge/rule-check.mts';
 
 const H = 3_600_000;
 const at = Date.parse('2026-12-21T10:00:00Z');
@@ -111,4 +112,46 @@ test('branch rules refreshed: the host is read again within the day, and what ch
   assert.deepEqual(refreshedBranchRules(host, 'worker-bot', 'o/r', 'main', at + 2 * H, file).changed, []);
   assert.equal(keptBranchRules(host, 'worker-bot', 'o/r', 'main', at + 3 * H, file).signedCommits, true);
   assert.equal(asked.length, 3);
+});
+
+test('branch rules learned: a rule a refusal names is new once, and stays until a read with nothing unread', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'branch-rules-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const file = join(dir, 'branch-rules.json');
+  let unread = ['classic branch protection'];
+  const host = { cloneUrl: () => 'https://git.example.com/o/r.git', branchRules: () => ({ ...noRules(), unread }) };
+  const learn = (refused) => learnBranchRules(host, 'me', 'o/r', 'main', refused, file);
+  // Without an entry there is nothing to keep it in.
+  assert.deepEqual(learn({ signedCommits: true }), []);
+  keptBranchRules(host, 'me', 'o/r', 'main', at, file);
+  assert.deepEqual([learn({ signedCommits: true }), learn({ signedCommits: true }), learn({})], [['signedCommits'], [], []]);
+  assert.deepEqual([learn({ requiredChecks: ['test'] }), learn({ requiredChecks: ['lint'] })], [['requiredChecks'], ['requiredChecks']]);
+  const learned = () => learnedBranchRules(host, 'me', 'o/r', 'main', file);
+  // Another branch's read keeps the entry, though it is older than a day.
+  keptBranchRules(host, 'me', 'o/r', 'release', at + 30 * H, file);
+  assert.deepEqual(learned(), { signedCommits: true, requiredChecks: ['test', 'lint'] });
+  keptBranchRules(host, 'me', 'o/r', 'main', at + 31 * H, file);
+  assert.equal(learned().signedCommits, true);
+  unread = [];
+  keptBranchRules(host, 'me', 'o/r', 'main', at + 60 * H, file);
+  assert.deepEqual(learned(), {});
+});
+
+test('branch rules learned: each rule a host names in its refusal is read from the whole text, and any other reason names none', () => {
+  // GitHub names a ruleset's rules on the lines after the first.
+  assert.deepEqual(refusedRules('GraphQL: Repository rule violations found\n\nCommits must have verified signatures.\n\nRequired status check "build / test" is expected.\n\n(mergePullRequest)'), { signedCommits: true, requiredChecks: ['build / test'] });
+  assert.deepEqual(refusedRules('GraphQL: At least 2 approving reviews are required by reviewers with write access. (mergePullRequest)'), { approvals: 2 });
+  assert.deepEqual(refusedRules('gh: Repository rule violations found  Waiting on code owner review from acme/core. (HTTP 405)'), { codeOwners: true });
+  assert.deepEqual(refusedRules('GraphQL: A conversation must be resolved before this pull request can be merged. (mergePullRequest)'), { resolvedThreads: true });
+  for (const other of ['GraphQL: Base branch was modified. Review and try the merge again. (mergePullRequest)', 'GraphQL: 4 of 4 required status checks are expected. (mergePullRequest)', 'gh: Bad Gateway (HTTP 502)']) assert.deepEqual(refusedRules(other), {}, other);
+});
+
+test('branch rules kept: the next read gets the answers the last one kept', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'branch-rules-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const file = join(dir, 'branch-rules.json'), sent = [];
+  const host = { cloneUrl: () => 'https://git.example.com/o/r.git', branchRules: (_repo, _branch, etags) => { sent.push(etags.get('rules')?.etag); etags.set('rules', { etag: 'W/"1"', out: '[]' }); return noRules(); } };
+  keptBranchRules(host, 'me', 'o/r', 'main', at, file);
+  keptBranchRules(host, 'me', 'o/r', 'main', at + 25 * H, file);
+  assert.deepEqual(sent, [undefined, 'W/"1"']);
 });

@@ -8,6 +8,7 @@ import { labelTimes, ownerAnswer, texts } from '../ends.mts';
 import { NextPoll } from '../merge/land.mts';
 import { failedJobs, mayQueue, type QueueState } from '../merge/merge-queue.mts';
 import { reviewGate, verdictsOf } from '../merge/review-gate.mts';
+import { type RulePart, ruleCheck } from '../merge/rule-check.mts';
 import { closeLine } from '../records/closed.mts';
 import { type Decision, hasLabel, type Pr, type Text, type Trust } from '../records/pull-request.mts';
 import { prKeys, prTaken } from '../records/takes.mts';
@@ -21,12 +22,6 @@ import type { RepoPoll } from './repo.mts';
 
 // The pull request's unresolved review threads, each by its opening comment; one without a readable author counts as a person's.
 export const reviewThreads = (repo: string, n: number) => repositoryOf(repo).unresolvedThreads(repo, n);
-// Whether a commit of the pull request may have no verified signature. GitHub lists a pull request's first 250 commits only, so a
-// full listing counts too: its worker checks every commit locally and re-signs.
-function unverified(repo: string, n: number) {
-  const verified = repositoryOf(repo).commitVerifications(repo, n);
-  return verified.length >= 250 || verified.includes('false');
-}
 // What a pull request handed back at merge gets in place of a follow-up or review d.
 export function handedBack(d: On<'follow-up' | 'review'>, needsHuman: string): On<'needs-human'> {
   const why = `handed back at merge, it needs ${d.action === 'review' ? `a review follow-up: ${d.reason}` : `a follow-up for ${d.reasons.join('; ')}`}`;
@@ -53,7 +48,7 @@ type Decided = { d: Decision; runHeld: boolean; all: Text[]; waiting: Lost | nul
 // queueOf: its standing to its base's merge queue, read once.
 export function decidePull(p: PullPoll, h: PullHold, queueOf: () => QueueState): Decided {
   const { r, pr, at, flowRuns, noReviews, riskOf, approved, ours, reviewAfter } = p;
-  const { repo, poll, cfg, names, base, defaultHead, clone, writes, owners, repoBot, appUnread, paused, red, adoptedRed, redFixes, redHeads, rulesOf, signs } = r;
+  const { repo, poll, cfg, names, base, defaultHead, clone, writes, owners, repoBot, appUnread, paused, red, adoptedRed, redFixes, redHeads, rulesOf } = r;
   const { running, waits, release, newest, stage, capRaised, redo, openThreads, skipped } = h;
   let d: Decision;
   // A skip for the run that holds the pull request, which lasts only as long as the run: never kept for a later poll.
@@ -66,6 +61,9 @@ export function decidePull(p: PullPoll, h: PullHold, queueOf: () => QueueState):
   // What decide and changesAsked read of it, read once.
   let read: Parameters<typeof decide>[1] | undefined;
   let readAt = 0;
+  // What its base's rules hold that no check could judge is said where it merges; the host judges the merge too.
+  const unchecked = new Set<string>();
+  const rules = (part: RulePart, clean: boolean) => { const found = ruleCheck(p, part, clean); for (const u of found.unchecked) unchecked.add(u); return found; };
   const contextOf = () => read ??= ((): Parameters<typeof decide>[1] => {
     readAt = Date.now();
     const all = texts(repo, pr.number);
@@ -75,11 +73,10 @@ export function decidePull(p: PullPoll, h: PullHold, queueOf: () => QueueState):
     // The label events, oldest first: when cl:session was last removed, and when needs-human was last added and removed.
     const last = labelTimes(repo, pr.number);
     const needsOwner = { labelled: last('labeled', names.needsHuman), unlabelled: last('unlabeled', names.needsHuman) };
-    const unsigned = () => signs(pr.baseRefName) && unverified(repo, pr.number);
     // The review gate holds the watcher's own pull requests (reviewGate), read once its checks are green; one handed back at review
     // gets a full review whatever its verdicts say.
     const review = stage === 'review' ? () => ({ standing: { valid: false, failed: false, recheck: null }, fixRounds: cfg.flow.gates[riskOf()].fixRounds }) : ours && !noReviews ? gate : undefined;
-    return { threads: openThreads, fixBots: () => fixesBots(cfg.reviewBots.fix, riskOf), unsigned, texts: all, trust, headDate, sessionEnd: sessionEnd(all, poll.self ?? '', last('labeled', names.session), last('unlabeled', names.session), last('unlabeled', names.session, last('labeled', names.session))), running, waiting: waits, needsOwner, labels: names, resume: cfg.resumeOnReply, merge: cfg.merge, paused, defaultBranch: base, defaultHead, redFixes, adoptedRed, self: poll.self ?? '', appBot: repoBot, codeOwners: owners, capRaised, redo: started, needsHuman: levelAt(levelFor(cfg.answers, 'questions'), riskOf()), release, followUps: cfg.flow.followUps, redHeads: () => redHeads(pr.headRefName, pr.headRefOid), contains: (p) => red !== null && holdsRed(repo, red, p, poll) === true, restarts: restartsOf(repo, pr.number), noTries: noTriesOf(repo, pr.number), approved, requiredChecks: () => rulesOf(pr.baseRefName).requiredChecks, ...(review ? { review } : {}), ...(newest?.takenAt !== undefined && newest.released !== undefined ? { taken: { from: newest.takenAt, to: newest.released } } : {}) };
+    return { threads: openThreads, fixBots: () => fixesBots(cfg.reviewBots.fix, riskOf), rules, texts: all, trust, headDate, sessionEnd: sessionEnd(all, poll.self ?? '', last('labeled', names.session), last('unlabeled', names.session), last('unlabeled', names.session, last('labeled', names.session))), running, waiting: waits, needsOwner, labels: names, resume: cfg.resumeOnReply, merge: cfg.merge, paused, defaultBranch: base, defaultHead, redFixes, adoptedRed, self: poll.self ?? '', appBot: repoBot, codeOwners: owners, capRaised, redo: started, needsHuman: levelAt(levelFor(cfg.answers, 'questions'), riskOf()), release, followUps: cfg.flow.followUps, redHeads: () => redHeads(pr.headRefName, pr.headRefOid), contains: (p) => red !== null && holdsRed(repo, red, p, poll) === true, restarts: restartsOf(repo, pr.number), noTries: noTriesOf(repo, pr.number), approved, requiredChecks: () => rulesOf(pr.baseRefName).requiredChecks, ...(review ? { review } : {}), ...(newest?.takenAt !== undefined && newest.released !== undefined ? { taken: { from: newest.takenAt, to: newest.released } } : {}) };
   })();
   if (skipped) {
     d = { action: 'skip', reason: skipped };
@@ -115,6 +112,7 @@ export function decidePull(p: PullPoll, h: PullHold, queueOf: () => QueueState):
         if (d.action === 'follow-up') d.runs = runs;
       }
     }
+    if (d.action === 'merge' && unchecked.size) note(poll, `${repo} ${pr.baseRefName} unchecked rules`, `not checked before a merge: ${[...unchecked].join('; ')}`, 'warn');
     // Handed back at merge, it gets no follow-up: only the merge checks decide, and one it needs goes to the owner, which ends the stage.
     // A conflict alone waits for the merge in code, which needs no worker (actOn).
     if (stage === 'merge' && (d.action === 'review' || (d.action === 'follow-up' && !('conflict' in d)))) d = handedBack(d, names.needsHuman);

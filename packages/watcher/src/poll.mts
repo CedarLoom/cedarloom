@@ -69,7 +69,7 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
   const mergers = [poll.self ?? '', ...(repoBot ? [repoBot] : []), ...cfg.trustedAuthors, ...owners];
   const paused = isPaused(cfg, repo);
   const red = pollRed({ repo, poll, prs, base, defaultHead, cfg, configRead, clone, owners, paused }, pushOnly);
-  const r: RepoPoll = { repo, poll, names, prs, scoped, queued, alertsDue, issuesDue, configRead, base, defaultHead, codeowners, providers, cfg, clone, writes, owners, repoBot, appUnread, mergers, paused, ...red, ...branchReads(repo, poll), ...sessionReads(repo, path, names, poll), merged: false, updated: false, mergedNumbers: new Set() };
+  const r: RepoPoll = { repo, poll, names, prs, scoped, queued, alertsDue, issuesDue, configRead, base, defaultHead, codeowners, providers, cfg, clone, writes, owners, repoBot, appUnread, mergers, paused, ...red, ...branchReads(repo, poll, cfg), ...sessionReads(repo, path, names, poll), merged: false, updated: false, mergedNumbers: new Set() };
   endReleaseNotes(r);
   for (const pr of prs) {
     // After a rate limit the rest of this poll leaves GitHub alone: the next poll reads the repository again.

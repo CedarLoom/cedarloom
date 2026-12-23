@@ -1,5 +1,6 @@
 // The watcher's ready issues (docs/watcher/start-order.md#ready-issues), without I/O: which issues start a flow run, on which branch, and
 // the thread its steps read, with only the issue text whose author trusted(item) accepts.
+import { fileURLToPath } from 'node:url';
 import { UNKNOWN_EDITOR, type Editor, type Post } from '@cedarloom/contracts/tracker';
 import { DEVCONTAINER_SCRIPT as SCRIPT } from '@cedarloom/providers/sandbox/registry';
 import { byAgent } from '@cedarloom/shared/thread';
@@ -135,5 +136,7 @@ export function threadText(issue: Post, comments: Post[], trusted: (post: Post) 
   const quoted = entries.map((e) => [`${e.agent ? 'Agent text' : e.kind === 'body' ? 'Issue body' : 'Comment'}, ${e.author ?? '(deleted)'}, ${e.at}, ${e.url}`, '', ...e.text.split(/\r?\n/).map((l) => (l ? `> ${l}` : '>'))].join('\n'));
   return [...quoted, `Comments left out: ${left}`].join('\n\n');
 }
+// The check of a branch against its base's rules, which workers run before a push.
+export const BRANCH_CHECK = fileURLToPath(new URL('./branch-check.mts', import.meta.url));
 // The rules every worker the watcher starts follows: the Rules section of the worker brief template (instructions/worker.md), filled.
-export const workerRules = (template: string) => template.slice(template.indexOf('\n## Rules\n') + 1).replaceAll('{devcontainer.mts}', SCRIPT).trimEnd();
+export const workerRules = (template: string) => template.slice(template.indexOf('\n## Rules\n') + 1).replaceAll('{devcontainer.mts}', SCRIPT).replaceAll('{branch-check.mts}', BRANCH_CHECK).trimEnd();
