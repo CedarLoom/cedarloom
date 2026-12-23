@@ -225,6 +225,8 @@ test('gitea: every RepositoryProvider operation keeps the contract against docum
     ['stoppedJobs', ['acme/app', 50], []],
     ['jobLog', ['acme/app', 70], 'step failed: exit 1\n'],
     ['alerts', ['acme/app', 'code-scanning'], []],
+    ['alertTool', ['acme/app'], 'none'],
+    ['alertUpdates', ['acme/app'], {}],
     ['ownerRepositories', ['acme'], [{ nameWithOwner: 'acme/app', isArchived: false, isFork: false, viewerPermission: 'ADMIN' }]],
     ['defaultBranch', ['acme/app', ['cedarloom.json']], { name: 'main', head: { oid: SHA, state: 'SUCCESS', history: [{ oid: SHA, bot: false }, { oid: BASE_SHA, bot: true }] }, files: ['{"merge":true}'] }],
     ['defaultBranchHead', ['acme/app'], BASE_SHA],

@@ -55,7 +55,7 @@ export const validators: Record<string, Validator | undefined> = {
   "watch.owners": { form: '9f7536d14edb81b27f022a9165ab1802b7c56d929c04b986bd37634f125581fa', check: validate200 },
   "watch.repos": { form: '8720ba15623cb02a7753b520017e033256e4be1fa5c65343d64e7aeeece1a90d', check: validate206 },
   "flow.select": { form: '2907e04423faa0c3c1ba120fad22faf365575ec9cf1465283251007e32c90c4d', check: validate210 },
-  "flow.triggers": { form: 'd92a588296a624756a0e41b9efa71656c1f3ad2bd508cda124e3858bb071b702', check: validate215 },
+  "flow.triggers": { form: 'cdb747149b2077ae4afffdc6bda4a802f31a4b41a98ec037bd6f4a312c767d30', check: validate215 },
 };
 function joined(all, more) {
   if (all === null) return more;
@@ -5671,7 +5671,7 @@ return errors === 0;
 }
 
 
-const schema93 = {"type":"object","additionalProperties":false,"patternProperties":{"^//":{}},"properties":{"enabled":{"type":"boolean"},"trigger":{"enum":["issue.opened","issue.labeled","issue.unlabeled","issue.assigned","issue.commented","issue.closed","issue.reopened","issue.status-changed","issue.matched","pr.opened","pr.ready","pr.review-requested","pr.reviewed","pr.checks-failed","pr.checks-passed","pr.conflicted","pr.merged","pr.closed","release.published","workflow.completed","branch.pushed","branch.red","alert.opened","run.ended","merges","schedule"]},"at":{"type":"string","pattern":"^(?:every (?:[1-46]|8|12|24)h|(?:daily|weekdays|(?:2w )?(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)|1st|2nd|3rd|[4-9]th|1\\dth|20th|21st|22nd|23rd|2[4-8]th) (?:[01]\\d|2[0-3]):[0-5]\\d)$"},"count":{"$ref":"shared23"},"filter":{"type":"object","additionalProperties":false,"patternProperties":{"^//":{}},"properties":{"labels":{"$ref":"shared24"},"authors":{"$ref":"shared24"},"assignees":{"$ref":"shared24"},"statuses":{"$ref":"shared24"},"query":{"$ref":"shared24"},"branches":{"$ref":"shared24"},"reviewers":{"$ref":"shared24"},"states":{"$ref":"shared24"},"workflows":{"$ref":"shared24"},"conclusions":{"$ref":"shared24"},"templates":{"$ref":"shared24"},"outcomes":{"$ref":"shared24"}}},"flow":{"$ref":"shared21"},"step":{"$ref":"shared22"},"activeHours":{"$ref":"shared19"},"timezone":{},"maxRunsPerWindow":{"type":"object","additionalProperties":false,"patternProperties":{"^//":{}},"properties":{"runs":{"$ref":"shared23"},"minutes":{"type":"integer","minimum":1,"maximum":10080}},"required":["runs","minutes"]},"models":{},"precheck":{"type":"array","minItems":1,"maxItems":50,"prefixItems":[{"type":"string","pattern":"^[A-Za-z0-9_][A-Za-z0-9._+-]{0,99}$"}],"items":{"type":"string","pattern":"^[^\\0]{0,1000}$"}}}};
+const schema93 = {"type":"object","additionalProperties":false,"patternProperties":{"^//":{}},"properties":{"enabled":{"type":"boolean"},"trigger":{"enum":["issue.opened","issue.labeled","issue.unlabeled","issue.assigned","issue.commented","issue.closed","issue.reopened","issue.status-changed","issue.matched","pr.opened","pr.ready","pr.review-requested","pr.reviewed","pr.checks-failed","pr.checks-passed","pr.conflicted","pr.merged","pr.closed","release.published","workflow.completed","branch.pushed","branch.red","alert.opened","run.ended","merges","schedule"]},"at":{"type":"string","pattern":"^(?:every (?:[1-46]|8|12|24)h|(?:daily|weekdays|(?:2w )?(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)|1st|2nd|3rd|[4-9]th|1\\dth|20th|21st|22nd|23rd|2[4-8]th) (?:[01]\\d|2[0-3]):[0-5]\\d)$"},"count":{"$ref":"shared23"},"filter":{"type":"object","additionalProperties":false,"patternProperties":{"^//":{}},"properties":{"labels":{"$ref":"shared24"},"authors":{"$ref":"shared24"},"assignees":{"$ref":"shared24"},"statuses":{"$ref":"shared24"},"query":{"$ref":"shared24"},"branches":{"$ref":"shared24"},"reviewers":{"$ref":"shared24"},"states":{"$ref":"shared24"},"workflows":{"$ref":"shared24"},"conclusions":{"$ref":"shared24"},"templates":{"$ref":"shared24"},"outcomes":{"$ref":"shared24"}}},"flow":{"$ref":"shared21"},"step":{"$ref":"shared22"},"activeHours":{"$ref":"shared19"},"timezone":{},"maxRunsPerWindow":{"type":"object","additionalProperties":false,"patternProperties":{"^//":{}},"properties":{"runs":{"$ref":"shared23"},"minutes":{"type":"integer","minimum":1,"maximum":10080}},"required":["runs","minutes"]},"models":{},"precheck":{"type":"array","minItems":1,"maxItems":50,"prefixItems":[{"type":"string","pattern":"^[A-Za-z0-9_][A-Za-z0-9._+-]{0,99}$"}],"items":{"type":"string","pattern":"^[^\\0]{0,1000}$"}},"waitHours":{"type":"integer","minimum":0,"maximum":168}}};
 const pattern71 = new RegExp("^(?:every (?:[1-46]|8|12|24)h|(?:daily|weekdays|(?:2w )?(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)|1st|2nd|3rd|[4-9]th|1\\dth|20th|21st|22nd|23rd|2[4-8]th) (?:[01]\\d|2[0-3]):[0-5]\\d)$", "u");
 const pattern75 = new RegExp("^[A-Za-z0-9_][A-Za-z0-9._+-]{0,99}$", "u");
 const pattern76 = new RegExp("^[^\\0]{0,1000}$", "u");
@@ -6173,14 +6173,49 @@ vErrors.push(err20);
 errors++;
 }
 }
-}
-else {
-const err21 = {instancePath,params:{}};
+if(data.waitHours !== undefined && func0.call(data, "waitHours")){
+let data26 = data.waitHours;
+if(!(((typeof data26 == "number") && (!(data26 % 1) && !isNaN(data26))) && (isFinite(data26)))){
+const err21 = {instancePath:instancePath+"/waitHours",params:{}};
 if(vErrors === null){
 vErrors = [err21];
 }
 else {
 vErrors.push(err21);
+}
+errors++;
+}
+if((typeof data26 == "number") && (isFinite(data26))){
+if(data26 > 168 || isNaN(data26)){
+const err22 = {instancePath:instancePath+"/waitHours",params:{}};
+if(vErrors === null){
+vErrors = [err22];
+}
+else {
+vErrors.push(err22);
+}
+errors++;
+}
+if(data26 < 0 || isNaN(data26)){
+const err23 = {instancePath:instancePath+"/waitHours",params:{}};
+if(vErrors === null){
+vErrors = [err23];
+}
+else {
+vErrors.push(err23);
+}
+errors++;
+}
+}
+}
+}
+else {
+const err24 = {instancePath,params:{}};
+if(vErrors === null){
+vErrors = [err24];
+}
+else {
+vErrors.push(err24);
 }
 errors++;
 }

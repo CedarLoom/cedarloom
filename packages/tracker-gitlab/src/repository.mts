@@ -576,7 +576,10 @@ export const gitlab = (run: Run): RepositoryProvider => {
     rerunFailed: (repo, id) => { glab(`${at(repo)}/pipelines/${encodeURIComponent(String(id))}/retry`, ['-X', 'POST']); },
     // Below Ultimate GitLab answers 403 or 404. A finding without an id has no page.
     // shortcut: vulnerability_findings REST is deprecated in favor of GraphQL project.vulnerabilities; move with the polled reads before GitLab leaves experimental.
-    alerts: (repo, kind) => unless([403, 404], [], () => all<Finding>(`${at(repo)}/vulnerability_findings`)).filter((f) => f.id !== null && (f.state === undefined || ['detected', 'confirmed'].includes(f.state)) && REPORTS[kind].includes(f.report_type)).map((f) => ({ number: f.id!, severity: (SEVERITIES as readonly string[]).includes(f.severity) ? f.severity : null, ecosystem: null, package: f.location?.dependency?.package?.name ?? null, manifest: kind === 'dependabot' ? f.location?.file ?? null : null, patched: null })),
+    alerts: (repo, kind) => unless([403, 404], [], () => all<Finding>(`${at(repo)}/vulnerability_findings`)).filter((f) => f.id !== null && (f.state === undefined || ['detected', 'confirmed'].includes(f.state)) && REPORTS[kind].includes(f.report_type)).map((f) => ({ number: f.id!, severity: (SEVERITIES as readonly string[]).includes(f.severity) ? f.severity : null, ecosystem: null, package: f.location?.dependency?.package?.name ?? null, manifest: kind === 'dependabot' ? f.location?.file ?? null : null, patched: null, createdAt: null })),
+    // GitLab names no patched version, so nothing asks which fix it brings itself.
+    alertTool: () => 'none',
+    alertUpdates: () => ({}),
 
     // The projects the authenticated user is a member of, directly below owner.
     ownerRepositories: (owner) => all<Project>('projects?membership=true').filter((p) => p.namespace.full_path.toLowerCase() === owner.toLowerCase()).map((p) => ({ nameWithOwner: p.path_with_namespace, isArchived: p.archived, isFork: Boolean(p.forked_from_project), viewerPermission: permissionOf(level(p)) })),

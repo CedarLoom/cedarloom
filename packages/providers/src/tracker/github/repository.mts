@@ -306,6 +306,9 @@ const RULESET = '{target: (.target // "branch"), active: (.enforcement == "activ
 const RUN = '{id, name, path, workflowId: .workflow_id, event, status, conclusion, attempt: .run_attempt, headSha: .head_sha, headRepository: (.head_repository.full_name // null), createdAt: .created_at, updatedAt: .updated_at, url: .html_url}';
 // Each alert kind's REST path and query for its open alerts; hide_secret keeps the secret itself out of GitHub's answer.
 const ALERTS: Record<AlertKind, string> = { dependabot: 'dependabot/alerts?state=open', 'code-scanning': 'code-scanning/alerts?state=open', 'secret-scanning': 'secret-scanning/alerts?state=open&hide_secret=true' };
+// What Dependabot did for each open alert.
+const UPDATES_QUERY = 'query($owner: String!, $name: String!, $endCursor: String) { repository(owner: $owner, name: $name) { vulnerabilityAlerts(first: 100, after: $endCursor, states: OPEN) { pageInfo { hasNextPage endCursor } nodes { number dependabotUpdate { error { errorType } pullRequest { number state closedAt } } } } } }';
+type UpdateNode = { number: number; dependabotUpdate: { error: { errorType: string } | null; pullRequest: { number: number; state: string; closedAt: string | null } | null } | null };
 // A REST review or review comment as a Post, its time from at.
 const POST = (at: string) => `{author: .user.login, association: .author_association, body: (.body // ""), at: ${at}, url: .html_url}`;
 // The path of a pull request's reviews or review comments, and of its comments or events, which GitHub keeps on the issue of its number.
@@ -544,7 +547,21 @@ export const github = (run: Run): RepositoryProvider => {
     },
     jobLog: (repo, id) => gh('api', '--allow-escape-sequences', `repos/${repo}/actions/jobs/${id}/logs`),
     rerunFailed: (repo, id) => { gh('run', 'rerun', String(id), '--failed', '-R', repo); },
-    alerts: (repo, kind) => conditional(run, `repos/${repo}/${ALERTS[kind]}`, `.[] | {number, severity: ${kind === 'dependabot' ? '.security_advisory.severity' : '.rule.security_severity_level'}, ecosystem: .dependency.package.ecosystem, package: .dependency.package.name, manifest: .dependency.manifest_path, patched: .security_vulnerability.first_patched_version.identifier}`),
+    alerts: (repo, kind) => conditional(run, `repos/${repo}/${ALERTS[kind]}`, `.[] | {number, severity: ${kind === 'dependabot' ? '.security_advisory.severity' : '.rule.security_severity_level'}, ecosystem: .dependency.package.ecosystem, package: .dependency.package.name, manifest: .dependency.manifest_path, patched: .security_vulnerability.first_patched_version.identifier, createdAt: .created_at}`),
+    // Only an admin may read the setting. GitHub answers 404 where it is off, and to one who may not know the repository's settings too.
+    alertTool: (repo) => {
+      try {
+        const { enabled, paused } = JSON.parse(gh('api', `repos/${repo}/automated-security-fixes`)) as { enabled: boolean; paused?: boolean };
+        return enabled && !paused ? 'on' : 'off';
+      } catch (e) {
+        if (/HTTP 404/.test(status(e)) && provider.viewerPermission(repo) === 'ADMIN') return 'off';
+        throw e;
+      }
+    },
+    alertUpdates: (repo) => Object.fromEntries(parsed<UpdateNode>(graphql(UPDATES_QUERY, ownerName(repo), { paginate: true, jq: '.data.repository.vulnerabilityAlerts.nodes[]' })).map(({ number, dependabotUpdate: u }) => [number, {
+      error: u?.error?.errorType ?? null,
+      pr: u?.pullRequest ? { number: u.pullRequest.number, state: u.pullRequest.state.toLowerCase() as 'open' | 'merged' | 'closed', closedAt: u.pullRequest.closedAt } : null,
+    }])),
 
     ownerRepositories: (owner) => parsed<OwnedRepository>(graphql(DISCOVER, { owner }, { paginate: true, jq: '.data.repositoryOwner.repositories.nodes[]' })),
     defaultBranch: (repo, paths) => {

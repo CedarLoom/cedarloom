@@ -17,7 +17,7 @@ Each cell says how the provider supports the row:
 
 | Cells | GitHub | GitLab | Gitea | Forgejo | Azure DevOps |
 | --- | --- | --- | --- | --- | --- |
-| native | 109 | 98 | 90 | 87 | 87 |
+| native | 111 | 100 | 92 | 89 | 89 |
 | emulated | 2 | 6 | 1 | 2 | 5 |
 | host lacks | 0 | 2 | 14 | 19 | 15 |
 | not built | 0 | 5 | 6 | 3 | 4 |
@@ -30,6 +30,8 @@ Each cell says how the provider supports the row:
 | `activeWorkflows` | native | emulated | native | emulated | native |
 | `addPullRequestLabel` | native | native | native | native | native |
 | `admins` | native | native | native | native | native |
+| `alertTool` | native | native | native | native | native |
+| `alertUpdates` | native | native | native | native | native |
 | `alerts` | native | native | host lacks | host lacks | native |
 | `blobText` | native | native | native | native | native |
 | `branchHead` | native | native | native | native | native |
