@@ -21,6 +21,7 @@ import { issueHome, recordJson } from './facts.mts';
 // The journal's id of the question, and the kind of the artifact that holds the model's answer or why there is none.
 export const TRIAGE_QUESTION = 'triage';
 const TRIAGE = 'triage';
+const UNTRUSTED = 'its text is not by a trusted author alone';
 // The answers to the question on a thin ticket and to the one on a large ticket worth little, by letter; the first is recommended.
 const REFINE = 'Refine it first', SMALLER = 'Make it smaller', AS_IS = 'Build it as it is', DROP = 'Drop it';
 const THIN = [REFINE, AS_IS], LOW = [SMALLER, AS_IS, DROP];
@@ -38,6 +39,7 @@ export function triageNote(state: RunState): string | null {
   const found = foundOf(state);
   if (found === null) return null;
   const { risk } = labelsOf(issueHome(state));
+  if ('problem' in found && found.problem === UNTRUSTED) return `Its triage did not read it: ${UNTRUSTED}. No worker builds from such a text, whatever label the ticket has. Check the text, then file it yourself as a new ticket.`;
   if ('problem' in found) return `Its triage gave no risk class: ${found.problem}. Set one of the labels \`${risk}:routine\`, \`${risk}:elevated\` and \`${risk}:critical\` on it: with one, the build starts without a triage.`;
   if (state.questions[TRIAGE_QUESTION]?.answer === DROP) return 'You chose to drop it, so nothing builds it. CedarLoom closes no ticket: close it yourself.';
   if (state.tracker === null || (found.enough && !found.low)) return null;
@@ -110,7 +112,7 @@ export async function runTriage(runId: string, state: RunState, step: string): P
       if (labelRisk(trackerOf(home).read(home, n, false).labels.map((l) => l.name), [names.risk]) !== null) return { outcome: 'ok' };
       const { item, text, trusted } = ticketOf(repo, home, n, cfg);
       // In the repository's own tracker the text is its author's, whom the start judged; an outside tracker's may have changed since.
-      const one = state.tracker !== null && !trusted ? { problem: 'its text is not by a trusted author alone' } : (await askTriage(repo, home, [{ id: n, text }])).get(n)!;
+      const one = state.tracker !== null && !trusted ? { problem: UNTRUSTED } : (await askTriage(repo, home, [{ id: n, text }])).get(n)!;
       found = 'problem' in one ? one : { ...one, low: one.priority === 3 && priority(item.labels) === null && size(item.body) === 'L' };
       recordJson(runId, 'triage.json', TRIAGE, step, found);
     }

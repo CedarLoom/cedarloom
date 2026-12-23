@@ -96,7 +96,7 @@ export type Config = { files: { user?: string }; agents: Agent[]; grades: Grades
 // A paused repository stays watched, but nothing new starts or merges there.
 export const isPaused = (cfg: Config, repo: string) => cfg.watch.paused.some((r) => sameRepo(r, repo));
 export const HOUR = 60 * 60_000;
-// The worker brief a build worker's brief fills (ready.mts workerBrief).
+// The template whose Rules section ends each step's brief (ready.mts workerRules).
 export const WORKER = join(PLUGIN, 'instructions/worker.md');
 export const MISHAP = fileURLToPath(new URL('../../monitor/src/mishap.mts', import.meta.url));
 export const KAIZEN = fileURLToPath(new URL('../../monitor/src/kaizen.mts', import.meta.url));

@@ -157,6 +157,8 @@ test('triage step: a ticket of an outside tracker that someone untrusted changed
     const runId = startFlowRun(start(FLOW, { risk: null, branch: 'feat/1-x', tracker: 'o/tracker', key: false, taskKeys: ['o/tracker#1'], labels: ['cl:ready-for-agent'] }));
     await advanceFlowRun(runId, hooks);
     assert.deepEqual([stateOf(runId).outcome, ticket().labels, prompts().length], ['escalated', ['cl:needs-human'], 0]);
+    // A risk label would not start it: the start refuses the text too.
+    assert.doesNotMatch(lastComment(), /cl:risk:/);
   } finally { writeFileSync(user, kept); }
 });
 
