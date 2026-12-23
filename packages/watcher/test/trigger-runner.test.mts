@@ -3,7 +3,6 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { gone } from '../../shared/test/leftovers.mts';
 
 // One state and config folder per test file: the watcher reads them once, on import.
 const root = mkdtempSync(join(tmpdir(), 'trigger-runner-'));
@@ -502,7 +501,10 @@ test('precheck runs: its exit status in the clone, and no process it started out
   // A background process it left is killed with its group.
   runPrecheck(['sh', '-c', 'sleep 60 & echo $! > pid; exit 2'], dir);
   const pid = Number(readFileSync(join(dir, 'pid'), 'utf8'));
-  assert.ok(await gone(pid), `the background process ${pid} still runs`);
+  // A killed process stays visible until the system has collected it.
+  let alive = true;
+  for (let i = 0; i < 100 && alive; i++) { try { process.kill(pid, 0); await new Promise((r) => setTimeout(r, 50)); } catch { alive = false; } }
+  assert.equal(alive, false, `the background process ${pid} still runs`);
 });
 
 // An issue event of the outside tracker home, whose number is n there.
