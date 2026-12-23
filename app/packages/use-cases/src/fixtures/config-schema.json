@@ -1113,7 +1113,7 @@
                   }
                 }
               },
-              "description": "Overrides for the flow triggers of the defaults (implement, which starts the issues labelled ready and is on by default, shape, and the maintain and backlog runs with their -merges twins) and of the user or local config. Here only narrowing or switching off (enabled: false); implement and shape take only enabled and activeHours, the maintain and backlog triggers also timezone, maxRunsPerWindow, models and their at or count."
+              "description": "Overrides for the flow triggers of the defaults (implement, which starts the issues labelled ready, and refine, which starts those with the refine label alone, both on by default, shape, and the maintain and backlog runs with their -merges twins) and of the user or local config. Here only narrowing or switching off (enabled: false); implement, refine and shape take only enabled and activeHours, the maintain and backlog triggers also timezone, maxRunsPerWindow, models and their at or count."
             },
             "points": {
               "type": "object",
@@ -6103,7 +6103,7 @@
                       "description": "Definition of one declarative flow trigger."
                     }
                   },
-                  "description": "Named declarative flow triggers, the default trigger implement on and the others off, merged across the user, owner, local and project layers: the most specific of user, owner and local sets the switch, and the project config only narrows and switches off."
+                  "description": "Named declarative flow triggers, the default triggers implement and refine on and the others off, merged across the user, owner, local and project layers: the most specific of user, owner and local sets the switch, and the project config only narrows and switches off."
                 },
                 "batch": {
                   "type": "object",
@@ -9057,7 +9057,7 @@
                       "description": "Definition of one declarative flow trigger."
                     }
                   },
-                  "description": "Named declarative flow triggers, the default trigger implement on and the others off, merged across the user, owner, local and project layers: the most specific of user, owner and local sets the switch, and the project config only narrows and switches off."
+                  "description": "Named declarative flow triggers, the default triggers implement and refine on and the others off, merged across the user, owner, local and project layers: the most specific of user, owner and local sets the switch, and the project config only narrows and switches off."
                 },
                 "batch": {
                   "type": "object",
@@ -12084,7 +12084,7 @@
               "description": "Definition of one declarative flow trigger."
             }
           },
-          "description": "Named declarative flow triggers, the default trigger implement on and the others off, merged across the user, owner, local and project layers: the most specific of user, owner and local sets the switch, and the project config only narrows and switches off."
+          "description": "Named declarative flow triggers, the default triggers implement and refine on and the others off, merged across the user, owner, local and project layers: the most specific of user, owner and local sets the switch, and the project config only narrows and switches off."
         },
         "batch": {
           "type": "object",

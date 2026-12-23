@@ -52,6 +52,9 @@ test('triage step: a ticket without a risk label gets one from a single call, al
 test('triage step: a ticket too thin to build waits for its owner, and A refines it, writes it back and builds from the new text', async () => {
   setTicket(['cl:session'], { triage: [thin] });
   const runId = ready();
+  // The class comes first: where its label fails, no question is asked yet.
+  change({ refuse: '-X POST repos/o/r/issues/1/labels' });
+  await advanceFlowRun(runId, hooks);
   // The comment fails once: the question is in the journal, so no second call asks the model, and it is posted once.
   change({ refuse: 'issue comment 1' });
   await advanceFlowRun(runId, hooks);
@@ -113,6 +116,18 @@ test('triage step: a thin ticket of an outside tracker goes to its owner there w
   } finally { writeFileSync(user, kept); }
 });
 
+test('triage step: a ticket of an outside tracker that someone untrusted changed reaches no model and goes to its owner', async () => {
+  setTicket(['cl:session'], { triage: [enough] });
+  change({ editor: 'stranger' });
+  const user = join(root, 'config', 'cedarloom', 'cedarloom.json'), kept = readFileSync(user, 'utf8');
+  writeFileSync(user, JSON.stringify({ ...JSON.parse(kept), trustedAuthors: ['me'], providers: { issueMap: { 'o/tracker': { issues: 'github', repo: 'o/r' } } } }));
+  try {
+    const runId = startFlowRun(start(FLOW, { risk: null, branch: 'feat/1-x', tracker: 'o/tracker', key: false, taskKeys: ['o/tracker#1'], labels: ['cl:ready-for-agent'] }));
+    await advanceFlowRun(runId, hooks);
+    assert.deepEqual([stateOf(runId).outcome, ticket().labels, prompts().length], ['escalated', ['cl:needs-human'], 0]);
+  } finally { writeFileSync(user, kept); }
+});
+
 test('triage step: without a usable answer after one retry the ticket goes to its owner without a class', async () => {
   setTicket(['cl:session'], { triage: ['It is routine.', { ...enough, labels: ['cl:risk:routine'] }] });
   const runId = ready();
@@ -139,7 +154,7 @@ test('refine step: a ticket its owner changed meanwhile is not overwritten and w
   assert.deepEqual(steps(runId), ['triage skipped', 'refine running']);
   work(runId, { body: 'The draft.' }, 'Drafted.', () => change({ body: 'The owner wrote this.' }));
   await advanceFlowRun(runId, hooks);
-  assert.deepEqual([stateOf(runId).outcome, ticket().body, ticket().labels], ['escalated', 'The owner wrote this.', ['cl:refine', 'cl:risk:routine', 'cl:needs-human']]);
+  assert.deepEqual([stateOf(runId).outcome, ticket().body, ticket().labels], ['escalated', 'The owner wrote this.', ['cl:risk:routine', 'cl:needs-human']]);
 });
 
 test('run of a ready ticket: once its triage gave it a class, it goes back to its start where flow.select picks another flow for that class', async () => {
@@ -150,6 +165,17 @@ test('run of a ready ticket: once its triage gave it a class, it goes back to it
     const runId = ready();
     await advanceFlowRun(runId, hooks);
     assert.deepEqual([stateOf(runId).outcome, stateOf(runId).returned, ticket().labels.toSorted()], ['done', 'builtin/implement-review builds this routine ticket', ['cl:ready-for-agent', 'cl:risk:routine']]);
+  } finally { writeFileSync(user, kept); }
+});
+
+test('run of a ready ticket: a class its owner sets before the triage sends it back where flow.select picks another flow for that class', async () => {
+  setTicket(['cl:session', 'cl:risk:critical']);
+  const user = join(root, 'config', 'cedarloom', 'cedarloom.json'), kept = readFileSync(user, 'utf8');
+  writeFileSync(user, JSON.stringify({ ...JSON.parse(kept), flow: { select: [{ when: { risk: ['critical'] }, template: 'builtin/implement-review' }] } }));
+  try {
+    const runId = ready();
+    await advanceFlowRun(runId, hooks);
+    assert.deepEqual([stateOf(runId).returned, prompts().length], ['builtin/implement-review builds this critical ticket', 0]);
   } finally { writeFileSync(user, kept); }
 });
 

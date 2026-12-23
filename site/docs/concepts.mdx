@@ -48,7 +48,7 @@ The watcher runs a ready issue on the flow a [`flow.select`](../../docs/watcher/
 
 - **What the labels decide**: with a risk label the build starts at once. Without one, a short model call sets it first, and asks you where the text is too thin: refine it first, or build it as it is. With `cl:refine` the issue is refined, then built ([Triage and refine](../../docs/watcher/start-order.md#triage-and-refine)).
 - **When to use it**: in a repository whose own rules and checks say how to build and test. One worker builds from the issue's text by those rules, runs the changed-files check and opens the pull request.
-- **What it skips**: the spec, the review, the security review, the fix round and the recheck. Where [`merge`](/settings#merge) is on, the watcher has an elevated or critical pull request reviewed once its checks are green; with `merge` off, nothing reviews it before you merge.
+- **What it skips**: the spec, the review, the security review, the fix round and the recheck. No agent reviews its pull request, with [`merge`](/settings#merge) on or off.
 - **With reviews**: `cedarloom config set flow.default builtin/implement-review` runs the Implement with review flow, with the two flows above by risk class, for every issue. For some issues, add a `flow.select` rule.
 
 ### Helper agents

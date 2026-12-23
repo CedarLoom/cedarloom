@@ -44,7 +44,11 @@ export function writeTicket(state: RunState, step: string): { outcome: Transitio
     const risk = draft.risk ?? labelRisk(has, [names.risk]);
     if (risk === null) return { outcome: 'fail', output: 'the draft names no risk class, and the ticket has no risk label' };
     if (!same(item, text)) {
-      if (!same(item, read)) return { outcome: 'rejected', output: CHANGED };
+      if (!same(item, read)) {
+        // Else the owner's text is refined again once they lift their label.
+        dropLabel(home, n, 'issue', names.refine);
+        return { outcome: 'rejected', output: CHANGED };
+      }
       trackerOf(home).edit(home, n, text);
     }
     raiseRisk(home, n, has, risk);
@@ -61,5 +65,5 @@ export function writeTicket(state: RunState, step: string): { outcome: Transitio
   }
 }
 // What the owner reads where the run ended as its ticket changed under its refine step, null for any other end.
-export const rewrittenNote = (state: RunState): string | null => (state.steps.at(-1)?.transition === 'rejected' && state.steps.at(-1)?.step === writeStep(state) ? `${CHANGED[0]!.toUpperCase()}${CHANGED.slice(1)}.` : null);
+export const rewrittenNote = (state: RunState): string | null => (state.steps.at(-1)?.transition === 'rejected' && state.steps.at(-1)?.step === writeStep(state) ? `${CHANGED[0]!.toUpperCase()}${CHANGED.slice(1)}. Add \`${labelsOf(issueHome(state)).refine}\` to have your text refined.` : null);
 const writeStep = (state: RunState) => { try { return runPlan(state).steps.find((s) => s.kind === 'script' && s.script === 'write-ticket')?.id; } catch { return undefined; } };

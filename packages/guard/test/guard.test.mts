@@ -50,6 +50,7 @@ test('guard: an owner label any repository section of the user config renames is
   const scoped = { labels: { risk: 'risk:' } };
   assert.match(run(scoped, 'glab issue update 5 --label risk::routine') ?? '', /refused a change that sets an owner's label/);
   assert.equal(run(scoped, 'glab issue update 5 --label risk::critical'), null);
+  assert.match(run({ labels: { risk: 'cl::risk' } }, 'glab issue update 5 --label cl::risk:routine') ?? '', /refused a change that sets an owner's label/);
   assert.match(run({ ...renamed, typo: 1 }, 'gh issue edit 5 -R acme/b --add-label bug') ?? '', /refused a label change while the CedarLoom config could not be read/);
 });
 

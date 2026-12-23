@@ -37,7 +37,7 @@ export function triageNote(state: RunState): string | null {
   const found = foundOf(state);
   if (found === null) return null;
   const { risk } = labelsOf(issueHome(state));
-  if ('problem' in found) return `Its triage gave no risk class. Set one of the labels \`${risk}:routine\`, \`${risk}:elevated\` and \`${risk}:critical\` on it: with one, the build starts without a triage.`;
+  if ('problem' in found) return `Its triage gave no risk class: ${found.problem}. Set one of the labels \`${risk}:routine\`, \`${risk}:elevated\` and \`${risk}:critical\` on it: with one, the build starts without a triage.`;
   return found.enough || state.tracker === null ? null : `${openPoints(found)}\n\nAdd what is missing to its text first: the next start builds it as it is.`;
 }
 const openPoints = ({ missing }: Triage) => `A worker would have to guess these points of the ticket:\n\n${fenced(missing.map((m) => `- ${m}`).join('\n'))}`;
@@ -48,12 +48,14 @@ function setRisk(home: string, n: number, risk: Risk) {
   if (labelRisk(trackerOf(home).read(home, n, false).labels.map((l) => l.name), [prefix]) === null) addLabel(home, n, 'issue', `${prefix}:${risk}`);
 }
 
-// The ticket as the build's worker reads it: its title, its text and the comments of trusted authors.
-function ticketText(state: RunState, n: number, { trustedAuthors }: Config): string {
+// The ticket as the build's worker reads it: its title, its text and the comments of trusted authors. Null where someone else changed an
+// outside tracker's ticket since its start; in the repository's own tracker the text is its author's, whom the start judged.
+function ticketText(state: RunState, n: number, { trustedAuthors }: Config): string | null {
   const home = issueHome(state), repo = state.repo ?? '', inside = state.tracker === null;
   const byPolicy = trusts({ trustedAuthors }, inside ? writers((login) => repositoryOf(repo).permission(repo, login)) : () => false);
   const trusted = inside ? byPolicy : outsideTrust(byPolicy);
   const item = trackerOf(home).read(home, n, !inside);
+  if (!inside && !trusted(item)) return null;
   return `${item.title}\n\n${threadText(item, trackerOf(home).comments(home, n, false), (post) => post === item || trusted(post))}`;
 }
 
@@ -124,27 +126,22 @@ export async function runTriage(runId: string, state: RunState, step: string): P
     if (!found) {
       // A class someone set since the run started needs no model.
       if (labelRisk(trackerOf(home).read(home, n, false).labels.map((l) => l.name), [names.risk]) !== null) return { outcome: 'ok' };
-      found = await ask(state, ticketText(state, n, cfg));
+      const text = ticketText(state, n, cfg);
+      found = text === null ? { problem: 'its text is not by a trusted author alone' } : await ask(state, text);
       recordJson(runId, 'triage.json', TRIAGE, step, found);
     }
     if ('problem' in found) return { outcome: 'fail', output: found.problem };
-    if (found.enough) {
-      setRisk(home, n, found.risk);
-      return { outcome: 'ok' };
-    }
-    if (state.tracker !== null) {
-      setRisk(home, n, found.risk);
-      return { outcome: 'fail', output: 'the ticket is too thin to build from' };
-    }
+    // Before the question is in the journal, after which this step only waits for its answer.
+    setRisk(home, n, found.risk);
+    if (found.enough) return { outcome: 'ok' };
+    if (state.tracker !== null) return { outcome: 'fail', output: 'the ticket is too thin to build from' };
     const level = levelAt(askOf(repo, 'questions'), found.risk);
     if (level === 'always') {
       const prompt = promptOf(found);
       appendEvent(runId, { event: 'question.asked', questionId: TRIAGE_QUESTION, prompt, options: [REFINE, AS_IS], step });
-      setRisk(home, n, found.risk);
       post(state, n, prompt);
       return STEP_PENDING;
     }
-    setRisk(home, n, found.risk);
     addLabel(home, n, 'issue', names.refine);
     const points = openPoints(found);
     defaulted({ repo, n, kind: 'thin ticket', ask: level, risk: found.risk, reason: 'its text leaves open what a worker needs to build it' }, () => trackerOf(repo).comment(repo, n, agentPost(`CedarLoom refines this ticket before it builds it: by \`needsHuman\` ${level} it takes that default in place of asking you. ${points}`)));

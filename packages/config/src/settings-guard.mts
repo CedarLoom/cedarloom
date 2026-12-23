@@ -138,8 +138,8 @@ export const guardForms = (d: GuardSettings): Record<string, Schema> => ({
 export type OwnerLabels = Record<'removalOk' | 'planAccepted' | 'uncapped' | 'ready' | 'model' | 'effort' | 'vendor' | 'risk', string[]>;
 export const overrideLabel = (o: Pick<OwnerLabels, 'model' | 'effort' | 'vendor'>, name: string) => [...o.model, ...o.effort, ...o.vendor].some((prefix) => fold(name).startsWith(`${prefix}:`));
 export const riskLabel = (o: OwnerLabels, name: string) => o.risk.some((prefix) => fold(name).startsWith(`${prefix}:`));
-// The risk labels a session may add: of a prefix that ends in a colon critical alone, as GitLab keeps one label of a scope (key::value) and drops the other.
-export const sessionRisks = (o: OwnerLabels) => o.risk.flatMap((prefix) => (prefix.endsWith(':') ? ['critical'] : RISKS).map((risk) => `${prefix}:${risk}`));
+// The risk labels a session may add: of a prefix whose labels hold a double colon critical alone, as GitLab keeps one label of a scope (scope::value) and drops the other.
+export const sessionRisks = (o: OwnerLabels) => o.risk.flatMap((prefix) => (`${prefix}:`.includes('::') ? ['critical'] : RISKS).map((risk) => `${prefix}:${risk}`));
 // The class the guard judges a ready label at: the highest of the risk labels the issue has and those the command adds, critical where the issue
 // has none or the owner's labels are unread.
 export const readyClass = (o: OwnerLabels | null, labels: string[], added: string[]): Risk =>

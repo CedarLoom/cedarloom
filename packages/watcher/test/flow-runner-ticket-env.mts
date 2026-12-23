@@ -5,7 +5,7 @@ import { stagedSkills } from '../../shared/test/bundled.mts';
 import { AGENT_LINE, flowWorktree, gh, jobs, poll, root, status } from './flow-runner-env.mts';
 
 process.env.CEDARLOOM_SKILLS_DIR = stagedSkills();
-type Ticket = { title: string; body: string; labels: string[]; comments: { author: string; body: string; at: string }[]; events: { event: string; label: string; at: string }[]; refuse?: string };
+type Ticket = { title: string; body: string; labels: string[]; comments: { author: string; body: string; at: string }[]; events: { event: string; label: string; at: string }[]; refuse?: string; editor?: string };
 const file = join(root, 'ticket.json'), answers = join(root, 'triage-answers.json'), asked = join(root, 'triage-prompts.json');
 export const ticket = (): Ticket => JSON.parse(readFileSync(file, 'utf8'));
 const save = (t: Ticket) => writeFileSync(file, JSON.stringify(t));
@@ -15,7 +15,7 @@ export const lastComment = () => ticket().comments.at(-1)?.body.replace(AGENT_LI
 
 const bin = join(root, 'ticket-bin');
 mkdirSync(bin);
-// refuse: a call whose arguments hold it fails, as a tracker that is down.
+// refuse: a call whose arguments hold it fails, as a tracker that is down. editor: who changed the ticket's text besides its author.
 writeFileSync(join(bin, 'gh'), `#!${process.execPath}
 const { execFileSync } = require('node:child_process');
 const { readFileSync, writeFileSync } = require('node:fs');
@@ -40,6 +40,7 @@ else if (line.startsWith('api -X POST ' + path + '/labels')) {
 } else if (line.startsWith('issue comment 1 ')) { t.comments.push({ author: 'me', body: input(), at: now }); save(); }
 else if (line.startsWith('issue edit 1 ')) { t.title = args[args.indexOf('--title') + 1]; t.body = input(); save(); }
 else if (line.includes('closedByPullRequestsReferences')) out({ data: { repository: { issue: { state: 'OPEN', title: t.title, body: t.body, createdAt: now, updatedAt: now, labels: { nodes: t.labels.map((name) => ({ name })) }, closedByPullRequestsReferences: { nodes: [] } } } } });
+else if (line.includes('issueOrPullRequest') && line.includes('userContentEdits(first')) out({ data: { repository: { issueOrPullRequest: { userContentEdits: { pageInfo: { hasNextPage: false }, nodes: t.editor ? [{ editor: { login: t.editor } }] : [] } } } } });
 else if (args[0] === 'api' && args[1] === 'repos/o/r/collaborators/me/permission') out({ permission: 'admin' });
 else execFileSync(${JSON.stringify(join(root, 'gh-bin', 'gh'))}, args, { stdio: 'inherit' });
 `, { mode: 0o755 });

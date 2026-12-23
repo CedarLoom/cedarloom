@@ -112,15 +112,17 @@ function emptied(l: ReadyList, i: ListedIssue): Risk | null {
   const level = l.cfg.models.levels?.build[risk] ?? l.cfg.models.build;
   return level.candidates.length || (alone(l, i) === null && buildFor(level, size(i.body)).candidates.length) || overrideOf(l, i) ? null : risk;
 }
-// Whether the flows that may build an issue triage a ticket themselves (a triage step), its own pick's and its batch's: its body then needs
-// no ready form. One whose flow cannot be picked keeps the ready check.
+// Whether a ticket has no class yet or is still to be refined, so it starts alone (planBatches).
+const raw = (home: string, labels: string[]) => labelRisk(labels, [labelsOf(home).risk]) === null || labels.some((l) => sameLabel(l, labelsOf(home).refine));
+// Whether the flows that may build an issue triage a ticket themselves (a triage step), its own pick's and, where one may take it, its batch's:
+// its body then needs no ready form. One whose flow cannot be picked keeps the ready check.
 function triagesOf({ repo, clone, base, cfg, home, issues }: ReadyList) {
   const known = new Map<string, boolean>();
   return (n: number): boolean => {
     const labels = issues.find((i) => i.number === n)?.labels.map((l) => l.name) ?? [], risk = taskRisk(home, labels);
     try {
       const at = pickAt(clone(), base, repo);
-      const flows = [pickTemplate(cfg.flow, { risk, repo, paths: [], labels }, at).template, ...(cfg.flow.batch.enabled && risk !== 'critical' ? [cfg.flow.batch.flow[risk]] : [])];
+      const flows = [pickTemplate(cfg.flow, { risk, repo, paths: [], labels }, at).template, ...(cfg.flow.batch.enabled && risk !== 'critical' && !raw(home, labels) ? [cfg.flow.batch.flow[risk]] : [])];
       return flows.every((id) => {
         if (!known.has(id)) known.set(id, pickable(id, cfg.flow, at).template.steps.some((s) => s.kind === 'script' && s.script === 'triage'));
         return known.get(id)!;
@@ -172,8 +174,8 @@ function heldAlone(l: ReadyList, { candidates }: Candidates, options: PickOption
 // first and then gives it back (runs/class.mts). A batch starts as its first issue, with that issue's turn and
 // slot, and the files and risk of all; its other issues leave the pick and wait with it.
 function planBatches(l: ReadyList, { areas, batchOn, stacked, candidates }: Candidates, options: PickOptions, held: number[]): Planned[] {
-  const { repo, home, cfg, poll, issues, names, ref, free } = l;
-  const untriaged = (i: ListedIssue) => options.formless(i.number) && (labelRisk(i.labels.map((l) => l.name), [labelsOf(home).risk]) === null || i.labels.some((l) => sameLabel(l.name, names.refine)));
+  const { repo, home, cfg, poll, issues, ref, free } = l;
+  const untriaged = (i: ListedIssue) => options.formless(i.number) && raw(home, i.labels.map((l) => l.name));
   const planned: Planned[] = batchOn ? (() => {
     const solo = new Set(issues.filter((i) => !free(i) || i.queued !== undefined || stacked.has(i.number) || held.includes(i.number) || emptied(l, i) !== null || untriaged(i) || retried(l, i) || overrideOf(l, i) || unbatched.has(ref(i.number))).map((i) => i.number));
     const eligible = new Set(pick(candidates.map((c) => ({ ...c, blockers: [] })), { ...options, room: Infinity, areas: [], areaRoom: [] }).picked);

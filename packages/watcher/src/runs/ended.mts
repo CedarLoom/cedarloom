@@ -96,11 +96,12 @@ export function flowEnded(state: RunState, again = false) {
       return;
     }
     // Each issue of a batch run settles as the run's own: a failed run gives every one of them to the owner. Where its ready check refused
-    // some, only those go to the owner: the others keep the label that starts them, alone or in another batch.
+    // some, only those go to the owner: the others get back the ready label their claim took, and start again alone or in another batch.
     const unready = unreadyOf(state);
     for (const n of [issue, ...(state.batch?.issues ?? [])]) {
-      dropLabel(home, n, 'issue', labelsOf(home).session);
       const problems = unready?.get(n);
+      if (unready && !problems) addLabel(home, n, 'issue', ready);
+      dropLabel(home, n, 'issue', labelsOf(home).session);
       if (unready && !problems) {
         log(`${home}#${n}: flow run ${state.runId} ended as another issue of its batch is not ready, so it can start again without it`);
         continue;

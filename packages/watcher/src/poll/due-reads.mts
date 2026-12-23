@@ -33,7 +33,7 @@ export function pollDue(r: RepoPoll) {
   }
   // Security alerts and ready issues, every 10 minutes: on the first poll at least that long after the last read; ready issues also on `poll`.
   // The owner's queued issues on every poll, with the default trigger implement on or off; the labelled ones when their read is due, while
-  // build is on and within its activeHours.
+  // implement is on and within its activeHours.
   const ready = cfg.flow.triggers['implement']!;
   const readyOn = ready.enabled && inActiveHours(ready, new Date());
   const labelled = readyOn && issuesDue;

@@ -30,7 +30,7 @@ function returnWhy(state: RunState, { flow }: Config, risk: Risk | null, now: st
 // so its plan compiles anew, 'returned' where the ticket goes back to its start (run.returned), and 'wait' where the ticket was not read.
 export function settleTicket(runId: string, state: RunState, plan: FlowPlan, hooks: FlowHooks): 'again' | 'returned' | 'wait' | null {
   const early = new Set(plan.steps.filter((s) => whenOf(s) !== undefined).map((s) => s.id));
-  if (state.issue === null || !early.size || state.steps.some((s) => !early.has(s.step)) || (state.risk !== null && state.steps.every((s) => s.status === 'skipped'))) return null;
+  if (state.issue === null || !early.size || state.steps.some((s) => !early.has(s.step)) || (state.steps.every((s) => s.status === 'skipped') && labelRisk(runStart(state).labels, [labelsOf(issueHome(state)).risk]) !== null)) return null;
   if (state.returned !== null) return 'returned';
   const home = issueHome(state);
   try {

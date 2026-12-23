@@ -176,7 +176,7 @@ test('batch end: a batch run that ends failed gives each of its issues to the ow
   for (const n of [2, 4]) assert.ok(done.includes(`api -X DELETE repos/o/a/issues/${n}/labels/cl%3Asession`) && !done.includes(`api -X POST repos/o/a/issues/${n}/labels -f labels[]=cl:needs-human`));
 });
 
-test('batch end: a batch run whose ready check refused one issue gives that one to the owner with its problems, and the other keeps its ready label', () => {
+test('batch end: a batch run whose ready check refused one issue gives that one to the owner with its problems, and the other gets its ready label back', () => {
   const runId = `flow-${Date.now()}-${(++shaped).toString(16).padStart(8, '0')}`;
   const body = '**Goal:** Build it.\n\n**Done when:**\n- It builds. Check: `true`\n\n**Risk:** routine\n\n**Size:** S\n';
   appendEvent(runId, { event: 'run.started', repo: 'o/a', template: 'builtin/implement-review', risk: 'elevated', issue: 2, pr: null, branch: 'feat/2-issue-2', taskKeys: ['o/a#2', 'o/a#4'], batch: { issues: [4], hardFiles: 100 } });
@@ -190,7 +190,7 @@ test('batch end: a batch run whose ready check refused one issue gives that one 
   const sent = readFileSync(calls, 'utf8'), lines = sent.split('\n');
   for (const n of [2, 4]) assert.ok(lines.includes(`api -X DELETE repos/o/a/issues/${n}/labels/cl%3Asession`), `${n}`);
   assert.ok(lines.includes('api -X DELETE repos/o/a/issues/4/labels/cl%3Aready-for-agent') && lines.includes('api -X POST repos/o/a/issues/4/labels -f labels[]=cl:needs-human'), sent);
-  assert.ok(!lines.some((l) => l.includes('issues/2/') && (l.includes('ready-for-agent') || l.includes('needs-human') || l.includes('comments'))), sent);
+  assert.ok(lines.includes('api -X POST repos/o/a/issues/2/labels -f labels[]=cl:ready-for-agent') && !lines.some((l) => l.includes('issues/2/') && (l.includes('needs-human') || l.includes('comments'))), sent);
   assert.match(sent, /issue comment 4 [^]*Its body fails the ready check:[^]*size: no Size line, not S, M or L/);
 });
 
