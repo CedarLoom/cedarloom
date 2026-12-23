@@ -36,7 +36,7 @@ export type WaitCause = 'owner' | 'limit' | 'unwatched' | 'ci';
 export type BotThread = { bot: string; addressed: boolean };
 // The round gate's shadow counts of a follow-up (packages/watcher/src/tasks.mts roundGate).
 export type RoundGate = { wouldStart: number; wouldSkip: number };
-// queued: the start order first held the issue; claimed: a build worker started for it; ended: one of the watcher's jobs ended
+// queued: the start order first held the issue; claimed: a flow run started for it; ended: one of the watcher's jobs ended
 // (exitAt: its newest Claude Code transcript write, null without one and when the watcher stopped it out of time; active and waits: its
 // run's active time and waits per cause in minutes, up to exitAt, else at; ownerWaits: its run's owner waits up to that end; outcome null: done, a worker's pull request decides; sessions: the ids of its agent's sessions in its worktree; calls: null with
 // features.scores off; tokens, sessions and calls: unreadable where the usage scan could not read them; first: the first run of a job that continued after its usage limit; overridden: the owner's cap of its task applied to it, so its usage leaves its kind's caps; waitedOut: the watcher set it aside past the wait limit, so it has no worker outcome and leaves its kind's caps; modelMismatch: its own sessions ran on another model than its pin (modelMismatch); maxGap: a worker's longest active time without progress in minutes, where the watcher read its progress; reason: why it ended failed, refused, timed out, stalled, stopped or capped; version: the CedarLoom version
