@@ -9,6 +9,7 @@ import { installSessionProvider } from '../../shared/test/ext-provider.mts';
 import { buildFirst, sshOrigin } from './flow-start.mts';
 import { initRepo } from '../../shared/test/git-repo.mts';
 import { SPEC } from '../../shared/test/spec.mts';
+import { UNEDITED } from './unedited.mts';
 
 // One state folder per test file: the watcher reads XDG_STATE_HOME once, on import.
 const root = mkdtempSync(join(tmpdir(), 'watcher-cycle-'));
@@ -172,6 +173,7 @@ console.log(JSON.stringify(args[0] === 'start' ? { job: 'job-' + branch.split('/
 cat > /dev/null
 echo "$*" >> '${calls}'
 case "$*" in
+  *userContentEdits*) echo '${UNEDITED}' ;;
   "api user --jq .login") echo me ;;
   *"r0: repository"*) echo '{"data":{"r0":{"defaultBranchRef":${head}}}}' ;;
   *defaultBranchRef*) echo '{"data":{"repository":{"defaultBranchRef":{"name":"main",${head.slice(1, -1)}},"f0":null,"f1":null,"f2":null,"f3":null}}}' ;;

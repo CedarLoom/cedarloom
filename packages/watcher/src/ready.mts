@@ -1,7 +1,7 @@
 // The watcher's ready issues (docs/watcher/start-order.md#ready-issues), without I/O: which issues start a flow run, on which branch, and
-// the thread its steps read, with only the issue text whose author trusted(item) accepts.
+// the thread its steps read, with only the issue text that counts (issue-trust.mts).
 import { fileURLToPath } from 'node:url';
-import { UNKNOWN_EDITOR, type Editor, type Post } from '@cedarloom/contracts/tracker';
+import type { Post } from '@cedarloom/contracts/tracker';
 import { DEVCONTAINER_SCRIPT as SCRIPT } from '@cedarloom/providers/sandbox/registry';
 import { byAgent } from '@cedarloom/shared/thread';
 import { ready, startsAfter } from '@cedarloom/shared/issue-text';
@@ -114,15 +114,8 @@ export function branchOf(stem: string, title: string, labels: string[]): string 
   return `${labels.some((l) => l.toLowerCase() === 'bug') ? 'fix' : 'feat'}/${stem}-${slug || 'issue'}`;
 }
 
-// The trust rule for an outside tracker's text, from trust(account) for one account: its creator and every account that edited it (a post
-// with no editors listed counts as edited by an unknown one) each count, and an owner or admin there is no owner of this repository.
-export const outsideTrust = (trust: (account: { author: string | null; association: string }) => boolean) => {
-  const alone = (account: Editor) => trust({ ...account, association: 'NONE' });
-  return (post: Post & { editors?: Editor[] }) => alone(post) && (post.editors ?? [UNKNOWN_EDITOR]).every(alone);
-};
-
 // An issue's trusted thread: its body, then the comments whose author trusted(item) accepts, oldest first, and how many it left out.
-// The caller checks the body's author first.
+// The caller checks first that the issue's own text counts.
 function thread(issue: Post, comments: Post[], trusted: (post: Post) => boolean): { thread: Entry[]; left: number } {
   const kept = comments.filter(trusted).sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
   const entry = (kind: Entry['kind'], i: Post): Entry => ({ kind, author: i.author, at: i.at, url: i.url, agent: byAgent(i.body), text: i.body });

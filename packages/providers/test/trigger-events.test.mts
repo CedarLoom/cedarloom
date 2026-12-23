@@ -361,3 +361,11 @@ test('forge issue events: issue.matched takes each host\'s own query language, c
     assert.throws(() => az('acme/web', 'issue.matched', { query: ['[System.Id] > 0 ORDER BY [System.Id]'] }, SINCE), /leave ORDER BY out/);
   });
 });
+
+test('github issue editors: a bot is named with its mark, and a deleted account or a history cut short is unknown', { skip: !jqFound }, () => {
+  const editors = (edits: unknown[], renames: unknown[], hasNextPage = false) => githubIssues((args: string[]) => (args[1] === 'graphql'
+    ? JSON.stringify({ data: { repository: { issueOrPullRequest: { userContentEdits: { pageInfo: { hasNextPage }, nodes: edits.map((editor) => ({ editor })) }, timelineItems: { pageInfo: { hasNextPage: false }, nodes: renames.map((actor) => ({ actor })) } } } } })
+    : fakeGh({ 'repos/o/r/issues/1': { ...issue(1, []), state: 'open', body: '', created_at: OLD, user: { login: 'ana' }, author_association: 'OWNER', repository_url: 'https://api.github.com/repos/o/r' } })(args))).read('o/r', 1, true).editors.map((e) => e.author);
+  assert.deepEqual(editors([{ __typename: 'Bot', login: 'ana' }, null], [{ __typename: 'Bot', login: 'app' }, { __typename: 'User', login: 'bo' }]), ['ana[bot]', null, 'app[bot]', 'bo']);
+  assert.deepEqual(editors([{ __typename: 'User', login: 'bo' }], [], true), [null]);
+});

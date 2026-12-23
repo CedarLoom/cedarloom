@@ -8,6 +8,7 @@
     "./account": "./src/account.mts",
     "./export-fields": "./src/export-fields.mts",
     "./inventory": "./src/inventory.mts",
+    "./scan": "./src/scan.mts",
     "./score": "./src/score.mts"
   }
 }

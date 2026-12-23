@@ -10,7 +10,7 @@ import { unguarded } from '@cedarloom/providers/registry';
 import { ownerAnswerOf } from '@cedarloom/config/verdict';
 import { accountName, resetOf } from '@cedarloom/config/account-usage';
 import { measure, readings as hostReadings, reserved } from './capacity.mts';
-import { authorLogin, trusts, writers } from '@cedarloom/shared/precheck';
+import { writers } from '@cedarloom/shared/precheck';
 import { agentPost, byAgent } from '@cedarloom/shared/thread';
 import { accountsMap, levelFor } from '@cedarloom/config/config';
 import { choiceOf, rowOfTaken, type Taken } from './choices.mts';
@@ -24,6 +24,7 @@ import { TOOK } from './merge/comments.mts';
 import { capStopped } from './watch.mts';
 import { type Text } from './records/pull-request.mts';
 import { addLabel, append, CAPS, CHOICES, QUEUE, type Config, DIR, dropLabel, edited, HOUR, type Job, label, labelsOf, LIMITS, live, loader, log, type Memory, message, namesOf, note, type OwnerStep, ownerStep, ownRepository, type Poll, readJson, remember, replaceJobIfNotCancelled, repoConfig, repositoryOf, sameLabel, syncCancelled, TASKS, trackerOf, unlabel, VERSION, writeJobs, writeJson } from './common.mts';
+import { issueTrust } from './issue-trust.mts';
 import { hostedCandidates, type AnyCandidate } from './model-servers.mts';
 import { runStarted, takeMoved } from './run-journal.mts';
 import { accountArgs, activeOf, admitted, capabilitiesOf, ended, endWaits, hoursOf, kindOf, leftOf, pickedAccountOf, pluginArgs, provider, quietOf, sandboxArgs, sandboxOf, workerArgs } from './starts.mts';
@@ -113,8 +114,8 @@ function unfinished(repo: string, n: number): boolean {
 // quotes detail, then needs-human, which ends unfinished, so a failed comment is posted again next poll. The retry names its ready
 // label, or its queue entry for an issue the owner's queue started (queued). At needsHuman never (since: when its worker started) the
 // issue stays open without needs-human and leaves the owner's queue, so no worker starts it again on its own: the comment says why,
-// once after since.
-export function toOwner(repo: string, n: number, why: string | null, ready: string, queued: boolean, detail: Question | string | null, atNever?: { self: string | null; since: string }) {
+// once after since. next: what the owner can do, where a plain retry ends the same.
+export function toOwner(repo: string, n: number, why: string | null, ready: string, queued: boolean, detail: Question | string | null, atNever?: { self: string | null; since: string }, next?: string) {
   if (!unfinished(repo, n)) return;
   const quoted = detail ? `\n\n${typeof detail === 'string' ? quote(detail) : formatQuestion(detail)}` : '';
   if (atNever) {
@@ -127,7 +128,7 @@ export function toOwner(repo: string, n: number, why: string | null, ready: stri
     return;
   }
   const retry = queued ? ': it stays queued' : ` and add \`${ready}\` again`;
-  if (why !== null) trackerOf(repo).comment(repo, n, agentPost(`${why}, so it waits for you. To retry, remove \`${labelsOf(repo).needsHuman}\`${retry}.${quoted}`));
+  if (why !== null) trackerOf(repo).comment(repo, n, agentPost(`${why}, so it waits for you. ${next ?? `To retry, remove \`${labelsOf(repo).needsHuman}\`${retry}.`}${quoted}`));
   label(repo, n, 'issue');
 }
 // The outside tracker's issue of a flow run whose pull request (url) merged: no closing reference of the repository reaches
@@ -137,22 +138,18 @@ export function closeOutside(tracker: string, issue: number, url: string) {
   if (trackerOf(tracker).view(tracker, issue).state === 'OPEN') trackerOf(tracker).close(tracker, issue, { reason: 'completed', comment: agentPost(`Its CedarLoom worker's pull request merged: ${url}`) });
   dropLabel(tracker, issue, 'issue', labelsOf(tracker).session);
 }
-// trusted plus the configured GitHub App's bot, when there is one.
-export const withBot = (trusted: string[], bot: string | null | undefined) => (bot ? [...trusted, bot] : trusted);
-
 // Where the closes row reaches never (no class asks), the issue of a flow run whose step's worker reports every done check passing at sha (a full commit id) closes as completed,
 // with the commit in its close comment, when sha is on the default branch, the issue is unfinished, not queued by the owner and its
-// body's author trusted. The
+// text trusted (issue-trust.mts). The
 // close's log line, or null, and nothing changed, where the issue goes to the owner. No done check runs here: a reopen undoes it.
-// Undefined, nothing decided, where a bot wrote the body while the App bot login is unread: the next poll decides.
+// Undefined, nothing decided, where a bot wrote or edited it while the App bot login is unread: the next poll decides.
 export function closeDone(job: Pick<Job, 'repo' | 'issue' | 'queued'> & { ready: string }, sha: string, appBot: string | null | undefined): string | null | undefined {
   if (job.issue === undefined || job.queued) return null;
   const found = repoConfig(job.repo);
   if (!found || levelFor(found.cfg.answers, 'closes') !== 'never' || !unfinished(job.repo, job.issue)) return null;
-  const item = trackerOf(job.repo).read(job.repo, job.issue);
-  if (!trusts({ trustedAuthors: withBot(found.cfg.trustedAuthors, found.cfg.providers.issues === 'github' ? appBot : null) }, writers((login) => repositoryOf(job.repo).permission(job.repo, login)))(item)) {
-    return found.cfg.providers.issues === 'github' && appBot === undefined && authorLogin(item.author).endsWith('[bot]') ? undefined : null;
-  }
+  const item = trackerOf(job.repo).read(job.repo, job.issue, true);
+  const trust = issueTrust({ repo: job.repo, home: job.repo, cfg: found.cfg, appBot, writes: writers((login) => repositoryOf(job.repo).permission(job.repo, login)) });
+  if (!trust.issue(item)) return trust.waits(item) ? undefined : null;
   // The default branch holds sha when it is ahead of sha or the same commit; a commit GitHub cannot find goes to the owner.
   let status = '';
   try { status = repositoryOf(job.repo).compareStatus(job.repo, sha, found.base, false); } catch { return null; }
