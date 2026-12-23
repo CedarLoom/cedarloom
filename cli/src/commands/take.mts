@@ -3,6 +3,7 @@ import { issueArg, scan } from '../arguments.mts';
 import { command } from '../command.mts';
 import { watcher } from '../plugin.mts';
 import { runLine } from '../process.mts';
+import { warn } from '../values.mts';
 import { wake } from '../wake.mts';
 
 // Takes a task's running job from the watcher, its worker stopped, through the watcher's run-journal claim, and wakes the watcher so
@@ -19,7 +20,7 @@ function take(task: string, json: boolean, open: boolean) {
   if (!out.session?.open) return (json ? console.error : console.log)(`${task}: no session link from its session provider to open; ${at}`);
   // Under --json the open command's own output goes to stderr, beside the JSON.
   const opened = runLine(out.session.open, { stdio: json ? ['inherit', 2, 'inherit'] : 'inherit' });
-  if (opened.status !== 0) throw new Error(`${task}: the session's open command exited ${opened.status}${opened.stderr ? `: ${opened.stderr}` : ''}`);
+  if (opened.status !== 0) warn(`${task}: the session's open command exited ${opened.status}${opened.stderr ? `: ${opened.stderr}` : ''}`);
 }
 
 export default command({

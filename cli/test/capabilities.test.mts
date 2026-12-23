@@ -34,11 +34,11 @@ test('cli: capabilities --json prints active plugin version, features, providers
   // The GitHub host follows GH_HOST, in lower case.
   const enterprise = spawnSync(process.execPath, [CLI, 'capabilities', '--json'], { cwd: home, env: { ...env, PATH: '', GH_HOST: 'GitHub.Example.com' }, encoding: 'utf8' });
   assert.equal(JSON.parse(enterprise.stdout).githubHost, 'github.example.com');
-  // Uninstalled plugin exits non-zero with no JSON on stdout.
+  // Uninstalled plugin exits non-zero with the error document alone on stdout.
   rmSync(join(home, 'claude', 'plugins', 'installed_plugins.json'));
   const missing = runCaps();
   assert.notEqual(missing.status, 0);
-  assert.equal(missing.stdout, '');
+  assert.equal(missing.stdout, '{"error":{"code":"failed","params":{}}}\n');
   // Stale install path (folder missing on disk) also exits non-zero.
   writeFileSync(join(home, 'claude', 'plugins', 'installed_plugins.json'), JSON.stringify({
     version: 2,
@@ -46,5 +46,5 @@ test('cli: capabilities --json prints active plugin version, features, providers
   }));
   const stale = runCaps();
   assert.notEqual(stale.status, 0);
-  assert.equal(stale.stdout, '');
+  assert.equal(stale.stdout, '{"error":{"code":"failed","params":{}}}\n');
 });

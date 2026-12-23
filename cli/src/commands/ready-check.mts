@@ -14,5 +14,5 @@ export default command({
     if (!file) throw new Usage(usage);
     return { name: 'ready-check', file: resolve(file), redFirst: s.has('red-first') };
   },
-  run(c) { forward(pluginScript('skills/workflow/scripts/text.mts'), ['ready', c.file, ...(c.redFirst ? ['--red-first'] : [])]); },
+  run: (c) => forward(pluginScript('skills/workflow/scripts/text.mts'), ['ready', c.file, ...(c.redFirst ? ['--red-first'] : [])]),
 });

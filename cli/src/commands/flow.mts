@@ -42,7 +42,7 @@ export default command({
                                    delete a flow template from the user or project folder while it has the expected planHash` },
   helps: true,
   parse: flowArgs,
-  run(c) { forward(pluginScript('packages/flow/src/flows.mts'), c.args); },
+  run: (c) => forward(pluginScript('packages/flow/src/flows.mts'), c.args),
   action({ args }) {
     const [verb, id = ''] = args;
     return verb === 'save' || verb === 'delete' ? { command: `flow ${verb}`, target: verb === 'delete' ? id : `${scopeOf(args)} flow` } : undefined;

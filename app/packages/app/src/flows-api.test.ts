@@ -77,6 +77,11 @@ const WATCH_LIST = JSON.stringify({
   repos: [{ repo: 'acme/app', paused: false, merge: true, clone: CLONE, cloned: true }],
 });
 const ok = (body: unknown): Executed => ({ exitCode: 0, stdout: JSON.stringify(body), stderr: '' });
+const refused = (code: string, params: Record<string, string>): Executed => ({
+  exitCode: 1,
+  stdout: JSON.stringify({ error: { code, params } }),
+  stderr: '',
+});
 const machineOf = (makeExec: (folder: string | null) => Exec): Machine => ({
   exec: makeExec(null),
   execIn: makeExec,
@@ -146,7 +151,7 @@ const readHandler = (args: readonly string[]): Executed | null => {
     'flow catalog --json': ok(CATALOG),
     'flow show builtin/implement-review --json': ok(SHOWN),
     'flow resolve builtin/implement-review --json': ok(RESOLVED),
-    'flow show missing-flow --json': { exitCode: 1, stdout: '', stderr: 'flow template missing-flow: not found\n' },
+    'flow show missing-flow --json': refused('flow.unknown', { id: 'missing-flow' }),
   };
   return answers[args.join(' ')] ?? null;
 };
@@ -234,11 +239,7 @@ const writeHandler =
     if (answers('validate', '', 'user')) return ok({ valid: true, id: 'quick-check', scope: 'user', planHash: HASH_B });
     if (answers('preview')) return ok(PREVIEW);
     if (answers('save', ` --expect ${HASH_A}`)) {
-      return {
-        exitCode: 1,
-        stdout: '',
-        stderr: `/u/quick-check.flow.json: planHash mismatch: ${HASH_C}, expected ${HASH_A}\n`,
-      };
+      return refused('flow.conflict', { id: 'quick-check', expected: HASH_A, actual: HASH_C });
     }
     if (answers('save', ` --expect ${HASH_C}`))
       return ok({ id: 'quick-check', file: '/u/quick-check.flow.json', previousPlanHash: HASH_C, planHash: HASH_B });
@@ -276,7 +277,7 @@ describe('flows write guards', () => {
   it('rejects unauthenticated, uncloned project scope, bad expect, oversized drafts, and __proto__ keys', async () => {
     const { send, calls } = await start((args) =>
       args[1] === 'validate' && args[2] === '-'
-        ? { exitCode: 1, stdout: '', stderr: '<stdin>: entry step missing\n' }
+        ? refused('flow.invalid', { reason: '<stdin>: entry step missing' })
         : null,
     );
     expect(await send('POST', '/api/flows/save', { scope: 'user', expect: 'none', template: SAMPLE }, false)).toEqual([
@@ -312,41 +313,23 @@ describe('flows write guards', () => {
   });
 });
 
-it('flows validate: a refusal names the step the CLI message names, by index or by id, and none it does not hold', async () => {
-  const said = ['flow.steps[1]: unknown key bogus', 'flow.step build: cannot reach any end step', 'flow.step x: no'];
+it('flows validate: a refusal names the step the CLI names, and shortens a long reason', async () => {
   const { send } = await start((args) =>
-    args[1] === 'validate' ? { exitCode: 1, stdout: '', stderr: `${said.shift() ?? ''}\n` } : null,
+    args[1] === 'validate' ? refused('flow.invalid', { reason: 'x'.repeat(501), step: 'done' }) : null,
   );
-  const validate = () => send('POST', '/api/flows/validate', { scope: 'user', template: SAMPLE });
-  expect(await validate()).toEqual([
+  expect(await send('POST', '/api/flows/validate', { scope: 'user', template: SAMPLE })).toEqual([
     409,
-    { code: 'flow.invalid', params: { reason: 'flow.steps[1]: unknown key bogus', step: 'done' } },
+    { code: 'flow.invalid', params: { reason: `${'x'.repeat(500)}…`, step: 'done' } },
   ]);
-  expect(await validate()).toEqual([
-    409,
-    { code: 'flow.invalid', params: { reason: 'flow.step build: cannot reach any end step', step: 'build' } },
-  ]);
-  expect(await validate()).toEqual([409, { code: 'flow.invalid', params: { reason: 'flow.step x: no' } }]);
 });
 
-describe('flows write conflict and follow-up calls', () => {
-  it('maps core-format planHash mismatch and does not pass draft stdin to capabilities probe', async () => {
+describe('flows write follow-up calls', () => {
+  it('does not pass draft stdin to the capabilities probe', async () => {
     const { send, calls } = await start((args) => {
-      if (args[1] === 'save') {
-        return {
-          exitCode: 1,
-          stdout: '',
-          stderr: `flow template planHash mismatch: expected null, actual ${HASH_A}\n`,
-        };
-      }
       if (args[1] === 'preview') return { exitCode: 0, stdout: '{"wrong":true}', stderr: '' };
       if (args[0] === 'capabilities') return ok({ version: '0.51.0', skills: [] });
       return null;
     });
-    expect(await send('POST', '/api/flows/save', { scope: 'user', expect: 'none', template: SAMPLE })).toEqual([
-      409,
-      { code: 'flow.conflict', params: { id: 'quick-check', expected: 'null', actual: HASH_A } },
-    ]);
     expect((await send('POST', '/api/flows/preview', { scope: 'user', template: SAMPLE }))[0]).toBe(502);
     const probe = calls.find((c) => c.args[0] === 'capabilities');
     expect(probe).toBeDefined();
@@ -366,17 +349,15 @@ it('flows delete: deletes at the expected planHash in the clone; stale, missing,
     if (args.join(' ') === 'watch list --json') return { exitCode: 0, stdout: WATCH_LIST, stderr: '' };
     const expected = args[args.indexOf('--expect') + 1];
     if (args.join(' ') !== `flow delete quick-check --expect ${expected} --scope project --json`) return null;
-    if (expected === HASH_B) {
-      return { exitCode: 1, stdout: '', stderr: `flow template planHash mismatch: expected ${HASH_B}, actual null\n` };
-    }
-    if (expected === HASH_C) return { exitCode: 1, stdout: '', stderr: 'ELOOP: too many symbolic links encountered\n' };
+    if (expected === HASH_B) return refused('flow.conflict', { id: 'quick-check', expected: HASH_B, actual: 'none' });
+    if (expected === HASH_C) return refused('flow.invalid', { reason: 'ELOOP: too many symbolic links encountered' });
     return ok(deleted);
   });
   expect(await send('POST', '/api/flows/delete?clone=acme/app', deleteBody(HASH_A))).toEqual([200, deleted]);
   expect(calls.find((c) => c.args[1] === 'delete')?.folder).toBe(CLONE);
   expect(await send('POST', '/api/flows/delete?clone=acme/app', deleteBody(HASH_B))).toEqual([
     409,
-    { code: 'flow.conflict', params: { id: 'quick-check', expected: HASH_B, actual: 'null' } },
+    { code: 'flow.conflict', params: { id: 'quick-check', expected: HASH_B, actual: 'none' } },
   ]);
   expect(await send('POST', '/api/flows/delete?clone=acme/app', deleteBody(HASH_C))).toEqual([
     409,

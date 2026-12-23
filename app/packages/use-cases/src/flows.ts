@@ -1,5 +1,4 @@
 import {
-  EditableFlowId,
   FlowCatalog,
   type FlowDeleteBody,
   FlowDeleteResult,
@@ -13,82 +12,13 @@ import {
   type FlowShowResult,
   FlowValidateResult,
   MAX_FLOW_BYTES,
-  type Refusal,
 } from '@cedarloom/core';
 import type { z } from 'zod';
 import { document, failed, whole } from './command-output.ts';
 import type { Exec } from './command-runner.ts';
 import type { Opened } from './opened.ts';
 
-// `cedarloom flow save` and `flow delete` print `<file>: planHash mismatch: <actual>, expected <expected>` (flows.mts) or
-// `flow template planHash mismatch: expected <expected>, actual <actual>` (flow.mts).
-const HASH_TOKEN = 'no template|none|null|[0-9a-f]{64}';
-const CLI_MISMATCH = new RegExp(`planHash mismatch:\\s*(${HASH_TOKEN}),\\s*expected\\s+(${HASH_TOKEN})(?![0-9a-f])`);
-const CORE_MISMATCH = new RegExp(
-  `planHash mismatch:\\s*expected\\s+(${HASH_TOKEN}),\\s*actual\\s+(${HASH_TOKEN})(?![0-9a-f])`,
-);
-
-const SAID = 500;
-
-const cleanMessage = (stderr: string): string => {
-  const flat = stderr
-    .trim()
-    .split(/\s*\n\s*/)
-    .join(' ');
-  return flat.length > SAID ? `${flat.slice(0, SAID)}…` : flat;
-};
-
-const templateIdOf = (template: Record<string, unknown>): string => {
-  const parsed = EditableFlowId.safeParse(template['id']);
-  return parsed.success ? parsed.data : 'draft';
-};
-
-const mismatchOf = (stderr: string, id: string): Refusal | null => {
-  const cli = CLI_MISMATCH.exec(stderr);
-  if (cli?.[1] !== undefined && cli[2] !== undefined) {
-    return { code: 'flow.conflict', params: { id, actual: cli[1], expected: cli[2] } };
-  }
-  const core = CORE_MISMATCH.exec(stderr);
-  if (core?.[1] !== undefined && core[2] !== undefined) {
-    return { code: 'flow.conflict', params: { id, expected: core[1], actual: core[2] } };
-  }
-  return null;
-};
-
-// The step a `cedarloom flow` message names, as `steps[<n>]` or `step <id>`, when the template holds that step.
-const namedStep = (reason: string, template: Record<string, unknown>): string | undefined => {
-  const steps: unknown[] = Array.isArray(template['steps']) ? template['steps'] : [];
-  const ids = steps.map((step) => {
-    const id: unknown = typeof step === 'object' && step !== null ? Reflect.get(step, 'id') : undefined;
-    return typeof id === 'string' ? id : undefined;
-  });
-  const index = /\bsteps\[(\d+)\]/.exec(reason)?.[1];
-  if (index !== undefined) return ids[Number(index)];
-  return [...reason.matchAll(/\bstep ([^\s:,()]+)/g)].map((m) => m[1]).find((id) => ids.includes(id));
-};
-
-const invalidOf = (reason: string, template: Record<string, unknown>): Refusal => {
-  const step = namedStep(reason, template);
-  return { code: 'flow.invalid', params: step === undefined ? { reason } : { reason, step } };
-};
-
 const DEFAULT_STEP_SKILL = 'workflow';
-const classifyDraftFailure = (
-  sub: 'validate' | 'preview' | 'save',
-  template: Record<string, unknown>,
-  refusal: Refusal,
-  rawStderr: string,
-): Refusal => {
-  const { message, exitCode } = refusal.params;
-  if (typeof message !== 'string' && rawStderr === '') return refusal;
-  const full = rawStderr !== '' ? rawStderr : String(message ?? '');
-  if (sub === 'save') {
-    const conflict = mismatchOf(full, templateIdOf(template));
-    if (conflict !== null) return conflict;
-  }
-  const reason = cleanMessage(full);
-  return (exitCode === 1 || exitCode === 2) && reason !== '' ? invalidOf(reason, template) : refusal;
-};
 
 const runDraft = async <T>(
   exec: Exec,
@@ -100,18 +30,11 @@ const runDraft = async <T>(
   if (Buffer.byteLength(serialized, 'utf8') > MAX_FLOW_BYTES) {
     return { ok: false, refusal: { code: 'flow.size', params: { max: MAX_FLOW_BYTES } } };
   }
-  let rawStderr = '';
   const extra = 'expect' in body ? ['--expect', body.expect] : [];
   const draftArgs = ['flow', sub, '-', ...extra, '--scope', body.scope, '--json'];
-  const capture: Exec = async (command, args) => {
-    const isDraft = args === draftArgs;
-    const res = await exec(command, args, isDraft ? serialized : undefined);
-    if (isDraft && res !== null) rawStderr = res.stderr;
-    return res;
-  };
-  const done = await whole(capture, 'cedarloom', draftArgs, schema);
-  if (done.ok || done.refusal.code !== 'command.failed') return done;
-  return { ok: false, refusal: classifyDraftFailure(sub, body.template, done.refusal, rawStderr) };
+  // The draft goes to this call alone, not to the version probe `whole` makes after a document of another shape.
+  const withDraft: Exec = (command, args) => exec(command, args, args === draftArgs ? serialized : undefined);
+  return whole(withDraft, 'cedarloom', draftArgs, schema);
 };
 
 /** Lists every flow template from `cedarloom flow list --json`; exit code 1 still returns the list when one entry is invalid. */
@@ -162,17 +85,7 @@ const instructionFiles = (steps: readonly Record<string, unknown>[], prefix = ''
 /** Reads a flow template and its resolved agent skills; a failed or mismatched resolve keeps the template editable. */
 export const flowShow = async (exec: Exec, id: string): Promise<Opened<FlowShowResult>> => {
   const shown = await whole(exec, 'cedarloom', ['flow', 'show', id, '--json'], FlowShow);
-  if (!shown.ok) {
-    const message = shown.refusal.params['message'];
-    if (
-      shown.refusal.code === 'command.failed' &&
-      typeof message === 'string' &&
-      message.includes(`flow template ${id}: not found`)
-    ) {
-      return { ok: false, refusal: { code: 'flow.unknown', params: { id } } };
-    }
-    return shown;
-  }
+  if (!shown.ok) return shown;
   const resolved = await whole(exec, 'cedarloom', ['flow', 'resolve', id, '--json'], FlowResolve);
   if (!resolved.ok)
     return {
@@ -202,19 +115,10 @@ export const flowSave = (exec: Exec, body: FlowSaveBody): Promise<Opened<FlowSav
 
 /** Deletes a user or project flow template through `cedarloom flow delete <id> --expect <planHash> --json`; a stale or
  * missing one is a `flow.conflict`, any other refusal of the template (a link, a builtin id) a `flow.invalid`. */
-export const flowDelete = async (exec: Exec, body: FlowDeleteBody): Promise<Opened<FlowDeleteResult>> => {
-  const done = await whole(
+export const flowDelete = (exec: Exec, body: FlowDeleteBody): Promise<Opened<FlowDeleteResult>> =>
+  whole(
     exec,
     'cedarloom',
     ['flow', 'delete', body.id, '--expect', body.expect, '--scope', body.scope, '--json'],
     FlowDeleteResult,
   );
-  if (done.ok || done.refusal.code !== 'command.failed') return done;
-  const { message, exitCode } = done.refusal.params;
-  if (typeof message !== 'string') return done;
-  const conflict = mismatchOf(message, body.id);
-  if (conflict !== null) return { ok: false, refusal: conflict };
-  return exitCode === 1 || exitCode === 2
-    ? { ok: false, refusal: { code: 'flow.invalid', params: { reason: message } } }
-    : done;
-};
