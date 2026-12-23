@@ -13,16 +13,16 @@ import { DEFAULT_STEP_SKILL, formatSkillBrief, resolveStepSkill, validateSkillNa
 import { workerTools } from '@cedarloom/providers/session/registry';
 import { hookFreeGit } from '@cedarloom/shared/git';
 import { PLUGIN } from '@cedarloom/shared/plugin-folder';
-import { authorLogin, trusts, writers } from '@cedarloom/shared/precheck';
+import { authorLogin, writers } from '@cedarloom/shared/precheck';
 import { QUESTION, QUESTION_SHAPE } from '@cedarloom/shared/question';
 import type { Risk } from '@cedarloom/shared/ranks';
 import { sameRepo } from '@cedarloom/shared/repository';
 import { byAgent } from '@cedarloom/shared/thread';
 import { type Candidate, committedConfig, type Job, message, note, ownRepository, type Poll, repositoryOf, trackerOf, WORKER } from '../common.mts';
-import { withBot } from '../ends.mts';
+import { issueTrust, UNTRUSTED } from '../issue-trust.mts';
 import { hostedCandidates } from '../model-servers.mts';
 import { refOf } from '../queue.mts';
-import { outsideTrust, threadText, workerRules } from '../ready.mts';
+import { threadText, workerRules } from '../ready.mts';
 import type { Text } from '../records/pull-request.mts';
 import { replies } from '../watch.mts';
 import { decisionIssue, decisionStateOf, owesDecisionRecord } from './decisions.mts';
@@ -58,8 +58,8 @@ export function raisedWhy(p: AgentStep, plan: () => FlowPlan = () => runPlan(p.s
 // step role (run.started.models, overrideStep); else those of its modelRole,
 // else for an agent step those of the build role, for a merge's those of the review role for a review, recheck or security review, else
 // of the build role; at the run's risk class, from the config of the repository's clone, which no worker of the run writes. A reviewer
-// that runs a command is no worker's candidate. A build step on the build role starts as a build worker of the run's issue does
-// (issues.mts): on the candidates of the issue's size (buildFor), except for critical work and a retry, which take the class's, as does
+// that runs a command is no worker's candidate. A build step on the build role starts
+// on the candidates of the issue's size (buildFor), except for critical work and a retry, which take the class's, as does
 // a size whose candidates all run on model servers where the start takes none (onServer false: it continues an asked worker). override: the
 // candidates are the run's override, which must still meet its floor at the run's current risk (overrideBelow) where floored.
 export function candidatesOf(p: AgentStep, cfg: Resolved, risk: Risk, onServer: boolean, floored = true): { candidates: Candidate[]; override: boolean; effort?: string } {
@@ -107,7 +107,7 @@ export function briefOf({ state, step, place, occurrence, tree }: AgentStep, thr
   // An instruction step follows its text alone; any other worker step its skill, else the default skill, and its text.
   const skill = step.kind === 'instruction' ? null : stepSkill(step.skill, runStart(state));
   const where = step.kind === 'fanOut' ? `as target ${place.target} of ${step.targets.length}, each in a worktree of its own at the run's head` : place.branchPath.length ? `in parallel branch ${place.branchPath.at(-1)}, beside the step's other branches` : hand ? `in a worktree of its own on branch \`${hand}\`, which holds the run's head` : "in the run's worktree";
-  // A step outside parallel branches and fanOut targets on an issue decides by needsHuman, asks its owner as a build worker does, and reports
+  // A step outside parallel branches and fanOut targets on an issue decides by needsHuman, asks its owner, and reports
   // its issue done while its run built nothing: a reply continues it where questions holds, else its question ends the run. Any other
   // works alone.
   const asks = topLevel({ state, step, place });
@@ -221,27 +221,22 @@ export function answered(job: Job, state: RunState, poll: Poll, repos: [string, 
   }
 }
 
-// The trusted thread of the run's issue (ready.mts threadText) as its step starts, null for a run without one. An issue whose body's
-// author is not trusted fails the step: none of its text reaches a brief. A read that fails, or a bot's body while the GitHub App bot
+// The trusted thread of the run's issue (ready.mts threadText) as its step starts, null for a run without one. An issue whose text
+// does not count fails the step: none of it reaches a brief. A read that fails, or a bot's text while the GitHub App bot
 // login is unread (it may be the App's), holds the step for the next poll. ticket: the text of the run's own issue in it.
 export function threadOf(state: RunState, cfg: Resolved, appBot: string | null | undefined): { thread: string | null; ticket?: TicketText | undefined } | { hold: string } | { fail: string } {
   if (state.issue === null) return { thread: null };
-  const repo = state.repo ?? '', home = issueHome(state), inside = state.tracker === null;
+  const repo = state.repo ?? '', home = issueHome(state);
   try {
-    const { trustedAuthors, providers } = cfg;
-    // The App bot posts in the repository's own tracker only; an outside tracker's text counts by its trusted authors alone, never by a
-    // write access of the repository (outsideTrust), as a build's brief reads it.
-    const github = inside && providers.issues === 'github';
-    const byPolicy = trusts({ trustedAuthors: withBot(trustedAuthors, github ? appBot : null) }, inside ? writers((login) => repositoryOf(repo).permission(repo, login)) : () => false);
-    const trusted = inside ? byPolicy : outsideTrust(byPolicy);
+    const trust = issueTrust({ repo, home, cfg, appBot, writes: writers((login) => repositoryOf(repo).permission(repo, login)) });
     const threads: string[] = [];
     let ticket: TicketText | undefined;
     for (const n of issuesOf(state)) {
-      const item = trackerOf(home).read(home, n, !inside);
-      if (github && appBot === undefined && authorLogin(item.author).endsWith('[bot]')) return { hold: `its issue's body is by a bot, and the GitHub App bot login was not read this poll` };
-      if (!trusted(item)) return { fail: `its issue's body is not by a trusted author${state.batch === null ? '' : `: ${refOf(home, n, state.key)}`}` };
+      const item = trackerOf(home).read(home, n, true);
+      if (trust.waits(item)) return { hold: 'a bot wrote or edited its issue, and the GitHub App bot login was not read this poll' };
+      if (!trust.issue(item)) return { fail: `the text of its issue does not count: ${UNTRUSTED}${state.batch === null ? '' : ` (${refOf(home, n, state.key)})`}` };
       ticket ??= { title: item.title, body: item.body };
-      const text = threadText(item, trackerOf(home).comments(home, n, false), trusted);
+      const text = threadText(item, trackerOf(home).comments(home, n, false), trust.post);
       threads.push(state.batch === null ? text : `Issue ${refOf(home, n, state.key)} of the batch:\n\n${text}`);
     }
     return { thread: threads.join('\n\n'), ticket };

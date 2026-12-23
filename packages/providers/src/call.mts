@@ -15,7 +15,7 @@ import type { Hosted } from '@cedarloom/contracts/names';
 // The operations of each capability the command makes, the reads and the writes apart.
 export const OPERATIONS = {
   repository: {
-    reads: ['login', 'viewerPermission', 'rulesets', 'ownerRepositories', 'openPullRequests', 'defaultBranch', 'pullRequest', 'pullRequests', 'pullRequestChecks', 'pullRequestFiles', 'commitVerifications', 'unresolvedThreads', 'branchRules', 'runHeadRepository', 'closingIssues'],
+    reads: ['login', 'viewerPermission', 'ownerRepositories', 'openPullRequests', 'defaultBranch', 'pullRequest', 'pullRequests', 'pullRequestChecks', 'pullRequestFiles', 'commitVerifications', 'unresolvedThreads', 'branchRules', 'runHeadRepository', 'closingIssues'],
     writes: ['mergePullRequest', 'disableAutoMerge', 'commentPullRequest'],
   },
   issues: {

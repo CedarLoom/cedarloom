@@ -241,6 +241,20 @@ test('github branchRules classic protection: its rules join the rulesets, its ch
   assert.throws(() => read({}, refused('Server Error (HTTP 500)')), /HTTP 500/);
 });
 
+test('github branchRules: a push rule with files it lets through is named as one without a field, so no check blocks those files', () => {
+  const rule = (ignored) => rulesHost({ 'repos/o/r/rules/branches/main': [{ type: 'file_path_restriction', parameters: { restricted_file_paths: ['**/*.jar'], ignored_file_paths: ignored } }], 'repos/o/r/branches/main': { protected: false, checks: {} } }).branchRules('o/r', 'main');
+  const some = rule(['**/gradle/wrapper/*.jar']), none = rule([]);
+  assert.deepEqual([some.pathLimits.paths, some.other], [[], ['file_path_restriction with ignored_file_paths']]);
+  assert.deepEqual([none.pathLimits.paths, none.other], [['**/*.jar'], []]);
+});
+
+test('github branchRules of a branch GitHub does not have yet: its rulesets hold, and classic branch protection is named unread', () => {
+  const fresh = (answer) => rulesHost({ 'repos/o/r/rules/branches/feat': [{ type: 'required_signatures', ruleset_id: 1 }], 'repos/o/r/rulesets/1': { name: 'all', bypass: 'never' }, 'repos/o/r/branches/feat': answer }).branchRules('o/r', 'feat');
+  const rules = fresh(refused('gh: Branch not found (HTTP 404)'));
+  assert.deepEqual([rules.signedCommits, rules.unread], [true, ['classic branch protection of a branch the host does not have yet']]);
+  assert.throws(() => fresh(refused('gh: Not Found (HTTP 404)')), /HTTP 404/);
+});
+
 test('github permission: URL-encodes valid logins, maps missing-user 404 to none, rethrows other errors, and rejects unsafe logins without calling gh', () => {
   const seen = [];
   const encoded = github((args) => {
@@ -345,4 +359,22 @@ test('github origins: issues and pull requests in one request; one that is gone 
   assert.deepEqual([...read], [[1, shown('ada', false)], [2, shown('renovate[bot]', true)], [3, shown(null, false)]]);
   assert.equal(calls.length, 1);
   assert.throws(() => githubIssues(() => { throw Object.assign(new Error('gh'), { status: 1, stderr: 'gh: HTTP 502', stdout: '' }); }).origins('o/r', [1]), /HTTP 502/);
+});
+
+test('github repositorySettings: a 404 is a switch that is off for an admin alone, and what the login may not read is null', () => {
+  const failed = (stderr) => { throw Object.assign(new Error('gh failed'), { stderr }); };
+  const settings = (repository, rest) => github((args) => {
+    if (args[1] === 'repos/o/r') return JSON.stringify(repository);
+    const answer = Object.entries(rest).find(([path]) => args[1] === path)?.[1] ?? 'gh: Not Found (HTTP 404)';
+    return answer.startsWith('gh: ') ? failed(answer) : answer;
+  }).repositorySettings('o/r');
+  const admin = { admin: true, org: 'o', autoMerge: false, deletes: true, security: { secret_scanning: { status: 'enabled' }, secret_scanning_push_protection: { status: 'disabled' } } };
+  // The second page of environments holds one without limits. The plan's answer has no dependabot_security_updates; an answer without a body is a switch that is on.
+  assert.deepEqual(settings(admin, { 'repos/o/r/vulnerability-alerts': '', 'repos/o/r/actions/permissions': '[true]\n', 'repos/o/r/environments?per_page=100': '[true]\n[false]\n', 'orgs/o': '[null]\n' }), {
+    immutableReleases: false, autoMerge: false, deleteMergedBranches: true, dependencyAlerts: true, secretScanning: true, pushProtection: false, pinnedActions: true, limitedEnvironments: false, keptIssues: null,
+  });
+  assert.deepEqual(settings({ admin: false, org: null, autoMerge: null, deletes: null, security: null }, { 'repos/o/r/actions/permissions': 'gh: Forbidden (HTTP 403)', 'repos/o/r/environments?per_page=100': '[]\n' }), {
+    immutableReleases: null, autoMerge: null, deleteMergedBranches: null, dependencyAlerts: null, dependencyUpdates: null, secretScanning: null, pushProtection: null, pinnedActions: null,
+  });
+  assert.throws(() => settings(admin, { 'orgs/o': 'gh: Server Error (HTTP 500)' }), /gh failed/);
 });

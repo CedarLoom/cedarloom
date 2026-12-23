@@ -338,6 +338,7 @@ export const azureRules = (api: AzureApi, self: () => RepositoryProvider) => {
       const meta = getRepoMeta(repo);
       return { admin: self().viewerPermission(repo) === 'ADMIN', defaultBranch: stripRef(meta.defaultBranch) || 'main' };
     },
+    repositorySettings: () => ({}),
     // A repository has its project's visibility.
     isPublic: (repo) => getRepoMeta(repo).project?.visibility !== 'private',
 

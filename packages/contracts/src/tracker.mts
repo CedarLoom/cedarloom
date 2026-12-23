@@ -79,9 +79,11 @@ const AZURE_GIT = 'https://learn.microsoft.com/en-us/rest/api/azure/devops/git/'
 // rows say what the host has that the provider does not use yet (issue 2691).
 const STACKS = { level: 'emulated', note: 'sequential pull requests: the next part starts once the one below merged' } as const;
 const STACK_OP = (note: string, source?: string) => ({ level: 'unbuilt', note, ...(source ? { source } : {}), issue: 2691 }) as const;
+const NO_SETTINGS = { level: 'host', note: 'none of the settings doctor compares is read here' } as const;
 const NO_STACK_OP = (note: string) => ({ level: 'host', note }) as const;
 const RULES_LATER = (note: string) => ({ level: 'unbuilt', note, issue: 2575 }) as const;
 const GITEA_REPOSITORY_SUPPORT = (api: string): Partial<Record<RepositoryRow, Support>> => ({
+  repositorySettings: NO_SETTINGS,
   requiredReviewers: { level: 'host', note: 'CODEOWNERS requests reviews and requires none', source: 'https://docs.gitea.com/usage/code-owners' },
   codeOwners: { level: 'host', note: 'CODEOWNERS requests reviews and requires none', source: 'https://docs.gitea.com/usage/code-owners' },
   linearHistory: { level: 'host', note: 'no linear history rule (unverified)', source: api },
@@ -109,6 +111,7 @@ export const REPOSITORY_PROVIDERS: Record<string, HostedProvider<RepositoryRow>>
   } },
   gitlab: { experimental: true, guarded: true, env: GL_ENV, supportedEvents: REPOSITORY_EVENTS, support: {
     requiredChecks: { level: 'emulated', note: 'a required pipeline shows in the merge state, not as named checks' },
+    repositorySettings: { level: 'emulated', note: 'Pipelines must succeed alone' },
     linearHistory: { level: 'emulated', note: "the project's fast-forward merge method" },
     upToDate: { level: 'emulated', note: "the project's fast-forward and semi-linear merge methods" },
     mergeMethods: RULES_LATER("the project's merge method and squash option"),
@@ -133,8 +136,8 @@ export const REPOSITORY_PROVIDERS: Record<string, HostedProvider<RepositoryRow>>
   forgejo: { experimental: true, guarded: true, env: FORGEJO_ENV, supportedEvents: REPOSITORY_EVENTS, support: {
     ...GITEA_REPOSITORY_SUPPORT(FORGEJO_API),
     activeWorkflows: { level: 'emulated', note: "the workflow files of the default branch; a disabled one counts too", source: FORGEJO_API },
-    runJobs: { level: 'host', note: "Forgejo 15 has no API that lists a run's jobs; the one of later releases is not read for steps and logs", source: FORGEJO_API },
-    jobLog: { level: 'host', note: 'Forgejo 15 has no API that reads a job log; that of later releases is not checked', source: FORGEJO_API },
+    runJobs: { level: 'host', note: "Forgejo 15 has no API that lists a run's jobs; 16 lists them without steps, so a failed one is one failed step, and 17 gives each failed job's steps", source: FORGEJO_API },
+    jobLog: { level: 'host', note: 'Forgejo 15 has no API that reads a job log; 16 and later have one', source: FORGEJO_API },
     mergeQueue: { level: 'host', note: 'no merge queue', source: FORGEJO_API },
     enqueuePullRequest: { level: 'host', note: 'no merge queue', source: FORGEJO_API },
     dequeuePullRequest: { level: 'host', note: 'no merge queue', source: FORGEJO_API },
@@ -143,6 +146,7 @@ export const REPOSITORY_PROVIDERS: Record<string, HostedProvider<RepositoryRow>>
   } },
   azure: { experimental: true, guarded: true, env: AZURE_ENV, supportedEvents: AZURE_EVENTS, support: {
     'release.published': { level: 'host', note: 'Azure Repos has no releases' },
+    repositorySettings: NO_SETTINGS,
     latestRelease: { level: 'host', note: 'Azure Repos has no releases' },
     mergeQueue: { level: 'host', note: 'no merge queue' },
     enqueuePullRequest: { level: 'host', note: 'no merge queue' },
@@ -176,6 +180,13 @@ export type Page = { kind: 'issue' | 'pullRequest' | 'run'; number: number } | {
 // A ruleset: its target (branch, tag, push), whether it is enforced (active), whether the authenticated user can always bypass it or
 // is exempt from it (bypassed), the refs it covers and leaves out by the provider's patterns, and its rule types.
 export type Ruleset = { target: string; active: boolean; bypassed: boolean; include: string[]; exclude: string[]; rules: string[] };
+
+// The settings of a repository beside its rules that CedarLoom relies on, each whether it is on, null where the login may not read it;
+// absent where the host has no such setting, or the repository nothing it holds for. limitedEnvironments: each deploy environment names
+// the branches or tags that may deploy to it; keptIssues: members of the organization cannot delete issues; pinnedActions: a workflow
+// runs only actions pinned to a full commit; mergeNeedsPipeline: a merge waits for a passed pipeline.
+export type RepositorySetting = 'immutableReleases' | 'autoMerge' | 'deleteMergedBranches' | 'dependencyAlerts' | 'dependencyUpdates' | 'secretScanning' | 'pushProtection' | 'pinnedActions' | 'limitedEnvironments' | 'keptIssues' | 'mergeNeedsPipeline';
+export type RepositorySettings = Partial<Record<RepositorySetting, boolean | null>>;
 
 // A team (on Azure DevOps a user or group by its identity id) a branch's pull request rule requires as reviewer, by its id, for the files that match one of patterns.
 export type RequiredReviewer = { patterns: string[]; team: number | string };
@@ -336,6 +347,7 @@ export type RepositoryProvider = RepositoryLinks & {
   rulesets(repo: string): Ruleset[];
   // The rules branch enforces on the authenticated identity; on GitHub, by its rulesets and classic branch protection both.
   branchRules(repo: string, branch: string): BranchRules;
+  repositorySettings(repo: string): RepositorySettings;
   // The tag of repo's newest release, null where it has none.
   latestRelease(repo: string): string | null;
   // The tip of branch, which must exist, and its head, null where the branch does not exist.

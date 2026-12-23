@@ -5,6 +5,7 @@
   "license": "MIT",
   "type": "module",
   "exports": {
+    "./directory": "./src/directory.mts",
     "./notify": "./src/notify.mts",
     "./plugins": "./src/plugins.mts",
     "./run": "./src/run.mts",

@@ -1,13 +1,16 @@
 // The record of a plain job and what its status prints: whether it runs, its result, why it failed and the session it can be opened in.
+import { execFileSync } from 'node:child_process';
 import { closeSync, existsSync, fstatSync, openSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { CONTAINER_SANDBOXES } from '@cedarloom/contracts/sandbox';
 import type { SessionLink, Status } from '@cedarloom/contracts/session';
 import { agent } from '@cedarloom/hosts/agent/contract';
 import type { Agent } from '@cedarloom/hosts/registry';
-import { running } from '@cedarloom/shared/lock';
+import { requireProgram, running, startTime } from '@cedarloom/shared/lock';
+import { othersInGroup, signalGroup } from '@cedarloom/shared/process-group';
 import { quoted } from './pinned-env.mts';
 import { readJob } from './process.mts';
+import { srt } from '../sandbox/registry.mts';
 import { git, stateDir } from './worker.mts';
 import { readResult, RESULT, type Result } from './worker-files.mts';
 
@@ -59,6 +62,33 @@ function sessionOf(id: string, job: Job): SessionLink | null {
   return command === undefined ? null : { id: sid, open: `cd ${quoted(job.worktree)} && ${command}` };
 }
 
+// Ends the process group a runner killed alone left, with srt and the CLI in it: on Linux the namespace goes with it. Its id may be
+// another's by now, so only a group with a process that names the job's settings file, as srt does, is the worker's. A bare job id would
+// also match this call's own arguments, and ps rewrites what is not ASCII in the path before it.
+function endGroup(id: string, pid: number) {
+  if (startTime(pid, { excludeExited: true }) !== null || !othersInGroup(pid)) return;
+  const listed = execFileSync(requireProgram('ps'), ['-A', '-ww', '-o', 'pgid=', '-o', 'command='], { env: { LC_ALL: 'C' }, encoding: 'utf8', maxBuffer: 64 << 20, timeout: 10_000, killSignal: 'SIGKILL', windowsHide: true });
+  if (!listed.split('\n').some((line) => line.trim().startsWith(`${pid} `) && line.includes(`${id}/srt.json`))) return;
+  signalGroup(pid, 'SIGKILL');
+  const wait = new Int32Array(new SharedArrayBuffer(4));
+  for (const until = Date.now() + 5_000; othersInGroup(pid);) {
+    if (Date.now() > until) throw new Error('it did not end in 5 seconds');
+    Atomics.wait(wait, 0, 0, 100);
+  }
+}
+
+// Ends what an ended srt job's worker left, before its worktree is read or its end reported. The runner does so after each run of the CLI;
+// this holds for one that was killed or could not. The group first, then what left it (SandboxProvider end). Throws an error marked
+// mayRun where a process may still run.
+export function endLeft(id: string, job: Job) {
+  if (!('sandbox' in job) || job.sandbox !== 'srt') return;
+  const dir = join(jobsDir(), id);
+  // Written before each run: without it no sandbox ran for the job.
+  if (!existsSync(join(dir, 'srt.json'))) return;
+  try { endGroup(id, job.pid); } catch (e) { throw Object.assign(new Error(`srt: a process of the worker's group ${job.pid} may still run: ${(e as Error).message}`, { cause: e }), { mayRun: true }); }
+  srt.end?.(dir);
+}
+
 // A worker job's status names its session link, its sandbox and the repository it started from.
 export function status(id: string): Status {
   const job = readJob<Job>(jobsDir(), id);
@@ -70,6 +100,7 @@ export function status(id: string): Status {
 function statusOf(id: string, job: Job): Status {
   // A run that only waits for the processes its CLI left (endLingering) reports the result; cleanup and continue still refuse it.
   if (running(job) && !existsSync(join(jobsDir(), id, GRACE))) return { job: id, status: 'running', worktree: job.worktree, temp: tempOf(id), branch: job.branch, result: null };
+  endLeft(id, job);
   // A worker that ended without a result (a crash, a stop, a restart) failed. A script job's result is in its job folder, out of reach
   // of the commands it runs in the worktree.
   let result: Result | null;

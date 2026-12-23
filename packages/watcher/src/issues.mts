@@ -2,17 +2,17 @@
 // fails the ready spec (readyComments); and its refine and shape issues (pollLabelRuns), each started as a flow run.
 import { listRuns, readJournal, reduceRun } from '@cedarloom/flow/journal';
 import { claimOf, staleClaim, staleComment } from '@cedarloom/shared/claim';
-import { authorLogin, trusts } from '@cedarloom/shared/precheck';
 import { sameRepo } from '@cedarloom/shared/repository';
 import { addLabel, branchKey, type Config, dropLabel, homeOf, key, labelsOf, log, message, note, type Poll, type Queued, record, sameLabel, trackerOf } from './common.mts';
-import { labelTimes, withBot } from './ends.mts';
+import { labelTimes } from './ends.mts';
+import { issueTrust } from './issue-trust.mts';
 import type { Pr } from './records/pull-request.mts';
 import { flowHooks } from './runs/ended.mts';
 import { isFlowRun, issueHome, openFlowRuns, runFilesOf } from './runs/facts.mts';
 import { startFlowRun } from './runs/start.mts';
 import { TRIAGE_QUESTION } from './runs/triage.mts';
 import { chainHeld } from './select/chains.mts';
-import { bodyToOwner, createLabels, labelerOf, type LabelRun, labelRunBranch, labelRunOf, takenIn, taskRisk } from './select/issue-reads.mts';
+import { textToOwner, createLabels, labelerOf, type LabelRun, labelRunBranch, labelRunOf, takenIn, taskRisk } from './select/issue-reads.mts';
 import { pollTracker } from './select/ready-issues.mts';
 
 export { flowEnded, flowHooks, settleFlowRuns } from './runs/ended.mts';
@@ -20,7 +20,7 @@ export { readPrFiles } from './select/ready-issues.mts';
 
 // Where the default trigger implement is on (flow.triggers.implement): one flow run per open issue with its label that a person with write access marked ready, no open
 // issue blocks and no item of its Starts after line holds (ready.mts pick), as many as the cap and the scopes' limits allow. Each picked issue is queued in the start order (startAll), which starts its run or holds it. The run's thread holds only the
-// issue text whose author trusted (runs/briefs.mts threadOf), and an issue whose body's author is not trusted starts nothing. An issue is
+// issue text that counts (issue-trust.mts), and an issue whose own text does not starts nothing. An issue is
 // claimed once its run starts: the label off, cl:session on, and the run holds it. A read held for room makes the next poll read
 // ready issues again, so a slot that frees goes to them before a scheduled run.
 // cfg: the repository's config, whose ready label, models.build and config facts it reads, and whose trustedAuthors, with
@@ -48,20 +48,20 @@ export function pollLabelRuns(role: LabelRun, repo: string, clone: () => string,
     .filter((i) => !taken.has(i.number) && !i.labels.some((l) => held.some((name) => sameLabel(l.name, name))));
   if (!issues.length) return note(poll, `${repo} ${role} issues`, 'none');
   const labeler = labelerOf(repo, label, poll);
-  const trusted = trusts({ trustedAuthors: withBot(cfg.trustedAuthors, cfg.providers.issues === 'github' ? poll.appBot : null) }, writes);
+  const trust = issueTrust({ repo, home: repo, cfg, appBot: poll.appBot, writes });
   const { flow: template } = cfg.flow.triggers[role]!;
   for (const i of issues) {
     const n = i.number, at = `${repo}#${n}`;
     const by = labeler(n, i.updatedAt);
     if (!writes(by ?? undefined)) { note(poll, at, `no ${role} run: ${by ?? 'an unknown account'} added ${label} without write access`); continue; }
     // Read again as it starts: its text, author, state and labels now, not those of the listing.
-    const item = trackerOf(repo).read(repo, n);
+    const item = trackerOf(repo).read(repo, n, true);
     if (item.pullRequest || item.number !== n || item.state !== 'OPEN' || !sameRepo(item.repo, repo)) continue;
     const has = item.labels.map((l) => l.name);
     if (!has.some((l) => sameLabel(l, label)) || has.some((l) => held.some((name) => sameLabel(l, name)))) continue;
-    if (!trusted(item)) {
-      // A bot's body while the App bot login is unread may be the App's: it waits for the next poll, its labels kept.
-      if (!(cfg.providers.issues === 'github' && poll.appBot === undefined && authorLogin(item.author).endsWith('[bot]'))) note(poll, at, `no ${role} run: ${bodyToOwner(repo, n, item, label, false)}`);
+    if (!trust.issue(item)) {
+      // A bot's text while the App bot login is unread may be the App's: it waits for the next poll, its labels kept.
+      if (!trust.waits(item)) note(poll, at, `no ${role} run: ${textToOwner(repo, n, item, label, false)}`);
       continue;
     }
     const branch = labelRunBranch(role, n);
@@ -74,7 +74,7 @@ export function pollLabelRuns(role: LabelRun, repo: string, clone: () => string,
     note(poll, at, `flow run ${runId} of ${template} started on ${branch}${claim}`);
   }
 }
-// Each open flow run of a ready issue without a pull request holds a slot for its whole build, as a build worker holds one until its pull
+// Each open flow run of a ready issue without a pull request holds a slot until its pull
 // request opens: under its branch's key (live), which its step jobs run under, so it counts as a worker and toward maxOpenPullRequests
 // (starts.mts usage) between its steps too, with the files its issue names for area limits (runFiles). A step's start takes the slot
 // (flow-runner.mts queueFlowSteps). A refine or shape run opens no pull request: each of its steps waits for

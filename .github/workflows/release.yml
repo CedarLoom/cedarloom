@@ -409,7 +409,7 @@ jobs:
       - uses: ./.github/actions/setup # zizmor: ignore[self-repository] actionlint does not read the `$/` form yet
         with:
           cache: 'false'
-      # npm pack runs prepack, which builds the JavaScript with the TypeScript of the root package.json.
+      # npm pack runs prepack, which builds the JavaScript with the esbuild of ci/tools (cli/build.mts).
       - id: pack
         name: Pack the cedarloom command
         env:

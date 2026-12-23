@@ -84,7 +84,8 @@ test('cli flow: saves, previews, lists, shows and resolves templates in the proj
   const resolved = json('resolve', 'triage-proposals');
   assert.deepEqual(resolved.steps.map((s: { step: unknown; skill: unknown; layer: unknown }) => [s.step, s.skill, s.layer]), [['triage', 'workflow', 'core']]);
 
-  assert.equal(cli('show', 'nothing-here').status, 1);
+  const failure = (...args: string[]) => { const out = cli(...args, '--json'); return [out.status, JSON.parse(out.stdout)]; };
+  assert.deepEqual(failure('show', 'nothing-here'), [1, { error: { code: 'flow.unknown', params: { id: 'nothing-here' } } }]);
   // A saved template broken by hand is replaced by the planHash preview gives for its bytes.
   const saved = join(repo, '.cedarloom', 'flows', 'triage-proposals.flow.json');
   writeFileSync(saved, '{"broken":');
@@ -104,8 +105,12 @@ test('cli flow: saves, previews, lists, shows and resolves templates in the proj
   execFileSync(GIT, ['-C', refused, 'config', 'core.pager', 'cat']);
   const inRefused = (...args: string[]) => spawnSync(process.execPath, [CLI, 'flow', ...args], { cwd: refused, env, encoding: 'utf8' }).status;
   assert.deepEqual([inRefused('validate', file, '--scope', 'user'), inRefused('list')], [0, 1]);
-  writeFileSync(file, JSON.stringify(template({ entry: 'missing' })));
-  assert.equal(cli('validate', file).status, 1);
+  const [list, triage, ...ends] = template().steps;
+  writeFileSync(file, JSON.stringify(template({ steps: [list, { ...triage, role: 'nobody' }, ...ends] })));
+  const [status, { error }] = failure('validate', file) as [number, { error: { code: string; params: { step?: string } } }];
+  assert.deepEqual([status, error.code, error.params.step], [1, 'flow.invalid', 'triage']);
+  writeFileSync(file, JSON.stringify(template({ steps: [list, triage, triage, ...ends] })));
+  assert.equal((failure('validate', file)[1] as { error: { params: { step?: string } } }).error.params.step, 'triage');
 
   // `-` reads bounded JSON from stdin without touching a draft file, rejecting invalid JSON and inputs past MAX_FLOW_BYTES.
   const stdinCli = (input: string, ...args: string[]) => spawnSync(process.execPath, [CLI, 'flow', ...args], { cwd: repo, env, encoding: 'utf8', input });
@@ -284,8 +289,12 @@ test('cli flow delete: deletes a user template at its planHash; a stale or missi
   const saved = join(home, 'config', 'cedarloom', 'flows', 'triage-proposals.flow.json');
   assert.equal(run('save', file, '--expect', 'none', '--scope', 'user').status, 0);
 
-  assert.equal(run('delete', 'triage-proposals', '--expect', HASH2, '--scope', 'user').status, 1);
-  assert.equal(run('delete', 'triage-proposals', '--expect', 'none', '--scope', 'user').status, 2);
+  for (const args of [['delete', 'triage-proposals'], ['save', file]]) {
+    const stale = run(...args, '--expect', HASH2, '--scope', 'user', '--json');
+    assert.deepEqual([stale.status, JSON.parse(stale.stdout)], [1, { error: { code: 'flow.conflict', params: { id: 'triage-proposals', expected: HASH2, actual: HASH } } }]);
+  }
+  const wrong = run('delete', 'triage-proposals', '--expect', 'none', '--scope', 'user', '--json');
+  assert.deepEqual([wrong.status, JSON.parse(wrong.stdout).error.code], [2, 'usage']);
   assert.equal(run('delete', 'Triage', '--expect', HASH, '--scope', 'user').status, 2);
   assert.equal(run('delete', 'builtin/implement-review', '--expect', HASH, '--scope', 'user').status, 1);
   assert.ok(existsSync(saved));

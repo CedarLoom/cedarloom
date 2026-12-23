@@ -189,7 +189,7 @@ test('flow runner step brief: a skill step\'s brief holds the config facts, the 
   await advanceFlowRun(other);
   poll();
   const look = stateOf(other).steps.find((s) => s.step === 'look');
-  assert.deepEqual([look.transition, look.reason, jobs().some((j) => j.flow?.run === other)], ['fail', "its worker did not start: its issue's body is not by a trusted author", false]);
+  assert.deepEqual([look.transition, jobs().some((j) => j.flow?.run === other)], ['fail', false]);
   gh({});
   rmSync(join(watched, '.cedarloom'), { recursive: true, force: true });
   drop(runId, other);

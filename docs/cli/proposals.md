@@ -28,5 +28,5 @@ Dismisses an open local proposal and appends a `proposal.dismissed` event with i
 
 Opens a dismissed local proposal again and appends a `proposal.undismissed` event to `proposals.jsonl`; its fingerprint is no longer suppressed.
 
-- `--json` prints `{"id", "status": "open", ...}`, a document of the [JSON contract](../../cli/README.md#json-contract).
+- `--json` prints `{"id", "status": "open", ...}`.
 - Refuses unknown, open or filed proposals, and one a later proposal of the same problem replaced, and exits 1.

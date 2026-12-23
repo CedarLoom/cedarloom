@@ -140,10 +140,12 @@ writeFileSync(triggerFile, JSON.stringify({ enabled: true, trigger: 'schedule', 
 fakeHost(home, (capability, operation, repo, args) => (operation === 'defaultBranch' ? { name: 'main', head: null, files: args[1].map(() => null) } : undefined));
 
 // Each schema with the command line whose document it describes, and its exit status: 1 where a GitHub read fails offline and the
-// command prints the rest (todo, overview, status), or a check fails (doctor, and flow list with an invalid template).
+// command prints the rest (todo, overview, status), or a check fails (doctor, and flow list with an invalid template), or the command
+// itself fails (error).
 /** @type {[string, () => string[], number?][]} */
 const DOCUMENTS = [
   ['capabilities', () => ['capabilities', '--json']],
+  ['error', () => ['run', 'show', 'missing', '--json'], 1],
   ['config-show', () => ['config', 'show', '--json']],
   ['config-schema', () => ['config', 'schema', '--json']],
   ['config-compare', () => ['config', 'compare']],
@@ -225,6 +227,8 @@ test("contract: the app's config-schema.json fixture is what config schema --jso
 test('contract: every schema in cli/contract/ has a document checked here', () => {
   const schemas = readdirSync(CONTRACT).filter((f) => f.endsWith('.schema.json')).map((f) => f.slice(0, -'.schema.json'.length));
   assert.deepEqual(new Set(DOCUMENTS.map(([name]) => name)), new Set(schemas));
+  // A promised document without a schema would leave the version check nothing to compare.
+  assert.deepEqual(JSON.parse(readFileSync(new URL('documents.json', CONTRACT), 'utf8')).filter((name) => !schemas.includes(name)), []);
 });
 
 for (const [name, args, status = 0] of DOCUMENTS) {

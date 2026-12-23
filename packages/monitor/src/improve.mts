@@ -11,6 +11,7 @@ import { execFileSync } from 'node:child_process';
 import { appendFileSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { DEFAULT_AGENT, HOSTS, isAgent } from '@cedarloom/hosts/registry';
 import { PLUGIN } from '@cedarloom/shared/plugin-folder';
 import { parseArgs } from 'node:util';
 import { skillScript } from '@cedarloom/shared/skills';
@@ -24,7 +25,7 @@ import { findings, read, since } from '@cedarloom/watcher/tasks';
 import { type Event } from '@cedarloom/shared/task-record';
 import type { Text } from '@cedarloom/watcher/watch';
 import { resolveConfig } from '@cedarloom/config/config';
-import { CHILD_ARGS, runChild, type Candidate, type Tokens } from '@cedarloom/watcher/judges';
+import { CHILDREN, runChild, type Candidate, type Tokens } from '@cedarloom/watcher/judges';
 import { FAILED_ENDS, failedRows } from './mishap.mts';
 import { condense, transcriptOf } from './score.mts';
 import { help } from '@cedarloom/shared/help';
@@ -206,7 +207,8 @@ function clipTranscript(text: string, max: number): string {
 // shortcut: only Claude Code transcripts are read (as score.mts); other agents' job failures still carry their tasks.jsonl reason.
 function withTranscripts(found: Failure[], env: Record<string, string | undefined>): Failure[] {
   const condensed = found.map((f) => {
-    if (f.source !== 'job' || (f['agent'] !== undefined && f['agent'] !== null && f['agent'] !== 'claude') || !Array.isArray(f['sessions'])) return null;
+    const on = f['agent'] ?? DEFAULT_AGENT;
+    if (f.source !== 'job' || !isAgent(on) || !HOSTS[on].projectFolders || !Array.isArray(f['sessions'])) return null;
     const ids = [...new Set(f['sessions'].filter((id): id is string => typeof id === 'string'))];
     const parts = ids.flatMap((id) => {
       const raw = transcriptOf(env, id);
@@ -236,8 +238,8 @@ function group(
   const failures = found.failures.filter((f) => !knownCause(f));
   if (!failures.length) return [];
   const role = resolveConfig({ project: cwd, skipProject: true, ...(repo === undefined ? {} : { repo }), env }).models.improve;
-  const candidate = role.candidates.find((c) => Object.hasOwn(CHILD_ARGS, c.agent));
-  if (!candidate) throw new Error(`models.improve names no candidate on ${Object.keys(CHILD_ARGS).join(' or ')}, the agents improve.mts group runs on`);
+  const candidate = role.candidates.find((c) => Object.hasOwn(CHILDREN, c.agent));
+  if (!candidate) throw new Error(`models.improve names no candidate on ${Object.keys(CHILDREN).join(' or ')}, the agents improve.mts group runs on`);
   const { text, tokens } = run(candidate, groupPrompt(withTranscripts(failures, env), surfaceFiles()));
   mkdirSync(stateFolder(env), { recursive: true, mode: 0o700 });
   // Each row after a line break, as scores.jsonl: a write a crash cut off stays a line of its own.

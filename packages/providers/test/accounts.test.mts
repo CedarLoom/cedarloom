@@ -17,6 +17,7 @@ import { installSessionProvider, linkGit } from '../../shared/test/ext-provider.
 import { clonedRepo, initRepo } from '../../shared/test/git-repo.mts';
 import { buildFirst, cycles, sshOrigin } from '../../watcher/test/flow-start.mts';
 import { SPEC } from '../../shared/test/spec.mts';
+import { UNEDITED } from '../../watcher/test/unedited.mts';
 
 const RUN = fileURLToPath(new URL('../src/accounts/run.mts', import.meta.url));
 const PLAIN = fileURLToPath(new URL('../src/session/plain.mts', import.meta.url));
@@ -383,6 +384,7 @@ case "$*" in
   "api user --jq .login") echo me ;;
   *"r0: repository"*) echo '{"data":{"r0":{"defaultBranchRef":${head}}}}' ;;
   *defaultBranchRef*) echo '{"data":{"repository":{"defaultBranchRef":{"name":"main",${head.slice(1, -1)}},"f0":null,"f1":null,"f2":null,"f3":null}}}' ;;
+  *userContentEdits*) echo '${UNEDITED}' ;;
   *closedByPullRequestsReferences*) echo '{"data":{"repository":{"issue":{"state":"OPEN","labels":{"nodes":[]},"closedByPullRequestsReferences":{"nodes":[]}}}}}' ;;
   "issue list -R o/r"*) printf '%s\\n' '${JSON.stringify(listed).replaceAll("'", "'\\''")}' ;;
   *collaborators/me/permission*) echo '{"permission":"admin"}' ;;

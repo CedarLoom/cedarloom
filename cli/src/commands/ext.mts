@@ -1,10 +1,10 @@
 // cedarloom ext: installs, approves and runs extensions.
-import { spawn } from 'node:child_process';
 import { scan, type Spec, Usage } from '../arguments.mts';
 import { command } from '../command.mts';
+import { forward } from '../forward.mts';
 import { pluginScript } from '../plugin.mts';
 
-// ext's arguments: add <git url | catalog id> [--commit <sha>], list [--json] [--catalog], approve <id> [--yes | --confirm <id>],
+// ext's arguments: add <git url | catalog id> [--id <id>] [--commit <sha>] [--json], list [--json] [--catalog], approve <id> [--yes | --confirm <id>],
 // update <id> [--commit <sha>], set <id> <key> <value>, grant <id> <action>, revoke <id> <action>, run <id> <command> [--row <json>] [--input <json>] [--confirm] [--json], view <id> <view>
 // [--json], remove <id>.
 // ext.mts checks the URL, commit, catalog, command, setting, row, input and id values.
@@ -17,7 +17,7 @@ function ext(args: string[]): Ext {
     if (s.positionals.length !== names || refused?.(s)) throw new Usage(usage);
     return { name: 'ext', args } as const;
   };
-  if (sub === 'add') return form('ext add <git url | catalog id> [--commit <sha>]', { commit: plain }, 1);
+  if (sub === 'add') return form('ext add <git url | catalog id> [--id <id>] [--commit <sha>] [--json]', { id: plain, commit: plain, json: {} }, 1);
   if (sub === 'list') return form('ext list [--json] [--catalog]', { json: {}, catalog: {} }, 0);
   if (sub === 'approve') return form('ext approve <id> [--yes | --confirm <id>]', { yes: {}, confirm: plain }, 1, (s) => s.has('yes') && s.has('confirm'));
   if (sub === 'update') return form('ext update <id> [--commit <sha>]', { commit: plain }, 1);
@@ -41,7 +41,7 @@ function ext(args: string[]): Ext {
     if (rest.length !== 1 || !rest[0] || rest[0].startsWith('-')) throw new Usage('ext remove <id>');
     return { name: 'ext', args };
   }
-  throw new Usage('ext add <git url | catalog id> [--commit <sha>], ext list [--json] [--catalog], ext approve <id> [--yes | --confirm <id>], ext update <id> [--commit <sha>], ext set <id> <key> <value>, ext grant <id> <action> [--commit <sha>], ext revoke <id> <action>, ext run <id> <command> [--commit <sha>] [--row <json>] [--input <json>] [--confirm] [--json], ext view <id> <view> [--json] or ext remove <id>');
+  throw new Usage('ext add <git url | catalog id> [--id <id>] [--commit <sha>] [--json], ext list [--json] [--catalog], ext approve <id> [--yes | --confirm <id>], ext update <id> [--commit <sha>], ext set <id> <key> <value>, ext grant <id> <action> [--commit <sha>], ext revoke <id> <action>, ext run <id> <command> [--commit <sha>] [--row <json>] [--input <json>] [--confirm] [--json], ext view <id> <view> [--json] or ext remove <id>');
 }
 
 // The first argument after the subcommand that is no flag and no flag's value, else the first that is no flag.
@@ -50,9 +50,10 @@ const subject = (args: string[]) => args.slice(1).find((x, i, all) => !x.startsW
 type Ext = { name: 'ext'; args: string[] };
 const WRITES = ['add', 'approve', 'update', 'set', 'grant', 'revoke', 'remove'];
 export default command({
-  help: { order: 500, text: `  ext add <git url | catalog id> [--commit <sha>]
+  help: { order: 500, text: `  ext add <git url | catalog id> [--id <id>] [--commit <sha>] [--json]
                                    fetch one commit of an extension into the user-scope store, check its cedarloom-extension.json
-                                   and record it as not approved; nothing from the extension runs
+                                   and record it as not approved; nothing from the extension runs. With --id, one whose
+                                   manifest declares another id is refused and nothing is installed
   ext list [--json] [--catalog]    each installed extension's id, version, commit, approval, catalog status, source and contributions,
                                    or the approved catalog with --catalog
   ext approve <id> [--yes | --confirm <id>]
@@ -69,15 +70,7 @@ export default command({
                                    while younger than twice its interval, else its command's output now
   ext remove <id>                  delete an extension's folder and record from the user-scope store` },
   parse: ext,
-  async run(c) {
-    // A signal that stops this command stops ext.mts too, which then kills the process group of the extension code it runs.
-    const child = spawn(process.execPath, [pluginScript('packages/extensions/src/ext.mts'), ...c.args], { stdio: 'inherit', windowsHide: true });
-    const pass = (signal: NodeJS.Signals) => { child.kill(signal); };
-    for (const signal of ['SIGHUP', 'SIGINT', 'SIGTERM'] as const) process.on(signal, pass);
-    process.exitCode = await new Promise<number>((done) => {
-      child.on('error', () => done(127));
-      child.on('close', (status) => done(status ?? 1));
-    });
-  },
+  // A signal that stops this command stops ext.mts too, which then kills the process group of the extension code it runs.
+  run: (c) => forward(pluginScript('packages/extensions/src/ext.mts'), c.args, ['SIGHUP', 'SIGINT', 'SIGTERM']),
   action: (c) => (WRITES.includes(c.args[0] ?? '') ? { command: `ext ${c.args[0]}`, target: subject(c.args) } : undefined),
 });

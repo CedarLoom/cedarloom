@@ -99,8 +99,7 @@ async function setupCommand(command: Setup) {
   const agentsSet = items.find((i): i is SetKey => i.name === 'config set' && i.key.join('.') === 'agents')?.value;
   const named = Array.isArray(agentsSet) ? (Object.keys(PLUGIN_AGENTS) as PluginAgent[]).filter((h) => agentsSet.includes(h)) : configuredHosts();
   const hosts = named.filter((h) => agents.includes(h) && installOf(h)?.version !== VERSION);
-  // An update of an older install in Claude Code updates the bundle, and adds none.
-  const brings = (h: PluginAgent) => hosts.includes(h) && (h !== 'claude' || installOf(h) === undefined);
+  const brings = (h: PluginAgent) => hosts.includes(h) && (SKILLS[h].updateAdds || installOf(h) === undefined);
   const skillsPin = readSkillsPin(pluginFolder());
   for (const [host, skills] of Object.entries(SKILLS) as [PluginAgent, (typeof SKILLS)[PluginAgent]][]) if (agents.includes(host) && !brings(host) && !skills.installed(skillsPin)) steps.push(`skills plugin (${PLUGIN_AGENTS[host].name}): ${skills.install(skillsPin)}`);
   if (hosts.length) console.log(`plugin to install at ${VERSION} in: ${hosts.map((h) => PLUGIN_AGENTS[h].name).join(', ')}`);

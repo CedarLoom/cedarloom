@@ -46,7 +46,7 @@ test('watcher poll: a listed repository whose poll fails and that its owner no l
   const memory = { scoped: new Map(), refused: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(),
     discovered: new Map([['acme', { at: Date.now() - 60_000, listed: [listed('acme/gone'), listed('acme/kept')] }]]) };
   const job = (id, repo, over = {}) => ({ job: id, sessionProvider: providerScript, repo, branch: `feat/${id}`, started: polled, agent: 'claude', ...over });
-  writeFileSync(join(dir, 'jobs.json'), JSON.stringify([job('g1', 'acme/gone', { issue: 1 }), job('g2', 'acme/gone', { issue: 2, handled: true }), job('g3', 'acme/gone', { issue: 5 }), job('k1', 'acme/kept', { issue: 3 }), job('e1', 'acme/entry', { issue: 4 })]));
+  writeFileSync(join(dir, 'jobs.json'), JSON.stringify([job('g1', 'acme/gone', { pr: 1, followUp: true }), job('g2', 'acme/gone', { pr: 2, followUp: true, handled: true }), job('g3', 'acme/gone', { pr: 5, followUp: true }), job('k1', 'acme/kept', { pr: 3, followUp: true }), job('e1', 'acme/entry', { pr: 4, followUp: true })]));
   writeFileSync(stops, '');
   const marks = () => JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8')).map((j) => [j.job, j.handled === true]);
   // A worker whose stop fails keeps its job, which a later poll stops, though none drops the repository again.

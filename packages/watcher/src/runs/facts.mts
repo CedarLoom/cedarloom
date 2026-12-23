@@ -147,7 +147,7 @@ export function batchIssuesOf(state: RunState): { number: number; title: string;
 // issues in one list, one row each.
 export const checkBodyOf = (state: RunState, body: string) => (state.batch === null ? body : `**Done when:**\n${[body, ...batchIssuesOf(state).map((i) => i.body)].flatMap((b) => doneItems(b).map((item) => item.replace(/^[ \t]+/, ''))).join('\n')}\n`);
 // The line of the run's pull request that names its issue: the repository provider's closing line, or for an outside tracker's issue,
-// which no closing reference reaches, its reference, as a build's pull request names it (ends.mts), and the merge closes it (closeOutside).
+// which no closing reference reaches, its reference, and the merge closes it (closeOutside).
 export const closingOf = (state: RunState, issue: number) => (state.tracker === null ? repositoryOf(state.repo ?? '').closingLine(state.repo ?? '', issue) : refOf(state.tracker, issue, state.key));
 export const run = promisify(execFile);
 
@@ -176,13 +176,14 @@ export function recordJson(runId: string, name: string, kind: string, step: stri
 // Hooks of a run's advance: ended gets the state of a run that ended; untrusted says why a gate's decision in the journal may not be the
 // owner's alone (a worker that could write the journal ran without a sandbox since the run started), or null. A run with no forge, as a
 // bench flow run: pullRequest decides each step that reads the run's pull request in place of its push and checks, and approve each
-// owner gate in place of its owner.
+// owner gate in place of its owner. appBot: the App bot's login, null without one, undefined while unread.
 export type FlowHooks = {
   ending?: ((state: RunState) => void) | undefined;
   ended?: ((state: RunState) => void) | undefined;
   untrusted?: ((state: RunState) => string | null) | undefined;
   pullRequest?: ((state: RunState, step: FlowStep) => { outcome: TransitionOutcome }) | undefined;
   approve?: ((state: RunState, step: Extract<LeafFlowStep, { kind: 'gate' }>) => boolean) | undefined;
+  appBot?: string | null | undefined;
 };
 
 export type FlowStart = {
@@ -214,7 +215,7 @@ export type FlowStart = {
   labels: string[];
   // The task's model override per step role (model-override.mts resolveRunModels), recorded in run.started; none where it sets nothing.
   models?: RunModels | undefined;
-  // Whether branch is on origin: the run then continues it from its head, fetched, as a build worker continues its issue's branch.
+  // Whether branch is on origin: the run then continues it from its head, fetched.
   continues?: boolean | undefined;
   // The run's id (newFlowRunId), where the caller names it before the start; a new one otherwise. trigger: the flow trigger that started
   // it and the key of the event it fired on (trigger-runner.mts), which its run.started records.

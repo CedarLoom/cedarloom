@@ -181,6 +181,7 @@ test('gitea: every RepositoryProvider operation keeps the contract against docum
     ['rateLimits', [], { core: { limit: 0, remaining: 0, reset: 0 }, graphql: { limit: 0, remaining: 0, reset: 0 } }],
     ['repository', ['acme/app'], { admin: true, defaultBranch: 'main' }],
     ['isPublic', ['acme/app'], false],
+    ['repositorySettings', ['acme/app'], {}],
     ['rulesets', ['acme/app'], [
       { target: 'branch', active: true, bypassed: false, include: ['refs/heads/main'], exclude: [], rules: ['pull_request', 'required_status_checks', 'required_signatures', 'non_fast_forward', 'deletion'] },
       { target: 'branch', active: true, bypassed: false, include: ['refs/heads/release/*'], exclude: [], rules: ['non_fast_forward', 'deletion'] },
@@ -208,7 +209,7 @@ test('gitea: every RepositoryProvider operation keeps the contract against docum
     ['pullRequestState', ['acme/app', 12], { state: 'open', merged: false }],
     ['testMerge', ['acme/app', 12], { head: SHA, merge: '' }],
     ['pullRequestFiles', ['acme/app', 12], ['src/app.ts', 'src/new.ts', 'src/old.ts']],
-    ['commitVerifications', ['acme/app', 12], ['true', 'false']],
+    ['commitVerifications', ['acme/app', 12], ['false', 'true']],
     ['requestedReviewers', ['acme/app', 12], { users: ['bob'], teams: ['core'] }],
     ['reviewersAt', ['acme/app', 12, SHA], ['bob']],
     ['reviews', ['acme/app', 12, false], [{ author: 'bob', association: 'NONE', body: 'Looks good', at: '2026-12-15T10:05:00Z', url: 'https://gitea.example.com/acme/app/pulls/12#issuecomment-101', state: 'APPROVED' }]],
@@ -451,4 +452,15 @@ test('forgejo trigger events: a tag\'s run has no branch', () => {
   const workflow_runs = [run(1, { ref: 'refs/heads/main' }), run(2, { ref: 'refs/tags/main' }), run(3, { ref_type: 'tag', ref: 'main' }), run(4, { release: {} }), { ...run(5, { ref_type: 'tag', ref: 'refs/tags/v1' }), event: 'delete' }];
   const { on } = makeProvider({ 'GET /repos/acme/app/actions/runs': { status: 200, headers: {}, body: JSON.stringify({ workflow_runs }) } }, 'forgejo');
   assert.equal(on.triggerEvents('acme/app', 'workflow.completed', { branches: ['main'] }, '2026-01-01T00:00:00Z').length, 2);
+});
+
+test('forgejo run jobs: a failed job listed without steps is a lost runner only where the job itself has none', () => {
+  const jobs = (...list: object[]) => ({ status: 200, headers: {}, body: JSON.stringify(list) });
+  const { on } = makeProvider({
+    'GET /repos/acme/app/actions/runs/50/jobs': jobs({ id: 1, name: 'test', status: 'failure' }, { id: 2, name: 'lost', status: 'failure' }, { id: 3, name: 'old', status: 'failure' }),
+    'GET /repos/acme/app/actions/jobs/1': { status: 200, headers: {}, body: JSON.stringify({ id: 1, name: 'test', status: 'failure', steps: [{ number: 1, name: 'run', status: 'failure', started: '2026-12-15T10:00:00Z', stopped: '2026-12-15T10:01:00Z' }] }) },
+    'GET /repos/acme/app/actions/jobs/2': { status: 200, headers: {}, body: JSON.stringify({ id: 2, name: 'lost', status: 'failure' }) },
+    'GET /repos/acme/app/actions/jobs/3': 'not-found',
+  }, 'forgejo');
+  assert.deepEqual(on.runJobs('acme/app', 50).map((j) => j.steps.map((s) => [s.name, s.conclusion, s.startedAt])), [[['run', 'failure', '2026-12-15T10:00:00Z']], [], [['old', 'failure', null]]]);
 });

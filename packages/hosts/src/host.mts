@@ -67,6 +67,8 @@ export type Host = {
   envVersion: (env: NodeJS.ProcessEnv) => string | null;
   // The folder the CLI keeps its settings and plugins in.
   stateFolder: (env: NodeJS.ProcessEnv) => string;
+  // Why a worker does not run in the CLI's main interface, as the end of a start error; null: it does.
+  noMainInterface: string | null;
   // The variable that names stateFolder; null: none moves it.
   stateVar: string | null;
   // Whether the CLI takes a worker's settings and plugin folders as options (--settings, --plugin-dir). Such a worker runs with settings

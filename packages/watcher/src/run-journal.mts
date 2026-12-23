@@ -2,8 +2,7 @@
 // flow. Its start records the run and its step; its end records the step's end, the worker's result file, its point steps' outputs, its
 // last gate log and its pull request's merge risk lines as artifacts, the verdicts of the worker's reviews and pr.before steps and the run's end, which carries the job's ended event, folded from there into tasks.jsonl. A take's claim lives in a run of its own (claimRun), as
 // a take outlives the job it took. The journal records; it decides nothing, so a failed write is logged and the job goes on.
-import { closeSync, constants, fstatSync, lstatSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { closeSync, constants, fstatSync, lstatSync, openSync, readdirSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { fingerprintOf } from '@cedarloom/flow/fingerprint';
 import { appendEvent, foldRunToIndexes, readJournal, readTaskGeneration, recordArtifact, reduceRun, type GateDecision, type JournalEvent, type StepOutcome, taskGeneration } from '@cedarloom/flow/journal';
@@ -15,8 +14,7 @@ import { GATE_LOG, POINT_FILES } from '@cedarloom/shared/run-files';
 import { stepName, stepsHash } from '@cedarloom/flow/point-step';
 import { parseVerdict, ruleHashOf, type Verdict } from '@cedarloom/config/verdict';
 import { keysOf } from './caps.mts';
-import { type Job, log, message, outsideSandbox, readJson, repositoryOf, type TakesSnapshot, task, TASKS, UNSANDBOXED } from './common.mts';
-import { riskSection } from '@cedarloom/config/grade';
+import { type Job, log, message, outsideSandbox, readJson, type TakesSnapshot, task, TASKS, UNSANDBOXED } from './common.mts';
 import { type Level } from '@cedarloom/shared/log';
 import { type Event } from '@cedarloom/shared/task-record';
 import { reviewed } from './records/cause.mts';
@@ -138,7 +136,6 @@ export function runEnded(job: Job, ended: Ended, strict: boolean, say: Say = log
       if (!has('result')) result(job, step, say);
       if (!has('verdicts')) verdicts(job, step, say);
       if (!has('gate-log')) gateLog(job, step, say);
-      if (!has('merge-risk') && event.kind === 'build' && event.pr !== null) risk(job, event.pr, step, say);
       points(job, step, say, new Set(state.artifacts.filter((a) => a.kind === 'point').map((a) => a.name)));
       event = withReviews(event, readJournal(job.job).events);
       appendEvent(job.job, { event: 'run.ended', outcome: event.outcome ?? 'done', ...(event.reason ? { reason: event.reason.text } : {}), ...fingerprintOf(job.repo), taskEvent: event });
@@ -216,21 +213,6 @@ function gateLog(job: Job, step: string, say: Say) {
     const file = own(job, basename(GATE_LOG));
     if (file && (lstatSync(file, { throwIfNoEntry: false })?.mtimeMs ?? 0) >= Date.parse(job.started)) copied(job, file, 'gate-log', step);
   } catch (e) { say(`${job.repo}: job ${job.job}: gate log not recorded: ${message(e)}`, 'warn'); }
-}
-
-// The merge risk section of pull request pr's body (grade.mts riskSection) as an artifact of step, as the body reads at the job's end;
-// none for a body without one. Only a build job's: its worker wrote the body, while a follow-up's may be a person's. A body that cannot be read is logged.
-function risk(job: Job, pr: number, step: string, say: Say) {
-  let folder: string | undefined;
-  try {
-    const lines = riskSection(repositoryOf(job.repo).pullRequest(job.repo, pr).body);
-    if (lines === null) return;
-    folder = mkdtempSync(join(tmpdir(), 'cedarloom-risk-'));
-    writeFileSync(join(folder, 'merge-risk.md'), `${lines.join('\n')}\n`, { mode: 0o600 });
-    copied(job, join(folder, 'merge-risk.md'), 'merge-risk', step);
-  } catch (e) { say(`${job.repo}: job ${job.job}: merge risk lines not recorded: ${message(e)}`, 'warn'); } finally {
-    if (folder) rmSync(folder, { recursive: true, force: true });
-  }
 }
 
 // Why verdict v does not hold, or null: its rule must be one of rules, the hashes of the gates of the job's risk level and those above
