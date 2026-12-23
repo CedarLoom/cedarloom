@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { spawnSync, type SpawnSyncReturns } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { chmodSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { CLI, parses, PLUGINS, VERSION } from './fixtures.mts';
+import { testFolder } from '../../packages/shared/test/temp.mts';
 
 test('cli run: parses show, list and artifact and refuses anything else', async () => {
   await parses([
@@ -61,7 +61,7 @@ test('cli run show: lists the other issues of a batch run, as text and in state.
 // A home whose plugin install is this checkout and whose watcher state holds the given runs, each journal as the watcher writes it
 // (packages/flow/src/journal.mts), and the CLI run there.
 function runs(journals: Record<string, object[]>) {
-  const home = mkdtempSync(join(tmpdir(), 'cli-run-'));
+  const home = testFolder('cli-run-');
   mkdirSync(join(home, 'claude', 'plugins'), { recursive: true });
   writeFileSync(join(home, 'claude', 'plugins', 'installed_plugins.json'), JSON.stringify({ version: 2, plugins: { 'cedarloom@cedarloom': [{ scope: 'user', installPath: join(PLUGINS, 'cedarloom'), version: VERSION }] } }));
   const env: NodeJS.ProcessEnv = { ...process.env, HOME: home, CLAUDE_CONFIG_DIR: join(home, 'claude'), XDG_CONFIG_HOME: join(home, 'config'), XDG_STATE_HOME: join(home, 'state'), XDG_DATA_HOME: join(home, 'data') };
