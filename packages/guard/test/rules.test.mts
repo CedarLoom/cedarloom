@@ -51,14 +51,29 @@ test('guard test: a call is answered by its rule, and neither it nor gh runs and
   assert.deepEqual(asked('gh issue edit 5 -R o/r --body x'), ['depends', 'logged', 'github-body']);
   assert.deepEqual(asked('gh issue close 5 -R o/r --reason "not planned"'), ['depends', 'passes', 'github-removal']);
   assert.deepEqual(asked('git push https://example.invalid/o/r.git :v1'), ['depends', 'passes', 'git-push-unread']);
+  // No answer about the remote's tags lifts the merge or the release beside it.
+  assert.deepEqual(asked('git push https://example.invalid/o/r.git :v1 && gh pr merge 5'), ['refused', null, 'git-push-unread']);
+  assert.deepEqual(asked('git push https://example.invalid/o/r.git :v1 && gh release create v2'), ['refused', null, 'git-push-unread']);
   assert.ok(!existsSync(mark));
   assert.deepEqual([...readdirSync(join(home, 'work')), ...readdirSync(join(home, 'state'))], ['.git']);
+});
+
+test('guard test: a listed dispatch depends on the agent, as not each hook names the folder of the call', () => {
+  const { home, asked } = sandbox({ dispatchWorkflows: ['snapshots.yml'] });
+  const git = (...args: string[]) => assert.equal(spawnSync('git', ['-C', join(home, 'work'), ...args]).status, 0, args.join(' '));
+  git('remote', 'add', 'origin', 'https://github.com/o/r.git');
+  git('-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', 'commit', '-q', '--allow-empty', '-m', 'init');
+  for (const branch of ['main', 'feat']) git('update-ref', `refs/remotes/origin/${branch}`, 'HEAD');
+  git('symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/main');
+  assert.deepEqual(asked('gh workflow run snapshots.yml --ref feat'), ['depends', 'passes', 'github-dispatch']);
+  assert.deepEqual(asked('gh workflow run other.yml --ref feat'), ['refused', null, 'github-dispatch']);
 });
 
 test('guard test --path: a write of an owner file is refused, one of a settings file depends on its text, and another passes', () => {
   const { home, asked } = sandbox();
   assert.deepEqual(asked('--path', join(home, 'config', 'cedarloom', 'cedarloom.json')), ['refused', null, 'guard-files']);
-  assert.deepEqual(asked('--path', '.claude/settings.json'), ['depends', 'passes', 'guard-switch']);
+  for (const settings of ['.claude/settings.json', join(home, '.codex', 'config.toml')]) assert.deepEqual(asked('--path', settings), ['depends', 'passes', 'guard-switch'], settings);
+  assert.deepEqual(asked('--path', join(home, 'state', 'cedarloom', 'compile-cache', 'a')), ['refused', null, 'guard-files']);
   assert.deepEqual(asked('--path', 'README.md'), ['passes', null, null]);
 });
 

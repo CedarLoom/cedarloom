@@ -16,9 +16,9 @@ Each refusal of the [guard](github.md#guard) ends with the id of its rule in bra
 | `graphql-unread` | general | A GraphQL query from a file or stdin, or one the shell fills in | none |
 | `comment-unmarked` | general | A comment, a note or a review text on a watched repository without the agent line | none |
 | `guard-error` | general | A call whose check failed, or any call while the guard cannot run | none, locked |
-| `guard-files` | general | A write of the user config, also through a link or a folder above it | none, locked |
+| `guard-files` | general | A write of the user config or of the hooks' compiled code, also through a link or a folder above it | none, locked |
 | `guard-switch` | general | A change of a host's hook or plugin switch, a write of the installed plugin, and an agent started with other settings | none, locked |
-| `owner-files` | general | A write of the watcher's overrides.json, the user's flow templates, the extension store or the hooks' compiled code | none |
+| `owner-files` | general | A write of the watcher's overrides.json, the user's flow templates or the extension store | none |
 | `git-alias-unread` | git | A git alias set from the environment, by a value the shell fills in, or through a long chain of aliases | none |
 | `git-credentials` | git | git credential fill, and the get of a credential helper | none |
 | `git-tag-push` | git | A git push that names a tag or sends all tags, by its words or by the settings of the repository | `actions.release` |
@@ -59,7 +59,7 @@ Each refusal of the [guard](github.md#guard) ends with the id of its rule in bra
 | `gitea-removal` | gitea | A delete of an issue | `actions.removals` |
 | `gitea-body` | gitea | A write of an issue's text by another program than cedarloom | `actions.removals` |
 | `gitea-owner-label` | gitea | A label change that names an owner's label, may name one, or may take a risk label away | none |
-| `azure-merge` | azure | A pull request completed, set to complete by itself or voted on | none |
+| `azure-merge` | azure | A pull request completed or set to complete by itself | none |
 | `azure-release` | azure | az pipelines release create, artifacts universal publish, and the release, packaging and approval routes | `actions.release` |
 | `azure-dispatch` | azure | az pipelines run and build queue, and the routes that start a run | `actions.dispatch` |
 | `azure-admin` | azure | Changes of projects, repositories, policies, permissions, service connections, variables and other settings | none |

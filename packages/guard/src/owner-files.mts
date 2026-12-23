@@ -4,7 +4,7 @@
 import { accessSync, constants, lstatSync, readlinkSync, realpathSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, normalize, relative, resolve } from 'node:path';
-import { ownerFiles, ownerFolders, userFolder } from '@cedarloom/shared/state';
+import { ownerFiles, ownerFolders, stateFolder, userFolder } from '@cedarloom/shared/state';
 import { diskFold } from '@cedarloom/shared/fold';
 import { OVER, program, shown } from '@cedarloom/config/guard-names';
 
@@ -121,20 +121,26 @@ export function identity(files: string[], folders: string[], keys: Keys): { is: 
 const S = '\\/+(?:\\.\\/+)*';
 // Matched against the command as the disk folds it.
 const CONFIG_NAME = new RegExp(`(?:\\.config|xdg_config_home)\\}?${S}cedarloom${S}cedarloom\\.json`, 'i');
+// The hooks' compiled code, which the guard runs from.
+const COMPILED_NAMES = [
+  new RegExp(`(?:\\.local${S}state|xdg_state_home(?::?-[^}]*)?)\\}?["']?${S}cedarloom${S}compile-cache(?![\\w.-])`, 'i'),
+  new RegExp(`cedarloom_state_dir(?::?-[^}]*)?\\}?["']?${S}compile-cache(?![\\w.-])`, 'i'),
+];
 const XDG_NAMES = [
   CONFIG_NAME,
+  ...COMPILED_NAMES,
   new RegExp(`(?:\\.config|xdg_config_home)\\}?${S}cedarloom${S}flows(?![\\w.-])`, 'i'),
   new RegExp(`(?:\\.local${S}state|xdg_state_home(?::?-[^}]*)?)\\}?["']?${S}cedarloom${S}watcher${S}overrides\\.json`, 'i'),
-  new RegExp(`(?:\\.local${S}state|xdg_state_home(?::?-[^}]*)?)\\}?["']?${S}cedarloom${S}(?:extensions|compile-cache)(?![\\w.-])`, 'i'),
+  new RegExp(`(?:\\.local${S}state|xdg_state_home(?::?-[^}]*)?)\\}?["']?${S}cedarloom${S}extensions(?![\\w.-])`, 'i'),
   new RegExp(`cedarloom_state_dir(?::?-[^}]*)?\\}?["']?${S}watcher${S}overrides\\.json`, 'i'),
-  new RegExp(`cedarloom_state_dir(?::?-[^}]*)?\\}?["']?${S}(?:extensions|compile-cache)(?![\\w.-])`, 'i'),
+  new RegExp(`cedarloom_state_dir(?::?-[^}]*)?\\}?["']?${S}extensions(?![\\w.-])`, 'i'),
 ];
-// The owner's files and folders with their names in a command's text: all of them, and the user config alone, which holds the guard's settings.
+// The owner's files and folders with their names in a command's text: all of them, and those the guard itself runs by, its settings in the user config and its compiled code.
 type Owned = { files: string[]; folders: string[]; names: RegExp[] };
 const all = (env: NodeJS.ProcessEnv): Owned => ({ files: ownerFiles(env), folders: ownerFolders(env), names: XDG_NAMES });
-const config = (env: NodeJS.ProcessEnv): Owned => ({ files: [join(userFolder(env), 'cedarloom.json')], folders: [], names: [CONFIG_NAME] });
-// The rule of a write that touches one of the owner's files (touches): the user config's where it may be that file, else the others'.
-const ruleOf = (env: NodeJS.ProcessEnv, touches: (owned: Owned) => boolean) => (!touches(all(env)) ? null : touches(config(env)) ? 'guard-files' : 'owner-files');
+const guards = (env: NodeJS.ProcessEnv): Owned => ({ files: [join(userFolder(env), 'cedarloom.json')], folders: [join(stateFolder(env), 'compile-cache')], names: [CONFIG_NAME, ...COMPILED_NAMES] });
+// The rule of a write that touches one of the owner's files (touches): guard-files where it may be one the guard runs by, else the others'.
+const ruleOf = (env: NodeJS.ProcessEnv, touches: (owned: Owned) => boolean) => (!touches(all(env)) ? null : touches(guards(env)) ? 'guard-files' : 'owner-files');
 const below = (path: string, folder: string) => { const rel = relative(folder, path); return rel && !rel.startsWith('..') && !isAbsolute(rel) ? rel : null; };
 // The real path of a file, a link resolved too, else of its folder; and the path a link names, as a command would spell it.
 export const whole = (path: string) => { try { return realpathSync.native(path); } catch { try { return resolve(realpathSync.native(dirname(path)), basename(path)); } catch { return path; } } };

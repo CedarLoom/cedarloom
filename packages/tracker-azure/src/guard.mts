@@ -7,7 +7,7 @@ import { type RuleId, type RuleTexts, SHARED } from '@cedarloom/config/guard-rul
 
 // What each rule says, by its id (packages/guard/src/texts.mts).
 export const TEXTS: RuleTexts<'azure'> = {
-  'azure-merge': { ...SHARED.merge, match: 'A pull request completed, set to complete by itself or voted on' },
+  'azure-merge': { ...SHARED.merge, match: 'A pull request completed or set to complete by itself' },
   'azure-release': { ...SHARED.release, match: 'az pipelines release create, artifacts universal publish, and the release, packaging and approval routes' },
   'azure-dispatch': { ...SHARED.dispatch, match: 'az pipelines run and build queue, and the routes that start a run' },
   'azure-admin': { description: 'an Azure DevOps admin operation', reason: SHARED.ownerDoes, match: 'Changes of projects, repositories, policies, permissions, service connections, variables and other settings' },
