@@ -109,19 +109,19 @@ const PAGE = 100;
 function githubSettings(gh: (...args: string[]) => string, repo: string): RepositorySettings {
   type Shown = { admin: boolean; org: string | null; autoMerge: boolean | null; deletes: boolean | null; security: Record<string, { status?: string } | undefined> | null };
   const shown = JSON.parse(gh('api', `repos/${repo}`, '--jq', '{admin: (.permissions.admin == true), org: (if .owner.type == "Organization" then .owner.login else null end), autoMerge: .allow_auto_merge, deletes: .delete_branch_on_merge, security: .security_and_analysis}')) as Shown;
-  // In a list, as gh prints a null as nothing, like the empty answer of a switch that is on.
-  const read = (path: string, jq: string, missing: false | null): unknown => {
-    try { const out = gh('api', path, '--jq', `[${jq}]`).trim(); return out ? (JSON.parse(out) as unknown[])[0] : true; } catch (e) {
+  // What jq gives on every page. In a list, as gh prints a null as nothing, like the empty answer of a switch that is on.
+  const read = (path: string, jq: string, missing: false | null): unknown[] | null => {
+    try { const out = gh('api', path, '--paginate', '--jq', `[${jq}]`).trim(); return out ? out.split('\n').flatMap((page) => JSON.parse(page) as unknown[]) : [true]; } catch (e) {
       const why = String((e as { stderr?: string }).stderr ?? '');
-      if (/HTTP 404/.test(why)) return missing;
+      if (/HTTP 404/.test(why)) return missing === null ? null : [missing];
       if (/HTTP 403/.test(why) && !RATE_LIMIT.test(why)) return null;
       throw e;
     }
   };
-  const off = shown.admin ? false : null, flag = (path: string, jq: string, missing: false | null = null) => { const value = read(path, jq, missing); return typeof value === 'boolean' ? value : null; };
+  const off = shown.admin ? false : null, flag = (path: string, jq: string, missing: false | null = null) => { const value = read(path, jq, missing)?.[0]; return typeof value === 'boolean' ? value : null; };
   // A plan without a feature leaves it out of the block.
   const secured = (name: string, feature: string): RepositorySettings => (shown.security === null ? { [name]: null } : shown.security[feature] ? { [name]: shown.security[feature].status === 'enabled' } : {});
-  const environments = read(`repos/${repo}/environments?per_page=100`, '[.environments[] | .deployment_branch_policy != null]', null) as boolean[] | null;
+  const environments = read(`repos/${repo}/environments?per_page=100`, '.environments[] | .deployment_branch_policy != null', null);
   return {
     immutableReleases: flag(`repos/${repo}/immutable-releases`, '.enabled', off),
     autoMerge: shown.autoMerge, deleteMergedBranches: shown.deletes,

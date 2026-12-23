@@ -369,11 +369,11 @@ test('github repositorySettings: a 404 is a switch that is off for an admin alon
     return answer.startsWith('gh: ') ? failed(answer) : answer;
   }).repositorySettings('o/r');
   const admin = { admin: true, org: 'o', autoMerge: false, deletes: true, security: { secret_scanning: { status: 'enabled' }, secret_scanning_push_protection: { status: 'disabled' } } };
-  // The plan's answer has no dependabot_security_updates; an answer without a body is a switch that is on.
-  assert.deepEqual(settings(admin, { 'repos/o/r/vulnerability-alerts': '', 'repos/o/r/actions/permissions': '[true]\n', 'repos/o/r/environments?per_page=100': '[[true,false]]\n', 'orgs/o': '[null]\n' }), {
+  // The second page of environments holds one without limits. The plan's answer has no dependabot_security_updates; an answer without a body is a switch that is on.
+  assert.deepEqual(settings(admin, { 'repos/o/r/vulnerability-alerts': '', 'repos/o/r/actions/permissions': '[true]\n', 'repos/o/r/environments?per_page=100': '[true]\n[false]\n', 'orgs/o': '[null]\n' }), {
     immutableReleases: false, autoMerge: false, deleteMergedBranches: true, dependencyAlerts: true, secretScanning: true, pushProtection: false, pinnedActions: true, limitedEnvironments: false, keptIssues: null,
   });
-  assert.deepEqual(settings({ admin: false, org: null, autoMerge: null, deletes: null, security: null }, { 'repos/o/r/actions/permissions': 'gh: Forbidden (HTTP 403)', 'repos/o/r/environments?per_page=100': '[[]]\n' }), {
+  assert.deepEqual(settings({ admin: false, org: null, autoMerge: null, deletes: null, security: null }, { 'repos/o/r/actions/permissions': 'gh: Forbidden (HTTP 403)', 'repos/o/r/environments?per_page=100': '[]\n' }), {
     immutableReleases: null, autoMerge: null, deleteMergedBranches: null, dependencyAlerts: null, dependencyUpdates: null, secretScanning: null, pushProtection: null, pinnedActions: null,
   });
   assert.throws(() => settings(admin, { 'orgs/o': 'gh: Server Error (HTTP 500)' }), /gh failed/);
