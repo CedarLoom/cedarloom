@@ -114,7 +114,7 @@ git remote set-head origin --auto
 cedarloom ready-check ../ticket.md --red-first
 ```
 
-The first line names `main`, your main branch. The second should print nothing: at least one check still fails, so there is work to do.
+The second command names `main`, your main branch. The third should print nothing: at least one check still fails, so there is work to do.
 
 ## Step 6: File the ticket
 
@@ -131,7 +131,9 @@ cedarloom start
 cedarloom ready you/trail-notes#4
 ```
 
-## Or let an agent refine it
+Not every ticket needs this form. The watcher's default flow also takes a ticket in free text. If the text is too thin, it asks you on the issue whether to refine it first (`A`) or build it as it is (`B`). The form pays off when a wrong guess costs you more than writing these lines.
+
+## Step 7: Or let an agent refine it
 
 An agent can do steps 2 to 4 with you. It works on an issue that exists, so file the thin ticket first:
 
@@ -148,10 +150,6 @@ Start Claude Code in the project folder and type this, with your GitHub name and
 It reads the issue and the code, and asks you the open questions in one message, each with a recommended answer. Then it shows you the new text. It changes the issue only after you say yes.
 
 If the watcher runs for this repository, you can add two labels to the issue instead: `cl:refine` and `cl:ready-for-agent`. A worker then rewrites the text, and the build follows without waiting for your yes. With `cl:refine` alone, the work stops after the new text, so you can read it first.
-
-## Does every ticket need this form?
-
-No. The watcher's default flow also takes a ticket in free text. If the text is too thin, it asks you on the issue whether to refine it first (`A`) or build it as it is (`B`). The form pays off when a wrong guess costs you more than writing these lines.
 
 ## If it does not work
 

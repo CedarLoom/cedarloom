@@ -163,10 +163,10 @@ claude
 Type this at its prompt:
 
 ```text
-/workflow Show the total with one decimal place. It prints 14.099999999999998 km now. Open a pull request.
+/workflow Show the total with one decimal place. It prints 14.099999999999998 km now. Add a test. Open a pull request.
 ```
 
-`/workflow` matters: without it, Claude Code works as usual. With it, CedarLoom picks a flow: the steps and checks this change goes through. Claude Code may ask before it edits files or runs commands. Read each request and allow the ones you agree with.
+`/workflow` matters: with it, CedarLoom picks a flow, which is the list of steps and checks this change goes through. A request without it gets no flow. Claude Code may ask before it edits files or runs commands. Read each request and allow the ones you agree with.
 
 ## Step 4: Read the risk line
 

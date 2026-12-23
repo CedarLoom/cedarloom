@@ -109,7 +109,7 @@ export default async (): Promise<Config> => ({
       logo: {alt: '', src: 'cedarloom-icon.svg', href: 'https://cedarloom.github.io/', target: '_self'},
       items: [
         // The home page of this build, /next/ included, active on every page but the guides' and the app's.
-        {label: 'Workflow', to: '/', activeBaseRegex: '^/cedarloom/(next/)?(?!(app|guides)(/|$))', position: 'left'},
+        {label: 'Workflow', to: '/', activeBaseRegex: '^/cedarloom/(?!(next/)?(app|guides)(/|$))', position: 'left'},
         {label: 'Guides', to: '/guides', position: 'left'},
         {label: 'App', to: '/app', position: 'left'},
         {type: 'dropdown', label: 'Products', position: 'left', items: switcher},
