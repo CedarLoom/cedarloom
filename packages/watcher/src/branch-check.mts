@@ -22,7 +22,7 @@ import { hookFreeGit, hookFreeGitBatch } from '@cedarloom/shared/git';
 import { globMatcher } from '@cedarloom/shared/glob';
 import { help } from '@cedarloom/shared/help';
 import { keptBranchRules, learnedBranchRules } from './branch-rules.mts';
-import { headChecks, loader, message, namesOf, repositoryOf } from './common.mts';
+import { headChecks, loader, logAt, message, namesOf, repositoryOf } from './common.mts';
 
 // A rule a pull request or branch breaks: at names the commit, file or field, by who can meet it (a worker; the owner; a check that
 // still runs).
@@ -306,5 +306,6 @@ function run(argv: string[]): number {
 }
 const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } };
 if (isMain() && !help(import.meta.url, process.argv.slice(2))) {
+  logAt('info', (line) => console.error(line));
   try { process.exitCode = run(process.argv.slice(2)); } catch (e) { console.error(message(e)); process.exitCode = 2; }
 }

@@ -156,8 +156,9 @@ export const CLONES = join(DATA && isAbsolute(DATA) ? DATA : join(homedir(), '.l
 // The log at the level start passed to the supervisor and the supervisor to the watcher (docs/watcher/index.md#log); the commands log
 // nothing of their own.
 let logLine = logger('info', (line) => console.log(line));
-// Sets the log's level and starts its hold tracking anew, as each watcher and supervisor process does.
-export const logAt = (level: LogLevel) => { logLine = logger(level, (line) => console.log(line)); };
+// Sets the log's level and starts its hold tracking anew, as each watcher and supervisor process does. write: where a script whose stdout
+// is its answer sends the lines.
+export const logAt = (level: LogLevel, write = (line: string) => console.log(line)) => { logLine = logger(level, write); };
 // What a line says is held: a start, or the merges of a repository whose default branch is red, with its fix; owner: a step the
 // watcher leaves to the owner, as a failed push-only run (cedarloom todo).
 export type Hold = 'start' | 'merges' | 'owner';
