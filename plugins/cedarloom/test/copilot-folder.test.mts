@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
@@ -21,4 +21,19 @@ test('copilot adapter: a relative path that may lead to a guarded file passes on
   assert.ok(reason('rm config.json')?.includes(`start it with cd and the absolute path of their folder, such as cd ${JSON.stringify(cwd)} && ...`));
   assert.equal(reason(`cd ${JSON.stringify(cwd)} && rm config.json`), null);
   assert.equal(reason('rm package.json'), null);
+});
+
+test('copilot adapter: a refusal is passed on with and without a rule id, and says how to name the folder where its rule reads one', () => {
+  const home = mkdtempSync(join(tmpdir(), 'copilot-refusal-')), hook = join(home, 'hook.mjs');
+  const script = relative(fileURLToPath(new URL('..', import.meta.url)), hook);
+  const answered = (reason: string | undefined, toolName = 'bash') => {
+    writeFileSync(hook, `console.log(${JSON.stringify(JSON.stringify({ hookSpecificOutput: { permissionDecision: 'deny', permissionDecisionReason: reason } }))});`);
+    const run = spawnSync(process.execPath, [ADAPTER, 'preToolUse', script], { cwd: home, encoding: 'utf8', input: JSON.stringify({ sessionId: 's', cwd: home, toolName, toolArgs: { command: 'x', path: 'x' } }) });
+    const { permissionDecision, permissionDecisionReason } = JSON.parse(run.stdout) as Record<string, string>;
+    assert.equal(permissionDecision, 'deny', reason);
+    return permissionDecisionReason!.includes('start it with cd');
+  };
+  for (const reason of [undefined, 'refused', 'refused a push it cannot read', 'refused [github-merge]', '[guard-files] is not at the end']) assert.equal(answered(reason), false, reason);
+  for (const reason of ['x [git-push-unread]', 'x [guard-files]', 'x [guard-switch]', 'x [owner-files]', 'could not check this command (more than 9 paths), so it is refused. [guard-error]']) assert.equal(answered(reason), true, reason);
+  assert.equal(answered('x [guard-files]', 'edit'), false);
 });

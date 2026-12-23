@@ -11,7 +11,7 @@ export const CALL_FILES = SCRIPT_EXTENSIONS.map((e) => `call${e}`);
 const EXT_FILES = new Set(SCRIPT_EXTENSIONS.map((e) => `ext${e}`));
 // npm/npx boolean flags that take no following value word when npm strips its own options before --.
 const NPM_BOOL = new Set(['-y', '--yes', '--no', '-s', '--silent', '-q', '--quiet', '--verbose', '--offline', '--prefer-offline', '--prefer-online', '--ws', '--workspaces', '--include-workspace-root']);
-// The call aliased gives for an alias past its depth limit, which gitCategory refuses as GIT_ALIAS.
+// The call aliased gives for an alias past its depth limit, which gitCategory refuses as git-alias-unread.
 export const DEEP_ALIAS = '\0alias';
 
 // The words of a call a judge reads (JUDGES) after its keywords, wrappers and assignments, the text of sh -c, env -S, eval or

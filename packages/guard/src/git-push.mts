@@ -6,6 +6,7 @@ import { dirname, isAbsolute, resolve } from 'node:path';
 import { gitProgram, hookFreeGit } from '@cedarloom/shared/git';
 import { sh } from '@cedarloom/shared/child';
 import { plainTag } from './github.mts';
+import { lookup } from './lookups.mts';
 import { lostFolder } from './owner-files.mts';
 import { readShell } from './read-shell.mts';
 
@@ -207,7 +208,7 @@ function ask(dir: string, args: string[], no: number, env?: Record<string, strin
   const key = JSON.stringify([dir, args]);
   if (!known.has(key)) {
     try {
-      if (args[0] === 'ls-remote') hookFreeGit(dir, gitProgram(), 5000, env)(...args);
+      if (args[0] === 'ls-remote') lookup(`whether the remote of the push has the tag ${args.at(-1)!.replace('refs/tags/', '')} (git ls-remote)`, () => hookFreeGit(dir, gitProgram(), 5000, env)(...args));
       else reads(dir, args);
       known.set(key, true);
     } catch (error) {

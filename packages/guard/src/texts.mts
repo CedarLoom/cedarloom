@@ -1,0 +1,33 @@
+// What each rule of the guard says, and the refusal it gives. A forge's texts stand in its guard module, which only a command that reaches the forge loads.
+import { shown } from '@cedarloom/config/guard-names';
+import { PROVIDER_RULES, type RuleId, type RuleProvider, type RuleText, type RuleTexts } from '@cedarloom/config/guard-rules';
+import { TEXTS as cedarloom } from './cedarloom.mts';
+import { type Forge, forge } from './forges.mts';
+import { TEXTS as git } from './git.mts';
+import { TEXTS as github } from './github.mts';
+
+const general: RuleTexts<'general'> = {
+  'shell-budget': { description: 'a command too long or nested too deep for it to read', reason: "Split it into shorter commands, or quote a here-document's delimiter (<<'EOF') where its body needs no expansion.", match: 'A command past the limit of length or nesting the guard reads' },
+  'shell-unread': { description: 'a call whose program, command, options or request the shell supplies in a form the guard cannot read', reason: 'Write the program, its command and each option literally, as quoted words: no unquoted $ or backtick, xargs, find -exec, parallel, gh alias or curl or wget config file. A quoted "$value" passes as an option\'s value or in a read (view, list).', match: 'A program, a command, an option or a request the shell fills in, or one read from a config file' },
+  'api-path-unread': { description: 'a write to an API path the shell fills in, which the guard cannot read', reason: 'Write the path and method literally, without a shell variable or a backtick; a $ the path itself holds, such as Azure DevOps workitems/$Bug, as %24.', match: "A write to a tracker's API whose method or path the shell fills in" },
+  'graphql-unread': { description: 'a GraphQL query from a file or stdin, which the guard cannot read', reason: 'The owner does this themselves.', match: 'A GraphQL query from a file or stdin, or one the shell fills in' },
+  'comment-unmarked': { description: "an agent's comment without the line that marks it as one", reason: 'End the text with an empty line and the line `<!-- cedarloom: agent -->`, and post it from a file named by its absolute path (gh: `--body-file <path>`). Only a comment the user dictated goes without the line: put `CEDARLOOM_DICTATED=1` before the command, and the watcher takes it for their own words.', match: 'A comment, a note or a review text on a watched repository without the agent line' },
+  'guard-error': { description: 'a call it could not check', reason: 'The refusal names the error.', match: 'A call whose check failed, or any call while the guard cannot run' },
+  'guard-files': { description: 'a write of a file only the owner writes (the user config)', reason: 'Ask the owner: they change it with `cedarloom config set` or `cedarloom model set` in a terminal, or in the app.', match: 'A write of the user config, also through a link or a folder above it' },
+  'guard-switch': { description: "a change that turns CedarLoom's hooks or plugin off, a worker's change of a settings file's env, or a shell write of a host's settings file, which the guard cannot read", reason: 'The owner does this in a terminal of their own. Change any other setting of that file with the file edit tool, and start an agent with its own settings and home folder.', match: "A change of a host's hook or plugin switch, a write of the installed plugin, and an agent started with other settings" },
+  'owner-files': { description: "a write of a file only the owner writes (the watcher's overrides.json, a file of the user's flow templates, or a file of the extension store, whose approvals and grants the owner writes)", reason: 'Ask the owner: they change it with `cedarloom config set` or `cedarloom model set` in a terminal, or in the app.', match: "A write of the watcher's overrides.json, the user's flow templates, the extension store or the hooks' compiled code" },
+};
+const OWN: Partial<Record<RuleProvider, Record<string, RuleText>>> = { general, git, cedarloom, github };
+export const providerOf = (id: RuleId) => (Object.keys(PROVIDER_RULES) as RuleProvider[]).find((name) => id in PROVIDER_RULES[name])!;
+/** What a rule says; a forge's needs its module loaded (forges.mts load). */
+export function textOf(id: RuleId): RuleText {
+  const provider = providerOf(id);
+  const texts: Record<string, RuleText> = OWN[provider] ?? forge(provider as Forge).TEXTS;
+  return texts[id]!;
+}
+
+export type Refused = { rule: RuleId; text: string };
+/** The refusal of a rule, for the words of a call where one is named. said: what it says where it differs from the rule's own text. */
+export function refuse(rule: RuleId, words?: string, said: Pick<RuleText, 'description' | 'reason'> = textOf(rule)): Refused {
+  return { rule, text: `CedarLoom guard refused ${said.description}${words === undefined ? '' : `: \`${shown(words).slice(0, 120)}\``}. ${said.reason}` };
+}
