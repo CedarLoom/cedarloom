@@ -7,6 +7,8 @@ import { type Host, listErrors, listProblem, PLUGIN_ID, REPOSITORY, UNATTENDED, 
 export const COPILOT_EFFORTS = ['medium', 'high', 'xhigh', 'max'];
 
 // The facts are from https://docs.github.com/en/copilot/reference/copilot-cli-reference, untested live.
+const copilotFolder = (env: NodeJS.ProcessEnv) => env['COPILOT_HOME'] || join(env['HOME'] || homedir(), '.copilot');
+
 export const copilot = {
   name: 'Copilot CLI',
   program: 'copilot',
@@ -56,7 +58,7 @@ export const copilot = {
   benchesNewModels: false,
   marksSubagents: true,
   envVersion: () => null,
-  stateFolder: (env) => env['COPILOT_HOME'] || join(env['HOME'] || homedir(), '.copilot'),
+  stateFolder: copilotFolder,
   stateVar: 'COPILOT_HOME',
   workerSettings: false,
   ownSandbox: false,
@@ -64,6 +66,19 @@ export const copilot = {
   minimum: 'copilotCli',
   container: null,
   process: null,
+  switches: {
+    settings: (env) => [join(copilotFolder(env), 'settings.json')],
+    // Copilot keeps its list of installed plugins in config.json, which it alone writes, so its settings.json may not be there yet.
+    unmade: true,
+    project: ['\\.github\\/copilot\\/settings(?:\\.local)?\\.json'],
+    folders: ['/.github', '/.github/copilot'],
+    plugins: (env) => [join(copilotFolder(env), 'installed-plugins', 'cedarloom', 'cedarloom')],
+    lists: (env) => [join(copilotFolder(env), 'config.json')],
+    vars: ['COPILOT_HOME'],
+    bare: [],
+    packages: [],
+  },
+  lock: null,
   shortAnswers: null,
 } satisfies Host;
 

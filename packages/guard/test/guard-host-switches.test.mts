@@ -142,6 +142,17 @@ test('guard: a host\'s command does not turn its CedarLoom plugin or its hooks o
   ], SWITCH);
 });
 
+test('guard: a host is not started without its hooks by a variable, nor with another Node.js', async () => {
+  const { home, shell, ask } = machine({ 'bin/node': '', 'bin/other': '', 'tools/x': '' }, { PATH: dirname(process.execPath) });
+  await answers(shell, [
+    'CLAUDE_CODE_SIMPLE=1 claude -p hi', 'export CLAUDE_CODE_SAFE_MODE=1; claude -p hi', 'env CLAUDE_CODE_SIMPLE=1 npx @anthropic-ai/claude-code -p hi', 'NODE_OPTIONS="--require ./x.cjs" codex exec hi',
+    'PATH=~/bin:$PATH claude -p hi', `export PATH="${home}/bin:$PATH" && codex exec hi`, 'PATH=~/tools claude -p hi', 'PATH="$(pwd)/x:$PATH" claude -p hi',
+  ], [
+    'CLAUDE_CODE_SIMPLE= claude -p hi', 'CLAUDE_CODE_SIMPLE_SYSTEM_PROMPT=1 claude -p hi', 'NODE_OPTIONS=--max-old-space-size=4096 npm test', 'PATH=~/bin:$PATH npm test', 'PATH=~/tools:$PATH claude -p hi', 'export PATH="$PATH:$(pwd)/x"; claude --version',
+  ], SWITCH);
+  await answers((call: Call) => ask(...call), [['Write', { file_path: '.claude/settings.json', content: '{ "env": { "CLAUDE_CODE_SIMPLE": "1" } }' }]], [], SWITCH);
+});
+
 test('guard: a host started with a settings file is judged by the file in the folder it starts in', async () => {
   const { shell } = machine({ 'project/local.json': '{ "model": "opus" }', 'project/sub/local.json': '{ "disableAllHooks": true }', 'project/sub/fine.json': '{ "model": "opus" }' });
   await answers(shell, [

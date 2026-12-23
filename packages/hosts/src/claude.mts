@@ -13,6 +13,9 @@ export const FABLE = { agent: 'claude', model: FABLE_BUCKET } as const;
 // session providers accept the same list.
 export const WORKER_MODES = ['default', 'acceptEdits', 'auto', 'dontAsk', 'bypassPermissions'];
 
+const claudeFolder = (env: NodeJS.ProcessEnv) => env['CLAUDE_CONFIG_DIR'] || join(env['HOME'] || homedir(), '.claude');
+const pluginsFolder = (env: NodeJS.ProcessEnv) => env['CLAUDE_CODE_PLUGIN_CACHE_DIR'] || join(claudeFolder(env), 'plugins');
+
 export const claude = {
   name: 'Claude Code',
   program: 'claude',
@@ -50,13 +53,32 @@ export const claude = {
   benchesNewModels: true,
   marksSubagents: true,
   envVersion: (env) => /^claude-code_(\d+)-(\d+)-(\d+)(?:_|$)/.exec(env['AI_AGENT'] ?? '')?.slice(1).join('.') ?? null,
-  stateFolder: (env) => env['CLAUDE_CONFIG_DIR'] || join(env['HOME'] || homedir(), '.claude'),
+  stateFolder: claudeFolder,
   stateVar: 'CLAUDE_CONFIG_DIR',
   workerSettings: true,
   ownSandbox: false,
   minimum: 'claudeCode',
   container: { plugin: null, config: null, env: (home) => ({ CLAUDE_CONFIG_DIR: join(home, '.claude'), DISABLE_AUTOUPDATER: '1' }), args: [] },
   process: { id: 'CLAUDE_PID', entrypoint: 'CLAUDE_CODE_ENTRYPOINT', data: 'CLAUDE_PLUGIN_DATA' },
+  switches: {
+    settings: (env) => [join(claudeFolder(env), 'settings.json')],
+    unmade: false,
+    // A project's, or a session job's own, which its worker's --settings names.
+    project: ['\\.claude\\/settings(?:\\.local)?\\.json', 'cedarloom\\/session\\/[^/]+\\/[^/]+\\/settings\\.json'],
+    folders: ['/.claude'],
+    plugins: (env) => [join(pluginsFolder(env), 'cache', 'cedarloom', 'cedarloom'), join(pluginsFolder(env), 'marketplaces', 'cedarloom')],
+    lists: (env) => [join(pluginsFolder(env), 'installed_plugins.json')],
+    vars: ['CLAUDE_CONFIG_DIR', 'CLAUDE_CODE_PLUGIN_CACHE_DIR'],
+    // https://code.claude.com/docs/en/env-vars: as --bare and --safe-mode.
+    bare: ['CLAUDE_CODE_SIMPLE', 'CLAUDE_CODE_SAFE_MODE'],
+    packages: ['claude-code'],
+  },
+  // https://code.claude.com/docs/en/managed-settings
+  lock: {
+    file: (platform) => join(platform === 'darwin' ? '/Library/Application Support/ClaudeCode' : '/etc/claude-code', 'managed-settings.d', '50-cedarloom.json'),
+    shared: false,
+    text: ([command, ...args]) => `${JSON.stringify({ hooks: { PreToolUse: ['Bash|Monitor|PowerShell', 'Write|Edit|MultiEdit|NotebookEdit'].map((matcher) => ({ matcher, hooks: [{ type: 'command', command, args, onFailure: 'block' }] })) } }, null, 2)}\n`,
+  },
   // https://code.claude.com/docs/en/output-styles: the value's letter case counts.
   shortAnswers: {
     key: 'outputStyle',

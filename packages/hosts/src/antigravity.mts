@@ -2,6 +2,8 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { type Host, LOW, REPOSITORY, UNATTENDED, vendorModelErrors, vendorModelProblem } from './host.mts';
 
+const antigravityFolder = (env: NodeJS.ProcessEnv) => join(env['HOME'] || homedir(), '.gemini');
+
 export const antigravity = {
   name: 'Antigravity',
   program: 'agy',
@@ -50,7 +52,7 @@ export const antigravity = {
   benchesNewModels: false,
   marksSubagents: false,
   envVersion: () => null,
-  stateFolder: (env) => join(env['HOME'] || homedir(), '.gemini'),
+  stateFolder: antigravityFolder,
   stateVar: null,
   workerSettings: false,
   ownSandbox: true,
@@ -64,6 +66,18 @@ export const antigravity = {
     args: ['--settings', JSON.stringify({ modelProvider: 'gemini' })],
   },
   process: null,
+  switches: {
+    settings: () => [],
+    unmade: false,
+    project: [],
+    folders: [],
+    plugins: (env) => [join(antigravityFolder(env), 'antigravity', 'plugins', 'cedarloom'), join(antigravityFolder(env), 'config', 'plugins', 'cedarloom')],
+    lists: () => [],
+    vars: [],
+    bare: [],
+    packages: [],
+  },
+  lock: null,
   // Its verbosity sets how much of the work the conversation shows, not how the agent writes (https://antigravity.google/docs/cli-settings).
   shortAnswers: null,
 } satisfies Host;

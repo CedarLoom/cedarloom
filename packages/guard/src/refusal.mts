@@ -13,7 +13,7 @@ import { judgeOf, loadForges } from './judges.mts';
 import { known } from './known-values.mts';
 import { logged } from './logged.mts';
 import { disk, namesOwnerFile } from './owner-files.mts';
-import { type Added, riskRefs } from './ready-call.mts';
+import { type Added, relabels, riskRefs } from './ready-call.mts';
 import { reads } from './reads.mts';
 import { refuse, type Refused } from './texts.mts';
 import { shellCategory } from './unread.mts';
@@ -24,8 +24,10 @@ export async function refusal(command: string, ...[allow, consent, ready, read, 
   // Agents give a hook 30 seconds or more, and one lookup may take 10.
   const until = Date.now() + 15_000;
   const olds = new Map<string, Old>();
-  for (const text of known(command, env, cwd ?? '.')) {
-    const one = await textRefusal(text, allow, consent, ready, read, comment, env, cwd, until, olds);
+  const texts = known(command, env, cwd ?? '.');
+  const all = () => texts.flatMap((text) => readCalls(text).calls.map(plain));
+  for (const text of texts) {
+    const one = await textRefusal(text, allow, consent, ready, read, comment, env, cwd, until, olds, all);
     if (one.refused) return one;
     found.push(one);
   }
@@ -34,6 +36,8 @@ export async function refusal(command: string, ...[allow, consent, ready, read, 
 }
 type Tail<F extends (first: string, ...rest: never[]) => unknown> = Parameters<F> extends [string, ...infer R] ? R : never;
 
+// A call's words without the SPLIT marks, as the judges read them.
+const plain = (words: string[]) => words.map((w) => w.replaceAll(SPLIT, ''));
 // A change of labels while no owner's label was read, which counts every label: the label rule refuses it and says why.
 const LABEL_UNREAD = { description: 'a label change while the CedarLoom config could not be read', reason: "Until the config loads, every label change the guard reads is refused, whichever label it names; an owner's label stays refused after that. Fix the config error `cedarloom doctor` names, or update the CedarLoom plugin where the config holds keys it does not know." };
 const stop = (...of: Parameters<typeof refuse>): Found => ({ refused: refuse(...of), removals: [], readied: [], edited: [] });
@@ -43,8 +47,8 @@ const isRemoval = (id: RuleId | null) => id !== null && RULES[id].action === 're
 
 // The refusal for one text of a tool command, or null, and each removal it lets through because allow passes its action (guard-rules.mts action;
 // actions.<action> in every watched repository, packages/config/src/hook-settings.mts hookSettings). consent: whether the owner consented to the command's
-// removal. read: gets the command's calls, for the action log. comment: the call that posts an agent's comment unmarked. until: when the lookups of old texts end; olds: those read.
-async function textRefusal(command: string, allow: (action: Guarded, thing?: string | null) => boolean, consent: (calls: string[][]) => Promise<boolean>, ready: (words: string[], added: Added) => ReturnType<typeof readyDecision>, read: string[][], comment: (command: string, calls: string[][]) => string[] | undefined, env: NodeJS.ProcessEnv = process.env, cwd = '.', until = Infinity, olds = new Map<string, Old>()): Promise<Found> {
+// removal. read: gets the command's calls, for the action log. comment: the call that posts an agent's comment unmarked. until: when the lookups of old texts end; olds: those read. all: the calls of every text of the command, whose risk labels count together.
+async function textRefusal(command: string, allow: (action: Guarded, thing?: string | null) => boolean, consent: (calls: string[][]) => Promise<boolean>, ready: (words: string[], added: Added) => ReturnType<typeof readyDecision>, read: string[][], comment: (command: string, calls: string[][]) => string[] | undefined, env: NodeJS.ProcessEnv = process.env, cwd = '.', until = Infinity, olds = new Map<string, Old>(), all = (): string[][] => []): Promise<Found> {
   const removals = new Set<string>();
   // The calls that edit an issue's or a pull request's text, each with its edits (heldEdit).
   const edits: { words: string[]; held: BodyEdit[] }[] = [];
@@ -53,7 +57,7 @@ async function textRefusal(command: string, allow: (action: Guarded, thing?: str
   const readied = new Map<string, { rule: RuleId; words: string[]; decided: ReturnType<typeof ready> }>();
   // marked: each call's words with the SPLIT marks, which shellCategory reads; calls: as the judges read them.
   const { calls: marked, redirects, written } = readCalls(command);
-  const calls = marked.map((words) => words.map((w) => w.replaceAll(SPLIT, '')));
+  const calls = marked.map(plain);
   read.push(...calls);
   await loadForges(marked);
   const writes = WRITE_REDIRECT.test(command.replace(QUIET_REDIRECT, ''));
@@ -91,8 +95,8 @@ async function textRefusal(command: string, allow: (action: Guarded, thing?: str
     // A removal it passed, logged: the one the strict reading found, or one a passed release or run stood before.
     if (allowed && (isRemoval(strict) || isRemoval(rejudge(false)))) removals.add(logged(words));
   }
-  const plain = comment(command, calls);
-  if (plain) return stop('comment-unmarked', plain.join(' '));
+  const unmarked = comment(command, calls);
+  if (unmarked) return stop('comment-unmarked', unmarked.join(' '));
   // A call no judge refused but the shell builds unread, after the judges' refusals, which name more.
   const unread = calls.find((_, n) => shellCategory(marked[n]!) !== null);
   if (unread) return stop('shell-unread', unread.join(' '));
@@ -107,12 +111,11 @@ async function textRefusal(command: string, allow: (action: Guarded, thing?: str
   }
   // A risk label the command adds counts beside the ready label, in whatever order the two stand; one on an issue the guard cannot tell counts for each.
   let added: Added = new Map();
-  for (const words of readied.size ? calls : []) {
-    const edits = words[1] === 'api' || (words[1] === 'issue' && words[2] === 'edit');
+  for (const words of readied.size ? all().filter(relabels) : []) {
     for (const { repo, n, created, label } of riskRefs(words)) {
       const key = `${repo?.toLowerCase()}#${n}`;
       if (repo !== null && n !== null) added?.set(key, [...(added.get(key) ?? []), label]);
-      else if (edits && !created) added = null;
+      else if (!created) added = null;
     }
   }
   for (const [text, { rule, words }] of added?.size === 0 ? [] : readied) {

@@ -1,8 +1,10 @@
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { type Host, listErrors, listProblem, PLUGIN_ID, REPOSITORY, UNATTENDED, vendorModelErrors, vendorModelProblem } from './host.mts';
+import { type Host, listErrors, LOCK_FOLDER, listProblem, PLUGIN_ID, REPOSITORY, UNATTENDED, vendorModelErrors, vendorModelProblem } from './host.mts';
 
 export const CODEX_EFFORTS = ['medium', 'high', 'xhigh'];
+
+const codexFolder = (env: NodeJS.ProcessEnv) => env['CODEX_HOME'] || join(env['HOME'] || homedir(), '.codex');
 
 export const codex = {
   name: 'Codex',
@@ -46,7 +48,7 @@ export const codex = {
   benchesNewModels: false,
   marksSubagents: true,
   envVersion: () => null,
-  stateFolder: (env) => env['CODEX_HOME'] || join(env['HOME'] || homedir(), '.codex'),
+  stateFolder: codexFolder,
   stateVar: 'CODEX_HOME',
   workerSettings: false,
   ownSandbox: true,
@@ -60,6 +62,23 @@ export const codex = {
     args: [],
   },
   process: null,
+  switches: {
+    settings: (env) => [join(codexFolder(env), 'config.toml')],
+    unmade: false,
+    project: ['\\.codex\\/config\\.toml'],
+    folders: ['/.codex'],
+    plugins: (env) => [join(codexFolder(env), 'plugins', 'cache', 'cedarloom', 'cedarloom')],
+    lists: () => [],
+    vars: ['CODEX_HOME'],
+    bare: [],
+    packages: [],
+  },
+  // https://learn.chatgpt.com/docs/hooks: hooks = true holds also where the user's config turns hooks off.
+  lock: {
+    file: () => '/etc/codex/requirements.toml',
+    shared: true,
+    text: (run) => ['[features]', 'hooks = true', '', '[hooks]', `managed_dir = "${LOCK_FOLDER}"`, ...['^Bash$', '^apply_patch$'].flatMap((matcher) => ['', '[[hooks.PreToolUse]]', `matcher = "${matcher}"`, '', '[[hooks.PreToolUse.hooks]]', 'type = "command"', `command = "${run.join(' ')}"`, 'onFailure = "block"']), ''].join('\n'),
+  },
   // https://developers.openai.com/codex/config-reference; unset, the model's default. A value in any table, as a profile's, is the user's own.
   shortAnswers: { key: 'model_verbosity', value: 'low', file: 'config.toml', own: (text) => /^[ \t]*["']?model_verbosity["']?[ \t]*=[ \t]*["']?(\w+)/m.exec(text)?.[1] },
 } satisfies Host;

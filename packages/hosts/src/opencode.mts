@@ -1,5 +1,5 @@
-import { homedir } from 'node:os';
-import { isAbsolute, join } from 'node:path';
+import { join } from 'node:path';
+import { configHome } from '@cedarloom/shared/state';
 import { type Host, LOW, REPOSITORY, UNATTENDED, VENDOR_MODEL } from './host.mts';
 
 // An OpenCode model is provider/model; its variant goes in effort.
@@ -56,16 +56,26 @@ export const opencode = {
   marksSubagents: true,
   envVersion: () => null,
   // OPENCODE_CONFIG_DIR, else opencode under the XDG config home.
-  stateFolder: (env) => {
-    const home = env['XDG_CONFIG_HOME'] && isAbsolute(env['XDG_CONFIG_HOME']) ? env['XDG_CONFIG_HOME'] : join(env['HOME'] || homedir(), '.config');
-    return env['OPENCODE_CONFIG_DIR'] || join(home, 'opencode');
-  },
+  stateFolder: (env) => env['OPENCODE_CONFIG_DIR'] || join(configHome(env), 'opencode'),
   stateVar: 'OPENCODE_CONFIG_DIR',
   workerSettings: false,
   ownSandbox: false,
   minimum: null,
   container: null,
   process: null,
+  switches: {
+    settings: (env) => ['opencode.json', 'opencode.jsonc'].map((name) => join(configHome(env), 'opencode', name)),
+    unmade: false,
+    project: ['opencode\\.jsonc?'],
+    folders: [],
+    // It loads the user's own clone.
+    plugins: () => [],
+    lists: () => [],
+    vars: ['OPENCODE_CONFIG', 'OPENCODE_CONFIG_DIR'],
+    bare: [],
+    packages: ['opencode-ai'],
+  },
+  lock: null,
   // OpenCode itself asks the GPT models it knows to take textVerbosity for low where the user's config sets none, and no start option
   // sets it (packages/opencode/src/provider/transform.ts of its source).
   shortAnswers: null,

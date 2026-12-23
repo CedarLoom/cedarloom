@@ -10,6 +10,9 @@ type ToolHook =
 // What the host runs a Claude Code hook on: its event of the same name (true), its tool or tools, or lacks: why it has no counterpart.
 type RunsOn = true | string | string[] | { lacks: string };
 
+// The folder of the lock an administrator puts on the guard (docs/plugins/guard.md): the files a host's locked settings run.
+export const LOCK_FOLDER = '/etc/cedarloom';
+
 export type Host = {
   // The name people read.
   name: string;
@@ -81,6 +84,19 @@ export type Host = {
   container: { plugin: string | null; config: { path: string; text: string } | null; env: (home: string) => Record<string, string>; args: string[] } | null;
   // The variables the host sets for a hook: its process id, how the session was started and the plugin's data folder; null: it sets none.
   process: { id: string; entrypoint: string; data: string } | null;
+  // What switches the plugin and its hooks on, for the guard (packages/guard/src/host-switches.mts). settings: the user's settings files;
+  // unmade: whether one counts before it is made. project: a project's settings files, as patterns of their path's end, and folders, the
+  // folders that hold them. plugins: the plugin as the CLI installed it, and lists, its lists of installed plugins. vars: the variables
+  // that lead it to other settings or plugins. bare: those that start it without hooks. packages: the npm packages that run it, by last name.
+  switches: {
+    settings: (env: NodeJS.ProcessEnv) => string[]; unmade: boolean; project: string[]; folders: string[];
+    plugins: (env: NodeJS.ProcessEnv) => string[]; lists: (env: NodeJS.ProcessEnv) => string[];
+    vars: string[]; bare: string[]; packages: string[];
+  };
+  // The settings only an administrator writes, where the CLI runs a hook from them whatever the user's settings say. file: where they
+  // stand; shared: whether other settings of the administrator stand in the same file; text: the settings that run the command line run
+  // before each shell and file tool; null: the CLI has none CedarLoom uses.
+  lock: { file: (platform: NodeJS.Platform) => string; shared: boolean; text: (run: string[]) => string } | null;
   // The CLI's own setting for short answers: its key and the value for them, the file in stateFolder that holds it, project, a
   // project's own files that hold it too (local, kept out of git, wins over shared, and the main checkout's local over a linked worktree's),
   // own, the value in such a file's text, and gone, a value of it that names nothing any more; null: the CLI documents none a user or start sets.

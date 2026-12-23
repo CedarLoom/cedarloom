@@ -16,7 +16,7 @@ Each refusal of the [guard](github.md#guard) ends with the id of its rule in bra
 | `graphql-unread` | general | A GraphQL query from a file or stdin, or one the shell fills in | none |
 | `comment-unmarked` | general | A comment, a note or a review text on a watched repository without the agent line | none |
 | `guard-error` | general | A call whose check failed, or any call while the guard cannot run | none, locked |
-| `guard-files` | general | A write of the user config or of the hooks' compiled code, also through a link or a folder above it | none, locked |
+| `guard-files` | general | A write of the user config, of the hooks' compiled code or of the lock's files, also through a link or a folder above it | none, locked |
 | `guard-switch` | general | A change of a host's hook or plugin switch, a write of the installed plugin, and an agent started with other settings | none, locked |
 | `owner-files` | general | A write of the watcher's overrides.json, the user's flow templates or the extension store | none |
 | `git-alias-unread` | git | A git alias set from the environment, by a value the shell fills in, or through a long chain of aliases | none |
@@ -24,7 +24,7 @@ Each refusal of the [guard](github.md#guard) ends with the id of its rule in bra
 | `git-tag-push` | git | A git push that names a tag or sends all tags, by its words or by the settings of the repository | `actions.release` |
 | `git-push-unread` | git | A git push that may hold a tag, where the guard cannot tell | `actions.release` |
 | `cedarloom-merge` | cedarloom | cedarloom merge of a pull request, and cedarloom gate approve and reject | none |
-| `guard-settings` | cedarloom | cedarloom config set of features.guard, or of a key above it, outside the project scope | none, locked |
+| `guard-settings` | cedarloom | cedarloom config set of guard, features.guard or a key above one outside the project scope, and a call whose key or command the shell fills in, which may name one | none, locked |
 | `cedarloom-owner-settings` | cedarloom | cedarloom config set of an owner setting outside the project scope, ext set, merge on, watch add, resume, cap, and flow save and delete of a user template | none |
 | `cedarloom-config-edit` | cedarloom | cedarloom config set of any other setting, and triggers enable, disable and remove, outside the project scope | `actions.configEdits` |
 | `cedarloom-model` | cedarloom | cedarloom model, but its list and choices | none |
