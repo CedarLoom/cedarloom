@@ -1,5 +1,31 @@
 # Changelog
 
+## [0.62.0](https://github.com/CedarLoom/cedarloom/compare/v0.61.0...v0.62.0) (2026-12-23)
+
+
+### ⚠ BREAKING CHANGES
+
+* **hosts:** a plugin for GitHub Copilot CLI ([#2869](https://github.com/CedarLoom/cedarloom/issues/2869))
+* **guard:** guard, hooks, extensions and skill scripts read host facts from the registry ([#2804](https://github.com/CedarLoom/cedarloom/issues/2804))
+* **sandbox:** run workers under srt 0.0.84 ([#2842](https://github.com/CedarLoom/cedarloom/issues/2842))
+
+### Features
+
+* **app:** the Agents tab shows the default of judge, improve and analyze also when a config sets the role ([#2838](https://github.com/CedarLoom/cedarloom/issues/2838)) ([872373b](https://github.com/CedarLoom/cedarloom/commit/872373b19d2f4a23e187e4a458aa30930c378107))
+* **extensions:** the catalog names ponytail v0.4.0 ([#2843](https://github.com/CedarLoom/cedarloom/issues/2843)) ([e297122](https://github.com/CedarLoom/cedarloom/commit/e2971226d9bbe1b5f4ca22bbeb414e36b6e402c4))
+* **guard:** guard, hooks, extensions and skill scripts read host facts from the registry ([#2804](https://github.com/CedarLoom/cedarloom/issues/2804)) ([9c39002](https://github.com/CedarLoom/cedarloom/commit/9c390028a8282ecb6876566ca0b698cdd8dec2fb))
+* **hosts:** a plugin for GitHub Copilot CLI ([#2869](https://github.com/CedarLoom/cedarloom/issues/2869)) ([4106a6c](https://github.com/CedarLoom/cedarloom/commit/4106a6c58379e0338cbb8df28ed33f9651943af5))
+* **providers:** Gitea and Forgejo fire pr.conflicted, Forgejo fires workflow.completed ([#2839](https://github.com/CedarLoom/cedarloom/issues/2839)) ([e253bd7](https://github.com/CedarLoom/cedarloom/commit/e253bd7212bc6996b1cb5027ba59c66818f5fd59))
+* **setup:** npm publishing as a job in the user's own repository ([#2844](https://github.com/CedarLoom/cedarloom/issues/2844)) ([7884e37](https://github.com/CedarLoom/cedarloom/commit/7884e3783e824e7dda4363ba54f3de9d04b3c59b))
+* **watcher:** queued pull requests are left alone, a finding takes one out, and a job that got no runner runs again ([#2861](https://github.com/CedarLoom/cedarloom/issues/2861)) ([2a33bb3](https://github.com/CedarLoom/cedarloom/commit/2a33bb3b2cbc390559a6f50d00d3cb1957ea4e5a))
+
+
+### Bug fixes
+
+* **guard:** a push the guard cannot tell from a tag's is not called a release ([#2875](https://github.com/CedarLoom/cedarloom/issues/2875)) ([fe58825](https://github.com/CedarLoom/cedarloom/commit/fe588250445529ef6b40b48b9eb9c06b156752ed))
+* **sandbox:** run workers under srt 0.0.84 ([#2842](https://github.com/CedarLoom/cedarloom/issues/2842)) ([bc7ecee](https://github.com/CedarLoom/cedarloom/commit/bc7ecee9d21f2a995fef34fa2bed6cc3ed5245c6))
+* **watcher:** a task whose issue closed or is no longer ready leaves the queue ([#2857](https://github.com/CedarLoom/cedarloom/issues/2857)) ([c3ba2c5](https://github.com/CedarLoom/cedarloom/commit/c3ba2c51fb8224341d3c969d481bb9810ef0e3d7))
+
 ## [0.61.0](https://github.com/CedarLoom/cedarloom/compare/v0.60.0...v0.61.0) (2026-12-22)
 
 
