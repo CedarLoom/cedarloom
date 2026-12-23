@@ -34,6 +34,7 @@ A worker on Copilot is experimental too, and runs in the `plain` and `terminal` 
 
 - The hook input: field names, the arguments of each tool, and that a matcher takes the tool names above.
 - That Copilot sets `PLUGIN_ROOT` for each hook and loads the agents and skills the manifest names.
+- The plugin commands of `cedarloom update`: that `copilot plugin marketplace remove cedarloom --force` also uninstalls the plugin, that `marketplace add` and `install` then bring the pinned release, and that they read no repository settings in the private folder they run in ([cedarloom update](../cli/update.md)).
 - That the marketplace command picks `.github/plugin/marketplace.json` over the Claude Code file beside it.
 - The worker's options together, its JSON events, and the event of a usage limit.
 - That the models of the [grade table](index.md#model-map) are offered on your plan.
