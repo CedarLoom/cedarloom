@@ -54,7 +54,7 @@ A command given `--json` that fails without printing its document prints one lin
 | Code | Parameters | When |
 | --- | --- | --- |
 | `usage` | `reason` | The arguments, or the draft trigger they name, are wrong; `reason` says why or what the command takes. |
-| `failed` | none | Any failure without a code of its own, a `--since` or filter value that only the plugin's script checks included; stderr says why. |
+| `failed` | none | Any failure without a code of its own, a wrong `--since` or filter value of `tasks`, `history`, `measures`, `scores`, `improvements`, `choices`, `resources`, `logs`, `report` and `export` included; stderr says why. |
 | `flow.unknown` | `id` | No flow template has this id. |
 | `flow.conflict` | `id`, `expected`, `actual` | The saved template is not the one `--expect` names; each is a `planHash`, or `none` for no template. |
 | `flow.invalid` | `reason`, `step` | A template, or a write of one, is refused; `step` is the id of the step the reason names, absent without one. |
