@@ -68,7 +68,7 @@ export function cappedStep(p: JobsPoll, job: CappedStep, s: Status, now: number)
 }
 type IssueStep = FlowJob & { issue: number };
 export const isIssueStep = (job: FlowJob): job is IssueStep => job.issue !== undefined && !job.flow.branchPath?.length && job.flow.target === undefined && !job.stopped && !job.cancelled && !job.outOfTime;
-// A flow run's step outside parallel branches and fanOut targets, on an issue, ends as a build worker without a pull request does: its
+// A flow run's step outside parallel branches and fanOut targets, on an issue, ends by its result file: its
 // question, where its brief offered one (flow.asks), goes to the issue with needs-human, and the step's worker, stopped, holds its
 // run until a reply continues it (queueFlowSteps) or the wait limit sets it aside; a default needsHuman allows is posted once; while
 // the step runs and its run built nothing (mayEndDone), a done commit closes the issue at never, else goes to the owner, and ends
@@ -114,7 +114,7 @@ export function issueStep(p: JobsPoll, job: IssueStep, read: Status, now: number
     return null;
   }
   // A question no reply continues (resumeOnReply off, an outside tracker), as a default needsHuman always leaves to the owner, goes to
-  // the issue once, as a build worker's does (settle): its step fails below, and its run's end gives the issue to the owner
+  // the issue once: its step fails below, and its run's end gives the issue to the owner
   // (flowEnded). Once: a poll that fails to record the step's end below does not post it again.
   if (question) {
     if (!job.questionPosted) {

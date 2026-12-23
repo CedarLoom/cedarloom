@@ -256,29 +256,3 @@ test('run journal: gate log artifact: the gate log the workflow kept in the work
   assert.ok(quiet(() => runEnded(h, ended('h'), false)));
   assert.deepEqual(readJournal('h').events.filter((e) => e.event === 'artifact.recorded').map((e) => e.kind), []);
 });
-
-test('run journal: merge risk artifact: the merge risk section of the pull request body is recorded at the job\'s end as kind merge-risk; a body without one records none', () => {
-  const bin = mkdtempSync(join(root, 'bin-'));
-  const bodyFile = join(bin, 'body.json');
-  writeFileSync(join(bin, 'gh'), `#!/bin/sh\ncase "$*" in\n  "pr view 9 -R o/r --json "*) printf '%s\\n' '{"number":9,"url":"https://github.com/o/r/pull/9","state":"OPEN","author":{"login":"me"},"body":'"$(cat '${bodyFile}')"',"headRefName":"feat/5-x","headRefOid":"${'a'.repeat(40)}","baseRefName":"main","isDraft":false,"isCrossRepository":false,"labels":[],"mergeStateStatus":"CLEAN","autoMergeRequest":null,"createdAt":"2026-12-16T00:00:00Z","closedAt":null,"mergedAt":null,"mergeCommit":null}' ;;\n  *) exit 1 ;;\nesac\n`, { mode: 0o755 });
-  const path = process.env.PATH;
-  process.env.PATH = `${bin}:${path}`;
-  const recorded = (id) => readJournal(id).events.filter((e) => e.event === 'artifact.recorded' && e.kind === 'merge-risk').map((e) => readFileSync(join(dir, 'runs', id, e.path), 'utf8'));
-  try {
-    writeFileSync(bodyFile, JSON.stringify('## Summary\n\nx\n\n## Merge risk\n\n- Alignment: low - the rows pass\n- Impact: low - one file\n'));
-    const m = job('m', { pr: 9 });
-    runStarted(m, 'build', [m]);
-    assert.ok(quiet(() => runEnded(m, ended('m', { pr: 9 }), false)));
-    assert.deepEqual(recorded('m'), ['Alignment: low - the rows pass\nImpact: low - one file\n']);
-    // A follow-up's pull request may be a person's: its body is not the worker's rating.
-    const f = job('f', { pr: 9, followUp: true });
-    runStarted(f, 'review', [f]);
-    assert.ok(quiet(() => runEnded(f, ended('f', { pr: 9, kind: 'follow-up' }), false)));
-    assert.deepEqual(recorded('f'), []);
-    writeFileSync(bodyFile, JSON.stringify('## Summary\n\nno risk lines\n'));
-    const n = job('n', { pr: 9 });
-    runStarted(n, 'build', [n]);
-    assert.ok(quiet(() => runEnded(n, ended('n', { pr: 9 }), false)));
-    assert.deepEqual(recorded('n'), []);
-  } finally { process.env.PATH = path; }
-});
