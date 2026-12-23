@@ -28,6 +28,7 @@ import { escaped, watcherEnv } from '@cedarloom/shared/child';
 import { logger, parsed as parsedLine, type Level, type LogLevel } from '@cedarloom/shared/log';
 import { agentPost } from '@cedarloom/shared/thread';
 import { levelFor, Refused, resolveConfig, type Action, type Answers, type DecisionTarget, type ReviewFindings, type OwnerPaths, type ActionScope, type Scoped, type Grades, type Labels, type Reviewer as ConfigReviewer, type TrackerEntry } from '@cedarloom/config/config';
+import type { DiskUse } from './disk-use.mts';
 import { type Pull } from './events.mts';
 import { type Incident } from './machine.mts';
 import { enabledOf, type Limits, type Priority, type Scope, type Source, type Start, type Watch } from '@cedarloom/shared/order';
@@ -139,6 +140,14 @@ const NO_TRIES = join(DIR, 'no-tries.json');
 // run-heads.json: the head repository of each GitHub Actions run by run id, kept 30 days, shared with cedarloom todo.
 export const PULLS = join(DIR, 'pulls.json');
 const RUN_HEADS = join(DIR, 'run-heads.json');
+// disk.json: the disk CedarLoom's leftovers use and what the last cleanup kept, why (disk-use.mts), which `status` and `doctor` print.
+export const DISK = join(DIR, 'disk.json');
+// It as the last cleanup wrote it; null without one or for a damaged file, which the next cleanup writes anew.
+export function readDisk(): DiskUse | null {
+  let use: Partial<DiskUse> | null;
+  try { use = JSON.parse(readFileSync(DISK, 'utf8')); } catch { return null; }
+  return typeof use?.at === 'string' && Object(use.sizes) === use.sizes && Object(use.said) === use.said && Array.isArray(use.kept) ? use as DiskUse : null;
+}
 // The salvage folders (packages/providers/src/session/salvage.mts), one per job, in the CedarLoom state folder; CLEAN_NOW asks the running watcher
 // for its cleanup at its next poll (clean).
 export const SALVAGE = join(DIR, '..', 'salvage'), CLEAN_NOW = join(DIR, 'clean-now');

@@ -21,7 +21,7 @@ test('watcher scratch: the cleanup empties an old Antigravity CLI scratch folder
   const conversation = (dir: string) => ({ plan: fill(dir, 'plan.md'), scratch: fill(join(dir, 'scratch')) });
   const [ended, used, app] = [join(cli, 'brain', old), join(cli, 'brain', open), desktop].map(conversation);
   // Four days from now.
-  const run = () => { const now = Date.now() + 4 * 86_400_000, clock = t.mock.method(Date, 'now', () => now); t.mock.method(console, 'log', () => {}); cleanup([], 7, false, null); clock.mock.restore(); };
+  const run = () => { const now = Date.now() + 4 * 86_400_000, clock = t.mock.method(Date, 'now', () => now); t.mock.method(console, 'log', () => {}); cleanup([], 7, false, null, 'daily'); clock.mock.restore(); };
   run();
   assert.ok(existsSync(ended!.scratch));
   writeFileSync(join(bin, 'lsof'), `#!/bin/sh\necho p1\necho 'n${join(cli, 'conversations', `${open}.db`)}'\n`, { mode: 0o755 });

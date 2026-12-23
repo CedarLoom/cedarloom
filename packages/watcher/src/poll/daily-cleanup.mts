@@ -15,8 +15,10 @@ import { sameRepo } from '@cedarloom/shared/repository';
 import { profilesNamed } from '@cedarloom/shared/state';
 import { readHost } from '../capacity.mts';
 import { cleanAgentWorktrees, cleanBranches, cleanUnlisted, expiredRuns, jobsAt, lsofPaths, mayUnmount, mergedLookup, pruneDependencies, pruneUnlisted, retire, salvageDue, staleContainers, sweepCompileCache, sweepConversations, sweepRuns, sweepSessions, unlisted, UNLISTED_PROVIDERS } from '../cleanup.mts';
+import { record } from '../disk-use.mts';
 import { cleaned, type Cleaned, cloneDir, cloneOf, COMMIT, cwds, DIR, exec, HOUR, loader, log, message, MISHAP, missingJob, readJobs, removals, repoConfig, repositoryOf, SALVAGE, VERSION, writeJobs } from '../common.mts';
 import { configDirs, DISK_FLOOR, provider } from '../starts.mts';
+import { retireUnused, takenBy, unusedFolders, unusedHeld } from '../unused-folders.mts';
 const { jobContainers, removeContainers, removeFolderImages } = workerTools;
 
 const openPaths = (kept: string) => {
@@ -55,10 +57,14 @@ function claudeSweep(root: string) {
 // worktree of a watched clone or in Orca's workspaces, go too. watched: what the last poll watched; the
 // repositories of jobs.json that it no longer watches (archived, switched off, no longer pushable) get the cleanup too. A job folder of
 // UNLISTED_PROVIDERS that no jobs.json record lists goes through the provider's cleanup daysKept days after its last change. While
-// scripts (monitor.scripts) is on, the mishap detectors run last. lowDisk: the run a low disk asked for, which can come each hour, so it
-// reads one page of merged pull requests a repository, and leaves out the detectors.
-export function cleanup(watched: [string, string | undefined][], daysKept: number, scripts: boolean, containerEngine: string | null, lowDisk = false) {
-  const before = freeAt(DIR);
+// scripts (monitor.scripts) is on, the mishap detectors run last. due: low disk, the run a low disk asked for, which can come each hour, so it
+// reads one page of merged pull requests a repository, and leaves out the detectors and the disk use; asked, the run of cedarloom clean,
+// which alone moves the unused folders of the state folder to the salvage. What a run keeps for the same reason as the last gets no line.
+export function cleanup(watched: [string, string | undefined][], daysKept: number, scripts: boolean, containerEngine: string | null, due: 'daily' | 'low disk' | 'asked') {
+  const before = freeAt(DIR), lowDisk = due === 'low disk';
+  const { stays, keeps, done } = record(lowDisk);
+  // The worktrees of jobs, and by its id where each job lies, for the disk use.
+  const worktrees: string[] = [], places = new Map<string, string[]>();
   log(`cleanup started${lowDisk ? ': low disk' : ''}`);
   // The folders that hold workspaces, for the images of one that is gone.
   const workspaces = new Set(orcaRepositories());
@@ -93,12 +99,13 @@ export function cleanup(watched: [string, string | undefined][], daysKept: numbe
             // work; a built-in one salvages that work daysKept days after its pull request closed, and removes it then.
             const salvage = PROVIDERS.includes(job.sessionProvider) && salvageDue(job, pr?.state ?? null, pr?.closedAt ?? null, Date.now(), days) ? ['--salvage', join(SALVAGE, job.job)] : [];
             const out = provider(job.sessionProvider, 'cleanup', job.job, ...salvage) as Cleaned;
-            log(`${at}: worker ${job.job}: ${why}, ${cleaned(out)}`);
-            if (out.removed) { jobs.splice(jobs.indexOf(job), 1); continue; }
+            if (out.removed) { log(`${at}: worker ${job.job}: ${why}, ${cleaned(out)}`); jobs.splice(jobs.indexOf(job), 1); continue; }
+            keeps('job folders', job.job, out.reason ?? 'refused', `${at}: worker ${job.job}: ${why}, ${cleaned(out)}`, salvage.length > 0);
           }
+          if (s.worktree) { worktrees.push(s.worktree); places.set(job.job, [s.worktree]); }
           // A provider without a worktree yet reports none.
           if (open && s.worktree) logRemovals(`${at}: worker ${job.job}`, pruneDependencies(job, s.status, s.worktree, s.sandbox, s.repo, hookFreeGit(s.worktree), open));
-        } catch (e) { log(`${at}: worker ${job.job}: ${message(e)}`, 'warn'); }
+        } catch (e) { stays(`${job.job} error`, message(e), `${at}: worker ${job.job}: ${message(e)}`, 'warn'); }
       }
       writeJobs(jobs);
     } catch (e) { log(`${at}: workers not checked: ${message(e)}`, 'error'); }
@@ -121,11 +128,11 @@ export function cleanup(watched: [string, string | undefined][], daysKept: numbe
       try {
         const agents = cleanAgentWorktrees(hookFreeGit, clone, mergedOf, cwds);
         if (agents.removed.length) log(`${at}: removed agent worktrees ${agents.removed.join(', ')}`);
-        for (const k of agents.kept) log(`${at}: kept agent worktree ${k.worktree}: ${k.why}`);
+        for (const k of agents.kept) stays(k.worktree, k.why, `${at}: kept agent worktree ${k.worktree}: ${k.why}`);
       } catch (e) { log(`${at}: agent worktrees not checked: ${message(e)}`, 'warn'); }
       const { deleted, kept } = cleanBranches(git, base, mergedOf);
       if (deleted.length) log(`${at}: deleted branches ${deleted.join('; ')}`);
-      for (const k of kept) log(`${at}: kept branch ${k.branch}: ${k.why}`);
+      for (const k of kept) stays(`${repo} ${k.branch}`, k.why, `${at}: kept branch ${k.branch}: ${k.why}`);
     } catch (e) { log(`${at}: ${message(e)}`, 'warn'); }
   }
   const listed = new Set(jobs.map((j) => j.job));
@@ -139,10 +146,12 @@ export function cleanup(watched: [string, string | undefined][], daysKept: numbe
         return out;
       });
       if (removed.length) log(`cleanup: ${name} job folders no jobs.json record lists, removed: ${removed.join(', ')}`);
-      for (const k of kept) log(`cleanup: ${name} job folder ${k.job}, which no jobs.json record lists, kept: ${k.why}`);
-      for (const { job, made } of unlisted(root, listed)) {
+      for (const k of kept) keeps('job folders', k.job, k.why, `cleanup: ${name} job folder ${k.job}, which no jobs.json record lists, kept: ${k.why}`, k.person);
+      for (const { job, dir, made } of unlisted(root, listed)) {
+        places.set(job, [dir]);
         let own: ReturnType<typeof made>;
         try { own = made(); } catch { continue; /* cleanUnlisted names it */ }
+        if (own) { worktrees.push(own.worktree); if (!own.worktree.startsWith(dir)) places.set(job, [dir, own.worktree]); }
         try {
           if (own) logRemovals(`cleanup: ${name} job folder ${job}`, pruneUnlisted(job, own, root, () => jobsAt(roots), listed, (id) => provider(name, 'status', id) as Status, () => openPaths(`dependency folders of ${job}`)));
         } catch (e) { log(`cleanup: ${name} job folder ${job}: dependency folders kept: ${message(e)}`, 'warn'); }
@@ -152,14 +161,14 @@ export function cleanup(watched: [string, string | undefined][], daysKept: numbe
   try {
     const expired = expiredRuns(jobs, Date.now(), daysKept * HOUR * 24, (repo, pr) => {
       try { return repositoryOf(repo).pullRequest(repo, pr).state === 'OPEN'; } catch (e) {
-        log(`cleanup: ${repo}#${pr} not read, its run journals kept: ${message(e)}`, 'warn');
+        stays(`runs of ${repo}#${pr}`, message(e), `cleanup: ${repo}#${pr} not read, its run journals kept: ${message(e)}`, 'warn');
         return true;
       }
     });
-    for (const u of expired.unreadable) log(`cleanup: run journal ${u.runId} unreadable, kept: ${u.error}`, 'warn');
+    for (const u of expired.unreadable) stays(`run ${u.runId}`, u.error, `cleanup: run journal ${u.runId} unreadable, kept: ${u.error}`, 'warn');
     const { removed, kept } = sweepRuns(expired.runs);
     if (removed.length) log(`cleanup: run journals removed: ${removed.join(', ')}`);
-    for (const k of kept) log(`cleanup: run journal ${k.run} kept: ${k.why}`, 'warn');
+    for (const k of kept) stays(`run ${k.run}`, k.why, `cleanup: run journal ${k.run} kept: ${k.why}`, 'warn');
   } catch (e) { log(`cleanup: run journals not read: ${message(e)}`, 'warn'); }
   // The containers a worker started in the worktree of a plain job that no longer runs, in a plain slot no job holds, or in another
   // folder that is gone, which no job's cleanup reaches (staleContainers), and the images built for them; then the shared images and
@@ -190,7 +199,7 @@ export function cleanup(watched: [string, string | undefined][], daysKept: numbe
     try { path = requireProgram(engine); } catch { continue; }
     try {
       const names = exec(path, ['ps', '-a', '--filter', 'status=exited', '--format', '{{.Names}}']).split('\n').filter(Boolean);
-      if (names.length) log(`cleanup: ${names.length} stopped ${engine} containers, not removed: ${names.join(', ')}`);
+      if (names.length) stays(`${engine} containers`, names.join(', '), `cleanup: ${names.length} stopped ${engine} containers, not removed: ${names.join(', ')}`);
     } catch (e) { log(`cleanup: ${engine} containers not read: ${message(e)}`, 'warn'); }
   }
   if (process.getuid) for (const { name, scratch } of Object.values(HOSTS)) if (scratch) try {
@@ -201,9 +210,24 @@ export function cleanup(watched: [string, string | undefined][], daysKept: numbe
     if (openNow) {
       const swept = sweep(openNow);
       logRemovals('cleanup: session scratch', swept);
-      for (const k of swept.kept) log(`cleanup: session scratch: kept clone ${k.path}: ${k.why}`);
+      for (const k of swept.kept) keeps('scratch', k.path, k.why, `cleanup: session scratch: kept clone ${k.path}: ${k.why}`);
     }
   } catch (e) { log(`cleanup: ${name} session scratch: ${message(e)}`, 'warn'); }
+  try {
+    for (const path of unusedFolders(join(DIR, '..'))) {
+      const held = openPaths(path);
+      if (!held) break;
+      const kept = ({ why, person }: { why: string; person: boolean }) => keeps('unused folders', path, why, `cleanup: kept ${path}: ${why}`, person);
+      try {
+        const reads = { now: Date.now(), daysKept, held, taken: takenBy(roots, worktrees) };
+        if (due !== 'asked') { kept(unusedHeld(path, reads) ?? { why: 'no part of CedarLoom uses it; cedarloom clean moves it to the salvage', person: true }); continue; }
+        const out = retireUnused(path, SALVAGE, reads);
+        for (const { id, out: job } of out.jobs) log(`cleanup: job ${id} of ${path}, which no part of CedarLoom uses: ${cleaned(job)}`);
+        if ('moved' in out) log(`cleanup: ${path}, which no part of CedarLoom uses, moved to ${out.moved}`);
+        else kept(out);
+      } catch (e) { kept({ why: `not checked: ${message(e)}`, person: true }); }
+    }
+  } catch (e) { log(`cleanup: unused folders of the state folder: ${message(e)}`, 'warn'); }
   for (const path of new Set([DIR, ...clones])) {
     const free = freeAt(path);
     if (free === null) log(`cleanup: free disk at ${path} not read`, 'warn');
@@ -214,7 +238,12 @@ export function cleanup(watched: [string, string | undefined][], daysKept: numbe
   } catch (e) { log(`cleanup: compile cache: ${message(e)}`, 'warn'); }
   // The mishap detectors print a line per cause they recorded.
   if (scripts && !lowDisk) try { for (const line of exec(process.execPath, [MISHAP, 'detect']).split('\n').filter(Boolean)) log(`cleanup: mishap ${line}`); } catch (e) { log(`cleanup: mishaps not detected: ${message(e)}`, 'warn'); }
+  let left = '';
+  try {
+    const { sizes } = done(worktrees, places);
+    left = `; left on disk: ${Object.entries(sizes).map(([kind, bytes]) => `${kind} ${bytes === null ? 'not read' : `${(bytes / GIB).toFixed(1)} GiB`}`).join(', ')}`;
+  } catch (e) { log(`cleanup: disk use not measured: ${message(e)}`, 'warn'); }
   const after = freeAt(DIR);
   // Other programs write meanwhile, so this is what the machine gained, not the sum of what went.
-  log(`cleanup done${before === null || after === null ? '' : `: freed ${(Math.max(0, after - before) / GIB).toFixed(1)} GiB, ${(after / GIB).toFixed(1)} GiB free`}`);
+  log(`cleanup done${before === null || after === null ? '' : `: freed ${(Math.max(0, after - before) / GIB).toFixed(1)} GiB, ${(after / GIB).toFixed(1)} GiB free`}${left}`);
 }
