@@ -29,10 +29,11 @@ The providers layer reaches extension code only as a child process: `packages/pr
 
 ### Session profile folders
 
-A provider that runs workers in session profiles of its own names, as `profiles` of a good reading, each folder that holds those profiles: at most 64 absolute paths, each once. Core asks for them with `"profiles": true`. The [usage scan](../monitor.md) then also reads the `projects` folder of each profile in them.
+A provider that runs workers in session profiles of its own names, as `profiles` of a good reading, each folder that holds those profiles: at most 64 absolute paths, each once. Core asks for them with `"profiles": true`. The [usage scan](../monitor.md) then also reads the `projects` folder of each profile in them, and the [cleanup](../watcher/scheduled.md#daily-cleanup) keeps the scratch folder of each session open in one.
 
 - Core keeps the folders per agent in `account-profiles.json` in the state folder. Each good reading replaces them, a failed one leaves them, and a reading by another provider drops them. The scan reads none once the provider's extension is removed.
 - A folder must be a plain absolute path to a real folder, no link, that belongs to the user. Core checks that at each reading and the scan again at each scan. A folder that fails is skipped and named with its reason in the watcher's usage line; the scan prints how many it skipped and why. No other folder stands in for it.
+- A session can run on in a folder that is no longer named, so the list keeps each such folder as a past one, for the cleanup alone. While Claude's provider is an extension's that has named none yet, the cleanup asks it once, unless `host.json` turns `usage.enabled` off, and removes no scratch folder without an answer; `cedarloom accounts` asks it too.
 
 ## Configuration
 
