@@ -7,6 +7,7 @@ import { installSessionProvider } from '../../shared/test/ext-provider.mts';
 import { initRepo } from '../../shared/test/git-repo.mts';
 import { buildFirst, sshOrigin } from './flow-start.mts';
 import { SPEC } from '../../shared/test/spec.mts';
+import { UNEDITED } from './unedited.mts';
 
 // One state folder per test file: the watcher reads XDG_STATE_HOME once, on import.
 const root = mkdtempSync(join(tmpdir(), 'watcher-order-'));
@@ -45,7 +46,7 @@ in=$(cat)
 case "$*" in
   "api user --jq .login") echo me ;;
   *"r0: repository"*) echo '{"data":{"r0":{"defaultBranchRef":${head}},"r1":{"defaultBranchRef":${head}}}}' ;;
-  *userContentEdits*) cat '${join(root, 'edits.json')}' 2>/dev/null || echo '{"data":{"repository":{"issueOrPullRequest":{"userContentEdits":{"pageInfo":{"hasNextPage":false},"nodes":[]},"timelineItems":{"pageInfo":{"hasNextPage":false},"nodes":[]}}}}}' ;;
+  *userContentEdits*) cat '${join(root, 'edits.json')}' 2>/dev/null || echo '${UNEDITED}' ;;
   *closedByPullRequestsReferences*name=tracker*) printf '%s\\n' '{"data":{"repository":{"issue":{"state":"OPEN","title":"Issue 5","createdAt":"2026-12-08T00:00:00Z","updatedAt":"2026-12-09T00:00:00Z","body":${JSON.stringify(SPEC)},"labels":{"nodes":[]},"closedByPullRequestsReferences":{"nodes":[]}}}}}' ;;
   *"repos/o/tracker/issues/"*"/labels"*) printf '%s\\n' "$*" >> '${join(root, 'tracker-labels')}' ;;
   *closedByPullRequestsReferences*n=3*) printf '%s\\n' '{"data":{"repository":{"issue":{"state":"OPEN","title":"Issue 3","createdAt":"2026-12-08T00:00:00Z","updatedAt":"2026-12-09T00:00:00Z","body":${JSON.stringify(SPEC)},"labels":{"nodes":[]},"closedByPullRequestsReferences":{"nodes":[]}}}}}' ;;

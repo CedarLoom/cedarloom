@@ -5,14 +5,15 @@ import { levelAt } from '@cedarloom/config/config';
 import { labelRisk, type TransitionOutcome } from '@cedarloom/config/flow';
 import { STEP_PENDING } from '@cedarloom/flow/flow-exec';
 import { appendEvent, type QuestionState, readArtifact, type RunState } from '@cedarloom/flow/journal';
-import { trusts, writers } from '@cedarloom/shared/precheck';
+import { writers } from '@cedarloom/shared/precheck';
 import { choiceIn } from '@cedarloom/shared/question';
 import type { Risk } from '@cedarloom/shared/ranks';
 import { agentPost } from '@cedarloom/shared/thread';
 import { addLabel, askOf, type Config, labelsOf, log, message, ownerLabel, ownerLift, repoConfig, repositoryOf, sameLabel, trackerOf } from '../common.mts';
 import { defaulted, labelTimes } from '../ends.mts';
 import { fenced, questionComment } from '../merge/comments.mts';
-import { outsideTrust, threadText } from '../ready.mts';
+import { issueTrust, UNTRUSTED } from '../issue-trust.mts';
+import { threadText } from '../ready.mts';
 import type { Triage } from '../triage.mts';
 import { askedOf, replyFields } from './decisions.mts';
 import { issueHome, recordJson, run } from './facts.mts';
@@ -48,15 +49,15 @@ function setRisk(home: string, n: number, risk: Risk) {
   if (labelRisk(trackerOf(home).read(home, n, false).labels.map((l) => l.name), [prefix]) === null) addLabel(home, n, 'issue', `${prefix}:${risk}`);
 }
 
-// The ticket as the build's worker reads it: its title, its text and the comments of trusted authors. Null where someone else changed an
-// outside tracker's ticket since its start; in the repository's own tracker the text is its author's, whom the start judged.
-function ticketText(state: RunState, n: number, { trustedAuthors }: Config): string | null {
+// The ticket as the build's worker reads it: its title, its text and the comments of trusted authors. Null where its
+// text does not count (issue-trust.mts); in the repository's own tracker the start judged its author, so only who edited it is asked.
+function ticketText(state: RunState, n: number, cfg: Config, appBot: string | null | undefined): string | null {
   const home = issueHome(state), repo = state.repo ?? '', inside = state.tracker === null;
-  const byPolicy = trusts({ trustedAuthors }, inside ? writers((login) => repositoryOf(repo).permission(repo, login)) : () => false);
-  const trusted = inside ? byPolicy : outsideTrust(byPolicy);
-  const item = trackerOf(home).read(home, n, !inside);
-  if (!inside && !trusted(item)) return null;
-  return `${item.title}\n\n${threadText(item, trackerOf(home).comments(home, n, false), (post) => post === item || trusted(post))}`;
+  const trust = issueTrust({ repo, home, cfg, appBot, writes: writers((login) => repositoryOf(repo).permission(repo, login)) });
+  const item = trackerOf(home).read(home, n, true);
+  if (trust.waits(item)) throw new Error('a bot wrote or edited the ticket, and the GitHub App bot login was not read');
+  if (!(inside ? trust.edits(item) : trust.issue(item))) return null;
+  return `${item.title}\n\n${threadText(item, trackerOf(home).comments(home, n, false), (post) => post === item || trust.post(post))}`;
 }
 
 // The model's triage of the run's ticket, or why there is none; the child's own words stay in the watcher's log, as they can name this machine's paths.
@@ -102,7 +103,7 @@ function answerOf(state: RunState, n: number, asked: QuestionState, { resumeOnRe
 
 // Runs the triage step once more: ok where the ticket has its class and may go on, fail where its owner has to act on it first, pending while
 // a question is open or the tracker did not answer.
-export async function runTriage(runId: string, state: RunState, step: string): Promise<End | typeof STEP_PENDING> {
+export async function runTriage(runId: string, state: RunState, step: string, appBot: string | null | undefined): Promise<End | typeof STEP_PENDING> {
   const n = state.issue;
   if (n === null) return { outcome: 'ok' };
   const home = issueHome(state), repo = state.repo ?? '', names = labelsOf(home);
@@ -126,8 +127,8 @@ export async function runTriage(runId: string, state: RunState, step: string): P
     if (!found) {
       // A class someone set since the run started needs no model.
       if (labelRisk(trackerOf(home).read(home, n, false).labels.map((l) => l.name), [names.risk]) !== null) return { outcome: 'ok' };
-      const text = ticketText(state, n, cfg);
-      found = text === null ? { problem: 'its text is not by a trusted author alone' } : await ask(state, text);
+      const text = ticketText(state, n, cfg, appBot);
+      found = text === null ? { problem: UNTRUSTED } : await ask(state, text);
       recordJson(runId, 'triage.json', TRIAGE, step, found);
     }
     if ('problem' in found) return { outcome: 'fail', output: found.problem };

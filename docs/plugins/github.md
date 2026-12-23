@@ -233,7 +233,7 @@ The [watcher](../watcher/index.md) passes workers only issue and pull request te
 
 | Text | How it reaches an agent |
 |---|---|
-| Issue title, body and comments | the watcher writes a build worker's trusted thread into the brief's `Thread:` block in code (`packages/watcher/src/ready.mts`), counts the comments left out, and starts nothing for an issue whose body's author is not trusted. A body or comment with the line `<!-- cedarloom: agent -->`, which every agent post ends with since agents post under the owner's login, is headed `Agent text` |
+| Issue title, body and comments | the watcher writes a build worker's trusted thread into the brief's `Thread:` block in code (`packages/watcher/src/ready.mts`), counts the comments left out, and starts nothing for an issue whose title or body an account that is not trusted wrote or edited. A body or comment with the line `<!-- cedarloom: agent -->`, which every agent post ends with since agents post under the owner's login, is headed `Agent text` |
 | Review comments and threads | the watcher passes the trusted ones to the worker it starts for a follow-up |
 | Any other comment or review | not passed: `instructions/worker.md` tells workers to read none themselves |
 

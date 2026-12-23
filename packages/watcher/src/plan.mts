@@ -15,6 +15,7 @@ import { REPO_NAME } from '@cedarloom/contracts/names';
 import { hosted, standalone } from '@cedarloom/providers/registry';
 import { ready } from '@cedarloom/shared/issue-text';
 import { message } from './common.mts';
+import { type IssueTrust, issueTrust } from './issue-trust.mts';
 import { PLAN_TITLE } from './watch.mts';
 
 const PREFIX = PLAN_TITLE;
@@ -132,6 +133,8 @@ export function planBody(list: (Stored & { ticked?: boolean })[], labels: Labels
 // config, the only layers that set either.
 const configOf = (repo: string) => resolveConfig({ project: null, repo });
 const hostsOf = (repo: string, gh: Run) => hosted(configOf(repo).providers, gh);
+// Whose text of repo's plans counts, by trustedAuthors and write access (writes).
+const trustOf = (repo: string, trustedAuthors: string[], writes: (login: string | undefined) => boolean) => issueTrust({ repo, home: repo, cfg: { trustedAuthors, providers: configOf(repo).providers }, writes });
 
 // The plans of source in repo, open or closed, newest first. Only a person with triage access labels an issue.
 export const plans = (repo: string, source: Source, gh: Run, state: 'open' | 'all' = 'all') => hostsOf(repo, gh).issues.list(repo, { state, label: configOf(repo).labels[source], limit: 1000 }).filter((p) => p.title.startsWith(PREFIX));
@@ -231,9 +234,11 @@ export function acceptPlan({ repo, n, gh, ready: readyOn, trustedAuthors = [], f
   // A person with triage access can label an issue, but only write access marks work ready (watcher ready issues). A label added as
   // the plan was filed (the guard does not read a new issue's labels from gh api --input) is no owner's acceptance.
   const event = tracker.events(repo, n, false).findLast((e) => e.event === 'labeled' && e.label?.toLowerCase() === accepts.toLowerCase());
+  // Read after the text, so a later edit counts too. The owner's label accepts whoever filed the plan, not who edited it since.
+  const trust = trustOf(repo, filers, writes);
   const refused = !event?.actor || !(trustedAuthors.includes(event.actor) || writes(event.actor)) ? `${accepts} was added by ${event?.actor ?? 'nobody known'}, who has no write access`
     : Date.parse(event.at) - Date.parse(plan.createdAt) < FILED_WITH ? `${accepts} was added as the plan was filed`
-    : parse(plan.body).problem;
+    : parse(plan.body).problem ?? (trust.edits(tracker.read(repo, n, true)) ? null : `its title or body was edited by an account whose text does not count, so file its items yourself`);
   if (refused) {
     // The label first: if its removal fails, the next poll posts no second comment.
     tracker.edit(repo, n, { removeLabels: [accepts] });
@@ -249,7 +254,7 @@ export function acceptPlan({ repo, n, gh, ready: readyOn, trustedAuthors = [], f
     return m[1]!.toLowerCase() === 'all' ? known : m[1]!.split(',').map((s) => Number(s.trim())).filter((k) => known.includes(k));
   })));
   const accepted = list.filter((i) => i.ticked || named.has(i.n));
-  return fileItems({ repo, n, hosts, names, list, accepted, readyOn, trusted: trusts({ trustedAuthors: filers }, writes) });
+  return fileItems({ repo, n, hosts, names, list, accepted, readyOn, trust });
 }
 
 // The marker line an item's issue body holds, by which a rerun finds the issue a run filed and did not record.
@@ -259,12 +264,12 @@ const filedLine = (repo: string, n: number, i: Stored) => `From item ${i.n} of t
 // issue an earlier run filed and did not record (it stopped between the two) is found by its marker line among the newest issues, of a
 // trusted account, and recorded instead of filed again. Where own, the plan is read again before each record: items another run added
 // since are kept, and the plan stays open for them (the run stops, and the next poll files them).
-function fileItems({ repo, n, hosts, names, list, accepted, readyOn, trusted, own = false, lead = '' }: { repo: string; n: number; hosts: ReturnType<typeof hostsOf>; names: Labels; list: (Stored & { ticked?: boolean })[]; accepted: Stored[]; readyOn: boolean; trusted: (post: { author: string | null; association: string }) => boolean; own?: boolean; lead?: string }) {
+function fileItems({ repo, n, hosts, names, list, accepted, readyOn, trust, own = false, lead = '' }: { repo: string; n: number; hosts: ReturnType<typeof hostsOf>; names: Labels; list: (Stored & { ticked?: boolean })[]; accepted: Stored[]; readyOn: boolean; trust: IssueTrust; own?: boolean; lead?: string }) {
   const { repository, issues: tracker } = hosts;
   const mine = new Set(list);
   let recent: { number: number; body: string; title: string }[] | undefined;
   const posts = new Map<number, boolean>();
-  const trustedPost = (number: number) => { if (!posts.has(number)) posts.set(number, trusted(tracker.read(repo, number, false))); return posts.get(number)!; };
+  const trustedPost = (number: number) => { if (!posts.has(number)) posts.set(number, trust.post(tracker.read(repo, number, false))); return posts.get(number)!; };
   const earlier = (i: Stored) => {
     recent ??= tracker.list(repo, { state: 'all', limit: 100 });
     const line = filedLine(repo, n, i);
@@ -274,7 +279,7 @@ function fileItems({ repo, n, hosts, names, list, accepted, readyOn, trusted, ow
     if (own) {
       const now = tracker.read(repo, n, true);
       const latest = parse(now.body);
-      if (now.state.toLowerCase() !== 'open' || hasAccepted(now, names) || latest.problem || ![now, ...now.editors].every(trusted)) throw new Error(`${repo}#${n} changed while it was accepted: ${latest.problem ?? 'it is no longer open, was accepted by its owner or was edited by an account that is not trusted'}`);
+      if (now.state.toLowerCase() !== 'open' || hasAccepted(now, names) || latest.problem || !trust.issue(now)) throw new Error(`${repo}#${n} changed while it was accepted: ${latest.problem ?? 'it is no longer open, was accepted by its owner or was edited by an account that is not trusted'}`);
       for (const x of latest.list) if (!list.some((i) => i.key === x.key)) list.push(x);
     }
     tracker.edit(repo, n, { body: planBody(list, names) });
@@ -333,13 +338,14 @@ export function acceptOwn({ repo, n, gh, trustedAuthors = [] }: { repo: string; 
   const hosts = hostsOf(repo, gh);
   const { labels: names } = configOf(repo);
   const plan = hosts.issues.read(repo, n, true);
-  const trusted = trusts({ trustedAuthors }, writers((login) => hosts.repository.permission(repo, login)));
+  const writes = writers((login) => hosts.repository.permission(repo, login));
   if (plan.state.toLowerCase() !== 'open' || !plan.title.startsWith(PREFIX) || hasAccepted(plan, names) || !kindOf(plan.labels, names)) return null;
-  if (![plan, ...plan.editors].every(trusted)) return null;
+  const trust = trustOf(repo, trustedAuthors, writes);
+  if (!trust.issue(plan)) return null;
   const { list, problem } = parse(plan.body);
   if (problem || !list.length) return null;
   list.forEach((i) => checkItem(i, `${repo}#${n} item ${i.n}`));
-  return fileItems({ repo, n, hosts, names, list, accepted: [...list], readyOn: false, trusted, own: true, lead: 'CedarLoom accepted this plan itself (actions.plans).' });
+  return fileItems({ repo, n, hosts, names, list, accepted: [...list], readyOn: false, trust, own: true, lead: 'CedarLoom accepted this plan itself (actions.plans).' });
 }
 
 // The open plans of repo that carry planAccepted.

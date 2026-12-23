@@ -114,6 +114,12 @@ test('plan accept: only with the label of a writer; files the ticked and the ans
   assert.throws(accept, /no open plan/);
 });
 
+test('plan accept: a plan someone without write access edited files nothing and loses the label', () => {
+  const { gh, issues } = github({ 7: { state: 'OPEN', title: 'Plan: backlog 2026-12-14', body: planBody([{ ...stored(1), ticked: true }], LABELS), labels: ['cl:from-backlog', 'cl:plan-accepted'], comments: [], events: [['owner']], editors: ['owner', 'triager'] } });
+  assert.match(acceptPlan({ repo: 'acme/app', n: 7, gh, ready: true }).refused, /edited by an account whose text does not count/);
+  assert.deepEqual([Object.keys(issues), issues[7].labels], [['7'], ['cl:from-backlog']]);
+});
+
 test('plan accept: a body that passes the ready check gets the ready label; a rerun files no item twice', () => {
   const spec = '**Goal:** Fix x.\n\n**Done when:**\n- x works. Check: `true`\n\n**Size:** S';
   const body = planBody([stored(1, undefined, { body: spec }), { ...stored(2, undefined, { body: spec }), issue: 50 }], LABELS).replace('- [ ] 1.', '- [x] 1.').replace('- [ ] 2.', '- [x] 2.');

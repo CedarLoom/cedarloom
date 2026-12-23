@@ -128,6 +128,18 @@ for (const [text, by] of [['body', { editor: 'stranger' }], ['title', { renamer:
   } finally { writeFileSync(user, kept); }
 });
 
+test('triage step: a ticket of the repository itself reaches the model after an edit of an account with write access, and goes to its owner after any other', async () => {
+  for (const [editor, asked] of [['me', 1], ['stranger', 0]] as const) {
+    setTicket(['cl:session'], { triage: [enough] });
+    change({ editor });
+    const runId = ready();
+    await advanceFlowRun(runId, hooks);
+    assert.equal(prompts().length, asked, editor);
+    if (asked) drop(runId);
+    else assert.deepEqual([stateOf(runId).outcome, ticket().labels], ['escalated', ['cl:needs-human']]);
+  }
+});
+
 test('triage step: without a usable answer after one retry the ticket goes to its owner without a class', async () => {
   setTicket(['cl:session'], { triage: ['It is routine.', { ...enough, labels: ['cl:risk:routine'] }] });
   const runId = ready();

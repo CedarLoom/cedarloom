@@ -2,17 +2,17 @@
 // fails the ready spec (readyComments); and its refine and shape issues (pollLabelRuns), each started as a flow run.
 import { listRuns, readJournal, reduceRun } from '@cedarloom/flow/journal';
 import { claimOf, staleClaim, staleComment } from '@cedarloom/shared/claim';
-import { authorLogin, trusts } from '@cedarloom/shared/precheck';
 import { sameRepo } from '@cedarloom/shared/repository';
 import { addLabel, branchKey, type Config, dropLabel, homeOf, key, labelsOf, log, message, note, type Poll, type Queued, record, sameLabel, trackerOf } from './common.mts';
-import { labelTimes, withBot } from './ends.mts';
+import { labelTimes } from './ends.mts';
+import { issueTrust } from './issue-trust.mts';
 import type { Pr } from './records/pull-request.mts';
 import { flowHooks } from './runs/ended.mts';
 import { isFlowRun, issueHome, openFlowRuns, runFilesOf } from './runs/facts.mts';
 import { startFlowRun } from './runs/start.mts';
 import { TRIAGE_QUESTION } from './runs/triage.mts';
 import { chainHeld } from './select/chains.mts';
-import { bodyToOwner, createLabels, labelerOf, type LabelRun, labelRunBranch, labelRunOf, takenIn, taskRisk } from './select/issue-reads.mts';
+import { textToOwner, createLabels, labelerOf, type LabelRun, labelRunBranch, labelRunOf, takenIn, taskRisk } from './select/issue-reads.mts';
 import { pollTracker } from './select/ready-issues.mts';
 
 export { flowEnded, flowHooks, settleFlowRuns } from './runs/ended.mts';
@@ -48,20 +48,20 @@ export function pollLabelRuns(role: LabelRun, repo: string, clone: () => string,
     .filter((i) => !taken.has(i.number) && !i.labels.some((l) => held.some((name) => sameLabel(l.name, name))));
   if (!issues.length) return note(poll, `${repo} ${role} issues`, 'none');
   const labeler = labelerOf(repo, label, poll);
-  const trusted = trusts({ trustedAuthors: withBot(cfg.trustedAuthors, cfg.providers.issues === 'github' ? poll.appBot : null) }, writes);
+  const trust = issueTrust({ repo, home: repo, cfg, appBot: poll.appBot, writes });
   const { flow: template } = cfg.flow.triggers[role]!;
   for (const i of issues) {
     const n = i.number, at = `${repo}#${n}`;
     const by = labeler(n, i.updatedAt);
     if (!writes(by ?? undefined)) { note(poll, at, `no ${role} run: ${by ?? 'an unknown account'} added ${label} without write access`); continue; }
     // Read again as it starts: its text, author, state and labels now, not those of the listing.
-    const item = trackerOf(repo).read(repo, n);
+    const item = trackerOf(repo).read(repo, n, true);
     if (item.pullRequest || item.number !== n || item.state !== 'OPEN' || !sameRepo(item.repo, repo)) continue;
     const has = item.labels.map((l) => l.name);
     if (!has.some((l) => sameLabel(l, label)) || has.some((l) => held.some((name) => sameLabel(l, name)))) continue;
-    if (!trusted(item)) {
-      // A bot's body while the App bot login is unread may be the App's: it waits for the next poll, its labels kept.
-      if (!(cfg.providers.issues === 'github' && poll.appBot === undefined && authorLogin(item.author).endsWith('[bot]'))) note(poll, at, `no ${role} run: ${bodyToOwner(repo, n, item, label, false)}`);
+    if (!trust.issue(item)) {
+      // A bot's text while the App bot login is unread may be the App's: it waits for the next poll, its labels kept.
+      if (!trust.waits(item)) note(poll, at, `no ${role} run: ${textToOwner(repo, n, item, label, false)}`);
       continue;
     }
     const branch = labelRunBranch(role, n);

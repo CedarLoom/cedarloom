@@ -278,6 +278,16 @@ test('gitea outside edit: Gitea names no editor, so an issue or comment changed 
   assert.deepEqual(giteaIssues(replay([comment('2026-06-06T12:00:00Z')]).run).comments('octocat/Hello-World', 42, false)[0]!.editors, [{ author: null, association: 'NONE' }]);
 });
 
+test('gitea editors: where the host counts body edits, an issue lists who renamed it and an unknown account for an edited body, and no other activity', () => {
+  const reply = (body: unknown) => JSON.stringify({ status: 200, headers: {}, body: JSON.stringify(body) });
+  const issue = JSON.parse(readFileSync(join(FIXTURES, 'issue.json'), 'utf8')).body;
+  const event = (type: string, login: string | null) => ({ id: 1, type, created_at: '2026-06-06T12:00:00Z', user: login === null ? null : { login } });
+  const editors = (content_version: number, events: object[]) => giteaIssues(replay([reply({ ...issue, updated_at: '2026-06-07T00:00:00Z', content_version }), reply(events)]).run).read('octocat/Hello-World', 42).editors;
+  assert.deepEqual(editors(0, [event('label', 'planner'), event('comment', 'planner')]), []);
+  assert.deepEqual(editors(0, [event('change_title', 'planner'), event('change_title', null)]), [{ author: 'planner', association: 'NONE' }, { author: null, association: 'NONE' }]);
+  assert.deepEqual(editors(2, []), [{ author: null, association: 'NONE' }]);
+});
+
 test('gitea origins: each issue read, a missing one left out, a bot by its login', () => withEnv({ GITEA_HOST: 'https://gitea.example.org', GITEA_TOKEN: 'gt-tok' }, () => {
   const reply = (status: number, body: object) => JSON.stringify({ status, headers: {}, body: JSON.stringify(body) });
   const { run } = replay([reply(200, { number: 1, title: 'A', body: 'B', user: { login: 'ada' }, labels: [{ id: 1, name: 'cl:p1' }] }), reply(404, { message: 'not found' }), reply(200, { number: 3, title: 'C', body: '', user: { login: 'renovate[bot]' }, labels: [] })]);

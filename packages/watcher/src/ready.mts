@@ -1,11 +1,12 @@
 // The watcher's ready issues (docs/watcher/start-order.md#ready-issues), without I/O: which issues start a build worker, and the brief each
-// worker gets, with only the issue text whose author trusted(item) accepts.
-import { UNKNOWN_EDITOR, type Editor, type Post } from '@cedarloom/contracts/tracker';
+// worker gets, with only the issue text that counts (issue-trust.mts).
+import type { IssuePost, Post } from '@cedarloom/contracts/tracker';
 import { DEVCONTAINER_SCRIPT as SCRIPT } from '@cedarloom/providers/sandbox/registry';
 import { byAgent } from '@cedarloom/shared/thread';
 import { ready, startsAfter } from '@cedarloom/shared/issue-text';
 import { SHARED, sourceOf, type Area } from '@cedarloom/shared/order';
 import type { Labels } from '@cedarloom/config/config';
+import type { IssueTrust } from './issue-trust.mts';
 import { fnmatch } from './merge/code-owners.mts';
 
 // An open issue with the ready label, the login of whoever last added that label (from its timeline), or null when no event names one,
@@ -113,13 +114,6 @@ export function branchOf(stem: string, title: string, labels: string[]): string 
   return `${labels.some((l) => l.toLowerCase() === 'bug') ? 'fix' : 'feat'}/${stem}-${slug || 'issue'}`;
 }
 
-// The trust rule for an outside tracker's text, from trust(account) for one account: its creator and every account that edited it (a post
-// with no editors listed counts as edited by an unknown one) each count, and an owner or admin there is no owner of this repository.
-export const outsideTrust = (trust: (account: { author: string | null; association: string }) => boolean) => {
-  const alone = (account: Editor) => trust({ ...account, association: 'NONE' });
-  return (post: Post & { editors?: Editor[] }) => alone(post) && (post.editors ?? [UNKNOWN_EDITOR]).every(alone);
-};
-
 // An issue's trusted thread: its body, then the comments whose author trusted(item) accepts, oldest first, and how many it left out.
 // The caller checks the body's author first.
 function thread(issue: Post, comments: Post[], trusted: (post: Post) => boolean): { thread: Entry[]; left: number } {
@@ -140,17 +134,17 @@ export const workerRules = (template: string) => template.slice(template.indexOf
 
 // The build worker's brief for issue number of repo: the worker brief template (instructions/worker.md) filled in one pass, so
 // issue text that holds a {placeholder} stays as written, without the template's line for the person who fills it. An issue whose
-// body's author trusted(item) refuses gives null: none of its text reaches a brief. kept: the branch a retried worker pushed, which
+// title or body does not count (trust) gives null: none of its text reaches a brief. kept: the branch a retried worker pushed, which
 // the brief names in place of the issue's branch (branchOf). facts: the config facts (config.mts configFacts). outside: the
 // outside tracker that holds the issue and its reference there, as PROJ-12: no closing line of repo closes it, so the pull request names it and the watcher closes it once that merges.
-export function workerBrief({ repo, number, outside, title, labels, base, issue, comments, trusted, template, kept, facts }: { repo: string; number: number; outside?: { tracker: string; ref: string }; title: string; labels: string[]; base: string; issue: Post; comments: Post[]; trusted: (post: Post) => boolean; template: string; kept?: string | undefined; facts: string }): { branch: string; text: string } | null {
-  if (!trusted(issue)) return null;
+export function workerBrief({ repo, number, outside, title, labels, base, issue, comments, trust, template, kept, facts }: { repo: string; number: number; outside?: { tracker: string; ref: string }; title: string; labels: string[]; base: string; issue: IssuePost; comments: Post[]; trust: IssueTrust; template: string; kept?: string | undefined; facts: string }): { branch: string; text: string } | null {
+  if (!trust.issue(issue)) return null;
   const branch = kept ?? branchOf(branchStem(outside?.tracker ?? null, number), title, labels);
   const ref = outside?.ref ?? `${repo}#${number}`;
   const values: Record<string, string> = {
     issue: ref, title, branch, base,
     closing: outside ? `that names \`${ref}\` in its title, without a closing line: the watcher closes \`${ref}\` once it merges` : `with the repository provider's closing line for \`${ref}\` (a done check, also in a template)`,
-    'sibling issues, earlier attempts, the owner\'s answer; or none': 'none', 'devcontainer.mts': SCRIPT, thread: threadText(issue, comments, trusted),
+    'sibling issues, earlier attempts, the owner\'s answer; or none': 'none', 'devcontainer.mts': SCRIPT, thread: threadText(issue, comments, trust.post),
     'config facts': facts,
   };
   return { branch, text: template.replace(/^(# [^\n]*\n\n)[^\n]*\n\n/, '$1').replace(/\{([^{}\n]+)\}/g, (m, k: string) => values[k] ?? m) };

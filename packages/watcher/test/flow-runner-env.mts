@@ -5,6 +5,7 @@ import { delimiter, join } from 'node:path';
 import test from 'node:test';
 import { gitProgram } from '@cedarloom/shared/git';
 import { installSessionProvider } from '../../shared/test/ext-provider.mts';
+import { UNEDITED } from './unedited.mts';
 
 export const root = mkdtempSync(join(tmpdir(), 'cedarloom-flow-runner-'));
 process.env.XDG_STATE_HOME = join(root, 'state');
@@ -29,6 +30,7 @@ const head = (b) => { try { return execFileSync(${JSON.stringify(gitProgram())},
 const out = (v) => console.log(typeof v === 'string' ? v : JSON.stringify(v));
 const answer = (ctl.answers ?? []).find(([part]) => args.join(' ').includes(part));
 if (answer) out(answer[1]);
+else if (args.join(' ').includes('userContentEdits')) out(${JSON.stringify(UNEDITED)});
 else if (args[0] === 'api' && args[1] === 'user') out('me');
 else if (args[0] === 'api' && ['repos/o/r/issues/1', 'repos/o/r/issues/2'].includes(args[1])) out({ author: 'me', association: 'OWNER', body: 'Goal: build it.', at: '2026-12-01T00:00:00Z', url: 'https://github.com/o/r/issues/' + args[1].at(-1), number: Number(args[1].at(-1)), title: 'x', state: 'OPEN', labels: [], repo: 'o/r', pullRequest: false, ...ctl.issue });
 else if (args[0] === 'api' && ['repos/o/r/issues/1/comments', 'repos/o/r/issues/2/comments'].includes(args[1])) { for (const c of ctl.comments ?? []) out(c); }
@@ -281,7 +283,6 @@ export const queuedTracker = () => {
     ['r0: repository', { data: { r0: { defaultBranchRef: head } } }],
     ['files(first: 100)', { data: { repository: {} } }],
     ['defaultBranchRef', { data: { repository: { defaultBranchRef: head, f0: null, f1: null, f2: null, f3: null } } }],
-    ['userContentEdits', { data: { repository: { issueOrPullRequest: { userContentEdits: { pageInfo: { hasNextPage: false }, nodes: [] }, timelineItems: { pageInfo: { hasNextPage: false }, nodes: [] } } } } }],
     ['closedByPullRequestsReferences', { data: { repository: { issue } } }],
     ['api repos/o/tracker/issues/5 --jq', { author: 'me', association: 'OWNER', body: issue.body, at: '2026-12-08T00:00:00Z', url: 'https://github.com/o/tracker/issues/5', number: 5, title: 'Issue 5', state: 'OPEN', labels: [], repo: 'o/tracker', pullRequest: false }],
   ];

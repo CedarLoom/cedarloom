@@ -6,6 +6,7 @@ import { test } from 'node:test';
 import { installSessionProvider } from '../../shared/test/ext-provider.mts';
 import { gitAt, initRepo } from '../../shared/test/git-repo.mts';
 import { SPEC } from '../../shared/test/spec.mts';
+import { UNEDITED } from './unedited.mts';
 
 // One state folder per test file: the watcher reads XDG_STATE_HOME once, on import.
 const root = mkdtempSync(join(tmpdir(), 'default-flow-watcher-'));
@@ -36,6 +37,7 @@ echo "$*" >> '${calls}'
 risk4=',{"name":"cl:risk:elevated"}'
 [ -e '${unclassed}' ] && risk4=''
 case "$*" in
+  *userContentEdits*) echo '${UNEDITED}' ;;
   "api user --jq .login") echo me ;;
   *"r0: repository"*) echo '{"data":{"r0":{"defaultBranchRef":${head}}}}' ;;
   *"files(first: 100)"*) echo '{"data":{"repository":{}}}' ;;
