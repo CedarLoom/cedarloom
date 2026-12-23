@@ -148,9 +148,9 @@ test('triage step: a thin ticket of an outside tracker goes to its owner there w
   } finally { writeFileSync(user, kept); }
 });
 
-test('triage step: a ticket of an outside tracker that someone untrusted changed reaches no model and goes to its owner', async () => {
+for (const [text, by] of [['body', { editor: 'stranger' }], ['title', { renamer: 'stranger' }]] as const) test(`triage step: a ticket of an outside tracker whose ${text} someone untrusted changed reaches no model and goes to its owner`, async () => {
   setTicket(['cl:session'], { triage: [enough] });
-  change({ editor: 'stranger' });
+  change(by);
   const user = join(root, 'config', 'cedarloom', 'cedarloom.json'), kept = readFileSync(user, 'utf8');
   writeFileSync(user, JSON.stringify({ ...JSON.parse(kept), trustedAuthors: ['me'], providers: { issueMap: { 'o/tracker': { issues: 'github', repo: 'o/r' } } } }));
   try {
