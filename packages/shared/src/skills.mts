@@ -2,6 +2,7 @@
 import { readFileSync, readdirSync, realpathSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join, sep } from 'node:path';
+import { codexVersions } from './codex-cache.mts';
 import { PLUGIN } from './plugin-folder.mts';
 
 export type SkillsPin = {
@@ -88,10 +89,10 @@ function claudePluginRoots(pin: SkillsPin, env: NodeJS.ProcessEnv, home: string)
   const raw = readText(join(pluginsDir, 'installed_plugins.json'));
   if (!raw) return [];
   try {
-    const parsed = JSON.parse(raw) as { plugins?: Record<string, { installPath?: string }[]> };
+    const parsed = JSON.parse(raw) as { plugins?: Record<string, ({ installPath?: string } | null)[]> };
     const entries = parsed.plugins?.[`${pin.bundle}@${pin.marketplace}`] ?? [];
     return entries
-      .map((e) => e.installPath)
+      .map((e) => e?.installPath)
       .filter((p): p is string => typeof p === 'string' && p.length > 0 && isAbsolute(p));
   } catch {
     return [];
@@ -101,9 +102,7 @@ function claudePluginRoots(pin: SkillsPin, env: NodeJS.ProcessEnv, home: string)
 function codexPluginRoots(pin: SkillsPin, env: NodeJS.ProcessEnv, home: string): string[] {
   const codexHome = absEnv(env, 'CODEX_HOME') ?? join(home, '.codex');
   const cache = join(codexHome, 'plugins', 'cache', pin.marketplace, pin.bundle);
-  return listDirs(cache)
-    .toSorted((a, b) => b.localeCompare(a, 'en', { numeric: true }))
-    .map((ver) => join(cache, ver));
+  return codexVersions(cache).map((ver) => join(cache, ver));
 }
 
 function otherPluginRoots(pin: SkillsPin, env: NodeJS.ProcessEnv, home: string): string[] {
@@ -117,8 +116,8 @@ function otherPluginRoots(pin: SkillsPin, env: NodeJS.ProcessEnv, home: string):
   return [...agyBases, ...copilotBases].map((base) => join(base, pin.bundle));
 }
 
-// The skills plugin's install folders on each host, each holding skills/<skill>/SKILL.md: Claude Code's, Codex's newest version
-// first, then Antigravity's and Copilot's.
+// The skills plugin's install folders on each host, each holding skills/<skill>/SKILL.md: Claude Code's, Codex's in the order
+// it picks one, then Antigravity's and Copilot's.
 const hostPluginRoots = (pin: SkillsPin, env: NodeJS.ProcessEnv, home: string) => [...claudePluginRoots(pin, env, home), ...codexPluginRoots(pin, env, home), ...otherPluginRoots(pin, env, home)];
 
 // Candidate real package roots across explicit skillsDir/CEDARLOOM_SKILLS_DIR, host plugin caches, and node_modules/@cedarloom/skills,
@@ -202,11 +201,11 @@ export function claudeDependencyPluginDirs(opts: ResolveOptions = {}): string[] 
   const pin = skillsVersion();
   const id = `${pin.bundle}@${pin.marketplace}`;
   try {
-    const parsed = JSON.parse(raw) as { plugins?: Record<string, { installPath?: string }[]> };
+    const parsed = JSON.parse(raw) as { plugins?: Record<string, ({ installPath?: string } | null)[]> };
     const seen = new Set<string>();
     const dirs: string[] = [];
     for (const entry of parsed.plugins?.[id] ?? []) {
-      const p = entry.installPath;
+      const p = entry?.installPath;
       if (typeof p !== 'string' || !p || !isAbsolute(p) || seen.has(p)) continue;
       if (statSync(p, { throwIfNoEntry: false })?.isDirectory()) {
         seen.add(p);

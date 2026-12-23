@@ -1,8 +1,9 @@
 // The plugin's folder for each agent's host. A built bundle holds one host's manifest, hooks and agents (docs/development.md#host-bundles),
 // so a worker of another host loads that host's own install of the plugin, found as the cedarloom command's doctor finds it.
 import { spawnSync } from 'node:child_process';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
+import { codexVersions } from '@cedarloom/shared/codex-cache';
 import { PLUGIN } from '@cedarloom/shared/plugin-folder';
 import { claude } from '../claude.mts';
 import { codex } from '../codex.mts';
@@ -19,21 +20,16 @@ const absolute = (p: unknown): p is string => typeof p === 'string' && isAbsolut
 function claudeInstall(env: NodeJS.ProcessEnv): string | undefined {
   const dir = env['CLAUDE_CODE_PLUGIN_CACHE_DIR'] || join(claude.stateFolder(env), 'plugins');
   try {
-    const list = JSON.parse(readFileSync(join(dir, 'installed_plugins.json'), 'utf8')) as { plugins?: Record<string, { scope?: string; installPath?: unknown }[]> };
-    return list.plugins?.[PLUGIN_ID]?.find((i) => i.scope === 'user' && absolute(i.installPath))?.installPath as string | undefined;
+    const list = JSON.parse(readFileSync(join(dir, 'installed_plugins.json'), 'utf8')) as { plugins?: Record<string, ({ scope?: string; installPath?: unknown } | null)[]> };
+    return list.plugins?.[PLUGIN_ID]?.find((i) => i?.scope === 'user' && absolute(i.installPath))?.installPath as string | undefined;
   } catch { return undefined; }
 }
 
-// Codex's plugin cache, one folder per version: the newest.
+// The version of Codex's plugin cache that Codex loads.
 function codexInstall(env: NodeJS.ProcessEnv): string | undefined {
   const cache = join(codex.stateFolder(env), 'plugins', 'cache', 'cedarloom', 'cedarloom');
-  let versions: string[];
-  try { versions = readdirSync(cache); } catch { return undefined; }
-  // As the cedarloom command's newest orders them: by the first x.y.z in the name.
-  const numbers = (v: string) => /(\d+)\.(\d+)\.(\d+)/.exec(v)?.slice(1).map(Number) ?? [];
-  const below = (a: number[], b: number[]) => { const i = a.findIndex((n, k) => n !== b[k]); return i >= 0 && (a[i] ?? 0) < (b[i] ?? 0); };
-  const newest = versions.filter((v) => numbers(v).length).sort((a, b) => (below(numbers(a), numbers(b)) ? -1 : 1)).at(-1);
-  return newest && join(cache, newest);
+  const [version] = codexVersions(cache);
+  return version && join(cache, version);
 }
 
 /** Antigravity's entry of the plugin, as agy plugin list --json names it: its folder and whether it is on. */

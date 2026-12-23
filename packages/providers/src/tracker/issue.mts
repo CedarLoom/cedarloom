@@ -13,6 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { claimComment, claimOf, OWNER, releaseComment } from '@cedarloom/shared/claim';
 import { hookSettings, originRepo, ownerOnlyLabel, readyClass, riskLabel, resolveConfig, type Guarded, type OwnerLabels } from '@cedarloom/config/config';
+import { report } from '@cedarloom/shared/failure';
 import { help } from '@cedarloom/shared/help';
 import { logReady, readyDecision } from '@cedarloom/config/ready-label';
 import { bodyChange, KEEPS_TEXT, logBodyEdit, logRemoval } from '@cedarloom/config/removal-log';
@@ -520,6 +521,7 @@ if (isMain()) {
     try {
       process.exitCode = runIssue(argv);
     } catch (error) {
+      report(error, error instanceof BadInput);
       console.error(`issue: ${safeLine(firstLine(error))}`);
       process.exitCode = error instanceof BadInput ? 2 : 1;
     }

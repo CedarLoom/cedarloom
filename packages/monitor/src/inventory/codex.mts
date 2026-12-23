@@ -1,7 +1,7 @@
 // Codex's setup (https://learn.chatgpt.com/docs/config-file/config-reference): config.toml and hooks.json of the system, the user and a
 // trusted project, the plugin cache, skill and agent folders.
-import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { codexVersions } from '@cedarloom/shared/codex-cache';
 import { agents, config as configText, effort, hooks, type Items, json, type Layout, manifestOf, model, name, type PluginItem, provided, real, type Scope, servers, type Setup, skills, version } from './items.mts';
 
 export const MANAGED = '/etc/codex';
@@ -117,13 +117,11 @@ export function codex(into: Items, { home, config, dirs, managed }: Setup) {
     // Both name one folder below the cache.
     if (at < 1 || ![plugin, marketplace].every((n) => /^\w[\w.-]*$/.test(n))) continue;
     const cache = join(config, 'plugins', 'cache', marketplace, plugin);
-    let versions: string[];
-    try { versions = readdirSync(cache).filter((v) => !v.startsWith('.')); } catch { continue; }
-    const newest = versions.sort((a, b) => a.localeCompare(b, 'en', { numeric: true })).at(-1);
-    if (newest === undefined) continue;
-    const folder = join(cache, newest);
+    const [loaded] = codexVersions(cache);
+    if (loaded === undefined) continue;
+    const folder = join(cache, loaded);
     const manifest = manifestOf(into, folder, LAYOUT);
-    const item: PluginItem = { name: name(plugin), version: version(manifest['version'] ?? newest), marketplace: name(marketplace), scope: 'user', enabled: own['enabled'] !== false };
+    const item: PluginItem = { name: name(plugin), version: version(manifest['version'] ?? loaded), marketplace: name(marketplace), scope: 'user', enabled: own['enabled'] !== false };
     into.plugins.push(item);
     if (item.enabled) provided(into, folder, item, manifest, LAYOUT);
   }

@@ -53,12 +53,12 @@ A command given `--json` that fails without printing its document prints one lin
 
 | Code | Parameters | When |
 | --- | --- | --- |
-| `usage` | `reason` | The arguments, or the draft trigger they name, are wrong; `reason` says why or what the command takes. |
-| `failed` | none | Any failure without a code of its own, some wrong arguments that only the plugin's script checks included; stderr says why. |
+| `usage` | `reason` | The arguments, or the issue or draft trigger they name, are wrong; `reason` says why or what the command takes. |
+| `failed` | none | Any failure without a code of its own; stderr says why. |
 | `flow.unknown` | `id` | No flow template has this id. |
 | `flow.conflict` | `id`, `expected`, `actual` | The saved template is not the one `--expect` names; each is a `planHash`, or `none` for no template. |
 | `flow.invalid` | `reason`, `step` | A template, or a write of one, is refused; `step` is the id of the step the reason names, absent without one. |
-| `run.unknown` | `run` | `run show`: no run has this id. |
+| `run.unknown` | `run` | `run show`, `run log`: no run has this id. |
 | `trigger.unknown` | `name` | No trigger has this name. |
 | `extension.installed` | `id` | The extension is in the store already. |
 | `extension.id-mismatch` | `expected`, `actual` | The manifest at the source declares another id than the one asked for. |
