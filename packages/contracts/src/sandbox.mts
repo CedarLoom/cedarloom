@@ -28,10 +28,12 @@ export type Tokens = { agent: { env: string; value: string }; providers: Record<
 // folders and files its worker reads beside its job, for env (its PATH), the programs it runs and the config home, real paths; none
 // for none, whose worker reaches everything. proxied: whether job's network goes through the proxy its runner hosts (job's port).
 // excluded: the paths in the worktree its job's clone keeps out of git (info/exclude), which the sandbox may leave behind. remove: drops
-// what the sandbox keeps for the job in folder dir outside that folder, as the job goes. engine: the container engine whose container
+// what the sandbox keeps for the job in folder dir outside that folder, as the job goes. end: where the sandbox does not end the
+// processes a worker left itself, ends each still in the sandbox of the job in folder dir, also one that left the job's process group;
+// it throws where one may still run. engine: the container engine whose container
 // of the job's worktree holds the worker, which stop, pause and resume reach and the start does not probe: its image can take minutes
 // to build, so it starts in the worker's run.
-export type SandboxProvider = { name: string; engine?: string; excluded?: string[]; remove?: (dir: string) => void; check: (writable: string[]) => { refused: string } | { program?: string }; wrap: (command: Command, job: SandboxJob, tokens?: Tokens) => Command; reach?: (env: NodeJS.ProcessEnv, programs: string[], configHome: string) => string[]; proxied?: (job: SandboxJob) => boolean };
+export type SandboxProvider = { name: string; engine?: string; excluded?: string[]; remove?: (dir: string) => void; end?: (dir: string) => void; check: (writable: string[]) => { refused: string } | { program?: string }; wrap: (command: Command, job: SandboxJob, tokens?: Tokens) => Command; reach?: (env: NodeJS.ProcessEnv, programs: string[], configHome: string) => string[]; proxied?: (job: SandboxJob) => boolean };
 
 export const SANDBOXES = ['none', 'srt', 'podman', 'docker'];
 // The sandboxes that run a worker in a container, which sandboxNetwork applies to.

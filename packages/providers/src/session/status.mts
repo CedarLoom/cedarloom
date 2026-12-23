@@ -8,6 +8,7 @@ import type { Agent } from '@cedarloom/hosts/registry';
 import { running } from '@cedarloom/shared/lock';
 import { quoted } from './pinned-env.mts';
 import { readJob } from './process.mts';
+import { sandbox } from '../sandbox/registry.mts';
 import { git, stateDir } from './worker.mts';
 import { readResult, RESULT, type Result } from './worker-files.mts';
 
@@ -59,6 +60,10 @@ function sessionOf(id: string, job: Job): SessionLink | null {
   return command === undefined ? null : { id: sid, open: `cd ${quoted(job.worktree)} && ${command}` };
 }
 
+// Ends what an ended job's worker left in its sandbox (SandboxProvider end), before its worktree is read or its end reported. The runner
+// does so after each run of the CLI; this holds for one that was killed or could not. Throws where a process may still run.
+export const endLeft = (id: string, job: Job) => { if ('sandbox' in job) sandbox(job.sandbox).end?.(join(jobsDir(), id)); };
+
 // A worker job's status names its session link, its sandbox and the repository it started from.
 export function status(id: string): Status {
   const job = readJob<Job>(jobsDir(), id);
@@ -70,6 +75,7 @@ export function status(id: string): Status {
 function statusOf(id: string, job: Job): Status {
   // A run that only waits for the processes its CLI left (endLingering) reports the result; cleanup and continue still refuse it.
   if (running(job) && !existsSync(join(jobsDir(), id, GRACE))) return { job: id, status: 'running', worktree: job.worktree, temp: tempOf(id), branch: job.branch, result: null };
+  endLeft(id, job);
   // A worker that ended without a result (a crash, a stop, a restart) failed. A script job's result is in its job folder, out of reach
   // of the commands it runs in the worktree.
   let result: Result | null;

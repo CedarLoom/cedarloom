@@ -8,7 +8,7 @@ import { removeAppToken } from '../sandbox/srt.mts';
 import { createdSince, engine, firstLine, jobContainers, removeContainers, stopContainers } from './containers.mts';
 import { readJob } from './process.mts';
 import { decide, type Mode } from './salvage.mts';
-import { jobsDir, type Job } from './status.mts';
+import { endLeft, jobsDir, type Job } from './status.mts';
 import { otherHolder } from './worker.mts';
 import { cloned, dropWorktree, foreignGit } from './worktree.mts';
 
@@ -20,6 +20,7 @@ export function stop(id: string) {
   // process at the runner's pid, which is never reused while its group lives, a group still alive is the worker's: stopped as well.
   if (!running(job) && !(startTime(job.pid, { excludeExited: true }) === null && othersInGroup(job.pid))) {
     removeAppToken(join(jobsDir(), id));
+    endLeft(id, job);
     return { job: id, stopped: false, reason: 'the worker is not running', ...containersOf(job) };
   }
   // Resume a paused group first so SIGTERM reaches it immediately instead of waiting for SIGKILL.
@@ -31,6 +32,7 @@ export function stop(id: string) {
   signalGroup(job.pid, 'SIGKILL');
   // A runner the kill ended before its cleanup leaves its App token: a killed runner writes no more.
   removeAppToken(join(jobsDir(), id));
+  endLeft(id, job);
   return { job: id, stopped: true, ...containersOf(job) };
 }
 // The CLI of a container sandbox runs in its container, which no signal to the group reaches; the engine stops no paused container.
@@ -123,5 +125,6 @@ export function removeJob(root: string, id: string, job: { repo: string; worktre
 export function cleanup(id: string, mode: Mode) {
   const job = readJob<Job>(jobsDir(), id);
   if (running(job)) return { job: id, removed: false, reason: 'the worker is running; stop it first' };
+  endLeft(id, job);
   return removeJob(jobsDir(), id, job, mode);
 }
