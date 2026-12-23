@@ -261,9 +261,16 @@ test('watcher: a worker whose processes may still run keeps its job and slot pas
   writeFileSync(join(folder, 'job.json'), JSON.stringify({ job: id, pid: 99_999_999, started: 'ended', repo: root, worktree: worktree(id).path, gitDir: root, branch: 'feat/3-x', agent: 'claude', sandbox: 'srt' }));
   writeFileSync(join(folder, 'srt.json'), '{}');
   const held = poll([{ job: id, sessionProvider: 'plain', repo: 'o/r', branch: 'feat/3-x', issue: 3, started: minutesAgo(91), agent: 'claude', sandbox: 'srt', caps: { minutes: 90 } }]);
-  assert.deepEqual([held.jobs[0].handled, held.workers, endedOf(id)], [undefined, 1, []]);
+  assert.deepEqual([held.jobs[0].handled, held.workers, held.jobs[0].capped, endedOf(id)], [undefined, 1, { metric: 'minutes', cap: 90 }, []]);
+  // A status that fails another way confirms nothing.
+  const record = readFileSync(join(folder, 'job.json'));
+  writeFileSync(join(folder, 'job.json'), '{');
+  const unread = poll();
+  assert.deepEqual([unread.jobs[0].handled, unread.workers], [undefined, 1]);
+  writeFileSync(join(folder, 'job.json'), record);
   rmSync(join(folder, 'srt.json'));
   assert.equal(poll().jobs[0].handled, true);
+  assert.deepEqual(endedOf(id).map((e) => e.outcome), ['capped']);
 });
 
 test('watcher: schedule hours ci: the CI watch the scan reads before the stop decision keeps a scheduled run under its scheduleHours running', () => {

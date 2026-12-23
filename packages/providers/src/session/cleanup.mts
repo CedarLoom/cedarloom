@@ -125,6 +125,6 @@ export function removeJob(root: string, id: string, job: { repo: string; worktre
 export function cleanup(id: string, mode: Mode) {
   const job = readJob<Job>(jobsDir(), id);
   if (running(job)) return { job: id, removed: false, reason: 'the worker is running; stop it first' };
-  endLeft(id, job);
+  if (!mode.dryRun) endLeft(id, job);
   return removeJob(jobsDir(), id, job, mode);
 }

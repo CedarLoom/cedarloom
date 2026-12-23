@@ -421,7 +421,9 @@ export function startWorker(clone: string, text: string, job: Omit<Job, 'job' | 
           capped.continued = true;
           log(`${at}: worker ${out.job} continues in the worktree of ${was} worker ${capped.job}${leftOf(out)}`);
         } catch (e) {
-          if ((e as { status?: unknown }).status === 3 || capped.flow) throw e;
+          // Exit 4: a process the old worker left may still run, so no other worker starts beside it: the next poll tries again.
+          const { status } = e as { status?: unknown };
+          if (status === 3 || status === 4 || capped.flow) throw e;
           log(`${at}: ${was} worker ${capped.job} not continued, the next worker starts from origin: ${message(e)}`, 'warn');
           write(null);
         }

@@ -331,6 +331,11 @@ export function queueFlowSteps(poll: Poll, repos: [string, string | undefined][]
         if (pushed) dropHandOff(state, handOffBranch(runId));
         if (message(e) === 'skip: taken') return hold('skip: taken');
         if ((e as { status?: unknown }).status === 3) return hold(`not started, tried again on the next candidate: ${message(e)}`, null);
+        // Exit 4: a process the asked worker left may still run: it keeps its slot, and the next poll tries again.
+        if (asked && (e as { status?: unknown }).status === 4) {
+          poll.running.add(live(asked));
+          return hold(`not continued, tried again at the next poll: ${message(e)}`, null);
+        }
         // An asked worker whose continue failed ends with its step.
         if (asked) {
           asked.handled = true;

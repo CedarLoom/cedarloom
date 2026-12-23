@@ -53,8 +53,8 @@ const LSOF = ['/usr/sbin/lsof', '/usr/bin/lsof'].find((file) => existsSync(file)
 const listening = (pid: number) => spawnSync(LSOF, ['-a', '-p', String(pid), '-iTCP', '-sTCP:LISTEN', '-n', '-P', '-Fn'], { encoding: 'utf8' }).stdout.split('\n').filter((line) => line.startsWith('n')).map((line) => line.slice(1));
 // Removes a test's root once each job's detached runner it started has ended with its process group, killed after 30 s: a runner
 // still writes in the job folder after the result a test waits for, and a removal racing it fails with ENOTEMPTY.
-async function removeRoot(root: string) {
-  const jobs = join(root, 'state', 'cedarloom', 'session', 'plain');
+async function removeRoot(root: string, state = join(root, 'state')) {
+  const jobs = join(state, 'cedarloom', 'session', 'plain');
   for (const job of existsSync(jobs) ? readdirSync(jobs) : []) {
     let pid;
     try { ({ pid } = JSON.parse(readFileSync(join(jobs, job, 'job.json'), 'utf8'))); } catch { continue; }
@@ -1353,15 +1353,20 @@ const endPid = (file: string) => { try { process.kill(pidIn(file) || NaN, 'SIGKI
 test('sandbox: an srt detached process ends with the job, also of a runner killed before it could end it', { skip: LIVE_SKIP }, async (t) => {
   pinnedSrt();
   const root = liveRoot('cl-sd-');
-  t.after(() => removeRoot(root));
+  // ps rewrites what is not ASCII in a path.
+  const state = join(root, 'stäte');
+  // What each job detached ends before the files that name it go.
+  const orphans: (() => void)[] = [];
+  t.after(async () => {
+    for (const end of orphans) end();
+    await removeRoot(root, state);
+  });
   const clone = clonedRepo(root);
   const bin = join(root, 'bin'), config = join(root, 'config');
   mkdirSync(bin);
   mkdirSync(config);
   writeUser(config, credentials(root).sources);
   writeFileSync(join(bin, 'gh'), '#!/bin/sh\n', { mode: 0o755 });
-  // ps rewrites what is not ASCII in a path.
-  const state = join(root, 'stäte');
   const env = { HOME: join(root, 'home'), PATH: [bin, dirname(SRT ?? ''), '/usr/bin:/bin:/usr/sbin:/sbin'].join(delimiter), XDG_STATE_HOME: state, XDG_CONFIG_HOME: config };
   const plain = (...args: string[]) => spawnSync(process.execPath, [PLAIN, ...args], { env, encoding: 'utf8' });
   // A CLI that runs its brief as a shell script.
@@ -1379,7 +1384,7 @@ ${pluginList()}
     const id: string = JSON.parse(started.stdout).job;
     const dir = join(state, 'cedarloom', 'session', 'plain', id), detached = join(dir, 'home', 'detached');
     // On Linux the file holds the id inside the namespace, which names another process here.
-    t.after(() => { if (MAC) endPid(detached); else rmSync(srtTempOf(id), { recursive: true, force: true }); });
+    orphans.push(() => { if (MAC) endPid(detached); else rmSync(srtTempOf(id), { recursive: true, force: true }); });
     assert.ok(await until(() => existsSync(detached) && readFileSync(detached, 'utf8')), 'the CLI detached no process');
     const running = () => execFileSync('/bin/ps', ['-A', '-ww', '-o', 'command='], { encoding: 'utf8' }).split('\n').filter((line) => line.startsWith(mark));
     let status = JSON.parse(plain('status', id).stdout);
@@ -1416,7 +1421,9 @@ test('sandbox: the end of a macOS sandbox kills its orphans beside one that fork
   t.after(() => { forks.kill('SIGKILL'); });
   endSandboxed(join(root, 'job'));
   const alive = (name: string) => { try { return process.kill(pidIn(join(root, name, 'tmp', 'pid')), 0); } catch { return false; } };
-  assert.deepEqual([...names.map(alive), forks.exitCode ?? forks.signalCode], [false, true, true, null]);
+  // The forker's live state: its exit is not read while the sweep holds the event loop, and a killed one stays a zombie.
+  const forking = /^[^Z\s]/.test(spawnSync('/bin/ps', ['-o', 'stat=', '-p', String(forks.pid)], { encoding: 'utf8' }).stdout.trim());
+  assert.deepEqual([...names.map(alive), forking], [false, true, true, true]);
 });
 
 test('sandbox: an srt worker gets its configured tokens from the guide\'s setup, signs with the staged key as the owner despite a git config it may not read, is resumed on its session, and no token reaches argv, the runner, job files or errors', { skip: LIVE_SKIP || (!GH && !LIVE && 'gh is not installed') }, async (t) => {
