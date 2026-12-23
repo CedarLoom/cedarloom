@@ -1,4 +1,4 @@
-// The host's rules on the default branch and release tag of each repository the user config names that the watcher polls: a watch entry, or a section of a watched owner's
+// The host's rules on the default branch and release tag, and the settings, of each repository the user config names that the watcher polls: a watch entry, or a section of a watched owner's
 // repository; the rest of watch.owners need discovery, which the watcher does.
 import { escaped } from '@cedarloom/shared/child';
 import { enabledOf } from '@cedarloom/shared/order';
@@ -22,7 +22,7 @@ const gone = (repo: string, resolved: Resolved, sections: string[], why: string)
   return `${repo}: no such repository (${why}): it no longer exists, was renamed, or this login cannot see it. Remove ${keys.join(' and ')} from ${userFile()}, or stop watching it: cedarloom config set ${watched[0] ?? `watch.owners.${ownerOf(resolved, repo)}.repos.${repo}`}.enabled false`;
 };
 // What the plugin's host-rules.mts prints of a repository.
-type Compared = { branch: string; guarded: boolean; missing: string[]; unread: string[]; uncertain: string[]; bypassed: string[]; changed: string[] | null };
+type Compared = { branch: string; guarded: boolean; missing: string[]; unread: string[]; uncertain: string[]; bypassed: string[]; optional: string[]; changed: string[] | null };
 async function check(repo: string, resolved: Resolved, sections: string[]): Promise<Check> {
   const id = `ruleset:${repo}`, out = await scriptGate(() => started(process.execPath, [pluginScript('packages/watcher/src/host-rules.mts'), repo], { timeout: 120_000, killSignal: 'SIGKILL' }));
   const why = out.stderr.trim();
@@ -30,12 +30,13 @@ async function check(repo: string, resolved: Resolved, sections: string[]): Prom
   if (/Upgrade to GitHub .*\(HTTP 403\)/.test(why)) return { id, status: 'advice', text: `${repo}: rulesets cannot be read on this GitHub plan: the guard and the scopes of the agents' token protect it instead` };
   if (/\(HTTP 404\)/.test(why)) return line(id, false, gone(repo, resolved, sections, why));
   if (out.status !== 0) return line(id, false, `${repo}: branch rules not read: ${why || 'no answer'}`);
-  const { branch, guarded, missing, unread, uncertain, bypassed, changed } = JSON.parse(out.stdout) as Compared;
+  const { branch, guarded, missing, unread, uncertain, bypassed, optional, changed } = JSON.parse(out.stdout) as Compared;
   const text = [
     missing.length ? `missing at the host: ${missing.join('; ')}` : uncertain.length ? '' : `${branch} has the host rules CedarLoom relies on`,
     ...(uncertain.length ? [`not found, but may be in what is not readable: ${uncertain.join('; ')}`] : []),
     ...(unread.length ? [`not readable: ${unread.join(', ')}`] : []),
     ...(bypassed.length ? [`this login can always bypass: ${bypassed.join(', ')}`] : []),
+    ...(optional.length ? [`optional, not set: ${optional.join(', ')}`] : []),
     ...(changed?.length ? [`changed since the last read: ${changed.join(', ')}`] : []),
   ].filter(Boolean).join('. ');
   return { id, status: !guarded ? 'fail' : missing.length || uncertain.length || bypassed.length ? 'warn' : 'pass', text: escaped(`${repo}: ${text}`) };

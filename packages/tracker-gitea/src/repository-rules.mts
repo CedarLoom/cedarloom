@@ -130,6 +130,7 @@ export const giteaRules = (api: GiteaApi) => {
       const r = getRepo(repo);
       return { admin: Boolean(r.permissions?.admin), defaultBranch: r.default_branch ?? '' };
     },
+    repositorySettings: () => ({}),
     isPublic: (repo) => getRepo(repo).private !== true,
     rulesets: (repo) => getProtections(repo).map((bp): Ruleset => ({
       target: 'branch', active: true, bypassed: false,
