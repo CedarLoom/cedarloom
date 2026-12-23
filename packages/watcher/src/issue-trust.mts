@@ -2,7 +2,8 @@
 import type { Editor, IssuePost, Post } from '@cedarloom/contracts/tracker';
 import { authorLogin, trusts } from '@cedarloom/shared/precheck';
 import { sameRepo } from '@cedarloom/shared/repository';
-import { type Config, labelsOf } from './common.mts';
+import { workerTools } from '@cedarloom/providers/session/registry';
+import { type Config, labelsOf, message } from './common.mts';
 
 type Comment = Post & { editors?: Editor[] };
 export type IssueTrust = {
@@ -38,6 +39,19 @@ export function issueTrust({ repo, home, cfg: { trustedAuthors, providers }, app
     post: (post) => author(post) && (inside || (post.editors?.every(outsider) ?? false)),
     waits: (item) => github && appBot === undefined && !issue(item) && [item, ...item.editors].some((a) => authorLogin(a.author).endsWith('[bot]')),
   };
+}
+
+// The App bot's login for a command run by hand, as the watcher's poll reads it (resolveAppBot): null without an App or on another host, undefined,
+// with a line on stderr, where it was not read.
+export function appBotOf({ providers }: Pick<Config, 'providers'>): string | null | undefined {
+  if (providers.issues !== 'github' || providers.repository !== 'github') return null;
+  try {
+    const app = workerTools.configuredApp();
+    return app ? workerTools.appBotLogin(app) : null;
+  } catch (e) {
+    console.error(`the GitHub App bot login was not read: ${message(e)}`);
+    return undefined;
+  }
 }
 
 // Why an issue whose text does not count goes no further, and what its owner can do.

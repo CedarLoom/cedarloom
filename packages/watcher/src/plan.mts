@@ -15,7 +15,7 @@ import { REPO_NAME } from '@cedarloom/contracts/names';
 import { hosted, standalone } from '@cedarloom/providers/registry';
 import { ready } from '@cedarloom/shared/issue-text';
 import { message } from './common.mts';
-import { type IssueTrust, issueTrust } from './issue-trust.mts';
+import { appBotOf, type IssueTrust, issueTrust } from './issue-trust.mts';
 import { PLAN_TITLE } from './watch.mts';
 
 const PREFIX = PLAN_TITLE;
@@ -278,7 +278,15 @@ function fileItems({ repo, n, hosts, names, list, accepted, readyOn, trust, own 
   const mine = new Set(list);
   let recent: { number: number; body: string; title: string }[] | undefined;
   const posts = new Map<number, boolean>();
-  const trustedPost = (number: number) => { if (!posts.has(number)) posts.set(number, trust.issue(tracker.read(repo, number, true))); return posts.get(number)!; };
+  const trustedPost = (number: number) => {
+    if (!posts.has(number)) {
+      const found = tracker.read(repo, number, true);
+      // It may be the item's own issue, so nothing is filed beside it until that is known.
+      if (trust.waits(found)) throw new Error(`a bot wrote or edited ${repo}#${number}, which names an item of it, and the GitHub App bot login was not read`);
+      posts.set(number, trust.issue(found));
+    }
+    return posts.get(number)!;
+  };
   const earlier = (i: Stored) => {
     recent ??= tracker.list(repo, { state: 'all', limit: 100 });
     const line = filedLine(repo, n, i);
@@ -399,7 +407,8 @@ if (isMain()) {
     const { values, positionals: [command, repo, number] } = parseArgs({ allowPositionals: true, options: { ready: { type: 'boolean' } } });
     if (command !== 'accept' || !repo || !REPO_NAME.test(repo) || !/^[1-9]\d*$/.test(number ?? '')) { console.error(usage); process.exit(2); }
     // The trustedAuthors of the user and local config: the watcher adds the project config's from the default branch.
-    const result = acceptPlan({ repo, n: Number(number), gh: standalone(), ready: values.ready === true, trustedAuthors: configOf(repo).trustedAuthors });
+    const { trustedAuthors, providers } = configOf(repo);
+    const result = acceptPlan({ repo, n: Number(number), gh: standalone(), ready: values.ready === true, trustedAuthors, appBot: appBotOf({ providers }) });
     console.log(JSON.stringify(result, null, 2));
     if ('refused' in result) process.exitCode = 1;
   } catch (e) {

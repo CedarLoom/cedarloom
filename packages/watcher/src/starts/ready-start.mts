@@ -92,7 +92,8 @@ function readItem({ l: { home, names, ready }, issue }: ReadyStart, hold: HoldSt
 }
 type Fresh = { leadRisk: Risk; batched: { item: Item; risk: Risk }[] };
 // The issue's risk and its batch's other issues, as they are now.
-function readBatch({ l: { repo, home, cfg, poll, names, ready, ref }, c: { candidates }, trust, issue, group }: ReadyStart, item: Item): Fresh {
+function readBatch(s: ReadyStart, item: Item): Fresh {
+  const { l: { repo, home, cfg, poll, names, ready, ref }, c: { candidates }, trust, issue, group } = s;
   const n = issue.number;
   // The class by the labels read just now, which the run starts at. A batch's other issues are read again as well: one no
   // longer open, ready, unclaimed, trusted or below critical stays out of the batch and goes back to its own run.
@@ -101,6 +102,7 @@ function readBatch({ l: { repo, home, cfg, poll, names, ready, ref }, c: { candi
     try {
       const it = trackerOf(home).read(home, m, true), h = it.labels.map((l) => l.name.toLowerCase());
       const ok = !it.pullRequest && it.number === m && it.state === 'OPEN' && sameRepo(it.repo, home) && h.includes(ready.toLowerCase()) && ![names.session, names.needsHuman, names.deferred].some((l) => h.includes(l.toLowerCase())) && trust.issue(it);
+      if (trust.waits(it)) readAgain(s);
       const itRisk = ok ? taskRisk(home, it.labels.map((l) => l.name)) : 'critical';
       if (itRisk === 'critical') return [];
       // The owner's ready.before steps hold each issue of the batch, as they hold one that starts alone.
