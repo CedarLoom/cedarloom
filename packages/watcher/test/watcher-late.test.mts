@@ -254,12 +254,16 @@ test('watcher: time cap stop: a build past its active minutes stops as capped wi
   assert.equal(script('cap', 'o/r#2', 'x2').json.metrics.minutes.cap, 180);
 });
 
-// The plain provider's sweep of an ended srt job fails where the job's home folder is missing, and has nothing to end without srt.json.
-test('watcher: a worker whose processes may still run keeps its job and slot past its time limit, and ends once they are gone', { skip: process.platform !== 'darwin' && 'srt ends them itself on Linux' }, () => {
-  const id = randomUUID(), folder = join(root, 'state', 'cedarloom', 'session', 'plain', id);
+// The folder of an ended srt job of the plain provider: its sweep fails where the job's home folder is missing, and has nothing to end without srt.json.
+function unswept(id) {
+  const folder = join(root, 'state', 'cedarloom', 'session', 'plain', id);
   mkdirSync(folder, { recursive: true });
   writeFileSync(join(folder, 'job.json'), JSON.stringify({ job: id, pid: 99_999_999, started: 'ended', repo: root, worktree: worktree(id).path, gitDir: root, branch: 'feat/3-x', agent: 'claude', sandbox: 'srt' }));
   writeFileSync(join(folder, 'srt.json'), '{}');
+  return folder;
+}
+test('watcher: a worker whose processes may still run keeps its job and slot past its time limit, and ends once they are gone', { skip: process.platform !== 'darwin' && 'srt ends them itself on Linux' }, () => {
+  const id = randomUUID(), folder = unswept(id);
   const held = poll([{ job: id, sessionProvider: 'plain', repo: 'o/r', branch: 'feat/3-x', issue: 3, started: minutesAgo(91), agent: 'claude', sandbox: 'srt', caps: { minutes: 90 } }]);
   assert.deepEqual([held.jobs[0].handled, held.workers, held.jobs[0].capped, endedOf(id)], [undefined, 1, { metric: 'minutes', cap: 90 }, []]);
   // A status that fails another way confirms nothing.
@@ -438,4 +442,12 @@ test('watcher: waited out continues: a set-aside job continues in its worktree t
   const aside = { ...asking('q4', 25), waitedOut: true };
   assert.equal(cappedRun([aside], 'o/r', 7), aside);
   assert.equal(cappedRun([aside, { job: 'b', repo: 'o/r', pr: 7, handled: true }], 'o/r', 7), null);
+});
+
+test('watcher: a worker at its usage limit whose processes may still run waits to continue instead of ending', { skip: process.platform !== 'darwin' && 'srt ends them itself on Linux' }, () => {
+  const id = randomUUID();
+  unswept(id);
+  writeFileSync(join(dir, 'limits.json'), '{}');
+  const [job] = poll([{ ...limited(id, 1), sessionProvider: 'plain', sandbox: 'srt' }]).jobs;
+  assert.deepEqual([job.job, job.limited, job.stuck], [id, true, undefined]);
 });

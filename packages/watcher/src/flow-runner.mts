@@ -240,7 +240,7 @@ function retireFlowJobs(poll: Poll) {
 // worktrees start beside each other, each under the worker cap. Its StartState is recorded first. A step
 // whose worker ended without its end recorded fails, or its run stops where `cedarloom cancel` ended the worker; so does a step whose
 // worker cannot start: its brief or candidates cannot be made, or its start fails other than by an agent's refusal (exit 3, which tries
-// the next candidate) or a take.
+// the next candidate), a continue whose old processes may still run (exit 4) or a take.
 export function queueFlowSteps(poll: Poll, repos: [string, string | undefined][], hooks: FlowHooks) {
   const pending: (AgentStep & { asked?: Job })[] = [];
   for (const state of openFlowRuns()) {
