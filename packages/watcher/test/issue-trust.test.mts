@@ -1,12 +1,14 @@
 // Whose text of an issue counts (issue-trust.mts).
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import type { Editor } from '@cedarloom/contracts/tracker';
 import { issueTrust } from '../src/issue-trust.mts';
 
-const by = (author, association = 'NONE') => ({ author, association });
-const item = (author, editors = []) => ({ ...author, editors, body: 'Goal.', at: '2026-12-01T00:00:00Z', url: 'u' });
-const rule = ({ home = 'o/r', issues = 'gitlab', repository = issues, appBot } = {}) => issueTrust({
-  repo: 'o/r', home, cfg: { trustedAuthors: ['listed'], providers: { issues, repository } }, appBot, writes: (login) => login === 'writer',
+const by = (author: string | null, association = 'NONE'): Editor => ({ author, association });
+const item = (author: Editor, editors: Editor[] = []) => ({ ...author, editors, body: 'Goal.', at: '2026-12-01T00:00:00Z', url: 'u' });
+type Rule = { home?: string; issues?: string; repository?: string; trustedAuthors?: string[]; appBot?: string | undefined };
+const rule = ({ home = 'o/r', issues = 'gitlab', repository = issues, trustedAuthors = ['listed'], appBot }: Rule = {}) => issueTrust({
+  repo: 'o/r', home, cfg: { trustedAuthors, providers: { issues, repository } }, appBot, writes: (login) => login === 'writer',
 });
 
 test('issue trust: in a repository\'s own tracker every editor needs write access or trustedAuthors, on each host', () => {
@@ -36,13 +38,13 @@ test('issue trust: an outside tracker\'s texts count by trustedAuthors alone, an
     assert.equal(post(item(by('listed'), [editor])), false);
   }
   assert.equal(issue(item(by('admin', 'OWNER'))), false);
-  assert.equal(post({ ...item(by('listed')), editors: undefined }), false);
+  assert.equal(post({ ...by('listed'), body: 'Goal.', at: '2026-12-01T00:00:00Z', url: 'u' }), false);
 });
 
 test('issue trust: a bot\'s edit waits while the App bot login is unread, then counts for the App\'s bot alone', () => {
-  const edited = (bot) => item(by('listed'), [by(bot)]);
+  const edited = (bot: string) => item(by('listed'), [by(bot)]);
   assert.equal(rule({ issues: 'github', appBot: undefined }).waits(edited('app[bot]')), true);
-  assert.equal(issueTrust({ repo: 'o/r', home: 'o/r', cfg: { trustedAuthors: ['app[bot]'], providers: { issues: 'github', repository: 'github' } }, writes: () => false }).waits(item(by('app[bot]'))), false);
+  assert.equal(rule({ issues: 'github', trustedAuthors: ['app[bot]'] }).waits(item(by('app[bot]'))), false);
   const read = rule({ issues: 'github', appBot: 'app[bot]' });
   assert.deepEqual([read.waits(edited('app[bot]')), read.issue(edited('app[bot]')), read.issue(edited('other[bot]'))], [false, true, false]);
 });
