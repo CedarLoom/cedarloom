@@ -103,10 +103,10 @@ export function solvedFromLinks(key: string, links: JiraRemoteLink[]): SolvedPul
   return out;
 }
 
-// The accounts that changed an issue's description, from its changelog; unknown where the changelog came back cut short or without authors.
-export function descriptionEditors(changelog: JiraIssue['changelog']): Editor[] {
+// The accounts that changed an issue's title (Jira's summary) or description, from its changelog; unknown where the changelog came back cut short or without authors.
+export function textEditors(changelog: JiraIssue['changelog']): Editor[] {
   if (!changelog || (changelog.total ?? changelog.histories.length) > changelog.histories.length) return [UNKNOWN_EDITOR];
-  const edits = changelog.histories.filter((h) => h.items.some((item) => item.field === 'description'));
+  const edits = changelog.histories.filter((h) => h.items.some((item) => item.field === 'summary' || item.field === 'description'));
   return edits.map((h) => (h.author ? { author: userLogin(h.author), association: 'NONE' } : UNKNOWN_EDITOR));
 }
 

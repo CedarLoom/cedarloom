@@ -2,7 +2,8 @@
 // Reads only; every measure but the window's two times is a number or an object of numbers, 0 where the window holds nothing to measure.
 // --by prints them per UTC day or week, --rows one row per job instead; --repo and --owner narrow either to those repositories.
 // --propose instead records a local fence-prune proposal (packages/watcher/src/proposals.mts) for each flow point step that ran in the last
-// kaizen.unusedFenceDays days without a hold, and ran before them too; it files no issue.
+// kaizen.unusedFenceDays days without a hold, and ran before them too, and a reference-prune one for each unread reference file
+// (reference-prune.mts); it files no issue.
 // Usage: node kaizen.mts [--since <n>m|h|d | <date>] [--until <n>m|h|d | <date>] [--by day|week | --rows] [--repo <owner/repo>]...
 //        [--owner <owner>]...   (default: the last 7 days)
 //        node kaizen.mts --propose [--repo <owner/repo>]... [--owner <owner>]...
@@ -21,6 +22,7 @@ import { continued, firstTry, fold, medians, read, scope, score, since, tasksFil
 import { endedInQueue, type Task } from '@cedarloom/shared/task-record';
 import { help } from '@cedarloom/shared/help';
 import { sameRepo } from '@cedarloom/shared/repository';
+import { unreadReferences } from './reference-prune.mts';
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -222,7 +224,9 @@ function main(args: string[]) {
     // A run journal it cannot read may hold the hold that keeps a step.
     if (unreadable.length) throw new Error(`run journals not readable, so no proposal is recorded: ${unreadable.join(', ')}`);
     const inScope = scope(values.repo ?? [], values.owner ?? []);
-    const proposed = [...fences(points, days, Date.now(), inScope)].map(([repo, items]) => ({ repo, ...recordProposals({ origin: 'kaizen', repo, items }) }));
+    let references: ReturnType<typeof unreadReferences> = [];
+    try { references = unreadReferences(inScope); } catch (e) { console.error(`kaizen: no reference-prune proposal recorded: ${(e as Error).message}`); }
+    const proposed = [...fences(points, days, Date.now(), inScope), ...references].map(([repo, items]) => ({ repo, ...recordProposals({ origin: 'kaizen', repo, items }) }));
     console.log(JSON.stringify({ added: proposed.flatMap((p) => p.added.map((a) => ({ repo: p.repo, ...a }))), skipped: proposed.flatMap((p) => p.skipped.map((s) => ({ repo: p.repo, ...s }))) }, null, 2));
     return;
   }

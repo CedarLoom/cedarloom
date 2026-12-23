@@ -281,7 +281,7 @@ export const queuedTracker = () => {
     ['r0: repository', { data: { r0: { defaultBranchRef: head } } }],
     ['files(first: 100)', { data: { repository: {} } }],
     ['defaultBranchRef', { data: { repository: { defaultBranchRef: head, f0: null, f1: null, f2: null, f3: null } } }],
-    ['userContentEdits', { data: { repository: { issueOrPullRequest: { userContentEdits: { pageInfo: { hasNextPage: false }, nodes: [] } } } } }],
+    ['userContentEdits', { data: { repository: { issueOrPullRequest: { userContentEdits: { pageInfo: { hasNextPage: false }, nodes: [] }, timelineItems: { pageInfo: { hasNextPage: false }, nodes: [] } } } } }],
     ['closedByPullRequestsReferences', { data: { repository: { issue } } }],
     ['api repos/o/tracker/issues/5 --jq', { author: 'me', association: 'OWNER', body: issue.body, at: '2026-12-08T00:00:00Z', url: 'https://github.com/o/tracker/issues/5', number: 5, title: 'Issue 5', state: 'OPEN', labels: [], repo: 'o/tracker', pullRequest: false }],
   ];

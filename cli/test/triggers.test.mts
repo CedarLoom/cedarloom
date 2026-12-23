@@ -73,6 +73,8 @@ test('triggers cli: parses all five subcommands, prints valid JSON, and the more
     ['nightly', 'user', false, true, true, null],
     ['refine', 'default', true, true, true, null],
     ['shape', 'default', true, false, true, null],
+    ['triage', 'default', true, false, true, null],
+    ['triage-opened', 'default', true, false, true, null],
   ]);
 
   // Project scope cannot enable a trigger; disabling works.
@@ -233,6 +235,6 @@ test('triggers remove deletes the entry from the named layer only, and refuses a
   assert.deepEqual(json('remove', 'nightly'), { name: 'nightly', scope: 'user', removed: true });
   assert.deepEqual(JSON.parse(readFileSync(userFile, 'utf8')).flow.triggers, { labelled });
   assert.deepEqual(JSON.parse(readFileSync(`${userFile}.bak`, 'utf8')).flow.triggers, { nightly, labelled });
-  assert.deepEqual(json('list').triggers.map((t: { name: unknown }) => t.name), ['backlog', 'backlog-merges', 'implement', 'labelled', 'maintain', 'maintain-merges', 'orgwide', 'refine', 'shape']);
+  assert.deepEqual(json('list').triggers.map((t: { name: unknown }) => t.name), ['backlog', 'backlog-merges', 'implement', 'labelled', 'maintain', 'maintain-merges', 'orgwide', 'refine', 'shape', 'triage', 'triage-opened']);
   assert.equal(cli('remove', 'nightly').status, 1);
 });

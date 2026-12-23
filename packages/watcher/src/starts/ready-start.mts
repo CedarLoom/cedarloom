@@ -1,5 +1,4 @@
 // The start of a picked ready issue: its room, its batch and models as they are now, its branch, its flow run and its claim.
-import { readFileSync } from 'node:fs';
 import { buildFor } from '@cedarloom/config/config';
 import type { Selected } from '@cedarloom/config/flow-select';
 import { FlowValidationError } from '@cedarloom/config/flow';
@@ -14,10 +13,10 @@ import type { Risk } from '@cedarloom/shared/ranks';
 import { sameRepo } from '@cedarloom/shared/repository';
 import { settleHand } from '../batch-command.mts';
 import { type Planned, sizeOfAll } from '../batch.mts';
-import { addLabel, branchKey, dropLabel, key, log, message, note, record, type Role, trackerOf, WORKER } from '../common.mts';
+import { addLabel, branchKey, dropLabel, key, log, message, note, record, type Role, trackerOf } from '../common.mts';
 import { headOf, RETRY, RETRY_BRANCH, retryPost } from '../ends.mts';
 import { serverOf } from '../model-servers.mts';
-import { branchOf, branchStem, workerBrief } from '../ready.mts';
+import { branchOf, branchStem } from '../ready.mts';
 import { flowHooks } from '../runs/ended.mts';
 import { pickAt, pickTemplate } from '../runs/plan.mts';
 import { startFlowRun } from '../runs/start.mts';
@@ -156,17 +155,11 @@ type Placed = { branch: string; into: string; parent: number | undefined };
 function placeOf(s: ReadyStart, item: Item, freshRisk: Risk, hold: HoldStart): Placed | null {
   const { l: { repo, home, base, cfg, poll, inside, ready, ref }, c: { stacked }, posts: { trusted, appPending }, issue, group } = s;
   const n = issue.number;
-  const comments = trackerOf(home).comments(home, n, false);
   // A retry continues the branch its retried worker pushed, also after the issue's title or labels changed, while it is there.
-  const pushed = inside ? retriedBranch(comments, poll.self ?? '', n) : undefined;
+  const pushed = inside ? retriedBranch(trackerOf(home).comments(home, n, false), poll.self ?? '', n) : undefined;
   const kept = pushed !== undefined && headOf({ repo, branch: pushed }) !== null ? pushed : undefined;
   // An issue whose body's author is not trusted starts no run.
-  const outside = inside ? undefined : { tracker: home, ref: ref(n) };
-  // A stacked issue's pull request goes into the head branch of the one below it, which its worker starts from.
-  const stack = stacked.get(n);
-  const into = stack?.base ?? base;
-  const trustedBrief = workerBrief({ repo, number: n, ...(outside ? { outside } : {}), title: item.title, labels: item.labels.map((l) => l.name), base: into, issue: item, comments, trusted, template: readFileSync(WORKER, 'utf8'), kept, facts: '' });
-  if (!trustedBrief) {
+  if (!trusted(item)) {
     if (appPending(item)) {
       readAgain(s);
       hold('not started: its body is by a bot, and the GitHub App bot login was not read this poll');
@@ -175,15 +168,18 @@ function placeOf(s: ReadyStart, item: Item, freshRisk: Risk, hold: HoldStart): P
     hold(`not started: ${bodyToOwner(home, n, item, ready, issue.queued !== undefined)}`, null);
     return null;
   }
+  const labels = item.labels.map((l) => l.name), branch = kept ?? branchOf(branchStem(inside ? null : home, n), item.title, labels);
   // The ready.before steps, last before the run starts, so they run only for a start that would go ahead; a held one runs them again
   // at the next read.
-  const stepHeld = readyHold(cfg.flow.points.ready.before, { repo, ...(inside ? {} : { tracker: home }), issue: n, title: item.title, labels: item.labels.map((l) => l.name), risk: freshRisk, branch: trustedBrief.branch });
+  const stepHeld = readyHold(cfg.flow.points.ready.before, { repo, ...(inside ? {} : { tracker: home }), issue: n, title: item.title, labels, risk: freshRisk, branch });
   if (stepHeld) {
     if (group) unbatched.add(ref(n));
     hold(`not started: ${stepHeld}`);
     return null;
   }
-  return { branch: trustedBrief.branch, into, parent: stack?.parent };
+  // A stacked issue's pull request goes into the head branch of the one below it, which its run starts from.
+  const stack = stacked.get(n);
+  return { branch, into: stack?.base ?? base, parent: stack?.parent };
 }
 type Started = { runId: string; template: string; continues: boolean };
 // Starts the issue's flow run; null where its template or its start refuses it.

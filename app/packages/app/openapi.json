@@ -203,7 +203,7 @@
               "properties": {
                 "role": {
                   "type": "string",
-                  "enum": ["build", "review", "verify", "light", "judge", "improve", "analyze"]
+                  "enum": ["build", "review", "verify", "light", "judge", "improve", "analyze", "triage"]
                 },
                 "risk": {
                   "anyOf": [{ "type": "string", "enum": ["routine", "elevated", "critical"] }, { "type": "null" }]
@@ -1761,6 +1761,7 @@
                         "builtin/maintain",
                         "builtin/refine",
                         "builtin/shape",
+                        "builtin/triage",
                         "custom"
                       ]
                     },
@@ -6481,6 +6482,54 @@
         "required": ["choices"],
         "additionalProperties": false
       },
+      "TriageReadInput": {
+        "type": "object",
+        "properties": {
+          "last": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "repo": {
+                    "type": "string",
+                    "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
+                  },
+                  "at": {
+                    "type": "string",
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                  },
+                  "run": {
+                    "anyOf": [{ "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$" }, { "type": "null" }]
+                  },
+                  "tickets": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "repo": { "type": "string" },
+                        "number": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
+                        "title": { "type": "string" },
+                        "url": { "type": "string", "format": "uri" },
+                        "labels": { "type": "array", "items": { "type": "string" } },
+                        "reason": { "type": ["string", "null"] },
+                        "value": { "type": ["string", "null"] },
+                        "missing": { "type": "array", "items": { "type": "string" } },
+                        "problem": { "type": ["string", "null"] }
+                      },
+                      "required": ["repo", "number", "title", "url", "labels", "reason", "value", "missing", "problem"]
+                    }
+                  }
+                },
+                "required": ["repo", "at", "run", "tickets"]
+              },
+              { "type": "null" }
+            ]
+          }
+        },
+        "required": ["last"],
+        "additionalProperties": false
+      },
       "NeedsHumanNeverInput": {
         "type": "object",
         "properties": { "never": { "type": "boolean" } },
@@ -8299,7 +8348,7 @@
               "properties": {
                 "role": {
                   "type": "string",
-                  "enum": ["build", "review", "verify", "light", "judge", "improve", "analyze"]
+                  "enum": ["build", "review", "verify", "light", "judge", "improve", "analyze", "triage"]
                 },
                 "risk": {
                   "anyOf": [{ "type": "string", "enum": ["routine", "elevated", "critical"] }, { "type": "null" }]
@@ -9882,6 +9931,7 @@
                         "builtin/maintain",
                         "builtin/refine",
                         "builtin/shape",
+                        "builtin/triage",
                         "custom"
                       ]
                     },
@@ -14781,6 +14831,56 @@
         "required": ["choices"],
         "additionalProperties": false
       },
+      "TriageRead": {
+        "type": "object",
+        "properties": {
+          "last": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "repo": {
+                    "type": "string",
+                    "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
+                  },
+                  "at": {
+                    "type": "string",
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                  },
+                  "run": {
+                    "anyOf": [{ "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$" }, { "type": "null" }]
+                  },
+                  "tickets": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "repo": { "type": "string" },
+                        "number": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
+                        "title": { "type": "string" },
+                        "url": { "type": "string", "format": "uri" },
+                        "labels": { "type": "array", "items": { "type": "string" } },
+                        "reason": { "type": ["string", "null"] },
+                        "value": { "type": ["string", "null"] },
+                        "missing": { "type": "array", "items": { "type": "string" } },
+                        "problem": { "type": ["string", "null"] }
+                      },
+                      "required": ["repo", "number", "title", "url", "labels", "reason", "value", "missing", "problem"],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": ["repo", "at", "run", "tickets"],
+                "additionalProperties": false
+              },
+              { "type": "null" }
+            ]
+          }
+        },
+        "required": ["last"],
+        "additionalProperties": false
+      },
       "NeedsHumanNever": {
         "type": "object",
         "properties": { "never": { "type": "boolean" } },
@@ -19122,6 +19222,35 @@
           "200": {
             "description": "Default Response",
             "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ChoicesMade" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          }
+        }
+      }
+    },
+    "/api/triage": {
+      "get": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
+            },
+            "in": "query",
+            "name": "repo",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/TriageRead" } } }
           },
           "4XX": {
             "description": "Default Response",

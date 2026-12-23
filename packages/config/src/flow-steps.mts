@@ -81,8 +81,9 @@ export const STATIC_SCRIPTS = Object.freeze({
   'review-prep': Object.freeze({ scriptPath: join(PLUGIN, 'skills/workflow/scripts/review.mts'), fixedArgs: Object.freeze(['run']), requiredWriteAccess: 'read-only', watcherSafe: false, validateArgs: NO_ARGS, context: 'agent-output', exits: Object.freeze({ 0: 'ok' }) }),
   'backlog-fetch': Object.freeze({ scriptPath: BACKLOG, fixedArgs: Object.freeze(['fetch']), requiredWriteAccess: 'workspace', watcherSafe: false, validateArgs: NO_ARGS, context: 'repo', exits: Object.freeze({ 0: 'ok' }) }),
   'backlog-propose': Object.freeze({ scriptPath: BACKLOG, fixedArgs: Object.freeze(['propose']), requiredWriteAccess: 'read-only', watcherSafe: false, validateArgs: NO_ARGS, context: 'agent-output', exits: Object.freeze({ 0: 'ok' }) }),
-  // Sets the risk label of the run's ticket, and asks its owner where the text is too thin to build from.
-  triage: Object.freeze({ scriptPath: null, fixedArgs: Object.freeze([]), requiredWriteAccess: 'read-only', watcherSafe: false, validateArgs: NO_ARGS, context: 'issue', exits: Object.freeze({ 0: 'ok' }) }),
+  // Sets the risk and priority labels the run's ticket lacks, and asks its owner where the text is too thin to build from; in a run of no
+  // ticket, those of the repository's open tickets, asking nothing.
+  triage: Object.freeze({ scriptPath: null, fixedArgs: Object.freeze([]), requiredWriteAccess: 'read-only', watcherSafe: false, validateArgs: NO_ARGS, context: null, exits: Object.freeze({ 0: 'ok' }) }),
   // Writes the ticket of the run's shared draft to the tracker: rejected where someone changed the ticket since the run read it.
   'write-ticket': Object.freeze({ scriptPath: null, fixedArgs: Object.freeze([]), requiredWriteAccess: 'read-only', watcherSafe: false, validateArgs: NO_ARGS, context: 'issue', exits: Object.freeze({ 0: 'ok', 1: 'rejected' }) }),
   'proposals-list': Object.freeze({ scriptPath: PROPOSALS, fixedArgs: Object.freeze(['list']), requiredWriteAccess: 'read-only', watcherSafe: true, validateArgs: validateProposalsListArgs, context: null, exits: Object.freeze({ 0: 'ok' }) }),
@@ -243,8 +244,8 @@ export class FlowValidationError extends Error {
   }
 }
 
-// The shipped flow templates flow.default may name (skills/workflow/assets/flows/<name>.flow.json): not builtin/maintain or
-// builtin/backlog, which build nothing for an issue.
+// The shipped flow templates flow.default may name (skills/workflow/assets/flows/<name>.flow.json): not builtin/maintain,
+// builtin/backlog or builtin/triage, which build nothing for an issue.
 export const BUILTIN_TEMPLATES: readonly string[] = ['builtin/implement-review', 'builtin/implement', 'builtin/refine', 'builtin/shape'];
 export const TEMPLATE_ID = /^(?:builtin\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$/;
 export const STEP_ID = /^[a-z][a-z0-9-]{0,63}$/;

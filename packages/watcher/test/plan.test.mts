@@ -35,7 +35,7 @@ function github(issues = {}) {
       const i = issues[sub.split('/').at(-1)];
       return JSON.stringify({ author: i.author ?? 'owner', association: i.association ?? 'OWNER', body: i.body, at: '2026-12-14T04:00:00Z', url: '', title: i.title, state: i.state, labels: i.labels.map((name) => ({ name })), repo: 'acme/app', pullRequest: false });
     }
-    if (group === 'api' && sub === 'graphql') return JSON.stringify({ data: { repository: { issueOrPullRequest: { userContentEdits: { pageInfo: { hasNextPage: false }, nodes: (issues[args[args.indexOf('-F') + 1].slice(2)].editors ?? []).map((login) => ({ editor: { login } })) } } } } });
+    if (group === 'api' && sub === 'graphql') return JSON.stringify({ data: { repository: { issueOrPullRequest: { userContentEdits: { pageInfo: { hasNextPage: false }, nodes: (issues[args[args.indexOf('-F') + 1].slice(2)].editors ?? []).map((login) => ({ editor: { login } })) }, timelineItems: { pageInfo: { hasNextPage: false }, nodes: [] } } } } });
     if (group === 'api' && /issues\/\d+\/comments$/.test(sub)) return issues[sub.split('/').at(-2)].comments.map((c) => JSON.stringify({ author: c.user.login, association: c.author_association, body: c.body, at: c.created_at ?? '', url: '' })).join('\n');
     if (group === 'api' && /issues\/\d+\/events$/.test(sub)) return (issues[sub.split('/').at(-2)].events ?? []).map(([actor, at = '2026-12-23T09:00:00Z']) => JSON.stringify({ event: 'labeled', label: 'cl:plan-accepted', actor, at })).join('\n');
     if (group === 'api' && /collaborators\/.+\/permission$/.test(sub)) return JSON.stringify({ permission: PERMISSIONS[sub.split('/').at(-2)] ?? 'read' });
