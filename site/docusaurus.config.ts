@@ -41,6 +41,9 @@ async function agentNames(): Promise<string> {
   return new Intl.ListFormat('en-GB').format(AGENTS.map((agent) => HOSTS[agent]!.name));
 }
 
+// The CedarLoom hub's page on giving money to the project.
+const sponsor = 'https://cedarloom.github.io/sponsor';
+
 // An async config creator, so the build can read the agents' names and the repository facts first.
 export default async (): Promise<Config> => ({
   title: 'CedarLoom',
@@ -122,7 +125,7 @@ export default async (): Promise<Config> => ({
             {type: 'html', value: `<a class="dropdown__link" href="${site}next/">Next (main, unreleased)</a>`},
           ],
         },
-        {label: 'Sponsor', href: 'https://cedarloom.github.io/sponsor', target: '_self', position: 'right', className: 'site-link sponsor-link'},
+        {label: 'Sponsor', href: sponsor, target: '_self', position: 'right', className: 'site-link sponsor-link'},
         // read once per build, the browser makes no request to GitHub; the release is the tag the root is built from
         {type: 'custom-repo', repo: slug, facts: {...(await repoFacts(slug)), tag: releaseTag}, position: 'right'},
       ],
@@ -142,7 +145,7 @@ export default async (): Promise<Config> => ({
           title: 'Project',
           items: [
             {label: 'GitHub', href: repo},
-            {label: 'Sponsor', href: 'https://cedarloom.github.io/sponsor', target: '_self', className: 'site-link sponsor-link'},
+            {label: 'Sponsor', href: sponsor, target: '_self', className: 'site-link sponsor-link'},
             {label: 'Security', to: '/reference/security'},
             {label: 'License', href: `${repo}/blob/${ref}/LICENSE`},
           ],

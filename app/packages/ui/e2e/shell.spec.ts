@@ -253,7 +253,7 @@ test.describe('in UTC', () => {
   });
 });
 
-test('the sidebar footer stays pinned at short heights and exposes the GitHub link, version notes and privacy-safe bug reports', async ({
+test('the sidebar footer stays pinned at short heights and exposes the footer links, version notes and privacy-safe bug reports', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -262,6 +262,10 @@ test('the sidebar footer stays pinned at short heights and exposes the GitHub li
   const links = page.getByRole('navigation', { name: 'Links' });
   await expect(links.getByRole('link')).toHaveText(['GitHub', 'Support this project', "What's new", 'Report a bug']);
   await expect(links.getByRole('link', { name: 'GitHub', exact: true })).toBeVisible();
+  await expect(links.getByRole('link', { name: 'Support this project' })).toHaveAttribute(
+    'href',
+    'https://cedarloom.github.io/sponsor',
+  );
   await expect(links).toContainText('v0.15.0');
   await expect(links.getByRole('link', { name: "What's new" })).toHaveAttribute('href', /\/tag\/v0\.15\.0$/);
   const bugHref = (await links.getByRole('link', { name: 'Report a bug' }).getAttribute('href')) ?? '';
