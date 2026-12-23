@@ -1,0 +1,76 @@
+// cedarloom status: whether the watcher runs, its counts and what it uses.
+import { scan } from '../arguments.mts';
+import { attentionMarks } from '../attention-marks.mts';
+import { command } from '../command.mts';
+import { installOf, PLUGIN, PLUGIN_AGENTS, pluginAgent, VERSION, watcher } from '../plugin.mts';
+import { resourceMachineLine, type Resources, sandboxNote, size, totalLine } from '../resource-lines.mts';
+import { type Counts, liveCounts, storedCounts, storedLine, type Watched } from '../status-counts.mts';
+import { gib, isObject, printable, warn } from '../values.mts';
+import { endedByUpdate } from '../watcher-state.mts';
+
+const shown = (value: unknown) => (value === null || value === undefined ? 'never' : String(value));
+
+// macOS kern.memorystatus_vm_pressure_level labels, as capacity.mts names them.
+const PRESSURE: Record<number, string> = { 1: 'normal', 2: 'warn', 4: 'critical' };
+// One status line for the machine-wide readings from watcher status; null when absent or unreadable.
+function machineLine(m: unknown): string | null {
+  if (!isObject(m)) return null;
+  const { free, available, compressor, total, pressure, load, cores, diskFree } = m;
+  if (typeof free !== 'number' || typeof total !== 'number' || typeof load !== 'number' || typeof cores !== 'number') return null;
+  const parts = [
+    `free ${gib(free)} of ${gib(total)}`,
+    ...(typeof available === 'number' && available !== free ? [`available ${gib(available)}`] : []),
+    ...(typeof compressor === 'number' ? [`compressor ${gib(compressor)}`] : []),
+    `load ${load.toFixed(1)} of ${cores} cores`,
+    ...(typeof pressure === 'number' && pressure in PRESSURE ? [`pressure ${PRESSURE[pressure]}`] : []),
+    ...(typeof diskFree === 'number' ? [`disk ${gib(diskFree)} free`] : []),
+  ];
+  return `machine: ${parts.join(', ')}`;
+}
+
+// The counts of the owner's attention marks by state; null with a warning when they cannot be read.
+function attentionCounts(): { seen: number; resolved: number } | null {
+  try {
+    const marks = attentionMarks();
+    return { seen: marks.filter((m) => m.state === 'seen').length, resolved: marks.filter((m) => m.state === 'resolved').length };
+  } catch (e) { warn(`attention: ${(e as Error).message}`); return null; }
+}
+
+async function status(json: boolean) {
+  // One process for all of it; a part it could not read is null, with its warning printed.
+  const { resources: r, runningWorkers, ...s } = watcher<Watched & { resources: Resources | null }>('status', '--full');
+  const live = (print: boolean) => liveCounts(print, { ...s, runningWorkers });
+  if (json) {
+    let counts: Counts | null = null;
+    try { counts = storedCounts() ?? await live(false); } catch (e) { warn(`counts: ${(e as Error).message}`); }
+    const agent = pluginAgent();
+    return console.log(JSON.stringify({ counts, ...s, attention: attentionCounts(), resources: r, version: VERSION, plugin: { agent, version: installOf(agent)?.version ?? null } }, null, 2));
+  }
+  try { if (!storedLine()) await live(true); } catch (e) { warn(`count line: ${(e as Error).message}`); }
+  console.log(s['running'] ? `watcher: running, process ${String(s['pid'])}` : 'watcher: not running');
+  if (endedByUpdate(s)) console.log('an update ended the watcher and did not start it again: cedarloom start');
+  // Absent before a first start; null after a SIGKILL or a power loss.
+  if ('ended' in s) console.log(`last end: ${String(s['ended'] ?? 'not logged')}`);
+  console.log(`last poll ended: ${shown(s['polled'])}`);
+  const host = machineLine(s['machine']);
+  if (host) console.log(host);
+  console.log(`log: ${String(s['log'])}`);
+  const marks = attentionCounts();
+  if (marks) console.log(`attention: ${marks.seen} seen, ${marks.resolved} resolved`);
+  if (s['needsHuman'] === 'never') console.log('needsHuman: never');
+  if (r) {
+    console.log(`${totalLine(r)}; ${resourceMachineLine(r)}`);
+    console.log(r.components.map((c) => `${c.id} ${size(c.rssBytes)}${c.id === 'workers' ? ` in ${c.children.length} jobs` : ''}${c.id === 'sandbox' && sandboxNote(c) ? ` (${sandboxNote(c)})` : ''}`).join(', '));
+  }
+  const agent = pluginAgent();
+  const own = installOf(agent);
+  const refused = own ? PLUGIN_AGENTS[agent].loadErrors?.() ?? [] : [];
+  console.log(`cedarloom ${VERSION}; ${PLUGIN} ${own?.version ?? 'not installed'} in ${PLUGIN_AGENTS[agent].name}${refused.length ? `, failed to load: ${printable(refused.join('; '))}` : ''}`);
+}
+
+export default command({
+  help: { order: 20, text: `  stop | status [--json]           stop or check the watcher (stop also stops its workers); status also counts running jobs, owner steps and your attention marks and names the next start;
+                                   --json adds when the watcher and its supervisor started and its runs of the last 7 days` },
+  parse: (args) => ({ name: 'status', json: scan(args, { json: {} }, 'status [--json]').has('json') }),
+  run: (c) => status(c.json),
+});

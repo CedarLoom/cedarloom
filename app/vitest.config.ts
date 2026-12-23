@@ -17,7 +17,13 @@ export default defineConfig({
       provider: 'v8',
       // ui is measured by its e2e tests, not by coverage.
       include: ['packages/{core,use-cases,app}/src/**/*.{ts,js}'],
-      exclude: ['**/*.test.ts', '**/*.d.ts', 'packages/*/src/messages/catalog.ts'],
+      // A contract file only lists readers, which the contract step of the app's check loads.
+      exclude: [
+        '**/*.test.ts',
+        '**/*.d.ts',
+        'packages/*/src/messages/catalog.ts',
+        'packages/{core,use-cases}/src/contract/**',
+      ],
       reporter: ['text-summary', 'lcovonly'],
       // Floors per package in percent of lines, fixed at 80 by the handbook's Testing rules (Windows skips tests).
       thresholds: {

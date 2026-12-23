@@ -70,6 +70,7 @@ const GROUPS = {
     // once their folder has its own tsconfig.json.
     ['TypeScript check', [['pnpm', 'install', '--frozen-lockfile', '--ignore-scripts'], node('node_modules/typescript/bin/tsc', '-p', '.'),
       ...readdirSync(join(root, 'packages')).map(p => `packages/${p}/test/tsconfig.json`).filter(f => existsSync(join(root, f))).map(f => node('node_modules/typescript/bin/tsc', '-p', f)),
+      node('node_modules/typescript/bin/tsc', '-p', 'cli/test'),
       ['pnpm', 'exec', 'oxlint', 'packages', 'plugins', 'cli', '.github/scripts'], node('.github/scripts/typescript-sources.mjs'), node('--test', '.github/scripts/tsconfig-check.test.mjs'), node('.github/scripts/tsconfig-check.mjs')]],
     // The release's bundle of the plugin's pinned packages builds from the lockfile (plugin-bundle.mjs), and so does each host's plugin (build.mjs); both need the install above and the esbuild of ci/tools. No source branch holds them.
     ['Plugin bundle', [node('--test', '.github/scripts/plugin-bundle.test.mjs'), node('--test', '.github/scripts/host-bundles.test.mjs'), noMatch('.', [], [':(glob)plugins/*/node_modules/**', ':(glob)dist/**'])]],

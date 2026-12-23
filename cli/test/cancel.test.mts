@@ -3,18 +3,15 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { test } from 'node:test';
-import { fileURLToPath, pathToFileURL } from 'node:url';
-import { parse } from '../src/command.mts';
+import { test, type TestContext } from 'node:test';
+import { pathToFileURL } from 'node:url';
+import { CLI, parses, PLUGINS, VERSION } from './fixtures.mts';
 
-const CLI = fileURLToPath(new URL('../src/cedarloom.mts', import.meta.url));
-const PLUGINS = fileURLToPath(new URL('../../plugins/', import.meta.url));
-const VERSION = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
-const GIT = ['/Library/Developer/CommandLineTools/usr/bin/git', '/Applications/Xcode.app/Contents/Developer/usr/bin/git', '/usr/bin/git', '/usr/local/bin/git', '/opt/homebrew/bin/git'].find((p) => existsSync(p));
+const GIT = ['/Library/Developer/CommandLineTools/usr/bin/git', '/Applications/Xcode.app/Contents/Developer/usr/bin/git', '/usr/bin/git', '/usr/local/bin/git', '/opt/homebrew/bin/git'].find((p) => existsSync(p)) ?? 'git';
 
-const quote = (s) => `'${s.replaceAll("'", "'\\''")}'`;
+const quote = (s: string) => `'${s.replaceAll("'", "'\\''")}'`;
 
-function setupCancel(t) {
+function setupCancel(t: TestContext) {
   const home = mkdtempSync(join(tmpdir(), 'cli-cancel-'));
   t.after(() => rmSync(home, { recursive: true, force: true }));
   const list = { version: 2, plugins: { 'cedarloom@cedarloom': [{ scope: 'user', installPath: join(PLUGINS, 'cedarloom'), version: VERSION }] } };
@@ -53,8 +50,8 @@ exit(2);
     providers: [{ name: 'p', capability: 'session', argv: ['bin/run.sh'] }],
   };
   writeFileSync(join(extDir, 'cedarloom-extension.json'), `${JSON.stringify(manifest, null, 2)}\n`);
-  const gitEnv = { PATH: process.env.PATH, HOME: home, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' };
-  const git = (...args) => execFileSync(GIT, ['-c', 'commit.gpgsign=false', '-c', 'tag.gpgsign=false', '-c', 'core.hooksPath=/dev/null', '-c', 'user.name=Test', '-c', 'user.email=test@example.com', ...args], { cwd: extDir, env: gitEnv, encoding: 'utf8' }).trim();
+  const gitEnv = { PATH: process.env['PATH'], HOME: home, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' };
+  const git = (...args: string[]) => execFileSync(GIT, ['-c', 'commit.gpgsign=false', '-c', 'tag.gpgsign=false', '-c', 'core.hooksPath=/dev/null', '-c', 'user.name=Test', '-c', 'user.email=test@example.com', ...args], { cwd: extDir, env: gitEnv, encoding: 'utf8' }).trim();
   git('init', '-q', '-b', 'main');
   git('add', '.');
   git('commit', '-q', '-m', 'init');
@@ -72,27 +69,25 @@ exit(2);
     },
   }, null, 2)}\n`, { mode: 0o600 });
 
-  const env = {
+  const env: NodeJS.ProcessEnv = {
     ...process.env,
     HOME: home,
     CLAUDE_CONFIG_DIR: join(home, 'claude'),
     XDG_CONFIG_HOME: join(home, 'config'),
     XDG_STATE_HOME: join(home, 'state'),
-    XDG_CACHE_HOME: join(home, 'cache'),
     XDG_DATA_HOME: join(home, 'data'),
     CODEX_HOME: join(home, 'codex'),
   };
-  delete env.CLAUDE_CODE_PLUGIN_CACHE_DIR;
+  delete env['CLAUDE_CODE_PLUGIN_CACHE_DIR'];
 
-  const cli = (...args) => spawnSync(process.execPath, [CLI, ...args], { cwd: home, env, encoding: 'utf8', maxBuffer: 2 ** 26 });
+  const cli = (...args: string[]) => spawnSync(process.execPath, [CLI, ...args], { cwd: home, env, encoding: 'utf8', maxBuffer: 2 ** 26 });
   return { home, watcherDir, provider: 'cancel-ext/p', cli };
 }
 
-test('cli cancel: parses valid task references and rejects malformed arguments', () => {
-  assert.deepEqual(parse(['cancel', 'acme/app#42']), { name: 'cancel', task: 'acme/app#42' });
-  for (const bad of [['cancel'], ['cancel', 'acme/app'], ['cancel', 'acme/app#0'], ['cancel', 'acme/app#1', 'extra']]) {
-    assert.throws(() => parse(bad), Error, bad.join(' '));
-  }
+test('cli cancel: parses valid task references and rejects malformed arguments', async () => {
+  await parses([
+    [['cancel', 'acme/app#42'], { name: 'cancel', task: 'acme/app#42' }],
+  ], [['cancel'], ['cancel', 'acme/app'], ['cancel', 'acme/app#0'], ['cancel', 'acme/app#1', 'extra']]);
 });
 
 test('cli cancel: ends running, limit-waiting and set-aside jobs, records run history, leaves siblings running, and rejects invalid states', (t) => {
@@ -115,7 +110,7 @@ test('cli cancel: ends running, limit-waiting and set-aside jobs, records run hi
   assert.equal(cli('take', 'acme/app#10').status, 0);
   assert.equal(cli('take', 'acme/app#11').status, 0);
 
-  const listStatus = () => Object.fromEntries(JSON.parse(cli('list', '--json').stdout).map((j) => [j.job, j.status]));
+  const listStatus = () => Object.fromEntries(JSON.parse(cli('list', '--json').stdout).map((j: { job: unknown; status: unknown }) => [j.job, j.status]));
   const history = () => readFileSync(tasksFile, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l));
 
   // Unknown task exits non-zero.

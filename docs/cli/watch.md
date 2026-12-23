@@ -1,0 +1,24 @@
+# cedarloom watch
+
+## `cedarloom watch add <owner>`
+
+Watches every repository of a user or organization on the repository host (`watch.owners`), switching a switched-off owner on; its repositories' entries in `watch.repos` move under it.
+
+## `cedarloom watch add <owner/repo> [<path>]`
+
+Watches a repository: with the path of its clone, in its entry under its owner when the owner is watched, else in `watch.repos`.
+
+- It switches the entry on: its `enabled` goes, or is `true` under a switched-off owner.
+
+## `cedarloom watch remove <owner | owner/repo>`
+
+Stops watching an owner with its repositories' entries, or a repository: its entry goes, or, when its owner is watched, gets `"enabled": false` and keeps its other keys.
+
+## `cedarloom watch list [--json]`
+
+Prints the repositories the watcher polls, sorted by name: those with a watch entry, and each switched-on owner's repositories as the watcher lists them (its own, not archived or forks, that you can push to), switched-off ones left out.
+
+- Each line names whether the watcher merges there (`merge`, from the user config and the `cedarloom.json` of the default branch, as `todo` reads it) and whether it is paused.
+- It reads the `cedarloom.json` of each repository's default branch, the reads at once, and resolves all of them in one config loader process.
+- An owner whose repositories cannot be listed prints a warning and exits 1 with the rest; a `cedarloom.json` that cannot be read ends it with exit 1.
+- `--json` prints `{"repos": [...]}`: each with its `repo` (`owner/repo`), `paused`, `merge`, `clone`, the absolute path of the folder the watcher works in there (the entry's `path`, else its own clone, made or not), and `cloned`, true when the watcher would work there: the folder is the top folder of a Git working tree whose `origin` names the repository and whose config the watcher's hook-free git accepts, as the plugin's watcher script names them.

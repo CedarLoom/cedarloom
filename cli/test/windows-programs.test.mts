@@ -3,11 +3,10 @@ import { spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { test } from 'node:test';
-import { onPath } from '../src/plugin.mts';
-import { invocation, run, SUPERVISOR } from '../src/process.mts';
+import { test, type TestContext } from 'node:test';
+import { invocation, onPath, run, SUPERVISOR } from '../src/process.mts';
 
-const folder = (t, prefix) => {
+const folder = (t: TestContext, prefix: string) => {
   const path = mkdtempSync(join(tmpdir(), prefix));
   t.after(() => rmSync(path, { recursive: true, force: true }));
   return path;
@@ -48,7 +47,7 @@ test('windows programs: the supervisor hands cmd.exe its command line, passes on
   writeFileSync(taskkill, '#!/bin/sh\npkill -9 -P "$4"\nkill -9 "$4"\n');
   chmodSync(cmd, 0o755);
   chmodSync(taskkill, 0o755);
-  const supervised = (limit, line) => spawnSync(process.execPath, ['-e', SUPERVISOR, String(limit), taskkill, cmd, line], { encoding: 'utf8' });
+  const supervised = (limit: number, line: string) => spawnSync(process.execPath, ['-e', SUPERVISOR, String(limit), taskkill, cmd, line], { encoding: 'utf8' });
   const passed = supervised(0, 'exit 3');
   assert.deepEqual([passed.status, passed.stdout], [3, 'exit 3\n']);
   const late = supervised(200, 'sleep 30');
@@ -66,7 +65,7 @@ const windows = { skip: process.platform !== 'win32' };
 test('windows programs: on Windows, cedarloom update finds npm.cmd on PATH and runs it', windows, () => {
   const npm = onPath('npm');
   assert.match(npm ?? '', /\\npm\.cmd$/i);
-  const out = run(npm, ['--version'], { timeout: 60_000 });
+  const out = run(npm ?? '', ['--version'], { timeout: 60_000 });
   assert.equal(out.status, 0, out.stderr);
   assert.match(out.stdout.trim(), /^\d+\.\d+\.\d+/);
 });

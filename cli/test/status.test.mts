@@ -1,0 +1,111 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { stopAfter } from '../../packages/shared/test/leftovers.mts';
+import { parses, PLUGINS, setup, updatingClaude } from './fixtures.mts';
+
+test('status: its arguments, and the wrong ones refused', async () => {
+  await parses([
+    [['status', '--json'], { name: 'status', json: true }],
+  ], [
+    ['status', '--json=1']
+  ]);
+});
+
+test('cli: status and status --json print the stored counts while they are fresh, with a gh that fails every call', () => {
+  const { home, cli } = setup(JSON.stringify({ watch: { repos: { 'o/r': { path: '/tmp/o-r' } } } }));
+  const bin = join(home, 'bin');
+  mkdirSync(bin);
+  writeFileSync(join(bin, 'gh'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+  const counts = join(home, 'state', 'cedarloom', 'watcher', 'status-line.json');
+  mkdirSync(dirname(counts), { recursive: true });
+  const stored = { at: new Date().toISOString(), running: 2, steps: 7, next: 'o/r#5', red: [] };
+  writeFileSync(counts, JSON.stringify(stored));
+  const status = cli.env({ PATH: `${bin}:/usr/bin:/bin` })('status');
+  assert.equal(status.status, 0, status.stderr);
+  assert.equal(status.stdout.split('\n')[0], 'cedarloom: 2 running, 7 owner steps, next o/r#5');
+  const json = cli.env({ PATH: `${bin}:/usr/bin:/bin` })('status', '--json');
+  assert.equal(json.status, 0, json.stderr);
+  assert.deepEqual(JSON.parse(json.stdout).counts, stored);
+});
+
+test('cli: status --json exits 1 after a warning with its document whole, the part not read null, and prints none on an error', () => {
+  const { home, file, cli } = setup(JSON.stringify({ watch: { repos: { 'o/r': { path: '/tmp/o-r' } } } }));
+  const bin = join(home, 'bin');
+  mkdirSync(bin);
+  writeFileSync(join(bin, 'gh'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+  // No stored counts: the live read fails at gh and warns.
+  const warned = cli.env({ PATH: `${bin}:/usr/bin:/bin` })('status', '--json');
+  assert.equal(warned.status, 1, warned.stderr);
+  assert.match(warned.stderr, /^warning: /m);
+  assert.equal(JSON.parse(warned.stdout).counts, null);
+  writeFileSync(file, '{');
+  const broken = cli.env({ PATH: `${bin}:/usr/bin:/bin` })('status', '--json');
+  assert.notEqual(broken.status, 0);
+  assert.equal(broken.stdout, '');
+});
+
+test('cli: status names needsHuman never while the user config sets it, which config set writes there and refuses for a repository, and config set writes a watch entry\'s actions', () => {
+  const { home, file, cli } = setup(JSON.stringify({ watch: { repos: { 'o/r': { path: '/tmp/o-r' } } } }));
+  const bin = join(home, 'bin');
+  mkdirSync(bin);
+  writeFileSync(join(bin, 'gh'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+  const counts = join(home, 'state', 'cedarloom', 'watcher', 'status-line.json');
+  mkdirSync(dirname(counts), { recursive: true });
+  writeFileSync(counts, JSON.stringify({ at: new Date().toISOString(), running: 0, steps: 0, next: null, red: [] }));
+  const status = () => cli.env({ PATH: `${bin}:/usr/bin:/bin` })('status').stdout.split('\n');
+  assert.ok(!status().includes('needsHuman: never'));
+  const refused = cli('config', 'set', 'watch.repos.o/r.needsHuman', 'never');
+  assert.match(refused.stderr, /needsHuman: "never" is set only as the user config's top-level needsHuman/);
+  assert.match(cli('config', 'set', 'watch.repos.o/r.needsHuman', 'every').stderr, /watch\.repos\["o\/r"\]\.needsHuman: "every" is now "always"/);
+  const set = cli('config', 'set', 'needsHuman', 'never');
+  assert.equal(set.status, 0, set.stderr);
+  assert.equal(JSON.parse(readFileSync(file, 'utf8')).needsHuman, 'never');
+  assert.ok(status().includes('needsHuman: never'));
+  // A watch entry's actions is one of its keys, not part of the repository's name.
+  const actions = cli('config', 'set', 'watch.repos.o/r.actions', '{"removals":"ask"}');
+  assert.equal(actions.status, 0, actions.stderr);
+  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')).watch.repos, { 'o/r': { path: '/tmp/o-r', actions: { removals: 'ask' } } });
+});
+
+test('cli: status shows the compressor, free memory and load from the machine-wide readings', () => {
+  const { home, cli } = setup(JSON.stringify({ watch: { repos: { 'o/r': { path: '/tmp/o-r' } } } }));
+  const bin = join(home, 'bin');
+  mkdirSync(bin);
+  writeFileSync(join(bin, 'gh'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+  const state = join(home, 'state', 'cedarloom', 'watcher');
+  mkdirSync(state, { recursive: true });
+  writeFileSync(join(state, 'status-line.json'), JSON.stringify({ at: new Date().toISOString(), running: 1, steps: 0, next: null, red: [] }));
+  const GiB = 2 ** 30;
+  const machine = { free: 0, available: 2 * GiB, compressor: 16.4 * GiB, total: 36 * GiB, pressure: 4, swapped: 0, load: 87.8, cores: 18, diskFree: 50 * GiB };
+  writeFileSync(join(state, 'watcher.json'), JSON.stringify({ machine }));
+  const out = cli.env({ PATH: `${bin}:/usr/bin:/bin` })('status');
+  assert.equal(out.status, 0, out.stderr);
+  assert.match(out.stdout, /^machine: free 0\.0 GiB of 36\.0 GiB, available 2\.0 GiB, compressor 16\.4 GiB, load 87\.8 of 18 cores, pressure critical, disk 50\.0 GiB free$/m);
+  const json = cli.env({ PATH: `${bin}:/usr/bin:/bin` })('status', '--json');
+  assert.equal(json.status, 0, json.stderr);
+  assert.deepEqual(JSON.parse(json.stdout).machine, machine);
+});
+
+test('cli: a watcher an update ended and did not start again shows in status and as a todo step, until it is started', (t) => {
+  const { home, env, cli } = setup('{}\n');
+  stopAfter(t, home);
+  const { bin } = updatingClaude(home, join(PLUGINS, 'cedarloom'));
+  const path = { PATH: `${bin}:/usr/bin:/bin` };
+  const run = cli.env(path);
+  const step = () => JSON.parse(run('todo', '--json').stdout).steps.find((s: { kind: string }) => s.kind === 'watcher');
+  assert.equal(run('start').status, 0);
+  const log = join(home, 'state', 'cedarloom', 'watcher', 'watcher.log');
+  const pause = new Int32Array(new SharedArrayBuffer(4));
+  for (const end = Date.now() + 30_000; Date.now() < end && !(existsSync(log) && readFileSync(log, 'utf8').includes(' started\n'));) Atomics.wait(pause, 0, 0, 100);
+  const ended = spawnSync(process.execPath, [fileURLToPath(new URL('../../packages/watcher/src/cedarloom.mts', import.meta.url)), 'end'], { env: { ...env, ...path, CEDARLOOM_END_REASON: 'update' }, encoding: 'utf8' });
+  assert.equal(ended.status, 0, ended.stderr);
+  assert.match(run('status').stdout, /^an update ended the watcher and did not start it again: cedarloom start$/m);
+  assert.equal(step().reason, 'the watcher is not running: an update ended it and did not start it again');
+  assert.equal(run('start').status, 0);
+  assert.ok(!run('status').stdout.includes('an update ended the watcher'));
+  assert.equal(step(), undefined);
+});

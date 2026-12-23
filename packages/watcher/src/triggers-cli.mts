@@ -1,4 +1,4 @@
-// CLI backend for `cedarloom triggers list|events|preview|test|run` (enable/disable mutate config through cli/src/cedarloom.mts write()).
+// CLI backend for `cedarloom triggers list|events|preview|test|run` (enable/disable mutate config through cli/src/config-write.mts write()).
 // Usage: node triggers-cli.mts list [--json]
 //        node triggers-cli.mts events [--json]
 //        node triggers-cli.mts preview <file|-> [--json]

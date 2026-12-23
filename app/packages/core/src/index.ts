@@ -209,7 +209,6 @@ export {
   APP_RELEASES_URL,
   APP_REPO_URL,
   AppRestart,
-  Capabilities,
   PrintedVersion,
   CliCompat,
   CliUpdated,

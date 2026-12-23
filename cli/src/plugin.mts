@@ -2,16 +2,20 @@
 // and the plugin's watcher, config loader and providers run as child processes from that folder.
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
-import { delimiter, dirname, isAbsolute, join, resolve } from 'node:path';
+import { dirname, isAbsolute, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { REPOSITORY } from '@cedarloom/hosts/host';
+import { HOSTS } from '@cedarloom/hosts/registry';
+import { writeFileAtomic } from '@cedarloom/shared/atomic-write';
+import { enabledOf, type Watch } from '@cedarloom/shared/order';
+import { stateFolder as cedarloomState, userFolder } from '@cedarloom/shared/state';
 import { call, calls, type Capability } from './host.mts';
-import { writeFileAtomic } from './atomic.mts';
-import { run, started } from './process.mts';
-import { type Doc, isObject, same } from './command.mts';
+import { onPath, run, started } from './process.mts';
+import { type Doc, isObject, same } from './values.mts';
 
 export const VERSION = (JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version: string }).version;
 export const MARKETPLACE = 'cedarloom';
 export const PLUGIN = 'cedarloom';
-export const REPO_SOURCE = 'CedarLoom/cedarloom';
 const SKILLS_REPO = 'CedarLoom/skills';
 const SKILLS_MARKETPLACE = 'cedarloom-skills';
 const SKILLS_BUNDLE = 'cedarloom-skills';
@@ -20,33 +24,28 @@ const SKILLS_VERSION_DEFAULT = '0.9.0';
 export const skillsTag = (pin: { bundle: string; version: string }) => `${pin.bundle}--v${pin.version}`;
 const SKILLS_TAG = skillsTag({ bundle: SKILLS_BUNDLE, version: SKILLS_VERSION_DEFAULT });
 // The marketplace source the README installs from, as owner/repo#branch.
-export const SOURCE = `${REPO_SOURCE}#stable`;
+export const SOURCE = `${REPOSITORY}#stable`;
 // Antigravity installs its plugin folder of the generated ref (plugins/antigravity); the same command again replaces the installed copy.
-const agyInstall = (ref: string) => `agy plugin install https://github.com/${REPO_SOURCE}/tree/${ref}/plugins/antigravity`;
+const agyInstall = (ref: string) => `agy plugin install https://github.com/${REPOSITORY}/tree/${ref}/plugins/antigravity`;
 export const agySkillsInstall = (ref: string, repo = SKILLS_REPO) => `agy plugin install https://github.com/${repo}/tree/${ref}`;
 export const AGY_INSTALL = agyInstall('stable');
-// The agents whose plugin install this command runs, by the user config's pluginAgent: each one's name, CLI program, install
-// command and tag-pinned update commands, and whether an update replaces the installed folder in place. Antigravity has no update
-// command: installing again replaces its copy.
+// The agents whose plugin install this command runs, by the user config's pluginAgent: each one's name and CLI program, its install
+// command, its install as it is now, why it refuses to load the plugin where it tells, and whether an update replaces the installed
+// folder in place.
 export type PluginAgent = 'claude' | 'codex' | 'antigravity';
-export const PLUGIN_AGENTS: Record<PluginAgent, { name: string; program: string; install: string; update?: (tag: string) => { cmd: string[]; optional?: true }[]; inPlace?: true }> = {
+const factsOf = (agent: PluginAgent) => ({ name: HOSTS[agent].name, program: HOSTS[agent].program });
+export const PLUGIN_AGENTS: Record<PluginAgent, { name: string; program: string; install: string; installed: () => Install | undefined; loadErrors?: () => string[]; inPlace?: true }> = {
   claude: {
-    name: 'Claude Code', program: 'claude',
+    ...factsOf('claude'), installed: claudeInstall, loadErrors: claudeLoadErrors,
     install: `claude plugin marketplace add ${SKILLS_REPO}#${SKILLS_TAG} && claude plugin marketplace add ${SOURCE} && claude plugin install ${PLUGIN}@${MARKETPLACE} --scope user`,
   },
   codex: {
-    name: 'Codex', program: 'codex',
+    ...factsOf('codex'), installed: codexInstall,
     install: `codex plugin marketplace add ${SOURCE.replace('#', '@')} && codex plugin add ${PLUGIN}@${MARKETPLACE} && codex plugin marketplace add ${SKILLS_REPO}@${SKILLS_TAG} && codex plugin add ${SKILLS_BUNDLE}@${SKILLS_MARKETPLACE}`,
-    update: (tag) => [
-      { cmd: ['codex', 'plugin', 'marketplace', 'remove', MARKETPLACE], optional: true },
-      { cmd: ['codex', 'plugin', 'marketplace', 'add', `${REPO_SOURCE}@${tag}`] },
-      { cmd: ['codex', 'plugin', 'add', `${PLUGIN}@${MARKETPLACE}`] },
-    ],
   },
   antigravity: {
-    name: 'Antigravity', program: 'agy', install: `${AGY_INSTALL} && ${agySkillsInstall(SKILLS_TAG)}`,
-    update: (tag) => [{ cmd: ['agy', 'plugin', 'install', `https://github.com/${REPO_SOURCE}/tree/${tag}/plugins/antigravity`] }],
-    inPlace: true,
+    ...factsOf('antigravity'), installed: agyInstalled, inPlace: true,
+    install: `${AGY_INSTALL} && ${agySkillsInstall(SKILLS_TAG)}`,
   },
 };
 // Claude Code's list of installed plugins.
@@ -160,7 +159,7 @@ export function claudeUserMarketplaceRef(market: string, repo: string, ref: stri
   // Written onto the file a link names, so a failed write never leaves the user's settings half written and a settings file linked
   // from elsewhere stays linked.
   const target = realpathSync(file);
-  writeFileAtomic(target, `${JSON.stringify(doc, null, 2)}\n`, statSync(target).mode & 0o7777);
+  writeFileAtomic(target, `${JSON.stringify(doc, null, 2)}\n`, { mode: statSync(target).mode & 0o7777 });
   return declared;
 }
 // Returns the highest-precedence Claude Code settings file declaring market under extraKnownMarketplaces, where `marketplace add`
@@ -177,7 +176,7 @@ export function claudeExtraMarketplaceFile(market: string): string | undefined {
 }
 // Why Claude Code refuses to load the plugin, as claude plugin list --json names it (a skills release outside its range, say);
 // none when it loads, or without a claude that lists it.
-export function claudeLoadErrors(): string[] {
+function claudeLoadErrors(): string[] {
   const claude = onPath('claude');
   const listed = claude ? run(claude, ['plugin', 'list', '--json'], { timeout: 15_000, killSignal: 'SIGKILL' }) : undefined;
   let plugins: unknown;
@@ -205,16 +204,16 @@ export function missingFile(folder: string): string | undefined {
   if (!Array.isArray(listed)) return existsSync(join(folder, 'hooks', 'config.mts')) ? undefined : 'files.json';
   return listed.map(String).find((file) => !existsSync(join(folder, file)));
 }
-// The plugin's install on agent, read at each call: an update moves it.
-export function installOf(agent: PluginAgent): Install | undefined {
-  if (agent === 'claude') return claudeInstall();
-  if (agent === 'codex') {
-    const version = newest(codexCache());
-    return version ? { folder: join(codexCache(), version), version } : undefined;
-  }
+function codexInstall(): Install | undefined {
+  const version = newest(codexCache());
+  return version ? { folder: join(codexCache(), version), version } : undefined;
+}
+function agyInstalled(): Install | undefined {
   const agy = agyPlugin();
   return typeof agy?.['path'] === 'string' && isAbsolute(agy['path']) ? { folder: agy['path'], version: typeof agy['version'] === 'string' ? agy['version'] : 'unknown' } : undefined;
 }
+// The plugin's install on agent, read at each call: an update moves it.
+export const installOf = (agent: PluginAgent) => PLUGIN_AGENTS[agent].installed();
 // The agent whose install this command runs: the user config's pluginAgent, read here since the loader is the plugin's own, claude
 // without the file or the key. Any other value is refused, as the loader refuses it, so no install the owner did not name runs.
 export function pluginAgent(): PluginAgent {
@@ -317,23 +316,11 @@ function watcherAnswer<T>(args: string[], out: ReturnType<typeof run>): T {
   if (out.status !== 0) process.exitCode = 1;
   return JSON.parse(out.stdout);
 }
-// The user config, as the loader finds it: $XDG_CONFIG_HOME when absolute, else ~/.config.
-export const userFile = () => {
-  const xdg = process.env['XDG_CONFIG_HOME'];
-  return join(xdg && isAbsolute(xdg) ? xdg : join(homedir(), '.config'), 'cedarloom', 'cedarloom.json');
-};
+export const userFile = () => join(userFolder(), 'cedarloom.json');
+// The watcher's state folder.
+export const stateFolder = () => join(cedarloomState(), 'watcher');
 export const PACKAGE = '@cedarloom/cli';
-// The watcher's state folder, as the watcher finds it: `watcher` in $CEDARLOOM_STATE_DIR when absolute, else in $XDG_STATE_HOME/cedarloom
-// when absolute, else in ~/.local/state/cedarloom.
-export const stateFolder = () => {
-  const own = process.env['CEDARLOOM_STATE_DIR'], xdg = process.env['XDG_STATE_HOME'];
-  return join(own && isAbsolute(own) ? own : join(xdg && isAbsolute(xdg) ? xdg : join(homedir(), '.local', 'state'), 'cedarloom'), 'watcher');
-};
-// A user tool as the watcher's capacity check finds it: a file in PATH's absolute folders.
-// The file names a program goes by: on Windows its name with each extension in PATHEXT, such as npm.cmd, as Windows looks it up.
-const programFiles = (name: string, env: NodeJS.ProcessEnv, platform: NodeJS.Platform) =>
-  platform === 'win32' ? (env['PATHEXT'] ?? '.COM;.EXE;.BAT;.CMD').split(';').filter(Boolean).map((ext) => name + ext.toLowerCase()) : [name];
-export const onPath = (name: string, env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform) => (env['PATH'] ?? '').split(delimiter).filter((f) => isAbsolute(f)).flatMap((f) => programFiles(name, env, platform).map((file) => join(f, file))).find((p) => { try { return statSync(p).isFile(); } catch { return false; } });
+
 export const versionOf = (text: string) => /(\d+)\.(\d+)\.(\d+)/.exec(text)?.slice(1).map(Number);
 export const below = (a: number[], b: number[]) => { const i = a.findIndex((n, k) => n !== b[k]); return i >= 0 && (a[i] ?? 0) < (b[i] ?? 0); };
 export const entries = (folder: string) => { try { return readdirSync(folder); } catch { return []; } };
@@ -401,13 +388,9 @@ export async function labelsFor(repo: string): Promise<Labels> {
   if (own instanceof Error) throw own;
   return own;
 }
-type WatchEntry = { path?: string; priority?: string; enabled?: boolean };
-export type Resolved = { agents: string[]; accounts?: Record<string, { provider: string; layer: 'user' | 'default' }>; extensions?: string[]; models?: { build?: { candidates?: { agent: string }[] } }; providers?: Record<string, string>; issueMap?: Record<string, { issues: string; repo: string }>; experimental?: string[]; merge: boolean; sensitivePaths: string[]; ownerPaths: Record<string, { allow: string[]; block: string[] }>; answers: Record<string, Record<string, string>>; flow: { triggers: { build: { enabled: boolean } } }; labels: Labels; session: string; sandbox?: string; workers?: { antigravityToken?: unknown }; maxWorkers: number | 'auto'; usage: { lines: Record<string, { fiveHour: number; weekly: number; layer: 'user' | 'default' }> }; watch: { owners: Record<string, { priority?: string; enabled?: boolean; repos: Record<string, WatchEntry> }>; repos: Record<string, WatchEntry>; paused: string[] } };
-// Whether the watcher touches repo, as enabledOf in the plugin's packages/shared/src/order.mts decides: its own entry's enabled, else its owner's, else true.
-export function enabledOf({ watch }: Resolved, repo: string): boolean {
-  const owner = Object.entries(watch.owners).find(([login]) => same(login, repo.split('/')[0] ?? ''))?.[1];
-  const own = (repos: Record<string, WatchEntry> | undefined) => Object.entries(repos ?? {}).find(([k]) => same(k, repo))?.[1]?.enabled;
-  return own(owner?.repos) ?? own(watch.repos) ?? owner?.enabled ?? true;
-}
+export type Resolved = { agents: string[]; skipped?: string[]; accounts?: Record<string, { provider: string; layer: 'user' | 'default' }>; extensions?: string[]; models?: { build?: { candidates?: { agent: string }[] } }; providers?: Record<string, string>; issueMap?: Record<string, { issues: string; repo: string }>; experimental?: string[]; merge: boolean; sensitivePaths: string[]; ownerPaths: Record<string, { allow: string[]; block: string[] }>; answers: Record<string, Record<string, string>>; flow: { triggers: { build: { enabled: boolean } } }; labels: Labels; session: string; sandbox?: string; workers?: { antigravityToken?: unknown }; maxWorkers: number | 'auto'; usage: { lines: Record<string, { fiveHour: number; weekly: number; layer: 'user' | 'default' }> }; watch: { owners: Record<string, Watch['owners'][string] & { repos: Watch['repos'] }>; repos: Watch['repos']; paused: string[] } };
 // The repositories with a watch entry, under their owner or in watch.repos, that are switched on.
-export const entryNames = (cfg: Resolved) => [...Object.values(cfg.watch.owners).flatMap((o) => Object.keys(o.repos)), ...Object.keys(cfg.watch.repos)].filter((r) => enabledOf(cfg, r));
+export const entryNames = (cfg: Resolved) => [...Object.values(cfg.watch.owners).flatMap((o) => Object.keys(o.repos)), ...Object.keys(cfg.watch.repos)].filter((r) => enabledOf(cfg.watch, r));
+
+// This package's folder, with its package.json and contract/.
+export const PACKAGE_FOLDER = fileURLToPath(new URL('..', import.meta.url));

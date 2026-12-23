@@ -14,6 +14,12 @@
     ],
     "app/packages/ui/src/openapi.d.ts": [
       "types"
+    ],
+    "app/packages/{core,use-cases}/src/contract/*.ts": [
+      "exports"
+    ],
+    "cli/src/{commands,doctor}/*.mts": [
+      "exports"
     ]
   },
   "ignoreBinaries": [
@@ -25,7 +31,10 @@
   "workspaces": {
     ".": {
       "entry": [
+        "cli/build.mts",
         "cli/src/cedarloom.mts",
+        "cli/src/commands/*.mts",
+        "cli/src/doctor/*.mts",
         "cli/test/*.test.mts",
         "plugins/cedarloom/test/*.test.mts",
         ".github/scripts/*.mjs",
@@ -60,6 +69,16 @@
         "src/history.mts",
         "src/run-show.mts",
         "test/*.test.mts"
+      ]
+    },
+    "app/packages/core": {
+      "entry": [
+        "src/contract/*.ts"
+      ]
+    },
+    "app/packages/use-cases": {
+      "entry": [
+        "src/contract/*.ts"
       ]
     },
     "app/packages/ui": {
