@@ -12,9 +12,10 @@ const isTime = (value: string) => !Number.isNaN(Date.parse(value)) && new Date(v
 // A mark this old is dropped on the next edit: its entry is gone or comes back as new.
 const KEPT_MS = 90 * 24 * 3_600_000;
 
-// An entry as an argument, <id> or <id>=<time>, the time as Date.toISOString writes it; null for anything else.
+// An entry as an argument, <id> or <id>=<time>, the time as Date.toISOString writes it; null for anything else, also
+// for an id with another form of a date behind =, which would mark an entry that does not exist.
 export function marking(arg: string): Marking | null {
-  const [, id = arg, event] = /^(.*)=(\d{4}-\d\d-\d\dT[\d:.]+Z)$/.exec(arg) ?? [];
+  const [, id = arg, event] = /^(.*)=(\d{4}-\d\d-\d\d.*)$/.exec(arg) ?? [];
   return !ENTRY_ID.test(id) || (event !== undefined && !isTime(event)) ? null : { id, ...(event === undefined ? {} : { event }) };
 }
 

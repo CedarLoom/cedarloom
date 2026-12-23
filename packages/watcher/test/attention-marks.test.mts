@@ -27,4 +27,5 @@ test('attention marks: an argument is an id, or an id and the time of its event,
   assert.deepEqual(marking('mishap:a=b'), { id: 'mishap:a=b' });
   assert.equal(marking('watcher-stopped=2026-13-18T12:00:00.000Z'), null);
   assert.equal(marking('watcher-stopped=soon'), null);
+  for (const time of ['2026-12-18', '2026-12-18T12:00:00Z', '2026-12-18T12:00:00.000+00:00']) assert.equal(marking(`owner-step:owner-issue%20o/r#5=${time}`), null);
 });

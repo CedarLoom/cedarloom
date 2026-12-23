@@ -380,11 +380,9 @@ describe('attention entries', () => {
   });
 
   it('shows an owner step again once a new question on its target is newer than the one marked, also one asked before the mark', () => {
-    const stepsAt = (at: string) => ({
-      steps: [{ kind: 'owner-issue', target: 'acme/app#12', reason: 'x', page: 'https://example.com/12', at }],
-    });
+    const step = { kind: 'owner-issue', target: 'acme/app#12', reason: 'x', page: 'https://example.com/12' };
     const stateAt = (at: string): string => {
-      const steps = stepsAt(at);
+      const steps = { steps: [{ ...step, at }] };
       const [item] = attentionItems({ ...calm, steps }, NOW);
       const entry = entryOf(item, { overview: null, tasks: null, runs: null, steps });
       return entryState(entry, [{ ...mark('owner-step:owner-issue%20acme/app#12', 'seen', 10), event: ago(30) }]);
