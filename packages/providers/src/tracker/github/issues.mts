@@ -33,8 +33,8 @@ const LABELED = 'labels(first: 50) { nodes { name } } timelineItems(itemTypes: L
 type LabeledActor = { __typename?: string; login?: string | null };
 type Labeled = { labels: { nodes: { name: string }[] } | null; timelineItems: { nodes: ({ createdAt: string; label: { name: string; updatedAt: string } | null; actor: LabeledActor | null } | null)[] | null } | null } | null;
 // Where an issue or pull request came from (origins); GitHub allows it 100 labels.
-const ORIGIN = 'title body authorAssociation author { __typename login } labels(first: 100) { nodes { name } }';
-type RawOrigin = { title: string; body: string; authorAssociation: string; author: LabeledActor | null; labels: { nodes: { name: string }[] } | null };
+const ORIGIN = 'title authorAssociation author { __typename login } labels(first: 100) { nodes { name } }';
+type RawOrigin = { title: string; authorAssociation: string; author: LabeledActor | null; labels: { nodes: { name: string }[] } | null };
 type LabeledAnswer = { data?: Record<string, { issueOrPullRequest: Labeled } | null> | null };
 // A backlog inventory page: 50 issues per GraphQL call, ordered oldest first, with their first 100 comments and 20 closing PRs.
 const INVENTORY_PAGE = 50;
@@ -46,9 +46,9 @@ const INVENTORY_QUERY = `query($owner: String!, $name: String!, $first: Int!, $a
   repository(owner: $owner, name: $name) { viewerPermission issues(first: $first, after: $after, states: $states, orderBy: { field: CREATED_AT, direction: ASC }) {
     pageInfo { hasNextPage endCursor } nodes { ${INVENTORY_FIELDS} } } } }`;
 // Bench task issues: 50 to a GraphQL call, each with its closing pull requests' commits and first 100 changed files.
-const SOLVED_FIELDS = 'title body closedByPullRequestsReferences(first: 20, includeClosedPrs: true) { nodes { title merged mergedAt baseRefOid mergeCommit { oid } baseRepository { nameWithOwner } changedFiles files(first: 100) { nodes { path changeType } } } }';
+const SOLVED_FIELDS = 'title body labels(first: 100) { nodes { name } } closedByPullRequestsReferences(first: 20, includeClosedPrs: true) { nodes { title merged mergedAt baseRefOid mergeCommit { oid } baseRepository { nameWithOwner } changedFiles files(first: 100) { nodes { path changeType } } } }';
 type RawSolvedPr = { title: string; merged: boolean; mergedAt: string | null; baseRefOid: string; mergeCommit: { oid: string } | null; baseRepository: { nameWithOwner: string } | null; changedFiles: number; files: { nodes: { path: string; changeType: string }[] } | null };
-type RawSolvedIssue = { title: string; body: string; closedByPullRequestsReferences: { nodes: RawSolvedPr[] } };
+type RawSolvedIssue = { title: string; body: string; labels: { nodes: { name: string }[] }; closedByPullRequestsReferences: { nodes: RawSolvedPr[] } };
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const actorLogin = (actor: LabeledActor | null | undefined): string | null => {
   if (!actor || typeof actor.login !== 'string' || !actor.login) return null;
@@ -308,7 +308,7 @@ export const githubIssues = (run: Run): IssueProvider => {
           const raw = repository[`i${n}`];
           if (isObject(raw)) {
             const item = raw as unknown as RawSolvedIssue;
-            issues.set(n, { title: item.title, body: item.body, closedBy: item.closedByPullRequestsReferences.nodes.map(solvedPr) });
+            issues.set(n, { title: item.title, body: item.body, labels: item.labels.nodes.map((l) => l.name), closedBy: item.closedByPullRequestsReferences.nodes.map(solvedPr) });
           }
         }
       }
@@ -360,7 +360,7 @@ export const githubIssues = (run: Run): IssueProvider => {
         // Labels GitHub answers null for were not read: the item is left out, to be read again.
         if (!o?.labels) return [];
         const author = actorLogin(o.author);
-        return [[n, { title: o.title, author, association: o.authorAssociation, bot: author?.endsWith('[bot]') === true, labels: o.labels.nodes.map((l) => l.name), body: o.body }] as const];
+        return [[n, { title: o.title, author, association: o.authorAssociation, bot: author?.endsWith('[bot]') === true, labels: o.labels.nodes.map((l) => l.name) }] as const];
       }));
     },
     id: (repo, n) => gh('api', `repos/${repo}/issues/${n}`, '--jq', '.id').trim(),

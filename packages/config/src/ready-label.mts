@@ -4,7 +4,7 @@
 import { appendFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { stamp } from '@cedarloom/shared/log';
-import { NEEDS_HUMAN, rankOf, RISKS, type Answer, type Level, type NeedsHuman } from '@cedarloom/shared/ranks';
+import { NEEDS_HUMAN, rankOf, type Answer, type Level, type NeedsHuman } from '@cedarloom/shared/ranks';
 import type { Thing } from './config.mts';
 import type { Risk } from '@cedarloom/shared/ranks';
 import { escaped } from '@cedarloom/shared/child';
@@ -14,19 +14,18 @@ import { stateFolder } from '@cedarloom/shared/state';
 export type ReadyPass = { repo: string; issue: string | null; command: string; answer: 'allow' | 'notify'; level: NeedsHuman; risk: Risk };
 
 // An issue a call adds the ready label to: its repository and number, null where the call does not show them as one plain name and number
-// (a new issue has no number); the labels it has (none for a new issue), null where they could not be read; its body (empty for a new issue) and each one
-// the same command gives it, null for one the guard cannot read.
-export type ReadyTarget = { repo: string | null; n: string | null; labels: string[] | null; bodies: (string | null)[] };
+// (a new issue has no number); the labels it has (none for a new issue), null where they could not be read; the labels the same command
+// adds beside it.
+export type ReadyTarget = { repo: string | null; n: string | null; labels: string[] | null; added: string[] };
 
-// The answer for each target at its class (the highest classOf gives its labels and a body; critical for an issue not read), over the labels it has: a session
+// The answer for each target at its class (classOf; critical for an issue not read), over the labels it has: a session
 // adds or removes any label but an owner's, so only the labels it has before the call can scope the row. refused: a target's answer
 // is ask. passes: the others, each to be recorded (logReady) before the call runs.
-export function readyDecision(targets: ReadyTarget[], command: string, classOf: (labels: string[], body: string) => Risk, ask: (thing: Thing, risk: Risk) => { answer: Answer; level: NeedsHuman }) {
+export function readyDecision(targets: ReadyTarget[], command: string, classOf: (labels: string[], added: string[]) => Risk, ask: (thing: Thing, risk: Risk) => { answer: Answer; level: NeedsHuman }) {
   const passes: ReadyPass[] = [];
   let refused = false;
-  for (const { repo, n, labels, bodies } of targets) {
-    const classes = bodies.map((body) => (n === null || labels === null || body === null ? 'critical' : classOf(labels, body)));
-    const risk = classes.reduce((a, b) => (rankOf(b, RISKS) > rankOf(a, RISKS) ? b : a));
+  for (const { repo, n, labels, added } of targets) {
+    const risk = n === null || labels === null ? 'critical' : classOf(labels, added);
     const { answer, level } = ask({ repo, label: labels }, risk);
     if (answer === 'ask') refused = true;
     else passes.push({ repo: repo ?? '?', issue: n, command, answer, level, risk });

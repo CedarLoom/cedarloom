@@ -1540,6 +1540,11 @@
     "ui.flows.edit.template-id": ["Template ID"],
     "ui.flows.edit.text": ["Text"],
     "ui.flows.edit.unchanged": ["No changes from the saved template."],
+    "ui.flows.edit.when-has": ["Runs only with all of these labels"],
+    "ui.flows.edit.when-hint": [
+      "The ticket's labels, one per line; @risk stands for a risk label of any class, @refine for the refine label. A step left out goes on by its ok transition."
+    ],
+    "ui.flows.edit.when-lacks": ["Runs only without any of these labels"],
     "ui.flows.edit.write-access": ["Write access"],
     "ui.flows.empty": ["No flow templates found."],
     "ui.flows.invalid": ["Invalid"],

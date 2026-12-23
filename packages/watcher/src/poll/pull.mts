@@ -62,14 +62,14 @@ function pullOf(r: RepoPoll, pr: Pr): PullPoll {
   const at = `${repo}#${pr.number}`;
   // The flow runs of it, which take its build job's role there.
   const flowRuns = flowRunsOf(poll, repo, pr);
-  // Where every run of it follows a template with no reviews (builtin/plain), it has no review gate and no review follow-up: CI and
+  // Where every run of it follows a template with no reviews (builtin/implement), it has no review gate and no review follow-up: CI and
   // the merge rules decide.
   const noReviews = flowRuns.length > 0 && flowRuns.every(runsNoReviews);
   // A critical risk label, whoever added it, makes it critical work for its merge grade and the review bots' fixes too.
   const labelledCritical = pr.labels.some((l) => sameLabel(l.name, `${labelsOf(repo).risk}:critical`));
   // Its risk class, read once it is needed (prRisk).
   let risk: Risk | undefined;
-  const riskOf = () => (risk ??= prRisk(repo, pr, poll.jobs, flowRuns, poll));
+  const riskOf = () => (risk ??= prRisk(repo, pr, poll.jobs, flowRuns));
   // The run that holds the pull request's owner gate (GateHolder): its open flow run as this poll read it. waits: the run waits at a
   // gate of its own step, the owner's decision there.
   const holder = (): (GateHolder & { waits?: boolean }) | null => {

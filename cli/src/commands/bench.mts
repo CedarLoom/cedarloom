@@ -49,7 +49,7 @@ export default command({
                                    configurations; --task runs only the named tasks (a title or owner/repo#n, any split, no --split), --config
                                    runs these configurations instead of the suite's, --grade the grades rows of the suite's
                                    agents, --effort each listed effort on each agent that takes it; --mode replay runs each as one
-                                   worker session, --mode flow as a flow run of --flow (builtin/build without it) through the flow
+                                   worker session, --mode flow as a flow run of --flow (builtin/implement-review without it) through the flow
                                    runner, without a forge; --dry-run prints the planned runs and starts
                                    none, --json as JSON; --compare adds each Claude Code configuration pinned to a CedarLoom tag,
                                    branch, commit or pull/<n>; needs features.bench; works with bench.auto off

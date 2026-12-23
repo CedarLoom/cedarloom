@@ -1,6 +1,5 @@
 // The watcher's ready issues (docs/watcher/start-order.md#ready-issues), without I/O: which issues start a build worker, and the brief each
 // worker gets, with only the issue text whose author trusted(item) accepts.
-import { rankOf, RISKS, type Risk } from '@cedarloom/shared/ranks';
 import { UNKNOWN_EDITOR, type Editor, type Post } from '@cedarloom/contracts/tracker';
 import { DEVCONTAINER_SCRIPT as SCRIPT } from '@cedarloom/providers/sandbox/registry';
 import { byAgent } from '@cedarloom/shared/thread';
@@ -21,17 +20,6 @@ export const PRIORITIES = [['cl:p1', 'CedarLoom priority 1: starts before cl:p2'
 export const priority = (labels: { name: string }[]) => labels.map((l) => l.name.toLowerCase()).filter((n) => /^cl:p\d{1,9}$/.test(n)).sort((a, b) => Number(a.slice(4)) - Number(b.slice(4)))[0] ?? null;
 // An issue's tier in the start order (order.mts): the number of its priority label, 2 without one.
 export const tier = (issue: Pick<ReadyIssue, 'labels'>) => Number(priority(issue.labels)?.slice(4) ?? 2);
-
-// The class a task's risk labels (<prefix>:<class>, labels.risk, case aside) give it over own, its own class: the highest label's. One
-// above own counts whoever added it; one below counts only where owner(label) says the owner's account added it last, as sessions run
-// as that account too and the guard lets them add only <prefix>:critical.
-export function labelRisk(own: Risk, labels: string[], prefix: string, owner: (label: string) => boolean): Risk {
-  const start = `${prefix.toLowerCase()}:`;
-  const found = labels.map((l) => l.toLowerCase()).filter((l) => l.startsWith(start)).map((l) => rankOf(l.slice(start.length), RISKS)).filter((i) => i >= 0);
-  if (!found.length) return own;
-  const top = Math.max(...found);
-  return top >= rankOf(own, RISKS) || owner(`${start}${RISKS[top]}`) ? RISKS[top]! : own;
-}
 
 // The paths an issue's body names: each word with a / or a file extension, without a leading ./ or / and trailing punctuation, and
 // a link to a file on GitHub (`.../blob/<ref>/<path>`) as its path.
@@ -69,12 +57,12 @@ export const inAreas = (paths: string[], areas: Area[]): string[] => [...new Set
 // issues the worker cap allows now (the limits per scope hold each picked issue as its start comes); waits: what an issue past the room
 // waits for; areas: the repository's areas; areaRoom: each area's room under its own limits and the limit that sets it, which each
 // issue picked in it takes one of; now: the time in milliseconds; pull(ref): the state of pull request owner/repo#number, or why the
-// watcher cannot read it. An issue whose body fails the ready check (issue-text.mts ready) waits with its problems. An issue waits for each
+// watcher cannot read it. An issue whose body fails the ready check (issue-text.mts ready) waits with its problems, but one of formless, whose flow triages it instead. An issue waits for each
 // item of its Starts after line (issue-text.mts startsAfter) that still holds: a time not yet passed or a pull request not merged, read only
 // once nothing before it holds the issue. An issue whose area has no room waits for it and takes no slot of room. Queued issues go
 // first in queue order, then by tier, then the oldest. Each source, the queue and the ready label, picks up to room: the start order
 // (order.mts startInOrder) decides their turns, and each start checks its own room.
-export function pick(issues: ReadyIssue[], { trusted, room, waits, now, pull, labels: names, areas = [], areaRoom = [] }: { trusted: (login: string) => boolean; room: number; labels: Labels; waits: string; now: number; pull: (ref: string) => 'merged' | 'open' | 'closed' | { unread: string }; areas?: Area[]; areaRoom?: { area: string; room: number; by: string }[] }): { picked: number[]; skipped: { number: number; reason: string; problems?: string[] }[] } {
+export function pick(issues: ReadyIssue[], { trusted, room, waits, now, pull, labels: names, areas = [], areaRoom = [], formless = () => false }: { formless?: (n: number) => boolean; trusted: (login: string) => boolean; room: number; labels: Labels; waits: string; now: number; pull: (ref: string) => 'merged' | 'open' | 'closed' | { unread: string }; areas?: Area[]; areaRoom?: { area: string; room: number; by: string }[] }): { picked: number[]; skipped: { number: number; reason: string; problems?: string[] }[] } {
   const picked: number[] = [], skipped: { number: number; reason: string; problems?: string[] }[] = [];
   const left = new Map(areaRoom.map((a) => [a.area, { ...a }]));
   const taken = { queue: 0, label: 0 };
@@ -96,7 +84,7 @@ export function pick(issues: ReadyIssue[], { trusted, room, waits, now, pull, la
       : issue.labeler === null ? 'no label event names who marked it ready'
       : !trusted(issue.labeler) ? `marked ready by ${issue.labeler}, who has no write access` : null;
     const session = labels.includes(names.session.toLowerCase()), owner = labels.includes(names.needsHuman.toLowerCase()), parked = labels.includes(names.deferred.toLowerCase());
-    const problems = session || owner || parked || untrusted ? [] : ready(issue.body);
+    const problems = session || owner || parked || untrusted ? [] : formless(issue.number) ? [] : ready(issue.body);
     const reason = session ? `a worker holds it (${names.session})`
       : owner ? `it waits for the owner (${names.needsHuman})`
       : parked ? `it is on hold (${names.deferred})`

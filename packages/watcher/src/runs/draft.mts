@@ -4,6 +4,7 @@ import { closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readSy
 import { join } from 'node:path';
 import { readArtifact, type RunState } from '@cedarloom/flow/journal';
 import { workerTools } from '@cedarloom/providers/session/registry';
+import { type Risk, RISKS } from '@cedarloom/shared/ranks';
 import type { Place } from './places.mts';
 const { excludeIn, excluded: EXCLUDED, flowDraft: FLOW_DRAFT } = workerTools;
 
@@ -16,7 +17,7 @@ const MAX_DRAFT_DECISIONS = 100;
 const DRAFT_PART_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 const DRAFT_ONE_LINE = /^[^\p{Cc}]{1,256}$/u;
 const DRAFT_KEYS = new Set(['ticket', 'parts', 'decisions']);
-const TICKET_KEYS = new Set(['title', 'body']);
+const TICKET_KEYS = new Set(['title', 'body', 'risk']);
 const PART_KEYS = new Set(['id', 'title', 'body', 'blockedBy']);
 
 type DraftPart = {
@@ -27,7 +28,8 @@ type DraftPart = {
 };
 
 type FlowDraft = {
-  ticket?: { title?: string | undefined; body: string } | undefined;
+  // risk: the class the refine step gives the ticket, which write-ticket labels it with (ticket.mts).
+  ticket?: { title?: string | undefined; body: string; risk?: Risk | undefined } | undefined;
   parts?: DraftPart[] | undefined;
   decisions?: string[] | undefined;
 };
@@ -47,7 +49,8 @@ export function parseDraft(raw: unknown): FlowDraft {
     if (tr['title'] !== undefined && (typeof tr['title'] !== 'string' || !DRAFT_ONE_LINE.test(tr['title'].trim()))) {
       throw new Error('ticket.title must be a single line up to 256 characters without control characters');
     }
-    out.ticket = { ...(tr['title'] === undefined ? {} : { title: tr['title'].trim() }), body: tr['body'] };
+    if (tr['risk'] !== undefined && !RISKS.includes(tr['risk'] as Risk)) throw new Error(`ticket.risk must be one of ${RISKS.join(', ')}`);
+    out.ticket = { ...(tr['title'] === undefined ? {} : { title: tr['title'].trim() }), body: tr['body'], ...(tr['risk'] === undefined ? {} : { risk: tr['risk'] as Risk }) };
   }
   if (obj['parts'] !== undefined) {
     if (!Array.isArray(obj['parts'])) throw new Error('parts must be an array');

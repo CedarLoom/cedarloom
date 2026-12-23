@@ -34,14 +34,14 @@ Install steps for [Codex](/reference#codex), [Antigravity](/reference#antigravit
 
 ## Review workflow and watcher
 
-Before the first edit, the `workflow` skill classifies each task and writes a risk line, such as `Risk: elevated (dependency major)`:
+You type `/workflow` with a task, or label an issue for the watcher; a chat gets no flow by itself. Before the first edit, the `workflow` skill classifies the task and writes a risk line, such as `Risk: elevated (dependency major)`:
 
 - **routine** and **elevated**: build, one fresh review, one fix round (re-reviewed when a Blocking finding was fixed), then open the pull request. A routine change of plain docs text that nothing reads skips review; comments and renames keep it.
 - **critical**: a spec with an acceptance table, one completion check against it, up to two re-reviewed fix rounds and a security pass.
 
 Every session loads working rules (`features.rules`) and a guard (`features.guard`) that refuses `gh` merges, releases, settings changes and token commands. Releases stay yours on GitHub.
 
-The optional [watcher](/reference/watcher) (`cedarloom start`) is a local Node.js loop that polls watched repositories every 3 minutes without running a model. It starts one-shot follow-up workers for failed checks, merge conflicts, trusted review requests and security alerts. It merges only when [`merge`](/settings#merge) is on, checks pass, merge state is clean and no sensitive path or test check blocks it. With the default trigger `build` on, it builds each `cl:ready-for-agent` issue in its own worktree through a [session provider](/reference/providers/session) (`plain`, `terminal` or `orca`).
+The optional [watcher](/reference/watcher) (`cedarloom start`) is a local Node.js loop that polls watched repositories every 3 minutes without running a model. It starts one-shot follow-up workers for failed checks, merge conflicts, trusted review requests and security alerts. It merges only when [`merge`](/settings#merge) is on, checks pass, merge state is clean and no sensitive path or test check blocks it. With the default trigger `implement` on, it builds each `cl:ready-for-agent` issue in its own worktree through a [session provider](/reference/providers/session) (`plain`, `terminal` or `orca`).
 
 System layout, state files and trust boundaries: [Architecture](../../docs/architecture.md) and [Lifecycle](/lifecycle).
 

@@ -9,7 +9,8 @@
     "light": "standard",
     "judge": "fast",
     "improve": "frontier",
-    "analyze": "frontier"
+    "analyze": "frontier",
+    "triage": "fast"
   },
   "grades": {
     "claude": {

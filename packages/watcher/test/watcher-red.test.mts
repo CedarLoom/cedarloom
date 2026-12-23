@@ -113,7 +113,7 @@ const { RERUN_ASKED } = await import('../src/flow-runner.mts');
 const { appendEvent, readJournal, recordArtifact, reduceRun, runDir } = await import('@cedarloom/flow/journal');
 // The journal of runId, an ended red fix's flow run for RED, without a pull request; asked: its build's reason.
 const redRun = (runId, ended, asked) => {
-  appendEvent(runId, { event: 'run.started', repo: 'o/r', template: 'builtin/build', risk: 'critical', issue: null, pr: null, branch: 'cedarloom/red-bbbbbbb', taskKeys: [] });
+  appendEvent(runId, { event: 'run.started', repo: 'o/r', template: 'builtin/implement-review', risk: 'critical', issue: null, pr: null, branch: 'cedarloom/red-bbbbbbb', taskKeys: [] });
   const start = join(root, 'start.json');
   writeFileSync(start, JSON.stringify({ red: { oid: RED } }));
   recordArtifact(runId, { sourcePath: start, name: 'start.json', kind: 'run-start' });
@@ -149,12 +149,12 @@ test('watcher red default branch: a fix flow run that ended without a pull reque
     jobs([busy]);
     const first = run(new Map());
     assert.ok(!first.lines.some((l) => l.includes('the fix of red') || l.includes('the fix waits')), first.lines.join('\n'));
-    assert.ok(first.lines.includes('o/r main: red at bbbbbbb (ci / unit), merges held, fix flow run flow-red-1 of builtin/build ended failed on cedarloom/red-bbbbbbb'), first.lines.join('\n'));
+    assert.ok(first.lines.includes('o/r main: red at bbbbbbb (ci / unit), merges held, fix flow run flow-red-1 of builtin/implement-review ended failed on cedarloom/red-bbbbbbb'), first.lines.join('\n'));
     // The one owner step names the commit, the failed check, the run and its end, and links the checks.
     const [entry, ...more] = ownerNotes();
     assert.deepEqual(more, []);
     assert.equal(entry.key, 'o/r main red fix');
-    assert.equal(entry.text, 'red at bbbbbbb (ci / unit): flow run flow-red-1 of builtin/build ended failed without a fix that merged, and no other starts for this commit. Fix it yourself: https://github.com/o/r/commit/' + RED + '/checks');
+    assert.equal(entry.text, 'red at bbbbbbb (ci / unit): flow run flow-red-1 of builtin/implement-review ended failed without a fix that merged, and no other starts for this commit. Fix it yourself: https://github.com/o/r/commit/' + RED + '/checks');
     assert.deepEqual(tracked(first.gh), []);
     // The next poll adds none, and a branch that is green again ends the step.
     jobs([busy]);

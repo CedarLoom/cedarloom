@@ -1,7 +1,7 @@
 // What the guard's judges of every forge share: the reading of a call's words and options, the owner's labels, which the guard and the
 // issue script set once per process (ownerLabels), the escapes of a path and a text, and the quick actions of a GitLab text.
 import { fold } from '@cedarloom/shared/fold';
-import { ownerOnlyLabel, riskLabel, type OwnerLabels } from './settings-guard.mts';
+import { ownerOnlyLabel, riskLabel, sessionRisks, type OwnerLabels } from './settings-guard.mts';
 import { DISPATCH, FILLED, GL_REMOVAL, held, LABEL, MERGE, RELEASE } from './guard-names.mts';
 
 // The positional words of a gh call without its empty words, option values and options; its help flags; and its arguments
@@ -81,20 +81,24 @@ export const ownerLabel = (values: string[]) => values.some((v) => fold(v.replac
 // Whether label values (each a comma-separated list) name the ready label, which a session adds only where actions.ready passes it. The
 // owner's labels are read here: while they are not, every label counts as one (ownerLabel) and the call is refused before.
 export const readyLabel = (values: string[]) => owners !== null && values.some((v) => fold(v).split(',').some((name) => owners!.ready.includes(name.trim())));
-// Whether a call's words name the critical risk label, as a value of its own or in a list or a field.
-export const criticalLabel = (words: string[]) => owners !== null && words.some((w) => fold(w).split(/[;,="'[\]]/).some((name) => owners!.risk.some((prefix) => name.trim() === `${prefix}:critical`)));
+// The risk labels a session may add that words name, each as a value of its own or in a list or a field.
+export const risksNamed = (words: string[]) => {
+  const names = new Set(words.flatMap((w) => fold(w).split(/[;,="'[\]]/).map((name) => name.trim())));
+  return owners === null ? [] : sessionRisks(owners).filter((label) => names.has(label));
+};
 // Whether label values name a risk label, which a session may not remove, or a name the shell fills in ($, a backtick or FILLED).
 export const riskLabelIn = (values: string[]) => values.some((v) => fold(v).split(',').some((name) => {
   const n = name.trim();
   return /[$`]/.test(n) || n.includes(FILLED) || (owners === null ? n !== '' : riskLabel(owners, n));
 }));
-// Whether a text holds an owner's label name anywhere, ignoring case: also a risk label other than <prefix>:critical; any text does
+// Whether a text holds an owner's label name anywhere, ignoring case: also a risk label a session may not add; any text does
 // while no config was loaded.
 export const holdsOwnerLabel = (text: string) => {
   if (owners === null) return true;
   const lower = fold(text);
+  const risks = sessionRisks(owners);
   return [...owners.removalOk, ...owners.planAccepted, ...owners.uncapped, ...[...owners.model, ...owners.effort, ...owners.vendor].map((p) => `${p}:`)].some((name) => lower.includes(name)) ||
-    owners.risk.some((p) => lower.split(`${p}:`).slice(1).some((after) => !after.startsWith('critical')));
+    owners.risk.some((p) => lower.split(`${p}:`).slice(1).some((after) => !risks.some((label) => `${p}:${after}`.startsWith(label))));
 };
 
 // A path part with its percent escapes decoded; a malformed escape stays as written.

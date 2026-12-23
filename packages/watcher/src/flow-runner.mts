@@ -16,7 +16,7 @@
 import { existsSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { configFacts } from '@cedarloom/config/config';
-import { type FlowStep, FlowValidationError, isAgentStep, namedOutputs } from '@cedarloom/config/flow';
+import { type FlowStep, FlowValidationError, isAgentStep, namedOutputs, whenOf } from '@cedarloom/config/flow';
 import type { Status } from '@cedarloom/contracts/session';
 import { DECISION_CHANGE_QUESTION, isApprovedDecisionAnswer } from '@cedarloom/flow/decisions';
 import { advanceFlow, type LeafFlowStep, STEP_PENDING } from '@cedarloom/flow/flow-exec';
@@ -32,10 +32,14 @@ import { checkDecisionChange, pollDecisionAnswer } from './runs/decisions.mts';
 import { endFlowRun, stopFlowRun } from './runs/end.mts';
 import { type FlowHooks, flowWorktree, isFlowRun, issueHome, openFlowRuns, outputsRoot, Unread } from './runs/facts.mts';
 import { type AgentStep, agentStepsOf, branchTree, completedOf, mergeTargets, type Place, placeFields, placeName, placeOf, placeSide, running, samePlace, started, targetTree } from './runs/places.mts';
+import { settleTicket } from './runs/class.mts';
 import { instructionOf, readsPr, runPlan } from './runs/plan.mts';
 import { dropHandOff, handOff, handOffBranch, pushPullRequest } from './runs/push.mts';
 import { runGate, runScript } from './runs/scripts.mts';
+import { Skipped, skipWhy } from './runs/skips.mts';
 import { flowStepEnded, recordStart } from './runs/step-ends.mts';
+import { recordRead, writeTicket } from './runs/ticket.mts';
+import { runTriage } from './runs/triage.mts';
 import { admitted, capabilitiesOf, endWaits, provider, queue, resolveRoomBeforeStart, scopeHeld, startWorker } from './starts.mts';
 
 export { alertsOf, type FlowHooks, flowWorktree, openFlowRuns, RERUN_ASKED } from './runs/facts.mts';
@@ -76,6 +80,7 @@ export async function advanceFlowRun(runId: string, hooks: FlowHooks = {}): Prom
       return reduceRun(runId, readJournal(runId).events);
     }
   }
+  let settled: ReturnType<typeof settleTicket> = null;
   try {
     const plan = runPlan(state);
     // Sets up a step's occurrence before its start is recorded; one that throws records the start first, so the step's end with the
@@ -91,7 +96,8 @@ export async function advanceFlowRun(runId: string, hooks: FlowHooks = {}): Prom
       ...(state.entry === null ? {} : { entry: state.entry }),
       onComplete: (done) => {
         const at = placeOf(done);
-        if ('error' in done) appendEvent(runId, { event: 'step.ended', step: done.step, outcome: 'failed', reason: done.error, ...placeFields(at) });
+        if ('output' in done && done.output instanceof Skipped) appendEvent(runId, { event: 'step.ended', step: done.step, outcome: 'skipped', transition: 'ok', reason: done.output.why, ...placeFields(at) });
+        else if ('error' in done) appendEvent(runId, { event: 'step.ended', step: done.step, outcome: 'failed', reason: done.error, ...placeFields(at) });
         else appendEvent(runId, { event: 'step.ended', step: done.step, outcome: done.outcome === 'fail' ? 'failed' : 'ok', transition: done.outcome, ...((done.outcome === 'fail' || done.outcome === 'rejected') && typeof done.output === 'string' && done.output ? { reason: done.output } : {}), ...placeFields(at) });
       },
       // Each target in a side worktree of its own, made at the run worktree's head as the target starts and kept until the run ends.
@@ -124,7 +130,22 @@ export async function advanceFlowRun(runId: string, hooks: FlowHooks = {}): Prom
       },
       runStep: (ctx) => {
         let now = reduceRun(runId, readJournal(runId).events);
-        const step = ctx.step, place: Place = { branchPath: [...ctx.branchPath] };
+        const step = ctx.step, place: Place = { branchPath: [...ctx.branchPath] }, when = whenOf(step);
+        // Once settled otherwise, the run starts no other step of this plan.
+        if (!when) settled ??= settleTicket(runId, now, plan, hooks);
+        if (settled !== null) return STEP_PENDING;
+        // A step whose when the ticket's labels do not meet as its turn comes is skipped; one that started runs on, whatever they are now.
+        if (when && !running(now, step.id, place)) {
+          let why: string | null;
+          try { why = skipWhy(now, when); } catch (e) {
+            log(`${now.repo} flow run ${runId} step ${step.id}: the ticket's labels were not read, tried again next poll: ${message(e)}`, 'warn');
+            return STEP_PENDING;
+          }
+          if (why !== null) {
+            started(runId, step, place);
+            return { outcome: 'ok', output: new Skipped(why) };
+          }
+        }
         const onPr = readsPr(step);
         if (step.kind === 'gate' && !onPr) {
           if (!now.gates[`${step.id}.${ctx.occurrence}`]) started(runId, step, place);
@@ -133,6 +154,8 @@ export async function advanceFlowRun(runId: string, hooks: FlowHooks = {}): Prom
         started(runId, step, place);
         // An agent step waits for its worker, which the next poll starts (queueFlowSteps) and whose end records the step's (flowStepEnded).
         if (isAgentStep(step)) return STEP_PENDING;
+        if (step.kind === 'script' && step.script === 'triage') return runTriage(runId, now, step.id);
+        if (step.kind === 'script' && step.script === 'write-ticket') return writeTicket(now, step.id);
         if (onPr && hooks.pullRequest) return hooks.pullRequest(now, step);
         if (onPr) {
           // A gate's decision is checked first, so a run that would fail at its gate pushes nothing.
@@ -156,8 +179,9 @@ export async function advanceFlowRun(runId: string, hooks: FlowHooks = {}): Prom
         return runScript(runId, now, step as Extract<LeafFlowStep, { kind: 'script' }>, tree, place, namedOutputs(plan.steps, (file) => instructionOf(now, file)).has(step.id));
       },
     });
+    if (settled === 'returned') endFlowRun(runId, 'done', undefined, hooks);
     // A run that ends not ready says what the ready check found, which `cedarloom run show` prints.
-    if (out.status === 'done') endFlowRun(runId, out.terminalOutcome, out.terminalOutcome === 'not-ready' ? reduceRun(runId, readJournal(runId).events).steps.at(-1)?.reason : undefined, hooks);
+    else if (out.status === 'done') endFlowRun(runId, out.terminalOutcome, out.terminalOutcome === 'not-ready' ? reduceRun(runId, readJournal(runId).events).steps.at(-1)?.reason : undefined, hooks);
   } catch (e) {
     const now = reduceRun(runId, readJournal(runId).events);
     // A step that threw in a parallel branch or as a fanOut target fails its branch or target alone (packages/flow/src/flow-exec.mts).
@@ -165,7 +189,7 @@ export async function advanceFlowRun(runId: string, hooks: FlowHooks = {}): Prom
     if (now.status === 'ended' || (!(e instanceof FlowValidationError) && !threw)) throw e;
     endFlowRun(runId, 'failed', (e instanceof FlowValidationError ? e.message : `step ${threw!.step} failed: ${threw!.reason ?? message(e)}`).split('\n')[0] ?? '', hooks);
   }
-  return reduceRun(runId, readJournal(runId).events);
+  return settled === 'again' ? advanceFlowRun(runId, hooks) : reduceRun(runId, readJournal(runId).events);
 }
 
 // Advances every open flow run, one after another; a run that fails to advance is logged by say and tried again on the next poll.
@@ -264,7 +288,8 @@ export function queueFlowSteps(poll: Poll, repos: [string, string | undefined][]
         if (own) poll.running.add(own);
         return held(...a);
       };
-      const risk = state.risk ?? 'critical';
+      // A step of a run whose ticket has no class yet reads or refines it, so it takes the class of a ticket without a label.
+      const risk = state.risk ?? (step.writeAccess === 'read-only' ? 'elevated' : 'critical');
       const fail = (why: string) => {
         failStep(p, `its worker did not start: ${why}`);
         hold(`${what} failed: its worker did not start: ${why}`, null);
@@ -312,6 +337,7 @@ export function queueFlowSteps(poll: Poll, repos: [string, string | undefined][]
       let pushed = false;
       try {
         recordStart(p);
+        if (read.ticket) recordRead(state, step.id, read.ticket);
         const handed = asked?.flow?.handOff ?? (hands ? handOff(state) : undefined);
         pushed = !asked && handed !== undefined;
         const job = startWorker(from, text, { repo, branch: state.branch ?? runId, ...(state.issue === null ? {} : { issue: state.issue }), ...(state.tracker === null ? {} : { tracker: state.tracker, ...(state.key ? { key: true as const } : {}) }), ...(state.queued ? { queued: true as const } : {}), ...(handed ? {} : { worktree: tree }), flow: { run: runId, step: step.id, occurrence, ...placeFields(place), kind: step.role === 'fix' ? 'follow-up' : step.writeAccess === 'workspace' ? 'build' : 'review', ...(risk !== 'critical' && step.role === 'build' ? { critical: criticalModels(p, cfg) } : {}), ...(asks ? { asks: true as const } : {}), ...(handed ? { handOff: handed } : {}) } }, undefined, { ...room, ...(existsSync(outputs) ? { reads: [outputs] } : {}) }, poll, asked ?? null);

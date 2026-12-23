@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { inventory, keep } from '@cedarloom/monitor/inventory';
-import { type Judge, runChild } from '@cedarloom/monitor/score';
+import { type Judge, runChild } from '@cedarloom/watcher/judges';
 import { agent } from '@cedarloom/hosts/agent/contract';
 import { type Agent, type Worker, workerOf } from '@cedarloom/hosts/registry';
 import { approvedAgentPlugins } from '@cedarloom/extensions/plugins';

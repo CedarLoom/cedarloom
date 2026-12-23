@@ -277,6 +277,7 @@ test('linear inventory and solved', () => {
   assert.deepEqual(solved.issues.get(42), {
     title: 'Fix OAuth token expiration bug',
     body: 'Users are logged out randomly.',
+    labels: ['cl:ready'],
     closedBy: [
       { title: '', merged: false, mergedAt: null, baseRefOid: '', mergeCommit: null, baseRepository: 'acme/app', changedFiles: 0, files: [] },
       { title: '', merged: false, mergedAt: null, baseRefOid: '', mergeCommit: null, baseRepository: 'acme/app', changedFiles: 0, files: [] },
@@ -315,9 +316,9 @@ test('linear origins: one read by number, an issue it does not hold left out, an
   const nodes = [{ number: 42, title: 'A', description: 'B', creator: { email: 'ada@example.com', admin: true }, labels: { nodes: [{ name: 'cl:p1' }] } }, { number: 43, title: 'C', description: null, creator: null, botActor: { name: 'Sentry', userDisplayName: null }, labels: { nodes: [] } }, { number: 44, title: 'D', description: null, creator: null, botActor: { name: 'Slack', userDisplayName: 'Rita' }, labels: { nodes: [] } }];
   const { run, calls } = replay([JSON.stringify({ status: 200, headers: {}, body: JSON.stringify({ data: { issues: { nodes } } }) })]);
   assert.deepEqual([...linearIssues(run).origins('ENG', [42, 43, 44, 999])], [
-    [42, { title: 'A', author: 'ada@example.com', association: 'OWNER', bot: false, labels: ['cl:p1'], body: 'B' }],
-    [43, { title: 'C', author: 'Sentry', association: 'NONE', bot: true, labels: [], body: '' }],
-    [44, { title: 'D', author: null, association: 'NONE', bot: false, labels: [], body: '' }],
+    [42, { title: 'A', author: 'ada@example.com', association: 'OWNER', bot: false, labels: ['cl:p1'] }],
+    [43, { title: 'C', author: 'Sentry', association: 'NONE', bot: true, labels: [] }],
+    [44, { title: 'D', author: null, association: 'NONE', bot: false, labels: [] }],
   ]);
   assert.deepEqual(calls[0]!.body.variables, { filter: { team: { key: { eq: 'ENG' } }, number: { in: [42, 43, 44, 999] } }, first: 4 });
 });

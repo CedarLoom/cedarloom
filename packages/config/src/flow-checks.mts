@@ -32,6 +32,7 @@ import {
   resolveStaticScript,
   type StepRole,
   type TransitionOutcome,
+  whenOf,
 } from './flow-steps.mts';
 
 const SHIPPING_OUTCOMES: ReadonlySet<TerminalOutcome> = new Set(['done', 'merged']);
@@ -65,7 +66,8 @@ function branchAlwaysWritesNonFix(branch: FlowBranch): boolean {
 }
 
 function isGuaranteedNonFixWriter(s: FlowStep): boolean {
-  if (s.role === 'fix') return false;
+  // A step a label may skip guarantees no write.
+  if (s.role === 'fix' || whenOf(s) !== undefined) return false;
   if (s.kind === 'parallel') return s.branches.some((b) => branchAlwaysWritesNonFix(b));
   return isWorkspaceWriter(s);
 }

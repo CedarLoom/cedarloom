@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "id": "builtin/build",
-  "name": "Build",
+  "id": "builtin/implement-review",
+  "name": "Implement with review",
   "description": "From a ready issue: the ready check, then classify, spec, build, review, fix, gate and merge, as flow.gates, flow.followUps and flow.points set them per risk class; an issue that fails the ready check ends the run as not ready, a task found done elsewhere ends without a pull request, and a routine change the behavior-free script passes skips its review.",
   "entry": "ready",
   "steps": [

@@ -56,7 +56,7 @@ if (args[0] === 'start') appendFileSync(${JSON.stringify(starts)}, JSON.stringif
 console.log(JSON.stringify(args[0] === 'start' ? { job: 'job-10' } : args[0] === 'status' ? { job: args[1], status: 'running', result: null } : { job: args[1], stopped: true }));
 `);
 mkdirSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom'), { recursive: true });
-writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 2, merge: true, session, flow: { default: 'builtin/build' }, watch: { repos: { 'o/a': { path: clone } } } }));
+writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 2, merge: true, session, flow: { default: 'builtin/implement-review' }, watch: { repos: { 'o/a': { path: clone } } } }));
 
 const { cycle } = await import('../src/poll/cycle.mts');
 const { logAt } = await import('../src/common.mts');
@@ -133,7 +133,7 @@ esac
   // Each pull request's ended build job, routine work that no review gate holds.
   writeFileSync(join(dir, 'jobs.json'), JSON.stringify(numbers.map((n) => ({ job: `built-${n}`, sessionProvider: session, repo: 'o/a', pr: n, branch: `feat/${n}-x`, started: '2026-12-08T10:00:00Z', handled: true, outcome: true, role: { build: { candidates: [] }, risk: verdicts.length ? 'elevated' : 'routine' } }))));
   rmSync(runDir('built-10'), { recursive: true, force: true });
-  if (verdicts.length) appendEvent('built-10', { event: 'run.started', repo: 'o/a', template: 'builtin/build', risk: 'elevated', pr: 10, branch: 'feat/10-x' });
+  if (verdicts.length) appendEvent('built-10', { event: 'run.started', repo: 'o/a', template: 'builtin/implement-review', risk: 'elevated', pr: 10, branch: 'feat/10-x' });
   for (const verdict of verdicts) appendEvent('built-10', { event: 'verdict.recorded', step: 'build', reviewer: verdict === 'needs-human' ? 'sonnet' : 'opus', verdict, ...(verdict === 'needs-human' ? { reason: 'no rule covers it' } : {}), treeSha: git(work, 'rev-parse', `${HEADS[10]}^{tree}`), baseSha: OLD, headSha: HEADS[10], ruleHash: ruleHashOf('elevated', FLOW.gates.elevated) });
   writeFileSync(calls, '');
   writeFileSync(starts, '');

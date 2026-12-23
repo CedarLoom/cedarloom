@@ -1,10 +1,10 @@
 {
   "templates": [
     {
-      "id": "builtin/build",
-      "name": "Build",
+      "id": "builtin/implement-review",
+      "name": "Implement with review",
       "layer": "builtin",
-      "file": "/plugin/skills/workflow/assets/flows/build.flow.json",
+      "file": "/plugin/skills/workflow/assets/flows/implement-review.flow.json",
       "planHash": "1111111111111111111111111111111111111111111111111111111111111111"
     },
     {
@@ -27,7 +27,7 @@
       "name": "Full",
       "layer": "builtin",
       "file": "/plugin/skills/workflow/assets/flows/full.chain.json",
-      "chain": ["builtin/shape", "builtin/build"]
+      "chain": ["builtin/shape", "builtin/implement-review"]
     }
   ]
 }
