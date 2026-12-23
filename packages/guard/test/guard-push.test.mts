@@ -139,5 +139,12 @@ test('guard push: a line that is not plain counts every folder it names', async 
     `${push}; ./run.sh; ${cd}`,
     `${push}; Make all; ${cd}`,
     `${push}; echo "${push}"; ${cd}`,
+    `${push}; bash run.sh; ${cd}`,
+    `${push}; nice ls; ${cd}`,
+    `${push}; echo 'a "b"'; ${cd}`,
+    `${push}; rm out.txt; ${cd}`,
+    `${push}; ls 3>/dev/null; ${cd}`,
+    `${push}; ls &>/dev/null; ${cd}`,
+    `echo a | ${cd}; ${push}`,
   ]) assert.match(await decide(start, line) ?? '', /refused a (?:release|push it cannot read): /, line);
 });

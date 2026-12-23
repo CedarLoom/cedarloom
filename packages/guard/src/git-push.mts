@@ -5,11 +5,12 @@ import { existsSync, realpathSync } from 'node:fs';
 import { dirname, isAbsolute, resolve } from 'node:path';
 import { gitProgram, hookFreeGit } from '@cedarloom/shared/git';
 import { sh } from '@cedarloom/shared/child';
-import { GIT_VALUES } from './commands.mts';
+import { GIT_VALUES, SHELLS } from './commands.mts';
 import { plainTag } from './github.mts';
 import { lookup } from './lookups.mts';
 import { lostFolder } from './owner-files.mts';
 import { NAMED, readShell } from './read-shell.mts';
+import { unwrap } from './unwrap.mts';
 
 // git push's options that take the next word as their value (git 2.50); others are switches or take theirs after = .
 const VALUES = new Set(['-o', '--push-option', '--receive-pack', '--exec', '--repo']);
@@ -174,31 +175,38 @@ function lookupFolders(text: string): { dirs: string[]; envs: string[] } | null 
   return { dirs, envs };
 }
 // The parts of a plain line: blanks; a redirect to another descriptor or /dev/null; what joins commands and the brackets of a subshell; and a word
-// without a quote or in one pair, in which no shell expands anything.
-const PART = /([ \t]+)|((?:&>|[12]?>)[ \t]*\/dev\/null(?![^ \t;&|)])|[12]?>&[12](?![^ \t;&|)]))|(&&|\|\||[;|()])|(?:([\w@%+:,./-][\w@%+=:,./-]*)|'([^']*)'|"([^"$`\\!]*)")(?![^ \t;&|)>])/y;
+// without a quote or in one pair, which holds nothing a shell expands or unquotes, also one that reads the word again.
+const PART = /([ \t]+)|([12]?>[ \t]*\/dev\/null(?![^ \t;&|)])|[12]?>&[12](?![^ \t;&|)]))|(&&|\|\||[;|()])|(?:([\w@%+:,./-][\w@%+=:,./-]*)|'([^'"$`\\*?[\]{}\n\r]*)'|"([^'"$`\\*?[\]{}!\n\r]*)")(?![^ \t;&|)])/y;
 // The builtins a plain line may call: they set nothing but the folder.
 const PLAIN_BUILTINS = new Set(['cd', 'echo', 'false', 'pwd', 'true']);
-// The folders the pushes of a plain line may run in, or null for any other line, which lookupFolders reads. A plain line is a flat list of simple
+// Programs that run other commands, beside the wrappers, or may put another folder in the place of one a later cd names.
+const NOT_PLAIN = new Set([...SHELLS, 'cp', 'ln', 'mv', 'parallel', 'rm', 'rmdir', 'rsync', 'tar', 'unzip']);
+// A git call as one key: its options before push, and the words after it.
+const pushKey = (options: string[], rest: string[]) => JSON.stringify([options, rest]);
+// The folders the pushes of a plain line may run in and those pushes (pushKey), or null for any other line, which lookupFolders reads. A plain line is a flat list of simple
 // commands joined by ; && || or |, each word literal and each program a lowercase name, with cd to a literal folder and subshells that hold no push.
 // Each push is judged in every folder one of them may run in, so none passes that would not pass there as a command of its own. A cd counts for what
 // follows it in its own shell; the folder before it stays possible after a ; or ||, as the cd may have failed, or an || may have skipped it.
-function plainFolders(command: string): string[] | null {
+function plainFolders(command: string): { dirs: string[]; pushes: Set<string> } | null {
   if (/\bGIT_|\bCDPATH\b/.test(command) || process.env['CDPATH'] || readShell(command) === null) return null;
   // now: the folders the next command may run in; failed: those it may run in once a command of its && list failed; skipped: an || stands before it.
   type Place = { now: string[]; failed: string[]; skipped: boolean };
   let at: Place = { now: [session], failed: [], skipped: false };
-  const outer: Place[] = [], pushed = new Set<string>();
+  const outer: Place[] = [], pushed = new Set<string>(), pushes = new Set<string>();
   // The words of the command being read, as typed and as the shell gives them; closed: a subshell stands in its place; before: what joins it to the last one.
   let typed: string[] = [], words: string[] = [], closed = false, before = '';
   const both = () => [...new Set([...at.now, ...at.failed])];
   // Reads one command and what follows it; false where the line is not plain.
   const end = (after: string): boolean => {
     const [name = ''] = typed;
-    if (closed ? typed.length : !/^[a-z][a-z0-9_.-]*$/.test(name) || words.includes('env') || (NAMED.has(name) && !PLAIN_BUILTINS.has(name))) return false;
+    if (closed ? typed.length : !/^[a-z][a-z0-9_.-]*$/.test(name) || NOT_PLAIN.has(name) || (NAMED.has(name) && !PLAIN_BUILTINS.has(name))) return false;
+    // A wrapper runs the words after its own.
+    if (unwrap(words).length !== words.length) return false;
     const sub = words.findIndex((w, i) => i > 0 && !w.startsWith('-') && !GIT_VALUES.has(words[i - 1]!));
     if (name === 'git' && words[sub] === 'push') {
       if (outer.length) return false;
       for (const dir of at.now) pushed.add(dir);
+      pushes.add(pushKey(words.slice(1, sub), words.slice(sub + 1)));
     } else if (/\bpush\b/i.test(words.join(' '))) return false;
     if (name === 'cd') {
       const there = words.length === 2 && /^[^-+~][^~]*$/.test(words[1]!) && before !== '|' && after !== '|' ? reach(at.now, words[1]!) : null;
@@ -209,7 +217,7 @@ function plainFolders(command: string): string[] | null {
     if (after === ';') at = { now: both(), failed: [], skipped: false };
     if (after === '||') at = { now: both(), failed: both(), skipped: true };
     [typed, words, closed, before] = [[], [], false, after];
-    return at.now.length <= MOST;
+    return at.now.length <= MOST && pushed.size <= MOST;
   };
   PART.lastIndex = 0;
   for (let from = 0; from < command.length; from = PART.lastIndex) {
@@ -231,11 +239,11 @@ function plainFolders(command: string): string[] | null {
       [at, closed] = [back, true];
     }
   }
-  return end('') && !outer.length && pushed.size ? [...pushed] : null;
+  return end('') && !outer.length && pushed.size ? { dirs: [...pushed], pushes } : null;
 }
 // What each push of a command reads of its text, whatever its own options: whether the session's folder is lost, the branches the command makes
 // before its pushes where it is, and the folders of lookupFolders.
-const lineFolders = new Map<string, { lost: boolean; made: Set<string>; found: ReturnType<typeof lookupFolders> }>();
+const lineFolders = new Map<string, { lost: boolean; made: Set<string>; plain: ReturnType<typeof plainFolders>; found: ReturnType<typeof lookupFolders> }>();
 function readLine(command: string) {
   let line = lineFolders.get(command);
   if (line) return line;
@@ -247,16 +255,14 @@ function readLine(command: string) {
     const name = pushes.every((p) => p.passed.has(n)) ? madeBranch(words) : undefined;
     return name && !statements.slice(n + 1, statements.lastIndexOf(pushes.at(-1)!) + 1).some((s) => undoes(s.words, name)) ? [name] : [];
   }));
-  // In a plain line only the folders a push can run in count; any other counts every folder it names.
-  const plain = lost ? null : plainFolders(command);
-  line = { lost, made, found: plain ? { dirs: plain, envs: [] } : lookupFolders(command) };
+  line = { lost, made, plain: lost ? null : plainFolders(command), found: lookupFolders(command) };
   lineFolders.set(command, line);
   return line;
 }
-// The folders the lookups of a push run in: lookupFolders, each moved by the git options (-C, --git-dir, --work-tree) and the GIT_DIR of
+// The folders the lookups of a push run in: those of plainFolders for a push it read, else of lookupFolders, each moved by the git options (-C, --git-dir, --work-tree) and the GIT_DIR of
 // the command; null where one does not exist (the command may make it) or is unplaced.
-export function pushFolders(command: string, options: string[]): string[] | null {
-  const line = readLine(command), { found } = line;
+export function pushFolders(command: string, options: string[], rest: string[]): string[] | null {
+  const line = readLine(command), found = line.plain?.pushes.has(pushKey(options, rest)) ? { dirs: line.plain.dirs, envs: [] } : line.found;
   lost = line.lost && !options.some((a, i) => options[i - 1] === '-C' && isAbsolute(homed(a)));
   made = lost ? line.made : new Set();
   if (found === null) return null;
