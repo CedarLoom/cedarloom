@@ -3,18 +3,20 @@
 // or claim to the merge or close of its pull request. An event holds times, counts, outcomes, agents, model names, CedarLoom versions,
 // review bot logins and hashed account ids only: no prompt, reply, code, path or command, apart from what a worker or its provider
 // wrote in a reason's text.
-// Usage: node tasks.mts [--json] [--since <n>m|h|d | <date>]
+// Usage: node tasks.mts [--json] [--since <n>m|h|d | <date>] [--repo <owner/repo>]... [--risk routine|elevated|critical]
 import { readFileSync, realpathSync } from 'node:fs';
 import type { CiRun, ComparedFile, ReviewComment } from '@cedarloom/contracts/tracker';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import { printableJson } from '@cedarloom/shared/child';
 import { hookSettings, LOGIN } from '@cedarloom/config/config';
 import { QUESTION } from '@cedarloom/shared/question';
 import { REPO_NAME } from '@cedarloom/contracts/names';
 import { stateFolder } from '@cedarloom/shared/state';
 import { isLockfile } from '@cedarloom/config/verdict';
-import { endedInQueue, KINDS, type BotThread, type Ci, type Event, type Findings, type Job, type Kind, type Outcome, type Review, type Span, type Task, type Tokens } from '@cedarloom/shared/task-record';
+import { endedInQueue, KINDS, type BotThread, type Ci, type Event, type Findings, type Job, type Kind, type Outcome, type Review, type Span, type StepTokens, type Task, type Tokens } from '@cedarloom/shared/task-record';
+import { RISKS } from '@cedarloom/shared/ranks';
 import { NOT_PASSED } from './starts/failed-runs.mts';
 import { type Text } from './records/pull-request.mts';
 
@@ -184,6 +186,39 @@ export function grouped<E extends Event>(sorted: E[]): E[][] {
   return [...groups.values()];
 }
 
+// The step a token row of a job of kind on step was spent in, and by whom (StepTokens): a review or verify subagent of the workflow and an
+// external reviewer spend on their own step, except in a job that is a review itself.
+function spentIn(kind: Kind, step: string, r: Tokens): Pick<StepTokens, 'step' | 'role'> {
+  const own = (other: string) => (kind === 'review' ? step : other);
+  if (r.reviewer || r.subagent_type === 'cedarloom:review' || r.subagent_type === 'cedarloom:recheck') return { step: own('review'), role: 'reviewer' };
+  if (r.subagent_type === 'cedarloom:verify') return { step: own('verify'), role: r.subagent_type };
+  return { step, role: r.subagent ? r.subagent_type ?? 'subagent' : 'main' };
+}
+// The jobs of one task with the step whose output made each start (causedBy), by its first cause: a review's is the step of the newest job
+// before it with findings taken, whose reviewers a cause without names takes; red checks' the step of the newest job before it that is no
+// review; any other kind comes from outside the flow and stands for itself. A job outside a flow run takes the flow of the run before it.
+function attributed(jobs: Job[]): Job[] {
+  return jobs.map((j) => {
+    const before = jobs.filter((o) => o.start < j.start).toSorted((a, b) => a.start.localeCompare(b.start));
+    const flow = j.flow ?? before.findLast((o) => o.flow !== null)?.flow ?? null;
+    const [cause, ...rest] = j.causes;
+    if (!cause) return { ...j, flow };
+    const found = cause.kind === 'review' ? before.findLast((o) => o.reviews.some((r) => r.taken > 0)) : undefined;
+    const names = cause.names.length || !found ? cause.names : [...new Set(found.reviews.filter((r) => r.taken > 0).map((r) => r.reviewer))].sort();
+    const causedBy = cause.kind === 'review' ? found?.step ?? 'review' : cause.kind === 'checks' ? before.findLast((o) => o.kind !== 'review')?.step ?? 'build' : cause.kind;
+    return { ...j, flow, causes: [{ ...cause, names }, ...rest], causedBy };
+  });
+}
+
+type EndedStep = Extract<Event, { event: 'ended' }>;
+// Whether the scan of a later run of e's job, which keeps its start, read e's sessions again: where both ran on one agent in one worktree.
+// Their tokens count in that run alone.
+function readAgain(e: EndedStep, all: EndedStep[]): boolean {
+  const { sessions } = e;
+  if (!continued(e.outcome) || !Array.isArray(sessions) || !sessions.length) return false;
+  return all.some((o) => o.at > e.at && (o.first ?? o.job) === (e.first ?? e.job) && sessions.every((s) => Array.isArray(o.sessions) && o.sessions.includes(s)));
+}
+
 // One record per task (grouped). A job's ended event counts once, its last; a field an older event does not hold is null, so --json prints
 // every key (JSON drops an undefined one).
 export function fold(events: Event[]): Task[] {
@@ -194,7 +229,7 @@ export function fold(events: Event[]): Task[] {
     const es = all.filter((e, i) => i > back || (e.event !== 'queued' && e.event !== 'dequeued'));
     const left = es.every((e) => e.event === 'queued' || e.event === 'dequeued') ? es.findLast((e) => e.event === 'dequeued') : undefined;
     const ended = [...new Map(es.flatMap((e) => (e.event === 'ended' ? [[e.job, e] as const] : []))).values()];
-    const jobs: Job[] = ended.map((e) => ({ job: e.job, kind: e.kind, start: iso(e.start), end: e.exitAt ?? e.at, outcome: e.outcome, sessionProvider: e.sessionProvider ?? null, agent: e.agent ?? null, model: e.model ?? null, effort: e.effort ?? null, version: e.version ?? null, tokens: Array.isArray(e.tokens) ? e.tokens : null, calls: e.calls === 'unreadable' ? null : e.calls ?? null, reason: e.reason ?? null, waits: e.waits ?? null, ownerWaits: e.ownerWaits ?? [], roundGate: e.roundGate ?? null }));
+    const jobs = attributed(ended.map((e): Job => ({ job: e.job, kind: e.kind, start: iso(e.start), end: e.exitAt ?? e.at, outcome: e.outcome, sessionProvider: e.sessionProvider ?? null, agent: e.agent ?? null, model: e.model ?? null, effort: e.effort ?? null, version: e.version ?? null, inventory: e.inventory ?? null, flow: e.flow ?? null, step: e.step ?? e.kind, risk: e.risk ?? null, causes: e.causes ?? (e.kind === 'conflict' ? [{ kind: 'conflict', names: [] }] : []), causedBy: null, reviews: e.reviews ?? [], tokens: readAgain(e, ended) ? [] : Array.isArray(e.tokens) ? e.tokens.map((r) => ({ ...r, ...spentIn(e.kind, e.step ?? e.kind, r) })) : null, calls: e.calls === 'unreadable' ? null : e.calls ?? null, reason: e.reason ?? null, waits: e.waits ?? null, ownerWaits: e.ownerWaits ?? [], roundGate: e.roundGate ?? null })));
     const closed = es.findLast((e) => e.event === 'closed');
     const queuedAt = es.find((e) => e.event === 'queued')?.at;
     const claimedAt = es.find((e) => e.event === 'claimed')?.at;
@@ -217,6 +252,8 @@ export function fold(events: Event[]): Task[] {
       repo: last.repo,
       issue: es.find((e) => e.issue !== null)?.issue ?? null,
       pr: es.findLast((e) => e.pr !== null)?.pr ?? left?.closedBy ?? null,
+      flow: jobs.findLast((j) => j.flow !== null)?.flow ?? null,
+      risk: RISKS.findLast((r) => jobs.some((j) => j.risk === r)) ?? null,
       outcome,
       start: first([...es.map((e) => e.at), ...jobs.map((j) => j.start), closed?.pushed])!,
       end: outcome === null ? null : left ? left.at : closed && !retried ? closed.at : after.map((j) => j.end).sort().at(-1) ?? null,
@@ -448,16 +485,24 @@ export function shares(t: Task, now: string): Shares {
   return { time: share(ms, Date.parse(end) - Date.parse(t.start)), tokens: tokens === null ? null : share(byPhase, tokens) };
 }
 
-// The tasks that ended at or after --since, or have not ended, oldest first, each with its score, phase shares, token parts and waits.
+// The options that pick tasks, and the tasks of all they pick: those of --repo and --risk that ended at or after --since, or have not
+// ended, oldest first.
+export const PICKS = { json: { type: 'boolean' }, since: { type: 'string' }, repo: { type: 'string', multiple: true }, risk: { type: 'string' } } as const;
+export function picked(all: Task[], values: { since?: string | undefined; repo?: string[] | undefined; risk?: string | undefined }): Task[] {
+  if (values.risk !== undefined && !(RISKS as readonly string[]).includes(values.risk)) throw new Error(`--risk takes ${RISKS.join(', ')}, not ${values.risk}`);
+  const from = values.since === undefined ? '' : since(values.since), inScope = scope(values.repo ?? [], []);
+  return all.filter((t) => (t.end === null || t.end >= from) && inScope(t.repo) && (values.risk === undefined || t.risk === values.risk)).sort((a, b) => a.start.localeCompare(b.start));
+}
+
+// The picked tasks, each with its score, phase shares, token parts and waits.
 function main(args: string[]) {
-  const { values } = parseArgs({ args, options: { json: { type: 'boolean' }, since: { type: 'string' } } });
-  const from = values.since === undefined ? '' : since(values.since);
+  const { values } = parseArgs({ args, options: PICKS });
   const now = new Date().toISOString();
   const all = fold(read(tasksFile()));
   const kinds = medians(all);
   const { scores } = hookSettings().features;
-  const tasks = all.filter((t) => t.end === null || t.end >= from).sort((a, b) => a.start.localeCompare(b.start)).map((t) => ({ ...t, score: score(t, kinds, scores), scoreParts: scoreParts(t, kinds, scores), shares: shares(t, now), tokens: tokenParts(t), waits: waits(t, now) }));
-  if (values.json) return console.log(JSON.stringify(tasks, null, 2));
+  const tasks = picked(all, values).map((t) => ({ ...t, score: score(t, kinds, scores), scoreParts: scoreParts(t, kinds, scores), shares: shares(t, now), tokens: tokenParts(t), waits: waits(t, now) }));
+  if (values.json) return console.log(printableJson(tasks, 2));
   if (!tasks.length) return console.log('no tasks');
   const rows = [['TASK', 'OUTCOME', 'SCORE', 'START', 'END', 'CI RED/GREEN', 'FINDINGS B/I/M', 'FOLLOW-UPS', 'QUESTIONS', 'TOKENS'], ...tasks.map((t) => {
     const tokens = t.jobs.map((j) => total(j.tokens));

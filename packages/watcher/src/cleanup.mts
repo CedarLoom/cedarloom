@@ -196,7 +196,7 @@ export function cleanAgentWorktrees(gitAt: (dir: string) => Git, clone: string, 
 // Removes the dependency folders (DEPENDENCIES) of a finished worker the cleanup keeps, while no process holds a path in its worktree
 // (held). Only a folder git ignores, reached through no link, that holds no .git, goes. worktree, sandbox and repo: what its provider's
 // status names, repo the clone the job started from. worktree must be a linked worktree whose top it is, or a sandboxed job's own clone
-// (plain.mts prepareJob): sandbox is not none, its git folder is the real folder <top>/.git, and its top neither holds repo nor lies in
+// (packages/providers/src/session/worktree.mts prepareJob): sandbox is not none, its git folder is the real folder <top>/.git, and its top neither holds repo nor lies in
 // it. The user's own clone never passes. git runs in it. apply false: a dry run, which lists the folders that would go and removes none.
 export function pruneDependencies(job: { handled?: boolean; count?: string }, status: string, worktree: string, sandbox: string | undefined, repo: string | undefined, git: Git, held: string[], apply = true) {
   const removed: Removal[] = [], failed: Failure[] = [];
@@ -568,7 +568,8 @@ function nextCleanup(last: number, time: string): number {
 
 // The watcher's records past watch.logDays (cutoff, an ISO time) go: the log parts moved before it, the lines of sessions.jsonl in
 // state written before it, the events of each task in dir's tasks.jsonl whose newest event is older, each recorded action (actions.jsonl), each action log of dir
-// (packages/guard/src/action-log.mts) of a day before it and each salvage folder in state's salvage folder last changed before it. A session line without a time stays. Each file is written whole through a rename. Returns what went, by file, for the log.
+// (packages/guard/src/action-log.mts) of a day before it, each salvage folder in state's salvage folder last changed before it and each
+// inventory in state no session started with since, unless a task event or a line of bench.jsonl names it. A session line without a time stays. Each file is written whole through a rename. Returns what went, by file, for the log.
 // shortcut: a session line a hook or an action line a cedarloom command appends between the read and the rename is lost; take a lock both sides honor if that matters.
 export function retain(dir: string, state: string, cutoff: string): string[] {
   const done: string[] = [];
@@ -602,6 +603,13 @@ export function retain(dir: string, state: string, cutoff: string): string[] {
   const actions = names(dir).filter((name) => (/^actions-(\d{4}-\d{2}-\d{2})\.jsonl$/.exec(name)?.[1] ?? '\uffff') < cutoff.slice(0, 10));
   for (const name of actions) rmSync(join(dir, name), { force: true });
   if (actions.length) done.push(`${actions.length} action logs`);
+  const setups = join(state, 'inventories');
+  const inUse = new Set([...rows<{ inventory: string }>(tasks), ...rows<{ inventory: string }>(join(state, 'bench.jsonl'))].map((l) => `${l.inventory}.json`));
+  // Only what keep writes (packages/monitor/src/inventory.mts), and nothing through a link.
+  const written = lstatSync(setups, { throwIfNoEntry: false })?.isDirectory() ? names(setups).filter((name) => /^[0-9a-f]{12}\.json(?:\..+\.tmp)?$/.test(name)) : [];
+  const unused = written.filter((name) => !inUse.has(name) && lstatSync(join(setups, name)).mtimeMs < Date.parse(cutoff));
+  for (const name of unused) rmSync(join(setups, name), { force: true });
+  if (unused.length) done.push(`${unused.length} inventories`);
   const salvaged = join(state, 'salvage');
   const gone = names(salvaged).filter((name) => lstatSync(join(salvaged, name)).mtimeMs < Date.parse(cutoff));
   for (const name of gone) rmSync(join(salvaged, name), { recursive: true, force: true });
