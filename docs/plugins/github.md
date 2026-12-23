@@ -73,7 +73,7 @@ A deletion (`--delete`, `-d`, `:<name>`) and a forced push to a bare destination
 In Claude Code on Linux and macOS, git itself checks each push of a session beside the guard: the session start hook gives the session's shell commands a `pre-push` hook through git's environment settings (`GIT_CONFIG_COUNT`), and writes no git config file. git names it the exact refs, so a tag is refused also where a script pushes it. It runs beside the repository's own hooks, `core.hooksPath` or not. `actions.release` and its lists decide each tag as above, by the config of the session's folder and of the folder the push runs in, the stricter of the two. A push it refuses goes to the action log as `release`. It loosens nothing: what the guard refuses in the command stays refused before it runs. A command you type yourself with `!` in Claude Code runs in the same shell and is checked too; git outside a session is unchanged.
 
 - It needs git 2.54 or newer, the first that reads hooks from its settings. With an older git, on Windows and on every other agent, the guard alone reads the command, as above.
-- A push without a tag takes about 20 milliseconds longer, one with a tag about half a second. A check that cannot run refuses a push that holds a tag.
+- A push without a tag takes about 10 to 25 milliseconds longer, one with a tag up to about half a second. A check that cannot run refuses a push that holds a tag.
 - It passes a push to a repository inside the system's temporary folder (`TMPDIR` at session start, and `/tmp`), as a test suite makes.
 
 ### The ready label
