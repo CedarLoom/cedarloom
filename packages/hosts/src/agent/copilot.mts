@@ -2,7 +2,8 @@
 // starting. Experimental: built from GitHub's docs (https://docs.github.com/en/copilot/reference/copilot-cli-reference), untested live.
 // Its --assisted-approval runs with -p alone, so a session worker runs one prompt too: a person watches it, and answers nothing.
 import { spawnSync } from 'node:child_process';
-import { lstatSync } from 'node:fs';
+import { lstatSync, readdirSync, readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { copilot as host, hooksDisabled } from '../copilot.mts';
 import type { WorkerProvider } from './contract.mts';
@@ -21,13 +22,43 @@ const flags = ({ mode, model, effort }: Worker) => [
 const ROOT_FILES = ['.mcp.json', '.copilot'];
 const PROJECT_FILES: Record<string, string[]> = { '.github': ['hooks', 'copilot', 'mcp.json', 'lsp.json', 'extensions'], '.claude': ['settings.json', 'settings.local.json'] };
 
-// A Copilot worker does not start where the branch or the main checkout holds one of these files, or a link in place of their folder;
-// nothing is read. Tree names compare case-folded, as macOS checks them out, and a non-ASCII name refuses, as it may fold to one.
+// The agents folder beside them holds the project's custom agents, whose front matter can declare MCP servers
+// (https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference#custom-agent-frontmatter-fields) and, by
+// Copilot's changelog (1.0.97), hooks.
+const DECLARES = /^(?:mcp[-_]?servers|hooks|<<)$/i;
+// The same key in a front matter that is no YAML the reader takes, as a description with a colon makes it; an alias may be any key.
+const DECLARES_TEXT = /(?:^\s*(?:\?\s*)?|[{,]\s*)(?:(?:!|&\S)\S*\s+)*["']?(?:mcp[-_]?servers|hooks)["']?\s*:|^\s*\?\s*(?:(?:!|&\S)\S*\s+)*["']?(?:mcp[-_]?servers|hooks)["']?\s*(?:#|$)|^\s*(?:\?\s*)?\*\S+\s*:|\\[xuU][\da-fA-F]/im;
+// The most characters that pattern reads, as its time grows with their square; a longer front matter counts as one that declares.
+const MOST_TEXT = 8192;
+// The reader loads the yaml package, and the guard imports this file: it loads at a worker's start alone.
+const load = createRequire(import.meta.url);
+function declares(file: string): boolean {
+  const text = file.replace(/^\uFEFF?\s*/, '').replace(/^---[ \t]*\r?\n/, '---\n');
+  if (!text.startsWith('---')) return false;
+  const { readFrontMatter } = load('@cedarloom/shared/front-matter') as typeof import('@cedarloom/shared/front-matter');
+  const read = readFrontMatter(text);
+  if (!('error' in read)) return Object.keys(read.data).some((key) => DECLARES.test(key));
+  const front = /^---\n([^]*?)\n---[ \t]*\r?(?:\n|$)/.exec(text)?.[1] ?? text;
+  return front.length > MOST_TEXT || DECLARES_TEXT.test(front);
+}
+// Whether an agent file below folder declares one. A link, or a file or folder that cannot be read, counts as one that does.
+const agentsDeclare = (folder: string): boolean => {
+  try {
+    return readdirSync(folder, { withFileTypes: true }).some((entry) => {
+      const path = join(folder, entry.name);
+      return entry.isDirectory() ? agentsDeclare(path) : entry.isSymbolicLink() || (/\.md$/i.test(entry.name) && declares(readFileSync(path, 'utf8')));
+    });
+  } catch { return true; }
+};
+
+// A Copilot worker does not start where the branch or the main checkout holds one of these files, a link in place of their folder, or
+// an agent that declares MCP servers or hooks; of a commit only names are read, so any agents folder there refuses. Tree names compare
+// case-folded, as macOS checks them out, and a non-ASCII name refuses, as it may fold to one.
 function refuseBranchHooks(branch: string | { commit: string; lsTree: (tree: string) => string }, main: string) {
   const at = (path: string) => { try { return lstatSync(path); } catch { return undefined; } };
   const holds = (checkout: string) => ROOT_FILES.some((name) => at(join(checkout, name)) !== undefined) || Object.entries(PROJECT_FILES).some(([folder, names]) => {
     const found = at(join(checkout, folder));
-    return found !== undefined && (!found.isDirectory() || names.some((name) => at(join(checkout, folder, name)) !== undefined));
+    return found !== undefined && (!found.isDirectory() || names.some((name) => at(join(checkout, folder, name)) !== undefined) || (at(join(checkout, folder, 'agents')) !== undefined && agentsDeclare(join(checkout, folder, 'agents'))));
   });
   const inTree = ({ commit, lsTree }: { commit: string; lsTree: (tree: string) => string }) => {
     // Each entry of ls-tree -z: "<mode> <type> <object>\t<name>".
@@ -38,11 +69,11 @@ function refuseBranchHooks(branch: string | { commit: string; lsTree: (tree: str
     });
     return entries(commit).some((e) => {
       const names = PROJECT_FILES[e.name];
-      return ROOT_FILES.includes(e.name) || names !== undefined && (e.type !== 'tree' || entries(e.object).some((c) => names.includes(c.name) || /[^\x20-\x7e]/.test(c.name)));
+      return ROOT_FILES.includes(e.name) || names !== undefined && (e.type !== 'tree' || entries(e.object).some((c) => names.includes(c.name) || c.name === 'agents' || /[^\x20-\x7e]/.test(c.name)));
     });
   };
   for (const [has, what] of [[typeof branch === 'string' ? holds(branch) : inTree(branch), 'the branch'], [holds(main), 'the main checkout']] as const) {
-    if (has) throw new Error(`${what} has ${ROOT_FILES.join(', ')}, .claude/settings.json or one of ${PROJECT_FILES['.github']?.join(', ')} in .github, which could run commands unreviewed in a Copilot worker or turn its CedarLoom hooks off: start it on another agent`);
+    if (has) throw new Error(`${what} has ${ROOT_FILES.join(', ')}, .claude/settings.json, one of ${PROJECT_FILES['.github']?.join(', ')} in .github, or an agent with MCP servers or hooks in .github/agents or .claude/agents, which could run commands unreviewed in a Copilot worker or turn its CedarLoom hooks off: start it on another agent`);
   }
 }
 
@@ -52,7 +83,7 @@ function hooksOff(env: NodeJS.ProcessEnv): string | null {
   let plugins: unknown;
   try { plugins = listed.status === 0 ? JSON.parse(listed.stdout) : undefined; } catch { plugins = undefined; }
   const own: unknown = Array.isArray(plugins) ? plugins.find((p) => isObject(p) && p['name'] === 'cedarloom' && p['marketplace'] === 'cedarloom') : undefined;
-  if (!isObject(own)) return `copilot plugin list --json names no cedarloom plugin of the marketplace cedarloom: ${host.install('stable').join(' && ')}`;
+  if (!isObject(own)) return `copilot plugin list --json names no cedarloom plugin of the marketplace cedarloom: (cd ~ && ${host.install('stable').join(' && ')})`;
   if (own['enabled'] !== true) return 'turn the plugin on with copilot plugin enable cedarloom';
   const file = join(host.stateFolder(env), 'settings.json'), off = hooksDisabled(env);
   return off === null ? `make ${file} readable as plain JSON without comments` : off ? `remove disableAllHooks from ${file}` : null;

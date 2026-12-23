@@ -48,10 +48,11 @@ export function tomlTables(text: string): Map<string, Record<string, string>> {
   return tables;
 }
 
-// The skills bundle on each host: whether it is installed, and the command that installs it.
+// The skills bundle on each host: whether it is installed, and the command that installs it. Copilot reads the settings of the
+// repository it runs in, so its command runs in the home folder.
 export const SKILLS: Record<PluginAgent, { installed: (pin: SkillsPin) => boolean; install: (pin: SkillsPin) => string }> = {
   claude: { installed: claudeSkillsInstalled, install: (pin) => `claude plugin marketplace add ${pin.repo}#${skillsTag(pin)} && claude plugin install ${pin.bundle}@${pin.marketplace} --scope user` },
   codex: { installed: (pin) => codexSkillsInstalled(pin), install: (pin) => `codex plugin marketplace add ${pin.repo}@${skillsTag(pin)} && codex plugin add ${pin.bundle}@${pin.marketplace}` },
   antigravity: { installed: (pin) => agySkillsInstalled(pin), install: (pin) => agySkillsInstall(skillsTag(pin), pin.repo) },
-  copilot: { installed: copilotSkillsInstalled, install: (pin) => `copilot plugin marketplace add ${pin.repo}#${skillsTag(pin)} && copilot plugin install ${pin.bundle}@${pin.marketplace}` },
+  copilot: { installed: copilotSkillsInstalled, install: (pin) => `(cd ~ && copilot plugin marketplace add ${pin.repo}#${skillsTag(pin)} && copilot plugin install ${pin.bundle}@${pin.marketplace})` },
 };
