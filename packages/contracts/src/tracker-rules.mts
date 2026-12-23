@@ -29,7 +29,7 @@ export const joined = (a: RuleSet, b: RuleSet): RuleSet => Object.assign({}, ...
 // The rules in force on a branch: the host's without those own turns off, with those own adds.
 export function inForce(host: BranchRules, own: OwnBranchRules): BranchRules {
   const none = noRules();
-  const kept = { ...host, ...Object.fromEntries(own.off.map((name) => [name, none[name]])) } as BranchRules;
+  const kept = { ...host, ...Object.fromEntries(own.off.map((name) => [name, none[name]])) };
   return { ...kept, ...joined(kept, own.add), ...(own.off.includes('requiredChecks') ? { bound: [] } : {}) };
 }
 

@@ -25,7 +25,7 @@ import { headChecks, loader, message, repositoryOf } from './common.mts';
 
 // A rule a pull request or branch breaks: at names the commit, file or field, by who can meet it (a worker; the owner; a check that
 // still runs).
-export type Violation = { rule: BranchRuleName | 'noForcePush'; at: string; text: string; by: 'worker' | 'owner' | 'check' };
+type Violation = { rule: BranchRuleName | 'noForcePush'; at: string; text: string; by: 'worker' | 'owner' | 'check' };
 // unchecked: what no check could judge, so no caller takes it for met.
 export type Checked = { violations: Violation[]; unchecked: string[] };
 type Commit = { sha: string; message: string; parents: number; signed: boolean };
