@@ -3,7 +3,7 @@ import { inScope } from '@cedarloom/config/config';
 import { checkStates } from '@cedarloom/config/merge';
 import { inActiveHours, triggerState } from '@cedarloom/config/triggers';
 import { budget } from '@cedarloom/providers/registry';
-import { headChecks, log, message, note, noteHeld } from '../common.mts';
+import { headChecks, log, message, note, noteHeld, repositoryOf } from '../common.mts';
 import { pollDequeued } from '../dequeue.mts';
 import { chose, withBot } from '../ends.mts';
 import { pollIssues, pollLabelRuns, releaseStaleClaims } from '../issues.mts';
@@ -61,13 +61,14 @@ export function pollDue(r: RepoPoll) {
   if (cfg.alerts.enabled && alertsDue) pollAlerts(repo, clone, base, prs, (n) => failing(r, n), cfg, poll, paused);
 }
 // The red checks of the newest commit of open pull request n that its base branch requires, or each red one where it requires none by
-// name. Checks or rules that were not read count as none failed.
+// name. All of its checks, as the list holds the first 100 alone. What was not read counts as none failed.
 function failing({ repo, poll, prs, rulesOf }: RepoPoll, n: number): string[] {
   const pr = prs.find((p) => p.number === n);
-  if (!pr) return [];
+  const unread = (why: string) => { note(poll, `${repo}#${n} required checks`, `not read, taken as not failed: ${why}`, 'warn'); return []; };
+  if (!pr) return unread('it is not among the open pull requests read');
   try {
-    const red = checkStates(headChecks(repo, pr.headRefOid, pr.checks)).filter((c) => c.state === 'red').map((c) => c.name);
+    const red = checkStates(headChecks(repo, pr.headRefOid, repositoryOf(repo).commitChecks(repo, pr.headRefOid))).filter((c) => c.state === 'red').map((c) => c.name);
     const required = red.length ? rulesOf(pr.baseRefName).requiredChecks : [];
     return required.length ? red.filter((name) => required.includes(name)) : red;
-  } catch (e) { note(poll, `${repo}#${n} required checks`, `not read, taken as not failed: ${message(e)}`, 'warn'); return []; }
+  } catch (e) { return unread(message(e)); }
 }

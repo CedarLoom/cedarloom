@@ -58,14 +58,14 @@ export function triage(repo: string, read: Partial<Record<AlertKind, SecurityAle
 
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-// The open Dependabot pull request that already bumps fix's package in fix's manifest, by Dependabot's names: the head branch
+// The open Dependabot pull requests that already bump fix's package in fix's manifest, by Dependabot's names: the head branch
 // dependabot/<package manager>/<manifest folder>/<package without @>-<version>, or the title "Bump <package> from ..." (after a
 // commit prefix such as "build(deps): ") with " in /<manifest folder>" outside the root. A grouped update names no package.
-function dependabotPr(fix: Fix, open: OpenPr[]): OpenPr | undefined {
+function dependabotPrs(fix: Fix, open: OpenPr[]): number[] {
   const dir = fix.manifest.includes('/') ? fix.manifest.slice(0, fix.manifest.lastIndexOf('/')) : '';
   const branch = new RegExp(`^dependabot/[^/]+/${dir ? `${escape(dir)}/` : ''}${escape(fix.package.replace(/^@/, ''))}-v?\\d[^/]*$`);
   const title = new RegExp(`^(?:[^\\s:]+: )?bump ${escape(fix.package)} from \\S+ to \\S+${dir ? ` in /${escape(dir)}` : ''}$`, 'i');
-  return open.find((pr) => ['app/dependabot', 'dependabot[bot]'].includes(pr.author?.login ?? '') && (branch.test(pr.headRefName) || title.test(pr.title)));
+  return open.filter((pr) => ['app/dependabot', 'dependabot[bot]'].includes(pr.author?.login ?? '') && (branch.test(pr.headRefName) || title.test(pr.title))).map((pr) => pr.number);
 }
 
 // What the host says of its own fixes: its tool that opens them, null where that was not read; and per alert number what its update did,
@@ -74,29 +74,31 @@ export type AlertUpdates = { tool: AlertTool | null; updates: Record<number, Ale
 // Whose turn a group of alerts one update fixes is: Dependabot's, whose open pull request pr brings the fix; no one's yet, for why;
 // or the watcher's, for why.
 export type Turn = { whose: 'dependabot'; pr: number } | { whose: 'none' | 'watcher'; why: string };
+const HOUR = 60 * 60_000;
+// How long an alert may stay open once a pull request that fixes it merged: the host reads the default branch again first.
+const SETTLE = HOUR;
 // Dependabot goes first, so the watcher's turn comes only once it is known to bring no fix: its security updates are off or the host has
-// no such tool; it reports an error for an alert; its pull request fails a required check on its newest commit (failing) or closed
-// unmerged with the alert still open; or it opened none within waitHours of an alert. A pull request that merged closes its alerts once the host reads the
-// default branch again, for which it has waitHours too. A tool whose state was not read counts as on, and updates that were not read as a gap: nothing
-// starts on them, as they may hold a fix, nor for an alert they lack.
+// no such tool; it reports an error for an alert; each open pull request of it fails a required check on its newest commit (failing), or
+// it closed unmerged, or merged SETTLE ago, with the alert still open; or it opened none within waitHours of an alert. A tool whose state
+// was not read counts as on, and updates that were not read as a gap: nothing starts on them, as they may hold a fix, nor for an alert
+// they lack.
 export function turnOf(group: Alert[], open: OpenPr[], { tool, updates }: AlertUpdates, waitHours: number, failing: (pr: number) => string[], now: number): Turn {
   const reported = group.flatMap((a) => updates?.[a.number] ?? []), prs = reported.flatMap((u) => u.pr ?? []);
-  const pr = prs.find((p) => p.state === 'open')?.number ?? (group[0]?.fix && dependabotPr(group[0].fix, open)?.number);
-  if (pr !== undefined) {
-    const red = failing(pr);
-    return red.length ? { whose: 'watcher', why: `Dependabot's pull request #${pr} fails ${red.join(', ')}` } : { whose: 'dependabot', pr };
-  }
+  const opened = [...new Set([...prs.filter((p) => p.state === 'open').map((p) => p.number), ...(group[0]?.fix ? dependabotPrs(group[0].fix, open) : [])])].map((pr) => ({ pr, red: failing(pr) }));
+  const good = opened.find((p) => !p.red.length), bad = opened[0];
+  if (good) return { whose: 'dependabot', pr: good.pr };
+  if (bad) return { whose: 'watcher', why: `Dependabot's pull request #${bad.pr} fails ${bad.red.join(', ')}` };
   if (tool === 'none') return { whose: 'watcher', why: 'the host has no tool that opens fix pull requests' };
-  if (tool === 'off') return { whose: 'watcher', why: "Dependabot's security updates are off or paused" };
   if (updates === null || group.some((a) => !updates[a.number])) return { whose: 'none', why: 'whether Dependabot brings a fix was not read' };
-  const over = (at: string | null) => at !== null && now - Date.parse(at) >= waitHours * 3_600_000;
-  const merged = prs.find((p) => p.state === 'merged' && !over(p.closedAt));
-  if (merged) return { whose: 'none', why: `Dependabot's pull request #${merged.number} merged, the alert closes once the host reads it` };
+  const over = (at: string | null, time: number) => time === 0 || (at !== null && now - Date.parse(at) >= time);
+  const merged = prs.filter((p) => p.state === 'merged'), fresh = merged.find((p) => !over(p.closedAt, SETTLE));
+  if (fresh) return { whose: 'none', why: `Dependabot's pull request #${fresh.number} merged, the alert closes once the host reads it` };
+  if (tool === 'off') return { whose: 'watcher', why: "Dependabot's security updates are off or paused" };
   const error = reported.find((u) => u.error !== null)?.error;
   if (error) return { whose: 'watcher', why: `Dependabot reports ${field(error, UPDATE_ERROR) ?? 'an error'}` };
-  const closed = prs.find((p) => p.state === 'closed');
-  if (closed) return { whose: 'watcher', why: `Dependabot's pull request #${closed.number} closed unmerged` };
-  if (group.some((a) => over(a.at))) return { whose: 'watcher', why: `Dependabot opened no pull request within ${waitHours} h` };
+  const ended = prs[0];
+  if (ended) return { whose: 'watcher', why: ended.state === 'merged' ? `Dependabot's pull request #${ended.number} merged and the alert is still open` : `Dependabot's pull request #${ended.number} closed unmerged` };
+  if (group.some((a) => over(a.at, waitHours * HOUR))) return { whose: 'watcher', why: `Dependabot opened no pull request within ${waitHours} h` };
   return { whose: 'none', why: group.some((a) => a.at !== null) ? `Dependabot has ${waitHours} h from the alert to open its own pull request` : 'the time the alert opened was not read' };
 }
 
@@ -114,8 +116,8 @@ export function todo(alerts: Alert[], handled: (key: string) => boolean, open: O
   }
   const { fixes, held, reports }: ReturnType<typeof todo> = { fixes: [], held: [], reports: fresh.filter((a) => !a.fix) };
   for (const group of groups.values()) {
-    const pr = group[0]?.fix && dependabotPr(group[0].fix, open);
-    const whose: Turn | null = turn ? turn(group) : pr ? { whose: 'dependabot', pr: pr.number } : null;
+    const pr = group[0]?.fix && dependabotPrs(group[0].fix, open)[0];
+    const whose: Turn | null = turn ? turn(group) : pr !== undefined ? { whose: 'dependabot', pr } : null;
     if (whose === null) reports.push(...group);
     else if (whose.whose === 'watcher') fixes.push({ group, why: whose.why });
     else held.push({ group, turn: whose });

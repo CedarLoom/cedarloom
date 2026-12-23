@@ -76,6 +76,8 @@ const TriggerRow = z.object({
   count: z.int().nullable(),
   filter: TriggerFilter.nullable(),
   activeHours: z.string().nullable(),
+  // Of the trigger alerts, null for the others: the hours Dependabot has to open its own fix first.
+  waitHours: z.int().nullable(),
   timezone: z.string().nullable(),
   maxRunsPerWindow: RunWindow.nullable(),
   // The candidates its runs' build steps run on, null where it names none.

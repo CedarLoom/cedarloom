@@ -39,6 +39,8 @@ writeFileSync(issuesFile, '[]');
 writeFileSync(prsFile, '[]');
 // The check contexts of RED, one JSON line each: run 12 is o/r's own, run 13 one a fork pull request started at RED.
 const contextsFile = join(root, 'contexts');
+// While it exists, gh refuses a rerun.
+const refusedFile = join(root, 'refused');
 const context = (run, conclusion, startedAt) => JSON.stringify({ name: 'unit', status: 'COMPLETED', conclusion, startedAt, completedAt: startedAt, detailsUrl: `https://github.com/o/r/actions/runs/${run}/job/${run}0`, checkSuite: { workflowRun: { databaseId: run, workflow: { name: 'ci' } } } });
 const ownRed = `${context(12, 'FAILURE', '2026-12-07T06:00:00Z')}\n`;
 writeFileSync(contextsFile, ownRed);
@@ -79,6 +81,7 @@ case "$*" in
   "api --paginate repos/o/r/actions/runs/"*"/jobs"*) echo '{"id":11,"name":"refresh","conclusion":"failure","startedAt":"2026-12-07T06:00:00Z","completedAt":"2026-12-07T06:00:09Z","steps":[{"name":"Fetch the directory","conclusion":"failure","startedAt":"2026-12-07T06:00:01Z","completedAt":"2026-12-07T06:00:08Z"}]}' ;;
   "api --allow-escape-sequences repos/o/r/actions/jobs/11/logs") printf '2026-12-07T06:00:00.100Z Set up job\n2026-12-07T06:00:05.000Z Error: the directory answered 503\n' ;;
   "issue view 6 -R o/r --json state,"*) echo '{"state":"OPEN","stateReason":"","title":"Workflow failed: .github/workflows/refresh.yml","body":"","labels":[],"milestone":null,"createdAt":"2026-12-07T00:00:00Z","updatedAt":"2026-12-07T00:00:00Z"}' ;;
+  "run rerun "*) if [ -e '${refusedFile}' ]; then echo 'run 12 cannot be rerun' >&2; exit 1; fi ;;
   "issue create -R o/g "*) echo 'https://gitlab.com/o/g/-/issues/9' ;;
   "pr list"*|"issue list"*) echo '[]' ;;
   *) ;;
@@ -191,13 +194,20 @@ test('watcher red default branch: a failed job whose runner log says no runner t
   }
 });
 
-test('watcher red default branch: a run rerun once is not rerun again where the host keeps it at attempt 1, by the poll after a restart or a fix run that asks, and the commit waits while it runs', () => {
+test('watcher red default branch: a run rerun once is not rerun again where the host keeps it at attempt 1, by the poll after a restart or a fix run that asks, and the commit waits while it runs; one the host refused does not count, and an unreadable record reruns nothing', () => {
   const red = (status, conclusion) => writeFileSync(redRunsFile, `${JSON.stringify({ id: 12, name: 'ci', event: 'push', conclusion, status, attempt: 1, workflowId: 3, createdAt: '2026-12-07T06:00:00Z', headRepository: 'o/r' })}\n`);
   const reruns = (gh) => gh.split('\n').filter((l) => l.startsWith('run rerun ')).length;
   try {
     forget();
     jobs([busy]);
     red('completed', 'cancelled');
+    writeFileSync(join(dir, 'reruns.json'), '{');
+    assert.equal(reruns(run(new Map()).gh), 0);
+    forget();
+    writeFileSync(refusedFile, '');
+    assert.equal(reruns(run(new Map()).gh), 1);
+    rmSync(refusedFile);
+    // Asked for again, as the host refused the first.
     assert.equal(reruns(run(new Map()).gh), 1);
     red('in_progress', null);
     const waits = run(new Map());
@@ -210,6 +220,8 @@ test('watcher red default branch: a run rerun once is not rerun again where the 
     assert.equal(reruns(readFileSync(calls, 'utf8')), 0);
   } finally {
     writeFileSync(redRunsFile, '');
+    rmSync(refusedFile, { force: true });
+    forget();
     for (const { runId } of listRuns().runs.filter((r) => r.branch?.startsWith('cedarloom/red-'))) rmSync(runDir(runId), { recursive: true, force: true });
   }
 });

@@ -36,7 +36,7 @@ test('alerts: with the trigger alerts off no worker starts: each fixable alert g
 test('alerts: an open Dependabot pull request for the package and manifest holds the fix back, and nothing else does', () => {
   const alerts = (manifest, name = 'lodash') => triage('o/r', { dependabot: [{ ...dependabot(1, '4.17.21', name), manifest }] }, githubLinks);
   const pr = (headRefName, title, login = 'app/dependabot') => ({ number: 9, headRefName, title, author: { login } });
-  const starts = (list, open) => todo(list, () => false, open, (group) => turnOf(group, open, { tool: 'off', updates: {} }, 2, () => [], 0)).fixes.length;
+  const starts = (list, open) => todo(list, () => false, open, (group) => turnOf(group, open, { tool: 'off', updates: { 1: { error: null, pr: null } } }, 2, () => [], 0)).fixes.length;
   for (const [list, open] of [
     [alerts('package.json'), [pr('dependabot/npm_and_yarn/lodash-4.17.21', 'Bump lodash from 4.17.20 to 4.17.21')]],
     [alerts('web/package.json'), [pr('dependabot/npm_and_yarn/web/lodash-4.17.21', 'x')]],
@@ -71,8 +71,10 @@ test('alerts: Dependabot goes first: a fix starts only once it is off, reports a
     ['open, a grouped update of the second alert', turn(group(9, 9), 'on', { 2: { error: null, pr: { number: 9, state: 'open', closedAt: null } } }), ['dependabot', 9]],
     ['red', turn(group(0), 'on', pr('open'), ['ci']), ['watcher', "Dependabot's pull request #9 fails ci"]],
     ['closed', turn(group(0), 'on', pr('closed', 0)), ['watcher', "Dependabot's pull request #9 closed unmerged"]],
-    ['just merged', turn(group(9), 'on', pr('merged', 1)), ['none', "Dependabot's pull request #9 merged, the alert closes once the host reads it"]],
-    ['merged long ago', turn(group(9), 'on', pr('merged', 3)), ['watcher', 'Dependabot opened no pull request within 2 h']],
+    ['just merged', turn(group(9), 'on', pr('merged', 0.5), [], 0), ['none', "Dependabot's pull request #9 merged, the alert closes once the host reads it"]],
+    ['just merged, tool off', turn(group(9), 'off', pr('merged', 0.5)), ['none', "Dependabot's pull request #9 merged, the alert closes once the host reads it"]],
+    ['merged an hour ago', turn(group(0), 'on', pr('merged', 1)), ['watcher', "Dependabot's pull request #9 merged and the alert is still open"]],
+    ['one red, one good', turn(group(9, 9), 'on', { ...pr('open'), 2: { error: null, pr: { number: 10, state: 'open', closedAt: null } } }, ['ci']), ['dependabot', 10]],
     ['off', turn(group(0), 'off', none), ['watcher', "Dependabot's security updates are off or paused"]],
     ['off, still open', turn(group(0), 'off', pr('open')), ['dependabot', 9]],
     ['no tool', turn(group(0), 'none', {}), ['watcher', 'the host has no tool that opens fix pull requests']],
@@ -81,6 +83,8 @@ test('alerts: Dependabot goes first: a fix starts only once it is off, reports a
     ['tool unread, over', turn(group(3), null, none), ['watcher', 'Dependabot opened no pull request within 2 h']],
     ['updates unread', turn(group(99), 'on', null), ['none', 'whether Dependabot brings a fix was not read']],
     ['nothing read', turn(group(99), null, null), ['none', 'whether Dependabot brings a fix was not read']],
+    ['updates unread, tool off', turn(group(0), 'off', null), ['none', 'whether Dependabot brings a fix was not read']],
+    ['age unread, no wait', turn(group(null), 'on', none, [], 0), ['watcher', 'Dependabot opened no pull request within 0 h']],
     ['age unread', turn(group(null), 'on', none), ['none', 'the time the alert opened was not read']],
   ]) assert.deepEqual(got, want, name);
 });
@@ -137,7 +141,7 @@ test('alerts: a secret scanning alert gets one owner issue with its link, no sec
   const alert = { number: 7, secret: 'ghp_LEAKEDsecret123', secret_type: 'github_personal_access_token', state: 'open' };
   const handled = new Set();
   const poll = () => {
-    const { fixes, reports } = todo(triage('Owner/Repo', { 'secret-scanning': [alert] }, githubLinks), (k) => handled.has(k), [], true);
+    const { fixes, reports } = todo(triage('Owner/Repo', { 'secret-scanning': [alert] }, githubLinks), (k) => handled.has(k), [], ours);
     for (const a of reports) handled.add(a.key);
     return { fixes: fixes.length, reports: reports.map((a) => a.key) };
   };

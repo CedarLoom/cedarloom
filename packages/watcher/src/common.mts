@@ -566,10 +566,10 @@ const rerunKey = (repo: string, n: number | null) => (n === null ? repo.toLowerC
 // start them without end.
 export const rerunsOf = (repo: string, n: number | null, head: string): Rerun[] => (readJson<Record<string, Rerun[]>>(RERUNS, {})[rerunKey(repo, n)] ?? []).filter((r) => r.head === head);
 // Marks the last of them as refused by the host for good.
-export function rerunRefused(repo: string, n: number, head: string) {
+export function rerunRefused(repo: string, n: number | null, head: string) {
   edited(RERUNS, () => {
     const all = readJson<Record<string, Rerun[]>>(RERUNS, {});
-    const last = all[key(repo, n)]?.findLast((r) => r.head === head);
+    const last = all[rerunKey(repo, n)]?.findLast((r) => r.head === head);
     if (last) last.refused = true;
     writeJson(RERUNS, all);
   });
