@@ -253,6 +253,7 @@ test('jira inventory and solved', () => withEnv(
     assert.deepEqual(solved.issues.get(123), {
       title: 'Login fails on expired session',
       body: '## Summary\n\nSee `auth.ts`',
+      labels: ['cl:ready', 'bug'],
       closedBy: [
         { title: 'PROJ-123: Fix login session', merged: false, mergedAt: null, baseRefOid: '', mergeCommit: null, baseRepository: 'acme/app', changedFiles: 0, files: [] },
         { title: 'PROJ-123 old attempt', merged: false, mergedAt: null, baseRefOid: '', mergeCommit: null, baseRepository: 'acme/app', changedFiles: 0, files: [] },
@@ -286,9 +287,9 @@ test('jira outside edit: an edited comment lists its last editor, or an unknown 
 
 test('jira origins: one search, an app account marked; a search refused for unknown keys runs again without them', () => withEnv({ JIRA_URL: 'https://your-domain.atlassian.net', JIRA_EMAIL: 'bot@example.com', JIRA_API_TOKEN: 'tok' }, () => {
   const reply = (status: number, body: object) => JSON.stringify({ status, headers: {}, body: JSON.stringify(body) });
-  const issue = (n: number, creator: object) => ({ id: String(n), key: `PROJ-${n}`, fields: { summary: 'A', description: 'B', creator, labels: ['cl:p1'] } });
+  const issue = (n: number, creator: object) => ({ id: String(n), key: `PROJ-${n}`, fields: { summary: 'A', creator, labels: ['cl:p1'] } });
   const person = issue(1, { emailAddress: 'ada@example.com', accountType: 'atlassian' });
-  const shown = { title: 'A', author: 'ada@example.com', association: 'NONE', bot: false, labels: ['cl:p1'], body: 'B' };
+  const shown = { title: 'A', author: 'ada@example.com', association: 'NONE', bot: false, labels: ['cl:p1'] };
   const found = [...jiraIssues(replay([reply(200, { issues: [person, issue(2, { displayName: 'Automation', accountType: 'app' }), { ...person, key: 'OPS-1', fields: { ...person.fields, summary: 'Moved' } }], isLast: true })]).run).origins('proj', [1, 2])];
   assert.deepEqual([found[0], found[1]![1].bot], [[1, shown], true]);
   const refused = replay([reply(400, { errorMessages: ["An issue with key 'PROJ-9' does not exist for field 'key'."] }), reply(200, { issues: [person], isLast: true })]);

@@ -1,15 +1,14 @@
 // Who created each task and what its tracker says of it (docs/monitor.md#task-origins): origins.json beside tasks.jsonl, by issue or pull request
 // (tasks.mts originKey). A poll reads those its tasks lack, the newest first, so a new task gets its own at once and old records fill up.
 import { statSync } from 'node:fs';
-import { issueRisk } from '@cedarloom/config/flow';
+import { labelRisk } from '@cedarloom/config/flow';
 import { ISSUE_PROVIDERS, type Origin } from '@cedarloom/contracts/tracker';
 import { budget } from '@cedarloom/providers/registry';
 import { authorLogin, trusts, writers } from '@cedarloom/shared/precheck';
-import { rankOf, RISKS } from '@cedarloom/shared/ranks';
 import { sameRepo } from '@cedarloom/shared/repository';
 import type { AuthorGroup, Task, TaskOrigin } from '@cedarloom/shared/task-record';
 import { committedConfig, HOUR, labelsOf, message, namesOf, note, type Poll, repositoryOf, TASKS, trackerOf, writeJson } from '../common.mts';
-import { labelRisk, priority } from '../ready.mts';
+import { priority } from '../ready.mts';
 import { fold, originKey, originsFile, read, readOrigins } from '../tasks.mts';
 
 // The most tracker reads of one poll, the issues of one read, and the most logins whose access one poll asks for: 1,000 old records of a
@@ -17,7 +16,6 @@ import { fold, originKey, originsFile, read, readOrigins } from '../tasks.mts';
 const READS = 5;
 const BATCH = 50;
 const LOOKUPS = 20;
-const NAMED_RISK = /\bRisk\W{0,6}(?:routine|elevated|critical)\b/i;
 
 // This poll asked for the access of LOOKUPS logins: the record waits for the next one.
 class Enough extends Error {}
@@ -52,10 +50,6 @@ function groupOf(poll: Poll, { repo, home, issue }: Missing, o: Origin): AuthorG
 }
 
 function originOf(poll: Poll, m: Missing, o: Origin): TaskOrigin {
-  // A pull request's body is no spec: its Risk section rates the merge.
-  const named = m.issue && NAMED_RISK.test(o.body) ? issueRisk(o.body) : null;
-  const prefix = `${labelsOf(m.home).risk}:`.toLowerCase();
-  const labelled = o.labels.some((l) => l.toLowerCase().startsWith(prefix) && rankOf(l.toLowerCase().slice(prefix.length), RISKS) >= 0);
   const authorGroup = groupOf(poll, m, o);
   // Text anyone can write, which the terminal prints.
   const plain = (text: string) => text.replace(/\p{C}/gu, ' ').slice(0, 300);
@@ -63,7 +57,7 @@ function originOf(poll: Poll, m: Missing, o: Origin): TaskOrigin {
     title: plain(o.title),
     author: plain((authorGroup === 'bot' ? authorLogin(o.author) : o.author) ?? '') || null,
     authorGroup,
-    risk: named === null && !labelled ? null : labelRisk(named ?? 'routine', o.labels, labelsOf(m.home).risk, () => false),
+    risk: labelRisk(o.labels, [labelsOf(m.home).risk]),
     priority: priority(o.labels.map((name) => ({ name })))?.slice('cl:'.length) ?? null,
   };
 }
@@ -83,7 +77,7 @@ function readsOf(missing: Missing[]): { of: Missing[]; read: () => Map<number, O
       read: () => {
         if (batch) return trackerOf(home).origins(home, [...new Set(of.map((m) => m.number))]);
         const pr = repositoryOf(repo).pullRequest(repo, of[0]!.number);
-        return new Map([[pr.number, { title: pr.title, author: pr.author?.login || null, association: null, bot: botLogin(repo, pr.author?.login), labels: pr.labels.map((l) => l.name), body: pr.body }]]);
+        return new Map([[pr.number, { title: pr.title, author: pr.author?.login || null, association: null, bot: botLogin(repo, pr.author?.login), labels: pr.labels.map((l) => l.name) }]]);
       },
     }));
   });
@@ -116,7 +110,7 @@ export function fillOrigins(repos: string[], poll: Poll, now = Date.now()) {
     // A repository whose config cannot be read names no provider.
     try { namesOf(m.repo); namesOf(m.home); } catch (e) { unread([m], e); return false; }
     const pr = m.issue ? undefined : poll.pulls.get(m.repo.toLowerCase())?.prs.find((p) => p.number === m.number);
-    if (pr) keep(m, { title: pr.title, author: pr.author?.login || null, association: null, bot: botLogin(m.repo, pr.author?.login), labels: pr.labels.map((l) => l.name), body: '' });
+    if (pr) keep(m, { title: pr.title, author: pr.author?.login || null, association: null, bot: botLogin(m.repo, pr.author?.login), labels: pr.labels.map((l) => l.name) });
     return !pr;
   });
   for (const r of readsOf(unlisted).slice(0, READS)) {

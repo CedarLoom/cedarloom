@@ -12,6 +12,7 @@ export {
   type StepPlace,
   atPlace,
   type VerdictState,
+  type QuestionState,
   type GateState,
   type WorkerFailure,
   type RunState,

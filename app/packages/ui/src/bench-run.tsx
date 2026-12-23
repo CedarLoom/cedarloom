@@ -32,7 +32,7 @@ type Suites = components['schemas']['BenchSuites']['suites'];
 const SOURCES = ['suite', 'grade', 'pick'] as const;
 // How each configuration runs: as the suite sets it, as one session, or as a flow run of a flow.
 const MODES = ['suite', 'replay', 'flow'] as const;
-const FLOWS = ['builtin/build'] as const;
+const FLOWS = ['builtin/implement-review'] as const;
 // A configuration as bench run --config takes it.
 // oxlint-disable-next-line no-control-regex -- the range refuses those characters on purpose
 const CONFIG = /^[a-z]+:[^:\s\u0000-\u001f\u007f-\u009f]+(:[\w.-]+)?$/;
@@ -263,7 +263,7 @@ const firstForm = (suites: Suites): Form => ({
   efforts: [],
   k: null,
   mode: 'suite',
-  flow: 'builtin/build',
+  flow: 'builtin/implement-review',
 });
 
 const useStart = (client: Api) =>

@@ -1,12 +1,14 @@
 // Usage, as a hook command: node working-rules.mts
 // SessionStart hook: adds the working rules (instructions/global.md) to the context of a session, then the organization's rules file
 // (rules.extra of the user config) and the repository's local rules file (rules.extra of its repos section), unless the feature rules is off.
+// After a compaction it first sends a watcher's worker back to its brief, whose text the summary drops.
 // At SubagentStart (Claude Code, Codex and Copilot CLI, whose built-in general-purpose agent sends none) it adds the heading and
 // the SUBAGENT_RULES to each subagent; its brief carries the rest.
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { text as read } from 'node:stream/consumers';
 
-const { hook_event_name: event, cwd } = JSON.parse(await read(process.stdin));
+const { hook_event_name: event, cwd, source } = JSON.parse(await read(process.stdin));
 const subagent = event === 'SubagentStart';
 await import('@cedarloom/shared/compile-cache').catch(() => {});
 // The rules a subagent gets, by number: checks, risky steps and whose instructions count.
@@ -14,13 +16,22 @@ const SUBAGENT_RULES = /^(?:# .*|[456]\. .*)$/gm;
 
 const { hookConfig, RULES } = await import('@cedarloom/config/hook-config');
 const loaded = await hookConfig('working rules');
+const brief: string[] = [];
+if (source === 'compact' && process.env['CEDARLOOM_WORKER']) {
+  const { BRIEF } = await import('@cedarloom/providers/session/worker-files');
+  if (existsSync(join(process.env['CLAUDE_PROJECT_DIR'] || cwd || '.', BRIEF))) brief.push(`Your context was compacted. Before anything else, read \`${BRIEF}\` in your worktree again: it holds your whole task and the text of the skill to follow. Then go on where you were.`);
+}
+const say = (context: string[], warnings: string[]) => process.stdout.write(JSON.stringify({ ...(warnings.length ? { systemMessage: warnings.join('\n') } : {}), ...(context.length ? { hookSpecificOutput: { hookEventName: event, additionalContext: context.join('\n') } } : {}) }));
 // A config that cannot load leaves the rules on, their default, so an unattended worker keeps them.
-if (!('warning' in loaded) && !loaded.settings.features.rules) process.exit(0);
+if (!('warning' in loaded) && !loaded.settings.features.rules) {
+  if (brief.length) say(brief, []);
+  process.exit(0);
+}
 
 // The rules as context, and a warning shown to the user when the config or the rules file cannot be read, so the session still starts.
 // The session start already showed a config warning, so a subagent start does not repeat it.
 const warnings = 'warning' in loaded && !subagent ? [loaded.warning] : [];
-const context: string[] = [];
+const context: string[] = [...brief];
 try {
   const rules = readFileSync(RULES, 'utf8');
   context.push(subagent ? (rules.match(SUBAGENT_RULES) ?? []).join('\n') : rules);
@@ -52,4 +63,4 @@ if (config && !subagent) {
   }
 }
 
-process.stdout.write(JSON.stringify({ ...(warnings.length ? { systemMessage: warnings.join('\n') } : {}), ...(context.length ? { hookSpecificOutput: { hookEventName: event, additionalContext: context.join('\n') } } : {}) }));
+say(context, warnings);

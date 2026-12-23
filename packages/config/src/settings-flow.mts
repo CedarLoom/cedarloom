@@ -6,7 +6,7 @@ import { type LayeredRule, mergeSelectRules, SELECT_SCHEMA, type SelectLayer } f
 import type { Labels } from './settings-guard.mts';
 import { candidateErrors, HOLDS } from './settings-roles.mts';
 import { served } from './skipped-candidates.mts';
-import { DEFAULT_TRIGGERS, defaultTriggerErrors, defaultTriggers, mergeTriggers, type TriggerLayer, TRIGGERS_SCHEMA, triggerShapeErrors, type TriggerSpec } from './triggers.mts';
+import { DEFAULT_TRIGGERS, defaultTriggerErrors, defaultTriggers, mergeTriggers, ON_TRIGGERS, type TriggerLayer, TRIGGERS_SCHEMA, triggerShapeErrors, type TriggerSpec } from './triggers.mts';
 import { bool, COMMAND, type Effect, entries, fields, inCode, isObject, isStrings, isWhole, lastOf, type Layer, type Layers, ownerOnly, pattern, Refused, ruled, type Schema, type Sources, strings, unknownKeys, valueAt, valuesIn, whole } from './values.mts';
 
 // The minutes one gate command of the workflow may run (skills/workflow/scripts/gate.mts).
@@ -49,8 +49,8 @@ function batchErrors(batch: unknown, path: string): string[] {
   const id = (v: unknown) => typeof v === 'string' && TEMPLATE_ID.test(v);
   if (isObject(flow)) {
     found.push(...unknownKeys(flow, `${path}.flow`, [...BATCH_RISKS]));
-    for (const r of BATCH_RISKS) if (flow[r] !== undefined && !id(flow[r])) found.push(`${path}.flow.${r}: must be a flow id, as builtin/build`);
-  } else if (flow !== undefined && !id(flow)) found.push(`${path}.flow: must be a flow id, as builtin/build, or an object with one for routine and elevated`);
+    for (const r of BATCH_RISKS) if (flow[r] !== undefined && !id(flow[r])) found.push(`${path}.flow.${r}: must be a flow id, as builtin/implement-review`);
+  } else if (flow !== undefined && !id(flow)) found.push(`${path}.flow: must be a flow id, as builtin/implement-review, or an object with one for routine and elevated`);
   return found;
 }
 
@@ -185,8 +185,7 @@ export function resolveFlow({ found, owners, repoFile }: Layers, labels: Labels,
     }
   }
   if (refusedTriggers.length) throw new Refused(refusedTriggers.join('\n'), 'user');
-  // Every default trigger but build, which ships on, is off until a layer switches it.
-  for (const name of DEFAULT_TRIGGERS) if (name !== 'build' && !defaultsSwitched.has(name)) mergedTriggers[name]!.enabled = false;
+  for (const name of DEFAULT_TRIGGERS) if (!ON_TRIGGERS.includes(name) && !defaultsSwitched.has(name)) mergedTriggers[name]!.enabled = false;
   const emptied: string[] = [];
   for (const [name, spec] of Object.entries(mergedTriggers)) {
     const errs = triggerShapeErrors(spec, `flow.triggers.${name}`);
@@ -244,7 +243,7 @@ export const flowForms = (d: FlowSettings): Record<string, Schema> => ({
     triggers: inCode('mergeTriggers checks each trigger, by the form flow.triggers', TRIGGERS_SCHEMA),
     batch: fields({
       enabled: bool('true: the watcher builds related ready issues as one flow run and one pull request that closes each; a critical issue keeps its own run. Issues group by a cl:batch:<name> label or milestone first, else by the area their text names.', d.flow.batch.enabled),
-      flow: inCode('its text tells one id from one per class', { oneOf: [pattern(TEMPLATE_ID, 'The flow template or chain id every batch follows, as builtin/build.'), fields(Object.fromEntries(BATCH_RISKS.map((r) => [r, pattern(TEMPLATE_ID, `The flow template or chain id a batch of ${r} issues follows.`)])), 'A flow id per class of the batch, its highest; a critical issue never batches.')], default: d.flow.batch.flow, description: 'The flow template or chain id a batch follows, one for every class or one per class (routine, elevated); a class that names none follows flow.default.' }),
+      flow: inCode('its text tells one id from one per class', { oneOf: [pattern(TEMPLATE_ID, 'The flow template or chain id every batch follows, as builtin/implement-review.'), fields(Object.fromEntries(BATCH_RISKS.map((r) => [r, pattern(TEMPLATE_ID, `The flow template or chain id a batch of ${r} issues follows.`)])), 'A flow id per class of the batch, its highest; a critical issue never batches.')], default: d.flow.batch.flow, description: 'The flow template or chain id a batch follows, one for every class or one per class (routine, elevated); a class that names none follows flow.default.' }),
       issues: whole(RANGE.batchIssues, 'The most issues in one batch.', d.flow.batch.issues),
       softFiles: whole(RANGE.batchFiles, 'The files the issues of a batch name together before it takes no more issues.', d.flow.batch.softFiles),
       hardFiles: whole(RANGE.batchFiles, 'The most files a batch may change: a run past it opens no pull request and gives its issues back.', d.flow.batch.hardFiles),

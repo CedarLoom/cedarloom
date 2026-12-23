@@ -6968,10 +6968,11 @@ export interface components {
         flow:
           | (
               | 'builtin/backlog'
-              | 'builtin/build'
               | 'builtin/full'
+              | 'builtin/implement'
+              | 'builtin/implement-review'
               | 'builtin/maintain'
-              | 'builtin/plain'
+              | 'builtin/refine'
               | 'builtin/shape'
               | 'custom'
             )
@@ -6981,7 +6982,14 @@ export interface components {
           | 'groom'
           | 'done'
           | 'failed'
+          | 'plan'
+          | 'refine'
+          | 'split'
           | 'ready'
+          | 'approve'
+          | 'file'
+          | 'stopped'
+          | 'unready'
           | 'classify'
           | 'spec'
           | 'build'
@@ -6996,19 +7004,15 @@ export interface components {
           | 'gate'
           | 'merge'
           | 'merged'
-          | 'stopped'
           | 'escalated'
           | 'not-ready'
           | 'already-done'
-          | 'plan'
-          | 'refine'
-          | 'split'
-          | 'approve'
-          | 'file'
-          | 'unready'
-          | 'audit'
+          | 'triage'
+          | 'write'
           | 'rebuild'
           | 'checks'
+          | 'waits'
+          | 'audit'
           | 'follow-up'
           | 'conflict'
           | 'schedule'
@@ -7665,6 +7669,7 @@ export interface components {
           agent?: string;
           model?: string;
           effort?: string;
+          reason?: string;
         }[];
         gates: {
           [key: string]: {
@@ -7856,6 +7861,7 @@ export interface components {
           agent?: string;
           model?: string;
           effort?: string;
+          reason?: string;
         }[];
         verdicts: {
           step: string;
@@ -8187,7 +8193,7 @@ export interface components {
       efforts: ('low' | 'medium' | 'high' | 'xhigh' | 'max')[];
       k: number | null;
       mode: ('replay' | 'flow') | null;
-      flow: 'builtin/build' | null;
+      flow: 'builtin/implement-review' | null;
     };
     BenchPlanInput: {
       suite: string;
@@ -10896,10 +10902,11 @@ export interface components {
         flow:
           | (
               | 'builtin/backlog'
-              | 'builtin/build'
               | 'builtin/full'
+              | 'builtin/implement'
+              | 'builtin/implement-review'
               | 'builtin/maintain'
-              | 'builtin/plain'
+              | 'builtin/refine'
               | 'builtin/shape'
               | 'custom'
             )
@@ -10909,7 +10916,14 @@ export interface components {
           | 'groom'
           | 'done'
           | 'failed'
+          | 'plan'
+          | 'refine'
+          | 'split'
           | 'ready'
+          | 'approve'
+          | 'file'
+          | 'stopped'
+          | 'unready'
           | 'classify'
           | 'spec'
           | 'build'
@@ -10924,19 +10938,15 @@ export interface components {
           | 'gate'
           | 'merge'
           | 'merged'
-          | 'stopped'
           | 'escalated'
           | 'not-ready'
           | 'already-done'
-          | 'plan'
-          | 'refine'
-          | 'split'
-          | 'approve'
-          | 'file'
-          | 'unready'
-          | 'audit'
+          | 'triage'
+          | 'write'
           | 'rebuild'
           | 'checks'
+          | 'waits'
+          | 'audit'
           | 'follow-up'
           | 'conflict'
           | 'schedule'
@@ -11593,6 +11603,7 @@ export interface components {
           agent?: string;
           model?: string;
           effort?: string;
+          reason?: string;
         }[];
         gates: {
           [key: string]: {
@@ -11784,6 +11795,7 @@ export interface components {
           agent?: string;
           model?: string;
           effort?: string;
+          reason?: string;
         }[];
         verdicts: {
           step: string;
@@ -12115,7 +12127,7 @@ export interface components {
       efforts: ('low' | 'medium' | 'high' | 'xhigh' | 'max')[];
       k: number | null;
       mode: ('replay' | 'flow') | null;
-      flow: 'builtin/build' | null;
+      flow: 'builtin/implement-review' | null;
     };
     BenchPlan: {
       suite: string;

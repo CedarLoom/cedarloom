@@ -31,6 +31,7 @@ const KINDS = {
   'dependency merge': ['critical', 'critical', 'merge'],
   'release merge': ['critical', 'critical', 'merge'],
   close: ['critical', 'critical', 'close the issue as completed'],
+  'thin ticket': ['critical', 'elevated', 'refine the ticket before its build'],
   'plan accepted': ['elevated', 'elevated', 'file each item of the plan as its own issue and close the plan'],
 } as const satisfies Record<string, readonly [Level, Risk, string]>;
 // A worker's default counts by the most its level lets it decide: at elevated a reading of the issue's text, at critical a product
@@ -56,6 +57,7 @@ const ROWS: Record<keyof typeof KINDS, readonly [Action, Risk]> = {
   'dependency merge': ['dependencies', 'critical'],
   'release merge': ['release', 'critical'],
   close: ['closes', 'critical'],
+  'thin ticket': ['questions', 'routine'],
   'plan accepted': ['plans', 'elevated'],
 };
 // The row, read at the higher of the kind's class and its task's (risk), where the task's is known.

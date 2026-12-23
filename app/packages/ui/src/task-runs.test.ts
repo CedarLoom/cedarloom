@@ -64,6 +64,11 @@ it('task run steps: lists the steps of the task runs in order', async () => {
   expect(html.indexOf('>build<')).toBeLessThan(html.indexOf('>follow-up<'));
 });
 
+it('task run steps: a skipped step says why', async () => {
+  const refine = { ...build, step: 'refine', status: 'skipped', reason: 'the ticket lacks the label cl:refine' };
+  expect(await shown([run([refine, build])])).toContain('the ticket lacks the label cl:refine');
+});
+
 it('verdict freshness: a current verdict shows the tree it holds at, a stale one says so', async () => {
   const html = await shown([
     run(

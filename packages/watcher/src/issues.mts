@@ -1,5 +1,5 @@
 // The ready issues of a repository (pollIssues): the flow runs it queues for them, and the comments on ready issues whose body
-// fails the ready spec (readyComments); and its shape issues (pollShape), each started as a flow run.
+// fails the ready spec (readyComments); and its refine and shape issues (pollLabelRuns), each started as a flow run.
 import { listRuns, readJournal, reduceRun } from '@cedarloom/flow/journal';
 import { claimOf, staleClaim, staleComment } from '@cedarloom/shared/claim';
 import { authorLogin, trusts } from '@cedarloom/shared/precheck';
@@ -10,14 +10,15 @@ import type { Pr } from './records/pull-request.mts';
 import { flowHooks } from './runs/ended.mts';
 import { isFlowRun, issueHome, openFlowRuns, runFilesOf } from './runs/facts.mts';
 import { startFlowRun } from './runs/start.mts';
+import { TRIAGE_QUESTION } from './runs/triage.mts';
 import { chainHeld } from './select/chains.mts';
-import { bodyToOwner, createLabels, labelerOf, shapeBranch, takenIn, taskRisk } from './select/issue-reads.mts';
+import { bodyToOwner, createLabels, labelerOf, type LabelRun, labelRunBranch, labelRunOf, takenIn, taskRisk } from './select/issue-reads.mts';
 import { pollTracker } from './select/ready-issues.mts';
 
 export { flowEnded, flowHooks, settleFlowRuns } from './runs/ended.mts';
 export { readPrFiles } from './select/ready-issues.mts';
 
-// Where the default trigger build is on (flow.triggers.build): one flow run per open issue with its label that a person with write access marked ready, no open
+// Where the default trigger implement is on (flow.triggers.implement): one flow run per open issue with its label that a person with write access marked ready, no open
 // issue blocks and no item of its Starts after line holds (ready.mts pick), as many as the cap and the scopes' limits allow. Each picked issue is queued in the start order (startAll), which starts its run or holds it. The run's thread holds only the
 // issue text whose author trusted (ready.mts workerBrief), and an issue whose body's author is not trusted starts nothing. An issue is
 // claimed once its run starts: the label off, cl:session on, and the run holds it. A read held for room makes the next poll read
@@ -33,54 +34,55 @@ export function pollIssues(repo: string, clone: () => string, base: string, head
   pollTracker({ repo, home: repo, clone, base, head, prs, cfg, writes, poll, queued: queued.filter((q) => q.tracker === undefined), labelled });
   for (const group of trackers.values()) pollTracker({ repo, home: group[0]?.tracker ?? repo, clone, base, head, prs, cfg, writes: () => false, poll, queued: group, labelled: false });
 }
-// Where the default trigger shape is on (flow.triggers.shape): one flow run of its template (builtin/shape) per open issue with its label
-// that a person with write access labelled, claimed as a ready issue's flow run is. No ready check applies, since the run makes the
-// issue ready, and the start takes no room: each agent step of the run waits for room as its turn comes (queueFlowSteps).
-export function pollShape(repo: string, clone: () => string, base: string, cfg: Config, writes: (login: string | undefined) => boolean, poll: Poll) {
+// Where the default trigger refine or shape (role) is on: one flow run of its template (builtin/refine, builtin/shape) per open issue with
+// its label that a person with write access labelled, claimed as a ready issue's flow run is. No ready check applies, since the run
+// writes the issue's text, and the start takes no room: each agent step of the run waits for room as its turn comes (queueFlowSteps).
+// An issue with the refine and the ready label is a ready one, whose own run refines it first; a refine run's step takes its label off.
+export function pollLabelRuns(role: LabelRun, repo: string, clone: () => string, base: string, cfg: Config, writes: (login: string | undefined) => boolean, poll: Poll) {
   const names = labelsOf(repo);
-  const label = names.shape;
-  createLabels(repo, [[label, 'Shaped by a CedarLoom flow run']], poll);
+  const label = names[role], held = [names.session, names.needsHuman, ...(role === 'refine' ? [names.ready] : [])];
+  createLabels(repo, [[label, role === 'refine' ? 'A CedarLoom run refines its text, then takes this label off' : 'Shaped by a CedarLoom flow run']], poll);
   const taken = takenIn(repo);
-  // shortcut: the newest 100 shape issues only; page through gh api once a repository keeps more.
+  // shortcut: the newest 100 such issues only; page through gh api once a repository keeps more.
   const issues = trackerOf(repo).list(repo, { state: 'open', label, limit: 100 })
-    .filter((i) => !taken.has(i.number) && !i.labels.some((l) => [names.session, names.needsHuman].some((name) => sameLabel(l.name, name))));
-  if (!issues.length) return note(poll, `${repo} shape issues`, 'none');
+    .filter((i) => !taken.has(i.number) && !i.labels.some((l) => held.some((name) => sameLabel(l.name, name))));
+  if (!issues.length) return note(poll, `${repo} ${role} issues`, 'none');
   const labeler = labelerOf(repo, label, poll);
   const trusted = trusts({ trustedAuthors: withBot(cfg.trustedAuthors, cfg.providers.issues === 'github' ? poll.appBot : null) }, writes);
-  const { flow: template } = cfg.flow.triggers['shape']!;
+  const { flow: template } = cfg.flow.triggers[role]!;
   for (const i of issues) {
     const n = i.number, at = `${repo}#${n}`;
     const by = labeler(n, i.updatedAt);
-    if (!writes(by ?? undefined)) { note(poll, at, `no shape run: ${by ?? 'an unknown account'} added ${label} without write access`); continue; }
+    if (!writes(by ?? undefined)) { note(poll, at, `no ${role} run: ${by ?? 'an unknown account'} added ${label} without write access`); continue; }
     // Read again as it starts: its text, author, state and labels now, not those of the listing.
     const item = trackerOf(repo).read(repo, n);
     if (item.pullRequest || item.number !== n || item.state !== 'OPEN' || !sameRepo(item.repo, repo)) continue;
     const has = item.labels.map((l) => l.name);
-    if (!has.some((l) => sameLabel(l, label)) || has.some((l) => [names.session, names.needsHuman].some((name) => sameLabel(l, name)))) continue;
+    if (!has.some((l) => sameLabel(l, label)) || has.some((l) => held.some((name) => sameLabel(l, name)))) continue;
     if (!trusted(item)) {
       // A bot's body while the App bot login is unread may be the App's: it waits for the next poll, its labels kept.
-      if (!(cfg.providers.issues === 'github' && poll.appBot === undefined && authorLogin(item.author).endsWith('[bot]'))) note(poll, at, `no shape run: ${bodyToOwner(repo, n, item, label, false)}`);
+      if (!(cfg.providers.issues === 'github' && poll.appBot === undefined && authorLogin(item.author).endsWith('[bot]'))) note(poll, at, `no ${role} run: ${bodyToOwner(repo, n, item, label, false)}`);
       continue;
     }
-    const branch = shapeBranch(n);
-    const runId = startFlowRun({ repo, clone: clone(), base, branch, issue: n, body: item.body, risk: taskRisk(repo, true, n, item.body, has, poll), labels: has, taskKeys: [key(repo, n)], template, sandbox: poll.cfg.sandbox, files: [], config: cfg }, flowHooks);
+    const branch = labelRunBranch(role, n);
+    const runId = startFlowRun({ repo, clone: clone(), base, branch, issue: n, body: item.body, risk: taskRisk(repo, has), labels: has, taskKeys: [key(repo, n)], template, sandbox: poll.cfg.sandbox, files: [], config: cfg }, flowHooks);
     const run = reduceRun(runId, readJournal(runId).events);
-    if (run.status === 'ended') { note(poll, at, `no shape run: flow run ${runId} ended ${run.outcome ?? ''} at its start: ${run.reason ?? ''}`); continue; }
+    if (run.status === 'ended') { note(poll, at, `no ${role} run: flow run ${runId} ended ${run.outcome ?? ''} at its start: ${run.reason ?? ''}`); continue; }
     record({ event: 'claimed', at: new Date().toISOString(), repo, issue: n, pr: null }, at);
     let claim = '';
-    try { addLabel(repo, n, 'issue', names.session); dropLabel(repo, n, 'issue', label); } catch (e) { claim = `; claim not labelled, the run holds it: ${message(e)}`; }
+    try { addLabel(repo, n, 'issue', names.session); if (role !== 'refine') dropLabel(repo, n, 'issue', label); } catch (e) { claim = `; claim not labelled, the run holds it: ${message(e)}`; }
     note(poll, at, `flow run ${runId} of ${template} started on ${branch}${claim}`);
   }
 }
 // Each open flow run of a ready issue without a pull request holds a slot for its whole build, as a build worker holds one until its pull
 // request opens: under its branch's key (live), which its step jobs run under, so it counts as a worker and toward maxOpenPullRequests
 // (starts.mts usage) between its steps too, with the files its issue names for area limits (runFiles). A step's start takes the slot
-// (flow-runner.mts queueFlowSteps). A shape run opens no pull request: each of its steps waits for room alone. A
-// run of a repository no longer in repos, the watched ones, starts no step, so it holds none.
+// (flow-runner.mts queueFlowSteps). A refine or shape run opens no pull request: each of its steps waits for
+// room alone. A run whose triage asked its owner holds none until the answer, and a run of a repository no longer in repos, the watched ones, starts no step, so it holds none.
 export function holdRunSlots(poll: Pick<Poll, 'running' | 'runFiles'>, repos: [string, string | undefined][]) {
   const watched = new Set(repos.map(([r]) => r.toLowerCase()));
   for (const r of openFlowRuns()) {
-    if (r.repo === null || !watched.has(r.repo.toLowerCase()) || r.branch === null || r.pr !== null || (r.issue !== null && r.branch === shapeBranch(r.issue))) continue;
+    if (r.repo === null || !watched.has(r.repo.toLowerCase()) || r.branch === null || r.pr !== null || (r.issue !== null && labelRunOf(r.branch, r.issue) !== null) || r.questions[TRIAGE_QUESTION]?.status === 'open') continue;
     const slot = branchKey(r.repo, r.branch);
     poll.running.add(slot);
     poll.runFiles.set(slot, runFilesOf(r));

@@ -5,7 +5,7 @@
     "lastSeq": 8,
     "startedAt": "2026-12-11T09:02:00.000Z",
     "endedAt": null,
-    "trigger": "build",
+    "trigger": "implement",
     "headSha": "7a3c1d9e5b2f48061c7d0e9a3b5f2c4d6e8a1b0c",
     "models": {
       "build": {
@@ -19,7 +19,7 @@
     "issue": null,
     "pr": 71,
     "branch": "fix/71-sync",
-    "template": "builtin/build",
+    "template": "builtin/implement-review",
     "risk": "elevated",
     "taskKeys": ["acme/site#71"],
     "jobId": "follow-up-acme-site-71",

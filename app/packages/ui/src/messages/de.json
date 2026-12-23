@@ -1635,6 +1635,11 @@
     "ui.flows.edit.template-id": ["Vorlagen-ID"],
     "ui.flows.edit.text": ["Text"],
     "ui.flows.edit.unchanged": ["Keine Änderungen gegenüber der gespeicherten Vorlage."],
+    "ui.flows.edit.when-has": ["Läuft nur mit allen diesen Labels"],
+    "ui.flows.edit.when-hint": [
+      "Die Labels des Tickets, eines pro Zeile; @risk steht für ein Risiko-Label jeder Klasse, @refine für das Refine-Label. Ein ausgelassener Schritt geht über seinen ok-Übergang weiter."
+    ],
+    "ui.flows.edit.when-lacks": ["Läuft nur ohne jedes dieser Labels"],
     "ui.flows.edit.write-access": ["Schreibzugriff"],
     "ui.flows.empty": ["Keine Flow-Vorlagen gefunden."],
     "ui.flows.invalid": ["Ungültig"],

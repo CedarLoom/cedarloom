@@ -3,7 +3,6 @@ import { chmodSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { gradeModels, storedSources } from '@cedarloom/config/model-override';
-import { sameRepo } from '@cedarloom/shared/repository';
 import { cloneOf, DIR, edited, mappedOf, message, repoConfig, trackerOf, writeJson } from '../common.mts';
 import { expired, OVERRIDES, readOverrides, type Stored, storedOf } from '../overrides.mts';
 import { entryOf } from '../queue.mts';
@@ -13,7 +12,7 @@ import { MODEL_USAGE } from './usage.mts';
 
 // The texts a choice list offers: each grade, effort and vendor (an agent of agents), for the whole task and for each of steps.
 const choicesOf = (steps: readonly string[], agents: readonly string[]) => ['', ...steps.map((s) => `${s}:`)].flatMap((scope) => [...['fast', 'standard', 'frontier'].map((g) => `model:${scope}${g}`), ...['medium', 'high', 'xhigh', 'max'].map((e) => `effort:${scope}${e}`), ...agents.map((a) => `vendor:${scope}${a}`)]);
-// A task's risk class, from its issue's Risk line and risk labels (taskRisk), and its repository's config on its default branch.
+// A task's risk class, from its issue's risk labels (taskRisk), and its repository's config on its default branch.
 function classOf(task: string, entry: NonNullable<ReturnType<typeof entryOf>>) {
   const mapped = mappedOf(entry.tracker);
   if (entry.key && !mapped) throw new Error(`${entry.tracker} is not in providers.issueMap: map it to a watched repository first`);
@@ -23,14 +22,14 @@ function classOf(task: string, entry: NonNullable<ReturnType<typeof entryOf>>) {
   const read = repoConfig(repo);
   if (!read) throw new Error(`${repo}: its default branch was not read`);
   const { cfg } = read;
-  const risk = taskRisk(entry.tracker, sameRepo(entry.tracker, repo), entry.n, issue.body, issue.labels, {});
+  const risk = taskRisk(entry.tracker, issue.labels);
   // The step roles its flow takes an override on: the plan of the template its labels and risk pick.
   try { return { cfg, risk, steps: flowOverrideSteps(cfg.flow, { risk, repo, paths: [], labels: issue.labels }, pickAt(cloneOf(repo, undefined), read.base, repo)) }; } catch (e) { throw new Error(`${task}: its flow was not read: ${message(e)}`); }
 }
 // `model list | choices <task> | set <task> <cli|app> <text>... | clear <task>`: the cedarloom command's read or edit of overrides.json
 // (overrides.mts), an edit under its lock. set replaces the task's override with texts (model:<value>, effort:<value>, as a label's
 // value after its prefix), by the CLI or the app, refused where one does not parse, names a step its flow lacks, or the issue's class
-// refuses it now (its Risk line, under its repository's config on its default branch): a floor, a vendor not among the agents, or a
+// refuses it now (by its risk labels, under its repository's config on its default branch): a floor, a vendor not among the agents, or a
 // model that vendor does not serve. choices returns the class, the steps of its flow and each of choicesOf the class allows alone.
 // With --expect <time|none> an edit is refused where the task's override is not the one set at that time (none: no override): the
 // caller built it from an override another session has changed since. Returns the overrides after it, and the grades of each

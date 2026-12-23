@@ -126,9 +126,10 @@ export function runDrafts(state: RunState): unknown[] {
   const drafts: unknown = JSON.parse(readArtifact(state.runId, art.id).toString('utf8'));
   return Array.isArray(drafts) ? drafts : [];
 }
-// The run's issue body, or an alert fix's task (alertTask), as its start recorded it; empty where it recorded none.
+// The run's issue body as the run last recorded it, at its start or as its build began (class.mts), or an alert fix's task (alertTask);
+// empty where it recorded none.
 export const bodyOf = (state: RunState) => {
-  const art = state.artifacts.find((a) => a.kind === ISSUE_BODY);
+  const art = state.artifacts.findLast((a) => a.kind === ISSUE_BODY);
   return art ? readArtifact(state.runId, art.id).toString('utf8') : '';
 };
 // The size the run's issue body names (issue-text.mts size), for a batch the largest of its issues' (batch.mts sizeOfAll), null where it names none.

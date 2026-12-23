@@ -84,6 +84,7 @@ test('orca provider: start worktree: the first start on a fresh state folder run
   const calls = (JSON.parse(readFileSync(stateFile, 'utf8')) as FakeState).log.map((a) => a.slice(0, 2).join(' '));
   assert.deepEqual([calls.includes('worktree show'), calls.includes('worktree create')], [true, false]);
   assert.equal(existsSync(join(given, '.claude', 'settings.local.json')), true);
+  assert.equal(readFileSync(join(given, '.cedarloom', 'brief.md'), 'utf8'), 'do it\n');
 });
 
 // Orca's kind of a session that runs in one of its terminals.
@@ -124,7 +125,6 @@ test('orca provider: status maps Orca agent states and the result file', () => {
   assert.deepEqual(provider('stop', job).out, { job, stopped: false, reason: 'the worker is not running' });
 
   orca({ agents: [agent('done')], terminals });
-  mkdirSync(join(worktree, '.cedarloom'));
   writeFileSync(join(worktree, '.cedarloom/result.json'), '{"summary":"did it"}');
   assert.deepEqual(status(), { job, worktree, branch: 'feat/12-x', status: 'done', result: { pr: null, summary: 'did it', followUps: [], question: null, default: null, done: null, reason: null, rerun: null }, session: { id: '14020311-c287-4b56-80af-df2ee0ad0a24', open: 'orca terminal switch --terminal term_bb156068' } });
   writeFileSync(join(worktree, '.cedarloom/result.json'), '{"reason":"no access"}');
@@ -165,7 +165,6 @@ test('orca provider: cleanup refuses a live worker, unpushed work and command-ru
 
   // The worker ended; its result file is excluded, so it does not count as untracked.
   orca({ agents: [], terminals: [] });
-  mkdirSync(join(worktree, '.cedarloom'));
   writeFileSync(join(worktree, '.cedarloom/result.json'), '{}');
   writeFileSync(join(worktree, 'x.txt'), 'x\n');
   assert.deepEqual(provider('cleanup', job), { code: 1, out: { job, removed: false, reason: 'uncommitted changes in 1 paths' } });
@@ -234,6 +233,16 @@ test('step output paths: orca start takes --read, as its worker reads each folde
     assert.equal(refused.status, 2, folder);
     assert.match(refused.stderr, /--read .*: must be the absolute path of a folder, no link/);
   }
+});
+
+test('orca provider: a brief past the longest argument a program takes starts no agent and names its size', () => {
+  const { provider, orca, repo, root } = setup();
+  const launched = orca().agents.length;
+  writeFileSync(join(root, 'long.md'), 'x'.repeat(131_063));
+  const r = spawnSync(process.execPath, [SCRIPT, 'start', '--agent', 'claude', '--repo', repo, '--base', 'main', '--branch', 'feat/long', '--brief-file', join(root, 'long.md')], { env: provider.env, encoding: 'utf8' });
+  assert.equal(r.status, 2);
+  assert.match(r.stderr, /brief-too-long: Orca takes a brief as one argument of at most 131071 bytes, and this one has 131072/);
+  assert.equal(orca().agents.length, launched);
 });
 
 test('orca provider: a start is refused, and its worktree removed, where Claude Code would run the worker without CedarLoom', () => {
@@ -313,7 +322,6 @@ test('orca provider: continue refuses a live worker, then starts a new agent in 
   provider('stop', job);
   writeFileSync(join(worktree, 'wip.txt'), 'uncommitted\n');
   // A result the capped run wrote is not the new run's.
-  mkdirSync(join(worktree, '.cedarloom'));
   writeFileSync(join(worktree, '.cedarloom/result.json'), '{"summary":"old"}');
   const next = provider('continue', job, '--agent', 'claude');
   assert.equal(next.code, 0);

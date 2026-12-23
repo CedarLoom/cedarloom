@@ -137,7 +137,7 @@ export function configFacts(result: Facts, agent: Agent, usage: Usage): string {
     ? `${r.grade ? `${r.grade}: ` : ''}${r.candidates.map((c) => `${described(c)} ${c.run && c.agent !== agent ? `by run line \`${c.run.join(' ')}\`` : 'as review agent'}`).join(' or ')}`
     : `${commandLabel(r)} by run line \`${r.run}\``);
   return [
-    'Config facts, from the user config and the default branch\'s `cedarloom.json`; `node <workflow skill folder>/../../hooks/config.mts . --get <key>` prints any other value:',
+    'Config facts, from the user config and the default branch\'s `cedarloom.json`; `node "' + join(PLUGIN, 'hooks', 'config.mts') + '" . --get <key>` prints any other value:',
     `- ${modelLine(result, agent, read)}`,
     `- ${gatesLine(result.flow)}`,
     ...result.models.review.map((r) => `- Reviewer ${reviewer(r)}`),

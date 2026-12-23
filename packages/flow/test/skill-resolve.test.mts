@@ -5,7 +5,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test, { type TestContext } from 'node:test';
 import {
-  formatStepSkillBrief,
   resolveStepSkill,
   SkillNotFoundError,
   SkillResolutionError,
@@ -34,12 +33,6 @@ test('skill-resolve: defaults omitted step.skill to workflow and resolves exact 
   assert.equal(def.layer, 'core');
   assert.match(def.sha256, /^[0-9a-f]{64}$/);
   assert.ok(def.content.length > 0);
-
-  const brief = formatStepSkillBrief(def);
-  assert.ok(brief.includes(`Step skill: ${def.skill}`));
-  assert.ok(brief.includes('layer: core'));
-  assert.ok(brief.includes(def.path));
-  assert.ok(brief.includes(def.sha256.slice(0, 12)));
 
   // 2. Set up all four layers with a shared skill name "audit-flow" and prove strict precedence.
   const coreSkills = join(root, 'core-skills');

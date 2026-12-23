@@ -511,7 +511,7 @@ export const azureIssues = (run: Run = httpRunner()): IssueProvider => {
             })),
           });
         }
-        issues.set(n, { title: wi.fields['System.Title'] ?? '', body: wi.fields['System.Description'] ?? '', closedBy });
+        issues.set(n, { title: wi.fields['System.Title'] ?? '', body: wi.fields['System.Description'] ?? '', labels: parseTags(wi.fields['System.Tags']), closedBy });
       }
       return { repo, issues };
     },
@@ -618,9 +618,9 @@ export const azureIssues = (run: Run = httpRunner()): IssueProvider => {
 
     origins: (repo, numbers) => {
       const { base, project } = targetOf(repo);
-      return new Map(batchRead(base, project, numbers, ['System.Title', 'System.Description', 'System.CreatedBy', 'System.Tags'], 'Omit').map((wi) => {
+      return new Map(batchRead(base, project, numbers, ['System.Title', 'System.CreatedBy', 'System.Tags'], 'Omit').map((wi) => {
         const author = identityLogin(wi.fields['System.CreatedBy']);
-        return [wi.id, { title: wi.fields['System.Title'] ?? '', author, association: null, bot: /\[bot\]$/i.test(author ?? ''), labels: parseTags(wi.fields['System.Tags']), body: wi.fields['System.Description'] ?? '' }];
+        return [wi.id, { title: wi.fields['System.Title'] ?? '', author, association: null, bot: /\[bot\]$/i.test(author ?? ''), labels: parseTags(wi.fields['System.Tags']) }];
       }));
     },
 

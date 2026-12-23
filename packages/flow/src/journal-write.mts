@@ -200,7 +200,7 @@ export function acquireClaim(
         {
           event: 'run.started',
           repo: derivedRepo,
-          template: input.template ?? 'builtin/build',
+          template: input.template ?? 'builtin/implement-review',
           risk: input.risk ?? 'routine',
           ...(input.issue !== undefined ? { issue: input.issue } : {}),
           ...(input.pr !== undefined ? { pr: input.pr } : {}),

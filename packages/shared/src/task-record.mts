@@ -60,7 +60,7 @@ export type Job = { job: string; kind: Kind; start: string; end: string; outcome
 // app or bot account, trusted or not; outside, anyone else, a deleted account too.
 export type AuthorGroup = 'team' | 'outside' | 'bot';
 // What the tracker says of a task's issue or pull request (packages/watcher/src/records/origin.mts): author null for a deleted account; risk:
-// the class its text or labels name; priority: its cl:p label without the cl:, as p1; each null without one.
+// the class its risk label names; priority: its cl:p label without the cl:, as p1; each null without one.
 export type TaskOrigin = { title: string; author: string | null; authorGroup: AuthorGroup; risk: Risk | null; priority: string | null };
 // reverted: when a commit reverted the merge, within REVERT_DAYS of it; fixedAfter: when a later commit changed one of its files, within
 // FIX_DAYS of it; null for none. flow: the last flow its jobs ran in; risk: the highest class they ran at, else its origin's. title, author, authorGroup and priority: its origin's (TaskOrigin), null until the

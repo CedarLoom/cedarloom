@@ -269,7 +269,7 @@ export const gitlabIssues = (run: Run = httpRunner()): IssueProvider => {
             files: diffs.slice(0, 100).map((d) => ({ path: d.deleted_file ? (d.old_path || d.new_path) : d.new_path, deleted: Boolean(d.deleted_file) })),
           };
         });
-        issues.set(n, { title: i.title, body: i.description ?? '', closedBy });
+        issues.set(n, { title: i.title, body: i.description ?? '', labels: i.labels ?? [], closedBy });
       }
       return { repo, issues };
     },
@@ -379,7 +379,7 @@ export const gitlabIssues = (run: Run = httpRunner()): IssueProvider => {
 
     origins: (repo, numbers) =>
       new Map(getPages<GitLabIssue>(`${project(repo)}/issues?scope=all&per_page=100&${numbers.map((n) => `iids[]=${n}`).join('&')}`, numbers.length)
-        .map((i) => [i.iid, { title: i.title, author: i.author?.username ?? null, association: null, bot: isBot(i.author ?? null), labels: i.labels ?? [], body: i.description ?? '' }])),
+        .map((i) => [i.iid, { title: i.title, author: i.author?.username ?? null, association: null, bot: isBot(i.author ?? null), labels: i.labels ?? [] }])),
 
     id: (repo, n) => {
       const i = getJson<GitLabIssue>(`${project(repo)}/issues/${n}`);

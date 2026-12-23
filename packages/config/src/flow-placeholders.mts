@@ -1,6 +1,6 @@
 // The {{name}} placeholders of a template's texts and arguments: the variables, where each may stand, and how a run fills them.
 import { canReachInclusive } from './flow-graph.mts';
-import { type FlowStep, FlowValidationError, isAgentStep } from './flow-steps.mts';
+import { type FlowStep, FlowValidationError, isAgentStep, whenOf } from './flow-steps.mts';
 
 // The variables a step takes as {{name}} (docs/workflow.md, Variables): the run's own, each checked against its pattern when filled,
 // and those of an earlier step: its outcome, the file of its output, and its summary, the one-line text its worker wrote, untrusted.
@@ -58,14 +58,14 @@ function placeholderTexts(step: FlowStep): [where: 'text' | 'run' | 'args', text
 }
 
 // Checks the placeholders of steps, a template's or a parallel branch's from entry: each names a variable; a registered script's args take
-// none; an untrusted one sits in a worker step's text alone; and a step variable names a step that always runs before, in its own graph or, under a parallel step,
+// none; an untrusted one sits in a worker step's text alone; and a step variable names a step that always runs before (none with a when, which a label may skip), in its own graph or, under a parallel step,
 // one that always runs before that step (outer). files: an instruction file's text by its step's place, checked as its step's text.
 // place: the steps' place as instructionFilesOf names it, <parallel>/<branch>/ under a parallel step. outer: the kind of each step that
 // always runs before, by id. A run checks its compiled plan from its own entry again (packages/watcher/src/runs/plan.mts planOf), as risk drops steps.
 export function verifyPlaceholders(steps: readonly FlowStep[], entry: string, prefix: string, outer: ReadonlyMap<string, string>, files: ReadonlyMap<string, string> = new Map(), place = ''): void {
   const byId = new Map(steps.map((s) => [s.id, s]));
   for (const step of steps) {
-    const earlier = new Map([...outer, ...steps.filter((x) => alwaysBefore(byId, entry, x.id, step.id)).map((x): [string, string] => [x.id, x.kind])]);
+    const earlier = new Map([...outer, ...steps.filter((x) => whenOf(x) === undefined && alwaysBefore(byId, entry, x.id, step.id)).map((x): [string, string] => [x.id, x.kind])]);
     const file = step.kind === 'instruction' && step.file !== undefined ? files.get(`${place}${step.id}`) : undefined;
     const texts: [string, string][] = [...placeholderTexts(step), ...(file === undefined ? [] : [['text', file] as [string, string]])];
     for (const [where, text] of texts) {

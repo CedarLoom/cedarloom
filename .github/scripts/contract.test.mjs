@@ -29,7 +29,7 @@ const { home, cli: inHome } = setup(JSON.stringify({
   features: { bench: true, judge: true, kaizen: true },
   accounts: { claude: 'pool/acc' },
   watch: { repos: { [REPO]: {} } },
-  flow: { triggers: { nightly: { enabled: true, trigger: 'schedule', at: 'Mon 04:00', flow: 'builtin/build' } } },
+  flow: { triggers: { nightly: { enabled: true, trigger: 'schedule', at: 'Mon 04:00', flow: 'builtin/implement-review' } } },
 }));
 const clone = join(home, 'widget');
 execFileSync('git', ['init', '-q', clone]);
@@ -46,7 +46,7 @@ execFileSync('git', ['-C', watched, 'update-ref', 'refs/remotes/origin/main', 'H
 // as issue 90 and names main as acme/widget's default branch.
 const bin = join(home, 'bin');
 mkdirSync(bin);
-const issue = { title: 'feat: a widget', body: '**Done when:**\n- It works. Check: `test -f done`\n\n**Size:** S\n\n**Risk:** routine (local)', closedByPullRequestsReferences: { nodes: [{ title: 'feat: a widget', merged: true, mergedAt: ago(18), baseRefOid: 'a'.repeat(40), mergeCommit: { oid: 'b'.repeat(40) }, baseRepository: { nameWithOwner: REPO }, changedFiles: 1, files: { nodes: [{ path: 'src/widget.mjs', changeType: 'ADDED' }] } }] } };
+const issue = { title: 'feat: a widget', body: '**Done when:**\n- It works. Check: `test -f done`\n\n**Size:** S\n\n**Risk:** routine (local)', labels: { nodes: [{ name: 'cl:risk:routine' }] }, closedByPullRequestsReferences: { nodes: [{ title: 'feat: a widget', merged: true, mergedAt: ago(18), baseRefOid: 'a'.repeat(40), mergeCommit: { oid: 'b'.repeat(40) }, baseRepository: { nameWithOwner: REPO }, changedFiles: 1, files: { nodes: [{ path: 'src/widget.mjs', changeType: 'ADDED' }] } }] } };
 writeFileSync(join(bin, 'gh'), `#!${process.execPath}
 if (process.argv[2] === 'issue' && process.argv[3] === 'create') { console.log('https://github.com/${REPO}/issues/90'); process.exit(0); }
 if (process.argv[2] === 'api' && process.argv[3] === 'repos/${REPO}') { console.log('{"admin":false,"defaultBranch":"main"}'); process.exit(0); }
@@ -73,7 +73,7 @@ const watcher = join(home, 'state', 'cedarloom', 'watcher');
 mkdirSync(watcher, { recursive: true });
 const jsonl = (rows) => rows.map((r) => JSON.stringify(r)).join('\n') + '\n';
 writeFileSync(join(watcher, 'tasks.jsonl'), jsonl([
-  claimed(1, ago(20)), { ...ended(1, 'b1', ago(20), ago(19), null), inventory: 'a'.repeat(12), flow: 'builtin/build', step: 'build', risk: 'routine', causes: [{ kind: 'checks', names: ['test'] }], reviews: [{ reviewer: 'codex', raised: 2, taken: 1 }] }, merged(1, 10, ago(19), ago(18)),
+  claimed(1, ago(20)), { ...ended(1, 'b1', ago(20), ago(19), null), inventory: 'a'.repeat(12), flow: 'builtin/implement-review', step: 'build', risk: 'routine', causes: [{ kind: 'checks', names: ['test'] }], reviews: [{ reviewer: 'codex', raised: 2, taken: 1 }] }, merged(1, 10, ago(19), ago(18)),
   claimed(2, ago(12)), ended(2, 'b2', ago(12), ago(11), 'failed'),
   claimed(3, ago(2)),
   // An ended event of the first task records, without the fields added since.
@@ -97,7 +97,7 @@ writeFileSync(join(watcher, 'choices.jsonl'), jsonl([{ at: ago(5), task: `${REPO
 // Run b3's journal, as the watcher writes it (packages/flow/src/journal.mts): started, with its build step running, a review verdict and the build's recorded result.
 mkdirSync(join(watcher, 'runs', 'b3'), { recursive: true, mode: 0o700 });
 writeFileSync(join(watcher, 'runs', 'b3', 'journal.jsonl'), jsonl([
-  { seq: 1, at: ago(2), event: 'run.started', repo: REPO, template: 'builtin/build', risk: 'routine', issue: 3, pr: null, branch: 'feat/3-widget', taskKeys: [`${REPO}#3`], jobId: 'b3', sessionProvider: 'plain' },
+  { seq: 1, at: ago(2), event: 'run.started', repo: REPO, template: 'builtin/implement-review', risk: 'routine', issue: 3, pr: null, branch: 'feat/3-widget', taskKeys: [`${REPO}#3`], jobId: 'b3', sessionProvider: 'plain' },
   { seq: 2, at: ago(2), event: 'step.started', step: 'build', kind: 'skill' },
   { seq: 3, at: ago(1), event: 'verdict.recorded', step: 'review', reviewer: 'claude', verdict: 'pass', treeSha: 'c'.repeat(40), baseSha: 'a'.repeat(40), ruleHash: 'r1' },
   { seq: 4, at: ago(1), event: 'artifact.recorded', id: 'art-b3-result', name: 'result.json', kind: 'result', sha256: 'e'.repeat(64), bytes: 18, path: `artifacts/${'e'.repeat(64)}-result.json`, step: 'build' },
@@ -106,7 +106,7 @@ writeFileSync(join(watcher, 'runs', 'b3', 'journal.jsonl'), jsonl([
 const head = 'd'.repeat(40);
 mkdirSync(join(watcher, 'runs', 'flow-30'), { recursive: true, mode: 0o700 });
 writeFileSync(join(watcher, 'runs', 'flow-30', 'journal.jsonl'), jsonl([
-  { seq: 1, at: ago(1), event: 'run.started', repo: REPO, template: 'builtin/build', risk: 'routine', issue: 3, pr: 30, branch: 'feat/3-widget', taskKeys: [`${REPO}#3`] },
+  { seq: 1, at: ago(1), event: 'run.started', repo: REPO, template: 'builtin/implement-review', risk: 'routine', issue: 3, pr: 30, branch: 'feat/3-widget', taskKeys: [`${REPO}#3`] },
   { seq: 2, at: ago(1), event: 'gate.opened', gateId: `owner-${head}`, kind: 'owner', headSha: head, summary: 'Waits for the owner.' },
 ]), { mode: 0o600 });
 writeFileSync(join(watcher, 'watcher.log'), [`${ago(3)} info ${REPO}#3: claimed`, `${ago(1)} warn ${REPO}#2: checks red`].join('\n') + '\n');
@@ -132,7 +132,7 @@ writeFileSync(join(flows, 'triage.flow.json'), triage('triage'));
 const flowFile = join(home, 'fresh.flow.json');
 writeFileSync(flowFile, triage('fresh'));
 const triggerFile = join(home, 'draft.trigger.json');
-writeFileSync(triggerFile, JSON.stringify({ enabled: true, trigger: 'schedule', at: 'daily 04:00', flow: 'builtin/build' }));
+writeFileSync(triggerFile, JSON.stringify({ enabled: true, trigger: 'schedule', at: 'daily 04:00', flow: 'builtin/implement-review' }));
 
 // GitHub through the provider: a default branch without cedarloom.json; any other call fails, as offline.
 fakeHost(home, (capability, operation, repo, args) => (operation === 'defaultBranch' ? { name: 'main', head: null, files: args[1].map(() => null) } : undefined));
@@ -193,7 +193,7 @@ const DOCUMENTS = [
   ['run-log', () => ['run', 'log', 'b3', '--from', '26', '--json']],
   ['flow-list', () => ['flow', 'list', '--json'], 1],
   ['flow-catalog', () => ['flow', 'catalog', '--json']],
-  ['flow-show', () => ['flow', 'show', 'builtin/build', '--json']],
+  ['flow-show', () => ['flow', 'show', 'builtin/implement-review', '--json']],
   ['flow-validate', () => ['flow', 'validate', flowFile, '--scope', 'user', '--json']],
   ['flow-preview', () => ['flow', 'preview', flowFile, '--scope', 'user', '--json']],
   ['flow-save', () => ['flow', 'save', flowFile, '--scope', 'user', '--expect', 'none', '--json']],

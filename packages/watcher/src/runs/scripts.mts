@@ -11,6 +11,7 @@ import { GROUP_RUN, groupEnd, groupNonce, MAX_OUTPUT, stepEnv } from '@cedarloom
 import { srt, srtStep } from '@cedarloom/providers/sandbox/registry';
 import { escaped } from '@cedarloom/shared/child';
 import { hookFreeGit, program } from '@cedarloom/shared/git';
+import { ready } from '@cedarloom/shared/issue-text';
 import { log, message } from '../common.mts';
 import { refOf } from '../queue.mts';
 import { gitFolderState, snapshotWorktree, verifyWriteAccess, type WorktreeSnapshot } from '../write-access.mts';
@@ -32,6 +33,14 @@ function issueTexts(state: RunState, draft: ReturnType<typeof runDraft>): { name
   if (!state.artifacts.some((a) => a.kind === ISSUE_BODY)) throw new Error('the run recorded no issue body');
   if (state.batch === null) return [{ name: null, body: bodyOf(state) }];
   return [{ number: state.issue ?? 0, body: bodyOf(state) }, ...batchIssuesOf(state)].map((i) => ({ name: refOf(issueHome(state), i.number, state.key), body: i.body }));
+}
+
+// The issues of a batch run whose texts its ready check refused, each with what the check found; null for any other run, and where the check read
+// a draft's texts or refused none of the issues'.
+export function unreadyOf(state: RunState): Map<number, string[]> | null {
+  if (state.outcome !== 'not-ready' || state.batch === null || runDraft(state) !== null) return null;
+  const found = new Map([{ number: state.issue ?? 0, body: bodyOf(state) }, ...batchIssuesOf(state)].map((i) => [i.number, ready(i.body)] as const).filter(([, problems]) => problems.length > 0));
+  return found.size ? found : null;
 }
 
 // The args a script's context takes from the run.
@@ -59,6 +68,7 @@ async function execStaticScript(
   tree: string,
   own: boolean,
 ): Promise<{ status: number | null; said: string; printed: string | null }> {
+  if (desc.scriptPath === null) throw new Error(`script ${step.script} is the flow runner's own`);
   try {
     const child = run(process.execPath, [desc.scriptPath, ...desc.fixedArgs, ...(step.args ?? []), ...scriptArgs], { cwd: tree, env: { ...gitEnv(), ...(own ? { GIT_ALLOW_PROTOCOL: 'https' } : {}) }, encoding: 'utf8', timeout: SCRIPT_MS, killSignal: 'SIGKILL', maxBuffer: 1 << 20, windowsHide: true });
     child.child.stdin?.end();
