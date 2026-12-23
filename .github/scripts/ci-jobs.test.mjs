@@ -37,7 +37,7 @@ function run({ event = 'pull_request', draft = false, branch = 'topic', reached 
     results[id] = !open || !value(cond, s) ? 'skipped' : failed.includes(id) ? 'failure' : cancelled.includes(id) ? 'cancelled' : 'success';
   };
   Object.keys(jobs).forEach(finish);
-  const { name, steps } = jobs.check, s = scope('check');
+  const { name, steps } = jobs.required, s = scope('required');
   const runs = steps.filter((step) => step.if === undefined || value(step.if, s));
   const skips = runs.find((step) => step.id === 'skips');
   let passes = true;
@@ -52,8 +52,10 @@ function run({ event = 'pull_request', draft = false, branch = 'topic', reached 
       passes = Object.entries(s.needs).every(([n, { result }]) => result === 'success' || (result === 'skipped' && allowed.includes(n)));
     } finally { rmSync(dir, { recursive: true, force: true }); }
   }
-  const ran = Object.keys(jobs).filter((id) => results[id] !== 'skipped' && id !== 'check');
-  return { ran, check: results.check === 'skipped' ? 'skipped' : (name === undefined ? 'check' : value(name, s)) === 'check' ? passes : 'not reported' };
+  const ran = Object.keys(jobs).filter((id) => results[id] !== 'skipped' && id !== 'required');
+  // A skipped job may show under its name or its key: either being `check` would report a skipped `check`, which counts as passed.
+  const shown = value(name, s), skipped = results.required === 'skipped';
+  return { ran, check: skipped ? (shown === 'check' ? 'skipped check' : 'not reported') : shown === 'check' ? passes : 'not reported' };
 }
 const ALWAYS = ['gates', 'codeql', 'static', 'changes', 'release-pr'];
 const jobsOf = (r) => r.ran.filter((id) => !ALWAYS.includes(id)).sort();
@@ -93,11 +95,13 @@ test('ci.yml: on a ready pull request `check` passes only with every job its cha
 });
 
 test('ci.yml: `check` judges every job but CodeQL, which has its own rule, and no job hides its failure', () => {
-  assert.deepEqual(new Set(jobs.check.needs), new Set(Object.keys(jobs).filter((id) => !['check', 'codeql', 'failure-issue'].includes(id))));
-  assert.deepEqual(jobs.check.steps.find((step) => step.uses?.startsWith('re-actors/alls-green@')).with, { jobs: '${{ toJSON(needs) }}', 'allowed-skips': '${{ steps.skips.outputs.list }}' });
+  assert.deepEqual(new Set(jobs.required.needs), new Set(Object.keys(jobs).filter((id) => !['required', 'codeql', 'failure-issue'].includes(id))));
+  assert.deepEqual(jobs.required.steps.find((step) => step.uses?.startsWith('re-actors/alls-green@')).with, { jobs: '${{ toJSON(needs) }}', 'allowed-skips': '${{ steps.skips.outputs.list }}' });
   for (const [id, job] of Object.entries(jobs)) assert.equal(job['continue-on-error'], undefined, id);
-  for (const step of jobs.check.steps) assert.equal(step['continue-on-error'], undefined);
+  for (const step of jobs.required.steps) assert.equal(step['continue-on-error'], undefined);
 });
+
+test('ci.yml: no job has the key `check`, which a skipped job may show under', () => assert.equal(jobs.check, undefined));
 
 test('ci.yml: a changed base starts the full run of a ready pull request and the draft run of a draft, a changed title or text nothing', () => {
   const base = { action: 'edited', changes: { base: { ref: { from: 'topic-below' } } }, reached: everything };
@@ -105,7 +109,7 @@ test('ci.yml: a changed base starts the full run of a ready pull request and the
   assert.deepEqual([jobsOf(ready), ready.check], [[...linux, 'plugin-tests-macos'].sort(), true]);
   assert.deepEqual([jobsOf(draft), draft.check], [linux, 'not reported']);
   for (const isDraft of [false, true]) for (const branch of ['topic', 'release-please--main'])
-    assert.deepEqual(run({ action: 'edited', changes: { body: { from: '' } }, reached: everything, draft: isDraft, branch }), { ran: [], check: 'skipped' });
+    assert.deepEqual(run({ action: 'edited', changes: { body: { from: '' } }, reached: everything, draft: isDraft, branch }), { ran: [], check: 'not reported' });
 });
 
 test('ci.yml: a red `static` keeps a pull request off the Macs, never the release pull request', () => {

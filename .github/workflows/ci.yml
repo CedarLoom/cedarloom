@@ -563,8 +563,9 @@ jobs:
   # A draft's run skips jobs a merge needs, so it reports this job under another name and never `check`: the ruleset then waits for the
   # full run. The job runs on a draft all the same, as GitHub counts a skipped required check as passed; and it passes there, whatever
   # the other jobs did, since the full run on the same commit does not report that name again and a red one would stay.
-  # A change of title or text skips it, and never under the name `check`: a skipped `check` would replace a failed one as passed.
-  check:
+  # A change of title or text skips it, and never as `check`: a skipped `check` would replace a failed one as passed. Its key is not
+  # `check` for that: GitHub may show a skipped job under its key.
+  required:
     name: ${{ github.event.action == 'edited' && !github.event.changes.base && 'title or text edit (runs nothing)' || github.event.pull_request.draft && 'draft (mark ready to start the full run)' || 'check' }}
     if: ${{ always() && github.event_name != 'push' && (github.event.action != 'edited' || github.event.changes.base) }}
     needs: [release-pr, gates, static, plugin-tests, plugin-tests-macos, cli, cli-windows, srt-linux, changes, devcontainer, site, app, app-e2e, app-e2e-firefox, app-e2e-report, app-platforms]
@@ -610,7 +611,7 @@ jobs:
           allowed-skips: ${{ steps.skips.outputs.list }}
   # A failed weekly run keeps one open issue (LandinHaus/workflows docs/ci-conventions.md, Scheduled run failures).
   failure-issue:
-    needs: [check, codeql]
+    needs: [required, codeql]
     if: ${{ !cancelled() && github.event_name == 'schedule' }}
     permissions: { issues: write }
     uses: LandinHaus/workflows/.github/workflows/failure-issue.yml@5451cd779cb51580a4562ffdd9d8843a836294cf # v0.18.0
