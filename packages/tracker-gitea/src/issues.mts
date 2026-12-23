@@ -6,7 +6,7 @@ import { issueMatch, trackerEvents } from '@cedarloom/providers/tracker/issue-ev
 import { questionReadOf } from '@cedarloom/providers/tracker/question-read';
 import { UNKNOWN_EDITOR } from '@cedarloom/contracts/tracker';
 import { type EtagCache, firstErrorLine, httpClient, httpError, httpRunner, isNotFound, nextLink, parseSearch } from '@cedarloom/providers/tracker/http';
-import { giteaAccess, permOf } from './api.mts';
+import { giteaAccess, isBotLogin, permOf } from './api.mts';
 
 type GiteaUser = { login?: string; is_admin?: boolean } | null;
 type GiteaLabel = { id: number; name: string; color?: string; description?: string };
@@ -314,7 +314,7 @@ export const giteaIssues = (run: Run = httpRunner(), flavor: 'gitea' | 'forgejo'
             files: files.slice(0, 100).map((f) => ({ path: f.filename, deleted: f.status === 'deleted' })),
           };
         });
-        issues.set(n, { title: i.title, body: i.body ?? '', closedBy });
+        issues.set(n, { title: i.title, body: i.body ?? '', labels: (i.labels ?? []).map((l) => l.name), closedBy });
       }
       return { repo: canonical, issues };
     },
@@ -412,6 +412,18 @@ export const giteaIssues = (run: Run = httpRunner(), flavor: 'gitea' | 'forgejo'
           .map((e) => ({ label: e.label!, labelUpdatedAt: '9999-12-31T23:59:59.000Z', at: e.at, actor: e.actor }));
         return { labels: (i.labels ?? []).map((l) => l.name), added };
       }),
+
+    origins: (repo, numbers) =>
+      new Map(numbers.flatMap((n) => {
+        try {
+          const i = getJson<GiteaIssue>(`/repos/${repoPath(repo)}/issues/${n}`);
+          const author = i.user?.login ?? null;
+          return [[n, { title: i.title, author, association: null, bot: isBotLogin(author), labels: (i.labels ?? []).map((l) => l.name) }] as const];
+        } catch (e) {
+          if (isNotFound(e)) return [];
+          throw e;
+        }
+      })),
 
     id: (repo, n) => {
       const i = getJson<GiteaIssue>(`/repos/${repoPath(repo)}/issues/${n}`);

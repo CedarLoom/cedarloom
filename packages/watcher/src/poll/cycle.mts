@@ -6,6 +6,7 @@ import { calls } from '@cedarloom/providers/registry';
 import { onOf } from '@cedarloom/shared/metrics';
 import { type Caps, keysOf, parse as parseCaps } from '../caps.mts';
 import { CAPS, configFileOf, edited, HOUR, type Job, live, loader, log, type Memory, message, note, notes, ownRepository, type Poll, readJobs, repositoryOf, setUserConfig, watched, writeJobs, writeJson } from '../common.mts';
+import { endUnpolled } from '../dequeue.mts';
 import { continueLimited, uncapped } from '../ends.mts';
 import { queueFlowSteps } from '../flow-runner.mts';
 import { holdRunSlots } from '../issues.mts';
@@ -13,10 +14,12 @@ import { noPools, reapIdle, serverIdOf, type ServerPools, serversUp, stopServer,
 import { noteOwnerSettings } from '../owner-settings.mts';
 import { pollRepo } from '../poll.mts';
 import { retireClosed } from '../records/closed.mts';
+import { fillOrigins } from '../records/origin.mts';
 import { writePulls } from '../records/pulls.mts';
 import { finishTake, markTaken, readActiveTakes, releaseOf, takenOf, takenStopped } from '../records/takes.mts';
 import { isTakeRun } from '../run-journal.mts';
 import { pollLeftover } from '../runs.mts';
+import { clearEndedRuns } from '../runs/end.mts';
 import { flowHooks, settleFlowRuns } from '../runs/ended.mts';
 import { ALERT_POLL } from '../select/alert-runs.mts';
 import { expireRefusals, NO_RESULT_ENDS, QUEUE_READ, readCaps, scopesNow, startAll } from '../starts.mts';
@@ -206,7 +209,10 @@ export function cycle(memory: Memory) {
   const appBot = resolveAppBot(memory);
   const unhandled = jobs.filter((j) => !j.handled);
   const p: JobsPoll = { cfg, on, memory, jobs, caps, takes, appBot, wall, before, dropped, ends, running, waiting, aside, merging };
+  endUnlisted(jobs, (j) => j.unlisted === true);
   pollJobs(p);
+  // After the jobs, whose poll ends a worker that a run's end could not stop.
+  clearEndedRuns(memory);
   const host = restContainers(p, unhandled);
   noResultEnds(p);
   dropGone(p);
@@ -232,8 +238,10 @@ export function cycle(memory: Memory) {
   // The repositories whose poll failed, which the change probe keeps reading, and those of them the last poll logged no such error for.
   const { unread, newlyFailed } = pollRepositories(poll, memory, listedRepos);
   const repos = dropUnlisted(cfg, memory, listedFrom, listedRepos, newlyFailed);
-  endUnlisted(jobs, new Set(listedRepos.filter(([repo]) => !repos.some(([kept]) => kept === repo)).map(([repo]) => repo.toLowerCase())));
+  const unlisted = new Set(listedRepos.filter(([repo]) => !repos.some(([kept]) => kept === repo)).map(([repo]) => repo.toLowerCase()));
+  endUnlisted(jobs, (j) => unlisted.has(j.repo.toLowerCase()));
   retireUnpolled(poll, repos);
+  if (queueDue) try { endUnpolled(repos.map(([repo]) => repo), unread, poll); } catch (e) { note(poll, 'queued tasks', message(e), 'warn'); }
   try { queueFlowSteps(poll, repos, flowHooks); } catch (e) { note(poll, 'flow runs', `steps not started, tried again next poll: ${message(e)}`, 'error'); }
   continueLimited(poll);
   startAll(poll);
@@ -242,6 +250,7 @@ export function cycle(memory: Memory) {
   reapServers(poll);
   writeJobs(jobs);
   writePulls(cfg, repos, poll.pulls, memory.discovered);
+  try { fillOrigins(repos.map(([repo]) => repo), poll); } catch (e) { note(poll, 'task origins', `not filled, tried again next poll: ${message(e)}`, 'warn'); }
   try { pruneCaps(jobs); } catch (e) { note(poll, 'caps', `not pruned, tried again next poll: ${message(e)}`, 'warn'); }
   try { pruneClosedClaims(jobs); } catch (e) { note(poll, 'taken', `not pruned, tried again next poll: ${message(e)}`, 'warn'); }
   log(`GitHub calls this poll: ${calls.rest} REST, ${calls.unchanged} of them answered 304 (not counted by GitHub), ${calls.graphql} GraphQL`, 'debug');

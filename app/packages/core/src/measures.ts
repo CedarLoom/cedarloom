@@ -18,7 +18,7 @@ const TaskWaits = z.object(WAIT_FIELDS);
 export const FindingCounts = z.object({ blocking: z.int(), important: z.int(), minor: z.int() });
 
 /**
- * `cedarloom tasks --json`: the watcher's task records, from queue or claim to merge, each with its phases, its follow-up
+ * `cedarloom tasks --json`: the watcher's task records, from queue or claim to merge, each with its title, author and class, its phases, its follow-up
  * and conflict rounds, its workers' agents and tokens per model and hashed account, its score (null while it runs and when it ended in the queue), each phase's share of its time
  * and tokens, and its waits by cause.
  */
@@ -28,9 +28,17 @@ export const TaskRecords = z.array(
     repo: RepoName,
     issue: z.int().positive().nullable(),
     pr: z.int().positive().nullable(),
+    // What the issue tracker says of it, null while the watcher has not read it; an author of a group without a name is a deleted account.
+    title: z.string().nullable(),
+    author: z.string().nullable(),
+    authorGroup: z.enum(['team', 'outside', 'bot']).nullable(),
+    priority: z.string().nullable(),
+    flow: z.string().nullable(),
+    risk: z.string().nullable(),
     outcome: z.string().nullable(),
     start: z.iso.datetime(),
     end: z.iso.datetime().nullable(),
+    reverted: z.iso.datetime().nullable(),
     phases: z.object({
       queued: Span.nullable(),
       claimed: Span.nullable(),
@@ -70,6 +78,7 @@ export const TaskRecords = z.array(
         calls: z.object({ failed: z.int(), repeated: z.int() }).nullable(),
         // Why it ended failed, timed out, stalled, stopped or capped: its class and the text the watcher logs.
         reason: z.object({ class: z.string(), text: z.string() }).nullable(),
+        ownerWaits: z.array(z.object({ from: z.iso.datetime(), to: z.iso.datetime() })),
       }),
     ),
     score: z.number().nullable(),
@@ -419,13 +428,11 @@ export const ReportWithInventories = ReportData.extend({
 const TaskJob = TaskRecords.element.shape.jobs.element;
 
 /**
- * `cedarloom tasks --json` with each task's flow and risk class, and each job's inventory, flow, step, causes (what made it
+ * `cedarloom tasks --json` with each job's inventory, flow, step, causes (what made it
  * start), the step that caused it and its review verdicts; each token row has the step and role that spent it.
  */
 export const AttributedTasks = z.array(
   TaskRecords.element.extend({
-    flow: z.string().nullable(),
-    risk: z.string().nullable(),
     jobs: z.array(
       TaskJob.extend({
         tokens: z

@@ -317,6 +317,9 @@
               },
               "effort": {
                 "type": "string"
+              },
+              "reason": {
+                "type": "string"
               }
             },
             "required": [

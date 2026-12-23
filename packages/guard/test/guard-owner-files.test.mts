@@ -122,7 +122,7 @@ test('guard: a file tool\'s path in OpenCode\'s local environment is judged as t
 test('guard: a program and a label named with a look-alike letter are read as the disk and gh read them', async (t) => {
   const { shell } = owner(t, false);
   assert.match(await shell("ba\u017Fh -c 'gh pr merge 5'") ?? '', /refused a merge outside the merge path/);
-  assert.match(await shell('gh issue edit 5 --add-label cl:ri\u017Fk:routine') ?? '', /refused a change that sets an owner's label/);
+  assert.match(await shell('gh issue edit 5 --add-label cl:ri\u017Fk:none') ?? '', /refused a change that sets an owner's label/);
   assert.match(await shell('gh issue edit 5 --remove-label cl:ri\u017Fk:critical') ?? '', /refused a change that sets an owner's label/);
 });
 

@@ -4,6 +4,7 @@ import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'n
 import { homedir, tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { readJson as readConfig } from '@cedarloom/config/files';
 import { REPOSITORY } from '@cedarloom/hosts/host';
 import { HOSTS } from '@cedarloom/hosts/registry';
 import { writeFileAtomic } from '@cedarloom/shared/atomic-write';
@@ -229,12 +230,8 @@ export const installOf = (agent: PluginAgent) => PLUGIN_AGENTS[agent].installed(
 // without the file or the key. Any other value is refused, as the loader refuses it, so no install the owner did not name runs.
 export function pluginAgent(): PluginAgent {
   const file = userFile();
-  let doc: unknown;
-  try { doc = JSON.parse(readFileSync(file, 'utf8')); } catch (e) {
-    if ((e as NodeJS.ErrnoException).code === 'ENOENT') return 'claude';
-    throw new Error(`${file}: not read, fix it first: ${(e as Error).message}`);
-  }
-  return agentIn(doc, file);
+  const doc = readConfig(file);
+  return doc === undefined ? 'claude' : agentIn(doc, file);
 }
 // The agent a user config document names, read from file.
 export function agentIn(doc: unknown, file: string): PluginAgent {
@@ -383,7 +380,7 @@ export async function labelsFor(repo: string): Promise<Labels> {
   if (own instanceof Error) throw own;
   return own;
 }
-export type Resolved = { agents: string[]; skipped?: string[]; accounts?: Record<string, { provider: string; layer: 'user' | 'default' }>; extensions?: string[]; models?: { build?: { candidates?: { agent: string }[] } }; providers?: Record<string, string>; issueMap?: Record<string, { issues: string; repo: string }>; experimental?: string[]; merge: boolean; sensitivePaths: string[]; ownerPaths: Record<string, { allow: string[]; block: string[] }>; answers: Record<string, Record<string, string>>; flow: { triggers: { build: { enabled: boolean } } }; labels: Labels; session: string; sandbox?: string; workers?: { antigravityToken?: unknown }; maxWorkers: number | 'auto'; usage: { lines: Record<string, { fiveHour: number; weekly: number; layer: 'user' | 'default' }> }; watch: { owners: Record<string, Watch['owners'][string] & { repos: Watch['repos'] }>; repos: Watch['repos']; paused: string[] } };
+export type Resolved = { agents: string[]; skipped?: string[]; accounts?: Record<string, { provider: string; layer: 'user' | 'default' }>; extensions?: string[]; models?: { build?: { candidates?: { agent: string }[] } }; providers?: Record<string, string>; issueMap?: Record<string, { issues: string; repo: string }>; experimental?: string[]; merge: boolean; sensitivePaths: string[]; ownerPaths: Record<string, { allow: string[]; block: string[] }>; answers: Record<string, Record<string, string>>; flow: { triggers: { implement: { enabled: boolean } } }; labels: Labels; session: string; sandbox?: string; workers?: { antigravityToken?: unknown }; maxWorkers: number | 'auto'; usage: { lines: Record<string, { fiveHour: number; weekly: number; layer: 'user' | 'default' }> }; watch: { owners: Record<string, Watch['owners'][string] & { repos: Watch['repos'] }>; repos: Watch['repos']; paused: string[] } };
 // The repositories with a watch entry, under their owner or in watch.repos, that are switched on.
 export const entryNames = (cfg: Resolved) => [...Object.values(cfg.watch.owners).flatMap((o) => Object.keys(o.repos)), ...Object.keys(cfg.watch.repos)].filter((r) => enabledOf(cfg.watch, r));
 

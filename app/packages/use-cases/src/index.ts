@@ -19,6 +19,7 @@ export {
   benchSuites,
 } from './bench.ts';
 export {
+  anonymousReport,
   choicesMade,
   cliCompatibility,
   cliUpdate,

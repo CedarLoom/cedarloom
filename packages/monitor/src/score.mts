@@ -6,23 +6,19 @@
 //        node score.mts --task <owner/repo#n>... [--dry-run]   (each task's jobs, as JSON; --dry-run: what it would grade, no judge call)
 //        node score.mts --unscored [--since <n>m|h|d | <date>] [--repo <owner/repo>] [--dry-run]   (each task of the last 7 days (default) with no job scored)
 //        node score.mts report [--since <n>m|h|d | <date>] [--repo <owner/repo>]... [--owner <owner>]...   (default: the last 7 days)
-import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { appendFileSync, closeSync, constants, fstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { appendFileSync, closeSync, constants, fstatSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { gitProgram, program } from '@cedarloom/shared/git';
-import { agent } from '@cedarloom/hosts/agent/contract';
-import { type Agent } from '@cedarloom/hosts/registry';
+import { gitProgram } from '@cedarloom/shared/git';
 import type { Answer } from '@cedarloom/contracts/batch';
 import { batchOf } from '@cedarloom/providers/batch/registry';
 import { originRepo, plainFile, projectFolder, resolveConfig, runGit, userFolder } from '@cedarloom/config/config';
 import { REPO_NAME } from '@cedarloom/contracts/names';
 import { withLock } from '@cedarloom/shared/lock';
 import { claudeProjects, stateFolder } from '@cedarloom/shared/state';
-import { CHILD_ARGS, judgeOf, type Candidate } from '@cedarloom/watcher/judges';
+import { CHILD_ARGS, judgeOf, runChild, type Candidate, type Judge, type Tokens } from '@cedarloom/watcher/judges';
 import { continued, grouped, read, scope, since as sinceOf } from '@cedarloom/watcher/tasks';
 import { scorerOf, type Scorer } from './scorer-file.mts';
 import * as efficiency from './scorers/efficiency.mts';
@@ -38,10 +34,6 @@ const WORKERS = ['build', 'follow-up', 'conflict', 'fix'];
 // The most characters of the condensed transcripts of a run, and of one message, tool input or error in them.
 const MAX = 200_000;
 const PART = 2_000;
-// The tokens of one child run: input without cache reads, output, and cache writes.
-export type Tokens = { input: number; output: number; cacheWrite: number };
-// A judge answers a prompt on a candidate with its text and its call's tokens, null where they were not read.
-export type Judge = (c: Candidate, prompt: string) => { text: string; tokens: Tokens | null };
 // One graded run: a watcher job (job and repo set) or a local session (both null).
 type Run = { job: string | null; repo: string | null; issue: number | null; pr: number | null; sessions: string[]; builder: string | null; transcripts: string[] };
 type Row = { at: string; scorer: string; label: string; score: number; passed: boolean; reason: string; repo: string | null; issue: number | null; pr: number | null; job: string | null; sessions: string[]; judge: Candidate | null; tokens: Tokens | null; scoreId?: string };
@@ -168,55 +160,6 @@ function verdict(answer: string, scorer: Scorer): { label: string; score: number
   }
   throw new Error(`the judge named no label of ${scorer.name}`);
 }
-
-// Claude Code's -p --output-format json answer: its result text and the call's usage.
-function claudeAnswer(out: string): { text: string; tokens: Tokens | null } {
-  const answer = JSON.parse(out) as { result?: unknown; usage?: Record<string, unknown> };
-  if (typeof answer.result !== 'string') throw new Error('the child answered no result');
-  const u = answer.usage ?? {};
-  const n = (k: string) => (typeof u[k] === 'number' ? u[k] : null);
-  const [input, output, cacheWrite] = [n('input_tokens'), n('output_tokens'), n('cache_creation_input_tokens')];
-  return { text: answer.result, tokens: input === null || output === null || cacheWrite === null ? null : { input, output, cacheWrite } };
-}
-
-// Codex's exec --json JSONL answer: its last agent_message text and the summed usage of its turn.completed events
-// (input_tokens holds cached reads and writes, as in scan.mts).
-function codexAnswer(out: string): { text: string; tokens: Tokens | null } {
-  let text: string | undefined;
-  let input = 0, output = 0, cacheWrite = 0, readAny = false;
-  for (const line of out.split('\n')) {
-    if (!line.trim()) continue;
-    let event: { type?: unknown; item?: { type?: unknown; text?: unknown }; usage?: Record<string, unknown> } | null;
-    try { event = JSON.parse(line) as typeof event; } catch { continue; }
-    if (event?.type === 'item.completed' && event.item?.type === 'agent_message' && typeof event.item.text === 'string') {
-      text = event.item.text;
-    } else if (event?.type === 'turn.completed' && event.usage && typeof event.usage['input_tokens'] === 'number' && typeof event.usage['output_tokens'] === 'number') {
-      const read = typeof event.usage['cached_input_tokens'] === 'number' ? event.usage['cached_input_tokens'] : 0;
-      const write = typeof event.usage['cache_write_input_tokens'] === 'number' ? event.usage['cache_write_input_tokens'] : 0;
-      input += Math.max(0, event.usage['input_tokens'] - read - write);
-      output += event.usage['output_tokens'];
-      cacheWrite += write;
-      readAny = true;
-    }
-  }
-  if (text === undefined) throw new Error('the child answered no message');
-  return { text, tokens: readAny ? { input, output, cacheWrite } : null };
-}
-
-// One child run on its agent's CLI, in an empty folder so no project instructions load, with the prompt on stdin.
-export const runChild: Judge = (c, text) => {
-  if (!Object.hasOwn(CHILD_ARGS, c.agent)) throw new Error(`${c.agent}: unsupported child agent; supported are ${Object.keys(CHILD_ARGS).join(', ')}`);
-  const { program: name } = agent(c.agent as Agent);
-  const file = program(name);
-  if (!file) throw new Error(`${c.agent}: its program ${name} is not on PATH`);
-  const dir = mkdtempSync(join(tmpdir(), 'cedarloom-child-'));
-  try {
-    const out = execFileSync(file, CHILD_ARGS[c.agent]!(c), { cwd: dir, input: text, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'], maxBuffer: 1 << 24, timeout: 600_000, killSignal: 'SIGKILL', windowsHide: true });
-    return c.agent === 'claude' ? claudeAnswer(out) : codexAnswer(out);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-};
 
 // The transcript of a Claude Code session id in Claude Code's projects folders (claudeProjects), or undefined. A job's folder is the
 // worker's: one it made unreadable is skipped, and so is a project folder in it that is a link. In any folder a link, or a FIFO that

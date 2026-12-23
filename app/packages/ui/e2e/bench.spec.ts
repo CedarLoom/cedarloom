@@ -171,7 +171,7 @@ test('the bench Run panel plans the picked tasks and configurations in a clone, 
   await panel.getByLabel('Runs per task and configuration (k)').fill('2');
   await expect(panel.getByLabel('Flow', { exact: true })).toBeDisabled();
   await panel.getByLabel('Mode').selectOption({ label: 'Flow run' });
-  await panel.getByLabel('Flow', { exact: true }).selectOption({ label: 'builtin/build' });
+  await panel.getByLabel('Flow', { exact: true }).selectOption({ label: 'builtin/implement-review' });
   await expect(panel.getByText('2 runs: 1 task × 1 configuration × 2.', { exact: false })).toBeVisible();
   await accessible(page);
   await panel.getByRole('button', { name: 'Start run' }).click();
@@ -189,7 +189,7 @@ test('the bench Run panel plans the picked tasks and configurations in a clone, 
       efforts: ['high'],
       k: 2,
       mode: 'flow',
-      flow: 'builtin/build',
+      flow: 'builtin/implement-review',
     },
   });
 });

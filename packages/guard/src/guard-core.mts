@@ -21,7 +21,7 @@ import { consented, dispatchAllowed, runGh } from './github.mts';
 import { switchedByFile } from './host-switches.mts';
 import { actions, logged, removalTarget } from './logged.mts';
 import { disk, writesOwnerFile, writeTargets } from './owner-files.mts';
-import { readyCall, readyTargets, type Sent } from './ready-call.mts';
+import { type Added, readyCall, readyTargets } from './ready-call.mts';
 import { refusal } from './refusal.mts';
 
 type GuardLoaded = Awaited<ReturnType<typeof hookConfig>>;
@@ -54,10 +54,10 @@ export async function runGuard(rawInput: string | (() => Promise<string>), optio
     // The consent lookup runs once per command, and only for a removal it would refuse.
     let consent: Promise<boolean> | undefined;
     if (typeof command === 'string' && ('warning' in loaded || unseen || !dispatchAllowed(command, folders, loaded.settings.dispatchWorkflows, loaded.config.runGit, options.cwd ?? '.', env))) {
-      const ready = (words: string[], sent: Sent) => {
+      const ready = (words: string[], added: Added) => {
         const call = readyCall(words);
         const owners = 'warning' in loaded ? null : loaded.settings.owners;
-        const decided = readyDecision(readyTargets(call.refs, sent), logged(words), (labels, body) => readyClass(owners, labels, body), (thing, risk) => ('warning' in loaded ? { answer: 'ask', level: 'always' } : loaded.settings.ready(thing, risk)));
+        const decided = readyDecision(readyTargets(call.refs, added), logged(words), (labels, risks) => readyClass(owners, labels, risks), (thing, risk) => ('warning' in loaded ? { answer: 'ask', level: 'always' } : loaded.settings.ready(thing, risk)));
         return call.record ? decided : { ...decided, passes: [] };
       };
       const found = await refusal(command, allow, (read) => (consent ??= consented(command, read, runGh)), ready, calls, (text, read) => unmarked(text, read, folder, 'warning' in loaded ? () => true : loaded.settings.watches, origin, env), env, folder);

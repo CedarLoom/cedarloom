@@ -6,7 +6,7 @@ import { type LayeredRule, mergeSelectRules, normalizeLabels, type SelectFloor, 
 // Templates by id, as loadFlowById gives them: what selectTemplate reads is the id, the steps, the gates and followUps.
 const routine = { recheck: 'always', spec: true };
 const TEMPLATES: Record<string, object> = {
-  'builtin/build': { id: 'builtin/build', steps: [{ id: 'build' }, { id: 'review' }] },
+  'builtin/implement-review': { id: 'builtin/implement-review', steps: [{ id: 'build' }, { id: 'review' }] },
   strict: { id: 'strict', steps: [{ id: 'build' }], gates: { routine, critical: { fixRounds: 3 } }, followUps: 1 },
   docs: { id: 'docs', steps: [{ id: 'write' }] },
   chatty: { id: 'chatty', steps: [{ id: 'build' }], gates: { routine, critical: { fixRounds: 3 } }, followUps: 2 },
@@ -28,28 +28,28 @@ void test('flow select: labels compare normalized, the first matching rule picks
     ['user', [{ when: { labels: ['Docs'] }, template: 'docs', step: 'write' }, { when: { risk: ['routine'], paths: ['src/**'] }, template: 'strict' }]],
     ['local', [{ when: { repo: ['ACME/web'] }, template: 'docs' }]],
   );
-  assert.deepEqual(selectTemplate([], 'builtin/build', run(), floor), { template: 'builtin/build', layer: 'default' });
-  assert.deepEqual(selectTemplate(owner, 'builtin/build', run({ labels: ['  DOCS'] }), floor), { template: 'docs', step: 'write', layer: 'user' });
-  assert.deepEqual(selectTemplate(owner, 'builtin/build', run(), floor), { template: 'strict', layer: 'user' });
-  assert.deepEqual(selectTemplate(owner, 'builtin/build', run({ paths: ['docs/a.md'] }), floor), { template: 'builtin/build', layer: 'default' });
-  assert.deepEqual(selectTemplate(owner, 'builtin/build', run({ repo: 'acme/web' }), floor), { template: 'docs', layer: 'local' });
-  assert.deepEqual(selectTemplate(owner, 'builtin/build', run({ risk: 'elevated' }), floor), { template: 'builtin/build', layer: 'default' });
+  assert.deepEqual(selectTemplate([], 'builtin/implement-review', run(), floor), { template: 'builtin/implement-review', layer: 'default' });
+  assert.deepEqual(selectTemplate(owner, 'builtin/implement-review', run({ labels: ['  DOCS'] }), floor), { template: 'docs', step: 'write', layer: 'user' });
+  assert.deepEqual(selectTemplate(owner, 'builtin/implement-review', run(), floor), { template: 'strict', layer: 'user' });
+  assert.deepEqual(selectTemplate(owner, 'builtin/implement-review', run({ paths: ['docs/a.md'] }), floor), { template: 'builtin/implement-review', layer: 'default' });
+  assert.deepEqual(selectTemplate(owner, 'builtin/implement-review', run({ repo: 'acme/web' }), floor), { template: 'docs', layer: 'local' });
+  assert.deepEqual(selectTemplate(owner, 'builtin/implement-review', run({ risk: 'elevated' }), floor), { template: 'builtin/implement-review', layer: 'default' });
 
   // A project rule picks a template as tight as the owner's pick or tighter.
   const tighter = layers(['user', []], ['project', [{ when: {}, template: 'strict' }]]);
-  assert.deepEqual(selectTemplate(tighter, 'builtin/build', run({ paths: [] }), floor), { template: 'strict', layer: 'project' });
+  assert.deepEqual(selectTemplate(tighter, 'builtin/implement-review', run({ paths: [] }), floor), { template: 'strict', layer: 'project' });
   // One that loosens the owner's pick for the run's risk class, or allows more follow-ups, is refused.
-  const looser = layers(['user', [{ when: { paths: ['src/**'] }, template: 'strict' }]], ['project', [{ when: {}, template: 'builtin/build' }]]);
-  assert.throws(() => selectTemplate(looser, 'builtin/build', run(), floor), FlowValidationError);
-  assert.deepEqual(selectTemplate(looser, 'builtin/build', run({ paths: ['docs/a.md'] }), floor), { template: 'builtin/build', layer: 'project' });
+  const looser = layers(['user', [{ when: { paths: ['src/**'] }, template: 'strict' }]], ['project', [{ when: {}, template: 'builtin/implement-review' }]]);
+  assert.throws(() => selectTemplate(looser, 'builtin/implement-review', run(), floor), FlowValidationError);
+  assert.deepEqual(selectTemplate(looser, 'builtin/implement-review', run({ paths: ['docs/a.md'] }), floor), { template: 'builtin/implement-review', layer: 'project' });
   const chatty = layers(['user', [{ when: {}, template: 'strict' }]], ['project', [{ when: {}, template: 'chatty' }]]);
-  assert.throws(() => selectTemplate(chatty, 'builtin/build', run(), floor), FlowValidationError);
+  assert.throws(() => selectTemplate(chatty, 'builtin/implement-review', run(), floor), FlowValidationError);
   // A run's class can rise after the pick, so a project pick looser for another class is refused too.
   const later = layers(['user', [{ when: {}, template: 'strict' }]], ['project', [{ when: {}, template: 'routine-only' }]]);
-  assert.throws(() => selectTemplate(later, 'builtin/build', run(), floor), /gates\.critical\.fixRounds/);
+  assert.throws(() => selectTemplate(later, 'builtin/implement-review', run(), floor), /gates\.critical\.fixRounds/);
   // A step the template lacks, or a template that does not load, is refused.
-  assert.throws(() => selectTemplate(layers(['user', [{ when: {}, template: 'docs', step: 'build' }]]), 'builtin/build', run(), floor), FlowValidationError);
-  assert.throws(() => selectTemplate(layers(['project', [{ when: {}, template: 'missing' }]]), 'builtin/build', run(), floor), /not found/);
+  assert.throws(() => selectTemplate(layers(['user', [{ when: {}, template: 'docs', step: 'build' }]]), 'builtin/implement-review', run(), floor), FlowValidationError);
+  assert.throws(() => selectTemplate(layers(['project', [{ when: {}, template: 'missing' }]]), 'builtin/implement-review', run(), floor), /not found/);
 
   // A layer with a malformed rule adds none of its rules.
   const bad = mergeSelectRules(owner, [{ when: {}, template: 'strict' }, { when: { risk: ['urgent'] }, template: 'strict' }], 'project');
@@ -58,5 +58,5 @@ void test('flow select: labels compare normalized, the first matching rule picks
   assert.equal(mergeSelectRules([], [{ when: { labels: ['__proto__', '__proto__'] }, template: 'strict' }], 'user').errors.length, 1);
   assert.deepEqual(mergeSelectRules([], Array.from({ length: 51 }, () => ({ when: 1 })), 'project').errors, ['flow.select: must be a list of at most 50 rules']);
   // A project rule names no step: a run started past its reviews would skip them.
-  assert.equal(mergeSelectRules([], [{ when: {}, template: 'builtin/build', step: 'review' }], 'project').errors.length, 1);
+  assert.equal(mergeSelectRules([], [{ when: {}, template: 'builtin/implement-review', step: 'review' }], 'project').errors.length, 1);
 });

@@ -177,7 +177,7 @@ const openOf = (mr: MergeRequest, checks: Check[]): OpenPullRequest => ({
 });
 
 // A bot user GitLab made for a project or group access token; newer versions say bot.
-const isBot = (user: User | null) => user?.bot === true || /^(project|group)_\d+_bot/.test(user?.username ?? '');
+export const isBot = (user: Partial<User> | null) => user?.bot === true || /^(project|group)_\d+_bot/.test(user?.username ?? '');
 // The report types of each alert kind.
 const REPORTS: Record<AlertKind, string[]> = { dependabot: ['dependency_scanning', 'container_scanning'], 'code-scanning': ['sast', 'dast'], 'secret-scanning': ['secret_detection'] };
 // Whether a failed glab api call got one of these HTTP statuses, which glab prints as (HTTP 404).

@@ -40,7 +40,8 @@ export type JournalEventPayload =
       event: 'run.started';
       repo: string;
       template: string;
-      risk: Risk;
+      // null: the run's ticket had no risk label at its start, and the run's triage step gives it one (run.classified).
+      risk: Risk | null;
       issue?: number | null | undefined;
       pr?: number | null | undefined;
       branch?: string | undefined;
@@ -91,7 +92,7 @@ export type JournalEventPayload =
       event: 'step.ended';
       step: string;
       outcome: StepOutcome;
-      // The outcome the flow graph moves on by (packages/config/src/flow.mts TRANSITION_OUTCOMES), for a step that ran to an end (ok or failed): a
+      // The outcome the flow graph moves on by (packages/config/src/flow.mts TRANSITION_OUTCOMES), for a step that ran to an end (ok or failed) or that its when skipped (ok): a
       // resumed run replays it instead of running the step again.
       transition?: TransitionOutcome | undefined;
       // A pick merge's chosen fanOut target, which its replay takes again.
@@ -242,6 +243,16 @@ export type JournalEventPayload =
       sessions: string[];
       judge: JudgeCandidate;
       tokens: ScoreTokens | null;
+    }
+  | {
+      // The class of a run that started without one, from its ticket's risk label, before the first step every ticket gets.
+      event: 'run.classified';
+      risk: Risk;
+    }
+  | {
+      // The run did its ticket's triage and refining alone and gives the ticket back to its start: reason says what starts it next.
+      event: 'run.returned';
+      reason: string;
     }
   | {
       event: 'run.escalated';
@@ -437,7 +448,10 @@ export type RunState = {
   planHash: string | null;
   // The step the run started at, null for its template's entry.
   entry: string | null;
+  // null until the run's ticket has a class (run.classified).
   risk: Risk | null;
+  // Why the run gives its ticket back to its start (run.returned), else null.
+  returned: string | null;
   taskKeys: string[];
   // The outside tracker of the run's issue, null for an issue of repo; key: that tracker names its issues by key.
   tracker: string | null;

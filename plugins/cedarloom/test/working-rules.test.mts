@@ -43,6 +43,19 @@ test('working rules hook: adds the rules at session start by default and nothing
   assert.equal(run(SESSION, { env: config({ rules: false }) }), null);
 });
 
+test('working rules hook: after a compaction a watcher worker is sent back to its brief first, also with the feature rules off, and no other session is', () => {
+  const project = mkdtempSync(join(tmpdir(), 'working-rules-project-'));
+  const compacted = { hook_event_name: 'SessionStart', source: 'compact', cwd: project }, env = { CEDARLOOM_WORKER: '1', CLAUDE_PROJECT_DIR: project };
+  const sent = (out: ReturnType<typeof run>) => out?.additionalContext.startsWith('Your context was compacted. Before anything else, read `.cedarloom/brief.md`') ?? false;
+  assert.equal(sent(run(compacted, { env })), false);
+  mkdirSync(join(project, '.cedarloom'));
+  writeFileSync(join(project, '.cedarloom', 'brief.md'), 'the task\n');
+  assert.equal(sent(run(compacted, { env })), true);
+  assert.equal(sent(run(compacted, { env: { ...env, ...config({ rules: false }) } })), true);
+  assert.equal(sent(run({ ...compacted, source: 'startup' }, { env })), false);
+  assert.equal(sent(run(compacted, { env: { CLAUDE_PROJECT_DIR: project } })), false);
+});
+
 test('working rules hook: gives each subagent the heading and the rules 4 to 6 alone, and nothing when the feature rules is off', () => {
   const subagent = (agent_type: string) => ({ hook_event_name: 'SubagentStart', agent_id: 'agent-1', agent_type });
   for (const type of ['Explore', 'cedarloom:review']) {

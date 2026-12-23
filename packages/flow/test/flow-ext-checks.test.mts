@@ -50,7 +50,7 @@ test('flow show --json: each ext step of the config with its point, extension an
     merge: { before: [{ ext: 'merge-ext/licenses' }] },
   } } }));
   const show = () => {
-    const r = spawnSync(process.execPath, [FLOWS, 'show', 'builtin/build', '--json'], { cwd: root, env, encoding: 'utf8' });
+    const r = spawnSync(process.execPath, [FLOWS, 'show', 'builtin/implement-review', '--json'], { cwd: root, env, encoding: 'utf8' });
     assert.equal(r.status, 0, r.stderr);
     return (JSON.parse(r.stdout) as { extensionChecks: ({ why: string | null } & Record<string, unknown>)[] }).extensionChecks.map(({ why, ...c }): Record<string, unknown> => ({ ...c, why: why !== null }));
   };

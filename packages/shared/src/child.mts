@@ -28,13 +28,30 @@ export const childEnv = (): NodeJS.ProcessEnv => {
 };
 // The watcher's children, gh among them: the caller's environment without the variables that point git or a provider's CLI (GH_REPO) at another repository, with git's prompts off.
 export const watcherEnv = (): NodeJS.ProcessEnv => ({ ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !ELSEWHERE.has(k) && !REPO_VARS.test(k))), GIT_TERMINAL_PROMPT: '0' });
+// Runs its first argument with the rest as arguments in a process group of its own, which it kills when told to stop. It stays in the
+// caller's group itself, so what ends that group, as `cedarloom stop` does the watcher's, ends the program too.
+const IN_GROUP = `const [file, ...args] = process.argv.slice(1);
+let c;
+for (const s of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(s, () => { try { process.kill(-c.pid, 'SIGKILL'); } catch {} process.exit(1); });
+c = require('node:child_process').spawn(file, args, { stdio: 'inherit', detached: true, windowsHide: true });
+c.on('error', (e) => { console.error(e.message); process.exit(1); });
+c.on('exit', (code) => process.exit(code ?? 1));`;
 // 64 MB: a thousand pull requests with their bodies do not fit Node's default of 1 MB. Two minutes by default: a stalled transfer or a prompt ssh waits at ends; SIGKILL, since a child that ignores SIGTERM would outlive the timeout. env adds to the child's environment.
 // encoding 'buffer' gives the output as bytes, up to 128 MiB, past the 100 MiB GitHub takes in a file; input: the program's stdin.
-export function sh(cwd: string, cmd: string, args: string[], timeout?: number, env?: Record<string, string>, encoding?: 'utf8', input?: string): string;
-export function sh(cwd: string, cmd: string, args: string[], timeout: number | undefined, env: Record<string, string> | undefined, encoding: 'buffer', input?: string): Buffer;
-export function sh(cwd: string, cmd: string, args: string[], timeout: number | undefined, env: Record<string, string> | undefined, encoding: 'utf8' | 'buffer', input?: string): string | Buffer;
-export function sh(cwd: string, cmd: string, args: string[], timeout = 120_000, env: Record<string, string> = {}, encoding: 'utf8' | 'buffer' = 'utf8', input?: string): string | Buffer {
-  return execFileSync(cmd, args, { cwd, env: { ...childEnv(), ...env }, encoding, ...(input === undefined ? { stdio: ['ignore', 'pipe', 'pipe'] } : { input: Buffer.from(input), stdio: ['pipe', 'pipe', 'pipe'] }), maxBuffer: encoding === 'buffer' ? 128 << 20 : 64 << 20, timeout, killSignal: 'SIGKILL' });
+// group: the timeout ends what the program started too, as git's ssh, which SIGKILL to the program alone leaves running (IN_GROUP).
+// Such a program has no terminal to ask at.
+export function sh(cwd: string, cmd: string, args: string[], timeout?: number, env?: Record<string, string>, encoding?: 'utf8', input?: string, group?: boolean): string;
+export function sh(cwd: string, cmd: string, args: string[], timeout: number | undefined, env: Record<string, string> | undefined, encoding: 'buffer', input?: string, group?: boolean): Buffer;
+export function sh(cwd: string, cmd: string, args: string[], timeout: number | undefined, env: Record<string, string> | undefined, encoding: 'utf8' | 'buffer', input?: string, group?: boolean): string | Buffer;
+export function sh(cwd: string, cmd: string, args: string[], timeout = 120_000, env: Record<string, string> = {}, encoding: 'utf8' | 'buffer' = 'utf8', input?: string, group = false): string | Buffer {
+  const run = () => execFileSync(group ? process.execPath : cmd, group ? ['-e', IN_GROUP, '--', cmd, ...args] : args, { cwd, env: { ...childEnv(), ...env }, encoding, ...(input === undefined ? { stdio: ['ignore', 'pipe', 'pipe'] } : { input: Buffer.from(input), stdio: ['pipe', 'pipe', 'pipe'] }), maxBuffer: encoding === 'buffer' ? 128 << 20 : 64 << 20, timeout, killSignal: group ? 'SIGTERM' : 'SIGKILL' });
+  if (!group) return run();
+  try { return run(); } catch (e) {
+    // Node names the wrapper.
+    const { code, stderr } = e as { code?: string; stderr?: string | Buffer };
+    (e as Error).message = code === 'ETIMEDOUT' ? `${cmd} ended at its time limit of ${timeout / 1000} s` : `Command failed: ${[cmd, ...args].join(' ')}\n${String(stderr ?? '')}`;
+    throw e;
+  }
 }
 
 // -z prints the scope, then the key, a line break and the value of each setting: [scope, key, value] each.

@@ -12,7 +12,8 @@ import { hookSettings, resolveConfig, USAGE_REPO } from '@cedarloom/config/confi
 import { skillScript } from '@cedarloom/shared/skills';
 import { stateFolder } from '@cedarloom/shared/state';
 import { holds, readLog } from '@cedarloom/shared/log';
-import { fold, hoursToMerge, medians, read, rounds, score, shares, tokensKnown, total, type Shares } from '@cedarloom/watcher/tasks';
+import { rounds } from '@cedarloom/shared/task-filters';
+import { fold, hoursToMerge, medians, read, score, shares, tokensKnown, total, type Shares } from '@cedarloom/watcher/tasks';
 import { endedInQueue, type Tokens } from '@cedarloom/shared/task-record';
 import { writeFileAtomic } from '@cedarloom/shared/atomic-write';
 

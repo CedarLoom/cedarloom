@@ -1,7 +1,7 @@
 // Where tokens went (docs/monitor.md#tokens-per-step): their mean, median and share per flow, flow step and reviewer over the task records,
 // the rework each step's output caused, what each reviewer's findings cost, and what followed the merges. bench report counts its runs'
 // steps with the same functions.
-// Usage: node breakdown.mts [--json] [--since <n>m|h|d | <date>] [--repo <owner/repo>]... [--risk routine|elevated|critical]
+// Usage: node breakdown.mts [--json] [--since <n>m|h|d | <date>] [--repo <owner/repo>]... [--search <text>] [--<filter> <value>]...
 import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -9,7 +9,7 @@ import { builder } from '@cedarloom/config/grade';
 import { escaped, printableJson } from '@cedarloom/shared/child';
 import type { Risk } from '@cedarloom/shared/ranks';
 import type { Job, StepTokens, Task, Tokens } from '@cedarloom/shared/task-record';
-import { continued, fold, hoursToMerge, median, PICKS, picked, read, tasksFile, tokensKnown } from './tasks.mts';
+import { continued, hoursToMerge, median, PICKS, picked, tasksNow, tokensKnown } from './tasks.mts';
 
 type Spent = Pick<Tokens, 'input_tokens' | 'output_tokens' | 'cache_creation_input_tokens' | 'cache_read_input_tokens'>;
 // fresh: input, output and cache writes; all: with the cache reads.
@@ -152,7 +152,7 @@ const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === real
 if (isMain()) {
   try {
     const { values } = parseArgs({ options: PICKS });
-    const spent = breakdown(picked(fold(read(tasksFile())), values));
+    const spent = breakdown(picked(tasksNow(), values));
     console.log(values.json ? printableJson(spent, 2) : breakdownLines(spent).join('\n'));
   } catch (e) {
     console.error(`tasks: ${(e as Error).message}`);

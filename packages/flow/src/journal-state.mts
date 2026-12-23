@@ -33,6 +33,7 @@ export function initialRunState(runId: string): RunState {
     planHash: null,
     entry: null,
     risk: null,
+    returned: null,
     taskKeys: [],
     tracker: null,
     key: false,
@@ -405,6 +406,12 @@ export function applyEvent(state: RunState, event: JournalEvent): RunState {
       };
       return { ...state, lastSeq: event.seq, scores: [...state.scores, score] };
     }
+    case 'run.classified': {
+      if (state.risk !== null) throw new Error(`run ${state.runId}: its class is ${state.risk} already, which only an escalation changes`);
+      return { ...state, lastSeq: event.seq, risk: event.risk };
+    }
+    case 'run.returned':
+      return { ...state, lastSeq: event.seq, returned: event.reason };
     case 'run.escalated': {
       if (event.fromRisk !== state.risk) {
         throw new Error(`run ${state.runId}: escalation fromRisk ${event.fromRisk} does not match current risk ${String(state.risk)}`);

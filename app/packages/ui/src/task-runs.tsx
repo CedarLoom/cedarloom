@@ -159,6 +159,20 @@ const modelRows = ({ runId, models }: Run): [string, ...ReactNode[]][] => [
   ]),
 ];
 
+// How a step stands, and why where the run recorded it.
+const StepOutcome = ({ status, reason }: { status: string; reason: string | undefined }): ReactNode => (
+  <Stack gap={2} align="flex-start">
+    <StatusBadge kind="step" status={status}>
+      {text('ui.runs.step-status', { status })}
+    </StatusBadge>
+    {reason !== undefined && (
+      <Text size="xs" c="dimmed">
+        {reason}
+      </Text>
+    )}
+  </Stack>
+);
+
 // The models of the runs, then their steps in the order they started, then their verdicts.
 const RunTables = ({ runs }: { runs: readonly Run[] }): ReactNode => (
   <>
@@ -170,16 +184,16 @@ const RunTables = ({ runs }: { runs: readonly Run[] }): ReactNode => (
         columns={['step', 'model', 'started', 'duration', 'outcome']}
         empty={text('ui.empty')}
         rows={runs.flatMap(({ runId, steps }) =>
-          steps.map(({ step, status, startedAt, endedAt, agent, model, effort }, index): [string, ...ReactNode[]] => [
-            `${runId} ${String(index)}`,
-            step,
-            [agent, model, effort].filter(Boolean).join(' '),
-            <When key="started" time={startedAt} />,
-            durationText(endedAt === null ? null : Date.parse(endedAt) - Date.parse(startedAt)),
-            <StatusBadge key="outcome" kind="step" status={status}>
-              {text('ui.runs.step-status', { status })}
-            </StatusBadge>,
-          ]),
+          steps.map(
+            ({ step, status, startedAt, endedAt, agent, model, effort, reason }, index): [string, ...ReactNode[]] => [
+              `${runId} ${String(index)}`,
+              step,
+              [agent, model, effort].filter(Boolean).join(' '),
+              <When key="started" time={startedAt} />,
+              durationText(endedAt === null ? null : Date.parse(endedAt) - Date.parse(startedAt)),
+              <StepOutcome key="outcome" status={status} reason={reason} />,
+            ],
+          ),
         )}
       />
     </Section>
