@@ -56,6 +56,9 @@ export const copilot = {
   marksSubagents: true,
   envVersion: () => null,
   stateFolder: (env) => env['COPILOT_HOME'] || join(env['HOME'] || homedir(), '.copilot'),
+  // A session's files in session-state are the user's plans, checkpoints and results
+  // (https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-config-dir-reference).
+  scratch: null,
   stateVar: 'COPILOT_HOME',
   workerSettings: false,
   ownSandbox: false,
