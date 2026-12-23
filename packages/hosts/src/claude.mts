@@ -56,7 +56,7 @@ export const claude = {
     key: 'outputStyle',
     value: 'Concise',
     file: 'settings.json',
-    projectFiles: ['.claude/settings.local.json', '.claude/settings.json'],
+    project: { local: '.claude/settings.local.json', shared: '.claude/settings.json' },
     own: (text) => (JSON.parse(text) as { outputStyle?: string } | null)?.outputStyle,
     gone: 'cedarloom:CedarLoom',
   },

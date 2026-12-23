@@ -47,8 +47,10 @@ test('short answers: a Codex worker starts with low verbosity unless the user se
   process.env['CODEX_HOME'] = home;
   try {
     assert.ok(agent('codex').flags({ agent: 'codex' }).includes('model_verbosity="low"'));
-    writeFileSync(join(home, 'config.toml'), 'model_verbosity = "high"\n');
-    assert.ok(!agent('codex').flags({ agent: 'codex' }).some((f) => f.startsWith('model_verbosity')));
+    for (const own of ['model_verbosity = "high"\n', '"model_verbosity" = "high"\n']) {
+      writeFileSync(join(home, 'config.toml'), own);
+      assert.ok(!agent('codex').flags({ agent: 'codex' }).some((f) => f.startsWith('model_verbosity')), own);
+    }
   } finally {
     if (before === undefined) delete process.env['CODEX_HOME'];
     else process.env['CODEX_HOME'] = before;

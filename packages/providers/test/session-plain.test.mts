@@ -725,6 +725,11 @@ test('plain provider: short answers: a Claude Code worker starts with Concise, a
   assert.equal((await at.settings()).outputStyle, 'Concise');
   writeFileSync(join(claude, 'settings.json'), '{"outputStyle":"cedarloom:CedarLoom"}');
   assert.equal((await at.settings()).outputStyle, 'Concise');
+  // /output-style saves its pick in the main checkout, whose local settings a linked worktree reads.
+  mkdirSync(join(at.repo, '.claude'));
+  writeFileSync(join(at.repo, '.claude', 'settings.local.json'), '{"outputStyle":"Explanatory"}');
+  assert.equal((await at.settings()).outputStyle, undefined);
+  rmSync(join(at.repo, '.claude'), { recursive: true });
   writeFileSync(join(claude, 'settings.json'), '{"outputStyle":"Explanatory"}');
   assert.equal((await at.settings()).outputStyle, undefined);
 });

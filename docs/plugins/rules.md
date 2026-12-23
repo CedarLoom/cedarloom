@@ -36,7 +36,7 @@ CedarLoom ships no output style. How short an agent answers is that agent's own 
 
 - `cedarloom setup` names the setting as your step for each of your agents whose file sets none. It changes nothing itself, and a value you set stays.
 - An `outputStyle` of `cedarloom:CedarLoom` names a style that does not exist. `cedarloom setup` names replacing it as your step, in your settings and in the repository's `.claude/settings.json` and `.claude/settings.local.json`, where `/output-style` saves its choice; `cedarloom health` warns of one in your settings (`short-answers`).
-- A worker starts with the setting: Claude Code through `--settings`, Codex through `-c`. A value you or, in Claude Code, the project's settings hold wins, and so does a settings file that cannot be read.
+- A worker starts with the setting: Claude Code through `--settings`, Codex through `-c`. Under Orca, Claude Code gets it through the worktree's `.claude/settings.local.json`, and Codex does not get it. A value you or, in Claude Code, the project's settings or the main checkout's local settings hold wins, and so does a settings file that cannot be read.
 - `features.rules` does not switch these settings: they are yours.
 
 ## Mishap log

@@ -4,16 +4,25 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { type Agent, HOSTS } from './registry.mts';
 
+// A project's folders with the setting: folder, the checkout itself; main, the main checkout of a linked worktree, whose local file the CLI
+// reads too; local false: folder's local file is the worker's own, not the user's.
+type Project = { folder: string; main?: string; local?: boolean };
+
 // The host's setting with the user's file of it; null for a host without one. set: the files that set it, a project's before the user's,
 // so the first wins; gone: the files whose value names nothing any more, which counts as none; unread: the files that are there and
 // cannot be read, never with the parser's message, which quotes the file.
-function shortAnswersOf(name: Agent, project: string | undefined, env: NodeJS.ProcessEnv) {
+function shortAnswersOf(name: Agent, project: Project | undefined, env: NodeJS.ProcessEnv) {
   const host = HOSTS[name];
   if (host.shortAnswers === null) return null;
-  const { key, value, own, gone, projectFiles } = host.shortAnswers;
+  const { key, value, own, gone, project: files } = host.shortAnswers;
   const file = join(host.stateFolder(env), host.shortAnswers.file);
   const found = { key, value, file, old: gone, set: [] as string[], gone: [] as string[], unread: [] as string[] };
-  for (const path of [...(project === undefined ? [] : projectFiles.map((f) => join(project, f))), file]) {
+  const paths = project === undefined || files === undefined ? [] : [
+    ...(project.main === undefined ? [] : [join(project.main, files.local)]),
+    ...(project.local === false ? [] : [join(project.folder, files.local)]),
+    join(project.folder, files.shared),
+  ];
+  for (const path of [...paths, file]) {
     try {
       const current = own(readFileSync(path, 'utf8'));
       if (current !== undefined) found[current === gone ? 'gone' : 'set'].push(path);
@@ -22,16 +31,16 @@ function shortAnswersOf(name: Agent, project: string | undefined, env: NodeJS.Pr
   return found;
 }
 
-// The setting a worker on the agent starts with in the project folder; null where the agent has none, the user or the project sets one,
+// The setting a worker on the agent starts with in the project; null where the agent has none, the user or the project sets one,
 // which wins, or a file of it cannot be read.
-export function startShortAnswers(name: Agent, project?: string) {
+export function startShortAnswers(name: Agent, project?: Project) {
   const s = shortAnswersOf(name, project, process.env);
   return s === null || s.set.length || s.unread.length ? null : { key: s.key, value: s.value };
 }
 
 // The user's steps for the agent's setting: the one their file lacks, and each file of theirs or the project's whose value is gone.
 export function shortAnswerSteps(agent: Agent, project: string, env: NodeJS.ProcessEnv = process.env): string[] {
-  const s = shortAnswersOf(agent, project, env);
+  const s = shortAnswersOf(agent, { folder: project }, env);
   if (s === null) return [];
   const name = `short answers (${HOSTS[agent].name})`;
   return [

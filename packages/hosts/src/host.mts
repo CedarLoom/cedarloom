@@ -69,10 +69,10 @@ export type Host = {
   container: { plugin: string | null; config: { path: string; text: string } | null; env: (home: string) => Record<string, string>; args: string[] } | null;
   // The variables the host sets for a hook: its process id, how the session was started and the plugin's data folder; null: it sets none.
   process: { id: string; entrypoint: string; data: string } | null;
-  // The CLI's own setting for short answers: its key and the value for them, the file in stateFolder that holds it, projectFiles, a
-  // project's files that hold it too, the one that wins first, own, the value in such a file's text, and gone, a value of it that names
-  // nothing any more; null: the CLI documents none a user or start sets.
-  shortAnswers: { key: string; value: string; file: string; projectFiles: string[]; own: (text: string) => string | undefined; gone?: string } | null;
+  // The CLI's own setting for short answers: its key and the value for them, the file in stateFolder that holds it, project, a
+  // project's own files that hold it too (local, kept out of git, wins over shared, and the main checkout's local over a linked worktree's),
+  // own, the value in such a file's text, and gone, a value of it that names nothing any more; null: the CLI documents none a user or start sets.
+  shortAnswers: { key: string; value: string; file: string; project?: { local: string; shared: string }; own: (text: string) => string | undefined; gone?: string } | null;
 };
 
 export const REPOSITORY = 'CedarLoom/cedarloom';

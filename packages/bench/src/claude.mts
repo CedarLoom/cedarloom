@@ -8,7 +8,7 @@ import { runGroup } from '@cedarloom/shared/process-group';
 import { accountHash } from '@cedarloom/monitor/account';
 import { agent } from '@cedarloom/hosts/agent/contract';
 import type { Worker } from '@cedarloom/hosts/registry';
-import { CEDARLOOM, INLINE, workerSettings } from '@cedarloom/providers/session/worker';
+import { CEDARLOOM, INLINE, workerSettings, workerStyle } from '@cedarloom/providers/session/worker';
 import { ENV_FILE, pinEnv } from '@cedarloom/providers/session/pinned-env';
 import { escaped } from '@cedarloom/shared/child';
 import { isObject, MODEL_ID, spent, type Tokens } from '@cedarloom/watcher/bench-lines';
@@ -65,7 +65,7 @@ async function session(w: Worker, prompt: string, { cwd, dir, env, cap, timeoutM
   mkdirSync(join(dir, 'memory'), { recursive: true });
   const pinned = pinEnv(cwd, env, { envFile: join(dir, ENV_FILE) });
   if (pinned.note) log(pinned.note);
-  writeFileSync(join(dir, 'settings.json'), `${JSON.stringify({ ...workerSettings(cwd, plugin === undefined ? [] : [INLINE]), autoMemoryDirectory: join(dir, 'memory'), env: pinned.env }, null, 2)}\n`);
+  writeFileSync(join(dir, 'settings.json'), `${JSON.stringify({ ...workerSettings(cwd, plugin === undefined ? [] : [INLINE]), ...workerStyle(cwd), autoMemoryDirectory: join(dir, 'memory'), env: pinned.env }, null, 2)}\n`);
   const pluginDirs = [...(plugin === undefined ? [] : [plugin]), ...plugins];
   const argv = ['-p', '--output-format', 'stream-json', '--verbose', ...agent(w.agent).flags(w), ...pluginDirs.flatMap((d) => ['--plugin-dir', d]), '--settings', join(dir, 'settings.json'), prompt];
   const { child, kill, ended } = runGroup(requireProgram('claude'), argv, { cwd, env, stdio: ['ignore', 'pipe', 'ignore'], timeoutMs });

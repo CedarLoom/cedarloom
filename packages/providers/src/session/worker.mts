@@ -15,7 +15,7 @@ import { hookFreeGit } from '@cedarloom/shared/git';
 import { requireProgram } from '@cedarloom/shared/lock';
 import { stateFolder, userFolder } from '@cedarloom/shared/state';
 import { accountsProvider } from '../accounts/registry.mts';
-import { REPO_VARS } from './pinned-env.mts';
+import { mainCheckout, REPO_VARS } from './pinned-env.mts';
 import { JOB_ID, readJob } from './process.mts';
 import { BRIEF, readBrief, RESULT } from './worker-files.mts';
 
@@ -174,13 +174,18 @@ function pluginList(worktree: string, ms: number, account?: WorkerAccount, args:
 // its hooks on, whatever their disableAllHooks says, and each plugin claude plugin list knows in worktree switched off but CedarLoom, its dependencies and any extraEnabled ids bench passes.
 // On an account every plugin of its profile is off, because CedarLoom, its dependencies and extension agent plugins load via --plugin-dir
 // (pluginFolders). Claude Code's own plugins (@builtin) stay as they are.
-// It answers short, unless the user or the project set an output style of their own.
 // reads: the folders of earlier flow steps' outputs (start --read): a Read allow rule and an Edit deny rule of each, and no working folder.
 export function workerSettings(worktree: string, extraEnabled: string[] = [], ms = PLUGIN_LIST_MS, account?: WorkerAccount, reads: string[] = []) {
   const off = pluginList(worktree, ms, account).map((p) => p.id).filter((id) => !id.endsWith('@builtin'));
   const on = account !== undefined ? [] : [CEDARLOOM, ...dependencies(), ...extraEnabled];
-  const short = startShortAnswers('claude', worktree);
-  return { ...(short ? { [short.key]: short.value } : {}), disableAllHooks: false, permissions: { deny: [...DENY, ...reads.map((folder) => `Edit(/${folder}/**)`)], ...(reads.length ? { allow: reads.map((folder) => `Read(/${folder}/**)`) } : {}) }, enabledPlugins: Object.fromEntries([...off.map((id) => [id, false]), ...on.map((id) => [id, true])]) };
+  return { disableAllHooks: false, permissions: { deny: [...DENY, ...reads.map((folder) => `Edit(/${folder}/**)`)], ...(reads.length ? { allow: reads.map((folder) => `Read(/${folder}/**)`) } : {}) }, enabledPlugins: Object.fromEntries([...off.map((id) => [id, false]), ...on.map((id) => [id, true])]) };
+}
+
+// Claude Code's setting for short answers, for a worker's settings beside workerSettings: empty where the user or the project set their own.
+// local false: worktree's local settings are the worker's own.
+export function workerStyle(worktree: string, local = true): Record<string, string> {
+  const short = startShortAnswers('claude', { folder: worktree, main: mainCheckout(worktree), local });
+  return short === null ? {} : { [short.key]: short.value };
 }
 
 /** Why Claude Code would run a worker in worktree without CedarLoom, the guard with it, undefined where it loads the plugin id: with args,

@@ -331,6 +331,22 @@ test('orca provider: continue refuses a live worker, then starts a new agent in 
   assert.equal(prompts().at(-1), '--prompt=the follow-up\n');
 });
 
+test('orca provider: short answers: a Claude Code worker keeps Concise when continued, until the user picks a style in the main checkout', () => {
+  const { provider, job, worktree, repo } = setup();
+  const style = () => JSON.parse(readFileSync(join(worktree, '.claude', 'settings.local.json'), 'utf8')).outputStyle;
+  const again = (old: string) => {
+    provider('stop', old);
+    return provider('continue', old, '--agent', 'claude').out.job;
+  };
+  assert.equal(style(), 'Concise');
+  const next = again(job);
+  assert.equal(style(), 'Concise');
+  mkdirSync(join(repo, '.claude'));
+  writeFileSync(join(repo, '.claude', 'settings.local.json'), '{"outputStyle":"Explanatory"}');
+  again(next);
+  assert.equal(style(), undefined);
+});
+
 test('orca provider: capabilities reports limit true for every supported agent', () => {
   const cap = (...args: string[]) => spawnSync(process.execPath, [SCRIPT, 'capabilities', ...args], { encoding: 'utf8' });
   for (const a of ['claude', 'codex', 'antigravity']) {
