@@ -25,6 +25,7 @@ import { type Budget, pace, POLL } from '../watch.mts';
 import { cycle, refusedBy } from './cycle.mts';
 import { cleanup, freeAt } from './daily-cleanup.mts';
 import { checkMachine, guardFailures } from './machine-checks.mts';
+import { resolveAppBot } from './repositories.mts';
 
 // The least time between the end of a poll and one a change or `poll` wakes early, so they cost at most a poll a minute (docs/watcher/index.md#change-probe).
 const HINT_GAP = 60_000;
@@ -114,7 +115,7 @@ export async function run(level: LogLevel) {
       self.machine = machine;
       pollEnded();
       probe.watch(handled, unread);
-      await advanceFlowRuns({ ...flowHooks, untrusted: (run) => unsandboxed(readJobs().jobs, run.startedAt ?? '') }, (line) => log(line, 'warn'));
+      await advanceFlowRuns({ ...flowHooks, appBot: resolveAppBot(memory), untrusted: (run) => unsandboxed(readJobs().jobs, run.startedAt ?? '') }, (line) => log(line, 'warn'));
       // Once at start, after the catch-up, then on the first poll after each cleanupTime; a failed run waits for the next one.
       // Between them, a disk at or below the floor under which no worker starts gets one, at most one an hour.
       // clean asks for it at once; its request goes as it is read, so that one request runs one cleanup.

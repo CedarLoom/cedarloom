@@ -233,8 +233,8 @@ export function commandFolders(calls: string[][], start: string, env: NodeJS.Pro
     const to = cdTarget(call, env);
     if (to === null) continue;
     // cd takes a .. after a link off the path as written, cd -P after following the link: each folder is kept both ways.
-    // From others by the real path alone, as they are many.
-    for (const folder of [...folders].flatMap((f) => [resolve(f, to), from(f, to)])) try { if (statSync(folder).isDirectory()) folders.add(others ? whole(folder) : folder).add(realpathSync.native(folder)); } catch { /* cd fails there */ }
+    // From others, and with a .. left in it, by the real path alone, as they are many.
+    for (const folder of [...folders].flatMap((f) => [resolve(f, to), from(f, to)])) try { if (statSync(folder).isDirectory()) folders.add(realpathSync.native(folder)).add(others || folder !== resolve(folder) ? whole(folder) : folder); } catch { /* cd fails there */ }
     if (folders.size > FOLDERS) throw new Error(`its cd calls lead to more than ${FOLDERS} folders`);
   }
   return [...folders];

@@ -4,7 +4,7 @@ import { delimiter, join } from 'node:path';
 import { stagedSkills } from '../../shared/test/bundled.mts';
 import { AGENT_LINE, flowWorktree, gh, jobs, poll, root, status } from './flow-runner-env.mts';
 
-process.env.CEDARLOOM_SKILLS_DIR = stagedSkills();
+process.env['CEDARLOOM_SKILLS_DIR'] = stagedSkills();
 type Ticket = { title: string; body: string; labels: string[]; comments: { author: string; body: string; at: string }[]; events: { event: string; label: string; at: string }[]; refuse?: string; editor?: string; renamer?: string };
 const file = join(root, 'ticket.json'), answers = join(root, 'triage-answers.json'), asked = join(root, 'triage-prompts.json');
 export const ticket = (): Ticket => JSON.parse(readFileSync(file, 'utf8'));
@@ -51,7 +51,7 @@ const prompts = read(${JSON.stringify(asked)}), answers = read(${JSON.stringify(
 writeFileSync(${JSON.stringify(asked)}, JSON.stringify([...prompts, readFileSync(0, 'utf8')]));
 console.log(JSON.stringify({ result: answers[prompts.length] ?? 'no answer left' }));
 `, { mode: 0o755 });
-process.env.PATH = `${bin}${delimiter}${process.env.PATH}`;
+process.env['PATH'] = `${bin}${delimiter}${process.env['PATH']}`;
 
 // A new ticket with labels and body, gh's other answers ctl, and the triage's answers, one per call.
 export function setTicket(labels: string[], { body = 'Fix the title of the start page.', ctl = {}, triage = [] }: { body?: string; ctl?: object; triage?: (object | string)[] } = {}) {
@@ -70,7 +70,7 @@ export const lift = (label: string) => change({ labels: ticket().labels.filter((
 export function work(runId: string, draft: object | null, summary: string, meanwhile?: () => void): string {
   poll();
   meanwhile?.();
-  const { job } = jobs().findLast((j: { flow?: { run: string }; handled?: boolean }) => j.flow?.run === runId && !j.handled);
+  const { job } = jobs().findLast((j) => j.flow?.run === runId && !j.handled)!;
   if (draft) writeFileSync(join(flowWorktree(runId), '.cedarloom', 'draft.json'), JSON.stringify({ ticket: draft }));
   const brief = readFileSync(join(root, `brief-${job}`), 'utf8');
   status(job, { status: 'done', result: { summary, reason: null } });

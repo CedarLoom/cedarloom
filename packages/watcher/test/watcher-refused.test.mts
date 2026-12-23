@@ -7,6 +7,7 @@ import { installSessionProvider } from '../../shared/test/ext-provider.mts';
 import { initRepo } from '../../shared/test/git-repo.mts';
 import { buildFirst, sshOrigin } from './flow-start.mts';
 import { SPEC } from '../../shared/test/spec.mts';
+import { UNEDITED } from './unedited.mts';
 
 // One state folder per test file: the watcher reads XDG_STATE_HOME once, on import.
 const root = mkdtempSync(join(tmpdir(), 'watcher-refused-'));
@@ -44,6 +45,7 @@ const listed = [{ number: 1, title: issue.title, labels: issue.labels, createdAt
 writeFileSync(join(bin, 'gh'), `#!/bin/sh
 cat > /dev/null
 case "$*" in
+  *userContentEdits*) echo '${UNEDITED}' ;;
   "api user --jq .login") echo me ;;
   *"r0: repository"*) echo '{"data":{"r0":{"defaultBranchRef":{${target}}}}}' ;;
   *defaultBranchRef*) echo '{"data":{"repository":{"defaultBranchRef":{"name":"main",${target}},"f0":null,"f1":null,"f2":null,"f3":null}}}' ;;
@@ -86,7 +88,7 @@ test('watcher refused start: an Antigravity start agy would run in its default m
 });
 
 test('watcher refused start: a worker whose agent denied its work ends as refused', () => {
-  writeFileSync(join(dir, 'jobs.json'), JSON.stringify([{ job: 'denied', sessionProvider: providerScript, repo: 'o/x', branch: 'feat/1-x', issue: 1, agent: 'antigravity', started: new Date().toISOString() }]));
+  writeFileSync(join(dir, 'jobs.json'), JSON.stringify([{ job: 'denied', sessionProvider: providerScript, repo: 'o/x', pr: 1, followUp: true, branch: 'feat/1-x', agent: 'antigravity', started: new Date().toISOString() }]));
   run(memory());
   const ended = readFileSync(join(dir, 'tasks.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l)).filter((e) => e.job === 'denied');
   assert.deepEqual(ended.map((e) => e.outcome), ['refused']);
