@@ -16,6 +16,7 @@ export const WORKER_MODES = ['default', 'acceptEdits', 'auto', 'dontAsk', 'bypas
 export const claude = {
   name: 'Claude Code',
   program: 'claude',
+  otherProcess: null,
   bundle: 'claude-code',
   files: ['.claude-plugin/', 'claude-code/', 'hooks/claude-code.json'],
   hookFile: 'hooks/claude-code.json',

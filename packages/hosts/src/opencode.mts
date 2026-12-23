@@ -8,6 +8,7 @@ export const OPENCODE_MODEL = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}\/[A-Za-z0-9][A-
 export const opencode = {
   name: 'OpenCode',
   program: 'opencode',
+  otherProcess: null,
   bundle: 'opencode',
   files: ['opencode/', 'package.json', 'hooks/opencode.mts'],
   hookFile: 'hooks/opencode.mts',
