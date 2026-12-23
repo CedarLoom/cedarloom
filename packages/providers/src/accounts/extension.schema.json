@@ -262,7 +262,7 @@
               }
             },
             "profiles": {
-              "description": "Absolute folders that each hold one Claude Code config folder per session profile the provider runs workers in, whose sessions the usage scan counts. Name the folder that holds the profiles, not a profile, whose name may hold an address.",
+              "description": "Absolute folders that each hold one Claude Code config folder per session profile the provider runs workers in, whose sessions the usage scan counts and the cleanup keeps while they are open. Name the folder that holds the profiles, not a profile, whose name may hold an address.",
               "type": "array",
               "maxItems": 64,
               "uniqueItems": true,

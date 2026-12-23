@@ -2,12 +2,17 @@
 import { existsSync, readdirSync, statfsSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, isAbsolute, join } from 'node:path';
+import { accountsMap } from '@cedarloom/config/config';
+import { readAccounts } from '@cedarloom/config/provider-reads';
+import { pickAccountsProvider } from '@cedarloom/contracts/accounts';
 import { PROVIDERS, type Status } from '@cedarloom/contracts/session';
 import { imageRepository } from '@cedarloom/providers/sandbox/registry';
 import { workerHost, workerTools } from '@cedarloom/providers/session/registry';
 import { hookFreeGit } from '@cedarloom/shared/git';
 import { requireProgram } from '@cedarloom/shared/lock';
 import { sameRepo } from '@cedarloom/shared/repository';
+import { profilesNamed } from '@cedarloom/shared/state';
+import { readHost } from '../capacity.mts';
 import { cleanAgentWorktrees, cleanBranches, cleanUnlisted, expiredRuns, jobsAt, lsofPaths, mayUnmount, mergedLookup, pruneDependencies, retire, salvageDue, staleContainers, sweepCompileCache, sweepRuns, sweepSessions, UNLISTED_PROVIDERS } from '../cleanup.mts';
 import { cleaned, type Cleaned, cloneDir, cloneOf, COMMIT, cwds, DIR, exec, HOUR, loader, log, message, MISHAP, missingJob, readJobs, removals, repoConfig, repositoryOf, SALVAGE, VERSION, writeJobs } from '../common.mts';
 import { configDirs, DISK_FLOOR, provider } from '../starts.mts';
@@ -175,7 +180,11 @@ export function cleanup(watched: [string, string | undefined][], daysKept: numbe
   const openNow = process.getuid && openPaths('session scratch folders');
   if (openNow) {
     try {
-      const swept = sweepSessions(scratchRoot(), configDirs(), openNow, Date.now(), cwds);
+      const accounts = accountsMap(loader(undefined, '{}').accounts);
+      const from = pickAccountsProvider('claude', accounts);
+      // A reading names the session profiles. No start asked for one yet, as after an update; none runs while host.json turns them off.
+      if (!profilesNamed(from) && readHost(DIR)?.usage) readAccounts(['claude'], accounts);
+      const swept = sweepSessions(scratchRoot(), configDirs(), from, openNow, Date.now(), cwds);
       logRemovals('cleanup: session scratch', swept);
       for (const k of swept.kept) log(`cleanup: session scratch: kept clone ${k.path}: ${k.why}`);
     } catch (e) { log(`cleanup: session scratch: ${message(e)}`, 'warn'); }

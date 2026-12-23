@@ -50,9 +50,9 @@ const jobChains = (env: NodeJS.ProcessEnv, sub: string[]) => {
   return ids.map((id) => [join(jobs, id), ...sub.map((_, i) => join(jobs, id, ...sub.slice(0, i + 1)))]);
 };
 
-// The session profile folders each agent's accounts provider named in its last good reading, with that provider
-// (packages/providers/src/accounts/profiles.mts writes them).
-export type AccountProfiles = Record<string, { provider: string; folders: string[] }>;
+// The session profile folders each agent's accounts provider named in its last good reading, with that provider, and past, those named
+// before that still exist, for the cleanup alone (packages/providers/src/accounts/profiles.mts writes them).
+export type AccountProfiles = Record<string, { provider: string; folders: string[]; past?: string[] }>;
 export const accountProfilesFile = (env: NodeJS.ProcessEnv = process.env) => join(stateFolder(env), 'account-profiles.json');
 // A missing or unreadable file, or an entry of another shape, names none: the next good reading writes it anew.
 export function accountProfiles(env: NodeJS.ProcessEnv = process.env): AccountProfiles {
@@ -60,7 +60,8 @@ export function accountProfiles(env: NodeJS.ProcessEnv = process.env): AccountPr
   try { kept = JSON.parse(readFileSync(accountProfilesFile(env), 'utf8')); } catch { return {}; }
   return wellFormed(kept);
 }
-const wellFormed = (kept: unknown): AccountProfiles => Object.fromEntries(Object.entries(kept ?? {}).filter(([, of]) => typeof of?.provider === 'string' && Array.isArray(of.folders) && of.folders.every((folder: unknown) => typeof folder === 'string')));
+const wellFormed = (kept: unknown): AccountProfiles => Object.fromEntries(Object.entries(kept ?? {}).filter(([, of]) => typeof of?.provider === 'string'
+  && [of.folders, of.past ?? []].every((list) => Array.isArray(list) && list.every((folder: unknown) => typeof folder === 'string'))));
 // Why the usage scan does not read a folder an accounts provider named, null when it does. The folder comes from an extension: it must
 // be a plain absolute path to a real folder, never a link, that belongs to the user.
 export function profilesRefusal(folder: string): string | null {
@@ -78,22 +79,27 @@ const profileFolders = (agent: string, env: NodeJS.ProcessEnv) => {
 // Why claudeProjects skips a folder an accounts provider named, one reason per folder it skips.
 export const skippedProfiles = (env: NodeJS.ProcessEnv = process.env): string[] => profileFolders('claude', env).flatMap(({ why }) => why ?? []);
 
-// Claude Code's config folder of each session profile in the folders the accounts provider named, for the cleanup, which must know every
-// open session: a profile keeps its own list of them, also where its projects folder is a link to ~/.claude/projects. So this throws
-// where a profile could be missed, and counts the folders of a provider whose extension is gone too, as its sessions can still run.
-export function claudeProfiles(env: NodeJS.ProcessEnv = process.env): string[] {
+// Whether provider, Claude's accounts provider of the user config, has named its session profiles; a built-in one has none.
+export const profilesNamed = (provider: string, env: NodeJS.ProcessEnv = process.env): boolean => !provider.includes('/') || accountProfiles(env)['claude']?.provider === provider;
+// Claude Code's config folder of each session profile, for the cleanup, which must know every open session: a profile keeps its own list
+// of them, also where its projects folder is a link to ~/.claude/projects. So it reads past folders too, whose sessions can run on, and
+// those of an extension that is gone, and throws where it could miss one: before provider named its folders, and on a list or a folder
+// it cannot read. A folder that does not exist holds no open session.
+export function claudeProfiles(provider: string, env: NodeJS.ProcessEnv = process.env): string[] {
   const file = accountProfilesFile(env);
-  let text: string;
-  try { text = readFileSync(file, 'utf8'); } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return []; throw e; }
-  let kept: unknown;
-  try { kept = JSON.parse(text); } catch { throw new Error(`${file} is no JSON`); }
-  const folders = wellFormed(kept)['claude']?.folders;
-  if (!folders && (typeof kept !== 'object' || kept === null || 'claude' in kept)) throw new Error(`${file} names no session profiles that can be read`);
-  return (folders ?? []).flatMap((folder) => {
-    const why = profilesRefusal(folder);
-    if (why === 'does not exist') return [];
-    if (why !== null) throw new Error(`session profiles in ${folder} not read: ${why}`);
-    return readdirSync(folder).map((profile) => join(folder, profile));
+  let kept: unknown = {};
+  try { kept = JSON.parse(readFileSync(file, 'utf8')); } catch (e) {
+    if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw new Error(`${file} not read: ${(e as NodeJS.ErrnoException).code ?? 'no JSON'}`);
+  }
+  const { claude } = wellFormed(kept);
+  if (!claude && (typeof kept !== 'object' || kept === null || Array.isArray(kept) || 'claude' in kept)) throw new Error(`${file} is damaged`);
+  if (!profilesNamed(provider, env)) throw new Error(`the accounts provider ${provider} has not named its session profiles yet, which \`cedarloom accounts\` asks it for`);
+  return [...claude?.folders ?? [], ...claude?.past ?? []].flatMap((folder) => {
+    try { return readdirSync(folder).map((profile) => join(folder, profile)); } catch (e) {
+      const { code = '' } = e as NodeJS.ErrnoException;
+      if (['ENOENT', 'ENOTDIR', 'ELOOP'].includes(code)) return [];
+      throw new Error(`the session profiles in ${folder} not read: ${code}`);
+    }
   });
 }
 

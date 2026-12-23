@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, delimiter, join, resolve } from 'node:path';
 import { test } from 'node:test';
@@ -372,8 +372,8 @@ test('watcher cleanup: a session scratch folder goes 3 days after its last chang
   const held = heldPaths(`p1\nn${root}/-proj/${id(2)}/f\\xc3\\xbc\n`).filter((path) => path.endsWith('\u00fc'));
   fill(session(2), 'f\u00fc');
 
-  assert.deepEqual(sweepSessions(root, [config], held, Date.now(), () => []).removed, []);
-  const out = sweepSessions(root, [config], held, later, () => []);
+  assert.deepEqual(sweepSessions(root, [config], 'signed-in', held, Date.now(), () => []).removed, []);
+  const out = sweepSessions(root, [config], 'signed-in', held, later, () => []);
   assert.deepEqual(out.removed.map((r) => r.path), [session(1)]);
   assert.ok(out.removed[0].bytes >= 10_000);
   assert.deepEqual([2, 3, 4, 5, 6, 7].filter((n) => existsSync(session(n))), [2, 3, 4, 5, 6, 7]);
@@ -387,32 +387,47 @@ test('watcher cleanup: a session open in a profile an accounts provider named ke
   process.env.XDG_STATE_HOME = join(base, 'state');
   t.after(() => { if (before === undefined) delete process.env.XDG_STATE_HOME; else process.env.XDG_STATE_HOME = before; });
   // Its project folder is gone, so its dependency folder would go after 12 hours. Its projects folder is the shared one, by a link.
-  const open = '00000001-0000-4000-8000-000000000000', ended = '00000002-0000-4000-8000-000000000000';
+  const open = '00000001-0000-4000-8000-000000000000', ended = '00000002-0000-4000-8000-000000000000', past = '00000003-0000-4000-8000-000000000000';
   const project = projectName(join(base, 'gone'));
   const modules = (session) => join(root, project, session, 'node_modules');
-  for (const session of [open, ended]) fill(join(modules(session), 'dep'));
+  for (const session of [open, ended, past]) fill(join(modules(session), 'dep'));
   mkdirSync(join(config, 'projects'), { recursive: true });
   mkdirSync(join(profiles, '5-account', 'sessions'), { recursive: true });
   symlinkSync(join(config, 'projects'), join(profiles, '5-account', 'projects'));
-  writeFileSync(join(profiles, '5-account', 'sessions', `${process.pid}.json`), JSON.stringify({ pid: process.pid, sessionId: open }));
+  const record = join(profiles, '5-account', 'sessions', `${process.pid}.json`), openRecord = JSON.stringify({ pid: process.pid, sessionId: open });
   writeFileSync(join(profiles, 'sequence.json'), '{}');
+  // A link that leads to itself and the damaged record of a process that is gone hold no open session.
+  symlinkSync('loop', join(profiles, 'loop'));
+  writeFileSync(join(profiles, '5-account', 'sessions', '999999999.json'), '');
+  const older = join(base, 'older', 'sessions');
+  mkdirSync(join(older, '1-account', 'sessions'), { recursive: true });
+  writeFileSync(join(older, '1-account', 'sessions', `${process.pid}.json`), JSON.stringify({ pid: process.pid, sessionId: past }));
   mkdirSync(state, { recursive: true });
   const named = (text) => writeFileSync(join(state, 'account-profiles.json'), text);
-  const folders = (...list) => named(JSON.stringify({ claude: { provider: 'pool/acc', folders: list } }));
-  const sweep = () => sweepSessions(root, [config], [], Date.now() + 13 * 3_600_000, () => []);
+  const sweep = (provider = 'pool/acc') => sweepSessions(root, [config], provider, [], Date.now() + 13 * 3_600_000, () => []);
 
-  symlinkSync(profiles, join(base, 'link'));
-  folders(join(base, 'link'));
-  assert.throws(sweep, /link not read: not a real folder/);
-  for (const damaged of ['{', 'null', '{"claude":{}}']) {
+  // No list, one of another provider alone, and an unreadable or damaged one.
+  assert.throws(() => sweep(), /pool\/acc has not named its session profiles yet/);
+  named('{"claude":{"provider":"other/acc","folders":[]}}');
+  assert.throws(() => sweep(), /pool\/acc has not named its session profiles yet/);
+  for (const damaged of ['{', 'null', '[]', '{"claude":{}}', '{"claude":{"provider":"pool/acc","folders":[],"past":"x"}}']) {
     named(damaged);
-    assert.throws(sweep, /account-profiles\.json/, damaged);
+    assert.throws(() => sweep('signed-in'), /account-profiles\.json/, damaged);
   }
-  assert.ok(existsSync(modules(ended)));
-  // A folder that does not exist holds no session. The extension of pool/acc is not installed: its session is open all the same.
-  folders(join(base, 'missing'), profiles);
+  rmSync(join(state, 'account-profiles.json'));
+  mkdirSync(join(state, 'account-profiles.json'));
+  assert.throws(() => sweep('signed-in'), /account-profiles\.json not read: EISDIR/);
+  rmSync(join(state, 'account-profiles.json'), { recursive: true });
+  // The damaged record of a running process, named without its profile, whose name can hold an address.
+  named(JSON.stringify({ claude: { provider: 'pool/acc', folders: [join(base, 'missing'), profiles], past: [older] } }));
+  writeFileSync(record, '');
+  assert.throws(() => sweep(), (e) => e.message === `the sessions of a config folder in ${profiles} not read: ${process.pid}.json is no JSON`);
+  for (const session of [open, ended, past]) assert.ok(existsSync(join(modules(session), 'dep', 'f')), session);
+
+  // The extension of pool/acc is not installed and a past folder is no longer named: their sessions are open all the same.
+  writeFileSync(record, openRecord);
   assert.deepEqual(sweep().removed.map((r) => r.path), [modules(ended)]);
-  assert.ok(existsSync(join(modules(open), 'dep', 'f')));
+  for (const session of [open, past]) assert.ok(existsSync(join(modules(session), 'dep', 'f')), session);
 });
 
 // The folder name Claude Code gives a project in its scratch root.
@@ -548,7 +563,7 @@ test('watcher cleanup: a scratch folder whose project folder is gone loses its d
   const sweep = (hours) => {
     const now = Date.now() + hours * HOUR;
     utimesSync(transcript, new Date(now - HOUR), new Date(now - HOUR));
-    return sweepSessions(root, [config], [join(pad(gone, 3), 'log')], now, () => [join(kept.used, 'src')]);
+    return sweepSessions(root, [config], 'signed-in', [join(pad(gone, 3), 'log')], now, () => [join(kept.used, 'src')]);
   };
 
   assert.deepEqual(sweep(11), { removed: [], failed: [], kept: [] });
