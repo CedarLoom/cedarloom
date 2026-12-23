@@ -59,7 +59,7 @@ const memory = () => ({ scoped: new Map(), seen: new Map(), green: new Map(), la
 
 test('stale issue claim: a poll removes cl:session, with a comment, from a claim no worker or heartbeat holds, and keeps the others', () => {
   const started = new Date(Date.now() - 600_000).toISOString();
-  writeFileSync(join(dir, 'jobs.json'), JSON.stringify([{ job: 'job-7', sessionProvider: provider, repo: 'o/a', branch: 'fix/7-x', issue: 7, started }]));
+  writeFileSync(join(dir, 'jobs.json'), JSON.stringify([{ job: 'job-7', sessionProvider: provider, repo: 'o/a', branch: 'fix/7-x', issue: 7, started, flow: { run: 'r7', step: 'build', occurrence: 1, kind: 'build' } }]));
   writeFileSync(calls, '');
   const log = console.log;
   console.log = () => {};

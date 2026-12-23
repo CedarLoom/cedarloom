@@ -147,7 +147,7 @@ export function batchIssuesOf(state: RunState): { number: number; title: string;
 // issues in one list, one row each.
 export const checkBodyOf = (state: RunState, body: string) => (state.batch === null ? body : `**Done when:**\n${[body, ...batchIssuesOf(state).map((i) => i.body)].flatMap((b) => doneItems(b).map((item) => item.replace(/^[ \t]+/, ''))).join('\n')}\n`);
 // The line of the run's pull request that names its issue: the repository provider's closing line, or for an outside tracker's issue,
-// which no closing reference reaches, its reference, as a build's pull request names it (ends.mts), and the merge closes it (closeOutside).
+// which no closing reference reaches, its reference, and the merge closes it (closeOutside).
 export const closingOf = (state: RunState, issue: number) => (state.tracker === null ? repositoryOf(state.repo ?? '').closingLine(state.repo ?? '', issue) : refOf(state.tracker, issue, state.key));
 export const run = promisify(execFile);
 
@@ -215,7 +215,7 @@ export type FlowStart = {
   labels: string[];
   // The task's model override per step role (model-override.mts resolveRunModels), recorded in run.started; none where it sets nothing.
   models?: RunModels | undefined;
-  // Whether branch is on origin: the run then continues it from its head, fetched, as a build worker continues its issue's branch.
+  // Whether branch is on origin: the run then continues it from its head, fetched.
   continues?: boolean | undefined;
   // The run's id (newFlowRunId), where the caller names it before the start; a new one otherwise. trigger: the flow trigger that started
   // it and the key of the event it fired on (trigger-runner.mts), which its run.started records.

@@ -55,8 +55,8 @@ export function raisedWhy(p: AgentStep, plan: () => FlowPlan = () => runPlan(p.s
 // step role (run.started.models, overrideStep); else those of its modelRole,
 // else for an agent step those of the build role, for a merge's those of the review role for a review, recheck or security review, else
 // of the build role; at the run's risk class, from the config of the repository's clone, which no worker of the run writes. A reviewer
-// that runs a command is no worker's candidate. A build step on the build role starts as a build worker of the run's issue does
-// (issues.mts): on the candidates of the issue's size (buildFor), except for critical work and a retry, which take the class's, as does
+// that runs a command is no worker's candidate. A build step on the build role starts
+// on the candidates of the issue's size (buildFor), except for critical work and a retry, which take the class's, as does
 // a size whose candidates all run on model servers where the start takes none (onServer false: it continues an asked worker). override: the
 // candidates are the run's override, which must still meet its floor at the run's current risk (overrideBelow) where floored.
 export function candidatesOf(p: AgentStep, cfg: Resolved, risk: Risk, onServer: boolean, floored = true): { candidates: Candidate[]; override: boolean; effort?: string } {
@@ -104,7 +104,7 @@ export function briefOf({ state, step, place, occurrence, tree }: AgentStep, thr
   // An instruction step follows its text alone; any other worker step its skill, else the default skill, and its text.
   const skill = step.kind === 'instruction' ? null : stepSkill(step.skill, runStart(state));
   const where = step.kind === 'fanOut' ? `as target ${place.target} of ${step.targets.length}, each in a worktree of its own at the run's head` : place.branchPath.length ? `in parallel branch ${place.branchPath.at(-1)}, beside the step's other branches` : hand ? `in a worktree of its own on branch \`${hand}\`, which holds the run's head` : "in the run's worktree";
-  // A step outside parallel branches and fanOut targets on an issue decides by needsHuman, asks its owner as a build worker does, and reports
+  // A step outside parallel branches and fanOut targets on an issue decides by needsHuman, asks its owner, and reports
   // its issue done while its run built nothing: a reply continues it where questions holds, else its question ends the run. Any other
   // works alone.
   const asks = topLevel({ state, step, place });

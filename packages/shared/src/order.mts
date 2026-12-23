@@ -5,7 +5,7 @@
 // of its areas (docs/watcher/start-order.md#limits-per-scope).
 
 // The work classes, the first to start first: a red default branch's fix, a security alert's fix, a follow-up on an open pull request,
-// an agent step of a flow run that runs, a ready issue's build worker, a scheduled run.
+// an agent step of a flow run that runs, a ready issue's flow run, a scheduled run.
 const WORK = ['red', 'alert', 'follow-up', 'flow', 'ready', 'scheduled'] as const;
 type Work = (typeof WORK)[number];
 // A repository's priority in the user config's watch, the highest first.

@@ -74,7 +74,7 @@ export function pollLabelRuns(role: LabelRun, repo: string, clone: () => string,
     note(poll, at, `flow run ${runId} of ${template} started on ${branch}${claim}`);
   }
 }
-// Each open flow run of a ready issue without a pull request holds a slot for its whole build, as a build worker holds one until its pull
+// Each open flow run of a ready issue without a pull request holds a slot until its pull
 // request opens: under its branch's key (live), which its step jobs run under, so it counts as a worker and toward maxOpenPullRequests
 // (starts.mts usage) between its steps too, with the files its issue names for area limits (runFiles). A step's start takes the slot
 // (flow-runner.mts queueFlowSteps). A refine or shape run opens no pull request: each of its steps waits for
