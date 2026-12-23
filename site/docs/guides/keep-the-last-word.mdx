@@ -6,7 +6,7 @@ description: See what CedarLoom's guard refuses, and protect your main branch an
 
 # Keep the last word
 
-At the end, merges, releases and settings stay your decision, with two locks: CedarLoom's guard on your computer and the rules on GitHub.
+At the end, CedarLoom's guard looks at the commands of your agents, and rules on GitHub protect your main branch and your release tags.
 
 ## Before you start
 
@@ -15,7 +15,7 @@ You need:
 - Claude Code with CedarLoom, as in [Your first change with CedarLoom](/guides/your-first-change)
 - a repository on GitHub that you may administer, such as `trail-notes`
 
-Steps 3 and 4 use GitHub's rulesets. Public repositories have them on every plan, private ones only on a [paid plan](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/about-rulesets). `trail-notes` is private. On the free plan, make it public first (**Settings**, **General**, **Change visibility**), or only read these two steps.
+Steps 3 and 4 use GitHub's rulesets. Public repositories have them on every plan, private ones only on a [paid plan](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/about-rulesets). `trail-notes` is private. On the free plan, make it public first (**Settings**, **General**, **Change visibility**), or only read these two steps. Public means that anyone can read the code, the issues and the history, so never do this with a repository that holds anything private.
 
 ## Step 1: See the guard at work
 
@@ -42,7 +42,7 @@ CedarLoom guard refused a merge outside the merge path: `gh pr merge 999 --squas
 | Print or change the GitHub login | you |
 | Change CedarLoom's own safety settings, or turn the guard off | you, in a terminal |
 
-The guard reads the commands it recognizes. The rules on GitHub are the second lock: GitHub checks them itself, whoever sends the change. So set both. The full list: [Guard](/reference/plugins/github#guard).
+The guard reads the commands it recognizes. The rules on GitHub are the second lock, for the main branch and the release tags: GitHub checks them itself, whoever sends the change. So set both. The full list: [Guard](/reference/plugins/github#guard).
 
 ## Step 3: Protect the main branch
 
@@ -69,7 +69,7 @@ People install what a tag points to, so a published tag should never move. In th
 1. **Ruleset Name**: `release tags`
 2. **Enforcement status**: Active
 3. **Target tags**: Add target, then Include by pattern, `v*`
-4. **Bypass list**: the person or app that creates your releases
+4. **Bypass list**: Repository admin if you publish releases yourself, else the app that creates them
 5. **Rules**, switched on: Restrict creations, Restrict updates, Restrict deletions
 
 Choose **Create**. Now only those on the bypass list can create a tag such as `v1.0.0`.
@@ -80,16 +80,16 @@ Choose **Create**. Now only those on the bypass list can create a tag such as `v
 cedarloom doctor
 ```
 
-The command tests the guard with a planted merge command. For each repository the watcher looks after, it also reads the rules on the main branch and on the newest release tag. A line with `FAIL` or `WARN` names what is missing. For a private repository on the free plan, it says that the rulesets cannot be read.
+The command tests the guard with a planted merge command. For each repository the watcher looks after, it also reads the rules on the main branch and on the newest release tag. A line with `FAIL` or `WARN` names what is missing. For a private repository on the free plan, it says that the rulesets cannot be read. Without a release, it says nothing about tags.
+
+A larger setup, with a merge queue and signed commits: [A recommended setup](/recommended-setup).
 
 ## If it does not work
 
 - **GitHub says that the rules are not enforced.** Your plan has no rulesets for private repositories. See the start of this guide.
 - **A pull request waits forever for `check`.** The name in the ruleset must be the name of the job, and the workflow must run on every pull request.
-- **The guard does not refuse the command in step 1.** Run `cedarloom doctor` and read the lines about the guard and the hooks.
+- **You see no refusal in step 1.** Claude may have noticed that the pull request does not exist and run nothing. Ask again for exactly this command. If it runs, use `cedarloom doctor` and read its lines about the guard and the hooks.
 
 ## Next
 
 [Learn from mistakes](/guides/learn-from-mistakes): turn what went wrong into a better setup.
-
-A larger setup, with a merge queue and signed commits: [A recommended setup](/recommended-setup).

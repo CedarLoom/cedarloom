@@ -54,7 +54,7 @@ This counts for every session on this computer, the one with your task and the w
 While you are away, a session:
 
 - does not ask you anything in the terminal
-- takes a choice by itself when it is safe and easy to undo
+- takes a choice by itself when it is safe and easy to undo. The watcher's workers ask you about these too, unless you change that (step 6)
 - writes every other question down, with the options and its recommendation, and goes on with the work that does not depend on it
 
 A question becomes an issue with the label `cl:needs-decision`, unless the task says where questions go. A worker's question stands on its pull request or issue, with the label `cl:needs-human`. In a public repository these are public too.
@@ -80,15 +80,15 @@ If your time is up before you return, you do not need the command. The same mess
 
 ## Step 5: Answer in one go
 
-Reply with the number of each question and your choice:
+Reply with the number of each question and your choice. For a message with four questions, this could be:
 
 ```text
-1 a, 2 rec, 3 b with two decimals, 4 defer
+1 a, 2 rec, 3 b with a short note in the README, 4 defer
 ```
 
 - `1 a` takes option a of question 1.
 - `2 rec` takes the recommendation.
-- `3 b with two decimals` takes option b and adds your words.
+- `3 b with a short note in the README` takes option b and adds your words.
 - `4 defer` sets the question aside. An issue is not asked again until you remove its label `cl:deferred`. A worker's question comes back the next time.
 
 `all recommended` takes every recommendation. A question you leave out stays open.
@@ -105,6 +105,8 @@ cedarloom choices
 
 Each line names a task and the choice. If there are none, you see `no defaults taken`. If you disagree, reply on the pull request before you merge it.
 
+In depth: [Questions and away](/reference/questions).
+
 ## If it does not work
 
 - **`The away command read no span in "..."`**: write the time in one of the forms of step 2.
@@ -114,5 +116,3 @@ Each line names a task and the choice. If there are none, you see `no defaults t
 ## Next
 
 [When a check turns red](/guides/when-a-check-turns-red): what the watcher repairs without you.
-
-In depth: [Questions and away](/reference/questions).

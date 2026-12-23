@@ -85,17 +85,21 @@ Then choose:
 - **Fix it.** Commit and push your fix, then remove the label:
 
   ```sh
+  git add .
+  git commit -m "fix: repair the failed check"
   git push
   gh pr edit 7 --remove-label cl:needs-human
   ```
 
-- **Give it up.** Close the pull request, and make the ticket clearer before you mark it ready again. A ticket that fails twice often leaves something open: [Write a ticket an agent can build](/guides/write-a-ticket).
+- **Give it up.** Close the pull request with `gh pr close 7`. If it came from a ticket, make the ticket clearer before you mark it ready again. A ticket that fails twice often leaves something open: [Write a ticket an agent can build](/guides/write-a-ticket).
 
 Then go back to the main branch with `git switch main`.
 
 ## Step 5: Merge when it is green
 
 When every check is green and no label holds it, read the pull request and merge it on GitHub.
+
+In depth: [Follow-ups and merges](/reference/watcher/follow-ups).
 
 ## If it does not work
 
@@ -106,5 +110,3 @@ When every check is green and no label holds it, read the pull request and merge
 ## Next
 
 [Keep the last word](/guides/keep-the-last-word): which steps stay yours.
-
-In depth: [Follow-ups and merges](/reference/watcher/follow-ups).

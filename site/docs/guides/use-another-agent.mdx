@@ -25,11 +25,11 @@ Each agent has its own install commands. Run those of your agent in a terminal:
 - [OpenCode](/reference#opencode)
 - [GitHub Copilot CLI](/reference#github-copilot-cli)
 
-Then start the agent again.
+There are two plugins to install, `cedarloom` and `cedarloom-skills`. With OpenCode, the first one brings both. Then start the agent again.
 
 **Codex needs two more steps.** First, type `/hooks` in Codex and trust the hooks of CedarLoom. Hooks are small checks that run beside the agent, and the guard is one of them. Until you trust them, Codex works without the guard.
 
-Then copy the review agents, which Codex does not take from a plugin:
+Then copy the review agents, which Codex does not take from a plugin. Run this in a folder outside your projects:
 
 ```sh
 git clone --depth 1 --branch stable https://github.com/CedarLoom/cedarloom.git cedarloom-stable
@@ -71,12 +71,12 @@ From here on, the steps are the same: build, review, pull request. Read the pull
 
 Plan mode, called the plan agent in OpenCode, is where an agent shows you a plan and waits for your yes.
 
-| Agent | What is different today |
+| Agent | What is different |
 |---|---|
 | Codex | Away mode is only an instruction: nothing stops a question if Codex asks one. The hooks and the review agents need the extra steps above. |
 | Antigravity | Away mode refuses questions, but not plan mode. |
 | OpenCode | Away mode refuses questions, but not the plan agent. After each update of the plugin folder, run its `install.mjs` again. |
-| Copilot CLI | Experimental: built from GitHub's documentation and not yet tried in a live session. Away mode refuses questions, but not plan mode. |
+| Copilot CLI | Experimental: built from GitHub's documentation and not tried in a live session. Away mode refuses questions, but not plan mode. |
 
 None of the four has Claude Code's built-in review commands. A reviewer there reads the change by itself. The full comparison: [Agents](/reference/plugins#agents).
 
@@ -88,7 +88,13 @@ The watcher can also start its workers on another agent. Name the agents you wan
 cedarloom config set agents '["claude","codex"]'
 ```
 
-The watcher then picks an agent for each ticket by the task and by the room left in your accounts. Workers on OpenCode and Copilot CLI are experimental.
+Check it:
+
+```sh
+cedarloom config show | grep '^agents'
+```
+
+You should see both names. The watcher then picks an agent for each ticket by the task and by the room left in your accounts. Workers on OpenCode and Copilot CLI are experimental.
 
 ## If it does not work
 

@@ -44,6 +44,8 @@ gh issue edit 4 --add-label cl:risk:elevated
 
 You should see the link of the issue, and the label on its page. If a ticket has two risk labels, the higher one counts.
 
+In the Implement flow, the class picks the model that builds the ticket. It adds no review: that is step 3 or 4.
+
 The flow with review sets no label. If you use step 3 or 4, label each ticket yourself. A ticket without a label then counts as `elevated`.
 
 ## Step 3: Turn on reviews for all tickets
@@ -75,6 +77,8 @@ cedarloom config set flow.default builtin/implement
 The rule is for everyone who works on the project, so it goes into the project:
 
 ```sh
+git switch main
+git pull
 git switch -c review-rules
 cedarloom config set --scope project flow.select '[{"when":{"risk":["elevated","critical"]},"template":"builtin/implement-review"}]'
 ```
@@ -122,9 +126,9 @@ git push -u origin critical-files
 gh pr create --fill
 ```
 
-Merge the pull request on GitHub, then run `git switch main` and `git pull` again. From then on, a change to `trails.json` counts as critical, and the watcher leaves its merge to you.
+Merge the pull request on GitHub, then run `git switch main` and `git pull` again. From then on, a change to `trails.json` counts as critical, and even if you let the watcher merge, it leaves this one to you.
 
-If you know that a ticket changes such a file, label it `cl:risk:critical` before you mark it ready. With the rule of step 4, a run that finds out only after the build stops, and the ticket comes back to you.
+If you know that a ticket changes such a file, label it `cl:risk:critical` before you mark it ready. Take a ticket labelled `cl:risk:routine`, with the rule of step 4. If its build changes `trails.json`, the review steps for critical work are missing. The run then stops, and the ticket comes back to you.
 
 ## If it does not work
 
