@@ -525,6 +525,8 @@ test('watcher merge: kaizen proposal merge hold: a pull request whose issue a ka
     assert.ok(!merged(unread) && unread.lines.some((l) => l.includes('proposals.jsonl:1: invalid JSON')), unread.lines.join('\n'));
   } finally {
     rmSync(file, { force: true });
+    // The unreadable file's failed step, which a later test must not find.
+    rmSync(join(dir, 'notices.json'), { force: true });
     if (runId) rmSync(runDir(runId), { recursive: true, force: true });
     writeFileSync(jobsFile, before);
   }
