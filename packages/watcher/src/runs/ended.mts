@@ -17,7 +17,7 @@ import { unreadyOf } from './scripts.mts';
 import { rewrittenNote } from './ticket.mts';
 import { triageNote } from './triage.mts';
 
-// The issue of a flow run, once the run ends (flow-runner.mts), as settle leaves a build worker's: it loses cl:session and the label that
+// The issue of a flow run, once the run ends (flow-runner.mts): it loses cl:session and the label that
 // started the run, the refine or shape label for a run that label started (labelRunOf, whatever its template) and else the ready label, and goes to the
 // owner unless the run ended done, merged or with proposals only. The comment names the run, whose journal says why: a reason can hold
 // this machine's paths. A done builtin/maintain run first files its drafts as its plan issue.
@@ -75,11 +75,11 @@ export function flowEnded(state: RunState, again = false) {
       if (again) unsettled(state.runId, true);
       return;
     }
-    // As a build's issue (ends.mts settle): an outside tracker's has no ready label, and an open pull request of its branch holds its
+    // An outside tracker's issue has no ready label, and an open pull request of its branch holds its
     // queue entry (pollTracker building) until the merge closes it (closeOutside).
     // A run that failed outside its work, by the worker of its newest failed step (step.ended failure), after which only steps of
     // parallel branches or fanOut targets ended, its siblings, with no other step failed on its work, and without a pull request gets
-    // the one retry a build worker gets (retryOnce): its issue gets its ready label back, unless queued, and the retry continues the
+    // the one retry (retryOnce): its issue gets its ready label back, unless queued, and the retry continues the
     // branch where the run pushed it. A run that went on past that step failed for another reason. The retry's labels are its own. A
     // retry that fails part-way leaves the issue to its owner below, as the end settles again without a retry.
     const ended = state.steps.filter((x) => x.endedAt !== null).sort((a, b) => Date.parse(a.endedAt!) - Date.parse(b.endedAt!));
@@ -175,7 +175,8 @@ function flowEnding(state: RunState) {
 }
 // The hooks of every flow run the watcher ends.
 export const flowHooks = { ending: flowEnding, ended: (state: RunState) => flowEnded(state) };
-// The number of a pull request of repo's branch that the run that started at startedAt opened, as prOf takes a job's; null for none.
+// The number of a pull request of repo's branch that the run that started at startedAt opened, never an earlier
+// attempt's on a reused branch: one opened before the run started (10 minutes allowed for this machine's clock) or closed before it; null for none.
 function openedOn(repo: string, branch: string, startedAt: string): number | null {
   const at = Date.parse(startedAt);
   if (!branch || Number.isNaN(at)) return null;
@@ -198,8 +199,7 @@ function alertRunEnded(state: RunState, again: boolean) {
   try {
     const { alerts, retries } = alertsOf(state);
     if (!alerts.length) return unsettled(state.runId, true);
-    // A pull request the run opened whose number its journal missed (a lost answer of the create) is found by its branch, as a fix
-    // worker's is (ends.mts prOf).
+    // A pull request the run opened whose number its journal missed (a lost answer of the create) is found by its branch.
     const pr = state.pr ?? openedOn(repo, branch, state.startedAt ?? '');
     if (pr !== null) {
       edited(ALERTS, () => {
