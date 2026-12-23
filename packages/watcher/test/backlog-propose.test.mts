@@ -33,6 +33,8 @@ const card = (issues: number[], overrides: object = {}) => ({
   ...overrides,
 });
 
+const isThread = (v: unknown): v is { nodes: { body: unknown }[] } => typeof v === 'object' && v !== null && 'nodes' in v && Array.isArray(v.nodes);
+
 // The event, which is a proposal.created one.
 const created = (e: ProposalEvent | undefined) => {
   assert.ok(e?.event === 'proposal.created');
@@ -219,7 +221,9 @@ test('packages/watcher/src/backlog.mts fetch stops on RATE_LIMIT without retry a
     { number: 2, title: 'Untrusted', body: 'bad', author: { login: 'outsider' }, comments: { nodes: [] } },
   ], (login) => login === 'owner');
   assert.equal(filtered[0]!['title'], 'Trusted');
-  assert.equal(Object(filtered[0]!['comments']).nodes[0].body, null);
+  const comments = filtered[0]!['comments'];
+  assert.ok(isThread(comments));
+  assert.equal(comments.nodes[0]!.body, null);
   assert.equal(filtered[1]!['title'], null);
   assert.equal(filtered[1]!['body'], null);
 });
