@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { eventSupport } from '@cedarloom/config/triggers';
 import { CLI, fakeHost, parses, PLUGINS, VERSION } from './fixtures.mts';
+import { testFolder } from '../../packages/shared/test/temp.mts';
 
 function makeEnv(userConfig: object, projectConfig?: object) {
-  const home = realpathSync(mkdtempSync(join(tmpdir(), 'cli-triggers-')));
+  const home = realpathSync(testFolder('cli-triggers-'));
   mkdirSync(join(home, 'claude', 'plugins'), { recursive: true });
   writeFileSync(
     join(home, 'claude', 'plugins', 'installed_plugins.json'),
@@ -73,6 +73,8 @@ test('triggers cli: parses all five subcommands, prints valid JSON, and the more
     ['nightly', 'user', false, true, true, null],
     ['refine', 'default', true, true, true, null],
     ['shape', 'default', true, false, true, null],
+    ['triage', 'default', true, false, true, null],
+    ['triage-opened', 'default', true, false, true, null],
   ]);
 
   // Project scope cannot enable a trigger; disabling works.
@@ -228,6 +230,6 @@ test('triggers remove deletes the entry from the named layer only, and refuses a
   assert.deepEqual(json('remove', 'nightly'), { name: 'nightly', scope: 'user', removed: true });
   assert.deepEqual(JSON.parse(readFileSync(userFile, 'utf8')).flow.triggers, { labelled });
   assert.deepEqual(JSON.parse(readFileSync(`${userFile}.bak`, 'utf8')).flow.triggers, { nightly, labelled });
-  assert.deepEqual(json('list').triggers.map((t: { name: unknown }) => t.name), ['backlog', 'backlog-merges', 'implement', 'labelled', 'maintain', 'maintain-merges', 'orgwide', 'refine', 'shape']);
+  assert.deepEqual(json('list').triggers.map((t: { name: unknown }) => t.name), ['backlog', 'backlog-merges', 'implement', 'labelled', 'maintain', 'maintain-merges', 'orgwide', 'refine', 'shape', 'triage', 'triage-opened']);
   assert.equal(cli('remove', 'nightly').status, 1);
 });

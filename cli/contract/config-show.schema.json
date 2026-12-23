@@ -466,6 +466,64 @@
                 "layer"
               ]
             },
+            "triage": {
+              "type": "object",
+              "properties": {
+                "grade": {
+                  "type": "string"
+                },
+                "effort": {
+                  "type": "object",
+                  "properties": {
+                    "low": {
+                      "type": "string"
+                    },
+                    "high": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "low",
+                    "high"
+                  ]
+                },
+                "candidates": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "agent": {
+                        "type": "string"
+                      },
+                      "model": {
+                        "type": "string"
+                      },
+                      "effort": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "agent",
+                      "model"
+                    ]
+                  }
+                },
+                "layer": {
+                  "type": "string",
+                  "enum": [
+                    "default",
+                    "user",
+                    "owner",
+                    "local",
+                    "project"
+                  ]
+                }
+              },
+              "required": [
+                "candidates",
+                "layer"
+              ]
+            },
             "levels": {
               "type": "object",
               "properties": {
@@ -1149,6 +1207,7 @@
             "judge",
             "improve",
             "analyze",
+            "triage",
             "levels",
             "fableFallback"
           ]

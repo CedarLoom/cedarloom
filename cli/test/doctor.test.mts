@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { delimiter, dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { copyPlugin } from '../../packages/shared/test/bundled.mts';
 import { installSessionProvider, linkGit } from '../../packages/shared/test/ext-provider.mts';
 import { CLI, parses, PLUGINS, setup, VERSION } from './fixtures.mts';
+import { testFolder } from '../../packages/shared/test/temp.mts';
 
 // The NODE_OPTIONS under which the Directory answers each path of files with its text, and any other request with a 404.
 function directory(home: string, files: Record<string, string>) {
@@ -444,7 +444,7 @@ test('cli: doctor leaves no temporary file when it cannot keep the usage scan', 
 
 test('cli: doctor reports requested extensions', () => {
   const { home, env } = setup('{}');
-  const repoDir = realpathSync(mkdtempSync(join(tmpdir(), 'cli-ext-req-')));
+  const repoDir = realpathSync(testFolder('cli-ext-req-'));
   try {
     for (const args of [['init', '-q'], ['remote', 'add', 'origin', 'https://github.com/acme/proj.git']]) {
       assert.equal(spawnSync('git', ['-C', repoDir, ...args]).status, 0);

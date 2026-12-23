@@ -23,6 +23,7 @@ export {
   choicesMade,
   cliCompatibility,
   cliUpdate,
+  lastTriage,
   mishapLog,
   logLines,
   needsHumanNever,

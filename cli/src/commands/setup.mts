@@ -80,10 +80,6 @@ async function setupCommand(command: Setup) {
 
   steps.push(...AGENTS.filter((a) => agents.includes(a)).flatMap((a) => shortAnswerSteps(a, c.path)));
 
-  // Check @cedarloom/skills plugin presence across detected hosts.
-  const skillsPin = readSkillsPin(pluginFolder());
-  for (const [agent, skills] of Object.entries(SKILLS)) if (agents.includes(agent) && !skills.installed(skillsPin)) steps.push(`skills plugin (${PLUGIN_AGENTS[agent as PluginAgent].name}): ${skills.install(skillsPin)}`);
-
   if (cfg.extensions?.length) {
     const extChecks = await extensionFindings(pluginFolder(), cfg.extensions);
     for (const check of extChecks) steps.push(check.text);
@@ -98,11 +94,15 @@ async function setupCommand(command: Setup) {
   console.log(proposal.stdout.slice(0, balanced.index).trimEnd());
   if (items.length) console.log([`user config ${userFile()}:`, ...items.map((i) => `  ${i.name === 'config set' ? `set ${i.key.join('.')} ${JSON.stringify(i.value)}` : `watch add ${repo} ${c.path}`}`)].join('\n'));
   if (labels.length) console.log([`labels to create in ${repo}:`, ...labels.map((l) => `  ${l}`)].join('\n'));
-  // The hosts the agents name, once this plan's agents are set, with their CLI and no install of this version: a worker loads its
-  // host's own install, which applying brings, as cedarloom update at this version does.
+  // The selected hosts the agents name, once this plan's agents are set, with no install of this version: a worker loads its host's own
+  // install, which applying brings with the skills bundle, as cedarloom update at this version does.
   const agentsSet = items.find((i): i is SetKey => i.name === 'config set' && i.key.join('.') === 'agents')?.value;
   const named = Array.isArray(agentsSet) ? (Object.keys(PLUGIN_AGENTS) as PluginAgent[]).filter((h) => agentsSet.includes(h)) : configuredHosts();
-  const hosts = named.filter((h) => onPath(PLUGIN_AGENTS[h].program) && installOf(h)?.version !== VERSION);
+  const hosts = named.filter((h) => agents.includes(h) && installOf(h)?.version !== VERSION);
+  // An update of an older install in Claude Code updates the bundle, and adds none.
+  const brings = (h: PluginAgent) => hosts.includes(h) && (h !== 'claude' || installOf(h) === undefined);
+  const skillsPin = readSkillsPin(pluginFolder());
+  for (const [host, skills] of Object.entries(SKILLS) as [PluginAgent, (typeof SKILLS)[PluginAgent]][]) if (agents.includes(host) && !brings(host) && !skills.installed(skillsPin)) steps.push(`skills plugin (${PLUGIN_AGENTS[host].name}): ${skills.install(skillsPin)}`);
   if (hosts.length) console.log(`plugin to install at ${VERSION} in: ${hosts.map((h) => PLUGIN_AGENTS[h].name).join(', ')}`);
   if (steps.length) console.log(['your steps:', ...steps.map((s) => `  ${s}`)].join('\n'));
   const plan = { path: c.path, agents: c.agents ?? null, items, labels, hosts };

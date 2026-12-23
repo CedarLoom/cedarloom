@@ -2,13 +2,13 @@
 // refused to a session. A new subcommand fails the first test until it stands in one of the two lists.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { decideHook, guardCommand } from '../../packages/guard/test/guard-helper.mts';
 import { usageText } from '../src/commands.mts';
+import { testFolder } from '../../packages/shared/test/temp.mts';
 
 const WATCHER = fileURLToPath(new URL('../../packages/watcher/src/cedarloom.mts', import.meta.url));
 
@@ -43,7 +43,7 @@ const SESSION = [
   'start', 'stop', 'status', 'statusline', 'logs', 'list', 'resources', 'take', 'handback', 'cancel', 'poll', 'clean', 'hold', 'release', 'answer', 'ready-check',
   'issue new', 'issue view', 'issue edit', 'issue split', 'issue block', 'claim', 'claim release', 'watch remove', 'watch list', 'pause', 'merge off', 'update',
   'config show', 'config compare', 'config schema', 'capabilities', 'setup', 'lint', 'doctor', 'accounts', 'usage', 'health', 'mishaps', 'todo', 'report', 'tasks', 'inventory', 'inventory diff', 'export',
-  'choices', 'history', 'measures', 'scores', 'score', 'improvements', 'kaizen improve', 'overview', 'batch', 'batch start', 'batch drop', 'queue', 'queue add',
+  'choices', 'history', 'measures', 'scores', 'score', 'triage', 'improvements', 'kaizen improve', 'overview', 'batch', 'batch start', 'batch drop', 'queue', 'queue add',
   'queue move', 'queue remove', 'model', 'model choices', 'attention list', 'attention seen', 'attention resolve', 'attention restore', 'bench init', 'bench run',
   'bench add', 'bench remove', 'bench list', 'bench suggest', 'bench rescore', 'bench screen', 'bench clean', 'bench report', 'bench promote', 'ext add', 'ext list',
   'ext update', 'ext revoke', 'ext view', 'ext remove', 'backlog fetch', 'backlog propose', 'proposals list', 'proposals file', 'proposals dismiss',
@@ -80,7 +80,7 @@ test('cli: a gate decision is refused to a session however it is run', async () 
 });
 
 test('cli: backlog apply is judged by the approved actions of its plan', async () => {
-  const folder = mkdtempSync(join(tmpdir(), 'guard-backlog-'));
+  const folder = testFolder('guard-backlog-');
   let n = 0;
   const apply = (actions: object[], more = '--apply') => {
     const file = join(folder, `plan-${n++}.json`);
@@ -103,7 +103,7 @@ test('cli: backlog apply is judged by the approved actions of its plan', async (
 });
 
 test('cli: backlog apply is refused where the plan the guard reads may not be the plan applied', async () => {
-  const folder = mkdtempSync(join(tmpdir(), 'guard-backlog-'));
+  const folder = testFolder('guard-backlog-');
   const plan = join(folder, 'plan.json');
   writeFileSync(plan, JSON.stringify({ id: 'p', repo: 'o/r', actions: [{ id: 'a', issue: 1, approved: true, kind: 'comment', body: 'x' }] }));
   const local = relative(process.cwd(), plan);

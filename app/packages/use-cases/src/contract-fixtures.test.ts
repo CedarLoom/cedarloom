@@ -45,6 +45,7 @@ const documents: [string, string, () => unknown][] = [
     'status',
     'tasks',
     'todo',
+    'triage-last',
     'triggers-disable',
     'triggers-enable',
     'triggers-events',

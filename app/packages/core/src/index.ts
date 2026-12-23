@@ -287,3 +287,4 @@ export {
   rounds as roundsOf,
   statusOf,
 } from '@cedarloom/shared/task-filters';
+export { LastTriage, TriageQuery, TriageRead } from './triage.ts';

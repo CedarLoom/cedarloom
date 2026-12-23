@@ -49,7 +49,8 @@ export const copilot = {
     file: (agent) => `copilot/agents/cedarloom-${agent}.agent.md`,
     tools: { Read: 'read', Grep: 'search', Glob: 'search', Edit: 'edit', Write: 'edit', Bash: 'execute', WebFetch: 'web', WebSearch: 'web', Agent: 'agent', Skill: 'skill' },
   },
-  install: (ref) => [`copilot plugin marketplace add ${REPOSITORY}#${ref}`, `copilot plugin install ${PLUGIN_ID}`],
+  // In the home folder, as Copilot also reads the settings of the project it runs in.
+  install: (ref) => ['cd ~', `copilot plugin marketplace add ${REPOSITORY}#${ref}`, `copilot plugin install ${PLUGIN_ID}`],
   repair: null,
   projectFolders: false,
   benchesNewModels: false,

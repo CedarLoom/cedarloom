@@ -50,7 +50,7 @@ function printedOf(result: Resolved, repo: string | undefined, lists?: Lists) {
     project,
     offWins: OFF_WINS.includes(key),
   });
-  const scheduleParts = (['maintain', 'backlog', 'maintain-merges', 'backlog-merges'] as const).map((name) => ({
+  const scheduleParts = (['maintain', 'backlog', 'maintain-merges', 'backlog-merges', 'triage', 'triage-opened'] as const).map((name) => ({
     key: `flow.triggers.${name}.enabled`,
     value: result.flow.triggers[name]?.enabled === true,
     default: false,
