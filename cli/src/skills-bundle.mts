@@ -9,13 +9,10 @@ function claudeSkillsInstalled(pin: SkillsPin): boolean {
   return Object.hasOwn(records, `${pin.bundle}@${pin.marketplace}`);
 }
 
-export function codexSkillsInstalled(pin: SkillsPin, tables?: Map<string, Record<string, string>>): boolean {
+function codexSkillsInstalled(pin: SkillsPin): boolean {
   const codex = codexHome();
-  let config = tables;
-  if (!config) {
-    config = new Map<string, Record<string, string>>();
-    try { config = tomlTables(readFileSync(join(codex, 'config.toml'), 'utf8')); } catch { /* no config */ }
-  }
+  let config = new Map<string, Record<string, string>>();
+  try { config = tomlTables(readFileSync(join(codex, 'config.toml'), 'utf8')); } catch { /* no config */ }
   const cache = join(codex, 'plugins', 'cache', pin.marketplace, pin.bundle);
   const entry = config.get(`plugins."${pin.bundle}@${pin.marketplace}"`);
   if (entry?.['enabled'] === 'false') return false;
@@ -53,7 +50,7 @@ export function tomlTables(text: string): Map<string, Record<string, string>> {
 // repository it runs in, so its command runs in the home folder.
 export const SKILLS: Record<PluginAgent, { installed: (pin: SkillsPin) => boolean; updateAdds: boolean; install: (pin: SkillsPin) => string }> = {
   claude: { installed: claudeSkillsInstalled, updateAdds: false, install: (pin) => `claude plugin marketplace add ${pin.repo}#${skillsTag(pin)} && claude plugin install ${pin.bundle}@${pin.marketplace} --scope user` },
-  codex: { installed: (pin) => codexSkillsInstalled(pin), updateAdds: true, install: (pin) => `codex plugin marketplace add ${pin.repo}@${skillsTag(pin)} && codex plugin add ${pin.bundle}@${pin.marketplace}` },
+  codex: { installed: codexSkillsInstalled, updateAdds: true, install: (pin) => `codex plugin marketplace add ${pin.repo}@${skillsTag(pin)} && codex plugin add ${pin.bundle}@${pin.marketplace}` },
   antigravity: { installed: (pin) => agySkillsInstalled(pin), updateAdds: true, install: (pin) => agySkillsInstall(skillsTag(pin), pin.repo) },
   copilot: { installed: copilotSkillsInstalled, updateAdds: true, install: (pin) => `(cd ~ && copilot plugin marketplace add ${pin.repo}#${skillsTag(pin)} && copilot plugin install ${pin.bundle}@${pin.marketplace})` },
 };

@@ -1,9 +1,9 @@
 // The follow-up and the review follow-up a decision starts on a pull request, in code where that is enough.
 import { sessionOf } from '@cedarloom/shared/order';
 import type { Risk } from '@cedarloom/shared/ranks';
-import { sameRepo } from '@cedarloom/shared/repository';
 import { comment, type Job, key, log, message, note, ownerLift, type Role, sameLabel } from '../common.mts';
 import { conflicted, countLine, reviewLine, startedLine } from '../merge/comments.mts';
+import { buildOf } from '../merge/grade.mts';
 import { mergeBase, NextPoll } from '../merge/land.mts';
 import type { On, PullAct } from '../poll/pull-poll.mts';
 import { causesOf } from '../records/cause.mts';
@@ -76,7 +76,7 @@ function runFollowUp(a: PullAct, f: On<'follow-up'>, runs: WorkflowRun[], confli
   // A follow-up on a pull request a critical flow run opened is critical work too, and one on a red fix
   // branch is part of that fix, which goes first (hostRoom).
   const isCritical = (!f.resume && hasLabel(pr, names.needsHuman)) || flowRuns.critical || labelledCritical;
-  const builtJob = poll.jobs.findLast((j) => !j.followUp && !j.closed && sameRepo(j.repo, repo) && (j.pr === undefined ? j.branch === pr.headRefName : j.pr === pr.number));
+  const builtJob = poll.jobs.findLast(buildOf(repo, pr));
   const prRisk: Risk = isCritical ? 'critical' : builtJob?.role?.risk ?? 'elevated';
   const prBuild = cfg.models.levels?.build[prRisk] ?? cfg.models.build;
   const hasCapped = cappedRun(poll.jobs, repo, pr.number) !== null;

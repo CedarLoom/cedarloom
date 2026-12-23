@@ -20,15 +20,16 @@ import { branchOf, branchStem } from '../ready.mts';
 import { flowHooks } from '../runs/ended.mts';
 import { pickAt, pickFlow } from '../runs/plan.mts';
 import { startFlowRun } from '../runs/start.mts';
-import { bodyToOwner, higher, runModels, taskRisk } from '../select/issue-reads.mts';
+import type { IssueTrust } from '../issue-trust.mts';
+import { textToOwner, higher, runModels, taskRisk } from '../select/issue-reads.mts';
 import type { Candidates } from '../select/ready-issues.mts';
-import { type ListedIssue, overrideOf, type Posts, type ReadyList, retried, unbatched } from '../select/ready-list.mts';
+import { type ListedIssue, overrideOf, type ReadyList, retried, unbatched } from '../select/ready-list.mts';
 import { readyHold } from '../start-points.mts';
 import { admitted, hostRoom, type queue, QUEUE_READ, scopeHeld } from '../starts.mts';
 
 type HoldStart = Parameters<Parameters<typeof queue>[2]>[0];
 // The start of one picked issue: its candidate of the pick, the batch it leads, and the issues this poll started a run for so far.
-export type ReadyStart = { l: ReadyList; c: Candidates; posts: Posts; issue: ListedIssue; files: string[]; group: Planned | undefined; started: number[] };
+export type ReadyStart = { l: ReadyList; c: Candidates; trust: IssueTrust; issue: ListedIssue; files: string[]; group: Planned | undefined; started: number[] };
 // Reads the issue again at the next poll.
 const readAgain = ({ l: { repo, poll }, issue }: ReadyStart) => poll.issuesRead.delete(issue.queued === undefined ? repo.toLowerCase() : QUEUE_READ);
 type Turn = { risk: Risk; retry: boolean; overridden: boolean; now: ReturnType<typeof admitted> };
@@ -77,10 +78,10 @@ function turnOf(s: ReadyStart, hold: HoldStart): Turn | null {
 }
 type Item = ReturnType<ReturnType<typeof trackerOf>['read']>;
 // The issue as it is now; null where it no longer starts.
-function readItem({ l: { home, inside, names, ready }, issue }: ReadyStart, hold: HoldStart): Item | null {
+function readItem({ l: { home, names, ready }, issue }: ReadyStart, hold: HoldStart): Item | null {
   const n = issue.number;
   // Read again as it starts: its text, author and state now, not those of the listing.
-  const item = trackerOf(home).read(home, n, !inside);
+  const item = trackerOf(home).read(home, n, true);
   // A transferred issue redirects to its new repository, whose trust this read does not decide.
   if (item.pullRequest || item.number !== n || item.state !== 'OPEN' || !sameRepo(item.repo, home)) { hold(`not started: it is no longer an open issue of ${home}`, null); return null; }
   // Its labels now: a session that claimed it, the owner who took it or took its label off since the listing holds it.
@@ -91,15 +92,17 @@ function readItem({ l: { home, inside, names, ready }, issue }: ReadyStart, hold
 }
 type Fresh = { leadRisk: Risk; batched: { item: Item; risk: Risk }[] };
 // The issue's risk and its batch's other issues, as they are now.
-function readBatch({ l: { repo, home, cfg, poll, names, ready, ref }, c: { candidates }, posts: { trusted, appPending }, issue, group }: ReadyStart, item: Item): Fresh {
+function readBatch(s: ReadyStart, item: Item): Fresh {
+  const { l: { repo, home, cfg, poll, names, ready, ref }, c: { candidates }, trust, issue, group } = s;
   const n = issue.number;
   // The class by the labels read just now, which the run starts at. A batch's other issues are read again as well: one no
   // longer open, ready, unclaimed, trusted or below critical stays out of the batch and goes back to its own run.
   const leadRisk = taskRisk(home, item.labels.map((l) => l.name));
   const found = leadRisk === 'critical' || !group ? [] : group.issues.slice(1).flatMap((m) => {
     try {
-      const it = trackerOf(home).read(home, m, false), h = it.labels.map((l) => l.name.toLowerCase());
-      const ok = !it.pullRequest && it.number === m && it.state === 'OPEN' && sameRepo(it.repo, home) && h.includes(ready.toLowerCase()) && ![names.session, names.needsHuman, names.deferred].some((l) => h.includes(l.toLowerCase())) && trusted(it) && !appPending(it);
+      const it = trackerOf(home).read(home, m, true), h = it.labels.map((l) => l.name.toLowerCase());
+      const ok = !it.pullRequest && it.number === m && it.state === 'OPEN' && sameRepo(it.repo, home) && h.includes(ready.toLowerCase()) && ![names.session, names.needsHuman, names.deferred].some((l) => h.includes(l.toLowerCase())) && trust.issue(it);
+      if (trust.waits(it)) readAgain(s);
       const itRisk = ok ? taskRisk(home, it.labels.map((l) => l.name)) : 'critical';
       if (itRisk === 'critical') return [];
       // The owner's ready.before steps hold each issue of the batch, as they hold one that starts alone.
@@ -153,19 +156,19 @@ function freshModels(s: ReadyStart, { risk, retry, overridden, now }: Turn, item
 type Placed = { branch: string; into: string; parent: number | undefined };
 // The branch the run builds on and the one it goes into, once its text is trusted and the owner's ready.before steps pass; null where it is held.
 function placeOf(s: ReadyStart, item: Item, freshRisk: Risk, hold: HoldStart): Placed | null {
-  const { l: { repo, home, base, cfg, poll, inside, ready, ref }, c: { stacked }, posts: { trusted, appPending }, issue, group } = s;
+  const { l: { repo, home, base, cfg, poll, inside, ready, ref }, c: { stacked }, trust, issue, group } = s;
   const n = issue.number;
   // A retry continues the branch its retried worker pushed, also after the issue's title or labels changed, while it is there.
   const pushed = inside ? retriedBranch(trackerOf(home).comments(home, n, false), poll.self ?? '', n) : undefined;
   const kept = pushed !== undefined && headOf({ repo, branch: pushed }) !== null ? pushed : undefined;
-  // An issue whose body's author is not trusted starts no run.
-  if (!trusted(item)) {
-    if (appPending(item)) {
+  // An issue whose text does not count starts no run.
+  if (!trust.issue(item)) {
+    if (trust.waits(item)) {
       readAgain(s);
-      hold('not started: its body is by a bot, and the GitHub App bot login was not read this poll');
+      hold('not started: a bot wrote or edited it, and the GitHub App bot login was not read this poll');
       return null;
     }
-    hold(`not started: ${bodyToOwner(home, n, item, ready, issue.queued !== undefined)}`, null);
+    hold(`not started: ${textToOwner(home, n, item, ready, issue.queued !== undefined)}`, null);
     return null;
   }
   const labels = item.labels.map((l) => l.name), branch = kept ?? branchOf(branchStem(inside ? null : home, n), item.title, labels);
