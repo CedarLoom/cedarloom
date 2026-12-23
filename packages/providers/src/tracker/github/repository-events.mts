@@ -1,5 +1,5 @@
 // GitHub's reader of the repository events of the trigger event catalog (packages/contracts/src/trigger-events.mts): pull request, release, CI and push
-// events. Each read is one REST call by a conditional request, which GitHub's rate limit does not count when it answers 304, but for
+// events. Each read is one REST call by a conditional request (workflow.completed also reads the tags, every page), which GitHub's rate limit does not count when it answers 304, but for
 // pr.reviewed, one more per pull request updated since the cursor (at most REVIEWED_PRS), and branch.pushed, one per branch. The
 // check and conflict events read the open pull request list in one GraphQL call (packages/providers/src/tracker/repository-events.mts). Each newest-first read takes its first
 // page, as the issue events do (packages/providers/src/tracker/github/issue-events.mts).
@@ -61,8 +61,8 @@ export const githubRepositoryEvents = (read: Read, provider: () => RepositoryPro
     releases: (repo) => read<ReleaseItem>(`repos/${repo}/releases`, RELEASES, true),
     runs: (repo) => {
       const runs = read<RunItem & { event?: string; sha?: string }>(`repos/${repo}/actions/runs?status=completed`, RUNS, true);
-      // shortcut: the first page of tags only; page on once a repository's run of a tag beyond it starts a flow.
-      const tags = new Set(read<{ name: string; sha: string }>(`repos/${repo}/tags`, TAGS, true).map((t) => `${t.name} ${t.sha}`));
+      // Every tag: the list is in no order of age, so a new one can be on any page.
+      const tags = new Set(read<{ name: string; sha: string }>(`repos/${repo}/tags`, TAGS).map((t) => `${t.name} ${t.sha}`));
       return runs.map(({ event, sha, ...run }) => (event === 'release' || tags.has(`${run.branch} ${sha}`) ? { ...run, branch: null } : run));
     },
   }, 'GitHub');

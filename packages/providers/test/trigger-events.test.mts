@@ -111,6 +111,7 @@ test('github repository events: each kind from recorded API answers, filtered by
       { id: 104, run_attempt: 1, name: 'ci', head_branch: 'main', conclusion: 'timed_out', updated_at: NEW, html_url: 'w104', run_number: 10, head_repository: { full_name: 'x/r' }, repository: { full_name: 'o/r' } },
       { id: 105, run_attempt: 1, name: 'ci', head_branch: 'cedarloom/flow-1-a1b2c3d4', conclusion: 'timed_out', updated_at: NEW, html_url: 'w105', run_number: 11 },
       { id: 107, run_attempt: 1, name: 'ci', event: 'push', head_branch: 'main', head_sha: 'tagged', conclusion: 'timed_out', updated_at: NEW, html_url: 'w107', run_number: 13 },
+      { id: 109, run_attempt: 1, name: 'ci', event: 'push', head_branch: 'main', head_sha: 'other', conclusion: 'timed_out', updated_at: NEW, html_url: 'w109', run_number: 15 },
       { id: 108, run_attempt: 1, name: 'ci', event: 'release', head_branch: 'main', conclusion: 'timed_out', updated_at: NEW, html_url: 'w108', run_number: 14 },
       { id: 106, run_attempt: 1, name: 'ci', event: 'merge_group', head_branch: 'gh-readonly-queue/main/pr-7-abc', conclusion: 'timed_out', updated_at: NEW, html_url: 'w106', run_number: 12 },
     ] },
@@ -132,7 +133,7 @@ test('github repository events: each kind from recorded API answers, filtered by
   assert.deepEqual(read('pr.checks-passed'), ['pr:112:h112']);
   assert.deepEqual(read('pr.conflicted', { branches: ['dev'] }), ['pr:113:h113']);
   assert.deepEqual(read('release.published'), ['release:91']);
-  assert.deepEqual(read('workflow.completed', { workflows: ['ci'], conclusions: ['timed-out'], branches: ['main'] }), ['run:101:2']);
+  assert.deepEqual(read('workflow.completed', { workflows: ['ci'], conclusions: ['timed-out'], branches: ['main'] }), ['run:101:2', 'run:109:1']);
   assert.deepEqual(read('branch.pushed', { branches: ['release/1', 'main'] }), ['push:release/1:s1', 'push:main:s2']);
   assert.throws(() => reader('o/r', 'issue.opened', {}, SINCE), /not a repository event/);
 });

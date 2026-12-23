@@ -15,6 +15,6 @@ export const BENCH_HOSTS: Record<Agent, BenchHost> = {
   claude,
   codex: scanned({ needsEffort: true }),
   antigravity: scanned(),
-  opencode: { ...unread('OpenCode'), routed: true },
+  opencode: unread('OpenCode'),
   copilot: unread('Copilot CLI'),
 };

@@ -71,4 +71,4 @@ async function session(w: Worker, prompt: string, { cwd, env, cap, timeoutMs, on
   return { tokens, account: null, capped, timedOut, error, halt: !stopped && limited, calls: '', transcript: output, models };
 }
 
-export const scanned = (facts: Pick<BenchHost, 'needsEffort' | 'routed'> = {}): BenchHost => ({ session, scanned: true, ...facts });
+export const scanned = (facts: Pick<BenchHost, 'needsEffort'> = {}): BenchHost => ({ session, scanned: true, ...facts });

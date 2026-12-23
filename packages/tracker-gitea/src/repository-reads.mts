@@ -155,7 +155,7 @@ export const giteaReads = (api: GiteaApi) => {
     .sort((a, b) => b.id - a.id).slice(0, 100);
 
   // Forgejo lists a run's jobs without steps: 17 gives them with the job alone, where none means no runner ran it. 16 gives none at
-  // all, so there the job stands for its one failed step, never for a lost runner, which would be rerun again and again.
+  // all, so there the job stands for its one failed step: nothing tells a lost runner from a real failure there.
   const forgejoSteps = (repo: string, job: GtActionJob): NonNullable<GtActionJob['steps']> => unlessUnsupported(
     [{ name: job.name, conclusion: 'failure' }],
     () => get<GtActionJob>(`/repos/${repoPath(repo)}/actions/jobs/${positiveId(job.id, 'job id')}`).data.steps ?? [],
