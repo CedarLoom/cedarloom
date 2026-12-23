@@ -2,8 +2,9 @@ name: Skills pin
 
 # Moves the skills pin of plugins/cedarloom/skills-version.json when CedarLoom/skills released outside it: it commits the files
 # `node .github/scripts/skills-pin.mjs plan` writes to the branch skills-pin/<version> and opens one pull request, which runs the
-# whole CI against that release and merges itself when green (skills-pin-auto-merge.yml). The release App token makes CI run on
-# the commit, as LandinHaus/workflows sync-template-pins.yml does: GITHUB_TOKEN pushes start no workflow.
+# whole CI against that release and merges itself when green. The release App token makes CI run on the commit, as LandinHaus/workflows
+# sync-template-pins.yml does (GITHUB_TOKEN pushes start no workflow), and turns auto-merge on: GITHUB_TOKEN cannot add a pull request
+# to the merge queue. skills-pin-auto-merge.yml turns it off again where the pull request holds more than the pin.
 # Hourly, so a release waits at most that long; the skills release workflow dispatches it at once (docs/development.md#checks). A closed
 # pin pull request does not decline its release: the next run opens it again; disable this workflow to hold a release back.
 on:
@@ -88,6 +89,9 @@ jobs:
           RESET: >-
             mutation($repo: ID!, $name: GitRefname!, $before: GitObjectID!, $after: GitObjectID!) { updateRefs(input: {
             repositoryId: $repo, refUpdates: [{name: $name, beforeOid: $before, afterOid: $after, force: true}]}) { clientMutationId } }
+          ENABLE: >-
+            mutation($id: ID!, $head: GitObjectID!) { enablePullRequestAutoMerge(input: {pullRequestId: $id,
+            mergeMethod: SQUASH, expectedHeadOid: $head}) { clientMutationId } }
         run: |
           set -euo pipefail
           branch="skills-pin/$VERSION"
@@ -107,9 +111,11 @@ jobs:
           }
           # On a 404 gh api prints the error body to stdout: only the exit status tells whether the branch is there.
           head=$(gh api "repos/$GH_REPO/git/ref/heads/$branch" --jq .object.sha 2> /dev/null) || head=''
+          # The head auto-merge is turned on for: one this run committed or opened the pull request for, and the pin alone.
+          enable='' status=''
           if [ -z "$head" ]; then
             gh api "repos/$GH_REPO/git/refs" -f "ref=refs/heads/$branch" -f "sha=$main" > /dev/null
-            commit "$main"
+            enable=$(commit "$main")
           else
             status=0
             node .github/scripts/skills-pin.mjs check "$main" "$head" > /dev/null || status=$?
@@ -126,7 +132,7 @@ jobs:
               repo=$(gh api "repos/$GH_REPO" --jq .node_id)
               gh api graphql -f query="$RESET" -f repo="$repo" -f name="refs/heads/$branch" \
                 -f before="$head" -f after="$main" > /dev/null
-              commit "$main"
+              enable=$(commit "$main")
             else
               exit "$status"
             fi
@@ -134,6 +140,11 @@ jobs:
           if [ -z "$(gh pr list --head "$branch" --state open --json number --jq '.[0].number // empty')" ]; then
             jq -r .body "$RUNNER_TEMP/pin.json" > "$RUNNER_TEMP/body.md"
             gh pr create --base main --head "$branch" --title "$(jq -r .title "$RUNNER_TEMP/pin.json")" --body-file "$RUNNER_TEMP/body.md"
+            if [ "$status" = 0 ]; then enable=$head; fi
+          fi
+          if [ -n "$enable" ]; then
+            id=$(gh pr view "$branch" --json id,autoMergeRequest --jq 'select(.autoMergeRequest == null) | .id')
+            if [ -n "$id" ]; then gh api graphql -f id="$id" -f head="$enable" -f query="$ENABLE" > /dev/null; fi
           fi
           # An older pin pull request is replaced by this one.
           for number in $(gh pr list --state open --json number,headRefName,isCrossRepository --jq ".[] | select(.headRefName | startswith(\"skills-pin/\")) | select(.headRefName != \"$branch\") | select(.isCrossRepository | not) | .number"); do
