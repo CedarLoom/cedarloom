@@ -1,0 +1,137 @@
+---
+slug: /guides/decide-how-much-gets-checked
+title: Decide how much gets checked
+description: Set the risk class of a ticket, and turn on reviews for all tickets or only for some.
+---
+
+# Decide how much gets checked
+
+At the end, you know which checks a change gets, and your tickets get a review where you want one.
+
+## Before you start
+
+You need:
+
+- a repository that the watcher looks after, such as `trail-notes` from [Let CedarLoom build your tickets](/guides/let-cedarloom-build-your-tickets)
+- the `cedarloom` command
+
+Run the commands in the project folder.
+
+## Step 1: Know what decides
+
+Two things decide how much checking a change gets:
+
+- **The risk class** says how bad a mistake could be: `routine`, `elevated` or `critical`.
+- **The flow** is the list of steps the change goes through.
+
+The two ways to start work use different flows:
+
+| You start the work | Flow | Review by a second agent |
+|---|---|---|
+| with `/workflow` in a chat | the one that fits the risk class | yes. Critical changes also get a written spec and a security review |
+| with a ticket | Implement | no. The project's own checks decide |
+| with a ticket, after step 3 or 4 | Implement with review | yes, by risk class, as in a chat |
+
+A review finds mistakes that tests miss. It also takes longer and uses more of your Claude Code account.
+
+## Step 2: Set the class of a ticket
+
+With the Implement flow, CedarLoom reads a ticket without a risk label and sets one. To decide yourself, add the label before you mark the ticket ready. Use the number of a ticket that is not built yet:
+
+```sh
+gh issue edit 4 --add-label cl:risk:elevated
+```
+
+You should see the link of the issue, and the label on its page. If a ticket has two risk labels, the higher one counts.
+
+The flow with review sets no label. If you use step 3 or 4, label each ticket yourself. A ticket without a label then counts as `elevated`.
+
+## Step 3: Turn on reviews for all tickets
+
+This setting is for you, on this computer. It covers every repository your watcher looks after:
+
+```sh
+cedarloom config set flow.default builtin/implement-review
+```
+
+Check it:
+
+```sh
+cedarloom config show | grep '^flow.default'
+```
+
+You should see `flow.default: builtin/implement-review (user)`. The word in brackets says where the value comes from.
+
+To go back to no reviews, run the first command with `builtin/implement`.
+
+## Step 4: Or turn on reviews for some tickets
+
+You can keep the fast flow for small changes and review only the rest. If you did step 3, undo it first, or every ticket still gets a review:
+
+```sh
+cedarloom config set flow.default builtin/implement
+```
+
+The rule is for everyone who works on the project, so it goes into the project:
+
+```sh
+git switch -c review-rules
+cedarloom config set --scope project flow.select '[{"when":{"risk":["elevated","critical"]},"template":"builtin/implement-review"}]'
+```
+
+You should see `written:` and the path of a new file, `cedarloom.json`. Check what CedarLoom reads from it:
+
+```sh
+cedarloom config show | grep '^flow.select'
+```
+
+```text
+flow.select[0] (project): risk elevated, critical -> builtin/implement-review
+```
+
+The watcher reads the file from the main branch on GitHub, so bring it there:
+
+```sh
+git add cedarloom.json
+git commit -m "chore: review elevated and critical tickets"
+git push -u origin review-rules
+gh pr create --fill
+```
+
+Merge the pull request on GitHub. The rule holds from then on. Go back to the main branch:
+
+```sh
+git switch main
+git pull
+```
+
+Now a ticket labelled `cl:risk:routine` is built without a review, and every other ticket gets one.
+
+A rule can also ask for a label of yours. With `"when":{"labels":["review"]}`, only tickets with the label `review` get a review. More rules: [`flow.select`](/reference/watcher/config#flowselect).
+
+## Step 5: Name the files that are always critical
+
+Some files deserve the most care, whatever the ticket says. For `trail-notes` this could be the list of trails:
+
+```sh
+git switch -c critical-files
+cedarloom config set --scope project sensitivePaths '["trails.json"]'
+git add cedarloom.json
+git commit -m "chore: treat the list of trails as critical"
+git push -u origin critical-files
+gh pr create --fill
+```
+
+Merge the pull request on GitHub, then run `git switch main` and `git pull` again. From then on, a change to `trails.json` counts as critical, and the watcher leaves its merge to you.
+
+If you know that a ticket changes such a file, label it `cl:risk:critical` before you mark it ready. With the rule of step 4, a run that finds out only after the build stops, and the ticket comes back to you.
+
+## If it does not work
+
+- **`flow.default: set it in the user or local config`**: a project cannot set the flow for everyone. Leave out `--scope project`, or use a rule as in step 4.
+- **A ticket does not start since you turned on reviews.** The flow with review needs a ticket in the full form. CedarLoom comments on the issue and lists what is missing. See [Write a ticket an agent can build](/guides/write-a-ticket).
+- **The rule has no effect.** Check that `cedarloom.json` is on the main branch on GitHub.
+
+## Next
+
+[Step away and come back](/guides/step-away-and-come-back): let the work go on while you are gone.

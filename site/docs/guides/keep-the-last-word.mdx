@@ -1,0 +1,95 @@
+---
+slug: /guides/keep-the-last-word
+title: Keep the last word
+description: See what CedarLoom's guard refuses, and protect your main branch and release tags on GitHub beside it.
+---
+
+# Keep the last word
+
+At the end, merges, releases and settings stay your decision, with two locks: CedarLoom's guard on your computer and the rules on GitHub.
+
+## Before you start
+
+You need:
+
+- Claude Code with CedarLoom, as in [Your first change with CedarLoom](/guides/your-first-change)
+- a repository on GitHub that you may administer, such as `trail-notes`
+
+Steps 3 and 4 use GitHub's rulesets. Public repositories have them on every plan, private ones only on a [paid plan](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/about-rulesets). `trail-notes` is private. On the free plan, make it public first (**Settings**, **General**, **Change visibility**), or only read these two steps.
+
+## Step 1: See the guard at work
+
+The guard looks at each command before an agent runs it. Start `claude` in the project folder and ask for a merge. The number does not exist, so nothing can happen to a real pull request:
+
+```text
+Run this command: gh pr merge 999 --squash
+```
+
+You should see that the command was refused, with this reason:
+
+```text
+CedarLoom guard refused a merge outside the merge path: `gh pr merge 999 --squash`. The owner does this themselves.
+```
+
+## Step 2: Know what it refuses
+
+| Step | Who does it |
+|---|---|
+| Merge a pull request | you, or the watcher once you turn `merge` on |
+| Publish a release or push a tag | you |
+| Change repository settings, rules, secrets or members | you |
+| Close an issue as not planned, or delete it | you, or an agent after you add the label `cl:removal-ok` |
+| Print or change the GitHub login | you |
+| Change CedarLoom's own safety settings, or turn the guard off | you, in a terminal |
+
+The guard reads the commands it recognizes. The rules on GitHub are the second lock: GitHub checks them itself, whoever sends the change. So set both. The full list: [Guard](/reference/plugins/github#guard).
+
+## Step 3: Protect the main branch
+
+On GitHub, open your repository and go to **Settings**, **Rules**, **Rulesets**. Choose **New ruleset**, then **New branch ruleset**, and set:
+
+1. **Ruleset Name**: `main`
+2. **Enforcement status**: Active
+3. **Bypass list**: leave it empty
+4. **Target branches**: Add target, then Include default branch
+5. **Rules**, switched on:
+   - Restrict deletions
+   - Block force pushes
+   - Require a pull request before merging. Leave the required approvals at 0 if you work alone, because you cannot approve your own pull request.
+   - Require status checks to pass. Add the check `check`, the name of the job in `check.yml`.
+
+Choose **Create**. You should see the ruleset `main` in the list, marked as active.
+
+From now on, every change to the main branch needs a pull request with a green check, also when you make it yourself.
+
+## Step 4: Protect the release tags
+
+People install what a tag points to, so a published tag should never move. In the same place, choose **New ruleset**, then **New tag ruleset**:
+
+1. **Ruleset Name**: `release tags`
+2. **Enforcement status**: Active
+3. **Target tags**: Add target, then Include by pattern, `v*`
+4. **Bypass list**: the person or app that creates your releases
+5. **Rules**, switched on: Restrict creations, Restrict updates, Restrict deletions
+
+Choose **Create**. Now only those on the bypass list can create a tag such as `v1.0.0`.
+
+## Step 5: Check both locks
+
+```sh
+cedarloom doctor
+```
+
+The command tests the guard with a planted merge command. For each repository the watcher looks after, it also reads the rules on the main branch and on the newest release tag. A line with `FAIL` or `WARN` names what is missing. For a private repository on the free plan, it says that the rulesets cannot be read.
+
+## If it does not work
+
+- **GitHub says that the rules are not enforced.** Your plan has no rulesets for private repositories. See the start of this guide.
+- **A pull request waits forever for `check`.** The name in the ruleset must be the name of the job, and the workflow must run on every pull request.
+- **The guard does not refuse the command in step 1.** Run `cedarloom doctor` and read the lines about the guard and the hooks.
+
+## Next
+
+[Learn from mistakes](/guides/learn-from-mistakes): turn what went wrong into a better setup.
+
+A larger setup, with a merge queue and signed commits: [A recommended setup](/recommended-setup).
