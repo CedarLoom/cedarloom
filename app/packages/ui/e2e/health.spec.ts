@@ -244,6 +244,8 @@ test('health shows the whole anonymous report before it saves the same text, and
   const download = await saved;
   expect(download.suggestedFilename()).toMatch(/^cedarloom-report-\d{4}-\d{2}-\d{2}\.json$/);
   expect(readFileSync(await download.path(), 'utf8')).toBe(file);
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('button', { name: 'Export anonymous report' })).toBeFocused();
 });
 
 test('the Logs tab of Health charts, folds, searches and filters the log lines and passes axe in light and dark', async ({

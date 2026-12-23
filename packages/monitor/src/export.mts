@@ -129,7 +129,7 @@ export function anonymousExport(from: string, now = new Date().toISOString()) {
     agents: grouped(used, (u) => ({ agent: listed(AGENT_NAMES, u.agent, OTHER) }), (of) => ({ versions: versions(of.map((u) => u.version)), sessions: of.filter((u) => u.session).length, jobs: of.filter((u) => !u.session).length })),
     steps: grouped(ended, (e) => ({ week: weekOf(e.at), flow: flowOf(e), step: stepOf(e) }), (of) => ({
       runs: of.length,
-      // A run with a cause (a result, a check, a review, a comment, a conflict) or that continues one a usage limit ended.
+      // A run with a cause, such as a red check or a review, or that continues an earlier one, after a usage limit or a handback.
       retries: of.filter((e) => e.first !== undefined || (Array.isArray(e.causes) && e.causes.length > 0)).length,
       results: grouped(of, (e) => ({ result: resultOf(e) }), (r) => ({ runs: r.length })),
       active_minutes: sum(of, (e) => number(e.active)),

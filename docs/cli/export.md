@@ -35,7 +35,7 @@ Times are ISO weeks, such as `2026-W51`. Counts and tokens are whole numbers. Co
 | `steps[].flow` | The shipped flow, `custom` for a flow of your own, `null` for a job outside a flow |
 | `steps[].step` | The step of the shipped flow, `custom` for a step of your own; outside a flow the job's kind |
 | `steps[].runs` | How many jobs ran the step |
-| `steps[].retries` | How many of them something before them made start: a failed check, a review, a comment, a merge conflict or a usage limit |
+| `steps[].retries` | How many of them something before them made start: a failed check, a review, a comment, a merge conflict, another reason on the pull request, a usage limit or a handback |
 | `steps[].results[].result` | How the jobs ended: `done`, `merged`, `closed`, `failed`, `question`, `refused`, `stopped`, `timed out`, `stalled`, `capped`, `limit`, `taken` or `other` |
 | `steps[].results[].runs` | How many ended so |
 | `steps[].active_minutes` | Their active time together |
