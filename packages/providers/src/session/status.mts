@@ -69,6 +69,8 @@ function sessionOf(id: string, job: Job): SessionLink | null {
 export function endLeft(id: string, job: Job) {
   if (!('sandbox' in job) || job.sandbox !== 'srt') return;
   const dir = join(jobsDir(), id);
+  // Written before each run: without it no sandbox ran for the job.
+  if (!existsSync(join(dir, 'srt.json'))) return;
   if (startTime(job.pid, { excludeExited: true }) === null && othersInGroup(job.pid)) {
     const listed = execFileSync(requireProgram('ps'), ['-A', '-ww', '-o', 'pgid=', '-o', 'command='], { env: { LC_ALL: 'C' }, encoding: 'utf8', maxBuffer: 64 << 20, timeout: 10_000, killSignal: 'SIGKILL', windowsHide: true });
     if (listed.split('\n').some((line) => line.trim().startsWith(`${job.pid} `) && line.includes(dir))) {
