@@ -81,6 +81,8 @@ const STACKS = { level: 'emulated', note: 'sequential pull requests: the next pa
 const STACK_OP = (note: string, source?: string) => ({ level: 'unbuilt', note, ...(source ? { source } : {}), issue: 2691 }) as const;
 const NO_STACK_OP = (note: string) => ({ level: 'host', note }) as const;
 const RULES_LATER = (note: string) => ({ level: 'unbuilt', note, issue: 2575 }) as const;
+// GitLab and Azure DevOps: no alert of theirs gets a fix run, so none waits for a tool.
+const NO_ALERT_TOOL = { level: 'host', note: 'its alerts, as read, name no patched version, so no fix run waits for a tool that opens one' } as const;
 const GITEA_REPOSITORY_SUPPORT = (api: string): Partial<Record<RepositoryRow, Support>> => ({
   requiredReviewers: { level: 'host', note: 'CODEOWNERS requests reviews and requires none', source: 'https://docs.gitea.com/usage/code-owners' },
   codeOwners: { level: 'host', note: 'CODEOWNERS requests reviews and requires none', source: 'https://docs.gitea.com/usage/code-owners' },
@@ -97,6 +99,8 @@ const GITEA_REPOSITORY_SUPPORT = (api: string): Partial<Record<RepositoryRow, Su
   rateLimits: { level: 'host', note: 'no rate limit endpoint; a 429 answer holds the calls' },
   stoppedJobs: { level: 'host', note: 'a job no runner took ends cancelled, as one a person cancelled does, and the API gives no reason', source: api },
   alerts: { level: 'host', note: 'no security alert API', source: api },
+  alertTool: { level: 'host', note: 'no security alert API', source: api },
+  alertUpdates: { level: 'host', note: 'no security alert API', source: api },
   stacks: STACKS,
 });
 
@@ -116,6 +120,8 @@ export const REPOSITORY_PROVIDERS: Record<string, HostedProvider<RepositoryRow>>
     pathLimits: RULES_LATER("the push rule's file name pattern and largest file"),
     bypass: { level: 'host', note: 'protected branches name who may push and merge; no rule has a bypass list' },
     rateLimits: { level: 'host', note: 'limits come in response headers alone; a 429 answer holds the calls' },
+    alertTool: NO_ALERT_TOOL,
+    alertUpdates: NO_ALERT_TOOL,
     stoppedJobs: { level: 'emulated', note: "a job's failure_reason; each cancelled job counts as a person's, as the API names nobody", source: 'https://docs.gitlab.com/api/jobs/' },
     activeWorkflows: { level: 'emulated', note: "a project's pipeline counts as its one workflow" },
     stacks: STACKS,
@@ -143,6 +149,8 @@ export const REPOSITORY_PROVIDERS: Record<string, HostedProvider<RepositoryRow>>
   } },
   azure: { experimental: true, guarded: true, env: AZURE_ENV, supportedEvents: AZURE_EVENTS, support: {
     'release.published': { level: 'host', note: 'Azure Repos has no releases' },
+    alertTool: NO_ALERT_TOOL,
+    alertUpdates: NO_ALERT_TOOL,
     latestRelease: { level: 'host', note: 'Azure Repos has no releases' },
     mergeQueue: { level: 'host', note: 'no merge queue' },
     enqueuePullRequest: { level: 'host', note: 'no merge queue' },
