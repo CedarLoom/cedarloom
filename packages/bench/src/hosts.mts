@@ -4,14 +4,17 @@ import { claude } from './claude.mts';
 import { scanned } from './scanned.mts';
 import { type BenchHost, usageOf } from './session.mts';
 
-// The usage scan reads no Copilot session, so a run would spend tokens no cap stops and no line records.
-const COPILOT = 'the bench cannot read the tokens of Copilot CLI';
+// The usage scan reads no Copilot or OpenCode session, so a run would spend tokens no cap stops and no line records. An unread host's
+// session starts nothing: a flow step may still pick it, as one whose run rose to a higher risk class.
+const unread = (program: string): Pick<BenchHost, 'session' | 'unread'> => {
+  const why = `the bench cannot read the tokens of ${program}`;
+  return { session: () => Promise.resolve({ tokens: usageOf({}), account: null, capped: false, timedOut: false, error: why, halt: true, calls: '', transcript: '', models: [] }), unread: why };
+};
 
 export const BENCH_HOSTS: Record<Agent, BenchHost> = {
   claude,
   codex: scanned({ needsEffort: true }),
   antigravity: scanned(),
-  opencode: scanned({ routed: true }),
-  // Its session starts nothing: a flow step may still pick it, as one whose run rose to a higher risk class.
-  copilot: { session: () => Promise.resolve({ tokens: usageOf({}), account: null, capped: false, timedOut: false, error: COPILOT, halt: true, calls: '', transcript: '', models: [] }), unread: COPILOT },
+  opencode: { ...unread('OpenCode'), routed: true },
+  copilot: unread('Copilot CLI'),
 };
