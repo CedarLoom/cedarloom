@@ -1,16 +1,16 @@
 // The CedarLoom Directory's published ratings.
-import { GITHUB_REPO } from './plugin.mts';
-import { isObject } from './values.mts';
+import { isObject } from '@cedarloom/contracts/schema';
 
-// The CedarLoom Directory's published data: its index, and one record per item doctor matches, kept in memory for the
+export const GITHUB_REPO = /^[A-Za-z0-9][A-Za-z0-9-]*\/(?!\.\.?$)[A-Za-z0-9._-]+$/;
+// The CedarLoom Directory's published data: its index, and one record per item the caller matches, kept in memory for the
 // one command. Only these public files are requested: nothing local leaves the machine.
 const DIRECTORY = 'https://cedarloom.github.io/directory/data/v1/';
 export const DIRECTORY_ID = /^gh(\.[a-z0-9_-]+)+$/;
 const DIRECTORY_KINDS = ['skill', 'plugin', 'extension'] as const;
 const FLAG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
-// An index entry as doctor reads it: id, kind and score, and the GitHub repository and name where the index gives them.
+// An index entry as its callers read it: id, kind and score, and the GitHub repository and name where the index gives them.
 export type IndexItem = { id: string; kind: (typeof DIRECTORY_KINDS)[number]; score: number; owner?: string; repo?: string; name?: string };
-// The index's entries doctor can match, each built anew from its checked fields; undefined when it has none.
+// The index's entries a caller can match, each built anew from its checked fields; undefined when it has none.
 const directoryIndex = (doc: unknown): IndexItem[] | undefined => {
   const items = (isObject(doc) && Array.isArray(doc['items']) ? doc['items'] : []).filter(isObject).flatMap((i): IndexItem[] => {
     const { id, score, owner, repo, name } = i;
@@ -21,7 +21,7 @@ const directoryIndex = (doc: unknown): IndexItem[] | undefined => {
   });
   return items.length ? items : undefined;
 };
-// A record as doctor reads it: its flags and rated commit, built anew; undefined when a flag is not a flag name. The rated
+// A record as its callers read it: its flags and rated commit, built anew; undefined when a flag is not a flag name. The rated
 // commit is the record's ratedCommit, else, on a record from before it, the default branch head the collector read, unless the
 // marketplace pins the item to a commit or ref.
 type DirectoryRecord = { flags: string[]; ratedCommit: string | null };
@@ -33,7 +33,7 @@ const directoryRecord = (doc: unknown): DirectoryRecord | undefined => {
   const rated = doc['ratedCommit'] ?? head;
   return { flags, ratedCommit: typeof rated === 'string' && SHA.test(rated) ? rated : null };
 };
-// `parse` builds the value doctor uses from a download's checked fields, undefined for one not in the Directory's format, which throws,
+// `parse` builds the value used from a download's checked fields, undefined for one not in the Directory's format, which throws,
 // as does a download over maxBytes, refused before the rest of its body is read.
 async function download<T>(path: string, maxBytes: number, parse: (doc: unknown) => T | undefined): Promise<T> {
   const res = await fetch(new URL(path, DIRECTORY), { signal: AbortSignal.timeout(15_000) });

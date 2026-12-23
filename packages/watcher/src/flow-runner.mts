@@ -154,7 +154,7 @@ export async function advanceFlowRun(runId: string, hooks: FlowHooks = {}): Prom
         started(runId, step, place);
         // An agent step waits for its worker, which the next poll starts (queueFlowSteps) and whose end records the step's (flowStepEnded).
         if (isAgentStep(step)) return STEP_PENDING;
-        if (step.kind === 'script' && step.script === 'triage') return runTriage(runId, now, step.id);
+        if (step.kind === 'script' && step.script === 'triage') return runTriage(runId, now, step.id, hooks.appBot);
         if (step.kind === 'script' && step.script === 'write-ticket') return writeTicket(now, step.id);
         if (onPr && hooks.pullRequest) return hooks.pullRequest(now, step);
         if (onPr) {

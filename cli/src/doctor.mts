@@ -1,12 +1,10 @@
 // cedarloom doctor: runs each check of doctor/ on the installed plugin and this machine and prints them in their order.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { type Rating } from './directory.mts';
+import { type Rating } from '@cedarloom/extensions/directory';
 import { filesIn, loadFrom } from './folder.mts';
 import { type Install, installOf, loaderPath, type PluginAgent, pluginAgent, type Resolved, stateFolder } from './plugin.mts';
 import { started } from './process.mts';
-import { usageScan } from './usage-scan.mts';
-import { type Doc } from './values.mts';
 
 export type Check = { id: string; status: 'pass' | 'warn' | 'fail' | 'skipped' | 'advice'; text: string; directory?: { source: string | null; installedCommit: string | null; rating: Rating | null } };
 export const line = (id: string, ok: boolean | null, text: string): Check => ({ id, status: ok === null ? 'skipped' : ok ? 'pass' : 'fail', text });
@@ -22,8 +20,6 @@ export type Machine = {
   // printed no JSON; the config check reports why.
   config: () => ReturnType<typeof started> | undefined;
   resolved: () => Promise<Resolved | undefined>;
-  // The usage rows of the last 30 days, or why there are none.
-  usage: () => Promise<Doc[] | string>;
 };
 export type CheckModule = { order: number; run(machine: Machine): Check[] | Promise<Check[]> };
 
@@ -41,10 +37,10 @@ function machineHere(): Machine {
     const cfg = await config();
     try { return cfg?.status === 0 ? JSON.parse(cfg.stdout) as Resolved : undefined; } catch { return undefined; }
   });
-  return { ...(agent ? { agent } : {}), ...(own ? { own } : {}), ...(refused === undefined ? {} : { refused }), usageOff, config, resolved, usage: once(() => usageScan(own)) };
+  return { ...(agent ? { agent } : {}), ...(own ? { own } : {}), ...(refused === undefined ? {} : { refused }), usageOff, config, resolved };
 }
-// Runs no model and writes no state but the day's usage scan, the branch rules read, the telemetry collector's config and the list of session profile folders an accounts
-// provider names (the hooks run on a temporary state folder):
+// Runs no model and writes no state but the branch rules read, the telemetry collector's config and the list of session profile folders an
+// accounts provider names (the hooks run on a temporary state folder):
 // each check as a line, or all as one JSON document. The checks run at once. True when one fails.
 export async function doctor(json: boolean) {
   const modules = await Promise.all([...filesIn(FOLDER).values()].map((file) => loadFrom<CheckModule>(FOLDER, file)));

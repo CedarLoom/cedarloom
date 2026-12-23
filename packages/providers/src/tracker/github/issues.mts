@@ -18,7 +18,7 @@ type IssueNode = { state: string; title: string; createdAt: string; updatedAt: s
 // A REST comment or issue as a Post, its event as an IssueEvent, and an issue as a Blocker.
 // A comment's editors: REST names none, so an edited comment (its update time moved) counts as edited by an unknown account.
 const POST = '{author: .user.login, association: .author_association, editors: (if .updated_at == .created_at then [] else [{author: null, association: "NONE"}] end), body: (.body // ""), at: .created_at, url: .html_url}';
-const EDITS_QUERY = 'query($owner: String!, $name: String!, $n: Int!) { repository(owner: $owner, name: $name) { issueOrPullRequest(number: $n) { ... on Issue { userContentEdits(first: 100) { pageInfo { hasNextPage } nodes { editor { login } } } timelineItems(itemTypes: [RENAMED_TITLE_EVENT], first: 100) { pageInfo { hasNextPage } nodes { ... on RenamedTitleEvent { actor { login } } } } } ... on PullRequest { userContentEdits(first: 100) { pageInfo { hasNextPage } nodes { editor { login } } } timelineItems(itemTypes: [RENAMED_TITLE_EVENT], first: 100) { pageInfo { hasNextPage } nodes { ... on RenamedTitleEvent { actor { login } } } } } } } }';
+const EDITS_QUERY = 'query($owner: String!, $name: String!, $n: Int!) { repository(owner: $owner, name: $name) { issueOrPullRequest(number: $n) { ... on Issue { userContentEdits(first: 100) { pageInfo { hasNextPage } nodes { editor { __typename login } } } timelineItems(itemTypes: [RENAMED_TITLE_EVENT], first: 100) { pageInfo { hasNextPage } nodes { ... on RenamedTitleEvent { actor { __typename login } } } } } ... on PullRequest { userContentEdits(first: 100) { pageInfo { hasNextPage } nodes { editor { __typename login } } } timelineItems(itemTypes: [RENAMED_TITLE_EVENT], first: 100) { pageInfo { hasNextPage } nodes { ... on RenamedTitleEvent { actor { __typename login } } } } } } } }';
 const EVENT = '{event, label: (.label.name // null), actor: (.actor.login // null), at: .created_at}';
 const BLOCKER = '{repo: (.repository_url | sub("^.*/repos/"; "")), number, state: (.state | ascii_upcase)}';
 // The gh issue list and gh issue view fields of ListedIssue and Issue.
@@ -325,11 +325,10 @@ export const githubIssues = (run: Run): IssueProvider => {
       if (!withEditors) return { ...item, editors: [UNKNOWN_EDITOR] };
       const [owner = '', name = ''] = repo.split('/');
       type Page<T> = { pageInfo: { hasNextPage: boolean }; nodes: (T | null)[] };
-      type Login = { login: string } | null;
-      const text = (JSON.parse(gh('api', 'graphql', '-f', `query=${EDITS_QUERY}`, '-f', `owner=${owner}`, '-f', `name=${name}`, '-F', `n=${n}`)) as { data?: { repository?: { issueOrPullRequest?: { userContentEdits: Page<{ editor: Login }> | null; timelineItems: Page<{ actor: Login }> | null } | null } | null } }).data?.repository?.issueOrPullRequest;
+      const text = (JSON.parse(gh('api', 'graphql', '-f', `query=${EDITS_QUERY}`, '-f', `owner=${owner}`, '-f', `name=${name}`, '-F', `n=${n}`)) as { data?: { repository?: { issueOrPullRequest?: { userContentEdits: Page<{ editor: LabeledActor | null }> | null; timelineItems: Page<{ actor: LabeledActor | null }> | null } | null } | null } }).data?.repository?.issueOrPullRequest;
       const edits = text?.userContentEdits, renames = text?.timelineItems;
       const editors: Editor[] = !edits || !renames || edits.pageInfo.hasNextPage || renames.pageInfo.hasNextPage ? [UNKNOWN_EDITOR]
-        : [...edits.nodes.map((e) => e?.editor), ...renames.nodes.map((e) => e?.actor)].map((by) => (by ? { author: by.login, association: 'NONE' } : UNKNOWN_EDITOR));
+        : [...edits.nodes.map((e) => e?.editor), ...renames.nodes.map((e) => e?.actor)].map((by) => ({ author: actorLogin(by), association: 'NONE' }));
       return { ...item, editors };
     },
     closing: (repo, n) => {
