@@ -1,5 +1,7 @@
 # 0004: GitHub is the work queue, and one worker builds each ready issue
 
+What the watcher starts per ready issue is amended by [0013](0013-flow-templates-and-run-journal.md): a flow run, whose steps start their workers. The watcher writes each step's brief in code, and `instructions/worker.md` holds only the rules that end it. The rest of this record holds.
+
 ## Context
 
 CedarLoom builds the issues you mark ready without a session of yours. That needs a queue of work, a way to start one worker per item and a way to track each worker until its pull request merges.

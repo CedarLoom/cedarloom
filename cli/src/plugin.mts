@@ -20,7 +20,7 @@ export const PLUGIN = 'cedarloom';
 const SKILLS_REPO = 'CedarLoom/skills';
 const SKILLS_MARKETPLACE = 'cedarloom-skills';
 const SKILLS_BUNDLE = 'cedarloom-skills';
-const SKILLS_VERSION_DEFAULT = '0.9.0';
+const SKILLS_VERSION_DEFAULT = '0.10.0';
 // The tag that holds the skills release's built plugin; `v<version>` is its source alone.
 export const skillsTag = (pin: { bundle: string; version: string }) => `${pin.bundle}--v${pin.version}`;
 const SKILLS_TAG = skillsTag({ bundle: SKILLS_BUNDLE, version: SKILLS_VERSION_DEFAULT });
