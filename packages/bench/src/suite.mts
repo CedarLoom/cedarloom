@@ -12,9 +12,8 @@ import type { SolvedIssue } from '@cedarloom/contracts/tracker';
 import { escaped } from '@cedarloom/shared/child';
 import { ENTRY } from '@cedarloom/watcher/queue';
 import { firstTry, fold, medians, read, score, tasksFile } from '@cedarloom/watcher/tasks';
-import { type Grade, GRADES, type Grades, hookSettings, originRepo, plainFile, projectFolder, resolveConfig, type Routes, rowsOn } from '@cedarloom/config/config';
+import { type Grade, GRADES, type Grades, hookSettings, originRepo, plainFile, projectFolder, resolveConfig, rowsOn } from '@cedarloom/config/config';
 import { labelRisk } from '@cedarloom/config/flow';
-import { openRoutes } from '@cedarloom/config/provider-reads';
 import { type Risk, RISKS } from '@cedarloom/shared/ranks';
 import { type Configuration, flowRefusal, isObject, labelOf, VERSION } from '@cedarloom/watcher/bench-lines';
 import { CHECK, doneItems, size } from '@cedarloom/shared/issue-text';
@@ -41,8 +40,7 @@ export function compared(suite: Suite, version: string): Suite {
 // the suite's.
 type Picks = { tasks?: string[] | undefined; configs?: string[] | undefined; grade?: string | undefined; efforts?: string[] | undefined; mode?: string | undefined; flow?: string | undefined };
 // The suite of a bench run with picks applied, each configuration checked as a suite file's is; throws naming what it refuses.
-// A grade on OpenCode runs the first open model of its row a route takes now (routes), as the watcher picks it.
-export function withPicks(suite: Suite, { tasks, configs, grade, efforts, mode, flow }: Picks, grades: Grades, routes: Routes = (models) => openRoutes(models)): Suite {
+export function withPicks(suite: Suite, { tasks, configs, grade, efforts, mode, flow }: Picks, grades: Grades): Suite {
   if (configs?.length && grade !== undefined) throw new Error('--config and --grade each name the configurations: give one of them');
   // An owner/repo#n names its task ignoring case, as GitHub names do.
   const names = (task: Task, t: string) => task.title === t || (ENTRY.test(t) && task.title.toLowerCase() === t.toLowerCase());
@@ -65,8 +63,11 @@ export function withPicks(suite: Suite, { tasks, configs, grade, efforts, mode, 
     if (!(GRADES as readonly string[]).includes(grade)) throw new Error(`--grade takes ${GRADES.join(', ')}, not ${escaped(grade)}`);
     const agents = [...new Set(suite.configurations.map((c) => c.agent))];
     configurations = agents.flatMap((agent) => {
-      const rows = rowsOn(grades, agent, grade as Grade, routes);
-      if (!rows.length) throw new Error(`--grade ${grade}: the config names no ${grade} model for ${agent}${BENCH_HOSTS[agent].routed ? ' that a route takes' : ''}`);
+      const { unread } = BENCH_HOSTS[agent];
+      if (unread !== undefined) throw new Error(`--grade ${grade}: ${agent}: ${unread}`);
+      // Only an unread agent takes open models, so no route is looked up.
+      const rows = rowsOn(grades, agent, grade as Grade, () => ({}));
+      if (!rows.length) throw new Error(`--grade ${grade}: the config names no ${grade} model for ${agent}`);
       return rows.map((row) => checked(agent, row.model, row.effort, `--grade ${grade}`));
     });
   } else configurations = suite.configurations;
