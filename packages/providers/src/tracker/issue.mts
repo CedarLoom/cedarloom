@@ -9,6 +9,7 @@
 // <blocker>: <ref>, or a bare issue number in the same repository.
 // Exit 0 ok, 1 provider or runtime error, 2 bad input or guard refusal.
 import { closeSync, constants, fstatSync, openSync, readFileSync, realpathSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { claimComment, claimOf, OWNER, releaseComment } from '@cedarloom/shared/claim';
@@ -19,7 +20,8 @@ import { bodyChange, KEEPS_TEXT, logBodyEdit, logRemoval } from '@cedarloom/conf
 import { REPO_NAME } from '@cedarloom/contracts/names';
 import { hosted, runner } from '../registry.mts';
 import { ownerLabels, quickCategory } from '@cedarloom/config/guard-calls';
-import { passingFor, RELAXED } from '@cedarloom/config/guard-names';
+import { passingFor } from '@cedarloom/config/guard-names';
+import { passedBy } from '@cedarloom/config/guard-rules';
 import type { IssueProvider } from '@cedarloom/contracts/tracker';
 import { fold } from '@cedarloom/shared/fold';
 import { sameRepo } from '@cedarloom/shared/repository';
@@ -120,7 +122,7 @@ function checkLabels(labels: string[], isOwners: ((name: string) => boolean) | n
     const trimmed = label.trim();
     if (!trimmed || INVALID_LABEL_CHAR.test(trimmed)) throw new BadInput(`invalid label name: ${safeLine(label)}`);
     if (isOwners?.(fold(trimmed))) {
-      throw new BadInput(`owner-only label cannot be ${verb} here: ${trimmed}`);
+      throw new BadInput(`owner-only label cannot be ${verb} here: ${trimmed} [cedarloom-owner-label]`);
     }
     return trimmed;
   });
@@ -163,15 +165,18 @@ function checkReady(labels: string[], at: { repo: string; number: number | null 
   if (!policy.guard || owners === null || !labels.some((l) => owners.ready.includes(fold(l)))) return [];
   const existing = at.number === null ? [] : issues.view(at.repo, at.number).labels.map((l) => l.name);
   const { refused, passes } = readyDecision([{ repo: at.repo.toLowerCase(), n: at.number === null ? null : String(at.number), labels: existing, added: labels }], command, (has, added) => readyClass(owners, has, added), policy.ready ?? (() => ({ answer: 'ask', level: 'always' })));
-  if (refused) throw new BadInput('refused by guard: the ready label needs actions.ready to pass it for this issue in the user config');
+  if (refused) throw new BadInput('refused by guard: the ready label needs actions.ready to pass it for this issue in the user config [cedarloom-ready]');
   return passes;
 }
 
+// GitLab's rule texts, loaded for a refusal alone.
+const load = createRequire(import.meta.url);
+const gitlabGuard = () => load('@cedarloom/tracker-gitlab/guard') as typeof import('@cedarloom/tracker-gitlab/guard');
 function checkGitLabBody(body: string, policy: GuardPolicy) {
   if (!policy.guard) return;
   // A tag or pipeline run passes where its action does, as in the guard.
-  const blocked = passingFor((category) => RELAXED[category] !== undefined && policy.passes(RELAXED[category]), () => quickCategory(body, policy.passes('removals')));
-  if (blocked) throw new BadInput(`refused by guard: ${blocked}`);
+  const blocked = passingFor((id) => { const action = passedBy(id); return action !== undefined && action !== 'removals' && policy.passes(action); }, () => quickCategory(body, policy.passes('removals')));
+  if (blocked) throw new BadInput(`refused by guard: ${gitlabGuard().TEXTS[blocked].description} [${blocked}]`);
 }
 
 function checkBodyEdit(name: string, issues: IssueProvider, target: IssueRef, body: string, policy: GuardPolicy) {
@@ -181,7 +186,7 @@ function checkBodyEdit(name: string, issues: IssueProvider, target: IssueRef, bo
   if (KEEPS_TEXT.has(name)) {
     policy.edited?.(target.repo, target.number, bodyChange(issues.view(target.repo, target.number).body, body));
   } else if (allowed) policy.removed?.(target.repo, target.number, 'cedarloom issue edit --body');
-  else throw new BadInput(`refused by guard: ${name} issue body edits require actions.removals to pass them in the user config`);
+  else throw new BadInput(`refused by guard: ${name} issue body edits require actions.removals to pass them in the user config [${name}-body]`);
 }
 
 function viewCommand(rest: string[], getProvider: (repo: string) => LoadedProvider, print: (line: string) => void): number {

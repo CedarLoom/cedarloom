@@ -447,7 +447,7 @@ test('watcher red trigger: with red-main off for the repository no fix starts, m
     assert.ok(!off.lines.some((l) => l.includes('the fix of red')), off.lines.join('\n'));
     assert.equal(fixStep(), `red at bbbbbbb (ci / unit): the trigger red-main is off (local), so no fix run starts. Fix it yourself: https://github.com/o/r/commit/${RED}/checks`);
     assert.deepEqual(tracked(off.gh), []);
-    const at = (h) => `${String((new Date().getHours() + h) % 24).padStart(2, '0')}:00`;
+    const hour = new Date().getHours(), at = (h) => `${String((hour + h) % 24).padStart(2, '0')}:00`;
     // Switched on while the repository is paused, the step ends too.
     fix({ enabled: true }, ['o/r']);
     run(undefined, off.mem);
