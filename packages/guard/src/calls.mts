@@ -2,6 +2,7 @@
 // package runners.
 import { CLI_FILES, CLI_PACKAGE, OVER, program, RUNNERS, SCRIPT_EXTENSIONS, shown, SPLIT } from '@cedarloom/config/guard-names';
 import { commands, forgetRedirects, GIT_VALUES, READINGS, redirects, SHELLS, type Sub, written } from './commands.mts';
+import { shellTexts } from './shell-text.mts';
 import { filled, RUN_FILL, unwrap } from './unwrap.mts';
 
 // Programs that run their words as a command line.
@@ -61,10 +62,10 @@ function guarded(words: string[], depth: number): string[][] {
     return flag > 0 ? guardLine(rest.slice(flag + 1).join(' '), depth + 1, false) : [rest];
   }
   if (SHELLS.has(name)) {
-    // Letters, then includes: one regex with c between two letter runs backtracks quadratically on a long word.
-    const flag = rest.findIndex((w, k) => k > 0 && /^-[A-Za-z]*$/.test(w) && w.includes('c'));
-    const script = rest[flag + 1] === '--' ? rest[flag + 2] : rest[flag + 1];
-    return flag > 0 && script !== undefined ? guardLine(script, depth + 1, false) : [rest];
+    const found = shellTexts(rest);
+    // A call whose text the guard cannot tell from its options is one it cannot read (a RUN_FILL program).
+    if (!found) return [rest, [RUN_FILL]];
+    return [...(found.script ? [rest] : []), ...found.texts.flatMap((text) => guardLine(text, depth + 1, false))];
   }
   if (/^git-credential(-|$)/.test(name)) return [['git', name.slice(4), ...rest.slice(1)]];
   if (CLI_FILES.has(name)) return [['cedarloom', ...rest.slice(1)]];

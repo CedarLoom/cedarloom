@@ -65,7 +65,7 @@ const FILLED_WORD = /[\0$`]/;
 // previous folder (cd -).
 // A path of over 2,048 characters is none either: following it takes time quadratic in its length.
 const unplaced = (word: string) => word.length > 2048 || FILLED_WORD.test(word) || /[*?[{\\]|^~[^/]|^-$/.test(word);
-const unquoted = (word: string) => word.replace(/["']/g, '');
+const unquoted = (word: string) => word.replace(/"([^"]*)"|'([^']*)'/g, '$1$2');
 const homed = (path: string) => (path === '' || path === '~' ? homedir() : path.startsWith('~/') ? resolve(homedir(), path.slice(2)) : path);
 // The folders a path leads to from each of dirs; null where the path cannot be placed.
 const reach = (dirs: string[], word: string): string[] | null => {
