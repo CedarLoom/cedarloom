@@ -102,7 +102,7 @@ export function trustedOnly(issues: Record<string, unknown>[], trust: Pick<Issue
     association: typeof node['association'] === 'string' && node['association'] !== 'NONE' ? node['association'] : 'COLLABORATOR',
     editors: Array.isArray(node['editors']) ? node['editors'] as Post['editors'] : [UNKNOWN_EDITOR], body: '', at: '', url: '',
   });
-  const plain = ({ editors, association, ...node }: Record<string, unknown>) => node;
+  const plain = ({ editors: _editors, association: _association, ...node }: Record<string, unknown>) => node;
   return issues.map((found) => {
     const issue = whole(found), trusted = counts(issue);
     return { ...plain(issue), ...(trusted ? {} : { title: null, body: null }), comments: { ...(isObject(issue['comments']) ? issue['comments'] : {}), nodes: trusted ? nodesOf(issue).map((c) => ({ ...plain(c), ...(counts(c) ? {} : { body: null }) })) : [] } };

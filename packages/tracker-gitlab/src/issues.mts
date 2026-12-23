@@ -4,7 +4,7 @@ import type { Run } from '@cedarloom/contracts/tracker';
 import type { Blocker, ClosingPullRequest, IssueEvent, IssueInventory, IssueProvider, LabelHistory, ListedIssue, Post, SolvedIssue, SolvedPullRequest } from '@cedarloom/contracts/tracker';
 import { issueMatch, trackerEvents } from '@cedarloom/providers/tracker/issue-events';
 import { questionReadOf } from '@cedarloom/providers/tracker/question-read';
-import { isBot, level, permissionOf } from './repository.mts';
+import { isBot, level, noteEditors, permissionOf } from './repository.mts';
 import { UNKNOWN_EDITOR, type Editor } from '@cedarloom/contracts/tracker';
 import { type EtagCache, firstErrorLine, httpClient, httpError, httpRunner, isNotFound, nextLink, parseSearch } from '@cedarloom/providers/tracker/http';
 
@@ -66,9 +66,6 @@ function repoFromUrl(webUrl: string | undefined, fallback: string): string {
     return fallback;
   }
 }
-
-// GitLab names no editor of a note, so one changed since it was created counts as edited by an unknown account.
-export const noteEditors = (note: { created_at: string; updated_at?: string }): Editor[] => (note.updated_at !== undefined && note.updated_at !== note.created_at ? [UNKNOWN_EDITOR] : []);
 
 // Module-level ETag cache so repeated hosted() calls share conditional GET state across watcher polls.
 const etags: EtagCache = new Map();
