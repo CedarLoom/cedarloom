@@ -35,7 +35,7 @@ function repository(remotes = at('remotes')) {
   git(work, 'remote', 'add', 'origin', remote);
   return { work, remote, refs: () => git(remote, 'for-each-ref', '--format=%(refname)') };
 }
-const run = (command: string) => spawnSync('/bin/bash', ['-c', `. ${envFile}\n${command}`], { cwd: elsewhere, env, encoding: 'utf8' });
+const run = (command: string) => spawnSync('/bin/bash', { input: `. ${envFile}\n${command}`, cwd: elsewhere, env, encoding: 'utf8' });
 const pushed = (command: string) => run(command).stderr;
 const REFUSED = /CedarLoom guard refused a release/;
 
@@ -65,7 +65,7 @@ void test('push step: where the check cannot run, no tag passes and a branch doe
   const { work, refs } = repository();
   const broken = at('broken.sh');
   writeFileSync(broken, lines.replace('guard/pre-push.mts', 'guard/gone.mts'));
-  const push = (ref: string) => spawnSync('/bin/bash', ['-c', `. ${broken}\ncd ${work} && git push origin ${ref}`], { env, encoding: 'utf8' });
+  const push = (ref: string) => spawnSync('/bin/bash', { input: `. ${broken}\ncd ${work} && git push origin ${ref}`, env, encoding: 'utf8' });
   assert.match(push('v9').stderr, /could not run, so nothing is pushed/);
   assert.equal(push('topic').status, 0);
   assert.equal(refs(), 'refs/heads/topic');
