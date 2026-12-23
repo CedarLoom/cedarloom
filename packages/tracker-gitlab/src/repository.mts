@@ -10,6 +10,7 @@ import type { AlertKind, Check, CheckState, CiRun, ComparedFile, OpenPullRequest
 import { mayBeNamed, noRules } from '@cedarloom/contracts/tracker';
 import { PER_POLL, type PullEventItem, type PullEventKind, repositoryEvents } from '@cedarloom/providers/tracker/repository-events';
 import { httpError } from '@cedarloom/providers/tracker/http';
+import { noteEditors } from './issues.mts';
 
 type User = { id: number; username: string; bot?: boolean };
 type Member = { username: string; state: string; access_level: number };
@@ -28,7 +29,7 @@ type Pipeline = { id: number; status: string; source: string; ref: string; sha: 
 type Job = { id: number; name: string; status: string; allow_failure: boolean; failure_reason?: string; started_at: string | null; finished_at: string | null; web_url: string };
 type Status = { id: number; name: string; status: string; allow_failure: boolean; started_at: string | null; finished_at: string | null; target_url: string | null };
 type Diff = { old_path: string; new_path: string; diff: string; new_file: boolean; renamed_file: boolean; deleted_file: boolean; collapsed?: boolean | null; too_large?: boolean | null };
-type Note = { id: number; type: string | null; body: string; author: User | null; created_at: string; system: boolean; resolvable: boolean; resolved?: boolean; position?: { head_sha: string; new_path: string | null; old_path: string | null; new_line: number | null; old_line: number | null } | null };
+type Note = { id: number; type: string | null; body: string; author: User | null; created_at: string; updated_at?: string; system: boolean; resolvable: boolean; resolved?: boolean; position?: { head_sha: string; new_path: string | null; old_path: string | null; new_line: number | null; old_line: number | null } | null };
 type Discussion = { id: string; notes: Note[] };
 type Reviewer = { user: User; state: string; created_at: string };
 type Finding = { id: number | null; report_type: string; severity: string; state?: string; location?: { file?: string; dependency?: { package?: { name?: string } } } | null };
@@ -520,7 +521,7 @@ export const gitlab = (run: Run): RepositoryProvider => {
       const system = notes.flatMap((d) => d.notes).filter((c) => c.system && c.body === 'requested changes');
       const requestedAt = (r: Reviewer) => system.filter((c) => c.author?.username === r.user.username).map((c) => c.created_at).sort((a, b) => Date.parse(a) - Date.parse(b)).at(-1) ?? r.created_at;
       const url = gitlabLinks.webUrl(repo, { kind: 'pullRequest', number: n });
-      const post = (user: User, when: string, state: string) => ({ author: user.username, association: of(user.username), body: '', at: when, url, state });
+      const post = (user: User, when: string, state: string) => ({ author: user.username, association: of(user.username), body: '', at: when, url, state, editors: [] });
       return [
         ...get<{ approved_by: { user: User; approved_at?: string }[] }>(`${mrAt(repo, n)}/approvals`).approved_by.map((a) => post(a.user, a.approved_at ?? '', 'APPROVED')),
         ...requested.map((r) => post(r.user, requestedAt(r), 'CHANGES_REQUESTED')),
@@ -529,13 +530,13 @@ export const gitlab = (run: Run): RepositoryProvider => {
     reviewComments: (repo, n, cached) => {
       const { notes, of } = textsOf(repo, n, cached);
       const url = gitlabLinks.webUrl(repo, { kind: 'pullRequest', number: n });
-      return notes.flatMap((d) => d.notes.filter((c) => c.type === 'DiffNote' && !c.system).map((c) => ({ author: c.author?.username ?? null, association: of(c.author?.username), body: c.body, at: c.created_at, url: `${url}#note_${c.id}`, thread: String(d.notes[0]!.id), bot: isBot(c.author), path: c.position?.new_path ?? c.position?.old_path ?? null, line: c.position?.new_line ?? c.position?.old_line ?? null, commit: c.position?.head_sha ?? null })));
+      return notes.flatMap((d) => d.notes.filter((c) => c.type === 'DiffNote' && !c.system).map((c) => ({ author: c.author?.username ?? null, association: of(c.author?.username), body: c.body, at: c.created_at, url: `${url}#note_${c.id}`, editors: noteEditors(c), thread: String(d.notes[0]!.id), bot: isBot(c.author), path: c.position?.new_path ?? c.position?.old_path ?? null, line: c.position?.new_line ?? c.position?.old_line ?? null, commit: c.position?.head_sha ?? null })));
     },
     // Its notes outside a diff, which GitLab keeps beside the issues' under the merge request's own iid.
     pullRequestComments: (repo, n, cached) => {
       const { notes, of } = textsOf(repo, n, cached);
       const url = gitlabLinks.webUrl(repo, { kind: 'pullRequest', number: n });
-      return notes.flatMap((d) => d.notes.filter((c) => c.type !== 'DiffNote' && !c.system).map((c) => ({ author: c.author?.username ?? null, association: of(c.author?.username), body: c.body, at: c.created_at, url: `${url}#note_${c.id}` })))
+      return notes.flatMap((d) => d.notes.filter((c) => c.type !== 'DiffNote' && !c.system).map((c) => ({ author: c.author?.username ?? null, association: of(c.author?.username), body: c.body, at: c.created_at, url: `${url}#note_${c.id}`, editors: noteEditors(c) })))
         .sort((a, b) => a.at.localeCompare(b.at));
     },
     pullRequestLabelEvents: (repo, n) => all<{ created_at: string; action: string; label?: { name: string } | null; user?: { username?: string } | null }>(`${mrAt(repo, n)}/resource_label_events`)

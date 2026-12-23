@@ -8,14 +8,14 @@ import { parseArgs } from 'node:util';
 import { agentPost, byAgent } from '@cedarloom/shared/thread';
 import { ownImages } from '@cedarloom/shared/images';
 import { escaped } from '@cedarloom/shared/child';
-import { trusts, writers } from '@cedarloom/shared/precheck';
+import { writers } from '@cedarloom/shared/precheck';
 import type { Run } from '@cedarloom/contracts/tracker';
 import { resolveConfig, type Labels, type LabelRole } from '@cedarloom/config/config';
 import { REPO_NAME } from '@cedarloom/contracts/names';
 import { hosted, standalone } from '@cedarloom/providers/registry';
 import { ready } from '@cedarloom/shared/issue-text';
 import { message } from './common.mts';
-import { type IssueTrust, issueTrust } from './issue-trust.mts';
+import { appBotOf, type IssueTrust, issueTrust, NO_LABELER } from './issue-trust.mts';
 import { PLAN_TITLE } from './watch.mts';
 
 const PREFIX = PLAN_TITLE;
@@ -236,8 +236,10 @@ export function acceptPlan({ repo, n, gh, ready: readyOn, trustedAuthors = [], a
   const event = tracker.events(repo, n, false).findLast((e) => e.event === 'labeled' && e.label?.toLowerCase() === accepts.toLowerCase());
   // Read after the text, so a later edit counts too. The owner's label accepts whoever filed the plan, not who edited it since.
   const trust = trustOf(repo, trustedAuthors, appBot, writes);
+  // The App's bot accepts nothing: not by a label or an answer, nor by an edit of one.
+  const people = trustOf(repo, trustedAuthors, null, writes);
   const again = (why: string) => `${why}. Fix it, restoring the body from its history if it was edited, and add \`${accepts}\` again`;
-  let refused = !event?.actor || !(trustedAuthors.includes(event.actor) || writes(event.actor)) ? `${accepts} was added by ${event?.actor ?? 'nobody known'}, who has no write access`
+  let refused = !event?.actor || !people.account(event.actor) ? `${accepts} was added by ${event?.actor ?? 'nobody known'}, ${NO_LABELER}`
     : Date.parse(event.at) - Date.parse(plan.createdAt) < FILED_WITH ? `${accepts} was added as the plan was filed`
     : parse(plan.body).problem;
   if (refused) refused = again(refused);
@@ -248,6 +250,9 @@ export function acceptPlan({ repo, n, gh, ready: readyOn, trustedAuthors = [], a
       refused = 'its title or body was edited by an account whose text does not count. File the items you want as issues of your own, and close the plan';
     }
   }
+  const answers = refused ? [] : tracker.comments(repo, n, false).filter((c) => !byAgent(c.body) && people.author(c) && lf(c.body).match(ANSWER));
+  const edited = answers.filter((c) => !people.edits(c));
+  if (edited.length) refused = `${edited.map((c) => c.url).join(', ')} was edited by an account whose text does not count. Write the answer as a new comment, delete the edited one, and add \`${accepts}\` again`;
   if (refused) {
     // The label first: if its removal fails, the next poll posts no second comment.
     tracker.edit(repo, n, { removeLabels: [accepts] });
@@ -255,10 +260,8 @@ export function acceptPlan({ repo, n, gh, ready: readyOn, trustedAuthors = [], a
     return { plan: n, refused };
   }
   const { list } = parse(plan.body);
-  const trusted = trusts({ trustedAuthors }, writes);
-  const comments = tracker.comments(repo, n, false).filter((c) => !byAgent(c.body) && trusted(c));
   // An answer names only the items that existed when it was posted, so `accept all` takes none a later run added.
-  const named = new Set(comments.flatMap((c) => [...lf(c.body).matchAll(ANSWER)].flatMap((m) => {
+  const named = new Set(answers.flatMap((c) => [...lf(c.body).matchAll(ANSWER)].flatMap((m) => {
     const known = list.filter((i) => Date.parse(i.at) <= Date.parse(c.at)).map((i) => i.n);
     return m[1]!.toLowerCase() === 'all' ? known : m[1]!.split(',').map((s) => Number(s.trim())).filter((k) => known.includes(k));
   })));
@@ -278,7 +281,7 @@ function fileItems({ repo, n, hosts, names, list, accepted, readyOn, trust, own 
   const mine = new Set(list);
   let recent: { number: number; body: string; title: string }[] | undefined;
   const posts = new Map<number, boolean>();
-  const trustedPost = (number: number) => { if (!posts.has(number)) posts.set(number, trust.issue(tracker.read(repo, number, true))); return posts.get(number)!; };
+  const trustedPost = (number: number) => { if (!posts.has(number)) posts.set(number, trust.counts(tracker.read(repo, number, true))); return posts.get(number)!; };
   const earlier = (i: Stored) => {
     recent ??= tracker.list(repo, { state: 'all', limit: 100 });
     const line = filedLine(repo, n, i);
@@ -288,7 +291,7 @@ function fileItems({ repo, n, hosts, names, list, accepted, readyOn, trust, own 
     if (own) {
       const now = tracker.read(repo, n, true);
       const latest = parse(now.body);
-      if (now.state.toLowerCase() !== 'open' || hasAccepted(now, names) || latest.problem || !trust.issue(now)) throw new Error(`${repo}#${n} changed while it was accepted: ${latest.problem ?? 'it is no longer open, was accepted by its owner or was edited by an account that is not trusted'}`);
+      if (now.state.toLowerCase() !== 'open' || hasAccepted(now, names) || latest.problem || !trust.counts(now)) throw new Error(`${repo}#${n} changed while it was accepted: ${latest.problem ?? 'it is no longer open, was accepted by its owner or was edited by an account that is not trusted'}`);
       for (const x of latest.list) if (!list.some((i) => i.key === x.key)) list.push(x);
     }
     tracker.edit(repo, n, { body: planBody(list, names) });
@@ -350,7 +353,7 @@ export function acceptOwn({ repo, n, gh, trustedAuthors = [], appBot }: { repo: 
   const writes = writers((login) => hosts.repository.permission(repo, login));
   if (plan.state.toLowerCase() !== 'open' || !plan.title.startsWith(PREFIX) || hasAccepted(plan, names) || !kindOf(plan.labels, names)) return null;
   const trust = trustOf(repo, trustedAuthors, appBot, writes);
-  if (!trust.issue(plan)) return null;
+  if (!trust.counts(plan)) return null;
   const { list, problem } = parse(plan.body);
   if (problem || !list.length) return null;
   list.forEach((i) => checkItem(i, `${repo}#${n} item ${i.n}`));
@@ -399,7 +402,8 @@ if (isMain()) {
     const { values, positionals: [command, repo, number] } = parseArgs({ allowPositionals: true, options: { ready: { type: 'boolean' } } });
     if (command !== 'accept' || !repo || !REPO_NAME.test(repo) || !/^[1-9]\d*$/.test(number ?? '')) { console.error(usage); process.exit(2); }
     // The trustedAuthors of the user and local config: the watcher adds the project config's from the default branch.
-    const result = acceptPlan({ repo, n: Number(number), gh: standalone(), ready: values.ready === true, trustedAuthors: configOf(repo).trustedAuthors });
+    const { trustedAuthors, providers } = configOf(repo);
+    const result = acceptPlan({ repo, n: Number(number), gh: standalone(), ready: values.ready === true, trustedAuthors, appBot: appBotOf({ providers }) });
     console.log(JSON.stringify(result, null, 2));
     if ('refused' in result) process.exitCode = 1;
   } catch (e) {

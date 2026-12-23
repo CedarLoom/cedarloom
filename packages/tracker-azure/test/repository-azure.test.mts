@@ -130,6 +130,11 @@ test('azure repository: exercises all RepositoryProvider operations against offi
     const path = u.pathname;
     if (req.url.startsWith('https://app.vssps.visualstudio.com/_apis/profile/profiles/me')) return respond(fixture('repo-profile.json'));
     if (path.endsWith('/_apis/connectionData')) return respond(fixture('repo-connection-data.json'));
+    if (u.host === 'vssps.dev.azure.com' && path === '/acme/_apis/identities') return respond(fixture('repo-teams.json'), { body: { value: [{ descriptor: `Claims;${u.searchParams.get('identityIds')}` }] } });
+    if (path.includes('/_apis/accesscontrollists/')) {
+      const descriptor = u.searchParams.get('descriptors')!, effectiveAllow = descriptor === 'Claims;user-guid-3' ? 2 : 6;
+      return respond(fixture('repo-teams.json'), { body: { value: [{ token: u.searchParams.get('token'), acesDictionary: { [descriptor]: { descriptor, allow: 0, deny: 0, extendedInfo: { effectiveAllow, effectiveDeny: descriptor === 'Claims;user-guid-4' ? 4 : 0 } } } }] } });
+    }
     if (path.includes('/_apis/permissions/')) return respond(fixture('repo-has-permissions-admin.json'));
     if (path.endsWith('/_apis/projects')) return respond(fixture('repo-projects.json'));
     if (path.endsWith('/teams')) return respond(fixture('repo-teams.json'));
@@ -197,9 +202,12 @@ test('azure repository: exercises all RepositoryProvider operations against offi
     assert.equal(call('viewerPermission', repo), 'ADMIN');
     assert.equal(call('permission', repo, 'alice@example.com'), 'admin');
     assert.equal(call('permission', repo, 'bob@example.com'), 'write');
+    // Team members too: one who may only read, and one the Contribute permission is denied to.
+    assert.equal(call('permission', repo, 'reader@example.com'), 'none');
+    assert.equal(call('permission', repo, 'denied@example.com'), 'none');
     assert.equal(call('permission', repo, 'outsider@example.com'), 'none');
     assert.deepEqual(call('admins', repo), ['alice@example.com']);
-    assert.deepEqual(call('teamMembers', 'acme/web', 'CoreTeam'), ['alice@example.com', 'bob@example.com']);
+    assert.deepEqual(call('teamMembers', 'acme/web', 'CoreTeam'), ['alice@example.com', 'bob@example.com', 'reader@example.com', 'denied@example.com']);
     assert.equal(call('teamSlug', 1, 99), '99');
     assert.deepEqual(call('ownerAccount', repo), { type: 'Organization', id: 0 });
     assert.deepEqual(call('rateLimits'), {

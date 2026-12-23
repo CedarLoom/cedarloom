@@ -171,12 +171,12 @@ test('gitlab: every RepositoryProvider operation keeps the contract against docu
     ['pullRequestFiles', ['o/r', 133], ['README', 'VERSION']],
     ['commitVerifications', ['o/r', 133], ['true', 'true']],
     ['requestedReviewers', ['o/r', 133], { users: ['user1'], teams: [] }],
-    ['reviews', ['o/r', 133, false], [{ author: 'root', association: 'NONE', body: '', at: '2016-06-09T01:45:21.720Z', url: 'https://gitlab.example.com/o/r/-/merge_requests/133', state: 'APPROVED' }]],
-    ['reviewComments', ['o/r', 133, false], [{ author: 'root', association: 'NONE', body: 'diff comment', at: '2018-03-04T09:17:22.520Z', url: 'https://gitlab.example.com/o/r/-/merge_requests/133#note_1128', thread: '1128', bot: false, path: 'package.json', line: 27, commit: '4803c71e6b1833ca72b8b26ef2ecd5adc8a38031' }]],
+    ['reviews', ['o/r', 133, false], [{ author: 'root', association: 'NONE', body: '', at: '2016-06-09T01:45:21.720Z', url: 'https://gitlab.example.com/o/r/-/merge_requests/133', editors: [], state: 'APPROVED' }]],
+    ['reviewComments', ['o/r', 133, false], [{ author: 'root', association: 'NONE', body: 'diff comment', at: '2018-03-04T09:17:22.520Z', url: 'https://gitlab.example.com/o/r/-/merge_requests/133#note_1128', editors: [], thread: '1128', bot: false, path: 'package.json', line: 27, commit: '4803c71e6b1833ca72b8b26ef2ecd5adc8a38031' }]],
     ['pullRequestComments', ['o/r', 133, false], [
-      { author: 'root', association: 'NONE', body: 'discussion text', at: '2018-03-03T21:54:39.668Z', url: 'https://gitlab.example.com/o/r/-/merge_requests/133#note_1126' },
-      { author: 'root', association: 'NONE', body: 'a single comment', at: '2018-03-04T09:17:22.520Z', url: 'https://gitlab.example.com/o/r/-/merge_requests/133#note_1128' },
-      { author: 'root', association: 'NONE', body: 'reply to the discussion', at: '2018-03-04T13:38:02.127Z', url: 'https://gitlab.example.com/o/r/-/merge_requests/133#note_1129' },
+      { author: 'root', association: 'NONE', body: 'discussion text', at: '2018-03-03T21:54:39.668Z', url: 'https://gitlab.example.com/o/r/-/merge_requests/133#note_1126', editors: [] },
+      { author: 'root', association: 'NONE', body: 'a single comment', at: '2018-03-04T09:17:22.520Z', url: 'https://gitlab.example.com/o/r/-/merge_requests/133#note_1128', editors: [] },
+      { author: 'root', association: 'NONE', body: 'reply to the discussion', at: '2018-03-04T13:38:02.127Z', url: 'https://gitlab.example.com/o/r/-/merge_requests/133#note_1129', editors: [] },
     ]],
     ['pullRequestLabelEvents', ['o/r', 133, false], [{ event: 'labeled', label: 'cl:needs-human', at: '2018-08-20T13:38:20.077Z', by: null }, { event: 'unlabeled', label: 'cl:needs-human', at: '2018-08-21T14:38:20.077Z', by: 'alice' }]],
     ['runHeadRepository', ['o/r', 287], 'o/r'],
@@ -474,4 +474,12 @@ test('gitlab reviews: a change request is dated by its system note, not by when 
   // Added on 07-01, a push on 07-03, the change request after it.
   const afterPush = on.reviews('o/r', 133, false).filter((r) => Date.parse(r.at) > Date.parse('2016-07-03T00:00:00Z'));
   assert.deepEqual(afterPush.map((r) => [r.state, r.at]), [['CHANGES_REQUESTED', '2016-07-05T00:00:00Z']]);
+});
+
+test('gitlab comment editors: a merge request note changed since it was created lists an unknown editor', () => {
+  const note = (id: number, updated_at: string, type: string | null) => ({ id: `d${id}`, notes: [{ id, type, body: 'text', author: { id: 1, username: 'root' }, created_at: '2016-07-01T00:00:00Z', updated_at, system: false, resolvable: false }] });
+  const { on } = provider({ [`${MR}/discussions`]: [note(1, '2016-07-01T00:00:00Z', null), note(2, '2016-07-02T00:00:00Z', null), note(3, '2016-07-02T00:00:00Z', 'DiffNote')] });
+  const unknown = [{ author: null, association: 'NONE' }];
+  assert.deepEqual(on.pullRequestComments('o/r', 133, false).map((c) => c.editors), [[], unknown]);
+  assert.deepEqual(on.reviewComments('o/r', 133, false).map((c) => c.editors), [unknown]);
 });

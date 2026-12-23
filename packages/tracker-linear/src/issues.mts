@@ -1,7 +1,7 @@
 // The Linear issue provider (packages/contracts/src/tracker.mts), over Linear's GraphQL API (https://linear.app/developers/graphql).
 // A repository is a Linear team key (for example ENG); issues are addressed as <TEAM>-<n>.
 import type { Run } from '@cedarloom/contracts/tracker';
-import type { Blocker, ClosingPullRequest, IssueEvent, IssueInventory, IssueProvider, LabelHistory, ListedIssue, IssuePost, SolvedIssue, SolvedPullRequest, UpdatedIssue } from '@cedarloom/contracts/tracker';
+import type { Blocker, ClosingPullRequest, IssueEvent, IssueInventory, IssueProvider, LabelHistory, ListedIssue, Post, SolvedIssue, SolvedPullRequest, UpdatedIssue } from '@cedarloom/contracts/tracker';
 import { issueMatch, trackerEvents } from '@cedarloom/providers/tracker/issue-events';
 import { named, questionReadOf } from '@cedarloom/providers/tracker/question-read';
 import { UNKNOWN_EDITOR, type Editor } from '@cedarloom/contracts/tracker';
@@ -589,7 +589,7 @@ export const linearIssues = (run: Run = httpRunner()): IssueProvider => {
       }
       return all
         .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
-        .map((c): IssuePost => ({ author: userLogin(c.user), association: associationOf(c.user), editors: c.editedAt ? [UNKNOWN_EDITOR] : [], body: c.body, at: c.createdAt, url: c.url }));
+        .map((c): Post => ({ author: userLogin(c.user), association: associationOf(c.user), editors: c.editedAt ? [UNKNOWN_EDITOR] : [], body: c.body, at: c.createdAt, url: c.url }));
     },
 
     comment: (repo, n, body) => {

@@ -1,11 +1,13 @@
 // The GitHub issue provider (packages/contracts/src/tracker.mts), through gh. It owns no runner and no budget: it runs on a runner of
 // packages/providers/src/tracker/github/repository.mts. In the watcher that is the one budget, which counts and gates issue and repository calls alike.
 import { escaped } from '@cedarloom/shared/child';
+import { byAgent } from '@cedarloom/shared/thread';
 import { RATE_LIMIT } from '@cedarloom/config/policy';
+import { type Actor, actorLogin, attributed, CHANGED, type Edits, EDITS, editorsIn, editorsOf, ITEM_EDITS, type ItemEdits, itemEditors, NODE } from './editors.mts';
 import { conditional, parsed } from './repository.mts';
 import type { Run } from '@cedarloom/contracts/tracker';
 import { githubIssueEvents } from './issue-events.mts';
-import type { ClosingPullRequest, Editor, Issue, IssueInventory, IssueProvider, Item, ListedIssue, QuestionRead, SolvedIssue, SolvedPullRequest } from '@cedarloom/contracts/tracker';
+import type { ClosingPullRequest, Issue, IssueInventory, IssueProvider, Item, ListedIssue, Post, QuestionRead, SolvedIssue, SolvedPullRequest } from '@cedarloom/contracts/tracker';
 import { UNKNOWN_EDITOR } from '@cedarloom/contracts/tracker';
 
 // The path of an issue's or pull request's list of comments, events or blockers.
@@ -15,10 +17,9 @@ const CLOSING = 'query($owner: String!, $name: String!, $n: Int!) { repository(o
 type Closing = { state: string; labels: { nodes: { name: string }[] }; closedByPullRequestsReferences: { nodes: ClosingPullRequest[] } };
 const ISSUE = 'query($owner: String!, $name: String!, $n: Int!) { repository(owner: $owner, name: $name) { issue(number: $n) { state title createdAt updatedAt body labels(first: 100) { nodes { name } } assignees(first: 10) { nodes { login } } closedByPullRequestsReferences(first: 50) { nodes { state isCrossRepository } } } } }';
 type IssueNode = { state: string; title: string; createdAt: string; updatedAt: string; body: string; labels: { nodes: { name: string }[] }; assignees?: { nodes: { login: string }[] }; closedByPullRequestsReferences: { nodes: { state: string; isCrossRepository: boolean }[] } };
-// A REST comment or issue as a Post, its event as an IssueEvent, and an issue as a Blocker.
-// A comment's editors: REST names none, so an edited comment (its update time moved) counts as edited by an unknown account.
-const POST = '{author: .user.login, association: .author_association, editors: (if .updated_at == .created_at then [] else [{author: null, association: "NONE"}] end), body: (.body // ""), at: .created_at, url: .html_url}';
-const EDITS_QUERY = 'query($owner: String!, $name: String!, $n: Int!) { repository(owner: $owner, name: $name) { issueOrPullRequest(number: $n) { ... on Issue { userContentEdits(first: 100) { pageInfo { hasNextPage } nodes { editor { __typename login } } } timelineItems(itemTypes: [RENAMED_TITLE_EVENT], first: 100) { pageInfo { hasNextPage } nodes { ... on RenamedTitleEvent { actor { __typename login } } } } } ... on PullRequest { userContentEdits(first: 100) { pageInfo { hasNextPage } nodes { editor { __typename login } } } timelineItems(itemTypes: [RENAMED_TITLE_EVENT], first: 100) { pageInfo { hasNextPage } nodes { ... on RenamedTitleEvent { actor { __typename login } } } } } } } }';
+// A REST comment or issue as a Post without its editors, its event as an IssueEvent, and an issue as a Blocker.
+const POST = '{author: .user.login, association: .author_association, body: (.body // ""), at: .created_at, url: .html_url}';
+const EDITS_QUERY = `query($owner: String!, $name: String!, $n: Int!) { repository(owner: $owner, name: $name) { issueOrPullRequest(number: $n) { ... on Issue { ${ITEM_EDITS} } ... on PullRequest { ${ITEM_EDITS} } } } }`;
 const EVENT = '{event, label: (.label.name // null), actor: (.actor.login // null), at: .created_at}';
 const BLOCKER = '{repo: (.repository_url | sub("^.*/repos/"; "")), number, state: (.state | ascii_upcase)}';
 // The gh issue list and gh issue view fields of ListedIssue and Issue.
@@ -30,17 +31,17 @@ const time = (at: string | null) => (at && !at.startsWith('0001-') ? at : null);
 const NO_ISSUE = /Could not resolve to an issue/i;
 // An issue's or pull request's labels and its newest labeled events.
 const LABELED = 'labels(first: 50) { nodes { name } } timelineItems(itemTypes: LABELED_EVENT, last: 50) { nodes { ... on LabeledEvent { createdAt label { name updatedAt } actor { __typename login } } } }';
-type LabeledActor = { __typename?: string; login?: string | null };
-type Labeled = { labels: { nodes: { name: string }[] } | null; timelineItems: { nodes: ({ createdAt: string; label: { name: string; updatedAt: string } | null; actor: LabeledActor | null } | null)[] | null } | null } | null;
+type Labeled = { labels: { nodes: { name: string }[] } | null; timelineItems: { nodes: ({ createdAt: string; label: { name: string; updatedAt: string } | null; actor: Actor | null } | null)[] | null } | null } | null;
 // Where an issue or pull request came from (origins); GitHub allows it 100 labels.
 const ORIGIN = 'title authorAssociation author { __typename login } labels(first: 100) { nodes { name } }';
-type RawOrigin = { title: string; authorAssociation: string; author: LabeledActor | null; labels: { nodes: { name: string }[] } | null };
+type RawOrigin = { title: string; authorAssociation: string; author: Actor | null; labels: { nodes: { name: string }[] } | null };
 type LabeledAnswer = { data?: Record<string, { issueOrPullRequest: Labeled } | null> | null };
-// A backlog inventory page: 50 issues per GraphQL call, ordered oldest first, with their first 100 comments and 20 closing PRs.
+// A backlog inventory page: 50 issues per GraphQL call, ordered oldest first, with their first 100 comments and 20 closing PRs; the editors
+// of an issue's edited comments take one more call.
 const INVENTORY_PAGE = 50;
-const INVENTORY_FIELDS = `number title body state stateReason url createdAt updatedAt closedAt author { login }
+const INVENTORY_FIELDS = `number title body state stateReason url createdAt updatedAt closedAt author { __typename login } ${ITEM_EDITS}
   labels(first: 100) { nodes { name } } milestone { title number } assignees(first: 20) { nodes { login } }
-  comments(first: 100) { totalCount nodes { author { login } body createdAt url } }
+  comments(first: 100) { totalCount nodes { id author { __typename login } body createdAt lastEditedAt url } }
   closedByPullRequestsReferences(first: 20, includeClosedPrs: true) { nodes { number url state mergedAt } }`;
 const INVENTORY_QUERY = `query($owner: String!, $name: String!, $first: Int!, $after: String, $states: [IssueState!]) {
   repository(owner: $owner, name: $name) { viewerPermission issues(first: $first, after: $after, states: $states, orderBy: { field: CREATED_AT, direction: ASC }) {
@@ -50,10 +51,6 @@ const SOLVED_FIELDS = 'title body labels(first: 100) { nodes { name } } closedBy
 type RawSolvedPr = { title: string; merged: boolean; mergedAt: string | null; baseRefOid: string; mergeCommit: { oid: string } | null; baseRepository: { nameWithOwner: string } | null; changedFiles: number; files: { nodes: { path: string; changeType: string }[] } | null };
 type RawSolvedIssue = { title: string; body: string; labels: { nodes: { name: string }[] }; closedByPullRequestsReferences: { nodes: RawSolvedPr[] } };
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
-const actorLogin = (actor: LabeledActor | null | undefined): string | null => {
-  if (!actor || typeof actor.login !== 'string' || !actor.login) return null;
-  return actor['__typename'] === 'Bot' && !actor.login.endsWith('[bot]') ? `${actor.login}[bot]` : actor.login;
-};
 const firstLine = (e: unknown) => {
   const x = e as { stderr?: unknown; message?: unknown };
   return String(x.stderr || x.message || e).trim().split('\n')[0] ?? '';
@@ -66,7 +63,7 @@ const solvedPr = (p: RawSolvedPr): SolvedPullRequest => ({
 
 // questionRead's GraphQL: an issue or pull request with its newest 100 comments and label events, the newest 20 edits of an issue's
 // body, a pull request's newest 50 reviews; the comment and label event pages before a cursor.
-type CommentNode = { id: string; fullDatabaseId?: string | null; url: string; createdAt: string; body: string; author: { login: string } | null; authorAssociation: string };
+type CommentNode = { id: string; fullDatabaseId?: string | null; url: string; createdAt: string; body: string; author: { login: string } | null; authorAssociation: string; userContentEdits?: Edits };
 type TimelineNode = { kind: string; createdAt?: string; label?: { name: string } | null } | null;
 type EditNode = { editedAt: string; editor: { login: string } | null; diff: string | null } | null;
 type ReviewNode = { author: { login: string } | null; authorAssociation: string; body: string | null; submittedAt: string | null; state: string; comments?: { nodes: ({ author: { login: string } | null; authorAssociation: string; body: string | null; createdAt: string } | null)[] } } | null;
@@ -87,7 +84,7 @@ type QuestionNode = {
   reviews?: { nodes: ReviewNode[] };
   timelineItems: { pageInfo: PageInfo; nodes: TimelineNode[] };
 };
-const COMMENT_FIELDS = 'id fullDatabaseId url createdAt body author { login } authorAssociation';
+const COMMENT_FIELDS = `id fullDatabaseId url createdAt body author { __typename login } authorAssociation ${EDITS}`;
 const TIMELINE_FIELDS = 'kind: __typename ... on LabeledEvent { createdAt label { name } } ... on UnlabeledEvent { createdAt label { name } }';
 const QUESTION_READ = `query($owner: String!, $name: String!, $n: Int!) {
   viewer { login }
@@ -129,7 +126,11 @@ const QUESTION_TIMELINE_PAGE = `query($owner: String!, $name: String!, $n: Int!,
     }
   }
 }`;
-const questionComment = (c: CommentNode) => ({ id: c.id, databaseId: c.fullDatabaseId ?? null, url: c.url, author: c.author?.login ?? null, association: c.authorAssociation, body: c.body, at: c.createdAt });
+// A comment another account edited names no author, and its agent text is no question (question-read.mts).
+const questionComment = (c: CommentNode) => {
+  const kept = editorsIn(c.userContentEdits).every((e) => e.author !== null && e.author === actorLogin(c.author));
+  return { id: c.id, databaseId: c.fullDatabaseId ?? null, url: c.url, author: kept ? c.author?.login ?? null : null, association: c.authorAssociation, body: kept || !byAgent(c.body) ? c.body : '', at: c.createdAt };
+};
 
 // An issue or pull request as cedarloom answer reads it (packages/contracts/src/tracker.mts questionRead), paging back through comments and label events.
 function questionRead(gh: (...args: string[]) => string, repo: string, n: number, label: string): QuestionRead {
@@ -284,8 +285,14 @@ export const githubIssues = (run: Run): IssueProvider => {
         if (!isObject(data) || !Array.isArray(data['nodes']) || !isObject(data['pageInfo'])) { failures.push({ at, error: 'no issues in the response' }); break; }
         for (const node of data['nodes']) {
           if (!isObject(node)) continue;
-          issues.push(node);
-          const comments = node['comments'];
+          const { userContentEdits, timelineItems, ...issue } = node, comments = node['comments'];
+          const login = (by: unknown) => ({ login: actorLogin(by as Actor | null) });
+          const listed = isObject(comments) && Array.isArray(comments['nodes']) ? comments['nodes'].filter(isObject) : [];
+          const edits = editorsOf(gh, listed.filter((c) => c['lastEditedAt'] !== null).map((c) => String(c['id'])));
+          issues.push({
+            ...issue, author: login(node['author']), editors: itemEditors({ userContentEdits, timelineItems } as ItemEdits),
+            comments: { ...(isObject(comments) ? comments : {}), nodes: listed.map(({ id, lastEditedAt, ...c }) => ({ ...c, author: login(c['author']), editors: lastEditedAt === null ? [] : edits.get(String(id)) ?? [UNKNOWN_EDITOR] })) },
+          });
           // shortcut: the first 100 comments of an issue, the rest reported missing; page through them once an issue that long needs judging.
           if (isObject(comments) && Array.isArray(comments['nodes']) && Number(comments['totalCount']) > comments['nodes'].length) failures.push({ at: `issue ${String(node['number'])}`, error: `${comments['nodes'].length} of ${String(comments['totalCount'])} comments fetched` });
         }
@@ -320,16 +327,12 @@ export const githubIssues = (run: Run): IssueProvider => {
       return { ...issue, stateReason: issue.stateReason || null, milestone: issue.milestone?.title ?? null };
     },
     read: (repo, n, withEditors = false) => {
-      const item = JSON.parse(gh('api', `repos/${repo}/issues/${n}`, '--jq', `${POST} + {number, title, state: (.state | ascii_upcase), labels: [.labels[] | {name}], repo: (.repository_url | sub("^.*/repos/"; "")), pullRequest: (.pull_request != null)}`)) as Item;
+      const item = JSON.parse(gh('api', `repos/${repo}/issues/${n}`, '--jq', `${POST} + {number, title, state: (.state | ascii_upcase), labels: [.labels[] | {name}], repo: (.repository_url | sub("^.*/repos/"; "")), pullRequest: (.pull_request != null)}`)) as Omit<Item, 'editors'>;
       // The body's and the title's editors, which only GraphQL names; unknown unless asked for, or where the answer names none or is cut short. A failed call throws, as a failed read does.
       if (!withEditors) return { ...item, editors: [UNKNOWN_EDITOR] };
       const [owner = '', name = ''] = repo.split('/');
-      type Page<T> = { pageInfo: { hasNextPage: boolean }; nodes: (T | null)[] };
-      const text = (JSON.parse(gh('api', 'graphql', '-f', `query=${EDITS_QUERY}`, '-f', `owner=${owner}`, '-f', `name=${name}`, '-F', `n=${n}`)) as { data?: { repository?: { issueOrPullRequest?: { userContentEdits: Page<{ editor: LabeledActor | null }> | null; timelineItems: Page<{ actor: LabeledActor | null }> | null } | null } | null } }).data?.repository?.issueOrPullRequest;
-      const edits = text?.userContentEdits, renames = text?.timelineItems;
-      const editors: Editor[] = !edits || !renames || edits.pageInfo.hasNextPage || renames.pageInfo.hasNextPage ? [UNKNOWN_EDITOR]
-        : [...edits.nodes.map((e) => e?.editor), ...renames.nodes.map((e) => e?.actor)].map((by) => ({ author: actorLogin(by), association: 'NONE' }));
-      return { ...item, editors };
+      const text = (JSON.parse(gh('api', 'graphql', '-f', `query=${EDITS_QUERY}`, '-f', `owner=${owner}`, '-f', `name=${name}`, '-F', `n=${n}`)) as { data?: { repository?: { issueOrPullRequest?: ItemEdits | null } | null } }).data?.repository?.issueOrPullRequest;
+      return { ...item, editors: itemEditors(text) };
     },
     closing: (repo, n) => {
       const issue = issueOf<Closing>(repo, n, CLOSING);
@@ -387,7 +390,7 @@ export const githubIssues = (run: Run): IssueProvider => {
 
     login: () => gh('api', 'user', '--jq', '.login').trim(),
     viewerPermission: (repo) => gh('repo', 'view', repo, '--json', 'viewerPermission', '--jq', '.viewerPermission').trim(),
-    comments: (repo, n, cached) => read(repo, n, 'comments', `.[] | ${POST}`, cached),
+    comments: (repo, n, cached) => attributed(gh, read<Omit<Post, 'editors'> & { node: string; edited: boolean }>(repo, n, 'comments', `.[] | ${POST} + {${NODE(CHANGED)}}`, cached)),
     comment: (repo, n, body) => run(['issue', 'comment', String(n), '-R', repo, '--body-file', '-'], body).trim(),
     questionRead: (repo, n, label) => questionRead(gh, repo, n, label),
     triggerEvents: githubIssueEvents((path, jq, newest) => conditional(run, path, jq, newest), list),

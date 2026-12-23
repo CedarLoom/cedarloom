@@ -342,7 +342,7 @@ test('azure inventory and solved', () => withEnv(
   },
 ));
 
-test('azure outside edit: a revision that changed the title or description lists its account, an unnamed or unread one lists an unknown one, and a comment lists its modifier', () => withEnv(
+test('azure outside edit: a revision that changed the title or description lists its account, an unnamed or unread one lists an unknown one, and a comment its one modifier', () => withEnv(
   { AZURE_DEVOPS_ORG_URL: undefined, AZURE_DEVOPS_EXT_PAT: 'az-pat' },
   () => {
     const repo = 'fabrikam/Fabrikam-Fiber-Git/Fabrikam-Fiber-Git';
@@ -357,8 +357,10 @@ test('azure outside edit: a revision that changed the title or description lists
     assert.throws(() => editors('not-found'), /HTTP 404/);
     const comment = (extra: object) => JSON.stringify({ status: 200, headers: {}, body: JSON.stringify({ comments: [{ id: 1, text: 'C', createdDate: '2026-06-01T10:00:00Z', createdBy: jane, ...extra }] }) });
     const read = (extra: object) => azureIssues(replay([comment(extra)]).run).comments(repo, 294, false)[0]!.editors;
-    assert.deepEqual(read({ modifiedDate: '2026-06-02T10:00:00Z', modifiedBy: mallory }), [{ author: 'mallory@example.com', association: 'NONE' }]);
-    assert.deepEqual(read({ modifiedDate: '2026-06-02T10:00:00Z' }), [{ author: null, association: 'NONE' }]);
+    assert.deepEqual(read({ version: 2, modifiedDate: '2026-06-02T10:00:00Z', modifiedBy: mallory }), [{ author: 'mallory@example.com', association: 'NONE' }]);
+    // The last of two editors hides the first.
+    assert.deepEqual(read({ version: 3, modifiedDate: '2026-06-02T10:00:00Z', modifiedBy: jane }), [{ author: null, association: 'NONE' }]);
+    assert.deepEqual(read({ version: 2, modifiedDate: '2026-06-02T10:00:00Z' }), [{ author: null, association: 'NONE' }]);
     assert.deepEqual(read({ modifiedDate: '2026-06-01T10:00:00Z', modifiedBy: jane }), []);
   },
 ));

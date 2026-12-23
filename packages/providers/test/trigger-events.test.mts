@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { hosted } from '../src/registry.mts';
 import type { HostedProvider } from '@cedarloom/contracts/names';
 import { type EventFilter, type EventMatch, type TriggerEvent, TRIGGER_EVENTS } from '@cedarloom/contracts/trigger-events';
-import { ISSUE_PROVIDERS, type IssueEvent, type IssuePost, type IssueProvider } from '@cedarloom/contracts/tracker';
+import { ISSUE_PROVIDERS, type IssueEvent, type Post, type IssueProvider } from '@cedarloom/contracts/tracker';
 import { githubIssues } from '../src/tracker/github/issues.mts';
 import { jiraIssues } from '@cedarloom/tracker-jira/issues';
 import { linearIssues } from '@cedarloom/tracker-linear/issues';
@@ -169,7 +169,7 @@ test('tracker events: each kind from an issue provider\'s updated issues, histor
     2: [{ event: 'closed', label: null, actor: null, at: NEW }, { event: 'reopened', label: null, actor: null, at: OLD }, { event: 'moved', label: null, actor: null, at: OLD, to: 'Done' }],
     3: [{ event: 'closed', label: null, actor: null, at: NEW }],
   };
-  const notes: Record<number, IssuePost[]> = { 1: [{ author: 'ana', association: 'NONE', body: '', at: NEW, url: 'c1', editors: [] }], 2: [{ author: 'bo', association: 'NONE', body: '', at: OLD, url: 'c2', editors: [] }] };
+  const notes: Record<number, Post[]> = { 1: [{ author: 'ana', association: 'NONE', body: '', at: NEW, url: 'c1', editors: [] }], 2: [{ author: 'bo', association: 'NONE', body: '', at: OLD, url: 'c2', editors: [] }] };
   const fake = {
     updatedSince: () => rows,
     events: (_repo: string, n: number) => histories[n] ?? [],
@@ -368,4 +368,52 @@ test('github issue editors: a bot is named with its mark, and a deleted account 
     : fakeGh({ 'repos/o/r/issues/1': { ...issue(1, []), state: 'open', body: '', created_at: OLD, user: { login: 'ana' }, author_association: 'OWNER', repository_url: 'https://api.github.com/repos/o/r' } })(args))).read('o/r', 1, true).editors.map((e) => e.author);
   assert.deepEqual(editors([{ __typename: 'Bot', login: 'ana' }, null], [{ __typename: 'Bot', login: 'app' }, { __typename: 'User', login: 'bo' }]), ['ana[bot]', null, 'app[bot]', 'bo']);
   assert.deepEqual(editors([{ __typename: 'User', login: 'bo' }], [], true), [null]);
+});
+
+// A gh that answers the REST reads by paths and the editors of each node by edits, null for a node it does not know; asked: the nodes asked for.
+const withEdits = (paths: Record<string, unknown>, edits: Record<string, ({ __typename: string; login: string } | null)[]>, hasNextPage = false) => {
+  const asked: string[] = [];
+  const gh = (args: string[]) => {
+    const ids = /nodes\(ids: (\[.*?\])\)/.exec(args.join(' '))?.[1];
+    if (ids === undefined) return fakeGh(paths)(args);
+    const nodes = JSON.parse(ids) as string[];
+    asked.push(...nodes);
+    return JSON.stringify({ data: { nodes: nodes.map((id) => (edits[id] ? { userContentEdits: { pageInfo: { hasNextPage }, nodes: edits[id].map((editor) => ({ editor })) } } : null)) } });
+  };
+  return { gh, asked };
+};
+const written = (node: string, extra: object = {}) => ({ id: 7, node_id: node, user: { login: 'ana', type: 'User' }, author_association: 'OWNER', body: 'text', created_at: OLD, updated_at: OLD, html_url: 'https://github.com/o/r/text', ...extra });
+const names = (posts: { editors: { author: string | null }[] }[]) => posts.map((p) => p.editors.map((e) => e.author));
+
+test('github comment editors: only an edited comment is looked up, each of its editors is named, and one the answer lacks or cuts short is unknown', { skip: !jqFound }, () => {
+  const comments = [written('A'), written('B', { updated_at: NEW }), written('C', { updated_at: NEW }), written('D', { updated_at: NEW })];
+  const people = { B: [{ __typename: 'User', login: 'ana' }, { __typename: 'User', login: 'bo' }, { __typename: 'Bot', login: 'app' }], C: [null] };
+  const issueComments = withEdits({ 'repos/o/r/issues/1/comments': comments }, people);
+  assert.deepEqual(names(githubIssues(issueComments.gh).comments('o/r', 1, false)), [[], ['ana', 'bo', 'app[bot]'], [null], [null]]);
+  assert.deepEqual(issueComments.asked, ['B', 'C', 'D']);
+  assert.deepEqual(names(githubIssues(withEdits({ 'repos/o/r/issues/1/comments': comments.slice(0, 2) }, people, true).gh).comments('o/r', 1, false)), [[], [null]]);
+  assert.deepEqual(names(github(withEdits({ 'repos/o/r/issues/1/comments': comments.slice(0, 2) }, people).gh).pullRequestComments('o/r', 1, false)), [[], ['ana', 'bo', 'app[bot]']]);
+  assert.deepEqual(names(github(withEdits({ 'repos/o/r/pulls/1/comments': comments.slice(0, 2) }, people).gh).reviewComments('o/r', 1, false)), [[], ['ana', 'bo', 'app[bot]']]);
+});
+
+test('github review editors: every review with a text is looked up, as REST dates no edit of one', { skip: !jqFound }, () => {
+  const review = (node: string, body: string) => ({ ...written(node, { body, state: 'COMMENTED', submitted_at: OLD }), updated_at: undefined });
+  const { gh, asked } = withEdits({ 'repos/o/r/pulls/1/reviews': [review('A', ''), review('B', 'text'), review('C', 'text')] }, { B: [{ __typename: 'User', login: 'bo' }], C: [] });
+  assert.deepEqual(names(github(gh).reviews('o/r', 1, false)), [[], ['bo'], []]);
+  assert.deepEqual(asked, ['B', 'C']);
+});
+
+test('github inventory: an issue names its editors with the listing, and its edited comments theirs', () => {
+  const none = { pageInfo: { hasNextPage: false }, nodes: [] }, by = (login: string, __typename = 'User') => ({ __typename, login });
+  const node = {
+    number: 1, title: 'T', body: 'B', author: by('app', 'Bot'), userContentEdits: { ...none, nodes: [{ editor: by('bo') }] }, timelineItems: { ...none, nodes: [{ actor: by('cy') }] },
+    comments: { totalCount: 2, nodes: [{ id: 'A', author: by('ana'), body: 'a', createdAt: OLD, lastEditedAt: null, url: 'u1' }, { id: 'B', author: by('ana'), body: 'b', createdAt: OLD, lastEditedAt: NEW, url: 'u2' }] },
+  };
+  const gh = (args: string[]) => JSON.stringify(args.join(' ').includes('nodes(ids: ["B"])') ? { data: { nodes: [{ userContentEdits: { ...none, nodes: [{ editor: by('bo') }] } }] } }
+    : { data: { repository: { viewerPermission: 'WRITE', issues: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [node] } } } });
+  const editor = (author: string) => ({ author, association: 'NONE' });
+  assert.deepEqual(githubIssues(gh).inventory('o/r', 'open').issues, [{
+    number: 1, title: 'T', body: 'B', author: { login: 'app[bot]' }, editors: [editor('bo'), editor('cy')],
+    comments: { totalCount: 2, nodes: [{ author: { login: 'ana' }, body: 'a', createdAt: OLD, url: 'u1', editors: [] }, { author: { login: 'ana' }, body: 'b', createdAt: OLD, url: 'u2', editors: [editor('bo')] }] },
+  }]);
 });

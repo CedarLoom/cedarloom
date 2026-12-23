@@ -384,7 +384,7 @@ function issueStart(item: Item, repo: string, home: string, n: number, closed: b
   if (claimed) return { skip: `it has ${claimed.name}` };
   const trust = issueTrust({ repo, home, cfg, appBot: poll.appBot, writes });
   // A bot's text while the App bot login is unread may be the App's: it waits for the next poll.
-  if (!trust.issue(item)) return trust.waits(item) ? { hold: 'the GitHub App bot login was not read this poll' } : { skip: UNTRUSTED };
+  if (!trust.counts(item)) return trust.waits(item) ? { hold: 'the GitHub App bot login was not read this poll' } : { skip: UNTRUSTED };
   return { body: item.body, title: item.title, labels: item.labels.map((l) => l.name) };
 }
 

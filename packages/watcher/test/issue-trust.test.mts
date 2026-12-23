@@ -11,34 +11,41 @@ const rule = ({ home = 'o/r', issues = 'gitlab', repository = issues, trustedAut
   repo: 'o/r', home, cfg: { trustedAuthors, providers: { issues, repository } }, appBot, writes: (login) => login === 'writer',
 });
 
-test('issue trust: in a repository\'s own tracker every editor needs write access or trustedAuthors, on each host', () => {
+test('issue trust: in a repository\'s own tracker the author and every editor need write access or trustedAuthors, on each host', () => {
   for (const issues of ['github', 'gitlab', 'azure', 'gitea', 'forgejo']) {
-    const { issue } = rule({ issues });
-    assert.equal(issue(item(by('listed'))), true, issues);
-    assert.equal(issue(item(by('listed'), [by('writer'), by('listed')])), true, issues);
-    assert.equal(issue(item(by('listed'), [by('writer'), by('reporter')])), false, issues);
-    assert.equal(issue(item(by('listed'), [by(null)])), false, issues);
-    assert.equal(issue(item(by('stranger'), [by('writer')])), false, issues);
+    const { counts } = rule({ issues });
+    assert.equal(counts(item(by('listed'))), true, issues);
+    assert.equal(counts(item(by('listed'), [by('writer'), by('listed')])), true, issues);
+    assert.equal(counts(item(by('listed'), [by('writer'), by('reporter')])), false, issues);
+    assert.equal(counts(item(by('listed'), [by(null)])), false, issues);
+    assert.equal(counts(item(by('stranger'), [by('writer')])), false, issues);
   }
 });
 
-test('issue trust: an own tracker on another host than the repository\'s asks no write access for a login of the same name', () => {
-  const { issue } = rule({ issues: 'gitea', repository: 'github' });
-  assert.equal(issue(item(by('writer', 'COLLABORATOR'))), false);
-  assert.equal(issue(item(by('listed'), [by('writer')])), false);
-  assert.equal(issue(item(by('listed'), [by('listed')])), true);
-  assert.equal(issue(item(by('admin', 'OWNER'))), false);
+test('issue trust: an answer needs an author with write access and every editor\'s text to count, and the App\'s bot gives none', () => {
+  const { answers } = rule();
+  assert.equal(answers(item(by('writer', 'COLLABORATOR'))), true);
+  assert.equal(answers(item(by('writer', 'COLLABORATOR'), [by('listed')])), true);
+  assert.equal(answers(item(by('listed'))), false);
+  assert.equal(answers(item(by('writer', 'COLLABORATOR'), [by('stranger')])), false);
+  assert.equal(answers(item(by('writer', 'COLLABORATOR'), [by(null)])), false);
+  const app = rule({ issues: 'github', appBot: 'app[bot]' });
+  assert.deepEqual([app.counts(item(by('app[bot]'))), app.answers(item(by('app[bot]'))), app.answers(item(by('writer', 'COLLABORATOR'), [by('app[bot]')])), app.account('app[bot]'), app.labels('app[bot]')], [true, false, false, false, false]);
 });
 
-test('issue trust: an outside tracker\'s texts count by trustedAuthors alone, an edited comment by its editors too', () => {
-  const { issue, post } = rule({ home: 'PROJ' });
-  assert.equal(issue(item(by('listed', 'OWNER'), [by('listed')])), true);
-  for (const editor of [by('writer'), by('admin', 'OWNER'), by(null)]) {
-    assert.equal(issue(item(by('listed'), [editor])), false);
-    assert.equal(post(item(by('listed'), [editor])), false);
+test('issue trust: a label that starts work needs write access, an accept or a model label trustedAuthors or write access', () => {
+  const { labels, account } = rule();
+  assert.deepEqual(['writer', 'listed', 'stranger', null].map(labels), [true, false, false, false]);
+  assert.deepEqual(['writer', 'listed', 'stranger', null].map(account), [true, true, false, false]);
+});
+
+test('issue trust: on a tracker with logins of its own, trustedAuthors alone decide on texts, answers and labels', () => {
+  for (const { counts, answers, labels, account } of [rule({ issues: 'gitea', repository: 'github' }), rule({ home: 'PROJ' })]) {
+    assert.equal(counts(item(by('listed'), [by('listed')])), true);
+    for (const editor of [by('writer'), by('admin', 'OWNER'), by(null)]) assert.equal(counts(item(by('listed'), [editor])), false);
+    assert.deepEqual([by('listed'), by('writer', 'COLLABORATOR'), by('admin', 'OWNER')].map((a) => [counts(item(a)), answers(item(a))]), [[true, true], [false, false], [false, false]]);
+    assert.deepEqual(['listed', 'writer', null].map((l) => [labels(l), account(l)]), [[true, true], [false, false], [false, false]]);
   }
-  assert.equal(issue(item(by('admin', 'OWNER'))), false);
-  assert.equal(post({ ...by('listed'), body: 'Goal.', at: '2026-12-01T00:00:00Z', url: 'u' }), false);
 });
 
 test('issue trust: a bot\'s edit waits while the App bot login is unread, then counts for the App\'s bot alone', () => {
@@ -46,5 +53,5 @@ test('issue trust: a bot\'s edit waits while the App bot login is unread, then c
   assert.equal(rule({ issues: 'github', appBot: undefined }).waits(edited('app[bot]')), true);
   assert.equal(rule({ issues: 'github', trustedAuthors: ['app[bot]'] }).waits(item(by('app[bot]'))), false);
   const read = rule({ issues: 'github', appBot: 'app[bot]' });
-  assert.deepEqual([read.waits(edited('app[bot]')), read.issue(edited('app[bot]')), read.issue(edited('other[bot]'))], [false, true, false]);
+  assert.deepEqual([read.waits(edited('app[bot]')), read.counts(edited('app[bot]')), read.counts(edited('other[bot]'))], [false, true, false]);
 });

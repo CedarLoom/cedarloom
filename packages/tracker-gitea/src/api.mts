@@ -1,6 +1,6 @@
 // What the parts of the Gitea and Forgejo providers share: the REST types, checked path segments, and the client of the API (/api/v1).
 import { giteaBase, type GiteaFlavor, GITEA_PART, giteaVars } from '@cedarloom/contracts/origins';
-import type { Run } from '@cedarloom/contracts/tracker';
+import { type Editor, type Run, UNKNOWN_EDITOR } from '@cedarloom/contracts/tracker';
 import { type Access, httpClient, isNotFound, nextLink } from '@cedarloom/providers/tracker/http';
 
 export type GtUser = { id?: number; login: string; is_admin?: boolean } | null;
@@ -24,10 +24,13 @@ export type GtPr = {
 export type GtPrFile = { filename: string; previous_filename?: string; status?: string };
 export type GtStatus = { id?: number; status?: string; state?: string; context?: string; target_url?: string; created_at?: string; updated_at?: string };
 export type GtCombinedStatus = { state?: string; statuses?: GtStatus[] };
+// Gitea and Forgejo name no editor of a body or comment, and an issue's update time moves with any activity: a text changed since it was
+// created counts as edited by an unknown account, but for an issue whose body edits the host counts (textEditors).
+export const editorsOf = (item: { created_at: string; updated_at?: string }): Editor[] => (item.updated_at !== undefined && item.updated_at === item.created_at ? [] : [UNKNOWN_EDITOR]);
 export type GtReview = { id: number; user?: GtUser; body?: string; state: string; dismissed?: boolean; commit_id?: string; submitted_at?: string; html_url?: string };
 export type GtReviewComment = {
   id: number; user?: GtUser; body: string; path?: string; position?: number; original_position?: number; diff_hunk?: string;
-  commit_id?: string; original_commit_id?: string; created_at: string; html_url?: string; resolver?: GtUser;
+  commit_id?: string; original_commit_id?: string; created_at: string; updated_at?: string; html_url?: string; resolver?: GtUser;
 };
 
 export type GtActionRun = {
@@ -42,7 +45,7 @@ export type GtForgejoRun = { id: number; workflow_id: string; status: string; co
 export type GtActionJob = { id: number; name: string; status?: string; conclusion?: string | null; started_at?: string | null; completed_at?: string | null; html_url?: string; steps?: { name: string; status?: string; conclusion?: string | null; started_at?: string | null; completed_at?: string | null; started?: string | null; stopped?: string | null }[] };
 export type GtWorkflow = { id: number; state?: string };
 export type GtTeam = { id: number; name: string };
-export type GtTimeline = { id?: number; type?: string; body?: string; removed_assignee?: boolean; created_at?: string; old_title?: string; new_title?: string; assignee?: GtUser | null; assignee_team?: { name?: string } | null; ref_action?: string; ref_issue?: { number?: number; pull_request?: unknown; repository?: { full_name?: string } | null } | null };
+export type GtTimeline = { id?: number; type?: string; body?: string; review_id?: number; removed_assignee?: boolean; created_at?: string; updated_at?: string; old_title?: string; new_title?: string; assignee?: GtUser | null; assignee_team?: { name?: string } | null; ref_action?: string; ref_issue?: { number?: number; pull_request?: unknown; repository?: { full_name?: string } | null } | null };
 
 const POSITIVE_INT = /^[1-9]\d*$/;
 export const COMMIT_SHA = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/i;

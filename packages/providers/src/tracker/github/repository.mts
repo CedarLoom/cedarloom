@@ -8,10 +8,11 @@ import { GITHUB_NAME, githubHost, githubOrigin, onGithub } from '@cedarloom/cont
 import { keep, RATE_LIMIT } from '@cedarloom/config/policy';
 import { validLogin } from '@cedarloom/shared/precheck';
 import { AGENT_LINE } from '@cedarloom/shared/thread';
+import { attributed, CHANGED, NODE } from './editors.mts';
 import { githubRepositoryEvents } from './repository-events.mts';
 import { noRules } from '@cedarloom/contracts/tracker';
 import { NO_BRANCH_YET } from '@cedarloom/contracts/tracker-rules';
-import type { AlertKind, BranchRules, Check, DefaultBranch, ListedPullRequest, MergeQueueRule, OpenPullRequest, OwnedRepository, Page, PullRequest, PullRequestRef, QueueRemoval, RepositoryLinks, RepositoryProvider, Ruleset, Run, StoppedJob } from '@cedarloom/contracts/tracker';
+import type { AlertKind, BranchRules, Check, DefaultBranch, ListedPullRequest, MergeQueueRule, OpenPullRequest, OwnedRepository, Page, Post, PullRequest, PullRequestRef, QueueRemoval, RepositoryLinks, RepositoryProvider, Ruleset, Run, StoppedJob } from '@cedarloom/contracts/tracker';
 type RunOptions = { tool?: string; program?: string; env?: () => NodeJS.ProcessEnv; cwd?: string; timeout?: number; maxBuffer?: number; stderr?: 'pipe' | 'inherit' | 'echo' };
 // gh as an executable file in an absolute folder of PATH, undefined where none is: Windows looks for a bare name in the working folder first.
 export const ghProgram = () => executable('gh');
@@ -306,7 +307,7 @@ const RULESET = '{target: (.target // "branch"), active: (.enforcement == "activ
 const RUN = '{id, name, path, workflowId: .workflow_id, event, status, conclusion, attempt: .run_attempt, headSha: .head_sha, headRepository: (.head_repository.full_name // null), createdAt: .created_at, updatedAt: .updated_at, url: .html_url}';
 // Each alert kind's REST path and query for its open alerts; hide_secret keeps the secret itself out of GitHub's answer.
 const ALERTS: Record<AlertKind, string> = { dependabot: 'dependabot/alerts?state=open', 'code-scanning': 'code-scanning/alerts?state=open', 'secret-scanning': 'secret-scanning/alerts?state=open&hide_secret=true' };
-// A REST review or review comment as a Post, its time from at.
+// A REST review or comment as a Post without its editors, its time from at. REST says of no review whether it was edited, so one with a text may be.
 const POST = (at: string) => `{author: .user.login, association: .author_association, body: (.body // ""), at: ${at}, url: .html_url}`;
 // The path of a pull request's reviews or review comments, and of its comments or events, which GitHub keeps on the issue of its number.
 const TEXTS = (repo: string, n: number, list: string) => `repos/${repo}/pulls/${n}/${list}`;
@@ -355,6 +356,7 @@ export const github = (run: Run): RepositoryProvider => {
     ...Object.entries(variables).flatMap(([k, v]) => [typeof v === 'number' ? '-F' : '-f', `${k}=${v}`]), ...(read.jq === undefined ? [] : ['--jq', read.jq]));
   const nodeId = (repo: string, n: number) => gh('pr', 'view', String(n), '-R', repo, '--json', 'id', '--jq', '.id').trim();
   const texts = <T,>(path: string, jq: string, cached: boolean) => (cached ? conditional<T>(run, path, jq) : parsed<T>(gh('api', path, '--paginate', '--jq', jq)));
+  const posts = <T extends Post,>(path: string, jq: string, cached: boolean) => attributed(gh, texts<Omit<T, 'editors'> & { node: string; edited: boolean }>(path, jq, cached)) as unknown as T[];
   const provider: RepositoryProvider = {
     ...githubLinks,
     login: () => gh('api', 'user', '--jq', '.login').trim(),
@@ -503,10 +505,10 @@ export const github = (run: Run): RepositoryProvider => {
     requestedReviewers: (repo, n) => JSON.parse(gh('api', `repos/${repo}/pulls/${n}/requested_reviewers`, '--jq', '{users: [.users[].login], teams: [.teams[].slug]}')) as { users: string[]; teams: string[] },
     reviewersAt: (repo, n, head) => listed(gh('api', '--paginate', `repos/${repo}/pulls/${n}/reviews?per_page=100`, '--jq', `.[] | select(.commit_id == "${head}" and (.state == "APPROVED" or .state == "CHANGES_REQUESTED")) | .user.login // empty`)),
     requestReviewers: (repo, n, { users, teams }) => { gh('api', '-X', 'POST', `repos/${repo}/pulls/${n}/requested_reviewers`, ...users.flatMap((u) => ['-f', `reviewers[]=${u}`]), ...teams.flatMap((t) => ['-f', `team_reviewers[]=${t}`])); },
-    reviews: (repo, n, cached) => texts(TEXTS(repo, n, 'reviews'), `.[] | ${POST('.submitted_at')} + {state}`, cached),
+    reviews: (repo, n, cached) => posts(TEXTS(repo, n, 'reviews'), `.[] | ${POST('.submitted_at')} + {state, ${NODE('(.body // "") != ""')}}`, cached),
     // A reply names its thread's opening comment as in_reply_to_id.
-    reviewComments: (repo, n, cached) => texts(TEXTS(repo, n, 'comments'), `.[] | ${POST('.created_at')} + {thread: ((.in_reply_to_id // .id) | tostring), bot: (.user.type == "Bot"), path: (.path // null), line: (.original_line // .line // null), commit: (.original_commit_id // null)}`, cached),
-    pullRequestComments: (repo, n, cached) => texts(ISSUE_TEXTS(repo, n, 'comments'), `.[] | ${POST('.created_at')}`, cached),
+    reviewComments: (repo, n, cached) => posts(TEXTS(repo, n, 'comments'), `.[] | ${POST('.created_at')} + {thread: ((.in_reply_to_id // .id) | tostring), bot: (.user.type == "Bot"), path: (.path // null), line: (.original_line // .line // null), commit: (.original_commit_id // null), ${NODE(CHANGED)}}`, cached),
+    pullRequestComments: (repo, n, cached) => posts(ISSUE_TEXTS(repo, n, 'comments'), `.[] | ${POST('.created_at')} + {${NODE(CHANGED)}}`, cached),
     pullRequestLabelEvents: (repo, n, cached) => texts(ISSUE_TEXTS(repo, n, 'events'), '.[] | select((.event == "labeled" or .event == "unlabeled") and .label.name != null) | {event, label: .label.name, at: .created_at, by: (.actor.login // null)}', cached),
     unresolvedThreads: (repo, n) => {
       const { owner, name } = ownerName(repo ?? HERE);

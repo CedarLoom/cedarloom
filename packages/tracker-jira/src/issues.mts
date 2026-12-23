@@ -1,7 +1,7 @@
 // The Jira issue provider (packages/contracts/src/tracker.mts), for Jira Cloud (/rest/api/3, ADF) and Jira Data Center (/rest/api/2, Bearer token).
 // A repository is a Jira project key (for example PROJ); issues are addressed as <PROJ>-<n>.
 import type { Run } from '@cedarloom/contracts/tracker';
-import type { Blocker, ClosingPullRequest, IssueEvent, IssueInventory, IssueProvider, LabelHistory, ListedIssue, IssuePost, SolvedIssue } from '@cedarloom/contracts/tracker';
+import type { Blocker, ClosingPullRequest, IssueEvent, IssueInventory, IssueProvider, LabelHistory, ListedIssue, Post, SolvedIssue } from '@cedarloom/contracts/tracker';
 import { issueMatch, trackerEvents } from '@cedarloom/providers/tracker/issue-events';
 import { named, questionReadOf } from '@cedarloom/providers/tracker/question-read';
 import { UNKNOWN_EDITOR } from '@cedarloom/contracts/tracker';
@@ -465,11 +465,10 @@ export const jiraIssues = (run: Run = httpRunner()): IssueProvider => {
       }
       return all
         .sort((a, b) => a.created.localeCompare(b.created))
-        .map((c): IssuePost => {
+        .map((c): Post => {
           const author = userLogin(c.author);
-          // Jira names a comment's last editor only; an edit with none named is unknown.
-          const edited = c.updated !== undefined && c.updated !== c.created;
-          const editors = c.updateAuthor ? (edited ? [{ author: userLogin(c.updateAuthor), association: 'NONE' }] : []) : edited ? [UNKNOWN_EDITOR] : [];
+          // Jira names a comment's last editor only, not those before it, so an edited comment's editors are unknown.
+          const editors = c.updated !== undefined && c.updated !== c.created ? [UNKNOWN_EDITOR] : [];
           return { author, association: 'NONE', editors, body: adfToMarkdown(c.body), at: c.created, url: `${base}/browse/${key}?focusedCommentId=${c.id}` };
         });
     },

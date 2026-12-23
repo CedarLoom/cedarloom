@@ -12,6 +12,7 @@ import { clonedRepo, gitAt } from '../../shared/test/git-repo.mts';
 import { UNEDITED } from './unedited.mts';
 
 const WATCHER = fileURLToPath(new URL('../src/poll/cycle.mts', import.meta.url));
+const PLAN = fileURLToPath(new URL('../src/plan.mts', import.meta.url));
 const ENDS = fileURLToPath(new URL('../src/ends.mts', import.meta.url));
 const CLIENT = 'Iv23liWATCHER1';
 const LOW_BODY = [
@@ -114,11 +115,15 @@ test('app bot counts as the owner: cycle resolves the App bot from GET /app, mer
   const PLAN_VIEW = JSON.stringify({ state: 'OPEN', stateReason: null, title: 'Plan: maintain', body: PLAN_BODY, labels: [{ name: 'cl:from-maintain' }, { name: 'cl:plan-accepted' }], milestone: null, createdAt: '2026-12-01T09:00:00Z', updatedAt: '2026-12-01T10:00:00Z' });
   writeFileSync(join(root, 'plan-list.json'), PLAN_LIST);
   writeFileSync(join(root, 'plan-view.json'), PLAN_VIEW);
+  const labelledBy = (actor) => writeFileSync(join(root, 'plan-event.json'), JSON.stringify({ event: 'labeled', label: 'cl:plan-accepted', actor, at: '2026-12-01T10:00:00Z' }));
+  labelledBy('cedar-app[bot]');
+  writeFileSync(join(root, 'plan-edits.json'), UNEDITED);
 
   writeFileSync(join(bin, 'gh'), `#!/bin/sh
 cat > /dev/null
 echo "$*" >> '${ghLog}'
 case "$*" in
+  *n=40*userContentEdits*|*userContentEdits*n=40*) cat '${join(root, 'plan-edits.json')}' ;;
   *userContentEdits*) echo '${UNEDITED}' ;;
   "api user --jq .login") echo me ;;
   *"r0: repository"*) echo '{"data":{"r0":{"defaultBranchRef":{"target":{"oid":"${TIP}","statusCheckRollup":{"state":"SUCCESS"}}}}}}' ;;
@@ -155,7 +160,9 @@ case "$*" in
   "api repos/o/r/issues/30 --jq "*) echo '{"author":"cedar-app[bot]","association":"NONE","body":"Goal","at":"2026-12-01T00:00:00Z","url":"https://github.com/o/r/issues/30"}' ;;
   "issue list -R o/r --label cl:plan-accepted"*) cat '${join(root, 'plan-list.json')}' ;;
   "issue view 40 -R o/r --json "*) cat '${join(root, 'plan-view.json')}' ;;
-  "api repos/o/r/issues/40/events --paginate --jq "*) echo '{"event":"labeled","label":"cl:plan-accepted","actor":"cedar-app[bot]","at":"2026-12-01T10:00:00Z"}' ;;
+  "api repos/o/r/issues/40/events --paginate --jq "*) cat '${join(root, 'plan-event.json')}' ;;
+  "api repos/o/r/issues/40 --jq "*) echo '{"author":"me","association":"OWNER","body":"","at":"2026-12-01T09:00:00Z","url":"","number":40,"title":"Plan: maintain","state":"OPEN","labels":[],"repo":"o/r","pullRequest":false}' ;;
+  "issue create -R o/r "*) echo https://${host}/o/r/issues/41 ;;
   "api repos/o/r/collaborators/"*) echo read ;;
   "pr merge "*) echo merged ;;
   *closedByPullRequestsReferences*) echo '{"data":{"repository":{"issue":{"state":"OPEN","labels":{"nodes":[]},"closedByPullRequestsReferences":{"nodes":[]}}}}}' ;;
@@ -174,14 +181,15 @@ esac
     PATH: `${bin}:${process.env.PATH}`,
   };
 
-  const runScript = (script) => new Promise((resolve) => {
+  const runNode = (args) => new Promise((resolve) => {
     writeFileSync(ghLog, '');
-    const child = spawn(process.execPath, ['-e', script], { env, stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn(process.execPath, args, { env, stdio: ['ignore', 'pipe', 'pipe'] });
     let stdout = '', stderr = '';
     child.stdout.on('data', (b) => { stdout += b; });
     child.stderr.on('data', (b) => { stderr += b; });
     child.on('close', (status) => resolve({ status, stdout, stderr, gh: readFileSync(ghLog, 'utf8').trim().split('\n').filter(Boolean) }));
   });
+  const runScript = (script) => runNode(['-e', script]);
   const runCycle = (setupScript, extraAfter = '') => runScript(`
       const { cycle } = await import(${JSON.stringify(WATCHER)});
       const mem = { scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(['o/r']), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Map(), machine: { incident: null } };
@@ -283,4 +291,20 @@ esac
   const closes = await closeDone30("'cedar-app[bot]'");
   assert.equal(closes.status, 0, closes.stderr);
   assert.ok(closes.gh.some((c) => c.startsWith('issue close 30 -R o/r --reason completed')), closes.gh.join('\n') + '\n' + closes.stdout);
+
+  // 6) The plan accept run by hand reads the App's bot too: a plan the App edited waits while its login is unread, and files its item once it is read.
+  writeFileSync(join(configHome, 'cedarloom', 'cedarloom.json'), JSON.stringify({ trustedAuthors: ['me'], workers: { tokens: { github: { app: { client: CLIENT, key: { file: keyFile } } } } } }));
+  labelledBy('me');
+  const edits40 = JSON.parse(UNEDITED);
+  edits40.data.repository.issueOrPullRequest.userContentEdits.nodes.push({ editor: { __typename: 'Bot', login: 'cedar-app' } });
+  writeFileSync(join(root, 'plan-edits.json'), JSON.stringify(edits40));
+  const accept = () => runNode([PLAN, 'accept', 'o/r', '40']);
+  apiMode = 'fail';
+  const held = await accept();
+  assert.match(held.stderr, /the GitHub App bot login was not read/);
+  assert.deepEqual(held.gh.filter((c) => /^issue (create|edit|close)/.test(c)), [], held.gh.join('\n'));
+  apiMode = 'ok';
+  const accepted = await accept();
+  assert.equal(accepted.status, 0, accepted.stderr);
+  assert.deepEqual(JSON.parse(accepted.stdout), { plan: 40, filed: [{ n: 1, issue: 41 }], dropped: [] }, accepted.stderr);
 });

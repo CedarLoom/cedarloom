@@ -15,6 +15,9 @@ const CONTRIBUTE = 4;
 // The repositories one permission call asks for: their tokens, 80 characters each, keep its URL under 2,048.
 const TOKENS_PER_CALL = 20;
 
+// Azure DevOps Services answers for its identities on a host of its own; a server does on its own.
+const identities = (base: string) => base.replace(/^https:\/\/dev\.azure\.com(?=\/)/i, 'https://vssps.dev.azure.com').replace(/^https:\/\/([a-z0-9-]+)\.visualstudio\.com(?=\/|$)/i, 'https://$1.vssps.visualstudio.com');
+
 // The policy of the automatically included reviewers.
 const REVIEWERS_POLICY = 'fd2167ab-b0be-447a-8ec8-39368250530e';
 
@@ -274,17 +277,18 @@ export const azureRules = (api: AzureApi, self: () => RepositoryProvider) => {
       return allowed(base, token, ADMINISTER)[0] ? 'ADMIN' : allowed(base, token, CONTRIBUTE)[0] ? 'WRITE' : 'READ';
     },
 
+    // A project team's member with the Contribute permission on the repository writes. Whoever is in no team of the project is not looked up.
     permission: (repo, login) => {
-      const target = login.toLowerCase();
-      const members = listProjectTeamMembers(repo);
-      let found: 'admin' | 'write' | 'none' = 'none';
-      for (const m of members) {
-        if (m.login.toLowerCase() === target) {
-          if (m.isTeamAdmin) return 'admin';
-          found = 'write';
-        }
-      }
-      return found;
+      const mine = listProjectTeamMembers(repo).filter((m) => m.login.toLowerCase() === login.toLowerCase());
+      const { base } = targetOf(repo), id = mine[0]?.id;
+      if (!id || id === login) return 'none';
+      const token = gitToken(getProjectId(repo), getRepoMeta(repo).id);
+      const descriptor = reqJson<{ value?: ({ descriptor?: string } | null)[] }>('GET', `${identities(base)}/_apis/identities?identityIds=${enc(id)}&queryMembership=None&api-version=${API_VERSION}`).value?.[0]?.descriptor;
+      if (!descriptor) return 'none';
+      const lists = reqJson<{ value?: { token?: string; acesDictionary?: Record<string, { extendedInfo?: { effectiveAllow?: number; effectiveDeny?: number } }> }[] }>('GET', `${base}/_apis/accesscontrollists/${GIT_SECURITY_NAMESPACE}?token=${enc(token)}&descriptors=${enc(descriptor)}&includeExtendedInfo=true&recurse=false&api-version=${API_VERSION}`).value ?? [];
+      const { effectiveAllow = 0, effectiveDeny = 0 } = Object.entries(lists[0]?.acesDictionary ?? {}).find(([key]) => key.toLowerCase() === descriptor.toLowerCase())?.[1].extendedInfo ?? {};
+      if (!(effectiveAllow & ~effectiveDeny & CONTRIBUTE)) return 'none';
+      return mine.some((m) => m.isTeamAdmin) ? 'admin' : 'write';
     },
 
     admins: (repo) => {

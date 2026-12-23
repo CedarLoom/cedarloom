@@ -1,7 +1,7 @@
 // The GitLab issue provider (packages/contracts/src/tracker.mts), over GitLab's REST API v4 (https://docs.gitlab.com/api/issues/).
 // A repository is a project path (for example group/project or group/sub/project), URL-encoded on the API path.
 import type { Run } from '@cedarloom/contracts/tracker';
-import type { Blocker, ClosingPullRequest, IssueEvent, IssueInventory, IssueProvider, LabelHistory, ListedIssue, IssuePost, SolvedIssue, SolvedPullRequest } from '@cedarloom/contracts/tracker';
+import type { Blocker, ClosingPullRequest, IssueEvent, IssueInventory, IssueProvider, LabelHistory, ListedIssue, Post, SolvedIssue, SolvedPullRequest } from '@cedarloom/contracts/tracker';
 import { issueMatch, trackerEvents } from '@cedarloom/providers/tracker/issue-events';
 import { questionReadOf } from '@cedarloom/providers/tracker/question-read';
 import { isBot, level, permissionOf } from './repository.mts';
@@ -66,6 +66,9 @@ function repoFromUrl(webUrl: string | undefined, fallback: string): string {
     return fallback;
   }
 }
+
+// GitLab names no editor of a note, so one changed since it was created counts as edited by an unknown account.
+export const noteEditors = (note: { created_at: string; updated_at?: string }): Editor[] => (note.updated_at !== undefined && note.updated_at !== note.created_at ? [UNKNOWN_EDITOR] : []);
 
 // Module-level ETag cache so repeated hosted() calls share conditional GET state across watcher polls.
 const etags: EtagCache = new Map();
@@ -470,11 +473,9 @@ export const gitlabIssues = (run: Run = httpRunner()): IssueProvider => {
       const notes = getPages<GitLabNote>(`${project(repo)}/issues/${n}/notes?sort=asc&order_by=created_at&per_page=100`, undefined, cached);
       return notes
         .filter((note) => !note.system)
-        .map((note): IssuePost => {
+        .map((note): Post => {
           const author = note.author?.username ?? null;
-          // REST names no editor of a note: an edited one counts as unknown.
-          const edited = note.updated_at !== undefined && note.updated_at !== note.created_at;
-          return { author, association: 'NONE', editors: edited ? [UNKNOWN_EDITOR] : [], body: note.body, at: note.created_at, url: `${base}/${repo}/-/issues/${n}#note_${note.id}` };
+          return { author, association: 'NONE', editors: noteEditors(note), body: note.body, at: note.created_at, url: `${base}/${repo}/-/issues/${n}#note_${note.id}` };
         });
     },
 
