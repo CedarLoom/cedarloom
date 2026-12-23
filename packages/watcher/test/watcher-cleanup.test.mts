@@ -433,7 +433,7 @@ test('watcher cleanup: a session open in a profile an accounts provider named ke
 
 test('watcher cleanup: a hard link made or removed is no change of a clone\'s object, and one of any other file is', () => {
   const base = realpathSync(mkdtempSync(join(tmpdir(), 'watcher-links-')));
-  const objects = join(base, '.git', 'objects', 'ab'), old = new Date(Date.now() - 48 * 3_600_000);
+  const objects = join(base, '.git', 'objects', 'ab'), old = new Date(Math.floor(Date.now() / 1000 - 48 * 3600) * 1000); // whole seconds: Linux rounds a millisecond time below itself
   fill(objects);
   fill(join(base, 'src'));
   for (const file of [join(objects, 'f'), join(base, 'src', 'f')]) { utimesSync(file, old, old); linkSync(file, join(base, `link-${basename(join(file, '..'))}`)); }
