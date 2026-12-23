@@ -37,13 +37,13 @@ type Statement = NonNullable<ReturnType<typeof readShell>>['statements'][number]
 const RUNS_NOTHING = new Set(['[', 'cat', 'cd', 'echo', 'grep', 'head', 'ls', 'printf', 'rg', 'rm', 'sleep', 'tail', 'test']);
 const GIT_RUNS = new Set(['bisect', 'rebase', 'submodule']);
 // Whether text without its quotes names git and push after it.
-const namesPush = (text: string) => { const bare = text.replace(/["'\\]/g, ''), at = bare.search(/\bgit\b/); return at >= 0 && /\bpush\b/.test(bare.slice(at)); };
+const namesPush = (text: string) => { const bare = text.replace(/["'\\]/g, ''), at = bare.search(/\bgit(?=\s)/i); return at >= 0 && /\bpush\b/.test(bare.slice(at)); };
 // Whether a statement of command may run a git push: git push itself, or another program whose words or here-document name one. A
 // here-document that cat writes to a file runs nothing.
 function mayPush({ args, words: [program, sub], redirects }: Statement, command: string): boolean {
   if (['git', 'gh'].includes(program ?? '') && /^[a-z]/.test(sub ?? '') && !GIT_RUNS.has(sub!)) return sub === 'push';
   const text = command.slice(args[0]?.from, args.at(-1)?.to);
-  const saved = program === 'cat' && redirects.some(({ op, to }) => /^>/.test(op) && to !== null && !to.startsWith('/dev/'));
+  const saved = program === 'cat' && redirects.some(({ fd, op, to }) => /^1?$/.test(fd) && /^>[>|]?$/.test(op) && to !== null && !to.startsWith('/dev/'));
   return (!RUNS_NOTHING.has(program ?? '') && (namesPush(text) || (program === null && /\bpush\b/.test(text)))) || (!saved && redirects.some(({ doc }) => doc && namesPush(doc.body)));
 }
 // Whether a command of these words may lead a later push to another repository, or take the branch name away again.
@@ -177,7 +177,7 @@ export function pushFolders(command: string, options: string[]): string[] | null
   // Those && alone joins to every push, so that each surely made its branch before it, in the repository the push runs in.
   made = new Set(/\bGIT_(?:DIR|WORK_TREE|COMMON_DIR)\b/.test(command) || !pushes.length ? [] : statements.flatMap(({ words }, n) => {
     const name = pushes.every((p) => p.passed.has(n)) ? madeBranch(words) : undefined;
-    return name && !statements.slice(n + 1).some((s) => undoes(s.words, name)) ? [name] : [];
+    return name && !statements.slice(n + 1, statements.lastIndexOf(pushes.at(-1)!) + 1).some((s) => undoes(s.words, name)) ? [name] : [];
   }));
   const found = lookupFolders(command);
   if (found === null) return null;
