@@ -21,7 +21,7 @@ function command(project: string, env: Env): string {
   const temporary = [...new Set([env['TMPDIR'] ?? '', '/tmp'].filter((f) => isAbsolute(f)).map(real).filter((f) => f !== null && f !== '/' && !`${real(env['HOME'] || homedir()) ?? ''}/`.startsWith(`${f}/`)))];
   const pinned = PINNED.flatMap((name) => (env[name] ? [inner(`${name}=${env[name]}`)] : []));
   const refuse = `{ echo 'CedarLoom: the release check refused this push or could not run, so nothing is pushed.' >&2; exit 1; }`;
-  // Only a push whose lines name a tag starts Node.js, which reads them, from the session's folder, so no version file of the pushed repository picks another one.
+  // Only a push whose lines name a tag starts Node.js, which reads them, from the session's folder, where the session's hooks start it too, so a version manager picks the same one.
   return `r=$(cat) || ${refuse}; case "$r" in *' refs/'[Tt][Aa][Gg][Ss]/*) f=$PWD; printf '%s\\n' "$r" | ({ cd ${inner(project)} 2>/dev/null || cd /; } && /usr/bin/env -i ${pinned.join(' ')} node ${inner(join(PLUGIN, 'hooks/guard/pre-push.mts'))} ${inner(JSON.stringify({ project, temporary }))} "$2" "$f") || ${refuse};; esac; :`;
 }
 

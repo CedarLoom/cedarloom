@@ -106,14 +106,17 @@ test('pinned env: variables another launcher sets are not emptied, and a project
   assert.throws(() => pinEnv(proxied.worktree, proxied.start, { ...proxied.at, srt: true }), /sets HTTPS_PROXY/);
 });
 
-test('pinned env: a worker started from a session does not get half of the release check that session gives its commands', () => {
+test('pinned env: a worker started from a session does not get half of the release check that session gives its commands', (t) => {
   const { worktree, start, at } = project({});
   const check = (from: number) => Object.fromEntries(['hook.cedarloom.command', 'hook.cedarloom.event', 'hook.cedarloom.enabled', 'hook.pre-push.enabled'].flatMap((key, i) => [[`GIT_CONFIG_KEY_${from + i}`, key], [`GIT_CONFIG_VALUE_${from + i}`, 'x']]));
   assert.equal(pinEnv(worktree, { ...start, ...check(0), GIT_CONFIG_COUNT: '4' }, at).env['GIT_CONFIG_COUNT'], '');
   // A setting the caller has besides stays.
   assert.equal(pinEnv(worktree, { ...start, GIT_CONFIG_KEY_0: 'core.pager', GIT_CONFIG_VALUE_0: 'cat', ...check(1), GIT_CONFIG_COUNT: '5' }, at).env['GIT_CONFIG_COUNT'], '1');
   // Nor does a worker of another agent, which gets the caller's environment.
-  for (const name of Object.keys(process.env)) if (name.startsWith('GIT_CONFIG_')) delete process.env[name];
+  const own = Object.entries(process.env).filter(([name]) => name.startsWith('GIT_CONFIG_'));
+  const clear = () => { for (const name of Object.keys(process.env)) if (name.startsWith('GIT_CONFIG_')) delete process.env[name]; };
+  t.after(() => { clear(); Object.assign(process.env, Object.fromEntries(own)); });
+  clear();
   Object.assign(process.env, { ...check(0), GIT_CONFIG_COUNT: '4' });
   assert.deepEqual(Object.keys(workerEnv()).filter((name) => /^GIT_CONFIG_(?:COUNT|KEY|VALUE)/.test(name)), []);
 });
