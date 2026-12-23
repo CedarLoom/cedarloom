@@ -1,18 +1,17 @@
 // What the watcher reads and writes of one issue before a run starts on it: its risk class, model override, labels, blockers and claim.
 import type { Usage } from '@cedarloom/config/account-usage';
 import { configFacts, type Facts, overrideLabel } from '@cedarloom/config/config';
-import { issueRisk } from '@cedarloom/config/flow';
+import { labelRisk } from '@cedarloom/config/flow';
 import { classModels, labelSources, type OverrideStep, resolveRunModels, type RunModels, shownIgnored, type Source, storedSources } from '@cedarloom/config/model-override';
 import type { Editor, LabelHistory, Post } from '@cedarloom/contracts/tracker';
 import { fold } from '@cedarloom/shared/fold';
 import { rankOf, type Risk, RISKS } from '@cedarloom/shared/ranks';
 import { sameRepo } from '@cedarloom/shared/repository';
 import { keysOf } from '../caps.mts';
-import { type Config, dropLabel, key, labelsOf, message, note, ownRepository, type Poll, TASKS, trackerOf } from '../common.mts';
+import { type Config, dropLabel, key, labelsOf, message, note, type Poll, TASKS, trackerOf } from '../common.mts';
 import { toOwner } from '../ends.mts';
 import type { AnyCandidate } from '../model-servers.mts';
 import { clearExpired, readOverrides, type Stored, storedOf } from '../overrides.mts';
-import { labelRisk } from '../ready.mts';
 import { issueHome, openFlowRuns } from '../runs/facts.mts';
 import { read as readTasks } from '../tasks.mts';
 
@@ -20,9 +19,14 @@ import { read as readTasks } from '../tasks.mts';
 // it picked by, none without one, as startWorker then starts nothing. cfg is the loader's JSON of the whole resolved config, of
 // which Config types what the watcher reads.
 export const factsOf = (cfg: Config, { candidate, usage }: { candidate: AnyCandidate | null; usage?: Usage }) => (candidate && usage ? configFacts(cfg as unknown as Facts, candidate.agent, usage) : '');
-// The branch a shape run records, which it never pushes: a ready issue's branch starts with feat/ or fix/ (ready.mts branchOf), so it names
-// the run's start (flowEnded).
-export const shapeBranch = (n: number) => `shape/${n}`;
+// The label roles beside ready whose label starts a flow run of an issue, each by its default trigger of the same name.
+export const LABEL_RUNS = ['refine', 'shape'] as const;
+export type LabelRun = (typeof LABEL_RUNS)[number];
+// The branch such a run records, which it never pushes: a ready issue's branch starts with feat/ or fix/ (ready.mts branchOf), so it names
+// the run's start (labelRunOf).
+export const labelRunBranch = (role: LabelRun, n: number) => `${role}/${n}`;
+// The role whose label started the run of issue n on branch, or null for a ready issue's and any other run.
+export const labelRunOf = (branch: string | null, n: number): LabelRun | null => LABEL_RUNS.find((role) => branch === labelRunBranch(role, n)) ?? null;
 // The issues of repo, a repository or an outside tracker, an open flow run holds, also one whose claim was not labelled: not read again.
 export const takenIn = (repo: string) => new Set(openFlowRuns().flatMap((r) => (sameRepo(issueHome(r), repo) ? [r.issue, ...(r.batch?.issues ?? [])] : [])));
 // The higher of two risk classes; b may be absent.
@@ -94,16 +98,8 @@ export function resolveClass(sources: Source[], cfg: Pick<Config, 'models' | 'ag
   const { bases, floors } = classModels(cfg.models, risk);
   return resolveRunModels(sources, bases, risk, { agents: cfg.agents, grades: cfg.grades }, floors, steps);
 }
-// The class of issue n of home over its Risk line by its risk labels (labelRisk): a lower one counts only on the repository's own
-// tracker (inside), where the watcher's login added it last (ownerAdded); an outside tracker's accounts are never the watcher's.
-export const taskRisk = (home: string, inside: boolean, n: number, body: string, labels: string[], poll: Pick<Poll, 'self'>) =>
-  labelRisk(issueRisk(body), labels, labelsOf(home).risk, (label) => inside && ownerAdded(home, n, label, poll));
-// Whether the watcher's login added label to issue or pull request n of repo last, the label unchanged since, as a rename to it would
-// change it; a provider that cannot date a label's change never says so (packages/contracts/src/tracker.mts LabelHistory).
-export function ownerAdded(repo: string, n: number, label: string, poll: Pick<Poll, 'self'>) {
-  const last = trackerOf(repo).labelled([{ repo, number: n }])[0]?.added.filter((e) => e.label.toLowerCase() === label.toLowerCase()).at(-1);
-  return last !== undefined && Date.parse(last.labelUpdatedAt) <= Date.parse(last.at) && last.actor?.toLowerCase() === (poll.self ||= ownRepository().login()).toLowerCase();
-}
+// The class of an issue or pull request of home by its risk labels (labelRisk), elevated without one.
+export const taskRisk = (home: string, labels: string[]): Risk => labelRisk(labels, [labelsOf(home).risk]) ?? 'elevated';
 export const labelerOf = (repo: string, label: string, poll: Poll) => (n: number, updatedAt: string) => {
   const at = `${key(repo, n)} ${label.toLowerCase()}`;
   const known = poll.labelers.get(at);

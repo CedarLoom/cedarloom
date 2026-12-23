@@ -119,11 +119,11 @@ test('flow runner template pick: a project rule is held to the owner\'s pick by 
 
 test('flow runner template pick: a project rule picks a template that runs no reviews only where the owner\'s pick does', () => {
   const project = clone();
-  writeFileSync(join(project, 'cedarloom.json'), JSON.stringify({ flow: { select: [{ when: {}, template: 'builtin/plain' }] } }));
+  writeFileSync(join(project, 'cedarloom.json'), JSON.stringify({ flow: { select: [{ when: {}, template: 'builtin/implement' }] } }));
   const pick = (risk = 'routine') => pickTemplate(resolveConfig({ project, repo: 'o/r' }).flow, { risk, repo: 'o/r', paths: [], labels: [] }, pickAt(project, 'main', 'o/r'));
-  // The owner's pick, flow.default, is builtin/plain at every class, which the rule may pick too.
-  for (const risk of ['routine', 'elevated', 'critical']) assert.equal(pick(risk).template, 'builtin/plain', risk);
+  // The owner's pick, flow.default, is builtin/implement at every class, which the rule may pick too.
+  for (const risk of ['routine', 'elevated', 'critical']) assert.equal(pick(risk).template, 'builtin/implement', risk);
   const config = join(root, 'config', 'cedarloom', 'cedarloom.json'), before = readFileSync(config, 'utf8');
-  writeFileSync(config, JSON.stringify({ ...JSON.parse(before), flow: { default: 'builtin/build' } }));
-  try { assert.throws(pick, /the project rule picking builtin\/plain: it runs no reviews, which builtin\/build does not/); } finally { writeFileSync(config, before); }
+  writeFileSync(config, JSON.stringify({ ...JSON.parse(before), flow: { default: 'builtin/implement-review' } }));
+  try { assert.throws(pick, /the project rule picking builtin\/implement: it runs no reviews, which builtin\/implement-review does not/); } finally { writeFileSync(config, before); }
 });

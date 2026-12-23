@@ -280,7 +280,7 @@ export function validateJournalEvent(raw: unknown): JournalEvent {
     case 'run.started': {
       if (typeof raw['repo'] !== 'string' || !REPO_NAME.test(raw['repo'])) throw new Error('run.started.repo must be owner/repo');
       if (!isNonEmptyString(raw['template'])) throw new Error('run.started.template must be non-empty');
-      if (!isRisk(raw['risk'])) throw new Error('run.started.risk must be routine, elevated, or critical');
+      if (raw['risk'] !== null && !isRisk(raw['risk'])) throw new Error('run.started.risk must be routine, elevated, critical or null');
       if (raw['issue'] !== undefined && raw['issue'] !== null && !isPosInt(raw['issue'])) throw new Error('run.started.issue must be a positive integer or null');
       if (raw['pr'] !== undefined && raw['pr'] !== null && !isPosInt(raw['pr'])) throw new Error('run.started.pr must be a positive integer or null');
       const taskKeys = raw['taskKeys'] !== undefined ? normalizeTaskKeys(raw['taskKeys'], 'run.started.taskKeys') : undefined;
@@ -322,8 +322,8 @@ export function validateJournalEvent(raw: unknown): JournalEvent {
       }
       if (raw['transition'] !== undefined) {
         if (typeof raw['transition'] !== 'string' || !(TRANSITION_OUTCOMES as readonly string[]).includes(raw['transition'])) throw new Error('step.ended.transition is invalid');
-        // A step stopped or skipped did not run to an end: a resumed run must run it.
-        if (raw['outcome'] !== 'ok' && raw['outcome'] !== 'failed') throw new Error('step.ended.transition goes only with the outcome ok or failed');
+        // A step stopped did not run to an end: a resumed run must run it. One skipped by its when passed the run on by ok.
+        if (raw['outcome'] === 'stopped' || (raw['outcome'] === 'skipped' && raw['transition'] !== 'ok')) throw new Error('step.ended.transition goes only with the outcome ok or failed, or ok with skipped');
       }
       checkOptionalString(raw, 'reason');
       if (raw['durationMs'] !== undefined && (typeof raw['durationMs'] !== 'number' || !Number.isFinite(raw['durationMs']) || raw['durationMs'] < 0)) {
@@ -483,6 +483,14 @@ export function validateJournalEvent(raw: unknown): JournalEvent {
           throw new Error('score.recorded.tokens must hold non-negative integer input, output, cacheWrite or be null');
         }
       }
+      return raw as JournalEvent;
+    }
+    case 'run.classified': {
+      if (!isRisk(raw['risk'])) throw new Error('run.classified.risk must be routine, elevated, or critical');
+      return raw as JournalEvent;
+    }
+    case 'run.returned': {
+      if (!isNonEmptyString(raw['reason'])) throw new Error('run.returned.reason must be non-empty');
       return raw as JournalEvent;
     }
     case 'run.escalated': {

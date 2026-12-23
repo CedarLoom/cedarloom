@@ -10,6 +10,7 @@ import { hookFreeGit } from '@cedarloom/shared/git';
 import { sessionOf } from '@cedarloom/shared/order';
 import type { Risk } from '@cedarloom/shared/ranks';
 import { sameRepo } from '@cedarloom/shared/repository';
+import type { Cause } from '@cedarloom/shared/task-record';
 import type { Taken } from '../choices.mts';
 import { comment, type Config, DIR, type Job, labelsOf, log, message, type Poll, restarted, type Role, syncCancelled, VERSION, writeJobs } from '../common.mts';
 import { chose, defaulted } from '../ends.mts';
@@ -44,8 +45,8 @@ export function cappedRun<J extends Pick<Job, 'repo' | 'pr' | 'capped' | 'handle
 }
 // d.signed: the rules of the base require signed commits; d.logs: the failed steps of the head's runs; d.facts: the config facts;
 // d.redCi: the followUp.redCi steps, which run where checks failed (start-points.mts); d.reviewAfter: the class the review follow-up
-// reviews the pull request at once green (reviewAfter), null where none does.
-export function startFollowUp(repo: string, clone: string, pr: Pr, d: Extract<Decision, { action: 'follow-up' }> & { signed: boolean; logs: StepLog[]; facts: string; redCi: PointStep[]; reviewAfter: Risk | null }, room: { candidate: AnyCandidate | null; role: Role; usage?: Usage; modelServer?: string }, poll: Poll) {
+// reviews the pull request at once green (reviewAfter), null where none does; d.causes: what made it start (records/cause.mts).
+export function startFollowUp(repo: string, clone: string, pr: Pr, d: Extract<Decision, { action: 'follow-up' }> & { signed: boolean; logs: StepLog[]; facts: string; redCi: PointStep[]; reviewAfter: Risk | null; causes: Cause[] }, room: { candidate: AnyCandidate | null; role: Role; usage?: Usage; modelServer?: string }, poll: Poll) {
   // The provider's start fetches the head only: a conflict's merge needs origin's base as it is now, also in a clone made just before. Its
   // continue fetches nothing: a worker that continues a capped run (cappedRun) merges in the head as it is now.
   if (!BRANCH.test(pr.baseRefName) || !BRANCH.test(pr.headRefName)) throw new Error('a branch has no plain name');
@@ -62,7 +63,7 @@ export function startFollowUp(repo: string, clone: string, pr: Pr, d: Extract<De
   const requested = d.texts.length > 0 || !!d.resume || capped?.requested === true;
   const warn = (line: string) => log(`${repo}#${pr.number}: ${line}`, 'warn');
   const red = d.failed.length ? redCiContext(d.redCi, { repo, pr: pr.number, head: pr.headRefOid, base: pr.baseRefName, failed: d.failed, logs: d.logs }, warn) : null;
-  const job = startWorker(clone, brief({ repo, pr, ...d, labels: labelsOf(repo), ...(merge ? { merge } : {}), ...(red?.texts.length ? { context: red.texts } : {}) }), { repo, pr: pr.number, followUp: true, ...(conflicted(d.reasons) ? { conflict: true } : {}), ...(requested ? { requested: true } : {}), branch: pr.headRefName, count: countLine(d), head: pr.headRefOid }, undefined, room, poll, capped, base === undefined ? undefined : { base: pr.baseRefName, commit: base });
+  const job = startWorker(clone, brief({ repo, pr, ...d, sandboxed: poll.cfg.sandbox !== 'none', labels: labelsOf(repo), ...(merge ? { merge } : {}), ...(red?.texts.length ? { context: red.texts } : {}) }), { repo, pr: pr.number, followUp: true, ...(conflicted(d.reasons) ? { conflict: true } : {}), ...(requested ? { requested: true } : {}), causes: capped?.causes ?? d.causes, branch: pr.headRefName, count: countLine(d), head: pr.headRefOid }, undefined, room, poll, capped, base === undefined ? undefined : { base: pr.baseRefName, commit: base });
   if (red) recordRedCi(job.job, kindOf(job), red.outputs, warn);
   // Counted once the worker runs, so a start that failed costs no attempt; a failed post is posted again next poll (cycle).
   try { countJob(job, poll.jobs); } catch (e) { log(`${repo}#${pr.number}: count comment not posted yet: ${message(e)}`, 'warn'); }

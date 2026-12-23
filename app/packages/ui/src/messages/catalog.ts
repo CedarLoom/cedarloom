@@ -235,6 +235,10 @@ export const MESSAGE_IDS = [
   'ui.doctor.plugin',
   'ui.doctor.status',
   'ui.empty',
+  'ui.export.intro',
+  'ui.export.open',
+  'ui.export.save',
+  'ui.export.title',
   'ui.extension.actions',
   'ui.extension.actions-of',
   'ui.extension.ask',
@@ -440,6 +444,9 @@ export const MESSAGE_IDS = [
   'ui.flows.edit.template-id',
   'ui.flows.edit.text',
   'ui.flows.edit.unchanged',
+  'ui.flows.edit.when-has',
+  'ui.flows.edit.when-hint',
+  'ui.flows.edit.when-lacks',
   'ui.flows.edit.write-access',
   'ui.flows.empty',
   'ui.flows.invalid',
@@ -799,25 +806,34 @@ export const MESSAGE_IDS = [
   'ui.task.live.worker',
   'ui.task.timeline.empty',
   'ui.tasks.all',
+  'ui.tasks.authors',
   'ui.tasks.back',
+  'ui.tasks.clear',
   'ui.tasks.costs',
   'ui.tasks.counted',
   'ui.tasks.duration',
   'ui.tasks.filter',
   'ui.tasks.gone',
+  'ui.tasks.group',
   'ui.tasks.idle',
   'ui.tasks.link',
+  'ui.tasks.more',
+  'ui.tasks.no-author',
   'ui.tasks.none',
+  'ui.tasks.option',
   'ui.tasks.outcome',
   'ui.tasks.period',
   'ui.tasks.phase',
+  'ui.tasks.search',
   'ui.tasks.section',
+  'ui.tasks.shown',
   'ui.tasks.slow',
   'ui.tasks.sort',
   'ui.tasks.summary',
   'ui.tasks.tab',
   'ui.tasks.tile',
   'ui.tasks.trend',
+  'ui.tasks.value',
   'ui.theme',
   'ui.tiles',
   'ui.title',
@@ -1204,6 +1220,10 @@ export interface MessagePlaceholders {
   'ui.doctor.plugin': never;
   'ui.doctor.status': 'status';
   'ui.empty': never;
+  'ui.export.intro': never;
+  'ui.export.open': never;
+  'ui.export.save': never;
+  'ui.export.title': never;
   'ui.extension.actions': never;
   'ui.extension.actions-of': 'id';
   'ui.extension.ask': 'action' | 'id';
@@ -1409,6 +1429,9 @@ export interface MessagePlaceholders {
   'ui.flows.edit.template-id': never;
   'ui.flows.edit.text': never;
   'ui.flows.edit.unchanged': never;
+  'ui.flows.edit.when-has': never;
+  'ui.flows.edit.when-hint': never;
+  'ui.flows.edit.when-lacks': never;
   'ui.flows.edit.write-access': never;
   'ui.flows.empty': never;
   'ui.flows.invalid': never;
@@ -1768,25 +1791,34 @@ export interface MessagePlaceholders {
   'ui.task.live.worker': 'age' | 'agent';
   'ui.task.timeline.empty': 'blockers' | 'reason' | 'why';
   'ui.tasks.all': 'filter';
+  'ui.tasks.authors': 'kind';
   'ui.tasks.back': never;
+  'ui.tasks.clear': never;
   'ui.tasks.costs': 'phases';
   'ui.tasks.counted': 'failed' | 'merged';
   'ui.tasks.duration': 'amount' | 'unit';
   'ui.tasks.filter': 'filter';
   'ui.tasks.gone': never;
+  'ui.tasks.group': 'group';
   'ui.tasks.idle': 'time';
   'ui.tasks.link': 'item' | 'kind';
+  'ui.tasks.more': 'count';
+  'ui.tasks.no-author': never;
   'ui.tasks.none': never;
+  'ui.tasks.option': 'count' | 'value';
   'ui.tasks.outcome': 'key' | 'outcome';
   'ui.tasks.period': 'period';
   'ui.tasks.phase': 'phase';
+  'ui.tasks.search': never;
   'ui.tasks.section': 'section';
+  'ui.tasks.shown': 'all' | 'shown';
   'ui.tasks.slow': never;
   'ui.tasks.sort': 'sort';
   'ui.tasks.summary': 'rounds' | 'score' | 'toMerge' | 'tokens';
   'ui.tasks.tab': 'tab';
   'ui.tasks.tile': 'tile';
   'ui.tasks.trend': 'trend';
+  'ui.tasks.value': 'key' | 'value';
   'ui.theme': 'scheme';
   'ui.tiles': never;
   'ui.title': never;

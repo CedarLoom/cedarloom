@@ -114,7 +114,7 @@ test('watcher held follow-up: a quick crash of a follow-up worker costs no try',
 
 test('watcher held ready issue: cl:needs-human limit holds a build while maxNeedsOwner pull requests of the workers wait for the owner, and the log names it', () => {
   writeFileSync(comments, '');
-  writeFileSync(userConfig, JSON.stringify({ ...config, maxWorkers: 3, maxNeedsOwner: 1, flow: { triggers: { build: { enabled: true } } } }));
+  writeFileSync(userConfig, JSON.stringify({ ...config, maxWorkers: 3, maxNeedsOwner: 1, flow: { triggers: { implement: { enabled: true } } } }));
   writeFileSync(labelled, JSON.stringify([{ number: 2, title: 'Issue 2', labels: [{ name: 'cl:ready-for-agent' }], createdAt: '2026-12-01T00:00:00Z', updatedAt: '2026-12-09T00:00:00Z', body: SPEC }]));
   writeFileSync(prLabels, '[{"name":"cl:needs-human"}]');
   // #1 is a build worker's pull request, so it counts. A home that does not exist: the host check cannot read this machine's load and

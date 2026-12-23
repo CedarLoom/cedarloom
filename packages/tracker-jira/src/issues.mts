@@ -228,9 +228,9 @@ export const jiraIssues = (run: Run = httpRunner()): IssueProvider => {
       for (const n of numbers) {
         const key = issueKey(repo, n);
         try {
-          const i = getJson<JiraIssue>(`/issue/${encodeURIComponent(key)}?fields=summary,description`);
+          const i = getJson<JiraIssue>(`/issue/${encodeURIComponent(key)}?fields=summary,description,labels`);
           const links = getJson<JiraRemoteLink[]>(`/issue/${encodeURIComponent(key)}/remotelink`);
-          issues.set(n, { title: i.fields.summary ?? '', body: adfToMarkdown(i.fields.description), closedBy: solvedFromLinks(key, links) });
+          issues.set(n, { title: i.fields.summary ?? '', body: adfToMarkdown(i.fields.description), labels: i.fields.labels ?? [], closedBy: solvedFromLinks(key, links) });
         } catch (e) {
           if (!isNotFound(e)) throw e;
         }
@@ -338,6 +338,22 @@ export const jiraIssues = (run: Run = httpRunner()): IssueProvider => {
           throw e;
         }
       }),
+
+    origins: (repo, numbers) => {
+      const fields = ['summary', 'creator', 'labels'];
+      // Jira refuses a search for a key it does not hold and names it: the search runs again without those.
+      const search = (asked: number[]): JiraIssue[] => {
+        if (!asked.length) return [];
+        try { return searchIssues(`key in (${asked.map((n) => `"${escapeJql(issueKey(repo, n))}"`).join(', ')})`, fields, asked.length); } catch (e) {
+          const named = new Set(String(e).toUpperCase().split(/[^A-Z0-9_-]/));
+          const held = asked.filter((n) => !named.has(issueKey(repo, n).toUpperCase()));
+          if (!/HTTP 400/.test(String(e)) || held.length === asked.length) throw e;
+          return search(held);
+        }
+      };
+      // An issue moved to another project answers under its new key, whose number may be another issue's here.
+      return new Map(search(numbers).filter((i) => parseKey(i.key)?.repo.toUpperCase() === repo.toUpperCase()).map((i) => [parseKey(i.key)!.number, { title: i.fields.summary ?? '', author: userLogin(i.fields.creator), association: 'NONE', bot: i.fields.creator?.accountType === 'app', labels: i.fields.labels ?? [] }]));
+    },
 
     id: (repo, n) => getJson<{ id: string }>(`/issue/${encodeURIComponent(issueKey(repo, n))}?fields=id`).id,
 

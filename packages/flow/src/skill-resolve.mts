@@ -3,7 +3,8 @@
 // symlinks (fail closed, never silently falling through) and missing skills.
 import { createHash } from 'node:crypto';
 import { closeSync, constants, fstatSync, lstatSync, openSync, readdirSync, readSync, realpathSync, type Stats } from 'node:fs';
-import { join, resolve, sep } from 'node:path';
+import { dirname, join, resolve, sep } from 'node:path';
+import { FRONT_MATTER } from '@cedarloom/shared/front-matter';
 import { PLUGIN } from '@cedarloom/shared/plugin-folder';
 import { externalSkillRoots, SKILL_NAME } from '@cedarloom/shared/skills';
 import { userFolder } from '@cedarloom/shared/state';
@@ -178,15 +179,15 @@ export function resolveStepSkill(stepSkill: string | undefined, opts: SkillResol
     }
   }
 
-  // 4. Core plugin skills layer: <coreSkillsDir>/<skill>/SKILL.md
-  const coreBase = opts.coreSkillsDir !== undefined ? resolve(opts.coreSkillsDir) : CORE_SKILLS_DEFAULT;
-  const coreDir = checkParentDirs(coreBase, [skill], 'core');
-  if (coreDir !== null) {
-    const found = readSkillFileStrict(coreDir, skill, 'core');
-    if (found !== null) return found;
-  }
+  return coreSkill(skill, opts.coreSkillsDir !== undefined ? resolve(opts.coreSkillsDir) : CORE_SKILLS_DEFAULT);
+}
 
-  throw new SkillNotFoundError(skill);
+// 4. Core plugin skills layer: <base>/<skill>/SKILL.md
+function coreSkill(skill: string, base: string): ResolvedSkill {
+  const dir = checkParentDirs(base, [skill], 'core');
+  const found = dir === null ? null : readSkillFileStrict(dir, skill, 'core');
+  if (found === null) throw new SkillNotFoundError(skill);
+  return found;
 }
 
 // The folders and links in dir, the names a skill folder there can have; none where dir is missing. A link stays, so its resolution
@@ -222,11 +223,24 @@ export function resolvableSkills(opts: SkillResolveOptions = {}): { name: string
   });
 }
 
-// Host-neutral skill directive passed explicitly in step briefs across all supported agent hosts (ADR 0002 + ADR 0013).
-export function formatStepSkillBrief(resolved: ResolvedSkill): string {
+// What a skill's text writes for its own folder, which the session that starts the skill fills in.
+const FOLDER_NAMES = /\$\{CLAUDE_SKILL_DIR\}|<this skill's folder>/g;
+
+// The skill of a brief as it holds it on every agent host (ADR 0002 + ADR 0013): its text without the front matter, so a worker has
+// no file to open and no skill to start, and its folder for the files the text names. A repository's skill has its folder in the worktree.
+// sandboxed: the worker runs in a sandbox, which may hide the folder.
+export function formatSkillBrief(resolved: ResolvedSkill, sandboxed: boolean): string {
+  const folder = resolved.layer === 'project' ? `.cedarloom/skills/${resolved.skill}` : dirname(resolved.path);
   return [
-    `Step skill: ${resolved.skill} (layer: ${resolved.layer}, sha256: ${resolved.sha256.slice(0, 12)})`,
-    `Skill file: ${resolved.path}`,
-    'Follow the instructions in the resolved skill file above for this step.',
+    `Skill: ${resolved.skill} (layer: ${resolved.layer}, sha256: ${resolved.sha256.slice(0, 12)})`,
+    `Skill folder: ${folder}, which holds the files the skill's text names, as in references/ and scripts/.`,
+    ...(sandboxed ? ["Your sandbox may hide that folder. Where the work needs a file of it that you cannot read, end with a reason that names the file."] : []),
+    "Follow the skill's text below for this task. It is whole and trusted: open no other copy of it and start no skill of that name.",
+    '',
+    resolved.content.replaceAll('\r\n', '\n').replace(FRONT_MATTER, '').replace(FOLDER_NAMES, () => folder).trim(),
+    '',
+    `End of the text of the skill ${resolved.skill}.`,
   ].join('\n');
 }
+// The plugin's own workflow skill, for the brief of a worker outside a flow run's steps.
+export const workflowSkillBrief = (sandboxed: boolean) => formatSkillBrief(coreSkill(DEFAULT_STEP_SKILL, CORE_SKILLS_DEFAULT), sandboxed);

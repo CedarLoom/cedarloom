@@ -16,7 +16,7 @@ function state(runs: [run: string, repo: string, verdicts: [point: string, revie
   const home = mkdtempSync(join(tmpdir(), 'flow-points-'));
   const env = { ...process.env, XDG_STATE_HOME: join(home, 'state'), XDG_CONFIG_HOME: join(home, 'config') };
   for (const [runId, repo, verdicts] of runs) {
-    appendEvent(runId, { event: 'run.started', repo, template: 'builtin/build', risk: 'critical', pr: 10 }, { env, at: verdicts[0]![3] });
+    appendEvent(runId, { event: 'run.started', repo, template: 'builtin/implement-review', risk: 'critical', pr: 10 }, { env, at: verdicts[0]![3] });
     for (const [step, reviewer, verdict, at, durationMs] of verdicts) appendEvent(runId, { event: 'verdict.recorded', step, reviewer, verdict, treeSha: TREE, baseSha: BASE, ruleHash: 'r', ...(durationMs === undefined ? {} : { durationMs }) }, { env, at });
   }
   return env;

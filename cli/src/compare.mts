@@ -1,24 +1,26 @@
 // Each agent's CedarLoom keys against the suggested values.
 import { type SpawnOptions } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { hooksDisabled } from '@cedarloom/hosts/copilot';
 import { REPOSITORY } from '@cedarloom/hosts/host';
 import { AGENTS, HOSTS } from '@cedarloom/hosts/registry';
-import { AGY_INSTALL, agyPlugin, claudeInstall, codexCache, codexHome, configuredHosts, installedList, installOf, loaderOf, MARKETPLACE, newest, PLUGIN, PLUGIN_AGENTS, pluginAgent, scriptIn, SOURCE, userFile, versionOf } from './plugin.mts';
+import { AGY_INSTALL, agyPlugin, claudeInstall, codexCache, codexHome, configuredHosts, copilotHome, installedList, installOf, MARKETPLACE, newest, PLUGIN, PLUGIN_AGENTS, pluginAgent, scriptIn, SOURCE, userFile, versionOf } from './plugin.mts';
 import { onPath, started } from './process.mts';
 import { releasedTag } from './release.mts';
 import { tomlTables } from './skills-bundle.mts';
 import { type Doc, isObject, quoted, readJson, same } from './values.mts';
 
 // A host as the rows name it: by its plugin bundle.
-export type AgentName = 'claude-code' | 'codex' | 'antigravity' | 'opencode';
+export type AgentName = 'claude-code' | 'codex' | 'antigravity' | 'opencode' | 'copilot';
 export const agentOf = (name: AgentName) => AGENTS.find((agent) => HOSTS[agent].bundle === name) ?? 'claude';
-// The roles compared on each host. Setup proposes none on OpenCode, whose grades pick an open model by route at run time; the
-// verifier runs on a Claude model.
+// The roles compared on each host. Setup proposes none on OpenCode, whose grades pick an open model by route at run time, and none on
+// Copilot CLI; the verifier runs on a Claude model.
 const COMPARED: Record<AgentName, { roles: boolean; verifier: boolean }> = {
   'claude-code': { roles: true, verifier: true }, codex: { roles: true, verifier: false }, antigravity: { roles: true, verifier: false }, opencode: { roles: false, verifier: false },
+  copilot: { roles: false, verifier: false },
 };
 type CompareScope = 'user' | 'owner' | 'local' | 'project';
 const isCompareScope = (layer: unknown): layer is CompareScope => layer === 'user' || layer === 'owner' || layer === 'local' || layer === 'project';
@@ -30,6 +32,13 @@ const compared = (agent: AgentName, key: string, suggested: unknown, actual: unk
   const state = suggested === null || actual === null ? 'missing' : JSON.stringify(suggested) === JSON.stringify(actual) ? 'match' : 'differs';
   return { agent, key, suggested, actual, state, ...(state === 'match' ? {} : { fix, ...(state === 'differs' && set !== undefined ? { set } : {}) }) };
 };
+const byAgent = (rows: Row[]) => rows.sort((a, b) => AGENTS.indexOf(agentOf(a.agent)) - AGENTS.indexOf(agentOf(b.agent)));
+const openFix = (folder: string) => `git -C ${quoted(folder)} pull && node ${quoted(scriptIn(folder, 'opencode/install.mts'))}`;
+/** No installed plugin has the config loader this command runs. rows: those that need none, and one that names the fix. */
+export class NoLoader extends Error {
+  readonly rows: Row[];
+  constructor(message: string, rows: Row[]) { super(message); this.rows = rows; }
+}
 const setCommand = ({ scope, key, value }: SetTarget) =>
   `cedarloom config set${scope === 'user' ? '' : ` --scope ${scope}`} ${key} ${JSON.stringify(value)}`;
 // A source as owner/repo#branch where it is a GitHub repository, else its URL or path. GitHub names ignore case, so CedarLoom's
@@ -148,24 +157,51 @@ export async function compare(): Promise<{ rows: Row[]; folders: Partial<Record<
     const version = (readJson(join(openFolder, 'package.json')) as Doc)['version'];
     agentRows.push(releasing.then(({ latest, versionFix }) => [
       compared('opencode', 'installed', true, true, ''),
-      compared('opencode', 'version', latest, typeof version === 'string' ? version : null, versionFix(`git -C ${quoted(openFolder)} pull && node ${quoted(scriptIn(openFolder, 'opencode/install.mts'))}`)),
+      compared('opencode', 'version', latest, typeof version === 'string' ? version : null, versionFix(openFix(openFolder))),
       compared('opencode', 'enabled', true, on, `add "${PLUGIN}" after the last "-" entry that matches it in plugins in ${openFile}`),
     ]));
   }
 
+  const inCopilot = installOf('copilot');
+  if (!inCopilot) absent('copilot', PLUGIN_AGENTS.copilot.install);
+  else {
+    installedAgents.push('copilot');
+    folders.copilot = inCopilot.folder;
+    const bin = onPath(PLUGIN_AGENTS.copilot.program);
+    const listing = bin ? started(bin, ['plugin', 'list', '--json'], { timeout: 15_000, killSignal: 'SIGKILL' }) : undefined;
+    const off = hooksDisabled(process.env);
+    agentRows.push(Promise.all([releasing, listing]).then(([{ latest, versionFix }, listed]) => {
+      let plugins: unknown;
+      try { plugins = listed?.status === 0 ? JSON.parse(listed.stdout) : undefined; } catch { /* not read */ }
+      const entry = (Array.isArray(plugins) ? plugins : []).find((p) => isObject(p) && p['name'] === PLUGIN && p['marketplace'] === MARKETPLACE);
+      return [
+        compared('copilot', 'installed', true, true, ''),
+        compared('copilot', 'version', latest, inCopilot.version, versionFix(updateFix())),
+        compared('copilot', 'enabled', true, isObject(entry) && typeof entry['enabled'] === 'boolean' ? entry['enabled'] : null, `copilot plugin enable ${PLUGIN}`),
+        compared('copilot', 'hooks', true, off === null ? null : !off, `remove disableAllHooks from ${join(copilotHome(), 'settings.json')}, in plain JSON without comments`),
+      ];
+    }));
+  }
+
   // The folder of the plugin agent's install, else the first agent's, whose config loader resolves the features and model roles.
   const loader = folders[HOSTS[active].bundle as AgentName] ?? Object.values(folders)[0];
-  const loaderFile = loader && (loaderOf(loader) ?? new Error(`config not read: ${join(loader, 'hooks', 'claude-code.json')} names no config loader`));
+  const loaderFile = loader && scriptIn(loader, 'hooks/config.mts');
+  // An install older than this command holds its loader elsewhere, or nowhere, so no config is read.
+  if (loaderFile && !existsSync(loaderFile)) {
+    const agent = installedAgents.find((a) => folders[a] === loader)!;
+    const fix = `the config loader is not in ${loader}: run ${agent === 'opencode' ? openFix(loader) : updateFix()}`;
+    throw new NoLoader(fix, byAgent([...rows, ...(await Promise.all(agentRows)).flat(), compared(agent, 'config', true, null, fix)]));
+  }
   type Resolved = { files: Record<string, string>; grades: Record<string, Record<string, Doc | Doc[]>>; models: Record<'build' | 'light', Doc> & { review: Doc[]; levels: Record<'build' | 'verify', Record<string, Doc>> & { review: Record<string, Doc[]> } }; verifier: Doc; features: Record<string, boolean> };
   const resolved = async (file: string, args: string[], options: SpawnOptions & { input?: string } = {}): Promise<Resolved> => {
     const out = await started(process.execPath, [file, ...args, '--json'], { timeout: 60_000, killSignal: 'SIGKILL', ...options });
     if (out.status !== 0) throw new Error(`config not read: ${out.stderr}`);
     return JSON.parse(out.stdout);
   };
-  const empty = typeof loaderFile === 'string' && mkdtempSync(join(tmpdir(), 'cedarloom-'));
+  const empty = loaderFile && mkdtempSync(join(tmpdir(), 'cedarloom-'));
   const [installs, loaded] = await Promise.allSettled([
     Promise.all(agentRows),
-    loaderFile instanceof Error ? Promise.reject(loaderFile) : loaderFile && empty ? Promise.all([
+    loaderFile && empty ? Promise.all([
       resolved(loaderFile, ['--repository', '-'], { cwd: empty, input: '{}', env: { ...process.env, XDG_CONFIG_HOME: empty } }).finally(() => rmSync(empty, { recursive: true, force: true })),
       resolved(loaderFile, [process.cwd()]),
     ]) : undefined,
@@ -248,5 +284,5 @@ export async function compare(): Promise<{ rows: Row[]; folders: Partial<Record<
       }
     }
   }
-  return { rows: rows.sort((a, b) => AGENTS.indexOf(agentOf(a.agent)) - AGENTS.indexOf(agentOf(b.agent))), folders };
+  return { rows: byAgent(rows), folders };
 }

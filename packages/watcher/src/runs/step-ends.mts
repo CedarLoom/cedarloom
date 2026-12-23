@@ -118,7 +118,7 @@ function pullRequestText(state: RunState, step: FlowStep, place: Place, occurren
   // text.mts checks each field by the template or the pr kind, whose fields take lists too.
   if (typeof fields !== 'object' || fields === null || Array.isArray(fields)) return `its ${PR_FIELDS} has no fields object`;
   // An alert fix's task is no issue: its pull request closes none.
-  const issue = state.issue === null ? undefined : state.artifacts.find((a) => a.kind === ISSUE_BODY);
+  const issue = state.issue === null ? undefined : state.artifacts.findLast((a) => a.kind === ISSUE_BODY);
   const tmp = mkdtempSync(join(tmpdir(), 'cedarloom-pr-'));
   try {
     writeFileSync(join(tmp, 'fields.json'), JSON.stringify(fields));

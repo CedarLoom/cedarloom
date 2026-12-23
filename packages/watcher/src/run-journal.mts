@@ -1,4 +1,4 @@
-// The run journal of each job the watcher starts (packages/flow/src/journal.mts, ADR 0013): the job's run, under the job's id, on the builtin/build
+// The run journal of each job the watcher starts (packages/flow/src/journal.mts, ADR 0013): the job's run, under the job's id, on the builtin/implement-review
 // flow. Its start records the run and its step; its end records the step's end, the worker's result file, its point steps' outputs, its
 // last gate log and its pull request's merge risk lines as artifacts, the verdicts of the worker's reviews and pr.before steps and the run's end, which carries the job's ended event, folded from there into tasks.jsonl. A take's claim lives in a run of its own (claimRun), as
 // a take outlives the job it took. The journal records; it decides nothing, so a failed write is logged and the job goes on.
@@ -6,7 +6,7 @@ import { closeSync, constants, fstatSync, lstatSync, mkdtempSync, openSync, read
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { fingerprintOf } from '@cedarloom/flow/fingerprint';
-import { appendEvent, foldRunToIndexes, readJournal, readTaskGeneration, recordArtifact, reduceRun, type GateDecision, type StepOutcome, taskGeneration } from '@cedarloom/flow/journal';
+import { appendEvent, foldRunToIndexes, readJournal, readTaskGeneration, recordArtifact, reduceRun, type GateDecision, type JournalEvent, type StepOutcome, taskGeneration } from '@cedarloom/flow/journal';
 import { rankOf, RISKS, type Risk } from '@cedarloom/shared/ranks';
 import { type PointStep } from '@cedarloom/config/flow';
 import { resolveConfig } from '@cedarloom/config/config';
@@ -19,11 +19,12 @@ import { type Job, log, message, outsideSandbox, readJson, repositoryOf, type Ta
 import { riskSection } from '@cedarloom/config/grade';
 import { type Level } from '@cedarloom/shared/log';
 import { type Event } from '@cedarloom/shared/task-record';
+import { reviewed } from './records/cause.mts';
 
 // Where a line of the end goes: the watcher's log, or the stderr of `cedarloom cancel`.
 type Say = (line: string, level: Level) => void;
 
-export const TEMPLATE = 'builtin/build';
+export const TEMPLATE = 'builtin/implement-review';
 // A job's ended event (tasks.mts).
 export type Ended = Extract<Event, { event: 'ended' }>;
 // The run that holds a person's take of job (`cedarloom take`).
@@ -115,8 +116,9 @@ const stepOutcome = (outcome: Ended['outcome']): StepOutcome => (outcome === nul
 // Ends job's run with event, its ended event, and folds that into tasks.jsonl; a run a failed fold left ended is folded again. A later end of an ended run with another outcome replaces its end in tasks.jsonl (a
 // failed continue after a usage limit, a stop of a job set aside): the run takes no event after its end, so that row goes to tasks.jsonl
 // itself. Any failure writes event to tasks.jsonl itself instead, unless a fold that failed late already wrote it, so the row is never
-// lost: strict throws when that write fails too. True once the row is written.
-export function runEnded(job: Job, event: Ended, strict: boolean, say: Say = log): boolean {
+// lost: strict throws when that write fails too. True once the row is written. The event takes the verdicts recorded here (reviews).
+export function runEnded(job: Job, ended: Ended, strict: boolean, say: Say = log): boolean {
+  let event = ended;
   let replaces = false;
   try {
     const { events } = readJournal(job.job);
@@ -124,6 +126,7 @@ export function runEnded(job: Job, event: Ended, strict: boolean, say: Say = log
     const before = events.findLast((e) => e.event === 'run.ended');
     replaces = before !== undefined && (before.taskEvent as { outcome?: unknown } | undefined)?.outcome !== event.outcome;
     if (replaces) {
+      event = withReviews(event, events);
       foldRunToIndexes(job.job);
     } else if (state.status !== 'ended') {
       const step = event.kind;
@@ -137,6 +140,7 @@ export function runEnded(job: Job, event: Ended, strict: boolean, say: Say = log
       if (!has('gate-log')) gateLog(job, step, say);
       if (!has('merge-risk') && event.kind === 'build' && event.pr !== null) risk(job, event.pr, step, say);
       points(job, step, say, new Set(state.artifacts.filter((a) => a.kind === 'point').map((a) => a.name)));
+      event = withReviews(event, readJournal(job.job).events);
       appendEvent(job.job, { event: 'run.ended', outcome: event.outcome ?? 'done', ...(event.reason ? { reason: event.reason.text } : {}), ...fingerprintOf(job.repo), taskEvent: event });
     }
     if (!replaces) { foldRunToIndexes(job.job); return true; }
@@ -146,6 +150,11 @@ export function runEnded(job: Job, event: Ended, strict: boolean, say: Say = log
   }
   if (replaces) say(`${job.repo}: job ${job.job}: its end ${event.outcome ?? 'done'} replaces its run's end, written to tasks.jsonl itself`, 'debug');
   return write(job, event, strict, say);
+}
+
+function withReviews(event: Ended, events: JournalEvent[]): Ended {
+  const reviews = reviewed(events);
+  return reviews.length ? { ...event, reviews } : event;
 }
 
 // Whether tasks.jsonl holds event's line, as a fold writes it.

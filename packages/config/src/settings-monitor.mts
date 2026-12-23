@@ -12,7 +12,7 @@ export const SUITE_NAME = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
 // weekly analysis, which spends this machine's usage and files issues from its logs; context adds to the usage scan what fills each
 // session's context (the startup prompt, cache rewrites by cause, the largest tool results); issues files an issue in the analysis
 // repository for each health check that names a fix.
-const MONITOR = { scripts: true, mishaps: false, analyze: false, context: true, issues: false };
+const MONITOR = { scripts: true, mishaps: true, analyze: false, context: true, issues: false };
 // The days a flow point step runs without a hold before kaizen.mts --propose proposes its removal (kaizen.unusedFenceDays).
 const UNUSED_FENCE_DAYS = 30;
 const RANGE = { unusedFenceDays: [1, 365], sample: [0, 100], benchK: [1, 99], retainTrials: [0, 1000], maxTokens: [1, Number.MAX_SAFE_INTEGER] } as const;

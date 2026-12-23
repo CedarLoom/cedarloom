@@ -23,6 +23,7 @@ type LinearIssue = {
   canceledAt?: string | null;
   state: LinearState;
   creator?: LinearUser;
+  botActor?: { name?: string | null; userDisplayName?: string | null } | null;
   assignee?: LinearUser;
   team?: { id: string; key: string } | null;
   projectMilestone?: { id: string; name: string } | null;
@@ -353,7 +354,7 @@ export const linearIssues = (run: Run = httpRunner()): IssueProvider => {
         const data = gql<{ issue: LinearIssue | null }>(ISSUE_QUERY, { id: issueKey(repo, n) }, { allowMissing: true });
         if (data?.issue) {
           const closedBy = (data.issue.attachments?.nodes ?? []).map(solvedAttachment).filter((pr): pr is SolvedPullRequest => pr !== null);
-          issues.set(n, { title: data.issue.title, body: data.issue.description ?? '', closedBy });
+          issues.set(n, { title: data.issue.title, body: data.issue.description ?? '', labels: (data.issue.labels?.nodes ?? []).map((l) => l.name), closedBy });
         }
       }
       return { repo, issues };
@@ -441,6 +442,15 @@ export const linearIssues = (run: Run = httpRunner()): IssueProvider => {
         labels: (i.labels?.nodes ?? []).map((l) => l.name),
         closedBy: prs.slice(0, 50).map(({ state, isCrossRepository }) => ({ state, isCrossRepository })),
       };
+    },
+
+    // By number, not one issue(id:) each: that field is never null, so a deleted issue would void the whole answer.
+    origins: (repo, numbers) => {
+      const query = `query($filter: IssueFilter, $first: Int!) { issues(filter: $filter, first: $first, includeArchived: true) { nodes { number title creator { displayName name email admin } botActor { name userDisplayName } labels(first: 50) { nodes { name } } } } }`;
+      const data = gql<{ issues: { nodes: LinearIssue[] } }>(query, { filter: { team: { key: { eq: repo } }, number: { in: numbers } }, first: numbers.length });
+      // An integration that wrote an issue for a person names them (userDisplayName): no bot's issue, and no login, as anyone picks that name.
+      const botOf = (i: LinearIssue) => (!i.creator && i.botActor && !i.botActor.userDisplayName ? i.botActor : null);
+      return new Map((data?.issues.nodes ?? []).map((i) => [i.number, { title: i.title, author: userLogin(i.creator) ?? botOf(i)?.name ?? null, association: associationOf(i.creator), bot: botOf(i) !== null, labels: (i.labels?.nodes ?? []).map((l) => l.name) }]));
     },
 
     labelled: (items) => {

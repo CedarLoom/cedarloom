@@ -5355,6 +5355,59 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/export': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['AnonymousReport'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/watcher/runs': {
     parameters: {
       query?: never;
@@ -6147,6 +6200,8 @@ export interface components {
             kind: string;
             target: string;
             reason: string;
+            /** Format: date-time */
+            at?: string;
             question?: {
               id: string;
               options: {
@@ -6161,6 +6216,8 @@ export interface components {
             kind: string;
             target: string;
             reason: string;
+            /** Format: date-time */
+            at?: string;
             question?: {
               id: string;
               options: {
@@ -6880,6 +6937,199 @@ export interface components {
         text: string;
       }[];
     };
+    AnonymousReportInput: {
+      /** @constant */
+      schema_version: 1;
+      from: string;
+      to: string;
+      versions: {
+        cedarloom: string[];
+        node: string | null;
+      };
+      machine: {
+        /** @enum {string} */
+        system: 'darwin' | 'linux' | 'win32' | 'other';
+        /** @enum {string} */
+        processor: 'arm64' | 'x64' | 'other';
+        /** @enum {string} */
+        cores: '1-4' | '5-8' | '9-16' | '17-32' | 'over 32';
+        /** @enum {string} */
+        memory_gib: 'under 1' | '1-4' | '4-8' | '8-16' | '16-32' | '32-64' | '64-128' | '128-256' | 'over 256';
+      };
+      agents: {
+        /** @enum {string} */
+        agent: 'claude' | 'codex' | 'antigravity' | 'opencode' | 'copilot' | 'other';
+        versions: string[];
+        sessions: number;
+        jobs: number;
+      }[];
+      steps: {
+        week: string;
+        flow:
+          | (
+              | 'builtin/backlog'
+              | 'builtin/full'
+              | 'builtin/implement'
+              | 'builtin/implement-review'
+              | 'builtin/maintain'
+              | 'builtin/refine'
+              | 'builtin/shape'
+              | 'custom'
+            )
+          | null;
+        /** @enum {string} */
+        step:
+          | 'groom'
+          | 'done'
+          | 'failed'
+          | 'plan'
+          | 'refine'
+          | 'split'
+          | 'ready'
+          | 'approve'
+          | 'file'
+          | 'stopped'
+          | 'unready'
+          | 'classify'
+          | 'spec'
+          | 'build'
+          | 'stale'
+          | 'behavior'
+          | 'review'
+          | 'security'
+          | 'security-findings'
+          | 'fix'
+          | 'recheck'
+          | 'stale-again'
+          | 'gate'
+          | 'merge'
+          | 'merged'
+          | 'escalated'
+          | 'not-ready'
+          | 'already-done'
+          | 'triage'
+          | 'write'
+          | 'rebuild'
+          | 'checks'
+          | 'waits'
+          | 'audit'
+          | 'follow-up'
+          | 'conflict'
+          | 'schedule'
+          | 'custom';
+        runs: number;
+        retries: number;
+        results: {
+          /** @enum {string} */
+          result:
+            | 'done'
+            | 'merged'
+            | 'closed'
+            | 'failed'
+            | 'question'
+            | 'refused'
+            | 'stopped'
+            | 'timed out'
+            | 'stalled'
+            | 'capped'
+            | 'limit'
+            | 'taken'
+            | 'other';
+          runs: number;
+        }[];
+        active_minutes: number;
+        tokens: {
+          input: number;
+          output: number;
+          cache_write: number;
+          cache_read: number;
+        };
+        tokens_unread: number;
+      }[];
+      failures: {
+        week: string;
+        /** @enum {string} */
+        result:
+          | 'done'
+          | 'merged'
+          | 'closed'
+          | 'failed'
+          | 'question'
+          | 'refused'
+          | 'stopped'
+          | 'timed out'
+          | 'stalled'
+          | 'capped'
+          | 'limit'
+          | 'taken'
+          | 'other';
+        /** @enum {string} */
+        cause:
+          | 'no result'
+          | 'job folder gone'
+          | 'refused'
+          | 'rerun'
+          | 'github 5xx'
+          | 'conflict'
+          | 'checks red'
+          | 'out of time'
+          | 'cap'
+          | 'stopped'
+          | 'other';
+        runs: number;
+      }[];
+      held_starts: {
+        week: string;
+        /** @enum {string} */
+        reason:
+          | 'blocked'
+          | 'starts after'
+          | 'red branch'
+          | 'rate limit'
+          | 'paused'
+          | 'conflict follow-up'
+          | 'machine'
+          | 'usage'
+          | 'worker cap'
+          | 'limit'
+          | 'other';
+        starts: number;
+      }[];
+      refused_calls: {
+        week: string;
+        /** @enum {string} */
+        action:
+          | 'merge'
+          | 'release'
+          | 'dispatch'
+          | 'dependencies'
+          | 'configEdits'
+          | 'removals'
+          | 'ready'
+          | 'ownerLabels'
+          | 'unclassified'
+          | 'other';
+        calls: number;
+      }[];
+      cleanups: {
+        week: string;
+        runs: number;
+        freed_gib: ('under 1' | '1-4' | '4-8' | '8-16' | '16-32' | '32-64' | '64-128' | '128-256' | 'over 256') | null;
+        least_free_gib:
+          | ('under 1' | '1-4' | '4-8' | '8-16' | '16-32' | '32-64' | '64-128' | '128-256' | 'over 256')
+          | null;
+      }[];
+      memory: {
+        cedarloom_gib:
+          | ('under 1' | '1-4' | '4-8' | '8-16' | '16-32' | '32-64' | '64-128' | '128-256' | 'over 256')
+          | null;
+        machine_percent: ('under 25' | '25-50' | '50-75' | '75-90' | 'over 90') | null;
+      };
+      settings: {
+        name: string;
+        value: (boolean | string) | null;
+      }[];
+    };
     HealthReportInput: {
       /** @constant */
       schema_version: 1;
@@ -6903,10 +7153,17 @@ export interface components {
         repo: string;
         issue: number | null;
         pr: number | null;
+        title: string | null;
+        author: string | null;
+        authorGroup: ('team' | 'outside' | 'bot') | null;
+        priority: string | null;
+        flow: string | null;
+        risk: string | null;
         outcome: string | null;
         /** Format: date-time */
         start: string;
         end: string | null;
+        reverted: string | null;
         phases: {
           queued: {
             /** Format: date-time */
@@ -6992,6 +7249,12 @@ export interface components {
             class: string;
             text: string;
           } | null;
+          ownerWaits: {
+            /** Format: date-time */
+            from: string;
+            /** Format: date-time */
+            to: string;
+          }[];
         }[];
         score: number | null;
         shares: {
@@ -7052,10 +7315,17 @@ export interface components {
         repo: string;
         issue: number | null;
         pr: number | null;
+        title: string | null;
+        author: string | null;
+        authorGroup: ('team' | 'outside' | 'bot') | null;
+        priority: string | null;
+        flow: string | null;
+        risk: string | null;
         outcome: string | null;
         /** Format: date-time */
         start: string;
         end: string | null;
+        reverted: string | null;
         phases: {
           queued: {
             /** Format: date-time */
@@ -7141,6 +7411,12 @@ export interface components {
             class: string;
             text: string;
           } | null;
+          ownerWaits: {
+            /** Format: date-time */
+            from: string;
+            /** Format: date-time */
+            to: string;
+          }[];
         }[];
         score: number | null;
         shares: {
@@ -7393,6 +7669,7 @@ export interface components {
           agent?: string;
           model?: string;
           effort?: string;
+          reason?: string;
         }[];
         gates: {
           [key: string]: {
@@ -7584,6 +7861,7 @@ export interface components {
           agent?: string;
           model?: string;
           effort?: string;
+          reason?: string;
         }[];
         verdicts: {
           step: string;
@@ -7741,6 +8019,8 @@ export interface components {
         state: 'seen' | 'resolved';
         /** Format: date-time */
         at: string;
+        /** Format: date-time */
+        event?: string;
       }[];
     };
     AttentionMarkInput: {
@@ -7913,7 +8193,7 @@ export interface components {
       efforts: ('low' | 'medium' | 'high' | 'xhigh' | 'max')[];
       k: number | null;
       mode: ('replay' | 'flow') | null;
-      flow: 'builtin/build' | null;
+      flow: 'builtin/implement-review' | null;
     };
     BenchPlanInput: {
       suite: string;
@@ -9854,6 +10134,8 @@ export interface components {
             kind: string;
             target: string;
             reason: string;
+            /** Format: date-time */
+            at?: string;
             question?: {
               id: string;
               options: {
@@ -9868,6 +10150,8 @@ export interface components {
             kind: string;
             target: string;
             reason: string;
+            /** Format: date-time */
+            at?: string;
             question?: {
               id: string;
               options: {
@@ -10587,6 +10871,199 @@ export interface components {
         text: string;
       }[];
     };
+    AnonymousReport: {
+      /** @constant */
+      schema_version: 1;
+      from: string;
+      to: string;
+      versions: {
+        cedarloom: string[];
+        node: string | null;
+      };
+      machine: {
+        /** @enum {string} */
+        system: 'darwin' | 'linux' | 'win32' | 'other';
+        /** @enum {string} */
+        processor: 'arm64' | 'x64' | 'other';
+        /** @enum {string} */
+        cores: '1-4' | '5-8' | '9-16' | '17-32' | 'over 32';
+        /** @enum {string} */
+        memory_gib: 'under 1' | '1-4' | '4-8' | '8-16' | '16-32' | '32-64' | '64-128' | '128-256' | 'over 256';
+      };
+      agents: {
+        /** @enum {string} */
+        agent: 'claude' | 'codex' | 'antigravity' | 'opencode' | 'copilot' | 'other';
+        versions: string[];
+        sessions: number;
+        jobs: number;
+      }[];
+      steps: {
+        week: string;
+        flow:
+          | (
+              | 'builtin/backlog'
+              | 'builtin/full'
+              | 'builtin/implement'
+              | 'builtin/implement-review'
+              | 'builtin/maintain'
+              | 'builtin/refine'
+              | 'builtin/shape'
+              | 'custom'
+            )
+          | null;
+        /** @enum {string} */
+        step:
+          | 'groom'
+          | 'done'
+          | 'failed'
+          | 'plan'
+          | 'refine'
+          | 'split'
+          | 'ready'
+          | 'approve'
+          | 'file'
+          | 'stopped'
+          | 'unready'
+          | 'classify'
+          | 'spec'
+          | 'build'
+          | 'stale'
+          | 'behavior'
+          | 'review'
+          | 'security'
+          | 'security-findings'
+          | 'fix'
+          | 'recheck'
+          | 'stale-again'
+          | 'gate'
+          | 'merge'
+          | 'merged'
+          | 'escalated'
+          | 'not-ready'
+          | 'already-done'
+          | 'triage'
+          | 'write'
+          | 'rebuild'
+          | 'checks'
+          | 'waits'
+          | 'audit'
+          | 'follow-up'
+          | 'conflict'
+          | 'schedule'
+          | 'custom';
+        runs: number;
+        retries: number;
+        results: {
+          /** @enum {string} */
+          result:
+            | 'done'
+            | 'merged'
+            | 'closed'
+            | 'failed'
+            | 'question'
+            | 'refused'
+            | 'stopped'
+            | 'timed out'
+            | 'stalled'
+            | 'capped'
+            | 'limit'
+            | 'taken'
+            | 'other';
+          runs: number;
+        }[];
+        active_minutes: number;
+        tokens: {
+          input: number;
+          output: number;
+          cache_write: number;
+          cache_read: number;
+        };
+        tokens_unread: number;
+      }[];
+      failures: {
+        week: string;
+        /** @enum {string} */
+        result:
+          | 'done'
+          | 'merged'
+          | 'closed'
+          | 'failed'
+          | 'question'
+          | 'refused'
+          | 'stopped'
+          | 'timed out'
+          | 'stalled'
+          | 'capped'
+          | 'limit'
+          | 'taken'
+          | 'other';
+        /** @enum {string} */
+        cause:
+          | 'no result'
+          | 'job folder gone'
+          | 'refused'
+          | 'rerun'
+          | 'github 5xx'
+          | 'conflict'
+          | 'checks red'
+          | 'out of time'
+          | 'cap'
+          | 'stopped'
+          | 'other';
+        runs: number;
+      }[];
+      held_starts: {
+        week: string;
+        /** @enum {string} */
+        reason:
+          | 'blocked'
+          | 'starts after'
+          | 'red branch'
+          | 'rate limit'
+          | 'paused'
+          | 'conflict follow-up'
+          | 'machine'
+          | 'usage'
+          | 'worker cap'
+          | 'limit'
+          | 'other';
+        starts: number;
+      }[];
+      refused_calls: {
+        week: string;
+        /** @enum {string} */
+        action:
+          | 'merge'
+          | 'release'
+          | 'dispatch'
+          | 'dependencies'
+          | 'configEdits'
+          | 'removals'
+          | 'ready'
+          | 'ownerLabels'
+          | 'unclassified'
+          | 'other';
+        calls: number;
+      }[];
+      cleanups: {
+        week: string;
+        runs: number;
+        freed_gib: ('under 1' | '1-4' | '4-8' | '8-16' | '16-32' | '32-64' | '64-128' | '128-256' | 'over 256') | null;
+        least_free_gib:
+          | ('under 1' | '1-4' | '4-8' | '8-16' | '16-32' | '32-64' | '64-128' | '128-256' | 'over 256')
+          | null;
+      }[];
+      memory: {
+        cedarloom_gib:
+          | ('under 1' | '1-4' | '4-8' | '8-16' | '16-32' | '32-64' | '64-128' | '128-256' | 'over 256')
+          | null;
+        machine_percent: ('under 25' | '25-50' | '50-75' | '75-90' | 'over 90') | null;
+      };
+      settings: {
+        name: string;
+        value: (boolean | string) | null;
+      }[];
+    };
     HealthReport: {
       /** @constant */
       schema_version: 1;
@@ -10610,10 +11087,17 @@ export interface components {
         repo: string;
         issue: number | null;
         pr: number | null;
+        title: string | null;
+        author: string | null;
+        authorGroup: ('team' | 'outside' | 'bot') | null;
+        priority: string | null;
+        flow: string | null;
+        risk: string | null;
         outcome: string | null;
         /** Format: date-time */
         start: string;
         end: string | null;
+        reverted: string | null;
         phases: {
           queued: {
             /** Format: date-time */
@@ -10699,6 +11183,12 @@ export interface components {
             class: string;
             text: string;
           } | null;
+          ownerWaits: {
+            /** Format: date-time */
+            from: string;
+            /** Format: date-time */
+            to: string;
+          }[];
         }[];
         score: number | null;
         shares: {
@@ -10759,10 +11249,17 @@ export interface components {
         repo: string;
         issue: number | null;
         pr: number | null;
+        title: string | null;
+        author: string | null;
+        authorGroup: ('team' | 'outside' | 'bot') | null;
+        priority: string | null;
+        flow: string | null;
+        risk: string | null;
         outcome: string | null;
         /** Format: date-time */
         start: string;
         end: string | null;
+        reverted: string | null;
         phases: {
           queued: {
             /** Format: date-time */
@@ -10848,6 +11345,12 @@ export interface components {
             class: string;
             text: string;
           } | null;
+          ownerWaits: {
+            /** Format: date-time */
+            from: string;
+            /** Format: date-time */
+            to: string;
+          }[];
         }[];
         score: number | null;
         shares: {
@@ -11100,6 +11603,7 @@ export interface components {
           agent?: string;
           model?: string;
           effort?: string;
+          reason?: string;
         }[];
         gates: {
           [key: string]: {
@@ -11291,6 +11795,7 @@ export interface components {
           agent?: string;
           model?: string;
           effort?: string;
+          reason?: string;
         }[];
         verdicts: {
           step: string;
@@ -11448,6 +11953,8 @@ export interface components {
         state: 'seen' | 'resolved';
         /** Format: date-time */
         at: string;
+        /** Format: date-time */
+        event?: string;
       }[];
     };
     AttentionMark: {
@@ -11620,7 +12127,7 @@ export interface components {
       efforts: ('low' | 'medium' | 'high' | 'xhigh' | 'max')[];
       k: number | null;
       mode: ('replay' | 'flow') | null;
-      flow: 'builtin/build' | null;
+      flow: 'builtin/implement-review' | null;
     };
     BenchPlan: {
       suite: string;

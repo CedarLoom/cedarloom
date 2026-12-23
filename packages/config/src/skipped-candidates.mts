@@ -1,10 +1,12 @@
 // The model candidates the config loader skips: Colab's, colab/<Hugging Face repo id>, which nothing in CedarLoom serves. Left in, one
 // counts as a hosted OpenCode model, and a worker starts on it and fails. Where modelServers maps colab to an extension's model
 // server, they stay; so does the four-part model of an extension's batch provider.
+import { runsOpenModels } from '@cedarloom/hosts/registry';
+
 const COLAB = /^colab\/[^/]+\/[^/]+$/;
 
 const isObject = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v);
-const isSkipped = (v: unknown) => isObject(v) && v['agent'] === 'opencode' && typeof v['model'] === 'string' && COLAB.test(v['model']);
+const isSkipped = (v: unknown) => isObject(v) && runsOpenModels(v['agent']) && typeof v['model'] === 'string' && COLAB.test(v['model']);
 
 // value, a checked models section or candidate list at the key path at, without the skipped candidates, whose key paths go to skipped.
 // A role that takes one candidate alone (fableFallback) waits instead.

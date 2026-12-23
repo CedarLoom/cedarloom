@@ -28,9 +28,7 @@ export const SWAP_DRIFT = (4 * 2 ** 30) / 60;
 // macOS kern.memorystatus_vm_pressure_level: normal, warn, critical.
 export const PRESSURE: Record<number, string> = { 1: 'normal', 2: 'warn', 4: 'critical' };
 // shortcut: every Claude Code, Codex, Antigravity, OpenCode or Copilot CLI session on the host is sampled for the memory estimate (chats too), and an npm install, which runs as node, is not; narrow to worker trees once ps can tell them apart. No session takes a slot: the caller's working workers do.
-// Antigravity's CLI runs as agy, or from the Homebrew cask as antigravity under its cask folder. Its desktop app is no session: Antigravity
-// on macOS, and antigravity on Linux, whose ps prints no folder.
-const PROGRAMS = Object.values(HOSTS).map((host) => host.program);
+const isSession = (name: string, path: string) => Object.values(HOSTS).some(({ program, otherProcess }) => name === program || (name === otherProcess?.name && path.includes(otherProcess.folder)));
 
 // cores: every core, for the "auto" ceiling and the load.
 // cpu: the share of every core's time spent busy over the window readCpu takes, 0 to 1; null when unreadable, so the load average decides.
@@ -78,7 +76,7 @@ export function psRows(text: string): { pid: number; ppid: number; bytes: number
 export function parsePs(text: string): { sessions: { pid: number; bytes: number }[]; other: Tree | null } {
   const rows = psRows(text).map(({ rest: path, ...row }) => {
     const name = path.split('/').at(-1) ?? '';
-    return { ...row, agent: PROGRAMS.includes(name) || (name === 'antigravity' && path.includes('/antigravity-cli/')), name };
+    return { ...row, agent: isSession(name, path), name };
   });
   const byPid = new Map(rows.map((row) => [row.pid, row]));
   const children = new Map<number, typeof rows>();

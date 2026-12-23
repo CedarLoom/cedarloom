@@ -1,5 +1,5 @@
-// The held issues that left the start order without a worker of the watcher (pollDequeued): their dequeued events, which end their task
-// records (tasks.mts fold).
+// The held issues that left the start order without a worker of the watcher (pollDequeued), and those of a repository the watcher no longer
+// polls (endUnpolled): their dequeued events, which end their task records (tasks.mts fold).
 import type { ClosingPullRequest } from '@cedarloom/contracts/tracker';
 import { sameRepo } from '@cedarloom/shared/repository';
 import type { Event, Task } from '@cedarloom/shared/task-record';
@@ -41,6 +41,9 @@ function endOf(repo: string, t: Waiting, held: string, queue: string[]): Event |
   return { event: 'dequeued', at: new Date(last?.at ?? Date.now()).toISOString(), repo: t.repo, issue: t.issue, pr: null, state: closed ? 'closed' : 'stopped', closedBy: closed ? closer(repo, issue.closedBy) : null };
 }
 
+// The issues of repo a job or an open flow run holds.
+const taken = (repo: string, poll: Poll) => [...takenIn(repo), ...poll.jobs.flatMap((j) => (j.issue !== undefined && sameRepo(homeOf(j), repo) ? [j.issue] : []))];
+
 // Ends the records of repo's held issues that are closed or no longer ready, at most READS issues per call, the longest unread first. An
 // issue in the ready listing, or that a job or an open flow run holds, is not read; one whose read fails keeps its record.
 export function pollDequeued(repo: string, poll: Poll) {
@@ -49,7 +52,7 @@ export function pollDequeued(repo: string, poll: Poll) {
   if (!tasks.length) return;
   const queue = readJson<string[]>(QUEUE, []);
   const ready = tasks.some((t) => t.outcome === null) ? trackerOf(repo).list(repo, { state: 'open', label: labelsOf(repo).ready, limit: 100 }).map((i) => i.number) : [];
-  const skip = new Set([...ready, ...takenIn(repo), ...poll.jobs.flatMap((j) => (j.issue !== undefined && sameRepo(homeOf(j), repo) ? [j.issue] : []))]);
+  const skip = new Set([...ready, ...taken(repo, poll)]);
   const readAt = (t: Waiting) => lastRead.get(key(repo, t.issue)) ?? 0;
   const due = tasks.filter((t) => !skip.has(t.issue) && (t.outcome === null || Date.now() - readAt(t) >= REREAD_HOURS * HOUR));
   for (const t of due.sort((a, b) => readAt(a) - readAt(b) || Number(a.outcome !== null) - Number(b.outcome !== null)).slice(0, READS)) {
@@ -63,5 +66,37 @@ export function pollDequeued(repo: string, poll: Poll) {
       // Its next hold is a first one again (starts.mts startAll).
       poll.seen.delete(at);
     } catch (e) { note(poll, `${at} queued task`, `not read, it stays as it is: ${message(e)}`, 'warn'); }
+  }
+}
+
+// Whether the host answers the watcher's login that it has no repository repo; any other failed read throws. Without a login every private
+// repository looks missing, so the login is read first.
+function missing(repo: string): boolean {
+  const host = repositoryOf(repo);
+  if (!host.login()) throw new Error('the host names no login');
+  try { host.viewerPermission(repo); return false; } catch (e) {
+    if (/HTTP 404|Could not resolve to a Repository/i.test(String((e as { stderr?: unknown }).stderr ?? ''))) return true;
+    throw e;
+  }
+}
+
+// Ends, as stopped, the records of the held issues of each repository that is not in repos, those this poll watched, or whose poll failed
+// (unread) and that its host no longer finds. An issue a job or an open flow run holds keeps its record, and so do those of an owner whose
+// repositories were not listed since the watcher started.
+export function endUnpolled(repos: string[], unread: string[], poll: Poll) {
+  const watched = new Set(repos.map((repo) => repo.toLowerCase()));
+  const unlisted = new Set(Object.entries(poll.cfg.watch.owners).flatMap(([owner, o]) => (o?.enabled !== false && !poll.discovered.has(owner.toLowerCase()) ? [owner.toLowerCase()] : [])));
+  const held = fold(readTasks(TASKS)).filter(waits).filter((t) => t.outcome === null);
+  for (const [repo, tasks] of Map.groupBy(held, (t) => t.repo.toLowerCase())) {
+    if (watched.has(repo) ? !unread.includes(repo) : unlisted.has(repo.split('/')[0] ?? '')) continue;
+    try {
+      if (watched.has(repo) && !missing(repo)) continue;
+      const skip = new Set(taken(repo, poll));
+      for (const t of tasks.filter((t) => !skip.has(t.issue))) {
+        const at = `${t.repo}#${t.issue}`;
+        record({ event: 'dequeued', at: new Date().toISOString(), repo: t.repo, issue: t.issue, pr: null, state: 'stopped', closedBy: null }, at);
+        poll.seen.delete(at);
+      }
+    } catch (e) { note(poll, `${repo} queued tasks`, `not read, they stay as they are: ${message(e)}`, 'warn'); }
   }
 }

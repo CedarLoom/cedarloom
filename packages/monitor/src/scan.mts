@@ -8,6 +8,7 @@ import { type Agent, HOSTS } from '@cedarloom/hosts/registry';
 import { contextMarkdown, type ContextRows } from './context.mts';
 import { hookSettings, USAGE_REPO, usageRepo } from '@cedarloom/config/config';
 import { skippedProfiles, stateFolder } from '@cedarloom/shared/state';
+import { HASH } from './inventory.mts';
 import { antigravity } from './scan/antigravity.mts';
 import { claude } from './scan/claude.mts';
 import { codex } from './scan/codex.mts';
@@ -26,13 +27,13 @@ node scan.mts [--since <period>] [--agent <agent>] [--project <name>] [--worktre
   --hash-projects  label each repository and project with a short hash of its name instead of the name
   --json           print the counts as JSON instead of the Markdown table of the top tools, skills and subagents
 It reads transcripts and sessions.jsonl of the CedarLoom state folder and writes nothing. The output holds agent names, names, counts,
-days, last use times, session ids, model names, hashed account ids, repository and project labels, token totals and CI-watch times only, and with
+days, last use times, session ids, inventory hashes, model names, hashed account ids, repository and project labels, token totals and CI-watch times only, and with
 monitor.context on token sums, call counts and rewrite causes per group and tool result sizes in characters.
 It runs while monitor.scripts is on in the user config cedarloom.json, as it is by default.`;
 
 const SCHEMA_VERSION = 13;
 // Every key the output may hold; the output is checked against it before it is printed.
-const ALLOWED = new Set(['schema_version', 'since', 'files', 'sessions', 'skipped_lines', 'skipped_folders', 'usage', 'calls', 'tokens', 'agent', 'project', 'repo', 'session', 'day', 'kind', 'name', 'count', 'errors', 'repeats', 'ci_waits', 'last_used', 'model', 'account', 'subagent', 'subagent_type', 'reviewer', 'input_tokens', 'output_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens', 'startup', 'cache_rewrites', 'tool_results', 'role', 'resend', 'flagged', 'cause', 'largest', 'total']);
+const ALLOWED = new Set(['schema_version', 'since', 'files', 'sessions', 'skipped_lines', 'skipped_folders', 'usage', 'calls', 'tokens', 'agent', 'project', 'repo', 'session', 'day', 'kind', 'name', 'count', 'errors', 'repeats', 'ci_waits', 'last_used', 'model', 'account', 'subagent', 'subagent_type', 'reviewer', 'input_tokens', 'output_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens', 'startup', 'cache_rewrites', 'tool_results', 'role', 'resend', 'flagged', 'cause', 'largest', 'total', 'inventories', 'inventory']);
 const READERS: Reader[] = [claude, codex, antigravity];
 const NAMES = new Intl.ListFormat('en-GB', { type: 'disjunction' }).format(READERS.map((reader) => HOSTS[reader.agent].name));
 const AGENTS: string[] = READERS.map((reader) => reader.agent);
@@ -60,10 +61,10 @@ async function scan(args: string[], scores: boolean, context: boolean) {
   for (const reader of READERS) if (scanned.wanted(reader.agent) || values.temp !== undefined) await reader.read(scanned);
 
   // A session's repository: its line in sessions.jsonl, else the one of its last working folder that is still a git work tree.
-  const recorded = await sessionRepos();
+  const recorded = await recordedSessions();
   const repoOfFolder = new Map<string, string | null | undefined>();
   const repoOf = (session: string) => {
-    if (recorded.has(session)) return recorded.get(session)!;
+    if (recorded.repos.has(session)) return recorded.repos.get(session)!;
     for (const cwd of (cwds.get(session) ?? []).toReversed()) {
       if (!repoOfFolder.has(cwd)) repoOfFolder.set(cwd, usageRepo(cwd));
       const repo = repoOfFolder.get(cwd);
@@ -107,6 +108,7 @@ async function scan(args: string[], scores: boolean, context: boolean) {
     const repo = repoOf(session);
     return kept(project, repo) ? { project: shown(project), repo: repo === null ? null : shown(repo) } : null;
   }, (t) => ((t.role === 'session' || t.role === 'worker') && below(cwds.get(t.session)?.[0]) ? 'reviewer' : t.role), (session) => waits.get(session) ?? []);
+  const counted = new Set([...usageRows, ...tokenRows].map((row) => row.session));
   const report = {
     schema_version: SCHEMA_VERSION,
     since: values.since === 'all' ? null : new Date(from).toISOString(),
@@ -117,21 +119,25 @@ async function scan(args: string[], scores: boolean, context: boolean) {
     usage: usageRows,
     calls: callRows,
     tokens: tokenRows,
+    inventories: [...recorded.inventories].filter(([session]) => counted.has(session)).map(([session, inventory]) => ({ session, inventory })),
     ...contextRows,
   };
   check(report);
   console.log(values.json ? JSON.stringify(report, null, 2) : markdown(report));
 }
 
-// The repository of each session the SessionStart hook recorded in sessions.jsonl of the state folder; the last line of a session wins,
-// and a line whose session or repository is no name is skipped.
-async function sessionRepos() {
+// The repository and the inventory hash of each session the SessionStart hook recorded in sessions.jsonl of the state folder; the last
+// line of a session wins, and a value that is no name or hash is skipped.
+async function recordedSessions() {
   const repos = new Map<string, string>();
+  const inventories = new Map<string, string>();
   for await (const text of lines(join(stateFolder(), 'sessions.jsonl'))) {
-    const line = parsed(text) as { session?: unknown; repo?: unknown } | undefined;
-    if (typeof line?.session === 'string' && NAME.test(line.session) && typeof line.repo === 'string' && USAGE_REPO.test(line.repo)) repos.set(line.session, line.repo.toLowerCase());
+    const line = parsed(text) as { session?: unknown; repo?: unknown; inventory?: unknown } | undefined;
+    if (typeof line?.session !== 'string' || !NAME.test(line.session)) continue;
+    if (typeof line.inventory === 'string' && HASH.test(line.inventory)) inventories.set(line.session, line.inventory);
+    if (typeof line.repo === 'string' && USAGE_REPO.test(line.repo)) repos.set(line.session, line.repo.toLowerCase());
   }
-  return repos;
+  return { repos, inventories };
 }
 
 // The privacy contract in code: a key outside the allowlist stops the output.

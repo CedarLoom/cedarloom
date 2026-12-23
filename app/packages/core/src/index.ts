@@ -12,6 +12,7 @@ export {
   removeCandidate,
   reorderCandidates,
   roleAllowedInProject,
+  takesEffort,
 } from './agents.ts';
 export {
   choiceOf,
@@ -45,6 +46,7 @@ export {
   type EntryState,
   entryState,
   itemEntry,
+  markArgument,
   mishapEntry,
   proposalEntry,
 } from './attention-entries.ts';
@@ -127,6 +129,7 @@ export {
   BenchSuiteName,
   BenchSuites,
 } from './bench.ts';
+export { AnonymousReport } from './anonymous-report.ts';
 export {
   CliFix,
   CommandOutput,
@@ -143,7 +146,6 @@ export {
   CheckState,
   AttentionMark,
   AttentionMarks,
-  EntryId,
   MarkAction,
   ISSUE_REF_IN_TEXT,
   IssueRef,
@@ -276,3 +278,12 @@ export {
   FlowValidateResult,
   MAX_FLOW_BYTES,
 } from './flows.ts';
+export {
+  countsOf,
+  type Filter as TaskFilter,
+  FILTER_NAMES as TASK_FILTERS,
+  pickedBy,
+  type Picks,
+  rounds as roundsOf,
+  statusOf,
+} from '@cedarloom/shared/task-filters';

@@ -10,7 +10,8 @@ const HASH = /form: '[0-9a-f]{64}'/;
 // Each way validators.mts can be unfit: its text made from the checked one, null for no file, and what the failure names.
 const UNFIT: Record<string, [(text: string) => string | null, RegExp]> = {
   missing: [() => null, /validators\.mts/],
-  truncated: [(text) => text.slice(0, text.length / 2), /SyntaxError|Unexpected|Invalid/],
+  // Cut inside the list of checks: a cut between two statements leaves a file that parses.
+  truncated: [(text) => text.slice(0, text.indexOf('check: ', text.indexOf('export const validators'))), /SyntaxError|Unexpected|Invalid/],
   empty: [() => 'export const validators = {};\n', /validators\.mts has no current check of/],
   outdated: [(text) => text.replaceAll(new RegExp(HASH, 'g'), `form: '${'0'.repeat(64)}'`), /validators\.mts has no current check of/],
 };

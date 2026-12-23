@@ -1,6 +1,6 @@
 # 0010: Flow as code, a fixed spine with hook points
 
-The fixed spine and the rejection of named flows are superseded by [0013](0013-flow-templates-and-run-journal.md): flow templates, with today's spine as `builtin/build`. The rest of this record holds.
+The fixed spine and the rejection of named flows are superseded by [0013](0013-flow-templates-and-run-journal.md): flow templates, with today's spine as `builtin/implement-review`. The rest of this record holds.
 
 ## Context
 

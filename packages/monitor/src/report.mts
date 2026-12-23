@@ -9,9 +9,11 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { hosted, runner } from '@cedarloom/providers/registry';
 import { hookSettings, resolveConfig, USAGE_REPO } from '@cedarloom/config/config';
+import { skillScript } from '@cedarloom/shared/skills';
 import { stateFolder } from '@cedarloom/shared/state';
 import { holds, readLog } from '@cedarloom/shared/log';
-import { fold, hoursToMerge, medians, read, rounds, score, shares, tokensKnown, total, type Shares } from '@cedarloom/watcher/tasks';
+import { rounds } from '@cedarloom/shared/task-filters';
+import { fold, hoursToMerge, medians, read, score, shares, tokensKnown, total, type Shares } from '@cedarloom/watcher/tasks';
 import { endedInQueue, type Tokens } from '@cedarloom/shared/task-record';
 import { writeFileAtomic } from '@cedarloom/shared/atomic-write';
 
@@ -166,7 +168,10 @@ function report(args: string[]) {
     mkdirSync(dir, { recursive: true, mode: 0o700 });
     writeFileAtomic(readyFile, JSON.stringify(Object.fromEntries(known)));
   }
-  const mishaps = json('mishap.mts', ['list', '--json']) as { causes: { places: { repo: string | null }[] }[] };
+  // The mishap log is the skills package's: without its script the report holds an empty log, and a warning says why.
+  const noLog = skillScript('kaizen', 'mishap.mts') === null;
+  if (noLog) console.error('report: no mishap.mts of the kaizen skill: install the cedarloom-skills plugin to include the mishap log');
+  const mishaps = (noLog ? { schema_version: 1, causes: [] } : json('../../shared/src/skill-run.mts', ['kaizen', 'mishap.mts', 'list', '--json'])) as { causes: { places: { repo: string | null }[] }[] };
   if (values['hash-projects']) for (const place of mishaps.causes.flatMap((c) => c.places)) place.repo &&= hashed(place.repo);
   // --agent keeps the tasks with their most tokens on that agent.
   const data = JSON.stringify({ scan, mishaps, tasks: values.agent === undefined ? rows : rows.filter((r) => r.agent === values.agent), held: held(join(dir, 'watcher'), scan.since) });

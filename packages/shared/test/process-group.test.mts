@@ -3,17 +3,17 @@ import { spawn } from 'node:child_process';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 import { groupStates, othersInGroup, signalGroup, stopGroup } from '../src/process-group.mts';
 import { killGroup } from './leftovers.mts';
 
 // Linux reads /proc, not ps.
 test('process group: a group whose processes are exiting or zombies counts as gone, one with a sleeping process does not', { skip: process.platform === 'linux' }, (t) => {
   const bin = mkdtempSync(join(tmpdir(), 'process-group-'));
-  const path = process.env.PATH;
-  t.after(() => { process.env.PATH = path; });
-  process.env.PATH = bin;
-  const shows = (...states) => {
+  const path = process.env['PATH'];
+  t.after(() => { process.env['PATH'] = path; });
+  process.env['PATH'] = bin;
+  const shows = (...states: string[]) => {
     writeFileSync(join(bin, 'ps'), `#!/bin/sh\nprintf '%s\\n' ${states.map((state, i) => `'${900001 + i} 900000 ${state}'`).join(' ')}\n`, { mode: 0o755 });
     return othersInGroup(900000);
   };
@@ -21,17 +21,17 @@ test('process group: a group whose processes are exiting or zombies counts as go
   assert.equal(shows('?Es', 'Ss'), true);
 });
 
-const started = (t) => {
+const started = (t: TestContext) => {
   const { pid } = spawn('sleep', ['60'], { detached: true, stdio: 'ignore' });
   t.after(() => killGroup(pid));
-  return pid;
+  return pid!;
 };
 
 test('process group: a process that missed the first SIGSTOP gets another one', (t) => {
   const pid = started(t);
   let missed = false;
   // The first read wakes the process again, as one the first signal missed.
-  const read = (group) => {
+  const read = (group: number) => {
     if (missed) return groupStates(group);
     missed = true;
     signalGroup(group, 'SIGCONT');

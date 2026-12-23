@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { running as workerRuns, startTime } from '@cedarloom/shared/lock';
 import { signalGroup } from '@cedarloom/shared/process-group';
-import { AGENTS, type Agent } from '@cedarloom/hosts/registry';
+import { AGENTS, type Agent, HOSTS } from '@cedarloom/hosts/registry';
 import { budget } from '@cedarloom/providers/registry';
 import { burn, parseUsageSamples } from '@cedarloom/config/account-usage';
 import { sameRepo } from '@cedarloom/shared/repository';
@@ -19,11 +19,10 @@ import { diffReviewers, ofSplit, userSuite, withModel, type Suite } from './benc
 import { CHILD_ARGS, judges as judgesOf } from './judges.mts';
 import { fileRunPlan } from './schedules.mts';
 import { ANALYZE_AT, ANALYZE_REPO, analyzeBrief, analyzeDue, analyzes, draftBody, skipped, toFile, type Cause } from './analyze.mts';
-import { mishapFolder } from '@cedarloom/config/mishap-folder';
 import { PAUSED } from './merge/comments.mts';
 import type { Check } from '@cedarloom/shared/health-check';
 import { healthIssues } from './health-issues.mts';
-import { type Candidate, cloneOf, type Config, DIR, exec, isPaused, type Job, HEALTH, KAIZEN, labelsOf, LEFTOVER, LEFTOVER_LOG, LEFTOVER_SUITE, live, loader, log, type Memory, message, MISHAP, note, noteHeld, ownerStep, ownRepository, type Poll, readJson, repositoryOf, type Role, SCHEDULES, trackerOf, watched, writeJson } from './common.mts';
+import { type Candidate, cloneOf, type Config, DIR, exec, isPaused, type Job, HEALTH, KAIZEN, labelsOf, LEFTOVER, LEFTOVER_LOG, LEFTOVER_SUITE, live, loader, log, type Memory, message, note, noteHeld, ownerStep, ownRepository, type Poll, readJson, repositoryOf, type Role, SCHEDULES, trackerOf, watched, writeJson } from './common.mts';
 import { admitted, MIN_ROOM, queue, scopeHeld, startWorker } from './starts.mts';
 import { listRuns } from '@cedarloom/flow/journal';
 import { isFlowRun } from './runs/facts.mts';
@@ -40,7 +39,7 @@ function queueRun(poll: Poll, { repo, run, at, clone, base, cfg, by }: { repo: s
     if (poll.readyWaits.has(repo.toLowerCase())) return hold('held: a ready issue waits');
     const open = backgroundRun(repo, cfg, new Date(), listRuns({ only: isFlowRun }).runs);
     if (open) return hold(`held: ${open}`);
-    const room = admitted(poll, { build, claude: true });
+    const room = admitted(poll, { build, only: 'claude' });
     if (!room.fits) return hold(`held: ${room.line}`);
     if (room.room !== null && room.room <= MIN_ROOM) return hold(`held: the usage room of ${room.candidate?.agent} is not above ${MIN_ROOM}%`);
     const limit = scopeHeld(poll, repo, false);
@@ -85,8 +84,17 @@ export function pollAnalyze(repo: string, clone: () => string, base: string, cfg
 }
 // The open issues of repo, for skipped(): shortcut: the newest 1000.
 const openIssues = (repo: string) => trackerOf(repo).list(repo, { state: 'open', limit: 1000 });
-const mishapCauses = () => (JSON.parse(exec(process.execPath, [MISHAP, 'list', '--json'])) as { schema_version: number; causes: Cause[] });
-// The analysis's brief (analyzeBrief): mishap.mts list --json and the cause files in the mishap folder, without the causes skipped()
+// The list of the mishap log's one writer, the kaizen skill's script.
+const SKILL_RUN = fileURLToPath(new URL('../../shared/src/skill-run.mts', import.meta.url));
+const mishapList = (...args: string[]) => exec(process.execPath, [SKILL_RUN, 'kaizen', 'mishap.mts', 'list', ...args]);
+const mishapCauses = () => (JSON.parse(mishapList('--json')) as { schema_version: number; causes: Cause[] });
+// The mishap folder, by the first line of the plain list.
+function mishapFolder(): string {
+  const dir = /^folder: (.+)$/m.exec(mishapList())?.[1];
+  if (dir === undefined) throw new Error('the mishap list names no folder');
+  return dir;
+}
+// The analysis's brief (analyzeBrief): the mishap list --json and the cause files in the mishap folder, without the causes skipped()
 // skips by repo's open issues, and kaizen.mts of the last 7 days, without and with --rows; null when no cause is left.
 function analysisBrief(repo: string): string | null {
   const doc = mishapCauses();
@@ -152,7 +160,7 @@ export function filedPlan(repo: string, drafts: unknown[]): string {
   return [filed, ...out.skipped.map((i) => `${i.title} not filed: ${i.why}`), ...out.dropped.map((why) => `not filed: ${why}`)].join('; ');
 }
 // A leftover run as leftover.json records it: its kind, the suite and model of a bench run and its process (pid and start time, as
-// plain.mts reads them).
+// startTime of packages/shared/src/lock.mts reads them).
 type LeftoverRun = { kind: LeftoverKind; suite: string | null; model: string | null; pid: number; started: string };
 const MODELS = fileURLToPath(new URL('../../config/src/models.json', import.meta.url));
 const BENCH = fileURLToPath(new URL('../../bench/src/bench.mts', import.meta.url)), SCORE = fileURLToPath(new URL('../../monitor/src/score.mts', import.meta.url));
@@ -208,10 +216,10 @@ export function pollLeftover(poll: Poll, repos: [string, string | undefined][]) 
   // that cannot run (no file, an invalid one, no one watched repository, a paused one, no task of the dev split bench run runs) is
   // named and skipped: the other suites and the scoring batch still get their turn.
   const suites = new Map<string, { suite: Suite; clone: () => string; runs: Partial<Record<Agent, number>>; extra: Partial<Record<Agent, Agent[]>> }>();
-  // A suite's configurations on one agent, Claude's on a waiting model.
+  // A suite's configurations on one agent, on a waiting model where the agent's new models are benched.
   const onAgent = (suite: Suite, a: Agent): Suite => {
     const own = { ...suite, configurations: suite.configurations.filter((c) => c.agent === a) };
-    return a === 'claude' && state.pending[0] !== undefined && own.configurations.length ? withModel(own, state.pending[0]) : own;
+    return HOSTS[a].benchesNewModels && state.pending[0] !== undefined && own.configurations.length ? withModel(own, state.pending[0]) : own;
   };
   if (benchAuto) {
     for (const name of cfg.bench.suites) {
@@ -262,7 +270,7 @@ export function pollLeftover(poll: Poll, repos: [string, string | undefined][]) 
   const ran = next.kind === 'bench' ? suites.get(next.suite) : undefined;
   const judge = next.kind === 'judge' ? judges.find((j) => j.agent === next.agent) : undefined;
   const benched = next.kind === 'bench' && ran ? onAgent(ran.suite, next.agent) : undefined;
-  const role: Role = next.kind === 'bench' || !judge ? { build: { candidates: [{ agent: next.agent, model: benched?.configurations[0]?.model ?? '' }] }, ...(next.agent === 'claude' ? { claude: true } : {}), leftover: true } : { build: { candidates: [judge as Candidate] }, judge: true };
+  const role: Role = next.kind === 'bench' || !judge ? { build: { candidates: [{ agent: next.agent, model: benched?.configurations[0]?.model ?? '' }] }, ...(HOSTS[next.agent].benchesNewModels ? { only: next.agent } : {}), leftover: true } : { build: { candidates: [judge as Candidate] }, judge: true };
   const room = admitted(poll, role);
   if (!room.fits) return noteHeld(poll, at, `held: ${room.line}`);
   let args: string[], cwd: string;

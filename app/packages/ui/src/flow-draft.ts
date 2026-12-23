@@ -181,14 +181,33 @@ const renameTarget = (step: FlowStep, oldId: string, nextId: string): FlowStep =
 
 const REQUIRED_STEP_KEYS = new Set(['id', 'kind', 'writeAccess']);
 const KIND_FIELDS: Record<string, readonly string[]> = {
-  skill: ['role', 'modelRole', 'agent', 'model', 'effort', 'skill', 'text', 'transitions'],
-  instruction: ['role', 'modelRole', 'agent', 'model', 'effort', 'text', 'file', 'transitions'],
-  script: ['role', 'script', 'args', 'run', 'exits', 'transitions'],
+  skill: ['role', 'modelRole', 'agent', 'model', 'effort', 'skill', 'text', 'when', 'transitions'],
+  instruction: ['role', 'modelRole', 'agent', 'model', 'effort', 'text', 'file', 'when', 'transitions'],
+  script: ['role', 'script', 'args', 'run', 'exits', 'when', 'transitions'],
   gate: ['role', 'gateKind', 'transitions'],
   end: ['role', 'outcome'],
   parallel: ['role', 'branches', 'transitions'],
   fanOut: ['role', 'skill', 'text', 'targets', 'transitions'],
   merge: ['role', 'from', 'strategy', 'modelRole', 'agent', 'model', 'effort', 'skill', 'text', 'transitions'],
+};
+
+/** Whether a step of kind may name the labels its ticket needs to run it. */
+export const takesWhen = (kind: string): boolean => KIND_FIELDS[kind]?.includes('when') ?? false;
+
+export type WhenKey = 'has' | 'lacks';
+
+/** The labels the ticket must have or must lack for the step to run; none for a step that always runs. */
+export const whenLabels = (step: FlowStep, key: WhenKey): string[] => {
+  const when = step['when'];
+  const labels = isRecord(when) && isRecord(when['labels']) ? when['labels'][key] : undefined;
+  return Array.isArray(labels) ? labels.filter((label): label is string => typeof label === 'string') : [];
+};
+
+/** The patch that sets the labels under key; a step left without any label always runs. */
+export const whenPatch = (step: FlowStep, key: WhenKey, labels: readonly string[]): Record<string, unknown> => {
+  const next = { has: whenLabels(step, 'has'), lacks: whenLabels(step, 'lacks'), [key]: labels };
+  const named = Object.entries(next).filter(([, list]) => list.length > 0);
+  return { when: named.length > 0 ? { labels: Object.fromEntries(named) } : undefined };
 };
 
 export const MERGE_STRATEGIES = ['pick', 'combine'] as const;

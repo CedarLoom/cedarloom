@@ -52,9 +52,15 @@ const flowShown = (id: string, name: string, layer: 'builtin' | 'user') => ({
   resolvedInstructions: null,
   resolveError: null,
 });
-// The flows list's templates: Build and the user's Quick.
+// The flows list's templates: Implement with review and the user's Quick.
 const FLOW_TEMPLATES = [
-  { id: 'builtin/build', name: 'Build', layer: 'builtin', file: '/flows/Build.flow.json', planHash: HASH },
+  {
+    id: 'builtin/implement-review',
+    name: 'Implement with review',
+    layer: 'builtin',
+    file: '/flows/implement-review.flow.json',
+    planHash: HASH,
+  },
   { id: 'quick', name: 'Quick', layer: 'user', file: '/flows/Quick.flow.json', planHash: HASH },
 ];
 const flowAnswers: Answers = {
@@ -64,7 +70,10 @@ const flowAnswers: Answers = {
       templates: FLOW_TEMPLATES,
     },
   ],
-  'GET /api/flows/show?id=builtin/build': () => [200, flowShown('builtin/build', 'Build', 'builtin')],
+  'GET /api/flows/show?id=builtin/implement-review': () => [
+    200,
+    flowShown('builtin/implement-review', 'Implement with review', 'builtin'),
+  ],
   'GET /api/flows/show?id=quick': () => [200, flowShown('quick', 'Quick', 'user')],
   'GET /api/flows/catalog': () => [200, { skills: [], scripts: [], modelRoles: [], instructions: [], variables: [] }],
   'GET /api/journal': () => [200, { runs: [], findings: [] }],
@@ -109,8 +118,8 @@ test('flows canvas: a built-in flow lists its steps top to bottom, groups its si
   page,
 }) => {
   await page.setViewportSize(FLOW_VIEWPORT);
-  await viewWith(page, flowAnswers, '/flows?id=builtin/build');
-  const canvas = page.getByRole('application', { name: 'Flow diagram for Build' });
+  await viewWith(page, flowAnswers, '/flows?id=builtin/implement-review');
+  const canvas = page.getByRole('application', { name: 'Flow diagram for Implement with review' });
   await expect(canvas.getByRole('group', { name: /^Step ready \(script\)/ })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await Promise.all(
@@ -145,7 +154,7 @@ test('flows canvas: the wheel scrolls the page, the outline follows it and jumps
 }) => {
   await page.setViewportSize({ width: 1280, height: 400 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await viewWith(page, flowAnswers, '/flows?id=builtin/build');
+  await viewWith(page, flowAnswers, '/flows?id=builtin/implement-review');
   const viewport = page.locator('.react-flow__viewport');
   const outline = page.getByRole('navigation', { name: 'Steps in order' });
   // The flow shrinks to the width of the page view.
@@ -231,7 +240,7 @@ test('flows canvas: at 1280px the templates sit in a row above the flow and the 
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
-  await viewWith(page, flowAnswers, '/flows?id=builtin/build');
+  await viewWith(page, flowAnswers, '/flows?id=builtin/implement-review');
   const canvas = page.locator('.flows-canvas');
   await expect(canvas).toBeVisible();
   // Beside the step panel and the sidebar the flow still has room for a column of steps.
@@ -250,7 +259,7 @@ test('flows panel: a built-in shows the selected step to read, and Duplicate to 
   page,
 }) => {
   await page.setViewportSize(FLOW_VIEWPORT);
-  await viewWith(page, flowAnswers, '/flows?id=builtin/build&step=build');
+  await viewWith(page, flowAnswers, '/flows?id=builtin/implement-review&step=build');
   const panel = flowPanel(page);
   await expect(panel.locator('input, select, textarea')).toHaveCount(0);
   await panel.getByRole('button', { name: 'gate', exact: true }).click();
@@ -489,7 +498,7 @@ test('flow chain: the flows list shows Full with the flows it runs in order, eac
             name: 'Full',
             layer: 'builtin',
             file: '/flows/full.chain.json',
-            chain: ['quick', 'builtin/build'],
+            chain: ['quick', 'builtin/implement-review'],
           },
         ],
       },
@@ -500,10 +509,10 @@ test('flow chain: the flows list shows Full with the flows it runs in order, eac
   const links = page
     .getByRole('list', { name: 'Flow chains' })
     .getByRole('group', { name: 'Flows Full runs, in order' });
-  await expect(links.getByRole('button')).toHaveText(['Quick', 'Build']);
+  await expect(links.getByRole('button')).toHaveText(['Quick', 'Implement with review']);
   await accessible(page);
-  await links.getByRole('button', { name: 'Build' }).press('Enter');
-  await expect(page).toHaveURL(/id=builtin%2Fbuild|id=builtin\/build/);
+  await links.getByRole('button', { name: 'Implement with review' }).press('Enter');
+  await expect(page).toHaveURL(/id=builtin%2Fimplement-review|id=builtin\/implement-review/);
 });
 
 test('flows validate: a changed draft is checked after a pause, and the error marks the step it names', async ({

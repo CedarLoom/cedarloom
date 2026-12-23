@@ -846,12 +846,13 @@ test('cli: cedarloom-skills plugin update and doctor presence detection on Codex
   const copilot = join(home, 'copilot');
   const calls = join(home, 'calls');
 
-  // Install cedarloom on Codex + Copilot binary on PATH, with no skills bundle yet -> missing-bundle advice.
+  // Install cedarloom on Codex and Copilot CLI, with no skills bundle yet -> missing-bundle advice.
+  mkdirSync(join(copilot, 'installed-plugins', 'cedarloom', 'cedarloom'), { recursive: true });
   mkdirSync(join(codex, 'plugins', 'cache', 'cedarloom', 'cedarloom', VERSION), { recursive: true });
   writeFileSync(join(bin, 'agy'), `#!/bin/sh
 if [ "$2" = list ]; then echo "$FAKE_AGY_PLUGINS"; else echo "agy $*" >> '${calls}'; fi
 `, { mode: 0o755 });
-  writeFileSync(join(bin, 'copilot'), `#!/bin/sh\necho "copilot $*" >> '${calls}'\n`, { mode: 0o755 });
+  writeFileSync(join(bin, 'copilot'), `#!/bin/sh\n[ "$2" = list ] || echo "copilot $*" >> '${calls}'\n`, { mode: 0o755 });
   for (const agent of ['claude', 'codex']) writeFileSync(join(bin, agent), `#!/bin/sh\necho "${agent} $*" >> '${calls}'\n`, { mode: 0o755 });
   writeFileSync(join(bin, 'npm'), `#!/bin/sh\nif [ "$1" = view ]; then echo "${VERSION}"; fi\n`, { mode: 0o755 });
 
@@ -869,7 +870,7 @@ if [ "$2" = list ]; then echo "$FAKE_AGY_PLUGINS"; else echo "agy $*" >> '${call
     'skills:missing-bundle:copilot',
   ]);
 
-  // Installing cedarloom-skills clears missing-bundle advice across Codex, Antigravity and Copilot CLI, and update refreshes Copilot CLI too.
+  // Installing cedarloom-skills clears missing-bundle advice across Codex, Antigravity and Copilot CLI.
   mkdirSync(join(codex, 'plugins', 'cache', 'cedarloom-skills', 'cedarloom-skills', '0.5.0'), { recursive: true });
   mkdirSync(join(copilot, 'installed-plugins', 'cedarloom-skills', 'cedarloom-skills'), { recursive: true });
   const envClean = {
@@ -889,14 +890,17 @@ if [ "$2" = list ]; then echo "$FAKE_AGY_PLUGINS"; else echo "agy $*" >> '${call
   assert.ok(log.includes('agy plugin install https://github.com/CedarLoom/skills/tree/cedarloom-skills--v0.9.0'));
   // Copilot keys a marketplace by its name and refuses a second add, so the one at the old tag goes first.
   assert.deepEqual(log.filter((l) => l.startsWith('copilot ')), [
+    'copilot plugin marketplace remove cedarloom --force',
+    `copilot plugin marketplace add CedarLoom/cedarloom#plugin-v${VERSION}`,
+    'copilot plugin install cedarloom@cedarloom',
     'copilot plugin marketplace remove cedarloom-skills --force',
     'copilot plugin marketplace add CedarLoom/skills#cedarloom-skills--v0.9.0',
     'copilot plugin install cedarloom-skills@cedarloom-skills',
   ]);
 
-  // Without cedarloom-skills installed on Copilot CLI, update skips Copilot, and a marketplace pin bump on Claude Code resolves the new skills tag before updating cedarloom@cedarloom.
+  // Without the plugin in Copilot CLI, update leaves Copilot alone, its skills bundle too, and a marketplace pin bump on Claude Code resolves the new skills tag before updating cedarloom@cedarloom.
   rmSync(calls, { force: true });
-  rmSync(join(copilot, 'installed-plugins', 'cedarloom-skills', 'cedarloom-skills'), { recursive: true, force: true });
+  rmSync(join(copilot, 'installed-plugins', 'cedarloom'), { recursive: true });
   const marketDir = join(home, 'market-cedarloom');
   mkdirSync(join(marketDir, 'plugins', 'claude-code'), { recursive: true });
   writeFileSync(join(marketDir, 'plugins', 'claude-code', 'skills-version.json'), JSON.stringify({
@@ -917,4 +921,36 @@ if [ "$2" = list ]; then echo "$FAKE_AGY_PLUGINS"; else echo "agy $*" >> '${call
   assert.ok(bumpLog.indexOf('claude plugin marketplace add CedarLoom/skills#cedarloom-skills--v0.7.1') < bumpLog.indexOf('claude plugin update cedarloom@cedarloom --scope user'));
   assert.ok(bumpLog.includes('claude plugin update cedarloom-skills@cedarloom-skills --scope user'));
   assert.ok(!bumpLog.some((l) => l.startsWith('copilot ')));
+});
+
+test('cli: update goes on past a Copilot CLI that fails or is missing, and names it when it is left without the plugin', () => {
+  // The refused section is named at the update's end, so its line shows that the update got there.
+  const { home, cli } = setup(JSON.stringify({ repos: { 'o/r': { flow: { triggers: { ready: { enabled: false } } } } } }));
+  writeFileSync(join(home, 'claude', 'plugins', 'installed_plugins.json'), JSON.stringify({ version: 2, plugins: { 'cedarloom@cedarloom': [{ scope: 'user', installPath: join(PLUGINS, 'cedarloom'), version: VERSION }] } }));
+  const bin = join(home, 'bin');
+  mkdirSync(bin);
+  const plugin = join(home, 'copilot', 'installed-plugins', 'cedarloom', 'cedarloom');
+  mkdirSync(plugin, { recursive: true });
+  writeFileSync(join(bin, 'claude'), '#!/bin/sh\n', { mode: 0o755 });
+  writeFileSync(join(bin, 'npm'), `#!/bin/sh\nif [ "$1" = view ]; then echo '${VERSION}'; fi\n`, { mode: 0o755 });
+  const update = () => cli.env({ PATH: `${bin}:/usr/bin:/bin`, COPILOT_HOME: join(home, 'copilot') })('update');
+
+  const missing = update();
+  assert.equal(missing.status, 1);
+  assert.match(missing.stderr, /^warning: copilot not found on PATH/m);
+  assert.match(missing.stderr, /repos\["o\/r"\]\.flow\.triggers\.ready\./);
+
+  // Its CLI takes the old plugin out, then reads no marketplace.
+  writeFileSync(join(bin, 'copilot'), `#!/bin/sh\nif [ "$3" = remove ]; then rm -r '${plugin}'; else exit 1; fi\n`, { mode: 0o755 });
+  const failed = update();
+  assert.equal(failed.status, 1);
+  assert.match(failed.stderr, /^warning: .*Copilot CLI now has no cedarloom plugin, so its sessions run unguarded/m);
+  assert.match(failed.stderr, /repos\["o\/r"\]\.flow\.triggers\.ready\./);
+
+  // The next update installs it again, from a folder whose repository has no say in the marketplace.
+  const calls = join(home, 'calls');
+  writeFileSync(join(bin, 'copilot'), `#!/bin/sh\necho "$PWD $*" >> '${calls}'\n`, { mode: 0o755 });
+  assert.equal(update().status, 1);
+  const install = readFileSync(calls, 'utf8').split('\n').find((l) => l.endsWith(' plugin install cedarloom@cedarloom'));
+  assert.match(install ?? '', /\/watcher\/copilot-update-/);
 });

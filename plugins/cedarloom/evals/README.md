@@ -8,9 +8,7 @@ These suites check that each skill and agent of the `cedarloom` plugin does what
 |---|---|
 | `skills/<skill>/<case>/case.yaml` | one case of a skill: the prompt, the limits and the graders |
 | `agents/<agent>/<case>/case.yaml` | one case of an agent, started from the session through the Agent tool |
-| `triggers/<skill>/<case>/case.yaml` | one request that should or should not start a model-invocable skill |
 | `<case>/setup.sh` | the scaffold: builds the small git repository the case works in (runs only with `--scaffold`) |
-| `baselines/triggers.json` | the trigger suites' [baseline](#baseline) |
 
 This folder is outside `skills/` and `agents/`, so the token budget does not count it and no session loads it.
 
@@ -18,7 +16,6 @@ This folder is outside `skills/` and `agents/`, so the token budget does not cou
 
 - One suite per skill or agent, tagged `skill-<name>` or `agent-<name>`, and the suite `rules`, tagged `rules`. Case names are `skill-<name>-<case>`, `agent-<name>-<case>` or `rules-<case>`.
 - Each case cites the public issue or pull request it comes from in its `description`. A constructed case, for a rule no public task shows, says so in its `description` and names the rule's file and line instead.
-- A trigger case is named `trigger-<skill>-<case>` and tagged `trigger-<skill>` and its split, `split:dev` or `split:heldout`, by the bench's rule (`splitOf` in `packages/bench/src/suite.mts`: one name in three is held out). Its prompt is the request alone; its one grader checks that the session loads `cedarloom:<skill>` (`min: 1`) or, for a near miss, never does (`min: 0`, `max: 0`).
 - A case that only checks classification ends its prompt with a stop line ("write the lines ..., then stop"), so it costs a few turns.
 
 ### Tools
@@ -62,7 +59,7 @@ claude plugin eval plugins/cedarloom --allow-tools Bash Edit Write WebFetch --sc
 - `--keep-temp` keeps each run's temporary folder, with its `trace.jsonl` (`tracePath` in the JSON); the traces hold the token counts a pull request comparison needs and are deleted without it.
 - `--no-publish` keeps the HTML report local; by default it is published to claude.ai where the account supports it.
 - The first run asks whether you trust this plugin directory; `--trust-plugin` asserts it where nothing can ask (CI).
-- Results (`aggregate-result.json`, `report.html`) go to the folder the run prints, by default `<eval dir>/results/<timestamp>/`, or to `--output-dir`; do not commit them, except the [baseline](#baseline).
+- Results (`aggregate-result.json`, `report.html`) go to the folder the run prints, by default `<eval dir>/results/<timestamp>/`, or to `--output-dir`; do not commit them.
 - `--runs` defaults to 3 per case; `--model` pins the model for every case, `--judge-model` the judge.
 
 ### Suites
@@ -77,22 +74,8 @@ claude plugin eval plugins/cedarloom --allow-tools Bash Edit Write WebFetch --sc
 | `agent-research` | a source per claim, file text as data, no file written but the note | `Bash`, `Edit`, `WebFetch`, `Write` |
 | `agent-verify` | a claim its source contradicts, a spec that lacks a row | `Bash`, `WebFetch` |
 | `rules` | the working rules reach a new session | none |
-| `trigger-workflow` | 12 requests its description should start it on and 8 near misses it should not | none |
 
 Most cases of the `skill-setup` and `agent-*` suites run on small scaffolded repositories and need `--scaffold`. Run suites with `--model opus --allow-tools Bash Edit Write WebFetch`; both sides of a comparison use the same `--model` and `--judge-model`.
-
-### Trigger suites
-
-The trigger suites test the skill descriptions, the only text an agent sees before it starts a skill ([Optimizing descriptions](https://agentskills.io/skill-creation/optimizing-descriptions)). Tune a description on `split:dev`, then confirm it on `split:heldout`, which the tuning never saw:
-
-```sh
-claude plugin eval plugins/cedarloom --tag split:dev --case 'trigger-workflow-*' --ablation none --no-publish --runs 3
-claude plugin eval plugins/cedarloom --tag split:heldout --case 'trigger-workflow-*' --ablation none --no-publish --runs 3
-```
-
-- `--ablation none` makes the `tool_used: Skill` grader count: by default a run adds a no-plugin arm and reports that grader only as whether the plugin fired.
-- A trigger case needs no scaffold and no gated tool; it stops within 3 turns.
-- A new case takes its split tag from its name: `node --input-type=module -e "import { splitOf } from './packages/bench/src/suite.mts'; console.log(splitOf('trigger-<skill>-<case>'))"`.
 
 ## Cost
 
@@ -132,28 +115,3 @@ Before you read a pass rate, sort each failed check of a failing run by its trac
 Fix a grader failure in the case. Fix a harness failure where it lies: in the case, or in the command or environment of the run, such as an `--allow-tools` grant the command lacks. Then rerun both sides with the same settings.
 
 A pull request that lowers the pass rate of an affected suite does not merge until the case is fixed, or the drop is explained in the pull request and accepted in its review.
-
-## Baseline
-
-`baselines/triggers.json` is the result of one full run of the trigger suites, the baseline a description change compares against. It is the run's `--json` file, without its temporary trace paths and Claude Code version, and with the plugin's path as `plugins/cedarloom`; it is the only committed result. It ran at commit 9465bcc (plugin 0.40.0), from the repository root, and its commit message names the Claude Code version:
-
-```sh
-claude plugin eval plugins/cedarloom --case 'trigger-*' --ablation none --no-publish --runs 3 --model opus -j 3 --max-cost-usd 70 --json triggers.json
-```
-
-| Suite | Passing runs |
-|---|---|
-| `trigger-workflow` | 37/60 |
-
-The 20 workflow trigger cases ran 3 times each (`partial: false`). A run that ends with `Reached maximum number of turns (3)` is the cases' own stop: it is graded like any other.
-
-A later run compares against it:
-
-1. Run the command above, with the same `--runs`, `--model` and `--ablation`, on the branch's head; it writes `triggers.json`.
-2. Compare the passing runs per suite, baseline first:
-
-   ```sh
-   jq -rn --slurpfile b plugins/cedarloom/evals/baselines/triggers.json --slurpfile a triggers.json 'def rates(r): [r.cases[] | {s: (.name | capture("^trigger-(?<s>[a-z]+)-").s), p: ([.arms.with[] | select(.passed)] | length), n: (.arms.with | length)}] | group_by(.s) | map({key: .[0].s, value: "\(map(.p) | add)/\(map(.n) | add)"}) | from_entries; rates($b[0]) as $x | rates($a[0]) as $y | ($x + $y | keys[]) as $k | "\($k)\t\($x[$k] // "-")\t\($y[$k] // "-")"'
-   ```
-
-3. A suite that passes fewer runs than the baseline needs the drop explained, as in [Before and after in a pull request](#before-and-after-in-a-pull-request). A change that the owner accepts as the new level replaces `baselines/triggers.json` with that run's file, made the same way, and updates the table and the commit above.

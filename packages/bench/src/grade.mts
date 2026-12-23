@@ -6,7 +6,7 @@ import { closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, mkdt
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { runGroupLine } from '@cedarloom/shared/process-group';
-import { type Judge, runChild } from '@cedarloom/monitor/score';
+import { type Judge, runChild } from '@cedarloom/watcher/judges';
 import type { Candidate } from '@cedarloom/watcher/judges';
 import { agent } from '@cedarloom/hosts/agent/contract';
 import { git, workerEnv } from '@cedarloom/providers/session/worker';

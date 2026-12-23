@@ -11,9 +11,9 @@ import { hosted, runner } from '@cedarloom/providers/registry';
 import type { SolvedIssue } from '@cedarloom/contracts/tracker';
 import { escaped } from '@cedarloom/shared/child';
 import { ENTRY } from '@cedarloom/watcher/queue';
-import { riskClass } from '@cedarloom/watcher/watch';
 import { firstTry, fold, medians, read, score, tasksFile } from '@cedarloom/watcher/tasks';
 import { type Grade, GRADES, type Grades, hookSettings, originRepo, plainFile, projectFolder, resolveConfig, type Routes, rowsOn } from '@cedarloom/config/config';
+import { labelRisk } from '@cedarloom/config/flow';
 import { openRoutes } from '@cedarloom/config/provider-reads';
 import { type Risk, RISKS } from '@cedarloom/shared/ranks';
 import { type Configuration, flowRefusal, isObject, labelOf, VERSION } from '@cedarloom/watcher/bench-lines';
@@ -37,7 +37,7 @@ export function compared(suite: Suite, version: string): Suite {
 // What bench run picks over its suite: tasks by their title (an owner/repo#n one ignoring case), configurations as
 // agent:model[:effort] in place of the suite's, a grade whose model and effort each agent of the suite's configurations takes, and
 // efforts, each configuration in each one its agent takes.
-// mode: replay runs each configuration as one worker session, flow as a flow run of flow (default builtin/build) or its own; none keeps
+// mode: replay runs each configuration as one worker session, flow as a flow run of flow (default builtin/implement-review) or its own; none keeps
 // the suite's.
 type Picks = { tasks?: string[] | undefined; configs?: string[] | undefined; grade?: string | undefined; efforts?: string[] | undefined; mode?: string | undefined; flow?: string | undefined };
 // The suite of a bench run with picks applied, each configuration checked as a suite file's is; throws naming what it refuses.
@@ -84,7 +84,7 @@ export function withPicks(suite: Suite, { tasks, configs, grade, efforts, mode, 
   if (flow !== undefined && mode !== 'flow') throw new Error('--flow names the template of --mode flow');
   if (mode === 'replay') configurations = configurations.map((c) => { const replay = { ...c }; delete replay.flow; return replay; });
   if (mode === 'flow') {
-    configurations = configurations.map((c) => ({ ...c, flow: flow ?? c.flow ?? 'builtin/build' }));
+    configurations = configurations.map((c) => ({ ...c, flow: flow ?? c.flow ?? 'builtin/implement-review' }));
     for (const c of configurations) {
       const why = flowRefusal(c.flow, c.variant, c.version);
       if (why) throw new Error(`--mode flow: ${labelOf(c)}: ${why}`);
@@ -167,14 +167,14 @@ function installs(checks: string[], commit: string): string[] {
 // The bench task of issue ref: its body the prompt, the Check: commands of its Done when items the success criteria, the base
 // commit of the newest merged pull request of its repository that closes it the start, its merge commit the merge, the test files it
 // added or changed the reference paths, and as tags its kind (the conventional type of its title, else of that pull request's), its
-// Size, its risk class (its Risk line, routine without) and its split. Throws each reason it cannot be one.
-function taskOf(ref: string, issue: SolvedIssue): Task {
+// Size, its risk class (its risk label's, under prefix) and its split. Throws each reason it cannot be one.
+function taskOf(ref: string, issue: SolvedIssue, prefix: string): Task {
   const body = issue.body.replace(/\r\n?/g, '\n').trim();
   const checks = doneItems(body).flatMap((item) => [...item.matchAll(new RegExp(CHECK.source, 'g'))].map((m) => m[1]!));
   const repo = ref.split('#')[0]!.toLowerCase();
   const pr = issue.closedBy.filter((p) => p.merged && p.mergeCommit !== null && p.baseRepository?.toLowerCase() === repo).toSorted((a, b) => (a.mergedAt ?? '').localeCompare(b.mergedAt ?? '')).at(-1);
-  const risk = riskClass(body)?.toLowerCase();
-  const reasons = [...(checks.length ? [] : ['its Done when items hold no Check: command']), ...(risk === undefined ? ['its body has no Risk section naming a class'] : []), ...(pr ? [] : ['no merged pull request closes it']), ...(pr && pr.changedFiles > FILES ? [`its pull request changes ${pr.changedFiles} files, more than the ${FILES} bench add reads`] : [])];
+  const risk = labelRisk(issue.labels, [prefix]);
+  const reasons = [...(checks.length ? [] : ['its Done when items hold no Check: command']), ...(risk === null ? [`it has no ${prefix}:<class> label`] : []), ...(pr ? [] : ['no merged pull request closes it']), ...(pr && pr.changedFiles > FILES ? [`its pull request changes ${pr.changedFiles} files, more than the ${FILES} bench add reads`] : [])];
   if (!pr || reasons.length) throw new Error(`${ref} is no bench task: ${reasons.join(', and ')}`);
   const kind = KIND.exec(issue.title)?.[1] ?? KIND.exec(pr.title)?.[1];
   const sized = size(body);
@@ -183,10 +183,10 @@ function taskOf(ref: string, issue: SolvedIssue): Task {
 }
 
 // The issues of repo by number that the issue provider returns (not deleted, transferred or a pull request), and repo's canonical name.
-function issuesOf(repo: string, numbers: number[]): { name: string; found: Map<number, SolvedIssue> } {
-  const providers = resolveConfig({ project: null, repo, skipProject: true }).providers;
+function issuesOf(repo: string, numbers: number[]): { name: string; found: Map<number, SolvedIssue>; prefix: string } {
+  const { providers, labels } = resolveConfig({ project: null, repo, skipProject: true });
   const { repo: name, issues: found } = hosted(providers, runner({ maxBuffer: 2 ** 30 })).issues.solved(repo, numbers);
-  return { name, found };
+  return { name, found, prefix: labels.risk };
 }
 
 // The configurations of a new suite, in the full harness: on each agent that runs a worker in workerPermissionMode, the build role's
@@ -205,10 +205,10 @@ const sameTitle = (t: unknown, ref: string) => isObject(t) && String(t['title'])
 // task and the reason bench suggest gives it (null for a task the watcher's task log holds no merge of).
 export function addTask(ref: string, suite: string, scope: Scope, { dryRun, json }: { dryRun: boolean; json: boolean }, env: Env = process.env): string {
   const [repo = '', n = ''] = ref.split('#');
-  const { name, found } = issuesOf(repo, [Number(n)]);
+  const { name, found, prefix } = issuesOf(repo, [Number(n)]);
   const issue = found.get(Number(n));
   if (!issue) throw new Error(`${ref}: GitHub returns no such issue`);
-  const task = taskOf(`${name}#${n}`, issue);
+  const task = taskOf(`${name}#${n}`, issue, prefix);
   const gaps = gapsOf(task, env);
   if (gaps.length) throw new Error(`${task.title} is no bench task: its prompt does not state what its reference tests check: ${gaps.map((g) => escaped(g)).join('; ')}; state each in the issue, then add it again`);
   const file = join(suiteFolder(scope, env), `${suite}.json`);
@@ -332,10 +332,10 @@ export function suggest(repo: string, pick?: number, env: Env = process.env): Su
   const held = new Set(suites(env).flatMap((l) => ('suite' in l ? l.suite.tasks.map((t) => t.title.toLowerCase()) : [])));
   const log = [...mergedTasks().values()].filter((m) => sameRepo(m.repo, repo) && !held.has(`${repo.toLowerCase()}#${m.issue}`));
   if (!log.length) return [];
-  const { name, found } = issuesOf(repo, log.map((m) => m.issue));
+  const { name, found, prefix } = issuesOf(repo, log.map((m) => m.issue));
   const ranked = log.flatMap((m) => {
     const issue = found.get(m.issue);
-    try { return issue ? [{ ...m, task: taskOf(`${name}#${m.issue}`, issue), title: issue.title }] : []; } catch { return []; }
+    try { return issue ? [{ ...m, task: taskOf(`${name}#${m.issue}`, issue, prefix), title: issue.title }] : []; } catch { return []; }
   }).toSorted((a, b) => Number(a.first) - Number(b.first) || a.score - b.score || b.end.localeCompare(a.end));
   const seen = new Set<string>();
   const distinct = ranked.filter((s) => !seen.has(reading(s.title)) && seen.add(reading(s.title)));

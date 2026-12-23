@@ -111,10 +111,10 @@ export const BenchRunPicks = z.strictObject({
   // Each configuration runs in each effort its agent takes (none: its own).
   efforts: z.array(Effort).max(5),
   k: z.int().min(1).max(99).nullable(),
-  // replay runs each configuration as one worker session, flow as a flow run of flow (builtin/build without one); null keeps the
+  // replay runs each configuration as one worker session, flow as a flow run of flow (builtin/implement-review without one); null keeps the
   // suite's. The flows are FLOWS of bench.mts, which the app does not import.
   mode: z.enum(['replay', 'flow']).nullable(),
-  flow: z.enum(['builtin/build']).nullable(),
+  flow: z.enum(['builtin/implement-review']).nullable(),
 });
 export type BenchRunPicks = z.infer<typeof BenchRunPicks>;
 

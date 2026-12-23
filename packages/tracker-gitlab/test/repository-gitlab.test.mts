@@ -463,3 +463,15 @@ test('gitlab required reviewers: the code owner groups of a branch that requires
   assert.deepEqual(provider(changes(false)).on.branchRules('o/r', 'main').requiredReviewers, []);
   assert.throws(() => provider({ [protectedBranch]: failed(500) }).on.branchRules('o/r', 'main').requiredReviewers, /glab failed/);
 });
+
+test('gitlab reviews: a change request is dated by its system note, not by when the reviewer was added', () => {
+  const note = (id: number, at: string, username: string) => ({ id: `d${id}`, notes: [{ id, type: null, body: 'requested changes', author: { id: 1, username }, created_at: at, system: true, resolvable: false }] });
+  const { on } = provider({
+    [`${MR}/approvals`]: { approved_by: [] },
+    [`${MR}/reviewers`]: [{ user: { id: 1, username: 'root' }, state: 'requested_changes', created_at: '2016-07-01T00:00:00Z' }],
+    [`${MR}/discussions`]: [note(1, '2016-07-02T00:00:00Z', 'root'), note(2, '2016-07-05T00:00:00Z', 'root'), note(3, '2016-07-06T00:00:00Z', 'other')],
+  });
+  // Added on 07-01, a push on 07-03, the change request after it.
+  const afterPush = on.reviews('o/r', 133, false).filter((r) => Date.parse(r.at) > Date.parse('2016-07-03T00:00:00Z'));
+  assert.deepEqual(afterPush.map((r) => [r.state, r.at]), [['CHANGES_REQUESTED', '2016-07-05T00:00:00Z']]);
+});

@@ -1,17 +1,76 @@
-// The judge of a run: the agents a child run uses, and the candidate of the judge role that grades a run.
-import { readFileSync } from 'node:fs';
+// Child runs, one model call without tools on an agent's CLI: the agents that make one, its answer, and the candidate of the judge role that grades a run.
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { resolveConfig } from '@cedarloom/config/config';
+import { agent } from '@cedarloom/hosts/agent/contract';
+import { type Agent } from '@cedarloom/hosts/registry';
 import { batchOf } from '@cedarloom/providers/batch/registry';
+import { program } from '@cedarloom/shared/git';
 
 type Env = Record<string, string | undefined>;
 export type Candidate = { agent: string; model: string; effort?: string };
+// The tokens of one child run: input without cache reads, output, and cache writes.
+export type Tokens = { input: number; output: number; cacheWrite: number };
+// A judge answers a prompt on a candidate with its text and its call's tokens, null where they were not read.
+export type Judge = (c: Candidate, prompt: string) => { text: string; tokens: Tokens | null };
 
-// The agents a child run uses (the rubric judge and kaizen's improve step), each with its JSON print mode's arguments after the
+// The agents a child run uses (the rubric judge, kaizen's improve step and a ticket's triage), each with its JSON print mode's arguments after the
 // program: no hook, MCP server, user config or kept session, and no tool on Claude Code; Codex keeps its shell in its read-only sandbox.
 // shortcut: Antigravity, OpenCode and Copilot CLI child runs are not run; add their print mode once one is the only other vendor a user enables.
 export const CHILD_ARGS: Record<string, (c: Candidate) => string[]> = {
   claude: (c) => ['-p', '--output-format', 'json', '--no-session-persistence', '--setting-sources', 'user', '--strict-mcp-config', '--settings', '{"disableAllHooks":true}', '--model', c.model, ...(c.effort ? ['--effort', c.effort] : []), '--tools', ''],
   codex: (c) => ['exec', '--json', '--sandbox', 'read-only', '--skip-git-repo-check', '--ephemeral', '--ignore-user-config', '-m', c.model, ...(c.effort ? ['-c', `model_reasoning_effort="${c.effort}"`] : []), '-'],
+};
+
+// Claude Code's -p --output-format json answer: its result text and the call's usage.
+function claudeAnswer(out: string): { text: string; tokens: Tokens | null } {
+  const answer = JSON.parse(out) as { result?: unknown; usage?: Record<string, unknown> };
+  if (typeof answer.result !== 'string') throw new Error('the child answered no result');
+  const u = answer.usage ?? {};
+  const n = (k: string) => (typeof u[k] === 'number' ? u[k] : null);
+  const [input, output, cacheWrite] = [n('input_tokens'), n('output_tokens'), n('cache_creation_input_tokens')];
+  return { text: answer.result, tokens: input === null || output === null || cacheWrite === null ? null : { input, output, cacheWrite } };
+}
+
+// Codex's exec --json JSONL answer: its last agent_message text and the summed usage of its turn.completed events
+// (input_tokens holds cached reads and writes, as in scan.mts).
+function codexAnswer(out: string): { text: string; tokens: Tokens | null } {
+  let text: string | undefined;
+  let input = 0, output = 0, cacheWrite = 0, readAny = false;
+  for (const line of out.split('\n')) {
+    if (!line.trim()) continue;
+    let event: { type?: unknown; item?: { type?: unknown; text?: unknown }; usage?: Record<string, unknown> } | null;
+    try { event = JSON.parse(line) as typeof event; } catch { continue; }
+    if (event?.type === 'item.completed' && event.item?.type === 'agent_message' && typeof event.item.text === 'string') {
+      text = event.item.text;
+    } else if (event?.type === 'turn.completed' && event.usage && typeof event.usage['input_tokens'] === 'number' && typeof event.usage['output_tokens'] === 'number') {
+      const read = typeof event.usage['cached_input_tokens'] === 'number' ? event.usage['cached_input_tokens'] : 0;
+      const write = typeof event.usage['cache_write_input_tokens'] === 'number' ? event.usage['cache_write_input_tokens'] : 0;
+      input += Math.max(0, event.usage['input_tokens'] - read - write);
+      output += event.usage['output_tokens'];
+      cacheWrite += write;
+      readAny = true;
+    }
+  }
+  if (text === undefined) throw new Error('the child answered no message');
+  return { text, tokens: readAny ? { input, output, cacheWrite } : null };
+}
+
+// One child run on its agent's CLI, in an empty folder so no project instructions load, with the prompt on stdin, for at most ms.
+export const runChild = (c: Candidate, text: string, ms = 600_000): ReturnType<Judge> => {
+  if (!Object.hasOwn(CHILD_ARGS, c.agent)) throw new Error(`${c.agent}: unsupported child agent; supported are ${Object.keys(CHILD_ARGS).join(', ')}`);
+  const { program: name } = agent(c.agent as Agent);
+  const file = program(name);
+  if (!file) throw new Error(`${c.agent}: its program ${name} is not on PATH`);
+  const dir = mkdtempSync(join(tmpdir(), 'cedarloom-child-'));
+  try {
+    const out = execFileSync(file, CHILD_ARGS[c.agent]!(c), { cwd: dir, input: text, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'], maxBuffer: 1 << 24, timeout: ms, killSignal: 'SIGKILL', windowsHide: true });
+    return c.agent === 'claude' ? claudeAnswer(out) : codexAnswer(out);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 };
 
 // The judge of a run whose builder ran on builder: the judge role's first candidate on a judge agent (or a batch provider's model) of

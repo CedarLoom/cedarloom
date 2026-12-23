@@ -853,6 +853,7 @@
           "average": ["Average run time"],
           "latest_merged": ["Latest merged pull request"],
           "clone": ["Clone"],
+          "created_by": ["Created by"],
           "other": [["column"]]
         }
       ]
@@ -1094,6 +1095,12 @@
       ]
     ],
     "ui.empty": ["None."],
+    "ui.export.intro": [
+      "This is the whole file. No name, path or text of yours is in it. CedarLoom sends it nowhere: save it, then send it yourself if you want to."
+    ],
+    "ui.export.open": ["Export anonymous report"],
+    "ui.export.save": ["Save this file"],
+    "ui.export.title": ["Anonymous report of the last 30 days"],
     "ui.extension.actions": ["Actions"],
     "ui.extension.actions-of": [["id"], " actions"],
     "ui.extension.ask": [
@@ -1533,6 +1540,11 @@
     "ui.flows.edit.template-id": ["Template ID"],
     "ui.flows.edit.text": ["Text"],
     "ui.flows.edit.unchanged": ["No changes from the saved template."],
+    "ui.flows.edit.when-has": ["Runs only with all of these labels"],
+    "ui.flows.edit.when-hint": [
+      "The ticket's labels, one per line; @risk stands for a risk label of any class, @refine for the refine label. A step left out goes on by its ok transition."
+    ],
+    "ui.flows.edit.when-lacks": ["Runs only without any of these labels"],
     "ui.flows.edit.write-access": ["Write access"],
     "ui.flows.empty": ["No flow templates found."],
     "ui.flows.invalid": ["Invalid"],
@@ -2948,7 +2960,9 @@
       ]
     ],
     "ui.tasks.all": [["filter", "select", { "model": ["All models"], "status": ["All statuses"], "other": ["All"] }]],
+    "ui.tasks.authors": [["kind", "select", { "groups": ["Groups"], "other": ["People"] }]],
     "ui.tasks.back": ["All tasks"],
+    "ui.tasks.clear": ["Clear filters"],
     "ui.tasks.costs": [
       "Time in ",
       ["phases"],
@@ -2966,6 +2980,15 @@
           "period": ["Period"],
           "sort": ["Sort"],
           "window": ["Window"],
+          "search": ["Search"],
+          "created_by": ["Created by"],
+          "built_by": ["Built by"],
+          "work_done": ["Work done"],
+          "problem": ["Problem"],
+          "agent": ["Agent"],
+          "risk": ["Risk"],
+          "priority": ["Priority"],
+          "flow": ["Flow"],
           "other": [["filter"]]
         }
       ]
@@ -2973,9 +2996,13 @@
     "ui.tasks.gone": [
       "This task is not among the tasks shown: cedarloom no longer lists it, or the filter leaves it out."
     ],
+    "ui.tasks.group": [["group", "select", { "team": ["Team"], "outside": ["Outside"], "other": ["Bot"] }]],
     "ui.tasks.idle": ["Idle for ", ["time"]],
     "ui.tasks.link": [["kind", "select", { "issue": ["Issue ", ["item"]], "other": ["Pull request ", ["item"]] }]],
+    "ui.tasks.more": [["count", "plural", { "0": ["More filters"], "other": ["More filters (", "#", ")"] }]],
+    "ui.tasks.no-author": ["No account named"],
     "ui.tasks.none": ["none"],
+    "ui.tasks.option": [["value"], " (", ["count"], ")"],
     "ui.tasks.outcome": [
       [
         "key",
@@ -2989,6 +3016,12 @@
           "failed": ["Failed"],
           "stopped": ["Stopped"],
           "timed_out": ["Timed out"],
+          "question": ["Asked a question"],
+          "refused": ["Refused"],
+          "stalled": ["Stalled"],
+          "capped": ["Stopped at its cap"],
+          "limit": ["At the usage limit"],
+          "taken": ["Taken over"],
           "other": [["outcome"]]
         }
       ]
@@ -3019,6 +3052,7 @@
         }
       ]
     ],
+    "ui.tasks.search": ["Title or number"],
     "ui.tasks.section": [
       [
         "section",
@@ -3035,6 +3069,9 @@
           "other": [["section"]]
         }
       ]
+    ],
+    "ui.tasks.shown": [
+      ["all", "plural", { "one": [["shown"], " of ", "#", " task"], "other": [["shown"], " of ", "#", " tasks"] }]
     ],
     "ui.tasks.slow": ["Over twice its typical time"],
     "ui.tasks.sort": [
@@ -3098,6 +3135,34 @@
           "green": ["First-time green rate"],
           "tokens": ["Tokens per merged change"],
           "other": [["trend"]]
+        }
+      ]
+    ],
+    "ui.tasks.value": [
+      [
+        "key",
+        "select",
+        {
+          "team": ["Team"],
+          "outside": ["Outside"],
+          "bots": ["Bots"],
+          "unknown": ["Unknown"],
+          "none": ["None"],
+          "cedarloom": ["CedarLoom"],
+          "others": ["Others"],
+          "build": ["Build"],
+          "fix": ["Fix"],
+          "follow_up": ["Follow-up"],
+          "review": ["Review"],
+          "conflict": ["Conflict"],
+          "first_checks_red": ["First checks red"],
+          "many_fix_rounds": ["3 or more fix rounds"],
+          "waited_for_you": ["Waited for you"],
+          "reverted": ["Reverted later"],
+          "routine": ["Routine"],
+          "elevated": ["Elevated"],
+          "critical": ["Critical"],
+          "other": [["value"]]
         }
       ]
     ],

@@ -1,5 +1,5 @@
 // The hosts by the name of their agent, and the worker a host's rules take.
-import { type Agent, AGENTS } from './agents.mts';
+import { type Agent, AGENTS, type TAKES_EFFORT } from './agents.mts';
 import { antigravity } from './antigravity.mts';
 import { claude } from './claude.mts';
 import { codex } from './codex.mts';
@@ -8,8 +8,11 @@ import type { Host } from './host.mts';
 import { opencode } from './opencode.mts';
 
 export { type Agent, AGENTS, DEFAULT_AGENT } from './agents.mts';
-export const HOSTS: Record<Agent, Host> = { claude, codex, antigravity, opencode, copilot };
-const isAgent = (name: string | undefined): name is Agent => (AGENTS as readonly (string | undefined)[]).includes(name);
+export const HOSTS: Record<Agent, Host> = { claude, codex, antigravity, opencode, copilot } satisfies { [A in Agent]: { candidate: { effort: (typeof TAKES_EFFORT)[A] extends true ? object : null } } };
+export const isAgent = (name: unknown): name is Agent => (AGENTS as readonly unknown[]).includes(name);
+
+// Whether a candidate of the agent name runs an open model, named provider/model.
+export const runsOpenModels = (name: unknown) => isAgent(name) && HOSTS[name].grade === 'openModels';
 
 // Whether the agent name can run a worker in workerPermissionMode mode.
 export const runs = (name: string, mode: string) => isAgent(name) && HOSTS[name].modes.includes(mode);

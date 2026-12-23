@@ -1,4 +1,4 @@
-import { NO_WAITS, QUIET_COUNTS } from '@cedarloom/core/task-samples';
+import { NO_WAITS, QUIET_COUNTS, UNREAD } from '@cedarloom/core/task-samples';
 import { describe, expect, it } from 'vitest';
 import { trendsOf } from './home-trends.ts';
 import type { Task } from './task-measures.ts';
@@ -26,6 +26,7 @@ const task: Task = {
   },
   shares: { time: {}, tokens: null },
   waits: NO_WAITS,
+  ...UNREAD,
   jobs: [],
   score: null,
   counts: QUIET_COUNTS,

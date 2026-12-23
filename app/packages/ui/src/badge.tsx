@@ -88,6 +88,12 @@ const LOOKS = {
     failed: ['bad', X],
     stopped: ['warn', CircleStop],
     'timed out': ['bad', Clock],
+    question: ['warn', TriangleAlert],
+    refused: ['bad', X],
+    stalled: ['warn', TriangleAlert],
+    capped: ['warn', TriangleAlert],
+    limit: ['warn', TriangleAlert],
+    taken: ['neutral', CircleSlash],
   },
   doctor: {
     pass: ['ok', Check],

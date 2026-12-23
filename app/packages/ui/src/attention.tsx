@@ -7,6 +7,7 @@ import {
   attentionVerdict,
   type ChoicesMade,
   choiceEntry,
+  type Entry,
   type EntryState,
   entryState,
   type Finding,
@@ -250,13 +251,13 @@ export interface Attention extends Marks<Finding> {
   verdict: ReturnType<typeof attentionVerdict> | null;
 }
 
-// The entry ids an item stands for: its own, or for a choices row each new choice it counts.
-const idsOf = (item: Finding, reads: AttentionReads, now: number): string[] => {
+// The entries an item stands for: its own, or for a choices row each new choice it counts.
+const entriesOf = (item: Finding, reads: AttentionReads, now: number): Entry[] => {
   if (approvesItem(item)) {
-    return newChoices(reads, now, item.code === 'attention.choices-critical').map((choice) => choiceEntry(choice).id);
+    return newChoices(reads, now, item.code === 'attention.choices-critical').map(choiceEntry);
   }
   const entry = itemEntry(item, reads);
-  return entry === null ? [] : [entry.id];
+  return entry === null ? [] : [entry];
 };
 
 // An item's state by the owner's marks; a choices row stands for no entry of its own, so it is new while it shows.
@@ -272,14 +273,14 @@ export const useAttention = (client: Api, lists: boolean): Attention => {
   const now = useNow();
   const items = attentionItems(reads, now);
   const keyOf = (item: Finding): string => itemEntry(item, reads)?.id ?? item.code;
-  const { held, mark } = useHeld(client, keyOf, (item) => idsOf(item, reads, now));
-  const eventOf = (item: Finding): string | null => itemEntry(item, reads)?.event ?? null;
+  const { held, mark } = useHeld(client, keyOf, (item) => entriesOf(item, reads, now));
   // A held choices row counting a choice its mark did not send is new again, as is a held item whose event is a later one.
   const stateOf = (item: Finding): EntryState => {
     const hold = held.get(keyOf(item));
     return hold !== undefined &&
-      idsOf(item, reads, now).every((id) => hold.ids.includes(id)) &&
-      eventOf(hold.item) === eventOf(item)
+      entriesOf(item, reads, now).every(({ id, event }) =>
+        hold.entries.some((sent) => sent.id === id && sent.event === event),
+      )
       ? hold.state
       : markedState(item, reads);
   };

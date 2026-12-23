@@ -1,0 +1,67 @@
+// What a flow run takes over from its ticket before the first step that every ticket gets, once its steps with a when ran or were skipped:
+// the ticket's class, its text, and whether another run builds it.
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { FlowValidationError, labelRisk, whenOf } from '@cedarloom/config/flow';
+import type { FlowPlan } from '@cedarloom/flow/flow-plan';
+import { appendEvent, recordArtifact, type RunState } from '@cedarloom/flow/journal';
+import { rankOf, type Risk, RISKS } from '@cedarloom/shared/ranks';
+import { type Config, labelsOf, log, message, repoConfig, sameLabel, trackerOf } from '../common.mts';
+import { bodyOf, type FlowHooks, ISSUE_BODY, issueHome, runStart } from './facts.mts';
+import { pickAt, pickTemplate } from './plan.mts';
+
+// Why the run gives its ticket back to its start instead of building it, or null: with the class its triage set or the text its refine step
+// wrote, flow.select picks another flow, or flow.batch may group the ticket. Only a run that a ready ticket started alone goes back, and only
+// where the ticket's labels gained the class or lost the refine label since, so the next start finds nothing left to go back for.
+function returnWhy(state: RunState, { flow }: Config, risk: Risk | null, now: string[]): string | null {
+  const { labels: before, clone, baseBranch, stack } = runStart(state), names = labelsOf(issueHome(state));
+  const classed = labelRisk(before, [names.risk]) === null;
+  const refined = before.some((l) => sameLabel(l, names.refine)) && !now.some((l) => sameLabel(l, names.refine));
+  if (risk === null || (!classed && !refined) || state.trigger !== null || state.chainOf !== null || state.chainDepth > 0 || state.entry !== null || state.batch !== null) return null;
+  if (clone !== null && baseBranch !== null) try {
+    const { template } = pickTemplate(flow, { risk, repo: state.repo ?? '', paths: [], labels: now }, pickAt(clone, baseBranch, state.repo ?? ''));
+    if (template !== state.template) return `${template} builds this ${risk} ticket`;
+  } catch (e) { if (!(e instanceof FlowValidationError)) throw e; }
+  return flow.batch.enabled && risk !== 'critical' && state.tracker === null && !state.queued && !state.retry && stack === null ? 'flow.batch may group it with other tickets' : null;
+}
+
+// Settles the run on its ticket before its first step without a when starts: null where the step starts, 'again' where the run's class changed,
+// so its plan compiles anew, 'returned' where the ticket goes back to its start (run.returned), and 'wait' where the ticket was not read.
+export function settleTicket(runId: string, state: RunState, plan: FlowPlan, hooks: FlowHooks): 'again' | 'returned' | 'wait' | null {
+  const early = new Set(plan.steps.filter((s) => whenOf(s) !== undefined).map((s) => s.id));
+  if (state.issue === null || !early.size || state.steps.some((s) => !early.has(s.step)) || (state.steps.every((s) => s.status === 'skipped') && labelRisk(runStart(state).labels, [labelsOf(issueHome(state)).risk]) !== null)) return null;
+  if (state.returned !== null) return 'returned';
+  const home = issueHome(state);
+  try {
+    const item = trackerOf(home).read(home, state.issue, false), now = item.labels.map((l) => l.name);
+    const risk = labelRisk(now, [labelsOf(home).risk]);
+    // Without a class even now, as where its label was taken off again, the run builds as critical.
+    if (state.risk === null) {
+      appendEvent(runId, { event: 'run.classified', risk: risk ?? 'critical' });
+      return 'again';
+    }
+    if (risk !== null && rankOf(risk, RISKS) > rankOf(state.risk, RISKS)) {
+      appendEvent(runId, { event: 'run.escalated', fromRisk: state.risk, toRisk: risk, reason: 'its ticket has a higher risk label now' });
+      return 'again';
+    }
+    const cfg = hooks.pullRequest ? undefined : repoConfig(state.repo ?? '')?.cfg;
+    const why = cfg ? returnWhy(state, cfg, risk, now) : null;
+    if (why !== null) {
+      appendEvent(runId, { event: 'run.returned', reason: why });
+      return 'returned';
+    }
+    // The build's checks read the text its worker is briefed with: the refined one, or the one its owner changed.
+    if (item.body !== bodyOf(state)) {
+      const tmp = mkdtempSync(join(tmpdir(), 'cedarloom-flow-'));
+      try {
+        writeFileSync(join(tmp, 'issue.md'), item.body);
+        recordArtifact(runId, { sourcePath: join(tmp, 'issue.md'), name: 'issue.md', kind: ISSUE_BODY });
+      } finally { rmSync(tmp, { recursive: true, force: true }); }
+    }
+    return null;
+  } catch (e) {
+    log(`${state.repo} flow run ${runId}: its ticket was not read, tried again next poll: ${message(e)}`, 'warn');
+    return 'wait';
+  }
+}

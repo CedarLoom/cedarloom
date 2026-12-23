@@ -5,6 +5,7 @@ import {
   entryState,
   type Finding,
   type MarkAction,
+  markArgument,
 } from '@cedarloom/core';
 import { Button, Checkbox, Stack, Text } from '@mantine/core';
 import { useQueryClient } from '@tanstack/react-query';
@@ -45,29 +46,33 @@ const STATE_AFTER: Record<MarkAction, EntryState> = { seen: 'seen', resolve: 're
 // The most ids one `cedarloom attention` call takes.
 const MAX_IDS = 500;
 
-/** An item marked in this view: its state since, and the entry ids the mark sent, which a refresh may no longer give. */
+/** An item marked in this view: its state since, and the entries the mark sent, which a refresh may no longer give. */
 export interface Held<T> {
   item: T;
   state: EntryState;
-  ids: readonly string[];
+  entries: readonly Entry[];
 }
 
-/** The items marked in this view, by key, and the mark that sends an item's entry ids and holds it. */
+/** The items marked in this view, by key, and the mark that sends an item's entries and holds it. */
 export const useHeld = <T,>(
   client: Api,
   keyOf: (item: T) => string,
-  idsOf: (item: T) => readonly string[],
+  entriesOf: (item: T) => readonly Entry[],
 ): { held: ReadonlyMap<string, Held<T>>; mark: Marks<T>['mark'] } => {
   const queries = useQueryClient();
   const [held, setHeld] = useState<ReadonlyMap<string, Held<T>>>(new Map());
   // Restore sends what the item's mark sent; another mark adds what it counts since, as a choices row's new choices.
-  const idsFor = (item: T, action: MarkAction): readonly string[] => {
-    const sent = held.get(keyOf(item))?.ids ?? [];
-    return action === 'restore' && sent.length > 0 ? sent : [...new Set([...sent, ...idsOf(item)])];
+  const entriesFor = (item: T, action: MarkAction): readonly Entry[] => {
+    const sent = held.get(keyOf(item))?.entries ?? [];
+    return action === 'restore' && sent.length > 0
+      ? sent
+      : [...new Map([...sent, ...entriesOf(item)].map((entry) => [entry.id, entry])).values()];
   };
   const mark = async (picked: readonly T[], action: MarkAction): Promise<string | null> => {
-    const sent = picked.map((item) => ({ item, ids: idsFor(item, action) }));
-    const ids = sent.flatMap((one) => one.ids);
+    const sent = picked.map((item) => ({ item, entries: entriesFor(item, action) }));
+    const ids = sent.flatMap(({ entries }) =>
+      entries.map((entry) => (action === 'restore' ? entry.id : markArgument(entry))),
+    );
     const parts = Array.from({ length: Math.ceil(ids.length / MAX_IDS) }, (_, n) =>
       ids.slice(n * MAX_IDS, (n + 1) * MAX_IDS),
     );
@@ -81,7 +86,7 @@ export const useHeld = <T,>(
     // From the latest holds, so two marks in flight both keep theirs.
     setHeld(
       (before) =>
-        new Map([...before, ...sent.map(({ item, ids: kept }) => [keyOf(item), { item, state, ids: kept }] as const)]),
+        new Map([...before, ...sent.map(({ item, entries }) => [keyOf(item), { item, state, entries }] as const)]),
     );
     return null;
   };
@@ -95,7 +100,7 @@ export const useEntryMarks = <T,>(
   of: { entryOf: (item: T) => Entry; nameOf: (item: T) => string; approves: boolean },
 ): Marks<T> => {
   const keyOf = (item: T): string => of.entryOf(item).id;
-  const { held, mark } = useHeld(client, keyOf, (item) => [keyOf(item)]);
+  const { held, mark } = useHeld(client, keyOf, (item) => [of.entryOf(item)]);
   return {
     stateOf: (item) => held.get(keyOf(item))?.state ?? entryState(of.entryOf(item), marks),
     keyOf,

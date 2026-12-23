@@ -105,6 +105,8 @@ function acliJudge({ words, help, rest }: ReturnType<typeof positionals>, _comma
     // A work item definition from a file may carry labels; --generate-json only writes a template.
     if (sub === 'create' && (labelsRefused(values('l', 'label')) || values('', 'from-json').length)) return LABEL;
     if (sub === 'create-bulk' && (values('', 'from-json').length || values('', 'from-csv').length)) return LABEL;
+    // acli does not say whether --labels keeps the labels it does not name, so of the risk labels an edit sets critical alone.
+    if (sub === 'edit' && riskLabelIn(values('l', 'labels').flatMap((v) => v.split(',')).filter((v) => !v.trim().toLowerCase().endsWith(':critical')))) return LABEL;
     if (sub === 'edit' && (labelsRefused(values('l', 'labels')) || riskLabelIn(values('', 'remove-labels')) || values('', 'from-json').length)) return LABEL;
     if (allow) return null;
     if (['delete', 'archive'].includes(sub) || (sub === 'transition' && closing(values('s', 'status')))) return JR_REMOVAL;

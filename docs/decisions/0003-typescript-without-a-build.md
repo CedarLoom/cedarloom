@@ -10,7 +10,7 @@ Types catch errors that tests miss. A build step would put a generated file betw
 
 ## Decision
 
-Each plugin script is one `.mts` file that Node.js runs directly. Node removes the types when it loads the file ([type stripping](https://nodejs.org/api/typescript.html#type-stripping)). Nothing is built or committed beside the source. `.github/scripts/typescript-sources.mjs` refuses a plugin `.mjs` outside `test/`.
+Each plugin script is one `.mts` file that Node.js runs directly. Node removes the types when it loads the file ([type stripping](https://nodejs.org/api/typescript.html#type-stripping)). Nothing is built or committed beside the source. The TypeScript check of `.github/scripts/check.mjs` refuses a `.mjs` under `packages/`, `plugins/` or `cli/`.
 
 - In CI, `tsc` type-checks the `.mts` sources of the plugin and the CLI, and Oxlint lints the plugin's `.mts` sources, the CLI and the `.github/scripts/` scripts. The toolchain sits in a private root `package.json` outside every plugin folder.
 - Sources use only erasable syntax: no enums, namespaces or parameter properties, and `import type` for type-only imports.
