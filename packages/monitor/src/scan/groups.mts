@@ -21,7 +21,7 @@ export function serverOf(agent: Agent, tool: string, setup: Setup | undefined): 
 }
 
 // The plugin of an item, null for one of no plugin or an unknown one. A skill or agent of a plugin is named <plugin>:<name>, and Claude
-// Code names a plugin's MCP server plugin_<plugin>_<server>, where only the inventory tells which underscore ends the plugin; any other name takes its plugin from the inventory, where every item of
+// Code names a plugin's MCP server plugin_<plugin>_<server>, where the inventory tells which underscore ends the plugin; any other name takes its plugin from the inventory, where every item of
 // that name is the plugin's.
 export function pluginOf(agent: Agent, kind: Kind, item: string, setup: Setup | undefined): string | null {
   const only = (items: { name: string; plugin: string | null }[], own: string) => {
@@ -32,7 +32,7 @@ export function pluginOf(agent: Agent, kind: Kind, item: string, setup: Setup | 
   if (kind === 'tool') {
     const server = serverOf(agent, item, setup);
     if (server === null) return null;
-    const plugin = setup?.plugins.map((p) => p.name).filter((n) => server.startsWith(`plugin_${n.replace(/[^\w-]/g, '_')}_`)).sort((a, b) => b.length - a.length)[0] ?? /^plugin_([^_]+)_[^_]+$/.exec(server)?.[1];
+    const plugin = !setup ? /^plugin_([^_]+)_[^_]+$/.exec(server)?.[1] : setup.plugins.map((p) => p.name).filter((n) => server.startsWith(`plugin_${n.replace(/[^\w-]/g, '_')}_`)).sort((a, b) => b.length - a.length)[0];
     return plugin === undefined ? only(setup?.mcp_servers ?? [], server) : name(plugin);
   }
   if (kind === 'reference') return null;

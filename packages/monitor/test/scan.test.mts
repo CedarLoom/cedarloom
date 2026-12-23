@@ -813,7 +813,8 @@ test('scan otel: a session\'s model requests replace its estimate with their tok
 test('scan attribution: an MCP tool of a plugin with an underscore in its name is that plugin\'s, and none of an unknown one', () => {
   const setup = (...names: string[]) => ({ plugins: names.map((name) => ({ name, marketplace: null, scope: 'user' as const, version: null, enabled: true })), skills: [], agents: [], mcp_servers: [] });
   assert.equal(pluginOf('claude', 'tool', 'mcp__plugin_my_tools_notes__search', setup('my', 'my_tools')), 'my_tools');
-  assert.equal(pluginOf('claude', 'tool', 'mcp__plugin_my_tools_notes__search', setup('kit')), null);
+  assert.equal(pluginOf('claude', 'tool', 'mcp__plugin_foo_notes__search', setup('kit')), null);
+  assert.equal(pluginOf('claude', 'tool', 'mcp__plugin_foo_notes__search', undefined), 'foo');
 });
 
 test('scan --by: the tokens of the groups sum to the session\'s, each token in one group', () => {

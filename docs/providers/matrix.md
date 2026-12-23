@@ -17,9 +17,9 @@ Each cell says how the provider supports the row:
 
 | Cells | GitHub | GitLab | Gitea | Forgejo | Azure DevOps |
 | --- | --- | --- | --- | --- | --- |
-| native | 109 | 98 | 90 | 87 | 87 |
-| emulated | 2 | 6 | 1 | 2 | 5 |
-| host lacks | 0 | 2 | 14 | 19 | 15 |
+| native | 110 | 98 | 90 | 87 | 87 |
+| emulated | 2 | 7 | 1 | 2 | 5 |
+| host lacks | 0 | 2 | 15 | 20 | 16 |
 | not built | 0 | 5 | 6 | 3 | 4 |
 | n/a | 0 | 0 | 0 | 0 | 0 |
 
@@ -83,6 +83,7 @@ Each cell says how the provider supports the row:
 | `removePullRequestLabel` | native | native | native | native | native |
 | `replyInThread` | native | native | native | native | native |
 | `repository` | native | native | native | native | native |
+| `repositorySettings` | native | emulated | host lacks | host lacks | host lacks |
 | `requestReviewers` | native | native | native | native | native |
 | `requestedReviewers` | native | native | native | native | native |
 | `rerunFailed` | native | native | native | native | native |
@@ -123,6 +124,8 @@ Each cell says how the provider supports the row:
 - `rateLimits` on GitLab: host lacks, limits come in response headers alone; a 429 answer holds the calls.
 - `rateLimits` on Gitea, Forgejo: host lacks, no rate limit endpoint; a 429 answer holds the calls.
 - `rateLimits` on Azure DevOps: emulated, from the rate limit headers of earlier answers.
+- `repositorySettings` on GitLab: emulated, Pipelines must succeed alone.
+- `repositorySettings` on Gitea, Forgejo, Azure DevOps: host lacks, none of the settings doctor compares is read here.
 - `runJobs` on Forgejo ([docs](https://codeberg.org/swagger.v1.json)): host lacks, Forgejo 15 has no API that lists a run's jobs; 16 lists them without steps, so a failed one is one failed step, and 17 gives each failed job's steps.
 - `stackPullRequest` on GitLab ([docs](https://docs.gitlab.com/user/project/merge_requests/reviews/stacked_merge_requests/)): not built, a merge request that targets another one's source branch is a stack, which glab stack (an experiment) manages, [#2691](https://github.com/CedarLoom/cedarloom/issues/2691).
 - `stackPullRequest` on Gitea: host lacks, no stack feature: a pull request on another one's branch retargets once that one merges (unverified).
