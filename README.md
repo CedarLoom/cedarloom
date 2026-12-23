@@ -49,7 +49,7 @@ At the end you get a short report: each check Claude ran and its result.
 
 The plugin also changes two things in every session:
 
-- Claude gets a short set of [working rules](plugins/cedarloom/instructions/global.md). One example: make the smallest change that does the whole task. For the full simplicity rules, add the [ponytail](https://github.com/DietrichGebert/ponytail) plugin as a companion.
+- Your agent gets six short [working rules](plugins/cedarloom/instructions/global.md). One example: make the smallest change that does the whole task. For the full simplicity rules, add the [ponytail](https://github.com/DietrichGebert/ponytail) plugin as a companion.
 - Claude Code does not merge pull requests, publish releases, change repository settings or print your GitHub token with `gh` or `git credential`. You do those yourself on GitHub; the one exception is the optional watcher, which merges only where your user config allows. A hook (a check that runs before each command) refuses the `gh` and `git` commands it recognizes and lets through any it cannot read (one too long to read it refuses), so also protect your main branch and release tags on GitHub ([details](docs/plugins/github.md#guard)).
 
 ## Useful commands
@@ -69,12 +69,12 @@ You can just describe a task. These commands start a specific kind of work:
 
 The orchestration part of the plugin starts a Claude Code, Codex or Antigravity worker for each issue you hand it, headless unless you pick another session provider, and its watcher looks after the pull requests.
 
-1. Start the [watcher](docs/watcher/index.md) with `cedarloom start` for a repository it watches: the default trigger `build` is on, so an issue you label ready gets a run of the plain flow at every risk class, which picks the build model by risk ([`flow.triggers.build`](docs/watcher/config.md#flowtriggers)). Switch it off with `flow.triggers.build.enabled` `false`.
+1. Start the [watcher](docs/watcher/index.md) with `cedarloom start` for a repository it watches: the default trigger `implement` is on, so an issue you label ready gets a run of the Implement flow at every risk class, which picks the build model by risk ([`flow.triggers.implement`](docs/watcher/config.md#flowtriggers)). Switch it off with `flow.triggers.implement.enabled` `false`.
 2. Mark an issue with the ready label (`cl:ready-for-agent` by default), yourself or through `/assistant`. The watcher starts one worker for it ([Ready issues](docs/watcher/start-order.md#ready-issues)).
-3. Each worker builds its issue in its own worktree and opens a pull request. On the full flow, fresh review subagents check the change first.
+3. Each worker builds its issue in its own worktree and opens a pull request. On the Implement with review flow, fresh review subagents check the change first.
 4. The watcher follows up on failed checks and review comments, posts a worker's question on its pull request, and merges only where you turned `merge` on in your user config. It never merges a change to a sensitive path, or one that deletes a JS or TS test file or adds `.only(` or `.skip(` to one ([limits](docs/watcher/follow-ups.md#sensitive-paths)), and it holds or times each merge by a [merge grade](docs/watcher/follow-ups.md#merge-grade). Releases always stay yours. Switch the default trigger `maintain` or `backlog` on and it also runs that audit on its schedule.
 
-The plain flow (`builtin/plain`) is for small, clear issues: one worker builds by the repository's own rules, with no spec, review, fix round or recheck before the pull request. To run the full flow (`builtin/build`) for every issue, set it with `cedarloom config set flow.default builtin/build`; for some issues, add a [`flow.select`](docs/watcher/config.md#flowselect) rule.
+The Implement flow (`builtin/implement`) builds an issue by its labels: without a risk label a short model call sets one first and asks you where the text is too thin ([Triage and refine](docs/watcher/start-order.md#triage-and-refine)), then one worker builds by the repository's own rules, with no spec, review, fix round or recheck before the pull request. To run the Implement with review flow (`builtin/implement-review`) for every issue, set it with `cedarloom config set flow.default builtin/implement-review`; for some issues, add a [`flow.select`](docs/watcher/config.md#flowselect) rule.
 
 `cedarloom list` shows where the workers stand.
 
@@ -145,7 +145,7 @@ You type bare `/<name>`, such as `/setup` or `/spec` (Antigravity lists bare `/<
 
 ### OpenCode
 
-OpenCode 2 loads its plugin folder of a clone of this repository's `stable` branch: the skills, the working rules, the model line, the guard and the away switch. Clone the `stable` branch, install the review agents into OpenCode's agents folder, and add the clone's `plugins/opencode` folder to `plugins` in `~/.config/opencode/opencode.json`:
+OpenCode 2 loads its plugin folder of a clone of this repository's `stable` branch: the skills, the working rules, the guard and the away switch. Clone the `stable` branch, install the review agents into OpenCode's agents folder, and add the clone's `plugins/opencode` folder to `plugins` in `~/.config/opencode/opencode.json`:
 
 ```sh
 git clone --branch stable https://github.com/CedarLoom/cedarloom.git <folder>/cedarloom

@@ -19,6 +19,8 @@ const RunStep = z.object({
   agent: z.string().optional(),
   model: z.string().optional(),
   effort: z.string().optional(),
+  // Why it was skipped or how it failed.
+  reason: z.string().optional(),
 });
 
 /**

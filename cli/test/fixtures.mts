@@ -169,11 +169,11 @@ if [ "$2" = update ]; then echo '${JSON.stringify(list)}' > '${join(home, 'claud
   return { bin, calls };
 }
 
-// A user config with the default trigger build on that watches acme/site and owner me, and a fake host: acme/site's issue 5 is ready and 6 has
+// A user config with the default trigger implement on that watches acme/site and owner me, and a fake host: acme/site's issue 5 is ready and 6 has
 // cl:needs-human; acme/other, where the login is an admin, is not watched; the login only reads me/dots of the watched owner me. writes()
 // lists the labels added and the issues filed.
 export function filing() {
-  const { home, cli } = setup(JSON.stringify({ flow: { triggers: { build: { enabled: true } } }, watch: { owners: { me: {} }, repos: { 'acme/site': { path: '/srv/site' } } } }));
+  const { home, cli } = setup(JSON.stringify({ flow: { triggers: { implement: { enabled: true } } }, watch: { owners: { me: {} }, repos: { 'acme/site': { path: '/srv/site' } } } }));
   const issue = (labels: string[]) => ({ state: 'OPEN', stateReason: null, title: 't', body: '', labels: labels.map((name) => ({ name })), milestone: null, createdAt: '', updatedAt: '' });
   const host = fakeHost(home, hostAnswer, {
     items: { 'acme/site#5': issue([]), 'acme/site#6': issue(['cl:needs-human']), 'acme/site#9': issue(['cl:deferred']), 'acme/site#10': { ...issue([]), state: 'CLOSED' }, 'acme/other#7': issue([]), 'me/dots#8': issue([]) },

@@ -177,7 +177,7 @@ const openOf = (mr: MergeRequest, checks: Check[]): OpenPullRequest => ({
 });
 
 // A bot user GitLab made for a project or group access token; newer versions say bot.
-const isBot = (user: User | null) => user?.bot === true || /^(project|group)_\d+_bot/.test(user?.username ?? '');
+export const isBot = (user: Partial<User> | null) => user?.bot === true || /^(project|group)_\d+_bot/.test(user?.username ?? '');
 // The report types of each alert kind.
 const REPORTS: Record<AlertKind, string[]> = { dependabot: ['dependency_scanning', 'container_scanning'], 'code-scanning': ['sast', 'dast'], 'secret-scanning': ['secret_detection'] };
 // Whether a failed glab api call got one of these HTTP statuses, which glab prints as (HTTP 404).
@@ -414,11 +414,15 @@ export const gitlab = (run: Run): RepositoryProvider => {
         // A merge request's pipeline runs on refs/merge-requests/<n>/head: its branch is the merge request's source branch, read once
         // per merge request, and a fork's merge request runs a fork's code. One whose merge request it cannot read counts as a fork's.
         const mrs = new Map<string, MergeRequest | null>();
+        // A tag's pipeline names the tag in ref, and only this scope tells which are tags.
+        // shortcut: the latest pipeline of each tag that still exists only: an older one of a tag, and one of a tag since deleted, count as a
+        // branch's; read each pipeline's own tag field once one such starts a flow.
+        const tags = new Set(all<Pipeline>(`${at(repo)}/pipelines?scope=tags&order_by=updated_at&sort=desc&updated_after=${encodeURIComponent(since)}`, 100).map((p) => p.id));
         return all<Pipeline & { iid?: number }>(`${at(repo)}/pipelines?scope=finished&order_by=updated_at&sort=desc&updated_after=${encodeURIComponent(since)}`, 100).map((p) => {
           const n = /^refs\/merge-requests\/(\d+)\//.exec(p.ref)?.[1];
           const mr = n === undefined ? undefined : mrs.has(n) ? mrs.get(n)! : mrs.set(n, unless([403, 404], null, () => mergeRequest(repo, n))).get(n)!;
           return {
-            id: p.id, attempt: 1, workflow: workflowOf(p), branch: mr?.source_branch ?? p.ref, conclusion: CONCLUSIONS[p.status]?.replaceAll('_', '-') ?? null, at: p.updated_at, url: p.web_url, number: p.iid ?? p.id,
+            id: p.id, attempt: 1, workflow: workflowOf(p), branch: mr?.source_branch ?? (tags.has(p.id) ? null : p.ref), conclusion: CONCLUSIONS[p.status]?.replaceAll('_', '-') ?? null, at: p.updated_at, url: p.web_url, number: p.iid ?? p.id,
             fork: mr === null || (mr !== undefined && cross(mr)),
           };
         });

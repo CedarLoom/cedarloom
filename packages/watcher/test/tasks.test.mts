@@ -60,7 +60,7 @@ test('tasks: one record per task from its queue to its merge, a pull request\'s 
   assert.deepEqual([seven.issue, seven.outcome, seven.end, seven.score], [7, null, null, null]);
   assert.deepEqual(rest, []);
   assert.deepEqual(five, {
-    repo: 'o/r', issue: 5, pr: 9, flow: null, risk: null, outcome: 'merged', start: t('09:00'), end: t('14:00'), reverted: null, fixedAfter: null, bots: [],
+    repo: 'o/r', issue: 5, pr: 9, tracker: null, title: null, author: null, authorGroup: null, priority: null, flow: null, risk: null, outcome: 'merged', start: t('09:00'), end: t('14:00'), reverted: null, fixedAfter: null, bots: [],
     phases: {
       queued: { start: t('09:00'), end: t('10:00') },
       claimed: { start: t('10:00'), end: t('10:45') },
@@ -196,7 +196,7 @@ test('tasks: ended subagent types: the token rows of a job with review and resea
 test('tasks: breakdown: a reviewer subagent inside a build counts as the review step, and a review-caused follow-up as rework of the step that found it', () => {
   const row = (fresh, over = {}) => ({ agent: 'claude', model: 'claude-opus-5-5', account: null, subagent: false, reviewer: false, input_tokens: fresh, output_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 1000, ...over });
   const end = (job, kind, from, to, over) => ({ event: 'ended', at: t(to), repo: 'o/r', issue: 5, pr: 9, job, kind, start: t(from), outcome: null, sessionProvider: 'plain', agent: 'claude', model: 'opus', ...over });
-  const flow = { flow: 'builtin/build', risk: 'elevated' };
+  const flow = { flow: 'builtin/implement-review', risk: 'elevated' };
   const [task] = fold([
     end('b', 'build', '09:00', '10:00', { ...flow, step: 'build', tokens: [row(500), row(100, { subagent: true, subagent_type: 'cedarloom:review' }), row(50, { subagent: true, subagent_type: 'Explore' }), row(50, { agent: 'codex', model: 'gpt-6.2-sol', reviewer: true })],
       reviews: [{ reviewer: 'claude opus high', raised: 4, taken: 1 }, { reviewer: 'codex', raised: 2, taken: 0 }] }),
@@ -207,13 +207,13 @@ test('tasks: breakdown: a reviewer subagent inside a build counts as the review 
   ]);
   assert.deepEqual(task.jobs[0].tokens.map((r) => [r.step, r.role]), [['build', 'main'], ['review', 'reviewer'], ['build', 'Explore'], ['review', 'reviewer']]);
   // The security review found what the follow-up fixes; the red check is of the follow-up's own change.
-  assert.deepEqual(task.jobs.slice(2).map((j) => [j.flow, j.causes[0], j.causedBy]), [['builtin/build', { kind: 'review', names: ['claude'] }, 'security'], ['builtin/build', { kind: 'checks', names: ['unit'] }, 'follow-up']]);
+  assert.deepEqual(task.jobs.slice(2).map((j) => [j.flow, j.causes[0], j.causedBy]), [['builtin/implement-review', { kind: 'review', names: ['claude'] }, 'security'], ['builtin/implement-review', { kind: 'checks', names: ['unit'] }, 'follow-up']]);
   const b = breakdown([task]);
   assert.deepEqual(b.steps.map((s) => [s.step, s.fresh.mean, s.fresh.share, s.all.mean]), [['build', 550, 0.55, 2550], ['follow-up', 200, 0.2, 2200], ['review', 150, 0.15, 2150], ['security', 100, 0.1, 1100]]);
   assert.deepEqual(b.rework.map((r) => [r.by, r.jobs, r.fresh]), [['security', 1, 100], ['follow-up', 1, 100]]);
   // Of claude's 3 taken findings on 200 fresh tokens one verdict names no raised count, which the take rate leaves out.
   assert.deepEqual(b.reviewers.map((r) => [r.reviewer, r.use.fresh.mean, r.raised, r.taken, r.rejected, r.takeRate, r.takenPer100k]), [['claude claude-opus-5-5', 200, 4, 3, 3, 0.25, 1500], ['codex gpt-6.2-sol', 50, 2, 0, 2, 0, 0]]);
-  assert.deepEqual(b.merged, [{ flow: 'builtin/build', model: 'opus', risk: 'elevated', tasks: 1, reverted: 0, fixedAfter: 0, hours: 3, retries: 0, questions: 0 }]);
+  assert.deepEqual(b.merged, [{ flow: 'builtin/implement-review', model: 'opus', risk: 'elevated', tasks: 1, reverted: 0, fixedAfter: 0, hours: 3, retries: 0, questions: 0 }]);
 });
 
 test('tasks: breakdown: a run whose sessions the run that continued it read again counts once, and a task without a worker is not unread', () => {

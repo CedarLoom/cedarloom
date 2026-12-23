@@ -4,8 +4,6 @@ import { appendFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { doneLines } from '@cedarloom/shared/issue-text';
 import { escaped } from '@cedarloom/shared/child';
-import { issueRisk } from './flow.mts';
-import { rankOf, RISKS } from '@cedarloom/shared/ranks';
 import { stamp } from '@cedarloom/shared/log';
 import { redact } from '@cedarloom/shared/redact';
 import { stateFolder } from '@cedarloom/shared/state';
@@ -29,9 +27,8 @@ export function logBodyEdit(repo: string, issue: string, change: string, env: No
 // does on its paid plans alone, and Azure DevOps and Jira are not in: their edits need actions.removals.
 export const KEEPS_TEXT = new Set(['github', 'gitea', 'forgejo', 'linear']);
 const GONE = 'Done when items gone: ';
-// How a text changes from was to now, as the log names it, or null where now names a lower risk class, which needs the owner's consent (agreed).
-export function bodyChange(was: string, now: string, agreed: boolean): string | null {
-  if (!agreed && rankOf(issueRisk(now), RISKS) < rankOf(issueRisk(was), RISKS)) return null;
+// How a text changes from was to now, as the log names it.
+export function bodyChange(was: string, now: string): string {
   const kept = new Set(doneLines(now));
   const gone = doneLines(was).filter((line) => !kept.has(line));
   return `${was.length} to ${now.length} characters, ${gone.length ? `${GONE}${gone.map((line) => `"${line}"`).join('; ')}` : 'no Done when item gone'}`;

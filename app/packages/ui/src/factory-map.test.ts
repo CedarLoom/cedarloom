@@ -1,4 +1,4 @@
-import { NO_WAITS, QUIET_COUNTS } from '@cedarloom/core/task-samples';
+import { NO_WAITS, QUIET_COUNTS, UNREAD } from '@cedarloom/core/task-samples';
 import { createElement } from 'react';
 import { expect, it } from 'vitest';
 import {
@@ -143,10 +143,13 @@ const taskRecords: Task[] = [
     end: null,
     phases: emptyPhases,
     counts: QUIET_COUNTS,
-    jobs: [{ kind: 'build', agent: 'claude-code', outcome: null, tokens: null, calls: null, reason: null }],
+    jobs: [
+      { kind: 'build', agent: 'claude-code', outcome: null, tokens: null, calls: null, reason: null, ownerWaits: [] },
+    ],
     score: null,
     shares: { time: {}, tokens: null },
     waits: NO_WAITS,
+    ...UNREAD,
   },
 ];
 

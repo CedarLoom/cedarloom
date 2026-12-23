@@ -19,10 +19,10 @@ import { HOUR, isObject, printable, same, warn } from '../values.mts';
 import { type Note, watcherNotes } from '../watcher-state.mts';
 
 // An entry of ready.json, which the watcher writes on each read of a repository's ready issues (pollIssues in the plugin's
-// packages/watcher/src/issues.mts): priority, the cl:p label; size, the body's Size line; labels, its label names; risk, the risk class its body
-// names; assignees, the logins it is assigned to; goal, the body's Goal line; done, the first line of each Done when item; blockers, the open issues that block it (`#12`, or
+// packages/watcher/src/issues.mts): priority, the cl:p label; size, the body's Size line; labels, its label names; risk, the class of its risk
+// labels, null without one; assignees, the logins it is assigned to; goal, the body's Goal line; done, the first line of each Done when item; blockers, the open issues that block it (`#12`, or
 // `owner/repo#12` in another repository), null where that read read none.
-type ReadyIssue = { number: number; title: string; priority: string | null; size: string | null; labels: string[]; assignees: string[]; risk: string; goal: string | null; done: string[]; blockers: string[] | null };
+type ReadyIssue = { number: number; title: string; priority: string | null; size: string | null; labels: string[]; assignees: string[]; risk: string | null; goal: string | null; done: string[]; blockers: string[] | null };
 function readyBoard(): { repo: string; read: string; issues: ReadyIssue[] }[] {
   const file = join(stateFolder(), 'ready.json');
   let board: unknown = {};
@@ -32,7 +32,7 @@ function readyBoard(): { repo: string; read: string; issues: ReadyIssue[] }[] {
   const texts = (v: unknown) => Array.isArray(v) && v.every(text);
   const isIssue = (i: unknown) => isObject(i) && Number.isInteger(i['number']) && (i['number'] as number) > 0 && text(i['title']) && textOrNull(i['priority']) && textOrNull(i['size'])
     && (i['blockers'] === null || texts(i['blockers']))
-    && texts(i['labels']) && texts(i['assignees']) && ['routine', 'elevated', 'critical'].includes(i['risk'] as string)
+    && texts(i['labels']) && texts(i['assignees']) && (i['risk'] === null || ['routine', 'elevated', 'critical'].includes(i['risk'] as string))
     && textOrNull(i['goal']) && texts(i['done']);
   const entries = isObject(board) ? Object.values(board) : null;
   if (!entries?.every((e) => isObject(e) && text(e['repo']) && REPO_NAME.test(e['repo']) && text(e['read']) && Array.isArray(e['issues']) && e['issues'].every(isIssue))) {

@@ -1,6 +1,6 @@
 // The ready issues of one tracker as a poll lists them, and what the pick and a start ask of one.
 import type { Labels } from '@cedarloom/config/config';
-import { issueRisk } from '@cedarloom/config/flow';
+import { labelRisk } from '@cedarloom/config/flow';
 import type { Post } from '@cedarloom/contracts/tracker';
 import { doneLines, goal, size } from '@cedarloom/shared/issue-text';
 import { authorLogin, trusts } from '@cedarloom/shared/precheck';
@@ -72,7 +72,7 @@ export function readyList(input: ReadyInput): ReadyList | null {
   const issues: ListedIssue[] = [...queued, ...listed.filter((i) => !queued.some((q) => q.number === i.number))].filter((i) => !taken.has(i.number) && !building(i.number));
   const free = (i: ListedIssue) => !i.labels.some((l) => [names.session, names.needsHuman].some((name) => sameLabel(l.name, name)));
   // A labelled read into ready.json (a queue-only read lists no labelled issue), without the issues a worker took, each with its
-  // labels, risk class, Goal line and the first line of each Done when item; blockers null where it read none (a held issue, or no room). An unreadable file is this file's own cache, so it starts over.
+  // labels, risk class (null without a risk label), Goal line and the first line of each Done when item; blockers null where it read none (a held issue, or no room). An unreadable file is this file's own cache, so it starts over.
   // shortcut: a repository whose ready issues are no longer read keeps its last entry, with its read time; drop it when that misleads.
   const board = (blockersOf: (i: ListedIssue) => string[] | null, started: number[] = []) => {
     if (!labelled) return;
@@ -80,7 +80,7 @@ export function readyList(input: ReadyInput): ReadyList | null {
     try { kept = readJson(READY, {}); } catch { /* starts over */ }
     if (!kept || typeof kept !== 'object' || Array.isArray(kept)) kept = {};
     const others = kept as Record<string, unknown>;
-    const entry = { repo, read: new Date().toISOString(), issues: issues.filter((i) => !started.includes(i.number)).map((i) => ({ number: i.number, title: i.title, priority: priority(i.labels), size: size(i.body), labels: i.labels.map((l) => l.name), assignees: i.assignees ?? [], risk: issueRisk(i.body), goal: goal(i.body), done: doneLines(i.body), blockers: blockersOf(i) })) };
+    const entry = { repo, read: new Date().toISOString(), issues: issues.filter((i) => !started.includes(i.number)).map((i) => ({ number: i.number, title: i.title, priority: priority(i.labels), size: size(i.body), labels: i.labels.map((l) => l.name), assignees: i.assignees ?? [], risk: labelRisk(i.labels.map((l) => l.name), [names.risk]), goal: goal(i.body), done: doneLines(i.body), blockers: blockersOf(i) })) };
     try { writeJson(READY, { ...others, [repo.toLowerCase()]: entry }); } catch (e) { note(poll, 'ready', `not written: ${message(e)}`, 'error'); }
   };
   board(() => null);

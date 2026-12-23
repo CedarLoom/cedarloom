@@ -26,9 +26,10 @@ const LABELS: [LabelRole, string, string?][] = [
   ['planAccepted', 'The owner accepts the plan: its accepted items are filed as issues.'],
   ['uncapped', 'Lifts the usage caps of this task when a writer adds it'],
   ['needsHuman', 'Waits for the owner'],
-  ['risk', "Sets the task's risk class to routine; below its own class it counts only from the owner.", 'routine'],
-  ['risk', "Sets the task's risk class to elevated; below its own class it counts only from the owner.", 'elevated'],
-  ['risk', "Raises the task's risk class to critical.", 'critical'],
+  ['refine', 'A run refines its text, then takes this label off; with the ready label, the build follows.'],
+  ['risk', 'The task is routine. Of two risk labels the higher counts.', 'routine'],
+  ['risk', 'The task is elevated. Of two risk labels the higher counts.', 'elevated'],
+  ['risk', 'The task is critical. Of two risk labels the higher counts.', 'critical'],
   ...GRADES.map((grade): [LabelRole, string, string] => ['model', `Runs the task's steps on the ${grade} grade, within its risk class's floor. A writer adds it.`, grade]),
   ...EFFORTS.map((effort): [LabelRole, string, string] => ['effort', `Runs the task's steps at ${effort} effort, within its risk class's floor. A writer adds it.`, effort]),
 ];

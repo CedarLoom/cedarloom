@@ -1,4 +1,4 @@
-// What the SessionStart hook and a worker's brief say of a resolved config: the model roles, the gates, the active capabilities.
+// What config.mts --roles and --capabilities and a worker's brief say of a resolved config: the model roles, the gates, the capabilities.
 import { closeSync, constants, fstatSync, openSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { githubHost } from '@cedarloom/contracts/origins';
@@ -27,7 +27,7 @@ export const modelOf = (c: Candidate) => [c.model, c.effort].filter(Boolean).joi
 // What modelLine() and configFacts() read of a resolved config.
 export type Facts = Pick<Resolved, 'grades' | 'models' | 'verifier' | 'features' | 'trustedAuthors' | 'reviewBots' | 'needsHuman' | 'answers' | 'passes' | 'flow'> & { accounts?: Resolved['accounts'] };
 
-// The SessionStart hook's model line for a session on agent: each role's model there, else the agent's default model, and each
+// The model line for a session on agent: each role's model there, else the agent's default model, and each
 // reviewer as pickReviewer() picks it there, each agent's usage read once by read for all reviewers. A read that gives null has no
 // reading of those agents: a pick that needs one names the reviewer's candidates, picked by usage room at review time.
 export function modelLine(result: Omit<Facts, 'trustedAuthors' | 'reviewBots' | 'flow'>, agent: Agent, read: (agents: Agent[]) => AgentUsage[] | null = (agents) => readAccounts(agents, accountsMap(result.accounts)), routes: Routes = openRoutes): string {
@@ -60,7 +60,6 @@ export function modelLine(result: Omit<Facts, 'trustedAuthors' | 'reviewBots' | 
     return c ? described(c) : `review agent ${fallback}`;
   };
   const verifier = agent === result.verifier.agent ? modelOf(result.verifier) : fallback;
-  // Kept short, as it loads in every session.
   const levels = RISKS.map((r) => onAgent(result.models.levels.build[r]));
   const build = new Set(levels).size === 1 ? levels[0] : levels[0] === levels[1] ? `routine and elevated ${levels[0]}, critical ${levels[2]}` : `routine ${levels[0]}, elevated ${levels[1]}, critical ${levels[2]}`;
   return `CedarLoom model roles: build ${build} (a session CedarLoom starts; yours runs on your model), reviewers ${result.models.review.map(runs).join('; ') || 'none'} (each reviews: one on a model of this agent or as review agent in a review subagent; the others by their run lines, all in one review.mts run), verifier ${verifier} (verify, and the recheck when critical), light ${onAgent(result.models.light)} (research). Critical work runs this agent's reviewers and the verifier at effort high, or their own when higher.`;
@@ -90,12 +89,6 @@ export function capabilitiesOf(result: Pick<Resolved, 'features' | 'providers'>)
     skills: activeSkills(result.features),
     githubHost: githubHost(),
   };
-}
-
-// The SessionStart active capability line emitted across all agents so external skills can detect CedarLoom.
-export function activeLine(result: Pick<Resolved, 'features' | 'providers'>): string {
-  const on = Object.entries(result.features).filter(([, enabled]) => enabled).map(([key]) => key);
-  return `CedarLoom: active (v${PLUGIN_VERSION}; skills: ${activeSkills(result.features).join(', ') || 'none'}; tracker: ${result.providers.issues}; features: ${on.join(', ') || 'none'})`;
 }
 
 // The session's agent sources the file variable names (Claude Code's CLAUDE_ENV_FILE) before each shell command; returns a warning message
@@ -144,7 +137,7 @@ export function configFacts(result: Facts, agent: Agent, usage: Usage): string {
     ? `${r.grade ? `${r.grade}: ` : ''}${r.candidates.map((c) => `${described(c)} ${c.run && c.agent !== agent ? `by run line \`${c.run.join(' ')}\`` : 'as review agent'}`).join(' or ')}`
     : `${commandLabel(r)} by run line \`${r.run}\``);
   return [
-    'Config facts, from the user config and the default branch\'s `cedarloom.json`; `node <workflow skill folder>/../../hooks/config.mts . --get <key>` prints any other value:',
+    'Config facts, from the user config and the default branch\'s `cedarloom.json`; `node "' + join(PLUGIN, 'hooks', 'config.mts') + '" . --get <key>` prints any other value:',
     `- ${modelLine(result, agent, read)}`,
     `- ${gatesLine(result.flow)}`,
     ...result.models.review.map((r) => `- Reviewer ${reviewer(r)}`),

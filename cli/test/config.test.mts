@@ -103,9 +103,9 @@ test('cli: config set scope project writes the repository\'s cedarloom.json, and
 test('cli: config set owner scope writes the user config\'s section of the origin\'s owner, case aside, which each of its repositories takes', () => {
   const { file, env } = setup('{\n  "owners": {\n    "ACME": {\n      "merge": true\n    }\n  }\n}\n');
   const { set } = inRepository(env);
-  const toOwner = set('--scope', 'owner', 'flow.triggers.build.enabled', 'true');
+  const toOwner = set('--scope', 'owner', 'flow.triggers.implement.enabled', 'true');
   assert.equal(toOwner.status, 0, toOwner.stderr);
-  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { owners: { ACME: { merge: true, flow: { triggers: { build: { enabled: true } } } } } });
+  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { owners: { ACME: { merge: true, flow: { triggers: { implement: { enabled: true } } } } } });
   const refused = set('--scope', 'owner', 'maxWorkers', '2');
   assert.equal(refused.status, 1);
   assert.match(refused.stderr, /owners\["ACME"\]\.maxWorkers: unknown key/);

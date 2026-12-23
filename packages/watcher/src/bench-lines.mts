@@ -24,8 +24,8 @@ export type Reviewer = { agent: Agent; model: string; effort?: string };
 // model and its reviews on review; none for a replay, one worker session.
 export type Configuration = { agent: Agent; model: string; effort?: string; variant: Variant; review?: Reviewer; version?: string; flow?: string };
 // The flow templates a flow run takes: the builtin one whose reviews bench measures, as shape files a ticket the checks cannot grade and
-// plain runs no review.
-const FLOWS = ['builtin/build'];
+// Implement runs no review.
+const FLOWS = ['builtin/implement-review'];
 
 export type Tokens = { input_tokens: number; output_tokens: number; cache_creation_input_tokens: number; cache_read_input_tokens: number };
 

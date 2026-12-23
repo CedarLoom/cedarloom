@@ -15,6 +15,13 @@
       "questions": 0
     },
     "pr": 201,
+    "title": null,
+    "author": null,
+    "authorGroup": null,
+    "priority": null,
+    "flow": null,
+    "risk": null,
+    "reverted": null,
     "outcome": "merged",
     "start": "2026-12-07T05:00:00.000Z",
     "waits": {
@@ -61,6 +68,7 @@
         "end": "2026-12-07T06:00:00.000Z",
         "outcome": null,
         "reason": null,
+        "ownerWaits": [],
         "sessionProvider": "plain",
         "agent": "claude-code",
         "tokens": [
@@ -102,6 +110,13 @@
       "questions": 0
     },
     "pr": 202,
+    "title": null,
+    "author": null,
+    "authorGroup": null,
+    "priority": null,
+    "flow": null,
+    "risk": null,
+    "reverted": null,
     "outcome": "merged",
     "start": "2026-12-07T06:00:00.000Z",
     "waits": {
@@ -153,6 +168,7 @@
         "end": "2026-12-07T07:00:00.000Z",
         "outcome": null,
         "reason": null,
+        "ownerWaits": [],
         "sessionProvider": "plain",
         "agent": "claude-code",
         "tokens": [
@@ -178,6 +194,7 @@
         "end": "2026-12-07T08:30:00.000Z",
         "outcome": null,
         "reason": null,
+        "ownerWaits": [],
         "sessionProvider": "plain",
         "agent": "codex",
         "tokens": [
@@ -219,6 +236,13 @@
       "questions": 0
     },
     "pr": 203,
+    "title": null,
+    "author": null,
+    "authorGroup": null,
+    "priority": null,
+    "flow": null,
+    "risk": null,
+    "reverted": null,
     "outcome": "merged",
     "start": "2026-12-07T07:00:00.000Z",
     "waits": {
@@ -265,6 +289,7 @@
         "end": "2026-12-07T08:00:00.000Z",
         "outcome": null,
         "reason": null,
+        "ownerWaits": [],
         "sessionProvider": "plain",
         "agent": "claude-code",
         "tokens": [
@@ -306,6 +331,13 @@
       "questions": 0
     },
     "pr": 204,
+    "title": null,
+    "author": null,
+    "authorGroup": null,
+    "priority": null,
+    "flow": null,
+    "risk": null,
+    "reverted": null,
     "outcome": "merged",
     "start": "2026-12-07T08:00:00.000Z",
     "waits": {
@@ -352,6 +384,7 @@
         "end": "2026-12-07T09:00:00.000Z",
         "outcome": null,
         "reason": null,
+        "ownerWaits": [],
         "sessionProvider": "plain",
         "agent": "claude-code",
         "tokens": [
@@ -393,6 +426,13 @@
       "questions": 0
     },
     "pr": 205,
+    "title": null,
+    "author": null,
+    "authorGroup": null,
+    "priority": null,
+    "flow": null,
+    "risk": null,
+    "reverted": null,
     "outcome": "merged",
     "start": "2026-12-07T09:00:00.000Z",
     "waits": {
@@ -439,6 +479,7 @@
         "end": "2026-12-07T10:00:00.000Z",
         "outcome": null,
         "reason": null,
+        "ownerWaits": [],
         "sessionProvider": "plain",
         "agent": "claude-code",
         "tokens": [
@@ -480,6 +521,13 @@
       "questions": 0
     },
     "pr": 206,
+    "title": null,
+    "author": null,
+    "authorGroup": null,
+    "priority": null,
+    "flow": null,
+    "risk": null,
+    "reverted": null,
     "outcome": "merged",
     "start": "2026-12-07T10:00:00.000Z",
     "waits": {
@@ -526,6 +574,7 @@
         "end": "2026-12-07T11:00:00.000Z",
         "outcome": null,
         "reason": null,
+        "ownerWaits": [],
         "sessionProvider": "plain",
         "agent": "claude-code",
         "tokens": [
@@ -567,6 +616,13 @@
       "questions": 0
     },
     "pr": 207,
+    "title": null,
+    "author": null,
+    "authorGroup": null,
+    "priority": null,
+    "flow": null,
+    "risk": null,
+    "reverted": null,
     "outcome": "merged",
     "start": "2026-12-07T11:00:00.000Z",
     "waits": {
@@ -613,6 +669,7 @@
         "end": "2026-12-07T12:00:00.000Z",
         "outcome": null,
         "reason": null,
+        "ownerWaits": [],
         "sessionProvider": "plain",
         "agent": "claude-code",
         "tokens": [
@@ -654,6 +711,13 @@
       "questions": 0
     },
     "pr": 208,
+    "title": null,
+    "author": null,
+    "authorGroup": null,
+    "priority": null,
+    "flow": null,
+    "risk": null,
+    "reverted": null,
     "outcome": "merged",
     "start": "2026-12-08T05:00:00.000Z",
     "waits": {
@@ -700,6 +764,7 @@
         "end": "2026-12-08T06:00:00.000Z",
         "outcome": null,
         "reason": null,
+        "ownerWaits": [],
         "sessionProvider": "plain",
         "agent": "claude-code",
         "tokens": [
@@ -741,6 +806,13 @@
       "questions": 0
     },
     "pr": 209,
+    "title": null,
+    "author": null,
+    "authorGroup": null,
+    "priority": null,
+    "flow": null,
+    "risk": null,
+    "reverted": null,
     "outcome": "merged",
     "start": "2026-12-08T06:00:00.000Z",
     "waits": {
@@ -787,6 +859,7 @@
         "end": "2026-12-08T07:00:00.000Z",
         "outcome": null,
         "reason": null,
+        "ownerWaits": [],
         "sessionProvider": "plain",
         "agent": "claude-code",
         "tokens": [
@@ -828,6 +901,13 @@
       "questions": 0
     },
     "pr": 210,
+    "title": null,
+    "author": null,
+    "authorGroup": null,
+    "priority": null,
+    "flow": null,
+    "risk": null,
+    "reverted": null,
     "outcome": "merged",
     "start": "2026-12-08T07:00:00.000Z",
     "waits": {
@@ -874,6 +954,7 @@
         "end": "2026-12-08T08:00:00.000Z",
         "outcome": null,
         "reason": null,
+        "ownerWaits": [],
         "sessionProvider": "plain",
         "agent": "claude-code",
         "tokens": [
@@ -915,6 +996,13 @@
       "questions": 0
     },
     "pr": 211,
+    "title": null,
+    "author": null,
+    "authorGroup": null,
+    "priority": null,
+    "flow": null,
+    "risk": null,
+    "reverted": null,
     "outcome": "merged",
     "start": "2026-12-08T08:00:00.000Z",
     "waits": {
@@ -961,6 +1049,7 @@
         "end": "2026-12-08T09:00:00.000Z",
         "outcome": null,
         "reason": null,
+        "ownerWaits": [],
         "sessionProvider": "plain",
         "agent": "claude-code",
         "tokens": [
@@ -1002,6 +1091,13 @@
       "questions": 0
     },
     "pr": 212,
+    "title": null,
+    "author": null,
+    "authorGroup": null,
+    "priority": null,
+    "flow": null,
+    "risk": null,
+    "reverted": null,
     "outcome": "merged",
     "start": "2026-12-08T09:00:00.000Z",
     "waits": {
@@ -1048,6 +1144,7 @@
         "end": "2026-12-08T10:00:00.000Z",
         "outcome": null,
         "reason": null,
+        "ownerWaits": [],
         "sessionProvider": "plain",
         "agent": "claude-code",
         "tokens": [
@@ -1089,6 +1186,13 @@
       "questions": 0
     },
     "pr": 213,
+    "title": null,
+    "author": null,
+    "authorGroup": null,
+    "priority": null,
+    "flow": null,
+    "risk": null,
+    "reverted": null,
     "outcome": "merged",
     "start": "2026-12-08T10:00:00.000Z",
     "waits": {
@@ -1135,6 +1239,7 @@
         "end": "2026-12-08T11:00:00.000Z",
         "outcome": null,
         "reason": null,
+        "ownerWaits": [],
         "sessionProvider": "plain",
         "agent": "claude-code",
         "tokens": [
@@ -1176,6 +1281,13 @@
       "questions": 0
     },
     "pr": 214,
+    "title": null,
+    "author": null,
+    "authorGroup": null,
+    "priority": null,
+    "flow": null,
+    "risk": null,
+    "reverted": null,
     "outcome": "merged",
     "start": "2026-12-08T11:00:00.000Z",
     "waits": {
@@ -1222,6 +1334,7 @@
         "end": "2026-12-08T12:00:00.000Z",
         "outcome": null,
         "reason": null,
+        "ownerWaits": [],
         "sessionProvider": "plain",
         "agent": "claude-code",
         "tokens": [
@@ -1263,6 +1376,13 @@
       "questions": 0
     },
     "pr": 215,
+    "title": null,
+    "author": null,
+    "authorGroup": null,
+    "priority": null,
+    "flow": null,
+    "risk": null,
+    "reverted": null,
     "outcome": "merged",
     "start": "2026-12-08T12:00:00.000Z",
     "waits": {
@@ -1309,6 +1429,7 @@
         "end": "2026-12-08T13:00:00.000Z",
         "outcome": null,
         "reason": null,
+        "ownerWaits": [],
         "sessionProvider": "plain",
         "agent": "claude-code",
         "tokens": [
@@ -1350,6 +1471,13 @@
       "questions": 0
     },
     "pr": 216,
+    "title": null,
+    "author": null,
+    "authorGroup": null,
+    "priority": null,
+    "flow": null,
+    "risk": null,
+    "reverted": null,
     "outcome": "merged",
     "start": "2026-12-09T05:00:00.000Z",
     "waits": {
@@ -1396,6 +1524,7 @@
         "end": "2026-12-09T06:00:00.000Z",
         "outcome": null,
         "reason": null,
+        "ownerWaits": [],
         "sessionProvider": "plain",
         "agent": "claude-code",
         "tokens": [
@@ -1437,6 +1566,13 @@
       "questions": 0
     },
     "pr": 217,
+    "title": null,
+    "author": null,
+    "authorGroup": null,
+    "priority": null,
+    "flow": null,
+    "risk": null,
+    "reverted": null,
     "outcome": "merged",
     "start": "2026-12-09T06:00:00.000Z",
     "waits": {
@@ -1483,6 +1619,7 @@
         "end": "2026-12-09T07:00:00.000Z",
         "outcome": null,
         "reason": null,
+        "ownerWaits": [],
         "sessionProvider": "plain",
         "agent": "claude-code",
         "tokens": [
@@ -1524,6 +1661,13 @@
       "questions": 0
     },
     "pr": 218,
+    "title": null,
+    "author": null,
+    "authorGroup": null,
+    "priority": null,
+    "flow": null,
+    "risk": null,
+    "reverted": null,
     "outcome": "merged",
     "start": "2026-12-09T07:00:00.000Z",
     "waits": {
@@ -1570,6 +1714,7 @@
         "end": "2026-12-09T08:00:00.000Z",
         "outcome": null,
         "reason": null,
+        "ownerWaits": [],
         "sessionProvider": "plain",
         "agent": "claude-code",
         "tokens": [
@@ -1611,6 +1756,13 @@
       "questions": 0
     },
     "pr": 219,
+    "title": null,
+    "author": null,
+    "authorGroup": null,
+    "priority": null,
+    "flow": null,
+    "risk": null,
+    "reverted": null,
     "outcome": "merged",
     "start": "2026-12-09T08:00:00.000Z",
     "waits": {
@@ -1657,6 +1809,7 @@
         "end": "2026-12-09T09:00:00.000Z",
         "outcome": null,
         "reason": null,
+        "ownerWaits": [],
         "sessionProvider": "plain",
         "agent": "claude-code",
         "tokens": [
@@ -1698,6 +1851,13 @@
       "questions": 0
     },
     "pr": 220,
+    "title": null,
+    "author": null,
+    "authorGroup": null,
+    "priority": null,
+    "flow": null,
+    "risk": null,
+    "reverted": null,
     "outcome": "merged",
     "start": "2026-12-09T09:00:00.000Z",
     "waits": {
@@ -1744,6 +1904,7 @@
         "end": "2026-12-09T10:00:00.000Z",
         "outcome": null,
         "reason": null,
+        "ownerWaits": [],
         "sessionProvider": "plain",
         "agent": "claude-code",
         "tokens": [
@@ -1785,6 +1946,13 @@
       "questions": 0
     },
     "pr": 221,
+    "title": null,
+    "author": null,
+    "authorGroup": null,
+    "priority": null,
+    "flow": null,
+    "risk": null,
+    "reverted": null,
     "outcome": "merged",
     "start": "2026-12-09T10:00:00.000Z",
     "waits": {
@@ -1831,6 +1999,7 @@
         "end": "2026-12-09T11:00:00.000Z",
         "outcome": null,
         "reason": null,
+        "ownerWaits": [],
         "sessionProvider": "plain",
         "agent": "claude-code",
         "tokens": [
@@ -1872,6 +2041,13 @@
       "questions": 0
     },
     "pr": 222,
+    "title": null,
+    "author": null,
+    "authorGroup": null,
+    "priority": null,
+    "flow": null,
+    "risk": null,
+    "reverted": null,
     "outcome": "merged",
     "start": "2026-12-09T11:00:00.000Z",
     "waits": {
@@ -1918,6 +2094,7 @@
         "end": "2026-12-09T12:00:00.000Z",
         "outcome": null,
         "reason": null,
+        "ownerWaits": [],
         "sessionProvider": "plain",
         "agent": "claude-code",
         "tokens": [
@@ -1959,6 +2136,13 @@
       "questions": 0
     },
     "pr": null,
+    "title": null,
+    "author": null,
+    "authorGroup": null,
+    "priority": null,
+    "flow": null,
+    "risk": null,
+    "reverted": null,
     "outcome": "failed",
     "start": "2026-12-08T12:30:00.000Z",
     "waits": {
@@ -1993,6 +2177,7 @@
         "end": "2026-12-08T15:30:00.000Z",
         "outcome": "failed",
         "reason": null,
+        "ownerWaits": [],
         "sessionProvider": "plain",
         "agent": "codex",
         "tokens": [

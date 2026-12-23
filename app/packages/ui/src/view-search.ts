@@ -1,7 +1,16 @@
-import { ChoiceLevel, ChoiceQuery, ChoiceRisk, type CostWindow, HistoryQuery, MeasureWindow } from '@cedarloom/core';
+import {
+  ChoiceLevel,
+  ChoiceQuery,
+  ChoiceRisk,
+  type CostWindow,
+  HistoryQuery,
+  MeasureWindow,
+  type Picks,
+  TASK_FILTERS,
+} from '@cedarloom/core';
 import { AXES, type Axis } from './bench-measures.ts';
 import { INBOX_PICKS, type InboxPick } from './inbox-rows.ts';
-import { ORDER_NAMES, type Order, PERIOD_NAMES, type Period, STATUS_NAMES, type Status } from './task-measures.ts';
+import { ORDER_NAMES, type Order, PERIOD_NAMES, type Period } from './task-measures.ts';
 
 // A value the view knows, else none: a stale or edited link opens the view's default.
 const oneOf = <T extends string>(values: readonly T[], value: unknown): T | undefined =>
@@ -9,16 +18,19 @@ const oneOf = <T extends string>(values: readonly T[], value: unknown): T | unde
 
 const named = (value: unknown): string | undefined => (typeof value === 'string' && value !== '' ? value : undefined);
 
-/** The filters and order of Tasks, kept in the address of the list and of a task's detail. */
-export type TasksSearch = {
-  model?: string | undefined;
-  status?: Status | undefined;
-  period?: Period | undefined;
-  order?: Order | undefined;
-};
+/**
+ * The filters and order of Tasks, kept in the address of the list and of a task's detail: each filter under its option name of
+ * `cedarloom tasks`. A value no task has stays, as its select shows it.
+ */
+export type TasksSearch = Picks & { period?: Period | undefined; order?: Order | undefined };
 export const tasksSearch = (search: Record<string, unknown>): TasksSearch => ({
-  model: named(search['model']),
-  status: oneOf(STATUS_NAMES, search['status']),
+  // The router reads a bare number as one.
+  ...Object.fromEntries(
+    (['search', ...TASK_FILTERS] as const).map((name) => {
+      const value = search[name];
+      return [name, named(typeof value === 'number' ? String(value) : value)];
+    }),
+  ),
   period: oneOf(PERIOD_NAMES, search['period']),
   order: oneOf(ORDER_NAMES, search['order']),
 });

@@ -16,7 +16,7 @@
     "listed": 400,
     "files": {
       "plugins/cedarloom/skills/setup/assets/project.md": 600,
-      "plugins/cedarloom/instructions/global.md": 1100,
+      "plugins/cedarloom/instructions/global.md": 200,
       "packages/hosts/src/agent/claude-notes.md": 300,
       "packages/hosts/src/agent/codex-notes.md": 300,
       "packages/hosts/src/agent/antigravity-notes.md": 300,
@@ -60,7 +60,7 @@
     "plugins/cedarloom/skills/setup/references/devcontainer.md": 908,
     "plugins/cedarloom/skills/setup/assets/work.md": 120,
     "plugins/cedarloom/skills/setup/references/release.md": 2706,
-    "plugins/cedarloom/instructions/global.md": 1021,
+    "plugins/cedarloom/instructions/global.md": 177,
     "plugins/cedarloom/instructions/agents/recheck.md": 468,
     "plugins/cedarloom/instructions/agents/research.md": 415,
     "plugins/cedarloom/instructions/agents/review.md": 1052,

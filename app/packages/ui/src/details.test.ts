@@ -1,3 +1,4 @@
+import { UNREAD } from '@cedarloom/core/task-samples';
 import { describe, expect, it } from 'vitest';
 import type { components } from './openapi.d.ts';
 import { heldDetail, mishapDetail, toolCallDetail } from './row-details.ts';
@@ -46,6 +47,7 @@ const scoredTask: Task = {
       ],
       calls: { failed: 3, repeated: 2 },
       reason: null,
+      ownerWaits: [],
     },
     {
       kind: 'follow-up',
@@ -56,6 +58,7 @@ const scoredTask: Task = {
       ],
       calls: { failed: 1, repeated: 0 },
       reason: null,
+      ownerWaits: [],
     },
   ],
   score: 57,
@@ -64,6 +67,7 @@ const scoredTask: Task = {
     tokens: { build: 0.71, fix: 0.29 },
   },
   waits: { queue: 0, owner: 1, ci: 2, limit: 0 },
+  ...UNREAD,
 };
 
 const failedTask: Task = {
@@ -78,6 +82,7 @@ const failedTask: Task = {
       tokens: null,
       calls: null,
       reason: { class: 'no result', text: 'ended failed without a pull request' },
+      ownerWaits: [],
     },
   ],
 };

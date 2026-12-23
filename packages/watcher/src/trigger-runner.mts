@@ -20,8 +20,8 @@ import { startFlowRun } from './runs/start.mts';
 import { listRuns, MAX_CHAIN_DEPTH, type RunState } from '@cedarloom/flow/journal';
 import { CHANGE_PAGE, issueChange, mergesSince } from './schedules.mts';
 import { background, backgroundRun } from './background.mts';
-import { type Config, homeOf, type Job, key, labelsOf, log, message, namesOf, note, type Poll, repositoryOf, type Role, sameLabel, trackerOf, trackersOf, watched } from './common.mts';
-import { FlowValidationError, issueRisk } from '@cedarloom/config/flow';
+import { type Config, homeOf, type Job, key, labelsOf, log, message, note, type Poll, repositoryOf, type Role, sameLabel, trackerOf, trackersOf, watched } from './common.mts';
+import { FlowValidationError } from '@cedarloom/config/flow';
 import { headOf, withBot } from './ends.mts';
 import { flowHooks } from './runs/ended.mts';
 import { taskRisk } from './select/issue-reads.mts';
@@ -316,8 +316,8 @@ function fire(repo: string, home: string, issues: string, name: string, spec: Tr
     if ('hold' in found) { held = said(`held: ${found.hold}`); break; }
     if ('skip' in found) { pass(m, where, found.skip, depth !== null && depth > MAX_CHAIN_DEPTH ? 'warn' : 'info'); continue; }
     const branch = found.branch ?? triggerBranch(name, n!, outside ? home : null);
-    // A run of no subject takes the default risk class: its text is the watcher's own, with the provider's link in it.
-    const risk = n === null ? (parent === null && subject === undefined ? 'elevated' : issueRisk(found.body)) : taskRisk(repo, !outside && (subject !== 'pull-request' || namesOf(repo).issues === 'github'), n, found.body, found.labels, poll);
+    // A run of no subject has no labels, so it takes the class of an issue without a risk label.
+    const risk = taskRisk(repo, found.labels);
     // The trigger's models take the build step, which must not run below its floor where floored (critical work).
     const below = spec.models === undefined ? null : overrideBelow('build', spec.models as Candidate[], classModels(cfg.models, risk).floors, risk, cfg.grades);
     if (below !== null) { pass(m, where, `the trigger's models run below the floor: ${below}`, 'warn'); continue; }

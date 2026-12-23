@@ -8,8 +8,9 @@ With `flow.batch.enabled` on, the watcher groups the ready issues that would sta
 
 An issue starts alone, never in a batch, where it is:
 
-- critical (its `Risk` line or a risk label),
+- critical (its [risk label](start-order.md#risk-label)),
 - a part of a stack ([Stacked pull requests](stacks.md)),
+- without a risk label, or with the refine label, in a flow that [triages](start-order.md#triage-and-refine): its own run does that first and gives it back, and the next ready read can batch it,
 - in your queue ([Queue](start-order.md#queue)),
 - a retry of a failed start, or has a model override (a label or `cedarloom model set`),
 - held, claimed or blocked by an issue outside its batch.
@@ -35,7 +36,7 @@ The run's brief names every issue and holds each issue's trusted thread. The bui
 
 A flow that is a chain (`builtin/full`: shape, then build) carries the batch to its next run: the run that follows the first issue's shape builds the batch's other issues too, each read again first; one closed, taken, held or critical by then stays out. A batch issue that no next run takes (the shape split the first issue into other issues, say) goes to you with `cl:needs-human`.
 
-A run that ends other than done or merged gives every issue of the batch to you, with `cl:needs-human` and a comment naming the run, as it does a single issue ([Flow runs](index.md#flow-runs)). A batch run takes no retry.
+A run that ends other than done or merged gives every issue of the batch to you, with `cl:needs-human` and a comment naming the run, as it does a single issue ([Flow runs](index.md#flow-runs)). A batch run takes no retry. Where the flow's ready check refuses some of the issues, only those go to you, each with what the check found: the others keep their ready label and start again without them, alone or in another batch.
 
 ## Config
 

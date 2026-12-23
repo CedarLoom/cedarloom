@@ -36,7 +36,7 @@ type Turn = { risk: Risk; retry: boolean; overridden: boolean; now: ReturnType<t
 // The issue's risk, and its room as its turn comes; null where it waits.
 function turnOf(s: ReadyStart, hold: HoldStart): Turn | null {
   const { l, issue, files, group } = s;
-  const { repo, home, cfg, poll, inside, issues, ref, waiting } = l;
+  const { repo, home, cfg, poll, issues, ref, waiting } = l;
   const { models: { build } } = cfg;
   const n = issue.number;
   // It starts on its size's build candidates, where models.build names some, critical work on the first candidate or one within the
@@ -44,7 +44,7 @@ function turnOf(s: ReadyStart, hold: HoldStart): Turn | null {
   // failed only where that is the first. A size none of whose candidates can run waits alone: it holds neither a leftover run
   // (hostWaits) nor a scheduled run (readyWaits).
   const sized = sizeOfAll([issue.body, ...(group?.issues.slice(1).map((m) => issues.find((i) => i.number === m)?.body ?? '') ?? [])].map(size));
-  const risk = higher(taskRisk(home, inside, n, issue.body, issue.labels.map((l) => l.name), poll), group?.risk);
+  const risk = higher(taskRisk(home, issue.labels.map((l) => l.name)), group?.risk);
   const risky = risk === 'critical';
   const retry = retried(l, issue);
   const levelBuild = cfg.models.levels?.build[risk] ?? build;
@@ -92,16 +92,16 @@ function readItem({ l: { home, inside, names, ready }, issue }: ReadyStart, hold
 }
 type Fresh = { leadRisk: Risk; batched: { item: Item; risk: Risk }[] };
 // The issue's risk and its batch's other issues, as they are now.
-function readBatch({ l: { repo, home, cfg, poll, inside, names, ready, ref }, c: { candidates }, posts: { trusted, appPending }, issue, group }: ReadyStart, item: Item): Fresh {
+function readBatch({ l: { repo, home, cfg, poll, names, ready, ref }, c: { candidates }, posts: { trusted, appPending }, issue, group }: ReadyStart, item: Item): Fresh {
   const n = issue.number;
-  // Re-check Risk from the freshly read body and labels, which the run starts at. A batch's other issues are read again as well: one no
+  // The class by the labels read just now, which the run starts at. A batch's other issues are read again as well: one no
   // longer open, ready, unclaimed, trusted or below critical stays out of the batch and goes back to its own run.
-  const leadRisk = taskRisk(home, inside, n, item.body, item.labels.map((l) => l.name), poll);
+  const leadRisk = taskRisk(home, item.labels.map((l) => l.name));
   const found = leadRisk === 'critical' || !group ? [] : group.issues.slice(1).flatMap((m) => {
     try {
       const it = trackerOf(home).read(home, m, false), h = it.labels.map((l) => l.name.toLowerCase());
       const ok = !it.pullRequest && it.number === m && it.state === 'OPEN' && sameRepo(it.repo, home) && h.includes(ready.toLowerCase()) && ![names.session, names.needsHuman, names.deferred].some((l) => h.includes(l.toLowerCase())) && trusted(it) && !appPending(it);
-      const itRisk = ok ? taskRisk(home, inside, m, it.body, it.labels.map((l) => l.name), poll) : 'critical';
+      const itRisk = ok ? taskRisk(home, it.labels.map((l) => l.name)) : 'critical';
       if (itRisk === 'critical') return [];
       // The owner's ready.before steps hold each issue of the batch, as they hold one that starts alone.
       const stop = readyHold(cfg.flow.points.ready.before, { repo, issue: m, title: it.title, labels: it.labels.map((l) => l.name), risk: itRisk, branch: branchOf(branchStem(null, m), it.title, it.labels.map((l) => l.name)) });

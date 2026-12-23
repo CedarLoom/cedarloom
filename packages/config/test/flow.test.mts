@@ -59,12 +59,12 @@ function makeDir(t: TestContext) {
   return root;
 }
 
-// Canonical builtin/build delivery spine matching ADR 0013 and critical.md.
+// Canonical builtin/implement-review delivery spine matching ADR 0013 and critical.md.
 function canonicalBuildTemplate(overrides: Partial<Draft> = {}): Draft {
   return {
     schemaVersion: 1,
-    id: 'builtin/build',
-    name: 'Build',
+    id: 'builtin/implement-review',
+    name: 'Implement with review',
     description: 'Build, review, security review, fix, recheck, gate and ship.',
     entry: 'build',
     steps: [
@@ -110,11 +110,31 @@ void test('flow: step kinds skill instruction: a skill step names its skill, an 
   for (const role of ['review', 'recheck', 'securityReview']) assert.throws(() => stepOf({ kind: 'instruction', text: 'x', role }), new RegExp(`role: instruction steps cannot declare role=${role}`));
 });
 
+void test('flow: when: a step may be skipped by labels only where it checks no write, has an ok transition and gives no later step a value', () => {
+  const [list, triage, ...ends] = readOnlyTriageTemplate().steps;
+  const check = (step: object, first: object = {}) => validateFlowTemplate(readOnlyTriageTemplate({ steps: [{ ...list!, ...first }, { ...triage!, ...step }, ...ends] }), { layer: 'user' });
+  const when = { labels: { has: ['@refine', 'area: docs'], lacks: ['@risk'] } };
+  assert.deepEqual(check({ when }).steps[1], { ...triage, when });
+  assert.deepEqual(check({}, { when }).steps[0], { ...list, when });
+  for (const role of ['spec', 'review', 'recheck', 'securityReview', 'fix']) assert.throws(() => check({ role, when }), new RegExp(`when: a step with role=${role} always runs`));
+  assert.throws(() => check({ when, transitions: { approved: 'done', fail: 'failed' } }), /when: the step needs an ok transition/);
+  assert.throws(() => check({ when: { labels: { has: ['@owner'] } } }), /@owner names no label role/);
+  assert.throws(() => check({ when: { labels: {} } }), /must name has or lacks/);
+  assert.throws(() => check({ when: { risk: ['critical'] } }), /unknown key risk/);
+  assert.doesNotThrow(() => check({ text: 'Read {{steps.list.output}}.' }));
+  assert.throws(() => check({ text: 'Read {{steps.list.output}}.' }, { when }), /names step list, which does not always run before it/);
+  // A gate and an end always run.
+  const gated = canonicalBuildTemplate();
+  gated.steps = gated.steps.map((s) => (s['kind'] === 'gate' ? { ...s, when } : s));
+  assert.throws(() => validateFlowTemplate(gated, { layer: 'user' }), /unknown key when/);
+});
+
 void test('flow: flow-template.schema.json targets real plugin scripts and validates its range boundaries', () => {
   const schema = JSON.parse(readFileSync(SCHEMA_FILE, 'utf8'));
   for (const id of STATIC_SCRIPT_IDS) {
     const desc = resolveStaticScript(id);
     const target = desc.scriptPath;
+    if (target === null) continue;
     const fd = openSync(target, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
     try {
       assert.equal(fstatSync(fd).isFile(), true);
@@ -157,7 +177,7 @@ void test('flow: flow-template.schema.json targets real plugin scripts and valid
 
 void test('flow: validates canonical templates, enforces static script allowlist, args, writeAccess, per-step roles, deferred-key bans and graph invariants', () => {
   const def = validateFlowTemplate(canonicalBuildTemplate(), { layer: 'builtin' });
-  assert.equal(def.id, 'builtin/build');
+  assert.equal(def.id, 'builtin/implement-review');
 
   const ro = validateFlowTemplate(readOnlyTriageTemplate(), { layer: 'user' });
   assert.equal(ro.entry, 'list');
@@ -658,15 +678,15 @@ void test('flow: instruction file confinement: a step reads its file from its te
   assert.deepEqual(loadFlowById('own', { project, env, instructions: true }).instructions.map((i) => i.text), ['The repository\'s text.\n']);
 });
 
-void test('flow: chain validation: the built-in Full chains Shape and Build, and a chain naming a chain or itself, a missing link or a flow twice fails naming the link', (t) => {
+void test('flow: chain validation: the built-in Full chains Shape and Implement with review, and a chain naming a chain or itself, a missing link or a flow twice fails naming the link', (t) => {
   const root = makeDir(t);
   const env = { ...process.env, XDG_CONFIG_HOME: join(root, 'config'), XDG_STATE_HOME: join(root, 'state') };
-  assert.deepEqual(loadChainById('builtin/full', { project: null, env })?.chain.chain, ['builtin/shape', 'builtin/build']);
-  assert.equal(loadChainById('builtin/build', { project: null, env }), null);
+  assert.deepEqual(loadChainById('builtin/full', { project: null, env })?.chain.chain, ['builtin/shape', 'builtin/implement-review']);
+  assert.equal(loadChainById('builtin/implement-review', { project: null, env }), null);
   const userFlows = join(root, 'config', 'cedarloom', 'flows');
   mkdirSync(userFlows, { recursive: true });
   const put = (id: string, chain: string[]) => writeFileSync(join(userFlows, `${id}.chain.json`), JSON.stringify({ schemaVersion: 1, id, name: id, description: `${id} chain`, chain }));
-  put('both', ['builtin/shape', 'builtin/build']);
+  put('both', ['builtin/shape', 'builtin/implement-review']);
   assert.equal(loadChainById('both', { project: null, env })?.layer, 'user');
   // A repository's template never takes the id of the owner's chain, which a run of that id starts instead.
   const at = { git: () => { throw new Error('read the repository'); }, ref: 'main', flow: FLOW, modelFloor: {} };
@@ -675,8 +695,8 @@ void test('flow: chain validation: the built-in Full chains Shape and Build, and
     ['nested', ['builtin/shape', 'both'], /flow chain nested: both is a chain, which no chain names/],
     ['self', ['builtin/shape', 'self'], /flow chain self: names itself/],
     ['missing', ['builtin/shape', 'gone'], /flow template gone: not found/],
-    ['twice', ['builtin/build', 'builtin/build'], /flow chain twice: names a flow twice/],
-    ['long', ['builtin/shape', 'builtin/build', 'builtin/maintain', 'builtin/backlog'], /flow chain long: chain must list 2 or 3 flow ids/],
+    ['twice', ['builtin/implement-review', 'builtin/implement-review'], /flow chain twice: names a flow twice/],
+    ['long', ['builtin/shape', 'builtin/implement-review', 'builtin/maintain', 'builtin/backlog'], /flow chain long: chain must list 2 or 3 flow ids/],
   ] as [string, string[], RegExp][]) {
     put(id, chain);
     assert.throws(() => loadChainById(id, { project: null, env }), message, id);
@@ -686,7 +706,7 @@ void test('flow: chain validation: the built-in Full chains Shape and Build, and
 void test('flow: loadFlowById loads each shipped template and a user or project template for its layer, and refuses a linked project template or one a project may not run', (t) => {
   const root = makeDir(t);
   const env = { ...process.env, XDG_CONFIG_HOME: join(root, 'config'), XDG_STATE_HOME: join(root, 'state') };
-  for (const id of ['builtin/build', 'builtin/plain', 'builtin/shape', 'builtin/maintain', 'builtin/backlog']) {
+  for (const id of ['builtin/implement-review', 'builtin/implement', 'builtin/shape', 'builtin/maintain', 'builtin/backlog']) {
     const { template, layer } = loadFlowById(id, { project: null, env });
     assert.deepEqual([template.id, layer], [id, 'builtin']);
   }
@@ -742,7 +762,7 @@ void test('flow delete: removes a template only at its planHash, and refuses a m
   assert.throws(() => deleteFlowTemplate(target, opts(planHash)), (e) => e instanceof FlowPlanHashMismatchError && e.actualPlanHash === null);
   assert.throws(() => deleteFlowTemplate(join(projectRoot, 'none', 'x.flow.json'), opts(planHash)), FlowPlanHashMismatchError);
 
-  const builtin = join(flowsDir, 'build.flow.json');
+  const builtin = join(flowsDir, 'implement-review.flow.json');
   writeFileSync(builtin, JSON.stringify(canonicalBuildTemplate()), { mode: 0o600 });
   assert.throws(() => deleteFlowTemplate(builtin, opts(planHashOf(validateFlowTemplate(canonicalBuildTemplate())))), /builtin flow templates are read-only/);
   assert.ok(existsSync(builtin));
@@ -787,7 +807,7 @@ void test('flow: previewFlowTemplate and saveFlowTemplate enforce CAS, policy up
 
   // Saving builtin/* template is refused.
   assert.throws(
-    () => saveFlowTemplate(join(flowsDir, 'build.flow.json'), canonicalBuildTemplate(), { expectedPlanHash: null, rootDir: projectRoot, layer: 'user' }),
+    () => saveFlowTemplate(join(flowsDir, 'implement-review.flow.json'), canonicalBuildTemplate(), { expectedPlanHash: null, rootDir: projectRoot, layer: 'user' }),
     FlowValidationError,
   );
 

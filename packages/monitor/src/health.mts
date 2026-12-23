@@ -18,7 +18,8 @@ import { parsed, readLog } from '@cedarloom/shared/log';
 import { releaseOf, type Pr } from '@cedarloom/watcher/watch';
 import { type Machine, readHost, readMachine } from '@cedarloom/watcher/capacity';
 import { readResources } from '@cedarloom/watcher/resources';
-import { continued, fold, hoursToMerge, median, read, rounds, tokensKnown, total } from '@cedarloom/watcher/tasks';
+import { rounds } from '@cedarloom/shared/task-filters';
+import { continued, fold, hoursToMerge, median, read, tokensKnown, total } from '@cedarloom/watcher/tasks';
 import { endedInQueue, type Task } from '@cedarloom/shared/task-record';
 
 export type Health = { schema_version: 1; at: string; checks: Check[] };

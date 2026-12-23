@@ -3,7 +3,7 @@ import type { HealthReport, SetupChecks } from './machine.ts';
 import type { OwnerSteps, WatcherOverview, WatcherRuns } from './watcher-control.ts';
 import type { TaskRecords } from './measures.ts';
 import type { UsageReport } from './capacity.ts';
-import { choiceEntry, entryState, GAVE_UP, type Marks, taskRef } from './attention-entries.ts';
+import { choiceEntry, entryState, GAVE_UP, type Marks, stepRef, taskRef } from './attention-entries.ts';
 import type { ChoiceMade } from './choices.ts';
 import type { Code, Finding, Params } from './finding.ts';
 import { failureReason } from './task-reason.ts';
@@ -101,9 +101,7 @@ const ownerItems = (overview: AttentionReads['overview'], steps: OwnerSteps | nu
     ...pulls.map((params) => amber('attention.pull-needs-owner', params)),
     ...(steps?.steps ?? [])
       .filter((step) => !repeated(step))
-      .map(({ kind, target, reason }) =>
-        amber('attention.owner-step', { step: target === '' ? kind : `${kind} ${target}`, reason }),
-      ),
+      .map((step) => amber('attention.owner-step', { step: stepRef(step), reason: step.reason })),
   ];
 };
 

@@ -281,6 +281,9 @@ importers:
       '@cedarloom/hosts':
         specifier: workspace:*
         version: link:../../../packages/hosts
+      '@cedarloom/monitor':
+        specifier: workspace:*
+        version: link:../../../packages/monitor
       '@cedarloom/shared':
         specifier: workspace:*
         version: link:../../../packages/shared

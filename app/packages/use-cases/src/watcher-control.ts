@@ -9,7 +9,7 @@ import {
   type Finding,
   type QuestionAnswer,
   AttentionMarks,
-  type EntryId,
+  type AttentionMark,
   type MarkAction,
   type NeedsOwner,
   OwnerSteps,
@@ -120,7 +120,7 @@ export const attentionMarks = (exec: Exec): Promise<Opened<AttentionMarks>> =>
 export const attentionMark = (
   exec: Exec,
   action: MarkAction,
-  ids: readonly EntryId[],
+  ids: AttentionMark['ids'],
 ): Promise<Opened<AttentionMarks>> => whole(exec, 'cedarloom', ['attention', action, ...ids, '--json'], AttentionMarks);
 
 /**

@@ -11,7 +11,7 @@ import { workerOf, type Agent, type Worker } from '@cedarloom/hosts/registry';
 import { MAX_RESET_MS } from '@cedarloom/hosts/agent/usage';
 import { ENV_FILE, envOf, pinEnv, quoted, settingsOf } from '@cedarloom/providers/session/pinned-env';
 import { capabilitiesAgent, checkReads, continuedBrief, git, inside, mergeArg, mergeInto, NUDGE, otherHolder, realOr, refuseUnloaded, stateDir, workerEnv, workerSettings, workerStyle } from '@cedarloom/providers/session/worker';
-import { clearRun, FLOW_DRAFT, PR_FIELDS, readBrief, readResult, RESULT, type Result } from '@cedarloom/providers/session/worker-files';
+import { BRIEF, clearRun, FLOW_DRAFT, PR_FIELDS, readBrief, readResult, RESULT, writeBrief, type Result } from '@cedarloom/providers/session/worker-files';
 import { createdSince, jobContainers, removeContainers } from '@cedarloom/providers/session/containers';
 import { JOB_ID } from '@cedarloom/providers/session/process';
 import { requireProgram } from '@cedarloom/shared/lock';
@@ -161,7 +161,7 @@ function jobStatus(job: Job): Status {
   return job.stopped ? out('stopped', null, `the worker was stopped without ${RESULT}`) : out('failed', null, `the worker ended without ${RESULT}`);
 }
 
-// Keeps the result file and the worker settings out of the worker's commits and out of cleanup's count; info/exclude is shared by every worktree of the repository, so it is written before Orca starts the worker.
+// Keeps the brief, the result file and the worker settings out of the worker's commits and out of cleanup's count; info/exclude is shared by every worktree of the repository, so it is written before Orca starts the worker.
 function excludeFiles(repo: string) {
   const exclude = resolve(repo, git(repo, 'rev-parse', '--git-path', 'info/exclude'));
   let excluded = '';
@@ -181,7 +181,7 @@ function excludeFiles(repo: string) {
     }
   }
   const lines = excluded.split(/\r?\n/);
-  const missing = [RESULT, SETTINGS, VERDICTS, POINT_FILES, GATE_LOG, GATE_RUN, PR_FIELDS, FLOW_DRAFT].map((path) => `/${path}`).filter((line) => !lines.includes(line));
+  const missing = [RESULT, BRIEF, SETTINGS, VERDICTS, POINT_FILES, GATE_LOG, GATE_RUN, PR_FIELDS, FLOW_DRAFT].map((path) => `/${path}`).filter((line) => !lines.includes(line));
   if (!missing.length) return;
   mkdirSync(dirname(exclude), { recursive: true });
   const fd = openSync(exclude, constants.O_WRONLY | constants.O_APPEND | constants.O_CREAT | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
@@ -230,12 +230,16 @@ function dropSettings(worktree: string) {
   if (folder) rmSync(join(worktree, SETTINGS), { force: true });
 }
 
+// The most bytes of one argument of a program: Linux takes 128 KiB with its closing zero byte, macOS more.
+const MAX_ARGUMENT = (128 << 10) - 1;
 // Starts the worker's agent in the job's worktree as an Orca terminal agent with the brief as its first prompt, and records its pane key in job.json before the prompt check, so stop reaches its terminal.
 // Every value goes in the --flag=value form, so a brief that starts with "-" is no option.
 function launch(job: Job, worker: Worker, brief: string) {
   const { agent: name, model, effort } = worker;
+  const flag = `--prompt=${agent(name).prompt(brief)}`, size = Buffer.byteLength(flag);
+  if (size > MAX_ARGUMENT) throw new Error(`brief-too-long: Orca takes a brief as one argument of at most ${MAX_ARGUMENT} bytes, and this one has ${size}`);
   const { outcome, receipt, prompt } = orca<Launch>('agent', 'launch', `--worktree=id:${job.worktreeId}`, `--agent=${name}`,
-    ...(model === undefined ? [] : [`--model=${model}`]), ...(effort === undefined ? [] : [`--effort=${effort}`]), '--surface=terminal', `--prompt=${agent(name).prompt(brief)}`);
+    ...(model === undefined ? [] : [`--model=${model}`]), ...(effort === undefined ? [] : [`--effort=${effort}`]), '--surface=terminal', flag);
   // A terminal, so that stop can close it; Orca may fall back from a chat, never to one.
   if (outcome?.kind !== 'terminal' || !outcome.paneKey) throw new Error(`Orca started no terminal agent: ${receipt?.detail ?? 'its reply has no outcome'}`);
   writeJob({ ...job, paneKey: outcome.paneKey });
@@ -313,6 +317,7 @@ function start(argv: string[]) {
     // Recorded before the launch, so a worktree whose removal fails keeps a job that stop and cleanup reach.
     writeJob(record);
     if (merge !== undefined) mergeInto(record.worktree, merge);
+    writeBrief(record.worktree, brief);
     if (worker.agent === 'claude') writeSettings(record.worktree, join(jobsDir(), job), record.reads);
     launch(record, worker, brief);
   } catch (e) {
@@ -352,6 +357,7 @@ function startIn(worktree: string, repo: string, branch: string, worker: Worker,
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   try {
     clearRun(record.worktree);
+    writeBrief(record.worktree, brief);
     writeFileSync(join(dir, 'brief.md'), brief, { flag: 'wx' });
     writeJob(record);
     if (worker.agent === 'claude') writeSettings(record.worktree, dir, record.reads);
@@ -403,7 +409,8 @@ function continueJob(id: string, argv: string[]) {
     // A result file the stopped run left (one stopped at its usage cap may have written it) would be read as the new run's. Only inside a .cedarloom folder: a link there must not send the removal elsewhere.
     let folder = false;
     try { folder = lstatSync(join(old.worktree, '.cedarloom')).isDirectory(); } catch { /* none */ }
-    if (folder) rmSync(join(old.worktree, RESULT), { force: true });
+    if (folder) for (const file of [BRIEF, RESULT]) rmSync(join(old.worktree, file), { force: true });
+    writeBrief(old.worktree, brief);
     const record: Job = { ...old, job, agent: worker.agent, paneKey: '', stopped: false, nudged: false };
     before = new Set(terminalsOf(old).map(paneOf));
     writeFileSync(join(dir, 'brief.md'), brief, { flag: 'wx' });

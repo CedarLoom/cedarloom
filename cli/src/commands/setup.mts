@@ -75,6 +75,7 @@ async function setupCommand(command: Setup) {
     const settingsFile = join(process.env['CLAUDE_CONFIG_DIR'] || join(homedir(), '.claude'), 'settings.json');
     const settings = readJson(settingsFile) as Doc | undefined;
     if (settings?.['statusLine'] === undefined) steps.push(`status line: add "statusLine": { "type": "command", "command": "cedarloom statusline" } to ${settingsFile}, the watcher's running jobs and your open steps`);
+    if (settings?.['attribution'] === undefined && settings?.['includeCoAuthoredBy'] === undefined) steps.push(`attribution: Claude Code names itself in commits and pull requests; for none, add "attribution": { "commit": "", "pr": "", "sessionUrl": false } to ${settingsFile}`);
   }
 
   steps.push(...AGENTS.filter((a) => agents.includes(a)).flatMap((a) => shortAnswerSteps(a, c.path)));

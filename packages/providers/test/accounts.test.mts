@@ -422,7 +422,7 @@ console.log(JSON.stringify({ job: args[1], status: 'running', result: null }));
       session: prov,
       accounts: { claude: 'pool/acc' },
       workerPermissionMode: 'bypassPermissions',
-      flow: { select: [{ when: {}, template: 'build-first' }], triggers: { build: { enabled: true } } },
+      flow: { select: [{ when: {}, template: 'build-first' }], triggers: { implement: { enabled: true } } },
       models: { build: [{ agent: 'claude', model: 'opus', effort: 'high' }] },
       watch: { repos: { 'o/r': { path: wRepo } } },
       ...extraCfg,

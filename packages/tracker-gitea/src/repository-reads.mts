@@ -48,18 +48,25 @@ export const rawRunsOf = ({ http, unlessUnsupported }: GiteaApi) => <R = GtActio
   return (Array.isArray(res.data) ? res.data : (res.data?.workflow_runs ?? [])).slice(0, limit);
 });
 
-// The head a Forgejo run's event payload names: only a pull request's run has one.
-const payloadHead = (r: GtForgejoRun): { ref?: unknown; repo?: { full_name?: unknown } | null } => {
+type Head = { ref?: unknown; repo?: { full_name?: unknown } | null };
+// A Forgejo run's event payload: a push's and a dispatch's name their full ref, a created tag's its ref_type, a release its release.
+type Payload = { ref?: unknown; ref_type?: unknown; release?: unknown; pull_request?: { head?: Head | null } | null };
+const payloadOf = (r: GtForgejoRun): Payload => {
   try {
-    return JSON.parse(r.event_payload || '{}')?.pull_request?.head ?? {};
+    return JSON.parse(r.event_payload || '{}') ?? {};
   } catch {
     return {};
   }
 };
-// The head branch a Forgejo run ran on.
+// The head a payload names: only a pull request's run has one.
+const payloadHead = (r: GtForgejoRun): Head => payloadOf(r).pull_request?.head ?? {};
+// The head branch a Forgejo run ran on; a tag's run has none, though its prettyref is the tag's name. A delete run runs on the
+// default branch, though its payload names what was deleted.
 export const runBranch = (r: GtForgejoRun): string | null => {
-  const { ref } = payloadHead(r);
+  const p = payloadOf(r);
+  const ref = p.pull_request?.head?.ref;
   if (typeof ref === 'string' && ref) return ref;
+  if (r.event !== 'delete' && (p.ref_type === 'tag' || p.release || (typeof p.ref === 'string' && p.ref.startsWith('refs/tags/')))) return null;
   return r.prettyref && !r.prettyref.startsWith('#') ? r.prettyref : null;
 };
 // The fork flag decides: a fork's run is never repo's own, also where its payload names repo (an AGit pull request's does), and a
@@ -79,7 +86,7 @@ const toForgejoRun = (repo: string, r: GtForgejoRun): CiRun => {
 };
 
 export const giteaReads = (api: GiteaApi) => {
-  const { flavor, http, get, all, unlessNotFound, unlessUnsupported, getRepo } = api;
+  const { flavor, http, get, all, unlessNotFound, unlessUnsupported, getRepo, getPr } = api;
   const links = linksOf(flavor);
   const rawRuns = rawRunsOf(api);
   const { combinedStatus } = checksOf(api);
@@ -116,11 +123,32 @@ export const giteaReads = (api: GiteaApi) => {
   const forgejo = flavor === 'forgejo';
   const byRef = (ref: string) => `ref=${encodeURIComponent(ref)}`;
   // Forgejo filters by no head branch, and a pull request's run has the ref refs/pull/<n>/head, so the branch is matched here.
-  // Once that branch is deleted, Forgejo names the pull request's head by that ref.
+  // Once that branch is deleted, Forgejo names the pull request's head refs/pull/<n>/head: its own runs have that ref, the push runs
+  // the branch's, which the pull request still names in head.label (empty for an AGit one, which has no branch).
+  const deletedBranchRuns = (repo: string, ref: string, n: string): CiRun[] => {
+    const head = getPr(repo, n).head;
+    const pushed = head?.label && head.repo?.full_name?.toLowerCase() === repo.toLowerCase() ? forgejoRuns(repo, byRef(`refs/heads/${head.label}`)) : [];
+    return [...forgejoRuns(repo, byRef(ref)), ...pushed].sort((a, b) => b.id - a.id);
+  };
   // shortcut: the 200 newest runs of the repository; page further once a closed pull request's runs are older than that.
-  const forgejoBranchRuns = (repo: string, branch: string): CiRun[] => (/^refs\/pull\/\d+\/head$/.test(branch)
-    ? forgejoRuns(repo, byRef(branch))
-    : forgejoRuns(repo, '', 4, (r) => runBranch(r) === branch));
+  const forgejoBranchRuns = (repo: string, branch: string): CiRun[] => {
+    const n = /^refs\/pull\/(\d+)\/head$/.exec(branch)?.[1];
+    return n === undefined ? forgejoRuns(repo, '', 4, (r) => runBranch(r) === branch) : deletedBranchRuns(repo, branch, n);
+  };
+  // Forgejo lists no workflows: they are the files, at any depth, of the first of these folders its default branch has, each named by
+  // its path in the folder. It names no disabled one.
+  const filesUnder = (repo: string, folder: string): string[] | null => {
+    const items = unlessNotFound(null, () => get<GtContent[]>(`/repos/${repoPath(repo)}/contents/${safePath(folder, 'folder path')}`).data);
+    if (!Array.isArray(items)) return null;
+    return items.flatMap((e) => (e.type === 'dir' ? (filesUnder(repo, `${folder}/${e.name}`) ?? []).map((name) => `${e.name}/${name}`) : e.type === 'file' ? [e.name] : []));
+  };
+  const forgejoWorkflows = (repo: string): number[] => {
+    for (const folder of ['.forgejo/workflows', '.gitea/workflows', '.github/workflows']) {
+      const files = filesUnder(repo, folder);
+      if (files) return files.filter((name) => /\.ya?ml$/.test(name)).map(workflowIdOf);
+    }
+    return [];
+  };
   // A scheduled run's ref is the bare branch name, every other run's the full one.
   const forgejoCompletedRuns = (repo: string, branch: string): CiRun[] => [`refs/heads/${branch}`, branch]
     .flatMap((ref) => forgejoRuns(repo, `${byRef(ref)}&status=success&status=failure&status=cancelled&status=skipped`, 2))
@@ -185,11 +213,11 @@ export const giteaReads = (api: GiteaApi) => {
     completedRuns: (repo, branch) => (forgejo
       ? forgejoCompletedRuns(repo, branch)
       : listRuns(repo, `?branch=${encodeURIComponent(branch)}&status=completed`, 100)),
-    activeWorkflows: (repo) => unlessUnsupported([], () => {
+    activeWorkflows: (repo) => (forgejo ? forgejoWorkflows(repo) : unlessUnsupported([], () => {
       const data = get<{ workflows?: GtWorkflow[] } | GtWorkflow[]>(`/repos/${repoPath(repo)}/actions/workflows`).data;
       const list = Array.isArray(data) ? data : (data?.workflows ?? []);
       return list.filter((w) => w.state === undefined || w.state === 'active').map((w) => w.id);
-    }),
+    })),
     runJobs: (repo, id) => unlessUnsupported([], () => {
       const data = get<{ jobs?: GtActionJob[] } | GtActionJob[]>(`/repos/${repoPath(repo)}/actions/runs/${positiveId(id, 'run id')}/jobs`).data;
       const jobs = Array.isArray(data) ? data : (data?.jobs ?? []);

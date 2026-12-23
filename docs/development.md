@@ -84,7 +84,7 @@ The plugin boundary check (`.github/scripts/plugin-boundary.mjs`) fails when a t
 
 `packages/<name>` is a workspace package `@cedarloom/<name>`: its sources in `src/`, its tests in `test/`. [Architecture](architecture.md#parts) says what each holds and which may import which. Its `package.json` names each module it offers under `exports`, by its `.mts` source. The plugin imports it by name, as a dependency of the root `package.json` (`workspace:*`): from the root `node_modules` in a checkout, from the plugin's own in a [host bundle](#host-bundles). A script of `.github/scripts` that runs without an install imports it by path.
 
-`packages/hosts` holds what CedarLoom knows of each host (Claude Code, Codex, Antigravity, OpenCode and Copilot CLI), one file per host of the type `Host` in `src/host.mts`: its program, the other name its process may run under, model and effort rules, the event or tool it runs each hook on or why it lacks it, its agent file format, its install commands, how a person repairs the install, its state folder, whether CedarLoom reads its project folders, whether the watcher benches its new models, and its setting for short answers.
+`packages/hosts` holds what CedarLoom knows of each host (Claude Code, Codex, Antigravity, OpenCode and Copilot CLI), one file per host of the type `Host` in `src/host.mts`: its program, the other name its process may run under, model and effort rules, the event or tool it runs each hook on or why it lacks it, its agent file format, its install commands, how a person repairs the install, its state folder, whether CedarLoom reads its project folders, whether the watcher benches its new models, whether its subagents' token rows are marked, the version it names in the environment, and its setting for short answers.
 
 Two limits hold for a hook that uses a package:
 
@@ -128,7 +128,7 @@ The CedarLoom tokens, the Albert Sans fonts, the logos and the list of CedarLoom
 
 `.cedarloom/bench/replay.json` is this repository's project suite `replay`: nine merged tasks of CedarLoom, each graded by its `referencePaths` from its `mergeRef`, in one configuration (`claude`, `opus`, `high`, `full`). `cedarloom bench run replay --split all` in a clone runs all nine on your own credential, with `features.bench` on, not in CI ([Bench](plugins/bench.md#bench)).
 
-`.cedarloom/bench/routine.json` is the project suite `routine`: ten merged tasks whose issue says `Risk: routine`, in five configurations that compare the build and review models on routine work. Each builds on `opus` `high` with an `opus` `high` reviewer (`full`), with a `sonnet` `medium` reviewer, without the recheck (`no-recheck`) and without review (`no-review`), and the fifth builds on `sonnet` `medium` with an `opus` `high` reviewer. `cedarloom bench run routine --split all` runs all ten, and `cedarloom bench report routine` compares the configurations.
+`.cedarloom/bench/routine.json` is the project suite `routine`: ten merged tasks of routine work, in five configurations that compare the build and review models on routine work. Each builds on `opus` `high` with an `opus` `high` reviewer (`full`), with a `sonnet` `medium` reviewer, without the recheck (`no-recheck`) and without review (`no-review`), and the fifth builds on `sonnet` `medium` with an `opus` `high` reviewer. `cedarloom bench run routine --split all` runs all ten, and `cedarloom bench report routine` compares the configurations.
 
 ## Evals
 
