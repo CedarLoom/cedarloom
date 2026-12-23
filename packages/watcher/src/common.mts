@@ -47,15 +47,15 @@ import { writeFileAtomic } from '@cedarloom/shared/atomic-write';
 import { sameRepo } from '@cedarloom/shared/repository';
 
 // pr: its pull request; left: the head a follow-up's worktree held at a clean end, which its pull request's flow run takes
-// (runs/checks-gate.mts followUpOf); issue: the ready issue a build worker builds; files: a build worker's, the repository's files that issue names (ready.mts filesOf);
-// closesIssue: its pull request's body was checked for a closing reference to issue (closeLine); outcome: its ended event in tasks.jsonl was written; closed: its pull request's closed event
+// (runs/checks-gate.mts followUpOf); issue: the ready issue its flow run builds;
+// outcome: its ended event in tasks.jsonl was written; closed: its pull request's closed event
 // was; worktree: its worktree, as its last status named it, for its tokens; temp: its temporary folder, where it runs external
 // reviewers, as its last status named it, for their tokens; started: when the watcher started it (ISO); count: its count comment while not yet posted; counted: once posted;
 // handled: its end was dealt with; asked: its needs-you was posted; waited: its waits (Wait), which its active time leaves out; stopped: `stop` ended it;
 // ended: `stop` found it already not running, keeping its result for the next poll;
 // sessionProvider: the session provider it started in, which status, stop and cleanup use; outOfTime: the watcher stopped it at its time limit (late), or as stalled (stalled); followUp: a follow-up
 // worker the watcher started on pr; conflict: its follow-up merges the base in; begun: a continued run's own start, its continue (ISO);
-// schedule: the scheduled run it is; queued: a build worker's issue came from the owner's queue and has no ready label; tracker: the outside tracker
+// schedule: the scheduled run it is; queued: its flow run's issue came from the owner's queue and has no ready label; tracker: the outside tracker
 // that holds that issue (providers.issueMap), where it is read, claimed, commented on and closed, and key: its reference is KEY-number; role: what admitted() started it on, which its continuation takes again;
 // limited: it stopped at its agent's usage limit (limitEnd) and waits to continue on the next candidate (continueLimited); stuck: its
 // continue failed, so it ends as a worker that failed; quick: a follow-up that crashed within QUICK_MINUTES of its start, decided at the first read of its end; first: the first run's id of a job that continued, which its ended event names;
@@ -81,7 +81,7 @@ import { sameRepo } from '@cedarloom/shared/repository';
 // builds it on (runs/briefs.mts criticalModels); it records no run of its own and its end opens no pull request. unlisted: its
 // repository's owner lists it no more and its stop failed (repositories.mts endUnlisted). unended: its stop past a limit could not
 // confirm its processes ended (poll/job-poll.mts withinLimits).
-export type Job = { job: string; sessionProvider: string; sandbox?: string; repo: string; queued?: true; tracker?: string; key?: true; pr?: number; left?: string[]; followUp?: boolean; conflict?: boolean; review?: true; begun?: string; issue?: number; closesIssue?: true; files?: string[]; agent?: Agent; model?: string; effort?: string; account?: string; outcome?: true; closed?: true; worktree?: string; temp?: string; session?: SessionLink; outOfTime?: boolean; unended?: true; stalled?: true; schedule?: 'analyze'; branch: string; started: string; count?: string; counted?: string; handled?: boolean; asked?: boolean; waited?: Wait[]; stopped?: boolean; moved?: string; cancelled?: true; unlisted?: true; ended?: boolean; role?: Role; limited?: true; stuck?: true; first?: string; refused?: true; quick?: boolean; caps?: Metrics; used?: Metrics; capped?: { metric: Metric; cap: number }; overridden?: true; continued?: true; head?: string; requested?: true; causes?: Cause[]; version?: string; roundGate?: RoundGate; waitedOut?: true; paused?: true; pauseSpent?: true; hours?: number; stall?: number; state?: string; lastProgress?: string; maxGap?: number; regenerate?: { base: string; files: string[]; count: string }; takenAt?: string; released?: string; stage?: Stage; flow?: { run: string; step: string; occurrence: number; branchPath?: string[]; target?: number; kind: 'build' | 'review' | 'follow-up'; critical?: string[]; asks?: true; handOff?: { branch: string; head: string } }; defaultPosted?: true; questionPosted?: true; doneClosed?: string };
+export type Job = { job: string; sessionProvider: string; sandbox?: string; repo: string; queued?: true; tracker?: string; key?: true; pr?: number; left?: string[]; followUp?: boolean; conflict?: boolean; review?: true; begun?: string; issue?: number; agent?: Agent; model?: string; effort?: string; account?: string; outcome?: true; closed?: true; worktree?: string; temp?: string; session?: SessionLink; outOfTime?: boolean; unended?: true; stalled?: true; schedule?: 'analyze'; branch: string; started: string; count?: string; counted?: string; handled?: boolean; asked?: boolean; waited?: Wait[]; stopped?: boolean; moved?: string; cancelled?: true; unlisted?: true; ended?: boolean; role?: Role; limited?: true; stuck?: true; first?: string; refused?: true; quick?: boolean; caps?: Metrics; used?: Metrics; capped?: { metric: Metric; cap: number }; overridden?: true; continued?: true; head?: string; requested?: true; causes?: Cause[]; version?: string; roundGate?: RoundGate; waitedOut?: true; paused?: true; pauseSpent?: true; hours?: number; stall?: number; state?: string; lastProgress?: string; maxGap?: number; regenerate?: { base: string; files: string[]; count: string }; takenAt?: string; released?: string; stage?: Stage; flow?: { run: string; step: string; occurrence: number; branchPath?: string[]; target?: number; kind: 'build' | 'review' | 'follow-up'; critical?: string[]; asks?: true; handOff?: { branch: string; head: string } }; defaultPosted?: true; questionPosted?: true; doneClosed?: string };
 // A wait of a job, from and to as ISO times, to missing while it lasts: owner, its polls read needs-you; limit, from its usage-limit end
 // until its continue; unwatched, the computer slept or no watcher ran (unwatched()). A tool call that waits in its session is no wait.
 type Wait = { cause: WaitCause; from: string; to?: string };
@@ -90,7 +90,7 @@ export type Candidate = { agent: Agent; model: string; effort?: string };
 // (config.mts buildFor()).
 export type Build = { grade?: string; candidates: AnyCandidate[]; sized?: (AnyCandidate & { size: string; bench: string })[]; byRisk?: true };
 // A start's role for admitted(): the build role's candidates, from the repository's resolved config, its risk level (risk), the one agent it starts
-// on (only), and whether it is a red default branch's fix (fix), critical work (critical) or the retry of a failed build worker's issue (retry).
+// on (only), and whether it is a red default branch's fix (fix), critical work (critical) or the retry of an issue whose flow run failed (retry).
 // judge: a scoring batch's judge, which runs in print mode rather than as a worker, so workerPermissionMode does not hold its agent.
 // override: build's candidates are a task's model override (model-override.mts), which start on no other candidate: no fableFallback.
 export type Role = { build: Build; risk?: Risk; session?: string; noModelServer?: true; only?: Agent; fix?: true; critical?: true; retry?: true; judge?: true; leftover?: true; override?: true };
@@ -98,7 +98,7 @@ export type Config = { files: { user?: string }; branchRules: OwnBranchRules; ag
 // A paused repository stays watched, but nothing new starts or merges there.
 export const isPaused = (cfg: Config, repo: string) => cfg.watch.paused.some((r) => sameRepo(r, repo));
 export const HOUR = 60 * 60_000;
-// The template whose Rules section ends each step's brief (ready.mts workerRules).
+// The rules that end each step's brief (ready.mts workerRules).
 export const WORKER = join(PLUGIN, 'instructions/worker.md');
 export const MISHAP = fileURLToPath(new URL('../../monitor/src/mishap.mts', import.meta.url));
 export const KAIZEN = fileURLToPath(new URL('../../monitor/src/kaizen.mts', import.meta.url));

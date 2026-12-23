@@ -138,5 +138,5 @@ export function threadText(issue: Post, comments: Post[], trusted: (post: Post) 
 }
 // The check of a branch against its base's rules, which workers run before a push.
 export const BRANCH_CHECK = fileURLToPath(new URL('./branch-check.mts', import.meta.url));
-// The rules every worker the watcher starts follows: the Rules section of the worker brief template (instructions/worker.md), filled.
-export const workerRules = (template: string) => template.slice(template.indexOf('\n## Rules\n') + 1).replaceAll('{devcontainer.mts}', SCRIPT).replaceAll('{branch-check.mts}', BRANCH_CHECK).trimEnd();
+// The rules every flow run's step worker follows (instructions/worker.md), filled.
+export const workerRules = (text: string) => text.replaceAll('{devcontainer.mts}', SCRIPT).replaceAll('{branch-check.mts}', BRANCH_CHECK).trimEnd();
