@@ -17,7 +17,7 @@ const CONFIG = 'packages/config';
 const SCHEMA = `${CONFIG}/src/cedarloom.schema.json`;
 const TEMPLATE_SCHEMA = `${CONFIG}/src/flow-template.schema.json`;
 // The parts in the order the schema, and so the site's Settings page, lists their keys: project.json is the frame around the kinds.
-const PARTS = ['project', 'roles', 'guard', 'merge', 'monitor', 'flow', 'alerts', 'watch', 'actions', 'providers'];
+const PARTS = ['project', 'roles', 'guard', 'merge', 'branch-rules', 'monitor', 'flow', 'alerts', 'watch', 'actions', 'providers'];
 
 const read = (path) => readFileSync(`${root}/${path}`, 'utf8');
 const json = (path) => JSON.parse(read(path));

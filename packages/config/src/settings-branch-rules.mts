@@ -1,0 +1,58 @@
+// The owner's own word on the host's branch rules: each rule's check turned off, or a rule checked beside what the host has.
+import { noRules } from '@cedarloom/contracts/tracker';
+import { BRANCH_RULE_NAMES, type BranchRuleName, joined, type NamePattern, type OwnBranchRules, rulePattern, type RuleSet } from '@cedarloom/contracts/tracker-rules';
+import { bool, type Effect, entries, fields, type Found, isObject, type Layer, type Layers, ruled, type Schema, strings, whole } from './values.mts';
+
+export type BranchRuleSettings = { branchRules: OwnBranchRules };
+export const BRANCH_RULE_EFFECTS: Record<string, Effect[]> = { branchRules: ['merging'] };
+export const BRANCH_RULE_SOURCES = BRANCH_RULE_NAMES.map((name) => `branchRules.${name}`);
+
+const OPERATORS = ['starts_with', 'ends_with', 'contains', 'regex'] as const;
+const METHODS = ['merge', 'squash', 'rebase'] as const;
+const RANGE = { approvals: [1, 10], maxPathLength: [1, 32_767], maxFileSize: [1, 1024 ** 4] } as const;
+
+// What the form cannot state: a project config turns no rule off, and a regex pattern is one the check can run.
+export function branchRuleErrors(value: unknown, prefix: string, layer: Layer): string[] {
+  if (!isObject(value)) return [];
+  const patterns = (['commitPattern', 'branchPattern'] as const).flatMap((name) => (Array.isArray(value[name]) ? value[name] as unknown[] : []).flatMap((p, i) => (
+    isObject(p) && p['operator'] === 'regex' && typeof p['pattern'] === 'string' && !rulePattern(p['pattern']) ? [`${prefix}branchRules.${name}[${i}].pattern: no regular expression the check can run`] : [])));
+  return [...(layer === 'project' ? entries(value).filter(([, v]) => v === false).map(([name]) => `branchRules.${name}: a project config may only add to the rules; turn one off in the user or local config`) : []), ...patterns];
+}
+
+// A layer's value of a rule in the form BranchRules has.
+function ruleOf(name: BranchRuleName, value: unknown): RuleSet {
+  if (name === 'commitPattern' || name === 'branchPattern') return { [name]: (value as Partial<NamePattern>[]).map((p) => ({ operator: p.operator, pattern: p.pattern, negate: p.negate === true })) };
+  if (name === 'pathLimits') return { pathLimits: { ...noRules().pathLimits, ...Object.fromEntries(entries(value as Record<string, unknown>)) } };
+  return { [name]: value };
+}
+const valueIn = (layer: Found | undefined, name: BranchRuleName) => (layer?.settings['branchRules'] as Record<string, unknown> | undefined)?.[name];
+// Of the owner's layers the last that sets a rule wins; a project config's rules are added to theirs.
+export function resolveBranchRules({ owners, repoFile }: Layers): BranchRuleSettings {
+  const own = BRANCH_RULE_NAMES.map((name) => [name, owners.map((layer) => valueIn(layer, name)).findLast((v) => v !== undefined)] as const);
+  const added = own.flatMap(([name, value]) => (value === undefined || value === false ? [] : [ruleOf(name, value)]));
+  const project = BRANCH_RULE_NAMES.flatMap((name) => { const value = valueIn(repoFile, name); return value === undefined ? [] : [ruleOf(name, value)]; });
+  return { branchRules: { off: own.flatMap(([name, value]) => (value === false ? [name] : [])), add: [...added, ...project].reduce(joined, {}) } };
+}
+
+const orOff = (rule: string, form: Schema, description: string): Schema => ruled(`must be false or ${rule}`, { anyOf: [{ enum: [false] }, form], description });
+const offOnly = (description: string): Schema => ruled('must be false', { enum: [false], description });
+const list = (items: Schema): Schema => ({ type: 'array', minItems: 1, items });
+const patterns = list({ type: 'object', additionalProperties: false, required: ['operator', 'pattern'], properties: { operator: { enum: [...OPERATORS] }, pattern: strings, negate: { type: 'boolean' } } });
+const PATTERNS = 'a non-empty list of { "operator", "pattern", "negate" }, the operator starts_with, ends_with, contains or regex';
+export const branchRuleForms = (): Record<string, Schema> => ({
+  branchRules: fields({
+    signedCommits: bool('Each commit needs a verified signature. Its worker re-signs.'),
+    linearHistory: bool('No merge commit lands on the branch.'),
+    mergeMethods: orOff('a non-empty list of merge, squash and rebase', list({ enum: [...METHODS] }), 'The merge methods allowed; the watcher merges by squash.'),
+    requiredChecks: orOff('a non-empty list of check names', list(strings), 'Checks that must be green, by name.'),
+    upToDate: bool('The head must hold the tip of the branch it merges into.'),
+    approvals: orOff(`a whole number from ${RANGE.approvals[0]} to ${RANGE.approvals[1]}`, whole(RANGE.approvals, 'The approvals.'), 'The approving reviews a pull request needs.'),
+    codeOwners: offOnly('false: a missing code owner review is not named.'),
+    lastPushApproval: offOnly('false: a missing approval after the last push is not named.'),
+    resolvedThreads: bool('Every review thread must be resolved.'),
+    requiredReviewers: offOnly('false: a missing review of a team the host requires by path is not named.'),
+    commitPattern: orOff(PATTERNS, patterns, 'What each commit message must match, or with negate must not. A regex is RE2, as GitHub reads it.'),
+    branchPattern: orOff(PATTERNS, patterns, 'What the name of a pushed branch must match, or with negate must not.'),
+    pathLimits: orOff('an object of paths, extensions, maxPathLength and maxFileSize', { type: 'object', additionalProperties: false, minProperties: 1, properties: { paths: list(strings), extensions: list(strings), maxPathLength: whole(RANGE.maxPathLength, 'Characters.'), maxFileSize: whole(RANGE.maxFileSize, 'Bytes.') } }, 'Path globs and extensions no commit may change, the longest path in characters and the largest file in bytes.'),
+  }, 'The checks of the host\'s branch rules. Unset, a rule is checked where the host has it; false turns its check off; any other value is checked beside the host\'s, and the stricter of the two holds. A project config only adds.'),
+});
