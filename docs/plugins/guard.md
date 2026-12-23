@@ -29,6 +29,7 @@ Each refusal of the [guard](github.md#guard) ends with the id of its rule in bra
 | `cedarloom-config-edit` | cedarloom | cedarloom config set of any other setting, and triggers enable, disable and remove, outside the project scope | `actions.configEdits` |
 | `cedarloom-model` | cedarloom | cedarloom model, but its list and choices | none |
 | `cedarloom-ext-approve` | cedarloom | cedarloom ext approve, ext grant and ext run --confirm | none |
+| `cedarloom-ext-run` | cedarloom | A program or a script in the folder of an installed extension, run by its path, also from that folder, through an interpreter or through a link | none |
 | `cedarloom-ready` | cedarloom | cedarloom ready, and issue edit, issue split and backlog apply that add the ready label | `actions.ready` |
 | `cedarloom-owner-label` | cedarloom | cedarloom issue edit, issue split and backlog apply that add an owner's label or remove a risk label | none |
 | `cedarloom-host-call` | cedarloom | A writing operation of the cedarloom command's host call script | none |
@@ -78,3 +79,11 @@ Each refusal of the [guard](github.md#guard) ends with the id of its rule in bra
 | `linear-body` | linear | A write of an issue's description by another program than cedarloom | `actions.removals` |
 | `linear-owner-label` | linear | A label change by the API, which names labels by id | none |
 <!-- /generated:guard-rules -->
+
+## Extensions
+
+An [extension](../cli/ext.md) runs through `cedarloom ext run`, which checks the approval, the approved commit and, for an action, the owner's confirmation or grant before any of its code runs. `cedarloom-ext-run` keeps a session on that way: a command that runs a file in the folder of an installed extension is refused, and the refusal names the `cedarloom ext run` call to make instead.
+
+- It holds for a path in any spelling, a path from inside the folder, a file given to an interpreter and a link, by where the path leads. Reading the folder passes.
+- What it protects is the grant: an action the owner has not confirmed or granted does not run on a session's own decision.
+- The guard judges the command a session gives, not what a program or a script then starts, and it knows an extension by its folder in the store, not by a copy of its code elsewhere. What a session's processes may reach at all is set by the [sandbox](../providers/sandbox.md) of its worker.

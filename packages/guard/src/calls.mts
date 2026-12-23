@@ -14,6 +14,8 @@ const NPM_BOOL = new Set(['-y', '--yes', '--no', '-s', '--silent', '-q', '--quie
 // The call aliased gives for an alias past its depth limit, which gitCategory refuses as git-alias-unread.
 export const DEEP_ALIAS = '\0alias';
 
+// Each simple command of the text as written, its keywords, wrappers and paths included, which the judges' calls leave out.
+let raw: string[][] = [];
 // The words of a call a judge reads (JUDGES) after its keywords, wrappers and assignments, the text of sh -c, env -S, eval or
 // npx/npm -c/--call read again; [] for any other program. A RUNNERS call reads every word that names cedarloom (CLI_FILES or
 // @cedarloom/cli) or ext.mts (EXT_FILES) as a candidate cedarloom call, skipping runner options (including npm/npx options placed
@@ -21,6 +23,7 @@ export const DEEP_ALIAS = '\0alias';
 // here-document body as commands, since its output may run. find -exec, parallel and gh alias set read the command they run or
 // store too, a program the shell fills in also the call after it, as a wrapper's.
 function guarded(words: string[], depth: number): string[][] {
+  raw.push(words);
   const rest = unwrap(words);
   if (typeof rest === 'string') return guardLine(rest, depth + 1, false);
   const name = program(rest[0] ?? '');
@@ -211,8 +214,9 @@ function guardLine(line: string, depth: number, skip: boolean): string[][] {
   return [...calls, ...[...subs].flatMap(([text, free]) => guardLine(text, depth + 1, free))];
 }
 
-/** The calls of a tool command, each word with the SPLIT marks, and the targets of its redirections (written: those it may write); throws OVER where it is too long or nested too deep to read. */
-export function readCalls(command: string): { calls: string[][]; redirects: string[]; written: string[] } {
+/** The calls of a tool command, each word with the SPLIT marks, its simple commands as written (raw), and the targets of its redirections (written: those it may write); throws OVER where it is too long or nested too deep to read. */
+export function readCalls(command: string): { calls: string[][]; raw: string[][]; redirects: string[]; written: string[] } {
   forgetRedirects();
-  return { calls: guardLine(command, 0, true), redirects, written };
+  raw = [];
+  return { calls: guardLine(command, 0, true), raw, redirects, written };
 }
