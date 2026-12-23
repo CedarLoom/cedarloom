@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { installSessionProvider } from '../../shared/test/ext-provider.mts';
+import type { Job } from '../src/common.mts';
 
 const WATCHER = fileURLToPath(new URL('../src/cedarloom.mts', import.meta.url));
 
@@ -35,7 +36,7 @@ function setup() {
   // HOME and XDG_CONFIG_HOME keep stop off the user's service files.
   const env = { ...process.env, HOME: root, XDG_CONFIG_HOME: join(root, 'config'), XDG_STATE_HOME: state };
   const provider = installSessionProvider(FAKE_PROVIDER, { id: 'stop-ext', provider: 'p', env });
-  const run = (...args) => {
+  const run = (...args: string[]) => {
     const r = spawnSync(process.execPath, [WATCHER, ...args], { env, encoding: 'utf8' });
     return { status: r.status, out: JSON.parse(r.stdout), stderr: r.stderr };
   };
@@ -63,7 +64,7 @@ test('watcher stop: skips handled jobs with missing state, marks already-ended j
   assert.equal(stopped.status, 0, stopped.stderr);
   assert.deepEqual(stopped.out.notStopped, []);
   assert.deepEqual(
-    stopped.out.workers.map((w) => ({ job: w.job, stopped: w.stopped })),
+    stopped.out.workers.map((w: { job: string; stopped: boolean }) => ({ job: w.job, stopped: w.stopped })),
     [
       { job: 'live-worker', stopped: true },
       { job: 'done-worker', stopped: false },
@@ -74,7 +75,7 @@ test('watcher stop: skips handled jobs with missing state, marks already-ended j
 
   // Saved jobs.json preserves stopped vs ended distinction so done-worker keeps its result on next poll.
   const saved = JSON.parse(readFileSync(jobsFile, 'utf8'));
-  const byId = Object.fromEntries(saved.map((j) => [j.job, j]));
+  const byId = Object.fromEntries(saved.map((j: Job) => [j.job, j]));
   assert.equal(byId['live-worker'].stopped, true);
   assert.equal(byId['live-worker'].ended, undefined);
   // Its wait for an answer ended with the stop.
@@ -89,7 +90,7 @@ test('watcher stop: skips handled jobs with missing state, marks already-ended j
   const listed = run('list');
   assert.equal(listed.status, 0);
   assert.deepEqual(
-    listed.out.map((j) => ({ job: j.job, status: j.status })),
+    listed.out.map((j: { job: string; status: string }) => ({ job: j.job, status: j.status })),
     [
       { job: 'live-worker', status: 'stopped' },
       { job: 'done-worker', status: 'ended' },
@@ -111,7 +112,7 @@ test('watcher stop: keeps an unhandled worker that refuses stop in notStopped an
   assert.deepEqual(stopped.out.notStopped, [{ job: 'stuck-worker', repo: 'o/r', pr: 12, message: 'extension stop-ext provider p failed (exit 2): cannot stop thread in its app' }]);
 
   const listed = run('list');
-  assert.deepEqual(listed.out.map((j) => ({ job: j.job, status: j.status })), [{ job: 'stuck-worker', status: 'running' }]);
+  assert.deepEqual(listed.out.map((j: { job: string; status: string }) => ({ job: j.job, status: j.status })), [{ job: 'stuck-worker', status: 'running' }]);
 });
 
 test('watcher cancel: concurrent continuation refuses to replace a cancelled limited job and preserves sibling cancellations', () => {
@@ -153,7 +154,7 @@ test('watcher cancel: concurrent continuation refuses to replace a cancelled lim
   );
   assert.equal(check.status, 0, check.stderr);
   const saved = JSON.parse(readFileSync(jobsFile, 'utf8'));
-  assert.deepEqual(saved.map((j) => ({ job: j.job, stopped: j.stopped })), [
+  assert.deepEqual(saved.map((j: Job) => ({ job: j.job, stopped: j.stopped })), [
     { job: 'limit-20', stopped: true },
     { job: 'live-21', stopped: true },
   ]);
