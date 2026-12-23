@@ -38,17 +38,17 @@ const botLogin = (repo: string, login: string | undefined) => BOT_LOGINS[namesOf
 
 function groupOf(poll: Poll, { repo, home, issue }: Missing, o: Origin): AuthorGroup {
   if (o.bot || authorLogin(o.author).endsWith('[bot]')) return 'bot';
-  // An outside tracker's accounts are no logins of the repository, and its owner owns no repository here (ready.mts outsideTrust). A forge that does not name the author's tie is asked for their access.
-  const inside = sameRepo(home, repo);
+  // An outside tracker's accounts are no logins of the repository, and its owner owns no repository here (ready.mts outsideTrust). The
+  // repository's own forge is asked for the author's access where it does not name their tie.
   const names = namesOf(repo);
-  const asks = inside && (!issue || names.issues === names.repository);
+  const asks = sameRepo(home, repo) && (!issue || names.issues === names.repository);
   if (!access.has(repo.toLowerCase())) access.set(repo.toLowerCase(), writers((login) => {
     if (lookups >= LOOKUPS) throw new Enough();
     lookups++;
     return repositoryOf(repo).permission(repo, login);
   }));
-  const trusted = trusts({ trustedAuthors: committedConfig(poll, repo).trustedAuthors }, inside ? access.get(repo.toLowerCase())! : () => false);
-  return trusted({ author: o.author, association: inside ? o.association ?? (asks ? 'COLLABORATOR' : 'NONE') : 'NONE' }) ? 'team' : 'outside';
+  const trusted = trusts({ trustedAuthors: committedConfig(poll, repo).trustedAuthors }, asks ? access.get(repo.toLowerCase())! : () => false);
+  return trusted({ author: o.author, association: asks ? o.association ?? 'COLLABORATOR' : 'NONE' }) ? 'team' : 'outside';
 }
 
 function originOf(poll: Poll, m: Missing, o: Origin): TaskOrigin {
