@@ -36,7 +36,7 @@ In depth: [Start order](../../docs/watcher/start-order.md#start-order), [Ready i
 - Every check on the head is green, and GitHub's merge state is clean.
 - The pull request touches no sensitive path: a built-in one such as `.github/workflows` or `cedarloom.json`, or one you list in [`sensitivePaths`](/settings#sensitivePaths).
 - The pull request deletes no JS or TS test file and adds no `.only(` or `.skip(` to one.
-- Its [merge grade](../../docs/watcher/follow-ups.md#merge-grade) is low, or medium within `mergeHours`: the highest of its worker's five merge risk lines, its issue's Risk class and its agent's revert rate.
+- Its [merge grade](../../docs/watcher/follow-ups.md#merge-grade) is low or medium (within `mergeHours` where you set a window): the highest of its worker's five merge risk lines, its issue's Risk class and its agent's revert rate.
 
 Otherwise the pull request stays open for you, and one the watcher refuses gets the `cl:needs-human` label.
 

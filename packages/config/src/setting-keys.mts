@@ -30,5 +30,5 @@ export const OWNER_KEYS = REPO_KEYS.filter((k) => k !== 'rules');
 // config's watch entry sets them on this machine. Which layer may set which step at a flow point is POINTS' (packages/config/src/flow.mts).
 export const PROJECT_KEYS = ['$schema', 'priority', 'needsHuman', 'actions', 'extensions', ...REPO_KEYS.filter((k) => !NOT_PROJECT.includes(k)), 'limits'];
 // The switches any layer turns off, and the lists that add up over the layers (resolveConfig).
-export const OFF_WINS = ['merge', 'alerts.enabled', 'alerts.fix', 'resumeOnReply', 'stacks', ...RISKS.map((r) => `reviewBots.fix.${r}`)];
+export const OFF_WINS = ['merge', 'alerts.enabled', 'resumeOnReply', 'stacks', ...RISKS.map((r) => `reviewBots.fix.${r}`)];
 export const ADDED_UP = ['sensitivePaths', 'generated', 'trustedAuthors', 'reviewBots.logins', 'dispatchWorkflows'];

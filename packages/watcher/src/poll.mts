@@ -39,7 +39,7 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
   // config this poll: nothing below reads it.
   const queued = poll.queued.get(repo.toLowerCase()) ?? [];
   const configRead = prs.length > 0 || alertsDue || issuesDue || poll.red.has(repo.toLowerCase()) || queued.length > 0;
-  const read = configRead ? repoConfig(repo) : { base: '', defaultHead: null, pushOnly: [], codeowners: undefined, providers: [], cfg: { ...poll.cfg, alerts: { enabled: false, fix: false } } };
+  const read = configRead ? repoConfig(repo) : { base: '', defaultHead: null, pushOnly: [], codeowners: undefined, providers: [], cfg: { ...poll.cfg, alerts: { enabled: false } } };
   // Logged once per watcher run: the polls between config reads succeed and would clear a noted line.
   if (!read) {
     if (!poll.empty.has(repo.toLowerCase())) log(`${repo}: no commits yet, skipped`);

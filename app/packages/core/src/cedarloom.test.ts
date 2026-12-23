@@ -127,7 +127,7 @@ const featuresIn = (layer: Layer, repo: string | null): FeatureStates => ({
       default: true,
       project: 'off-only',
       offWins: true,
-      parts: [partOf('alerts.fix', ALL_SCOPES, 'off-only', { layer, offWins: true })],
+      parts: [partOf('flow.triggers.alerts.enabled', ALL_SCOPES, 'off-only', { layer })],
     }),
     monitor: featOf({
       key: 'monitor.scripts',
@@ -202,6 +202,9 @@ const partReason = (
   req: { feature: string; part: string; scope: 'user' | 'owner' | 'local' | 'project'; on?: boolean },
 ) => partRefusal(s, { on: true, ...req })?.params['reason'] ?? null;
 
+const ALERT_FIX = { feature: 'alerts', part: 'flow.triggers.alerts.enabled' };
+const MAINTAIN = { feature: 'schedules', part: 'flow.triggers.maintain.enabled' };
+
 describe('the scopes a feature part may use', () => {
   it('part switch: respects each part scope list, project direction, overriding layer, and repository requirement', () => {
     const states = featuresIn('local', 'acme/app');
@@ -215,22 +218,14 @@ describe('the scopes a feature part may use', () => {
       params: { key: 'merge.auto' },
     });
     const fresh = featuresIn('default', 'acme/app');
-    expect(partReason(fresh, { feature: 'alerts', part: 'alerts.fix', scope: 'owner' })).toBeNull();
-    expect(partReason(fresh, { feature: 'alerts', part: 'alerts.fix', scope: 'project', on: false })).toBeNull();
-    expect(partReason(fresh, { feature: 'alerts', part: 'alerts.fix', scope: 'project', on: true })).toBe('off_only');
-    expect(
-      partReason(fresh, { feature: 'schedules', part: 'flow.triggers.maintain.enabled', scope: 'owner' }),
-    ).toBeNull();
-    expect(
-      partReason(fresh, { feature: 'schedules', part: 'flow.triggers.maintain.enabled', scope: 'project', on: true }),
-    ).toBe('off_only');
-    expect(partReason(states, { feature: 'alerts', part: 'alerts.fix', scope: 'owner' })).toBe('overridden');
-    expect(partReason(featuresIn('user', 'acme/app'), { feature: 'alerts', part: 'alerts.fix', scope: 'owner' })).toBe(
-      'overridden',
-    );
-    expect(
-      partReason(featuresIn('user', 'acme/app'), { feature: 'alerts', part: 'alerts.fix', scope: 'user' }),
-    ).toBeNull();
+    expect(partReason(fresh, { ...ALERT_FIX, scope: 'owner' })).toBeNull();
+    expect(partReason(fresh, { ...ALERT_FIX, scope: 'project', on: false })).toBeNull();
+    expect(partReason(fresh, { ...ALERT_FIX, scope: 'project', on: true })).toBe('off_only');
+    expect(partReason(fresh, { ...MAINTAIN, scope: 'owner' })).toBeNull();
+    expect(partReason(fresh, { ...MAINTAIN, scope: 'project', on: true })).toBe('off_only');
+    expect(partReason(states, { ...ALERT_FIX, scope: 'owner' })).toBe('overridden');
+    expect(partReason(featuresIn('user', 'acme/app'), { ...ALERT_FIX, scope: 'owner' })).toBeNull();
+    expect(partReason(featuresIn('user', 'acme/app'), { ...ALERT_FIX, scope: 'user' })).toBeNull();
     const base = featuresIn('default', 'acme/app');
     const ownerOn: FeatureStates = {
       ...base,
@@ -242,14 +237,12 @@ describe('the scopes a feature part may use', () => {
           default: true,
           project: 'off-only',
           offWins: true,
-          parts: [partOf('alerts.fix', ALL_SCOPES, 'off-only', { on: true, layer: 'owner', offWins: true })],
+          parts: [partOf('flow.triggers.alerts.enabled', ALL_SCOPES, 'off-only', { on: true, layer: 'owner' })],
         }),
       },
     };
-    expect(partReason(ownerOn, { feature: 'alerts', part: 'alerts.fix', scope: 'user', on: false })).toBeNull();
-    expect(partReason(featuresIn('default', null), { feature: 'alerts', part: 'alerts.fix', scope: 'owner' })).toBe(
-      'no_repo',
-    );
+    expect(partReason(ownerOn, { ...ALERT_FIX, scope: 'user', on: false })).toBe('overridden');
+    expect(partReason(featuresIn('default', null), { ...ALERT_FIX, scope: 'owner' })).toBe('no_repo');
   });
 });
 

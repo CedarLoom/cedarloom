@@ -2908,7 +2908,7 @@
           ],
           "away": ["Aktiviert /away und lehnt Rückfragen sowie den Planmodus bei Abwesenheit ab."],
           "alerts": [
-            "Liest Dependabot-, Code-Scanning- und Secret-Scanning-Warnungen und legt Owner-Issues an. Automatische Fixes brauchen alerts.fix."
+            "Liest Dependabot-, Code-Scanning- und Secret-Scanning-Warnungen und legt Owner-Issues an. Automatische Fixes brauchen den Trigger alerts."
           ],
           "scores": ["Zählt fehlgeschlagene und wiederholte Tool-Aufrufe in der Effizienzbewertung jeder Aufgabe."],
           "judge": [
@@ -2968,7 +2968,7 @@
           "monitor_analyze": [
             "Lässt den Watcher die wöchentliche Pannenanalyse für CedarLoom/cedarloom ausführen und Plan-Entwürfe anlegen. Standardmäßig aus; nur Ihre Benutzerkonfiguration setzt es."
           ],
-          "alerts_fix": [
+          "flow_triggers_alerts_enabled": [
             "Lässt den Watcher für jede behebbare Dependabot-Warnung selbst einen Fix-Lauf starten statt ein Owner-Issue anzulegen. Standardmäßig aus; braucht alerts."
           ],
           "flow_triggers_maintain_enabled": [

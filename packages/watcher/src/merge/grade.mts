@@ -2,13 +2,12 @@
 import { grade, type Graded, revertRate } from '@cedarloom/config/grade';
 import { labelRisk } from '@cedarloom/config/flow';
 import { RATE_LIMIT } from '@cedarloom/config/policy';
-import type { RunState } from '@cedarloom/flow/journal';
 import { rankOf, type Risk, RISKS } from '@cedarloom/shared/ranks';
 import { sameRepo } from '@cedarloom/shared/repository';
 import { homeOf, type Job, labelsOf, log, message, repositoryOf, TASKS, trackerOf } from '../common.mts';
 import type { flowRunsOf } from '../records/flow-runs.mts';
 import { isOwnAuthor, type Pr } from '../records/pull-request.mts';
-import { issueHome, redOf } from '../runs/facts.mts';
+import { issueHome } from '../runs/facts.mts';
 import { fold, read as readTasks } from '../tasks.mts';
 
 // The revert rate of agent in tasks.jsonl (grade.mts revertRate), or unread where it cannot be read: the error goes to the log alone,
@@ -32,8 +31,6 @@ function issueRisk(repo: string, n: number): Risk | null | undefined {
 }
 // Whether job is a build job of pr of repo (no follow-up, regenerate or schedule), by its pull request, else its branch.
 const buildOf = (repo: string, pr: Pr) => (j: Job) => sameRepo(j.repo, repo) && !j.followUp && !j.regenerate && !j.schedule && (j.pr === undefined ? j.branch === pr.headRefName : j.pr === pr.number);
-// Whether run is a red fix's (runs/facts.mts redOf), false where its start cannot be read.
-const redFix = (run: RunState) => { try { return redOf(run) !== null; } catch { return false; } };
 export function mergeGrade(repo: string, pr: Pr, jobs: Job[], runs: ReturnType<typeof flowRunsOf>, labelledCritical: boolean, self: string, appBot?: string | null): Graded {
   const built = jobs.findLast((j) => buildOf(repo, pr)(j) && j.agent !== undefined);
   const refs = new Map(repositoryOf(repo).closingIssues(repo, pr.number).map((i) => [`${i.repo}#${i.number}`.toLowerCase(), i]));
@@ -49,9 +46,7 @@ export function mergeGrade(repo: string, pr: Pr, jobs: Job[], runs: ReturnType<t
         return { ref, risk: undefined };
       }
     }),
-    // A red fix's run takes the critical flow, yet grades no higher for it: its pull request merges past the red hold without the owner
-    // (cedarloom#1815). A run whose start cannot be read counts as critical.
-    critical: labelledCritical || runs.some((r) => r.risk === 'critical' && !redFix(r)),
+    critical: labelledCritical || runs.some((r) => r.risk === 'critical'),
     revert: built?.agent === undefined ? null : revertOf(built.agent),
   });
 }

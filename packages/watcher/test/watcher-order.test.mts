@@ -177,7 +177,7 @@ test('watcher limits: only a pull request a worker opened counts toward maxOpenP
 });
 
 test('watcher limits: an alert fix skips open limit, so in a low repository at its open limit a critical alert\'s fix starts and a ready issue stays held', () => {
-  writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 3, session: provider, alerts: { fix: true }, flow: { triggers: { implement: { enabled: true } } }, watch: { repos: { 'o/hi': { enabled: false }, 'o/lo': { path: join(root, 'lo'), priority: 'low', maxWorkers: 3 } } } }));
+  writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 3, session: provider, flow: { triggers: { implement: { enabled: true }, alerts: { enabled: true } } }, watch: { repos: { 'o/hi': { enabled: false }, 'o/lo': { path: join(root, 'lo'), priority: 'low', maxWorkers: 3 } } } }));
   writeFileSync(join(dir, 'queue.json'), JSON.stringify(['o/lo#3']));
   writeFileSync(join(root, 'prs-lo.json'), JSON.stringify([pr(6, 'issue-9')]));
   writeFileSync(join(root, 'alerts-lo.json'), `${JSON.stringify({ number: 7, severity: 'critical', ecosystem: 'npm', package: 'lodash', manifest: 'package.json', patched: '4.17.21' })}\n`);

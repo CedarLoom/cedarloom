@@ -9,11 +9,11 @@
 import { PROGRAM, STEP_ID, TEMPLATE_ID } from './flow.mts';
 import { TRIGGER_NAME } from '@cedarloom/shared/run-files';
 import { supportsEvent } from '@cedarloom/contracts/names';
-import { FILTER_KEYS, type FilterField, type FilterKey, TRIGGER_EVENTS, TRIGGER_KINDS, type TriggerKind } from '@cedarloom/contracts/trigger-events';
+import { type EventDeclaration, FILTER_KEYS, type FilterField, type FilterKey, TRIGGER_EVENTS, TRIGGER_KINDS, type TriggerKind } from '@cedarloom/contracts/trigger-events';
 import { isTimezone, SCHEDULE_AT, SCHEDULE_AT_RULE, sooner, wallClock } from '@cedarloom/shared/schedule-time';
 import { formErrors } from './check.mts';
 import { HOURS, inHours } from './grade.mts';
-import { bool, fields, inCode, isObject, keyed, pattern, ruled, type Schema, whole } from './values.mts';
+import { bool, fields, inCode, isObject, keyed, type Layer, pattern, ruled, type Schema, whole } from './values.mts';
 
 type TriggerFilter = Partial<Record<FilterKey, string[]>>;
 type RunWindow = { runs: number; minutes: number };
@@ -105,11 +105,19 @@ export function triggerShapeErrors(spec: unknown, path: string): string[] {
   return found;
 }
 
-// The errors of a merged trigger at path: each field, the fields its kind needs and takes, and an event the provider that would
-// report it does not declare (fail closed).
+// Why a trigger named name may not fire on event, which another, shipped trigger owns; null where it may.
+const ownedEvent = (event: TriggerKind, name: string | null): string | null => {
+  const { shipped }: EventDeclaration = TRIGGER_EVENTS[event];
+  return shipped === undefined || shipped === name ? null : `${event} is for the shipped trigger ${shipped} alone, as a second trigger on it would start a second fix; set flow.triggers.${shipped}.flow to run another flow`;
+};
+
+// The errors of a trigger of your own at path: each field, the fields its kind needs and takes, an event a shipped trigger owns, and one
+// the provider that would report it does not declare (fail closed).
 export function validateTrigger(spec: unknown, path: string, providers: EventProviders): string[] {
   const found = triggerShapeErrors(spec, path);
   if (found.length) return found;
+  const owned = ownedEvent((spec as TriggerSpec).trigger, null);
+  if (owned !== null) return [`${path}.trigger: ${owned}`];
   const support = eventSupport(spec as TriggerSpec, providers);
   if (!support.supported && support.reason !== null) found.push(`${path}.trigger: ${support.reason}`);
   return found;
@@ -125,12 +133,13 @@ function within(inner: string, outer: string): boolean {
 }
 
 // The errors of a project config's change to trigger prior at path: it may switch it off, name a later or rarer time, a higher count, drop names
-// from a filter list or add a list, narrow activeHours, and lower runs or raise minutes of maxRunsPerWindow.
-function widening(prior: TriggerSpec, given: Partial<TriggerSpec>, path: string): string[] {
+// from a filter list or add a list, narrow activeHours, and lower runs or raise minutes of maxRunsPerWindow. shipped: a shipped trigger, whose
+// flow it may not name at all, as a flow a layer set comes before flow.select (triggerState).
+function widening(prior: TriggerSpec, given: Partial<TriggerSpec>, path: string, shipped: boolean): string[] {
   const found: string[] = [];
   if (given.enabled === true) found.push(`${path}.enabled: a project config may only switch a trigger off; switch it on in the user or local config`);
   for (const key of ['trigger', 'flow', 'step', 'timezone'] as const) {
-    if (given[key] !== undefined && given[key] !== prior[key]) found.push(`${path}.${key}: a project config may not change it; set it in the user or local config`);
+    if (given[key] !== undefined && (given[key] !== prior[key] || (shipped && key === 'flow'))) found.push(`${path}.${key}: a project config may not change it; set it in the user or local config`);
   }
   if (given.models !== undefined) found.push(`${path}.models: a project config may not set it, as its runs spend this machine's usage; set it in the user or local config`);
   if (given.at !== undefined && prior.at === undefined) found.push(`${path}.at: only for a schedule trigger`);
@@ -169,6 +178,8 @@ export function mergeTriggers(base: Readonly<Record<string, TriggerSpec>>, overr
     const bad = fieldErrors(entry, at);
     // A precheck runs a command on this machine: only the user config's own triggers name one.
     if (entry['precheck'] !== undefined && layer !== 'user') bad.push(`${at}.precheck: only the user config sets it, as it runs a command on this machine`);
+    const owned = bad.length || entry['trigger'] === undefined ? null : ownedEvent(entry['trigger'] as TriggerKind, name);
+    if (owned !== null) bad.push(`${at}.trigger: ${owned}`);
     errors.push(...bad);
     const prior = Object.hasOwn(triggers, name) ? triggers[name] : undefined;
     // An entry refused for another field still switches its trigger off.
@@ -188,7 +199,7 @@ export function mergeTriggers(base: Readonly<Record<string, TriggerSpec>>, overr
       continue;
     }
     if (layer === 'project') {
-      const wider = widening(prior, given, at);
+      const wider = widening(prior, given, at, isShipped(name));
       if (wider.length) { errors.push(...wider); off(); continue; }
     }
     const filter = prior.filter || given.filter ? { ...prior.filter, ...given.filter } : undefined;
@@ -208,12 +219,21 @@ export function mergeTriggers(base: Readonly<Record<string, TriggerSpec>>, overr
 
 // The default triggers, the default layer's. The label triggers: implement, where the ready label starts flow.default, refine, where
 // the refine label without the ready one starts builtin/refine, and shape, where the shape label starts builtin/shape; the watcher's labelled-issue read starts them (packages/watcher/src/issues.mts), which the worker cap and limits
-// pace, so a layer sets only their switch and activeHours, their event, label and flow coming from labels and flow.default, each set in one place. The run triggers:
+// pace, so a layer sets only their switch, flow and activeHours, their event and label coming from labels. The fix triggers: red-main, where
+// a red default branch, and alerts, where a fixable security alert, starts a fix; the poll starts them (packages/watcher/src/select/red.mts,
+// alert-runs.mts) with safety rules of its own, so a layer sets the same three fields. Where no layer sets the flow of implement, red-main or
+// alerts, flow.select and flow.default pick it (triggerState). The run triggers:
 // maintain and backlog start builtin/maintain and builtin/backlog weekly, and their merges twins after 25 merges; the poll fires them
-// (packages/watcher/src/trigger-runner.mts), and a layer sets their switch, time or count, hours, zone, run limit, models and precheck.
-export const LABEL_TRIGGERS = ['implement', 'refine', 'shape'] as const;
+// (packages/watcher/src/trigger-runner.mts), and a layer sets their switch, flow, time or count, hours, zone, run limit, models and precheck.
+const LABEL_TRIGGERS = ['implement', 'refine', 'shape'] as const;
 // The default triggers that ship on; any other is off until a layer switches it.
-export const ON_TRIGGERS: readonly string[] = ['implement', 'refine'];
+export const ON_TRIGGERS: readonly string[] = ['implement', 'refine', 'red-main'];
+// The shipped triggers of the repairs the watcher finds itself.
+export const FIX_TRIGGERS = ['red-main', 'alerts'] as const;
+// The shipped triggers the watcher's own reads start, not its event read (packages/watcher/src/trigger-runner.mts), so none starts by hand.
+export const READ_TRIGGERS: readonly string[] = [...LABEL_TRIGGERS, ...FIX_TRIGGERS];
+// The shipped triggers whose flow flow.select and flow.default pick where no layer sets it.
+export type PickedTrigger = 'implement' | (typeof FIX_TRIGGERS)[number];
 const RUN_TRIGGERS = { maintain: 'builtin/maintain', backlog: 'builtin/backlog' } as const;
 // The default run trigger a trigger name is or is the -merges twin of: the pair shares its last start; else null.
 export const runPair = (name: string): keyof typeof RUN_TRIGGERS | null => {
@@ -223,10 +243,11 @@ export const runPair = (name: string): keyof typeof RUN_TRIGGERS | null => {
 const RUN_TIMES = { maintain: 'Mon 04:00', backlog: 'Thu 04:00' } as const;
 // The merges a run trigger's twin counts by default.
 const RUN_MERGES = 25;
-export const DEFAULT_TRIGGERS = [...LABEL_TRIGGERS, 'maintain', 'backlog', 'maintain-merges', 'backlog-merges'] as const;
-const LABEL_FIELDS = ['enabled', 'activeHours'];
-const RUN_FIELDS = ['enabled', 'activeHours', 'timezone', 'maxRunsPerWindow', 'models', 'precheck'];
-const BOUND: Record<string, string> = { trigger: 'is its own', filter: 'comes from labels.ready, labels.refine or labels.shape', flow: 'is its own, or flow.default for implement', step: 'is the flow\'s entry', maxRunsPerWindow: 'is the worker cap and limits\'' };
+export const DEFAULT_TRIGGERS = [...LABEL_TRIGGERS, ...FIX_TRIGGERS, 'maintain', 'backlog', 'maintain-merges', 'backlog-merges'] as const;
+const isShipped = (name: string) => (DEFAULT_TRIGGERS as readonly string[]).includes(name);
+const EVENT_FIELDS = ['enabled', 'flow', 'activeHours'];
+const RUN_FIELDS = [...EVENT_FIELDS, 'timezone', 'maxRunsPerWindow', 'models', 'precheck'];
+const BOUND: Record<string, string> = { trigger: 'is its own', filter: 'comes from labels.ready, labels.refine or labels.shape', step: 'is the flow\'s entry', maxRunsPerWindow: 'is the worker cap and limits\'' };
 // Each starts on: resolveConfig switches off the ones no layer switches, ON_TRIGGERS aside, so this layer's on is no off vote under mergeTriggers.
 export function defaultTriggers(labels: { ready: string; refine: string; shape: string }, flow: string): Record<string, TriggerSpec> {
   const runs = Object.entries(RUN_TRIGGERS).flatMap(([name, template]) => [
@@ -237,11 +258,13 @@ export function defaultTriggers(labels: { ready: string; refine: string; shape: 
     implement: { enabled: true, trigger: 'issue.labeled', filter: { labels: [labels.ready] }, flow },
     refine: { enabled: true, trigger: 'issue.labeled', filter: { labels: [labels.refine] }, flow: 'builtin/refine' },
     shape: { enabled: true, trigger: 'issue.labeled', filter: { labels: [labels.shape] }, flow: 'builtin/shape' },
+    'red-main': { enabled: true, trigger: 'branch.red', flow },
+    alerts: { enabled: true, trigger: 'alert.opened', flow },
     ...Object.fromEntries(runs),
   };
 }
 // The errors of a layer's flow.triggers (override) at path against the default triggers: a field a default trigger does not take, a
-// label trigger only its switch and activeHours. The names whose switch it sets go into switched.
+// label or fix trigger only its switch, flow and activeHours. The names whose switch it sets go into switched.
 export function defaultTriggerErrors(override: unknown, path: string, switched: Set<string>): string[] {
   if (!isObject(override)) return [];
   const found: string[] = [];
@@ -250,7 +273,7 @@ export function defaultTriggerErrors(override: unknown, path: string, switched: 
     if (!isObject(entry)) continue;
     if (typeof entry['enabled'] === 'boolean') switched.add(name);
     const label = (LABEL_TRIGGERS as readonly string[]).includes(name);
-    const takes = label ? LABEL_FIELDS : [...RUN_FIELDS, name.endsWith('-merges') ? 'count' : 'at'];
+    const takes = label || (FIX_TRIGGERS as readonly string[]).includes(name) ? EVENT_FIELDS : [...RUN_FIELDS, name.endsWith('-merges') ? 'count' : 'at'];
     for (const key of Object.keys(entry).filter((k) => !takes.includes(k) && !k.startsWith('//'))) {
       // A label trigger's filter comes from its label; a field another trigger takes does not apply to this one.
       const why = (label || key !== 'filter' ? BOUND[key] : undefined) ?? (Object.hasOwn(TRIGGER['properties'] as object, key) ? 'does not apply to it' : 'is not a trigger field');
@@ -258,6 +281,15 @@ export function defaultTriggerErrors(override: unknown, path: string, switched: 
     }
   }
   return found;
+}
+
+// What the resolved config of a repository says of trigger name, the one place that reads it: whether it is on and the layer that said so,
+// the layer that set its flow, default where none did, and the flow it set, null where none did.
+export type TriggerState = { on: boolean; onLayer: Layer; flowLayer: Layer; setFlow: string | null };
+export function triggerState({ flow, sources }: { flow: { triggers: Record<string, TriggerSpec> }; sources: Record<string, Layer> }, name: string): TriggerState {
+  const spec = Object.hasOwn(flow.triggers, name) ? flow.triggers[name] : undefined;
+  const flowLayer = sources[`flow.triggers.${name}.flow`] ?? 'default';
+  return { on: spec?.enabled === true, onLayer: sources[`flow.triggers.${name}.enabled`] ?? 'default', flowLayer, setFlow: flowLayer === 'default' ? null : spec?.flow ?? null };
 }
 
 // Whether now lies in the trigger's activeHours, by the clock in its timezone, else the watcher machine's local time; always without any.
@@ -304,4 +336,4 @@ export const TRIGGER: Schema = fields({
     description: 'User config only: a program on PATH and its arguments the watcher runs in the repository\'s clone before a run starts. Exit 0 starts the run, exit 1 skips it, any other end starts it.',
   }),
 }, 'Definition of one declarative flow trigger.');
-export const TRIGGERS_SCHEMA = keyed(TRIGGER_NAME, TRIGGER, 'Named declarative flow triggers, the default triggers implement and refine on and the others off, merged across the user, owner, local and project layers: the most specific of user, owner and local sets the switch, and the project config only narrows and switches off.');
+export const TRIGGERS_SCHEMA = keyed(TRIGGER_NAME, TRIGGER, 'Named declarative flow triggers, the default triggers implement, refine and red-main on and the others off, merged across the user, owner, local and project layers: the most specific of user, owner and local sets the switch and the flow, and the project config only narrows and switches off.');

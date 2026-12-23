@@ -2718,7 +2718,7 @@
           "guard": ["Refuses owner-only gh commands such as releases, admin settings and unmanaged merges."],
           "away": ["Enables /away and refuses question prompts and plan mode while away."],
           "alerts": [
-            "Reads Dependabot, code scanning and secret scanning alerts and opens owner issues. Automatic fixes need alerts.fix."
+            "Reads Dependabot, code scanning and secret scanning alerts and opens owner issues. Automatic fixes need the trigger alerts."
           ],
           "scores": ["Counts failed and repeated tool calls in each task's efficiency score."],
           "judge": [
@@ -2776,7 +2776,7 @@
           "monitor_analyze": [
             "Lets the watcher run the weekly mishap analysis on CedarLoom/cedarloom and file draft plan issues. Off by default; only your user config sets it."
           ],
-          "alerts_fix": [
+          "flow_triggers_alerts_enabled": [
             "Lets the watcher start a fix flow run by itself for each fixable Dependabot alert instead of opening an owner issue. Off by default; needs alerts on."
           ],
           "flow_triggers_maintain_enabled": [

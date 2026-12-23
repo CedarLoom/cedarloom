@@ -117,8 +117,14 @@ test('ready before: a step that fails closed holds the start, and steps that pas
   stopFlowRun(runs[0].runId);
 });
 
-test('ready issue flow start, two-phase intake: a ready issue starts a flow run of the template flow.select picks by its risk, labels and repository, on its branch', () => withOrigin(() => {
-  writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, session: provider, sandbox: 'none', watch: { repos: { 'o/a': { path: clone } } }, flow: { triggers: { implement: { enabled: true } }, select: [{ when: { risk: ['elevated'], repo: ['o/a'], labels: [' CL:Ready-For-Agent'] }, template: 'builtin/implement-review' }] } }));
+test('ready issue flow start, two-phase intake: a ready issue starts a flow run of the template flow.select picks by its risk, labels and repository, on its branch, and of the implement trigger\'s own flow where a layer sets one for the repository', () => withOrigin(() => {
+  const config = (repos) => writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, session: provider, sandbox: 'none', repos, watch: { repos: { 'o/a': { path: clone } } }, flow: { triggers: { implement: { enabled: true } }, select: [{ when: { risk: ['elevated'], repo: ['o/a'], labels: [' CL:Ready-For-Agent'] }, template: 'builtin/implement-review' }] } }));
+  config({ 'o/a': { flow: { triggers: { implement: { flow: 'builtin/implement' } } } } });
+  assert.deepEqual(run().started, [2]);
+  const [own] = openFlowRuns().filter((r) => r.issue === 2);
+  assert.equal(own.template, 'builtin/implement');
+  stopFlowRun(own.runId);
+  config({ 'o/b': { flow: { triggers: { implement: { flow: 'builtin/implement' } } } } });
   assert.deepEqual(run().started, [2]);
   assert.deepEqual(openFlowRuns().filter((r) => r.issue === 2).map((r) => [r.repo, r.issue, r.template, r.risk, r.branch]), [['o/a', 2, 'builtin/implement-review', 'elevated', 'feat/2-issue-2']]);
 }));

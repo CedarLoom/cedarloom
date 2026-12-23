@@ -10,7 +10,6 @@ import { runsOf } from '../records/flow-runs.mts';
 import { ownerGate } from '../run-journal.mts';
 import { isFlowRun, stackParent } from '../runs/facts.mts';
 import { stacksOn } from '../stack.mts';
-import { reviewAfterOf } from '../starts/brief.mts';
 import { lastPost } from '../watch.mts';
 import { TOOK } from './comments.mts';
 import { mergeGrade } from './grade.mts';
@@ -98,12 +97,12 @@ function judgeMerge(a: PullAct, d: On<'merge'>, way: MergeWay): string {
   const manifests = typeof landed === 'string' || typeof files === 'string' ? { changes: [], added: [] } : manifestHolds(repo, landed.files, landed.base, landed.merge);
   // The level of the merge row: a high-grade merge and merge.before holds are judged at critical.
   const mergeAt = levelFor(cfg.answers, 'merge');
-  const hold = mergeHold(files, typeof links === 'string' ? [] : links, manifests.changes, cfg.sensitivePaths, { sensitive: levelFor(cfg.answers, 'sensitivePaths'), owned: ownerListsOf(cfg), merge: mergeAt, dependencies: levelFor(cfg.answers, 'dependencies'), dependencyScope: cfg.scopes.dependencies }, d.pass === true, manifests.added, release);
-  // No grade holds the default branch red for its own fix; a fix the owner must merge is named as the fix, and its notice says so at once.
+  const hold = mergeHold(files, typeof links === 'string' ? [] : links, manifests.changes, cfg.sensitivePaths, { sensitive: levelFor(cfg.answers, 'sensitivePaths'), owned: ownerListsOf(cfg), merge: mergeAt, dependencies: levelFor(cfg.answers, 'dependencies'), dependencyScope: cfg.scopes.dependencies }, manifests.added, release);
+  // A red default branch's fix the owner must merge is named as the fix, and its notice says so at once.
   // A bot's pull request, maybe the App's, waits for its login: graded without it, the App's would read as another author's;
   // so does a red fix branch's, which may be the App's own fix.
-  if (appUnread(pr) && ((hold.owner === null && d.fix !== 'own') || redFixes.includes(pr.headRefName))) throw new NextPoll('not graded: the GitHub App bot login was not read this poll');
-  const graded = hold.owner === null && d.fix !== 'own' ? mergeGrade(repo, pr, poll.jobs, flowRuns, labelledCritical, poll.self ?? '', repoBot) : null;
+  if (appUnread(pr) && (hold.owner === null || redFixes.includes(pr.headRefName))) throw new NextPoll('not graded: the GitHub App bot login was not read this poll');
+  const graded = hold.owner === null ? mergeGrade(repo, pr, poll.jobs, flowRuns, labelledCritical, poll.self ?? '', repoBot) : null;
   const why = graded ? `merge grade ${graded.grade}${graded.reasons.length ? ` (${graded.reasons.join('; ')})` : ''}` : '';
   fence();
   // The owner approved the owner gate of this head: it merges past its high grade.
@@ -121,7 +120,8 @@ function judgeMerge(a: PullAct, d: On<'merge'>, way: MergeWay): string {
     const held = holder();
     if (held && !held.waits) ownerGate(held, repo, pr.number, pr.headRefOid, why);
     ownerTakes(a, line, 'owner merge');
-  } else if (graded?.grade === 'medium' && !inHours(cfg.mergeHours, new Date())) {
+  } else if (graded?.grade === 'medium' && cfg.mergeHours !== false && d.fix === undefined && !inHours(cfg.mergeHours, new Date())) {
+    // A red default branch holds every other merge, so its fix waits for no hours.
     line = `wait: ${why}, merges within mergeHours ${cfg.mergeHours}`;
   } else if ((holds = mergeHolds(cfg.flow.points.merge.before, { repo, pr: pr.number, head: pr.headRefOid, tree: () => { fetchBranches(hookFreeGit(clone()), pr); return verifiedTree(clone(), pr.headRefOid); }, base: { ref: base, sha: tip }, files: (files as ComparedFile[]).map((f) => f.path) }, (text) => note(poll, `${at} merge.before`, text, 'warn'))).length && (mergeAt !== 'never' || holds.some((h) => h.step.atNever === 'hold'))) {
     // At never only the steps set to hold keep it open, with one comment per head; elsewhere the owner takes it. Its steps ran
@@ -170,11 +170,6 @@ function landMerge(a: PullAct, { queue, stacked }: MergeWay, { hold, graded, why
     if (release?.passes) {
       line += '; actions.release took the merge of a release pull request';
       mergedAtNever({ repo, n: pr.number, kind: 'release merge', ask: 'never', reason: 'a release pull request' }, `${TOOK} the merge of this release pull request instead of asking (actions.release). Review the release yourself.`, (e) => note(poll, `${at} release merge comment`, `not posted: ${message(e)}`, 'warn'));
-    }
-    // The watcher's own red fix past sensitive paths says so once, after the merge.
-    if (hold.passed !== null) {
-      line += `; the fix of red ${base} merged past ${hold.passed}`;
-      try { comment(repo, pr.number, `This fix of red \`${base}\` merged past ${hold.passed}: the watcher's own fix flow run's, ${reviewAfterOf('critical', cfg) ? 'reviewed as critical work and ' : ''}green at ${pr.headRefOid} with every check that fails on \`${base}\`. Review it yourself.`); } catch (e) { note(poll, `${at} red fix comment`, `not posted: ${message(e)}`, 'warn'); }
     }
   }
   return line;

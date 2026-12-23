@@ -9,21 +9,21 @@ import { appendEvent, recordArtifact, type RunState } from '@cedarloom/flow/jour
 import { rankOf, type Risk, RISKS } from '@cedarloom/shared/ranks';
 import { type Config, labelsOf, log, message, repoConfig, sameLabel, trackerOf } from '../common.mts';
 import { bodyOf, type FlowHooks, ISSUE_BODY, issueHome, runStart } from './facts.mts';
-import { pickAt, pickTemplate } from './plan.mts';
+import { pickAt, pickFlow } from './plan.mts';
 
 // Why the run gives its ticket back to its start instead of building it, or null: with the class its triage set or the text its refine step
-// wrote, flow.select picks another flow, or flow.batch may group the ticket. Only a run that a ready ticket started alone goes back, and only
+// wrote, another flow is picked (pickFlow), or flow.batch may group the ticket. Only a run that a ready ticket started alone goes back, and only
 // where the ticket's labels gained the class or lost the refine label since, so the next start finds nothing left to go back for.
-function returnWhy(state: RunState, { flow }: Config, risk: Risk | null, now: string[]): string | null {
+function returnWhy(state: RunState, cfg: Config, risk: Risk | null, now: string[]): string | null {
   const { labels: before, clone, baseBranch, stack } = runStart(state), names = labelsOf(issueHome(state));
   const classed = labelRisk(before, [names.risk]) === null;
   const refined = before.some((l) => sameLabel(l, names.refine)) && !now.some((l) => sameLabel(l, names.refine));
   if (risk === null || (!classed && !refined) || state.trigger !== null || state.chainOf !== null || state.chainDepth > 0 || state.entry !== null || state.batch !== null) return null;
   if (clone !== null && baseBranch !== null) try {
-    const { template } = pickTemplate(flow, { risk, repo: state.repo ?? '', paths: [], labels: now }, pickAt(clone, baseBranch, state.repo ?? ''));
+    const { template } = pickFlow(cfg, 'implement', { risk, repo: state.repo ?? '', paths: [], labels: now }, pickAt(clone, baseBranch, state.repo ?? ''));
     if (template !== state.template) return `${template} builds this ${risk} ticket`;
   } catch (e) { if (!(e instanceof FlowValidationError)) throw e; }
-  return flow.batch.enabled && risk !== 'critical' && state.tracker === null && !state.queued && !state.retry && stack === null ? 'flow.batch may group it with other tickets' : null;
+  return cfg.flow.batch.enabled && risk !== 'critical' && state.tracker === null && !state.queued && !state.retry && stack === null ? 'flow.batch may group it with other tickets' : null;
 }
 
 // Settles the run on its ticket before its first step without a when starts: null where the step starts, 'again' where the run's class changed,

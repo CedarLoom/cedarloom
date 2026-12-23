@@ -17,22 +17,6 @@ import { roundGate } from '../tasks.mts';
 import { sensitiveFiles } from './hold.mts';
 import { baseLinks, baseTipOf, NextPoll } from './land.mts';
 
-// Whether head, origin's branch as fetched now, descends from one of left and changes no sensitive path since it (sensitiveFiles, by the
-// links of the default branch's tip base, read only for a change): its sensitive files are then those of that head of left.
-export function ownSince(git: ReturnType<typeof hookFreeGit>, repo: string, branch: string, head: string, left: string[], base: string, sensitivePaths: string[]): boolean {
-  if (!BRANCH.test(branch)) throw new Error('a branch has no plain name');
-  git('fetch', '--quiet', 'origin', `+refs/heads/${branch}:refs/remotes/origin/${branch}`);
-  if (git('rev-parse', '--verify', `refs/remotes/origin/${branch}^{commit}`).trim() !== head) return false;
-  let links: [string, () => string][] | string | undefined;
-  return left.some((from) => {
-    try { git('merge-base', '--is-ancestor', from, head); } catch { return false; }
-    // Without renames a moved file counts by both its paths.
-    const files = git('diff', '--no-renames', '--name-only', '-z', from, head, '--').split('\0').filter(Boolean);
-    if (!files.length) return true;
-    links ??= baseLinks(repo, base);
-    return typeof links !== 'string' && sensitiveFiles(files, sensitivePaths, links).length === 0;
-  });
-}
 // Which of files are sensitive on repo (sensitiveFiles), by the links of the base's tip, read at the first call: every one without them.
 function sensitiveOn(repo: string, tip: () => string, cfg: Config): (files: string[]) => string[] {
   let links: ReturnType<typeof baseLinks> | undefined;

@@ -38,7 +38,7 @@ const STATIC_FEATURES = {
   alerts: feat('alerts.enabled', {
     project: 'off-only',
     offWins: true,
-    parts: [autoPart('alerts.fix', ALL_SCOPES, 'off-only', true)],
+    parts: [autoPart('flow.triggers.alerts.enabled', ALL_SCOPES, 'off-only')],
   }),
   scores: feat('features.scores', { on: false, layer: 'local' }),
   judge: feat('features.judge', {

@@ -16,7 +16,7 @@ import { busyServers, planRoutine } from '../model-servers.mts';
 import { filesOf, paths, pick, tier } from '../ready.mts';
 import type { Pr } from '../records/pull-request.mts';
 import { issueHome, openFlowRuns, stackParent } from '../runs/facts.mts';
-import { pickable, pickAt, pickTemplate } from '../runs/plan.mts';
+import { pickable, pickAt, pickFlow } from '../runs/plan.mts';
 import { lowerOf, stackOn, stacksOn } from '../stack.mts';
 import { admitted, areaScopes, hostRoom, queue, QUEUE_READ } from '../starts.mts';
 import { type ReadyStart, startReady } from '../starts/ready-start.mts';
@@ -122,7 +122,7 @@ function triagesOf({ repo, clone, base, cfg, home, issues }: ReadyList) {
     const labels = issues.find((i) => i.number === n)?.labels.map((l) => l.name) ?? [], risk = taskRisk(home, labels);
     try {
       const at = pickAt(clone(), base, repo);
-      const flows = [pickTemplate(cfg.flow, { risk, repo, paths: [], labels }, at).template, ...(cfg.flow.batch.enabled && risk !== 'critical' && !raw(home, labels) ? [cfg.flow.batch.flow[risk]] : [])];
+      const flows = [pickFlow(cfg, 'implement', { risk, repo, paths: [], labels }, at).template, ...(cfg.flow.batch.enabled && risk !== 'critical' && !raw(home, labels) ? [cfg.flow.batch.flow[risk]] : [])];
       return flows.every((id) => {
         if (!known.has(id)) known.set(id, pickable(id, cfg.flow, at).template.steps.some((s) => s.kind === 'script' && s.script === 'triage'));
         return known.get(id)!;
