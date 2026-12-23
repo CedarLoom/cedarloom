@@ -286,6 +286,9 @@ test('gitea editors: where the host counts body edits, an issue lists who rename
   assert.deepEqual(editors(0, [event('label', 'planner'), event('comment', 'planner')]), []);
   assert.deepEqual(editors(0, [event('change_title', 'planner'), event('change_title', null)]), [{ author: 'planner', association: 'NONE' }, { author: null, association: 'NONE' }]);
   assert.deepEqual(editors(2, []), [{ author: null, association: 'NONE' }]);
+  // An issue from before Gitea gave the count may have edits it does not hold.
+  issue.created_at = '2026-03-01T00:00:00Z';
+  assert.deepEqual(editors(0, []), [{ author: null, association: 'NONE' }]);
 });
 
 test('gitea origins: each issue read, a missing one left out, a bot by its login', () => withEnv({ GITEA_HOST: 'https://gitea.example.org', GITEA_TOKEN: 'gt-tok' }, () => {

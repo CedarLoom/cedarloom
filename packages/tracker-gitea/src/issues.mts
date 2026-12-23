@@ -26,7 +26,7 @@ type GiteaIssue = {
   milestone?: { id: number; title: string } | null;
   pull_request?: unknown;
   repository?: { full_name?: string } | null;
-  // Counts the edits of the body; Gitea 1.26 and later give it, Forgejo does not.
+  // Counts the edits of the body since the server ran Gitea 1.23; Gitea 1.26 and later give it, Forgejo does not.
   content_version?: number;
 };
 type GiteaComment = { id: number; body: string; html_url: string; created_at: string; updated_at?: string; user?: GiteaUser };
@@ -58,6 +58,8 @@ type GiteaPrFile = { filename: string; status: string };
 
 // Gitea and Forgejo name no editor of a body or comment, and an issue's update time moves with any activity: a text changed since it was
 // created counts as edited by an unknown account, but for an issue whose body edits the host counts (textEditors).
+// The release of Gitea 1.26, the first to give content_version: an issue from before it may have body edits the counter does not hold.
+const COUNTED = Date.parse('2026-04-18T00:00:00Z');
 const editorsOf = (item: { created_at: string; updated_at?: string }) => (item.updated_at !== undefined && item.updated_at === item.created_at ? [] : [UNKNOWN_EDITOR]);
 const stateOf = (state: string) => (state.toLowerCase() === 'closed' ? 'CLOSED' : 'OPEN');
 // Do not trust user.is_admin or unverified commenters as repository MEMBER/OWNER (fail closed for cross-host trust checks).
@@ -114,8 +116,9 @@ export const giteaIssues = (run: Run = httpRunner(), flavor: 'gitea' | 'forgejo'
   const getPages = http.pages;
 
   // The accounts that changed an issue's title or body: its timeline names who renamed it, and a counted body edit is an unknown account's.
+  // shortcut: a server that first ran Gitea 1.23 after COUNTED counts no body edit from before that, until Gitea names a body's editors.
   const textEditors = (repo: string, i: GiteaIssue): Editor[] => {
-    if (i.content_version === undefined) return editorsOf(i);
+    if (i.content_version === undefined || Date.parse(i.created_at) < COUNTED) return editorsOf(i);
     const renames = getPages<GiteaTimelineEvent>(`/repos/${repoPath(repo)}/issues/${i.number}/timeline?limit=50`).filter((e) => e.type === 'change_title');
     return [...(i.content_version > 0 ? [UNKNOWN_EDITOR] : []), ...renames.map((e) => ({ author: e.user?.login ?? null, association: 'NONE' }))];
   };

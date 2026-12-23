@@ -133,8 +133,8 @@ export function planBody(list: (Stored & { ticked?: boolean })[], labels: Labels
 // config, the only layers that set either.
 const configOf = (repo: string) => resolveConfig({ project: null, repo });
 const hostsOf = (repo: string, gh: Run) => hosted(configOf(repo).providers, gh);
-// Whose text of repo's plans counts, by trustedAuthors and write access (writes).
-const trustOf = (repo: string, trustedAuthors: string[], writes: (login: string | undefined) => boolean) => issueTrust({ repo, home: repo, cfg: { trustedAuthors, providers: configOf(repo).providers }, writes });
+// Whose text of repo's plans counts: trustedAuthors, the App's bot (appBot) and accounts with write access (writes).
+const trustOf = (repo: string, trustedAuthors: string[], appBot: string | null | undefined, writes: (login: string | undefined) => boolean) => issueTrust({ repo, home: repo, cfg: { trustedAuthors, providers: configOf(repo).providers }, appBot, writes });
 
 // The plans of source in repo, open or closed, newest first. Only a person with triage access labels an issue.
 export const plans = (repo: string, source: Source, gh: Run, state: 'open' | 'all' = 'all') => hostsOf(repo, gh).issues.list(repo, { state, label: configOf(repo).labels[source], limit: 1000 }).filter((p) => p.title.startsWith(PREFIX));
@@ -220,7 +220,7 @@ const issueBody = (repo: string, plan: number, i: Stored, removalOk: string, own
 // trusted author (packages/shared/src/precheck.mts), no agent's text, names among the items it was posted after. Each becomes an ordinary issue,
 // labelled ready where ready holds (the default trigger implement on) and its body passes the ready check, else plan; the plan records its number at once, so a rerun
 // files none twice. Then the plan closes as completed, with a comment naming what was filed and what was dropped.
-export function acceptPlan({ repo, n, gh, ready: readyOn, trustedAuthors = [], filers = trustedAuthors }: { repo: string; n: number; gh: Run; ready: boolean; trustedAuthors?: string[]; filers?: string[] }) {
+export function acceptPlan({ repo, n, gh, ready: readyOn, trustedAuthors = [], appBot }: { repo: string; n: number; gh: Run; ready: boolean; trustedAuthors?: string[]; appBot?: string | null | undefined }) {
   const hosts = hostsOf(repo, gh);
   const { repository, issues: tracker } = hosts;
   const { labels: names } = configOf(repo);
@@ -235,14 +235,23 @@ export function acceptPlan({ repo, n, gh, ready: readyOn, trustedAuthors = [], f
   // the plan was filed (the guard does not read a new issue's labels from gh api --input) is no owner's acceptance.
   const event = tracker.events(repo, n, false).findLast((e) => e.event === 'labeled' && e.label?.toLowerCase() === accepts.toLowerCase());
   // Read after the text, so a later edit counts too. The owner's label accepts whoever filed the plan, not who edited it since.
-  const trust = trustOf(repo, filers, writes);
-  const refused = !event?.actor || !(trustedAuthors.includes(event.actor) || writes(event.actor)) ? `${accepts} was added by ${event?.actor ?? 'nobody known'}, who has no write access`
+  const trust = trustOf(repo, trustedAuthors, appBot, writes);
+  const again = (why: string) => `${why}. Fix it, restoring the body from its history if it was edited, and add \`${accepts}\` again`;
+  let refused = !event?.actor || !(trustedAuthors.includes(event.actor) || writes(event.actor)) ? `${accepts} was added by ${event?.actor ?? 'nobody known'}, who has no write access`
     : Date.parse(event.at) - Date.parse(plan.createdAt) < FILED_WITH ? `${accepts} was added as the plan was filed`
-    : parse(plan.body).problem ?? (trust.edits(tracker.read(repo, n, true)) ? null : `its title or body was edited by an account whose text does not count, so file its items yourself`);
+    : parse(plan.body).problem;
+  if (refused) refused = again(refused);
+  else {
+    const now = tracker.read(repo, n, true);
+    if (!trust.edits(now)) {
+      if (trust.waits(now)) throw new Error('a bot edited it, and the GitHub App bot login was not read');
+      refused = 'its title or body was edited by an account whose text does not count. File the items you want as issues of your own, and close the plan';
+    }
+  }
   if (refused) {
     // The label first: if its removal fails, the next poll posts no second comment.
     tracker.edit(repo, n, { removeLabels: [accepts] });
-    tracker.comment(repo, n, agentPost(`Not run: ${refused}. Fix it, restoring the body from its history if it was edited, and add \`${accepts}\` again.`));
+    tracker.comment(repo, n, agentPost(`Not run: ${refused}.`));
     return { plan: n, refused };
   }
   const { list } = parse(plan.body);
@@ -269,7 +278,7 @@ function fileItems({ repo, n, hosts, names, list, accepted, readyOn, trust, own 
   const mine = new Set(list);
   let recent: { number: number; body: string; title: string }[] | undefined;
   const posts = new Map<number, boolean>();
-  const trustedPost = (number: number) => { if (!posts.has(number)) posts.set(number, trust.post(tracker.read(repo, number, false))); return posts.get(number)!; };
+  const trustedPost = (number: number) => { if (!posts.has(number)) posts.set(number, trust.issue(tracker.read(repo, number, true))); return posts.get(number)!; };
   const earlier = (i: Stored) => {
     recent ??= tracker.list(repo, { state: 'all', limit: 100 });
     const line = filedLine(repo, n, i);
@@ -334,13 +343,13 @@ export const ownPlans = (repo: string, gh: Run, inScope: (kind: string) => boole
 // as an issue of agent text that is never ready, and the plan closes as completed. Null for a plan it leaves the owner's: closed meanwhile,
 // already accepted, of the kaizen source or none, filed or edited by an account that is neither trusted nor a writer, with a body it
 // cannot read whole, or with no item. An item that fails checkItem throws before anything is filed.
-export function acceptOwn({ repo, n, gh, trustedAuthors = [] }: { repo: string; n: number; gh: Run; trustedAuthors?: string[] }) {
+export function acceptOwn({ repo, n, gh, trustedAuthors = [], appBot }: { repo: string; n: number; gh: Run; trustedAuthors?: string[]; appBot?: string | null | undefined }) {
   const hosts = hostsOf(repo, gh);
   const { labels: names } = configOf(repo);
   const plan = hosts.issues.read(repo, n, true);
   const writes = writers((login) => hosts.repository.permission(repo, login));
   if (plan.state.toLowerCase() !== 'open' || !plan.title.startsWith(PREFIX) || hasAccepted(plan, names) || !kindOf(plan.labels, names)) return null;
-  const trust = trustOf(repo, trustedAuthors, writes);
+  const trust = trustOf(repo, trustedAuthors, appBot, writes);
   if (!trust.issue(plan)) return null;
   const { list, problem } = parse(plan.body);
   if (problem || !list.length) return null;
@@ -359,13 +368,13 @@ const acceptedPlans = (repo: string, gh: Run) => {
 // One poll's work on the plans of repo. The plans an owner's planAccepted label runs, then, where own (actions.plans does not ask at
 // elevated), the plans of the kinds inScope that no owner is needed for, each accepted by acceptOwn and named to chose once: a plan the
 // owner's label just ran or refused is not taken again in the same poll, and a plan that fails is logged and leaves the rest. ready: the
-// implement trigger is on; ownTrusted: the accounts whose plans acceptOwn takes, and whose issues acceptPlan finds again, besides writers.
-export function pollPlans({ repo, gh, ready: readyOn, trustedAuthors, ownTrusted, own, inScope, log, chose }: { repo: string; gh: Run; ready: boolean; trustedAuthors: string[]; ownTrusted: string[]; own: boolean; inScope: (kind: string) => boolean; log: (line: string, level?: 'warn' | 'error') => void; chose: (n: number, kind: string) => void }) {
+// implement trigger is on; appBot: the App bot's login, null without one, undefined while unread.
+export function pollPlans({ repo, gh, ready: readyOn, trustedAuthors, appBot, own, inScope, log, chose }: { repo: string; gh: Run; ready: boolean; trustedAuthors: string[]; appBot: string | null | undefined; own: boolean; inScope: (kind: string) => boolean; log: (line: string, level?: 'warn' | 'error') => void; chose: (n: number, kind: string) => void }) {
   const handled = new Set<number>();
   for (const n of acceptedPlans(repo, gh)) {
     handled.add(n);
     try {
-      const r = acceptPlan({ repo, n, gh, ready: readyOn, trustedAuthors, filers: ownTrusted });
+      const r = acceptPlan({ repo, n, gh, ready: readyOn, trustedAuthors, appBot });
       if ('refused' in r) { log(`${repo}#${n}: plan not run, told on the plan: ${r.refused}`, 'warn'); continue; }
       log(`${repo}#${n}: plan accepted: ${r.filed.length ? `filed ${r.filed.map((f) => `item ${f.n} as #${f.issue}`).join(', ')}` : 'no item accepted'}${r.dropped.length ? `; dropped ${r.dropped.join(', ')}` : ''}`);
     } catch (e) { log(`${repo}#${n}: plan not run: ${message(e)}`, 'error'); }
@@ -374,7 +383,7 @@ export function pollPlans({ repo, gh, ready: readyOn, trustedAuthors, ownTrusted
   for (const { n, kind } of ownPlans(repo, gh, inScope)) {
     if (handled.has(n)) continue;
     try {
-      const r = acceptOwn({ repo, n, gh, trustedAuthors: ownTrusted });
+      const r = acceptOwn({ repo, n, gh, trustedAuthors, appBot });
       if (!r) continue;
       log(`${repo}#${n}: plan accepted by actions.plans: filed ${r.filed.map((f) => `item ${f.n} as #${f.issue}`).join(', ')}${'pending' in r ? `; items ${r.pending.join(', ')} were added meanwhile and wait for the next poll` : ''}`);
       // Named by a run that leaves the plan open too, so a plan the owner takes over before the next poll still lists what was filed.

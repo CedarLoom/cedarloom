@@ -27,7 +27,7 @@ const url = (i) => 'https://github.com/o/r/issues/' + i.number;
 if (line.startsWith('issue list -R o/r ')) out(all.map((i) => ({ number: i.number, title: 'Issue ' + i.number, state: 'OPEN', url: url(i), labels: names(i), updatedAt: i.updatedAt, closedAt: null })));
 else if (line.includes('userContentEdits')) {
   const { editor } = all.find((i) => args.includes('n=' + i.number)), answer = ${UNEDITED};
-  if (editor) answer.data.repository.issueOrPullRequest.userContentEdits.nodes.push({ editor: { __typename: 'User', login: editor } });
+  if (editor) answer.data.repository.issueOrPullRequest.userContentEdits.nodes.push({ editor: { __typename: editor.endsWith('[bot]') ? 'Bot' : 'User', login: editor.replace('[bot]', '') } });
   out(answer);
 }
 else if (one && line.startsWith('api -X POST ')) { one.labels.push(args.at(-1).replace('labels[]=', '')); writeFileSync(${JSON.stringify(issues)}, JSON.stringify(all)); }
@@ -99,4 +99,13 @@ test('triage of the open tickets: a round takes 20, and one the model left out h
   assert.deepEqual([labels()[1], lastTriage('o/r')?.tickets.find((t) => t.number === 1)?.problem], [[], 'no usable answer of a model']);
   answer({ 1: {} });
   assert.deepEqual((await triageOpen('o/r', cfg, { run: 'flow-6' })).map((t) => t.labels), [['cl:risk:routine', 'cl:p2']]);
+});
+
+test('triage of the open tickets: a run waits with a ticket a bot edited until the App bot login is read, then counts the App\'s as trusted', async () => {
+  save([{ number: 1, editor: 'app[bot]' }]);
+  answer({ 1: { priority: 1 } });
+  await assert.rejects(triageOpen('o/r', cfg, { run: 'flow-7' }));
+  assert.deepEqual([labels()[1], calls()], [[], []]);
+  await triageOpen('o/r', cfg, { run: 'flow-7', appBot: 'app[bot]' });
+  assert.deepEqual(labels()[1], ['cl:risk:routine', 'cl:p1']);
 });

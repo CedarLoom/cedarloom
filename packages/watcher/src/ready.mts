@@ -114,7 +114,7 @@ export function branchOf(stem: string, title: string, labels: string[]): string 
 }
 
 // An issue's trusted thread: its body, then the comments whose author trusted(item) accepts, oldest first, and how many it left out.
-// The caller checks the body's author first.
+// The caller checks first that the issue's own text counts.
 function thread(issue: Post, comments: Post[], trusted: (post: Post) => boolean): { thread: Entry[]; left: number } {
   const kept = comments.filter(trusted).sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
   const entry = (kind: Entry['kind'], i: Post): Entry => ({ kind, author: i.author, at: i.at, url: i.url, agent: byAgent(i.body), text: i.body });

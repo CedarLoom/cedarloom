@@ -16,7 +16,7 @@ const CHILD = fileURLToPath(new URL('./triage.mts', import.meta.url));
 // Ticket n of home, repo itself or an outside tracker whose issues build in repo, as the build's worker reads it: its title, its text and the
 // comments of trusted authors; trusted: whether its own text counts too (issue-trust.mts), so it may start work; waits: whether that is open until
 // the App bot login (appBot) is read.
-export function ticketOf(repo: string, home: string, n: number, cfg: Pick<Config, 'trustedAuthors' | 'providers'>, appBot?: string | null): { item: Item; text: string; trusted: boolean; waits: boolean } {
+export function ticketOf(repo: string, home: string, n: number, cfg: Pick<Config, 'trustedAuthors' | 'providers'>, appBot: string | null | undefined): { item: Item; text: string; trusted: boolean; waits: boolean } {
   const trust = issueTrust({ repo, home, cfg, appBot, writes: writers((login) => repositoryOf(repo).permission(repo, login)) });
   const item = trackerOf(home).read(home, n, true);
   return { item, text: `${item.title}\n\n${threadText(item, trackerOf(home).comments(home, n, false), (post) => post === item || trust.post(post))}`, trusted: trust.issue(item), waits: trust.waits(item) };
