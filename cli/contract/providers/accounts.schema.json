@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://cedarloom.github.io/cedarloom/schema/cli/providers/accounts.schema.json",
   "title": "accounts provider",
-  "description": "What CedarLoom passes to an extension's accounts provider and accepts from it (docs/providers/accounts.md#extension-providers): <subcommand>.input is the one JSON argument after the subcommand, <subcommand>.output the JSON object it prints. Core adds reader and provider, the extension's <id>/<provider>, and refuses a reading of another agent than the one asked for and a picked account the reading does not hold or whose active differs from the reading's.",
+  "description": "What CedarLoom passes to an extension's accounts provider and accepts from it (docs/providers/accounts.md#extension-providers): <subcommand>.input is the one JSON argument after the subcommand, <subcommand>.output the JSON object it prints. Core adds reader and provider, the extension's <id>/<provider>, and refuses a reading of another agent than the one asked for and a picked account the reading does not hold.",
   "$defs": {
     "read.input": {
       "type": "object",
