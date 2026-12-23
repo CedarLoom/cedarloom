@@ -154,6 +154,13 @@ export const giteaReads = (api: GiteaApi) => {
     .flatMap((ref) => forgejoRuns(repo, `${byRef(ref)}&status=success&status=failure&status=cancelled&status=skipped`, 2))
     .sort((a, b) => b.id - a.id).slice(0, 100);
 
+  // Forgejo lists a run's jobs without steps: 17 gives them with the job alone, where none means no runner ran it. 16 gives none at
+  // all, so there the job stands for its one failed step, never for a lost runner, which would be rerun again and again.
+  const forgejoSteps = (repo: string, job: GtActionJob): NonNullable<GtActionJob['steps']> => unlessUnsupported(
+    [{ name: job.name, conclusion: 'failure' }],
+    () => get<GtActionJob>(`/repos/${repoPath(repo)}/actions/jobs/${positiveId(job.id, 'job id')}`).data.steps ?? [],
+  );
+
   return {
     latestRelease: (repo) => unlessNotFound(null, () => get<{ tag_name: string }>(`/repos/${repoPath(repo)}/releases/latest`).data.tag_name),
     branchTip: (repo, branch) => get<GtBranch>(`/repos/${repoPath(repo)}/branches/${safePath(branch, 'branch')}`).data.commit.id,
@@ -218,14 +225,17 @@ export const giteaReads = (api: GiteaApi) => {
       const list = Array.isArray(data) ? data : (data?.workflows ?? []);
       return list.filter((w) => w.state === undefined || w.state === 'active').map((w) => w.id);
     })),
-    runJobs: (repo, id) => unlessUnsupported([], () => {
+    runJobs: (repo, id) => unlessUnsupported([], (): RunJob[] => {
       const data = get<{ jobs?: GtActionJob[] } | GtActionJob[]>(`/repos/${repoPath(repo)}/actions/runs/${positiveId(id, 'run id')}/jobs`).data;
       const jobs = Array.isArray(data) ? data : (data?.jobs ?? []);
-      return jobs.map((j): RunJob => ({
-        id: j.id, name: j.name, conclusion: runConclusionOf(j.status, j.conclusion),
-        startedAt: j.started_at ?? null, completedAt: j.completed_at ?? null,
-        steps: (j.steps ?? []).map((s) => ({ name: s.name, conclusion: s.conclusion ?? null, startedAt: s.started_at ?? null, completedAt: s.completed_at ?? null })),
-      }));
+      return jobs.map((j): RunJob => {
+        const conclusion = runConclusionOf(j.status, j.conclusion);
+        const steps = forgejo && conclusion === 'failure' && !j.steps?.length ? forgejoSteps(repo, j) : (j.steps ?? []);
+        return {
+          id: j.id, name: j.name, conclusion, startedAt: j.started_at ?? null, completedAt: j.completed_at ?? null,
+          steps: steps.map((s) => ({ name: s.name, conclusion: s.conclusion ?? runConclusionOf(s.status), startedAt: s.started_at ?? s.started ?? null, completedAt: s.completed_at ?? s.stopped ?? null })),
+        };
+      });
     }),
     // Neither host tells a job no runner took from one a person cancelled.
     stoppedJobs: () => [],
