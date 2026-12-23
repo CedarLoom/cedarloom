@@ -22,6 +22,7 @@ test('an extension accounts provider reads, picks and wraps through core\'s sche
   const env = { ...process.env };
   installSessionProvider(provider(`${reading}, check: () => ({ state: 'read', accounts: [{ id: 'a1', status: 'ok' }] }), pick: () => ({ account: { id: 'a1', active: false } }), wrap: (a) => ({ file: '/usr/bin/env', args: ['pool', a.account, ...a.args] })`), { id: 'pool', provider: 'acc', capability: 'accounts', env });
   installSessionProvider(provider(`${reading}, pick: () => ({ account: { id: 'elsewhere', active: false } }), wrap: () => ({ file: 'relative', args: [] })`), { id: 'rogue', provider: 'acc', capability: 'accounts', env });
+  installSessionProvider(provider(`pick: (a) => ({ account: { id: 'a1', active: !a.usage.accounts[0].active } })`), { id: 'flips', provider: 'acc', capability: 'accounts', env });
   installSessionProvider(provider(`read: () => ({ agent: 'codex', state: 'unknown', why: 'wrong agent' }), wrap: () => ({ file: '/usr/bin/env\\u0000x', args: [] })`), { id: 'other', provider: 'acc', capability: 'accounts', env });
   installSessionProvider(provider(`read: (a) => ({ agent: a.agent, state: 'read', accounts: [{ agent: 'codex', id: 'a1', active: false, disabled: false, status: 'ok', age: 1, models: {}, five: null, seven: null }] })`), { id: 'mixed', provider: 'acc', capability: 'accounts', env });
   const { checkAccounts } = await import('../src/accounts/run.mts');
@@ -53,6 +54,10 @@ test('an extension accounts provider reads, picks and wraps through core\'s sche
   assert.match(failedCheck.text, /^accounts provider other\/acc check failed/);
   assert.throws(() => accountsProvider('other/acc').wrap?.('a1', []), /output failed schema/);
   assert.throws(() => pickAccount('claude', { ...usage, reader: 'rogue/acc' }, { claude: 'rogue/acc' }), /accounts provider rogue\/acc pick failed: .*picked account elsewhere, which its reading does not hold/);
+  // So is a picked account whose active flag differs from the reading's, in either direction.
+  const flips = (active: boolean) => () => pickAccount('claude', { ...usage, reader: 'flips/acc', accounts: usage.accounts.map((a) => ({ ...a, active })) }, { claude: 'flips/acc' });
+  assert.throws(flips(false), /accounts provider flips\/acc pick failed: .*picked account a1 as active, which its reading holds as not active/);
+  assert.throws(flips(true), /accounts provider flips\/acc pick failed: .*picked account a1 as not active, which its reading holds as active/);
   assert.throws(() => accountsProvider('rogue/acc').wrap?.('a1', []), /output failed schema/);
 });
 
