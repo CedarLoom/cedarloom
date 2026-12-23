@@ -4,6 +4,7 @@ import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'n
 import { homedir, tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { readJson as readConfig } from '@cedarloom/config/files';
 import { REPOSITORY } from '@cedarloom/hosts/host';
 import { HOSTS } from '@cedarloom/hosts/registry';
 import { writeFileAtomic } from '@cedarloom/shared/atomic-write';
@@ -229,12 +230,8 @@ export const installOf = (agent: PluginAgent) => PLUGIN_AGENTS[agent].installed(
 // without the file or the key. Any other value is refused, as the loader refuses it, so no install the owner did not name runs.
 export function pluginAgent(): PluginAgent {
   const file = userFile();
-  let doc: unknown;
-  try { doc = JSON.parse(readFileSync(file, 'utf8')); } catch (e) {
-    if ((e as NodeJS.ErrnoException).code === 'ENOENT') return 'claude';
-    throw new Error(`${file}: not read, fix it first: ${(e as Error).message}`);
-  }
-  return agentIn(doc, file);
+  const doc = readConfig(file);
+  return doc === undefined ? 'claude' : agentIn(doc, file);
 }
 // The agent a user config document names, read from file.
 export function agentIn(doc: unknown, file: string): PluginAgent {

@@ -12,14 +12,16 @@ export const SYSTEMS = ['darwin', 'linux', 'win32', OTHER] as const;
 export const PROCESSORS = ['arm64', 'x64', OTHER] as const;
 export const AGENT_NAMES = [...AGENTS, OTHER] as const;
 
-// The shipped flows and their steps (plugins/cedarloom/skills/workflow/assets/flows).
+// The shipped flows and their steps (plugins/cedarloom/skills/workflow/assets/flows); a job of a chain has the chain's name and its flow's step.
+const BUILD = ['ready', 'classify', 'spec', 'build', 'stale', 'behavior', 'review', 'security', 'security-findings', 'fix', 'recheck', 'stale-again', 'gate', 'merge', 'merged', 'stopped', 'failed', 'escalated', 'not-ready', 'already-done'] as const;
+const SHAPE = ['plan', 'refine', 'split', 'ready', 'approve', 'file', 'done', 'stopped', 'failed', 'unready'] as const;
 export const FLOW_STEPS = {
   'builtin/backlog': ['groom', 'done', 'failed'],
-  'builtin/build': ['ready', 'classify', 'spec', 'build', 'stale', 'behavior', 'review', 'security', 'security-findings', 'fix', 'recheck', 'stale-again', 'gate', 'merge', 'merged', 'stopped', 'failed', 'escalated', 'not-ready', 'already-done'],
-  'builtin/full': [],
+  'builtin/build': BUILD,
+  'builtin/full': [...SHAPE, ...BUILD],
   'builtin/maintain': ['audit', 'done', 'failed'],
   'builtin/plain': ['ready', 'build', 'rebuild', 'checks', 'merge', 'merged', 'stopped', 'failed', 'not-ready'],
-  'builtin/shape': ['plan', 'refine', 'split', 'ready', 'approve', 'file', 'done', 'stopped', 'failed', 'unready'],
+  'builtin/shape': SHAPE,
 } as const satisfies Record<string, readonly string[]>;
 export const FLOWS = [...Object.keys(FLOW_STEPS), CUSTOM];
 // A job outside a flow run has its kind as its step.

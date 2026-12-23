@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { Ajv2020 } from 'ajv/dist/2020.js';
 import { FLOW_STEPS } from '../src/export-fields.mts';
 import { weekOf } from '../src/export.mts';
 
@@ -13,9 +14,9 @@ const SCRIPT = fileURLToPath(new URL('../src/export.mts', import.meta.url));
 type Doc = Record<string, unknown>;
 
 // What must never be in the file: names, paths, addresses, token-like strings and numbers of issues, each with a mark of its own.
-const NAME = 'zorblat', REPO = `${NAME}org/${NAME}repo`, PATH = `/Users/${NAME}/work/${NAME}.ts`, MAIL = `${NAME}@${NAME}.example`, URL_ = `https://${NAME}.example/x`, TOKEN = `ghp_${NAME}0123456789abcdefghijklmnop`, NUMBER = 987_654;
+const NAME = 'zorblat', REPO = `${NAME}org/${NAME}repo`, PATH = `/Users/${NAME}/work/${NAME}.ts`, MAIL = `${NAME}@${NAME}.example`, LINK = `https://${NAME}.example/x`, TOKEN = `ghp_${NAME}0123456789abcdefghijklmnop`, NUMBER = 987_654;
 const LEAK = /zorblat|987654|ghp_|\/Users|@|:\/\//i;
-const said = `${NAME} ${PATH} ${MAIL} ${URL_} ${TOKEN} #${NUMBER}`;
+const said = `${NAME} ${PATH} ${MAIL} ${LINK} ${TOKEN} #${NUMBER}`;
 const ago = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString();
 
 // A state folder and user config whose every record holds a mark in each text field, and in a field no record has.
@@ -27,15 +28,20 @@ function sources() {
   const ended = (more: Doc) => ({
     event: 'ended', at: ago(5), repo: REPO, issue: NUMBER, pr: NUMBER, job: `${NAME}-1`, kind: 'build', start: ago(6), exitAt: ago(5), active: 30, waits: { owner: 0, limit: 0, unwatched: 0, ci: 0 }, ownerWaits: [], outcome: null,
     sessionProvider: `${NAME}/session`, agent: 'claude', model: `${NAME}-model`, effort: NAME, tokens: [tokens], sessions: [NAME], calls: null, version: '0.61.0', inventory: 'a'.repeat(12), flow: 'builtin/build', step: 'review', risk: 'routine',
-    causes: [], reviews: [{ reviewer: NAME, raised: 1, taken: 1 }], tracker: URL_, note: said, ...more,
+    causes: [], reviews: [{ reviewer: NAME, raised: 1, taken: 1 }], tracker: LINK, note: said, ...more,
   });
   lines('watcher/tasks.jsonl', [
     { event: 'claimed', at: ago(6), repo: REPO, issue: NUMBER, pr: null, note: said },
     ended({}),
-    ended({ step: NAME, outcome: 'failed', reason: { class: 'checks red', text: said }, causes: [{ kind: 'checks', names: [NAME] }], tokens: 'unreadable' }),
-    ended({ flow: `${NAME}/flow`, step: 'review', outcome: NAME, reason: { class: NAME, text: said }, version: `0.61.0-${NAME}` }),
-    ended({ flow: undefined, step: undefined, kind: NAME, agent: NAME, version: NAME, first: `${NAME}-0` }),
-    ended({ at: ago(24 * 90), step: 'merge' }),
+    ended({ job: `${NAME}-2`, step: NAME, outcome: 'failed', reason: { class: 'checks red', text: said }, causes: [{ kind: 'checks', names: [NAME] }], tokens: 'unreadable' }),
+    ended({ job: `${NAME}-3`, flow: `${NAME}/flow`, step: 'review', outcome: NAME, reason: { class: NAME, text: said }, version: `0.61.0-${NAME}` }),
+    ended({ job: `${NAME}-4`, flow: undefined, step: undefined, kind: NAME, agent: NAME, version: NAME, first: `${NAME}-0` }),
+    ended({ at: ago(24 * 90), job: `${NAME}-5`, step: 'merge' }),
+    // A run a usage limit ended, then stopped, and its continuation, whose scan read the same session again.
+    ended({ at: ago(4), job: `${NAME}-6`, step: 'build', outcome: 'limit', sessions: [`${NAME}-s`] }),
+    ended({ at: ago(3), job: `${NAME}-7`, step: 'fix', first: `${NAME}-6`, sessions: [`${NAME}-s`] }),
+    ended({ at: ago(3), job: `${NAME}-8`, flow: 'builtin/full', step: 'plan', outcome: 'limit' }),
+    ended({ at: ago(2), job: `${NAME}-8`, flow: 'builtin/full', step: 'plan', outcome: 'stopped' }),
   ]);
   writeFileSync(join(watcher, 'watcher.log'), [
     `${ago(5)} info ${REPO}#${NUMBER}: held: waits for ${said}`,
@@ -46,7 +52,7 @@ function sources() {
   ].join('\n') + '\n');
   lines(`watcher/actions-${ago(4).slice(0, 10)}.jsonl`, ['merge', NAME].map((action) => ({ at: ago(4), action, refused: true, command: said, repo: REPO, reason: said, session: NAME })));
   lines('sessions.jsonl', [{ at: ago(5), session: NAME, inventory: 'a'.repeat(12), cwd: PATH }, { at: ago(5), session: NAME, inventory: 'b'.repeat(12), cwd: PATH }]);
-  const inventory = (agent: string, version: string) => JSON.stringify({ schema_version: 1, host: { agent, version, model: NAME, effort: NAME }, plugins: [{ name: NAME, version: NAME, marketplace: URL_ }], skills: [{ name: NAME }], mcp: [{ name: NAME, url: URL_ }], note: said });
+  const inventory = (agent: string, version: string) => JSON.stringify({ schema_version: 1, host: { agent, version, model: NAME, effort: NAME }, plugins: [{ name: NAME, version: NAME, marketplace: LINK }], skills: [{ name: NAME }], mcp: [{ name: NAME, url: LINK }], note: said });
   writeFileSync(join(state, 'inventories', `${'a'.repeat(12)}.json`), inventory('claude', `2.1.345 (${NAME})`));
   writeFileSync(join(state, 'inventories', `${'b'.repeat(12)}.json`), inventory(NAME, NAME));
   lines('watcher/resources.jsonl', [{ at: ago(1), machine: { totalBytes: 2 ** 36, usedBytes: 2 ** 34, pressure: NAME }, components: { workers: { rssBytes: 2 ** 31, name: NAME }, [NAME]: { rssBytes: 1 } }, note: said }]);
@@ -84,9 +90,11 @@ test('export: no name, path, address, token or number of any source is in the fi
   const { text, doc } = exported(sources());
   assert.doesNotMatch(text, LEAK);
   // The records were read: what stands for the marked values is there.
-  const steps = doc['steps'] as { flow: string | null; step: string; runs: number; results: { result: string }[] }[];
-  assert.deepEqual(steps.map((s) => [s.flow, s.step, s.runs, s.results.map((r) => r.result)]).sort(), [['builtin/build', 'custom', 1, ['failed']], ['builtin/build', 'review', 1, ['done']], ['custom', 'custom', 1, ['other']], [null, 'custom', 1, ['done']]].sort());
-  assert.deepEqual(doc['agents'], [{ agent: 'claude', versions: ['2.1.345'], sessions: 1, jobs: 3 }, { agent: 'other', versions: [], sessions: 1, jobs: 1 }]);
+  const steps = doc['steps'] as { flow: string | null; step: string; runs: number; tokens: { input: number }; results: { result: string }[] }[];
+  assert.deepEqual(sorted(steps.map((s) => [s.flow, s.step, s.runs, s.tokens.input, s.results.map((r) => r.result)].join(' '))), [
+    ' custom 1 700 done', 'builtin/build build 1 0 limit', 'builtin/build custom 1 0 failed', 'builtin/build fix 1 700 done', 'builtin/build review 1 700 done', 'builtin/full plan 1 700 stopped', 'custom custom 1 700 other',
+  ]);
+  assert.deepEqual(doc['agents'], [{ agent: 'claude', versions: ['2.1.345'], sessions: 1, jobs: 6 }, { agent: 'other', versions: [], sessions: 1, jobs: 1 }]);
   assert.deepEqual((doc['refused_calls'] as Doc[]).map((r) => [r['action'], r['calls']]), [['merge', 1], ['other', 1]]);
   assert.deepEqual((doc['cleanups'] as Doc[]).map((c) => [c['freed_gib'], c['least_free_gib']]), [['1-4', '32-64']]);
   assert.deepEqual((doc['settings'] as Doc[]).filter((s) => s['value'] !== null), [{ name: 'features.judge', value: true }, { name: 'flow.default', value: 'builtin/shape' }, { name: 'needsHuman', value: 'never' }, { name: 'scoring.auto', value: true }]);
@@ -97,8 +105,10 @@ test('export: no name, path, address, token or number of any source is in the fi
 test('export: the file, its schema and its docs page hold the same fields, and no text field takes any text', () => {
   const schema = JSON.parse(readFileSync(new URL('cli/contract/export.schema.json', ROOT), 'utf8')) as Schema;
   const docs = [...readFileSync(new URL('docs/cli/export.md', ROOT), 'utf8').matchAll(/^\| `([^`]+)` \|/gm)].map(([, path = '']) => path);
-  const fields = sorted(schemaPaths(schema));
-  assert.deepEqual(sorted(paths(exported(sources()).doc)), fields);
+  const fields = sorted(schemaPaths(schema)), { doc } = exported(sources());
+  assert.deepEqual(sorted(paths(doc)), fields);
+  const fits = new Ajv2020().compile(schema);
+  assert.ok(fits(doc), JSON.stringify(fits.errors));
   assert.deepEqual(docs.toSorted(), fields);
 });
 
@@ -132,8 +142,9 @@ test('export: a record it cannot read is named without its path', () => {
 
 test('export: its steps are those of the shipped flows', () => {
   const folder = new URL('plugins/cedarloom/skills/workflow/assets/flows/', ROOT);
-  const shipped = readdirSync(folder).map((f) => JSON.parse(readFileSync(new URL(f, folder), 'utf8')) as { id: string; steps?: { id: string }[] });
-  assert.deepEqual(FLOW_STEPS, Object.fromEntries(shipped.map((f) => [f.id, (f.steps ?? []).map((s) => s.id)])));
+  const shipped = readdirSync(folder).map((f) => JSON.parse(readFileSync(new URL(f, folder), 'utf8')) as { id: string; steps?: { id: string }[]; chain?: string[] });
+  const steps = (id: string): string[] => shipped.filter((f) => f.id === id).flatMap((f) => f.steps?.map((s) => s.id) ?? (f.chain ?? []).flatMap(steps));
+  assert.deepEqual(FLOW_STEPS, Object.fromEntries(shipped.map((f) => [f.id, steps(f.id)])));
 });
 
 test('export: a time is given by its ISO week, across the turn of a year', () => {

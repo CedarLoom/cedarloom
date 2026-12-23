@@ -32,17 +32,19 @@ export const ExportReport = ({ client }: { client: Api }): ReactNode => {
       <Button variant="default" onClick={() => setOpened(Date.now())}>
         {text('ui.export.open')}
       </Button>
-      <Modal
-        opened={opened !== null}
-        onClose={() => setOpened(null)}
-        title={text('ui.export.title')}
-        size="xl"
-        closeButtonProps={{ 'aria-label': text('ui.proposals.close-dialog') }}
-      >
-        <Load queryKey={['export', opened]} request={() => client.GET('/api/export')}>
-          {(report) => <Report file={`${JSON.stringify(report, null, 2)}\n`} />}
-        </Load>
-      </Modal>
+      {opened !== null && (
+        <Modal
+          opened
+          onClose={() => setOpened(null)}
+          title={text('ui.export.title')}
+          size="xl"
+          closeButtonProps={{ 'aria-label': text('ui.proposals.close-dialog') }}
+        >
+          <Load queryKey={['export', opened]} request={() => client.GET('/api/export')}>
+            {(report) => <Report file={`${JSON.stringify(report, null, 2)}\n`} />}
+          </Load>
+        </Modal>
+      )}
     </Group>
   );
 };

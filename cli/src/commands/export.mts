@@ -16,7 +16,7 @@ function parse(argv: string[]): Export {
 
 type Export = { name: 'export'; since: string; json: boolean; out?: string };
 export default command({
-  help: { order: 355, text: `  export [--since <t>] [--out <file> | --json]
+  help: { order: 357, text: `  export [--since <t>] [--out <file> | --json]
                                    write an anonymous report of how CedarLoom ran on this machine (--since: 30d) to a file, and send
                                    nothing: no name, path or text of yours is in it; --json prints it instead` },
   parse,

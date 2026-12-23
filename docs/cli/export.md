@@ -8,13 +8,13 @@ Writes an anonymous report of how CedarLoom ran on this machine to one JSON file
 - `--out` names the file; the default is `cedarloom-report-<date>.json` in the current folder. An existing file is never overwritten.
 - `--json` prints the document instead of writing a file.
 
-The app shows the same document of the last 30 days before it saves it, with Export anonymous report on its [Health page](../../site/docs/app/web-ui.md#health).
+The app shows the same document of the last 30 days before it saves it, with Export anonymous report on its [Health page](../../site/docs/app/web-ui.mdx#health).
 
 The plugin's `export.mts` reads local records only: the watcher's [task records](../monitor.md#task-records), log, action log and memory readings, the [inventories](../monitor.md#inventory) and the user config. It builds the file from the fields below, never from a record with parts taken out. Each text in it is a week, a version, a setting's name, or a word of a fixed list in `packages/monitor/src/export-fields.mts`. The command runs the script under Node.js's permission model, so it can start no program and write no file, and from Node.js 25 on open no connection.
 
 ## What is in the file
 
-Times are ISO weeks, such as `2026-W51`. Counts and tokens are whole numbers. Cores, memory and disk are classes, such as `16-32`. `custom` stands for anything with a name of your own, `other` for a value outside its list.
+Times are ISO weeks, such as `2026-W51`. Counts and tokens are whole numbers. Cores, memory and disk are classes, such as `16-32`. Counts are exact, so a short `--since` can describe a single job. `custom` stands for anything with a name of your own, `other` for a value outside its list.
 
 | Field | What it holds |
 | --- | --- |
@@ -35,7 +35,7 @@ Times are ISO weeks, such as `2026-W51`. Counts and tokens are whole numbers. Co
 | `steps[].flow` | The shipped flow, `custom` for a flow of your own, `null` for a job outside a flow |
 | `steps[].step` | The step of the shipped flow, `custom` for a step of your own; outside a flow the job's kind |
 | `steps[].runs` | How many jobs ran the step |
-| `steps[].retries` | How many of them an earlier job's result or usage limit made start |
+| `steps[].retries` | How many of them something before them made start: a failed check, a review, a comment, a merge conflict or a usage limit |
 | `steps[].results[].result` | How the jobs ended: `done`, `merged`, `closed`, `failed`, `question`, `refused`, `stopped`, `timed out`, `stalled`, `capped`, `limit`, `taken` or `other` |
 | `steps[].results[].runs` | How many ended so |
 | `steps[].active_minutes` | Their active time together |
@@ -62,6 +62,8 @@ Times are ISO weeks, such as `2026-W51`. Counts and tokens are whole numbers. Co
 | `memory.machine_percent` | The most memory in use on the machine in the last 24 hours in percent, as a class; `null` without a reading |
 | `settings[].name` | The name of a setting that your user config changes from its default, such as `scoring.auto` |
 | `settings[].value` | Its value, only for a switch or a fixed choice such as `never`; otherwise `null` |
+
+`held_starts` and `cleanups` come from the watcher's log at level `info`: with `watch.logLevel` at `warn`, `error` or `off` they are empty, and `settings` names that level.
 
 ## What is never in the file
 

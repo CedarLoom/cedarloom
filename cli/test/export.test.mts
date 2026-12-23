@@ -31,3 +31,12 @@ test('cli: export writes the report --json prints to a new file, and never over 
   assert.match(refused.stderr, /--since takes .* not 3w/);
   assert.ok(!existsSync(join(home, 'none.json')));
 });
+
+test('cli: export with a user config that is no JSON prints none of its text', () => {
+  const { cli } = setup('{"repos": {"acme/zorblat": x}}');
+  const out = cli('export', '--json');
+  assert.equal(out.status, 1);
+  assert.equal(out.stdout, '');
+  assert.match(out.stderr, /cedarloom\.json: not valid JSON/);
+  assert.doesNotMatch(out.stderr, /zorblat|acme/);
+});

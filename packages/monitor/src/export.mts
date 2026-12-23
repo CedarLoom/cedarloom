@@ -13,9 +13,8 @@ import { help } from '@cedarloom/shared/help';
 import { PLUGIN } from '@cedarloom/shared/plugin-folder';
 import { holds, readLog } from '@cedarloom/shared/log';
 import { stateFolder, userFolder } from '@cedarloom/shared/state';
-import type { Event } from '@cedarloom/shared/task-record';
 import { pastReadings } from '@cedarloom/watcher/resources';
-import { read, rows, since } from '@cedarloom/watcher/tasks';
+import { type EndedStep, read, readAgain, rows, since } from '@cedarloom/watcher/tasks';
 import { AGENT_NAMES, CAUSES, CHOICE, CORES, CUSTOM, FLOW_STEPS, FLOWS, GIB, HOLDS, JOB_KINDS, OTHER, PERCENT, PROCESSORS, REFUSED, RESULTS, SCHEMA_VERSION, SETTING, SYSTEMS, VERSION } from './export-fields.mts';
 
 type Doc = Record<string, unknown>;
@@ -42,22 +41,20 @@ function grouped<T, K extends Doc, R extends Doc>(items: T[], key: (item: T) => 
 }
 const sum = <T,>(items: T[], of: (item: T) => number) => items.reduce((n, item) => n + of(item), 0);
 
-type Ended = Extract<Event, { event: 'ended' }>;
-const flowOf = (e: Ended) => (e.flow === undefined ? null : listed(FLOWS, e.flow, CUSTOM));
+const flowOf = (e: EndedStep) => (e.flow === undefined ? null : listed(FLOWS, e.flow, CUSTOM));
 // The step of a shipped flow, custom for one of the user's own; the job's kind outside a flow.
-function stepOf(e: Ended): string {
+function stepOf(e: EndedStep): string {
   const flow = flowOf(e);
   if (flow === null) return listed([...JOB_KINDS, CUSTOM], e.kind, CUSTOM);
   return listed([...(FLOW_STEPS[flow as keyof typeof FLOW_STEPS] ?? []), CUSTOM], e.step, CUSTOM);
 }
-const resultOf = (e: Ended) => (e.outcome === null ? 'done' : listed(RESULTS, e.outcome, OTHER));
-const tokensOf = (e: Ended) => (Array.isArray(e.tokens) ? e.tokens : []);
+const resultOf = (e: EndedStep) => (e.outcome === null ? 'done' : listed(RESULTS, e.outcome, OTHER));
 
 // The settings the user config changes, by name, a map the user keys by its own name alone, as an entry's key may be a repository, a
 // login or a model. value: only for a switch or a fixed choice of the schema.
 type Setting = { name: string; value: boolean | string | null };
 function settings(): Setting[] {
-  const schema = configSchema() as Doc;
+  const schema = configSchema();
   const found: Setting[] = [];
   const resolved = (form: unknown): Doc => {
     const ref = isDoc(form) ? form['$ref'] : undefined;
@@ -101,7 +98,11 @@ export function anonymousExport(from: string, now = new Date().toISOString()) {
   const state = stateFolder(), watcher = join(state, 'watcher');
   const recent = (at: unknown): at is string => typeof at === 'string' && Date.parse(at) >= Date.parse(from) && Date.parse(at) <= Date.parse(now);
   const optional = <T,>(file: string, of: (file: string) => T[]) => { try { return of(file); } catch (e) { if (code(e) === 'ENOENT') return []; throw e; } };
-  const ended = source('tasks.jsonl', () => optional(join(watcher, 'tasks.jsonl'), read)).filter((e): e is Ended => e.event === 'ended' && recent(e.at));
+  // A job's last end is the one that counts, and tokens a later run's scan read again count in that run alone, as in the task records.
+  const ends = source('tasks.jsonl', () => optional(join(watcher, 'tasks.jsonl'), read).filter((e): e is EndedStep => e.event === 'ended').toSorted((x, y) => x.at.localeCompare(y.at)));
+  const last = [...new Map(ends.map((e) => [e.job, e])).values()];
+  const ended = last.filter((e) => recent(e.at));
+  const tokensOf = (e: EndedStep) => (Array.isArray(e.tokens) && !readAgain(e, last) ? e.tokens : []);
   const log = source('watcher.log', () => readLog(watcher, from));
   const hosts = source('the inventories', () => hostsIn(join(state, 'inventories')));
   const sessions = source('sessions.jsonl', () => optional(join(state, 'sessions.jsonl'), (f) => rows<{ at: unknown; inventory: unknown }>(f))).filter((s) => recent(s.at));
@@ -112,20 +113,23 @@ export function anonymousExport(from: string, now = new Date().toISOString()) {
     const [, at = '', freed, free] = /^(\S+) info cleanup done(?:: freed (\d+\.\d) GiB, (\d+\.\d) GiB free)?$/.exec(line) ?? [];
     return recent(at) ? [{ at, freed: freed === undefined ? null : Number(freed), free: free === undefined ? null : Number(free) }] : [];
   });
-  const readings = source('resources.jsonl', () => pastReadings(join(watcher, 'resources.jsonl'), from));
   const most = (n: number[]) => (n.length ? Math.max(...n) : null);
-  const gib = (bytes: number | null) => (bytes === null ? null : GIB.of(bytes / 2 ** 30));
-  const highest = most(readings.map((r) => number(r.machine.usedBytes)));
+  // The highest readings of the last 24 hours, whatever the window; the watcher keeps no older ones.
+  const memory = source('resources.jsonl', () => {
+    const readings = pastReadings(join(watcher, 'resources.jsonl'), new Date(Date.parse(now) - 86_400_000).toISOString());
+    return { cedarloom: most(readings.map((r) => sum(Object.values(r.components), (c) => number(c.rssBytes)))), machine: most(readings.map((r) => number(r.machine.usedBytes))) };
+  });
+  const installed = source('release.json', () => (readJson(join(PLUGIN, 'release.json')) as Doc)['version']);
   return {
     schema_version: SCHEMA_VERSION,
     from: weekOf(from),
     to: weekOf(now),
-    versions: { cedarloom: versions([...ended.map((e) => e.version), (readJson(join(PLUGIN, 'release.json')) as Doc)['version']]), node: versionOf(process.version) },
+    versions: { cedarloom: versions([...ended.map((e) => e.version), installed]), node: versionOf(process.version) },
     machine: { system: listed(SYSTEMS, process.platform, OTHER), processor: listed(PROCESSORS, process.arch, OTHER), cores: CORES.of(cpus().length), memory_gib: GIB.of(totalmem() / 2 ** 30) },
     agents: grouped(used, (u) => ({ agent: listed(AGENT_NAMES, u.agent, OTHER) }), (of) => ({ versions: versions(of.map((u) => u.version)), sessions: of.filter((u) => u.session).length, jobs: of.filter((u) => !u.session).length })),
     steps: grouped(ended, (e) => ({ week: weekOf(e.at), flow: flowOf(e), step: stepOf(e) }), (of) => ({
       runs: of.length,
-      // A run that an earlier one's result or usage limit made start.
+      // A run with a cause (a result, a check, a review, a comment, a conflict) or that continues one a usage limit ended.
       retries: of.filter((e) => e.first !== undefined || (Array.isArray(e.causes) && e.causes.length > 0)).length,
       results: grouped(of, (e) => ({ result: resultOf(e) }), (r) => ({ runs: r.length })),
       active_minutes: sum(of, (e) => number(e.active)),
@@ -144,8 +148,7 @@ export function anonymousExport(from: string, now = new Date().toISOString()) {
       const freed = of.flatMap((c) => c.freed ?? []), free = of.flatMap((c) => c.free ?? []);
       return { runs: of.length, freed_gib: freed.length ? GIB.of(sum(freed, (n) => n)) : null, least_free_gib: free.length ? GIB.of(Math.min(...free)) : null };
     }),
-    // The highest reading of the last 24 hours; the watcher keeps no older ones.
-    memory: { cedarloom_gib: gib(most(readings.map((r) => sum(Object.values(r.components), (c) => number(c.rssBytes))))), machine_percent: highest === null ? null : PERCENT.of((100 * highest) / totalmem()) },
+    memory: { cedarloom_gib: memory.cedarloom === null ? null : GIB.of(memory.cedarloom / 2 ** 30), machine_percent: memory.machine === null ? null : PERCENT.of((100 * memory.machine) / totalmem()) },
     settings: source('the user config', settings),
   };
 }
@@ -153,7 +156,9 @@ export function anonymousExport(from: string, now = new Date().toISOString()) {
 if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url)) && !help(import.meta.url, process.argv.slice(2))) {
   try {
     const { values } = parseArgs({ options: { since: { type: 'string', default: '30d' } }, strict: true });
-    console.log(JSON.stringify(anonymousExport(since(values.since)), null, 2));
+    const from = since(values.since);
+    if (!/^2\d{3}-/.test(from)) throw new Error(`--since takes a time from the year 2000 on, not ${values.since}`);
+    console.log(JSON.stringify(anonymousExport(from), null, 2));
   } catch (e) {
     console.error(`export: ${(e as Error).message}`);
     process.exitCode = 1;
