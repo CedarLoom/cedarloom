@@ -85,7 +85,7 @@ test('writeAccess violation: a moved HEAD, an edit tracked, staged, flagged or o
     writeFileSync(join(r.dir, 'repo', 'r.txt'), 'r\n');
     const before = snapshotWorktree(r.dir);
     act(r);
-    assert.throws(() => verifyWriteAccess(r.dir, 'read-only', before), (e) => e instanceof FlowAccessError && (path === null || e.message.includes(`${path} changed`)), String(act));
+    assert.throws(() => verifyWriteAccess(r.dir, 'read-only', before), (e) => e instanceof FlowAccessError && (path === null || e.message.includes(`${String(path)} changed`)), String(act));
     // A workspace step may change it.
     verifyWriteAccess(r.dir, 'workspace', before);
   }
