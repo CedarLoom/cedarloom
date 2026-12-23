@@ -62,26 +62,30 @@ function sessionOf(id: string, job: Job): SessionLink | null {
   return command === undefined ? null : { id: sid, open: `cd ${quoted(job.worktree)} && ${command}` };
 }
 
+// Ends the process group a runner killed alone left, with srt and the CLI in it: on Linux the namespace goes with it. Its id may be
+// another's by now, so only a group with a process that names the job is the worker's, as srt's does by its settings file. The job's
+// id, not its folder: ps rewrites what is not ASCII in a path.
+function endGroup(id: string, pid: number) {
+  if (startTime(pid, { excludeExited: true }) !== null || !othersInGroup(pid)) return;
+  const listed = execFileSync(requireProgram('ps'), ['-A', '-ww', '-o', 'pgid=', '-o', 'command='], { env: { LC_ALL: 'C' }, encoding: 'utf8', maxBuffer: 64 << 20, timeout: 10_000, killSignal: 'SIGKILL', windowsHide: true });
+  if (!listed.split('\n').some((line) => line.trim().startsWith(`${pid} `) && line.includes(id))) return;
+  signalGroup(pid, 'SIGKILL');
+  const wait = new Int32Array(new SharedArrayBuffer(4));
+  for (let i = 0; othersInGroup(pid); i++) {
+    if (i === 50) throw new Error('it did not end in 5 seconds');
+    Atomics.wait(wait, 0, 0, 100);
+  }
+}
+
 // Ends what an ended srt job's worker left, before its worktree is read or its end reported. The runner does so after each run of the CLI;
-// this holds for one that was killed or could not. A runner killed alone leaves srt and the CLI in its group, which ends first: on Linux
-// the namespace goes with it. Its id may be another's by now, so only a group with a process that names the job folder, as srt's does,
-// is the worker's. Then what left the group (SandboxProvider end). Throws an error marked mayRun where a process may still run.
+// this holds for one that was killed or could not. The group first, then what left it (SandboxProvider end). Throws an error marked
+// mayRun where a process may still run.
 export function endLeft(id: string, job: Job) {
   if (!('sandbox' in job) || job.sandbox !== 'srt') return;
   const dir = join(jobsDir(), id);
   // Written before each run: without it no sandbox ran for the job.
   if (!existsSync(join(dir, 'srt.json'))) return;
-  if (startTime(job.pid, { excludeExited: true }) === null && othersInGroup(job.pid)) {
-    const listed = execFileSync(requireProgram('ps'), ['-A', '-ww', '-o', 'pgid=', '-o', 'command='], { env: { LC_ALL: 'C' }, encoding: 'utf8', maxBuffer: 64 << 20, timeout: 10_000, killSignal: 'SIGKILL', windowsHide: true });
-    if (listed.split('\n').some((line) => line.trim().startsWith(`${job.pid} `) && line.includes(dir))) {
-      signalGroup(job.pid, 'SIGKILL');
-      const wait = new Int32Array(new SharedArrayBuffer(4));
-      for (let i = 0; othersInGroup(job.pid); i++) {
-        if (i === 50) throw Object.assign(new Error(`srt: a process of the worker's group ${job.pid} still runs`), { mayRun: true });
-        Atomics.wait(wait, 0, 0, 100);
-      }
-    }
-  }
+  try { endGroup(id, job.pid); } catch (e) { throw Object.assign(new Error(`srt: a process of the worker's group ${job.pid} may still run: ${(e as Error).message}`, { cause: e }), { mayRun: true }); }
   srt.end?.(dir);
 }
 

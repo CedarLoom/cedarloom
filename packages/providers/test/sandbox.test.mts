@@ -1360,7 +1360,9 @@ test('sandbox: an srt detached process ends with the job, also of a runner kille
   mkdirSync(config);
   writeUser(config, credentials(root).sources);
   writeFileSync(join(bin, 'gh'), '#!/bin/sh\n', { mode: 0o755 });
-  const env = { HOME: join(root, 'home'), PATH: [bin, dirname(SRT ?? ''), '/usr/bin:/bin:/usr/sbin:/sbin'].join(delimiter), XDG_STATE_HOME: join(root, 'state'), XDG_CONFIG_HOME: config };
+  // ps rewrites what is not ASCII in a path.
+  const state = join(root, 'stäte');
+  const env = { HOME: join(root, 'home'), PATH: [bin, dirname(SRT ?? ''), '/usr/bin:/bin:/usr/sbin:/sbin'].join(delimiter), XDG_STATE_HOME: state, XDG_CONFIG_HOME: config };
   const plain = (...args: string[]) => spawnSync(process.execPath, [PLAIN, ...args], { env, encoding: 'utf8' });
   // A CLI that runs its brief as a shell script.
   writeFileSync(join(bin, 'claude'), `#!/bin/sh
@@ -1375,7 +1377,7 @@ ${pluginList()}
     const started = plain('start', '--sandbox', 'srt', '--agent', 'claude', '--repo', clone, '--branch', 'main', '--brief-file', join(root, 'brief.md'), '--permission-mode', 'auto');
     assert.equal(started.status, 0, started.stderr);
     const id: string = JSON.parse(started.stdout).job;
-    const dir = join(root, 'state', 'cedarloom', 'session', 'plain', id), detached = join(dir, 'home', 'detached');
+    const dir = join(state, 'cedarloom', 'session', 'plain', id), detached = join(dir, 'home', 'detached');
     // On Linux the file holds the id inside the namespace, which names another process here.
     t.after(() => { if (MAC) endPid(detached); else rmSync(srtTempOf(id), { recursive: true, force: true }); });
     assert.ok(await until(() => existsSync(detached) && readFileSync(detached, 'utf8')), 'the CLI detached no process');

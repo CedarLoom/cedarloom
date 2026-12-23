@@ -99,10 +99,13 @@ export function sandboxOf(worker: Worker, name: string | undefined, plugins: str
   return { box, plugin, dirs, credentials, ...(checked.program ? { program: checked.program } : {}) };
 }
 
-// The watcher kills a start or continue at 120 s (packages/watcher/src/common.mts exec). The timed calls of a sandboxed one: the credentials, 20 s
-// together (COMMANDS_MS); ssh -G for an SSH origin rewrite, 10 s (origin.mts SSH_MS); srt's version, 10 s; claude --version, VERSION_MS; both claude plugin lists (prepareClaude), 20 s together (PLUGINS_MS); on macOS the sandbox's end, 10 s
-// (seatbelt.mts RUN_MS), in a continue also the old job's, 10 s more; and the probe, 15 s twice, so 120 s at most. The probe also stops at START_MS from this process's start, so its rollback, with one more sandbox's end, runs before the kill, with git's own
-// calls in the rest. Under none, which runs none of the others, the Claude calls keep their own timeouts.
+// The watcher kills a start or continue at 120 s (packages/watcher/src/common.mts exec). The timed calls of a sandboxed one: the
+// credentials, 20 s together (COMMANDS_MS); ssh -G for an SSH origin rewrite, 10 s (origin.mts SSH_MS); srt's version, 10 s; claude
+// --version, VERSION_MS; both claude plugin lists (prepareClaude), 20 s together (PLUGINS_MS); in a continue the end of what the old job
+// left, 25 s (status.mts endLeft); on macOS the sandbox's end, 10 s (seatbelt.mts RUN_MS); and the probe, 15 s twice. The probe runs
+// only until START_MS from this process's start, and the calls before it take 105 s at most, so its rollback, with one more sandbox's
+// end, runs before the kill, with git's own calls in the rest. Under none, which runs none of the others, the Claude calls keep their
+// own timeouts.
 const VERSION_MS = 10_000;
 const BEGUN = Date.now();
 const START_MS = 100_000;
