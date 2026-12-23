@@ -43,6 +43,6 @@ Tasks filters by who created a task, its status, model and period, and under Mor
 
 ## Acknowledgements
 
-- [ccusage](https://github.com/ccusage/ccusage): CedarLoom tracks tokens without keeping a price table and points users to ccusage for session cost reporting.
+- [ccusage](https://github.com/ccusage/ccusage): `cedarloom report` and `cedarloom tasks` take the cost of sessions from it, so CedarLoom keeps no price table.
 
 Full list: [Acknowledgements on the CedarLoom site](https://cedarloom.github.io/#acknowledgements).
