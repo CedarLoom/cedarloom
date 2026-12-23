@@ -14,7 +14,8 @@ import { HOUR, isObject, readJson } from './values.mts';
 function costsOf(agents: string[]): SessionCosts {
   const file = join(stateFolder(), 'session-costs.json');
   const kept = readJson(file);
-  if (isObject(kept) && typeof kept['at'] === 'number' && Date.now() - kept['at'] < HOUR && isObject(kept['sessions']) && agents.every((a) => a in kept['sessions'])) return { sessions: kept['sessions'] as SessionCosts['sessions'], failed: [] };
+  const sessions = isObject(kept) && typeof kept['at'] === 'number' && Date.now() - kept['at'] < HOUR ? kept['sessions'] : undefined;
+  if (isObject(sessions) && agents.every((a) => a in sessions)) return { sessions, failed: [] };
   const costs = sessionCosts(ccusage(), agents);
   if (costs.failed.length === 0) {
     mkdirSync(stateFolder(), { recursive: true, mode: 0o700 });
