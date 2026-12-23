@@ -4,7 +4,7 @@ import { cpSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, utimesSync, writeF
 import { claudeProjects } from '@cedarloom/shared/state';
 import { initRepo } from '../../shared/test/git-repo.mts';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -640,4 +640,43 @@ test('scan cache rewrites: a call that writes more than half its prompt again co
   const r = spawn(ON, [], { CLAUDE_CONFIG_DIR: root });
   assert.equal(r.status, 0, r.stderr);
   assert.deepEqual(reportOf(r.stdout).cache_rewrites.filter((c) => c.agent === 'claude').map((c) => [c.cause, c.count, c.tokens]), [['ci-wait', 1, 900], ['compaction', 1, 700], ['expired', 1, 900], ['model', 1, 800], ['prefix', 2, 1150]]);
+});
+
+test('scan: reference reads: a read of a skill\'s references file counts for that file on each agent, by a read tool or a shell command, and no other file or part of the path does', () => {
+  const root = mkdtempSync(join(tmpdir(), 'scan-references-'));
+  const claude = (id: string, name: string, input: object) => ({ type: 'assistant', cwd: '/w/alpha', timestamp: '2026-12-01T08:00:00.000Z', message: { id: `m-${id}`, content: [{ type: 'tool_use', id, name, input }] } });
+  const files: [string, object[]][] = [
+    [join(root, 'claude', 'projects', '-w-alpha', 's1.jsonl'), [
+      claude('t1', 'Read', { file_path: '/p/MARKER/skills/x/references/a.md' }),
+      claude('t2', 'Bash', { command: 'cat /p/skills/x/references/a.md |\nhead\nskills/x/references/b.md' }),
+      claude('t3', 'Read', { file_path: '/p/skills/x/references/gone.md' }),
+      { type: 'user', timestamp: '2026-12-01T08:00:01.000Z', message: { content: [{ type: 'tool_result', tool_use_id: 't3', is_error: true, content: 'no such file' }] } },
+      claude('t4', 'Read', { file_path: '/p/docs/references/c.md' }),
+      claude('t5', 'Read', { file_path: '/p/skills/x/notes/d.md' }),
+      claude('t7', 'Grep', { pattern: 'x', path: '/p/skills/x/references/f.md' }),
+      claude('t6', 'Write', { file_path: '/p/skills/x/references/e.md', content: '' }),
+    ]],
+    [join(root, 'codex', 'sessions', '2026', '12', '01', 'rollout-1.jsonl'), [
+      { timestamp: '2026-12-01T09:00:00Z', type: 'session_meta', payload: { id: 'c1', cwd: '/w/alpha' } },
+      { timestamp: '2026-12-01T09:00:01Z', type: 'response_item', payload: { type: 'function_call', call_id: 'cc1', name: 'exec', arguments: JSON.stringify({ cmd: "sed -n 1,80p '/p/skills/x/references/a.md'" }) } },
+    ]],
+    [join(root, '.gemini', 'antigravity-cli', 'brain', 'ag1', '.system_generated', 'logs', 'transcript_full.jsonl'), [
+      { type: 'PLANNER_RESPONSE', created_at: '2026-12-01T10:00:00Z', tool_calls: [{ name: 'read_file', args: { Path: '/p/skills/x/references/a.md' } }] },
+    ]],
+  ];
+  for (const [file, lines] of files) {
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, lines.map((l) => JSON.stringify(l)).join('\n') + '\n');
+  }
+  const r = spawn(ON, [], { CLAUDE_CONFIG_DIR: join(root, 'claude'), CODEX_HOME: join(root, 'codex'), HOME: root });
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(reportOf(r.stdout).calls.filter((c) => c.kind === 'reference').map((c) => [c.agent, c.name, c.count, c.errors]), [
+    ['antigravity', 'x/a.md', 1, 0],
+    ['claude', 'x/a.md', 2, 0],
+    ['claude', 'x/b.md', 1, 0],
+    ['claude', 'x/f.md', 1, 0],
+    ['claude', 'x/gone.md', 1, 1],
+    ['codex', 'x/a.md', 1, 0],
+  ]);
+  assert.doesNotMatch(r.stdout, /MARKER/);
 });

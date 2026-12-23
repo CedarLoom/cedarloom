@@ -1,5 +1,5 @@
-// The watcher's ready issues (docs/watcher/start-order.md#ready-issues), without I/O: which issues start a build worker, and the brief each
-// worker gets, with only the issue text whose author trusted(item) accepts.
+// The watcher's ready issues (docs/watcher/start-order.md#ready-issues), without I/O: which issues start a flow run, on which branch, and
+// the thread its steps read, with only the issue text whose author trusted(item) accepts.
 import { UNKNOWN_EDITOR, type Editor, type Post } from '@cedarloom/contracts/tracker';
 import { DEVCONTAINER_SCRIPT as SCRIPT } from '@cedarloom/providers/sandbox/registry';
 import { byAgent } from '@cedarloom/shared/thread';
@@ -53,7 +53,7 @@ export const inAreas = (paths: string[], areas: Area[]): string[] => [...new Set
   return hit.length ? hit : [SHARED];
 }))];
 
-// The issues that start a build worker now and why each other one waits. trusted(login): write access to the repository; room: the
+// The issues that start a flow run now and why each other one waits. trusted(login): write access to the repository; room: the
 // issues the worker cap allows now (the limits per scope hold each picked issue as its start comes); waits: what an issue past the room
 // waits for; areas: the repository's areas; areaRoom: each area's room under its own limits and the limit that sets it, which each
 // issue picked in it takes one of; now: the time in milliseconds; pull(ref): the state of pull request owner/repo#number, or why the
@@ -137,21 +137,3 @@ export function threadText(issue: Post, comments: Post[], trusted: (post: Post) 
 }
 // The rules every worker the watcher starts follows: the Rules section of the worker brief template (instructions/worker.md), filled.
 export const workerRules = (template: string) => template.slice(template.indexOf('\n## Rules\n') + 1).replaceAll('{devcontainer.mts}', SCRIPT).trimEnd();
-
-// The build worker's brief for issue number of repo: the worker brief template (instructions/worker.md) filled in one pass, so
-// issue text that holds a {placeholder} stays as written, without the template's line for the person who fills it. An issue whose
-// body's author trusted(item) refuses gives null: none of its text reaches a brief. kept: the branch a retried worker pushed, which
-// the brief names in place of the issue's branch (branchOf). facts: the config facts (config.mts configFacts). outside: the
-// outside tracker that holds the issue and its reference there, as PROJ-12: no closing line of repo closes it, so the pull request names it and the watcher closes it once that merges.
-export function workerBrief({ repo, number, outside, title, labels, base, issue, comments, trusted, template, kept, facts }: { repo: string; number: number; outside?: { tracker: string; ref: string }; title: string; labels: string[]; base: string; issue: Post; comments: Post[]; trusted: (post: Post) => boolean; template: string; kept?: string | undefined; facts: string }): { branch: string; text: string } | null {
-  if (!trusted(issue)) return null;
-  const branch = kept ?? branchOf(branchStem(outside?.tracker ?? null, number), title, labels);
-  const ref = outside?.ref ?? `${repo}#${number}`;
-  const values: Record<string, string> = {
-    issue: ref, title, branch, base,
-    closing: outside ? `that names \`${ref}\` in its title, without a closing line: the watcher closes \`${ref}\` once it merges` : `with the repository provider's closing line for \`${ref}\` (a done check, also in a template)`,
-    'sibling issues, earlier attempts, the owner\'s answer; or none': 'none', 'devcontainer.mts': SCRIPT, thread: threadText(issue, comments, trusted),
-    'config facts': facts,
-  };
-  return { branch, text: template.replace(/^(# [^\n]*\n\n)[^\n]*\n\n/, '$1').replace(/\{([^{}\n]+)\}/g, (m, k: string) => values[k] ?? m) };
-}

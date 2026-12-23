@@ -561,7 +561,7 @@ void test('config: bench.auto and scoring.auto, which the watcher reads from the
 
 void test('config: a trigger entry with no trigger or flow that names no shipped trigger is refused with the shipped names', () => {
   const refused = (name: string) => { try { resolveConfig({ ...setup({ user: { flow: { triggers: { [name]: { enabled: false } } } } }), repo: 'owner/repo' }); } catch (e) { return refusal(e); } throw new Error(`${name} was not refused`); };
-  assert.match(refused('nightly').message, /flow\.triggers\.nightly\.trigger: required for a new trigger; no shipped trigger is named nightly \(implement, refine, shape, maintain, backlog, maintain-merges, backlog-merges\)/);
+  assert.match(refused('nightly').message, /flow\.triggers\.nightly\.trigger: required for a new trigger; no shipped trigger is named nightly \(implement, refine, shape, maintain, backlog, maintain-merges, backlog-merges, triage, triage-opened\)/);
   assert.equal(resolveConfig({ ...setup({ user: { flow: { triggers: { implement: { enabled: false } } } } }), repo: 'owner/repo' }).flow.triggers['implement']?.enabled, false);
 });
 
@@ -578,6 +578,8 @@ void test('config: default triggers: implement, refine and shape come from the d
     'maintain-merges': { enabled: false, trigger: 'merges', count: 25, flow: 'builtin/maintain' },
     backlog: { enabled: false, trigger: 'schedule', at: 'Thu 04:00', flow: 'builtin/backlog' },
     'backlog-merges': { enabled: false, trigger: 'merges', count: 25, flow: 'builtin/backlog' },
+    triage: { enabled: false, trigger: 'schedule', at: 'daily 05:00', flow: 'builtin/triage' },
+    'triage-opened': { enabled: false, trigger: 'issue.opened', flow: 'builtin/triage' },
   });
   assert.equal(none.sources['flow.triggers.implement'], 'default');
   const at = setup({});
@@ -598,7 +600,7 @@ void test('config: default triggers: implement, refine and shape come from the d
   assert.equal(resolved(undefined, build(false)).flow.triggers['implement']?.enabled, false);
   // Comment keys (//) are no trigger and no field, at any depth.
   const commented = resolved({ flow: { triggers: { '// why': 'labels start work', implement: { '// note': 'on here', enabled: true } } } }).flow.triggers;
-  assert.deepEqual(Object.keys(commented), ['implement', 'refine', 'shape', 'maintain', 'maintain-merges', 'backlog', 'backlog-merges']);
+  assert.deepEqual(Object.keys(commented), ['implement', 'refine', 'shape', 'maintain', 'maintain-merges', 'backlog', 'backlog-merges', 'triage', 'triage-opened']);
   assert.deepEqual(commented['implement'], { enabled: true, trigger: 'issue.labeled', filter: { labels: ['cl:ready-for-agent'] }, flow: 'builtin/implement' });
   assert.throws(() => resolved(undefined, build(true)), /cedarloom\.json: flow\.triggers\.implement\.enabled: a project config may only switch a trigger off/);
   assert.equal(resolved(local(build(true)), build(false)).flow.triggers['implement']?.enabled, false);
@@ -652,6 +654,7 @@ void test('config: schedule triggers default: the four default run triggers star
   const on = resolved({ flow: { triggers: { maintain: { enabled: true, at: 'Tue 05:00', models: pair('opus', 'high') }, 'backlog-merges': { enabled: true, count: 10 } } } }).flow.triggers;
   assert.deepEqual([on['maintain']?.enabled, on['maintain']?.at, on['maintain']?.models, on['backlog-merges']?.enabled, on['backlog-merges']?.count], [true, 'Tue 05:00', pair('opus', 'high'), true, 10]);
   assert.throws(() => resolved({ flow: { triggers: { maintain: { flow: 'builtin/implement-review' } } } }), /flow\.triggers\.maintain\.flow: the default trigger maintain takes only enabled, activeHours, timezone, maxRunsPerWindow, models, precheck, at/);
+  assert.throws(() => resolved({ flow: { triggers: { triage: { models: pair('opus', 'high') } } } }), /flow\.triggers\.triage\.models: the default trigger triage takes only enabled, activeHours, timezone, maxRunsPerWindow, precheck, at/);
   assert.throws(() => resolved({ flow: { triggers: { maintain: { models: pair('opus', 'huge') } } } }), /flow\.triggers\.maintain\.models\[0\]\.effort: must be one of/);
   assert.throws(() => resolved(undefined, { flow: { triggers: { maintain: { models: pair('opus', 'high') } } } }), /flow\.triggers\.maintain\.models: a project config may not set it/);
 });
@@ -797,6 +800,8 @@ void test('config: --json gives sources per key: the layer that decides each fea
         { key: 'flow.triggers.backlog.enabled', value: false, default: false, layer: 'default', model: true, scopes: ['user', 'owner', 'local', 'project'], project: 'off-only', offWins: false },
         { key: 'flow.triggers.maintain-merges.enabled', value: false, default: false, layer: 'default', model: true, scopes: ['user', 'owner', 'local', 'project'], project: 'off-only', offWins: false },
         { key: 'flow.triggers.backlog-merges.enabled', value: false, default: false, layer: 'default', model: true, scopes: ['user', 'owner', 'local', 'project'], project: 'off-only', offWins: false },
+        { key: 'flow.triggers.triage.enabled', value: false, default: false, layer: 'default', model: true, scopes: ['user', 'owner', 'local', 'project'], project: 'off-only', offWins: false },
+        { key: 'flow.triggers.triage-opened.enabled', value: false, default: false, layer: 'default', model: true, scopes: ['user', 'owner', 'local', 'project'], project: 'off-only', offWins: false },
       ],
     },
   });

@@ -5,6 +5,7 @@ import {
   MeasureScope,
   MeasureWindow,
   TaskRunsQuery,
+  TriageQuery,
   Report,
   type ResourceReading,
   mergeResourceHistory,
@@ -25,6 +26,7 @@ import {
   runList,
   taskRuns,
   choicesMade,
+  lastTriage,
   needsHumanNever,
   report,
   resources,
@@ -44,12 +46,15 @@ import { type Machine } from './route-context.ts';
 import { BODIES, read } from './route-schema.ts';
 
 // GET /api/choices: the defaults CedarLoom took in place of asking the owner in a window of the fixed list, newest first.
+// GET /api/triage: the last triage of a repository's open tickets.
 // GET /api/needs-human-never: whether needsHuman is never, under which the watcher asks the owner nothing.
 export const choiceRoutes = (app: FastifyInstance, { exec, version }: Machine): void => {
   const { answer } = replies(version);
   const routes = app.withTypeProvider<ZodTypeProvider>();
   const choices = { schema: { querystring: ChoiceQuery, response: { 200: BODIES.choices, ...ERRORS } } };
   routes.get('/api/choices', choices, async ({ query }, reply) => answer(reply, await choicesMade(exec, query)));
+  const triage = { schema: { querystring: TriageQuery, response: { 200: BODIES.triage, ...ERRORS } } };
+  routes.get('/api/triage', triage, async ({ query }, reply) => answer(reply, await lastTriage(exec, query)));
   routes.get('/api/needs-human-never', read(BODIES.needsHumanNever), async (_req, reply) =>
     answer(reply, await needsHumanNever(exec)),
   );
