@@ -1,0 +1,5 @@
+interface:
+  display_name: "Workflow"
+  short_description: "Pick the flow by risk class"
+policy:
+  allow_implicit_invocation: true

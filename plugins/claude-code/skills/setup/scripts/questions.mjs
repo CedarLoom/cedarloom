@@ -1,0 +1,131 @@
+import { readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { configSchema } from "@cedarloom/config/config";
+import { AGENTS, HOSTS } from "@cedarloom/hosts/registry";
+import { help } from "@cedarloom/shared/help";
+import { userFolder } from "@cedarloom/shared/state";
+const LISTS = /* @__PURE__ */ new Set(["areas", "agents"]);
+const SCOPES = {
+  user: "every repository on this machine",
+  project: "committed in the repository, shared with the team",
+  local: "this repository, only you, never committed"
+};
+class Usage extends Error {
+}
+const fact = (facts, path) => path.split("/").reduce((v, k) => v && typeof v === "object" ? v[k] : void 0, facts);
+const empty = (v) => v === void 0 || v === null || v === false || v === "none" || Array.isArray(v) && v.length === 0;
+const list = (v) => (v ?? "").split(",").map((s) => s.trim()).filter((s) => s && s !== "none");
+const text = (o) => typeof o === "string" ? o : o.text;
+function scopesOf(area, schema) {
+  if (area.scopes) return area.scopes;
+  if (!area.keys) return [];
+  return ["user", "project", "local"].filter((s) => area.keys.every((k) => schema.properties[k]?.["x-scopes"].includes(s)));
+}
+function round(data, facts, given) {
+  const schema = configSchema();
+  const installed = AGENTS.map((a) => HOSTS[a].program).filter((a) => fact(facts, `agents/${a}`) === true);
+  const answers = { ...given };
+  const decisions = [];
+  const asks = [];
+  const settled = {};
+  const decide = (level2, id, topic, title, decision, reason) => decisions.push({ level: level2, id, topic, title, decision, reason, confidence: "high" });
+  const recommended = Object.entries(data.areas).filter(([, a]) => a.recommend || a.missing && empty(fact(facts, a.missing))).map(([k]) => k);
+  asks.push({ level: 1, id: "areas", topic: "Setup", question: "Which areas do you set up?", context: Object.entries(data.areas).map(([k, a]) => `${k} (${a.text})`).join("; ") + ".", keys: Object.keys(data.areas), recommended: recommended.join(", "), reason: "Detection finds these missing; cedarloom setup adds only what lacks.", confidence: "medium" });
+  if (installed.length > 1) asks.push({ level: 1, id: "agents", topic: "Setup", question: "Which installed agents does this project use?", context: `Installed: ${installed.join(", ")}.`, keys: installed, recommended: installed.join(", "), reason: "Each installed one.", confidence: "medium" });
+  else {
+    answers["agents"] = settled["agents"] = installed.join(",");
+    decide(1, "agents", "Setup", "Agents", installed.length ? `${installed[0]}, the one installed.` : "None: install an agent CLI, then run setup again.", "Setup takes the agents detection finds.");
+  }
+  const matches = (id, values) => {
+    const answer = answers[id];
+    if (answer === void 0) return false;
+    if (values.includes("*")) return list(answer).length > 0;
+    return LISTS.has(id) ? list(answer).some((a) => values.includes(a)) : values.includes(answer);
+  };
+  const chosen = (area) => matches("areas", [area]);
+  const level = { areas: 1, agents: 1 };
+  const levelOf = (when = {}) => Math.max(1, ...Object.keys(when).map((k) => level[k] ?? 2)) + 1;
+  const opens = (areas, when = {}) => areas.some(chosen) && Object.entries(when).every(([id, values]) => matches(id, values));
+  for (const [key, area] of Object.entries(data.areas)) {
+    const scopes = scopesOf(area, schema);
+    if (!chosen(key) || scopes.length === 0) continue;
+    if (scopes.length === 1) settled[`${key}.scope`] = scopes[0];
+    if (scopes.length === 1) decide(2, `${key}.scope`, area.title, "Scope", `${scopes[0]}: ${SCOPES[scopes[0]]}`, "The only scope its settings take.");
+    else asks.push({ level: 2, id: `${key}.scope`, topic: area.title, question: `Where does ${area.title.toLowerCase()} apply?`, context: `Its settings: ${(area.keys ?? []).join(", ")}.`, options: Object.fromEntries(scopes.map((s) => [s, SCOPES[s]])), recommended: area.scope && scopes.includes(area.scope) ? area.scope : scopes[0], reason: "Where teams most often keep it.", confidence: "medium" });
+  }
+  for (const q of data.questions) {
+    level[q.id] = levelOf(q.when);
+    if (!opens([q.area, ...q.also?.areas ?? []], q.when) || q.unless && !empty(fact(facts, q.unless))) continue;
+    const selected = list(answers["agents"]);
+    const alone = q.also && !chosen(q.area);
+    const bare = alone && q.also.needs !== void 0 && empty(fact(facts, q.also.needs));
+    const options = q.options && Object.fromEntries(Object.entries(q.options).filter(([k, o]) => (!bare || [q.also.recommended].flat().includes(k)) && (typeof o === "string" || !o.agents || o.agents.some((a) => selected.includes(a)))).map(([k, o]) => [k, text(o)]));
+    const topic = data.areas[q.area].title;
+    if (options && Object.keys(options).length < 2) {
+      const only = Object.keys(options)[0];
+      answers[q.id] = settled[q.id] = only;
+      decide(level[q.id], q.id, topic, q.question, options[only], bare ? q.also.reason : "The only answer the selected agents take.");
+      continue;
+    }
+    const current = q.from ? fact(facts, q.from) : void 0;
+    const fromValue = Array.isArray(current) ? current.join(", ") : typeof current === "string" ? current : void 0;
+    const first = (pick) => [pick].flat().find((o) => !options || o in options);
+    const presentPick = q.present && !empty(fact(facts, q.present.fact)) ? first(q.present.option) : void 0;
+    const [recommended2, reason, confidence] = fromValue && !empty(current) && (!options || fromValue in options) ? [fromValue, "Your current setting.", "high"] : presentPick ? [presentPick, q.present.reason, "high"] : alone ? [first(q.also.recommended), q.also.reason, "medium"] : [first(q.recommended), q.reason, "medium"];
+    if (recommended2 === void 0) throw new Error(`areas.json: ${q.id} recommends no option the agents keep`);
+    asks.push({
+      level: level[q.id],
+      id: q.id,
+      topic,
+      question: q.question,
+      context: q.context,
+      ...options ? { options } : {},
+      reason,
+      confidence,
+      recommended: recommended2.replace("{config}", userFolder()).replace("{repo}", String(facts["repo"] ?? "repository").toLowerCase().replaceAll("/", "-"))
+    });
+  }
+  for (const n of data.notes) if (opens([n.area], n.when) && (!n.missing || empty(fact(facts, n.missing)))) decide(levelOf(n.when), n.id, data.areas[n.area].title, n.title, n.decision, n.reason);
+  for (const [id, answer] of Object.entries(given)) {
+    if (id in settled) {
+      if (list(answer).join(",") !== list(settled[id]).join(",")) throw new Usage(`${id}: settled as ${settled[id]}`);
+      continue;
+    }
+    const ask = asks.find((q) => q.id === id);
+    if (!ask) throw new Usage(`${id}: no such question is open`);
+    const bad = ask.options ? answer in ask.options ? [] : [answer] : ask.keys ? list(answer).filter((a) => !ask.keys.includes(a)) : [];
+    if (bad.length) throw new Usage(`${id}: ${bad.join(", ")} is no answer; answers: ${(ask.options ? Object.keys(ask.options) : ask.keys).join(", ")}`);
+  }
+  const open = asks.filter((q) => !(q.id in given));
+  const now = open.length ? Math.min(...open.map((q) => q.level)) : 0;
+  const asked = open.filter((q) => q.level === now);
+  return {
+    ids: asked.map((q) => q.id),
+    summary: now ? `Setup round ${now}: answer each question; ok takes every recommendation.` : "Every question is answered: next, the plan.",
+    decisions: decisions.filter((d) => !now || d.level === now).map(({ id, topic, title, decision, reason, confidence }) => ({ id, topic, title, decision, reason, confidence })),
+    questions: asked.map(({ topic, question, context, options, recommended: recommended2, reason, confidence }) => ({ topic, question, context, ...options ? { options } : {}, recommended: recommended2, reason, confidence }))
+  };
+}
+const [detection, answersFile, payloadFile] = process.argv.slice(2);
+if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url)) && !help(import.meta.url, process.argv.slice(2))) {
+  try {
+    if (!payloadFile || process.argv.length > 5) throw new Usage("usage: node questions.mjs <detection file> <answers file> <payload file>");
+    const data = JSON.parse(readFileSync(new URL("../assets/areas.json", import.meta.url), "utf8"));
+    const read = (file) => {
+      try {
+        return JSON.parse(readFileSync(file, "utf8"));
+      } catch (e) {
+        throw new Usage(`${file}: ${e.message}`);
+      }
+    };
+    const { ids, ...payload } = round(data, read(detection), read(answersFile));
+    writeFileSync(payloadFile, `${JSON.stringify(payload, null, 2)}
+`);
+    process.stdout.write(ids.length ? ids.map((id, i) => `${i + 1} ${id}
+`).join("") : "no question left\n");
+  } catch (e) {
+    if (!(e instanceof Usage)) throw e;
+    console.error(e.message);
+    process.exitCode = 2;
+  }
+}

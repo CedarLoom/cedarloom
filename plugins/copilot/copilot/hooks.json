@@ -1,0 +1,78 @@
+{
+  "version": 1,
+  "hooks": {
+    "sessionStart": [
+      {
+        "type": "command",
+        "bash": "node \"$PLUGIN_ROOT/hooks/copilot.mjs\" 'sessionStart:startup|resume|clear|compact|fork' hooks/ask/ask.mjs --agent copilot",
+        "timeoutSec": 60
+      },
+      {
+        "type": "command",
+        "bash": "node \"$PLUGIN_ROOT/hooks/copilot.mjs\" 'sessionStart:startup|resume|clear|compact|fork' hooks/config.mjs . --hook --agent copilot",
+        "timeoutSec": 60
+      },
+      {
+        "type": "command",
+        "bash": "node \"$PLUGIN_ROOT/hooks/copilot.mjs\" 'sessionStart:startup|clear|compact' hooks/working-rules.mjs --agent copilot",
+        "timeoutSec": 60
+      },
+      {
+        "type": "command",
+        "bash": "node \"$PLUGIN_ROOT/hooks/copilot.mjs\" 'sessionStart:startup|clear|compact' hooks/monitor.mjs",
+        "timeoutSec": 60
+      }
+    ],
+    "subagentStart": [
+      {
+        "type": "command",
+        "bash": "node \"$PLUGIN_ROOT/hooks/copilot.mjs\" subagentStart hooks/working-rules.mjs --agent copilot",
+        "timeoutSec": 60
+      }
+    ],
+    "preToolUse": [
+      {
+        "type": "command",
+        "matcher": "^ask_user$",
+        "bash": "node \"$PLUGIN_ROOT/hooks/copilot.mjs\" preToolUse hooks/ask/ask.mjs --agent copilot",
+        "timeoutSec": 60
+      },
+      {
+        "type": "command",
+        "matcher": "^bash$",
+        "bash": "node \"$PLUGIN_ROOT/hooks/copilot.mjs\" preToolUse hooks/guard/guard.mjs --agent copilot",
+        "timeoutSec": 60
+      },
+      {
+        "type": "command",
+        "matcher": "^powershell$",
+        "bash": "node \"$PLUGIN_ROOT/hooks/copilot.mjs\" preToolUse hooks/guard/guard.mjs --agent copilot",
+        "timeoutSec": 60
+      },
+      {
+        "type": "command",
+        "matcher": "^create$",
+        "bash": "node \"$PLUGIN_ROOT/hooks/copilot.mjs\" preToolUse hooks/guard/guard.mjs --agent copilot",
+        "timeoutSec": 60
+      },
+      {
+        "type": "command",
+        "matcher": "^edit$",
+        "bash": "node \"$PLUGIN_ROOT/hooks/copilot.mjs\" preToolUse hooks/guard/guard.mjs --agent copilot",
+        "timeoutSec": 60
+      },
+      {
+        "type": "command",
+        "matcher": "^str_replace_editor$",
+        "bash": "node \"$PLUGIN_ROOT/hooks/copilot.mjs\" preToolUse hooks/guard/guard.mjs --agent copilot",
+        "timeoutSec": 60
+      },
+      {
+        "type": "command",
+        "matcher": "^apply_patch$",
+        "bash": "node \"$PLUGIN_ROOT/hooks/copilot.mjs\" preToolUse hooks/guard/guard.mjs --agent copilot",
+        "timeoutSec": 60
+      }
+    ]
+  }
+}
