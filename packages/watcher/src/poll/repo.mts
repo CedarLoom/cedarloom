@@ -5,6 +5,7 @@ import { type BranchRuleName, inForce, type OwnBranchRules, type RuleSet, withLe
 import { limitsOf } from '@cedarloom/shared/order';
 import type { writers } from '@cedarloom/shared/precheck';
 import { sameRepo } from '@cedarloom/shared/repository';
+import { fits } from '../branch-check.mts';
 import { keptBranchRules, learnBranchRules, learnedBranchRules } from '../branch-rules.mts';
 import { branchKey, message, namesOf, note, type Poll, type Queued, type repoConfig, repositoryOf, trackerOf } from '../common.mts';
 import type { Pr } from '../records/pull-request.mts';
@@ -115,9 +116,10 @@ export function createLabels(repo: string, names: Labels, poll: Poll) {
     poll.labelled.add(repo.toLowerCase());
   }
 }
-// The host's rules of a base branch; the setting's beside them, with those a refused merge named; whether both ask for signed commits;
-// and learn, which keeps the rules of a refusal and names those not known before.
-type BranchReads = { rulesOf: (branch: string) => BranchRules; ownOf: (branch: string) => OwnBranchRules; signs: (branch: string) => boolean; learn: (branch: string, refused: RuleSet) => BranchRuleName[] };
+// The host's rules of a base branch, read again with recent where the kept ones are over an hour old; the setting's beside them, with those a refused merge named; whether both ask for signed commits;
+// learn, which keeps the rules of a refusal and names those not known before; and the message for the watcher's merge of the base into a
+// pull request where the usual one breaks a rule on messages.
+type BranchReads = { mergeMessage: (pr: Pick<Pr, 'baseRefName' | 'headRefName' | 'title'>) => string | undefined; rulesOf: (branch: string, recent?: boolean) => BranchRules; ownOf: (branch: string) => OwnBranchRules; signs: (branch: string) => boolean; learn: (branch: string, refused: RuleSet) => BranchRuleName[] };
 export function branchReads(repo: string, poll: Poll, cfg: Pick<RepoRead['cfg'], 'branchRules'>): BranchReads {
   // Each base branch's rules, kept a day (branch-rules.mts) and asked once per poll, only for a decision that needs them; a failed read
   // throws each time it is asked.
@@ -127,9 +129,11 @@ export function branchReads(repo: string, poll: Poll, cfg: Pick<RepoRead['cfg'],
   const ownOf = (branch: string) => withLearned(cfg.branchRules, learnedBranchRules(repositoryOf(repo), login(), repo, branch));
   // A rule the setting turns off is not checked, so a refusal for it is the owner's.
   const learn = (branch: string, refused: RuleSet) => learnBranchRules(repositoryOf(repo), login(), repo, branch, Object.fromEntries(Object.entries(refused).filter(([name]) => !cfg.branchRules.off.includes(name as BranchRuleName))));
-  const rulesOf = (branch: string): BranchRules => {
-    if (!ruleReads.has(branch)) {
-      try { ruleReads.set(branch, keptBranchRules(repositoryOf(repo), login(), repo, branch)); } catch (e) { ruleReads.set(branch, { failed: e }); }
+  const recently = new Set<string>();
+  const rulesOf = (branch: string, recent = false): BranchRules => {
+    if (!ruleReads.has(branch) || (recent && !recently.has(branch))) {
+      if (recent) recently.add(branch);
+      try { ruleReads.set(branch, keptBranchRules(repositoryOf(repo), login(), repo, branch, undefined, undefined, recent ? 3_600_000 : undefined)); } catch (e) { ruleReads.set(branch, { failed: e }); }
     }
     const read = ruleReads.get(branch)!;
     if ('failed' in read) throw read.failed;
@@ -152,5 +156,11 @@ export function branchReads(repo: string, poll: Poll, cfg: Pick<RepoRead['cfg'],
     }
     return signed.get(branch) === true;
   };
-  return { rulesOf, ownOf, signs, learn };
+  const mergeMessage = ({ baseRefName, headRefName, title }: Pick<Pr, 'baseRefName' | 'headRefName' | 'title'>) => {
+    let patterns: BranchRules['commitPattern'];
+    // Without the rules the usual message stands: the check of the new head names it once they are read.
+    try { patterns = inForce(rulesOf(baseRefName), ownOf(baseRefName)).commitPattern; } catch { return undefined; }
+    return fits(patterns, `Merge branch '${baseRefName}' into ${headRefName}`) ? undefined : [`chore: merge ${baseRefName}`, title].find((text) => fits(patterns, text));
+  };
+  return { rulesOf, ownOf, signs, learn, mergeMessage };
 }

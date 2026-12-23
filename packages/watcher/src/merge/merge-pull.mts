@@ -62,9 +62,9 @@ function outdated({ r: { repo, poll, base, clone, rulesOf, ownOf }, pr }: PullAc
 // leaves the others behind again; it merges on a later poll, once green. A conflict waits for GitHub to report it.
 // shortcut: GitHub reports such a conflict only once it makes a new test merge; start the conflict follow-up here if one waits long.
 function updateHead({ r, pr, fence }: PullAct, tip: string): string {
-  const { base, clone, signs } = r;
+  const { base, clone, signs, mergeMessage } = r;
   if (r.updated) return `wait: ${base} moved to ${tip.slice(0, 7)}, it gets merged in on a later poll, one branch per poll`;
-  const pushed = mergeBase(clone(), pr, signs(pr.baseRefName), fence);
+  const pushed = mergeBase(clone(), pr, signs(pr.baseRefName), fence, undefined, mergeMessage(pr));
   if (Array.isArray(pushed)) return `wait: ${base} moved to ${tip.slice(0, 7)}, and merging it in conflicts in ${pushed.join(', ')}: the conflict follow-up takes it once GitHub reports it`;
   r.updated = true;
   return `wait: ${base} moved to ${tip.slice(0, 7)}, merged it in as ${pushed.slice(0, 7)}, merges once that head is green`;

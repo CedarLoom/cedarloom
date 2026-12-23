@@ -22,14 +22,14 @@ type Kept = { at: string; rules: BranchRules; learned?: RuleSet; etags?: Record<
 const FIELDS = Object.keys(noRules()) as (keyof BranchRules)[];
 // An entry whose rules hold every field this version reads; another version's entry may lack one.
 const whole = (kept: Kept | undefined): kept is Kept => typeof kept?.rules === 'object' && kept.rules !== null && FIELDS.every((f) => Object.hasOwn(kept.rules, f));
-const fresh = (kept: Kept | undefined, now: number): kept is Kept => {
+const fresh = (kept: Kept | undefined, now: number, maxAge: number): kept is Kept => {
   const at = Date.parse(kept?.at ?? '');
-  return whole(kept) && at <= now && now - at < MAX_AGE_MS;
+  return whole(kept) && at <= now && now - at < maxAge;
 };
 
-export function keptBranchRules(provider: RepositoryProvider, login: string, repo: string, branch: string, now = Date.now(), file = BRANCH_RULES): BranchRules {
+export function keptBranchRules(provider: RepositoryProvider, login: string, repo: string, branch: string, now = Date.now(), file = BRANCH_RULES, maxAge = MAX_AGE_MS): BranchRules {
   const kept = keptAt(provider, login, repo, branch, file);
-  return fresh(kept, now) ? kept.rules : read(provider, login, repo, branch, now, file);
+  return fresh(kept, now, maxAge) ? kept.rules : read(provider, login, repo, branch, now, file);
 }
 export function refreshedBranchRules(provider: RepositoryProvider, login: string, repo: string, branch: string, now = Date.now(), file = BRANCH_RULES): { rules: BranchRules; changed: string[] | null } {
   const kept = keptAt(provider, login, repo, branch, file);

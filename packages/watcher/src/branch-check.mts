@@ -3,7 +3,7 @@
 // Usage: node branch-check.mts <pull request> [-R <owner/repo>] [--json]
 //        node branch-check.mts --branch <name> [--base <branch>] [-R <owner/repo>] [--json]
 // The second form checks the commits of HEAD in the current folder that origin's base (by default origin's default branch) lacks, as a
-// push to the branch <name> would send them. Without -R the repository is origin's.
+// push to the branch <name> would send them; a line that ends in (already pushed) is of a commit origin's <name> holds. Without -R the repository is origin's.
 // Prints a line per violation, `<rule> (<who meets it>): <where>: <what>`, and one per rule it could not check, `not checked: <what>`; the
 // second form first one per rule a commit or the push must meet, `in force: <rule>: <what>`.
 // Exit 0 every rule in force is met, 1 a violation, 2 a usage error or nothing could be read, 3 no violation but a rule was not checked.
@@ -29,6 +29,8 @@ import { headChecks, loader, message, namesOf, repositoryOf } from './common.mts
 export type Violation = { rule: BranchRuleName | 'noForcePush'; at: string; text: string; by: 'worker' | 'owner' | 'check' };
 // unchecked: what no check could judge, so no caller takes it for met.
 export type Checked = { violations: Violation[]; unchecked: string[] };
+// The head of a pull request moved while its commits were read.
+export class HeadMoved extends Error {}
 type Commit = { sha: string; message: string; parents: number; signed: boolean };
 
 // The time the patterns of one rule get on every text: a pattern is the host's, but a commit message may be anyone's.
@@ -43,6 +45,8 @@ function meets(p: NamePattern, texts: string[]): boolean[] | null {
   } else found = texts.map((text) => (p.operator === 'starts_with' ? text.startsWith(p.pattern) : p.operator === 'ends_with' ? text.endsWith(p.pattern) : text.includes(p.pattern)));
   return found.map((f) => f !== p.negate);
 }
+// Whether text meets each of list; a pattern that cannot run counts as not met.
+export const fits = (list: NamePattern[], text: string) => list.every((p) => [text, `${text}\n`].every((t) => meets(p, [t])?.[0] === true));
 const WORDS = { starts_with: 'start with', ends_with: 'end with', contains: 'contain', regex: 'match' } as const;
 const wanted = (p: NamePattern) => `must ${p.negate ? 'not ' : ''}${WORDS[p.operator]} ${p.pattern}`;
 function patterns(rule: 'commitPattern' | 'branchPattern', list: NamePattern[], named: { at: string; text: string }[], out: Checked) {
@@ -134,6 +138,8 @@ export function checkPull(provider: RepositoryProvider, repo: string, pr: Pick<P
   if (rules.linearHistory && landsAll(whole)) out.violations.push(...merges(shas().map((sha) => ({ sha, message: '', signed: true, parents: provider.commitParents(repo, sha).length }))));
   // GitHub lists a pull request's first 250 commits only, and Azure DevOps is read by its first page.
   const most = github ? 250 : 100;
+  // Commits are read by number: without the judged head among them they are another head's.
+  if (read && read.length < most && !read.includes(pr.headRefOid)) throw new HeadMoved(`the head moved from ${pr.headRefOid} while its commits were read`);
   if ((read?.length ?? 0) >= most) out.unchecked.push(`signedCommits, commitPattern and linearHistory: the commits after the first ${most}`);
   if (!rules.queue && rules.mergeMethods !== null && !rules.mergeMethods.includes('squash')) add('mergeMethods', pr.baseRefName, `takes ${rules.mergeMethods.join(' or ') || 'no merge method'} alone, and CedarLoom merges by squash`, 'owner');
   // A queue brings each pull request onto the tip itself.
@@ -164,6 +170,7 @@ export function checkPull(provider: RepositoryProvider, repo: string, pr: Pick<P
   out.violations.push(...names.violations.map((v): Violation => ({ ...v, by: 'owner' })));
   if (hasLimits(rules.pathLimits)) {
     const paths = provider.pullRequestFiles(repo, pr.number);
+    if (!shas().includes(pr.headRefOid) && shas().length < most) throw new HeadMoved(`the head moved from ${pr.headRefOid} while its files were read`);
     // shortcut: a file the pull request removes is listed without a mark, so its extension counts too; read the marks once a removal is refused.
     files(rules.pathLimits, paths, new Set(), undefined, out);
     // GitHub lists a pull request's first 3,000 files only.
@@ -189,10 +196,10 @@ function commitsOf(batch: (args: string[], input: string) => Buffer, shas: strin
     return { sha, message: end < 0 ? '' : text.slice(end + 2).replace(/\n$/, ''), parents: head.filter((l) => l.startsWith('parent ')).length, signed: head.some((l) => /^gpgsig(?:-sha256)? /.test(l)) };
   });
 }
-// The files the commits of range change, each with its contents by object name, none where it is only removed. A merge commit counts
+// The files that git's log or diff, with its range, shows changed, each with its contents by object name, none where it is only removed. A merge commit counts
 // with the files its own resolution changed (-c).
-function changedFiles(git: (...args: string[]) => string, range: string[]): Map<string, string[]> {
-  const fields = git('log', '--format=', '--no-show-signature', '--no-relative', '-c', '--raw', '--no-abbrev', '--no-renames', '-z', ...range).split('\0').filter(Boolean);
+function changedFiles(git: (...args: string[]) => string, [command, ...range]: ['log' | 'diff', ...string[]]): Map<string, string[]> {
+  const fields = git(command, ...(command === 'log' ? ['--format=', '--no-show-signature', '-c'] : ['--no-ext-diff']), '--no-relative', '--raw', '--no-abbrev', '--no-renames', '-z', ...range).split('\0').filter(Boolean);
   const blobs = new Map<string, string[]>();
   for (let i = 0; i + 1 < fields.length; i += 2) {
     // A colon, a mode and an object name per parent, then the commit's own mode and object name.
@@ -207,7 +214,8 @@ function changedFiles(git: (...args: string[]) => string, range: string[]): Map<
 // The commits of HEAD in project that origin's base lacks, as a push to branch sends them: base and pushed are the host's rules of those two
 // branches. What a review, a check or the merge decides is judged on the pull request; a base that moved on is merged in before the merge.
 // gitlab: the host is GitLab, whose approvals, threads, merge method and trains are settings of the project's merge requests, not of a push.
-// asked: what the commits and the push must meet, for who makes them.
+// asked: what the commits and the push must meet, for who makes them. A commit origin's pushed branch holds is named as pushed already:
+// a new one cannot mend it. The host's limits on files hold for each commit pushed, own's for what the branch changes in all, as a squash lands it.
 export function checkBranch(project: string, base: { name: string; rules: BranchRules }, pushed: { name: string; rules: BranchRules }, own: OwnBranchRules, gitlab = false): Checked & { asked: string[] } {
   const git = hookFreeGit(project);
   // own's linear history is of the branch merged into: a merge commit on the pushed one lands squashed.
@@ -227,33 +235,40 @@ export function checkBranch(project: string, base: { name: string; rules: Branch
     ...(here.noForcePush ? ['noForcePush: no forced push'] : []),
   ];
   const out = { asked, violations: [] as Violation[], unchecked: [...gaps(base.name, base.rules), ...(pushed.name === base.name ? [] : gaps(pushed.name, pushed.rules))] };
-  const range = ['HEAD', `^refs/remotes/origin/${base.name}`];
+  const range = ['HEAD', `^refs/remotes/origin/${base.name}`], tip = git('for-each-ref', '--format=%(objectname)', `refs/remotes/origin/${pushed.name}`).trim();
+  const fresh = tip && pushed.name !== base.name ? [...range, `^${tip}`] : range;
   const batch = hookFreeGitBatch(project), commits = commitsOf(batch, git('rev-list', ...range).split('\n').filter(Boolean));
   if (both.signedCommits) out.violations.push(...commits.filter((c) => !c.signed).map((c): Violation => ({ rule: 'signedCommits', at: short(c.sha), text: 'no signature', by: 'worker' })));
   patterns('commitPattern', both.commitPattern ?? [], commits.map((c) => ({ at: short(c.sha), text: c.message })), out);
   if (linear) out.violations.push(...merges(commits));
   patterns('branchPattern', here.branchPattern, [{ at: pushed.name, text: pushed.name }], out);
-  if (hasLimits(here.pathLimits)) {
-    const blobs = changedFiles(git, range);
-    const names = here.pathLimits.maxFileSize === null ? [] : [...new Set([...blobs.values()].flat().filter(Boolean))];
+  const unpushed = new Set(git('rev-list', ...fresh).split('\n').filter(Boolean).map(short));
+  for (const v of out.violations) if (['signedCommits', 'commitPattern', 'linearHistory'].includes(v.rule) && !unpushed.has(v.at)) v.text += PUSHED;
+  const judge = (limits: BranchRules['pathLimits'], blobs: Map<string, string[]>) => {
+    if (!hasLimits(limits)) return;
+    const names = limits.maxFileSize === null ? [] : [...new Set([...blobs.values()].flat().filter(Boolean))];
     const sizes = names.length ? batch(['cat-file', '--batch-check=%(objectsize)'], `${names.join('\n')}\n`).toString('utf8').split('\n') : [];
     const bytes = new Map(names.map((name, i) => {
       if (!/^\d+$/.test(sizes[i] ?? '')) throw new Error(`git holds no object ${name}`);
       return [name, Number(sizes[i])];
     }));
-    files(here.pathLimits, [...blobs.keys()], new Set([...blobs].filter(([, list]) => !list.length).map(([path]) => path)), (path) => Math.max(0, ...blobs.get(path)!.map((blob) => bytes.get(blob) ?? 0)), out);
-  }
+    files(limits, [...blobs.keys()], new Set([...blobs].filter(([, list]) => !list.length).map(([path]) => path)), (path) => Math.max(0, ...blobs.get(path)!.map((blob) => bytes.get(blob) ?? 0)), out);
+  };
+  judge(hosts.pathLimits, changedFiles(git, ['log', ...fresh]));
+  const added = inForce(none, { off: [], add: own.add }).pathLimits;
+  if (hasLimits(added)) judge(added, changedFiles(git, ['diff', git('merge-base', `refs/remotes/origin/${base.name}`, 'HEAD').trim(), 'HEAD']));
   // What a host decides on a pull request it may ask of a push to this branch too, and refuse it.
   // shortcut: a rule that asks for a pull request and nothing more is not named, as BranchRules has no field for it; name it once it has one.
   const direct = [...(hosts.mergeMethods ? ['mergeMethods'] : []), ...(hosts.resolvedThreads ? ['resolvedThreads'] : []), ...(hosts.requiredChecks.length ? ['requiredChecks'] : []), ...(hosts.approvals ? ['approvals'] : []), ...asksFor(hosts), ...(hosts.queue ? ['the merge queue'] : [])];
   if (direct.length || pushed.name === base.name) out.unchecked.push(`a push to ${pushed.name} without a pull request, which the host may refuse${direct.length ? ` (${direct.join(', ')})` : ''}`);
   if (here.noForcePush) {
-    const tip = git('for-each-ref', '--format=%(objectname)', `refs/remotes/origin/${pushed.name}`).trim();
     if (tip && Number(git('rev-list', '--count', tip, '^HEAD'))) out.violations.push({ rule: 'noForcePush', at: pushed.name, text: `HEAD lacks commits of origin/${pushed.name}, so only a forced push takes it`, by: 'worker' });
   }
   return out;
 }
 
+// What ends the text of a violation in a commit the host holds already.
+const PUSHED = ' (already pushed)';
 const lineOf = (v: Violation) => `${v.rule} (${v.by}): ${v.at}: ${v.text}`;
 const USAGE = 'usage: node branch-check.mts <pull request> [-R <owner/repo>] [--json] | --branch <name> [--base <branch>] [-R <owner/repo>] [--json]';
 function run(argv: string[]): number {

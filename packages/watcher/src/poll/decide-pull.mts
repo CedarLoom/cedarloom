@@ -61,9 +61,10 @@ export function decidePull(p: PullPoll, h: PullHold, queueOf: () => QueueState):
   // What decide and changesAsked read of it, read once.
   let read: Parameters<typeof decide>[1] | undefined;
   let readAt = 0;
+  const seen = poll.green.get(at);
   // What its base's rules hold that no check could judge is said where it merges; the host judges the merge too.
   const unchecked = new Set<string>();
-  const rules = (part: RulePart, clean: boolean) => { const found = ruleCheck(p, part, clean); for (const u of found.unchecked) unchecked.add(u); return found; };
+  const rules = (part: RulePart, clean: boolean, recent?: boolean) => { const found = ruleCheck(p, part, clean, recent); for (const u of found.unchecked) unchecked.add(u); return found; };
   const contextOf = () => read ??= ((): Parameters<typeof decide>[1] => {
     readAt = Date.now();
     const all = texts(repo, pr.number);
@@ -76,7 +77,7 @@ export function decidePull(p: PullPoll, h: PullHold, queueOf: () => QueueState):
     // The review gate holds the watcher's own pull requests (reviewGate), read once its checks are green; one handed back at review
     // gets a full review whatever its verdicts say.
     const review = stage === 'review' ? () => ({ standing: { valid: false, failed: false, recheck: null }, fixRounds: cfg.flow.gates[riskOf()].fixRounds }) : ours && !noReviews ? gate : undefined;
-    return { threads: openThreads, fixBots: () => fixesBots(cfg.reviewBots.fix, riskOf), rules, texts: all, trust, headDate, sessionEnd: sessionEnd(all, poll.self ?? '', last('labeled', names.session), last('unlabeled', names.session), last('unlabeled', names.session, last('labeled', names.session))), running, waiting: waits, needsOwner, labels: names, resume: cfg.resumeOnReply, merge: cfg.merge, paused, defaultBranch: base, defaultHead, redFixes, adoptedRed, self: poll.self ?? '', appBot: repoBot, codeOwners: owners, capRaised, redo: started, needsHuman: levelAt(levelFor(cfg.answers, 'questions'), riskOf()), release, followUps: cfg.flow.followUps, redHeads: () => redHeads(pr.headRefName, pr.headRefOid), contains: (p) => red !== null && holdsRed(repo, red, p, poll) === true, restarts: restartsOf(repo, pr.number), noTries: noTriesOf(repo, pr.number), approved, requiredChecks: () => rulesOf(pr.baseRefName).requiredChecks, ...(review ? { review } : {}), ...(newest?.takenAt !== undefined && newest.released !== undefined ? { taken: { from: newest.takenAt, to: newest.released } } : {}) };
+    return { threads: openThreads, fixBots: () => fixesBots(cfg.reviewBots.fix, riskOf), rules, headSeen: seen?.head === pr.headRefOid ? seen.since : undefined, texts: all, trust, headDate, sessionEnd: sessionEnd(all, poll.self ?? '', last('labeled', names.session), last('unlabeled', names.session), last('unlabeled', names.session, last('labeled', names.session))), running, waiting: waits, needsOwner, labels: names, resume: cfg.resumeOnReply, merge: cfg.merge, paused, defaultBranch: base, defaultHead, redFixes, adoptedRed, self: poll.self ?? '', appBot: repoBot, codeOwners: owners, capRaised, redo: started, needsHuman: levelAt(levelFor(cfg.answers, 'questions'), riskOf()), release, followUps: cfg.flow.followUps, redHeads: () => redHeads(pr.headRefName, pr.headRefOid), contains: (p) => red !== null && holdsRed(repo, red, p, poll) === true, restarts: restartsOf(repo, pr.number), noTries: noTriesOf(repo, pr.number), approved, requiredChecks: () => rulesOf(pr.baseRefName).requiredChecks, ...(review ? { review } : {}), ...(newest?.takenAt !== undefined && newest.released !== undefined ? { taken: { from: newest.takenAt, to: newest.released } } : {}) };
   })();
   if (skipped) {
     d = { action: 'skip', reason: skipped };

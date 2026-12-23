@@ -189,9 +189,9 @@ export function holdsTip(clone: string, pr: Pr, tip: string): boolean {
   return true;
 }
 // Merges origin's base into pr's head in the clone, with no working tree, and pushes the merge commit, signed whenever the base's
-// rules require it or git has commit.gpgsign enabled; fence runs right before the push and throws to hold it. Returns the pushed
+// rules require it or git has commit.gpgsign enabled; fence runs right before the push and throws to hold it; said is its message. Returns the pushed
 // commit, or on a conflict, which a conflict follow-up resolves, the files it left conflicted.
-export function mergeBase(clone: string, pr: Pick<Pr, 'baseRefName' | 'headRefName' | 'headRefOid'>, signed: boolean, fence: () => void, git: (...args: string[]) => string = hookFreeGit(clone)): string | string[] {
+export function mergeBase(clone: string, pr: Pick<Pr, 'baseRefName' | 'headRefName' | 'headRefOid'>, signed: boolean, fence: () => void, git: (...args: string[]) => string = hookFreeGit(clone), said = `Merge branch '${pr.baseRefName}' into ${pr.headRefName}`): string | string[] {
   fetchBranches(git, pr);
   const tip = (branch: string) => git('rev-parse', '--verify', `refs/remotes/origin/${branch}^{commit}`).trim();
   const head = tip(pr.headRefName), base = tip(pr.baseRefName);
@@ -203,7 +203,7 @@ export function mergeBase(clone: string, pr: Pick<Pr, 'baseRefName' | 'headRefNa
     throw e;
   }
   const sign = signed || gitSigns(git);
-  const commit = git('commit-tree', ...(sign ? ['-S'] : []), '-p', head, '-p', base, '-m', `Merge branch '${pr.baseRefName}' into ${pr.headRefName}`, tree).trim();
+  const commit = git('commit-tree', ...(sign ? ['-S'] : []), '-p', head, '-p', base, '-m', said, tree).trim();
   fence();
   // No force: a head pushed since the fetch rejects the push.
   git('push', '--quiet', 'origin', `${commit}:refs/heads/${pr.headRefName}`);
