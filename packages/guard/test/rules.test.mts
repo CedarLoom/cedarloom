@@ -51,9 +51,12 @@ test('guard test: a call is answered by its rule, and neither it nor gh runs and
   assert.deepEqual(asked('gh issue edit 5 -R o/r --body x'), ['depends', 'logged', 'github-body']);
   assert.deepEqual(asked('gh issue close 5 -R o/r --reason "not planned"'), ['depends', 'passes', 'github-removal']);
   assert.deepEqual(asked('git push https://example.invalid/o/r.git :v1'), ['depends', 'passes', 'git-push-unread']);
-  // No answer about the remote's tags lifts the merge or the release beside it.
-  assert.deepEqual(asked('git push https://example.invalid/o/r.git :v1 && gh pr merge 5'), ['refused', null, 'git-push-unread']);
-  assert.deepEqual(asked('git push https://example.invalid/o/r.git :v1 && gh release create v2'), ['refused', null, 'git-push-unread']);
+  // No answer about one part lifts the other.
+  for (const [command, rule] of [
+    ['git push https://example.invalid/o/r.git :v1 && gh pr merge 5', 'git-push-unread'],
+    ['gh issue edit 5 -R o/r --body x && gh issue edit 6 --body y', 'github-body'],
+    ['for T in topic --tags; do git push https://example.invalid/o/r.git :v1; git push https://example.invalid/o/r.git $T; done', 'git-push-unread'],
+  ] as const) assert.deepEqual(asked(command), ['refused', null, rule], command);
   assert.ok(!existsSync(mark));
   assert.deepEqual([...readdirSync(join(home, 'work')), ...readdirSync(join(home, 'state'))], ['.git']);
 });
@@ -67,6 +70,22 @@ test('guard test: a listed dispatch depends on the agent, as not each hook names
   git('symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/main');
   assert.deepEqual(asked('gh workflow run snapshots.yml --ref feat'), ['depends', 'passes', 'github-dispatch']);
   assert.deepEqual(asked('gh workflow run other.yml --ref feat'), ['refused', null, 'github-dispatch']);
+});
+
+test('guard test: the ready label depends on the issue only where actions.ready passes it for some class and its repository', () => {
+  const add = 'gh issue edit 5 -R o/r --add-label cl:ready-for-agent', row = { routine: 'allow', elevated: 'ask', critical: 'ask' };
+  assert.deepEqual(sandbox({ actions: { ready: 'ask' } }).asked(add), ['refused', null, 'github-ready']);
+  const { asked } = sandbox({ actions: { ready: row } });
+  assert.deepEqual(asked(add), ['depends', 'logged', 'github-ready']);
+  assert.deepEqual(asked(`${add} --add-label cl:risk:critical`), ['refused', null, 'github-ready']);
+  assert.deepEqual(asked(`${add} && cedarloom ready o/r#5`), ['depends', 'logged', 'github-ready']);
+  assert.deepEqual(sandbox({ actions: { ready: { ...row, allow: [{ repo: 'a/b' }] } } }).asked(add), ['refused', null, 'github-ready']);
+});
+
+test('guard test: a relative path depends on the agent, as the shell of Copilot CLI keeps its folder', () => {
+  const { asked } = sandbox();
+  assert.deepEqual(asked('touch cedarloom.json'), ['depends', 'passes', 'guard-files']);
+  assert.deepEqual(asked('touch notes.md'), ['passes', null, null]);
 });
 
 test('guard test --path: a write of an owner file is refused, one of a settings file depends on its text, and another passes', () => {

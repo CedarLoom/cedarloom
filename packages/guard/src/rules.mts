@@ -8,6 +8,7 @@ import { parseArgs } from 'node:util';
 import { Refused, resolveConfig } from '@cedarloom/config/config';
 import { type RuleId, type RuleProvider, RULES } from '@cedarloom/config/guard-rules';
 import { hookConfig } from '@cedarloom/config/hook-config';
+import { removalOkFor } from '@cedarloom/config/hook-settings';
 import { DEFAULT_AGENT } from '@cedarloom/hosts/registry';
 import { escaped, printableJson } from '@cedarloom/shared/child';
 import { help } from '@cedarloom/shared/help';
@@ -37,65 +38,57 @@ export async function ruleRows(passes: Passes = () => false): Promise<RuleRow[]>
 }
 const passesIn = (loaded: GuardLoaded): Passes => (row) => !('warning' in loaded) && (row === 'ready' ? loaded.settings.ready({ repo: null, label: null }, 'critical').answer !== 'ask' : loaded.settings.passes(row, null));
 
-// The rules that GitHub's or the remote's answer may lift, which test does not ask for, each with the outcome where it does.
-const ASKS: Partial<Record<RuleId, 'passes' | 'logged'>> = { 'github-body': 'logged', 'github-ready': 'logged', 'cedarloom-ready': 'logged', 'github-removal': 'passes', 'git-push-unread': 'passes' };
 // The outcome of a call. depends: refused, or as otherwise says where what asks names answers so.
-type Answer = { outcome: 'passes' | 'logged' | 'refused' | 'depends'; otherwise: 'passes' | 'logged' | null; rule: RuleId | null; reason: string | null; asks: string[]; rules: RuleRow[] };
-
+type Outcome = 'passes' | 'logged' | 'refused';
+type Answer = { outcome: Outcome | 'depends'; otherwise: Outcome | null; rule: RuleId | null; reason: string | null; asks: string[]; rules: RuleRow[] };
 type Input = { tool: string; input: Record<string, string> };
-const judged = ({ tool, input }: Input, loaded: GuardLoaded, agent: string = DEFAULT_AGENT) => decide(JSON.stringify({ tool_name: tool, cwd: process.cwd(), tool_input: input }), loaded, { argv: ['--agent', agent] });
-// The decision where every answer that test did not ask for lifts its rule, and the rules lifted; null where something else refuses the call
-// too. asks: the questions so far, to which each judging adds its own.
-async function lifted(call: Input, loaded: GuardLoaded, first: Decision, asks: string[]): Promise<{ then: Decision; rules: RuleId[] } | null> {
-  const open = new Set<string>(), rules: RuleId[] = [];
-  let then = first;
-  for (let asked = 0; then.refused; ) {
-    const { rule } = then.refused, row = RULES[rule].action;
-    if (!ASKS[rule] || !row || open.has(row) || asks.length === asked) return null;
-    // Where the ready row asks at every class, no answer of GitHub's passes the label.
-    if (row === 'ready' && ('warning' in loaded || loaded.settings.ready({}, 'routine').level === 'always')) return null;
-    rules.push(rule);
-    if ('warning' in loaded) break;
-    asked = asks.length;
-    open.add(row);
-    const { passes, ready } = loaded.settings;
-    then = await judged(call, { ...loaded, settings: { ...loaded.settings, passes: (action, thing) => open.has(action) || passes(action, thing), ready: (thing, risk) => (open.has('ready') ? { ...ready(thing, risk), answer: 'allow' } : ready(thing, risk)) } });
-  }
-  return { then, rules };
-}
-// Each rule a judge finds in the calls, whatever the settings pass.
-function matched({ calls, line }: Decision): RuleId[] {
-  // A call whose judging failed is refused as guard-error.
-  try { return line === null ? [] : calls.flatMap((words) => judgeOf(words)?.(words.slice(1), line, false) ?? []); } catch { return []; }
-}
+const outcomeOf = ({ refused, removals, edited, readied }: Decision): Outcome => (refused ? 'refused' : removals.length + edited.length + readied.length ? 'logged' : 'passes');
 
-// What the hook answers for one tool call, by the hook's own decision, with every question to GitHub or a remote left unasked.
-async function answer(call: Input, loaded: GuardLoaded): Promise<Answer> {
-  const asks = askNothing(), passes = passesIn(loaded);
-  let found = await judged(call, loaded);
-  const { removals, edited, readied } = found, matching = new Set(matched(found));
-  let otherwise: Answer['otherwise'] = null;
-  if (found.refused) {
-    const lift = await lifted(call, loaded, found, asks);
-    if (lift && [...matching].every((id) => { const row = RULES[id].action; return lift.rules.includes(id) || (row && passes(row)); })) {
-      const { then, rules } = lift;
-      otherwise = rules.some((id) => ASKS[id] === 'logged') || then.edited.length + then.readied.length || (then.removals.length && passes('removals')) ? 'logged' : 'passes';
-    }
-  } else {
-    // A listed dispatch passes only where the hook of the agent names the folder of the call.
-    const other = await judged(call, loaded, 'another');
-    if (other.refused) { found = other; otherwise = 'passes'; asks.push('whether the hook of the agent names the folder of the call, as those of Claude Code and OpenCode do'); }
-  }
-  const { refused } = found;
-  if (refused) matching.add(refused.rule);
+// The answer to a question that lifts most: the issue has the consent label, is routine and has the text of any other, and the remote lacks the tag.
+// shortcut: no other label, so an actions.ready allow list by label counts as unmet; read its globs once an owner needs the exact answer.
+const bestAnswer = (loaded: GuardLoaded) => (what: string) => {
+  const repo = / -R (\S+)/.exec(what)?.[1];
+  if (!what.startsWith('gh ')) throw Object.assign(new Error('no such tag'), { status: 2 });
+  const risks = 'warning' in loaded ? [] : (loaded.settings.owners?.risk ?? []).slice(0, 1).map((prefix) => `${prefix}:routine`);
+  const consent = repo ? removalOkFor(repo) : null;
+  return JSON.stringify({ labels: [...risks, ...(consent === null ? [] : [consent])].map((name) => ({ name })), title: 'x', body: 'x' });
+};
+// The hooks that answer apart. Copilot CLI's shell keeps its folder between calls, as its adapter tells the guard, and its hook names no folder of
+// the call, so what one of the other agents is refused, it is too.
+const HOOKS = [{ agent: DEFAULT_AGENT, kept: '' }, { agent: 'copilot', kept: 'kept' }];
+const WHICH_AGENT = "which agent runs it: the shell of Copilot CLI keeps its folder between calls, and only the hooks of Claude Code and OpenCode name the folder of a call";
+
+// What the hook answers for one tool call, by the hook's own decision: once with every question to GitHub or a remote left unanswered, which refuses
+// what it may lift, and where that refuses, once with the best answer to each.
+async function answer({ tool, input }: Input, loaded: GuardLoaded): Promise<Answer> {
+  const passes = passesIn(loaded), asks = askNothing();
+  const judged = ({ agent, kept }: (typeof HOOKS)[number]) => {
+    // The check of a push reads the environment of the process.
+    process.env['CEDARLOOM_SHELL_FOLDER'] = kept;
+    return decide(JSON.stringify({ tool_name: tool, cwd: process.cwd(), tool_input: input }), loaded, { argv: ['--agent', agent] });
+  };
+  const worst: Decision[] = [], best: Outcome[] = [];
+  for (const hook of HOOKS) worst.push(await judged(hook));
+  askNothing(bestAnswer(loaded));
+  for (const [i, hook] of HOOKS.entries()) best.push(worst[i]!.refused ? outcomeOf(await judged(hook)) : outcomeOf(worst[i]!));
+  const { refused } = worst.find((d) => d.refused) ?? worst[0]!;
+  const lifted = best.find((o) => o !== 'refused') ?? null;
+  const otherwise = refused && lifted;
+  if (worst.some((d) => !d.refused) || new Set(best.map((o) => o === 'refused')).size > 1) asks.push(WHICH_AGENT);
+  const matching = new Set([...worst.flatMap(matched), ...(refused ? [refused.rule] : [])]);
   return {
-    outcome: otherwise ? 'depends' : refused ? 'refused' : removals.length + edited.length + readied.length ? 'logged' : 'passes',
+    outcome: otherwise ? 'depends' : outcomeOf(worst.find((d) => d.refused) ?? worst[0]!),
     otherwise,
     rule: refused?.rule ?? null,
     reason: refused && `${refused.text} [${refused.rule}]`,
     asks: otherwise ? asks : [],
     rules: [...matching].map((id) => ruleRow(id, passes)),
   };
+}
+// Each rule a judge finds in the calls, whatever the settings pass.
+function matched({ calls, line }: Decision): RuleId[] {
+  // A call whose judging failed is refused as guard-error.
+  try { return line === null ? [] : calls.flatMap((words) => judgeOf(words)?.(words.slice(1), line, false) ?? []); } catch { return []; }
 }
 // A write of a host's settings file is judged by its text: one that names no text shows whether some write is refused, and one that changes
 // nothing whether every write is.
