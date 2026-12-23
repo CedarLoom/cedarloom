@@ -1,3 +1,3 @@
-import { Inventory } from '../run-records.ts';
+import { Inventory } from '../measures.ts';
 
 export const readers = [Inventory];

@@ -1,3 +1,3 @@
-import { TaskBreakdown } from '../run-records.ts';
+import { TaskBreakdown } from '../measures.ts';
 
 export const readers = [TaskBreakdown];

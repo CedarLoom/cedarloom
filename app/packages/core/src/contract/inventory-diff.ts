@@ -1,3 +1,3 @@
-import { InventoryDiff } from '../run-records.ts';
+import { InventoryDiff } from '../measures.ts';
 
 export const readers = [InventoryDiff];
