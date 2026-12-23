@@ -1,11 +1,12 @@
+import { NEEDS_HUMAN, RISKS } from '@cedarloom/shared/ranks';
 import { z } from 'zod';
 
 /** The risk class of a default CedarLoom took in place of asking the owner, the least first. */
-export const ChoiceRisk = z.enum(['routine', 'elevated', 'critical']);
+export const ChoiceRisk = z.enum(RISKS);
 export type ChoiceRisk = z.infer<typeof ChoiceRisk>;
 
 /** The needsHuman levels, the strictest first. */
-const NeedsHuman = z.enum(['always', 'elevated', 'critical', 'never']);
+const NeedsHuman = z.enum(NEEDS_HUMAN);
 
 /** The needsHuman level that took a default: elevated, critical or never. */
 export const ChoiceLevel = NeedsHuman.exclude(['always']);

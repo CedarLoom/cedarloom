@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { flowRefusal, isObject, labelOf, reviewerOf, text, VARIANTS, VERSION, type Configuration, type Variant } from './bench-lines.mts';
 import { plainFile, userFolder } from '@cedarloom/config/config';
 import { REPO_NAME } from '@cedarloom/contracts/names';
-import { AGENTS, workerOf, type Agent } from '@cedarloom/hosts/registry';
+import { AGENTS, HOSTS, isAgent, workerOf, type Agent } from '@cedarloom/hosts/registry';
 import { RISKS, type Risk } from '@cedarloom/shared/ranks';
 import { CHILD_ARGS, judgeOf, type Candidate } from './judges.mts';
 import { ENTRY } from './queue.mts';
@@ -47,12 +47,12 @@ export function suiteOf(doc: unknown, file: string): Suite {
   if (!Array.isArray(doc['configurations']) || !doc['configurations'].length) found.push('configurations: must be a non-empty list');
   else for (const [i, c] of doc['configurations'].entries()) {
     const at = `configurations[${i}]`;
-    if (!isObject(c) || !(AGENTS as readonly unknown[]).includes(c['agent']) || !text(c['model'])) { found.push(`${at}: must hold agent (${AGENTS.join(', ')}) and model`); continue; }
+    if (!isObject(c) || !isAgent(c['agent']) || !text(c['model'])) { found.push(`${at}: must hold agent (${AGENTS.join(', ')}) and model`); continue; }
     const variant = c['variant'] ?? 'full';
     if (!VARIANTS.includes(variant as Variant)) { found.push(`${at}.variant: must be one of ${VARIANTS.join(', ')}`); continue; }
     if (c['version'] !== undefined && !(typeof c['version'] === 'string' && VERSION.test(c['version']))) { found.push(`${at}.version: ${VERSION_RULE}`); continue; }
-    if (c['agent'] !== 'claude' && (!ANY_AGENT.includes(variant as Variant) || c['version'] !== undefined)) { found.push(`${at}: ${String(c['agent'])} runs the variants ${ANY_AGENT.slice(0, -1).join(', ')} and ${ANY_AGENT.at(-1)} without a version, as the others switch Claude Code's harness`); continue; }
-    try { workerOf({ agent: c['agent'] as string, model: c['model'] as string, effort: c['effort'] as string | undefined }); } catch (e) { found.push(`${at}: ${(e as Error).message.replace(/^usage: /, '')}`); continue; }
+    if (!HOSTS[c['agent']].workerSettings && (!ANY_AGENT.includes(variant as Variant) || c['version'] !== undefined)) { found.push(`${at}: ${String(c['agent'])} runs the variants ${ANY_AGENT.slice(0, -1).join(', ')} and ${ANY_AGENT.at(-1)} without a version, as the others switch Claude Code's harness`); continue; }
+    try { workerOf({ agent: c['agent'], model: c['model'] as string, effort: c['effort'] as string | undefined }); } catch (e) { found.push(`${at}: ${(e as Error).message.replace(/^usage: /, '')}`); continue; }
     const review = reviewerOf(c['review']);
     if (c['review'] !== undefined && review === undefined) { found.push(`${at}.review: must hold agent (${AGENTS.join(', ')}), model and effort as a configuration does`); continue; }
     if (review !== undefined && variant === 'no-review') { found.push(`${at}: no-review runs no reviewer for review to name`); continue; }

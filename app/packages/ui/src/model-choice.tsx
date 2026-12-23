@@ -1,6 +1,7 @@
 import {
   addCandidate,
   type AgentSetup,
+  ChoiceRisk,
   type ClassChoice,
   formsOf,
   type ModelChoice,
@@ -14,8 +15,6 @@ import type { ReactNode } from 'react';
 import { text } from './message.ts';
 import { CandidateList, EffortSelect } from './role-candidates.tsx';
 import { valueText } from './role-effect.tsx';
-
-const RISKS = ['routine', 'elevated', 'critical'] as const;
 
 /** What the controls of one value share. */
 export interface ChoiceContext {
@@ -166,7 +165,7 @@ const Fields = ({
     case 'classes':
       return (
         <Stack gap="sm">
-          {RISKS.map((risk) => (
+          {ChoiceRisk.options.map((risk) => (
             <Fieldset key={risk} legend={text('ui.agents.risk', { risk })}>
               <ChoiceEditor
                 id={`${id}-${risk}`}

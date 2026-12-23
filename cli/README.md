@@ -1,6 +1,6 @@
 # cedarloom
 
-The `cedarloom` command starts, stops and steers CedarLoom's [watcher](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/index.md) and edits your user config, from any terminal. It works with the CedarLoom plugin you installed in Claude Code, Codex or Antigravity: it runs the plugin's scripts from its install folder, and shares with the plugin the packages that name the watcher's state files and the rules it checks an argument by. `cedarloom setup` sets up CedarLoom for a repository; the `/setup` skill runs it as part of a guided setup and drafts the repository's agent instructions.
+The `cedarloom` command starts, stops and steers CedarLoom's [watcher](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/index.md) and edits your user config, from any terminal. It works with the CedarLoom plugin you installed in Claude Code, Codex, Antigravity or Copilot CLI: it runs the plugin's scripts from its install folder, and shares with the plugin the packages that name the watcher's state files and the rules it checks an argument by. `cedarloom setup` sets up CedarLoom for a repository; the `/setup` skill runs it as part of a guided setup and drafts the repository's agent instructions.
 
 ## Install
 
@@ -8,11 +8,12 @@ The `cedarloom` command starts, stops and steers CedarLoom's [watcher](https://g
 npm install --global @cedarloom/cli
 ```
 
-It needs Node.js 22.18.0 or later in the 22 line, or 24.3.0 or later, and the plugin `cedarloom@cedarloom` installed in the plugin agent (`pluginAgent` in your user config): `claude` (Claude Code, the default), `codex` or `antigravity`. The command reads that key from the user config file itself; without the file or the key it takes `claude`, and any other value is refused. It finds the install by agent:
+It needs Node.js 22.18.0 or later in the 22 line, or 24.3.0 or later, and the plugin `cedarloom@cedarloom` installed in the plugin agent (`pluginAgent` in your user config): `claude` (Claude Code, the default), `codex`, `antigravity` or `copilot`. The command reads that key from the user config file itself; without the file or the key it takes `claude`, and any other value is refused. It finds the install by agent:
 
 - `claude`: the user-scope install (scope "user") in Claude Code's `installed_plugins.json`, in `$CLAUDE_CODE_PLUGIN_CACHE_DIR` when set, else in `${CLAUDE_CONFIG_DIR:-~/.claude}/plugins`.
 - `codex`: the newest version folder of Codex's plugin cache, `${CODEX_HOME:-~/.codex}/plugins/cache/cedarloom/cedarloom/<version>`.
 - `antigravity`: the plugin's `path` in `agy plugin list --json`.
+- `copilot`: `${COPILOT_HOME:-~/.copilot}/installed-plugins/cedarloom/cedarloom`.
 
 A command that needs the plugin while it is not installed names the agent and its install command. `cedarloom --help` names the plugin agent (`pluginAgent`). The command and the plugin share one version, since the command runs the plugin's scripts by path. When they differ, each command that runs a plugin script refuses with both versions, names what brings both to one (`npm install --global` for a newer plugin, else `cedarloom update`) and exits 1. `update`, `doctor`, `stop`, `--version` and `--help` still run.
 

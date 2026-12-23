@@ -53,6 +53,12 @@ export type Host = {
   agents: { file: (agent: string) => string; tools: Record<string, string> | null };
   // The commands that install the plugin from ref, a generated branch or tag, in order.
   install: (ref: string) => string[];
+  // How a person renews the installed plugin, as an order; null: cedarloom update renews it.
+  repair: string | null;
+  // Whether the CLI keeps a folder per project with its sessions' transcripts and its auto memory, as CedarLoom reads them.
+  projectFolders: boolean;
+  // Whether the watcher benches a model of the host that models.json gains (bench.auto).
+  benchesNewModels: boolean;
   // The folder the CLI keeps its settings and plugins in.
   stateFolder: (env: NodeJS.ProcessEnv) => string;
   // The variable that names stateFolder; null: none moves it.

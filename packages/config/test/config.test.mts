@@ -1017,10 +1017,10 @@ void test('config: answers: a built-in level asks from its class up and notifies
   ] as [Files, RegExp][]) assert.throws(() => resolveConfig({ ...setup(files), repo: 'owner/repo' }), message);
 });
 
-void test('config: pluginAgent is claude, codex or antigravity, in the user config only', () => {
-  assert.equal(resolveConfig({ ...setup({ user: { pluginAgent: 'antigravity' } }), repo: 'owner/repo' }).pluginAgent, 'antigravity');
+void test('config: pluginAgent is claude, codex, antigravity or copilot, in the user config only', () => {
+  assert.equal(resolveConfig({ ...setup({ user: { pluginAgent: 'copilot' } }), repo: 'owner/repo' }).pluginAgent, 'copilot');
   for (const [files, message] of [
-    [{ user: { pluginAgent: 'opencode' } }, /pluginAgent: must be one of claude, codex, antigravity/],
+    [{ user: { pluginAgent: 'opencode' } }, /pluginAgent: must be one of claude, codex, antigravity, copilot/],
     [{ project: { pluginAgent: 'codex' } }, /cedarloom\.json: pluginAgent: user-only/],
   ] as [Files, RegExp][]) assert.throws(() => resolveConfig({ ...setup(files), repo: 'owner/repo' }), message);
 });

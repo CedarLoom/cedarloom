@@ -1,4 +1,5 @@
-import { AGENTS } from '@cedarloom/hosts/agents';
+import { AGENTS, TAKES_EFFORT } from '@cedarloom/hosts/agents';
+import { EFFORT_ORDER } from '@cedarloom/shared/ranks';
 import { z } from 'zod';
 import { ChoiceRisk } from './choices.ts';
 import { ConfigLayer, type ConfigScope } from './config.ts';
@@ -8,7 +9,7 @@ import type { Refusal } from './finding.ts';
 export const KnownAgent = z.enum(AGENTS);
 
 /** The effort levels, the least first. */
-export const Effort = z.enum(['low', 'medium', 'high', 'xhigh', 'max']);
+export const Effort = z.enum(EFFORT_ORDER);
 
 /** The effort levels the Agents editor offers beside empty (not set). */
 export const EFFORT_LEVELS = Effort.options;
@@ -221,6 +222,12 @@ export const reorderCandidates = <T>(candidates: readonly T[], from: number, to:
   return next;
 };
 
+/** Whether a candidate on the agent takes an effort; one cedarloom does not know does. */
+export const takesEffort = (agent: string): boolean => {
+  const known = KnownAgent.safeParse(agent);
+  return !known.success || TAKES_EFFORT[known.data];
+};
+
 /** Appends a new candidate, preferring an agent not yet in the role and its first known model. */
 export const addCandidate = (
   candidates: readonly { agent: string; model: string; effort: string | null }[],
@@ -230,7 +237,7 @@ export const addCandidate = (
   const used = new Set(candidates.map(({ agent }) => agent));
   const agent = agents.find((one) => !used.has(one)) ?? agents[0] ?? 'claude';
   const model = knownModels[agent]?.[0] ?? '';
-  const effort = agent === 'antigravity' ? null : 'medium';
+  const effort = takesEffort(agent) ? 'medium' : null;
   return [...candidates, { agent, model, effort }];
 };
 
