@@ -92,10 +92,10 @@ export const TODO_KINDS: Kind[] = [
   },
   {
     // A step the running watcher left to the owner (its note held for the owner), as a failed push-only run on a default branch, with
-    // the first page its line links.
+    // the first page its line links, else, as for a config file the watcher cannot read, the page on the config.
     id: 'owner', targets: async () => [...watcherNotes().values()].filter((n) => n.hold === 'owner').map((n) => n.key),
     open: async (t) => { const n = watcherNotes().get(t.toLowerCase()); return n?.hold === 'owner' ? n.text : null; },
-    page: async (t) => /https:\/\/[^\s,]+/.exec(watcherNotes().get(t.toLowerCase())?.text ?? '')?.[0] ?? '',
+    page: async (t) => /https:\/\/[^\s,]+/.exec(watcherNotes().get(t.toLowerCase())?.text ?? '')?.[0] ?? 'https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/config.md',
     asked: async (t) => askedAt(watcherNotes().get(t.toLowerCase())?.at),
   },
   {

@@ -72,7 +72,12 @@ const cli = inHome.env({ PATH: `${bin}${delimiter}${process.env.PATH}`, ...relea
 const watcher = join(home, 'state', 'cedarloom', 'watcher');
 mkdirSync(watcher, { recursive: true });
 const jsonl = (rows) => rows.map((r) => JSON.stringify(r)).join('\n') + '\n';
+// A config file the watcher could not read: its line links no page.
+writeFileSync(join(watcher, 'notes.json'), JSON.stringify([{ at: ago(1), key: '/etc/cedarloom.json', text: 'merge must be true or false', hold: 'owner' }]));
 writeFileSync(join(watcher, 'tasks.jsonl'), jsonl([
+  // Closed in the queue: no worker built it, so it has no score.
+  { event: 'queued', at: ago(9), repo: REPO, issue: 5, pr: null },
+  { event: 'dequeued', at: ago(8), repo: REPO, issue: 5, pr: null, state: 'closed', closedBy: null },
   claimed(1, ago(20)), { ...ended(1, 'b1', ago(20), ago(19), null), inventory: 'a'.repeat(12), flow: 'builtin/implement-review', step: 'build', risk: 'routine', causes: [{ kind: 'checks', names: ['test'] }], reviews: [{ reviewer: 'codex', raised: 2, taken: 1 }] }, merged(1, 10, ago(19), ago(18)),
   claimed(2, ago(12)), ended(2, 'b2', ago(12), ago(11), 'failed'),
   claimed(3, ago(2)),
