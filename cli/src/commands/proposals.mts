@@ -40,6 +40,6 @@ export default command({
   proposals restore <id> [--json]  restore a dismissed local proposal to open` },
   helps: true,
   parse: proposalsArgs,
-  run(c) { forward(pluginScript('packages/watcher/src/proposals.mts'), c.args); },
+  run: (c) => forward(pluginScript('packages/watcher/src/proposals.mts'), c.args),
   action: (c) => (c.args[0] === 'list' ? undefined : { command: `proposals ${c.args[0]}`, target: c.args[1] ?? '' }),
 });

@@ -16,6 +16,7 @@ import { freshness } from '@cedarloom/config/verdict';
 import { cloneOf, JOBS, loader, NOTES, PULLS, watchEntries } from './common.mts';
 import { since } from './tasks.mts';
 import { escaped, printableJson } from '@cedarloom/shared/child';
+import { Failure, report } from '@cedarloom/shared/failure';
 import { refOf } from './queue.mts';
 
 const USAGE = 'usage: node run-show.mts show <runId> [--json] | list [--since <t>] [--json] | artifact <runId> <artifactId>';
@@ -203,7 +204,7 @@ function runCli(argv: string[], out: (line: string) => void): number {
   if (sub !== 'show' || id === undefined || positionals.length !== 2 || sinceText !== undefined) throw new BadInput(USAGE);
   try { validateRunId(id); } catch (e) { throw new BadInput((e as Error).message); }
   const { events, recoveredTail } = readJournal(id);
-  if (!events.length) throw new Error(recoveredTail ? `run ${id}: no complete events, only a torn line` : `run ${id}: not found`);
+  if (!events.length) throw recoveredTail ? new Error(`run ${id}: no complete events, only a torn line`) : new Failure(`run ${id}: not found`, { code: 'run.unknown', params: { run: id } });
   const state = reduceRun(id, json ? events.map((e) => ({ ...e, at: utc(e.at) })) : events);
   if (json) {
     const pulls = readPulls();
@@ -218,6 +219,7 @@ if (isMain() && !help(import.meta.url, process.argv.slice(2))) {
   try {
     process.exitCode = runCli(process.argv.slice(2), console.log);
   } catch (e) {
+    report(e, e instanceof BadInput);
     console.error(escaped((e as Error).message.split('\n')[0] ?? ''));
     process.exitCode = e instanceof BadInput ? 2 : 1;
   }

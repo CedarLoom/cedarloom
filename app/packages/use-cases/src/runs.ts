@@ -42,9 +42,11 @@ export const runList = async (exec: Exec, since?: MeasureWindow): Promise<Opened
 const unreadableRuns = (count: number): Finding[] =>
   count === 0 ? [] : [{ code: 'journal.unreadable', severity: 'warning', params: { count } }];
 
-// Whether `run show` refused a run it cannot read: it exits 1 for a run removed after the list or a journal it cannot read.
+// Whether `run show` refused a run it cannot read: one removed after the list, or, with exit code 1, a journal it cannot read.
 const unreadableShow = (read: Opened<RunShow>): boolean =>
-  !read.ok && read.refusal.code === 'command.failed' && read.refusal.params['exitCode'] === 1;
+  !read.ok &&
+  (read.refusal.code === 'run.unknown' ||
+    (read.refusal.code === 'command.failed' && read.refusal.params['exitCode'] === 1));
 
 // How many `cedarloom run show` run at once: each reads its run's journal and runs git for its verdicts.
 const SHOWN_AT_ONCE = 4;
@@ -142,19 +144,10 @@ export const runArtifact = async (
 export const gateDecide = (exec: Exec, { repo, pr, head, decision }: GateDecision): Promise<Opened<GateDecided>> =>
   whole(exec, 'cedarloom', ['gate', decision, `${repo}#${String(pr)}`, '--head', head, '--json'], GateDecided);
 
-// Whether `cedarloom run show` explicitly reported that no run with that id exists.
-const runMissing = (read: Opened<RunShow>, runId: string): boolean => {
-  if (read.ok || read.refusal.code !== 'command.failed' || read.refusal.params['exitCode'] !== 1) return false;
-  return read.refusal.params['message'] === `run ${runId}: not found`;
-};
-
 /** `cedarloom run show <runId> --json`: the run's reduced state, or `run.unknown` when no such run exists. */
 export const runShow = async (exec: Exec, runId: string): Promise<Opened<RunShow['state']>> => {
   const shown = await whole(exec, 'cedarloom', ['run', 'show', runId, '--json'], RunShow);
-  if (!shown.ok) {
-    return runMissing(shown, runId) ? { ok: false, refusal: { code: 'run.unknown', params: { run: runId } } } : shown;
-  }
-  return { ok: true, value: shown.value.state };
+  return shown.ok ? { ok: true, value: shown.value.state } : shown;
 };
 
 /** `cedarloom run log <runId> --from <byte> --json`: new redacted whole lines of the step's worker output and the next offset. */

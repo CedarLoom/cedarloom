@@ -1,12 +1,40 @@
-import { extractCliVersion, type Finding, PrintedVersion, type Refusal } from '@cedarloom/core';
+import {
+  ErrorDocument,
+  extractCliVersion,
+  type Finding,
+  type Params,
+  PrintedVersion,
+  type Refusal,
+} from '@cedarloom/core';
+import type { ErrorCode } from '@cedarloom/shared/failure';
 import { z } from 'zod';
 import { type Exec, type Executed, stoppedEarly } from './command-runner.ts';
 import type { Opened } from './opened.ts';
 
 type Command = Parameters<Exec>[0];
 
-// The most of a command's stderr a refusal carries, so a long crash output stays a short message and header.
+// The most of a command's text a refusal carries, so a long crash output stays a short message and header.
 const SAID = 500;
+
+const cut = (text: string): string => (text.length > SAID ? `${text.slice(0, SAID)}…` : text);
+
+// The codes of the cedarloom command the app refuses with as they are, each with a message of the same name; `usage` and `failed` say
+// nothing the owner can act on, so they stay `command.failed` with the command's text.
+const CODED: Record<Exclude<ErrorCode, 'usage' | 'failed'>, true> = {
+  'flow.unknown': true,
+  'flow.conflict': true,
+  'flow.invalid': true,
+  'run.unknown': true,
+  'trigger.unknown': true,
+  'extension.installed': true,
+  'extension.id-mismatch': true,
+};
+const isCoded = (code: string): code is keyof typeof CODED => Object.hasOwn(CODED, code);
+
+const shortened = (params: Params): Params =>
+  Object.fromEntries(
+    Object.entries(params).map(([name, value]) => [name, typeof value === 'string' ? cut(value) : value]),
+  );
 
 // A command that exited with another code than 0, with what it said on stderr (null when nothing), such as why it refused,
 // on one line and cut after SAID characters.
@@ -19,8 +47,7 @@ export const failed = (
     .trim()
     .split(/\s*\n\s*/)
     .join(' ');
-  const cut = said.length > SAID ? `${said.slice(0, SAID)}…` : said;
-  const message = said === '' ? null : cut;
+  const message = said === '' ? null : cut(said);
   return {
     ok: false,
     refusal: { code: 'command.failed', params: { command: [command, ...args].join(' '), exitCode, message } },
@@ -123,6 +150,12 @@ const mismatchOf = (json: unknown, schema: z.ZodType, issue: z.core.$ZodIssue): 
   };
 };
 
+// The refusal of a command that failed with an error document: its code where the app has it, else what the command said.
+const refused = (command: Command, args: readonly string[], done: Executed, { error }: ErrorDocument) =>
+  isCoded(error.code)
+    ? { ok: false as const, refusal: { code: error.code, params: shortened(error.params) } }
+    : failed(command, args, done);
+
 // The document a command printed on stdout, its exit code and stderr: doctor and todo exit 1 with a whole document after a failed check.
 export const document = async <T>(
   exec: Exec,
@@ -133,6 +166,8 @@ export const document = async <T>(
   const done = await exec(command, args);
   if (done === null) return { ok: false, refusal: { code: 'command.missing', params: { command } } };
   const json = parsedJson(done.stdout);
+  const error = done.exitCode === 0 ? undefined : ErrorDocument.safeParse(json).data;
+  if (error !== undefined) return refused(command, args, done, error);
   const parsed = schema.safeParse(json);
   if (parsed.success) return { ok: true, value: { data: parsed.data, exitCode: done.exitCode, stderr: done.stderr } };
   if (done.exitCode !== 0) return failed(command, args, done);

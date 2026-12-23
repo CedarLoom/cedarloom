@@ -1,6 +1,7 @@
 // The command line itself: help, no command and an unknown one.
+import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { parses } from './fixtures.mts';
+import { parses, setup } from './fixtures.mts';
 
 test('cedarloom: its arguments, and the wrong ones refused', async () => {
   await parses([
@@ -8,4 +9,12 @@ test('cedarloom: its arguments, and the wrong ones refused', async () => {
   ], [
     [], ['begin']
   ]);
+});
+
+test('cedarloom --json: wrong arguments print the usage error document, and without --json nothing on stdout', () => {
+  const { cli } = setup('{}\n');
+  const wrong = cli('capabilities', '--json', 'more');
+  assert.deepEqual([wrong.status, wrong.stdout], [2, '{"error":{"code":"usage","params":{"reason":"capabilities --json"}}}\n']);
+  const plain = cli('capabilities');
+  assert.deepEqual([plain.status, plain.stdout], [2, '']);
 });

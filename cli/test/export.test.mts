@@ -36,7 +36,7 @@ test('cli: export with a user config that is no JSON prints none of its text', (
   const { cli } = setup('{"repos": {"acme/zorblat": x}}');
   const out = cli('export', '--json');
   assert.equal(out.status, 1);
-  assert.equal(out.stdout, '');
+  assert.deepEqual(JSON.parse(out.stdout), { error: { code: 'failed', params: {} } });
   assert.match(out.stderr, /cedarloom\.json: not valid JSON/);
   assert.doesNotMatch(out.stderr, /zorblat|acme/);
 });
