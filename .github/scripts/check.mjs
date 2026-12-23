@@ -27,6 +27,8 @@ const tmp = mkdtempSync(join(tmpdir(), 'cl-check-'));
 process.on('exit', () => rmSync(tmp, { recursive: true, force: true }));
 // git grep: 0 match, 1 no match, anything else an error (for example a pattern PCRE rejects, as in a non-UTF-8 locale).
 const noMatch = (pattern, pathspecs, scope = ['.']) => ({ argv: [GIT, 'grep', '-nIP', pattern, '--', ...scope, ...pathspecs], pass: 1, env: { LC_ALL: 'C.UTF-8' } });
+// git ls-files: 0 a tracked file has the name, 1 none.
+const noFile = pathspec => ({ argv: [GIT, 'ls-files', '--error-unmatch', '--', pathspec], pass: 1 });
 /** The folders whose test files each test group runs. */
 export const TEST_DIRS = {
   plugin: [
@@ -71,7 +73,7 @@ const GROUPS = {
     ['TypeScript check', [['pnpm', 'install', '--frozen-lockfile', '--ignore-scripts'], node('node_modules/typescript/bin/tsc', '-p', '.'),
       ...readdirSync(join(root, 'packages')).map(p => `packages/${p}/test/tsconfig.json`).filter(f => existsSync(join(root, f))).map(f => node('node_modules/typescript/bin/tsc', '-p', f)),
       ...['plugins/cedarloom/test', 'cli/test'].map(d => node('node_modules/typescript/bin/tsc', '-p', d)),
-      ['pnpm', 'exec', 'oxlint', 'packages', 'plugins', 'cli', '.github/scripts'], noMatch('.', ['packages/*.mjs', 'plugins/*.mjs', 'cli/*.mjs'], []), node('--test', '.github/scripts/tsconfig-check.test.mjs'), node('.github/scripts/tsconfig-check.mjs')]],
+      ['pnpm', 'exec', 'oxlint', 'packages', 'plugins', 'cli', '.github/scripts'], ...['packages', 'plugins', 'cli'].map(d => noFile(`${d}/*.mjs`)), node('--test', '.github/scripts/tsconfig-check.test.mjs'), node('.github/scripts/tsconfig-check.mjs')]],
     // The release's bundle of the plugin's pinned packages builds from the lockfile (plugin-bundle.mjs), and so does each host's plugin (build.mjs); both need the install above and the esbuild of ci/tools. No source branch holds them.
     ['Plugin bundle', [node('--test', '.github/scripts/plugin-bundle.test.mjs'), node('--test', '.github/scripts/host-bundles.test.mjs'), noMatch('.', [], [':(glob)plugins/*/node_modules/**', ':(glob)dist/**'])]],
     // Own skills: front matter, name, quoted description, link targets, Codex policy; then the instruction lint every
