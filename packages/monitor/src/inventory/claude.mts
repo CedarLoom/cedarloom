@@ -6,7 +6,7 @@ import { basename, isAbsolute, join } from 'node:path';
 import { agents, type Doc, doc, effort, hooks, type Items, json, type Layout, manifestOf, model, name, type PluginItem, provided, real, type Scope, servers, type Setup, skills, version } from './items.mts';
 
 export const MANAGED = process.platform === 'darwin' ? '/Library/Application Support/ClaudeCode' : '/etc/claude-code';
-const LAYOUT: Layout = { manifest: ['.claude-plugin/plugin.json'], hooks: 'hooks/hooks.json', mcp: '.mcp.json' };
+const LAYOUT: Layout = { manifest: ['.claude-plugin/plugin.json'], hooks: ['hooks/hooks.json'], mcp: ['.mcp.json'] };
 
 export function claude(into: Items, { env, home, config, dirs, loaded, managed }: Setup) {
   // The folders of the project that are not the user's own config: a session in the home folder has its .claude as both.

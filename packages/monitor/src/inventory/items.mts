@@ -15,7 +15,7 @@ type AgentItem = { name: string; source: Scope; plugin: string | null };
 // count: the source's handlers of the event.
 type HookItem = { event: string; source: Scope; plugin: string | null; count: number };
 export type McpItem = { name: string; scope: Scope; transport: 'stdio' | 'http' | 'sse' | null; plugin: string | null };
-export type Items = { plugins: PluginItem[]; skills: SkillItem[]; agents: AgentItem[]; hooks: HookItem[]; mcp_servers: McpItem[]; model: string | null; effort: string | null; unread: string[] };
+export type Items = { plugins: PluginItem[]; skills: SkillItem[]; agents: AgentItem[]; hooks: HookItem[]; mcp_servers: McpItem[]; model: string | null; effort: string | null; unread: string[]; read: number };
 export const LISTS = ['plugins', 'skills', 'agents', 'hooks', 'mcp_servers'] as const;
 
 // The session a host's reader reads for: its environment, its folder's chain from the repository's root down to it, the plugin folders
@@ -40,10 +40,12 @@ export const version = (v: unknown) => (typeof v === 'number' || typeof v === 's
 export const model = (v: unknown) => (typeof v === 'string' && v.length <= 100 && /^\w[\w.:-]*(?:\/[\w.:-]+){0,2}(?:\[1m\])?$/.test(v) && !v.includes('arn:') && redact(v) === v ? v : null);
 export const effort = (v: unknown) => (typeof v === 'string' && /^[a-z]{1,10}$/.test(v) ? v : null);
 
-export const items = (): Items => ({ plugins: [], skills: [], agents: [], hooks: [], mcp_servers: [], model: null, effort: null, unread: [] });
+export const items = (): Items => ({ plugins: [], skills: [], agents: [], hooks: [], mcp_servers: [], model: null, effort: null, unread: [], read: 0 });
 
-// A repository can bring any file, and the SessionStart hook waits for the inventory: a larger one is not read.
+// A repository can bring any file and any number of them, and the SessionStart hook waits for the inventory: a file larger than LIMIT is
+// not read, nor a config file once those before it (read) come to TOTAL.
 const LIMIT = 1024 * 1024;
+const TOTAL = 4 * LIMIT;
 // A regular file's text, or null, also for a link that leads nowhere: a FIFO in a project would hold the hook.
 function text(file: string, limit = LIMIT): string | null {
   try {
@@ -53,7 +55,8 @@ function text(file: string, limit = LIMIT): string | null {
 }
 // A config file's text, or null. what names the file's place in unread when it is there but cannot be read.
 export function config(into: Items, file: string, what: string, limit?: number): string | null {
-  const found = text(file, limit);
+  const found = limit === undefined && into.read >= TOTAL ? null : text(file, limit);
+  if (limit === undefined) into.read += found?.length ?? 0;
   let there = found === null;
   if (there) try { there = lstatSync(file, { throwIfNoEntry: false }) !== undefined; } catch { there = false; }
   if (there) into.unread.push(what);
@@ -144,8 +147,9 @@ function transport(server: Doc): McpItem['transport'] {
 }
 // The MCP servers of a map by name, but those off names or an entry turns off itself.
 export function servers(into: Items, map: unknown, scope: Scope, plugin: string | null = null, off: unknown = []) {
+  const without = new Set(Array.isArray(off) ? off as unknown[] : []);
   for (const [key, server] of Object.entries(doc(map))) {
-    if (!isDoc(server) || server['disabled'] === true || server['enabled'] === false || (Array.isArray(off) && off.includes(key))) continue;
+    if (!isDoc(server) || server['disabled'] === true || server['enabled'] === false || without.has(key)) continue;
     into.mcp_servers.push({ name: name(key), scope, transport: transport(server), plugin });
   }
 }
@@ -155,20 +159,22 @@ const inside = (folder: string, path: unknown) => {
   const full = typeof path === 'string' ? resolve(folder, path) : '';
   return full === folder || full.startsWith(folder + sep) ? full : null;
 };
-// Where a plugin of one host keeps its parts: its manifest, hook file and MCP file, by path from the plugin's folder.
-export type Layout = { manifest: string[]; hooks: string; mcp: string };
+// Where a plugin of one host keeps its parts: its manifest, hook files and MCP files, by path from the plugin's folder, and its agents
+// where they are not agents/*.md.
+export type Layout = { manifest: string[]; hooks: string[]; mcp: string[]; agents?: { folders: string[]; extension: string } };
 // The manifest of the plugin in folder.
 export const manifestOf = (into: Items, folder: string, layout: Layout): Doc => layout.manifest.map((m) => json(into, join(folder, m), 'a plugin manifest')).find((m) => Object.keys(m).length) ?? {};
 // What an enabled plugin in folder provides: the default places and those its manifest names.
 export function provided(into: Items, at: string, plugin: PluginItem, manifest: Doc, layout: Layout) {
   const folder = resolve(at);
-  const paths = (key: string, fallback: string) => new Set([join(folder, fallback), ...list(manifest[key]).map((p) => inside(folder, p))].filter((p) => p !== null));
-  const files = (key: string, fallback: string) => [...paths(key, fallback)].filter((p) => p.endsWith('.json'));
+  const paths = (key: string, fallback: string[]) => new Set([...fallback.map((p) => join(folder, p)), ...list(manifest[key]).map((p) => inside(folder, p))].filter((p) => p !== null));
+  const files = (key: string, fallback: string[]) => [...paths(key, fallback)].filter((p) => p.endsWith('.json'));
   const { name: by, version: of } = plugin;
-  for (const dir of paths('skills', 'skills')) skills(into, dir, 'plugin', by, of);
-  for (const path of paths('agents', 'agents')) {
+  for (const dir of paths('skills', ['skills'])) skills(into, dir, 'plugin', by, of);
+  const { folders, extension } = layout.agents ?? { folders: ['agents'], extension: '.md' };
+  for (const path of paths('agents', folders)) {
     // The manifest may name single agent files beside folders.
-    if (path.endsWith('.md')) { if (text(path) !== null) into.agents.push({ name: name(basename(path, '.md')), source: 'plugin', plugin: by }); } else agents(into, path, 'plugin', by);
+    if (path.endsWith('.md')) { if (text(path) !== null) into.agents.push({ name: name(basename(path, extension)), source: 'plugin', plugin: by }); } else agents(into, path, 'plugin', by, { extension });
   }
   const wrapped = (d: Doc, key: string) => (isDoc(d[key]) ? d[key] : d);
   const inline = (key: string) => list(manifest[key]).filter(isDoc);

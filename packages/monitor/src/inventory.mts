@@ -20,6 +20,7 @@ import { stateFolder } from '@cedarloom/shared/state';
 import { antigravity } from './inventory/antigravity.mts';
 import { claude, MANAGED as CLAUDE } from './inventory/claude.mts';
 import { codex, MANAGED as CODEX } from './inventory/codex.mts';
+import { copilot, MANAGED as COPILOT } from './inventory/copilot.mts';
 import { chain, effort, items, type Items, LISTS, model, type PluginItem, real, type Setup, version } from './inventory/items.mts';
 import { MANAGED as OPENCODE, opencode } from './inventory/opencode.mts';
 
@@ -32,6 +33,7 @@ const READERS: Record<Agent, { read: (into: Items, setup: Setup) => void; manage
   codex: { read: codex, managed: CODEX },
   antigravity: { read: antigravity, managed: '' },
   opencode: { read: opencode, managed: OPENCODE },
+  copilot: { read: copilot, managed: COPILOT },
 };
 
 // The version of agent's CLI: the one Claude Code names in the environment of what it starts, else what --version prints. A program

@@ -109,6 +109,7 @@ A scope or source is `managed`, `user`, `project`, `local`, `plugin`, `bundled` 
 | Codex | `config.toml`, `hooks.json`, the plugin cache and the skill and agent folders of `~/.codex` or `CODEX_HOME`, `/etc/codex`, `.agents/skills`, and a project's `.codex` where `config.toml` trusts it |
 | OpenCode | `opencode.json` and `opencode.jsonc` of `~/.config/opencode`, `/etc/opencode`, the project's folders and their `.opencode`, with the agent, skill and plugin folders beside them. A plugin's own hooks are code and do not show |
 | Antigravity | `~/.gemini/config` and the project's `.agents`: plugins, skills, `hooks.json` and `mcp_config.json`; the model from `~/.gemini/antigravity-cli/settings.json` |
+| Copilot CLI | `settings.json`, `mcp-config.json` and the hook, skill, agent and installed plugin folders of `~/.copilot` or `COPILOT_HOME`, `~/.agents/skills`, managed settings and policy hooks, `.mcp.json`, and the project's settings, hooks, `mcp.json`, skills and agents in `.github`, with those of `.claude` and `.agents` that Copilot reads too. Built from GitHub's documentation and not yet run in a live session |
 
 The files show no option of the command line, no connector of an account, no skill Claude Code brings along, and no setting that a device management profile sets.
 

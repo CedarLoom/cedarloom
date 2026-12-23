@@ -244,6 +244,77 @@ test('inventory: Antigravity\'s plugins, hooks and MCP servers of the user and t
   assert.doesNotMatch(JSON.stringify(found), new RegExp(SECRET));
 });
 
+test('inventory: Copilot CLI\'s plugins, skills, agents, hooks and MCP servers, and nothing of the file with its sign-in', (t) => {
+  const box = sandbox(t);
+  const handler = { type: 'command', bash: `/opt/${SECRET}/run`, env: { TOKEN: SECRET } };
+  box.put('home/.copilot/settings.json', `// ${SECRET}\n{ "model": "claude-opus-5-6", "effortLevel": "high", "enabledPlugins": { "idle@market": false, "barred@market": true }, "disabledSkills": ["refused"], "disabledMcpServers": ["off"], "hooks": { "agentStop": [${JSON.stringify(handler)}] }, }`);
+  // A reader of this file would report it as unread.
+  box.put('home/.copilot/config.json', `{ "token": "${SECRET}"`);
+  box.put('home/.copilot/mcp-config.json', { mcpServers: { notes: remote, off: local } });
+  box.put('home/.copilot/hooks/audit.json', { version: 1, hooks: { preToolUse: [handler, handler] } });
+  box.put('home/.copilot/hooks/asleep.json', { version: 1, disableAllHooks: true, hooks: { sessionEnd: [handler] } });
+  box.put('home/.copilot/agents/planner.agent.md', skill('Plans things'));
+  box.put('home/.agents/skills/refused/SKILL.md', skill('refused'));
+  const plugins = 'home/.copilot/installed-plugins';
+  box.put(`${plugins}/market/tools/plugin.json`, { name: 'tools', version: '1.0.3', homepage: `https://${SECRET}/`, agents: 'own/agents/', hooks: 'own/hooks.json' });
+  // An agent is named by its file, and only one in .agent.md counts.
+  box.put(`${plugins}/market/tools/own/agents/tester.agent.md`, skill('Test Runner'));
+  box.put(`${plugins}/market/tools/own/agents/README.md`, skill('readme'));
+  box.put(`${plugins}/market/tools/own/hooks.json`, { hooks: { sessionStart: [handler] } });
+  box.put(`${plugins}/market/tools/skills/lint/SKILL.md`, skill('lint'));
+  box.put(`${plugins}/market/tools/.mcp.json`, { mcpServers: { search: { type: 'local', ...local } } });
+  box.put(`${plugins}/market/idle/.claude-plugin/plugin.json`, { name: 'idle', version: '0.2.0' });
+  box.put(`${plugins}/market/idle/skills/unused/SKILL.md`, skill('unused'));
+  box.put(`${plugins}/_direct/acme-kit/plugin.json`, { name: 'kit', version: '2.0.0' });
+  box.put(`${plugins}/market/barred/plugin.json`, { name: 'barred', version: '3.0.0' });
+  box.put('managed/managed-settings.json', { enabledPlugins: { 'barred@market': false }, model: 'gpt-6.2' });
+  box.put('repo/.github/copilot/settings.local.json', { effortLevel: 'max' });
+  box.put('repo/.github/hooks/gate.json', { version: 1, hooks: { preToolUse: [handler] } });
+  symlinkSync(join(box.home, '.copilot', 'state.json'), join(box.repo, '.github', 'hooks', 'state.json'));
+  box.put('home/.copilot/state.json', { trustedFolders: [SECRET], loggedInUsers: [SECRET] });
+  box.put('repo/.github/mcp.json', { mcpServers: { db: { type: 'sse', url: remote.url } } });
+  box.put('repo/.github/agents/checker.agent.md', skill('checker'));
+  box.put('repo/.claude/settings.json', { model: 'opus', hooks: { Stop: [{ hooks: [command] }] } });
+  box.put('repo/.claude/skills/deploy/SKILL.md', skill('deploy'));
+  box.put('managed/policy.d/rules.json', { version: 1, disableAllHooks: true, hooks: { sessionStart: [handler] } });
+  const found = inventory('copilot', box.repo, { env: box.env, version: '1.0.120', managed: box.managed });
+  assert.deepEqual(found, {
+    schema_version: 1,
+    host: { agent: 'copilot', version: '1.0.120', model: 'claude-opus-5-6', effort: 'max' },
+    plugins: [
+      { name: 'barred', version: '3.0.0', marketplace: 'market', scope: 'user', enabled: false },
+      { name: 'idle', version: '0.2.0', marketplace: 'market', scope: 'user', enabled: false },
+      { name: 'kit', version: '2.0.0', marketplace: null, scope: 'user', enabled: true },
+      { name: 'tools', version: '1.0.3', marketplace: 'market', scope: 'user', enabled: true },
+    ],
+    skills: [{ name: 'deploy', source: 'project', plugin: null, version: null }, { name: 'lint', source: 'plugin', plugin: 'tools', version: '1.0.3' }],
+    agents: [{ name: 'checker', source: 'project', plugin: null }, { name: 'planner', source: 'user', plugin: null }, { name: 'tester', source: 'plugin', plugin: 'tools' }],
+    hooks: [
+      { event: 'Stop', source: 'project', plugin: null, count: 1 },
+      { event: 'agentStop', source: 'user', plugin: null, count: 1 },
+      { event: 'preToolUse', source: 'project', plugin: null, count: 1 },
+      { event: 'preToolUse', source: 'user', plugin: null, count: 2 },
+      { event: 'sessionStart', source: 'managed', plugin: null, count: 1 },
+      { event: 'sessionStart', source: 'plugin', plugin: 'tools', count: 1 },
+    ],
+    mcp_servers: [
+      { name: 'db', scope: 'project', transport: 'sse', plugin: null },
+      { name: 'notes', scope: 'user', transport: 'http', plugin: null },
+      { name: 'search', scope: 'plugin', transport: 'stdio', plugin: 'tools' },
+    ],
+    unread: [],
+  });
+  assert.doesNotMatch(JSON.stringify(found), new RegExp(SECRET));
+
+  box.put('repo/.claude/settings.local.json', { disableAllHooks: true });
+  assert.deepEqual(inventory('copilot', box.repo, { env: box.env, version: '1.0.120', managed: box.managed }).hooks, [{ event: 'sessionStart', source: 'managed', plugin: null, count: 1 }]);
+
+  // Five files of 1 MB each: what comes after the first four is not read.
+  for (const n of [1, 2, 3, 4, 5]) box.put(`repo/.github/hooks/${n}.json`, `{"hooks":{}}`.padEnd(1024 * 1024));
+  const full = inventory('copilot', box.repo, { env: box.env, version: '1.0.120', managed: box.managed });
+  assert.ok(full.unread.includes('project hooks') && full.unread.includes('project MCP servers'), JSON.stringify(full.unread));
+});
+
 test('inventory: the SessionStart hook keeps one file per setup without a secret, and diff names a plugin\'s new version alone', (t) => {
   const box = sandbox(t);
   claudeHome(box);

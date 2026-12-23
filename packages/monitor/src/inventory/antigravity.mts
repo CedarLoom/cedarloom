@@ -4,7 +4,7 @@ import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { doc, eventMaps, hooks, type Items, json, type Layout, manifestOf, model, name, type PluginItem, provided, real, type Scope, servers, type Setup, skills, version } from './items.mts';
 
-const LAYOUT: Layout = { manifest: ['plugin.json', '.antigravity-plugin/plugin.json'], hooks: 'hooks.json', mcp: 'mcp_config.json' };
+const LAYOUT: Layout = { manifest: ['plugin.json', '.antigravity-plugin/plugin.json'], hooks: ['hooks.json'], mcp: ['mcp_config.json'] };
 
 export function antigravity(into: Items, { home, config, dirs }: Setup) {
   into.model = model(json(into, join(config, 'antigravity-cli', 'settings.json'), 'CLI settings')['model']);

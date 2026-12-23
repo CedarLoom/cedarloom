@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { agents, config as configText, effort, hooks, type Items, json, type Layout, manifestOf, model, name, type PluginItem, provided, real, type Scope, servers, type Setup, skills, version } from './items.mts';
 
 export const MANAGED = '/etc/codex';
-const LAYOUT: Layout = { manifest: ['.codex-plugin/plugin.json', '.claude-plugin/plugin.json'], hooks: 'hooks/hooks.json', mcp: '.mcp.json' };
+const LAYOUT: Layout = { manifest: ['.codex-plugin/plugin.json', '.claude-plugin/plugin.json'], hooks: ['hooks/hooks.json'], mcp: ['.mcp.json'] };
 
 // A dotted TOML key as its parts, null where it is none.
 function keyPath(key: string): string[] | null {
