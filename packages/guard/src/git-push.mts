@@ -164,8 +164,8 @@ const reads = (dir: string, args: string[], timeout = 5000) => {
   return sh(dir, git, ['--no-optional-locks', '--no-replace-objects', '-c', `core.hooksPath=${devNull}`, '-c', 'core.fsmonitor=false', ...args], timeout, { LC_ALL: 'C' });
 };
 // git's answer in dir: true where the call exits 0, false where it says no (nothing), null where it cannot tell (git refused to run, a
-// timeout, an unreachable remote: repository is false for a call whose 128 means that). A null counts as a tag. A call that reaches a
-// remote runs through hookFreeGit.
+// timeout, an unreachable remote: repository is false for a call whose 128 means that). After a null the guard cannot tell. A call that
+// reaches a remote runs through hookFreeGit.
 function ask(dir: string, args: string[], no: number, env?: Record<string, string>, repository = true): boolean | null {
   const key = JSON.stringify([dir, args]);
   if (!known.has(key)) {
@@ -215,18 +215,19 @@ function remoteTag(name: string, remote: string, dir: string): boolean | null {
 }
 
 // The settings of the repositories that make a push name tags without a refspec: push.followTags, a remote's mirror, and a remote's push
-// refspecs (which a push that names none pushes). all: some push sends every tag or ref, or git config could not be read.
+// refspecs (which a push that names none pushes). all: some push sends every tag or ref; unsure: git config could not be read.
 const FALSE = /^(?:false|no|off|[+-]?0+[kmg]?)$/i;
 function configured(dirs: string[]) {
   const specs: string[] = [];
   let all = false;
+  let unsure = false;
   for (const dir of dirs) {
     let listed: string;
     try {
       listed = reads(dir, ['config', '--null', '--get-regexp', '^(push\\.followtags|remote\\..*\\.(push|mirror))$']);
     } catch (error) {
       // 1: no such setting. Any other answer, as 128 for a config git cannot read, tells nothing.
-      if (!nothing(error, 1, false)) all = true;
+      if (!nothing(error, 1, false)) unsure = true;
       continue;
     }
     for (const record of listed.split('\0').filter(Boolean)) {
@@ -236,11 +237,12 @@ function configured(dirs: string[]) {
       else if (rest.length === 0 || !FALSE.test(value.trim()) && value.trim() !== '') all = true;
     }
   }
-  return { all, specs };
+  return { all, unsure, specs };
 }
 
-// What a refspec side is: a tag (its name), another ref, or unread (a tag the guard cannot name as one).
-type Ref = { tag: string } | 'other' | 'unread';
+// What a refspec side is: a tag (its name), another ref, unread (a tag the guard cannot name as one), or unsure (a name that may be a
+// tag or a branch).
+type Ref = { tag: string } | 'other' | 'unread' | 'unsure';
 const TAGS = /^(?:refs\/)?tags\//;
 // A side by its form: refs/tags/<name> and tags/<name> a tag, a pattern that may reach refs/tags/ unread, another refs/ or pattern other;
 // a bare name is the caller's.
@@ -254,13 +256,15 @@ function kind(word: string, name: (name: string) => Ref): Ref {
 }
 
 // The tags the words of a git push (after push) name, null where it names none. unread: a tag the guard cannot read as one name: all
-// tags (--tags, --follow-tags, --mirror, a push.followTags or remote mirror setting), a pattern, a name the shell fills in. A refspec names
+// tags (--tags, --follow-tags, --mirror, a push.followTags or remote mirror setting), a pattern, a name the shell fills in. unsure: the
+// guard cannot tell whether the push holds a tag, as where it cannot place the folder or reach the remote. A refspec names
 // a tag as refs/tags/<name>, tags/<name> or tag <name>, as <src>:refs/tags/<name>, by a bare name the repository has a local tag of, by a
 // bare name whose source is a tag, and, in a deletion or as a forced bare destination, by a bare name the remote has a tag of (asked
 // with git ls-remote). A push that names no refspec pushes those the repository's settings give (remote.<name>.push).
 // dirs: the folders the lookups run in (lookupFolders), null where the guard cannot place them; fresh: the command may make a tag first
-// (git tag, fetch, pull, clone); either makes a bare name unread. set: a -c or --config-env setting made every push follow tags.
-export function pushedTags(rest: string[], dirs: string[] | null, fresh: boolean, set = false): { tags: string[]; unread: boolean } | null {
+// (git tag, fetch, pull, clone); either makes a bare name unsure. set: a -c or --config-env setting made every push follow tags;
+// maybeSet: the command may set that first.
+export function pushedTags(rest: string[], dirs: string[] | null, fresh: boolean, set: boolean, maybeSet: boolean): { tags: string[]; unread: boolean; unsure: boolean } | null {
   const words: string[] = [];
   let all = set;
   let remove = false;
@@ -279,32 +283,33 @@ export function pushedTags(rest: string[], dirs: string[] | null, fresh: boolean
   }
   const tags: string[] = [];
   let unread = all;
-  let named = all;
+  // The settings of a repository the guard cannot place may be any.
+  let unsure = maybeSet || dirs === null;
   const take = (ref: Ref) => {
     if (ref === 'other') return;
-    named = true;
+    if (ref === 'unsure') { unsure = true; return; }
     const name = ref === 'unread' ? undefined : plainTag(ref.tag);
     if (name === undefined) unread = true;
     else tags.push(name);
   };
-  // A name the repository has a local tag of is a tag, one it cannot tell of is unread.
+  // A name the repository has a local tag of is a tag, one it cannot tell of or the command may tag first is unsure.
   const local = (name: string): Ref => {
-    if (fresh || dirs === null) return 'unread';
+    if (fresh || dirs === null) return 'unsure';
     const found = dirs.map((dir) => localTag(name, dir));
-    return found.includes(true) ? { tag: name } : found.includes(null) ? 'unread' : 'other';
+    return found.includes(true) ? { tag: name } : found.includes(null) ? 'unsure' : 'other';
   };
   const remote = words[0] ?? '';
   const remoteOrLocal = (name: string): Ref => {
     const here = local(name);
     if (dirs === null || here !== 'other') return here;
-    // Once a push is unread no name matters, and each lookup of the remote may wait for its timeout.
-    if (unread) return 'other';
+    // Once a push is unread or unsure no name matters, and each lookup of the remote may wait for its timeout.
+    if (unread || unsure) return 'other';
     const found: (boolean | null)[] = [];
     for (const dir of dirs) {
       found.push(remoteTag(name, remote, dir));
       if (found.at(-1) !== false) break;
     }
-    return found.includes(true) ? { tag: name } : found.includes(null) ? 'unread' : 'other';
+    return found.includes(true) ? { tag: name } : found.includes(null) ? 'unsure' : 'other';
   };
   const none = (): Ref => 'other';
   const specs = words.slice(1);
@@ -331,21 +336,18 @@ export function pushedTags(rest: string[], dirs: string[] | null, fresh: boolean
         if (to !== 'other' || dst.startsWith('refs/') || dst.includes('*')) take(to);
         else {
           const from = kind(src, local);
-          take(from === 'other' ? (forced ? remoteOrLocal(dst) : local(dst)) : from === 'unread' ? 'unread' : { tag: dst });
+          take(from === 'other' ? (forced ? remoteOrLocal(dst) : local(dst)) : typeof from === 'string' ? from : { tag: dst });
         }
       }
     }
   };
   parse(specs, remove ? remoteOrLocal : local);
-  if (dirs === null) {
-    // The settings of a repository the guard cannot place may be any.
-    unread = true;
-    named = true;
-  } else {
+  if (dirs !== null) {
     const found = configured(dirs);
-    if (found.all) { unread = true; named = true; }
+    if (found.all) unread = true;
+    if (found.unsure) unsure = true;
     // No refspec on the command line: the repository's own settings say what the push sends.
     if (!specs.length) parse(found.specs, local);
   }
-  return named ? { tags, unread } : null;
+  return tags.length || unread || unsure ? { tags, unread, unsure } : null;
 }

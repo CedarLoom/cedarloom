@@ -501,7 +501,10 @@ test('precheck runs: its exit status in the clone, and no process it started out
   // A background process it left is killed with its group.
   runPrecheck(['sh', '-c', 'sleep 60 & echo $! > pid; exit 2'], dir);
   const pid = Number(readFileSync(join(dir, 'pid'), 'utf8'));
-  assert.throws(() => process.kill(pid, 0));
+  // A killed process stays visible until the system has collected it.
+  let alive = true;
+  for (let i = 0; i < 100 && alive; i++) { try { process.kill(pid, 0); await new Promise((r) => setTimeout(r, 50)); } catch { alive = false; } }
+  assert.equal(alive, false, `the background process ${pid} still runs`);
 });
 
 // An issue event of the outside tracker home, whose number is n there.

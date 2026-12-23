@@ -1,5 +1,5 @@
 // The guard's judge of git: a call that prints the stored credentials, runs an alias the guard cannot read or pushes a tag, which is a release.
-import { GIT_ALIAS, held, RELEASE, TOKEN } from '@cedarloom/config/guard-names';
+import { GIT_ALIAS, held, PUSH_UNSURE, RELEASE, TOKEN } from '@cedarloom/config/guard-names';
 import { DEEP_ALIAS } from './calls.mts';
 import { GIT_VALUES } from './commands.mts';
 import { pushFolders, pushedTags } from './git-push.mts';
@@ -41,11 +41,13 @@ export function gitCategory(args: string[], command: string) {
   if (sub.startsWith('credential') && (rest.includes(sub === 'credential' ? 'fill' : 'get') || rest.some(filled))) return TOKEN;
   // A push of a tag is a release, as gh release create is; a tag the call does not name as one tag is judged without one. A setting that
   // makes every push follow tags or sets a remote's refspecs or mirror names none either: set with -c or in the command (a git config
-  // or GIT_CONFIG_* it runs first), or read from the repository's config by git-push.mts. fresh: the command makes tags first.
+  // or GIT_CONFIG_* it runs first, which leaves the push unsure), or read from the repository's config by git-push.mts. fresh: the command
+  // makes tags first.
   const options = args.slice(0, i);
   const huge = command.length > LONGEST;
-  const set = options.some((a, k) => /^(push\.followtags|remote\..*\.(push|mirror))(=|$)/i.test(a) && options[k - 1] === '-c') || options.some((a, k) => /^(push\.followtags|remote\..*\.(push|mirror))=/i.test(options[k - 1] === '--config-env' ? a : a.startsWith('--config-env=') ? a.slice(13) : '')) || huge || SETS_PUSH.test(bare(command));
+  const set = options.some((a, k) => /^(push\.followtags|remote\..*\.(push|mirror))(=|$)/i.test(a) && options[k - 1] === '-c') || options.some((a, k) => /^(push\.followtags|remote\..*\.(push|mirror))=/i.test(options[k - 1] === '--config-env' ? a : a.startsWith('--config-env=') ? a.slice(13) : ''));
   const fresh = huge || [command, plainGit(command), bare(command)].some((text) => MAKES_TAGS.test(text));
-  const pushed = sub === 'push' ? pushedTags(rest, huge ? null : pushFolders(command, options), fresh, set) : null;
-  return pushed && [...pushed.tags, ...(pushed.unread ? [undefined] : [])].some((tag) => held(RELEASE, tag)) ? RELEASE : null;
+  const pushed = sub === 'push' ? pushedTags(rest, huge ? null : pushFolders(command, options), fresh, set, huge || SETS_PUSH.test(bare(command))) : null;
+  if (pushed && [...pushed.tags, ...(pushed.unread ? [undefined] : [])].some((tag) => held(RELEASE, tag))) return RELEASE;
+  return pushed?.unsure && held(PUSH_UNSURE) ? PUSH_UNSURE : null;
 }

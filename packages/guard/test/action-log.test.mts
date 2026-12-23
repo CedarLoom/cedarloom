@@ -77,6 +77,8 @@ test('action log: pipeline runs are dispatches, and a kind skips the options bef
     { kind: 'git push', action: 'unclassified' },
     { kind: 'kubectl apply', action: 'unclassified' },
   ]);
+  // A push the guard cannot tell from a tag's is covered by actions.release.
+  assert.equal(actionOf(['git', 'push', 'origin', 'x'], 'a push it cannot read')?.action, 'release');
 });
 
 test('action log: the watcher deletes the files of days before watch.logDays and keeps the others', () => {
