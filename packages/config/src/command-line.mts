@@ -140,7 +140,7 @@ function main() {
   const forSession = [hook, roles, notes].filter(Boolean).length;
   if (schema) {
     if (process.argv.length > 3) throw new Refused(`--schema: takes no other argument\n${usage}`);
-    return console.log(JSON.stringify(configSchema(), null, 2));
+    return console.log(JSON.stringify(configSchema()));
   }
   if (repos) return printRepos(usage, !positionals.length && repository === undefined && repo === undefined && !capabilities && !json && get === undefined && !forSession && !models && name === DEFAULT_AGENT);
   if (positionals.length > 1 || ((repository !== undefined || repo !== undefined) && positionals.length) || (json && get !== undefined) || (forSession && (forSession > 1 || repository !== undefined || repo !== undefined || capabilities || json || get !== undefined || models)) || (capabilities && (repository !== undefined || repo !== undefined || json || get !== undefined || models)) || !AGENTS.includes(name as Agent) || (!forSession && name !== DEFAULT_AGENT)) throw new Refused(usage);
