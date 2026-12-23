@@ -4,7 +4,8 @@
 // fj and tea in gitea.mts, az in azure.mts, acli in jira.mts), git's for the calls that print the stored credentials, the cedarloom
 // CLI's, and the HTTP clients' (http.mts, az rest too) for requests to a provider's API host. It refuses only what it recognizes; a
 // command it cannot read within its budget, and any error of its own, it refuses (agents block on its failure too). A config that
-// cannot load fails closed: the guard runs as if on, lets no dispatch through and says why. It stops a mistaken session, not one that works around it. Off while the feature guard is off.
+// cannot load fails closed: the guard runs as if on, lets no dispatch through and says why. It stops a mistaken session, not one that works around it. Off while the
+// feature guard is off, and under an administrator's lock only where the locked settings switch it off too.
 import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { hookConfig } from '@cedarloom/config/hook-config';
@@ -20,6 +21,7 @@ import type { Edited } from './body-edit.mts';
 import { unmarked } from './comment.mts';
 import { consented, dispatchAllowed, runGh } from './github.mts';
 import { switchedByFile } from './host-switches.mts';
+import { lockedSettings } from './locked.mts';
 import { actions, logged, removalTarget } from './logged.mts';
 import { disk, writesOwnerFile, writeTargets } from './owner-files.mts';
 import { type Added, readyCall, readyTargets } from './ready-call.mts';
@@ -27,7 +29,8 @@ import { refusal } from './refusal.mts';
 import { refuse, type Refused } from './texts.mts';
 
 export type GuardLoaded = Awaited<ReturnType<typeof hookConfig>>;
-export type GuardOptions = { argv?: string[]; env?: NodeJS.ProcessEnv; cwd?: string; loaded?: GuardLoaded };
+// locked: the locked settings file, where the lock of an administrator runs the guard.
+export type GuardOptions = { argv?: string[]; env?: NodeJS.ProcessEnv; cwd?: string; loaded?: GuardLoaded; locked?: string | undefined };
 
 // What the guard decides of a call. refused: the rule that refuses it, with its text. removals, edited, readied: what it lets through that a log
 // keeps. calls: the calls of the command (line), for the action log. origin: the repository of the folder it runs in.
@@ -89,10 +92,12 @@ export async function decide(rawInput: string | (() => Promise<string>), loaded:
 export async function runGuard(rawInput: string | (() => Promise<string>), options: GuardOptions = {}): Promise<{ stdout: string; stderr: string }> {
   const loaded = options.loaded ?? await hookConfig('guard', options.cwd ?? '.', options.env ?? process.env, true);
   const stderr = 'warning' in loaded ? `${loaded.warning}\n` : '';
-  if (!('warning' in loaded || loaded.settings.features.guard)) return { stdout: '', stderr };
+  const { locked } = options;
+  if (!('warning' in loaded || loaded.settings.features.guard) && (locked === undefined || lockedSettings(locked).off)) return { stdout: '', stderr };
   const { calls, line, origin, ...decision } = await decide(rawInput, loaded, options);
   let { refused } = decision;
-  try {
+  // The plugin's own guard judges the same call and keeps these logs, so the locked one writes none.
+  if (locked === undefined) try {
     // Each removal that passes by actions.removals goes in the watcher log before it runs; a failed write refuses the command.
     for (const call of decision.removals) logRemoval(...removalTarget(call, origin), call, options.env);
     for (const e of decision.edited) logBodyEdit(e.repo, e.n, e.change, options.env);
@@ -101,7 +106,7 @@ export async function runGuard(rawInput: string | (() => Promise<string>), optio
     refused = failed(error);
   }
   // The action log only observes: a call it cannot classify changes no decision.
-  try { if (line !== null) logActions(actions(calls, line, refused?.rule), options.env ?? process.env); } catch { /* not logged */ }
+  try { if (line !== null && locked === undefined) logActions(actions(calls, line, refused?.rule), options.env ?? process.env); } catch { /* not logged */ }
   // The model gets the fixed notice, the user the warning with the error.
   const warned = 'warning' in loaded ? { systemMessage: loaded.warning } : {};
   const denied = refused ? { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: `${refused.text}${'warning' in loaded ? ` ${loaded.notice}` : ''} [${refused.rule}]` } } : {};

@@ -12,20 +12,24 @@ import type { Agent } from '@cedarloom/hosts/registry';
 // Read before the guard loads, so a failed load never leaves the agent's input unread; its own failure surfaces in the guard's read.
 const input = text(process.stdin);
 input.catch(() => {});
+// locked: the locked settings file, where the lock of an administrator runs this hook (docs/plugins/guard.md#lock-the-guard); environment: the file
+// descriptor that gives the session's variables there.
+const { values: { agent, locked, environment } } = parseArgs({ args: process.argv.slice(2), options: { agent: { type: 'string' }, locked: { type: 'string' }, environment: { type: 'string' } }, strict: false });
 try {
-  await import('@cedarloom/shared/compile-cache').catch(() => {});
+  // The locked guard loads code from its own folder alone.
+  if (locked === undefined) await import('@cedarloom/shared/compile-cache').catch(() => {});
+  const env = environment === undefined ? process.env : (await import('@cedarloom/guard/locked')).sessionEnv(Number(environment));
   const { runGuard } = await import('@cedarloom/guard/guard-core');
-  const { stdout, stderr } = await runGuard(() => input, { argv: process.argv.slice(2) });
+  const { stdout, stderr } = await runGuard(() => input, { argv: process.argv.slice(2), env, locked: locked === undefined ? undefined : String(locked) });
   if (stderr) process.stderr.write(stderr);
   if (stdout) process.stdout.write(stdout);
 } catch (error) {
   const cause = String(error instanceof Error ? error.message : error).split('\n')[0];
-  const { values: { agent } } = parseArgs({ args: process.argv.slice(2), options: { agent: { type: 'string' } }, strict: false });
   // Without the trailing separator, which on Windows would escape the closing quote.
   const clone = resolve(fileURLToPath(new URL('../../', import.meta.url)));
   // A host that loads a clone of the stable branch, which cedarloom update does not touch, repairs that clone. A registry that cannot load
   // names no host, so both are said.
-  const repair = await import('@cedarloom/hosts/registry').then(
+  const repair = locked !== undefined ? 'the update steps of `cedarloom guard lock` as an administrator' : await import('@cedarloom/hosts/registry').then(
     ({ HOSTS, DEFAULT_AGENT }) => (HOSTS[(agent ?? DEFAULT_AGENT) as Agent].install('stable')[0]?.startsWith('git clone') ? `\`git -C "${clone}" restore . && git -C "${clone}" pull\`` : '`cedarloom update`'),
   ).catch(() => `\`cedarloom update\`, or in a clone \`git -C "${clone}" restore . && git -C "${clone}" pull\`,`);
   const reason = `CedarLoom guard could not run (${cause}), so the call is refused. Run ${repair} to repair it. [guard-error]`;
