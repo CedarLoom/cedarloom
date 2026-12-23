@@ -13,7 +13,7 @@ import { requireProgram } from '@cedarloom/shared/lock';
 import { sameRepo } from '@cedarloom/shared/repository';
 import { profilesNamed } from '@cedarloom/shared/state';
 import { readHost } from '../capacity.mts';
-import { cleanAgentWorktrees, cleanBranches, cleanUnlisted, expiredRuns, jobsAt, lsofPaths, mayUnmount, mergedLookup, pruneDependencies, retire, salvageDue, staleContainers, sweepCompileCache, sweepRuns, sweepSessions, UNLISTED_PROVIDERS } from '../cleanup.mts';
+import { cleanAgentWorktrees, cleanBranches, cleanUnlisted, expiredRuns, jobsAt, lsofPaths, mayUnmount, mergedLookup, pruneDependencies, pruneUnlisted, retire, salvageDue, staleContainers, sweepCompileCache, sweepRuns, sweepSessions, unlisted, UNLISTED_PROVIDERS } from '../cleanup.mts';
 import { cleaned, type Cleaned, cloneDir, cloneOf, COMMIT, cwds, DIR, exec, HOUR, loader, log, message, MISHAP, missingJob, readJobs, removals, repoConfig, repositoryOf, SALVAGE, VERSION, writeJobs } from '../common.mts';
 import { configDirs, DISK_FLOOR, provider } from '../starts.mts';
 const { jobContainers, removeContainers, removeFolderImages } = workerTools;
@@ -44,7 +44,7 @@ const scratchRoot = () => {
 // it keeps it removes the dependency folders, and it removes old Claude Code session scratch folders, and early the pushed clones of a local
 // folder in one, and every pushed clone and the dependency folders once its project folder is gone; without lsof all of these stay. Work only
 // this machine holds stays, listed in the log, until a built-in provider salvages it daysKept days after its pull request merged or
-// closed (salvageDue), and so do stopped containers outside the providers' state folders and low disk. Containers a worker
+// closed (salvageDue), or daysKept days after the last change in the worktree of a job jobs.json does not list (quiet), and so do stopped containers outside the providers' state folders and low disk. Containers a worker
 // started in the worktree of a plain job that no longer runs, or in a plain slot no job holds, go, running ones stopped first, and
 // other stopped ones whose folder is gone a day after they stopped, each with the images built for it, and on those engines and containerEngine the shared dev container
 // images and package cache volumes of the repositories it no longer covers; the images built for a workspace folder that is gone, beside a
@@ -125,15 +125,24 @@ export function cleanup(watched: [string, string | undefined][], daysKept: numbe
     } catch (e) { log(`${at}: ${message(e)}`, 'warn'); }
   }
   const listed = new Set(jobs.map((j) => j.job));
+  const roots = PROVIDERS.map((name) => join(DIR, '..', 'session', name));
   for (const name of UNLISTED_PROVIDERS) {
+    const root = join(DIR, '..', 'session', name);
     try {
-      const { removed, kept } = cleanUnlisted(join(DIR, '..', 'session', name), listed, Date.now(), daysKept, (id) => {
-        const out = provider(name, 'cleanup', id) as Cleaned;
-        if (out.removed && out.containers && (out.containers.removed.length || out.containers.kept.length)) log(`cleanup: ${name} job folder ${id}: ${cleaned(out)}`);
+      const { removed, kept } = cleanUnlisted(root, listed, Date.now(), daysKept, open, (id, salvage) => {
+        const out = provider(name, 'cleanup', id, ...(salvage ? ['--salvage', join(SALVAGE, id)] : [])) as Cleaned;
+        if (out.removed && (out.salvaged || out.containers && (out.containers.removed.length || out.containers.kept.length))) log(`cleanup: ${name} job folder ${id}: ${cleaned(out)}`);
         return out;
       });
       if (removed.length) log(`cleanup: ${name} job folders no jobs.json record lists, removed: ${removed.join(', ')}`);
       for (const k of kept) log(`cleanup: ${name} job folder ${k.job}, which no jobs.json record lists, kept: ${k.why}`);
+      for (const { job, made } of unlisted(root, listed)) {
+        let own: ReturnType<typeof made>;
+        try { own = made(); } catch { continue; /* cleanUnlisted names it */ }
+        try {
+          if (own) logRemovals(`cleanup: ${name} job folder ${job}`, pruneUnlisted(job, own, root, () => jobsAt(roots), listed, (id) => provider(name, 'status', id) as Status, () => openPaths(`dependency folders of ${job}`)));
+        } catch (e) { log(`cleanup: ${name} job folder ${job}: dependency folders kept: ${message(e)}`, 'warn'); }
+      }
     } catch (e) { log(`cleanup: ${name} job folders not read: ${message(e)}`, 'warn'); }
   }
   try {
@@ -151,7 +160,6 @@ export function cleanup(watched: [string, string | undefined][], daysKept: numbe
   try {
     const plain = join(DIR, '..', 'session', 'plain');
     const covered = new Set([...repos.values()].map(([repo, path]) => cloneDir(repo, path)).filter((dir) => existsSync(dir)).map((dir) => imageRepository(dir)));
-    const roots = PROVIDERS.map((name) => join(DIR, '..', 'session', name));
     const jobs = jobsAt(roots);
     const lines = removals(removeContainers(staleContainers(jobContainers(roots, undefined, (folder) => { const held = jobs.jobsOf(folder); return held.length === 1 ? held[0]?.id : undefined; }), Date.now(), plain, jobs, (id) => workerHost('plain').alive(id) === true), { watched: covered, engines: containerEngine === null ? [] : [containerEngine] }));
     if (lines.length) log(`cleanup: worker containers: ${lines.join('; ')}`);
