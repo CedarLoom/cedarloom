@@ -63,7 +63,7 @@ import {
   proposalFile,
   proposalList,
 } from './kaizen.ts';
-import { runList, taskRuns } from './runs.ts';
+import { runList, runShow, taskRuns } from './runs.ts';
 import type { Exec, Executed } from './command-runner.ts';
 
 const recorded = (name: string): string => readFileSync(new URL(`fixtures/${name}`, import.meta.url), 'utf8');
@@ -1820,84 +1820,50 @@ describe('plugins page approved use-cases', () => {
 describe('plugins page add from url use-cases', () => {
   const url = 'https://github.com/acme/cedarloom-notes.git';
 
-  it('verifies the added manifest id before approving with --confirm <id>', async () => {
-    const base = JSON.parse(recorded('ext-list.json'));
-    const addedOk = [...base, extStub('notes', false, 'unlisted', url)];
-    const approvedOk = [...base, extStub('notes', true, 'unlisted', url)];
-    const { exec, ran } = queued({
-      [EXT_LIST]: [
-        printed(JSON.stringify(base)),
-        printed(JSON.stringify(addedOk)),
-        printed(JSON.stringify(approvedOk)),
-      ],
-      [`cedarloom ext add ${url}`]: printed('notes 0.1.0 added\n'),
+  const add = `cedarloom ext add ${url} --id notes --json`;
+
+  it('adds with the typed id, then approves with --confirm <id>', async () => {
+    const { exec, ran } = fake({
+      [EXT_LIST]: printed(JSON.stringify([extStub('notes', true, 'unlisted', url)])),
+      [add]: printed('{"id":"notes","version":"0.1.0"}\n'),
       'cedarloom ext approve notes --confirm notes': printed('Approved notes.\n'),
     });
     expect((await extensionInstallUrl(exec, { url, id: 'notes' })).ok).toBe(true);
-    expect(ran).toEqual([
-      EXT_LIST,
-      `cedarloom ext add ${url}`,
-      EXT_LIST,
-      'cedarloom ext approve notes --confirm notes',
-      EXT_LIST,
-    ]);
+    expect(ran).toEqual([add, 'cedarloom ext approve notes --confirm notes', EXT_LIST]);
   });
 
-  it('removes any extension added with a mismatched id without approving it', async () => {
-    const base = JSON.parse(recorded('ext-list.json'));
-    const mismatch = [...base, extStub('other-ext', false, 'unlisted', url)];
-    const bad = queued({
-      [EXT_LIST]: [printed(JSON.stringify(base)), printed(JSON.stringify(mismatch))],
-      [`cedarloom ext add ${url}`]: printed('other-ext 0.1.0 added\n'),
-      'cedarloom ext remove other-ext': printed('Removed other-ext.\n'),
-    });
-    expect(await extensionInstallUrl(bad.exec, { url, id: 'notes' })).toEqual({
+  it('answers the refusal of another id and approves nothing', async () => {
+    const error = '{"error":{"code":"extension.id-mismatch","params":{"expected":"notes","actual":"other-ext"}}}\n';
+    const { exec, ran } = fake({ [add]: printed(error, 1) });
+    expect(await extensionInstallUrl(exec, { url, id: 'notes' })).toEqual({
       ok: false,
       refusal: { code: 'extension.id-mismatch', params: { expected: 'notes', actual: 'other-ext' } },
     });
-    expect(bad.ran).toEqual([EXT_LIST, `cedarloom ext add ${url}`, EXT_LIST, 'cedarloom ext remove other-ext']);
+    expect(ran).toEqual([add]);
   });
 });
 
-describe('plugins page add from url concurrent cleanup', () => {
-  it('leaves unrelated concurrent extensions intact when removing a mismatched url install', async () => {
-    const url = 'https://github.com/acme/cedarloom-notes.git';
-    const base = JSON.parse(recorded('ext-list.json'));
-    const concurrent = [
-      ...base,
-      extStub('other-ext', false, 'unlisted', url),
-      extStub('unrelated-ext', false, 'unlisted', 'https://github.com/someone/unrelated.git'),
-    ];
-    const mixed = queued({
-      [EXT_LIST]: [printed(JSON.stringify(base)), printed(JSON.stringify(concurrent))],
-      [`cedarloom ext add ${url}`]: printed('other-ext 0.1.0 added\n'),
-      'cedarloom ext remove other-ext': printed('Removed other-ext.\n'),
-    });
-    expect(await extensionInstallUrl(mixed.exec, { url, id: 'notes' })).toEqual({
-      ok: false,
-      refusal: { code: 'extension.id-mismatch', params: { expected: 'notes', actual: 'other-ext' } },
-    });
-    expect(mixed.ran).toEqual([EXT_LIST, `cedarloom ext add ${url}`, EXT_LIST, 'cedarloom ext remove other-ext']);
-  });
-});
-
-describe('plugins page add from url mismatch recovery', () => {
-  it('reports kept extensions when rollback removal fails', async () => {
-    const url = 'https://github.com/acme/cedarloom-notes.git';
-    const base = JSON.parse(recorded('ext-list.json'));
-    const mismatch = [...base, extStub('other-ext', false, 'unlisted', url)];
-    const stuck = queued({
-      [EXT_LIST]: [printed(JSON.stringify(base)), printed(JSON.stringify(mismatch))],
-      [`cedarloom ext add ${url}`]: printed('other-ext 0.1.0 added\n'),
-      'cedarloom ext remove other-ext': printed('', 1),
-    });
-    expect(await extensionInstallUrl(stuck.exec, { url, id: 'notes' })).toEqual({
-      ok: false,
-      refusal: {
-        code: 'extension.id-mismatch-kept',
-        params: { expected: 'notes', actual: 'other-ext', kept: 'other-ext' },
+const failingShow = (code: string) =>
+  runShow(
+    fake({
+      'cedarloom run show r1 --json': {
+        exitCode: 1,
+        stdout: `{"error":{"code":"${code}","params":{"run":"r1"}}}\n`,
+        stderr: 'said\n',
       },
+    }).exec,
+    'r1',
+  );
+
+describe('error documents', () => {
+  it('refuses with the code of the command, and with its text for a code the app does not map', async () => {
+    expect(await failingShow('run.unknown')).toEqual({
+      ok: false,
+      refusal: { code: 'run.unknown', params: { run: 'r1' } },
     });
+    const params = { command: 'cedarloom run show r1 --json', exitCode: 1, message: 'said' };
+    const text = { ok: false, refusal: { code: 'command.failed', params } };
+    expect(await Promise.all(['failed', 'toString', 'api.not-found'].map(failingShow))).toEqual([text, text, text]);
   });
 });
 

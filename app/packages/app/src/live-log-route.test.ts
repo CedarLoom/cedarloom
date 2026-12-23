@@ -117,7 +117,10 @@ it('live-log guard: refuses an invalid runId with 400 api.bad-fields', async () 
 
 it('live-log route: answers 404 run.unknown for a missing run and 502 for other run show failures', async () => {
   const server = await listeningFull(async (_cmd, args) => {
-    if (args[2] === 'missing') return fail(1, 'run missing: not found\n');
+    if (args[2] === 'missing') {
+      const error = { code: 'run.unknown', params: { run: 'missing' } };
+      return { exitCode: 1, stdout: JSON.stringify({ error }), stderr: '' };
+    }
     return fail(1, 'permission denied reading journal\n');
   });
   const missing = await server.app.inject({

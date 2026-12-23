@@ -3,6 +3,7 @@ import { SELECT_SCHEMA } from './flow-select.mts';
 import { accountForms } from './settings-accounts.mts';
 import { actionForms } from './settings-actions.mts';
 import { alertForms, type AlertSettings } from './settings-alerts.mts';
+import { branchRuleForms } from './settings-branch-rules.mts';
 import { flowForms, type FlowSettings } from './settings-flow.mts';
 import { guardForms, type GuardSettings } from './settings-guard.mts';
 import { mergeForms, type MergeSettings } from './settings-merge.mts';
@@ -19,7 +20,7 @@ import { IN_CODE, type Schema } from './values.mts';
 type Defaults = AlertSettings & FlowSettings & GuardSettings & MergeSettings & MonitorSettings & ProviderSettings & RoleSettings & SessionSettings & WatchSettings;
 // The form of each top-level key, with the defaults of d and models.json's shipped value of each role.
 export const settingForms = (d: Defaults, shipped: Record<string, unknown>): Record<string, Schema> => ({
-  ...roleForms(d, shipped), ...guardForms(d), ...monitorForms(d), ...mergeForms(d), ...flowForms(d), ...providerForms(d), ...alertForms(d), ...accountForms(), ...rulesForms(), ...sessionForms(d), ...watchForms(d), ...modelForms(), ...actionForms(),
+  ...roleForms(d, shipped), ...guardForms(d), ...monitorForms(d), ...mergeForms(d), ...branchRuleForms(), ...flowForms(d), ...providerForms(d), ...alertForms(d), ...accountForms(), ...rulesForms(), ...sessionForms(d), ...watchForms(d), ...modelForms(), ...actionForms(),
 });
 
 // No check reads a default, and the defaults come from a load, which checks: each is this one empty object here.

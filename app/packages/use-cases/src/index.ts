@@ -118,3 +118,4 @@ export {
 } from './triggers.ts';
 export { type WatcherEvent, watchWatcher } from './watcher-events.ts';
 export { flowCatalog, flowDelete, flowList, flowPreview, flowSave, flowShow, flowValidate } from './flows.ts';
+export { writeFileAtomic } from '@cedarloom/shared/atomic-write';

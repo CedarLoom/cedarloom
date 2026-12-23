@@ -193,11 +193,7 @@ msgstr "Die Aktion {action} der Erweiterung {id} hat keine Freigabe, die sich wi
 
 #. js-lingui-explicit-id
 msgid "extension.id-mismatch"
-msgstr "Das Repository unter dieser URL gab die Erweiterung {actual} statt {expected} an und wurde ohne Freigabe entfernt."
-
-#. js-lingui-explicit-id
-msgid "extension.id-mismatch-kept"
-msgstr "Das Repository unter dieser URL gab die Erweiterung {actual} statt {expected} an, und das automatische Entfernen schlug für {kept} fehl. Entfernen Sie sie mit cedarloom ext remove."
+msgstr "Das Repository unter dieser URL gibt die Erweiterung {actual} statt {expected} an. Es wurde nichts installiert."
 
 #. js-lingui-explicit-id
 msgid "extension.commit-changed"

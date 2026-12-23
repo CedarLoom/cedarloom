@@ -93,8 +93,13 @@ test('triggers cli: parses all five subcommands, prints valid JSON, and the more
   // Only the watcher starts a default trigger.
   assert.match(cli('run', 'implement').stderr, /trigger implement: a label trigger/);
   // Unknown and invalid trigger names fail.
-  assert.equal(cli('test', 'missing-one').status, 1);
-  assert.equal(cli('test', 'BAD').status, 2);
+  const missing = '{"error":{"code":"trigger.unknown","params":{"name":"missing-one"}}}\n';
+  for (const sub of ['test', 'enable']) {
+    const out = cli(sub, 'missing-one', '--json');
+    assert.deepEqual([out.status, out.stdout], [1, missing]);
+  }
+  const bad = cli('test', 'BAD', '--json');
+  assert.deepEqual([bad.status, JSON.parse(bad.stdout).error.code], [2, 'usage']);
 });
 
 test('triggers run and test: dry-run starts no run, and run enforces supportedEvents and readyHold', () => {

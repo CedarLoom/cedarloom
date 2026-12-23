@@ -1,14 +1,6 @@
-import {
-  appendFileSync,
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  renameSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname } from 'node:path';
+import { writeFileAtomic } from '@cedarloom/use-cases';
 import { z } from 'zod';
 
 /** What the app measures of itself: its startup, each route's latency and, from the page, each view's render time and each
@@ -51,6 +43,9 @@ const newest = (text: string): string[] => {
   return kept.toReversed();
 };
 
+// The metrics file grew while it was trimmed.
+class Grew extends Error {}
+
 /** Appends one JSON line per measure to `file`, which keeps a bounded number of lines. A write that fails is no reason to
  *  fail the request or the start that measured it: the first failure goes to `fail`, the rest are dropped. */
 export const metricsFile = (file: string, now: () => Date, fail: (error: unknown) => void): Metrics => {
@@ -64,12 +59,15 @@ export const metricsFile = (file: string, now: () => Date, fail: (error: unknown
   const trim = (): void => {
     appended = 0;
     const text = readFileSync(file, 'utf8');
-    // Its own temporary file, so two apps that trim at once do not write one; private, as the metrics file is.
-    const temp = `${file}.${String(process.pid)}.tmp`;
-    writeFileSync(temp, `${newest(text).join('\n')}\n`, { mode: 0o600 });
     // Another app process that appended since the read leaves its line to the next trim, not to this rename.
-    if (statSync(file).size !== Buffer.byteLength(text)) rmSync(temp);
-    else renameSync(temp, file);
+    const beforeRename = (): void => {
+      if (statSync(file).size !== Buffer.byteLength(text)) throw new Grew();
+    };
+    try {
+      writeFileAtomic(file, `${newest(text).join('\n')}\n`, { beforeRename });
+    } catch (error) {
+      if (!(error instanceof Grew)) throw error;
+    }
   };
   // Cut back at the start too, so an app that restarts before it appends TRIM_EVERY lines does not let the file grow.
   try {

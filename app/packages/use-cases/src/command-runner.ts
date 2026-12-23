@@ -311,7 +311,8 @@ const exists = (pid: number): boolean => {
 
 const execFileAsync = promisify(execFile);
 
-// The command that prints when the process pid began: `ps` on Linux and macOS, PowerShell's Get-Process in Unix ms on Windows.
+// The command that prints when the process pid began: `ps` on Linux and macOS, PowerShell in Unix ms on Windows,
+// through .NET alone: a cmdlet such as Get-Process first loads its module, which takes seconds on a slow machine.
 const startCommand = (pid: number): [string, string[]] =>
   process.platform === 'win32'
     ? [
@@ -320,7 +321,7 @@ const startCommand = (pid: number): [string, string[]] =>
           '-NoProfile',
           '-NonInteractive',
           '-Command',
-          `[DateTimeOffset]::new((Get-Process -Id ${pid} -ErrorAction Stop).StartTime).ToUnixTimeMilliseconds()`,
+          `[DateTimeOffset]::new([System.Diagnostics.Process]::GetProcessById(${pid}).StartTime).ToUnixTimeMilliseconds()`,
         ],
       ]
     : ['ps', ['-o', 'lstart=', '-p', String(pid)]];

@@ -2,6 +2,7 @@
 import { ENTRY } from '@cedarloom/watcher/queue';
 import { scan, Usage } from '../arguments.mts';
 import { command } from '../command.mts';
+import { Ended } from '../failure.mts';
 import { watcher } from '../plugin.mts';
 import { wake } from '../wake.mts';
 
@@ -12,9 +13,7 @@ function gate(args: string[], json: boolean) {
   try {
     out = watcher('gate', ...args);
   } catch (e) {
-    console.error((e as Error).message.trim());
-    process.exitCode = 2;
-    return;
+    throw new Ended(2, undefined, (e as Error).message.trim());
   }
   console.log(json ? JSON.stringify(out) : `${out.task}: ${out.run === undefined ? `owner gate of #${out.pr}` : `gate ${out.gate} of flow run ${out.run}`} ${out.decision} at ${out.head}`);
   wake(json ? console.error : console.log);
