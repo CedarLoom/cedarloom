@@ -1,9 +1,18 @@
 // The guard's judge of git: a call that prints the stored credentials, runs an alias the guard cannot read or pushes a tag, which is a release.
-import { GIT_ALIAS, held, PUSH_UNSURE, RELEASE, TOKEN } from '@cedarloom/config/guard-names';
+import { held } from '@cedarloom/config/guard-names';
 import { DEEP_ALIAS } from './calls.mts';
 import { GIT_VALUES } from './commands.mts';
 import { pushFolders, pushedTags } from './git-push.mts';
 import { filled } from './unwrap.mts';
+import { type RuleTexts, SHARED } from '@cedarloom/config/guard-rules';
+
+// What each rule says, by its id (packages/guard/src/texts.mts).
+export const TEXTS: RuleTexts<'git'> = {
+  'git-alias-unread': { description: 'a git alias the guard cannot read: from an environment variable, or in a chain of aliases too long', reason: SHARED.ownerDoes, match: 'A git alias set from the environment, by a value the shell fills in, or through a long chain of aliases' },
+  'git-credentials': { description: 'a command that prints or changes the gh token', reason: SHARED.ownerDoes, match: 'git credential fill, and the get of a credential helper' },
+  'git-tag-push': { ...SHARED.release, match: 'A git push that names a tag or sends all tags, by its words or by the settings of the repository' },
+  'git-push-unread': { description: 'a push it cannot read', reason: 'The guard cannot tell whether this is a branch or a tag; push it as one command of its own, from inside the repository. If that is refused too, ask the owner to push it.', match: 'A git push that may hold a tag, where the guard cannot tell' },
+};
 
 // A command that makes tags before its push may: git tag, clone, a fetch or pull of tags (--tags, --tag, -t among bundled switches, a tag
 // refspec), an update-ref of refs/tags or from --stdin, fast-import and an unbundle, as the subcommand after git's own options (each with
@@ -22,7 +31,7 @@ const bare = (command: string) => command.replace(/["'\\]/g, '');
 const plainGit = (command: string) => command.replace(/"[^"\s]*"|'[^'\s]*'|\\[^\s]/g, (m) => (m[0] === '\\' ? m.slice(1) : m.slice(1, -1)));
 // A command this long is not read: the guard takes it for one that makes tags and sets config, and places no folder.
 const LONGEST = 20_000;
-// The category of one git call (its words after git), or null: git credential fill and a credential helper's get print the stored
+// The rule of one git call (its words after git), or null: git credential fill and a credential helper's get print the stored
 // credentials, the gh token among them where gh is the helper.
 export function gitCategory(args: string[], command: string) {
   let i = 0;
@@ -34,11 +43,11 @@ export function gitCategory(args: string[], command: string) {
   }
   // A case-insensitive file system finds git-credential-<name> in any case.
   const sub = (args[i] ?? '').toLowerCase();
-  if (unread.has(sub) || args[0] === DEEP_ALIAS) return GIT_ALIAS;
+  if (unread.has(sub) || args[0] === DEEP_ALIAS) return 'git-alias-unread';
   const rest = args.slice(i + 1);
   // A -c value the shell fills in may set an alias.
-  if (args.slice(0, i).some((a, k) => args[k - 1] === '-c' && filled(a))) return GIT_ALIAS;
-  if (sub.startsWith('credential') && (rest.includes(sub === 'credential' ? 'fill' : 'get') || rest.some(filled))) return TOKEN;
+  if (args.slice(0, i).some((a, k) => args[k - 1] === '-c' && filled(a))) return 'git-alias-unread';
+  if (sub.startsWith('credential') && (rest.includes(sub === 'credential' ? 'fill' : 'get') || rest.some(filled))) return 'git-credentials';
   // A push of a tag is a release, as gh release create is; a tag the call does not name as one tag is judged without one. A setting that
   // makes every push follow tags or sets a remote's refspecs or mirror names none either: set with -c or in the command (a git config
   // or GIT_CONFIG_* it runs first, which leaves the push unsure), or read from the repository's config by git-push.mts. fresh: the command
@@ -48,6 +57,6 @@ export function gitCategory(args: string[], command: string) {
   const set = options.some((a, k) => /^(push\.followtags|remote\..*\.(push|mirror))(=|$)/i.test(a) && options[k - 1] === '-c') || options.some((a, k) => /^(push\.followtags|remote\..*\.(push|mirror))=/i.test(options[k - 1] === '--config-env' ? a : a.startsWith('--config-env=') ? a.slice(13) : ''));
   const fresh = huge || [command, plainGit(command), bare(command)].some((text) => MAKES_TAGS.test(text));
   const pushed = sub === 'push' ? pushedTags(rest, huge ? null : pushFolders(command, options), fresh, set, huge || SETS_PUSH.test(bare(command))) : null;
-  if (pushed && [...pushed.tags, ...(pushed.unread ? [undefined] : [])].some((tag) => held(RELEASE, tag))) return RELEASE;
-  return pushed?.unsure && held(PUSH_UNSURE) ? PUSH_UNSURE : null;
+  if (pushed && [...pushed.tags, ...(pushed.unread ? [undefined] : [])].some((tag) => held('git-tag-push', tag))) return 'git-tag-push';
+  return pushed?.unsure && held('git-push-unread') ? 'git-push-unread' : null;
 }

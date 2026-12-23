@@ -1,5 +1,6 @@
 // What the guard writes to CedarLoom's logs of a command: its calls without their secrets, the action log's entries and the target of a removal.
 import { program, shown } from '@cedarloom/config/guard-names';
+import type { RuleId } from '@cedarloom/config/guard-rules';
 import { type ActionEntry, actionOf } from './action-log.mts';
 import { JUDGES } from './judges.mts';
 
@@ -8,8 +9,9 @@ import { JUDGES } from './judges.mts';
 const SECRET_OPTION = /^(?:-[HuabU]|--(?:header|user|auth|cookie|proxy-user|proxy-header|oauth2-bearer))$/;
 export const logged = (words: string[]) => shown(words.map((w, i) => (SECRET_OPTION.test(words[i - 1] ?? '') ? '[redacted]' : w.replace(/^(-[HuabU]|--(?:header|user|auth|cookie|proxy-user|proxy-header|oauth2-bearer)=).+/s, '$1[redacted]'))).join(' '));
 
-// The action log's entries of a command's calls (packages/guard/src/action-log.mts), once each: every shell reading gives the calls again.
-export function actions(calls: string[][], command: string, refused: boolean): ActionEntry[] {
+// The action log's entries of a command's calls (packages/guard/src/action-log.mts), once each: every shell reading gives the calls again. refused: the rule that
+// refused the command.
+export function actions(calls: string[][], command: string, refused?: RuleId): ActionEntry[] {
   const seen = new Set<string>();
   const entries: ActionEntry[] = [];
   for (const words of calls) {
@@ -17,7 +19,7 @@ export function actions(calls: string[][], command: string, refused: boolean): A
     if (seen.has(text)) continue;
     seen.add(text);
     const found = actionOf(words, JUDGES[program(words[0] ?? '')]?.(words.slice(1), command, false) ?? null);
-    if (found) entries.push({ ...found, refused, command: text });
+    if (found) entries.push({ ...found, refused: refused !== undefined, ...(refused ? { rule: refused } : {}), command: text });
   }
   return entries;
 }

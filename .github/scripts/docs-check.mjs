@@ -6,7 +6,8 @@
 // - a command of the CLI's usage text that no heading of its page in docs/cli/ names, or a heading there for a command
 //   the usage text does not have,
 // - a page in docs/ that no other tracked Markdown page links, by relative path or GitHub URL, and the site does not publish; cli/README.md
-//   links the folder docs/cli/, which holds a page per command.
+//   links the folder docs/cli/, which holds a page per command,
+// - a rule table of docs/plugins/guard.md that differs from the guard's rules.
 // Usage: node .github/scripts/docs-check.mjs [<repository folder>]
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
@@ -100,6 +101,10 @@ if (isMain(import.meta.url)) {
   const read = (f) => readFileSync(join(root, f), 'utf8');
   const { usageText } = await import(pathToFileURL(join(root, 'cli/src/commands.mts')).href);
   const findings = [...pathFindings(tracked, read), ...commandFindings(await usageText(), tracked, read), ...orphanFindings(tracked, read)];
+  if (tracked.includes('docs/plugins/guard.md')) {
+    const page = read('docs/plugins/guard.md'), { withRules } = await import('./guard-doc.mjs');
+    if (await withRules(page) !== page) findings.push('docs/plugins/guard.md:1: the rule table is stale, run node .github/scripts/guard-doc.mjs');
+  }
   for (const f of findings) console.log(`::error::${f}`);
   if (!findings.length) console.log('docs: every backticked path, CLI command and docs page checks out');
   process.exit(findings.length ? 1 : 0);
