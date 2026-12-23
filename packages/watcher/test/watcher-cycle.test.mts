@@ -76,15 +76,16 @@ test('watcher: ended active time: the ended event carries the active time and th
   assert.deepEqual([event.active, event.waits, event.ownerWaits], [20, { owner: 30, limit: 0, unwatched: 20, ci: 0 }, [{ from: ago(50), to: ago(20) }]]);
 });
 
-test('watcher: ended names sessions of its worktree with their tokens', () => {
+test('watcher: ended names sessions of its worktree with their tokens and the reference files they read', () => {
   const folder = join(root, 'claude', 'projects', '-w-job-s');
   mkdirSync(folder, { recursive: true });
   const reply = (id) => JSON.stringify({ cwd: '/w/job-s', timestamp: new Date().toISOString(), type: 'assistant', message: { id, model: 'claude-opus-5-5', content: [], usage: { input_tokens: 10, output_tokens: 1 } } });
   writeFileSync(join(folder, 's1.jsonl'), `${reply('m1')}\n`);
   writeFileSync(join(folder, 's2.jsonl'), `${reply('m2')}\n`);
   // An interrupted turn: a tool call under the <synthetic> model, which used no tokens.
-  writeFileSync(join(folder, 's3.jsonl'), `${JSON.stringify({ cwd: '/w/job-s', timestamp: new Date().toISOString(), type: 'assistant', message: { id: 'm3', model: '<synthetic>', content: [{ type: 'tool_use', id: 't3', name: 'Bash', input: {} }], usage: { input_tokens: 0, output_tokens: 0 } } })}\n`);
+  writeFileSync(join(folder, 's3.jsonl'), `${JSON.stringify({ cwd: '/w/job-s', timestamp: new Date().toISOString(), type: 'assistant', message: { id: 'm3', model: '<synthetic>', content: [{ type: 'tool_use', id: 't3', name: 'Bash', input: { command: 'cat /p/skills/x/references/a.md' } }], usage: { input_tokens: 0, output_tokens: 0 } } })}\n`);
   const [event] = poll([{ job: 'failed', sessionProvider: provider, repo: 'o/r', branch: 'fix/1-x', issue: 1, started, agent: 'claude' }]);
+  assert.deepEqual(event.references, ['x/a.md']);
   assert.deepEqual([event.sessions, event.tokens], [['s1', 's2', 's3'], [{ agent: 'claude', model: 'claude-opus-5-5', account: null, subagent: false, reviewer: false, input_tokens: 20, output_tokens: 2, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 }]]);
 });
 
