@@ -145,7 +145,6 @@ export {
   CheckState,
   AttentionMark,
   AttentionMarks,
-  EntryId,
   MarkAction,
   ISSUE_REF_IN_TEXT,
   IssueRef,

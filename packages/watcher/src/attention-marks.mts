@@ -3,7 +3,7 @@
 // has one. A reader applies a mark while the entry's latest event is no newer than that event, or than the mark where it holds none.
 
 // An entry's id: its kind, then its subject where it has one, as in task-gave-up:owner/repo#12; never a flag, a space or a control character.
-export const ENTRY_ID = /^[a-z][a-z-]*(?::[\x21-\x7E]{1,200})?$/;
+const ENTRY_ID = /^[a-z][a-z-]*(?::[\x21-\x7E]{1,200})?$/;
 const STATES = ['seen', 'resolved'] as const;
 type Mark = { id: string; state: (typeof STATES)[number]; at: string; event?: string };
 // An entry to mark: its id, and the time of its latest event where it has one.
@@ -15,7 +15,8 @@ const KEPT_MS = 90 * 24 * 3_600_000;
 // An entry as an argument, <id> or <id>=<time>, the time as Date.toISOString writes it; null for anything else, also
 // for an id with another form of a date behind =, which would mark an entry that does not exist.
 export function marking(arg: string): Marking | null {
-  const [, id = arg, event] = /^(.*)=(\d{4}-\d\d-\d\d.*)$/.exec(arg) ?? [];
+  const at = arg.lastIndexOf('='), timed = at > 0 && /^\d{4}-\d\d-\d\d/.test(arg.slice(at + 1));
+  const id = timed ? arg.slice(0, at) : arg, event = timed ? arg.slice(at + 1) : undefined;
   return !ENTRY_ID.test(id) || (event !== undefined && !isTime(event)) ? null : { id, ...(event === undefined ? {} : { event }) };
 }
 

@@ -342,8 +342,7 @@ export const QuestionAnswer = z.strictObject({ target: IssueRef, letter: Questio
 export type QuestionAnswer = z.infer<typeof QuestionAnswer>;
 
 /** An attention entry's id, as `cedarloom attention` takes it: its kind, then its subject where it has one; never a flag or a space. */
-export const EntryId = z.string().regex(/^[a-z][a-z-]*(?::[\x21-\x7E]{1,200})?$/);
-export type EntryId = z.infer<typeof EntryId>;
+const EntryId = z.string().regex(/^[a-z][a-z-]*(?::[\x21-\x7E]{1,200})?$/);
 
 /** What `cedarloom attention` does to entries: seen leaves Home, the bell and the badges; resolve leaves the list too; restore makes them new. */
 export const MarkAction = z.enum(['seen', 'resolve', 'restore']);
