@@ -1,6 +1,7 @@
 // GitHub's reader of the repository events of the trigger event catalog (packages/contracts/src/trigger-events.mts): pull request, release, CI and push
-// events. Each read is one REST call by a conditional request (workflow.completed also reads the tags, every page), which GitHub's rate limit does not count when it answers 304, but for
+// events. Each read is one REST call by a conditional request, which GitHub's rate limit does not count when it answers 304, but for
 // pr.reviewed, one more per pull request updated since the cursor (at most REVIEWED_PRS), and branch.pushed, one per branch. The
+// workflow.completed also reads the tags, once a run is newer than the cursor: every page, and from 100 tags on each counts. The
 // check and conflict events read the open pull request list in one GraphQL call (packages/providers/src/tracker/repository-events.mts). Each newest-first read takes its first
 // page, as the issue events do (packages/providers/src/tracker/github/issue-events.mts).
 import { after, anyOf, type EventFilter, type EventMatch, type EventReader } from '@cedarloom/contracts/trigger-events';
@@ -59,8 +60,9 @@ export const githubRepositoryEvents = (read: Read, provider: () => RepositoryPro
       conflicted: p.mergeable === 'CONFLICTING', checks: p.checks,
     })),
     releases: (repo) => read<ReleaseItem>(`repos/${repo}/releases`, RELEASES, true),
-    runs: (repo) => {
+    runs: (repo, since) => {
       const runs = read<RunItem & { event?: string; sha?: string }>(`repos/${repo}/actions/runs?status=completed`, RUNS, true);
+      if (!runs.some((run) => after(run.at, since))) return runs;
       // Every tag: the list is in no order of age, so a new one can be on any page.
       const tags = new Set(read<{ name: string; sha: string }>(`repos/${repo}/tags`, TAGS).map((t) => `${t.name} ${t.sha}`));
       return runs.map(({ event, sha, ...run }) => (event === 'release' || tags.has(`${run.branch} ${sha}`) ? { ...run, branch: null } : run));
