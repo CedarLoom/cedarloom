@@ -2,9 +2,11 @@
 // posts under the owner's login, so without the line the watcher takes the text for the owner's words (packages/watcher/src/watch.mts requests).
 import { closeSync, constants, fstatSync, openSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { program } from '@cedarloom/config/guard-names';
+import { program, SPLIT } from '@cedarloom/config/guard-names';
 import { AGENT_LINE, byAgent } from '@cedarloom/shared/thread';
 import { actionOf } from './action-log.mts';
+import { readCalls } from './calls.mts';
+import { unwrap } from './unwrap.mts';
 
 // A path that takes a comment, a note, a review or a reply, on any tracker's API.
 const ENDPOINT = /\/(?:comments?|notes|discussions|threads|reviews)(?:\/[\w-]+)?(?:\/(?:replies|notes|comments|events))?\/?(?:\?|$)/i;
@@ -74,7 +76,12 @@ function repoOf(words: string[]): string | undefined {
 
 // The assignment with which a session posts a comment its user dictated, which counts as the user's own.
 const DICTATED = 'CEDARLOOM_DICTATED=1';
-const times = (text: string, part: string) => text.split(part).length - 1;
+// A program's name in its place, so the shell reading tells the assignment before a call from a mention in a text.
+const MARK = 'dictated';
+const key = (words: string[]) => JSON.stringify(words.map((w) => w.replaceAll(SPLIT, '').replaceAll(DICTATED, MARK)));
+// The calls the assignment stands before.
+const dictations = (command: string) => new Set(command.includes(DICTATED)
+  ? readCalls(command.replaceAll(DICTATED, MARK)).calls.filter(([name]) => name === MARK).map((words) => key([unwrap(words.slice(1))].flat())) : []);
 
 // The first of command's calls that posts an agent's comment without the line, or undefined. watches: whether the watcher reads a
 // repository; of undefined, whether it reads any, as a call that may reach another repository than origin counts as one it reads. In a
@@ -86,25 +93,24 @@ export function unmarked(command: string, calls: string[][], folder: string, wat
   const elsewhere = /\bGH_REPO=/.test(command) || calls.some((words) => /^(?:cd|pushd)$/.test(program(words[0] ?? '')));
   // A GraphQL call names no repository, only an id.
   const target = (words: string[]) => repoOf(words) ?? (elsewhere || (isRequest(words) && words.some((w) => MUTATIONS.test(w))) ? undefined : named(env['GH_REPO']) ?? origin());
-  // What the command holds beside the texts in its calls' own words: the agent lines of a here-document or variable, each the mark of
-  // one text, which calls that name the same file or variable share, and the dictations, each of one call.
+  // The agent lines the command holds beside the texts in its calls' own words, in a here-document or variable: each the mark of one
+  // text, which calls that name the same file or variable share.
   const request = posting.some(isRequest);
-  const outside = (count: (text: string) => number) => count(command) - posting.flat().reduce((n, w) => n + count(w), 0);
-  let marks = outside((text) => lines(text, request));
-  let dictations = env['CEDARLOOM_WORKER'] ? 0 : outside((text) => times(text, DICTATED));
+  let marks = lines(command, request) - posting.flat().reduce((n, w) => n + lines(w, request), 0);
+  const dictated = env['CEDARLOOM_WORKER'] ? new Set() : dictations(command);
   const covered = new Set<string>();
   return posting.find((words) => {
     const read = files(words);
     if (words.some((w) => carries(w.replace(/^-d|^(?:--?)?[\w-]+=/, '')) || (isRequest(words) && MUTATIONS.test(w) && lines(w, true) > 0)) || read.some((f) => carries(fileText(f, folder)))) return false;
-    if (!watches(target(words))) return false;
-    const from = [...read, ...words.filter((w) => /[$`]/.test(w))];
+    if (!watches(target(words)) || dictated.has(key(words))) return false;
+    const from = [...read.map((f) => (f === '-' ? f : resolve(folder, f))), ...words.filter((w) => /[$`]/.test(w))];
     const source = JSON.stringify(from);
     if (covered.has(source)) return false;
     if (from.length > 0 && marks-- > 0) {
-      // Each call reads its own stdin.
-      if (!read.includes('-')) covered.add(source);
+      // Each call reads its own stdin, which /dev and /proc name too.
+      if (!from.some((f) => /^(?:-$|\/(?:dev|proc)\/)/.test(f))) covered.add(source);
       return false;
     }
-    return dictations-- <= 0;
+    return true;
   });
 }

@@ -494,6 +494,8 @@ test('guard: an agent\'s comment on a watched repository needs the agent line; o
     `gh issue comment 1 --body "Fixed.\n\n${line}\n" && gh issue comment 2 --body "Fixed."`,
     `gh issue comment 1 --body "Fixed.\n\n${line}\n" && gh issue comment 2 --body-file plain.md`,
     'CEDARLOOM_DICTATED=1 gh issue comment 1 --body "Hi." && gh issue comment 2 --body "Fixed."',
+    "gh issue comment 1 --body-file - <<'EOF'\nCEDARLOOM_DICTATED=1 gh issue comment 1 --body Hi\nEOF",
+    `gh issue comment 1 --body-file /dev/stdin <<'EOF'\nFixed.\n\n${line}\nEOF\ngh issue comment 2 --body-file /dev/stdin <<'EOF'\nFixed.\nEOF`,
   ]) assert.match(await reason(command), /comment without the line.*<!-- cedarloom: agent -->/, command);
   for (const command of [
     `gh issue comment 1 --body "Fixed.\n\n${line}"`,
@@ -503,7 +505,8 @@ test('guard: an agent\'s comment on a watched repository needs the agent line; o
     'CEDARLOOM_DICTATED=1 gh issue comment 1 --body "Fixed."',
     'if true; then CEDARLOOM_DICTATED=1 GH_PAGER="a b" gh issue comment 1 --body "Fixed."; fi',
     `BODY="Fixed.\n\n${line}"; gh issue comment 1 --body "$BODY"`,
-    `cat > new.md <<'EOF'\nFixed.\n\n${line}\nEOF\ngh issue comment 1 --body-file new.md && gh issue comment 2 --body-file new.md`,
+    `cat > new.md <<'EOF'\nFixed.\n\n${line}\nEOF\ngh issue comment 1 --body-file new.md && gh issue comment 2 --body-file ./new.md`,
+    'CEDARLOOM_DICTATED=1 gh issue comment 1 --body "Use CEDARLOOM_DICTATED=1 here."',
     'gh issue comment 1 -R other/repo --body "Fixed."',
     'gh issue comment 1 -R other/repo --body "addComment runs after cd."',
     'gh pr review 1 --approve',
