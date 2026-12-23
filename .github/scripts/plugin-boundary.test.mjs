@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { offences, scan } from './plugin-boundary.mjs';
+import { guardLoadsYaml, offences, scan } from './plugin-boundary.mjs';
 
 const P = 'plugins/one';
 const names = (path, text) => offences(`${P}/${path}`, text, P);
@@ -109,5 +109,23 @@ test('scan reads tracked files of every folder under plugins, UTF-16 text includ
     });
   } finally {
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('the guard may load the yaml package on use, not as it starts', () => {
+  const root = mkdtempSync(join(tmpdir(), 'boundary-'));
+  const file = (path, text) => { mkdirSync(join(root, path, '..'), { recursive: true }); writeFileSync(join(root, path), text); };
+  try {
+    file('plugins/cedarloom/hooks/guard/guard.mts', "import type { T } from '@cedarloom/a/two';\ntype Yaml = typeof import('yaml');\ntry {\n  const { a } = await import('@cedarloom/a/one');\n} catch {}\n");
+    file('packages/a/package.json', '{ "exports": { "./one": "./src/one.mts", "./two": "./src/two.mts" } }');
+    file('packages/a/src/one.mts', "import type { T } from './two.mts';\nconst two = () => import('./two.mts');\nconst load = createRequire(import.meta.url);\nconst three = () => load('./two.mts');\n");
+    file('packages/a/src/two.mts', "import {\n  parse,\n} from 'yaml';\n");
+    assert.equal(guardLoadsYaml(root), null);
+    for (const loads of ["export { x } from './two.mts';\n", "const { x } = await import('./two.mts');\n"]) {
+      file('packages/a/src/one.mts', loads);
+      assert.deepEqual(guardLoadsYaml(root), ['plugins/cedarloom/hooks/guard/guard.mts', 'packages/a/src/one.mts', 'packages/a/src/two.mts']);
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
   }
 });

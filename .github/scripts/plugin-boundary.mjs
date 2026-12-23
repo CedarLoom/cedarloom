@@ -1,8 +1,8 @@
-// A plugin installs as its folder alone, each package in its node_modules: no file of a folder under plugins/ reaches outside that folder or keeps another plugin's matcher prefix, no file under packages/ reaches outside packages/, and only the orchestration parts name Orca.
+// A plugin installs as its folder alone, each package in its node_modules: no file of a folder under plugins/ reaches outside that folder or keeps another plugin's matcher prefix, no file under packages/ reaches outside packages/, only the orchestration parts name Orca, and the guard, which runs on every tool call, loads no YAML parser as it starts.
 // Usage: node .github/scripts/plugin-boundary.mjs   (exit 1 on any such file, listed with its rule names)
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
-import { dirname, posix, resolve } from 'node:path';
+import { dirname, join, posix, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isMain } from './main.mjs';
 
@@ -144,8 +144,42 @@ export function scan(cwd = root) {
   return result;
 }
 
+const GUARD = 'plugins/cedarloom/hooks/guard/guard.mts';
+// An import or export statement that loads its module, as `import type` does not, with or without names.
+const LOADS = /(?:^|;)[ \t]*(?:import|export)\b(?!\s+type\b)(?:[^'";]*\bfrom)?\s*(['"])([^'"\n]+)\1/gmd;
+// An import() awaited by a statement at the start of a line, which runs as the module loads.
+const AWAITED = /^(?:(?:export\s+)?(?:const|let|var)\s[^=;]*=\s*)?await\s+import\s*\(\s*(['"])([^'"\n]+)\1/gmd;
+const TYPEOF = /\btypeof\s+$/;
+// The files from the guard's to one that imports the yaml package, each imported by the one before it, null where none does. Of the
+// guard's own file, which loads the guard by import(), each import() but a type's counts; elsewhere a module loaded on use is not followed.
+export function guardLoadsYaml(cwd = root) {
+  const exported = (spec) => {
+    const [, name, path] = /^@cedarloom\/([^/]+)\/(.+)$/.exec(spec) ?? [];
+    const file = name && parsed(readFileSync(join(cwd, 'packages', name, 'package.json'), 'utf8'))?.exports?.[`./${path}`];
+    return file ? posix.join('packages', name, file) : undefined;
+  };
+  const from = new Map([[GUARD, null]]);
+  for (const path of from.keys()) {
+    const text = readFileSync(join(cwd, path), 'utf8');
+    const code = blanked(text);
+    for (const { indices } of [...code.matchAll(LOADS), ...(path === GUARD ? [...code.matchAll(DYNAMIC)].filter(({ index }) => !TYPEOF.test(code.slice(0, index))) : code.matchAll(AWAITED))]) {
+      const spec = text.slice(...indices[2]);
+      if (packageOf(spec) === 'yaml') {
+        const chain = [];
+        for (let at = path; at; at = from.get(at)) chain.unshift(at);
+        return chain;
+      }
+      const file = spec.startsWith('.') ? posix.join(posix.dirname(path), spec) : exported(spec);
+      if (file && CODE.test(file) && !from.has(file)) from.set(file, path);
+    }
+  }
+  return null;
+}
+
 if (isMain(import.meta.url)) {
   const found = Object.entries(scan());
   for (const [path, rules] of found) console.error(`${path}: ${rules.join(', ')}`);
-  process.exit(found.length ? 1 : 0);
+  const chain = guardLoadsYaml();
+  if (chain) console.error(`the guard loads the yaml package on every call: ${chain.join(' > ')}: load it on use`);
+  process.exit(found.length || chain ? 1 : 0);
 }
