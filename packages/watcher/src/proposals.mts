@@ -393,6 +393,13 @@ export function foldProposalEvents(events: ProposalEvent[]) {
 
 export const foldProposals = (events: ProposalEvent[]): Proposal[] => foldProposalEvents(events).proposals;
 
+// Every issue a filed or linked event ever named for a proposal, as owner/repo#n in lower case, but those of the backlog's proposals. The
+// events decide, not their fold: a later one that names another issue takes none back, and a proposal without its created event counts.
+export function kaizenIssues(events: ProposalEvent[] = readProposalEvents()): Set<string> {
+  const backlog = new Set(events.flatMap((e) => (e.event === 'proposal.created' && e.origin === 'backlog' ? [e.fingerprint] : [])));
+  return new Set(events.flatMap((e) => ((e.event === 'proposal.filed' || e.event === 'proposal.linked') && e.issue !== null && !backlog.has(e.fingerprint) ? [`${e.repo}#${e.issue}`.toLowerCase()] : [])));
+}
+
 // Records local proposal.created events in proposals.jsonl, skipping suppressed and duplicate fingerprints and creating zero tracker issues.
 export function recordProposals({
   origin,

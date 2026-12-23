@@ -12,6 +12,7 @@ Lists local proposals stored in `$XDG_STATE_HOME/cedarloom/watcher/proposals.jso
 
 Files an open local proposal as an issue through its repository's configured issue provider and appends a `proposal.filed` event to `proposals.jsonl`.
 
+- A pull request for the issue of a `kaizen` proposal never merges by itself: the watcher holds it for you ([Merge grade](../watcher/follow-ups.md#merge-grade)).
 - Refuses unknown, dismissed or already filed proposals and exits 1.
 
 ## `cedarloom proposals dismiss <id> [--type wontfix|fixed|wrong] [--reason <text>] [--json]`
