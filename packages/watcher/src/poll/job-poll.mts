@@ -307,6 +307,8 @@ function pollJob(p: JobsPoll, job: Job) {
   countJob(job, jobs);
   // Handled jobs have already ended; polling their provider again is wasted work and leaks slots if their state folder is gone.
   if (job.handled) return;
+  // Its stop failed (endUnlisted): it holds its slot, and nothing goes to its repository.
+  if (job.unlisted) return hold(p, job);
   if (unreadJob(p, job)) return;
   const now = Date.now();
   const quiet = quietJob(p, job, now);

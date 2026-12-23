@@ -41,8 +41,8 @@ const scratchRoot = () => {
 // The daily cleanup, on this machine only: removes ended workers through the provider (their containers, running ones stopped first, and images too), also for a
 // repository whose config is refused, as daysKept is the machine's; prunes worktrees whose folder is gone,
 // removes merged agent worktrees and deletes local branches of merged pull requests in the watched clones that exist; it makes no clone and deletes none. In a finished worker
-// it keeps it removes the dependency folders, and it removes old Claude Code session scratch folders, and the dependency folders and pushed
-// clones of one whose project folder is gone; without lsof all of these stay. Work only
+// it keeps it removes the dependency folders, and it removes old Claude Code session scratch folders, and early the pushed clones of a local
+// folder in one, and every pushed clone and the dependency folders once its project folder is gone; without lsof all of these stay. Work only
 // this machine holds stays, listed in the log, until a built-in provider salvages it daysKept days after its pull request merged or
 // closed (salvageDue), and so do stopped containers outside the providers' state folders and low disk. Containers a worker
 // started in the worktree of a plain job that no longer runs, or in a plain slot no job holds, go, running ones stopped first, and

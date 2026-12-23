@@ -240,6 +240,8 @@ From `cedarloom measures`: the starts the watcher held in the last 7 days, by th
 
 Then every check, with the passed ones and the advice folded, and a link to the cedarloom plugin.
 
+Export anonymous report shows the whole file that [`cedarloom export`](../../../docs/cli/export.md) writes for the last 30 days: no name, path or text of yours is in it. Save this file downloads what you see. CedarLoom sends it nowhere; sending it is your own step.
+
 The Logs tab, at `/health?tab=logs`, shows the watcher's log lines from `cedarloom logs --json`, read again every minute: by default the warnings and errors of the last 24 hours. Pick the levels and the window (the last hour, 6 or 24 hours or 7 days), and search the lines' text and repository. A chart counts the lines per UTC hour by level; below it, the lines newest first, each repeat of a line folded into one row with how many times it came. A line of the watcher itself, of no repository, stays under any filter. A window of more than 5,000 lines shows its newest 5,000 and says so.
 
 ### Kaizen

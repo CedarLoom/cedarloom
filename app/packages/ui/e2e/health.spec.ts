@@ -232,6 +232,26 @@ test('health lists a failed check of cedarloom health with what it read and what
   await expect(row).toContainText('3 against 0. Stop the containers.');
 });
 
+test('health shows the whole anonymous report before it saves the same text, and passes axe', async ({ page }) => {
+  const report: unknown = JSON.parse(
+    readFileSync(new URL('../../use-cases/src/fixtures/export.json', import.meta.url), 'utf8'),
+  );
+  // As the command writes it; the formatter joins the fixture's short lists.
+  const file = `${JSON.stringify(report, null, 2)}\n`;
+  await viewWith(page, { ...overviewWith(), 'GET /api/export': () => [200, report] }, '/health');
+  await page.getByRole('button', { name: 'Export anonymous report' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Anonymous report of the last 30 days' });
+  await expect(dialog.locator('pre')).toHaveText(file, { useInnerText: true });
+  await accessibleInBoth(page);
+  const saved = page.waitForEvent('download');
+  await dialog.getByRole('link', { name: 'Save this file' }).click();
+  const download = await saved;
+  expect(download.suggestedFilename()).toMatch(/^cedarloom-report-\d{4}-\d{2}-\d{2}\.json$/);
+  expect(readFileSync(await download.path(), 'utf8')).toBe(file);
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('button', { name: 'Export anonymous report' })).toBeFocused();
+});
+
 test('the Logs tab of Health charts, folds, searches and filters the log lines and passes axe in light and dark', async ({
   page,
 }) => {
