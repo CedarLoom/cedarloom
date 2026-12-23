@@ -1,5 +1,5 @@
 // Usage: node review.mts before <base> <brief file> --risk routine|elevated|critical [--round <n>] [--blocking-fixed] [--rejected]
-//        node review.mts run <base> <brief file> --risk routine|elevated|critical [--round <n>] [--blocking-fixed] [--rejected] [--agent claude|codex|antigravity|opencode] [--skip <agent>|<candidate>]...
+//        node review.mts run <base> <brief file> --risk routine|elevated|critical [--round <n>] [--blocking-fixed] [--rejected] [--agent claude|codex|antigravity|opencode|copilot] [--skip <agent>|<candidate>]...
 //        node review.mts verdict <base> --risk routine|elevated|critical --reviewer <name> [--round <n>] (--findings <blocking>,<important>,<minor> [--raised <blocking>,<important>,<minor>] [--surface <path>]... | --needs-human <reason> | --void)
 //        node review.mts findings <base> <reviews file> --risk routine|elevated|critical [--round <n>]
 // Run in the repository's checkout. --round 0 (the default) is the review of the branch, --round n the recheck of fix round n's diff,
@@ -51,7 +51,7 @@ import { accountsMap, commandLabel, defaultModel, described, gitEnv, GRADES, lis
 import { help } from '@cedarloom/shared/help';
 import { REVIEWER, ruleHashOf, total, verdictOf, VERDICTS, type Findings } from '@cedarloom/config/verdict';
 
-const USAGE = 'usage: node review.mts before <base> <brief file> --risk routine|elevated|critical [--round <n>] [--blocking-fixed] [--rejected]\n       node review.mts run <base> <brief file> --risk routine|elevated|critical [--round <n>] [--blocking-fixed] [--rejected] [--agent claude|codex|antigravity|opencode] [--skip <agent>|<candidate>]...\n       node review.mts verdict <base> --risk routine|elevated|critical --reviewer <name> [--round <n>] (--findings <blocking>,<important>,<minor> [--raised <blocking>,<important>,<minor>] [--surface <path>]... | --needs-human <reason> | --void)\n       node review.mts findings <base> <reviews file> --risk routine|elevated|critical [--round <n>]';
+const USAGE = 'usage: node review.mts before <base> <brief file> --risk routine|elevated|critical [--round <n>] [--blocking-fixed] [--rejected]\n       node review.mts run <base> <brief file> --risk routine|elevated|critical [--round <n>] [--blocking-fixed] [--rejected] [--agent claude|codex|antigravity|opencode|copilot] [--skip <agent>|<candidate>]...\n       node review.mts verdict <base> --risk routine|elevated|critical --reviewer <name> [--round <n>] (--findings <blocking>,<important>,<minor> [--raised <blocking>,<important>,<minor>] [--surface <path>]... | --needs-human <reason> | --void)\n       node review.mts findings <base> <reviews file> --risk routine|elevated|critical [--round <n>]';
 // The severities a review.findings raise may take a finding to.
 const RAISES = ['Important', 'Blocking'];
 const SPEC_BYTES = 65536;

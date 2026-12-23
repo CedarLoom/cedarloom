@@ -1076,7 +1076,9 @@
         }
       ]
     ],
-    "ui.doctor.plugin": ["CedarLoom comes as the cedarloom plugin for Claude Code, Codex, Antigravity and OpenCode:"],
+    "ui.doctor.plugin": [
+      "CedarLoom comes as the cedarloom plugin for Claude Code, Codex, Antigravity, OpenCode and Copilot CLI:"
+    ],
     "ui.doctor.status": [
       [
         "status",
@@ -2087,19 +2089,6 @@
     "ui.model.step-clear": ["Clear ", ["scope"], " of ", ["issue"]],
     "ui.model.step-set": ["Set ", ["scope"], " of ", ["issue"]],
     "ui.model.unread": ["Override not read"],
-    "ui.model.vendor-name": [
-      [
-        "vendor",
-        "select",
-        {
-          "claude": ["Claude"],
-          "codex": ["Codex"],
-          "antigravity": ["Antigravity"],
-          "opencode": ["OpenCode"],
-          "other": [["vendor"]]
-        }
-      ]
-    ],
     "ui.nav": ["Views"],
     "ui.nav.close": ["Close the views"],
     "ui.nav.group": [

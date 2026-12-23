@@ -22,8 +22,8 @@ test('each host names what it runs each Claude Code hook on, or why it lacks it,
 
 test('the guard runs on each host\'s shell and file tools, and away on Codex\'s prompt submit', () => {
   const guard = (matcher: 'Bash|Monitor|PowerShell' | 'Write|Edit|MultiEdit|NotebookEdit') => AGENTS.map((agent) => HOSTS[agent].hooks.tools[`hooks/guard/guard.mts ${matcher}`]);
-  assert.deepEqual(guard('Bash|Monitor|PowerShell'), [true, 'Bash', 'run_command', 'shell']);
-  assert.deepEqual(guard('Write|Edit|MultiEdit|NotebookEdit'), [true, 'apply_patch', ['write_file', 'edit_file'], ['write', 'edit', 'patch']]);
+  assert.deepEqual(guard('Bash|Monitor|PowerShell'), [true, 'Bash', 'run_command', 'shell', ['bash', 'powershell']]);
+  assert.deepEqual(guard('Write|Edit|MultiEdit|NotebookEdit'), [true, 'apply_patch', ['write_file', 'edit_file'], ['write', 'edit', 'patch'], ['create', 'edit', 'str_replace_editor', 'apply_patch']]);
   assert.equal(HOSTS.codex.hooks.events.UserPromptSubmit, true);
 });
 

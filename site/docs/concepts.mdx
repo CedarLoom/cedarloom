@@ -8,7 +8,7 @@ import {Architecture, ImproveLoop, RiskMap, ReviewLoop} from '@site/src/componen
 
 # Concepts
 
-CedarLoom is a plugin that makes Claude Code, Codex, Antigravity and OpenCode plan, test and review their own work. This page explains how it works once installed. To install it, see [Get started](/reference#quick-start).
+CedarLoom is a plugin that makes Claude Code, Codex, Antigravity, OpenCode and Copilot CLI plan, test and review their own work. This page explains how it works once installed. To install it, see [Get started](/reference#quick-start).
 
 ## Kind and risk class
 
@@ -90,7 +90,7 @@ In depth: [Guard](/reference/plugins/github#guard), [the watcher's merge](../../
 
 ## Questions and away mode
 
-While you are at the terminal, the agent may ask you questions: all open ones at once, in one text you answer in one reply. When you leave, run the `away` command, or `away 2h` for a set time, with your agent's command prefix. Codex cannot set away mode: set it in Claude Code, Antigravity or OpenCode.
+While you are at the terminal, the agent may ask you questions: all open ones at once, in one text you answer in one reply. When you leave, run the `away` command, or `away 2h` for a set time, with your agent's command prefix. Codex cannot set away mode: set it in one of the others.
 
 :::note
 
@@ -131,7 +131,7 @@ Each term of CedarLoom has one meaning, given here. Other pages link to this one
 | Term | Meaning |
 |---|---|
 | Worker | A Claude Code, Codex or Antigravity session started through a session provider. It builds one issue, or fixes one pull request or security alert, in its own worktree, and opens or updates the pull request. |
-| Assistant | The skill `/cedarloom:assistant`, which any Claude Code, Codex, Antigravity or OpenCode session can load. It reports the watcher's state, files issues you ask for and marks an issue ready on your word. It starts no worker itself. |
+| Assistant | The skill `/cedarloom:assistant`, which a session of any supported agent can load. It reports the watcher's state, files issues you ask for and marks an issue ready on your word. It starts no worker itself. |
 | Subagent | A helper agent a session starts for one check or lookup: review, recheck, verify or research. It sees only its brief and the code. |
 | Ready issue | An open issue with the ready label, `labels.ready` (default `cl:ready-for-agent`), added by someone with write access. The default trigger `build` is on, so the watcher starts a worker for it unless you switch the trigger off. |
 | `cl:session` | A label: a session holds this pull request or issue. The watcher leaves it alone until the label is removed, or, on a pull request with no CedarLoom worker on it, until it has not changed for `sessionHours` (default 2). |
@@ -188,7 +188,7 @@ In depth: [the plugin](/reference/plugins), [the workflow skill](../../plugins/c
 
 ### Do I need to run an app or a server?
 
-No. CedarLoom is the one `cedarloom` plugin for Claude Code, Codex, Antigravity and OpenCode. The watcher is optional and runs as a Node.js process on your computer, started with `cedarloom start` of the `cedarloom` CLI. The [CedarLoom app](/app) is optional too: it shows your project and the watcher's work in your browser.
+No. CedarLoom is the one `cedarloom` plugin for Claude Code, Codex, Antigravity, OpenCode and Copilot CLI. The watcher is optional and runs as a Node.js process on your computer, started with `cedarloom start` of the `cedarloom` CLI. The [CedarLoom app](/app) is optional too: it shows your project and the watcher's work in your browser.
 
 ### Will CedarLoom merge my pull requests?
 

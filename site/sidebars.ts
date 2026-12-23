@@ -26,7 +26,7 @@ const sidebars: SidebarsConfig = {
           type: 'category',
           label: 'The plugin',
           link: {type: 'doc', id: 'docs/plugins/index'},
-          items: ['docs/plugins/rules', 'docs/plugins/questions', 'docs/plugins/github', 'docs/plugins/bench', 'docs/plugins/scorers', 'docs/plugins/suites', 'docs/plugins/claude-code'],
+          items: ['docs/plugins/rules', 'docs/plugins/questions', 'docs/plugins/github', 'docs/plugins/bench', 'docs/plugins/scorers', 'docs/plugins/suites', 'docs/plugins/claude-code', 'docs/plugins/copilot'],
         },
         'docs/skills',
         'docs/workflow',

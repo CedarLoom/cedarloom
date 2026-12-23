@@ -1,13 +1,13 @@
 # Accounts providers
 
-An accounts provider reads account usage windows and login health for a worker agent (`claude`, `codex`, `antigravity`, `opencode`), picks an account per worker by weekly pace and wraps non-active worker launches without switching the global default login or running a model turn ([decision 0009](../decisions/0009-providers-by-capability.md), [decision 0011](../decisions/0011-extensions.md), [decision 0015](../decisions/0015-app-extension-slots.md)). The watcher, session providers, `cedarloom doctor`, `cedarloom usage` (through the watcher's kept readings), `cedarloom accounts` (a live reading) and reviewer routing use accounts only through `packages/providers/src/accounts/`.
+An accounts provider reads account usage windows and login health for a worker agent (`claude`, `codex`, `antigravity`, `opencode`, `copilot`), picks an account per worker by weekly pace and wraps non-active worker launches without switching the global default login or running a model turn ([decision 0009](../decisions/0009-providers-by-capability.md), [decision 0011](../decisions/0011-extensions.md), [decision 0015](../decisions/0015-app-extension-slots.md)). The watcher, session providers, `cedarloom doctor`, `cedarloom usage` (through the watcher's kept readings), `cedarloom accounts` (a live reading) and reviewer routing use accounts only through `packages/providers/src/accounts/`.
 
 ## Built-in providers
 
 | Provider | Agents | Reads | Usage lines |
 |---|---|---|---|
 | `cswap` | `claude` | `cswap list --json` and `cswap config list --json` | per account from `cswap` (`threshold`, `autoswitch.threshold`, `autoswitch.weeklyThreshold`); unreadable lines hold Claude starts (`hold: true`) |
-| `signed-in` | `claude`, `codex`, `antigravity`, `opencode` | each agent's own signed-in usage reader (`packages/hosts/src/agent/`) | from `usage.lines.<agent>` in the user config (default `90/95%`) |
+| `signed-in` | `claude`, `codex`, `antigravity`, `opencode`, `copilot` | each agent's own signed-in usage reader (`packages/hosts/src/agent/`) | from `usage.lines.<agent>` in the user config (default `90/95%`) |
 
 Each account carries a `"kind"`: `"api-key"` for one that pays per use and has no usage windows (cswap's `api_key` status, OpenCode's keys), else `"subscription"`. `cedarloom accounts --json` prints it for every account.
 
@@ -41,7 +41,7 @@ The user config's `accounts` key selects the accounts provider per worker agent 
 When `accounts.<agent>` is unset:
 
 - `claude` defaults to `cswap` while `cswap` is on `PATH` (and usage reading is enabled in `host.json`), else `signed-in`.
-- `codex`, `antigravity` and `opencode` default to `signed-in`. OpenCode's reader reads one account of unknown room, as an API key has no usage windows.
+- `codex`, `antigravity`, `opencode` and `copilot` default to `signed-in`. Copilot CLI has no command that prints its usage, so its reading is unknown and lists no account. OpenCode's reader reads one account of unknown room, as an API key has no usage windows.
 
 Setting `accounts.claude` to `"signed-in"` reads Claude Code's signed-in account directly even when `cswap` is on `PATH`, uses `usage.lines.claude` instead of cswap thresholds, and skips `cedarloom doctor`'s `cswap` check, as an extension's provider does.
 
@@ -62,7 +62,7 @@ The capability lives in `packages/providers/src/accounts/`:
 
 ## Extending the Accounts page
 
-In the CedarLoom app, the built-in Accounts page shows every local account and usage window supplied by `accounts` providers (Claude, Codex, Antigravity and OpenCode). Approved extensions attach provider-specific controls and extra sections directly onto that page through three named UI slots ([decision 0015](../decisions/0015-app-extension-slots.md), [Extensions](../../site/docs/extensions.mdx#ui-slots)):
+In the CedarLoom app, the built-in Accounts page shows every local account and usage window supplied by `accounts` providers (Claude, Codex, Antigravity, OpenCode and Copilot CLI). Approved extensions attach provider-specific controls and extra sections directly onto that page through three named UI slots ([decision 0015](../decisions/0015-app-extension-slots.md), [Extensions](../../site/docs/extensions.mdx#ui-slots)):
 
 - `accounts.header`: actions, `stat` summary views, and global settings (such as `cswap`'s `apply-limits`, `five-hour-limit`, and `weekly-limit`), beside the page title or, for one provider, in its agent's heading row ([UI slots](../../site/docs/extensions.mdx#ui-slots)).
 - `accounts.section`: extra `table`, `list`, `stat`, `chart`, or `cards` views, actions, and settings sections below the accounts table.

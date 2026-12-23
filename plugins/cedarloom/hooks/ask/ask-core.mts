@@ -1,4 +1,4 @@
-// Usage, as a hook command: node ask.mts [--agent claude|codex|antigravity|opencode]
+// Usage, as a hook command: node ask.mts [--agent claude|codex|antigravity|opencode|copilot]
 // The question tool's switch for four hooks: SessionStart starts the session in the mode setting and says the state while away or alone, and here on a resume, compaction or fork,
 // UserPromptExpansion sets it for the away command, PreToolUse refuses while away or where nobody answers, and UserPromptSubmit starts
 // the return once after an away span ended. On Codex, UserPromptSubmit sets it for a typed away command and says the away line

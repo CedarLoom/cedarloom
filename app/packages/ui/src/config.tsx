@@ -35,7 +35,7 @@ interface PendingWrite {
 }
 
 // cedarloom config compare writes a fix as a command of one of these programs, else as what to do in words.
-const PROGRAMS = new Set(['agy', 'cedarloom', 'claude', 'codex', 'git', 'opencode']);
+const PROGRAMS = new Set(['agy', 'cedarloom', 'claude', 'codex', 'copilot', 'git', 'opencode']);
 const isCommand = (fix: string): boolean => PROGRAMS.has(fix.split(' ', 1)[0] ?? '');
 
 const shown = (value: JsonValue | undefined): string => {

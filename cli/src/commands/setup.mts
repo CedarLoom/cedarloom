@@ -3,7 +3,7 @@ import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createInterface } from 'node:readline/promises';
-import { AGENTS, HOSTS } from '@cedarloom/hosts/registry';
+import { type Agent, HOSTS } from '@cedarloom/hosts/registry';
 import { scan, Usage } from '../arguments.mts';
 import { command } from '../command.mts';
 import { type Edit, type SetKey } from '../config-edit.mts';
@@ -40,7 +40,7 @@ async function setupCommand(command: Setup) {
   const cfg = JSON.parse(here.stdout) as Resolved & { repo?: string | null; features: Record<string, boolean> };
   const repo = cfg.repo;
   if (!repo) throw new Error(`${c.path}: no origin names a supported repository`);
-  const agents: string[] = AGENTS.filter((a) => (c.agents?.includes(HOSTS[a].program) ?? true) && onPath(HOSTS[a].program));
+  const agents: string[] = SELECTED.filter((a) => (c.agents?.includes(HOSTS[a].program) ?? true) && onPath(HOSTS[a].program));
   if (!agents.length) throw new Error(`no agent found on PATH: ${(c.agents ?? PROGRAMS).join(', ')}`);
   const script = (name: string) => pluginScript(`skills/setup/scripts/${name}`);
   const items: Edit[] = [];
@@ -138,8 +138,10 @@ async function setupCommand(command: Setup) {
   console.log(['warnings:', ...[...warnings, 'On a machine other people use too, run agents in a sandbox or under a separate OS user.'].map((w) => `  ${w}`)].join('\n'));
 }
 
-// The agents setup selects by their programs on PATH, under the names the plugin's skills/setup/scripts/agents.mts takes.
-const PROGRAMS = AGENTS.map((agent) => HOSTS[agent].program);
+// The agents setup selects by their programs on PATH, under the names the plugin's skills/setup/scripts/agents.mts takes: not the
+// experimental Copilot CLI, which the user adds to agents.
+const SELECTED: readonly Agent[] = ['claude', 'codex', 'antigravity', 'opencode'];
+const PROGRAMS = SELECTED.map((agent) => HOSTS[agent].program);
 
 // setup's options, each at most once, in any order; --apply alone, since the plan file names the path and the agents.
 function setupArgs(argv: string[]): Setup {

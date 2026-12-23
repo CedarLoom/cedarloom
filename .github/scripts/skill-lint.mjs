@@ -227,7 +227,7 @@ const FAMILY = '(?:haiku|sonnet|opus|fable)';
 const MODEL = String.raw`(?:claude-(?:\d+-)*${FAMILY}(?:-[\w-]+)?|${FAMILY})`;
 // `--model opus`, `model: opus`, `"model": "opus"`, model `opus`, and a model name next to an effort level (`opus` at `high`).
 const LITERAL_MODEL = new RegExp(String.raw`\bmodel[\s'"*:=]+${MODEL}\b|\bmodel\s+\x60${MODEL}\b|\b${MODEL}\b[\s'"\x60*]*(?:at\s+|,\s*)?[\s'"\x60*]*\b(?:low|medium|high|xhigh|max)\b`, 'gi');
-const MAP_FILES = /(?:^|\/)(?:packages\/config\/(?:schema\/roles\.json|src\/(?:models\.json|config\.mts|cedarloom\.schema\.json))|CHANGELOG\.md)$|^plugins\/[^/]+\/(?:claude-code\/|opencode\/)?agents\/[^/]+\.md$|(?:^|\/)(?:test|evals)\//;
+const MAP_FILES = /(?:^|\/)(?:packages\/config\/(?:schema\/roles\.json|src\/(?:models\.json|config\.mts|cedarloom\.schema\.json))|CHANGELOG\.md)$|^plugins\/[^/]+\/(?:claude-code\/|opencode\/|copilot\/)?agents\/[^/]+\.md$|(?:^|\/)(?:test|evals)\//;
 
 export const literalModels = (files) =>
   files.filter((file) => !MAP_FILES.test(relative(root, file).split(sep).join('/'))).flatMap((file) => {

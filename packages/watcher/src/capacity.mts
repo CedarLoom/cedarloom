@@ -27,7 +27,7 @@ export const SWAP_BURST = 8 * 2 ** 30;
 export const SWAP_DRIFT = (4 * 2 ** 30) / 60;
 // macOS kern.memorystatus_vm_pressure_level: normal, warn, critical.
 export const PRESSURE: Record<number, string> = { 1: 'normal', 2: 'warn', 4: 'critical' };
-// shortcut: every Claude Code, Codex, Antigravity or OpenCode session on the host is sampled for the memory estimate (chats too), and an npm install, which runs as node, is not; narrow to worker trees once ps can tell them apart. No session takes a slot: the caller's working workers do.
+// shortcut: every Claude Code, Codex, Antigravity, OpenCode or Copilot CLI session on the host is sampled for the memory estimate (chats too), and an npm install, which runs as node, is not; narrow to worker trees once ps can tell them apart. No session takes a slot: the caller's working workers do.
 // Antigravity's CLI runs as agy, or from the Homebrew cask as antigravity under its cask folder. Its desktop app is no session: Antigravity
 // on macOS, and antigravity on Linux, whose ps prints no folder.
 const PROGRAMS = Object.values(HOSTS).map((host) => host.program);

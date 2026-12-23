@@ -93,7 +93,7 @@ const JOBS = {
   // The dev container and container sandbox engine tests and the code they build, start and clean up.
   devcontainer: () => [
     ...['sandbox/devcontainer.mts', 'sandbox/container.mts', 'sandbox/registry.mts', 'sandbox/srt.mts', 'session/'].map((f) => `packages/providers/src/${f}`),
-    ...['antigravity', 'claude', 'codex', 'opencode'].map((host) => `packages/hosts/src/${host}.mts`),
+    ...['antigravity', 'claude', 'codex', 'copilot', 'opencode'].map((host) => `packages/hosts/src/${host}.mts`),
     'packages/contracts/src/sandbox.mts', 'packages/providers/test/devcontainer-engine.test.mts', 'packages/providers/test/container-engine.test.mts', 'packages/shared/test/git-repo.mts', 'packages/shared/src/git.mts', 'packages/shared/src/lock.mts',
     '.github/scripts/agent-files.mjs', ...INSTALL, ...SELF,
   ],

@@ -44,7 +44,7 @@ const schema: SchemaNode = {
     sensitivePaths: { type: 'array', items: { type: 'string' }, 'x-scopes': ['user', 'local', 'project'] },
     agents: {
       type: 'array',
-      items: { enum: ['claude', 'codex', 'antigravity', 'opencode'] },
+      items: { enum: ['claude', 'codex', 'antigravity', 'opencode', 'copilot'] },
       'x-scopes': ['user'],
     },
     watch: {
@@ -186,7 +186,7 @@ describe('all settings typed inputs', () => {
     expect(kindOf('agents')).toBe('list');
     const nodeOf = (key: string) => fields.get(key)?.node ?? {};
     expect(stringSuggestions(nodeOf('session'))).toEqual(['plain', 'terminal', 'orca']);
-    expect(listItemChoices(nodeOf('agents'))).toEqual(['claude', 'codex', 'antigravity', 'opencode']);
+    expect(listItemChoices(nodeOf('agents'))).toEqual(['claude', 'codex', 'antigravity', 'opencode', 'copilot']);
     expect(booleanDraftOf(false)).toBe(false);
     expect(booleanDraftOf(undefined)).toBeUndefined();
     expect(listDraftOf(['a', 'b'])).toEqual(['a', 'b']);

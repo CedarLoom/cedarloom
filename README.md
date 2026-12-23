@@ -106,7 +106,7 @@ claude plugin install cedarloom@cedarloom
 
 `#stable` is the generated branch that moves to each release, with the packages the plugin bundles ([Releasing](docs/releasing.md#plugin-bundle)).
 
-CedarLoom supports Claude Code, Codex, Antigravity and OpenCode. Other agents, and what a new agent needs: [Supported agents](docs/stack.md#supported-agents).
+CedarLoom supports Claude Code, Codex, Antigravity, OpenCode and Copilot CLI. Other agents, and what a new agent needs: [Supported agents](docs/stack.md#supported-agents).
 
 The plugin holds these parts. The [features](docs/plugins/index.md#features) in `cedarloom.json` switch the hooks; `cedarloom config set features.<name> true` turns one on.
 
@@ -157,6 +157,19 @@ node <folder>/cedarloom/plugins/opencode/opencode/install.mjs
 ```
 
 After each `git pull`, run `install.mjs` again to refresh the agents. You load a skill with `@cedarloom-<name>` for `cedarloom` skills (such as `@cedarloom-setup`) and `@cedarloom-skills-<name>` for `@cedarloom/skills` skills (such as `@cedarloom-skills-spec`). Away mode refuses the question tool but not the plan agent ([Agents](docs/plugins/index.md#agents)).
+
+### GitHub Copilot CLI
+
+Copilot CLI 1.0.119 ([changelog](https://github.com/github/copilot-cli/blob/main/changelog.md#10119---2026-12-02)) or later installs its own build of the plugin. Support is experimental: it is built from GitHub's documentation and untested in a live session ([GitHub Copilot CLI](docs/plugins/copilot.md)).
+
+```sh
+copilot plugin marketplace add CedarLoom/cedarloom#stable
+copilot plugin install cedarloom@cedarloom
+copilot plugin marketplace add CedarLoom/skills#cedarloom-skills--v0.9.0
+copilot plugin install cedarloom-skills@cedarloom-skills
+```
+
+You type `/<name>`, such as `/setup`; where Copilot has a command of that name, such as `/research`, `/cedarloom-skills/<name>`. Away mode refuses the question tool but not plan mode ([Agents](docs/plugins/index.md#agents)).
 
 ## All commands
 

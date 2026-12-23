@@ -10,16 +10,19 @@ import { build, bundleProblems } from './build.mjs';
 const out = mkdtempSync(join(tmpdir(), 'host-bundles-'));
 after(() => rmSync(out, { recursive: true, force: true }));
 const written = await build({ out });
-const manifests = { 'claude-code': '.claude-plugin/plugin.json', codex: '.codex-plugin/plugin.json', antigravity: '.antigravity-plugin/plugin.json', opencode: 'package.json' };
+const manifests = { 'claude-code': '.claude-plugin/plugin.json', codex: '.codex-plugin/plugin.json', antigravity: '.antigravity-plugin/plugin.json', opencode: 'package.json', copilot: 'plugin.json' };
 
 test('each host bundle holds its own manifest, hooks and agents and none of another host', () => {
-  assert.deepEqual(Object.keys(written).sort(), ['antigravity', 'claude-code', 'codex', 'opencode']);
+  assert.deepEqual(Object.keys(written).sort(), ['antigravity', 'claude-code', 'codex', 'copilot', 'opencode']);
   for (const [host, files] of Object.entries(written)) {
     for (const [other, manifest] of Object.entries(manifests)) assert.equal(files.includes(manifest), other === host, `${host}: ${manifest}`);
     assert.equal(files.includes('hooks/claude-code.json'), host === 'claude-code', host);
     assert.equal(files.includes('hooks/codex.json'), host === 'codex', host);
     assert.equal(files.includes('hooks.json'), host === 'antigravity', host);
     assert.equal(files.includes('hooks/opencode.mjs'), host === 'opencode', host);
+    assert.equal(files.includes('copilot/hooks.json'), host === 'copilot', host);
+    assert.equal(files.includes('hooks/copilot.mjs'), host === 'copilot', host);
+    assert.equal(files.some((f) => /^copilot\/agents\/[^/]+\.agent\.md$/.test(f)), host === 'copilot', host);
     assert.equal(files.some((f) => f.startsWith('claude-code/agents/')), host === 'claude-code', host);
     assert.equal(files.some((f) => f.startsWith('codex/agents/')), host === 'codex', host);
     assert.equal(files.some((f) => f.startsWith('opencode/agents/')), host === 'opencode', host);
@@ -32,6 +35,8 @@ test('each host bundle holds its own manifest, hooks and agents and none of anot
   const source = (path) => JSON.parse(readFileSync(join(out, path), 'utf8')).plugins.map((p) => [p.name, p.source.path ?? p.source]);
   assert.deepEqual(source('.claude-plugin/marketplace.json'), [['cedarloom', './plugins/claude-code']]);
   assert.deepEqual(source('.agents/plugins/marketplace.json'), [['cedarloom', './plugins/codex']]);
+  assert.deepEqual(source('.github/plugin/marketplace.json'), [['cedarloom', './plugins/copilot']]);
+  assert.deepEqual(readdirSync(join(out, '.github'), { recursive: true }).sort(), ['plugin', 'plugin/marketplace.json']);
 });
 
 test('a bundle with another host\'s hooks or agents, a source file or a path it lacks fails the check', () => {

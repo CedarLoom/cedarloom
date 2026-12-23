@@ -4,7 +4,7 @@ This page of [the plugin](index.md) states terminal questions and owner question
 
 ## Terminal questions
 
-With `features.away` on, the agent may use the question tool (`AskUserQuestion`) and plan mode (`EnterPlanMode`) until you go away. This section states Claude Code; what the switch does on Codex, Antigravity and OpenCode: [Agents](index.md#agents).
+With `features.away` on, the agent may use the question tool (`AskUserQuestion`) and plan mode (`EnterPlanMode`) until you go away. This section states Claude Code; what the switch does on Codex, Antigravity, OpenCode and Copilot CLI: [Agents](index.md#agents).
 
 - The key `mode` sets how a session starts: `here` (default) or `away`; the loader refuses any other value. Set it in the user or local config; the project config may not set it. A key in the user config looks like this:
 
