@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { installSessionProvider } from '../../shared/test/ext-provider.mts';
+import { gone } from '../../shared/test/leftovers.mts';
 
 // One state folder per test file: the watcher reads XDG_STATE_HOME once, on import.
 const root = mkdtempSync(join(tmpdir(), 'watcher-limit-'));
@@ -190,6 +191,6 @@ setInterval(() => {}, 1000);
   readSync(fd, text, 0, text.length, 0);
   closeSync(fd);
   const [first, ...rest] = text.toString('utf8').trim().split('\n');
-  assert.equal(alive(Number(first.split(' ')[1])), false);
+  assert.ok(await gone(Number(first.split(' ')[1])), 'the grandchild still runs');
   assert.deepEqual(rest, ['leftover run exit 1']);
 });
