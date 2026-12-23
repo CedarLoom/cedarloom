@@ -1,0 +1,264 @@
+---
+slug: /guides/your-first-change
+title: Your first change with CedarLoom
+description: Install CedarLoom, have Claude Code fix a small bug with it, and read the risk line and the pull request.
+---
+
+# Your first change with CedarLoom
+
+At the end, CedarLoom is installed and you have one pull request that you can read and merge yourself.
+
+## Before you start
+
+You need:
+
+- a GitHub account
+- Claude Code, signed in
+- Node.js, Git and the GitHub CLI (`gh`), signed in with `gh auth login`
+
+[Requirements](/reference#requirements) lists the versions. Check yours in a terminal:
+
+```sh
+claude --version
+node --version
+git --version
+gh auth status
+```
+
+This guide creates a private repository named `trail-notes` in your GitHub account. You can delete it afterwards.
+
+## Step 1: Install CedarLoom
+
+Run these three lines in a terminal:
+
+```sh
+claude plugin marketplace add CedarLoom/skills#cedarloom-skills--v0.10.0
+claude plugin marketplace add CedarLoom/cedarloom#stable
+claude plugin install cedarloom@cedarloom
+```
+
+The first two add the places the plugin comes from. The third installs it for every project on this computer.
+
+Then check the install:
+
+```sh
+claude plugin list
+```
+
+You should see `cedarloom-skills@cedarloom-skills` and `cedarloom@cedarloom`, both with the status `enabled`.
+
+## Step 2: Create the example project
+
+`trail-notes` prints a list of hiking trails and their total length. It has a small bug for you to fix.
+
+Go to the folder where you keep your projects and create the project folder:
+
+```sh
+mkdir trail-notes && cd trail-notes && git init -b main
+```
+
+You should see `Initialized empty Git repository`. If you see `File exists` instead, use another name, so the next block does not overwrite your files.
+
+Now paste this whole block. It writes the files of the project:
+
+```sh
+mkdir -p .github/workflows
+
+cat > package.json <<'END'
+{
+  "name": "trail-notes",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node --test" }
+}
+END
+
+cat > trails.json <<'END'
+[
+  { "name": "Heron Loop", "km": 4.1 },
+  { "name": "Mill Path", "km": 7.8 },
+  { "name": "Ridge Walk", "km": 2.2 }
+]
+END
+
+cat > trails.mjs <<'END'
+export const total = (trails) => trails.reduce((sum, trail) => sum + trail.km, 0);
+END
+
+cat > index.mjs <<'END'
+import { readFileSync } from 'node:fs';
+import { total } from './trails.mjs';
+
+const trails = JSON.parse(readFileSync(new URL('trails.json', import.meta.url), 'utf8'));
+for (const trail of trails) console.log(`${trail.name}: ${trail.km} km`);
+console.log(`Total: ${total(trails)} km`);
+END
+
+cat > trails.test.mjs <<'END'
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { total } from './trails.mjs';
+
+test('total adds the distances', () => {
+  assert.equal(total([{ km: 1 }, { km: 2 }]), 3);
+});
+END
+
+cat > AGENTS.md <<'END'
+# AGENTS.md
+
+- Run the tests with `npm test` before every pull request.
+- `node index.mjs` prints the list.
+END
+
+cat > .github/workflows/check.yml <<'END'
+name: check
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - run: npm test
+END
+```
+
+`AGENTS.md` tells an agent how to work in this project. `check.yml` has GitHub run the tests on every pull request.
+
+Run the program:
+
+```sh
+node index.mjs
+```
+
+You should see the bug in the last line:
+
+```text
+Heron Loop: 4.1 km
+Mill Path: 7.8 km
+Ridge Walk: 2.2 km
+Total: 14.099999999999998 km
+```
+
+Save the project and put it on GitHub:
+
+```sh
+git add .
+git commit -m "feat: list trails with their distance"
+gh repo create trail-notes --private --source=. --remote=origin --push
+```
+
+You should see the address of your new repository.
+
+## Step 3: Ask for the change
+
+Start Claude Code in the `trail-notes` folder:
+
+```sh
+claude
+```
+
+Type this at its prompt:
+
+```text
+/workflow Show the total with one decimal place. It prints 14.099999999999998 km now. Open a pull request.
+```
+
+`/workflow` matters: without it, Claude Code works as usual. With it, CedarLoom picks a flow: the steps and checks this change goes through. Claude Code may ask before it edits files or runs commands. Read each request and allow the ones you agree with.
+
+## Step 4: Read the risk line
+
+Before the first edit, Claude writes one line. The words in brackets differ each time:
+
+```text
+Risk: routine (one line of output, easy to undo)
+```
+
+The line answers one question: how bad could a mistake be? The answer sets how much checking the change gets.
+
+| Class | Meaning | Checking |
+|---|---|---|
+| `routine` | stays local, easy to undo | one review |
+| `elevated` | could break the build, a release or another part | one review |
+| `critical` | could harm security, data or money, or cannot be undone | a written spec, a deeper review and a security review |
+
+If the class looks too low to you, say so, for example `Treat this as critical.` Claude may raise a class by itself, but it is told never to lower one you gave.
+
+## Step 5: Let it build and review
+
+You do nothing here except answer requests. In this order, Claude:
+
+1. changes the code and adds a test
+2. starts a reviewer, a second agent that has not seen the conversation and judges only the change
+3. fixes what the reviewer found, if it is a real problem
+4. runs the project's checks once more, pushes a branch and opens the pull request
+
+At the end you should see a short report with each check and its result, and the link to the pull request.
+
+## Step 6: Read the pull request
+
+Open the link. In a project without a pull request template, the text has these parts. For this change it looks like this:
+
+```md
+## Summary
+
+The total now shows one decimal place. It printed 14.099999999999998 km,
+because adding decimal numbers leaves a small rounding error.
+
+| Before | After |
+| --- | --- |
+| `Total: 14.099999999999998 km` | `Total: 14.1 km` |
+
+## Linked issue
+
+None
+
+## Done when
+
+None
+
+## Risk
+
+Only the printed total changes. Reverting the commit brings the old output back.
+
+## Merge risk
+
+- Alignment: low - the total is what was asked for.
+- Impact: low - one line of output.
+- Verification: low - a test covers the total from the task.
+- Door: two-way - a revert undoes it.
+- Error detection: low - the total is on screen at every run.
+```
+
+- **Summary** says what is different for a user.
+- **Linked issue** and **Done when** say `None`, because this task came from the chat and not from a ticket.
+- **Risk** says what could break and how to undo it.
+- **Merge risk** rates the change in five lines. Each rating is a risk, so `low` is the safe end. `two-way` means that you can go back.
+
+Then look at two more places on the page: **Files changed**, and the check named `check`, which should be green.
+
+## Step 7: Merge it
+
+Merge the pull request with the button on GitHub. This step is yours: CedarLoom's guard, which looks at each command before an agent runs it, refuses the merge commands it recognizes.
+
+Leave Claude Code with `/exit`. Then get the change and run the program again:
+
+```sh
+git switch main
+git pull
+node index.mjs
+```
+
+The last line should now be `Total: 14.1 km`.
+
+## If it does not work
+
+- **`/workflow` is unknown.** Type `/reload-plugins`, or close Claude Code and start it again. If another plugin has a command of that name, type `/cedarloom:workflow`.
+- **`claude plugin list` shows `failed to load` and `Requires "cedarloom-skills@cedarloom-skills"`.** The two plugins do not fit each other. Run `npm install --global @cedarloom/cli`, then `cedarloom update`, which brings both to versions that fit.
+- **GitHub refuses the push and names the `workflow` scope.** Your `gh` login may not add files under `.github/workflows`. Run `gh auth refresh --scopes workflow`, then `git push -u origin main`.
+
+## Next
+
+[Let CedarLoom build your tickets](/guides/let-cedarloom-build-your-tickets): the same project, without you at the keyboard.

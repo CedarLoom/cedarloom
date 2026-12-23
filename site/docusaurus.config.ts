@@ -108,8 +108,9 @@ export default async (): Promise<Config> => ({
       // the logo and title lead to the CedarLoom home page, on every CedarLoom site
       logo: {alt: '', src: 'cedarloom-icon.svg', href: 'https://cedarloom.github.io/', target: '_self'},
       items: [
-        // The home page of this build, /next/ included, active on every page but the app's.
-        {label: 'Workflow', to: '/', activeBaseRegex: '^/cedarloom/(next/)?(?!app(/|$))', position: 'left'},
+        // The home page of this build, /next/ included, active on every page but the guides' and the app's.
+        {label: 'Workflow', to: '/', activeBaseRegex: '^/cedarloom/(next/)?(?!(app|guides)(/|$))', position: 'left'},
+        {label: 'Guides', to: '/guides', position: 'left'},
         {label: 'App', to: '/app', position: 'left'},
         {type: 'dropdown', label: 'Products', position: 'left', items: switcher},
         // The two builds link each other. Plain links: each build is a separate site to the router.
