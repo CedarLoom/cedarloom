@@ -1,7 +1,7 @@
 // The reads of a Gitea or Forgejo repository apart from its pull requests: commits, files, workflow runs and the default branch.
 import { type AlertKind, type CiRun, type ComparedFile, type DefaultBranch, mayBeNamed, type RepositoryProvider, type RunJob } from '@cedarloom/contracts/tracker';
 import { isNotFound } from '@cedarloom/providers/tracker/http';
-import { type GiteaApi, type GtActionJob, type GtActionRun, type GtBlob, type GtBranch, type GtCommit, type GtCompare, type GtContent, type GtTree, type GtWorkflow, isBotLogin, isConflictStatus, positiveId, repoPath, safeCompareRef, safePath, safeSegment, safeTreeRef } from './api.mts';
+import { type GiteaApi, type GtActionJob, type GtActionRun, type GtBlob, type GtBranch, type GtCommit, type GtCompare, type GtContent, type GtForgejoRun, type GtTree, type GtWorkflow, isBotLogin, isConflictStatus, positiveId, repoPath, safeCompareRef, safePath, safeSegment, safeTreeRef } from './api.mts';
 import { linksOf } from './links.mts';
 import { checksOf } from './repository-rules.mts';
 
@@ -48,6 +48,35 @@ export const rawRunsOf = ({ http, unlessUnsupported }: GiteaApi) => <R = GtActio
   return (Array.isArray(res.data) ? res.data : (res.data?.workflow_runs ?? [])).slice(0, limit);
 });
 
+// The head a Forgejo run's event payload names: only a pull request's run has one.
+const payloadHead = (r: GtForgejoRun): { ref?: unknown; repo?: { full_name?: unknown } | null } => {
+  try {
+    return JSON.parse(r.event_payload || '{}')?.pull_request?.head ?? {};
+  } catch {
+    return {};
+  }
+};
+// The head branch a Forgejo run ran on.
+export const runBranch = (r: GtForgejoRun): string | null => {
+  const { ref } = payloadHead(r);
+  if (typeof ref === 'string' && ref) return ref;
+  return r.prettyref && !r.prettyref.startsWith('#') ? r.prettyref : null;
+};
+// A fork's run whose payload names no repository is never repo's own.
+const headRepositoryOf = (repo: string, r: GtForgejoRun): string => {
+  const name = payloadHead(r).repo?.full_name;
+  if (typeof name === 'string' && name) return name;
+  return r.is_fork_pull_request ? '' : repo;
+};
+const toForgejoRun = (repo: string, r: GtForgejoRun): CiRun => {
+  const conclusion = runConclusionOf(r.status);
+  return {
+    id: r.id, name: r.workflow_id, path: r.workflow_id, workflowId: workflowIdOf(r.workflow_id), event: r.trigger_event || r.event,
+    status: runStatusOf(r.status, conclusion), conclusion, attempt: 1, headSha: r.commit_sha, headRepository: headRepositoryOf(repo, r),
+    createdAt: r.created, updatedAt: r.updated, url: r.html_url,
+  };
+};
+
 export const giteaReads = (api: GiteaApi) => {
   const { flavor, http, get, all, unlessNotFound, unlessUnsupported, getRepo } = api;
   const links = linksOf(flavor);
@@ -70,6 +99,24 @@ export const giteaReads = (api: GiteaApi) => {
   };
 
   const listRuns = (repo: string, query: string, limit = Infinity): CiRun[] => rawRuns(repo, query, limit).map((r) => toRun(repo, r));
+
+  // Forgejo's newest runs a query names, at most pages of 50: it pages only when asked, and counts the matches in total_count.
+  const forgejoRuns = (repo: string, query: string, pages = Infinity, keep: (r: GtForgejoRun) => boolean = () => true): CiRun[] => unlessUnsupported([], () => {
+    const runs = new Map<number, CiRun>();
+    for (let page = 1, seen = 0; page <= pages; page++) {
+      const { data } = http.send<{ workflow_runs?: GtForgejoRun[]; total_count?: number }>('GET', `/repos/${repoPath(repo)}/actions/runs?${query}${query && '&'}limit=50&page=${page}`);
+      const batch = data?.workflow_runs ?? [];
+      for (const r of batch) if (keep(r)) runs.set(r.id, toForgejoRun(repo, r));
+      seen += batch.length;
+      if (!batch.length || seen >= (data?.total_count ?? 0)) break;
+    }
+    return [...runs.values()];
+  });
+  const forgejo = flavor === 'forgejo';
+  const onBranch = (branch: string) => `ref=${encodeURIComponent(`refs/heads/${branch}`)}`;
+  // Forgejo filters by no head branch, and a pull request's run has the ref refs/pull/<n>/head, so the branch is matched here.
+  // shortcut: the 200 newest runs of the repository; page further once a closed pull request's runs are older than that.
+  const forgejoBranchRuns = (repo: string, branch: string): CiRun[] => forgejoRuns(repo, '', 4, (r) => runBranch(r) === branch);
 
   return {
     latestRelease: (repo) => unlessNotFound(null, () => get<{ tag_name: string }>(`/repos/${repoPath(repo)}/releases/latest`).data.tag_name),
@@ -120,12 +167,16 @@ export const giteaReads = (api: GiteaApi) => {
     rawFile: (repo, name) => http.text(`/repos/${repoPath(repo)}/raw/${safePath(name, 'file path')}`),
 
     runHeadRepository: (repo, id) => unlessUnsupported('', () => {
-      const r = get<GtActionRun>(`/repos/${repoPath(repo)}/actions/runs/${positiveId(id, 'run id')}`).data;
+      const path = `/repos/${repoPath(repo)}/actions/runs/${positiveId(id, 'run id')}`;
+      if (forgejo) return headRepositoryOf(repo, get<GtForgejoRun>(path).data);
+      const r = get<GtActionRun>(path).data;
       return r.head_repository?.full_name ?? r.repository?.full_name ?? repo;
     }),
-    headRuns: (repo, head) => listRuns(repo, `?head_sha=${encodeURIComponent(head)}`),
-    branchRuns: (repo, branch) => listRuns(repo, `?branch=${encodeURIComponent(branch)}`),
-    completedRuns: (repo, branch) => listRuns(repo, `?branch=${encodeURIComponent(branch)}&status=completed`, 100),
+    headRuns: (repo, head) => (forgejo ? forgejoRuns(repo, `head_sha=${encodeURIComponent(head)}`) : listRuns(repo, `?head_sha=${encodeURIComponent(head)}`)),
+    branchRuns: (repo, branch) => (forgejo ? forgejoBranchRuns(repo, branch) : listRuns(repo, `?branch=${encodeURIComponent(branch)}`)),
+    completedRuns: (repo, branch) => (forgejo
+      ? forgejoRuns(repo, `${onBranch(branch)}&status=success&status=failure&status=cancelled&status=skipped`, 2)
+      : listRuns(repo, `?branch=${encodeURIComponent(branch)}&status=completed`, 100)),
     activeWorkflows: (repo) => unlessUnsupported([], () => {
       const data = get<{ workflows?: GtWorkflow[] } | GtWorkflow[]>(`/repos/${repoPath(repo)}/actions/workflows`).data;
       const list = Array.isArray(data) ? data : (data?.workflows ?? []);

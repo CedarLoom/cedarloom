@@ -508,14 +508,17 @@ export const gitlab = (run: Run): RepositoryProvider => {
       const ids = users.map((u) => { const id = userId(u); if (id === undefined) throw new Error(`GitLab has no user ${u}`); return id; });
       send('PUT', mrAt(repo, n), { reviewer_ids: [...new Set([...get<Reviewer[]>(`${mrAt(repo, n)}/reviewers`).map((r) => r.user.id), ...ids])] });
     },
-    // GitLab keeps no review texts: an approval and a change request are each a review without one.
-    reviews: (repo, n) => {
-      const of = associations(repo);
+    // GitLab keeps no review texts: an approval and a change request are each a review without one. A reviewer's created_at is when
+    // they became one, so a change request is dated by the newest system note of theirs that says so.
+    reviews: (repo, n, cached) => {
+      const { notes, of } = textsOf(repo, n, cached);
+      const system = notes.flatMap((d) => d.notes).filter((c) => c.system && c.body === 'requested changes');
+      const requestedAt = (r: Reviewer) => system.filter((c) => c.author?.username === r.user.username).map((c) => c.created_at).sort().at(-1) ?? r.created_at;
       const url = gitlabLinks.webUrl(repo, { kind: 'pullRequest', number: n });
       const post = (user: User, when: string, state: string) => ({ author: user.username, association: of(user.username), body: '', at: when, url, state });
       return [
         ...get<{ approved_by: { user: User; approved_at?: string }[] }>(`${mrAt(repo, n)}/approvals`).approved_by.map((a) => post(a.user, a.approved_at ?? '', 'APPROVED')),
-        ...get<Reviewer[]>(`${mrAt(repo, n)}/reviewers`).filter((r) => r.state === 'requested_changes').map((r) => post(r.user, r.created_at, 'CHANGES_REQUESTED')),
+        ...get<Reviewer[]>(`${mrAt(repo, n)}/reviewers`).filter((r) => r.state === 'requested_changes').map((r) => post(r.user, requestedAt(r), 'CHANGES_REQUESTED')),
       ];
     },
     reviewComments: (repo, n, cached) => {
