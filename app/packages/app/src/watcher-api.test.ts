@@ -802,7 +802,8 @@ describe('the proposal routes', () => {
 
 describe('the attention routes', () => {
   const MARKS = { marks: [{ id: 'task-gave-up:acme/site#12', state: 'resolved', at: '2026-12-18T12:00:00.000Z' }] };
-  const RESOLVE = 'cedarloom attention resolve task-gave-up:acme/site#12 mishap:slow-ci --json';
+  const RESOLVE =
+    'cedarloom attention resolve task-gave-up:acme/site#12=2026-12-18T11:00:00.000Z mishap:slow-ci --json';
 
   it('attention routes: list the marks, and mark only checked entry ids', async () => {
     const { send, ran } = await served({
@@ -810,7 +811,7 @@ describe('the attention routes', () => {
       [RESOLVE]: JSON.stringify(MARKS),
     });
     expect(await send('GET', '/api/attention')).toEqual([200, MARKS]);
-    const ids = ['task-gave-up:acme/site#12', 'mishap:slow-ci'];
+    const ids = ['task-gave-up:acme/site#12=2026-12-18T11:00:00.000Z', 'mishap:slow-ci'];
     expect(await send('POST', '/api/attention', { action: 'resolve', ids })).toEqual([200, MARKS]);
     const bad = [['--json'], ['mishap:a b'], ['Mishap:a'], [7]];
     expect(await Promise.all(bad.map((list) => send('POST', '/api/attention', { action: 'seen', ids: list })))).toEqual(

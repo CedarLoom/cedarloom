@@ -3,7 +3,7 @@
 export const CAP_USAGE = 'cap <owner/repo#n|KEY-n> <tokens|x2|unlimited>';
 export const MODEL_USAGE = 'model list | model choices <owner/repo#n|KEY-n> | model set <owner/repo#n|KEY-n> <cli|app> <model:<value>|effort:<value>|vendor:<value>>... [--expect <iso time|none>] [--until <iso time>] | model clear <owner/repo#n|KEY-n> [--expect <iso time|none>]';
 export const QUEUE_USAGE = 'queue add|move|remove <owner/repo#n | KEY-n> [<position>]';
-export const ATTENTION_USAGE = 'attention list | attention seen|resolve|restore <id>...';
+export const ATTENTION_USAGE = 'attention list | attention seen|resolve <id>[=<time>]... | attention restore <id>...';
 export const TAKE_USAGE = 'take <owner/repo#n>';
 export const HANDBACK_USAGE = 'handback <owner/repo#n> [--push | --discard] [--stage build|review|merge] [--summary <text>]';
 export const GATE_USAGE = 'gate approve|reject <owner/repo#n> [--head <sha>] [--reason <text>]';

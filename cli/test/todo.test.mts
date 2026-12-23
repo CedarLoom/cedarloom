@@ -250,6 +250,7 @@ test('cli: todo lists steps from the watched pull requests in a fresh pulls.json
 test('cli: todo --json attaches structured question metadata via question.mts open for owner-issue and green needs-human merge PRs, while plain todo skips questionRead', () => {
   const { home, cli } = setup(JSON.stringify({ watch: { repos: { 'o/r': { path: '/tmp/o-r' } } } }));
   const issue = { number: 5, title: 'Pick a plan', state: 'OPEN', body: '', url: 'https://github.com/o/r/issues/5', labels: [{ name: 'cl:needs-human' }], createdAt: '2026-01-05T00:00:00Z', updatedAt: '', closedAt: null };
+  const decision = { ...issue, number: 6, url: 'https://github.com/o/r/issues/6', labels: [{ name: 'cl:needs-decision' }] };
   const pr = openPr('o/r', 9, 'CLEAN');
   const makeQuestionRead = (kind: string, id: string, n: number) => ({
     repo: 'o/r',
@@ -272,8 +273,8 @@ test('cli: todo --json attaches structured question metadata via question.mts op
   fakeHost(home, hostAnswer, {
     open: { 'o/r': [pr] },
     heads: { 9: 'o/r' },
-    issues: { 'o/r': { 'cl:needs-human': [issue], 'cl:needs-decision': [] } },
-    questions: { 'o/r#5': makeQuestionRead('Issue', 'IC_issue5', 5), 'o/r#9': makeQuestionRead('PullRequest', 'IC_pr9', 9) },
+    issues: { 'o/r': { 'cl:needs-human': [issue], 'cl:needs-decision': [decision] } },
+    questions: { 'o/r#5': makeQuestionRead('Issue', 'IC_issue5', 5), 'o/r#6': makeQuestionRead('Issue', 'IC_issue6', 6), 'o/r#9': makeQuestionRead('PullRequest', 'IC_pr9', 9) },
   });
   const run = cli.env({ PATH: '/usr/bin:/bin' });
 
@@ -287,6 +288,11 @@ test('cli: todo --json attaches structured question metadata via question.mts op
   const steps = JSON.parse(json.stdout).steps;
   const issueStep = steps.find((s: { kind: string; target: string }) => s.kind === 'owner-issue' && s.target === 'o/r#5');
   const prStep = steps.find((s: { kind: string; target: string }) => s.kind === 'merge' && s.target === 'o/r#9');
+  // A question asked after its label sets the step's time; a decision issue has its label's time and no question to answer by letter.
+  assert.equal(issueStep?.at, '2026-01-05T00:01:00.000Z');
+  assert.equal('at' in issueStep.question, false);
+  const decisionStep = steps.find((s: { target: string }) => s.target === 'o/r#6');
+  assert.deepEqual([decisionStep?.at, decisionStep?.question], ['2026-01-05T00:00:00.000Z', undefined]);
   assert.equal(issueStep?.question?.id, 'IC_issue5');
   assert.deepEqual(issueStep?.question?.options, [{ letter: 'A', label: 'Ship now', recommended: true }, { letter: 'B', label: 'Wait' }]);
   assert.equal(prStep?.question?.id, 'IC_pr9');

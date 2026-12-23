@@ -46,6 +46,7 @@ export {
   type EntryState,
   entryState,
   itemEntry,
+  markArgument,
   mishapEntry,
   proposalEntry,
 } from './attention-entries.ts';
@@ -144,7 +145,6 @@ export {
   CheckState,
   AttentionMark,
   AttentionMarks,
-  EntryId,
   MarkAction,
   ISSUE_REF_IN_TEXT,
   IssueRef,

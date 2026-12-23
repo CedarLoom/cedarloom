@@ -6147,6 +6147,8 @@ export interface components {
             kind: string;
             target: string;
             reason: string;
+            /** Format: date-time */
+            at?: string;
             question?: {
               id: string;
               options: {
@@ -6161,6 +6163,8 @@ export interface components {
             kind: string;
             target: string;
             reason: string;
+            /** Format: date-time */
+            at?: string;
             question?: {
               id: string;
               options: {
@@ -7741,6 +7745,8 @@ export interface components {
         state: 'seen' | 'resolved';
         /** Format: date-time */
         at: string;
+        /** Format: date-time */
+        event?: string;
       }[];
     };
     AttentionMarkInput: {
@@ -9854,6 +9860,8 @@ export interface components {
             kind: string;
             target: string;
             reason: string;
+            /** Format: date-time */
+            at?: string;
             question?: {
               id: string;
               options: {
@@ -9868,6 +9876,8 @@ export interface components {
             kind: string;
             target: string;
             reason: string;
+            /** Format: date-time */
+            at?: string;
             question?: {
               id: string;
               options: {
@@ -11448,6 +11458,8 @@ export interface components {
         state: 'seen' | 'resolved';
         /** Format: date-time */
         at: string;
+        /** Format: date-time */
+        event?: string;
       }[];
     };
     AttentionMark: {

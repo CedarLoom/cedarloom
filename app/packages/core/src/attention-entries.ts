@@ -1,5 +1,5 @@
 import type { MishapLog } from './machine.ts';
-import type { AttentionMarks, WatcherRuns } from './watcher-control.ts';
+import type { AttentionMarks, OwnerSteps, WatcherRuns } from './watcher-control.ts';
 import type { ProposalList } from './kaizen.ts';
 import type { TaskRecords } from './measures.ts';
 import type { ChoiceMade } from './choices.ts';
@@ -25,12 +25,16 @@ export type Marks = AttentionMarks['marks'] | null;
 const entryId = (kind: string, subject: string): string =>
   subject === '' ? kind : `${kind}:${subject.replace(/[^\x21-\x7E]/gu, encodeURIComponent).slice(0, 200)}`;
 
-/** An entry's state: new without a mark or when its latest event is newer than the mark, else the mark's. */
+/** An entry's state: new without a mark or when its latest event is newer than the marked one (the mark where it holds none), else the mark's. */
 export const entryState = ({ id, event }: Entry, marks: Marks): EntryState => {
   const mark = marks?.find((m) => m.id === id);
-  if (mark === undefined || (event !== null && Date.parse(event) > Date.parse(mark.at))) return 'new';
+  if (mark === undefined || (event !== null && Date.parse(event) > Date.parse(mark.event ?? mark.at))) return 'new';
   return mark.state;
 };
+
+/** An entry as the argument that marks it: its id, with the time of its latest event where it has one. */
+export const markArgument = ({ id, event }: Entry): string =>
+  event === null || Number.isNaN(Date.parse(event)) ? id : `${id}=${new Date(event).toISOString()}`;
 
 /** A task as Home names it: `owner/repo#n` by its issue, else its pull request, else its repository. */
 export const taskRef = ({ repo, issue, pr }: TaskRecords[number]): string => {
@@ -58,7 +62,12 @@ export interface EntryReads {
   overview: { health: { ended: string | null; polled: string | null } } | null;
   tasks: TaskRecords | null;
   runs: WatcherRuns | null;
+  steps: OwnerSteps | null;
 }
+
+/** An owner step as Home names it: its kind, then its target where it has one. */
+export const stepRef = ({ kind, target }: OwnerSteps['steps'][number]): string =>
+  target === '' ? kind : `${kind} ${target}`;
 
 const text = (value: Finding['params'][string] | undefined): string => (typeof value === 'string' ? value : '');
 
@@ -88,7 +97,10 @@ const ENTRIES: Partial<Record<Finding['code'], EntryOf>> = {
   'attention.check-warned': byParam('check'),
   'attention.health': (params) => [text(params['check']), text(params['since'])],
   'attention.pull-needs-owner': byParam('pull'),
-  'attention.owner-step': byParam('step'),
+  'attention.owner-step': (params, { steps }) => [
+    text(params['step']),
+    steps?.steps.find((step) => stepRef(step) === params['step'])?.at ?? null,
+  ],
   'attention.job-capped': byParam('job'),
   'attention.job-set-aside': byParam('job'),
   'attention.usage-near': (params) => [

@@ -35,7 +35,7 @@ No question tool unless the user asks for it: then at most four questions per ca
 
 ### Mark what it presented
 
-After presenting the message, run `cedarloom attention seen <id>...` once for every `cedarloom todo --json` question step it presented: a worker's question and a `cl:needs-decision` issue. The owner steps the summary only counts are not marked. A step's attention id is `owner-step:<kind> <target>` (`<kind>` alone when the target is empty), each character outside printable ASCII `!` to `~` URI-escaped, so a space is `%20`, and the part after `owner-step:` cut to 200 characters: `owner-step:owner-issue%20acme/app#2`. Where the command fails, report the error and go on; the steps stay new. Issues read from the issue provider have no entry.
+After presenting the message, run `cedarloom attention seen <id>[=<at>]...` once for every `cedarloom todo --json` question step it presented: a worker's question and a `cl:needs-decision` issue. The owner steps the summary only counts are not marked. A step's attention id is `owner-step:<kind> <target>` (`<kind>` alone when the target is empty), each character outside printable ASCII `!` to `~` URI-escaped, so a space is `%20`, and the part after `owner-step:` cut to 200 characters: `owner-step:owner-issue%20acme/app#2`. Where the step has `at`, add `=` and that time as printed, so a question asked later shows as new. Where the command fails, report the error and go on; the steps stay new. Issues read from the issue provider have no entry.
 
 ## 3. Apply the reply
 
