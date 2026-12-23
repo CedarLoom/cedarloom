@@ -42,7 +42,9 @@ it('last triage: each repository lists its tickets with the labels set, what a t
     ],
     NOW,
   );
-  const cells = [...html.matchAll(/<td[^>]*>(.*?)<\/td>/g)].map(([, cell = '']) => cell.replace(/<[^>]*>/g, ''));
+  const cells = [...html.matchAll(/<td[^>]*>(.*?)<\/td>/g)].map(([, cell = '']) =>
+    [...cell.matchAll(/(?:^|>)([^<]+)/g)].map(([, text]) => text).join(''),
+  );
   // biome-ignore format: a line per row
   expect(cells).toEqual([
     'acme/app#52', 'Round the totals', 'cl:risk:elevated, cl:p2', 'It changes sums.',
