@@ -65,7 +65,8 @@ function guarded(words: string[], depth: number): string[][] {
     const found = shellTexts(rest);
     // A call whose text the guard cannot tell from its options is one it cannot read (a RUN_FILL program).
     if (!found) return [rest, [RUN_FILL]];
-    return [...(found.script ? [rest] : []), ...found.texts.flatMap((text) => guardLine(text, depth + 1, false))];
+    const read = (text: string) => guardLine(text, depth + 1, false);
+    return [...(found.script ? [rest] : []), ...found.texts.flatMap(read), ...found.maybe.flatMap(read).filter((call) => !filled(call[0] ?? ''))];
   }
   if (/^git-credential(-|$)/.test(name)) return [['git', name.slice(4), ...rest.slice(1)]];
   if (CLI_FILES.has(name)) return [['cedarloom', ...rest.slice(1)]];

@@ -18,48 +18,56 @@ function values(letters: string, next: string, shell: Shell): number {
 // substitution or, beside plain variables, holds nothing an option cannot.
 function open(word: string): boolean {
   const rest = shown(word).replace(/\$(?:\w+|\{\w+\}|[@*#?!$-])/g, '');
-  return filled(word) && /^[-+$`]/.test(shown(word)) && (word.includes(SPLIT) || /[$`]/.test(rest) || /^[-+\w]*$/.test(rest));
+  return filled(word) && /^[-+$`]/.test(shown(word)) && (word.includes(SPLIT) || /[$`]/.test(rest) || /^[-+\w\s=]*$/.test(rest));
 }
 // Where one shell finds the text in a call's words, 0 where it runs none; file: the place of a script, which ksh runs as a text where no such
-// file is there; open: the place of the first word that leaves it open.
-function find(words: string[], shell: Shell): { text: number; file: number; open: number } {
-  let [k, command, letters] = [1, false, false];
+// file is there; open: the place of the first word that leaves it open; loose: the place of a value that may be an option instead.
+function find(words: string[], shell: Shell): { text: number; file: number; open: number; loose: number } {
+  let [k, command, letters, loose] = [1, false, false, 0];
   for (; k < words.length; k++) {
     const word = words[k]!;
-    if (open(word)) return { text: command ? k : 0, file: 0, open: k };
+    if (open(word)) return { text: command ? k : 0, file: 0, open: k, loose };
     if (!/^[-+]/.test(word)) break;
     if (word === '-' || word === '--' || (word === '+' && (shell === 'ksh' || shell === 'zsh'))) { k++; break; }
     let taken = 0;
-    if (word.startsWith('--') || (shell === 'bash' && !letters && LONG.test(word))) taken = (shell === 'bash' && VALUED.test(word)) || (shell === 'zsh' && word === '--emulate') ? 1 : 0;
+    // zsh takes + for the first - of a long option too.
+    if (word.startsWith('--') || (shell === 'zsh' && /^\+-./.test(word)) || (shell === 'bash' && !letters && LONG.test(word))) taken = (shell === 'bash' && VALUED.test(word)) || (shell === 'zsh' && word.slice(1) === '-emulate') ? 1 : 0;
     else {
       letters = true;
       // What stands behind zsh's and ksh's o is a name.
       const own = shell === 'ksh' || shell === 'zsh' ? word.replace(/o.*$/s, 'o') : word;
       command ||= own.includes('c');
       taken = values(own === word ? word.slice(1) : '', words[k + 1] ?? '', shell);
-      if (shell === 'zsh' && own.includes('b')) { k += taken + 1; break; }
+      // zsh ends its options at a - behind letters too.
+      if (shell === 'zsh' && (own.includes('b') || own.endsWith('-'))) { k += taken + 1; break; }
+      // ksh's o takes no value where the next word is an option, as a filled one may be.
+      if (shell === 'ksh' && taken && word.endsWith('o') && open(words[k + 1] ?? '')) {
+        if (command) return { text: k, file: 0, open: k + 1, loose };
+        loose ||= k + 1;
+      }
     }
     // An unquoted value may be no word or several.
     const value = words.slice(k + 1, k + 1 + taken).findIndex((w) => w.includes(SPLIT));
-    if (value >= 0) return { text: command ? k : 0, file: 0, open: k + 1 + value };
+    if (value >= 0) return { text: command ? k : 0, file: 0, open: k + 1 + value, loose };
     k += taken;
   }
   const place = k < words.length ? k : 0;
-  return { text: command ? place : 0, file: command ? 0 : place, open: 0 };
+  return { text: command ? place : 0, file: command ? 0 : place, open: 0, loose };
 }
 
-/** The texts a shell call (its words with the SPLIT marks) may run as commands, by any shell's reading, as a program's name does not tell which shell it is; null where the guard cannot tell which word is the text. script: whether the call may run a script or its input instead. */
-export function shellTexts(words: string[]): { texts: string[]; script: boolean } | null {
+/** The texts a shell call (its words with the SPLIT marks) may run as commands, by any shell's reading, as a program's name does not tell which shell it is; null where the guard cannot tell which word is the text. maybe: filled words that may be the text or an argument, judged by the calls they show. script: whether the call may run a script or its input instead. */
+export function shellTexts(words: string[]): { texts: string[]; maybe: string[]; script: boolean } | null {
   // An option of letters with a c, which names a text for a script too. Letters, then includes: one regex with c between two letter runs
   // backtracks quadratically on a long word.
   const named = words.findIndex((w, k) => k > 0 && /^-[A-Za-z]*$/.test(w) && w.includes('c'));
   const found = (['bash', 'dash', 'ksh', 'zsh'] as const).map((shell) => find(words, shell));
-  const first = Math.min(...found.filter((f) => f.open).map((f) => f.open));
-  if (found.some((f) => f.open && (f.text || named > f.open))) return null;
+  if (found.some((f) => f.open && (f.text || words.some((w, k) => k > f.open && /^[-+]\w*c/.test(w))))) return null;
   const places = new Set(found.map((f) => f.text).filter(Boolean));
-  const script = named < 0 || !places.size;
-  for (const { file } of found) if (file && !filled(words[file]!)) places.add(file);
+  const script = named < 0 || !places.size || words[named + 1] === undefined;
   if (named > 0) places.add(words[named + 1] === '--' ? named + 2 : named + 1);
   // Behind a word that may be the option itself, each word may be the text.
-  return { texts: words.filter((w, k) => places.has(k) || (k > first && !filled(w))), script };
+  const first = Math.min(...found.flatMap((f) => [f.open, f.loose]).filter(Boolean));
+  const files = new Set(found.map((f) => f.file).filter(Boolean));
+  const others = words.filter((_, k) => !places.has(k) && (k > first || files.has(k)));
+  return { texts: [...words.filter((_, k) => places.has(k)), ...others.filter((w) => !filled(w))], maybe: others.filter(filled), script };
 }

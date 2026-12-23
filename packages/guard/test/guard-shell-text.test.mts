@@ -12,7 +12,7 @@ const guard = (command: string) => decideHook(JSON.stringify({ hook_event_name: 
 // What stands before the text: option forms that bash, dash, ksh or zsh takes.
 const CALLS = [
   'sh -c', 'bash -lc', 'bash -euo pipefail -c', 'bash -c -e', 'bash -c -x --', 'bash -c --', 'bash -c -', 'bash -c +e', 'bash +c', 'bash -ce', 'bash -co pipefail', 'bash -c -o pipefail', 'bash -o "$MODE" -c', 'bash -O extglob -c', 'bash -c +O extglob',
-  'bash --norc -c', 'bash --rcfile x -c', 'bash -rcfile x -c', 'bash -e -rcfile', 'dash -oc errexit', 'dash -oo errexit nounset -c', 'zsh -oerrexit -c', 'zsh -c -oerrexit', 'zsh -c --no-errexit', 'zsh --emulate sh -c', 'zsh -c3', 'ksh -o -c', 'ksh -T 1 -c', 'ksh -cT1', 'ksh',
+  'bash --norc -c', 'bash --rcfile x -c', 'bash -rcfile x -c', 'bash -e -rcfile', 'dash -oc errexit', 'dash -oo errexit nounset -c', 'zsh -oerrexit -c', 'zsh -c -oerrexit', 'zsh -c --no-errexit', 'zsh --emulate sh -c', 'zsh -c3', 'zsh -c-', 'zsh -c +-', 'zsh -c +-errexit', 'ksh -o -c', 'ksh -T 1 -c', 'ksh -cT1', 'ksh',
 ];
 
 test('guard shell text: the text of a shell call is judged behind every form of the shell\'s options', async () => {
@@ -26,8 +26,8 @@ test('guard shell text: the text of a shell call is judged behind every form of 
 
 test('guard shell text: a call is refused as unread where the shell fills in a word that may be an option before the text', async () => {
   const unread = /refused a call whose program, command, options or request the shell supplies in a form the guard cannot read/;
-  for (const command of ["bash $OPTS -c 'ls'", 'bash "$X" -c \'ls\'', "bash -c $X 'ls'", 'bash -c "$X" \'ls\'', 'bash -c "-$X" \'ls\'', "bash -o $X -c 'ls'", 'sh -c "$(cat x)" x']) assert.match(await guard(command) ?? '', unread, command);
-  for (const command of ['bash "$SCRIPT"', 'bash $SCRIPT', 'bash "$DIR/run.sh" -c x "$Y"', 'bash -x "$SCRIPT" a b', 'bash -c "ls $DIR"', 'sh -c \'ls "$1"\' _ "$X"', 'bash -s -- "$X"', "ls | xargs -I{} sh -c 'ls \"$1\"' _ {}"]) assert.equal(await guard(command), null, command);
+  for (const command of ["bash $OPTS -c 'ls'", 'bash "$X" -c \'ls\'', "bash -c $X 'ls'", 'bash -c "$X" \'ls\'', 'bash -c "-$X" \'ls\'', "bash -o $X -c 'ls'", 'sh -c "$(cat x)" x', 'ksh -c -o "$X" errexit \'ls\'', 'bash "$X" +c \'ls\'', 'bash -norc --rcfile x "$X" -c \'ls\'']) assert.match(await guard(command) ?? '', unread, command);
+  for (const command of ['bash "$SCRIPT"', 'bash $SCRIPT', 'bash "$DIR/run.sh" -c x "$Y"', 'bash -x "$SCRIPT" a b', 'bash -c "ls $DIR"', 'sh -c \'ls "$1"\' _ "$X"', 'bash -s -- "$X"', 'bash "$SCRIPT" "$ARG" "release $TAG" "a && $B"', "ls | xargs -I{} sh -c 'ls \"$1\"' _ {}"]) assert.equal(await guard(command), null, command);
   // The word may be the option itself.
-  assert.match(await guard('bash "$X" \'gh pr merge 5\'') ?? '', /refused a merge/);
+  for (const command of ['bash "$X" \'gh pr merge 5\'', 'bash "$X" "gh pr merge $PR"', 'ksh -o "$X" errexit \'gh pr merge 5\'']) assert.match(await guard(command) ?? '', /refused a merge/, command);
 });
