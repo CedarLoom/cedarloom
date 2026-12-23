@@ -47,7 +47,8 @@ export const credited = (): Credited => ({ ...zero(), by: new Map() });
 // Adds the tokens of one model to a row.
 export const credit = (target: Credited, used: Spent, model: string) => {
   addSpent(target, used);
-  target.by.set(model, (target.by.get(model) ?? 0) + sumOf(used));
+  // A model without tokens costs nothing, so its missing price takes no row's cost.
+  if (hasTokens(used)) target.by.set(model, (target.by.get(model) ?? 0) + sumOf(used));
 };
 export const creditAll = (target: Credited, used: Credited) => {
   addSpent(target, used);

@@ -14,7 +14,7 @@ import { HOUR, isObject, readJson } from './values.mts';
 function costsOf(agents: string[]): SessionCosts {
   const file = join(stateFolder(), 'session-costs.json');
   const kept = readJson(file);
-  if (isObject(kept) && typeof kept['at'] === 'number' && Date.now() - kept['at'] < HOUR && String(kept['agents']) === String(agents)) return kept['costs'] as SessionCosts;
+  if (isObject(kept) && typeof kept['at'] === 'number' && Date.now() - kept['at'] < HOUR && String(kept['agents']) === String(agents) && isObject(kept['costs']) && isObject(kept['costs']['sessions']) && Array.isArray(kept['costs']['failed'])) return kept['costs'] as SessionCosts;
   const script = ccusage();
   const costs = sessionCosts(script, agents);
   if (!script) return costs;

@@ -111,7 +111,7 @@ async function scan(args: string[], scores: boolean, context: boolean) {
       cost = found && cost !== null ? cost + found.rate * n : null;
     }
     const setup = setupOf(row.session), server = row.kind === 'tool' ? serverOf(row.agent, row.name, setup) : null;
-    return { ...row, plugin: pluginOf(row.agent, row.kind, row.name, setup), ...(server === null ? {} : { mcp_server: server }), cost_usd: priced ? cost : null, estimated: true };
+    return { ...row, plugin: pluginOf(row.agent, row.kind, row.name, setup), ...(server === null ? {} : { mcp_server: server }), cost_usd: costs?.sessions[row.agent] ? cost : null, estimated: true };
   });
   const tokenRows = spent.map((row) => {
     const found = price(row, row.model);
