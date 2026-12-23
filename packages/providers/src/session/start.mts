@@ -27,7 +27,7 @@ import { credentialed } from './origin.mts';
 import { mainCheckout } from './pinned-env.mts';
 import { readJob, writeJob } from './process.mts';
 import { accountOf, inBox, pluginDirs, pluginFolders, pluginsOf, prepareClaude, refuseHooksOff, refuseOldCli, workerPlugin } from './settings.mts';
-import { ANY_SESSION, jobsDir, tempOf, type Job } from './status.mts';
+import { ANY_SESSION, endLeft, jobsDir, tempOf, type Job } from './status.mts';
 import { checkReads, COMMIT, composeProject, continuedBrief, git, inside, mergeArg, refusal, refuseFallback, workerEnv, wrapped, type WorkerAccount } from './worker.mts';
 import { BRIEF, EXCLUDED, readBrief, RESULT, writeBrief } from './worker-files.mts';
 import { adoptJob, cloned, foreignGit, prepareJob } from './worktree.mts';
@@ -99,10 +99,13 @@ export function sandboxOf(worker: Worker, name: string | undefined, plugins: str
   return { box, plugin, dirs, credentials, ...(checked.program ? { program: checked.program } : {}) };
 }
 
-// The watcher kills a start or continue at 120 s (packages/watcher/src/common.mts exec). The timed calls of a sandboxed one: the credentials, 20 s
-// together (COMMANDS_MS); ssh -G for an SSH origin rewrite, 10 s (origin.mts SSH_MS); srt's version, 10 s; claude --version, VERSION_MS; both claude plugin lists (prepareClaude), 20 s together (PLUGINS_MS); and the probe, 15 s twice,
-// so 100 s at most. The probe also stops at START_MS from this process's start, so its rollback runs before the kill, with git's own
-// calls in the rest. Under none, which runs none of the others, the Claude calls keep their own timeouts.
+// The watcher kills a start or continue at 120 s (packages/watcher/src/common.mts exec). The timed calls of a sandboxed one: the
+// credentials, 20 s together (COMMANDS_MS); ssh -G for an SSH origin rewrite, 10 s (origin.mts SSH_MS); srt's version, 10 s; claude
+// --version, VERSION_MS; both claude plugin lists (prepareClaude), 20 s together (PLUGINS_MS); in a continue the end of what the old job
+// left, 25 s and some short ps calls (status.mts endLeft); on macOS the sandbox's end, 10 s (seatbelt.mts RUN_MS); and the probe, 15 s
+// twice. The probe runs only until START_MS from this process's start, and the calls before it take about 105 s at most, so its rollback,
+// with one more sandbox's end, runs before the kill, with git's own calls in the rest. Under none, which runs none of the others, the
+// Claude calls keep their own timeouts.
 const VERSION_MS = 10_000;
 const BEGUN = Date.now();
 const START_MS = 100_000;
@@ -118,7 +121,8 @@ export function probe(box: SandboxProvider, boxJob: SandboxJob, cli: string, tok
   try { proxy = box.proxied?.(boxJob) ? proxyThread() : null; } catch (e) { throw refusal(`refused start: ${box.name}: ${(e as Error).message}`); }
   try {
     const job = proxy ? { ...boxJob, port: proxy.port } : boxJob;
-    try { box.wrap({ file: cli, args: [], env }, job, tokens); } catch (e) { throw refusal(`refused start: ${box.name}: ${(e as Error).message}`); }
+    // A host on which the sandbox could not end what the worker leaves (SandboxProvider end) starts none.
+    try { box.wrap({ file: cli, args: [], env }, job, tokens); box.end?.(job.dir); } catch (e) { throw refusal(`refused start: ${box.name}: ${(e as Error).message}`); }
     if (!box.engine) probeWith(box, job, tokens, env);
   } finally { proxy?.close(); }
 }
@@ -285,6 +289,7 @@ export function continueJob(id: string, argv: string[]) {
   const old = readJob<Job>(jobsDir(), id);
   if ('script' in old) throw new Error('a regenerate job runs no agent to continue');
   if (running(old)) throw new Error('the worker is running; stop it first');
+  endLeft(id, old);
   // Before anything moves: a clone that cleanup keeps (foreignGit) takes no new run.
   const foreign = cloned(old) ? foreignGit(old.worktree) : null;
   if (foreign) throw new Error(`the job's clone is kept: ${foreign}`);

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -253,6 +254,29 @@ test('watcher: time cap stop: a worker past its active minutes stops as capped w
   assert.equal(script('cap', 'o/r#7', 'x2').json.metrics.minutes.cap, 180);
 });
 
+// The folder of an ended srt job of the plain provider: its sweep fails where the job's home folder is missing, and has nothing to end without srt.json.
+function unswept(id) {
+  const folder = join(root, 'state', 'cedarloom', 'session', 'plain', id);
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(join(folder, 'job.json'), JSON.stringify({ job: id, pid: 99_999_999, started: 'ended', repo: root, worktree: worktree(id).path, gitDir: root, branch: 'feat/3-x', agent: 'claude', sandbox: 'srt' }));
+  writeFileSync(join(folder, 'srt.json'), '{}');
+  return folder;
+}
+test('watcher: a worker whose processes may still run keeps its job and slot past its time limit, and ends once they are gone', { skip: process.platform !== 'darwin' && 'srt ends them itself on Linux' }, () => {
+  const id = randomUUID(), folder = unswept(id);
+  const held = poll([{ job: id, sessionProvider: 'plain', repo: 'o/r', branch: 'feat/3-x', issue: 3, started: minutesAgo(91), agent: 'claude', sandbox: 'srt', caps: { minutes: 90 } }]);
+  assert.deepEqual([held.jobs[0].handled, held.workers, held.jobs[0].capped, endedOf(id)], [undefined, 1, { metric: 'minutes', cap: 90 }, []]);
+  // A status that fails another way confirms nothing.
+  const record = readFileSync(join(folder, 'job.json'));
+  writeFileSync(join(folder, 'job.json'), '{');
+  const unread = poll();
+  assert.deepEqual([unread.jobs[0].handled, unread.workers], [undefined, 1]);
+  writeFileSync(join(folder, 'job.json'), record);
+  rmSync(join(folder, 'srt.json'));
+  assert.equal(poll().jobs[0].handled, true);
+  assert.deepEqual(endedOf(id).map((e) => e.outcome), ['capped']);
+});
+
 test('watcher: schedule hours ci: the CI watch the scan reads before the stop decision keeps a scheduled run under its scheduleHours running', () => {
   // 70 minutes since its start, of scheduleHours 1; its session watched CI from 65 to 50 minutes ago: 55 active minutes.
   const cwd = join(root, 'w', 'k1');
@@ -429,4 +453,12 @@ test('watcher: waited out continues: a set-aside job continues in its worktree t
   const aside = { ...asking('q4', 25), waitedOut: true };
   assert.equal(cappedRun([aside], 'o/r', 7), aside);
   assert.equal(cappedRun([aside, { job: 'b', repo: 'o/r', pr: 7, handled: true }], 'o/r', 7), null);
+});
+
+test('watcher: a worker at its usage limit whose processes may still run waits to continue instead of ending', { skip: process.platform !== 'darwin' && 'srt ends them itself on Linux' }, () => {
+  const id = randomUUID();
+  unswept(id);
+  writeFileSync(join(dir, 'limits.json'), '{}');
+  const [job] = poll([{ ...limited(id, 1), sessionProvider: 'plain', sandbox: 'srt' }]).jobs;
+  assert.deepEqual([job.job, job.limited, job.stuck], [id, true, undefined]);
 });
