@@ -5,7 +5,7 @@
 // it and starts it again after an end no stop asked for (supervisor.mts); the user's service manager runs the supervisor and starts it
 // again after a kill or a reboot (service.mts). No agent runs until a worker starts. SIGUSR1 (`poll`) wakes
 // it early, as a change does, and that poll reads the ready issues too.
-// Usage: node cedarloom.mts start [--debug] | stop | end | status [--full] | resources [--since <t>] | list | poll | cap <owner/repo#n|KEY-n> <tokens|x2|unlimited>
+// Usage: node cedarloom.mts start [--debug] | stop | end | status [--full] | resources [--since <t>] | memory | list | poll | cap <owner/repo#n|KEY-n> <tokens|x2|unlimited>
 //   | logs [--since <t>] [--level <level>] [-n <lines>] | sensitive <json> | clones <json> | actions --since <t>
 import type { LogLevel } from '@cedarloom/shared/log';
 
@@ -34,6 +34,7 @@ const COMMANDS: Record<string, Command> = {
   end: { takes: none, run: async () => (await import('./commands/stop.mts')).end() },
   status: { takes: (rest) => none(rest) || (one(rest) && rest[0] === '--full'), run: async (rest) => (one(rest) ? (await read()).fullStatus() : (await read()).status()) },
   resources: { takes: (rest) => none(rest) || since(rest), run: async ([, from]) => (await read()).resourcesSince(from) },
+  memory: { takes: none, run: async () => (await import('./memory-use.mts')).memory() },
   list: { takes: none, run: async () => (await read()).list() },
   logs: { takes: any, run: async (rest) => (await read()).logs(rest) },
   sensitive: { takes: one, run: async ([input = '']) => (await read()).sensitive(input) },

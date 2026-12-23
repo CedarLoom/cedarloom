@@ -1,14 +1,18 @@
-// The watcher's daily cleanup (docs/watcher/scheduled.md#daily-cleanup), without gh or the session provider: which ended worker goes, when a
-// worker of a closed pull request goes with its work salvaged, which local branch of a merged pull request goes, which agent worktree
-// goes, which job folder no jobs.json record lists, which dependency folders of a kept worker, which worker containers and which old
-// session scratch folders go, which run journals go, the compiled code of another plugin version, and when the next run is due. It deletes work that only this machine holds only through a salvage.
-import { closeSync, constants, type Dirent, existsSync, lstatSync, openSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from 'node:fs';
-import { basename, isAbsolute, join, resolve, sep } from 'node:path';
+// The watcher's daily cleanup (docs/watcher/scheduled.md#daily-cleanup), without gh or the session provider: which ended worker goes,
+// when a worker of a closed pull request goes with its work salvaged, which local branch of a merged pull request goes, which agent
+// worktree goes, which job folder no jobs.json record lists, which dependency folders of a kept worker, which worker containers and which
+// old session scratch folders go, what goes early from one whose project folder is gone, which run journals go, the compiled code of
+// another plugin version, and when the next run is due. It deletes work that only this machine holds only through a salvage, except in a
+// scratch folder, which goes whole after its 3 or 30 days.
+import { closeSync, constants, copyFileSync, type Dirent, existsSync, lstatSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { hostname, tmpdir } from 'node:os';
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { BRANCH } from '@cedarloom/config/policy';
 import type { Containers } from '@cedarloom/contracts/session';
 import { foldRunToIndexes, listRuns, runDir } from '@cedarloom/flow/journal';
 import { workerTools } from '@cedarloom/providers/session/registry';
 import { writeFileAtomic } from '@cedarloom/shared/atomic-write';
+import { hookFreeGit, hookFreeGitBatch } from '@cedarloom/shared/git';
 import { requireProgram } from '@cedarloom/shared/lock';
 import { dropParts } from '@cedarloom/shared/log';
 import { exec } from './common.mts';
@@ -27,6 +31,8 @@ const HOUR = 3_600_000;
 const stderr = (e: unknown) => String((e as { stderr?: string }).stderr || (e as Error).message).trim().split('\n')[0];
 const failure = (e: unknown) => `not checked: ${stderr(e)}`;
 const DEPENDENCIES = new Set(['node_modules', '.venv', 'dist', 'build', '.turbo']);
+// The dependency folders of a scratch folder: without a git that ignores it, a dist or build may be a result.
+const SCRATCH_DEPENDENCIES = new Set(['node_modules', '.venv']);
 // The job ids the providers give and Claude Code's session ids: a job or session folder's name.
 const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -44,15 +50,17 @@ export function heldPaths(output: string) {
   return paths.flatMap((path) => [path, Buffer.concat(path.split(/\\x([0-9a-fA-F]{2})/).map((part, i) => i % 2 ? Buffer.from([parseInt(part, 16)]) : Buffer.from(part))).toString()]);
 }
 
-// The newest change below path, path included (mtime or ctime, as an extract keeps old mtimes), its disk use and whether a .git is
-// inside. It never follows a link.
-export function walk(path: string): { newest: number; bytes: number; git: boolean } {
+// The newest change below path, path included (mtime or ctime, as an extract keeps old mtimes), the newest one of a file alone, which
+// a removed dependency folder does not move, its disk use and whether a .git is inside. It never follows a link.
+export function walk(path: string): { newest: number; newestFile: number; bytes: number; git: boolean } {
   const st = lstatSync(path);
-  const out = { newest: Math.max(st.mtimeMs, st.ctimeMs), bytes: st.blocks * 512, git: false };
-  if (!st.isDirectory()) return out;
+  const newest = Math.max(st.mtimeMs, st.ctimeMs);
+  const out = { newest, newestFile: 0, bytes: st.blocks * 512, git: false };
+  if (!st.isDirectory()) return { ...out, newestFile: newest };
   for (const name of readdirSync(path)) {
     const inner = walk(join(path, name));
     out.newest = Math.max(out.newest, inner.newest);
+    out.newestFile = Math.max(out.newestFile, inner.newestFile);
     out.bytes += inner.bytes;
     out.git ||= name === '.git' || inner.git;
   }
@@ -116,6 +124,27 @@ export function cleanBranches(git: Git, base: string, mergedOf: (branch: string)
   return { deleted, kept };
 }
 
+// What a checkout holds beyond its commits. ref: refs/heads/<branch>, or HEAD when detached. rebuilt: the names of its dependency folders.
+function checkoutState(dir: string, at: Git, rebuilt = DEPENDENCIES) {
+  const [head = '', ref = ''] = at('rev-parse', 'HEAD', '--symbolic-full-name', 'HEAD').split('\n');
+  // Ignored files too: a removal deletes them, and one may be a local .env or settings file found nowhere else. Only an
+  // ignored dependency folder, which an install rebuilds, may go. matching lists such a folder itself, never a parent folder that
+  // holds only ignored paths; it ends in a slash, unlike a link or a quoted path.
+  const entries = at('status', '--porcelain', '--untracked-files=normal', '--ignored=matching').split('\n').filter(Boolean);
+  const dependency = (line: string) => line.startsWith('!! ') && line.endsWith('/') && rebuilt.has(basename(line.slice(3, -1)));
+  const changed = entries.filter((line) => !dependency(line)).join('\n');
+  const dependencies = entries.filter(dependency).map((line) => line.slice(3, -1));
+  return { head, ref, changed, dependencies, hidden: hiddenFiles(at), operations: operations(dir, at) };
+}
+// Why a checkout in this state holds work that no commit has, or null.
+function uncommitted({ changed, hidden, operations }: ReturnType<typeof checkoutState>): string | null {
+  if (changed) return `changed, untracked or ignored files in ${changed.split('\n').length} paths`;
+  if (hidden) return `${hidden} tracked files marked assume-unchanged or skip-worktree, whose edits git status hides`;
+  return operations.length ? `an unfinished operation: ${operations.join(', ')}` : null;
+}
+// lsof escapes a backslash and, without a UTF-8 locale, each non-ASCII byte: such a path could miss a process working in it.
+const checkable = (path: string) => /^[\x20-\x5b\x5d-\x7e]+$/.test(path);
+
 // Removes each worktree under <clone>/.claude/worktrees/ (Claude Code's agent worktrees) that has no changed or untracked file, no
 // ignored file outside a dependency folder (DEPENDENCIES) that holds no .git, no tracked file whose edits git status hides and no
 // unfinished operation, whose HEAD is in the head of a merged pull request of its branch (mergedOf) or, detached, in an origin
@@ -136,26 +165,12 @@ export function cleanAgentWorktrees(gitAt: (dir: string) => Git, clone: string, 
     if (!worktree.startsWith(agents)) continue;
     const keep = (why: string) => kept.push({ worktree, why });
     try {
-      // lsof escapes a backslash and, without a UTF-8 locale, each non-ASCII byte: such a path could miss a process working in it.
-      if (!/^[\x20-\x5b\x5d-\x7e]+$/.test(worktree)) { keep('its path holds a character the process check cannot match'); continue; }
+      if (!checkable(worktree)) { keep('its path holds a character the process check cannot match'); continue; }
       const at = gitAt(worktree);
-      const state = () => {
-        // ref: refs/heads/<branch>, or HEAD when detached.
-        const [head = '', ref = ''] = at('rev-parse', 'HEAD', '--symbolic-full-name', 'HEAD').split('\n');
-        // Ignored files too: a worktree remove deletes them, and one may be a local .env or settings file found nowhere else. Only an
-        // ignored dependency folder, which an install rebuilds, may go. matching lists such a folder itself, never a parent folder that
-        // holds only ignored paths; it ends in a slash, unlike a link or a quoted path.
-        const entries = at('status', '--porcelain', '--untracked-files=normal', '--ignored=matching').split('\n').filter(Boolean);
-        const dependency = (line: string) => line.startsWith('!! ') && line.endsWith('/') && DEPENDENCIES.has(basename(line.slice(3, -1)));
-        const changed = entries.filter((line) => !dependency(line)).join('\n');
-        const dependencies = entries.filter(dependency).map((line) => line.slice(3, -1));
-        return { head, ref, changed, dependencies, hidden: hiddenFiles(at), operations: operations(worktree, at) };
-      };
-      const checked = state();
+      const checked = checkoutState(worktree, at);
       const { head, ref } = checked;
-      if (checked.changed) { keep(`changed, untracked or ignored files in ${checked.changed.split('\n').length} paths`); continue; }
-      if (checked.hidden) { keep(`${checked.hidden} tracked files marked assume-unchanged or skip-worktree, whose edits git status hides`); continue; }
-      if (checked.operations.length) { keep(`an unfinished operation: ${checked.operations.join(', ')}`); continue; }
+      const work = uncommitted(checked);
+      if (work !== null) { keep(work); continue; }
       if (ref.startsWith('refs/heads/')) {
         const branch = ref.slice('refs/heads/'.length);
         if (!BRANCH.test(branch)) { keep(`its branch name ${branch} is not checked`); continue; }
@@ -168,7 +183,7 @@ export function cleanAgentWorktrees(gitAt: (dir: string) => Git, clone: string, 
       if (cwds().some((dir) => dir === worktree || dir.startsWith(worktree + sep))) { keep('a process works in it'); continue; }
       // After the process check: git status does not look inside an ignored folder, so the state read misses a new .git there.
       if (checked.dependencies.some((path) => walk(join(worktree, path)).git)) { keep('a dependency folder holds a .git'); continue; }
-      if (JSON.stringify(state()) !== JSON.stringify(checked)) { keep('it changed during the check'); continue; }
+      if (JSON.stringify(checkoutState(worktree, at)) !== JSON.stringify(checked)) { keep('it changed during the check'); continue; }
       // Without --force, git refuses a worktree that is locked, holds a submodule or has changed or untracked files.
       // git deletes the files, then the worktree's record even when a file could not go: what stays is in a folder no later run lists.
       try { git('worktree', 'remove', worktree); } catch (e) { keep(`its removal failed (a refusal deletes nothing, a partial delete leaves files without a worktree record): ${stderr(e)}`); continue; }
@@ -220,14 +235,17 @@ export function pruneDependencies(job: { handled?: boolean; count?: string }, st
 // Removes each Claude Code session scratch folder root/<project>/<session>/ once nothing in it changed for 3 days, no process holds
 // a path in it (held), no live session of configDirs names it and its transcript <configDir>/projects/*/<session>.jsonl did not
 // change for 3 days. Without a transcript in configDirs (Claude Code deleted it, or the session uses another config folder) the folder
-// waits 30 days, Claude Code's default transcript retention. root must be this user's own folder.
-export function sweepSessions(root: string, configDirs: string[], held: string[], now: number) {
-  const removed: Removal[] = [], failed: Failure[] = [];
+// waits 30 days, Claude Code's default transcript retention. One that stays while its project folder is gone (projectGone) loses its
+// dependency folders and clones early (sweepOrphan). root must be this user's own folder. Returns what went, what could not go and
+// each clone kept, why. cwds: the working folders of this machine's processes, read right before each clone's removal.
+export function sweepSessions(root: string, configDirs: string[], held: string[], now: number, cwds: () => string[]) {
+  const removed: Removal[] = [], failed: Failure[] = [], kept: Failure[] = [];
   const dir = resolve(root);
-  if (!existsSync(dir)) return { removed, failed };
+  if (!existsSync(dir)) return { removed, failed, kept };
   const st = lstatSync(dir);
   if (!st.isDirectory() || st.uid !== process.getuid?.()) throw new Error(`${root} is no folder of this user`);
-  const top = realpathSync(dir);
+  // As the disk spells it, which is how lsof names the files in use.
+  const top = realpathSync.native(dir);
   const changed = (file: string) => { try { const s = statSync(file); return Math.max(s.mtimeMs, s.ctimeMs); } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return 0; throw e; } };
   // Each session's newest transcript change.
   const transcripts = new Map<string, number>();
@@ -246,22 +264,179 @@ export function sweepSessions(root: string, configDirs: string[], held: string[]
     const record = JSON.parse(text) as { pid?: unknown; sessionId?: unknown };
     return Number.isInteger(record.pid) && (record.pid as number) > 0 && typeof record.sessionId === 'string' && alive(record.pid as number) ? record.sessionId : '';
   })));
+  // shortcut: no clone is checked with its remote after 5 minutes, as no poll runs meanwhile; a later cleanup goes on. Remember the clones checked
+  // if ones kept after that check hold back those behind them.
+  const end = Date.now() + 5 * 60_000;
   // A directory entry of a link is no directory.
   for (const project of readdirSync(top, { withFileTypes: true }).filter((d) => d.isDirectory())) {
+    let gone: boolean | undefined;
     for (const session of names(join(top, project.name)).filter((name) => ID.test(name))) {
       const path = join(top, project.name, session);
       try {
         if (!lstatSync(path).isDirectory() || live.has(session) || held.some((p) => inside(p, path))) continue;
         const transcript = transcripts.get(session);
-        if (transcript !== undefined && now - transcript < 3 * DAY) continue;
-        const { newest, bytes } = walk(path);
-        if (now - newest < (transcript === undefined ? 30 : 3) * DAY) continue;
-        rmSync(path, { recursive: true });
-        removed.push({ path, bytes });
+        if (transcript === undefined || now - transcript >= 3 * DAY) {
+          const { newest, bytes } = walk(path);
+          if (now - newest >= (transcript === undefined ? 30 : 3) * DAY) {
+            rmSync(path, { recursive: true });
+            removed.push({ path, bytes });
+            continue;
+          }
+        }
+        const quiet = now - (transcript ?? 0);
+        if (quiet < 12 * HOUR || !(gone ??= projectGone(project.name))) continue;
+        const out = sweepOrphan(path, now, quiet >= DAY ? end : 0, cwds);
+        removed.push(...out.removed);
+        failed.push(...out.failed);
+        kept.push(...out.kept);
       } catch (e) { failed.push({ path, why: reason(e) }); }
     }
   }
-  return { removed, failed };
+  return { removed, failed, kept };
+}
+
+// Whether path, as itself or as a project's folder name, is on a volume that may not be mounted now, so that a folder missing there may not be gone.
+export const mayUnmount = (path: string) => /^[-/](?:Volumes|Network|net|mnt|media|run[-/]media)[-/]/i.test(path);
+
+// Whether no path on this machine gives name, a project's folder name in Claude Code's scratch root: the project's path with each
+// character but ASCII letters and digits as a dash. Several paths can give one name, so each folder that could lead to one is read.
+// Not gone: a name Claude Code may have cut (200 characters), one on a volume that may not be mounted now, and one a folder that
+// cannot be read could hold.
+export function projectGone(name: string): boolean {
+  if (!/^-./.test(name) || name.length >= 200 || mayUnmount(name)) return false;
+  const found = (dir: string, rest: string): boolean => {
+    let entries: string[];
+    try { entries = readdirSync(dir); } catch (e) { return !['ENOENT', 'ENOTDIR'].includes((e as NodeJS.ErrnoException).code ?? ''); }
+    // Case aside, and in both Unicode forms: a path as typed can differ from the disk's.
+    return entries.some((entry) => [...new Set([entry, entry.normalize('NFC'), entry.normalize('NFD')])].some((form) => {
+      const key = form.replace(/[^a-zA-Z0-9]/g, '-').toLowerCase();
+      return rest === key || (rest.startsWith(`${key}-`) && found(join(dir, entry), rest.slice(key.length + 1)));
+    }));
+  };
+  return !found(sep, name.slice(1).toLowerCase());
+}
+
+// Takes from session, a scratch folder whose project folder is gone, what a tool or a remote gives back: each node_modules and .venv in
+// which nothing changed for 12 hours, that holds no .git and no file git tracks and beside or below which no process works, and, until
+// the time end, each clone in which no file changed for a day and cloneHolds finds nothing. It follows no link; everything else stays.
+function sweepOrphan(session: string, now: number, end: number, cwds: () => string[]) {
+  const removed: Removal[] = [], failed: Failure[] = [], kept: Failure[] = [];
+  const take = (path: string, bytes: number) => { rmSync(path, { recursive: true }); removed.push({ path, bytes }); };
+  // The processes' folders, read once for the dependency folders: a session can hold hundreds.
+  let working: string[] | undefined;
+  // checkout: the checkout dir lies in, if any.
+  const visit = (dir: string, checkout: string | null) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      if (!entry.isDirectory() || entry.name === '.git') continue;
+      const path = join(dir, entry.name);
+      try {
+        if (SCRATCH_DEPENDENCIES.has(entry.name)) {
+          const { newest, bytes, git } = walk(path);
+          if (now - newest < 12 * HOUR || git) continue;
+          // A folder's name can hold what a pathspec reads as a pattern.
+          if (checkout !== null && hookFreeGit(checkout)('--literal-pathspecs', 'ls-files', '-z', '--', relative(checkout, path))) continue;
+          if ((working ??= cwds()).some((at) => inside(at, checkout ?? dirname(path)))) continue;
+          take(path, bytes);
+          continue;
+        }
+        const git = lstatSync(join(path, '.git'), { throwIfNoEntry: false });
+        if (Date.now() < end && git?.isDirectory()) {
+          const { newestFile, bytes } = walk(path);
+          if (now - newestFile >= DAY) {
+            let why: string | null;
+            // A git that cannot read it proves nothing.
+            try { why = cloneHolds(path, cwds); } catch (e) { why = failure(e); }
+            if (why === null) { take(path, bytes); continue; }
+            kept.push({ path, why });
+          }
+        }
+        visit(path, git ? path : checkout);
+      } catch (e) { failed.push({ path, why: stderr(e) ?? '' }); }
+    }
+  };
+  visit(session, lstatSync(join(session, '.git'), { throwIfNoEntry: false }) ? session : null);
+  return { removed, failed, kept };
+}
+
+// Whether url reaches another machine over HTTPS or SSH, so that what it serves is a copy elsewhere, from the host it names.
+// shortcut: a name that only ssh's or the system's own config maps to this machine counts as another; ask `ssh -G` if that misleads.
+const elsewhere = (url: string) => {
+  const host = /^(?:https|ssh):\/\/(?:[^/@]*@)?(\[[^\]]*\]|\w[^/:]*)/i.exec(url)?.[1] ?? /^(?:[\w.-]+@)?(\w[\w.-]+):(?!\/\/|:)/.exec(url)?.[1];
+  const name = (text: string) => text.toLowerCase().replace(/\.$/, '').replace(/\.local$/, '');
+  return host !== undefined && !name(host).endsWith('localhost') && name(host) !== name(hostname()) && !/^(?:127\..*|0\.0\.0\.0|\[::1?\])$/.test(host);
+};
+
+// What git itself writes at the top of .git and a push or a fetch gives back; hooks is read on its own.
+const GITS_OWN = new Set(['HEAD', 'ORIG_HEAD', 'FETCH_HEAD', 'COMMIT_EDITMSG', 'branches', 'config', 'description', 'gc.log', 'hooks', 'index', 'info', 'logs', 'objects', 'packed-refs', 'refs', 'shallow']);
+
+// How many of tips, commits of clone, and of tags, its tag objects, the remotes on another machine do not serve now; null when none of
+// remotes, the URLs clone names, is on one. clone's own refs/remotes prove nothing: they stay as they are when a remote's URL changes or
+// its branch goes. So this asks each remote for its refs and fetches its branches into a new repository that borrows clone's objects and
+// goes afterwards; clone does not change. A shallow clone lends its boundary too. Without an answer it throws.
+function unserved(clone: string, remotes: string[], tips: string[], tags: string[]): number | null {
+  const dir = mkdtempSync(join(tmpdir(), 'cedarloom-remote-'));
+  try {
+    const git = hookFreeGit(dir, undefined, 60_000);
+    git('init', '-q', '--bare', '--template=', dir);
+    // Judged as the user's git config rewrites it (url.<base>.insteadOf), and here, where git contacts it: in clone, a URL can be another remote's name.
+    const urls = remotes.filter((url) => elsewhere(git('ls-remote', '--get-url', '--', url).trim()));
+    if (!urls.length) return null;
+    writeFileSync(join(dir, 'objects', 'info', 'alternates'), `${join(clone, '.git', 'objects')}\n`);
+    if (existsSync(join(clone, '.git', 'shallow'))) copyFileSync(join(clone, '.git', 'shallow'), join(dir, 'shallow'));
+    const served = new Set<string>();
+    for (const url of urls) {
+      for (const line of git('ls-remote', '--', url).split('\n').filter(Boolean)) served.add(line.split('\t')[0] ?? '');
+    }
+    // Nothing to fetch, and no download, when the remotes name each commit themselves.
+    if (!tips.every((oid) => served.has(oid))) for (const [i, url] of urls.entries()) {
+      git('fetch', '-q', '--no-tags', '--no-auto-maintenance', '--', url, `+refs/heads/*:refs/remote-${i}/*`);
+    }
+    // A served object clone lacks, as another branch's, says nothing about its commits.
+    const known = hookFreeGitBatch(dir)(['cat-file', '--batch-check'], [...served].map((oid) => `${oid}\n`).join('')).toString()
+      .split('\n').filter((line) => /^[0-9a-f]+ (?:commit|tag) /.test(line)).map((line) => `^${line.split(' ')[0]}`);
+    const commits = hookFreeGitBatch(dir)(['rev-list', '--count', '--stdin', '--not', '--all'], [...tips, ...known].map((line) => `${line}\n`).join('')).toString().trim();
+    if (!/^\d+$/.test(commits)) throw new Error('git rev-list gave no count');
+    return Number(commits) + tags.filter((oid) => !served.has(oid)).length;
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+}
+
+// Why clone, a folder with a .git folder of its own, holds something its remotes on other machines do not, or null: a change, an
+// untracked or an ignored file outside a dependency folder (checkoutState), a commit or tag of any ref or reflog that they do not serve
+// now (unserved), a hook, a file in .git that is not git's own (such as Git LFS's), another repository or a linked worktree, or a process
+// works in it. Read again after these checks, so a change made meanwhile keeps it. A read that fails throws. Its other settings in .git
+// (config, info/exclude) go with it.
+// shortcut: a clone made with --shared or --reference from this one loses the objects it borrowed, which its remote still serves; look for
+// its objects/info/alternates if that happens.
+function cloneHolds(clone: string, cwds: () => string[]): string | null {
+  if (!checkable(clone)) return 'its path holds a character the process check cannot match';
+  const git = hookFreeGit(clone);
+  if (git('rev-parse', '--path-format=absolute', '--show-toplevel', '--git-dir', '--git-common-dir').trim() !== [clone, join(clone, '.git'), join(clone, '.git')].join('\n')) return 'its git folder or work tree is another folder';
+  const read = () => {
+    const parts = readdirSync(clone).map((name) => ({ name, ...walk(join(clone, name)) }));
+    return {
+      newest: Math.max(...parts.map((p) => p.newest)),
+      nested: parts.some((p) => p.name !== '.git' && p.git) || existsSync(join(clone, '.git', 'modules')),
+      hooks: names(join(clone, '.git', 'hooks')).filter((name) => !name.endsWith('.sample')).length,
+      foreign: names(join(clone, '.git')).find((name) => !GITS_OWN.has(name)),
+      worktrees: git('worktree', 'list', '--porcelain', '-z').split('\0').filter((l) => l.startsWith('worktree ')).length,
+      urls: git('config', '--local', '-z', '--list').split('\0').flatMap((entry) => /^remote\..+\.url\n(.+)$/s.exec(entry)?.[1] ?? []),
+      tips: git('rev-list', '--no-walk', '--all', '--reflog', 'HEAD', ...(existsSync(join(clone, '.git', 'ORIG_HEAD')) ? ['ORIG_HEAD'] : [])).split('\n').filter(Boolean),
+      tags: git('for-each-ref', '--format=%(objecttype) %(objectname)').split('\n').filter((line) => line && !line.startsWith('commit ')).map((line) => line.split(' ')[1] ?? ''),
+      state: checkoutState(clone, git, SCRATCH_DEPENDENCIES),
+    };
+  };
+  const checked = read();
+  if (checked.nested) return 'it holds another repository';
+  if (checked.worktrees !== 1) return 'it has linked worktrees';
+  if (checked.hooks) return 'it has git hooks of its own';
+  const work = uncommitted(checked.state);
+  if (work !== null) return work;
+  if (checked.foreign !== undefined) return `its .git folder holds ${checked.foreign}, which is not git's own`;
+  const missing = unserved(clone, [...new Set(checked.urls)], checked.tips, checked.tags);
+  if (missing === null) return 'it has no remote on another machine';
+  if (missing) return `${missing} commits or tags, of a branch, tag, stash or reflog, that no remote serves`;
+  if (cwds().some((dir) => inside(dir, clone))) return 'a process works in it';
+  return JSON.stringify(read()) === JSON.stringify(checked) ? null : 'it changed during the check';
 }
 
 // How long after its last change a job folder that no jobs.json record lists stays (cleanUnlisted).
@@ -375,8 +550,15 @@ export function sweepCompileCache(folder: string, version: string): boolean {
   return true;
 }
 
+// Which cleanup is due at now, the last one at last (undefined: none since the watcher's start): the daily one, or the one of a low
+// disk, at most once an hour, while diskFree (null: not read) is at or below floor, or none.
+export function cleanupDue(last: number | undefined, time: string, now: number, diskFree: number | null, floor: number): 'daily' | 'low disk' | null {
+  if (last === undefined || now >= nextCleanup(last, time)) return 'daily';
+  return diskFree !== null && diskFree <= floor && now - last >= HOUR ? 'low disk' : null;
+}
+
 // The first time of day time (HH:MM, local) after last (ms).
-export function nextCleanup(last: number, time: string): number {
+function nextCleanup(last: number, time: string): number {
   const [hours = 0, minutes = 0] = time.split(':').map(Number);
   const next = new Date(last);
   next.setHours(hours, minutes, 0, 0);

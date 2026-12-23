@@ -2,8 +2,8 @@
 // stopping and removal of a job's containers, which the session providers' cleanup, regenerate.mts and the watcher run.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { realpathSync } from 'node:fs';
-import { basename, isAbsolute, resolve, sep } from 'node:path';
+import { lstatSync, readdirSync, realpathSync } from 'node:fs';
+import { basename, isAbsolute, join, resolve, sep } from 'node:path';
 import { requireProgram } from '@cedarloom/shared/lock';
 import type { Containers } from '@cedarloom/contracts/session';
 
@@ -178,6 +178,42 @@ export function removeContainers(found: Containers, shared?: { watched: Set<stri
     }
   }
   return { stopped, removed, images, volumes, kept };
+}
+
+// Removes the images the dev container CLI built for a workspace folder that is gone, made at least 2 days before now, that no
+// container's image is or builds on. The name proves the folder: vsc-<its name>-<sha256 of its path>, so an image goes only when that
+// is the hash of a path in one of parents, a folder that exists, and nothing is at that path. An image of any other folder stays, as
+// does one whose folder's name the CLI changed for the image (capitals). Without --force the engine refuses an image a container uses.
+// Each engine call takes at most 10 seconds and none starts after 20.
+export function removeFolderImages(parents: string[], engines: string[], now: number) {
+  const images: string[] = [], kept: string[] = [];
+  const end = Date.now() + 20_000;
+  const held = parents.filter((parent) => { try { readdirSync(parent); return isAbsolute(parent); } catch { return false; } });
+  const gone = (path: string) => { try { return lstatSync(path, { throwIfNoEntry: false }) === undefined; } catch { return false; } };
+  for (const name of engines) {
+    let file: string;
+    try { file = requireProgram(name); } catch { continue; }
+    try {
+      const refs = engine(file, ['images', '--format', '{{.Repository}}:{{.Tag}}']).split('\n').filter((ref) => {
+        const [, folder = '', hash] = /^(?:localhost\/)?vsc-([^/:]+)-([0-9a-f]{64})(?:-features)?(?:-uid)?:[^:/]+$/.exec(ref) ?? [];
+        return held.some((parent) => createHash('sha256').update(join(parent, folder)).digest('hex') === hash && gone(join(parent, folder)));
+      });
+      if (!refs.length) continue;
+      const used = containerLayers(file);
+      // A child image (a longer name) goes before its parent.
+      for (const ref of refs.sort((a, b) => b.length - a.length)) {
+        if (Date.now() > end) { kept.push(`${name} image ${ref} not removed: no time left`); continue; }
+        try {
+          const made = Date.parse(JSON.parse(engine(file, ['image', 'inspect', '--format', '{{json .Created}}', ref])) as string);
+          const image = layersOf(file, [ref])[0];
+          if (!(now - made >= 2 * 86_400_000) || !image || usedBy(used, image)) continue;
+          engine(file, ['rmi', ref]);
+          images.push(`${name} ${ref}`);
+        } catch (e) { kept.push(`${name} image ${ref} not removed: ${firstLine(e)}`); }
+      }
+    } catch (e) { kept.push(`${name} images not read: ${firstLine(e)}`); }
+  }
+  return { images, kept };
 }
 
 // Stops the running containers jobContainers found and keeps them all, for a later cleanup to remove. Its output names each stopped
