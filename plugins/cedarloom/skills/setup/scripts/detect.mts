@@ -12,9 +12,9 @@ import { AGENTS, HOSTS } from '@cedarloom/hosts/registry';
 import { program } from '@cedarloom/shared/git';
 import { help } from '@cedarloom/shared/help';
 
-// The programs setup branches on: the agents by the names cedarloom setup --agents takes, the container tools, the sandbox
+// The programs setup branches on: the agents by the names cedarloom setup --agents takes, which has no Copilot CLI, the container tools, the sandbox
 // runtime and the repository providers' CLIs.
-const AGENT_PROGRAMS = AGENTS.map((a) => HOSTS[a].program);
+const AGENT_PROGRAMS = AGENTS.filter((a) => a !== 'copilot').map((a) => HOSTS[a].program);
 const TOOLS = ['podman', 'docker', 'devcontainer', 'srt', 'gh', 'glab', 'tea', 'fj', 'az'] as const;
 // The Node.js version managers, in the order setup prefers them: the part of a Node.js path each owns, its command to install the
 // current LTS release and make it the default, and for one that installs Node.js as a package, its command to update it (the

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { report, satisfies } from '../skills/setup/scripts/detect.mts';
 
-const programs = { claude: true, codex: false, agy: true, opencode: false, copilot: false, podman: false, docker: false, devcontainer: false, srt: false, gh: true, glab: false, tea: false, fj: false, az: false };
+const programs = { claude: true, codex: false, agy: true, opencode: false, podman: false, docker: false, devcontainer: false, srt: false, gh: true, glab: false, tea: false, fj: false, az: false };
 const config = { repo: 'acme/app', sandbox: 'none', providers: { repository: 'github', issues: 'github' }, reviewBots: [], rules: true, rulesExtra: false };
 const facts = (over = {}) => ({
   node: '24.5.0', execPath: '/usr/local/bin/node', plugin: '0.46.0', ranges: { cli: '>=22.18.0 <23 || >=24.3.0', app: '>=26' }, cli: '0.46.0', app: '0.21.0', appLatest: '0.21.0',
@@ -55,7 +55,7 @@ test('setup detect: a missing or outdated app is offered at npm\'s newest versio
   assert.equal(report(facts({ app: '0.20.3' })).app.install, 'npm install --global @cedarloom/app@0.21.0');
   assert.equal(report(facts({ app: null, appLatest: null })).app.install, 'npm install --global @cedarloom/app');
   assert.equal(report(facts()).app.install, undefined);
-  assert.deepEqual(report(facts()).agents, { claude: true, codex: false, agy: true, opencode: false, copilot: false });
+  assert.deepEqual(report(facts()).agents, { claude: true, codex: false, agy: true, opencode: false });
 });
 
 test('setup detect: a config the loader refuses is reported, not guessed', () => {
