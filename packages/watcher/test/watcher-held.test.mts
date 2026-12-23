@@ -72,6 +72,7 @@ const run = () => {
 };
 const { cycle } = await import('../src/poll/cycle.mts');
 const { logAt } = await import('../src/common.mts');
+const { appendEvent } = await import('@cedarloom/flow/journal');
 
 test('watcher held follow-up: a follow-up for review threads that waits for room says so once per head on the pull request', () => {
   writeFileSync(comments, '');
@@ -117,15 +118,16 @@ test('watcher held ready issue: cl:needs-human limit holds a build while maxNeed
   writeFileSync(userConfig, JSON.stringify({ ...config, maxWorkers: 3, maxNeedsOwner: 1, flow: { triggers: { implement: { enabled: true } } } }));
   writeFileSync(labelled, JSON.stringify([{ number: 2, title: 'Issue 2', labels: [{ name: 'cl:ready-for-agent' }], createdAt: '2026-12-01T00:00:00Z', updatedAt: '2026-12-09T00:00:00Z', body: SPEC }]));
   writeFileSync(prLabels, '[{"name":"cl:needs-human"}]');
-  // #1 is a build worker's pull request, so it counts. A home that does not exist: the host check cannot read this machine's load and
-  // allows 2 workers, so the one running leaves room.
-  const worker = { job: 'worker-1', sessionProvider: providerScript, repo: 'o/a', issue: 1, branch: 'feat/1-x', pr: 1, handled: true, started: new Date().toISOString() };
-  writeFileSync(join(dir, 'jobs.json'), JSON.stringify([worker]));
+  // #1 is a flow run's pull request, so it counts. A home that does not exist: the host check cannot read this machine's load and
+  // allows 2 workers, so there is room.
+  appendEvent('flow-1', { event: 'run.started', repo: 'o/a', template: 'builtin/implement', risk: 'routine', issue: 1, pr: null, branch: 'feat/1-x', taskKeys: ['o/a#1'] });
+  appendEvent('flow-1', { event: 'pr.pushed', pr: 1, headSha: HEAD });
+  writeFileSync(join(dir, 'jobs.json'), '[]');
   process.env.HOME = join(root, 'no-home');
   try {
     const { lines } = run();
-    assert.ok(lines.includes('o/a#2: not picked: it waits for room under maxNeedsOwner 1 (1 wait for the owner)'), lines.join('\n'));
-    assert.deepEqual(JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8')).map((j) => j.job), ['worker-1']);
+    assert.ok(lines.some((l) => l.startsWith('o/a#2: not picked: it waits for room under maxNeedsOwner 1 (1 wait for the owner)')), lines.join('\n'));
+    assert.deepEqual(JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8')), []);
   } finally {
     process.env.HOME = root;
     writeFileSync(userConfig, JSON.stringify(config));

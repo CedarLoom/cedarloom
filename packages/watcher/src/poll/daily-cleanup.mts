@@ -137,7 +137,12 @@ export function cleanup(watched: [string, string | undefined][], daysKept: numbe
     } catch (e) { log(`cleanup: ${name} job folders not read: ${message(e)}`, 'warn'); }
   }
   try {
-    const expired = expiredRuns(jobs, Date.now(), daysKept * HOUR * 24);
+    const expired = expiredRuns(jobs, Date.now(), daysKept * HOUR * 24, (repo, pr) => {
+      try { return repositoryOf(repo).pullRequest(repo, pr).state === 'OPEN'; } catch (e) {
+        log(`cleanup: ${repo}#${pr} not read, its run journals kept: ${message(e)}`, 'warn');
+        return true;
+      }
+    });
     for (const u of expired.unreadable) log(`cleanup: run journal ${u.runId} unreadable, kept: ${u.error}`, 'warn');
     const { removed, kept } = sweepRuns(expired.runs);
     if (removed.length) log(`cleanup: run journals removed: ${removed.join(', ')}`);
