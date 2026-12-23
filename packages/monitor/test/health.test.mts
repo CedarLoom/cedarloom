@@ -52,7 +52,14 @@ test('health checks: each area reads fixture state', () => {
   assert.deepEqual([by['oldest-ready-wait']!.value, by['oldest-ready-wait']!.status], [`${REPO}#4: 30`, 'fail']);
   assert.deepEqual([by[`branch-red:${REPO}`]!.status, by[`branch-red:${REPO}`]!.value], ['fail', 5]);
   assert.deepEqual([by[`release-pr:${REPO}`]!.status, by[`release-pr:${REPO}`]!.value], ['fail', 60]);
-  assert.deepEqual([by['cpu-busy']!.value, by['cpu-busy']!.status], [90, 'warn']);
+  // Between the hold and hard lines the processor is in use, no finding; above the hard one it takes a lasting reading.
+  assert.deepEqual([by['cpu-busy']!.value, by['cpu-busy']!.status], [90, 'ok']);
+  const busy = (cpu: number) => ({ available: 2 ** 33, free: 2 ** 33, compressor: null, total: 2 ** 34, pressure: null, swapped: 0, cpu, load: 1, cores: 4, diskFree: 2 ** 40 });
+  const status = (before: number) => {
+    writeFileSync(join(folder, 'watcher.json'), JSON.stringify({ polled: ago(0.1), machine: busy(before) }));
+    return health({ folder, now: NOW, machine: () => busy(0.99), containers: () => [], orphans: () => 0, goneStyles: () => [] }).checks.find((c) => c.id === 'cpu-busy')!.status;
+  };
+  assert.deepEqual([status(0.5), status(0.99)], ['ok', 'fail']);
   assert.deepEqual([by['free-memory']!.status, by['leftover-containers']!.value, by['orphan-processes']!.status], ['warn', 2, 'ok']);
   assert.deepEqual([by['log-errors']!.value, by['log-errors']!.status], ['poll failed: boom N: 6', 'warn']);
   // Only a check that did not pass says what to do.

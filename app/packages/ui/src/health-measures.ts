@@ -55,6 +55,14 @@ export const scopeLimits = ({ health, limits }: Pick<Watched, 'health' | 'limits
     pulls: { used: open + starting, cap: maxOpenPullRequests },
   }));
 
+/** How many more workers fit on the host beside those working, and what limits them; null without a recent start check. */
+export const hostRoom = ({ limits }: Pick<Watched, 'limits'>) => {
+  const host = limits.find(({ name }) => name === 'host');
+  if (!host?.room) return null;
+  const { limit, limitedBy, other } = host.room;
+  return { working: host.workers, more: Math.max(0, limit - host.workers), limitedBy, other };
+};
+
 /** The held starts by the class of their reason, most first, then by class; a bar's share is its count of the most. */
 export const heldBars = (
   byReason: Readonly<Record<string, number>>,

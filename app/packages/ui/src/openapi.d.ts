@@ -6693,6 +6693,15 @@ export interface components {
         maxOpenPullRequests: number;
         open: number;
         starting: number;
+        room?: {
+          limit: number;
+          limitedBy: string;
+          reason: string;
+          other: {
+            name: string;
+            bytes: number;
+          } | null;
+        } | null;
       }[];
       actions: {
         days: {
@@ -10634,6 +10643,15 @@ export interface components {
         maxOpenPullRequests: number;
         open: number;
         starting: number;
+        room?: {
+          limit: number;
+          limitedBy: string;
+          reason: string;
+          other: {
+            name: string;
+            bytes: number;
+          } | null;
+        } | null;
       }[];
       actions: {
         days: {

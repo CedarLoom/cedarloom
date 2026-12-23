@@ -3883,3 +3883,11 @@ msgstr "{by, select, trigger {Triaged by its trigger} hand {Triaged by hand} oth
 #. js-lingui-explicit-id
 msgid "ui.triage.empty"
 msgstr "{ran, select, yes {No open ticket lacked a risk or priority label.} no {No triage ran yet. Switch on the trigger triage, or run cedarloom triage.} other {{ran}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.room"
+msgstr "{working} working, room for {more} more. Limit: {limitedBy, select, ceiling {worker limit} memory {memory} cpu {processor} load {processor load} disk {disk space} other {usage}}"
+
+#. js-lingui-explicit-id
+msgid "ui.room.other"
+msgstr "Largest other program: {name} ({size} GiB)."

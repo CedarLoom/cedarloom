@@ -2741,6 +2741,25 @@
     "ui.resources.used": ["Belegter Speicher des Rechners"],
     "ui.resources.vm": ["VM mit ", ["amount"]],
     "ui.resources.watcher": ["Supervisor ", ["supervisor"], ", Lauf ", ["run"], ", seine Kindprozesse ", ["children"]],
+    "ui.room": [
+      ["working"],
+      " arbeiten, Platz für ",
+      ["more"],
+      " weitere. Grenze: ",
+      [
+        "limitedBy",
+        "select",
+        {
+          "ceiling": ["Worker-Obergrenze"],
+          "memory": ["Speicher"],
+          "cpu": ["Prozessor"],
+          "load": ["Prozessorlast"],
+          "disk": ["Plattenplatz"],
+          "other": ["Nutzungslimit"]
+        }
+      ]
+    ],
+    "ui.room.other": ["Größtes anderes Programm: ", ["name"], " (", ["size"], " GiB)."],
     "ui.runs.field": [
       [
         "field",

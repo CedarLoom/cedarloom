@@ -12,6 +12,8 @@ import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
 import { Scoped } from './repo-scope.tsx';
 import { itemOf } from './starts.tsx';
+import { hostRoom } from './health-measures.ts';
+import { RoomLine } from './room-line.tsx';
 import type { Task } from './task-measures.ts';
 import { useNow } from './when.tsx';
 
@@ -21,9 +23,13 @@ type Schemas = components['schemas'];
 const REFRESH_MS = 60_000;
 
 // The host's workers against its cap, the next start, and the owner's open steps or why they did not load.
-const Slots = ({ data, steps }: { data: BoardMatrixData; steps: ReactNode }): ReactNode => (
+const Slots = ({ data, room, steps }: { data: BoardMatrixData; room: ReturnType<typeof hostRoom>; steps: ReactNode }): ReactNode => (
   <Group gap="md">
-    {data.slots !== null && <Text fw={600}>{text('ui.board.slots', data.slots)}</Text>}
+    {room === null ? (
+      data.slots !== null && <Text fw={600}>{text('ui.board.slots', data.slots)}</Text>
+    ) : (
+      <RoomLine room={room} />
+    )}
     {data.next === null ? (
       <Text>{text('ui.board.next', { next: null })}</Text>
     ) : (
@@ -130,7 +136,7 @@ export const Board = ({ client }: { client: Api }): ReactNode => {
                   ...(journal?.findings ?? []),
                 ]}
               >
-                <Slots data={data} steps={stepsSlot(todo, todoFailure, keep, todoRead.again)} />
+                <Slots data={data} room={hostRoom(overview)} steps={stepsSlot(todo, todoFailure, keep, todoRead.again)} />
                 <BoardMatrix data={data} client={client} />
               </WithFindings>
             );
