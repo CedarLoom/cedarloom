@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { LABELS } from '@cedarloom/config/config';
-import { branchOf, branchStem, filesOf, outsideTrust, paths, pick, threadText } from '../src/ready.mts';
+import { branchOf, branchStem, filesOf, paths, pick, threadText } from '../src/ready.mts';
 import { SPEC } from '../../shared/test/spec.mts';
 
 const issue = (number, labeler, labels = [], blockers = [], files = [], body = SPEC) => ({ number, labeler, blockers, files, body, labels: labels.map((name) => ({ name })) });
@@ -114,22 +114,6 @@ test('ready: the thread leaves out a comment by an author without write access a
     'Comment, collab, 2026-12-03T00:00:00Z, https://github.com/o/r/issues/7#3', '', '> Name it --dry.', '',
     'Comments left out: 1',
   ].join('\n'));
-});
-
-test('ready: an outside tracker\'s text counts only when its creator and every editor are trusted', () => {
-  const account = (author) => ({ author, association: 'NONE' });
-  const trust = outsideTrust((p) => p.author === 'owner' || p.author === 'collab');
-  const counts = (author, editors) => trust({ author, association: 'OWNER', editors, body: 'Goal: add the flag.', at: '2026-12-01T00:00:00Z', url: 'https://acme.atlassian.net/browse/PROJ-7' });
-  assert.deepEqual([
-    counts('owner', []),
-    counts('owner', [account('collab')]),
-    counts('collab', [account('owner'), account('collab')]),
-    counts('stranger', []),
-    counts('owner', [account('stranger')]),
-    counts('owner', [account('collab'), account('stranger')]),
-    counts('owner', [account(null)]),
-    counts('owner', undefined),
-  ], [true, true, true, false, false, false, false, false]);
 });
 
 test('ready: an issue\'s branch names its number, after its tracker\'s slug for an outside one', () => {

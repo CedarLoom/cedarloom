@@ -7,6 +7,7 @@ import { installSessionProvider } from '../../shared/test/ext-provider.mts';
 import { buildFirst, sshOrigin } from './flow-start.mts';
 import { initRepo } from '../../shared/test/git-repo.mts';
 import { SPEC } from '../../shared/test/spec.mts';
+import { UNEDITED } from './unedited.mts';
 
 // One state folder per test file: the watcher reads XDG_STATE_HOME once, on import.
 const root = mkdtempSync(join(tmpdir(), 'areas-'));
@@ -39,6 +40,7 @@ mkdirSync(bin);
 const head = '{"target":{"oid":"' + 'd'.repeat(40) + '","statusCheckRollup":{"state":"SUCCESS"},"history":{"nodes":[{"oid":"' + 'd'.repeat(40) + '","author":{"email":"me@example.com"}}]}}}';
 writeFileSync(join(bin, 'gh'), `#!/bin/sh
 case "$*" in
+  *userContentEdits*) echo '${UNEDITED}' ;;
   "api user --jq .login") echo me ;;
   *"r0: repository"*) echo '{"data":{"r0":{"defaultBranchRef":${head}}}}' ;;
   *git/trees/*) printf '%s\n' apps/web/page.ts apps/cli/main.ts packages/cli-x/index.ts package.json ;;

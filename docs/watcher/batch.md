@@ -29,7 +29,7 @@ An issue joins a batch only while the batch holds fewer than `issues` issues and
 
 A batch starts as its first issue does: it takes that issue's turn in the start order and one worker slot, and the files of all its issues count in the area limits. Its other issues wait with it, with the reason `batched with #<first>`.
 
-At its start the watcher reads each issue again. One no longer open, ready, unclaimed, written by a trusted author, now critical or held by the owner's `ready.before` steps stays out and starts alone later, and so does each issue that waits for it as a blocker; the others run as a batch where two or more remain. A batch's first issue held for a reason of its own (a `ready.before` step, a size with no runnable candidate, a missing flow template) starts alone from then on, and the other issues group without it.
+At its start the watcher reads each issue again. One no longer open, ready, unclaimed or of trusted text ([Trusted text](follow-ups.md#trusted-text)), one now critical, or one held by the owner's `ready.before` steps stays out and starts alone later, and so does each issue that waits for it as a blocker; the others run as a batch where two or more remain. A batch's first issue held for a reason of its own (a `ready.before` step, a size with no runnable candidate, a missing flow template) starts alone from then on, and the other issues group without it.
 
 ## The run
 
