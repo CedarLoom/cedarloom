@@ -20,7 +20,7 @@ const SUBCOMMANDS = ['read', 'check', 'pick', 'wrap'];
 export const READ_MS = 13_000;
 export const PICK_MS = 10_000;
 
-type Ids = { id: string }[];
+type Flagged = { id: string; active: boolean }[];
 
 // The answer of name's subcommand to input (a JSON text the schema's <sub>.input holds), as core uses it.
 export async function runAccounts(sub: string, name: string, input: string): Promise<Record<string, unknown>> {
@@ -31,15 +31,18 @@ export async function runAccounts(sub: string, name: string, input: string): Pro
   if (!('output' in res)) throw new Error(`${name} ${sub} refused`);
   const out = res.output;
   // runExtensionProvider checked input against the schema, so it parses.
-  const asked = JSON.parse(input) as { agent?: string; usage?: { accounts?: Ids } };
+  const asked = JSON.parse(input) as { agent?: string; usage?: { accounts?: Flagged } };
   if (sub === 'read') {
     if (out['agent'] !== asked.agent || (out['state'] === 'read' && (out['accounts'] as { agent: string }[]).some((a) => a.agent !== asked.agent))) throw new Error(`${name} read ${asked.agent} answered for another agent`);
     return { ...out, reader: name };
   }
   if (sub === 'check') return { provider: name, ...out };
   if (sub === 'pick') {
-    const picked = out['account'] as { id: string } | null;
-    if (picked && !(asked.usage?.accounts ?? []).some((a) => a.id === picked.id)) throw new Error(`${name} picked account ${picked.id}, which its reading does not hold`);
+    const picked = out['account'] as Flagged[number] | null;
+    const held = (asked.usage?.accounts ?? []).filter((a) => a.id === picked?.id);
+    if (picked && !held.length) throw new Error(`${name} picked account ${picked.id}, which its reading does not hold`);
+    // The flag chooses how the worker starts: an active account runs the agent directly, any other through wrap.
+    if (picked && held.some((a) => a.active !== picked.active)) throw new Error(`${name} picked account ${picked.id} as ${picked.active ? 'active' : 'not active'}, which its reading holds as ${picked.active ? 'not active' : 'active'}`);
   }
   return out;
 }
