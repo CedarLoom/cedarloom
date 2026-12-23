@@ -1,11 +1,12 @@
 // The daily cleanup: worktrees, branches, containers, logs and old records.
 import { existsSync, readdirSync, statfsSync } from 'node:fs';
-import { homedir, tmpdir } from 'node:os';
-import { dirname, isAbsolute, join } from 'node:path';
+import { homedir } from 'node:os';
+import { dirname, join } from 'node:path';
 import { accountsMap } from '@cedarloom/config/config';
 import { readAccounts } from '@cedarloom/config/provider-reads';
 import { pickAccountsProvider } from '@cedarloom/contracts/accounts';
 import { PROVIDERS, type Status } from '@cedarloom/contracts/session';
+import { HOSTS } from '@cedarloom/hosts/registry';
 import { imageRepository } from '@cedarloom/providers/sandbox/registry';
 import { workerHost, workerTools } from '@cedarloom/providers/session/registry';
 import { hookFreeGit } from '@cedarloom/shared/git';
@@ -13,7 +14,7 @@ import { requireProgram } from '@cedarloom/shared/lock';
 import { sameRepo } from '@cedarloom/shared/repository';
 import { profilesNamed } from '@cedarloom/shared/state';
 import { readHost } from '../capacity.mts';
-import { cleanAgentWorktrees, cleanBranches, cleanUnlisted, expiredRuns, jobsAt, lsofPaths, mayUnmount, mergedLookup, pruneDependencies, pruneUnlisted, retire, salvageDue, staleContainers, sweepCompileCache, sweepRuns, sweepSessions, unlisted, UNLISTED_PROVIDERS } from '../cleanup.mts';
+import { cleanAgentWorktrees, cleanBranches, cleanUnlisted, expiredRuns, jobsAt, lsofPaths, mayUnmount, mergedLookup, pruneDependencies, pruneUnlisted, retire, salvageDue, staleContainers, sweepCompileCache, sweepConversations, sweepRuns, sweepSessions, unlisted, UNLISTED_PROVIDERS } from '../cleanup.mts';
 import { cleaned, type Cleaned, cloneDir, cloneOf, COMMIT, cwds, DIR, exec, HOUR, loader, log, message, MISHAP, missingJob, readJobs, removals, repoConfig, repositoryOf, SALVAGE, VERSION, writeJobs } from '../common.mts';
 import { configDirs, DISK_FLOOR, provider } from '../starts.mts';
 const { jobContainers, removeContainers, removeFolderImages } = workerTools;
@@ -31,17 +32,20 @@ export const freeAt = (path: string) => { try { const disk = statfsSync(path); r
 const GIB = 2 ** 30;
 // The folders Orca makes its workspaces in by default, one per repository.
 const orcaRepositories = () => { const root = join(homedir(), 'orca', 'workspaces'); try { return readdirSync(root).map((name) => join(root, name)); } catch { return []; } };
-// Claude Code's session scratch root, as its CLAUDE_CODE_TMPDIR documents it, and its config folders: each ~/.claude* folder and
-// CLAUDE_CONFIG_DIR.
-const scratchRoot = () => {
-  const set = process.env['CLAUDE_CODE_TMPDIR'];
-  return join(set && isAbsolute(set) ? set : process.platform === 'darwin' ? '/tmp' : tmpdir(), `claude-${process.getuid?.()}`);
-};
+
+// The sweep of Claude Code's scratch folders in root, once its accounts provider named the session profiles.
+function claudeSweep(root: string) {
+  const accounts = accountsMap(loader(undefined, '{}').accounts);
+  const from = pickAccountsProvider('claude', accounts);
+  // A reading names the session profiles. No start asked for one yet, as after an update; none runs while host.json turns them off.
+  if (!profilesNamed(from) && readHost(DIR)?.usage) readAccounts(['claude'], accounts);
+  return (open: string[]) => sweepSessions(root, configDirs(), from, open, Date.now(), cwds);
+}
 
 // The daily cleanup, on this machine only: removes ended workers through the provider (their containers, running ones stopped first, and images too), also for a
 // repository whose config is refused, as daysKept is the machine's; prunes worktrees whose folder is gone,
 // removes merged agent worktrees and deletes local branches of merged pull requests in the watched clones that exist; it makes no clone and deletes none. In a finished worker
-// it keeps it removes the dependency folders, and it removes old Claude Code session scratch folders, and early the pushed clones of a local
+// it keeps it removes the dependency folders, and it removes the agents' old session scratch folders, and early the pushed clones of a local
 // folder in one, and every pushed clone and the dependency folders once its project folder is gone; without lsof all of these stay. Work only
 // this machine holds stays, listed in the log, until a built-in provider salvages it daysKept days after its pull request merged or
 // closed (salvageDue), or daysKept days after the last change in the worktree of a job jobs.json does not list (quiet), and so do stopped containers outside the providers' state folders and low disk. Containers a worker
@@ -189,19 +193,17 @@ export function cleanup(watched: [string, string | undefined][], daysKept: numbe
       if (names.length) log(`cleanup: ${names.length} stopped ${engine} containers, not removed: ${names.join(', ')}`);
     } catch (e) { log(`cleanup: ${engine} containers not read: ${message(e)}`, 'warn'); }
   }
-  if (process.getuid) try {
-    const accounts = accountsMap(loader(undefined, '{}').accounts);
-    const from = pickAccountsProvider('claude', accounts);
-    // A reading names the session profiles. No start asked for one yet, as after an update; none runs while host.json turns them off.
-    if (!profilesNamed(from) && readHost(DIR)?.usage) readAccounts(['claude'], accounts);
-    // Read again: the work above can take minutes.
-    const openNow = openPaths('session scratch folders');
+  if (process.getuid) for (const { name, scratch } of Object.values(HOSTS)) if (scratch) try {
+    const root = scratch.root(process.env), { folder } = scratch;
+    const sweep = folder === null ? claudeSweep(root) : (open: string[]) => sweepConversations(root, folder, open, Date.now(), cwds);
+    // Read again for each: the work above can take minutes.
+    const openNow = openPaths(`${name} scratch folders`);
     if (openNow) {
-      const swept = sweepSessions(scratchRoot(), configDirs(), from, openNow, Date.now(), cwds);
+      const swept = sweep(openNow);
       logRemovals('cleanup: session scratch', swept);
       for (const k of swept.kept) log(`cleanup: session scratch: kept clone ${k.path}: ${k.why}`);
     }
-  } catch (e) { log(`cleanup: session scratch: ${message(e)}`, 'warn'); }
+  } catch (e) { log(`cleanup: ${name} session scratch: ${message(e)}`, 'warn'); }
   for (const path of new Set([DIR, ...clones])) {
     const free = freeAt(path);
     if (free === null) log(`cleanup: free disk at ${path} not read`, 'warn');

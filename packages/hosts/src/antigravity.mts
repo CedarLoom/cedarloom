@@ -52,6 +52,8 @@ export const antigravity = {
   envVersion: () => null,
   stateFolder: (env) => join(env['HOME'] || homedir(), '.gemini'),
   noMainInterface: null,
+  // The CLI's alone: the desktop app keeps its conversations in .gemini/antigravity.
+  scratch: { root: (env) => join(env['HOME'] || homedir(), '.gemini', 'antigravity-cli', 'brain'), folder: 'scratch' },
   stateVar: null,
   workerSettings: false,
   ownSandbox: true,
