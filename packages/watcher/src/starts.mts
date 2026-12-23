@@ -58,11 +58,12 @@ export function readCaps(say: (line: string, level: Level) => void = log): Caps 
 // with features.scores off), as the usage scan reads them from the transcripts of its worktree since it started, on its agent where the
 // watcher started it, and the tokens of the external reviewers below its temporary folder, on any agent, as reviewer rows; all unreadable, said with why (say, the log by default), where its status named no worktree, the scan refuses (monitor.scripts off, say) or finds
 // no session: unreadable, not a job that spent nothing. ci: the foreground calls of its sessions that watched CI since its run's start,
-// each from its call to its result (or the scan), null where unreadable.
-export function spent(job: Pick<Job, 'repo' | 'job' | 'started' | 'begun' | 'agent' | 'worktree' | 'temp'>, say: (line: string, level: Level) => void = log): { tokens: Tokens[] | 'unreadable'; sessions: string[] | 'unreadable'; calls: Calls | 'unreadable' | null; ci: Interval[] | null } {
+// each from its call to its result (or the scan), null where unreadable. references: the skills' reference files its sessions and reviewers
+// read, absent where unreadable: a sandboxed worker's transcripts go with its job, so its ended event keeps them.
+export function spent(job: Pick<Job, 'repo' | 'job' | 'started' | 'begun' | 'agent' | 'worktree' | 'temp'>, say: (line: string, level: Level) => void = log): { tokens: Tokens[] | 'unreadable'; sessions: string[] | 'unreadable'; calls: Calls | 'unreadable' | null; ci: Interval[] | null; references?: string[] } {
   const none = (why: string) => { say(`${job.repo}: job ${job.job}: tokens not read: ${why}`, 'warn'); return { tokens: 'unreadable' as const, sessions: 'unreadable' as const, calls: 'unreadable' as const, ci: null }; };
   if (!job.worktree) return none('its status named no worktree');
-  let scan: { usage: { session: string; kind: string; errors: number; repeats?: number; ci_waits?: [string, string][]; reviewer: boolean }[]; tokens: (Tokens & { session: string })[] };
+  let scan: { usage: { session: string; kind: string; name: string; errors: number; repeats?: number; ci_waits?: [string, string][]; reviewer: boolean }[]; tokens: (Tokens & { session: string })[] };
   try { scan = JSON.parse(exec(process.execPath, [SCAN, '--json', '--since', job.started, ...(job.agent ? ['--agent', job.agent] : []), '--worktree', job.worktree, ...(job.temp ? ['--temp', job.temp] : [])])); } catch (e) { return none(message(e)); }
   // A session can have tool rows and no token row: an interrupted turn's <synthetic> model used no tokens. A reviewer's sessions and
   // tool calls are not the worker's.
@@ -72,7 +73,8 @@ export function spent(job: Pick<Job, 'repo' | 'job' | 'started' | 'begun' | 'age
   const calls = hookSettings().features.scores ? { failed: tools.reduce((s, r) => s + r.errors, 0), repeated: tools.reduce((s, r) => s + (r.repeats ?? 0), 0) } : null;
   // A continued run's CI watch counts from its own start: where it kept the worktree, the scan also holds the run's before it.
   const ci = tools.flatMap((r) => r.ci_waits ?? []).filter(([from]) => Date.parse(from) >= runStart(job)).map(([from, to]) => ({ from, to }));
-  return { tokens: tokensOf(scan.tokens), sessions, calls, ci };
+  const references = [...new Set(scan.usage.filter((r) => r.kind === 'reference').map((r) => r.name))].toSorted();
+  return { tokens: tokensOf(scan.tokens), sessions, calls, ci, references };
 }
 // A model or effort name as stored; anything else becomes other. A session provider keeps built-in and <extension id>/<provider> names.
 const NAME = /^[\w.:@-]{1,100}$/;
@@ -87,7 +89,7 @@ function exitOf(job: Job, say: (line: string, level: Level) => void = log): stri
   try { at = lastWrite(job.worktree, [...configDirs().map((dir) => join(dir, 'projects')), ...claudeProjects().slice(1)]); } catch (e) { say(`${job.repo}: job ${job.job}: exit time not read: ${message(e)}`, 'warn'); return null; }
   return at !== null && at >= Date.parse(job.started) ? new Date(at).toISOString() : null;
 }
-export type EndedUsage = { exitAt: string | null; ci: Interval[] | null; tokens: Tokens[] | 'unreadable'; sessions: string[] | 'unreadable'; calls: Calls | 'unreadable' | null };
+export type EndedUsage = { exitAt: string | null } & ReturnType<typeof spent>;
 export function collectEnded(job: Job, say: (line: string, level: Level) => void = log): EndedUsage {
   const exitAt = exitOf(job, say);
   const used = spent(job, say);

@@ -40,11 +40,11 @@ export function issuesOfPull(repo: string, pr: Pr, jobs: Job[], runs: ReturnType
   for (const r of runs) for (const n of [r.issue, ...(r.batch?.issues ?? [])]) if (n !== null) refs.set(`${issueHome(r)}#${n}`.toLowerCase(), { repo: issueHome(r), number: n });
   return refs;
 }
-export function mergeGrade(repo: string, pr: Pr, jobs: Job[], runs: ReturnType<typeof flowRunsOf>, labelledCritical: boolean, self: string, appBot?: string | null): Graded {
+export function mergeGrade(repo: string, pr: Pr, issues: ReturnType<typeof issuesOfPull>, jobs: Job[], runs: ReturnType<typeof flowRunsOf>, labelledCritical: boolean, self: string, appBot?: string | null): Graded {
   const built = builtBy(repo, pr, jobs);
   return grade({
     body: isOwnAuthor(pr.author?.login, self, appBot) ? repositoryOf(repo).pullRequest(repo, pr.number).body : null,
-    issues: [...issuesOfPull(repo, pr, jobs, runs).values()].map((i) => {
+    issues: [...issues.values()].map((i) => {
       const ref = `${i.repo}#${i.number}`;
       try { return { ref, body: trackerOf(i.repo).issue(i.repo, i.number)?.body ?? null }; } catch (e) {
         if (RATE_LIMIT.test(`${message(e)} ${String((e as { stderr?: unknown }).stderr ?? '')}`)) throw e;

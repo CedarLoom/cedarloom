@@ -1,5 +1,6 @@
 // The reference-prune proposals of kaizen.mts --propose: one per reference file (skills/<skill>/references/<file>.md) of the cedarloom
-// and the cedarloom-skills plugin that no session read in the last 30 days, by the usage scan.
+// and the cedarloom-skills plugin without a read in the last 30 days, by the usage scan and by the ended events of the watcher's
+// jobs (tasks.jsonl), whose transcripts a sandbox takes with it.
 import { spawnSync } from 'node:child_process';
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -8,6 +9,7 @@ import { REPOSITORY } from '@cedarloom/hosts/host';
 import { PLUGIN } from '@cedarloom/shared/plugin-folder';
 import { externalSkillRoots, listDirs, skillsVersion } from '@cedarloom/shared/skills';
 import type { ProposalInput } from '@cedarloom/watcher/proposals';
+import { read as readTasks, tasksFile } from '@cedarloom/watcher/tasks';
 import type { CallRow, Usage } from './scan/usage.mts';
 
 const SCAN = fileURLToPath(new URL('scan.mts', import.meta.url));
@@ -32,8 +34,16 @@ const referencesIn = (root: string) => listDirs(join(root, 'skills')).flatMap((s
   return listDirs(join(root, 'skills', skill)).includes('references') ? readdirSync(dir).filter((f) => f.endsWith('.md')).map((f) => `${skill}/${f}`) : [];
 });
 
-// The proposals per repository in scope. Throws where the scan does not show every read of the window, as a read it misses would
-// propose a file in use.
+// The watcher's jobs that ended since.
+function tasksOf(since: string) {
+  try { return readTasks(tasksFile()).filter((e) => e.event === 'ended').filter((e) => e.at >= since); } catch (e) {
+    if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e;
+    return [];
+  }
+}
+
+// The proposals per repository in scope. Throws where the transcripts do not cover the window, as a read they miss would propose a file
+// in use. A job whose reads were not recorded throws nothing, as one is common: each proposal names their number.
 export function unreadReferences(inScope: (repo: string) => boolean): [repo: string, items: ProposalInput[]][] {
   const pin = skillsVersion();
   const skills = externalSkillRoots().find((root) => listDirs(join(root, 'skills')).length);
@@ -45,7 +55,10 @@ export function unreadReferences(inScope: (repo: string) => boolean): [repo: str
   const agents = new Set(usage.map((row) => row.agent));
   for (const row of usage) if (row.day <= reach) agents.delete(row.agent);
   if (!usage.length || agents.size) throw new Error(`no transcript of ${[...agents].join(', ') || 'any agent'} from ${since.slice(0, 10)} to ${reach}, so a read in the last ${UNREAD_DAYS} days may be missing`);
-  const read = new Set(calls.filter((c) => c.kind === 'reference' && c.count > c.errors).map((c) => c.name));
+  const ended = tasksOf(since);
+  // A failed call counts too: a command that read the file can fail after it.
+  const read = new Set([...calls.filter((c) => c.kind === 'reference').map((c) => c.name), ...ended.flatMap((e) => e.references ?? [])]);
+  const unrecorded = ended.filter((e) => e.references === undefined).length;
   return plugins.map(([repo, root]) => [repo, referencesIn(root!).filter((name) => !read.has(name) && !READ_BY_CODE.has(name)).map((name) => {
     const [skill = '', file = ''] = name.split('/');
     // A skill counts by its folder name and, loaded by a plugin, as <plugin>:<skill>.
@@ -53,12 +66,12 @@ export function unreadReferences(inScope: (repo: string) => boolean): [repo: str
     const path = `skills/${skill}/references/${file}`;
     return {
       key: `reference-prune ${name}`,
-      title: `Remove the reference file ${path}: unread for ${UNREAD_DAYS} days`,
-      why: `No session read it in the last ${UNREAD_DAYS} days.`,
+      title: `Remove the reference file ${path}: no read in ${UNREAD_DAYS} days`,
+      why: `This machine's sessions show no read of it in the last ${UNREAD_DAYS} days.`,
       impact: 'Its removal saves its upkeep and one place that can drift.',
-      evidence: `0 reads and ${loads} loads of the skill ${skill} since ${since}, in this machine's transcripts.`,
+      evidence: `0 reads and ${loads} loads of the skill ${skill} since ${since}, in this machine's transcripts and job records; ${unrecorded} jobs left no record of their reads.`,
       removal: true,
-      body: `No session on this machine read ${path} since ${since}, while the skill ${skill} was loaded ${loads} times. Before you remove it, check when it was added, whether a script reads it and whether the skill needs it only in a rare case. Remove it with every link to it, or dismiss this proposal to keep it.\n`,
+      body: `The sessions on this machine show no read of ${path} since ${since}, while the skill ${skill} was loaded ${loads} times; ${unrecorded} jobs of the watcher left no record of their reads. Before you remove it, check when it was added, whether a script reads it and whether the skill needs it only in a rare case. Remove it with every link to it. To keep it, dismiss this proposal: as wrong where the file is newer than ${UNREAD_DAYS} days, so that it is proposed again if it stays unread, else as wontfix.\n`,
     };
   })]);
 }

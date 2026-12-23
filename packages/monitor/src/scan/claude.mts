@@ -182,8 +182,7 @@ async function read(scan: Scan) {
               else unmatchedSkill = skillRow;
             }
             const command = input['command'];
-            const read = tool === 'Read' ? path : tool === 'Bash' ? command : undefined;
-            if (typeof read === 'string') for (const reference of references(read)) rows.push(count.bump(time, 'reference', reference));
+            if (['Read', 'Bash', 'Grep'].includes(tool)) for (const reference of references(JSON.stringify(input))) rows.push(count.bump(time, 'reference', reference));
             if (call) calls.set(call, rows);
             if (call && !subagent && tool === 'Bash' && input['run_in_background'] !== true && typeof command === 'string' && watchesCi(command) && Number.isFinite(Date.parse(String(line.timestamp)))) watches.set(call, { row: toolRow, from: Date.parse(String(line.timestamp)) });
           }

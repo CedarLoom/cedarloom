@@ -804,7 +804,7 @@ test('watcher merge: merge grade takes the highest: low merge risk lines with a 
   assert.ok(reverted.lines.includes('o/a#10: not merged, labelled cl:needs-human: merge grade high (revert rate of codex 2 of 5 merged)'), reverted.lines.join('\n'));
 });
 
-test('watcher merge: on a red main a pull request that passes its failed check merges first, another author\'s on a sensitive path is labelled as the fix of red main, and the pull request of a red fix run at a head the run judged merges past it once its critical review passed, never where the run runs no reviews', () => {
+test('watcher merge: on a red main a pull request that passes its failed check merges first, another author\'s on a sensitive path is labelled as the fix of red main, and the pull request of a red fix run at a head the run judged merges past it once its critical review passed, unless its issue is a filed kaizen proposal, never where the run runs no reviews', () => {
   // main is red at MAIN: ci's checks failed in run 31, which the pull requests' checks hold too.
   const red = { name: 'main', target: { oid: MAIN, statusCheckRollup: { state: 'FAILURE' } } };
   writeFileSync(repoFile, `${JSON.stringify({ data: { repository: { defaultBranchRef: red, f0: null, f1: null, f2: null, f3: null } } })}\n`);
@@ -827,7 +827,8 @@ test('watcher merge: on a red main a pull request that passes its failed check m
   // The fix run of MAIN is on another branch for the first polls, so none starts.
   fixRun('flow-red-other', 'cedarloom/red-953c306', []);
   const routine = { files: owners, grade: { issue: 'Risk: routine' } };
-  let plain, held, unreviewed, passed, descended, foreign, pushed, unrun;
+  const proposals = join(dir, 'proposals.jsonl');
+  let plain, held, unreviewed, passed, kaizen, descended, foreign, pushed, unrun;
   try {
     // Not a red fix job's branch: it merges by the usual rules, its merge grade too.
     plain = gate([10], { files: A_TXT });
@@ -836,6 +837,9 @@ test('watcher merge: on a red main a pull request that passes its failed check m
     unreviewed = gate([10], routine);
     appendEvent('vfix', { event: 'run.started', repo: 'o/a', template: 'builtin/build', risk: 'critical', pr: 10, branch: 'feat/7-x' });
     appendEvent('vfix', { event: 'verdict.recorded', step: 'build', reviewer: 'opus', verdict: 'pass', treeSha: git(origin, 'rev-parse', `${head}^{tree}`), baseSha: git(origin, 'merge-base', head, MAIN), headSha: head, ruleHash: ruleHashOf('critical', FLOW.gates.critical) });
+    writeFileSync(proposals, `${JSON.stringify({ event: 'proposal.filed', id: '1'.repeat(12), fingerprint: '1'.repeat(64), repo: 'o/a', issue: 5, url: 'https://github.com/o/a/issues/5', at: '2026-12-01T00:00:00.000Z' })}\n`);
+    kaizen = gate([10], { ...routine, grade: { ...routine.grade, closing: '[{"repo":"o/a","number":5}]' } });
+    rmSync(proposals);
     passed = gate([10], routine);
     // A head that descends from one the fix run judged passes too where it changes no sensitive path since (with main merged in it
     // changes only a.txt against MAIN), not where it does (against SEVEN it changes b.txt, a sensitive path here).
@@ -852,6 +856,7 @@ test('watcher merge: on a red main a pull request that passes its failed check m
     fixRun('flow-red-10', 'feat/7-x', [head], 'builtin/plain');
     unrun = gate([10], routine);
   } finally {
+    rmSync(proposals, { force: true });
     repoAnswer(null);
     writeFileSync(mainChecks, GREEN_MAIN);
     for (const runId of ['vfix', 'flow-red-10', 'flow-red-other']) rmSync(runDir(runId), { recursive: true, force: true });
@@ -863,6 +868,8 @@ test('watcher merge: on a red main a pull request that passes its failed check m
   assert.ok(held.lines.includes('o/a#10: not merged, labelled cl:needs-human: the fix of red main, sensitive paths .github/workflows/ci.yml'), held.lines.join('\n'));
   assert.deepEqual(held.gh.filter((c) => c.startsWith('pr merge')), []);
   assert.ok(passed.lines.some((l) => l.startsWith('o/a#10: merged ') && l.endsWith('; the fix of red main merged past sensitive paths .github/CODEOWNERS')), passed.lines.join('\n'));
+  assert.ok(kaizen.lines.includes('o/a#10: not merged, labelled cl:needs-human: the fix of red main, merge grade high (o/a#5 is a filed kaizen proposal)'), kaizen.lines.join('\n'));
+  assert.deepEqual(kaizen.gh.filter((c) => c.startsWith('pr merge')), []);
   assert.ok(passed.gh.includes('pr comment 10 -R o/a --body-file -'), passed.gh.join('\n'));
   assert.ok(descended.lines.some((l) => l.startsWith('o/a#10: merged ') && l.endsWith('; the fix of red main merged past sensitive paths .github/CODEOWNERS')), descended.lines.join('\n'));
   for (const run of [foreign, pushed, unrun]) assert.ok(run.lines.includes('o/a#10: not merged, labelled cl:needs-human: the fix of red main, sensitive paths .github/CODEOWNERS'), run.lines.join('\n'));

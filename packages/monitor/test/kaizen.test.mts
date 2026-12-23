@@ -425,12 +425,12 @@ test('kaizen footprintThreshold: the lowest percentile of a merged task\'s chang
   assert.equal(footprints(50, () => false), null);
 });
 
-test('kaizen: reference prune: --propose records one proposal for a reference file no session read in 30 days and none for one read on day 29, for one a script reads or while the transcripts do not reach back to the start of the 30 days', () => {
+test('kaizen: reference prune: --propose records one proposal for a reference file no session read in 30 days and none for one read on day 29, for one only a sandboxed job read, for one a script reads or while the transcripts do not reach back to the start of the 30 days', () => {
   const root = mkdtempSync(join(tmpdir(), 'kaizen-references-'));
   const skills = join(root, 'skills-package');
   const put = (file: string, text: string) => { mkdirSync(dirname(file), { recursive: true }); writeFileSync(file, text); };
   put(join(skills, 'package.json'), '{}');
-  for (const file of ['x/SKILL.md', 'x/references/unread.md', 'x/references/read.md', 'spec/references/risk-classes.md']) put(join(skills, 'skills', file), 'text\n');
+  for (const file of ['x/SKILL.md', 'x/references/unread.md', 'x/references/read.md', 'x/references/job.md', 'spec/references/risk-classes.md']) put(join(skills, 'skills', file), 'text\n');
   const env = { ...process.env, HOME: root, CLAUDE_CONFIG_DIR: join(root, 'claude'), CODEX_HOME: join(root, 'codex'), XDG_STATE_HOME: join(root, 'state'), XDG_CONFIG_HOME: join(root, 'config'), CEDARLOOM_SKILLS_DIR: skills };
   // One session that read a file of the skill x days days ago.
   const reads = (days: number, file: string) => put(join(root, 'claude', 'projects', '-w-alpha', `s${days}.jsonl`), JSON.stringify({ type: 'assistant', cwd: '/w/alpha', timestamp: new Date(Date.now() - days * 86_400_000).toISOString(), message: { id: `m${days}`, content: [{ type: 'tool_use', id: `t${days}`, name: 'Read', input: { file_path: `/p/skills/x/${file}` } }] } }) + '\n');
@@ -448,7 +448,9 @@ test('kaizen: reference prune: --propose records one proposal for a reference fi
   reads(10, 'SKILL.md');
   reads(29, 'references/read.md');
   reads(31, 'references/unread.md');
-  assert.deepEqual(propose().added.map((a) => [a.repo, a.title]), [['CedarLoom/skills', 'Remove the reference file skills/x/references/unread.md: unread for 30 days']]);
+  // The ended event of a job whose transcripts went with its sandbox.
+  put(join(root, 'state', 'cedarloom', 'watcher', 'tasks.jsonl'), JSON.stringify({ event: 'ended', at: new Date(Date.now() - 86_400_000).toISOString(), repo: 'o/r', issue: 1, pr: null, job: 'b1', references: ['x/job.md'] }) + '\n');
+  assert.deepEqual(propose().added.map((a) => [a.repo, a.title]), [['CedarLoom/skills', 'Remove the reference file skills/x/references/unread.md: no read in 30 days']]);
   const again = propose();
   assert.deepEqual([again.added.length, again.skipped.length], [0, 1]);
 });

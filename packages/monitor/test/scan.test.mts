@@ -653,6 +653,7 @@ test('scan: reference reads: a read of a skill\'s references file counts for tha
       { type: 'user', timestamp: '2026-12-01T08:00:01.000Z', message: { content: [{ type: 'tool_result', tool_use_id: 't3', is_error: true, content: 'no such file' }] } },
       claude('t4', 'Read', { file_path: '/p/docs/references/c.md' }),
       claude('t5', 'Read', { file_path: '/p/skills/x/notes/d.md' }),
+      claude('t7', 'Grep', { pattern: 'x', path: '/p/skills/x/references/f.md' }),
       claude('t6', 'Write', { file_path: '/p/skills/x/references/e.md', content: '' }),
     ]],
     [join(root, 'codex', 'sessions', '2026', '12', '01', 'rollout-1.jsonl'), [
@@ -673,6 +674,7 @@ test('scan: reference reads: a read of a skill\'s references file counts for tha
     ['antigravity', 'x/a.md', 1, 0],
     ['claude', 'x/a.md', 2, 0],
     ['claude', 'x/b.md', 1, 0],
+    ['claude', 'x/f.md', 1, 0],
     ['claude', 'x/gone.md', 1, 1],
     ['codex', 'x/a.md', 1, 0],
   ]);
