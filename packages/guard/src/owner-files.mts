@@ -3,8 +3,8 @@
 // spelling or .. hides the file. A shell command is also read as text, for a path inside a script or a word the guard does not split.
 import { accessSync, constants, lstatSync, readlinkSync, realpathSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { basename, dirname, isAbsolute, normalize, relative, resolve } from 'node:path';
-import { ownerFiles, ownerFolders } from '@cedarloom/shared/state';
+import { basename, dirname, isAbsolute, join, normalize, relative, resolve } from 'node:path';
+import { ownerFiles, ownerFolders, stateFolder, userFolder } from '@cedarloom/shared/state';
 import { diskFold } from '@cedarloom/shared/fold';
 import { OVER, program, shown } from '@cedarloom/config/guard-names';
 
@@ -120,14 +120,27 @@ export function identity(files: string[], folders: string[], keys: Keys): { is: 
 // A separator as the shell reads it: repeated slashes and `./` segments name the same path.
 const S = '\\/+(?:\\.\\/+)*';
 // Matched against the command as the disk folds it.
+const CONFIG_NAME = new RegExp(`(?:\\.config|xdg_config_home)\\}?${S}cedarloom${S}cedarloom\\.json`, 'i');
+// The hooks' compiled code, which the guard runs from.
+const COMPILED_NAMES = [
+  new RegExp(`(?:\\.local${S}state|xdg_state_home(?::?-[^}]*)?)\\}?["']?${S}cedarloom${S}compile-cache(?![\\w.-])`, 'i'),
+  new RegExp(`cedarloom_state_dir(?::?-[^}]*)?\\}?["']?${S}compile-cache(?![\\w.-])`, 'i'),
+];
 const XDG_NAMES = [
-  new RegExp(`(?:\\.config|xdg_config_home)\\}?${S}cedarloom${S}cedarloom\\.json`, 'i'),
+  CONFIG_NAME,
+  ...COMPILED_NAMES,
   new RegExp(`(?:\\.config|xdg_config_home)\\}?${S}cedarloom${S}flows(?![\\w.-])`, 'i'),
   new RegExp(`(?:\\.local${S}state|xdg_state_home(?::?-[^}]*)?)\\}?["']?${S}cedarloom${S}watcher${S}overrides\\.json`, 'i'),
-  new RegExp(`(?:\\.local${S}state|xdg_state_home(?::?-[^}]*)?)\\}?["']?${S}cedarloom${S}(?:extensions|compile-cache)(?![\\w.-])`, 'i'),
+  new RegExp(`(?:\\.local${S}state|xdg_state_home(?::?-[^}]*)?)\\}?["']?${S}cedarloom${S}extensions(?![\\w.-])`, 'i'),
   new RegExp(`cedarloom_state_dir(?::?-[^}]*)?\\}?["']?${S}watcher${S}overrides\\.json`, 'i'),
-  new RegExp(`cedarloom_state_dir(?::?-[^}]*)?\\}?["']?${S}(?:extensions|compile-cache)(?![\\w.-])`, 'i'),
+  new RegExp(`cedarloom_state_dir(?::?-[^}]*)?\\}?["']?${S}extensions(?![\\w.-])`, 'i'),
 ];
+// The owner's files and folders with their names in a command's text: all of them, and those the guard itself runs by, its settings in the user config and its compiled code.
+type Owned = { files: string[]; folders: string[]; names: RegExp[] };
+const all = (env: NodeJS.ProcessEnv): Owned => ({ files: ownerFiles(env), folders: ownerFolders(env), names: XDG_NAMES });
+const guards = (env: NodeJS.ProcessEnv): Owned => ({ files: [join(userFolder(env), 'cedarloom.json')], folders: [join(stateFolder(env), 'compile-cache')], names: [CONFIG_NAME, ...COMPILED_NAMES] });
+// The rule of a write that touches one of the owner's files (touches): guard-files where it may be one the guard runs by, else the others'.
+const ruleOf = (env: NodeJS.ProcessEnv, touches: (owned: Owned) => boolean) => (!touches(all(env)) ? null : touches(guards(env)) ? 'guard-files' : 'owner-files');
 const below = (path: string, folder: string) => { const rel = relative(folder, path); return rel && !rel.startsWith('..') && !isAbsolute(rel) ? rel : null; };
 // The real path of a file, a link resolved too, else of its folder; and the path a link names, as a command would spell it.
 export const whole = (path: string) => { try { return realpathSync.native(path); } catch { try { return resolve(realpathSync.native(dirname(path)), basename(path)); } catch { return path; } } };
@@ -136,9 +149,9 @@ const target = (path: string) => { try { return resolve(dirname(path), readlinkS
 // folder (which ~/, $HOME/ and a cd to the home folder share), the path below the config or state home as the XDG variables or their
 // defaults reach it, the path from the session's folder, or the path below the home folder split at any folder (cd to the first part,
 // then the rest).
-function spells(text: string, at: string, env: NodeJS.ProcessEnv) {
+function spells(text: string, at: string, env: NodeJS.ProcessEnv, { files, folders, names: spelled }: Owned) {
   const seen = diskFold(text);
-  return XDG_NAMES.some((name) => name.test(seen)) || [...ownerFiles(env), ...ownerFolders(env)].some((file) => {
+  return spelled.some((name) => name.test(seen)) || [...files, ...folders].some((file) => {
     const rel = below(file, home(env));
     const names = [file, whole(file), target(file), rel, below(file, at)].map((name) => (name === null ? null : diskFold(name)));
     const parts = rel === null ? [] : diskFold(rel).split('/');
@@ -147,14 +160,17 @@ function spells(text: string, at: string, env: NodeJS.ProcessEnv) {
 }
 // What may stand attached after the letters of a short option or of several in one word (-ofile, -uofile).
 const attached = (word: string) => Array.from(/^-(\w+)./.exec(word)?.[1] ?? '', (_, i) => word.slice(i + 2)).filter(Boolean);
-// Whether a shell command names an owner's file: run inside an owner's folder, where any relative name is one of its files, in its text
+// The rule of a shell command that names an owner's file, or null: run inside an owner's folder, where any relative name is one of its files, in its text
 // (spells), or by a word of its calls or a redirect's target, whole, after its = or after a short option's letters, from the session's
 // folder or one the command's cd calls lead to; or moves, removes or replaces an owner's file or a folder above one (places).
-export function namesOwnerFile(text: string, calls: string[][], redirects: string[], cwd: string, env: NodeJS.ProcessEnv, keys: Keys): boolean {
-  const owner = identity(ownerFiles(env), ownerFolders(env), keys);
+export const namesOwnerFile = (text: string, calls: string[][], redirects: string[], cwd: string, env: NodeJS.ProcessEnv, keys: Keys) =>
+  ruleOf(env, (owned) => names(text, calls, redirects, cwd, env, keys, owned));
+function names(text: string, calls: string[][], redirects: string[], cwd: string, env: NodeJS.ProcessEnv, keys: Keys, owned: Owned): boolean {
+  const { files, folders } = owned;
+  const owner = identity(files, folders, keys);
   const start = resolve(home(env), expand(cwd, env));
-  if (owner.is(start) || spells(text, start, env)) return true;
-  return readings(text, calls, redirects, start, env, () => above([...ownerFiles(env), ...ownerFolders(env)])).some((reading) => {
+  if (owner.is(start) || spells(text, start, env, owned)) return true;
+  return readings(text, calls, redirects, start, env, () => above([...files, ...folders])).some((reading) => {
     // In a folder the guard cannot tell, a bare word such as flows names no file by itself, but as an operand of a program that changes it.
     const named = (word: string, call: string[]) => !reading.lost || /[./]/.test(word) || CHANGES.has(program(call[0] ?? '')) || (program(call[0] ?? '') === 'find' && call.some((w) => /^-(?:delete|exec|ok)/.test(w)));
     const words = new Set([...reading.calls, reading.targets].flatMap((call) => call.flatMap((w) => { const word = shown(w); return [word, word.slice(word.indexOf('=') + 1), ...attached(word)].filter((one) => named(one, call)); })));
@@ -268,10 +284,10 @@ export function writeTargets(toolName: unknown, input: Record<string, unknown>):
   const paths = [input['file_path'], input['notebook_path'], input['path']].filter((p): p is string => typeof p === 'string');
   return typeof patch === 'string' ? [...paths, ...patchFiles(patch).map((p) => p.file)] : paths;
 }
-// Whether a file-write tool's target is an owner's file, by its path from the session's folder. OpenCode names this machine's files
+// The rule of a file-write tool's target that is an owner's file, or null, by its path from the session's folder. OpenCode names this machine's files
 // also as local:/path and local:~/path (its machines flag); a path in another environment is a name in the session's folder here.
-export function writesOwnerFile(targets: string[], cwd: string, env: NodeJS.ProcessEnv, keys: Keys): boolean {
-  const owner = identity(ownerFiles(env), ownerFolders(env), keys);
+export const writesOwnerFile = (targets: string[], cwd: string, env: NodeJS.ProcessEnv, keys: Keys) => ruleOf(env, ({ files, folders }) => {
+  const owner = identity(files, folders, keys);
   return targets.some((t) => owner.is(toolPath(t, cwd, env)));
-}
+});
 export const toolPath = (target: string, cwd: string, env: NodeJS.ProcessEnv) => from(resolve(cwd), target.replace(/^local:(?=[/~])/, '').replace(/^~(?=\/|$)/, home(env)));
