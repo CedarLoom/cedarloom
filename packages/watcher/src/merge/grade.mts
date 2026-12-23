@@ -30,8 +30,8 @@ function issueRisk(repo: string, n: number): Risk | null | undefined {
   const issue = trackerOf(repo).issue(repo, n);
   return issue ? labelRisk(issue.labels, [labelsOf(repo).risk]) : undefined;
 }
-// Whether job is a build job of pr of repo (no follow-up, regenerate or schedule), by its pull request, else its branch.
-const buildOf = (repo: string, pr: Pr) => (j: Job) => sameRepo(j.repo, repo) && !j.followUp && !j.regenerate && !j.schedule && (j.pr === undefined ? j.branch === pr.headRefName : j.pr === pr.number);
+// Whether job is a flow run step's on the branch of pr of repo, its build job.
+export const buildOf = (repo: string, pr: Pr) => (j: Job) => sameRepo(j.repo, repo) && j.flow !== undefined && j.branch === pr.headRefName;
 // Whether run is a red fix's (runs/facts.mts redOf), false where its start cannot be read.
 const redFix = (run: RunState) => { try { return redOf(run) !== null; } catch { return false; } };
 const builtBy = (repo: string, pr: Pr, jobs: Job[]) => jobs.findLast((j) => buildOf(repo, pr)(j) && j.agent !== undefined);
