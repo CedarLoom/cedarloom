@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { contractErrors, derive } from './contract-bump.mjs';
+import { contractErrors, covered, derive } from './contract-bump.mjs';
 
 const v = (major, minor) => ({ major, minor });
 const schemas = (entries) => new Map(Object.entries(entries));
@@ -48,6 +48,15 @@ test('contract derive: a field removed, renamed or retyped, a required name drop
   assert.deepEqual(derive(v(1, 2), released, schemas({ 'todo.schema.json': todo })), v(2, 0));
 });
 
+test('contract derive: a document no outside reader is promised changes, comes and goes without a version, and one taken off the list takes the major', () => {
+  const inner = schemas({ 'todo.schema.json': todo, 'list.schema.json': '{"type":"string"}', 'tasks.schema.json': list });
+  assert.deepEqual(derive(v(1, 2), covered(released, ['todo']), covered(inner, ['todo'])), v(1, 2));
+  assert.deepEqual(derive(v(1, 2), covered(inner, ['todo']), covered(released, ['todo'])), v(1, 2));
+  assert.deepEqual(derive(v(1, 2), covered(released, null), covered(released, ['todo'])), v(2, 0));
+  const provider = (type) => schemas({ 'providers/notify.schema.json': `{"type":"${type}"}` });
+  assert.deepEqual(derive(v(1, 2), covered(provider('object'), []), covered(provider('array'), [])), v(2, 0));
+});
+
 test('contract check: two pull requests that each add a field keep the version, and only the release pull request moves it to the derived one', () => {
   const base = { version: v(1, 2), schemas: released };
   const a = schemas({ 'todo.schema.json': '{"type":"object","properties":{"steps":{"type":"array"},"a":{"type":"string"}},"required":["steps"]}', 'list.schema.json': list });
@@ -64,7 +73,7 @@ test('contract check: two pull requests that each add a field keep the version, 
 test('contract check: a break needs the title marked breaking', () => {
   const base = { version: v(1, 2), schemas: released };
   const head = { version: v(1, 2), schemas: schemas({ 'todo.schema.json': todo }) };
-  const error = 'cli/contract: list.schema.json removed, or changed beyond new fields and annotations: the release raises the major, so mark the title breaking, as in feat!:';
+  const error = 'cli/contract: list.schema.json removed, no longer promised, or changed beyond new fields and annotations: the release raises the major, so mark the title breaking, as in feat!:';
   assert.deepEqual(contractErrors(base, head, v(2, 0), 'feat(cli): drop list'), [error]);
   for (const title of ['feat(cli)!: drop list', 'fix!: drop list']) assert.deepEqual(contractErrors(base, head, v(2, 0), title), [], title);
   // Without the title, as in a local check, the mark goes unchecked.

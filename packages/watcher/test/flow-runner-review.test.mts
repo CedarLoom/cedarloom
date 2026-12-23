@@ -14,7 +14,7 @@ test('flow runner review standing: a review step ends by the standing of the run
   // with fixRounds changed by loose, on the merge base with the worktree's origin/main, which moved moves to the build's first of two
   // commits, and with the worktree's own config gates where tight names them; gives the run's state.
   let built;
-  const reviewed = async (verdicts, loose = 0, moved = false, tight = undefined) => {
+  const reviewed = async (verdicts, loose = 0, moved = false, tight) => {
     const runId = startFlowRun(start('reviewed'));
     await advanceFlowRun(runId);
     poll();

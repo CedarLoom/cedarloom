@@ -13,6 +13,8 @@ import { readLog, rotate } from '@cedarloom/shared/log';
 import { decide, salvage } from '@cedarloom/providers/session/salvage';
 import { clonedRepo, gitAt, initRepo, plainJob } from '../../shared/test/git-repo.mts';
 
+const sorted = (paths: string[]) => paths.toSorted();
+
 test('watcher cleanup: deletes a branch only when its tip is in a merged head and no worktree holds it', () => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'watcher-cleanup-')));
   const dir = join(root, 'clone');
@@ -174,9 +176,9 @@ test('watcher cleanup: removes a clean or ignored-only dependency agent worktree
 
   const result = cleanAgentWorktrees(gitAt, dir, mergedOf, cwds);
   assert.equal(raced, true);
-  assert.deepEqual(result.removed.sort(), [merged.path, dependencies.path, pushed].sort());
+  assert.deepEqual(sorted(result.removed), sorted([merged.path, dependencies.path, pushed]));
   const keptPaths = [busy.path, ignored.path, repository.path, local, untracked.path, unmerged.path, assumed.path, skipped.path, rebasing, racing];
-  assert.deepEqual(result.kept.map((k) => k.worktree).sort(), keptPaths.sort());
+  assert.deepEqual(sorted(result.kept.map((k) => k.worktree)), sorted(keptPaths));
   for (const path of [merged.path, dependencies.path, pushed]) assert.equal(existsSync(path), false, path);
   for (const path of [...keptPaths, outside.path, escape.path]) assert.equal(existsSync(path), true, path);
   assert.deepEqual(cleanBranches(hookFreeGit(dir), 'main', mergedOf).deleted.sort(), ['agent-dependencies', 'agent-merged']);
@@ -643,10 +645,10 @@ test('watcher cleanup: a scratch folder loses its pushed, unchanged clones of a 
   // A folder named objects that is no repository's.
   fill(join(others[0], 'objects'), 'info');
   const later = sweep(25);
-  assert.deepEqual(later.removed.map((r) => r.path).sort(), goes.toSorted());
-  assert.deepEqual(later.kept.map((k) => k.path).sort(), [...Object.values(kept), tracked, ...Object.values(copied)].sort());
+  assert.deepEqual(sorted(later.removed.map((r) => r.path)), sorted(goes));
+  assert.deepEqual(sorted(later.kept.map((k) => k.path)), sorted([...Object.values(kept), tracked, ...Object.values(copied)]));
   // Each other one is kept for what it holds, not for a check that failed.
-  assert.deepEqual(later.kept.filter((k) => k.why.startsWith('not checked')).map((k) => basename(k.path)).sort(), ['filter', 'offline', 'option', 'shallowLink']);
+  assert.deepEqual(sorted(later.kept.filter((k) => k.why.startsWith('not checked')).map((k) => basename(k.path))), ['filter', 'offline', 'option', 'shallowLink']);
   for (const path of [...Object.values(kept), tracked, linked, checkout, ...Object.values(copied), ...unchecked]) assert.ok(existsSync(join(path, 'README.md')), path);
   assert.equal(readFileSync(join(kept.env, '.env'), 'utf8'), 'only here\n');
   assert.equal(readFileSync(join(copied.env, '.env'), 'utf8'), 'only here\n');

@@ -31,7 +31,7 @@ const HEADING = /^#{1,6}[ \t]+(.*?)[ \t#]*$/;
 // to the end, as GitHub hides it), each trimmed and without its list marker; null without one.
 // A fence closes only with its own character, at least as long, and a backtick fence opens only without a backtick after it, as
 // CommonMark reads them, so no text in code hides or forms a section.
-export function riskSection(body: string): string[] | null {
+function riskSection(body: string): string[] | null {
   let text = body.replace(/\r\n?/g, '\n');
   for (let before = ''; before !== text;) { before = text; text = text.replace(/<!--[\s\S]*?(?:-->|$)/g, ''); }
   const lines = text.split('\n');

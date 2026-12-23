@@ -59,7 +59,6 @@ export const MESSAGE_IDS = [
   'extension.data',
   'extension.grant-unknown',
   'extension.id-mismatch',
-  'extension.id-mismatch-kept',
   'extension.installed',
   'extension.kind',
   'extension.not-installed',
@@ -153,7 +152,6 @@ export interface MessagePlaceholders {
   'extension.data': 'field' | 'id' | 'kind' | 'view';
   'extension.grant-unknown': 'action' | 'id';
   'extension.id-mismatch': 'actual' | 'expected';
-  'extension.id-mismatch-kept': 'actual' | 'expected' | 'kept';
   'extension.installed': 'id';
   'extension.kind': 'id' | 'kind' | 'view';
   'extension.not-installed': 'id';
