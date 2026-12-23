@@ -107,7 +107,7 @@ test('queue: queue edit under lock: an add while the watcher removes a closed en
   mkdirSync(dir, { recursive: true });
   const file = join(dir, 'queue.json');
   writeFileSync(file, JSON.stringify(['o/r#1', 'o/r#2']));
-  let added;
+  let added: Promise<unknown> | undefined;
   // The watcher's removal of o/r#1, closed: read, then written back after the command started its add.
   withLock(`${file}.lock`, () => {
     const list = JSON.parse(readFileSync(file, 'utf8'));
