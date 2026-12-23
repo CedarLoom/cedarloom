@@ -74,6 +74,9 @@ test('branch check of a pull request: approvals are counted by who may write, wh
   assert.deepEqual(found({ approvals: 2 }, by('ann'), none, approved, false).violations, ['approvals reviews owner']);
   // GitHub's own decision covers its rules, an app's approval too; elsewhere APPROVED may be one reviewer's word.
   assert.deepEqual(found({ approvals: 1, lastPushApproval: true }, by('renovate-approve[bot]'), none, approved), met);
+  // Its decision leaves out a required team, and the setting's approvals are counted even where the kept host rules ask for as many.
+  assert.match(found({ approvals: 1, requiredReviewers: [{ patterns: ['**'], team: 7 }] }, by('ann'), none, approved).unchecked.join(), /^requiredReviewers: /);
+  assert.deepEqual(found({ approvals: 2 }, by('ann'), { off: [], add: { approvals: 2 } }, approved).violations, ['approvals reviews owner']);
   const elsewhere = found({ approvals: 1, lastPushApproval: true }, by('ann'), none, approved, false);
   assert.deepEqual([elsewhere.violations, elsewhere.unchecked.length], [[], 1]);
   assert.deepEqual(found({ approvals: 2 }, by('ann', 'ben')), met);
@@ -92,6 +95,7 @@ test('branch check of a fork\'s pull request: its own runs count', () => {
 
 test('branch check: what cannot be judged is a gap, never a rule that is met', () => {
   assert.deepEqual(found({ unread: ['classic protection'], other: ['code_scanning'] }).unchecked, ['classic protection of main: not readable', 'the rule code_scanning of main: no check of it here']);
+  assert.match(found({ signedCommits: true }, { pullRequestCommits: () => Array(100).fill(FIRST), commitVerifications: () => Array(100).fill('true') }, none, pr, false).unchecked.join(), /after the first 100/);
   assert.match(found({ commitPattern: [FEAT] }).unchecked.join(), /^commitPattern: the pattern \\Afeat /);
   // A pattern that backtracks without end on a message its author chose stops in time.
   const slow = found({ commitPattern: [{ operator: 'regex', pattern: '^(a+)+$', negate: false }] }, { commit: () => ({ message: `${'a'.repeat(60)}!` }) });
@@ -124,8 +128,8 @@ test('branch check before a push: the commits origin lacks are held to the rules
   const two = commit('tool.exe', 'x', 'two');
   raw(['merge', '-q', '-m', 'feat: join', 'main']);
   const join3 = raw(['rev-parse', '--short=7', 'HEAD']);
-  const checked = (base: object, pushed: object = {}, name = 'feat/x', own = none) => {
-    const { violations, unchecked } = checkBranch(dir, { name: 'main', rules: { ...noRules(), ...base } }, { name, rules: { ...noRules(), ...pushed } }, own);
+  const checked = (base, pushed = {}, name = 'feat/x', own = none, gitlab = false) => {
+    const { violations, unchecked } = checkBranch(dir, { name: 'main', rules: { ...noRules(), ...base } }, { name, rules: { ...noRules(), ...pushed } }, own, gitlab);
     return { violations: violations.map((v) => `${v.rule} ${v.at}`).sort(), unchecked };
   };
   assert.deepEqual(checked({}), met);
@@ -141,6 +145,8 @@ test('branch check before a push: the commits origin lacks are held to the rules
   assert.match(checked({}, {}, 'main').unchecked.join(), /main without a pull request/);
   assert.match(checked({}, { resolvedThreads: true }).unchecked.join(), /feat\/x without a pull request.*resolvedThreads/);
   assert.deepEqual(checked({}, {}, 'main', { off: [], add: { linearHistory: true } }).violations, [`linearHistory ${join3}`]);
+  // GitLab's are of its merge requests, not of a push.
+  assert.deepEqual(checked({}, { approvals: 1, resolvedThreads: true, linearHistory: true }, 'feat/x', none, true), met);
   // A rule of the base's paths is not one of the pushed branch.
   assert.deepEqual(checked({ pathLimits: { paths: ['**'], extensions: [], maxPathLength: null, maxFileSize: null } }), met);
   assert.deepEqual(checked({}, { noForcePush: true }), met);
@@ -165,6 +171,11 @@ test('branch check before a push: the commits origin lacks are held to the rules
   const [top] = raw(['cat-file', 'commit', 'HEAD']).split('\n\n');
   raw(['checkout', '-q', '--detach', raw(['hash-object', '-t', 'commit', '-w', '--stdin'], `${top}\n\nfeat: x  \n`)]);
   assert.equal(checked({ commitPattern: [{ operator: 'regex', pattern: ' \\n?$', negate: true }] }).violations.length, 1);
+  raw(['checkout', '-q', '--detach', two]);
+  // Its bytes are read in the encoding the commit names.
+  const latin = execFileSync(gitProgram(), ['-C', dir, 'hash-object', '-t', 'commit', '-w', '--stdin'], { input: Buffer.from(`${top}\nencoding ISO-8859-1\n\nfix: caf\u00e9\n`, 'latin1'), encoding: 'utf8' }).trim();
+  raw(['checkout', '-q', '--detach', latin]);
+  assert.equal(checked({ commitPattern: [{ operator: 'contains', pattern: '\u00e9', negate: true }] }).violations.length, 1);
   raw(['checkout', '-q', '--detach', two]);
   // A commit that carries a signature, which the host judges after the push.
   const [head, ...body] = raw(['cat-file', 'commit', 'HEAD']).split('\n\n');

@@ -90,16 +90,17 @@ const gaps = (branch: string, rules: BranchRules) => [...rules.unread.map((u) =>
 const OTHER_REVIEWS = ['codeOwners', 'lastPushApproval', 'requiredReviewers'] as const;
 const asksFor = (rules: BranchRules) => OTHER_REVIEWS.filter((r) => (r === 'requiredReviewers' ? rules[r].length > 0 : rules[r]));
 // The review rules. The approvals are counted here, by the last word of each reviewer with write access, as not every host's decision
-// counts them; what else the host asks for only its decision tells. GitHub's covers every review rule it has; another host's APPROVED may
-// be one reviewer's word (github).
-function reviews(provider: RepositoryProvider, repo: string, pr: Pick<PullRequest, 'number' | 'reviewDecision'>, host: BranchRules, rules: BranchRules, github: boolean, out: Checked) {
+// counts them; what else the host asks for only its decision tells. GitHub's leaves out a required team alone
+// (https://github.com/orgs/community/discussions/178776); another host's APPROVED may be one reviewer's word (github). counted: own sets
+// approvals, which are counted whatever the host's rules, kept for a day, say of them.
+function reviews(provider: RepositoryProvider, repo: string, pr: Pick<PullRequest, 'number' | 'reviewDecision'>, host: BranchRules, rules: BranchRules, counted: boolean, github: boolean, out: Checked) {
   const others = asksFor(rules), first = rules.approvals ? 'approvals' : others[0];
   if (!first) return;
   const add = (rule: BranchRuleName, text: string) => out.violations.push({ rule, at: 'reviews', text, by: 'owner' });
   if (pr.reviewDecision === 'CHANGES_REQUESTED') { add(first, 'changes requested'); return; }
   const met = github && pr.reviewDecision === 'APPROVED';
   // An app's approval counts at GitHub, but its permission cannot be read here.
-  if (rules.approvals && !(met && rules.approvals <= host.approvals)) {
+  if (rules.approvals && (counted || !met)) {
     const last = new Map(provider.reviews(repo, pr.number, false).filter((r) => r.author && ['APPROVED', 'CHANGES_REQUESTED', 'DISMISSED'].includes(r.state)).sort((a, b) => Date.parse(a.at) - Date.parse(b.at)).map((r) => [r.author!.toLowerCase(), r]));
     const given = [...last.values()].filter((r) => r.state === 'APPROVED' && ['admin', 'write'].includes(provider.permission(repo, r.author!))).length;
     if (given < rules.approvals) { add('approvals', `${given} of ${rules.approvals} approving review(s) by who may write`); return; }
@@ -108,7 +109,10 @@ function reviews(provider: RepositoryProvider, repo: string, pr: Pick<PullReques
     // The host may miss a review for a rule that is off here, and does not say which.
     if (host.approvals <= rules.approvals && asksFor(host).length === others.length) add(others[0] ?? 'approvals', 'the host still asks for a review');
     else if (others.length) out.unchecked.push(`${others.join(', ')}: the host asks for a review and does not say by which rule`);
-  } else if (others.length && !met) out.unchecked.push(`${others.join(', ')}: the host does not say whether it is met`);
+  } else {
+    const unsaid = met ? others.filter((r) => r === 'requiredReviewers') : others;
+    if (unsaid.length) out.unchecked.push(`${unsaid.join(', ')}: the host does not say whether it is met`);
+  }
 }
 
 // Pull request pr of repo against host, the rules of its base, and own. The branch name and path limits of the host were judged at the
@@ -125,8 +129,9 @@ export function checkPull(provider: RepositoryProvider, repo: string, pr: Pick<P
   }
   if (rules.commitPattern.length) patterns('commitPattern', rules.commitPattern, shas().map((sha) => ({ at: short(sha), text: provider.commit(repo, sha).message.replace(/\n$/, '') })), out);
   if (rules.linearHistory && landsAll(rules)) out.violations.push(...merges(shas().map((sha) => ({ sha, message: '', signed: true, parents: provider.commitParents(repo, sha).length }))));
-  // GitHub lists a pull request's first 250 commits only.
-  if (github && (read?.length ?? 0) >= 250) out.unchecked.push('signedCommits, commitPattern and linearHistory: the commits after the first 250');
+  // GitHub lists a pull request's first 250 commits only, and Azure DevOps is read by its first page.
+  const most = github ? 250 : 100;
+  if ((read?.length ?? 0) >= most) out.unchecked.push(`signedCommits, commitPattern and linearHistory: the commits after the first ${most}`);
   if (!rules.queue && rules.mergeMethods !== null && !rules.mergeMethods.includes('squash')) add('mergeMethods', pr.baseRefName, `takes ${rules.mergeMethods.join(' or ') || 'no merge method'} alone, and CedarLoom merges by squash`, 'owner');
   // A queue brings each pull request onto the tip itself.
   if (rules.upToDate && !rules.queue && !['ahead', 'identical'].includes(provider.compareStatus(repo, pr.baseRefName, pr.headRefOid, true))) add('upToDate', short(pr.headRefOid), `does not hold the tip of ${pr.baseRefName}`, 'worker');
@@ -145,7 +150,7 @@ export function checkPull(provider: RepositoryProvider, repo: string, pr: Pick<P
       }
     }
   }
-  reviews(provider, repo, pr, host, rules, github, out);
+  reviews(provider, repo, pr, host, rules, own.add.approvals !== undefined, github, out);
   if (rules.resolvedThreads) {
     const open = provider.unresolvedThreads(repo, pr.number);
     if (open.length) add('resolvedThreads', listed(open.map((t) => t.path)), `${open.length} unresolved review thread(s)`, open.every((t) => t.bot) ? 'worker' : 'owner');
@@ -156,7 +161,7 @@ export function checkPull(provider: RepositoryProvider, repo: string, pr: Pick<P
     // shortcut: a file the pull request removes is listed without a mark, so its extension counts too; read the marks once a removal is refused.
     files(rules.pathLimits, paths, new Set(), undefined, out);
     // GitHub lists a pull request's first 3,000 files only.
-    if (github && paths.length >= 3000) out.unchecked.push('pathLimits: the files after the first 3,000');
+    if (paths.length >= 3000) out.unchecked.push('pathLimits: the files after the first 3,000');
   }
   return out;
 }
@@ -170,7 +175,9 @@ function commitsOf(batch: (args: string[], input: string) => Buffer, shas: strin
     // <sha> commit <bytes>, a line break, the commit, a line break.
     const line = out.indexOf('\n', at), size = /^\S+ commit (\d+)$/.exec(out.toString('utf8', at, line))?.[1];
     if (size === undefined) throw new Error(`git holds no commit ${sha}`);
-    const text = out.toString('utf8', line + 1, line + 1 + Number(size)), end = text.indexOf('\n\n');
+    const stored = out.subarray(line + 1, line + 1 + Number(size)), encoding = /^encoding (\S+)$/m.exec(stored.toString('utf8').split('\n\n', 1)[0]!)?.[1];
+    // An encoding this Node.js cannot read throws, so its message is not taken for met.
+    const text = new TextDecoder(encoding).decode(stored), end = text.indexOf('\n\n');
     at = line + 2 + Number(size);
     const head = text.slice(0, end < 0 ? undefined : end).split('\n');
     return { sha, message: end < 0 ? '' : text.slice(end + 2).replace(/\n$/, ''), parents: head.filter((l) => l.startsWith('parent ')).length, signed: head.some((l) => /^gpgsig(?:-sha256)? /.test(l)) };
@@ -193,10 +200,12 @@ function changedFiles(git: (...args: string[]) => string, range: string[]): Map<
 }
 // The commits of HEAD in project that origin's base lacks, as a push to branch sends them: base and pushed are the host's rules of those two
 // branches. What a review, a check or the merge decides is judged on the pull request; a base that moved on is merged in before the merge.
-export function checkBranch(project: string, base: { name: string; rules: BranchRules }, pushed: { name: string; rules: BranchRules }, own: OwnBranchRules): Checked {
+// gitlab: the host is GitLab, whose approvals, threads, merge method and trains are settings of the project's merge requests, not of a push.
+export function checkBranch(project: string, base: { name: string; rules: BranchRules }, pushed: { name: string; rules: BranchRules }, own: OwnBranchRules, gitlab = false): Checked {
   const git = hookFreeGit(project);
   // own's linear history is of the branch merged into: a merge commit on the pushed one lands squashed.
-  const onto = inForce(base.rules, own), here = inForce(pushed.rules, own), hosts = inForce(pushed.rules, { off: own.off, add: {} });
+  const onto = inForce(base.rules, own), here = inForce(pushed.rules, own), none = noRules();
+  const hosts = inForce(gitlab ? { ...pushed.rules, approvals: none.approvals, resolvedThreads: none.resolvedThreads, linearHistory: none.linearHistory, queue: none.queue } : pushed.rules, { off: own.off, add: {} });
   const both = joined({ signedCommits: onto.signedCommits, commitPattern: onto.commitPattern }, { signedCommits: here.signedCommits, commitPattern: here.commitPattern });
   const out: Checked = { violations: [], unchecked: [...gaps(base.name, base.rules), ...(pushed.name === base.name ? [] : gaps(pushed.name, pushed.rules))] };
   const range = ['HEAD', `^refs/remotes/origin/${base.name}`];
@@ -253,7 +262,7 @@ function run(argv: string[]): number {
   } else {
     const base = into ?? project?.name;
     if (!base) throw new Error(`${repo} has no default branch: give --base <branch>`);
-    checked = checkBranch(process.cwd(), { name: base, rules: rulesOf(base) }, { name: branch!, rules: rulesOf(branch!) }, own);
+    checked = checkBranch(process.cwd(), { name: base, rules: rulesOf(base) }, { name: branch!, rules: rulesOf(branch!) }, own, namesOf(repo).repository === 'gitlab');
   }
   if (json) console.log(printableJson({ repo, ...checked }, 2));
   else for (const line of [...checked.violations.map(lineOf), ...checked.unchecked.map((u) => `not checked: ${u}`)]) console.log(escaped(line));
