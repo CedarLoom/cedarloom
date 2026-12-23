@@ -119,12 +119,14 @@ function validatorsModule() {
     // Of a failure, check.mts reads its place and the key it names.
     .replaceAll(/schemaPath:"(?:[^"\\]|\\.)*",keyword:"\w+",/g, '')
     .replaceAll(/params:\{(?!additionalProperty|missingProperty)(?:"(?:[^"\\]|\\.)*"|[^"{}])*\}/g, 'params:{}')
+    // CodeQL notes the null check of a function's first failure as always true, so each failure is added by a call.
+    .replaceAll(/if\(vErrors === null\)\{\nvErrors = \[(err\d+)\];\n\}\nelse \{\nvErrors\.push\(\1\);\n\}/g, 'vErrors = joined(vErrors, [$1]);')
     // ajv copies all failures so far for each value that fails, and takes a list's second "__proto__" for its first.
     .replaceAll(/vErrors === null \? (validate\d+\.errors) : vErrors\.concat\(\1\)/g, 'joined(vErrors, $1)').replaceAll(/(const indices\d+ = )\{\};/g, '$1Object.create(null);')
     // What nothing reads: CodeQL's warning on it holds a pull request.
     .replaceAll(/^(?:let j\d+;|j\d+ = indices\d+\[item\d+\];|var valid\d+ = _errs\d+ === errors;(?=\n\}))\n/gm, '');
   const body = read.replaceAll(/^const (schema\d+) = .*\n/gm, (line, name) => (read.split(name).length === 2 ? '' : line));
-  const foreign = body.match(/\brequire\(|\bimport\b|\bexport\b|ucs2length|\bequal\b|\.concat\(|indices\d+ = \{/)?.[0];
+  const foreign = body.match(/\brequire\(|\bimport\b|\bexport\b|ucs2length|\bequal\b|\.concat\(|indices\d+ = \{|vErrors === null/)?.[0];
   if (foreign || exported.size !== forms.length) throw new Error(`the validators need code of ajv (${foreign ?? 'an export is missing'}): write the form without it, as with a type for the items of a uniqueItems list`);
   return `/* oxlint-disable */
 // @ts-nocheck

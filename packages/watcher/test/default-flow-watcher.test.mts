@@ -102,7 +102,7 @@ const withOrigin = (fn) => {
 // The user config: o/a watched in its clone, on the provider above, with the implement trigger on unless build is false, recheckShare 0.4 and the limits given.
 const configure = (limits, build = true, flow = {}) => writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ ...limits.host, session: provider, sandbox: 'none', watch: { repos: { 'o/a': { path: clone, ...limits.repo } } }, flow: { triggers: { implement: { enabled: build } }, recheckShare: 0.4, ...flow } }));
 // The issues of the open flow runs.
-const runIssues = () => openFlowRuns().map((r) => r.issue).sort();
+const runIssues = () => openFlowRuns().map((r) => r.issue).sort((a, b) => a! - b!);
 const stopAll = () => { for (const r of openFlowRuns()) stopFlowRun(r.runId); };
 
 test('ready issue starts plain: a ready issue that flow.select leaves to flow.default starts a flow run of builtin/implement, which records the review config of the repository\'s default branch', () => withOrigin(() => {
@@ -139,7 +139,7 @@ test('batch run: a ready issue without a risk label starts alone first, for its 
   writeFileSync(unclassed, '');
   try {
     assert.deepEqual(run().started, [2, 4]);
-    assert.deepEqual(openFlowRuns().map((r) => [r.issue, r.batch, r.risk]).sort(), [[2, null, 'elevated'], [4, null, null]]);
+    assert.deepEqual(openFlowRuns().map((r) => [r.issue, r.batch, r.risk]).sort((a, b) => String(a).localeCompare(String(b))), [[2, null, 'elevated'], [4, null, null]]);
   } finally { rmSync(unclassed); }
   stopAll();
 }));
@@ -149,7 +149,7 @@ test('batch run: a ready issue with a risk label but without the ready form star
   writeFileSync(thin, '');
   try {
     assert.deepEqual(run().started, [2, 4]);
-    assert.deepEqual(openFlowRuns().map((r) => [r.issue, r.batch, r.template]).sort(), [[2, null, 'builtin/implement'], [4, null, 'builtin/implement']]);
+    assert.deepEqual(openFlowRuns().map((r) => [r.issue, r.batch, r.template]).sort((a, b) => String(a).localeCompare(String(b))), [[2, null, 'builtin/implement'], [4, null, 'builtin/implement']]);
   } finally { rmSync(thin); }
   stopAll();
 }));

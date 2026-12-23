@@ -1406,13 +1406,13 @@ console.log(JSON.stringify(args[0] === 'status' ? { job: args[1], status: args[1
   const ago = (minutes) => new Date(Date.now() - minutes * 60_000).toISOString();
   writeFileSync(join(dir, 'jobs.json'), JSON.stringify([
     { job: 'a', sessionProvider: provider, repo: 'o/r', pr: 7, followUp: true, branch: 'feat/7-x', started: ago(120), agent: 'claude' },
-    { job: 'b', sessionProvider: provider, repo: 'o/r', issue: 9, branch: 'feat/9-x', started: ago(180), agent: 'claude', caps: { minutes: 1 } },
+    { job: 'b', sessionProvider: provider, repo: 'o/r', pr: 9, followUp: true, branch: 'feat/9-x', started: ago(180), agent: 'claude', caps: { minutes: 1 } },
   ]));
   const journalEnv = { ...process.env, XDG_STATE_HOME: state };
   // A take that stopped its worker: taking, then taken.
   const take = (run, claim, at) => appendEvent(run, { event: 'claim.taken', generation: acquireClaim(run, claim, { env: journalEnv, at }).generation }, { env: journalEnv, at });
   take('a.take', { holder: 'owner', taskKeys: ['o/r#7'], repo: 'o/r', pr: 7, branch: 'feat/7-x', jobId: 'a' }, ago(60));
-  take('b.take', { holder: 'owner', taskKeys: ['o/r#9'], repo: 'o/r', issue: 9, branch: 'feat/9-x', jobId: 'b' }, ago(60));
+  take('b.take', { holder: 'owner', taskKeys: ['o/r#9'], repo: 'o/r', pr: 9, branch: 'feat/9-x', jobId: 'b' }, ago(60));
   const bin = join(root, 'bin');
   mkdirSync(bin);
   const tipHead = `{"target":{"oid":"${'d'.repeat(40)}","statusCheckRollup":{"state":"SUCCESS"},"history":{"nodes":[]}}}`;
@@ -1596,7 +1596,7 @@ console.log(JSON.stringify(args[0] === 'start' || args[0] === 'continue' ? { job
   if (handback) {
     const journalEnv = { ...process.env, XDG_STATE_HOME: state };
     const ago = new Date(Date.now() - 3_600_000).toISOString();
-    writeFileSync(join(dir, 'jobs.json'), JSON.stringify([{ job: 'a', sessionProvider: provider, repo: 'o/r', ...(noPr ? { issue: 9, branch: 'feat/9-x' } : { pr: 7, followUp: true, branch: 'feat/7-x' }), started: ago, agent: 'claude', worktree: '/w', ...(noPr ? { paused: true } : { takenAt: ago }) }]));
+    writeFileSync(join(dir, 'jobs.json'), JSON.stringify([{ job: 'a', sessionProvider: provider, repo: 'o/r', ...(noPr ? { issue: 9, branch: 'feat/9-x', flow: { run: 'r9', step: 'build', occurrence: 1, kind: 'build' } } : { pr: 7, followUp: true, branch: 'feat/7-x' }), started: ago, agent: 'claude', worktree: '/w', ...(noPr ? { paused: true } : { takenAt: ago }) }]));
     const generation = acquireClaim('a.take', { holder: 'owner', taskKeys: [noPr ? 'o/r#9' : 'o/r#7'], repo: 'o/r', jobId: 'a' }, { env: journalEnv }).generation;
     appendEvent('a.take', { event: 'claim.taken', generation }, { env: journalEnv });
     releaseClaim('a.take', { holder: 'owner', reason: 'handback', ...handback }, { env: journalEnv });
