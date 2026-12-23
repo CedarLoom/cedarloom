@@ -20,7 +20,7 @@ import { type Configuration, flowRefusal, isObject, labelOf, VERSION } from '@ce
 import { CHECK, doneItems, size } from '@cedarloom/shared/issue-text';
 import { sameRepo } from '@cedarloom/shared/repository';
 import { sameConfiguration, type Suite, suiteDoc, suiteOf, type Task, userSuites, VERSION_RULE } from '@cedarloom/watcher/bench-suite';
-import { gapsOf } from './grade.mts';
+import { gapsOf, launched } from './grade.mts';
 import { BENCH_HOSTS } from './hosts.mts';
 import type { Doc, Env } from './session.mts';
 
@@ -89,6 +89,10 @@ export function withPicks(suite: Suite, { tasks, configs, grade, efforts, mode, 
       const why = flowRefusal(c.flow, c.variant, c.version);
       if (why) throw new Error(`--mode flow: ${labelOf(c)}: ${why}`);
     }
+  }
+  for (const c of configurations) for (const m of launched(c)) {
+    const { unread } = BENCH_HOSTS[m.agent];
+    if (unread !== undefined) throw new Error(`${labelOf(c)}: ${unread}`);
   }
   const once = configurations.filter((c, i) => configurations.findIndex((o) => sameConfiguration(o, c)) === i);
   return { ...suite, tasks: chosen, configurations: once };
@@ -189,11 +193,11 @@ function issuesOf(repo: string, numbers: number[]): { name: string; found: Map<n
   return { name, found, prefix: labels.risk };
 }
 
-// The configurations of a new suite, in the full harness: on each agent that runs a worker in workerPermissionMode, the build role's
+// The configurations of a new suite, in the full harness: on each agent the bench reads that runs a worker in workerPermissionMode, the build role's
 // first candidate there without a size (models.build.routine), in the role's order.
 function buildConfigurations(env: Env): Configuration[] {
   const config = resolveConfig({ env });
-  const candidates = config.models.levels.build.routine.candidates.filter((m) => runs(m.agent, config.workerPermissionMode));
+  const candidates = config.models.levels.build.routine.candidates.filter((m) => BENCH_HOSTS[m.agent].unread === undefined && runs(m.agent, config.workerPermissionMode));
   if (!candidates.length) throw new Error(`the build role names no candidate whose agent runs a worker in workerPermissionMode ${config.workerPermissionMode}: write the suite file by hand`);
   return candidates.filter((m, i) => candidates.findIndex((o) => o.agent === m.agent) === i).map((m) => ({ agent: m.agent, model: m.model, ...(m.effort === undefined ? {} : { effort: m.effort }), variant: 'full' }));
 }

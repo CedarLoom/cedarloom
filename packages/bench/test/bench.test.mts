@@ -1164,6 +1164,10 @@ test('bench run refuses', () => {
   assert.throws(() => withPicks(suite, { flow: 'builtin/implement-review' }, {}), /--flow names the template of --mode flow/);
   assert.throws(() => withPicks(suite, { mode: 'flow', flow: 'builtin/shape' }, {}), /must be one of/);
   assert.throws(() => withPicks({ ...suite, configurations: [{ ...CLAUDE, variant: 'no-review' }] }, { mode: 'flow' }, {}), /full variant alone/);
+  // No run whose tokens the bench cannot read is planned: one built on Copilot CLI, or a flow run it only reviews.
+  const review = { agent: 'copilot' as const, model: 'claude-opus-5.5' };
+  assert.throws(() => withPicks(suite, { configs: [`copilot:${review.model}`] }, {}), /cannot read the tokens of Copilot CLI/);
+  assert.throws(() => withPicks({ ...suite, configurations: [{ ...CLAUDE, review }] }, { mode: 'flow' }, {}), /cannot read the tokens of Copilot CLI/);
 });
 
 test('bench run matrix: two models in two efforts plan four configurations, and an effort no configuration takes refuses', () => {

@@ -1,9 +1,10 @@
-// Usage: node agents.mts <agent>... (the selected agents: claude, codex, antigravity, opencode)
+// Usage: node agents.mts <agent>... (the selected agents: claude, codex, antigravity, opencode, copilot)
 // Prints the agents on this machine (version, accounts provider, room now) and the model roles setup proposes in each mode, then, after
 // "balanced:" and "strict:", the keys to write into the user config as JSON: the roles it already sets and those that changed.
 // Balanced names each role by its grade, whose rows run on each proposed agent; strict names each role by a candidate list that gains the
 // grade's rows on each proposed agent it lacks. The proposed agents are Claude and each other selected agent whose model list reads and
-// holds every model of its grade rows; OpenCode has no list, so setup proposes no roles on it. Accounts are counted, never named.
+// holds every model of its grade rows; OpenCode and Copilot CLI have
+// no list, so setup proposes no roles on them until the user config's agents names them. Accounts are counted, never named.
 // A user config the loader refuses: the agents, then its errors, and exit 1.
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
@@ -148,8 +149,8 @@ function main() {
     else if (missing.length) notProposed.push(`${agent} (lists no model ${missing.join(', ')} of its grade rows; set grades.${agent} in the user config)`);
     else proposable.push(agent);
   }
-  for (const name of AGENTS.filter(openModels)) if (selected.includes(name) && program(hostOf(name).program) && !config.agents.includes(name)) notProposed.push(`${name} (no model list read; its sessions run the open models of each grade where a model provider is configured)`);
-  // The current agents stay in their order, one with a model list only where proposable; OpenCode, on which setup proposes no roles, stays.
+  for (const name of AGENTS.filter((a) => !agent(a).models)) if (selected.includes(name) && program(hostOf(name).program) && !config.agents.includes(name)) notProposed.push(`${name} (no model list read; ${openModels(name) ? 'its sessions run the open models of each grade where a model provider is configured' : 'name it in agents in the user config to run its grade rows on it'})`);
+  // The current agents stay in their order, one with a model list only where proposable; one without a list stays.
   const agents = [...config.agents.filter((h) => !agent(h).models || proposable.includes(h)), ...proposable.filter((h) => !(config.agents as string[]).includes(h))];
   for (const h of config.agents) if (!agents.includes(h)) notProposed.push(`${h} (leaves agents: not selected, or its list does not hold its grade rows)`);
   // A role the user config leaves to the defaults stays unwritten unless it changes, so later defaults still reach it, and so does a

@@ -129,3 +129,23 @@ else { console.error('HTTP 404: Not Found'); process.exit(1); }
   assert.match(applied.stderr, /changed since the plan/);
   assert.equal(readFileSync(file, 'utf8'), '{"agents":["claude"]}\n');
 });
+
+test('cli: setup installs the plugin only in the hosts --agents selects, and prints no skills step where the install brings the bundle', () => {
+  const { home, env } = setup('{"agents":["claude","copilot"]}\n');
+  const { folder } = inRepository(env);
+  const bin = join(home, 'bin');
+  mkdirSync(bin);
+  symlinkSync((process.env['PATH'] ?? '').split(delimiter).map((f) => join(f, 'git')).find((f) => existsSync(f)) ?? '', join(bin, 'git'));
+  writeFileSync(join(bin, 'claude'), '#!/bin/sh\necho 2.1.345\n', { mode: 0o755 });
+  writeFileSync(join(bin, 'copilot'), '#!/bin/sh\necho 1.0.119\n', { mode: 0o755 });
+  writeFileSync(join(bin, 'gh'), '#!/bin/sh\nif [ "$1 $2" = "label list" ]; then echo "[]"; else echo "HTTP 404: Not Found" >&2; exit 1; fi\n', { mode: 0o755 });
+  const plan = (agents: string) => {
+    const out = spawnSync(process.execPath, [CLI, 'setup', folder, '--agents', agents], { env: { ...env, PATH: bin }, encoding: 'utf8' });
+    assert.equal(out.status, 0, out.stderr);
+    return out.stdout;
+  };
+  const both = plan('claude,copilot');
+  assert.match(both, /^plugin to install at [\d.]+ in: Copilot CLI$/m);
+  assert.doesNotMatch(both, /skills plugin \(Copilot CLI\)/);
+  assert.doesNotMatch(plan('claude'), /plugin to install/);
+});

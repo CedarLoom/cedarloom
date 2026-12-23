@@ -50,7 +50,7 @@ export const PLUGIN_AGENTS: Record<PluginAgent, { name: string; program: string;
   },
   copilot: {
     ...factsOf('copilot'), installed: copilotInstall, inPlace: true, experimental: true,
-    install: `copilot plugin marketplace add ${SOURCE} && copilot plugin install ${PLUGIN}@${MARKETPLACE} && copilot plugin marketplace add ${SKILLS_REPO}#${SKILLS_TAG} && copilot plugin install ${SKILLS_BUNDLE}@${SKILLS_MARKETPLACE}`,
+    install: `(cd ~ && copilot plugin marketplace add ${SOURCE} && copilot plugin install ${PLUGIN}@${MARKETPLACE} && copilot plugin marketplace add ${SKILLS_REPO}#${SKILLS_TAG} && copilot plugin install ${SKILLS_BUNDLE}@${SKILLS_MARKETPLACE})`,
   },
 };
 // Claude Code's list of installed plugins.
