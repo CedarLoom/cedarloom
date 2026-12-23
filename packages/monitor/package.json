@@ -6,6 +6,7 @@
   "type": "module",
   "exports": {
     "./account": "./src/account.mts",
+    "./cost": "./src/cost.mts",
     "./export-fields": "./src/export-fields.mts",
     "./inventory": "./src/inventory.mts",
     "./score": "./src/score.mts"

@@ -85,7 +85,7 @@ export function keep(found: Inventory, env?: NodeJS.ProcessEnv): string {
 }
 
 class Refused extends Error {}
-function load(hash: string): Inventory {
+export function load(hash: string): Inventory {
   if (!HASH.test(hash)) throw new Refused('an inventory is named by its hash, 12 hex digits');
   try { return JSON.parse(readFileSync(join(folder(), `${hash}.json`), 'utf8')) as Inventory; } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') throw new Refused(`no inventory ${hash} in ${folder()}`);

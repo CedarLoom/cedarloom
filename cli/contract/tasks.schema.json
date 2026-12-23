@@ -607,6 +607,17 @@
                     ]
                   }
                 },
+                "cost_usd": {
+                  "anyOf": [
+                    {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
                 "inventory": {
                   "anyOf": [
                     {
@@ -702,6 +713,7 @@
                 "calls",
                 "reason",
                 "ownerWaits",
+                "cost_usd",
                 "inventory",
                 "flow",
                 "step",
@@ -778,6 +790,17 @@
               "ci",
               "limit"
             ]
+          },
+          "cost_usd": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -799,7 +822,8 @@
           "jobs",
           "score",
           "shares",
-          "waits"
+          "waits",
+          "cost_usd"
         ]
       }
     },

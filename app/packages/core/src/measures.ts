@@ -418,9 +418,23 @@ export const InventoryDiff = z.object({
   changed: z.array(InventoryItem.extend({ field: z.string(), before: InventoryValue, after: InventoryValue })),
 });
 
+const Cost = z.number().nonnegative().nullable();
+// A usage row's time in ms, the plugin and MCP server it belongs to, and its cost.
+const ROW_COST = {
+  wall_ms: z.int().nonnegative(),
+  plugin: Plugin,
+  mcp_server: z.string().optional(),
+  cost_usd: Cost,
+  estimated: z.boolean(),
+};
+
 /** `cedarloom report --json` with the inventory of each counted session that recorded one. */
 export const ReportWithInventories = ReportData.extend({
   scan: ReportData.shape.scan.extend({
+    // Costs in US dollars at public list prices, null without a price for the model; estimated: a share by tokens.
+    usage: z.array(ReportData.shape.scan.shape.usage.element.extend(ROW_COST)),
+    calls: z.array(ReportData.shape.scan.shape.calls.element.extend(ROW_COST)),
+    tokens: z.array(ReportData.shape.scan.shape.tokens.element.extend({ cost_usd: Cost, estimated: z.boolean() })),
     inventories: z.array(z.object({ session: z.string(), inventory: InventoryHash })),
   }),
 });
@@ -428,16 +442,18 @@ export const ReportWithInventories = ReportData.extend({
 const TaskJob = TaskRecords.element.shape.jobs.element;
 
 /**
- * `cedarloom tasks --json` with each job's inventory, flow, step, causes (what made it
+ * `cedarloom tasks --json` with the cost of each task and job, each job's inventory, flow, step, causes (what made it
  * start), the step that caused it and its review verdicts; each token row has the step and role that spent it.
  */
 export const AttributedTasks = z.array(
   TaskRecords.element.extend({
+    cost_usd: Cost,
     jobs: z.array(
       TaskJob.extend({
         tokens: z
           .array(TaskJob.shape.tokens.unwrap().element.extend({ step: z.string(), role: z.string() }))
           .nullable(),
+        cost_usd: Cost,
         inventory: InventoryHash.nullable(),
         flow: z.string().nullable(),
         step: z.string(),

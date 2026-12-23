@@ -3,7 +3,7 @@ import { join, sep } from 'node:path';
 import { codexSessions } from '@cedarloom/shared/state';
 import { resultChars } from '../context.mts';
 import { entries, files, parsed } from './files.mts';
-import { addSpent, type Counter, folderOf, hasTokens, NAME, name, references, type Reader, type Scan, type Spent, splitSpent, type Usage, type Window, zero } from './usage.mts';
+import { type Counter, credit, creditAll, type Credited, credited, folderOf, hasTokens, NAME, name, references, type Reader, type Scan, skillTimer, type Spent, splitTurn, type Usage, type Window } from './usage.mts';
 
 type CodexLine = { type?: unknown; timestamp?: unknown; payload?: { type?: unknown; id?: unknown; role?: unknown; content?: unknown; cwd?: unknown; source?: { subagent?: { thread_spawn?: { parent_thread_id?: unknown; agent_role?: unknown } } }; name?: unknown; call_id?: unknown; input?: unknown; arguments?: unknown; output?: unknown; model?: unknown; effort?: unknown; response_id?: unknown; usage?: Record<string, unknown> } };
 
@@ -11,11 +11,11 @@ type CodexLine = { type?: unknown; timestamp?: unknown; payload?: { type?: unkno
 // names its folder; a subagent's file names its parent thread and counts for that session, marked as a subagent's. A job's folder is
 // read through real folders only (files), as a worker writes it.
 async function read(scan: Scan) {
-  const { skip, recent, timeOf, note, counter, records, messages, calls, toolNames, measured } = scan;
+  const { skip, recent, timeOf, note, counter, records, messages, calls, began, done, toolNames, measured, parts } = scan;
   const [codex, ...codexJobs] = codexSessions();
   const codexFiles = [...entries(codex, true).map((e) => join(codex, e)), ...codexJobs.flatMap((root) => files(root).map((e) => join(root, e)))];
-  const codexSpawns: { session: string; role: string; row: Usage; from: number }[] = [];
-  const codexSubagents: { session: string; role: string; firstTime: number | undefined; spent: Spent }[] = [];
+  const codexSpawns: { session: string; role: string; row: Usage; from: number; call: string | undefined; to?: number }[] = [];
+  const codexSubagents: { session: string; role: string; firstTime: number | undefined; lastTime: number; spent: Credited }[] = [];
   for (const file of codexFiles) {
     if (!file.endsWith('.jsonl') || !recent(file)) continue;
     let count: Counter | undefined;
@@ -23,7 +23,9 @@ async function read(scan: Scan) {
     let isSubagent = false;
     let parentRole: string | undefined;
     let subFirstTime: number | undefined;
-    const subSpent = zero();
+    let lastTime = 0;
+    const subSpent = credited();
+    const timer = skillTimer();
     let pendingTools: Usage[] = [];
     let window: Window | undefined;
     let effort = '';
@@ -44,6 +46,8 @@ async function read(scan: Scan) {
         const metaTime = typeof line.timestamp === 'string' ? Date.parse(line.timestamp) : NaN;
         if (isSubagent && Number.isFinite(metaTime)) subFirstTime = metaTime;
         sessionId = name(parent ?? p?.id);
+        const own = `codex\0${sessionId}`;
+        if (typeof p?.id === 'string') (parts.get(own) ?? parts.set(own, []).get(own)!).push(p.id);
         scan.read.push([folder, sessionId]);
         note(sessionId, p?.cwd);
         count = counter('codex', folder, sessionId, isSubagent, isSubagent ? parentRole : undefined);
@@ -58,6 +62,8 @@ async function read(scan: Scan) {
       if (!count || !p || !time) continue;
       if (isSubagent && subFirstTime === undefined) subFirstTime = Date.parse(time);
       const day = time.slice(0, 10);
+      lastTime = Math.max(lastTime, Date.parse(time));
+      timer.at(Date.parse(time));
       if (line?.type === 'token_usage_record') {
         const turnTools = pendingTools;
         pendingTools = [];
@@ -75,12 +81,14 @@ async function read(scan: Scan) {
           count.spend(day, model, spent);
           // Codex writes its prompt cache by itself: the uncached input is what it wrote again.
           window?.call(Date.parse(time), Number(p.usage['input_tokens']) || 0, spent.input_tokens + spent.cache_creation_input_tokens, effort ? `${model} ${effort}` : model);
-          if (isSubagent) addSpent(subSpent, spent);
+          if (isSubagent) credit(subSpent, spent, model);
           const active = skills.at(-1)?.row;
-          if (active) addSpent(active, spent);
-          if (turnTools.length) splitSpent(turnTools, spent);
+          if (active) credit(active, spent, model);
+          splitTurn(turnTools, spent, model);
+          count.attribute(model, spent, active, turnTools.map((t) => t.name));
         }
         if (loaded !== undefined) skills.push(loaded);
+        timer.use(skills.at(-1)?.row);
       } else if (line?.type === 'response_item' && (p.type === 'function_call' || p.type === 'custom_tool_call')) {
         const call = typeof p.call_id === 'string' && p.call_id ? p.call_id : undefined;
         if (call && calls.has(call)) continue;
@@ -94,7 +102,7 @@ async function read(scan: Scan) {
           const role = name((parsed(p.arguments) as { agent_type?: unknown } | undefined)?.agent_type);
           const subRow = count.bump(time, 'subagent', role);
           rows.push(subRow);
-          codexSpawns.push({ session: sessionId, role, row: subRow, from: Date.parse(time) });
+          codexSpawns.push({ session: sessionId, role, row: subRow, from: Date.parse(time), call });
         }
         // Codex reads a skill with a shell command or a script: each SKILL.md path in the call's input counts for its folder.
         for (const skill of new Set([...input.matchAll(/([^\s/'"`]+)\/SKILL\.md\b/g)].map((m) => m[1]))) {
@@ -103,7 +111,10 @@ async function read(scan: Scan) {
           pendingSkills.push({ call, row: skillRow });
         }
         for (const reference of references(input)) rows.push(count.bump(time, 'reference', reference));
-        if (call) calls.set(call, rows);
+        if (call) {
+          calls.set(call, rows);
+          began(call, toolRow, time);
+        }
       } else if (line?.type === 'response_item' && p.type === 'message' && p.role === 'user') {
         // A skill the user names ($<skill>) arrives as a user message that opens with its name.
         const id = typeof p.id === 'string' ? p.id : undefined;
@@ -116,24 +127,31 @@ async function read(scan: Scan) {
           if (skill) loaded = count.bump(time, 'skill', name(skill));
         }
         skills = loaded ? [{ call: undefined, row: loaded }] : [];
+        timer.end();
+        timer.use(loaded);
         pendingSkills = [];
       } else if (line?.type === 'response_item' && (p.type === 'custom_tool_call_output' || p.type === 'function_call_output')) {
         // The exec tool, which runs every other tool from a script, reports one that threw as "Script failed"; a script that
         // outlasts its call reports it in the output of the wait call that collects it.
         const tool = typeof p.call_id === 'string' ? toolNames.get(p.call_id) : undefined;
         if (tool !== undefined) measured?.result('codex', codexFolder, sessionId, tool, resultChars(p.output), p.call_id as string);
+        done(p.call_id, time);
+        const spawned = codexSpawns.find((s) => s.call !== undefined && s.call === p.call_id);
+        if (spawned) spawned.to ??= Date.parse(time);
         const first: unknown = Array.isArray(p.output) ? p.output[0] : undefined;
         const text = (first as { text?: unknown } | undefined)?.text;
         if (typeof text !== 'string' || !text.startsWith('Script failed')) continue;
         if (typeof p.call_id === 'string') {
           pendingSkills = pendingSkills.filter((s) => s.call !== p.call_id);
           skills = skills.filter((s) => s.call !== p.call_id);
+          timer.use(skills.at(-1)?.row);
         }
         for (const row of calls.get(p.call_id) ?? []) row.errors++;
         if (calls.has(p.call_id)) calls.set(p.call_id, []);
       }
     }
-    if (isSubagent && parentRole && hasTokens(subSpent)) codexSubagents.push({ session: sessionId, role: parentRole, firstTime: subFirstTime, spent: subSpent });
+    timer.use(undefined);
+    if (isSubagent && parentRole && hasTokens(subSpent)) codexSubagents.push({ session: sessionId, role: parentRole, firstTime: subFirstTime, lastTime, spent: subSpent });
   }
   const matchedCodex = new Set<(typeof codexSpawns)[number]>();
   for (const sub of codexSubagents.toSorted((a, b) => (a.firstTime ?? Infinity) - (b.firstTime ?? Infinity))) {
@@ -142,9 +160,12 @@ async function read(scan: Scan) {
     if (!eligible.length) continue;
     const latestFrom = Math.max(...eligible.map((s) => s.from));
     const chosen = eligible.find((s) => s.from === latestFrom)!;
-    addSpent(chosen.row, sub.spent);
+    creditAll(chosen.row, sub.spent);
+    chosen.to = Math.max(chosen.to ?? 0, sub.lastTime);
     matchedCodex.add(chosen);
   }
+  // spawn_agent returns at once, so a matched subagent's time runs to its rollout's last record.
+  for (const { row, from, to } of codexSpawns) if (to !== undefined) row.wall_ms += Math.max(0, to - from);
 }
 
 export const codex: Reader = { agent: 'codex', read };

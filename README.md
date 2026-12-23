@@ -236,7 +236,7 @@ Removing the marketplace uninstalls the plugin. Files the plugin wrote into your
 ## Acknowledgements
 
 - [concurrent.cd](https://concurrent.cd/): its research on concurrent delivery, where humans and coding agents coordinate and ship software together, informs CedarLoom's workflow design.
-- [ccusage](https://github.com/ccusage/ccusage): CedarLoom tracks tokens without keeping a price table and points users to ccusage for session cost reporting.
+- [ccusage](https://github.com/ccusage/ccusage): `cedarloom report` and `cedarloom tasks` take the cost of sessions from it, so CedarLoom keeps no price table.
 - [Anthropic session-report plugin](https://github.com/anthropics/claude-plugins-official/tree/main/plugins/session-report): its local transcript report for Claude Code sessions served as prior art for CedarLoom's usage report.
 - [cskwork/skill-usage-stats](https://github.com/cskwork/skill-usage-stats): its transcript-based skill usage audit served as prior art for CedarLoom's usage report.
 - [Agent Skills specification](https://agentskills.io/specification): its open skill directory and front matter specification is the format CedarLoom's skills follow.

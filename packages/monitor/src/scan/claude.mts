@@ -5,7 +5,7 @@ import { claudeProjects, stateFolder } from '@cedarloom/shared/state';
 import { accountHash } from '../account.mts';
 import { resultChars } from '../context.mts';
 import { entries, files, lines, parsed, readObject } from './files.mts';
-import { addSpent, folderOf, hasTokens, NAME, name, references, type Reader, type Scan, type Spent, splitSpent, type Usage, zero } from './usage.mts';
+import { type Counter, credit, creditAll, type Credited, credited, folderOf, hasTokens, NAME, name, references, type Reader, type Scan, skillTimer, type Spent, splitTurn, type Usage } from './usage.mts';
 
 // A command that watches CI: the workflow's wait-checks.mts, gh run watch and gh pr checks --watch, after variable assignments or
 // timeout <duration>.
@@ -24,16 +24,17 @@ type Line = { type?: unknown; timestamp?: unknown; cwd?: unknown; accountUuid?: 
 // <projects>/<project folder>/<session>.jsonl in each projects folder (claudeProjects); a session's subagent transcripts lie under
 // <session>/subagents/ and count for that session, marked as a subagent's.
 async function read(scan: Scan) {
-  const { wanted, skip, recent, timeOf, note, counter, records, messages, calls, toolNames, measured, temp, worktree } = scan;
+  const { wanted, skip, recent, timeOf, note, counter, records, messages, calls, began, done, toolNames, measured, temp, worktree } = scan;
   // Claude Code's foreground calls that watch CI in a session's own transcript, by call id: the row they count for, their call and result times.
   const watches = new Map<string, { row: Usage; from: number; to?: number }>();
   const accounts = new Map<string, string>();
   const away = new Set<string>();
   const passed = new Set<string>(); // the sessions whose first working folder passed the check below
-  const claudeSpawns = new Map<string, { file: string; session: string; row: Usage; from: number; to?: number }>();
-  const claudeAgentRow = new Map<string, { file: string; session: string; row: Usage; from: number; to?: number }>();
+  type Spawn = { file: string; session: string; row: Usage; from: number; to?: number };
+  const claudeSpawns = new Map<string, Spawn>();
+  const claudeAgentRow = new Map<string, Spawn>();
   const claudeMetaTools = new Set<string>();
-  const claudeSubagents: { session: string; file: string; agentId: string | undefined; meta: { toolUseId?: unknown; agentType?: unknown } | undefined; firstTime: number | undefined; spent: Spent }[] = [];
+  const claudeSubagents: { session: string; file: string; agentId: string | undefined; meta: { toolUseId?: unknown; agentType?: unknown } | undefined; firstTime: number | undefined; lastTime: number; spent: Credited; count: Counter }[] = [];
   // The first working folder a transcript names, without counting its lines.
   const firstCwd = async (file: string) => {
     for await (const text of lines(file)) {
@@ -81,16 +82,17 @@ async function read(scan: Scan) {
       // A subagent's role is its type; a session of a job's folder, in the state folder, is a worker's.
       const window = measured?.transcript('claude', folder, session, subagent ? (typeof meta?.agentType === 'string' ? name(meta.agentType) : 'subagent') : claude.startsWith(stateFolder() + sep) ? 'worker' : 'session');
       let command: string | undefined;
-      let activeSkill: Usage | undefined;
+      const skill = skillTimer();
       let unmatchedSkill: Usage | undefined;
       const pendingSkills = new Map<string, Usage>();
       let lastTurn: string | undefined;
       let anonTurn = 0;
-      const turns = new Map<string, { used?: Spent; tools: (Usage | null)[] }>();
+      const turns = new Map<string, { used?: { spent: Spent; model: string; account: string | null; skill: Usage | undefined }; tools: (Usage | null)[] }>();
       const preCutoffCalls = new Set<string>();
-      const subSpent = zero();
+      const subSpent = credited();
       let subAgentId = subagent ? /^agent-(.+)\.jsonl$/.exec(basename(entry))?.[1] : undefined;
       let subFirstTime: number | undefined;
+      let lastTime = 0;
       // The signed-in account its session-owner records name, as a hash, for the tokens after them; a subagent's transcript, which
       // names none, takes its session's, read first in name order.
       let account = accounts.get(session) ?? null;
@@ -129,12 +131,14 @@ async function read(scan: Scan) {
           continue;
         }
         const day = time.slice(0, 10);
+        lastTime = Math.max(lastTime, Date.parse(time));
+        skill.at(Date.parse(time));
         if (subagent && subFirstTime === undefined) subFirstTime = Date.parse(time);
         if (line.type === 'assistant') {
           const rawId = typeof message?.id === 'string' ? message.id : undefined;
           const turnId = rawId ?? `#${++anonTurn}`;
           if (lastTurn !== undefined && turnId !== lastTurn && unmatchedSkill !== undefined) {
-            activeSkill = unmatchedSkill;
+            skill.use(unmatchedSkill);
             unmatchedSkill = undefined;
           }
           lastTurn = turnId;
@@ -150,9 +154,9 @@ async function read(scan: Scan) {
             count.spend(day, model, spent, account);
             const creation = used['cache_creation'] as { ephemeral_1h_input_tokens?: unknown } | undefined;
             window?.call(Date.parse(time), spent.input_tokens + spent.cache_creation_input_tokens + spent.cache_read_input_tokens, spent.cache_creation_input_tokens, model, Number(creation?.ephemeral_1h_input_tokens) > 0);
-            turn.used = spent;
-            if (subagent) addSpent(subSpent, spent);
-            if (activeSkill) addSpent(activeSkill, spent);
+            turn.used = { spent, model, account, skill: skill.row };
+            if (subagent) credit(subSpent, spent, model);
+            if (skill.row) credit(skill.row, spent, model);
           }
           for (const block of blocks) {
             const call = typeof block.id === 'string' ? block.id : undefined;
@@ -183,23 +187,27 @@ async function read(scan: Scan) {
             }
             const command = input['command'];
             if (['Read', 'Bash', 'Grep'].includes(tool)) for (const reference of references(JSON.stringify(input))) rows.push(count.bump(time, 'reference', reference));
-            if (call) calls.set(call, rows);
+            if (call) {
+              calls.set(call, rows);
+              began(call, toolRow, time);
+            }
             if (call && !subagent && tool === 'Bash' && input['run_in_background'] !== true && typeof command === 'string' && watchesCi(command) && Number.isFinite(Date.parse(String(line.timestamp)))) watches.set(call, { row: toolRow, from: Date.parse(String(line.timestamp)) });
           }
         } else if (line.type === 'user') {
           if (unmatchedSkill !== undefined) {
-            activeSkill = unmatchedSkill;
+            skill.use(unmatchedSkill);
             unmatchedSkill = undefined;
           }
           lastTurn = undefined;
           const resultAgent = line.toolUseResult && typeof line.toolUseResult === 'object' ? (line.toolUseResult as { agentId?: unknown }).agentId : undefined;
-          const matchedSpawns: { file: string; session: string; row: Usage; from: number; to?: number }[] = [];
+          const matchedSpawns: Spawn[] = [];
           for (const block of blocks) {
             if (typeof block.tool_use_id === 'string' && block.type === 'tool_result') {
               const tool = toolNames.get(block.tool_use_id);
               if (tool !== undefined) measured?.result('claude', folder, session, tool, resultChars((block as { content?: unknown }).content), block.tool_use_id);
               const watch = watches.get(block.tool_use_id);
               if (watch && Number.isFinite(Date.parse(String(line.timestamp)))) watch.to ??= Date.parse(String(line.timestamp));
+              done(block.tool_use_id, time);
               const spawn = claudeSpawns.get(block.tool_use_id);
               if (spawn) {
                 spawn.to ??= Date.parse(time);
@@ -208,7 +216,7 @@ async function read(scan: Scan) {
               const pending = pendingSkills.get(block.tool_use_id);
               if (pending) {
                 pendingSkills.delete(block.tool_use_id);
-                if (block.is_error !== true) activeSkill = pending;
+                if (block.is_error !== true) skill.use(pending);
               }
             }
           }
@@ -221,24 +229,29 @@ async function read(scan: Scan) {
             for (const row of calls.get(block.tool_use_id) ?? []) row.errors++;
             if (calls.has(block.tool_use_id)) calls.set(block.tool_use_id, []);
           }
-          if (line.isMeta !== true && line.isCompactSummary !== true && !blocks.some((b) => b.type === 'tool_result')) activeSkill = undefined;
+          if (line.isMeta !== true && line.isCompactSummary !== true && !blocks.some((b) => b.type === 'tool_result')) skill.end();
           for (const t of typeof content === 'string' ? [content] : blocks.map((b) => b.text)) {
             if (typeof t !== 'string') continue;
             const slash = /<command-name>\/?([^<]+)<\/command-name>/.exec(t);
             if (slash) command = slash[1];
             // A slash command is a skill when its skill text follows; a built-in command such as /clear has none.
             else if (command && line.isMeta === true && line.sourceToolUseID === undefined && t.startsWith('Base directory for this skill')) {
-              activeSkill = count.bump(time, 'skill', name(command));
+              skill.use(count.bump(time, 'skill', name(command)));
               command = undefined;
             }
           }
         }
       }
+      skill.use(undefined);
       if (!away.has(session)) {
-        for (const { used, tools } of turns.values()) if (used && tools.length) splitSpent(tools, used);
+        for (const { used, tools } of turns.values()) {
+          if (!used) continue;
+          splitTurn(tools, used.spent, used.model);
+          count.attribute(used.model, used.spent, used.skill, tools.map((t) => t && t.name), used.account);
+        }
         if (subagent) {
           if (typeof meta?.toolUseId === 'string') claudeMetaTools.add(meta.toolUseId);
-          if (hasTokens(subSpent)) claudeSubagents.push({ session, file, agentId: subAgentId, meta, firstTime: subFirstTime, spent: subSpent });
+          if (hasTokens(subSpent)) claudeSubagents.push({ session, file, agentId: subAgentId, meta, firstTime: subFirstTime, lastTime, spent: subSpent, count });
         }
         scan.read.push([folder, session]);
       }
@@ -249,18 +262,23 @@ async function read(scan: Scan) {
     const spawn = claudeSpawns.get(id);
     if (spawn) matchedClaude.add(spawn);
   }
+  // A subagent's tokens go to the row of its spawn, its time up to its last record: a background spawn's result comes at its start.
+  const matched = (spawn: Spawn, sub: (typeof claudeSubagents)[number]) => {
+    creditAll(spawn.row, sub.spent);
+    spawn.to = Math.max(spawn.to ?? 0, sub.lastTime);
+    sub.count.subagentIs(spawn.row.name);
+    matchedClaude.add(spawn);
+  };
   const unresolvedClaude: typeof claudeSubagents = [];
   for (const sub of claudeSubagents) {
     const byAgent = sub.agentId ? claudeAgentRow.get(`${sub.session}\0${sub.agentId}`) : undefined;
     if (byAgent) {
-      addSpent(byAgent.row, sub.spent);
-      matchedClaude.add(byAgent);
+      matched(byAgent, sub);
       continue;
     }
     const byTool = typeof sub.meta?.toolUseId === 'string' ? claudeSpawns.get(sub.meta.toolUseId) : undefined;
     if (byTool) {
-      addSpent(byTool.row, sub.spent);
-      matchedClaude.add(byTool);
+      matched(byTool, sub);
       continue;
     }
     unresolvedClaude.push(sub);
@@ -269,11 +287,9 @@ async function read(scan: Scan) {
     if (sub.firstTime === undefined) continue;
     const role = typeof sub.meta?.agentType === 'string' ? name(sub.meta.agentType) : undefined;
     const enclosing = [...claudeSpawns.values()].filter((s) => !matchedClaude.has(s) && s.session === sub.session && s.file !== sub.file && s.to !== undefined && (role === undefined || s.row.name === role) && s.from <= sub.firstTime! && sub.firstTime! <= s.to);
-    if (enclosing.length === 1) {
-      addSpent(enclosing[0]!.row, sub.spent);
-      matchedClaude.add(enclosing[0]!);
-    }
+    if (enclosing.length === 1) matched(enclosing[0]!, sub);
   }
+  for (const { row, from, to } of claudeSpawns.values()) if (to !== undefined) row.wall_ms += Math.max(0, to - from);
 
   // A watch without its result still waits: it counts up to now.
   const now = Date.now();

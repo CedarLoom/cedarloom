@@ -2,12 +2,13 @@ import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { parses, setup } from './fixtures.mts';
+import { fakeCcusage, parses, setup } from './fixtures.mts';
 
 test('report: its arguments, and the wrong ones refused', async () => {
   await parses([
     [['report', '7d', '--project', 'x'], { name: 'report', since: '7d', project: 'x', hashProjects: false, json: false }],
     [['report', 'all', '--json'], { name: 'report', since: 'all', hashProjects: false, json: true }],
+    [['report', '7d', '--by', 'plugin'], { name: 'report', since: '7d', by: 'plugin', hashProjects: false, json: false }],
     [['report', '--hash-projects', '--hash-projects'], { name: 'report', since: '7d', hashProjects: true, json: false }],
   ], [
     ['report', '3w'], ['report', '--project', '--hash-projects'], ['report', '--json', '--json']
@@ -40,4 +41,29 @@ test('cli: report --json prints data of several megabytes whole', () => {
   assert.equal(out.status, 0, out.stderr);
   assert.ok(out.stdout.length > 2 ** 20, String(out.stdout.length));
   assert.equal(JSON.parse(out.stdout).scan.usage.length, 10_000);
+});
+
+test('cli: report --json prices a session and each row\'s share by ccusage, and says once why a cost is missing', () => {
+  const { home, cli } = setup('{}');
+  const folder = join(home, 'claude', 'projects', 'p');
+  mkdirSync(folder, { recursive: true });
+  const turn = (id: string, model: string, input_tokens: number, content: object[]) => `${JSON.stringify({ type: 'assistant', timestamp: '2026-12-01T10:00:00.000Z', message: { id, model, content, usage: { input_tokens, output_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 } } })}\n`;
+  const use = (id: string, name: string) => ({ type: 'tool_use', id, name, input: {} });
+  writeFileSync(join(folder, 's1.jsonl'), turn('m1', 'priced', 600, [use('t1', 'Bash'), use('t2', 'Read')]) + turn('m2', 'priced', 200, []) + turn('m3', 'unpriced', 50, [use('t3', 'Grep')]));
+  const session = { sessionId: 's1', modelBreakdowns: [{ modelName: 'priced', cost: 4, inputTokens: 800, outputTokens: 0, cacheCreationTokens: 0, cacheReadTokens: 0 }, { modelName: 'unpriced', cost: 0, inputTokens: 50, outputTokens: 0, cacheCreationTokens: 0, cacheReadTokens: 0, missingPricing: true }] };
+  const run = (ccusage: NodeJS.ProcessEnv, ...more: string[]) => {
+    const out = cli.env({ HOME: home, ...ccusage })('report', 'all', '--json', '--agent', 'claude', ...more);
+    assert.equal(out.status, 0, out.stderr);
+    const { scan } = JSON.parse(out.stdout) as { scan: { groups?: { name: string; cost_usd: number | null; unpriced_tokens: number }[]; tokens: { model: string; cost_usd: number | null }[]; usage: { name: string; cost_usd: number | null; estimated: boolean }[] } };
+    return { scan, stderr: out.stderr };
+  };
+  const priced = run(fakeCcusage(home, { claude: [session] }), '--by', 'model');
+  assert.deepEqual(priced.scan.tokens.map((r) => [r.model, r.cost_usd]), [['priced', 4], ['unpriced', null]]);
+  assert.deepEqual(priced.scan.usage.map((r) => [r.name, r.cost_usd, r.estimated]), [['Bash', 1.5, true], ['Grep', null, true], ['Read', 1.5, true]]);
+  assert.deepEqual(priced.scan.groups!.map((g) => [g.name, g.cost_usd, g.unpriced_tokens]), [['priced', 4, 0], ['unpriced', null, 50]]);
+  assert.equal(priced.stderr.match(/some costs are left out: ccusage has no price for unpriced$/gm)?.length, 1, priced.stderr);
+
+  const missing = run(fakeCcusage(home, null));
+  assert.deepEqual(missing.scan.tokens.map((r) => r.cost_usd), [null, null]);
+  assert.equal(missing.stderr.match(/ccusage is not installed/g)?.length, 1, missing.stderr);
 });

@@ -1,6 +1,7 @@
 packages:
   - app
   - app/packages/*
+  - cli
   - packages/*
 
 # One version per dependency across the workspace; packages refer to it as "catalog:".
