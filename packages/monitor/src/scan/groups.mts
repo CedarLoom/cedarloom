@@ -25,7 +25,7 @@ export function serverOf(agent: Agent, tool: string, setup: Setup | undefined): 
 // that name is the plugin's.
 export function pluginOf(agent: Agent, kind: Kind, item: string, setup: Setup | undefined): string | null {
   const only = (items: { name: string; plugin: string | null }[], own: string) => {
-    const plugins = new Set(items.filter((i) => i.name === own).map((i) => i.plugin));
+    const plugins = new Set(items.filter((i) => name(i.name) === own).map((i) => i.plugin));
     const [plugin] = plugins;
     return plugins.size === 1 && plugin ? name(plugin) : null;
   };
