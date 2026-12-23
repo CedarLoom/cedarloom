@@ -5,6 +5,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpath
 import { tmpdir } from 'node:os';
 import { basename, delimiter, join, resolve } from 'node:path';
 import { test } from 'node:test';
+import { stagedSkills } from '../../shared/test/bundled.mts';
 import { jobContainers, removeContainers, removeFolderImages } from '@cedarloom/providers/session/containers';
 import { hookFreeGit } from '@cedarloom/shared/git';
 import { cleanAgentWorktrees, cleanBranches, cleanupDue, cleanUnlisted, heldPaths, jobsAt, mergedLookup, projectGone, pruneDependencies, retain, retire, salvageDue, staleContainers, sweepCompileCache, sweepSessions } from '../src/cleanup.mts';
@@ -817,10 +818,10 @@ test('watcher cleanup: the daily detect records the mishaps of the watcher\'s fi
   // Three failed ends in a row of one agent and model.
   writeFileSync(join(watcher, 'tasks.jsonl'), [1, 2, 3].map((n) => JSON.stringify({ event: 'ended', at: `2026-11-0${n}T00:00:00.000Z`, repo: 'o/r', issue: n, pr: null, agent: 'gemini', model: 'g-pro', outcome: 'failed' })).join('\n') + '\n');
   // The watcher reads XDG_STATE_HOME on import. An empty PATH finds no lsof or container engine, so the cleanup touches nothing of this machine.
-  const keys = ['XDG_STATE_HOME', 'XDG_CONFIG_HOME', 'PATH', 'HOME', 'CLAUDE_CODE_TMPDIR'];
+  const keys = ['XDG_STATE_HOME', 'XDG_CONFIG_HOME', 'PATH', 'HOME', 'CLAUDE_CODE_TMPDIR', 'CEDARLOOM_SKILLS_DIR'];
   const saved = Object.fromEntries(keys.map((k) => [k, process.env[k]]));
   t.after(() => { for (const [k, v] of Object.entries(saved)) if (v === undefined) delete process.env[k]; else process.env[k] = v; });
-  Object.assign(process.env, { XDG_STATE_HOME: join(root, 'state'), XDG_CONFIG_HOME: join(root, 'config'), PATH: join(root, 'bin'), HOME: root, CLAUDE_CODE_TMPDIR: join(root, 'scratch') });
+  Object.assign(process.env, { XDG_STATE_HOME: join(root, 'state'), XDG_CONFIG_HOME: join(root, 'config'), PATH: join(root, 'bin'), HOME: root, CLAUDE_CODE_TMPDIR: join(root, 'scratch'), CEDARLOOM_SKILLS_DIR: stagedSkills() });
   const { cleanup } = await import('../src/poll/daily-cleanup.mts');
   cleanup([], 7, false, null);
   // The run of a low disk leaves the detectors to the daily one, and its log says what it freed.
@@ -862,7 +863,18 @@ test('log retention: a log over 10 MB rotates, and parts, session lines, tasks a
     utimesSync(join(state, 'salvage', name), new Date(at), new Date(at));
   }
 
-  assert.deepEqual(retain(dir, state, '2026-06-01T00:00:00.000Z'), ['1 log parts', '1 task events', '1 session lines', '1 salvaged jobs']);
+  // An inventory of January goes, but not the one a bench run names.
+  mkdirSync(join(state, 'inventories'));
+  const [unused, benched, recent] = ['a', 'b', 'c'].map((c) => c.repeat(12));
+  lines(join(state, 'bench.jsonl'), [{ inventory: benched }]);
+  // Nor a file that is no inventory.
+  for (const [name, at] of [[unused, '2026-01-01T00:00:00.000Z'], [benched, '2026-01-01T00:00:00.000Z'], [recent, '2026-07-01T00:00:00.000Z'], ['mine', '2026-01-01T00:00:00.000Z']]) {
+    writeFileSync(join(state, 'inventories', `${name}.json`), '{}');
+    utimesSync(join(state, 'inventories', `${name}.json`), new Date(at), new Date(at));
+  }
+
+  assert.deepEqual(retain(dir, state, '2026-06-01T00:00:00.000Z'), ['1 log parts', '1 task events', '1 session lines', '1 inventories', '1 salvaged jobs']);
+  assert.deepEqual(readdirSync(join(state, 'inventories')).sort(), [`${benched}.json`, `${recent}.json`, 'mine.json']);
   assert.deepEqual(readdirSync(join(state, 'salvage')), ['new']);
   assert.deepEqual(readdirSync(dir).filter((n) => n.startsWith('watcher.log')).sort(), ['watcher.log', 'watcher.log.2026-07-02T00-00-00-000Z']);
   assert.deepEqual(readFileSync(join(dir, 'tasks.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l)), [event(1, '2026-01-01T00:00:00.000Z'), event(1, '2026-07-01T00:00:00.000Z')]);

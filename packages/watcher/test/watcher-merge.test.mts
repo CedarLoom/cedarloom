@@ -336,7 +336,7 @@ if (args[0] === 'capabilities') { console.log(JSON.stringify({ permissionMode: t
 appendFileSync(${JSON.stringify(log)}, JSON.stringify({ args, brief: args[0] === 'continue' ? readFileSync(args[args.indexOf('--brief-file') + 1], 'utf8') : null }) + '\\n');
 console.log(JSON.stringify(args[0] === 'continue' ? { job: 'next', worktree: '/w/next', branch: 'feat/8-x' } : { job: args[1], status: 'running', result: null }));
 `, { id: 'merge-cont', provider: 'p' });
-  const capped = { job: 'capped', sessionProvider: recording, repo: 'o/a', pr: 8, followUp: true, conflict: true, branch: 'feat/8-x', started: '2026-12-08T10:00:00Z', head: 'e'.repeat(40), outOfTime: true, capped: true, handled: true, outcome: true };
+  const capped = { job: 'capped', sessionProvider: recording, repo: 'o/a', pr: 8, followUp: true, conflict: true, causes: [{ kind: 'checks', names: ['unit'] }], branch: 'feat/8-x', started: '2026-12-08T10:00:00Z', head: 'e'.repeat(40), outOfTime: true, capped: true, handled: true, outcome: true };
   writeFileSync(join(dir, 'jobs.json'), JSON.stringify([capped]));
   // A home that does not exist: the host check cannot read the machine and allows 2, whatever this machine's load; git keeps its config.
   Object.assign(process.env, { HOME: join(root, 'none'), GIT_CONFIG_GLOBAL: join(root, '.gitconfig') });
@@ -348,6 +348,8 @@ console.log(JSON.stringify(args[0] === 'continue' ? { job: 'next', worktree: '/w
   const [call, ...more] = readFileSync(log, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
   assert.deepEqual([call.args.slice(0, 3), call.args[4], more.filter((c) => c.args[0] !== 'status')], [['continue', 'capped', '--brief-file'], '--agent', []], lines.join('\n'));
   assert.ok(call.brief.startsWith('# CedarLoom conflict follow-up: o/a#8'));
+  // What made the capped run start is what its continue still answers.
+  assert.deepEqual(JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8')).find((j) => j.job === 'next').causes, capped.causes);
   assert.ok(call.brief.includes(`## Capped run\n\nYou do not run at \`origin/feat/8-x\``));
   assert.ok(call.brief.includes(`Your start head is ${'e'.repeat(40)}, the earlier run's.`));
   const [old, next] = JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8'));

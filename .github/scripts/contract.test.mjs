@@ -73,12 +73,18 @@ const watcher = join(home, 'state', 'cedarloom', 'watcher');
 mkdirSync(watcher, { recursive: true });
 const jsonl = (rows) => rows.map((r) => JSON.stringify(r)).join('\n') + '\n';
 writeFileSync(join(watcher, 'tasks.jsonl'), jsonl([
-  claimed(1, ago(20)), ended(1, 'b1', ago(20), ago(19), null), merged(1, 10, ago(19), ago(18)),
+  claimed(1, ago(20)), { ...ended(1, 'b1', ago(20), ago(19), null), inventory: 'a'.repeat(12), flow: 'builtin/build', step: 'build', risk: 'routine', causes: [{ kind: 'checks', names: ['test'] }], reviews: [{ reviewer: 'codex', raised: 2, taken: 1 }] }, merged(1, 10, ago(19), ago(18)),
   claimed(2, ago(12)), ended(2, 'b2', ago(12), ago(11), 'failed'),
   claimed(3, ago(2)),
   // An ended event of the first task records, without the fields added since.
   { event: 'ended', at: ago(22), repo: REPO, issue: 4, pr: null, job: 'b4', kind: 'build', start: ago(23), outcome: 'failed', tokens: null },
 ]));
+// Two inventories, the second with a newer plugin, no skill and another count of hooks.
+const setups = join(home, 'state', 'cedarloom', 'inventories');
+mkdirSync(setups);
+const active = (version, skills, count) => JSON.stringify({ schema_version: 1, host: { agent: 'claude', version: '2.1.345', model: 'opus', effort: null }, plugins: [{ name: 'tools', version, marketplace: 'market', scope: 'user', enabled: true }], skills, agents: [{ name: 'checker', source: 'project', plugin: null }], hooks: [{ event: 'Stop', source: 'user', plugin: null, count }], mcp_servers: [{ name: 'docs', scope: 'project', transport: 'http', plugin: null }], unread: ['user settings'] });
+writeFileSync(join(setups, `${'a'.repeat(12)}.json`), active('1.2.0', [{ name: 'lint', source: 'plugin', plugin: 'tools', version: null }], 1));
+writeFileSync(join(setups, `${'b'.repeat(12)}.json`), active('1.3.0', [], 2));
 writeFileSync(join(watcher, 'jobs.json'), JSON.stringify([{ job: 'b3', sessionProvider: 'plain', flow: { run: 'b3', step: 'build', occurrence: 1 }, repo: REPO, issue: 3, branch: 'feat/3-widget', started: ago(2), agent: 'claude', model: 'm', effort: 'high', worktree: join(home, 'widget-3') }]));
 // The user's default bench suite, one task of the clone's repository, which bench run --dry-run plans.
 mkdirSync(join(home, 'config', 'cedarloom', 'bench'), { recursive: true });
@@ -147,6 +153,9 @@ const DOCUMENTS = [
   ['model-choices', () => ['model', 'choices', `${REPO}#1`, '--json']],
   ['model', () => ['model', 'set', `${REPO}#1`, 'model:build:frontier', '--json']],
   ['tasks', () => ['tasks', '--json', '--since', '7d']],
+  ['tasks-breakdown', () => ['tasks', '--breakdown', '--json', '--since', '7d']],
+  ['inventory', () => ['inventory', 'a'.repeat(12), '--json']],
+  ['inventory-diff', () => ['inventory', 'diff', 'a'.repeat(12), 'b'.repeat(12), '--json']],
   ['scores', () => ['scores', '--json', '--since', '7d']],
   ['score-dry-run', () => ['score', `${REPO}#1`, '--dry-run', '--json']],
   ['score-unscored-dry-run', () => ['score', '--unscored', '--dry-run', '--json']],

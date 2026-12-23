@@ -179,13 +179,14 @@ export function resolveSkillFile(skillName: string, opts: ResolveOptions = {}): 
 }
 
 // A script of an installed skill (skills/<skill>/scripts/<script>), or null when the skills are not installed or hold no such script.
-// Node runs no .mts file under node_modules (by the real path), where OpenCode has the package: there the script is the .mjs the package ships beside it.
+// The built .mjs comes first where the install ships one, whichever extension the caller names: the plugin's build renames .mts in its own code.
+// Node runs no .mts file under node_modules (by the real path), where OpenCode has the package: a script with only its .mts there is missing.
 export function skillScript(skill: string, script: string, opts: ResolveOptions = {}): string | null {
   const file = resolveSkillFile(skill, opts);
   if (file === null) return null;
-  const name = realpathSync(file).split(sep).includes('node_modules') ? script.replace(/\.mts$/, '.mjs') : script;
-  const path = join(dirname(file), 'scripts', name);
-  return statSync(path, { throwIfNoEntry: false })?.isFile() ? path : null;
+  const base = join(dirname(file), 'scripts', script.replace(/\.m[jt]s$/, ''));
+  const paths = realpathSync(file).split(sep).includes('node_modules') ? [base + '.mjs'] : [base + '.mjs', base + '.mts'];
+  return paths.find((path) => statSync(path, { throwIfNoEntry: false })?.isFile()) ?? null;
 }
 
 // Returns the installed Claude Code plugin folder(s) for the cedarloom-skills@cedarloom-skills plugin,

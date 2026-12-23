@@ -17,7 +17,7 @@ export const USER_ONLY = ['agents', 'accounts', 'grades', 'pluginAgent', 'usage'
 // features.bench does. providers picks the host the watcher merges on and the tracker whose labels it trusts, and labels the names
 // the guard and the watcher trust as the owner's. reviewFindings decides whether the details of a security finding are published.
 export const NOT_PROJECT = [...USER_ONLY, 'daysKept', 'mode', 'reviewFindings', 'dispatchWorkflows', 'bench', 'providers', 'labels', 'rules'];
-// The user config's keys; `monitor` holds the monitor's switches and the mishap log's folder, which mishap.mts reads and checks alone, and `rules` the
+// The user config's keys; `monitor` holds the monitor's switches and the mishap log's folder, which the kaizen skill's mishap.mts reads and checks alone, and `rules` the
 // organization's rules file (organizationRules), and in a repos section that repository's local rules file (localRules). A project config holds
 // neither: it must not add instructions to every session.
 // needsHuman at its top level takes only never or a level of levels, which overrides every repository's level (watch entries and project

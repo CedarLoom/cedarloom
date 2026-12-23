@@ -16,7 +16,6 @@
     "./hook-config": "./src/hook-config.mts",
     "./hook-settings": "./src/hook-settings.mts",
     "./merge": "./src/merge.mts",
-    "./mishap-folder": "./src/mishap-folder.mts",
     "./model-override": "./src/model-override.mts",
     "./model-pick": "./src/model-pick.mts",
     "./policy": "./src/policy.mts",

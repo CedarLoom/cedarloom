@@ -30,6 +30,8 @@ import { modelMismatch, read as readTasks, tokensOf, within } from './tasks.mts'
 import { type Calls, type Event, type Interval, type Outcome, type Reason, type Tokens, type WaitCause } from '@cedarloom/shared/task-record';
 import { benchLines, MARGIN, withinMargin } from './bench-lines.mts';
 import { CAPPED } from './merge/comments.mts';
+import { flowPart } from './records/cause.mts';
+import { inventoryOf } from './records/inventory.mts';
 import { hasLabel } from './records/pull-request.mts';
 import { type Ended, runEnded, runStarted, stepEnded, takeMoved } from './run-journal.mts';
 import type { WorkerFailure } from '@cedarloom/flow/journal';
@@ -43,7 +45,7 @@ export const limitOf = (job: Pick<Job, 'stalled' | 'capped' | 'hours' | 'stall'>
 export const DISK_FLOOR = 20 * 2 ** 30;
 // The queue's key in issuesRead, which no owner/repo is.
 export const QUEUE_READ = 'queue';
-// What a continue left behind (plain.mts continueJob): the old run's brief or result file moved aside, and the old job's folder.
+// What a continue left behind (packages/providers/src/session/start.mts continueJob): the old run's brief or result file moved aside, and the old job's folder.
 export const leftOf = (out: { aside?: unknown; left?: unknown }) => `${typeof out.aside === 'string' ? `; its old brief or result file stays aside: ${out.aside}` : ''}${typeof out.left === 'string' ? `; its old job folder stays: ${out.left}` : ''}`;
 // The owner's caps (caps.mts). An unreadable caps.json applies none, said once per read: each job keeps its own cap.
 export function readCaps(say: (line: string, level: Level) => void = log): Caps {
@@ -105,7 +107,11 @@ export function ended(job: Job, outcome: Exclude<Outcome, 'merged'> | null, s: P
   const { exitAt, ci, ...used } = precomputed ?? collectEnded(job, say);
   if (ci !== null) ciWaited(job, ci);
   const end = Date.parse(exitAt ?? at);
-  const event: Ended = { event: 'ended', at, repo: job.repo, issue: job.issue ?? null, ...(job.tracker === undefined ? {} : { tracker: job.tracker }), pr: job.pr ?? null, job: job.job, kind: kindOf(job), start: job.started, exitAt, ...timesOf(job, end), ownerWaits: ownerWaits(job, end), outcome, sessionProvider: namedSession(job.sessionProvider), agent: job.agent ?? null, model: job.model === undefined ? null : named(job.model), effort: job.effort === undefined ? null : named(job.effort), ...used, ...(job.first === undefined ? {} : { first: job.first }), ...(job.overridden ? { overridden: true } : {}), ...(job.waitedOut ? { waitedOut: true } : {}), ...(job.begun === undefined && modelMismatch(job.model, used.tokens) ? { modelMismatch: true } : {}), ...(job.state === undefined ? {} : { maxGap: Math.max(job.maxGap ?? 0, Math.round(quietOf(job, end) / 60_000)) }), ...(reason ? { reason } : {}), ...(job.version === undefined ? {} : { version: job.version }), ...(job.roundGate ? { roundGate: job.roundGate } : {}) };
+  const inventory = inventoryOf(used.sessions);
+  // A follow-up's role holds the class its models were picked at, not its task's, so only its flow run or a build names one.
+  let part: Partial<Ended> = { ...(job.role?.risk === undefined || job.followUp ? {} : { risk: job.role.risk }), ...(job.causes ? { causes: job.causes } : {}) };
+  if (job.flow) try { part = flowPart(job.flow); } catch (e) { say(`${job.repo}: job ${job.job}: its flow run was not read, its ended event names the step alone: ${message(e)}`, 'warn'); part = { step: job.flow.step }; }
+  const event: Ended = { event: 'ended', at, repo: job.repo, issue: job.issue ?? null, ...(job.tracker === undefined ? {} : { tracker: job.tracker }), pr: job.pr ?? null, job: job.job, kind: kindOf(job), start: job.started, exitAt, ...timesOf(job, end), ownerWaits: ownerWaits(job, end), outcome, sessionProvider: namedSession(job.sessionProvider), agent: job.agent ?? null, model: job.model === undefined ? null : named(job.model), effort: job.effort === undefined ? null : named(job.effort), ...used, ...(job.first === undefined ? {} : { first: job.first }), ...(job.overridden ? { overridden: true } : {}), ...(job.waitedOut ? { waitedOut: true } : {}), ...(job.begun === undefined && modelMismatch(job.model, used.tokens) ? { modelMismatch: true } : {}), ...(job.state === undefined ? {} : { maxGap: Math.max(job.maxGap ?? 0, Math.round(quietOf(job, end) / 60_000)) }), ...(reason ? { reason } : {}), ...(job.version === undefined ? {} : { version: job.version }), ...(inventory === undefined ? {} : { inventory }), ...part, ...(job.roundGate ? { roundGate: job.roundGate } : {}) };
   // A flow run's step job has no run of its own: its flow run's journal holds the step (flow-runner.mts).
   if (job.flow ? stepEnded(job, event, strict, say) : runEnded(job, event, strict, say)) job.outcome = true;
 }
