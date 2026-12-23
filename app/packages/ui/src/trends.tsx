@@ -75,6 +75,7 @@ export const Trends = ({ weeks }: { weeks: Week[] }): ReactNode => (
       </SimpleGrid>
     )}
     <Listing
+      cards
       columns={['week', 'score', 'green', 'per_merged']}
       numbers={['score', 'green', 'per_merged']}
       empty={text('ui.empty')}

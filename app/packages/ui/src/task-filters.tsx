@@ -55,7 +55,14 @@ const Pick = ({ filter, tasks, search, show }: Props & { filter: TaskFilter }): 
 const More = (props: Props): ReactNode => {
   const label = text('ui.tasks.more', { count: MORE.filter((filter) => props.search[filter] !== undefined).length });
   return (
-    <Popover position="bottom-end" withArrow shadow="md" trapFocus width="min(26rem, 92vw)">
+    <Popover
+      position="bottom-end"
+      withArrow
+      shadow="md"
+      trapFocus
+      width="min(26rem, 92vw)"
+      transitionProps={{ duration: 0 }}
+    >
       <Popover.Target>
         <Button variant="default" style={{ alignSelf: 'end' }}>
           {label}
@@ -133,7 +140,8 @@ export const TaskFilters = ({ shown, ...props }: Props & { shown: number }): Rea
           }}
         />
       </SimpleGrid>
-      <Text role="status" size="sm" c="dimmed">
+      {/* No status role, which marks a view that still loads. */}
+      <Text aria-live="polite" size="sm" c="dimmed">
         {text('ui.tasks.shown', { shown, all: tasks.length })}
       </Text>
     </>

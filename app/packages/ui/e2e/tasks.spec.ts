@@ -148,7 +148,7 @@ for (const width of [1280, 390]) {
     await page.keyboard.press('Escape');
     await expect(page).toHaveURL(/\?created-by=outside&problem=first-checks-red$/);
     await page.reload();
-    await expect(panel.getByRole('status').filter({ hasText: '1 of 5 tasks' })).toBeVisible();
+    await expect(panel.getByText('1 of 5 tasks')).toBeVisible();
     await panel.getByLabel('Search').fill('nothing has this');
     await expect(names).toHaveCount(0);
     expect(await places()).toEqual(before);
