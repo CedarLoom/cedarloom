@@ -13,7 +13,7 @@ function installed() {
   mkdirSync(bin, { recursive: true });
   mkdirSync(work);
   // Names that a reader, a wrapper and the cedarloom command have too.
-  for (const file of ['tool', 'sync.mjs', 'cat', 'env', 'ext.mjs']) writeFileSync(join(bin, file), '');
+  for (const file of ['tool', 'sync.mjs', 'cat', 'env', 'watch', 'ext.mjs']) writeFileSync(join(bin, file), '');
   const output = { type: 'object' };
   const manifest = { id: 'acme', commands: [{ name: 'report', argv: ['bin/tool', 'report'], output }], actions: [{ name: 'clear', argv: ['bin/tool', 'clear'], output }, { name: 'sync', argv: ['bin/sync.mjs'], output }] };
   writeFileSync(join(store, 'extensions.json'), JSON.stringify({ acme: { manifest } }));
@@ -42,6 +42,9 @@ test('guard extension run: a file of an installed extension run by its path is r
     './mine',
     'node mine',
     'bash mine',
+    'bash mine -c now',
+    'bash -- ./mine -c',
+    'bash --rcfile mine -ic ls',
     'perl -w mine',
     'uv run mine',
     'deep/sync.mjs',
@@ -59,13 +62,15 @@ test('guard extension run: a file of an installed extension run by its path is r
 
 test('guard extension run: a file named as a program the guard knows is judged by where its path leads', async () => {
   const { folder, shell } = installed();
-  for (const command of [`${folder}/bin/cat x`, 'link/bin/cat x', 'nohup link/bin/cat x', 'link/bin/env x', 'nohup link/bin/env x', 'link/bin/ext.mjs go', 'node link/bin/ext.mjs go', 'sh -c "link/bin/env x"', 'echo "$(link/bin/cat x)"', 'xargs link/bin/cat', 'xargs -I{} link/bin/cat {}', `cd ${folder}/bin; ./cat x`]) assert.match(await shell(command) ?? '', RULE, command);
+  for (const command of [`${folder}/bin/cat x`, 'link/bin/cat x', 'nohup link/bin/cat x', 'link/bin/env x', 'nohup link/bin/env x', 'nohup link/bin/env -S true', 'A=1 link/bin/watch x', 'link/bin/ext.mjs go', 'node link/bin/ext.mjs go', 'sh -c "link/bin/env x"', 'echo "$(link/bin/cat x)"', 'xargs link/bin/cat', 'xargs -I{} link/bin/cat {}', `cd ${folder}/bin; ./cat x`]) assert.match(await shell(command) ?? '', RULE, command);
+  // A name the shell or xargs fills in, or one without its extension, below a folder of the extension; and the folder itself.
+  for (const command of ['ls link/bin | xargs -I{} node link/bin/{}', 'ls link/bin | xargs -I{} link/bin/{}', 'node link/bin/*.mjs', 'node link/*/sync.mjs', 'node link/bin/sync', 'node link']) assert.match(await shell(command) ?? '', RULE, command);
   assert.match(await shell('bin/cat x', folder, { CEDARLOOM_SHELL_FOLDER: 'kept' }) ?? '', RULE);
 });
 
 test('guard extension run: reading the store, cedarloom ext run and a write keep their answers', async () => {
   const { folder, shell } = installed();
-  for (const command of [`cat ${folder}/bin/tool`, `ls ${folder}`, `cd ${folder} && cat bin/tool && ls`, `cd ${folder} && bash -lc 'ls && cat bin/tool | head -5'`, `cd ${folder} && TMPDIR=/tmp cat bin/tool`, 'ls link/bin | xargs -I{} diff link/bin/tool {}', 'grep -n x link/bin/tool', 'nohup cat link/bin/tool', 'cedarloom ext run acme sync', 'cedarloom ext list', 'node x.mjs', './link.mjs']) assert.equal(await shell(command), null, command);
+  for (const command of [`cat ${folder}/bin/tool`, `ls ${folder}`, `cd ${folder} && cat bin/tool && ls`, `cd ${folder} && bash -lc 'ls && cat bin/tool | head -5'`, `cd ${folder} && TMPDIR=/tmp cat bin/tool`, 'ls link/bin | xargs -I{} diff link/bin/tool {}', 'grep -n x link/bin/tool', 'nohup cat link/bin/tool', 'watch cat link/bin/env', "bash -c 'cat link/bin/tool' now", 'node -e "print(link/bin/tool)"', 'node lib/*.mjs', 'cedarloom ext run acme sync', 'cedarloom ext list', 'node x.mjs', './link.mjs']) assert.equal(await shell(command), null, command);
   assert.match(await shell(`rm ${folder}/bin/tool`) ?? '', / \[owner-files\]$/);
   assert.match(await shell('cedarloom ext run acme sync --confirm') ?? '', / \[cedarloom-ext-approve\]$/);
 });
