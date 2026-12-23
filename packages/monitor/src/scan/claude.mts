@@ -132,8 +132,8 @@ async function read(scan: Scan) {
         }
         const day = time.slice(0, 10);
         lastTime = Math.max(lastTime, Date.parse(time));
-        // Records of other types, such as a queued prompt or an attachment, come with a prompt after the wait for it.
-        if (line.type === 'assistant' || line.isCompactSummary === true || blocks.some((b) => b.type === 'tool_result')) skill.at(Date.parse(time));
+        // Other records, such as a queued prompt, an attachment or the summary of a /compact, come after the wait for a prompt.
+        if (line.type === 'assistant' || blocks.some((b) => b.type === 'tool_result')) skill.at(Date.parse(time));
         if (subagent && subFirstTime === undefined) subFirstTime = Date.parse(time);
         if (line.type === 'assistant') {
           const rawId = typeof message?.id === 'string' ? message.id : undefined;
