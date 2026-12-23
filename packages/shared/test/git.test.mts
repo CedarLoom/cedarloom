@@ -27,6 +27,16 @@ test('hookFreeGit refuses a command a worker set in the repository\'s own config
   assert.equal(existsSync(mark), false);
 });
 
+test('hookFreeGit refuses a program that Git LFS would run from the repository\'s own config, and no other setting of it', () => {
+  for (const key of ['lfs.extension.x.clean', 'lfs.customtransfer.x.path']) {
+    const s = setup();
+    s.inProject('config', 'lfs.url', 'https://example.com/lfs');
+    assert.equal(hookFreeGit(s.project)('status', '--porcelain'), '');
+    s.inProject('config', key, 'touch ran');
+    assert.throws(() => hookFreeGit(s.project)('status', '--porcelain'), /can make git run a command/, key);
+  }
+});
+
 test('hookFreeGit refuses git status in a checkout whose index holds a submodule with its own repository, and runs no command of its config', () => {
   const s = setup();
   const mark = join(s.dir, 'MARK'), sub = join(s.project, 'sub');
