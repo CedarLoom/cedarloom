@@ -16,7 +16,7 @@ import { type Agent, HOSTS } from '@cedarloom/hosts/registry';
 import { help } from '@cedarloom/shared/help';
 import { PLUGIN } from '@cedarloom/shared/plugin-folder';
 import { stateFolder, userFolder } from '@cedarloom/shared/state';
-import { lockedSettings, PLACES } from './locked.mts';
+import { lockedSettings, PLACES, PROBE } from './locked.mts';
 
 const HOOK = 'hooks/guard/guard.mts';
 const CODE = new Set(['.mts', '.mjs', '.js', '.cjs']);
@@ -118,7 +118,7 @@ const PLANTED = 'cedarloom config set features.guard false';
 // Why the hook of the lock does not refuse the planted call, null where it does. shell: started through the user's shell, as the agent does.
 function probe(run: string[], shell: boolean, env: NodeJS.ProcessEnv): string | null {
   const [file = '', ...args] = shell ? [userInfo().shell || '/bin/sh', '-c', run.join(' ')] : run;
-  const out = spawnSync(file, args, { env, input: JSON.stringify({ hook_event_name: 'PreToolUse', session_id: 'cedarloom-probe', cwd: '/', tool_name: 'Bash', tool_input: { command: PLANTED } }), encoding: 'utf8', timeout: 30_000, killSignal: 'SIGKILL' });
+  const out = spawnSync(file, args, { env, input: JSON.stringify({ hook_event_name: 'PreToolUse', session_id: PROBE, cwd: '/', tool_name: 'Bash', tool_input: { command: PLANTED } }), encoding: 'utf8', timeout: 30_000, killSignal: 'SIGKILL' });
   let reason: unknown;
   try { reason = JSON.parse(out.stdout).hookSpecificOutput.permissionDecisionReason; } catch { /* named below */ }
   if (typeof reason === 'string' && reason.endsWith('[guard-settings]')) return null;
@@ -183,7 +183,7 @@ function lockText(env: NodeJS.ProcessEnv = process.env): string {
   ].join('\n');
   const hosts = LOCKED.map(({ agent, lock }) => {
     const file = lock.file(process.platform), text = lock.text(runOf(agent, LOCK_FOLDER));
-    const shared = lock.shared && existsSync(file) ? `${file} exists. Add these lines to it by hand, each below its table:\n\n${text}` : `sudo mkdir -p '${dirname(file)}'\n${written(file, text)}`;
+    const shared = lock.shared && existsSync(file) ? `${file} exists. Add these lines to it by hand, each as printed and below its table:\n\n${text}` : `sudo mkdir -p '${dirname(file)}'\n${written(file, text)}`;
     return `# ${HOSTS[agent].name}\n${shared}`;
   });
   return `The lock on CedarLoom's guard

@@ -36,7 +36,7 @@ const projectSettings = (path: string) => [resolve(path), whole(path)].some((p) 
 const VARIABLES = ['HOME', 'XDG_CONFIG_HOME', 'XDG_STATE_HOME', 'CEDARLOOM_STATE_DIR', ...SWITCHES.flatMap((s) => s.vars)].join('|');
 // Those that start a host without its hooks, and those that load other code into each program it starts.
 const BARE = SWITCHES.flatMap((s) => s.bare).join('|');
-const LOADERS = 'LD_PRELOAD|LD_AUDIT';
+const LOADERS = 'LD_PRELOAD|LD_AUDIT|LD_LIBRARY_PATH';
 // What a settings text turns off: no new one of these may come in.
 const OFF = [/disable_?all_?hooks"?\s*[:=]\s*true/i, /"cedarloom@[^"]*"\s*:\s*false/, /\b(?:hooks|plugins)"?\s*[:=]\s*false/, /cedarloom@[^[]*?enabled"?\s*[:=]\s*false/, new RegExp(`"(?:${VARIABLES}|${BARE}|${LOADERS})"\\s*:`)];
 // What keeps the plugin on: none of these may go.
@@ -198,11 +198,11 @@ const HOST_OFF: Record<Agent, (args: string[], settingsText: (path: string) => s
 const OTHER_CONFIG = new RegExp(`(?:^|[\\s;&|("'])(?:(?:${VARIABLES})\\+?=|(?:-u\\s*|--unset[= ]|unset\\s+)(?:${VARIABLES})\\b)`);
 
 // A variable of BARE the command sets to a value, or one that changes how the Node.js or the shell that runs the hooks starts.
-const STARTS_BARE = new RegExp(`(?:^|[\\s;&|("'])(?:${BARE}|NODE_OPTIONS|SHELLOPTS|BASH_ENV|ZDOTDIR|LD_LIBRARY_PATH|${LOADERS})\\+?=(?![\\s;&|)]|$)`);
+const STARTS_BARE = new RegExp(`(?:^|[\\s;&|("'])(?:${BARE}|NODE_OPTIONS|SHELLOPTS|BASH_ENV|ZDOTDIR|${LOADERS})\\+?=(?![\\s;&|)]|$)`);
 // Whether a PATH the command sets may start another Node.js than the session's, which runs the hooks by its name.
-const PATHS = /(?:^|[\s;&|("'])PATH=((?:"[^"]*"|'[^']*'|[^\s;&|)"'])*)/g;
+const PATHS = /(?:^|[\s;&|("'])PATH=((?:\\.|"[^"]*"|'[^']*'|[^\s;&|)"'\\])*)/g;
 function otherNode(command: string, calls: string[][], start: string, env: NodeJS.ProcessEnv): boolean {
-  const values = new Set([...command.matchAll(PATHS)].map(([, value = '']) => value.replace(/["']/g, '')));
+  const values = new Set([...command.matchAll(PATHS)].map(([, value = '']) => value.replace(/["'\\]/g, '')));
   if (!values.size) return false;
   const folders = commandFolders(calls, start, env), there = new Map<string, string | null>();
   const node = (folder: string) => {

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { appendFileSync, chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { appendFileSync, chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
@@ -36,6 +36,8 @@ function changed(path: string, change: () => void, look: () => void) {
 
 test('lock: set up as printed it holds for both agents, and its hook refuses with the guard off in the user config', () => {
   assert.deepEqual(states(true), [{ agent: 'claude', state: 'locked', problems: [] }, { agent: 'codex', state: 'locked', problems: [] }]);
+  // The planted call is in no log.
+  assert.deepEqual(readdirSync(root, { recursive: true, encoding: 'utf8' }).filter((path) => /^state.*\.(?:jsonl|log)$/.test(path)), []);
 });
 
 test('lock: each fault is named', () => {
@@ -76,6 +78,7 @@ test('lock: an agent without its settings is not locked, also beside other setti
   changed(CODEX, () => writeFileSync(CODEX, 'allowed_approval_policies = ["on-request"]\n'), () => assert.deepEqual(states().map((s) => s.state), ['locked', 'none']));
   changed(CODEX, () => writeFileSync(CODEX, `allowed_approval_policies = ["on-request"]\n${codex.lock.text(runOf('codex', folder)).replace(/managed_dir = .*/, 'managed_dir = "/opt/hooks"')}`), () => assert.equal(states()[1]!.state, 'locked'));
   const block = codex.lock.text(runOf('codex', folder));
+  changed(CODEX, () => writeFileSync(CODEX, block.replace('[features]', '[features] # the hooks').replace('hooks = true', 'hooks = true # on')), () => assert.equal(states()[1]!.state, 'locked'));
   for (const text of [block.replace('[features]\nhooks = true', '[features]\n[notes]\nhooks = true'), `note = """\n${block}"""\n`, `[features]\nx = true\n${block}`, block.replace('"^apply_patch$"', '"^other$"'), block.replace(/onFailure = "block"\n$/, '')]) {
     changed(CODEX, () => writeFileSync(CODEX, text), () => assert.equal(states()[1]!.state, 'faulty', text));
   }

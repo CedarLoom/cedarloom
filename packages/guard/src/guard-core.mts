@@ -21,7 +21,7 @@ import type { Edited } from './body-edit.mts';
 import { unmarked } from './comment.mts';
 import { consented, dispatchAllowed, runGh } from './github.mts';
 import { switchedByFile } from './host-switches.mts';
-import { lockedSettings } from './locked.mts';
+import { lockedSettings, PROBE } from './locked.mts';
 import { actions, logged, removalTarget } from './logged.mts';
 import { disk, writesOwnerFile, writeTargets } from './owner-files.mts';
 import { type Added, readyCall, readyTargets } from './ready-call.mts';
@@ -33,7 +33,7 @@ export type GuardLoaded = Awaited<ReturnType<typeof hookConfig>>;
 export type GuardOptions = { argv?: string[]; env?: NodeJS.ProcessEnv; cwd?: string; loaded?: GuardLoaded; locked?: string | undefined };
 
 // What the guard decides of a call. refused: the rule that refuses it, with its text. removals, edited, readied: what it lets through that a log
-// keeps. calls: the calls of the command (line), for the action log. origin: the repository of the folder it runs in.
+// keeps. calls: the calls of the command (line), for the action log, which keeps no planted call: its line is null. origin: the repository of the folder it runs in.
 export type Decision = {
   refused: Refused | null;
   removals: string[];
@@ -58,7 +58,7 @@ export async function decide(rawInput: string | (() => Promise<string>), loaded:
     const input = JSON.parse(typeof rawInput === 'function' ? await rawInput() : rawInput);
     // Codex's apply_patch carries its patch in command, which is no shell command.
     const command = input?.tool_name === 'apply_patch' ? undefined : input?.tool_input?.command;
-    if (typeof command === 'string') decision.line = command;
+    if (typeof command === 'string' && input.session_id !== PROBE) decision.line = command;
     const folders = [input?.cwd, input?.tool_input?.workdir, input?.tool_input?.cwd];
     const folder = resolve(typeof input?.cwd === 'string' ? input.cwd : options.cwd ?? '.', ...[input?.tool_input?.workdir, input?.tool_input?.cwd].filter((f) => typeof f === 'string'));
     decision.origin = () => { try { return 'warning' in loaded ? undefined : loaded.config.originRepo(folder); } catch { return undefined; } };

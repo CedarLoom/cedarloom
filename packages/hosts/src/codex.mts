@@ -8,9 +8,9 @@ const codexFolder = (env: NodeJS.ProcessEnv) => env['CODEX_HOME'] || join(env['H
 
 const lockLines = (run: string[]) => ['[features]', 'hooks = true', '', '[hooks]', `managed_dir = "${LOCK_FOLDER}"`, ...['^Bash$', '^apply_patch$'].flatMap((matcher) => ['', '[[hooks.PreToolUse]]', `matcher = "${matcher}"`, '', '[[hooks.PreToolUse.hooks]]', 'type = "command"', `command = "${run.join(' ')}"`, 'onFailure = "block"']), ''];
 
-// The tables of a TOML text by their header lines, each with its other lines.
+// The tables of a TOML text by their header lines, each with its other lines, without the comments behind them.
 type Table = { name: string; lines: string[] };
-const tables = (text: string) => text.replace(/"""[^]*?"""|'''[^]*?'''/g, '').split('\n').map((line) => line.trim()).reduce((all: Table[], line) => {
+const tables = (text: string) => text.replace(/"""[^]*?"""|'''[^]*?'''/g, '').split('\n').map((line) => line.replace(/\s#[^"'#]*$/, '').trim()).reduce((all: Table[], line) => {
   if (line.startsWith('[')) all.push({ name: line, lines: [] });
   else if (line && !line.startsWith('#')) all.at(-1)?.lines.push(line);
   return all;

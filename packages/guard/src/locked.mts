@@ -17,6 +17,9 @@ export function lockedSettings(file: string): { off: boolean; problem: string | 
   return { off, problem: known ? null : `${file} holds more than features.guard, true or false` };
 }
 
+/** The session id of the call the lock's state plants, which no log keeps (lock.mts). */
+export const PROBE = 'cedarloom-probe';
+
 // What leads to the config and the state, which the session may not choose: only guard.sh sets them.
 export const PLACES = ['XDG_CONFIG_HOME', 'XDG_STATE_HOME', 'CEDARLOOM_STATE_DIR'];
 /**
