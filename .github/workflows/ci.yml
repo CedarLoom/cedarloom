@@ -352,7 +352,7 @@ jobs:
         # Docker Engine runs as root: the container runs as the runner's user, so the runner can remove what it writes.
         run: CEDARLOOM_ENGINE_TEST_USER="$(id -u)" node --test packages/providers/test/container-engine.test.mts
 
-  # The site in site/ (docs/development.md#site), where the change reaches it: its types and a build, which fails on a broken link,
+  # The site in site/ (docs/development.md#site), where the change reaches it: its types, tests and a build, which fails on a broken link,
   # on a pull request; in the merge queue and the weekly run also Lighthouse's accessibility audit and the zoom check. pages.yml deploys.
   site:
     needs: [release-pr, changes]
@@ -372,6 +372,9 @@ jobs:
       - name: Types
         working-directory: site
         run: pnpm run typecheck
+      - name: Tests
+        working-directory: site
+        run: pnpm test
       # onBrokenLinks, onBrokenAnchors and onBrokenMarkdownLinks are `throw`: a broken link fails the build. It builds the root
       # mode, which the release tag builds later and no push can fix.
       - name: Build

@@ -1,6 +1,6 @@
 // The session providers' registry for the watcher (docs/providers/session.md#worker-host): the worker host of each provider that can
 // tell whether a worker runs, and the worker tools all providers' jobs share.
-import { jobContainers, engine, removeContainers, stopContainers } from './containers.mts';
+import { jobContainers, engine, removeContainers, removeFolderImages, stopContainers } from './containers.mts';
 import type { WorkerHost, WorkerTools } from '@cedarloom/contracts/session';
 import { running } from '@cedarloom/shared/lock';
 import { appBotLogin, configuredApp } from './credentials.mts';
@@ -19,4 +19,4 @@ const HOSTS: Record<string, WorkerHost> = {
 };
 export const workerHost = (provider: string): WorkerHost => (Object.hasOwn(HOSTS, provider) ? HOSTS[provider] : undefined) ?? unknown;
 
-export const workerTools: WorkerTools = { jobContainers, stopContainers, removeContainers, engine, operations, hiddenFiles, clearRun, excludeIn, sandboxOrigin, result: RESULT, pullRequestFields: PR_FIELDS, flowDraft: FLOW_DRAFT, excluded: EXCLUDED, configuredApp, appBotLogin };
+export const workerTools: WorkerTools = { jobContainers, stopContainers, removeContainers, removeFolderImages, engine, operations, hiddenFiles, clearRun, excludeIn, sandboxOrigin, result: RESULT, pullRequestFields: PR_FIELDS, flowDraft: FLOW_DRAFT, excluded: EXCLUDED, configuredApp, appBotLogin };
