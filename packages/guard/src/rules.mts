@@ -45,7 +45,7 @@ type Input = { tool: string; input: Record<string, string> };
 const outcomeOf = ({ refused, removals, edited, readied }: Decision): Outcome => (refused ? 'refused' : removals.length + edited.length + readied.length ? 'logged' : 'passes');
 
 // The answer to a question that lifts most: the issue has the consent label, is routine and has the text of any other, and the remote lacks the tag.
-// shortcut: no other label, so an actions.ready allow list by label counts as unmet; read its globs once an owner needs the exact answer.
+// shortcut: no other label, so an actions.ready list by label may count as unmet; read its globs once an owner needs the exact answer.
 const bestAnswer = (loaded: GuardLoaded) => (what: string) => {
   const repo = / -R (\S+)/.exec(what)?.[1];
   if (!what.startsWith('gh ')) throw Object.assign(new Error('no such tag'), { status: 2 });
@@ -67,21 +67,25 @@ async function answer({ tool, input }: Input, loaded: GuardLoaded): Promise<Answ
     process.env['CEDARLOOM_SHELL_FOLDER'] = kept;
     return decide(JSON.stringify({ tool_name: tool, cwd: process.cwd(), tool_input: input }), loaded, { argv: ['--agent', agent] });
   };
-  const worst: Decision[] = [], best: Outcome[] = [];
-  for (const hook of HOOKS) worst.push(await judged(hook));
-  askNothing(bestAnswer(loaded));
-  for (const [i, hook] of HOOKS.entries()) best.push(worst[i]!.refused ? outcomeOf(await judged(hook)) : outcomeOf(worst[i]!));
-  const { refused } = worst.find((d) => d.refused) ?? worst[0]!;
-  const lifted = best.find((o) => o !== 'refused') ?? null;
-  const otherwise = refused && lifted;
-  if (worst.some((d) => !d.refused) || new Set(best.map((o) => o === 'refused')).size > 1) asks.push(WHICH_AGENT);
-  const matching = new Set([...worst.flatMap(matched), ...(refused ? [refused.rule] : [])]);
+  const worst: Decision[] = [], best: Decision[] = [], matching = new Set<RuleId>();
+  for (const hook of HOOKS) {
+    const decided = await judged(hook);
+    worst.push(decided);
+    for (const id of [...matched(decided), ...(decided.refused ? [decided.refused.rule] : [])]) matching.add(id);
+  }
+  const more = askNothing(bestAnswer(loaded));
+  for (const [i, hook] of HOOKS.entries()) best.push(worst[i]!.refused ? await judged(hook) : worst[i]!);
+  const lifted = best.find((d) => !d.refused);
+  // Where no answer lifts the refusal, the rule that refuses the call whatever the answers are.
+  const decided = lifted ? worst.find((d) => d.refused) ?? lifted : best[0]!;
+  const { refused } = decided, otherwise = refused && lifted ? outcomeOf(lifted) : null;
+  if (refused) matching.add(refused.rule);
   return {
-    outcome: otherwise ? 'depends' : outcomeOf(worst.find((d) => d.refused) ?? worst[0]!),
+    outcome: otherwise ? 'depends' : outcomeOf(decided),
     otherwise,
     rule: refused?.rule ?? null,
     reason: refused && `${refused.text} [${refused.rule}]`,
-    asks: otherwise ? asks : [],
+    asks: otherwise ? [...new Set([...asks, ...more, ...([worst, best].some((all) => new Set(all.map((d) => !d.refused)).size > 1) ? [WHICH_AGENT] : [])])] : [],
     rules: [...matching].map((id) => ruleRow(id, passes)),
   };
 }

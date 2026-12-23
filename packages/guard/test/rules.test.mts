@@ -44,19 +44,20 @@ function sandbox(config: object = {}) {
 }
 
 test('guard test: a call is answered by its rule, and neither it nor gh runs and no state is written', () => {
-  const { home, mark, asked } = sandbox();
+  const { home, mark, rules, asked } = sandbox();
   assert.deepEqual(asked('echo x > left.txt && ls'), ['passes', null, null]);
   assert.deepEqual(asked('gh release create v1'), ['refused', null, 'github-release']);
   assert.deepEqual(asked('gh pr edit 5 -R o/r --body x'), ['logged', null, null]);
   assert.deepEqual(asked('gh issue edit 5 -R o/r --body x'), ['depends', 'logged', 'github-body']);
   assert.deepEqual(asked('gh issue close 5 -R o/r --reason "not planned"'), ['depends', 'passes', 'github-removal']);
   assert.deepEqual(asked('git push https://example.invalid/o/r.git :v1'), ['depends', 'passes', 'git-push-unread']);
-  // No answer about one part lifts the other.
+  // No answer about one part lifts the other, whose rule decides.
   for (const [command, rule] of [
-    ['git push https://example.invalid/o/r.git :v1 && gh pr merge 5', 'git-push-unread'],
+    ['git push https://example.invalid/o/r.git :v1 && gh pr merge 5', 'github-merge'],
     ['gh issue edit 5 -R o/r --body x && gh issue edit 6 --body y', 'github-body'],
-    ['for T in topic --tags; do git push https://example.invalid/o/r.git :v1; git push https://example.invalid/o/r.git $T; done', 'git-push-unread'],
+    ['for T in topic --tags; do git push https://example.invalid/o/r.git :v1; git push https://example.invalid/o/r.git $T; done', 'git-tag-push'],
   ] as const) assert.deepEqual(asked(command), ['refused', null, rule], command);
+  assert.deepEqual(rules('test', 'gh issue edit 5 -R o/r --body x && gh issue edit 6 -R o/r --body y').asks, ['gh issue view 5 -R o/r --json labels,body', 'gh issue view 6 -R o/r --json labels,body']);
   assert.ok(!existsSync(mark));
   assert.deepEqual([...readdirSync(join(home, 'work')), ...readdirSync(join(home, 'state'))], ['.git']);
 });
