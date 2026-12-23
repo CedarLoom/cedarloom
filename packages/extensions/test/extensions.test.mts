@@ -563,7 +563,7 @@ test('ext approve needs the typed id', async (t) => {
   }));
   const diffRepoYes = await invokeExt(['approve', 'sample-ext', '--yes'], { env: env2, catalogFile: diffRepoCatalog });
   assert.equal(diffRepoYes.status, 2);
-  const confirmOk = await invokeExt(['approve', '--confirm', 'sample-ext', 'sample-ext'], { env: env2, catalogFile: diffRepoCatalog });
+  const confirmOk = await invokeExt(['approve', '--confirm', 'sample-ext', 'sample-ext', '--commit', commit], { env: env2, catalogFile: diffRepoCatalog });
   assert.equal(confirmOk.status, 0, confirmOk.stderr);
   assert.equal(JSON.parse(readFileSync(join(store2, 'extensions.json'), 'utf8'))['sample-ext'].approved, true);
 });

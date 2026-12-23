@@ -47,6 +47,8 @@ const BARE_NUMBER = /^[1-9]\d{0,9}$/;
 const INVALID_LABEL_CHAR = /[,;\p{Cc}\p{Cf}]/u;
 
 export class BadInput extends Error {}
+// A refusal that no other arguments would pass: the guard's, a claim someone else holds, a closed issue or another provider.
+class Refused extends BadInput {}
 
 const escapeRegex = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const firstLine = (error: unknown) => {
@@ -164,7 +166,7 @@ function checkReady(labels: string[], at: { repo: string; number: number | null 
   if (!policy.guard || owners === null || !labels.some((l) => owners.ready.includes(fold(l)))) return [];
   const existing = at.number === null ? [] : issues.view(at.repo, at.number).labels.map((l) => l.name);
   const { refused, passes } = readyDecision([{ repo: at.repo.toLowerCase(), n: at.number === null ? null : String(at.number), labels: existing, added: labels }], command, (has, added) => readyClass(owners, has, added), policy.ready ?? (() => ({ answer: 'ask', level: 'always' })));
-  if (refused) throw new BadInput('refused by guard: the ready label needs actions.ready to pass it for this issue in the user config');
+  if (refused) throw new Refused('refused by guard: the ready label needs actions.ready to pass it for this issue in the user config');
   return passes;
 }
 
@@ -172,7 +174,7 @@ function checkGitLabBody(body: string, policy: GuardPolicy) {
   if (!policy.guard) return;
   // A tag or pipeline run passes where its action does, as in the guard.
   const blocked = passingFor((category) => RELAXED[category] !== undefined && policy.passes(RELAXED[category]), () => quickCategory(body, policy.passes('removals')));
-  if (blocked) throw new BadInput(`refused by guard: ${blocked}`);
+  if (blocked) throw new Refused(`refused by guard: ${blocked}`);
 }
 
 function checkBodyEdit(name: string, issues: IssueProvider, target: IssueRef, body: string, policy: GuardPolicy) {
@@ -182,7 +184,7 @@ function checkBodyEdit(name: string, issues: IssueProvider, target: IssueRef, bo
   if (KEEPS_TEXT.has(name)) {
     policy.edited?.(target.repo, target.number, bodyChange(issues.view(target.repo, target.number).body, body));
   } else if (allowed) policy.removed?.(target.repo, target.number, 'cedarloom issue edit --body');
-  else throw new BadInput(`refused by guard: ${name} issue body edits require actions.removals to pass them in the user config`);
+  else throw new Refused(`refused by guard: ${name} issue body edits require actions.removals to pass them in the user config`);
 }
 
 function viewCommand(rest: string[], getProvider: (repo: string) => LoadedProvider, print: (line: string) => void): number {
@@ -464,7 +466,7 @@ function claimCommand(rest: string[], getProvider: (repo: string) => LoadedProvi
     const repo = named ?? here();
     if (!repo) throw new BadInput('no repository here: pass --repo');
     const { name, issues, session } = getProvider(repo);
-    if (name !== 'github') throw new BadInput(`claim needs the github issue provider, not ${name}`);
+    if (name !== 'github') throw new Refused(`claim needs the github issue provider, not ${name}`);
     const released: string[] = [];
     // shortcut: the newest 100 claimed issues only; run it again once a repository keeps more.
     for (const { number } of issues.list(repo, { state: 'open', label: session, limit: 100 })) {
@@ -480,12 +482,12 @@ function claimCommand(rest: string[], getProvider: (repo: string) => LoadedProvi
   const target = parseRef(parsed.positionals[0]!);
   const ref = formatRef(target.repo, target.number, target.keyForm);
   const { name, issues, session } = getProvider(target.repo);
-  if (name !== 'github') throw new BadInput(`claim needs the github issue provider, not ${name}`);
+  if (name !== 'github') throw new Refused(`claim needs the github issue provider, not ${name}`);
   const issue = issues.view(target.repo, target.number);
-  if (issue.state !== 'OPEN') throw new BadInput(`${ref} is not open`);
+  if (issue.state !== 'OPEN') throw new Refused(`${ref} is not open`);
   const held = issue.labels.some((l) => sameLabel(l.name, session));
   const last = held ? claimed(issues, target.repo, target.number, session) : null;
-  if (held && last?.owner !== owner) throw new BadInput(`${ref} is claimed by ${last ? safeLine(last.owner) : 'the watcher or a session without an owner'}`);
+  if (held && last?.owner !== owner) throw new Refused(`${ref} is claimed by ${last ? safeLine(last.owner) : 'the watcher or a session without an owner'}`);
   if (!held) issues.addLabel(target.repo, target.number, session);
   const at = now();
   issues.comment(target.repo, target.number, claimComment(owner, at));
@@ -521,7 +523,7 @@ if (isMain()) {
     try {
       process.exitCode = runIssue(argv);
     } catch (error) {
-      report(error, error instanceof BadInput);
+      report(error, error instanceof BadInput && !(error instanceof Refused));
       console.error(`issue: ${safeLine(firstLine(error))}`);
       process.exitCode = error instanceof BadInput ? 2 : 1;
     }

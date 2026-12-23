@@ -426,7 +426,7 @@ const ApprovedPlugins = ({ client }: { client: Api }): ReactNode => {
 
 const UrlCommandPreview = ({ url, typedId, ready }: { url: string; typedId: string; ready: boolean }): ReactNode => {
   const preview = ready
-    ? `cedarloom ext add ${shellQuote(url.trim())} && cedarloom ext approve ${typedId.trim()}`
+    ? `cedarloom ext add ${shellQuote(url.trim())} --id ${typedId.trim()} && cedarloom ext approve ${typedId.trim()}`
     : text('ui.plugins.url.preview.empty');
   return (
     <Box className="plugins-command-slot">

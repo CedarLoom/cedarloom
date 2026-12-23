@@ -176,7 +176,7 @@ Other fields are ignored. A result file that is not a JSON object, a field of an
 
 ### Worker plugin
 
-A worker in a sandbox, and a Claude Code worker on an `--account`, loads the plugin folder the provider passes: this plugin's folder where it serves the worker's host (the source tree serves every host), else that host's own install of the plugin: Claude Code's user-scope install, the newest version in Codex's plugin cache, or the folder `agy plugin list --json` names. A host without one refuses the start with exit 3, naming `cedarloom setup`; a Claude Code worker needs one under the none sandbox too, as it runs CedarLoom's guard. The container sandboxes mount that folder read-only, and srt reads it; both also give the worker the watcher's plugin folder read-only at its own path, since the brief names its scripts there. A host's install at another version than the watcher's counts as none.
+A worker in a sandbox, and a Claude Code worker on an `--account`, loads the plugin folder the provider passes: this plugin's folder where it serves the worker's host (the source tree serves every host), else that host's own install of the plugin: Claude Code's user-scope install, the version Codex loads from its plugin cache (`local`, else the highest), or the folder `agy plugin list --json` names. A host without one refuses the start with exit 3, naming `cedarloom setup`; a Claude Code worker needs one under the none sandbox too, as it runs CedarLoom's guard. The container sandboxes mount that folder read-only, and srt reads it; both also give the worker the watcher's plugin folder read-only at its own path, since the brief names its scripts there. A host's install at another version than the watcher's counts as none.
 
 ## Regenerate jobs
 
