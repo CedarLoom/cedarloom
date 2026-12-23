@@ -1,7 +1,7 @@
 // Copilot CLI's hook adapter (hooks/copilot.mts) with the input and output of GitHub's hooks reference
 // (https://docs.github.com/en/copilot/reference/hooks-reference).
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -36,6 +36,20 @@ test('copilot adapter: a guard refusal is a deny with its reason, and a call it 
   }
   assert.equal(call('powershell', { command: 'gh pr merge 1' })?.['permissionDecision'], 'deny');
   assert.equal(call('bash', { command: 'echo hi' }), null);
+});
+
+test('copilot adapter: a powershell line is judged as PowerShell runs it, where brackets start no subshell', () => {
+  const [start, tagged] = ['start', 'tagged'].map((name) => {
+    const folder = mkdtempSync(join(tmpdir(), `copilot-${name}-`));
+    execFileSync('git', ['init', '--quiet', folder]);
+    return folder;
+  });
+  const git = (...args: string[]) => execFileSync('git', ['-C', tagged!, '-c', 'user.name=a', '-c', 'user.email=a@example.com', ...args]);
+  git('commit', '--quiet', '--allow-empty', '-m', 'a');
+  git('tag', '-a', '-m', 'a', 'v1.0.0');
+  const command = `cd ${start} && (cd ${tagged}); git push origin v1.0.0`;
+  assert.equal(call('bash', { command }), null);
+  assert.match(call('powershell', { command })?.['permissionDecisionReason'] ?? '', /refused a release: /);
 });
 
 test('copilot adapter: each file tool is refused an owner\'s file and passes another', () => {

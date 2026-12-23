@@ -13,7 +13,7 @@ function repository() {
   return folder;
 }
 const config = mkdtempSync(join(tmpdir(), 'guard-push-config-'));
-const decide = (cwd: string, command: string, env = { XDG_CONFIG_HOME: config, XDG_STATE_HOME: config }) => decideHook(JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', cwd, tool_input: { command } }), { env });
+const decide = (cwd: string, command: string, env = { XDG_CONFIG_HOME: config, XDG_STATE_HOME: config }, tool = 'Bash') => decideHook(JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: tool, cwd, tool_input: { command } }), { env });
 const RELEASE = /refused a release: /;
 const UNSURE = /refused a push it cannot read: .*cannot tell whether this is a branch or a tag; push it as one command of its own/s;
 
@@ -152,4 +152,9 @@ test('guard push: a line that is not plain counts every folder it names', async 
     `${push}; ls &>/dev/null; ${cd}`,
     `echo a | ${cd}; ${push}`,
   ]) assert.match(await decide(start, line) ?? '', /refused a (?:release|push it cannot read): /, line);
+  // The session's folder counts where a .. leads out of it.
+  assert.match(await decide(tagged, `cd .. && ${push}`) ?? '', RELEASE);
+  // PowerShell's brackets start no subshell.
+  assert.equal(await decide(start, `(${cd}); ${push}`), null);
+  assert.match(await decide(start, `(${cd}); ${push}`, undefined, 'PowerShell') ?? '', RELEASE);
 });

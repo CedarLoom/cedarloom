@@ -215,7 +215,8 @@ function plainFolders(command: string): { dirs: string[]; pushes: Set<string> } 
     } else if (/\bpush\b/i.test(words.join(' '))) return false;
     else if (name && !PLAIN_BUILTINS.has(name)) ran = true;
     if (name === 'cd') {
-      const there = words.length === 2 && /^[^-+~][^~]*$/.test(words[1]!) && before !== '|' && after !== '|' ? reach(at.now, words[1]!) : null;
+      // The shell takes a .. off the path it came by, which the guard does not know.
+      const there = words.length === 2 && /^(?!.*\.\.)[^-+~][^~]*$/.test(words[1]!) && before !== '|' && after !== '|' ? reach(at.now, words[1]!) : null;
       if (there === null) return false;
       if (at.skipped) at.now = [...new Set([...at.now, ...there])];
       else at = { ...at, now: there, failed: both() };
@@ -250,6 +251,9 @@ function plainFolders(command: string): { dirs: string[]; pushes: Set<string> } 
 }
 // What each push of a command reads of its text, whatever its own options: whether the session's folder is lost, the branches the command makes
 // before its pushes where it is, and the folders of lookupFolders.
+// PowerShell reads a line by rules of its own: brackets start no subshell there.
+let shLine = true;
+export const shellTool = (tool: unknown) => { shLine = tool !== 'PowerShell'; };
 const lineFolders = new Map<string, { lost: boolean; made: Set<string>; plain: ReturnType<typeof plainFolders>; found: ReturnType<typeof lookupFolders> }>();
 function readLine(command: string) {
   let line = lineFolders.get(command);
@@ -262,7 +266,7 @@ function readLine(command: string) {
     const name = pushes.every((p) => p.passed.has(n)) ? madeBranch(words) : undefined;
     return name && !statements.slice(n + 1, statements.lastIndexOf(pushes.at(-1)!) + 1).some((s) => undoes(s.words, name)) ? [name] : [];
   }));
-  line = { lost, made, plain: lost ? null : plainFolders(command), found: lookupFolders(command) };
+  line = { lost, made, plain: lost || !shLine ? null : plainFolders(command), found: lookupFolders(command) };
   lineFolders.set(command, line);
   return line;
 }
