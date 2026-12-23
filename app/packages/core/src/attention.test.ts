@@ -347,16 +347,17 @@ const entryOf = (item: Finding | undefined, reads: EntryReads): Entry => {
 describe('attention entries', () => {
   it('keeps a task that gave up resolved until it gives up again after the mark', () => {
     const [item] = attentionItems({ ...calm, tasks: [task] }, NOW);
-    const entry = entryOf(item, { overview: null, tasks: [task], runs: null });
+    const entry = entryOf(item, { overview: null, tasks: [task], runs: null, steps: null });
     expect(entry).toEqual({ id: 'task-gave-up:acme/app#13', event: ago(60) });
     expect(entryState(entry, [mark('task-gave-up:acme/app#13', 'resolved', 30)])).toBe('resolved');
-    const again = entryOf(item, { overview: null, tasks: [task, { ...task, end: ago(10) }], runs: null });
+    const again = entryOf(item, { overview: null, tasks: [task, { ...task, end: ago(10) }], runs: null, steps: null });
     expect(entryState(again, [mark('task-gave-up:acme/app#13', 'resolved', 30)])).toBe('new');
     // A retry that merged gives up nothing, so the mark holds.
     const merged = entryOf(item, {
       overview: null,
       tasks: [task, { ...task, outcome: 'merged', end: ago(10) }],
       runs: null,
+      steps: null,
     });
     expect(entryState(merged, [mark('task-gave-up:acme/app#13', 'resolved', 30)])).toBe('resolved');
     expect(entryState(entry, [mark('task-gave-up:acme/app#9', 'resolved', 30)])).toBe('new');
@@ -365,14 +366,30 @@ describe('attention entries', () => {
   it('keeps an entry without an event marked, and names a step with a space as one argument', () => {
     const check = { code: 'attention.check-failed', severity: 'error', params: { check: 'ruleset:acme/app' } } as const;
     expect(
-      entryState(entryOf(check, { overview: null, tasks: null, runs: null }), [
+      entryState(entryOf(check, { overview: null, tasks: null, runs: null, steps: null }), [
         mark('check-failed:ruleset:acme/app', 'seen', 9_000),
       ]),
     ).toBe('seen');
     const step = { code: 'attention.owner-step', severity: 'warning', params: { step: 'login', reason: 'x' } } as const;
     expect(
-      itemEntry({ ...step, params: { step: 'merge acme/app#12' } }, { overview: null, tasks: null, runs: null })?.id,
+      itemEntry(
+        { ...step, params: { step: 'merge acme/app#12' } },
+        { overview: null, tasks: null, runs: null, steps: null },
+      )?.id,
     ).toBe('owner-step:merge%20acme/app#12');
+  });
+
+  it('shows an owner step again once a new question on its target is newer than the one marked, also one asked before the mark', () => {
+    const stepsAt = (at: string) => ({
+      steps: [{ kind: 'owner-issue', target: 'acme/app#12', reason: 'x', page: 'https://example.com/12', at }],
+    });
+    const stateAt = (at: string): string => {
+      const steps = stepsAt(at);
+      const [item] = attentionItems({ ...calm, steps }, NOW);
+      const entry = entryOf(item, { overview: null, tasks: null, runs: null, steps });
+      return entryState(entry, [{ ...mark('owner-step:owner-issue%20acme/app#12', 'seen', 10), event: ago(30) }]);
+    };
+    expect([stateAt(ago(30)), stateAt(ago(29)), stateAt(ago(5))]).toEqual(['seen', 'new', 'new']);
   });
 });
 
@@ -408,7 +425,7 @@ const seen = (at: string) => [{ id: 'health:leftover-containers', state: 'seen' 
 describe('health entries', () => {
   it('makes a failed check an entry that a mark covers until its status changes', () => {
     const [item] = attentionItems({ ...calm, health: healthOf(checkOf('leftover-containers', 'fail', 3, 0)) }, NOW);
-    const entry = entryOf(item, { overview: null, tasks: null, runs: null });
+    const entry = entryOf(item, { overview: null, tasks: null, runs: null, steps: null });
     expect(entry).toEqual({ id: 'health:leftover-containers', event: SINCE });
     expect(entryState(entry, seen('2026-12-20T13:00:00.000Z'))).toBe('seen');
     expect(entryState(entry, seen('2026-12-20T11:00:00.000Z'))).toBe('new');

@@ -16,11 +16,17 @@ const StepQuestion = z.object({
   id: z.string(),
   options: z.array(z.object({ letter: z.string(), label: z.string(), recommended: z.boolean().optional() })),
 });
-const Step = z.object({ kind: z.string(), target: z.string(), reason: z.string(), question: StepQuestion.optional() });
+const Step = z.object({
+  kind: z.string(),
+  target: z.string(),
+  reason: z.string(),
+  at: z.iso.datetime().optional(),
+  question: StepQuestion.optional(),
+});
 
 /**
- * `cedarloom todo --json`: the steps only the owner can take, each with its command (an argv) or its page, and the open
- * question of its issue or pull request where it has one.
+ * `cedarloom todo --json`: the steps only the owner can take, each with its command (an argv) or its page, when it
+ * last asked where its read gives a time, and the open question of its issue or pull request where it has one.
  */
 export const OwnerSteps = z.object({
   steps: z.array(
@@ -343,15 +349,29 @@ export type EntryId = z.infer<typeof EntryId>;
 export const MarkAction = z.enum(['seen', 'resolve', 'restore']);
 export type MarkAction = z.infer<typeof MarkAction>;
 
-/** A request to mark entries: the action and up to 500 entry ids, each one argument of `cedarloom attention`. */
-export const AttentionMark = z.strictObject({ action: MarkAction, ids: z.array(EntryId).min(1).max(500) });
+/**
+ * An entry as `cedarloom attention seen` and `resolve` take it in one argument: its id, then `=` and the time of the event it marks,
+ * as `Date.toISOString` writes it, where the entry has one.
+ */
+const MarkedEntry = z
+  .string()
+  .regex(/^[a-z][a-z-]*(?::[\x21-\x7E]{1,200})?(?:=\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z)?$/);
+/** A request to mark entries: the action and up to 500 entries, each one argument of `cedarloom attention`. */
+export const AttentionMark = z.strictObject({ action: MarkAction, ids: z.array(MarkedEntry).min(1).max(500) });
 export type AttentionMark = z.infer<typeof AttentionMark>;
 
 /**
  * `cedarloom attention list --json`, and `seen`, `resolve` and `restore` with `--json`, which print the marks after their
- * edit: each marked entry, its state and when it was set.
+ * edit: each marked entry, its state, when it was set and the time of the event it marks, where the entry has one.
  */
 export const AttentionMarks = z.object({
-  marks: z.array(z.object({ id: EntryId, state: z.enum(['seen', 'resolved']), at: z.iso.datetime() })),
+  marks: z.array(
+    z.object({
+      id: EntryId,
+      state: z.enum(['seen', 'resolved']),
+      at: z.iso.datetime(),
+      event: z.iso.datetime().optional(),
+    }),
+  ),
 });
 export type AttentionMarks = z.infer<typeof AttentionMarks>;

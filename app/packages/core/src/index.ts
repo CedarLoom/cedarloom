@@ -46,6 +46,7 @@ export {
   type EntryState,
   entryState,
   itemEntry,
+  markArgument,
   mishapEntry,
   proposalEntry,
 } from './attention-entries.ts';
