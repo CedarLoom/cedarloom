@@ -9,11 +9,12 @@
 //   --shard <i>/<n>   the plugin tests' i-th of n parts (node --test-shard): what one shard job of ci.yml runs.
 //   --only <group>    one group, run even when --changed finds no change in its area: what one job of ci.yml runs.
 import { spawnSync } from 'node:child_process';
-import { closeSync, existsSync, fstatSync, mkdtempSync, openSync, readdirSync, readSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { closeSync, existsSync, fstatSync, openSync, readdirSync, readSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { parseArgs } from 'node:util';
 import { fileURLToPath } from 'node:url';
+import { testFolder } from '../../packages/shared/test/temp.mts';
 import { NAMES as AGENT_NAMES } from './agent-text.mjs';
 import { AREAS } from './changes.mjs';
 import { isMain } from './main.mjs';
@@ -23,8 +24,8 @@ const GIT = '/usr/bin/git';
 const CI = Boolean(process.env.CI);
 const node = (...args) => [process.execPath, ...args];
 const testEnv = ['--import', './.github/scripts/plugin-test-env.mjs', '--test'];
-const tmp = mkdtempSync(join(tmpdir(), 'cl-check-'));
-process.on('exit', () => rmSync(tmp, { recursive: true, force: true }));
+// Every step runs inside the run folder, so what its tests leave in the temp folder goes with it.
+const tmp = testFolder('cl-check-');
 // git grep: 0 match, 1 no match, anything else an error (for example a pattern PCRE rejects, as in a non-UTF-8 locale).
 const noMatch = (pattern, pathspecs, scope = ['.']) => ({ argv: [GIT, 'grep', '-nIP', pattern, '--', ...scope, ...pathspecs], pass: 1, env: { LC_ALL: 'C.UTF-8' } });
 // git ls-files: 0 a tracked file has the name, 1 none.
@@ -110,7 +111,7 @@ const GROUPS = {
     ['Knip', [['pnpm', 'install', '--frozen-lockfile', '--ignore-scripts'], ['pnpm', 'run', 'knip']]],
     // The jobs of ci.yml a change reaches, and the test groups of --changed (changes.mjs) with the test files each runs; then which jobs and
     // which required check each kind of run gives (ci-jobs.test.mjs), and which runs get their macOS jobs again (macos-rerun.mjs).
-    ['Changes', [node('--test', '.github/scripts/changes.test.mjs', '.github/scripts/check.test.mjs', '.github/scripts/ci-jobs.test.mjs', '.github/scripts/macos-rerun.test.mjs')]],
+    ['Changes', [node('--test', '.github/scripts/changes.test.mjs', '.github/scripts/check.test.mjs', '.github/scripts/ci-jobs.test.mjs', '.github/scripts/macos-rerun.test.mjs', '.github/scripts/test-temp.test.mjs')]],
     // The budget in .github/token-budget.json binds here; the job `static` of ci.yml also writes a pull request's change into its summary.
     ['Token budget', [node('--test', '.github/scripts/token-budget-repo.test.mjs'), node('.github/scripts/token-budget.mjs', 'check', '--budget-only')]],
   ],
@@ -174,6 +175,8 @@ if (isMain(import.meta.url)) {
       continue;
     }
     for (const [name, commands] of steps) {
+      // A turn of the event loop, so a signal that came during the last step ends the run here.
+      await sleep(1);
       const start = Date.now();
       const { ok, text } = run(commands, join(tmp, 'out'));
       failed ||= !ok;

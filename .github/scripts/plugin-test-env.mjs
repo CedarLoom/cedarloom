@@ -1,7 +1,7 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { delimiter, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { testFolder } from '../../packages/shared/test/temp.mts';
 
 // Started from a git hook or `git rebase --exec`, these name the caller's repository: a test's `git -C <fixture>` would then init, configure and commit there.
 for (const v of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_COMMON_DIR', 'GIT_INDEX_FILE', 'GIT_OBJECT_DIRECTORY', 'GIT_ALTERNATE_OBJECT_DIRECTORIES', 'GIT_NAMESPACE', 'GIT_PREFIX']) delete process.env[v];
@@ -15,7 +15,7 @@ for (const name of ['GITLAB_HOST', 'GITEA_HOST', 'FORGEJO_HOST', 'AZURE_DEVOPS_O
 if (process.versions.node.startsWith('22.')) {
   const hook = fileURLToPath(new URL('ts-strip-cache.mjs', import.meta.url));
   if (!process.env.CL_TS_STRIP_CACHE) {
-    const cache = mkdtempSync(join(tmpdir(), 'cl-ts-strip-'));
+    const cache = testFolder('cl-ts-strip-');
     process.env.CL_TS_STRIP_CACHE = cache;
     process.on('exit', () => rmSync(cache, { recursive: true, force: true }));
   }
@@ -26,8 +26,8 @@ if (process.versions.node.startsWith('22.')) {
   }
 }
 
-// Tests leave their mkdtemp folders behind: each test process (and its children) gets its own temp folder, removed on exit.
-const dir = mkdtempSync(join(tmpdir(), 'cl-plugin-test-'));
+// Tests leave their mkdtemp folders behind: each test process (and its children) gets its own temp folder in the run folder, removed on exit.
+const dir = testFolder('t-');
 delete process.env.CLAUDE_CODE_PLUGIN_CACHE_DIR;
 // A real-engine test, asked for with CEDARLOOM_ENGINE_TEST on its own command: the engines, and the config, data and temp folders Podman
 // finds its machine and its storage by, stay as they are. Never export it for other tests: they need the isolation below.

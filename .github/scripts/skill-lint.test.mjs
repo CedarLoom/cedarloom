@@ -1,18 +1,18 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join, sep } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { isMain } from './main.mjs';
 import { bareLaunches, helpErrors, literalModels, lintAgent, lintSkill, ownAgents, ownSkills, pluginFiles, skillNames } from './skill-lint.mjs';
 import { skillEntry } from './skills-doc.mjs';
+import { testFolder } from '../../packages/shared/test/temp.mts';
 
 const YAML = (implicit) => `interface:\n  display_name: "X"\n  short_description: "Does x"\npolicy:\n  allow_implicit_invocation: ${implicit}\n`;
 const USER_YAML = YAML(false);
 function skill(name, { fm = `name: ${name}\ndescription: "Does a thing. Use when asked."`, body = '', yaml = YAML(true) } = {}) {
-  const dir = join(mkdtempSync(join(tmpdir(), 'lint-')), name);
+  const dir = join(testFolder('lint-'), name);
   mkdirSync(join(dir, 'agents'), { recursive: true });
   writeFileSync(join(dir, 'SKILL.md'), `---\n${fm}\n---\n\n${body}\n`);
   if (yaml !== null) writeFileSync(join(dir, 'agents/openai.yaml'), yaml);
@@ -109,7 +109,7 @@ test('broken front matter fails', () => assert.match(lintSkill(skill('a', { fm: 
 test('a nested, list or block value fails with its key named, in a skill and in an agent', () => {
   for (const [key, lines] of [['hooks', 'hooks:\n  Stop:\n    - x'], ['allowed-tools', 'allowed-tools:\n- Read'], ['description', 'description: >-\n  Does a.'], ['allowed-tools', 'allowed-tools: [Read]'], ['hooks', 'hooks: {Stop: x}']])
     assert.match(lintSkill(skill('a', { fm: `name: a\n${lines}` })).join(), new RegExp(`front matter ${key}: nested`), key);
-  const agent = join(mkdtempSync(join(tmpdir(), 'lint-')), 'a.md');
+  const agent = join(testFolder('lint-'), 'a.md');
   writeFileSync(agent, '---\nname: a\ndescription: "Does a. Use when asked."\ntools:\n  - Read\n---\n\nBody.\n');
   assert.match(lintAgent(agent).join(), /front matter tools: nested/);
 });
@@ -174,7 +174,7 @@ test('two plugins\' skills of one name fail, and so does a skill named like a bu
 test('own skills pass', () => assert.deepEqual(ownSkills().flatMap(lintSkill), []));
 test('own agents pass', () => assert.deepEqual(ownAgents().flatMap(lintAgent), []));
 test('a literal model value outside the model map fails; a model named in a rule about its behavior passes', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'lint-'));
+  const dir = testFolder('lint-');
   const file = (name, text) => (writeFileSync(join(dir, name), text), join(dir, name));
   const literal = [
     ['a.md', 'Run it with `--model opus --effort high`.'],
@@ -193,7 +193,7 @@ test('a literal model value outside the model map fails; a model named in a rule
 });
 test('a plugin agent needs a name and description, sets no model or effort, and no key plugin agents ignore', () => {
   const agent = (fm) => {
-    const file = join(mkdtempSync(join(tmpdir(), 'lint-')), 'a.md');
+    const file = join(testFolder('lint-'), 'a.md');
     writeFileSync(file, `---\n${fm}\n---\n\nBody.\n`);
     return lintAgent(file).join();
   };
@@ -212,7 +212,7 @@ test('a plugin agent needs a name and description, sets no model or effort, and 
   assert.equal(agent('name: a\ndescription: "Does a. Use when asked."\nomitClaudeMd: true'), '');
 });
 test('an agent links a plugin file through ${CLAUDE_PLUGIN_ROOT}, to a file that exists', () => {
-  const plugin = mkdtempSync(join(tmpdir(), 'lint-'));
+  const plugin = testFolder('lint-');
   mkdirSync(join(plugin, 'instructions', 'agents'), { recursive: true });
   mkdirSync(join(plugin, 'skills', 'x'), { recursive: true });
   mkdirSync(join(plugin, '.claude-plugin'));
@@ -229,14 +229,14 @@ test('an agent links a plugin file through ${CLAUDE_PLUGIN_ROOT}, to a file that
 });
 
 test('an agent description over 1024 characters fails', () => {
-  const file = join(mkdtempSync(join(tmpdir(), 'lint-')), 'a.md');
+  const file = join(testFolder('lint-'), 'a.md');
   writeFileSync(file, `---\nname: a\ndescription: "${'x'.repeat(1025)}"\n---\n\nBody.\n`);
   assert.equal(lintAgent(file).length, 1);
   assert.ok(lintAgent(file)[0].startsWith(`${file}:3: `));
 });
 
 test('a plugin file that starts claude with --bare fails, in a command line and in a spawn call', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'lint-'));
+  const dir = testFolder('lint-');
   const file = (name, body) => (writeFileSync(join(dir, name), body), join(dir, name));
   const launches = {
     'after.sh': 'timeout 600 claude -p "$PROMPT" --bare\n',
@@ -265,7 +265,7 @@ const scripts = fileURLToPath(new URL('.', import.meta.url));
 
 // A folder whose path holds a symlink: `link` points to `real`.
 function linked(t) {
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'scripts-main-')));
+  const dir = realpathSync(testFolder('scripts-main-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   mkdirSync(join(dir, 'real'));
   symlinkSync(join(dir, 'real'), join(dir, 'link'), 'dir');

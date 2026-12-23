@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { tsconfigErrors } from './tsconfig-check.mjs';
+import { testFolder } from '../../packages/shared/test/temp.mts';
 
 test('tsconfig check: strict and the three flags over the extends chain, each strict flag set where a package base could turn it off', () => {
-  const root = mkdtempSync(join(tmpdir(), 'tsconfig-'));
+  const root = testFolder('tsconfig-');
   mkdirSync(join(root, 'cli'));
   const write = (name, text) => { writeFileSync(join(root, name), text); return join(root, name); };
   const flags = '"noUncheckedIndexedAccess": true, "noImplicitOverride": true, "noFallthroughCasesInSwitch": true';

@@ -1,6 +1,6 @@
 ---
 name: setup
-description: "Sets up a repository for agents in Claude Code, Codex, Antigravity and OpenCode as a guided sequence: detects what is missing, asks what to set up and in which scope, then only what the answers open. Use when asked to set up, onboard, update or audit a project's agent setup."
+description: "Sets up a repository for agents in Claude Code, Codex, Antigravity, OpenCode and Copilot CLI as a guided sequence: detects what is missing, asks what to set up and in which scope, then only what the answers open. Use when asked to set up, onboard, update or audit a project's agent setup."
 disable-model-invocation: true
 argument-hint: "[<area>...]"
 metadata:
