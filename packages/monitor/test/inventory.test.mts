@@ -35,7 +35,7 @@ const remote = { type: 'http', url: `https://user:${SECRET}@mcp.example/?key=${S
 const local = { command: `/opt/${SECRET}/server`, args: ['--token', SECRET], env: { API_KEY: SECRET } };
 
 // Claude Code: a user and a project plugin, one of another project and one turned off, servers of each scope, skills, agents and hooks.
-function claudeHome({ home, repo, put, managed }: ReturnType<typeof sandbox>, toolsVersion = '1.2.0') {
+function claudeHome({ home, repo, put, managed }: ReturnType<typeof sandbox>, toolsVersion = '1.2.0', account = 'uuid-1') {
   const plugins = join(home, '.claude', 'plugins');
   put('home/.claude/plugins/installed_plugins.json', { version: 2, plugins: {
     'tools@market': [{ scope: 'user', installPath: join(plugins, 'tools'), version: toolsVersion }],
@@ -47,7 +47,7 @@ function claudeHome({ home, repo, put, managed }: ReturnType<typeof sandbox>, to
   put('repo/.claude/settings.json', { enabledPlugins: { 'site@claude-plugins-official': true }, hooks: { PreToolUse: [{ matcher: SECRET, hooks: [command] }] } });
   put('repo/.claude/settings.local.json', { enabledPlugins: { 'idle@market': false }, disabledMcpjsonServers: ['refused'] });
   put('managed/managed-settings.json', { hooks: { SessionEnd: [{ hooks: [command] }] } });
-  put('home/.claude.json', { oauthAccount: { accountUuid: 'uuid-1', emailAddress: SECRET }, mcpServers: { notes: remote }, projects: { [repo]: { mcpServers: { db: local }, history: [SECRET] }, '/elsewhere': { mcpServers: { far: local } } } });
+  put('home/.claude.json', { oauthAccount: { accountUuid: account, emailAddress: SECRET }, mcpServers: { notes: remote }, projects: { [repo]: { mcpServers: { db: local }, history: [SECRET] }, '/elsewhere': { mcpServers: { far: local } } } });
   put('repo/.mcp.json', { mcpServers: { docs: { type: 'sse', url: remote.url }, refused: local, [`https://${SECRET}/`]: local } });
   put('home/.claude/skills/notes/SKILL.md', skill('notes', 'version: 2.0.1\n'));
   put('repo/.claude/skills/deploy/SKILL.md', skill('deploy'));
@@ -70,7 +70,7 @@ test('inventory: Claude Code\'s plugins, skills, agents, hooks and MCP servers w
   const found = inventory('claude', join(box.repo, 'src'), { env: box.env, model: 'claude-opus-5-6', ...given });
   assert.deepEqual(found, {
     schema_version: 1,
-    host: { agent: 'claude', version: '2.1.345', model: 'claude-opus-5-6', effort: 'high', account: '1b95bc50c157' },
+    host: { agent: 'claude', version: '2.1.345', model: 'claude-opus-5-6', effort: 'high' },
     plugins: [
       { name: 'idle', version: 'abcdef123456', marketplace: 'market', scope: 'user', enabled: false },
       { name: 'site', version: '0.3.1', marketplace: 'claude-plugins-official', scope: 'project', enabled: true },
@@ -158,7 +158,7 @@ trust_level = "${trust}"
   const found = inventory('codex', box.repo, given);
   assert.deepEqual(found, {
     schema_version: 1,
-    host: { agent: 'codex', version: '0.174.0', model: 'gpt-6.2-sol', effort: 'high', account: null },
+    host: { agent: 'codex', version: '0.174.0', model: 'gpt-6.2-sol', effort: 'high' },
     plugins: [{ name: 'idle', version: '2.0.0', marketplace: 'market', scope: 'user', enabled: false }, { name: 'tools', version: '1.10.0', marketplace: 'market', scope: 'user', enabled: true }],
     skills: [
       { name: 'deploy', source: 'project', plugin: null, version: null },
@@ -198,7 +198,7 @@ test('inventory: OpenCode\'s JSONC config of the user and the project, with plug
   const found = inventory('opencode', box.repo, { env: box.env, managed: box.managed, version: '1.19.6' });
   assert.deepEqual(found, {
     schema_version: 1,
-    host: { agent: 'opencode', version: '1.19.6', model: 'openrouter/kimi-k3', effort: 'high', account: null },
+    host: { agent: 'opencode', version: '1.19.6', model: 'openrouter/kimi-k3', effort: 'high' },
     plugins: [
       { name: '(unnamed)', version: null, marketplace: null, scope: 'user', enabled: true },
       { name: '@acme/opencode-tools', version: '2.1.0', marketplace: null, scope: 'user', enabled: true },
@@ -229,7 +229,7 @@ test('inventory: Antigravity\'s plugins, hooks and MCP servers of the user and t
   const found = inventory('antigravity', box.repo, { env: box.env, version: '1.5.32' });
   assert.deepEqual(found, {
     schema_version: 1,
-    host: { agent: 'antigravity', version: '1.5.32', model: 'gemini-4-neon-high', effort: null, account: null },
+    host: { agent: 'antigravity', version: '1.5.32', model: 'gemini-4-neon-high', effort: null },
     plugins: [{ name: 'idle', version: '0.2.0', marketplace: null, scope: 'user', enabled: false }, { name: 'tools', version: '1.0.3', marketplace: null, scope: 'user', enabled: true }],
     skills: [{ name: 'deploy', source: 'project', plugin: null, version: null }],
     agents: [],
@@ -254,6 +254,8 @@ test('inventory: the SessionStart hook keeps one file per setup without a secret
   const state = join(box.root, 'state', 'cedarloom');
   const kept = () => readdirSync(join(state, 'inventories')).sort();
   start('s1');
+  // Another account is no other setup.
+  claudeHome(box, '1.2.0', 'uuid-2');
   start('s2');
   const first = kept();
   assert.equal(first.length, 1);
@@ -320,7 +322,7 @@ test('inventory: files a repository brings neither hold the hook nor lose the in
 
 test('inventory: --hash-projects hashes a private plugin that shares its name with a public one', () => {
   const plugin = (marketplace: string): Inventory['plugins'][number] => ({ name: 'tools', version: null, marketplace, scope: 'user', enabled: true });
-  const shown = hashed({ schema_version: 1, host: { agent: 'claude', version: null, model: null, effort: null, account: null }, plugins: [plugin('claude-plugins-official'), plugin('acme-private')], skills: [{ name: 'acme-merger', source: 'plugin', plugin: 'tools', version: null }], agents: [], hooks: [], mcp_servers: [], unread: [] });
+  const shown = hashed({ schema_version: 1, host: { agent: 'claude', version: null, model: null, effort: null }, plugins: [plugin('claude-plugins-official'), plugin('acme-private')], skills: [{ name: 'acme-merger', source: 'plugin', plugin: 'tools', version: null }], agents: [], hooks: [], mcp_servers: [], unread: [] });
   assert.doesNotMatch(JSON.stringify(shown), /acme/);
   assert.equal(shown.plugins[0]!.name, 'tools');
 });

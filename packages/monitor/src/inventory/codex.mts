@@ -1,5 +1,5 @@
 // Codex's setup (https://learn.chatgpt.com/docs/config-file/config-reference): config.toml and hooks.json of the system, the user and a
-// trusted project, the plugin cache, skill and agent folders. Its account is in auth.json beside its tokens, so it is not read.
+// trusted project, the plugin cache, skill and agent folders.
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { agents, config as configText, effort, hooks, type Items, json, type Layout, manifestOf, model, name, type PluginItem, provided, real, type Scope, servers, type Setup, skills, version } from './items.mts';

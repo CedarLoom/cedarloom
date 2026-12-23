@@ -376,7 +376,6 @@ export const Inventory = z.object({
     version: Version,
     model: z.string().nullable(),
     effort: z.string().nullable(),
-    account: z.string().nullable(),
   }),
   plugins: z.array(
     z.object({

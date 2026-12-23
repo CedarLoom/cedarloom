@@ -2,7 +2,7 @@
 
 ## `cedarloom inventory [<hash> | --session <id> | --job <id> | --bench <started>] [--hash-projects] [--json]`
 
-Prints an [inventory](../monitor.md#inventory): the agent with its version, model, effort and hashed account, and the plugins, skills, agents, hooks and MCP servers that were active, by name, version and scope. It holds no URL, command, argument, environment value or path.
+Prints an [inventory](../monitor.md#inventory): the agent with its version, model and effort, and the plugins, skills, agents, hooks and MCP servers that were active, by name, version and scope. It holds no URL, command, argument, environment value or path.
 
 - Without an argument it is the newest session's; `<hash>` names one, `--session` a session by its id, `--job` a watcher's job, and `--bench` a bench run by its `started` time.
 - `--hash-projects` replaces the names that come from no public marketplace and not from the agent itself with a hash.

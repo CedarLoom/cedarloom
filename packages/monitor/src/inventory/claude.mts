@@ -3,7 +3,6 @@
 // Its command line is not visible: of --plugin-dir only the folders the caller knows (loaded), of --settings, --mcp-config and --agents nothing.
 import { existsSync, readdirSync } from 'node:fs';
 import { basename, isAbsolute, join } from 'node:path';
-import { accountHash } from '../account.mts';
 import { agents, type Doc, doc, effort, hooks, type Items, json, type Layout, manifestOf, model, name, type PluginItem, provided, real, type Scope, servers, type Setup, skills, version } from './items.mts';
 
 export const MANAGED = process.platform === 'darwin' ? '/Library/Application Support/ClaudeCode' : '/etc/claude-code';
@@ -34,8 +33,6 @@ export function claude(into: Items, { env, home, config, dirs, loaded, managed }
   for (const d of projects) agents(into, join(d, 'agents'), 'project', null, { named: true });
 
   const state = json(into, join(env['CLAUDE_CONFIG_DIR'] ? config : home, '.claude.json'), 'the Claude Code state file', { limit: Infinity });
-  const uuid = doc(state['oauthAccount'])['accountUuid'];
-  if (typeof uuid === 'string') into.account = accountHash(uuid);
   servers(into, state['mcpServers'], 'user');
   const local = Object.entries(doc(state['projects'])).flatMap(([p, own]) => (dirs.includes(real(p)) ? [doc(own)] : []));
   const off = [...local, ...settings.map(([, s]) => s)].flatMap((s) => ['disabledMcpServers', 'disabledMcpjsonServers'].flatMap((k) => (Array.isArray(s[k]) ? s[k] as unknown[] : [])));

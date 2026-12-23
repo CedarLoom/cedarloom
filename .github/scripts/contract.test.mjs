@@ -82,7 +82,7 @@ writeFileSync(join(watcher, 'tasks.jsonl'), jsonl([
 // Two inventories, the second with a newer plugin, no skill and another count of hooks.
 const setups = join(home, 'state', 'cedarloom', 'inventories');
 mkdirSync(setups);
-const active = (version, skills, count) => JSON.stringify({ schema_version: 1, host: { agent: 'claude', version: '2.1.345', model: 'opus', effort: null, account: null }, plugins: [{ name: 'tools', version, marketplace: 'market', scope: 'user', enabled: true }], skills, agents: [{ name: 'checker', source: 'project', plugin: null }], hooks: [{ event: 'Stop', source: 'user', plugin: null, count }], mcp_servers: [{ name: 'docs', scope: 'project', transport: 'http', plugin: null }], unread: ['user settings'] });
+const active = (version, skills, count) => JSON.stringify({ schema_version: 1, host: { agent: 'claude', version: '2.1.345', model: 'opus', effort: null }, plugins: [{ name: 'tools', version, marketplace: 'market', scope: 'user', enabled: true }], skills, agents: [{ name: 'checker', source: 'project', plugin: null }], hooks: [{ event: 'Stop', source: 'user', plugin: null, count }], mcp_servers: [{ name: 'docs', scope: 'project', transport: 'http', plugin: null }], unread: ['user settings'] });
 writeFileSync(join(setups, `${'a'.repeat(12)}.json`), active('1.2.0', [{ name: 'lint', source: 'plugin', plugin: 'tools', version: null }], 1));
 writeFileSync(join(setups, `${'b'.repeat(12)}.json`), active('1.3.0', [], 2));
 writeFileSync(join(watcher, 'jobs.json'), JSON.stringify([{ job: 'b3', sessionProvider: 'plain', flow: { run: 'b3', step: 'build', occurrence: 1 }, repo: REPO, issue: 3, branch: 'feat/3-widget', started: ago(2), agent: 'claude', model: 'm', effort: 'high', worktree: join(home, 'widget-3') }]));

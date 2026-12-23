@@ -1,5 +1,5 @@
-// What is active in an agent session: its plugins, skills, agents, hooks and MCP servers with versions and scopes, its CLI, model, effort
-// and hashed account (docs/monitor.md#inventory). Names, versions, scopes and counts only: no URL, command, argument, environment value,
+// What is active in an agent session: its plugins, skills, agents, hooks and MCP servers with versions and scopes, its CLI, model
+// and effort (docs/monitor.md#inventory). Names, versions, scopes and counts only: no URL, command, argument, environment value,
 // path or prompt text (inventory/items.mts). Each distinct inventory is one file of the state folder, inventories/<hash>.json, which the
 // session's line in sessions.jsonl, a job's ended event and a line of bench.jsonl name.
 // Usage: node inventory.mts show [<hash> | --session <id> | --job <id> | --bench <started>] [--hash-projects] [--json]   (default: the newest session's)
@@ -24,7 +24,7 @@ import { chain, effort, items, type Items, LISTS, model, type PluginItem, real, 
 import { MANAGED as OPENCODE, opencode } from './inventory/opencode.mts';
 
 // unread: the places of the files that did not parse, whose items are missing.
-export type Inventory = Pick<Items, (typeof LISTS)[number] | 'unread'> & { schema_version: 1; host: { agent: Agent; version: string | null; model: string | null; effort: string | null; account: string | null } };
+export type Inventory = Pick<Items, (typeof LISTS)[number] | 'unread'> & { schema_version: 1; host: { agent: Agent; version: string | null; model: string | null; effort: string | null } };
 
 // The reader of each host and the folder of its machine-wide config, which Antigravity has none of.
 const READERS: Record<Agent, { read: (into: Items, setup: Setup) => void; managed: string }> = {
@@ -62,7 +62,7 @@ export function inventory(agent: Agent, cwd: string, given: { env?: NodeJS.Proce
   const sorted = <T,>(list: T[]) => [...new Set(list.map((i) => JSON.stringify(i)))].sort().map((i) => JSON.parse(i) as T);
   return {
     schema_version: 1,
-    host: { agent, version: given.version === undefined ? cliVersion(agent, env, home, dirs[0]!) : version(given.version), model: model(given.model) ?? into.model, effort: effort(given.effort) ?? into.effort, account: into.account },
+    host: { agent, version: given.version === undefined ? cliVersion(agent, env, home, dirs[0]!) : version(given.version), model: model(given.model) ?? into.model, effort: effort(given.effort) ?? into.effort },
     plugins: sorted(into.plugins), skills: sorted(into.skills), agents: sorted(into.agents), hooks: sorted([...counts.values()]), mcp_servers: sorted(into.mcp_servers), unread: sorted(into.unread),
   };
 }
@@ -160,7 +160,7 @@ function text(hash: string, found: Inventory): string {
   const from = (scope: string, plugin: string | null) => (plugin === null ? scope : `plugin ${plugin}`);
   return [
     `inventory ${hash}`,
-    `${HOSTS[host.agent].name} ${host.version ?? 'of an unknown version'}, model ${host.model ?? 'unknown'}, effort ${host.effort ?? 'unknown'}, account ${host.account ?? 'unknown'}`,
+    `${HOSTS[host.agent].name} ${host.version ?? 'of an unknown version'}, model ${host.model ?? 'unknown'}, effort ${host.effort ?? 'unknown'}`,
     ...part('Plugins', found.plugins.map((p) => `${p.name}${p.marketplace === null ? '' : `@${p.marketplace}`} ${p.version ?? 'without a version'} (${p.scope}${p.enabled ? '' : ', off'})`)),
     ...part('Skills', found.skills.map((s) => `${s.name}${s.version === null ? '' : ` ${s.version}`} (${from(s.source, s.plugin)})`)),
     ...part('Agents', found.agents.map((a) => `${a.name} (${from(a.source, a.plugin)})`)),

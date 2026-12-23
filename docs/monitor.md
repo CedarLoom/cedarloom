@@ -93,7 +93,7 @@ It never stores prompt text, assistant text, thinking, tool input or output, fil
 
 An inventory names what was active when a session, a watcher's job or a bench run started, so its usage and result can be compared with another's. With `monitor.scripts` on, as by default, the SessionStart hook reads the config files of its agent and keeps one JSON file per distinct inventory, `inventories/<hash>.json` in the CedarLoom state folder, named by the first 12 hex digits of its SHA-256. Two sessions with the same setup share one file. The session's line in `sessions.jsonl`, its job's `ended` event ([Task records](#task-records)) and the run's line in `bench.jsonl` name the hash. A sandboxed worker's hook writes to the job's private home, so its `ended` event names none. It holds:
 
-- `host`: the `agent`, its CLI's `version`, the `model` and `effort` the session started with, and on Claude Code the `account`, hashed as in [What is stored](#what-is-stored); each `null` where the files do not say;
+- `host`: the `agent`, its CLI's `version`, the `model` and `effort` the session started with; each `null` where the files do not say;
 - `plugins`: `name`, `version`, `marketplace`, `scope` and whether it is `enabled`;
 - `skills`: `name`, `source`, the `plugin` that brings it, and the `version` its front matter names, else its plugin's;
 - `agents`: `name`, `source` and `plugin`;

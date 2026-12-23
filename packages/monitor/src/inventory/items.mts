@@ -15,7 +15,7 @@ type AgentItem = { name: string; source: Scope; plugin: string | null };
 // count: the source's handlers of the event.
 type HookItem = { event: string; source: Scope; plugin: string | null; count: number };
 export type McpItem = { name: string; scope: Scope; transport: 'stdio' | 'http' | 'sse' | null; plugin: string | null };
-export type Items = { plugins: PluginItem[]; skills: SkillItem[]; agents: AgentItem[]; hooks: HookItem[]; mcp_servers: McpItem[]; model: string | null; effort: string | null; account: string | null; unread: string[] };
+export type Items = { plugins: PluginItem[]; skills: SkillItem[]; agents: AgentItem[]; hooks: HookItem[]; mcp_servers: McpItem[]; model: string | null; effort: string | null; unread: string[] };
 export const LISTS = ['plugins', 'skills', 'agents', 'hooks', 'mcp_servers'] as const;
 
 // The session a host's reader reads for: its environment, its folder's chain from the repository's root down to it, the plugin folders
@@ -40,7 +40,7 @@ export const version = (v: unknown) => (typeof v === 'number' || typeof v === 's
 export const model = (v: unknown) => (typeof v === 'string' && v.length <= 100 && /^\w[\w.:-]*(?:\/[\w.:-]+){0,2}(?:\[1m\])?$/.test(v) && !v.includes('arn:') && redact(v) === v ? v : null);
 export const effort = (v: unknown) => (typeof v === 'string' && /^[a-z]{1,10}$/.test(v) ? v : null);
 
-export const items = (): Items => ({ plugins: [], skills: [], agents: [], hooks: [], mcp_servers: [], model: null, effort: null, account: null, unread: [] });
+export const items = (): Items => ({ plugins: [], skills: [], agents: [], hooks: [], mcp_servers: [], model: null, effort: null, unread: [] });
 
 // A repository can bring any file, and the SessionStart hook waits for the inventory: a larger one is not read.
 const LIMIT = 1024 * 1024;
