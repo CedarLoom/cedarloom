@@ -3,13 +3,14 @@ import type { Usage } from '@cedarloom/config/account-usage';
 import { configFacts, type Facts, overrideLabel } from '@cedarloom/config/config';
 import { labelRisk } from '@cedarloom/config/flow';
 import { classModels, labelSources, type OverrideStep, resolveRunModels, type RunModels, shownIgnored, type Source, storedSources } from '@cedarloom/config/model-override';
-import type { Editor, LabelHistory, Post } from '@cedarloom/contracts/tracker';
+import type { IssuePost, LabelHistory } from '@cedarloom/contracts/tracker';
 import { fold } from '@cedarloom/shared/fold';
 import { rankOf, type Risk, RISKS } from '@cedarloom/shared/ranks';
 import { sameRepo } from '@cedarloom/shared/repository';
 import { keysOf } from '../caps.mts';
 import { type Config, dropLabel, key, labelsOf, message, note, type Poll, TASKS, trackerOf } from '../common.mts';
 import { toOwner } from '../ends.mts';
+import { startAnyway } from '../issue-trust.mts';
 import type { AnyCandidate } from '../model-servers.mts';
 import { clearExpired, readOverrides, type Stored, storedOf } from '../overrides.mts';
 import { issueHome, openFlowRuns } from '../runs/facts.mts';
@@ -118,12 +119,11 @@ export function createLabels(repo: string, labels: readonly (readonly [string, s
   }
   poll.readyLabelled.add(labelKey);
 }
-// Not picked again: an issue whose body's author is not trusted goes to the owner, without its text. Gives why, for the log.
-export function bodyToOwner(repo: string, n: number, item: Post & { editors?: Editor[] }, ready: string, queued: boolean) {
-  const by = item.author ?? 'a deleted account';
-  const why = `its body is by ${by}, whose text does not count, or its title or body was edited by an account whose text does not`;
+// Not picked again: an issue whose text does not count (issue-trust.mts) goes to the owner, without its text. Gives why, for the log.
+export function textToOwner(repo: string, n: number, item: IssuePost, ready: string, queued: boolean) {
+  const why = `its body is by ${item.author ?? 'a deleted account'}, whose text does not count, or its title or body was edited by an account whose text does not`;
   // needs-human first: a failed call keeps the label, so the next poll tries again, and needs-human alone already holds it.
-  toOwner(repo, n, `No CedarLoom worker started for this issue: ${why}`, ready, queued, null);
+  toOwner(repo, n, `No CedarLoom worker started for this issue: ${why}`, ready, queued, null, undefined, startAnyway(repo, item, queued ? 'leave it queued' : `add \`${ready}\` again`));
   dropLabel(repo, n, 'issue', ready);
   return `${why}; labelled ${labelsOf(repo).needsHuman}`;
 }

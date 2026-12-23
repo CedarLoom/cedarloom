@@ -3,12 +3,12 @@ import { FlowValidationError } from '@cedarloom/config/flow';
 import type { Item } from '@cedarloom/contracts/tracker';
 import { FlowNotFoundError } from '@cedarloom/flow/flows';
 import { listRuns, readJournal, reduceRun, type RunState } from '@cedarloom/flow/journal';
-import { authorLogin, trusts } from '@cedarloom/shared/precheck';
 import type { Risk } from '@cedarloom/shared/ranks';
 import { sameRepo } from '@cedarloom/shared/repository';
 import { byAgent } from '@cedarloom/shared/thread';
 import { addLabel, type Config, dropLabel, key, labelsOf, log, message, note, type Poll, readJson, record, sameLabel, trackerOf, UNSETTLED } from '../common.mts';
-import { headOf, toOwner, withBot } from '../ends.mts';
+import { headOf, toOwner } from '../ends.mts';
+import { type IssueTrust, issueTrust, UNTRUSTED } from '../issue-trust.mts';
 import { branchOf, branchStem } from '../ready.mts';
 import { chainGoesOn, flowHooks, unsettled } from '../runs/ended.mts';
 import { batchIssuesOf, isFlowRun, issueHome, openFlowRuns } from '../runs/facts.mts';
@@ -21,16 +21,15 @@ type Carried = { number: number; title: string; body: string; risk: Risk };
 
 // The next flow of each chain whose run of repo ended and goes on (chainGoesOn), as unsettled.json holds it: one run of it per issue the
 // run's last step says it filed (step.ended filed), else of the run's own issue, once, one deeper in the chain, with the flows after it.
-// A named issue must be the run's own, or an open issue of repo created since that last step started; it is read again, its body's author
-// must be trusted, no other run may hold it, and one not the run's own must carry neither cl:session nor cl:needs-human. The run's own
+// A named issue must be the run's own, or an open issue of repo created since that last step started; it is read again, its text
+// must count (issue-trust.mts), no other run may hold it, and one not the run's own must carry neither cl:session nor cl:needs-human. The run's own
 // issue still carries cl:session, which its run kept for this start (flowEnded). A start waits, tried again next poll, while the issue
 // is deferred, an open issue blocks it, the owner's ready.before step holds it, or it cannot be read or started now; one refused is
 // logged and given up. Once none is left, the run's own issue that no run holds loses its claim, and the end settles. The runs start
 // at once, each claimed as a ready issue's is; each step waits for room as its turn comes (queueFlowSteps).
 export function followChains(repo: string, clone: () => string, base: string, cfg: Config, writes: (login: string | undefined) => boolean, poll: Poll) {
   const labels = labelsOf(repo);
-  const trusted = trusts({ trustedAuthors: withBot(cfg.trustedAuthors, cfg.providers.issues === 'github' ? poll.appBot : null) }, writes);
-  const appBotUnread = cfg.providers.issues === 'github' && poll.appBot === undefined;
+  const trust = issueTrust({ repo, home: repo, cfg, appBot: poll.appBot, writes });
   for (const runId of Object.keys(readJson<Record<string, string>>(UNSETTLED, {}))) {
     const { events } = readJournal(runId);
     const parent = events.length ? reduceRun(runId, events) : null;
@@ -44,7 +43,7 @@ export function followChains(repo: string, clone: () => string, base: string, cf
     let waits = false;
     for (const n of named) {
       if (children().some((r) => r.issue === n)) continue;
-      const why = linkRefusal(repo, n, own, since, labels, trusted, appBotUnread);
+      const why = linkRefusal(repo, n, own, since, labels, trust);
       let hold: string | null = null;
       if (typeof why !== 'string') try { hold = linkHold(repo, n, why, cfg, labels.deferred, linkRisk(repo, why, parent)); } catch (e) { hold = `its blockers not read: ${message(e)}`; }
       if (why === 'wait' || hold !== null) { waits = true; if (hold !== null) note(poll, `${repo}#${n}`, `the ${next} run after flow run ${parent.runId} waits: ${hold}`); continue; }
@@ -54,7 +53,7 @@ export function followChains(repo: string, clone: () => string, base: string, cf
       const carried: Carried[] = [];
       let late = false;
       if (n === own) for (const m of parent.batch ? batchIssuesOf(parent) : []) {
-        const read = linkRefusal(repo, m.number, m.number, since, labels, trusted, appBotUnread);
+        const read = linkRefusal(repo, m.number, m.number, since, labels, trust);
         if (read === 'wait') { late = true; break; }
         if (typeof read === 'string') { note(poll, `${repo}#${m.number}`, `not carried to the ${next} run after flow run ${parent.runId}: ${read}`, 'warn'); continue; }
         const risk = taskRisk(repo, read.labels.map((l) => l.name));
@@ -116,9 +115,9 @@ function startLink(repo: string, n: number, item: Item, parent: RunState, carrie
 }
 // Why issue n of repo takes no next run of a chain run whose last step started at since: a reason, 'wait' to try again next poll, else the
 // issue as read now. own: the run's own issue.
-function linkRefusal(repo: string, n: number, own: number, since: string, labels: { session: string; needsHuman: string }, trusted: (item: Item) => boolean, appBotUnread: boolean): string | Item {
+function linkRefusal(repo: string, n: number, own: number, since: string, labels: { session: string; needsHuman: string }, trust: IssueTrust): string | Item {
   let item: Item;
-  try { item = trackerOf(repo).read(repo, n); } catch (e) {
+  try { item = trackerOf(repo).read(repo, n, true); } catch (e) {
     const gone = /HTTP 404|HTTP 410/.test(`${message(e)} ${String((e as { stderr?: unknown }).stderr ?? '')}`);
     if (gone) return `#${n} is gone`;
     log(`${repo}#${n}: not read for its chain's next run, tried again next poll: ${message(e)}`, 'warn');
@@ -130,11 +129,8 @@ function linkRefusal(repo: string, n: number, own: number, since: string, labels
   if (openFlowRuns().some((r) => r.issue === n && sameRepo(issueHome(r), repo))) return 'another flow run holds it';
   const claimed = item.labels.find((l) => (n === own ? [labels.needsHuman] : [labels.session, labels.needsHuman]).some((name) => sameLabel(l.name, name)));
   if (claimed) return `it has ${claimed.name}`;
-  if (!trusted(item)) {
-    // A bot's body while the App bot login is unread may be the App's: it waits for the next poll.
-    if (appBotUnread && authorLogin(item.author).endsWith('[bot]')) return 'wait';
-    return `its body's author ${authorLogin(item.author) || 'unknown'} is not trusted`;
-  }
+  // A bot's text while the App bot login is unread may be the App's: it waits for the next poll.
+  if (!trust.issue(item)) return trust.waits(item) ? 'wait' : UNTRUSTED;
   return item;
 }
 // Why issue n of repo, as read now, waits for its chain's next run as a ready issue waits for its start: deferred, an open blocker, or
