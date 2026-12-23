@@ -5,7 +5,7 @@ import { delimiter, dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { copyPlugin } from '../../packages/shared/test/bundled.mts';
 import { installSessionProvider, linkGit } from '../../packages/shared/test/ext-provider.mts';
-import { CLI, fakeHost, parses, PLUGINS, setup, VERSION } from './fixtures.mts';
+import { CLI, parses, PLUGINS, setup, VERSION } from './fixtures.mts';
 import { testFolder } from '../../packages/shared/test/temp.mts';
 
 // The NODE_OPTIONS under which the Directory answers each path of files with its text, and any other request with a 404.
@@ -211,23 +211,28 @@ test('cli: doctor notes a signed-in worker agent missing from the user config\'s
   assert.equal(note('{}', false), undefined);
 });
 
-test('cli: doctor counts the rulesets of every watched repository, notes a private one GitHub Free does not show, names the keys of one GitHub does not find, and fails any other failed read', () => {
-  const { home, cli } = setup(JSON.stringify({ watch: { owners: { o: { repos: { 'o/off': { enabled: false } } } } }, repos: { 'o/free': {}, 'o/gone': {}, 'o/kept': {}, 'o/bare': {}, 'o/off': {}, 'u/none': {} } }));
+test('cli: doctor names the host rules each watched repository lacks, notes a private one GitHub Free does not show, names the keys of one GitHub does not find, and fails any other failed read', () => {
+  const { home, cli } = setup(JSON.stringify({ watch: { owners: { o: { repos: { 'o/off': { enabled: false } } } } }, repos: { 'o/free': {}, 'o/gone': {}, 'o/kept': {}, 'o/part': {}, 'o/hidden': {}, 'o/bare': {}, 'o/down': {}, 'o/off': {}, 'u/none': {} } }));
+  const folder = copyPlugin(join(home, 'copy'));
+  const list = join(home, 'claude', 'plugins', 'installed_plugins.json');
+  writeFileSync(list, readFileSync(list, 'utf8').replace(JSON.stringify(join(PLUGINS, 'cedarloom')), JSON.stringify(folder)));
+  const met = { branch: 'main', guarded: true, missing: [], unread: [], uncertain: [], bypassed: [], changed: null };
+  const answers = {
+    'o/kept': { ...met, changed: ['signedCommits'] },
+    'o/part': { ...met, missing: ['main: Block force pushes'], unread: ['classic branch protection'] },
+    'o/hidden': { ...met, uncertain: ['main: Block force pushes'], unread: ['classic\u202e protection'] },
+    'o/bare': { ...met, guarded: false, missing: ['main: Restrict deletions'] },
+  };
   // GitHub Free shows no rulesets of a private repository: REST answers 403 with an upgrade message.
-  fakeHost(home, (_capability, operation, repo) => {
-    if (operation !== 'rulesets') return new Error('not asked');
-    if (repo === 'o/free') return new Error('gh: Upgrade to GitHub Pro or make this repository public to enable this feature. (HTTP 403)');
-    if (repo === 'o/gone') return new Error('gh: Not Found (HTTP 404)');
-    return repo === 'o/kept' ? [{}, {}] : [];
-  });
+  const errors = { 'o/free': 'gh: Upgrade to GitHub Pro or make this repository public to enable this feature. (HTTP 403)', 'o/gone': 'gh: Not Found (HTTP 404)', 'o/down': 'gh: Bad Gateway (HTTP 502)' };
+  writeFileSync(join(home, 'copy', 'packages', 'watcher', 'src', 'host-rules.mts'), `const answer = ${JSON.stringify(answers)}[process.argv[2]];\nif (answer) console.log(JSON.stringify(answer)); else { console.error(${JSON.stringify(errors)}[process.argv[2]]); process.exitCode = 1; }\n`);
   const checks = Object.fromEntries(JSON.parse(cli.env({ PATH: join(home, 'none') })('doctor', '--json').stdout).checks.map((c: { id: unknown }) => [c.id, c]));
-  assert.deepEqual(['free', 'gone', 'kept', 'bare'].map((r) => checks[`ruleset:o/${r}`].status), ['advice', 'fail', 'pass', 'fail']);
+  assert.deepEqual(['free', 'gone', 'kept', 'part', 'hidden', 'bare', 'down'].map((r) => checks[`ruleset:o/${r}`].status), ['advice', 'fail', 'pass', 'warn', 'warn', 'fail', 'fail']);
   assert.ok(checks['ruleset:o/gone'].text.includes(' repos.o/gone '), checks['ruleset:o/gone'].text);
   assert.ok(checks['ruleset:o/gone'].text.includes('cedarloom config set watch.owners.o.repos.o/gone.enabled false'), checks['ruleset:o/gone'].text);
   // Neither a repository switched off nor one the watcher does not poll gets a check.
   assert.deepEqual([checks['ruleset:o/off'], checks['ruleset:u/none']], [undefined, undefined]);
-  assert.match(checks['ruleset:o/kept'].text, /rulesets: 2$/);
-  assert.match(checks['ruleset:o/bare'].text, /no ruleset/);
+  for (const [repo, named] of [['kept', 'signedCommits'], ['part', 'main: Block force pushes'], ['part', 'classic branch protection'], ['hidden', 'may be in what is not readable: main: Block force pushes'], ['hidden', 'classic? protection'], ['bare', 'main: Restrict deletions'], ['down', 'HTTP 502']]) assert.ok(checks[`ruleset:o/${repo}`].text.includes(named), checks[`ruleset:o/${repo}`].text);
 });
 
 test('cli: doctor keeps the usage scan of the day with its date and plugin version, and a second doctor that day reports the usage checks with a scan that now fails', () => {

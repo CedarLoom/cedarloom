@@ -53,6 +53,7 @@ export const antigravity = {
   marksSubagents: false,
   envVersion: () => null,
   stateFolder: antigravityFolder,
+  noMainInterface: null,
   stateVar: null,
   workerSettings: false,
   ownSandbox: true,

@@ -39,9 +39,10 @@ function offered() {
 async function checks({ own, usageOff, resolved }: Machine): Promise<Check[]> {
   if (usageOff) return [line('accounts', null, 'accounts not checked: usage.enabled is false in host.json')];
   if (!own) return [line('accounts', null, 'accounts not checked: plugin is not installed')];
-  const accounts = Object.entries((await resolved())?.accounts ?? {});
+  const config = (await resolved())?.accounts ?? {};
+  const accounts = Object.entries(config);
   // A provider another agent uses may serve that agent alone.
-  const unused = accounts.some(([agent, { layer }]) => agent === 'claude' && layer === 'default') ? offered().filter(({ provider }) => accounts.every(([, of]) => of.provider !== provider)) : [];
+  const unused = config['claude']?.layer === 'default' ? offered().filter(({ provider }) => accounts.every(([, of]) => of.provider !== provider)) : [];
   const ways = unused.map(({ id, provider, approved }) => `to use the accounts of ${provider}: ${approved ? '' : `cedarloom ext approve ${id}, then `}cedarloom config set accounts.claude ${provider}`);
   return [
     ...await Promise.all(accounts.filter(([, { provider }]) => provider.includes('/')).map(([agent, { provider }]) => login(own, agent, provider))),

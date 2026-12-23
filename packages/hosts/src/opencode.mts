@@ -57,6 +57,7 @@ export const opencode = {
   envVersion: () => null,
   // OPENCODE_CONFIG_DIR, else opencode under the XDG config home.
   stateFolder: (env) => env['OPENCODE_CONFIG_DIR'] || join(configHome(env), 'opencode'),
+  noMainInterface: "OpenCode's main interface takes no model",
   stateVar: 'OPENCODE_CONFIG_DIR',
   workerSettings: false,
   ownSandbox: false,

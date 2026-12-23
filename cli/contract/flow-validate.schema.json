@@ -5,6 +5,7 @@
   "type": "object",
   "properties": {
     "valid": {
+      "type": "boolean",
       "const": true
     },
     "id": {

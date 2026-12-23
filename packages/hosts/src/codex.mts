@@ -59,6 +59,7 @@ export const codex = {
   marksSubagents: true,
   envVersion: () => null,
   stateFolder: codexFolder,
+  noMainInterface: null,
   stateVar: 'CODEX_HOME',
   workerSettings: false,
   ownSandbox: true,

@@ -32,8 +32,5 @@ export default command({
                                    to read next` },
   helps: true,
   parse: runArgs,
-  run({ args }) {
-    if (args[0] === 'log') forward(pluginScript('packages/watcher/src/log-tail.mts'), args.slice(1));
-    else forward(pluginScript('packages/watcher/src/run-show.mts'), args);
-  },
+  run: ({ args }) => (args[0] === 'log' ? forward(pluginScript('packages/watcher/src/log-tail.mts'), args.slice(1)) : forward(pluginScript('packages/watcher/src/run-show.mts'), args)),
 });

@@ -59,6 +59,7 @@ export const copilot = {
   marksSubagents: true,
   envVersion: () => null,
   stateFolder: copilotFolder,
+  noMainInterface: 'Copilot CLI runs unattended with -p alone',
   stateVar: 'COPILOT_HOME',
   workerSettings: false,
   ownSandbox: false,

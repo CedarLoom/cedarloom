@@ -17,6 +17,7 @@
     "./schema": "./src/schema.mts",
     "./session": "./src/session.mts",
     "./tracker": "./src/tracker.mts",
+    "./tracker-rules": "./src/tracker-rules.mts",
     "./trigger-events": "./src/trigger-events.mts"
   }
 }
