@@ -10,6 +10,8 @@ import {
   type KnownModels,
   RISK_CLASSES,
   STEP_KINDS,
+  takesWhen,
+  whenLabels,
   WRITE_ACCESS,
 } from './flow-draft.ts';
 import { checksForStep, type FlowRun, type FlowStep, freeOutcomes, stepField, transitionsOf } from './flow-layout.ts';
@@ -18,6 +20,7 @@ import { Failed, refusalText } from './load.tsx';
 import { text } from './message.ts';
 import { STEP_ID_FIELD, parseNum, Field, Select, IdField } from './flow-fields.tsx';
 import { type KindProps, KindFields } from './flow-kind-fields.tsx';
+import { WHEN_LABELS, WhenFields } from './flow-when-fields.tsx';
 
 // A new transition: an outcome the step may still route (freeOutcomes: ok and fail alone for a parallel or fanOut step), and its target.
 const AddTransition = ({
@@ -332,6 +335,12 @@ const StepRead = (p: InspectorProps & { step: FlowStep }): ReactNode => {
           const value = readValue(step, key);
           return value === undefined ? [] : [<Row key={key} label={key} value={value} />];
         })}
+        {(['has', 'lacks'] as const).map((key) => {
+          const labels = whenLabels(step, key);
+          return labels.length === 0 ? null : (
+            <Row key={key} label={text(WHEN_LABELS[key])} value={labels.join(', ')} />
+          );
+        })}
       </dl>
       {transitionsOf(step).length > 0 && (
         <dl className="flows-panel-rows" aria-label={text('ui.flows.transitions')}>
@@ -396,6 +405,7 @@ const StepEdit = (p: InspectorProps & { step: FlowStep }): ReactNode => {
         />
       )}
       <KindFields key={step.id} {...kindPropsOf(p, onPatch)} />
+      {takesWhen(step.kind) && <WhenFields key={`${step.id}-when`} step={step} onPatch={onPatch} />}
       {step.kind !== 'end' && (
         <TransitionsEditor
           step={step}

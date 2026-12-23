@@ -25,6 +25,7 @@ const answers = {
   'todo --json': () => recorded('todo.json'),
   'doctor --json': () => recorded('doctor.json'),
   'health --json': () => recorded('health.json'),
+  'export --json': () => recorded('export.json'),
   // The watch list CEDARLOOM_FAKE_WATCH_LIST holds, as Schemathesis sets it to name its clone, else the recorded one.
   'watch list --json': () => process.env.CEDARLOOM_FAKE_WATCH_LIST ?? recorded('watch-list.json'),
   'overview --json': () => recorded('overview.json'),
@@ -83,13 +84,14 @@ const answers = {
   // triggers preview - --json: the recorded matches, whatever the draft on stdin.
   'triggers preview - --json': () => recorded('triggers-preview.json'),
   'attention list --json': () => JSON.stringify({ marks: [] }),
-  // attention seen|resolve|restore <id>... --json: the marks after the edit, as if none were there before it.
+  // attention seen|resolve <id>[=<time>]... --json, restore <id>... --json: the marks after the edit, without their events, as if
+  // none were there before it.
   attention: () =>
     JSON.stringify({
       marks:
         args[1] === 'restore'
           ? []
-          : args.slice(2, -1).map((id) => ({ id, state: args[1] === 'seen' ? 'seen' : 'resolved', at: new Date().toISOString() })),
+          : args.slice(2, -1).map((entry) => ({ id: entry.replace(/=\d{4}-\d\d-\d\dT[\d:.]{12}Z$/, ''), state: args[1] === 'seen' ? 'seen' : 'resolved', at: new Date().toISOString() })),
     }),
 };
 // run show <runId> --json: the recorded run under the id asked for.
@@ -254,7 +256,7 @@ const answer =
   (args[0] === 'model' && (args[1] === 'set' || args[1] === 'clear') && args.at(-1) === '--json' ? answers['model --json'] : undefined) ??
   (args[0] === 'flow' && (args[1] === 'show' || args[1] === 'resolve') && args.length === 4 && args[3] === '--json'
     ? () => {
-        if (args[2] === 'builtin/build' || args[2] === 'quick-check') {
+        if (args[2] === 'builtin/implement-review' || args[2] === 'quick-check') {
           const doc = JSON.parse(recorded(`flow-${args[1]}.json`));
           doc.id = args[2];
           if (args[1] === 'show') {

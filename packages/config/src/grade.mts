@@ -1,9 +1,9 @@
 // The merge grade of a pull request the watcher would merge (docs/watcher/follow-ups.md#merge-grade): low merges, medium merges
-// within mergeHours, high goes to the owner. The highest of the worker's merge risk lines, the Risk mentions of its issues, whether
+// within mergeHours, high goes to the owner. The highest of the worker's merge risk lines, the risk labels of its issues, whether
 // its build ran as critical work, and the revert rate of the agent that built it. Pure: the watcher
 // reads the inputs, and the config loader and text.mts read its forms. A sensitive path (policy.mts OWNER_ONLY), so that no pull
 // request lowers its own grade.
-import { MERGE_GRADES, rankOf } from '@cedarloom/shared/ranks';
+import { MERGE_GRADES, rankOf, type Risk } from '@cedarloom/shared/ranks';
 import type { Task } from '@cedarloom/shared/task-record';
 
 type Grade = (typeof MERGE_GRADES)[number];
@@ -74,14 +74,8 @@ export function mergeRisk(body: string): { grade: Grade; lines: string[] } | { p
   return { grade: highest(grades), lines: section };
 }
 
-// The Risk mentions of an issue body, as `Risk: <class>` and also in Markdown emphasis (as issueRisk in packages/config/src/flow.mts reads them):
-// the highest class, as a grade; null for none.
-const RISK = /\bRisk\W{0,6}(routine|elevated|critical)\b/gi;
-const CLASS: Record<string, Grade> = { routine: 'low', elevated: 'medium', critical: 'high' };
-const issueGrade = (body: string): Grade | null => {
-  const found = [...body.matchAll(RISK)].map((m) => CLASS[(m[1] ?? '').toLowerCase()] ?? 'high');
-  return found.length ? highest(found) : null;
-};
+// An issue's risk class as a grade.
+const CLASS: Record<Risk, Grade> = { routine: 'low', elevated: 'medium', critical: 'high' };
 
 // The grade of an agent's revert rate (revertRate). Below REVERT_MIN merged changes it counts nothing: one revert among a
 // few would hold every pull request of the agent.
@@ -102,9 +96,9 @@ const revertGrade = (r: { reverted: number; merged: number }): Grade | null => {
 
 // The inputs of a grade: the pull request's body, null where its author is not the watcher's login, whose workers write the lines (a
 // bot's body can quote text from anywhere); its issues (its closing issues and its build job's issue), each by owner/repo#n with
-// its body, null for one that cannot be read (deleted or moved); critical: its build ran as critical work; revert: its build agent's
+// the class its risk labels give it, null without one, undefined where it cannot be read (deleted or moved); critical: its build ran as critical work; revert: its build agent's
 // revert rate, or unread where tasks.jsonl could not be read, null without a build job of the watcher.
-type Inputs = { body: string | null; issues: { ref: string; body: string | null }[]; critical: boolean; revert: { agent: string; reverted: number; merged: number } | { agent: string; unread: true } | null };
+type Inputs = { body: string | null; issues: { ref: string; risk: Risk | null | undefined }[]; critical: boolean; revert: { agent: string; reverted: number; merged: number } | { agent: string; unread: true } | null };
 export type Graded = { grade: Grade; reasons: string[]; lines: string[] };
 
 // The grade of a pull request: the highest of its inputs' grades, with a reason for each input that is not low; lines: the worker's
@@ -113,11 +107,8 @@ export function grade(i: Inputs): Graded {
   const risk = i.body === null ? { problem: 'not counted on a pull request the watcher\'s login did not open' } : mergeRisk(i.body);
   const parts: [Grade, string][] = [
     'problem' in risk ? ['high', `merge risk lines: ${risk.problem}`] : [risk.grade, `merge risk lines ${risk.grade}`],
-    ...i.issues.map(({ ref, body }): [Grade, string] => {
-      if (body === null) return ['high', `${ref} cannot be read`];
-      const g = issueGrade(body);
-      return g === null ? ['low', `${ref} names no Risk class`] : [g, `${ref} Risk ${Object.keys(CLASS).find((k) => CLASS[k] === g)}`];
-    }),
+    ...i.issues.map(({ ref, risk }): [Grade, string] =>
+      risk === undefined ? ['high', `${ref} cannot be read`] : risk === null ? ['low', `${ref} has no risk label`] : [CLASS[risk], `${ref} Risk ${risk}`]),
     ...(i.critical ? [['high', 'its build ran as critical work'] as [Grade, string]] : []),
     ...(i.revert && 'unread' in i.revert ? [['high', `revert rate of ${i.revert.agent} not read from tasks.jsonl`] as [Grade, string]] : []),
     ...(i.revert && !('unread' in i.revert) ? [[revertGrade(i.revert) ?? 'low', `revert rate of ${i.revert.agent} ${i.revert.reverted} of ${i.revert.merged} merged${i.revert.merged < REVERT_MIN ? `, below ${REVERT_MIN} not counted` : ''}`] as [Grade, string]] : []),

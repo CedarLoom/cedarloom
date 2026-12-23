@@ -13,7 +13,7 @@ import { RISKS } from '@cedarloom/shared/ranks';
 import { configSchema } from './config-schema.mts';
 import { readJson } from './files.mts';
 import { GATE_FIELDS, POINT_NAMES } from './flow.mts';
-import { activeLine, capabilitiesOf, gatesLine, modelLine, modelOf, writeSessionEnv } from './hook-output.mts';
+import { capabilitiesOf, gatesLine, modelLine, modelOf, writeSessionEnv } from './hook-output.mts';
 import { cut, leftOut } from './hook-settings.mts';
 import { DEFAULTS } from './layers.mts';
 import { originOnce } from './origin.mts';
@@ -132,17 +132,20 @@ function printRepos(usage: string, alone: boolean) {
 function main() {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
-    options: { repository: { type: 'string' }, repo: { type: 'string' }, repos: { type: 'boolean' }, schema: { type: 'boolean' }, capabilities: { type: 'boolean' }, json: { type: 'boolean' }, get: { type: 'string' }, hook: { type: 'boolean' }, models: { type: 'boolean' }, agent: { type: 'string', default: DEFAULT_AGENT } },
+    options: { repository: { type: 'string' }, repo: { type: 'string' }, repos: { type: 'boolean' }, schema: { type: 'boolean' }, capabilities: { type: 'boolean' }, json: { type: 'boolean' }, get: { type: 'string' }, hook: { type: 'boolean' }, roles: { type: 'boolean' }, notes: { type: 'boolean' }, models: { type: 'boolean' }, agent: { type: 'string', default: DEFAULT_AGENT } },
   });
-  const { repository, repo, repos, schema, capabilities, json, get, hook, models, agent: name } = values;
-  const usage = 'usage: node config.mts [<project path> | [--repository <file>] [--repo <owner/repo>]] [--models] [--json | --get <key>] | node config.mts --repos | node config.mts --schema | node config.mts [<project path>] --capabilities | node config.mts [<project path>] --hook [--agent claude|codex|antigravity|opencode]\n<key>: a dotted path into the --json object, such as trustedAuthors or labels.ready\n--models: ask the CLI of each other agent for its model list and refuse a model it does not list (slow; config show and doctor pass it)\n--repos: stdin holds { "<owner/repo>": <its cedarloom.json text or null> }';
+  const { repository, repo, repos, schema, capabilities, json, get, hook, roles, notes, models, agent: name } = values;
+  const usage = 'usage: node config.mts [<project path> | [--repository <file>] [--repo <owner/repo>]] [--models] [--json | --get <key>] | node config.mts --repos | node config.mts --schema | node config.mts [<project path>] --capabilities | node config.mts [<project path>] --hook | --roles | --notes [--agent claude|codex|antigravity|opencode|copilot]\n<key>: a dotted path into the --json object, such as trustedAuthors or labels.ready\n--models: ask the CLI of each other agent for its model list and refuse a model it does not list (slow; config show and doctor pass it)\n--repos: stdin holds { "<owner/repo>": <its cedarloom.json text or null> }';
+  // The outputs for a session on --agent, one at a time and with no other option.
+  const forSession = [hook, roles, notes].filter(Boolean).length;
   if (schema) {
     if (process.argv.length > 3) throw new Refused(`--schema: takes no other argument\n${usage}`);
     return console.log(JSON.stringify(configSchema(), null, 2));
   }
-  if (repos) return printRepos(usage, !positionals.length && repository === undefined && repo === undefined && !capabilities && !json && get === undefined && !hook && !models && name === DEFAULT_AGENT);
-  if (positionals.length > 1 || ((repository !== undefined || repo !== undefined) && positionals.length) || (json && get !== undefined) || (hook && (repository !== undefined || repo !== undefined || capabilities || json || get !== undefined || models)) || (capabilities && (repository !== undefined || repo !== undefined || json || get !== undefined || models)) || !AGENTS.includes(name as Agent) || (!hook && name !== DEFAULT_AGENT)) throw new Refused(usage);
+  if (repos) return printRepos(usage, !positionals.length && repository === undefined && repo === undefined && !capabilities && !json && get === undefined && !forSession && !models && name === DEFAULT_AGENT);
+  if (positionals.length > 1 || ((repository !== undefined || repo !== undefined) && positionals.length) || (json && get !== undefined) || (forSession && (forSession > 1 || repository !== undefined || repo !== undefined || capabilities || json || get !== undefined || models)) || (capabilities && (repository !== undefined || repo !== undefined || json || get !== undefined || models)) || !AGENTS.includes(name as Agent) || (!forSession && name !== DEFAULT_AGENT)) throw new Refused(usage);
   if (repo !== undefined && !REPO_NAME.test(repo)) throw new Refused(`--repo: must name a repository as owner/repo\n${usage}`);
+  if (notes) return console.log(readFileSync(fileURLToPath(new URL(`../../hosts/src/agent/${name}-notes.md`, import.meta.url)), 'utf8').trim());
   const project = positionals[0] ?? null;
   if (capabilities) {
     const result = resolveConfig({ project: project ?? '.', env: process.env, listAgents: false });
@@ -151,22 +154,23 @@ function main() {
   }
   // The repository: --repo, else the project folder's origin, so needsHuman and limits show for the folder config show runs in.
   const origin = project ? originOnce(project) : undefined;
-  const lookup = { project, repository, repo: repo ?? (hook ? undefined : origin?.()), origin };
+  const lookup = { project, repository, repo: repo ?? (hook || roles ? undefined : origin?.()), origin };
   const lists: Lists = new Map();
-  const { result, warnings, defaultSession } = hook ? { ...leftOut(lookup.project ?? '.', process.env), defaultSession: 'plain' } : { ...resolveFull({ ...lookup, listAgents: models === true, lists }), warnings: [] };
+  const { result, warnings, defaultSession } = hook || roles ? { ...leftOut(lookup.project ?? '.', process.env), defaultSession: 'plain' } : { ...resolveFull({ ...lookup, listAgents: models === true, lists }), warnings: [] };
   if (hook) {
     // Claude Code shows systemMessage to the user as a warning, not as a hook failure.
     const { envFile } = HOSTS[name as Agent];
     const envWarning = envFile ? writeSessionEnv(envFile, process.env) : undefined;
-    const roles = modelLine(result, name as Agent);
-    // The agent notes: what differs per agent, which the shared rules, skills and agents leave out.
-    const notes = readFileSync(fileURLToPath(new URL(`../../hosts/src/agent/${name}-notes.md`, import.meta.url)), 'utf8').trim();
-    const additionalContext = [...warnings.map(({ layer }) => `CedarLoom config: the ${layer} config was refused and left out.`), activeLine(result), roles, gatesLine(result.flow), notes].join('\n');
+    const additionalContext = [...warnings.map(({ layer }) => `CedarLoom config: the ${layer} config was refused and left out.`), 'CedarLoom: active'].join('\n');
     const messages = [...warnings.map(({ shown }) => shown), ...(envWarning ? [envWarning] : []), ...result.errors.map((e) => `CedarLoom config: ${e}`), ...(result.ignored.length ? [ignoredLine(result)] : [])];
     return console.log(JSON.stringify({ ...(messages.length ? { systemMessage: messages.join('\n') } : {}), hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext } }));
   }
   for (const e of result.errors) console.error(`error: ${e}`);
   for (const s of result.skipped) console.error(`warning: ${s}`);
+  if (roles) {
+    for (const { shown: text } of warnings) console.error(text);
+    return console.log(`${modelLine(result, name as Agent)}\n${gatesLine(result.flow)}`);
+  }
   const printed = printedOf(result, lookup.repo, lists);
   const { instructions } = printed;
   if (json) return console.log(JSON.stringify(printed, null, 2));

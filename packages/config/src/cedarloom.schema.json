@@ -1180,7 +1180,7 @@
                       "items": {
                         "type": "string"
                       },
-                      "description": "Flow template ids of an ended flow run, as builtin/build."
+                      "description": "Flow template ids of an ended flow run, as builtin/implement-review."
                     },
                     "outcomes": {
                       "type": "array",
@@ -1221,7 +1221,7 @@
               }
             }
           },
-          "description": "Overrides for the flow triggers of the defaults (build, which starts the issues labelled ready and is on by default, shape, and the maintain and backlog runs with their -merges twins) and of the user or local config. Here only narrowing or switching off (enabled: false); build and shape take only enabled and activeHours, the maintain and backlog triggers also timezone, maxRunsPerWindow, models and their at or count."
+          "description": "Overrides for the flow triggers of the defaults (implement, which starts the issues labelled ready, and refine, which starts those with the refine label alone, both on by default, shape, and the maintain and backlog runs with their -merges twins) and of the user or local config. Here only narrowing or switching off (enabled: false); implement, refine and shape take only enabled and activeHours, the maintain and backlog triggers also timezone, maxRunsPerWindow, models and their at or count."
         },
         "points": {
           "type": "object",

@@ -1,12 +1,12 @@
 {
-  "id": "builtin/build",
+  "id": "builtin/implement-review",
   "layer": "builtin",
-  "file": "/plugin/skills/workflow/assets/flows/build.flow.json",
+  "file": "/plugin/skills/workflow/assets/flows/implement-review.flow.json",
   "planHash": "1111111111111111111111111111111111111111111111111111111111111111",
   "template": {
     "schemaVersion": 1,
-    "id": "builtin/build",
-    "name": "Build",
+    "id": "builtin/implement-review",
+    "name": "Implement with review",
     "description": "Classify, build, review, gate and merge.",
     "entry": "classify",
     "steps": [

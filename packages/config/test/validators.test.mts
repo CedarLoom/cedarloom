@@ -11,7 +11,7 @@ const HASH = /form: '[0-9a-f]{64}'/;
 const UNFIT: Record<string, [(text: string) => string | null, RegExp]> = {
   missing: [() => null, /validators\.mts/],
   // Cut inside the list of checks: a cut between two statements leaves a file that parses.
-  truncated: [(text) => text.slice(0, text.indexOf('check: ')), /SyntaxError|Unexpected|Invalid/],
+  truncated: [(text) => text.slice(0, text.indexOf('check: ', text.indexOf('export const validators'))), /SyntaxError|Unexpected|Invalid/],
   empty: [() => 'export const validators = {};\n', /validators\.mts has no current check of/],
   outdated: [(text) => text.replaceAll(new RegExp(HASH, 'g'), `form: '${'0'.repeat(64)}'`), /validators\.mts has no current check of/],
 };

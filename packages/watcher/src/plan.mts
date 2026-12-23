@@ -215,7 +215,7 @@ const issueBody = (repo: string, plan: number, i: Stored, removalOk: string, own
 // login with write access or of trustedAuthors, after the plan was filed, and the body holds all its items; else the plan gets one
 // comment saying why and loses the label, so the owner fixes it and adds the label again. Its accepted items are the ticked ones and those an `accept` answer of a
 // trusted author (packages/shared/src/precheck.mts), no agent's text, names among the items it was posted after. Each becomes an ordinary issue,
-// labelled ready where ready holds (the default trigger build on) and its body passes the ready check, else plan; the plan records its number at once, so a rerun
+// labelled ready where ready holds (the default trigger implement on) and its body passes the ready check, else plan; the plan records its number at once, so a rerun
 // files none twice. Then the plan closes as completed, with a comment naming what was filed and what was dropped.
 export function acceptPlan({ repo, n, gh, ready: readyOn, trustedAuthors = [], filers = trustedAuthors }: { repo: string; n: number; gh: Run; ready: boolean; trustedAuthors?: string[]; filers?: string[] }) {
   const hosts = hostsOf(repo, gh);
@@ -353,7 +353,7 @@ const acceptedPlans = (repo: string, gh: Run) => {
 // One poll's work on the plans of repo. The plans an owner's planAccepted label runs, then, where own (actions.plans does not ask at
 // elevated), the plans of the kinds inScope that no owner is needed for, each accepted by acceptOwn and named to chose once: a plan the
 // owner's label just ran or refused is not taken again in the same poll, and a plan that fails is logged and leaves the rest. ready: the
-// build trigger is on; ownTrusted: the accounts whose plans acceptOwn takes, and whose issues acceptPlan finds again, besides writers.
+// implement trigger is on; ownTrusted: the accounts whose plans acceptOwn takes, and whose issues acceptPlan finds again, besides writers.
 export function pollPlans({ repo, gh, ready: readyOn, trustedAuthors, ownTrusted, own, inScope, log, chose }: { repo: string; gh: Run; ready: boolean; trustedAuthors: string[]; ownTrusted: string[]; own: boolean; inScope: (kind: string) => boolean; log: (line: string, level?: 'warn' | 'error') => void; chose: (n: number, kind: string) => void }) {
   const handled = new Set<number>();
   for (const n of acceptedPlans(repo, gh)) {

@@ -31,7 +31,7 @@ test('cli flow: parses each subcommand, a file as an absolute path, and refuses 
   await parses([
     [['flow', 'list', '--json'], { name: 'flow', args: ['list', '--json'] }],
     [['flow', 'catalog', '--json'], { name: 'flow', args: ['catalog', '--json'] }],
-    [['flow', 'show', 'builtin/build'], { name: 'flow', args: ['show', 'builtin/build'] }],
+    [['flow', 'show', 'builtin/implement-review'], { name: 'flow', args: ['show', 'builtin/implement-review'] }],
     [['flow', 'validate', 't.flow.json', '--scope', 'user'], { name: 'flow', args: ['validate', resolve('t.flow.json'), '--scope', 'user'] }],
     [['flow', 'validate', '-', '--scope', 'user'], { name: 'flow', args: ['validate', '-', '--scope', 'user'] }],
     [['flow', 'save', 't.flow.json', '--expect', 'none', '--json'], { name: 'flow', args: ['save', resolve('t.flow.json'), '--expect', 'none', '--json'] }],
@@ -287,7 +287,7 @@ test('cli flow delete: deletes a user template at its planHash; a stale or missi
   assert.equal(run('delete', 'triage-proposals', '--expect', HASH2, '--scope', 'user').status, 1);
   assert.equal(run('delete', 'triage-proposals', '--expect', 'none', '--scope', 'user').status, 2);
   assert.equal(run('delete', 'Triage', '--expect', HASH, '--scope', 'user').status, 2);
-  assert.equal(run('delete', 'builtin/build', '--expect', HASH, '--scope', 'user').status, 1);
+  assert.equal(run('delete', 'builtin/implement-review', '--expect', HASH, '--scope', 'user').status, 1);
   assert.ok(existsSync(saved));
   const out = run('delete', 'triage-proposals', '--expect', HASH, '--scope', 'user', '--json');
   assert.equal(out.status, 0, out.stderr);

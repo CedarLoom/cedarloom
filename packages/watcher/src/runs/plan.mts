@@ -37,7 +37,8 @@ function unsupported(step: FlowStep, inBranch: boolean, sandbox: string | null):
     return null;
   }
   if (step.kind === 'script') {
-    const { context, requiredWriteAccess } = resolveStaticScript(step.script);
+    const { context, requiredWriteAccess, scriptPath } = resolveStaticScript(step.script);
+    if (inBranch && scriptPath === null) return `script ${step.script} inside a parallel branch`;
     // A workspace script writes the checkout: only a sandboxed worker runs one.
     if (requiredWriteAccess !== 'read-only') return `script ${step.script}, which writes the workspace`;
     if (context === 'agent-output') return `script ${step.script}, which reads an agent's output`;

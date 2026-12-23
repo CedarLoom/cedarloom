@@ -33,6 +33,8 @@ The app's zod readers are the source of the schemas: `pnpm --dir app run contrac
 
 `cedarloom --help` lists every command. [docs/cli/](https://github.com/CedarLoom/cedarloom/tree/main/docs/cli) describes each in a page of its own, named for the command: `docs/cli/<command>.md`.
 
+`cedarloom tasks` takes the filters of the app's Tasks page as options, such as `--created-by outside --problem reverted`; an unknown value prints the known ones ([tasks](https://github.com/CedarLoom/cedarloom/blob/main/docs/cli/tasks.md)).
+
 ## Capability list
 
 `capabilities.json` lists what CedarLoom itself does. The npm package ships it, and the CedarLoom Directory reads it as `@cedarloom/cli/capabilities.json` at a pinned version and labels each of its items as one that complements CedarLoom, overlaps it or may conflict with it. A change reaches the Directory once it moves to the release that carries it.

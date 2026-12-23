@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { isAbsolute, resolve } from 'node:path';
 import { resolveConfig } from '@cedarloom/config/resolve';
-import { optionValues, ownerLabel, readyLabel, riskLabelIn } from '@cedarloom/config/guard-calls';
+import { optionValues, ownerLabel, readyLabel, riskLabelIn, risksNamed } from '@cedarloom/config/guard-calls';
 import { BODY, CLI_FILES, CLI_PACKAGE, fill, heldEdit, LABEL, PLAN_UNREAD, program, READY, REMOVAL, RUNNERS, shown, SPLIT } from '@cedarloom/config/guard-names';
 import { sessionFolder } from './git-push.mts';
 import { issueRef, type ReadyRef, UNREAD_REF } from './ready.mts';
@@ -40,16 +40,22 @@ function approved(args: string[]) {
   return { repo: plan.repo, actions: plan.actions.filter((a) => a.approved === true) };
 }
 
-// The issues whose approved actions add a label that adds finds (ready.mts). args: the words after backlog apply.
-export function backlogLabelRefs(args: string[], adds: (labels: string[]) => boolean): ReadyRef[] {
+// The issues whose approved actions add labels, each with those labels. args: the words after backlog apply.
+function labelled(args: string[]): { ref: ReadyRef; add: string[] }[] {
   try {
     const { repo, actions } = approved(args);
-    const refs = actions.filter((a) => a.kind === 'labels' && adds(a.add ?? [])).map((a) => (typeof a.issue === 'number' ? issueRef(`${String(repo)}#${a.issue}`) : UNREAD_REF));
-    return refs.length ? refs : [UNREAD_REF];
+    return actions.filter((a) => a.kind === 'labels').map((a) => ({ ref: typeof a.issue === 'number' ? issueRef(`${String(repo)}#${a.issue}`) : UNREAD_REF, add: a.add ?? [] }));
   } catch {
-    return [UNREAD_REF];
+    return [];
   }
 }
+// The issues whose approved actions add the ready label (ready.mts), an unread one where none does.
+export function backlogReadyRefs(args: string[]): ReadyRef[] {
+  const refs = labelled(args).filter(({ add }) => readyLabel(add)).map(({ ref }) => ref);
+  return refs.length ? refs : [UNREAD_REF];
+}
+// The risk labels the approved actions add, each with its issue.
+export const backlogRisks = (args: string[]) => labelled(args).flatMap(({ ref, add }) => risksNamed(add).map((label) => ({ ...ref, label })));
 
 // args: the words after backlog apply; allow: whether actions.removals passes a removal or body edit.
 export function backlogCategory(args: string[], allow: boolean): string | null {

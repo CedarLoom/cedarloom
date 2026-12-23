@@ -1,6 +1,6 @@
 // Each agent's CedarLoom keys against the suggested values.
 import { type SpawnOptions } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -32,6 +32,13 @@ const compared = (agent: AgentName, key: string, suggested: unknown, actual: unk
   const state = suggested === null || actual === null ? 'missing' : JSON.stringify(suggested) === JSON.stringify(actual) ? 'match' : 'differs';
   return { agent, key, suggested, actual, state, ...(state === 'match' ? {} : { fix, ...(state === 'differs' && set !== undefined ? { set } : {}) }) };
 };
+const byAgent = (rows: Row[]) => rows.sort((a, b) => AGENTS.indexOf(agentOf(a.agent)) - AGENTS.indexOf(agentOf(b.agent)));
+const openFix = (folder: string) => `git -C ${quoted(folder)} pull && node ${quoted(scriptIn(folder, 'opencode/install.mts'))}`;
+/** No installed plugin has the config loader this command runs. rows: those that need none, and one that names the fix. */
+export class NoLoader extends Error {
+  readonly rows: Row[];
+  constructor(message: string, rows: Row[]) { super(message); this.rows = rows; }
+}
 const setCommand = ({ scope, key, value }: SetTarget) =>
   `cedarloom config set${scope === 'user' ? '' : ` --scope ${scope}`} ${key} ${JSON.stringify(value)}`;
 // A source as owner/repo#branch where it is a GitHub repository, else its URL or path. GitHub names ignore case, so CedarLoom's
@@ -150,7 +157,7 @@ export async function compare(): Promise<{ rows: Row[]; folders: Partial<Record<
     const version = (readJson(join(openFolder, 'package.json')) as Doc)['version'];
     agentRows.push(releasing.then(({ latest, versionFix }) => [
       compared('opencode', 'installed', true, true, ''),
-      compared('opencode', 'version', latest, typeof version === 'string' ? version : null, versionFix(`git -C ${quoted(openFolder)} pull && node ${quoted(scriptIn(openFolder, 'opencode/install.mts'))}`)),
+      compared('opencode', 'version', latest, typeof version === 'string' ? version : null, versionFix(openFix(openFolder))),
       compared('opencode', 'enabled', true, on, `add "${PLUGIN}" after the last "-" entry that matches it in plugins in ${openFile}`),
     ]));
   }
@@ -179,6 +186,12 @@ export async function compare(): Promise<{ rows: Row[]; folders: Partial<Record<
   // The folder of the plugin agent's install, else the first agent's, whose config loader resolves the features and model roles.
   const loader = folders[HOSTS[active].bundle as AgentName] ?? Object.values(folders)[0];
   const loaderFile = loader && scriptIn(loader, 'hooks/config.mts');
+  // An install older than this command holds its loader elsewhere, or nowhere, so no config is read.
+  if (loaderFile && !existsSync(loaderFile)) {
+    const agent = installedAgents.find((a) => folders[a] === loader)!;
+    const fix = `the config loader is not in ${loader}: run ${agent === 'opencode' ? openFix(loader) : updateFix()}`;
+    throw new NoLoader(fix, byAgent([...rows, ...(await Promise.all(agentRows)).flat(), compared(agent, 'config', true, null, fix)]));
+  }
   type Resolved = { files: Record<string, string>; grades: Record<string, Record<string, Doc | Doc[]>>; models: Record<'build' | 'light', Doc> & { review: Doc[]; levels: Record<'build' | 'verify', Record<string, Doc>> & { review: Record<string, Doc[]> } }; verifier: Doc; features: Record<string, boolean> };
   const resolved = async (file: string, args: string[], options: SpawnOptions & { input?: string } = {}): Promise<Resolved> => {
     const out = await started(process.execPath, [file, ...args, '--json'], { timeout: 60_000, killSignal: 'SIGKILL', ...options });
@@ -271,5 +284,5 @@ export async function compare(): Promise<{ rows: Row[]; folders: Partial<Record<
       }
     }
   }
-  return { rows: rows.sort((a, b) => AGENTS.indexOf(agentOf(a.agent)) - AGENTS.indexOf(agentOf(b.agent))), folders };
+  return { rows: byAgent(rows), folders };
 }

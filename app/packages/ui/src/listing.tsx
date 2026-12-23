@@ -146,7 +146,8 @@ type Column =
   | 'size'
   | 'template'
   | 'failure_rate'
-  | 'average';
+  | 'average'
+  | 'created_by';
 
 /** What a view or a section shows when it holds nothing: `children` below an icon, then `below`, such as a link. */
 export const Empty = ({ children, below }: { children: ReactNode; below?: ReactNode }): ReactNode => (
@@ -163,9 +164,9 @@ export const Empty = ({ children, below }: { children: ReactNode; below?: ReactN
 
 const NONE = text('ui.tasks.none');
 
-/** A cell without a value, also one a formatter wrote as "none": a muted dash that reads as none. */
-export const None = (): ReactNode => (
-  <Text span c="dimmed">
+/** A cell without a value, also one a formatter wrote as "none": a muted dash that reads as none; `inherit` keeps it as high as the cell's text. */
+export const None = ({ inherit = false }: { inherit?: boolean }): ReactNode => (
+  <Text span c="dimmed" inherit={inherit}>
     <span aria-hidden>–</span>
     <VisuallyHidden>{NONE}</VisuallyHidden>
   </Text>

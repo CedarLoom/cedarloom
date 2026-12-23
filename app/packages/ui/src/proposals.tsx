@@ -223,7 +223,7 @@ const useProposalMarks = (
   kept: ReadonlySet<string>,
 ): Marks<Proposal> => {
   const keyOf = (proposal: Proposal): string => proposalEntry(proposal).id;
-  const { held, mark } = useHeld(client, keyOf, (proposal) => [keyOf(proposal)]);
+  const { held, mark } = useHeld(client, keyOf, (proposal) => [proposalEntry(proposal)]);
   const queries = useQueryClient();
   const restore = async (dismissed: readonly Proposal[]): Promise<string | null> => {
     const answers = await Promise.all(

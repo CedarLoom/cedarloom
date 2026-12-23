@@ -8,14 +8,17 @@ import { agentPost, byAgent } from '@cedarloom/shared/thread';
 import { type Handled, issueText } from '../alerts.mts';
 import { addLabel, ALERTS, askOf, comment, dropLabel, edited, labelsOf, log, message, ownRepository, readJson, repoConfig, repositoryOf, trackerOf, UNSETTLED, writeJson } from '../common.mts';
 import { defaulted, headOf, ownerAnswer, ownerIssue, retryOnce, toOwner } from '../ends.mts';
-import { TOOK } from '../merge/comments.mts';
+import { fenced, TOOK } from '../merge/comments.mts';
 import { filedPlan } from '../runs.mts';
-import { shapeBranch, takenIn } from '../select/issue-reads.mts';
+import { labelRunOf, takenIn } from '../select/issue-reads.mts';
 import { redRunEnded } from '../select/red.mts';
 import { alertsOf, CANCELLED, issueHome, redOf, runDrafts } from './facts.mts';
+import { unreadyOf } from './scripts.mts';
+import { rewrittenNote } from './ticket.mts';
+import { triageNote } from './triage.mts';
 
 // The issue of a flow run, once the run ends (flow-runner.mts), as settle leaves a build worker's: it loses cl:session and the label that
-// started the run, the shape label for a shape run (its branch shape/<n>, whatever its template) and else the ready label, and goes to the
+// started the run, the refine or shape label for a run that label started (labelRunOf, whatever its template) and else the ready label, and goes to the
 // owner unless the run ended done, merged or with proposals only. The comment names the run, whose journal says why: a reason can hold
 // this machine's paths. A done builtin/maintain run first files its drafts as its plan issue.
 // again: a later poll's settlement of an end whose tracker call failed (settleFlowRuns). It takes no retry, as the first try settled that,
@@ -64,8 +67,14 @@ export function flowEnded(state: RunState, again = false) {
   try {
     // First, apart from its issue's tracker.
     leavePullRequest(state);
-    const { ready, shape } = labelsOf(repo);
-    const label = state.branch === shapeBranch(issue) ? shape : ready;
+    const { ready } = labelsOf(repo), label = labelsOf(repo)[labelRunOf(state.branch, issue) ?? 'ready'];
+    if (state.returned !== null) {
+      if (state.tracker === null && !state.queued) addLabel(home, issue, 'issue', ready);
+      dropLabel(home, issue, 'issue', labelsOf(home).session);
+      log(`${home}#${issue}: flow run ${state.runId} gave it back to its start: ${state.returned}`);
+      if (again) unsettled(state.runId, true);
+      return;
+    }
     // As a build's issue (ends.mts settle): an outside tracker's has no ready label, and an open pull request of its branch holds its
     // queue entry (pollTracker building) until the merge closes it (closeOutside).
     // A run that failed outside its work, by the worker of its newest failed step (step.ended failure), after which only steps of
@@ -86,9 +95,17 @@ export function flowEnded(state: RunState, again = false) {
       log(`${home}#${issue}: flow run ${state.runId} ${failure} without a pull request, retried once by needsHuman ${ask}`);
       return;
     }
-    // Each issue of a batch run settles as the run's own: a failed run gives every one of them to the owner.
+    // Each issue of a batch run settles as the run's own: a failed run gives every one of them to the owner. Where its ready check refused
+    // some, only those go to the owner: the others get back the ready label their claim took, and start again alone or in another batch.
+    const unready = unreadyOf(state);
     for (const n of [issue, ...(state.batch?.issues ?? [])]) {
+      const problems = unready?.get(n);
+      if (unready && !problems) addLabel(home, n, 'issue', ready);
       dropLabel(home, n, 'issue', labelsOf(home).session);
+      if (unready && !problems) {
+        log(`${home}#${n}: flow run ${state.runId} ended as another issue of its batch is not ready, so it can start again without it`);
+        continue;
+      }
       if (state.tracker === null) dropLabel(home, n, 'issue', label);
       const why = `Flow run ${state.runId} of ${state.template} ended ${state.outcome}`;
       if (!['done', 'merged', 'proposals-only'].includes(state.outcome ?? '')) {
@@ -96,7 +113,7 @@ export function flowEnded(state: RunState, again = false) {
         // An outside tracker's comments come from its own account, which no repository login names: its comment is found by its heading alone.
         const atNever = askOf(repo, 'questions') === 'never' ? { self: state.tracker === null ? ownRepository().login() : null, since: state.startedAt ?? '' } : undefined;
         const said = !atNever && again && trackerOf(home).comments(home, n, false).some((p) => byAgent(p.body) && p.body?.startsWith(`${why};`));
-        toOwner(home, n, said ? null : `${why}; \`cedarloom run show ${state.runId}\` says why`, label, state.queued, null, atNever);
+        toOwner(home, n, said ? null : `${why}; \`cedarloom run show ${state.runId}\` says why`, label, state.queued, said ? null : problems ? `Its body fails the ready check:\n\n${fenced(problems.join('\n'))}` : triageNote(state) ?? rewrittenNote(state), atNever);
       }
     }
     if (again) unsettled(state.runId, true);

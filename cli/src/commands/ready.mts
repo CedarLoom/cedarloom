@@ -8,7 +8,7 @@ import { same } from '../values.mts';
 import { wake } from '../wake.mts';
 
 // Adds the ready label of the issue's repository, as the watcher reads its config, once the start checks pass: the issue open,
-// without the session or needs-human label, the default trigger build on, the repository watched and the host login able to push there, since the
+// without the session or needs-human label, the default trigger implement on, the repository watched and the host login able to push there, since the
 // watcher starts only on a label set with write access. Else it prints each failed check and adds nothing.
 async function ready(issue: string) {
   const [repo = '', n = ''] = issue.split('#');
@@ -27,7 +27,7 @@ async function ready(issue: string) {
     item.state !== 'OPEN' && `${issue} is not open`,
     labelled(item, session) && `${issue} has ${session}: work on it runs`,
     labelled(item, needsHuman) && `${issue} has ${needsHuman}: it waits for you to remove the label`,
-    !cfg.flow.triggers.build.enabled && `the default trigger build is off for ${r.nameWithOwner}: cedarloom triggers enable build`,
+    !cfg.flow.triggers.implement.enabled && `the default trigger implement is off for ${r.nameWithOwner}: cedarloom triggers enable implement`,
     !watched(cfg, r) && `${r.nameWithOwner} is not watched: cedarloom watch add`,
     !PUSH.includes(r.viewerPermission ?? '') && `the host login's access to ${r.nameWithOwner} is ${r.viewerPermission ?? 'none'}, not write: the watcher starts only on a label set with write access`,
   ].filter((f) => typeof f === 'string');
@@ -40,7 +40,7 @@ async function ready(issue: string) {
 
 export default command({
   help: { order: 140, text: `  ready <owner/repo#n>             add the ready label to an open issue without the session or needs-human label, in a watched
-                                   repository with the default trigger build on that you can push to, and wake the watcher; else print why and add none` },
+                                   repository with the default trigger implement on that you can push to, and wake the watcher; else print why and add none` },
   parse(args) { exactly(args, 1, 'ready'); return { name: 'ready', issue: issueArg(args[0]) }; },
   run: (c) => ready(c.issue),
   action: (c) => ({ command: c.name, target: c.issue }),

@@ -5,6 +5,8 @@
 // takes no matcher, so the command gives both. A call the script does not refuse gets no answer: allow would skip Copilot's own
 // approval prompt. Copilot lets a call through when its hook times out, so this process answers before the timeoutSec of the hook file;
 // a tool hook that fails or does not end refuses the call, and a start hook that does tells the session.
+// Copilot's shell keeps its folder from one call to the next, and the input names the session's alone, so the scripts get
+// CEDARLOOM_SHELL_FOLDER=kept (packages/guard/src/owner-files.mts lostFolder), and a refusal that may rest on it says how to name the folder.
 // --away runs the away command, which Copilot has no prompt-expansion hook for, through the question switch's own hook logic, and prints
 // its line.
 import { spawn } from 'node:child_process';
@@ -17,7 +19,7 @@ type Output = { systemMessage?: string; hookSpecificOutput?: { additionalContext
 
 // A hook script's run with input in folder: its stdout parsed, its stderr passed on; a failure throws.
 async function runScript(script: string, args: string[], input: object, folder: string): Promise<Output> {
-  const child = spawn(process.execPath, [fileURLToPath(new URL(`../${script}`, import.meta.url)), ...args], { cwd: folder, stdio: 'pipe', windowsHide: true });
+  const child = spawn(process.execPath, [fileURLToPath(new URL(`../${script}`, import.meta.url)), ...args], { cwd: folder, env: { ...process.env, CEDARLOOM_SHELL_FOLDER: 'kept' }, stdio: 'pipe', windowsHide: true });
   child.stderr.pipe(process.stderr, { end: false });
   // A script that reads no input closes it early.
   child.stdin.on('error', () => {});
@@ -91,7 +93,12 @@ if (first === '--away') {
       const { additionalContext, permissionDecision, permissionDecisionReason } = out.hookSpecificOutput ?? {};
       // A warning meant for the user only, never the model, goes to the hook log.
       if (out.systemMessage) process.stderr.write(`${out.systemMessage}\n`);
-      if (permissionDecision === 'deny') process.stdout.write(JSON.stringify({ permissionDecision, permissionDecisionReason }));
+      if (permissionDecision === 'deny') {
+        const { HOST_SWITCH, OWNER_FILE, PUSH_UNSURE } = await import('@cedarloom/config/guard-names');
+        const placed = ['bash', 'powershell'].includes(String(input.toolName)) && [HOST_SWITCH, OWNER_FILE, PUSH_UNSURE, ' paths), so it is refused'].some((rule) => permissionDecisionReason?.includes(rule));
+        const hint = placed ? ` Copilot's shell keeps its folder between calls, so the guard cannot tell where a relative path leads: if the command works on other files, start it with cd and the absolute path of their folder, such as cd ${JSON.stringify(input.cwd)} && ...` : '';
+        process.stdout.write(JSON.stringify({ permissionDecision, permissionDecisionReason: `${permissionDecisionReason ?? ''}${hint}` }));
+      }
       else if (additionalContext && event !== 'preToolUse') process.stdout.write(JSON.stringify({ additionalContext }));
     }
   } catch (error) {

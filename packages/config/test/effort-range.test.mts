@@ -74,7 +74,7 @@ void test('effort range: a step of an issue of size M or L starts one effort up,
   const file = join(mkdtempSync(join(tmpdir(), 'effort-size-')), 'issue.md');
   const raised = (runId: string, body: string) => {
     writeFileSync(file, body);
-    appendEvent(runId, { event: 'run.started', repo: 'o/a', template: 'builtin/plain', risk: 'routine', issue: 7, pr: null, branch: 'feat/7-x', taskKeys: ['o/a#7'] });
+    appendEvent(runId, { event: 'run.started', repo: 'o/a', template: 'builtin/implement', risk: 'routine', issue: 7, pr: null, branch: 'feat/7-x', taskKeys: ['o/a#7'] });
     recordArtifact(runId, { sourcePath: file, name: 'issue.md', kind: 'issue-body' });
     return raisedWhy({ state: reduceRun(runId, readJournal(runId).events), ...at }, () => plan);
   };

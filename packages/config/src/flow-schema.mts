@@ -32,8 +32,10 @@ import {
   type StepRole,
   type StepTransitions,
   TEMPLATE_ID,
+  type StepWhen,
   TRANSITION_OUTCOMES,
   type TransitionOutcome,
+  WHEN_ROLES,
   WRITE_ACCESS_MODES,
   type WriteAccess,
 } from './flow-steps.mts';
@@ -59,11 +61,15 @@ const SINGLE_LINE = /^[^\r\n]+$/;
 const SCRIPT_FORBIDDEN_ROLES: ReadonlySet<StepRole> = new Set(['spec', 'build', 'review', 'recheck', 'securityReview', 'fix', 'gate']);
 const END_FORBIDDEN_ROLES: ReadonlySet<StepRole> = new Set(['spec', 'build', 'review', 'recheck', 'securityReview', 'fix', 'gate']);
 const PARALLEL_FORBIDDEN_ROLES: ReadonlySet<StepRole> = new Set(['spec', 'build', 'review', 'recheck', 'securityReview', 'fix', 'gate']);
+// A step of these roles checks or repairs a write, so no label may skip it.
+const WHEN_FORBIDDEN_ROLES: ReadonlySet<StepRole> = new Set(['spec', 'review', 'recheck', 'securityReview', 'fix']);
+const MAX_WHEN_LABELS = 20;
+const WHEN_LABEL = /^[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]{1,100}$/u;
 const MERGE_CHECKPOINT_ROLES: ReadonlySet<StepRole> = new Set(['review', 'recheck', 'securityReview']);
 const TOP_KEYS = new Set(['$schema', 'schemaVersion', 'id', 'name', 'description', 'entry', 'gates', 'followUps', 'noReviews', 'steps']);
-const SKILL_KEYS = new Set(['id', 'kind', 'writeAccess', 'role', 'modelRole', 'agent', 'model', 'effort', 'skill', 'text', 'transitions']);
-const INSTRUCTION_KEYS = new Set(['id', 'kind', 'writeAccess', 'role', 'modelRole', 'agent', 'model', 'effort', 'text', 'file', 'transitions']);
-const SCRIPT_KEYS = new Set(['id', 'kind', 'writeAccess', 'role', 'script', 'args', 'run', 'exits', 'transitions']);
+const SKILL_KEYS = new Set(['id', 'kind', 'writeAccess', 'role', 'modelRole', 'agent', 'model', 'effort', 'skill', 'text', 'when', 'transitions']);
+const INSTRUCTION_KEYS = new Set(['id', 'kind', 'writeAccess', 'role', 'modelRole', 'agent', 'model', 'effort', 'text', 'file', 'when', 'transitions']);
+const SCRIPT_KEYS = new Set(['id', 'kind', 'writeAccess', 'role', 'script', 'args', 'run', 'exits', 'when', 'transitions']);
 const GATE_KEYS = new Set(['id', 'kind', 'writeAccess', 'role', 'gateKind', 'transitions']);
 const END_KEYS = new Set(['id', 'kind', 'writeAccess', 'role', 'outcome']);
 const PARALLEL_KEYS = new Set(['id', 'kind', 'writeAccess', 'role', 'branches', 'transitions']);
@@ -105,6 +111,31 @@ function validateTransitions(raw: unknown, at: string): StepTransitions {
     out[k as TransitionOutcome] = v;
   }
   return out;
+}
+
+// A step's when, on a step that an unmet when may skip: one with an ok transition, which the run then takes, of no role that checks a write.
+function validateWhen(raw: unknown, at: string, role: StepRole | undefined, transitions: StepTransitions): StepWhen | undefined {
+  if (raw === undefined) return undefined;
+  if (role !== undefined && WHEN_FORBIDDEN_ROLES.has(role)) throw new FlowValidationError(`${at}.when: a step with role=${role} always runs`);
+  if (transitions.ok === undefined) throw new FlowValidationError(`${at}.when: the step needs an ok transition, which the run takes where it is skipped`);
+  if (!isObject(raw)) throw new FlowValidationError(`${at}.when: must be an object`);
+  rejectUnknownKeys(raw, new Set(['labels']), `${at}.when`);
+  const labels = raw['labels'];
+  if (!isObject(labels)) throw new FlowValidationError(`${at}.when.labels: must be an object`);
+  rejectUnknownKeys(labels, new Set(['has', 'lacks']), `${at}.when.labels`);
+  const list = (key: 'has' | 'lacks'): string[] | undefined => {
+    const value = labels[key];
+    if (value === undefined) return undefined;
+    if (!Array.isArray(value) || value.length < 1 || value.length > MAX_WHEN_LABELS || !value.every((l): l is string => typeof l === 'string' && WHEN_LABEL.test(l) && l.trim() !== '')) {
+      throw new FlowValidationError(`${at}.when.labels.${key}: must list 1 to ${MAX_WHEN_LABELS} labels of 1 to 100 characters`);
+    }
+    const unknown = value.find((l) => l.startsWith('@') && !(WHEN_ROLES as readonly string[]).includes(l.slice(1)));
+    if (unknown !== undefined) throw new FlowValidationError(`${at}.when.labels.${key}: ${unknown} names no label role: one of ${WHEN_ROLES.map((r) => `@${r}`).join(', ')}`);
+    return [...value];
+  };
+  const has = list('has'), lacks = list('lacks');
+  if (has === undefined && lacks === undefined) throw new FlowValidationError(`${at}.when.labels: must name has or lacks`);
+  return { labels: { ...(has === undefined ? {} : { has }), ...(lacks === undefined ? {} : { lacks }) } };
 }
 
 function validatePartialGate(raw: unknown, at: string): PartialGate {
@@ -282,7 +313,8 @@ function validateStep(raw: unknown, idx: number, prefix: string, depth: number, 
       }
       const runsOn = validateStepModel(raw, at);
       const transitions = validateTransitions(raw['transitions'], at);
-      const keys = { id, writeAccess: writeAccess as WriteAccess, ...(role !== undefined ? { role } : {}), ...runsOn, transitions };
+      const when = validateWhen(raw['when'], at, role, transitions);
+      const keys = { id, writeAccess: writeAccess as WriteAccess, ...(role !== undefined ? { role } : {}), ...runsOn, ...(when !== undefined ? { when } : {}), transitions };
       if (kind === 'skill') return { ...keys, kind, skill: skill!, ...(text !== undefined ? { text } : {}) };
       return file !== undefined ? { ...keys, kind: 'instruction', file } : { ...keys, kind: 'instruction', text: text! };
     }
@@ -299,7 +331,8 @@ function validateStep(raw: unknown, idx: number, prefix: string, depth: number, 
         const run = validateRun(raw['run'], `${at}.run`);
         const exits = validateExits(raw['exits'], `${at}.exits`);
         const transitions = validateTransitions(raw['transitions'], at);
-        return { id, kind: 'script', writeAccess: writeAccess as WriteAccess, ...(role !== undefined ? { role } : {}), run, ...(exits !== undefined ? { exits } : {}), transitions };
+        const when = validateWhen(raw['when'], at, role, transitions);
+        return { id, kind: 'script', writeAccess: writeAccess as WriteAccess, ...(role !== undefined ? { role } : {}), run, ...(exits !== undefined ? { exits } : {}), ...(when !== undefined ? { when } : {}), transitions };
       }
       if (raw['exits'] !== undefined) throw new FlowValidationError(`${at}.exits: only a run step maps its exit codes`);
       const script = raw['script'];
@@ -319,6 +352,7 @@ function validateStep(raw: unknown, idx: number, prefix: string, depth: number, 
       const argErr = desc.validateArgs(args ?? []);
       if (argErr !== null) throw new FlowValidationError(`${at}.args: script ${script} ${argErr}`);
       const transitions = validateTransitions(raw['transitions'], at);
+      const when = validateWhen(raw['when'], at, role, transitions);
       return {
         id,
         kind: 'script',
@@ -326,6 +360,7 @@ function validateStep(raw: unknown, idx: number, prefix: string, depth: number, 
         ...(role !== undefined ? { role } : {}),
         script: script as StaticScriptId,
         ...(args !== undefined ? { args } : {}),
+        ...(when !== undefined ? { when } : {}),
         transitions,
       };
     }

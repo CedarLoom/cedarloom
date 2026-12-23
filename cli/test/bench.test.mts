@@ -19,11 +19,12 @@ const done = (items: string[], size = 'M') => `**Goal:** Widgets.\r\n\r\n**Done 
 // The issues of acme/widget a fake gh's GraphQL call returns: 5 merged with three checks (two in one item, before a further code span)
 // and closed by a later merge in another repository too, 6 merged without one, 7 with checks and no merged
 // pull request, 8 a merged fix of size S. Another issue is one GitHub does not return.
+const ROUTINE = { labels: { nodes: [{ name: 'cl:risk:routine' }] } };
 const ISSUES = {
-  5: { title: 'feat(cli): widgets list', body: done(['It lists. Check: `node --test test/list.test.mjs`', 'A note.', 'It writes. Check: `test -f widgets.json` and Check: `grep -q w widgets.json` in `src/`']), closedByPullRequestsReferences: { nodes: [pr(false, 'b'.repeat(40)), pr(true), { ...pr(true, 'c'.repeat(40), 'other/fork'), mergedAt: '2026-11-03T00:00:00Z' }] } },
-  6: { title: 'feat: widgets', body: done(['It lists.']), closedByPullRequestsReferences: { nodes: [pr(true)] } },
-  7: { title: 'feat: widgets', body: done(['It lists. Check: `true`']), closedByPullRequestsReferences: { nodes: [pr(false)] } },
-  8: { title: 'Widget count', body: done(['It counts. Check: `true`'], 'S'), closedByPullRequestsReferences: { nodes: [{ ...pr(true), title: 'fix: widget count' }] } },
+  5: { ...ROUTINE, title: 'feat(cli): widgets list', body: done(['It lists. Check: `node --test test/list.test.mjs`', 'A note.', 'It writes. Check: `test -f widgets.json` and Check: `grep -q w widgets.json` in `src/`']), closedByPullRequestsReferences: { nodes: [pr(false, 'b'.repeat(40)), pr(true), { ...pr(true, 'c'.repeat(40), 'other/fork'), mergedAt: '2026-11-03T00:00:00Z' }] } },
+  6: { ...ROUTINE, title: 'feat: widgets', body: done(['It lists.']), closedByPullRequestsReferences: { nodes: [pr(true)] } },
+  7: { ...ROUTINE, title: 'feat: widgets', body: done(['It lists. Check: `true`']), closedByPullRequestsReferences: { nodes: [pr(false)] } },
+  8: { ...ROUTINE, title: 'Widget count', body: done(['It counts. Check: `true`'], 'S'), closedByPullRequestsReferences: { nodes: [{ ...pr(true), title: 'fix: widget count' }] } },
 };
 
 // A user config whose build role is Claude sonnet at medium effort, a git repository and a fake gh answering ISSUES; returns a run of the

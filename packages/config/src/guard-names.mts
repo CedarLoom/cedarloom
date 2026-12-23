@@ -19,11 +19,11 @@ export const PATH_UNREAD = 'a write to an API path the shell fills in, which the
 export const SHELL_UNREAD = 'a call whose program, command, options or request the shell supplies in a form the guard cannot read';
 export const GIT_ALIAS = 'a git alias the guard cannot read: from an environment variable, or in a chain of aliases too long';
 // Removals, which need the owner's consent unless actions.removals passes them: closing an issue as not planned or as a duplicate, deleting it,
-// and an issue body edit. BODY: one the guard cannot read, or that names a lower risk class; it logs any other (heldEdit).
+// and an issue body edit. BODY: one the guard cannot read; it logs any other (heldEdit).
 // LABEL: an owner's label set by a session (github.mts ownerLabel): the consent label (removalOk), the labels that accept a plan
 // (planAccepted), lift a task's usage caps (uncapped) and override its models (the model and effort prefixes), at every needsHuman level.
 export const REMOVAL = "a removal of an issue without the owner's consent (a close as not planned or as a duplicate, or a delete)";
-export const BODY = 'an issue body edit the guard cannot read or that names a lower risk class';
+export const BODY = 'an issue body edit the guard cannot read';
 export const LABEL = "a change that sets an owner's label";
 // READY: an addition of the ready label, which actions.ready passes at the class of the issue (packages/config/src/hook-settings.mts hookSettings ready).
 export const READY = 'an addition of the ready label, which starts work on an issue';
@@ -35,6 +35,8 @@ export const CLI_MODEL = "cedarloom model, the owner's model override of a task,
 // A write of the cedarloom command's host call script (packages/providers/src/call.mts), whose merge, labels and texts come on stdin.
 export const CALL_WRITE = "a write through the cedarloom command's packages/providers/src/call.mts, which merges, labels or files what the guard cannot read";
 export const CLI_EXT_APPROVE = "cedarloom ext approve, ext grant or ext run --confirm, the owner's approval of outside extension code or of running one of its actions without asking";
+// A comment the watcher would take for the owner's words (packages/guard/src/comment.mts).
+export const COMMENT = "an agent's comment without the line that marks it as one";
 // The owner's settings (packages/config/src/settings-guard.mts OWNER_SETTINGS) and files (packages/shared/src/state.mts ownerFiles and ownerFolders): a session changes neither.
 export const CLI_SETTINGS = "a change of the owner's settings (cedarloom config set of an owner setting, ext set, merge on, watch add, resume, cap, or flow save or delete of a user template)";
 // Any other setting a session writes in the user or local config: actions.configEdits passes it.
@@ -98,11 +100,12 @@ export function collectingEdits<T>(into: BodyEdit[], judge: () => T): T {
 }
 // What a session does instead of a refused call, by category.
 export const NEXT: Record<string, string> = {
+  [COMMENT]: 'End the text with an empty line and the line `<!-- cedarloom: agent -->`, and post it from a file named by its absolute path (gh: `--body-file <path>`). Only a comment the user dictated goes without the line: put `CEDARLOOM_DICTATED=1` before the command, and the watcher takes it for their own words.',
   [REMOVAL]: `Ask the owner: they close it on GitHub, or add their consent label (the removalOk label of the CedarLoom config) to the issue; then \`gh issue close <n> -R <owner/repo> --reason "not planned"\` (or \`--duplicate-of <m>\`) alone passes. A duplicate passes once its canonical issue holds each of its Done when items, else its body, else its title.`,
-  [BODY]: `Name the issue and the text so the guard reads both: \`gh issue edit <n> -R <owner/repo> --body-file <absolute path>\`, the file written in an earlier call. Only the owner lowers an issue's risk class, or consents with their label (removalOk).`,
+  [BODY]: `Name the issue and the text so the guard reads both: \`gh issue edit <n> -R <owner/repo> --body-file <absolute path>\`, the file written in an earlier call. Any other edit needs the owner's consent label (removalOk) on the issue.`,
   [LABEL_UNREAD]: "Until the config loads, every label change the guard reads is refused, whichever label it names; an owner's label stays refused after that. Fix the config error `cedarloom doctor` names, or update the CedarLoom plugin where the config holds keys it does not know.",
-  [LABEL]: "Only the owner sets the removalOk, planAccepted and uncapped labels of the CedarLoom config and the labels of its model, effort and vendor prefixes, and lowers a task's risk label: a session may add the risk prefix's critical label and remove none. A new issue's labels go in `gh issue create --label` or `-f 'labels[]=<name>'` fields: a body from `--input` or a labels field from a file may hide one, so it is refused too.",
-  [READY]: "Ask the owner: they add the ready label, or set actions.ready to notify or allow in the user config for the issue's risk class (the higher of its Risk line and its risk label, critical without a risk label), its repository and its labels; a new issue counts as critical.",
+  [LABEL]: "Only the owner sets the removalOk, planAccepted and uncapped labels of the CedarLoom config and the labels of its model, effort and vendor prefixes, and lowers a task's risk class: a session may add a risk label, of which the highest counts, and remove none. A new issue's labels go in `gh issue create --label` or `-f 'labels[]=<name>'` fields: a body from `--input` or a labels field from a file may hide one, so it is refused too.",
+  [READY]: "Ask the owner: they add the ready label, or set actions.ready to notify or allow in the user config for the issue's risk class (its highest risk label, critical without one), its repository and its labels; a new issue counts as critical.",
   [CLI_MERGE]: 'The owner runs `cedarloom merge` or `cedarloom gate` in a terminal, or decides in the app: tell them which pull requests wait for it.',
   [PLAN_UNREAD]: 'Write the plan in a call of its own, then apply it in the next, alone and by its literal absolute path.',
   [CLI_MODEL]: 'The owner sets a model override with `cedarloom model set` or in the app: tell them which task needs which model and why.',

@@ -74,7 +74,7 @@ test('issue cli: runIssue enforces guard rules, owner labels, split parent check
     assert.equal(runIssue(['edit', 'ENG-5', '--body', 'Updated'], { provider: jira, guardPolicy: { ...guarded, passes: (action) => action === 'removals', removed: (...args) => removed.push(args) }, print: () => {} }), 0);
     assert.deepEqual(removed.map(([repo, number]) => [repo, number]), [['ENG', 5]]);
 
-    // With it, the edit passes and what changes is recorded; a lower risk class needs the owner's consent.
+    // With it, the edit passes and what changes is recorded.
     const critical = '**Done when:**\n- A. Check: `a`\n- B. Check: `b`\n\n**Risk:** critical\n';
     for (const [name, ref] of [['github', 'acme/site#1'], ['gitea', 'acme/site#1'], ['forgejo', 'acme/site#1'], ['linear', 'ENG-1']]) {
       const edited = [];
@@ -83,11 +83,7 @@ test('issue cli: runIssue enforces guard rules, owner labels, split parent check
       assert.equal(runIssue(['edit', ref, '--body', '**Done when:**\n- A. Check: `a`\n\n**Risk:** critical\n'], { provider, guardPolicy: policy, print: () => {} }), 0, name);
       assert.equal(edited.length, 1, name);
       assert.match(edited[0][2], /Done when items gone: "B\."$/, name);
-      assert.throws(() => runIssue(['edit', ref, '--body', 'x'], { provider, guardPolicy: policy }), BadInput, name);
-      assert.equal(edited.length, 1, name);
     }
-    const ghConsented = makeProvider('github', { labels: [{ name: 'cl:removal-ok' }], body: critical });
-    assert.equal(runIssue(['edit', 'acme/site#1', '--body', ''], { provider: ghConsented, guardPolicy: guarded, print: () => {} }), 0);
 
     // GitLab quick actions refused on both edit (even with actions.removals passing for owner labels) and split.
     const gitlab = makeProvider('gitlab');
@@ -122,9 +118,8 @@ test('issue cli: runIssue enforces guard rules, owner labels, split parent check
 });
 
 test('issue cli: the ready label passes where actions.ready answers other than ask at the issue\'s class', () => {
-  const issues = { 5: ['cl:risk:routine'], 6: ['cl:risk:critical'], 8: ['cl:risk:routine'] };
-  const bodies = { 8: '**Done when:**\n- A. Check: `a`\n\n**Risk:** critical\n' };
-  const provider = () => ({ name: 'github', issues: { view: (repo, n) => ({ state: 'OPEN', stateReason: null, title: 'T', body: bodies[n] ?? '**Done when:**\n- A. Check: `a`\n\n**Risk:** routine\n', labels: (issues[n] ?? []).map((name) => ({ name })), milestone: null, createdAt: '', updatedAt: '' }), edit: () => {}, create: () => 'https://github.com/o/r/issues/9', id: () => 'id' } });
+  const issues = { 5: ['cl:risk:routine'], 6: ['cl:risk:critical'] };
+  const provider = () => ({ name: 'github', issues: { view: (repo, n) => ({ state: 'OPEN', stateReason: null, title: 'T', body: '**Done when:**\n- A. Check: `a`\n\n**Risk:** critical\n', labels: (issues[n] ?? []).map((name) => ({ name })), milestone: null, createdAt: '', updatedAt: '' }), edit: () => {}, create: () => 'https://github.com/o/r/issues/9', id: () => 'id' } });
   const owners = { removalOk: [], planAccepted: [], uncapped: [], ready: ['cl:ready-for-agent'], model: [], effort: [], vendor: [], risk: ['cl:risk'] };
   const seen = [];
   const policy = { guard: true, passes: () => false, owners, ready: (thing, risk) => { seen.push([thing, risk]); return { answer: risk === 'critical' ? 'ask' : 'notify', level: 'critical' }; } };
@@ -135,16 +130,12 @@ test('issue cli: the ready label passes where actions.ready answers other than a
     assert.equal(runIssue(['edit', 'o/r#5', '--add-label', 'cl:ready-for-agent'], { provider, guardPolicy: policy, env, print: () => {} }), 0);
     assert.deepEqual(seen, [[{ repo: 'o/r', label: ['cl:risk:routine'] }, 'routine']]);
     assert.equal(recorded(), 1);
-    // The higher class of the old and the new text counts.
-    assert.throws(() => runIssue(['edit', 'o/r#5', '--add-label', 'cl:ready-for-agent', '--body', '**Risk:** critical'], { provider, guardPolicy: policy, env }), /refused by guard: the ready label needs actions\.ready/);
     // The labels of one call are judged together.
     for (const labels of [['cl:ready-for-agent', 'cl:risk:critical'], ['cl:risk:critical', 'cl:ready-for-agent']]) assert.throws(() => runIssue(['edit', 'o/r#5', ...labels.flatMap((l) => ['--add-label', l])], { provider, guardPolicy: policy, env }), /refused by guard: the ready label needs actions\.ready/);
     // A pass is recorded once, after the command's other checks: a refused body edit leaves none.
     assert.throws(() => runIssue(['edit', 'o/r#5', '--add-label', 'cl:ready-for-agent', '--body', 'x'], { provider: () => ({ ...provider(), name: 'jira' }), guardPolicy: policy, env }), BadInput);
     assert.equal(recorded(), 1);
     assert.throws(() => runIssue(['edit', 'o/r#6', '--add-label', 'cl:ready-for-agent'], { provider, guardPolicy: policy, env }), /refused by guard: the ready label needs actions\.ready/);
-    // A risk label under a higher Risk line does not lower the class.
-    assert.throws(() => runIssue(['edit', 'o/r#8', '--add-label', 'cl:ready-for-agent'], { provider, guardPolicy: policy, env }), /refused by guard: the ready label needs actions\.ready/);
     assert.throws(() => runIssue(['edit', 'o/r#7', '--add-label', 'cl:ready-for-agent'], { provider, guardPolicy: policy, env }), /refused by guard/);
     const file = join(state, 'a.md');
     writeFileSync(file, '# Part\n\nBody\n');
@@ -172,9 +163,9 @@ test('guard: PreToolUse refuses owner-only labels on cedarloom issue edit and sp
   assert.equal(deniedSplit.hookSpecificOutput?.permissionDecision, 'deny');
   const allowedEdit = runGuard('cedarloom issue edit acme/site#1 --add-label bug');
   assert.equal(allowedEdit.hookSpecificOutput?.permissionDecision, undefined);
-  // A risk label: a session adds critical alone and removes none.
-  for (const command of ['cedarloom issue edit acme/site#1 --add-label cl:risk:routine', 'cedarloom issue edit acme/site#1 --remove-label CL:Risk:Critical']) assert.equal(runGuard(command).hookSpecificOutput?.permissionDecision, 'deny', command);
-  for (const command of ['cedarloom issue edit acme/site#1 --add-label cl:risk:critical', 'cedarloom issue edit acme/site#1 --remove-label bug']) assert.equal(runGuard(command).hookSpecificOutput?.permissionDecision, undefined, command);
+  // A risk label: a session adds one and removes none.
+  for (const command of ['cedarloom issue edit acme/site#1 --remove-label CL:Risk:Critical']) assert.equal(runGuard(command).hookSpecificOutput?.permissionDecision, 'deny', command);
+  for (const command of ['cedarloom issue edit acme/site#1 --add-label cl:risk:routine', 'cedarloom issue edit acme/site#1 --remove-label bug']) assert.equal(runGuard(command).hookSpecificOutput?.permissionDecision, undefined, command);
 });
 
 // A tracker of issues in memory: each issue its labels and comments in post order, a comment's time the one the test sets.

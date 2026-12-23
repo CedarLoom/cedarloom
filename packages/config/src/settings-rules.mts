@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
 import { sameRepo } from '@cedarloom/shared/repository';
 import { readFile, userFile } from './files.mts';
-import { RULES, withSharedRiskClasses } from './hook-config.mts';
+import { RULES } from './hook-config.mts';
 import { ABSOLUTE, codeOf, type Effect, type Env, fields, inCode, isObject, pattern, Refused, type Schema, shown, unknownKeys } from './values.mts';
 
 export const RULES_EFFECTS: Record<string, Effect[]> = { rules: ['security'] };
@@ -57,11 +57,10 @@ function rulesText(file: string, room: number): RulesLayer {
   return { file, text };
 }
 
-// The room in the session context for the rules files and their headings: the cap less the working rules as the hook adds them, with
-// the shared risk classes.
+// The room in the session context for the rules files and their headings: the cap less the working rules.
 function rulesRoom(): number {
   let room = CONTEXT_CAP - 1;
-  try { room -= Buffer.byteLength(withSharedRiskClasses(readFileSync(RULES, 'utf8'))); } catch { /* the working rules hook warns of its own files */ }
+  try { room -= Buffer.byteLength(readFileSync(RULES, 'utf8')); } catch { /* the working rules hook warns of its own files */ }
   return room;
 }
 

@@ -15,8 +15,8 @@ export type Word = { from: number; to: number; pieces: Piece[]; bare: string; qu
 type Doc = { delimiter: string; strip: boolean; quoted: boolean; body: string; from: number };
 type Redirect = { fd: string; op: string; to: string | null; doc?: Doc };
 // A simple command: args, its words; words, their texts without quotes, null where the shell fills one in; before: the statements that
-// surely ran before it.
-type Statement = { args: Word[]; words: (string | null)[]; redirects: Redirect[]; before: Set<number> };
+// surely ran before it; passed: those of them that surely succeeded, as && alone joins them to it.
+type Statement = { args: Word[]; words: (string | null)[]; redirects: Redirect[]; before: Set<number>; passed: Set<number> };
 // Where a variable is used; quoted: in double quotes, where the shell splits nothing.
 type Use = Ref & { from: number; to: number; quoted: boolean };
 // The commands in order; what each variable is set to, null where unread; where a variable is used; the programs a variable names; at how
@@ -59,8 +59,9 @@ export const enters = (cwd: string, home: string | undefined) => (to: string) =>
 };
 
 // block: the word that opened it. ran: what surely ran before this point in it. list: what ran in the current && and || list, true
-// where nothing before it in the list can skip it. skipped: an || stands before, so nothing after it surely runs.
-type Frame = { loop?: number; block: string; ran: Set<string>; list: Map<string, boolean>; after: boolean; skipped: boolean };
+// where nothing before it in the list can skip it. passed: the statements of that list an && follows. skipped: an || stands before, so
+// nothing after it surely runs.
+type Frame = { loop?: number; block: string; ran: Set<string>; list: Map<string, boolean>; passed: Set<number>; after: boolean; skipped: boolean };
 
 // folder: whether a cd to a folder, as the command's first program, surely succeeds.
 export function readShell(command: string, folder: (to: string) => boolean = () => false): Reading | null {
@@ -75,7 +76,7 @@ export function readShell(command: string, folder: (to: string) => boolean = () 
 
   const open = (block: string) => {
     if (frames.length >= DEEPEST) unread();
-    frames.push({ block, ran: new Set(), list: new Map(), after: false, skipped: false });
+    frames.push({ block, ran: new Set(), list: new Map(), passed: new Set(), after: false, skipped: false });
   };
   const loopOf = (name: string) => { const loop = frames.findLast((f) => f.loop !== undefined && reading.loops[f.loop]!.name === name)?.loop; return loop === undefined ? {} : { loop }; };
   const allRan = () => new Set(frames.flatMap((f) => [...f.ran, ...f.list.keys()]));
@@ -89,7 +90,7 @@ export function readShell(command: string, folder: (to: string) => boolean = () 
   // The list of the frame ends: what it surely ran counts from here on, unless it runs in the background.
   const endList = (frame: Frame, background = false) => {
     if (!background) for (const [what, always] of frame.list) if (always) frame.ran.add(what);
-    Object.assign(frame, { list: new Map(), after: false, skipped: false });
+    Object.assign(frame, { list: new Map(), passed: new Set(), after: false, skipped: false });
   };
 
   // A $ or a backtick outside single quotes, at i; within: in double quotes or a here-document.
@@ -241,14 +242,16 @@ export function readShell(command: string, folder: (to: string) => boolean = () 
     let before = '';
     for (;;) {
       const frame = frames.at(-1)!;
-      const { op, pipe, names, compound, sure } = one(docs, before);
+      const { op, pipe, names, compound, sure, negated } = one(docs, before);
       // What the command did counts from here on, unless a pipe ran it in a shell of its own, or an || before it may have skipped it.
       if (!pipe && !frame.skipped && !compound && frames.at(-1) === frame) for (const what of names) if (!frame.list.get(what)) frame.list.set(what, !frame.after);
       const now = frames.at(-1)!;
       // An empty row after an operator that goes on ends nothing.
       if (op === '\n' && ['&&', '||', '|'].includes(before) && !names.length && !compound) continue;
-      if (op === '&&') now.after ||= !sure;
-      else if (op === '||') { now.skipped = true; for (const [what, always] of now.list) if (!always) now.list.delete(what); }
+      if (op === '&&') {
+        now.after ||= !sure;
+        if (!pipe && !now.skipped && !compound && !negated) for (const what of names) if (!what.startsWith('$')) now.passed.add(Number(what));
+      } else if (op === '||') { now.skipped = true; now.passed.clear(); for (const [what, always] of now.list) if (!always) now.list.delete(what); }
       else if (op !== '|' && op !== 'open') endList(now, op === '&');
       if (op === until) {
         if (frames.length !== depth || docs.length) unread();
@@ -262,8 +265,8 @@ export function readShell(command: string, folder: (to: string) => boolean = () 
   }
 
   // One simple command, or one opening or closing word of a block, and the operator after it. names: what it surely did, as $name for a
-  // variable and its number for the statement; sure: whether it surely succeeds.
-  function one(docs: Doc[], before: string): { op: string; pipe: boolean; names: string[]; compound: boolean; sure?: boolean } {
+  // variable and its number for the statement; sure: whether it surely succeeds; negated: a ! turns its result around.
+  function one(docs: Doc[], before: string): { op: string; pipe: boolean; names: string[]; compound: boolean; sure?: boolean; negated?: boolean } {
     if (++commands > MOST_COMMANDS) unread();
     const words: Word[] = [];
     const redirects: Redirect[] = [];
@@ -273,7 +276,7 @@ export function readShell(command: string, folder: (to: string) => boolean = () 
     let test = false;
     let timed = false;
     let negated = false;
-    const statement: Statement = { args: words, words: [], redirects, before: new Set([...allRan()].filter((k) => !k.startsWith('$')).map(Number)) };
+    const statement: Statement = { args: words, words: [], redirects, before: new Set([...allRan()].filter((k) => !k.startsWith('$')).map(Number)), passed: new Set(frames.flatMap((f) => [...f.passed])) };
     const finish = (op: string) => {
       const names: string[] = [];
       const pipe = op === '|' || before === '|';
@@ -290,7 +293,7 @@ export function readShell(command: string, folder: (to: string) => boolean = () 
       }
       const [name, to] = statement.words;
       const sure = !negated && name === 'cd' && words.length === 2 && reading.statements[0] === statement && !redirects.length && !reading.sets.has('HOME') && typeof to === 'string' && (words[1]!.bare === to || !to.startsWith('~')) && folder(to);
-      return { op, pipe, names, compound: block, sure };
+      return { op, pipe, names, compound: block, sure, negated };
     };
     for (;;) {
       const c = command[i];

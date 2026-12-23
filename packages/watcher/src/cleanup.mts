@@ -1,10 +1,10 @@
 // The watcher's daily cleanup (docs/watcher/scheduled.md#daily-cleanup), without gh or the session provider: which ended worker goes,
 // when a worker of a closed pull request goes with its work salvaged, which local branch of a merged pull request goes, which agent
 // worktree goes, which job folder no jobs.json record lists, which dependency folders of a kept worker, which worker containers and which
-// old session scratch folders go, what goes early from one whose project folder is gone, which run journals go, the compiled code of
-// another plugin version, and when the next run is due. It deletes work that only this machine holds only through a salvage, except in a
+// old session scratch folders go, what goes early from one that stays, which run journals go, the compiled code of another plugin version,
+// and when the next run is due. It deletes work that only this machine holds only through a salvage, except in a
 // scratch folder, which goes whole after its 3 or 30 days.
-import { closeSync, constants, copyFileSync, type Dirent, existsSync, lstatSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { closeSync, constants, copyFileSync, type Dirent, existsSync, fstatSync, lstatSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { hostname, tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { BRANCH } from '@cedarloom/config/policy';
@@ -52,10 +52,11 @@ export function heldPaths(output: string) {
 }
 
 // The newest change below path, path included (mtime or ctime, as an extract keeps old mtimes), the newest one of a file alone, which
-// a removed dependency folder does not move, its disk use and whether a .git is inside. It never follows a link.
+// a removed dependency folder does not move, its disk use and whether a .git is inside. Of a file in a git object folder the mtime alone
+// counts: clones of a local folder share these files as hard links, and each clone made or removed moves their ctime. It never follows a link.
 export function walk(path: string): { newest: number; newestFile: number; bytes: number; git: boolean } {
   const st = lstatSync(path);
-  const newest = Math.max(st.mtimeMs, st.ctimeMs);
+  const newest = !st.isDirectory() && path.includes('/.git/objects/') ? st.mtimeMs : Math.max(st.mtimeMs, st.ctimeMs);
   const out = { newest, newestFile: 0, bytes: st.blocks * 512, git: false };
   if (!st.isDirectory()) return { ...out, newestFile: newest };
   for (const name of readdirSync(path)) {
@@ -237,9 +238,9 @@ export function pruneDependencies(job: { handled?: boolean; count?: string }, st
 // path in it (held), no live session of configDirs (configs and each session profile an accounts provider named) names it and its
 // transcript <configDir>/projects/*/<session>.jsonl did not change for 3 days. Without a transcript in configDirs (Claude Code deleted
 // it, or the session uses another config folder) the folder waits 30 days, Claude Code's default transcript retention. One that stays
-// while its project folder is gone (projectGone) loses its dependency folders and clones early (sweepOrphan). root must be this user's
-// own folder. Returns what went, what could not go and each clone kept, why. cwds: the working folders of this machine's processes,
-// read right before each clone's removal.
+// loses early its clones of a folder on this machine, when its transcript is known, and, while its project folder is gone (projectGone),
+// its dependency folders and every other clone too (sweepQuiet). root must be this user's own folder. Returns what went, what could not go and each clone kept,
+// why. cwds: the working folders of this machine's processes, read right before each clone's removal.
 export function sweepSessions(root: string, configs: string[], provider: string, held: string[], now: number, cwds: () => string[]) {
   const removed: Removal[] = [], failed: Failure[] = [], kept: Failure[] = [];
   const dir = resolve(root);
@@ -285,6 +286,13 @@ export function sweepSessions(root: string, configs: string[], provider: string,
   // shortcut: no clone is checked with its remote after 5 minutes, as no poll runs meanwhile; a later cleanup goes on. Remember the clones checked
   // if ones kept after that check hold back those behind them.
   const end = Date.now() + 5 * 60_000;
+  // Read once, for the first clone in which nothing changed for a day, as it lists every folder below root. A read that failed keeps them all.
+  let lenders: string[] | Error | undefined;
+  const lent = (clone: string) => {
+    if (lenders === undefined) try { lenders = borrowed(top); } catch (e) { lenders = e as Error; }
+    if (lenders instanceof Error) throw lenders;
+    return lenders.some((objects) => inside(objects, clone));
+  };
   // A directory entry of a link is no directory.
   for (const project of readdirSync(top, { withFileTypes: true }).filter((d) => d.isDirectory())) {
     let gone: boolean | undefined;
@@ -302,8 +310,11 @@ export function sweepSessions(root: string, configs: string[], provider: string,
           }
         }
         const quiet = now - (transcript ?? 0);
-        if (quiet < 12 * HOUR || !(gone ??= projectGone(project.name))) continue;
-        const out = sweepOrphan(path, now, quiet >= DAY ? end : 0, cwds);
+        if (quiet < 12 * HOUR) continue;
+        gone ??= projectGone(project.name);
+        // A session without a transcript may be open in a config folder not known here.
+        if (!gone && (transcript === undefined || quiet < DAY)) continue;
+        const out = sweepQuiet(path, gone, now, quiet >= DAY ? end : 0, cwds, lent);
         removed.push(...out.removed);
         failed.push(...out.failed);
         kept.push(...out.kept);
@@ -334,10 +345,36 @@ export function projectGone(name: string): boolean {
   return !found(sep, name.slice(1).toLowerCase());
 }
 
-// Takes from session, a scratch folder whose project folder is gone, what a tool or a remote gives back: each node_modules and .venv in
-// which nothing changed for 12 hours, that holds no .git and no file git tracks and beside or below which no process works, and, until
-// the time end, each clone in which no file changed for a day and cloneHolds finds nothing. It follows no link; everything else stays.
-function sweepOrphan(session: string, now: number, end: number, cwds: () => string[]) {
+// The text of the file at path, '' without one. It follows no link and waits on no FIFO, but throws, as path may be a session's work.
+function textOf(path: string): string {
+  let fd: number;
+  try { fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK); } catch (e) { if (['ENOENT', 'ENOTDIR'].includes((e as NodeJS.ErrnoException).code ?? '')) return ''; throw e; }
+  try {
+    if (!fstatSync(fd).isFile()) throw new Error(`${path} is no regular file`);
+    return readFileSync(fd, 'utf8');
+  } finally { closeSync(fd); }
+}
+
+// The object and git folders that the repositories below dir borrow from (git clone --shared or --reference, or a link in their place),
+// outside dependency folders. It enters no link; a folder it cannot read throws, as it may hold such a repository.
+function borrowed(dir: string): string[] {
+  const real = (path: string) => (existsSync(path) ? [realpathSync.native(path)] : []);
+  let entries: Dirent[];
+  try { entries = readdirSync(dir, { withFileTypes: true }); } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return []; throw e; }
+  return entries.flatMap((entry) => {
+    const path = join(dir, entry.name);
+    if (entry.isSymbolicLink() && ['.git', 'objects'].includes(entry.name)) return real(path);
+    if (!entry.isDirectory() || SCRATCH_DEPENDENCIES.has(entry.name)) return [];
+    const lines = entry.name === 'objects' ? textOf(join(path, 'info', 'alternates')).split('\n').filter(Boolean) : [];
+    return [...lines.flatMap((line) => real(resolve(path, line))), ...borrowed(path)];
+  });
+}
+
+// Takes from session, a scratch folder, what a tool or a remote gives back: until the time end, each clone in which no file changed for a
+// day, cloneHolds finds nothing and from which no other one borrows (lent), only one of a folder on this machine (ofFolder) unless its
+// project folder is gone, and, where that is gone, each node_modules and .venv in which nothing changed for 12 hours, that holds no .git and no file git tracks and beside or below
+// which no process works. It follows no link; everything else stays.
+function sweepQuiet(session: string, gone: boolean, now: number, end: number, cwds: () => string[], lent: (clone: string) => boolean) {
   const removed: Removal[] = [], failed: Failure[] = [], kept: Failure[] = [];
   const take = (path: string, bytes: number) => { rmSync(path, { recursive: true }); removed.push({ path, bytes }); };
   // The processes' folders, read once for the dependency folders: a session can hold hundreds.
@@ -349,6 +386,7 @@ function sweepOrphan(session: string, now: number, end: number, cwds: () => stri
       const path = join(dir, entry.name);
       try {
         if (SCRATCH_DEPENDENCIES.has(entry.name)) {
+          if (!gone) continue;
           const { newest, bytes, git } = walk(path);
           if (now - newest < 12 * HOUR || git) continue;
           // A folder's name can hold what a pathspec reads as a pattern.
@@ -358,12 +396,12 @@ function sweepOrphan(session: string, now: number, end: number, cwds: () => stri
           continue;
         }
         const git = lstatSync(join(path, '.git'), { throwIfNoEntry: false });
-        if (Date.now() < end && git?.isDirectory()) {
+        if (Date.now() < end && git?.isDirectory() && (gone || ofFolder(path))) {
           const { newestFile, bytes } = walk(path);
           if (now - newestFile >= DAY) {
             let why: string | null;
             // A git that cannot read it proves nothing.
-            try { why = cloneHolds(path, cwds); } catch (e) { why = failure(e); }
+            try { why = lent(path) ? 'another clone borrows its objects' : cloneHolds(path, cwds); } catch (e) { why = failure(e); }
             if (why === null) { take(path, bytes); continue; }
             kept.push({ path, why });
           }
@@ -384,20 +422,31 @@ const elsewhere = (url: string) => {
   return host !== undefined && !name(host).endsWith('localhost') && name(host) !== name(hostname()) && !/^(?:127\..*|0\.0\.0\.0|\[::1?\])$/.test(host);
 };
 
+// The folder on this machine that url names, as git clone writes it for a path, or null.
+const folderOf = (url: string) => { try { return isAbsolute(url) ? url : url.startsWith('file:///') ? decodeURIComponent(url.slice('file://'.length)) : null; } catch { return null; } };
+// The URLs that the git config of the repository at dir gives its remotes.
+const remoteUrls = (dir: string) => hookFreeGit(dir)('config', '--local', '-z', '--list').split('\0').flatMap((entry) => /^remote\..+\.url\n(.+)$/s.exec(entry)?.[1] ?? []);
+// The same of a folder that a remote names: none where no repository is there, as git would find one above it, or git cannot read it.
+const folderRemotes = (folder: string) => { try { return ['.git', 'HEAD'].some((name) => existsSync(join(folder, name))) ? remoteUrls(folder) : []; } catch { return []; } };
+// Whether every remote of clone is a folder on this machine; false where git cannot read it.
+const ofFolder = (clone: string) => { try { const urls = remoteUrls(clone); return urls.length > 0 && urls.every((url) => folderOf(url) !== null); } catch { return false; } };
+
 // What git itself writes at the top of .git and a push or a fetch gives back; hooks is read on its own.
 const GITS_OWN = new Set(['HEAD', 'ORIG_HEAD', 'FETCH_HEAD', 'COMMIT_EDITMSG', 'branches', 'config', 'description', 'gc.log', 'hooks', 'index', 'info', 'logs', 'objects', 'packed-refs', 'refs', 'shallow']);
 
 // How many of tips, commits of clone, and of tags, its tag objects, the remotes on another machine do not serve now; null when none of
-// remotes, the URLs clone names, is on one. clone's own refs/remotes prove nothing: they stay as they are when a remote's URL changes or
-// its branch goes. So this asks each remote for its refs and fetches its branches into a new repository that borrows clone's objects and
-// goes afterwards; clone does not change. A shallow clone lends its boundary too. Without an answer it throws.
+// remotes, the URLs clone names, is on one. A remote that is a folder on this machine stands for the remotes of the repository there, as
+// what that folder alone holds is no copy elsewhere. clone's own refs/remotes prove nothing: they stay as they are when a remote's URL
+// changes or its branch goes. So this asks each remote for its refs and fetches its branches into a new repository that borrows clone's
+// objects and goes afterwards; clone does not change. A shallow clone lends its boundary too. Without an answer it throws.
 function unserved(clone: string, remotes: string[], tips: string[], tags: string[]): number | null {
   const dir = mkdtempSync(join(tmpdir(), 'cedarloom-remote-'));
   try {
-    const git = hookFreeGit(dir, undefined, 60_000);
+    const git = hookFreeGit(dir, undefined, 60_000, {}, true);
     git('init', '-q', '--bare', '--template=', dir);
     // Judged as the user's git config rewrites it (url.<base>.insteadOf), and here, where git contacts it: in clone, a URL can be another remote's name.
-    const urls = remotes.filter((url) => elsewhere(git('ls-remote', '--get-url', '--', url).trim()));
+    const real = (url: string) => git('ls-remote', '--get-url', '--', url).trim();
+    const urls = [...new Set(remotes.flatMap((url) => { const folder = folderOf(url); return folder === null ? [url] : folderRemotes(folder); }))].filter((url) => elsewhere(real(url)));
     if (!urls.length) return null;
     writeFileSync(join(dir, 'objects', 'info', 'alternates'), `${join(clone, '.git', 'objects')}\n`);
     if (existsSync(join(clone, '.git', 'shallow'))) copyFileSync(join(clone, '.git', 'shallow'), join(dir, 'shallow'));
@@ -419,17 +468,23 @@ function unserved(clone: string, remotes: string[], tips: string[], tags: string
 }
 
 // Why clone, a folder with a .git folder of its own, holds something its remotes on other machines do not, or null: a change, an
-// untracked or an ignored file outside a dependency folder (checkoutState), a commit or tag of any ref or reflog that they do not serve
+// untracked or an ignored file outside a dependency folder (checkoutState), a commit or tag of any ref, reflog or FETCH_HEAD that they do not serve
 // now (unserved), a hook, a file in .git that is not git's own (such as Git LFS's), another repository or a linked worktree, or a process
 // works in it. Read again after these checks, so a change made meanwhile keeps it. A read that fails throws. Its other settings in .git
 // (config, info/exclude) go with it.
-// shortcut: a clone made with --shared or --reference from this one loses the objects it borrowed, which its remote still serves; look for
-// its objects/info/alternates if that happens.
+// shortcut: a clone outside the scratch root, or in a dependency folder there, made with --shared or --reference from this one loses the
+// objects it borrowed (borrowed finds the others), and so does a folder whose .git file names this one's; git keeps no list of them.
 function cloneHolds(clone: string, cwds: () => string[]): string | null {
   if (!checkable(clone)) return 'its path holds a character the process check cannot match';
+  // git quotes a line it cannot read here, which behind a link would be another file's.
+  textOf(join(clone, '.git', 'shallow'));
   const git = hookFreeGit(clone);
   if (git('rev-parse', '--path-format=absolute', '--show-toplevel', '--git-dir', '--git-common-dir').trim() !== [clone, join(clone, '.git'), join(clone, '.git')].join('\n')) return 'its git folder or work tree is another folder';
   const read = () => {
+    // A commit or tag fetched from a folder can be named here alone. git reads a line that is no object id as an option.
+    const fetched = textOf(join(clone, '.git', 'FETCH_HEAD')).split('\n').filter(Boolean).map((line) => line.split('\t')[0] ?? '');
+    if (!fetched.every((oid) => /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(oid))) throw new Error('its FETCH_HEAD holds a line that names no object');
+    const types = fetched.length ? hookFreeGitBatch(clone)(['cat-file', '--batch-check=%(objecttype) %(objectname)'], fetched.map((oid) => `${oid}\n`).join('')).toString() : '';
     const parts = readdirSync(clone).map((name) => ({ name, ...walk(join(clone, name)) }));
     return {
       newest: Math.max(...parts.map((p) => p.newest)),
@@ -437,9 +492,9 @@ function cloneHolds(clone: string, cwds: () => string[]): string | null {
       hooks: names(join(clone, '.git', 'hooks')).filter((name) => !name.endsWith('.sample')).length,
       foreign: names(join(clone, '.git')).find((name) => !GITS_OWN.has(name)),
       worktrees: git('worktree', 'list', '--porcelain', '-z').split('\0').filter((l) => l.startsWith('worktree ')).length,
-      urls: git('config', '--local', '-z', '--list').split('\0').flatMap((entry) => /^remote\..+\.url\n(.+)$/s.exec(entry)?.[1] ?? []),
-      tips: git('rev-list', '--no-walk', '--all', '--reflog', 'HEAD', ...(existsSync(join(clone, '.git', 'ORIG_HEAD')) ? ['ORIG_HEAD'] : [])).split('\n').filter(Boolean),
-      tags: git('for-each-ref', '--format=%(objecttype) %(objectname)').split('\n').filter((line) => line && !line.startsWith('commit ')).map((line) => line.split(' ')[1] ?? ''),
+      urls: remoteUrls(clone),
+      tips: git('rev-list', '--no-walk', '--all', '--reflog', 'HEAD', ...(existsSync(join(clone, '.git', 'ORIG_HEAD')) ? ['ORIG_HEAD'] : []), ...fetched).split('\n').filter(Boolean),
+      tags: `${git('for-each-ref', '--format=%(objecttype) %(objectname)')}${types}`.split('\n').filter((line) => line && !line.startsWith('commit ')).map((line) => line.split(' ')[1] ?? ''),
       state: checkoutState(clone, git, SCRATCH_DEPENDENCIES),
     };
   };
@@ -451,8 +506,8 @@ function cloneHolds(clone: string, cwds: () => string[]): string | null {
   if (work !== null) return work;
   if (checked.foreign !== undefined) return `its .git folder holds ${checked.foreign}, which is not git's own`;
   const missing = unserved(clone, [...new Set(checked.urls)], checked.tips, checked.tags);
-  if (missing === null) return 'it has no remote on another machine';
-  if (missing) return `${missing} commits or tags, of a branch, tag, stash or reflog, that no remote serves`;
+  if (missing === null) return 'no remote on another machine is known, neither of it nor of a folder it was cloned from';
+  if (missing) return `${missing} commits or tags, of a branch, tag, stash, reflog or FETCH_HEAD, that no remote serves`;
   if (cwds().some((dir) => inside(dir, clone))) return 'a process works in it';
   return JSON.stringify(read()) === JSON.stringify(checked) ? null : 'it changed during the check';
 }

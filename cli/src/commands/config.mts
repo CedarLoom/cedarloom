@@ -1,7 +1,7 @@
 // cedarloom config: shows, compares and sets the config.
 import { exactly, Usage } from '../arguments.mts';
 import { command } from '../command.mts';
-import { compare } from '../compare.mts';
+import { compare, NoLoader } from '../compare.mts';
 import { type ConfigScope, keyPath, SCOPES, type SetKey, valueOf } from '../config-edit.mts';
 import { write } from '../config-write.mts';
 import { forward } from '../forward.mts';
@@ -46,7 +46,10 @@ export default command({
   },
   async run(c) {
     if (c.name === 'config set') write(c);
-    else if (c.name === 'config compare') console.log(JSON.stringify({ rows: (await compare()).rows }, null, 2));
+    else if (c.name === 'config compare') {
+      const { rows } = await compare().catch((e: unknown) => { if (e instanceof NoLoader) return e; throw e; });
+      console.log(JSON.stringify({ rows }, null, 2));
+    }
     else forward(loaderPath(), c.name === 'config show' ? [process.cwd(), '--models', ...(c.json ? ['--json'] : [])] : ['--schema']);
   },
   action: (c) => (c.name === 'config set' ? { command: c.name, target: `${c.scope} ${c.key.join('.')}` } : undefined),

@@ -27,7 +27,7 @@ type Spec = { grade: Grade; effort: string | [string, string] };
 type Value = Grade | Spec | Candidate[];
 type Reviewer = Value | { command: string };
 // The monitor roles; propose() takes those its caller gives.
-const MONITOR_ROLES = ['judge', 'improve', 'analyze'] as const;
+const MONITOR_ROLES = ['judge', 'improve', 'analyze', 'triage'] as const;
 type Models = { build: Value; review: Reviewer[]; light: Value } & Partial<Record<(typeof MONITOR_ROLES)[number], Value>>;
 // OpenCode's grade lists open models, each run on the route a pick finds at run time.
 type Table = Partial<Record<string, Record<Grade, { model: string; effort?: string } | { model: string }[]>>>;
