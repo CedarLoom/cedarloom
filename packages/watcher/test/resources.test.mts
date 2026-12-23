@@ -4,7 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { attribute, keepPoll, keepReading, parseCwds, parseProcesses, pastReadings, readResources } from '../src/resources.mts';
+import type { Readings } from '../src/capacity.mts';
+import { attribute, keepPoll, keepReading, parseCwds, parseProcesses, pastReadings, type Reading, readResources } from '../src/resources.mts';
 
 const KiB = 1024, MiB = 2 ** 20;
 // pid ppid rss(KiB) %cpu command
@@ -33,7 +34,7 @@ const PS = `
 700   650     1000  0.0 /usr/bin/node /p/watcher/cedarloom.mts resources
 650     1     4000  0.0 /usr/bin/node /usr/lib/node_modules/@cedarloom/cli/dist/cedarloom.mjs resources
 `;
-const JOBS = [
+const JOBS: Parameters<typeof attribute>[1]['jobs'] = [
   { job: 'job-a', repo: 'o/r', number: 7, agent: 'claude', model: 'opus', started: '2026-12-15T08:00:00Z', worktree: '/s/session/plain/job-a/worktree' },
   { job: 'job-b', repo: 'o/r', number: 8, agent: null, model: null, started: '2026-12-15T09:00:00Z', worktree: null },
   { job: 'job-c', repo: 'o/r', number: 9, agent: 'codex', model: 'gpt', started: '2026-12-15T09:30:00Z', worktree: '/w/job-c' },
@@ -48,6 +49,7 @@ test('resources: each process counts once, in the most specific component, a wor
   const [workers, watcher, app, sandbox, other] = attribute(parseProcesses(PS), { ...CONTEXT, self: [700, 650], cwd: CWD, containers: { ids: ['aaa111'], shared: true } });
   // A worker's grandchild counts under that worker, a worker the watcher started there and not under the watcher, an agent by its working
   // folder, also under the worktree's real path; a job with no process has no row.
+  assert.ok(workers?.id === 'workers' && watcher?.id === 'watcher' && app && sandbox?.id === 'sandbox' && other);
   assert.deepEqual(workers.children.map((w) => [w.job, w.rssBytes, w.processes]), [['job-a', 440000 * KiB, 3], ['job-b', 7000 * KiB, 1], ['job-c', 200000 * KiB, 1], ['job-e', 60000 * KiB, 1]]);
   assert.deepEqual(watcher.children.map((c) => [c.id, c.rssBytes, c.processes]), [['supervisor', 5000 * KiB, 1], ['run', 40000 * KiB, 1], ['children', 30000 * KiB, 1]]);
   assert.deepEqual([app.rssBytes, app.processes], [80000 * KiB, 1]);
@@ -59,13 +61,13 @@ test('resources: each process counts once, in the most specific component, a wor
 
 test('resources: in a checkout, a script of its packages counts as another CedarLoom process', () => {
   const scan = fileURLToPath(new URL('../../monitor/src/scan.mts', import.meta.url));
-  const other = attribute(parseProcesses(`500 1 20000 0.0 /usr/bin/node ${scan} --json`), { ...CONTEXT, self: [], cwd: new Map(), containers: null }).at(-1);
+  const other = attribute(parseProcesses(`500 1 20000 0.0 /usr/bin/node ${scan} --json`), { ...CONTEXT, self: [], cwd: new Map(), containers: null }).at(-1)!;
   assert.deepEqual([other.id, other.processes], ['other', 1]);
 });
 
 test('resources: status JSON carries the machine, the total as the sum of the components, and each component with its use', () => {
   const vmStat = 'Mach Virtual Memory Statistics: (page size of 16384 bytes)\nPages free:  1000.\nPages inactive:  1000.\nPages purgeable:  0.\nPages occupied by compressor:  2048.\nSwapins:  0.\nSwapouts:  0.\n';
-  const read = () => ({ platform: 'darwin', ps: () => '', vmStat: () => vmStat, sysctl: () => '1', procVmstat: () => '', usage: () => [], total: 64 * 2 ** 30, free: 0, load: 3.5, parallelism: 12, diskFree: 0 });
+  const read = (): Readings => ({ platform: 'darwin', ps: () => '', vmStat: () => vmStat, sysctl: () => '1', procVmstat: () => '', usage: () => [], total: 64 * 2 ** 30, free: 0, cpu: null, load: 3.5, parallelism: 12, diskFree: 0 });
   const r = readResources(CONTEXT, read, () => PS, () => CWD, () => null);
   assert.deepEqual(r.machine, { totalBytes: 64 * 2 ** 30, usedBytes: 64 * 2 ** 30 - 2000 * 16384, compressedBytes: 2048 * 16384, freeBytes: 1000 * 16384, pressure: 'normal', load: 3.5, cores: 12 });
   assert.deepEqual(r.holds, { compressedBytes: 16 * 2 ** 30, freeBytes: 64 * MiB });
@@ -73,7 +75,8 @@ test('resources: status JSON carries the machine, the total as the sum of the co
   // containers read, no container monitor counts and shared is unknown.
   assert.deepEqual(r.total, { rssBytes: (5000 + 40000 + 30000 + 7000 + 440000 + 200000 + 12000 + 40000 + 9000000 + 80000 + 20000 + 1000 + 4000) * KiB, cpuPercent: 110.8, processes: 15 });
   assert.deepEqual(r.components.map((c) => [c.id, c.processes]), [['workers', 5], ['watcher', 3], ['app', 1], ['sandbox', 3], ['other', 3]]);
-  assert.equal(r.components.find((c) => c.id === 'sandbox').shared, null);
+  const sandbox = r.components.find((c) => c.id === 'sandbox');
+  assert.equal(sandbox?.id === 'sandbox' && sandbox.shared, null);
 });
 
 test('resources: a working folder lsof escapes outside ASCII reads as the folder', () => {
@@ -82,7 +85,7 @@ test('resources: a working folder lsof escapes outside ASCII reads as the folder
 
 test('resources: history: each kept reading drops the lines older than 24 hours before its time, and the file stays under 1 MiB', () => {
   const file = join(mkdtempSync(join(tmpdir(), 'resources-')), 'resources.jsonl');
-  const reading = (at, pressure = 'normal') => ({ at, machine: { usedBytes: 8 * 2 ** 30, pressure }, components: { workers: { rssBytes: 1, cpuPercent: 2 }, watcher: { rssBytes: 3, cpuPercent: 0.5 } } });
+  const reading = (at: string, pressure = 'normal'): Reading => ({ at, machine: { usedBytes: 8 * 2 ** 30, pressure }, components: { workers: { rssBytes: 1, cpuPercent: 2 }, watcher: { rssBytes: 3, cpuPercent: 0.5 } } });
   keepReading(file, reading('2026-12-14T09:00:00.000Z'));
   keepReading(file, reading('2026-12-14T11:00:00.000Z'));
   keepReading(file, reading('2026-12-15T10:00:00.000Z'));
@@ -96,15 +99,15 @@ test('resources: history: each kept reading drops the lines older than 24 hours 
 
 test('resources: history: a poll whose reading fails logs one warning and goes on', () => {
   const file = join(mkdtempSync(join(tmpdir(), 'resources-')), 'resources.jsonl');
-  const warned = [];
+  const warned: string[] = [];
   keepPoll(file, () => { throw new Error('ps output unreadable'); }, (line) => warned.push(line));
   assert.equal(warned.length, 1);
-  assert.match(warned[0], /ps output unreadable/);
+  assert.match(warned[0]!, /ps output unreadable/);
 });
 
 test('resources report the hold thresholds from host.json or defaults alongside machine.freeBytes', () => {
   const vmStat = 'Mach Virtual Memory Statistics: (page size of 16384 bytes)\nPages free:  500.\nPages inactive:  1000.\nPages purgeable:  0.\nPages occupied by compressor:  4096.\nSwapins:  0.\nSwapouts:  0.\n';
-  const read = () => ({ platform: 'darwin', ps: () => '', vmStat: () => vmStat, sysctl: () => '1', procVmstat: () => '', usage: () => [], total: 32 * 2 ** 30, free: 0, load: 1.0, parallelism: 8, diskFree: 0 });
+  const read = (): Readings => ({ platform: 'darwin', ps: () => '', vmStat: () => vmStat, sysctl: () => '1', procVmstat: () => '', usage: () => [], total: 32 * 2 ** 30, free: 0, cpu: null, load: 1.0, parallelism: 8, diskFree: 0 });
   const folder = mkdtempSync(join(tmpdir(), 'resources-host-'));
   const defaults = readResources({ ...CONTEXT, folder }, read, () => PS, () => CWD, () => null);
   assert.equal(defaults.machine.freeBytes, 500 * 16384);
@@ -125,14 +128,14 @@ test('readings keep the compressor and free memory, and lines without them still
   const old = { at: '2026-12-15T10:00:00.000Z', machine: { usedBytes: 8 * 2 ** 30, pressure: 'normal' }, components: { workers: { rssBytes: 1, cpuPercent: 2 } } };
   writeFileSync(file, `${JSON.stringify(old)}\n`);
   const vmStat = 'Mach Virtual Memory Statistics: (page size of 16384 bytes)\nPages free:  750.\nPages inactive:  1000.\nPages purgeable:  0.\nPages occupied by compressor:  3000.\nSwapins:  0.\nSwapouts:  0.\n';
-  const read = () => ({ platform: 'darwin', ps: () => '', vmStat: () => vmStat, sysctl: () => '1', procVmstat: () => '', usage: () => [], total: 32 * 2 ** 30, free: 0, load: 1.0, parallelism: 8, diskFree: 0 });
-  const warned = [];
+  const read = (): Readings => ({ platform: 'darwin', ps: () => '', vmStat: () => vmStat, sysctl: () => '1', procVmstat: () => '', usage: () => [], total: 32 * 2 ** 30, free: 0, cpu: null, load: 1.0, parallelism: 8, diskFree: 0 });
+  const warned: string[] = [];
   keepPoll(file, () => ({ ...readResources(CONTEXT, read, () => PS, () => CWD, () => null), at: '2026-12-15T12:00:00.000Z' }), (line) => warned.push(line));
   assert.deepEqual(warned, []);
   const past = pastReadings(file, '2026-12-15T09:00:00.000Z');
   assert.equal(past.length, 2);
-  assert.deepEqual(past[0].machine, { usedBytes: 8 * 2 ** 30, pressure: 'normal' });
-  assert.deepEqual(past[1].machine, { usedBytes: 32 * 2 ** 30 - 1750 * 16384, compressedBytes: 3000 * 16384, freeBytes: 750 * 16384, pressure: 'normal' });
+  assert.deepEqual(past[0]!.machine, { usedBytes: 8 * 2 ** 30, pressure: 'normal' });
+  assert.deepEqual(past[1]!.machine, { usedBytes: 32 * 2 ** 30 - 1750 * 16384, compressedBytes: 3000 * 16384, freeBytes: 750 * 16384, pressure: 'normal' });
 });
 
 test('resources: a job whose worktree is slot 1 does not claim a process that names slot 10', () => {
@@ -141,8 +144,9 @@ test('resources: a job whose worktree is slot 1 does not claim a process that na
 600     1  2000  0.0 /usr/bin/node /p/providers/session/plain.mts run /s/slots/repo-0123456789ab/10/x
 601     1  3000  0.0 /usr/bin/node /p/providers/session/plain.mts run /s/slots/repo-0123456789ab/1/x
 `;
-  const job = (id, n) => ({ job: id, repo: 'o/r', number: null, agent: null, model: null, started: '2026-12-15T00:00:00Z', worktree: `/s/slots/repo-0123456789ab/${n}` });
-  const [a, b] = ['00000000-0000-4000-8000-00000000000a', '00000000-0000-4000-8000-00000000000b'];
+  const job = (id: string, n: number) => ({ job: id, repo: 'o/r', number: null, agent: null, model: null, started: '2026-12-15T00:00:00Z', worktree: `/s/slots/repo-0123456789ab/${n}` });
+  const a = '00000000-0000-4000-8000-00000000000a', b = '00000000-0000-4000-8000-00000000000b';
   const [workers] = attribute(parseProcesses(ps), { jobs: [job(a, 1), job(b, 10)], supervisor: null, run: null, plugin: '/p', self: [], cwd: new Map(), containers: null });
+  assert.ok(workers?.id === 'workers');
   assert.deepEqual(workers.children.map((w) => [w.job, w.rssBytes]), [[a, 3000 * KiB], [b, 2000 * KiB]]);
 });
