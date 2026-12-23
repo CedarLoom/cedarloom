@@ -5,6 +5,7 @@ import { appendFileSync, closeSync, constants, existsSync, lstatSync, mkdirSync,
 import { basename, dirname, join, resolve } from 'node:path';
 import { credentialed, refuseOtherOrigin, sandboxOrigin } from './origin.mts';
 import { mainCheckout } from './pinned-env.mts';
+import { readSmall } from './salvage.mts';
 import { git, inside, mergeInto, otherHolder, realOr, refusal } from './worker.mts';
 import { clearRun } from './worker-files.mts';
 
@@ -12,11 +13,40 @@ import { clearRun } from './worker-files.mts';
 export const cloned = (job: { sandbox?: string }) => job.sandbox !== undefined && job.sandbox !== 'none';
 
 // Removes a job's worktree after its checks: a clone of its own as a folder, a linked worktree through git with --force (salvage.mts
-// decide), or git's record of one that is gone.
-export function dropWorktree(repo: string, worktree: string, clone: boolean) {
-  if (clone) rmSync(worktree, { recursive: true, force: true });
-  else if (existsSync(worktree)) git(repo, 'worktree', 'remove', '--force', worktree);
-  else git(repo, 'worktree', 'prune');
+// decide), or git's record of one that is gone: there says whether the checks saw it, as a start can have taken its slot since.
+export function dropWorktree(repo: string, worktree: string, clone: boolean, there: boolean) {
+  if (there && clone) rmSync(worktree, { recursive: true, force: true });
+  else if (there) git(repo, 'worktree', 'remove', '--force', worktree);
+  // A clone that is gone too holds no record.
+  else if (existsSync(repo)) git(repo, 'worktree', 'prune');
+}
+
+// Where worktree is, by its real path, of the places a start makes one: state, the job folder id of root or root's slots, or clone,
+// <clone>.worktrees; null for another. A link or a .. on the way could lead to the user's own.
+export function placed(root: string, id: string, { repo, worktree }: { repo: string; worktree: string }): 'state' | 'clone' | null {
+  const top = realOr(worktree);
+  // A worktree that is gone has no real path, so the place counts as written too.
+  const below = (place: string) => [resolve(place), realOr(place)].some((dir) => top !== dir && inside(top, dir));
+  if (below(join(root, id)) || below(join(root, 'slots'))) return 'state';
+  let clone = repo;
+  try { clone = git(repo, 'rev-parse', '--show-toplevel'); } catch { /* gone or unusable: the path as the job names it */ }
+  return below(`${clone}.worktrees`) ? 'clone' : null;
+}
+
+// The git folder of a job whose job.json names none (gitDir), or '' when it is not certain: the .git of a clone of its own, which
+// foreignGit has checked, else the one linked worktree of the clone whose record names this worktree. It reads the clone's side alone,
+// never the worktree's .git file, which a command in the worktree can rewrite.
+export function gitFolder(job: { repo: string; worktree: string; sandbox?: string }): string {
+  const { repo, worktree } = job;
+  const own = join(realpathSync(worktree), '.git');
+  if (cloned(job)) return own;
+  if (!existsSync(repo)) return '';
+  const records = join(git(repo, 'rev-parse', '--path-format=absolute', '--git-common-dir'), 'worktrees');
+  const found = (existsSync(records) ? readdirSync(records) : []).map((name) => join(records, name)).filter((dir) => {
+    const file = readSmall(join(dir, 'gitdir'))?.trim();
+    return file ? join(realOr(dirname(resolve(dir, file))), basename(file)) === own : false;
+  });
+  return found.length === 1 ? found[0] as string : '';
 }
 
 // Why the git of a job's own clone at worktree points elsewhere, or null: the worktree is no real folder, its .git is a link, a file or

@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { delimiter, join } from 'node:path';
+import { basename, delimiter, dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
@@ -14,6 +14,7 @@ import { killGroup } from '../../shared/test/leftovers.mts';
 
 const SCRIPT = fileURLToPath(new URL('../src/session/plain.mts', import.meta.url));
 const { pause } = await import('../src/session/cleanup.mts');
+const { dropWorktree } = await import('../src/session/worktree.mts');
 const { cloneOriginUrl } = await import('../src/session/origin.mts');
 const { pluginDirs } = await import('../src/session/settings.mts');
 const { boxJobOf } = await import('../src/session/start.mts');
@@ -360,7 +361,7 @@ test('plain provider: cleanup of a finished job removes the containers started f
   const env = { ...process.env, PATH: `${bin}${delimiter}${process.env['PATH']}`, XDG_STATE_HOME: join(root, 'state'), CODEX_HOME };
   // A job of an ended worker (no process has its pid's start time), or with live of this running process, its worktree detached at origin's head.
   const job = (id: string, live = false) => {
-    const worktree = join(root, `wt-${id}`);
+    const worktree = join(root, 'repo.worktrees', `wt-${id}`);
     execFileSync('git', ['-C', repo, 'worktree', 'add', '-q', '--detach', worktree, 'origin/main']);
     const dir = join(root, 'state', 'cedarloom', 'session', 'plain', id);
     mkdirSync(dir, { recursive: true });
@@ -442,6 +443,105 @@ test('plain provider: cleanup rewritten git file: a job whose worktree .git file
   const kept = spawnSync(process.execPath, [SCRIPT, 'cleanup', made.id], { env: { ...process.env, XDG_STATE_HOME: state }, encoding: 'utf8' });
   assert.deepEqual([kept.status, JSON.parse(kept.stdout)], [1, { job: made.id, removed: false, reason: 'its .git is a repository of its own, not the git folder its start recorded' }]);
   assert.equal(existsSync(join(made.worktree, '.git', 'HEAD')), true);
+});
+
+test('plain provider: cleanup of a job.json without a git folder takes the clone\'s record of its worktree: a clean one goes, work stays until its salvage, and an unrecorded folder and a path that leads to another worktree stay', () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'plain-unnamed-')));
+  const state = join(root, 'state'), salvage = join(root, 'salvage');
+  const clone = clonedRepo(root);
+  const job = () => {
+    const made = plainJob(state, clone);
+    const file = join(state, 'cedarloom', 'session', 'plain', made.id, 'job.json');
+    const { gitDir: _, ...older } = JSON.parse(readFileSync(file, 'utf8'));
+    writeFileSync(file, JSON.stringify(older));
+    return { ...made, folder: dirname(file) };
+  };
+  const cleanup = (id: string, ...args: string[]) => JSON.parse(spawnSync(process.execPath, [SCRIPT, 'cleanup', id, ...args], { env: { ...process.env, XDG_STATE_HOME: state }, encoding: 'utf8' }).stdout);
+  const clean = job();
+  assert.equal(cleanup(clean.id).removed, true);
+  assert.deepEqual([existsSync(clean.worktree), existsSync(clean.folder)], [false, false]);
+
+  const work = job();
+  writeFileSync(join(work.worktree, 'notes.txt'), 'only here\n');
+  assert.equal(cleanup(work.id).reason, 'uncommitted changes in 1 paths');
+  assert.equal(readFileSync(join(work.worktree, 'notes.txt'), 'utf8'), 'only here\n');
+  gitAt(clone)('remote', 'set-head', 'origin', 'main');
+  assert.equal(cleanup(work.id, '--salvage', salvage).salvaged, salvage);
+  assert.match(readFileSync(join(salvage, 'changes.diff'), 'utf8'), /\+only here/);
+  assert.equal(existsSync(work.worktree), false);
+
+  // The user's own worktree of the same clone.
+  const own = join(root, 'own');
+  gitAt(clone)('worktree', 'add', '-q', '--detach', own, 'origin/main');
+  // A worktree whose record is gone from the clone, and whose .git file names the user's own.
+  const unrecorded = job();
+  const record = gitAt(unrecorded.worktree)('rev-parse', '--absolute-git-dir').toString().trim();
+  rmSync(record, { recursive: true });
+  writeFileSync(join(unrecorded.worktree, '.git'), readFileSync(join(own, '.git')));
+  assert.match(cleanup(unrecorded.id, '--salvage', join(root, 'none')).reason, /names no git folder \(gitDir\), and .* has no worktree at/);
+  assert.ok(existsSync(join(unrecorded.worktree, 'README.md')));
+  assert.ok(existsSync(join(own, 'README.md')));
+
+  // A .. on the way to the user's own worktree.
+  const led = job();
+  const file = join(led.folder, 'job.json');
+  writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), worktree: `${led.worktree}/../../own` }));
+  assert.match(cleanup(led.id).reason, /is not where a start makes one/);
+  assert.ok(existsSync(join(own, 'README.md')));
+});
+
+test('plain provider: cleanup keeps a worktree that is not the job\'s own any more: a link in its place, one a job of another provider holds, one a start is making and one on a volume that may not be mounted', () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'plain-foreign-')));
+  const state = join(root, 'state'), session = join(state, 'cedarloom', 'session');
+  const clone = clonedRepo(root);
+  const cleanup = (id: string, ...args: string[]) => JSON.parse(spawnSync(process.execPath, [SCRIPT, 'cleanup', id, ...args], { env: { ...process.env, XDG_STATE_HOME: state }, encoding: 'utf8' }).stdout);
+  const own = join(root, 'own');
+  gitAt(clone)('worktree', 'add', '-q', '--detach', own, 'origin/main');
+  writeFileSync(join(own, 'notes.txt'), 'only here\n');
+  gitAt(clone)('remote', 'set-head', 'origin', 'main');
+  const linked = plainJob(state, clone);
+  rmSync(linked.worktree, { recursive: true });
+  symlinkSync(own, linked.worktree);
+  assert.equal(cleanup(linked.id, '--salvage', join(root, 'none')).reason, 'its worktree is no folder: a link or a file is in its place');
+  assert.deepEqual([existsSync(join(own, '.git')), readFileSync(join(own, 'notes.txt'), 'utf8')], [true, 'only here\n']);
+
+  // A folder on the way that is a link, to one where the user has a worktree of the same name; job.json names the git folder.
+  const behind = plainJob(state, clone), theirs = join(root, 'theirs');
+  const user = join(theirs, basename(behind.worktree));
+  renameSync(`${clone}.worktrees`, join(root, 'moved'));
+  gitAt(clone)('worktree', 'add', '-q', '--detach', user, 'origin/main');
+  mkdirSync(join(session, 'plain', 'slots'), { recursive: true });
+  symlinkSync(theirs, join(session, 'plain', 'slots', 'clone'));
+  const file = join(session, 'plain', behind.id, 'job.json');
+  writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), worktree: join(session, 'plain', 'slots', 'clone', basename(user)), gitDir: gitAt(user)('rev-parse', '--absolute-git-dir').toString().trim() }));
+  assert.match(cleanup(behind.id).reason, /is not where a start makes one/);
+  assert.ok(existsSync(join(user, 'README.md')));
+
+  const reused = plainJob(state, clone);
+  const other = join(session, 'terminal', '00000000-0000-4000-8000-000000000001');
+  mkdirSync(other, { recursive: true });
+  // The start of the other job has not written its job.json yet, then it has.
+  assert.equal(cleanup(reused.id).reason, 'a job that is starting may have made its worktree');
+  writeFileSync(join(other, 'job.json'), JSON.stringify({ worktree: reused.worktree }));
+  assert.equal(cleanup(reused.id).worktree, 'kept: job 00000000-0000-4000-8000-000000000001 holds it');
+  assert.ok(existsSync(join(reused.worktree, 'README.md')));
+
+  // One that a start made after the checks saw none there.
+  dropWorktree(clone, reused.worktree, false, false);
+  dropWorktree(clone, reused.worktree, true, false);
+  assert.ok(existsSync(join(reused.worktree, 'README.md')));
+
+  // The state folder moved: job.json names the worktree's old path.
+  const moved = plainJob(state, clone), record = join(session, 'plain', moved.id, 'job.json');
+  writeFileSync(record, JSON.stringify({ ...JSON.parse(readFileSync(record, 'utf8')), worktree: join(root, 'old-state', 'slots', '1') }));
+  assert.match(cleanup(moved.id).reason, /or a folder moved/);
+  assert.ok(existsSync(record));
+
+  const away = plainJob(state, clone);
+  renameSync(`${clone}.worktrees`, join(root, 'away'));
+  renameSync(clone, join(root, 'away-clone'));
+  assert.match(cleanup(away.id).reason, /a volume may not be mounted/);
+  assert.ok(existsSync(join(session, 'plain', away.id, 'job.json')));
 });
 
 // A Claude Code session id, as Claude Code names one.
