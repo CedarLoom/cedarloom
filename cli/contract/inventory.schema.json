@@ -35,20 +35,13 @@
             "string",
             "null"
           ]
-        },
-        "account": {
-          "type": [
-            "string",
-            "null"
-          ]
         }
       },
       "required": [
         "agent",
         "version",
         "model",
-        "effort",
-        "account"
+        "effort"
       ]
     },
     "plugins": {
