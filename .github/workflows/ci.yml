@@ -573,6 +573,7 @@ jobs:
   # A draft's run skips jobs a merge needs, so it skips this one too, which then takes no machine. A change of title or text skips it
   # likewise. A skipped job never reports as `check`: a skipped `check` would count as passed and replace a failed one. GitHub shows a
   # skipped job under its unevaluated name or its key, so the key is not `check`, and the name is `check` for a run that judges alone.
+  # Its draft and edit branches guard the day GitHub evaluates the name of a skipped job.
   required:
     name: ${{ github.event.action == 'edited' && !github.event.changes.base && 'title or text edit (runs nothing)' || github.event.pull_request.draft && 'draft (mark ready to start the full run)' || 'check' }}
     if: ${{ always() && github.event_name != 'push' && !github.event.pull_request.draft && (github.event.action != 'edited' || github.event.changes.base) }}
