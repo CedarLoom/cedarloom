@@ -403,3 +403,33 @@ test('gitea and forgejo trigger events: a conflict by mergeable_state, else by a
   assert.deepEqual(keys(forge, 'workflow.completed', { workflows: ['ci.yml'], conclusions: ['failure'] }), ['run:1:1797033600', 'run:2:1797033600']);
   assert.deepEqual(keys(forge, 'workflow.completed', { branches: ['feature'] }), ['run:2:1797033600']);
 });
+
+test('forgejo run reads: head, branch and completed runs ask what Forgejo reads and map its fields', () => {
+  // The shape of modules/structs/action.go ActionRun, Forgejo v15.
+  const push = { id: 7, title: 'fix: cache', workflow_id: 'ci.yml', index_in_repo: 3, prettyref: 'main', commit_sha: SHA, is_fork_pull_request: false, event: 'push', trigger_event: 'push', event_payload: '{}', status: 'failure', created: '2026-12-15T10:00:00Z', updated: '2026-12-15T10:05:00Z', html_url: 'https://forgejo.example.com/acme/app/actions/runs/3' };
+  const fork = { ...push, id: 8, prettyref: '#12', is_fork_pull_request: true, event: 'pull_request', trigger_event: 'pull_request', status: 'running', event_payload: JSON.stringify({ pull_request: { head: { ref: 'feat/cache', repo: { full_name: 'eve/app' } } } }) };
+  // A scheduled run's ref is the bare branch; an AGit pull request's run is a fork's though its payload names the base repository.
+  const nightly = { ...push, id: 9, event: 'schedule', trigger_event: 'schedule' };
+  const agit = { ...fork, id: 10, event_payload: JSON.stringify({ pull_request: { head: { ref: 'x', repo: { full_name: 'acme/app' } } } }) };
+  const reply = (...workflow_runs: object[]) => ({ status: 200, headers: {}, body: JSON.stringify({ total_count: workflow_runs.length, workflow_runs }) });
+  const { on, calls } = makeProvider({
+    'GET /repos/acme/app/actions/runs': (url: string) => (url.includes('ref=main&') ? reply(nightly) : url.includes('ref=refs%2Fheads') ? reply(push) : reply(fork, push)),
+    'GET /repos/acme/app/actions/runs/10': { status: 200, headers: {}, body: JSON.stringify(agit) },
+  }, 'forgejo');
+  const seen = (runs: ReturnType<typeof on.headRuns>) => runs.map((r) => [r.id, r.name, r.event, r.status, r.conclusion, r.headSha, r.headRepository]);
+  const pushed = [7, 'ci.yml', 'push', 'completed', 'failure', SHA, 'acme/app'];
+  const forked = [8, 'ci.yml', 'pull_request', 'in_progress', null, SHA, 'eve/app'];
+  assert.deepEqual(seen(on.headRuns('acme/app', SHA)), [forked, pushed]);
+  assert.deepEqual(seen(on.branchRuns('acme/app', 'feat/cache')), [forked]);
+  assert.deepEqual(on.completedRuns('acme/app', 'main').map((r) => [r.id, r.event]), [[9, 'schedule'], [7, 'push']]);
+  assert.equal(on.runHeadRepository('acme/app', 10), '');
+  on.branchRuns('acme/app', 'refs/pull/12/head');
+  assert.deepEqual(calls.map((c) => c.path), [
+    `/repos/acme/app/actions/runs?head_sha=${SHA}&limit=50&page=1`,
+    '/repos/acme/app/actions/runs?limit=50&page=1',
+    '/repos/acme/app/actions/runs?ref=refs%2Fheads%2Fmain&status=success&status=failure&status=cancelled&status=skipped&limit=50&page=1',
+    '/repos/acme/app/actions/runs?ref=main&status=success&status=failure&status=cancelled&status=skipped&limit=50&page=1',
+    '/repos/acme/app/actions/runs/10',
+    '/repos/acme/app/actions/runs?ref=refs%2Fpull%2F12%2Fhead&limit=50&page=1',
+  ]);
+});
