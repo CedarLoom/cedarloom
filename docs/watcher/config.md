@@ -280,7 +280,7 @@ A level is a table: for each action and each risk class (`routine`, `elevated`, 
 | Action | What it decides | Class |
 |---|---|---|
 | `questions` | The watcher's stops above and the worker's questions | the failed build run's retry `routine`; a worker's question at the class its level lets it decide; every other stop `critical` |
-| `merge` | A high merge grade, weakened tests and `merge.before` holds | `critical` |
+| `merge` | A high merge grade, weakened tests and `merge.before` holds; a [kaizen proposal](follow-ups.md#merge-grade)'s pull request asks at every level | `critical` |
 | `sensitivePaths` | Your `sensitivePaths` | `critical` |
 | `ciPaths` | The built-in workflows and CI: `.github/workflows` and its peers on every host, Copilot's custom agents ([Sensitive paths](follow-ups.md#sensitive-paths)) | `critical` |
 | `hookPaths` | The built-in hooks and host-run config: `orca.yaml`, agent settings, skills and subagents, MCP servers, editor tasks, git hooks, dev containers and container files | `critical` |
