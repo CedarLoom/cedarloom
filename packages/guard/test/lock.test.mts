@@ -78,7 +78,7 @@ test('lock: an agent without its settings is not locked, also beside other setti
   changed(CODEX, () => writeFileSync(CODEX, 'allowed_approval_policies = ["on-request"]\n'), () => assert.deepEqual(states().map((s) => s.state), ['locked', 'none']));
   changed(CODEX, () => writeFileSync(CODEX, `allowed_approval_policies = ["on-request"]\n${codex.lock.text(runOf('codex', folder)).replace(/managed_dir = .*/, 'managed_dir = "/opt/hooks"')}`), () => assert.equal(states()[1]!.state, 'locked'));
   const block = codex.lock.text(runOf('codex', folder));
-  changed(CODEX, () => writeFileSync(CODEX, block.replace('[features]', '[features] # the hooks').replace('hooks = true', 'hooks = true # on')), () => assert.equal(states()[1]!.state, 'locked'));
+  changed(CODEX, () => writeFileSync(CODEX, block.replace('[features]', '[features]# the hooks').replace('hooks = true', 'hooks = true # don\'t change, see #1')), () => assert.equal(states()[1]!.state, 'locked'));
   for (const text of [block.replace('[features]\nhooks = true', '[features]\n[notes]\nhooks = true'), `note = """\n${block}"""\n`, `[features]\nx = true\n${block}`, block.replace('"^apply_patch$"', '"^other$"'), block.replace(/onFailure = "block"\n$/, '')]) {
     changed(CODEX, () => writeFileSync(CODEX, text), () => assert.equal(states()[1]!.state, 'faulty', text));
   }
