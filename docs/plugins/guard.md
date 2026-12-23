@@ -84,6 +84,6 @@ Each refusal of the [guard](github.md#guard) ends with the id of its rule in bra
 
 An [extension](../cli/ext.md) runs through `cedarloom ext run`, which checks the approval, the approved commit and, for an action, the owner's confirmation or grant before any of its code runs. `cedarloom-ext-run` keeps a session on that way: a command that runs a file in the folder of an installed extension is refused, and the refusal names the `cedarloom ext run` call to make instead.
 
-- It holds for a path in any spelling, a path from inside the folder, a file given to an interpreter and a link, by where the path leads. Reading the folder passes.
+- It holds for an absolute and a relative path, a path from the folder itself, a file given to a shell or an interpreter, and a link: a path counts by where it leads. Reading the folder with `cat`, `ls`, `grep` and the like passes.
 - What it protects is the grant: an action the owner has not confirmed or granted does not run on a session's own decision.
 - The guard judges the command a session gives, not what a program or a script then starts, and it knows an extension by its folder in the store, not by a copy of its code elsewhere. What a session's processes may reach at all is set by the [sandbox](../providers/sandbox.md) of its worker.

@@ -1,6 +1,6 @@
 // Whether a command runs a file of an installed extension by its path, past the approval and the grant that cedarloom ext run checks first
 // (docs/plugins/guard.md#extensions). The file counts by where its path leads, as an owner's file does (owner-files.mts identity).
-import { readFileSync } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { program, RUNNERS, shown } from '@cedarloom/config/guard-names';
 import type { RuleText } from '@cedarloom/config/guard-rules';
@@ -10,30 +10,42 @@ import { stateFolder } from '@cedarloom/shared/state';
 import { OWNER_GRANTS, TEXTS } from './cedarloom.mts';
 import { SHELLS } from './commands.mts';
 import { above, expand, from, home, identity, isFolder, type Keys, readings, whole } from './owner-files.mts';
-import { RUN_FILL, unwrap } from './unwrap.mts';
+import { ASSIGNMENT, RUN_FILL, unwrap } from './unwrap.mts';
 
 // Programs that run a file they are given, beside the shells and the runners.
-const INTERPRETERS = /^(?:\.|source|python[\d.]*|perl|ruby|php|osascript)$/;
-// The words of a simple command that may name what it runs: its program and each word of the wrappers before it, by a path (a bare name is looked up
-// in PATH), and every word or option value an interpreter gets.
+const INTERPRETERS = /^(?:\.|source|python[\d.]*|perl|ruby|php|osascript|uv)$/;
+// A last word that shows where a command's own words end.
+const END = '\0end';
+// The words of a simple command that may name what it runs: its program and each wrapper before it, by a path (a bare name is looked up in PATH),
+// and every word or option value an interpreter gets, but those of sh -c, whose text stands in raw as commands of its own.
 function runs(words: string[]): string[] {
-  const rest = unwrap(words);
-  if (typeof rest === 'string') return words.slice(0, 1).filter((w) => w.includes('/'));
-  const [name = '', ...args] = rest.filter((w) => w !== RUN_FILL);
-  const runner = program(name), given = SHELLS.has(runner) || RUNNERS.has(runner) || INTERPRETERS.test(runner) ? args : [];
-  return [...words.slice(0, words.length - args.length).filter((w) => w.includes('/')), ...given.flatMap((w) => [w, w.slice(w.indexOf('=') + 1)]).filter((w) => !w.startsWith('-'))];
+  const read = unwrap([...words, END]);
+  const byPath = (w: string) => w.includes('/') && !ASSIGNMENT.test(w);
+  if (typeof read === 'string') return words.slice(0, 1).filter(byPath);
+  // xargs adds its input's words behind the last one.
+  const [name = '', ...rest] = read.at(-1) === RUN_FILL ? read.slice(0, -1) : read;
+  const args = rest.slice(0, -1), runner = program(name);
+  const text = SHELLS.has(runner) && args.some((w) => /^-[A-Za-z]*$/.test(w) && w.includes('c'));
+  const given = !text && (SHELLS.has(runner) || RUNNERS.has(runner) || INTERPRETERS.test(runner)) ? args : [];
+  const wrappers = words.slice(0, words.length - rest.length).filter((w) => byPath(w) && !unwrap([w]).length);
+  return [...wrappers, ...[name].filter(byPath), ...given.flatMap((w) => [w, w.slice(w.indexOf('=') + 1)]).filter((w) => !w.startsWith('-'))];
 }
+const isFile = (path: string) => { try { return statSync(path).isFile(); } catch { return false; } };
 
 /** The simple command that runs a file of an installed extension, with what its refusal says, or null. raw: the simple commands as written; calls: as the judges read them (calls.mts readCalls), whose cd calls lead to the folders. */
 export function ranExtension(command: string, raw: string[][], calls: string[][], cwd: string, env: NodeJS.ProcessEnv, keys: Keys): { words: string[]; said: Pick<RuleText, 'description' | 'reason'> } | null {
   const store = join(stateFolder(env), 'extensions');
   if (!isFolder(store)) return null;
   const inside = identity([], [store], keys);
-  const named = raw.flatMap((words) => runs(words).map((word) => ({ words, word })));
-  for (const { targets, folders } of readings(command, calls, named.map(({ word }) => word), resolve(home(env), expand(cwd, env)), env, () => above([store]))) {
+  // Each word once, with a command that has it: every shell reading gives the commands again.
+  const named = new Map(raw.flatMap((words) => runs(words).map((word): [string, string[]] => [word, words])));
+  const commands = [...named.values()];
+  for (const { targets, folders } of readings(command, calls, [...named.keys()], resolve(home(env), expand(cwd, env)), env, () => above([store]))) {
     for (const [i, word] of targets.entries()) for (const folder of folders) {
-      const path = whole(from(folder, expand(shown(word), env))), { words } = named[i]!;
-      if (inside.is(path) && !isFolder(path)) return { words, said: { ...TEXTS['cedarloom-ext-run'], ...callsOf(store, path, words, keys) } };
+      const path = from(folder, expand(shown(word), env));
+      if (!isFile(path) || !inside.is(whole(path))) continue;
+      const words = commands[i]!;
+      return { words, said: { ...TEXTS['cedarloom-ext-run'], ...callsOf(store, whole(path), words, keys) } };
     }
   }
   return null;
