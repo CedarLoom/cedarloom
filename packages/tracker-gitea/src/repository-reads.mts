@@ -62,11 +62,12 @@ export const runBranch = (r: GtForgejoRun): string | null => {
   if (typeof ref === 'string' && ref) return ref;
   return r.prettyref && !r.prettyref.startsWith('#') ? r.prettyref : null;
 };
-// A fork's run whose payload names no repository is never repo's own.
+// The fork flag decides: a fork's run is never repo's own, also where its payload names repo (an AGit pull request's does), and a
+// run without the flag is repo's, though a comment's payload names a fork.
 const headRepositoryOf = (repo: string, r: GtForgejoRun): string => {
+  if (!r.is_fork_pull_request) return repo;
   const name = payloadHead(r).repo?.full_name;
-  if (typeof name === 'string' && name) return name;
-  return r.is_fork_pull_request ? '' : repo;
+  return typeof name === 'string' && name.toLowerCase() !== repo.toLowerCase() ? name : '';
 };
 const toForgejoRun = (repo: string, r: GtForgejoRun): CiRun => {
   const conclusion = runConclusionOf(r.status);
@@ -113,10 +114,17 @@ export const giteaReads = (api: GiteaApi) => {
     return [...runs.values()];
   });
   const forgejo = flavor === 'forgejo';
-  const onBranch = (branch: string) => `ref=${encodeURIComponent(`refs/heads/${branch}`)}`;
+  const byRef = (ref: string) => `ref=${encodeURIComponent(ref)}`;
   // Forgejo filters by no head branch, and a pull request's run has the ref refs/pull/<n>/head, so the branch is matched here.
+  // Once that branch is deleted, Forgejo names the pull request's head by that ref.
   // shortcut: the 200 newest runs of the repository; page further once a closed pull request's runs are older than that.
-  const forgejoBranchRuns = (repo: string, branch: string): CiRun[] => forgejoRuns(repo, '', 4, (r) => runBranch(r) === branch);
+  const forgejoBranchRuns = (repo: string, branch: string): CiRun[] => (/^refs\/pull\/\d+\/head$/.test(branch)
+    ? forgejoRuns(repo, byRef(branch))
+    : forgejoRuns(repo, '', 4, (r) => runBranch(r) === branch));
+  // A scheduled run's ref is the bare branch name, every other run's the full one.
+  const forgejoCompletedRuns = (repo: string, branch: string): CiRun[] => [`refs/heads/${branch}`, branch]
+    .flatMap((ref) => forgejoRuns(repo, `${byRef(ref)}&status=success&status=failure&status=cancelled&status=skipped`, 2))
+    .sort((a, b) => b.id - a.id).slice(0, 100);
 
   return {
     latestRelease: (repo) => unlessNotFound(null, () => get<{ tag_name: string }>(`/repos/${repoPath(repo)}/releases/latest`).data.tag_name),
@@ -175,7 +183,7 @@ export const giteaReads = (api: GiteaApi) => {
     headRuns: (repo, head) => (forgejo ? forgejoRuns(repo, `head_sha=${encodeURIComponent(head)}`) : listRuns(repo, `?head_sha=${encodeURIComponent(head)}`)),
     branchRuns: (repo, branch) => (forgejo ? forgejoBranchRuns(repo, branch) : listRuns(repo, `?branch=${encodeURIComponent(branch)}`)),
     completedRuns: (repo, branch) => (forgejo
-      ? forgejoRuns(repo, `${onBranch(branch)}&status=success&status=failure&status=cancelled&status=skipped`, 2)
+      ? forgejoCompletedRuns(repo, branch)
       : listRuns(repo, `?branch=${encodeURIComponent(branch)}&status=completed`, 100)),
     activeWorkflows: (repo) => unlessUnsupported([], () => {
       const data = get<{ workflows?: GtWorkflow[] } | GtWorkflow[]>(`/repos/${repoPath(repo)}/actions/workflows`).data;

@@ -511,14 +511,15 @@ export const gitlab = (run: Run): RepositoryProvider => {
     // GitLab keeps no review texts: an approval and a change request are each a review without one. A reviewer's created_at is when
     // they became one, so a change request is dated by the newest system note of theirs that says so.
     reviews: (repo, n, cached) => {
-      const { notes, of } = textsOf(repo, n, cached);
+      const requested = get<Reviewer[]>(`${mrAt(repo, n)}/reviewers`).filter((r) => r.state === 'requested_changes');
+      const { notes, of } = requested.length ? textsOf(repo, n, cached) : { notes: [], of: associations(repo) };
       const system = notes.flatMap((d) => d.notes).filter((c) => c.system && c.body === 'requested changes');
-      const requestedAt = (r: Reviewer) => system.filter((c) => c.author?.username === r.user.username).map((c) => c.created_at).sort().at(-1) ?? r.created_at;
+      const requestedAt = (r: Reviewer) => system.filter((c) => c.author?.username === r.user.username).map((c) => c.created_at).sort((a, b) => Date.parse(a) - Date.parse(b)).at(-1) ?? r.created_at;
       const url = gitlabLinks.webUrl(repo, { kind: 'pullRequest', number: n });
       const post = (user: User, when: string, state: string) => ({ author: user.username, association: of(user.username), body: '', at: when, url, state });
       return [
         ...get<{ approved_by: { user: User; approved_at?: string }[] }>(`${mrAt(repo, n)}/approvals`).approved_by.map((a) => post(a.user, a.approved_at ?? '', 'APPROVED')),
-        ...get<Reviewer[]>(`${mrAt(repo, n)}/reviewers`).filter((r) => r.state === 'requested_changes').map((r) => post(r.user, requestedAt(r), 'CHANGES_REQUESTED')),
+        ...requested.map((r) => post(r.user, requestedAt(r), 'CHANGES_REQUESTED')),
       ];
     },
     reviewComments: (repo, n, cached) => {
