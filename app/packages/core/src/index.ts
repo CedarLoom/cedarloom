@@ -129,6 +129,7 @@ export {
   BenchSuiteName,
   BenchSuites,
 } from './bench.ts';
+export { AnonymousReport } from './anonymous-report.ts';
 export {
   CliFix,
   CommandOutput,

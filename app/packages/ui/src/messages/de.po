@@ -1588,6 +1588,22 @@ msgid "ui.attention.restore-picked"
 msgstr "Auswahl wiederherstellen ({count})"
 
 #. js-lingui-explicit-id
+msgid "ui.export.open"
+msgstr "Anonymen Bericht exportieren"
+
+#. js-lingui-explicit-id
+msgid "ui.export.title"
+msgstr "Anonymer Bericht der letzten 30 Tage"
+
+#. js-lingui-explicit-id
+msgid "ui.export.intro"
+msgstr "Das ist die ganze Datei. Kein Name, Pfad oder Text von Ihnen steht darin. CedarLoom sendet sie nirgendwohin: Speichern Sie sie und senden Sie sie selbst, wenn Sie möchten."
+
+#. js-lingui-explicit-id
+msgid "ui.export.save"
+msgstr "Diese Datei speichern"
+
+#. js-lingui-explicit-id
 msgid "ui.health.section"
 msgstr "{section, select, problems {Fehlgeschlagene Prüfungen und Warnungen} limits {Grenzen je Bereich} held {Zurückgehaltene Starts nach Grund, letzte 7 Tage} checks {Alle Prüfungen} actions {Aktionen nach außen je Tag} other {{section}}}"
 

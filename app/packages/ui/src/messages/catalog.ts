@@ -235,6 +235,10 @@ export const MESSAGE_IDS = [
   'ui.doctor.plugin',
   'ui.doctor.status',
   'ui.empty',
+  'ui.export.intro',
+  'ui.export.open',
+  'ui.export.save',
+  'ui.export.title',
   'ui.extension.actions',
   'ui.extension.actions-of',
   'ui.extension.ask',
@@ -1213,6 +1217,10 @@ export interface MessagePlaceholders {
   'ui.doctor.plugin': never;
   'ui.doctor.status': 'status';
   'ui.empty': never;
+  'ui.export.intro': never;
+  'ui.export.open': never;
+  'ui.export.save': never;
+  'ui.export.title': never;
   'ui.extension.actions': never;
   'ui.extension.actions-of': 'id';
   'ui.extension.ask': 'action' | 'id';

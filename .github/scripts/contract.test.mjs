@@ -167,6 +167,7 @@ const DOCUMENTS = [
   ['proposals-restore', () => ['proposals', 'restore', dismissed(), '--json']],
   ['mishaps', () => ['mishaps', '--json']],
   ['health', () => ['health', '--json']],
+  ['export', () => ['export', '--json']],
   ['measures', () => ['measures', '--json', '--since', '7d']],
   ['measures-by', () => ['measures', '--json', '--since', '7d', '--by', 'day']],
   ['measures-rows', () => ['measures', '--json', '--since', '7d', '--rows']],

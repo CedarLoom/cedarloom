@@ -1095,6 +1095,12 @@
       ]
     ],
     "ui.empty": ["None."],
+    "ui.export.intro": [
+      "This is the whole file. No name, path or text of yours is in it. CedarLoom sends it nowhere: save it, then send it yourself if you want to."
+    ],
+    "ui.export.open": ["Export anonymous report"],
+    "ui.export.save": ["Save this file"],
+    "ui.export.title": ["Anonymous report of the last 30 days"],
     "ui.extension.actions": ["Actions"],
     "ui.extension.actions-of": [["id"], " actions"],
     "ui.extension.ask": [

@@ -22,6 +22,7 @@
   "dependencies": {
     "@cedarloom/config": "workspace:*",
     "@cedarloom/hosts": "workspace:*",
+    "@cedarloom/monitor": "workspace:*",
     "@cedarloom/shared": "workspace:*",
     "zod": "catalog:"
   },
