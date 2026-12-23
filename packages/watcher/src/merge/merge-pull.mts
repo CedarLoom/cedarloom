@@ -1,11 +1,12 @@
 // The merge of one ready pull request: its base's queue and stack, what holds it for the owner, and what is said after it.
 import { levelFor } from '@cedarloom/config/config';
-import { GRADE_HIGH, gradeComment, inHours } from '@cedarloom/config/grade';
+import { GRADE_HIGH, type Graded, gradeComment, inHours } from '@cedarloom/config/grade';
 import type { ComparedFile } from '@cedarloom/contracts/tracker';
 import { hookFreeGit } from '@cedarloom/shared/git';
 import { sameRepo } from '@cedarloom/shared/repository';
 import { comment, message, note, repositoryOf } from '../common.mts';
 import { type On, ownerTakes, type PullAct } from '../poll/pull-poll.mts';
+import { kaizenIssues } from '../proposals.mts';
 import { runsOf } from '../records/flow-runs.mts';
 import { ownerGate } from '../run-journal.mts';
 import { isFlowRun, stackParent } from '../runs/facts.mts';
@@ -13,7 +14,7 @@ import { stacksOn } from '../stack.mts';
 import { reviewAfterOf } from '../starts/brief.mts';
 import { lastPost } from '../watch.mts';
 import { TOOK } from './comments.mts';
-import { mergeGrade } from './grade.mts';
+import { issuesOfPull, mergeGrade } from './grade.mts';
 import { mergeHold } from './hold.mts';
 import { baseLinks, baseTipOf, fetchBranches, holdsTip, isOwnerKind, landedFiles, manifestHolds, merge, mergeBase, mergedAtNever, MovedUnder, NextPoll, ownerListsOf } from './land.mts';
 import { type Hold, holdLine, MERGE_HELD, mergeHolds, verifiedTree } from './merge-before.mts';
@@ -103,24 +104,33 @@ function judgeMerge(a: PullAct, d: On<'merge'>, way: MergeWay): string {
   // A bot's pull request, maybe the App's, waits for its login: graded without it, the App's would read as another author's;
   // so does a red fix branch's, which may be the App's own fix.
   if (appUnread(pr) && ((hold.owner === null && d.fix !== 'own') || redFixes.includes(pr.headRefName))) throw new NextPoll('not graded: the GitHub App bot login was not read this poll');
-  const graded = hold.owner === null && d.fix !== 'own' ? mergeGrade(repo, pr, poll.jobs, flowRuns, labelledCritical, poll.self ?? '', repoBot) : null;
+  // A pull request whose issue a kaizen proposal was filed as goes to the owner whatever its grade, at every level. A proposals.jsonl
+  // that cannot be read throws: no pull request merges until it can.
+  const filed = hold.owner === null ? kaizenIssues() : new Set<string>();
+  const grades = hold.owner === null && d.fix !== 'own';
+  const issues: ReturnType<typeof issuesOfPull> = grades || filed.size ? issuesOfPull(repo, pr, poll.jobs, flowRuns) : new Map();
+  const own = grades ? mergeGrade(repo, pr, issues, poll.jobs, flowRuns, labelledCritical, poll.self ?? '', repoBot) : null;
+  const kaizen = [...issues.keys()].filter((ref) => filed.has(ref));
+  const graded: Graded | null = kaizen.length ? { grade: 'high', reasons: [`${kaizen.join(', ')} is a filed kaizen proposal`, ...(own?.reasons ?? [])], lines: own?.lines ?? [] } : own;
   const why = graded ? `merge grade ${graded.grade}${graded.reasons.length ? ` (${graded.reasons.join('; ')})` : ''}` : '';
   fence();
   // The owner approved the owner gate of this head: it merges past its high grade.
   const approvedHigh = graded?.grade === 'high' && approved(pr.headRefOid);
   let holds: Hold[] = [];
+  const fixOf = d.fix ? `the fix of red ${base}, ` : '';
+  const step = d.fix ? 'red default branch' : 'owner merge';
   if (hold.owner !== null) {
-    line = `not merged, labelled ${names.needsHuman}: ${d.fix ? `the fix of red ${base}, ` : ''}${hold.owner}`;
-    ownerTakes(a, line, d.fix ? 'red default branch' : 'owner merge');
-  } else if (graded?.grade === 'high' && mergeAt !== 'never' && !approvedHigh) {
+    line = `not merged, labelled ${names.needsHuman}: ${fixOf}${hold.owner}`;
+    ownerTakes(a, line, step);
+  } else if (graded?.grade === 'high' && (mergeAt !== 'never' || kaizen.length > 0) && !approvedHigh) {
     // The comment first, once per head: one that fails leaves the label off, so the next poll posts it.
     if (!lastPost(all, poll.self ?? '', `${GRADE_HIGH} ${pr.headRefOid}:`)) comment(repo, pr.number, gradeComment(pr.headRefOid, graded, names.needsHuman));
     fence();
-    line = `not merged, labelled ${names.needsHuman}: ${why}`;
+    line = `not merged, labelled ${names.needsHuman}: ${kaizen.length ? fixOf : ''}${why}`;
     // The owner gate of the head, in the run that holds it, where one does and waits at no gate of its own: one decision at a time.
     const held = holder();
     if (held && !held.waits) ownerGate(held, repo, pr.number, pr.headRefOid, why);
-    ownerTakes(a, line, 'owner merge');
+    ownerTakes(a, line, kaizen.length ? step : 'owner merge');
   } else if (graded?.grade === 'medium' && !inHours(cfg.mergeHours, new Date())) {
     line = `wait: ${why}, merges within mergeHours ${cfg.mergeHours}`;
   } else if ((holds = mergeHolds(cfg.flow.points.merge.before, { repo, pr: pr.number, head: pr.headRefOid, tree: () => { fetchBranches(hookFreeGit(clone()), pr); return verifiedTree(clone(), pr.headRefOid); }, base: { ref: base, sha: tip }, files: (files as ComparedFile[]).map((f) => f.path) }, (text) => note(poll, `${at} merge.before`, text, 'warn'))).length && (mergeAt !== 'never' || holds.some((h) => h.step.atNever === 'hold'))) {

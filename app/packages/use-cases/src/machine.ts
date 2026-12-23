@@ -8,6 +8,7 @@ import {
   ChoicesDocument,
   ChoicesMade,
   ConfigNever,
+  LastTriage,
   LogDocument,
   type LogQuery,
   type LogRead,
@@ -18,6 +19,8 @@ import {
   SetupChecks,
   UsageReport,
   AccountsReport,
+  type TriageQuery,
+  type TriageRead,
 } from '@cedarloom/core';
 import { type Exec } from './command-runner.ts';
 import type { Opened } from './opened.ts';
@@ -76,6 +79,12 @@ export const logLines = async (exec: Exec, { since, level }: LogQuery): Promise<
 export const choicesMade = async (exec: Exec, { since }: ChoiceQuery): Promise<Opened<ChoicesMade>> => {
   const read = await whole(exec, 'cedarloom', ['choices', '--json', '--since', since], ChoicesDocument);
   return read.ok ? { ok: true, value: { choices: read.value } } : read;
+};
+
+/** The last triage of a repository's open tickets, from `cedarloom triage <owner/repo> --last --json`, which calls no model. */
+export const lastTriage = async (exec: Exec, { repo }: TriageQuery): Promise<Opened<TriageRead>> => {
+  const read = await whole(exec, 'cedarloom', ['triage', repo, '--last', '--json'], LastTriage);
+  return read.ok ? { ok: true, value: { last: read.value } } : read;
 };
 
 /** Whether `cedarloom config show --json` gives needsHuman never. */

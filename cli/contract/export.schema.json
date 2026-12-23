@@ -161,6 +161,7 @@
                   "builtin/maintain",
                   "builtin/refine",
                   "builtin/shape",
+                  "builtin/triage",
                   "custom"
                 ]
               },

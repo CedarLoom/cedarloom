@@ -843,6 +843,9 @@ export const MESSAGE_IDS = [
   'ui.top.start',
   'ui.top.usage',
   'ui.top.watcher',
+  'ui.triage.empty',
+  'ui.triage.ran',
+  'ui.triage.result',
   'ui.triggers.action.add',
   'ui.triggers.action.delete',
   'ui.triggers.action.duplicate',
@@ -1828,6 +1831,9 @@ export interface MessagePlaceholders {
   'ui.top.start': never;
   'ui.top.usage': 'five' | 'name' | 'week';
   'ui.top.watcher': 'light';
+  'ui.triage.empty': 'ran';
+  'ui.triage.ran': 'by';
+  'ui.triage.result': 'result';
   'ui.triggers.action.add': never;
   'ui.triggers.action.delete': never;
   'ui.triggers.action.duplicate': never;

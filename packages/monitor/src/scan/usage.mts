@@ -15,7 +15,11 @@ export const name = (value: unknown) => (typeof value === 'string' && NAME.test(
 // Claude Code's project folder name for a path, so that a project has the same label on every agent.
 export const folderOf = (path: string) => path.replace(/[^a-zA-Z0-9]/g, '-');
 
-export type Kind = 'tool' | 'skill' | 'subagent';
+// The reference files of skills that a path or a command names, each as <skill>/<file>.md: no other part of the text is stored.
+// skills needs no word start: in a JSON text the n of an escaped newline comes right before it.
+export const references = (text: string) => new Set([...text.matchAll(/skills\/([\w.:@-]{1,100})\/references\/([\w.@-]{1,96}\.md)\b/g)].map((m) => `${m[1]}/${m[2]}`));
+
+export type Kind = 'tool' | 'skill' | 'subagent' | 'reference';
 export type Spent = Record<(typeof TOKENS)[number], number>;
 export type Usage = { agent: Agent; project: string; session: string; day: string; kind: Kind; name: string; count: number; errors: number; last_used: string; repeats?: number; ci_waits?: [string, string][] } & Spent;
 export type CallRow = { agent: Agent; repo: string | null; kind: Kind; name: string; count: number; errors: number; sessions: number; last_used: string } & Spent;
