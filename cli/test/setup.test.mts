@@ -9,12 +9,12 @@ test('setup: its arguments, and the wrong ones refused', async () => {
   await parses([
     [['setup'], { name: 'setup', path: process.cwd(), yes: false }],
     [['setup', '--yes', 'repo'], { name: 'setup', path: resolve('repo'), yes: true }],
-    [['setup', '--agents', 'codex,agy'], { name: 'setup', path: process.cwd(), yes: false, agents: ['codex', 'agy'] }],
+    [['setup', '--agents', 'codex,agy,copilot'], { name: 'setup', path: process.cwd(), yes: false, agents: ['codex', 'agy', 'copilot'] }],
     [['setup', 'repo', '--yes', '--agents', 'claude'], { name: 'setup', path: resolve('repo'), yes: true, agents: ['claude'] }],
     [['setup', '--plan', 'plan.json', '--agents', 'claude'], { name: 'setup', path: process.cwd(), yes: false, agents: ['claude'], plan: resolve('plan.json') }],
     [['setup', '--apply', 'plan.json'], { name: 'setup', path: process.cwd(), yes: false, apply: resolve('plan.json') }],
   ], [
-    ['setup', 'a', 'b'], ['setup', '--yes', '--yes'], ['setup', '-y'], ['setup', '--agents'], ['setup', '--agents', 'claude,vim'], ['setup', '--agents', 'claude,copilot'],
+    ['setup', 'a', 'b'], ['setup', '--yes', '--yes'], ['setup', '-y'], ['setup', '--agents'], ['setup', '--agents', 'claude,vim'],
     ['setup', '--agents', 'claude', '--agents', 'codex'], ['setup', '--apply', 'p.json', '--yes'], ['setup', '--apply', 'p.json', 'repo'],
     ['setup', '--plan']
   ]);

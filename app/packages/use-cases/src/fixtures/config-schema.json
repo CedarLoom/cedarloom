@@ -12343,7 +12343,7 @@
       "x-scopes": ["user"]
     },
     "pluginAgent": {
-      "enum": ["claude", "codex", "antigravity"],
+      "enum": ["claude", "codex", "antigravity", "copilot"],
       "default": "claude",
       "description": "The agent whose plugin install the cedarloom command runs.",
       "x-scopes": ["user"]

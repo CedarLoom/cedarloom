@@ -3,9 +3,8 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { type Check, type CheckModule } from '../doctor.mts';
-import { agyPlugins, codexHome, entries, installedList, installOf, newest, PLUGIN, pluginAgent, readSkillsPin, skillsTag } from '../plugin.mts';
-import { onPath } from '../process.mts';
-import { agySkillsInstalled, codexSkillsInstalled, copilotSkillsInstalled, SKILLS, tomlTables } from '../skills-bundle.mts';
+import { agyPlugins, codexHome, entries, installedList, installOf, newest, PLUGIN, pluginAgent, readSkillsPin } from '../plugin.mts';
+import { agySkillsInstalled, codexSkillsInstalled, SKILLS, tomlTables } from '../skills-bundle.mts';
 import { UNUSED_DAYS } from '../usage-scan.mts';
 import { type Doc, readJson, real } from '../values.mts';
 
@@ -85,8 +84,8 @@ function skillFindings(scan: Doc[] | string): Check[] {
   if (agyListed.some((p) => p['name'] === PLUGIN) && !agySkillsInstalled(skillsPin, agyListed)) {
     advise('skills:missing-bundle:antigravity', `skills plugin missing in Antigravity: run ${SKILLS.antigravity.install(skillsPin)}`);
   }
-  if (onPath('copilot') && !copilotSkillsInstalled(skillsPin)) {
-    advise('skills:missing-bundle:copilot', `skills plugin missing in Copilot CLI: run copilot plugin marketplace add ${skillsPin.repo}#${skillsTag(skillsPin)} && copilot plugin install ${skillsPin.bundle}@${skillsPin.marketplace}`);
+  if (installOf('copilot') && !SKILLS.copilot.installed(skillsPin)) {
+    advise('skills:missing-bundle:copilot', `skills plugin missing in Copilot CLI: run ${SKILLS.copilot.install(skillsPin)}`);
   }
 
   // A global skill is tracked when the skills CLI's lock file has an entry of its name.

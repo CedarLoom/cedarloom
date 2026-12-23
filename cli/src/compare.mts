@@ -4,21 +4,23 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { hooksDisabled } from '@cedarloom/hosts/copilot';
 import { REPOSITORY } from '@cedarloom/hosts/host';
 import { AGENTS, HOSTS } from '@cedarloom/hosts/registry';
-import { AGY_INSTALL, agyPlugin, claudeInstall, codexCache, codexHome, configuredHosts, installedList, installOf, loaderOf, MARKETPLACE, newest, PLUGIN, PLUGIN_AGENTS, pluginAgent, scriptIn, SOURCE, userFile, versionOf } from './plugin.mts';
+import { AGY_INSTALL, agyPlugin, claudeInstall, codexCache, codexHome, configuredHosts, copilotHome, installedList, installOf, MARKETPLACE, newest, PLUGIN, PLUGIN_AGENTS, pluginAgent, scriptIn, SOURCE, userFile, versionOf } from './plugin.mts';
 import { onPath, started } from './process.mts';
 import { releasedTag } from './release.mts';
 import { tomlTables } from './skills-bundle.mts';
 import { type Doc, isObject, quoted, readJson, same } from './values.mts';
 
 // A host as the rows name it: by its plugin bundle.
-export type AgentName = 'claude-code' | 'codex' | 'antigravity' | 'opencode';
+export type AgentName = 'claude-code' | 'codex' | 'antigravity' | 'opencode' | 'copilot';
 export const agentOf = (name: AgentName) => AGENTS.find((agent) => HOSTS[agent].bundle === name) ?? 'claude';
-// The roles compared on each host. Setup proposes none on OpenCode, whose grades pick an open model by route at run time; the
-// verifier runs on a Claude model.
+// The roles compared on each host. Setup proposes none on OpenCode, whose grades pick an open model by route at run time, and none on
+// Copilot CLI; the verifier runs on a Claude model.
 const COMPARED: Record<AgentName, { roles: boolean; verifier: boolean }> = {
   'claude-code': { roles: true, verifier: true }, codex: { roles: true, verifier: false }, antigravity: { roles: true, verifier: false }, opencode: { roles: false, verifier: false },
+  copilot: { roles: false, verifier: false },
 };
 type CompareScope = 'user' | 'owner' | 'local' | 'project';
 const isCompareScope = (layer: unknown): layer is CompareScope => layer === 'user' || layer === 'owner' || layer === 'local' || layer === 'project';
@@ -153,19 +155,40 @@ export async function compare(): Promise<{ rows: Row[]; folders: Partial<Record<
     ]));
   }
 
+  const inCopilot = installOf('copilot');
+  if (!inCopilot) absent('copilot', PLUGIN_AGENTS.copilot.install);
+  else {
+    installedAgents.push('copilot');
+    folders.copilot = inCopilot.folder;
+    const bin = onPath(PLUGIN_AGENTS.copilot.program);
+    const listing = bin ? started(bin, ['plugin', 'list', '--json'], { timeout: 15_000, killSignal: 'SIGKILL' }) : undefined;
+    const off = hooksDisabled(process.env);
+    agentRows.push(Promise.all([releasing, listing]).then(([{ latest, versionFix }, listed]) => {
+      let plugins: unknown;
+      try { plugins = listed?.status === 0 ? JSON.parse(listed.stdout) : undefined; } catch { /* not read */ }
+      const entry = (Array.isArray(plugins) ? plugins : []).find((p) => isObject(p) && p['name'] === PLUGIN && p['marketplace'] === MARKETPLACE);
+      return [
+        compared('copilot', 'installed', true, true, ''),
+        compared('copilot', 'version', latest, inCopilot.version, versionFix(updateFix())),
+        compared('copilot', 'enabled', true, isObject(entry) && typeof entry['enabled'] === 'boolean' ? entry['enabled'] : null, `copilot plugin enable ${PLUGIN}`),
+        compared('copilot', 'hooks', true, off === null ? null : !off, `remove disableAllHooks from ${join(copilotHome(), 'settings.json')}, in plain JSON without comments`),
+      ];
+    }));
+  }
+
   // The folder of the plugin agent's install, else the first agent's, whose config loader resolves the features and model roles.
   const loader = folders[HOSTS[active].bundle as AgentName] ?? Object.values(folders)[0];
-  const loaderFile = loader && (loaderOf(loader) ?? new Error(`config not read: ${join(loader, 'hooks', 'claude-code.json')} names no config loader`));
+  const loaderFile = loader && scriptIn(loader, 'hooks/config.mts');
   type Resolved = { files: Record<string, string>; grades: Record<string, Record<string, Doc | Doc[]>>; models: Record<'build' | 'light', Doc> & { review: Doc[]; levels: Record<'build' | 'verify', Record<string, Doc>> & { review: Record<string, Doc[]> } }; verifier: Doc; features: Record<string, boolean> };
   const resolved = async (file: string, args: string[], options: SpawnOptions & { input?: string } = {}): Promise<Resolved> => {
     const out = await started(process.execPath, [file, ...args, '--json'], { timeout: 60_000, killSignal: 'SIGKILL', ...options });
     if (out.status !== 0) throw new Error(`config not read: ${out.stderr}`);
     return JSON.parse(out.stdout);
   };
-  const empty = typeof loaderFile === 'string' && mkdtempSync(join(tmpdir(), 'cedarloom-'));
+  const empty = loaderFile && mkdtempSync(join(tmpdir(), 'cedarloom-'));
   const [installs, loaded] = await Promise.allSettled([
     Promise.all(agentRows),
-    loaderFile instanceof Error ? Promise.reject(loaderFile) : loaderFile && empty ? Promise.all([
+    loaderFile && empty ? Promise.all([
       resolved(loaderFile, ['--repository', '-'], { cwd: empty, input: '{}', env: { ...process.env, XDG_CONFIG_HOME: empty } }).finally(() => rmSync(empty, { recursive: true, force: true })),
       resolved(loaderFile, [process.cwd()]),
     ]) : undefined,

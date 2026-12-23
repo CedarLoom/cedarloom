@@ -15,7 +15,7 @@ copilot plugin install cedarloom@cedarloom
 
 The skills of `@cedarloom/skills`, such as `/refine`, are a second plugin: run the two `cedarloom-skills` commands of the [README](../../README.md#github-copilot-cli) too.
 
-Copilot reads `.github/plugin/marketplace.json` of the generated branch, which names the Copilot build in `plugins/copilot` ([plugin reference](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-plugin-reference)).
+Copilot reads `.github/plugin/marketplace.json` of the generated branch, which names the Copilot build in `plugins/copilot` ([plugin reference](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-plugin-reference)). The `cedarloom` command moves the install to each new release ([cedarloom update](../cli/update.md)).
 
 ## What loads
 
