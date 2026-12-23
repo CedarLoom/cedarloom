@@ -1,7 +1,7 @@
 // The release check of git's pre-push hook (packages/config/src/push-hook.mts): judges the tags git names for a push, as actions.release
 // passes them, and writes a refused push to the action log. git gives the refs and the address it pushes to, so nothing here reads a command.
 import { realpathSync } from 'node:fs';
-import { dirname, resolve, sep } from 'node:path';
+import { dirname, isAbsolute, sep } from 'node:path';
 import { hookConfig } from '@cedarloom/config/hook-config';
 import { NEXT, RELEASE } from '@cedarloom/config/guard-names';
 import { sh } from '@cedarloom/shared/child';
@@ -20,9 +20,10 @@ function isTemporary(address: string, folder: string, folders: string[]): boolea
   try {
     const path = folderOf(address);
     if (path === null) return false;
-    const place = realpathSync(resolve(folder, path));
+    // As the system reads it: a link before a .. is followed first.
+    const place = realpathSync.native(isAbsolute(path) ? path : `${folder}/${path}`);
     const inside = (p: string) => folders.some((f) => p.startsWith(`${f}${sep}`));
-    return inside(place) && inside(realpathSync(sh(place, gitProgram() ?? '', ['rev-parse', '--path-format=absolute', '--git-common-dir'], 5000, { GIT_CEILING_DIRECTORIES: dirname(place) }).trimEnd()));
+    return inside(place) && inside(realpathSync.native(sh(place, gitProgram() ?? '', ['rev-parse', '--path-format=absolute', '--git-common-dir'], 5000, { GIT_CEILING_DIRECTORIES: dirname(place) }).trimEnd()));
   } catch {
     return false;
   }

@@ -478,9 +478,9 @@ test('guard: gh workflow run of an allowed file on a pushed branch other than th
   // A worker's settings pin these empty.
   assert.equal(await run('gh workflow run snapshots.yml --ref feat/x', {}, { GH_HOST: '', GIT_CONFIG_COUNT: '', GIT_CONFIG_PARAMETERS: '' }), null);
   // A session that a command of another one starts has the release check's git settings; another setting beside them may move the repository.
-  const check = { GIT_CONFIG_COUNT: '2', GIT_CONFIG_KEY_0: 'hook.cedarloom.command', GIT_CONFIG_VALUE_0: ':', GIT_CONFIG_KEY_1: 'hook.pre-push.enabled', GIT_CONFIG_VALUE_1: 'true' };
+  const check = { GIT_CONFIG_COUNT: '4', ...Object.fromEntries(['hook.cedarloom.command', 'hook.cedarloom.event', 'hook.cedarloom.enabled', 'hook.pre-push.enabled'].flatMap((key, i) => [[`GIT_CONFIG_KEY_${i}`, key], [`GIT_CONFIG_VALUE_${i}`, 'x']])) };
   assert.equal(await run('gh workflow run snapshots.yml --ref feat/x', {}, check), null);
-  assert.notEqual(await run('gh workflow run snapshots.yml --ref feat/x', {}, { ...check, GIT_CONFIG_COUNT: '3', GIT_CONFIG_KEY_2: 'remote.origin.url', GIT_CONFIG_VALUE_2: 'x' }), null);
+  assert.notEqual(await run('gh workflow run snapshots.yml --ref feat/x', {}, { ...check, GIT_CONFIG_COUNT: '5', GIT_CONFIG_KEY_4: 'remote.origin.url', GIT_CONFIG_VALUE_4: 'x' }), null);
 });
 
 test('guard: every other workflow dispatch stays refused', async () => {

@@ -113,6 +113,7 @@ test('pinned env: a worker started from a session does not get half of the relea
   // A setting the caller has besides stays.
   assert.equal(pinEnv(worktree, { ...start, GIT_CONFIG_KEY_0: 'core.pager', GIT_CONFIG_VALUE_0: 'cat', ...check(1), GIT_CONFIG_COUNT: '5' }, at).env['GIT_CONFIG_COUNT'], '1');
   // Nor does a worker of another agent, which gets the caller's environment.
+  for (const name of Object.keys(process.env)) if (name.startsWith('GIT_CONFIG_')) delete process.env[name];
   Object.assign(process.env, { ...check(0), GIT_CONFIG_COUNT: '4' });
   assert.deepEqual(Object.keys(workerEnv()).filter((name) => /^GIT_CONFIG_(?:COUNT|KEY|VALUE)/.test(name)), []);
 });

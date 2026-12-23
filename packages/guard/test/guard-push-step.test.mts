@@ -101,6 +101,11 @@ void test('push step: a tag for a repository in the temporary folder passes, one
   symlinkSync(outside.remote, at('tmp/link.git'));
   git(outside.work, 'worktree', 'add', '--quiet', '--detach', at('tmp/tree'));
   for (const to of [at('tmp/link.git'), at('tmp/tree'), outside.remote]) assert.match(pushed(`export TMPDIR=${root}; git -C ${work} push ${to} v9:refs/tags/v7`), REFUSED, to);
+  // Nor does one whose address leads out through a link before a .., though a repository of its name lies where the text leads.
+  symlinkSync(join(outside.work, 'web'), at('tmp/web'));
+  git(outside.work, 'init', '--quiet', '--bare', 'x.git');
+  git(at('tmp'), 'init', '--quiet', '--bare', 'x.git');
+  for (const to of [`${at('tmp')}/web/../x.git`, '../x.git']) assert.match(pushed(`cd ${at('tmp/web')}; git --git-dir=${work}/.git --work-tree=. push ${to} v9`), REFUSED, to);
   assert.equal(outside.refs(), '');
 });
 
@@ -108,6 +113,7 @@ void test('push step: actions.release of the session and of the pushed repositor
   const config = at('config/cedarloom/cedarloom.json');
   writeFileSync(config, JSON.stringify({ needsHuman: 'never', actions: { release: { routine: 'allow', elevated: 'allow', critical: 'allow', allow: [{ tag: 'v9' }] } } }));
   const state = at('state/cedarloom/watcher');
+  mkdirSync(state, { recursive: true });
   const logged = () => readdirSync(state).filter((n) => n.startsWith('actions-')).flatMap((n) => readFileSync(join(state, n), 'utf8').trim().split('\n').map((l) => JSON.parse(l) as { action: string; refused: boolean; command: string }));
   const { work, refs } = repository();
   git(work, 'tag', 'w1');
@@ -119,7 +125,8 @@ void test('push step: actions.release of the session and of the pushed repositor
   // Either folder's config may be stricter.
   const session = join(elsewhere, 'cedarloom.json');
   writeFileSync(session, JSON.stringify({ actions: { release: { critical: 'ask' } } }));
-  assert.match(pushed(`cd ${work} && git push origin v9:refs/tags/v7`), REFUSED);
+  const other = repository();
+  assert.match(pushed(`cd ${other.work} && git push origin v9`), REFUSED);
   rmSync(session);
   const strict = repository();
   writeFileSync(join(strict.work, 'cedarloom.json'), JSON.stringify({ actions: { release: { critical: 'ask' } } }));

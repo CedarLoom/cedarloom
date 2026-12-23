@@ -11,7 +11,7 @@ import type { Env } from './values.mts';
 const inner = (s: string) => `'${s.replaceAll("'", `'"'"'`)}'`;
 // Double quotes, as Claude Code gives a PowerShell command no variable of a file with a \' in it.
 const outer = (s: string) => `"${s.replace(/[\\"$`]/g, '\\$&')}"`;
-const real = (path: string) => { try { return realpathSync(path); } catch { return null; } };
+const real = (path: string) => { try { return realpathSync.native(path); } catch { return null; } };
 
 // What the check runs with, whatever the pushing command sets: where the config, the state and git's own config lie, and the hosts by which
 // the config knows a repository's origin.
@@ -21,8 +21,8 @@ function command(project: string, env: Env): string {
   const temporary = [...new Set([env['TMPDIR'] ?? '', '/tmp'].filter((f) => isAbsolute(f)).map(real).filter((f) => f !== null && f !== '/' && !`${real(env['HOME'] || homedir()) ?? ''}/`.startsWith(`${f}/`)))];
   const pinned = PINNED.flatMap((name) => (env[name] ? [inner(`${name}=${env[name]}`)] : []));
   const refuse = `{ echo 'CedarLoom: the release check refused this push or could not run, so nothing is pushed.' >&2; exit 1; }`;
-  // Only a push whose lines name a tag starts Node.js, which reads them, from / so no version file of the pushed repository picks another one.
-  return `r=$(cat) || ${refuse}; case "$r" in *' refs/'[Tt][Aa][Gg][Ss]/*) f=$PWD; printf '%s\\n' "$r" | (cd / && /usr/bin/env -i ${pinned.join(' ')} node ${inner(join(PLUGIN, 'hooks/guard/pre-push.mts'))} ${inner(JSON.stringify({ project, temporary }))} "$2" "$f") || ${refuse};; esac; :`;
+  // Only a push whose lines name a tag starts Node.js, which reads them, from the session's folder, so no version file of the pushed repository picks another one.
+  return `r=$(cat) || ${refuse}; case "$r" in *' refs/'[Tt][Aa][Gg][Ss]/*) f=$PWD; printf '%s\\n' "$r" | ({ cd ${inner(project)} 2>/dev/null || cd /; } && /usr/bin/env -i ${pinned.join(' ')} node ${inner(join(PLUGIN, 'hooks/guard/pre-push.mts'))} ${inner(JSON.stringify({ project, temporary }))} "$2" "$f") || ${refuse};; esac; :`;
 }
 
 // The settings git reads the hook from. enabled goes over a false of the repository's config, for the hook and, in a later git, for the event.
