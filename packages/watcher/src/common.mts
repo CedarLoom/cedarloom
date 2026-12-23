@@ -127,7 +127,8 @@ export const NOTES = join(DIR, 'notes.json'), HEARTBEAT = join(DIR, 'heartbeat.j
 const OWNED = join(DIR, 'owner.json'), NOTICES = join(DIR, 'notices.json');
 // restarts.json: the heads the watcher's conflict follow-ups named (Restart), by key(repo, n), for 90 days.
 const RESTARTS = join(DIR, 'restarts.json');
-// reruns.json: each rerun of a pull request's head whose jobs never got a runner (starts/lost-runner.mts), by key(repo, n), for 90 days.
+// reruns.json: each rerun of a pull request's head whose jobs never got a runner (starts/lost-runner.mts), by key(repo, n), and of a red
+// default branch's run (select/red.mts), by the repository, for 90 days.
 const RERUNS = join(DIR, 'reruns.json');
 // unsettled.json: each flow run whose end did not settle its issue's labels, run id to when the end was first tried; each poll settles it
 // again (runs/ended.mts settleFlowRuns) until the tracker answers, and an entry goes once its run's journal is gone.
@@ -558,10 +559,12 @@ export function restarted(repo: string, n: number, named: Omit<Restart, 'at'>) {
     log(`restarts.json not written, ${k} lost a restart record: ${message(e)}`, 'error');
   }
 }
-type Rerun = { head: string; at: string; refused?: true };
-// The reruns of the lost jobs of head, of pull request n of repo, oldest first. A file it cannot read throws, as too few counted would
+// run: the run started again, of a default branch's commit.
+type Rerun = { head: string; at: string; refused?: true; run?: number };
+const rerunKey = (repo: string, n: number | null) => (n === null ? repo.toLowerCase() : key(repo, n));
+// The reruns of the lost jobs of head, of pull request n of repo, or with n null of the default branch's runs, oldest first. A file it cannot read throws, as too few counted would
 // start them without end.
-export const rerunsOf = (repo: string, n: number, head: string): Rerun[] => (readJson<Record<string, Rerun[]>>(RERUNS, {})[key(repo, n)] ?? []).filter((r) => r.head === head);
+export const rerunsOf = (repo: string, n: number | null, head: string): Rerun[] => (readJson<Record<string, Rerun[]>>(RERUNS, {})[rerunKey(repo, n)] ?? []).filter((r) => r.head === head);
 // Marks the last of them as refused by the host for good.
 export function rerunRefused(repo: string, n: number, head: string) {
   edited(RERUNS, () => {
@@ -572,11 +575,11 @@ export function rerunRefused(repo: string, n: number, head: string) {
   });
 }
 // Records one more, before it runs. A write that fails throws, so nothing is started.
-export function rerunRecorded(repo: string, n: number, head: string) {
+export function rerunRecorded(repo: string, n: number | null, head: string, run?: number) {
   const since = new Date(Date.now() - 90 * 24 * HOUR).toISOString();
   edited(RERUNS, () => {
     const all = readJson<Record<string, Rerun[]>>(RERUNS, {});
-    all[key(repo, n)] = [...(all[key(repo, n)] ?? []), { head, at: new Date().toISOString() }];
+    all[rerunKey(repo, n)] = [...(all[rerunKey(repo, n)] ?? []), { head, at: new Date().toISOString(), ...(run === undefined ? {} : { run }) }];
     writeJson(RERUNS, Object.fromEntries(Object.entries(all).map(([id, list]) => [id, list.filter((r) => r.at >= since)] as const).filter(([, list]) => list.length)));
   });
 }

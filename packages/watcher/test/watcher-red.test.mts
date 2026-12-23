@@ -128,6 +128,9 @@ const redRun = (runId, ended, asked) => {
   return runId;
 };
 
+// Drops the watcher's record of the runs it started again.
+const forget = () => rmSync(join(dir, 'reruns.json'), { force: true });
+
 // What a red main leaves in the tracker: any issue write, and any needs-human label. Both none: the red state is the watcher's notes.
 const tracked = (gh) => gh.split('\n').filter((l) => /^issue (create|edit|reopen|close|comment) /.test(l) || (l.includes('needs-human') && !l.startsWith('label create ')));
 // The owner steps the watcher's notes hold for o/r's default branch.
@@ -188,6 +191,29 @@ test('watcher red default branch: a failed job whose runner log says no runner t
   }
 });
 
+test('watcher red default branch: a run rerun once is not rerun again where the host keeps it at attempt 1, by the poll after a restart or a fix run that asks, and the commit waits while it runs', () => {
+  const red = (status, conclusion) => writeFileSync(redRunsFile, `${JSON.stringify({ id: 12, name: 'ci', event: 'push', conclusion, status, attempt: 1, workflowId: 3, createdAt: '2026-12-07T06:00:00Z', headRepository: 'o/r' })}\n`);
+  const reruns = (gh) => gh.split('\n').filter((l) => l.startsWith('run rerun ')).length;
+  try {
+    forget();
+    jobs([busy]);
+    red('completed', 'cancelled');
+    assert.equal(reruns(run(new Map()).gh), 1);
+    red('in_progress', null);
+    const waits = run(new Map());
+    assert.ok(waits.lines.includes('o/r main: red at bbbbbbb (ci / unit), merges held, a rerun runs'), waits.lines.join('\n'));
+    red('completed', 'cancelled');
+    assert.equal(reruns(run(new Map()).gh), 0);
+    redRun('flow-red-4', { outcome: 'failed', reason: 'a step failed' }, `${RERUN_ASKED}The runner lost its network.`);
+    writeFileSync(calls, '');
+    flowEnded(reduceRun('flow-red-4', readJournal('flow-red-4').events));
+    assert.equal(reruns(readFileSync(calls, 'utf8')), 0);
+  } finally {
+    writeFileSync(redRunsFile, '');
+    for (const { runId } of listRuns().runs.filter((r) => r.branch?.startsWith('cedarloom/red-'))) rmSync(runDir(runId), { recursive: true, force: true });
+  }
+});
+
 test('watcher red rerun asked: a fix flow run whose build found no cause in the code gets the failed runs rerun once, and a commit still red after it raises one owner step that quotes the cause', () => {
   const attempt = (n) => writeFileSync(redRunsFile, `${JSON.stringify({ id: 12, name: 'ci', event: 'push', conclusion: 'failure', status: 'completed', attempt: n, workflowId: 3, createdAt: '2026-12-07T06:00:00Z', headRepository: 'o/r' })}\n`);
   const end = (runId) => {
@@ -196,6 +222,7 @@ test('watcher red rerun asked: a fix flow run whose build found no cause in the 
     flowEnded(reduceRun(runId, readJournal(runId).events));
     return readFileSync(calls, 'utf8');
   };
+  forget();
   // The poll that started the fix checked the commit's runs.
   const checked = () => new Map([['o/r', { oid: RED, checked: true, fixed: true }]]);
   try {
