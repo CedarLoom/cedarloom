@@ -33,9 +33,9 @@ export const branchDiffs = (base: string) => [[base, 'HEAD'], ['--cached', base]
 // Settings of the repository's own config (local or worktree scope, which a worker can write) that run a command or send a fetch elsewhere, but hook.<name>, which -c turns off here.
 const RUNS = /^(?:filter\..*|merge\..*\.driver|diff\.external|diff\..*\.(?:textconv|command)|gpg(?:\..*)?\.program|gpg\.ssh\.defaultkeycommand|url\..*\.(?:insteadof|pushinsteadof)|remote\..*\.(?:uploadpack|receivepack|proxy|vcs)|protocol\.(?:.*\.)?allow|http\.(?:.*\.)?(?:proxy|sslverify|sslcainfo|sslcapath|curloptresolve)|(?:fetch|transfer)\.bundleuri|core\.(?:sshcommand|alternaterefscommand|gitproxy|askpass|pager|editor)|sequence\.editor|credential\..*|include(?:if)?\..*)$/is;
 
-// git in the project with no hook, no fsmonitor, no ext:: transport, no submodule and no lazy fetch, which a worker sharing this git directory could have configured, and in the C locale, as callers parse its output. core.hooksPath does not reach a hook that git config defines (git 2.54), so each hook.<name> is turned off as well. timeout: each git call's, in milliseconds (sh's default when undefined). env: variables git gets besides, as GIT_INDEX_FILE, and those it loses, set undefined.
-export function hookFreeGit(project: string, program = gitProgram(), timeout?: number, env: Record<string, string | undefined> = {}): (...args: string[]) => string {
-  const git = guardedGit(project, program, timeout, env);
+// git in the project with no hook, no fsmonitor, no ext:: transport, no submodule and no lazy fetch, which a worker sharing this git directory could have configured, and in the C locale, as callers parse its output. core.hooksPath does not reach a hook that git config defines (git 2.54), so each hook.<name> is turned off as well. timeout: each git call's, in milliseconds (sh's default when undefined). env: variables git gets besides, as GIT_INDEX_FILE, and those it loses, set undefined. group: a call ended at its timeout leaves no ssh behind (sh).
+export function hookFreeGit(project: string, program = gitProgram(), timeout?: number, env: Record<string, string | undefined> = {}, group = false): (...args: string[]) => string {
+  const git = guardedGit(project, program, timeout, env, group);
   return (...args: string[]) => git('utf8', args, undefined) as string;
 }
 
@@ -53,13 +53,13 @@ export function hookFreeGitBatch(project: string, program = gitProgram(), timeou
 }
 
 // git in project as hookFreeGit runs it, each call's output in encoding, with input as its stdin where given.
-function guardedGit(project: string, program: string | undefined, timeout: number | undefined, env: Record<string, string | undefined>): (encoding: 'utf8' | 'buffer', args: string[], input: string | undefined) => string | Buffer {
+function guardedGit(project: string, program: string | undefined, timeout: number | undefined, env: Record<string, string | undefined>, group = false): (encoding: 'utf8' | 'buffer', args: string[], input: string | undefined) => string | Buffer {
   if (!program) throw new Error('git is in no absolute folder of PATH');
   // core.hooksPath and core.fsmonitor of the repository's config are neutralized by these -c settings, not refused.
   // --no-optional-locks: status does not write the refreshed index, so it never holds index.lock while a worker's own git runs.
   // core.commitGraph=false: git takes a commit's tree from a commit-graph file unchecked, which a worker could write; the commit itself
   // is read instead.
-  const raw = (encoding: 'utf8' | 'buffer', args: string[], input?: string): string | Buffer => sh(project, program, ['--no-replace-objects', '--no-optional-locks', '-C', project, '-c', `core.hooksPath=${devNull}`, '-c', 'core.fsmonitor=false', '-c', 'core.commitGraph=false', '-c', 'protocol.ext.allow=never', '-c', 'submodule.recurse=false', ...args], timeout, { ...env, LC_ALL: 'C' }, encoding, input);
+  const raw = (encoding: 'utf8' | 'buffer', args: string[], input?: string): string | Buffer => sh(project, program, ['--no-replace-objects', '--no-optional-locks', '-C', project, '-c', `core.hooksPath=${devNull}`, '-c', 'core.fsmonitor=false', '-c', 'core.commitGraph=false', '-c', 'protocol.ext.allow=never', '-c', 'submodule.recurse=false', ...args], timeout, { ...env, LC_ALL: 'C' }, encoding, input, group);
   const run = (...args: string[]) => raw('utf8', args) as string;
   return (encoding, args, input) => {
     // Listed before each call: the config can change between two of them. A setting written after this listing is the known window: only the -c settings hold then.
