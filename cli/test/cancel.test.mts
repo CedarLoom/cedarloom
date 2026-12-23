@@ -75,7 +75,6 @@ exit(2);
     CLAUDE_CONFIG_DIR: join(home, 'claude'),
     XDG_CONFIG_HOME: join(home, 'config'),
     XDG_STATE_HOME: join(home, 'state'),
-    XDG_CACHE_HOME: join(home, 'cache'),
     XDG_DATA_HOME: join(home, 'data'),
     CODEX_HOME: join(home, 'codex'),
   };

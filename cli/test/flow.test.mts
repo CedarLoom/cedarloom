@@ -45,7 +45,7 @@ test('cli flow: saves, previews, lists, shows and resolves templates in the proj
   const home = realpathSync(mkdtempSync(join(tmpdir(), 'cli-flow-')));
   mkdirSync(join(home, 'claude', 'plugins'), { recursive: true });
   writeFileSync(join(home, 'claude', 'plugins', 'installed_plugins.json'), JSON.stringify({ version: 2, plugins: { 'cedarloom@cedarloom': [{ scope: 'user', installPath: join(PLUGINS, 'cedarloom'), version: VERSION }] } }));
-  const env: NodeJS.ProcessEnv = { ...process.env, HOME: home, CLAUDE_CONFIG_DIR: join(home, 'claude'), XDG_CONFIG_HOME: join(home, 'config'), XDG_STATE_HOME: join(home, 'state'), XDG_CACHE_HOME: join(home, 'cache'), XDG_DATA_HOME: join(home, 'data') };
+  const env: NodeJS.ProcessEnv = { ...process.env, HOME: home, CLAUDE_CONFIG_DIR: join(home, 'claude'), XDG_CONFIG_HOME: join(home, 'config'), XDG_STATE_HOME: join(home, 'state'), XDG_DATA_HOME: join(home, 'data') };
   delete env['CLAUDE_CODE_PLUGIN_CACHE_DIR'];
   const repo = join(home, 'repo');
   mkdirSync(repo);
@@ -154,7 +154,7 @@ test('cli flow catalog: lists each skill that resolves with its layer and each r
   writeFileSync(join(home, 'claude', 'plugins', 'installed_plugins.json'), JSON.stringify({ version: 2, plugins: { 'cedarloom@cedarloom': [{ scope: 'user', installPath: join(PLUGINS, 'cedarloom'), version: VERSION }] } }));
   // The external package holds spec and a skill the pin does not name, and none of the other pinned skills.
   const external = join(home, 'skills-package');
-  const env: NodeJS.ProcessEnv = { ...process.env, HOME: home, CLAUDE_CONFIG_DIR: join(home, 'claude'), XDG_CONFIG_HOME: join(home, 'config'), XDG_STATE_HOME: join(home, 'state'), XDG_CACHE_HOME: join(home, 'cache'), XDG_DATA_HOME: join(home, 'data'), CEDARLOOM_SKILLS_DIR: external };
+  const env: NodeJS.ProcessEnv = { ...process.env, HOME: home, CLAUDE_CONFIG_DIR: join(home, 'claude'), XDG_CONFIG_HOME: join(home, 'config'), XDG_STATE_HOME: join(home, 'state'), XDG_DATA_HOME: join(home, 'data'), CEDARLOOM_SKILLS_DIR: external };
   delete env['CLAUDE_CODE_PLUGIN_CACHE_DIR'];
   const skill = (dir: string) => { mkdirSync(dir, { recursive: true }); writeFileSync(join(dir, 'SKILL.md'), '# skill\n'); };
   mkdirSync(external);
@@ -201,7 +201,7 @@ test('cli flow: a template may not loosen flow.gates: a user template the user c
   const home = realpathSync(mkdtempSync(join(tmpdir(), 'cli-flow-gates-')));
   mkdirSync(join(home, 'claude', 'plugins'), { recursive: true });
   writeFileSync(join(home, 'claude', 'plugins', 'installed_plugins.json'), JSON.stringify({ version: 2, plugins: { 'cedarloom@cedarloom': [{ scope: 'user', installPath: join(PLUGINS, 'cedarloom'), version: VERSION }] } }));
-  const env: NodeJS.ProcessEnv = { ...process.env, HOME: home, CLAUDE_CONFIG_DIR: join(home, 'claude'), XDG_CONFIG_HOME: join(home, 'config'), XDG_STATE_HOME: join(home, 'state'), XDG_CACHE_HOME: join(home, 'cache'), XDG_DATA_HOME: join(home, 'data') };
+  const env: NodeJS.ProcessEnv = { ...process.env, HOME: home, CLAUDE_CONFIG_DIR: join(home, 'claude'), XDG_CONFIG_HOME: join(home, 'config'), XDG_STATE_HOME: join(home, 'state'), XDG_DATA_HOME: join(home, 'data') };
   delete env['CLAUDE_CODE_PLUGIN_CACHE_DIR'];
   mkdirSync(join(home, 'config', 'cedarloom'), { recursive: true });
   writeFileSync(join(home, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({ flow: { gates: { routine: { recheck: 'always' } } } }));
@@ -230,7 +230,7 @@ test('cli flow: a project template runs no step below the config\'s model of its
   const home = realpathSync(mkdtempSync(join(tmpdir(), 'cli-flow-models-')));
   mkdirSync(join(home, 'claude', 'plugins'), { recursive: true });
   writeFileSync(join(home, 'claude', 'plugins', 'installed_plugins.json'), JSON.stringify({ version: 2, plugins: { 'cedarloom@cedarloom': [{ scope: 'user', installPath: join(PLUGINS, 'cedarloom'), version: VERSION }] } }));
-  const env: NodeJS.ProcessEnv = { ...process.env, HOME: home, CLAUDE_CONFIG_DIR: join(home, 'claude'), XDG_CONFIG_HOME: join(home, 'config'), XDG_STATE_HOME: join(home, 'state'), XDG_CACHE_HOME: join(home, 'cache'), XDG_DATA_HOME: join(home, 'data') };
+  const env: NodeJS.ProcessEnv = { ...process.env, HOME: home, CLAUDE_CONFIG_DIR: join(home, 'claude'), XDG_CONFIG_HOME: join(home, 'config'), XDG_STATE_HOME: join(home, 'state'), XDG_DATA_HOME: join(home, 'data') };
   delete env['CLAUDE_CODE_PLUGIN_CACHE_DIR'];
   const repo = join(home, 'repo');
   mkdirSync(repo);
@@ -252,7 +252,7 @@ test('cli flow: merge step resolve: show prints what a merge step runs on, and r
   const home = realpathSync(mkdtempSync(join(tmpdir(), 'cli-flow-merge-')));
   mkdirSync(join(home, 'claude', 'plugins'), { recursive: true });
   writeFileSync(join(home, 'claude', 'plugins', 'installed_plugins.json'), JSON.stringify({ version: 2, plugins: { 'cedarloom@cedarloom': [{ scope: 'user', installPath: join(PLUGINS, 'cedarloom'), version: VERSION }] } }));
-  const env: NodeJS.ProcessEnv = { ...process.env, HOME: home, CLAUDE_CONFIG_DIR: join(home, 'claude'), XDG_CONFIG_HOME: join(home, 'config'), XDG_STATE_HOME: join(home, 'state'), XDG_CACHE_HOME: join(home, 'cache'), XDG_DATA_HOME: join(home, 'data') };
+  const env: NodeJS.ProcessEnv = { ...process.env, HOME: home, CLAUDE_CONFIG_DIR: join(home, 'claude'), XDG_CONFIG_HOME: join(home, 'config'), XDG_STATE_HOME: join(home, 'state'), XDG_DATA_HOME: join(home, 'data') };
   delete env['CLAUDE_CODE_PLUGIN_CACHE_DIR'];
   const file = join(home, 't.flow.json');
   writeFileSync(file, JSON.stringify(template({
@@ -276,7 +276,7 @@ test('cli flow delete: deletes a user template at its planHash; a stale or missi
   const home = realpathSync(mkdtempSync(join(tmpdir(), 'cli-flow-delete-')));
   mkdirSync(join(home, 'claude', 'plugins'), { recursive: true });
   writeFileSync(join(home, 'claude', 'plugins', 'installed_plugins.json'), JSON.stringify({ version: 2, plugins: { 'cedarloom@cedarloom': [{ scope: 'user', installPath: join(PLUGINS, 'cedarloom'), version: VERSION }] } }));
-  const env: NodeJS.ProcessEnv = { ...process.env, HOME: home, CLAUDE_CONFIG_DIR: join(home, 'claude'), XDG_CONFIG_HOME: join(home, 'config'), XDG_STATE_HOME: join(home, 'state'), XDG_CACHE_HOME: join(home, 'cache'), XDG_DATA_HOME: join(home, 'data') };
+  const env: NodeJS.ProcessEnv = { ...process.env, HOME: home, CLAUDE_CONFIG_DIR: join(home, 'claude'), XDG_CONFIG_HOME: join(home, 'config'), XDG_STATE_HOME: join(home, 'state'), XDG_DATA_HOME: join(home, 'data') };
   delete env['CLAUDE_CODE_PLUGIN_CACHE_DIR'];
   const file = join(home, 't.flow.json');
   writeFileSync(file, JSON.stringify(template()));

@@ -64,7 +64,7 @@ function runs(journals: Record<string, object[]>) {
   const home = mkdtempSync(join(tmpdir(), 'cli-run-'));
   mkdirSync(join(home, 'claude', 'plugins'), { recursive: true });
   writeFileSync(join(home, 'claude', 'plugins', 'installed_plugins.json'), JSON.stringify({ version: 2, plugins: { 'cedarloom@cedarloom': [{ scope: 'user', installPath: join(PLUGINS, 'cedarloom'), version: VERSION }] } }));
-  const env: NodeJS.ProcessEnv = { ...process.env, HOME: home, CLAUDE_CONFIG_DIR: join(home, 'claude'), XDG_CONFIG_HOME: join(home, 'config'), XDG_STATE_HOME: join(home, 'state'), XDG_CACHE_HOME: join(home, 'cache'), XDG_DATA_HOME: join(home, 'data') };
+  const env: NodeJS.ProcessEnv = { ...process.env, HOME: home, CLAUDE_CONFIG_DIR: join(home, 'claude'), XDG_CONFIG_HOME: join(home, 'config'), XDG_STATE_HOME: join(home, 'state'), XDG_DATA_HOME: join(home, 'data') };
   delete env['CLAUDE_CODE_PLUGIN_CACHE_DIR'];
   const root = join(home, 'state', 'cedarloom', 'watcher', 'runs');
   const journal = (id: string, events: object[]) => {

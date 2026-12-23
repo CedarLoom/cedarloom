@@ -1,6 +1,6 @@
 // The extensions a project asks for that are missing or not approved.
 import { ID } from '@cedarloom/contracts/names';
-import { directoryFile, directoryIndex, githubRepo, type IndexItem, type Rating, ratingOf } from './directory.mts';
+import { directoryItems, githubRepo, type IndexItem, type Rating, ratingOf } from './directory.mts';
 import { type Check } from './doctor.mts';
 import { scriptIn } from './plugin.mts';
 import { started } from './process.mts';
@@ -25,7 +25,7 @@ const urlIdOf = (url: string) => {
   return ID.test(cleaned) ? cleaned : 'extension';
 };
 // Doctor and setup advice for extensions requested by a project's cedarloom.json: reports each missing or unapproved extension
-// with its Directory rating from doctor's cache (or none when unlisted/unavailable). Never installs or approves anything.
+// with its Directory rating (or none when unlisted/unavailable). Never installs or approves anything.
 export async function extensionFindings(folder: string, requested: string[]): Promise<Check[]> {
   if (!requested.length) return [];
   const extScript = scriptIn(folder, 'packages/extensions/src/ext.mts');
@@ -46,8 +46,8 @@ export async function extensionFindings(folder: string, requested: string[]): Pr
   }
   let listed: IndexItem[] = [];
   try {
-    listed = (await directoryFile('index.json', 32 * 2 ** 20, directoryIndex)).items;
-  } catch { /* offline or uncached Directory leaves extensions with no rating */ }
+    listed = await directoryItems();
+  } catch { /* a Directory not read leaves extensions with no rating */ }
 
   const checks = await Promise.all(requested.map(async (req): Promise<Check | null> => {
     const isId = ID.test(req);
@@ -68,7 +68,7 @@ export async function extensionFindings(folder: string, requested: string[]): Pr
     });
     let rating: Rating | null = null;
     if (entry) {
-      try { rating = await ratingOf('extension', entry.id, entry); } catch { rating = null; }
+      try { rating = await ratingOf(entry); } catch { rating = null; }
     }
     const ratingText = rating ? `score ${rating.score}, ${rating.flags.length ? `flags ${rating.flags.join(', ')}` : 'no flags'}` : 'no rating';
     const text = match

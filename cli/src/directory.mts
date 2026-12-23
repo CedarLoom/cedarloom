@@ -1,25 +1,17 @@
-// The CedarLoom Directory's published ratings, cached for a day.
-import { closeSync, fstatSync, mkdirSync, openSync, readFileSync } from 'node:fs';
-import { homedir } from 'node:os';
-import { dirname, isAbsolute, join } from 'node:path';
-import { writeFileAtomic } from '@cedarloom/shared/atomic-write';
+// The CedarLoom Directory's published ratings.
 import { GITHUB_REPO } from './plugin.mts';
-import { HOUR, isObject } from './values.mts';
+import { isObject } from './values.mts';
 
-// The CedarLoom Directory's published data: its index, and one record per item doctor matches, each cached for a day. Only
-// these public files are requested: nothing local leaves the machine.
+// The CedarLoom Directory's published data: its index, and one record per item doctor matches, kept in memory for the
+// one command. Only these public files are requested: nothing local leaves the machine.
 const DIRECTORY = 'https://cedarloom.github.io/directory/data/v1/';
 export const DIRECTORY_ID = /^gh(\.[a-z0-9_-]+)+$/;
-const directoryCache = () => {
-  const xdg = process.env['XDG_CACHE_HOME'];
-  return join(xdg && isAbsolute(xdg) ? xdg : join(homedir(), '.cache'), 'cedarloom', 'directory');
-};
 const DIRECTORY_KINDS = ['skill', 'plugin', 'extension'] as const;
 const FLAG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
-// An index entry as doctor reads and caches it: id, kind and score, and the GitHub repository and name where the index gives them.
+// An index entry as doctor reads it: id, kind and score, and the GitHub repository and name where the index gives them.
 export type IndexItem = { id: string; kind: (typeof DIRECTORY_KINDS)[number]; score: number; owner?: string; repo?: string; name?: string };
 // The index's entries doctor can match, each built anew from its checked fields; undefined when it has none.
-export const directoryIndex = (doc: unknown): { items: IndexItem[] } | undefined => {
+const directoryIndex = (doc: unknown): IndexItem[] | undefined => {
   const items = (isObject(doc) && Array.isArray(doc['items']) ? doc['items'] : []).filter(isObject).flatMap((i): IndexItem[] => {
     const { id, score, owner, repo, name } = i;
     const kind = DIRECTORY_KINDS.find((k) => k === i['kind']);
@@ -27,9 +19,9 @@ export const directoryIndex = (doc: unknown): { items: IndexItem[] } | undefined
     const github = typeof owner === 'string' && typeof repo === 'string' && GITHUB_REPO.test(`${owner}/${repo}`);
     return [{ id, kind, score, ...(github ? { owner, repo } : {}), ...(typeof name === 'string' ? { name } : {}) }];
   });
-  return items.length ? { items } : undefined;
+  return items.length ? items : undefined;
 };
-// A record as doctor reads and caches it: its flags and rated commit, built anew; undefined when a flag is not a flag name. The rated
+// A record as doctor reads it: its flags and rated commit, built anew; undefined when a flag is not a flag name. The rated
 // commit is the record's ratedCommit, else, on a record from before it, the default branch head the collector read, unless the
 // marketplace pins the item to a commit or ref.
 type DirectoryRecord = { flags: string[]; ratedCommit: string | null };
@@ -41,20 +33,9 @@ const directoryRecord = (doc: unknown): DirectoryRecord | undefined => {
   const rated = doc['ratedCommit'] ?? head;
   return { flags, ratedCommit: typeof rated === 'string' && SHA.test(rated) ? rated : null };
 };
-// `parse` builds the value doctor uses from a file's checked fields, undefined for a file not in the Directory's format. Only that
-// value is returned or cached, never the downloaded text: a cached file that does not parse is fetched again, a fetched one throws,
+// `parse` builds the value doctor uses from a download's checked fields, undefined for one not in the Directory's format, which throws,
 // as does a download over maxBytes, refused before the rest of its body is read.
-export async function directoryFile<T>(path: string, maxBytes: number, parse: (doc: unknown) => T | undefined): Promise<T> {
-  const file = join(directoryCache(), path);
-  // One handle for the age and the text, so both are of the same file.
-  let fd: number | undefined;
-  try {
-    fd = openSync(file, 'r');
-    if (Date.now() - fstatSync(fd).mtimeMs < 24 * HOUR) {
-      const cached = parse(JSON.parse(readFileSync(fd, 'utf8')));
-      if (cached !== undefined) return cached;
-    }
-  } catch { /* fetched below */ } finally { if (fd !== undefined) closeSync(fd); }
+async function download<T>(path: string, maxBytes: number, parse: (doc: unknown) => T | undefined): Promise<T> {
   const res = await fetch(new URL(path, DIRECTORY), { signal: AbortSignal.timeout(15_000) });
   if (!res.ok) throw new Error(`${path}: HTTP ${res.status}`);
   const chunks: Uint8Array[] = [];
@@ -66,13 +47,11 @@ export async function directoryFile<T>(path: string, maxBytes: number, parse: (d
   }
   const value = parse(JSON.parse(new TextDecoder().decode(Buffer.concat(chunks))));
   if (value === undefined) throw new Error(`${path} is not in the Directory's format`);
-  // The cache is best effort: an unwritable one leaves the data read.
-  try {
-    mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
-    writeFileAtomic(file, JSON.stringify(value));
-  } catch { /* the data is read */ }
   return value;
 }
+let index: Promise<IndexItem[]> | undefined;
+// The index's entries, downloaded once per command.
+export const directoryItems = () => (index ??= download('index.json', 32 * 2 ** 20, directoryIndex));
 
 // A GitHub repository as owner/repo from an owner/repo text or a github.com HTTPS or SSH URL, else undefined.
 export const githubRepo = (text: unknown) => {
@@ -82,8 +61,18 @@ export const githubRepo = (text: unknown) => {
 export const SHA = /^[0-9a-f]{40}$/;
 
 export type Rating = { id: string; score: number; flags: string[]; ratedCommit: string | null };
-// An item's Directory rating from its index entry and its record.
-export async function ratingOf(kind: string, id: string, entry: IndexItem): Promise<Rating> {
-  const r = await directoryFile(`records/${kind}/${id}.json`, 2 ** 20, directoryRecord);
-  return { id, score: entry.score, ...r };
+const PARALLEL = 8;
+let free = PARALLEL;
+const waiting: (() => void)[] = [];
+// The Directory rating of an index entry, from its record; at most PARALLEL records download at once.
+export async function ratingOf({ id, kind, score }: IndexItem): Promise<Rating> {
+  if (free) free--;
+  else await new Promise<void>((go) => { waiting.push(go); });
+  try {
+    return { id, score, ...await download(`records/${kind}/${id}.json`, 2 ** 20, directoryRecord) };
+  } finally {
+    const next = waiting.shift();
+    if (next) next();
+    else free++;
+  }
 }

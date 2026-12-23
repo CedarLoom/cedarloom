@@ -6,6 +6,17 @@ import { delimiter, dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { CLI, fakeHost, parses, PLUGINS, setup, VERSION } from './fixtures.mts';
 
+// The NODE_OPTIONS under which the Directory answers each path of files with its text, and any other request with a 404.
+function directory(home: string, files: Record<string, string>) {
+  const stub = join(home, 'directory-stub.mjs');
+  writeFileSync(stub, `const files = ${JSON.stringify(files)};
+globalThis.fetch = async (url) => {
+  const text = files[String(url).replace('https://cedarloom.github.io/directory/data/v1/', '')];
+  return new Response(text ?? '', { status: text === undefined ? 404 : 200 });
+};\n`);
+  return { NODE_OPTIONS: `--import=${stub}` };
+}
+
 test('doctor: its arguments, and the wrong ones refused', async () => {
   await parses([
     [['doctor'], { name: 'doctor', json: false }],
@@ -316,18 +327,17 @@ test('cli: doctor shows the Directory\'s score and flags of each installed skill
   const list = JSON.parse(readFileSync(join(claude, 'plugins', 'installed_plugins.json'), 'utf8'));
   list.plugins['code-review@hub'] = [{ scope: 'user', installPath: join(home, 'none'), version: '1.0.0', gitCommitSha: '1'.repeat(40) }];
   writeFileSync(join(claude, 'plugins', 'installed_plugins.json'), JSON.stringify(list));
-  // The Directory's response, as recorded, in the day's cache.
-  const data = join(home, 'cache', 'cedarloom', 'directory');
-  mkdirSync(join(data, 'records', 'skill'), { recursive: true });
-  mkdirSync(join(data, 'records', 'plugin'), { recursive: true });
-  writeFileSync(join(data, 'index.json'), JSON.stringify({ schemaVersion: 3, items: [
-    { id: 'gh.example-org.skills.pdf-forms', kind: 'skill', name: 'pdf-forms', owner: 'example-org', repo: 'skills', score: 84.08, flagCount: 1 },
-    { id: 'gh.example-org.plugins.code-review', kind: 'plugin', name: 'code-review', owner: 'example-org', repo: 'plugins', score: 76.12, flagCount: 0 },
-  ] }));
-  writeFileSync(join(data, 'records', 'skill', 'gh.example-org.skills.pdf-forms.json'), JSON.stringify({ schemaVersion: 10, id: 'gh.example-org.skills.pdf-forms', flags: ['pipe-to-shell'], ratedCommit: '0'.repeat(40) }));
-  writeFileSync(join(data, 'records', 'plugin', 'gh.example-org.plugins.code-review.json'), JSON.stringify({ schemaVersion: 7, id: 'gh.example-org.plugins.code-review', flags: [], maintenance: { headSha: '2'.repeat(40) } }));
+  // The Directory's response, as recorded.
+  const answers = directory(home, {
+    'index.json': JSON.stringify({ schemaVersion: 3, items: [
+      { id: 'gh.example-org.skills.pdf-forms', kind: 'skill', name: 'pdf-forms', owner: 'example-org', repo: 'skills', score: 84.08, flagCount: 1 },
+      { id: 'gh.example-org.plugins.code-review', kind: 'plugin', name: 'code-review', owner: 'example-org', repo: 'plugins', score: 76.12, flagCount: 0 },
+    ] }),
+    'records/skill/gh.example-org.skills.pdf-forms.json': JSON.stringify({ schemaVersion: 10, id: 'gh.example-org.skills.pdf-forms', flags: ['pipe-to-shell'], ratedCommit: '0'.repeat(40) }),
+    'records/plugin/gh.example-org.plugins.code-review.json': JSON.stringify({ schemaVersion: 7, id: 'gh.example-org.plugins.code-review', flags: [], maintenance: { headSha: '2'.repeat(40) } }),
+  });
 
-  const env = { PATH: join(home, 'none'), CODEX_HOME: join(home, 'codex') };
+  const env = { PATH: join(home, 'none'), CODEX_HOME: join(home, 'codex'), ...answers };
   const text = cli.env(env)('doctor');
   assert.ok(text.stdout.includes('note Directory: pdf-forms (skill, example-org/skills/pdf-forms): score 84.08, flags pipe-to-shell\n'), text.stdout);
   const checks = Object.fromEntries(JSON.parse(cli.env(env)('doctor', '--json').stdout).checks.map((c: { id: unknown }) => [c.id, c]));
@@ -343,64 +353,44 @@ test('cli: doctor refuses a Directory record over the size cap and leaves its it
   writeFileSync(join(home, '.agents', '.skill-lock.json'), JSON.stringify({ version: 3, skills: {
     'pdf-forms': { source: 'example-org/skills', sourceType: 'github', skillPath: 'pdf-forms/SKILL.md', skillFolderHash: 'f'.repeat(40) },
   } }));
-  const data = join(home, 'cache', 'cedarloom', 'directory');
-  mkdirSync(data, { recursive: true });
-  writeFileSync(join(data, 'index.json'), JSON.stringify({ items: [{ id: 'gh.example-org.skills.pdf-forms', kind: 'skill', score: 84.08 }] }));
   // The record is valid JSON, padded past 1 MiB: read whole, it would rate.
-  const stub = join(home, 'fetch-stub.mjs');
-  writeFileSync(stub, `globalThis.fetch = async () => new Response(' '.repeat(2 ** 20) + '{"flags":[]}');\n`);
+  const answers = directory(home, {
+    'index.json': JSON.stringify({ items: [{ id: 'gh.example-org.skills.pdf-forms', kind: 'skill', score: 84.08 }] }),
+    'records/skill/gh.example-org.skills.pdf-forms.json': `${' '.repeat(2 ** 20)}{"flags":[]}`,
+  });
 
-  const out = cli.env({ PATH: join(home, 'none'), CODEX_HOME: join(home, 'codex'), NODE_OPTIONS: `--import=${stub}` })('doctor', '--json');
+  const out = cli.env({ PATH: join(home, 'none'), CODEX_HOME: join(home, 'codex'), ...answers })('doctor', '--json');
   const check = JSON.parse(out.stdout).checks.find((c: { id: string }) => c.id === 'directory:skill:pdf-forms');
   assert.equal(check.directory.rating, null, check.text);
   assert.equal(check.status, 'skipped');
 });
 
-test('cli: doctor caches only the checked fields of a Directory download and refuses a malformed one', () => {
+test('cli: doctor refuses a malformed Directory record and leaves its item unrated', () => {
   const { home, cli } = setup('{}');
   mkdirSync(join(home, '.agents'), { recursive: true });
   writeFileSync(join(home, '.agents', '.skill-lock.json'), JSON.stringify({ version: 3, skills: {
     'pdf-forms': { source: 'example-org/skills', sourceType: 'github', skillPath: 'pdf-forms/SKILL.md', skillFolderHash: 'f'.repeat(40) },
   } }));
-  // The index carries fields doctor does not read and an entry it cannot match; the record a flag that is no flag name.
-  const stub = join(home, 'fetch-stub.mjs');
-  writeFileSync(stub, `globalThis.fetch = async (url) => new Response(String(url).endsWith('/index.json')
-  ? JSON.stringify({ schemaVersion: 3, items: [
-    { id: 'gh.example-org.skills.pdf-forms', kind: 'skill', name: 'pdf-forms', owner: 'example-org', repo: 'skills', score: 84.08, summary: 'a text' },
-    { id: '../../escape', kind: 'skill', score: 1 },
-  ] })
-  : JSON.stringify({ flags: ['pipe-to-shell', '<b>not a flag</b>'], ratedCommit: '0'.repeat(40) }));\n`);
+  const answers = directory(home, {
+    'index.json': JSON.stringify({ items: [{ id: 'gh.example-org.skills.pdf-forms', kind: 'skill', score: 84.08 }] }),
+    'records/skill/gh.example-org.skills.pdf-forms.json': JSON.stringify({ flags: ['pipe-to-shell', '<b>not a flag</b>'], ratedCommit: '0'.repeat(40) }),
+  });
 
-  const out = cli.env({ PATH: join(home, 'none'), CODEX_HOME: join(home, 'codex'), NODE_OPTIONS: `--import=${stub}` })('doctor', '--json');
+  const out = cli.env({ PATH: join(home, 'none'), CODEX_HOME: join(home, 'codex'), ...answers })('doctor', '--json');
   const check = JSON.parse(out.stdout).checks.find((c: { id: string }) => c.id === 'directory:skill:pdf-forms');
   assert.equal(check.status, 'skipped', check.text);
   assert.equal(check.directory.rating, null);
-  const data = join(home, 'cache', 'cedarloom', 'directory');
-  assert.deepEqual(JSON.parse(readFileSync(join(data, 'index.json'), 'utf8')), { items: [
-    { id: 'gh.example-org.skills.pdf-forms', kind: 'skill', score: 84.08, owner: 'example-org', repo: 'skills', name: 'pdf-forms' },
-  ] });
-  assert.equal(existsSync(join(data, 'records')), false);
 });
 
-test('cli: doctor cache writes leave no temporary pid file when rename fails', () => {
+test('cli: doctor leaves no temporary file when it cannot keep the usage scan', () => {
   const { home, cli } = setup('{}');
-  mkdirSync(join(home, '.agents'), { recursive: true });
-  writeFileSync(join(home, '.agents', '.skill-lock.json'), JSON.stringify({ version: 3, skills: {
-    'pdf-forms': { source: 'example-org/skills', sourceType: 'github', skillPath: 'pdf-forms/SKILL.md', skillFolderHash: 'f'.repeat(40) },
-  } }));
-  // Directories at both cache targets force renameSync to fail with EISDIR after writeFileSync creates <file>.<pid>.
+  // A directory at the target makes the rename fail after the temporary file is written.
   const watcherState = join(home, 'state', 'cedarloom', 'watcher');
-  const directoryCache = join(home, 'cache', 'cedarloom', 'directory');
   mkdirSync(join(watcherState, 'usage-scan.json'), { recursive: true });
-  mkdirSync(join(directoryCache, 'index.json'), { recursive: true });
-  const stub = join(home, 'fetch-ok.mjs');
-  writeFileSync(stub, `globalThis.fetch = async () => new Response('{"items":[{"id":"gh.other.x","kind":"skill","score":1}]}');\n`);
 
-  const out = cli.env({ PATH: join(home, 'none'), CODEX_HOME: join(home, 'codex'), NODE_OPTIONS: `--import=${stub}` })('doctor', '--json');
-  const check = JSON.parse(out.stdout).checks.find((c: { id: string }) => c.id === 'directory:skill:pdf-forms');
-  assert.equal(check.status, 'advice');
+  const out = cli.env({ PATH: join(home, 'none'), CODEX_HOME: join(home, 'codex') })('doctor', '--json');
+  assert.ok(JSON.parse(out.stdout).checks.length, out.stderr);
   assert.deepEqual(readdirSync(watcherState).filter((f) => f.startsWith('usage-scan.json.')), []);
-  assert.deepEqual(readdirSync(directoryCache).filter((f) => f.startsWith('index.json.')), []);
 });
 
 test('cli: doctor reports requested extensions', () => {
@@ -425,24 +415,19 @@ test('cli: doctor reports requested extensions', () => {
       'approved-ext': { source: 'https://github.com/example-org/approved-ext.git', commit: sha, approved: true, approvedCommit: sha, approvedAt: '2026-12-16T00:00:00Z', added: '2026-12-16T00:00:00Z', manifest: { id: 'approved-ext', version: '1.0.0', description: 'Approved.' } },
     }));
 
-    // Pre-populate Directory cache with a rating for rated-ext, plus non-extension/traversal decoys that must be ignored.
-    const data = join(home, 'cache', 'cedarloom', 'directory');
-    mkdirSync(join(data, 'records', 'extension'), { recursive: true });
-    writeFileSync(join(data, 'index.json'), JSON.stringify({
-      schemaVersion: 3,
-      items: [
+    // The Directory rates rated-ext, beside non-extension/traversal decoys that must be ignored.
+    const answers = directory(home, {
+      'index.json': JSON.stringify({ schemaVersion: 3, items: [
         { id: 'gh.example-org.unapproved-ext', kind: '../../traversal', name: 'unapproved-ext', owner: 'example-org', repo: 'unapproved-ext', score: 99, flagCount: 0 },
         { id: 'gh.example-org.rated-ext-skill', kind: 'skill', name: 'rated-ext', owner: 'example-org', repo: 'rated-ext', score: 12, flagCount: 3 },
         { id: 'gh.example-org.rated-ext', kind: 'extension', name: 'rated-ext', owner: 'example-org', repo: 'rated-ext', score: 91.5, flagCount: 0 },
-      ],
-    }));
-    writeFileSync(join(data, 'records', 'extension', 'gh.example-org.rated-ext.json'), JSON.stringify({
-      schemaVersion: 10, id: 'gh.example-org.rated-ext', flags: [], ratedCommit: 'b'.repeat(40),
-    }));
+      ] }),
+      'records/extension/gh.example-org.rated-ext.json': JSON.stringify({ schemaVersion: 10, id: 'gh.example-org.rated-ext', flags: [], ratedCommit: 'b'.repeat(40) }),
+    });
 
     const runInRepo = spawnSync(process.execPath, [CLI, 'doctor', '--json'], {
       cwd: repoDir,
-      env: { ...env, PATH: join(home, 'none'), CODEX_HOME: join(home, 'codex') },
+      env: { ...env, PATH: join(home, 'none'), CODEX_HOME: join(home, 'codex'), ...answers },
       encoding: 'utf8',
     });
     const checks = Object.fromEntries(JSON.parse(runInRepo.stdout).checks.map((c: { id: unknown }) => [c.id, c]));

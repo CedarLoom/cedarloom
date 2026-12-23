@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // The cedarloom command (cli/README.md): runs the watcher and the config loader of the installed CedarLoom plugin as child
 // processes from its install folder, and edits the user config. Its modules import the pure parts of packages/ and keep no state of
-// their own but doctor's cache of the CedarLoom Directory's data and of the day's usage scan (doctor/), the status line's counts and
-// the head repository of each run todo read (pulls.mts).
+// their own but doctor's cache of the day's usage scan (doctor/), the status line's counts and the head repository of each run todo
+// read (pulls.mts).
 import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { record } from './actions.mts';

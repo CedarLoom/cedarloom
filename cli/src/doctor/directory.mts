@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { DIRECTORY_ID, directoryFile, directoryIndex, githubRepo, type IndexItem, type Rating, ratingOf, SHA } from '../directory.mts';
+import { DIRECTORY_ID, directoryItems, githubRepo, type IndexItem, type Rating, ratingOf, SHA } from '../directory.mts';
 import { type Check, type CheckModule } from '../doctor.mts';
 import { codexHome, installedList, MARKETPLACE, PLUGIN } from '../plugin.mts';
 import { tomlTables } from '../skills-bundle.mts';
@@ -91,7 +91,7 @@ async function directoryFindings(): Promise<Check[]> {
   try {
     items = installedItems();
     if (!items.length) return [];
-    listed = (await directoryFile('index.json', 32 * 2 ** 20, directoryIndex)).items;
+    listed = await directoryItems();
   } catch (e) {
     return [{ id: 'directory', status: 'skipped', text: printable(`Directory ratings not read: ${(e as Error).message}`) }];
   }
@@ -101,7 +101,7 @@ async function directoryFindings(): Promise<Check[]> {
     const entry = id && DIRECTORY_ID.test(id) ? listed.find((i) => i.kind === kind && i.id === id) : undefined;
     let rating: Rating | null = null;
     try {
-      if (id && entry) rating = await ratingOf(kind, id, entry);
+      if (entry) rating = await ratingOf(entry);
     } catch (e) {
       return { id: check, status: 'skipped', text: printable(`${label}: rating not read: ${(e as Error).message}`), directory: { source, installedCommit: commit, rating: null } };
     }
