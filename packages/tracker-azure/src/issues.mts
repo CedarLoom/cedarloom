@@ -43,7 +43,7 @@ type AzureUpdate = {
   };
 };
 type AzureComment = { id?: number; commentId?: number; text: string; createdDate: string; createdBy?: AzureIdentity; modifiedDate?: string; modifiedBy?: AzureIdentity; url?: string };
-type AzureRevision = { rev?: number; fields: { 'System.Description'?: string; 'System.ChangedBy'?: AzureIdentity } };
+type AzureRevision = { rev?: number; fields: { 'System.Title'?: string; 'System.Description'?: string; 'System.ChangedBy'?: AzureIdentity } };
 type AzurePr = {
   pullRequestId: number;
   title?: string;
