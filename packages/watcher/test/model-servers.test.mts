@@ -27,7 +27,7 @@ test('model-server routing: a routine job plans for the first free server, and o
   assert.deepEqual(plan(pools(), { busy: new Set(['gpu', 'lab']) }), { eligible: false, fallbackCandidates: [HOSTED, SONNET], reason: 'the lab model server is busy with another routine job' });
   // A job held this poll for a starting server sends the next one to the next server.
   const held = pools();
-  held['gpu']!.waiting = 1;
+  held.gpu.waiting = 1;
   const second = plan(held);
   assert.equal(second.eligible && second.server, 'lab');
 });
@@ -38,15 +38,15 @@ test('model-server routing: a starting server holds the job, a failed start fall
   const ensure = (answer: ReturnType<Parameters<typeof provisionRoutine>[0]['ensure']>) => (model: string) => { asked.push(model); return answer; };
   const planned = plan(p);
   assert.ok(planned.eligible);
-  assert.deepEqual(provisionRoutine({ plan: planned, pool: p['gpu']!, ensure: ensure({ ok: 'wait', reason: 'the gpu model server is starting' }), now: NOW }), { ok: 'wait', reason: 'the gpu model server is starting' });
-  assert.deepEqual(provisionRoutine({ plan: planned, pool: p['gpu']!, ensure: ensure({ ok: false, reason: 'no GPU free' }), now: NOW }), { ok: false, fallbackCandidates: [HOSTED, SONNET], reason: 'no GPU free' });
+  assert.deepEqual(provisionRoutine({ plan: planned, pool: p.gpu, ensure: ensure({ ok: 'wait', reason: 'the gpu model server is starting' }), now: NOW }), { ok: 'wait', reason: 'the gpu model server is starting' });
+  assert.deepEqual(provisionRoutine({ plan: planned, pool: p.gpu, ensure: ensure({ ok: false, reason: 'no GPU free' }), now: NOW }), { ok: false, fallbackCandidates: [HOSTED, SONNET], reason: 'no GPU free' });
   const cooling = plan(p, { now: NOW + 29 * 60_000 });
   assert.equal(cooling.eligible && cooling.server, 'lab');
   assert.deepEqual(plan(p, { now: NOW + 29 * 60_000, candidates: [GPU_MODEL, SONNET] }), { eligible: false, fallbackCandidates: [SONNET], reason: 'no GPU free' });
   const cooled = plan(p, { now: NOW + 31 * 60_000 });
   assert.equal(cooled.eligible && cooled.server, 'gpu');
-  assert.deepEqual(provisionRoutine({ plan: planned, pool: p['gpu']!, ensure: ensure({ ok: true }), now: NOW + 31 * 60_000 }), { ok: true, candidate: GPU_MODEL, server: 'gpu' });
-  assert.deepEqual([p['gpu']!.up, p['gpu']!.unavailableUntil, p['gpu']!.lastError], [true, 0, null]);
+  assert.deepEqual(provisionRoutine({ plan: planned, pool: p.gpu, ensure: ensure({ ok: true }), now: NOW + 31 * 60_000 }), { ok: true, candidate: GPU_MODEL, server: 'gpu' });
+  assert.deepEqual([p.gpu.up, p.gpu.unavailableUntil, p.gpu.lastError], [true, 0, null]);
   assert.deepEqual(asked, ['Qwen/Qwen3.8-27B-FP8', 'Qwen/Qwen3.8-27B-FP8', 'Qwen/Qwen3.8-27B-FP8']);
 });
 

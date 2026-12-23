@@ -361,13 +361,13 @@ test('host capacity: machine-wide reading holds every start and names the figure
   assert.equal(decide({ machine: base, working: 5 }).limit > 5, true);
   const byCompressor = decide({ machine: { ...base, compressor: 16 * GiB }, working: 5 });
   assert.deepEqual([byCompressor.limit, byCompressor.limitedBy], [5, 'memory']);
-  assert.match(byCompressor.reason!, /compressor 16\.0 GiB/);
+  assert.match(byCompressor.reason, /compressor 16\.0 GiB/);
   const byFree = decide({ machine: { ...base, free: 0 }, working: 5 });
   assert.deepEqual([byFree.limit, byFree.limitedBy], [5, 'memory']);
-  assert.match(byFree.reason!, /free memory 0\.0 GiB/);
+  assert.match(byFree.reason, /free memory 0\.0 GiB/);
   const byLoad = decide({ machine: { ...base, load: 80 }, working: 5 });
   assert.deepEqual([byLoad.limit, byLoad.limitedBy], [5, 'load']);
-  assert.match(byLoad.reason!, /load 80\.0 at or above 18 cores/);
+  assert.match(byLoad.reason, /load 80\.0 at or above 18 cores/);
 });
 
 test('host capacity: hard threshold pauses follow-ups and resumes them once readings recover', () => {
