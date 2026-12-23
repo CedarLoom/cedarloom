@@ -20,8 +20,8 @@ Object.assign(process.env, { HOME: join(root, 'home'), XDG_DATA_HOME: join(root,
 const bin = join(root, 'bin');
 mkdirSync(bin);
 const ghCalls = join(root, 'gh.log');
-// gh finds no issue, and pull request #7 of o/r open, which no job of these tests links by its branch.
-writeFileSync(join(bin, 'gh'), `#!/bin/sh\necho "$*" >> '${ghCalls}'\ncase "$*" in "api graphql"*) echo '{"data":{"repository":{"issue":null}}}' ;; "api user"*) echo me ;; "pr list -R o/r --state open --limit"*) echo '[{"number":7,"headRefName":"feat/7-x","isCrossRepository":false}]' ;; *) echo '[]' ;; esac\n`, { mode: 0o755 });
+// gh finds no issue, and pull requests #7 and #8 of o/r open.
+writeFileSync(join(bin, 'gh'), `#!/bin/sh\necho "$*" >> '${ghCalls}'\ncase "$*" in "api graphql"*) echo '{"data":{"repository":{"issue":null}}}' ;; "api user"*) echo me ;; "pr list -R o/r --state open --limit"*) echo '[{"number":7,"headRefName":"feat/7-x","isCrossRepository":false},{"number":8,"headRefName":"feat/8-x","isCrossRepository":false}]' ;; *) echo '[]' ;; esac\n`, { mode: 0o755 });
 process.env.PATH = `${bin}:${process.env.PATH}`;
 // A session provider whose jobs run in the worktree <root>/w/<job>, a job q... waiting for an answer, a job p... at its prompt without a
 // result file, which nudge nudges, and a job x... ended at its usage limit; continue moves a job's worktree to the new job n-<job>, and fails for a job x.... It logs each call.
@@ -219,14 +219,14 @@ test('watcher: time cap history: a kind\'s minutes cap is 1.5 times the 99th per
 });
 
 test('watcher: nudge: the poll nudges a worker its status offers it for, which then runs and opens no owner wait; one that asked gets none', () => {
-  const at = { sessionProvider: providerScript, repo: 'o/r', branch: 'feat/1-x', issue: 1, started: minutesAgo(30), agent: 'claude' };
+  const at = { sessionProvider: providerScript, repo: 'o/r', pr: 7, followUp: true, branch: 'feat/7-x', started: minutesAgo(30), agent: 'claude' };
   const nudged = poll([{ ...at, job: 'p1' }]);
   assert.deepEqual([nudged.calls, nudged.jobs[0].waited, nudged.workers], [['status p1', 'nudge p1'], undefined, 1]);
   assert.deepEqual(poll([{ ...at, job: 'p2', asked: true }]).calls, ['status p2']);
 });
 
-test('watcher: time cap stop: a build past its active minutes stops as capped with its worktree, commit and uncommitted edit kept; one under them runs on; cap x2 doubles them', () => {
-  const under = { job: 'u1', sessionProvider: providerScript, repo: 'o/r', branch: 'feat/1-x', issue: 1, started: minutesAgo(60), agent: 'claude', caps: { minutes: 90 } };
+test('watcher: time cap stop: a worker past its active minutes stops as capped with its worktree, commit and uncommitted edit kept; one under them runs on; cap x2 doubles them', () => {
+  const under = { job: 'u1', sessionProvider: providerScript, repo: 'o/r', pr: 7, followUp: true, branch: 'feat/7-x', started: minutesAgo(60), agent: 'claude', caps: { minutes: 90 } };
   // 60 active minutes of 90: it runs on, and its use shows.
   const first = poll([under]);
   assert.deepEqual([first.jobs[0].outOfTime, first.jobs[0].used.minutes, first.calls], [undefined, 60, ['status u1']]);
@@ -243,14 +243,14 @@ test('watcher: time cap stop: a build past its active minutes stops as capped wi
   const watched = poll([{ ...under, job: 'u2', started: minutesAgo(100) }]).jobs[0];
   assert.deepEqual([watched.outOfTime, watched.used.minutes], [undefined, 80]);
   const { path, head } = worktree('c1');
-  const { jobs, calls } = poll([{ ...under, job: 'c1', issue: 2, branch: 'feat/2-x', started: minutesAgo(91) }]);
+  const { jobs, calls } = poll([{ ...under, job: 'c1', started: minutesAgo(91) }]);
   assert.deepEqual([jobs[0].capped, jobs[0].handled, calls.filter((c) => !c.startsWith('status'))], [{ metric: 'minutes', cap: 90 }, true, ['stop c1']]);
   const [event] = endedOf('c1');
   assert.deepEqual([event.outcome, event.reason], ['capped', { class: 'cap', text: 'stopped after its usage cap of 90 active minutes' }]);
   // Nothing removed its worktree: the commit and the uncommitted edit are there.
   const git = (...a) => spawnSync('git', ['-C', path, ...a], { encoding: 'utf8' }).stdout.trim();
   assert.deepEqual([git('rev-parse', 'HEAD'), readFileSync(join(path, 'work.txt'), 'utf8')], [head, 'committed\nuncommitted\n']);
-  assert.equal(script('cap', 'o/r#2', 'x2').json.metrics.minutes.cap, 180);
+  assert.equal(script('cap', 'o/r#7', 'x2').json.metrics.minutes.cap, 180);
 });
 
 test('watcher: schedule hours ci: the CI watch the scan reads before the stop decision keeps a scheduled run under its scheduleHours running', () => {
@@ -269,8 +269,8 @@ test('watcher: schedule hours ci: the CI watch the scan reads before the stop de
   } finally { config(); }
 });
 
-// A codex worker on issue 3 in the worktree <root>/w/<id>, started minutes ago, that stalls after 30 active minutes without progress.
-const idle = (id, minutes, over = {}) => ({ job: id, sessionProvider: providerScript, repo: 'o/r', branch: `feat/3-${id}`, issue: 3, started: minutesAgo(minutes), agent: 'codex', stall: 30, worktree: join(root, 'w', id), ...over });
+// A codex follow-up on pull request #7 in the worktree <root>/w/<id>, started minutes ago, that stalls after 30 active minutes without progress.
+const idle = (id, minutes, over = {}) => ({ job: id, sessionProvider: providerScript, repo: 'o/r', pr: 7, followUp: true, branch: 'feat/7-x', started: minutesAgo(minutes), agent: 'codex', stall: 30, worktree: join(root, 'w', id), ...over });
 
 test('watcher: stall no progress: 30 active minutes without a new HEAD or a change in git status stop a worker as stalled with its work kept; progress, a wait and progress off do not', () => {
   const { path } = worktree('s1');
@@ -360,9 +360,9 @@ test('watcher: stall history: a kind\'s stall minutes are 1.5 times the 99th per
 
 // A follow-up on pull request #7 that asked its question hours ago and waits for the answer since, its run started a day before.
 const asking = (id, hours, over = {}) => ({ job: id, sessionProvider: providerScript, repo: 'o/r', pr: 7, followUp: true, branch: 'feat/7-x', started: hoursAgo(48), agent: 'claude', asked: true, waited: [{ cause: 'owner', from: hoursAgo(hours) }], ...over });
-// A build worker that stopped at the claude usage limit hours ago and waits to continue on claude, which waits for its reset.
+// A follow-up that stopped at the claude usage limit hours ago and waits to continue on claude, which waits for its reset.
 const claude = { build: { candidates: [{ agent: 'claude', model: 'opus' }] } };
-const limited = (id, hours) => ({ job: id, sessionProvider: providerScript, repo: 'o/r', branch: 'feat/9-x', issue: 9, started: hoursAgo(hours + 1), agent: 'claude', role: claude, limited: true, outcome: true, waited: [{ cause: 'limit', from: hoursAgo(hours) }] });
+const limited = (id, hours) => ({ job: id, sessionProvider: providerScript, repo: 'o/r', pr: 7, followUp: true, branch: 'feat/7-x', started: hoursAgo(hours + 1), agent: 'claude', role: claude, limited: true, outcome: true, waited: [{ cause: 'limit', from: hoursAgo(hours) }] });
 const resetLater = () => writeFileSync(join(dir, 'limits.json'), JSON.stringify({ claude: '2099-12-03T14:00:00.000Z' }));
 
 test('watcher: wait limit: past 24 hours of owner or limit waits a job is set aside, its session stopped, its worktree kept and its slots freed; unwatched time does not count, and with waits off it is not', () => {
@@ -390,9 +390,20 @@ test('watcher: wait limit: past 24 hours of owner or limit waits a job is set as
   // With waits off, neither is set aside.
   config({ caps: { waits: false } });
   try {
-    const off = poll([asking('q3', 25), limited('l3', 25)]);
+    const off = poll([asking('q3', 25), { ...limited('l3', 25), pr: 8, branch: 'feat/8-x' }]);
     assert.deepEqual([off.jobs.map((j) => j.waitedOut), off.workers], [[undefined, undefined], 2]);
   } finally { config(); }
+});
+
+test('watcher: a job no flow run, pull request or schedule holds is stopped and ends as failed with the reason, never continued', () => {
+  writeFileSync(join(dir, 'limits.json'), '{}');
+  const loose = { sessionProvider: providerScript, repo: 'o/r', branch: 'feat/9-x', issue: 9, started: hoursAgo(1), agent: 'claude', role: claude };
+  const { jobs, calls, workers } = poll([{ ...loose, job: 'b1' }, { ...loose, job: 'b2', limited: true, outcome: true, waited: [{ cause: 'limit', from: hoursAgo(1) }] }]);
+  assert.deepEqual([jobs.map((j) => j.handled), calls, workers], [[true, true], ['stop b1', 'stop b2'], 0]);
+  for (const id of ['b1', 'b2']) {
+    const event = endedOf(id).at(-1);
+    assert.deepEqual([event.outcome, event.reason.text], ['failed', 'no flow run, pull request or schedule holds it']);
+  }
 });
 
 test('watcher: waited out continues: a set-aside job continues in its worktree through continue once its wait ends, and a reply continues a set-aside follow-up', () => {

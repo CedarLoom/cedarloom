@@ -135,5 +135,5 @@ export function threadText(issue: Post, comments: Post[], trusted: (post: Post) 
   const quoted = entries.map((e) => [`${e.agent ? 'Agent text' : e.kind === 'body' ? 'Issue body' : 'Comment'}, ${e.author ?? '(deleted)'}, ${e.at}, ${e.url}`, '', ...e.text.split(/\r?\n/).map((l) => (l ? `> ${l}` : '>'))].join('\n'));
   return [...quoted, `Comments left out: ${left}`].join('\n\n');
 }
-// The rules every worker the watcher starts follows: the Rules section of the worker brief template (instructions/worker.md), filled.
-export const workerRules = (template: string) => template.slice(template.indexOf('\n## Rules\n') + 1).replaceAll('{devcontainer.mts}', SCRIPT).trimEnd();
+// The rules every flow run's step worker follows (instructions/worker.md), filled.
+export const workerRules = (text: string) => text.replaceAll('{devcontainer.mts}', SCRIPT).trimEnd();
