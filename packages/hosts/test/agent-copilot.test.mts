@@ -30,6 +30,26 @@ test('copilot worker: no start where the branch or the main checkout holds hooks
   assert.throws(() => copilot.refuseBranchHooks(commit({ root: [['blob', 'm', '.mcp.json']] }), clean), /the branch has/);
 });
 
+test('copilot worker: no start where a custom agent of the project declares MCP servers or hooks', () => {
+  const agent = (file: string, text: string) => { const root = folder(file); writeFileSync(join(root, file), text); return root; };
+  const plain = '---\nname: a\ndescription: Reviews the mcp-servers and the hooks\ntools: ["read"]\n---\nList each `mcp-servers:` entry and the hooks: all of them.\n';
+  for (const file of ['.github/agents/a.agent.md', '.claude/agents/team/a.md']) {
+    const clean = agent(file, plain);
+    copilot.refuseBranchHooks(clean, clean);
+    for (const key of ['mcp-servers:', '"mcp-servers":', '"mcp\\x2dservers":', 'mcpServers:', 'hooks:', '? mcp-servers\n:']) {
+      const declared = agent(file, `---\nname: a\n${key}\n  x: {}\n---\nText\n`);
+      assert.throws(() => copilot.refuseBranchHooks(declared, clean), /^Error: the branch has/, key);
+      assert.throws(() => copilot.refuseBranchHooks(clean, declared), /^Error: the main checkout has/, key);
+    }
+    assert.throws(() => copilot.refuseBranchHooks(agent(file, '---\nmetadata: { a: b, mcp-servers: {} }\n---\n'), clean), /the branch has/);
+  }
+  const linked = folder('.github/agents/a.md');
+  symlinkSync(join(folder('b.md'), 'b.md'), join(linked, '.github', 'agents', 'b.md'));
+  assert.throws(() => copilot.refuseBranchHooks(linked, folder()), /the branch has/);
+  // Of a commit only names are read.
+  assert.throws(() => copilot.refuseBranchHooks(commit({ root: [['tree', 'g', '.github']], g: [['tree', 'a', 'agents']] }), folder()), /the branch has/);
+});
+
 test('copilot worker: no start where Copilot\'s settings turn the hooks off, or cannot be read', (t) => {
   const home = folder('copilot'), { PATH, COPILOT_HOME } = process.env;
   t.after(() => { process.env['PATH'] = PATH; if (COPILOT_HOME === undefined) delete process.env['COPILOT_HOME']; else process.env['COPILOT_HOME'] = COPILOT_HOME; });

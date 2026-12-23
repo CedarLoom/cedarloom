@@ -154,9 +154,11 @@ export function namesOwnerFile(text: string, calls: string[][], redirects: strin
   const owner = identity(ownerFiles(env), ownerFolders(env), keys);
   const start = resolve(home(env), expand(cwd, env));
   if (owner.is(start) || spells(text, start, env)) return true;
-  const folders = commandFolders(calls, start, env);
+  const lost = lostFolder(text, env) ? above([...ownerFiles(env), ...ownerFolders(env)]) : [];
+  const near = commandFolders(calls, start, env), folders = lost.length ? commandFolders(calls, start, env, lost) : near;
   const words = new Set([...calls.flat(), ...redirects].flatMap((w) => { const word = shown(w); return [word, word.slice(word.indexOf('=') + 1), ...attached(word)]; }));
-  return [...words].some((word) => { const path = expand(word, env); return path !== '' && folders.some((folder) => owner.is(from(folder, path))); })
+  // In a folder the guard cannot tell, a bare word such as flows names no file by itself; places reads the ones a call writes or removes.
+  return [...words].some((word) => { const path = expand(word, env); return path !== '' && (/[./]/.test(path) ? folders : near).some((folder) => owner.is(from(folder, path))); })
     || calls.some((call) => { const { gone, made } = places(call, folders, env); return [...gone, ...made].some((path) => owner.is(path) || owner.holds(path)); });
 }
 
@@ -166,17 +168,39 @@ export const cdTarget = ([name = '', ...args]: string[], env: NodeJS.ProcessEnv)
   const dashes = args.indexOf('--');
   return expand(shown((dashes < 0 ? args.find((a) => !a.startsWith('-')) : args[dashes + 1]) ?? '~'), env);
 };
-// The session's folder and each folder the command's cd calls lead to.
-export function commandFolders(calls: string[][], start: string, env: NodeJS.ProcessEnv): string[] {
-  const folders = new Set([start]);
+export const isFolder = (path: string) => { try { return statSync(path).isDirectory(); } catch { return false; } };
+// Whether a host's shell keeps its folder from one call to the next while its hook input names only the session's: Copilot's adapter
+// (plugins/cedarloom/hooks/copilot.mts) sets the variable.
+export const keepsFolder = (env: NodeJS.ProcessEnv) => env['CEDARLOOM_SHELL_FOLDER'] === 'kept';
+// A cd that starts a command, its folder as written, and the words that lead back to a folder of an earlier call.
+const PLACED = /^\s*cd\s+(?:--\s+)?(?:"([^"$`\\]*)"|'([^']*)'|([^\s;&|()<>$`'"\\*?[{]+))[ \t]*(?:&&|;|\n)/;
+const BACK = /\b(?:popd|OLDPWD|DIRSTACK)\b|(?<![^\s"'=:;&|(])~[-+\d]|\b(?:cd|pushd)\s+["']?[-+]\d*["']?(?=[\s;&|)]|$)|\bpushd\s*(?:$|[;&|)])/;
+/** Whether the guard cannot tell the folder a command starts in: the host's shell keeps it, and the command does not start with a cd to an absolute one. */
+export function lostFolder(command: string, env: NodeJS.ProcessEnv): boolean {
+  if (!keepsFolder(env)) return false;
+  const [, double, single, bare = ''] = PLACED.exec(command) ?? [];
+  const to = double ?? single ?? bare.replace(/^~(?=\/|$)/, home(env));
+  return !isAbsolute(to) || !isFolder(to) || BACK.test(command);
+}
+// The real path of each folder above one of paths, as written and as the disk resolves it: where a relative path may name one of them.
+export const above = (paths: string[]) => [...new Set(paths.flatMap((path) => [path, whole(path)]).flatMap((path) => {
+  const folders: string[] = [];
+  for (let at = dirname(path); at !== folders.at(-1); at = dirname(at)) folders.push(at);
+  return folders.filter(isFolder).map(whole);
+}))];
+// The session's folder, the others a command may start in, and each folder the command's cd calls lead to from them.
+export function commandFolders(calls: string[][], start: string, env: NodeJS.ProcessEnv, others: string[] = []): string[] {
+  const folders = new Set([start]), far = new Set(others);
   for (const call of calls) {
     const to = cdTarget(call, env);
     if (to === null) continue;
     // cd takes a .. after a link off the path as written, cd -P after following the link: each folder is kept both ways.
     for (const folder of [...folders].flatMap((f) => [resolve(f, to), from(f, to)])) try { if (statSync(folder).isDirectory()) folders.add(folder).add(realpathSync.native(folder)); } catch { /* cd fails there */ }
-    if (folders.size > FOLDERS) throw new Error(`its cd calls lead to more than ${FOLDERS} folders`);
+    // By the real path alone, so a cd .. leads from others to others.
+    for (const folder of [...far].flatMap((f) => [resolve(f, to), from(f, to)])) if (isFolder(folder)) far.add(whole(folder));
+    if (folders.size + far.size > FOLDERS) throw new Error(`its cd calls lead to more than ${FOLDERS} folders`);
   }
-  return [...folders];
+  return [...new Set([...far, ...folders])];
 }
 
 // The paths a call moves away or removes (gone), and those it puts or writes something at (made), from each of folders. A move, copy or

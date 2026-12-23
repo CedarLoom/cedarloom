@@ -6,6 +6,7 @@ import { dirname, isAbsolute, resolve } from 'node:path';
 import { gitProgram, hookFreeGit } from '@cedarloom/shared/git';
 import { sh } from '@cedarloom/shared/child';
 import { plainTag } from './github.mts';
+import { lostFolder } from './owner-files.mts';
 import { readShell } from './read-shell.mts';
 
 // git push's options that take the next word as their value (git 2.50); others are switches or take theirs after = .
@@ -19,6 +20,11 @@ const deletes = (option: string) => (option.startsWith('--') ? option.length > 3
 
 // The session's folder, where the lookups of local tags run; set by folder() once per command.
 let session = '.';
+// Whether the push may run in another repository than the session's, as the host's shell keeps its folder, and the branches the command
+// makes before it; set by pushFolders.
+let lost = false;
+let made = new Set<string>();
+const MAKES_BRANCH = /^git (?:checkout -[bB]|switch (?:-[cC]|--create)|branch) ([\w.][\w./-]*)/;
 const known = new Map<string, boolean | null>();
 export function folder(path: string) {
   session = path;
@@ -142,6 +148,8 @@ function lookupFolders(text: string): { dirs: string[]; envs: string[] } | null 
 // The folders the lookups of a push run in: lookupFolders, each moved by the git options (-C, --git-dir, --work-tree) and the GIT_DIR of
 // the command; null where one does not exist (the command may make it) or is unplaced.
 export function pushFolders(command: string, options: string[]): string[] | null {
+  lost = lostFolder(command, process.env) && !options.some((a, i) => options[i - 1] === '-C' && isAbsolute(homed(a)));
+  made = new Set((lost ? readShell(command)?.statements ?? [] : []).flatMap(({ words }) => MAKES_BRANCH.exec(words.join(' '))?.[1] ?? []));
   const found = lookupFolders(command);
   if (found === null) return null;
   const placed = found.dirs.map((dir) => repositoryFolders(options, dir, found.envs));
@@ -298,6 +306,10 @@ export function pushedTags(rest: string[], dirs: string[] | null, fresh: boolean
     const found = dirs.map((dir) => localTag(name, dir));
     return found.includes(true) ? { tag: name } : found.includes(null) ? 'unsure' : 'other';
   };
+  // HEAD and a name to push or delete that the repository has as a branch, or the command makes one, stay a branch; any other name may
+  // be a tag where the push may run in another repository.
+  const branch = (name: string) => /^(?:HEAD|@)(?:$|[~^@{])/.test(name) || made.has(name) || (dirs ?? []).some((dir) => [`refs/heads/${name}`, `refs/remotes/origin/${name}`].some((ref) => ask(dir, ['show-ref', '--verify', '--quiet', ref], 1) === true));
+  const placed = (names: (name: string) => Ref) => (name: string): Ref => { const ref = names(name); return lost && ref === 'other' && !FILLED_WORD.test(name) && !branch(name) ? 'unsure' : ref; };
   const remote = words[0] ?? '';
   const remoteOrLocal = (name: string): Ref => {
     const here = local(name);
@@ -328,20 +340,20 @@ export function pushedTags(rest: string[], dirs: string[] | null, fresh: boolean
       }
       const src = spec.slice(0, colon);
       const dst = spec.slice(colon + 1);
-      if (src === '') take(kind(dst, remoteOrLocal));
+      if (src === '') take(kind(dst, placed(remoteOrLocal)));
       else {
         const to = kind(dst, none);
         // A bare destination takes the kind of its source, and is a tag where the repository has one of the name, or the remote does and the
         // push is forced (a tag moves only so): git pushes to a ref the remote has by that name before it prepends the source's kind.
         if (to !== 'other' || dst.startsWith('refs/') || dst.includes('*')) take(to);
         else {
-          const from = kind(src, local);
+          const from = kind(src, placed(local));
           take(from === 'other' ? (forced ? remoteOrLocal(dst) : local(dst)) : typeof from === 'string' ? from : { tag: dst });
         }
       }
     }
   };
-  parse(specs, remove ? remoteOrLocal : local);
+  parse(specs, placed(remove ? remoteOrLocal : local));
   if (dirs !== null) {
     const found = configured(dirs);
     if (found.all) unread = true;

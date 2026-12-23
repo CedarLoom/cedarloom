@@ -47,3 +47,13 @@ test('guard push: a push the guard cannot tell is not called a release, and the 
     assert.match(await decide(session, command, listed) ?? '', UNSURE, command);
   }
 });
+
+test('guard push: where the host\'s shell keeps its folder, a bare name that is no branch of the session\'s repository may be a tag', async () => {
+  const git = (...args: string[]) => execFileSync('git', ['-C', session, '-c', 'user.name=a', '-c', 'user.email=a@example.com', ...args]);
+  git('commit', '--quiet', '--allow-empty', '-m', 'a');
+  git('branch', 'topic');
+  const kept = { XDG_CONFIG_HOME: config, XDG_STATE_HOME: config, CEDARLOOM_SHELL_FOLDER: 'kept' };
+  for (const command of ['git push origin v1.0.0', 'cd ~ && cd - && git push origin v1.0.0', 'git push origin v1.0.0:topic']) assert.match(await decide(session, command, kept) ?? '', UNSURE, command);
+  for (const command of ['git push', 'git push -u origin topic', 'git push origin HEAD', 'git push origin HEAD:refs/heads/new', 'git push origin HEAD:new', 'git switch -c feat/a && git push -u origin feat/a', `cd ${session} && git push origin v1.0.0`, `git -C ${session} push origin v1.0.0`]) assert.equal(await decide(session, command, kept), null, command);
+  assert.equal(await decide(session, 'git push origin v1.0.0'), null);
+});
