@@ -126,7 +126,7 @@ export const azurePulls = (api: AzureApi, self: () => RepositoryProvider) => {
         const author = identityLogin(c.author);
         // Azure DevOps names no editor of it, so one changed since it was published counts as edited by an unknown account.
         const editors = c.publishedDate !== undefined && (c.lastContentUpdatedDate ?? c.lastUpdatedDate) === c.publishedDate ? [] : [UNKNOWN_EDITOR];
-        posts.push({ author, association: 'NONE', body: c.content ?? '', at: c.publishedDate ?? th.publishedDate ?? '', url, editors, thread: String(th.id), bot: Boolean(c.author?.isContainer) || (author !== null && /\[bot\]$/i.test(author)), path: th.threadContext?.filePath?.replace(/^\/+/, '') ?? null, line: th.threadContext?.rightFileEnd?.line ?? th.threadContext?.rightFileStart?.line ?? th.threadContext?.leftFileStart?.line ?? null, commit: null });
+        posts.push({ author, association: 'NONE', body: c.content ?? '', at: c.publishedDate ?? th.publishedDate ?? '', url: `${url}#${c.id}`, editors, thread: String(th.id), bot: Boolean(c.author?.isContainer) || (author !== null && /\[bot\]$/i.test(author)), path: th.threadContext?.filePath?.replace(/^\/+/, '') ?? null, line: th.threadContext?.rightFileEnd?.line ?? th.threadContext?.rightFileStart?.line ?? th.threadContext?.leftFileStart?.line ?? null, commit: null });
       }
     }
     return posts.sort((a, b) => a.at.localeCompare(b.at));
@@ -343,7 +343,7 @@ export const azurePulls = (api: AzureApi, self: () => RepositoryProvider) => {
 
     reviewComments: (repo, n, cached) => threadPosts(repo, n, cached, true),
     // A general thread, on no file, holds the pull request's comments.
-    pullRequestComments: (repo, n, cached) => threadPosts(repo, n, cached, false).map(({ author, association, body, at, url, editors }) => ({ author, association, body, at, url, editors })),
+    pullRequestComments: (repo, n, cached) => threadPosts(repo, n, cached, false).map(({ author, association, body, at, url, editors, thread }) => ({ author, association, body, at, url, editors, thread })),
     // A pull request label keeps no history.
     pullRequestLabelEvents: () => [],
 

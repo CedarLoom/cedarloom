@@ -43,6 +43,8 @@ test('comment editors: a change request another account edited goes to the owner
     assert.deepEqual([labels(null, null).action, 'comment' in labels(null, null)], ['needs-human', false]);
     assert.equal(labels('2026-12-01T11:00:01Z', '2026-12-01T12:00:00Z').action, 'merge');
     assert.equal(labels('2026-12-01T10:30:00Z', '2026-12-01T10:45:00Z').action, 'needs-human');
+    // A notice another account edited names nothing.
+    assert.equal(decide(pr(), context([review(editors), { ...notice, editors: stranger }], { needsOwner: { labelled: '2026-12-01T11:00:01Z', unlabelled: '2026-12-01T12:00:00Z' } })).action, 'needs-human');
   }
 });
 
@@ -54,6 +56,8 @@ test('comment editors: an edited change request that came while the label was on
 test('comment editors: at needsHuman never an edited change request holds the merge alone', () => {
   const left = decide(pr(), context([review(stranger)], { needsHuman: 'never' }));
   assert.deepEqual([left.action, 'comment' in left && left.comment?.includes('\n- u:2026-12-01T10:00:00Z')], ['wait', true]);
+  const blocked = decide({ ...pr(), mergeStateStatus: 'BLOCKED', reviewDecision: 'REVIEW_REQUIRED' }, context([review(stranger)], { needsHuman: 'never' }));
+  assert.equal('comment' in blocked && blocked.comment?.includes('\n- u:2026-12-01T10:00:00Z'), true);
   const anew = decide(pr(), context([review(stranger), text('collab', 'rename bar', '2026-12-01T10:30:00Z')], { needsHuman: 'never' }));
   assert.deepEqual([anew.action, 'texts' in anew && anew.texts.map((t) => t.body)], ['follow-up', ['rename bar']]);
 });
@@ -66,6 +70,8 @@ test('comment editors: a review bot\'s edited review goes to the owner, and so d
   const threads = () => [{ id: 'T', comment: '1', bot: true, author: 'rabbit[bot]', path: 'a.ts', line: 1, outdated: false, url: 'the-thread', body: 'rename foo', answeredBy: null }];
   assert.equal(decide(pr(), context([{ ...inline, editors: [] }], { trust, threads })).action, 'follow-up');
   assert.equal(decide(pr(), context([inline], { trust, threads })).action, 'needs-human');
+  // A person's comment in a general thread that is resolved asks for nothing either.
+  assert.equal(decide(pr(), context([review(stranger, { kind: 'comment', thread: '2' })])).action, 'merge');
   // Its thread resolved, the comment asks for nothing.
   assert.equal(decide(pr(), context([inline], { trust })).action, 'merge');
 });

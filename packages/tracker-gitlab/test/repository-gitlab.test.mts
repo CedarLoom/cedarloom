@@ -174,9 +174,9 @@ test('gitlab: every RepositoryProvider operation keeps the contract against docu
     ['reviews', ['o/r', 133, false], [{ author: 'root', association: 'NONE', body: '', at: '2016-06-09T01:45:21.720Z', url: 'https://gitlab.example.com/o/r/-/merge_requests/133', editors: [], state: 'APPROVED' }]],
     ['reviewComments', ['o/r', 133, false], [{ author: 'root', association: 'NONE', body: 'diff comment', at: '2018-03-04T09:17:22.520Z', url: 'https://gitlab.example.com/o/r/-/merge_requests/133#note_1128', editors: [], thread: '1128', bot: false, path: 'package.json', line: 27, commit: '4803c71e6b1833ca72b8b26ef2ecd5adc8a38031' }]],
     ['pullRequestComments', ['o/r', 133, false], [
-      { author: 'root', association: 'NONE', body: 'discussion text', at: '2018-03-03T21:54:39.668Z', url: 'https://gitlab.example.com/o/r/-/merge_requests/133#note_1126', editors: [] },
-      { author: 'root', association: 'NONE', body: 'a single comment', at: '2018-03-04T09:17:22.520Z', url: 'https://gitlab.example.com/o/r/-/merge_requests/133#note_1128', editors: [] },
-      { author: 'root', association: 'NONE', body: 'reply to the discussion', at: '2018-03-04T13:38:02.127Z', url: 'https://gitlab.example.com/o/r/-/merge_requests/133#note_1129', editors: [] },
+      { author: 'root', association: 'NONE', body: 'discussion text', at: '2018-03-03T21:54:39.668Z', url: 'https://gitlab.example.com/o/r/-/merge_requests/133#note_1126', editors: [], thread: '1126' },
+      { author: 'root', association: 'NONE', body: 'a single comment', at: '2018-03-04T09:17:22.520Z', url: 'https://gitlab.example.com/o/r/-/merge_requests/133#note_1128', editors: [], thread: '1128' },
+      { author: 'root', association: 'NONE', body: 'reply to the discussion', at: '2018-03-04T13:38:02.127Z', url: 'https://gitlab.example.com/o/r/-/merge_requests/133#note_1129', editors: [], thread: '1126' },
     ]],
     ['pullRequestLabelEvents', ['o/r', 133, false], [{ event: 'labeled', label: 'cl:needs-human', at: '2018-08-20T13:38:20.077Z', by: null }, { event: 'unlabeled', label: 'cl:needs-human', at: '2018-08-21T14:38:20.077Z', by: 'alice' }]],
     ['runHeadRepository', ['o/r', 287], 'o/r'],

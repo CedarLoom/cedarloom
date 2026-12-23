@@ -417,7 +417,8 @@ export type RepositoryProvider = RepositoryLinks & {
   reviewComments(repo: string, n: number, cached: boolean): ReviewComment[];
   // Its comments apart from its reviews and review comments, and its label events, each oldest first and cached as reviews are. A
   // pull request's own number, which on GitLab and Azure DevOps is no issue's.
-  pullRequestComments(repo: string, n: number, cached: boolean): Post[];
+  // thread: the opening comment's id, as unresolvedThreads names it, of a comment in a thread that can be resolved.
+  pullRequestComments(repo: string, n: number, cached: boolean): (Post & { thread?: string })[];
   pullRequestLabelEvents(repo: string, n: number, cached: boolean): LabelEvent[];
   // Its unresolved review threads, each by its opening comment; a reply in a comment's thread, returning the reply's link; and a
   // thread's resolve. repo null: the current folder's repository.

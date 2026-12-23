@@ -538,7 +538,7 @@ export const gitlab = (run: Run): RepositoryProvider => {
     pullRequestComments: (repo, n, cached) => {
       const { notes, of } = textsOf(repo, n, cached);
       const url = gitlabLinks.webUrl(repo, { kind: 'pullRequest', number: n });
-      return notes.flatMap((d) => d.notes.filter((c) => c.type !== 'DiffNote' && !c.system).map((c) => ({ author: c.author?.username ?? null, association: of(c.author?.username), body: c.body, at: c.created_at, url: `${url}#note_${c.id}`, editors: noteEditors(c) })))
+      return notes.flatMap((d) => d.notes.filter((c) => c.type !== 'DiffNote' && !c.system).map((c) => ({ author: c.author?.username ?? null, association: of(c.author?.username), body: c.body, at: c.created_at, url: `${url}#note_${c.id}`, editors: noteEditors(c), ...(c.resolvable ? { thread: String(d.notes[0]!.id) } : {}) })))
         .sort((a, b) => a.at.localeCompare(b.at));
     },
     pullRequestLabelEvents: (repo, n) => all<{ created_at: string; action: string; label?: { name: string } | null; user?: { username?: string } | null }>(`${mrAt(repo, n)}/resource_label_events`)
