@@ -9,6 +9,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { installSessionProvider } from '../../shared/test/ext-provider.mts';
 import { clonedRepo, gitAt } from '../../shared/test/git-repo.mts';
+import { UNEDITED } from './unedited.mts';
 
 const WATCHER = fileURLToPath(new URL('../src/poll/cycle.mts', import.meta.url));
 const ENDS = fileURLToPath(new URL('../src/ends.mts', import.meta.url));
@@ -118,6 +119,7 @@ test('app bot counts as the owner: cycle resolves the App bot from GET /app, mer
 cat > /dev/null
 echo "$*" >> '${ghLog}'
 case "$*" in
+  *userContentEdits*) echo '${UNEDITED}' ;;
   "api user --jq .login") echo me ;;
   *"r0: repository"*) echo '{"data":{"r0":{"defaultBranchRef":{"target":{"oid":"${TIP}","statusCheckRollup":{"state":"SUCCESS"}}}}}}' ;;
   *defaultBranchRef*name=r*) echo '{"data":{"repository":{"defaultBranchRef":{"name":"main","target":{"oid":"${TIP}","statusCheckRollup":{"state":"SUCCESS"}},"history":{"nodes":[]}},"f0":null,"f1":null,"f2":null,"f3":null}}}' ;;

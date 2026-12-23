@@ -41,10 +41,11 @@ function lacking(home: string): ListedIssue[] {
 }
 
 // One round for repo and the outside trackers whose issues build there: the triage of up to MAX_CALL_TICKETS tickets of one tracker, in one call, or
-// two where some are by an author whose text does not count: those are judged apart, so their text cannot sway the triage of a trusted
+// two where the text of some does not count: those are judged apart, so their text cannot sway the triage of a trusted
 // ticket, and get at least elevated and at most cl:p2. Gives the tickets, none where nothing is left. A round of a run is in LAST
-// before the next begins; one by hand gives the tickets of its earlier rounds (done). dryRun: sets and records nothing.
-export async function triageOpen(repo: string, cfg: Pick<Config, 'trustedAuthors'>, { run = null, done = [], dryRun = false }: { run?: string | null; done?: Triaged[]; dryRun?: boolean }): Promise<Triaged[]> {
+// before the next begins; one by hand gives the tickets of its earlier rounds (done). dryRun: sets and records nothing. appBot: the App bot's login; while it is
+// unread, a run waits with a ticket a bot wrote or edited, and one by hand counts it as untrusted.
+export async function triageOpen(repo: string, cfg: Pick<Config, 'trustedAuthors' | 'providers'>, { run = null, done = [], dryRun = false, appBot }: { run?: string | null; done?: Triaged[]; dryRun?: boolean; appBot?: string | null | undefined }): Promise<Triaged[]> {
   const last = lastTriage(repo), before = last?.tickets ?? [];
   const now = run !== null && last?.run === run ? before : done;
   const out: Triaged[] = [];
@@ -54,7 +55,8 @@ export async function triageOpen(repo: string, cfg: Pick<Config, 'trustedAuthors
     carried.push(...before.filter((t) => open.some((i) => same(t, home, i.number) && thinStill(before, home, i))));
     if (out.length) continue;
     const next = open.filter((i) => !now.some((t) => same(t, home, i.number)) && !thinStill(before, home, i)).slice(0, MAX_CALL_TICKETS);
-    const tickets = next.map((i) => ({ i, ...ticketOf(repo, home, i.number, cfg) }));
+    const tickets = next.map((i) => ({ i, ...ticketOf(repo, home, i.number, cfg, appBot) }));
+    if (run !== null && tickets.some((t) => t.waits)) throw new Error('a bot wrote or edited a ticket, and the GitHub App bot login was not read');
     for (const trusted of [true, false]) {
       const group = tickets.filter((t) => t.trusted === trusted);
       if (!group.length) continue;

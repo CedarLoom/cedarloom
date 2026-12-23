@@ -33,7 +33,7 @@ const io = (events, { issue = {}, pull = {}, trackers = [], head = null, start =
     starts,
     io: {
       events: (capability, repo, event, filter, since) => { const list = typeof events === 'function' ? events(repo) : events; return strict ? list.filter((e) => Date.parse(e.at) > Date.parse(since)) : list; },
-      issue: (repo, n) => ({ number: n, repo, state: 'OPEN', pullRequest: false, author: 'writer', association: 'MEMBER', body: 'Fix the thing.\n', title: `Issue ${n}`, labels: [{ name: 'bug' }], ...issue }),
+      issue: (repo, n) => ({ number: n, repo, state: 'OPEN', pullRequest: false, author: 'writer', association: 'MEMBER', editors: [], body: 'Fix the thing.\n', title: `Issue ${n}`, labels: [{ name: 'bug' }], ...issue }),
       pull: (repo, n) => ({ number: n, state: 'OPEN', author: { login: 'watcher' }, body: 'A change.\n', headRefName: `feat/${n}-x`, baseRefName: 'main', isCrossRepository: false, labels: [], ...pull }),
       trackers: () => trackers,
       head: () => head,
@@ -184,7 +184,7 @@ test('trigger runner skips: an issue with cl:session or cl:needs-human, or one a
   const cfg = configure({ skipping: { enabled: true, trigger: 'issue.opened', flow: 'builtin/implement-review' } });
   const p = poll();
   fire(cfg, p, T(0), io([]).io);
-  for (const [minutes, issue] of [[5, { labels: [{ name: 'cl:session' }] }], [6, { labels: [{ name: 'cl:needs-human' }] }], [7, { author: 'stranger', association: 'NONE' }]]) {
+  for (const [minutes, issue] of [[5, { labels: [{ name: 'cl:session' }] }], [6, { labels: [{ name: 'cl:needs-human' }] }], [7, { author: 'stranger', association: 'NONE' }], [7, { editors: [{ author: 'stranger', association: 'NONE' }] }]]) {
     const { starts, io: given } = io([issueEvent(20 + minutes, minutes)], { issue });
     fire(cfg, p, T(10), given);
     assert.equal(starts.length, 0, JSON.stringify(issue));

@@ -208,7 +208,7 @@ test('cli: doctor names the host rules each watched repository lacks, notes a pr
   const folder = copyPlugin(join(home, 'copy'));
   const list = join(home, 'claude', 'plugins', 'installed_plugins.json');
   writeFileSync(list, readFileSync(list, 'utf8').replace(JSON.stringify(join(PLUGINS, 'cedarloom')), JSON.stringify(folder)));
-  const met = { branch: 'main', guarded: true, missing: [], unread: [], uncertain: [], bypassed: [], changed: null };
+  const met = { branch: 'main', guarded: true, missing: [], unread: [], uncertain: [], bypassed: [], optional: [], changed: null };
   const answers = {
     'o/kept': { ...met, changed: ['signedCommits'] },
     'o/part': { ...met, missing: ['main: Block force pushes'], unread: ['classic branch protection'] },
