@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { terminalStatus } from '../src/session/terminal.mts';
 import { pluginList, unmet } from '../../shared/test/fake-claude.mts';
 import { clonedRepo, initRepo } from '../../shared/test/git-repo.mts';
-import { killGroup } from '../../shared/test/leftovers.mts';
+import { gone, killGroup } from '../../shared/test/leftovers.mts';
 
 const SCRIPT = fileURLToPath(new URL('../src/session/terminal.mts', import.meta.url));
 
@@ -133,7 +133,7 @@ test('terminal provider: start launches the script through the prefix, claude ge
   await until(job, 'done');
   const { pid } = JSON.parse(readFileSync(join(dir, 'job.json'), 'utf8'));
   assert.deepEqual(provider('cleanup', job), { code: 0, out: { job, removed: true, containers: { stopped: [], removed: [], images: [], volumes: [], kept: [] } } });
-  assert.throws(() => process.kill(pid, 0), { code: 'ESRCH' });
+  assert.ok(await gone(pid), `the worker ${pid} still runs`);
 }));
 
 test('terminal provider: worker environment: a Claude Code worker\'s settings pin what its terminal window sets, not what the caller has', () => withFakeClaude(async ({ root, repo, state, provider }) => {
@@ -159,10 +159,7 @@ test('terminal provider: a test that fails while its worker waits leaves no fake
     ({ pid } = JSON.parse(readFileSync(join(state, 'cedarloom', 'session', 'terminal', job, 'job.json'), 'utf8')));
     throw new Error('the test failed');
   }), { message: 'the test failed' });
-  // A killed process stays in the process table until its new parent reaps it.
-  const gone = () => { try { process.kill(pid, 0); return false; } catch (e) { return (e as NodeJS.ErrnoException).code === 'ESRCH'; } };
-  for (let i = 0; i < 50 && !gone(); i++) await sleep(100);
-  assert.ok(gone(), `the fake claude ${pid} still runs`);
+  assert.ok(await gone(pid), `the fake claude ${pid} still runs`);
 });
 
 test('terminal provider: capabilities reports plugins and needsYou for claude only and refuses an unknown agent', () => {
