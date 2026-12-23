@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { chmodSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { invocation, onPath, run, SUPERVISOR } from '../src/process.mts';
+import { testFolder } from '../../packages/shared/test/temp.mts';
 
 const folder = (t: TestContext, prefix: string) => {
-  const path = mkdtempSync(join(tmpdir(), prefix));
+  const path = testFolder(prefix);
   t.after(() => rmSync(path, { recursive: true, force: true }));
   return path;
 };

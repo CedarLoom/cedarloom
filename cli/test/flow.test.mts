@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, mkdirSync, readdirSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { CLI, parses, PLUGINS, VERSION } from './fixtures.mts';
+import { testFolder } from '../../packages/shared/test/temp.mts';
 
 // planHashOf of template() and of it with the description below, fixed so a change of the hash fails here.
 const HASH = '05eeab234551ba0819c0d3cf0904b82031187414e0707f3f905cbf1b2a994ad0';
@@ -42,7 +42,7 @@ test('cli flow: parses each subcommand, a file as an absolute path, and refuses 
 });
 
 test('cli flow: saves, previews, lists, shows and resolves templates in the project and user folders; a stale planHash or an invalid template fails', () => {
-  const home = realpathSync(mkdtempSync(join(tmpdir(), 'cli-flow-')));
+  const home = realpathSync(testFolder('cli-flow-'));
   mkdirSync(join(home, 'claude', 'plugins'), { recursive: true });
   writeFileSync(join(home, 'claude', 'plugins', 'installed_plugins.json'), JSON.stringify({ version: 2, plugins: { 'cedarloom@cedarloom': [{ scope: 'user', installPath: join(PLUGINS, 'cedarloom'), version: VERSION }] } }));
   const env: NodeJS.ProcessEnv = { ...process.env, HOME: home, CLAUDE_CONFIG_DIR: join(home, 'claude'), XDG_CONFIG_HOME: join(home, 'config'), XDG_STATE_HOME: join(home, 'state'), XDG_DATA_HOME: join(home, 'data') };
@@ -149,7 +149,7 @@ test('cli flow: saves, previews, lists, shows and resolves templates in the proj
 });
 
 test('cli flow catalog: lists each skill that resolves with its layer and each readable instruction file; a linked skill fails it', () => {
-  const home = realpathSync(mkdtempSync(join(tmpdir(), 'cli-flow-catalog-')));
+  const home = realpathSync(testFolder('cli-flow-catalog-'));
   mkdirSync(join(home, 'claude', 'plugins'), { recursive: true });
   writeFileSync(join(home, 'claude', 'plugins', 'installed_plugins.json'), JSON.stringify({ version: 2, plugins: { 'cedarloom@cedarloom': [{ scope: 'user', installPath: join(PLUGINS, 'cedarloom'), version: VERSION }] } }));
   // The external package holds spec and a skill the pin does not name, and none of the other pinned skills.
@@ -198,7 +198,7 @@ test('cli flow catalog: lists each skill that resolves with its layer and each r
 });
 
 test('cli flow: a template may not loosen flow.gates: a user template the user config\'s, a project template the project config\'s too', () => {
-  const home = realpathSync(mkdtempSync(join(tmpdir(), 'cli-flow-gates-')));
+  const home = realpathSync(testFolder('cli-flow-gates-'));
   mkdirSync(join(home, 'claude', 'plugins'), { recursive: true });
   writeFileSync(join(home, 'claude', 'plugins', 'installed_plugins.json'), JSON.stringify({ version: 2, plugins: { 'cedarloom@cedarloom': [{ scope: 'user', installPath: join(PLUGINS, 'cedarloom'), version: VERSION }] } }));
   const env: NodeJS.ProcessEnv = { ...process.env, HOME: home, CLAUDE_CONFIG_DIR: join(home, 'claude'), XDG_CONFIG_HOME: join(home, 'config'), XDG_STATE_HOME: join(home, 'state'), XDG_DATA_HOME: join(home, 'data') };
@@ -227,7 +227,7 @@ test('cli flow: a template may not loosen flow.gates: a user template the user c
 });
 
 test('cli flow: a project template runs no step below the config\'s model of its role; a user template may', () => {
-  const home = realpathSync(mkdtempSync(join(tmpdir(), 'cli-flow-models-')));
+  const home = realpathSync(testFolder('cli-flow-models-'));
   mkdirSync(join(home, 'claude', 'plugins'), { recursive: true });
   writeFileSync(join(home, 'claude', 'plugins', 'installed_plugins.json'), JSON.stringify({ version: 2, plugins: { 'cedarloom@cedarloom': [{ scope: 'user', installPath: join(PLUGINS, 'cedarloom'), version: VERSION }] } }));
   const env: NodeJS.ProcessEnv = { ...process.env, HOME: home, CLAUDE_CONFIG_DIR: join(home, 'claude'), XDG_CONFIG_HOME: join(home, 'config'), XDG_STATE_HOME: join(home, 'state'), XDG_DATA_HOME: join(home, 'data') };
@@ -249,7 +249,7 @@ test('cli flow: a project template runs no step below the config\'s model of its
 });
 
 test('cli flow: merge step resolve: show prints what a merge step runs on, and resolve gives its skill', () => {
-  const home = realpathSync(mkdtempSync(join(tmpdir(), 'cli-flow-merge-')));
+  const home = realpathSync(testFolder('cli-flow-merge-'));
   mkdirSync(join(home, 'claude', 'plugins'), { recursive: true });
   writeFileSync(join(home, 'claude', 'plugins', 'installed_plugins.json'), JSON.stringify({ version: 2, plugins: { 'cedarloom@cedarloom': [{ scope: 'user', installPath: join(PLUGINS, 'cedarloom'), version: VERSION }] } }));
   const env: NodeJS.ProcessEnv = { ...process.env, HOME: home, CLAUDE_CONFIG_DIR: join(home, 'claude'), XDG_CONFIG_HOME: join(home, 'config'), XDG_STATE_HOME: join(home, 'state'), XDG_DATA_HOME: join(home, 'data') };
@@ -273,7 +273,7 @@ test('cli flow: merge step resolve: show prints what a merge step runs on, and r
 });
 
 test('cli flow delete: deletes a user template at its planHash; a stale or missing one exits 1, none or a bad id exits 2, a builtin one stays', () => {
-  const home = realpathSync(mkdtempSync(join(tmpdir(), 'cli-flow-delete-')));
+  const home = realpathSync(testFolder('cli-flow-delete-'));
   mkdirSync(join(home, 'claude', 'plugins'), { recursive: true });
   writeFileSync(join(home, 'claude', 'plugins', 'installed_plugins.json'), JSON.stringify({ version: 2, plugins: { 'cedarloom@cedarloom': [{ scope: 'user', installPath: join(PLUGINS, 'cedarloom'), version: VERSION }] } }));
   const env: NodeJS.ProcessEnv = { ...process.env, HOME: home, CLAUDE_CONFIG_DIR: join(home, 'claude'), XDG_CONFIG_HOME: join(home, 'config'), XDG_STATE_HOME: join(home, 'state'), XDG_DATA_HOME: join(home, 'data') };
