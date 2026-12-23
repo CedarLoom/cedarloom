@@ -17,9 +17,9 @@ Each cell says how the provider supports the row:
 
 | Cells | GitHub | GitLab | Gitea | Forgejo | Azure DevOps |
 | --- | --- | --- | --- | --- | --- |
-| native | 109 | 98 | 90 | 90 | 87 |
-| emulated | 2 | 6 | 1 | 1 | 5 |
-| host lacks | 0 | 2 | 14 | 17 | 15 |
+| native | 109 | 98 | 90 | 87 | 87 |
+| emulated | 2 | 6 | 1 | 2 | 5 |
+| host lacks | 0 | 2 | 14 | 19 | 15 |
 | not built | 0 | 5 | 6 | 3 | 4 |
 | n/a | 0 | 0 | 0 | 0 | 0 |
 
@@ -27,7 +27,7 @@ Each cell says how the provider supports the row:
 
 | Operation | GitHub | GitLab | Gitea | Forgejo | Azure DevOps |
 | --- | --- | --- | --- | --- | --- |
-| `activeWorkflows` | native | emulated | native | native | native |
+| `activeWorkflows` | native | emulated | native | emulated | native |
 | `addPullRequestLabel` | native | native | native | native | native |
 | `admins` | native | native | native | native | native |
 | `alerts` | native | native | host lacks | host lacks | native |
@@ -57,7 +57,7 @@ Each cell says how the provider supports the row:
 | `headFiles` | native | native | native | native | native |
 | `headRuns` | native | native | native | native | native |
 | `isPublic` | native | native | native | native | native |
-| `jobLog` | native | native | native | native | native |
+| `jobLog` | native | native | native | host lacks | native |
 | `latestRelease` | native | native | native | native | host lacks |
 | `login` | native | native | native | native | native |
 | `mergePullRequest` | native | native | native | native | native |
@@ -92,7 +92,7 @@ Each cell says how the provider supports the row:
 | `reviews` | native | native | native | native | native |
 | `rulesets` | native | native | native | native | native |
 | `runHeadRepository` | native | native | native | native | native |
-| `runJobs` | native | native | native | native | native |
+| `runJobs` | native | native | native | host lacks | native |
 | `stackPullRequest` | native | not built ([#2691](https://github.com/CedarLoom/cedarloom/issues/2691)) | host lacks | host lacks | host lacks |
 | `stoppedJobs` | native | emulated | host lacks | host lacks | emulated |
 | `teamMembers` | native | native | native | native | native |
@@ -106,12 +106,14 @@ Each cell says how the provider supports the row:
 | `viewerPermission` | native | native | native | native | native |
 
 - `activeWorkflows` on GitLab: emulated, a project's pipeline counts as its one workflow.
+- `activeWorkflows` on Forgejo ([docs](https://codeberg.org/swagger.v1.json)): emulated, the workflow files of the default branch; a disabled one counts too.
 - `alerts` on Gitea ([docs](https://gitea.com/swagger.v1.json)), Forgejo ([docs](https://codeberg.org/swagger.v1.json)): host lacks, no security alert API.
 - `commitVerifications` on Azure DevOps: host lacks, no commit signature verification; each commit reads unverified (unverified).
 - `dequeuePullRequest` on Gitea ([docs](https://gitea.com/swagger.v1.json)): not built, Gitea 29.0 (unreleased) adds a merge queue API, [#2519](https://github.com/CedarLoom/cedarloom/issues/2519).
 - `dequeuePullRequest` on Forgejo ([docs](https://codeberg.org/swagger.v1.json)), Azure DevOps: host lacks, no merge queue.
 - `enqueuePullRequest` on Gitea ([docs](https://gitea.com/swagger.v1.json)): not built, Gitea 29.0 (unreleased) adds a merge queue API, [#2519](https://github.com/CedarLoom/cedarloom/issues/2519).
 - `enqueuePullRequest` on Forgejo ([docs](https://codeberg.org/swagger.v1.json)), Azure DevOps: host lacks, no merge queue.
+- `jobLog` on Forgejo ([docs](https://codeberg.org/swagger.v1.json)): host lacks, Forgejo 15 has no API that reads a job log; that of later releases is not checked.
 - `latestRelease` on Azure DevOps: host lacks, Azure Repos has no releases.
 - `mergeQueue` on Gitea ([docs](https://gitea.com/swagger.v1.json)): not built, Gitea 29.0 (unreleased) adds a merge queue API, [#2519](https://github.com/CedarLoom/cedarloom/issues/2519).
 - `mergeQueue` on Forgejo ([docs](https://codeberg.org/swagger.v1.json)), Azure DevOps: host lacks, no merge queue.
@@ -121,6 +123,7 @@ Each cell says how the provider supports the row:
 - `rateLimits` on GitLab: host lacks, limits come in response headers alone; a 429 answer holds the calls.
 - `rateLimits` on Gitea, Forgejo: host lacks, no rate limit endpoint; a 429 answer holds the calls.
 - `rateLimits` on Azure DevOps: emulated, from the rate limit headers of earlier answers.
+- `runJobs` on Forgejo ([docs](https://codeberg.org/swagger.v1.json)): host lacks, Forgejo 15 has no API that lists a run's jobs; the one of later releases is not read for steps and logs.
 - `stackPullRequest` on GitLab ([docs](https://docs.gitlab.com/user/project/merge_requests/reviews/stacked_merge_requests/)): not built, a merge request that targets another one's source branch is a stack, which glab stack (an experiment) manages, [#2691](https://github.com/CedarLoom/cedarloom/issues/2691).
 - `stackPullRequest` on Gitea: host lacks, no stack feature: a pull request on another one's branch retargets once that one merges (unverified).
 - `stackPullRequest` on Forgejo: host lacks, no stack feature: a pull request on another one's branch retargets once that one merges.
