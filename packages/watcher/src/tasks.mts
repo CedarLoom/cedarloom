@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { printableJson } from '@cedarloom/shared/child';
 import { hookSettings, LOGIN } from '@cedarloom/config/config';
+import { HOSTS, isAgent } from '@cedarloom/hosts/registry';
 import { QUESTION } from '@cedarloom/shared/question';
 import { REPO_NAME } from '@cedarloom/contracts/names';
 import { stateFolder } from '@cedarloom/shared/state';
@@ -29,12 +30,12 @@ const first = (times: (string | null | undefined)[]) => times.filter((t): t is s
 
 // Whether the token rows of a job's own sessions (no subagent's, no external reviewer's) name a model other than pinned, the model the
 // watcher started it with: an alias such as opus matches a model name that holds it, and a pin's bracketed variant is no part of the name.
-// Antigravity's rows do not count: its subagents run as sessions of their own, on their own models, unmarked.
+// The rows of a host that leaves its subagents' sessions unmarked (marksSubagents) do not count: those run on their own models.
 export function modelMismatch(pinned: string | undefined, tokens: Tokens[] | 'unreadable'): boolean {
   if (pinned === undefined || tokens === 'unreadable') return false;
   const variant = pinned.endsWith(']') ? pinned.indexOf('[', pinned.lastIndexOf(']', pinned.length - 2) + 1) : -1;
   const pin = (variant < 0 ? pinned : pinned.slice(0, variant)).toLowerCase();
-  return tokens.some((r) => !r.subagent && !r.reviewer && r.agent !== 'antigravity' && !r.model.toLowerCase().includes(pin));
+  return tokens.some((r) => !r.subagent && !r.reviewer && !(isAgent(r.agent) && !HOSTS[r.agent].marksSubagents) && !r.model.toLowerCase().includes(pin));
 }
 
 // The scan's token rows (scan.mts --json) summed per model, account, subagent mark and type and reviewer mark.

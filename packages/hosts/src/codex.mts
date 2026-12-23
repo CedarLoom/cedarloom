@@ -44,6 +44,8 @@ export const codex = {
   repair: null,
   projectFolders: false,
   benchesNewModels: false,
+  marksSubagents: true,
+  envVersion: () => null,
   stateFolder: (env) => env['CODEX_HOME'] || join(env['HOME'] || homedir(), '.codex'),
   stateVar: 'CODEX_HOME',
   workerSettings: false,

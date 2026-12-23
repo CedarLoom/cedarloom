@@ -53,6 +53,8 @@ export const copilot = {
   repair: null,
   projectFolders: false,
   benchesNewModels: false,
+  marksSubagents: true,
+  envVersion: () => null,
   stateFolder: (env) => env['COPILOT_HOME'] || join(env['HOME'] || homedir(), '.copilot'),
   stateVar: 'COPILOT_HOME',
   workerSettings: false,

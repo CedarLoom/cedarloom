@@ -36,11 +36,11 @@ const READERS: Record<Agent, { read: (into: Items, setup: Setup) => void; manage
   copilot: { read: copilot, managed: COPILOT },
 };
 
-// The version of agent's CLI: the one Claude Code names in the environment of what it starts, else what --version prints. A program
+// The version of agent's CLI: the one it names in the environment of what it starts (envVersion), else what --version prints. A program
 // inside the session's repository (its root) is not run.
 function cliVersion(agent: Agent, env: NodeJS.ProcessEnv, home: string, root: string): string | null {
-  const own = agent === 'claude' ? /^claude-code_(\d+)-(\d+)-(\d+)(?:_|$)/.exec(env['AI_AGENT'] ?? '') : null;
-  if (own) return own.slice(1).join('.');
+  const own = HOSTS[agent].envVersion(env);
+  if (own) return own;
   const file = program(HOSTS[agent].program, env['PATH']);
   const planted = file && root !== real(home) && real(file).startsWith(root + sep);
   const out = file && !planted && spawnSync(file, ['--version'], { cwd: home, env, encoding: 'utf8', timeout: 5000, killSignal: 'SIGKILL', windowsHide: true });

@@ -48,6 +48,8 @@ export const antigravity = {
   repair: null,
   projectFolders: false,
   benchesNewModels: false,
+  marksSubagents: false,
+  envVersion: () => null,
   stateFolder: (env) => join(env['HOME'] || homedir(), '.gemini'),
   stateVar: null,
   workerSettings: false,

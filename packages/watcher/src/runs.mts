@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { running as workerRuns, startTime } from '@cedarloom/shared/lock';
 import { signalGroup } from '@cedarloom/shared/process-group';
-import { AGENTS, type Agent } from '@cedarloom/hosts/registry';
+import { AGENTS, type Agent, HOSTS } from '@cedarloom/hosts/registry';
 import { budget } from '@cedarloom/providers/registry';
 import { burn, parseUsageSamples } from '@cedarloom/config/account-usage';
 import { sameRepo } from '@cedarloom/shared/repository';
@@ -39,7 +39,7 @@ function queueRun(poll: Poll, { repo, run, at, clone, base, cfg, by }: { repo: s
     if (poll.readyWaits.has(repo.toLowerCase())) return hold('held: a ready issue waits');
     const open = backgroundRun(repo, cfg, new Date(), listRuns({ only: isFlowRun }).runs);
     if (open) return hold(`held: ${open}`);
-    const room = admitted(poll, { build, claude: true });
+    const room = admitted(poll, { build, only: 'claude' });
     if (!room.fits) return hold(`held: ${room.line}`);
     if (room.room !== null && room.room <= MIN_ROOM) return hold(`held: the usage room of ${room.candidate?.agent} is not above ${MIN_ROOM}%`);
     const limit = scopeHeld(poll, repo, false);
@@ -216,10 +216,10 @@ export function pollLeftover(poll: Poll, repos: [string, string | undefined][]) 
   // that cannot run (no file, an invalid one, no one watched repository, a paused one, no task of the dev split bench run runs) is
   // named and skipped: the other suites and the scoring batch still get their turn.
   const suites = new Map<string, { suite: Suite; clone: () => string; runs: Partial<Record<Agent, number>>; extra: Partial<Record<Agent, Agent[]>> }>();
-  // A suite's configurations on one agent, Claude's on a waiting model.
+  // A suite's configurations on one agent, on a waiting model where the agent's new models are benched.
   const onAgent = (suite: Suite, a: Agent): Suite => {
     const own = { ...suite, configurations: suite.configurations.filter((c) => c.agent === a) };
-    return a === 'claude' && state.pending[0] !== undefined && own.configurations.length ? withModel(own, state.pending[0]) : own;
+    return HOSTS[a].benchesNewModels && state.pending[0] !== undefined && own.configurations.length ? withModel(own, state.pending[0]) : own;
   };
   if (benchAuto) {
     for (const name of cfg.bench.suites) {
@@ -270,7 +270,7 @@ export function pollLeftover(poll: Poll, repos: [string, string | undefined][]) 
   const ran = next.kind === 'bench' ? suites.get(next.suite) : undefined;
   const judge = next.kind === 'judge' ? judges.find((j) => j.agent === next.agent) : undefined;
   const benched = next.kind === 'bench' && ran ? onAgent(ran.suite, next.agent) : undefined;
-  const role: Role = next.kind === 'bench' || !judge ? { build: { candidates: [{ agent: next.agent, model: benched?.configurations[0]?.model ?? '' }] }, ...(next.agent === 'claude' ? { claude: true } : {}), leftover: true } : { build: { candidates: [judge as Candidate] }, judge: true };
+  const role: Role = next.kind === 'bench' || !judge ? { build: { candidates: [{ agent: next.agent, model: benched?.configurations[0]?.model ?? '' }] }, ...(HOSTS[next.agent].benchesNewModels ? { only: next.agent } : {}), leftover: true } : { build: { candidates: [judge as Candidate] }, judge: true };
   const room = admitted(poll, role);
   if (!room.fits) return noteHeld(poll, at, `held: ${room.line}`);
   let args: string[], cwd: string;
