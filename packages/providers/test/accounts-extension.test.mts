@@ -61,7 +61,7 @@ test('an extension accounts provider reads, picks and wraps through core\'s sche
   assert.throws(() => accountsProvider('rogue/acc').wrap?.('a1', []), /output failed schema/);
 });
 
-test('the session profile folders of a reading replace the ones before, stay after a failed reading and go with their provider', async (t) => {
+test('the session profile folders of a reading replace the ones before, which stay as past ones, and stay after a failed reading', async (t) => {
   const root = mkdtempSync(join(tmpdir(), 'accounts-profiles-'));
   const { XDG_STATE_HOME: state, PATH: path } = process.env;
   t.after(() => {
@@ -87,18 +87,28 @@ test('the session profile folders of a reading replace the ones before, stay aft
   assert.equal(usage.state, 'read');
   assert.deepEqual(usage.skipped, [`${link} (not a real folder)`, `${gone} (does not exist)`]);
   await read({ profiles: [second] });
-  assert.deepEqual(kept(), { claude: { provider: 'pool/acc', folders: [second] } });
+  assert.deepEqual(kept(), { claude: { provider: 'pool/acc', folders: [second], past: [first, link, gone] } });
   assert.equal((await read({ state: 'broken' })).state, 'unknown');
-  assert.deepEqual(kept(), { claude: { provider: 'pool/acc', folders: [second] } });
+  assert.deepEqual(kept(), { claude: { provider: 'pool/acc', folders: [second], past: [first, link, gone] } });
   // A damaged list names no folder, and the next good reading replaces it.
   const { claudeProjects } = await import('@cedarloom/shared/state');
-  for (const damaged of ['null', '{"claude":{}}', '{"claude":{"provider":"pool/acc"}}']) {
+  for (const damaged of ['{', 'null', '{"claude":{}}', '{"claude":{"provider":"pool/acc"}}']) {
     writeFileSync(join(root, 'state', 'cedarloom', 'account-profiles.json'), damaged);
     assert.equal(claudeProjects({ XDG_STATE_HOME: join(root, 'state'), HOME: root }).length, 1);
     await read({ profiles: [first] });
     assert.deepEqual(kept(), { claude: { provider: 'pool/acc', folders: [first] } });
   }
-  // No claude program on PATH: the signed-in reading fails, and still drops the other provider's folders.
+  // No claude program on PATH: the signed-in reading fails, and still makes the other provider's folders past ones, in no scan.
+  process.env['PATH'] = root;
+  await read({}, 'signed-in');
+  assert.deepEqual(kept(), { claude: { provider: 'pool/acc', folders: [], past: [first] } });
+  // A good reading that names none keeps an entry, which tells the cleanup that the provider answered.
+  process.env['PATH'] = path;
+  writeFileSync(join(root, 'state', 'cedarloom', 'account-profiles.json'), '{}');
+  await read({});
+  assert.deepEqual(kept(), { claude: { provider: 'pool/acc', folders: [] } });
+  // A damaged list is repaired by a failed reading too, which names nothing.
+  writeFileSync(join(root, 'state', 'cedarloom', 'account-profiles.json'), '{"claude":{}}');
   process.env['PATH'] = root;
   await read({}, 'signed-in');
   assert.deepEqual(kept(), {});

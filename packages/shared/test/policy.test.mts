@@ -11,11 +11,11 @@ test('policy: sh kills a command that outlives its timeout, also one that ignore
 
 test('schema: every property has a description, which the settings reference on the site prints', () => {
   const schema = JSON.parse(readFileSync(new URL('../../config/src/cedarloom.schema.json', import.meta.url), 'utf8'));
-  const missing = [];
-  const walk = (node, path) => {
+  const missing: string[] = [];
+  const walk = (node: unknown, path: string) => {
     if (node === null || typeof node !== 'object') return;
     for (const group of ['properties', 'patternProperties']) {
-      for (const [name, sub] of Object.entries(node[group] ?? {})) {
+      for (const [name, sub] of Object.entries((node as Record<string, Record<string, { description?: unknown }> | undefined>)[group] ?? {})) {
         // A key starting with // is a comment, not a setting.
         if (name.startsWith('^//')) continue;
         if (typeof sub.description !== 'string' || !sub.description.trim()) missing.push(`${path}.${group}.${name}`);

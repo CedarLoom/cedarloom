@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { AGENT_LINE, agentPost } from '../src/thread.mts';
 
-const posted = (text) => agentPost(text).slice(0, -`\n\n${AGENT_LINE}`.length);
+const posted = (text: string) => agentPost(text).slice(0, -`\n\n${AGENT_LINE}`.length);
 
 test('agent text images: outside-host embeds outside code become links or text, attachment and code images stay', () => {
   const demoted = {
