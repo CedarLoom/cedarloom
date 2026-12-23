@@ -27,10 +27,12 @@ const claudeFolders = () => {
 // A session of ccusage's output for an agent: its id as the scan names it, and its spend per model.
 function sessionOf(agent: Agent, session: Doc): [string, Record<string, Spend>] {
   const id = String(session['sessionId']);
-  if (agent !== 'codex') return [id, Object.fromEntries(list(session['modelBreakdowns']).map((m) => [String(m['modelName']), {
-    usd: m['missingPricing'] === true ? null : count(m['cost']),
-    tokens: count(m['inputTokens']) + count(m['outputTokens']) + count(m['cacheCreationTokens']) + count(m['cacheReadTokens']),
-  }]))];
+  if (agent !== 'codex') {
+    const models = list(session['modelBreakdowns']).map((m) => ({ name: String(m['modelName']), usd: m['missingPricing'] === true ? null : count(m['cost']), output: count(m['outputTokens']), tokens: count(m['inputTokens']) + count(m['outputTokens']) + count(m['cacheCreationTokens']) + count(m['cacheReadTokens']) }));
+    // Only the session's total and the costs have OpenCode's reasoning tokens: they split here by the models' output tokens.
+    const sum = (key: 'output' | 'tokens') => models.reduce((n, m) => n + m[key], 0), output = sum('output'), reasoning = Math.max(0, count(session['totalTokens']) - sum('tokens'));
+    return [id, Object.fromEntries(models.map((m) => [m.name, { usd: m.usd, tokens: m.tokens + reasoning * (output ? m.output / output : 1 / models.length) }]))];
+  }
   // For Codex it names a session by its file, <year>/<month>/<day>/rollout-<time>-<id>, and gives one cost for all its models, which
   // splits here by their tokens.
   const models = Object.entries(doc(session['models'])).map(([name, m]) => ({ name, tokens: count(doc(m)['totalTokens']), priced: doc(m)['missingPricing'] !== true }));
@@ -38,22 +40,30 @@ function sessionOf(agent: Agent, session: Doc): [string, Record<string, Spend>] 
   return [id.split('/').at(-1)!.slice('rollout-2026-01-01T00-00-00-'.length), Object.fromEntries(models.map((m) => [m.name, { usd: m.priced ? count(session['costUSD']) * (priced ? m.tokens / priced : 0) : null, tokens: m.tokens }]))];
 }
 
+// How long all its runs of one command may take: the app stops a command after 120 seconds.
+const MAX_MS = 90_000;
+
 // The cost of the sessions of agents since a time (ms; 0: all) by the ccusage at file, or '' where it is not installed.
 export function sessionCosts(file: string, agents: Iterable<string>, since = 0): SessionCosts {
   const costs: SessionCosts = { sessions: {}, failed: [] };
   if (!file) return { sessions: {}, failed: ['ccusage is not installed beside the cedarloom command: install @cedarloom/cli again'] };
   const args = ['session', '--json', '--offline', '--timezone', 'UTC', ...(since > 0 ? ['--since', new Date(since).toISOString().slice(0, 10).replaceAll('-', '')] : [])];
+  const until = Date.now() + MAX_MS;
   for (const agent of agents) {
     if (!isAgent(agent)) continue;
+    // SIGTERM, which its Node.js wrapper passes on to the program that reads the transcripts.
     // From the home folder: ccusage reads a config file of the folder it runs in, which a repository could bring.
-    const run = spawnSync(process.execPath, [file, agent, ...args], { cwd: homedir(), env: { ...process.env, DO_NOT_TRACK: '1', ...(agent === 'claude' ? { CLAUDE_CONFIG_DIR: claudeFolders() } : {}) }, encoding: 'utf8', maxBuffer: 1 << 30, timeout: 120_000, killSignal: 'SIGKILL', windowsHide: true });
+    const run = spawnSync(process.execPath, [file, agent, ...args], { cwd: homedir(), env: { ...process.env, DO_NOT_TRACK: '1', ...(agent === 'claude' ? { CLAUDE_CONFIG_DIR: claudeFolders() } : {}) }, encoding: 'utf8', maxBuffer: 1 << 30, timeout: Math.max(1, until - Date.now()), killSignal: 'SIGTERM', windowsHide: true });
     let sessions: unknown;
     try { sessions = run.status === 0 ? doc(JSON.parse(run.stdout))['sessions'] : undefined; } catch { /* reported below */ }
     if (!Array.isArray(sessions)) {
       costs.failed.push(`ccusage gave no costs for ${HOSTS[agent].name}: ${run.error?.message ?? ((run.stderr ?? '').trim().split('\n')[0] || (run.status === 0 ? 'its output has no sessions' : `exit ${run.status ?? run.signal}`))}`);
       continue;
     }
-    costs.sessions[agent] = Object.fromEntries(list(sessions).map((s) => sessionOf(agent, s)));
+    // A session with transcripts in two project folders has a row for each.
+    const spent = new Map<string, Map<string, Spend>>();
+    for (const [id, models] of list(sessions).map((s) => sessionOf(agent, s))) for (const [model, spend] of Object.entries(models)) added(spent.get(id) ?? spent.set(id, new Map()).get(id)!, model, spend);
+    costs.sessions[agent] = Object.fromEntries([...spent].map(([id, models]) => [id, Object.fromEntries(models)]));
   }
   return costs;
 }

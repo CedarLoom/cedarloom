@@ -61,7 +61,7 @@ It counts per agent, project, session and day (UTC):
 - repeated tool calls: a call with the same tool and input as an earlier call of its session, while `features.scores` is on ([Features](plugins/index.md#features)). The scan compares hashes of the inputs in memory;
 - skills: a `Skill` tool call, a slash command whose skill text follows it, and a read of a `SKILL.md` file (named by its folder): on Codex each `SKILL.md` path in a call's input and a skill the user names, on Antigravity a `read_file` of one, on OpenCode its `skill` tool and a `read` of one;
 - reference files of skills: a read of `skills/<skill>/references/<file>.md`, named `<skill>/<file>.md`: on Claude Code by a `Read`, `Bash` or `Grep` call that names the path, on Codex by any call that does, on Antigravity by a `read_file` or `run_command` call, on OpenCode by a `read`, `bash` or `grep` call. A call that names the file another way (a glob, a search of its folder, a command after a change into it) is not counted, nor is a session of another agent, such as Copilot CLI. `--json` holds these rows, with `kind` `reference`; the table leaves them out;
-- subagents: the `subagent_type` of an `Agent` or `Task` call (`general-purpose` when it names none), the `agent_type` of a Codex `spawn_agent` call the `TypeName` of an Antigravity `invoke_subagent` call and the `subagent_type` of an OpenCode `task` call (`other` when one of these names none);
+- subagents: the `subagent_type` of an `Agent` or `Task` call (`general-purpose` when it names none), the `agent_type` of a Codex `spawn_agent` call, the `TypeName` of an Antigravity `invoke_subagent` call and the `subagent_type` of an OpenCode `task` call (`other` when one of these names none);
 - tokens per model: input, output, cache write and cache read. Codex and OpenCode rows count reasoning tokens as output; Antigravity reports no cache writes, and a compaction's tokens count for the model before it.
 
 With `monitor.context` on in the user config, as by default, it also measures what fills each transcript's context, from the lines it reads anyway, and the table adds three lists:
@@ -440,6 +440,6 @@ Attributed tokens overlap across kinds (for example, a skill's turns include its
 
 - **Tools:** from the call to its result. A call without a result yet counts none.
 - **Subagents:** from the spawn to its result or, for one that ran on in the background, to the last record of its own transcript.
-- **Skills:** from the load to the last record before the next load, the next user prompt or the end of the transcript, so the wait for a prompt counts for none.
+- **Skills:** from the load to the agent's last record before the next load, the next user prompt or the end of the transcript, so the wait for a prompt counts for none.
 
 A skill or agent names its plugin in `<plugin>:<name>`, and Claude Code names a plugin's MCP server `plugin_<plugin>_<server>`. Any other name takes its plugin from the session's [inventory](#inventory), where every item of that name is of one plugin; without one, `plugin` is `null`.

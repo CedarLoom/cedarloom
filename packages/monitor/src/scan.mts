@@ -131,13 +131,15 @@ async function scan(args: string[], scores: boolean, context: boolean) {
     const key = [r.agent, r.repo ?? '', r.repo === null ? '0' : '1', r.kind, r.name].join('\0');
     let entry = callsMap.get(key);
     if (!entry) {
-      entry = { row: { agent: r.agent, repo: r.repo, kind: r.kind, name: r.name, count: 0, errors: 0, sessions: 0, last_used: r.last_used, wall_ms: 0, plugin: null, ...(r.mcp_server === undefined ? {} : { mcp_server: r.mcp_server }), cost_usd: 0, estimated: true, ...zero() }, seen: new Set() };
+      entry = { row: { agent: r.agent, repo: r.repo, kind: r.kind, name: r.name, count: 0, errors: 0, sessions: 0, last_used: r.last_used, wall_ms: 0, plugin: null, cost_usd: 0, estimated: true, ...zero() }, seen: new Set() };
       callsMap.set(key, entry);
     }
     entry.row.count += r.count;
     entry.row.errors += r.errors;
     entry.row.wall_ms += r.wall_ms;
+    // Another session's inventory may name what the first one's does not.
     entry.row.plugin ??= r.plugin;
+    if (r.mcp_server !== undefined) entry.row.mcp_server ??= r.mcp_server;
     entry.row.cost_usd = entry.row.cost_usd === null || r.cost_usd === null ? null : entry.row.cost_usd + r.cost_usd;
     entry.seen.add(`${r.agent}\0${r.project}\0${r.session}`);
     entry.row.sessions = entry.seen.size;

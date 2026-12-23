@@ -63,7 +63,8 @@ async function read(scan: Scan) {
       if (isSubagent && subFirstTime === undefined) subFirstTime = Date.parse(time);
       const day = time.slice(0, 10);
       lastTime = Math.max(lastTime, Date.parse(time));
-      timer.at(Date.parse(time));
+      // The turn's context and settings and the developer's and user's messages come with a prompt after the wait for it.
+      if (line?.type === 'token_usage_record' || (line?.type === 'response_item' && (p.type !== 'message' || p.role === 'assistant'))) timer.at(Date.parse(time));
       if (line?.type === 'token_usage_record') {
         const turnTools = pendingTools;
         pendingTools = [];
@@ -127,7 +128,7 @@ async function read(scan: Scan) {
           if (skill) loaded = count.bump(time, 'skill', name(skill));
         }
         skills = loaded ? [{ call: undefined, row: loaded }] : [];
-        timer.end();
+        timer.prompt(Date.parse(time));
         timer.use(loaded);
         pendingSkills = [];
       } else if (line?.type === 'response_item' && (p.type === 'custom_tool_call_output' || p.type === 'function_call_output')) {
