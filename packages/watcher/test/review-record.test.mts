@@ -82,7 +82,7 @@ test('review record: a job\'s findings count as posted only after their post, an
 test('review record: a malformed finding is refused whole, and one without a security answer counts as a security one', () => {
   assert.deepEqual(handedOver(worktree()), []);
   assert.deepEqual(handedOver(worktree({ summary: 'pass' })), []);
-  const { security, ...unsaid } = finding({ file: './src/a.ts' });
+  const { security: _security, ...unsaid } = finding({ file: './src/a.ts' });
   assert.deepEqual(handedOver(worktree({ findings: [unsaid] })), [finding({ security: true })]);
   for (const over of [{ id: 'a login\nbypass' }, { severity: 'High' }, { file: '../x' }, { file: '/etc/x' }, { file: 'a`b' }, { line: '3' }, { text: '' }, { text: 'x'.repeat(60_001) }])
     assert.throws(() => handedOver(worktree({ findings: [finding(), finding(over)] })), /findings/, JSON.stringify(over).slice(0, 80));
