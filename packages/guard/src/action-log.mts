@@ -4,14 +4,15 @@
 import { appendFileSync, mkdirSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { escaped } from '@cedarloom/shared/child';
-import { CLI_MERGE, CLI_SETTINGS, CONFIG_EDIT, DISPATCH, LABEL, MERGE, PUSH_UNSURE, READY, RELEASE, REMOVALS, program } from '@cedarloom/config/guard-names';
+import { program } from '@cedarloom/config/guard-names';
+import { type RuleId, RULES } from '@cedarloom/config/guard-rules';
 import { CLIENTS } from './http.mts';
 import { redact } from '@cedarloom/shared/redact';
 import { stateFolder } from '@cedarloom/shared/state';
 import { writeFileAtomic } from '@cedarloom/shared/atomic-write';
 
 export type Action = { kind: string; action: string };
-export type ActionEntry = Action & { refused: boolean; command: string };
+export type ActionEntry = Action & { refused: boolean; rule?: RuleId; command: string };
 
 // A word that can name a subcommand, and so goes into a kind: no option, path, URL, number or text a session wrote.
 const SUB = /^[a-z][a-z0-9-]*$/;
@@ -148,17 +149,17 @@ function table(name: string, args: string[]): [string, string[]] | null {
   return null;
 }
 
-// The action key of a guard refusal category (packages/config/src/guard-names.mts), where one covers it.
-const COVERS: Record<string, string> = { [MERGE]: 'merge', [CLI_MERGE]: 'merge', [RELEASE]: 'release', [PUSH_UNSURE]: 'release', [DISPATCH]: 'dispatch', [LABEL]: 'ownerLabels', [READY]: 'ready', [CLI_SETTINGS]: 'configEdits', [CONFIG_EDIT]: 'configEdits', ...Object.fromEntries([...REMOVALS].map((c) => [c, 'removals'])) };
+// The action a rule of the guard stands for, where one covers it: the row that passes it, else what it keeps for the owner.
+const covers = (id: RuleId) => RULES[id].action ?? (id.endsWith('-merge') ? 'merge' : id.endsWith('-owner-label') ? 'ownerLabels' : id === 'cedarloom-owner-settings' || id === 'guard-settings' ? 'configEdits' : undefined);
 
-// The action of one shell call (its words, program first), or null for a read or a local step. category: the guard judge's category
+// The action of one shell call (its words, program first), or null for a read or a local step. rule: the guard judge's rule
 // of the call judged as without actions.removals, which names merges, releases, runs, removals, owner labels and settings on every tracker;
-// any other category the guard names is unclassified.
-export function actionOf(words: string[], category: string | null = null): Action | null {
+// any other rule is unclassified.
+export function actionOf(words: string[], rule: RuleId | null = null): Action | null {
   const name = program(words[0] ?? '');
   const args = words.slice(1);
   const found = table(name, args);
-  const action = found && found[0] !== 'unclassified' ? found[0] : (category !== null && COVERS[category]) || found?.[0] || (category === null ? null : 'unclassified');
+  const action = found && found[0] !== 'unclassified' ? found[0] : (rule !== null && covers(rule)) || found?.[0] || (rule === null ? null : 'unclassified');
   return action === null ? null : { kind: [name, ...(found?.[1] ?? lead(name, args).slice(0, 2))].join(' '), action };
 }
 
@@ -184,7 +185,7 @@ export function logActions(entries: ActionEntry[], env: NodeJS.ProcessEnv = proc
   if (!entries.length) return;
   const at = new Date().toISOString();
   try {
-    appendFileSync(join(privateDir(env), `actions-${at.slice(0, 10)}.jsonl`), entries.map((e) => `${JSON.stringify({ at, action: e.action, kind: e.kind, refused: e.refused, command: redact(SECRET_KINDS.test(e.kind) ? shapeOf(e.command, e.kind) : e.command).slice(0, 500) })}\n`).join(''), { mode: 0o600 });
+    appendFileSync(join(privateDir(env), `actions-${at.slice(0, 10)}.jsonl`), entries.map((e) => `${JSON.stringify({ at, action: e.action, kind: e.kind, refused: e.refused, ...(e.rule ? { rule: e.rule } : {}), command: redact(SECRET_KINDS.test(e.kind) ? shapeOf(e.command, e.kind) : e.command).slice(0, 500) })}\n`).join(''), { mode: 0o600 });
   } catch {
     // The log only observes: a write that fails drops these lines and changes no decision of the guard.
   }

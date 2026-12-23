@@ -1,0 +1,141 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cedarloom.github.io/cedarloom/schema/cli/guard-list.schema.json",
+  "title": "cedarloom guard list --json",
+  "type": "object",
+  "properties": {
+    "on": {
+      "type": "boolean"
+    },
+    "locked": {
+      "type": "boolean"
+    },
+    "repo": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "rules": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "pattern",
+              "check",
+              "both"
+            ]
+          },
+          "match": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "check": {
+                  "type": "string"
+                },
+                "command": {
+                  "type": "string"
+                },
+                "option": {
+                  "type": "string"
+                },
+                "provider": {
+                  "type": "string"
+                },
+                "method": {
+                  "type": "string"
+                },
+                "route": {
+                  "type": "string"
+                },
+                "mutation": {
+                  "type": "string"
+                },
+                "path": {
+                  "type": "string"
+                },
+                "setting": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "refuse",
+              "ask",
+              "allow"
+            ]
+          },
+          "row": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reason": {
+            "type": "string"
+          },
+          "logs": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "lifts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "layer": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "on",
+              "off",
+              "changed",
+              "locked"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "provider",
+          "description",
+          "kind",
+          "match",
+          "action",
+          "row",
+          "reason",
+          "logs",
+          "lifts",
+          "layer",
+          "state"
+        ]
+      }
+    }
+  },
+  "required": [
+    "on",
+    "locked",
+    "repo",
+    "rules"
+  ]
+}
