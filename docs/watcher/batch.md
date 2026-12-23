@@ -11,6 +11,7 @@ An issue starts alone, never in a batch, where it is:
 - critical (its [risk label](start-order.md#risk-label)),
 - a part of a stack ([Stacked pull requests](stacks.md)),
 - without a risk label, or with the refine label, in a flow that [triages](start-order.md#triage-and-refine): its own run does that first and gives it back, and the next ready read can batch it,
+- without the ready form ([Ready check](start-order.md#ready-issues)), where the batch's flow has no triage step,
 - in your queue ([Queue](start-order.md#queue)),
 - a retry of a failed start, or has a model override (a label or `cedarloom model set`),
 - held, claimed or blocked by an issue outside its batch.
@@ -28,7 +29,7 @@ An issue joins a batch only while the batch holds fewer than `issues` issues and
 
 A batch starts as its first issue does: it takes that issue's turn in the start order and one worker slot, and the files of all its issues count in the area limits. Its other issues wait with it, with the reason `batched with #<first>`.
 
-At its start the watcher reads each issue again. One no longer open, ready, unclaimed, written by a trusted author, now critical or held by the owner's `ready.before` steps stays out and starts alone later, and so does each issue that waits for it as a blocker; the others run as a batch where two or more remain. A batch's first issue held for a reason of its own (a `ready.before` step, a size with no runnable candidate, a missing flow template) starts alone from then on, and the other issues group without it.
+At its start the watcher reads each issue again. One no longer open, ready, unclaimed, of trusted text ([Trusted text](follow-ups.md#trusted-text)), now critical or held by the owner's `ready.before` steps stays out and starts alone later, and so does each issue that waits for it as a blocker; the others run as a batch where two or more remain. A batch's first issue held for a reason of its own (a `ready.before` step, a size with no runnable candidate, a missing flow template) starts alone from then on, and the other issues group without it.
 
 ## The run
 

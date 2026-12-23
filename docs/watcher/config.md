@@ -141,7 +141,7 @@ Each layer's rules come before the rules of the layers before it, so the first m
 
 ### `flow.triggers`
 
-`flow.triggers` names the triggers that start flow runs ([ADR 0018](../decisions/0018-declarative-flow-triggers.md)). The default layer holds seven, `implement` and `refine` on and the other five off, which `cedarloom config show` and `cedarloom triggers list` name with the layer `default`:
+`flow.triggers` names the triggers that start flow runs ([ADR 0018](../decisions/0018-declarative-flow-triggers.md)). The default layer holds nine, `implement` and `refine` on and the others off, which `cedarloom config show` and `cedarloom triggers list` name with the layer `default`:
 
 | Trigger | Starts | On |
 |---|---|---|
@@ -152,10 +152,12 @@ Each layer's rules come before the rules of the layers before it, so the first m
 | `maintain-merges` | `builtin/maintain` | `merges` 25 |
 | `backlog` | `builtin/backlog` | `schedule` Thu 04:00 |
 | `backlog-merges` | `builtin/backlog` | `merges` 25 |
+| `triage` | `builtin/triage` | `schedule` daily 05:00 ([Triage run](scheduled.md#triage-run)) |
+| `triage-opened` | `builtin/triage` | `issue.opened` |
 
 The watcher's read of labelled issues starts `implement`, `refine` and `shape` ([Flow runs](index.md#flow-runs)), paced by the worker cap and [limits](start-order.md#limits-per-scope), so a layer sets only their `enabled` and `activeHours`; their event, label and flow come from `labels` and `flow.default`. Their switch merges as every trigger's: the user, owner and local configs each switch it on or off over the ones before them, so the most specific wins; a project config may only switch one off or narrow its `activeHours`. `implement` and `refine` ship on: a watcher that watches a repository starts a run for each issue labelled ready or refine; one that only fixes needs both off. Switch it off for each repository of one organization in its `owners["<login>"]` section, and on again for one repository in its `repos["<owner/repo>"]` section, or off for all of them with `flow.triggers.implement.enabled` `false` in your user config:
 
-The poll fires `maintain`, `backlog` and their `-merges` twins as it fires your own triggers ([Maintain and backlog runs](scheduled.md#maintain-and-backlog-runs)): a layer sets their `enabled`, `at` (the schedules) or `count` (the merges twins), `activeHours`, `timezone`, `maxRunsPerWindow`, `models` and, in the user config, `precheck`, never their event or flow.
+The poll fires `maintain`, `backlog` and their `-merges` twins as it fires your own triggers ([Maintain and backlog runs](scheduled.md#maintain-and-backlog-runs)): a layer sets their `enabled`, `at` (the schedules) or `count` (the merges twins), `activeHours`, `timezone`, `maxRunsPerWindow`, `models` and, in the user config, `precheck`, never their event or flow. It fires `triage` and `triage-opened` the same way; they take no `models`, since their call runs on the `triage` role, and only `triage` takes `at`.
 
 ```json
 { "owners": { "acme": { "flow": { "triggers": { "implement": { "enabled": false } } } } }, "repos": { "acme/site": { "flow": { "triggers": { "implement": { "enabled": true } } } } } }

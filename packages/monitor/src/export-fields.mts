@@ -23,6 +23,7 @@ export const FLOW_STEPS = {
   'builtin/maintain': ['audit', 'done', 'failed'],
   'builtin/refine': ['refine', 'write', 'done', 'failed', 'waits'],
   'builtin/shape': SHAPE,
+  'builtin/triage': ['triage', 'done', 'failed'],
 } as const satisfies Record<string, readonly string[]>;
 export const FLOWS = [...Object.keys(FLOW_STEPS), CUSTOM];
 // A job outside a flow run has its kind as its step.

@@ -7,8 +7,8 @@ import { advanceFlowRun, drop, flowEnded, flowWorktree, root, start, startFlowRu
 import { change, lastComment, lift, prompts, reply, setTicket, ticket, work } from './flow-runner-ticket-env.mts';
 
 const FLOW = 'builtin/implement';
-const enough = { risk: 'routine', enough: true, missing: [], reason: 'A local text change.' };
-const thin = { risk: 'elevated', enough: false, missing: ['Which page it means.'], reason: 'It may touch shared text.' };
+const enough = { risk: 'routine', enough: true, missing: [], reason: 'A local text change.', priority: 2, value: 'Ordinary work.' };
+const thin = { risk: 'elevated', enough: false, missing: ['Which page it means.'], reason: 'It may touch shared text.', priority: 1, value: 'Users read it first.' };
 // A run of the ticket as a ready start makes it: the ready label swapped for the session one.
 const ready = (labels: string[] = []) => startFlowRun(start(FLOW, { risk: 'elevated', branch: 'feat/1-x', labels: ['cl:ready-for-agent', ...labels] }));
 const hooks = { ended: (state: Parameters<typeof flowEnded>[0]) => flowEnded(state) };
@@ -44,7 +44,7 @@ test('triage step: a ticket without a risk label gets one from a single call, al
   change({ refuse: undefined });
   await advanceFlowRun(runId, hooks);
   assert.deepEqual(steps(runId), ['triage ok', 'refine skipped', 'write skipped', 'build running']);
-  assert.deepEqual([stateOf(runId).risk, ticket().labels, prompts().length], ['routine', ['cl:session', 'cl:risk:routine'], 1]);
+  assert.deepEqual([stateOf(runId).risk, ticket().labels, prompts().length], ['routine', ['cl:session', 'cl:risk:routine', 'cl:p2'], 1]);
   assert.match(prompts()[0] ?? '', /Fix the title of the start page\./);
   drop(runId);
 });
@@ -62,17 +62,17 @@ test('triage step: a ticket too thin to build waits for its owner, and A refines
   change({ refuse: undefined });
   await advanceFlowRun(runId, hooks);
   await advanceFlowRun(runId, hooks);
-  assert.deepEqual([ticket().labels, ticket().comments.length, prompts().length], [['cl:session', 'cl:risk:elevated', 'cl:needs-human'], 1, 1]);
+  assert.deepEqual([ticket().labels, ticket().comments.length, prompts().length], [['cl:session', 'cl:risk:elevated', 'cl:p1', 'cl:needs-human'], 1, 1]);
   assert.match(lastComment(), /Which page it means\./);
 
   reply('A');
   await advanceFlowRun(runId, hooks);
-  assert.deepEqual([steps(runId), ticket().labels], [['triage ok', 'refine running'], ['cl:session', 'cl:risk:elevated', 'cl:refine']]);
+  assert.deepEqual([steps(runId), ticket().labels], [['triage ok', 'refine running'], ['cl:session', 'cl:risk:elevated', 'cl:p1', 'cl:refine']]);
   work(runId, { title: 'Fix the start page title', body: 'The title of /start is wrong.', risk: 'critical' }, 'Named the page.');
   await advanceFlowRun(runId, hooks);
   assert.deepEqual(steps(runId), ['triage ok', 'refine ok', 'write ok', 'build running']);
   const { title, body, labels } = ticket();
-  assert.deepEqual([title, body, labels, stateOf(runId).risk], ['Fix the start page title', 'The title of /start is wrong.', ['cl:session', 'cl:risk:critical'], 'critical']);
+  assert.deepEqual([title, body, labels, stateOf(runId).risk], ['Fix the start page title', 'The title of /start is wrong.', ['cl:session', 'cl:p1', 'cl:risk:critical'], 'critical']);
   assert.match(lastComment(), /Named the page\./);
   assert.match(work(runId, null, 'built'), /The title of \/start is wrong\./);
   drop(runId);
@@ -86,9 +86,41 @@ test('triage step: B, and the owner lifting the label by hand, build a thin tick
     answer();
     await advanceFlowRun(runId, hooks);
     assert.deepEqual(steps(runId), ['triage ok', 'refine skipped', 'write skipped', 'build running']);
-    assert.deepEqual([ticket().labels, stateOf(runId).risk], [['cl:session', 'cl:risk:elevated'], 'elevated']);
+    assert.deepEqual([ticket().labels, stateOf(runId).risk], [['cl:session', 'cl:risk:elevated', 'cl:p1'], 'elevated']);
     drop(runId);
   }
+});
+
+test('triage step: a large ticket whose triage suggests cl:p3 waits for its owner, who has it made smaller, builds it as it is or drops it', async () => {
+  const low = { ...enough, priority: 3, value: 'Nobody waits for it.' }, body = '**Size:** L\n\nFix every title.';
+  for (const [answer, after, labels] of [
+    ['A', ['triage ok', 'refine running'], ['cl:session', 'cl:risk:routine', 'cl:p3', 'cl:refine']],
+    ['B', ['triage ok', 'refine skipped', 'write skipped', 'build running'], ['cl:session', 'cl:risk:routine', 'cl:p3']],
+  ] as const) {
+    setTicket(['cl:session'], { body, triage: [low] });
+    const runId = ready();
+    await advanceFlowRun(runId, hooks);
+    assert.deepEqual([steps(runId), ticket().labels], [['triage running'], ['cl:session', 'cl:risk:routine', 'cl:p3', 'cl:needs-human']]);
+    assert.match(lastComment(), /Nobody waits for it\./);
+    reply(answer);
+    await advanceFlowRun(runId, hooks);
+    assert.deepEqual([steps(runId), ticket().labels, prompts().length], [after, labels, 1]);
+    drop(runId);
+  }
+  setTicket(['cl:session'], { body, triage: [low] });
+  const runId = ready();
+  await advanceFlowRun(runId, hooks);
+  reply('C');
+  await advanceFlowRun(runId, hooks);
+  assert.deepEqual([stateOf(runId).outcome, ticket().labels], ['escalated', ['cl:risk:routine', 'cl:p3', 'cl:needs-human']]);
+});
+
+test('triage step: a priority its owner set stands, and a large ticket with it builds without a question', async () => {
+  setTicket(['cl:session', 'cl:p3'], { body: '**Size:** L\n\nFix every title.', triage: [{ ...enough, priority: 3 }] });
+  const runId = ready(['cl:p3']);
+  await advanceFlowRun(runId, hooks);
+  assert.deepEqual([steps(runId).at(-1), ticket().labels, ticket().comments.length], ['build running', ['cl:session', 'cl:p3', 'cl:risk:routine'], 0]);
+  drop(runId);
 });
 
 test('triage step: at needsHuman never a thin ticket is refined without a question', async () => {
@@ -98,7 +130,7 @@ test('triage step: at needsHuman never a thin ticket is refined without a questi
   try {
     const runId = ready();
     await advanceFlowRun(runId, hooks);
-    assert.deepEqual([steps(runId), ticket().labels], [['triage ok', 'refine running'], ['cl:session', 'cl:risk:elevated', 'cl:refine']]);
+    assert.deepEqual([steps(runId), ticket().labels], [['triage ok', 'refine running'], ['cl:session', 'cl:risk:elevated', 'cl:p1', 'cl:refine']]);
     drop(runId);
   } finally { writeFileSync(user, kept); }
 });
@@ -110,7 +142,7 @@ test('triage step: a thin ticket of an outside tracker goes to its owner there w
   try {
     const runId = startFlowRun(start(FLOW, { risk: null, branch: 'feat/1-x', tracker: 'o/tracker', key: false, taskKeys: ['o/tracker#1'], labels: ['cl:ready-for-agent'] }));
     await advanceFlowRun(runId, hooks);
-    assert.deepEqual([stateOf(runId).outcome, ticket().labels, ticket().comments.length], ['escalated', ['cl:risk:elevated', 'cl:needs-human'], 1]);
+    assert.deepEqual([stateOf(runId).outcome, ticket().labels, ticket().comments.length], ['escalated', ['cl:risk:elevated', 'cl:p1', 'cl:needs-human'], 1]);
     assert.match(lastComment(), /Which page it means\./);
     assert.doesNotMatch(lastComment(), /^\W*A[.)]/m);
   } finally { writeFileSync(user, kept); }
@@ -125,6 +157,8 @@ for (const [text, by] of [['body', { editor: 'stranger' }], ['title', { renamer:
     const runId = startFlowRun(start(FLOW, { risk: null, branch: 'feat/1-x', tracker: 'o/tracker', key: false, taskKeys: ['o/tracker#1'], labels: ['cl:ready-for-agent'] }));
     await advanceFlowRun(runId, hooks);
     assert.deepEqual([stateOf(runId).outcome, ticket().labels, prompts().length], ['escalated', ['cl:needs-human'], 0]);
+    // A risk label would not start it: the start refuses the text too.
+    assert.doesNotMatch(lastComment(), /cl:risk:/);
   } finally { writeFileSync(user, kept); }
 });
 
@@ -176,7 +210,7 @@ test('run of a ready ticket: once its triage gave it a class, it goes back to it
   try {
     const runId = ready();
     await advanceFlowRun(runId, hooks);
-    assert.deepEqual([stateOf(runId).outcome, stateOf(runId).returned, ticket().labels.toSorted()], ['done', 'builtin/implement-review builds this routine ticket', ['cl:ready-for-agent', 'cl:risk:routine']]);
+    assert.deepEqual([stateOf(runId).outcome, stateOf(runId).returned, ticket().labels.toSorted()], ['done', 'builtin/implement-review builds this routine ticket', ['cl:p2', 'cl:ready-for-agent', 'cl:risk:routine']]);
   } finally { writeFileSync(user, kept); }
 });
 
@@ -198,7 +232,7 @@ test('run of a ready ticket: once its triage gave it a class, it goes back to it
   try {
     const runId = ready();
     await advanceFlowRun(runId, hooks);
-    assert.deepEqual([stateOf(runId).outcome, steps(runId), ticket().labels.toSorted()], ['done', ['triage ok', 'refine skipped', 'write skipped'], ['cl:ready-for-agent', 'cl:risk:routine']]);
+    assert.deepEqual([stateOf(runId).outcome, steps(runId), ticket().labels.toSorted()], ['done', ['triage ok', 'refine skipped', 'write skipped'], ['cl:p2', 'cl:ready-for-agent', 'cl:risk:routine']]);
     // The next start, with the label on, builds.
     change({ labels: ['cl:session', 'cl:risk:routine'] });
     const next = startFlowRun(start(FLOW, { risk: 'routine', branch: 'feat/1-x', labels: ['cl:ready-for-agent', 'cl:risk:routine'] }));

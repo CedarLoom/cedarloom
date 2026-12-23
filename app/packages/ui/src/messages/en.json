@@ -110,6 +110,7 @@
           "judge": ["Scores jobs against the rubric scorers."],
           "improve": ["The improvement step of the kaizen skill."],
           "analyze": ["The watcher's weekly analysis."],
+          "triage": ["Suggests the risk and priority labels a ticket lacks."],
           "fableFallback": ["What runs when every account's Fable bucket is full."],
           "other": [["role"]]
         }
@@ -127,6 +128,7 @@
           "judge": ["Judge"],
           "improve": ["Improve"],
           "analyze": ["Analyze"],
+          "triage": ["Triage"],
           "fableFallback": ["Fable fallback"],
           "other": [["role"]]
         }
@@ -1943,6 +1945,7 @@
           "mishaps": ["Mishaps"],
           "proposals": ["Proposals"],
           "choices": ["Choices made for you"],
+          "triage": ["Triage"],
           "other": [["tab"]]
         }
       ]
@@ -2791,6 +2794,12 @@
           "flow_triggers_backlog_merges_enabled": [
             "Starts a backlog audit (builtin/backlog) after 25 merges to the default branch. Off by default."
           ],
+          "flow_triggers_triage_enabled": [
+            "Labels the open tickets that lack a risk or a priority label, every day at 05:00 (builtin/triage). Off by default."
+          ],
+          "flow_triggers_triage_opened_enabled": [
+            "Labels a new ticket that lacks a risk or a priority label as it opens (builtin/triage). Off by default."
+          ],
           "other": ["Lets the watcher start this feature's runs by itself."]
         }
       ]
@@ -3204,6 +3213,32 @@
           "unread": ["Status unknown"],
           "offline": ["App offline"],
           "other": ["Stopped"]
+        }
+      ]
+    ],
+    "ui.triage.empty": [
+      [
+        "ran",
+        "select",
+        {
+          "yes": ["No open ticket lacked a risk or priority label."],
+          "no": ["No triage ran yet. Switch on the trigger triage, or run cedarloom triage."],
+          "other": [["ran"]]
+        }
+      ]
+    ],
+    "ui.triage.ran": [
+      ["by", "select", { "trigger": ["Triaged by its trigger"], "hand": ["Triaged by hand"], "other": [["by"]] }]
+    ],
+    "ui.triage.result": [
+      [
+        "result",
+        "select",
+        {
+          "thin": ["Too thin to build from"],
+          "complete": ["No label was missing any more"],
+          "none": ["No triage"],
+          "other": [["result"]]
         }
       ]
     ],

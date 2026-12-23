@@ -145,9 +145,9 @@ Comments pass, even when they name an owner label. Jira has no consent label: th
 
 A session posts under your login, and the watcher follows your comments. So the guard refuses a comment, a note or a review text on a repository the watcher reads, unless its text holds the line `<!-- cedarloom: agent -->`, which the watcher never takes for a request ([Follow-ups](../watcher/follow-ups.md)). The refusal names the line.
 
-- It reads the text in the call's own words, in the file the call names (up to 1 MiB), in a here-document or variable of the same command and in the strings of JSON. A text it cannot see, such as `--body "$(cat note.md)"` or `--body-file "$PWD/note.md"`, is refused; post it with `--body-file` and the file's absolute path.
+- It reads the text in the call's own words, in the file the call names (up to 1 MiB), in a here-document or variable of the same command and in the strings of JSON. A text it cannot see, such as `--body "$(cat note.md)"` or `--body-file "$PWD/note.md"`, is refused; post it with `--body-file` and the file's absolute path. So is a second comment that takes one marked here-document through other variables than the first.
 - The repository is the one the call names, else the folder's `origin`. After a `cd` or beside a `GH_REPO`, a call that names none counts as watched while the watcher reads any repository; so does a GraphQL call, which names only an id. While the user config cannot be read, every repository counts as watched.
-- A comment you dictate goes without the line: the session puts `CEDARLOOM_DICTATED=1` before the command, once per dictated comment, and the watcher takes the text for yours. That is the session's word, which no code checks. In a worker CedarLoom started it changes nothing, since nobody dictates there.
+- A comment you dictate goes without the line: the session puts `CEDARLOOM_DICTATED=1` right before each command that posts one (an `export` or a mention in a text does not count), and the watcher takes the text for yours. That is the session's word, which no code checks. In a worker CedarLoom started it changes nothing, since nobody dictates there.
 - It covers the CLIs and APIs of every tracker the guard judges. A comment tool of an MCP server is no shell call, and the guard does not see it; nor does it read the reason of `tea pr reject`.
 
 ## GitHub texts

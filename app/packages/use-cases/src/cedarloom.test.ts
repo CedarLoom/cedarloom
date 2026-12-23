@@ -121,6 +121,7 @@ describe('the agent setup of cedarloom config show', () => {
       { role: 'judge', risk: null, models: [inEffect('default', 'fast', sonnet)] },
       { role: 'improve', risk: null, models: [inEffect('default', 'frontier', opus)] },
       { role: 'analyze', risk: null, models: [inEffect('default', 'frontier', opus)] },
+      { role: 'triage', risk: null, models: [inEffect('default', 'fast', sonnet)] },
     ]);
   });
 

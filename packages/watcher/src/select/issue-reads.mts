@@ -111,7 +111,7 @@ export const labelerOf = (repo: string, label: string, poll: Poll) => (n: number
   return login;
 };
 // Each label, once per watcher run, without --force, so an owner's color and description stay.
-export function createLabels(repo: string, labels: (readonly [string, string])[], poll: Poll) {
+export function createLabels(repo: string, labels: readonly (readonly [string, string])[], poll: Pick<Poll, 'readyLabelled'>) {
   const labelKey = `${repo.toLowerCase()} ${labels[0]![0].toLowerCase()}`;
   if (poll.readyLabelled.has(labelKey)) return;
   for (const [name, description] of labels) try { trackerOf(repo).createLabel(repo, { name, description, color: 'ededed' }); } catch (e) {
