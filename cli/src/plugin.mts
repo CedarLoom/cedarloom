@@ -333,8 +333,10 @@ export const otherIssueHosts = (r: Resolved | undefined): { name: string; key: s
   return [...found].map(([name, key]) => ({ name, key }));
 };
 export const resolved = () => loaded(run(process.execPath, [loaderPath(), '--json'], { cwd: tmpdir() }));
-// resolved, without waiting for the loader, so other reads run meanwhile.
-export const resolving = async () => loaded(await started(process.execPath, [loaderPath(), '--json'], { cwd: tmpdir(), timeout: 60_000, killSignal: 'SIGKILL' }));
+// resolved, without waiting for the loader, so other reads run meanwhile; read once per run.
+let userConfig: Promise<Resolved> | undefined;
+export const resolving = () => (userConfig ??= readUserConfig());
+const readUserConfig = async () => loaded(await started(process.execPath, [loaderPath(), '--json'], { cwd: tmpdir(), timeout: 60_000, killSignal: 'SIGKILL' }));
 // The config of each repository as the watcher reads it, the user config with the cedarloom.json text of its default branch (null
 // where it has none): one loader process for all of them. A repository whose config the
 // loader refuses gets the refusal.
