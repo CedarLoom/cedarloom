@@ -132,7 +132,8 @@ async function read(scan: Scan) {
         }
         const day = time.slice(0, 10);
         lastTime = Math.max(lastTime, Date.parse(time));
-        skill.at(Date.parse(time));
+        // Records of other types, such as a queued prompt or an attachment, come with a prompt after the wait for it.
+        if (line.type === 'assistant' || line.isCompactSummary === true || blocks.some((b) => b.type === 'tool_result')) skill.at(Date.parse(time));
         if (subagent && subFirstTime === undefined) subFirstTime = Date.parse(time);
         if (line.type === 'assistant') {
           const rawId = typeof message?.id === 'string' ? message.id : undefined;
@@ -229,7 +230,7 @@ async function read(scan: Scan) {
             for (const row of calls.get(block.tool_use_id) ?? []) row.errors++;
             if (calls.has(block.tool_use_id)) calls.set(block.tool_use_id, []);
           }
-          if (line.isMeta !== true && line.isCompactSummary !== true && !blocks.some((b) => b.type === 'tool_result')) skill.end();
+          if (line.isMeta !== true && line.isCompactSummary !== true && !blocks.some((b) => b.type === 'tool_result')) skill.prompt(Date.parse(time));
           for (const t of typeof content === 'string' ? [content] : blocks.map((b) => b.text)) {
             if (typeof t !== 'string') continue;
             const slash = /<command-name>\/?([^<]+)<\/command-name>/.exec(t);

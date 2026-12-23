@@ -91,9 +91,9 @@ async function read(scan: Scan) {
       if (!time && step?.type === 'PLANNER_RESPONSE') window?.skip();
       if (time) {
         lastTime = Math.max(lastTime, Date.parse(time));
-        skill.at(Date.parse(time));
+        if (step?.type !== 'USER_INPUT') skill.at(Date.parse(time));
       }
-      if (step?.type === 'USER_INPUT') skill.end();
+      if (step?.type === 'USER_INPUT') skill.prompt(time ? Date.parse(time) : 0);
       let spent: Spent | undefined;
       if (step?.type === 'PLANNER_RESPONSE' || step?.type === 'CHECKPOINT') {
         if (typeof step.model === 'string' && NAME.test(step.model)) model = step.model;

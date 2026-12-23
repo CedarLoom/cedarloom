@@ -48,8 +48,8 @@ function readSessions(scan: Scan, db: DatabaseSync) {
   };
   const messagesOf = db.prepare('select id, time_created, data from message where session_id = ? order by time_created, id');
   const partsOf = db.prepare('select message_id, data from part where session_id = ? order by time_created, id');
-  // By the subagent's own session id: the row of its spawn with the call's times, and what the session spent.
-  const spawns = new Map<string, { row: Usage; from: number; to: number }>();
+  // By the subagent's own session id: the rows of the calls that started and resumed it with their times, and what the session spent.
+  const spawns = new Map<string, { row: Usage; from: number; to: number }[]>();
   const children = new Map<string, { spent: Credited; lastTime: number }>();
   for (const { id: own } of db.prepare('select distinct session_id id from message where time_created >= ? order by session_id').all(from) as { id: string }[]) {
     const found = sessions.get(own);
@@ -76,11 +76,11 @@ function readSessions(scan: Scan, db: DatabaseSync) {
         if (message.role === 'assistant') window?.skip();
         continue;
       }
-      skill.at(at);
+      if (message.role === 'user') skill.prompt(at);
+      else skill.at(at);
       lastTime = Math.max(lastTime, at);
       const steps = (records.get(id) ?? []).map((p) => record<Part>(p.data));
       if (steps.some((p) => p.type === 'compaction')) window?.compaction();
-      if (message.role === 'user') skill.end();
       if (message.role !== 'assistant') continue;
       // A skill is active from the turn after the one that loads it.
       const active = skill.row;
@@ -103,7 +103,7 @@ function readSessions(scan: Scan, db: DatabaseSync) {
           const row = count.bump(time, 'subagent', name(input['subagent_type']));
           rows.push(row);
           const child = state?.metadata?.sessionId;
-          if (typeof child === 'string' && start !== undefined) spawns.set(child, { row, from: start, to: end ?? start });
+          if (typeof child === 'string' && start !== undefined) (spawns.get(child) ?? spawns.set(child, []).get(child)!).push({ row, from: start, to: end ?? start });
         }
         const path = input['filePath'];
         const loaded = tool === 'skill' ? name(input['name']) : tool === 'read' && typeof path === 'string' && basename(path) === 'SKILL.md' ? name(basename(dirname(path))) : undefined;
@@ -129,10 +129,11 @@ function readSessions(scan: Scan, db: DatabaseSync) {
     skill.use(undefined);
     if (subagent) children.set(own, { spent, lastTime });
   }
-  for (const [child, { row, from: start, to }] of spawns) {
-    const found = children.get(child);
-    row.wall_ms += Math.max(0, Math.max(to, found?.lastTime ?? 0) - start);
-    if (found) creditAll(row, found.spent);
+  for (const [child, calls] of spawns) {
+    const found = children.get(child), last = calls.reduce((a, b) => (b.from >= a.from ? b : a));
+    // The last call may run on in the background, up to its session's last message.
+    for (const call of calls) call.row.wall_ms += Math.max(0, Math.max(call.to, call === last ? found?.lastTime ?? 0 : 0) - call.from);
+    if (found) creditAll(last.row, found.spent);
   }
 }
 

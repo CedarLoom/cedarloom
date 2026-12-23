@@ -10,7 +10,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import type { ContextRows } from '../src/context.mts';
-import type { Group } from '../src/scan/groups.mts';
+import { type Group, pluginOf } from '../src/scan/groups.mts';
 import type { CallRow, Tokens, Usage } from '../src/scan/usage.mts';
 
 type Report = { groups?: Group[]; since: string | null; files: number; sessions: number; skipped_lines: number; skipped_folders: string[]; usage: (Usage & { repo: string | null; plugin: string | null; mcp_server?: string })[]; calls: CallRow[]; tokens: (Tokens & { repo: string | null; reviewer: boolean })[] } & ContextRows;
@@ -703,6 +703,9 @@ test('scan opencode: counts the tools, skills, subagents, times and tokens of it
   message('m3', 'ses_a', 4000, said('build', 21, 6, 0, 200, 3), [tool('task', { subagent_type: 'explore', prompt: 'MARKER' }, 5000, 9000, { metadata: { sessionId: 'ses_b' } }), tool('bash', { command: 'MARKER' }, 5000, 5500, { status: 'error' })]);
   message('n1', 'ses_b', 6000, { role: 'user', agent: 'explore' });
   message('n2', 'ses_b', 6500, said('explore', 7, 2, 0, 50, 0));
+  // The subagent resumed by a second call.
+  message('m4', 'ses_a', 20_000, said('build', 0, 0, 0, 0, 0), [tool('task', { subagent_type: 'explore' }, 20_000, 21_000, { metadata: { sessionId: 'ses_b' } })]);
+  message('n3', 'ses_b', 20_500, said('explore', 0, 0, 0, 0, 0));
   oc.close();
 
   const r = spawn(ON, ['--agent', 'opencode'], { XDG_DATA_HOME: join(root, 'data') });
@@ -712,14 +715,14 @@ test('scan opencode: counts the tools, skills, subagents, times and tokens of it
   assert.deepEqual(rows(report), {
     usage: [
       'opencode -w-alpha ses_a 2026-12-05 skill tdd 1 0',
-      'opencode -w-alpha ses_a 2026-12-05 subagent explore 1 0',
+      'opencode -w-alpha ses_a 2026-12-05 subagent explore 2 0',
       'opencode -w-alpha ses_a 2026-12-05 tool bash 1 1',
       'opencode -w-alpha ses_a 2026-12-05 tool skill 1 0',
-      'opencode -w-alpha ses_a 2026-12-05 tool task 1 0',
+      'opencode -w-alpha ses_a 2026-12-05 tool task 2 0',
     ],
     tokens: ['opencode -w-alpha ses_a 2026-12-05 vendor/model-1 31 11 3 300', 'opencode -w-alpha ses_a 2026-12-05 vendor/model-1 subagent 7 2 0 50'],
   });
-  assert.deepEqual(report.usage.map((u) => [u.name, u.wall_ms, u.input_tokens, u.output_tokens]), [['tdd', 6000, 21, 6], ['explore', 4000, 7, 2], ['bash', 500, 10, 3], ['skill', 1000, 10, 5], ['task', 4000, 11, 3]]);
+  assert.deepEqual(report.usage.map((u) => [u.name, u.wall_ms, u.input_tokens, u.output_tokens]), [['tdd', 18_000, 21, 6], ['explore', 5000, 7, 2], ['bash', 500, 10, 3], ['skill', 1000, 10, 5], ['task', 5000, 11, 3]]);
 });
 
 // A Claude Code session with a skill, an MCP tool and a background subagent of plugins, and one skill of its own.
@@ -741,7 +744,9 @@ function pluginSession() {
     result('08:00:17', 't3'),
     turn('08:00:20', 'm3', 10, [use('t4', 'Agent', { subagent_type: 'scan' })]),
     result('08:00:21', 't4', { toolUseResult: { agentId: 'a1' } }),
-    // The wait for the next prompt is no skill's time.
+    // The wait for the next prompt is no skill's time, whatever else is recorded with it.
+    { type: 'queue-operation', operation: 'enqueue', timestamp: at('08:59:58') },
+    { type: 'queue-operation', operation: 'dequeue', timestamp: at('08:59:59') },
     { type: 'user', timestamp: at('09:00:00'), message: { role: 'user', content: 'next' } },
     turn('09:00:01', 'm4', 5, [use('t5', 'Skill', { skill: 'own' })]),
     result('09:00:02', 't5'),
@@ -767,6 +772,12 @@ test('scan attribution: each skill, subagent and MCP tool names its plugin and i
     ['tool', 'mcp__plugin_kit_notes__search', 'kit', 'plugin_kit_notes', 3000],
     ['tool', 'mcp__wiki__read', 'eyes', 'wiki', 7000],
   ]);
+});
+
+test('scan attribution: an MCP tool of a plugin with an underscore in its name is that plugin\'s, and none of an unknown one', () => {
+  const setup = (...names: string[]) => ({ plugins: names.map((name) => ({ name, marketplace: null, scope: 'user' as const, version: null, enabled: true })), skills: [], agents: [], mcp_servers: [] });
+  assert.equal(pluginOf('claude', 'tool', 'mcp__plugin_my_tools_notes__search', setup('my', 'my_tools')), 'my_tools');
+  assert.equal(pluginOf('claude', 'tool', 'mcp__plugin_my_tools_notes__search', setup('kit')), null);
 });
 
 test('scan --by: the tokens of the groups sum to the session\'s, each token in one group', () => {

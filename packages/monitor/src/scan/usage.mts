@@ -66,16 +66,16 @@ const splitSpent = <T,>(rows: (T | null)[], used: Spent, add: (row: T, part: Spe
 export const splitTurn = (rows: (Usage | null)[], used: Spent, model: string) => splitSpent(rows, used, (row, part) => credit(row, part, model));
 export const hasTokens = (used: Spent) => TOKENS.some((k) => used[k] > 0);
 
-// The active skill of a transcript and its time: at takes the time of each record in turn, use makes a row the active skill from there,
-// end ends it at the record before, so the wait for a user's prompt counts for no skill.
+// The active skill of a transcript and its time: at takes the time of each record of the agent's work in turn, use makes a row the active
+// skill from there, and prompt, at a user's, ends it at the last such record, so the wait for the prompt counts for no skill.
 export function skillTimer() {
-  let row: Usage | undefined, from = 0, before = 0, last = 0;
+  let row: Usage | undefined, from = 0, last = 0;
   const close = (to: number) => { if (row) row.wall_ms += Math.max(0, to - from); };
   return {
     get row() { return row; },
-    at: (ms: number) => { before = last; last = Math.max(last, ms); },
+    at: (ms: number) => { last = Math.max(last, ms); },
     use: (next: Usage | undefined) => { if (next === row) return; close(last); row = next; from = last; },
-    end: () => { close(before); row = undefined; },
+    prompt: (ms: number) => { close(last); row = undefined; last = Math.max(last, ms); },
   };
 }
 

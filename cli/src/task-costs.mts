@@ -18,8 +18,10 @@ function costsOf(agents: string[]): SessionCosts {
   const script = ccusage();
   const costs = sessionCosts(script, agents);
   if (!script) return costs;
-  mkdirSync(stateFolder(), { recursive: true, mode: 0o700 });
-  writeFileAtomic(file, JSON.stringify({ at: Date.now(), agents, costs }));
+  try {
+    mkdirSync(stateFolder(), { recursive: true, mode: 0o700 });
+    writeFileAtomic(file, JSON.stringify({ at: Date.now(), agents, costs }));
+  } catch (e) { console.error(`tasks: the costs are not kept for the next read: ${(e as Error).message}`); }
   return costs;
 }
 
