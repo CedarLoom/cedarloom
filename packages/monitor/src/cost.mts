@@ -30,7 +30,7 @@ function sessionOf(agent: Agent, session: Doc): [string, Record<string, Spend>] 
   if (agent !== 'codex') {
     const models = list(session['modelBreakdowns']).map((m) => ({ name: String(m['modelName']), usd: m['missingPricing'] === true ? null : count(m['cost']), output: count(m['outputTokens']), tokens: count(m['inputTokens']) + count(m['outputTokens']) + count(m['cacheCreationTokens']) + count(m['cacheReadTokens']) }));
     // Only the session's total and the costs have OpenCode's reasoning tokens: they split here by the models' output tokens.
-    const sum = (key: 'output' | 'tokens') => models.reduce((n, m) => n + m[key], 0), output = sum('output'), reasoning = Math.max(0, count(session['totalTokens']) - sum('tokens'));
+    const sum = (key: 'output' | 'tokens') => models.reduce((n, m) => n + m[key], 0), output = sum('output'), reasoning = agent === 'opencode' ? Math.max(0, count(session['totalTokens']) - sum('tokens')) : 0;
     return [id, Object.fromEntries(models.map((m) => [m.name, { usd: m.usd, tokens: m.tokens + reasoning * (output ? m.output / output : 1 / models.length) }]))];
   }
   // For Codex it names a session by its file, <year>/<month>/<day>/rollout-<time>-<id>, and gives one cost for all its models, which
