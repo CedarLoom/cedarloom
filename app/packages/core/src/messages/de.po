@@ -193,7 +193,7 @@ msgstr "Die Aktion {action} der Erweiterung {id} hat keine Freigabe, die sich wi
 
 #. js-lingui-explicit-id
 msgid "extension.id-mismatch"
-msgstr "Das Repository unter dieser URL gab die Erweiterung {actual} statt {expected} an und wurde ohne Freigabe entfernt."
+msgstr "Das Repository unter dieser URL gibt die Erweiterung {actual} statt {expected} an. Es wurde nichts installiert."
 
 #. js-lingui-explicit-id
 msgid "extension.commit-changed"

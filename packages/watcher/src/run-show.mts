@@ -219,7 +219,7 @@ if (isMain() && !help(import.meta.url, process.argv.slice(2))) {
   try {
     process.exitCode = runCli(process.argv.slice(2), console.log);
   } catch (e) {
-    report(e);
+    report(e, e instanceof BadInput);
     console.error(escaped((e as Error).message.split('\n')[0] ?? ''));
     process.exitCode = e instanceof BadInput ? 2 : 1;
   }

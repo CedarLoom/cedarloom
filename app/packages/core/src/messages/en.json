@@ -286,11 +286,11 @@
       " has no grant to revoke. Run cedarloom ext list to see the granted actions."
     ],
     "extension.id-mismatch": [
-      "The repository at that URL declared extension ",
+      "The repository at that URL declares extension ",
       ["actual"],
       ", not ",
       ["expected"],
-      ", so it was removed without approval."
+      ". Nothing was installed."
     ],
     "extension.installed": [
       "The extension ",

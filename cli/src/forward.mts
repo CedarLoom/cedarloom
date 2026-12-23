@@ -10,8 +10,8 @@ function start(script: string, args: string[], stdout: 'pipe' | 'inherit') {
   const child = spawn(process.execPath, [script, ...args], { stdio: ['inherit', stdout, 'inherit', 'ipc'], windowsHide: true });
   let error: Coded | undefined;
   child.on('message', (sent) => { error = sent as Coded; });
-  const ended = new Promise<{ status: number; error: Coded | undefined }>((done) => {
-    child.on('error', () => done({ status: 127, error }));
+  const ended = new Promise<{ status: number; error: Coded | undefined; message?: string }>((done) => {
+    child.on('error', (e) => done({ status: 127, error, message: `${script} did not run: ${e.message}` }));
     child.on('close', (code) => done({ status: code ?? 1, error }));
   });
   return { child, ended };
@@ -23,9 +23,11 @@ export async function forward(script: string, args: string[], signals: NodeJS.Si
   const { child, ended } = start(script, args, args.includes('--json') ? 'pipe' : 'inherit');
   let printed = false;
   child.stdout?.on('data', () => { printed = true; }).pipe(process.stdout, { end: false });
+  // A reader that closes early, such as head, needs no more of the output.
+  process.stdout.on('error', (e: NodeJS.ErrnoException) => { if (e.code !== 'EPIPE') throw e; child.kill(); });
   for (const signal of signals) process.on(signal, () => { child.kill(signal); });
-  const { status, error } = await ended;
-  if (status !== 0 && (error || !printed)) throw new Ended(status, error);
+  const { status, error, message } = await ended;
+  if (status !== 0 && (error || message || !printed)) throw new Ended(status, error, message);
   process.exitCode = status;
 }
 // The JSON document script prints; one that fails ends this command with its status and code.
@@ -33,8 +35,8 @@ export async function documentOf(script: string, args: string[]): Promise<unknow
   const { child, ended } = start(script, args, 'pipe');
   let text = '';
   child.stdout?.setEncoding('utf8').on('data', (d: string) => { text += d; });
-  const { status, error } = await ended;
-  if (status !== 0) throw new Ended(status, error);
+  const { status, error, message } = await ended;
+  if (status !== 0) throw new Ended(status, error, message);
   return JSON.parse(text);
 }
 // What script prints, which can be megabytes; one that fails throws its stderr, else that it failed.

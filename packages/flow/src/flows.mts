@@ -352,7 +352,7 @@ function main(argv: string[], out: (text: string) => void): number {
       const previewed = previewFlowTemplate(raw, { ...checks(scope, w), file: to.file, rootDir: rootOf(to, w) });
       readInstructionFiles(previewed.template, instructionFolder(scope, to.folder, w));
       const before = previewed.previousPlanHash;
-      if (before !== expected) throw new FlowPlanHashMismatchError(expected, before);
+      if (before !== expected) throw Object.assign(new FlowPlanHashMismatchError(expected, before), { message: `${to.file}: planHash mismatch: ${before ?? 'no template'}, expected ${expected ?? 'none'}` });
       // A project save makes .cedarloom and flows itself, a segment at a time, from the repository top.
       if (scope === 'user') mkdirSync(to.folder, { recursive: true, mode: 0o700 });
       const saved = saveFlowTemplate(to.file, raw, { ...checks(scope, w), expectedPlanHash: expected, rootDir: rootOf(to, w) });
@@ -377,9 +377,10 @@ if (isMain() && !help(import.meta.url, process.argv.slice(2))) {
     process.exitCode = main(process.argv.slice(2), (text) => console.log(text));
   } catch (e) {
     const code = (e as { code?: unknown }).code, reason = escaped((e as Error).message.split('\n')[0] ?? '');
-    const error = codeOf(e, reason, ...process.argv.slice(2, 4));
-    if (error) report(new Failure(reason, error));
+    const wrongArguments = e instanceof BadInput || code === 'ERR_PARSE_ARGS_UNKNOWN_OPTION' || code === 'ERR_PARSE_ARGS_INVALID_OPTION_VALUE' || code === 'ERR_PARSE_ARGS_UNEXPECTED_POSITIONAL';
+    const error = wrongArguments ? undefined : codeOf(e, reason, ...process.argv.slice(2, 4));
+    report(error ? new Failure(reason, error) : e, wrongArguments);
     console.error(reason);
-    process.exitCode = e instanceof BadInput || code === 'ERR_PARSE_ARGS_UNKNOWN_OPTION' || code === 'ERR_PARSE_ARGS_INVALID_OPTION_VALUE' || code === 'ERR_PARSE_ARGS_UNEXPECTED_POSITIONAL' ? 2 : 1;
+    process.exitCode = wrongArguments ? 2 : 1;
   }
 }

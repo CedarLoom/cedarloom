@@ -193,7 +193,7 @@ msgstr "The action {action} of the extension {id} has no grant to revoke. Run ce
 
 #. js-lingui-explicit-id
 msgid "extension.id-mismatch"
-msgstr "The repository at that URL declared extension {actual}, not {expected}, so it was removed without approval."
+msgstr "The repository at that URL declares extension {actual}, not {expected}. Nothing was installed."
 
 #. js-lingui-explicit-id
 msgid "extension.commit-changed"

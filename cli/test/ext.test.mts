@@ -126,6 +126,8 @@ test('cedarloom ext add --id: an extension whose manifest declares another id in
   assert.equal(cli('ext', 'list', '--json').stdout.trim(), '[]');
   assert.deepEqual(readdirSync(join(home, 'state', 'cedarloom', 'extensions')).filter((name) => !name.startsWith('.')), []);
 
+  const invalid = cli('ext', 'add', 'not-a-url!', '--json');
+  assert.deepEqual([invalid.status, JSON.parse(invalid.stdout).error.code], [2, 'usage']);
   const added = cli('ext', 'add', url, '--id', 'real-ext', '--json');
   assert.deepEqual(JSON.parse(added.stdout), { id: 'real-ext', version: '1.0.0', commit: git('rev-parse', 'HEAD').trim(), source: url, approved: false });
   const again = cli('ext', 'add', url, '--id', 'real-ext', '--json');

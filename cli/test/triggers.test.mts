@@ -96,7 +96,8 @@ test('triggers cli: parses all five subcommands, prints valid JSON, and the more
     const out = cli(sub, 'missing-one', '--json');
     assert.deepEqual([out.status, out.stdout], [1, missing]);
   }
-  assert.equal(cli('test', 'BAD').status, 2);
+  const bad = cli('test', 'BAD', '--json');
+  assert.deepEqual([bad.status, JSON.parse(bad.stdout).error.code], [2, 'usage']);
 });
 
 test('triggers run and test: dry-run starts no run, and run enforces supportedEvents and readyHold', () => {

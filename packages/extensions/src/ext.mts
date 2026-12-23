@@ -539,7 +539,7 @@ export async function runExt(argv: string[], opts: ExtOptions = {}): Promise<num
     else usage(USAGE);
     return 0;
   } catch (error: unknown) {
-    report(error);
+    report(error, error instanceof CliError && error.code === 2);
     if (error instanceof CliError) {
       rt.stderr(`${error.message}\n`);
       return error.code;

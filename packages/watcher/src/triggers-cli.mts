@@ -332,7 +332,7 @@ if (isMain()) {
   try {
     main();
   } catch (e) {
-    report(e);
+    report(e, e instanceof BadInput);
     console.error(escaped(e instanceof Error ? e.message : String(e)));
     process.exitCode = e instanceof BadInput ? 2 : 1;
   }

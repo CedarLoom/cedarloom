@@ -291,7 +291,8 @@ test('cli flow delete: deletes a user template at its planHash; a stale or missi
     const stale = run(...args, '--expect', HASH2, '--scope', 'user', '--json');
     assert.deepEqual([stale.status, JSON.parse(stale.stdout)], [1, { error: { code: 'flow.conflict', params: { id: 'triage-proposals', expected: HASH2, actual: HASH } } }]);
   }
-  assert.equal(run('delete', 'triage-proposals', '--expect', 'none', '--scope', 'user').status, 2);
+  const wrong = run('delete', 'triage-proposals', '--expect', 'none', '--scope', 'user', '--json');
+  assert.deepEqual([wrong.status, JSON.parse(wrong.stdout).error.code], [2, 'usage']);
   assert.equal(run('delete', 'Triage', '--expect', HASH, '--scope', 'user').status, 2);
   assert.equal(run('delete', 'builtin/implement-review', '--expect', HASH, '--scope', 'user').status, 1);
   assert.ok(existsSync(saved));

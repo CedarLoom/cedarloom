@@ -30,5 +30,8 @@ export class Failure extends Error {
 }
 
 // Hands the code of a script's failure to the cedarloom command that started it, which prints it; a script started any other way has
-// no channel, and its text on stderr is all it says.
-export const report = (e: unknown): void => { if (e instanceof Failure) process.send?.(e.error); };
+// no channel, and its text on stderr is all it says. wrongArguments: e refuses the script's arguments.
+export const report = (e: unknown, wrongArguments = false): void => {
+  if (e instanceof Failure) process.send?.(e.error);
+  else if (wrongArguments) process.send?.({ code: 'usage', params: { reason: (e as Error).message } } satisfies Coded);
+};

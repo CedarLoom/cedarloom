@@ -222,6 +222,8 @@ test("contract: the app's config-schema.json fixture is what config schema --jso
 test('contract: every schema in cli/contract/ has a document checked here', () => {
   const schemas = readdirSync(CONTRACT).filter((f) => f.endsWith('.schema.json')).map((f) => f.slice(0, -'.schema.json'.length));
   assert.deepEqual(new Set(DOCUMENTS.map(([name]) => name)), new Set(schemas));
+  // A promised document without a schema would leave the version check nothing to compare.
+  assert.deepEqual(JSON.parse(readFileSync(new URL('documents.json', CONTRACT), 'utf8')).filter((name) => !schemas.includes(name)), []);
 });
 
 for (const [name, args, status = 0] of DOCUMENTS) {
