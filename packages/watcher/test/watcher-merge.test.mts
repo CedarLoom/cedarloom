@@ -405,7 +405,7 @@ const gate = (numbers, { files = WORKFLOW, tree = NO_LINKS, base = MAIN, conclus
   writeFileSync(calls, '');
   const jobsFile = join(dir, 'jobs.json');
   const jobs = JSON.parse(readFileSync(jobsFile, 'utf8'));
-  const routine = numbers.filter((n) => built && !jobs.some((j) => j.pr === n && !j.followUp)).map((n) => ({ job: `routine-${n}`, sessionProvider: providerScript, repo: 'o/a', pr: n, branch: heads[n][1], started: '2026-12-08T10:00:00Z', handled: true, outcome: true, role: { build: { candidates: [] }, risk: 'routine' } }));
+  const routine = numbers.filter((n) => built && !jobs.some((j) => j.flow && j.branch === heads[n][1])).map((n) => ({ job: `routine-${n}`, sessionProvider: providerScript, repo: 'o/a', branch: heads[n][1], flow: { run: 'flow-b', step: 'build', occurrence: 1, kind: 'build' }, started: '2026-12-08T10:00:00Z', handled: true, outcome: true, role: { build: { candidates: [] }, risk: 'routine' } }));
   writeFileSync(jobsFile, JSON.stringify([...jobs, ...routine]));
   if (!m) {
     m = memory();
@@ -813,7 +813,7 @@ test('watcher merge: merge grade takes the highest: low merge risk lines with a 
   ]);
   let reverted;
   try {
-    writeFileSync(jobsFile, JSON.stringify([{ job: 'build', sessionProvider: providerScript, repo: 'o/a', pr: 10, branch: 'feat/7-x', agent: 'codex', started: '2026-12-08T10:00:00Z', handled: true, outcome: true, role: { build: { candidates: [] }, risk: 'routine' } }]));
+    writeFileSync(jobsFile, JSON.stringify([{ job: 'build', sessionProvider: providerScript, repo: 'o/a', branch: 'feat/7-x', flow: { run: 'flow-b', step: 'build', occurrence: 1, kind: 'build' }, agent: 'codex', started: '2026-12-08T10:00:00Z', handled: true, outcome: true, role: { build: { candidates: [] }, risk: 'routine' } }]));
     writeFileSync(tasksFile, events.map((e) => JSON.stringify(e)).join('\n') + '\n');
     reverted = gate([10], { files: A_TXT });
   } finally { writeFileSync(jobsFile, before); writeFileSync(tasksFile, ''); }
@@ -1104,7 +1104,7 @@ test('watcher merge: step env scrubbed: a merge.before step runs without GH_TOKE
 const reviewed = (head, cycles = 1, built = true, labels = []) => {
   const runId = built ? 'v10' : 'flow-v10';
   const jobsFile = join(dir, 'jobs.json'), before = readFileSync(jobsFile, 'utf8');
-  if (built) writeFileSync(jobsFile, JSON.stringify([...JSON.parse(before), { job: 'elevated-10', sessionProvider: providerScript, repo: 'o/a', pr: 10, branch: 'feat/7-x', started: '2026-12-08T10:00:00Z', handled: true, outcome: true, role: { build: { candidates: [] }, risk: 'elevated' } }]));
+  if (built) writeFileSync(jobsFile, JSON.stringify([...JSON.parse(before), { job: 'elevated-10', sessionProvider: providerScript, repo: 'o/a', branch: 'feat/7-x', flow: { run: 'flow-b', step: 'build', occurrence: 1, kind: 'build' }, started: '2026-12-08T10:00:00Z', handled: true, outcome: true, role: { build: { candidates: [] }, risk: 'elevated' } }]));
   if (head) {
     appendEvent(runId, { event: 'run.started', repo: 'o/a', template: 'builtin/implement-review', risk: 'elevated', pr: 10, branch: 'feat/7-x' });
     appendEvent(runId, { event: 'verdict.recorded', step: 'build', reviewer: 'opus', verdict: 'pass', treeSha: git(origin, 'rev-parse', `${head}^{tree}`), baseSha: git(origin, 'merge-base', head, MAIN), headSha: head, ruleHash: ruleHashOf('elevated', FLOW.gates.elevated) });
@@ -1201,14 +1201,14 @@ test('watcher merge: at needsHuman never a pull request whose flow run ended esc
   assert.equal(below.gh.filter((c) => c.startsWith('pr merge')).length, 1, below.lines.join('\n'));
 });
 
-// One cycle of #10, which no flow run built: elevated by its build job, else critical, as nothing names its class; the last
+// One cycle of #10, which no flow run built: elevated by its risk label, else critical, as nothing names its class; the last
 // line on it, which the log leaves out where an earlier cycle held it for the same reason. jobs: more jobs of it.
 const unbuilt = (risk, flow, options = {}, jobs = [], m = memory()) => {
   m.green.set('o/a#10', { head: tip('feat/7-x'), since: 0 });
   const jobsFile = join(dir, 'jobs.json'), before = readFileSync(jobsFile, 'utf8');
   const job = { sessionProvider: providerScript, repo: 'o/a', pr: 10, branch: 'feat/7-x', started: '2026-12-08T10:00:00Z', handled: true, outcome: true };
-  writeFileSync(jobsFile, JSON.stringify([...JSON.parse(before), ...(risk === 'elevated' ? [{ ...job, job: 'elevated-10', role: { build: { candidates: [] }, risk } }] : []), ...jobs.map((j) => ({ ...job, followUp: true, ...j }))]));
-  try { gate([10], { files: A_TXT, built: false, config: { flow }, m, ...options }); } finally { writeFileSync(jobsFile, before); }
+  writeFileSync(jobsFile, JSON.stringify([...JSON.parse(before), ...jobs.map((j) => ({ ...job, followUp: true, ...j }))]));
+  try { gate([10], { files: A_TXT, built: false, labels: risk === 'elevated' ? [{ name: 'cl:risk:elevated' }] : [], config: { flow }, m, ...options }); } finally { writeFileSync(jobsFile, before); }
   return m.seen.get('o/a#10');
 };
 const waitsForReview = (line) => assert.ok(line?.startsWith(`wait: no valid verdicts at ${tip('feat/7-x')}: a full review, review follow-up `), line);

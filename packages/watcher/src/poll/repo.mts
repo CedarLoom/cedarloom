@@ -7,7 +7,8 @@ import type { writers } from '@cedarloom/shared/precheck';
 import { sameRepo } from '@cedarloom/shared/repository';
 import { fits } from '../branch-check.mts';
 import { keptBranchRules, learnBranchRules, learnedBranchRules } from '../branch-rules.mts';
-import { branchKey, message, namesOf, note, type Poll, type Queued, type repoConfig, repositoryOf, trackerOf } from '../common.mts';
+import { message, namesOf, note, type Poll, type Queued, type repoConfig, repositoryOf, trackerOf } from '../common.mts';
+import { flowRunsOf } from '../records/flow-runs.mts';
 import type { Pr } from '../records/pull-request.mts';
 import type { RedBranch } from './default-branch.mts';
 import type { SessionReads } from './sessions.mts';
@@ -66,10 +67,10 @@ export function openPulls(repo: string, poll: Poll): Pr[] {
 }
 // Counts repo's use of its own limits: the open pull requests the watcher's workers opened, and the branches of all.
 export function countOpen(repo: string, prs: Pr[], poll: Poll): Scoped {
-  // Only the pull requests the watcher's workers opened count toward maxOpenPullRequests: one a job of jobs.json other than a follow-up
-  // opened, by its number or, before it is linked, its branch, and one on the branch of a worker that runs.
+  // Only the pull requests the watcher's workers opened count toward maxOpenPullRequests and maxNeedsOwner: one a flow run's journal
+  // holds, as its steps' jobs leave jobs.json while it is open, and one a regenerate job of jobs.json worked on.
   const worker = (pr: Pick<Pr, 'number' | 'headRefName' | 'isCrossRepository'>) => !pr.isCrossRepository
-    && (poll.jobs.some((j) => sameRepo(j.repo, repo) && !j.followUp && (j.pr === undefined ? j.branch === pr.headRefName : j.pr === pr.number)) || poll.running.has(branchKey(repo, pr.headRefName)));
+    && (flowRunsOf(poll, repo, pr).length > 0 || poll.jobs.some((j) => j.regenerate !== undefined && sameRepo(j.repo, repo) && j.pr === pr.number));
   // A full list may leave out some of the workers' own: besides it, the watcher's (and its configured GitHub App bot's) are read on
   // their own, up to 1000, the highest maxOpenPullRequests (MAX_OPEN in settings-watch.mts), each as the list's object where it has one, so a
   // label this poll changes on it counts.
@@ -85,11 +86,12 @@ export function countOpen(repo: string, prs: Pr[], poll: Poll): Scoped {
     return by.filter((o) => !seen.has(o.number) && (seen.add(o.number), true)).map((o) => prs.find((pr) => pr.number === o.number) ?? o);
   };
   const listedMine = (prs.length < 200 ? prs : ownOpen()).filter(worker);
-  // A full list while the App bot login is unread leaves out the App's own: each pull request a job of jobs.json is linked to stays
+  // A full list while the App bot login is unread leaves out the App's own: each a regenerate job of jobs.json worked on stays
   // counted, with its labels of the last count where it had one, until the login is read (retireClosed drops the job of a closed one).
+  // A flow run's is the watcher's login's own (runs/push.mts pushPullRequest), so ownOpen lists it.
   const last = poll.scoped.get(repo.toLowerCase())?.mine ?? [];
   const kept = prs.length === 200 && namesOf(repo).repository === 'github' && poll.appBot === undefined
-    ? [...new Set(poll.jobs.flatMap((j) => (sameRepo(j.repo, repo) && !j.followUp && !j.closed && j.pr !== undefined ? [j.pr] : [])))]
+    ? [...new Set(poll.jobs.flatMap((j) => (sameRepo(j.repo, repo) && j.regenerate !== undefined && !j.closed && j.pr !== undefined ? [j.pr] : [])))]
       .filter((n) => !listedMine.some((c) => c.number === n)).map((n) => last.find((pr) => pr.number === n) ?? { number: n, labels: [] })
     : [];
   const mine = [...listedMine, ...kept];

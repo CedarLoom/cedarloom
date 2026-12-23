@@ -376,3 +376,21 @@ test('github origins: issues and pull requests in one request; one that is gone 
   assert.equal(calls.length, 1);
   assert.throws(() => githubIssues(() => { throw Object.assign(new Error('gh'), { status: 1, stderr: 'gh: HTTP 502', stdout: '' }); }).origins('o/r', [1]), /HTTP 502/);
 });
+
+test('github repositorySettings: a 404 is a switch that is off for an admin alone, and what the login may not read is null', () => {
+  const failed = (stderr) => { throw Object.assign(new Error('gh failed'), { stderr }); };
+  const settings = (repository, rest) => github((args) => {
+    if (args[1] === 'repos/o/r') return JSON.stringify(repository);
+    const answer = Object.entries(rest).find(([path]) => args[1] === path)?.[1] ?? 'gh: Not Found (HTTP 404)';
+    return answer.startsWith('gh: ') ? failed(answer) : answer;
+  }).repositorySettings('o/r');
+  const admin = { admin: true, org: 'o', autoMerge: false, deletes: true, security: { secret_scanning: { status: 'enabled' }, secret_scanning_push_protection: { status: 'disabled' } } };
+  // The second page of environments holds one without limits. The plan's answer has no dependabot_security_updates; an answer without a body is a switch that is on.
+  assert.deepEqual(settings(admin, { 'repos/o/r/vulnerability-alerts': '', 'repos/o/r/actions/permissions': '[true]\n', 'repos/o/r/environments?per_page=100': '[true]\n[false]\n', 'orgs/o': '[null]\n' }), {
+    immutableReleases: false, autoMerge: false, deleteMergedBranches: true, dependencyAlerts: true, secretScanning: true, pushProtection: false, pinnedActions: true, limitedEnvironments: false, keptIssues: null,
+  });
+  assert.deepEqual(settings({ admin: false, org: null, autoMerge: null, deletes: null, security: null }, { 'repos/o/r/actions/permissions': 'gh: Forbidden (HTTP 403)', 'repos/o/r/environments?per_page=100': '[]\n' }), {
+    immutableReleases: null, autoMerge: null, deleteMergedBranches: null, dependencyAlerts: null, dependencyUpdates: null, secretScanning: null, pushProtection: null, pinnedActions: null,
+  });
+  assert.throws(() => settings(admin, { 'orgs/o': 'gh: Server Error (HTTP 500)' }), /gh failed/);
+});

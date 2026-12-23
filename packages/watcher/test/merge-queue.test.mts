@@ -131,7 +131,7 @@ esac
 `, { mode: 0o755 });
   writeFileSync(join(dir, 'branch-rules.json'), JSON.stringify({ [JSON.stringify(['https://github.com/o/a.git', 'me', 'main'])]: { at: new Date().toISOString(), rules: { ...noRules(), ...rules } } }));
   // Each pull request's ended build job, routine work that no review gate holds.
-  writeFileSync(join(dir, 'jobs.json'), JSON.stringify(numbers.map((n) => ({ job: `built-${n}`, sessionProvider: session, repo: 'o/a', pr: n, branch: `feat/${n}-x`, started: '2026-12-08T10:00:00Z', handled: true, outcome: true, role: { build: { candidates: [] }, risk: verdicts.length ? 'elevated' : 'routine' } }))));
+  writeFileSync(join(dir, 'jobs.json'), JSON.stringify(numbers.map((n) => ({ job: `built-${n}`, sessionProvider: session, repo: 'o/a', branch: `feat/${n}-x`, flow: { run: 'flow-b', step: 'build', occurrence: 1, kind: 'build' }, started: '2026-12-08T10:00:00Z', handled: true, outcome: true, role: { build: { candidates: [] }, risk: verdicts.length ? 'elevated' : 'routine' } }))));
   rmSync(runDir('built-10'), { recursive: true, force: true });
   if (verdicts.length) appendEvent('built-10', { event: 'run.started', repo: 'o/a', template: 'builtin/implement-review', risk: 'elevated', pr: 10, branch: 'feat/10-x' });
   for (const verdict of verdicts) appendEvent('built-10', { event: 'verdict.recorded', step: 'build', reviewer: verdict === 'needs-human' ? 'sonnet' : 'opus', verdict, ...(verdict === 'needs-human' ? { reason: 'no rule covers it' } : {}), treeSha: git(work, 'rev-parse', `${HEADS[10]}^{tree}`), baseSha: OLD, headSha: HEADS[10], ruleHash: ruleHashOf('elevated', FLOW.gates.elevated) });
