@@ -21,6 +21,7 @@ import type { Candidate } from '@cedarloom/config/account-usage';
 import { mergesSince } from './schedules.mts';
 import { help } from '@cedarloom/shared/help';
 import { escaped, printableJson } from '@cedarloom/shared/child';
+import { Failure, report } from '@cedarloom/shared/failure';
 import { readyHold } from './start-points.mts';
 import { dropUnstarted, startTriggered, triggerCursor } from './trigger-state.mts';
 import { cloneOf, watchEntries } from './common.mts';
@@ -238,7 +239,7 @@ function main(argv = process.argv.slice(2), env = process.env): void {
   const row = rows.find((r) => r.name === name);
   const spec = name === undefined ? undefined : cfg.flow.triggers[name];
   if (row === undefined || spec === undefined || name === undefined) {
-    throw new Error(`trigger ${name ?? '(none)'}: not found`);
+    throw new Failure(`trigger ${name ?? '(none)'}: not found`, { code: 'trigger.unknown', params: { name: name ?? '' } });
   }
 
   if (sub === 'show') {
@@ -331,6 +332,7 @@ if (isMain()) {
   try {
     main();
   } catch (e) {
+    report(e, e instanceof BadInput);
     console.error(escaped(e instanceof Error ? e.message : String(e)));
     process.exitCode = e instanceof BadInput ? 2 : 1;
   }

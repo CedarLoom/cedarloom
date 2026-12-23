@@ -340,7 +340,7 @@ export function limitEnd(job: Job, limit: Limit, jobs: Job[], accounts?: Config[
 // included, to the new run, whose brief adds the continue note. The new run takes the job's place in jobs.json with its own id and
 // agent, its start kept (prOf links a pull request the first run opened), its waits ended and its time limit counted from now (begun), with no count
 // comment; alerts.json follows the new id. The waiting jobs hold no slot against each other here, only against the starts after them.
-// A job its candidates hold waits for the next poll; one whose continue fails is stuck and ends as a failed worker (cycle).
+// A job its candidates hold, or whose old processes may still run (exit 4), waits for the next poll; one whose continue fails is stuck and ends as a failed worker (cycle).
 export function continueLimited(poll: Poll) {
   const waiting = poll.jobs.filter((j) => j.limited && !j.handled && !j.stopped && !j.closed && !j.stuck && !isTaken(j));
   // A job set aside past the wait limit holds no slot (setAside).
@@ -387,7 +387,7 @@ export function continueLimited(poll: Poll) {
       const now = Date.now();
       const next: Job = { ...job, job: out.job, first: job.first ?? job.job, sandbox: (job.sandbox ?? 'none') === 'none' ? 'none' : sandboxOf(job.sessionProvider, poll.cfg.sandbox), agent: c.agent, model: c.model, begun: new Date(now).toISOString(), waited: (job.waited ?? []).map((w) => ({ ...w })), version: VERSION };
       endWaits(next, now);
-      for (const k of ['limited', 'waitedOut', 'outcome', 'worktree', 'ended', 'asked', 'effort', 'used', 'session', 'account', 'stage', 'outOfTime', 'capped', 'hours', 'stalled', 'roundGate', 'pauseSpent'] as const) delete next[k];
+      for (const k of ['limited', 'waitedOut', 'outcome', 'worktree', 'ended', 'asked', 'effort', 'used', 'session', 'account', 'stage', 'outOfTime', 'unended', 'capped', 'hours', 'stalled', 'roundGate', 'pauseSpent'] as const) delete next[k];
       if (c.effort !== undefined) next.effort = c.effort;
       if (picked) next.account = picked.id;
       if (typeof out.worktree === 'string' && out.worktree) next.worktree = out.worktree;
@@ -417,6 +417,11 @@ export function continueLimited(poll: Poll) {
       if ((e as { status?: unknown }).status === 3 && c) {
         poll.refused.set(c.agent, { why: message(e), at: Date.now() });
         note(poll, at, `worker ${job.job} waits to continue after ${job.stage === 'build' ? 'its handback' : 'its usage limit'}: ${c.agent} refused it: ${message(e)}`);
+        continue;
+      }
+      // Exit 4: a process the old worker left may still run in its worktree; the job waits for the next poll.
+      if ((e as { status?: unknown }).status === 4) {
+        note(poll, at, `worker ${job.job} waits to continue after ${job.stage === 'build' ? 'its handback' : 'its usage limit'}: ${message(e)}`, 'warn');
         continue;
       }
       // Its failed end replaces the limit end.

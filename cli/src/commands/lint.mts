@@ -2,6 +2,7 @@
 import { resolve } from 'node:path';
 import { scan } from '../arguments.mts';
 import { command } from '../command.mts';
+import { Ended } from '../failure.mts';
 import { pluginScript } from '../plugin.mts';
 import { run } from '../process.mts';
 
@@ -16,6 +17,7 @@ export default command({
   run(c) {
     const out = run(process.execPath, [pluginScript('packages/shared/src/skill-run.mts'), 'audit', 'lint.mts', c.path, ...(c.json ? ['--json'] : [])], { maxBuffer: 2 ** 30 });
     process.stdout.write(out.stdout);
+    if (out.status !== 0 && !out.stdout) throw new Ended(out.status, undefined, out.stderr);
     if (out.stderr) console.error(out.stderr);
     process.exitCode = out.status;
   },

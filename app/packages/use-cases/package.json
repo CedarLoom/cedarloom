@@ -15,6 +15,7 @@
   "dependencies": {
     "@cedarloom/config": "workspace:*",
     "@cedarloom/core": "workspace:*",
+    "@cedarloom/shared": "workspace:*",
     "zod": "catalog:"
   },
   "devDependencies": {

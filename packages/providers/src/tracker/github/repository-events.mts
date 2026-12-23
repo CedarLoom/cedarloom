@@ -1,6 +1,7 @@
 // GitHub's reader of the repository events of the trigger event catalog (packages/contracts/src/trigger-events.mts): pull request, release, CI and push
 // events. Each read is one REST call by a conditional request, which GitHub's rate limit does not count when it answers 304, but for
 // pr.reviewed, one more per pull request updated since the cursor (at most REVIEWED_PRS), and branch.pushed, one per branch. The
+// workflow.completed also reads the tags, once a run is newer than the cursor: every page, and from 100 tags on each counts. The
 // check and conflict events read the open pull request list in one GraphQL call (packages/providers/src/tracker/repository-events.mts). Each newest-first read takes its first
 // page, as the issue events do (packages/providers/src/tracker/github/issue-events.mts).
 import { after, anyOf, type EventFilter, type EventMatch, type EventReader } from '@cedarloom/contracts/trigger-events';
@@ -12,9 +13,11 @@ type RawPull = PullItem & { updated: string };
 const PULLS = '.[] | {number, title, url: .html_url, base: .base.ref, author: (.user.login // null), labels: [.labels[].name], created: .created_at, updated: .updated_at, closed: .closed_at, merged: .merged_at}';
 const REVIEWS = '.[] | {id, state, at: .submitted_at, url: .html_url}';
 const RELEASES = '.[] | select(.draft | not) | {id, title: (if (.name // "") == "" then .tag_name else .name end), url: .html_url, at: .published_at}';
+// head_branch of a tag's run is the tag: a release event's always, another's where a tag of that name points at its commit.
+const TAGS = '.[] | {name, sha: .commit.sha}';
 // A merge queue's run (its branch gh-readonly-queue/...) and a workflow_run follow-up (on the default branch, after any run, a fork's
 // too) name no branch of the code they test: neither is a workflow.completed event.
-const RUNS = '.workflow_runs[] | select(.event != "merge_group" and .event != "workflow_run") | {id, attempt: .run_attempt, workflow: .name, branch: .head_branch, conclusion: (.conclusion // null | if . == null then null else gsub("_"; "-") end), at: .updated_at, url: .html_url, number: .run_number, fork: ((.head_repository.full_name // "") != (.repository.full_name // ""))}';
+const RUNS = '.workflow_runs[] | select(.event != "merge_group" and .event != "workflow_run") | {id, event, sha: .head_sha, attempt: .run_attempt, workflow: .name, branch: .head_branch, conclusion: (.conclusion // null | if . == null then null else gsub("_"; "-") end), at: .updated_at, url: .html_url, number: .run_number, fork: ((.head_repository.full_name // "") != (.repository.full_name // ""))}';
 const HEAD = '{sha: .commit.sha, at: .commit.commit.committer.date, url: ._links.html}';
 // The pull requests pr.reviewed reads the reviews of, of those updated since the cursor, newest first.
 // shortcut: the 10 newest updated pull requests a poll; page on once a repository gets reviews on more between two polls.
@@ -57,7 +60,13 @@ export const githubRepositoryEvents = (read: Read, provider: () => RepositoryPro
       conflicted: p.mergeable === 'CONFLICTING', checks: p.checks,
     })),
     releases: (repo) => read<ReleaseItem>(`repos/${repo}/releases`, RELEASES, true),
-    runs: (repo) => read<RunItem>(`repos/${repo}/actions/runs?status=completed`, RUNS, true),
+    runs: (repo, since) => {
+      const runs = read<RunItem & { event?: string; sha?: string }>(`repos/${repo}/actions/runs?status=completed`, RUNS, true);
+      if (!runs.some((run) => after(run.at, since))) return runs;
+      // Every tag: the list is in no order of age, so a new one can be on any page.
+      const tags = new Set(read<{ name: string; sha: string }>(`repos/${repo}/tags`, TAGS).map((t) => `${t.name} ${t.sha}`));
+      return runs.map(({ event, sha, ...run }) => (event === 'release' || tags.has(`${run.branch} ${sha}`) ? { ...run, branch: null } : run));
+    },
   }, 'GitHub');
   return (repo, event, filter, since) => {
     switch (event) {

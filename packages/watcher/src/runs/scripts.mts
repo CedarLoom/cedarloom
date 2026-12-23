@@ -187,8 +187,8 @@ async function runCommand(runId: string, state: RunState, step: Extract<LeafFlow
   } catch (e) {
     said = message(e).split('\n')[0] ?? '';
   } finally {
-    if (sandbox === 'srt') srt.remove?.(own);
-    rmSync(own, { recursive: true, force: true });
+    // Its files go also where the sandbox's do not.
+    try { if (sandbox === 'srt') srt.remove?.(own); } finally { rmSync(own, { recursive: true, force: true }); }
   }
   // A command that changed the git folder of the run's repository ends the run, as a worker that did: no later step could trust it.
   let after: string | null;

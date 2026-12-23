@@ -16,5 +16,5 @@ export default command({
     const [repo] = s.positionals;
     return { name: 'triage', args: [...(repo === undefined ? [] : [repoArg(repo)]), ...s.forwarded([])] };
   },
-  run(c) { forward(pluginScript('packages/watcher/src/triage-open.mts'), c.args); },
+  run: (c) => forward(pluginScript('packages/watcher/src/triage-open.mts'), c.args),
 });
