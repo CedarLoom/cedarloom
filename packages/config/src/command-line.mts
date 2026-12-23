@@ -140,7 +140,7 @@ function main() {
   const forSession = [hook, roles, notes].filter(Boolean).length;
   if (schema) {
     if (process.argv.length > 3) throw new Refused(`--schema: takes no other argument\n${usage}`);
-    return console.log(JSON.stringify(configSchema(), null, 2));
+    return console.log(JSON.stringify(configSchema()));
   }
   if (repos) return printRepos(usage, !positionals.length && repository === undefined && repo === undefined && !capabilities && !json && get === undefined && !forSession && !models && name === DEFAULT_AGENT);
   if (positionals.length > 1 || ((repository !== undefined || repo !== undefined) && positionals.length) || (json && get !== undefined) || (forSession && (forSession > 1 || repository !== undefined || repo !== undefined || capabilities || json || get !== undefined || models)) || (capabilities && (repository !== undefined || repo !== undefined || json || get !== undefined || models)) || !AGENTS.includes(name as Agent) || (!forSession && name !== DEFAULT_AGENT)) throw new Refused(usage);
@@ -216,6 +216,8 @@ function main() {
   console.log(`generated, besides the built-in list: ${list(result.generated)}`);
   console.log(`trustedAuthors: ${list(result.trustedAuthors)}`);
   console.log(`reviewBots: ${list(result.reviewBots.logins)}; fix at ${RISKS.map((r) => `${r} ${result.reviewBots.fix[r] ? 'on' : 'off'}`).join(', ')}`);
+  const { off, add } = result.branchRules;
+  console.log(`branchRules, beside the host's: off ${list(off)}; added ${Object.keys(add).length ? shown(JSON.stringify(add)) : 'none'}`);
   const layerOf = (key: string) => result.sources[`flow.${key}`];
   console.log(`flow: followUps ${result.flow.followUps} (${layerOf('followUps')}), recheckShare ${result.flow.recheckShare} (${layerOf('recheckShare')})`);
   console.log(`flow.default: ${result.flow.default} (${layerOf('default')})`);
