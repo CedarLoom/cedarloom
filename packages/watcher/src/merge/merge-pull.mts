@@ -98,7 +98,8 @@ function judgeMerge(a: PullAct, d: On<'merge'>, way: MergeWay): string {
   // The level of the merge row: a high-grade merge and merge.before holds are judged at critical.
   const mergeAt = levelFor(cfg.answers, 'merge');
   const hold = mergeHold(files, typeof links === 'string' ? [] : links, manifests.changes, cfg.sensitivePaths, { sensitive: levelFor(cfg.answers, 'sensitivePaths'), owned: ownerListsOf(cfg), merge: mergeAt, dependencies: levelFor(cfg.answers, 'dependencies'), dependencyScope: cfg.scopes.dependencies }, manifests.added, release);
-  // A red default branch's fix the owner must merge is named as the fix, and its notice says so at once.
+  // A red default branch's fix the owner must merge is named as the fix, and its notice says so at once, whatever holds it.
+  const named = d.fix ? `the fix of red ${base}, ` : '', step = d.fix ? 'red default branch' : 'owner merge';
   // A bot's pull request, maybe the App's, waits for its login: graded without it, the App's would read as another author's;
   // so does a red fix branch's, which may be the App's own fix.
   if (appUnread(pr) && (hold.owner === null || redFixes.includes(pr.headRefName))) throw new NextPoll('not graded: the GitHub App bot login was not read this poll');
@@ -109,17 +110,17 @@ function judgeMerge(a: PullAct, d: On<'merge'>, way: MergeWay): string {
   const approvedHigh = graded?.grade === 'high' && approved(pr.headRefOid);
   let holds: Hold[] = [];
   if (hold.owner !== null) {
-    line = `not merged, labelled ${names.needsHuman}: ${d.fix ? `the fix of red ${base}, ` : ''}${hold.owner}`;
-    ownerTakes(a, line, d.fix ? 'red default branch' : 'owner merge');
+    line = `not merged, labelled ${names.needsHuman}: ${named}${hold.owner}`;
+    ownerTakes(a, line, step);
   } else if (graded?.grade === 'high' && mergeAt !== 'never' && !approvedHigh) {
     // The comment first, once per head: one that fails leaves the label off, so the next poll posts it.
     if (!lastPost(all, poll.self ?? '', `${GRADE_HIGH} ${pr.headRefOid}:`)) comment(repo, pr.number, gradeComment(pr.headRefOid, graded, names.needsHuman));
     fence();
-    line = `not merged, labelled ${names.needsHuman}: ${why}`;
+    line = `not merged, labelled ${names.needsHuman}: ${named}${why}`;
     // The owner gate of the head, in the run that holds it, where one does and waits at no gate of its own: one decision at a time.
     const held = holder();
     if (held && !held.waits) ownerGate(held, repo, pr.number, pr.headRefOid, why);
-    ownerTakes(a, line, 'owner merge');
+    ownerTakes(a, line, step);
   } else if (graded?.grade === 'medium' && cfg.mergeHours !== false && d.fix === undefined && !inHours(cfg.mergeHours, new Date())) {
     // A red default branch holds every other merge, so its fix waits for no hours.
     line = `wait: ${why}, merges within mergeHours ${cfg.mergeHours}`;
@@ -127,13 +128,13 @@ function judgeMerge(a: PullAct, d: On<'merge'>, way: MergeWay): string {
     // At never only the steps set to hold keep it open, with one comment per head; elsewhere the owner takes it. Its steps ran
     // since the fence above.
     fence();
-    const named = (mergeAt === 'never' ? holds.filter((h) => h.step.atNever === 'hold') : holds).map(holdLine).join('; ');
+    const steps = (mergeAt === 'never' ? holds.filter((h) => h.step.atNever === 'hold') : holds).map(holdLine).join('; ');
     if (mergeAt === 'never') {
-      if (!lastPost(all, poll.self ?? '', `${MERGE_HELD} ${pr.headRefOid}:`)) comment(repo, pr.number, `${MERGE_HELD} ${pr.headRefOid}: ${named}. It stays open while these steps hold, also where nobody is asked.`);
-      line = `not merged: merge.before held by ${named}`;
+      if (!lastPost(all, poll.self ?? '', `${MERGE_HELD} ${pr.headRefOid}:`)) comment(repo, pr.number, `${MERGE_HELD} ${pr.headRefOid}: ${steps}. It stays open while these steps hold, also where nobody is asked.`);
+      line = `not merged: merge.before held by ${steps}`;
     } else {
-      line = `not merged, labelled ${names.needsHuman}: merge.before held by ${named}`;
-      ownerTakes(a, line, 'owner merge');
+      line = `not merged, labelled ${names.needsHuman}: ${named}merge.before held by ${steps}`;
+      ownerTakes(a, line, step);
     }
   } else return landMerge(a, way, { hold, graded, why, approvedHigh, holds });
   return line;

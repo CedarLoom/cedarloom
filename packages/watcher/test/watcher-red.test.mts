@@ -12,8 +12,9 @@ process.env.XDG_STATE_HOME = join(root, 'state');
 const dir = join(root, 'state', 'cedarloom', 'watcher');
 mkdirSync(dir, { recursive: true });
 mkdirSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom'), { recursive: true });
-// o/a is listed first; one worker at most, which a running worker elsewhere takes.
-const config = (over = {}) => writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, merge: true, repos: { 'o/g': { providers: { repository: 'gitlab', issues: 'github' } } }, watch: { repos: { 'o/a': { path: join(root, 'a') }, 'o/r': { path: join(root, 'r') } } }, ...over }));
+// o/a is listed first; one worker at most, which a running worker elsewhere takes. red-main has a flow other than the default, so what is
+// tested here holds under any flow.
+const config = (over = {}) => writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, merge: true, flow: { triggers: { 'red-main': { flow: 'builtin/implement-review' } } }, repos: { 'o/g': { providers: { repository: 'gitlab', issues: 'github' } } }, watch: { repos: { 'o/a': { path: join(root, 'a') }, 'o/r': { path: join(root, 'r') } } }, ...over }));
 config();
 
 const RED = 'b'.repeat(40);
@@ -392,7 +393,7 @@ test('watcher red default branch: adopts a green fix pull request containing the
 });
 
 test('watcher red trigger: with red-main off for the repository no fix starts, merges stay held and the owner gets one step that names the layer, which ends once it is on; outside its activeHours the fix waits', () => {
-  const fix = (trigger) => config({ repos: { 'o/r': { flow: { triggers: { 'red-main': trigger } } } } });
+  const fix = (trigger, paused = []) => config({ watch: { paused, repos: { 'o/a': { path: join(root, 'a') }, 'o/r': { path: join(root, 'r') } } }, repos: { 'o/r': { flow: { triggers: { 'red-main': trigger } } } } });
   try {
     fix({ enabled: false });
     jobs([busy]);
@@ -403,6 +404,10 @@ test('watcher red trigger: with red-main off for the repository no fix starts, m
     assert.equal(fixStep(), `red at bbbbbbb (ci / unit): the trigger red-main is off (local), so no fix run starts. Fix it yourself: https://github.com/o/r/commit/${RED}/checks`);
     assert.deepEqual(tracked(off.gh), []);
     const at = (h) => `${String((new Date().getHours() + h) % 24).padStart(2, '0')}:00`;
+    // Switched on while the repository is paused, the step ends too.
+    fix({ enabled: true }, ['o/r']);
+    run(undefined, off.mem);
+    assert.equal(fixStep(), undefined);
     fix({ activeHours: `${at(2)}-${at(3)}` });
     const later = run(undefined, off.mem);
     assert.ok(later.lines.includes(`o/r main: red at bbbbbbb (ci / unit), merges held, the fix waits: outside activeHours ${at(2)}-${at(3)} of the trigger red-main`), later.lines.join('\n'));
@@ -423,7 +428,10 @@ test('watcher red trigger: a red fix runs the flow red-main has for its reposito
   const started = (repo) => {
     config({ session: providerScript, sandbox: 'none', repos: { [repo]: { flow: { triggers: { 'red-main': { flow: 'builtin/implement-review' } } } } }, flow: { select: [{ when: { risk: ['elevated'] }, template: 'builtin/implement' }] } });
     jobs([]);
+    // A home that does not exist: the host check cannot read the machine's load and allows 2.
+    process.env.HOME = join(root, 'no-home');
     const { lines } = run(new Map());
+    process.env.HOME = root;
     const runs = listRuns().runs.filter((r) => r.repo === 'o/r');
     for (const r of runs) rmSync(runDir(r.runId), { recursive: true, force: true });
     return [runs.map((r) => [r.template, r.risk, r.branch]), lines.join('\n')];

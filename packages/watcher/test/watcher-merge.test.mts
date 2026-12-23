@@ -816,7 +816,7 @@ test('watcher merge: a red fix run\'s pull request takes the gates of any other 
       redFixRun('flow-red-10', 'feat/7-x', head, template, 'critical');
       if (template === 'builtin/implement-review') redVerdict(head, 'critical');
       const raised = gate([10], { files: A_TXT });
-      assert.ok(raised.lines.some((l) => l.startsWith('o/a#10: not merged, labelled cl:needs-human: merge grade high (')), raised.lines.join('\n'));
+      assert.ok(raised.lines.some((l) => l.startsWith('o/a#10: not merged, labelled cl:needs-human: the fix of red main, merge grade high (')), raised.lines.join('\n'));
       rmSync(runDir('vfix'), { recursive: true, force: true });
     }
   });

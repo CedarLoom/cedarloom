@@ -283,7 +283,7 @@ export function defaultTriggerErrors(override: unknown, path: string, switched: 
   return found;
 }
 
-// What the resolved config of a repository says of trigger name, the one place that reads it: whether it is on and the layer that said so,
+// What the resolved config of a repository says of trigger name, the one place the watcher reads it from: whether it is on and the layer that said so,
 // the layer that set its flow, default where none did, and the flow it set, null where none did.
 export type TriggerState = { on: boolean; onLayer: Layer; flowLayer: Layer; setFlow: string | null };
 export function triggerState({ flow, sources }: { flow: { triggers: Record<string, TriggerSpec> }; sources: Record<string, Layer> }, name: string): TriggerState {

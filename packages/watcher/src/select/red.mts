@@ -101,7 +101,7 @@ const ownerStepOf = (repo: string, base: string, poll: Poll) => {
   const at = `${repo} ${base} red fix`;
   return {
     say: (oid: string, failed: string[] | null | undefined, why: string) => note(poll, at, `${redLine(oid, failed).replace(', merges held', '')}: ${why}. Fix it yourself: ${repositoryOf(repo).webUrl(repo, { kind: 'checks', sha: oid })}`, 'warn', 'owner'),
-    end: () => { if (notes.get(at.toLowerCase())?.hold === 'owner') note(poll, at, 'it needs no fix of yours'); },
+    end: () => { if (notes.get(at.toLowerCase())?.hold === 'owner') note(poll, at, 'no fix of yours is asked for now'); },
   };
 };
 // The fix of repo's default branch base, red at oid (its entry in poll.red) with the failed checks failed. Runs that failed outside the
@@ -121,6 +121,8 @@ export function fixRed(repo: string, base: string, oid: string, failed: string[]
   const red = redLine(oid, failed);
   const mark = poll.red.get(repo.toLowerCase()) ?? { oid };
   if (!mark.checked) {
+    // The step may still name an earlier red commit.
+    step.end();
     let reran: WorkflowRun[] = [];
     let rerunning = false;
     try {
@@ -134,6 +136,7 @@ export function fixRed(repo: string, base: string, oid: string, failed: string[]
   }
   if (paused) {
     delete mark.adopted;
+    step.end();
     noteHeld(poll, at, `${red}, no fix: ${PAUSED}`, 'merges');
     return null;
   }
