@@ -179,45 +179,50 @@ function lookupFolders(text: string): { dirs: string[]; envs: string[] } | null 
 const PART = /([ \t]+)|([12]?>[ \t]*\/dev\/null(?![^ \t;&|)])|[12]?>&[12](?![^ \t;&|)]))|(&&|\|\||[;|()])|(?:([\w@%+:,./-][\w@%+=:,./-]*)|'([^'"$`\\*?[\]{}\n\r]*)'|"([^'"$`\\*?[\]{}!\n\r]*)")(?![^ \t;&|)])/y;
 // The builtins a plain line may call: they set nothing but the folder.
 const PLAIN_BUILTINS = new Set(['cd', 'echo', 'false', 'pwd', 'true']);
-// Programs that run other commands, beside the wrappers, or may put another folder in the place of one a later cd names.
-const NOT_PLAIN = new Set([...SHELLS, 'cp', 'ln', 'mv', 'parallel', 'rm', 'rmdir', 'rsync', 'tar', 'unzip']);
+// Programs that run the commands their words name, beside the wrappers.
+const RUNS_WORDS = new Set([...SHELLS, 'parallel']);
 // A git call as one key: its options before push, and the words after it.
 const pushKey = (options: string[], rest: string[]) => JSON.stringify([options, rest]);
-// The folders the pushes of a plain line may run in and those pushes (pushKey), or null for any other line, which lookupFolders reads. A plain line is a flat list of simple
-// commands joined by ; && || or |, each word literal and each program a lowercase name, with cd to a literal folder and subshells that hold no push.
+// The folders the pushes of a plain line may run in and those pushes (pushKey), or null for any other line, which lookupFolders reads. A plain line
+// is a flat list of simple commands joined by ; && || or |, each word literal and each program a lowercase name, with cd to a literal folder and subshells that hold no push.
 // Each push is judged in every folder one of them may run in, so none passes that would not pass there as a command of its own. A cd counts for what
-// follows it in its own shell; the folder before it stays possible after a ; or ||, as the cd may have failed, or an || may have skipped it.
+// follows it in its own shell; the folder before it stays possible after a ; or ||, as the cd may have failed, or an || may have skipped it. Once a
+// program ran, a folder may hold another repository than now, so each folder the line stood in before the push counts, outside its subshells.
 function plainFolders(command: string): { dirs: string[]; pushes: Set<string> } | null {
   if (/\bGIT_|\bCDPATH\b/.test(command) || process.env['CDPATH'] || readShell(command) === null) return null;
   // now: the folders the next command may run in; failed: those it may run in once a command of its && list failed; skipped: an || stands before it.
   type Place = { now: string[]; failed: string[]; skipped: boolean };
   let at: Place = { now: [session], failed: [], skipped: false };
-  const outer: Place[] = [], pushed = new Set<string>(), pushes = new Set<string>();
+  const outer: Place[] = [], pushed = new Set<string>(), pushes = new Set<string>(), stood = new Set([session]);
+  let ran = false;
   // The words of the command being read, as typed and as the shell gives them; closed: a subshell stands in its place; before: what joins it to the last one.
   let typed: string[] = [], words: string[] = [], closed = false, before = '';
   const both = () => [...new Set([...at.now, ...at.failed])];
   // Reads one command and what follows it; false where the line is not plain.
   const end = (after: string): boolean => {
     const [name = ''] = typed;
-    if (closed ? typed.length : !/^[a-z][a-z0-9_.-]*$/.test(name) || NOT_PLAIN.has(name) || (NAMED.has(name) && !PLAIN_BUILTINS.has(name))) return false;
+    if (closed ? typed.length : !/^[a-z][a-z0-9_.-]*$/.test(name) || RUNS_WORDS.has(name) || (NAMED.has(name) && !PLAIN_BUILTINS.has(name))) return false;
     // A wrapper runs the words after its own.
-    if (unwrap(words).length !== words.length) return false;
+    const run = unwrap(words);
+    if (typeof run === 'string' || run[0] !== words[0]) return false;
     const sub = words.findIndex((w, i) => i > 0 && !w.startsWith('-') && !GIT_VALUES.has(words[i - 1]!));
     if (name === 'git' && words[sub] === 'push') {
       if (outer.length) return false;
-      for (const dir of at.now) pushed.add(dir);
+      for (const dir of ran || after === '|' ? stood : at.now) pushed.add(dir);
       pushes.add(pushKey(words.slice(1, sub), words.slice(sub + 1)));
     } else if (/\bpush\b/i.test(words.join(' '))) return false;
+    else if (name && !PLAIN_BUILTINS.has(name)) ran = true;
     if (name === 'cd') {
       const there = words.length === 2 && /^[^-+~][^~]*$/.test(words[1]!) && before !== '|' && after !== '|' ? reach(at.now, words[1]!) : null;
       if (there === null) return false;
       if (at.skipped) at.now = [...new Set([...at.now, ...there])];
       else at = { ...at, now: there, failed: both() };
+      if (!outer.length) for (const dir of there) stood.add(dir);
     }
     if (after === ';') at = { now: both(), failed: [], skipped: false };
     if (after === '||') at = { now: both(), failed: both(), skipped: true };
     [typed, words, closed, before] = [[], [], false, after];
-    return at.now.length <= MOST && pushed.size <= MOST;
+    return at.now.length <= MOST && stood.size <= MOST;
   };
   PART.lastIndex = 0;
   for (let from = 0; from < command.length; from = PART.lastIndex) {
