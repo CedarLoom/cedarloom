@@ -54,11 +54,13 @@ test('rule check: rules that cannot be read are a gap', () => {
 });
 
 test('merge message: the usual one where the rules take it, else the first that fits', () => {
-  const message = (branch, rules) => {
+  const message = (branch, rules, title = 'fix: a title') => {
     keptBranchRules({ cloneUrl: () => 'https://github.com/o/r.git', branchRules: () => ({ ...noRules(), ...rules }) }, 'me', 'o/r', branch);
-    return branchReads('o/r', {}, { branchRules: none }).mergeMessage({ baseRefName: branch, headRefName: 'feat/x', title: 'fix: a title' });
+    return branchReads('o/r', {}, { branchRules: none }).mergeMessage({ baseRefName: branch, headRefName: 'feat/x', title });
   };
   assert.equal(message('main', starts('Merge branch ')), undefined);
   assert.equal(message('next', starts('chore: ')), 'chore: merge next');
   assert.equal(message('prod', starts('fix: ')), 'fix: a title');
+  // In a brief the text stands in a code span, which a backtick would end.
+  assert.equal(message('prod', starts('fix: '), 'fix: a` title'), undefined);
 });

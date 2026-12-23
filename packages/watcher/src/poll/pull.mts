@@ -217,7 +217,8 @@ export function pollPull(r: RepoPoll, pr: Pr) {
     // that comes after another read or action.
     const takenNow = () => takeMoved(poll.takes, prKeys(poll, repo, pr.number, pr.headRefName));
     const fence = () => { if (takenNow()) throw new NextPoll('skip: taken'); };
-    const wait = greenWait(poll.green.get(at), pr.headRefOid, Date.now());
+    // A draft's head counts from when it is ready: a workflow may run only then.
+    const wait = greenWait(pr.isDraft ? undefined : poll.green.get(at), pr.headRefOid, Date.now());
     const line = actOn({ ...p, ...h, all, queueOf, takenNow, fence }, d, wait);
     keep(poll.green, at, wait.green);
     if (d.action !== 'skip' && !line?.startsWith('merged ')) poll.handled.push({ repo, number: pr.number });

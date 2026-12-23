@@ -129,13 +129,16 @@ export function branchReads(repo: string, poll: Poll, cfg: Pick<RepoRead['cfg'],
   const ownOf = (branch: string) => withLearned(cfg.branchRules, learnedBranchRules(repositoryOf(repo), login(), repo, branch));
   // A rule the setting turns off is not checked, so a refusal for it is the owner's.
   const learn = (branch: string, refused: RuleSet) => learnBranchRules(repositoryOf(repo), login(), repo, branch, Object.fromEntries(Object.entries(refused).filter(([name]) => !cfg.branchRules.off.includes(name as BranchRuleName))));
-  const recently = new Set<string>();
+  const recentReads: typeof ruleReads = new Map();
   const rulesOf = (branch: string, recent = false): BranchRules => {
-    if (!ruleReads.has(branch) || (recent && !recently.has(branch))) {
-      if (recent) recently.add(branch);
-      try { ruleReads.set(branch, keptBranchRules(repositoryOf(repo), login(), repo, branch, undefined, undefined, recent ? 3_600_000 : undefined)); } catch (e) { ruleReads.set(branch, { failed: e }); }
+    const reads = recent ? recentReads : ruleReads;
+    if (!reads.has(branch)) {
+      try {
+        const rules = keptBranchRules(repositoryOf(repo), login(), repo, branch, undefined, undefined, recent ? 3_600_000 : undefined);
+        for (const each of new Set([reads, ruleReads])) each.set(branch, rules);
+      } catch (e) { reads.set(branch, { failed: e }); }
     }
-    const read = ruleReads.get(branch)!;
+    const read = reads.get(branch)!;
     if ('failed' in read) throw read.failed;
     return read;
   };
@@ -160,7 +163,9 @@ export function branchReads(repo: string, poll: Poll, cfg: Pick<RepoRead['cfg'],
     let patterns: BranchRules['commitPattern'];
     // Without the rules the usual message stands: the check of the new head names it once they are read.
     try { patterns = inForce(rulesOf(baseRefName), ownOf(baseRefName)).commitPattern; } catch { return undefined; }
-    return fits(patterns, `Merge branch '${baseRefName}' into ${headRefName}`) ? undefined : [`chore: merge ${baseRefName}`, title].find((text) => fits(patterns, text));
+    // A title with a backtick would end the code span it stands in in a worker's brief.
+    // shortcut: where neither text fits, the usual message stands and the next poll starts its rewrite; ask for a message in the setting once a project needs one.
+    return fits(patterns, `Merge branch '${baseRefName}' into ${headRefName}`) ? undefined : [`chore: merge ${baseRefName}`, title].find((text) => !text.includes('`') && fits(patterns, text));
   };
   return { rulesOf, ownOf, signs, learn, mergeMessage };
 }

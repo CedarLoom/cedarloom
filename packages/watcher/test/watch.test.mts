@@ -553,6 +553,8 @@ test('watch: a commit rule the host does not tell of starts a follow-up in place
   assert.deepEqual([d.action, d.reasons], ['follow-up', ['broken branch rules: commitPattern, linearHistory']]);
   const text = brief({ repo: 'o/r', labels: LABELS, facts, pr: pr(), ...d });
   assert.match(text, /--force-with-lease=refs\/heads\/feat\/x:/);
+  // Its lease is on origin's head as last fetched, so a commit someone else pushed must stop it before.
+  assert.match(text, /git merge-base --is-ancestor <pushed head> <old head>/);
   assert.match(text, /^> commitPattern: x: broken$/m);
   // A follow-up that breaks no rule on its commits may not force a push.
   assert.doesNotMatch(brief({ repo: 'o/r', labels: LABELS, facts, pr: pr(), ...decide(pr(red), ctx()) }), /--force-with-lease/);
