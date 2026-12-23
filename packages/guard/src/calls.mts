@@ -15,6 +15,17 @@ const NPM_BOOL = new Set(['-y', '--yes', '--no', '-s', '--silent', '-q', '--quie
 // The call aliased gives for an alias past its depth limit, which gitCategory refuses as GIT_ALIAS.
 export const DEEP_ALIAS = '\0alias';
 
+// The calls of a shell call. One whose text the guard cannot tell from its options is one it cannot read (a RUN_FILL program), where the
+// program is known to be a shell.
+function shellCalls(words: string[], depth: number, known: boolean): string[][] {
+  const { texts, maybe, script, unread } = shellTexts(words);
+  if (known && unread) return [words, [RUN_FILL]];
+  const read = (text: string) => guardLine(text, depth + 1, false);
+  // Of the variables a filled text starts with, the last one stands for all.
+  const shows = maybe.flatMap((text) => read(text.replace(/^(?:\$(?:\w+|\{\w+\})\s+)+(?=\$)/, '')));
+  return [...(script ? [words] : []), ...texts.flatMap(read), ...shows.filter((call) => call[0] === RUN_FILL || !filled(call[0] ?? ''))];
+}
+
 // The words of a call a judge reads (JUDGES) after its keywords, wrappers and assignments, the text of sh -c, env -S, eval or
 // npx/npm -c/--call read again; [] for any other program. A RUNNERS call reads every word that names cedarloom (CLI_FILES or
 // @cedarloom/cli) or ext.mts (EXT_FILES) as a candidate cedarloom call, skipping runner options (including npm/npx options placed
@@ -27,7 +38,7 @@ function guarded(words: string[], depth: number): string[][] {
   const name = program(rest[0] ?? '');
   if (EVALS.has(name)) return guardLine(rest.slice(1).join(' '), depth + 1, false);
   // A program the shell fills in may be a wrapper, a shell or eval.
-  if (filled(rest[0] ?? '')) return [rest, ...guarded(rest.slice(1), depth + 1), ...guarded(['sh', ...rest.slice(1)], depth), ...guarded(['eval', ...rest.slice(1)], depth)];
+  if (filled(rest[0] ?? '')) return [rest, ...guarded(rest.slice(1), depth + 1), ...shellCalls(['sh', ...rest.slice(1)], depth, false), ...guarded(['eval', ...rest.slice(1)], depth)];
   // find runs each -exec, -execdir, -ok and -okdir command up to ; or +, a path in place of each {}.
   if (name === 'find') return [rest, ...rest.flatMap((w, k) => {
     if (!/^-(?:exec|execdir|ok|okdir)$/.test(w)) return [];
@@ -61,13 +72,7 @@ function guarded(words: string[], depth: number): string[][] {
     const flag = rest.findIndex((w, k) => k > 0 && /^-c(o(m(m(a(n(d)?)?)?)?)?)?$/i.test(w));
     return flag > 0 ? guardLine(rest.slice(flag + 1).join(' '), depth + 1, false) : [rest];
   }
-  if (SHELLS.has(name)) {
-    const found = shellTexts(rest);
-    // A call whose text the guard cannot tell from its options is one it cannot read (a RUN_FILL program).
-    if (!found) return [rest, [RUN_FILL]];
-    const read = (text: string) => guardLine(text, depth + 1, false);
-    return [...(found.script ? [rest] : []), ...found.texts.flatMap(read), ...found.maybe.flatMap(read).filter((call) => !filled(call[0] ?? ''))];
-  }
+  if (SHELLS.has(name)) return shellCalls(rest, depth, true);
   if (/^git-credential(-|$)/.test(name)) return [['git', name.slice(4), ...rest.slice(1)]];
   if (CLI_FILES.has(name)) return [['cedarloom', ...rest.slice(1)]];
   if (EXT_FILES.has(name)) return [['cedarloom', 'ext', ...rest.slice(1)]];
