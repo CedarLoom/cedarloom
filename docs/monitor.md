@@ -180,7 +180,7 @@ Who created a task, and what its tracker says of it. Each poll reads the title, 
 
 - `title`, up to 300 characters;
 - `author`: the login, `null` for a deleted account or one the tracker names nothing of;
-- `authorGroup`: `bot` for an app or bot account, `team` for an author whose comments the watcher trusts (`trustedAuthors`, an owner, or an account with write access: the rule of [`trustedAuthors`](watcher/config.md)), else `outside`. An issue of an outside tracker counts as `team` only through `trustedAuthors` or as its owner;
+- `authorGroup`: `bot` for an app or bot account, `team` for an author whose comments the watcher trusts (`trustedAuthors`, an owner, or an account with write access: the rule of [`trustedAuthors`](watcher/config.md)), else `outside`. An issue of an outside tracker counts as `team` only through `trustedAuthors`;
 - `risk`: the class its `Risk:` line or its risk label names, the higher of both;
 - `priority`: from its priority label, such as `p1`.
 

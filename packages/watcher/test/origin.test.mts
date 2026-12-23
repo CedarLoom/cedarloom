@@ -95,6 +95,11 @@ test('origin: the title, author, author group, risk and priority of each task, o
   writeFileSync(hub, JSON.stringify({ access: { reader: 'write' }, items: { 11: item('Now a writer', 'MEMBER', user('reader')) } }));
   fill(now + 6 * HOUR);
   assert.deepEqual(shown(), [[11, 'Now a writer', 'reader', 'team', null, null]]);
+  // The owner of an outside tracker is not the repository's; no name moves the terminal.
+  record([{ event: 'ended', at: '2026-12-01T10:00:00.000Z', repo: 'o/r', issue: 12, pr: null, tracker: 'x/t', job: 'j', kind: 'build', start: '2026-12-01T09:00:00.000Z', outcome: 'failed' }]);
+  writeFileSync(hub, JSON.stringify({ access: {}, items: { 12: item('Elsewhere', 'OWNER', user('ow\u001b\u202Ener')) } }));
+  fill(now + 7 * HOUR);
+  assert.deepEqual(shown(), [[12, 'Elsewhere', 'ow  ner', 'outside', null, null]]);
 });
 
 test('origin: 1,000 old records fill over bounded polls in few requests, and a failed read leaves the rest as they are', (t) => {

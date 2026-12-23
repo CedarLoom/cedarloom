@@ -491,8 +491,7 @@ export const ISSUE_PROVIDERS: Record<string, HostedProvider<IssueRow>> = {
   } },
   linear: { experimental: true, guarded: true, env: LINEAR_ENV, supportedEvents: BOARD_EVENTS, support: {
     selfHosted: { level: 'host', note: 'Linear is a cloud service; LINEAR_HOST only moves the API host' },
-    authorAccess: { level: 'host', note: 'its accounts are no repository logins, so an author counts as Team by trustedAuthors alone, or as a workspace admin' },
-    authorBot: { level: 'host', note: 'an issue an integration made names no creator, so it counts as Outside' },
+    authorAccess: { level: 'host', note: 'its accounts are no repository logins, so an author counts as Team by trustedAuthors alone' },
   } },
   jira: { experimental: true, guarded: true, env: JIRA_ENV, supportedEvents: BOARD_EVENTS, support: {
     createLabel: { level: 'emulated', note: 'a label exists once an issue carries it' },

@@ -311,12 +311,13 @@ test('linear outside edit: an edited comment names no editor and is listed as an
   assert.deepEqual(linearIssues(replay([commentWith(null)]).run).comments('ENG', 42, false)[0]!.editors, []);
 });
 
-test('linear origins: one read by number, an issue it does not hold left out, an integration without an address', () => {
-  const nodes = [{ number: 42, title: 'A', description: 'B', creator: { email: 'ada@example.com', admin: true }, labels: { nodes: [{ name: 'cl:p1' }] } }, { number: 43, title: 'C', description: null, creator: null, labels: { nodes: [] } }];
+test('linear origins: one read by number, an issue it does not hold left out, an integration as a bot, unless it names the person it wrote for', () => {
+  const nodes = [{ number: 42, title: 'A', description: 'B', creator: { email: 'ada@example.com', admin: true }, labels: { nodes: [{ name: 'cl:p1' }] } }, { number: 43, title: 'C', description: null, creator: null, botActor: { name: 'Sentry', userDisplayName: null }, labels: { nodes: [] } }, { number: 44, title: 'D', description: null, creator: null, botActor: { name: 'Slack', userDisplayName: 'Rita' }, labels: { nodes: [] } }];
   const { run, calls } = replay([JSON.stringify({ status: 200, headers: {}, body: JSON.stringify({ data: { issues: { nodes } } }) })]);
-  assert.deepEqual([...linearIssues(run).origins('ENG', [42, 43, 999])], [
+  assert.deepEqual([...linearIssues(run).origins('ENG', [42, 43, 44, 999])], [
     [42, { title: 'A', author: 'ada@example.com', association: 'OWNER', bot: false, labels: ['cl:p1'], body: 'B' }],
-    [43, { title: 'C', author: null, association: 'NONE', bot: false, labels: [], body: '' }],
+    [43, { title: 'C', author: 'Sentry', association: 'NONE', bot: true, labels: [], body: '' }],
+    [44, { title: 'D', author: null, association: 'NONE', bot: false, labels: [], body: '' }],
   ]);
-  assert.deepEqual(calls[0]!.body.variables, { filter: { team: { key: { eq: 'ENG' } }, number: { in: [42, 43, 999] } }, first: 3 });
+  assert.deepEqual(calls[0]!.body.variables, { filter: { team: { key: { eq: 'ENG' } }, number: { in: [42, 43, 44, 999] } }, first: 4 });
 });

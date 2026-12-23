@@ -38,7 +38,7 @@ const botLogin = (repo: string, login: string | undefined) => BOT_LOGINS[namesOf
 
 function groupOf(poll: Poll, { repo, home, issue }: Missing, o: Origin): AuthorGroup {
   if (o.bot || authorLogin(o.author).endsWith('[bot]')) return 'bot';
-  // An outside tracker's accounts are no logins of the repository. A forge that does not name the author's tie is asked for their access.
+  // An outside tracker's accounts are no logins of the repository, and its owner owns no repository here (ready.mts outsideTrust). A forge that does not name the author's tie is asked for their access.
   const inside = sameRepo(home, repo);
   const names = namesOf(repo);
   const asks = inside && (!issue || names.issues === names.repository);
@@ -48,7 +48,7 @@ function groupOf(poll: Poll, { repo, home, issue }: Missing, o: Origin): AuthorG
     return repositoryOf(repo).permission(repo, login);
   }));
   const trusted = trusts({ trustedAuthors: committedConfig(poll, repo).trustedAuthors }, inside ? access.get(repo.toLowerCase())! : () => false);
-  return trusted({ author: o.author, association: o.association ?? (asks ? 'COLLABORATOR' : 'NONE') }) ? 'team' : 'outside';
+  return trusted({ author: o.author, association: inside ? o.association ?? (asks ? 'COLLABORATOR' : 'NONE') : 'NONE' }) ? 'team' : 'outside';
 }
 
 function originOf(poll: Poll, m: Missing, o: Origin): TaskOrigin {
@@ -57,9 +57,11 @@ function originOf(poll: Poll, m: Missing, o: Origin): TaskOrigin {
   const prefix = `${labelsOf(m.home).risk}:`.toLowerCase();
   const labelled = o.labels.some((l) => l.toLowerCase().startsWith(prefix) && rankOf(l.toLowerCase().slice(prefix.length), RISKS) >= 0);
   const authorGroup = groupOf(poll, m, o);
+  // Text anyone can write, which the terminal prints.
+  const plain = (text: string) => text.replace(/\p{C}/gu, ' ').slice(0, 300);
   return {
-    title: o.title.replace(/\p{C}/gu, ' ').slice(0, 300),
-    author: authorGroup === 'bot' ? authorLogin(o.author) || null : o.author || null,
+    title: plain(o.title),
+    author: plain((authorGroup === 'bot' ? authorLogin(o.author) : o.author) ?? '') || null,
     authorGroup,
     risk: named === null && !labelled ? null : labelRisk(named ?? 'routine', o.labels, labelsOf(m.home).risk, () => false),
     priority: priority(o.labels.map((name) => ({ name })))?.slice('cl:'.length) ?? null,

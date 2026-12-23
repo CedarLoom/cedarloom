@@ -220,9 +220,9 @@ Each cell says how the provider supports the row:
 
 | Cells | GitHub | Linear | Jira | GitLab | Gitea | Forgejo | Azure DevOps |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| native | 45 | 43 | 44 | 45 | 42 | 42 | 44 |
+| native | 45 | 44 | 44 | 45 | 42 | 42 | 44 |
 | emulated | 0 | 0 | 1 | 1 | 3 | 3 | 2 |
-| host lacks | 1 | 3 | 1 | 0 | 1 | 1 | 0 |
+| host lacks | 1 | 2 | 1 | 0 | 1 | 1 | 0 |
 | not built | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | n/a | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 
@@ -292,12 +292,10 @@ Each cell says how the provider supports the row:
 | The guard refuses its owner steps, so the watcher starts workers on it | native | native | native | native | native | native | native |
 | A self-hosted instance, through the host variable | native, `GH_HOST` | host lacks | native, `JIRA_URL` | native, `GITLAB_HOST` | native, `GITEA_HOST` | native, `FORGEJO_HOST` | native, `AZURE_DEVOPS_ORG_URL` |
 | An author's write access to the repository is read, for the author group of a task | native | host lacks | host lacks | native | native | native | native |
-| An issue an app or bot account wrote is told apart | native | host lacks | native | emulated | emulated | emulated | emulated |
+| An issue an app or bot account wrote is told apart | native | native | native | emulated | emulated | emulated | emulated |
 
 - A self-hosted instance, through the host variable on Linear: host lacks, Linear is a cloud service; LINEAR_HOST only moves the API host.
-- An author's write access to the repository is read, for the author group of a task on Linear: host lacks, its accounts are no repository logins, so an author counts as Team by trustedAuthors alone, or as a workspace admin.
-- An author's write access to the repository is read, for the author group of a task on Jira: host lacks, its accounts are no repository logins, so an author counts as Team by trustedAuthors alone.
-- An issue an app or bot account wrote is told apart on Linear: host lacks, an issue an integration made names no creator, so it counts as Outside.
+- An author's write access to the repository is read, for the author group of a task on Linear, Jira: host lacks, its accounts are no repository logins, so an author counts as Team by trustedAuthors alone.
 - An issue an app or bot account wrote is told apart on GitLab: emulated, by the login GitLab gives the bot user of an access token.
 - An issue an app or bot account wrote is told apart on Gitea, Forgejo: emulated, by the login: one that ends in [bot] and the Actions user.
 - An issue an app or bot account wrote is told apart on Azure DevOps: emulated, by a login that ends in [bot]; a service account reads as a person.
