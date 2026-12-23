@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, delimiter, join, resolve } from 'node:path';
 import { test } from 'node:test';
-import { jobContainers, removeContainers } from '@cedarloom/providers/session/containers';
+import { jobContainers, removeContainers, removeFolderImages } from '@cedarloom/providers/session/containers';
 import { hookFreeGit } from '@cedarloom/shared/git';
-import { cleanAgentWorktrees, cleanBranches, cleanUnlisted, heldPaths, jobsAt, mergedLookup, pruneDependencies, retain, retire, salvageDue, staleContainers, sweepCompileCache, sweepSessions } from '../src/cleanup.mts';
+import { cleanAgentWorktrees, cleanBranches, cleanupDue, cleanUnlisted, heldPaths, jobsAt, mergedLookup, projectGone, pruneDependencies, retain, retire, salvageDue, staleContainers, sweepCompileCache, sweepSessions } from '../src/cleanup.mts';
 import { readLog, rotate } from '@cedarloom/shared/log';
 import { decide, salvage } from '@cedarloom/providers/session/salvage';
 import { clonedRepo, gitAt, initRepo, plainJob } from '../../shared/test/git-repo.mts';
@@ -372,12 +372,181 @@ test('watcher cleanup: a session scratch folder goes 3 days after its last chang
   const held = heldPaths(`p1\nn${root}/-proj/${id(2)}/f\\xc3\\xbc\n`).filter((path) => path.endsWith('\u00fc'));
   fill(session(2), 'f\u00fc');
 
-  assert.deepEqual(sweepSessions(root, [config], held, Date.now()).removed, []);
-  const out = sweepSessions(root, [config], held, later);
+  assert.deepEqual(sweepSessions(root, [config], held, Date.now(), () => []).removed, []);
+  const out = sweepSessions(root, [config], held, later, () => []);
   assert.deepEqual(out.removed.map((r) => r.path), [session(1)]);
   assert.ok(out.removed[0].bytes >= 10_000);
   assert.deepEqual([2, 3, 4, 5, 6, 7].filter((n) => existsSync(session(n))), [2, 3, 4, 5, 6, 7]);
   assert.ok(existsSync(join(root, '-proj', 'not-a-session', 'f')) && existsSync(join(base, 'elsewhere', id(6), 'f')));
+});
+
+// The folder name Claude Code gives a project in its scratch root.
+const projectName = (path) => path.replace(/[^a-zA-Z0-9]/g, '-');
+
+test('watcher cleanup: a project is gone only when no path on this machine gives its scratch folder name', () => {
+  const base = realpathSync(mkdtempSync(join(tmpdir(), 'watcher-project-')));
+  mkdirSync(join(base, 'my-app', 'sub.dir'), { recursive: true });
+  for (const there of ['my-app', 'my-app/sub.dir', 'MY-app']) assert.equal(projectGone(projectName(join(base, there))), false, there);
+  for (const gone of ['my', 'my-app/other', 'my-app-2']) assert.equal(projectGone(projectName(join(base, gone))), true, gone);
+  // A volume that may not be mounted, a name that may be cut, the root folder and no path's name.
+  for (const name of ['-Volumes-Disk-app', `-${'x'.repeat(199)}`, '-', 'app']) assert.equal(projectGone(name), false, name);
+});
+
+test('watcher cleanup: a scratch folder whose project folder is gone loses its dependency folders after 12 hours and its pushed, unchanged clones after a day, and nothing else', (t) => {
+  const base = realpathSync(mkdtempSync(join(tmpdir(), 'watcher-orphan-')));
+  const root = join(base, 'claude-1'), config = join(base, 'config');
+  const HOUR = 3_600_000;
+  const id = (n) => `0000000${n}-0000-4000-8000-000000000000`;
+  const gone = projectName(join(base, 'gone')), living = projectName(join(base, 'living'));
+  mkdirSync(join(base, 'living'));
+  const pad = (project, n) => join(root, project, id(n), 'scratchpad');
+  // Another machine, whose ssh runs the command here: the user's git config names it.
+  const saved = process.env.HOME;
+  t.after(() => { process.env.HOME = saved; });
+  process.env.HOME = join(base, 'home');
+  mkdirSync(process.env.HOME);
+  const ssh = join(base, 'ssh');
+  writeFileSync(ssh, '#!/bin/sh\neval "$2"\n', { mode: 0o755 });
+  writeFileSync(join(process.env.HOME, '.gitconfig'), `[core]\n\tsshCommand = ${ssh}\n[ssh]\n\tvariant = simple\n[url "${base}/"]\n\tinsteadOf = https://example.com/\n`);
+  let count = 0;
+  // A clone at path whose origin is on another machine, with an ignored node_modules; change edits it, source holds its origin.git.
+  const clone = (path, change = (_git, _path, _source) => {}) => {
+    const source = join(base, `source-${count++}`);
+    const made = clonedRepo(source);
+    mkdirSync(join(path, '..'), { recursive: true });
+    renameSync(made, path);
+    const git = gitAt(path);
+    git('remote', 'set-url', 'origin', `ssh://example.com${source}/origin.git`);
+    writeFileSync(join(path, '.git', 'info', 'exclude'), 'node_modules/\nbuild/\n.env\n');
+    fill(join(path, 'node_modules', 'dep'));
+    change(git, path, source);
+    return path;
+  };
+  const commit = (git) => git('commit', '-q', '--allow-empty', '-m', 'more');
+  const write = (file) => (_git, path) => writeFileSync(join(path, file), 'only here\n');
+  const here = pad(gone, 1);
+  const outside = join(base, 'outside');
+  fill(join(outside, 'lib'));
+  // Goes: a dependency folder with a link out of it, a .venv and a pushed, unchanged clone.
+  fill(join(here, 'try', 'node_modules', 'dep'));
+  symlinkSync(join(outside, 'lib'), join(here, 'try', 'node_modules', 'out'));
+  fill(join(here, 'try', '.venv'));
+  const pushed = clone(join(here, 'pushed'));
+  // Its remote moved on since.
+  const moved = clone(join(here, 'moved'), (_git, _path, source) => { const seed = gitAt(join(source, 'seed')); commit(seed); seed('push', '-q', join(source, 'origin.git'), 'main'); });
+  // Its branch was merged and deleted: the remote serves its commit as a pull request's head alone.
+  const merged = clone(join(here, 'merged'), (git, _path, source) => { git('switch', '-qc', 'topic'); commit(git); git('push', '-q', join(source, 'origin.git'), 'topic:refs/pull/1/head'); });
+  // It holds the newest commit alone, and its remote moved on since.
+  const shallow = join(here, 'shallow');
+  const deep = join(base, 'source-deep');
+  clonedRepo(deep);
+  const seed = gitAt(join(deep, 'seed'));
+  const publish = () => { commit(seed); seed('push', '-q', join(deep, 'origin.git'), 'main'); };
+  publish();
+  seed('clone', '-q', '--depth', '1', `file://${join(deep, 'origin.git')}`, shallow);
+  gitAt(shallow)('remote', 'set-url', 'origin', `ssh://example.com${deep}/origin.git`);
+  publish();
+  const goes = [pushed, moved, merged, shallow];
+  // Stays: work, a result folder, a link to a dependency folder or a clone elsewhere and a dependency folder that holds a repository.
+  fill(here, 'report.md');
+  fill(join(here, 'try', 'dist'));
+  symlinkSync(join(outside, 'lib'), join(here, 'node_modules'));
+  const linked = clone(join(outside, 'clone'));
+  symlinkSync(linked, join(here, 'linked'));
+  fill(join(here, 'repo', 'node_modules', '.git'));
+  const kept = {
+    unpushed: clone(join(here, 'unpushed'), commit),
+    branch: clone(join(here, 'branch'), (git) => { git('switch', '-qc', 'side'); commit(git); git('switch', '-q', 'main'); }),
+    stash: clone(join(here, 'stash'), (git, path) => { writeFileSync(join(path, 'README.md'), 'stashed\n'); git('stash'); }),
+    reset: clone(join(here, 'reset'), (git) => { commit(git); git('reset', '-q', '--hard', 'HEAD~1'); }),
+    edited: clone(join(here, 'edited'), write('README.md')),
+    untracked: clone(join(here, 'untracked'), write('notes.txt')),
+    env: clone(join(here, 'env'), write('.env')),
+    hidden: clone(join(here, 'hidden'), (git, path) => { git('update-index', '--assume-unchanged', 'README.md'); writeFileSync(join(path, 'README.md'), 'hidden\n'); }),
+    // Its remote-tracking branch came from a folder of this machine, before its remote's URL named another one.
+    tracking: clone(join(here, 'tracking'), (git) => { git('switch', '-qc', 'topic'); commit(git); git('update-ref', 'refs/remotes/origin/topic', 'topic'); }),
+    tag: clone(join(here, 'tag'), (git) => git('tag', '-a', 'v9', '-m', 'notes')),
+    result: clone(join(here, 'result'), (_git, path) => fill(join(path, 'build'), '.env')),
+    hook: clone(join(here, 'hook'), (_git, path) => fill(join(path, '.git', 'hooks'), 'pre-commit')),
+    // Only ORIG_HEAD still names its commit.
+    original: clone(join(here, 'original'), (git) => { commit(git); git('reset', '-q', '--hard', 'HEAD~1'); git('reflog', 'expire', '--expire=now', '--all'); }),
+    // A file no push of git's sends, as Git LFS keeps it.
+    foreign: clone(join(here, 'foreign'), (_git, path) => fill(join(path, '.git', 'lfs', 'objects'))),
+    loopback: clone(join(here, 'loopback'), (git, _path, source) => git('remote', 'set-url', 'origin', `ssh://localhost.${source}/origin.git`)),
+    // No answer from its remote.
+    offline: clone(join(here, 'offline'), (_git, _path, source) => renameSync(join(source, 'origin.git'), join(source, 'moved.git'))),
+    // The user's git config turns its remote's URL into a folder of this machine.
+    rewritten: clone(join(here, 'rewritten'), (git, _path, source) => git('remote', 'set-url', 'origin', `https://example.com/${basename(source)}/origin.git`)),
+    // A folder of this machine serves it, and its URL is also the name of a remote on another machine, which holds nothing.
+    alias: clone(join(here, 'alias'), (git, _path, source) => {
+      const url = `file://${source}/origin.git`;
+      git('init', '-q', '--bare', join(source, 'empty.git'));
+      git('remote', 'set-url', 'origin', url);
+      git('config', `remote.${url}.url`, `ssh://example.com${source}/empty.git`);
+    }),
+    // Its only remote is a folder of this machine.
+    local: clone(join(here, 'local'), (git) => git('remote', 'set-url', 'origin', join(base, 'source-0', 'origin.git'))),
+    nested: clone(join(here, 'nested'), (_git, path) => { mkdirSync(join(path, 'node_modules', 'inner')); initRepo(join(path, 'node_modules', 'inner')); }),
+    worktrees: clone(join(here, 'worktrees'), (git) => git('worktree', 'add', '-q', '--detach', join(base, 'linked-worktree'))),
+    used: clone(join(here, 'used')),
+    // Its git config can run a command, so no git runs in it.
+    filter: clone(join(here, 'filter'), (git) => git('config', 'filter.x.clean', 'touch ran')),
+  };
+  // A dependency folder that git tracks.
+  const tracked = clone(join(here, 'tracked'), (git) => { git('add', '-f', 'node_modules'); git('commit', '-qm', 'vendored'); });
+  // A pathspec would read this folder's name as a pattern.
+  const pattern = join(tracked, ':!x');
+  fill(join(pattern, 'node_modules'));
+  gitAt(tracked)('--literal-pathspecs', 'add', '-f', ':!x/node_modules');
+  gitAt(tracked)('commit', '-qm', 'pattern');
+  // The session folder itself is a repository that tracks its dependency folder.
+  const own = join(root, gone, id(6));
+  fill(join(own, 'node_modules'));
+  initRepo(own);
+  // Untouched: a project folder that is there, a scratch folder in use, an open session and one whose transcript just changed.
+  const others = [pad(living, 2), pad(gone, 3), pad(gone, 4), pad(gone, 5)];
+  for (const other of others) { fill(join(other, 'node_modules')); clone(join(other, 'pushed')); }
+  mkdirSync(join(config, 'sessions'), { recursive: true });
+  writeFileSync(join(config, 'sessions', 'open.json'), JSON.stringify({ pid: process.pid, sessionId: id(4) }));
+  const transcript = join(config, 'projects', '-any', `${id(5)}.jsonl`);
+  fill(join(config, 'projects', '-any'), `${id(5)}.jsonl`);
+  const sweep = (hours) => {
+    const now = Date.now() + hours * HOUR;
+    utimesSync(transcript, new Date(now - HOUR), new Date(now - HOUR));
+    return sweepSessions(root, [config], [join(pad(gone, 3), 'log')], now, () => [join(kept.used, 'src')]);
+  };
+
+  assert.deepEqual(sweep(11), { removed: [], failed: [], kept: [] });
+  // After 12 hours the dependency folders alone go, the ignored one of each readable clone too.
+  const first = sweep(13);
+  const at = (paths) => paths.map((path) => path.slice(here.length + 1)).sort();
+  assert.deepEqual(at(first.removed.map((r) => r.path)), ['try/.venv', 'try/node_modules', ...[...goes.map((path) => basename(path)), ...Object.keys(kept)].filter((name) => !['shallow', 'nested', 'filter', 'used'].includes(name)).map((name) => `${name}/node_modules`)].sort());
+  assert.deepEqual(at(first.failed.map((f) => f.path)), ['filter/node_modules']);
+  assert.ok(existsSync(join(outside, 'lib', 'f')) && existsSync(join(pushed, 'README.md')));
+  // The removal above is no change of the clone, so its day counts from its last change of a file.
+  const second = sweep(25);
+  assert.deepEqual(second.removed.map((r) => r.path).sort(), goes.toSorted());
+  assert.deepEqual(second.kept.map((k) => k.path).sort(), [...Object.values(kept), tracked].sort());
+  // Each other one is kept for what it holds, not for a check that failed.
+  assert.deepEqual(at(second.kept.filter((k) => k.why.startsWith('not checked')).map((k) => k.path)), ['filter', 'offline']);
+  for (const path of [...Object.values(kept), tracked, linked]) assert.ok(existsSync(join(path, 'README.md')), path);
+  assert.equal(readFileSync(join(kept.env, '.env'), 'utf8'), 'only here\n');
+  for (const file of ['report.md/', 'try/dist/f', 'node_modules/f', 'repo/node_modules/.git/f', 'tracked/node_modules/dep/f', 'tracked/:!x/node_modules/f']) assert.ok(existsSync(join(here, file.replace(/\/$/, ''))), file);
+  assert.ok(existsSync(join(own, 'node_modules', 'f')));
+  for (const other of others) assert.ok(existsSync(join(other, 'node_modules', 'f')) && existsSync(join(other, 'pushed', 'node_modules', 'dep', 'f')), other);
+});
+
+test('watcher cleanup: a disk at or below the floor gets a cleanup at the next poll, at most once an hour, beside the daily one', () => {
+  const at = (hours, minutes = 0) => new Date(2026, 0, 5, hours, minutes).getTime();
+  const due = (last, now, free) => cleanupDue(last, '04:00', now, free, 20);
+  assert.equal(due(undefined, at(12), 100), 'daily');
+  assert.equal(due(at(12), at(12, 59), 5), null);
+  assert.equal(due(at(12), at(13), 5), 'low disk');
+  assert.equal(due(at(12), at(13), 20), 'low disk');
+  assert.equal(due(at(12), at(13), 21), null);
+  assert.equal(due(at(12), at(13), null), null);
+  // A low disk's cleanup takes nothing from the daily one.
+  assert.equal(due(at(3, 30), at(4), 5), 'daily');
 });
 
 test('watcher cleanup: an unlisted job folder goes through the provider once daysKept days old; a dirty, a young and a listed one stay', () => {
@@ -419,12 +588,13 @@ const fakeEngine = (t, root) => {
   writeFileSync(join(bin, 'podman'), `#!${process.execPath}
 const { appendFileSync, readFileSync } = require('node:fs');
 const [cmd, ...rest] = process.argv.slice(2);
-const { containers, images, volumes, layers = {} } = JSON.parse(readFileSync(${JSON.stringify(state)}, 'utf8'));
+const { containers, images, volumes, layers = {}, created = {} } = JSON.parse(readFileSync(${JSON.stringify(state)}, 'utf8'));
 const label = rest.find((a) => a.startsWith('label='))?.slice('label='.length);
 const volume = rest.find((a) => a.startsWith('volume='))?.slice('volume='.length);
 const listed = containers.filter((c) => rest.includes(c.Id));
 if (cmd === 'ps') console.log(containers.filter((c) => (volume ? c.Volumes?.includes(volume) : label ? label in c.Config.Labels : true)).map((c) => c.Id).join('\\n'));
 else if (cmd === 'volume' && rest[0] === 'ls') console.log(volumes.join('\\n'));
+else if (cmd === 'image' && rest.includes('{{json .Created}}')) console.log(JSON.stringify(created[rest.at(-1)]));
 else if (cmd === 'image' && rest[0] === 'inspect') console.log(rest.slice(3).map((ref) => ref + ' ' + JSON.stringify(ref in layers ? layers[ref] : [ref])).join('\\n'));
 else if (cmd === 'inspect') console.log(rest.includes('--format') ? listed.map((c) => c.Image).join('\\n') : JSON.stringify(listed));
 else if (cmd === 'images') console.log(images.join('\\n'));
@@ -564,6 +734,30 @@ test('watcher cleanup: on the configured engine, a repository no longer watched 
   assert.deepEqual(out.volumes, ['podman cedarloom-gone-0000abcd-packages']);
 });
 
+test('watcher cleanup: an image built for a workspace folder that is gone goes 2 days after it was made, unless a container uses it or an image built on it; one of a folder that exists, that no known folder explains or that has another name stays', (t) => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'watcher-images-')));
+  const state = fakeEngine(t, root);
+  const spaces = join(root, 'orca', 'workspaces', 'app');
+  mkdirSync(join(spaces, 'here'), { recursive: true });
+  // A link to a folder that is gone still names a workspace.
+  symlinkSync(join(root, 'nowhere'), join(spaces, 'link'));
+  const image = (folder, suffix = '') => `localhost/vsc-${basename(folder)}-${createHash('sha256').update(folder).digest('hex')}${suffix}:latest`;
+  const now = Date.now(), days = (n) => new Date(now - n * DAY).toISOString();
+  const old = image(join(spaces, 'old')), child = image(join(spaces, 'old'), '-features-uid');
+  const young = image(join(spaces, 'young')), used = image(join(spaces, 'used')), base = image(join(spaces, 'base'));
+  const stays = [young, used, base, image(join(spaces, 'here')), image(join(spaces, 'link')), image(join(root, 'unknown', 'gone')), image(join(root, 'unmounted', 'gone')), 'localhost/vsc-mine:latest', 'docker.io/library/node:22'];
+  const images = [old, child, ...stays];
+  writeFileSync(state, JSON.stringify({
+    containers: [{ Id: 'stopped', Image: used, Config: { Labels: {} } }, { Id: 'child', Image: 'sha256:c1', Config: { Labels: {} } }],
+    images, volumes: [], layers: { [base]: ['l1'], 'sha256:c1': ['l1', 'l2'] },
+    created: Object.fromEntries(images.map((ref) => [ref, days(ref === young ? 1 : 3)])),
+  }));
+  const out = removeFolderImages([spaces, join(root, 'unmounted')], ['podman', 'docker'], now);
+  assert.deepEqual(out.images, [`podman ${child}`, `podman ${old}`]);
+  assert.deepEqual(readFileSync(`${state}.rmi`, 'utf8').trim().split('\n'), [child, old]);
+  assert.deepEqual(out.kept, ['docker images not read: Cannot connect to the Docker daemon']);
+});
+
 test('watcher cleanup: a watched repository whose path is a linked worktree keeps the shared image and package cache volume its workers start from, while one no longer watched loses its own', async (t) => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'watcher-linked-')));
   const git = (process.env.PATH ?? '').split(delimiter).map((d) => join(d, 'git')).find((p) => existsSync(p));
@@ -629,7 +823,16 @@ test('watcher cleanup: the daily detect records the mishaps of the watcher\'s fi
   Object.assign(process.env, { XDG_STATE_HOME: join(root, 'state'), XDG_CONFIG_HOME: join(root, 'config'), PATH: join(root, 'bin'), HOME: root, CLAUDE_CODE_TMPDIR: join(root, 'scratch') });
   const { cleanup } = await import('../src/poll/daily-cleanup.mts');
   cleanup([], 7, false, null);
+  // The run of a low disk leaves the detectors to the daily one, and its log says what it freed.
+  const { DIR } = await import('../src/common.mts');
+  mkdirSync(DIR, { recursive: true });
+  const lines = [];
+  const printed = t.mock.method(console, 'log', (line) => { lines.push(line); });
+  cleanup([], 7, true, null, true);
+  printed.mock.restore();
   assert.equal(existsSync(mishaps), false);
+  assert.match(lines[0], /cleanup started: low disk$/);
+  assert.match(lines.at(-1), /cleanup done: freed \d+\.\d GiB, \d+\.\d GiB free$/);
   cleanup([], 7, true, null);
   assert.equal(existsSync(join(mishaps, 'worker-ends-failed.md')), true);
 });

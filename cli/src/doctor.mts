@@ -8,7 +8,7 @@ import { started } from './process.mts';
 import { usageScan } from './usage-scan.mts';
 import { type Doc } from './values.mts';
 
-export type Check = { id: string; status: 'pass' | 'fail' | 'skipped' | 'advice'; text: string; directory?: { source: string | null; installedCommit: string | null; rating: Rating | null } };
+export type Check = { id: string; status: 'pass' | 'warn' | 'fail' | 'skipped' | 'advice'; text: string; directory?: { source: string | null; installedCommit: string | null; rating: Rating | null } };
 export const line = (id: string, ok: boolean | null, text: string): Check => ({ id, status: ok === null ? 'skipped' : ok ? 'pass' : 'fail', text });
 // What the checks share, each read once.
 export type Machine = {
@@ -51,6 +51,6 @@ export async function doctor(json: boolean) {
   const machine = machineHere();
   const checks = (await Promise.all(modules.sort((a, b) => a.order - b.order).map(async (m) => m.run(machine)))).flat();
   if (json) console.log(JSON.stringify({ checks }, null, 2));
-  else for (const check of checks) console.log(`${{ pass: 'ok  ', fail: 'FAIL', skipped: 'skip', advice: 'note' }[check.status]} ${check.text}`);
+  else for (const check of checks) console.log(`${{ pass: 'ok  ', warn: 'WARN', fail: 'FAIL', skipped: 'skip', advice: 'note' }[check.status]} ${check.text}`);
   return checks.some((c) => c.status === 'fail');
 }

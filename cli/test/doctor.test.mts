@@ -4,6 +4,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, 
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
 import { test } from 'node:test';
+import { copyPlugin } from '../../packages/shared/test/bundled.mts';
 import { installSessionProvider, linkGit } from '../../packages/shared/test/ext-provider.mts';
 import { CLI, fakeHost, parses, PLUGINS, setup, VERSION } from './fixtures.mts';
 
@@ -64,6 +65,27 @@ test('cli: doctor checks the logins of an extension\'s accounts, and names the s
   assert.deepEqual(rows('{ "accounts": { "claude": "signed-in" } }'), []);
   // A provider another agent uses is not proposed for Claude.
   assert.deepEqual(rows('{ "accounts": { "codex": "pool/acc" } }').map((r) => r.id), ['accounts:codex']);
+});
+
+test('cli: status and doctor warn of runaway memory with the process and the next step, and doctor passes without it', () => {
+  const { home, cli } = setup('{}');
+  const folder = copyPlugin(join(home, 'copy'));
+  const list = join(home, 'claude', 'plugins', 'installed_plugins.json');
+  writeFileSync(list, readFileSync(list, 'utf8').replace(JSON.stringify(join(PLUGINS, 'cedarloom')), JSON.stringify(folder)));
+  const use = { totalBytes: 36 * 2 ** 30, swapBytes: 79 * 2 ** 30, largest: { pid: 412, name: 'hogd', bytes: 96 * 2 ** 30 } };
+  const warning = 'hogd (process 412) holds 96.0 GiB; quit or restart hogd';
+  const src = join(home, 'copy', 'packages', 'watcher', 'src');
+  writeFileSync(join(src, 'memory-use.mts'), "import { readFileSync } from 'node:fs';\nexport const memory = () => JSON.parse(readFileSync(new URL('./use.json', import.meta.url), 'utf8'));\n");
+  const reads = (value: object) => writeFileSync(join(src, 'use.json'), JSON.stringify(value));
+  const run = cli.env({ PATH: '/usr/bin:/bin' });
+  const check = () => JSON.parse(run('doctor', '--json').stdout).checks.find((c: { id: string }) => c.id === 'memory-use');
+  reads({ ...use, warning });
+  assert.ok(run('status').stdout.split('\n').includes(`memory warning: ${warning}`));
+  assert.deepEqual(JSON.parse(run('status', '--json').stdout).memory, { ...use, warning });
+  assert.deepEqual(check(), { id: 'memory-use', status: 'warn', text: warning });
+  reads({ ...use, warning: null });
+  assert.doesNotMatch(run('status').stdout, /memory warning/);
+  assert.equal(check().status, 'pass');
 });
 
 test('cli: doctor and status name why Claude Code refuses to load the plugin', () => {

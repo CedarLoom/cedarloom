@@ -1,5 +1,6 @@
 // The watcher process: it polls, cleans up daily, advances its flow runs and waits for the next poll or a change.
 import { unlinkSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { extensionNotify } from '@cedarloom/extensions/notify';
 import { refreshViews } from '@cedarloom/extensions/views';
@@ -8,7 +9,7 @@ import { notify } from '@cedarloom/providers/notify/registry';
 import { budget, calls } from '@cedarloom/providers/registry';
 import { startTime } from '@cedarloom/shared/lock';
 import { type LogLevel, rotate } from '@cedarloom/shared/log';
-import { nextCleanup, retain } from '../cleanup.mts';
+import { cleanupDue, retain } from '../cleanup.mts';
 import { CLEAN_NOW, configFileOf, DIR, HOUR, isUp, log, logAt, type Memory, message, note, ownRepository, pending, POLL_STATE, readJobs, readJson, repositoryOf, RESOURCES, STOP_REASON, type Watcher, WATCHER, writeJson } from '../common.mts';
 import { prober, waker } from '../events.mts';
 import { advanceFlowRuns } from '../flow-runner.mts';
@@ -18,10 +19,11 @@ import { keepPoll } from '../resources.mts';
 import { unsandboxed } from '../run-journal.mts';
 import { fileHealthIssues } from '../runs.mts';
 import { flowHooks } from '../runs/ended.mts';
+import { DISK_FLOOR } from '../starts.mts';
 import { took } from '../supervisor.mts';
 import { type Budget, pace, POLL } from '../watch.mts';
 import { cycle, refusedBy } from './cycle.mts';
-import { cleanup } from './daily-cleanup.mts';
+import { cleanup, freeAt } from './daily-cleanup.mts';
 import { checkMachine, guardFailures } from './machine-checks.mts';
 
 // The least time between the end of a poll and one a change or `poll` wakes early, so they cost at most a poll a minute (docs/watcher/index.md#change-probe).
@@ -114,13 +116,15 @@ export async function run(level: LogLevel) {
       probe.watch(handled, unread);
       await advanceFlowRuns({ ...flowHooks, untrusted: (run) => unsandboxed(readJobs().jobs, run.startedAt ?? '') }, (line) => log(line, 'warn'));
       // Once at start, after the catch-up, then on the first poll after each cleanupTime; a failed run waits for the next one.
+      // Between them, a disk at or below the floor under which no worker starts gets one, at most one an hour.
       // clean asks for it at once; its request goes as it is read, so that one request runs one cleanup.
       let asked = false;
       try { unlinkSync(CLEAN_NOW); asked = true; } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') log(`cleanup: ${CLEAN_NOW} not read: ${message(e)}`, 'warn'); }
-      if (asked || memory.cleaned === undefined || Date.now() >= nextCleanup(memory.cleaned, cfg.watch.cleanupTime)) {
+      const due = asked ? 'daily' : cleanupDue(memory.cleaned, cfg.watch.cleanupTime, Date.now(), freeAt(homedir()), DISK_FLOOR);
+      if (due) {
         memory.cleaned = Date.now();
-        try { cleanup(repos, cfg.daysKept, cfg.monitor.scripts, cfg.containerEngine); } catch (e) { log(`cleanup failed: ${message(e)}`, 'error'); }
-        if (cfg.monitor.issues) try { log(`health notices: ${fileHealthIssues(cfg, memory)}`); } catch (e) { log(`health notices not filed: ${message(e)}`, 'warn'); }
+        try { cleanup(repos, cfg.daysKept, cfg.monitor.scripts, cfg.containerEngine, due === 'low disk'); } catch (e) { log(`cleanup failed: ${message(e)}`, 'error'); }
+        if (cfg.monitor.issues && due === 'daily') try { log(`health notices: ${fileHealthIssues(cfg, memory)}`); } catch (e) { log(`health notices not filed: ${message(e)}`, 'warn'); }
         try {
           const gone = retain(DIR, join(DIR, '..'), new Date(Date.now() - cfg.watch.logDays * 24 * HOUR).toISOString());
           if (gone.length) log(`cleanup: older than watch.logDays: ${gone.join(', ')}`);
