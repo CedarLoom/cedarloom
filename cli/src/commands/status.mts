@@ -2,6 +2,7 @@
 import { scan } from '../arguments.mts';
 import { attentionMarks } from '../attention-marks.mts';
 import { command } from '../command.mts';
+import { lockChecks } from '../doctor/guard.mts';
 import { installOf, PLUGIN, PLUGIN_AGENTS, pluginAgent, VERSION, watcher } from '../plugin.mts';
 import { type MemoryUse, resourceMachineLine, type Resources, sandboxNote, size, totalLine } from '../resource-lines.mts';
 import { type Counts, liveCounts, storedCounts, storedLine, type Watched } from '../status-counts.mts';
@@ -63,6 +64,7 @@ async function status(json: boolean) {
     console.log(`${totalLine(r)}; ${resourceMachineLine(r)}`);
     console.log(r.components.map((c) => `${c.id} ${size(c.rssBytes)}${c.id === 'workers' ? ` in ${c.children.length} jobs` : ''}${c.id === 'sandbox' && sandboxNote(c) ? ` (${sandboxNote(c)})` : ''}`).join(', '));
   }
+  for (const { text } of await lockChecks(false)) console.log(text);
   const agent = pluginAgent();
   const own = installOf(agent);
   const refused = own ? PLUGIN_AGENTS[agent].loadErrors?.() ?? [] : [];
