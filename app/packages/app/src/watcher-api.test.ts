@@ -1102,6 +1102,23 @@ describe('the cost route', () => {
     ]);
     expect(commands(ran)).toEqual(['measures', 'measures', 'tasks']);
   });
+
+  it('answers a window and scope again at once with its age while a fresh read runs, and another scope with its own', async () => {
+    const none = { periods: [], rows: [], tasks: [], repos: [] };
+    const answers: Record<string, string | Promise<string>> = {
+      'cedarloom measures --json --since 7d --by day': '[]',
+      'cedarloom measures --json --since 7d --rows': '[]',
+      'cedarloom tasks --json': '[]',
+      'cedarloom measures --json --since 7d --by day --repo acme/site': '[]',
+      'cedarloom measures --json --since 7d --rows --repo acme/site': '[]',
+    };
+    const { get, later } = await served(answers);
+    expect(await get('/api/cost?since=7d&by=day')).toEqual([200, none, '0', undefined]);
+    later(61_000);
+    expect(await get('/api/cost?since=7d&by=day&repo=acme/site')).toEqual([200, none, '0', undefined]);
+    answers['cedarloom tasks --json'] = new Promise<string>(() => undefined);
+    expect(await get('/api/cost?since=7d&by=day')).toEqual([200, none, '61', undefined]);
+  });
 });
 
 // The measures of a window as both `--by day` and the window alone print them, so Cost and Flow read the same lines.
