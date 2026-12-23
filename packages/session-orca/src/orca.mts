@@ -7,7 +7,7 @@ import { appendFileSync, closeSync, constants, existsSync, fstatSync, lstatSync,
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { agent } from '@cedarloom/hosts/agent/contract';
-import { workerOf, type Agent, type Worker } from '@cedarloom/hosts/registry';
+import { HOSTS, workerOf, type Agent, type Worker } from '@cedarloom/hosts/registry';
 import { MAX_RESET_MS } from '@cedarloom/hosts/agent/usage';
 import { ENV_FILE, envOf, pinEnv, quoted, settingsOf } from '@cedarloom/providers/session/pinned-env';
 import { capabilitiesAgent, checkReads, continuedBrief, git, inside, mergeArg, mergeInto, NUDGE, otherHolder, realOr, refuseUnloaded, stateDir, workerEnv, workerSettings, workerStyle } from '@cedarloom/providers/session/worker';
@@ -285,12 +285,12 @@ function start(argv: string[]) {
     let top = '';
     try { if (lstatSync(given).isDirectory()) top = git(given, 'rev-parse', '--show-toplevel'); } catch { /* refused below */ }
     if (!top || realpathSync(top) !== realpathSync(given) || common(given) !== common(repo) || git(given, 'rev-parse', '--absolute-git-dir') === common(repo)) throw new Error(`--worktree ${given} is no top folder of a linked worktree of ${repo}`);
-    if (worker.agent === 'codex') agent(worker.agent).refuseBranchHooks(given, dirname(common(repo)));
+    agent(worker.agent).refuseBranchHooks(given, dirname(common(repo)));
   }
   // The explicit refspec updates the remote-tracking ref whatever fetch refspec the clone has, and never takes a tag of that name.
   if (given === undefined) git(repo, 'fetch', '--quiet', 'origin', `+refs/heads/${from}:refs/remotes/origin/${from}`);
   // Read from the branch's commit, and the one --merge merges in, before Orca makes a worktree.
-  if (worker.agent === 'codex' && given === undefined) for (const commit of [`refs/remotes/origin/${from}`, ...(merge === undefined ? [] : [merge])]) agent(worker.agent).refuseBranchHooks({ commit, lsTree: (tree) => git(repo, 'ls-tree', '-z', tree) }, dirname(git(repo, 'rev-parse', '--path-format=absolute', '--git-common-dir')));
+  if (given === undefined) for (const commit of [`refs/remotes/origin/${from}`, ...(merge === undefined ? [] : [merge])]) agent(worker.agent).refuseBranchHooks({ commit, lsTree: (tree) => git(repo, 'ls-tree', '-z', tree) }, dirname(git(repo, 'rev-parse', '--path-format=absolute', '--git-common-dir')));
   // Orca works in a repository it knows: one it does not know is added first.
   try {
     orca('repo', 'show', `--repo=path:${repo}`);
@@ -318,7 +318,7 @@ function start(argv: string[]) {
     writeJob(record);
     if (merge !== undefined) mergeInto(record.worktree, merge);
     writeBrief(record.worktree, brief);
-    if (worker.agent === 'claude') writeSettings(record.worktree, join(jobsDir(), job), record.reads);
+    if (HOSTS[worker.agent].workerSettings) writeSettings(record.worktree, join(jobsDir(), job), record.reads);
     launch(record, worker, brief);
   } catch (e) {
     // Undone here, as the caller gets no job id. Removing the worktree stops its terminals. A create whose reply was lost or refused may still have made one: it is found by its name.
@@ -346,11 +346,11 @@ function startIn(worktree: string, repo: string, branch: string, worker: Worker,
   // A job that ended still reads its result there until its cleanup.
   const holder = otherHolder(jobsDir(), '', worktree);
   if (holder) throw new Error(`--worktree ${worktree}: job ${holder} holds it; clean it up first`);
-  if (worker.agent === 'claude' && existsSync(join(worktree, SETTINGS))) throw new Error(`--worktree ${worktree} holds ${SETTINGS}, where the worker settings go`);
+  if (HOSTS[worker.agent].workerSettings && existsSync(join(worktree, SETTINGS))) throw new Error(`--worktree ${worktree} holds ${SETTINGS}, where the worker settings go`);
   const shown = orca<{ worktree: { id: string; path: string } }>('worktree', 'show', `--worktree=path:${worktree}`);
   const job = randomUUID();
   const dir = join(jobsDir(), job);
-  const record: Job = { job, repo, worktreeId: shown.worktree.id, worktree: shown.worktree.path, gitDir: git(worktree, 'rev-parse', '--absolute-git-dir'), paneKey: '', branch, agent: worker.agent, stopped: false, given: new Date().toISOString(), ...(worker.agent === 'claude' ? { settings: true as const } : {}), ...(reads.length ? { reads } : {}) };
+  const record: Job = { job, repo, worktreeId: shown.worktree.id, worktree: shown.worktree.path, gitDir: git(worktree, 'rev-parse', '--absolute-git-dir'), paneKey: '', branch, agent: worker.agent, stopped: false, given: new Date().toISOString(), ...(HOSTS[worker.agent].workerSettings ? { settings: true as const } : {}), ...(reads.length ? { reads } : {}) };
   const terminals = terminalsOf(record);
   if (terminals.some((t) => t.agentIdentity)) throw new Error(`--worktree ${worktree}: an agent runs in it`);
   const before = new Set(terminals.map(paneOf));
@@ -360,7 +360,7 @@ function startIn(worktree: string, repo: string, branch: string, worker: Worker,
     writeBrief(record.worktree, brief);
     writeFileSync(join(dir, 'brief.md'), brief, { flag: 'wx' });
     writeJob(record);
-    if (worker.agent === 'claude') writeSettings(record.worktree, dir, record.reads);
+    if (HOSTS[worker.agent].workerSettings) writeSettings(record.worktree, dir, record.reads);
     launch(record, worker, brief);
   } catch (e) {
     rmSync(dir, { recursive: true, force: true });
@@ -391,7 +391,7 @@ function continueJob(id: string, argv: string[]) {
   excludeFiles(old.repo);
   // In a worktree its caller made, only the job's own settings are replaced.
   let claim: (() => void) | undefined;
-  if (old.given && worker.agent === 'claude' && !old.settings) {
+  if (old.given && HOSTS[worker.agent].workerSettings && !old.settings) {
     if (existsSync(join(old.worktree, SETTINGS))) throw new Error(`the worktree ${old.worktree} holds ${SETTINGS}, where the worker settings go`);
     // Recorded as they are written: a refused start claims no file of the caller's, and the old job's cleanup removes them when this continue fails later.
     claim = () => { old.settings = true; writeJob(old); };
@@ -403,7 +403,7 @@ function continueJob(id: string, argv: string[]) {
   // From here on, a failure takes the new job's folder with it.
   let before: Set<string> | undefined;
   try {
-    if (worker.agent === 'claude') writeSettings(old.worktree, dir, old.reads, claim);
+    if (HOSTS[worker.agent].workerSettings) writeSettings(old.worktree, dir, old.reads, claim);
     const open = workerTerminal(old);
     if (open?.agentIdentity) orca('terminal', 'close', `--terminal=${open.handle}`);
     // A result file the stopped run left (one stopped at its usage cap may have written it) would be read as the new run's. Only inside a .cedarloom folder: a link there must not send the removal elsewhere.
@@ -497,11 +497,10 @@ function cleanup(id: string, mode: Mode) {
   return { job: id, removed: true, ...(go.salvaged ? { salvaged: go.salvaged } : {}), containers: removeContainers(containers) };
 }
 
-// OpenCode's main interface, which Orca launches, takes no model, and a worker must run the picked one. A Copilot CLI worker runs
-// unattended with -p alone, which Orca's launch does not pass.
-function refuseUnlaunched(name: string) {
-  if (name === 'opencode') throw new Error('orca runs no OpenCode worker: OpenCode\'s main interface takes no model; use the plain or terminal session provider');
-  if (name === 'copilot') throw new Error('orca runs no Copilot CLI worker: Copilot CLI runs unattended with -p alone, which Orca does not pass; use the plain or terminal session provider');
+// Orca launches an agent's main interface, which runs no worker of some hosts.
+function refuseUnlaunched(name: Agent) {
+  const { name: host, noMainInterface } = HOSTS[name];
+  if (noMainInterface !== null) throw new Error(`orca runs no ${host} worker: ${noMainInterface}; use the plain or terminal session provider`);
 }
 
 function capabilities(argv: string[]): Capabilities {

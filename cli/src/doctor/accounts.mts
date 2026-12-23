@@ -2,6 +2,7 @@
 // accounts.claude, while unset, leaves unused.
 import { join } from 'node:path';
 import { readRegularJsonFile } from '@cedarloom/extensions/verify';
+import { HOSTS, isAgent } from '@cedarloom/hosts/registry';
 import { stateFolder } from '@cedarloom/shared/state';
 import { type Check, type CheckModule, line, type Machine } from '../doctor.mts';
 import { type Install, scriptIn } from '../plugin.mts';
@@ -41,7 +42,7 @@ async function checks({ own, usageOff, resolved }: Machine): Promise<Check[]> {
   if (!own) return [line('accounts', null, 'accounts not checked: plugin is not installed')];
   const accounts = Object.entries((await resolved())?.accounts ?? {});
   // A provider another agent uses may serve that agent alone.
-  const unused = accounts.some(([agent, { layer }]) => agent === 'claude' && layer === 'default') ? offered().filter(({ provider }) => accounts.every(([, of]) => of.provider !== provider)) : [];
+  const unused = accounts.some(([agent, { layer }]) => isAgent(agent) && HOSTS[agent].workerSettings && layer === 'default') ? offered().filter(({ provider }) => accounts.every(([, of]) => of.provider !== provider)) : [];
   const ways = unused.map(({ id, provider, approved }) => `to use the accounts of ${provider}: ${approved ? '' : `cedarloom ext approve ${id}, then `}cedarloom config set accounts.claude ${provider}`);
   return [
     ...await Promise.all(accounts.filter(([, { provider }]) => provider.includes('/')).map(([agent, { provider }]) => login(own, agent, provider))),
