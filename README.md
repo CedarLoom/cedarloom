@@ -49,7 +49,7 @@ At the end you get a short report: each check Claude ran and its result.
 
 The plugin also changes two things in every session:
 
-- Claude gets a short set of [working rules](plugins/cedarloom/instructions/global.md). One example: make the smallest change that does the whole task. For the full simplicity rules, add the [ponytail](https://github.com/DietrichGebert/ponytail) plugin as a companion.
+- Your agent gets six short [working rules](plugins/cedarloom/instructions/global.md). One example: make the smallest change that does the whole task. For the full simplicity rules, add the [ponytail](https://github.com/DietrichGebert/ponytail) plugin as a companion.
 - Claude Code does not merge pull requests, publish releases, change repository settings or print your GitHub token with `gh` or `git credential`. You do those yourself on GitHub; the one exception is the optional watcher, which merges only where your user config allows. A hook (a check that runs before each command) refuses the `gh` and `git` commands it recognizes and lets through any it cannot read (one too long to read it refuses), so also protect your main branch and release tags on GitHub ([details](docs/plugins/github.md#guard)).
 
 ## Useful commands
@@ -145,7 +145,7 @@ You type bare `/<name>`, such as `/setup` or `/spec` (Antigravity lists bare `/<
 
 ### OpenCode
 
-OpenCode 2 loads its plugin folder of a clone of this repository's `stable` branch: the skills, the working rules, the model line, the guard and the away switch. Clone the `stable` branch, install the review agents into OpenCode's agents folder, and add the clone's `plugins/opencode` folder to `plugins` in `~/.config/opencode/opencode.json`:
+OpenCode 2 loads its plugin folder of a clone of this repository's `stable` branch: the skills, the working rules, the guard and the away switch. Clone the `stable` branch, install the review agents into OpenCode's agents folder, and add the clone's `plugins/opencode` folder to `plugins` in `~/.config/opencode/opencode.json`:
 
 ```sh
 git clone --branch stable https://github.com/CedarLoom/cedarloom.git <folder>/cedarloom

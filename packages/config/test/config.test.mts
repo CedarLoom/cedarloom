@@ -351,7 +351,6 @@ void test('config: a project key a newer plugin version brings, at any depth, is
   const hook = spawnSync(process.execPath, [script, at.project, '--hook'], { encoding: 'utf8', env: { ...process.env, ...at.env } });
   const { systemMessage, hookSpecificOutput } = JSON.parse(hook.stdout);
   assert.ok(systemMessage.includes(join(at.project, 'cedarloom.json')) && systemMessage.includes('futureKey') && systemMessage.includes('features.newSwitch'), systemMessage);
-  assert.match(hookSpecificOutput.additionalContext, /light opus high/);
   assert.ok(!hookSpecificOutput.additionalContext.includes('futureKey') && !hookSpecificOutput.additionalContext.includes('newSwitch'));
   assert.throws(() => resolveConfig(setup({ project: { repos: {} } })), /cedarloom\.json: repos: user config only/);
   // An unknown key beside a wrong value of a known key: the value still refuses the file.
@@ -837,24 +836,22 @@ void test('config: the hook leaves out a refused project cedarloom.json, naming 
     assert.equal(run.status, 0, run.stderr);
     const { systemMessage, hookSpecificOutput } = JSON.parse(run.stdout);
     assert.ok(systemMessage.includes(file), systemMessage);
-    assert.match(hookSpecificOutput.additionalContext, /light haiku medium/);
     // The repository's own text reaches only the user, never the model's context.
     assert.ok(!hookSpecificOutput.additionalContext.includes('plantedFeature'), hookSpecificOutput.additionalContext);
   }
 });
 
-void test('config: the hook leaves out a project config that adds a codex reviewer and lists the reviewers of the other layers', () => {
+void test('config: --roles leaves out a project config that adds a codex reviewer and lists the reviewers of the other layers', () => {
   const at = setup({ user: { models: { review: [pair('opus', 'high'), { command: 'my-review' }] } }, project: { models: { review: [[candidate('codex', 'gpt-5-codex', 'medium')]] } } });
-  const run = spawnSync(process.execPath, [script, at.project, '--hook'], { encoding: 'utf8', env: { ...process.env, ...at.env } });
+  const run = spawnSync(process.execPath, [script, at.project, '--roles'], { encoding: 'utf8', env: { ...process.env, ...at.env } });
   assert.equal(run.status, 0, run.stderr);
-  const { systemMessage, hookSpecificOutput } = JSON.parse(run.stdout);
-  assert.match(systemMessage, /cedarloom\.json: models\.review\[0\]\[0\]\.agent: a project config names Claude candidates only/);
-  assert.match(hookSpecificOutput.additionalContext, /reviewers claude opus high; command `my-review` \(/);
-  assert.match(hookSpecificOutput.additionalContext, /verifier opus high/);
-  assert.ok(!hookSpecificOutput.additionalContext.includes('codex'), hookSpecificOutput.additionalContext);
+  assert.match(run.stderr, /cedarloom\.json: models\.review\[0\]\[0\]\.agent: a project config names Claude candidates only/);
+  assert.match(run.stdout, /reviewers claude opus high; command `my-review` \(/);
+  assert.match(run.stdout, /verifier opus high/);
+  assert.ok(!run.stdout.includes('codex'), run.stdout);
 });
 
-void test('config: the hook names each role\'s grade row or first candidate on its agent, else the agent default, and a reviewer\'s first candidate that runs there', () => {
+void test('config: --roles names each role\'s grade row or first candidate on its agent, else the agent default, and a reviewer\'s first candidate that runs there', () => {
   const at = setup({
     user: {
       models: {
@@ -868,16 +865,21 @@ void test('config: the hook names each role\'s grade row or first candidate on i
   });
   // No agy or codex on the PATH: their lists cannot be read.
   const line = (agent: string) => {
-    const run = spawnSync(process.execPath, [script, at.project, '--hook', '--agent', agent], { encoding: 'utf8', env: { ...process.env, ...at.env, PATH: '' } });
+    const run = spawnSync(process.execPath, [script, at.project, '--roles', '--agent', agent], { encoding: 'utf8', env: { ...process.env, ...at.env, PATH: '' } });
     assert.equal(run.status, 0, run.stderr);
-    return JSON.parse(run.stdout).hookSpecificOutput.additionalContext;
+    return run.stdout;
   };
   assert.match(line('codex'), /build gpt-x high .*reviewers codex gpt-x medium .*verifier the Codex default model .*light gpt-y xhigh/);
   assert.match(line('antigravity'), /build gemini-x-high .*reviewers codex gpt-x medium .*light gemini-y-medium/);
   assert.match(line('opencode'), /build anthropic\/claude-x high .*reviewers opencode anthropic\/claude-x high .*verifier the OpenCode default model .*light the OpenCode default model/);
   assert.match(line('claude'), /build opus high .*reviewers codex gpt-x medium .*verifier opus high .*light sonnet medium/);
-  // Each agent's session gets its own notes after the model line.
-  for (const [agent, name] of [['claude', 'Claude Code'], ['codex', 'Codex'], ['antigravity', 'Antigravity'], ['opencode', 'OpenCode']] as const) assert.match(line(agent), new RegExp(`\\n# Agent notes: ${name}\\n`));
+});
+
+void test('config: --notes prints the notes of the agent it names', () => {
+  const notes = (...args: string[]) => spawnSync(process.execPath, [script, '--notes', ...args], { encoding: 'utf8' });
+  assert.match(notes().stdout, /^# Agent notes: Claude Code\n/);
+  assert.match(notes('--agent', 'copilot').stdout, /^# Agent notes: Copilot CLI\n/);
+  assert.equal(notes('--roles').status, 1);
 });
 
 void test('config: the hook leaves out a user config with an unknown key and warns, and the command still exits 1 on it', () => {
@@ -887,7 +889,8 @@ void test('config: the hook leaves out a user config with an unknown key and war
   assert.equal(hook.status, 0, hook.stderr);
   const { systemMessage, hookSpecificOutput } = JSON.parse(hook.stdout);
   assert.match(systemMessage, /^CedarLoom config: left out .*cedarloom\.json: bogusKey: unknown key/);
-  assert.match(hookSpecificOutput.additionalContext, /light opus high/);
+  assert.equal(hookSpecificOutput.additionalContext, 'CedarLoom config: the user config was refused and left out.\nCedarLoom: active');
+  assert.match(run('--roles').stdout, /light opus high/);
   assert.equal(run('--json').status, 1);
 });
 
@@ -1527,10 +1530,8 @@ void test('config: known models and efforts per agent print in config show --jso
   }
 });
 
-void test('config: --hook emits the active capability line across all agents and writes CEDARLOOM_ACTIVE=1 to CLAUDE_ENV_FILE on claude only', () => {
-  const version = JSON.parse(readFileSync(new URL('../../../plugins/cedarloom/.claude-plugin/plugin.json', import.meta.url), 'utf8')).version;
-  const at = setup({ user: { features: { away: false, kaizen: true }, providers: { issues: 'linear' } } });
-  const expectedLine = `CedarLoom: active (v${version}; skills: assistant, flows, setup, triggers, workflow; tracker: linear; features: rules, guard, scores, kaizen)`;
+void test('config: --hook emits the line CedarLoom: active across all agents and writes CEDARLOOM_ACTIVE=1 to CLAUDE_ENV_FILE on claude only', () => {
+  const at = setup({ user: { features: { away: false } } });
   for (const agent of ['claude', 'codex', 'antigravity', 'opencode']) {
     const envFile = join(at.project, `${agent}.env`);
     const run = spawnSync(process.execPath, [script, at.project, '--hook', '--agent', agent], {
@@ -1539,7 +1540,7 @@ void test('config: --hook emits the active capability line across all agents and
     });
     assert.equal(run.status, 0, run.stderr);
     const out = JSON.parse(run.stdout);
-    assert.equal(out.hookSpecificOutput.additionalContext.split('\n')[0], expectedLine);
+    assert.equal(out.hookSpecificOutput.additionalContext, 'CedarLoom: active');
     if (agent === 'claude') assert.equal(readFileSync(envFile, 'utf8'), 'export CEDARLOOM_ACTIVE=1\n');
     else assert.equal(existsSync(envFile), false);
   }
@@ -1552,7 +1553,7 @@ void test('config: --hook emits the active capability line across all agents and
   assert.equal(warned.status, 0, warned.stderr);
   const out = JSON.parse(warned.stdout);
   assert.match(out.systemMessage, /CLAUDE_ENV_FILE/);
-  assert.equal(out.hookSpecificOutput.additionalContext.split('\n')[0], expectedLine);
+  assert.equal(out.hookSpecificOutput.additionalContext, 'CedarLoom: active');
 });
 
 void test('config: --capabilities prints resolved capabilities as JSON without external agent lookups', () => {

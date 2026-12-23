@@ -9,7 +9,7 @@ How to treat a finding of any review: the workflow's reviewer, recheck or verifi
 - **Once.** Each finding and comment gets one answer, or one fix per round. Left after the last round: Blocking keeps the pull request open and goes to the owner; Important becomes one follow-up issue that names the pull request; nits drop. A push that draws new bot comments starts no new round.
 - **Threads.** Where you may resolve threads, resolve a review bot's thread once it is fixed (the reply names the commit) or answered (the reply gives the evidence). A person's thread stays open for that person.
 - **Thread commands.** From the clone, `node <this skill's folder>/scripts/threads.mts list <pr>` prints the unresolved threads as JSON. `threads.mts reply <pr> <comment> <file>` posts the file's text with the agent line. `threads.mts resolve <thread>...` resolves threads.
-- **The user's call.** A fix that needs the user's decision (scope, taste, priorities, accepting a risk, anything public beyond the change) is neither fixed nor resolved: ask it as Decide or ask in the working rules says, and take the safer, reversible reading meanwhile.
+- **The user's call.** A fix that needs the user's decision (scope, taste, priorities, accepting a risk, anything public beyond the change) is neither fixed nor resolved: ask it where questions go ([SKILL.md](../SKILL.md), Roles and texts), and take the safer, reversible reading meanwhile.
 
 ## Spec checks (Experimental)
 

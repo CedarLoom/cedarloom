@@ -98,14 +98,7 @@ async function hookRuns(agent: AgentName, folder: string, guard: boolean, rules:
     if (guard && !refused) problems.push(`the guard let the planted \`${PLANTED}\` through`);
     let wanted: string | undefined;
     try { wanted = readFileSync(join(folder, 'instructions', 'global.md'), 'utf8'); } catch { /* reported below */ }
-    const hasRules = wanted !== undefined && (
-      context.includes(wanted)
-      || (() => {
-        const parts = wanted.split(/^## Classify the risk\r?\n[\s\S]*?(?=\r?\n## )/m);
-        return parts.length === 2 && context.includes(parts[0]!) && context.includes('## Classify the risk\n') && context.includes(parts[1]!);
-      })()
-    );
-    if (rules && !hasRules) problems.push('the startup added no working rules');
+    if (rules && (wanted === undefined || !context.includes(wanted))) problems.push('the startup added no working rules');
     return problems;
   } finally { rmSync(state, { recursive: true, force: true }); }
 }

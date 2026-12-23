@@ -1,6 +1,8 @@
 // The config as a hook reads it: a refused file is left out, never an error. hookConfig (hook-config.mts) and the away hook load this
 // module, not config.mts, whose schema, model picks and hook output they do not need.
+import { enabledOf } from '@cedarloom/shared/order';
 import { type Answer, type NeedsHuman, type Risk, RISKS } from '@cedarloom/shared/ranks';
+import { sameRepo } from '@cedarloom/shared/repository';
 import { originOnce } from './origin.mts';
 import { type Resolved, resolveConfig } from './resolve.mts';
 import { type ActionScope, GUARDED, type Guarded, inScope, MATCH_FIELDS, rowLevel, SCOPED, type Scoped, type Thing } from './settings-actions.mts';
@@ -54,10 +56,10 @@ const NOTHING_PASSES: Pick<Resolved, 'passes' | 'scopes' | 'readyAt'> = {
 // in project reads before anything else. A refused file is left out, as for the SessionStart hook, which warns of it; a config that
 // cannot be resolved at all gives the defaults, no workflow, no passed action and the error. owners is null where the user config is
 // left out or not read, as its names are then unknown: the guard counts every label as the owner's.
-export function hookSettings(project = '.', env: Env = process.env): { features: Features; monitor: Monitor; mode: string; dispatchWorkflows: string[]; passes: (action: Guarded, thing?: string | null) => boolean; ready: (thing: Thing, risk: Risk) => { answer: Answer; level: NeedsHuman }; owners: OwnerLabels | null; error?: string } {
+export function hookSettings(project = '.', env: Env = process.env): { features: Features; monitor: Monitor; mode: string; dispatchWorkflows: string[]; passes: (action: Guarded, thing?: string | null) => boolean; ready: (thing: Thing, risk: Risk) => { answer: Answer; level: NeedsHuman }; owners: OwnerLabels | null; watches: (repo?: string) => boolean; error?: string } {
   try {
     const { result, warnings } = leftOut(project, env);
-    const { features, monitor, mode, dispatchWorkflows } = result;
+    const { features, monitor, mode, dispatchWorkflows, watch } = result;
     const user = warnings.some((w) => w.layer === 'user');
     // Which guarded actions a session in project may take without the owner (GUARDED). The guard cannot tell which repository a call
     // reaches (gh reads GH_REPO, the set default, a cd, a node id), so an action passes only where the user config's top level and every
@@ -76,8 +78,13 @@ export function hookSettings(project = '.', env: Env = process.env): { features:
     };
     // The ready label's answer for an issue's repository and labels at its class; a file left out asks.
     const ready = (thing: Thing, risk: Risk) => ({ answer: inScope(scopes.ready, thing) ? readyAt[risk] : 'ask' as const, level: rowLevel(readyAt) });
-    return { features, monitor, mode, dispatchWorkflows, passes, ready, owners: user ? null : ownersOf(env) };
+    // Whether the watcher reads repo, without repo whether it reads any; the user config left out may name every repository.
+    const owned = Object.keys(watch.owners).map((o) => o.toLowerCase());
+    const entries = [...Object.values(watch.owners).flatMap((o) => Object.keys(o.repos ?? {})), ...Object.keys(watch.repos)].filter((r) => enabledOf(watch, r));
+    const any = entries.length > 0 || Object.values(watch.owners).some((o) => o.enabled !== false);
+    const watches = (repo?: string) => user || (repo === undefined ? any : enabledOf(watch, repo) && (owned.includes(repo.split('/')[0]!.toLowerCase()) || entries.some((r) => sameRepo(r, repo))));
+    return { features, monitor, mode, dispatchWorkflows, passes, ready, watches, owners: user ? null : ownersOf(env) };
   } catch (error) {
-    return { features: featureDefaults(), monitor: monitorDefaults(), mode: 'here', dispatchWorkflows: [], passes: () => false, ready: () => ({ answer: 'ask', level: 'always' }), owners: null, error: error instanceof Error ? error.message : String(error) };
+    return { features: featureDefaults(), monitor: monitorDefaults(), mode: 'here', dispatchWorkflows: [], passes: () => false, ready: () => ({ answer: 'ask', level: 'always' }), owners: null, watches: () => true, error: error instanceof Error ? error.message : String(error) };
   }
 }

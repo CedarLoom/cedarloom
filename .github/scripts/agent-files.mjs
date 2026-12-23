@@ -30,9 +30,9 @@ const ROLES = { recheck: 'light', research: 'light', review: 'review', verify: '
 // The hosts besides Claude Code, whose own hook file is the source of their hooks.
 const OTHERS = AGENTS.filter((agent) => agent !== 'claude');
 // The scripts that take the agent they run on.
-const AGENT_ARG = ['hooks/config.mts', 'hooks/ask/ask.mts', 'hooks/guard/guard.mts', 'hooks/working-rules.mts'];
-// Codex cuts SessionStart context above about 2,500 tokens; the working rules and the agent notes arrive whole under this limit.
-const CONTEXT_LIMITS = { 'hooks/working-rules.mts': 4000, 'hooks/config.mts': 4000 };
+const AGENT_ARG = ['hooks/config.mts', 'hooks/ask/ask.mts', 'hooks/guard/guard.mts'];
+// Codex cuts SessionStart context above about 2,500 tokens; the working rules with an organization's file arrive whole under this limit.
+const CONTEXT_LIMITS = { 'hooks/working-rules.mts': 4000 };
 // The Claude Code manifest's description with the limit of another host, which has no watcher of its own.
 const described = (manifest, agent) => `${manifest.description} In ${HOSTS[agent].name}, the watcher needs Claude Code on the machine.`;
 // Only Claude Code fills in ${CLAUDE_PLUGIN_ROOT}, so an agent body's link to the findings rule becomes the rule itself.
