@@ -195,7 +195,7 @@ test('watcher red default branch: a failed job whose runner log says no runner t
 });
 
 test('watcher red default branch: a run rerun once is not rerun again where the host keeps it at attempt 1, by the poll after a restart or a fix run that asks, and the commit waits while it runs; one the host refused does not count, and an unreadable record reruns nothing', () => {
-  const red = (status, conclusion) => writeFileSync(redRunsFile, `${JSON.stringify({ id: 12, name: 'ci', event: 'push', conclusion, status, attempt: 1, workflowId: 3, createdAt: '2026-12-07T06:00:00Z', headRepository: 'o/r' })}\n`);
+  const red = (status, conclusion, attempt = 1) => writeFileSync(redRunsFile, `${JSON.stringify({ id: 12, name: 'ci', event: 'push', conclusion, status, attempt, workflowId: 3, createdAt: '2026-12-07T06:00:00Z', headRepository: 'o/r' })}\n`);
   const reruns = (gh) => gh.split('\n').filter((l) => l.startsWith('run rerun ')).length;
   try {
     forget();
@@ -203,6 +203,11 @@ test('watcher red default branch: a run rerun once is not rerun again where the 
     red('completed', 'cancelled');
     writeFileSync(join(dir, 'reruns.json'), '{');
     assert.equal(reruns(run(new Map()).gh), 0);
+    // The host's own count still holds the commit.
+    red('in_progress', null, 2);
+    const held = run(new Map());
+    assert.ok(held.lines.includes('o/r main: red at bbbbbbb (ci / unit), merges held, a rerun runs'), held.lines.join('\n'));
+    red('completed', 'cancelled');
     forget();
     writeFileSync(refusedFile, '');
     assert.equal(reruns(run(new Map()).gh), 1);

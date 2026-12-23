@@ -87,12 +87,12 @@ export function turnOf(group: Alert[], open: OpenPr[], { tool, updates }: AlertU
   const opened = [...new Set([...prs.filter((p) => p.state === 'open').map((p) => p.number), ...(group[0]?.fix ? dependabotPrs(group[0].fix, open) : [])])].map((pr) => ({ pr, red: failing(pr) }));
   const good = opened.find((p) => !p.red.length), bad = opened[0];
   if (good) return { whose: 'dependabot', pr: good.pr };
-  if (bad) return { whose: 'watcher', why: `Dependabot's pull request #${bad.pr} fails ${bad.red.join(', ')}` };
-  if (tool === 'none') return { whose: 'watcher', why: 'the host has no tool that opens fix pull requests' };
-  if (updates === null || group.some((a) => !updates[a.number])) return { whose: 'none', why: 'whether Dependabot brings a fix was not read' };
   const over = (at: string | null, time: number) => time === 0 || (at !== null && now - Date.parse(at) >= time);
   const merged = prs.filter((p) => p.state === 'merged'), fresh = merged.find((p) => !over(p.closedAt, SETTLE));
   if (fresh) return { whose: 'none', why: `Dependabot's pull request #${fresh.number} merged, the alert closes once the host reads it` };
+  if (bad) return { whose: 'watcher', why: `Dependabot's pull request #${bad.pr} fails ${bad.red.join(', ')}` };
+  if (tool === 'none') return { whose: 'watcher', why: 'the host has no tool that opens fix pull requests' };
+  if (updates === null || group.some((a) => !updates[a.number])) return { whose: 'none', why: 'whether Dependabot brings a fix was not read' };
   if (tool === 'off') return { whose: 'watcher', why: "Dependabot's security updates are off or paused" };
   const error = reported.find((u) => u.error !== null)?.error;
   if (error) return { whose: 'watcher', why: `Dependabot reports ${field(error, UPDATE_ERROR) ?? 'an error'}` };
