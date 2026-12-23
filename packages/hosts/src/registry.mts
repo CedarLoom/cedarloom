@@ -3,11 +3,12 @@ import { type Agent, AGENTS } from './agents.mts';
 import { antigravity } from './antigravity.mts';
 import { claude } from './claude.mts';
 import { codex } from './codex.mts';
+import { copilot } from './copilot.mts';
 import type { Host } from './host.mts';
 import { opencode } from './opencode.mts';
 
 export { type Agent, AGENTS, DEFAULT_AGENT } from './agents.mts';
-export const HOSTS: Record<Agent, Host> = { claude, codex, antigravity, opencode };
+export const HOSTS: Record<Agent, Host> = { claude, codex, antigravity, opencode, copilot };
 const isAgent = (name: string | undefined): name is Agent => (AGENTS as readonly (string | undefined)[]).includes(name);
 
 // Whether the agent name can run a worker in workerPermissionMode mode.

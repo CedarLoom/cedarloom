@@ -6,6 +6,7 @@ import { EXTENSION_PROVIDER, isExtensionProvider } from '@cedarloom/contracts/na
 import { agent } from '@cedarloom/hosts/agent/contract';
 import { EFFORTS, MODELS } from '@cedarloom/hosts/claude';
 import { CODEX_EFFORTS } from '@cedarloom/hosts/codex';
+import { COPILOT_EFFORTS } from '@cedarloom/hosts/copilot';
 import { LOW, VENDOR_MODEL } from '@cedarloom/hosts/host';
 import { OPENCODE_MODEL } from '@cedarloom/hosts/opencode';
 import { type Agent, HOSTS } from '@cedarloom/hosts/registry';
@@ -15,7 +16,7 @@ import { candidatesOf, GRADES, type Grades, gradeTable, rowsOf } from './setting
 import { served } from './skipped-candidates.mts';
 import { entries, type Env, type Found, inCode, isObject, keyed, pattern, Refused, type Schema } from './values.mts';
 
-const AGENT_NAMES = { claude: 'Claude', codex: 'Codex', antigravity: 'Antigravity', opencode: 'OpenCode' };
+const AGENT_NAMES = { claude: 'Claude', codex: 'Codex', antigravity: 'Antigravity', opencode: 'OpenCode', copilot: 'Copilot CLI' };
 // The model a role without a candidate on agent runs there, as the model line and review.mts name it.
 export const defaultModel = (agent: Agent) => `the ${AGENT_NAMES[agent]} default model`;
 const AGENT_RUN = fileURLToPath(new URL('../../hosts/src/agent/run.mts', import.meta.url));
@@ -27,7 +28,7 @@ export type ModelSettings = {
 };
 
 // The model names agent lists, or undefined where the list cannot be read: its program is missing, or the call fails or times out.
-// Claude Code and OpenCode have no list.
+// Claude Code, OpenCode and Copilot CLI have no list.
 export function listedModels(name: Agent, env: Env, timeoutMs = 15_000): string[] | undefined {
   const provider = agent(name);
   const file = provider.models && program(provider.program, env['PATH'] ?? '');
@@ -107,10 +108,10 @@ const VENDOR_MODEL_NOT_LOW = `^(?!(?:.*-)?(?:[Mm][Ii][Nn][Ii][Mm][Aa][Ll]|[Ll][O
 
 // Known models, valid effort levels and accepted name patterns per supported agent, as modelOnAgent checks them.
 // For codex and antigravity, models takes the agent's live list when already read and non-empty (excluding low-effort antigravity
-// slugs), else the default grades' models from models.json.
+// slugs), else the default grades' models from models.json, as for copilot.
 type AgentModels = { models: string[]; efforts: string[] | null; modelPattern?: string; effortPattern?: string };
 export function agentModelsOf(defaults: Grades, lists?: Map<Agent, string[] | undefined>): Record<Agent, AgentModels> {
-  const gradeModels = (a: 'codex' | 'antigravity') => [...new Set(GRADES.flatMap((g) => rowsOf(defaults, a, g).map((r) => r.model)))];
+  const gradeModels = (a: 'codex' | 'antigravity' | 'copilot') => [...new Set(GRADES.flatMap((g) => rowsOf(defaults, a, g).map((r) => r.model)))];
   const listed = (a: 'codex' | 'antigravity', keep: (m: string) => boolean = () => true) => {
     const found = lists?.get(a)?.filter(keep);
     return found?.length ? [...new Set(found)] : gradeModels(a);
@@ -120,5 +121,6 @@ export function agentModelsOf(defaults: Grades, lists?: Map<Agent, string[] | un
     codex: { models: listed('codex'), efforts: [...CODEX_EFFORTS], modelPattern: VENDOR_MODEL.source },
     antigravity: { models: listed('antigravity', (m) => !LOW.test(m)), efforts: [], modelPattern: VENDOR_MODEL_NOT_LOW },
     opencode: { models: [], efforts: null, modelPattern: OPENCODE_MODEL.source, effortPattern: VENDOR_MODEL_NOT_LOW },
+    copilot: { models: gradeModels('copilot'), efforts: [...COPILOT_EFFORTS], modelPattern: VENDOR_MODEL.source },
   };
 }

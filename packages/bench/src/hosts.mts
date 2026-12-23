@@ -2,11 +2,13 @@
 import type { Agent } from '@cedarloom/hosts/registry';
 import { claude } from './claude.mts';
 import { scanned } from './scanned.mts';
-import type { BenchHost } from './session.mts';
+import { type BenchHost, usageOf } from './session.mts';
 
 export const BENCH_HOSTS: Record<Agent, BenchHost> = {
   claude,
   codex: scanned({ needsEffort: true }),
   antigravity: scanned(),
   opencode: scanned({ routed: true }),
+  // The usage scan reads no Copilot session, so a run would spend tokens no cap stops and no line records.
+  copilot: { session: () => Promise.resolve({ tokens: usageOf({}), account: null, capped: false, timedOut: false, error: 'the bench cannot read the tokens of Copilot CLI', halt: true, calls: '', transcript: '', models: [] }) },
 };

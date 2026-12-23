@@ -8,7 +8,7 @@ import {TrustCheck} from '@site/src/components/Diagrams';
 
 # Principles
 
-CedarLoom is a plugin that makes Claude Code, Codex, Antigravity and OpenCode plan, test and review their own work. With its optional orchestration part, workers also build your GitHub issues and a watcher follows up on their pull requests ([Lifecycle](/lifecycle)). This page lists the rules all of them follow.
+CedarLoom is a plugin that makes Claude Code, Codex, Antigravity, OpenCode and Copilot CLI plan, test and review their own work. With its optional orchestration part, workers also build your GitHub issues and a watcher follows up on their pull requests ([Lifecycle](/lifecycle)). This page lists the rules all of them follow.
 
 ## Lean changes
 
@@ -68,7 +68,7 @@ Some controls of the `cedarloom` plugin are code: a hook or the watcher checks t
 | Control | Code | Limit |
 |---|---|---|
 | The guard refuses `gh` merges, releases, settings changes and token commands in every Claude Code session and subagent | [`hooks/guard/`](../../plugins/cedarloom/hooks/guard/guard.mts) | every agent ([agents](/reference/plugins#agents)); off with `features.guard` off; fails open on its own error and closed when its config cannot load; refuses only the forms it recognizes ([CedarLoom/cedarloom#650](https://github.com/CedarLoom/cedarloom/issues/650)) |
-| Away mode refuses the question tool and plan mode | [`hooks/ask/`](../../plugins/cedarloom/hooks/ask/ask.mts) | Claude Code; on Antigravity and OpenCode only the question tool, only while away; on Codex an instruction only ([agents](/reference/plugins#agents)); off with `features.away` off or `disableAllHooks` |
+| Away mode refuses the question tool and plan mode | [`hooks/ask/`](../../plugins/cedarloom/hooks/ask/ask.mts) | Claude Code; on Antigravity, OpenCode and Copilot CLI only the question tool, only while away; on Codex an instruction only ([agents](/reference/plugins#agents)); off with `features.away` off or `disableAllHooks` |
 | The watcher merges only a head that stays green for 3 minutes after it first sees it green, with GitHub's merge state `CLEAN` and a default branch that is not red, never with `--admin` or `--auto` | [`packages/watcher/src/watch.mts`](../../packages/watcher/src/watch.mts), [`land.mts`](../../packages/watcher/src/merge/land.mts), [`common.mts`](../../packages/watcher/src/common.mts), [`red.mts`](../../packages/watcher/src/select/red.mts), [`pull.mts`](../../packages/watcher/src/poll/pull.mts), [`merge.mts`](../../packages/config/src/merge.mts) | Only with [`merge`](/settings#merge) on |
 | The watcher refuses a merge that touches a sensitive path, deletes a test file or adds `.only(` or `.skip(` | [`packages/watcher/src/merge-checks.mts`](../../packages/watcher/src/merge-checks.mts), [`policy.mts`](../../packages/config/src/policy.mts), [`hold.mts`](../../packages/watcher/src/merge/hold.mts) | JS and TS test files only |
 | The watcher acts only on trusted text, and never takes text with the agent line as a person's reply or request | [`packages/shared/src/precheck.mts`](../../packages/shared/src/precheck.mts), [`thread.mts`](../../packages/shared/src/thread.mts), [`packages/watcher/src/watch.mts`](../../packages/watcher/src/watch.mts) | |

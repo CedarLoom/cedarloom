@@ -27,7 +27,7 @@ The other capabilities:
 
 | Capability | Providers | Configured by |
 |---|---|---|
-| agent | `claude`, `codex`, `antigravity`, `opencode` (its worker experimental) | `agents` and the model roles ([Model map](../plugins/index.md#model-map)) |
+| agent | `claude`, `codex`, `antigravity`, `opencode` and `copilot` (their workers experimental) | `agents` and the model roles ([Model map](../plugins/index.md#model-map)) |
 | accounts | `cswap`, `signed-in` | `accounts` ([Accounts providers](accounts.md)) |
 | model | `openrouter`, `deepseek`, `moonshotai`, `zai`, `minimax`, `alibaba`, `mistral`, `openai-compatible`, and model servers `<extension id>/<provider>` from an approved extension, all experimental | each one's key or endpoint variable ([Model providers](models.md)); a `models.build` candidate `{ "agent": "opencode", "model": "<provider id>/<repo id>" }` for a model server in `modelServers` ([Model servers](models.md#model-servers)) |
 | session | `plain`, `terminal`, `orca` or `<extension id>/<provider>` from an approved extension | `session` ([Session providers](session.md), [Orca](orca.md)) |

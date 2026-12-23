@@ -15,6 +15,7 @@ export const referencePages: Record<string, {slug: string; title?: string; sideb
   'docs/plugins/scorers.md': {slug: '/reference/plugins/scorers', sidebar_label: 'Scorer files'},
   'docs/plugins/suites.md': {slug: '/reference/plugins/suites', sidebar_label: 'Bench suite files'},
   'docs/plugins/claude-code.md': {slug: '/reference/plugins/claude-code', sidebar_label: 'Claude Code settings'},
+  'docs/plugins/copilot.md': {slug: '/reference/plugins/copilot'},
   'docs/skills.md': {slug: '/reference/skills'},
   'docs/workflow.md': {slug: '/reference/workflow'},
   'docs/review-loop.md': {slug: '/reference/review-loop'},

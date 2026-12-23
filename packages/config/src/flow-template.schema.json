@@ -125,7 +125,7 @@
           "type": "string",
           "enum": ["build", "review", "verify", "light", "judge", "improve", "analyze"]
         },
-        "agent": { "type": "string", "enum": ["claude", "codex", "antigravity", "opencode"] },
+        "agent": { "type": "string", "enum": ["claude", "codex", "antigravity", "opencode", "copilot"] },
         "model": { "description": "A model the agent's workers take.", "type": "string", "minLength": 1 },
         "effort": { "description": "An effort the agent's workers take; Antigravity takes none.", "type": "string", "minLength": 1 },
         "transitions": { "$ref": "#/$defs/transitions" }
@@ -157,7 +157,7 @@
           "type": "string",
           "enum": ["build", "review", "verify", "light", "judge", "improve", "analyze"]
         },
-        "agent": { "type": "string", "enum": ["claude", "codex", "antigravity", "opencode"] },
+        "agent": { "type": "string", "enum": ["claude", "codex", "antigravity", "opencode", "copilot"] },
         "model": { "description": "A model the agent's workers take.", "type": "string", "minLength": 1 },
         "effort": { "description": "An effort the agent's workers take; Antigravity takes none.", "type": "string", "minLength": 1 },
         "transitions": { "$ref": "#/$defs/transitions" }
@@ -301,7 +301,7 @@
       "properties": {
         "agent": {
           "type": "string",
-          "enum": ["claude", "codex", "antigravity", "opencode"]
+          "enum": ["claude", "codex", "antigravity", "opencode", "copilot"]
         },
         "model": {
           "type": "string",
@@ -366,7 +366,7 @@
           "type": "string",
           "enum": ["build", "review", "verify", "light", "judge", "improve", "analyze"]
         },
-        "agent": { "type": "string", "enum": ["claude", "codex", "antigravity", "opencode"] },
+        "agent": { "type": "string", "enum": ["claude", "codex", "antigravity", "opencode", "copilot"] },
         "model": { "description": "A model the agent's workers take.", "type": "string", "minLength": 1 },
         "effort": { "description": "An effort the agent's workers take; Antigravity takes none.", "type": "string", "minLength": 1 },
         "skill": {

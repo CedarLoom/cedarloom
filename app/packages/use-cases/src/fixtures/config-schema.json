@@ -29,6 +29,11 @@
       "efforts": null,
       "modelPattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}\\/[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$",
       "effortPattern": "^(?!(?:.*-)?(?:[Mm][Ii][Nn][Ii][Mm][Aa][Ll]|[Ll][Oo][Ww])$)[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$"
+    },
+    "copilot": {
+      "models": ["claude-haiku-5.5", "claude-sonnet-5.5", "claude-opus-5.5"],
+      "efforts": ["medium", "high", "xhigh", "max"],
+      "modelPattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$"
     }
   },
   "$defs": {
@@ -50,7 +55,7 @@
           "properties": {
             "agent": {
               "enum": ["claude"],
-              "description": "The agent that runs the model. A project config names Claude candidates only; a Codex, Antigravity or OpenCode candidate goes in your user config."
+              "description": "The agent that runs the model. A project config names Claude candidates only; another agent's candidate goes in your user config."
             },
             "model": {
               "enum": ["haiku", "sonnet", "opus", "fable"],
@@ -1984,7 +1989,7 @@
                     "required": ["agent", "model"],
                     "properties": {
                       "agent": {
-                        "enum": ["claude", "codex", "antigravity", "opencode"]
+                        "enum": ["claude", "codex", "antigravity", "opencode", "copilot"]
                       },
                       "model": {
                         "type": "string"
@@ -2053,7 +2058,7 @@
                         "required": ["agent", "model"],
                         "properties": {
                           "agent": {
-                            "enum": ["claude", "codex", "antigravity", "opencode"]
+                            "enum": ["claude", "codex", "antigravity", "opencode", "copilot"]
                           },
                           "model": {
                             "type": "string"
@@ -2115,7 +2120,7 @@
                         "required": ["agent", "model"],
                         "properties": {
                           "agent": {
-                            "enum": ["claude", "codex", "antigravity", "opencode"]
+                            "enum": ["claude", "codex", "antigravity", "opencode", "copilot"]
                           },
                           "model": {
                             "type": "string"
@@ -2177,7 +2182,7 @@
                         "required": ["agent", "model"],
                         "properties": {
                           "agent": {
-                            "enum": ["claude", "codex", "antigravity", "opencode"]
+                            "enum": ["claude", "codex", "antigravity", "opencode", "copilot"]
                           },
                           "model": {
                             "type": "string"
@@ -2284,7 +2289,7 @@
                           "required": ["agent", "model"],
                           "properties": {
                             "agent": {
-                              "enum": ["claude", "codex", "antigravity", "opencode"]
+                              "enum": ["claude", "codex", "antigravity", "opencode", "copilot"]
                             },
                             "model": {
                               "type": "string"
@@ -2403,7 +2408,7 @@
                               "required": ["agent", "model"],
                               "properties": {
                                 "agent": {
-                                  "enum": ["claude", "codex", "antigravity", "opencode"]
+                                  "enum": ["claude", "codex", "antigravity", "opencode", "copilot"]
                                 },
                                 "model": {
                                   "type": "string"
@@ -2515,7 +2520,7 @@
                               "required": ["agent", "model"],
                               "properties": {
                                 "agent": {
-                                  "enum": ["claude", "codex", "antigravity", "opencode"]
+                                  "enum": ["claude", "codex", "antigravity", "opencode", "copilot"]
                                 },
                                 "model": {
                                   "type": "string"
@@ -2627,7 +2632,7 @@
                               "required": ["agent", "model"],
                               "properties": {
                                 "agent": {
-                                  "enum": ["claude", "codex", "antigravity", "opencode"]
+                                  "enum": ["claude", "codex", "antigravity", "opencode", "copilot"]
                                 },
                                 "model": {
                                   "type": "string"
@@ -2708,7 +2713,7 @@
                     "required": ["agent", "model"],
                     "properties": {
                       "agent": {
-                        "enum": ["claude", "codex", "antigravity", "opencode"]
+                        "enum": ["claude", "codex", "antigravity", "opencode", "copilot"]
                       },
                       "model": {
                         "type": "string"
@@ -2771,7 +2776,7 @@
                         "required": ["agent", "model"],
                         "properties": {
                           "agent": {
-                            "enum": ["claude", "codex", "antigravity", "opencode"]
+                            "enum": ["claude", "codex", "antigravity", "opencode", "copilot"]
                           },
                           "model": {
                             "type": "string"
@@ -2827,7 +2832,7 @@
                         "required": ["agent", "model"],
                         "properties": {
                           "agent": {
-                            "enum": ["claude", "codex", "antigravity", "opencode"]
+                            "enum": ["claude", "codex", "antigravity", "opencode", "copilot"]
                           },
                           "model": {
                             "type": "string"
@@ -2883,7 +2888,7 @@
                         "required": ["agent", "model"],
                         "properties": {
                           "agent": {
-                            "enum": ["claude", "codex", "antigravity", "opencode"]
+                            "enum": ["claude", "codex", "antigravity", "opencode", "copilot"]
                           },
                           "model": {
                             "type": "string"
@@ -2911,7 +2916,7 @@
               "required": ["agent", "model"],
               "properties": {
                 "agent": {
-                  "enum": ["claude", "codex", "antigravity", "opencode"]
+                  "enum": ["claude", "codex", "antigravity", "opencode", "copilot"]
                 },
                 "model": {
                   "type": "string"
@@ -2968,7 +2973,7 @@
                 "required": ["agent", "model"],
                 "properties": {
                   "agent": {
-                    "enum": ["claude", "codex", "antigravity", "opencode"]
+                    "enum": ["claude", "codex", "antigravity", "opencode", "copilot"]
                   },
                   "model": {
                     "type": "string"
@@ -3024,7 +3029,7 @@
                 "required": ["agent", "model"],
                 "properties": {
                   "agent": {
-                    "enum": ["claude", "codex", "antigravity", "opencode"]
+                    "enum": ["claude", "codex", "antigravity", "opencode", "copilot"]
                   },
                   "model": {
                     "type": "string"
@@ -3081,7 +3086,7 @@
                 "required": ["agent", "model"],
                 "properties": {
                   "agent": {
-                    "enum": ["claude", "codex", "antigravity", "opencode"]
+                    "enum": ["claude", "codex", "antigravity", "opencode", "copilot"]
                   },
                   "model": {
                     "type": "string"
@@ -3138,7 +3143,7 @@
                 "required": ["agent", "model"],
                 "properties": {
                   "agent": {
-                    "enum": ["claude", "codex", "antigravity", "opencode"]
+                    "enum": ["claude", "codex", "antigravity", "opencode", "copilot"]
                   },
                   "model": {
                     "type": "string"
@@ -3266,7 +3271,7 @@
                             "required": ["agent", "model"],
                             "properties": {
                               "agent": {
-                                "enum": ["claude", "codex", "antigravity", "opencode"]
+                                "enum": ["claude", "codex", "antigravity", "opencode", "copilot"]
                               },
                               "model": {
                                 "type": "string"
@@ -3335,7 +3340,7 @@
                                 "required": ["agent", "model"],
                                 "properties": {
                                   "agent": {
-                                    "enum": ["claude", "codex", "antigravity", "opencode"]
+                                    "enum": ["claude", "codex", "antigravity", "opencode", "copilot"]
                                   },
                                   "model": {
                                     "type": "string"
@@ -3397,7 +3402,7 @@
                                 "required": ["agent", "model"],
                                 "properties": {
                                   "agent": {
-                                    "enum": ["claude", "codex", "antigravity", "opencode"]
+                                    "enum": ["claude", "codex", "antigravity", "opencode", "copilot"]
                                   },
                                   "model": {
                                     "type": "string"
@@ -3459,7 +3464,7 @@
                                 "required": ["agent", "model"],
                                 "properties": {
                                   "agent": {
-                                    "enum": ["claude", "codex", "antigravity", "opencode"]
+                                    "enum": ["claude", "codex", "antigravity", "opencode", "copilot"]
                                   },
                                   "model": {
                                     "type": "string"
@@ -3566,7 +3571,7 @@
                                   "required": ["agent", "model"],
                                   "properties": {
                                     "agent": {
-                                      "enum": ["claude", "codex", "antigravity", "opencode"]
+                                      "enum": ["claude", "codex", "antigravity", "opencode", "copilot"]
                                     },
                                     "model": {
                                       "type": "string"
@@ -3685,7 +3690,7 @@
                                       "required": ["agent", "model"],
                                       "properties": {
                                         "agent": {
-                                          "enum": ["claude", "codex", "antigravity", "opencode"]
+                                          "enum": ["claude", "codex", "antigravity", "opencode", "copilot"]
                                         },
                                         "model": {
                                           "type": "string"
@@ -3797,7 +3802,7 @@
                                       "required": ["agent", "model"],
                                       "properties": {
                                         "agent": {
-                                          "enum": ["claude", "codex", "antigravity", "opencode"]
+                                          "enum": ["claude", "codex", "antigravity", "opencode", "copilot"]
                                         },
                                         "model": {
                                           "type": "string"
@@ -3909,7 +3914,7 @@
                                       "required": ["agent", "model"],
                                       "properties": {
                                         "agent": {
-                                          "enum": ["claude", "codex", "antigravity", "opencode"]
+                                          "enum": ["claude", "codex", "antigravity", "opencode", "copilot"]
                                         },
                                         "model": {
                                           "type": "string"
@@ -3990,7 +3995,7 @@
                             "required": ["agent", "model"],
                             "properties": {
                               "agent": {
-                                "enum": ["claude", "codex", "antigravity", "opencode"]
+                                "enum": ["claude", "codex", "antigravity", "opencode", "copilot"]
                               },
                               "model": {
                                 "type": "string"
@@ -4053,7 +4058,7 @@
                                 "required": ["agent", "model"],
                                 "properties": {
                                   "agent": {
-                                    "enum": ["claude", "codex", "antigravity", "opencode"]
+                                    "enum": ["claude", "codex", "antigravity", "opencode", "copilot"]
                                   },
                                   "model": {
                                     "type": "string"
@@ -4109,7 +4114,7 @@
                                 "required": ["agent", "model"],
                                 "properties": {
                                   "agent": {
-                                    "enum": ["claude", "codex", "antigravity", "opencode"]
+                                    "enum": ["claude", "codex", "antigravity", "opencode", "copilot"]
                                   },
                                   "model": {
                                     "type": "string"
@@ -4165,7 +4170,7 @@
                                 "required": ["agent", "model"],
                                 "properties": {
                                   "agent": {
-                                    "enum": ["claude", "codex", "antigravity", "opencode"]
+                                    "enum": ["claude", "codex", "antigravity", "opencode", "copilot"]
                                   },
                                   "model": {
                                     "type": "string"
@@ -4193,7 +4198,7 @@
                       "required": ["agent", "model"],
                       "properties": {
                         "agent": {
-                          "enum": ["claude", "codex", "antigravity", "opencode"]
+                          "enum": ["claude", "codex", "antigravity", "opencode", "copilot"]
                         },
                         "model": {
                           "type": "string"
@@ -4250,7 +4255,7 @@
                         "required": ["agent", "model"],
                         "properties": {
                           "agent": {
-                            "enum": ["claude", "codex", "antigravity", "opencode"]
+                            "enum": ["claude", "codex", "antigravity", "opencode", "copilot"]
                           },
                           "model": {
                             "type": "string"
@@ -4306,7 +4311,7 @@
                         "required": ["agent", "model"],
                         "properties": {
                           "agent": {
-                            "enum": ["claude", "codex", "antigravity", "opencode"]
+                            "enum": ["claude", "codex", "antigravity", "opencode", "copilot"]
                           },
                           "model": {
                             "type": "string"
@@ -4363,7 +4368,7 @@
                         "required": ["agent", "model"],
                         "properties": {
                           "agent": {
-                            "enum": ["claude", "codex", "antigravity", "opencode"]
+                            "enum": ["claude", "codex", "antigravity", "opencode", "copilot"]
                           },
                           "model": {
                             "type": "string"
@@ -4420,7 +4425,7 @@
                         "required": ["agent", "model"],
                         "properties": {
                           "agent": {
-                            "enum": ["claude", "codex", "antigravity", "opencode"]
+                            "enum": ["claude", "codex", "antigravity", "opencode", "copilot"]
                           },
                           "model": {
                             "type": "string"
@@ -4615,7 +4620,7 @@
                       "description": "Paths held as hookPaths besides the built-in ones; they add up over the layers, a project config's too."
                     }
                   },
-                  "description": "The built-in owner-only list of the hookPaths kind (1 paths, 15 names): the row actions.hookPaths decides it."
+                  "description": "The built-in owner-only list of the hookPaths kind (7 paths, 16 names): the row actions.hookPaths decides it."
                 },
                 "gatePaths": {
                   "type": "object",
@@ -6142,7 +6147,7 @@
                             "required": ["agent", "model"],
                             "properties": {
                               "agent": {
-                                "enum": ["claude", "codex", "antigravity", "opencode"]
+                                "enum": ["claude", "codex", "antigravity", "opencode", "copilot"]
                               },
                               "model": {
                                 "type": "string"
@@ -6211,7 +6216,7 @@
                                 "required": ["agent", "model"],
                                 "properties": {
                                   "agent": {
-                                    "enum": ["claude", "codex", "antigravity", "opencode"]
+                                    "enum": ["claude", "codex", "antigravity", "opencode", "copilot"]
                                   },
                                   "model": {
                                     "type": "string"
@@ -6273,7 +6278,7 @@
                                 "required": ["agent", "model"],
                                 "properties": {
                                   "agent": {
-                                    "enum": ["claude", "codex", "antigravity", "opencode"]
+                                    "enum": ["claude", "codex", "antigravity", "opencode", "copilot"]
                                   },
                                   "model": {
                                     "type": "string"
@@ -6335,7 +6340,7 @@
                                 "required": ["agent", "model"],
                                 "properties": {
                                   "agent": {
-                                    "enum": ["claude", "codex", "antigravity", "opencode"]
+                                    "enum": ["claude", "codex", "antigravity", "opencode", "copilot"]
                                   },
                                   "model": {
                                     "type": "string"
@@ -6442,7 +6447,7 @@
                                   "required": ["agent", "model"],
                                   "properties": {
                                     "agent": {
-                                      "enum": ["claude", "codex", "antigravity", "opencode"]
+                                      "enum": ["claude", "codex", "antigravity", "opencode", "copilot"]
                                     },
                                     "model": {
                                       "type": "string"
@@ -6561,7 +6566,7 @@
                                       "required": ["agent", "model"],
                                       "properties": {
                                         "agent": {
-                                          "enum": ["claude", "codex", "antigravity", "opencode"]
+                                          "enum": ["claude", "codex", "antigravity", "opencode", "copilot"]
                                         },
                                         "model": {
                                           "type": "string"
@@ -6673,7 +6678,7 @@
                                       "required": ["agent", "model"],
                                       "properties": {
                                         "agent": {
-                                          "enum": ["claude", "codex", "antigravity", "opencode"]
+                                          "enum": ["claude", "codex", "antigravity", "opencode", "copilot"]
                                         },
                                         "model": {
                                           "type": "string"
@@ -6785,7 +6790,7 @@
                                       "required": ["agent", "model"],
                                       "properties": {
                                         "agent": {
-                                          "enum": ["claude", "codex", "antigravity", "opencode"]
+                                          "enum": ["claude", "codex", "antigravity", "opencode", "copilot"]
                                         },
                                         "model": {
                                           "type": "string"
@@ -6866,7 +6871,7 @@
                             "required": ["agent", "model"],
                             "properties": {
                               "agent": {
-                                "enum": ["claude", "codex", "antigravity", "opencode"]
+                                "enum": ["claude", "codex", "antigravity", "opencode", "copilot"]
                               },
                               "model": {
                                 "type": "string"
@@ -6929,7 +6934,7 @@
                                 "required": ["agent", "model"],
                                 "properties": {
                                   "agent": {
-                                    "enum": ["claude", "codex", "antigravity", "opencode"]
+                                    "enum": ["claude", "codex", "antigravity", "opencode", "copilot"]
                                   },
                                   "model": {
                                     "type": "string"
@@ -6985,7 +6990,7 @@
                                 "required": ["agent", "model"],
                                 "properties": {
                                   "agent": {
-                                    "enum": ["claude", "codex", "antigravity", "opencode"]
+                                    "enum": ["claude", "codex", "antigravity", "opencode", "copilot"]
                                   },
                                   "model": {
                                     "type": "string"
@@ -7041,7 +7046,7 @@
                                 "required": ["agent", "model"],
                                 "properties": {
                                   "agent": {
-                                    "enum": ["claude", "codex", "antigravity", "opencode"]
+                                    "enum": ["claude", "codex", "antigravity", "opencode", "copilot"]
                                   },
                                   "model": {
                                     "type": "string"
@@ -7069,7 +7074,7 @@
                       "required": ["agent", "model"],
                       "properties": {
                         "agent": {
-                          "enum": ["claude", "codex", "antigravity", "opencode"]
+                          "enum": ["claude", "codex", "antigravity", "opencode", "copilot"]
                         },
                         "model": {
                           "type": "string"
@@ -7126,7 +7131,7 @@
                         "required": ["agent", "model"],
                         "properties": {
                           "agent": {
-                            "enum": ["claude", "codex", "antigravity", "opencode"]
+                            "enum": ["claude", "codex", "antigravity", "opencode", "copilot"]
                           },
                           "model": {
                             "type": "string"
@@ -7182,7 +7187,7 @@
                         "required": ["agent", "model"],
                         "properties": {
                           "agent": {
-                            "enum": ["claude", "codex", "antigravity", "opencode"]
+                            "enum": ["claude", "codex", "antigravity", "opencode", "copilot"]
                           },
                           "model": {
                             "type": "string"
@@ -7239,7 +7244,7 @@
                         "required": ["agent", "model"],
                         "properties": {
                           "agent": {
-                            "enum": ["claude", "codex", "antigravity", "opencode"]
+                            "enum": ["claude", "codex", "antigravity", "opencode", "copilot"]
                           },
                           "model": {
                             "type": "string"
@@ -7296,7 +7301,7 @@
                         "required": ["agent", "model"],
                         "properties": {
                           "agent": {
-                            "enum": ["claude", "codex", "antigravity", "opencode"]
+                            "enum": ["claude", "codex", "antigravity", "opencode", "copilot"]
                           },
                           "model": {
                             "type": "string"
@@ -7506,7 +7511,7 @@
                       "description": "Paths held as hookPaths besides the built-in ones; they add up over the layers, a project config's too."
                     }
                   },
-                  "description": "The built-in owner-only list of the hookPaths kind (1 paths, 15 names): the row actions.hookPaths decides it."
+                  "description": "The built-in owner-only list of the hookPaths kind (7 paths, 16 names): the row actions.hookPaths decides it."
                 },
                 "gatePaths": {
                   "type": "object",
@@ -10486,7 +10491,7 @@
               "description": "Paths held as hookPaths besides the built-in ones; they add up over the layers, a project config's too."
             }
           },
-          "description": "The built-in owner-only list of the hookPaths kind (1 paths, 15 names): the row actions.hookPaths decides it."
+          "description": "The built-in owner-only list of the hookPaths kind (7 paths, 16 names): the row actions.hookPaths decides it."
         },
         "gatePaths": {
           "type": "object",
@@ -11994,7 +11999,7 @@
     "agents": {
       "type": "array",
       "items": {
-        "enum": ["claude", "codex", "antigravity", "opencode"]
+        "enum": ["claude", "codex", "antigravity", "opencode", "copilot"]
       },
       "uniqueItems": true,
       "contains": {
@@ -12063,6 +12068,19 @@
             }
           ],
           "description": "The accounts provider that reads opencode account usage."
+        },
+        "copilot": {
+          "anyOf": [
+            {
+              "enum": ["signed-in"]
+            },
+            {
+              "type": "string",
+              "pattern": "^(?!(?:con|nul|aux|prn|com[1-9]|lpt[1-9])\\/)[a-z][a-z0-9-]{0,62}[a-z0-9]\\/(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[a-z])$",
+              "description": "An accounts provider of an approved extension, <extension id>/<provider>."
+            }
+          ],
+          "description": "The accounts provider that reads copilot account usage."
         }
       },
       "description": "The accounts provider per worker agent.",
@@ -12273,6 +12291,52 @@
             }
           },
           "description": "The open models of each grade, each by its Hugging Face repo id, first one first; each runs on the first model provider that takes it."
+        },
+        "copilot": {
+          "type": "object",
+          "additionalProperties": false,
+          "patternProperties": {
+            "^//": {}
+          },
+          "properties": {
+            "fast": {
+              "type": "object",
+              "required": ["model"],
+              "properties": {
+                "model": {
+                  "type": "string"
+                },
+                "effort": {
+                  "type": "string"
+                }
+              }
+            },
+            "standard": {
+              "type": "object",
+              "required": ["model"],
+              "properties": {
+                "model": {
+                  "type": "string"
+                },
+                "effort": {
+                  "type": "string"
+                }
+              }
+            },
+            "frontier": {
+              "type": "object",
+              "required": ["model"],
+              "properties": {
+                "model": {
+                  "type": "string"
+                },
+                "effort": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "description": "The copilot model and effort of each grade."
         }
       },
       "description": "The model and effort of each grade per agent, over the defaults; Antigravity's models and OpenCode's open models.",
@@ -12393,6 +12457,30 @@
                 }
               },
               "description": "The opencode account's lines."
+            },
+            "copilot": {
+              "type": "object",
+              "additionalProperties": false,
+              "patternProperties": {
+                "^//": {}
+              },
+              "properties": {
+                "fiveHour": {
+                  "type": "number",
+                  "minimum": 1,
+                  "maximum": 100,
+                  "default": 90,
+                  "description": "The used percent of the fiveHour window at which the watcher starts no more workers."
+                },
+                "weekly": {
+                  "type": "number",
+                  "minimum": 1,
+                  "maximum": 100,
+                  "default": 95,
+                  "description": "The used percent of the weekly window at which the watcher starts no more workers."
+                }
+              },
+              "description": "The copilot account's lines."
             }
           },
           "description": "The usage lines per agent."

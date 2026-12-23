@@ -13,7 +13,7 @@ type ReportWindow = { pct: number; resetsAt: string | null } | null;
 type Resolved = ReturnType<typeof resolveConfig>;
 
 // The company each agent's accounts sign in with, which a slot's `when.vendor` matches; OpenCode signs in with none of its own.
-const VENDORS: Record<(typeof AGENTS)[number], string | null> = { claude: 'anthropic', codex: 'openai', antigravity: 'google', opencode: null };
+const VENDORS: Record<(typeof AGENTS)[number], string | null> = { claude: 'anthropic', codex: 'openai', antigravity: 'google', opencode: null, copilot: 'github' };
 
 // A time past what a Date holds, as a reader may give, prints as none rather than ending the report.
 const iso = (ms: number | null) => {

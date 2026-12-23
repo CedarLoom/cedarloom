@@ -6,6 +6,7 @@ import { isAbsolute, join } from 'node:path';
 import { PLUGIN } from '@cedarloom/shared/plugin-folder';
 import { claude } from '../claude.mts';
 import { codex } from '../codex.mts';
+import { copilot } from '../copilot.mts';
 import { PLUGIN_ID } from '../host.mts';
 import { type Agent, HOSTS } from '../registry.mts';
 
@@ -53,7 +54,8 @@ const versionIn = (folder: string) => { try { return (JSON.parse(readFileSync(jo
  * OpenCode loads the folder its own config names (opencode.mts hooksOff). */
 export function hostPlugin(agent: Agent, env: NodeJS.ProcessEnv = process.env): string | null {
   if (servesHost(PLUGIN, agent)) return PLUGIN;
-  const install = agent === 'claude' ? claudeInstall(env) : agent === 'codex' ? codexInstall(env) : agent === 'antigravity' ? agyInstall(env)?.path : undefined;
+  const install = agent === 'claude' ? claudeInstall(env) : agent === 'codex' ? codexInstall(env) : agent === 'antigravity' ? agyInstall(env)?.path
+    : agent === 'copilot' ? join(copilot.stateFolder(env), 'installed-plugins', 'cedarloom', 'cedarloom') : undefined;
   const version = versionIn(PLUGIN);
   return install && servesHost(install, agent) && typeof version === 'string' && versionIn(install) === version ? install : null;
 }

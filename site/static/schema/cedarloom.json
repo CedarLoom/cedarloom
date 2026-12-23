@@ -19,7 +19,7 @@
       "properties": {
         "agent": {
           "enum": ["claude"],
-          "description": "The agent that runs the model. A project config names Claude candidates only; a Codex, Antigravity or OpenCode candidate goes in your user config."
+          "description": "The agent that runs the model. A project config names Claude candidates only; another agent's candidate goes in your user config."
         },
         "model": {
           "enum": ["haiku", "sonnet", "opus", "fable"],

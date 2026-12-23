@@ -109,7 +109,7 @@ msgstr "{status, select, pass {Passed} warn {Warning} fail {Failed} skipped {Ski
 
 #. js-lingui-explicit-id
 msgid "ui.doctor.plugin"
-msgstr "CedarLoom comes as the cedarloom plugin for Claude Code, Codex, Antigravity and OpenCode:"
+msgstr "CedarLoom comes as the cedarloom plugin for Claude Code, Codex, Antigravity, OpenCode and Copilot CLI:"
 
 #. js-lingui-explicit-id
 msgid "ui.column"
@@ -3491,10 +3491,6 @@ msgstr "Done when"
 #. js-lingui-explicit-id
 msgid "ui.model.named"
 msgstr "{kind, select, model {{scope}: {value}} effort {{scope} effort: {value}} other {{scope} vendor: {value}}}"
-
-#. js-lingui-explicit-id
-msgid "ui.model.vendor-name"
-msgstr "{vendor, select, claude {Claude} codex {Codex} antigravity {Antigravity} opencode {OpenCode} other {{vendor}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.model.grade-name"

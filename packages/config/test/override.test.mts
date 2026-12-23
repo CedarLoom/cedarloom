@@ -90,7 +90,7 @@ void test('override vendor: a step takes vendor, model and effort each on its ow
   assert.deepEqual(models(['cl:vendor:build:codex', 'cl:model:build:opus'], 'routine').ignored, [{ what: 'build: cl:model:build:opus, cl:vendor:build:codex', why: 'codex does not serve opus' }]);
   assert.deepEqual(models(['cl:vendor:build:claude', 'cl:model:build:not-a-model'], 'routine').ignored, [{ what: 'build: cl:model:build:not-a-model, cl:vendor:build:claude', why: 'claude does not serve not-a-model' }]);
   assert.deepEqual(models(['cl:vendor:build:claude', 'cl:model:build:codex/gpt-6-luna'], 'routine').ignored, [{ what: 'build: cl:model:build:codex/gpt-6-luna, cl:vendor:build:claude', why: 'vendor claude and target codex name two vendors' }]);
-  assert.deepEqual(models(['cl:vendor:build:gemini'], 'routine'), { labels: [{ what: 'cl:vendor:build:gemini', why: 'gemini is no vendor (claude, codex, antigravity, opencode)' }] });
+  assert.deepEqual(models(['cl:vendor:build:gemini'], 'routine'), { labels: [{ what: 'cl:vendor:build:gemini', why: 'gemini is no vendor (claude, codex, antigravity, opencode, copilot)' }] });
   assert.deepEqual(models(['cl:vendor:build:antigravity'], 'routine').ignored, [{ what: 'build: cl:vendor:build:antigravity', why: 'antigravity is not among the agents of the user config (claude, codex)' }]);
 });
 
