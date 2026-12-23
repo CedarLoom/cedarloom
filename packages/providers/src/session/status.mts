@@ -63,16 +63,16 @@ function sessionOf(id: string, job: Job): SessionLink | null {
 }
 
 // Ends the process group a runner killed alone left, with srt and the CLI in it: on Linux the namespace goes with it. Its id may be
-// another's by now, so only a group with a process that names the job is the worker's, as srt's does by its settings file. The job's
-// id, not its folder: ps rewrites what is not ASCII in a path.
+// another's by now, so only a group with a process that names the job's settings file, as srt does, is the worker's. A bare job id would
+// also match this call's own arguments, and ps rewrites what is not ASCII in the path before it.
 function endGroup(id: string, pid: number) {
   if (startTime(pid, { excludeExited: true }) !== null || !othersInGroup(pid)) return;
   const listed = execFileSync(requireProgram('ps'), ['-A', '-ww', '-o', 'pgid=', '-o', 'command='], { env: { LC_ALL: 'C' }, encoding: 'utf8', maxBuffer: 64 << 20, timeout: 10_000, killSignal: 'SIGKILL', windowsHide: true });
-  if (!listed.split('\n').some((line) => line.trim().startsWith(`${pid} `) && line.includes(id))) return;
+  if (!listed.split('\n').some((line) => line.trim().startsWith(`${pid} `) && line.includes(`${id}/srt.json`))) return;
   signalGroup(pid, 'SIGKILL');
   const wait = new Int32Array(new SharedArrayBuffer(4));
-  for (let i = 0; othersInGroup(pid); i++) {
-    if (i === 50) throw new Error('it did not end in 5 seconds');
+  for (const until = Date.now() + 5_000; othersInGroup(pid);) {
+    if (Date.now() > until) throw new Error('it did not end in 5 seconds');
     Atomics.wait(wait, 0, 0, 100);
   }
 }
