@@ -1,9 +1,9 @@
 name: CI
 
 # `check` is the one required check, a gate over the parallel jobs it needs. The gates and CodeQL are the shared workflows of
-# LandinHaus/workflows. A pull request runs the jobs its change reaches (the job `changes`), a draft no macOS job and the plugin tests
-# only where its change reaches them; a draft's run never reports `check`. Marking it ready starts the full run, and turning it back into
-# a draft replaces that run, so its macOS jobs free their Macs. The merge queue tests what reaches main in full, so a push to main runs
+# LandinHaus/workflows. A pull request runs the jobs its change reaches (the job `changes`). A draft runs only the static checks and the
+# tests its change reaches, on Linux: no CodeQL, live srt, end-to-end or macOS job, and its run never reports `check`. Marking it ready
+# starts the full run, and turning it back into a draft replaces that run, so its macOS jobs free their Macs. The merge queue tests what reaches main in full, so a push to main runs
 # CodeQL alone, which keeps the default branch's code scanning current. The app's jobs never run inside the plugin's jobs.
 # A change of a pull request's base branch runs it again, as `check` otherwise keeps the old base's result. GitHub reports that as
 # `edited`, as it does a change of title or text, which runs no job.
@@ -52,10 +52,10 @@ jobs:
       # Claude Code's nine packages pass by name: the owner allows its license for them, as CI runs them and nothing ships them.
       license-allow-packages: pkg:pypi/typing-extensions, pkg:npm/%40cedarloom/brand, pkg:npm/argparse, pkg:npm/caniuse-lite, pkg:npm/%40anthropic-ai/claude-code, pkg:npm/%40anthropic-ai/claude-code-darwin-arm64, pkg:npm/%40anthropic-ai/claude-code-darwin-x64, pkg:npm/%40anthropic-ai/claude-code-linux-arm64, pkg:npm/%40anthropic-ai/claude-code-linux-arm64-musl, pkg:npm/%40anthropic-ai/claude-code-linux-x64, pkg:npm/%40anthropic-ai/claude-code-linux-x64-musl, pkg:npm/%40anthropic-ai/claude-code-win32-arm64, pkg:npm/%40anthropic-ai/claude-code-win32-x64
 
-  # CodeQL stays on every pull request, release pull requests included.
+  # CodeQL runs on every ready pull request, release pull requests included; a draft cannot merge, and marking it ready scans it.
   codeql:
     # The ruleset's code scanning rule does not gate a merge group, and the push to main scans the merged tree.
-    if: ${{ github.event_name != 'merge_group' && (github.event.action != 'edited' || github.event.changes.base) }}
+    if: ${{ github.event_name != 'merge_group' && !github.event.pull_request.draft && (github.event.action != 'edited' || github.event.changes.base) }}
     permissions: { security-events: write, contents: read, actions: read }
     uses: LandinHaus/workflows/.github/workflows/codeql.yml@5451cd779cb51580a4562ffdd9d8843a836294cf # v0.18.0
     with:
@@ -151,7 +151,7 @@ jobs:
           node .github/scripts/contract-bump.mjs HEAD^1 "--title=$title"
 
   # The plugins' scripts and hooks under Node.js with the packages the release bundles (yaml): no app. A pull request runs Node.js 26
-  # alone; the merge queue and the weekly run add 22.18.0, so a break on it holds the merge. A draft runs them only where its change
+  # alone; the merge queue, the release pull request and the weekly run add 22.18.0, so a break on it holds the merge. A draft runs them only where its change
   # reaches them (`plugin` of changes.mjs).
   plugin-tests:
     needs: [release-pr, changes]
@@ -160,7 +160,7 @@ jobs:
       fail-fast: false
       matrix:
         # 22.18.0 is the lowest Node.js that strips types by default (README Requirements): its bundled stripper is older than the current one's.
-        node: ${{ fromJSON(github.event_name == 'pull_request' && '["26.13.0"]' || '["26.13.0", "22.18.0"]') }}
+        node: ${{ fromJSON(github.event_name == 'pull_request' && !startsWith(github.head_ref, 'release-please--') && '["26.13.0"]' || '["26.13.0", "22.18.0"]') }}
         # check.mjs splits the sorted test files over the shards; the slowest file runs about 2 minutes, and every shard is a runner job: the free plan runs 20 at once, so more shards queue under load and the p90 of a run rises.
         shard: [1, 2, 3]
     runs-on: ubuntu-latest
@@ -251,11 +251,11 @@ jobs:
 
   # The live srt tests on Linux, which no other job runs: srt pinned by `ci/srt/pnpm-lock.yaml`, which Dependabot moves, at
   # SRT_VERSION of srt.mts, which follows by hand in the same pull request; bubblewrap, socat and ripgrep from apt, Claude Code as
-  # `static` pins it, and the runner's gh. On a pull request whose change reaches the tests' imports (changes.mjs), and always in the
-  # merge queue.
+  # `static` pins it, and the runner's gh. On a ready pull request whose change reaches the tests' imports (changes.mjs), and always in
+  # the merge queue.
   srt-linux:
     needs: [release-pr, changes]
-    if: ${{ !cancelled() && needs.release-pr.outputs.light != 'true' && needs.changes.outputs.srt == 'true' }}
+    if: ${{ !cancelled() && !github.event.pull_request.draft && needs.release-pr.outputs.light != 'true' && needs.changes.outputs.srt == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -429,11 +429,11 @@ jobs:
           python -m pip install --require-hashes -r app/tools/schemathesis-requirements.txt
           node app/packages/app/scripts/schemathesis.ts
 
-  # The app's UI: Playwright and axe tests in Chromium, and the showcase screenshots, against the built app. Firefox
+  # The app's UI: Playwright and axe tests in Chromium, and the showcase screenshots, against the built app; no draft runs it. Firefox
   # runs in the merge queue and on the release pull request (app-e2e-firefox).
   app-e2e:
     needs: [release-pr, changes]
-    if: ${{ !cancelled() && needs.release-pr.outputs.light != 'true' && needs.changes.outputs.app == 'true' && needs.changes.outputs.specs != 'none' }}
+    if: ${{ !cancelled() && !github.event.pull_request.draft && needs.release-pr.outputs.light != 'true' && needs.changes.outputs.app == 'true' && needs.changes.outputs.specs != 'none' }}
     # The screenshots' baselines are this image's renders.
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -486,7 +486,7 @@ jobs:
   # release-please--), also when it is light: a failure holds the merge or the release.
   app-e2e-firefox:
     needs: changes
-    if: needs.changes.outputs.app == 'true' && needs.changes.outputs.specs != 'none' && (github.event_name == 'merge_group' || startsWith(github.head_ref, 'release-please--'))
+    if: needs.changes.outputs.app == 'true' && needs.changes.outputs.specs != 'none' && !github.event.pull_request.draft && (github.event_name == 'merge_group' || startsWith(github.head_ref, 'release-please--'))
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     strategy:
@@ -517,10 +517,11 @@ jobs:
           path: app/packages/ui/blob-report
           retention-days: 1
 
-  # One report of the shards of app-e2e and app-e2e-firefox, from their blobs: a failed shard fails its own job, a missing report fails this one.
+  # One report of the shards of app-e2e and app-e2e-firefox, from their blobs: a failed shard fails its own job, a missing report fails
+  # this one. A pull request takes a machine for it only when a shard failed.
   app-e2e-report:
     needs: [app-e2e, app-e2e-firefox]
-    if: ${{ !cancelled() && (needs.app-e2e.result != 'skipped' || needs.app-e2e-firefox.result != 'skipped') }}
+    if: ${{ !cancelled() && (needs.app-e2e.result == 'failure' || needs.app-e2e-firefox.result == 'failure' || (github.event_name != 'pull_request' && (needs.app-e2e.result != 'skipped' || needs.app-e2e-firefox.result != 'skipped'))) }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -566,25 +567,20 @@ jobs:
 
   # Required check: passes when every needed job passed. A skipped job passes only where its gate says so: the jobs release-pr
   # gates, on a light release pull request; the path-scoped jobs, where `changes` found no change that reaches them; the e2e jobs,
-  # where no spec is reached by the change; app-e2e-firefox and app-platforms, on a pull request other than the release pull request,
+  # where no spec is reached by the change; app-e2e-report, on a pull request and where no e2e shard ran; app-e2e-firefox and app-platforms, on a pull request other than the release pull request,
   # and app-e2e-firefox in the weekly run; cli-windows, off the release pull request, and plugin-tests-macos there too, in
   # the merge queue and where `changes` found no change that reaches it; release-pr, on every other pull request and event.
-  # A draft's run skips jobs a merge needs, so it reports this job under another name and never `check`: the ruleset then waits for the
-  # full run. The job runs on a draft all the same, as GitHub counts a skipped required check as passed; and it passes there, whatever
-  # the other jobs did, since the full run on the same commit does not report that name again and a red one would stay.
-  # A change of title or text skips it, and never as `check`: a skipped `check` would replace a failed one as passed. Its key is not
-  # `check` for that: GitHub may show a skipped job under its key.
+  # A draft's run skips jobs a merge needs, so it skips this one too, which then takes no machine. A change of title or text skips it
+  # likewise. A skipped job never reports as `check`: a skipped `check` would count as passed and replace a failed one. GitHub shows a
+  # skipped job under its unevaluated name or its key, so the key is not `check`, and the name is `check` for a run that judges alone.
   required:
     name: ${{ github.event.action == 'edited' && !github.event.changes.base && 'title or text edit (runs nothing)' || github.event.pull_request.draft && 'draft (mark ready to start the full run)' || 'check' }}
-    if: ${{ always() && github.event_name != 'push' && (github.event.action != 'edited' || github.event.changes.base) }}
+    if: ${{ always() && github.event_name != 'push' && !github.event.pull_request.draft && (github.event.action != 'edited' || github.event.changes.base) }}
     needs: [release-pr, gates, static, plugin-tests, plugin-tests-macos, cli, cli-windows, srt-linux, changes, devcontainer, site, app, app-e2e, app-e2e-firefox, app-e2e-report, app-platforms]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - if: ${{ github.event.pull_request.draft }}
-        run: echo "A draft runs the static checks and the tests its change reaches, on Linux. Mark the pull request ready to start the full run, which reports the required check." >> "$GITHUB_STEP_SUMMARY"
-      - if: ${{ !github.event.pull_request.draft }}
-        id: skips
+      - id: skips
         env:
           EVENT: ${{ github.event_name }}
           LIGHT: ${{ needs.release-pr.outputs.light }}
@@ -611,10 +607,9 @@ jobs:
           [ "$EVENT" = pull_request ] && [ "$RELEASE_PR" != true ] && skips="$skips,app-e2e-firefox,app-platforms"
           [ "$EVENT" = schedule ] && skips="$skips,app-e2e-firefox"
           [ "$SPECS" = none ] && skips="$skips,app-e2e,app-e2e-firefox"
-          [ "$E2E" = skipped ] && [ "$E2E_FIREFOX" = skipped ] && skips="$skips,app-e2e-report"
+          [ "$EVENT" = pull_request ] || { [ "$E2E" = skipped ] && [ "$E2E_FIREFOX" = skipped ]; } && skips="$skips,app-e2e-report"
           echo "list=$skips" >> "$GITHUB_OUTPUT"
-      - if: ${{ !github.event.pull_request.draft }}
-        uses: re-actors/alls-green@b5b5b37504aa4183270bd3d855c52a67f212be35 # v1.3.0
+      - uses: re-actors/alls-green@b5b5b37504aa4183270bd3d855c52a67f212be35 # v1.3.0
         with:
           jobs: ${{ toJSON(needs) }}
           allowed-skips: ${{ steps.skips.outputs.list }}
