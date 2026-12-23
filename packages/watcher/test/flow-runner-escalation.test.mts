@@ -7,7 +7,7 @@ import { root, advanceFlowRun, startFlowRun, appendEvent, readJournal, watcher, 
 
 test('flow runner post-diff escalation: a build that changes a sensitive path raises the run to critical, whose security review then runs; one that does not keeps its class', async () => {
   const config = join(root, 'config', 'cedarloom', 'cedarloom.json'), before = readFileSync(config, 'utf8');
-  const select = (rules) => writeFileSync(config, JSON.stringify({ ...JSON.parse(before), flow: { select: rules } }));
+  const select = (rules: object[]) => writeFileSync(config, JSON.stringify({ ...JSON.parse(before), flow: { select: rules } }));
   try {
     select([{ when: { risk: ['critical'] }, template: 'guarded' }]);
     let state = await built('.github/workflows/ci.yml');
@@ -31,8 +31,8 @@ test('flow runner post-diff escalation: a build that changes a sensitive path ra
 
 test('flow runner footprint escalation: a diff over the threshold raises the run one class, whatever attributes its worker writes; a lockfile-only diff or no threshold does not', async () => {
   // The threshold, as an earlier run kept it for the hour.
-  const threshold = (value) => writeFileSync(join(watcher, 'footprint.json'), JSON.stringify({ at: Date.now(), threshold: value }));
-  const lines = (n) => Array.from({ length: n }, (_, i) => `line ${i}\n`).join('');
+  const threshold = (value: number | null) => writeFileSync(join(watcher, 'footprint.json'), JSON.stringify({ at: Date.now(), threshold: value }));
+  const lines = (n: number) => Array.from({ length: n }, (_, i) => `line ${i}\n`).join('');
   threshold(5);
   let state = await built('src/big.js', 'guarded', lines(8));
   assert.deepEqual(state.escalations.map((e) => [e.fromRisk, e.toRisk]), [['routine', 'elevated']]);
@@ -58,13 +58,13 @@ test('flow runner config fingerprint: runs under one config end with the same fi
   const fingerprint = async () => {
     const runId = startFlowRun(start('check-approve'));
     const open = await advanceFlowRun(runId);
-    appendEvent(runId, { event: 'gate.resolved', gateId: 'approve.1', decision: 'approved', actor: 'owner', authenticated: true, headSha: open.gates['approve.1'].headSha });
+    appendEvent(runId, { event: 'gate.resolved', gateId: 'approve.1', decision: 'approved', actor: 'owner', authenticated: true, headSha: open.gates['approve.1']!.headSha });
     await advanceFlowRun(runId, { untrusted: () => null });
-    return readJournal(runId).events.find((e) => e.event === 'run.ended').configFingerprint;
+    return readJournal(runId).events.find((e) => e.event === 'run.ended')!.configFingerprint;
   };
   const config = join(root, 'config', 'cedarloom', 'cedarloom.json'), before = readFileSync(config, 'utf8');
   const first = await fingerprint();
-  assert.match(first, /^[0-9a-f]{16}$/);
+  assert.match(first!, /^[0-9a-f]{16}$/);
   assert.equal(await fingerprint(), first);
   writeFileSync(config, JSON.stringify({ ...JSON.parse(before), flow: { gates: { elevated: { fixRounds: 3 } } } }));
   try {

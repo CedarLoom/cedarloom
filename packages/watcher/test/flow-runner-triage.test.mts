@@ -140,7 +140,7 @@ test('triage step: a thin ticket of an outside tracker goes to its owner there w
   const user = join(root, 'config', 'cedarloom', 'cedarloom.json'), kept = readFileSync(user, 'utf8');
   writeFileSync(user, JSON.stringify({ ...JSON.parse(kept), trustedAuthors: ['me'], providers: { issueMap: { 'o/tracker': { issues: 'github', repo: 'o/r' } } } }));
   try {
-    const runId = startFlowRun(start(FLOW, { risk: null, branch: 'feat/1-x', tracker: 'o/tracker', key: false, taskKeys: ['o/tracker#1'], labels: ['cl:ready-for-agent'] }));
+    const runId = startFlowRun(start(FLOW, { branch: 'feat/1-x', tracker: 'o/tracker', key: false, taskKeys: ['o/tracker#1'], labels: ['cl:ready-for-agent'] }));
     await advanceFlowRun(runId, hooks);
     assert.deepEqual([stateOf(runId).outcome, ticket().labels, ticket().comments.length], ['escalated', ['cl:risk:elevated', 'cl:p1', 'cl:needs-human'], 1]);
     assert.match(lastComment(), /Which page it means\./);
@@ -154,7 +154,7 @@ for (const [text, by] of [['body', { editor: 'stranger' }], ['title', { renamer:
   const user = join(root, 'config', 'cedarloom', 'cedarloom.json'), kept = readFileSync(user, 'utf8');
   writeFileSync(user, JSON.stringify({ ...JSON.parse(kept), trustedAuthors: ['me'], providers: { issueMap: { 'o/tracker': { issues: 'github', repo: 'o/r' } } } }));
   try {
-    const runId = startFlowRun(start(FLOW, { risk: null, branch: 'feat/1-x', tracker: 'o/tracker', key: false, taskKeys: ['o/tracker#1'], labels: ['cl:ready-for-agent'] }));
+    const runId = startFlowRun(start(FLOW, { branch: 'feat/1-x', tracker: 'o/tracker', key: false, taskKeys: ['o/tracker#1'], labels: ['cl:ready-for-agent'] }));
     await advanceFlowRun(runId, hooks);
     assert.deepEqual([stateOf(runId).outcome, ticket().labels, prompts().length], ['escalated', ['cl:needs-human'], 0]);
     // A risk label would not start it: the start refuses the text too.

@@ -6,12 +6,12 @@ import { test } from 'node:test';
 
 // One state folder per test file: the watcher reads XDG_STATE_HOME once, on import.
 const root = mkdtempSync(join(tmpdir(), 'flow-settle-'));
-process.env.XDG_STATE_HOME = join(root, 'state');
+process.env['XDG_STATE_HOME'] = join(root, 'state');
 const dir = join(root, 'state', 'cedarloom', 'watcher');
 mkdirSync(dir, { recursive: true });
 Object.assign(process.env, { HOME: join(root, 'no-home'), XDG_DATA_HOME: join(root, 'data') });
-mkdirSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom'), { recursive: true });
-writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ watch: { repos: { 'o/a': {} } } }));
+mkdirSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom'), { recursive: true });
+writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ watch: { repos: { 'o/a': {} } } }));
 
 // gh for issue #7 of o/a, open, its labels in labels.json, and its pull request #8, whose added labels it keeps in pr-labels: it keeps each comment posted in comments.jsonl and lists them, and fails each
 // call that adds a label with HTTP 502 while the file down exists.
@@ -42,7 +42,7 @@ if (args[0] === 'pr' && args[1] === 'comment') { appendFileSync(${JSON.stringify
 if (args[0] === 'api' && args[1] === 'graphql' && line.includes('defaultBranchRef')) { console.log(JSON.stringify({ data: { repository: { defaultBranchRef: { name: 'main', target: { oid: '1'.repeat(40), statusCheckRollup: { state: 'SUCCESS' } } }, f0: null, f1: null, f2: null, f3: null } } })); process.exit(0); }
 if (args[0] === 'api' && args[1] === 'graphql') { console.log(JSON.stringify({ data: { repository: { issue: { state: 'OPEN', labels: { nodes: has.map((name) => ({ name })) }, closedByPullRequestsReferences: { nodes: [] } } } } })); process.exit(0); }
 `, { mode: 0o755 });
-process.env.PATH = `${bin}:${process.env.PATH}`;
+process.env['PATH'] = `${bin}:${process.env['PATH']}`;
 
 const { flowEnded, flowHooks, settleFlowRuns } = await import('../src/issues.mts');
 const { appendEvent, readJournal, recordArtifact, reduceRun } = await import('@cedarloom/flow/journal');
@@ -97,12 +97,12 @@ test('flow run pull request to owner: a run that ended escalated after its pull 
   appendEvent(cut, { event: 'pr.pushed', pr: 8, headSha: 'b'.repeat(40) });
   flowHooks.ending(reduceRun(cut, readJournal(cut).events));
   appendEvent(cut, { event: 'run.ended', outcome: 'escalated', reason: 'fix rounds spent' });
-  settleFlowRuns({});
+  settleFlowRuns();
   assert.deepEqual(readFileSync(prLabels, 'utf8').trim().split('\n'), ['labels[]=cl:needs-human']);
 });
 
 test('flow run at needsHuman never: a run without a pull request leaves its queued issue open, out of the queue and without needs-human, with one comment; an escalated one leaves its pull request open without needs-human', (t) => {
-  const config = join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), before = readFileSync(config, 'utf8');
+  const config = join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), before = readFileSync(config, 'utf8');
   writeFileSync(config, JSON.stringify({ ...JSON.parse(before), needsHuman: 'never' }));
   t.after(() => writeFileSync(config, before));
   writeFileSync(labels, JSON.stringify(['cl:session', 'cl:ready-for-agent']));

@@ -6,6 +6,7 @@ import test from 'node:test';
 import { gitProgram } from '@cedarloom/shared/git';
 import { installSessionProvider } from '../../shared/test/ext-provider.mts';
 import type { Job, Memory } from '../src/common.mts';
+import type { Resolved } from '@cedarloom/config/resolve';
 import type { FlowStart } from '../src/runs/facts.mts';
 
 const git = gitProgram()!;
@@ -153,7 +154,9 @@ export const https = () => {
   appendFileSync(join(home, '.gitconfig'), `[url "${join(root, `origin-${n}`)}"]\n\tinsteadOf = ${url}\n`);
   return dir;
 };
-export const start = (id: string, extra: Partial<FlowStart> = {}): FlowStart => ({ repo: 'o/r', clone: clone(), base: 'main', branch: 'cedarloom/1-x', issue: 1, body: 'not a ready spec\n', risk: 'routine', labels: [], taskKeys: ['o/r#1'], template: id, sandbox: 'none', files: [], config: resolveConfig({ project: null, repo: 'o/r' }), ...extra });
+// The config of o/r as a start reads it, with over set.
+export const configWith = (over: Partial<Resolved> = {}): Resolved => ({ ...resolveConfig({ project: null, repo: 'o/r' }), ...over });
+export const start = (id: string, extra: Partial<FlowStart> = {}): FlowStart => ({ repo: 'o/r', clone: clone(), base: 'main', branch: 'cedarloom/1-x', issue: 1, body: 'not a ready spec\n', risk: 'routine', labels: [], taskKeys: ['o/r#1'], template: id, sandbox: 'none', files: [], config: configWith(), ...extra });
 export const stateOf = (runId: string) => reduceRun(runId, readJournal(runId).events);
 export const startsOf = (runId: string, step: string) => readJournal(runId).events.filter((e) => e.event === 'step.started' && e.step === step).length;
 // Stops each open run of runIds and drops their jobs, so no later poll starts or reads their steps.
