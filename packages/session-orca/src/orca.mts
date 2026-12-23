@@ -10,7 +10,7 @@ import { agent } from '@cedarloom/hosts/agent/contract';
 import { workerOf, type Agent, type Worker } from '@cedarloom/hosts/registry';
 import { MAX_RESET_MS } from '@cedarloom/hosts/agent/usage';
 import { ENV_FILE, envOf, pinEnv, quoted, settingsOf } from '@cedarloom/providers/session/pinned-env';
-import { capabilitiesAgent, checkReads, continuedBrief, git, inside, mergeArg, mergeInto, NUDGE, otherHolder, realOr, refuseUnloaded, stateDir, workerEnv, workerSettings } from '@cedarloom/providers/session/worker';
+import { capabilitiesAgent, checkReads, continuedBrief, git, inside, mergeArg, mergeInto, NUDGE, otherHolder, realOr, refuseUnloaded, stateDir, workerEnv, workerSettings, workerStyle } from '@cedarloom/providers/session/worker';
 import { clearRun, FLOW_DRAFT, PR_FIELDS, readBrief, readResult, RESULT, type Result } from '@cedarloom/providers/session/worker-files';
 import { createdSince, jobContainers, removeContainers } from '@cedarloom/providers/session/containers';
 import { JOB_ID } from '@cedarloom/providers/session/process';
@@ -210,7 +210,8 @@ function writeSettings(worktree: string, dir: string, reads: string[] = [], clai
   refuseMainSettings(worktree);
   // Orca's agent starts in an environment of its own, which no settings can name: the pins are the caller's, whose git, gh and node run CedarLoom.
   const pinned = pinEnv(worktree, workerEnv(), { envFile: join(dir, ENV_FILE), local: false, elsewhere: true });
-  const settings = `${JSON.stringify({ ...workerSettings(worktree, [], undefined, undefined, reads), env: pinned.env }, null, 2)}\n`;
+  // On a continue the worktree still holds the job's earlier copy, whose style is no choice of the user's.
+  const settings = `${JSON.stringify({ ...workerSettings(worktree, [], undefined, undefined, reads), ...workerStyle(worktree, false), env: pinned.env }, null, 2)}\n`;
   const folder = join(worktree, '.claude');
   mkdirSync(folder, { recursive: true });
   if (!lstatSync(folder).isDirectory()) throw new Error('.claude in the worktree is no folder');

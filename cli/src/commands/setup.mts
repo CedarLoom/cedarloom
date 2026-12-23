@@ -4,6 +4,7 @@ import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { type Agent, HOSTS } from '@cedarloom/hosts/registry';
+import { shortAnswerSteps } from '@cedarloom/hosts/short-answers';
 import { scan, Usage } from '../arguments.mts';
 import { command } from '../command.mts';
 import { type Edit, type SetKey } from '../config-edit.mts';
@@ -73,9 +74,10 @@ async function setupCommand(command: Setup) {
     if (!named && (!owner || (owner.enabled !== false && (await ownerRepositories(repo.split('/')[0] ?? '')).some((r) => same(r.nameWithOwner, repo) && r.isFork)))) items.push({ name: 'watch add', target: repo, path: c.path });
     const settingsFile = join(process.env['CLAUDE_CONFIG_DIR'] || join(homedir(), '.claude'), 'settings.json');
     const settings = readJson(settingsFile) as Doc | undefined;
-    if (cfg.features['rules'] && settings?.['outputStyle'] === undefined) steps.push(`output style: add "outputStyle": "cedarloom:CedarLoom" to ${settingsFile}, the plugin's style with the working rules' section Write for the reader`);
     if (settings?.['statusLine'] === undefined) steps.push(`status line: add "statusLine": { "type": "command", "command": "cedarloom statusline" } to ${settingsFile}, the watcher's running jobs and your open steps`);
   }
+
+  steps.push(...SELECTED.filter((a) => agents.includes(a)).flatMap((a) => shortAnswerSteps(a, c.path)));
 
   // Check @cedarloom/skills plugin presence across detected hosts (keeping copilot out of agents.mts).
   const skillsPin = readSkillsPin(pluginFolder());

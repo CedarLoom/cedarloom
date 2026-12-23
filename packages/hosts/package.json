@@ -1,7 +1,7 @@
 {
   "name": "@cedarloom/hosts",
   "private": true,
-  "description": "What CedarLoom knows of each agent CLI it runs on: its program, model and effort rules, hooks, agent files, install commands and state folder.",
+  "description": "What CedarLoom knows of each agent CLI it runs on: its program, model and effort rules, hooks, agent files, install commands, state folder and setting for short answers.",
   "license": "MIT",
   "type": "module",
   "exports": {
@@ -18,6 +18,7 @@
     "./copilot": "./src/copilot.mts",
     "./host": "./src/host.mts",
     "./opencode": "./src/opencode.mts",
-    "./registry": "./src/registry.mts"
+    "./registry": "./src/registry.mts",
+    "./short-answers": "./src/short-answers.mts"
   }
 }

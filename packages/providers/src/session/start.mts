@@ -24,12 +24,13 @@ import { sandbox } from '../sandbox/registry.mts';
 import { createdSince, jobContainers, removeContainers } from './containers.mts';
 import { credentialsInput, credentialsOf, scrubbed, stageKey, type Credentials } from './credentials.mts';
 import { credentialed } from './origin.mts';
+import { mainCheckout } from './pinned-env.mts';
 import { readJob, writeJob } from './process.mts';
 import { accountOf, inBox, pluginDirs, pluginFolders, pluginsOf, prepareClaude, refuseHooksOff, refuseOldCli, workerPlugin } from './settings.mts';
 import { ANY_SESSION, jobsDir, tempOf, type Job } from './status.mts';
 import { checkReads, COMMIT, composeProject, continuedBrief, git, inside, mergeArg, refusal, refuseFallback, workerEnv, wrapped, type WorkerAccount } from './worker.mts';
 import { BRIEF, EXCLUDED, readBrief, RESULT, writeBrief } from './worker-files.mts';
-import { adoptJob, cloned, foreignGit, mainCheckout, prepareJob } from './worktree.mts';
+import { adoptJob, cloned, foreignGit, prepareJob } from './worktree.mts';
 
 // The command whose run subcommand is a job's own process.
 const COMMAND = fileURLToPath(new URL('plain.mts', import.meta.url));

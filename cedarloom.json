@@ -41,6 +41,7 @@
         "packages/hosts/src/host.mts",
         "packages/hosts/src/opencode.mts",
         "packages/hosts/src/registry.mts",
+        "packages/hosts/src/short-answers.mts",
         "packages/hosts/src/agent/guard-probe.mts",
         "packages/config/src/guard-names.mts",
         "packages/config/src/guard-calls.mts",

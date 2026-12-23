@@ -51,5 +51,13 @@ export const claude = {
   minimum: 'claudeCode',
   container: { plugin: null, config: null, env: (home) => ({ CLAUDE_CONFIG_DIR: join(home, '.claude'), DISABLE_AUTOUPDATER: '1' }), args: [] },
   process: { id: 'CLAUDE_PID', entrypoint: 'CLAUDE_CODE_ENTRYPOINT', data: 'CLAUDE_PLUGIN_DATA' },
-  style: 'setting',
+  // https://code.claude.com/docs/en/output-styles: the value's letter case counts.
+  shortAnswers: {
+    key: 'outputStyle',
+    value: 'Concise',
+    file: 'settings.json',
+    project: { local: '.claude/settings.local.json', shared: '.claude/settings.json' },
+    own: (text) => (JSON.parse(text) as { outputStyle?: string } | null)?.outputStyle,
+    gone: 'cedarloom:CedarLoom',
+  },
 } satisfies Host;

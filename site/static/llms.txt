@@ -14,7 +14,7 @@
 ## Optional
 
 - [The plugin](https://cedarloom.github.io/cedarloom/reference/plugins): the agents, the features and the model map
-- [Working rules](https://cedarloom.github.io/cedarloom/reference/plugins/rules): the working rules, the output style and the mishap log
+- [Working rules](https://cedarloom.github.io/cedarloom/reference/plugins/rules): the working rules, each agent's setting for short answers and the mishap log
 - [Questions](https://cedarloom.github.io/cedarloom/reference/plugins/questions): terminal questions and owner questions
 - [GitHub](https://cedarloom.github.io/cedarloom/reference/plugins/github): the guard, GitHub texts, review threads, checks and untrusted input
 - [Bench](https://cedarloom.github.io/cedarloom/reference/plugins/bench): the bench, its report and suites from finished tasks

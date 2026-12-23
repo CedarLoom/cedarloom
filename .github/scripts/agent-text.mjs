@@ -24,9 +24,9 @@ export const NAMES = {
 
 // The files only one agent loads, from the plugin folder; its notes from the repository.
 const OWN = {
-  claude: ['packages/hosts/src/agent/claude-notes.md', 'instructions/style.md', 'instructions/worker.md', 'claude-code/agents'],
+  claude: ['packages/hosts/src/agent/claude-notes.md', 'instructions/worker.md', 'claude-code/agents'],
   codex: ['packages/hosts/src/agent/codex-notes.md', 'codex/agents'],
-  antigravity: ['packages/hosts/src/agent/antigravity-notes.md', 'agents', 'rules'],
+  antigravity: ['packages/hosts/src/agent/antigravity-notes.md', 'agents'],
   opencode: ['packages/hosts/src/agent/opencode-notes.md', 'opencode/agents'],
   copilot: ['packages/hosts/src/agent/copilot-notes.md', 'copilot/agents'],
 };

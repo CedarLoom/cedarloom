@@ -1,12 +1,11 @@
-# Working rules, output style and mishap log
+# Working rules, short answers and mishap log
 
-This page of [the plugin](index.md) states the working rules, the output style and the mishap log.
+This page of [the plugin](index.md) states the working rules, each agent's setting for short answers and the mishap log.
 
 ## Working rules
 
 - With `features.rules` on, the plugin adds the working rules in [instructions/global.md](../../plugins/cedarloom/instructions/global.md) to the context of each session, at `SessionStart` on startup, `/clear` and compaction (a resumed session keeps its earlier copy).
 - In Claude Code, Codex and Copilot CLI, a `SubagentStart` hook adds the sections Safe by default and Claims carry evidence verbatim to each subagent: built-in, custom or another plugin's, but Copilot CLI's built-in `general-purpose` agent, for which it runs no such hook ([hooks reference](https://docs.github.com/en/copilot/reference/hooks-reference)). The plugin's own agents (`cedarloom:*` in Claude Code, `cedarloom-*` in Codex and Copilot CLI) get nothing, since their definitions carry their own lines. A subagent gets no organization rules file. On Antigravity it gets no copy, and on OpenCode the start scripts run in its session ([Agents](index.md#agents)). Every subagent works from its brief and agent definition.
-- The section Write for the reader sits in [instructions/style.md](../../plugins/cedarloom/instructions/style.md). Claude Code loads it as the plugin's [output style](#output-style) where your settings select that style, and Antigravity as the plugin rule `rules/writing.md`; elsewhere the hook adds it after the rules.
 - For the full simplicity rules, the [ponytail](https://github.com/DietrichGebert/ponytail) plugin works as a companion.
 - The skills name a working-rules section where they need the rule instead of repeating it.
 - Before work on an issue, a session rates its confidence in what done means. When it is low, the session builds nothing and asks with a sharper issue; a worker puts that into its `question` ([Decide or ask](../working-rules.md#decide-or-ask)).
@@ -18,22 +17,27 @@ This page of [the plugin](index.md) states the working rules, the output style a
 - An organization adds its rules to every session on a machine with `rules.extra` in the user config, the absolute path of a text file, as `{ "rules": { "extra": "/etc/acme/agent-rules.md" } }`. The hook adds the file right after the working rules, under the heading `# Organization rules`, at the tier of the project's instruction files ([Precedence](../working-rules.md#precedence)). With `features.rules` off it adds neither. Keep the file outside any clone a pull request can change.
 - A user keeps rules for one repository on their machine alone with `rules.extra` in that repository's `repos` section of the user config, as `{ "repos": { "acme/app": { "rules": { "extra": "/Users/me/.config/cedarloom/rules/acme-app.md" } } } }` (`cedarloom config set --scope local rules.extra <path>`). The hook adds it after the organization's file, under the heading `# Local rules`, in sessions whose repository's origin is that repository, for every agent. Keep it outside the clone too: a file in the clone is one a worker or a pull request can write. A sandboxed worker reads it only in the user config's folder, as `~/.config/cedarloom/rules/`, and there it reads every repository's local file.
 - `rules` is set in the user config and its `repos` sections only: the project config (`cedarloom.json`) that sets it is refused. The hook reads `rules.extra` alone, so a user config the loader refuses for another key still adds the files.
-- The working rules, Write for the reader (counted even where an output style carries it), the heading and the file together stay below 9,500 bytes, since Claude Code replaces a session start context above 10,000 characters with a preview ([Hooks](https://code.claude.com/docs/en/hooks)). Codex cuts this hook's text above 4,000 tokens, which a file in a dense script can reach below that size.
+- The working rules, the heading and the file together stay below 9,500 bytes, since Claude Code replaces a session start context above 10,000 characters with a preview ([Hooks](https://code.claude.com/docs/en/hooks)). Codex cuts this hook's text above 4,000 tokens, which a file in a dense script can reach below that size.
 - A file is not added when it is missing, unreadable or too long (the organization's and the local file share the room the working rules leave), when `rules` is malformed, or when the user config cannot be read or is no valid JSON and names `"rules"`. The hook then warns the user with the error (on Antigravity, OpenCode and Copilot CLI in the hook log only) and tells the session, in a fixed line without the path, to do no work and have the user fix `rules.extra`. The hook asks no agent to stop the session (Claude Code does not stop at session start), so that stop is an instruction.
 - Every session the hook runs in gets the file: an interactive one, and a worker or scheduled run the watcher starts. A session provider that starts sessions with another environment (a terminal window: [Session providers](../providers/session.md)) reads the user config of that environment.
-- `cedarloom config show` names each instruction layer the hook adds and its file (`instructions` in `--json`), and the error that keeps the organization's or the local file out. It does not list `instructions/style.md`, Write for the reader, which the hook adds after the working rules where no output style carries it.
+- `cedarloom config show` names each instruction layer the hook adds and its file (`instructions` in `--json`), and the error that keeps the organization's or the local file out.
 
-## Output style
+## Short answers
 
-- The manifest's `outputStyles` names [instructions/style.md](../../plugins/cedarloom/instructions/style.md): the style `CedarLoom`, the working rules' section Write for the reader ([Output styles](https://code.claude.com/docs/en/output-styles)).
-- Each agent loads Write for the reader its own way. Antigravity loads `rules/writing.md`, an `always_on` rule `agent-files.mjs` writes from the style ([Build plugins](https://antigravity.google/docs/build-plugins)). Codex documents no plugin route for instructions ([Build plugins](https://developers.openai.com/codex/plugins/build)), so the rules hook adds Write for the reader there, on Copilot CLI, and on OpenCode, whose plugin hook puts it into the system prompt.
-- It applies where Claude Code's `outputStyle` setting is `cedarloom:CedarLoom`. Your own `outputStyle` always wins: the plugin forces no style.
-- With `features.rules` on, `cedarloom setup` names as your step setting `"outputStyle": "cedarloom:CedarLoom"` in `~/.claude/settings.json` (`$CLAUDE_CONFIG_DIR` when set) where that file sets no style. To switch back everywhere, remove that key; `/output-style` saves its choice in the current project's `.claude/settings.local.json` only ([Output styles](https://code.claude.com/docs/en/output-styles)). A watcher's `claude -p` worker reads the settings of its own Claude Code config folder, so one on another account's folder gets Write for the reader from the hook.
-- Where no setting selects the style, the working rules hook adds Write for the reader to the session start, after the rules, while `features.rules` is on. It reads `outputStyle` from the user, project and local settings files, the last that sets one winning; a style selected only in managed settings or by `--settings` gets Write for the reader twice. `features.rules` switches the hook's copy, not a style your settings select, nor Antigravity's rule.
-- The hook decides at startup, `/clear` and compaction. A style switched during a session, or before a resume, takes effect from the next message, so the session can hold Write for the reader twice or not at all until the next `/clear` or compaction.
-- `keep-coding-instructions: true` keeps Claude Code's software engineering instructions beside it.
-- It sits in the system prompt, so it survives compaction without the hook. A subagent runs its own system prompt and gets no style; a fork inherits it.
-- `/output-style` lists it as `cedarloom:CedarLoom`. The system prompt holds it under `# Output Style: cedarloom:CedarLoom`.
+CedarLoom ships no output style. How short an agent answers is that agent's own setting, one fact per agent in `packages/hosts`:
+
+| Agent | Setting | File | Source |
+|---|---|---|---|
+| Claude Code | `"outputStyle": "Concise"`, in this letter case | `~/.claude/settings.json` (`$CLAUDE_CONFIG_DIR` when set) | [Output styles](https://code.claude.com/docs/en/output-styles) |
+| Codex | `model_verbosity = "low"`; unset, the model's default | `~/.codex/config.toml` (`$CODEX_HOME` when set) | [Configuration reference](https://developers.openai.com/codex/config-reference) |
+| Antigravity | none: its `verbosity` sets how much of the work the conversation shows, not how the agent writes | | [CLI settings](https://antigravity.google/docs/cli-settings) |
+| OpenCode | none to set: it asks the GPT models it knows to take `textVerbosity` for `low` itself, and your own value in its config wins | | [OpenCode's source](https://github.com/anomalyco/opencode/blob/v1.19.6/packages/opencode/src/provider/transform.ts) |
+| Copilot CLI | none documented: its `reasoningSummary` sets the summaries of its reasoning, not the answers | | [Configuration directory](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-config-dir-reference) |
+
+- `cedarloom setup` names the setting as your step for each of your agents whose file sets none. It changes nothing itself, and a value you set stays.
+- An `outputStyle` of `cedarloom:CedarLoom` names a style that does not exist. `cedarloom setup` names replacing it as your step, in your settings and in the repository's `.claude/settings.json` and `.claude/settings.local.json`, where `/output-style` saves its choice; `cedarloom health` warns of one in your settings (`short-answers`).
+- A worker starts with the setting: Claude Code through `--settings`, Codex through `-c`. Under Orca, Claude Code gets it through the worktree's `.claude/settings.local.json`, and Codex does not get it. A value you or, in Claude Code, the project's settings or the main checkout's local settings hold wins, and so does a settings file that cannot be read.
+- `features.rules` does not switch these settings: they are yours.
 
 ## Mishap log
 

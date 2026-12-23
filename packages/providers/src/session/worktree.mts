@@ -4,11 +4,9 @@ import { createHash, randomUUID } from 'node:crypto';
 import { appendFileSync, closeSync, constants, existsSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { credentialed, refuseOtherOrigin, sandboxOrigin } from './origin.mts';
+import { mainCheckout } from './pinned-env.mts';
 import { git, inside, mergeInto, otherHolder, realOr, refusal } from './worker.mts';
 import { clearRun } from './worker-files.mts';
-
-// The main checkout of the clone repo names, from the clone and never from a worker's worktree.
-export const mainCheckout = (repo: string) => dirname(git(repo, 'rev-parse', '--path-format=absolute', '--git-common-dir'));
 
 // A sandboxed job's worktree is a clone of its own (prepareJob); every other job's is a linked worktree of the clone.
 export const cloned = (job: { sandbox?: string }) => job.sandbox !== undefined && job.sandbox !== 'none';

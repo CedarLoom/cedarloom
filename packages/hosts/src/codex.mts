@@ -54,5 +54,6 @@ export const codex = {
     args: [],
   },
   process: null,
-  style: null,
+  // https://developers.openai.com/codex/config-reference; unset, the model's default. A value in any table, as a profile's, is the user's own.
+  shortAnswers: { key: 'model_verbosity', value: 'low', file: 'config.toml', own: (text) => /^[ \t]*["']?model_verbosity["']?[ \t]*=[ \t]*["']?(\w+)/m.exec(text)?.[1] },
 } satisfies Host;

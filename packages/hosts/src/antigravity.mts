@@ -6,8 +6,8 @@ export const antigravity = {
   name: 'Antigravity',
   program: 'agy',
   bundle: 'antigravity',
-  // Antigravity reads agents/, rules/ and hooks.json from the plugin root alone.
-  files: ['.antigravity-plugin/', 'agents/', 'rules/', 'hooks.json', 'hooks/antigravity.mts'],
+  // Antigravity reads agents/ and hooks.json from the plugin root alone.
+  files: ['.antigravity-plugin/', 'agents/', 'hooks.json', 'hooks/antigravity.mts'],
   hookFile: 'hooks.json',
   modes: UNATTENDED,
   modelProblem: (model) => vendorModelProblem(model, 'antigravity') ?? (LOW.test(model) ? '--model names an effort below medium' : null),
@@ -56,5 +56,6 @@ export const antigravity = {
     args: ['--settings', JSON.stringify({ modelProvider: 'gemini' })],
   },
   process: null,
-  style: 'file',
+  // Its verbosity sets how much of the work the conversation shows, not how the agent writes (https://antigravity.google/docs/cli-settings).
+  shortAnswers: null,
 } satisfies Host;

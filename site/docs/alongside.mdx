@@ -39,7 +39,6 @@ Both plugins reach beyond CedarLoom's own runs. Once installed, they shape every
 ### The `cedarloom` plugin
 
 - **Working rules.** At session start, after `/clear` and after compaction, a hook adds the working rules ([`global.md`](../../plugins/cedarloom/instructions/global.md)): think first, classify the risk, decide or ask, simplicity, surgical changes, verify in proportion, safe by default, claims carry evidence. In Claude Code and Codex, each subagent also gets Safe by default and Claims carry evidence ([Working rules](/reference/working-rules)).
-- **Write for the reader.** The writing style ([`style.md`](../../plugins/cedarloom/instructions/style.md)): short, direct, result first.
 - **The model line and agent notes.** One line naming the model of each role, and notes on how your agent runs commands, questions and reviews. They come with the plugin on all four agents and have no switch.
 - **The guard.** Before each shell command and file edit, a hook refuses `gh` merges, releases, settings changes, token commands and edits of the owner's files, in every session of Claude Code, Codex, Antigravity, OpenCode and Copilot CLI ([Guard](/reference/plugins/github#guard)).
 - **Away mode.** While you are away, a hook refuses the question tool ([Terminal questions](/reference/plugins/questions#terminal-questions)).
@@ -49,13 +48,15 @@ Codex runs a plugin's hooks only once you trust them in `/hooks`, so on Codex ea
 
 How each part arrives differs by agent:
 
-| Agent | Working rules | Write for the reader |
-|---|---|---|
-| Claude Code | added at session start | the output style `cedarloom:CedarLoom` where your `outputStyle` setting picks it, else added after the rules |
-| Codex | added at session start, once you trust the plugin's hooks in `/hooks` | added after the rules |
-| Antigravity | added at session start | the always-on rule `rules/writing.md` |
-| OpenCode | in the system prompt of each request | added after the rules |
-| Copilot CLI | added at session start | added after the rules |
+| Agent | Working rules |
+|---|---|
+| Claude Code | added at session start |
+| Codex | added at session start, once you trust the plugin's hooks in `/hooks` |
+| Antigravity | added at session start |
+| OpenCode | in the system prompt of each request |
+| Copilot CLI | added at session start |
+
+The plugin ships no output style. For short answers, use your agent's own setting: `cedarloom setup` names it where the agent has one ([Short answers](/reference/plugins/rules#short-answers)).
 
 The full table per agent, with the guard and the question switch: [Agents](/reference/plugins#agents).
 
@@ -68,7 +69,6 @@ It adds general skills you can use without the watcher: `audit`, `backlog`, `kai
 | To turn off | Do this |
 |---|---|
 | The working rules | `cedarloom config set features.rules false` |
-| Write for the reader | turn `features.rules` off, which turns off the working rules too, and in Claude Code also remove `outputStyle` from your settings; on Antigravity it stays while the plugin is installed |
 | The guard | `cedarloom config set features.guard false` |
 | Away mode and the question switch | `cedarloom config set features.away false` |
 | The session log | `cedarloom config set monitor.scripts false` |

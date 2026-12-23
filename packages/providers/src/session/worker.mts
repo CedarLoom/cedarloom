@@ -10,11 +10,12 @@ import type { AccountProviderName, WrappedCommand } from '@cedarloom/contracts/a
 import { agent } from '@cedarloom/hosts/agent/contract';
 import { hostPlugin } from '@cedarloom/hosts/agent/installs';
 import { workerOf, type Agent, type Worker } from '@cedarloom/hosts/registry';
+import { startShortAnswers } from '@cedarloom/hosts/short-answers';
 import { hookFreeGit } from '@cedarloom/shared/git';
 import { requireProgram } from '@cedarloom/shared/lock';
 import { stateFolder, userFolder } from '@cedarloom/shared/state';
 import { accountsProvider } from '../accounts/registry.mts';
-import { REPO_VARS } from './pinned-env.mts';
+import { mainCheckout, REPO_VARS } from './pinned-env.mts';
 import { JOB_ID, readJob } from './process.mts';
 import { BRIEF, readBrief, RESULT } from './worker-files.mts';
 
@@ -179,6 +180,13 @@ export function workerSettings(worktree: string, extraEnabled: string[] = [], ms
   const off = pluginList(worktree, ms, account).map((p) => p.id).filter((id) => !id.endsWith('@builtin'));
   const on = account !== undefined ? [] : [CEDARLOOM, ...dependencies(), ...extraEnabled];
   return { disableAllHooks: false, permissions: { deny: [...DENY, ...reads.map((folder) => `Edit(/${folder}/**)`)], ...(reads.length ? { allow: reads.map((folder) => `Read(/${folder}/**)`) } : {}) }, enabledPlugins: Object.fromEntries([...off.map((id) => [id, false]), ...on.map((id) => [id, true])]) };
+}
+
+// Claude Code's setting for short answers, for a worker's settings beside workerSettings: empty where the user or the project set their own.
+// local false: worktree's local settings are the worker's own.
+export function workerStyle(worktree: string, local = true): Record<string, string> {
+  const short = startShortAnswers('claude', { folder: worktree, main: mainCheckout(worktree), local });
+  return short === null ? {} : { [short.key]: short.value };
 }
 
 /** Why Claude Code would run a worker in worktree without CedarLoom, the guard with it, undefined where it loads the plugin id: with args,

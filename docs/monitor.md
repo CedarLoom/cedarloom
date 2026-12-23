@@ -8,7 +8,7 @@ Shows what your agents do: a [mishap log](plugins/rules.md#mishap-log) with `/ka
 
 ## Health notices
 
-What [`cedarloom health`](cli/health.md#cedarloom-health---json) finds reaches you once, three ways. Each check also reports `since`, the time its status last changed (the watcher's state folder keeps it in `health.json`), and `fix`, what to do about it for the checks CedarLoom can name a cause for (the watcher not running, stale claims, leftover containers, orphan processes).
+What [`cedarloom health`](cli/health.md#cedarloom-health---json) finds reaches you once, three ways. Each check also reports `since`, the time its status last changed (the watcher's state folder keeps it in `health.json`), and `fix`, what to do about it for the checks CedarLoom can name a cause for (the watcher not running, stale claims, leftover containers, orphan processes, an output style that no longer exists).
 
 - **App.** Each failed or warned check is one attention entry, `health:<check id>`, on Home and in the inbox, and a row on the Health page. A mark covers it until the check's `since` changes.
 - **Mishap.** The daily mishap detectors record each warned or failed check as the cause `health-<check id>`, with one Seen line per day however often the check is read; a check named after a repository (`branch-red:<owner/repo>`) records none.

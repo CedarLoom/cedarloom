@@ -43,19 +43,12 @@ test('working rules hook: adds the rules at session start by default and nothing
   assert.equal(run(SESSION, { env: config({ rules: false }) }), null);
 });
 
-test('working rules hook: adds Write for the reader after the rules, in Claude Code unless its settings select the output style that carries it', () => {
-  const style = /\n## Claims carry evidence\n[\s\S]*\n## Write for the reader\n/;
-  const user = mkdtempSync(join(tmpdir(), 'working-rules-claude-'));
-  const project = mkdtempSync(join(tmpdir(), 'working-rules-project-'));
-  const env = { CLAUDE_CONFIG_DIR: user, CLAUDE_PROJECT_DIR: project };
-  assert.ok(style.test(run(SESSION, { env, args: ['--agent', 'codex'] }).additionalContext));
-  assert.ok(style.test(run(SESSION, { env }).additionalContext));
-  writeFileSync(join(user, 'settings.json'), JSON.stringify({ outputStyle: 'cedarloom:CedarLoom' }));
-  assert.ok(!run(SESSION, { env }).additionalContext.includes('## Write for the reader'));
-  // The local settings outrank the user's.
-  mkdirSync(join(project, '.claude'));
-  writeFileSync(join(project, '.claude', 'settings.local.json'), JSON.stringify({ outputStyle: 'Explanatory' }));
-  assert.ok(style.test(run(SESSION, { env }).additionalContext));
+test('working rules hook: a session of each agent gets the citation line once and no section on writing style', () => {
+  for (const agent of ['claude', 'codex', 'antigravity', 'opencode', 'copilot']) {
+    const { additionalContext } = run(SESSION, { args: ['--agent', agent] });
+    assert.equal(additionalContext.split('owner/repo#number').length, 2, agent);
+    assert.ok(!additionalContext.includes('## Write for the reader'), agent);
+  }
 });
 
 test('working rules hook: gives a subagent Safe by default and Claims carry evidence alone, a cedarloom agent nothing, and nothing when the feature rules is off', () => {

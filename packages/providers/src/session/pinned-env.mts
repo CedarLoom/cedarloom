@@ -75,13 +75,15 @@ export type Pins = {
   srt?: boolean;
 };
 
+/** The main checkout of the clone that dir, a checkout of it, belongs to. */
+export const mainCheckout = (dir: string) => dirname(hookFreeGit(dir)('rev-parse', '--path-format=absolute', '--git-common-dir').trim());
+
 /** The env block of a worker's settings in worktree, its ENV_FILE written, and what its start says of it. env: what the worker is
  * started with. Refuses a value no pin can keep out. */
 export function pinEnv(worktree: string, env: Env, { envFile, user = true, local = true, elsewhere = false, boxed = false, srt = false }: Pins): { env: Record<string, string>; note: string | null } {
   const trusted: Env = { ...env, ...(user ? envOf(join(env['CLAUDE_CONFIG_DIR'] || join(env['HOME'] || homedir(), '.claude'), 'settings.json')) : {}) };
   // By precedence, lowest first: project, local, and the main checkout's local settings, which a linked worktree reads too.
-  const main = dirname(hookFreeGit(worktree)('rev-parse', '--path-format=absolute', '--git-common-dir').trim());
-  const files = [join(worktree, '.claude', 'settings.json'), ...(local ? [join(worktree, '.claude', 'settings.local.json'), join(main, '.claude', 'settings.local.json')] : [])];
+  const files = [join(worktree, '.claude', 'settings.json'), ...(local ? [join(worktree, '.claude', 'settings.local.json'), join(mainCheckout(worktree), '.claude', 'settings.local.json')] : [])];
   const project = new Map<string, { value: string; file: string }>();
   for (const file of files) for (const [name, value] of Object.entries(envOf(file))) if (!DROPPED.test(name) && !OWN.includes(name)) project.set(name, { value, file });
   const shown = (file: string) => (file.startsWith(join(worktree, '.claude')) ? relative(worktree, file) : file);

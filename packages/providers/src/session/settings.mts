@@ -13,7 +13,7 @@ import { claudeDependencyPluginDirs } from '@cedarloom/shared/skills';
 import { accountsProvider } from '../accounts/registry.mts';
 import { tokenEnv } from '../sandbox/srt.mts';
 import { ENV_FILE, pinEnv } from './pinned-env.mts';
-import { PLUGIN_LIST_MS, refusal, refuseUnloaded, withoutClaudeConfigDir, workerEnv, workerSettings, type WorkerAccount } from './worker.mts';
+import { PLUGIN_LIST_MS, refusal, refuseUnloaded, withoutClaudeConfigDir, workerEnv, workerSettings, workerStyle, type WorkerAccount } from './worker.mts';
 
 // The time both claude plugin lists of a sandboxed start get together (start.mts VERSION_MS counts it in).
 const PLUGINS_MS = 20_000;
@@ -93,7 +93,7 @@ export function workerPlugin(agent: Agent): string {
 export const pluginFolders = (plugin: string, dirs: string[], account: WorkerAccount | undefined, boxed: boolean) =>
   boxed ? [plugin, ...dirs] : account ? [...new Set([plugin, ...claudeDependencyPluginDirs(), ...dirs])] : dirs;
 
-/** Writes a Claude Code worker's settings (workerSettings, with more over them, and the pinned environment, pinEnv) to file and
+/** Writes a Claude Code worker's settings (workerSettings and workerStyle, with more over them, and the pinned environment, pinEnv) to file and
  * refuses a start that would not load CedarLoom with them (refuseUnloaded). Both listings together keep to the time of one. Returns
  * the line that names the variables pinned, null where no project file sets one. */
 export function prepareClaude(worktree: string, file: string, folders: string[], account: WorkerAccount | undefined, box: { name: string; tokens: Tokens } | undefined, reads: string[], more: object = {}) {
@@ -102,7 +102,7 @@ export function prepareClaude(worktree: string, file: string, folders: string[],
   const env = account ? withoutClaudeConfigDir(workerEnv()) : workerEnv();
   // A sandbox's run sets the tokens: a project's value over one refuses the start, not the run.
   const pinned = pinEnv(worktree, box ? { ...env, ...tokenEnv(env, box.tokens) } : env, { envFile: join(dirname(file), ENV_FILE), user: !boxed && !account, elsewhere: account !== undefined, boxed, srt: box?.name === 'srt' });
-  writeFileSync(file, `${JSON.stringify({ ...workerSettings(worktree, [], ms, account, reads), ...more, env: pinned.env }, null, 2)}\n`);
+  writeFileSync(file, `${JSON.stringify({ ...workerSettings(worktree, [], ms, account, reads), ...workerStyle(worktree), ...more, env: pinned.env }, null, 2)}\n`);
   refuseUnloaded(worktree, file, folders, { account, boxed, ms: Math.max(1, until - Date.now()) });
   return pinned.note;
 }
