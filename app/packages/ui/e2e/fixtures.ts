@@ -352,18 +352,13 @@ export const marksStore = (markedAt: string): { answers: Answers; sent: unknown[
   const post = (request: Request): Reply => {
     const { action, ids } = AttentionMark.parse(request.postDataJSON());
     sent.push({ action, ids });
+    const state = action === 'seen' ? 'seen' : 'resolved';
     const entries = ids.map((entry) => {
       const [id = entry, event] = entry.split(/=(?=\d{4}-\d\d-\d\dT[\d:.]{12}Z$)/);
-      return event === undefined ? { id } : { id, event };
+      return event === undefined ? { id, state, at: markedAt } : { id, state, at: markedAt, event };
     });
     const kept = marks.filter(({ id }) => !entries.some((entry) => entry.id === id));
-    marks =
-      action === 'restore'
-        ? kept
-        : [
-            ...kept,
-            ...entries.map((entry) => ({ ...entry, state: action === 'seen' ? 'seen' : 'resolved', at: markedAt })),
-          ];
+    marks = action === 'restore' ? kept : [...kept, ...entries];
     return [200, { marks }];
   };
   return { answers: { 'GET /api/attention': () => [200, { marks }], 'POST /api/attention': post }, sent };
