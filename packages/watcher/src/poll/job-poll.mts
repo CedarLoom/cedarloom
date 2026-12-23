@@ -171,7 +171,7 @@ function withinLimits(p: JobsPoll, job: Job, read: { s: Status | undefined; unre
   // An agent that refused the worker's work, as its permission mode for its account, gets no start until the watcher restarts.
   if (s.refused) {
     job.refused = true;
-    if (job.agent && (job.pr === undefined || job.followUp)) memory.refused.set(job.agent, { why: escaped(s.reason ?? 'refused its work'), at: null });
+    if (job.agent) memory.refused.set(job.agent, { why: escaped(s.reason ?? 'refused its work'), at: null });
   }
   // A running worker's usage of each metric switched on, for list; it is capped once one passes its cap in force. Unreadable tokens
   // never do, and keep the last usage read; minutes is its active time. The owner's cap marks only a job it applies to while it runs.

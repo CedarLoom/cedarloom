@@ -71,7 +71,7 @@ process.env.PATH = `${bin}:${process.env.PATH}`;
 
 const { cycle } = await import('../src/poll/cycle.mts');
 const { logAt } = await import('../src/common.mts');
-const { listRuns } = await import('@cedarloom/flow/journal');
+const { appendEvent, listRuns } = await import('@cedarloom/flow/journal');
 const { advanceFlowRun, alertsOf } = await import('../src/flow-runner.mts');
 const memory = () => ({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Map(), machine: { incident: null } });
 // An open draft of o/lo by me on branch headRefName, as gh pr list gives it.
@@ -88,6 +88,13 @@ const run = (jobs = [], keep = false) => {
   logAt('info');
   try { cycle(memory()); } finally { console.log = log; }
   return { lines, started: listRuns().runs.filter((r) => r.issue !== null).sort((a, b) => a.runId.localeCompare(b.runId)).map((r) => [r.repo, r.issue]) };
+};
+
+// A flow run of no issue whose build step ended and whose pull request #6 of o/lo is open.
+const built = () => {
+  rmSync(join(dir, 'runs'), { recursive: true, force: true });
+  appendEvent('flow-9', { event: 'run.started', repo: 'o/lo', template: 'builtin/implement', risk: 'routine', issue: null, pr: null, branch: 'issue-9', taskKeys: [] });
+  appendEvent('flow-9', { event: 'pr.pushed', pr: 6, headSha: 'e'.repeat(40) });
 };
 
 // The agents of the build steps the next cycle starts for the runs of the last one, as [issue, agent], of the template build-first.
@@ -170,8 +177,8 @@ test('watcher limits: only a pull request a worker opened counts toward maxOpenP
   try {
     assert.deepEqual(run().started, [['o/lo', 3]]);
     writeFileSync(join(root, 'prs-lo.json'), JSON.stringify([pr(4, 'release-please--branches--main'), pr(5, 'my-own-change'), pr(6, 'issue-9')]));
-    const worker = { job: 'worker-9', sessionProvider: provider, repo: 'o/lo', branch: 'issue-9', pr: 6, handled: true, started: new Date().toISOString() };
-    const { lines, started } = run([worker]);
+    built();
+    const { lines, started } = run([], true);
     assert.deepEqual(started, []);
     assert.ok(lines.includes('o/lo#3: not picked: it waits for room under repo o/lo maxOpenPullRequests 1 (1 open, 0 starting)'), lines.join('\n'));
   } finally { rmSync(join(root, 'prs-lo.json')); }
@@ -182,11 +189,11 @@ test('watcher limits: an alert fix skips open limit, so in a low repository at i
   writeFileSync(join(dir, 'queue.json'), JSON.stringify(['o/lo#3']));
   writeFileSync(join(root, 'prs-lo.json'), JSON.stringify([pr(6, 'issue-9')]));
   writeFileSync(join(root, 'alerts-lo.json'), `${JSON.stringify({ number: 7, severity: 'critical', ecosystem: 'npm', package: 'lodash', manifest: 'package.json', patched: '4.17.21' })}\n`);
-  const worker = { job: 'worker-9', sessionProvider: provider, repo: 'o/lo', branch: 'issue-9', pr: 6, handled: true, started: new Date().toISOString() };
+  built();
   try {
-    const { lines, started } = run([worker]);
+    const { lines, started } = run([], true);
     assert.deepEqual(started, []);
-    assert.deepEqual(listRuns().runs.filter((r) => r.issue === null).map((r) => [r.branch, alertsOf(r).alerts]), [['cedarloom/dependabot-7', ['o/lo dependabot-7-fix']]]);
+    assert.deepEqual(listRuns().runs.filter((r) => r.issue === null && r.runId !== 'flow-9').map((r) => [r.branch, alertsOf(r).alerts]), [['cedarloom/dependabot-7', ['o/lo dependabot-7-fix']]]);
     assert.ok(lines.includes('o/lo#3: not picked: it waits for room under repo o/lo maxOpenPullRequests 1 (1 open, 1 starting), behind o/lo dependabot alert #7'), lines.join('\n'));
   } finally { for (const f of [join(root, 'prs-lo.json'), join(root, 'alerts-lo.json'), join(dir, 'alerts.json')]) rmSync(f, { force: true }); }
 });
@@ -312,7 +319,8 @@ test('watcher: an issue with an emptied build list and an override that names no
   writeFileSync(join(root, 'prs-lo.json'), JSON.stringify([pr(6, 'issue-9')]));
   writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, session: provider, models: { build: [{ agent: 'opencode', model: 'colab/Qwen/Qwen3.8-27B-FP8' }] }, features: { judge: true }, scoring: { auto: true }, flow: { triggers: { implement: { enabled: true } } }, watch: { repos: { 'o/hi': { enabled: false }, 'o/lo': { path: join(root, 'lo'), maxOpenPullRequests: 1 } } } }));
   try {
-    const { lines, started } = run([{ job: 'worker-9', sessionProvider: provider, repo: 'o/lo', branch: 'issue-9', pr: 6, handled: true, started: new Date().toISOString() }]);
+    built();
+    const { lines, started } = run([], true);
     assert.deepEqual(started, []);
     assert.ok(lines.includes('o/lo#1: not picked: it waits for room under repo o/lo maxOpenPullRequests 1 (1 open, 0 starting)'), lines.join('\n'));
     assert.deepEqual(lines.filter((l) => l.includes('a start waits')), []);
