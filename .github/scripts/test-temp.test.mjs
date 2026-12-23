@@ -8,13 +8,13 @@ import { testFolder } from '../../packages/shared/test/temp.mts';
 
 const helper = new URL('../../packages/shared/test/temp.mts', import.meta.url).href;
 // A run of its own under base, which makes a folder and ends as `end` says.
-const run = (base, end) => spawnSync(process.execPath, ['--input-type=module', '-e', `const { testFolder } = await import(${JSON.stringify(helper)}); testFolder('a-'); ${end}`], { env: { PATH: process.env.PATH, TMPDIR: base, TEMP: base, TMP: base }, encoding: 'utf8' });
+const run = (base, end) => spawnSync(process.execPath, ['--input-type=module', '-e', `const { testFolder } = await import(${JSON.stringify(helper)}); testFolder('a-'); ${end}`], { env: { PATH: process.env.PATH, TMPDIR: base, TEMP: base, TMP: base }, encoding: 'utf8', timeout: 30_000 });
 
 test('a failed and a stopped run leave no folder', { skip: process.platform === 'win32' }, () => {
   const base = testFolder('temp-');
-  for (const end of ["throw new Error('failed')", "process.kill(process.pid, 'SIGTERM'); setInterval(() => {}, 1000)"]) {
-    run(base, end);
-    assert.deepEqual(readdirSync(base), [], end);
+  for (const [end, status, signal] of [["throw new Error('failed')", 1, null], ["process.kill(process.pid, 'SIGTERM'); setInterval(() => {}, 1000)", null, 'SIGTERM']]) {
+    const r = run(base, end);
+    assert.deepEqual([r.status, r.signal, readdirSync(base)], [status, signal, []], r.stderr);
   }
 });
 

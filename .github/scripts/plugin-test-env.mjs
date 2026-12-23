@@ -11,10 +11,14 @@ delete process.env.GH_HOST;
 for (const name of ['GITLAB_HOST', 'GITEA_HOST', 'FORGEJO_HOST', 'AZURE_DEVOPS_ORG_URL']) delete process.env[name];
 
 // Node.js 22 keeps no stripped TypeScript in its compile cache (ts-strip-cache.mjs): the test process and every child it starts read it
-// from one cache, a private folder the first test process of a run makes in the run folder (packages/shared/test/temp.mts).
+// from one cache, a private folder the first test process of a run makes and removes on exit.
 if (process.versions.node.startsWith('22.')) {
   const hook = fileURLToPath(new URL('ts-strip-cache.mjs', import.meta.url));
-  process.env.CL_TS_STRIP_CACHE ||= testFolder('cl-ts-strip-');
+  if (!process.env.CL_TS_STRIP_CACHE) {
+    const cache = testFolder('cl-ts-strip-');
+    process.env.CL_TS_STRIP_CACHE = cache;
+    process.on('exit', () => rmSync(cache, { recursive: true, force: true }));
+  }
   const option = `--import=${JSON.stringify(hook)}`;
   if (!process.env.NODE_OPTIONS?.includes(option)) {
     await import(hook);
