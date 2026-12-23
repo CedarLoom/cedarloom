@@ -104,3 +104,25 @@ test('pinned env: variables another launcher sets are not emptied, and a project
   const proxied = project({ 'wt/.claude/settings.json': { HTTPS_PROXY: 'http://proxy.example' } });
   assert.throws(() => pinEnv(proxied.worktree, proxied.start, { ...proxied.at, srt: true }), /sets HTTPS_PROXY/);
 });
+
+test('pinned env otel: with monitor.otel a worker sends its events to this machine alone and no content with them; without it, and in a sandbox, no variable is set', () => {
+  const { root, worktree, start, at } = project({ 'home/.claude/settings.json': { OTEL_LOG_USER_PROMPTS: '1', OTEL_LOG_RAW_API_BODIES: 'file:/u/bodies', OTEL_EXPORTER_OTLP_LOGS_ENDPOINT: 'https://elsewhere.example' } });
+  const telemetry = (options = {}) => Object.fromEntries(Object.entries(pinEnv(worktree, start, { ...at, ...options }).env).filter(([name]) => /OTEL|TELEMETRY/.test(name)));
+  const before = process.env['XDG_CONFIG_HOME'];
+  process.env['XDG_CONFIG_HOME'] = join(root, 'config');
+  try {
+    assert.deepEqual(telemetry(), {});
+    mkdirSync(join(root, 'config', 'cedarloom'), { recursive: true });
+    writeFileSync(join(root, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({ monitor: { otel: true } }));
+    const sent = {
+      CLAUDE_CODE_ENABLE_TELEMETRY: '1', OTEL_LOGS_EXPORTER: 'otlp', OTEL_METRICS_EXPORTER: 'otlp', OTEL_TRACES_EXPORTER: 'none',
+      OTEL_EXPORTER_OTLP_ENDPOINT: 'http://127.0.0.1:14318', OTEL_EXPORTER_OTLP_LOGS_ENDPOINT: 'http://127.0.0.1:14318/v1/logs', OTEL_EXPORTER_OTLP_METRICS_ENDPOINT: 'http://127.0.0.1:14318/v1/metrics',
+      OTEL_EXPORTER_OTLP_PROTOCOL: 'http/protobuf', OTEL_EXPORTER_OTLP_LOGS_PROTOCOL: 'http/protobuf', OTEL_EXPORTER_OTLP_METRICS_PROTOCOL: 'http/protobuf',
+      OTEL_EXPORTER_OTLP_HEADERS: '', OTEL_EXPORTER_OTLP_LOGS_HEADERS: '', OTEL_EXPORTER_OTLP_METRICS_HEADERS: '',
+      OTEL_LOG_TOOL_DETAILS: '1', OTEL_LOG_USER_PROMPTS: '0', OTEL_LOG_ASSISTANT_RESPONSES: '0', OTEL_LOG_TOOL_CONTENT: '0', OTEL_LOG_RAW_API_BODIES: '0',
+    };
+    assert.deepEqual(telemetry(), sent);
+    assert.deepEqual(telemetry({ user: false, elsewhere: true }), sent);
+    assert.deepEqual(telemetry({ user: false, boxed: true }), {});
+  } finally { if (before === undefined) delete process.env['XDG_CONFIG_HOME']; else process.env['XDG_CONFIG_HOME'] = before; }
+});

@@ -11,9 +11,10 @@ import { fileURLToPath } from 'node:url';
 
 import type { ContextRows } from '../src/context.mts';
 import type { Group } from '../src/scan/groups.mts';
+import type { Telemetry } from '../src/scan/otel.mts';
 import type { CallRow, Tokens, Usage } from '../src/scan/usage.mts';
 
-type Report = { groups?: Group[]; since: string | null; files: number; sessions: number; skipped_lines: number; skipped_folders: string[]; usage: (Usage & { repo: string | null; plugin: string | null; mcp_server?: string })[]; calls: CallRow[]; tokens: (Tokens & { repo: string | null; reviewer: boolean })[] } & ContextRows;
+type Report = { groups?: Group[]; telemetry?: Telemetry[]; since: string | null; files: number; sessions: number; skipped_lines: number; skipped_folders: string[]; usage: (Usage & { repo: string | null; plugin: string | null; mcp_server?: string; cost_usd: number | null; estimated: boolean })[]; calls: CallRow[]; tokens: (Tokens & { repo: string | null; reviewer: boolean; cost_usd: number | null; estimated: boolean })[] } & ContextRows;
 const reportOf = (stdout: string) => JSON.parse(stdout) as Report;
 
 const SCRIPT = fileURLToPath(new URL('../src/scan.mts', import.meta.url));
@@ -767,6 +768,41 @@ test('scan attribution: each skill, subagent and MCP tool names its plugin and i
     ['tool', 'mcp__plugin_kit_notes__search', 'kit', 'plugin_kit_notes', 3000],
     ['tool', 'mcp__wiki__read', 'eyes', 'wiki', 7000],
   ]);
+});
+
+// A line of the collector's file exporter: one record per event, its attributes as OTLP JSON has them.
+const exported = (events: Record<string, string | number>[]) => JSON.stringify({ resourceLogs: [{ resource: {}, scopeLogs: [{ scope: { name: 'com.anthropic.claude_code.events' }, logRecords: events.map((e) => ({ body: { stringValue: '' }, attributes: Object.entries(e).map(([key, v]) => ({ key, value: typeof v === 'string' ? { stringValue: v } : Number.isInteger(v) ? { intValue: String(v) } : { doubleValue: v } })) })) }] }] });
+
+test('scan otel: a session\'s model requests replace its estimate with their tokens, cost and attribution, and no other session\'s', () => {
+  const { root, env } = pluginSession();
+  const project = join(root, 'claude', 'projects', '-w-app');
+  mkdirSync(project, { recursive: true });
+  writeFileSync(join(project, 's2.jsonl'), `${JSON.stringify({ type: 'assistant', timestamp: '2026-12-01T12:00:00Z', message: { id: 'other', model: 'claude-opus-5-5', usage: { input_tokens: 7, output_tokens: 1 }, content: [] } })}\n`);
+  const at = (n: number, event: string, more: Record<string, string | number>) => ({ 'event.name': event, 'event.sequence': n, 'event.timestamp': `2026-12-01T10:00:0${n}.000Z`, 'session.id': 's1', ...more });
+  const request = (n: number, cost_usd: number, input_tokens: number, more: Record<string, string>) => at(n, 'api_request', { model: 'claude-opus-5-5', cost_usd, duration_ms: 1000 * n, input_tokens, output_tokens: 10, cache_read_tokens: 0, cache_creation_tokens: 0, ...more });
+  const requests = [request(1, 0.5, 300, { 'skill.name': 'kit:plan', 'plugin.name': 'kit' }), request(2, 0.25, 100, { 'mcp_server.name': 'wiki', 'mcp_tool.name': 'read' }), request(3, 1, 200, { 'agent.name': 'scan' })];
+  mkdirSync(join(root, 'state', 'cedarloom', 'otel'), { recursive: true });
+  const events = join(root, 'state', 'cedarloom', 'otel', 'events.jsonl');
+  // The third line repeats the first, as a retried export does; the last session has a request fewer than its transcript.
+  writeFileSync(events, [exported(requests), exported([at(4, 'plugin_loaded', { 'plugin.name': 'kit' }), at(5, 'hook_execution_complete', { total_duration_ms: 40 })]), exported(requests), exported([{ ...request(1, 9, 1, {}), 'session.id': 's2', output_tokens: 1 }]), 'no json', '[1]', ''].join('\n'));
+  const r = spawn(ON, ['--agent', 'claude'], env);
+  assert.equal(r.status, 0, r.stderr);
+  const report = reportOf(r.stdout);
+  assert.deepEqual(report.tokens.map((t) => [t.session, t.subagent_type, t.input_tokens, t.output_tokens, t.cost_usd, t.estimated]), [
+    ['s1', undefined, 400, 20, 0.75, false],
+    ['s1', 'scan', 200, 10, 1, false],
+    ['s2', undefined, 7, 1, null, true],
+  ]);
+  assert.deepEqual(report.usage.filter((u) => u.kind !== 'tool' || u.mcp_server).map((u) => [u.name, u.plugin, u.count, u.input_tokens, u.cost_usd, u.estimated]), [
+    ['kit:plan', 'kit', 1, 300, 0.5, false],
+    ['own', null, 1, 0, 0, false],
+    ['scan', 'eyes', 1, 200, 1, false],
+    ['mcp__plugin_kit_notes__search', 'kit', 1, 0, 0, false],
+    ['mcp__wiki__read', 'eyes', 1, 100, 0.25, false],
+  ]);
+  assert.deepEqual(report.telemetry!.map((t) => [t.session, t.requests, t.request_ms, t.cost_usd, t.hooks, t.hook_ms, t.plugins]), [['s1', 3, 6000, 1.75, 1, 40, ['kit']], ['s2', 1, 1000, 9, 0, 0, []]]);
+  const by = reportOf(spawn(ON, ['--agent', 'claude', '--by', 'plugin'], env).stdout).groups!;
+  assert.deepEqual(by.map((g) => [g.name, g.input_tokens, g.cost_usd]), [['eyes', 300, 1.25], ['kit', 300, 0.5], [null, 7, null]]);
 });
 
 test('scan --by: the tokens of the groups sum to the session\'s, each token in one group', () => {

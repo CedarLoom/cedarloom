@@ -3402,6 +3402,11 @@
           "type": "boolean",
           "default": false,
           "description": "The monitor's issues switch."
+        },
+        "otel": {
+          "type": "boolean",
+          "default": false,
+          "description": "The monitor's otel switch."
         }
       },
       "description": "The monitor's switches and the mishap log's folder.",

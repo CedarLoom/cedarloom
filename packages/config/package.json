@@ -25,6 +25,7 @@
     "./resolve": "./src/resolve.mts",
     "./setting-keys": "./src/setting-keys.mts",
     "./settings-guard": "./src/settings-guard.mts",
+    "./settings-monitor": "./src/settings-monitor.mts",
     "./triggers": "./src/triggers.mts",
     "./verdict": "./src/verdict.mts"
   }

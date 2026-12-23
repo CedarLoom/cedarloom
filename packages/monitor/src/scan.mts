@@ -17,6 +17,7 @@ import { codex } from './scan/codex.mts';
 import { lines, parsed } from './scan/files.mts';
 import { type By, type Group, GROUPS, groupsOf, pluginOf, serverOf } from './scan/groups.mts';
 import { opencode } from './scan/opencode.mts';
+import { telemetry } from './scan/otel.mts';
 import { addSpent, type CallRow, type Kind, NAME, type Reader, scanOf, sumOf, type Tokens, type Usage, zero } from './scan/usage.mts';
 
 const HELP = `Usage scan: counts what your agents used, from the session transcripts of Claude Code in \${CLAUDE_CONFIG_DIR:-~/.claude}/projects,
@@ -33,14 +34,14 @@ node scan.mts [--since <period>] [--agent <agent>] [--project <name>] [--worktre
   --ccusage        the ccusage script that prices the sessions, which cedarloom report names; empty: it is not installed
   --hash-projects  label each repository and project with a short hash of its name instead of the name
   --json           print the counts as JSON instead of the Markdown table of the top tools, skills and subagents
-It reads transcripts and sessions.jsonl and the inventories of the CedarLoom state folder and writes nothing. The output holds agent, plugin and MCP
+It reads transcripts, and sessions.jsonl, the inventories and the telemetry of the CedarLoom state folder and writes nothing. The output holds agent, plugin and MCP
 server names, names, counts, days, last use times, durations, costs in US dollars, session ids, inventory hashes, model names, hashed account ids, repository and project labels, token totals and CI-watch times only, and with
 monitor.context on token sums, call counts and rewrite causes per group and tool result sizes in characters.
 It runs while monitor.scripts is on in the user config cedarloom.json, as it is by default.`;
 
-const SCHEMA_VERSION = 14;
+const SCHEMA_VERSION = 15;
 // Every key the output may hold; the output is checked against it before it is printed.
-const ALLOWED = new Set(['schema_version', 'since', 'files', 'sessions', 'skipped_lines', 'skipped_folders', 'usage', 'calls', 'tokens', 'agent', 'project', 'repo', 'session', 'day', 'kind', 'name', 'count', 'errors', 'repeats', 'ci_waits', 'last_used', 'model', 'account', 'subagent', 'subagent_type', 'reviewer', 'input_tokens', 'output_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens', 'startup', 'cache_rewrites', 'tool_results', 'role', 'resend', 'flagged', 'cause', 'largest', 'total', 'inventories', 'inventory', 'wall_ms', 'plugin', 'mcp_server', 'cost_usd', 'estimated', 'groups', 'unpriced_tokens']);
+const ALLOWED = new Set(['schema_version', 'since', 'files', 'sessions', 'skipped_lines', 'skipped_folders', 'usage', 'calls', 'tokens', 'agent', 'project', 'repo', 'session', 'day', 'kind', 'name', 'count', 'errors', 'repeats', 'ci_waits', 'last_used', 'model', 'account', 'subagent', 'subagent_type', 'reviewer', 'input_tokens', 'output_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens', 'startup', 'cache_rewrites', 'tool_results', 'role', 'resend', 'flagged', 'cause', 'largest', 'total', 'inventories', 'inventory', 'wall_ms', 'plugin', 'mcp_server', 'cost_usd', 'estimated', 'groups', 'unpriced_tokens', 'telemetry', 'requests', 'request_ms', 'hooks', 'hook_ms', 'plugins']);
 const READERS: Reader[] = [claude, codex, antigravity, opencode];
 const NAMES = new Intl.ListFormat('en-GB', { type: 'disjunction' }).format(READERS.map((reader) => HOSTS[reader.agent].name));
 const AGENTS: string[] = READERS.map((reader) => reader.agent);
@@ -67,6 +68,7 @@ async function scan(args: string[], scores: boolean, context: boolean) {
   const { usage, tokens, cwds, below, measured } = scanned;
   // An agent whose transcripts are read: --agent's, and with --temp each, for its sessions below that folder.
   for (const reader of READERS) if (scanned.wanted(reader.agent) || values.temp !== undefined) await reader.read(scanned);
+  const told = await telemetry(scanned);
 
   // A session's repository: its line in sessions.jsonl, else the one of its last working folder that is still a git work tree.
   const recorded = await recordedSessions();
@@ -104,16 +106,17 @@ async function scan(args: string[], scores: boolean, context: boolean) {
   const costs = values.ccusage === undefined ? undefined : sessionCosts(values.ccusage, new Set(spent.map((r) => r.agent)), from);
   const priced = costs && prices(costs);
   const price = (row: { agent: Agent; session: string }, model: string) => priced?.(row.agent, scanned.parts.get(`${row.agent}\0${row.session}`) ?? [row.session], model) ?? null;
-  const usageRows = used.map(({ by, ...row }) => {
-    let cost: number | null = 0;
-    for (const [model, n] of by) {
+  const usageRows = used.map(({ by, usd, ...row }) => {
+    let cost: number | null = usd ?? 0;
+    if (usd === undefined) for (const [model, n] of by) {
       const found = price(row, model);
       cost = found && cost !== null ? cost + found.rate * n : null;
     }
     const setup = setupOf(row.session), server = row.kind === 'tool' ? serverOf(row.agent, row.name, setup) : null;
-    return { ...row, plugin: pluginOf(row.agent, row.kind, row.name, setup), ...(server === null ? {} : { mcp_server: server }), cost_usd: priced ? cost : null, estimated: true };
+    return { ...row, plugin: pluginOf(row.agent, row.kind, row.name, setup), ...(server === null ? {} : { mcp_server: server }), cost_usd: priced || usd !== undefined ? cost : null, estimated: usd === undefined };
   });
-  const tokenRows = spent.map((row) => {
+  const tokenRows = spent.map(({ usd, ...row }) => {
+    if (usd !== undefined) return { ...row, cost_usd: usd, estimated: false };
     const found = price(row, row.model);
     return { ...row, cost_usd: found && found.rate * sumOf(row), estimated: !found?.own };
   });
@@ -150,6 +153,11 @@ async function scan(args: string[], scores: boolean, context: boolean) {
     return kept(project, repo) ? { project: shown(project), repo: repo === null ? null : shown(repo) } : null;
   }, (t) => ((t.role === 'session' || t.role === 'worker') && below(cwds.get(t.session)?.[0]) ? 'reviewer' : t.role), (session) => waits.get(session) ?? []);
   const counted = new Set([...usageRows, ...tokenRows].map((row) => row.session));
+  // What the telemetry of a counted session says of it.
+  const telemetryRows = told.flatMap(({ agent, session, ...sums }) => {
+    const row = tokenRows.find((r) => r.agent === agent && r.session === session);
+    return row ? [{ agent, project: row.project, repo: row.repo, session, ...sums }] : [];
+  });
   const report = {
     schema_version: SCHEMA_VERSION,
     since: values.since === 'all' ? null : new Date(from).toISOString(),
@@ -162,6 +170,7 @@ async function scan(args: string[], scores: boolean, context: boolean) {
     tokens: tokenRows,
     inventories: [...recorded.inventories].filter(([session]) => counted.has(session)).map(([session, inventory]) => ({ session, inventory })),
     ...(groups ? { groups } : {}),
+    ...(telemetryRows.length ? { telemetry: telemetryRows } : {}),
     ...contextRows,
   };
   check(report);

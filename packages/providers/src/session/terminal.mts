@@ -16,6 +16,7 @@ import { removeJob } from './cleanup.mts';
 import { credentialsInput, renewal, stageKey, tokensOf } from './credentials.mts';
 import { accountOf, pluginDirs, pluginFolders, pluginsOf, prepareClaude, workerPlugin } from './settings.mts';
 import { boxJobOf, probe, runEnv, sandboxOf, startJob } from './start.mts';
+import { telemetryArgs } from './otel.mts';
 import { quoted, repinEnv } from './pinned-env.mts';
 import { capabilitiesAgent, composeProject, git, refusal, stateDir, workerEnv, wrapped, type WorkerAccount } from './worker.mts';
 import { EXCLUDED, PROMPT, readResult, writeBrief, type Result } from './worker-files.mts';
@@ -115,7 +116,7 @@ function start(argv: string[]) {
     const folders = !workerSettings ? [] : boxed ? pluginFolders(boxed.plugin, boxed.dirs, account, true) : pluginFolders(account ? workerPlugin(worker.agent) : '', dirs, account, false);
     const note = workerSettings ? prepareClaude(worktree, join(dir, 'settings.json'), folders, account, boxed ? { name: boxed.box.name, tokens: boxed.credentials!.tokens } : undefined, reads, settings) : null;
     const extra = workerSettings ? ['--settings', join(dir, 'settings.json'), ...(boxed ? [] : folders.flatMap((d) => ['--plugin-dir', d]))] : [];
-    const cliArgs = agent(worker.agent).args(worker, 'session', PROMPT, extra);
+    const cliArgs = [...(boxed ? [] : telemetryArgs(worker.agent)), ...agent(worker.agent).args(worker, 'session', PROMPT, extra)];
     const execArgv = account ? (() => { const w = wrapped(account, cliArgs); return [w.file, ...w.args]; })() : [cli, ...cliArgs];
     // From the probe on, a failed start ends a runner that took no tokens, and what srt made for the job goes with the rollback.
     let runner: Job | undefined;

@@ -6,6 +6,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import { hookFreeGit } from '@cedarloom/shared/git';
+import { telemetryEnv } from './otel.mts';
 
 /** The file of the project's values, in the job's folder. */
 export const ENV_FILE = 'env.sh';
@@ -106,7 +107,8 @@ export function pinEnv(worktree: string, env: Env, { envFile, user = true, local
   // Started from a Claude Code session, env may hold a project's own value already: each name the files set is said then.
   const set = [...project].filter(([name, { value }]) => value !== trusted[name] || env['CLAUDECODE']);
   return {
-    env: { ...Object.fromEntries(pinned), CEDARLOOM_WORKER: '1', CLAUDE_ENV_FILE: envFile },
+    // A sandboxed worker, which reads neither the caller's settings nor an account's, does not reach the collector on this host's loopback.
+    env: { ...Object.fromEntries(pinned), ...(user || elsewhere ? telemetryEnv() : {}), CEDARLOOM_WORKER: '1', CLAUDE_ENV_FILE: envFile },
     note: set.length ? `cedarloom: the worker keeps the environment it was started with for ${set.map(([name]) => name).join(', ')}, set in ${[...new Set(set.map(([, { file }]) => shown(file)))].join(', ')}: only its Bash commands can get the project's values` : null,
   };
 }

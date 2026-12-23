@@ -9,6 +9,7 @@
     "./cost": "./src/cost.mts",
     "./export-fields": "./src/export-fields.mts",
     "./inventory": "./src/inventory.mts",
+    "./otel": "./src/otel.mts",
     "./score": "./src/score.mts"
   }
 }

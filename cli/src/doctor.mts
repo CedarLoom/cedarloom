@@ -43,7 +43,7 @@ function machineHere(): Machine {
   });
   return { ...(agent ? { agent } : {}), ...(own ? { own } : {}), ...(refused === undefined ? {} : { refused }), usageOff, config, resolved, usage: once(() => usageScan(own)) };
 }
-// Runs no model and writes no state but the day's usage scan, the branch rules read and the list of session profile folders an accounts
+// Runs no model and writes no state but the day's usage scan, the branch rules read, the telemetry collector's config and the list of session profile folders an accounts
 // provider names (the hooks run on a temporary state folder):
 // each check as a line, or all as one JSON document. The checks run at once. True when one fails.
 export async function doctor(json: boolean) {

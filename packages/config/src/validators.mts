@@ -7,7 +7,7 @@ export const validators: Record<string, Validator | undefined> = {
   "mode": { form: '0bb58be5d6f022892054d9944a3b7e7b95bb807e0e084f52b435e4b5b0ce0d36', check: validate52 },
   "labels": { form: 'd5a34de2f7863da291943725d4adadb7c5fccdb23cfbaa922171c50006cf377b', check: validate53 },
   "dispatchWorkflows": { form: '314b7b774741837defce363d9c2a1f2a8f99e5c7420a9174520a9cc7cd364886', check: validate75 },
-  "monitor": { form: 'ad4c2520d7496e37ffb3947956a0c217cbcdd0d9b2134848d0ad2c760d9443be', check: validate76 },
+  "monitor": { form: 'b82ed0b43da5809f4d6087b4de0cb6e5dec5cdf03d4daaef49fb2bd07ac0322e', check: validate76 },
   "kaizen": { form: 'eb1714ec50ce108a18f533ce23ad438af1ca1fa9ed941c50c5fe46d3bae6ffb8', check: validate77 },
   "scoring": { form: '87a2341f5722e390935a5d3506e5b02d312277f8361946ad123cee00f7f57d59', check: validate78 },
   "bench": { form: 'f6855a9f52f39a48725a2988da4e60010a442483dec363490dc1dc4a08ce64b4', check: validate79 },
@@ -284,7 +284,7 @@ let vErrors = null;
 let errors = 0;
 if(data && typeof data == "object" && !Array.isArray(data)){
 for(const key0 of Object.keys(data)){
-if(!(((((((key0 === "folder") || (key0 === "scripts")) || (key0 === "mishaps")) || (key0 === "analyze")) || (key0 === "context")) || (key0 === "issues")) || (pattern3.test(key0)))){
+if(!((((((((key0 === "folder") || (key0 === "scripts")) || (key0 === "mishaps")) || (key0 === "analyze")) || (key0 === "context")) || (key0 === "issues")) || (key0 === "otel")) || (pattern3.test(key0)))){
 const err0 = {instancePath,params:{additionalProperty: key0}};
 vErrors = joined(vErrors, [err0]);
 errors++;
@@ -325,10 +325,17 @@ vErrors = joined(vErrors, [err5]);
 errors++;
 }
 }
+if(data.otel !== undefined && func0.call(data, "otel")){
+if(typeof data.otel !== "boolean"){
+const err6 = {instancePath:instancePath+"/otel",params:{}};
+vErrors = joined(vErrors, [err6]);
+errors++;
+}
+}
 }
 else {
-const err6 = {instancePath,params:{}};
-vErrors = joined(vErrors, [err6]);
+const err7 = {instancePath,params:{}};
+vErrors = joined(vErrors, [err7]);
 errors++;
 }
 validate76.errors = vErrors;

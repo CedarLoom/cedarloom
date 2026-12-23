@@ -55,10 +55,16 @@ export function groupsOf(by: By, cells: Cell[], usage: Usage[], { setupOf, inven
   };
   const timed = rowName[by];
   const groups = new Map<string | null, Group>();
-  const groupOf = (name: string | null) => groups.get(name) ?? groups.set(name, { name, wall_ms: timed && name !== null ? 0 : null, cost_usd: null, estimated: rowName[by] !== undefined && by !== 'inventory', unpriced_tokens: 0, ...zero() }).get(name)!;
+  const groupOf = (name: string | null) => groups.get(name) ?? groups.set(name, { name, wall_ms: timed && name !== null ? 0 : null, cost_usd: null, estimated: false, unpriced_tokens: 0, ...zero() }).get(name)!;
   for (const cell of cells) {
     const group = groupOf(cellName[by](cell));
     addSpent(group, cell);
+    if (cell.usd !== undefined) {
+      group.cost_usd = (group.cost_usd ?? 0) + cell.usd;
+      continue;
+    }
+    // A transcript names no item of a turn's tokens, so their split over a group's items is an estimate.
+    group.estimated ||= timed !== undefined && by !== 'inventory';
     const found = price(cell, cell.model);
     if (!found) group.unpriced_tokens += sumOf(cell);
     else {

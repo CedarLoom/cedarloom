@@ -23,15 +23,17 @@ export type Kind = 'tool' | 'skill' | 'subagent' | 'reference';
 export type Spent = Record<(typeof TOKENS)[number], number>;
 // Tokens with their sum per model (by), from which a row's cost is computed.
 export type Credited = Spent & { by: Map<string, number> };
+// The cost the session's own telemetry gives (otel.mts), where it has any.
+type Exact = { usd?: number };
 // wall_ms: a tool call's time to its result, a skill's from its load to the last record before the next load, prompt or end, a subagent's
 // from its spawn to its result or, when it ran on in the background, to its transcript's last record; summed over the row's calls.
-export type Usage = { agent: Agent; project: string; session: string; day: string; kind: Kind; name: string; count: number; errors: number; last_used: string; wall_ms: number; repeats?: number; ci_waits?: [string, string][] } & Credited;
+export type Usage = { agent: Agent; project: string; session: string; day: string; kind: Kind; name: string; count: number; errors: number; last_used: string; wall_ms: number; repeats?: number; ci_waits?: [string, string][] } & Credited & Exact;
 export type CallRow = { agent: Agent; repo: string | null; kind: Kind; name: string; count: number; errors: number; sessions: number; last_used: string; wall_ms: number; plugin: string | null; mcp_server?: string; cost_usd: number | null; estimated: boolean } & Spent;
 // subagent_type: the type a subagent's transcript names (Claude Code's agentType, Codex's agent_role), where it names one.
-export type Tokens = { agent: Agent; project: string; session: string; day: string; model: string; account: string | null; subagent: boolean; subagent_type?: string } & Spent;
+export type Tokens = { agent: Agent; project: string; session: string; day: string; model: string; account: string | null; subagent: boolean; subagent_type?: string } & Spent & Exact;
 // Part of a session's tokens: those of the turns on one model and account under one skill, in one subagent, that went to one tool. Each
 // token is in one cell, so the cells summed by any of these names give the session's total.
-export type Cell = { agent: Agent; project: string; session: string; model: string; account: string | null; subagent: string | null; skill: string | null; tool: string | null } & Spent;
+export type Cell = { agent: Agent; project: string; session: string; model: string; account: string | null; subagent: string | null; skill: string | null; tool: string | null } & Spent & Exact;
 // The counts of one transcript: a tool call's rows (call: the tool's, with its input), the tokens of a model response, their split into
 // cells over the tools its turn called, and the type of the subagent it is, where only its spawn names one.
 export type Counter = { bump: (time: string, kind: Kind, n: string) => Usage; call: (time: string, tool: string, input: string) => Usage; spend: (day: string, model: string, used: Spent, account?: string | null) => void; attribute: (model: string, used: Spent, skill: Usage | undefined, tools: (string | null)[], account?: string | null) => void; subagentIs: (type: string) => void };
