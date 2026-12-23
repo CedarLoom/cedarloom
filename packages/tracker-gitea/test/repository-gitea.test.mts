@@ -452,3 +452,14 @@ test('forgejo trigger events: a tag\'s run has no branch', () => {
   const { on } = makeProvider({ 'GET /repos/acme/app/actions/runs': { status: 200, headers: {}, body: JSON.stringify({ workflow_runs }) } }, 'forgejo');
   assert.equal(on.triggerEvents('acme/app', 'workflow.completed', { branches: ['main'] }, '2026-01-01T00:00:00Z').length, 2);
 });
+
+test('forgejo run jobs: a failed job listed without steps is a lost runner only where the job itself has none', () => {
+  const jobs = (...list: object[]) => ({ status: 200, headers: {}, body: JSON.stringify(list) });
+  const { on } = makeProvider({
+    'GET /repos/acme/app/actions/runs/50/jobs': jobs({ id: 1, name: 'test', status: 'failure' }, { id: 2, name: 'lost', status: 'failure' }, { id: 3, name: 'old', status: 'failure' }),
+    'GET /repos/acme/app/actions/jobs/1': { status: 200, headers: {}, body: JSON.stringify({ id: 1, name: 'test', status: 'failure', steps: [{ number: 1, name: 'run', status: 'failure', started: '2026-12-15T10:00:00Z', stopped: '2026-12-15T10:01:00Z' }] }) },
+    'GET /repos/acme/app/actions/jobs/2': { status: 200, headers: {}, body: JSON.stringify({ id: 2, name: 'lost', status: 'failure' }) },
+    'GET /repos/acme/app/actions/jobs/3': 'not-found',
+  }, 'forgejo');
+  assert.deepEqual(on.runJobs('acme/app', 50).map((j) => j.steps.map((s) => [s.name, s.conclusion, s.startedAt])), [[['run', 'failure', '2026-12-15T10:00:00Z']], [], [['old', 'failure', null]]]);
+});

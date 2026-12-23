@@ -51,7 +51,7 @@ export const linkOf = (session: unknown): SessionLink | null => {
 export const jobAt = (job: Job) => `${job.repo}${job.pr === undefined ? ` ${job.branch}` : `#${job.pr}`}`;
 // Whether job's take is recorded taken, its worker's exit confirmed (stopForTake), by the take runs the poll read.
 export const takenStopped = (takes: TakesSnapshot, job: Job, jobs: Job[]) => keysOf(job, jobs).some((k) => Object.hasOwn(takes.claims, k) && takes.runs.some((r) => r.runId === takes.claims[k]!.runId && r.claim.state === 'taken'));
-// How long `take` and `stop` wait for another caller's stop of the same take: a plain stop takes up to ten seconds.
+// How long `take` and `stop` wait for another caller's stop of the same take: a plain stop takes up to 25 seconds.
 export const TAKE_STOP_WAIT = 60_000;
 // Stops the worker of job for its take of generation, and records the claim taken once its exit is confirmed: the stop returned with
 // no container kept running or unread, and its status reads no worker that runs or waits, or its provider no longer knows the job.

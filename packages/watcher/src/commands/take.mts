@@ -50,7 +50,7 @@ export function takeCommand(target: string) {
     });
     return { job, generation: ev.generation };
   });
-  // Outside jobs.json's lock: a stop takes up to ten seconds, and the poll that reads the worker's end meanwhile skips it (takeMoved).
+  // Outside jobs.json's lock: a stop takes up to 25 seconds, and the poll that reads the worker's end meanwhile skips it (takeMoved).
   let s: Status | undefined;
   try { s = stopForTake(took.job, took.generation); } catch (e) {
     throw new Error(`${target}: taking, worker ${took.job.job} not stopped: ${message(e)}; the watcher stops it at its next poll`);
