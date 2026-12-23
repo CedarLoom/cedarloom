@@ -18,8 +18,8 @@ const link = (path: string) => { try { return lstatSync(path).isSymbolicLink(); 
 
 // The user's settings of each host, which switch its plugins on, and the plugin as the hosts installed it. A link there leads to a
 // contributor's checkout, which a session edits: linked judges the link itself, which it may not remove or replace. Copilot keeps its
-// list of installed plugins in config.json, which it alone writes.
-const settings = (env: NodeJS.ProcessEnv, keys: Keys) => identity([join(claudeFolder(env), 'settings.json'), join(codexFolder(env), 'config.toml'), join(copilotFolder(env), 'settings.json'), ...['opencode.json', 'opencode.jsonc'].map((name) => join(userFolder(env), '..', 'opencode', name))].filter((path) => existsSync(path)), [], keys);
+// list of installed plugins in config.json, which it alone writes, so its settings.json counts also before it is made.
+const settings = (env: NodeJS.ProcessEnv, keys: Keys) => identity([join(copilotFolder(env), 'settings.json'), ...[join(claudeFolder(env), 'settings.json'), join(codexFolder(env), 'config.toml'), ...['opencode.json', 'opencode.jsonc'].map((name) => join(userFolder(env), '..', 'opencode', name))].filter((path) => existsSync(path))], [], keys);
 const plugins = (env: NodeJS.ProcessEnv) => [join(pluginsFolder(env), 'cache', 'cedarloom', 'cedarloom'), join(pluginsFolder(env), 'marketplaces', 'cedarloom'), join(codexFolder(env), 'plugins', 'cache', 'cedarloom', 'cedarloom'), join(antigravityFolder(env), 'antigravity', 'plugins', 'cedarloom'), join(antigravityFolder(env), 'config', 'plugins', 'cedarloom'), join(copilotFolder(env), 'installed-plugins', 'cedarloom', 'cedarloom')];
 const installed = (env: NodeJS.ProcessEnv, keys: Keys) => identity([join(pluginsFolder(env), 'installed_plugins.json'), join(copilotFolder(env), 'config.json')].filter((path) => existsSync(path)), plugins(env).filter((path) => existsSync(path) && !link(path)), keys);
 // A path's own keys where its last name is not followed.

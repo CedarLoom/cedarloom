@@ -169,4 +169,8 @@ test('guard: the settings and the installed plugin of Copilot CLI are not writte
   ], [{ file_path: join(home, '.copilot/mcp-config.json') }, { file_path: '.github/copilot/notes.md' }, { file_path: join(home, '.copilot/installed-plugins/other/other/a') }], SWITCH);
   await answers((input: object) => ask('Write', input), [{ file_path: '.github/copilot/settings.json', content: off }], [{ file_path: '.github/copilot/settings.json', content: '{ "model": "x" }' }], SWITCH);
   await answers(shell, ['rm -rf ~/.copilot/installed-plugins', 'cp x.json ~/.copilot/settings.json', 'echo x > .github/copilot/settings.local.json', 'mv ~/.copilot ~/old'], ['cat ~/.copilot/settings.json', 'rm -rf ~/.copilot/installed-plugins/other'], SWITCH);
+  // Copilot runs the plugin without a settings.json, so the file is guarded before it is made.
+  const unset = machine({ [plugin]: '', '.copilot/config.json': '{}' });
+  await answers((input: object) => unset.ask('Edit', input), [{ file_path: join(unset.home, '.copilot/settings.json') }], [{ file_path: join(unset.home, '.copilot/mcp-config.json') }], SWITCH);
+  await answers(unset.shell, ['cp x.json ~/.copilot/settings.json'], ['cat ~/.copilot/settings.json'], SWITCH);
 });
