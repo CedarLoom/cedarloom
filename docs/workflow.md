@@ -14,7 +14,7 @@ Before its first edit or command, the session writes one line: `Risk: <routine|e
 | elevated | a change that can break the build, the release path or another component, changes behavior others rely on, or changes a dependency | default |
 | critical | a change that can harm people or equipment, weaken security or access, lose or corrupt data, or lose money. Also what cannot be undone: a migration, a publish, an interface others call, an outside message. | critical |
 
-- The classes come from [`@cedarloom/skills`](https://github.com/CedarLoom/skills): the rules hook puts them into Classify the risk of the [working rules](working-rules.md#classify-the-risk), and the workflow's `risk-classes.mts` prints them.
+- The classes come from [`@cedarloom/skills`](https://github.com/CedarLoom/skills): the workflow's `risk-classes.mts` prints them when the session classifies its task.
 - A change to authentication, permissions, secrets, input validation, production data or deploy configuration is critical.
 - A change to a file under `sensitivePaths` of `cedarloom.json` is critical ([Config](watcher/config.md#keys)): the workflow's `gate.mts --risk <class>` exits 1 for a lower class and names the files, before any command runs.
 - When two classes fit, the higher one holds. When the session is unsure whether a task is critical, it is critical.
@@ -24,7 +24,7 @@ Before its first edit or command, the session writes one line: `Risk: <routine|e
 
 Example: a bump of a dependency's major version writes `Risk: elevated (dependency major)`. A change to a login check writes `Risk: critical (authentication)`.
 
-Fails when: the working rules are off (`features.rules` set to `false`) or cannot be read. The session then has the classes only once it runs `risk-classes.mts` ([Working rules](plugins/rules.md#working-rules)). No hook checks that the session wrote the line: it is an instruction ([Principles](https://cedarloom.github.io/cedarloom/principles#enforced-by-code-or-by-instructions)).
+Fails when: `@cedarloom/skills` is not installed. `risk-classes.mts` then names the package, and every change counts as critical. A session that never loads the skill writes no line. No hook checks that the session wrote the line: it is an instruction ([Principles](https://cedarloom.github.io/cedarloom/principles#enforced-by-code-or-by-instructions)).
 
 ## Kinds of work
 
@@ -281,10 +281,10 @@ Example: a test that fails since last week gets `git bisect run node --test test
 | verify | the verifier | a research answer a critical change builds on |
 | research | `light` | one research item when items run in parallel |
 
-- Each subagent runs on its role's model and effort from the model line the session gets at start ([Model map](plugins/index.md#model-map)). An agent without the plugin's agents briefs a general subagent with the agent's lines ([Agents](plugins/index.md#agents)).
+- Each subagent runs on its role's model and effort from the model roles line, which `config.mts --roles` prints ([Model map](plugins/index.md#model-map)). An agent without the plugin's agents briefs a general subagent with the agent's lines ([Agents](plugins/index.md#agents)).
 - Each subagent starts fresh: it sees its brief and the code, not the session's history.
 - Scratch files (fields, bodies, commit messages, notes, logs) go in a task-named subfolder of the session's scratch folder, never at its top level. Agents of one session share that folder, so each subagent's brief names its own subfolder, and one agent's pull request body never replaces another's.
 - The session writes GitHub texts as field values, and one script fills and checks them ([GitHub texts](plugins/github.md#github-texts)). A template wins: for a pull request, the script's `pr` mode finds the repository's own, else the owner's default in `<owner>/.github`, fills its sections from the fields and checks the body in one call, given the issue's body. For a work issue, the `template` mode writes the template, and the session fills its sections and checks the text with the `check` mode. A pull request of a task with an issue always holds `Closes <owner/repo>#<n>` and marks each Done when item of the issue met or not met, with evidence; the script refuses a row count other than the issue's.
 - On a GitHub 403 or 429 the session stops the call and reports its status and `Retry-After` value. It never retries in a loop, and retries once at most, and only after the wait the answer names: agent volume is the likeliest cause of an account suspension, and a retry loop adds to a secondary rate limit. The watcher pauses its own calls ([Limits](watcher/config.md#limits)).
 - Questions go where the brief or the project sends them, else to you while you answer, else into one issue per question with the decision label, which the question queue lists, or the report ([Where questions go](questions.md#where-questions-go)).
-- The report says done only on passed checks ([Working rules](working-rules.md#verify-in-proportion)).
+- The report says done only on passed checks ([Working rules](working-rules.md)).

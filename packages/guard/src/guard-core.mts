@@ -16,6 +16,7 @@ import { ownerLabels } from '@cedarloom/config/guard-calls';
 import { DEFAULT_AGENT, HOSTS } from '@cedarloom/hosts/registry';
 import { HOST_SWITCH, NEXT, OVER, OWNER_FILE } from '@cedarloom/config/guard-names';
 import { logActions } from './action-log.mts';
+import { unmarked } from './comment.mts';
 import { consented, dispatchAllowed, runGh } from './github.mts';
 import { switchedByFile } from './host-switches.mts';
 import { actions, logged, removalTarget } from './logged.mts';
@@ -59,7 +60,7 @@ export async function runGuard(rawInput: string | (() => Promise<string>), optio
         const decided = readyDecision(readyTargets(call.refs, sent), logged(words), (labels, body) => readyClass(owners, labels, body), (thing, risk) => ('warning' in loaded ? { answer: 'ask', level: 'always' } : loaded.settings.ready(thing, risk)));
         return call.record ? decided : { ...decided, passes: [] };
       };
-      const found = await refusal(command, allow, (read) => (consent ??= consented(command, read, runGh)), ready, calls, env, folder);
+      const found = await refusal(command, allow, (read) => (consent ??= consented(command, read, runGh)), ready, calls, (text, read) => unmarked(text, read, folder, 'warning' in loaded ? () => true : loaded.settings.watches, origin, env), env, folder);
       reason = found.reason;
       // Each removal that passes by actions.removals goes in the watcher log before it runs; a failed write refuses the command (the catch below).
       for (const call of found.removals) logRemoval(...removalTarget(call, origin), call, options.env);

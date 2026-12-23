@@ -1,7 +1,7 @@
 // Judges a shell command: the first rule one of its calls breaks, as the refusal, or what it passes that a log keeps.
 import type { Guarded } from '@cedarloom/config/config';
 import { optionValues, ownersRead } from '@cedarloom/config/guard-calls';
-import { BODY, type BodyEdit, collectingEdits, HOST_SWITCH, LABEL, LABEL_UNREAD, NEXT, OWNER_FILE, passingFor, PLAN_UNREAD, program, READY, RELAXED, REMOVAL, REMOVALS, SHELL_UNREAD, shown, SPLIT } from '@cedarloom/config/guard-names';
+import { BODY, type BodyEdit, collectingEdits, COMMENT, HOST_SWITCH, LABEL, LABEL_UNREAD, NEXT, OWNER_FILE, passingFor, PLAN_UNREAD, program, READY, RELAXED, REMOVAL, REMOVALS, SHELL_UNREAD, shown, SPLIT } from '@cedarloom/config/guard-names';
 import type { readyDecision } from '@cedarloom/config/ready-label';
 import { unreadPlan } from './backlog.mts';
 import { type Edited, type Old, readEdits, sentText } from './body-edit.mts';
@@ -18,13 +18,13 @@ import { reads } from './reads.mts';
 import { shellCategory } from './unread.mts';
 
 // The refusal for a tool command with the values it gives its own variables written out (known-values.mts): what any of its texts is refused for.
-export async function refusal(command: string, ...[allow, consent, ready, read, env = process.env, cwd]: Tail<typeof textRefusal>) {
+export async function refusal(command: string, ...[allow, consent, ready, read, comment, env = process.env, cwd]: Tail<typeof textRefusal>) {
   const found = [];
   // Agents give a hook 30 seconds or more, and one lookup may take 10.
   const until = Date.now() + 15_000;
   const olds = new Map<string, Old>();
   for (const text of known(command, env, cwd ?? '.')) {
-    const one = await textRefusal(text, allow, consent, ready, read, env, cwd, until, olds);
+    const one = await textRefusal(text, allow, consent, ready, read, comment, env, cwd, until, olds);
     if (one.reason) return one;
     found.push(one);
   }
@@ -35,8 +35,8 @@ type Tail<F extends (first: string, ...rest: never[]) => unknown> = Parameters<F
 
 // The refusal for one text of a tool command, or null, and each removal it lets through because allow passes its action (guard-names.mts RELAXED;
 // actions.<action> in every watched repository, packages/config/src/hook-settings.mts hookSettings). consent: whether the owner consented to the command's
-// removal. read: gets the command's calls, for the action log. until: when the lookups of old texts end; olds: those read.
-async function textRefusal(command: string, allow: (action: Guarded, thing?: string | null) => boolean, consent: (calls: string[][]) => Promise<boolean>, ready: (words: string[], sent: Sent) => ReturnType<typeof readyDecision>, read: string[][], env: NodeJS.ProcessEnv = process.env, cwd = '.', until = Infinity, olds = new Map<string, Old>()) {
+// removal. read: gets the command's calls, for the action log. comment: the call that posts an agent's comment unmarked. until: when the lookups of old texts end; olds: those read.
+async function textRefusal(command: string, allow: (action: Guarded, thing?: string | null) => boolean, consent: (calls: string[][]) => Promise<boolean>, ready: (words: string[], sent: Sent) => ReturnType<typeof readyDecision>, read: string[][], comment: (command: string, calls: string[][]) => string[] | undefined, env: NodeJS.ProcessEnv = process.env, cwd = '.', until = Infinity, olds = new Map<string, Old>()) {
   const removals = new Set<string>();
   // The calls that edit an issue's or a pull request's text, each with its edits (heldEdit).
   const edits: { words: string[]; held: BodyEdit[] }[] = [];
@@ -86,6 +86,8 @@ async function textRefusal(command: string, allow: (action: Guarded, thing?: str
     // A removal it passed, logged: the one the strict reading found, or one a passed release or run stood before.
     if (allowed && (REMOVALS.has(strict ?? '') || REMOVALS.has(rejudge(false) ?? ''))) removals.add(logged(words));
   }
+  const plain = comment(command, calls);
+  if (plain) return { reason: `CedarLoom guard refused ${COMMENT}: \`${shown(plain.join(' ')).slice(0, 120)}\`. ${NEXT[COMMENT]}`, removals: [], readied: [] };
   // A call no judge refused but the shell builds unread, after the judges' refusals, which name more.
   const unread = calls.find((_, n) => shellCategory(marked[n]!) !== null);
   if (unread) return { reason: `CedarLoom guard refused ${SHELL_UNREAD}: \`${shown(unread.join(' ')).slice(0, 120)}\`. ${NEXT[SHELL_UNREAD]}`, removals: [], readied: [] };

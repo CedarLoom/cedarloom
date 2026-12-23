@@ -20,18 +20,18 @@ const config = (features: object) => {
 const SESSION = { hook_event_name: 'SessionStart', source: 'startup' };
 const CONFIG = fileURLToPath(new URL('../../../packages/config/src/config.mts', import.meta.url));
 
-test('working rules hook: the session start prints the gates line of flow.gates beside the model line', () => {
+test('config: --roles prints the gates line of flow.gates', () => {
   const home = mkdtempSync(join(tmpdir(), 'working-rules-config-'));
   mkdirSync(join(home, 'cedarloom'));
   writeFileSync(join(home, 'cedarloom', 'cedarloom.json'), JSON.stringify({ flow: { gates: { routine: { fixRounds: 3, recheck: 'never' } } } }));
   const project = mkdtempSync(join(tmpdir(), 'working-rules-project-'));
-  const r = spawnSync(process.execPath, [CONFIG, project, '--hook'], { env: { ...ENV, XDG_CONFIG_HOME: home, HOME: home }, encoding: 'utf8' });
+  const r = spawnSync(process.execPath, [CONFIG, project, '--roles'], { env: { ...ENV, XDG_CONFIG_HOME: home, HOME: home }, encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
-  const lines = JSON.parse(r.stdout).hookSpecificOutput.additionalContext.split('\n');
+  const lines = r.stdout.split('\n');
   assert.ok(lines.includes('CedarLoom gates: routine review 1, fixRounds 3, recheck never; elevated review 1, fixRounds 1, recheck blocking; critical review 1, fixRounds 2, recheck always, spec, securityReview.'), lines.join('\n'));
 });
-const run = (input: object, { env = {}, args = [] }: { env?: NodeJS.ProcessEnv; args?: string[] } = {}) => {
-  const r = spawnSync(process.execPath, [HOOK, ...args], { input: JSON.stringify(input), env: { ...ENV, ...env }, encoding: 'utf8' });
+const run = (input: object, { env = {} }: { env?: NodeJS.ProcessEnv } = {}) => {
+  const r = spawnSync(process.execPath, [HOOK], { input: JSON.stringify(input), env: { ...ENV, ...env }, encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
   return r.stdout === '' ? null : JSON.parse(r.stdout).hookSpecificOutput;
 };
@@ -43,24 +43,13 @@ test('working rules hook: adds the rules at session start by default and nothing
   assert.equal(run(SESSION, { env: config({ rules: false }) }), null);
 });
 
-test('working rules hook: a session of each agent gets the citation line once and no section on writing style', () => {
-  for (const agent of ['claude', 'codex', 'antigravity', 'opencode', 'copilot']) {
-    const { additionalContext } = run(SESSION, { args: ['--agent', agent] });
-    assert.equal(additionalContext.split('owner/repo#number').length, 2, agent);
-    assert.ok(!additionalContext.includes('## Write for the reader'), agent);
-  }
-});
-
-test('working rules hook: gives a subagent Safe by default and Claims carry evidence alone, a cedarloom agent nothing, and nothing when the feature rules is off', () => {
+test('working rules hook: gives each subagent the heading and the rules 4 to 6 alone, and nothing when the feature rules is off', () => {
   const subagent = (agent_type: string) => ({ hook_event_name: 'SubagentStart', agent_id: 'agent-1', agent_type });
-  const out = run(subagent('Explore'), { env: organization('Org rule: none.\n').env });
-  assert.equal(out.hookEventName, 'SubagentStart');
-  assert.ok(out.additionalContext.startsWith('## Safe by default\n'));
-  assert.deepEqual(out.additionalContext.match(/^#+ .*/gm), ['## Safe by default', '## Claims carry evidence']);
-  assert.equal(run(subagent('cedarloom:review')), null);
-  // Codex names the plugin's agents cedarloom-<agent>; in Claude Code that name is another agent's.
-  assert.equal(run(subagent('cedarloom-review'), { args: ['--agent', 'codex'] }), null);
-  assert.notEqual(run(subagent('cedarloom-helper')), null);
+  for (const type of ['Explore', 'cedarloom:review']) {
+    const out = run(subagent(type), { env: organization('Org rule: none.\n').env });
+    assert.equal(out.hookEventName, 'SubagentStart');
+    assert.deepEqual(out.additionalContext.split('\n').map((l: string) => l.slice(0, 2)), ['# ', '4.', '5.', '6.']);
+  }
   assert.equal(run(subagent('Explore'), { env: config({ rules: false }) }), null);
 });
 
@@ -147,7 +136,7 @@ test('working rules hook: a missing local rules file is not added, warns the use
   assert.ok(out.hookSpecificOutput.additionalContext.includes('Do no work in this session'));
 });
 
-test('working rules hook and workflow risk-classes script load canonical risk classes from @cedarloom/skills', () => {
+test('workflow risk-classes script loads the canonical risk classes from @cedarloom/skills', () => {
   const pkg = mkdtempSync(join(tmpdir(), 'working-rules-skills-'));
   writeFileSync(join(pkg, 'package.json'), JSON.stringify({ name: '@cedarloom/skills', version: '0.1.0' }));
   mkdirSync(join(pkg, 'skills', 'spec', 'references'), { recursive: true });
@@ -169,14 +158,6 @@ test('working rules hook and workflow risk-classes script load canonical risk cl
     '- Omitted from global rules.',
     '',
   ].join('\n'));
-  const out = run(SESSION, { env: { CEDARLOOM_SKILLS_DIR: pkg } });
-  assert.ok(out.additionalContext.startsWith('# Working rules\n'));
-  assert.ok(out.additionalContext.includes('## Classify the risk\n\nCanonical intro from skills.'));
-  assert.ok(out.additionalContext.includes('### Classes\n\n- **Critical**: canonical critical rule.'));
-  assert.ok(out.additionalContext.includes('### Escalation rules'));
-  assert.ok(!out.additionalContext.includes('Omitted from global rules.'));
-  assert.ok(out.additionalContext.includes('## Claims carry evidence\n'));
-
   const script = fileURLToPath(new URL('../skills/workflow/scripts/risk-classes.mts', import.meta.url));
   const ok = spawnSync(process.execPath, [script], { env: { ...ENV, CEDARLOOM_SKILLS_DIR: pkg }, encoding: 'utf8' });
   assert.equal(ok.status, 0, ok.stderr);

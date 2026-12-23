@@ -471,6 +471,52 @@ function dispatchRepo(machine: object | string = { repos: { 'o/r': { dispatchWor
   return { dir, git, run, env: { ...env, XDG_CONFIG_HOME: home } };
 }
 
+test('guard: an agent\'s comment on a watched repository needs the agent line; one the user dictated passes, but not in a worker', async () => {
+  const { dir, run } = dispatchRepo({ watch: { repos: { 'o/r': {} } } });
+  const line = '<!-- cedarloom: agent -->';
+  writeFileSync(join(dir, 'plain.md'), 'Fixed.\n');
+  writeFileSync(join(dir, 'marked.md'), `Fixed.\n\n${line}\n`);
+  writeFileSync(join(dir, 'marked.json'), JSON.stringify({ body: `Fixed.\n\n${line}` }));
+  const reason = async (command: string, extra: NodeJS.ProcessEnv = {}) => (await run(command, {}, { CEDARLOOM_WORKER: '', ...extra })) ?? '';
+  for (const command of [
+    'gh issue comment 1 --body "Fixed."',
+    'gh pr comment 1 --body-file plain.md',
+    'gh pr review 1 --comment -b "Fixed."',
+    'gh issue close 1 -c "Fixed."',
+    'gh api repos/o/r/issues/1/comments -f body="Fixed."',
+    'gh issue comment 1 -R O/R --body "Fixed."',
+    'cd /tmp && gh issue comment 1 --body "Fixed."',
+    `gh issue comment 1 --body "See ${line} here."`,
+    'gh issue comment 1 --body marked.md',
+    'gh pr review 1 -cb "Fixed."',
+    `gh api repos/o/r/issues/1/comments -f body="Fixed.\\n\\n${line}\\n"`,
+    'gh issue comment 1 --body "Use CEDARLOOM_DICTATED=1 here."',
+    `gh issue comment 1 --body "Fixed.\n\n${line}\n" && gh issue comment 2 --body "Fixed."`,
+    `gh issue comment 1 --body "Fixed.\n\n${line}\n" && gh issue comment 2 --body-file plain.md`,
+    'CEDARLOOM_DICTATED=1 gh issue comment 1 --body "Hi." && gh issue comment 2 --body "Fixed."',
+  ]) assert.match(await reason(command), /comment without the line.*<!-- cedarloom: agent -->/, command);
+  for (const command of [
+    `gh issue comment 1 --body "Fixed.\n\n${line}"`,
+    'gh pr comment 1 --body-file marked.md',
+    `gh pr comment 1 --body-file - <<'EOF'\nFixed.\n\n${line}\nEOF`,
+    'gh api repos/o/r/issues/1/comments --input marked.json',
+    'CEDARLOOM_DICTATED=1 gh issue comment 1 --body "Fixed."',
+    'if true; then CEDARLOOM_DICTATED=1 GH_PAGER="a b" gh issue comment 1 --body "Fixed."; fi',
+    `BODY="Fixed.\n\n${line}"; gh issue comment 1 --body "$BODY"`,
+    `cat > new.md <<'EOF'\nFixed.\n\n${line}\nEOF\ngh issue comment 1 --body-file new.md && gh issue comment 2 --body-file new.md`,
+    'gh issue comment 1 -R other/repo --body "Fixed."',
+    'gh issue comment 1 -R other/repo --body "addComment runs after cd."',
+    'gh pr review 1 --approve',
+    'gh issue view 1 --comments',
+    'gh api repos/o/r/issues/1/comments',
+  ]) assert.equal(await reason(command), '', command);
+  assert.match(await reason('CEDARLOOM_DICTATED=1 gh issue comment 1 --body "Fixed."', { CEDARLOOM_WORKER: '1' }), /comment without the line/);
+  assert.equal(await reason('gh issue comment 1 --body "Fixed."', { GH_REPO: 'other/repo' }), '');
+  // An owner entry covers its repositories; a switched-off entry covers none, wherever the call goes.
+  assert.match(await dispatchRepo({ watch: { owners: { o: {} } } }).run('gh issue comment 1 --body "Fixed."') ?? '', /comment without the line/);
+  assert.equal(await dispatchRepo({ watch: { repos: { 'o/r': { enabled: false } } } }).run('cd /tmp && gh issue comment 1 --body "Fixed."'), null);
+});
+
 test('guard: gh workflow run of an allowed file on a pushed branch other than the default branch passes', async () => {
   const { dir, run } = dispatchRepo();
   for (const command of ['gh workflow run snapshots.yml --ref feat/x', 'gh workflow run snapshots.yml --ref=feat/x']) assert.equal(await run(command), null, command);
