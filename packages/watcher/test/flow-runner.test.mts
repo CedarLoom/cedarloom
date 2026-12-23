@@ -1022,7 +1022,7 @@ test('batch pull request: a batch run\'s pull request closes each issue and hold
 // The body of a ready issue of a risk class.
 const plainBody = (risk: Risk) => `**Goal:** Build it.\n\n**Done when:**\n- It builds. Check: \`true\`\n\n**Risk:** ${risk}\n\n**Size:** S\n`;
 // The start of an Implement run of an issue of risk, in a clone whose pull request template has a Summary and a Merge risk section.
-const plainStart = (risk: Risk, extra = {}) => {
+const plainStart = (risk: Risk, extra: Partial<FlowStart> = {}) => {
   const s = start('builtin/implement', { risk, body: plainBody(risk), labels: [`cl:risk:${risk}`], ...extra });
   mkdirSync(join(s.clone, '.github'), { recursive: true });
   writeFileSync(join(s.clone, '.github', 'pull_request_template.md'), '## Summary\n\n## Merge risk\n');

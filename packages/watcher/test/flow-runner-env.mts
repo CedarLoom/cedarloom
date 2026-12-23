@@ -3,10 +3,10 @@ import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFile
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import test from 'node:test';
+import type { Resolved } from '@cedarloom/config/resolve';
 import { gitProgram } from '@cedarloom/shared/git';
 import { installSessionProvider } from '../../shared/test/ext-provider.mts';
 import type { Job, Memory } from '../src/common.mts';
-import type { Resolved } from '@cedarloom/config/resolve';
 import type { FlowStart } from '../src/runs/facts.mts';
 
 const git = gitProgram()!;
