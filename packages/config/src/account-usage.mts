@@ -13,7 +13,7 @@ const LOGIN = ['relogin_required', 'no_credentials'];
 // A model on an agent, as a role's candidate names it.
 export type Candidate = { agent: Agent; model: string };
 export type Usage = { state: 'off'; why: string } | { state: 'on'; agents: AgentUsage[] };
-// lines: the account's own lines where its reader gives them (cswap).
+// lines: the account's own lines where its reader gives them.
 export type Snapshot = { at: number; working: number; accounts: Record<string, { p5: number; r5: number | null; p7: number; r7: number | null; lines?: Lines }> };
 export type BurnSample = { at: number; workerHours: number; points5: number; points7: number };
 export type AgentSamples = { reading: Snapshot | null; samples: BurnSample[] };
@@ -126,7 +126,7 @@ export function routed<C extends Candidate>(candidates: C[], { graded, critical,
 // without a candidate within the bench margin keeps its first alone, so it waits for that agent's reset.
 export const unpaused = <C extends Candidate>(order: C[], paused: Partial<Record<Agent, number>>, now: number) => order.filter((c) => !((paused[c.agent] ?? 0) > now));
 
-// An account as a line names it: its number, as cswap gives it, else its place in accounts, since another reader's id can name a
+// An account as a line names it: its number, where its reader numbers them, else its place in accounts, since another reader's id can name a
 // person; null for another id that accounts lacks.
 export const accountName = (accounts: Account[], id: string) => {
   const place = accounts.findIndex((a) => a.id === id) + 1;
@@ -135,7 +135,7 @@ export const accountName = (accounts: Account[], id: string) => {
 
 // limits.json applied to usage at now (limits: each key's reset time, ms). An account held at its limit (key agent@id) counts as
 // switched off in its agent's reading, so a start picks another account, and the burn samples still count it. A start that cannot
-// pick its account (no cswap --account, a sandbox, a leftover run) runs on the signed-in one, so its agent pauses while that account
+// pick its account (no --account, a sandbox, a leftover run) runs on the signed-in one, so its agent pauses while that account
 // is held, until its reset; a start that picks its account (picks, of its agent) passes over the held signed-in one as another account
 // (held), so only starts that cannot pick wait for it. The agent also pauses, until the earliest held reset, once no reachable account is left, and until the latest
 // while its reading is not read. held names the accounts it waits on. A key of a whole agent, written when the account was
@@ -185,17 +185,17 @@ export function resetOf(said: number | null, usage: Usage, agent: Agent, now: nu
   return resets.length ? Math.max(...resets) : now + UNREAD_PAUSE;
 }
 
-// Each agent's reading for the report: its reader and each account's 5-hour and 7-day percentages.
+// Each agent's reading for the report: its reader, each account's 5-hour and 7-day percentages and the session folders it skipped.
 export function usageNumbers(usage: Usage): string[] {
   if (usage.state === 'off') return [`usage: off (${usage.why})`];
   // An account without agent windows (Antigravity) shows each distinct model window instead.
   const windows = (a: Account) => (a.five || a.seven ? `${pct(a.five)}/${pct(a.seven)}%` : `models ${[...new Set(Object.values(a.models).map((w) => `${pct(w.five)}/${pct(w.seven)}%`))].join(' ') || 'none'}`);
-  return usage.agents.map((h) => `${h.agent} usage by ${h.reader}: ${h.state === 'unknown' ? `unknown (${h.why})` : h.accounts.map((a) => `${a.active ? '*' : ''}${a.id} ${a.status === 'ok' ? `${windows(a)}${a.age > STALE_S ? ' stale' : ''}${a.disabled ? ' off' : ''}` : a.status}`).join(', ') || 'no accounts'}`);
+  return usage.agents.map((h) => `${h.agent} usage by ${h.reader}: ${h.state === 'unknown' ? `unknown (${h.why})` : h.accounts.map((a) => `${a.active ? '*' : ''}${a.id} ${a.status === 'ok' ? `${windows(a)}${a.age > STALE_S ? ' stale' : ''}${a.disabled ? ' off' : ''}` : a.status}`).join(', ') || 'no accounts'}${h.skipped ? ` (session folders not read: ${h.skipped.join('; ')})` : ''}`);
 }
 
 // The usage report of `cedarloom usage`: per agent with a kept reading in samples, its time and each account's 5-hour and 7-day use
-// in percent and reset time, with the lines in force: the account's own where its reader gave them (cswap), else the agent's of the
-// user config (lines, with the layer that set them). An account shows as its number, as cswap and `cedarloom doctor` give it, else
+// in percent and reset time, with the lines in force: the account's own where its reader gave them, else the agent's of the
+// user config (lines, with the layer that set them). An account shows as its number, as `cedarloom doctor` gives it, else
 // as its place in the reading, since another reader's id can name a person. Times are ISO 8601 in UTC.
 type ReportWindow = { pct: number; resetsAt: string | null };
 type UsageReport = { agents: { agent: Agent; readAt: string; accounts: { account: number; fiveHour: ReportWindow; sevenDay: ReportWindow; lines: Lines & { from: 'account' | 'user' | 'default' } }[] }[] };
@@ -214,7 +214,7 @@ export function usageReport(samples: UsageSamples | null, lines: Record<Agent, L
   }) };
 }
 
-// The usage terms of the host limit for a start on candidate, each a total of workers, and the numbers of the report, among them a note when its agent's usage is unknown, which leaves the start to the other terms; a reader whose lines are unreadable (hold) holds the start instead. Each account is used up to its own lines where the reader gives them (cswap), else up to lines[agent], the user config's, and the week is not paced. The candidate's agent has room on any reachable account under both lines with the look-ahead; where the reading has a window for its model, that window must be under its lines on some reachable account. Each room is clamped at 0 per account, since a switcher leaves an account past its line.
+// The usage terms of the host limit for a start on candidate, each a total of workers, and the numbers of the report, among them a note when its agent's usage is unknown, which leaves the start to the other terms; a reader whose lines are unreadable (hold) holds the start instead. Each account is used up to its own lines where the reader gives them, else up to lines[agent], the user config's, and the week is not paced. The candidate's agent has room on any reachable account under both lines with the look-ahead; where the reading has a window for its model, that window must be under its lines on some reachable account. Each room is clamped at 0 per account, since a switcher leaves an account past its line.
 export function usageTerms(usage: Usage, rate: Burn, candidate: Candidate | null, now: number, lines: Record<Agent, Lines>): { terms: UsageTerm[]; numbers: string[] } {
   if (usage.state === 'off' || candidate === null) return { terms: [], numbers: [] };
   const { agent, model } = candidate;

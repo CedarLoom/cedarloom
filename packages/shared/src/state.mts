@@ -1,7 +1,7 @@
 // CedarLoom's state folder: $CEDARLOOM_STATE_DIR, else $XDG_STATE_HOME/cedarloom, else ~/.local/state/cedarloom. A relative value of
 // either is ignored (the XDG spec does so for XDG_STATE_HOME): each process of CedarLoom runs in another folder, which a relative path
 // would lead to another state folder from.
-import { lstatSync, readdirSync, realpathSync } from 'node:fs';
+import { lstatSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { isAbsolute, join, resolve } from 'node:path';
 
@@ -50,22 +50,45 @@ const jobChains = (env: NodeJS.ProcessEnv, sub: string[]) => {
   return ids.map((id) => [join(jobs, id), ...sub.map((_, i) => join(jobs, id, ...sub.slice(0, i + 1)))]);
 };
 
+// The session profile folders each agent's accounts provider named in its last good reading, with that provider
+// (packages/providers/src/accounts/profiles.mts writes them).
+export type AccountProfiles = Record<string, { provider: string; folders: string[] }>;
+export const accountProfilesFile = (env: NodeJS.ProcessEnv = process.env) => join(stateFolder(env), 'account-profiles.json');
+// A missing or unreadable file, or an entry of another shape, names none: the next good reading writes it anew.
+export function accountProfiles(env: NodeJS.ProcessEnv = process.env): AccountProfiles {
+  let kept: unknown;
+  try { kept = JSON.parse(readFileSync(accountProfilesFile(env), 'utf8')); } catch { return {}; }
+  return Object.fromEntries(Object.entries(kept ?? {}).filter(([, of]) => typeof of?.provider === 'string' && Array.isArray(of.folders) && of.folders.every((folder: unknown) => typeof folder === 'string')));
+}
+// Why the usage scan does not read a folder an accounts provider named, null when it does. The folder comes from an extension: it must
+// be a plain absolute path to a real folder, never a link, that belongs to the user.
+export function profilesRefusal(folder: string): string | null {
+  if (!isAbsolute(folder) || resolve(folder) !== folder) return 'not a plain absolute path';
+  let stat;
+  try { stat = lstatSync(folder); } catch (e) { return (e as NodeJS.ErrnoException).code === 'ENOENT' ? 'does not exist' : 'cannot be read'; }
+  if (!stat.isDirectory()) return 'not a real folder';
+  return process.getuid && stat.uid !== process.getuid() ? 'belongs to another user' : null;
+}
+// The folders of agent, each with its refusal; none once their provider's extension is gone from the store.
+const profileFolders = (agent: string, env: NodeJS.ProcessEnv) => {
+  const kept = accountProfiles(env)[agent];
+  return kept && isDir(join(stateFolder(env), 'extensions', kept.provider.split('/')[0]!)) ? kept.folders.map((folder) => ({ folder, why: profilesRefusal(folder) })) : [];
+};
+// Why claudeProjects skips a folder an accounts provider named, one reason per folder it skips.
+export const skippedProfiles = (env: NodeJS.ProcessEnv = process.env): string[] => profileFolders('claude', env).flatMap(({ why }) => why ?? []);
+
 // Claude Code's projects folders of session transcripts: first the config folder's, then each plain job's private home's, where a
-// sandboxed worker's CLAUDE_CONFIG_DIR puts its sessions (packages/providers/src/sandbox/srt.mts), and each cswap session profile's own projects
-// folder (when not symlinked to ~/.claude/projects). Every folder from the job or profile root down must be a real folder, never a
-// link, and deduplicated by real path so shared symlinked histories count once.
+// sandboxed worker's CLAUDE_CONFIG_DIR puts its sessions (packages/providers/src/sandbox/srt.mts), and each session profile's own projects
+// folder in the folders the accounts provider named (when not symlinked to ~/.claude/projects). Every folder from the job or profile
+// root down must be a real folder, never a link, and deduplicated by real path so shared symlinked histories count once.
 // shortcut: a worker that swaps a part for a link between this check and a read is followed; open each part with O_NOFOLLOW if Node.js gets openat.
-export const claudeProjects = (env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform): [config: string, ...jobs: string[]] => {
+export const claudeProjects = (env: NodeJS.ProcessEnv = process.env): [config: string, ...jobs: string[]] => {
   const home = env['HOME'] || homedir();
   const config = join(env['CLAUDE_CONFIG_DIR'] || join(home, '.claude'), 'projects');
   const { folders, add } = realFolders(config);
   for (const chain of jobChains(env, ['home', '.claude', 'projects'])) add(chain);
-  const xdgData = env['XDG_DATA_HOME'];
-  const cswapRoots = [
-    ...(platform === 'linux' ? [join(xdgData && isAbsolute(xdgData) ? xdgData : join(home, '.local', 'share'), 'claude-swap', 'sessions')] : []),
-    join(home, '.claude-swap-backup', 'sessions'),
-  ];
-  for (const root of cswapRoots) {
+  for (const { folder: root, why } of profileFolders('claude', env)) {
+    if (why !== null) continue;
     let profiles: string[] = [];
     try { profiles = readdirSync(root).sort(); } catch (e) { if (!['ENOENT', 'ENOTDIR', 'EACCES', 'EPERM', 'ELOOP'].includes((e as NodeJS.ErrnoException).code ?? '')) throw e; }
     for (const profile of profiles) add([root, join(root, profile), join(root, profile, 'projects')]);

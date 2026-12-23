@@ -6,8 +6,8 @@ import { execFile, execFileSync } from 'node:child_process';
 import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { AGENTS, type Agent } from '@cedarloom/hosts/registry';
-import { type AgentUsage } from '@cedarloom/hosts/agent/contract';
-import type { AccountLoginCheck, AccountProviderName, AccountsProvider, Pick, PickOptions, WrappedCommand } from '@cedarloom/contracts/accounts';
+import type { AgentUsage } from '@cedarloom/hosts/agent/contract';
+import type { AccountLoginCheck, AccountProviderName, AccountReading, AccountsProvider, Pick, PickOptions, WrappedCommand } from '@cedarloom/contracts/accounts';
 
 const BRIDGE = fileURLToPath(new URL('../../../extensions/src/accounts.mts', import.meta.url));
 // The bridge's own run: 5 seconds past the extension's timeout (packages/extensions/src/accounts.mts READ_MS and PICK_MS), which ends it first.
@@ -51,8 +51,8 @@ const picked = (name: string, input: unknown) => {
 export const extensionAccounts = (name: AccountProviderName): AccountsProvider => ({
   name,
   agents: AGENTS,
-  read: (agent: Agent, now: number) => run('read', name, { agent, now }).then(
-    (out) => out as AgentUsage,
+  read: (agent: Agent, now: number) => run('read', name, { agent, now, profiles: true }).then(
+    (out) => out as AccountReading,
     // A provider the owner chose that cannot answer holds the agent's starts, rather than run them on another account.
     (e: unknown) => ({ agent, reader: name, state: 'unknown', why: `accounts provider ${name} read failed: ${why(e)}`, hold: true }),
   ),
@@ -60,7 +60,8 @@ export const extensionAccounts = (name: AccountProviderName): AccountsProvider =
     (out) => out as AccountLoginCheck,
     (e: unknown) => ({ provider: name, state: 'failed', text: `accounts provider ${name} check failed: ${why(e)}` }),
   ),
-  pick: (usage: AgentUsage, options?: PickOptions) =>
-    usage.state === 'read' && usage.reader === name ? picked(name, { usage, options: options ?? {} }) : null,
-  wrap: (account: string, argv: string[]) => runSync('wrap', name, { account, args: argv }) as WrappedCommand,
+  // The resolved config's lines also name their config layer, which the schema's lines do not hold.
+  pick: (usage: AgentUsage, { lines, ...options }: PickOptions = {}) =>
+    usage.state === 'read' && usage.reader === name ? picked(name, { usage, options: { ...options, ...(lines ? { lines: { fiveHour: lines.fiveHour, weekly: lines.weekly } } : {}) } }) : null,
+  wrap: (account: string, argv: string[], interactive = false) => runSync('wrap', name, { account, args: argv, ...(interactive ? { interactive } : {}) }) as WrappedCommand,
 });

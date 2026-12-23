@@ -4,6 +4,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, 
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
 import { test } from 'node:test';
+import { installSessionProvider, linkGit } from '../../packages/shared/test/ext-provider.mts';
 import { CLI, fakeHost, parses, PLUGINS, setup, VERSION } from './fixtures.mts';
 
 // The NODE_OPTIONS under which the Directory answers each path of files with its text, and any other request with a 404.
@@ -26,24 +27,43 @@ test('doctor: its arguments, and the wrong ones refused', async () => {
   ]);
 });
 
-test('cli: doctor --json fails a Claude Code below the minimum and a cswap account that needs a login', () => {
+test('cli: doctor --json fails a Claude Code below the minimum', () => {
   const { home, cli } = setup('{}');
   const bin = join(home, 'bin');
   mkdirSync(bin);
   // 2.1.4 sorts after 2.1.345 as text, before it as a version.
   writeFileSync(join(bin, 'claude'), '#!/bin/sh\necho "2.1.4 (Claude Code)"\n', { mode: 0o755 });
-  writeFileSync(join(bin, 'cswap'), `#!/bin/sh\necho '${JSON.stringify({ schemaVersion: 1, accounts: [{ number: 1, usageStatus: 'ok' }, { number: 2, usageStatus: 'relogin_required', email: 'a@example.com' }] })}'\n`, { mode: 0o755 });
   const out = cli.env({ PATH: bin })('doctor', '--json');
   assert.equal(out.status, 1, out.stderr);
   const checks = Object.fromEntries(JSON.parse(out.stdout).checks.map((c: { id: unknown }) => [c.id, c]));
   assert.equal(checks['claude-code'].status, 'fail');
-  assert.equal(checks['cswap'].status, 'fail');
-  assert.match(checks['cswap'].text, /account 2 /);
-  assert.doesNotMatch(checks['cswap'].text, /account 1 /);
-  assert.ok(!out.stdout.includes('a@example.com'));
+});
 
-  const off = cli.env({ PATH: join(home, 'none') })('doctor', '--json');
-  assert.equal(JSON.parse(off.stdout).checks.find((c: { id: string }) => c.id === 'cswap').status, 'skipped');
+// A bin folder that holds git alone, which the check of an extension runs.
+const gitBin = (home: string) => { const bin = join(home, 'git-bin'); mkdirSync(bin); linkGit(bin); return bin; };
+// The accounts provider pool/acc of an installed extension, which reads two Claude accounts, the second in need of a login.
+const installPool = (env: NodeJS.ProcessEnv, approved = true) => installSessionProvider(`const [sub] = process.argv.slice(2);
+const account = (id, status, more) => ({ agent: 'claude', id, active: id === '1', disabled: false, status, age: 1, five: null, seven: null, models: {}, ...more });
+const accounts = [account('1', 'ok', { lines: { fiveHour: 95, weekly: 98 } }), account('2', 'relogin_required')];
+console.log(JSON.stringify(sub === 'check' ? { state: 'read', accounts: accounts.map(({ id, status }) => ({ id, status })) } : { agent: 'claude', state: 'read', accounts }));
+`, { id: 'pool', provider: 'acc', capability: 'accounts', approved, env });
+
+test('cli: doctor checks the logins of an extension\'s accounts, and names the setting an installed accounts provider waits for', () => {
+  const rows = (user: string, approved?: boolean) => {
+    const { home, env, cli } = setup(user);
+    installPool(env, approved);
+    return JSON.parse(cli.env({ PATH: gitBin(home) })('doctor', '--json').stdout).checks.filter((c: { id: string }) => c.id.startsWith('accounts')) as { id: string; status: string; text: string }[];
+  };
+  const [set, ...more] = rows('{ "accounts": { "claude": "pool/acc" } }');
+  assert.deepEqual([set?.id, set?.status, more], ['accounts:claude', 'fail', []]);
+  assert.match(set?.text ?? '', /account 2 needs a login/);
+  assert.doesNotMatch(set?.text ?? '', /account 1 /);
+  const [unset, ...others] = rows('{}', false);
+  assert.deepEqual([unset?.id, unset?.status, others], ['accounts', 'advice', []]);
+  assert.match(unset?.text ?? '', /cedarloom ext approve pool, then cedarloom config set accounts\.claude pool\/acc$/);
+  assert.deepEqual(rows('{ "accounts": { "claude": "signed-in" } }'), []);
+  // A provider another agent uses is not proposed for Claude.
+  assert.deepEqual(rows('{ "accounts": { "codex": "pool/acc" } }').map((r) => r.id), ['accounts:codex']);
 });
 
 test('cli: doctor and status name why Claude Code refuses to load the plugin', () => {
@@ -124,35 +144,20 @@ test('cli: doctor marks workers.antigravityToken experimental when set and omits
   assert.match(found?.text ?? '', /Antigravity worker in podman \(workers\.antigravityToken\) \(experimental, untested live\)/);
 });
 
-test('cli: doctor prints each agent\'s usage lines and their source, and fails cswap lines it cannot read', () => {
-  const { home, cli } = setup('{ "usage": { "lines": { "codex": { "fiveHour": 80 } } } }');
-  const bin = join(home, 'bin');
-  mkdirSync(bin);
-  const settings = { schemaVersion: 1, settings: [{ key: 'autoswitch.threshold', value: 95, isSet: true }, { key: 'autoswitch.weeklyThreshold', value: 98, isSet: true }] };
-  const window = { pct: 10, resetsAt: '2026-12-02T16:00:00Z' };
-  const account = (number: number, extra = {}) => ({ number, active: number === 1, usageStatus: 'ok', usageAgeSeconds: 30, usage: { fiveHour: window, sevenDay: window }, ...extra });
-  const list = { schemaVersion: 1, accounts: [account(1), account(2, { threshold: 85 })] };
-  const cswap = (config: string) => writeFileSync(join(bin, 'cswap'), `#!/bin/sh\ncase "$1" in config) ${config} ;; *) echo '${JSON.stringify(list)}' ;; esac\n`, { mode: 0o755 });
+test('cli: doctor prints each agent\'s usage lines and their source, and fails lines it cannot read', () => {
+  const { home, env, cli } = setup('{ "accounts": { "claude": "pool/acc" }, "usage": { "lines": { "codex": { "fiveHour": 80 }, "claude": { "weekly": 91 } } } }');
+  const bin = gitBin(home);
   const lines = () => Object.fromEntries(JSON.parse(cli.env({ PATH: bin })('doctor', '--json').stdout).checks.filter((c: { id: string }) => c.id.startsWith('usage-lines')).map((c: { id: unknown }) => [c.id, c]));
-  cswap(`echo '${JSON.stringify(settings)}'`);
+  installPool(env);
   const read = lines();
   assert.deepEqual(Object.values(read).map((c) => c.status), ['pass', 'pass', 'pass', 'pass', 'pass']);
-  assert.match(read['usage-lines:claude'].text, /cswap\b.*95\/98% account 1\b.*85\/98% account 2\b/);
+  // Account 2 has no lines of its own.
+  assert.match(read['usage-lines:claude'].text, /pool\/acc\b.*95\/98% account 1\b.*90\/91% .*user config.* account 2\b/);
   assert.match(read['usage-lines:codex'].text, /user config.*80\/95%/);
   assert.match(read['usage-lines:antigravity'].text, /default.*90\/95%/);
   assert.match(read['usage-lines:opencode'].text, /default.*90\/95%/);
-  cswap('exit 2');
+  installSessionProvider('process.exit(2);', { id: 'pool', provider: 'acc', capability: 'accounts', env });
   assert.equal(lines()['usage-lines:claude'].status, 'fail');
-
-  // With accounts.claude set to signed-in, doctor skips cswap and uses user/default usage.lines even with cswap on PATH.
-  const { home: homeSigned, cli: cliSigned } = setup('{ "accounts": { "claude": "signed-in" }, "usage": { "lines": { "claude": { "fiveHour": 82, "weekly": 91 } } } }');
-  const binSigned = join(homeSigned, 'bin');
-  mkdirSync(binSigned);
-  writeFileSync(join(binSigned, 'cswap'), '#!/bin/sh\nexit 2\n', { mode: 0o755 });
-  const signedChecks = Object.fromEntries(JSON.parse(cliSigned.env({ PATH: binSigned })('doctor', '--json').stdout).checks.map((c: { id: unknown }) => [c.id, c]));
-  assert.equal(signedChecks['cswap'].status, 'skipped');
-  assert.equal(signedChecks['usage-lines:claude'].status, 'pass');
-  assert.match(signedChecks['usage-lines:claude'].text, /user config.*82\/91%/);
 });
 
 test('cli: doctor notes a signed-in worker agent missing from the user config\'s agents, and no listed or signed-out one', () => {

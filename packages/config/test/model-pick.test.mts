@@ -5,7 +5,6 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { resolveConfig } from '../src/config.mts';
 import { parseAgyUsage } from '@cedarloom/hosts/agent/antigravity';
-import { parseCswap, parseCswapConfig } from '@cedarloom/providers/accounts/cswap';
 import type { Account, Lines, Windows } from '@cedarloom/hosts/agent/contract';
 import type { Agent } from '@cedarloom/hosts/registry';
 import type { Risk } from '@cedarloom/shared/ranks';
@@ -39,7 +38,7 @@ void test('model pick: a level with two models spreads starts by remaining quota
     state: 'on',
     agents: [
       { agent: 'antigravity', reader: 'agy usage', state: 'read', accounts: [acct('antigravity', 'signed-in', { p5: null, p7: null, models: { 'gemini-4-neon-high': { five: { pct: 10, resetsAt: NOW + 3 * H }, seven: { pct: 50, resetsAt: NOW + 15 * H } } } })] },
-      { agent: 'claude', reader: 'cswap', state: 'read', accounts: [acct('claude', '1', { p5: 20, p7: 40, r7: NOW + 25 * H })] },
+      { agent: 'claude', reader: 'pool/acc', state: 'read', accounts: [acct('claude', '1', { p5: 20, p7: 40, r7: NOW + 25 * H })] },
     ],
   };
   const levels = { critical: [OPUS, NEON], elevated: [SONNET], routine: [HAIKU] };
@@ -91,17 +90,14 @@ void test('model pick: Antigravity\'s grades list its Claude models beside Gemin
   }
 });
 
-void test('model pick: multi-account cswap picks the best non-active account even when the active account is full', () => {
-  const cfg = parseCswapConfig(JSON.stringify({ schemaVersion: 1, settings: [{ key: 'autoswitch.threshold', value: 90 }, { key: 'autoswitch.weeklyThreshold', value: 95 }] }));
-  const accounts = parseCswap(JSON.stringify({
-    schemaVersion: 1,
-    accounts: [
-      { number: 1, active: true, usageStatus: 'ok', usageAgeSeconds: 10, usage: { fiveHour: { pct: 95, resetsAt: '2026-12-16T17:00:00Z' }, sevenDay: { pct: 96, resetsAt: '2026-12-19T12:00:00Z' } } },
-      { number: 2, active: false, usageStatus: 'ok', usageAgeSeconds: 10, usage: { fiveHour: { pct: 10, resetsAt: '2026-12-16T17:00:00Z' }, sevenDay: { pct: 25, resetsAt: '2026-12-17T00:00:00Z' } } },
-      { number: 3, active: false, usageStatus: 'ok', usageAgeSeconds: 10, usage: { fiveHour: { pct: 10, resetsAt: '2026-12-16T17:00:00Z' }, sevenDay: { pct: 25, resetsAt: '2026-12-22T12:00:00Z' } } },
-    ],
-  }), cfg);
-  const usage: Usage = { state: 'on', agents: [{ agent: 'claude', reader: 'cswap', state: 'read', accounts }] };
+void test('model pick: of several accounts, it picks the best non-active account even when the active account is full', () => {
+  const lines = { fiveHour: 90, weekly: 95 };
+  const accounts = [
+    acct('claude', '1', { p5: 95, p7: 96, r7: NOW + 72 * H, lines }),
+    acct('claude', '2', { active: false, p5: 10, p7: 25, r7: NOW + 12 * H, lines }),
+    acct('claude', '3', { active: false, p5: 10, p7: 25, r7: NOW + 144 * H, lines }),
+  ];
+  const usage: Usage = { state: 'on', agents: [{ agent: 'claude', reader: 'pool/acc', state: 'read', accounts }] };
   const res = pickModel({ risk: 'critical', levels: { critical: [OPUS] }, usage, lines: LINES, now: NOW });
   assert.equal(res.picked?.candidate.model, 'opus');
   // Account 2 resets in 12h (70/12 = 5.83/h) vs account 3 in 144h (70/144 = 0.49/h).
@@ -112,7 +108,7 @@ void test('model pick: a critical job never picks a model only a lower level lis
   const usage: Usage = {
     state: 'on',
     agents: [
-      { agent: 'claude', reader: 'cswap', state: 'read', accounts: [acct('claude', '1', { p5: 10, p7: 10, models: { opus: { five: null, seven: { pct: 96, resetsAt: NOW + 24 * H } } } })] },
+      { agent: 'claude', reader: 'pool/acc', state: 'read', accounts: [acct('claude', '1', { p5: 10, p7: 10, models: { opus: { five: null, seven: { pct: 96, resetsAt: NOW + 24 * H } } } })] },
       { agent: 'codex', reader: 'codex-auth', state: 'read', accounts: [acct('codex', 'c1', { p5: 95, p7: 96 })] },
     ],
   };
@@ -131,7 +127,7 @@ void test('model pick: with every candidate limited the job waits, and a full Fa
     agents: [
       {
         agent: 'claude',
-        reader: 'cswap',
+        reader: 'pool/acc',
         state: 'read',
         accounts: [
           acct('claude', '1', { p5: 20, p7: 30, models: { fable: { five: null, seven: { pct: 96, resetsAt: NOW + 24 * H } } } }),
@@ -162,7 +158,7 @@ void test('model pick: with every candidate limited the job waits, and a full Fa
     agents: [
       {
         agent: 'claude',
-        reader: 'cswap',
+        reader: 'pool/acc',
         state: 'read',
         accounts: [
           acct('claude', '1', { p5: 20, p7: 30, models: { fable: { five: null, seven: { pct: 96, resetsAt: NOW + 24 * H } } } }),

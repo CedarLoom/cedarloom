@@ -26,8 +26,8 @@ import { credentialsInput, credentialsOf, scrubbed, stageKey, type Credentials }
 import { credentialed } from './origin.mts';
 import { readJob, writeJob } from './process.mts';
 import { accountOf, inBox, pluginDirs, pluginFolders, pluginsOf, prepareClaude, refuseHooksOff, refuseOldCli, workerPlugin } from './settings.mts';
-import { jobsDir, tempOf, type Job } from './status.mts';
-import { checkReads, COMMIT, composeProject, continuedBrief, git, inside, mergeArg, refusal, refuseFallback, workerEnv, type WorkerAccount } from './worker.mts';
+import { ANY_SESSION, jobsDir, tempOf, type Job } from './status.mts';
+import { checkReads, COMMIT, composeProject, continuedBrief, git, inside, mergeArg, refusal, refuseFallback, workerEnv, wrapped, type WorkerAccount } from './worker.mts';
 import { BRIEF, EXCLUDED, readBrief, RESULT, writeBrief } from './worker-files.mts';
 import { adoptJob, cloned, foreignGit, mainCheckout, prepareJob } from './worktree.mts';
 
@@ -159,6 +159,7 @@ function launch(job: string, dir: string, worktree: string, gitDir: string, repo
   const note = HOSTS[worker.agent].workerSettings ? prepareClaude(worktree, join(dir, 'settings.json'), pluginFolders(plugin, dirs, account, credentials !== null), account, credentials ? { name: box.name, tokens: credentials.tokens } : undefined, reads) : null;
   if (note) appendFileSync(join(dir, 'worker.log'), `${note}\n`, { mode: 0o600 });
   if (credentials) stageKey(dir, credentials.key);
+  const open = account && wrapped(account, agent(worker.agent).session?.open(ANY_SESSION) ?? [], true);
   const boxJob = boxJobOf(dir, worktree, repo, { plugin, dirs, credentials, ...(boxProgram ? { program: boxProgram } : {}) }, reads);
   mkdirSync(tempOf(job), { recursive: true, mode: 0o700 });
   const env = { ...workerEnv(), COMPOSE_PROJECT_NAME: composeProject(repo, job), TMPDIR: tempOf(job) };
@@ -183,7 +184,7 @@ function launch(job: string, dir: string, worktree: string, gitDir: string, repo
   child.unref();
   try {
     // A worker that already ended has no start time and reads as ended, which status reports.
-    writeJob(jobsDir(), { job, pid, started: startTime(pid) ?? '', repo, worktree, gitDir, branch, ...(given ? { given } : {}), agent: worker.agent, sandbox: box.name, ...(account ? { account: account.id, accountsProvider: account.provider } : {}), ...(credentials?.app ? { app: credentials.app.repo } : {}), ...(reads.length ? { reads } : {}) } satisfies Job);
+    writeJob(jobsDir(), { job, pid, started: startTime(pid) ?? '', repo, worktree, gitDir, branch, ...(given ? { given } : {}), agent: worker.agent, sandbox: box.name, ...(account && open ? { account: account.id, accountsProvider: account.provider, resume: [open.file, ...open.args] } : {}), ...(credentials?.app ? { app: credentials.app.repo } : {}), ...(reads.length ? { reads } : {}) } satisfies Job);
   } catch (e) {
     signalGroup(pid, 'SIGKILL');
     throw e;

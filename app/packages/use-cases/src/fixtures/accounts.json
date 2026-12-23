@@ -2,8 +2,8 @@
   "agents": [
     {
       "agent": "claude",
-      "provider": "cswap",
-      "reader": "cswap",
+      "provider": "cswap/cswap",
+      "reader": "cswap/cswap",
       "vendor": "anthropic",
       "state": "read",
       "accounts": [

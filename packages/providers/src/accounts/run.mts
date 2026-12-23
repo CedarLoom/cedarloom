@@ -1,5 +1,5 @@
 // The command of the accounts providers (registry.mts): reads account usage and login health per worker agent through the
-// configured accounts provider (cswap, signed-in or an extension's).
+// configured accounts provider (signed-in or an extension's).
 // Usage: node run.mts read [--provider <agent>=<name>]... <claude | codex | antigravity>...
 //        node run.mts check [--provider <agent>=<name>]... <claude | codex | antigravity>
 import { realpathSync } from 'node:fs';
@@ -8,15 +8,18 @@ import { parseArgs } from 'node:util';
 import { help } from '@cedarloom/shared/help';
 import { AGENTS, type Agent } from '@cedarloom/hosts/registry';
 import { type AgentUsage } from '@cedarloom/hosts/agent/contract';
-import { AGENT_ACCOUNTS_PROVIDERS, pickAccountsProvider, type AccountLoginCheck, type AccountProviderName, type AccountsConfig } from '@cedarloom/contracts/accounts';
+import { ACCOUNTS_PROVIDERS, pickAccountsProvider, type AccountLoginCheck, type AccountProviderName, type AccountsConfig } from '@cedarloom/contracts/accounts';
+import { settleProfiles } from './profiles.mts';
 import { accountsProvider } from './registry.mts';
 
 const USAGE = 'usage: node run.mts read [--provider <agent>=<name>]... <claude | codex | antigravity>... | node run.mts check [--provider <agent>=<name>]... <claude | codex | antigravity>';
 const SELF = fileURLToPath(import.meta.url);
 
-// The reading of one agent through its accounts provider. Never throws.
-export const readAccount = (name: Agent, configured?: AccountsConfig, now = Date.now()): Promise<AgentUsage> =>
-  accountsProvider(pickAccountsProvider(name, configured)).read(name, now);
+// The reading of one agent through its accounts provider, its session profile folders kept (settleProfiles). Never throws.
+export async function readAccount(name: Agent, configured?: AccountsConfig, now = Date.now()): Promise<AgentUsage> {
+  const provider = accountsProvider(pickAccountsProvider(name, configured));
+  return settleProfiles(provider.name, await provider.read(name, now));
+}
 
 // The login check of one agent through its accounts provider. Never throws.
 export function checkAccounts(name: Agent, configured?: AccountsConfig): Promise<AccountLoginCheck> {
@@ -36,8 +39,8 @@ function parseCli(argv: string[]): { command: 'read' | 'check'; configured: Acco
     const a = value.slice(0, eq) as Agent;
     const p = value.slice(eq + 1) as AccountProviderName;
     if (!(AGENTS as readonly string[]).includes(a)) return null;
-    // An extension's <extension id>/<provider>, which packages/extensions/src/accounts.mts checks, or a built-in one the agent supports.
-    if (!p.includes('/') && !(AGENT_ACCOUNTS_PROVIDERS[a] as readonly string[]).includes(p)) return null;
+    // An extension's <extension id>/<provider>, which packages/extensions/src/accounts.mts checks, or a built-in one.
+    if (!p.includes('/') && !(ACCOUNTS_PROVIDERS as readonly string[]).includes(p)) return null;
     if (Object.hasOwn(configured, a)) return null;
     configured[a] = p;
   }

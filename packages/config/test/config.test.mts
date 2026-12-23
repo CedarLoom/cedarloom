@@ -1653,3 +1653,7 @@ void test('config: the schema gives each monitor role its shipped grade', () => 
   const { models } = configSchema()['properties'] as { models: { properties: Record<string, { default?: unknown }> } };
   assert.deepEqual(['judge', 'improve', 'analyze'].map((r) => models.properties[r]?.default), ['fast', 'frontier', 'frontier']);
 });
+
+test('accounts: a provider name without its extension is refused, naming the extension provider to set', () => {
+  assert.throws(() => resolveConfig(setup({ user: { accounts: { claude: 'cswap' } } })), /accounts\.claude: .*cswap\/cswap/);
+});

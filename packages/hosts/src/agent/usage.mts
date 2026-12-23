@@ -26,7 +26,6 @@ export function firstSession(output: string, read: (v: Record<string, unknown>) 
   }
   return null;
 }
-export const line = (n: unknown): n is number => percent(n) && n >= 1;
 export const json = (text: string, what: string): unknown => { try { return JSON.parse(text); } catch { throw new Error(`${what} printed no JSON`); } };
 // A reset time in Unix seconds, or null when absent; a time at or before 1970 means the window has not started.
 export const seconds = (v: unknown, what: string): number | null => {
@@ -74,7 +73,7 @@ export function converse(file: string, args: string[], childEnv: NodeJS.ProcessE
   });
 }
 
-export const failed = (e: unknown, name: string) => ((e as { code?: unknown }).code === 'ETIMEDOUT' || (e as { killed?: boolean }).killed ? `${name} ran past 10 s` : (e as Error).message.startsWith(name) ? (e as Error).message : `${name} failed`);
+const failed = (e: unknown, name: string) => ((e as { code?: unknown }).code === 'ETIMEDOUT' || (e as { killed?: boolean }).killed ? `${name} ran past 10 s` : (e as Error).message.startsWith(name) ? (e as Error).message : `${name} failed`);
 
 // An agent's reading that names why it is unknown, and the reading of read, unknown with its failure where read throws.
 export const unknown = (agent: Agent, reader: string, why: string): AgentUsage => ({ agent, reader, state: 'unknown', why });

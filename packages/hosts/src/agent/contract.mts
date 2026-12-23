@@ -21,8 +21,9 @@ export type Lines = { fiveHour: number; weekly: number };
 // by its lower-case name as a candidate names it, with group, the quota its windows share with the group's other models, where the
 // reader names one; kind: 'api-key' for an account that pays per use and has no usage windows, else a subscription's; held: the signed-in account at its usage limit, which a start that picks its account passes over; lines: the account's own lines where the accounts provider gives them, else the agent's lines of the user config apply.
 export type Account = Windows & { agent: Agent; id: string; name?: string; active: boolean; disabled: boolean; status: string; age: number; models: Record<string, Windows & { group?: string }>; lines?: Lines; held?: true; kind?: 'api-key' };
-// hold: the reader's lines are unreadable, so the agent's starts wait.
-export type AgentUsage = { agent: Agent; reader: string; state: 'read'; accounts: Account[] } | { agent: Agent; reader: string; state: 'unknown'; why: string; hold?: true };
+// hold: the reader's lines are unreadable, so the agent's starts wait. skipped: the session profile folders the accounts provider named
+// that the usage scan does not read, each with why.
+export type AgentUsage = { agent: Agent; reader: string; skipped?: string[] } & ({ state: 'read'; accounts: Account[] } | { state: 'unknown'; why: string; hold?: true });
 
 // program: the CLI the agent runs. models: the model names it lists from its program file, where it has a list. reviewRun: the
 // read-only command line of a reviewer on it, where it runs one: it runs in the folder of review.txt, which is its stdin, and prints

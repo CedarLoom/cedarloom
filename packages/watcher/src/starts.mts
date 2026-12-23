@@ -344,9 +344,8 @@ export function pickedAccountOf(poll: Poll, candidate: Candidate, usage: Usage |
     running: runningByAccount(poll, candidate.agent),
   });
 }
-// Passes --account <id> and the accounts provider that picked it only for a non-active picked account: cswap run <active>
-// --require-session refuses by design, so an active picked account runs plain claude directly while still recording its account id
-// on the job for concurrent spreading.
+// Passes --account <id> and the accounts provider that picked it only for a non-active picked account: the active one is Claude Code's own
+// login, so plain claude runs on it directly, while its account id is still recorded on the job for concurrent spreading.
 export const accountArgs = (picked: PickedAccount | null) => (picked && !picked.active ? ['--account', picked.id, '--accounts-provider', picked.provider] : []);
 // The section a brief gets, before its limits, when its run continues in the worktree of capped (cappedRun), or a flow run's step
 // continues its asked worker (queueFlowSteps). Its start head is the

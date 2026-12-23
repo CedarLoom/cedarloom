@@ -88,13 +88,10 @@ An action without a role goes to the row's menu.
 
 A built-in provider of [decision 0009](../../docs/decisions/0009-providers-by-capability.md), such as the `accounts` providers, supplies the core data rows to a built-in page. `views[].slot`, `actions[].slot` (with optional `when`, and required `"row": "id"` on `accounts.row`), and `settings[].slot` layer provider-specific controls directly onto that page, requiring no fake `view` or standalone tab. Non-row slot actions take only optional `--input <json>` (no implicit page-context payload); views run their command with no arguments, or with only the watched repositories where that command sets `repos`.
 
-For example, `cswap` extends the built-in Accounts page by attaching row actions to `cswap` rows and global limit controls to the page header:
+For example, the cswap extension attaches row actions to the rows of its accounts provider `cswap/cswap` and global limit controls to the page header. From its manifest:
 
 ```json
 {
-  "id": "cswap",
-  "version": "0.2.0",
-  "description": "Manage cswap Claude accounts directly on the Accounts page.",
   "actions": [
     {
       "name": "use",
@@ -102,7 +99,7 @@ For example, `cswap` extends the built-in Accounts page by attaching row actions
       "slot": "accounts.row",
       "row": "id",
       "role": "use",
-      "when": { "provider": "cswap" },
+      "when": { "provider": "cswap/cswap" },
       "argv": ["bin/cswap.mts", "use"],
       "output": { "type": "object", "required": ["done"], "properties": { "done": { "type": "string" } }, "additionalProperties": false }
     },
@@ -112,7 +109,7 @@ For example, `cswap` extends the built-in Accounts page by attaching row actions
       "slot": "accounts.row",
       "row": "id",
       "role": "set-limit",
-      "when": { "provider": "cswap" },
+      "when": { "provider": "cswap/cswap" },
       "input": { "type": "number", "minimum": 0, "maximum": 100 },
       "argv": ["bin/cswap.mts", "set-limit"],
       "output": { "type": "object", "required": ["done"], "properties": { "done": { "type": "string" } }, "additionalProperties": false }
@@ -121,7 +118,7 @@ For example, `cswap` extends the built-in Accounts page by attaching row actions
       "name": "apply-limits",
       "description": "Write five-hour-limit and weekly-limit to cswap.",
       "slot": "accounts.header",
-      "when": { "provider": "cswap" },
+      "when": { "provider": "cswap/cswap" },
       "argv": ["bin/cswap.mts", "apply-limits"],
       "output": { "type": "object", "required": ["done"], "properties": { "done": { "type": "string" } }, "additionalProperties": false }
     }

@@ -1,25 +1,51 @@
-// Claude's cswap accounts: whether one needs a login.
+// The accounts of each agent whose accounts provider is an extension's: whether one needs a login; and an installed accounts provider that
+// accounts.claude, while unset, leaves unused.
+import { join } from 'node:path';
+import { readRegularJsonFile } from '@cedarloom/extensions/verify';
+import { stateFolder } from '@cedarloom/shared/state';
 import { type Check, type CheckModule, line, type Machine } from '../doctor.mts';
-import { scriptIn } from '../plugin.mts';
+import { type Install, scriptIn } from '../plugin.mts';
 import { started } from '../process.mts';
 import { type Doc, isObject, printable } from '../values.mts';
 
-// The cswap usage states that need a login, as the plugin's packages/config/src/account-usage.mts names them.
+// The states of an account that needs a login, as the plugin's packages/config/src/account-usage.mts names them.
 const LOGIN_STATES = ['relogin_required', 'no_credentials'];
 
-async function check({ own, usageOff, resolved }: Machine): Promise<Check> {
-  if (usageOff) return line('cswap', null, 'usage check off: usage.enabled is false in host.json');
-  if (!own) return line('cswap', null, 'plugin is not installed');
-  const claudeAccount = (await resolved())?.accounts?.['claude'];
-  if (claudeAccount?.layer === 'user' && claudeAccount.provider !== 'cswap') return line('cswap', null, `accounts.claude is ${printable(String(claudeAccount.provider))}`);
-  const out = await started(process.execPath, [scriptIn(own.folder, 'packages/providers/src/accounts/run.mts'), 'check', '--provider', 'claude=cswap', 'claude'], { timeout: 15_000, killSignal: 'SIGKILL' });
+async function login(plugin: Install, agent: string, provider: string): Promise<Check> {
+  const id = `accounts:${agent}`, name = `${agent} accounts by ${printable(provider)}`;
+  const out = await started(process.execPath, [scriptIn(plugin.folder, 'packages/providers/src/accounts/run.mts'), 'check', '--provider', `${agent}=${provider}`, agent], { timeout: 30_000, killSignal: 'SIGKILL' });
   let checked: Doc | undefined;
   try { checked = JSON.parse(out.stdout); } catch { /* reported below */ }
-  if (!isObject(checked)) return line('cswap', false, out.status === 127 ? out.stderr : `accounts check exited with status ${out.status}`);
-  if (checked['state'] === 'skipped') return line('cswap', null, printable(String(checked['text'] ?? 'skipped')));
-  if (checked['state'] !== 'read' || !Array.isArray(checked['accounts'])) return line('cswap', false, printable(String(checked['text'] ?? 'cswap check failed')));
+  if (!isObject(checked)) return line(id, false, `${name} not checked: ${out.status === 127 ? out.stderr : `the accounts check exited with status ${out.status}`}`);
+  if (checked['state'] === 'skipped') return line(id, null, `${name} not checked: ${printable(String(checked['text']))}`);
+  if (checked['state'] !== 'read' || !Array.isArray(checked['accounts'])) return line(id, false, `${name} not checked: ${printable(String(checked['text']))}`);
   const listed = checked['accounts'].filter(isObject);
-  const relogin = listed.filter((a) => LOGIN_STATES.includes(String(a['status']))).map((a) => `account ${Number(a['id'])} needs a login (${String(a['status'])})`);
-  return line('cswap', !relogin.length, relogin.length ? `cswap: ${relogin.join(', ')}` : `cswap: ${listed.length} accounts, none needs a login`);
+  const relogin = listed.filter((a) => LOGIN_STATES.includes(String(a['status']))).map((a) => `account ${printable(String(a['id']))} needs a login (${String(a['status'])})`);
+  return line(id, !relogin.length, `${name}: ${relogin.join(', ') || `${listed.length} read, none needs a login`}`);
 }
-export default { order: 30, run: async (machine) => [await check(machine)] } satisfies CheckModule;
+
+// The accounts providers of the installed extensions, each with its extension and whether that is approved. A store that is missing or
+// cannot be read offers none.
+function offered() {
+  let records: unknown;
+  try { records = readRegularJsonFile(join(stateFolder(), 'extensions', 'extensions.json'), 'extensions.json'); } catch { return []; }
+  return Object.entries(isObject(records) ? records : {}).flatMap(([id, record]) => {
+    const manifest = isObject(record) ? record['manifest'] : undefined;
+    const providers = isObject(manifest) && Array.isArray(manifest['providers']) ? manifest['providers'].filter(isObject) : [];
+    return providers.filter((p) => p['capability'] === 'accounts').map((p) => ({ id, provider: `${id}/${String(p['name'])}`, approved: isObject(record) && record['approved'] === true }));
+  });
+}
+
+async function checks({ own, usageOff, resolved }: Machine): Promise<Check[]> {
+  if (usageOff) return [line('accounts', null, 'accounts not checked: usage.enabled is false in host.json')];
+  if (!own) return [line('accounts', null, 'accounts not checked: plugin is not installed')];
+  const accounts = Object.entries((await resolved())?.accounts ?? {});
+  // A provider another agent uses may serve that agent alone.
+  const unused = accounts.some(([agent, { layer }]) => agent === 'claude' && layer === 'default') ? offered().filter(({ provider }) => accounts.every(([, of]) => of.provider !== provider)) : [];
+  const ways = unused.map(({ id, provider, approved }) => `to use the accounts of ${provider}: ${approved ? '' : `cedarloom ext approve ${id}, then `}cedarloom config set accounts.claude ${provider}`);
+  return [
+    ...await Promise.all(accounts.filter(([, { provider }]) => provider.includes('/')).map(([agent, { provider }]) => login(own, agent, provider))),
+    ...(ways.length ? [{ id: 'accounts', status: 'advice', text: printable(`accounts.claude is not set, so Claude workers run on the signed-in account only; ${ways.join('; ')}`) } satisfies Check] : []),
+  ];
+}
+export default { order: 30, run: checks } satisfies CheckModule;

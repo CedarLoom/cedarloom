@@ -10,6 +10,7 @@ import { test } from 'node:test';
 import Ajv2020 from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';
 import { fakeHost, released, setup } from '../../cli/test/fixtures.mts';
+import { installSessionProvider } from '../../packages/shared/test/ext-provider.mts';
 
 const CONTRACT = new URL('../../cli/contract/', import.meta.url);
 const ajv = new Ajv2020({ allErrors: true });
@@ -26,6 +27,7 @@ const merged = (issue, pr, opened, at) => ({ event: 'closed', at, repo: REPO, is
 
 const { home, cli: inHome } = setup(JSON.stringify({
   features: { bench: true, judge: true, kaizen: true },
+  accounts: { claude: 'pool/acc' },
   watch: { repos: { [REPO]: {} } },
   flow: { triggers: { nightly: { enabled: true, trigger: 'schedule', at: 'Mon 04:00', flow: 'builtin/build' } } },
 }));
@@ -60,10 +62,11 @@ console.log(JSON.stringify({ data: { repository } }));
 // git: a fetch in the watcher's clone does nothing, any other git command runs git.
 const realGit = execFileSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).trim();
 writeFileSync(join(bin, 'git'), `#!/bin/sh\ncase " $* " in *" ${watched} "*" fetch "*) exit 0 ;; esac\nexec '${realGit}' "$@"\n`, { mode: 0o755 });
-// cswap lists one Claude account with both windows and a model window, so accounts prints an account to check.
-const cswapWindow = { pct: 10, resetsAt: ago(-2) };
-const cswapList = { schemaVersion: 1, accounts: [{ number: 1, active: true, usageStatus: 'ok', usageAgeSeconds: 30, usage: { fiveHour: cswapWindow, sevenDay: cswapWindow, scoped: [{ name: 'Fable', ...cswapWindow }] } }] };
-writeFileSync(join(bin, 'cswap'), `#!/bin/sh\ncase "$1" in config) echo '${JSON.stringify({ schemaVersion: 1, settings: [{ key: 'autoswitch.threshold', value: 95, isSet: true }] })}' ;; *) echo '${JSON.stringify(cswapList)}' ;; esac\n`, { mode: 0o755 });
+// The accounts provider pool/acc of an approved extension reads one Claude account with both windows and a model window, so accounts prints
+// an account to check.
+const accountWindow = { pct: 10, resetsAt: Date.parse(ago(-2)) };
+const reading = { agent: 'claude', state: 'read', accounts: [{ agent: 'claude', id: '1', active: true, disabled: false, status: 'ok', age: 30, five: accountWindow, seven: accountWindow, models: { fable: { five: null, seven: accountWindow } }, lines: { fiveHour: 95, weekly: 95 } }] };
+installSessionProvider(`console.log(${JSON.stringify(JSON.stringify(reading))});\n`, { id: 'pool', provider: 'acc', capability: 'accounts', env: { ...process.env, XDG_STATE_HOME: join(home, 'state') } });
 // Offline: a fetch of CedarLoom's latest release answers v0.0.0, any other fetch fails.
 const cli = inHome.env({ PATH: `${bin}${delimiter}${process.env.PATH}`, ...released(home, 'v0.0.0', true) });
 const watcher = join(home, 'state', 'cedarloom', 'watcher');

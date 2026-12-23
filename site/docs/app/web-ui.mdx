@@ -275,10 +275,10 @@ While `cedarloom config show` gives `needsHuman` `never`, every view shows a ban
 
 See every account each agent can work on, as its accounts provider reads it now.
 
-At `/accounts`, from `cedarloom accounts`, read again every minute, one table per agent under where its reading comes from (for Claude, the cswap command on this machine, which needs no extension) and, where it has windows, where its usage lines come from (cswap per account, `usage.lines` in the user config, or the default):
+At `/accounts`, from `cedarloom accounts`, read again every minute, one table per agent under where its reading comes from (its signed-in account, or the accounts provider of an extension) and, where it has windows, where its usage lines come from (the account's own from its provider, `usage.lines` in the user config, or the default):
 
-- A row per account and quota bucket. An account's own windows take one row; models that share a quota, such as Antigravity's model groups, take one row that names the group and its model count, with the models on hover; a model with its own limit, such as a cswap account's Fable window, takes its own row.
-- Each account by its name in its provider (cswap's alias, never an email address) and its opaque id; whether it is the one in use (Active), held out by the switcher (Off) or neither, with the provider's status where it is not `ok`.
+- A row per account and quota bucket. An account's own windows take one row; models that share a quota, such as Antigravity's model groups, take one row that names the group and its model count, with the models on hover; a model with its own limit, such as a Claude account's Fable window, takes its own row.
+- Each account by its name in its provider (never an email address) and its opaque id; whether it is the one in use (Active), held out by the switcher (Off) or neither, with the provider's status where it is not `ok`.
 - The 5-hour and 7-day use as meters with a whole-number percent, when each window resets, and the usage line as "New work stops at 90% used": from the line the watcher starts no new work that uses the window, and work already running goes on until the limit at 100% used. Under `% left` they read "38% left" and "New work stops at 10% left", and each bar and its tick follow. Amber within `app.usageNearPoints` of the line either way. A window the reading does not hold shows "unknown".
 - The row actions of approved extensions whose `when` matches the account's agent, provider or vendor, in an Action column that shows only where one matches; each runs `cedarloom ext run` with the account's id as `--row`.
 - An agent whose reading is unknown says why.

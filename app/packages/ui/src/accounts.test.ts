@@ -21,8 +21,8 @@ const account: components['schemas']['Accounts']['agents'][number]['accounts'][n
 };
 const agent: components['schemas']['Accounts']['agents'][number] = {
   agent: 'claude',
-  provider: 'cswap',
-  reader: 'cswap',
+  provider: 'cswap/cswap',
+  reader: 'cswap/cswap',
   vendor: null,
   state: 'read',
   accounts: [account],
@@ -63,7 +63,7 @@ const provided = (name: string) => ({
   name,
   description: name,
   slot: 'accounts.header' as const,
-  when: { provider: 'cswap' },
+  when: { provider: 'cswap/cswap' },
 });
 
 const extensions: Listed = [

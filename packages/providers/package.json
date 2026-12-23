@@ -5,7 +5,6 @@
   "license": "MIT",
   "type": "module",
   "exports": {
-    "./accounts/cswap": "./src/accounts/cswap.mts",
     "./accounts/registry": "./src/accounts/registry.mts",
     "./accounts/run": "./src/accounts/run.mts",
     "./batch/registry": "./src/batch/registry.mts",

@@ -58,8 +58,8 @@ const accountsAnswers: Answers = {
       agents: [
         {
           agent: 'claude',
-          provider: 'cswap',
-          reader: 'cswap',
+          provider: 'cswap/cswap',
+          reader: 'cswap/cswap',
           vendor: 'anthropic',
           state: 'read',
           accounts: [
@@ -115,7 +115,7 @@ const accountsAnswers: Answers = {
             slot: 'accounts.row',
             row: 'id',
             role: 'use',
-            when: { provider: 'cswap' },
+            when: { provider: 'cswap/cswap' },
           },
           {
             name: 'turn-on',
@@ -123,7 +123,7 @@ const accountsAnswers: Answers = {
             slot: 'accounts.row',
             row: 'id',
             role: 'turn-on',
-            when: { provider: 'cswap' },
+            when: { provider: 'cswap/cswap' },
           },
           { name: 'login', description: 'Sign in again.', slot: 'accounts.row', row: 'id', when: { vendor: 'openai' } },
         ],

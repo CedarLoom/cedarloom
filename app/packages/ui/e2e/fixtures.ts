@@ -251,7 +251,7 @@ export const setup = {
   checks: [
     { id: 'gh', status: 'pass', text: 'gh: logged in' },
     { id: 'disk', status: 'fail', text: 'free disk 12 GiB, at or below the floor of 20 GiB' },
-    { id: 'cswap', status: 'skipped', text: 'cswap: not on the PATH' },
+    { id: 'accounts:claude', status: 'skipped', text: 'claude accounts by cswap/cswap not checked: not approved' },
   ],
 };
 export const healthReport = { schema_version: 1, at: '2026-12-20T10:00:00.000Z', checks: [] };

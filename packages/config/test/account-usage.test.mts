@@ -3,8 +3,7 @@ import { test } from 'node:test';
 import { type AgentSamples, burn, type Burn, type Candidate, nextUsageSamples, parseUsageSamples, routed, snapshotOf, type Snapshot, type Usage, usageTerms } from '../src/account-usage.mts';
 import { parseAgyUsage } from '@cedarloom/hosts/agent/antigravity';
 import { quick } from '../../shared/test/quick.mts';
-import { parseCswap, parseCswapConfig } from '@cedarloom/providers/accounts/cswap';
-import type { Account, AgentUsage, Windows } from '@cedarloom/hosts/agent/contract';
+import type { Account, AgentUsage, Lines, Windows } from '@cedarloom/hosts/agent/contract';
 import type { Agent } from '@cedarloom/hosts/registry';
 import { parseCodexAuth, parseCodexRateLimits } from '@cedarloom/hosts/agent/codex';
 
@@ -12,13 +11,12 @@ const H = 3_600_000, DAY = 24 * H, NOW = Date.parse('2026-12-02T12:00:00Z');
 type Fields = { active?: boolean; p5?: number; r5?: number | null; p7?: number; r7?: number; status?: string; age?: number; models?: Record<string, Windows> };
 const account = (number: number, { active = false, p5 = 0, r5 = NOW + 4 * H, p7 = 0, r7 = NOW + 2 * H + 3.5 * DAY, status = 'ok', age = 60, models = {} }: Fields = {}): Account =>
   ({ agent: 'claude', id: String(number), active, disabled: false, status, age, five: { pct: p5, resetsAt: r5 }, seven: { pct: p7, resetsAt: r7 }, models });
-const claude = (...accounts: Account[]): AgentUsage => ({ agent: 'claude', reader: 'cswap', state: 'read', accounts });
+const claude = (...accounts: Account[]): AgentUsage => ({ agent: 'claude', reader: 'pool/acc', state: 'read', accounts });
 const read = (...accounts: Account[]): Usage => ({ state: 'on', agents: [claude(...accounts)] });
 const NO_BURN: Burn = { b5: null, b7: null };
 const OPUS: Candidate = { agent: 'claude', model: 'opus' };
-// The user config's default lines on every agent, and cswap's as its defaults set them.
+// The user config's default lines on every agent.
 const LINES = { claude: { fiveHour: 90, weekly: 95 }, codex: { fiveHour: 90, weekly: 95 }, antigravity: { fiveHour: 90, weekly: 95 }, opencode: { fiveHour: 90, weekly: 95 }, copilot: { fiveHour: 90, weekly: 95 } };
-const CSWAP = { threshold: 90, weeklyThreshold: 95 };
 // [by, value] of each usage term, for a start on candidate.
 const terms = (usage: Usage, rate = NO_BURN, candidate = OPUS, lines = LINES) => usageTerms(usage, rate, candidate, NOW, lines).terms.map((t) => [t.by, t.value]);
 
@@ -65,21 +63,14 @@ void test('account usage: a stale reading is unknown, a stale or signed-out othe
   assert.deepEqual(terms(read(account(1, { active: true, p7: 95 }), account(2, { p7: 25 })), { b5: null, b7: 1 }), [['usage-7d', 35]]);
 });
 
-void test('account usage: an account that is off (cswap disable) adds no room unless it is the active one, and a row without the flag is on', () => {
-  const row = (number: number, active: boolean, p5: number, disabled: boolean) => ({ number, active, ...(disabled ? { disabled: true } : {}), usageStatus: 'ok', usageAgeSeconds: 30, usage: { fiveHour: { pct: p5, resetsAt: '2026-12-02T16:00:00Z' }, sevenDay: { pct: 0, resetsAt: '2026-12-06T02:00:00Z' } } });
-  const parsed = (...rows: object[]) => parseCswap(JSON.stringify({ schemaVersion: 1, accounts: rows }), CSWAP);
+void test('account usage: an account that is off adds no room unless it is the active one', () => {
+  const off = (number: number, options?: Fields): Account => ({ ...account(number, options), disabled: true });
   // Account 2 would add 90 points of 5-hour room if it counted: 110 points at 10 per worker-hour over 2 hours admit 5.
-  assert.deepEqual(terms(read(...parsed(row(1, true, 70, false), row(2, false, 0, true))), { b5: 10, b7: null }), [['usage-5h', 1]]);
-  assert.deepEqual(terms(read(...parsed(row(1, true, 70, false), row(2, false, 0, false))), { b5: 10, b7: null }), [['usage-5h', 5]]);
-  assert.deepEqual(terms(read(...parsed(row(1, true, 70, true))), { b5: 10, b7: null }), [['usage-5h', 1]]);
-  // The burn reading keeps it: cswap may switch away from it between two readings, and its points then still count.
-  assert.deepEqual(Object.keys(snapshotOf(claude(...parsed(row(1, true, 70, false), row(2, false, 0, true))), 3, NOW)?.accounts ?? {}), ['1', '2']);
-});
-
-void test('account usage: cswap names an account by its alias, and drops an alias that holds an @, as it may be an email address', () => {
-  const row = (number: number, alias?: string) => ({ number, active: false, ...(alias === undefined ? {} : { alias }), usageStatus: 'no_data' });
-  const names = parseCswap(JSON.stringify({ schemaVersion: 1, accounts: [row(1, 'work'), row(2, 'me@example.com'), row(3, ''), row(4)] }), CSWAP).map((a) => a.name);
-  assert.deepEqual(names, ['work', undefined, undefined, undefined]);
+  assert.deepEqual(terms(read(account(1, { active: true, p5: 70 }), off(2)), { b5: 10, b7: null }), [['usage-5h', 1]]);
+  assert.deepEqual(terms(read(account(1, { active: true, p5: 70 }), account(2)), { b5: 10, b7: null }), [['usage-5h', 5]]);
+  assert.deepEqual(terms(read(off(1, { active: true, p5: 70 })), { b5: 10, b7: null }), [['usage-5h', 1]]);
+  // The burn reading keeps it: work may move away from it between two readings, and its points then still count.
+  assert.deepEqual(Object.keys(snapshotOf(claude(account(1, { active: true, p5: 70 }), off(2)), 3, NOW)?.accounts ?? {}), ['1', '2']);
 });
 
 void test('account usage: a candidate whose model window is at its line on every account waits, and its window on one account with room admits it', () => {
@@ -132,22 +123,15 @@ void test('account usage: Codex at 95 % of its 5-hour window adds no room, and a
   assert.deepEqual([unknown.terms, unknown.numbers.length], [[], 1]);
 });
 
-void test('account usage: with cswap a Claude account stops at cswap\'s lines and its own threshold, and an agent without them at the user config\'s', () => {
-  const config = (threshold: number, weekly: number | null) => parseCswapConfig(JSON.stringify({ schemaVersion: 1, path: '/x/settings.json', settings: [{ key: 'autoswitch.threshold', value: threshold, isSet: true }, { key: 'autoswitch.weeklyThreshold', value: weekly, isSet: weekly !== null }] }));
-  const row = (p5: number, p7: number, extra = {}) => ({ number: 1, active: true, usageStatus: 'ok', usageAgeSeconds: 30, ...extra, usage: { fiveHour: { pct: p5, resetsAt: '2026-12-02T18:00:00Z' }, sevenDay: { pct: p7, resetsAt: '2026-12-06T02:00:00Z' } } });
-  const cswap = (lines: Parameters<typeof parseCswap>[1], ...rows: object[]) => read(...parseCswap(JSON.stringify({ schemaVersion: 1, accounts: rows }), lines));
+void test('account usage: an account stops at its own lines, and one without them at the user config\'s', () => {
+  const own = (lines: Lines, p5: number, p7: number) => read({ ...account(1, { active: true, p5, p7 }), lines });
   // A weekly line of 98 lets an account at 96 % of its week start; 95 does not.
-  assert.deepEqual(terms(cswap(config(95, 98), row(0, 96))), []);
-  assert.deepEqual(terms(cswap(config(95, 95), row(0, 96))), [['usage-7d', 0], ['usage-5h', 0]]);
-  // A 5-hour line of 95 lets an account at 92 % start; without a weekly line the week stops at 95 too.
-  assert.deepEqual(terms(cswap(config(95, null), row(92, 0))), []);
-  assert.deepEqual(terms(cswap(config(95, null), row(0, 95))), [['usage-7d', 0], ['usage-5h', 0]]);
-  // The account's own threshold (cswap threshold 1 85) replaces autoswitch.threshold.
-  assert.deepEqual(terms(cswap(config(95, null), row(92, 0, { threshold: 85 }))), [['usage-5h', 0]]);
-  assert.throws(() => config(0, null), /autoswitch.threshold/);
-  // A cswap that prints no weeklyThreshold has none set.
-  assert.deepEqual(parseCswapConfig(JSON.stringify({ schemaVersion: 1, settings: [{ key: 'autoswitch.threshold', value: 95 }] })), { threshold: 95, weeklyThreshold: null });
-  // Codex without cswap: a user config 5-hour line of 80 holds an account at 85 %.
+  assert.deepEqual(terms(own({ fiveHour: 95, weekly: 98 }, 0, 96)), []);
+  assert.deepEqual(terms(own({ fiveHour: 95, weekly: 95 }, 0, 96)), [['usage-7d', 0], ['usage-5h', 0]]);
+  // A 5-hour line of 95 lets an account at 92 % start; 85 does not.
+  assert.deepEqual(terms(own({ fiveHour: 95, weekly: 95 }, 92, 0)), []);
+  assert.deepEqual(terms(own({ fiveHour: 85, weekly: 95 }, 92, 0)), [['usage-5h', 0]]);
+  // Codex without lines of its own: a user config 5-hour line of 80 holds an account at 85 %.
   const codex: Usage = { state: 'on', agents: [{ agent: 'codex', reader: 'codex-auth', state: 'read', accounts: [{ ...account(1, { active: true, p5: 85 }), agent: 'codex' }] }] };
   const gpt: Candidate = { agent: 'codex', model: 'gpt-5.5' };
   assert.deepEqual(terms(codex, NO_BURN, gpt, { ...LINES, codex: { fiveHour: 80, weekly: 95 } }), [['usage-5h', 0]]);
@@ -155,12 +139,9 @@ void test('account usage: with cswap a Claude account stops at cswap\'s lines an
 });
 
 void test('account usage: the burn reading keeps account numbers, percentages and lines only', () => {
-  const text = JSON.stringify({ schemaVersion: 1, activeAccountNumber: 2, accounts: [
-    { number: 2, email: 'someone@example.com', organizationName: 'Example Org', alias: 'main', active: true, usageStatus: 'ok', usageAgeSeconds: 30, usage: { fiveHour: { pct: 33, resetsAt: '2026-12-02T14:00:00Z' }, sevenDay: { pct: 61, resetsAt: '2026-12-06T12:00:00Z' }, scoped: [{ name: 'Model-A', pct: 19, resetsAt: '2026-12-06T12:00:00Z' }] } },
-  ] });
-  const snapshot = snapshotOf(claude(...parseCswap(text, CSWAP)), 3, NOW);
+  const snapshot = snapshotOf(claude({ ...account(2, { active: true, p5: 33, r5: NOW + 2 * H, p7: 61, r7: NOW + 4 * DAY, models: { 'model-a': { five: null, seven: { pct: 19, resetsAt: NOW + 4 * DAY } } } }), name: 'main', lines: { fiveHour: 90, weekly: 95 } }), 3, NOW);
   assert.deepEqual(snapshot, { at: NOW, working: 3, accounts: { 2: { p5: 33, r5: Date.parse('2026-12-02T14:00:00Z'), p7: 61, r7: Date.parse('2026-12-06T12:00:00Z'), lines: { fiveHour: 90, weekly: 95 } } } });
-  assert.doesNotMatch(JSON.stringify(nextUsageSamples({ reading: null, samples: [] }, snapshot)), /example|main/i);
+  assert.doesNotMatch(JSON.stringify(nextUsageSamples({ reading: null, samples: [] }, snapshot)), /model-a|main/i);
 });
 
 void test('account usage: paired readings give the burn, leaving out resets, short or long gaps and readings without workers', () => {

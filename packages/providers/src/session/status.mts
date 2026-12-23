@@ -6,7 +6,6 @@ import type { SessionLink, Status } from '@cedarloom/contracts/session';
 import { agent } from '@cedarloom/hosts/agent/contract';
 import type { Agent } from '@cedarloom/hosts/registry';
 import { running } from '@cedarloom/shared/lock';
-import { CSWAP_ACCOUNT } from '../accounts/cswap.mts';
 import { quoted } from './pinned-env.mts';
 import { readJob } from './process.mts';
 import { git, stateDir } from './worker.mts';
@@ -18,7 +17,12 @@ import { readResult, RESULT, type Result } from './worker-files.mts';
 // given: the worktree is its caller's (start --worktree), which cleanup keeps: when the job took it (ISO), as the containers its worker
 // started there are those created since.
 // reads: the folders of earlier flow steps' outputs its worker reads (start --read), which continue gives it again.
-export type Job = { job: string; pid: number; started: string; repo: string; worktree: string; gitDir: string; branch: string; given?: string } & ({ agent: Agent; sandbox: string; account?: string; accountsProvider?: string; app?: string; reads?: string[] } | { script: true });
+// resume: the program and arguments that open the worker's session on its account, from its accounts provider's wrap at the start, with
+// ANY_SESSION for the session's id.
+export type Job = { job: string; pid: number; started: string; repo: string; worktree: string; gitDir: string; branch: string; given?: string } & ({ agent: Agent; sandbox: string; account?: string; accountsProvider?: string; resume?: string[]; app?: string; reads?: string[] } | { script: true });
+
+// Stands for a session's id in a job's resume, in the form of one, as the start's wrap runs before the worker has a session.
+export const ANY_SESSION = '00000000-0000-0000-0000-000000000000';
 
 export const jobsDir = () => stateDir('session/plain');
 // A job's temporary folder, the worker's TMPDIR: the usage scan finds the sessions of the external reviewers it starts there.
@@ -36,7 +40,8 @@ const deniedReads = (output: string) => output.split('\n').some((line) => {
 export const GRACE = 'grace';
 
 // The worker's own session id and shell command to open it, from output.jsonl as its agent reads it (session): null for an agent without
-// one, a container worker whose session this machine's CLI cannot open, a regenerate job, or before the output names one.
+// one, a container worker whose session this machine's CLI cannot open, a regenerate job, a worker on an account whose job names no resume, or
+// before the output names one.
 function sessionOf(id: string, job: Job): SessionLink | null {
   if ('script' in job) return null;
   const { program, session } = agent(job.agent);
@@ -49,11 +54,9 @@ function sessionOf(id: string, job: Job): SessionLink | null {
     throw e;
   }
   const sid = session.id(output);
-  // shortcut: a job on an extension's account gets no link, as its wrap runs extension code on each status; give it one once its
-  // owner asks to open such a session from the app.
-  if (sid === null || job.accountsProvider?.includes('/')) return null;
-  const acc = typeof job.account === 'string' && CSWAP_ACCOUNT.test(job.account) ? job.account : undefined;
-  return { id: sid, open: `cd ${quoted(job.worktree)} && ${acc ? `cswap run ${acc} --` : program} ${session.open(sid).join(' ')}` };
+  if (sid === null) return null;
+  const command = job.account === undefined ? [program, ...session.open(sid)].join(' ') : job.resume?.map((arg) => quoted(arg.replaceAll(ANY_SESSION, sid))).join(' ');
+  return command === undefined ? null : { id: sid, open: `cd ${quoted(job.worktree)} && ${command}` };
 }
 
 // A worker job's status names its session link, its sandbox and the repository it started from.

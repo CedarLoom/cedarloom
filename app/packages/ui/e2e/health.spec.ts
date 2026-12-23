@@ -152,7 +152,7 @@ test('the health view lists the failing checks first, meters each scope against 
   ).toHaveCount(1);
   await expect(table(3).locator('tbody tr')).toHaveText(['Worker cap3', 'Blocked by an issue1']);
   await expect(table(4).locator('tbody tr')).toHaveText(['2026-11-19unclassified3', '2026-11-19merge1']);
-  await expect(table(5).getByRole('row')).toHaveText([/^Check/, /^disk/, /^cswap/]);
+  await expect(table(5).getByRole('row')).toHaveText([/^Check/, /^disk/, /^accounts:claude/]);
   await expect(panel.getByText('1 check passed or gave advice')).toBeVisible();
   await expect(panel.getByRole('row', { name: /^gh/ })).toBeHidden();
   await accessibleInBoth(page);

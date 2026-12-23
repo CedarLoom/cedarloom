@@ -5,8 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { cswapRoom } from '@cedarloom/providers/accounts/cswap';
-import { propose } from '../skills/setup/scripts/agents.mts';
+import { accountsRoom, propose } from '../skills/setup/scripts/agents.mts';
 
 const claude = (model: string, effort: string) => ({ agent: 'claude', model, effort });
 const command = { command: 'agy -p "$(cat)" --model gemini-4-neon-high' };
@@ -37,10 +36,11 @@ test('setup agents: strict keeps each list and adds its grade\'s row on each pro
   assert.deepEqual(propose({ ...current, build: kept }, 'strict', ['claude', 'codex'], table).build, kept);
 });
 
-test('setup agents: room counts the accounts under both switch lines and per model group, leaving out disabled accounts and stale readings, without reading an address', () => {
-  const account = (number: number, five: number, seven: number, fable: number, extra = {}) => ({ number, active: number === 1, usageStatus: 'ok', usageAgeSeconds: 10, ...extra, email: `a${number}@example.com`, usage: { fiveHour: { pct: five }, sevenDay: { pct: seven }, scoped: [{ name: 'Fable', pct: fable }] } });
-  const text = JSON.stringify({ schemaVersion: 1, accounts: [account(1, 10, 20, 0), account(2, 90, 20, 96), account(3, 0, 95, 3), account(5, 0, 0, 0, { disabled: true }), account(6, 0, 0, 0, { usageAgeSeconds: 3600 }), { number: 4, active: false, usageStatus: 'no_credentials' }] });
-  assert.deepEqual(cswapRoom(text, JSON.stringify({ schemaVersion: 1, settings: [{ key: 'autoswitch.threshold', value: 90 }, { key: 'autoswitch.weeklyThreshold', value: 95 }] })), { accounts: 6, room: ['1 of 6 under the lines', 'fable 2 of 6 under the line'] });
+test('setup agents: room counts the accounts under both of their lines and per model group, leaving out disabled accounts and stale readings', () => {
+  const window = (pct: number) => ({ pct, resetsAt: null });
+  const account = (number: number, five: number, seven: number, fable: number, extra = {}) => ({ agent: 'claude' as const, id: String(number), active: number === 1, disabled: false, status: 'ok', age: 10, five: window(five), seven: window(seven), models: { fable: { five: null, seven: window(fable) } }, ...extra });
+  const accounts = [account(1, 10, 20, 0), account(2, 90, 20, 96), account(3, 0, 95, 3), account(5, 0, 0, 0, { disabled: true }), account(6, 0, 0, 0, { age: 3600 }), { agent: 'claude' as const, id: '4', active: false, disabled: false, status: 'no_credentials', age: 0, five: null, seven: null, models: {} }];
+  assert.deepEqual(accountsRoom({ agent: 'claude', reader: 'pool/acc', state: 'read', accounts }, { fiveHour: 90, weekly: 95 }), { accounts: '6 accounts', room: ['1 of 6 under the lines', 'fable 2 of 6 under the line'] });
 });
 
 test('setup agents: an OpenCode row with its version, and no roles proposed on it', () => {
@@ -48,7 +48,7 @@ test('setup agents: an OpenCode row with its version, and no roles proposed on i
   writeFileSync(join(bin, 'opencode'), '#!/bin/sh\necho 2.1.4\n', { mode: 0o755 });
   const out = spawnSync(process.execPath, [fileURLToPath(new URL('../skills/setup/scripts/agents.mts', import.meta.url)), 'opencode'], { env: { ...process.env, PATH: bin }, encoding: 'utf8' });
   assert.equal(out.status, 0, out.stderr);
-  assert.match(out.stdout, /^ opencode +2\.1\.4 +none +unknown$/m);
+  assert.match(out.stdout, /^ opencode +2\.1\.4 +signed-in, 1 account +unknown$/m);
   assert.match(out.stdout, /balanced: unchanged/);
 });
 

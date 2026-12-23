@@ -1,20 +1,22 @@
 // Usage: node agents.mts <agent>... (the selected agents: claude, codex, antigravity, opencode)
-// Prints the agents on this machine (version, account switcher, room now) and the model roles setup proposes in each mode, then, after
+// Prints the agents on this machine (version, accounts provider, room now) and the model roles setup proposes in each mode, then, after
 // "balanced:" and "strict:", the keys to write into the user config as JSON: the roles it already sets and those that changed.
 // Balanced names each role by its grade, whose rows run on each proposed agent; strict names each role by a candidate list that gains the
 // grade's rows on each proposed agent it lacks. The proposed agents are Claude and each other selected agent whose model list reads and
-// holds every model of its grade rows; OpenCode has no list, so setup proposes no roles on it. It reads no sign-in: cswap's accounts are counted by number, never by address.
+// holds every model of its grade rows; OpenCode has no list, so setup proposes no roles on it. Accounts are counted, never named.
 // A user config the loader refuses: the agents, then its errors, and exit 1.
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { escaped } from '@cedarloom/shared/child';
 import { program } from '@cedarloom/shared/git';
 import { AGENTS, HOSTS, type Agent } from '@cedarloom/hosts/registry';
-import { agent } from '@cedarloom/hosts/agent/contract';
-import { cswapRoom } from '@cedarloom/providers/accounts/registry';
-import { GRADES, listedModels, resolveConfig, withEffort } from '@cedarloom/config/config';
+import { agent, type AgentUsage, type Lines, type Window, type Windows } from '@cedarloom/hosts/agent/contract';
+import { counted } from '@cedarloom/config/account-usage';
+import { accountsMap, GRADES, listedModels, resolveConfig, withEffort } from '@cedarloom/config/config';
+import { readAccounts } from '@cedarloom/config/provider-reads';
 import { help } from '@cedarloom/shared/help';
 
 // size and bench: a build candidate for the issues of one size, with the bench run that chose it.
@@ -71,7 +73,7 @@ export function propose(current: Models, mode: 'balanced' | 'strict', agents: st
   return { build: one(current.build), review, light: one(current.light), ...monitor };
 }
 
-// HOME for cswap's accounts, PATH for a program started through /usr/bin/env.
+// PATH for a program started through /usr/bin/env.
 const output = (file: string, args: string[]) =>
   execFileSync(file, args, { encoding: 'utf8', env: { HOME: homedir(), PATH: process.env['PATH'] ?? '' }, stdio: ['ignore', 'pipe', 'ignore'], timeout: 10_000, killSignal: 'SIGKILL', windowsHide: true });
 
@@ -79,22 +81,23 @@ const version = (file: string) => {
   try { return /\d+(?:\.\d+)+/.exec(output(file, ['--version']))?.[0] ?? 'unknown'; } catch { return 'unknown'; }
 };
 
-// The account switcher setup knows of an agent.
-const SWITCHERS: Partial<Record<Agent, 'cswap' | 'codex-auth'>> = { claude: 'cswap', codex: 'codex-auth' };
-
-// room is unknown where no usage reader exists for the agent yet.
-function agentRow(agent: Agent, file: string) {
-  const row = { agent, version: version(file), switcher: 'none', room: ['unknown'] };
-  const switcher = SWITCHERS[agent];
-  const found = switcher && program(switcher);
-  if (!found) return row;
-  if (switcher === 'codex-auth') return { ...row, switcher: 'codex-auth, accounts not read' };
-  try {
-    const { accounts, room } = cswapRoom(output(found, ['list', '--json']), output(found, ['config', 'list', '--json']));
-    return { ...row, switcher: `cswap, ${accounts} accounts`, room };
-  } catch {
-    return { ...row, switcher: 'cswap, accounts not read' };
-  }
+// The room now among an agent's accounts: those with a fresh reading, on, under both of their lines (their own, else the user config's),
+// and per model group those whose windows of it are under them too. A window an account does not have holds nothing.
+export function accountsRoom(usage: AgentUsage, lines: Lines): { accounts: string; room: string[] } {
+  if (usage.state === 'unknown') return { accounts: 'accounts not read', room: [`unknown: ${usage.why}`] };
+  const total = usage.accounts.length;
+  const on = counted(usage.accounts).filter((a) => !a.disabled).map((a) => ({ ...a, lines: a.lines ?? lines }));
+  const below = (w: Window | null, line: number) => !w || w.pct < line;
+  const under = (w: Windows, l: Lines) => below(w.five, l.fiveHour) && below(w.seven, l.weekly);
+  const groupsOf = (models: (typeof on)[number]['models']) => Map.groupBy(Object.entries(models), ([model, w]) => w.group ?? model);
+  const groups = [...new Set(on.flatMap((a) => [...groupsOf(a.models).keys()]))];
+  const accounts = `${total} account${total === 1 ? '' : 's'}`;
+  // An agent without usage windows, as OpenCode is.
+  if (on.length && on.every((a) => !a.five && !a.seven && !Object.keys(a.models).length)) return { accounts, room: ['unknown'] };
+  return { accounts, room: [
+    `${on.filter((a) => under(a, a.lines)).length} of ${total} under the lines`,
+    ...groups.map((group) => `${group} ${on.filter((a) => (groupsOf(a.models).get(group) ?? []).every(([, w]) => under(w, a.lines))).length} of ${total} under the line`),
+  ] };
 }
 
 // The derived verifier, by the loader itself from the keys a mode writes over the grade table alone, which also checks them.
@@ -114,19 +117,25 @@ function main() {
   const unknown = selected.filter((a) => !(AGENTS as readonly string[]).includes(a));
   if (!selected.length || unknown.length) throw new Error(`usage: node agents.mts <agent>..., each of ${AGENTS.join(', ')}${unknown.length ? `; unknown: ${unknown.join(', ')}` : ''}`);
   const others: { agent: string; names: string[] | undefined }[] = [];
-  const lines = ['CedarLoom setup: agents on this machine', '', ` ${'agent'.padEnd(12)}${'version'.padEnd(10)}${'switcher'.padEnd(30)}room now`];
-  for (const name of AGENTS) {
-    const file = program(agent(name).program);
-    if (!file) continue;
-    const r = agentRow(name, file);
-    r.room.forEach((room, i) => lines.push(i ? ` ${''.padEnd(52)}${room}` : ` ${r.agent.padEnd(12)}${r.version.padEnd(10)}${r.switcher.padEnd(30)}${room}`));
+  const lines = ['CedarLoom setup: agents on this machine', '', ` ${'agent'.padEnd(12)}${'version'.padEnd(10)}${'accounts'.padEnd(32)}room now`];
+  const found = AGENTS.flatMap((name) => { const file = program(agent(name).program); return file ? [{ name, file }] : []; });
+  // The user layer over the defaults: the accounts providers and the roles setup writes, without a repository's layers. The table comes
+  // first, so a refused user config still shows the agents.
+  let config: ReturnType<typeof resolveConfig> | undefined;
+  let refused: unknown;
+  try { config = resolveConfig({ project: null, skipProject: true }); } catch (e) { refused = e; }
+  const usages = config ? readAccounts(found.map(({ name }) => name), accountsMap(config.accounts)) : [];
+  for (const [i, { name, file }] of found.entries()) {
+    const usage = usages[i];
+    const { accounts, room } = config && usage ? accountsRoom(usage, config.usage.lines[name]) : { accounts: 'accounts not read', room: ['unknown'] };
+    const provider = config ? `${config.accounts[name].provider}, ` : '';
+    room.forEach((line, n) => lines.push(n ? ` ${''.padEnd(54)}${line}` : ` ${name.padEnd(12)}${version(file).padEnd(10)}${`${provider}${accounts}`.padEnd(31)} ${line}`));
     if (agent(name).models && selected.includes(name)) others.push({ agent: name, names: listedModels(name, process.env) });
   }
-  // The table comes first, so a refused user config still shows the agents.
-  console.log(lines.join('\n'));
+  // An extension's accounts provider words why it read nothing.
+  console.log(lines.map((line) => escaped(line)).join('\n'));
   lines.length = 0;
-  // The user layer over the defaults: the roles setup writes, without a repository's layers.
-  const config = resolveConfig({ project: null, skipProject: true });
+  if (!config) throw refused;
   const { models: resolved, grades } = config;
   const value = (r: { grade?: Grade; effort?: { low: string; high: string }; candidates: Candidate[]; sized?: (Candidate & { size: string; bench: string })[] }): Value => (r.grade && r.effort ? { grade: r.grade, effort: r.effort.low === r.effort.high ? r.effort.low : [r.effort.low, r.effort.high] } : r.grade) ?? [...r.candidates.map(plain), ...(r.sized ?? []).map((c) => ({ ...plain(c), size: c.size, bench: c.bench }))];
   const monitor = Object.fromEntries(MONITOR_ROLES.map((role) => [role, value(resolved[role])]));

@@ -7,7 +7,7 @@ import { parseArgs } from 'node:util';
 import { type Agent, HOSTS } from '@cedarloom/hosts/registry';
 import { contextMarkdown, type ContextRows } from './context.mts';
 import { hookSettings, USAGE_REPO, usageRepo } from '@cedarloom/config/config';
-import { stateFolder } from '@cedarloom/shared/state';
+import { skippedProfiles, stateFolder } from '@cedarloom/shared/state';
 import { antigravity } from './scan/antigravity.mts';
 import { claude } from './scan/claude.mts';
 import { codex } from './scan/codex.mts';
@@ -15,7 +15,7 @@ import { lines, parsed } from './scan/files.mts';
 import { addSpent, type CallRow, type Kind, NAME, type Reader, scanOf, type Tokens, type Usage, zero } from './scan/usage.mts';
 
 const HELP = `Usage scan: counts what your agents used, from the session transcripts of Claude Code in \${CLAUDE_CONFIG_DIR:-~/.claude}/projects,
-each sandboxed job's private home and each cswap session profile's own projects folder, Codex in \${CODEX_HOME:-~/.codex}/sessions and Antigravity in ~/.gemini/antigravity-cli, both also in each job's private home.
+each sandboxed job's private home and the projects folder of each session profile your accounts provider named, Codex in \${CODEX_HOME:-~/.codex}/sessions and Antigravity in ~/.gemini/antigravity-cli, both also in each job's private home.
 
 node scan.mts [--since <period>] [--agent <agent>] [--project <name>] [--worktree <path>] [--temp <path>] [--hash-projects] [--json]
   --since          24h, 7d (default), 30d, all, <n>h, <n>d or a date such as 2026-11-01
@@ -30,9 +30,9 @@ days, last use times, session ids, model names, hashed account ids, repository a
 monitor.context on token sums, call counts and rewrite causes per group and tool result sizes in characters.
 It runs while monitor.scripts is on in the user config cedarloom.json, as it is by default.`;
 
-const SCHEMA_VERSION = 12;
+const SCHEMA_VERSION = 13;
 // Every key the output may hold; the output is checked against it before it is printed.
-const ALLOWED = new Set(['schema_version', 'since', 'files', 'sessions', 'skipped_lines', 'usage', 'calls', 'tokens', 'agent', 'project', 'repo', 'session', 'day', 'kind', 'name', 'count', 'errors', 'repeats', 'ci_waits', 'last_used', 'model', 'account', 'subagent', 'subagent_type', 'reviewer', 'input_tokens', 'output_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens', 'startup', 'cache_rewrites', 'tool_results', 'role', 'resend', 'flagged', 'cause', 'largest', 'total']);
+const ALLOWED = new Set(['schema_version', 'since', 'files', 'sessions', 'skipped_lines', 'skipped_folders', 'usage', 'calls', 'tokens', 'agent', 'project', 'repo', 'session', 'day', 'kind', 'name', 'count', 'errors', 'repeats', 'ci_waits', 'last_used', 'model', 'account', 'subagent', 'subagent_type', 'reviewer', 'input_tokens', 'output_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens', 'startup', 'cache_rewrites', 'tool_results', 'role', 'resend', 'flagged', 'cause', 'largest', 'total']);
 const READERS: Reader[] = [claude, codex, antigravity];
 const NAMES = new Intl.ListFormat('en-GB', { type: 'disjunction' }).format(READERS.map((reader) => HOSTS[reader.agent].name));
 const AGENTS: string[] = READERS.map((reader) => reader.agent);
@@ -113,6 +113,7 @@ async function scan(args: string[], scores: boolean, context: boolean) {
     files: scanned.read.filter(([folder, session]) => kept(folder, repoOf(session))).length,
     sessions: new Set([...usageRows, ...tokenRows].map((row) => `${row.agent}\0${row.project}\0${row.session}`)).size,
     skipped_lines: scanned.skipped,
+    skipped_folders: scanned.wanted('claude') ? skippedProfiles() : [],
     usage: usageRows,
     calls: callRows,
     tokens: tokenRows,
@@ -143,9 +144,10 @@ function check(value: unknown): void {
 }
 
 // The table of cedarloom report: the ten most used names of each kind, with their agent and errors, summed from the JSON rows alone.
-function markdown(report: { since: string | null; files: number; sessions: number; skipped_lines: number; usage: Usage[] } & Partial<ContextRows>) {
+function markdown(report: { since: string | null; files: number; sessions: number; skipped_lines: number; skipped_folders: string[]; usage: Usage[] } & Partial<ContextRows>) {
   const scope = report.since ? `since ${report.since}` : 'all time';
-  if (!report.usage.length) return `No tool, skill or subagent use in ${NAMES} transcripts (${scope}).`;
+  const folders = report.skipped_folders.length ? ` Session profile folders skipped: ${report.skipped_folders.length} (${[...new Set(report.skipped_folders)].join(', ')}).` : '';
+  if (!report.usage.length) return `No tool, skill or subagent use in ${NAMES} transcripts (${scope}).${folders}`;
   const totals = new Map<string, { agent: Agent; kind: Kind; name: string; count: number; errors: number }>();
   for (const row of report.usage) {
     const key = `${row.agent}\0${row.kind}\0${row.name}`;
@@ -154,7 +156,7 @@ function markdown(report: { since: string | null; files: number; sessions: numbe
     total.errors += row.errors;
     totals.set(key, total);
   }
-  const lines = [`Agent usage (${scope}): ${report.sessions} sessions, ${report.files} transcript files, ${report.skipped_lines} unreadable lines skipped.`, '', '| Kind | Name | Agent | Uses | Errors |', '| --- | --- | --- | --- | --- |'];
+  const lines = [`Agent usage (${scope}): ${report.sessions} sessions, ${report.files} transcript files, ${report.skipped_lines} unreadable lines skipped.${folders}`, '', '| Kind | Name | Agent | Uses | Errors |', '| --- | --- | --- | --- | --- |'];
   for (const kind of ['tool', 'skill', 'subagent'] as const) {
     const top = [...totals.values()].filter((t) => t.kind === kind).sort((a, b) => b.count - a.count || (a.name < b.name ? -1 : a.name > b.name ? 1 : a.agent < b.agent ? -1 : 1)).slice(0, 10);
     for (const t of top) lines.push(`| ${kind} | ${t.name} | ${HOSTS[t.agent].name} | ${t.count} | ${t.errors} |`);
