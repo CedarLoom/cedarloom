@@ -97,8 +97,8 @@ function runFollowUp(a: PullAct, f: On<'follow-up'>, runs: WorkflowRun[], confli
   // A conflict in generated files alone goes to a regenerate job; one that does not start leaves it to the worker.
   let regenerating: Job | null = null;
   // Its commit has the usual message, so a worker takes a merge that needs another.
-  const said = merges ? mergeMessage(pr) : undefined;
-  if (merges && said === undefined) {
+  const mergeText = merges ? mergeMessage(pr) : undefined;
+  if (merges && mergeText === undefined) {
     try { regenerating = startRegenerate(repo, clone(), pr, f, cfg, poll, base, signs(pr.baseRefName), fence); } catch (e) {
       if (e instanceof NextPoll) return hold(e.message);
       note(poll, `${at} regenerate`, `not started, a worker resolves the conflict: ${message(e)}`, 'warn');
@@ -118,7 +118,7 @@ function runFollowUp(a: PullAct, f: On<'follow-up'>, runs: WorkflowRun[], confli
     ownerLift(repo, pr.number, 'pull request');
     pr.labels = pr.labels.filter((l) => !sameLabel(l.name, names.needsHuman));
   }
-  if (!regenerating && resolvedRoom) startFollowUp(repo, clone(), pr, { ...f, ...(said === undefined ? {} : { said }), ...('review' in f && f.review ? { texts: inFull(repo, pr.number, f.texts) } : {}), signed: signs(pr.baseRefName), logs: failedLogs(withLogs(repo, runs)), facts: factsOf(cfg, resolvedRoom), redCi: cfg.flow.points.followUp.redCi, reviewAfter: reviewAfter(), causes: causesOf(f, cfg.reviewBots.logins) }, resolvedRoom, poll);
+  if (!regenerating && resolvedRoom) startFollowUp(repo, clone(), pr, { ...f, ...(mergeText === undefined ? {} : { said: mergeText }), ...('review' in f && f.review ? { texts: inFull(repo, pr.number, f.texts) } : {}), signed: signs(pr.baseRefName), logs: failedLogs(withLogs(repo, runs)), facts: factsOf(cfg, resolvedRoom), redCi: cfg.flow.points.followUp.redCi, reviewAfter: reviewAfter(), causes: causesOf(f, cfg.reviewBots.logins) }, resolvedRoom, poll);
   poll.running.add(key(repo, pr.number));
   if (merges) poll.merging.add(repo.toLowerCase());
   note(poll, at, regenerating ? `conflict follow-up: regenerate job ${regenerating.job} started for ${regenerating.regenerate?.files.join(', ')}, no worker` : startedLine(f, conflicts));

@@ -575,8 +575,25 @@ test('watch: the label set for a rule left to the owner goes once the rule is me
   const texts = [say('me', 'OWNER', `${RULES_LEFT} ${HEAD}. No worker can meet them.${AGENT}`, '2026-12-01T11:00:00Z')];
   const at = (time) => ({ texts, needsOwner: { labelled: time, unlabelled: null } });
   assert.equal(decide(labelled, ctx(at('2026-12-01T11:00:05Z'))).action, 'lift');
-  assert.equal(decide(labelled, ctx({ ...at('2026-12-01T11:00:05Z'), rules: breaks('gate', ['approvals', 'owner']) })).action, 'skip');
+  assert.equal(decide(labelled, ctx({ ...at('2026-12-01T11:00:05Z'), rules: breaks('gate', ['approvals', 'owner']) })).action, 'wait');
   assert.equal(decide(labelled, ctx(at('2026-12-01T12:00:00Z'))).action, 'skip');
+  // Rules nobody could read, or a named rule nobody could judge, are not met.
+  const named = [say('me', 'OWNER', `${RULES_LEFT} ${HEAD}. No worker can meet them:\n\n> approvals: reviews: 0 of 1${AGENT}`, '2026-12-01T11:00:00Z')];
+  for (const gap of [{ unread: true, unchecked: ['the branch rules of main: not readable'] }, { unread: false, unchecked: ['codeOwners, approvals: the host does not say'] }]) assert.equal(decide(labelled, ctx({ ...at('2026-12-01T11:00:05Z'), texts: named, rules: () => ({ violations: [], ...gap }) })).action, 'wait');
+  assert.equal(decide(labelled, ctx({ ...at('2026-12-01T11:00:05Z'), texts: named, rules: () => ({ violations: [], unread: false, unchecked: ['codeOwners: the host does not say'] }) })).action, 'lift');
+});
+
+test('watch: a required check that has not reported an hour after the head was seen goes to the owner', () => {
+  const now = Date.parse('2026-12-01T12:00:00Z'), blocked = pr({ mergeStateStatus: 'BLOCKED', reviewDecision: '' });
+  const after = (minutes) => decide(blocked, ctx({ now, headSeen: now - minutes * 60_000, rules: breaks('gate', ['requiredChecks', 'check']) })).action;
+  assert.deepEqual([after(59), after(61)], ['wait', 'needs-human']);
+});
+
+test('watch: at needsHuman never, the text of a broken rule is quoted as data in the comment', () => {
+  const rules = (part) => ({ violations: part === 'gate' ? [{ rule: 'branchPattern', at: 'feat/x', text: 'see @someone', by: 'owner' }] : [], unchecked: [] });
+  const { comment } = decide(pr(), ctx({ needsHuman: 'never', rules }));
+  assert.match(comment, /^```+\w*\nbranchPattern: feat\/x: see @someone\n```+$/m);
+  assert.equal(comment.split('@someone').length, 2);
 });
 
 test('watch: follow-up cap of 2: two trusted follow-up comments reach the safety stop, which tells the owner why; a review bot\'s text after a follow-up starts the next', () => {

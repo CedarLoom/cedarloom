@@ -140,6 +140,7 @@ test('branch rules learned: a rule a refusal names is new once, and stays until 
 test('branch rules learned: each rule a host names in its refusal is read from the whole text, and any other reason names none', () => {
   // GitHub names a ruleset's rules on the lines after the first.
   assert.deepEqual(refusedRules('GraphQL: Repository rule violations found\n\nCommits must have verified signatures.\n\nRequired status check "build / test" is expected.\n\n(mergePullRequest)'), { signedCommits: true, requiredChecks: ['build / test'] });
+  assert.deepEqual(refusedRules('Required status check "test" is expected. Required status check "lint" is failing.'), { requiredChecks: ['test', 'lint'] });
   assert.deepEqual(refusedRules('GraphQL: At least 2 approving reviews are required by reviewers with write access. (mergePullRequest)'), { approvals: 2 });
   assert.deepEqual(refusedRules('gh: Repository rule violations found  Waiting on code owner review from acme/core. (HTTP 405)'), { codeOwners: true });
   assert.deepEqual(refusedRules('GraphQL: A conversation must be resolved before this pull request can be merged. (mergePullRequest)'), { resolvedThreads: true });
