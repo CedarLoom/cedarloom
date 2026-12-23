@@ -12,15 +12,16 @@ const dir = join(root, 'state', 'cedarloom', 'watcher');
 mkdirSync(dir, { recursive: true });
 mkdirSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom'), { recursive: true });
 // acme/entry has a watch entry; acme/gone and acme/kept come from acme's listing.
-// A session provider that records each stop, which fails while the file stuck exists, and for g3, whose job folder is gone.
-const stops = join(root, 'stops.log'), stuck = join(root, 'stuck');
+// A session provider that records each stop, which fails while the file stuck exists, and for g3, whose job folder is gone. Each worker
+// runs, but g1 is done while the file done exists.
+const stops = join(root, 'stops.log'), stuck = join(root, 'stuck'), done = join(root, 'done');
 const providerScript = installSessionProvider(`import { appendFileSync, existsSync } from 'node:fs';
 const args = process.argv.slice(2);
 if (args[0] === 'capabilities') { console.log(JSON.stringify({ permissionMode: true, plugins: true, worktreesBesideClone: true, terminalCommand: false, needsYou: false, limit: true, link: true, account: false })); process.exit(0); }
 if (args[0] === 'stop' && args[1] === 'g3') { console.error("ENOENT: no such file or directory, open '/jobs/g3/job.json'"); process.exit(2); }
 if (args[0] === 'stop' && existsSync(${JSON.stringify(stuck)})) { console.error('a process still runs'); process.exit(4); }
 if (args[0] === 'stop') appendFileSync(${JSON.stringify(stops)}, args[1] + '\\n');
-console.log(JSON.stringify(args[0] === 'status' ? { job: args[1], status: 'running', result: null, worktree: '/w/' + args[1] } : args[0] === 'stop' ? { job: args[1], stopped: true } : { job: args[1], removed: true, kept: [] }));
+console.log(JSON.stringify(args[0] === 'status' ? { job: args[1], status: args[1] === 'g1' && existsSync(${JSON.stringify(done)}) ? 'done' : 'running', result: null, worktree: '/w/' + args[1] } : args[0] === 'stop' ? { job: args[1], stopped: true } : { job: args[1], removed: true, kept: [] }));
 `);
 writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ session: providerScript, watch: { owners: { acme: { repos: { 'acme/entry': {} } } } } }));
 
@@ -52,6 +53,11 @@ test('watcher poll: a listed repository whose poll fails and that its owner no l
   writeFileSync(stuck, '');
   cycle(memory);
   assert.deepEqual(marks(), [['g1', false], ['g2', true], ['g3', true], ['k1', false], ['e1', false]]);
+  // Nor does its end go to the repository while its stop fails.
+  writeFileSync(done, '');
+  cycle(memory);
+  assert.deepEqual(marks()[0], ['g1', false]);
+  rmSync(done);
   rmSync(stuck);
   const { repos, unread } = cycle(memory);
   assert.deepEqual(marks(), [['g1', true], ['g2', true], ['g3', true], ['k1', false], ['e1', false]]);
