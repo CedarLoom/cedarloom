@@ -53,5 +53,6 @@ void test('a host\'s regex runs as RE2 reads it: five spaces, a line that ends a
   assert.deepEqual([runs('^feat:\\sx', 'feat:\u00a0x'), runs('^feat:\\sx', 'feat: x'), runs('^a[\\s_]b$', 'a\tb'), runs('^\\S+$', 'a\u00a0b')], [false, true, true, true]);
   assert.deepEqual([runs('a.b', 'a\rb'), runs('a.b', 'a\nb'), runs('(?s)a.b', 'a\nb'), runs('[.]', 'x')], [true, false, true, false]);
   assert.deepEqual([runs('(?m)^b$', 'a\nb\nc'), runs('(?m)^b$', 'a\rb'), runs('^b$', 'a\nb'), runs('(?i)^FEAT', 'feat')], [true, false, false, true]);
-  assert.deepEqual(['[^\\S]', '[\\s-z]', '(?s:a.b)', '[[:alpha:]]'].map(rulePattern), [null, null, null, null]);
+  assert.deepEqual(['[^\\S]', '[\\s-z]', '(?s:a.b)', '[[:alpha:]]', '[][]', '^[^][]+$'].map(rulePattern), [null, null, null, null, null, null]);
+  assert.deepEqual([runs('^[^\\][]+$', 'fix [x]'), runs('^[a[]$', '[')], [false, true]);
 });

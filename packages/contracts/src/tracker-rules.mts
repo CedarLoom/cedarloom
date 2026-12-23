@@ -42,18 +42,23 @@ export function rulePattern(pattern: string): RegExp | null {
   const body = pattern.slice(flags ? flags.length + 3 : 0);
   // Flags for a part of the pattern would change the parts written out below.
   if (/\(\?[a-zA-Z-]+:/.test(body)) return null;
-  let set = false, differs = false;
+  // open: where the set the text is in began, -1 outside one.
+  let open = -1, differs = false;
   const source = body.replace(/\\[^]|[^]/g, (t, at: number) => {
     if (/^\\[!-/:-@[-`{-~]$/.test(t)) return `\\x${t.charCodeAt(1).toString(16)}`;
-    if (set) {
-      if (t === ']') set = false;
+    if (open >= 0) {
+      if (t === ']') {
+        // RE2 reads a ] that opens a set as itself, JavaScript as the end of an empty set.
+        if (at === open + 1 || (at === open + 2 && body[open + 1] === '^')) differs = true;
+        open = -1;
+      }
       if (t !== '\\s' && t !== '\\S') return t;
       // A set cannot hold the complement, and a - beside the spaces would make a range of them.
       if (t === '\\S' || body[at - 1] === '-' || body[at + 2] === '-') differs = true;
       return SPACES;
     }
     switch (t) {
-      case '[': set = true; return t;
+      case '[': open = at; return t;
       case '\\s': return `[${SPACES}]`;
       case '\\S': return `[^${SPACES}]`;
       case '.': return flags.includes('s') ? '[^]' : '[^\\n]';

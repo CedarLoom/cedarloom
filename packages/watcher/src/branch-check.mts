@@ -21,7 +21,7 @@ import { hookFreeGit, hookFreeGitBatch } from '@cedarloom/shared/git';
 import { globMatcher } from '@cedarloom/shared/glob';
 import { help } from '@cedarloom/shared/help';
 import { keptBranchRules } from './branch-rules.mts';
-import { headChecks, loader, message, repositoryOf } from './common.mts';
+import { headChecks, loader, message, namesOf, repositoryOf } from './common.mts';
 
 // A rule a pull request or branch breaks: at names the commit, file or field, by who can meet it (a worker; the owner; a check that
 // still runs).
@@ -90,13 +90,16 @@ const gaps = (branch: string, rules: BranchRules) => [...rules.unread.map((u) =>
 const OTHER_REVIEWS = ['codeOwners', 'lastPushApproval', 'requiredReviewers'] as const;
 const asksFor = (rules: BranchRules) => OTHER_REVIEWS.filter((r) => (r === 'requiredReviewers' ? rules[r].length > 0 : rules[r]));
 // The review rules. The approvals are counted here, by the last word of each reviewer with write access, as not every host's decision
-// counts them; what else the host asks for only its decision tells: APPROVED meets it, and none says nothing.
-function reviews(provider: RepositoryProvider, repo: string, pr: Pick<PullRequest, 'number' | 'reviewDecision'>, host: BranchRules, rules: BranchRules, out: Checked) {
+// counts them; what else the host asks for only its decision tells. GitHub's covers every review rule it has; another host's APPROVED may
+// be one reviewer's word (github).
+function reviews(provider: RepositoryProvider, repo: string, pr: Pick<PullRequest, 'number' | 'reviewDecision'>, host: BranchRules, rules: BranchRules, github: boolean, out: Checked) {
   const others = asksFor(rules), first = rules.approvals ? 'approvals' : others[0];
   if (!first) return;
   const add = (rule: BranchRuleName, text: string) => out.violations.push({ rule, at: 'reviews', text, by: 'owner' });
   if (pr.reviewDecision === 'CHANGES_REQUESTED') { add(first, 'changes requested'); return; }
-  if (rules.approvals) {
+  const met = github && pr.reviewDecision === 'APPROVED';
+  // An app's approval counts at GitHub, but its permission cannot be read here.
+  if (rules.approvals && !(met && rules.approvals <= host.approvals)) {
     const last = new Map(provider.reviews(repo, pr.number, false).filter((r) => r.author && ['APPROVED', 'CHANGES_REQUESTED', 'DISMISSED'].includes(r.state)).sort((a, b) => Date.parse(a.at) - Date.parse(b.at)).map((r) => [r.author!.toLowerCase(), r]));
     const given = [...last.values()].filter((r) => r.state === 'APPROVED' && ['admin', 'write'].includes(provider.permission(repo, r.author!))).length;
     if (given < rules.approvals) { add('approvals', `${given} of ${rules.approvals} approving review(s) by who may write`); return; }
@@ -105,12 +108,12 @@ function reviews(provider: RepositoryProvider, repo: string, pr: Pick<PullReques
     // The host may miss a review for a rule that is off here, and does not say which.
     if (host.approvals <= rules.approvals && asksFor(host).length === others.length) add(others[0] ?? 'approvals', 'the host still asks for a review');
     else if (others.length) out.unchecked.push(`${others.join(', ')}: the host asks for a review and does not say by which rule`);
-  } else if (others.length && pr.reviewDecision !== 'APPROVED') out.unchecked.push(`${others.join(', ')}: the host does not say whether it is met`);
+  } else if (others.length && !met) out.unchecked.push(`${others.join(', ')}: the host does not say whether it is met`);
 }
 
 // Pull request pr of repo against host, the rules of its base, and own. The branch name and path limits of the host were judged at the
 // push, so only own's are checked here. Each read is made for a rule in force alone.
-export function checkPull(provider: RepositoryProvider, repo: string, pr: Pick<PullRequest, 'number' | 'isCrossRepository' | 'headRefName' | 'headRefOid' | 'baseRefName' | 'reviewDecision'>, host: BranchRules, own: OwnBranchRules): Checked {
+export function checkPull(provider: RepositoryProvider, repo: string, pr: Pick<PullRequest, 'number' | 'isCrossRepository' | 'headRefName' | 'headRefOid' | 'baseRefName' | 'reviewDecision'>, host: BranchRules, own: OwnBranchRules, github = namesOf(repo).repository === 'github'): Checked {
   const rules = inForce({ ...host, branchPattern: [], pathLimits: noRules().pathLimits }, own);
   const out: Checked = { violations: [], unchecked: gaps(pr.baseRefName, host) };
   const add = (rule: Violation['rule'], at: string, text: string, by: Violation['by']) => out.violations.push({ rule, at, text, by });
@@ -123,7 +126,7 @@ export function checkPull(provider: RepositoryProvider, repo: string, pr: Pick<P
   if (rules.commitPattern.length) patterns('commitPattern', rules.commitPattern, shas().map((sha) => ({ at: short(sha), text: provider.commit(repo, sha).message.replace(/\n$/, '') })), out);
   if (rules.linearHistory && landsAll(rules)) out.violations.push(...merges(shas().map((sha) => ({ sha, message: '', signed: true, parents: provider.commitParents(repo, sha).length }))));
   // GitHub lists a pull request's first 250 commits only.
-  if ((read?.length ?? 0) >= 250) out.unchecked.push('signedCommits, commitPattern and linearHistory: the commits after the first 250');
+  if (github && (read?.length ?? 0) >= 250) out.unchecked.push('signedCommits, commitPattern and linearHistory: the commits after the first 250');
   if (!rules.queue && rules.mergeMethods !== null && !rules.mergeMethods.includes('squash')) add('mergeMethods', pr.baseRefName, `takes ${rules.mergeMethods.join(' or ') || 'no merge method'} alone, and CedarLoom merges by squash`, 'owner');
   // A queue brings each pull request onto the tip itself.
   if (rules.upToDate && !rules.queue && !['ahead', 'identical'].includes(provider.compareStatus(repo, pr.baseRefName, pr.headRefOid, true))) add('upToDate', short(pr.headRefOid), `does not hold the tip of ${pr.baseRefName}`, 'worker');
@@ -142,7 +145,7 @@ export function checkPull(provider: RepositoryProvider, repo: string, pr: Pick<P
       }
     }
   }
-  reviews(provider, repo, pr, host, rules, out);
+  reviews(provider, repo, pr, host, rules, github, out);
   if (rules.resolvedThreads) {
     const open = provider.unresolvedThreads(repo, pr.number);
     if (open.length) add('resolvedThreads', listed(open.map((t) => t.path)), `${open.length} unresolved review thread(s)`, open.every((t) => t.bot) ? 'worker' : 'owner');
@@ -153,17 +156,24 @@ export function checkPull(provider: RepositoryProvider, repo: string, pr: Pick<P
     // shortcut: a file the pull request removes is listed without a mark, so its extension counts too; read the marks once a removal is refused.
     files(rules.pathLimits, paths, new Set(), undefined, out);
     // GitHub lists a pull request's first 3,000 files only.
-    if (paths.length >= 3000) out.unchecked.push('pathLimits: the files after the first 3,000');
+    if (github && paths.length >= 3000) out.unchecked.push('pathLimits: the files after the first 3,000');
   }
   return out;
 }
 
-// The commits of range, by git's raw form: a header line gpgsig holds a commit's signature, whose worth the host alone judges.
-function commitsOf(git: (...args: string[]) => string, range: string[]): Commit[] {
-  return git('rev-list', '--header', ...range).split('\0').filter((c) => c.trim()).map((raw) => {
-    const text = raw.replace(/^\n/, ''), end = text.indexOf('\n\n');
-    const [sha = '', ...head] = text.slice(0, end < 0 ? undefined : end).split('\n');
-    return { sha, message: end < 0 ? '' : text.slice(end + 2).replace(/^ {4}/gm, '').replace(/\n$/, ''), parents: head.filter((l) => l.startsWith('parent ')).length, signed: head.some((l) => /^gpgsig(?:-sha256)? /.test(l)) };
+// The commits shas, as git stores them: a header line gpgsig holds a commit's signature, whose worth the host alone judges.
+function commitsOf(batch: (args: string[], input: string) => Buffer, shas: string[]): Commit[] {
+  if (!shas.length) return [];
+  const out = batch(['cat-file', '--batch'], `${shas.join('\n')}\n`);
+  let at = 0;
+  return shas.map((sha) => {
+    // <sha> commit <bytes>, a line break, the commit, a line break.
+    const line = out.indexOf('\n', at), size = /^\S+ commit (\d+)$/.exec(out.toString('utf8', at, line))?.[1];
+    if (size === undefined) throw new Error(`git holds no commit ${sha}`);
+    const text = out.toString('utf8', line + 1, line + 1 + Number(size)), end = text.indexOf('\n\n');
+    at = line + 2 + Number(size);
+    const head = text.slice(0, end < 0 ? undefined : end).split('\n');
+    return { sha, message: end < 0 ? '' : text.slice(end + 2).replace(/\n$/, ''), parents: head.filter((l) => l.startsWith('parent ')).length, signed: head.some((l) => /^gpgsig(?:-sha256)? /.test(l)) };
   });
 }
 // The files the commits of range change, each with its contents by object name, none where it is only removed. A merge commit counts
@@ -190,20 +200,24 @@ export function checkBranch(project: string, base: { name: string; rules: Branch
   const both = joined({ signedCommits: onto.signedCommits, commitPattern: onto.commitPattern }, { signedCommits: here.signedCommits, commitPattern: here.commitPattern });
   const out: Checked = { violations: [], unchecked: [...gaps(base.name, base.rules), ...(pushed.name === base.name ? [] : gaps(pushed.name, pushed.rules))] };
   const range = ['HEAD', `^refs/remotes/origin/${base.name}`];
-  const commits = commitsOf(git, range);
+  const batch = hookFreeGitBatch(project), commits = commitsOf(batch, git('rev-list', ...range).split('\n').filter(Boolean));
   if (both.signedCommits) out.violations.push(...commits.filter((c) => !c.signed).map((c): Violation => ({ rule: 'signedCommits', at: short(c.sha), text: 'no signature', by: 'worker' })));
   patterns('commitPattern', both.commitPattern ?? [], commits.map((c) => ({ at: short(c.sha), text: c.message })), out);
-  if (hosts.linearHistory || (onto.linearHistory && landsAll(onto))) out.violations.push(...merges(commits));
+  if (hosts.linearHistory || (pushed.name === base.name && onto.linearHistory) || (onto.linearHistory && landsAll(onto))) out.violations.push(...merges(commits));
   patterns('branchPattern', here.branchPattern, [{ at: pushed.name, text: pushed.name }], out);
   if (hasLimits(here.pathLimits)) {
     const blobs = changedFiles(git, range);
     const names = here.pathLimits.maxFileSize === null ? [] : [...new Set([...blobs.values()].flat().filter(Boolean))];
-    const sizes = names.length ? hookFreeGitBatch(project)(['cat-file', '--batch-check=%(objectsize)'], `${names.join('\n')}\n`).toString('utf8').split('\n') : [];
-    const bytes = new Map(names.map((name, i) => [name, Number(sizes[i])]));
+    const sizes = names.length ? batch(['cat-file', '--batch-check=%(objectsize)'], `${names.join('\n')}\n`).toString('utf8').split('\n') : [];
+    const bytes = new Map(names.map((name, i) => {
+      if (!/^\d+$/.test(sizes[i] ?? '')) throw new Error(`git holds no object ${name}`);
+      return [name, Number(sizes[i])];
+    }));
     files(here.pathLimits, [...blobs.keys()], new Set([...blobs].filter(([, list]) => !list.length).map(([path]) => path)), (path) => Math.max(0, ...blobs.get(path)!.map((blob) => bytes.get(blob) ?? 0)), out);
   }
   // What a host decides on a pull request it may ask of a push to this branch too, and refuse it.
-  const direct = [...(hosts.requiredChecks.length ? ['requiredChecks'] : []), ...(hosts.approvals ? ['approvals'] : []), ...asksFor(hosts), ...(hosts.queue ? ['the merge queue'] : [])];
+  // shortcut: a rule that asks for a pull request and nothing more is not named, as BranchRules has no field for it; name it once it has one.
+  const direct = [...(hosts.mergeMethods ? ['mergeMethods'] : []), ...(hosts.resolvedThreads ? ['resolvedThreads'] : []), ...(hosts.requiredChecks.length ? ['requiredChecks'] : []), ...(hosts.approvals ? ['approvals'] : []), ...asksFor(hosts), ...(hosts.queue ? ['the merge queue'] : [])];
   if (direct.length || pushed.name === base.name) out.unchecked.push(`a push to ${pushed.name} without a pull request, which the host may refuse${direct.length ? ` (${direct.join(', ')})` : ''}`);
   if (here.noForcePush) {
     const tip = git('for-each-ref', '--format=%(objectname)', `refs/remotes/origin/${pushed.name}`).trim();

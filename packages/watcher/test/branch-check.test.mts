@@ -26,8 +26,8 @@ const host = (over = {}) => ({
   pullRequestFiles: () => ['.github/workflows/ci.yml', 'dist/app.exe', 'src/a.mts'],
   ...over,
 });
-const found = (rules: object, over = {}, own = none, pull = pr) => {
-  const { violations, unchecked } = checkPull(host(over), 'o/r', pull, { ...noRules(), ...rules }, own);
+const found = (rules, over = {}, own = none, pull = pr, github = true) => {
+  const { violations, unchecked } = checkPull(host(over), 'o/r', pull, { ...noRules(), ...rules }, own, github);
   return { violations: violations.map((v) => `${v.rule} ${v.at} ${v.by}`), unchecked };
 };
 const met = { violations: [], unchecked: [] };
@@ -69,8 +69,13 @@ test('branch check of a pull request: a rule that is off is not read, and one th
 test('branch check of a pull request: approvals are counted by who may write, whatever the host decided', () => {
   const by = (...logins) => ({ reviews: () => logins.map((author) => ({ author, state: 'APPROVED', at: '2026-12-21T10:00:00Z' })) });
   assert.deepEqual(found({ approvals: 1 }, by()).violations, ['approvals reviews owner']);
-  assert.deepEqual(found({ approvals: 1 }, by('eve'), none, { ...pr, reviewDecision: 'APPROVED' }).violations, ['approvals reviews owner']);
-  assert.deepEqual(found({ approvals: 2 }, by('ann'), none, { ...pr, reviewDecision: 'APPROVED' }).violations, ['approvals reviews owner']);
+  const approved = { ...pr, reviewDecision: 'APPROVED' };
+  assert.deepEqual(found({ approvals: 1 }, by('eve'), none, approved, false).violations, ['approvals reviews owner']);
+  assert.deepEqual(found({ approvals: 2 }, by('ann'), none, approved, false).violations, ['approvals reviews owner']);
+  // GitHub's own decision covers its rules, an app's approval too; elsewhere APPROVED may be one reviewer's word.
+  assert.deepEqual(found({ approvals: 1, lastPushApproval: true }, by('renovate-approve[bot]'), none, approved), met);
+  const elsewhere = found({ approvals: 1, lastPushApproval: true }, by('ann'), none, approved, false);
+  assert.deepEqual([elsewhere.violations, elsewhere.unchecked.length], [[], 1]);
   assert.deepEqual(found({ approvals: 2 }, by('ann', 'ben')), met);
   // The host's decision covers a rule that is off here: it blocks nothing, and hides nothing of a rule that is on.
   const waits = { ...pr, reviewDecision: 'REVIEW_REQUIRED' };
@@ -134,6 +139,8 @@ test('branch check before a push: the commits origin lacks are held to the rules
   // What the host asks of a pull request it may ask of a push to the branch itself.
   assert.match(checked({}, { requiredChecks: ['test'], approvals: 1 }).unchecked.join(), /feat\/x without a pull request.*requiredChecks, approvals/);
   assert.match(checked({}, {}, 'main').unchecked.join(), /main without a pull request/);
+  assert.match(checked({}, { resolvedThreads: true }).unchecked.join(), /feat\/x without a pull request.*resolvedThreads/);
+  assert.deepEqual(checked({}, {}, 'main', { off: [], add: { linearHistory: true } }).violations, [`linearHistory ${join3}`]);
   // A rule of the base's paths is not one of the pushed branch.
   assert.deepEqual(checked({ pathLimits: { paths: ['**'], extensions: [], maxPathLength: null, maxFileSize: null } }), met);
   assert.deepEqual(checked({}, { noForcePush: true }), met);
@@ -153,6 +160,11 @@ test('branch check before a push: the commits origin lacks are held to the rules
   raw(['add', 'secret.key']);
   raw(['commit', '-q', '-m', 'feat: join']);
   assert.deepEqual(limited(['*.key']), ['pathLimits secret.key']);
+  raw(['checkout', '-q', '--detach', two]);
+  // A message is judged as git stores it.
+  const [top] = raw(['cat-file', 'commit', 'HEAD']).split('\n\n');
+  raw(['checkout', '-q', '--detach', raw(['hash-object', '-t', 'commit', '-w', '--stdin'], `${top}\n\nfeat: x  \n`)]);
+  assert.equal(checked({ commitPattern: [{ operator: 'regex', pattern: ' \\n?$', negate: true }] }).violations.length, 1);
   raw(['checkout', '-q', '--detach', two]);
   // A commit that carries a signature, which the host judges after the push.
   const [head, ...body] = raw(['cat-file', 'commit', 'HEAD']).split('\n\n');
