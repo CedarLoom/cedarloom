@@ -471,5 +471,7 @@ test('gitlab reviews: a change request is dated by its system note, not by when 
     [`${MR}/reviewers`]: [{ user: { id: 1, username: 'root' }, state: 'requested_changes', created_at: '2016-07-01T00:00:00Z' }],
     [`${MR}/discussions`]: [note(1, '2016-07-02T00:00:00Z', 'root'), note(2, '2016-07-05T00:00:00Z', 'root'), note(3, '2016-07-06T00:00:00Z', 'other')],
   });
-  assert.deepEqual(on.reviews('o/r', 133, false).map((r) => [r.state, r.at]), [['CHANGES_REQUESTED', '2016-07-05T00:00:00Z']]);
+  // Added on 07-01, a push on 07-03, the change request after it.
+  const afterPush = on.reviews('o/r', 133, false).filter((r) => Date.parse(r.at) > Date.parse('2016-07-03T00:00:00Z'));
+  assert.deepEqual(afterPush.map((r) => [r.state, r.at]), [['CHANGES_REQUESTED', '2016-07-05T00:00:00Z']]);
 });

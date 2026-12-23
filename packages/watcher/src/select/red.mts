@@ -239,7 +239,7 @@ const RUN_FAILED = ['failure', 'timed_out', 'startup_failure'];
 const WORKFLOW_FAILED = 'Workflow failed';
 const QUOTED_STEPS = 5;
 // The owner issue of run, a failed run of OFF_HEAD, quoting the last log lines of its first failed steps (logs), each fenced.
-function workflowText(run: CiRun, logs: StepLog[]) {
+function workflowText(run: CiRun, logs: StepLog[], noJobs: boolean) {
   const more = logs.length - QUOTED_STEPS;
   return {
     title: `${WORKFLOW_FAILED}: ${run.path}`,
@@ -247,7 +247,7 @@ function workflowText(run: CiRun, logs: StepLog[]) {
       `The newest ${run.event} run of \`${run.path}\` on the default branch failed (${run.conclusion}): ${run.url}`,
       '',
       'No push runs it, so the default branch stays green. The CedarLoom watcher updates this issue on each newer failed run and closes it once one passes.',
-      ...(logs.length ? logs.slice(0, QUOTED_STEPS).flatMap((l) => ['', `${l.job} / ${l.step}, the last lines:`, '', fenced(l.lines.join('\n').slice(-4000))]) : ['', 'The run page shows the cause.']),
+      ...(logs.length ? logs.slice(0, QUOTED_STEPS).flatMap((l) => ['', `${l.job} / ${l.step}, the last lines:`, '', fenced(l.lines.join('\n').slice(-4000))]) : ['', `${noJobs ? 'No job of the run can be read, so no log is quoted here. ' : ''}The run page shows the cause.`]),
       ...(more > 0 ? ['', `${more} more failed steps: the run page shows them.`] : []),
     ].join('\n'),
   };
@@ -275,8 +275,9 @@ export function pollWorkflows(repo: string, base: string, poll: Poll) {
       note(poll, at, `passed, owner issue #${found.number} closed`);
     } else if (RUN_FAILED.includes(run.conclusion ?? '') && !found?.body.includes(run.url)) {
       // GitLab can keep job logs from people who read its issues (public_jobs, CI_DEBUG_TRACE), so the issue there quotes none.
-      const logs = namesOf(repo).repository === 'gitlab' ? [] : failedLogs(withLogs(repo, failedRuns(repo, [run])));
-      note(poll, at, `failed, owner issue #${ownerIssue(repo, workflowText(run, logs), true, found?.number)}`);
+      const runs = namesOf(repo).repository === 'gitlab' ? null : withLogs(repo, failedRuns(repo, [run]));
+      const text = workflowText(run, runs ? failedLogs(runs) : [], runs !== null && !runs[0]?.jobs.length);
+      note(poll, at, `failed, owner issue #${ownerIssue(repo, text, true, found?.number)}`);
     }
   }
 }

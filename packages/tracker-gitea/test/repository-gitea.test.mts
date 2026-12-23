@@ -282,7 +282,9 @@ test('forgejo flavor: uses FORGEJO_HOST/FORGEJO_TOKEN, falls back from rerun-fai
     'POST /repos/acme/app/pulls/comments/201/replies': 'not-found',
     'POST /repos/acme/app/actions/runs/50/rerun-failed-jobs': 'not-found',
     'GET /repos/acme/app/actions/runs': 'not-found',
-    'GET /repos/acme/app/actions/workflows': 'not-found',
+    'GET /repos/acme/app/contents/.forgejo/workflows': 'not-found',
+    'GET /repos/acme/app/contents/.gitea/workflows': 'not-found',
+    'GET /repos/acme/app/contents/.github/workflows': 'not-found',
     'GET /repos/acme/app/actions/runs/50': 'not-found',
     'GET /repos/acme/app/actions/runs/50/jobs': 'not-found',
   }, 'forgejo');
@@ -415,6 +417,9 @@ test('forgejo run reads: head, branch and completed runs ask what Forgejo reads 
   const { on, calls } = makeProvider({
     'GET /repos/acme/app/actions/runs': (url: string) => (url.includes('ref=main&') ? reply(nightly) : url.includes('ref=refs%2Fheads') ? reply(push) : reply(fork, push)),
     'GET /repos/acme/app/actions/runs/10': { status: 200, headers: {}, body: JSON.stringify(agit) },
+    'GET /repos/acme/app/pulls/12': { status: 200, headers: {}, body: JSON.stringify({ head: { label: 'feat/cache', ref: 'refs/pull/12/head', repo: { full_name: 'acme/app' } } }) },
+    'GET /repos/acme/app/contents/.forgejo/workflows': 'not-found',
+    'GET /repos/acme/app/contents/.gitea/workflows': { status: 200, headers: {}, body: JSON.stringify([{ name: 'ci.yml', type: 'file' }, { name: 'README.md', type: 'file' }]) },
   }, 'forgejo');
   const seen = (runs: ReturnType<typeof on.headRuns>) => runs.map((r) => [r.id, r.name, r.event, r.status, r.conclusion, r.headSha, r.headRepository]);
   const pushed = [7, 'ci.yml', 'push', 'completed', 'failure', SHA, 'acme/app'];
@@ -424,12 +429,25 @@ test('forgejo run reads: head, branch and completed runs ask what Forgejo reads 
   assert.deepEqual(on.completedRuns('acme/app', 'main').map((r) => [r.id, r.event]), [[9, 'schedule'], [7, 'push']]);
   assert.equal(on.runHeadRepository('acme/app', 10), '');
   on.branchRuns('acme/app', 'refs/pull/12/head');
+  assert.deepEqual(on.activeWorkflows('acme/app'), [on.headRuns('acme/app', SHA)[0]!.workflowId]);
   assert.deepEqual(calls.map((c) => c.path), [
     `/repos/acme/app/actions/runs?head_sha=${SHA}&limit=50&page=1`,
     '/repos/acme/app/actions/runs?limit=50&page=1',
     '/repos/acme/app/actions/runs?ref=refs%2Fheads%2Fmain&status=success&status=failure&status=cancelled&status=skipped&limit=50&page=1',
     '/repos/acme/app/actions/runs?ref=main&status=success&status=failure&status=cancelled&status=skipped&limit=50&page=1',
     '/repos/acme/app/actions/runs/10',
+    '/repos/acme/app/pulls/12',
+    '/repos/acme/app/actions/runs?ref=refs%2Fheads%2Ffeat%2Fcache&limit=50&page=1',
     '/repos/acme/app/actions/runs?ref=refs%2Fpull%2F12%2Fhead&limit=50&page=1',
+    '/repos/acme/app/contents/.forgejo/workflows',
+    '/repos/acme/app/contents/.gitea/workflows',
+    `/repos/acme/app/actions/runs?head_sha=${SHA}&limit=50&page=1`,
   ]);
+});
+
+test('forgejo trigger events: a tag\'s run has no branch', () => {
+  const run = (id: number, payload: object) => ({ id, workflow_id: 'ci.yml', status: 'success', prettyref: 'main', event_payload: JSON.stringify(payload), updated: '2026-12-15T10:05:00Z', index_in_repo: id, html_url: 'u' });
+  const workflow_runs = [run(1, { ref: 'refs/heads/main' }), run(2, { ref: 'refs/tags/main' }), run(3, { ref_type: 'tag', ref: 'main' }), run(4, { release: {} })];
+  const { on } = makeProvider({ 'GET /repos/acme/app/actions/runs': { status: 200, headers: {}, body: JSON.stringify({ workflow_runs }) } }, 'forgejo');
+  assert.equal(on.triggerEvents('acme/app', 'workflow.completed', { branches: ['main'] }, '2026-01-01T00:00:00Z').length, 1);
 });
