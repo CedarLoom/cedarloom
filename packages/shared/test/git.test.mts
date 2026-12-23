@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { hookFreeGit } from '../src/git.mts';
 import { initRepo } from './git-repo.mts';
+import { gone } from './leftovers.mts';
 
 // A checkout with one commit, and a git runner in it.
 function setup() {
@@ -42,4 +43,17 @@ test('hookFreeGit refuses git status in a checkout whose index holds a submodule
   // Its work tree moved away (core.worktree can do that): the index entry alone refuses.
   rmSync(sub, { recursive: true });
   assert.throws(() => hookFreeGit(s.project)('status', '--porcelain'), (e: Error) => e.message.includes('holds a submodule'));
+});
+
+test('a git call with group that ends at its time limit leaves no ssh behind, and one that ends before gives its output and exit status', async (t) => {
+  const s = setup();
+  const ssh = join(s.dir, 'ssh'), pid = join(s.dir, 'pid');
+  writeFileSync(ssh, `#!/bin/sh\necho $$ > '${pid}'\nexec sleep 60\n`, { mode: 0o755 });
+  const git = hookFreeGit(s.project, undefined, 3000, { GIT_SSH_COMMAND: `'${ssh}'`, GIT_SSH_VARIANT: 'simple' }, true);
+  assert.throws(() => git('ls-remote', 'ssh://example.com/repo.git'), (e: Error) => /git ended at its time limit of 3 s$/.test(e.message));
+  const left = Number(readFileSync(pid, 'utf8'));
+  t.after(() => { try { process.kill(left, 'SIGKILL'); } catch { /* gone */ } });
+  assert.equal(await gone(left), true);
+  assert.equal(git('rev-parse', '--is-inside-work-tree'), 'true\n');
+  assert.throws(() => git('rev-parse', '--verify', 'none'), (e: Error & { status: number; stderr: string }) => e.status === 128 && /Needed a single revision/.test(e.stderr));
 });

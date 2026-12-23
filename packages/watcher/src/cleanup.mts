@@ -394,7 +394,7 @@ const GITS_OWN = new Set(['HEAD', 'ORIG_HEAD', 'FETCH_HEAD', 'COMMIT_EDITMSG', '
 function unserved(clone: string, remotes: string[], tips: string[], tags: string[]): number | null {
   const dir = mkdtempSync(join(tmpdir(), 'cedarloom-remote-'));
   try {
-    const git = hookFreeGit(dir, undefined, 60_000);
+    const git = hookFreeGit(dir, undefined, 60_000, {}, true);
     git('init', '-q', '--bare', '--template=', dir);
     // Judged as the user's git config rewrites it (url.<base>.insteadOf), and here, where git contacts it: in clone, a URL can be another remote's name.
     const urls = remotes.filter((url) => elsewhere(git('ls-remote', '--get-url', '--', url).trim()));
