@@ -3,7 +3,7 @@ import { scan } from '../arguments.mts';
 import { attentionMarks } from '../attention-marks.mts';
 import { command } from '../command.mts';
 import { installOf, PLUGIN, PLUGIN_AGENTS, pluginAgent, VERSION, watcher } from '../plugin.mts';
-import { resourceMachineLine, type Resources, sandboxNote, size, totalLine } from '../resource-lines.mts';
+import { type MemoryUse, resourceMachineLine, type Resources, sandboxNote, size, totalLine } from '../resource-lines.mts';
 import { type Counts, liveCounts, storedCounts, storedLine, type Watched } from '../status-counts.mts';
 import { gib, isObject, printable, warn } from '../values.mts';
 import { endedByUpdate } from '../watcher-state.mts';
@@ -38,13 +38,13 @@ function attentionCounts(): { seen: number; resolved: number } | null {
 
 async function status(json: boolean) {
   // One process for all of it; a part it could not read is null, with its warning printed.
-  const { resources: r, runningWorkers, ...s } = watcher<Watched & { resources: Resources | null }>('status', '--full');
+  const { resources: r, memory, runningWorkers, ...s } = watcher<Watched & { resources: Resources | null; memory: MemoryUse | null }>('status', '--full');
   const live = (print: boolean) => liveCounts(print, { ...s, runningWorkers });
   if (json) {
     let counts: Counts | null = null;
     try { counts = storedCounts() ?? await live(false); } catch (e) { warn(`counts: ${(e as Error).message}`); }
     const agent = pluginAgent();
-    return console.log(JSON.stringify({ counts, ...s, attention: attentionCounts(), resources: r, version: VERSION, plugin: { agent, version: installOf(agent)?.version ?? null } }, null, 2));
+    return console.log(JSON.stringify({ counts, ...s, attention: attentionCounts(), resources: r, memory, version: VERSION, plugin: { agent, version: installOf(agent)?.version ?? null } }, null, 2));
   }
   try { if (!storedLine()) await live(true); } catch (e) { warn(`count line: ${(e as Error).message}`); }
   console.log(s['running'] ? `watcher: running, process ${String(s['pid'])}` : 'watcher: not running');
@@ -54,6 +54,7 @@ async function status(json: boolean) {
   console.log(`last poll ended: ${shown(s['polled'])}`);
   const host = machineLine(s['machine']);
   if (host) console.log(host);
+  if (memory?.warning) console.log(`memory warning: ${printable(memory.warning)}`);
   console.log(`log: ${String(s['log'])}`);
   const marks = attentionCounts();
   if (marks) console.log(`attention: ${marks.seen} seen, ${marks.resolved} resolved`);

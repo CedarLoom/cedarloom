@@ -257,12 +257,12 @@ export function admit(input: { machine: Machine | null; memory: { estimate: numb
   return { limit: Math.max(0, binding.value), limitedBy: binding.by, reason: `${binding.by}: ${binding.reason}`, numbers };
 }
 
-// Programs by their file, never a bare name; the C locale keeps their numbers plain. Five seconds each.
+// Programs by their file, never a bare name; the C locale keeps their numbers plain. Five seconds each by default.
 const program = (name: string, folders: string[]) => folders.filter((f) => isAbsolute(f)).map((f) => join(f, name)).find((path) => { try { return statSync(path).isFile(); } catch { return false; } });
-const run = (path: string, args: string[]) =>
-  execFileSync(path, args, { encoding: 'utf8', env: { LC_ALL: 'C' }, stdio: ['ignore', 'pipe', 'ignore'], timeout: 5_000, killSignal: 'SIGKILL', maxBuffer: 16 << 20, windowsHide: true });
+const run = (path: string, args: string[], timeout: number) =>
+  execFileSync(path, args, { encoding: 'utf8', env: { LC_ALL: 'C' }, stdio: ['ignore', 'pipe', 'ignore'], timeout, killSignal: 'SIGKILL', maxBuffer: 16 << 20, windowsHide: true });
 const SYSTEM = ['/usr/bin', '/bin', '/usr/sbin', '/sbin'];
-export const system = (name: string, args: string[]) => { const path = program(name, SYSTEM); if (!path) throw new Error(`no ${name}`); return run(path, args); };
+export const system = (name: string, args: string[], timeout = 5_000) => { const path = program(name, SYSTEM); if (!path) throw new Error(`no ${name}`); return run(path, args, timeout); };
 
 // The CPU use window: from this process's newest counter reading at least CPU_MIN_MS old, else its oldest up to CPU_WINDOW_MS old, so a
 // watcher's readings minutes apart each span a minute or more and a short burst decides no pause; without one, CPU_SAMPLE_MS measured now.

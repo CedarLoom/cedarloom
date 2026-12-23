@@ -5,9 +5,16 @@ minimumReleaseAgeExclude:
 # Versions pinned for transitive dependencies of Docusaurus and Lighthouse CI.
 overrides:
   css-what: 8.1.0
+  # domutils below 4.1 has high advisories; its users still ask for 2 and 3. Goes once Docusaurus needs a fixed one
+  'domutils@<4.1.0': 4.1.2
   parse5: 8.1.1
   rimraf>glob: 14.0.6
   serialize-javascript: 7.1.4
   tinypool: 2.2.0
   uuid: 11.1.1
   websocket-driver: 0.8.3
+
+# domutils 4 dropped isTag, which css-select 4 and 5 and cheerio-select call (scripts/domutils.test.mts). Goes with the
+# domutils override above
+patchedDependencies:
+  domutils@4.1.2: patches/domutils@4.1.2.patch

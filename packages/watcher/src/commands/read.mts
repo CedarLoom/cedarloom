@@ -11,6 +11,7 @@ import { readMachine } from '../capacity.mts';
 import { applied, capOf, type Caps } from '../caps.mts';
 import { cloneDir, DIR, HOUR, isClone, isUp, type Job, lead, loader, message, readJobs, readJson, rememberAll, RESOURCES, watchEntries, type Watcher, WATCHER } from '../common.mts';
 import { waitsOn } from '../ends.mts';
+import { memory } from '../memory-use.mts';
 import { heldFiles, type OwnerLists } from '../merge/hold.mts';
 import { readActiveTakes, takenOf } from '../records/takes.mts';
 import { resources } from '../records/watcher-process.mts';
@@ -46,13 +47,14 @@ export function status() {
   };
 }
 
-// `status --full`: the status with what CedarLoom uses now and how many workers run, taken ones included; each null with a warning and
-// exit 1 when it is not read. A flag of its own, as Podman's listings take seconds on a loaded machine.
+// `status --full`: the status with what CedarLoom uses now, the machine's memory use and how many workers run, taken ones included; each
+// null with a warning and exit 1 when it is not read. A flag of its own, as Podman's listings take seconds on a loaded machine.
 export function fullStatus() {
   const orNull = <T,>(what: string, read: () => T): T | null => { try { return read(); } catch (e) { process.exitCode = 1; console.error(`warning: ${what}: ${message(e)}`); return null; } };
   return {
     ...status(),
     resources: orNull('resources', resources),
+    memory: orNull('memory', memory),
     runningWorkers: orNull('running workers', () => {
       const { jobs } = readJobs();
       const takes = readActiveTakes((line) => console.error(line));

@@ -64,6 +64,7 @@ export type WorkerTools = {
   jobContainers: (folders: string[], engines?: string[], jobOf?: (folder: string) => string | undefined) => Containers;
   stopContainers: (found: Containers) => { stopped: string[]; kept: string[] };
   removeContainers: (found: Containers, shared?: { watched: Set<string>; engines: string[] }, only?: Set<string>) => { stopped: string[]; removed: string[]; images: string[]; volumes: string[]; kept: string[] };
+  removeFolderImages: (parents: string[], engines: string[], now: number) => { images: string[]; kept: string[] };
   engine: (file: string, args: string[]) => string;
   operations: (worktree: string, git: Git) => string[];
   hiddenFiles: (git: Git) => number;
