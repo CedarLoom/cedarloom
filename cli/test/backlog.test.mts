@@ -1,15 +1,15 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { delimiter, join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { CLI, parses, PLUGINS, VERSION } from './fixtures.mts';
+import { testFolder } from '../../packages/shared/test/temp.mts';
 
 const GIT = ['/Library/Developer/CommandLineTools/usr/bin/git', '/Applications/Xcode.app/Contents/Developer/usr/bin/git', '/usr/bin/git', '/usr/local/bin/git', '/opt/homebrew/bin/git'].find((p) => existsSync(p)) ?? 'git';
 
 function setupCli(user = '{}') {
-  const home = mkdtempSync(join(tmpdir(), 'cli-backlog-'));
+  const home = testFolder('cli-backlog-');
   const list = { version: 2, plugins: { 'cedarloom@cedarloom': [{ scope: 'user', installPath: join(PLUGINS, 'cedarloom'), version: VERSION }] } };
   mkdirSync(join(home, 'claude', 'plugins'), { recursive: true });
   writeFileSync(join(home, 'claude', 'plugins', 'installed_plugins.json'), JSON.stringify(list));
@@ -31,7 +31,7 @@ function setupCli(user = '{}') {
 }
 
 function initRepo() {
-  const root = mkdtempSync(join(tmpdir(), 'backlog-repo-'));
+  const root = testFolder('backlog-repo-');
   execFileSync(GIT, ['-C', root, 'init', '-q']);
   execFileSync(GIT, ['-C', root, '-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', 'commit', '-q', '--allow-empty', '-m', 'init']);
   return root;
@@ -78,7 +78,7 @@ test('cli backlog and proposals: parse valid forms and reject invalid arguments'
 test('cli backlog fetch and apply execute through plugin scripts and forward exit codes', () => {
   const { run } = setupCli();
   const root = initRepo();
-  const bin = mkdtempSync(join(tmpdir(), 'fake-gh-'));
+  const bin = testFolder('fake-gh-');
   const stateFile = join(bin, 'issue-state.json');
   writeFileSync(stateFile, JSON.stringify({
     state: 'OPEN',
@@ -165,7 +165,7 @@ process.exit(1);
 
 test('cli backlog propose and proposals list, dismiss and file work end-to-end', () => {
   const { home, run } = setupCli();
-  const bin = mkdtempSync(join(tmpdir(), 'fake-gh-proposals-'));
+  const bin = testFolder('fake-gh-proposals-');
   const createdLog = join(bin, 'created.log');
   writeFileSync(join(bin, 'gh'), `#!/usr/bin/env node
 const fs = require('node:fs');

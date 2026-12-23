@@ -52,6 +52,20 @@ test('setup agents: an OpenCode row with its version, and no roles proposed on i
   assert.match(out.stdout, /balanced: unchanged/);
 });
 
+test('setup agents: Copilot CLI is not proposed until agents names it, and the output says so', () => {
+  const home = mkdtempSync(join(tmpdir(), 'setup-agents-')), bin = mkdtempSync(join(tmpdir(), 'setup-agents-'));
+  writeFileSync(join(bin, 'copilot'), '#!/bin/sh\necho 1.0.119\n', { mode: 0o755 });
+  mkdirSync(join(home, 'cedarloom'));
+  const run = (user: object) => {
+    writeFileSync(join(home, 'cedarloom', 'cedarloom.json'), JSON.stringify(user));
+    const out = spawnSync(process.execPath, [fileURLToPath(new URL('../skills/setup/scripts/agents.mts', import.meta.url)), 'claude', 'copilot'], { env: { ...process.env, PATH: bin, XDG_CONFIG_HOME: home }, encoding: 'utf8' });
+    assert.equal(out.status, 0, out.stderr);
+    return out.stdout;
+  };
+  assert.match(run({}), /^Not proposed: .*copilot \(no model list read; name it in agents/m);
+  assert.doesNotMatch(run({ agents: ['claude', 'copilot'] }), /copilot \(no model list read/);
+});
+
 test('setup agents: a role whose every candidate the loader skipped stays out of the keys to write', () => {
   const home = mkdtempSync(join(tmpdir(), 'setup-agents-')), bin = mkdtempSync(join(tmpdir(), 'setup-agents-'));
   const skipped = { agent: 'opencode', model: 'colab/Qwen/Qwen3.8-27B-FP8' };

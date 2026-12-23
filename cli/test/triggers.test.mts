@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { eventSupport } from '@cedarloom/config/triggers';
 import { CLI, fakeHost, parses, PLUGINS, VERSION } from './fixtures.mts';
+import { testFolder } from '../../packages/shared/test/temp.mts';
 
 function makeEnv(userConfig: object, projectConfig?: object) {
-  const home = realpathSync(mkdtempSync(join(tmpdir(), 'cli-triggers-')));
+  const home = realpathSync(testFolder('cli-triggers-'));
   mkdirSync(join(home, 'claude', 'plugins'), { recursive: true });
   writeFileSync(
     join(home, 'claude', 'plugins', 'installed_plugins.json'),

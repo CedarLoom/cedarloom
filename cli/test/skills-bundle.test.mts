@@ -1,14 +1,14 @@
 // The command that installs the skills bundle in Copilot CLI, as a person runs it in a repository.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { chmodSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { SKILLS } from '../src/skills-bundle.mts';
+import { testFolder } from '../../packages/shared/test/temp.mts';
 
 test('the Copilot skills install runs in the home folder, whatever folder it is pasted in', () => {
-  const home = realpathSync(mkdtempSync(join(tmpdir(), 'skills-bundle-'))), repository = join(home, 'repository');
+  const home = realpathSync(testFolder('skills-bundle-')), repository = join(home, 'repository');
   mkdirSync(repository);
   writeFileSync(join(home, 'copilot'), '#!/bin/sh\necho "$(pwd -P) $*" >> "$HOME/calls"\n');
   chmodSync(join(home, 'copilot'), 0o755);
