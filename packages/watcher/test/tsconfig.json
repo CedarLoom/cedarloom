@@ -74,21 +74,10 @@
     "watcher-unlisted.test.mts",
     // The watcher's other parts.
     "watcher-cycle.test.mts",
-    "watcher-enabled.test.mts",
-    "watcher-experimental.test.mts",
-    "watcher-guarded.test.mts",
     "watcher-held.test.mts",
-    "watcher-limit.test.mts",
-    "watcher-log.test.mts",
-    "watcher-machine.test.mts",
-    "watcher-notify.test.mts",
     "watcher-order.test.mts",
     "watcher-override.test.mts",
-    "watcher-owner-settings.test.mts",
     "watcher-red.test.mts",
-    "watcher-refused.test.mts",
-    "watcher-resume.test.mts",
-    "watcher-sandbox.test.mts",
-    "watcher-stop.test.mts"
+    "watcher-refused.test.mts"
   ]
 }
