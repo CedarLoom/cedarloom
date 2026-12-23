@@ -430,7 +430,7 @@ test('forgejo run reads: head, branch and completed runs ask what Forgejo reads 
   assert.deepEqual(on.completedRuns('acme/app', 'main').map((r) => [r.id, r.event]), [[9, 'schedule'], [7, 'push']]);
   assert.equal(on.runHeadRepository('acme/app', 10), '');
   assert.deepEqual(on.branchRuns('acme/app', 'refs/pull/12/head').map((r) => r.id), [8, 7, 6]);
-  assert.equal(on.activeWorkflows('acme/app').length, 1);
+  assert.deepEqual(on.activeWorkflows('acme/app'), [1413405713]); // the hash of nightly/scan.yml
   assert.deepEqual(calls.map((c) => c.path), [
     `/repos/acme/app/actions/runs?head_sha=${SHA}&limit=50&page=1`,
     '/repos/acme/app/actions/runs?limit=50&page=1',
