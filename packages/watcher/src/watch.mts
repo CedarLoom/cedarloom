@@ -12,7 +12,7 @@ import { type NeedsHuman, type Risk, RISKS } from '@cedarloom/shared/ranks';
 import { byAgent } from '@cedarloom/shared/thread';
 import type { Kind } from './choices.mts';
 import type { Lost } from './starts/lost-runner.mts';
-import { BOT_TEXTS_LEFT, CAP_MORE, CAP_STOP, CONFLICT, COUNT, DEFAULT, DEFAULT_HOLD, FINDINGS, MAX_NO_TRIES, MORE, namedHead, NO_LABEL, NO_RUNNER, ON_HEAD, OPEN, OUT_OF_TIME, PAUSED, PUSHED, RAISED, type Restart, RESTART_SLACK, REVIEW, REVIEW_FIX, REVIEW_TRIES, STARTED, stop, stopComment, THREADS_LEFT, UNSIGNED, WORKER } from './merge/comments.mts';
+import { BOT_TEXTS_LEFT, CAP_MORE, CAP_STOP, CONFLICT, COUNT, DEFAULT, DEFAULT_HOLD, EDITED_LEFT, FINDINGS, MAX_NO_TRIES, MORE, namedHead, NO_LABEL, NO_RUNNER, ON_HEAD, OPEN, OUT_OF_TIME, PAUSED, PUSHED, RAISED, type Restart, RESTART_SLACK, REVIEW, REVIEW_FIX, REVIEW_TRIES, STARTED, stop, stopComment, THREADS_LEFT, UNSIGNED, WORKER } from './merge/comments.mts';
 import { type Release, releaseOf } from './merge/release.mts';
 import { authorOf, type Decision, hasLabel, isOwnAuthor, type NeedsOwner, type Pr, type Text, type Trust } from './records/pull-request.mts';
 
@@ -345,7 +345,8 @@ function unanswered(c: Context) {
   // A review bot writes no count comment.
   const kept = followUps(c.texts, unfixed, c.noTries ?? []);
   const counts = kept.filter((t) => COUNT.test(t.body));
-  const counted = counts.map((t) => Date.parse(t.at));
+  // The counts that answer text: one an account that does not count edited uses up a follow-up, and answers nothing.
+  const counted = counts.filter((t) => soundText(t, unfixed)).map((t) => Date.parse(t.at));
   const conflicts = kept.filter((t) => t.body.startsWith(`${CONFLICT} `));
   // Text a session or an earlier follow-up could have seen is answered; an unreadable date leaves no text after the baseline.
   // After a follow-up its comment is the baseline, not the head: text posted while its worker ran is newer than the worker's brief.
@@ -377,19 +378,25 @@ function unanswered(c: Context) {
     return unresolved !== null && !unresolved.has(t.thread);
   };
   const resolved = (t: Text) => trustOf(t, c.trust) === 'listed' && listed(t.author) && settled(t);
-  const since = (trust: Trust, base: number) => {
-    const after = requests(c.texts, trust, base);
-    const during = window ? requests(c.texts, trust, Date.parse(window.from)).filter((t) => Date.parse(t.at) <= Date.parse(window.to)) : [];
+  const since = (trust: Trust, base: number, of = trustOf) => {
+    const after = requests(c.texts, trust, base, of);
+    const during = window ? requests(c.texts, trust, Date.parse(window.from), of).filter((t) => Date.parse(t.at) <= Date.parse(window.to)) : [];
     return c.texts.filter((t) => (after.includes(t) || during.includes(t)) && !resolved(t));
   };
   const requested = () => {
     const full = since(c.trust, baseline);
     return full.some((t) => listed(t.author)) && !fixing() ? since(unfixed, baseline) : full;
   };
-  // The texts of accounts that count, but for review bots, that ask for changes and were edited by an account that does not: no worker
-  // reads them, so they are the owner's, until a session or the needsHuman label's removal answers them, or their thread is resolved.
-  const edited = () => requests(c.texts, unfixed, Math.max(session, Date.parse(c.needsOwner.unlabelled ?? '') || -Infinity), authorTrust).filter((t) => !soundText(t, c.trust) && !settled(t));
-  return { listed, fixing, kept, counts, counted, conflicts, session, raised, since, requested, edited };
+  // When the watcher first named a text to the owner under EDITED_LEFT, or null.
+  const told = (t: Text) => c.texts.filter((x) => x.kind === 'comment' && x.author?.toLowerCase() === c.self.toLowerCase() && byAgent(x.body) && x.body.startsWith(EDITED_LEFT) && x.body.split('\n').includes(`- ${t.url}`)).map((x) => Date.parse(x.at)).sort((a, b) => a - b)[0] ?? null;
+  // The texts of accounts that count that ask for changes and were edited by an account that does not: no worker reads them, so they are the
+  // owner's, until a session answers them, their thread is resolved, or the needsHuman label goes after the comment that named them. A
+  // review bot's inline comment is its thread's (soundThread).
+  const edited = () => since(c.trust, session, authorTrust).filter((t) => !soundText(t, c.trust) && !settled(t) && !(t.kind === 'review comment' && listed(t.author))
+    && !(Date.parse(c.needsOwner.unlabelled ?? '') > (told(t) ?? Infinity)));
+  // Whether a thread's opening comment counts by its editors, so a worker may read it.
+  const soundThread = (th: Thread) => { const [first] = c.texts.filter((t) => th.comment !== null && t.thread === th.comment).sort((a, b) => Date.parse(a.at) - Date.parse(b.at)); return !first || soundText(first, c.trust); };
+  return { listed, fixing, kept, counts, counted, conflicts, session, raised, since, requested, edited, told, soundThread };
 }
 // Whether a trusted text after since (ms) that no follow-up has answered asks for changes: a review that requests them or an inline
 // comment, never a plain comment, which may say anything.
@@ -398,7 +405,7 @@ export const changesAsked = (c: Context, since: number) => [unanswered(c)].flatM
 function decided(pr: Pr, c: Context): Decision {
   const skipped = held(pr, c.running, c.waiting, c.resume, [c.self, ...(c.appBot ? [c.appBot] : []), ...c.trust.trustedAuthors, ...c.codeOwners], c.labels, c.release);
   if (skipped) return { action: 'skip', reason: skipped };
-  const { listed, fixing, kept, counts, counted, conflicts, session, raised, since, requested, edited } = unanswered(c);
+  const { listed, fixing, kept, counts, counted, conflicts, session, raised, since, requested, edited, told, soundThread } = unanswered(c);
   // A pull request with the needsHuman label gets every follow-up within the same caps, keeps the label and never merges; where a follow-up would
   // add the label, it waits. A label set for review threads goes once they are resolved (lift). While its question waits for a reply,
   // only a conflict follow-up starts. A reply to the question that set the label lifts it and brings the change requests along (held
@@ -407,15 +414,15 @@ function decided(pr: Pr, c: Context): Decision {
   // An owner gate approved at the head (approved) lifts the label's hold for that head only: every other hold still applies.
   const owner = hasLabel(pr, needsHuman) && !c.approved?.(pr.headRefOid);
   // A comment of the watcher's own that an account whose text does not count edited reaches no worker, and its question takes no reply.
-  const ownText = (t: Text) => soundText(t, c.trust) || t.editors.every((e) => isOwnAuthor(e.author, c.self, c.appBot));
   const asks = c.resume && owner ? labelComment(c.texts, c.self, c.needsOwner, QUESTION) : null;
-  const question = asks && ownText(asks) ? asks : null;
+  const question = asks && soundText(asks, c.trust) ? asks : null;
   const answer = question ? replies(c.texts, (t) => trustOf(t, c.trust) === 'person', question) : [];
+  const unheard = question ? replies(c.texts, (t) => !soundText(t, c.trust) && authorTrust(t, c.trust) === 'person', question) : [];
   const choice = [...answer].sort((a, b) => Date.parse(b.at) - Date.parse(a.at)).flatMap((reply) => {
     const chosen = question && choiceIn(question.body, reply.body);
     return chosen ? [{ ...chosen, reply }] : [];
   })[0];
-  const waits = `it waits for the owner (${needsHuman})${asks && !question ? `; its question ${asks.url} was edited by an account whose text does not count, so no reply resumes it` : ''}`;
+  const waits = `it waits for the owner (${needsHuman})${asks && !question ? `; its question ${asks.url} was edited by an account whose text does not count, so no reply resumes it` : ''}${unheard.length ? `; the reply ${unheard.map((t) => t.url).join(', ')} was edited by an account whose text does not count, so it answers nothing: write it as a new comment` : ''}`;
   const ask = c.needsHuman ?? 'always';
   const atNever = ask === 'never';
   // Said, and so recorded, once per head and kind: another kind's default at that head gets its comment too.
@@ -425,12 +432,16 @@ function decided(pr: Pr, c: Context): Decision {
     return { action: 'wait', reason: `left open by needsHuman never: ${why}`, took: { kind, reason: why }, ...(said ? {} : { comment: `${heading} ${why}. It gets no \`${needsHuman}\` and no follow-up for that, and merges by its usual rules once nothing holds it. To take it yourself, add \`${needsHuman}\`.` }) };
   };
   // Only a reply's follow-up goes past a worker that waits for an answer, and it stops that worker.
-  if (c.running && !(answer.length && counted.length < c.followUps)) return { action: 'skip', reason: waits };
+  if (c.running && !(answer.length && counts.length < c.followUps)) return { action: 'skip', reason: waits };
+  // The texts edited() leaves to the owner, each named once. At never they hold the merge alone; else the label comes first, and follow-ups
+  // for the rest go on under it.
   const uncounted = edited();
-  if (uncounted.length && !owner) {
-    const why = `${uncounted.length} text(s) asking for changes were edited by an account whose text does not count`;
-    return atNever ? open(`${why}: ${uncounted.map((t) => t.url).join(', ')}`, 'outside threads') : { action: 'needs-human', reason: why, comment: `CedarLoom leaves these texts to you: an account whose text does not count edited them, or the host does not name who did, so no worker reads them. Write what still holds as a new comment, or settle it yourself, and remove \`${needsHuman}\`.\n\n${uncounted.map((t) => `- ${t.url}`).join('\n')}` };
-  }
+  const editedLeft = (): Decision => {
+    const why = `${uncounted.length} text(s) asking for changes were edited by an account whose text does not count`, untold = uncounted.filter((t) => told(t) === null);
+    const comment = `${EDITED_LEFT} ${pr.headRefOid}: an account whose text does not count edited them, or the host does not name who did, so no worker reads them. Write what still holds as a new comment. ${atNever ? `The pull request stays open until their threads are resolved, or you add \`${needsHuman}\` and remove it. ${NO_LABEL}` : `Then remove \`${needsHuman}\`.`}\n\n${untold.map((t) => `- ${t.url}`).join('\n')}`;
+    return { ...(atNever ? { action: 'wait' as const, took: { kind: 'edited texts' as const, reason: why } } : { action: 'needs-human' as const }), reason: `${atNever ? 'left open by needsHuman never: ' : ''}${why}`, ...(untold.length ? { comment } : {}) };
+  };
+  if (uncounted.length && !owner && !atNever) return editedLeft();
   // A question newer than the last counted follow-up that no reply resumes (also one asked while the label was on for another
   // reason, which a reply does not lift) holds the counted follow-ups: the owner answers it first.
   const asking = owner && !answer.length && Date.parse(lastPost(c.texts, c.self, QUESTION)?.at ?? '') > Math.max(0, ...counted);
@@ -441,11 +452,11 @@ function decided(pr: Pr, c: Context): Decision {
   const asked = answer.length ? c.texts.filter((t) => changes.includes(t) || answer.includes(t)) : changes;
   // The newest default a worker took, by the watcher's login; a person's text after it overrules it.
   const taken = lastPost(c.texts, c.self, DEFAULT);
-  const overrules = taken && ownText(taken) && asked.some((t) => trustOf(t, c.trust) === 'person' && Date.parse(t.at) > Date.parse(taken.at)) ? taken : undefined;
+  const overrules = taken && soundText(taken, c.trust) && asked.some((t) => trustOf(t, c.trust) === 'person' && Date.parse(t.at) > Date.parse(taken.at)) ? taken : undefined;
   // A review bot's inline comment among them has a thread too, which the same follow-up answers; its reason names the head, as a
   // threads follow-up's does, so the head gets no second follow-up for them.
   const withThreads = (why: string[]) => {
-    const threads = asked.some((t) => t.kind === 'review comment' && listed(t.author)) ? c.threads().filter((t) => t.bot && listed(t.author)) : [];
+    const threads = asked.some((t) => t.kind === 'review comment' && listed(t.author)) ? c.threads().filter((t) => t.bot && listed(t.author) && soundThread(t)) : [];
     return threads.length ? { reasons: [...why, `${threads.length} unresolved review thread(s) at ${pr.headRefOid}`], threads } : { reasons: why };
   };
   // The watcher's own comments that start with prefix, oldest first; tried: less those of workers that ended quickly (noTries).
@@ -553,7 +564,7 @@ function decided(pr: Pr, c: Context): Decision {
     if (!owner) return atNever ? open(why) : { action: 'needs-human', reason: why, comment: stopComment(why, c.followUps, needsHuman) };
   }
   // The reply's follow-up counts toward the cap too; the label is on already.
-  if (owner && (question || asking)) return { action: 'skip', reason: answer.length ? `${waits}: ${counted.length} follow-ups ran, so a reply starts none` : waits };
+  if (owner && (question || asking)) return { action: 'skip', reason: answer.length ? `${waits}: ${counts.length} follow-ups ran, so a reply starts none` : waits };
   // A review bot's text whose findings no follow-up fixes goes to the owner, once: each such text since the session's end that no such
   // comment links yet, whichever follow-up went first. Below never the label of the last one follows until GitHub shows it added
   // after that comment, while review bots are listed.
@@ -584,24 +595,24 @@ function decided(pr: Pr, c: Context): Decision {
   const by = owner ? labelComment(c.texts, c.self, c.needsOwner, THREADS_LEFT) : null;
   const from = by && Date.parse(c.needsOwner.labelled ?? '') - Date.parse(by.at) < 60_000 ? by.body.slice(THREADS_LEFT.length + 1, THREADS_LEFT.length + 41) : null;
   const late = Date.parse(lastPost(c.texts, c.self, OUT_OF_TIME)?.at ?? '') > Date.parse(by?.at ?? '');
-  const lifts = !!from && checks.length > 0 && !unready.length && from !== pr.headRefOid && !reasons.length && !late && pr.reviewDecision !== 'CHANGES_REQUESTED';
+  const lifts = !!from && checks.length > 0 && !unready.length && from !== pr.headRefOid && !reasons.length && !late && !uncounted.length && pr.reviewDecision !== 'CHANGES_REQUESTED';
   // Open threads hold a label that lifts with a wait, uncached, so their resolution alone lifts it.
   const hold = (reason: string): Decision => lifts ? { action: 'wait', reason } : { action: 'skip', reason };
   const threads = read ? allThreads().filter((t) => blocked || (t.bot && listed(t.author))) : [];
   if (threads.length) {
     // A worker answers a review bot's thread only: an app in reviewBots whose findings follow-ups fix here. Any other thread is the
     // owner's to resolve.
-    const others = threads.filter((t) => !(t.bot && listed(t.author) && fixing()));
+    const others = threads.filter((t) => !(t.bot && listed(t.author) && soundThread(t) && fixing()));
     const outside = `${others.length} review thread(s) by a person or an app whose findings no follow-up fixes`;
     if (others.length && !owner && atNever) return open(`${outside} stay open; no worker reads them`, 'outside threads');
-    if (others.length) return owner ? hold(`${waits}: ${outside}`) : { action: 'needs-human', reason: outside, comment: `CedarLoom leaves these review threads to you: a person opened them, or an app that is not in \`reviewBots\` or whose findings \`reviewBots.fix\` leaves to you at this pull request's risk class, and a follow-up worker resolves only a review bot's.\n\n${others.map((t) => `- ${t.url}`).join('\n')}` };
+    if (others.length) return owner ? hold(`${waits}: ${outside}`) : { action: 'needs-human', reason: outside, comment: `CedarLoom leaves these review threads to you: a person opened them, or an app that is not in \`reviewBots\` or whose findings \`reviewBots.fix\` leaves to you at this pull request's risk class, or an account whose text does not count edited them, and a follow-up worker resolves only a review bot's.\n\n${others.map((t) => `- ${t.url}`).join('\n')}` };
     // The count comment names the head, so each head gets one follow-up for its threads.
     const onHead = `review thread(s) at ${pr.headRefOid}`;
     const left = counts.some((t) => t.body.includes(onHead)) ? `a follow-up answered the ${onHead} and ${threads.length} stay unresolved`
-      : counted.length >= c.followUps ? `${counted.length} follow-ups ran and still ${threads.length} unresolved ${onHead}` : null;
+      : counts.length >= c.followUps ? `${counts.length} follow-ups ran and still ${threads.length} unresolved ${onHead}` : null;
     if (left) return owner ? hold(`${waits}: ${left}`) : atNever ? open(left) : { action: 'needs-human', reason: left, comment: `${THREADS_LEFT} ${pr.headRefOid}: ${left}. ${stop(c.followUps)} CedarLoom removes \`${needsHuman}\` once no review thread is open, the checks are green and the head has moved.` };
     if (c.paused) return { action: 'wait', reason: `${PAUSED}, no follow-up for ${threads.length} unresolved ${onHead}` };
-    return { action: 'follow-up', n: counted.length + 1, of: c.followUps, head: pr.headRefOid, reasons: [`${threads.length} unresolved ${onHead}`], failed: [], texts: [], threads, ...pushedFrom(counted.length + 1, threads) };
+    return { action: 'follow-up', n: counts.length + 1, of: c.followUps, head: pr.headRefOid, reasons: [`${threads.length} unresolved ${onHead}`], failed: [], texts: [], threads, ...pushedFrom(counts.length + 1, threads) };
   }
   if (lifts) {
     const open = allThreads().length;
@@ -644,11 +655,12 @@ function decided(pr: Pr, c: Context): Decision {
   // merge, a fix of a red default branch too. A review follow-up gives them, and its findings start a fix follow-up,
   // at most fixRounds of them. Only the watcher's own comments count: the findings it posted for its review worker at this head, and its count
   // comments, less those of workers that ended quickly (noTries).
+  if (uncounted.length) return editedLeft();
   const review = c.review?.() ?? null;
   const gate = review?.standing;
   if (review && gate && !gate.valid) {
     const head = pr.headRefOid;
-    const findingsAt = (at: string) => ownPosts(FINDINGS).filter((t) => t.body.startsWith(`${FINDINGS} ${at}:`) && ownText(t)).slice(-1);
+    const findingsAt = (at: string) => ownPosts(FINDINGS).filter((t) => t.body.startsWith(`${FINDINGS} ${at}:`) && soundText(t, c.trust)).slice(-1);
     const findings = findingsAt(head);
     const stop = (why: string): Decision => atNever ? open(why) : { action: 'needs-human', reason: why, comment: `CedarLoom stops its review follow-ups here: ${why}. Push a fix and remove \`${needsHuman}\`: the next green head gets a review follow-up again. Or merge or close it yourself.` };
     if (gate.reason) return atNever ? open(gate.reason) : { action: 'needs-human', reason: gate.reason, comment: `Review needs an owner decision at ${head}: ${gate.reason}` };

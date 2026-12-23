@@ -468,7 +468,7 @@ export const jiraIssues = (run: Run = httpRunner()): IssueProvider => {
         .map((c): Post => {
           const author = userLogin(c.author);
           // Jira names a comment's last editor only, not those before it, so an edited comment's editors are unknown.
-          const editors = c.updated !== undefined && c.updated !== c.created ? [UNKNOWN_EDITOR] : [];
+          const editors = c.updated === c.created ? [] : [UNKNOWN_EDITOR];
           return { author, association: 'NONE', editors, body: adfToMarkdown(c.body), at: c.created, url: `${base}/browse/${key}?focusedCommentId=${c.id}` };
         });
     },

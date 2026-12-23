@@ -11,8 +11,9 @@ import { type Editor, mayBeNamed, noRules, UNKNOWN_EDITOR } from '@cedarloom/con
 import { PER_POLL, type PullEventItem, type PullEventKind, repositoryEvents } from '@cedarloom/providers/tracker/repository-events';
 import { httpError } from '@cedarloom/providers/tracker/http';
 
-// GitLab names no editor of a note, so one changed since it was created counts as edited by an unknown account.
-export const noteEditors = (note: { created_at: string; updated_at?: string }): Editor[] => (note.updated_at !== undefined && note.updated_at !== note.created_at ? [UNKNOWN_EDITOR] : []);
+// GitLab's REST API names no editor of a note, and GraphQL the last one only, so one changed since it was created counts as edited by an
+// unknown account.
+export const noteEditors = (note: { created_at: string; updated_at?: string }): Editor[] => (note.updated_at === note.created_at ? [] : [UNKNOWN_EDITOR]);
 type User = { id: number; username: string; bot?: boolean };
 type Member = { username: string; state: string; access_level: number };
 type Project = { path_with_namespace: string; default_branch: string | null; visibility?: string; archived: boolean; forked_from_project?: unknown; namespace: { id: number; kind: string; full_path: string }; permissions?: { project_access: { access_level: number } | null; group_access: { access_level: number } | null }; only_allow_merge_if_pipeline_succeeds?: boolean; only_allow_merge_if_all_discussions_are_resolved?: boolean; merge_trains_enabled?: boolean; merge_method?: string };

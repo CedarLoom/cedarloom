@@ -13,6 +13,7 @@ import { UNEDITED } from './unedited.mts';
 
 const WATCHER = fileURLToPath(new URL('../src/poll/cycle.mts', import.meta.url));
 const PLAN = fileURLToPath(new URL('../src/plan.mts', import.meta.url));
+const TRIAGE = fileURLToPath(new URL('../src/triage-open.mts', import.meta.url));
 const ENDS = fileURLToPath(new URL('../src/ends.mts', import.meta.url));
 const CLIENT = 'Iv23liWATCHER1';
 const LOW_BODY = [
@@ -162,6 +163,7 @@ case "$*" in
   "issue view 40 -R o/r --json "*) cat '${join(root, 'plan-view.json')}' ;;
   "api repos/o/r/issues/40/events --paginate --jq "*) cat '${join(root, 'plan-event.json')}' ;;
   "api repos/o/r/issues/40 --jq "*) echo '{"author":"me","association":"OWNER","body":"","at":"2026-12-01T09:00:00Z","url":"","number":40,"title":"Plan: maintain","state":"OPEN","labels":[],"repo":"o/r","pullRequest":false}' ;;
+  "issue list -R o/r --state open"*) cat '${join(root, 'open-issues.json')}' ;;
   "issue create -R o/r "*) echo https://${host}/o/r/issues/41 ;;
   "api repos/o/r/collaborators/"*) echo read ;;
   "pr merge "*) echo merged ;;
@@ -169,6 +171,8 @@ case "$*" in
   *) echo '[]' ;;
 esac
 `, { mode: 0o755 });
+
+  writeFileSync(join(root, 'open-issues.json'), '[]');
 
   const env = {
     ...process.env,
@@ -294,4 +298,12 @@ esac
   const accepted = await accept();
   assert.equal(accepted.status, 0, accepted.stderr);
   assert.deepEqual(JSON.parse(accepted.stdout), { plan: 40, filed: [{ n: 1, issue: 41 }], dropped: [] }, accepted.stderr);
+  // The triage run by hand reads it as well: a ticket the App edited stops the run while the login is unread, and goes on to the model, which this test has none of, once it is read.
+  writeFileSync(join(root, 'open-issues.json'), JSON.stringify([{ number: 40, title: 'Edited by the App', state: 'OPEN', url: `https://${host}/o/r/issues/40`, labels: [], updatedAt: '2026-12-01T00:00:00Z', closedAt: null }]));
+  const triage = () => runNode([TRIAGE, 'o/r', '--dry-run']);
+  apiMode = 'fail';
+  assert.match((await triage()).stderr, /the GitHub App bot login was not read/);
+  apiMode = 'ok';
+  const triaged = await triage();
+  assert.match(triaged.stdout, /^o\/r#40 no triage: no usable answer of a model$/m, triaged.stderr);
 });

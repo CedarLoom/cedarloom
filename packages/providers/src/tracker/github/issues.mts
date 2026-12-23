@@ -283,15 +283,16 @@ export const githubIssues = (run: Run): IssueProvider => {
         if (typeof repository?.['viewerPermission'] === 'string') viewerPermission = repository['viewerPermission'];
         const data = repository ? repository['issues'] : null;
         if (!isObject(data) || !Array.isArray(data['nodes']) || !isObject(data['pageInfo'])) { failures.push({ at, error: 'no issues in the response' }); break; }
-        for (const node of data['nodes']) {
-          if (!isObject(node)) continue;
+        const commentsOf = (node: Record<string, unknown>) => (isObject(node['comments']) && Array.isArray(node['comments']['nodes']) ? node['comments']['nodes'].filter(isObject) : []);
+        const nodes = data['nodes'].filter(isObject);
+        let edits: ReturnType<typeof editorsOf>;
+        try { edits = editorsOf(gh, nodes.flatMap(commentsOf).filter((c) => c['lastEditedAt'] !== null).map((c) => String(c['id']))); } catch (e) { failures.push({ at, error: firstLine(e) }); break; }
+        for (const node of nodes) {
           const { userContentEdits, timelineItems, ...issue } = node, comments = node['comments'];
           const login = (by: unknown) => ({ login: actorLogin(by as Actor | null) });
-          const listed = isObject(comments) && Array.isArray(comments['nodes']) ? comments['nodes'].filter(isObject) : [];
-          const edits = editorsOf(gh, listed.filter((c) => c['lastEditedAt'] !== null).map((c) => String(c['id'])));
           issues.push({
             ...issue, author: login(node['author']), editors: itemEditors({ userContentEdits, timelineItems } as ItemEdits),
-            comments: { ...(isObject(comments) ? comments : {}), nodes: listed.map(({ id, lastEditedAt, ...c }) => ({ ...c, author: login(c['author']), editors: lastEditedAt === null ? [] : edits.get(String(id)) ?? [UNKNOWN_EDITOR] })) },
+            comments: { ...(isObject(comments) ? comments : {}), nodes: commentsOf(node).map(({ id, lastEditedAt, ...c }) => ({ ...c, author: login(c['author']), editors: lastEditedAt === null ? [] : edits.get(String(id)) ?? [UNKNOWN_EDITOR] })) },
           });
           // shortcut: the first 100 comments of an issue, the rest reported missing; page through them once an issue that long needs judging.
           if (isObject(comments) && Array.isArray(comments['nodes']) && Number(comments['totalCount']) > comments['nodes'].length) failures.push({ at: `issue ${String(node['number'])}`, error: `${comments['nodes'].length} of ${String(comments['totalCount'])} comments fetched` });

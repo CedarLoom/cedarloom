@@ -589,7 +589,7 @@ export const linearIssues = (run: Run = httpRunner()): IssueProvider => {
       }
       return all
         .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
-        .map((c): Post => ({ author: userLogin(c.user), association: associationOf(c.user), editors: c.editedAt ? [UNKNOWN_EDITOR] : [], body: c.body, at: c.createdAt, url: c.url }));
+        .map((c): Post => ({ author: userLogin(c.user), association: associationOf(c.user), editors: c.editedAt === null ? [] : [UNKNOWN_EDITOR], body: c.body, at: c.createdAt, url: c.url }));
     },
 
     comment: (repo, n, body) => {

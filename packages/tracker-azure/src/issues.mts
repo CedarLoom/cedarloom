@@ -739,7 +739,7 @@ export const azureIssues = (run: Run = httpRunner()): IssueProvider => {
         .sort((a, b) => a.createdDate.localeCompare(b.createdDate))
         .map((c): Post => {
           const author = identityLogin(c.createdBy);
-          const edited = c.modifiedDate !== undefined && c.modifiedDate !== c.createdDate;
+          const edited = c.modifiedDate !== c.createdDate || (c.version ?? 1) > 1;
           // It names the last editor only: of a comment's first edit, its second version, the only one.
           const editors = edited ? [c.modifiedBy && c.version === 2 ? { author: identityLogin(c.modifiedBy), association: 'NONE' } : UNKNOWN_EDITOR] : [];
           return { author, association: 'NONE', editors, body: c.text, at: c.createdDate, url: c.url ?? `${base}/${encodeURIComponent(project)}/_workitems/edit/${n}` };

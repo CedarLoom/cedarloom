@@ -14,7 +14,7 @@ import type { Answer, Risk } from '@cedarloom/shared/ranks';
 import { sameRepo } from '@cedarloom/shared/repository';
 import { agentPost, byAgent } from '@cedarloom/shared/thread';
 import { type Config, labelsOf, log, message, namesOf, ownerLabel, ownerLift, ownRepository, repositoryOf, trackerOf } from '../common.mts';
-import { issueTrust } from '../issue-trust.mts';
+import { appBotOf, type IssueTrust, issueTrust } from '../issue-trust.mts';
 import { questionComment } from '../merge/comments.mts';
 import { refOf } from '../queue.mts';
 import type { Text } from '../records/pull-request.mts';
@@ -59,13 +59,14 @@ function resolveDecisionGroup(repo: string, issue: number, planLabel: string, cf
   let plan: number | undefined;
   let plans: { number: number; body: string }[] = [];
   try { plans = tracker.list(repo, { state: 'all', label: planLabel, limit: 100 }); } catch { plans = []; }
-  const trust = issueTrust({ repo, home: repo, cfg, writes: writers((login) => repositoryOf(repo).permission(repo, login)) });
+  let trust: IssueTrust | undefined;
   for (const p of plans) {
     const listed = extractIssueNumbers(repo, p.body);
     if (!listed.some((n) => members.has(n))) continue;
     // Verify that the cl:plan issue's text counts before joining issues into a group.
     let verified = false;
     try {
+      trust ??= issueTrust({ repo, home: repo, cfg, appBot: appBotOf(cfg), writes: writers((login) => repositoryOf(repo).permission(repo, login)) });
       const item = tracker.read(repo, p.number, true);
       verified = !item.pullRequest && sameRepo(item.repo, repo) && trust.counts(item);
     } catch { verified = false; }
@@ -229,8 +230,8 @@ export function questionOn(repo: string, n: number, cfg: Pick<Config, 'trustedAu
   const self = authorLogin(cfg.providers.issues === cfg.providers.repository ? known.self ||= ownRepository().login() : trackerOf(repo).login(repo));
   const trust = issueTrust({ repo, home: repo, cfg, writes: writers((login) => repositoryOf(repo).permission(repo, login)) });
   const posts: Text[] = trackerOf(repo).comments(repo, n, false).map((c) => ({ ...c, kind: 'comment', body: c.body ?? '' }));
-  const question = posts.filter((t) => authorLogin(t.author) === self && byAgent(t.body) && t.body.startsWith(QUESTION) && asks(t) && trust.edits(t)).at(-1);
-  if (!question) return null;
+  const question = posts.filter((t) => authorLogin(t.author) === self && byAgent(t.body) && t.body.startsWith(QUESTION) && asks(t)).at(-1);
+  if (!question || !trust.edits(question)) return null;
   for (const t of replies(posts, (t) => !trust.edits(t) && trust.answers({ ...t, editors: [] }), question)) {
     if (!unheard.has(t.url)) log(`${repo}#${n}: the reply ${t.url} was edited by an account whose text does not count, so it answers nothing: write it as a new comment`, 'warn');
     unheard.add(t.url);

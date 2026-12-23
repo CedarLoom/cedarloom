@@ -416,4 +416,7 @@ test('github inventory: an issue names its editors with the listing, and its edi
     number: 1, title: 'T', body: 'B', author: { login: 'app[bot]' }, editors: [editor('bo'), editor('cy')],
     comments: { totalCount: 2, nodes: [{ author: { login: 'ana' }, body: 'a', createdAt: OLD, url: 'u1', editors: [] }, { author: { login: 'ana' }, body: 'b', createdAt: OLD, url: 'u2', editors: [editor('bo')] }] },
   }]);
+  // The editors' read failed: the fetch keeps the pages before it and says so.
+  const { issues, complete, failures } = githubIssues((args) => { if (args.join(' ').includes('nodes(ids: ')) throw new Error('API rate limit exceeded'); return gh(args); }).inventory('o/r', 'open');
+  assert.deepEqual([issues, complete, failures.map((f) => f.error)], [[], false, ['API rate limit exceeded']]);
 });
