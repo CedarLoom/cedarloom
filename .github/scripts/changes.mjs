@@ -84,7 +84,7 @@ function srtFiles() {
 }
 
 /** The plugin tests that only a Mac runs in full: what plugin-tests-macos of ci.yml runs off the release pull request. */
-export const MAC_TESTS = ['packages/providers/test/sandbox.test.mts', 'packages/watcher/test/watcher-merge.test.mts'];
+const MAC_TESTS = ['packages/providers/test/sandbox.test.mts', 'packages/watcher/test/watcher-merge.test.mts'];
 
 /** The path prefixes of each path-scoped job of ci.yml. */
 const JOBS = {

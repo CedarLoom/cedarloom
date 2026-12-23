@@ -8,7 +8,6 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { runInNewContext } from 'node:vm';
 import { parse } from 'yaml';
-import { MAC_TESTS } from './changes.mjs';
 
 const { on, concurrency, jobs } = parse(readFileSync(new URL('../workflows/ci.yml', import.meta.url), 'utf8'));
 const list = (x) => (x === undefined ? [] : [x].flat());
@@ -119,7 +118,7 @@ test('ci.yml: macOS takes every plugin test on the release pull request, one job
   assert.deepEqual([matrix('release-please--main'), matrix('topic')], [['1/3', '2/3', '3/3'], ['mac-only']]);
   const named = (tests) => steps.filter((step) => step.name && value(step.if, { matrix: { tests } })).map((step) => step.name);
   assert.deepEqual([named('1/3'), named('mac-only')], [['Plugin tests'], ['Tests that need a Mac']]);
-  assert.ok(steps.find((step) => step.name === 'Tests that need a Mac').run.includes(`--test ${MAC_TESTS.join(' ')}\n`));
+  assert.ok(steps.find((step) => step.name === 'Tests that need a Mac').run.includes('--test packages/providers/test/sandbox.test.mts packages/watcher/test/watcher-merge.test.mts\n'));
 });
 
 test('ci.yml: a red `static` keeps a pull request off the Macs, never the release pull request', () => {
