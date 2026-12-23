@@ -74,12 +74,12 @@ test('run journal: the cleanup removes ended runs and released takes after daysK
   // An open flow run, which waits on its gate however long.
   appendEvent('flow-f', { event: 'run.started', repo: 'o/r', template: 't', risk: 'routine', taskKeys: ['o/r#7'] }, { at: started });
   // An ended flow run whose pull request #8 is open, and one whose #9 is closed.
-  for (const [runId, pr] of [['flow-g', 8], ['flow-h', 9]]) {
+  for (const [runId, pr] of [['flow-g', 8], ['flow-h', 9]] as const) {
     appendEvent(runId, { event: 'run.started', repo: 'o/r', template: 't', risk: 'routine', taskKeys: ['o/r#7'] }, { at: started });
     appendEvent(runId, { event: 'pr.pushed', pr, headSha: 'a'.repeat(40) }, { at: started });
     appendEvent(runId, { event: 'run.ended', outcome: 'failed' }, { at: started });
   }
-  const open = (repo, pr) => repo === 'o/r' && pr === 8;
+  const open = (repo: string, pr: number) => repo === 'o/r' && pr === 8;
   // a's end is written at the real time, so now counts from it.
   const day = 86_400_000, now = Date.now() + 8 * day;
   // d runs and holds its take; e's take was released and its job is gone; a ended; c is unreadable.
