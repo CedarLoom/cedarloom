@@ -69,15 +69,14 @@ export function unwatched(memory: Pick<Memory, 'clock' | 'polled'>, jobs: Job[],
 
 // The repositories (lower case) that failed on each config file, until the file reads without errors; a file refused before any repository polls has none.
 export const refusedBy = new Map<string, Set<string>>();
-// A failed end without a result file and without a pull request (a follow-up's is its starting point) adds to its agent's ends in a
-// row; any other end clears them. The NO_RESULT_ENDS-th holds the agent's starts for an hour (admitted).
+// A failed end without a result file adds to its agent's ends in a row; any other end clears them. The NO_RESULT_ENDS-th holds the agent's starts for an hour (admitted).
 function noResultEnds(p: JobsPoll) {
   const { memory, ends } = p;
   const noResult = (memory.noResult ??= new Map());
   for (const [job, s] of ends) {
     if (!job.handled || !job.agent) continue;
     const was = noResult.get(job.agent) ?? { ends: 0, until: 0 };
-    const count = crashed(p, job, s) && (job.pr === undefined || job.followUp === true) ? was.ends + 1 : 0;
+    const count = crashed(p, job, s) ? was.ends + 1 : 0;
     if (count < NO_RESULT_ENDS) { noResult.set(job.agent, { ...was, ends: count }); continue; }
     noResult.set(job.agent, { ends: 0, until: Date.now() + HOUR });
     log(`${job.agent}: ${NO_RESULT_ENDS} workers in a row ended without a result, no start on ${job.agent} for an hour`, 'warn');

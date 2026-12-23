@@ -7,6 +7,7 @@ import { installSessionProvider } from '../../shared/test/ext-provider.mts';
 import { initRepo } from '../../shared/test/git-repo.mts';
 import { buildFirst, sshOrigin } from './flow-start.mts';
 import { SPEC } from '../../shared/test/spec.mts';
+import { UNEDITED } from './unedited.mts';
 
 // One state folder per test file: the watcher reads XDG_STATE_HOME once, on import.
 const root = mkdtempSync(join(tmpdir(), 'watcher-order-'));
@@ -45,7 +46,7 @@ in=$(cat)
 case "$*" in
   "api user --jq .login") echo me ;;
   *"r0: repository"*) echo '{"data":{"r0":{"defaultBranchRef":${head}},"r1":{"defaultBranchRef":${head}}}}' ;;
-  *userContentEdits*) cat '${join(root, 'edits.json')}' 2>/dev/null || echo '{"data":{"repository":{"issueOrPullRequest":{"userContentEdits":{"pageInfo":{"hasNextPage":false},"nodes":[]},"timelineItems":{"pageInfo":{"hasNextPage":false},"nodes":[]}}}}}' ;;
+  *userContentEdits*) cat '${join(root, 'edits.json')}' 2>/dev/null || echo '${UNEDITED}' ;;
   *closedByPullRequestsReferences*name=tracker*) printf '%s\\n' '{"data":{"repository":{"issue":{"state":"OPEN","title":"Issue 5","createdAt":"2026-12-08T00:00:00Z","updatedAt":"2026-12-09T00:00:00Z","body":${JSON.stringify(SPEC)},"labels":{"nodes":[]},"closedByPullRequestsReferences":{"nodes":[]}}}}}' ;;
   *"repos/o/tracker/issues/"*"/labels"*) printf '%s\\n' "$*" >> '${join(root, 'tracker-labels')}' ;;
   *closedByPullRequestsReferences*n=3*) printf '%s\\n' '{"data":{"repository":{"issue":{"state":"OPEN","title":"Issue 3","createdAt":"2026-12-08T00:00:00Z","updatedAt":"2026-12-09T00:00:00Z","body":${JSON.stringify(SPEC)},"labels":{"nodes":[]},"closedByPullRequestsReferences":{"nodes":[]}}}}}' ;;
@@ -75,7 +76,7 @@ process.env.PATH = `${bin}:${process.env.PATH}`;
 
 const { cycle } = await import('../src/poll/cycle.mts');
 const { logAt } = await import('../src/common.mts');
-const { listRuns } = await import('@cedarloom/flow/journal');
+const { appendEvent, listRuns } = await import('@cedarloom/flow/journal');
 const { advanceFlowRun, alertsOf } = await import('../src/flow-runner.mts');
 const memory = () => ({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Map(), machine: { incident: null } });
 // An open draft of o/lo by me on branch headRefName, as gh pr list gives it.
@@ -92,6 +93,13 @@ const run = (jobs = [], keep = false) => {
   logAt('info');
   try { cycle(memory()); } finally { console.log = log; }
   return { lines, started: listRuns().runs.filter((r) => r.issue !== null).sort((a, b) => a.runId.localeCompare(b.runId)).map((r) => [r.repo, r.issue]) };
+};
+
+// A flow run of no issue whose build step ended and whose pull request #6 of o/lo is open.
+const built = () => {
+  rmSync(join(dir, 'runs'), { recursive: true, force: true });
+  appendEvent('flow-9', { event: 'run.started', repo: 'o/lo', template: 'builtin/implement', risk: 'routine', issue: null, pr: null, branch: 'issue-9', taskKeys: [] });
+  appendEvent('flow-9', { event: 'pr.pushed', pr: 6, headSha: 'e'.repeat(40) });
 };
 
 // The agents of the build steps the next cycle starts for the runs of the last one, as [issue, agent], of the template build-first.
@@ -174,8 +182,8 @@ test('watcher limits: only a pull request a worker opened counts toward maxOpenP
   try {
     assert.deepEqual(run().started, [['o/lo', 3]]);
     writeFileSync(join(root, 'prs-lo.json'), JSON.stringify([pr(4, 'release-please--branches--main'), pr(5, 'my-own-change'), pr(6, 'issue-9')]));
-    const worker = { job: 'worker-9', sessionProvider: provider, repo: 'o/lo', branch: 'issue-9', pr: 6, handled: true, started: new Date().toISOString() };
-    const { lines, started } = run([worker]);
+    built();
+    const { lines, started } = run([], true);
     assert.deepEqual(started, []);
     assert.ok(lines.includes('o/lo#3: not picked: it waits for room under repo o/lo maxOpenPullRequests 1 (1 open, 0 starting)'), lines.join('\n'));
   } finally { rmSync(join(root, 'prs-lo.json')); }
@@ -189,32 +197,32 @@ test('watcher limits: an alert fix skips open limit, so in a low repository at i
   writeFileSync(join(root, 'prs-lo.json'), JSON.stringify([pr(6, 'issue-9'), { ...pr(8, 'dependabot/npm_and_yarn/multi-1'), author: { login: 'app/dependabot' }, headRefOid: '8'.repeat(40), isDraft: false, mergeStateStatus: 'BLOCKED' }]));
   bump('SUCCESS');
   writeFileSync(join(root, 'alerts-lo.json'), `${JSON.stringify({ number: 7, severity: 'critical', ecosystem: 'npm', package: 'lodash', manifest: 'package.json', patched: '4.17.21', createdAt: '2026-12-01T00:00:00Z' })}\n`);
-  const worker = { job: 'worker-9', sessionProvider: provider, repo: 'o/lo', branch: 'issue-9', pr: 6, handled: true, started: new Date().toISOString() };
+  built();
   try {
     config();
-    const gap = run([worker]).lines;
+    const gap = run([], true).lines;
     for (const line of ['o/lo security updates setting: not read: HTTP 403', 'o/lo security updates: not read: HTTP 403', 'o/lo dependabot alert #7: fix held: whether Dependabot brings a fix was not read']) assert.ok(gap.includes(line), gap.join('\n'));
     writeFileSync(join(root, 'tool-lo.json'), '{"enabled":true,"paused":false}');
     // The hours the config gives, not the default 2, hold an alert of 5 hours ago.
     writeFileSync(join(root, 'updates-lo.json'), '{"number":7,"dependabotUpdate":null}\n');
     writeFileSync(join(root, 'alerts-lo.json'), readFileSync(join(root, 'alerts-lo.json'), 'utf8').replace('2026-12-01T00:00:00Z', new Date(Date.now() - 5 * 3_600_000).toISOString()));
     config({ waitHours: 6 });
-    const early = run([worker]).lines;
+    const early = run([], true).lines;
     assert.ok(early.includes('o/lo dependabot alert #7: fix held: Dependabot has 6 h from the alert to open its own pull request'), early.join('\n'));
     writeFileSync(join(root, 'updates-lo.json'), `${JSON.stringify({ number: 7, dependabotUpdate: { error: null, pullRequest: { number: 8, state: 'OPEN', closedAt: null } } })}\n`);
-    const covered = run([worker]).lines;
+    const covered = run([], true).lines;
     assert.ok(covered.includes("o/lo dependabot alert #7: fix skipped: Dependabot's open pull request #8 bumps lodash"), covered.join('\n'));
-    assert.deepEqual(listRuns().runs.filter((r) => r.issue === null), []);
+    assert.deepEqual(listRuns().runs.filter((r) => r.issue === null && r.runId !== 'flow-9'), []);
     bump('FAILURE');
     // Outside the trigger's activeHours the fix waits.
     const at = (h) => `${String((new Date().getHours() + h) % 24).padStart(2, '0')}:00`;
     config({ activeHours: `${at(2)}-${at(3)}` });
-    const waits = run([worker]).lines;
+    const waits = run([], true).lines;
     assert.ok(waits.includes(`o/lo dependabot alert #7: fix held: outside activeHours ${at(2)}-${at(3)} of the trigger alerts`), waits.join('\n'));
     config();
-    const { lines, started } = run([worker]);
+    const { lines, started } = run([], true);
     assert.deepEqual(started, []);
-    assert.deepEqual(listRuns().runs.filter((r) => r.issue === null).map((r) => [r.branch, alertsOf(r).alerts]), [['cedarloom/dependabot-7', ['o/lo dependabot-7-fix']]]);
+    assert.deepEqual(listRuns().runs.filter((r) => r.issue === null && r.runId !== 'flow-9').map((r) => [r.branch, alertsOf(r).alerts]), [['cedarloom/dependabot-7', ['o/lo dependabot-7-fix']]]);
     assert.ok(lines.some((l) => l.endsWith("started for #7 on cedarloom/dependabot-7, as Dependabot's pull request #8 fails ci")), lines.join('\n'));
     assert.ok(lines.includes('o/lo#3: not picked: it waits for room under repo o/lo maxOpenPullRequests 1 (1 open, 1 starting), behind o/lo dependabot alert #7'), lines.join('\n'));
   } finally { for (const f of [...['prs-lo.json', 'alerts-lo.json', 'tool-lo.json', 'updates-lo.json', 'checks-lo.json'].map((name) => join(root, name)), join(dir, 'alerts.json')]) rmSync(f, { force: true }); }
@@ -341,7 +349,8 @@ test('watcher: an issue with an emptied build list and an override that names no
   writeFileSync(join(root, 'prs-lo.json'), JSON.stringify([pr(6, 'issue-9')]));
   writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, session: provider, models: { build: [{ agent: 'opencode', model: 'colab/Qwen/Qwen3.8-27B-FP8' }] }, features: { judge: true }, scoring: { auto: true }, flow: { triggers: { implement: { enabled: true } } }, watch: { repos: { 'o/hi': { enabled: false }, 'o/lo': { path: join(root, 'lo'), maxOpenPullRequests: 1 } } } }));
   try {
-    const { lines, started } = run([{ job: 'worker-9', sessionProvider: provider, repo: 'o/lo', branch: 'issue-9', pr: 6, handled: true, started: new Date().toISOString() }]);
+    built();
+    const { lines, started } = run([], true);
     assert.deepEqual(started, []);
     assert.ok(lines.includes('o/lo#1: not picked: it waits for room under repo o/lo maxOpenPullRequests 1 (1 open, 0 starting)'), lines.join('\n'));
     assert.deepEqual(lines.filter((l) => l.includes('a start waits')), []);

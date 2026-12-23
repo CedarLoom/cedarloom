@@ -2,7 +2,6 @@
 import { createHash } from 'node:crypto';
 import { buildFor } from '@cedarloom/config/config';
 import { labelRisk } from '@cedarloom/config/flow';
-import type { Post } from '@cedarloom/contracts/tracker';
 import { size, startsAfter } from '@cedarloom/shared/issue-text';
 import { areasOf, scopeRoom, sessionOf } from '@cedarloom/shared/order';
 import { type Risk, RISKS } from '@cedarloom/shared/ranks';
@@ -11,6 +10,7 @@ import { agentPost } from '@cedarloom/shared/thread';
 import { handGroups, recordPlan } from '../batch-command.mts';
 import { groupBatches, type Planned } from '../batch.mts';
 import { key, labelsOf, message, note, noteHeld, type Poll, readJson, READY_COMMENTS, repositoryOf, sameLabel, trackerOf, writeJson } from '../common.mts';
+import type { IssueTrust } from '../issue-trust.mts';
 import { fenced } from '../merge/comments.mts';
 import { busyServers, planRoutine } from '../model-servers.mts';
 import { filesOf, paths, pick, tier } from '../ready.mts';
@@ -20,8 +20,8 @@ import { pickable, pickAt, pickFlow } from '../runs/plan.mts';
 import { lowerOf, stackOn, stacksOn } from '../stack.mts';
 import { admitted, areaScopes, hostRoom, queue, QUEUE_READ } from '../starts.mts';
 import { type ReadyStart, startReady } from '../starts/ready-start.mts';
-import { bodyToOwner, labelerOf, openBlockers, taskRisk } from './issue-reads.mts';
-import { type ListedIssue, overrideOf, type Posts, postsOf, type ReadyInput, readyList, type ReadyList, retried, unbatched } from './ready-list.mts';
+import { textToOwner, labelerOf, openBlockers, taskRisk } from './issue-reads.mts';
+import { type ListedIssue, overrideOf, type ReadyInput, readyList, type ReadyList, retried, trustOf, unbatched } from './ready-list.mts';
 
 type Limit = { room: number; waits: string };
 // The room for the starts of this read under the worker cap; null where every issue is held, or none has room.
@@ -188,8 +188,8 @@ function planBatches(l: ReadyList, { areas, batchOn, stacked, candidates }: Cand
   return planned;
 }
 // Queues each issue the pick left out with why, and comments on those whose body fails the ready check.
-function holdSkipped({ repo, home, poll, queued, labelled, inside, ready, issues, waits, waiting }: ReadyList, { candidates }: Candidates, limit: Limit, skipped: ReturnType<typeof pick>['skipped'], { trusted, appPending }: Posts) {
-  readyComments(home, issues, skipped.flatMap((s) => (s.problems ? [{ number: s.number, problems: s.problems }] : [])), { labelled, trusted, appPending, ready, outside: !inside }, poll);
+function holdSkipped({ repo, home, poll, queued, labelled, ready, issues, waits, waiting }: ReadyList, { candidates }: Candidates, limit: Limit, skipped: ReturnType<typeof pick>['skipped'], trust: IssueTrust) {
+  readyComments(home, issues, skipped.flatMap((s) => (s.problems ? [{ number: s.number, problems: s.problems }] : [])), { labelled, trust, ready }, poll);
   for (const { number, reason } of skipped) {
     // An area's room (it waits for room under area ...) holds no scheduled run, which counts in no area: its issue is read again at the next read.
     if (reason === `it waits for ${limit.waits}`) {
@@ -216,8 +216,8 @@ export function pollTracker(input: ReadyInput) {
   const unit = candidates.filter((c) => !held.includes(c.number) && !mates.has(c.number)).map((c) => { const b = leads.get(c.number); return b ? { ...c, blockers: [], files: b.files } : c; });
   const { picked, skipped } = pick(unit, options);
   for (const [n, lead] of mates) { const why = skipped.find((s) => s.number === lead); if (why) skipped.push({ number: n, reason: `batched with #${lead}: ${why.reason}` }); }
-  const posts = postsOf(l);
-  holdSkipped(l, c, limit, skipped, posts);
+  const trust = trustOf(l);
+  holdSkipped(l, c, limit, skipped, trust);
   if (!picked.length) return note(poll, at, 'none picked');
   note(poll, at, `picked ${picked.map((n) => `#${n}`).join(', ')}`);
   // The issues this poll started a worker for, which leave ready.json.
@@ -226,7 +226,7 @@ export function pollTracker(input: ReadyInput) {
     const issue = issues.find((i) => i.number === n);
     const candidate = unit.find((i) => i.number === n);
     if (!issue || !candidate) continue;
-    const s: ReadyStart = { l, c, posts, issue, files: candidate.files, group: leads.get(n), started };
+    const s: ReadyStart = { l, c, trust, issue, files: candidate.files, group: leads.get(n), started };
     queue(poll, startOf(issue, tier(candidate)), (hold) => startReady(s, hold));
   }
 }
@@ -239,11 +239,11 @@ function milestoneOf(home: string, i: { number: number; updatedAt: string }): st
   return milestones.get(at) ?? null;
 }
 // One comment per body version on each issue whose body fails the ready check, its problems fenced: an edited body is checked again on
-// the next read. The issue is read as its start reads it, and one whose body's author is not trusted goes to the owner instead, unless
-// that author may be the App's bot (appPending): it is read again on the next poll, its labels kept.
+// the next read. The issue is read as its start reads it, and one whose text does not count (trust) goes to the owner instead, unless
+// it may be the App bot's: it is read again on the next poll, its labels kept.
 // ready-comments.json keeps the versions commented on across restarts; a labelled read drops the issues it no longer lists. A failed
 // comment is tried again on the next read; an unreadable file starts over, so each failing issue gets its comment again.
-function readyComments(repo: string, issues: { number: number; body: string; queued?: number }[], failing: { number: number; problems: string[] }[], { labelled, trusted, appPending, ready, outside }: { labelled: boolean; outside: boolean; trusted: (post: Post) => boolean; appPending: (post: Post) => boolean; ready: string }, poll: Poll) {
+function readyComments(repo: string, issues: { number: number; body: string; queued?: number }[], failing: { number: number; problems: string[] }[], { labelled, trust, ready }: { labelled: boolean; trust: IssueTrust; ready: string }, poll: Poll) {
   let all: Record<string, Record<string, string>> = {};
   try {
     const kept = readJson<unknown>(READY_COMMENTS, {});
@@ -256,14 +256,14 @@ function readyComments(repo: string, issues: { number: number; body: string; que
     if (mine[number] === hash) continue;
     const text = `No CedarLoom worker starts for this issue yet: its body fails the ready check.\n\n${fenced(problems.join('\n'))}\n\nEdit the body to fix them, and the watcher checks it again on its next ready read.`;
     try {
-      const item = trackerOf(repo).read(repo, number, outside);
-      if (!trusted(item) && appPending(item)) {
+      const item = trackerOf(repo).read(repo, number, true);
+      if (trust.waits(item)) {
         poll.issuesRead.delete(issue?.queued === undefined ? repo.toLowerCase() : QUEUE_READ);
-        note(poll, `${key(repo, number)} ready check`, 'not commented: its body is by a bot, and the GitHub App bot login was not read this poll');
+        note(poll, `${key(repo, number)} ready check`, 'not commented: a bot wrote or edited it, and the GitHub App bot login was not read this poll');
         continue;
       }
-      if (!trusted(item)) {
-        note(poll, `${key(repo, number)} ready check`, bodyToOwner(repo, number, item, ready, issue?.queued !== undefined));
+      if (!trust.issue(item)) {
+        note(poll, `${key(repo, number)} ready check`, textToOwner(repo, number, item, ready, issue?.queued !== undefined));
         continue;
       }
       trackerOf(repo).comment(repo, number, agentPost(text));

@@ -9,6 +9,7 @@ import { mergeInto } from '@cedarloom/providers/session/worker';
 import { superseded } from '@cedarloom/config/merge';
 import { installSessionProvider } from '../../shared/test/ext-provider.mts';
 import { buildFirst, cycles, sshOrigin } from './flow-start.mts';
+import { UNEDITED } from './unedited.mts';
 import { initRepo } from '../../shared/test/git-repo.mts';
 import { SPEC } from '../../shared/test/spec.mts';
 import { adoptRed, brief, movedReviews, reviewAfterOf, reviewBrief, namedHead, capDefault, fixesBots, headState, changedOwners, codeOwners, countLine, decide, defaultComment, greenWait, infraReruns, infrastructure, heldFiles, mergeConflicts, mergeHold, moreOf, pace, questionComment, reruns, stepLog, releaseComment, requests, reviewers, rulesetTeams, sensitiveFiles, sessionEnd, staleSession, wantsReview, watchable, weakenedTests, workerEnd, releaseCause, releaseOf, releasePasses, labelsAddedBy, releaseThing, RELEASE_PROVIDERS, skipReason } from '../src/watch.mts';
@@ -1197,6 +1198,7 @@ case "$*" in
   "api user --jq .login") echo me ;;
   *"r0: repository"*) echo '{"data":{"r0":{"defaultBranchRef":${head}}}}' ;;
   *defaultBranchRef*) echo '{"data":{"repository":{"defaultBranchRef":{"name":"main",${head.slice(1, -1)}},"f0":null,"f1":null,"f2":null,"f3":null}}}' ;;
+  *userContentEdits*) echo '${UNEDITED}' ;;
   *closedByPullRequestsReferences*) echo '{"data":{"repository":{"issue":{"state":"OPEN","labels":{"nodes":[]},"closedByPullRequestsReferences":{"nodes":[]}}}}}' ;;
   "issue list -R o/r"*) printf '%s\\n' '${JSON.stringify(listed)}' ;;
   *collaborators/me/permission*) echo '{"permission":"admin"}' ;;
@@ -1329,6 +1331,7 @@ case "$*" in
   *"users/acme/repos"*|*"orgs/acme/repos"*) echo '[]' ;;
   *"r0: repository"*) echo '{"data":{"r0":{"defaultBranchRef":${head}},"r1":{"defaultBranchRef":${head}},"r2":{"defaultBranchRef":${head}}}}' ;;
   *defaultBranchRef*) echo '{"data":{"repository":{"defaultBranchRef":{"name":"main",${head.slice(1, -1)}},"f0":null,"f1":null,"f2":null,"f3":null}}}' ;;
+  *userContentEdits*) echo '${UNEDITED}' ;;
   *closedByPullRequestsReferences*) echo '{"data":{"repository":{"issue":{"state":"OPEN","labels":{"nodes":[]},"closedByPullRequestsReferences":{"nodes":[]}}}}}' ;;
   "issue list -R acme/a"*) printf '%s\\n' '${JSON.stringify(listed(1)).replaceAll("'", "'\\''")}' ;;
   "issue list -R acme/b"*) printf '%s\\n' '${JSON.stringify(listed(2)).replaceAll("'", "'\\''")}' ;;
@@ -1622,6 +1625,7 @@ echo "$*" >> '${ghCalls}'
 case "$*" in ${at}) '${process.execPath}' '${take}' ;; esac
 case "$*" in
   "api user --jq .login") echo me ;;
+  *userContentEdits*) echo '${UNEDITED}' ;;
   *closedByPullRequestsReferences*) echo '{"data":{"repository":{"issue":{"state":"OPEN","labels":{"nodes":[]},"closedByPullRequestsReferences":{"nodes":[]}}}}}' ;;
   *"r0: repository"*) echo '{"data":{"r0":{"defaultBranchRef":${tipHead}}}}' ;;
   *defaultBranchRef*) echo '{"data":{"repository":{"defaultBranchRef":{"name":"main",${tipHead.slice(1, -1)}},"f0":null,"f1":null,"f2":null,"f3":null}}}' ;;

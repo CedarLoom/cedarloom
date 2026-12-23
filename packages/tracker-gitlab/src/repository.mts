@@ -327,6 +327,7 @@ export const gitlab = (run: Run): RepositoryProvider => {
       const p = project(repo);
       return { admin: level(p) >= MAINTAINER, defaultBranch: p.default_branch ?? '' };
     },
+    repositorySettings: (repo) => ({ mergeNeedsPipeline: project(repo).only_allow_merge_if_pipeline_succeeds ?? null }),
     // An internal project counts as public: every signed-in user of the instance reads it.
     isPublic: (repo) => project(repo).visibility !== 'private',
     // Protected branches and tags, which no one bypasses; one that lets a role push is no pull_request rule. A protected tag's create

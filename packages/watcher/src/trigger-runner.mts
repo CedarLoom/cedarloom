@@ -22,13 +22,13 @@ import { CHANGE_PAGE, issueChange, mergesSince } from './schedules.mts';
 import { background, backgroundRun } from './background.mts';
 import { type Config, homeOf, type Job, key, labelsOf, log, message, note, type Poll, repositoryOf, type Role, sameLabel, trackerOf, trackersOf, watched } from './common.mts';
 import { FlowValidationError } from '@cedarloom/config/flow';
-import { headOf, withBot } from './ends.mts';
+import { headOf } from './ends.mts';
+import { issueTrust, UNTRUSTED } from './issue-trust.mts';
 import { flowHooks } from './runs/ended.mts';
 import { taskRisk } from './select/issue-reads.mts';
-import { authorLogin, trusts } from '@cedarloom/shared/precheck';
 import { readyHold } from './start-points.mts';
 import { refOf } from './queue.mts';
-import { branchStem, outsideTrust } from './ready.mts';
+import { branchStem } from './ready.mts';
 import { admitted, MIN_ROOM, queue } from './starts.mts';
 import { advanceCursor, dropUnread, dropUnstarted, lastStart, passEvent, startedKeys, startTriggered, triggerCursor } from './trigger-state.mts';
 import { isOwnAuthor } from './records/pull-request.mts';
@@ -159,8 +159,8 @@ const triggerBranch = (trigger: string, n: number, tracker: string | null) => (t
 // branch's head on origin (null where it is not there), and a flow run's start.
 export type TriggerIo = {
   events: (capability: 'issues' | 'repository', repo: string, event: TriggerEvent, filter: EventFilter, since: string) => EventMatch[];
-  // editors: whether to read who edited the text, which an outside tracker's counts by.
-  issue: (repo: string, n: number, editors: boolean) => Item;
+  // The issue with who edited it, which its text counts by.
+  issue: (repo: string, n: number) => Item;
   pull: (repo: string, n: number) => PullRequest;
   head: (repo: string, branch: string) => string | null;
   start: (start: FlowStart) => void;
@@ -180,7 +180,7 @@ export type TriggerIo = {
 };
 const IO: TriggerIo = {
   events: (capability, repo, ...ask) => (capability === 'issues' ? trackerOf(repo) : repositoryOf(repo)).triggerEvents(repo, ...ask),
-  issue: (repo, n, editors) => trackerOf(repo).read(repo, n, editors),
+  issue: (repo, n) => trackerOf(repo).read(repo, n, true),
   pull: (repo, n) => repositoryOf(repo).pullRequest(repo, n),
   head: (repo, branch) => headOf({ repo, branch }),
   start: (start) => { startFlowRun(start, flowHooks); },
@@ -209,8 +209,8 @@ const IO: TriggerIo = {
 // maxRunsPerWindow or under a ready.before hold, the last two leaving its cursor at the event they held. A trigger seen the first time
 // fires on no event before it, unless its event is a state, which it fires on as it holds now. A run of an issue's event starts on
 // cedarloom/<trigger>-<n> from the default branch; one of a pull request's event continues its head branch, only for an open pull
-// request the watcher's login opened into base. A subject with cl:session or cl:needs-human, an issue whose text no trusted author wrote
-// (precheck.mts trusts), a subject an open flow run or a worker holds, and a start the flow refuses start nothing, and the cursor moves
+// request the watcher's login opened into base. A subject with cl:session or cl:needs-human, an issue whose text does not count
+// (issue-trust.mts), a subject an open flow run or a worker holds, and a start the flow refuses start nothing, and the cursor moves
 // past their event, though an event of the cursor's own second is judged again on the next read; another failed start leaves it to the
 // next poll. An event that started its run passes first, read again or replayed. A run.ended event starts its run after the run that
 // ended, one deeper in its chain: on that run's issue of repo, checked as an issue's event is, closed too after a merged run, else on
@@ -314,7 +314,7 @@ function fire(repo: string, home: string, issues: string, name: string, spec: Tr
       : triaging ? { skip: `flow run ${triaging.runId} triages the open tickets` }
       : triage ? { body: subjectless(name, spec, m), title: `trigger ${name}`, labels: [], branch: `cedarloom/${runId}` }
       : subject === 'pull-request' ? pullStart(io.pull(repo, n!), repo, n!, base, poll)
-      : n !== null ? issueStart(io.issue(home, n, outside), repo, home, n, spec.trigger === 'issue.closed' || parent?.outcome === 'merged', cfg, writes, poll)
+      : n !== null ? issueStart(io.issue(home, n), repo, home, n, spec.trigger === 'issue.closed' || parent?.outcome === 'merged', cfg, writes, poll)
       : parent !== null ? { body: '', title: `flow run ${parent.runId}`, labels: [], branch: `cedarloom/${name}-${parent.runId}` }
       : { body: subjectless(name, spec, m), title: `trigger ${name}`, labels: [], branch: `cedarloom/${runId}` };
     if ('hold' in found) { held = said(`held: ${found.hold}`); break; }
@@ -373,7 +373,7 @@ function fire(repo: string, home: string, issues: string, name: string, spec: Tr
 type Found = { body: string; title: string; labels: string[]; branch?: string } | { skip: string } | { hold: string };
 
 // Issue n of home, repo itself or an outside tracker whose issues build in repo, item as read again as the run starts; closed, whether a
-// closed one starts it. An outside tracker's text counts by trustedAuthors alone, never by write access to repo or an editor's rank.
+// closed one starts it. Its text counts by issue-trust.mts.
 function issueStart(item: Item, repo: string, home: string, n: number, closed: boolean, cfg: Config, writes: (login: string | undefined) => boolean, poll: Pick<Poll, 'appBot' | 'jobs'>): Found {
   const outside = home !== repo;
   if (item.pullRequest || item.number !== n || !sameRepo(item.repo, home)) return { skip: `#${n} is no issue of ${home}` };
@@ -382,14 +382,9 @@ function issueStart(item: Item, repo: string, home: string, n: number, closed: b
   const { session, needsHuman } = labelsOf(repo);
   const claimed = item.labels.find((l) => [session, needsHuman].some((name) => sameLabel(l.name, name)));
   if (claimed) return { skip: `it has ${claimed.name}` };
-  // The App bot posts in the repository's own tracker only.
-  const github = !outside && cfg.providers.issues === 'github';
-  const byPolicy = trusts({ trustedAuthors: withBot(cfg.trustedAuthors, github ? poll.appBot : null) }, outside ? () => false : writes);
-  if (!(outside ? outsideTrust(byPolicy) : byPolicy)(item)) {
-    // A bot's body while the App bot login is unread may be the App's: it waits for the next poll.
-    if (github && poll.appBot === undefined && authorLogin(item.author).endsWith('[bot]')) return { hold: 'the GitHub App bot login was not read this poll' };
-    return { skip: `its body's author ${authorLogin(item.author) || 'unknown'} is not trusted` };
-  }
+  const trust = issueTrust({ repo, home, cfg, appBot: poll.appBot, writes });
+  // A bot's text while the App bot login is unread may be the App's: it waits for the next poll.
+  if (!trust.issue(item)) return trust.waits(item) ? { hold: 'the GitHub App bot login was not read this poll' } : { skip: UNTRUSTED };
   return { body: item.body, title: item.title, labels: item.labels.map((l) => l.name) };
 }
 
