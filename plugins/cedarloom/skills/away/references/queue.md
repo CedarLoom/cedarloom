@@ -39,7 +39,7 @@ After presenting the message, run `cedarloom attention seen <id>...` once for ev
 
 ## 3. Apply the reply
 
-Apply every answer of the reply at once. `rec`, and `all recommended` for each question, mean its recommended option; a question without one stays queued. Pass comment text from a file or stdin (for example a quoted heredoc whose delimiter appears nowhere in the text), never inside a shell-expanded argument, as answers and labels can hold quotes, `$` or backticks. A label edit that fails after its comment is retried alone, never with the comment.
+Apply every answer of the reply at once. `rec`, and `all recommended` for each question, mean its recommended option; a question without one stays queued. Pass comment text from a file or stdin (for example a quoted heredoc whose delimiter appears nowhere in the text), never inside a shell-expanded argument, as answers and labels can hold quotes, `$` or backticks. The comments are the owner's words: put `CEDARLOOM_DICTATED=1` right before each command that posts one, without the agent line. A label edit that fails after its comment is retried alone, never with the comment.
 
 - **A worker's question:** `cedarloom answer <owner/repo#n> <letter> [<text>] --question <id>`, the step's `id`; the watcher picks it up. "defer" leaves it queued.
 - **A question issue:**
