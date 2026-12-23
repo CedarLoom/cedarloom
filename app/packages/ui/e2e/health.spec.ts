@@ -233,8 +233,12 @@ test('health lists a failed check of cedarloom health with what it read and what
 });
 
 test('health shows the whole anonymous report before it saves the same text, and passes axe', async ({ page }) => {
-  const file = readFileSync(new URL('../../use-cases/src/fixtures/export.json', import.meta.url), 'utf8');
-  await viewWith(page, { ...overviewWith(), 'GET /api/export': () => [200, JSON.parse(file)] }, '/health');
+  const report: unknown = JSON.parse(
+    readFileSync(new URL('../../use-cases/src/fixtures/export.json', import.meta.url), 'utf8'),
+  );
+  // As the command writes it; the formatter joins the fixture's short lists.
+  const file = `${JSON.stringify(report, null, 2)}\n`;
+  await viewWith(page, { ...overviewWith(), 'GET /api/export': () => [200, report] }, '/health');
   await page.getByRole('button', { name: 'Export anonymous report' }).click();
   const dialog = page.getByRole('dialog', { name: 'Anonymous report of the last 30 days' });
   await expect(dialog.locator('pre')).toHaveText(file, { useInnerText: true });
