@@ -5,7 +5,7 @@ import { marked, marking } from '../src/attention-marks.mts';
 const AT = '2026-12-18T12:00:00.000Z';
 
 test('attention marks: seen and resolve set each id over its earlier mark, restore takes marks out, marks past 90 days drop', () => {
-  const list = [
+  const list: Parameters<typeof marked>[0] = [
     { id: 'mishap:slow-ci', state: 'seen', at: '2026-12-01T00:00:00.000Z' },
     { id: 'watcher-stopped', state: 'resolved', at: '2026-09-01T00:00:00.000Z' },
   ];

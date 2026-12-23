@@ -5,11 +5,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { installSessionProvider } from '../../shared/test/ext-provider.mts';
+import type { Memory } from '../src/common.mts';
 
 // One state folder per test file: the watcher reads XDG_STATE_HOME once, on import. A home that does not exist: the host check cannot
 // read the machine and allows 2.
 const root = mkdtempSync(join(tmpdir(), 'followup-redci-'));
-process.env.XDG_STATE_HOME = join(root, 'state');
+process.env['XDG_STATE_HOME'] = join(root, 'state');
 const dir = join(root, 'state', 'cedarloom', 'watcher');
 mkdirSync(dir, { recursive: true });
 Object.assign(process.env, { HOME: join(root, 'no-home'), XDG_DATA_HOME: join(root, 'data'), GIT_CONFIG_GLOBAL: join(root, '.gitconfig') });
@@ -20,7 +21,7 @@ const origin = join(root, 'o', 'a.git');
 const ssh = join(root, 'ssh');
 writeFileSync(ssh, `#!/bin/sh\nfor last; do :; done\ncd '${root}' && eval "exec git \${last#git-}"\n`, { mode: 0o755 });
 writeFileSync(join(root, '.gitconfig'), `[user]\n\tname = t\n\temail = t@example.com\n[core]\n\tsshCommand = ${ssh}\n[ssh]\n\tvariant = simple\n[commit]\n\tgpgsign = false\n`);
-const git = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();
+const git = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();
 const work = join(root, 'work');
 mkdirSync(work);
 git(work, 'init', '--quiet', '-b', 'main');
@@ -59,9 +60,9 @@ case "$*" in
   *) ;;
 esac
 `, { mode: 0o755 });
-process.env.PATH = `${bin}:${process.env.PATH}`;
+process.env['PATH'] = `${bin}:${process.env['PATH']}`;
 // A followUp.redCi step on PATH: it writes its stdin to <name>.json and prints verdict, or exits 1 where verdict is empty.
-const step = (name, verdict) => writeFileSync(join(bin, name), `#!/bin/sh\ncat > '${join(root, `${name}.json`)}'\n${verdict ? `printf '%s\\n' '${verdict}'` : 'exit 1'}\n`, { mode: 0o755 });
+const step = (name: string, verdict: string) => writeFileSync(join(bin, name), `#!/bin/sh\ncat > '${join(root, `${name}.json`)}'\n${verdict ? `printf '%s\\n' '${verdict}'` : 'exit 1'}\n`, { mode: 0o755 });
 // The session provider records the brief of each start in starts.log, one JSON string per line.
 const starts = join(root, 'starts.log');
 writeFileSync(starts, '');
@@ -71,21 +72,21 @@ if (args[0] === 'capabilities') { console.log(JSON.stringify({ permissionMode: t
 if (args[0] === 'start') appendFileSync(${JSON.stringify(starts)}, JSON.stringify(readFileSync(args[args.indexOf('--brief-file') + 1], 'utf8')) + '\\n');
 console.log(JSON.stringify(args[0] === 'start' ? { job: 'job-10' } : args[0] === 'status' ? { job: args[1], status: 'running', result: null } : { job: args[1], stopped: true }));
 `);
-mkdirSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom'), { recursive: true });
+mkdirSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom'), { recursive: true });
 
 const { cycle } = await import('../src/poll/cycle.mts');
 const { logAt } = await import('../src/common.mts');
 const { readJournal } = await import('@cedarloom/flow/journal');
 const { runStep } = await import('@cedarloom/flow/point-step');
 const { redCiContext } = await import('../src/start-points.mts');
-const memory = () => ({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Map(), machine: { incident: null } });
+const memory = (): Memory => ({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Map(), machine: { incident: null } });
 
 test('followUp.redCi: a red-check follow-up gets the text of each step that passed in its brief, without control or format characters, and every output in its run journal; a step that fails is logged and the worker starts', () => {
   step('ci-notes', '{"pass":true,"text":"unit fails on Node 22 only\\u202e\\r\\nsee the flaky list\\u0007"}');
   step('ci-crash', '');
-  writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, session: provider, watch: { repos: { 'o/a': { path: clone } } }, flow: { points: { followUp: { redCi: [{ run: ['ci-notes'] }, { run: ['ci-crash'] }] } } } }));
+  writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, session: provider, watch: { repos: { 'o/a': { path: clone } } }, flow: { points: { followUp: { redCi: [{ run: ['ci-notes'] }, { run: ['ci-crash'] }] } } } }));
   writeFileSync(join(dir, 'jobs.json'), '[]');
-  const lines = [];
+  const lines: string[] = [];
   const log = console.log;
   console.log = (line) => lines.push(String(line).replace(/^\S+ \w+ /, ''));
   logAt('info');
@@ -100,14 +101,14 @@ test('followUp.redCi: a red-check follow-up gets the text of each step that pass
 
 test('follow-up: a pull request whose branch a lead works on in a worktree of the clone gets no follow-up, and the hold names that worktree', async () => {
   step('ci-notes', '{"pass":true}');
-  writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, session: provider, watch: { repos: { 'o/a': { path: clone } } } }));
+  writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, session: provider, watch: { repos: { 'o/a': { path: clone } } } }));
   writeFileSync(join(dir, 'jobs.json'), '[]');
   git(clone, 'fetch', '--quiet', 'origin', 'feat/10-x:feat/10-x');
   const lead = join(root, 'lead');
   git(clone, 'worktree', 'add', '--quiet', lead, 'feat/10-x');
   const busy = spawn('sleep', ['60'], { cwd: lead, stdio: 'ignore' });
   const before = readFileSync(starts, 'utf8');
-  const lines = [];
+  const lines: string[] = [];
   const log = console.log;
   console.log = (line) => lines.push(String(line).replace(/^\S+ \w+ /, ''));
   logAt('info');
@@ -124,7 +125,7 @@ test('redCiContext: bounds failed check names and logs together within 100,000 b
   step('dump-input', '{"pass":true}');
   const failed = Array.from({ length: 600 }, (_, i) => `check-${String(i).padStart(4, '0')}-${'x'.repeat(210)}`);
   const logs = [{ run: 'ci', job: 'test', step: 'run', lines: ['line '.repeat(100)] }];
-  const warnings = [];
+  const warnings: string[] = [];
   redCiContext([{ run: ['dump-input'], layer: 'user' }], { repo: 'o/a', pr: 10, head: HEAD, base: 'main', failed, logs }, (w) => warnings.push(w));
   assert.deepEqual(warnings, []);
   const raw = readFileSync(join(root, 'dump-input.json'));

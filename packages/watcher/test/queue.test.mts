@@ -12,7 +12,7 @@ import { ENTRY, entryOf, queued, resolve } from '../src/queue.mts';
 const WATCHER = fileURLToPath(new URL('../src/cedarloom.mts', import.meta.url));
 
 // Issues by owner/repo#number: open or not, labels, and open blockers.
-const issues = {
+const issues: Record<string, { open: boolean; labels: string[]; blockers: string[]; pulled?: boolean }> = {
   'o/r#5': { open: true, labels: [], blockers: ['o/r#3', 'o/r#12'] },
   'o/r#3': { open: true, labels: [], blockers: ['o/lib#2', 'o/r#4'] },
   'o/lib#2': { open: true, labels: [], blockers: [] },
@@ -30,9 +30,9 @@ const issues = {
   'PROJ-2': { open: true, labels: [], blockers: [] },
   'group/issues#3': { open: true, labels: ['cl:session'], blockers: [] },
 };
-const read = (ref) => ({ pulled: false, ...issues[ref], blockers: () => issues[ref].blockers });
+const read = (ref: string) => ({ pulled: false, ...issues[ref]!, blockers: () => issues[ref]!.blockers });
 // o/r and o/lib are watched; PROJ (a key) maps to o/r and group/issues (a tracker path) to o/lib; ENG maps to x/y, which is not.
-const place = (tracker) => (['o/r', 'o/lib'].includes(tracker) ? { repo: tracker } : { PROJ: { repo: 'o/r' }, 'group/issues': { repo: 'o/lib' } }[tracker] ?? `${tracker} is not watched`);
+const place = (tracker: string) => (['o/r', 'o/lib'].includes(tracker) ? { repo: tracker } : new Map([['PROJ', { repo: 'o/r' }], ['group/issues', { repo: 'o/lib' }]]).get(tracker) ?? `${tracker} is not watched`);
 
 test('queue: a blocked queue head starts its open blockers first, depth first in their listed order, as the head, before the next entry; one with an open pull request waits for it', () => {
   const { start, held, closed } = resolve(['o/r#5', 'o/r#11'], read, place, () => LABELS);
@@ -62,7 +62,7 @@ test('queue: an entry with the deferred label reaches the ready pick alone, with
   issues['o/lib#20'] = { open: true, labels: ['parked'], blockers: ['o/lib#21'] };
   issues['o/lib#21'] = { open: true, labels: [], blockers: [] };
   issues['o/r#17'] = { open: true, labels: [], blockers: ['o/lib#20'] };
-  const renamed = resolve(['o/r#17'], read, place, (repo) => ({ ...LABELS, deferred: repo === 'o/lib' ? 'parked' : 'cl:deferred' }));
+  const renamed = resolve(['o/r#17'], read, place, (repo: string) => ({ ...LABELS, deferred: repo === 'o/lib' ? 'parked' : 'cl:deferred' }));
   assert.deepEqual([renamed.start, renamed.held], [[], [{ entry: 'o/r#17', reason: 'blocker o/lib#20 has parked' }]]);
   // An entry blocked by a deferred issue is held, and passes the head on, so the deferred issue is listed once.
   issues['o/r#16'] = { open: true, labels: [], blockers: ['o/r#15'] };
@@ -120,7 +120,7 @@ test('queue: queue edit under lock: an add while the watcher removes a closed en
       assert.ok(i < 400, 'the command never reached the lock');
       Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 25);
     }
-    writeFileSync(file, JSON.stringify(list.filter((e) => e !== 'o/r#1')));
+    writeFileSync(file, JSON.stringify(list.filter((e: string) => e !== 'o/r#1')));
   });
   assert.deepEqual(await added, { code: 0, out: `${JSON.stringify({ queue: ['o/r#2', 'o/r#3'] })}\n` });
   assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), ['o/r#2', 'o/r#3']);
@@ -131,7 +131,7 @@ test('queue: an outside tracker\'s key: queue add takes a key providers.issueMap
   mkdirSync(join(root, 'config', 'cedarloom'), { recursive: true });
   writeFileSync(join(root, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({ providers: { issueMap: { PROJ: { issues: 'jira', repo: 'o/r' } } } }));
   const env = { ...process.env, XDG_STATE_HOME: join(root, 'state'), XDG_CONFIG_HOME: join(root, 'config') };
-  const run = (entry) => spawnSync(process.execPath, [WATCHER, 'queue', 'add', entry], { env, encoding: 'utf8' });
+  const run = (entry: string) => spawnSync(process.execPath, [WATCHER, 'queue', 'add', entry], { env, encoding: 'utf8' });
   assert.equal(run('PROJ-12').stdout, `${JSON.stringify({ queue: ['PROJ-12'] })}\n`);
   assert.notEqual(run('ENG-4').status, 0);
 });
@@ -140,7 +140,7 @@ test('queue: a blocker is deferred by its own repository\'s label, and a deferre
   issues['o/r#20'] = { open: true, labels: [], blockers: ['o/lib#21'] };
   issues['o/lib#21'] = { open: true, labels: ['parked'], blockers: ['o/lib#22'] };
   issues['o/lib#22'] = { open: true, labels: [], blockers: [] };
-  const own = (repo) => (repo === 'o/lib' ? { ...LABELS, deferred: 'parked' } : LABELS);
+  const own = (repo: string) => (repo === 'o/lib' ? { ...LABELS, deferred: 'parked' } : LABELS);
   assert.deepEqual(resolve(['o/r#20'], read, place, own).held, [{ entry: 'o/r#20', reason: 'blocker o/lib#21 has parked' }]);
   issues['o/r#23'] = { open: true, labels: ['cl:deferred'], blockers: [] };
   assert.deepEqual(resolve(['o/r#23', 'o/r#11', 'o/r#11', 'o/r#4'], read, place, () => LABELS).start, [{ ref: 'o/r#23', position: 0 }, { ref: 'o/r#11', position: 1, head: true }, { ref: 'o/r#4', position: 2 }]);
