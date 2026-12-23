@@ -101,9 +101,14 @@ const MODES = ['replay', 'flow'];
 export function refuseUnread(suite: Suite, { review, verify }: ReturnType<typeof resolveConfig>['models']['levels']) {
   const risks = [...new Set(suite.tasks.map((t) => riskOf(t, suite)))].map((r) => (r === 'unknown' ? 'elevated' : r));
   for (const c of suite.configurations) {
-    const roles = c.flow === undefined ? [] : risks.flatMap((r) => [c.review === undefined ? review[r].flatMap((v) => ('command' in v ? [] : v.candidates)) : [], verify[r].candidates].flatMap((list) => list.slice(0, 1)));
-    const unread = [...launched(c), ...roles].map((m) => BENCH_HOSTS[m.agent].unread).find((why) => why !== undefined);
-    if (unread !== undefined) throw new Error(`${labelOf(c)}: ${unread}`);
+    const roles = c.flow === undefined ? [] : risks.flatMap((r) => [
+      ...(c.review === undefined ? review[r].flatMap((v) => ('command' in v ? [] : v.candidates)).slice(0, 1).map(({ agent }) => ({ agent, role: 'review' })) : []),
+      ...verify[r].candidates.slice(0, 1).map(({ agent }) => ({ agent, role: 'verify' })),
+    ]);
+    for (const { agent, role } of [...launched(c).map((m) => ({ agent: m.agent, role: undefined })), ...roles]) {
+      const { unread } = BENCH_HOSTS[agent];
+      if (unread !== undefined) throw new Error(`${labelOf(c)}: ${role === undefined ? '' : `the ${role} model role runs on ${agent}: `}${unread}`);
+    }
   }
 }
 
