@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { released, setup } from './fixtures.mts';
 
-test('cli: config compare names cedarloom update for an install without the config loader, and still shows its version', () => {
+test('cli: config compare names cedarloom update for an install without the config loader, and still shows its version; doctor does not pass its hooks', () => {
   const { home, cli } = setup('{}');
   const old = join(home, 'old'), bin = join(home, 'bin');
   mkdirSync(join(old, 'core'), { recursive: true });
@@ -17,4 +17,6 @@ test('cli: config compare names cedarloom update for an install without the conf
   const rows = (JSON.parse(out.stdout) as { rows: { agent: string; key: string; state: string; actual: unknown; fix?: string }[] }).rows.filter((r) => r.agent === 'claude-code');
   assert.deepEqual(rows.filter((r) => r.key === 'version').map((r) => [r.actual, r.fix]), [['0.60.0', 'cedarloom update']]);
   assert.match(rows.find((r) => r.key === 'config')?.fix ?? '', /run cedarloom update$/);
+  const { checks } = JSON.parse(cli.env({ ...released(home, 'v9.9.0'), PATH: bin })('doctor', '--json').stdout) as { checks: { id: string; status: string; text: string }[] };
+  assert.deepEqual(checks.filter((c) => c.id.startsWith('hooks')).map((c) => [c.id, c.status, /run cedarloom update$/.test(c.text)]), [['hooks', 'fail', true]]);
 });

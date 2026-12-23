@@ -100,9 +100,9 @@ const JOBS = {
   // The plugin tests on macOS: the job itself with its setup, and the tests that only a Mac runs in full.
   macos: () => ['.github/workflows/ci.yml', SETUP, 'packages/providers/test/sandbox.test.mts', 'packages/watcher/test/watcher-merge.test.mts'],
   // What the site in site/ renders: its own sources, the pages it publishes from the repository, the skill front matter of the
-  // Skills page (skills-doc.mjs reads plugins/), the config schema of the Settings page and the app screenshots the app pages bundle.
+  // Skills page (skills-doc.mjs reads plugins/), the config schema of the Settings page, the agents' names and the app screenshots the app pages bundle.
   site: () => [
-    'site/', 'README.md', 'SECURITY.md', 'docs/', 'cli/README.md', 'app/docs/screenshots/', 'plugins/', 'packages/config/src/cedarloom.schema.json', 'packages/shared/src/front-matter.mts', '.claude-plugin/', 'LICENSE', 'LICENSES/', 'REUSE.toml',
+    'site/', 'README.md', 'SECURITY.md', 'docs/', 'cli/README.md', 'app/docs/screenshots/', 'plugins/', 'packages/config/src/cedarloom.schema.json', 'packages/shared/src/front-matter.mts', 'packages/hosts/src/', '.claude-plugin/', 'LICENSE', 'LICENSES/', 'REUSE.toml',
     '.github/scripts/skills-doc.mjs', '.github/scripts/main.mjs', '.github/workflows/pages.yml', ...INSTALL, ...SELF,
   ],
 };
