@@ -60,12 +60,13 @@ const payloadOf = (r: GtForgejoRun): Payload => {
 };
 // The head a payload names: only a pull request's run has one.
 const payloadHead = (r: GtForgejoRun): Head => payloadOf(r).pull_request?.head ?? {};
-// The head branch a Forgejo run ran on; a tag's run has none, though its prettyref is the tag's name.
+// The head branch a Forgejo run ran on; a tag's run has none, though its prettyref is the tag's name. A delete run runs on the
+// default branch, though its payload names what was deleted.
 export const runBranch = (r: GtForgejoRun): string | null => {
   const p = payloadOf(r);
   const ref = p.pull_request?.head?.ref;
   if (typeof ref === 'string' && ref) return ref;
-  if (p.ref_type === 'tag' || p.release || (typeof p.ref === 'string' && p.ref.startsWith('refs/tags/'))) return null;
+  if (r.event !== 'delete' && (p.ref_type === 'tag' || p.release || (typeof p.ref === 'string' && p.ref.startsWith('refs/tags/')))) return null;
   return r.prettyref && !r.prettyref.startsWith('#') ? r.prettyref : null;
 };
 // The fork flag decides: a fork's run is never repo's own, also where its payload names repo (an AGit pull request's does), and a
@@ -126,7 +127,7 @@ export const giteaReads = (api: GiteaApi) => {
   // the branch's, which the pull request still names in head.label (empty for an AGit one, which has no branch).
   const deletedBranchRuns = (repo: string, ref: string, n: string): CiRun[] => {
     const head = getPr(repo, n).head;
-    const pushed = head?.label && head.repo?.full_name === repo ? forgejoRuns(repo, byRef(`refs/heads/${head.label}`)) : [];
+    const pushed = head?.label && head.repo?.full_name?.toLowerCase() === repo.toLowerCase() ? forgejoRuns(repo, byRef(`refs/heads/${head.label}`)) : [];
     return [...forgejoRuns(repo, byRef(ref)), ...pushed].sort((a, b) => b.id - a.id);
   };
   // shortcut: the 200 newest runs of the repository; page further once a closed pull request's runs are older than that.
@@ -134,11 +135,17 @@ export const giteaReads = (api: GiteaApi) => {
     const n = /^refs\/pull\/(\d+)\/head$/.exec(branch)?.[1];
     return n === undefined ? forgejoRuns(repo, '', 4, (r) => runBranch(r) === branch) : deletedBranchRuns(repo, branch, n);
   };
-  // Forgejo lists no workflows: they are the files of the first of these folders its default branch has. It names no disabled one.
+  // Forgejo lists no workflows: they are the files, at any depth, of the first of these folders its default branch has, each named by
+  // its path in the folder. It names no disabled one.
+  const filesUnder = (repo: string, folder: string): string[] | null => {
+    const items = unlessNotFound(null, () => get<GtContent[]>(`/repos/${repoPath(repo)}/contents/${safePath(folder, 'folder path')}`).data);
+    if (!Array.isArray(items)) return null;
+    return items.flatMap((e) => (e.type === 'dir' ? (filesUnder(repo, `${folder}/${e.name}`) ?? []).map((name) => `${e.name}/${name}`) : e.type === 'file' ? [e.name] : []));
+  };
   const forgejoWorkflows = (repo: string): number[] => {
     for (const folder of ['.forgejo/workflows', '.gitea/workflows', '.github/workflows']) {
-      const items = unlessNotFound(null, () => get<GtContent[]>(`/repos/${repoPath(repo)}/contents/${safePath(folder, 'folder path')}`).data);
-      if (items) return items.filter((e) => e.type === 'file' && /\.ya?ml$/.test(e.name)).map((e) => workflowIdOf(e.name));
+      const files = filesUnder(repo, folder);
+      if (files) return files.filter((name) => /\.ya?ml$/.test(name)).map(workflowIdOf);
     }
     return [];
   };

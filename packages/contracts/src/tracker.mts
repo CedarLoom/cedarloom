@@ -133,8 +133,8 @@ export const REPOSITORY_PROVIDERS: Record<string, HostedProvider<RepositoryRow>>
   forgejo: { experimental: true, guarded: true, env: FORGEJO_ENV, supportedEvents: REPOSITORY_EVENTS, support: {
     ...GITEA_REPOSITORY_SUPPORT(FORGEJO_API),
     activeWorkflows: { level: 'emulated', note: "the workflow files of the default branch; a disabled one counts too", source: FORGEJO_API },
-    runJobs: { level: 'host', note: "no API lists a run's jobs", source: FORGEJO_API },
-    jobLog: { level: 'host', note: 'no API reads a job log', source: FORGEJO_API },
+    runJobs: { level: 'host', note: "Forgejo 15 has no API that lists a run's jobs; the one of later releases is not read for steps and logs", source: FORGEJO_API },
+    jobLog: { level: 'host', note: 'Forgejo 15 has no API that reads a job log; that of later releases is not checked', source: FORGEJO_API },
     mergeQueue: { level: 'host', note: 'no merge queue', source: FORGEJO_API },
     enqueuePullRequest: { level: 'host', note: 'no merge queue', source: FORGEJO_API },
     dequeuePullRequest: { level: 'host', note: 'no merge queue', source: FORGEJO_API },

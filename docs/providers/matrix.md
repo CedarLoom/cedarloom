@@ -113,7 +113,7 @@ Each cell says how the provider supports the row:
 - `dequeuePullRequest` on Forgejo ([docs](https://codeberg.org/swagger.v1.json)), Azure DevOps: host lacks, no merge queue.
 - `enqueuePullRequest` on Gitea ([docs](https://gitea.com/swagger.v1.json)): not built, Gitea 29.0 (unreleased) adds a merge queue API, [#2519](https://github.com/CedarLoom/cedarloom/issues/2519).
 - `enqueuePullRequest` on Forgejo ([docs](https://codeberg.org/swagger.v1.json)), Azure DevOps: host lacks, no merge queue.
-- `jobLog` on Forgejo ([docs](https://codeberg.org/swagger.v1.json)): host lacks, no API reads a job log.
+- `jobLog` on Forgejo ([docs](https://codeberg.org/swagger.v1.json)): host lacks, Forgejo 15 has no API that reads a job log; that of later releases is not checked.
 - `latestRelease` on Azure DevOps: host lacks, Azure Repos has no releases.
 - `mergeQueue` on Gitea ([docs](https://gitea.com/swagger.v1.json)): not built, Gitea 29.0 (unreleased) adds a merge queue API, [#2519](https://github.com/CedarLoom/cedarloom/issues/2519).
 - `mergeQueue` on Forgejo ([docs](https://codeberg.org/swagger.v1.json)), Azure DevOps: host lacks, no merge queue.
@@ -123,7 +123,7 @@ Each cell says how the provider supports the row:
 - `rateLimits` on GitLab: host lacks, limits come in response headers alone; a 429 answer holds the calls.
 - `rateLimits` on Gitea, Forgejo: host lacks, no rate limit endpoint; a 429 answer holds the calls.
 - `rateLimits` on Azure DevOps: emulated, from the rate limit headers of earlier answers.
-- `runJobs` on Forgejo ([docs](https://codeberg.org/swagger.v1.json)): host lacks, no API lists a run's jobs.
+- `runJobs` on Forgejo ([docs](https://codeberg.org/swagger.v1.json)): host lacks, Forgejo 15 has no API that lists a run's jobs; the one of later releases is not read for steps and logs.
 - `stackPullRequest` on GitLab ([docs](https://docs.gitlab.com/user/project/merge_requests/reviews/stacked_merge_requests/)): not built, a merge request that targets another one's source branch is a stack, which glab stack (an experiment) manages, [#2691](https://github.com/CedarLoom/cedarloom/issues/2691).
 - `stackPullRequest` on Gitea: host lacks, no stack feature: a pull request on another one's branch retargets once that one merges (unverified).
 - `stackPullRequest` on Forgejo: host lacks, no stack feature: a pull request on another one's branch retargets once that one merges.

@@ -415,11 +415,12 @@ test('forgejo run reads: head, branch and completed runs ask what Forgejo reads 
   const agit = { ...fork, id: 10, event_payload: JSON.stringify({ pull_request: { head: { ref: 'x', repo: { full_name: 'acme/app' } } } }) };
   const reply = (...workflow_runs: object[]) => ({ status: 200, headers: {}, body: JSON.stringify({ total_count: workflow_runs.length, workflow_runs }) });
   const { on, calls } = makeProvider({
-    'GET /repos/acme/app/actions/runs': (url: string) => (url.includes('ref=main&') ? reply(nightly) : url.includes('ref=refs%2Fheads') ? reply(push) : reply(fork, push)),
+    'GET /repos/acme/app/actions/runs': (url: string) => (url.includes('feat%2Fcache') ? reply({ ...push, id: 6 }) : url.includes('ref=main&') ? reply(nightly) : url.includes('ref=refs%2Fheads') ? reply(push) : reply(fork, push)),
     'GET /repos/acme/app/actions/runs/10': { status: 200, headers: {}, body: JSON.stringify(agit) },
     'GET /repos/acme/app/pulls/12': { status: 200, headers: {}, body: JSON.stringify({ head: { label: 'feat/cache', ref: 'refs/pull/12/head', repo: { full_name: 'acme/app' } } }) },
     'GET /repos/acme/app/contents/.forgejo/workflows': 'not-found',
-    'GET /repos/acme/app/contents/.gitea/workflows': { status: 200, headers: {}, body: JSON.stringify([{ name: 'ci.yml', type: 'file' }, { name: 'README.md', type: 'file' }]) },
+    'GET /repos/acme/app/contents/.gitea/workflows': { status: 200, headers: {}, body: JSON.stringify([{ name: 'nightly', type: 'dir' }, { name: 'README.md', type: 'file' }]) },
+    'GET /repos/acme/app/contents/.gitea/workflows/nightly': { status: 200, headers: {}, body: JSON.stringify([{ name: 'scan.yml', type: 'file' }]) },
   }, 'forgejo');
   const seen = (runs: ReturnType<typeof on.headRuns>) => runs.map((r) => [r.id, r.name, r.event, r.status, r.conclusion, r.headSha, r.headRepository]);
   const pushed = [7, 'ci.yml', 'push', 'completed', 'failure', SHA, 'acme/app'];
@@ -428,8 +429,8 @@ test('forgejo run reads: head, branch and completed runs ask what Forgejo reads 
   assert.deepEqual(seen(on.branchRuns('acme/app', 'feat/cache')), [forked]);
   assert.deepEqual(on.completedRuns('acme/app', 'main').map((r) => [r.id, r.event]), [[9, 'schedule'], [7, 'push']]);
   assert.equal(on.runHeadRepository('acme/app', 10), '');
-  on.branchRuns('acme/app', 'refs/pull/12/head');
-  assert.deepEqual(on.activeWorkflows('acme/app'), [on.headRuns('acme/app', SHA)[0]!.workflowId]);
+  assert.deepEqual(on.branchRuns('acme/app', 'refs/pull/12/head').map((r) => r.id), [7, 6]);
+  assert.equal(on.activeWorkflows('acme/app').length, 1);
   assert.deepEqual(calls.map((c) => c.path), [
     `/repos/acme/app/actions/runs?head_sha=${SHA}&limit=50&page=1`,
     '/repos/acme/app/actions/runs?limit=50&page=1',
@@ -441,13 +442,13 @@ test('forgejo run reads: head, branch and completed runs ask what Forgejo reads 
     '/repos/acme/app/actions/runs?ref=refs%2Fpull%2F12%2Fhead&limit=50&page=1',
     '/repos/acme/app/contents/.forgejo/workflows',
     '/repos/acme/app/contents/.gitea/workflows',
-    `/repos/acme/app/actions/runs?head_sha=${SHA}&limit=50&page=1`,
+    '/repos/acme/app/contents/.gitea/workflows/nightly',
   ]);
 });
 
 test('forgejo trigger events: a tag\'s run has no branch', () => {
   const run = (id: number, payload: object) => ({ id, workflow_id: 'ci.yml', status: 'success', prettyref: 'main', event_payload: JSON.stringify(payload), updated: '2026-12-15T10:05:00Z', index_in_repo: id, html_url: 'u' });
-  const workflow_runs = [run(1, { ref: 'refs/heads/main' }), run(2, { ref: 'refs/tags/main' }), run(3, { ref_type: 'tag', ref: 'main' }), run(4, { release: {} })];
+  const workflow_runs = [run(1, { ref: 'refs/heads/main' }), run(2, { ref: 'refs/tags/main' }), run(3, { ref_type: 'tag', ref: 'main' }), run(4, { release: {} }), { ...run(5, { ref_type: 'tag', ref: 'refs/tags/v1' }), event: 'delete' }];
   const { on } = makeProvider({ 'GET /repos/acme/app/actions/runs': { status: 200, headers: {}, body: JSON.stringify({ workflow_runs }) } }, 'forgejo');
-  assert.equal(on.triggerEvents('acme/app', 'workflow.completed', { branches: ['main'] }, '2026-01-01T00:00:00Z').length, 1);
+  assert.equal(on.triggerEvents('acme/app', 'workflow.completed', { branches: ['main'] }, '2026-01-01T00:00:00Z').length, 2);
 });

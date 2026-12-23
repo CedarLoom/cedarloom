@@ -252,7 +252,7 @@ function workflowText(run: CiRun, logs: StepLog[], noJobs: boolean) {
     ].join('\n'),
   };
 }
-// The newest OFF_HEAD run of each active workflow on repo's default branch base (a deleted or disabled one never passes again): a failed one opens or updates the workflow's one owner issue,
+// The newest OFF_HEAD run of each active workflow on repo's default branch base (a deleted or disabled one never passes again; Forgejo names no disabled one, so it counts there): a failed one opens or updates the workflow's one owner issue,
 // found by its title among the watcher's issues and reopened once closed, unless it already quotes that run (an issue the owner closed
 // on it stays closed); a passing one closes it.
 // shortcut: the newest 100 completed runs on base only; page further once other runs push a workflow's newest out of them between polls.

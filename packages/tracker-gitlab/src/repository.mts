@@ -415,7 +415,8 @@ export const gitlab = (run: Run): RepositoryProvider => {
         // per merge request, and a fork's merge request runs a fork's code. One whose merge request it cannot read counts as a fork's.
         const mrs = new Map<string, MergeRequest | null>();
         // A tag's pipeline names the tag in ref, and only this scope tells which are tags.
-        // shortcut: the latest pipeline of each tag only; an older retried one of a tag counts as a branch's.
+        // shortcut: the latest pipeline of each tag that still exists only: an older one of a tag, and one of a tag since deleted, count as a
+        // branch's; read each pipeline's own tag field once one such starts a flow.
         const tags = new Set(all<Pipeline>(`${at(repo)}/pipelines?scope=tags&order_by=updated_at&sort=desc&updated_after=${encodeURIComponent(since)}`, 100).map((p) => p.id));
         return all<Pipeline & { iid?: number }>(`${at(repo)}/pipelines?scope=finished&order_by=updated_at&sort=desc&updated_after=${encodeURIComponent(since)}`, 100).map((p) => {
           const n = /^refs\/merge-requests\/(\d+)\//.exec(p.ref)?.[1];
