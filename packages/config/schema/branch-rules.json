@@ -1,0 +1,176 @@
+{
+  "properties": {
+    "branchRules": {
+      "type": "object",
+      "additionalProperties": false,
+      "patternProperties": {
+        "^//": {}
+      },
+      "properties": {
+        "signedCommits": {
+          "enum": [
+            true
+          ],
+          "description": "Each commit of a pull request needs a verified signature. true checks it also where the host has no such rule. A project config may not turn a check off."
+        },
+        "linearHistory": {
+          "enum": [
+            true
+          ],
+          "description": "No merge commit lands on the branch. true checks it also where the host has no such rule. A project config may not turn a check off."
+        },
+        "mergeMethods": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "enum": [
+              "merge",
+              "squash",
+              "rebase"
+            ]
+          },
+          "description": "The merge methods allowed. The watcher merges by squash."
+        },
+        "requiredChecks": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "The names of checks that must be green."
+        },
+        "upToDate": {
+          "enum": [
+            true
+          ],
+          "description": "The head must hold the tip of the branch it merges into. true checks it also where the host has no such rule. A project config may not turn a check off."
+        },
+        "approvals": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10,
+          "description": "The approving reviews a pull request needs."
+        },
+        "resolvedThreads": {
+          "enum": [
+            true
+          ],
+          "description": "Every review thread must be resolved. true checks it also where the host has no such rule. A project config may not turn a check off."
+        },
+        "commitPattern": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "operator",
+              "pattern"
+            ],
+            "properties": {
+              "operator": {
+                "enum": [
+                  "starts_with",
+                  "ends_with",
+                  "contains",
+                  "regex"
+                ],
+                "description": "How the pattern is read."
+              },
+              "pattern": {
+                "type": "string",
+                "minLength": 1,
+                "description": "The text, or for regex an RE2 pattern as GitHub reads one."
+              },
+              "negate": {
+                "type": "boolean",
+                "default": false,
+                "description": "true: no name or message may match."
+              }
+            }
+          },
+          "description": "What each commit message must match, or with negate must not."
+        },
+        "branchPattern": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "operator",
+              "pattern"
+            ],
+            "properties": {
+              "operator": {
+                "enum": [
+                  "starts_with",
+                  "ends_with",
+                  "contains",
+                  "regex"
+                ],
+                "description": "How the pattern is read."
+              },
+              "pattern": {
+                "type": "string",
+                "minLength": 1,
+                "description": "The text, or for regex an RE2 pattern as GitHub reads one."
+              },
+              "negate": {
+                "type": "boolean",
+                "default": false,
+                "description": "true: no name or message may match."
+              }
+            }
+          },
+          "description": "What the name of a pushed branch must match, or with negate must not."
+        },
+        "pathLimits": {
+          "type": "object",
+          "additionalProperties": false,
+          "minProperties": 1,
+          "properties": {
+            "paths": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "string",
+                "minLength": 1
+              },
+              "description": "Globs of paths no commit may change."
+            },
+            "extensions": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "string",
+                "minLength": 1
+              },
+              "description": "File extensions no commit may add or change."
+            },
+            "maxPathLength": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 32767,
+              "description": "The longest path, in characters."
+            },
+            "maxFileSize": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1099511627776,
+              "description": "The largest file, in bytes."
+            }
+          },
+          "description": "The files no commit may change, and the longest path and largest file."
+        }
+      },
+      "description": "Rules CedarLoom's branch check holds a pull request or a push to, beside the branch rules it reads from the repository's host. A value here only adds: the stricter of it, your user config's and the host's holds. Set a rule the host cannot enforce on its plan.",
+      "examples": [
+        {
+          "signedCommits": true
+        }
+      ]
+    }
+  }
+}

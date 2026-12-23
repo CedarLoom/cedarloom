@@ -202,7 +202,7 @@ export const giteaPulls = (api: GiteaApi, self: () => RepositoryProvider) => {
       return { head: pr.head?.sha ?? '', merge: pr.merge_commit_sha ?? '' };
     },
     pullRequestFiles: (repo, n) => all<GtPrFile>(`/repos/${repoPath(repo)}/pulls/${positiveId(n, 'pull request number')}/files`).flatMap((f) => (f.previous_filename && f.previous_filename !== f.filename ? [f.filename, f.previous_filename] : [f.filename])),
-    commitVerifications: (repo, n) => all<GtCommit>(`/repos/${repoPath(repo)}/pulls/${positiveId(n, 'pull request number')}/commits`).map((c) => String(Boolean(c.commit?.verification?.verified))),
+    commitVerifications: (repo, n) => all<GtCommit>(`/repos/${repoPath(repo)}/pulls/${positiveId(n, 'pull request number')}/commits`).map((c) => String(Boolean(c.commit?.verification?.verified))).toReversed(),
 
     mergeQueue: () => ({ required: false, queued: false, removed: null }),
 
