@@ -147,8 +147,11 @@ export function scan(cwd = root) {
 const GUARD = 'plugins/cedarloom/hooks/guard/guard.mts';
 // An import or export statement that loads its module, as `import type` does not, with or without names.
 const LOADS = /(?:^|;)[ \t]*(?:import|export)\b(?!\s+type\b)(?:[^'";]*\bfrom)?\s*(['"])([^'"\n]+)\1/gmd;
+// An import() awaited by a statement at the start of a line, which runs as the module loads.
+const AWAITED = /^(?:(?:export\s+)?(?:const|let|var)\s[^=;]*=\s*)?await\s+import\s*\(\s*(['"])([^'"\n]+)\1/gmd;
+const TYPEOF = /\btypeof\s+$/;
 // The files from the guard's to one that imports the yaml package, each imported by the one before it, null where none does. Of the
-// guard's own file, which loads the guard by import(), those count too; elsewhere a module loaded on use is not followed.
+// guard's own file, which loads the guard by import(), each import() but a type's counts; elsewhere a module loaded on use is not followed.
 export function guardLoadsYaml(cwd = root) {
   const exported = (spec) => {
     const [, name, path] = /^@cedarloom\/([^/]+)\/(.+)$/.exec(spec) ?? [];
@@ -159,7 +162,7 @@ export function guardLoadsYaml(cwd = root) {
   for (const path of from.keys()) {
     const text = readFileSync(join(cwd, path), 'utf8');
     const code = blanked(text);
-    for (const { indices } of [...code.matchAll(LOADS), ...(path === GUARD ? code.matchAll(DYNAMIC) : [])]) {
+    for (const { indices } of [...code.matchAll(LOADS), ...(path === GUARD ? [...code.matchAll(DYNAMIC)].filter(({ index }) => !TYPEOF.test(code.slice(0, index))) : code.matchAll(AWAITED))]) {
       const spec = text.slice(...indices[2]);
       if (packageOf(spec) === 'yaml') {
         const chain = [];
