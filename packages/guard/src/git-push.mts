@@ -210,6 +210,8 @@ function plainFolders(command: string): { dirs: string[]; pushes: Set<string> } 
       if (outer.length) return false;
       for (const dir of ran || after === '|' ? stood : at.now) pushed.add(dir);
       pushes.add(pushKey(words.slice(1, sub), words.slice(sub + 1)));
+      // A push may run a hook.
+      ran = true;
     } else if (/\bpush\b/i.test(words.join(' '))) return false;
     else if (name && !PLAIN_BUILTINS.has(name)) ran = true;
     if (name === 'cd') {

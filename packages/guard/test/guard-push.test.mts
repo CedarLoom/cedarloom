@@ -104,6 +104,7 @@ test('guard push: in a plain line each push is judged as a command of its own in
     `cd ${tagged} && cd ${start} && npm test && ${push}`,
     `cd ${tagged} && cd ${start} && (npm test) && ${push}`,
     `cd ${tagged} && cd ${start} && ${push} | tail -1`,
+    `cd ${tagged} && cd ${start} && git push origin main && ${push}`,
   ]) assert.match(await decide(start, line) ?? '', RELEASE, line);
   // A release is one in every line, wherever it runs.
   for (const release of ['--tags', '--follow-tags', '--mirror', 'refs/tags/v2.0.0', 'tag v2.0.0', 'HEAD:refs/tags/v2.0.0']) for (const line of [`git push origin ${release}; cd ${tagged}`, `(cd sub && ls); git push origin ${release} 2>&1 | tail -1`]) assert.match(await decide(start, line) ?? '', RELEASE, line);
