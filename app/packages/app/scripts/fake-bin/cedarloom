@@ -83,13 +83,14 @@ const answers = {
   // triggers preview - --json: the recorded matches, whatever the draft on stdin.
   'triggers preview - --json': () => recorded('triggers-preview.json'),
   'attention list --json': () => JSON.stringify({ marks: [] }),
-  // attention seen|resolve|restore <id>... --json: the marks after the edit, as if none were there before it.
+  // attention seen|resolve <id>[=<time>]... --json, restore <id>... --json: the marks after the edit, without their events, as if
+  // none were there before it.
   attention: () =>
     JSON.stringify({
       marks:
         args[1] === 'restore'
           ? []
-          : args.slice(2, -1).map((id) => ({ id, state: args[1] === 'seen' ? 'seen' : 'resolved', at: new Date().toISOString() })),
+          : args.slice(2, -1).map((entry) => ({ id: entry.replace(/=\d{4}-\d\d-\d\dT[\d:.]{12}Z$/, ''), state: args[1] === 'seen' ? 'seen' : 'resolved', at: new Date().toISOString() })),
     }),
 };
 // run show <runId> --json: the recorded run under the id asked for.

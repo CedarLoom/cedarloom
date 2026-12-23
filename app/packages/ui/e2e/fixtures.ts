@@ -347,16 +347,23 @@ export const homeTasks = [
 // The owner's marks as `cedarloom attention` keeps them: GET lists them, POST marks entries seen or resolved or restores
 // them, each at the test's clock; `sent` keeps each POST's body.
 export const marksStore = (markedAt: string): { answers: Answers; sent: unknown[] } => {
-  let marks: { id: string; state: string; at: string }[] = [];
+  let marks: { id: string; state: string; at: string; event?: string }[] = [];
   const sent: unknown[] = [];
   const post = (request: Request): Reply => {
     const { action, ids } = AttentionMark.parse(request.postDataJSON());
     sent.push({ action, ids });
-    const kept = marks.filter(({ id }) => !ids.includes(id));
+    const entries = ids.map((entry) => {
+      const [id = entry, event] = entry.split(/=(?=\d{4}-\d\d-\d\dT[\d:.]{12}Z$)/);
+      return event === undefined ? { id } : { id, event };
+    });
+    const kept = marks.filter(({ id }) => !entries.some((entry) => entry.id === id));
     marks =
       action === 'restore'
         ? kept
-        : [...kept, ...ids.map((id) => ({ id, state: action === 'seen' ? 'seen' : 'resolved', at: markedAt }))];
+        : [
+            ...kept,
+            ...entries.map((entry) => ({ ...entry, state: action === 'seen' ? 'seen' : 'resolved', at: markedAt })),
+          ];
     return [200, { marks }];
   };
   return { answers: { 'GET /api/attention': () => [200, { marks }], 'POST /api/attention': post }, sent };
