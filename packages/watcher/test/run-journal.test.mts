@@ -62,7 +62,8 @@ test('run journal: the cleanup removes ended runs and released takes after daysK
   releaseClaim('e.take', { holder: 'owner' }, { at: started });
   // An open flow run, which waits on its gate however long.
   appendEvent('flow-f', { event: 'run.started', repo: 'o/r', template: 't', risk: 'routine', taskKeys: ['o/r#7'] }, { at: started });
-  const day = 86_400_000, now = Date.parse('2026-12-30T00:00:00.000Z');
+  // a's end is written at the real time, so now counts from it.
+  const day = 86_400_000, now = Date.now() + 8 * day;
   // d runs and holds its take; e's take was released and its job is gone; a ended; c is unreadable.
   assert.deepEqual(expiredRuns([d], now, 7 * day).runs.sort(), ['a', 'e.take']);
   assert.deepEqual(expiredRuns([d], now, 7 * day).unreadable.map((u) => u.runId), ['c']);
