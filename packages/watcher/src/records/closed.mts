@@ -6,14 +6,14 @@ import type { RunState } from '@cedarloom/flow/journal';
 import { hookFreeGit } from '@cedarloom/shared/git';
 import { sameRepo } from '@cedarloom/shared/repository';
 import type { BotThread, Event } from '@cedarloom/shared/task-record';
-import { branchKey, cleaned, type Cleaned, DIR, HOUR, type Job, key, labelsOf, log, message, missingJob, note, type Poll, readJson, record, repositoryOf, task, TASKS, writeJobs, writeJson } from '../common.mts';
-import { closeOutside, labelEvents, prOf, texts } from '../ends.mts';
+import { cleaned, type Cleaned, DIR, HOUR, type Job, key, labelsOf, log, message, missingJob, note, type Poll, readJson, record, repositoryOf, task, TASKS, writeJobs, writeJson } from '../common.mts';
+import { closeOutside, labelEvents, texts } from '../ends.mts';
 import { comparedSince } from '../merge/review-gate.mts';
 import { isFlowRun, stackParent } from '../runs/facts.mts';
 import { ended, endWaits, provider } from '../starts.mts';
 import { botThreads, closing, FIX_DAYS, fixesAfter, read as readTasks, REVERT_DAYS, reverts } from '../tasks.mts';
 import { flowRunsOf, runsOf } from './flow-runs.mts';
-import { isOwnAuthor, type Pr } from './pull-request.mts';
+import type { Pr } from './pull-request.mts';
 import { prTaken } from './takes.mts';
 
 // The reverted events (tasks.mts reverts) of repo's tasks merged in the last REVERT_DAYS days that tasks.jsonl does not mark reverted yet,
@@ -82,24 +82,16 @@ function closeTask(repo: string, n: number, issue: number | null): Event {
   return closing({ repo, issue, pr: n, state: pr.mergedAt ? 'merged' : 'closed', mergeCommit: pr.mergedAt ? pr.mergeCommit : null, opened: pr.createdAt, at: pr.mergedAt ?? pr.closedAt ?? '', runs, texts: texts(repo, n), labels: labelEvents(repo, n), needsHuman: labelsOf(repo).needsHuman, ...(bots ? { bots } : {}) });
 }
 // Merged or closed: each job of a pull request of repo that prs (its open ones) no longer lists is stopped if it runs or waits and
-// goes through the provider's cleanup (worktree, job folder, containers), and its review request is forgotten. A build worker and a
-// job that waits after its usage limit get their pull request by their branch first (prOf).
+// goes through the provider's cleanup (worktree, job folder, containers), and its review request is forgotten.
 // The provider refuses a worktree with work only this machine holds: the job stays, logged, for the next poll and the daily cleanup,
 // which salvages that work daysKept days after the close. A job it drops leaves jobs.json at once, so a worker without a sandbox among
 // them is recorded (common.mts UNSANDBOXED) before this poll reads any owner gate approval.
-export function retireClosed(repo: string, prs: Pick<Pr, 'number' | 'headRefName' | 'isCrossRepository'>[], poll: Poll) {
+export function retireClosed(repo: string, prs: Pick<Pr, 'number'>[], poll: Poll) {
   const ofRepo = (j: Job) => sameRepo(j.repo, repo);
   const drop = (job: Job) => { poll.jobs.splice(poll.jobs.indexOf(job), 1); writeJobs(poll.jobs); };
   const open = new Set(prs.map((pr) => pr.number));
-  // A fork's pull request on the same branch name is not the worker's.
-  const heads = new Set(prs.filter((pr) => !pr.isCrossRepository).map((pr) => pr.headRefName));
   for (const at of poll.reviewsAsked.keys()) if (at.startsWith(`${repo}#`) && !open.has(Number(at.slice(repo.length + 1)))) poll.reviewsAsked.delete(at);
   for (const kept of [poll.enqueued, poll.stale, poll.left, poll.stopped]) for (const at of kept?.keys() ?? []) if (at.startsWith(`${repo}#`) && !open.has(Number(at.slice(repo.length + 1)))) kept?.delete(at);
-  // A worker that ended was linked at its end; one that runs or waits only here, while no open pull request has its branch.
-  const linked = new Set<Job>();
-  for (const job of poll.jobs.filter((j) => ofRepo(j) && !j.handled && j.limited && j.pr === undefined && !heads.has(j.branch))) {
-    try { if (prOf(job)) linked.add(job); } catch (e) { note(poll, `${repo} ${job.branch} worker ${job.job}`, `pull request not read: ${message(e)}`, 'warn'); }
-  }
   for (const job of poll.jobs.filter((j): j is Job & { pr: number } => j.pr !== undefined && ofRepo(j) && !open.has(j.pr))) {
     // A person took it: no stop, closed event or cleanup until its handback.
     if (prTaken(poll, repo, job.pr, job.branch)) continue;
@@ -110,15 +102,13 @@ export function retireClosed(repo: string, prs: Pick<Pr, 'number' | 'headRefName
       const same = poll.jobs.filter((j) => ofRepo(j) && j.pr === job.pr);
       if (!same.some((j) => j.closed)) {
         // An outside tracker's issue is no issue of the repository: its task is the pull request's alone.
-        task(closeTask(repo, job.pr, same.find((j) => j.issue !== undefined && j.tracker === undefined)?.issue ?? flowRunsOf(poll, repo, { number: job.pr, headRefName: job.branch }).findLast((r) => r.issue !== null && r.tracker === null)?.issue ?? null));
+        task(closeTask(repo, job.pr, flowRunsOf(poll, repo, { number: job.pr, headRefName: job.branch }).findLast((r) => r.issue !== null && r.tracker === null)?.issue ?? null));
         for (const j of same) j.closed = true;
       }
-      // A worker linked above still holds its branch's slot; a stopped worker frees its slots for the starts later in this poll. A handled
-      // job holds none: a running follow-up on the same pull request holds that key.
-      const taken = job.handled ? [] : [key(repo, job.pr), ...(linked.has(job) ? [branchKey(repo, job.branch)] : [])].filter((k) => poll.running.has(k));
-      if (taken.length) { provider(job.sessionProvider, 'stop', job.job); delete job.paused; endWaits(job, Date.now()); for (const k of taken) poll.running.delete(k); }
-      // One merged closes an outside tracker's issue, which no closing reference of the repository reaches.
-      if (state === 'MERGED' && job.tracker !== undefined) closeOutside(job, repositoryOf(repo).webUrl(repo, { kind: 'pullRequest', number: job.pr }));
+      // A stopped worker frees its slot for the starts later in this poll. A handled job holds none: a running follow-up on the same pull
+      // request holds that key.
+      const slot = key(repo, job.pr);
+      if (!job.handled && poll.running.has(slot)) { provider(job.sessionProvider, 'stop', job.job); delete job.paused; endWaits(job, Date.now()); poll.running.delete(slot); }
       ended(job, job.handled ? null : 'stopped', { status: 'stopped', result: null, reason: `its pull request ${state.toLowerCase()} while it ran` }, true);
       const out = provider(job.sessionProvider, 'cleanup', job.job) as Cleaned;
       if (out.removed) drop(job);
@@ -163,7 +153,7 @@ export function retireClosed(repo: string, prs: Pick<Pr, 'number' | 'headRefName
       const { state, closedAt, mergedAt } = repositoryOf(repo).pullRequest(repo, n);
       if (state === 'OPEN') continue;
       if (outside(r) && state === 'MERGED') {
-        closeOutside({ tracker: r.tracker ?? repo, issue: r.issue! }, repositoryOf(repo).webUrl(repo, { kind: 'pullRequest', number: n }));
+        closeOutside(r.tracker ?? repo, r.issue!, repositoryOf(repo).webUrl(repo, { kind: 'pullRequest', number: n }));
         settled!.add(r.runId);
         // Only the runs still kept stay listed.
         const kept = new Set(runsOf(poll).map((x) => x.runId));
@@ -182,12 +172,3 @@ export function retireClosed(repo: string, prs: Pick<Pr, 'number' | 'headRefName
 const closedSeen = new Set<string>();
 // The flow runs whose outside tracker's issue the watcher settled after their pull request merged or closed.
 const OUTSIDE_CLOSED = join(DIR, 'outside-closed.json');
-// The fallback for the brief's `Closes` line, so the merge closes issue: open pull request n of repo, by the watcher's login (self) or
-// its configured GitHub App's bot (appBot), gets `Closes <repo>#<issue>` appended to its body when GitHub links no closing reference to
-// that issue. Another author's text stays as it is. The log line, or null when nothing changed.
-export function closeLine(repo: string, n: number, issue: number, self: string, appBot?: string | null): string | null {
-  const pr = repositoryOf(repo).pullRequest(repo, n);
-  if (pr.state !== 'OPEN' || !isOwnAuthor(pr.author?.login, self, appBot) || repositoryOf(repo).closingIssues(repo, n).some((i) => i.number === issue && sameRepo(i.repo, repo))) return null;
-  repositoryOf(repo).editPullRequestBody(repo, n, `${pr.body.trimEnd()}\n\nCloses ${repo}#${issue}\n`);
-  return `no closing reference to #${issue}, Closes ${repo}#${issue} added to the body`;
-}

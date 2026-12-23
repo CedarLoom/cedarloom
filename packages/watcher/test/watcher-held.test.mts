@@ -90,7 +90,7 @@ test('watcher held follow-up: a follow-up for review threads that waits for room
 
 test('watcher held follow-up: a no-result pause holds an agent whose last three workers ended without a result or pull request', () => {
   writeFileSync(comments, '');
-  const crashed = [1, 2, 3].map((n) => ({ job: `crash-${n}`, sessionProvider: providerScript, repo: 'o/x', branch: `feat/${n}-y`, issue: n, agent: 'claude', model: 'opus', started: '2026-12-09T00:00:00Z' }));
+  const crashed = [1, 2, 3].map((n) => ({ job: `crash-${n}`, sessionProvider: providerScript, repo: 'o/x', pr: 10 + n, followUp: true, branch: `feat/${n}-y`, agent: 'claude', model: 'opus', started: '2026-12-09T00:00:00Z' }));
   writeFileSync(join(dir, 'jobs.json'), JSON.stringify([busy, ...crashed]));
   const { lines } = run();
   assert.ok(lines.some((l) => /^o\/a#1: follow-up held: no agent starts: claude after 3 workers in a row without a result until /.test(l)), lines.join('\n'));
