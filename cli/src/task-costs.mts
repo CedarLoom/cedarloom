@@ -9,18 +9,15 @@ import { ccusage } from './ccusage.mts';
 import { stateFolder } from './plugin.mts';
 import { HOUR, isObject, readJson } from './values.mts';
 
-// The app and the Orca panel read the tasks again and again, and ccusage reads every transcript of the machine: its costs are kept for an
-// hour in session-costs.json in the watcher's state folder.
+// The app and the Orca panel read the tasks again and again, and ccusage reads every transcript of the machine: its costs, and why some
+// are missing, are kept for an hour in session-costs.json in the watcher's state folder.
 function costsOf(agents: string[]): SessionCosts {
   const file = join(stateFolder(), 'session-costs.json');
   const kept = readJson(file);
-  const sessions = isObject(kept) && typeof kept['at'] === 'number' && Date.now() - kept['at'] < HOUR ? kept['sessions'] : undefined;
-  if (isObject(sessions) && agents.every((a) => a in sessions)) return { sessions, failed: [] };
+  if (isObject(kept) && typeof kept['at'] === 'number' && Date.now() - kept['at'] < HOUR && String(kept['agents']) === String(agents)) return kept['costs'] as SessionCosts;
   const costs = sessionCosts(ccusage(), agents);
-  if (costs.failed.length === 0) {
-    mkdirSync(stateFolder(), { recursive: true, mode: 0o700 });
-    writeFileAtomic(file, JSON.stringify({ at: Date.now(), sessions: costs.sessions }));
-  }
+  mkdirSync(stateFolder(), { recursive: true, mode: 0o700 });
+  writeFileAtomic(file, JSON.stringify({ at: Date.now(), agents, costs }));
   return costs;
 }
 

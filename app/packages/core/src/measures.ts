@@ -436,6 +436,22 @@ export const ReportWithInventories = ReportData.extend({
     calls: z.array(ReportData.shape.scan.shape.calls.element.extend(ROW_COST)),
     tokens: z.array(ReportData.shape.scan.shape.tokens.element.extend({ cost_usd: Cost, estimated: z.boolean() })),
     inventories: z.array(z.object({ session: z.string(), inventory: InventoryHash })),
+    // With --by: name is null for the tokens of no group, wall_ms where the group has no time of its own.
+    groups: z
+      .array(
+        z.object({
+          name: z.string().nullable(),
+          input_tokens: z.int().nonnegative(),
+          output_tokens: z.int().nonnegative(),
+          cache_creation_input_tokens: z.int().nonnegative(),
+          cache_read_input_tokens: z.int().nonnegative(),
+          wall_ms: z.int().nonnegative().nullable(),
+          cost_usd: Cost,
+          unpriced_tokens: z.int().nonnegative(),
+          estimated: z.boolean(),
+        }),
+      )
+      .optional(),
   }),
 });
 

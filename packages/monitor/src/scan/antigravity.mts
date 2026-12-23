@@ -103,7 +103,10 @@ async function read(scan: Scan) {
           count.spend(time.slice(0, 10), model, spent);
           // Antigravity names no cache write, so its calls count for the startup context alone.
           if (step.type === 'PLANNER_RESPONSE') window?.call(Date.parse(time), spent.input_tokens + spent.cache_read_input_tokens, 0, model);
-          else window?.compaction();
+          else {
+            window?.compaction();
+            count.attribute(model, spent, undefined, []);
+          }
           credit(convSpent, spent, model);
           if (step.type === 'PLANNER_RESPONSE' && skill.row) credit(skill.row, spent, model);
         }

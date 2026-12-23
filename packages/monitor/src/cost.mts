@@ -41,7 +41,7 @@ function sessionOf(agent: Agent, session: Doc): [string, Record<string, Spend>] 
 // The cost of the sessions of agents since a time (ms; 0: all) by the ccusage at file, or '' where it is not installed.
 export function sessionCosts(file: string, agents: Iterable<string>, since = 0): SessionCosts {
   const costs: SessionCosts = { sessions: {}, failed: [] };
-  if (!file) return { sessions: {}, failed: ['ccusage is not installed beside the cedarloom command: install @cedarloom/cli again with its optional dependencies'] };
+  if (!file) return { sessions: {}, failed: ['ccusage is not installed beside the cedarloom command: install @cedarloom/cli again'] };
   const args = ['session', '--json', '--offline', '--timezone', 'UTC', ...(since > 0 ? ['--since', new Date(since).toISOString().slice(0, 10).replaceAll('-', '')] : [])];
   for (const agent of agents) {
     if (!isAgent(agent)) continue;

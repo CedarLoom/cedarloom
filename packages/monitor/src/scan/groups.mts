@@ -2,7 +2,7 @@
 import type { Agent } from '@cedarloom/hosts/registry';
 import type { Price } from '../cost.mts';
 import type { Inventory } from '../inventory.mts';
-import { addSpent, type Cell, type Kind, type Spent, sumOf, type Usage, zero } from './usage.mts';
+import { addSpent, type Cell, type Kind, name, type Spent, sumOf, type Usage, zero } from './usage.mts';
 
 export const GROUPS = ['plugin', 'skill', 'subagent', 'mcp', 'model', 'account', 'inventory'] as const;
 export type By = (typeof GROUPS)[number];
@@ -16,25 +16,27 @@ type Setup = Pick<Inventory, 'plugins' | 'skills' | 'agents' | 'mcp_servers'>;
 export function serverOf(agent: Agent, tool: string, setup: Setup | undefined): string | null {
   if (tool.startsWith('mcp__')) return tool.split('__')[1] || null;
   if (agent !== 'opencode') return null;
-  return setup?.mcp_servers.map((s) => s.name).filter((name) => tool.startsWith(`${name.replace(/[^\w-]/g, '_')}_`)).sort((a, b) => b.length - a.length)[0] ?? null;
+  const server = setup?.mcp_servers.map((s) => s.name).filter((n) => tool.startsWith(`${n.replace(/[^\w-]/g, '_')}_`)).sort((a, b) => b.length - a.length)[0];
+  return server === undefined ? null : name(server);
 }
 
 // The plugin of an item, null for one of no plugin or an unknown one. A skill or agent of a plugin is named <plugin>:<name>, and Claude
 // Code names a plugin's MCP server plugin_<plugin>_<server>; any other name takes its plugin from the inventory, where every item of
 // that name is the plugin's.
-export function pluginOf(agent: Agent, kind: Kind, name: string, setup: Setup | undefined): string | null {
+export function pluginOf(agent: Agent, kind: Kind, item: string, setup: Setup | undefined): string | null {
   const only = (items: { name: string; plugin: string | null }[], own: string) => {
     const plugins = new Set(items.filter((i) => i.name === own).map((i) => i.plugin));
-    return plugins.size === 1 ? [...plugins][0]! : null;
+    const [plugin] = plugins;
+    return plugins.size === 1 && plugin ? name(plugin) : null;
   };
   if (kind === 'tool') {
-    const server = serverOf(agent, name, setup);
+    const server = serverOf(agent, item, setup);
     return server === null ? null : /^plugin_([^_]+)_/.exec(server)?.[1] ?? only(setup?.mcp_servers ?? [], server);
   }
   if (kind === 'reference') return null;
-  const [prefix, rest] = name.split(':');
+  const [prefix, rest] = item.split(':');
   if (rest !== undefined) return setup && !setup.plugins.some((p) => p.name === prefix) ? null : prefix!;
-  return only((kind === 'skill' ? setup?.skills : setup?.agents) ?? [], name);
+  return only((kind === 'skill' ? setup?.skills : setup?.agents) ?? [], item);
 }
 
 // The groups of the cells by by, the most tokens first. Each cell is in one group, so the groups' tokens sum to the sessions' totals. A

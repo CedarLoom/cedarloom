@@ -549,6 +549,8 @@ test('report call tokens: skips matched or unclosed Claude windows, isolates ski
   const full = spawn(ON, [], env);
   assert.equal(full.status, 0, full.stderr);
   const report = reportOf(full.stdout);
+  // A checkpoint's 99 tokens are in the groups too.
+  assert.deepEqual(reportOf(spawn(ON, ['--agent', 'antigravity', '--by', 'model'], env).stdout).groups!.map((g) => [g.name, g.input_tokens]), [['gemini-4-neon-high', 135]]);
   const callInput = (agent: string, kind: string, n: string) => report.calls.find((c) => c.agent === agent && c.kind === kind && c.name === n)?.input_tokens;
   assert.equal(callInput('claude', 'skill', 'alpha'), 151);
   assert.equal(callInput('claude', 'skill', 'broken'), 0);
