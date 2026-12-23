@@ -1,6 +1,6 @@
 // Each agent's CedarLoom keys against the suggested values.
 import { type SpawnOptions } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -179,6 +179,12 @@ export async function compare(): Promise<{ rows: Row[]; folders: Partial<Record<
   // The folder of the plugin agent's install, else the first agent's, whose config loader resolves the features and model roles.
   const loader = folders[HOSTS[active].bundle as AgentName] ?? Object.values(folders)[0];
   const loaderFile = loader && scriptIn(loader, 'hooks/config.mts');
+  // An install older than this command holds its loader elsewhere, or nowhere: its version row stays, and no config is read.
+  if (loaderFile && !existsSync(loaderFile)) {
+    const agent = installedAgents.find((a) => folders[a] === loader)!;
+    rows.push(...(await Promise.all(agentRows)).flat(), compared(agent, 'config', true, null, `the config loader is not in ${loader}: ${agent === 'opencode' ? 'pull that clone' : 'run cedarloom update'}`));
+    return { rows, folders };
+  }
   type Resolved = { files: Record<string, string>; grades: Record<string, Record<string, Doc | Doc[]>>; models: Record<'build' | 'light', Doc> & { review: Doc[]; levels: Record<'build' | 'verify', Record<string, Doc>> & { review: Record<string, Doc[]> } }; verifier: Doc; features: Record<string, boolean> };
   const resolved = async (file: string, args: string[], options: SpawnOptions & { input?: string } = {}): Promise<Resolved> => {
     const out = await started(process.execPath, [file, ...args, '--json'], { timeout: 60_000, killSignal: 'SIGKILL', ...options });

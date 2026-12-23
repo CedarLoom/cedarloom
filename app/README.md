@@ -11,7 +11,7 @@
 [![Checks](https://github.com/CedarLoom/cedarloom/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/CedarLoom/cedarloom/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](../REUSE.toml)
 
-The CedarLoom app shows your project and CedarLoom's watcher in your browser: the checks, the history of what was done, and every issue from ready to merged. The app belongs to CedarLoom, the [cedarloom plugin](https://cedarloom.github.io/cedarloom/) for Claude Code, Codex, Antigravity and OpenCode, releases with it at one version, and works without it.
+The CedarLoom app shows your project and CedarLoom's watcher in your browser: the checks, the history of what was done, and every issue from ready to merged. The app belongs to CedarLoom, the [cedarloom plugin](https://cedarloom.github.io/cedarloom/) for Claude Code, Codex, Antigravity, OpenCode and Copilot CLI, releases with it at one version, and works without it.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/board-dark.png">
