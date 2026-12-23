@@ -71,7 +71,7 @@ export function unreadReferences(inScope: (repo: string) => boolean): [repo: str
       impact: 'Its removal saves its upkeep and one place that can drift.',
       evidence: `0 reads and ${loads} loads of the skill ${skill} since ${since}, in this machine's transcripts and job records; ${unrecorded} jobs left no record of their reads.`,
       removal: true,
-      body: `The sessions on this machine show no read of ${path} since ${since}, while the skill ${skill} was loaded ${loads} times; ${unrecorded} jobs of the watcher left no record of their reads. Before you remove it, check when it was added, whether a script reads it and whether the skill needs it only in a rare case. Remove it with every link to it. To keep it, dismiss this proposal: as wrong where the file is newer than ${UNREAD_DAYS} days, so that it is proposed again if it stays unread, else as wontfix.\n`,
+      body: `The sessions on this machine show no read of ${path} since ${since}, while the skill ${skill} was loaded ${loads} times; ${unrecorded} jobs of the watcher left no record of their reads. Before you remove it, check when it was added, whether a script reads it and whether the skill needs it only in a rare case. Remove it with every link to it. To keep it, dismiss this proposal: as wontfix for good, or, where the file is newer than ${UNREAD_DAYS} days, as wrong, after which the next run that finds no read proposes it again.\n`,
     };
   })]);
 }

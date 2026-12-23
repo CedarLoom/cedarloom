@@ -648,7 +648,7 @@ test('scan: reference reads: a read of a skill\'s references file counts for tha
   const files: [string, object[]][] = [
     [join(root, 'claude', 'projects', '-w-alpha', 's1.jsonl'), [
       claude('t1', 'Read', { file_path: '/p/MARKER/skills/x/references/a.md' }),
-      claude('t2', 'Bash', { command: 'cat /p/skills/x/references/a.md "/p/skills/x/references/b.md" | head' }),
+      claude('t2', 'Bash', { command: 'cat /p/skills/x/references/a.md |\nhead\nskills/x/references/b.md' }),
       claude('t3', 'Read', { file_path: '/p/skills/x/references/gone.md' }),
       { type: 'user', timestamp: '2026-12-01T08:00:01.000Z', message: { content: [{ type: 'tool_result', tool_use_id: 't3', is_error: true, content: 'no such file' }] } },
       claude('t4', 'Read', { file_path: '/p/docs/references/c.md' }),

@@ -16,7 +16,8 @@ export const name = (value: unknown) => (typeof value === 'string' && NAME.test(
 export const folderOf = (path: string) => path.replace(/[^a-zA-Z0-9]/g, '-');
 
 // The reference files of skills that a path or a command names, each as <skill>/<file>.md: no other part of the text is stored.
-export const references = (text: string) => new Set([...text.matchAll(/\bskills\/([\w.:@-]{1,100})\/references\/([\w.@-]{1,96}\.md)\b/g)].map((m) => `${m[1]}/${m[2]}`));
+// skills needs no word start: in a JSON text the n of an escaped newline comes right before it.
+export const references = (text: string) => new Set([...text.matchAll(/skills\/([\w.:@-]{1,100})\/references\/([\w.@-]{1,96}\.md)\b/g)].map((m) => `${m[1]}/${m[2]}`));
 
 export type Kind = 'tool' | 'skill' | 'subagent' | 'reference';
 export type Spent = Record<(typeof TOKENS)[number], number>;
