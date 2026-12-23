@@ -147,8 +147,8 @@ export function scan(cwd = root) {
 const GUARD = 'plugins/cedarloom/hooks/guard/guard.mts';
 // An import or export statement that loads its module, as `import type` does not, with or without names.
 const LOADS = /(?:^|;)[ \t]*(?:import|export)\b(?!\s+type\b)(?:[^'";]*\bfrom)?\s*(['"])([^'"\n]+)\1/gmd;
-// The files from the guard's to one that imports the yaml package, each imported by the one before it, null where none does. A
-// module loaded on use, by import() or a require, is not followed.
+// The files from the guard's to one that imports the yaml package, each imported by the one before it, null where none does. Of the
+// guard's own file, which loads the guard by import(), those count too; elsewhere a module loaded on use is not followed.
 export function guardLoadsYaml(cwd = root) {
   const exported = (spec) => {
     const [, name, path] = /^@cedarloom\/([^/]+)\/(.+)$/.exec(spec) ?? [];
@@ -158,7 +158,8 @@ export function guardLoadsYaml(cwd = root) {
   const from = new Map([[GUARD, null]]);
   for (const path of from.keys()) {
     const text = readFileSync(join(cwd, path), 'utf8');
-    for (const { indices } of blanked(text).matchAll(LOADS)) {
+    const code = blanked(text);
+    for (const { indices } of [...code.matchAll(LOADS), ...(path === GUARD ? code.matchAll(DYNAMIC) : [])]) {
       const spec = text.slice(...indices[2]);
       if (packageOf(spec) === 'yaml') {
         const chain = [];

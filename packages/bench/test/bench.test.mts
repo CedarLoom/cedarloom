@@ -12,7 +12,7 @@ import type { Risk } from '@cedarloom/shared/ranks';
 import { clean, findingsLeft, readsAnswer, rescore } from '../src/grade.mts';
 import { cellOf, estimateOf, keptLines, matrix, promote, stepReport, type Current, type Role } from '../src/report.mts';
 import { harness, runSuite } from '../src/run.mts';
-import { compared, ofRisk, riskOf, splitOf, withPicks } from '../src/suite.mts';
+import { compared, ofRisk, refuseUnread, riskOf, splitOf, withPicks } from '../src/suite.mts';
 import { ofSplit, suiteOf, type Suite, type Task } from '@cedarloom/watcher/bench-suite';
 import { changes, currentModel, labelOf, report, reportByRisk, withinMargin, type Configuration, type Reviewer, type Run, type Tokens, type Variant } from '@cedarloom/watcher/bench-lines';
 
@@ -1164,10 +1164,25 @@ test('bench run refuses', () => {
   assert.throws(() => withPicks(suite, { flow: 'builtin/implement-review' }, {}), /--flow names the template of --mode flow/);
   assert.throws(() => withPicks(suite, { mode: 'flow', flow: 'builtin/shape' }, {}), /must be one of/);
   assert.throws(() => withPicks({ ...suite, configurations: [{ ...CLAUDE, variant: 'no-review' }] }, { mode: 'flow' }, {}), /full variant alone/);
-  // No run whose tokens the bench cannot read is planned: one built on Copilot CLI, or a flow run it only reviews.
+});
+
+test('bench run plans no run whose tokens it cannot read: one built on Copilot CLI, or a flow run it only reviews, by its configuration or by the review role', () => {
   const review = { agent: 'copilot' as const, model: 'claude-opus-5.5' };
-  assert.throws(() => withPicks(suite, { configs: [`copilot:${review.model}`] }, {}), /cannot read the tokens of Copilot CLI/);
-  assert.throws(() => withPicks({ ...suite, configurations: [{ ...CLAUDE, review }] }, { mode: 'flow' }, {}), /cannot read the tokens of Copilot CLI/);
+  const flow = 'builtin/implement-review';
+  const suite = (c: Suite['configurations'][number]): Suite => ({ name: 's', configurations: [c], tasks: [{ title: 'Fix', prompt: 'p', successCriteria: [], startingRepoRefs: [], tags: ['risk:routine'] }], tokenCap: 1000 });
+  const home = mkdtempSync(join(tmpdir(), 'cedarloom-bench-'));
+  const levels = (user: object) => {
+    mkdirSync(join(home, 'cedarloom'), { recursive: true });
+    writeFileSync(join(home, 'cedarloom', 'cedarloom.json'), JSON.stringify(user));
+    return resolveConfig({ project: null, skipProject: true, env: { ...process.env, XDG_CONFIG_HOME: home } }).models.levels;
+  };
+  const own = levels({}), copilot = levels({ agents: ['claude', 'copilot'], models: { review: [[review]] } });
+  const UNREAD = /cannot read the tokens of Copilot CLI/;
+  assert.throws(() => refuseUnread(suite({ ...review, variant: 'full' }), own), UNREAD);
+  assert.throws(() => refuseUnread(suite({ ...CLAUDE, flow, review }), own), UNREAD);
+  assert.throws(() => refuseUnread(suite({ ...CLAUDE, flow }), copilot), UNREAD);
+  refuseUnread(suite({ ...CLAUDE, flow }), own);
+  refuseUnread(suite(CLAUDE), copilot);
 });
 
 test('bench run matrix: two models in two efforts plan four configurations, and an effort no configuration takes refuses', () => {
