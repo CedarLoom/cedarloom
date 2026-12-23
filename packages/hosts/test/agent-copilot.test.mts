@@ -32,16 +32,18 @@ test('copilot worker: no start where the branch or the main checkout holds hooks
 
 test('copilot worker: no start where a custom agent of the project declares MCP servers or hooks', () => {
   const agent = (file: string, text: string) => { const root = folder(file); writeFileSync(join(root, file), text); return root; };
-  const plain = '---\nname: a\ndescription: Reviews the mcp-servers and the hooks\ntools: ["read"]\n---\nList each `mcp-servers:` entry and the hooks: all of them.\n';
+  const plain = (description: string) => `---\nname: a\ndescription: ${description}\ntools: ["read"] # hooks: none\n---\nList each \`mcp-servers:\` entry and the hooks: all of them.\n`;
   for (const file of ['.github/agents/a.agent.md', '.claude/agents/team/a.md']) {
-    const clean = agent(file, plain);
-    copilot.refuseBranchHooks(clean, clean);
-    for (const key of ['mcp-servers:', '"mcp-servers":', '"mcp\\x2dservers":', 'mcpServers:', 'hooks:', '? mcp-servers\n:']) {
+    // The last one is no YAML, as many agent files are.
+    for (const description of ['Reviews the mcp-servers and the hooks', '"Reviews React hooks: state and effects"', '>\n  Use for git hooks: all of them', 'Use this agent when: asked']) copilot.refuseBranchHooks(agent(file, plain(description)), folder());
+    copilot.refuseBranchHooks(agent(file, '# How we use hooks: see the docs\n'), folder());
+    const clean = agent(file, plain('x'));
+    for (const key of ['mcp-servers:', '"mcp-servers":', '"mcp\\x2dservers":', 'mcpServers:', 'hooks:', '? mcp-servers\n:', '? mcp-servers # c\n:', '"mcp\\U0000002dservers":', 'model: &k mcp-servers\n*k :', 'description: Use when: asked\nmcp-servers:']) {
       const declared = agent(file, `---\nname: a\n${key}\n  x: {}\n---\nText\n`);
       assert.throws(() => copilot.refuseBranchHooks(declared, clean), /^Error: the branch has/, key);
       assert.throws(() => copilot.refuseBranchHooks(clean, declared), /^Error: the main checkout has/, key);
     }
-    assert.throws(() => copilot.refuseBranchHooks(agent(file, '---\nmetadata: { a: b, mcp-servers: {} }\n---\n'), clean), /the branch has/);
+    assert.throws(() => copilot.refuseBranchHooks(agent(file, '--- \n{ "name": "a", "mcp-servers": {} }\n---\n'), clean), /the branch has/);
   }
   const linked = folder('.github/agents/a.md');
   symlinkSync(join(folder('b.md'), 'b.md'), join(linked, '.github', 'agents', 'b.md'));

@@ -95,7 +95,7 @@ if (first === '--away') {
       if (out.systemMessage) process.stderr.write(`${out.systemMessage}\n`);
       if (permissionDecision === 'deny') {
         const { HOST_SWITCH, OWNER_FILE, PUSH_UNSURE } = await import('@cedarloom/config/guard-names');
-        const placed = ['bash', 'powershell'].includes(String(input.toolName)) && [HOST_SWITCH, OWNER_FILE, PUSH_UNSURE].some((rule) => permissionDecisionReason?.includes(rule));
+        const placed = ['bash', 'powershell'].includes(String(input.toolName)) && [HOST_SWITCH, OWNER_FILE, PUSH_UNSURE, ' paths), so it is refused'].some((rule) => permissionDecisionReason?.includes(rule));
         const hint = placed ? ` Copilot's shell keeps its folder between calls, so the guard cannot tell where a relative path leads: if the command works on other files, start it with cd and the absolute path of their folder, such as cd ${JSON.stringify(input.cwd)} && ...` : '';
         process.stdout.write(JSON.stringify({ permissionDecision, permissionDecisionReason: `${permissionDecisionReason ?? ''}${hint}` }));
       }

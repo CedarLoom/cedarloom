@@ -53,7 +53,7 @@ test('guard push: where the host\'s shell keeps its folder, a bare name that is 
   git('commit', '--quiet', '--allow-empty', '-m', 'a');
   git('branch', 'topic');
   const kept = { XDG_CONFIG_HOME: config, XDG_STATE_HOME: config, CEDARLOOM_SHELL_FOLDER: 'kept' };
-  for (const command of ['git push origin v1.0.0', 'cd ~ && cd - && git push origin v1.0.0', 'git push origin v1.0.0:topic']) assert.match(await decide(session, command, kept) ?? '', UNSURE, command);
-  for (const command of ['git push', 'git push -u origin topic', 'git push origin HEAD', 'git push origin HEAD:refs/heads/new', 'git push origin HEAD:new', 'git switch -c feat/a && git push -u origin feat/a', `cd ${session} && git push origin v1.0.0`, `git -C ${session} push origin v1.0.0`]) assert.equal(await decide(session, command, kept), null, command);
+  for (const command of ['git push origin v1.0.0', 'cd ~ && cd - && git push origin v1.0.0', 'git push origin v1.0.0:topic', 'git push -f origin HEAD:v1.0.0', 'git push origin +HEAD:v1.0.0', 'git push origin v1.0.0; git branch v1.0.0', 'git branch v1.0.0 nowhere; git push origin v1.0.0', 'git branch --list v1.0.0 && git push origin v1.0.0', `cd ${session}\npushd >/dev/null\ngit push origin v1.0.0`]) assert.match(await decide(session, command, kept) ?? '', UNSURE, command);
+  for (const command of ['git push', 'git push -u origin topic', 'git push origin HEAD', 'git push origin HEAD:refs/heads/new', 'git push origin HEAD:new', 'git switch -c feat/a && git push -u origin feat/a', 'git checkout -q -b new && git commit --allow-empty -m "a; b" && git push -u origin new 2>&1 | tail -1', 'git branch -M trunk && git push -u origin trunk', 'git push origin topic~1:topic', `git push origin ${'a'.repeat(40)}:topic`, `cd ${session} && git push origin v1.0.0`, `git -C ${session} push origin v1.0.0`]) assert.equal(await decide(session, command, kept), null, command);
   assert.equal(await decide(session, 'git push origin v1.0.0'), null);
 });

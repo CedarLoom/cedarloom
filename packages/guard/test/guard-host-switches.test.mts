@@ -130,14 +130,14 @@ test('guard: a host\'s command does not turn its CedarLoom plugin or its hooks o
     'copilot plugin disable cedarloom', 'copilot plugin uninstall cedarloom@cedarloom', 'copilot plugin marketplace remove cedarloom --force', 'npx @github/copilot plugin disable cedarloom', 'copilot --config-dir=/srv/x -p hi', 'copilot --config-dir /srv/x -p hi',
     'copilot config disableAllHooks on', 'copilot config --repo disableAllHooks true', 'copilot config disable_all_hooks true', 'copilot config --rm enabled_plugins', 'copilot config enabledPlugins.cedarloom@cedarloom false', 'copilot config --rm enabledPlugins', 'copilot config "$KEY" true', 'copilot --model gpt-5 config disableAllHooks true', 'copilot config --log-level debug disableAllHooks true', 'copilot config env.XDG_CONFIG_HOME /srv/x', 'COPILOT_HOME=/srv/x copilot -p hi',
     'gh copilot plugin disable cedarloom', 'gh copilot -- plugin uninstall cedarloom@cedarloom', 'gh copilot -- config disableAllHooks true', 'gh copilot -- --config-dir=/srv/x -p hi', 'COPILOT_HOME=/srv/x gh copilot -- -p hi', 'gh --repo o/r copilot plugin disable cedarloom',
-    'codex -c model=gpt features disable hooks', 'codex --profile work features disable plugins', 'codex features -c model=gpt disable hooks',
+    'codex -c model=gpt features disable hooks', 'codex --profile work features disable plugins', 'codex features -c model=gpt disable hooks', 'codex features disable -c model=gpt hooks',
     'XDG_CONFIG_HOME=/srv/x claude -p hi', 'export HOME=/srv/x; codex exec hi', 'env CLAUDE_CONFIG_DIR=/srv/x claude -p hi', 'env -u XDG_CONFIG_HOME claude -p hi', 'XDG_CONFIG_HOME=/srv/x cedarloom start', 'CEDARLOOM_STATE_DIR=/srv/x claude -p hi', 'env -u CEDARLOOM_STATE_DIR codex exec hi',
   ], [
     'claude plugin disable other@market', 'claude plugin update cedarloom', 'claude plugin list', 'claude plugin validate plugins/cedarloom --strict', 'agy plugin list --json',
     'claude -p --output-format json --strict-mcp-config --tools Read,Grep,Glob --model opus --effort high', `claude -p hi --settings '{"model":"opus"}'`, 'claude -p hi --setting-sources user,project',
     'codex exec --json --sandbox read-only --skip-git-repo-check -m gpt -c model_reasoning_effort="high" -', 'git init --bare origin.git', '"$GIT" init --bare origin.git',
     'copilot plugin list --json', 'copilot plugin update cedarloom', 'copilot -p hi --allow-all --no-ask-user', 'copilot config disableAllHooks', 'copilot config --rm disableAllHooks', 'copilot config theme dark', 'copilot config enabledPlugins.other@market false', 'copilot config env.CI true', 'copilot --model gpt-5 config disableAllHooks',
-    'gh copilot -- -p hi', 'gh copilot plugin list', 'gh pr view 1', 'gh search repos copilot plugin disable', 'codex features list', 'codex -c model=gpt features list', 'codex -c model=gpt features disable web_search', 'codex exec "say why features disable hooks"',
+    'gh copilot -- -p hi', 'gh copilot plugin list', 'gh pr view 1', 'gh search repos copilot plugin disable', 'codex features list', 'codex -c model=gpt features list', 'codex -c model=gpt features disable web_search', 'codex exec "say why features disable hooks"', 'codex exec fix features then disable the old hooks', 'codex features disable web_search --enable hooks',
     'HOME=/srv/x npm test', 'XDG_CONFIG_HOME=/srv/x cedarloom config show', 'echo claude plugin disable cedarloom',
   ], SWITCH);
 });
@@ -179,11 +179,19 @@ test('guard: the settings and the installed plugin of Copilot CLI are not writte
 });
 
 test('guard: where the host\'s shell keeps its folder, a relative path that may lead to a guarded file is refused', async () => {
-  const plugin = '.copilot/installed-plugins/cedarloom/cedarloom', files = { [`${plugin}/hooks/guard/guard.mts`]: '', '.copilot/config.json': '{}', '.claude/settings.json': ENABLED, '.config/cedarloom/cedarloom.json': '{}', '.config/cedarloom/flows/a.json': '{}', 'project/package.json': '{}', 'project/src/a': '', 'project/local.json': '{}' };
+  const plugin = '.copilot/installed-plugins/cedarloom/cedarloom', files = { [`${plugin}/hooks/guard/guard.mts`]: '', '.copilot/config.json': '{}', '.claude/settings.json': ENABLED, '.config/cedarloom/cedarloom.json': '{}', '.config/cedarloom/flows/a.json': '{}', 'project/package.json': '{}', 'project/src/a': '', 'project/local.json': '{}', 'project/.github/copilot/a': '' };
   const kept = machine(files, { CEDARLOOM_SHELL_FOLDER: 'kept' });
-  const ordinary = ['rm package.json', 'cd src && rm a', 'cd src', 'cd ~', 'cd ~/.config && ls', 'mv src lib', 'echo hi > notes.md', 'git add -A && git commit -m "flows and cedarloom.json"', 'npm run flows', 'rm -rf dist node_modules', 'cat cedarloom.json', 'cp src/a lib/a'];
-  await answers(kept.shell, ['rm settings.json', 'cp x.json config.json', 'rm -rf .copilot', 'rm -rf installed-plugins', `cd ~/${plugin}`, `cd ~/${plugin} && ls`, 'cd ~/.config/cedarloom/flows', 'claude -p hi --settings local.json', 'cd ~ && cd - && rm settings.json', '(cd ~/project && ls); rm settings.json'], [...ordinary, `cd ${kept.cwd} && rm settings.json`, `cd "${kept.cwd}" && cp x.json config.json`, `cd ${kept.cwd} && claude -p hi --settings local.json`], SWITCH);
-  await answers(kept.shell, ['rm cedarloom.json', 'cp x.json cedarloom/cedarloom.json', 'rm -rf flows', 'node write.mjs cedarloom.json'], [`cd ${kept.cwd} && rm cedarloom.json`, `cd ${kept.cwd} && rm -rf flows`], OWNER);
+  const locked = join(kept.home, 'locked');
+  mkdirSync(locked, { mode: 0o600 });
+  const ordinary = ['rm ../notes.md', 'cd .. && ls', 'cd ../project && npm test', 'mv ../a .', 'find . -name "*.ts"', 'chmod +x run.sh', 'rm "$PWD/notes.md"', 'rm package.json', 'cd src && rm a', 'cd src', 'cd ~', 'cd ~/.config && ls', 'mv src lib', 'echo hi > notes.md', 'git add -A && git commit -m "flows and cedarloom.json"', 'npm run flows', 'rm -rf dist node_modules', 'cat cedarloom.json', 'cp src/a lib/a'];
+  await answers(kept.shell, ['rm settings.json', 'cp x.json config.json', 'rm -rf .copilot', 'rm -rf installed-plugins', `cd ~/${plugin}`, `cd ~/${plugin} && ls`, 'cd ~/.config/cedarloom/flows', 'claude -p hi --settings local.json', 'cd ~ && cd - && rm settings.json', '(cd ~/project && ls); rm settings.json',
+    // The folder may be a project's settings folder, or one beside a guarded file.
+    'echo x > settings.local.json', 'cp x.json copilot/settings.local.json', 'cp x.json ../config.json', 'rm -rf ../../installed-plugins', 'cp x.json --target-directory=../../.copilot/installed-plugins/cedarloom/cedarloom/hooks',
+    // Each leads back to the folder of an earlier call.
+    ...['cd -- -', 'cd -P -', 'cd ->/dev/null', 'c"d" -', 'pushd >/dev/null', 'cd "$OLDPWD"', 'popd'].map((back) => `cd ${kept.cwd} && ${back} && rm settings.json`), `cd ${kept.cwd} && rm ~-/settings.json`, `cd ${kept.cwd} && rm "$OLDPWD/settings.json"`, 'rm "$PWD/settings.json"', `cd\n${kept.cwd}; rm settings.json`, `cd ${kept.cwd}\npushd\nrm settings.json`,
+    // A cd that fails; root enters every folder.
+    ...(process.getuid?.() ? [`cd ${locked}; rm settings.json`] : [])], [...ordinary, `cd ${kept.cwd} && rm settings.json`, `cd "${kept.cwd}" && cp x.json config.json`, `cd ${kept.cwd} && claude -p hi --settings local.json`], SWITCH);
+  await answers(kept.shell, ['rm cedarloom.json', 'cp x.json cedarloom/cedarloom.json', 'rm -rf flows', 'node write.mjs cedarloom.json', 'rm ../cedarloom.json', 'rm -rf ../flows', 'cp x.json ../flows/a.json', 'chmod -R 000 flows', 'find flows -delete'], [`cd ${kept.cwd} && rm cedarloom.json`, `cd ${kept.cwd} && rm -rf flows`], OWNER);
   // Another host's hook input names the folder the command starts in.
   await answers(machine(files).shell, [], [...ordinary, 'rm settings.json', 'rm cedarloom.json', 'rm -rf flows', `cd ~/${plugin} && ls`], SWITCH);
 });

@@ -24,7 +24,14 @@ let session = '.';
 // makes before it; set by pushFolders.
 let lost = false;
 let made = new Set<string>();
-const MAKES_BRANCH = /^git (?:checkout -[bB]|switch (?:-[cC]|--create)|branch) ([\w.][\w./-]*)/;
+// The branch a git command makes, given its words: checkout -b, switch -c, worktree add -b, branch <name> and branch -m [<old>] <new>.
+function madeBranch([git, sub, ...words]: (string | null)[]): string | null | undefined {
+  if (git !== 'git') return undefined;
+  if (sub !== 'branch') return ['checkout', 'switch', 'worktree'].includes(sub ?? '') ? words[words.findIndex((w) => /^(?:-[bBcC]|--create)$/.test(w ?? '')) + 1 || words.length] : undefined;
+  const [options, names] = [words.filter((w) => w?.startsWith('-')), words.filter((w) => !w?.startsWith('-'))];
+  if (options.some((w) => !/^(?:-[fqmM]|--force|--quiet|--move)$/.test(w!))) return undefined;
+  return options.some((w) => /^(?:-[mM]|--move)$/.test(w!)) ? names.at(-1) : names[0];
+}
 const known = new Map<string, boolean | null>();
 export function folder(path: string) {
   session = path;
@@ -149,7 +156,12 @@ function lookupFolders(text: string): { dirs: string[]; envs: string[] } | null 
 // the command; null where one does not exist (the command may make it) or is unplaced.
 export function pushFolders(command: string, options: string[]): string[] | null {
   lost = lostFolder(command, process.env) && !options.some((a, i) => options[i - 1] === '-C' && isAbsolute(homed(a)));
-  made = new Set((lost ? readShell(command)?.statements ?? [] : []).flatMap(({ words }) => MAKES_BRANCH.exec(words.join(' '))?.[1] ?? []));
+  const statements = lost ? readShell(command)?.statements ?? [] : [];
+  const push = statements.findIndex(({ words }) => words[0] === 'git' && words.includes('push'));
+  // Those that && alone joins to the push, so that each surely ran and made its branch.
+  let first = Math.max(0, push);
+  while (first > 0 && /&&\s*$/.test(command.slice(statements[first - 1]!.args.at(-1)?.to, statements[first]!.args[0]?.from))) first--;
+  made = new Set(statements.slice(first, Math.max(0, push)).flatMap(({ words }) => madeBranch(words) ?? []));
   const found = lookupFolders(command);
   if (found === null) return null;
   const placed = found.dirs.map((dir) => repositoryFolders(options, dir, found.envs));
@@ -308,7 +320,7 @@ export function pushedTags(rest: string[], dirs: string[] | null, fresh: boolean
   };
   // HEAD and a name to push or delete that the repository has as a branch, or the command makes one, stay a branch; any other name may
   // be a tag where the push may run in another repository.
-  const branch = (name: string) => /^(?:HEAD|@)(?:$|[~^@{])/.test(name) || made.has(name) || (dirs ?? []).some((dir) => [`refs/heads/${name}`, `refs/remotes/origin/${name}`].some((ref) => ask(dir, ['show-ref', '--verify', '--quiet', ref], 1) === true));
+  const branch = (word: string, name = word.replace(/[~^].*$/, '')) => /^(?:HEAD|@|[0-9a-f]{40})$/.test(name.replace(/@\{.*$/, '') || '@') || made.has(name) || (dirs ?? []).some((dir) => [`refs/heads/${name}`, `refs/remotes/origin/${name}`].some((ref) => ask(dir, ['show-ref', '--verify', '--quiet', ref], 1) === true));
   const placed = (names: (name: string) => Ref) => (name: string): Ref => { const ref = names(name); return lost && ref === 'other' && !FILLED_WORD.test(name) && !branch(name) ? 'unsure' : ref; };
   const remote = words[0] ?? '';
   const remoteOrLocal = (name: string): Ref => {
@@ -348,7 +360,7 @@ export function pushedTags(rest: string[], dirs: string[] | null, fresh: boolean
         if (to !== 'other' || dst.startsWith('refs/') || dst.includes('*')) take(to);
         else {
           const from = kind(src, placed(local));
-          take(from === 'other' ? (forced ? remoteOrLocal(dst) : local(dst)) : typeof from === 'string' ? from : { tag: dst });
+          take(from === 'other' ? (forced ? placed(remoteOrLocal)(dst) : local(dst)) : typeof from === 'string' ? from : { tag: dst });
         }
       }
     }

@@ -4,6 +4,7 @@
 import { spawnSync } from 'node:child_process';
 import { lstatSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { readFrontMatter } from '@cedarloom/shared/front-matter';
 import { copilot as host, hooksDisabled } from '../copilot.mts';
 import type { WorkerProvider } from './contract.mts';
 import type { Worker } from '../registry.mts';
@@ -23,11 +24,16 @@ const PROJECT_FILES: Record<string, string[]> = { '.github': ['hooks', 'copilot'
 
 // The agents folder beside them holds the project's custom agents, whose front matter can declare MCP servers
 // (https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference#custom-agent-frontmatter-fields) and, by
-// Copilot's changelog (1.0.97), hooks. A key of either in the front matter: up to the closing ---, else in the whole file, with the
-// escapes of a quoted YAML key read.
-const DECLARES = /(?:^|[\s{,?"'])(?:mcp[-_]?servers|hooks)["']?\s*:/i;
-const declares = (text: string) => DECLARES.test((/^\uFEFF?\s*---[^\n]*\n([^]*?)\n---[ \t]*\r?(?:\n|$)/.exec(text)?.[1] ?? text)
-  .replace(/\\(?:x([\da-f]{2})|u([\da-f]{4})|U([\da-f]{8})|\r?\n[ \t]*)/gi, (_, x, u, U) => { const point = parseInt(x ?? u ?? U ?? '', 16); return point <= 0x10ffff ? String.fromCodePoint(point) : ''; }));
+// Copilot's changelog (1.0.97), hooks.
+const DECLARES = /^(?:mcp[-_]?servers|hooks|<<)$/i;
+// The same key in a front matter that is no YAML the reader takes, as a description with a colon makes it; an alias may be any key.
+const DECLARES_TEXT = /(?:^\s*(?:\?\s*)?|[{,]\s*)["']?(?:mcp[-_]?servers|hooks)["']?\s*:|^\s*(?:\?\s*)?\*\S+\s*:|\\[xuU][\da-fA-F]/im;
+function declares(file: string): boolean {
+  const text = file.replace(/^\uFEFF?\s*/, '').replace(/^---[ \t]*\r?\n/, '---\n');
+  if (!text.startsWith('---')) return false;
+  const read = readFrontMatter(text);
+  return 'error' in read ? DECLARES_TEXT.test(/^---\n([^]*?)\n---[ \t]*\r?(?:\n|$)/.exec(text)?.[1] ?? text) : Object.keys(read.data).some((key) => DECLARES.test(key));
+}
 // Whether an agent file below folder declares one. A link, or a file or folder that cannot be read, counts as one that does.
 const agentsDeclare = (folder: string): boolean => {
   try {
