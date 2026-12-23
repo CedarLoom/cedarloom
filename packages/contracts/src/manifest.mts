@@ -2,6 +2,7 @@
 // contribution point's entries, and settings[].schema / actions[].input JSON Schemas (output schemas are checked at ext run).
 import { EXTENSION_PROVIDER, ID, NAME } from './names.mts';
 import { escaped } from '@cedarloom/shared/child';
+import { RISKS } from '@cedarloom/shared/ranks';
 import { hasSecretSchema, isObject, schemaErrors } from './schema.mts';
 
 export const FULL_SHA = /^[0-9a-f]{40}$|^[0-9a-f]{64}$/;
@@ -14,7 +15,6 @@ const UNSAFE_TEXT = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
 const VIEW_KINDS = ['table', 'list', 'stat', 'chart', 'cards'] as const;
 type ViewKind = (typeof VIEW_KINDS)[number];
 const FLOW_POINTS = ['ready.before', 'gate.before', 'review.before', 'review.findings', 'pr.before', 'followUp.redCi', 'followUp.conflict', 'merge.before'] as const;
-const RISKS = ['routine', 'elevated', 'critical'] as const;
 const REPO_SLUG = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}\/[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/;
 const MAX_WHEN_VALUES = 16;
 

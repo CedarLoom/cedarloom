@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { HOSTS, isAgent } from '@cedarloom/hosts/registry';
 import { type Check, type CheckModule } from '../doctor.mts';
 import { entries } from '../plugin.mts';
 import { type Doc, printable } from '../values.mts';
@@ -16,7 +17,7 @@ function memoryFindings(scan: Doc[] | string): Check[] {
   const projects = join(process.env['CLAUDE_CONFIG_DIR'] || join(homedir(), '.claude'), 'projects');
   // A folder whose sessions name more than one repository, as the home folder can, keeps its own name.
   const repos = new Map<string, Set<string>>();
-  for (const r of typeof scan === 'string' ? [] : scan) if (r['agent'] === 'claude' && typeof r['repo'] === 'string') repos.set(String(r['project']), (repos.get(String(r['project'])) ?? new Set()).add(r['repo']));
+  for (const r of typeof scan === 'string' ? [] : scan) if (isAgent(r['agent']) && HOSTS[r['agent']].projectFolders && typeof r['repo'] === 'string') repos.set(String(r['project']), (repos.get(String(r['project'])) ?? new Set()).add(r['repo']));
   return entries(projects).flatMap((folder): Check[] => {
     const file = join(projects, folder, 'memory', 'MEMORY.md');
     let bytes: Buffer;

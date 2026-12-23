@@ -49,6 +49,9 @@ export const opencode = {
   },
   // The user then adds the clone's plugins/opencode folder to plugins in opencode.json.
   install: (ref) => [`git clone --branch ${ref} https://github.com/${REPOSITORY}.git <folder>/cedarloom`, 'node <folder>/cedarloom/plugins/opencode/opencode/install.mjs'],
+  repair: 'run git restore . and git pull in the clone of its plugin',
+  projectFolders: false,
+  benchesNewModels: false,
   // OPENCODE_CONFIG_DIR, else opencode under the XDG config home.
   stateFolder: (env) => {
     const home = env['XDG_CONFIG_HOME'] && isAbsolute(env['XDG_CONFIG_HOME']) ? env['XDG_CONFIG_HOME'] : join(env['HOME'] || homedir(), '.config');
