@@ -29,7 +29,7 @@ type LinearIssue = {
   labels?: { nodes: LinearLabel[] };
   comments?: { nodes: LinearComment[]; pageInfo?: { hasNextPage: boolean } };
   attachments?: { nodes: LinearAttachment[] };
-  history?: { nodes: { updatedDescription?: boolean | null; actor?: LinearUser; actorId?: string | null; actors?: LinearUser[] | null; descriptionUpdatedBy?: LinearUser[] | null }[]; pageInfo?: { hasNextPage: boolean } };
+  history?: { nodes: { fromTitle?: string | null; toTitle?: string | null; updatedDescription?: boolean | null; actor?: LinearUser; actorId?: string | null; actors?: LinearUser[] | null; descriptionUpdatedBy?: LinearUser[] | null }[]; pageInfo?: { hasNextPage: boolean } };
 };
 type LinearHistory = {
   createdAt: string;
@@ -51,15 +51,18 @@ const reasonOf = (state: { type: string; name: string }): string | null =>
 // A user's email: unique to one account, where a display name is a nickname any member sets.
 const userLogin = (user?: LinearUser): string | null => user?.email || null;
 const associationOf = (user?: LinearUser): string => (user?.admin ? 'OWNER' : 'NONE');
-// The accounts that changed an issue's description, from its history; unknown where the history is cut short or an entry names none.
+// Whether a history entry changed the title.
+const retitled = (h: { fromTitle?: string | null; toTitle?: string | null }) => typeof h.fromTitle === 'string' || typeof h.toTitle === 'string';
+// The accounts that changed an issue's title or description, from its history; unknown where the history is cut short or an entry names none.
 // A comment's edit names no account, so an edited comment counts as unknown.
-const descriptionEditors = (history: LinearIssue['history']): Editor[] => {
+const textEditors = (history: LinearIssue['history']): Editor[] => {
   if (!history || history.pageInfo?.hasNextPage !== false) return [UNKNOWN_EDITOR];
-  return history.nodes.filter((h) => h.updatedDescription).flatMap((h): Editor[] => {
+  return history.nodes.filter((h) => h.updatedDescription || retitled(h)).flatMap((h): Editor[] => {
     // A grouped entry credits its edits to descriptionUpdatedBy; actor and actors may name only the last of them, so all count.
     const who = [...(h.descriptionUpdatedBy ?? []), ...(h.actors ?? []), ...(h.actor ? [h.actor] : [])];
     // An actor the API no longer shows (a deleted account) leaves its id without a user.
-    const hidden: Editor[] = h.actorId && !h.actor ? [UNKNOWN_EDITOR] : [];
+    // descriptionUpdatedBy names no title's editor: a title change needs an actor.
+    const hidden: Editor[] = (h.actorId && !h.actor) || (retitled(h) && !h.actor && !h.actors?.length) ? [UNKNOWN_EDITOR] : [];
     return who.length || hidden.length ? [...hidden, ...who.map((u) => ({ author: userLogin(u), association: associationOf(u) }))] : [UNKNOWN_EDITOR];
   });
 };
@@ -135,7 +138,7 @@ const LIST_QUERY = 'query($filter: IssueFilter, $first: Int!, $after: String) { 
 const INVENTORY_QUERY = 'query($filter: IssueFilter, $first: Int!, $after: String, $includeArchived: Boolean) { issues(filter: $filter, first: $first, after: $after, includeArchived: $includeArchived, orderBy: createdAt) { nodes { id number title description url createdAt updatedAt completedAt canceledAt state { id name type } creator { displayName name email } assignee { displayName name email } projectMilestone { id name } labels(first: 100) { nodes { id name } } comments(first: 100) { nodes { body createdAt url user { displayName name email } } pageInfo { hasNextPage } } attachments(first: 50) { nodes { sourceType url metadata } } } pageInfo { hasNextPage endCursor } } }';
 const UPDATED_QUERY = 'query($filter: IssueFilter, $first: Int!, $after: String) { issues(filter: $filter, first: $first, after: $after, orderBy: updatedAt) { nodes { number url createdAt title creator { displayName name email } labels(first: 50) { nodes { name } } } pageInfo { hasNextPage endCursor } } }';
 const VIEW_QUERY = 'query($id: String!) { issue(id: $id) { id number title description url createdAt updatedAt completedAt canceledAt state { id name type } projectMilestone { id name } labels(first: 50) { nodes { id name } } } }';
-const READ_QUERY = 'query($id: String!) { issue(id: $id) { id number title description url createdAt state { id name type } creator { displayName name email admin } team { id key } labels(first: 50) { nodes { id name } } history(first: 100) { pageInfo { hasNextPage } nodes { updatedDescription actorId actor { email admin } actors { email admin } descriptionUpdatedBy { email admin } } } } }';
+const READ_QUERY = 'query($id: String!) { issue(id: $id) { id number title description url createdAt state { id name type } creator { displayName name email admin } team { id key } labels(first: 50) { nodes { id name } } history(first: 100) { pageInfo { hasNextPage } nodes { fromTitle toTitle updatedDescription actorId actor { email admin } actors { email admin } descriptionUpdatedBy { email admin } } } } }';
 const CLOSING_QUERY = 'query($id: String!) { issue(id: $id) { state { id name type } labels(first: 100) { nodes { id name } } attachments(first: 50) { nodes { sourceType url metadata } } } }';
 const ISSUE_QUERY = 'query($id: String!) { issue(id: $id) { state { id name type } title description createdAt updatedAt labels(first: 100) { nodes { id name } } attachments(first: 50) { nodes { sourceType url metadata } } } }';
 const ID_QUERY = 'query($id: String!) { issue(id: $id) { id } }';
@@ -400,7 +403,7 @@ export const linearIssues = (run: Run = httpRunner()): IssueProvider => {
       return {
         author: userLogin(i.creator),
         association: associationOf(i.creator),
-        editors: descriptionEditors(i.history),
+        editors: textEditors(i.history),
         body: i.description ?? '',
         at: i.createdAt,
         url: i.url,

@@ -267,11 +267,13 @@ const user = (emailAddress: string) => ({ accountId: emailAddress, emailAddress 
 const issueOf = (changelog: unknown) => jiraReply({ id: '1', key: 'PROJ-2', changelog, fields: { summary: 'T', description: 'Body', status: { name: 'Open' }, creator: user('jane@example.com'), reporter: user('mallory@example.com') } });
 const edit = (who: string | null, field = 'description') => ({ created: '2026-03-21T10:00:00.000+0000', author: who && user(who), items: [{ field }] });
 
-test('jira outside edit: a description edit by another account or an unnamed one, or a cut-short changelog, is listed; the creator, not the reporter, is the author', () => {
+test('jira outside edit: a title or description edit by another account or an unnamed one, or a cut-short changelog, is listed; the creator, not the reporter, is the author', () => {
   const read = (changelog: unknown) => jiraIssues(replay([issueOf(changelog)]).run).read('PROJ', 2);
   assert.equal(read({ total: 0, histories: [] }).author, 'jane@example.com');
   assert.deepEqual(read({ total: 1, histories: [edit('mallory@example.com')] }).editors, [{ author: 'mallory@example.com', association: 'NONE' }]);
   assert.deepEqual(read({ total: 1, histories: [edit(null)] }).editors, [{ author: null, association: 'NONE' }]);
+  assert.deepEqual(read({ total: 1, histories: [edit('mallory@example.com', 'summary')] }).editors, [{ author: 'mallory@example.com', association: 'NONE' }]);
+  assert.deepEqual(read({ total: 1, histories: [edit(null, 'summary')] }).editors, [{ author: null, association: 'NONE' }]);
   assert.deepEqual(read({ total: 1, histories: [edit('mallory@example.com', 'labels')] }).editors, []);
   assert.deepEqual(read({ total: 200, histories: [edit('jane@example.com')] }).editors, [{ author: null, association: 'NONE' }]);
 });

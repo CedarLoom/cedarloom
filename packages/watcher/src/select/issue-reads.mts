@@ -125,7 +125,7 @@ export function createLabels(repo: string, labels: (readonly [string, string])[]
 // Not picked again: an issue whose body's author is not trusted goes to the owner, without its text. Gives why, for the log.
 export function bodyToOwner(repo: string, n: number, item: Post & { editors?: Editor[] }, ready: string, queued: boolean) {
   const by = item.author ?? 'a deleted account';
-  const why = `its body is by ${by}, whose text does not count, or was edited by an account whose text does not`;
+  const why = `its body is by ${by}, whose text does not count, or its title or body was edited by an account whose text does not`;
   // needs-human first: a failed call keeps the label, so the next poll tries again, and needs-human alone already holds it.
   toOwner(repo, n, `No CedarLoom worker started for this issue: ${why}`, ready, queued, null);
   dropLabel(repo, n, 'issue', ready);

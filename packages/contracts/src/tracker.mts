@@ -506,7 +506,7 @@ export type Post = { author: string | null; association: string; body: string; a
 // An account that changed a text after its author wrote it; UNKNOWN_EDITOR stands for an edit the provider cannot attribute, which no policy trusts.
 export type Editor = { author: string | null; association: string };
 export const UNKNOWN_EDITOR: Editor = { author: null, association: 'NONE' };
-// A post of an issue tracker: editors are the accounts that edited its text, as far as the provider can name them (empty: unedited).
+// A post of an issue tracker: editors are the accounts that edited its text, an issue's title too, as far as the provider can name them (empty: unedited).
 export type IssuePost = Post & { editors: Editor[] };
 
 // An issue or pull request as updatedSince gives it.
@@ -573,7 +573,7 @@ export type IssueProvider = {
   updatedSince(repo: string, since: string, limit: number): UpdatedIssue[];
   // One issue, and one issue or pull request with its body as a post.
   view(repo: string, n: number): Issue;
-  // editors: whether to read who edited the body, a call of its own on GitHub; without it a GitHub item lists UNKNOWN_EDITOR, the other
+  // editors: whether to read who edited the title and body, a call of its own on GitHub; without it a GitHub item lists UNKNOWN_EDITOR, the other
   // providers always list them.
   read(repo: string, n: number, editors?: boolean): Item;
   // Its state, OPEN or CLOSED, its label names and the pull requests that close it, closed ones too; null for an issue that is deleted,

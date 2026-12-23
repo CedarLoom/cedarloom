@@ -18,7 +18,7 @@ type IssueNode = { state: string; title: string; createdAt: string; updatedAt: s
 // A REST comment or issue as a Post, its event as an IssueEvent, and an issue as a Blocker.
 // A comment's editors: REST names none, so an edited comment (its update time moved) counts as edited by an unknown account.
 const POST = '{author: .user.login, association: .author_association, editors: (if .updated_at == .created_at then [] else [{author: null, association: "NONE"}] end), body: (.body // ""), at: .created_at, url: .html_url}';
-const EDITS_QUERY = 'query($owner: String!, $name: String!, $n: Int!) { repository(owner: $owner, name: $name) { issueOrPullRequest(number: $n) { ... on Issue { userContentEdits(first: 100) { pageInfo { hasNextPage } nodes { editor { login } } } } ... on PullRequest { userContentEdits(first: 100) { pageInfo { hasNextPage } nodes { editor { login } } } } } } }';
+const EDITS_QUERY = 'query($owner: String!, $name: String!, $n: Int!) { repository(owner: $owner, name: $name) { issueOrPullRequest(number: $n) { ... on Issue { userContentEdits(first: 100) { pageInfo { hasNextPage } nodes { editor { login } } } timelineItems(itemTypes: [RENAMED_TITLE_EVENT], first: 100) { pageInfo { hasNextPage } nodes { ... on RenamedTitleEvent { actor { login } } } } } ... on PullRequest { userContentEdits(first: 100) { pageInfo { hasNextPage } nodes { editor { login } } } timelineItems(itemTypes: [RENAMED_TITLE_EVENT], first: 100) { pageInfo { hasNextPage } nodes { ... on RenamedTitleEvent { actor { login } } } } } } } }';
 const EVENT = '{event, label: (.label.name // null), actor: (.actor.login // null), at: .created_at}';
 const BLOCKER = '{repo: (.repository_url | sub("^.*/repos/"; "")), number, state: (.state | ascii_upcase)}';
 // The gh issue list and gh issue view fields of ListedIssue and Issue.
@@ -314,11 +314,15 @@ export const githubIssues = (run: Run): IssueProvider => {
     },
     read: (repo, n, withEditors = false) => {
       const item = JSON.parse(gh('api', `repos/${repo}/issues/${n}`, '--jq', `${POST} + {number, title, state: (.state | ascii_upcase), labels: [.labels[] | {name}], repo: (.repository_url | sub("^.*/repos/"; "")), pullRequest: (.pull_request != null)}`)) as Item;
-      // The body's editors, which only GraphQL names; unknown unless asked for, or where the answer names none or is cut short. A failed call throws, as a failed read does.
+      // The body's and the title's editors, which only GraphQL names; unknown unless asked for, or where the answer names none or is cut short. A failed call throws, as a failed read does.
       if (!withEditors) return { ...item, editors: [UNKNOWN_EDITOR] };
       const [owner = '', name = ''] = repo.split('/');
-      const edits = (JSON.parse(gh('api', 'graphql', '-f', `query=${EDITS_QUERY}`, '-f', `owner=${owner}`, '-f', `name=${name}`, '-F', `n=${n}`)) as { data?: { repository?: { issueOrPullRequest?: { userContentEdits: { pageInfo: { hasNextPage: boolean }; nodes: ({ editor: { login: string } | null } | null)[] } } | null } | null } }).data?.repository?.issueOrPullRequest?.userContentEdits;
-      const editors: Editor[] = !edits || edits.pageInfo.hasNextPage ? [UNKNOWN_EDITOR] : edits.nodes.map((e) => (e?.editor ? { author: e.editor.login, association: 'NONE' } : UNKNOWN_EDITOR));
+      type Page<T> = { pageInfo: { hasNextPage: boolean }; nodes: (T | null)[] };
+      type Login = { login: string } | null;
+      const text = (JSON.parse(gh('api', 'graphql', '-f', `query=${EDITS_QUERY}`, '-f', `owner=${owner}`, '-f', `name=${name}`, '-F', `n=${n}`)) as { data?: { repository?: { issueOrPullRequest?: { userContentEdits: Page<{ editor: Login }> | null; timelineItems: Page<{ actor: Login }> | null } | null } | null } }).data?.repository?.issueOrPullRequest;
+      const edits = text?.userContentEdits, renames = text?.timelineItems;
+      const editors: Editor[] = !edits || !renames || edits.pageInfo.hasNextPage || renames.pageInfo.hasNextPage ? [UNKNOWN_EDITOR]
+        : [...edits.nodes.map((e) => e?.editor), ...renames.nodes.map((e) => e?.actor)].map((by) => (by ? { author: by.login, association: 'NONE' } : UNKNOWN_EDITOR));
       return { ...item, editors };
     },
     closing: (repo, n) => {

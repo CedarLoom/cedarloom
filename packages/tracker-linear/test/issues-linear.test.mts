@@ -295,7 +295,7 @@ test('linear inventory and solved', () => {
 const issueWith = (nodes: unknown[], hasNextPage = false) => JSON.stringify({ status: 200, headers: {}, body: JSON.stringify({ data: { issue: { id: 'i', number: 42, title: 'T', description: 'Body', url: 'u', createdAt: '2026-12-10T10:00:00.000Z', state: { id: 's', name: 'Todo', type: 'unstarted' }, creator: { email: 'jane@acme.example' }, team: { id: 't', key: 'ENG' }, labels: { nodes: [] }, history: { pageInfo: { hasNextPage }, nodes } } } }) });
 const commentWith = (editedAt: string | null) => JSON.stringify({ status: 200, headers: {}, body: JSON.stringify({ data: { issue: { comments: { nodes: [{ body: 'C', createdAt: '2026-12-10T11:00:00.000Z', editedAt, url: 'c', user: { email: 'jane@acme.example' } }], pageInfo: { hasNextPage: false } } } } }) });
 
-test('linear outside edit: a description edit by another account, an unnamed one or a cut-short history is listed, an unedited one is not', () => {
+test('linear outside edit: a title or description edit by another account, an unnamed one or a cut-short history is listed, an unedited one is not', () => {
   const editors = (nodes: unknown[], more?: boolean) => linearIssues(replay([issueWith(nodes, more)]).run).read('ENG', 42).editors;
   assert.deepEqual(editors([{ updatedDescription: true, actor: { email: 'mallory@acme.example' } }]), [{ author: 'mallory@acme.example', association: 'NONE' }]);
   assert.deepEqual(editors([{ updatedDescription: true, actor: null }]), [{ author: null, association: 'NONE' }]);
@@ -303,6 +303,9 @@ test('linear outside edit: a description edit by another account, an unnamed one
   assert.deepEqual(editors([{ updatedDescription: true, actor: { email: 'jane@acme.example' } }]), [{ author: 'jane@acme.example', association: 'NONE' }]);
   assert.deepEqual(editors([{ updatedDescription: true, actorId: 'gone', actor: null, descriptionUpdatedBy: [{ email: 'jane@acme.example' }] }]).map((e) => e.author), [null, 'jane@acme.example']);
   assert.deepEqual(editors([{ updatedDescription: false, actor: { email: 'mallory@acme.example' } }]), []);
+  assert.deepEqual(editors([{ fromTitle: 'S', toTitle: 'T', actor: { email: 'mallory@acme.example' } }]), [{ author: 'mallory@acme.example', association: 'NONE' }]);
+  assert.deepEqual(editors([{ fromTitle: 'S', toTitle: 'T', actor: null }]), [{ author: null, association: 'NONE' }]);
+  assert.deepEqual(editors([{ fromTitle: 'S', toTitle: 'T', updatedDescription: true, actor: null, descriptionUpdatedBy: [{ email: 'jane@acme.example' }] }]).map((e) => e.author), [null, 'jane@acme.example']);
   assert.deepEqual(editors([], true), [{ author: null, association: 'NONE' }]);
 });
 

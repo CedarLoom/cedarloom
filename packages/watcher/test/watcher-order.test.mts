@@ -45,7 +45,7 @@ in=$(cat)
 case "$*" in
   "api user --jq .login") echo me ;;
   *"r0: repository"*) echo '{"data":{"r0":{"defaultBranchRef":${head}},"r1":{"defaultBranchRef":${head}}}}' ;;
-  *userContentEdits*) cat '${join(root, 'edits.json')}' 2>/dev/null || echo '{"data":{"repository":{"issueOrPullRequest":{"userContentEdits":{"pageInfo":{"hasNextPage":false},"nodes":[]}}}}}' ;;
+  *userContentEdits*) cat '${join(root, 'edits.json')}' 2>/dev/null || echo '{"data":{"repository":{"issueOrPullRequest":{"userContentEdits":{"pageInfo":{"hasNextPage":false},"nodes":[]},"timelineItems":{"pageInfo":{"hasNextPage":false},"nodes":[]}}}}}' ;;
   *closedByPullRequestsReferences*name=tracker*) printf '%s\\n' '{"data":{"repository":{"issue":{"state":"OPEN","title":"Issue 5","createdAt":"2026-12-08T00:00:00Z","updatedAt":"2026-12-09T00:00:00Z","body":${JSON.stringify(SPEC)},"labels":{"nodes":[]},"closedByPullRequestsReferences":{"nodes":[]}}}}}' ;;
   *"repos/o/tracker/issues/"*"/labels"*) printf '%s\\n' "$*" >> '${join(root, 'tracker-labels')}' ;;
   *closedByPullRequestsReferences*n=3*) printf '%s\\n' '{"data":{"repository":{"issue":{"state":"OPEN","title":"Issue 3","createdAt":"2026-12-08T00:00:00Z","updatedAt":"2026-12-09T00:00:00Z","body":${JSON.stringify(SPEC)},"labels":{"nodes":[]},"closedByPullRequestsReferences":{"nodes":[]}}}}}' ;;
@@ -136,19 +136,20 @@ test('watcher queue: an outside tracker\'s entry starts a flow run in the reposi
   assert.match(readFileSync(join(root, 'tracker-labels'), 'utf8'), /repos\/o\/tracker\/issues\/5\/labels -f labels\[\]=cl:session/);
 });
 
-test('watcher queue: an outside edit of a trusted author\'s body by an account that is not trusted, or unknown, holds the issue; an edit by a trusted one does not', () => {
+test('watcher queue: an outside edit of a trusted author\'s title or body by an account that is not trusted, or unknown, holds the issue; an edit by a trusted one does not', () => {
   writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, session: provider, flow: { triggers: { build: { enabled: false } } }, trustedAuthors: ['me'], providers: { issueMap: { 'o/tracker': { issues: 'github', repo: 'o/lo' } } }, watch: { repos: { 'o/hi': { enabled: false }, 'o/lo': { path: join(root, 'lo'), priority: 'low' } } } }));
-  const edits = (nodes) => writeFileSync(join(root, 'edits.json'), JSON.stringify({ data: { repository: { issueOrPullRequest: { userContentEdits: { pageInfo: { hasNextPage: false }, nodes } } } } }));
+  const edits = (nodes, renames = [], more = false) => writeFileSync(join(root, 'edits.json'), JSON.stringify({ data: { repository: { issueOrPullRequest: { userContentEdits: { pageInfo: { hasNextPage: false }, nodes }, timelineItems: { pageInfo: { hasNextPage: more }, nodes: renames } } } } }));
   try {
-    for (const editor of [{ login: 'mallory' }, null]) {
+    const me = { login: 'me' };
+    for (const [nodes, renames, more] of [[[{ editor: me }, { editor: { login: 'mallory' } }]], [[{ editor: me }, { editor: null }]], [[], [{ actor: me }, { actor: { login: 'mallory' } }]], [[], [{ actor: null }]], [[], [], true]]) {
       writeFileSync(join(dir, 'queue.json'), JSON.stringify(['o/tracker#5']));
-      edits([{ editor: { login: 'me' } }, { editor }]);
+      edits(nodes, renames, more);
       const { lines, started } = run();
       assert.deepEqual(started, []);
       assert.ok(lines.some((l) => l.startsWith('o/tracker#5: not started: its body is by me')), lines.join('\n'));
     }
     writeFileSync(join(dir, 'queue.json'), JSON.stringify(['o/tracker#5']));
-    edits([{ editor: { login: 'me' } }]);
+    edits([{ editor: me }], [{ actor: me }]);
     run();
     assert.deepEqual(listRuns().runs.map((r) => [r.tracker, r.issue]), [['o/tracker', 5]]);
   } finally { rmSync(join(root, 'edits.json'), { force: true }); }

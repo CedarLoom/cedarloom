@@ -28,8 +28,8 @@ const withEnv = <T,>(vars: Record<string, string | undefined>, fn: () => T): T =
   }
 };
 
-// A work item's revisions, one per description given, each changed by the account at the same index of by.
-const revisionsOf = (descriptions: string[], by: { uniqueName: string }[] = []) => JSON.stringify({ status: 200, headers: {}, body: JSON.stringify({ count: descriptions.length, value: descriptions.map((d, i) => ({ rev: i + 1, fields: { 'System.Description': d, ...(by[i] === undefined ? {} : { 'System.ChangedBy': by[i] }) } })) }) });
+// A work item's revisions, one per description given, each with the title and changed by the account at the same index of titles and by.
+const revisionsOf = (descriptions: string[], by: { uniqueName: string }[] = [], titles: string[] = []) => JSON.stringify({ status: 200, headers: {}, body: JSON.stringify({ count: descriptions.length, value: descriptions.map((d, i) => ({ rev: i + 1, fields: { 'System.Title': titles[i] ?? 'T', 'System.Description': d, ...(by[i] === undefined ? {} : { 'System.ChangedBy': by[i] }) } })) }) });
 
 const sentBy = (args: string[], input?: string) => {
   const parsed = input ? JSON.parse(input) : {};
@@ -341,7 +341,7 @@ test('azure inventory and solved', () => withEnv(
   },
 ));
 
-test('azure outside edit: a revision that changed the description lists its account, an unnamed or unread one lists an unknown one, and a comment lists its modifier', () => withEnv(
+test('azure outside edit: a revision that changed the title or description lists its account, an unnamed or unread one lists an unknown one, and a comment lists its modifier', () => withEnv(
   { AZURE_DEVOPS_ORG_URL: undefined, AZURE_DEVOPS_EXT_PAT: 'az-pat' },
   () => {
     const repo = 'fabrikam/Fabrikam-Fiber-Git/Fabrikam-Fiber-Git';
@@ -351,6 +351,8 @@ test('azure outside edit: a revision that changed the description lists its acco
     assert.deepEqual(editors(revisionsOf(['a', 'b', 'b'], [jane, mallory, jane])), [{ author: 'mallory@example.com', association: 'NONE' }]);
     assert.deepEqual(editors(revisionsOf(['a', 'b'], [jane])), [{ author: null, association: 'NONE' }]);
     assert.deepEqual(editors(revisionsOf(['a', 'a', 'a'], [jane, mallory, mallory])), []);
+    assert.deepEqual(editors(revisionsOf(['a', 'a', 'a'], [jane, mallory, jane], ['T', 'U', 'U'])), [{ author: 'mallory@example.com', association: 'NONE' }]);
+    assert.deepEqual(editors(revisionsOf(['a', 'a'], [jane], ['T', 'U'])), [{ author: null, association: 'NONE' }]);
     assert.throws(() => editors('not-found'), /HTTP 404/);
     const comment = (extra: object) => JSON.stringify({ status: 200, headers: {}, body: JSON.stringify({ comments: [{ id: 1, text: 'C', createdDate: '2026-06-01T10:00:00Z', createdBy: jane, ...extra }] }) });
     const read = (extra: object) => azureIssues(replay([comment(extra)]).run).comments(repo, 294, false)[0]!.editors;

@@ -7,7 +7,7 @@ import { named, questionReadOf } from '@cedarloom/providers/tracker/question-rea
 import { UNKNOWN_EDITOR } from '@cedarloom/contracts/tracker';
 import { type EtagCache, firstErrorLine, httpClient, httpError, httpRunner, isNotFound, parseSearch } from '@cedarloom/providers/tracker/http';
 import { adfToMarkdown, markdownToAdf } from './adf.mts';
-import { changelogEvents, closingFromLinks, descriptionEditors, DONE_STATUS_RE, escapeJql, issueKey, type JiraComment, type JiraHistory, type JiraIssue, type JiraRemoteLink, type JiraTransition, type JiraUser, jqlDate, parseKey, reasonOf, solvedFromLinks, stateOf, userLogin } from './model.mts';
+import { changelogEvents, closingFromLinks, DONE_STATUS_RE, escapeJql, issueKey, type JiraComment, type JiraHistory, type JiraIssue, type JiraRemoteLink, type JiraTransition, type JiraUser, jqlDate, parseKey, reasonOf, solvedFromLinks, stateOf, textEditors, userLogin } from './model.mts';
 
 // Module-level ETag cache so repeated hosted() calls share conditional GET state across watcher polls.
 const etags: EtagCache = new Map();
@@ -280,7 +280,7 @@ export const jiraIssues = (run: Run = httpRunner()): IssueProvider => {
       return {
         author,
         association: 'NONE',
-        editors: descriptionEditors(i.changelog),
+        editors: textEditors(i.changelog),
         body: adfToMarkdown(i.fields.description),
         at: i.fields.created ?? '',
         url: `${base}/browse/${i.key}`,

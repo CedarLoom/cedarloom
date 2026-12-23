@@ -29,7 +29,9 @@ const withEnv = <T,>(vars: Record<string, string | undefined>, fn: () => T): T =
 };
 
 const graphqlReply = (issue: unknown) => JSON.stringify({ status: 200, headers: {}, body: JSON.stringify({ data: { project: { issue } } }) });
-const unedited = graphqlReply({ lastEditedAt: null, lastEditedBy: null });
+// An issue's system notes, each by its action and account.
+const notesReply = (notes: [action: string | null, by: string | null][], hasNextPage = false) => graphqlReply({ notes: { pageInfo: { hasNextPage }, nodes: notes.map(([action, by]) => ({ author: by && { username: by }, systemNoteMetadata: action && { action } })) } });
+const unedited = notesReply([]);
 
 const sentBy = (args: string[], input?: string) => {
   const parsed = input ? JSON.parse(input) : {};
@@ -251,10 +253,14 @@ test('gitlab inventory and solved', () => withEnv(
   },
 ));
 
-test('gitlab outside edit: a description edit lists its last editor, and an unreadable edit record or an edited note lists an unknown one', () => {
+test('gitlab outside edit: a title, description or checklist edit lists its editor, and an unreadable or cut-short edit record or an edited note lists an unknown one', () => {
   const read = (reply: string) => gitlabIssues(replay(['issue', reply]).run).read('example/project', 1).editors;
-  assert.deepEqual(read(graphqlReply({ lastEditedAt: '2026-01-05T00:00:00Z', lastEditedBy: { username: 'mallory' } })), [{ author: 'mallory', association: 'NONE' }]);
-  assert.deepEqual(read(graphqlReply({ lastEditedAt: '2026-01-05T00:00:00Z', lastEditedBy: null })), [{ author: null, association: 'NONE' }]);
+  const by = (author: string | null) => ({ author, association: 'NONE' });
+  assert.deepEqual(read(notesReply([['title', 'mallory'], ['cross_reference', 'bob'], ['title', 'jane']])), [by('mallory'), by('jane')]);
+  assert.deepEqual(read(notesReply([['description', 'mallory'], ['task', 'bob']])), [by('mallory'), by('bob')]);
+  assert.deepEqual(read(notesReply([['title', null]])), [by(null)]);
+  assert.deepEqual(read(notesReply([[null, 'jane']])), [by(null)]);
+  assert.deepEqual(read(notesReply([], true)), [by(null)]);
   assert.deepEqual(read(graphqlReply(null)), [{ author: null, association: 'NONE' }]);
   assert.deepEqual(read(JSON.stringify({ status: 200, headers: {}, body: JSON.stringify({ errors: [{ message: 'denied' }] }) })), [{ author: null, association: 'NONE' }]);
   const note = (updated_at: string) => JSON.stringify({ status: 200, headers: {}, body: JSON.stringify([{ id: 1, body: 'C', author: { username: 'jane' }, created_at: '2026-01-01T00:00:00Z', updated_at, system: false }]) });

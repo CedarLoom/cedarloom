@@ -81,15 +81,16 @@ export const gitlabIssues = (run: Run = httpRunner()): IssueProvider => {
   const http = httpClient(run, config, { etags });
   const project = (repo: string) => `/projects/${encodeURIComponent(repo)}`;
 
-  // The account that last edited an issue's description, which only GraphQL names (no earlier editor); unknown where the answer lacks the issue. A failed call throws.
-  const descriptionEditors = (repo: string, n: number): Editor[] => {
+  // The accounts that changed an issue's title or description, from its system notes, whose action only GraphQL names (a ticked checklist
+  // item is a task); unknown where the answer lacks the issue, is cut short or holds a note without its action. A failed call throws.
+  const textEditors = (repo: string, n: number): Editor[] => {
     const { base } = config();
-    const res = http.send<{ data?: { project?: { issue?: { lastEditedAt: string | null; lastEditedBy: { username: string } | null } | null } | null }; errors?: unknown }>('POST', `${base}/api/graphql`, {
-      body: { query: 'query($path: ID!, $iid: String!) { project(fullPath: $path) { issue(iid: $iid) { lastEditedAt lastEditedBy { username } } } }', variables: { path: repo, iid: String(n) } },
+    const res = http.send<{ data?: { project?: { issue?: { notes: { pageInfo: { hasNextPage: boolean }; nodes: { author: { username: string } | null; systemNoteMetadata: { action: string | null } | null }[] } } | null } | null }; errors?: unknown }>('POST', `${base}/api/graphql`, {
+      body: { query: 'query($path: ID!, $iid: String!) { project(fullPath: $path) { issue(iid: $iid) { notes(filter: ONLY_ACTIVITY, first: 100) { pageInfo { hasNextPage } nodes { author { username } systemNoteMetadata { action } } } } } }', variables: { path: repo, iid: String(n) } },
     }).data;
-    const issue = res.errors ? undefined : res.data?.project?.issue;
-    if (!issue) return [UNKNOWN_EDITOR];
-    return issue.lastEditedAt === null ? [] : [{ author: issue.lastEditedBy?.username ?? null, association: 'NONE' }];
+    const notes = res.errors ? undefined : res.data?.project?.issue?.notes;
+    if (!notes || notes.pageInfo.hasNextPage || notes.nodes.some((note) => !note.systemNoteMetadata?.action)) return [UNKNOWN_EDITOR];
+    return notes.nodes.filter((note) => ['title', 'description', 'task'].includes(note.systemNoteMetadata!.action!)).map((note) => ({ author: note.author?.username ?? null, association: 'NONE' }));
   };
 
   const getJson = <T,>(path: string, cached = false): T => http.get<T>(path, { cached });
@@ -316,7 +317,7 @@ export const gitlabIssues = (run: Run = httpRunner()): IssueProvider => {
       return {
         author,
         association: 'NONE',
-        editors: descriptionEditors(repo, n),
+        editors: textEditors(repo, n),
         body: i.description ?? '',
         at: i.created_at,
         url: i.web_url,
