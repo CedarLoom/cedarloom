@@ -19,15 +19,50 @@ A command that needs the plugin while it is not installed names the agent and it
 
 ## JSON contract
 
-The `--json` documents that readers outside this repository, the Orca panel and user scripts, read form one contract with a version, `{"major", "minor"}`, which `cedarloom capabilities --json` prints as `contract`. `cli/contract/contract.json` holds the version, and `cli/contract/` a JSON Schema per document, whose `title` names its command. The npm package ships the folder, and the site serves it at `https://cedarloom.github.io/cedarloom/schema/cli/`. A schema lists the fields its readers read; a document may hold more. `cli/contract/providers/` holds the schemas of what CedarLoom passes to and accepts from an extension's provider of each capability, written from `packages/providers/src/<capability>/extension.schema.json` by `node .github/scripts/provider-contract.mjs`; any change of one beyond annotations raises the major, since it binds both sides. The app (`app/`) reads only a cedarloom command at its own version and needs no contract version.
+The `--json` documents promised to readers outside this repository form one contract with a version, `{"major", "minor"}`, which `cedarloom capabilities --json` prints as `contract`. `cli/contract/contract.json` holds the version, `cli/contract/documents.json` the promised documents:
 
-The app's zod readers are the source of the schemas: `pnpm --dir app run contract` ([app/packages/use-cases/scripts/contract.ts](../app/packages/use-cases/scripts/contract.ts)) writes each schema of a document the app reads from the JSON Schema of each reader's input, `allOf` of them where several readers parse one document. The readers of `<document>.schema.json` are listed in `<document>.ts` in [app/packages/core/src/contract](../app/packages/core/src/contract/), or in [app/packages/use-cases/src/contract](../app/packages/use-cases/src/contract/) where the reader lives there. A new document adds that file, its schema file with `$schema`, `$id` and `title`, and its row in `.github/scripts/contract.test.mjs`. A part whose `$comment` says it is kept by hand holds the fields only readers outside this repository read, and a document the app does not read is kept by hand whole. The app's check fails when a committed schema differs from what the script writes.
+| Document | Command | Read by |
+| --- | --- | --- |
+| `capabilities` | `cedarloom capabilities --json` | the Orca panel, `@cedarloom/skills` |
+| `todo` | `cedarloom todo --json` | the Orca panel |
+| `overview` | `cedarloom overview --json` | the Orca panel |
+| `queue` | `cedarloom queue --json` | the Orca panel |
+| `tasks` | `cedarloom tasks --json` | the Orca panel |
+| `run-list` | `cedarloom run list --json` | the Orca panel |
+| `usage` | `cedarloom usage --json` | the Orca panel |
+| `error` | any command with `--json` that fails ([Errors](#errors)) | every reader |
+
+Every other `--json` document is read by the app (`app/`) alone, which reads only a cedarloom command at its own version, and changes without a new contract version.
+
+`cli/contract/` holds a JSON Schema per document, promised or not, whose `title` names its command. The npm package ships the folder, and the site serves it at `https://cedarloom.github.io/cedarloom/schema/cli/`. A schema lists the fields its readers read; a document may hold more. `cli/contract/providers/` holds the schemas of what CedarLoom passes to and accepts from an extension's provider of each capability, written from `packages/providers/src/<capability>/extension.schema.json` by `node .github/scripts/provider-contract.mjs`; any change of one beyond annotations raises the major, since it binds both sides.
+
+The app's zod readers are the source of the schemas: `pnpm --dir app run contract` ([app/packages/use-cases/scripts/contract.ts](../app/packages/use-cases/scripts/contract.ts)) writes each schema of a document the app reads from the JSON Schema of each reader's input, `allOf` of them where several readers parse one document. The readers of `<document>.schema.json` are listed in `<document>.ts` in [app/packages/core/src/contract](../app/packages/core/src/contract/), or in [app/packages/use-cases/src/contract](../app/packages/use-cases/src/contract/) where the reader lives there. A new document adds that file, its schema file with `$schema`, `$id` and `title`, and its row in `.github/scripts/contract.test.mjs`; a document an outside reader takes is added to `documents.json` and the table above. A part whose `$comment` says it is kept by hand holds the fields only readers outside this repository read, and a document the app does not read is kept by hand whole. The app's check fails when a committed schema differs from what the script writes.
+
+The version follows the promised documents and the provider schemas:
 
 - A field removed, renamed or given another type (`null` included), or an enum value added or removed, raises the major: a reader refuses a value its enum lacks. A schema change beyond new fields, new required names and changed annotations (`$comment`, `description` and `default`, which only say what a reader may assume), a changed constraint included, counts as a break.
-- A new document or field raises the minor.
-- The release derives the version: a pull request changes the schemas and leaves `contract.json` as it is, so pull requests that each add a field merge in any order. The release pull request sets it one step from the version of the last release tag, the major where a schema since was removed or broken, else the minor where one changed or was added ([Releasing](../docs/releasing.md)). A pull request that breaks a schema the last release holds has its title marked breaking, as in `feat!:` (the squash commit is the title alone), or its title check fails; a schema no release shipped changes freely.
+- A new promised document or a new field raises the minor; a document taken off the list raises the major.
+- The release derives the version: a pull request changes the schemas and leaves `contract.json` as it is, so pull requests that each add a field merge in any order. The release pull request sets it one step from the version of the last release tag, the major where a covered schema since was removed or broken, else the minor where one changed or was added ([Releasing](../docs/releasing.md)). A pull request that breaks a covered schema the last release holds has its title marked breaking, as in `feat!:` (the squash commit is the title alone), or its title check fails; a schema no release shipped changes freely.
 - A reader accepts a command whose major equals its own and whose minor is at least its own.
 - `todo --json`, `overview --json` and `status --json`, when they could not read a part, still print their whole document, with that part empty or `null` and a `warning:` line on stderr saying what was not read, and exit 1; a reader shows the document with the warning. In `overview --json`, a failed read of a single issue or pull request, a default branch's head or a ready issue's `blocks` prints no warning and leaves the exit status unchanged ([`cedarloom overview`](https://github.com/CedarLoom/cedarloom/blob/main/docs/cli/overview.md#cedarloom-overview---json---since-time)).
+
+## Errors
+
+A command given `--json` that fails without printing its document prints one line on stdout, the error document `{"error": {"code", "params"}}`, beside its English text on stderr and with the same exit status as without `--json`. A reader takes the code, never the text. `packages/shared/src/failure.mts` holds the list:
+
+| Code | Parameters | When |
+| --- | --- | --- |
+| `usage` | `reason` | The arguments are wrong; `reason` says what the command takes. |
+| `failed` | none | Any failure without a code of its own; stderr says why. |
+| `flow.unknown` | `id` | No flow template has this id. |
+| `flow.conflict` | `id`, `expected`, `actual` | The saved template is not the one `--expect` names; each is a `planHash`, or `none` for no template. |
+| `flow.invalid` | `reason`, `step` | A template, or a write of one, is refused; `step` is the id of the step the reason names, absent without one. |
+| `run.unknown` | `run` | No run has this id. |
+| `trigger.unknown` | `name` | No trigger has this name. |
+| `extension.installed` | `id` | The extension is in the store already. |
+| `extension.id-mismatch` | `expected`, `actual` | The manifest at the source declares another id than the one asked for. |
+
+A later version can add a code, which raises no contract version, so a reader treats one it does not know as `failed`.
 
 ## Commands
 

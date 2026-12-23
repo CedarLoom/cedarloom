@@ -25,12 +25,13 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { modelFloors, projectFolder, resolveConfig } from '@cedarloom/config/config';
 import { extensionChecks } from './point-step.mts';
-import { type AgentFlowStep, type MergeFlowStep, type FlowChain, type FlowFloor, type FlowLayer, type ModelFloor, type FlowTemplate, validateChain, deleteFlowTemplate, loadFlowTemplate, MAX_FLOW_BYTES, MODEL_ROLES, planHashOf, previewFlowTemplate, saveFlowTemplate, STATIC_SCRIPT_IDS, STATIC_SCRIPTS, TEMPLATE_ID, validateFlowTemplate, FlowValidationError, isAgentStep, instructionFilesOf, isInstructionName, readInstructionFile, readInstructionFiles, type InstructionFile, type InstructionFolder, RUN_VARIABLES, STEP_VARIABLE_FIELDS, variableOf } from '@cedarloom/config/flow';
+import { type AgentFlowStep, type MergeFlowStep, type FlowChain, type FlowFloor, type FlowLayer, type ModelFloor, type FlowTemplate, validateChain, deleteFlowTemplate, loadFlowTemplate, MAX_FLOW_BYTES, MODEL_ROLES, planHashOf, previewFlowTemplate, saveFlowTemplate, FlowPlanHashMismatchError, STATIC_SCRIPT_IDS, STATIC_SCRIPTS, TEMPLATE_ID, validateFlowTemplate, FlowValidationError, isAgentStep, instructionFilesOf, isInstructionName, readInstructionFile, readInstructionFiles, type InstructionFile, type InstructionFolder, RUN_VARIABLES, STEP_VARIABLE_FIELDS, variableOf } from '@cedarloom/config/flow';
 import { gitProgram, hookFreeGit } from '@cedarloom/shared/git';
 import { help } from '@cedarloom/shared/help';
 import { resolvableSkills, resolveStepSkill } from './skill-resolve.mts';
 import { userFolder } from '@cedarloom/shared/state';
 import { escaped, printableJson } from '@cedarloom/shared/child';
+import { type Coded, Failure, report } from '@cedarloom/shared/failure';
 import { PLUGIN } from '@cedarloom/shared/plugin-folder';
 
 const BUILTIN_FLOWS = join(PLUGIN, 'skills/workflow/assets/flows');
@@ -251,6 +252,25 @@ function idIn(raw: unknown, file: string): string {
   return id;
 }
 
+// The template validate, preview or save read, for the code of its refusal.
+let draft: unknown;
+// The id of the draft's step that a reason of this script names, by its place (steps[<n>]) or its id (step <id>).
+function stepIn(reason: string): string | undefined {
+  const steps = (draft as { steps?: unknown } | null | undefined)?.steps;
+  const ids = (Array.isArray(steps) ? steps : []).map((s: { id?: unknown } | null) => s?.id);
+  const at = /\bsteps\[(\d+)\]/.exec(reason)?.[1];
+  const named = at !== undefined ? ids[Number(at)] : [...reason.matchAll(/\bstep ([^\s:,()]+)/g)].map((m) => m[1]).find((id) => ids.includes(id));
+  return typeof named === 'string' ? named : undefined;
+}
+// The code of a failure of sub on target, a template's id or a file; none where it has no code of its own.
+function codeOf(e: unknown, reason: string, sub = '', target = ''): Coded | undefined {
+  if (e instanceof FlowNotFoundError) return { code: 'flow.unknown', params: { id: target } };
+  if (e instanceof FlowPlanHashMismatchError) return { code: 'flow.conflict', params: { id: sub === 'delete' ? target : idIn(draft, target), expected: e.expectedPlanHash ?? 'none', actual: e.actualPlanHash ?? 'none' } };
+  if (!['validate', 'preview', 'save', 'delete'].includes(sub)) return undefined;
+  const step = stepIn(reason);
+  return { code: 'flow.invalid', params: { reason, ...(step === undefined ? {} : { step }) } };
+}
+
 function main(argv: string[], out: (text: string) => void): number {
   const { values, positionals } = parseArgs({ args: argv, allowPositionals: true, strict: true, options: { json: { type: 'boolean', default: false }, scope: { type: 'string' }, expect: { type: 'string' } } });
   const [sub, arg, ...extra] = positionals;
@@ -312,7 +332,7 @@ function main(argv: string[], out: (text: string) => void): number {
       if (expected !== null && !/^[0-9a-f]{64}$/.test(expected)) throw new BadInput('--expect: a planHash (64 hex characters) or none');
       const fromStdin = arg === '-';
       const file = fromStdin ? '<stdin>' : resolve(arg as string);
-      const raw = fromStdin ? readBoundedJson(0, '<stdin>') : readTemplateFile(file);
+      const raw = draft = fromStdin ? readBoundedJson(0, '<stdin>') : readTemplateFile(file);
       if (sub === 'validate') {
         const template = validateFlowTemplate(raw, checks(scope, w));
         // The files a step names are read from the scope's folder, which a template that names none needs not have.
@@ -332,7 +352,7 @@ function main(argv: string[], out: (text: string) => void): number {
       const previewed = previewFlowTemplate(raw, { ...checks(scope, w), file: to.file, rootDir: rootOf(to, w) });
       readInstructionFiles(previewed.template, instructionFolder(scope, to.folder, w));
       const before = previewed.previousPlanHash;
-      if (before !== expected) throw new Error(`${to.file}: planHash mismatch: ${before ?? 'no template'}, expected ${expected ?? 'none'}`);
+      if (before !== expected) throw new FlowPlanHashMismatchError(expected, before);
       // A project save makes .cedarloom and flows itself, a segment at a time, from the repository top.
       if (scope === 'user') mkdirSync(to.folder, { recursive: true, mode: 0o700 });
       const saved = saveFlowTemplate(to.file, raw, { ...checks(scope, w), expectedPlanHash: expected, rootDir: rootOf(to, w) });
@@ -356,8 +376,10 @@ if (isMain() && !help(import.meta.url, process.argv.slice(2))) {
   try {
     process.exitCode = main(process.argv.slice(2), (text) => console.log(text));
   } catch (e) {
-    const code = (e as { code?: unknown }).code;
-    console.error(escaped((e as Error).message.split('\n')[0] ?? ''));
+    const code = (e as { code?: unknown }).code, reason = escaped((e as Error).message.split('\n')[0] ?? '');
+    const error = codeOf(e, reason, ...process.argv.slice(2, 4));
+    if (error) report(new Failure(reason, error));
+    console.error(reason);
     process.exitCode = e instanceof BadInput || code === 'ERR_PARSE_ARGS_UNKNOWN_OPTION' || code === 'ERR_PARSE_ARGS_INVALID_OPTION_VALUE' || code === 'ERR_PARSE_ARGS_UNEXPECTED_POSITIONAL' ? 2 : 1;
   }
 }

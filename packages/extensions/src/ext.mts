@@ -1,4 +1,4 @@
-// Usage: node ext.mts add <git url | catalog id> [--commit <sha>] | list [--json] [--catalog] | approve <id> [--yes | --confirm <id>] | update <id> [--commit <sha>] | set <id> <key> <value> | grant <id> <action> [--commit <sha>] | revoke <id> <action> | run <id> <command> [--commit <sha>] [--row <json>] [--input <json>] [--confirm] [--json] | run <id> <check> --point <point> (JSON on stdin) | view <id> <view> [--json] | remove <id>
+// Usage: node ext.mts add <git url | catalog id> [--id <id>] [--commit <sha>] [--json] | list [--json] [--catalog] | approve <id> [--yes | --confirm <id>] | update <id> [--commit <sha>] | set <id> <key> <value> | grant <id> <action> [--commit <sha>] | revoke <id> <action> | run <id> <command> [--commit <sha>] [--row <json>] [--input <json>] [--confirm] [--json] | run <id> <check> --point <point> (JSON on stdin) | view <id> <view> [--json] | remove <id>
 // User-scope extension store ($XDG_STATE_HOME/cedarloom/extensions/): fetches one pinned commit with hooks, submodules and filters
 // off, checks cedarloom-extension.json from git's object database, records it as not approved, lists installed or catalog
 // extensions, approves an extension after showing its source, commit, catalog status and contributions, updates an extension
@@ -17,6 +17,7 @@ import { POINTS, type PointName } from '@cedarloom/config/flow';
 import { help } from '@cedarloom/shared/help';
 import { withLock } from '@cedarloom/shared/lock';
 import { escaped } from '@cedarloom/shared/child';
+import { Failure, report } from '@cedarloom/shared/failure';
 import { contributions, FULL_SHA } from '@cedarloom/contracts/manifest';
 import { ID, NAME, parseUrl, type Scheme } from '@cedarloom/contracts/names';
 import { hasNonFiniteNumber, hasSecretSchema, isObject, schemaErrors, validateSchema } from '@cedarloom/contracts/schema';
@@ -28,7 +29,7 @@ import { escapeLines, runExtensionCommand, safeJson } from './run.mts';
 import { CliError, type ExtensionRecord, fail, LOCK_WAIT_MS, own, readMap, readRecords, recordsPath, storeDir, usage, writeMap, writeRecords } from './store.mts';
 import { readRegularJsonFile, storeLock, verifyStoreDir } from './verify.mts';
 import { forgetViews, hasKeptViews, viewData } from './views.mts';
-const USAGE = 'usage: cedarloom ext add <git url | catalog id> [--commit <sha>] | list [--json] [--catalog] | approve <id> [--yes | --confirm <id>] | update <id> [--commit <sha>] | set <id> <key> <value> | grant <id> <action> [--commit <sha>] | revoke <id> <action> | run <id> <command> [--commit <sha>] [--row <json>] [--input <json>] [--confirm] [--json] | run <id> <check> --point <point> (JSON on stdin) | view <id> <view> [--json] | remove <id>';
+const USAGE = 'usage: cedarloom ext add <git url | catalog id> [--id <id>] [--commit <sha>] [--json] | list [--json] [--catalog] | approve <id> [--yes | --confirm <id>] | update <id> [--commit <sha>] | set <id> <key> <value> | grant <id> <action> [--commit <sha>] | revoke <id> <action> | run <id> <command> [--commit <sha>] [--row <json>] [--input <json>] [--confirm] [--json] | run <id> <check> --point <point> (JSON on stdin) | view <id> <view> [--json] | remove <id>';
 const VIEW_USAGE = 'ext view <id> <view> [--json]';
 
 export type ExtOptions = {
@@ -42,26 +43,28 @@ export type ExtOptions = {
   maxOutputBytes?: number;
 };
 
-function parseAddArgs(args: string[], catalogFile: string): { url: string; scheme: Scheme; commit?: string; expectedId?: string } {
-  const { values, positionals } = parseFlags(args, { commit: { type: 'string' } }, USAGE);
-  const [rawTarget] = positionals;
+function parseAddArgs(args: string[], catalogFile: string): { url: string; scheme: Scheme; commit?: string; expectedId?: string; json: boolean } {
+  const { values, positionals } = parseFlags(args, { id: { type: 'string' }, commit: { type: 'string' }, json: { type: 'boolean' } }, USAGE);
+  const [rawTarget] = positionals, json = values.json === true;
   if (rawTarget === undefined || positionals.length > 1) usage(USAGE);
+  if (values.id !== undefined && !ID.test(values.id)) usage(`ext add: invalid extension id: ${escaped(values.id)}`);
   const commit = commitOption(values.commit, 'ext add');
   if (ID.test(rawTarget)) {
     const catalog = loadCatalogOrFail(catalogFile);
     const entry = catalog.find((e) => e.id === rawTarget);
     if (!entry) usage(`ext add: invalid git URL or unknown catalog id: ${escaped(rawTarget)}`);
+    if (values.id !== undefined && values.id !== entry.id) usage(`ext add: --id ${values.id} is not the catalog id ${entry.id}`);
     const parsed = parseUrl(entry.repository);
     if (!parsed) fail(`extension catalog: invalid repository URL for ${entry.id}`);
-    return { ...parsed, commit: commit ?? entry.commit, expectedId: entry.id };
+    return { ...parsed, commit: commit ?? entry.commit, expectedId: entry.id, json };
   }
   const parsed = parseUrl(rawTarget);
   if (!parsed) usage(`ext add: invalid git URL: ${escaped(rawTarget)}`);
-  return commit === undefined ? parsed : { ...parsed, commit };
+  return { ...parsed, json, ...(commit === undefined ? {} : { commit }), ...(values.id === undefined ? {} : { expectedId: values.id }) };
 }
 
 function addExtension(args: string[], rt: Runtime): void {
-  const { url, scheme, commit: given, expectedId } = parseAddArgs(args, rt.catalogFile);
+  const { url, scheme, commit: given, expectedId, json } = parseAddArgs(args, rt.catalogFile);
   const git = gitProgram();
   if (!git) fail('git is in no absolute folder of PATH');
   const store = storeDir(rt.env);
@@ -71,7 +74,7 @@ function addExtension(args: string[], rt: Runtime): void {
     withLock(storeLock(store), () => {
       const records = readRecords(store);
       const existsInStore = readdirSync(store).some((e) => e.toLowerCase() === fetched.id);
-      if (Object.hasOwn(records, fetched.id) || existsInStore) fail(`${fetched.id} is in the store already; ext remove ${fetched.id} first`);
+      if (Object.hasOwn(records, fetched.id) || existsInStore) throw new Failure(`${fetched.id} is in the store already; ext remove ${fetched.id} first`, { code: 'extension.installed', params: { id: fetched.id } });
       const dest = join(store, fetched.id);
       renameSync(fetched.staging, dest);
       const record: ExtensionRecord = { source: url, commit: fetched.commit, approved: false, added: new Date().toISOString(), manifest: fetched.manifest };
@@ -83,7 +86,8 @@ function addExtension(args: string[], rt: Runtime): void {
       }
     }, LOCK_WAIT_MS);
 
-    rt.stdout(`${escaped(fetched.id)} ${escaped(fetched.version)} at ${fetched.commit} from ${escaped(url)}: added, not approved; nothing of it runs until it is approved\n`);
+    if (json) rt.stdout(`${safeJson({ id: fetched.id, version: fetched.version, commit: fetched.commit, source: url, approved: false })}\n`);
+    else rt.stdout(`${escaped(fetched.id)} ${escaped(fetched.version)} at ${fetched.commit} from ${escaped(url)}: added, not approved; nothing of it runs until it is approved\n`);
   } finally {
     rmSync(fetched.staging, { recursive: true, force: true });
   }
@@ -535,6 +539,7 @@ export async function runExt(argv: string[], opts: ExtOptions = {}): Promise<num
     else usage(USAGE);
     return 0;
   } catch (error: unknown) {
+    report(error);
     if (error instanceof CliError) {
       rt.stderr(`${error.message}\n`);
       return error.code;

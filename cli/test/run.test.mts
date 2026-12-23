@@ -40,7 +40,7 @@ test('cli run show: prints the reduced run and its events from the run journal; 
   assert.match(text.stdout, /^run j1: open\n/);
 
   const unknown = cli('run', 'show', 'nope', '--json');
-  assert.deepEqual([unknown.status, unknown.stdout], [1, '']);
+  assert.deepEqual([unknown.status, unknown.stdout], [1, '{"error":{"code":"run.unknown","params":{"run":"nope"}}}\n']);
   assert.match(unknown.stderr, /not found/);
   const torn = join(home, 'state', 'cedarloom', 'watcher', 'runs', 'j2');
   mkdirSync(torn, { mode: 0o700 });

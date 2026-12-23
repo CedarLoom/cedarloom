@@ -335,15 +335,6 @@
       ["expected"],
       " an und wurde ohne Freigabe entfernt."
     ],
-    "extension.id-mismatch-kept": [
-      "Das Repository unter dieser URL gab die Erweiterung ",
-      ["actual"],
-      " statt ",
-      ["expected"],
-      " an, und das automatische Entfernen schlug für ",
-      ["kept"],
-      " fehl. Entfernen Sie sie mit cedarloom ext remove."
-    ],
     "extension.installed": [
       "Die Erweiterung ",
       ["id"],

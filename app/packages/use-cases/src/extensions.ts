@@ -4,7 +4,6 @@ import {
   type ExtensionRunState,
   type ExtensionApprove,
   ExtensionCatalog,
-  ExtensionId,
   type ExtensionInstallApproved,
   type ExtensionInstallUrl,
   ExtensionList,
@@ -259,66 +258,16 @@ export const extensionInstallApproved = async (
   return approved.ok ? extensionList(exec) : approved;
 };
 
-const addedIdFromOutput = (stdout: string): string | null => {
-  const token = stdout.trim().split(/\s+/, 1)[0];
-  if (token === undefined) return null;
-  const parsed = ExtensionId.safeParse(token);
-  return parsed.success ? parsed.data : null;
-};
-
-// Identifies ONLY the single extension created by this `ext add <url>` call, leaving any unrelated concurrent addition alone.
-const ownCreatedEntry = (
-  created: ExtensionList,
-  addedStdout: string,
-  url: string,
-): ExtensionList[number] | undefined => {
-  const fromUrl = created.filter((one) => one.source === url);
-  if (fromUrl.length === 1) return fromUrl[0];
-  const printedId = addedIdFromOutput(addedStdout);
-  if (printedId !== null) {
-    const byId = created.find((one) => one.id === printedId && (one.source === undefined || one.source === url));
-    if (byId !== undefined) return byId;
-  }
-  return created.length === 1 && created[0]?.source === undefined ? created[0] : undefined;
-};
-
 /**
- * Installs an extension from a git URL through `cedarloom ext add <url>`, verifies its declared id matches the typed id
- * (removing only that mismatched addition without touching unrelated installs), and approves it with `--confirm <id>`.
+ * Installs an extension from a git URL through `cedarloom ext add <url> --id <id>`, which installs nothing when its manifest
+ * declares another id, and approves it with `--confirm <id>`.
  */
 export const extensionInstallUrl = async (
   exec: Exec,
   { url, id }: ExtensionInstallUrl,
 ): Promise<Opened<ExtensionList>> => {
-  const before = await extensionList(exec);
-  if (!before.ok) return before;
-  if (before.value.some((one) => one.id === id)) {
-    return { ok: false, refusal: { code: 'extension.installed', params: { id } } };
-  }
-  const beforeIds = new Set(before.value.map((one) => one.id));
-  const added = await printed(exec, 'cedarloom', ['ext', 'add', url]);
+  const added = await whole(exec, 'cedarloom', ['ext', 'add', url, '--id', id, '--json'], z.json());
   if (!added.ok) return added;
-  const after = await extensionList(exec);
-  if (!after.ok) return after;
-  const created = after.value.filter((one) => !beforeIds.has(one.id));
-  const mine = ownCreatedEntry(created, added.value, url);
-  if (mine === undefined) {
-    const actual = created.map((one) => one.id).join(', ') || 'none';
-    return {
-      ok: false,
-      refusal: { code: 'extension.id-mismatch-kept', params: { expected: id, actual, kept: actual } },
-    };
-  }
-  if (mine.id !== id) {
-    const removed = await printed(exec, 'cedarloom', ['ext', 'remove', mine.id]);
-    if (!removed.ok) {
-      return {
-        ok: false,
-        refusal: { code: 'extension.id-mismatch-kept', params: { expected: id, actual: mine.id, kept: mine.id } },
-      };
-    }
-    return { ok: false, refusal: { code: 'extension.id-mismatch', params: { expected: id, actual: mine.id } } };
-  }
   const approved = await printed(exec, 'cedarloom', ['ext', 'approve', id, '--confirm', id]);
   return approved.ok ? extensionList(exec) : approved;
 };

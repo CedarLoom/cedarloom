@@ -175,7 +175,7 @@ const scoreTask = () => {
 const extRun = () => recorded(`ext-run-${args[3]}.json`);
 const isExtRun = args[0] === 'ext' && args[1] === 'run' && args[2] === 'cswap' && args[4] === '--json';
 const isExtSet = args[0] === 'ext' && args[1] === 'set' && args[2] === 'cswap' && args.length === 5;
-const isExtAdd = args[0] === 'ext' && args[1] === 'add' && args.length === 3;
+const isExtAdd = args[0] === 'ext' && args[1] === 'add' && (args.length === 3 || (args.length === 6 && args[3] === '--id' && args[5] === '--json'));
 const isExtApprove =
   args[0] === 'ext' &&
   args[1] === 'approve' &&
@@ -238,7 +238,7 @@ const answer =
   (isConfigSet ? configSet : undefined) ??
   (isExtRun ? extRun : undefined) ??
   (isExtSet ? () => `cswap: ${args[3]} set\n` : undefined) ??
-  (isExtAdd ? () => `${args[2]}: added\n` : undefined) ??
+  (isExtAdd ? () => (args[3] === '--id' ? JSON.stringify({ id: args[4] }) : `${args[2]}: added\n`) : undefined) ??
   (isExtApprove ? () => `Approved ${args[2]}.\n` : undefined) ??
   (isExtUpdate ? () => `${args[2]}: updated\n` : undefined) ??
   (isExtRemove ? () => `Removed ${args[2]}.\n` : undefined) ??
@@ -265,7 +265,7 @@ const answer =
           }
           return JSON.stringify(doc);
         }
-        process.stderr.write(`flow template ${args[2]}: not found\n`);
+        console.log(JSON.stringify({ error: { code: 'flow.unknown', params: { id: args[2] } } }));
         process.exit(1);
       }
     : undefined) ??

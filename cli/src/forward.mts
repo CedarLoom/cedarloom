@@ -1,11 +1,41 @@
 // Commands that hand their arguments to a script of the installed plugin.
+import { spawn } from 'node:child_process';
+import { type Coded } from '@cedarloom/shared/failure';
+import { Ended } from './failure.mts';
 import { run } from './process.mts';
 
-// Runs script in this terminal; its exit status is this command's.
-export function forward(script: string, args: string[]) {
-  const out = run(process.execPath, [script, ...args], { stdio: 'inherit', windowsHide: true });
-  if (out.stderr) console.error(out.stderr);
-  process.exitCode = out.status;
+// Starts script with this command's stdin and stderr, its output piped or this command's own; ended: its exit status and the code it
+// handed over (report in packages/shared/src/failure.mts).
+function start(script: string, args: string[], stdout: 'pipe' | 'inherit') {
+  const child = spawn(process.execPath, [script, ...args], { stdio: ['inherit', stdout, 'inherit', 'ipc'], windowsHide: true });
+  let error: Coded | undefined;
+  child.on('message', (sent) => { error = sent as Coded; });
+  const ended = new Promise<{ status: number; error: Coded | undefined }>((done) => {
+    child.on('error', () => done({ status: 127, error }));
+    child.on('close', (code) => done({ status: code ?? 1, error }));
+  });
+  return { child, ended };
+}
+
+// Runs script and hands on its output; its exit status is this command's. With --json, a script that fails without a document of its
+// own, or hands over a code, ends this command with the error document. signals: those that stop this command stop the script too.
+export async function forward(script: string, args: string[], signals: NodeJS.Signals[] = []): Promise<void> {
+  const { child, ended } = start(script, args, args.includes('--json') ? 'pipe' : 'inherit');
+  let printed = false;
+  child.stdout?.on('data', () => { printed = true; }).pipe(process.stdout, { end: false });
+  for (const signal of signals) process.on(signal, () => { child.kill(signal); });
+  const { status, error } = await ended;
+  if (status !== 0 && (error || !printed)) throw new Ended(status, error);
+  process.exitCode = status;
+}
+// The JSON document script prints; one that fails ends this command with its status and code.
+export async function documentOf(script: string, args: string[]): Promise<unknown> {
+  const { child, ended } = start(script, args, 'pipe');
+  let text = '';
+  child.stdout?.setEncoding('utf8').on('data', (d: string) => { text += d; });
+  const { status, error } = await ended;
+  if (status !== 0) throw new Ended(status, error);
+  return JSON.parse(text);
 }
 // What script prints, which can be megabytes; one that fails throws its stderr, else that it failed.
 export function outputOf(script: string, args: string[], failed: string): string {
