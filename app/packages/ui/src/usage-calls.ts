@@ -69,11 +69,12 @@ const mergeCall = (total: CallSummary | undefined, call: Call, key: string): Cal
 
 /**
  * Sums call rows across repositories by kind, name and agent, computes each row's error rate, ranks each kind by `sort`
- * and keeps at most `top` rows per kind. Missing optional fields from older reports stay null.
+ * and keeps at most `top` rows per kind, without the reads of reference files, which the table does not show. Missing optional fields from older reports stay null.
  */
 export const summarizeCalls = (calls: readonly Call[], sort: CallSort, top: number): CallSummary[] => {
   const sums = new Map<string, CallSummary>();
   for (const call of calls) {
+    if (call.kind === 'reference') continue;
     const key = JSON.stringify([call.kind, call.name, call.agent]);
     sums.set(key, mergeCall(sums.get(key), call, key));
   }

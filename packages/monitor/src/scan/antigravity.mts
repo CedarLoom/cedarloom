@@ -3,7 +3,7 @@ import { basename, dirname, join, sep } from 'node:path';
 import { antigravityFolders } from '@cedarloom/shared/state';
 import { resultChars } from '../context.mts';
 import { entries, files, readObject } from './files.mts';
-import { addSpent, folderOf, hasTokens, NAME, name, type Reader, type Scan, type Spent, splitSpent, type Usage, type Window, zero } from './usage.mts';
+import { addSpent, folderOf, hasTokens, NAME, name, references, type Reader, type Scan, type Spent, splitSpent, type Usage, type Window, zero } from './usage.mts';
 
 type Step = { type?: unknown; status?: unknown; created_at?: unknown; model?: unknown; tool_calls?: unknown; content?: unknown; input_tokens?: unknown; output_tokens?: unknown; cache_read_tokens?: unknown };
 type Call = { name?: unknown; args?: { TypeName?: unknown; Path?: unknown } };
@@ -122,6 +122,7 @@ async function read(scan: Scan) {
             skillRow = count.bump(time, 'skill', name(basename(dirname(path))));
             rows.push(skillRow);
           }
+          if (tool === 'read_file' || tool === 'run_command') for (const reference of references(JSON.stringify(call?.args ?? null))) rows.push(count.bump(time, 'reference', reference));
           return { tool, rows, subagent: subRow, skill: skillRow };
         });
         if (spent && toolRows.length) splitSpent(toolRows, spent);

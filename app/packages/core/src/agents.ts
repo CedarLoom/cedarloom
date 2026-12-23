@@ -19,7 +19,17 @@ export const ModelGrade = z.enum(['fast', 'standard', 'frontier']);
 export type ModelGrade = z.infer<typeof ModelGrade>;
 
 /** Every model role the config knows, as `models.<role>`. */
-export const ModelRole = z.enum(['build', 'review', 'verify', 'light', 'judge', 'improve', 'analyze', 'fableFallback']);
+export const ModelRole = z.enum([
+  'build',
+  'review',
+  'verify',
+  'light',
+  'judge',
+  'improve',
+  'analyze',
+  'triage',
+  'fableFallback',
+]);
 export type ModelRole = z.infer<typeof ModelRole>;
 
 // Roles a repository's project config (cedarloom.json) may set; the others spend this machine's usage.
@@ -55,6 +65,7 @@ export const ConfigShow = z.object({
     judge: ShowRole,
     improve: ShowRole,
     analyze: ShowRole,
+    triage: ShowRole,
     levels: z.object({
       build: perRisk(ShowRole),
       review: perRisk(z.array(ShowReviewer)),
@@ -182,6 +193,7 @@ const inEffectOf = (models: ConfigShow['models']): RoleInEffect[] => {
     single('judge', models.judge),
     single('improve', models.improve),
     single('analyze', models.analyze),
+    single('triage', models.triage),
   ];
 };
 

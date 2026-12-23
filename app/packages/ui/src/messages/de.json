@@ -116,6 +116,7 @@
           "judge": ["Bewertet Aufträge mit den Rubrik-Bewertern."],
           "improve": ["Der Verbesserungsschritt des Kaizen-Skills."],
           "analyze": ["Die wöchentliche Analyse des Watchers."],
+          "triage": ["Schlägt die Risiko- und Prioritätslabels vor, die einem Ticket fehlen."],
           "fableFallback": ["Was läuft, wenn das Fable-Kontingent jedes Kontos voll ist."],
           "other": [["role"]]
         }
@@ -133,6 +134,7 @@
           "judge": ["Bewerten"],
           "improve": ["Verbessern"],
           "analyze": ["Analysieren"],
+          "triage": ["Triage"],
           "fableFallback": ["Fable-Ersatz"],
           "other": [["role"]]
         }
@@ -2050,6 +2052,7 @@
           "mishaps": ["Pannen"],
           "proposals": ["Vorschläge"],
           "choices": ["Für Sie getroffene Entscheidungen"],
+          "triage": ["Triage"],
           "other": [["tab"]]
         }
       ]
@@ -2983,6 +2986,12 @@
           "flow_triggers_backlog_merges_enabled": [
             "Startet eine Backlog-Prüfung (builtin/backlog) nach 25 Merges auf den Standard-Branch. Standardmäßig aus."
           ],
+          "flow_triggers_triage_enabled": [
+            "Versieht täglich um 05:00 die offenen Tickets ohne Risiko- oder Prioritäts-Label mit dem fehlenden Label (builtin/triage). Standardmäßig aus."
+          ],
+          "flow_triggers_triage_opened_enabled": [
+            "Versieht ein neues Ticket ohne Risiko- oder Prioritäts-Label beim Öffnen mit dem fehlenden Label (builtin/triage). Standardmäßig aus."
+          ],
           "other": ["Lässt den Watcher die Läufe dieses Features selbst starten."]
         }
       ]
@@ -3415,6 +3424,34 @@
           "unread": ["Status unbekannt"],
           "offline": ["App offline"],
           "other": ["Gestoppt"]
+        }
+      ]
+    ],
+    "ui.triage.empty": [
+      [
+        "ran",
+        "select",
+        {
+          "yes": ["Keinem offenen Ticket fehlte ein Risiko- oder Prioritäts-Label."],
+          "no": [
+            "Es lief noch keine Triage. Schalten Sie den Trigger triage ein oder führen Sie cedarloom triage aus."
+          ],
+          "other": [["ran"]]
+        }
+      ]
+    ],
+    "ui.triage.ran": [
+      ["by", "select", { "trigger": ["Triage durch ihren Trigger"], "hand": ["Triage von Hand"], "other": [["by"]] }]
+    ],
+    "ui.triage.result": [
+      [
+        "result",
+        "select",
+        {
+          "thin": ["Zu knapp, um danach zu bauen"],
+          "complete": ["Es fehlte kein Label mehr"],
+          "none": ["Keine Triage"],
+          "other": [["result"]]
         }
       ]
     ],

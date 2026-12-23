@@ -1,0 +1,31 @@
+{
+  "repo": "acme/app",
+  "at": "2026-12-14T05:00:12.000Z",
+  "run": "flow-1797224400000-1a2b3c4d",
+  "tickets": [
+    {
+      "repo": "acme/app",
+      "number": 52,
+      "title": "Round the totals of an invoice",
+      "url": "https://github.com/acme/app/issues/52",
+      "updatedAt": "2026-12-13T09:12:00Z",
+      "labels": ["cl:risk:elevated", "cl:p2"],
+      "reason": "It changes the sums customers pay.",
+      "value": "Customers see wrong totals now.",
+      "missing": [],
+      "problem": null
+    },
+    {
+      "repo": "acme/app",
+      "number": 57,
+      "title": "Make the search better",
+      "url": "https://github.com/acme/app/issues/57",
+      "updatedAt": "2026-12-13T10:40:00Z",
+      "labels": [],
+      "reason": "It changes one view.",
+      "value": "No user asked for it yet.",
+      "missing": ["Which search is meant.", "What a better result is."],
+      "problem": null
+    }
+  ]
+}
