@@ -24,7 +24,7 @@ writeFileSync(join(bin, 'gh'), `#!/bin/sh
 case "$*" in
   "pr list -R o/off --state open"*) echo '[]' ;;
   "pr view 7 -R o/off --json number,"*) echo '{"number":7,"state":"MERGED","author":{"login":"me"},"body":"","headRefName":"feat/5-x","headRefOid":"a1","baseRefName":"main","isDraft":false,"isCrossRepository":false,"labels":[],"mergeStateStatus":"UNKNOWN","autoMergeRequest":null,"createdAt":"2026-12-09T01:00:00Z","closedAt":"2026-12-09T03:00:00Z","mergedAt":"2026-12-09T03:00:00Z","mergeCommit":null}' ;;
-  "pr view 7 -R o/off --json commits --jq "*) : ;;
+  "api --paginate repos/o/off/pulls/7/commits"*) : ;;
   "api --paginate repos/o/off/actions/runs"*|"api -i repos/o/off/issues/7/"*|"api -i repos/o/off/pulls/7/"*) ;;
   *) exit 1 ;;
 esac

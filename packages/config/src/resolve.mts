@@ -5,6 +5,7 @@ import { ADDED_UP, OFF_WINS, REPO_SETTINGS, USER_ONLY } from './setting-keys.mts
 import { type AccountSettings, resolveAccounts } from './settings-accounts.mts';
 import { type ActionSettings, resolveActions } from './settings-actions.mts';
 import { ALERT_SOURCES, type AlertSettings, resolveAlerts } from './settings-alerts.mts';
+import { BRANCH_RULE_SOURCES, type BranchRuleSettings, resolveBranchRules } from './settings-branch-rules.mts';
 import { FLOW_SOURCES, type FlowSettings, resolveFlow } from './settings-flow.mts';
 import { FEATURE_SOURCES, type GuardSettings, LABEL_SOURCES, resolveGuard } from './settings-guard.mts';
 import { DECISION_SOURCES, type MergeSettings, resolveMerge, REVIEW_BOT_SOURCES } from './settings-merge.mts';
@@ -30,13 +31,13 @@ export type Resolved = {
   // The notice for the model candidates of the user config, its owners and repos sections included, that the loader skips
   // (skipped-candidates.mts); empty where it skips none.
   skipped: string[];
-} & RoleSettings & GuardSettings & MonitorSettings & MergeSettings & FlowSettings & ProviderSettings & AlertSettings & AccountSettings & WatchSettings & SessionSettings & ModelSettings & ActionSettings;
+} & RoleSettings & GuardSettings & MonitorSettings & MergeSettings & BranchRuleSettings & FlowSettings & ProviderSettings & AlertSettings & AccountSettings & WatchSettings & SessionSettings & ModelSettings & ActionSettings;
 
 // The keys sources names: each feature and each setting, labels by their fields; the model roles carry their own layer.
 const SOURCE_KEYS = [
   ...FEATURE_SOURCES,
-  ...REPO_SETTINGS.filter((k) => !['features', 'alerts', 'bench', 'providers', 'labels', 'reviewBots', 'flow', 'gate', 'decisions'].includes(k)),
-  ...DECISION_SOURCES, ...FLOW_SOURCES, ...PROVIDER_SOURCES, ...LABEL_SOURCES, ...REVIEW_BOT_SOURCES, ...BENCH_SOURCES, ...ALERT_SOURCES,
+  ...REPO_SETTINGS.filter((k) => !['features', 'alerts', 'bench', 'providers', 'labels', 'reviewBots', 'branchRules', 'flow', 'gate', 'decisions'].includes(k)),
+  ...DECISION_SOURCES, ...FLOW_SOURCES, ...PROVIDER_SOURCES, ...LABEL_SOURCES, ...REVIEW_BOT_SOURCES, ...BRANCH_RULE_SOURCES, ...BENCH_SOURCES, ...ALERT_SOURCES,
   ...USER_ONLY, 'priority', ...MONITOR_SOURCES,
 ];
 
@@ -114,6 +115,7 @@ export function resolveFull(lookup: Lookup = {}): { result: Resolved; defaultSes
       ...guard,
       ...resolveMonitor(all),
       ...resolveMerge(all),
+      ...resolveBranchRules(all),
       ...flow.settings,
       ...resolveProviderSettings(all),
       ...resolveAlerts(all),

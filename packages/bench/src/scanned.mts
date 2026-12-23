@@ -67,8 +67,8 @@ async function session(w: Worker, prompt: string, { cwd, env, cap, timeoutMs, on
   const models = typeof read === 'string' ? [] : read.models;
   // The scan names no account of a Codex or Antigravity session.
   // shortcut: no tool calls of a Codex or Antigravity run are read, as their output format is not parsed here; add them when it is.
-  // shortcut: a signed-out Codex, Antigravity or OpenCode worker is not told apart and fails its run alone; add it once its output is known.
+  // shortcut: a signed-out Codex or Antigravity worker is not told apart and fails its run alone; add it once its output is known.
   return { tokens, account: null, capped, timedOut, error, halt: !stopped && limited, calls: '', transcript: output, models };
 }
 
-export const scanned = (facts: Pick<BenchHost, 'needsEffort' | 'routed'> = {}): BenchHost => ({ session, scanned: true, ...facts });
+export const scanned = (facts: Pick<BenchHost, 'needsEffort'> = {}): BenchHost => ({ session, scanned: true, ...facts });

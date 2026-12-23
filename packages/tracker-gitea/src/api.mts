@@ -39,7 +39,7 @@ export type GtActionRun = {
 // ended, workflow_id the workflow's file name, prettyref the branch or tag, `#<n>` for a pull request's run, whose event_payload
 // (JSON text) names the head.
 export type GtForgejoRun = { id: number; workflow_id: string; status: string; commit_sha: string; event: string; trigger_event?: string; prettyref?: string; event_payload?: string; is_fork_pull_request?: boolean; created: string; updated: string; stopped?: string; index_in_repo: number; html_url: string };
-export type GtActionJob = { id: number; name: string; status?: string; conclusion?: string | null; started_at?: string | null; completed_at?: string | null; html_url?: string; steps?: { name: string; conclusion?: string | null; started_at?: string | null; completed_at?: string | null }[] };
+export type GtActionJob = { id: number; name: string; status?: string; conclusion?: string | null; started_at?: string | null; completed_at?: string | null; html_url?: string; steps?: { name: string; status?: string; conclusion?: string | null; started_at?: string | null; completed_at?: string | null; started?: string | null; stopped?: string | null }[] };
 export type GtWorkflow = { id: number; state?: string };
 export type GtTeam = { id: number; name: string };
 export type GtTimeline = { id?: number; type?: string; body?: string; removed_assignee?: boolean; created_at?: string; old_title?: string; new_title?: string; assignee?: GtUser | null; assignee_team?: { name?: string } | null; ref_action?: string; ref_issue?: { number?: number; pull_request?: unknown; repository?: { full_name?: string } | null } | null };
