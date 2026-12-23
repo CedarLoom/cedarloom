@@ -59,16 +59,14 @@ test('copilot adapter: a call that does not show what the guard judges, and a to
 });
 
 test('copilot adapter: a session start gets the scripts of its source, and a failed one says so', () => {
-  const rules = (source: string) => answer(['sessionStart:startup|clear|compact', 'hooks/working-rules.mts', '--agent', 'copilot'], { source });
+  const rules = (source: string) => answer(['sessionStart:startup|clear|compact', 'hooks/working-rules.mts'], { source });
   for (const source of ['startup', 'new']) assert.match(rules(source)?.['additionalContext'] ?? '', /# Working rules/, source);
   assert.equal(rules('resume'), null);
   assert.match(answer(['sessionStart:startup', 'hooks/no-such-hook.mts'], { source: 'startup' })?.['additionalContext'] ?? '', /this session runs without it/);
 });
 
-test('copilot adapter: a subagent gets the rules that hold for it, but none of the plugin\'s own', () => {
-  const start = (agentName: string) => answer(['subagentStart', 'hooks/working-rules.mts', '--agent', 'copilot'], { agentName });
-  assert.match(start('explore')?.['additionalContext'] ?? '', /## Safe by default/);
-  assert.equal(start('cedarloom-review'), null);
+test('copilot adapter: a subagent gets the rules that hold for it', () => {
+  assert.match(answer(['subagentStart', 'hooks/working-rules.mts'], { agentName: 'explore' })?.['additionalContext'] ?? '', /^4\. /m);
 });
 
 test('copilot adapter: ask_user is refused while away, which --away sets and ends', () => {

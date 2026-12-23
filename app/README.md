@@ -11,7 +11,7 @@
 [![Checks](https://github.com/CedarLoom/cedarloom/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/CedarLoom/cedarloom/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](../REUSE.toml)
 
-The CedarLoom app shows your project and CedarLoom's watcher in your browser: the checks, the history of what was done, and every issue from ready to merged. The app belongs to CedarLoom, the [cedarloom plugin](https://cedarloom.github.io/cedarloom/) for Claude Code, Codex, Antigravity and OpenCode, releases with it at one version, and works without it.
+The CedarLoom app shows your project and CedarLoom's watcher in your browser: the checks, the history of what was done, and every issue from ready to merged. The app belongs to CedarLoom, the [cedarloom plugin](https://cedarloom.github.io/cedarloom/) for Claude Code, Codex, Antigravity, OpenCode and Copilot CLI, releases with it at one version, and works without it.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/board-dark.png">
@@ -31,6 +31,8 @@ npx @cedarloom/app
 It opens a page on your computer and runs until you press Ctrl+C. For the short name `cedarloom-app`, install it once with `npm i -g @cedarloom/app`.
 
 Every view reads the output of the [`cedarloom` command](https://cedarloom.github.io/cedarloom/cli) at the app's own version, which `cedarloom capabilities --json` prints (`cedarloom update` brings both to one version, and the app's Update CedarLoom button runs it and restarts the app at that version), and Projects and the Shortcuts tab of Settings also read `gh`; without them, those views say how to install the command.
+
+Tasks filters by who created a task, its status, model and period, and under More filters by who built it, the work done, its problem, agent, risk, priority and flow; the tiles, trends and list follow, and the address keeps the choice. `cedarloom tasks` takes the same filters as options.
 
 ## More
 

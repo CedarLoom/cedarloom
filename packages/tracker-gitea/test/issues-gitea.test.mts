@@ -276,3 +276,12 @@ test('gitea outside edit: Gitea names no editor, so an issue or comment changed 
   assert.deepEqual(giteaIssues(replay([comment('2026-06-05T12:00:00Z')]).run).comments('octocat/Hello-World', 42, false)[0]!.editors, []);
   assert.deepEqual(giteaIssues(replay([comment('2026-06-06T12:00:00Z')]).run).comments('octocat/Hello-World', 42, false)[0]!.editors, [{ author: null, association: 'NONE' }]);
 });
+
+test('gitea origins: each issue read, a missing one left out, a bot by its login', () => withEnv({ GITEA_HOST: 'https://gitea.example.org', GITEA_TOKEN: 'gt-tok' }, () => {
+  const reply = (status: number, body: object) => JSON.stringify({ status, headers: {}, body: JSON.stringify(body) });
+  const { run } = replay([reply(200, { number: 1, title: 'A', body: 'B', user: { login: 'ada' }, labels: [{ id: 1, name: 'cl:p1' }] }), reply(404, { message: 'not found' }), reply(200, { number: 3, title: 'C', body: '', user: { login: 'renovate[bot]' }, labels: [] })]);
+  assert.deepEqual([...giteaIssues(run).origins('octocat/Hello-World', [1, 2, 3])], [
+    [1, { title: 'A', author: 'ada', association: null, bot: false, labels: ['cl:p1'], body: 'B' }],
+    [3, { title: 'C', author: 'renovate[bot]', association: null, bot: true, labels: [], body: '' }],
+  ]);
+}));

@@ -56,8 +56,8 @@ test('antigravity adapter: the working rules arrive as an injected system messag
   const [step] = answer('hooks/working-rules.mts', { hookEventName: 'SessionStart' }).injectSteps;
   assert.ok(step.systemMessage.systemMessage.length > 0);
   assert.deepEqual(answer('hooks/working-rules.mts', { hookEventName: 'SessionStart' }, { features: { rules: false } }), {});
-  const [configStep] = answer('hooks/config.mts . --hook --agent antigravity', { hookEventName: 'SessionStart' }, { providers: { issues: 'linear' } }).injectSteps;
-  assert.match(configStep.systemMessage.systemMessage, /^CedarLoom: active \(v\d+\.\d+\.\d+; skills: .*workflow.*; tracker: linear; features: rules, guard, away, scores\)\n/);
+  const [configStep] = answer('hooks/config.mts . --hook --agent antigravity', { hookEventName: 'SessionStart' }).injectSteps;
+  assert.equal(configStep.systemMessage.systemMessage, 'CedarLoom: active');
 });
 
 test('antigravity adapter: the question tool is refused while the mode is away and allowed while here', () => {

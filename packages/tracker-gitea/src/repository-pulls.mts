@@ -6,7 +6,7 @@ import type { ListedPullRequest, OpenPullRequest, PullRequest, PullRequestRef, R
 import { PER_POLL, type PullEventItem, type RunItem, repositoryEvents } from '@cedarloom/providers/tracker/repository-events';
 import { type GiteaApi, type GtBranch, type GtCommit, type GtForgejoRun, type GtPr, type GtPrFile, type GtReviewComment, type GtTimeline, type GtUser, isBotLogin, positiveId, repoPath, safePath } from './api.mts';
 import { linksOf, originFromCwd } from './links.mts';
-import { rawRunsOf, runConclusionOf } from './repository-reads.mts';
+import { rawRunsOf, runBranch, runConclusionOf } from './repository-reads.mts';
 import { checksOf, reviewDecisionOf, reviewStateOf } from './repository-rules.mts';
 
 // A review comment's thread, which Gitea does not name: the comments at one place of one diff hunk.
@@ -18,18 +18,6 @@ const TESTED_MS = 5 * 60_000;
 // Gitea tests a pull request this long untouched only once someone opens it (DELAY_CHECK_FOR_INACTIVE_DAYS, default 7), so until then its
 // mergeable false says nothing.
 const GITEA_DELAYS_MS = 7 * 86_400_000;
-
-// The head branch a Forgejo run ran on: a pull request's run names it only in its event's payload.
-const runBranch = (r: GtForgejoRun): string | null => {
-  let head: unknown;
-  try {
-    head = JSON.parse(r.event_payload || '{}')?.pull_request?.head?.ref;
-  } catch {
-    // no payload to read: prettyref alone
-  }
-  if (typeof head === 'string' && head) return head;
-  return r.prettyref && !r.prettyref.startsWith('#') ? r.prettyref : null;
-};
 
 const isCrossRepo = (pr: GtPr): boolean => {
   const head = pr.head?.repo?.full_name?.toLowerCase();

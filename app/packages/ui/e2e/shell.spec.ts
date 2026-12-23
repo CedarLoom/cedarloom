@@ -280,8 +280,8 @@ test('in tables numbers align right, an empty cell reads none and references lin
   const listed = panel.getByRole('table').filter({ has: page.getByRole('columnheader', { name: 'Outcome' }) });
   await expect(listed.getByRole('columnheader', { name: 'Score' })).toHaveCSS('text-align', 'right');
   const running = listed.getByRole('row', { name: /acme\/app#18/ });
-  await expect(running.getByRole('cell').nth(3)).toHaveCSS('text-align', 'right');
-  await expect(running.getByRole('cell').nth(3)).toHaveCSS('font-variant-numeric', 'tabular-nums');
+  await expect(running.getByRole('cell').nth(4)).toHaveCSS('text-align', 'right');
+  await expect(running.getByRole('cell').nth(4)).toHaveCSS('font-variant-numeric', 'tabular-nums');
   await expect(running.getByRole('cell', { name: 'none', exact: true }).first()).toBeVisible();
   await accessibleInBoth(page);
 

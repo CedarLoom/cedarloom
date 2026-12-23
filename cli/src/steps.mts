@@ -15,8 +15,10 @@ import { endedByUpdate, watcherNotes } from './watcher-state.mts';
 // command runs in the script after a y/N, one of the merge kind in cedarloom merge instead; one with a page is printed at the script's
 // end. A new kind is one entry of TODO_KINDS.
 type OpenQuestion = { id: string; recommended?: string; options: { letter: string; label: string; recommended?: boolean }[] };
-export type Step = { kind: string; target: string; reason: string; command?: string[]; page?: string; sensitive?: string[]; unblocks?: number; createdAt?: string | null; question?: OpenQuestion };
-type Kind = { id: string; targets: (notRead: (text: string) => void, refresh?: boolean) => Promise<string[]>; open: (target: string) => Promise<string | null>; command?: (target: string) => Promise<string[] | null>; page?: (target: string) => Promise<string | null>; sensitive?: (target: string) => Promise<string[]>; createdAt?: (target: string) => Promise<string | null>; question?: (target: string) => Promise<OpenQuestion | null> };
+export type Step = { kind: string; target: string; reason: string; command?: string[]; page?: string; sensitive?: string[]; unblocks?: number; createdAt?: string | null; at?: string; question?: OpenQuestion };
+// When a step last asked for the owner, where its read gives a time, and the open question of its issue or pull request.
+type Asked = { at?: string; question?: OpenQuestion };
+type Kind = { id: string; targets: (notRead: (text: string) => void, refresh?: boolean) => Promise<string[]>; open: (target: string) => Promise<string | null>; command?: (target: string) => Promise<string[] | null>; page?: (target: string) => Promise<string | null>; sensitive?: (target: string) => Promise<string[]>; createdAt?: (target: string) => Promise<string | null>; asked?: (target: string) => Promise<Asked> };
 
 // Why the watcher waits for the owner's start, by its status; null while it runs.
 export function watcherStep(status: Doc): string | null {
@@ -73,7 +75,7 @@ export const TODO_KINDS: Kind[] = [
     command: async (t) => { const [repo, , pr] = await prOf(t); return labelled(pr, (await labelsFor(repo)).needsHuman) ? null : ['cedarloom', 'merge']; },
     page: async (t) => { const [repo, , pr] = await prOf(t); return labelled(pr, (await labelsFor(repo)).needsHuman) ? pr.url : null; },
     createdAt: async (t) => { const [, , pr] = await prOf(t); return typeof pr.createdAt === 'string' && pr.createdAt ? pr.createdAt : null; },
-    question: async (t) => { const [repo, , pr] = await prOf(t); return labelled(pr, (await labelsFor(repo)).needsHuman) && (await resolving()).providers?.['issues'] === 'github' ? readOpenQuestion(t) : null; },
+    asked: async (t) => { const [repo, , pr] = await prOf(t); return labelled(pr, (await labelsFor(repo)).needsHuman) && (await resolving()).providers?.['issues'] === 'github' ? readAsked(t) : {}; },
   },
   {
     id: 'needs-human', targets: openPrs,
@@ -86,7 +88,7 @@ export const TODO_KINDS: Kind[] = [
     sensitive: async (t) => { const [repo, , pr] = await prOf(t); return (await comesBack(repo, pr)) ?? []; },
     page: async (t) => { const [, , pr] = await prOf(t); return pr.url; },
     createdAt: async (t) => { const [, , pr] = await prOf(t); return typeof pr.createdAt === 'string' && pr.createdAt ? pr.createdAt : null; },
-    question: readOpenQuestion,
+    asked: (t) => readAsked(t),
   },
   {
     // A step the running watcher left to the owner (its note held for the owner), as a failed push-only run on a default branch, with
@@ -94,6 +96,7 @@ export const TODO_KINDS: Kind[] = [
     id: 'owner', targets: async () => [...watcherNotes().values()].filter((n) => n.hold === 'owner').map((n) => n.key),
     open: async (t) => { const n = watcherNotes().get(t.toLowerCase()); return n?.hold === 'owner' ? n.text : null; },
     page: async (t) => /https:\/\/[^\s,]+/.exec(watcherNotes().get(t.toLowerCase())?.text ?? '')?.[0] ?? '',
+    asked: async (t) => askedAt(watcherNotes().get(t.toLowerCase())?.at),
   },
   {
     // An open issue that waits for the owner's answer, with its page; one with the deferred label the owner put off.
@@ -106,25 +109,36 @@ export const TODO_KINDS: Kind[] = [
     },
     page: async (t) => { const [, , issue] = await issueOf(t); return issue.url; },
     createdAt: async (t) => { const [, , issue] = await issueOf(t); return issue.createdAt; },
-    question: readOpenQuestion,
+    asked: async (t) => { const [repo, , issue] = await issueOf(t); const l = await labelsFor(repo); return readAsked(t, !issue.labels.includes(l.needsHuman.toLowerCase())); },
   },
 ];
 
-// Best-effort read of the active structured CedarLoom question on target through the installed plugin's question.mts open.
-async function readOpenQuestion(target: string): Promise<OpenQuestion | null> {
+// The newest of times that parses, as an ISO time.
+function askedAt(...times: (string | null | undefined)[]): Asked {
+  const newest = Math.max(...times.map((t) => Date.parse(t ?? '')).filter(Number.isFinite));
+  return Number.isFinite(newest) ? { at: new Date(newest).toISOString() } : {};
+}
+// Best-effort read of target: its active structured CedarLoom question through the installed plugin's question.mts open, and the newest
+// of that question and the last addition of the label that holds target. decides: that label is the decision label, whose issue
+// cedarloom answer takes no letter for, so it has no question.
+async function readAsked(target: string, decides = false): Promise<Asked> {
   const m = /^(.+)#(\d+)$/.exec(target);
   const folder = pluginInstall()?.folder;
-  if (!m?.[1] || !REPO_NAME.test(m[1]) || !folder) return null;
+  if (!m?.[1] || !REPO_NAME.test(m[1]) || !folder) return {};
   try {
     const repo = m[1], n = Number(m[2]);
-    const { needsHuman } = await labelsFor(repo);
-    const read = await host<Record<string, unknown>>('issues', 'questionRead', repo, repo, n, needsHuman);
+    const l = await labelsFor(repo);
+    const read = await host<{ needsHuman: { labelled: string | null } }>('issues', 'questionRead', repo, repo, n, decides ? l.decision : l.needsHuman);
+    const label = askedAt(read.needsHuman.labelled);
+    if (decides) return label;
     const out = await scriptGate(() => started(process.execPath, [scriptIn(folder, 'packages/shared/src/question.mts'), 'open'], { input: JSON.stringify(read) }));
-    if (out.status !== 0 || !out.stdout.trim()) return null;
-    const parsed = JSON.parse(out.stdout) as OpenQuestion | null;
-    return isObject(parsed) && typeof parsed['id'] === 'string' && Array.isArray(parsed['options']) ? parsed : null;
+    if (out.status !== 0 || !out.stdout.trim()) return label;
+    const parsed = JSON.parse(out.stdout) as (OpenQuestion & { at: string }) | null;
+    if (!isObject(parsed) || typeof parsed['id'] !== 'string' || !Array.isArray(parsed['options'])) return label;
+    const { at, ...question } = parsed;
+    return { ...askedAt(at, label.at), question };
   } catch {
-    return null;
+    return {};
   }
 }
 // The labels of an issue that waits for the owner.
@@ -186,8 +200,8 @@ export async function openSteps(notRead = warn, refresh = false, kinds = TODO_KI
         const sensitive = (await kind.sensitive?.(target)) ?? [];
         const command = (await kind.command?.(target)) ?? null, page = (await kind.page?.(target)) ?? null;
         const createdAt = kind.createdAt ? await kind.createdAt(target) : undefined;
-        const question = includeQuestions ? ((await kind.question?.(target)) ?? null) : null;
-        return [{ kind: kind.id, target, reason, ...(command ? { command } : {}), ...(page ? { page } : {}), ...(sensitive.length ? { sensitive } : {}), ...(createdAt !== undefined ? { createdAt } : {}), ...(question ? { question } : {}) }];
+        const asked = includeQuestions ? await kind.asked?.(target) : undefined;
+        return [{ kind: kind.id, target, reason, ...(command ? { command } : {}), ...(page ? { page } : {}), ...(sensitive.length ? { sensitive } : {}), ...(createdAt !== undefined ? { createdAt } : {}), ...asked }];
       } catch (e) { notRead(`${kind.id} ${target}: not read: ${(e as Error).message}`); return []; }
     }));
     return steps.flat();

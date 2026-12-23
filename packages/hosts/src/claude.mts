@@ -16,6 +16,7 @@ export const WORKER_MODES = ['default', 'acceptEdits', 'auto', 'dontAsk', 'bypas
 export const claude = {
   name: 'Claude Code',
   program: 'claude',
+  otherProcess: null,
   bundle: 'claude-code',
   files: ['.claude-plugin/', 'claude-code/', 'hooks/claude-code.json'],
   hookFile: 'hooks/claude-code.json',
@@ -47,6 +48,8 @@ export const claude = {
   repair: null,
   projectFolders: true,
   benchesNewModels: true,
+  marksSubagents: true,
+  envVersion: (env) => /^claude-code_(\d+)-(\d+)-(\d+)(?:_|$)/.exec(env['AI_AGENT'] ?? '')?.slice(1).join('.') ?? null,
   stateFolder: (env) => env['CLAUDE_CONFIG_DIR'] || join(env['HOME'] || homedir(), '.claude'),
   stateVar: 'CLAUDE_CONFIG_DIR',
   workerSettings: true,

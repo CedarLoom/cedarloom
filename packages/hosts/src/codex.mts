@@ -7,6 +7,7 @@ export const CODEX_EFFORTS = ['medium', 'high', 'xhigh'];
 export const codex = {
   name: 'Codex',
   program: 'codex',
+  otherProcess: null,
   bundle: 'codex',
   files: ['.codex-plugin/', 'codex/', 'hooks/codex.json'],
   hookFile: 'hooks/codex.json',
@@ -43,6 +44,8 @@ export const codex = {
   repair: null,
   projectFolders: false,
   benchesNewModels: false,
+  marksSubagents: true,
+  envVersion: () => null,
   stateFolder: (env) => env['CODEX_HOME'] || join(env['HOME'] || homedir(), '.codex'),
   stateVar: 'CODEX_HOME',
   workerSettings: false,

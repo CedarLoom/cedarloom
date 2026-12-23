@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { trusts, validLogin, writers } from '../src/precheck.mts';
 
 test('precheck: writers and trusts accept email-shaped, dotted, and single-character logins and propagate lookup errors without caching', () => {
-  const roles = {
+  const roles: Record<string, string> = {
     'alice@example.com': 'write',
     'alice.smith+dev@sub.example.com': 'admin',
     'alice@corp': 'write',
@@ -14,7 +14,7 @@ test('precheck: writers and trusts accept email-shaped, dotted, and single-chara
   };
   const writes = writers((login) => {
     if (!Object.hasOwn(roles, login)) throw new Error(`unexpected lookup: ${login}`);
-    return roles[login];
+    return roles[login]!;
   });
   for (const [login, expected] of [
     ['alice@example.com', true],
@@ -24,7 +24,7 @@ test('precheck: writers and trusts accept email-shaped, dotted, and single-chara
     ['a.b.c', false],
     ['w', true],
     ['reader@example.com', false],
-  ]) {
+  ] as const) {
     assert.equal(validLogin(login), true, login);
     assert.equal(writes(login), expected, login);
   }
@@ -92,6 +92,6 @@ test('precheck: writers and validLogin reject empty, traversal, injection, white
     'a'.repeat(257),
   ]) {
     assert.equal(validLogin(bad), false, JSON.stringify(bad));
-    assert.equal(writes(bad), false, JSON.stringify(bad));
+    assert.equal(writes(bad as string | undefined), false, JSON.stringify(bad));
   }
 });

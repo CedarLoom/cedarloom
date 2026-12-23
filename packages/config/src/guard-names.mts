@@ -35,6 +35,8 @@ export const CLI_MODEL = "cedarloom model, the owner's model override of a task,
 // A write of the cedarloom command's host call script (packages/providers/src/call.mts), whose merge, labels and texts come on stdin.
 export const CALL_WRITE = "a write through the cedarloom command's packages/providers/src/call.mts, which merges, labels or files what the guard cannot read";
 export const CLI_EXT_APPROVE = "cedarloom ext approve, ext grant or ext run --confirm, the owner's approval of outside extension code or of running one of its actions without asking";
+// A comment the watcher would take for the owner's words (packages/guard/src/comment.mts).
+export const COMMENT = "an agent's comment without the line that marks it as one";
 // The owner's settings (packages/config/src/settings-guard.mts OWNER_SETTINGS) and files (packages/shared/src/state.mts ownerFiles and ownerFolders): a session changes neither.
 export const CLI_SETTINGS = "a change of the owner's settings (cedarloom config set of an owner setting, ext set, merge on, watch add, resume, cap, or flow save or delete of a user template)";
 // Any other setting a session writes in the user or local config: actions.configEdits passes it.
@@ -98,6 +100,7 @@ export function collectingEdits<T>(into: BodyEdit[], judge: () => T): T {
 }
 // What a session does instead of a refused call, by category.
 export const NEXT: Record<string, string> = {
+  [COMMENT]: 'End the text with an empty line and the line `<!-- cedarloom: agent -->`, and post it from a file named by its absolute path (gh: `--body-file <path>`). Only a comment the user dictated goes without the line: put `CEDARLOOM_DICTATED=1` before the command, and the watcher takes it for their own words.',
   [REMOVAL]: `Ask the owner: they close it on GitHub, or add their consent label (the removalOk label of the CedarLoom config) to the issue; then \`gh issue close <n> -R <owner/repo> --reason "not planned"\` (or \`--duplicate-of <m>\`) alone passes. A duplicate passes once its canonical issue holds each of its Done when items, else its body, else its title.`,
   [BODY]: `Name the issue and the text so the guard reads both: \`gh issue edit <n> -R <owner/repo> --body-file <absolute path>\`, the file written in an earlier call. Only the owner lowers an issue's risk class, or consents with their label (removalOk).`,
   [LABEL_UNREAD]: "Until the config loads, every label change the guard reads is refused, whichever label it names; an owner's label stays refused after that. Fix the config error `cedarloom doctor` names, or update the CedarLoom plugin where the config holds keys it does not know.",

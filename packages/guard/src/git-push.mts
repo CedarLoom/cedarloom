@@ -6,6 +6,7 @@ import { dirname, isAbsolute, resolve } from 'node:path';
 import { gitProgram, hookFreeGit } from '@cedarloom/shared/git';
 import { sh } from '@cedarloom/shared/child';
 import { plainTag } from './github.mts';
+import { lostFolder } from './owner-files.mts';
 import { readShell } from './read-shell.mts';
 
 // git push's options that take the next word as their value (git 2.50); others are switches or take theirs after = .
@@ -19,6 +20,34 @@ const deletes = (option: string) => (option.startsWith('--') ? option.length > 3
 
 // The session's folder, where the lookups of local tags run; set by folder() once per command.
 let session = '.';
+// Whether the push may run in another repository than the session's, as the host's shell keeps its folder, and the branches the command
+// makes before it; set by pushFolders.
+let lost = false;
+let made = new Set<string>();
+// The branch a git command makes, given its words: checkout -b, switch -c, worktree add -b, branch <name> and branch -m [<old>] <new>.
+function madeBranch([git, sub, ...words]: (string | null)[]): string | null | undefined {
+  if (git !== 'git' || words.some((w) => /^(?:-h|--help)$/.test(w ?? ''))) return undefined;
+  if (sub !== 'branch') return ['checkout', 'switch', 'worktree'].includes(sub ?? '') ? words[words.findIndex((w) => /^(?:-[bBcC]|--create)$/.test(w ?? '')) + 1 || words.length] : undefined;
+  const [options, names] = [words.filter((w) => w?.startsWith('-')), words.filter((w) => !w?.startsWith('-'))];
+  if (options.some((w) => !/^(?:-[fqmM]|--force|--quiet|--move)$/.test(w!))) return undefined;
+  return options.some((w) => /^(?:-[mM]|--move)$/.test(w!)) ? names.at(-1) : names[0];
+}
+type Statement = NonNullable<ReturnType<typeof readShell>>['statements'][number];
+// Programs that run no other one, and the git commands that may.
+const RUNS_NOTHING = new Set(['[', 'cat', 'cd', 'echo', 'grep', 'head', 'ls', 'printf', 'rg', 'rm', 'sleep', 'tail', 'test']);
+const GIT_RUNS = new Set(['bisect', 'rebase', 'submodule']);
+// Whether text without its quotes names git and push after it.
+const namesPush = (text: string) => { const bare = text.replace(/["'\\]/g, ''), at = bare.search(/\bgit(?=\s)/i); return at >= 0 && /\bpush\b/.test(bare.slice(at)); };
+// Whether a statement of command may run a git push: git push itself, or another program whose words or here-document name one. A
+// here-document that cat writes to a file runs nothing.
+function mayPush({ args, words: [program, sub], redirects }: Statement, command: string): boolean {
+  if (['git', 'gh'].includes(program ?? '') && /^[a-z]/.test(sub ?? '') && !GIT_RUNS.has(sub!)) return sub === 'push';
+  const text = command.slice(args[0]?.from, args.at(-1)?.to);
+  const saved = program === 'cat' && redirects.some(({ fd, op, to }) => /^1?$/.test(fd) && /^>[>|]?$/.test(op) && to !== null && !to.startsWith('/dev/'));
+  return (!RUNS_NOTHING.has(program ?? '') && (namesPush(text) || (program === null && /\bpush\b/.test(text)))) || (!saved && redirects.some(({ doc }) => doc && namesPush(doc.body)));
+}
+// Whether a command of these words may lead a later push to another repository, or take the branch name away again.
+const undoes = ([program, sub, ...words]: (string | null)[], name: string) => ['cd', 'chdir', 'popd', 'pushd'].includes(program ?? '') || (program === 'git' && (/^-(?:C|-git-dir|-work-tree)/.test(sub ?? '') || (sub === 'branch' && words.some((w) => /^(?:-[a-z]*[dm][a-z]*|--delete|--move)$/i.test(w ?? '')) && words.includes(name))));
 const known = new Map<string, boolean | null>();
 export function folder(path: string) {
   session = path;
@@ -142,6 +171,14 @@ function lookupFolders(text: string): { dirs: string[]; envs: string[] } | null 
 // The folders the lookups of a push run in: lookupFolders, each moved by the git options (-C, --git-dir, --work-tree) and the GIT_DIR of
 // the command; null where one does not exist (the command may make it) or is unplaced.
 export function pushFolders(command: string, options: string[]): string[] | null {
+  lost = lostFolder(command, process.env) && !options.some((a, i) => options[i - 1] === '-C' && isAbsolute(homed(a)));
+  const statements = lost ? readShell(command)?.statements ?? [] : [];
+  const pushes = statements.filter((s) => mayPush(s, command));
+  // Those && alone joins to every push, so that each surely made its branch before it, in the repository the push runs in.
+  made = new Set(/\bGIT_(?:DIR|WORK_TREE|COMMON_DIR)\b/.test(command) || !pushes.length ? [] : statements.flatMap(({ words }, n) => {
+    const name = pushes.every((p) => p.passed.has(n)) ? madeBranch(words) : undefined;
+    return name && !statements.slice(n + 1, statements.lastIndexOf(pushes.at(-1)!) + 1).some((s) => undoes(s.words, name)) ? [name] : [];
+  }));
   const found = lookupFolders(command);
   if (found === null) return null;
   const placed = found.dirs.map((dir) => repositoryFolders(options, dir, found.envs));
@@ -298,6 +335,10 @@ export function pushedTags(rest: string[], dirs: string[] | null, fresh: boolean
     const found = dirs.map((dir) => localTag(name, dir));
     return found.includes(true) ? { tag: name } : found.includes(null) ? 'unsure' : 'other';
   };
+  // HEAD and a name to push or delete that the repository has as a branch stay a branch, as does one to push that the command makes one;
+  // any other name may be a tag where the push may run in another repository.
+  const branch = (word: string, name = word.replace(/[~^].*$/, '')) => /^(?:HEAD|@|[0-9a-f]{40})$/.test(name.replace(/@\{.*$/, '') || '@') || (dirs ?? []).some((dir) => [`refs/heads/${name}`, `refs/remotes/origin/${name}`].some((ref) => ask(dir, ['show-ref', '--verify', '--quiet', ref], 1) === true));
+  const placed = (names: (name: string) => Ref) => (name: string): Ref => { const ref = names(name); return lost && ref === 'other' && !FILLED_WORD.test(name) && !(names === local && made.has(name.replace(/[~^].*$/, ''))) && !branch(name) ? 'unsure' : ref; };
   const remote = words[0] ?? '';
   const remoteOrLocal = (name: string): Ref => {
     const here = local(name);
@@ -328,20 +369,20 @@ export function pushedTags(rest: string[], dirs: string[] | null, fresh: boolean
       }
       const src = spec.slice(0, colon);
       const dst = spec.slice(colon + 1);
-      if (src === '') take(kind(dst, remoteOrLocal));
+      if (src === '') take(kind(dst, placed(remoteOrLocal)));
       else {
         const to = kind(dst, none);
         // A bare destination takes the kind of its source, and is a tag where the repository has one of the name, or the remote does and the
         // push is forced (a tag moves only so): git pushes to a ref the remote has by that name before it prepends the source's kind.
         if (to !== 'other' || dst.startsWith('refs/') || dst.includes('*')) take(to);
         else {
-          const from = kind(src, local);
-          take(from === 'other' ? (forced ? remoteOrLocal(dst) : local(dst)) : typeof from === 'string' ? from : { tag: dst });
+          const from = kind(src, placed(local));
+          take(from === 'other' ? (forced ? placed(remoteOrLocal)(dst) : local(dst)) : typeof from === 'string' ? from : { tag: dst });
         }
       }
     }
   };
-  parse(specs, remove ? remoteOrLocal : local);
+  parse(specs, placed(remove ? remoteOrLocal : local));
   if (dirs !== null) {
     const found = configured(dirs);
     if (found.all) unread = true;

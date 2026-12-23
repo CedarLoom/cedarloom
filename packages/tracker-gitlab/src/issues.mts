@@ -4,7 +4,7 @@ import type { Run } from '@cedarloom/contracts/tracker';
 import type { Blocker, ClosingPullRequest, IssueEvent, IssueInventory, IssueProvider, LabelHistory, ListedIssue, IssuePost, SolvedIssue, SolvedPullRequest } from '@cedarloom/contracts/tracker';
 import { issueMatch, trackerEvents } from '@cedarloom/providers/tracker/issue-events';
 import { questionReadOf } from '@cedarloom/providers/tracker/question-read';
-import { level, permissionOf } from './repository.mts';
+import { isBot, level, permissionOf } from './repository.mts';
 import { UNKNOWN_EDITOR, type Editor } from '@cedarloom/contracts/tracker';
 import { type EtagCache, firstErrorLine, httpClient, httpError, httpRunner, isNotFound, nextLink, parseSearch } from '@cedarloom/providers/tracker/http';
 
@@ -376,6 +376,10 @@ export const gitlabIssues = (run: Run = httpRunner()): IssueProvider => {
           .map((e) => ({ label: e.label!.name, labelUpdatedAt: '9999-12-31T23:59:59.000Z', at: e.created_at, actor: e.user?.username ?? null }));
         return { labels: i.labels ?? [], added };
       }),
+
+    origins: (repo, numbers) =>
+      new Map(getPages<GitLabIssue>(`${project(repo)}/issues?scope=all&per_page=100&${numbers.map((n) => `iids[]=${n}`).join('&')}`, numbers.length)
+        .map((i) => [i.iid, { title: i.title, author: i.author?.username ?? null, association: null, bot: isBot(i.author ?? null), labels: i.labels ?? [], body: i.description ?? '' }])),
 
     id: (repo, n) => {
       const i = getJson<GitLabIssue>(`${project(repo)}/issues/${n}`);

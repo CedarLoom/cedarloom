@@ -10,6 +10,7 @@ export const COPILOT_EFFORTS = ['medium', 'high', 'xhigh', 'max'];
 export const copilot = {
   name: 'Copilot CLI',
   program: 'copilot',
+  otherProcess: null,
   bundle: 'copilot',
   files: ['plugin.json', 'copilot/', 'hooks/copilot.mts'],
   hookFile: 'copilot/hooks.json',
@@ -52,6 +53,8 @@ export const copilot = {
   repair: null,
   projectFolders: false,
   benchesNewModels: false,
+  marksSubagents: true,
+  envVersion: () => null,
   stateFolder: (env) => env['COPILOT_HOME'] || join(env['HOME'] || homedir(), '.copilot'),
   stateVar: 'COPILOT_HOME',
   workerSettings: false,

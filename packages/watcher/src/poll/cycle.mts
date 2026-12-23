@@ -6,6 +6,7 @@ import { calls } from '@cedarloom/providers/registry';
 import { onOf } from '@cedarloom/shared/metrics';
 import { type Caps, keysOf, parse as parseCaps } from '../caps.mts';
 import { CAPS, configFileOf, edited, HOUR, type Job, live, loader, log, type Memory, message, note, notes, ownRepository, type Poll, readJobs, repositoryOf, setUserConfig, watched, writeJobs, writeJson } from '../common.mts';
+import { endUnpolled } from '../dequeue.mts';
 import { continueLimited, uncapped } from '../ends.mts';
 import { queueFlowSteps } from '../flow-runner.mts';
 import { holdRunSlots } from '../issues.mts';
@@ -13,6 +14,7 @@ import { noPools, reapIdle, serverIdOf, type ServerPools, serversUp, stopServer,
 import { noteOwnerSettings } from '../owner-settings.mts';
 import { pollRepo } from '../poll.mts';
 import { retireClosed } from '../records/closed.mts';
+import { fillOrigins } from '../records/origin.mts';
 import { writePulls } from '../records/pulls.mts';
 import { finishTake, markTaken, readActiveTakes, releaseOf, takenOf, takenStopped } from '../records/takes.mts';
 import { isTakeRun } from '../run-journal.mts';
@@ -234,6 +236,7 @@ export function cycle(memory: Memory) {
   const repos = dropUnlisted(cfg, memory, listedFrom, listedRepos, newlyFailed);
   endUnlisted(jobs, new Set(listedRepos.filter(([repo]) => !repos.some(([kept]) => kept === repo)).map(([repo]) => repo.toLowerCase())));
   retireUnpolled(poll, repos);
+  if (queueDue) try { endUnpolled(repos.map(([repo]) => repo), unread, poll); } catch (e) { note(poll, 'queued tasks', message(e), 'warn'); }
   try { queueFlowSteps(poll, repos, flowHooks); } catch (e) { note(poll, 'flow runs', `steps not started, tried again next poll: ${message(e)}`, 'error'); }
   continueLimited(poll);
   startAll(poll);
@@ -242,6 +245,7 @@ export function cycle(memory: Memory) {
   reapServers(poll);
   writeJobs(jobs);
   writePulls(cfg, repos, poll.pulls, memory.discovered);
+  try { fillOrigins(repos.map(([repo]) => repo), poll); } catch (e) { note(poll, 'task origins', `not filled, tried again next poll: ${message(e)}`, 'warn'); }
   try { pruneCaps(jobs); } catch (e) { note(poll, 'caps', `not pruned, tried again next poll: ${message(e)}`, 'warn'); }
   try { pruneClosedClaims(jobs); } catch (e) { note(poll, 'taken', `not pruned, tried again next poll: ${message(e)}`, 'warn'); }
   log(`GitHub calls this poll: ${calls.rest} REST, ${calls.unchanged} of them answered 304 (not counted by GitHub), ${calls.graphql} GraphQL`, 'debug');

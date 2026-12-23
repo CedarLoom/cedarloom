@@ -347,16 +347,18 @@ export const homeTasks = [
 // The owner's marks as `cedarloom attention` keeps them: GET lists them, POST marks entries seen or resolved or restores
 // them, each at the test's clock; `sent` keeps each POST's body.
 export const marksStore = (markedAt: string): { answers: Answers; sent: unknown[] } => {
-  let marks: { id: string; state: string; at: string }[] = [];
+  let marks: { id: string; state: string; at: string; event?: string }[] = [];
   const sent: unknown[] = [];
   const post = (request: Request): Reply => {
     const { action, ids } = AttentionMark.parse(request.postDataJSON());
     sent.push({ action, ids });
-    const kept = marks.filter(({ id }) => !ids.includes(id));
-    marks =
-      action === 'restore'
-        ? kept
-        : [...kept, ...ids.map((id) => ({ id, state: action === 'seen' ? 'seen' : 'resolved', at: markedAt }))];
+    const state = action === 'seen' ? 'seen' : 'resolved';
+    const entries = ids.map((entry) => {
+      const [id = entry, event] = entry.split(/=(?=\d{4}-\d\d-\d\dT[\d:.]{12}Z$)/);
+      return event === undefined ? { id, state, at: markedAt } : { id, state, at: markedAt, event };
+    });
+    const kept = marks.filter(({ id }) => !entries.some((entry) => entry.id === id));
+    marks = action === 'restore' ? kept : [...kept, ...entries];
     return [200, { marks }];
   };
   return { answers: { 'GET /api/attention': () => [200, { marks }], 'POST /api/attention': post }, sent };
@@ -390,6 +392,9 @@ export const withLogLines = async (page: Page, path: string): Promise<void> => {
   await page.clock.install({ time: new Date('2026-12-14T15:00:00.000Z') });
   await viewWith(page, { ...dashboards, 'GET /api/logs': () => [200, logLines] }, path);
 };
+
+// The key numbers of a view.
+export const tilesOf = (panel: Locator) => panel.getByRole('list', { name: 'Key numbers' }).getByRole('listitem');
 
 export const boxOf = async (locator: Locator) => {
   const box = await locator.boundingBox();

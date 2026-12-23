@@ -5,6 +5,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { breakdown } from '../src/breakdown.mts';
+import { causesOf } from '../src/records/cause.mts';
 import { reasonOf } from '../src/starts.mts';
 import { quick } from '../../shared/test/quick.mts';
 import { closing, fixesAfter, fold, medians, modelMismatch, reverts, score, scoreParts, tokenParts, tokensOf, waits } from '../src/tasks.mts';
@@ -58,7 +60,7 @@ test('tasks: one record per task from its queue to its merge, a pull request\'s 
   assert.deepEqual([seven.issue, seven.outcome, seven.end, seven.score], [7, null, null, null]);
   assert.deepEqual(rest, []);
   assert.deepEqual(five, {
-    repo: 'o/r', issue: 5, pr: 9, outcome: 'merged', start: t('09:00'), end: t('14:00'), reverted: null, fixedAfter: null, bots: [],
+    repo: 'o/r', issue: 5, pr: 9, tracker: null, title: null, author: null, authorGroup: null, priority: null, flow: null, risk: null, outcome: 'merged', start: t('09:00'), end: t('14:00'), reverted: null, fixedAfter: null, bots: [],
     phases: {
       queued: { start: t('09:00'), end: t('10:00') },
       claimed: { start: t('10:00'), end: t('10:45') },
@@ -72,8 +74,8 @@ test('tasks: one record per task from its queue to its merge, a pull request\'s 
     },
     counts: { ciRed: 1, ciGreen: 1, findings: { blocking: 1, important: 1, minor: 1 }, followUps: 1, conflicts: 0, questions: 1 },
     jobs: [
-      { job: 'b1', kind: 'build', start: t('10:00'), end: t('11:00'), outcome: null, sessionProvider: null, agent: null, model: null, effort: null, version: null, tokens, calls: null, reason: null, waits: null, ownerWaits: [], roundGate: null },
-      { job: 'f1', kind: 'follow-up', start: t('12:30'), end: t('13:00'), outcome: null, sessionProvider: 'plain', agent: 'codex', model: null, effort: null, version: null, tokens: null, calls: null, reason: null, waits: null, ownerWaits: [], roundGate: null },
+      { job: 'b1', kind: 'build', start: t('10:00'), end: t('11:00'), outcome: null, sessionProvider: null, agent: null, model: null, effort: null, version: null, inventory: null, flow: null, step: 'build', risk: null, causes: [], causedBy: null, reviews: [], tokens: [{ ...tokens[0], step: 'build', role: 'main' }], calls: null, reason: null, waits: null, ownerWaits: [], roundGate: null },
+      { job: 'f1', kind: 'follow-up', start: t('12:30'), end: t('13:00'), outcome: null, sessionProvider: 'plain', agent: 'codex', model: null, effort: null, version: null, inventory: null, flow: null, step: 'follow-up', risk: null, causes: [], causedBy: null, reviews: [], tokens: null, calls: null, reason: null, waits: null, ownerWaits: [], roundGate: null },
     ],
     // Merged 40, first CI red 0 of 10, one round 6.67 of 10, three owner touches 0 of 10, 2.5 hours to merge 9.38 of 10 (from the
     // claim, less 60 minutes on the owner and 30 in CI); the follow-up's tokens and both jobs' calls unknown, so tokens and efficiency
@@ -189,6 +191,52 @@ test('tasks: ended subagent types: the token rows of a job with review and resea
     ['codex', 'gpt-x', true, 'verify', 60],
     ['claude', 'claude-opus-5-5', false, undefined, 100],
   ]);
+});
+
+test('tasks: breakdown: a reviewer subagent inside a build counts as the review step, and a review-caused follow-up as rework of the step that found it', () => {
+  const row = (fresh, over = {}) => ({ agent: 'claude', model: 'claude-opus-5-5', account: null, subagent: false, reviewer: false, input_tokens: fresh, output_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 1000, ...over });
+  const end = (job, kind, from, to, over) => ({ event: 'ended', at: t(to), repo: 'o/r', issue: 5, pr: 9, job, kind, start: t(from), outcome: null, sessionProvider: 'plain', agent: 'claude', model: 'opus', ...over });
+  const flow = { flow: 'builtin/build', risk: 'elevated' };
+  const [task] = fold([
+    end('b', 'build', '09:00', '10:00', { ...flow, step: 'build', tokens: [row(500), row(100, { subagent: true, subagent_type: 'cedarloom:review' }), row(50, { subagent: true, subagent_type: 'Explore' }), row(50, { agent: 'codex', model: 'gpt-6.2-sol', reviewer: true })],
+      reviews: [{ reviewer: 'claude opus high', raised: 4, taken: 1 }, { reviewer: 'codex', raised: 2, taken: 0 }] }),
+    end('s', 'review', '10:10', '10:20', { ...flow, step: 'security', tokens: [row(100)], reviews: [{ reviewer: 'claude', raised: null, taken: 2 }] }),
+    end('f', 'follow-up', '10:30', '10:50', { causes: [{ kind: 'review', names: [] }], tokens: [row(100)] }),
+    end('c', 'follow-up', '11:00', '11:20', { causes: [{ kind: 'checks', names: ['unit'] }, { kind: 'conflict', names: [] }], tokens: [row(100)] }),
+    closing({ needsHuman: 'cl:needs-human', repo: 'o/r', issue: 5, pr: 9, state: 'merged', opened: '2026-12-01T10:00:00Z', at: '2026-12-01T12:00:00Z', runs: [], texts: [], labels: [] }),
+  ]);
+  assert.deepEqual(task.jobs[0].tokens.map((r) => [r.step, r.role]), [['build', 'main'], ['review', 'reviewer'], ['build', 'Explore'], ['review', 'reviewer']]);
+  // The security review found what the follow-up fixes; the red check is of the follow-up's own change.
+  assert.deepEqual(task.jobs.slice(2).map((j) => [j.flow, j.causes[0], j.causedBy]), [['builtin/build', { kind: 'review', names: ['claude'] }, 'security'], ['builtin/build', { kind: 'checks', names: ['unit'] }, 'follow-up']]);
+  const b = breakdown([task]);
+  assert.deepEqual(b.steps.map((s) => [s.step, s.fresh.mean, s.fresh.share, s.all.mean]), [['build', 550, 0.55, 2550], ['follow-up', 200, 0.2, 2200], ['review', 150, 0.15, 2150], ['security', 100, 0.1, 1100]]);
+  assert.deepEqual(b.rework.map((r) => [r.by, r.jobs, r.fresh]), [['security', 1, 100], ['follow-up', 1, 100]]);
+  // Of claude's 3 taken findings on 200 fresh tokens one verdict names no raised count, which the take rate leaves out.
+  assert.deepEqual(b.reviewers.map((r) => [r.reviewer, r.use.fresh.mean, r.raised, r.taken, r.rejected, r.takeRate, r.takenPer100k]), [['claude claude-opus-5-5', 200, 4, 3, 3, 0.25, 1500], ['codex gpt-6.2-sol', 50, 2, 0, 2, 0, 0]]);
+  assert.deepEqual(b.merged, [{ flow: 'builtin/build', model: 'opus', risk: 'elevated', tasks: 1, reverted: 0, fixedAfter: 0, hours: 3, retries: 0, questions: 0 }]);
+});
+
+test('tasks: breakdown: a run whose sessions the run that continued it read again counts once, and a task without a worker is not unread', () => {
+  const rows = (fresh) => [{ agent: 'claude', model: 'claude-opus-5-5', account: null, subagent: false, reviewer: false, input_tokens: fresh, output_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 }];
+  const end = (issue, job, to, over) => ({ event: 'ended', at: t(to), repo: 'o/r', issue, pr: null, job, kind: 'build', start: t('09:00'), outcome: null, sessionProvider: 'plain', agent: 'claude', ...over });
+  const { tasks, unread, steps } = breakdown(fold([
+    // One worktree: the second scan holds the first run's 1000 too.
+    end(5, 'a', '10:00', { outcome: 'limit', tokens: rows(1000), sessions: ['s1'] }), end(5, 'b', '12:00', { first: 'a', tokens: rows(1500), sessions: ['s1', 's2'] }),
+    // Another agent went on: each scan holds its own run's.
+    end(6, 'c', '10:00', { outcome: 'limit', tokens: rows(200), sessions: ['s3'] }), end(6, 'd', '12:00', { first: 'c', agent: 'codex', tokens: rows(300), sessions: ['s4'] }),
+    { event: 'queued', at: t('09:00'), repo: 'o/r', issue: 7, pr: null },
+  ]));
+  assert.deepEqual([tasks, unread, steps.map((s) => [s.step, s.count, s.fresh.mean])], [2, 0, [['build', 2, 1000]]]);
+});
+
+test('tasks: the causes of a follow-up: a review, red checks before the conflict that rides along, a review bot apart from a person', () => {
+  const text = (author) => ({ kind: 'comment', author, association: 'NONE', body: 'x', at: t('10:00'), url: 'u' });
+  const f = (over) => ({ n: 1, of: 3, head: 'a', reasons: [], failed: [], texts: [], ...over });
+  const kinds = (d) => causesOf(d, ['bugbot[bot]']).map((c) => [c.kind, ...c.names]);
+  assert.deepEqual(kinds(f({ review: true, texts: [text('me')] })), [['review']]);
+  assert.deepEqual(kinds(f({ reasons: ['a merge conflict with main'], failed: ['unit\u001b[2J', 'lint'] })), [['checks', 'lint', 'unit [2J'], ['conflict']]);
+  assert.deepEqual(kinds(f({ texts: [text('app/bugbot'), text('owner')] })), [['review bot', 'bugbot[bot]'], ['owner']]);
+  assert.deepEqual(kinds(f({ reasons: ['unsigned commits'] })), [['other']]);
 });
 
 test('tasks: modelMismatch: main-session rows on another model than the pin set it; subagent and reviewer rows on their own models do not', () => {

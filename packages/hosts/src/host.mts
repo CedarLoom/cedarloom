@@ -15,6 +15,8 @@ export type Host = {
   name: string;
   // The CLI's program on PATH.
   program: string;
+  // The other name the CLI's process runs under and a folder of its path then, since another program has that name too; null: it has none.
+  otherProcess: { name: string; folder: string } | null;
   // The folder of the host's built plugin, plugins/<bundle>.
   bundle: string;
   // The plugin's files only this host loads, by path from the plugin folder: a folder ends in /.
@@ -59,6 +61,10 @@ export type Host = {
   projectFolders: boolean;
   // Whether the watcher benches a model of the host that models.json gains (bench.auto).
   benchesNewModels: boolean;
+  // Whether the token rows of a subagent are marked as one; false: it runs as a session of its own, unmarked. true where CedarLoom reads no rows.
+  marksSubagents: boolean;
+  // The CLI's version as it names it in the environment of what it starts; null: the environment names none.
+  envVersion: (env: NodeJS.ProcessEnv) => string | null;
   // The folder the CLI keeps its settings and plugins in.
   stateFolder: (env: NodeJS.ProcessEnv) => string;
   // The variable that names stateFolder; null: none moves it.

@@ -8,9 +8,10 @@ metadata:
 
 # Workflow
 
-1. **Classify.** Before the first edit or command, write the `Risk:` line by the risk classes of `@cedarloom/skills`: Classify the risk in the working rules holds them, else `node <this skill's folder>/scripts/risk-classes.mts` prints them.
+1. **Classify.** Before the first edit or command, write `Risk: <routine|elevated|critical> (<reason>)` by the risk classes `node <this skill's folder>/scripts/risk-classes.mts` prints. On exit 1, every change is critical: report the missing package.
+   - **Model roles and gates lines:** your brief's Config facts, else `node <this skill's folder>/../../hooks/config.mts . --roles --agent <claude|codex|antigravity|opencode|copilot>`.
    - A change under `sensitivePaths` (`cedarloom.json`) is always critical: `gate.mts` refuses a lower class.
-   - Routine and elevated run the default flow below; critical runs the [critical flow](references/critical.md), with each class's gates.
+   - Routine and elevated run the default flow below; critical runs the [critical flow](references/critical.md).
    - **Steps as a template**, for a run's steps: [build](assets/flows/build.flow.json), [plain](assets/flows/plain.flow.json), [shape](assets/flows/shape.flow.json), [maintain](assets/flows/maintain.flow.json), [backlog](assets/flows/backlog.flow.json), [full](assets/flows/full.chain.json).
    - Research: the `research` skill from `@cedarloom/skills`. A docs pass over several documents: [docs.md](references/docs.md). A bug of unknown cause: [diagnose.md](references/diagnose.md) first. A request that reads two ways: the `spec` skill from `@cedarloom/skills` first.
 2. **Build** in this session: the change and the callers, tests and docs it breaks, with targeted checks after each edit. Commit by the project's convention, else [Conventional Commits 1.0.0](https://www.conventionalcommits.org/en/v1.0.0/); `!` only where a user's existing config, command, file format, interface or on-disk state stops working.
@@ -29,7 +30,7 @@ When the user asks for it or names several tasks for one branch: build them one 
 
 ## Roles and texts
 
-- Subagents run on the SessionStart model line: each Claude reviewer on its model and effort; research on `light`. A worker's brief repeats that line under Config facts; `node <this skill's folder>/../../hooks/config.mts . --get <key>` prints any other config value. This session builds and fixes. Each runs as the plugin's agent your agent notes name, else a general subagent briefed with its lines.
+- Subagents run on the model roles line: each Claude reviewer on its model and effort; research on `light`. `node <this skill's folder>/../../hooks/config.mts . --get <key>` prints any other config value. This session builds and fixes. Before the first, read your agent notes, which `node <this skill's folder>/../../hooks/config.mts --notes --agent <claude|codex|antigravity|opencode|copilot>` prints: each runs as the plugin's agent they name, else a general subagent briefed with its lines.
 - A headless session (a worker, nobody watching) runs reviewers, rechecks and verifiers as foreground subagents, independent ones started together in one turn, and never ends its turn while one runs, which would stop it.
 - Scratch files (fields, bodies, commit messages, notes, logs): in a task-named subfolder of the session's scratch folder, never its top level; each subagent brief names its own, as agents of one session share the folder.
 - Pull request, issue and comment texts: write only a kind's fields; `node <this skill's folder>/scripts/text.mts <kind> <fields file> <out file>` writes the body file.
@@ -37,4 +38,4 @@ When the user asks for it or names several tasks for one branch: build them one 
 - A pull request of a task with an issue holds the repository provider's closing line (`closes`, or the template's), none for another tracker's issue. It marks each Done when item met or not met, with evidence: the kind's `done`, or a template's `Done when` section, one row per item.
 - The repository or issue provider answers 403 or 429: stop the call and report its status and `Retry-After` value. Retry once at most, after the wait it names.
 - Questions go where the task brief sends them, else one issue per question with the decision label (`labels.decision`), else the report.
-- Report done as Verify in proportion says. After a compaction, reread this skill.
+- After a compaction, reread this skill.

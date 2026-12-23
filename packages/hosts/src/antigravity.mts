@@ -5,6 +5,9 @@ import { type Host, LOW, REPOSITORY, UNATTENDED, vendorModelErrors, vendorModelP
 export const antigravity = {
   name: 'Antigravity',
   program: 'agy',
+  // The Homebrew cask runs it as antigravity under its cask folder. The desktop app is no session: Antigravity on macOS, and antigravity
+  // on Linux, whose ps prints no folder.
+  otherProcess: { name: 'antigravity', folder: '/antigravity-cli/' },
   bundle: 'antigravity',
   // Antigravity reads agents/ and hooks.json from the plugin root alone.
   files: ['.antigravity-plugin/', 'agents/', 'hooks.json', 'hooks/antigravity.mts'],
@@ -45,6 +48,8 @@ export const antigravity = {
   repair: null,
   projectFolders: false,
   benchesNewModels: false,
+  marksSubagents: false,
+  envVersion: () => null,
   stateFolder: (env) => join(env['HOME'] || homedir(), '.gemini'),
   stateVar: null,
   workerSettings: false,

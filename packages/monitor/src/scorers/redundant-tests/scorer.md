@@ -15,7 +15,7 @@ labels:
 passingScore: 0.5
 samplingRate: 100
 ---
-Grade the tests the agent added or changed, by Verify in proportion in the working rules and the test rules of the project's instruction files where the transcript shows them.
+Grade the tests the agent added or changed, by the test rules of the project's instruction files where the transcript shows them.
 
 A test is justified when a silent regression would be costly, it calls real code, fails when the change is reverted, and takes its expected value from the requirement. It is forbidden when it tests copy or translations, CSS classes, constants, a third-party library, private state, timing or call counts, or when its expected value comes from the code under test, a locale file or a mock.
 

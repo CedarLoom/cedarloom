@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { stagedSkills } from '../../shared/test/bundled.mts';
 import { initRepo } from '../../shared/test/git-repo.mts';
 
 const IMPROVE = fileURLToPath(new URL('../src/improve.mts', import.meta.url));
@@ -263,4 +264,30 @@ test('improve groups known causes without a model, and sends the rest to it', ()
   assert.equal(out.status, 0, out.stderr);
   assert.deepEqual(JSON.parse(out.stdout), []);
   assert.throws(() => m.rows(), /ENOENT/);
+
+  // Three failed ends in a row that the mishap log holds; the fourth, a day later, is in no recorded row.
+  const s = setup({ models: { improve: [{ agent: 'claude', model: 'sonnet', effort: 'medium' }] } }, { extraEnv: { CEDARLOOM_SKILLS_DIR: stagedSkills() } });
+  writeFileSync(join(s.bin, 'gh'), `#!${process.execPath}
+console.log(process.argv[2] === 'api' ? 'owner' : '[]');
+`, { mode: 0o755 });
+  const watcherDir = join(s.home, 'state', 'cedarloom', 'watcher');
+  mkdirSync(watcherDir, { recursive: true });
+  const end = (issue: number, at: string) => JSON.stringify({ event: 'ended', at, repo: 'acme/widget', issue, pr: null, job: `j-${issue}`, kind: 'build', start: at, exitAt: at, active: 1, waits: { owner: 0, limit: 0, unwatched: 0, ci: 0 }, ownerWaits: [], outcome: 'failed', sessionProvider: 'plain', agent: 'claude', model: 'sonnet', effort: 'high', tokens: [], sessions: [], calls: null });
+  writeFileSync(join(watcherDir, 'tasks.jsonl'), `${[end(1, '2026-11-05T10:00:00.000Z'), end(2, '2026-11-05T11:00:00.000Z'), end(3, '2026-11-05T12:00:00.000Z'), end(4, '2026-11-06T12:00:00.000Z')].join('\n')}\n`);
+  const read = () => {
+    const r = s.run('read', '--since', WINDOW.since, '--until', WINDOW.until);
+    assert.equal(r.status, 0, r.stderr);
+    return JSON.parse(r.stdout) as { failures: { job: string; mishap?: string }[] };
+  };
+  const slugs = () => read().failures.map((f) => [f.job, f.mishap]);
+  assert.deepEqual(slugs(), [['j-1', undefined], ['j-2', undefined], ['j-3', undefined], ['j-4', undefined]]);
+  const added = spawnSync(process.execPath, [join(stagedSkills(), 'skills', 'kaizen', 'scripts', 'mishap.mts'), 'add', '--slug=worker-ends-failed', '--kind=failure', '--cost=3 ends', '--who=claude sonnet', '--text=Three ends failed.', '--date=2026-11-05', '--once'], { cwd: s.home, env: { ...process.env, XDG_CONFIG_HOME: join(s.home, 'config'), XDG_STATE_HOME: join(s.home, 'state') }, encoding: 'utf8' });
+  assert.equal(added.status, 0, added.stderr);
+  assert.deepEqual(slugs(), [['j-1', 'worker-ends-failed'], ['j-2', 'worker-ends-failed'], ['j-3', 'worker-ends-failed'], ['j-4', undefined]]);
+  const doc = read();
+  writeFileSync(s.failuresFile, JSON.stringify({ window: WINDOW, failures: doc.failures.filter((f) => f.mishap) }));
+  const known = s.run('group', s.failuresFile);
+  assert.equal(known.status, 0, known.stderr);
+  assert.deepEqual(JSON.parse(known.stdout), []);
+  assert.throws(() => s.rows(), /ENOENT/);
 });

@@ -3,9 +3,16 @@
     "repo": "acme/app",
     "issue": 12,
     "pr": 20,
+    "title": "Name the files after their title",
+    "author": "ada",
+    "authorGroup": "team",
+    "priority": "p1",
+    "flow": "builtin/build",
+    "risk": "routine",
     "outcome": "merged",
     "start": "2026-11-23T08:00:00.000Z",
     "end": "2026-11-23T11:30:00.000Z",
+    "reverted": null,
     "phases": {
       "queued": { "start": "2026-11-23T08:00:00.000Z", "end": "2026-11-23T08:10:00.000Z" },
       "claimed": { "start": "2026-11-23T08:10:00.000Z", "end": "2026-11-23T09:35:00.000Z" },
@@ -34,6 +41,13 @@
     "jobs": [
       {
         "kind": "build",
+        "inventory": "3f9a1c27d0be",
+        "flow": "builtin/build",
+        "step": "build",
+        "risk": "routine",
+        "causes": [],
+        "causedBy": null,
+        "reviews": [],
         "start": "2026-11-23T08:12:00.000Z",
         "end": "2026-11-23T09:40:00.000Z",
         "outcome": null,
@@ -43,6 +57,8 @@
         "agent": "claude-code",
         "tokens": [
           {
+            "step": "build",
+            "role": "main",
             "agent": "claude-code",
             "model": "claude-opus-5-5",
             "account": null,
@@ -51,7 +67,8 @@
             "cache_creation_input_tokens": 500000,
             "cache_read_input_tokens": 9000000
           }
-        ]
+        ],
+        "ownerWaits": []
       }
     ],
     "score": 98,
@@ -65,9 +82,16 @@
     "repo": "acme/site",
     "issue": 7,
     "pr": 9,
+    "title": "Export hangs on an empty page",
+    "author": "rita",
+    "authorGroup": "outside",
+    "priority": "p2",
+    "flow": "builtin/build",
+    "risk": "routine",
     "outcome": "merged",
     "start": "2026-11-30T09:00:00.000Z",
     "end": "2026-12-01T16:00:00.000Z",
+    "reverted": null,
     "phases": {
       "queued": null,
       "claimed": { "start": "2026-11-30T09:00:00.000Z", "end": "2026-11-30T10:25:00.000Z" },
@@ -99,6 +123,13 @@
     "jobs": [
       {
         "kind": "build",
+        "inventory": "3f9a1c27d0be",
+        "flow": "builtin/build",
+        "step": "build",
+        "risk": "routine",
+        "causes": [],
+        "causedBy": null,
+        "reviews": [],
         "start": "2026-11-30T09:02:00.000Z",
         "end": "2026-11-30T10:30:00.000Z",
         "outcome": null,
@@ -108,6 +139,8 @@
         "agent": "codex",
         "tokens": [
           {
+            "step": "build",
+            "role": "main",
             "agent": "codex",
             "model": "gpt-6",
             "account": null,
@@ -116,10 +149,18 @@
             "cache_creation_input_tokens": 0,
             "cache_read_input_tokens": 4000000
           }
-        ]
+        ],
+        "ownerWaits": []
       },
       {
         "kind": "follow-up",
+        "inventory": "3f9a1c27d0be",
+        "flow": "builtin/build",
+        "step": "follow-up",
+        "risk": null,
+        "causes": [{ "kind": "review", "names": ["codex gpt-6"] }],
+        "causedBy": "review",
+        "reviews": [],
         "start": "2026-12-01T07:30:00.000Z",
         "end": "2026-12-01T09:00:00.000Z",
         "outcome": null,
@@ -129,6 +170,8 @@
         "agent": "codex",
         "tokens": [
           {
+            "step": "follow-up",
+            "role": "main",
             "agent": "codex",
             "model": "gpt-6",
             "account": null,
@@ -137,7 +180,8 @@
             "cache_creation_input_tokens": 0,
             "cache_read_input_tokens": 2000000
           }
-        ]
+        ],
+        "ownerWaits": []
       }
     ],
     "score": 57,
@@ -160,9 +204,16 @@
     "repo": "acme/app",
     "issue": 15,
     "pr": null,
+    "title": "Update the runner image",
+    "author": "renovate[bot]",
+    "authorGroup": "bot",
+    "priority": null,
+    "flow": null,
+    "risk": null,
     "outcome": "failed",
     "start": "2026-12-02T13:00:00.000Z",
     "end": "2026-12-02T14:00:00.000Z",
+    "reverted": null,
     "phases": {
       "queued": null,
       "claimed": { "start": "2026-12-02T13:00:00.000Z", "end": "2026-12-02T14:00:00.000Z" },
@@ -185,6 +236,13 @@
     "jobs": [
       {
         "kind": "build",
+        "inventory": null,
+        "flow": null,
+        "step": "build",
+        "risk": null,
+        "causes": [],
+        "causedBy": null,
+        "reviews": [],
         "start": "2026-12-02T13:01:00.000Z",
         "end": "2026-12-02T14:00:00.000Z",
         "outcome": "failed",
@@ -192,7 +250,8 @@
         "agent": "claude-code",
         "tokens": null,
         "calls": null,
-        "reason": { "class": "no result", "text": "ended failed without a pull request" }
+        "reason": { "class": "no result", "text": "ended failed without a pull request" },
+        "ownerWaits": []
       }
     ],
     "score": 33,
@@ -203,9 +262,16 @@
     "repo": "acme/site",
     "issue": 11,
     "pr": 14,
+    "title": "Sort the list by date",
+    "author": null,
+    "authorGroup": "outside",
+    "priority": null,
+    "flow": "builtin/build",
+    "risk": "elevated",
     "outcome": "merged",
     "start": "2026-12-08T07:00:00.000Z",
     "end": "2026-12-08T10:00:00.000Z",
+    "reverted": null,
     "phases": {
       "queued": null,
       "claimed": { "start": "2026-12-08T07:00:00.000Z", "end": "2026-12-08T08:30:00.000Z" },
@@ -228,6 +294,13 @@
     "jobs": [
       {
         "kind": "build",
+        "inventory": "8c24e7b1f659",
+        "flow": "builtin/build",
+        "step": "build",
+        "risk": "elevated",
+        "causes": [],
+        "causedBy": null,
+        "reviews": [{ "reviewer": "codex gpt-6", "raised": 0, "taken": 0 }],
         "start": "2026-12-08T07:01:00.000Z",
         "end": "2026-12-08T08:32:00.000Z",
         "outcome": null,
@@ -237,6 +310,8 @@
         "agent": "claude-code",
         "tokens": [
           {
+            "step": "build",
+            "role": "main",
             "agent": "claude-code",
             "model": "claude-sonnet-5-5",
             "account": null,
@@ -245,7 +320,8 @@
             "cache_creation_input_tokens": 250000,
             "cache_read_input_tokens": 3000000
           }
-        ]
+        ],
+        "ownerWaits": []
       }
     ],
     "score": 99,
@@ -259,9 +335,16 @@
     "repo": "acme/app",
     "issue": 18,
     "pr": 22,
+    "title": "Show the size of each file",
+    "author": "ada",
+    "authorGroup": "team",
+    "priority": "p2",
+    "flow": "builtin/build",
+    "risk": "routine",
     "outcome": null,
     "start": "2026-12-09T08:00:00.000Z",
     "end": null,
+    "reverted": null,
     "phases": {
       "queued": { "start": "2026-12-09T08:00:00.000Z", "end": "2026-12-09T08:30:00.000Z" },
       "claimed": { "start": "2026-12-09T08:30:00.000Z", "end": "2026-12-09T10:00:00.000Z" },
@@ -284,6 +367,13 @@
     "jobs": [
       {
         "kind": "build",
+        "inventory": "8c24e7b1f659",
+        "flow": "builtin/build",
+        "step": "build",
+        "risk": "routine",
+        "causes": [],
+        "causedBy": null,
+        "reviews": [],
         "start": "2026-12-09T08:31:00.000Z",
         "end": "2026-12-09T10:00:00.000Z",
         "outcome": null,
@@ -293,6 +383,8 @@
         "agent": "claude-code",
         "tokens": [
           {
+            "step": "build",
+            "role": "main",
             "agent": "claude-code",
             "model": "claude-opus-5-5",
             "account": null,
@@ -301,10 +393,18 @@
             "cache_creation_input_tokens": 300000,
             "cache_read_input_tokens": 5000000
           }
-        ]
+        ],
+        "ownerWaits": []
       },
       {
         "kind": "follow-up",
+        "inventory": "8c24e7b1f659",
+        "flow": "builtin/build",
+        "step": "follow-up",
+        "risk": null,
+        "causes": [{ "kind": "checks", "names": ["unit-tests"] }],
+        "causedBy": "build",
+        "reviews": [],
         "start": "2026-12-09T14:00:00.000Z",
         "end": "2026-12-09T15:00:00.000Z",
         "outcome": null,
@@ -314,6 +414,8 @@
         "agent": "claude-code",
         "tokens": [
           {
+            "step": "follow-up",
+            "role": "main",
             "agent": "claude-code",
             "model": "claude-opus-5-5",
             "account": null,
@@ -322,7 +424,8 @@
             "cache_creation_input_tokens": 50000,
             "cache_read_input_tokens": 1500000
           }
-        ]
+        ],
+        "ownerWaits": []
       }
     ],
     "score": null,

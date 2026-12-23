@@ -903,6 +903,7 @@
           "average": ["Durchschnittliche Laufzeit"],
           "latest_merged": ["Zuletzt gemergter Pull Request"],
           "clone": ["Clone"],
+          "created_by": ["Erstellt von"],
           "other": [["column"]]
         }
       ]
@@ -3146,7 +3147,9 @@
       ]
     ],
     "ui.tasks.all": [["filter", "select", { "model": ["Alle Modelle"], "status": ["Alle Status"], "other": ["Alle"] }]],
+    "ui.tasks.authors": [["kind", "select", { "groups": ["Gruppen"], "other": ["Personen"] }]],
     "ui.tasks.back": ["Alle Aufgaben"],
+    "ui.tasks.clear": ["Filter löschen"],
     "ui.tasks.costs": [
       "Die Zeit in ",
       ["phases"],
@@ -3164,6 +3167,15 @@
           "period": ["Zeitraum"],
           "sort": ["Sortierung"],
           "window": ["Zeitfenster"],
+          "search": ["Suche"],
+          "created_by": ["Erstellt von"],
+          "built_by": ["Gebaut von"],
+          "work_done": ["Erledigte Arbeit"],
+          "problem": ["Problem"],
+          "agent": ["Agent"],
+          "risk": ["Risiko"],
+          "priority": ["Priorität"],
+          "flow": ["Flow"],
           "other": [["filter"]]
         }
       ]
@@ -3171,9 +3183,13 @@
     "ui.tasks.gone": [
       "Diese Aufgabe ist nicht unter den angezeigten Aufgaben: cedarloom listet sie nicht mehr, oder der Filter lässt sie aus."
     ],
+    "ui.tasks.group": [["group", "select", { "team": ["Team"], "outside": ["Extern"], "other": ["Bot"] }]],
     "ui.tasks.idle": [["time"], " untätig"],
     "ui.tasks.link": [["kind", "select", { "issue": ["Issue ", ["item"]], "other": ["Pull Request ", ["item"]] }]],
+    "ui.tasks.more": [["count", "plural", { "0": ["Weitere Filter"], "other": ["Weitere Filter (", "#", ")"] }]],
+    "ui.tasks.no-author": ["Kein Konto genannt"],
     "ui.tasks.none": ["keine"],
+    "ui.tasks.option": [["value"], " (", ["count"], ")"],
     "ui.tasks.outcome": [
       [
         "key",
@@ -3187,6 +3203,12 @@
           "failed": ["Fehlgeschlagen"],
           "stopped": ["Gestoppt"],
           "timed_out": ["Zeit überschritten"],
+          "question": ["Hat eine Frage gestellt"],
+          "refused": ["Abgelehnt"],
+          "stalled": ["Hängt"],
+          "capped": ["An der Obergrenze gestoppt"],
+          "limit": ["Am Nutzungslimit"],
+          "taken": ["Übernommen"],
           "other": [["outcome"]]
         }
       ]
@@ -3222,6 +3244,7 @@
         }
       ]
     ],
+    "ui.tasks.search": ["Titel oder Nummer"],
     "ui.tasks.section": [
       [
         "section",
@@ -3237,6 +3260,13 @@
           "templates": ["Läufe je Vorlage"],
           "other": [["section"]]
         }
+      ]
+    ],
+    "ui.tasks.shown": [
+      [
+        "all",
+        "plural",
+        { "one": [["shown"], " von ", "#", " Aufgabe"], "other": [["shown"], " von ", "#", " Aufgaben"] }
       ]
     ],
     "ui.tasks.slow": ["Mehr als doppelt so lang wie üblich"],
@@ -3301,6 +3331,34 @@
           "green": ["Quote beim ersten Mal grün"],
           "tokens": ["Tokens je gemergter Änderung"],
           "other": [["trend"]]
+        }
+      ]
+    ],
+    "ui.tasks.value": [
+      [
+        "key",
+        "select",
+        {
+          "team": ["Team"],
+          "outside": ["Extern"],
+          "bots": ["Bots"],
+          "unknown": ["Unbekannt"],
+          "none": ["Keine Angabe"],
+          "cedarloom": ["CedarLoom"],
+          "others": ["Andere"],
+          "build": ["Bau"],
+          "fix": ["Fehlerbehebung"],
+          "follow_up": ["Nacharbeit"],
+          "review": ["Review"],
+          "conflict": ["Konflikt"],
+          "first_checks_red": ["Erste Prüfungen rot"],
+          "many_fix_rounds": ["3 oder mehr Korrekturrunden"],
+          "waited_for_you": ["Hat auf Sie gewartet"],
+          "reverted": ["Später zurückgenommen"],
+          "routine": ["Routine"],
+          "elevated": ["Erhöht"],
+          "critical": ["Kritisch"],
+          "other": [["value"]]
         }
       ]
     ],
