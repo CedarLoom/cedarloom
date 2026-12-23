@@ -65,13 +65,13 @@ const GROUPS = {
     // CI and the dev container install the pnpm that ci/tools/package-lock.json pins by hash; packageManager in package.json, which Dependabot reads, names the same one.
     ['pnpm version', [node('-e', "const r = p => require('./' + p); if (r('package.json').packageManager !== 'pnpm@' + r('ci/tools/package.json').dependencies.pnpm) { console.error('packageManager in package.json and pnpm in ci/tools/package.json differ'); process.exit(1); }")]],
     // tsc type-checks the .mts sources Node runs as they are (noEmit), Oxlint lints the packages, the plugin's .mts sources, the CLI and
-    // these scripts by oxlint.config.mts; every plugin script is a .mts; every tsconfig is strict, with
+    // these scripts by oxlint.config.mts; a script of the packages, the plugin and the CLI is a .mts, never a .mjs; every tsconfig is strict, with
     // noUncheckedIndexedAccess, noImplicitOverride and noFallthroughCasesInSwitch (tsconfig-check.mjs). A package's tests are type-checked
     // once their folder has its own tsconfig.json.
     ['TypeScript check', [['pnpm', 'install', '--frozen-lockfile', '--ignore-scripts'], node('node_modules/typescript/bin/tsc', '-p', '.'),
       ...readdirSync(join(root, 'packages')).map(p => `packages/${p}/test/tsconfig.json`).filter(f => existsSync(join(root, f))).map(f => node('node_modules/typescript/bin/tsc', '-p', f)),
-      node('node_modules/typescript/bin/tsc', '-p', 'cli/test'),
-      ['pnpm', 'exec', 'oxlint', 'packages', 'plugins', 'cli', '.github/scripts'], node('.github/scripts/typescript-sources.mjs'), node('--test', '.github/scripts/tsconfig-check.test.mjs'), node('.github/scripts/tsconfig-check.mjs')]],
+      ...['plugins/cedarloom/test', 'cli/test'].map(d => node('node_modules/typescript/bin/tsc', '-p', d)),
+      ['pnpm', 'exec', 'oxlint', 'packages', 'plugins', 'cli', '.github/scripts'], noMatch('.', ['packages/*.mjs', 'plugins/*.mjs', 'cli/*.mjs'], []), node('--test', '.github/scripts/tsconfig-check.test.mjs'), node('.github/scripts/tsconfig-check.mjs')]],
     // The release's bundle of the plugin's pinned packages builds from the lockfile (plugin-bundle.mjs), and so does each host's plugin (build.mjs); both need the install above and the esbuild of ci/tools. No source branch holds them.
     ['Plugin bundle', [node('--test', '.github/scripts/plugin-bundle.test.mjs'), node('--test', '.github/scripts/host-bundles.test.mjs'), noMatch('.', [], [':(glob)plugins/*/node_modules/**', ':(glob)dist/**'])]],
     // Own skills: front matter, name, quoted description, link targets, Codex policy; then the instruction lint every

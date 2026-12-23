@@ -1,3 +1,4 @@
+import { ANSWERS } from '@cedarloom/shared/ranks';
 import { z } from 'zod';
 import { JsonValue } from './canonical-json.ts';
 import { ConfigLayer, ConfigScope, SettingEffect } from './config.ts';
@@ -68,7 +69,7 @@ export const SchemaNode: z.ZodType<SchemaNode> = z.object({
 });
 
 /** What CedarLoom does without the owner: allow, notify or ask. */
-const Answer = z.enum(['allow', 'notify', 'ask']);
+const Answer = z.enum(ANSWERS);
 
 /**
  * The config files `cedarloom config show --json` names, each only where it exists, the repository of the local scope (null

@@ -12,6 +12,7 @@ export {
   removeCandidate,
   reorderCandidates,
   roleAllowedInProject,
+  takesEffort,
 } from './agents.ts';
 export {
   choiceOf,
