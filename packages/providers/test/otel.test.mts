@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { telemetryArgs, telemetryProxy, telemetryProxyLines, telemetrySettings } from '../src/session/otel.mts';
 
-const config = join(process.env['XDG_CONFIG_HOME']!, 'cedarloom'), codex = process.env['CODEX_HOME']!;
+const config = join(process.env['XDG_CONFIG_HOME'] ?? '', 'cedarloom'), codex = process.env['CODEX_HOME']!;
 mkdirSync(config, { recursive: true });
 mkdirSync(codex, { recursive: true });
 const otel = (on: boolean) => { writeFileSync(join(config, 'cedarloom.json'), JSON.stringify({ monitor: { otel: on } })); };
