@@ -22,10 +22,10 @@ type Asked = { at?: string; question?: OpenQuestion };
 type Kind = { id: string; targets: (notRead: (text: string) => void, refresh?: boolean) => Promise<string[]>; open: (target: string) => Promise<string | null>; command?: (target: string) => Promise<string[] | null>; page?: (target: string) => Promise<string | null>; sensitive?: (target: string) => Promise<string[]>; createdAt?: (target: string) => Promise<string | null>; asked?: (target: string) => Promise<Asked> };
 
 // The page of the watcher's note key: of a config file it cannot read, whose errors may quote an example link, the page on the config; of a
-// red fix, the last link, as its worker's words come before the checks page; else the first link.
+// red fix, the last link, as its worker's words come before the checks page; else the first link. A line without a link gets the page on the config too.
 const CONFIG_PAGE = 'https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/config.md';
 function notePage(key: string, text: string): string {
-  const links = isAbsolute(key) ? [] : text.match(/https?:\/\/[\w.~:/?#@!$&*+;=%-]+/g) ?? [];
+  const links = isAbsolute(key) ? [] : text.match(/https?:\/\/[^\s,<>"`{}|\\^]+/g) ?? [];
   return links.at(key.endsWith(' red fix') ? -1 : 0) ?? CONFIG_PAGE;
 }
 
