@@ -14,7 +14,7 @@ import { sandbox } from '../sandbox/registry.mts';
 import { removeAppToken, writeAppToken } from '../sandbox/srt.mts';
 import { jobContainers, stopContainers } from './containers.mts';
 import { renewal, scrubbed, tokensOf, type App } from './credentials.mts';
-import { telemetryArgs, telemetryProxy } from './otel.mts';
+import { telemetryArgs, telemetryVars } from './otel.mts';
 import { repinEnv } from './pinned-env.mts';
 import { inBox, pluginFolders } from './settings.mts';
 import { GRACE } from './status.mts';
@@ -95,7 +95,7 @@ async function runs(output: string, cli: string, worker: Worker, box: SandboxPro
   });
   const spawned = async (argv: string[]): Promise<Ended> => {
     try {
-      const base = account ? { ...wrapped(account, argv), env: withoutClaudeConfigDir(process.env) } : { file: cli, args: argv, env: { ...process.env, ...(box.name === 'none' ? telemetryProxy(worker.agent, process.env) : {}) } };
+      const base = account ? { ...wrapped(account, argv), env: withoutClaudeConfigDir(process.env) } : { file: cli, args: argv, env: { ...process.env, ...(box.name === 'none' ? telemetryVars(worker.agent, process.env) : {}) } };
       const c = box.wrap(base, job, tokens);
       // Again at each run: srt builds the worker's environment anew, and the project files may have changed before a resume. A
       // container's runner pins its own (container.mts).

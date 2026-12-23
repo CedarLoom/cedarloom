@@ -44,12 +44,15 @@ export const ownCodexTelemetry = () => [join(HOSTS.codex.stateFolder(process.env
 export const telemetryArgs = (agent: Agent): string[] => (agent === 'codex' && on() && !ownCodexTelemetry() ? CODEX : []);
 
 const HOST = OTEL_RECEIVER.split(':')[0]!;
-/** The variables an agent with telemetryArgs starts with beside env's: Codex would send its events through env's HTTP proxy. */
-export function telemetryProxy(agent: Agent, env: NodeJS.ProcessEnv): Record<string, string> {
+// Codex's exporter adds the headers these name, whatever its options say; an empty one names none.
+const HEADERS = ['OTEL_EXPORTER_OTLP_HEADERS', 'OTEL_EXPORTER_OTLP_LOGS_HEADERS'];
+/** The variables an agent with telemetryArgs starts with over env's: Codex would send its events through env's HTTP proxy, and env's
+ * headers with them. */
+export function telemetryVars(agent: Agent, env: NodeJS.ProcessEnv): Record<string, string> {
   if (!telemetryArgs(agent).length) return {};
   const own = env['NO_PROXY'] || env['no_proxy'], direct = !own ? HOST : own === '*' ? own : `${own},${HOST}`;
-  return { NO_PROXY: direct, no_proxy: direct };
+  return { NO_PROXY: direct, no_proxy: direct, ...Object.fromEntries(HEADERS.map((name) => [name, ''])) };
 }
-/** telemetryProxy as lines of a shell script, whose environment is not known before it runs. */
-export const telemetryProxyLines = (agent: Agent) => (telemetryArgs(agent).length
-  ? ['NO_PROXY="${NO_PROXY:-${no_proxy:-}}"', `[ "$NO_PROXY" = '*' ] || NO_PROXY="\${NO_PROXY:+$NO_PROXY,}${HOST}"`, 'export NO_PROXY no_proxy="$NO_PROXY"'] : []);
+/** telemetryVars as lines of a shell script, whose environment is not known before it runs. */
+export const telemetryLines = (agent: Agent) => (telemetryArgs(agent).length
+  ? ['NO_PROXY="${NO_PROXY:-${no_proxy:-}}"', `[ "$NO_PROXY" = '*' ] || NO_PROXY="\${NO_PROXY:+$NO_PROXY,}${HOST}"`, `export NO_PROXY no_proxy="$NO_PROXY" ${HEADERS.map((name) => `${name}=`).join(' ')}`] : []);

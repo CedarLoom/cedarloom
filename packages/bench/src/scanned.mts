@@ -7,7 +7,7 @@ import { promisify } from 'node:util';
 import { runGroup } from '@cedarloom/shared/process-group';
 import { agent } from '@cedarloom/hosts/agent/contract';
 import type { Agent, Worker } from '@cedarloom/hosts/registry';
-import { telemetryArgs, telemetryProxy } from '@cedarloom/providers/session/otel';
+import { telemetryArgs, telemetryVars } from '@cedarloom/providers/session/otel';
 import { isObject, MODEL_ID, spent, type Tokens } from '@cedarloom/watcher/bench-lines';
 import { requireProgram } from '@cedarloom/shared/lock';
 import { type BenchHost, type Doc, type Env, said, type Session, type SessionRun, usageOf } from './session.mts';
@@ -37,7 +37,7 @@ async function session(w: Worker, prompt: string, { cwd, env, cap, timeoutMs, on
   // The scan matches a session by the working folder its agent records, the resolved path.
   const clone = realpathSync(cwd);
   const since = new Date().toISOString();
-  const { child, kill, ended } = runGroup(requireProgram(agent(w.agent).program), [...telemetryArgs(w.agent), ...agent(w.agent).args(w, 'print', prompt)], { cwd: clone, env: { ...env, ...telemetryProxy(w.agent, env) }, stdio: ['ignore', 'pipe', 'ignore'], timeoutMs });
+  const { child, kill, ended } = runGroup(requireProgram(agent(w.agent).program), [...telemetryArgs(w.agent), ...agent(w.agent).args(w, 'print', prompt)], { cwd: clone, env: { ...env, ...telemetryVars(w.agent, env) }, stdio: ['ignore', 'pipe', 'ignore'], timeoutMs });
   // The end of its output, where its last events name a usage limit.
   let output = '', capped = false, timedOut = false, stopped = false, busy = false;
   let read: Awaited<ReturnType<typeof tokensOf>> = 'the usage scan found no session of the run';

@@ -125,5 +125,14 @@ test('pinned env otel: with monitor.otel a worker sends its events to this machi
     assert.deepEqual(telemetry(), sent);
     assert.deepEqual(telemetry({ user: false, elsewhere: true }), sent);
     assert.deepEqual(telemetry({ user: false, boxed: true }), {});
+    // A job started before the switch was on: its settings get what keeps the owner's headers away too.
+    const file = join(root, 'settings.json');
+    writeFileSync(file, '{}');
+    repinEnv(file, worktree, start, {});
+    assert.equal((JSON.parse(readFileSync(file, 'utf8')) as { otelHeadersHelper?: string }).otelHeadersHelper, '');
+    // In the worktree's local settings, as Orca's worker has them, a headers script of the main checkout's outranks that.
+    mkdirSync(join(root, 'main', '.claude'));
+    writeFileSync(join(root, 'main', '.claude', 'settings.local.json'), JSON.stringify({ otelHeadersHelper: 'print-headers' }));
+    assert.deepEqual([telemetry({ local: false, user: false, elsewhere: true }), telemetry()], [{}, sent]);
   } finally { if (before === undefined) delete process.env['XDG_CONFIG_HOME']; else process.env['XDG_CONFIG_HOME'] = before; }
 });
