@@ -171,6 +171,9 @@ export const slotted = <E extends Contributor>(
     }))
     .filter(({ views, actions, settings }) => views.length + actions.length + settings.length > 0);
 
+/** What `cedarloom ext add --json` prints of the extension it installed: the commit an approval names. */
+export const ExtensionAdded = z.object({ commit: ExtensionCommit });
+
 /** Each extension in the catalog of `cedarloom ext list --catalog --json`. */
 export const ExtensionCatalog = z.array(
   z.object({
@@ -326,9 +329,9 @@ export type ExtensionInstallApproved = z.infer<typeof ExtensionInstallApproved>;
 export const ExtensionInstallUrl = z.strictObject({ url: ExtensionGitUrl, id: ExtensionId });
 export type ExtensionInstallUrl = z.infer<typeof ExtensionInstallUrl>;
 
-/** Confirmation for approving an installed extension: true for a catalog match or the extension's id, optionally bound to the reviewed commit. */
+/** Confirmation for approving an installed extension: true for a catalog match or the extension's id, and the reviewed commit. */
 export const ExtensionApprove = z.strictObject({
   confirm: z.union([z.literal(true), ExtensionId]),
-  commit: ExtensionCommit.optional(),
+  commit: ExtensionCommit,
 });
 export type ExtensionApprove = z.infer<typeof ExtensionApprove>;

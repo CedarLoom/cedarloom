@@ -495,6 +495,11 @@ test('ext approve needs the typed id', async (t) => {
   assert.equal(yesRes.stdout.includes('\u202e'), false);
   assert.equal(JSON.parse(readFileSync(join(store, 'extensions.json'), 'utf8'))['sample-ext'].approved, false);
 
+  // An approval that names a commit is refused at any other one, whatever confirms it, and shows nothing to approve.
+  const other = await invokeExt(['approve', 'sample-ext', '--commit', '0'.repeat(40), '--confirm', 'sample-ext'], { env, isTTY: false });
+  assert.deepEqual([other.status, other.stdout, JSON.parse(readFileSync(join(store, 'extensions.json'), 'utf8'))['sample-ext'].approved], [1, '', false]);
+  assert.equal((await invokeExt(['approve', 'sample-ext', '--commit', commit.slice(0, 12), '--confirm', 'sample-ext'], { env })).status, 2);
+
   // 2. Non-TTY without flags, wrong --confirm, wrong typed text, and EOF all exit 1 without approving.
   const nonTty = await invokeExt(['approve', 'sample-ext'], { env, isTTY: false, stdin: Readable.from(['sample-ext\n']) });
   assert.equal(nonTty.status, 1);
