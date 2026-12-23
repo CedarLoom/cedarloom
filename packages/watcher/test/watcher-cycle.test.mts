@@ -16,10 +16,11 @@ process.env.XDG_STATE_HOME = join(root, 'state');
 const dir = join(root, 'state', 'cedarloom', 'watcher');
 mkdirSync(dir, { recursive: true });
 Object.assign(process.env, { HOME: join(root, 'home'), XDG_DATA_HOME: join(root, 'data'), CLAUDE_CONFIG_DIR: join(root, 'claude') });
-// gh finds no pull request on any branch, and no issue a worker left unfinished.
+// gh finds no pull request on any branch, and no issue a worker left unfinished. It reads its input, a comment's body: a gh that
+// exits without it can break the watcher's write (EPIPE), which leaves the job's end to the next poll.
 const bin = join(root, 'bin');
 mkdirSync(bin);
-writeFileSync(join(bin, 'gh'), `#!/bin/sh\ncase "$*" in "api graphql"*) echo '{"data":{"repository":{"issue":null}}}' ;; "api user"*) echo me ;; *) echo '[]' ;; esac\n`, { mode: 0o755 });
+writeFileSync(join(bin, 'gh'), `#!/bin/sh\ncat > /dev/null\ncase "$*" in "api graphql"*) echo '{"data":{"repository":{"issue":null}}}' ;; "api user"*) echo me ;; *) echo '[]' ;; esac\n`, { mode: 0o755 });
 process.env.PATH = `${bin}:${process.env.PATH}`;
 // A session provider: each job ended done, the failed one apart; the workers of /w/job-s and /w/job-e worked in those folders.
 const provider = installSessionProvider(`const [cmd, id] = process.argv.slice(2);
