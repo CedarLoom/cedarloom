@@ -6,7 +6,7 @@ import { plainFile, userFolder } from '@cedarloom/config/config';
 import { REPO_NAME } from '@cedarloom/contracts/names';
 import { AGENTS, HOSTS, isAgent, workerOf, type Agent } from '@cedarloom/hosts/registry';
 import { RISKS, type Risk } from '@cedarloom/shared/ranks';
-import { CHILD_ARGS, judgeOf, type Candidate } from './judges.mts';
+import { CHILDREN, judgeOf, type Candidate } from './judges.mts';
 import { ENTRY } from './queue.mts';
 
 type Env = Record<string, string | undefined>;
@@ -124,7 +124,7 @@ export function userSuite(name: string, env: Env = process.env): { file: string;
 // candidate on another vendor than builder (else its first), each a child run: a batch provider's judge answers no single call.
 // findingsLeft runs neither unless both exist.
 export function diffReviewers(models: { review: ({ candidates: Candidate[] } | { command: string })[]; judge: { candidates: Candidate[] } }, builder: Agent): { reviewer: Candidate | undefined; judge: Candidate | undefined } {
-  const child = (candidates: Candidate[]) => ({ candidates: candidates.filter((c) => Object.hasOwn(CHILD_ARGS, c.agent)) });
+  const child = (candidates: Candidate[]) => ({ candidates: candidates.filter((c) => Object.hasOwn(CHILDREN, c.agent)) });
   const reviewer = judgeOf(child(models.review.flatMap((r) => ('candidates' in r ? r.candidates : []))), null);
   const judge = judgeOf(child(models.judge.candidates), builder);
   return { reviewer, judge };

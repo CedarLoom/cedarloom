@@ -57,6 +57,7 @@ export const copilot = {
   marksSubagents: true,
   envVersion: () => null,
   stateFolder: (env) => env['COPILOT_HOME'] || join(env['HOME'] || homedir(), '.copilot'),
+  noMainInterface: 'Copilot CLI runs unattended with -p alone',
   stateVar: 'COPILOT_HOME',
   workerSettings: false,
   ownSandbox: false,

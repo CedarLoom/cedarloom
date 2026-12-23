@@ -219,7 +219,7 @@ export {
   compatRefusal,
   extractCliVersion,
 } from './cli-compat.ts';
-export { Code, Finding, Params, Refusal } from './finding.ts';
+export { Code, ErrorDocument, Finding, Params, Refusal } from './finding.ts';
 export { type IssueInfo, issueUrl } from './issue-link.ts';
 export { type Language, languageOf, localeLanguage } from './language.js';
 export {
@@ -261,7 +261,6 @@ export {
   withoutSecrets,
 } from './settings.ts';
 export {
-  EditableFlowId,
   FlowCatalog,
   FlowDraftBody,
   FlowId,

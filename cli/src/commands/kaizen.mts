@@ -15,5 +15,5 @@ export default command({
     if (!['read', 'group', 'rank', 'file'].includes(action)) throw new Usage(usage);
     return { name: 'kaizen improve', args: [action, ...rest] };
   },
-  run(c) { forward(pluginScript('packages/monitor/src/improve.mts'), c.args); },
+  run: (c) => forward(pluginScript('packages/monitor/src/improve.mts'), c.args),
 });

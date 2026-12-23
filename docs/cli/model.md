@@ -4,7 +4,7 @@
 
 Prints the model overrides you set on this machine, from `overrides.json` in the watcher's state folder: each issue's override, whether you set it here or in the app, and when.
 
-- `--json` prints `{ "overrides": { "<issue>": { "from", "at", "until", "texts" } }, "grades": { "<issue>": { "<agent>": { "<grade>": ["<model>"] } } } }`, the grades being those of the issue's repository, which name a grade's models, a document of the [JSON contract](../../cli/README.md#json-contract).
+- `--json` prints `{ "overrides": { "<issue>": { "from", "at", "until", "texts" } }, "grades": { "<issue>": { "<agent>": { "<grade>": ["<model>"] } } } }`, the grades being those of the issue's repository, which name a grade's models.
 
 ## `cedarloom model set <entry> <text>... [--app] [--expect <time|none>] [--until <time>] [--json]`
 
@@ -25,4 +25,4 @@ Drops an issue's override, so its override labels count again, and wakes the wat
 
 Prints the issue's risk class, the steps its flow takes an override on, and each override text it allows alone: `model:<grade>`, `effort:<effort>` and `vendor:<agent>` of your `agents`, for the whole task and for each step (`model:build:fast`). A text below a floor of the class is left out. The app offers these in its Model control.
 
-- `--json` prints `{ "risk", "steps", "grades", "choices", "efforts" }`, where `efforts` tells for each effort text whether it is valid alone and with which agents of its scope, a document of the [JSON contract](../../cli/README.md#json-contract).
+- `--json` prints `{ "risk", "steps", "grades", "choices", "efforts" }`, where `efforts` tells for each effort text whether it is valid alone and with which agents of its scope.

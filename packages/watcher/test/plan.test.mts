@@ -15,7 +15,7 @@ function github(issues = {}) {
     const flag = (name) => args[args.indexOf(name) + 1];
     if (group === 'issue' && sub === 'list') {
       const label = args.includes('--label') ? flag('--label') : undefined;
-      return JSON.stringify(Object.entries(issues).reverse().filter(([, i]) => (!label || i.labels.includes(label)) && (flag('--state') === 'all' || i.state === 'OPEN')).map(([number, i]) => ({ ...i, number: Number(number), url: `https://github.com/acme/app/issues/${number}`, labels: i.labels.map((name) => ({ name })) })));
+      return JSON.stringify(Object.entries(issues).toReversed().filter(([, i]) => (!label || i.labels.includes(label)) && (flag('--state') === 'all' || i.state === 'OPEN')).map(([number, i]) => ({ ...i, number: Number(number), url: `https://github.com/acme/app/issues/${number}`, labels: i.labels.map((name) => ({ name })) })));
     }
     if (group === 'issue' && sub === 'view') { const i = issues[n]; return JSON.stringify({ createdAt: '2026-12-14T04:00:00Z', ...i, labels: i.labels.map((name) => ({ name })) }); }
     if (group === 'issue' && sub === 'create') {

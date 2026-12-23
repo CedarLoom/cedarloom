@@ -329,20 +329,11 @@
       " hat keine Freigabe, die sich widerrufen ließe. Führen Sie cedarloom ext list aus, um die freigegebenen Aktionen zu sehen."
     ],
     "extension.id-mismatch": [
-      "Das Repository unter dieser URL gab die Erweiterung ",
+      "Das Repository unter dieser URL gibt die Erweiterung ",
       ["actual"],
       " statt ",
       ["expected"],
-      " an und wurde ohne Freigabe entfernt."
-    ],
-    "extension.id-mismatch-kept": [
-      "Das Repository unter dieser URL gab die Erweiterung ",
-      ["actual"],
-      " statt ",
-      ["expected"],
-      " an, und das automatische Entfernen schlug für ",
-      ["kept"],
-      " fehl. Entfernen Sie sie mit cedarloom ext remove."
+      " an. Es wurde nichts installiert."
     ],
     "extension.installed": [
       "Die Erweiterung ",

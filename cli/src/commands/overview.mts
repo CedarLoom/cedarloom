@@ -5,6 +5,7 @@ import { checkStates } from '@cedarloom/config/merge';
 import { REPO_NAME } from '@cedarloom/contracts/names';
 import { type Scope } from '@cedarloom/shared/order';
 import { authorLogin } from '@cedarloom/shared/precheck';
+import { RISKS } from '@cedarloom/shared/ranks';
 import { scan, Usage } from '../arguments.mts';
 import { command } from '../command.mts';
 import { inProgress, type Job, usage } from '../jobs.mts';
@@ -32,7 +33,7 @@ function readyBoard(): { repo: string; read: string; issues: ReadyIssue[] }[] {
   const texts = (v: unknown) => Array.isArray(v) && v.every(text);
   const isIssue = (i: unknown) => isObject(i) && Number.isInteger(i['number']) && (i['number'] as number) > 0 && text(i['title']) && textOrNull(i['priority']) && textOrNull(i['size'])
     && (i['blockers'] === null || texts(i['blockers']))
-    && texts(i['labels']) && texts(i['assignees']) && (i['risk'] === null || ['routine', 'elevated', 'critical'].includes(i['risk'] as string))
+    && texts(i['labels']) && texts(i['assignees']) && (i['risk'] === null || (RISKS as readonly unknown[]).includes(i['risk']))
     && textOrNull(i['goal']) && texts(i['done']);
   const entries = isObject(board) ? Object.values(board) : null;
   if (!entries?.every((e) => isObject(e) && text(e['repo']) && REPO_NAME.test(e['repo']) && text(e['read']) && Array.isArray(e['issues']) && e['issues'].every(isIssue))) {

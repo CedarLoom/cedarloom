@@ -48,11 +48,12 @@ export function tomlTables(text: string): Map<string, Record<string, string>> {
   return tables;
 }
 
-// The skills bundle on each host: whether it is installed, and the command that installs it. Copilot reads the settings of the
+// The skills bundle on each host: whether it is installed, whether updating an older install of the plugin adds it (updateAdds), else
+// only updates it, and the command that installs it. Copilot reads the settings of the
 // repository it runs in, so its command runs in the home folder.
-export const SKILLS: Record<PluginAgent, { installed: (pin: SkillsPin) => boolean; install: (pin: SkillsPin) => string }> = {
-  claude: { installed: claudeSkillsInstalled, install: (pin) => `claude plugin marketplace add ${pin.repo}#${skillsTag(pin)} && claude plugin install ${pin.bundle}@${pin.marketplace} --scope user` },
-  codex: { installed: (pin) => codexSkillsInstalled(pin), install: (pin) => `codex plugin marketplace add ${pin.repo}@${skillsTag(pin)} && codex plugin add ${pin.bundle}@${pin.marketplace}` },
-  antigravity: { installed: (pin) => agySkillsInstalled(pin), install: (pin) => agySkillsInstall(skillsTag(pin), pin.repo) },
-  copilot: { installed: copilotSkillsInstalled, install: (pin) => `(cd ~ && copilot plugin marketplace add ${pin.repo}#${skillsTag(pin)} && copilot plugin install ${pin.bundle}@${pin.marketplace})` },
+export const SKILLS: Record<PluginAgent, { installed: (pin: SkillsPin) => boolean; updateAdds: boolean; install: (pin: SkillsPin) => string }> = {
+  claude: { installed: claudeSkillsInstalled, updateAdds: false, install: (pin) => `claude plugin marketplace add ${pin.repo}#${skillsTag(pin)} && claude plugin install ${pin.bundle}@${pin.marketplace} --scope user` },
+  codex: { installed: (pin) => codexSkillsInstalled(pin), updateAdds: true, install: (pin) => `codex plugin marketplace add ${pin.repo}@${skillsTag(pin)} && codex plugin add ${pin.bundle}@${pin.marketplace}` },
+  antigravity: { installed: (pin) => agySkillsInstalled(pin), updateAdds: true, install: (pin) => agySkillsInstall(skillsTag(pin), pin.repo) },
+  copilot: { installed: copilotSkillsInstalled, updateAdds: true, install: (pin) => `(cd ~ && copilot plugin marketplace add ${pin.repo}#${skillsTag(pin)} && copilot plugin install ${pin.bundle}@${pin.marketplace})` },
 };

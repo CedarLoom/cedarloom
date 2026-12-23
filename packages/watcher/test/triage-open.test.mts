@@ -10,7 +10,7 @@ import { UNEDITED } from './unedited.mts';
 const root = mkdtempSync(join(tmpdir(), 'triage-open-')), bin = join(root, 'bin');
 mkdirSync(bin);
 mkdirSync(join(root, 'config', 'cedarloom'), { recursive: true });
-Object.assign(process.env, { HOME: join(root, 'home'), XDG_STATE_HOME: join(root, 'state'), XDG_CONFIG_HOME: join(root, 'config'), XDG_DATA_HOME: join(root, 'data'), CLAUDE_CONFIG_DIR: join(root, 'claude'), CEDARLOOM_SKILLS_DIR: stagedSkills(), PATH: `${bin}${delimiter}${process.env.PATH}` });
+Object.assign(process.env, { HOME: join(root, 'home'), XDG_STATE_HOME: join(root, 'state'), XDG_CONFIG_HOME: join(root, 'config'), XDG_DATA_HOME: join(root, 'data'), CLAUDE_CONFIG_DIR: join(root, 'claude'), CEDARLOOM_SKILLS_DIR: stagedSkills(), PATH: `${bin}${delimiter}${process.env['PATH']}` });
 test.after(() => rmSync(root, { recursive: true, force: true }));
 const { lastTriage, triageOpen } = await import('../src/triage-open.mts');
 
