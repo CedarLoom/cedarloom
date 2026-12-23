@@ -26,17 +26,28 @@ let lost = false;
 let made = new Set<string>();
 // The branch a git command makes, given its words: checkout -b, switch -c, worktree add -b, branch <name> and branch -m [<old>] <new>.
 function madeBranch([git, sub, ...words]: (string | null)[]): string | null | undefined {
-  if (git !== 'git') return undefined;
+  if (git !== 'git' || words.some((w) => /^(?:-h|--help)$/.test(w ?? ''))) return undefined;
   if (sub !== 'branch') return ['checkout', 'switch', 'worktree'].includes(sub ?? '') ? words[words.findIndex((w) => /^(?:-[bBcC]|--create)$/.test(w ?? '')) + 1 || words.length] : undefined;
   const [options, names] = [words.filter((w) => w?.startsWith('-')), words.filter((w) => !w?.startsWith('-'))];
   if (options.some((w) => !/^(?:-[fqmM]|--force|--quiet|--move)$/.test(w!))) return undefined;
   return options.some((w) => /^(?:-[mM]|--move)$/.test(w!)) ? names.at(-1) : names[0];
 }
-// Whether a command of these words may run a git push: git push, or another program given a word that holds one or that the shell fills in.
-function mayPush([program, sub, ...words]: (string | null)[]): boolean {
-  if (['git', 'gh'].includes(program ?? '') && /^[a-z]/.test(sub ?? '')) return sub === 'push';
-  return [program, sub, ...words].some((w) => (w === null ? program !== 'echo' : /\bpush\b/.test(w ?? '')));
+type Statement = NonNullable<ReturnType<typeof readShell>>['statements'][number];
+// Programs that run no other one, and the git commands that may.
+const RUNS_NOTHING = new Set(['[', 'cat', 'cd', 'echo', 'grep', 'head', 'ls', 'printf', 'rg', 'rm', 'sleep', 'tail', 'test']);
+const GIT_RUNS = new Set(['bisect', 'rebase', 'submodule']);
+// Whether text without its quotes names git and push after it.
+const namesPush = (text: string) => { const bare = text.replace(/["'\\]/g, ''), at = bare.search(/\bgit\b/); return at >= 0 && /\bpush\b/.test(bare.slice(at)); };
+// Whether a statement of command may run a git push: git push itself, or another program whose words or here-document name one. A
+// here-document that cat writes to a file runs nothing.
+function mayPush({ args, words: [program, sub], redirects }: Statement, command: string): boolean {
+  if (['git', 'gh'].includes(program ?? '') && /^[a-z]/.test(sub ?? '') && !GIT_RUNS.has(sub!)) return sub === 'push';
+  const text = command.slice(args[0]?.from, args.at(-1)?.to);
+  const saved = program === 'cat' && redirects.some(({ op, to }) => /^>/.test(op) && to !== null && !to.startsWith('/dev/'));
+  return (!RUNS_NOTHING.has(program ?? '') && (namesPush(text) || (program === null && /\bpush\b/.test(text)))) || (!saved && redirects.some(({ doc }) => doc && namesPush(doc.body)));
 }
+// Whether a command of these words may lead a later push to another repository, or take the branch name away again.
+const undoes = ([program, sub, ...words]: (string | null)[], name: string) => ['cd', 'chdir', 'popd', 'pushd'].includes(program ?? '') || (program === 'git' && (/^-(?:C|-git-dir|-work-tree)/.test(sub ?? '') || (sub === 'branch' && words.some((w) => /^(?:-[a-z]*[dm][a-z]*|--delete|--move)$/i.test(w ?? '')) && words.includes(name))));
 const known = new Map<string, boolean | null>();
 export function folder(path: string) {
   session = path;
@@ -162,9 +173,12 @@ function lookupFolders(text: string): { dirs: string[]; envs: string[] } | null 
 export function pushFolders(command: string, options: string[]): string[] | null {
   lost = lostFolder(command, process.env) && !options.some((a, i) => options[i - 1] === '-C' && isAbsolute(homed(a)));
   const statements = lost ? readShell(command)?.statements ?? [] : [];
-  const pushes = statements.filter(({ words }) => mayPush(words));
-  // Those && alone joins to every push, so that each surely made its branch before it.
-  made = new Set(statements.flatMap(({ words }, n) => (pushes.length && pushes.every((p) => p.passed.has(n)) ? madeBranch(words) ?? [] : [])));
+  const pushes = statements.filter((s) => mayPush(s, command));
+  // Those && alone joins to every push, so that each surely made its branch before it, in the repository the push runs in.
+  made = new Set(/\bGIT_(?:DIR|WORK_TREE|COMMON_DIR)\b/.test(command) || !pushes.length ? [] : statements.flatMap(({ words }, n) => {
+    const name = pushes.every((p) => p.passed.has(n)) ? madeBranch(words) : undefined;
+    return name && !statements.slice(n + 1).some((s) => undoes(s.words, name)) ? [name] : [];
+  }));
   const found = lookupFolders(command);
   if (found === null) return null;
   const placed = found.dirs.map((dir) => repositoryFolders(options, dir, found.envs));

@@ -35,7 +35,7 @@ test('copilot worker: no start where a custom agent of the project declares MCP 
   const plain = (description: string) => `---\nname: a\ndescription: ${description}\ntools: ["read"] # hooks: none\n---\nList each \`mcp-servers:\` entry and the hooks: all of them.\n`;
   for (const file of ['.github/agents/a.agent.md', '.claude/agents/team/a.md']) {
     // The last one is no YAML, as many agent files are.
-    for (const description of ['Reviews the mcp-servers and the hooks', '"Reviews React hooks: state and effects"', '>\n  Use for git hooks: all of them', 'Use this agent when: asked']) copilot.refuseBranchHooks(agent(file, plain(description)), folder());
+    for (const description of ['Reviews the mcp-servers and the hooks', '"Reviews React hooks: state and effects"', '>\n  Use for git hooks: all of them', 'Use this agent when: asked', 'Reviews: commands, components, & hooks: all of them']) copilot.refuseBranchHooks(agent(file, plain(description)), folder());
     copilot.refuseBranchHooks(agent(file, '# How we use hooks: see the docs\n'), folder());
     const clean = agent(file, plain('x'));
     for (const key of ['mcp-servers:', '"mcp-servers":', '"mcp\\x2dservers":', 'mcpServers:', 'hooks:', '? mcp-servers\n:', '? mcp-servers # c\n:', '"mcp\\U0000002dservers":', 'model: &k mcp-servers\n*k :', 'description: Use when: asked\nmcp-servers:', 'description: Use when: asked\n!!str hooks:', 'description: Use when: asked\n? hooks # c\n:']) {

@@ -27,7 +27,9 @@ const PROJECT_FILES: Record<string, string[]> = { '.github': ['hooks', 'copilot'
 // Copilot's changelog (1.0.97), hooks.
 const DECLARES = /^(?:mcp[-_]?servers|hooks|<<)$/i;
 // The same key in a front matter that is no YAML the reader takes, as a description with a colon makes it; an alias may be any key.
-const DECLARES_TEXT = /(?:^\s*(?:\?\s*)?|[{,]\s*)(?:[!&]\S*\s+)*["']?(?:mcp[-_]?servers|hooks)["']?\s*:|^\s*\?\s*(?:[!&]\S*\s+)*["']?(?:mcp[-_]?servers|hooks)["']?\s*(?:#|$)|^\s*(?:\?\s*)?\*\S+\s*:|\\[xuU][\da-fA-F]/im;
+const DECLARES_TEXT = /(?:^\s*(?:\?\s*)?|[{,]\s*)(?:(?:!|&\S)\S*\s+)*["']?(?:mcp[-_]?servers|hooks)["']?\s*:|^\s*\?\s*(?:(?:!|&\S)\S*\s+)*["']?(?:mcp[-_]?servers|hooks)["']?\s*(?:#|$)|^\s*(?:\?\s*)?\*\S+\s*:|\\[xuU][\da-fA-F]/im;
+// The most characters that pattern reads, as its time grows with their square; a longer front matter counts as one that declares.
+const MOST_TEXT = 8192;
 // The reader loads the yaml package, and the guard imports this file: it loads at a worker's start alone.
 const load = createRequire(import.meta.url);
 function declares(file: string): boolean {
@@ -35,7 +37,9 @@ function declares(file: string): boolean {
   if (!text.startsWith('---')) return false;
   const { readFrontMatter } = load('@cedarloom/shared/front-matter') as typeof import('@cedarloom/shared/front-matter');
   const read = readFrontMatter(text);
-  return 'error' in read ? DECLARES_TEXT.test(/^---\n([^]*?)\n---[ \t]*\r?(?:\n|$)/.exec(text)?.[1] ?? text) : Object.keys(read.data).some((key) => DECLARES.test(key));
+  if (!('error' in read)) return Object.keys(read.data).some((key) => DECLARES.test(key));
+  const front = /^---\n([^]*?)\n---[ \t]*\r?(?:\n|$)/.exec(text)?.[1] ?? text;
+  return front.length > MOST_TEXT || DECLARES_TEXT.test(front);
 }
 // Whether an agent file below folder declares one. A link, or a file or folder that cannot be read, counts as one that does.
 const agentsDeclare = (folder: string): boolean => {
