@@ -1,0 +1,49 @@
+// A git push the guard cannot tell from a tag's. The commands are judged, never run.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { decideHook } from './guard-helper.mts';
+
+function repository() {
+  const folder = mkdtempSync(join(tmpdir(), 'guard-tags-'));
+  execFileSync('git', ['init', '--quiet', folder]);
+  return folder;
+}
+const config = mkdtempSync(join(tmpdir(), 'guard-push-config-'));
+const decide = (cwd: string, command: string, env = { XDG_CONFIG_HOME: config, XDG_STATE_HOME: config }) => decideHook(JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', cwd, tool_input: { command } }), { env });
+const RELEASE = /refused a release: /;
+const UNSURE = /refused a push it cannot read: .*cannot tell whether this is a branch or a tag; push it as one command of its own/s;
+
+const session = repository();
+// Another repository, with folders the session's has not.
+const work = repository();
+mkdirSync(join(work, 'web', 'detect'), { recursive: true });
+
+test('guard push: a push the guard cannot tell is not called a release, and the message says what to do', async () => {
+  const unsure = [
+    'cd "$NOWHERE" && git push origin main',
+    `cd ${work}; (cd web && typos); git push -q -u origin feature/hover-save 2>&1 | tail -2`,
+    `cd ${work}; git push 2>&1 | tail -1; git fetch -q; cd web/detect; npm test`,
+    `cd ${work} && git fetch --tags && git push origin main`,
+    'git config remote.origin.push x; git push origin main',
+    'git push /nonexistent/remote.git --delete topic',
+  ];
+  for (const command of unsure) assert.match(await decide(session, command) ?? '', UNSURE, command);
+  // A tag it can name is one all the same.
+  assert.match(await decide(session, 'cd "$NOWHERE" && git push origin refs/tags/v1.0.0') ?? '', RELEASE);
+  // actions.release passes it as a release, but not while a list says which tags.
+  const passing = (release: unknown) => {
+    const home = mkdtempSync(join(tmpdir(), 'guard-push-config-'));
+    mkdirSync(join(home, 'cedarloom'));
+    writeFileSync(join(home, 'cedarloom', 'cedarloom.json'), JSON.stringify({ needsHuman: 'never', actions: { release } }));
+    return { XDG_CONFIG_HOME: home, XDG_STATE_HOME: home };
+  };
+  const [allowed, listed] = [passing('allow'), passing({ routine: 'allow', elevated: 'allow', critical: 'allow', allow: [{ tag: 'v*' }] })];
+  for (const command of unsure) {
+    assert.equal(await decide(session, command, allowed), null, command);
+    assert.match(await decide(session, command, listed) ?? '', UNSURE, command);
+  }
+});

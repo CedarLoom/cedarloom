@@ -6,6 +6,8 @@ export const OVER = new Error('over budget');
 export const MERGE = 'a merge outside the merge path';
 // A release, a tag or a publish, and a workflow or pipeline run outside dispatchWorkflows: actions.release and actions.dispatch pass them.
 export const RELEASE = 'a release';
+// A git push that may hold a tag, where the guard cannot tell (packages/guard/src/git-push.mts): actions.release passes it as a release.
+export const PUSH_UNSURE = 'a push it cannot read';
 export const DISPATCH = 'a workflow or pipeline run';
 export const ADMIN = 'a GitHub admin operation';
 export const TOKEN = 'a command that prints or changes the gh token';
@@ -72,7 +74,7 @@ export const JR_BODY = 'a Jira work item description edit that may drop Done whe
 export const REMOVALS = new Set([REMOVAL, BODY, GL_REMOVAL, GL_BODY, GT_REMOVAL, GT_BODY, AZ_REMOVAL, AZ_BODY, LN_REMOVAL, LN_BODY, JR_REMOVAL, JR_BODY]);
 // The action (packages/config/src/settings-actions.mts GUARDED) that passes each category a level may relax besides the removals (REMOVALS, which a judge's allow
 // passes); every other category stays refused at every level.
-export const RELAXED: Record<string, 'release' | 'dispatch' | 'configEdits'> = { [RELEASE]: 'release', [DISPATCH]: 'dispatch', [CONFIG_EDIT]: 'configEdits' };
+export const RELAXED: Record<string, 'release' | 'dispatch' | 'configEdits'> = { [RELEASE]: 'release', [PUSH_UNSURE]: 'release', [DISPATCH]: 'dispatch', [CONFIG_EDIT]: 'configEdits' };
 // The RELAXED categories the judging under way lets through: packages/guard/src/refusal.mts refusal sets it around one judge call (passingFor). A judge
 // names such a category only where held, and else goes on judging the rest of the call, so a passed release or run hides nothing else.
 // thing: the workflow a run starts or the key a config edit sets, where the judge can name it, for the action's allow and block lists.
@@ -109,6 +111,7 @@ export const NEXT: Record<string, string> = {
   [CLI_SETTINGS]: 'Ask the owner: they change it in a terminal or the app. A project config change (`--scope project`) goes in a pull request.',
   [CONFIG_EDIT]: 'Give the owner the `cedarloom config set` command to run, or put a project setting in a pull request (`--scope project`); the owner sets actions.configEdits to notify or allow in the user config to let sessions write it.',
   [RELEASE]: 'Ask the owner: they release or tag themselves, or set actions.release to notify or allow in the user config.',
+  [PUSH_UNSURE]: 'The guard cannot tell whether this is a branch or a tag; push it as one command of its own, from inside the repository. If that is refused too, ask the owner to push it.',
   [DISPATCH]: 'Ask the owner: they start the run themselves, list the workflow in dispatchWorkflows, or set actions.dispatch to notify or allow in the user config.',
   [HOST_SWITCH]: 'The owner does this in a terminal of their own. Change any other setting of that file with the file edit tool, and start an agent with its own settings and home folder.',
   [OWNER_FILE]: 'Ask the owner: they change it with `cedarloom config set` or `cedarloom model set` in a terminal, or in the app.',
