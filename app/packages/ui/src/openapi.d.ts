@@ -5622,6 +5622,61 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/triage': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query: {
+          repo: string;
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['TriageRead'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/needs-human-never': {
     parameters: {
       query?: never;
@@ -6150,7 +6205,7 @@ export interface components {
       };
       inEffect: {
         /** @enum {string} */
-        role: 'build' | 'review' | 'verify' | 'light' | 'judge' | 'improve' | 'analyze';
+        role: 'build' | 'review' | 'verify' | 'light' | 'judge' | 'improve' | 'analyze' | 'triage';
         risk: ('routine' | 'elevated' | 'critical') | null;
         models: {
           /** @enum {string} */
@@ -6974,6 +7029,7 @@ export interface components {
               | 'builtin/maintain'
               | 'builtin/refine'
               | 'builtin/shape'
+              | 'builtin/triage'
               | 'custom'
             )
           | null;
@@ -9099,6 +9155,26 @@ export interface components {
         risk: 'routine' | 'elevated' | 'critical';
       }[];
     };
+    TriageReadInput: {
+      last: {
+        repo: string;
+        /** Format: date-time */
+        at: string;
+        run: string | null;
+        tickets: {
+          repo: string;
+          number: number;
+          title: string;
+          /** Format: uri */
+          url: string;
+          labels: string[];
+          reason: string | null;
+          value: string | null;
+          missing: string[];
+          problem: string | null;
+        }[];
+      } | null;
+    };
     NeedsHumanNeverInput: {
       never: boolean;
     };
@@ -10084,7 +10160,7 @@ export interface components {
       };
       inEffect: {
         /** @enum {string} */
-        role: 'build' | 'review' | 'verify' | 'light' | 'judge' | 'improve' | 'analyze';
+        role: 'build' | 'review' | 'verify' | 'light' | 'judge' | 'improve' | 'analyze' | 'triage';
         risk: ('routine' | 'elevated' | 'critical') | null;
         models: {
           /** @enum {string} */
@@ -10908,6 +10984,7 @@ export interface components {
               | 'builtin/maintain'
               | 'builtin/refine'
               | 'builtin/shape'
+              | 'builtin/triage'
               | 'custom'
             )
           | null;
@@ -13040,6 +13117,26 @@ export interface components {
         /** @enum {string} */
         risk: 'routine' | 'elevated' | 'critical';
       }[];
+    };
+    TriageRead: {
+      last: {
+        repo: string;
+        /** Format: date-time */
+        at: string;
+        run: string | null;
+        tickets: {
+          repo: string;
+          number: number;
+          title: string;
+          /** Format: uri */
+          url: string;
+          labels: string[];
+          reason: string | null;
+          value: string | null;
+          missing: string[];
+          problem: string | null;
+        }[];
+      } | null;
     };
     NeedsHumanNever: {
       never: boolean;

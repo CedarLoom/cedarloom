@@ -27,21 +27,23 @@ const bin = join(root, 'bin');
 mkdirSync(bin);
 const head = '{"target":{"oid":"' + 'd'.repeat(40) + '","statusCheckRollup":{"state":"SUCCESS"},"history":{"nodes":[{"oid":"' + 'd'.repeat(40) + '","author":{"email":"me@example.com"}}]}}}';
 const calls = join(root, 'gh.log');
-// While this file is there, issue 4 has no risk label.
-const unclassed = join(root, 'unclassed');
+// While these files are there, issue 4 has no risk label and a body without the ready form.
+const unclassed = join(root, 'unclassed'), thin = join(root, 'thin');
 writeFileSync(join(bin, 'gh'), `#!/bin/sh
 input=$(cat)
 echo "$*" >> '${calls}'
 [ "$1 $2" = 'issue comment' ] && echo "$input" >> '${calls}'
 risk4=',{"name":"cl:risk:elevated"}'
 [ -e '${unclassed}' ] && risk4=''
+body4='${JSON.stringify(SPEC)}'
+[ -e '${thin}' ] && body4='"Goal: add it."'
 case "$*" in
   "api user --jq .login") echo me ;;
   *"r0: repository"*) echo '{"data":{"r0":{"defaultBranchRef":${head}}}}' ;;
   *"files(first: 100)"*) echo '{"data":{"repository":{}}}' ;;
   *'issue(number: $n)'*) echo '{"data":{"repository":{"issue":{"state":"OPEN","labels":{"nodes":[]},"closedByPullRequestsReferences":{"nodes":[]}}}}}' ;;
   *defaultBranchRef*) echo '{"data":{"repository":{"defaultBranchRef":{"name":"main",${head.slice(1, -1)}},"f0":null,"f1":null,"f2":null,"f3":null}}}' ;;
-  "issue list -R o/a --label cl:ready-for-agent "*) printf '%s\\n' '[{"number":2,"title":"Issue 2","labels":[{"name":"cl:batch:x"},{"name":"cl:risk:elevated"}],"createdAt":"2026-11-01T00:00:00Z","updatedAt":"2026-12-09T00:00:00Z","body":${JSON.stringify(SPEC)}},{"number":4,"title":"Issue 4","labels":[{"name":"cl:batch:x"}'"$risk4"'],"createdAt":"2026-11-02T00:00:00Z","updatedAt":"2026-12-09T00:00:00Z","body":${JSON.stringify(SPEC)}}]' ;;
+  "issue list -R o/a --label cl:ready-for-agent "*) printf '%s\\n' '[{"number":2,"title":"Issue 2","labels":[{"name":"cl:batch:x"},{"name":"cl:risk:elevated"}],"createdAt":"2026-11-01T00:00:00Z","updatedAt":"2026-12-09T00:00:00Z","body":${JSON.stringify(SPEC)}},{"number":4,"title":"Issue 4","labels":[{"name":"cl:batch:x"}'"$risk4"'],"createdAt":"2026-11-02T00:00:00Z","updatedAt":"2026-12-09T00:00:00Z","body":'"$body4"'}]' ;;
   "issue list -R o/a"*) echo '[]' ;;
   *collaborators/me/permission*) echo '{"permission":"admin"}' ;;
   *timeline*) echo '{"event":"labeled","label":"cl:ready-for-agent","actor":"me","at":"2026-12-01T00:00:00Z"}' ;;
@@ -139,6 +141,16 @@ test('batch run: a ready issue without a risk label starts alone first, for its 
     assert.deepEqual(run().started, [2, 4]);
     assert.deepEqual(openFlowRuns().map((r) => [r.issue, r.batch, r.risk]).sort(), [[2, null, 'elevated'], [4, null, null]]);
   } finally { rmSync(unclassed); }
+  stopAll();
+}));
+
+test('batch run: a ready issue with a risk label but without the ready form starts alone where only its own flow triages, and joins no batch', () => withOrigin(() => {
+  configure({ host: { maxWorkers: 2 }, repo: {} }, true, { batch: { enabled: true, flow: 'builtin/shape' } });
+  writeFileSync(thin, '');
+  try {
+    assert.deepEqual(run().started, [2, 4]);
+    assert.deepEqual(openFlowRuns().map((r) => [r.issue, r.batch, r.template]).sort(), [[2, null, 'builtin/implement'], [4, null, 'builtin/implement']]);
+  } finally { rmSync(thin); }
   stopAll();
 }));
 
