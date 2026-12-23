@@ -257,7 +257,7 @@ function readyComments(repo: string, issues: { number: number; body: string; que
     const text = `No CedarLoom worker starts for this issue yet: its body fails the ready check.\n\n${fenced(problems.join('\n'))}\n\nEdit the body to fix them, and the watcher checks it again on its next ready read.`;
     try {
       const item = trackerOf(repo).read(repo, number, true);
-      if (!trust.issue(item) && trust.waits(item)) {
+      if (trust.waits(item)) {
         poll.issuesRead.delete(issue?.queued === undefined ? repo.toLowerCase() : QUEUE_READ);
         note(poll, `${key(repo, number)} ready check`, 'not commented: a bot wrote or edited it, and the GitHub App bot login was not read this poll');
         continue;
