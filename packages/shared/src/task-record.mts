@@ -44,7 +44,7 @@ export type RoundGate = { wouldStart: number; wouldSkip: number };
 // made; a line before it has none; bots: a merged one's review bot threads, botThreads); reverted: a default-branch commit, at its time,
 // reverts the merge commit of a merged task; fixed-after: a later default-branch commit, at its time, changes a file the merge of a
 // merged task changed (fixesAfter); dequeued: the held issue left the queue before the watcher built it, at that time: closed, where closedBy
-// is the pull request that closed it, no pr of the task's own, or stopped, open and no longer ready (packages/watcher/src/dequeue.mts).
+// is the pull request that closed it, no pr of the task's own, or stopped, open and no longer ready, or its repository unwatched or gone (packages/watcher/src/dequeue.mts).
 export type Event = { at: string; repo: string; issue: number | null; pr: number | null } & (
   | { event: 'queued' | 'claimed' }
   | { event: 'ended'; job: string; kind: Kind | Lead; start: string; exitAt: string | null; active: number; waits: Record<WaitCause, number>; ownerWaits: Interval[]; outcome: Exclude<Outcome, 'merged'> | null; sessionProvider: string; agent: string | null; model: string | null; effort: string | null; tokens: Tokens[] | 'unreadable'; sessions: string[] | 'unreadable'; calls: Calls | 'unreadable' | null; first?: string; overridden?: true; waitedOut?: true; modelMismatch?: true; maxGap?: number; reason?: Reason; version?: string; inventory?: string; flow?: string; step?: string; risk?: Risk; causes?: Cause[]; reviews?: Reviewed[]; roundGate?: RoundGate; tracker?: string }
