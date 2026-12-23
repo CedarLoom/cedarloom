@@ -32,7 +32,6 @@
         "select",
         {
           "opencode": ["Die API-Schlüssel von OpenCode haben keine Nutzungsfenster."],
-          "copilot": ["Copilot CLI hat keinen Befehl, der die Nutzung ausgibt."],
           "other": ["Vom Befehl ", ["reader"], " auf diesem Rechner."]
         }
       ]
@@ -2228,20 +2227,6 @@
     "ui.model.step-clear": [["scope"], " von ", ["issue"], " entfernen"],
     "ui.model.step-set": [["scope"], " von ", ["issue"], " setzen"],
     "ui.model.unread": ["Vorgabe nicht gelesen"],
-    "ui.model.vendor-name": [
-      [
-        "vendor",
-        "select",
-        {
-          "claude": ["Claude"],
-          "codex": ["Codex"],
-          "antigravity": ["Antigravity"],
-          "opencode": ["OpenCode"],
-          "copilot": ["Copilot CLI"],
-          "other": [["vendor"]]
-        }
-      ]
-    ],
     "ui.nav": ["Ansichten"],
     "ui.nav.close": ["Ansichten schließen"],
     "ui.nav.group": [

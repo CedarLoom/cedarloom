@@ -32,7 +32,6 @@
         "select",
         {
           "opencode": ["OpenCode's API keys have no usage windows to read."],
-          "copilot": ["Copilot CLI has no command that prints its usage."],
           "other": ["From the ", ["reader"], " command on this machine."]
         }
       ]
@@ -2090,20 +2089,6 @@
     "ui.model.step-clear": ["Clear ", ["scope"], " of ", ["issue"]],
     "ui.model.step-set": ["Set ", ["scope"], " of ", ["issue"]],
     "ui.model.unread": ["Override not read"],
-    "ui.model.vendor-name": [
-      [
-        "vendor",
-        "select",
-        {
-          "claude": ["Claude"],
-          "codex": ["Codex"],
-          "antigravity": ["Antigravity"],
-          "opencode": ["OpenCode"],
-          "copilot": ["Copilot CLI"],
-          "other": [["vendor"]]
-        }
-      ]
-    ],
     "ui.nav": ["Views"],
     "ui.nav.close": ["Close the views"],
     "ui.nav.group": [

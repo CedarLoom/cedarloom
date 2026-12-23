@@ -580,7 +580,6 @@ export const MESSAGE_IDS = [
   'ui.model.step-clear',
   'ui.model.step-set',
   'ui.model.unread',
-  'ui.model.vendor-name',
   'ui.nav',
   'ui.nav.close',
   'ui.nav.group',
@@ -1550,7 +1549,6 @@ export interface MessagePlaceholders {
   'ui.model.step-clear': 'issue' | 'scope';
   'ui.model.step-set': 'issue' | 'scope';
   'ui.model.unread': never;
-  'ui.model.vendor-name': 'vendor';
   'ui.nav': never;
   'ui.nav.close': never;
   'ui.nav.group': 'group';

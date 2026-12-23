@@ -689,7 +689,7 @@ msgstr "{view} nicht gelesen"
 
 #. js-lingui-explicit-id
 msgid "ui.accounts.source"
-msgstr "{reader, select, opencode {Die API-Schlüssel von OpenCode haben keine Nutzungsfenster.} copilot {Copilot CLI hat keinen Befehl, der die Nutzung ausgibt.} other {Vom Befehl {reader} auf diesem Rechner.}}"
+msgstr "{reader, select, opencode {Die API-Schlüssel von OpenCode haben keine Nutzungsfenster.} other {Vom Befehl {reader} auf diesem Rechner.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.accounts.lines"
@@ -3491,10 +3491,6 @@ msgstr "Fertig, wenn"
 #. js-lingui-explicit-id
 msgid "ui.model.named"
 msgstr "{kind, select, model {{scope}: {value}} effort {{scope}, Aufwand: {value}} other {{scope}, Anbieter: {value}}}"
-
-#. js-lingui-explicit-id
-msgid "ui.model.vendor-name"
-msgstr "{vendor, select, claude {Claude} codex {Codex} antigravity {Antigravity} opencode {OpenCode} copilot {Copilot CLI} other {{vendor}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.model.grade-name"
