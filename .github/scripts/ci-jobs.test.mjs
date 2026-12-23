@@ -117,6 +117,8 @@ test('ci.yml: macOS takes every plugin test on the release pull request, one job
   const { strategy, steps } = jobs['plugin-tests-macos'];
   const matrix = (head_ref) => [...value(strategy.matrix.tests, { github: { head_ref }, fromJSON: JSON.parse, startsWith: (a, b) => a.startsWith(b) })];
   assert.deepEqual([matrix('release-please--main'), matrix('topic')], [['1/3', '2/3', '3/3'], ['mac-only']]);
+  const named = (tests) => steps.filter((step) => step.name && value(step.if, { matrix: { tests } })).map((step) => step.name);
+  assert.deepEqual([named('1/3'), named('mac-only')], [['Plugin tests'], ['Tests that need a Mac']]);
   assert.ok(steps.find((step) => step.name === 'Tests that need a Mac').run.includes(`--test ${MAC_TESTS.join(' ')}\n`));
 });
 

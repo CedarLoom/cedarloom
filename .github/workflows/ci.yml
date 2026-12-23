@@ -239,7 +239,9 @@ jobs:
       - uses: ./.github/actions/setup # zizmor: ignore[self-repository] actionlint does not read the `$/` form yet
       - if: ${{ matrix.tests != 'mac-only' }}
         name: Plugin tests
-        run: node .github/scripts/check.mjs --only plugin --shard ${{ matrix.tests }}
+        env:
+          SHARD: ${{ matrix.tests }}
+        run: node .github/scripts/check.mjs --only plugin --shard "$SHARD"
       # The host files git does not hold, which the sandbox tests read (docs/development.md#host-files).
       - if: ${{ matrix.tests == 'mac-only' }}
         name: Tests that need a Mac
