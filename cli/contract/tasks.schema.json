@@ -852,7 +852,10 @@
                 ]
               },
               "score": {
-                "type": "number"
+                "type": [
+                  "number",
+                  "null"
+                ]
               },
               "start": {
                 "type": "string",
