@@ -5,6 +5,7 @@ import { homedir, tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readJson as readConfig } from '@cedarloom/config/files';
+import { GITHUB_REPO } from '@cedarloom/extensions/directory';
 import { REPOSITORY } from '@cedarloom/hosts/host';
 import { HOSTS } from '@cedarloom/hosts/registry';
 import { writeFileAtomic } from '@cedarloom/shared/atomic-write';
@@ -68,7 +69,6 @@ export const copilotHome = () => process.env['COPILOT_HOME'] || join(homedir(), 
 // Codex's plugin cache of the plugin, one folder per version.
 export const codexCache = () => join(codexHome(), 'plugins', 'cache', MARKETPLACE, PLUGIN);
 export type SkillsPin = { package: string; version: string; constraint: string; repo: string; marketplace: string; bundle: string };
-export const GITHUB_REPO = /^[A-Za-z0-9][A-Za-z0-9-]*\/(?!\.\.?$)[A-Za-z0-9._-]+$/;
 const SKILLS_SEMVER = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
 const SKILLS_SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 // Reads and validates skills-version.json from an installed plugin folder, falling back to the built-in pin only when absent.
