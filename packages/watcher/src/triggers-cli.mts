@@ -136,13 +136,13 @@ function buildRows(env: NodeJS.ProcessEnv, now: Date): {
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([name, spec]): TriggerRow => {
       const support = eventSupport(spec, providers);
-      const { onLayer, flowLayer } = triggerState(cfg, name);
+      const { on, onLayer, flowLayer } = triggerState(cfg, name);
       const cursor = repo === null ? null : triggerCursor(repo, name, spec.trigger, { env });
       return {
         name,
         layer: layerOf(cfg.sources, name),
         builtin: (DEFAULT_TRIGGERS as readonly string[]).includes(name),
-        enabled: spec.enabled,
+        enabled: on,
         enabledLayer: onLayer,
         flowLayer,
         supported: support.supported,

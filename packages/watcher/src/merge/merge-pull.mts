@@ -73,6 +73,8 @@ type MergeWay = { tip: string; queue: boolean; stacked: boolean };
 function judgeMerge(a: PullAct, d: On<'merge'>, way: MergeWay): string {
   const { r: { repo, poll, cfg, names, base, clone, repoBot, appUnread, redFixes }, pr, at, flowRuns, labelledCritical, holder, approved, release, all, fence } = a;
   const { tip } = way;
+  // A red default branch's fix the owner must merge is named as the fix, and its notice says so at once, whatever holds it.
+  const named = d.fix ? `the fix of red ${base}, ` : '', step = d.fix ? 'red default branch' : 'owner merge';
   let line: string;
   let landed: ReturnType<typeof landedFiles>;
   // Without a queue the base merged into the head gives a test merge to judge; with one the pull request waits until GitHub makes it
@@ -88,8 +90,8 @@ function judgeMerge(a: PullAct, d: On<'merge'>, way: MergeWay): string {
     stale.set(at, held);
     if (Date.now() - held.since < STALE_HOLD) throw e;
     fence();
-    line = `${e.message}, labelled ${names.needsHuman}: merge ${base} into it, or merge it yourself`;
-    ownerTakes(a, line, 'owner merge');
+    line = `${named}${e.message}, labelled ${names.needsHuman}: merge ${base} into it, or merge it yourself`;
+    ownerTakes(a, line, step);
     return line;
   }
   const links = typeof landed === 'string' ? landed : baseLinks(repo, tip);
@@ -98,8 +100,6 @@ function judgeMerge(a: PullAct, d: On<'merge'>, way: MergeWay): string {
   // The level of the merge row: a high-grade merge and merge.before holds are judged at critical.
   const mergeAt = levelFor(cfg.answers, 'merge');
   const hold = mergeHold(files, typeof links === 'string' ? [] : links, manifests.changes, cfg.sensitivePaths, { sensitive: levelFor(cfg.answers, 'sensitivePaths'), owned: ownerListsOf(cfg), merge: mergeAt, dependencies: levelFor(cfg.answers, 'dependencies'), dependencyScope: cfg.scopes.dependencies }, manifests.added, release);
-  // A red default branch's fix the owner must merge is named as the fix, and its notice says so at once, whatever holds it.
-  const named = d.fix ? `the fix of red ${base}, ` : '', step = d.fix ? 'red default branch' : 'owner merge';
   // A bot's pull request, maybe the App's, waits for its login: graded without it, the App's would read as another author's;
   // so does a red fix branch's, which may be the App's own fix.
   if (appUnread(pr) && (hold.owner === null || redFixes.includes(pr.headRefName))) throw new NextPoll('not graded: the GitHub App bot login was not read this poll');
