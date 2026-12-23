@@ -194,7 +194,7 @@ test('trigger runner skips: an issue with cl:session or cl:needs-human, or one a
 
 // A flow run of o/r of template on issue (null for none) that ended with outcome, depth deep in its chain.
 const endedRun = (runId, template, outcome, issue = null, depth = 0) => {
-  appendEvent(runId, { event: 'run.started', repo: 'o/r', template, risk: 'routine', issue, pr: null, branch: `b/${runId}`, taskKeys: issue === null ? [] : [`o/r#${issue}`], ...(depth ? { parentRunId: 'flow-1-root0000', chainDepth: depth } : {}) });
+  appendEvent(runId, { event: 'run.started', repo: 'o/r', template, risk: 'routine', issue, pr: null, branch: `b/${runId}`, taskKeys: issue === null ? [] : [`o/r#${String(issue)}`], ...(depth ? { parentRunId: 'flow-1-root0000', chainDepth: depth } : {}) });
   appendEvent(runId, { event: 'run.ended', outcome });
 };
 const chained = { enabled: true, trigger: 'run.ended', filter: { templates: ['builtin/shape'], outcomes: ['done'] }, flow: 'builtin/implement-review' };
@@ -529,7 +529,7 @@ test('trigger runner outside tracker: its issue event starts one flow run in the
   const cases = [
     ['tracked', 'o/tracker', { issues: 'github', repo: 'o/r' }, 172, [undefined, 'cedarloom/tracked/o-tracker-172', ['o/tracker#172']]],
     ['keyed', 'PROJ', { issues: 'jira', repo: 'o/r' }, 183, [true, 'cedarloom/keyed/proj-183', ['proj#183']]],
-  ];
+  ] as const;
   const p = poll();
   for (const [name, home, entry, n, [key, branch, taskKeys]] of cases) {
     const events = (at) => (at === 'o/r' ? [issueEvent(n - 60, 3)] : [trackerEvent(home, n, 5)]);

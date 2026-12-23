@@ -81,7 +81,7 @@ function poll({ n = 10, branch = `feat/${n}-x`, minutes = 20, end = ago(minutes)
     ...(step === null ? [] : [job(83, 'unit', 'failure', ago(step), 'test')]),
     ...(lint === null ? [] : [{ ...job(85, 'lint', 'success', ago(lint), 'lint'), startedAt: ago(minutes + 30) }]),
   ];
-  const jobs = [...others, job(82, 'gate', 'failure', others.map((j) => j.completedAt).sort().at(-1), 'needs')];
+  const jobs = [...others, job(82, 'gate', 'failure', others.map((j): string => j.completedAt).sort().at(-1), 'needs')];
   const status = { __typename: 'StatusContext', context: 'CodeRabbit', state: 'FAILURE', targetUrl: 'https://example.com' };
   const rollup = checks ? [...(bot ? [{ ...status, startedAt: end }] : []), ...jobs.map((j) => ({ name: j.name, workflowName: 'ci', status: 'COMPLETED', conclusion: j.conclusion.toUpperCase(), startedAt: j.startedAt, completedAt: j.completedAt, detailsUrl: `https://github.com/o/a/actions/runs/41/job/${j.id}` }))]
     : [{ name: 'gate', workflowName: 'ci', status: 'COMPLETED', conclusion: 'SUCCESS' }];
@@ -102,10 +102,10 @@ case "$*" in
   "api --paginate repos/o/a/actions/runs?head_sha="*) ${text(run)} ;;
   "api --paginate repos/o/a/actions/runs/41/jobs?"*'== "cancelled"'*) ${text(...others.filter((j) => j.conclusion === 'cancelled').map((j) => ({ id: j.id, name: j.name, labels: ['macos-latest'], endedAt: end, ran: j.steps.length > 0 })))} ;;
   "api --paginate repos/o/a/actions/runs/41/jobs?"*) ${text(...jobs)} ;;
-  "api repos/o/a/check-runs/81/annotations"*) ${unread ? `echo '${unread}' >&2; exit 1` : text(says)} ;;
+  "api repos/o/a/check-runs/81/annotations"*) ${unread ? `echo '${String(unread)}' >&2; exit 1` : text(says)} ;;
   "api repos/o/a/check-runs/84/annotations"*) ${text(beside)} ;;
   *"-f name=a -f oid="*) ${text({ ...status, createdAt: end, creator: { kind: 'Bot', login: 'coderabbitai' } })} ;;
-  "run rerun "*) ${refuses ? `echo '${refuses}' >&2; exit 1` : ''} ;;
+  "run rerun "*) ${refuses ? `echo '${String(refuses)}' >&2; exit 1` : ''} ;;
   "api -i repos/o/a/"*) printf 'HTTP/2.0 200 OK\\n\\n0\\n' ;;
   "pr comment "*) echo 'https://github.com/o/a/pull/${n}#issuecomment-1' ;;
   "api repos/o/a/commits/"*) echo 2026-12-08T00:00:00Z ;;

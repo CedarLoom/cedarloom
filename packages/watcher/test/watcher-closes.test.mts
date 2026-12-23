@@ -69,7 +69,7 @@ test('watcher cl:needs-human: lifts its own cl:needs-human, with a log line, onc
   assert.ok(lifted.lifted, lifted.gh);
   assert.equal(lifted.lines.filter((l) => l.startsWith('o/w#7: lift: ')).length, 1, lifted.lines.join('\n'));
   // The head the threads were left at, or a thread still open: the label stays.
-  for (const [head, open, action] of [[OLD, [], 'skip'], [NEW, [thread], 'wait']]) {
+  for (const [head, open, action] of [[OLD, [], 'skip'], [NEW, [thread], 'wait']] as const) {
     const kept = poll(head, { open });
     assert.equal(kept.lifted, false, kept.gh);
     assert.ok(kept.lines.some((l) => l.startsWith(`o/w#7: ${action}: `)), kept.lines.join('\n'));

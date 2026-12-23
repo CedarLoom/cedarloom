@@ -95,7 +95,7 @@ test("queued tasks: an unlabelled issue the owner's queue holds, as an entry or 
 
 test('queued tasks: those of a repository that is not watched or that its host no longer finds stop; those of one that did not answer, of an owner not listed yet or with a job stay', () => {
   const of = (repo) => ({ ...queued(1), repo });
-  const stopped = () => events().filter((e) => e.event === 'dequeued').map((e) => [e.repo, e.state]).sort();
+  const stopped = () => events().filter((e) => e.event === 'dequeued').map((e) => [e.repo, e.state]).sort((a, b) => String(a).localeCompare(String(b)));
   write(['o/dropped', 'o/gone', 'o/down'].map(of));
   const kept = memory();
   kept.seen.set('o/dropped#1', 'held: x');
