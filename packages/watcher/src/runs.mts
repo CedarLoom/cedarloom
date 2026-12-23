@@ -16,7 +16,7 @@ import { agentPost } from '@cedarloom/shared/thread';
 import { accountsMap, hookSettings } from '@cedarloom/config/config';
 import { begun, claudeModels, keptOf, leftover, nextRun, withModels, type Kind as LeftoverKind } from './leftover.mts';
 import { diffReviewers, ofSplit, userSuite, withModel, type Suite } from './bench-suite.mts';
-import { CHILD_ARGS, judges as judgesOf } from './judges.mts';
+import { CHILDREN, judges as judgesOf } from './judges.mts';
 import { fileRunPlan } from './schedules.mts';
 import { ANALYZE_AT, ANALYZE_REPO, analyzeBrief, analyzeDue, analyzes, draftBody, skipped, toFile, type Cause } from './analyze.mts';
 import { PAUSED } from './merge/comments.mts';
@@ -248,7 +248,7 @@ export function pollLeftover(poll: Poll, repos: [string, string | undefined][]) 
   }
   const bench = suites.size ? { suites: [...suites].map(([name, s]) => ({ name, runs: s.runs, extra: s.extra })) } : null;
   // A leftover run spends a child-run judge agent's usage room; a batch provider's judge has none, so cedarloom score runs it.
-  const judges = judgeAuto ? judgesOf().filter((j) => Object.hasOwn(CHILD_ARGS, j.agent)) : [];
+  const judges = judgeAuto ? judgesOf().filter((j) => Object.hasOwn(CHILDREN, j.agent)) : [];
   const benchAgents = AGENTS.filter((a) => [...suites.values()].some((s) => (s.runs[a] ?? 0) > 0));
   const extraAgents = [...suites.values()].flatMap((s) => Object.values(s.extra).flat());
   const agents = [...new Set([...benchAgents, ...extraAgents, ...judges.map((j) => j.agent as Agent)])];
