@@ -15,6 +15,7 @@ import { writeFileAtomic } from '@cedarloom/shared/atomic-write';
 import { hookFreeGit, hookFreeGitBatch } from '@cedarloom/shared/git';
 import { requireProgram } from '@cedarloom/shared/lock';
 import { dropParts } from '@cedarloom/shared/log';
+import { claudeProfiles } from '@cedarloom/shared/state';
 import { exec } from './common.mts';
 import { claimRun } from './run-journal.mts';
 import { isFlowRun } from './runs/facts.mts';
@@ -40,8 +41,8 @@ const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 export const finished = (job: { handled?: boolean; count?: string }, status: string) => ['done', 'failed', 'stopped'].includes(status) && job.handled === true && job.count === undefined;
 const inside = (path: string, dir: string) => path === dir || path.startsWith(dir + sep);
 const reason = (e: unknown) => String((e as Error).message).split('\n')[0] ?? '';
-// A folder's entries, none when it is gone or no folder.
-const names = (dir: string) => { try { return readdirSync(dir); } catch (e) { if (['ENOENT', 'ENOTDIR'].includes((e as NodeJS.ErrnoException).code ?? '')) return []; throw e; } };
+// A folder's entries, none when it is gone, no folder or a link that leads to itself.
+const names = (dir: string) => { try { return readdirSync(dir); } catch (e) { if (['ENOENT', 'ENOTDIR', 'ELOOP'].includes((e as NodeJS.ErrnoException).code ?? '')) return []; throw e; } };
 
 // The paths in the output of `lsof -F n`, each also with its \xNN escapes decoded: lsof escapes the bytes its locale cannot print, and a
 // path that matches neither form only keeps more.
@@ -232,13 +233,14 @@ export function pruneDependencies(job: { handled?: boolean; count?: string }, st
   return { removed, failed };
 }
 
-// Removes each Claude Code session scratch folder root/<project>/<session>/ once nothing in it changed for 3 days, no process holds
-// a path in it (held), no live session of configDirs names it and its transcript <configDir>/projects/*/<session>.jsonl did not
-// change for 3 days. Without a transcript in configDirs (Claude Code deleted it, or the session uses another config folder) the folder
-// waits 30 days, Claude Code's default transcript retention. One that stays while its project folder is gone (projectGone) loses its
-// dependency folders and clones early (sweepOrphan). root must be this user's own folder. Returns what went, what could not go and
-// each clone kept, why. cwds: the working folders of this machine's processes, read right before each clone's removal.
-export function sweepSessions(root: string, configDirs: string[], held: string[], now: number, cwds: () => string[]) {
+// Removes each Claude Code session scratch folder root/<project>/<session>/ once nothing in it changed for 3 days, no process holds a
+// path in it (held), no live session of configDirs (configs and each session profile an accounts provider named) names it and its
+// transcript <configDir>/projects/*/<session>.jsonl did not change for 3 days. Without a transcript in configDirs (Claude Code deleted
+// it, or the session uses another config folder) the folder waits 30 days, Claude Code's default transcript retention. One that stays
+// while its project folder is gone (projectGone) loses its dependency folders and clones early (sweepOrphan). root must be this user's
+// own folder. Returns what went, what could not go and each clone kept, why. cwds: the working folders of this machine's processes,
+// read right before each clone's removal.
+export function sweepSessions(root: string, configs: string[], provider: string, held: string[], now: number, cwds: () => string[]) {
   const removed: Removal[] = [], failed: Failure[] = [], kept: Failure[] = [];
   const dir = resolve(root);
   if (!existsSync(dir)) return { removed, failed, kept };
@@ -246,24 +248,40 @@ export function sweepSessions(root: string, configDirs: string[], held: string[]
   if (!st.isDirectory() || st.uid !== process.getuid?.()) throw new Error(`${root} is no folder of this user`);
   // As the disk spells it, which is how lsof names the files in use.
   const top = realpathSync.native(dir);
+  const configDirs = [...configs, ...claudeProfiles(provider)];
+  // A profile's name can hold an address, so an error names the folder it lies in.
+  const reading = <T,>(config: string, read: () => T): T => {
+    try { return read(); } catch (e) { throw new Error(`the sessions of a config folder in ${dirname(config)} not read: ${(e as NodeJS.ErrnoException).code ?? (e as Error).message}`); }
+  };
   const changed = (file: string) => { try { const s = statSync(file); return Math.max(s.mtimeMs, s.ctimeMs); } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return 0; throw e; } };
   // Each session's newest transcript change.
   const transcripts = new Map<string, number>();
-  for (const config of configDirs) for (const project of names(join(config, 'projects'))) {
-    for (const name of names(join(config, 'projects', project))) {
+  // Session profiles share one projects folder through links, which is read once.
+  const histories = new Set<string>();
+  for (const config of configDirs) reading(config, () => {
+    const projects = names(join(config, 'projects'));
+    const history = projects.length ? realpathSync(join(config, 'projects')) : '';
+    if (!history || histories.has(history)) return;
+    histories.add(history);
+    for (const project of projects) for (const name of names(join(history, project))) {
       const id = name.slice(0, -'.jsonl'.length);
-      if (name.endsWith('.jsonl') && ID.test(id)) transcripts.set(id, Math.max(transcripts.get(id) ?? 0, changed(join(config, 'projects', project, name))));
+      if (name.endsWith('.jsonl') && ID.test(id)) transcripts.set(id, Math.max(transcripts.get(id) ?? 0, changed(join(history, project, name))));
     }
-  }
+  });
   const alive = (pid: number) => { try { process.kill(pid, 0); return true; } catch (e) { return (e as NodeJS.ErrnoException).code === 'EPERM'; } };
   // Claude Code's <configDir>/sessions/<pid>.json of each open session; a pid taken over by another process only keeps more. A record
-  // gone since the listing is a session that ended; one that cannot be read or parsed stops the sweep.
-  const live = new Set(configDirs.flatMap((config) => names(join(config, 'sessions')).filter((name) => name.endsWith('.json')).map((name) => {
+  // gone since the listing is a session that ended, and so is a damaged one whose process is gone; another that cannot be read or parsed
+  // stops the sweep.
+  const live = new Set(configDirs.flatMap((config) => reading(config, () => names(join(config, 'sessions')).filter((name) => name.endsWith('.json')).map((name) => {
     let text: string;
     try { text = readFileSync(join(config, 'sessions', name), 'utf8'); } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return ''; throw e; }
-    const record = JSON.parse(text) as { pid?: unknown; sessionId?: unknown };
+    let record: { pid?: unknown; sessionId?: unknown };
+    try { record = Object(JSON.parse(text)); } catch {
+      if (/^[1-9]\d*\.json$/.test(name) && !alive(Number.parseInt(name))) return '';
+      throw new Error(`${name} is no JSON`);
+    }
     return Number.isInteger(record.pid) && (record.pid as number) > 0 && typeof record.sessionId === 'string' && alive(record.pid as number) ? record.sessionId : '';
-  })));
+  }))));
   // shortcut: no clone is checked with its remote after 5 minutes, as no poll runs meanwhile; a later cleanup goes on. Remember the clones checked
   // if ones kept after that check hold back those behind them.
   const end = Date.now() + 5 * 60_000;

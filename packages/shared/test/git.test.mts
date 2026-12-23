@@ -22,7 +22,7 @@ test('hookFreeGit refuses a command a worker set in the repository\'s own config
   s.inProject('config', 'filter.x.clean', `echo ran >> '${mark}'; cat`);
   writeFileSync(join(s.project, '.gitattributes'), '* filter=x\n');
   writeFileSync(join(s.project, 'README.md'), 'changed\n');
-  assert.throws(() => git('add', '-A'), (e) => e.message.includes(s.project) && /core\.sshcommand, filter\.\*\.clean/.test(e.message));
+  assert.throws(() => git('add', '-A'), (e: Error) => e.message.includes(s.project) && /core\.sshcommand, filter\.\*\.clean/.test(e.message));
   assert.equal(existsSync(mark), false);
 });
 
@@ -37,9 +37,9 @@ test('hookFreeGit refuses git status in a checkout whose index holds a submodule
   inSub('config', 'filter.x.clean', `echo ran >> '${mark}'; cat`);
   s.inProject('add', 'sub');
   writeFileSync(join(sub, 'README.md'), 'changed\n');
-  assert.throws(() => hookFreeGit(s.project)('status', '--porcelain'), (e) => e.message.includes('holds a submodule'));
+  assert.throws(() => hookFreeGit(s.project)('status', '--porcelain'), (e: Error) => e.message.includes('holds a submodule'));
   assert.equal(existsSync(mark), false);
   // Its work tree moved away (core.worktree can do that): the index entry alone refuses.
   rmSync(sub, { recursive: true });
-  assert.throws(() => hookFreeGit(s.project)('status', '--porcelain'), (e) => e.message.includes('holds a submodule'));
+  assert.throws(() => hookFreeGit(s.project)('status', '--porcelain'), (e: Error) => e.message.includes('holds a submodule'));
 });
