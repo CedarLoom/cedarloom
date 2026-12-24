@@ -102,7 +102,7 @@ export const MeasureTable = ({ show, nameOf }: { show: BenchShow; nameOf: (setup
   const { groups = [], measures = [] } = show.parts[0] ?? {};
   return (
     <Section title={text('ui.bench.section', { section: 'setups' })}>
-      <Table.ScrollContainer minWidth={384 + show.setups.length * 210}>
+      <Table.ScrollContainer minWidth={384 + show.setups.length * 180}>
         <Table className="bench-table">
           <Table.Thead>
             <Table.Tr>

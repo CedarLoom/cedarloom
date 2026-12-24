@@ -23,7 +23,7 @@ import type { Status } from '@cedarloom/contracts/session';
 import { stateFolder } from '@cedarloom/shared/state';
 import { type Configuration, type Defect, isObject, labelOf, leavesOf, modelLabel, type Reviewer, type Run, spent, type StepSpend } from '@cedarloom/watcher/bench-lines';
 import { reap } from '@cedarloom/shared/leftovers';
-import { requireProgram, withLockAsync } from '@cedarloom/shared/lock';
+import { requireProgram, withLock, withLockAsync } from '@cedarloom/shared/lock';
 import { sameRepo } from '@cedarloom/shared/repository';
 import { diffReviewers, type Suite, type Task } from '@cedarloom/watcher/bench-suite';
 import { versionAt } from './claude.mts';
@@ -424,8 +424,8 @@ async function suiteRuns(suite: Suite, { repo, k, maxTokens = null, now = () => 
         const about = () => ({ at: now().toISOString(), repo: origin, suite: suite.name, started, planned, k, cells, task: task.title, ...(task.heading === undefined ? {} : { heading: task.heading }), configuration: c, settings, plugin: loaded, agentVersion, ...(setup === undefined ? {} : { inventory: setup }), ...(texts === undefined ? {} : { texts }), run: i, ...(risk === 'unknown' ? {} : { risk }), ...(size === undefined ? {} : { size }), ...(language === undefined ? {} : { language }) });
         const record = (run: Run) => {
           mkdirSync(stateFolder(env), { recursive: true, mode: 0o700 });
-          // Each line after a line break, as tasks.jsonl: a write a crash cut off stays a line of its own.
-          appendFileSync(file, `\n${JSON.stringify(run)}`);
+          // Each line after a line break, as tasks.jsonl: a write a crash cut off stays a line of its own. Under the lock, as a rescore replaces the file.
+          withLock(`${file}.lock`, () => appendFileSync(file, `\n${JSON.stringify(run)}`), 10_000);
           runs.push(run);
         };
         try {

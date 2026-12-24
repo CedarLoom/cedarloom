@@ -25,7 +25,7 @@
 //        node bench.mts show <run> [<try>] [--json]
 //        node bench.mts stop [<run>]
 //        node bench.mts report [<suite>] [--since <n>m|h|d | <date>] [--latest]
-import { mkdirSync, readFileSync, realpathSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, realpathSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -37,6 +37,8 @@ import { since as sinceOf } from '@cedarloom/watcher/tasks';
 import { originRepo, Refused, resolveConfig, SUITE_NAME } from '@cedarloom/config/config';
 import { type Risk, RISKS } from '@cedarloom/shared/ranks';
 import { withLockAsync } from '@cedarloom/shared/lock';
+import { entryOf } from '@cedarloom/shared/order';
+import { sameRepo } from '@cedarloom/shared/repository';
 import { stateFolder } from '@cedarloom/shared/state';
 import { benchLines, changes, counts, currentModel, labelOf, MARGIN, type Run, type Scorer, SCORERS } from '@cedarloom/watcher/bench-lines';
 import { ofSplit, type Split, SPLITS, suiteDoc, suiteOf } from '@cedarloom/watcher/bench-suite';
@@ -53,10 +55,14 @@ const TAKES: Record<string, string[]> = { run: ['again', 'k', 'split', 'compare'
 
 const owner: Owner = () => null;
 
-// The first build candidate of each risk class in the config for repo. A refused config leaves today's setup unknown, so its runs still show.
+// The first build candidate of each risk class in the config of repo's clone: the current one, else the path of its watch entry. Without
+// that clone, or with a refused config, today's setup is unknown, so its runs still show.
 function todayOf(repo: string | null): Today {
   try {
-    const { build } = resolveConfig({ project: null, repo: repo ?? undefined, env: process.env }).models.levels;
+    if (repo === null) return () => undefined;
+    const project = sameRepo(originRepo(process.cwd()), repo) ? git(process.cwd(), 'rev-parse', '--show-toplevel') : entryOf(resolveConfig({ project: null, repo }).watch, repo)?.path;
+    if (project === undefined || !existsSync(project)) return () => undefined;
+    const { build } = resolveConfig({ project }).models.levels;
     return (risk) => build[risk].candidates[0];
   } catch (e) {
     if (!(e instanceof Refused)) throw e;
@@ -101,7 +107,7 @@ async function main() {
     const config = resolveConfig({ project: repo });
     if (!config.features.bench) throw new Error(BENCH_OFF);
     if (values.run !== undefined && given !== undefined) throw new Error('--run names the bench run, and it its suite: give no suite with it');
-    const of = values.run === undefined ? undefined : planned(process.env, values.run), name = of?.suite ?? given;
+    const of = values.run === undefined ? undefined : planned(process.env, values.run, originRepo(repo)), name = of?.suite ?? given;
     const named = name === undefined || SUITE_NAME.test(name);
     const file = named ? namedSuite(name ?? config.bench.suites[0]!) : resolve(name);
     const suite = suiteOf(named ? suiteDoc(file) : JSON.parse(readFileSync(file, 'utf8')), file);
@@ -194,12 +200,12 @@ async function main() {
   }
   if (values.k !== undefined && !/^[1-9]\d?$/.test(values.k)) throw new Error(USAGE);
   if (values.again !== undefined && (given !== undefined || options.some((o) => !['again', 'ccusage', 'dry-run', 'json'].includes(o)))) throw new Error('--again takes the suite, the tasks, the configurations and k of that bench run: give none with it');
-  const again = values.again === undefined ? undefined : planned(process.env, values.again);
+  const repo = git(process.cwd(), 'rev-parse', '--show-toplevel');
+  const again = values.again === undefined ? undefined : planned(process.env, values.again, originRepo(repo));
   // Picked tasks come from the whole suite, whatever their split.
   if (values.task?.length && values.split !== undefined) throw new Error('--task picks tasks of any split: give no --split with it');
   const split = (values.split ?? (values.task?.length || again ? 'all' : 'dev')) as Split;
   if (!SPLITS.includes(split)) throw new Error(`--split takes ${SPLITS.join(', ')}, not ${escaped(split)}`);
-  const repo = git(process.cwd(), 'rev-parse', '--show-toplevel');
   const config = resolveConfig({ project: repo });
   if (!config.features.bench) throw new Error(BENCH_OFF);
   const k = again?.k ?? (values.k === undefined ? config.bench.k : Number(values.k));

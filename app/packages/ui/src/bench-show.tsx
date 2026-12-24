@@ -12,7 +12,7 @@ import { EVERY_MS, ofText, setupNames } from './bench-format.ts';
 import { RunState } from './bench-runs.tsx';
 import { MeasureTable } from './bench-table.tsx';
 import { SetupList, TaskGrid, TriesList } from './bench-tries.tsx';
-import { dataOf, Load, useAnswer } from './load.tsx';
+import { dataOf, failureOf, Load, useAnswer } from './load.tsx';
 import { text } from './message.ts';
 import { costText, durationText, timeText } from './task-format.ts';
 import type { BenchRunSearch } from './view-search.ts';
@@ -51,7 +51,7 @@ const showOf = (client: Api, run: string) => ({
   every: EVERY_MS,
 });
 
-// The other run to compare with, none by default. The select keeps its width while the runs load.
+// The other run to compare with, none by default. The select keeps its width while the runs load, and says why they do not.
 const CompareWith = ({
   client,
   run,
@@ -63,7 +63,7 @@ const CompareWith = ({
   other: string | undefined;
   choose: (run: string | undefined) => void;
 }): ReactNode => {
-  const list = useAnswer(['bench', 'runs'], () => client.GET('/api/bench/runs'));
+  const list = useAnswer(['bench', 'runs'], () => client.GET('/api/bench/runs'), EVERY_MS);
   const others = (dataOf(list.answered)?.runs ?? []).filter((one) => one.run !== run);
   return (
     <NativeSelect
@@ -72,7 +72,7 @@ const CompareWith = ({
       aria-label={text('ui.bench.with')}
       value={other ?? ''}
       data={[
-        { value: '', label: text('ui.bench.with') },
+        { value: '', label: failureOf(list.answered) ?? text('ui.bench.with') },
         ...others.map((one) => ({ value: one.run, label: nameOfRun(one) })),
       ]}
       onChange={({ currentTarget: { value } }) => choose(value === '' ? undefined : value)}
