@@ -25,13 +25,17 @@ const gone = (repo: string, resolved: Resolved, sections: string[], why: string)
 // What the plugin's host-rules.mts prints of a repository, or why it read nothing.
 type Compared = { branch: string; guarded: boolean; missing: string[]; unread: string[]; uncertain: string[]; bypassed: string[]; optional?: string[]; checked?: boolean | null; refs?: Record<string, string>; pages?: { rules: string; settings: string }; changed: string[] | null };
 type Read = Compared | { why: string };
-const RUNS = 4;
-// The rules of each repository, read by at most RUNS runs of the script at once, each with its share of them.
+// A line of the script's output; undefined for one of another form, as a plugin of another version prints.
+const readOf = (text: string): Read & { repo: string } | undefined => { try { return JSON.parse(text); } catch { return undefined; } };
+// The rules of each repository, read by four runs of the script at once, each with its share of them. Past 40 repositories one run reads
+// them all: about 18 calls each, four runs would pass the 900 a minute GitHub allows
+// (https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api#about-secondary-rate-limits).
 export async function hostRules(repos: string[]): Promise<Map<string, Read>> {
-  const shares = Array.from({ length: Math.min(RUNS, repos.length) }, (_, run) => repos.filter((_repo, i) => i % RUNS === run));
+  const runs = repos.length > 40 ? 1 : Math.min(4, repos.length);
+  const shares = Array.from({ length: runs }, (_, run) => repos.filter((_repo, i) => i % runs === run));
   return new Map((await Promise.all(shares.map(async (share) => {
     const out = await scriptGate(() => started(process.execPath, [pluginScript('packages/watcher/src/host-rules.mts'), ...share], { timeout: 120_000 * share.length, killSignal: 'SIGKILL' }));
-    const read = new Map(out.stdout.split('\n').filter(Boolean).map((text) => JSON.parse(text) as Read & { repo: string }).map((r) => [r.repo, r]));
+    const read = new Map(out.stdout.split('\n').flatMap((text) => { const r = readOf(text); return r?.repo ? [[r.repo, r] as const] : []; }));
     return share.map((repo) => [repo, read.get(repo) ?? { why: out.stderr.trim() || 'no answer' }] as const);
   }))).flat());
 }

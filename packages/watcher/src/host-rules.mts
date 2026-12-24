@@ -86,11 +86,13 @@ const once = <T,>(read: () => T) => { let kept: { value: T } | undefined; return
 // when asked for again.
 function partsOf(repo: string) {
   const provider = repositoryOf(repo), host = namesOf(repo).repository;
+  // The rules count as read when their first call went out, so what the watcher learned or read since stays.
+  const now = Date.now();
   return {
     settings: once(() => provider.repositorySettings(repo)),
     rules: once(() => {
       const branch = provider.repository(repo).defaultBranch;
-      return { branch, ...refreshedBranchRules(provider, provider.login(), repo, branch) };
+      return { branch, ...refreshedBranchRules(provider, provider.login(), repo, branch, now) };
     }),
     rulesets: once(() => provider.rulesets(repo)),
     tag: once(() => provider.latestRelease(repo)),
@@ -111,8 +113,10 @@ function print(repos: string[]) {
   // another provider's, is read in its turn below.
   const onGithub = listed.filter(({ repo }) => { try { return namesOf(repo).repository === 'github'; } catch { return false; } }).map(({ repo, parts }) => Object.values(parts()).map((reads) => ({ repo, reads })));
   const asks = (onGithub[0] ?? []).flatMap((_part, i) => onGithub.flatMap((parts) => parts[i] ?? []));
-  try { budget.ahead.read(asks); } catch { budget.ahead.clear(); }
-  for (const { repo, parts } of listed) {
+  let slow = new Set<string>();
+  try { slow = budget.ahead.read(asks); } catch { budget.ahead.clear(); }
+  // A slow repository last, so it holds back no line of another.
+  for (const { repo, parts } of [...listed.filter((l) => !slow.has(l.repo)), ...listed.filter((l) => slow.has(l.repo))]) {
     let found: object;
     try { found = read(repo, parts()); } catch (e) { found = { why: message(e) }; }
     console.log(printableJson({ repo, ...found }));

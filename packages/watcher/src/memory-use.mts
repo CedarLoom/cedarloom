@@ -49,8 +49,9 @@ async function read(): Promise<MemoryUse> {
   if (process.platform === 'darwin') {
     const swapBytes = parseSwapUsage(system('sysctl', ['-n', 'vm.swapusage']));
     // A machine short of memory is where top is slow: the swap warns without it.
+    // Its limit runs on while status reads the rest without a pause, which takes up to 40 seconds.
     let largest: Holder | null = null;
-    try { largest = parseTop(await systemStarted('top', ['-l', '1', '-n', '2', '-o', 'mem', '-stats', 'pid,mem,command'], 30_000)); } catch (e) { console.error(`warning: largest process not read: ${(e as Error).message}`); }
+    try { largest = parseTop(await systemStarted('top', ['-l', '1', '-n', '2', '-o', 'mem', '-stats', 'pid,mem,command'], 60_000)); } catch (e) { console.error(`warning: largest process not read: ${(e as Error).message}`); }
     return { totalBytes, swapBytes, largest };
   }
   if (process.platform === 'linux') {

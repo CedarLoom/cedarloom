@@ -280,6 +280,17 @@ test('cli: doctor names the host rules each watched repository lacks, notes a pr
   for (const [repo, named] of [['kept', 'signedCommits'], ['part', 'main: Block force pushes'], ['part', 'classic branch protection'], ['hidden', 'may be in what is not readable: main: Block force pushes'], ['hidden', 'classic? protection'], ['bare', 'main: Restrict deletions'], ['down', 'HTTP 502']]) assert.ok(checks[`ruleset:o/${repo}`].text.includes(named), checks[`ruleset:o/${repo}`].text);
 });
 
+test('cli: doctor with a plugin whose host rules come in another form says that they were not read, beside its other checks', () => {
+  const { home, cli } = setup(JSON.stringify({ watch: { repos: { 'o/r': {} } } }));
+  const folder = copyPlugin(join(home, 'copy'));
+  const list = join(home, 'claude', 'plugins', 'installed_plugins.json');
+  writeFileSync(list, readFileSync(list, 'utf8').replace(JSON.stringify(join(PLUGINS, 'cedarloom')), JSON.stringify(folder)));
+  writeFileSync(join(home, 'copy', 'packages', 'watcher', 'src', 'host-rules.mts'), "console.log(JSON.stringify({ branch: 'main', missing: [] }, null, 2));\n");
+  const checks = Object.fromEntries(JSON.parse(cli.env({ PATH: join(home, 'none') })('doctor', '--json').stdout).checks.map((c: { id: unknown }) => [c.id, c]));
+  assert.equal(checks['plugin'].status, 'pass');
+  assert.deepEqual([checks['ruleset:o/r'].status, checks['ruleset:o/r'].text], ['fail', 'o/r: branch rules not read: no answer']);
+});
+
 test('cli: doctor names a default branch without a required check while merge is on, and each kind of security alert that is off or not readable', () => {
   const { home, cli } = setup(JSON.stringify({ merge: true, watch: { repos: { 'o/bare': {}, 'o/held': {}, 'o/own': {}, 'o/still': {} } }, repos: { 'o/own': { branchRules: { requiredChecks: ['test'] } }, 'o/still': { merge: false, alerts: { enabled: false } } } }));
   fakeHost(home, (_capability, operation, repo, args) => {
