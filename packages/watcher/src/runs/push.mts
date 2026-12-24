@@ -8,6 +8,7 @@ import { appendEvent, readArtifact, recordArtifact, type RunState } from '@cedar
 import { workerTools } from '@cedarloom/providers/session/registry';
 import { escaped } from '@cedarloom/shared/child';
 import { hookFreeGit } from '@cedarloom/shared/git';
+import { redactShapes } from '@cedarloom/shared/redact';
 import { agentPost } from '@cedarloom/shared/thread';
 import { type Job, log, message, repositoryOf, uncut } from '../common.mts';
 import { ownerOnly, unsafe } from '../merge-checks.mts';
@@ -202,7 +203,7 @@ function textOf(runId: string, state: RunState, head: string): { title: string; 
   const body = pictures === null || uploads ? named : without(named, () => 'the upload to this host is not built');
   const closings = issuesOf(state).map((n) => closingOf(state, n));
   const first = body.split(/\r\n?|\n/).filter((l) => l.trim() !== '').slice(0, closings.length).map((l) => l.trimEnd());
-  return { title, body: agentPost(!closings.length || closings.every((c) => first.includes(c)) ? body : `${closings.join('\n')}\n\n${body}`), text: text?.id ?? null, pictures: uploads ? pictures : null };
+  return { title: redactShapes(title), body: agentPost(!closings.length || closings.every((c) => first.includes(c)) ? body : `${closings.join('\n')}\n\n${body}`), text: text?.id ?? null, pictures: uploads ? pictures : null };
 }
 // Records that the run's pull request carries the text of PR_TEXT artifact id (PR_POSTED), or that the upload of its pictures began.
 function posted(runId: string, id: string, kind = PR_POSTED) {
