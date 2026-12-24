@@ -42,6 +42,9 @@ async function setupCommand(command: Setup) {
   const c = approved ? { ...command, path: approved.path, ...(approved.agents ? { agents: approved.agents } : {}) } : command;
   // The repository's top folder, as --scope project needs it: the watch entry's path.
   if (!existsSync(join(c.path, '.git'))) throw new Error(`${c.path}: not the top folder of a git repository`);
+  // The bytes the plan is made from, which the write checks: read before the loader reads them, so no later change is missed.
+  let planned: Buffer | null = null;
+  try { planned = readFileSync(userFile()); } catch { /* none yet */ }
   const here = run(process.execPath, [loaderPath(), c.path, '--json']);
   if (here.status !== 0) throw new Error(`nothing planned: the config here is refused, fix it first:\n${here.stderr}`);
   const cfg = JSON.parse(here.stdout) as Resolved & { repo?: string | null; features: Record<string, boolean> };
@@ -59,9 +62,6 @@ async function setupCommand(command: Setup) {
   const balanced = /\nbalanced:(?: unchanged|\n(\{[\s\S]*?\n\}))\n/.exec(proposal.stdout);
   if (!balanced) throw new Error(`the setup agents script printed no balanced roles:\n${proposal.stdout}`);
   const proposed = (balanced[1] ? JSON.parse(balanced[1]) : {}) as { agents?: string[]; models?: Doc };
-  // The bytes the plan is made from, which the write checks.
-  let planned: Buffer | null = null;
-  try { planned = readFileSync(userFile()); } catch { /* none yet */ }
   let user: unknown;
   try { user = JSON.parse(planned?.toString('utf8') ?? ''); } catch { /* none, or not JSON: the write refuses it */ }
   const own: Doc = isObject(user) ? user : {};
