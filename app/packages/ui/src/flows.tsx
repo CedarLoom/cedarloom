@@ -629,7 +629,7 @@ export const FlowsView = ({
   search: FlowsSearch;
 }): ReactNode => {
   const onUpdate = useFlowsUpdate();
-  const journal = useAnswer(['journal'], () => client.GET('/api/journal')).answered;
+  const journal = useAnswer(['journal'], () => client.GET('/api/journal'), REFRESH_MS).answered;
   const catalog = dataOf(
     useAnswer(
       ['flows', 'catalog', search.clone ?? null],

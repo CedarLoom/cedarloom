@@ -19,6 +19,9 @@ import { useNow } from './when.tsx';
 
 type Schemas = components['schemas'];
 
+// How often the board reads the watcher's run journal, which the store does not hold.
+const REFRESH_MS = 60_000;
+
 // The host's workers against its cap, the next start, and the owner's open steps or why they did not load.
 const Slots = ({
   data,
@@ -106,7 +109,7 @@ const useBoardReads = (client: Api) => ({
       inProgress.length + pullRequests.length > 0 || ready.some(({ issues }) => issues.length > 0),
   }),
   queueRead: useAnswer(['queue'], () => client.GET('/api/queue')),
-  journal: dataOf(useAnswer(['journal'], () => client.GET('/api/journal')).answered),
+  journal: dataOf(useAnswer(['journal'], () => client.GET('/api/journal'), REFRESH_MS).answered),
 });
 
 /**

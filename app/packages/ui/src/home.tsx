@@ -44,6 +44,7 @@ const OTHER_COLORS = [1, 3, 4, 5].map(chartColor);
 
 // The rows of the merged and held lists before Show all.
 const FIRST = 10;
+const REFRESH_MS = 60_000;
 
 // A tile: its count, a dash until it is known, what it compares the count with, and the section it leads to.
 const Tile = ({
@@ -349,7 +350,7 @@ export const Home = ({ client }: { client: Api }): ReactNode => {
   const { overview } = answers;
   const now = useNow();
   const tasks = dataOf(answers.tasks.answered);
-  const journal = dataOf(useAnswer(['journal'], () => client.GET('/api/journal')).answered);
+  const journal = dataOf(useAnswer(['journal'], () => client.GET('/api/journal'), REFRESH_MS).answered);
   // The filter offers and counts the repositories of the tasks the tiles and the chart count.
   const ended = tasks === null ? null : endedWithin(tasks.tasks, now);
   const watched = dataOf(overview.answered);

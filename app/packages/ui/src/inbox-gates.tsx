@@ -184,13 +184,15 @@ const GateTable = ({ client, gates }: { client: Api; gates: readonly OpenGate[] 
   />
 );
 
+const REFRESH_MS = 60_000;
+
 /**
  * The run journal, read while `shows`: where the Inbox shows its gates, its rows are `held` until the journal arrives,
  * so the gates never push them down; `repos` names each open owner gate's repository, `open` counts them, and `gated`
  * is true while a kept gate is open, the read failed, or it returned findings.
  */
 export const useInboxJournal = (client: Api, shows: boolean) => {
-  const answered = useAnswer(['journal'], shows ? () => client.GET('/api/journal') : null).answered;
+  const answered = useAnswer(['journal'], shows ? () => client.GET('/api/journal') : null, REFRESH_MS).answered;
   const data = shows ? dataOf(answered) : null;
   const gates = openGates(data?.runs ?? []);
   const failure = shows ? failureOf(answered) : null;

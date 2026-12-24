@@ -413,6 +413,9 @@ const Scores = ({
   );
 };
 
+// How often the Task detail page reads the open runs for the risk class its slot matches.
+const RUNS_MS = 60_000;
+
 // The `task.detail` slot, matched against the task's repository, status and, while a run of the watcher's journal is
 // open for its issue or pull request, that run's risk class.
 type JournalRun = components['schemas']['RunList']['runs'][number];
@@ -443,7 +446,7 @@ export const TaskDetail = ({
   rubricFailed = [],
 }: Detail): ReactNode => {
   const board = useBoardTask(task, tasks, client);
-  const journalRuns = dataOf(useAnswer(['journal'], () => client.GET('/api/journal')).answered)?.runs ?? [];
+  const journalRuns = dataOf(useAnswer(['journal'], () => client.GET('/api/journal'), RUNS_MS).answered)?.runs ?? [];
   const running = openRunOf(task, journalRuns);
   return (
     <Stack align="flex-start">
