@@ -1,21 +1,29 @@
 // The lock an administrator puts on the guard (docs/plugins/guard.md#lock-the-guard), and the guard's newest failure to run, from guard-failure.json in the watcher's state folder (hooks/guard/guard.mts writes it): a failure
-// of the last 7 days fails, as each refused a call the session then could not make.
+// of the last 7 days fails, as each refused a call the session then could not make, until the guard of that agent's install runs again.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { guardProblem } from '@cedarloom/hosts/agent/guard-probe';
 import { type Check, type CheckModule, line } from '../doctor.mts';
-import { configuredHosts, PLUGIN_AGENTS, pluginScript, stateFolder } from '../plugin.mts';
+import { configuredHosts, installOf, PLUGIN_AGENTS, type PluginAgent, pluginScript, stateFolder } from '../plugin.mts';
 import { started } from '../process.mts';
 import { HOUR, isObject, printable } from '../values.mts';
 
 // The agents that load the plugin from a clone, which cedarloom update does not repair.
 const CLONED: readonly unknown[] = ['opencode'];
 
+// Whether the guard of the agent's install runs now, tried with a planted call.
+const works = (agent: unknown): boolean => {
+  if (typeof agent !== 'string' || !Object.hasOwn(PLUGIN_AGENTS, agent)) return false;
+  const folder = installOf(agent as PluginAgent)?.folder;
+  return folder !== undefined && guardProblem(folder, ['--agent', agent]) === null;
+};
 const check = (): Check => {
   let failure: unknown;
   try { failure = JSON.parse(readFileSync(join(stateFolder(), 'guard-failure.json'), 'utf8')); } catch { /* none kept */ }
   const at = isObject(failure) && typeof failure['at'] === 'string' ? Date.parse(failure['at']) : Number.NaN;
   if (!isObject(failure) || Number.isNaN(at) || Date.now() - at > 7 * 24 * HOUR) return line('guard', true, 'no guard failure kept on this host in the last 7 days');
-  return line('guard', false, printable(`the guard could not run on ${String(failure['agent'])} at ${String(failure['at'])} (${String(failure['cause']).slice(0, 200)}) and refused the call: ${CLONED.includes(failure['agent']) ? 'git restore . and git pull in the clone of its plugin repair it' : 'cedarloom update repairs an install'}; this check passes 7 days after the last failure`));
+  if (works(failure['agent'])) return line('guard', true, printable(`the guard runs: its last failure, on ${String(failure['agent'])} at ${String(failure['at'])} (${String(failure['cause']).slice(0, 200)}), is over`));
+  return line('guard', false, printable(`the guard could not run on ${String(failure['agent'])} at ${String(failure['at'])} (${String(failure['cause']).slice(0, 200)}) and refused the call: ${CLONED.includes(failure['agent']) ? 'git restore . and git pull in the clone of its plugin repair it' : 'cedarloom update repairs an install'}; this check passes once the guard runs again there, or 7 days after the last failure`));
 };
 type Lock = { agent: string; state: 'locked' | 'outdated' | 'open' | 'faulty' | 'none'; problems: string[] };
 const LOCK: Record<Lock['state'], [Check['status'], string]> = {
