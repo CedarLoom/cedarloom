@@ -19,6 +19,7 @@
     "./hook-settings": "./src/hook-settings.mts",
     "./merge": "./src/merge.mts",
     "./model-override": "./src/model-override.mts",
+    "./models.json": "./src/models.json",
     "./model-pick": "./src/model-pick.mts",
     "./policy": "./src/policy.mts",
     "./provider-reads": "./src/provider-reads.mts",

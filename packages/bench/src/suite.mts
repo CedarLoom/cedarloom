@@ -191,7 +191,7 @@ function installs(checks: string[], commit: string): string[] {
 }
 
 // The languages of a change by file extension; any other file tells none.
-const LANGUAGES: Record<string, string> = { ts: 'typescript', tsx: 'typescript', mts: 'typescript', cts: 'typescript', js: 'javascript', jsx: 'javascript', mjs: 'javascript', cjs: 'javascript', py: 'python', go: 'go', rs: 'rust', java: 'java', kt: 'kotlin', swift: 'swift', rb: 'ruby', php: 'php', cs: 'csharp', c: 'c', h: 'c', cc: 'cpp', cpp: 'cpp', hpp: 'cpp', sh: 'shell' };
+export const LANGUAGES: Record<string, string> = { ts: 'typescript', tsx: 'typescript', mts: 'typescript', cts: 'typescript', js: 'javascript', jsx: 'javascript', mjs: 'javascript', cjs: 'javascript', py: 'python', go: 'go', rs: 'rust', java: 'java', kt: 'kotlin', swift: 'swift', rb: 'ruby', php: 'php', cs: 'csharp', c: 'c', h: 'c', cc: 'cpp', cpp: 'cpp', hpp: 'cpp', sh: 'shell' };
 // The language most of paths are in, the first on a tie; undefined where none tells one.
 function languageOf(paths: string[]): string | undefined {
   const files = Map.groupBy(paths.flatMap((p) => LANGUAGES[/\.(\w+)$/.exec(p)?.[1]?.toLowerCase() ?? ''] ?? []), (l) => l);
