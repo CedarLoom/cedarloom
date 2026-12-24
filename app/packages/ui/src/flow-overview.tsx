@@ -2,7 +2,7 @@ import { VisuallyHidden } from '@mantine/core';
 import type { ReactNode } from 'react';
 import { branchPlace } from './flow-branches.ts';
 import { type BoxBranch, boxBranches } from './flow-layout.ts';
-import { FoldButton, isBoxOpen, StepText, Tasks, useOpened, Ways } from './flow-parts.tsx';
+import { FoldButton, isBoxOpen, lineOf, StepIcon, Tasks, useOpened, Ways } from './flow-parts.tsx';
 import { type FlowRun, marksOf, type TaskMark } from './flow-runs.ts';
 import { stagesOf, type StepWay, waysOf } from './flow-stages.ts';
 import { type FlowStep, stepName } from './flow-step.ts';
@@ -47,9 +47,16 @@ const OverviewCard = ({ step, place, selectedId, ways, marks, onOpen }: CardProp
     aria-current={place === selectedId ? 'step' : undefined}
     onClick={() => onOpen(place)}
   >
-    <StepText step={step} />
+    <StepIcon kind={step.kind} />
+    <span className="flows-card-title" title={step.id}>
+      {stepName(step.id)}
+    </span>
+    {/* The tasks share the step's line: a task that starts moves nothing, and the stages fit on one screen. */}
+    <span className="flows-card-row">
+      <span className="flows-card-line">{lineOf(step)}</span>
+      {marks !== null && <Tasks marks={marks} />}
+    </span>
     <Ways ways={ways} />
-    {marks !== null && <Tasks marks={marks} />}
     {marks !== null && <TasksRead marks={marks} />}
   </button>
 );

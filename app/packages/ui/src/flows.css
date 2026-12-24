@@ -350,11 +350,6 @@ button.flows-card:focus-visible,
   grid-column: 2;
 }
 
-/* The row of the tasks stays when none runs, so one that starts moves nothing. */
-.flows-overview-card > .flows-tasks {
-  justify-content: flex-start;
-}
-
 .flows-ways {
   display: flex;
   flex-wrap: wrap;
