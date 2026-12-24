@@ -801,7 +801,12 @@ test('flow chain: a built-in chain opens at its address, read-only, with its flo
   await page.setViewportSize(FLOW_VIEWPORT);
   await page.clock.setFixedTime(new Date('2026-12-10T12:00:00.000Z'));
   const runs = [
-    runThrough('builtin/shape', 1, ['plan'], { chainOf: 'builtin/full' }),
+    ...Array.from({ length: 10 }, (_, nth) =>
+      runThrough('builtin/shape', nth + 11, ['plan'], {
+        chainOf: 'builtin/full',
+        ...(nth === 9 && { waiting: { kind: 'question', reason: 'Which currency?' } }),
+      }),
+    ),
     runThrough('builtin/shape', 2, ['plan', 'refine', 'split', 'ready', 'approve'], { chainOf: 'builtin/full' }),
     runThrough('builtin/implement-review', 3, ['ready', 'build'], { chainOf: 'builtin/full' }),
     // Started by itself, so it is no task of the chain.
@@ -815,13 +820,22 @@ test('flow chain: a built-in chain opens at its address, read-only, with its flo
   const stages = page.getByRole('list', { name: 'Stages of Shape, in order' }).getByRole('listitem');
   await expect(stages.locator('.flows-card-title')).toHaveText(['Plan', 'Refine', 'Your yes', 'File']);
   await expect(stages.nth(2)).toContainText('you decide');
-  await expect(stages.locator('.flows-task')).toHaveCount(2);
-  await expect(page.getByText('3 tasks', { exact: true })).toBeVisible();
+  // Ten tasks in the first stage, one in the third and none in the others: all four tiles are as high.
+  await expect(stages.locator('.flows-task')).toHaveCount(6);
+  await expect(stages.first().locator('.flows-task').first()).toHaveAttribute('data-mark', 'stuck');
+  const heights = await stages.evaluateAll((all) => all.map((tile) => tile.getBoundingClientRect().height));
+  expect(new Set(heights).size).toBe(1);
+  await expect(page.getByText('12 tasks', { exact: true })).toBeVisible();
   await expect(page.getByText(/^starts for each ticket it filed/)).toBeVisible();
   await expect(chainPanel(page)).toContainText('Built-in chains are read-only.');
   await expect(page.getByRole('button', { name: /^Move up|^Remove/ })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Delete' })).toBeDisabled();
   await inBothSchemes(page, 'flow-chain');
+  await stages.getByRole('button', { name: '+5 more tasks at Plan' }).press('Enter');
+  const list = page.getByRole('dialog', { name: 'Plan' });
+  await expect(list.getByRole('listitem')).toHaveCount(10);
+  await accessible(page);
+  await page.keyboard.press('Escape');
   await chainFlows(page, 'Full').first().press('Enter');
   await expect(page).toHaveURL(/id=builtin(%2F|\/)shape/);
 });
