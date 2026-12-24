@@ -17,7 +17,7 @@ function modeCommand(doc: Doc): string | undefined {
   const switched = (entry: Doc, on?: 'build') => {
     if (!Object.hasOwn(entry, 'enabled')) return;
     found = true;
-    const mode = entry['enabled'] === false ? 'off' : on;
+    const mode = entry['enabled'] === false ? 'off' : entry['mode'] ?? on;
     delete entry['enabled'];
     if (mode !== undefined) entry['mode'] = mode;
   };

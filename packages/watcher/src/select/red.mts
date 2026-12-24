@@ -115,9 +115,10 @@ const ownerStepOf = (repo: string, base: string, poll: Poll) => {
     end: () => { if (notes.get(at.toLowerCase())?.hold === 'owner') note(poll, at, 'no fix of yours is asked for now'); },
   };
 };
-// The fix of repo's default branch base, red at oid (its entry in poll.red) with the failed checks failed. Runs that failed outside the
+// The fix of repo's default branch base, red at oid (its entry in poll.red) with the failed checks failed. While the repository is in mode
+// watch, only the note of the red branch (redLine), which says so. Runs that failed outside the
 // code only are rerun once: the runs are read until that is decided, and a rerun still running decides whether the commit stays red.
-// Then the note of the red branch (redLine), which says what the watcher does: while the repository is in mode watch, nothing; when an open
+// Then the note of the red branch (redLine), which says what the watcher does: when an open
 // pull request already fixes oid (adoptRed), it adopts it as the fix instead of starting a worker, and drops it again if it fails a
 // check or closes; a pull request whose head could not be compared with oid defers the fix to the next poll and keeps the adopted one
 // for it; while the trigger red-main is off, nothing but the owner's step (ownerStepOf), and outside its activeHours it waits; when no
@@ -131,6 +132,12 @@ export function fixRed(repo: string, base: string, oid: string, failed: string[]
   const step = ownerStepOf(repo, base, poll);
   const red = redLine(oid, failed);
   const mark = poll.red.get(repo.toLowerCase()) ?? { oid };
+  if (watchOnly) {
+    delete mark.adopted;
+    step.end();
+    noteHeld(poll, at, `${red}, no fix: ${inMode('watch')}`, 'merges');
+    return null;
+  }
   if (!mark.checked) {
     // The step may still name an earlier red commit.
     step.end();
@@ -147,12 +154,6 @@ export function fixRed(repo: string, base: string, oid: string, failed: string[]
     if (rerunning) { noteHeld(poll, at, `${red}, a rerun runs`, 'merges'); return null; }
     if (reran.length) { log(`${at}: ${red}, reran ${reran.map((r) => `${r.name} (${r.id})`).join(', ')}: the runs failed outside the code`, 'info', 'merges'); return null; }
     mark.checked = true;
-  }
-  if (watchOnly) {
-    delete mark.adopted;
-    step.end();
-    noteHeld(poll, at, `${red}, no fix: ${inMode('watch')}`, 'merges');
-    return null;
   }
   // Whether a pull request's head was not compared with oid in this poll: not known to contain it, nor known not to.
   let unknown = false;
