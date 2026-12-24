@@ -35,9 +35,10 @@ describe('answerStore', () => {
     app().of('todo', Steps).begin()({ steps: ['a'] });
     expect(app({ minutes: 5 }).of('todo', Steps).load()).toEqual({ value: { steps: ['a'] }, age: 300_000 });
     expect(app().of('overview', Steps).load()).toBeNull();
-    expect([statSync(folder), ...files().map((file) => statSync(file))].map(({ mode }) => mode & 0o777)).toEqual([
-      0o700, 0o600,
-    ]);
+    // Windows has no such modes: Node.js gives 0o666 for whatever its user may write.
+    expect([statSync(folder), ...files().map((file) => statSync(file))].map(({ mode }) => mode & 0o777)).toEqual(
+      process.platform === 'win32' ? [0o666, 0o666] : [0o700, 0o600],
+    );
     expect(failed).toEqual([]);
   });
 

@@ -82,8 +82,9 @@ const prune = (folder: string, written: string): void => {
 };
 
 /**
- * The answers the app keeps in files only their user can read. An answer of another app version, of another user config or
- * of a shape its schema refuses is not shown. Text with the shape of a secret is stored redacted.
+ * The answers the app keeps in files only their user can read, on Windows with the access rights of the state folder. An
+ * answer of another app version, of another user config or of a shape its schema refuses is not shown. Text with the
+ * shape of a secret is stored redacted.
  */
 export const answerStore = ({ folder, env, home, version, clock, fail }: Place): AnswerStore => {
   // Runs `act`; an error goes to `fail` and gives `otherwise`.
