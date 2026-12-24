@@ -129,7 +129,7 @@ void test('validateTrigger: a malformed trigger, or an event the provider does n
   ];
   for (const spec of bad) assert.notDeepEqual(validateTrigger(spec, 'flow.triggers.x', GITHUB), [], JSON.stringify(spec));
   // An event of a shipped trigger, with the trigger to change instead.
-  for (const [event, shipped] of [['branch.red', 'red-main'], ['alert.opened', 'alerts']] as const) {
+  for (const [event, shipped] of [['branch.red', 'red-main'], ['alert.opened', 'alerts'], ['pr.needs-care', 'pull-requests']] as const) {
     assert.match(validateTrigger({ enabled: true, trigger: event, flow: 'audit' }, 'flow.triggers.x', GITHUB).join('\n'), new RegExp(`${event} is for the shipped trigger ${shipped} alone.*set flow\\.triggers\\.${shipped}\\.flow`));
   }
   // Fails closed on a provider that does not declare the event, or one it does not know.

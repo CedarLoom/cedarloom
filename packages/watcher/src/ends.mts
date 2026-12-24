@@ -17,13 +17,14 @@ import { choiceOf, rowOfTaken, type Taken } from './choices.mts';
 import type { Risk } from '@cedarloom/shared/ranks';
 import { type NeedsHuman } from '@cedarloom/shared/ranks';
 import { ENTRY, entryOf } from './queue.mts';
+import { type CareHeld, careHeldOf } from './care.mts';
 import { capOf, keysOf, parse as parseCaps, type Cap, type Caps } from './caps.mts';
 import { read as readTasks } from './tasks.mts';
 import { type Event, type WaitCause } from '@cedarloom/shared/task-record';
 import { TOOK } from './merge/comments.mts';
 import { capStopped } from './watch.mts';
 import { type Text } from './records/pull-request.mts';
-import { addLabel, append, CAPS, CHOICES, QUEUE, type Config, DIR, dropLabel, edited, HOUR, type Job, label, labelsOf, LIMITS, live, loader, log, type Memory, message, namesOf, note, type OwnerStep, ownerStep, ownRepository, type Poll, readJson, remember, replaceJobIfNotCancelled, repoConfig, repositoryOf, sameLabel, syncCancelled, TASKS, trackerOf, unlabel, VERSION, writeJobs, writeJson } from './common.mts';
+import { addLabel, append, CAPS, CHOICES, committedConfig, QUEUE, type Config, DIR, dropLabel, edited, HOUR, type Job, label, labelsOf, LIMITS, live, loader, log, type Memory, message, namesOf, note, type OwnerStep, ownerStep, ownRepository, type Poll, readJson, remember, replaceJobIfNotCancelled, repoConfig, repositoryOf, sameLabel, syncCancelled, TASKS, trackerOf, unlabel, VERSION, writeJobs, writeJson } from './common.mts';
 import { issueTrust } from './issue-trust.mts';
 import { hostedCandidates, type AnyCandidate } from './model-servers.mts';
 import { runStarted, takeMoved } from './run-journal.mts';
@@ -356,6 +357,12 @@ export function continueLimited(poll: Poll) {
         } catch (e) { note(poll, at, `worker ${job.job} waits to continue after ${job.stage === 'build' ? 'its handback' : 'its usage limit'}: its providers were not read: ${message(e)}`, 'warn'); continue; }
       }
       if (open !== null) { note(poll, at, `worker ${job.job} waits to continue after ${job.stage === 'build' ? 'its handback' : 'its usage limit'}: ${open}`); continue; }
+      // The trigger of the care of pull requests holds a follow-up's or review's next run as it holds a new one, never a handback's own at build.
+      if (job.followUp && job.stage !== 'build') {
+        let held: CareHeld | null;
+        try { held = careHeldOf(committedConfig(poll, job.repo)); } catch (e) { note(poll, at, `worker ${job.job} waits to continue after its usage limit: the config was not read: ${message(e)}`, 'warn'); continue; }
+        if (held) { note(poll, at, `worker ${job.job} waits to continue after its usage limit: ${held.why}`, 'info', held.hold); continue; }
+      }
       // A set-aside conflict follow-up held its repository's turn no more: it waits for a conflict follow-up that runs there.
       if (job.waitedOut && job.conflict && poll.merging.has(job.repo.toLowerCase())) { note(poll, at, `worker ${job.job} waits to continue after ${job.stage === 'build' ? 'its handback' : 'its usage limit'}: a conflict follow-up runs in ${job.repo}`); continue; }
       // A continued worker keeps off every model server, as every role but a routine start does.

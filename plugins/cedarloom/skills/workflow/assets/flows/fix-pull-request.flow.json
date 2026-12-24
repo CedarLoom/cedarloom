@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "id": "builtin/fix-pull-request",
+  "name": "Fix a pull request",
+  "description": "The flow of the trigger pull-requests: it fixes and reviews nothing. The watcher reads from it only that it has no review step; its follow-ups do the fixes with counts and stops of their own. A trigger you add, such as one on pr.checks-failed, runs its steps as they stand: one worker fixes what blocks the pull request, then its checks decide.",
+  "entry": "fix",
+  "noReviews": true,
+  "steps": [
+    {"id": "fix", "kind": "instruction", "writeAccess": "workspace", "role": "fix", "modelRole": "build", "text": "Fix what keeps the pull request above from merging: its failed checks, a conflict with its base branch, and the findings in the Thread block above. Change nothing else. The repository's own rule files (AGENTS.md, CLAUDE.md, CONTRIBUTING.md and what they link) are part of this step: follow them for how to build, test, check and commit. Run the project's own checks on your change before you finish, and commit your work.", "transitions": {"ok": "checks", "fail": "failed"}},
+    {"id": "checks", "kind": "gate", "writeAccess": "read-only", "role": "gate", "gateKind": "checks", "transitions": {"approved": "done", "rejected": "failed"}},
+    {"id": "done", "kind": "end", "writeAccess": "read-only", "outcome": "done"},
+    {"id": "failed", "kind": "end", "writeAccess": "read-only", "outcome": "failed"}
+  ]
+}

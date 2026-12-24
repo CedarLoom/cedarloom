@@ -182,7 +182,7 @@ test('cli: push-only todo lists the watcher\'s note of a failed push-only run on
   assert.equal(todo('todo', '--check', 'owner', 'o/r main push-only').stdout, 'done: no longer open\n');
 });
 
-test('cli: todo gives a used-up red fix the checks page, not a link in its worker\'s words, and an unread config file the page on the config', () => {
+test('cli: todo gives a used-up red fix the checks page, not a link in its worker\'s words, a pull request the trigger pull-requests leaves to you its own page, not a link in a check\'s name, and an unread config file the page on the config', () => {
   const { home, cli } = setup(JSON.stringify({ watch: { repos: { 'o/r': { path: '/tmp/o-r' } } } }));
   fakeHost(home, hostAnswer);
   const state = join(home, 'state', 'cedarloom', 'watcher');
@@ -190,11 +190,13 @@ test('cli: todo gives a used-up red fix the checks page, not a link in its worke
   const at = '2026-12-14T06:20:00.000Z', hold = 'owner';
   writeFileSync(join(state, 'notes.json'), JSON.stringify([
     { at, hold, key: 'o/r main red fix', text: 'red at caf2ab7: its build worker found no cause in the code: npm is down <https://status.example.com>. Fix it yourself: https://github.com/o/r/commit/caf2ab7/checks' },
+    { at, hold, key: 'o/r#7', text: 'waits for you at https://github.com/o/r/pull/7 (the trigger pull-requests is off (user)), no worker starts: CI red: https://evil.example.com' },
     { at, hold, key: '/home/me/cedarloom.json', text: 'notify.heartbeat: must be a ping URL, as https://hc-ping.com/<uuid>' },
   ]));
   const { steps } = JSON.parse(cli.env({ PATH: '/usr/bin:/bin' })('todo', '--json').stdout);
   assert.deepEqual(steps.filter((s: { kind: string }) => s.kind === 'owner').map((s: { target: string; page: string }) => [s.target, s.page]), [
     ['o/r main red fix', 'https://github.com/o/r/commit/caf2ab7/checks'],
+    ['o/r#7', 'https://github.com/o/r/pull/7'],
     ['/home/me/cedarloom.json', 'https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/config.md'],
   ]);
 });

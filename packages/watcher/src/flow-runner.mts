@@ -32,7 +32,7 @@ import { checkDecisionChange, pollDecisionAnswer } from './runs/decisions.mts';
 import { endFlowRun, stopFlowRun } from './runs/end.mts';
 import { type FlowHooks, flowWorktree, isFlowRun, issueHome, openFlowRuns, outputsRoot, Unread } from './runs/facts.mts';
 import { type AgentStep, agentStepsOf, branchTree, completedOf, mergeTargets, type Place, placeFields, placeName, placeOf, placeSide, running, samePlace, started, targetTree } from './runs/places.mts';
-import { settleTicket } from './runs/class.mts';
+import { settlesFirst, settleTicket } from './runs/class.mts';
 import { instructionOf, readsPr, runPlan } from './runs/plan.mts';
 import { dropHandOff, handOff, handOffBranch, pushPullRequest } from './runs/push.mts';
 import { runGate, runScript } from './runs/scripts.mts';
@@ -132,7 +132,6 @@ export async function advanceFlowRun(runId: string, hooks: FlowHooks = {}): Prom
         let now = reduceRun(runId, readJournal(runId).events);
         const step = ctx.step, place: Place = { branchPath: [...ctx.branchPath] }, when = whenOf(step);
         // Once settled otherwise, the run starts no other step of this plan.
-        if (!when) settled ??= settleTicket(runId, now, plan, hooks);
         if (settled !== null) return STEP_PENDING;
         // A step whose when the ticket's labels do not meet as its turn comes is skipped; one that started runs on, whatever they are now.
         if (when && !running(now, step.id, place)) {
@@ -146,6 +145,8 @@ export async function advanceFlowRun(runId: string, hooks: FlowHooks = {}): Prom
             return { outcome: 'ok', output: new Skipped(why) };
           }
         }
+        if (settlesFirst(step)) settled = settleTicket(runId, now, plan, hooks);
+        if (settled !== null) return STEP_PENDING;
         const onPr = readsPr(step);
         if (step.kind === 'gate' && !onPr) {
           if (!now.gates[`${step.id}.${ctx.occurrence}`]) started(runId, step, place);

@@ -72,7 +72,7 @@ export const failedJobs = (runs: WorkflowRun[]) => [...new Set(runs.flatMap((r) 
 // Takes a queued pull request out of its base's queue or train for a finding at its head, and says so on it. One the host keeps in is
 // said once per head and goes to the owner with that reason, and each later poll tries again, as the queue would merge it.
 export function leaveQueue(a: PullAct, d: On<'dequeue'>): string {
-  const { r: { repo, poll, names }, pr, at, fence } = a;
+  const { r: { repo, poll, names }, pr, at, careHeld, fence } = a;
   const head = pr.headRefOid, queue = `the merge queue of ${pr.baseRefName}`;
   fence();
   try { repositoryOf(repo).dequeuePullRequest(repo, pr.number); } catch (e) {
@@ -82,12 +82,12 @@ export function leaveQueue(a: PullAct, d: On<'dequeue'>): string {
     const said = lastPost(texts(repo, pr.number), poll.self ?? '', `${QUEUE_KEPT} ${head}:`);
     // Labelled first, so a comment that fails is posted by the next poll. The label may be on for another reason.
     if (!said || !hasLabel(pr, names.needsHuman)) ownerTakes(a, line);
-    if (!said) comment(repo, pr.number, `${QUEUE_KEPT} ${head}: ${d.reason}. Take it out by hand, or it merges with that finding, then remove \`${names.needsHuman}\` and its follow-up starts.`);
+    if (!said) comment(repo, pr.number, `${QUEUE_KEPT} ${head}: ${d.reason}. Take it out by hand, or it merges with that finding, then remove \`${names.needsHuman}\`${careHeld ? '' : ' and its follow-up starts'}.`);
     return line;
   }
   poll.enqueued?.delete(at);
   (poll.left ??= new Map()).set(at, { head, at: Date.now(), verdicts: poll.begun, texts: d.read });
-  const label = d.by === 'verdict' && hasLabel(pr, names.needsHuman) ? ` Remove \`${names.needsHuman}\` to let its follow-up start.` : '';
+  const label = d.by === 'verdict' && !careHeld && hasLabel(pr, names.needsHuman) ? ` Remove \`${names.needsHuman}\` to let its follow-up start.` : '';
   comment(repo, pr.number, `${QUEUE_LEFT} ${head}: ${d.reason}. It is queued again once that is fixed or answered. To merge it as it is, queue it by hand: only a newer finding takes it out again.${label}`);
   return `taken out of ${queue}: ${d.reason}`;
 }
