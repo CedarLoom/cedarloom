@@ -11,11 +11,13 @@ import {
   Stack,
   TagsInput,
   Text,
+  TextInput,
 } from '@mantine/core';
 import { useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useState } from 'react';
 import { SentAnswer } from './action.tsx';
 import type { Api } from './api.ts';
+import { labelOf } from './bench-measures.ts';
 import { Choice } from './choice.tsx';
 import { WithFindings } from './findings.tsx';
 import { dataOf, Shown, useAnswer } from './load.tsx';
@@ -32,12 +34,12 @@ type Suites = components['schemas']['BenchSuites']['suites'];
 const SOURCES = ['suite', 'grade', 'pick'] as const;
 // How each configuration runs: as the suite sets it, as one session, or as a flow run of a flow.
 const MODES = ['suite', 'replay', 'flow'] as const;
-const FLOWS = ['builtin/implement-review'] as const;
-// A configuration as bench run --config takes it.
+const DEFAULT_FLOW = 'builtin/implement-review';
+// A configuration as bench run --config takes it, and a reviewer as --review does.
 // oxlint-disable-next-line no-control-regex -- the range refuses those characters on purpose
 const CONFIG = /^[a-z]+:[^:\s\u0000-\u001f\u007f-\u009f]+(:[\w.-]+)?$/;
 
-/** What the form holds: the suite, its picked tasks, where the configurations come from and their picks, the efforts, k and the mode. */
+/** What the form holds: the suite, its picked tasks, where the configurations come from and their picks, the efforts, k, the mode and the reviewer. */
 type Form = {
   suite: string;
   tasks: string[];
@@ -47,7 +49,8 @@ type Form = {
   efforts: Picks['efforts'];
   k: number | null;
   mode: (typeof MODES)[number];
-  flow: (typeof FLOWS)[number];
+  flow: string;
+  review: string;
 };
 type Change = (patch: Partial<Form>) => void;
 
@@ -62,11 +65,13 @@ const picksOf = (repo: string, form: Form): Picks => ({
   k: form.k,
   mode: form.mode === 'suite' ? null : form.mode,
   flow: form.mode === 'flow' ? form.flow : null,
+  review: form.review === '' ? null : form.review,
 });
 
 // Whether picked configurations are given and each reads as agent:model[:effort].
-const completeOf = ({ source, configs }: Form): boolean =>
+const configured = ({ source, configs }: Form): boolean =>
   source !== 'pick' || (configs.length > 0 && configs.every((config) => CONFIG.test(config)));
+const reviewerReads = ({ review }: Form): boolean => review === '' || CONFIG.test(review);
 
 // A suite's configurations as --config takes them, each once: variants of one model read the same.
 const configsOf = (suites: Suites, name: string): string[] => [
@@ -132,7 +137,7 @@ const SourceDetail = ({ suites, form, change }: Part): ReactNode => {
         data={configsOf(suites, form.suite)}
         value={form.configs}
         onChange={(configs) => change({ configs })}
-        error={completeOf(form) ? undefined : text('ui.bench.run.configs-rule')}
+        error={configured(form) ? undefined : text('ui.bench.run.configs-rule')}
       />
     );
   return (
@@ -140,7 +145,10 @@ const SourceDetail = ({ suites, form, change }: Part): ReactNode => {
       <Text size="sm" fw={500}>
         {text('ui.bench.run.suite-configs')}
       </Text>
-      <Text size="sm">{configsOf(suites, form.suite).join(', ') || text('ui.tasks.none')}</Text>
+      <Text size="sm" style={{ overflowWrap: 'anywhere' }}>
+        {(suites.find(({ name }) => name === form.suite)?.configurations ?? []).map(labelOf).join(', ') ||
+          text('ui.tasks.none')}
+      </Text>
     </Stack>
   );
 };
@@ -183,9 +191,18 @@ const ConfigFields = ({ suites, form, change }: Part): ReactNode => (
   </>
 );
 
-// How each configuration runs, the flow of a flow run, held in its place in every mode so switching moves nothing, and what the mode
-// does.
-const ModeFields = ({ form, change }: Omit<Part, 'suites'>): ReactNode => (
+// The flows of the clone a flow run can name, the default while they load; the plan says why bench run refuses one. A chain is
+// none.
+const useFlows = (client: Api, repo: string): string[] => {
+  const { answered } = useAnswer(['flows', 'list', repo], () =>
+    client.GET('/api/flows', { params: { query: { clone: repo } } }),
+  );
+  return [...new Set([DEFAULT_FLOW, ...(dataOf(answered)?.templates ?? []).map(({ id }) => id)])];
+};
+
+// How each configuration runs, the flow of a flow run, held in its place in every mode so switching moves nothing, what the mode
+// does, and the reviewer.
+const ModeFields = ({ flows, form, change }: Omit<Part, 'suites'> & { flows: string[] }): ReactNode => (
   <>
     <Choice
       name={text('ui.bench.run.mode')}
@@ -197,7 +214,7 @@ const ModeFields = ({ form, change }: Omit<Part, 'suites'>): ReactNode => (
     <Choice
       name={text('ui.bench.run.flow')}
       value={form.flow}
-      values={FLOWS}
+      values={flows}
       label={(flow) => flow}
       choose={(flow) => change({ flow })}
       disabled={form.mode !== 'flow'}
@@ -205,6 +222,13 @@ const ModeFields = ({ form, change }: Omit<Part, 'suites'>): ReactNode => (
     <Text size="sm" c="dimmed" mih="4.5rem">
       {text('ui.bench.run.mode-about', { mode: form.mode })}
     </Text>
+    <TextInput
+      label={text('ui.bench.run.review')}
+      description={text('ui.bench.run.review-hint')}
+      value={form.review}
+      onChange={(event) => change({ review: event.currentTarget.value.trim() })}
+      error={reviewerReads(form) ? undefined : text('ui.bench.run.review-rule')}
+    />
   </>
 );
 
@@ -263,7 +287,8 @@ const firstForm = (suites: Suites): Form => ({
   efforts: [],
   k: null,
   mode: 'suite',
-  flow: 'builtin/implement-review',
+  flow: DEFAULT_FLOW,
+  review: '',
 });
 
 const useStart = (client: Api) =>
@@ -286,6 +311,7 @@ const RunForm = ({ client, repo, suites, state, starting }: Fields): ReactNode =
   const [form, setForm] = useState<Form>(() => firstForm(suites));
   const change: Change = (patch) => setForm((prev) => ({ ...prev, ...patch }));
   const picks = picksOf(repo, form);
+  const flows = useFlows(client, repo);
   const start = async (): Promise<void> => {
     const at = Date.now();
     if (await request.send(picks)) launched(at);
@@ -296,12 +322,12 @@ const RunForm = ({ client, repo, suites, state, starting }: Fields): ReactNode =
       <SimpleGrid cols={{ base: 1, md: 3 }}>
         <SuiteFields suites={suites} form={form} change={change} />
         <ConfigFields suites={suites} form={form} change={change} />
-        <ModeFields form={form} change={change} />
+        <ModeFields flows={flows} form={form} change={change} />
       </SimpleGrid>
       <PlanLine
         client={client}
         picks={picks}
-        complete={completeOf(form)}
+        complete={configured(form) && reviewerReads(form)}
         waits={state?.running === true || launching || request.sending}
         sending={request.sending}
         start={() => void start()}
@@ -369,7 +395,7 @@ const stateText = (state: BenchState | null): string => {
 
 /**
  * Starts a bench run: the repository whose clone it runs in, a suite of it or of the user, the tasks (none for the suite's dev
- * split), the configurations (the suite's, a grade's or picked), the efforts, k and the mode (replay or a flow run), and the runs they plan, from `cedarloom bench
+ * split), the configurations (the suite's, a grade's or picked), the efforts, k, the mode (replay or a flow run), the reviewer, and the runs they plan, from `cedarloom bench
  * run --dry-run --json`. Start runs `cedarloom bench run` on its own; while the latest suite run runs, it says so and waits.
  */
 export const BenchRunPanel = ({

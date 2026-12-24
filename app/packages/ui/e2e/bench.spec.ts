@@ -52,6 +52,7 @@ const benchRunAnswers = () => {
       { repos: [{ repo: 'acme/site', paused: false, clone: '/home/me/src/site' }], findings: [] },
     ],
     'GET /api/bench/suites': () => [200, { suites, findings: [] }],
+    'GET /api/flows': () => [200, recordedRead('flow-list.json')],
     'POST /api/bench/plan': () => [200, plan],
     'POST /api/bench/run': () => {
       state = { suite: 'default', started: '2026-12-19T07:00:00.000Z', running: true, stopped: null };
@@ -99,7 +100,7 @@ test('the bench view names its picks or says the top two are not separable, plot
   await page.keyboard.press('Escape');
   await expect(runs).toBeHidden();
   await expect(panel.getByRole('table').last().locator('tbody tr').last()).toHaveText(
-    'claudeclaude-opus-5-5highfullv0.30.067%–none100%0%525K350K22 min3',
+    'claude/claude-opus-5-5/high/full@v0.30.067%–none100%0%525K350K22 min3',
   );
   await accessibleInBoth(page);
   await panel.getByLabel('Horizontal axis').selectOption({ label: 'Wall time per run' });
@@ -172,6 +173,7 @@ test('the bench Run panel plans the picked tasks and configurations in a clone, 
   await expect(panel.getByLabel('Flow', { exact: true })).toBeDisabled();
   await panel.getByLabel('Mode').selectOption({ label: 'Flow run' });
   await panel.getByLabel('Flow', { exact: true }).selectOption({ label: 'builtin/implement-review' });
+  await panel.getByLabel('Reviewer').fill('codex:gpt-5.6:high');
   await expect(panel.getByText('2 runs: 1 task × 1 configuration × 2.', { exact: false })).toBeVisible();
   await accessible(page);
   await panel.getByRole('button', { name: 'Start run' }).click();
@@ -190,6 +192,7 @@ test('the bench Run panel plans the picked tasks and configurations in a clone, 
       k: 2,
       mode: 'flow',
       flow: 'builtin/implement-review',
+      review: 'codex:gpt-5.6:high',
     },
   });
 });

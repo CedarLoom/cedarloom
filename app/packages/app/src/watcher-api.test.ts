@@ -1417,7 +1417,7 @@ describe('the bench routes', () => {
 describe('the bench run routes', () => {
   it('plans a bench run of the picks with cedarloom bench run --dry-run --json in the clone, starts it there on its own, and starts none while the latest suite run runs', async () => {
     const args =
-      'bench run default --task Fix the parser --config claude:opus:high --effort medium,high --k 2 --mode flow --flow builtin/implement-review';
+      'bench run default --task Fix the parser --config claude:opus:high --effort medium,high --k 2 --mode flow --flow builtin/implement-review --review codex:gpt-5.6:high';
     const plan = {
       suite: 'default',
       tasks: ['acme/app#7'],
@@ -1440,6 +1440,7 @@ describe('the bench run routes', () => {
       k: 2,
       mode: 'flow',
       flow: 'builtin/implement-review',
+      review: 'codex:gpt-5.6:high',
     };
     expect(await send('POST', '/api/bench/plan', picks)).toEqual([200, plan]);
     expect(await send('POST', '/api/bench/run', picks)).toEqual([200, { started: true }]);
