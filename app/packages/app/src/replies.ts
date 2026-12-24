@@ -31,6 +31,7 @@ const STATUS: Partial<Record<Code, number>> = {
   'extension.run-not-asking': 409,
   'extension.runs-busy': 409,
   'bench.running': 409,
+  'bench.not-running': 409,
   'bench.no-suggestion': 409,
   'extension.setting-unknown': 404,
   'extension.not-installed': 404,
@@ -72,10 +73,12 @@ export const replies = (version: string) => {
     done.ok ? namedFindings(done.value) : refuse(reply, done.refusal);
   const output = (reply: FastifyReply, done: Opened<string>) =>
     done.ok ? { output: done.value } : refuse(reply, done.refusal);
-  // An answer the server keeps carries its age in seconds and, when the read after it failed, that refusal as URI-encoded JSON.
-  const kept = <T>(reply: FastifyReply, { answer: done, age, failure }: Kept<T>) => {
+  // An answer the server keeps carries its age in seconds, when the read after it failed, that refusal as URI-encoded JSON, and
+  // whether a newer one is being read.
+  const kept = <T>(reply: FastifyReply, { answer: done, age, failure, reading }: Kept<T>) => {
     if (age !== null) reply.header('age', String(age));
     if (failure !== null) reply.header('cedarloom-failure', encodeURIComponent(JSON.stringify(named(failure))));
+    if (reading) reply.header('cedarloom-reading', '1');
     return answer(reply, done);
   };
   return { refuse, answer, output, kept };

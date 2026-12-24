@@ -6,14 +6,14 @@ export const idleMachine: Machine = {
   execIn: () => async () => null,
   execBytes: async () => null,
   spawn: () => null,
-  bench: '',
-  benchState: '',
-  alive: async () => false,
   startIn: () => async () => null,
   watcher: '',
-  read: async () => '',
   config: async () => ({ ok: true, value: null }),
   now: () => 0,
+  stored: {
+    of: () => ({ load: () => null, begin: () => () => undefined, drop: () => undefined }),
+    clear: () => undefined,
+  },
   version: '',
   restart: async () => null,
 };

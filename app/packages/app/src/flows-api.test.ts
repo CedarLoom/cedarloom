@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Machine } from './route-context.ts';
+import { idleMachine } from './idle-machine.ts';
 import { buildServer } from './server.ts';
 import { Session } from './session.ts';
 
@@ -88,15 +89,10 @@ const machineOf = (makeExec: (folder: string | null) => Exec): Machine => ({
   exec: makeExec(null),
   execIn: makeExec,
   execBytes: async () => null,
-  read: async (path) => {
-    throw Object.assign(new Error(`no ${path}`), { code: 'ENOENT' });
-  },
   config: async () => ({ ok: true, value: null }),
   now: () => 0,
+  stored: idleMachine.stored,
   version: '0.49.0',
-  bench: '/state/bench.jsonl',
-  benchState: '/state/bench-run.json',
-  alive: async () => false,
   startIn: () => async () => null,
   watcher: '/state/watcher',
   spawn: () => null,

@@ -90,24 +90,13 @@
       ["suite"],
       ". Check its comparison again."
     ],
+    "bench.not-running": ["This bench run is not running any more."],
     "bench.running": [
       "The suite ",
       ["suite"],
       " has been running since ",
       ["started"],
       ". Start another bench run once it ends."
-    ],
-    "bench.state-unreadable": [
-      ["path"],
-      " holds no bench run state this app can read, so the latest suite run's progress is not shown."
-    ],
-    "bench.truncated": ["Line ", ["line"], " of ", ["path"], " holds a cut-off bench run, which was skipped."],
-    "bench.unreadable": [
-      "Line ",
-      ["line"],
-      " of ",
-      ["path"],
-      " is no bench run this app can read. Update cedarloom-app, then load this page again."
     ],
     "cli.bad-value": [["value"], " is not a valid value for ", ["flag"], "."],
     "cli.flag-conflict": ["These options cannot be used together: ", ["flags"], "."],

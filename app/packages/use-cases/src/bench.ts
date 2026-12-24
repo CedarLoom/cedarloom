@@ -4,10 +4,13 @@ import {
   BenchPlan,
   BenchPromote,
   type BenchPromoteApply,
-  BenchRun,
+  BenchConfiguration,
+  BenchRunList,
   type BenchRunPicks,
-  type BenchState,
+  type BenchRunSummary,
   BenchScope,
+  BenchShow,
+  BenchShowTry,
   BenchSuiteName,
   type BenchSuites,
 } from '@cedarloom/core';
@@ -41,7 +44,7 @@ export const BenchList = z
       file: z.string(),
       error: z.string().optional(),
       tasks: z.array(z.object({ title: z.string() })).default([]),
-      configurations: z.array(BenchRun.shape.configuration).default([]),
+      configurations: z.array(BenchConfiguration).default([]),
     }),
   )
   .transform((listed) => ({
@@ -113,29 +116,67 @@ export const benchPromoteApply = async (
   return benchPromote(exec, suite);
 };
 
-// The refusal of a start while the suite run of state still runs, else null.
-const running = (state: BenchState | null): Opened<never> | null =>
-  state?.running === true
-    ? { ok: false, refusal: { code: 'bench.running', params: { suite: state.suite, started: state.started } } }
-    : null;
+/** Every recorded bench run, the newest first, from `cedarloom bench runs --json`. */
+export const benchRunList = (exec: Exec): Promise<Opened<BenchRunList>> =>
+  whole(exec, 'cedarloom', ['bench', 'runs', '--json'], BenchRunList);
 
-/**
- * Starts `cedarloom bench run` with the picks on its own, past this app's exit; refused while the latest suite run still runs,
- * also where another start took the lock between the state read and this start, and without cedarloom.
- */
-export const benchStart = async (
-  start: Start,
-  readState: () => Promise<BenchState | null>,
-  picks: BenchRunPicks,
-): Promise<Opened<{ started: true }>> => {
-  const before = running(await readState());
-  if (before !== null) return before;
-  const args = benchRunArgs(picks);
+/** One bench run in full, from `cedarloom bench show <run> --json`. */
+export const benchShow = (exec: Exec, run: string): Promise<Opened<BenchShow>> =>
+  whole(exec, 'cedarloom', ['bench', 'show', run, '--json'], BenchShow);
+
+/** One try of a bench run in full, from `cedarloom bench show <run> <try> --json`. */
+export const benchShowTry = (exec: Exec, run: string, number: string): Promise<Opened<BenchShowTry>> =>
+  whole(exec, 'cedarloom', ['bench', 'show', run, number, '--json'], BenchShowTry);
+
+// The bench run that runs now, null for none.
+const runningNow = async (exec: Exec): Promise<Opened<BenchRunSummary | null>> => {
+  const list = await benchRunList(exec);
+  return list.ok ? { ok: true, value: list.value.runs.find(({ state }) => state === 'running') ?? null } : list;
+};
+
+/** Stops a running bench run with `cedarloom bench stop`; refused for one that no longer runs. */
+export const benchStop = async (exec: Exec, run: string): Promise<Opened<string>> => {
+  const now = await runningNow(exec);
+  if (!now.ok) return now;
+  if (now.value?.run !== run) return { ok: false, refusal: { code: 'bench.not-running', params: {} } };
+  return printed(exec, 'cedarloom', ['bench', 'stop', run]);
+};
+
+// Starts a cedarloom command on its own, past this app's exit; null for one that started, else why it did not.
+const startedAlone = async (start: Start, args: readonly string[]): Promise<Opened<never> | null> => {
   const started = await start('cedarloom', args);
   if (started === null) return { ok: false, refusal: { code: 'command.missing', params: { command: 'cedarloom' } } };
-  if (started === 'started') return { ok: true, value: { started: true } };
-  return running(await readState()) ?? failed('cedarloom', args, started);
+  return started === 'started' ? null : failed('cedarloom', args, started);
 };
+const STARTED = { ok: true, value: { started: true } } as const;
+
+// Starts `cedarloom bench run` with args; refused while a bench run runs, also where another start took the lock between that read and
+// this start.
+const startRun = async (exec: Exec, start: Start, args: readonly string[]): Promise<Opened<{ started: true }>> => {
+  const refused = async (): Promise<Opened<never> | null> => {
+    const now = await runningNow(exec);
+    if (!now.ok) return now;
+    if (now.value === null) return null;
+    const { suite, started } = now.value;
+    return { ok: false, refusal: { code: 'bench.running', params: { suite, started } } };
+  };
+  const before = await refused();
+  if (before !== null) return before;
+  const why = await startedAlone(start, args);
+  return why === null ? STARTED : ((await refused()) ?? why);
+};
+
+/** Starts `cedarloom bench run` with the picks on its own. */
+export const benchStart = (exec: Exec, start: Start, picks: BenchRunPicks): Promise<Opened<{ started: true }>> =>
+  startRun(exec, start, benchRunArgs(picks));
+
+/** Starts a bench run of the same plan as `run` on its own, with `cedarloom bench run --again`. */
+export const benchAgain = (exec: Exec, start: Start, run: string): Promise<Opened<{ started: true }>> =>
+  startRun(exec, start, ['bench', 'run', '--again', run]);
+
+/** Grades the kept tries of a bench run again on its own, with `cedarloom bench rescore --run`. */
+export const benchRescore = async (start: Start, run: string): Promise<Opened<{ started: true }>> =>
+  (await startedAlone(start, ['bench', 'rescore', '--run', run])) ?? STARTED;
 
 // What `cedarloom bench add --dry-run --json` prints: the suite file, the task, and why bench suggest ranks it.
 export const BenchDryRun = z.object({

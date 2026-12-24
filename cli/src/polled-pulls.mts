@@ -19,15 +19,21 @@ export type Pr = { number: number; url: string; state: string; isDraft: boolean;
 // sensitivePaths: those that hold the repository's merges, as the poll wrote them (none where its sensitivePaths row does not ask);
 // ownerPaths: each kind of the built-in owner-only list with the level its row reaches and the config's allow and block paths.
 // reviewBots: the review bots' logins of its config (reviewBots.logins).
-export type PolledBucket = { repo: string; polled: string; merge?: boolean; sensitivePaths?: string[]; ownerPaths?: Record<string, OwnerList>; reviewBots?: string[]; prs: Pr[] };
+export type PolledBucket = { repo: string; polled: string; merge?: boolean; sensitivePaths?: string[]; ownerPaths?: Record<string, OwnerList>; reviewBots?: string[]; prs: PolledPr[] };
+// title and author: '' and null where the entry holds none.
+type PolledPr = Pr & { title: string; author: { login: string } | null };
 type OwnerList = { level: string; allow: string[]; block: string[] };
+// The repositories of the polls young enough.
+export const polledRepos = (polled: PolledPulls | null): string[] => [...(polled?.fresh.values() ?? [])].map(({ repo }) => repo);
 export type PolledPulls = { owners: Set<string>; fresh: Map<string, PolledBucket>; known: string[] };
 const pullsFile = () => join(stateFolder(), 'pulls.json');
 const isCheck = (c: unknown): c is PrCheck => isObject(c) && typeof c['name'] === 'string' && (c['workflow'] === null || typeof c['workflow'] === 'string')
   && (c['state'] === 'pending' || c['state'] === 'completed') && (c['conclusion'] === null || typeof c['conclusion'] === 'string')
   && (c['runId'] === null || Number.isInteger(c['runId'])) && typeof c['startedAt'] === 'string' && typeof c['completedAt'] === 'string' && typeof c['url'] === 'string';
 const PULLS_TTL = 2 * 3 * 60_000;
-export function readPolledPulls(): PolledPulls | null {
+// How old a poll --local still prints: its rows stand in for a read of the host that runs meanwhile.
+export const LOCAL_TTL = 60 * 60_000;
+export function readPolledPulls(ttl = PULLS_TTL): PolledPulls | null {
   let doc: unknown;
   try { doc = JSON.parse(readFileSync(pullsFile(), 'utf8')); } catch { return null; }
   if (!isObject(doc) || !isObject(doc['repos']) || !isObject(doc['pulls'])) return null;
@@ -37,7 +43,7 @@ export function readPolledPulls(): PolledPulls | null {
     for (const [owner, at] of Object.entries(doc['owners'])) {
       if (!LOGIN.test(owner) || typeof at !== 'string') continue;
       const age = now - Date.parse(at);
-      if (age >= 0 && age < PULLS_TTL) owners.add(owner.toLowerCase());
+      if (age >= 0 && age < ttl) owners.add(owner.toLowerCase());
     }
   }
   const fresh = new Map<string, PolledBucket>();
@@ -46,7 +52,7 @@ export function readPolledPulls(): PolledPulls | null {
     if (!REPO_NAME.test(repo) || !isObject(entry) || typeof entry['polled'] !== 'string') continue;
     known.push(repo);
     const age = now - Date.parse(entry['polled']);
-    if (!(age >= 0 && age < PULLS_TTL)) continue;
+    if (!(age >= 0 && age < ttl)) continue;
     const bucket: PolledBucket = { repo, polled: entry['polled'], prs: [] };
     if (typeof entry['merge'] === 'boolean') bucket.merge = entry['merge'];
     if (Array.isArray(entry['sensitivePaths']) && entry['sensitivePaths'].every((s) => typeof s === 'string')) bucket.sensitivePaths = entry['sensitivePaths'];
@@ -76,8 +82,11 @@ export function readPolledPulls(): PolledPulls | null {
       continue;
     }
     const files = (v['files'] as { path: string }[] | undefined) ?? [];
+    const author = v['author'];
     bucket.prs.push({
       number: n,
+      title: typeof v['title'] === 'string' ? v['title'] : '',
+      author: isObject(author) && typeof author['login'] === 'string' ? { login: author['login'] } : null,
       url: v['url'],
       state: (v['state'] as string | undefined) ?? 'OPEN',
       isDraft: v['isDraft'],

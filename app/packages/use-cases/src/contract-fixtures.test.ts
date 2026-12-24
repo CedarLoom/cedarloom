@@ -12,6 +12,9 @@ const fixture = (name: string): Record<string, unknown> =>
 const documents: [string, string, () => unknown][] = [
   ...[
     'bench-list',
+    'bench-runs',
+    'bench-show',
+    'bench-show-try',
     'choices',
     'config-compare',
     'config-schema',
@@ -62,6 +65,7 @@ const documents: [string, string, () => unknown][] = [
   ['config-show-full.json', 'config-show', () => fixture('config-show-full.json')],
   ['proposals.json', 'proposals-list', () => fixture('proposals.json')],
   ['bench-add.json', 'bench-add-dry-run', () => fixture('bench-add.json')],
+  ['bench-show-earlier.json', 'bench-show', () => fixture('bench-show-earlier.json')],
   ['score-estimate.json', 'score-dry-run', () => fixture('score-estimate.json')],
   // resources --json --since: the fake command prints the current document with the recorded past.
   [

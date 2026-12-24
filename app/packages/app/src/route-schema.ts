@@ -8,7 +8,9 @@ import {
   BenchPromote,
   BenchPromoteApply,
   BenchRunPicks,
-  BenchRuns,
+  BenchRunList,
+  BenchShow,
+  BenchShowTry,
   BenchSuites,
   CapChange,
   HoldChange,
@@ -103,6 +105,7 @@ import {
   PullViewResult,
   WatcherOverviewResult,
   WatcherRunsResult,
+  RepoName,
 } from '@cedarloom/core';
 import { z } from 'zod';
 import { ERRORS } from './api.ts';
@@ -150,7 +153,10 @@ export const BODIES = {
   restored: ProposalRestored.meta({ id: 'ProposalRestored' }),
   marks: AttentionMarks.meta({ id: 'AttentionMarks' }),
   mark: AttentionMark.meta({ id: 'AttentionMark' }),
-  bench: BenchRuns.meta({ id: 'BenchRuns' }),
+  benchRuns: BenchRunList.meta({ id: 'BenchRunList' }),
+  benchShow: BenchShow.meta({ id: 'BenchShow' }),
+  benchShowTry: BenchShowTry.meta({ id: 'BenchShowTry' }),
+  benchClone: z.strictObject({ repo: RepoName }).meta({ id: 'BenchClone' }),
   benchAdd: BenchAdd.meta({ id: 'BenchAdd' }),
   benchPicks: BenchRunPicks.meta({ id: 'BenchRunPicks' }),
   benchPlan: BenchPlan.meta({ id: 'BenchPlan' }),

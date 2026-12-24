@@ -1,4 +1,3 @@
-export { benchRuns, stateOf as benchRunState } from './bench-runs.ts';
 export {
   agentSetup,
   attentionThresholds,
@@ -11,11 +10,17 @@ export {
 } from './settings.ts';
 export {
   benchAdd,
+  benchAgain,
   benchCandidate,
   benchPlan,
   benchPromote,
   benchPromoteApply,
+  benchRescore,
+  benchRunList,
+  benchShow,
+  benchShowTry,
   benchStart,
+  benchStop,
   benchSuites,
 } from './bench.ts';
 export {
@@ -57,7 +62,7 @@ export {
   pullView,
   watcherRuns,
   watcherState,
-  type WatchedClones,
+  WatchedClones,
 } from './watcher-control.ts';
 export { costGroups, costJobs, flow, mergeCosts, report } from './reports.ts';
 export {
@@ -99,7 +104,6 @@ export {
   spawnIn,
   type Start,
   startIn,
-  alive,
 } from './command-runner.ts';
 export { historyEntries, historyRevert } from './history.ts';
 export { extensionRuns } from './extension-run.ts';
@@ -130,3 +134,4 @@ export {
   flowValidate,
 } from './flows.ts';
 export { writeFileAtomic } from '@cedarloom/shared/atomic-write';
+export { type AnswerStore, answerStore, type StoredAnswer } from './answer-store.ts';

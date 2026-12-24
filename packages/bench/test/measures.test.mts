@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import type { Configuration, Run, Tokens } from '@cedarloom/watcher/bench-lines';
 import { factsOf } from '../src/facts.mts';
-import { agreementOf, partsOf, scoreOf, type Part } from '../src/measures.mts';
+import { adviceOf, agreementOf, partsOf, scoreOf, type Part } from '../src/measures.mts';
 import { runsOf, showRun, showTry } from '../src/records.mts';
 import { reportLines } from '../src/report.mts';
 
@@ -56,6 +56,33 @@ test('bench measures: a value\'s likely range, the best, and what a clear answer
   assert.deepEqual([same(6), same(5)].map((r) => [r.best, r.verdict, r.more]), [[LA, 'clear', null], [LA, 'close', null]]);
 });
 
+test('bench measures: a setup that solves nothing is the best in no row, also where it is the fastest', () => {
+  const each = (c: Configuration, solved: boolean, minutes: number) => Array.from({ length: 6 }, (_, i) => run(`t${i}`, c, solved, { wallMs: minutes * 60_000, spend: spend(1), scope: { files: minutes, added: 1, removed: 0 } }));
+  const C: Configuration = { ...A, model: 'haiku' };
+  const [all] = partsOf([...each(A, true, 3), ...each(B, false, 1), ...each(C, true, 4)], nobody);
+  assert.deepEqual(['time', 'medianTime', 'files', 'solved', 'crashed'].map((key) => [row(all!, key).best, row(all!, key).verdict]), [[LA, 'clear'], [LA, null], [LA, 'clear'], [null, 'close'], [null, 'close']]);
+  const [two] = partsOf([...each(A, true, 3), ...each(B, false, 1)], nobody);
+  assert.deepEqual(['time', 'solved'].map((key) => [row(two!, key).best, row(two!, key).verdict]), [[null, null], [LA, 'clear']]);
+});
+
+test('bench measures: the advice takes the clearly better setup, else the clearly cheaper of those as good, else none', () => {
+  const each = (c: Configuration, solved: (i: number) => boolean, usd: number) => Array.from({ length: 8 }, (_, i) => run(`t${i}`, c, solved(i), { spend: spend(usd) }));
+  const LB = 'claude/sonnet/high/full', all = () => true, isB = (r: Run) => r.configuration.model === 'sonnet', no = () => false;
+  const advice = (runs: Run[], today = no as (r: Run) => boolean) => { const { kind, setup, reason, measure, value, other } = adviceOf(runs, nobody, today); return [kind, setup, reason, measure, value, other?.value ?? null]; };
+  const better = [...each(A, () => false, 1), ...each(B, all, 5)], cheaper = [...each(A, all, 4), ...each(B, all, 1)];
+  assert.deepEqual([advice(better), advice(better, isB)], [['use', LB, 'quality', 'solved', 1, 0], ['keep', LB, 'quality', 'solved', 1, 0]]);
+  assert.deepEqual(advice(cheaper), ['use', LB, 'cost', 'usdPerSolved', 1, 4]);
+  // B is far cheaper but solves 6 of 8 where A solves all: too few tasks to call it, and too far below to take for its price.
+  const doubt = [...each(A, all, 4), ...each(B, (i) => i < 6, 1)];
+  assert.deepEqual([advice(doubt), advice(doubt, isB)], [['close', null, null, null, null, null], ['close', LB, null, null, null, null]]);
+  // Too few tasks to call it, but a setup that solved nothing is not one to keep.
+  const few = [...each(A, all, 4), ...each(B, no, 1)].filter((r) => Number(r.task.slice(1)) < 5);
+  assert.deepEqual(advice(few, isB), ['close', null, null, null, null, null]);
+  // A setup used today for some of its tasks alone is not the one in use.
+  assert.deepEqual(advice(cheaper, (r) => isB(r) && r.task === 't0')[0], 'use');
+  assert.deepEqual([advice(each(A, all, 1))[0], advice([...each(A, no, 1), ...each(B, no, 1)])[0]], ['alone', 'unsolved']);
+});
+
 test('bench measures: a setup with a solved try that has no judge score has no score, not that of its failed tries', () => {
   const judge = { score: 0.5, reason: 'Slow.', by: 'codex/gpt' };
   const [all] = partsOf(['t1', 't2', 't3'].flatMap((t) => [run(t, A, false), run(t, A, true), run(t, B, true, { judge }), run(t, B, false)]), nobody);
@@ -97,11 +124,23 @@ test('bench runs and show: a run\'s state and totals, a try\'s measures with nul
   const later = { started: '2026-12-03T00:00:00.000Z', at: '2026-12-03T00:05:00.000Z', planned: 1 };
   writeFileSync(join(state, 'cedarloom', 'bench.jsonl'), [run('t1', A, true, { trial, checks: [0, 1], before: [false, true], spend: spend(0.25, 400) }), run('t2', A, false, { trial: 'gone' }), run('t1', B, true, later)].map((r) => JSON.stringify(r)).join('\n'));
   assert.deepEqual(runsOf(env).runs.map((r) => [r.run, r.state, r.tries, r.planned, r.solved, r.ms, r.tokens, r.usd]), [['20261203000000000', 'done', 1, 1, 1, 300_000, 100, null], ['20261202000000000', 'stopped', 2, 4, 1, 600_000, 500, null]]);
-  assert.deepEqual(showRun(env, '20261202000000000', nobody).tries.map((t) => [t.try, t.usd, t.olderBroken, t.questions, t.repeats, t.waitingMs, t.files, t.findings]), [[1, 0.25, 1, null, null, null, null, null], [2, null, null, null, null, null, null, null]]);
+  assert.deepEqual(showRun(env, '20261202000000000', nobody, () => undefined).tries.map((t) => [t.try, t.usd, t.olderBroken, t.questions, t.repeats, t.waitingMs, t.files, t.findings]), [[1, 0.25, 1, null, null, null, null, null], [2, null, null, null, null, null, null, null]]);
   const one = showTry(env, '20261202000000000', 1, nobody).try;
   assert.deepEqual([one.kept, one.output, one.changes, one.log], ['kept', '$ true\nexit 0\n', '+token [redacted]\n', 'done\n']);
   const gone = showTry(env, '20261202000000000', 2, nobody).try;
   assert.deepEqual([gone.kept, gone.folder, gone.log], ['deleted', null, null]);
+});
+
+test('bench show: a running bench shows each planned cell from the start, and its tries as they end', () => {
+  const state = mkdtempSync(join(tmpdir(), 'bench-running-')), env = { XDG_STATE_HOME: state }, folder = join(state, 'cedarloom');
+  mkdirSync(folder, { recursive: true });
+  const cells = ['t1', 't2'].flatMap((task) => [A, B].map((configuration) => ({ task, configuration })));
+  writeFileSync(join(folder, 'bench-run.json'), JSON.stringify({ suite: 'core', started: '2026-12-02T00:00:00.000Z', pid: 1, repo: 'acme/widget', k: 2, cells }));
+  const shown = () => { const { run: of, setups, tasks } = showRun(env, '20261202000000000', nobody, () => A); return [of.planned, of.tries, setups.map((s) => [s.setup, s.today]), tasks.map((t) => [t.task, ...t.cells.map((c) => [c.planned, c.tries, c.solved, c.score])])]; };
+  assert.deepEqual(shown(), [8, 0, [[LA, false], ['claude/sonnet/high/full', false]], [['t1', [2, [], 0, null], [2, [], 0, null]], ['t2', [2, [], 0, null], [2, [], 0, null]]]]);
+  const judge = { score: 0.75, reason: 'Fine.', by: 'codex/gpt' }, more = { cells, planned: 8, models: ['m'] };
+  writeFileSync(join(folder, 'bench.jsonl'), [run('t1', A, true, { ...more, judge }), run('t1', A, false, { ...more, run: 2 }), run('t1', B, true, { ...more, contaminated: true })].map((r) => JSON.stringify(r)).join('\n'));
+  assert.deepEqual(shown(), [8, 3, [[`${LA} [m]`, true], ['claude/sonnet/high/full [m]', false]], [['t1', [2, [1, 2], 1, 0.375], [2, [3], 0, null]], ['t2', [2, [], 0, null], [2, [], 0, null]]]]);
 });
 
 test('bench facts: a run\'s cost, waiting time and repeated calls come from its sessions below its folder alone', async () => {
