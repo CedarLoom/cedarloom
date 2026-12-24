@@ -82,18 +82,19 @@ export function compared(host: string, facts: { repo: string; branch: string; ru
 }
 
 const once = <T,>(read: () => T) => { let kept: { value: T } | undefined; return () => (kept ??= { value: read() }).value; };
-// What is read of a repository, in parts that need nothing of each other; one that failed is read again when asked for again.
+// What is read of a repository, in parts that need nothing of each other, the one of the most calls first; one that failed is read again
+// when asked for again.
 function partsOf(repo: string) {
   const provider = repositoryOf(repo), host = namesOf(repo).repository;
   return {
-    rulesets: once(() => provider.rulesets(repo)),
+    settings: once(() => provider.repositorySettings(repo)),
     rules: once(() => {
       const branch = provider.repository(repo).defaultBranch;
       return { branch, ...refreshedBranchRules(provider, provider.login(), repo, branch) };
     }),
+    rulesets: once(() => provider.rulesets(repo)),
     tag: once(() => provider.latestRelease(repo)),
     stable: once(() => host === 'github' && provider.branchHead(repo, 'stable') !== null),
-    settings: once(() => provider.repositorySettings(repo)),
   };
 }
 function read(repo: string, parts: ReturnType<typeof partsOf>) {
@@ -106,8 +107,10 @@ function read(repo: string, parts: ReturnType<typeof partsOf>) {
 }
 function print(repos: string[]) {
   const listed = repos.map((repo) => ({ repo, parts: once(() => partsOf(repo)) }));
-  // GitHub's parts side by side; what is not read by then, and another provider's, is read in its turn below.
-  const asks = listed.flatMap(({ repo, parts }) => { try { return namesOf(repo).repository === 'github' ? Object.values(parts()).map((reads) => ({ repo, reads })) : []; } catch { return []; } });
+  // GitHub's parts side by side, the longest of every repository first, so none is left alone at the end; what is not read by then, and
+  // another provider's, is read in its turn below.
+  const onGithub = listed.filter(({ repo }) => { try { return namesOf(repo).repository === 'github'; } catch { return false; } }).map(({ repo, parts }) => Object.values(parts()).map((reads) => ({ repo, reads })));
+  const asks = (onGithub[0] ?? []).flatMap((_part, i) => onGithub.flatMap((parts) => parts[i] ?? []));
   try { budget.ahead.read(asks); } catch { budget.ahead.clear(); }
   for (const { repo, parts } of listed) {
     let found: object;
