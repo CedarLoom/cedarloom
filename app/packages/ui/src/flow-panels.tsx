@@ -13,12 +13,17 @@ type ListEntry = components['schemas']['FlowList']['templates'][number];
 type ChainEntry = NonNullable<components['schemas']['FlowList']['chains']>[number];
 type RunList = components['schemas']['RunList'];
 
-/** The flows a chain may run: the valid builtin and user templates. */
+/** The flows a chain may run: the valid builtin, extension and user templates. */
 export type ChainableFlow = Exclude<ListEntry, { error: string }>;
 export const chainable = (templates: readonly ListEntry[]): ChainableFlow[] =>
   templates.filter((t): t is ChainableFlow => !('error' in t) && t.layer !== 'project');
 
-const LAYER_TONE: Record<ListEntry['layer'], string> = { project: 'ok', user: 'accent', builtin: 'neutral' };
+const LAYER_TONE: Record<ListEntry['layer'], string> = {
+  project: 'ok',
+  user: 'accent',
+  extension: 'neutral',
+  builtin: 'neutral',
+};
 
 const TemplateRow = ({
   entry,
@@ -105,7 +110,7 @@ const OfTriggers = ({ children }: { children: ReactNode }): ReactNode => (
   </>
 );
 
-/** Sidebar list of builtin, user, project, and invalid flow templates, then the flow chains, an invalid one too, as its page repairs it,
+/** Sidebar list of builtin, extension, user, project, and invalid flow templates, then the flow chains, an invalid one too, as its page repairs it,
  * then the one-step flows that triggers' forms wrote. */
 export const TemplateList = ({
   templates,

@@ -6,6 +6,7 @@
   "type": "module",
   "exports": {
     "./directory": "./src/directory.mts",
+    "./flows": "./src/flows.mts",
     "./notify": "./src/notify.mts",
     "./plugins": "./src/plugins.mts",
     "./run": "./src/run.mts",

@@ -1241,6 +1241,7 @@
               },
               "polled": { "type": ["string", "null"] },
               "began": { "type": ["string", "null"] },
+              "beat": { "type": ["string", "null"] },
               "ended": { "type": ["string", "null"] },
               "sessionProvider": { "type": "string" },
               "maxWorkers": {
@@ -1250,7 +1251,7 @@
                 ]
               }
             },
-            "required": ["running", "pid", "polled", "began", "ended", "sessionProvider", "maxWorkers"]
+            "required": ["running", "pid", "polled", "began", "beat", "ended", "sessionProvider", "maxWorkers"]
           },
           "limits": {
             "type": "array",
@@ -5384,7 +5385,7 @@
           "mode": { "anyOf": [{ "type": "string", "enum": ["replay", "flow"] }, { "type": "null" }] },
           "flow": {
             "anyOf": [
-              { "type": "string", "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
+              { "type": "string", "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
               { "type": "null" }
             ]
           },
@@ -8127,7 +8128,7 @@
         "properties": {
           "enabled": { "type": "boolean" },
           "trigger": { "type": "string", "pattern": "^[a-z]+(?:\\.[a-z]+(?:-[a-z]+)*)?$" },
-          "flow": { "type": "string", "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
+          "flow": { "type": "string", "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
           "step": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
           "at": {
             "type": "string",
@@ -8268,7 +8269,10 @@
             "properties": {
               "enabled": { "type": "boolean" },
               "trigger": { "type": "string", "pattern": "^[a-z]+(?:\\.[a-z]+(?:-[a-z]+)*)?$" },
-              "flow": { "type": "string", "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
+              "flow": {
+                "type": "string",
+                "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$"
+              },
               "step": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
               "at": {
                 "type": "string",
@@ -8332,7 +8336,10 @@
             "properties": {
               "scope": { "type": "string", "enum": ["user", "owner", "local"] },
               "enabled": { "type": "boolean" },
-              "flow": { "type": "string", "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
+              "flow": {
+                "type": "string",
+                "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$"
+              },
               "activeHours": {
                 "type": "string",
                 "pattern": "^([01]\\d|2[0-3]):([0-5]\\d)-([01]\\d|2[0-3]):([0-5]\\d)$"
@@ -8429,9 +8436,12 @@
                 {
                   "type": "object",
                   "properties": {
-                    "id": { "type": "string", "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
+                    "id": {
+                      "type": "string",
+                      "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$"
+                    },
                     "name": { "type": "string" },
-                    "layer": { "type": "string", "enum": ["builtin", "user", "project"] },
+                    "layer": { "type": "string", "enum": ["builtin", "extension", "user", "project"] },
                     "file": { "type": "string" },
                     "planHash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
                     "steps": {
@@ -8449,7 +8459,7 @@
                   "type": "object",
                   "properties": {
                     "id": { "type": "string" },
-                    "layer": { "type": "string", "enum": ["builtin", "user", "project"] },
+                    "layer": { "type": "string", "enum": ["builtin", "extension", "user", "project"] },
                     "file": { "type": "string" },
                     "error": { "type": "string" }
                   },
@@ -8465,7 +8475,10 @@
                 {
                   "type": "object",
                   "properties": {
-                    "id": { "type": "string", "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
+                    "id": {
+                      "type": "string",
+                      "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$"
+                    },
                     "name": { "type": "string" },
                     "layer": { "type": "string", "enum": ["builtin", "user"] },
                     "file": { "type": "string" },
@@ -8473,7 +8486,10 @@
                       "minItems": 2,
                       "maxItems": 3,
                       "type": "array",
-                      "items": { "type": "string", "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$" }
+                      "items": {
+                        "type": "string",
+                        "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$"
+                      }
                     }
                   },
                   "required": ["id", "name", "layer", "file", "chain"]
@@ -8502,8 +8518,11 @@
             "items": {
               "type": "object",
               "properties": {
-                "name": { "type": "string", "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$" },
-                "layer": { "type": "string", "enum": ["project", "user", "external", "core"] }
+                "name": {
+                  "type": "string",
+                  "pattern": "^(?:(?!builtin\\/)[a-z][a-z0-9-]{0,62}[a-z0-9]\\/)?[a-z0-9]+(?:-[a-z0-9]+)*$"
+                },
+                "layer": { "type": "string", "enum": ["project", "user", "external", "extension", "core"] }
               },
               "required": ["name", "layer"]
             }
@@ -8527,7 +8546,7 @@
               "type": "object",
               "properties": {
                 "file": { "type": "string" },
-                "layer": { "type": "string", "enum": ["builtin", "user", "project"] },
+                "layer": { "type": "string", "enum": ["builtin", "extension", "user", "project"] },
                 "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
               },
               "required": ["file", "layer", "sha256"]
@@ -8550,15 +8569,18 @@
       "FlowShowResultInput": {
         "type": "object",
         "properties": {
-          "id": { "type": "string", "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
-          "layer": { "type": "string", "enum": ["builtin", "user", "project"] },
+          "id": { "type": "string", "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
+          "layer": { "type": "string", "enum": ["builtin", "extension", "user", "project"] },
           "file": { "type": "string" },
           "planHash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
           "template": {
             "type": "object",
             "properties": {
               "schemaVersion": { "type": "number", "const": 1 },
-              "id": { "type": "string", "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
+              "id": {
+                "type": "string",
+                "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$"
+              },
               "name": { "type": "string" },
               "description": { "type": "string" },
               "entry": { "type": "string" },
@@ -8613,7 +8635,7 @@
                   "properties": {
                     "step": { "type": "string" },
                     "skill": { "type": "string" },
-                    "layer": { "type": "string", "enum": ["project", "user", "external", "core"] },
+                    "layer": { "type": "string", "enum": ["project", "user", "external", "extension", "core"] },
                     "path": { "type": "string" },
                     "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
                   },
@@ -8632,7 +8654,7 @@
                   "properties": {
                     "step": { "type": "string" },
                     "file": { "type": "string" },
-                    "layer": { "type": "string", "enum": ["builtin", "user", "project"] },
+                    "layer": { "type": "string", "enum": ["builtin", "extension", "user", "project"] },
                     "path": { "type": "string" },
                     "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
                   },
@@ -8776,7 +8798,7 @@
       "FlowChainShowInput": {
         "type": "object",
         "properties": {
-          "id": { "type": "string", "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
+          "id": { "type": "string", "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
           "layer": { "type": "string", "enum": ["builtin", "user"] },
           "file": { "type": "string" },
           "planHash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
@@ -8784,14 +8806,20 @@
             "type": "object",
             "properties": {
               "schemaVersion": { "type": "number", "const": 1 },
-              "id": { "type": "string", "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
+              "id": {
+                "type": "string",
+                "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$"
+              },
               "name": { "type": "string" },
               "description": { "type": "string" },
               "chain": {
                 "minItems": 2,
                 "maxItems": 3,
                 "type": "array",
-                "items": { "type": "string", "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$" }
+                "items": {
+                  "type": "string",
+                  "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$"
+                }
               }
             },
             "required": ["schemaVersion", "id", "name", "description", "chain"],
@@ -10360,6 +10388,7 @@
               },
               "polled": { "type": ["string", "null"] },
               "began": { "type": ["string", "null"] },
+              "beat": { "type": ["string", "null"] },
               "ended": { "type": ["string", "null"] },
               "sessionProvider": { "type": "string" },
               "maxWorkers": {
@@ -10369,7 +10398,7 @@
                 ]
               }
             },
-            "required": ["running", "pid", "polled", "began", "ended", "sessionProvider", "maxWorkers"],
+            "required": ["running", "pid", "polled", "began", "beat", "ended", "sessionProvider", "maxWorkers"],
             "additionalProperties": false
           },
           "limits": {
@@ -14651,7 +14680,7 @@
           "mode": { "anyOf": [{ "type": "string", "enum": ["replay", "flow"] }, { "type": "null" }] },
           "flow": {
             "anyOf": [
-              { "type": "string", "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
+              { "type": "string", "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
               { "type": "null" }
             ]
           },
@@ -17486,7 +17515,7 @@
         "properties": {
           "enabled": { "type": "boolean" },
           "trigger": { "type": "string", "pattern": "^[a-z]+(?:\\.[a-z]+(?:-[a-z]+)*)?$" },
-          "flow": { "type": "string", "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
+          "flow": { "type": "string", "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
           "step": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
           "at": {
             "type": "string",
@@ -17632,7 +17661,10 @@
             "properties": {
               "enabled": { "type": "boolean" },
               "trigger": { "type": "string", "pattern": "^[a-z]+(?:\\.[a-z]+(?:-[a-z]+)*)?$" },
-              "flow": { "type": "string", "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
+              "flow": {
+                "type": "string",
+                "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$"
+              },
               "step": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
               "at": {
                 "type": "string",
@@ -17696,7 +17728,10 @@
             "properties": {
               "scope": { "type": "string", "enum": ["user", "owner", "local"] },
               "enabled": { "type": "boolean" },
-              "flow": { "type": "string", "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
+              "flow": {
+                "type": "string",
+                "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$"
+              },
               "activeHours": {
                 "type": "string",
                 "pattern": "^([01]\\d|2[0-3]):([0-5]\\d)-([01]\\d|2[0-3]):([0-5]\\d)$"
@@ -17793,9 +17828,12 @@
                 {
                   "type": "object",
                   "properties": {
-                    "id": { "type": "string", "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
+                    "id": {
+                      "type": "string",
+                      "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$"
+                    },
                     "name": { "type": "string" },
-                    "layer": { "type": "string", "enum": ["builtin", "user", "project"] },
+                    "layer": { "type": "string", "enum": ["builtin", "extension", "user", "project"] },
                     "file": { "type": "string" },
                     "planHash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
                     "steps": {
@@ -17815,7 +17853,7 @@
                   "type": "object",
                   "properties": {
                     "id": { "type": "string" },
-                    "layer": { "type": "string", "enum": ["builtin", "user", "project"] },
+                    "layer": { "type": "string", "enum": ["builtin", "extension", "user", "project"] },
                     "file": { "type": "string" },
                     "error": { "type": "string" }
                   },
@@ -17832,7 +17870,10 @@
                 {
                   "type": "object",
                   "properties": {
-                    "id": { "type": "string", "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
+                    "id": {
+                      "type": "string",
+                      "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$"
+                    },
                     "name": { "type": "string" },
                     "layer": { "type": "string", "enum": ["builtin", "user"] },
                     "file": { "type": "string" },
@@ -17840,7 +17881,10 @@
                       "minItems": 2,
                       "maxItems": 3,
                       "type": "array",
-                      "items": { "type": "string", "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$" }
+                      "items": {
+                        "type": "string",
+                        "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$"
+                      }
                     }
                   },
                   "required": ["id", "name", "layer", "file", "chain"],
@@ -17872,8 +17916,11 @@
             "items": {
               "type": "object",
               "properties": {
-                "name": { "type": "string", "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$" },
-                "layer": { "type": "string", "enum": ["project", "user", "external", "core"] }
+                "name": {
+                  "type": "string",
+                  "pattern": "^(?:(?!builtin\\/)[a-z][a-z0-9-]{0,62}[a-z0-9]\\/)?[a-z0-9]+(?:-[a-z0-9]+)*$"
+                },
+                "layer": { "type": "string", "enum": ["project", "user", "external", "extension", "core"] }
               },
               "required": ["name", "layer"],
               "additionalProperties": false
@@ -17899,7 +17946,7 @@
               "type": "object",
               "properties": {
                 "file": { "type": "string" },
-                "layer": { "type": "string", "enum": ["builtin", "user", "project"] },
+                "layer": { "type": "string", "enum": ["builtin", "extension", "user", "project"] },
                 "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
               },
               "required": ["file", "layer", "sha256"],
@@ -17925,15 +17972,18 @@
       "FlowShowResult": {
         "type": "object",
         "properties": {
-          "id": { "type": "string", "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
-          "layer": { "type": "string", "enum": ["builtin", "user", "project"] },
+          "id": { "type": "string", "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
+          "layer": { "type": "string", "enum": ["builtin", "extension", "user", "project"] },
           "file": { "type": "string" },
           "planHash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
           "template": {
             "type": "object",
             "properties": {
               "schemaVersion": { "type": "number", "const": 1 },
-              "id": { "type": "string", "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
+              "id": {
+                "type": "string",
+                "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$"
+              },
               "name": { "type": "string" },
               "description": { "type": "string" },
               "entry": { "type": "string" },
@@ -17990,7 +18040,7 @@
                   "properties": {
                     "step": { "type": "string" },
                     "skill": { "type": "string" },
-                    "layer": { "type": "string", "enum": ["project", "user", "external", "core"] },
+                    "layer": { "type": "string", "enum": ["project", "user", "external", "extension", "core"] },
                     "path": { "type": "string" },
                     "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
                   },
@@ -18010,7 +18060,7 @@
                   "properties": {
                     "step": { "type": "string" },
                     "file": { "type": "string" },
-                    "layer": { "type": "string", "enum": ["builtin", "user", "project"] },
+                    "layer": { "type": "string", "enum": ["builtin", "extension", "user", "project"] },
                     "path": { "type": "string" },
                     "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
                   },
@@ -18156,7 +18206,7 @@
       "FlowChainShow": {
         "type": "object",
         "properties": {
-          "id": { "type": "string", "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
+          "id": { "type": "string", "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
           "layer": { "type": "string", "enum": ["builtin", "user"] },
           "file": { "type": "string" },
           "planHash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
@@ -18164,14 +18214,20 @@
             "type": "object",
             "properties": {
               "schemaVersion": { "type": "number", "const": 1 },
-              "id": { "type": "string", "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
+              "id": {
+                "type": "string",
+                "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$"
+              },
               "name": { "type": "string" },
               "description": { "type": "string" },
               "chain": {
                 "minItems": 2,
                 "maxItems": 3,
                 "type": "array",
-                "items": { "type": "string", "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$" }
+                "items": {
+                  "type": "string",
+                  "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$"
+                }
               }
             },
             "required": ["schemaVersion", "id", "name", "description", "chain"],
@@ -20715,7 +20771,10 @@
             "description": "The watched repository whose clone the request acts on, from GET /api/watcher/repos."
           },
           {
-            "schema": { "type": "string", "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
+            "schema": {
+              "type": "string",
+              "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$"
+            },
             "in": "query",
             "name": "id",
             "required": true
@@ -20751,7 +20810,10 @@
             "description": "The watched repository whose clone the request acts on, from GET /api/watcher/repos."
           },
           {
-            "schema": { "type": "string", "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
+            "schema": {
+              "type": "string",
+              "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$"
+            },
             "in": "query",
             "name": "id",
             "required": true
