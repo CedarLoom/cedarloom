@@ -1553,6 +1553,7 @@ const refused = (field: string) => [400, { code: 'api.bad-fields', params: { iss
 const BENCH_RUN = '20261212090000000';
 const BENCH_LIST = 'cedarloom bench runs --json';
 const benchRunsOf = (state: 'running' | 'done') => ({
+  changed: null,
   runs: [
     {
       run: BENCH_RUN,
@@ -1611,42 +1612,28 @@ describe('the bench run routes', () => {
   });
 });
 
-describe('the bench run panel', () => {
+describe('the start of a bench run', () => {
   it('plans a bench run of the picks with cedarloom bench run --dry-run --json in the clone, starts it there on its own, and starts none while the latest suite run runs', async () => {
-    const args =
-      'bench run default --task Fix the parser --config claude:opus:high --effort medium,high --k 2 --mode flow --flow builtin/implement-review --review codex:gpt-5.6:high';
+    const opus = { agent: 'claude', model: 'opus', effort: 'high', variant: 'full', flow: 'builtin/implement-review' };
+    const args = `bench run default --task Fix the parser --config ${JSON.stringify(opus)} --k 2`;
     const plan = {
       suite: 'default',
       tasks: ['acme/app#7'],
       configurations: ['claude/opus/high/full'],
       k: 2,
       runs: 2,
-      estimate: { tokens: 1800, unestimated: [] },
+      estimate: { tokens: 1800, usd: 0.5, ms: 60_000, unestimated: [] },
     };
     const { send, ran, folders } = await served({
       [`cedarloom ${args} --dry-run --json`]: JSON.stringify(plan),
       [BENCH_LIST]: JSON.stringify(benchRunsOf('done')),
       ...IN_APP,
     });
-    const picks = {
-      repo: 'acme/app',
-      suite: 'default',
-      tasks: ['Fix the parser'],
-      configs: ['claude:opus:high'],
-      grade: null,
-      efforts: ['medium', 'high'],
-      k: 2,
-      mode: 'flow',
-      flow: 'builtin/implement-review',
-      review: 'codex:gpt-5.6:high',
-    };
+    const picks = { repo: 'acme/app', suite: 'default', tasks: ['Fix the parser'], configs: [opus], k: 2 };
     expect(await send('POST', '/api/bench/plan', picks)).toEqual([200, plan]);
     expect(await send('POST', '/api/bench/run', picks)).toEqual([200, { started: true }]);
     expect(await send('POST', '/api/bench/run', { ...picks, tasks: ['--help'] })).toEqual(refused('tasks.0'));
     expect(await send('POST', '/api/bench/run', { ...picks, tasks: ['Fix\u0000'] })).toEqual(refused('tasks.0'));
-    expect(await send('POST', '/api/bench/run', { ...picks, configs: ['claude:op\u0000us'] })).toEqual(
-      refused('configs.0'),
-    );
     expect(commands(ran)).toEqual(['watch list', 'bench run', 'watch list', 'bench runs', 'bench run &']);
     // What starts is what was planned.
     expect(ran[4]).toBe(`${ran[1]?.replace(' --dry-run --json', '')} &`);
@@ -1661,85 +1648,40 @@ describe('the bench run panel', () => {
   });
 });
 
-// bench promote's comparison of the suite nightly: a routine pick with a build and a review change, an elevated class with none.
-const opus = { agent: 'claude', model: 'opus', effort: 'high' };
-const sonnet = { agent: 'claude', model: 'sonnet' };
-const row = {
-  tasks: 6,
-  runs: 18,
-  solved: 15,
-  rate: 0.83,
-  low: 0.6,
-  high: 0.95,
-  tokensPerSolved: 900,
-  minutesPerSolved: 4,
-  roundsPerRun: null,
-};
-const compared = {
-  suite: 'nightly',
-  margin: 0.05,
-  classes: [
-    {
-      risk: 'routine',
-      configurations: [{ ...row, configuration: 'claude/sonnet/full', verdict: 'as good', k: null }],
-      pick: 'claude/sonnet/full',
-      decided: true,
-      undecided: null,
-      k: null,
-      held: [],
-      changes: [
-        { scope: 'user', key: 'models.build.routine', current: [opus], value: [sonnet] },
-        { scope: 'user', key: 'models.review.routine', current: [opus], value: [[sonnet]] },
-      ],
-    },
-    {
-      risk: 'elevated',
-      configurations: [],
-      pick: null,
-      decided: false,
-      undecided: null,
-      k: null,
-      changes: [],
-      held: [],
-    },
-  ],
-};
-
-describe('the bench promote routes', () => {
-  it('sets the models changes bench promote suggests now where they are the confirmed ones, and refuses other changes', async () => {
-    const promote = 'cedarloom bench promote nightly --json';
-    const build = `cedarloom config set --scope user models.build.routine ${JSON.stringify([sonnet])}`;
-    const review = `cedarloom config set --scope user models.review.routine ${JSON.stringify([[sonnet]])}`;
-    const { send, ran } = await served({
-      [promote]: JSON.stringify(compared),
-      [build]: 'set\n',
-      [review]: 'set\n',
+describe('the use of a bench run', () => {
+  it('sets what bench use names now where it is what the client confirmed, and refuses anything else', async () => {
+    const at = `/api/bench/runs/${BENCH_RUN}/use`;
+    const sonnet = { agent: 'claude', model: 'sonnet', effort: 'medium' };
+    const rule = { when: { risk: ['routine'] }, template: 'builtin/implement-review' };
+    const set = [
+      { key: 'models.build.routine', value: [sonnet] },
+      { key: 'flow.select', value: [rule] },
+    ];
+    const use = { run: BENCH_RUN, classes: [], set };
+    const { send, ran, folders } = await served({
+      [`cedarloom bench use ${BENCH_RUN} --json`]: JSON.stringify(use),
+      [`cedarloom config set --scope user models.build.routine ${JSON.stringify([sonnet])}`]: 'set\n',
+      [`cedarloom config set --scope user flow.select ${JSON.stringify([rule])}`]: 'set\n',
       ...IN_APP,
     });
-    const confirmed = [
-      { key: 'models.build.routine', value: [sonnet] },
-      { key: 'models.review.routine', value: [[sonnet]] },
-    ];
-    const body = { repo: 'acme/app', suite: 'nightly', risk: 'routine', changes: confirmed };
-    expect(await send('POST', '/api/bench/promote', body)).toEqual([200, compared]);
-    const changed = [409, { code: 'bench.no-suggestion', params: { suite: 'nightly', risk: 'routine' } }];
-    // A change the comparison no longer suggests, and a class it suggests none for, set nothing.
-    expect(await send('POST', '/api/bench/promote', { ...body, changes: confirmed.slice(0, 1) })).toEqual(changed);
-    expect(await send('POST', '/api/bench/promote', { ...body, risk: 'elevated' })).toEqual([
+    expect(await send('POST', at, { repo: 'acme/app', set })).toEqual([200, use]);
+    expect(await send('POST', at, { repo: 'acme/app', set: set.slice(0, 1) })).toEqual([
       409,
-      { code: 'bench.no-suggestion', params: { suite: 'nightly', risk: 'elevated' } },
+      { code: 'bench.use-changed', params: {} },
     ]);
+    expect(await send('POST', at, { repo: 'acme/app', set: [{ key: 'sandbox', value: [] }] })).toEqual(
+      refused('set.0.key'),
+    );
     expect(commands(ran)).toEqual([
       'watch list',
-      'bench promote',
+      'bench use',
       'config set',
       'config set',
-      'bench promote',
+      'bench use',
       'watch list',
-      'bench promote',
-      'watch list',
-      'bench promote',
+      'bench use',
     ]);
+    expect(folders[0]).toBe(APP_CLONE);
   });
 });
 

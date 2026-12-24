@@ -55,6 +55,29 @@
       "value": 5.045454545454546
     }
   },
+  "named": [
+    {
+      "as": "best",
+      "setup": "claude/opus/high/full [claude-opus-5-5]",
+      "measure": "score",
+      "value": 0.7749999999999999,
+      "clear": false
+    },
+    {
+      "as": "cheapest",
+      "setup": "claude/sonnet/medium/full [claude-sonnet-5-5]",
+      "measure": "usdPerSolved",
+      "value": 1.2481818181818183,
+      "clear": true
+    },
+    {
+      "as": "fastest",
+      "setup": "claude/sonnet/medium/full [claude-sonnet-5-5]",
+      "measure": "time",
+      "value": 581460,
+      "clear": true
+    }
+  ],
   "setups": [
     {
       "setup": "claude/opus/high/full [claude-opus-5-5]",

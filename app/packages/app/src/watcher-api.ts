@@ -35,7 +35,7 @@ import { lastAnswer, type Remembered } from './last-answer.ts';
 import { replies } from './replies.ts';
 import { type Machine, watchLists } from './route-context.ts';
 import { BODIES, read } from './route-schema.ts';
-import { promoteRoutes, benchRoutes, benchRunRoutes } from './bench-api.ts';
+import { benchRoutes, benchRunRoutes } from './bench-api.ts';
 import { flowRoutes } from './flows-api.ts';
 import { inClones, agentRoutes, featureRoutes, settingsRoutes } from './settings-api.ts';
 import { triggerRoutes } from './triggers-api.ts';
@@ -311,7 +311,6 @@ export const watcherRoutes = (
   flowRoutes(app, machine, lists);
   benchRoutes(app, machine, lists);
   benchRunRoutes(app, machine, lists);
-  promoteRoutes(app, machine, lists);
   featureRoutes(app, machine, clones);
   settingsRoutes(app, machine, { clones, repos, stale: staleRepos });
   usageRoutes(app, machine);

@@ -1,0 +1,169 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cedarloom.github.io/cedarloom/schema/cli/bench-today.schema.json",
+  "title": "cedarloom bench today --json",
+  "type": "object",
+  "properties": {
+    "suite": {
+      "type": "string"
+    },
+    "today": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "agent": {
+              "type": "string"
+            },
+            "model": {
+              "type": "string"
+            },
+            "effort": {
+              "type": "string"
+            },
+            "variant": {
+              "type": "string"
+            },
+            "review": {
+              "type": "object",
+              "properties": {
+                "agent": {
+                  "type": "string"
+                },
+                "model": {
+                  "type": "string"
+                },
+                "effort": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "agent",
+                "model"
+              ]
+            },
+            "flow": {
+              "type": "string"
+            },
+            "tokenCap": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            },
+            "settings": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string",
+                "not": {
+                  "const": "__proto__"
+                }
+              },
+              "additionalProperties": {
+                "$ref": "#/$defs/JsonValue"
+              },
+              "not": {
+                "required": [
+                  "constructor"
+                ],
+                "properties": {
+                  "constructor": {
+                    "type": "object",
+                    "required": [
+                      "prototype"
+                    ]
+                  }
+                }
+              }
+            },
+            "version": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "agent",
+            "model",
+            "variant"
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "models": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "agent": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "effort": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "agent",
+          "model"
+        ]
+      }
+    }
+  },
+  "required": [
+    "suite",
+    "today",
+    "models"
+  ],
+  "$defs": {
+    "JsonValue": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        },
+        {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/JsonValue"
+          }
+        },
+        {
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "not": {
+              "const": "__proto__"
+            }
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/JsonValue"
+          },
+          "not": {
+            "required": [
+              "constructor"
+            ],
+            "properties": {
+              "constructor": {
+                "type": "object",
+                "required": [
+                  "prototype"
+                ]
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

@@ -35,8 +35,14 @@ const BenchRunSummary = z.object({
 });
 export type BenchRunSummary = z.infer<typeof BenchRunSummary>;
 
-/** `cedarloom bench runs --json`: every recorded bench run, the newest first. */
-export const BenchRunList = z.object({ runs: z.array(BenchRunSummary) });
+/**
+ * `cedarloom bench runs --json`: every recorded bench run, the newest first, and what of the config changed since the latest one:
+ * the parts, and the models named since then; null for nothing, or where that is not known.
+ */
+export const BenchRunList = z.object({
+  runs: z.array(BenchRunSummary),
+  changed: z.object({ parts: z.array(z.enum(['models', 'flow', 'rules'])), models: z.array(z.string()) }).nullable(),
+});
 export type BenchRunList = z.infer<typeof BenchRunList>;
 
 // What a task is, null where no try of it recorded that.
@@ -125,6 +131,16 @@ const BenchAdvice = z.object({
 export const BenchShow = z.object({
   run: BenchRunSummary,
   advice: BenchAdvice,
+  // The best setup, and the cheapest and fastest of those as good as it; clear says whether it leads clearly by its measure.
+  named: z.array(
+    z.object({
+      as: z.enum(['best', 'cheapest', 'fastest']),
+      setup: z.string(),
+      measure: z.string(),
+      value: Amount,
+      clear: z.boolean(),
+    }),
+  ),
   setups: z.array(
     z.object({
       setup: z.string(),

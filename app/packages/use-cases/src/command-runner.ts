@@ -247,6 +247,8 @@ const READS = new Set([
   'bench list',
   'bench runs',
   'bench show',
+  'bench today',
+  'bench use',
   'config compare',
   'config schema',
   'config show',

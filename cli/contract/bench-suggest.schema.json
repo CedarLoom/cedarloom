@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cedarloom.github.io/cedarloom/schema/cli/bench-suggest.schema.json",
+  "title": "cedarloom bench suggest --json",
+  "type": "array",
+  "items": {
+    "type": "object",
+    "properties": {
+      "task": {
+        "type": "string",
+        "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}#[1-9][0-9]{0,9}$"
+      },
+      "title": {
+        "type": "string"
+      },
+      "kind": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "size": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "risk": {
+        "anyOf": [
+          {
+            "type": "string",
+            "enum": [
+              "routine",
+              "elevated",
+              "critical"
+            ]
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "reason": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "task",
+      "title",
+      "kind",
+      "size",
+      "risk",
+      "reason"
+    ]
+  }
+}
