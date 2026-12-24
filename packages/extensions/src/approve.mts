@@ -8,7 +8,7 @@ import { isObject } from '@cedarloom/contracts/schema';
 import { escaped } from '@cedarloom/shared/child';
 import { withLock } from '@cedarloom/shared/lock';
 import { catalogStatus } from './catalog.mts';
-import { commitArg, loadCatalogOrFail, parseFlags, type Runtime } from './command-line.mts';
+import { commitArg, commitOption, loadCatalogOrFail, parseFlags, type Runtime } from './command-line.mts';
 import { CliError, type ExtensionRecord, fail, LOCK_WAIT_MS, own, readMap, readRecords, storeDir, usage, writeMap, writeRecords } from './store.mts';
 import { storeLock, verifyStoreDir } from './verify.mts';
 function formatContributionLines(manifest: Record<string, unknown>): string[] {
@@ -76,18 +76,18 @@ async function readPromptLine(prompt: string, input: NodeJS.ReadableStream, writ
   }
 }
 
-function parseApproveArgs(args: string[]): { id: string; yes: boolean; confirm?: string } {
-  const form = 'ext approve <id> [--yes | --confirm <id>]';
-  const { values, positionals } = parseFlags(args, { yes: { type: 'boolean' }, confirm: { type: 'string' } }, form);
+function parseApproveArgs(args: string[]): { id: string; yes: boolean; confirm: string | undefined; expected: string | undefined } {
+  const form = 'ext approve <id> [--commit <sha>] [--yes | --confirm <id>]';
+  const { values, positionals } = parseFlags(args, { commit: { type: 'string' }, yes: { type: 'boolean' }, confirm: { type: 'string' } }, form);
   const [id] = positionals;
   const yes = values.yes ?? false, confirm = values.confirm;
   if (positionals.length > 1 || (yes && confirm !== undefined) || confirm === '') usage(form);
   if (id === undefined || !ID.test(id)) usage(`ext approve: invalid extension id: ${escaped(id ?? '')}`);
-  return confirm === undefined ? { id, yes } : { id, yes, confirm };
+  return { id, yes, confirm, expected: commitOption(values.commit, 'ext approve') };
 }
 
 export async function approveExtension(args: string[], rt: Runtime): Promise<void> {
-  const { id, yes, confirm } = parseApproveArgs(args);
+  const { id, yes, confirm, expected } = parseApproveArgs(args);
   const catalog = loadCatalogOrFail(rt.catalogFile);
   const store = storeDir(rt.env);
   const initialRecords = readRecords(store);
@@ -104,6 +104,7 @@ export async function approveExtension(args: string[], rt: Runtime): Promise<voi
   ) {
     fail(`extensions.json: invalid record for ${id}`);
   }
+  if (expected !== undefined && expected !== commit) fail(`${id} is at commit ${commit}, not ${expected}`);
   try {
     if (!readdirSync(store).some((e) => e.toLowerCase() === id)) fail(`${id} folder is missing from the store`);
   } catch (e) {

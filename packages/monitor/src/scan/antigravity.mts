@@ -3,14 +3,14 @@ import { basename, dirname, join, sep } from 'node:path';
 import { antigravityFolders } from '@cedarloom/shared/state';
 import { resultChars } from '../context.mts';
 import { entries, files, readObject } from './files.mts';
-import { addSpent, folderOf, hasTokens, NAME, name, references, type Reader, type Scan, type Spent, splitSpent, type Usage, type Window, zero } from './usage.mts';
+import { type Counter, credit, creditAll, type Credited, credited, folderOf, hasTokens, NAME, name, references, type Reader, type Scan, skillTimer, type Spent, splitTurn, type Usage, type Window } from './usage.mts';
 
 type Step = { type?: unknown; status?: unknown; created_at?: unknown; model?: unknown; tool_calls?: unknown; content?: unknown; input_tokens?: unknown; output_tokens?: unknown; cache_read_tokens?: unknown };
 type Call = { name?: unknown; args?: { TypeName?: unknown; Path?: unknown } };
 type Database = typeof import('node:sqlite').DatabaseSync;
 
-// node:sqlite, which Node.js 22 marks experimental with a warning when it loads; the scan only reads one value with it.
-async function sqlite(): Promise<Database> {
+// node:sqlite, which Node.js 22 marks experimental with a warning when it loads; the scan only reads with it.
+export async function sqlite(): Promise<Database> {
   const { emitWarning } = process;
   process.emitWarning = (warning: string | Error, ...rest: unknown[]) => {
     if (!(rest[0] === 'ExperimentalWarning' && String(warning).includes('SQLite'))) (emitWarning as (...args: unknown[]) => void).call(process, warning, ...rest);
@@ -65,8 +65,8 @@ async function read(scan: Scan) {
   ];
   const Sqlite = conversations.some((c) => !c.job) ? await sqlite() : undefined;
   // By folder and conversation: a job's conversation never stands for the host's of the same id.
-  const agTokens = new Map<string, { project: string; session: string; spent: Spent }>();
-  const agSubLinks: { child: string; row: Usage }[] = [];
+  const agTokens = new Map<string, { project: string; session: string; spent: Credited; count: Counter; lastTime: number }>();
+  const agSubLinks: { child: string; row: Usage; from: number; to: number }[] = [];
   const agWindows = new Map<string, Window | undefined>();
   for (const { root, id, job, worktree } of conversations) {
     const file = join(root, 'brain', id, '.system_generated', 'logs', 'transcript_full.jsonl');
@@ -81,14 +81,19 @@ async function read(scan: Scan) {
     const window = measured?.transcript('antigravity', project, session, job ? 'worker' : 'session');
     agWindows.set(`${root}\0${id}`, window);
     let model: string | undefined;
-    let activeSkill: Usage | undefined;
-    const convSpent = zero();
+    const skill = skillTimer();
+    let lastTime = 0;
+    const convSpent = credited();
     // The steps after a model response are the results of its tool calls, in their order: per call the rows its error counts for.
-    let open: { tool?: string; rows: Usage[]; subagent?: Usage | undefined; skill?: Usage | undefined }[] = [];
+    let open: { tool?: string; rows: Usage[]; from?: number; subagent?: Usage | undefined; skill?: Usage | undefined }[] = [];
     for await (const step of records(file) as AsyncIterable<Step | null>) {
       const time = timeOf(step?.created_at);
       if (!time && step?.type === 'PLANNER_RESPONSE') window?.skip();
-      if (step?.type === 'USER_INPUT') activeSkill = undefined;
+      if (time) {
+        lastTime = Math.max(lastTime, Date.parse(time));
+        if (step?.type !== 'USER_INPUT') skill.at(Date.parse(time));
+      }
+      if (step?.type === 'USER_INPUT') skill.prompt(time ? Date.parse(time) : 0);
       let spent: Spent | undefined;
       if (step?.type === 'PLANNER_RESPONSE' || step?.type === 'CHECKPOINT') {
         if (typeof step.model === 'string' && NAME.test(step.model)) model = step.model;
@@ -98,9 +103,12 @@ async function read(scan: Scan) {
           count.spend(time.slice(0, 10), model, spent);
           // Antigravity names no cache write, so its calls count for the startup context alone.
           if (step.type === 'PLANNER_RESPONSE') window?.call(Date.parse(time), spent.input_tokens + spent.cache_read_input_tokens, 0, model);
-          else window?.compaction();
-          addSpent(convSpent, spent);
-          if (step.type === 'PLANNER_RESPONSE' && activeSkill) addSpent(activeSkill, spent);
+          else {
+            window?.compaction();
+            count.attribute(model, spent, undefined, []);
+          }
+          credit(convSpent, spent, model);
+          if (step.type === 'PLANNER_RESPONSE' && skill.row) credit(skill.row, spent, model);
         }
       }
       if (step?.type === 'PLANNER_RESPONSE') {
@@ -123,30 +131,38 @@ async function read(scan: Scan) {
             rows.push(skillRow);
           }
           if (tool === 'read_file' || tool === 'run_command') for (const reference of references(JSON.stringify(call?.args ?? null))) rows.push(count.bump(time, 'reference', reference));
-          return { tool, rows, subagent: subRow, skill: skillRow };
+          return { tool, rows, from: Date.parse(time), subagent: subRow, skill: skillRow };
         });
-        if (spent && toolRows.length) splitSpent(toolRows, spent);
+        if (spent && model) {
+          splitTurn(toolRows, spent, model);
+          count.attribute(model, spent, skill.row, toolRows.map((t) => t.name));
+        }
       } else if (step?.type === 'GENERIC') {
         const item = open.shift();
         if (item?.tool !== undefined) measured?.result('antigravity', project, session, item.tool, resultChars(step.content));
         if (item) {
+          if (item.from !== undefined && time) item.rows[0]!.wall_ms += Math.max(0, Date.parse(time) - item.from);
           if (step.status === 'ERROR') for (const row of item.rows) row.errors++;
-          else if (item.skill) activeSkill = item.skill;
+          else if (item.skill) skill.use(item.skill);
           if (item.subagent && typeof step.content === 'string') {
             const child = /"conversationId"\s*:\s*"([\w.:@-]{1,100})"/.exec(step.content)?.[1];
-            if (child) agSubLinks.push({ child: `${root}\0${child}`, row: item.subagent });
+            if (child && item.from !== undefined) agSubLinks.push({ child: `${root}\0${child}`, row: item.subagent, from: item.from, to: time ? Date.parse(time) : item.from });
           }
         }
       }
     }
-    if (hasTokens(convSpent)) agTokens.set(`${root}\0${id}`, { project, session, spent: convSpent });
+    skill.use(undefined);
+    if (hasTokens(convSpent)) agTokens.set(`${root}\0${id}`, { project, session, spent: convSpent, count, lastTime });
   }
   scan.finish.push((kept) => {
-    for (const { child, row } of agSubLinks) {
+    for (const { child, row, from, to } of agSubLinks) {
       // A subagent's conversation takes its type as its role.
       agWindows.get(child)?.role(row.name);
       const found = agTokens.get(child);
-      if (found && kept(found.project, found.session)) addSpent(row, found.spent);
+      row.wall_ms += Math.max(0, Math.max(to, found?.lastTime ?? 0) - from);
+      if (!found) continue;
+      found.count.subagentIs(row.name);
+      if (kept(found.project, found.session)) creditAll(row, found.spent);
     }
   });
 }

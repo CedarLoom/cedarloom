@@ -8,7 +8,7 @@ import { closeSync, constants, copyFileSync, type Dirent, existsSync, fstatSync,
 import { hostname, tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { BRANCH } from '@cedarloom/config/policy';
-import type { Containers } from '@cedarloom/contracts/session';
+import type { Containers, Status } from '@cedarloom/contracts/session';
 import { foldRunToIndexes, listRuns, runDir } from '@cedarloom/flow/journal';
 import { workerTools } from '@cedarloom/providers/session/registry';
 import { writeFileAtomic } from '@cedarloom/shared/atomic-write';
@@ -20,7 +20,7 @@ import { exec } from './common.mts';
 import { claimRun } from './run-journal.mts';
 import { isFlowRun } from './runs/facts.mts';
 import { grouped, read, rows } from './tasks.mts';
-const { hiddenFiles, operations } = workerTools;
+const { hiddenFiles, operations, placed } = workerTools;
 
 type Git = (...args: string[]) => string;
 type Merged = { number: number; headRefOid: string };
@@ -525,20 +525,61 @@ export function unlisted(root: string, listed: Set<string>) {
   }
   return entries.filter((entry) => entry.isDirectory() && ID.test(entry.name) && !listed.has(entry.name)).map((entry) => {
     const dir = join(root, entry.name);
-    return { job: entry.name, dir, changed: () => Math.max(lstatSync(dir).mtimeMs, ...readdirSync(dir).map((name) => lstatSync(join(dir, name)).mtimeMs)) };
+    return {
+      job: entry.name, dir,
+      changed: () => Math.max(lstatSync(dir).mtimeMs, ...readdirSync(dir).map((name) => lstatSync(join(dir, name)).mtimeMs)),
+      // What job.json says of the worktree the job made, while it exists: null for one its caller made (given), which the cleanup leaves as it is.
+      made: (): Made | null => {
+        const { worktree, gitDir, sandbox, repo, given } = JSON.parse(readFileSync(join(dir, 'job.json'), 'utf8')) as Record<string, unknown>;
+        if (typeof worktree !== 'string' || !isAbsolute(worktree) || given !== undefined || !existsSync(worktree)) return null;
+        return { worktree, ...(typeof gitDir === 'string' ? { gitDir } : {}), ...(typeof sandbox === 'string' ? { sandbox } : {}), ...(typeof repo === 'string' ? { repo } : {}) };
+      },
+    };
   });
 }
+export type Made = { worktree: string; gitDir?: string; sandbox?: string; repo?: string };
 
-// Hands each job folder in root that no jobs.json record lists to remove, the provider's cleanup, which refuses a running worker and
-// work only this machine holds. A folder goes daysKept days, and at least an hour, after its last change (the newest mtime of the
-// folder and its entries: job.json and the logs the worker writes), so a job another process still starts stays;
-// a link or another name stays untouched. Returns what went and what stayed, why.
-export function cleanUnlisted(root: string, listed: Set<string>, now: number, daysKept: number, remove: (id: string) => { removed: boolean; reason?: string }) {
+// Whether the cleanup salvages the work in the worktree of a job no jobs.json record lists: once nothing in it and no commit, checkout or
+// staged change changed for daysKept days (unlistedKept), and no process holds a path in it (held, asked last; undefined: not read).
+export function quiet(made: Made | null, now: number, daysKept: number, held: () => string[] | undefined): boolean {
+  if (!made) return false;
+  const top = realpathSync(made.worktree);
+  // Without a recorded git folder, the one the worktree names: it only tells a time here.
+  let gitDir = made.gitDir;
+  if (gitDir === undefined) try { gitDir = resolve(top, /^gitdir: (.+)$/m.exec(readFileSync(join(top, '.git'), 'utf8'))?.[1] ?? '.git'); } catch { gitDir = join(top, '.git'); }
+  const changed = ['HEAD', 'index'].map((name) => lstatSync(join(gitDir, name), { throwIfNoEntry: false })?.mtimeMs ?? 0);
+  // The time of the last commit or checkout as its entry says it: a gc of the clone rewrites the file.
+  try { changed.push(Number(/> (\d+) [+-]\d{4}(?:\t[^\n]*)?\n?$/.exec(readFileSync(join(gitDir, 'logs', 'HEAD'), 'utf8'))?.[1] ?? 0) * 1000); } catch { /* no reflog */ }
+  return now - Math.max(walk(top).newest, ...changed) >= unlistedKept(daysKept) && held()?.some((path) => inside(path, top)) === false;
+}
+
+// Removes the dependency folders of job, a job folder no jobs.json record lists, once its worker ended (pruneDependencies). A worktree
+// where no start makes one (placed) keeps them, as it may be the user's own. Another job
+// on its worktree (at), as a slot is reused, keeps them when jobs.json lists it, it is of another provider or its worker did not end, and
+// so does a job folder of the last hour without a job.json, whose start may have made the worktree. status is the provider's and held
+// reads the open paths, undefined when they were not read: both are asked only where a folder would go, right before it does.
+export function pruneUnlisted(job: string, made: Made, root: string, at: () => JobsAt, listed: Set<string>, status: (id: string) => Status, held: () => string[] | undefined, apply = true) {
+  const ended = { handled: true }, none = { removed: [], failed: [] };
+  const prune = (now: string, open: string[], go: boolean) => pruneDependencies(ended, now, made.worktree, made.sandbox, made.repo, hookFreeGit(made.worktree), open, go);
+  if (!prune('done', [], false).removed.length || made.repo === undefined || !placed(root, job, { repo: made.repo, worktree: made.worktree })) return none;
+  const { jobsOf, unread } = at();
+  if (unread.some((dir) => Date.now() - (lstatSync(dir, { throwIfNoEntry: false })?.mtimeMs ?? 0) < HOUR)) return none;
+  if (jobsOf(made.worktree).some((h) => h.id !== job && (h.root !== root || listed.has(h.id) || !finished(ended, status(h.id).status)))) return none;
+  const now = status(job).status, open = held();
+  return open ? prune(now, open, apply) : none;
+}
+
+// Hands each job folder in root that no jobs.json record lists to remove, the provider's cleanup, which refuses a running worker, and
+// work only this machine holds unless salvage says that nothing changed there for that long too (quiet, with held). A folder goes
+// daysKept days, and at least an hour, after its last change (the newest mtime of the folder and its entries: job.json and the logs
+// the worker writes), so a job another process still starts stays; a link or another name stays untouched. Returns what went and what
+// stayed, why.
+export function cleanUnlisted(root: string, listed: Set<string>, now: number, daysKept: number, held: () => string[] | undefined, remove: (id: string, salvage: boolean) => { removed: boolean; reason?: string }) {
   const removed: string[] = [], kept: { job: string; why: string }[] = [];
-  for (const { job, changed } of unlisted(root, listed)) {
+  for (const { job, changed, made } of unlisted(root, listed)) {
     try {
       if (now - changed() < unlistedKept(daysKept)) continue;
-      const out = remove(job);
+      const out = remove(job, quiet(made(), now, daysKept, held));
       if (out.removed) removed.push(job);
       else kept.push({ job, why: out.reason ?? 'refused' });
     } catch (e) {

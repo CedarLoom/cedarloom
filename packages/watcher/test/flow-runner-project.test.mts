@@ -3,13 +3,14 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
+import type { Flow } from '@cedarloom/config/flow';
 import { gitProgram } from '@cedarloom/shared/git';
 import { advanceFlowRun, clone, end, pickAt, pickTemplate, resolveConfig, start, startFlowRun } from './flow-runner-env.mts';
 
 // A repository whose main holds the flow template .cedarloom/flows/<id>.flow.json, which its clone has not fetched yet.
-function withProjectFlow(id, gates, link = false) {
+function withProjectFlow(id: string, gates?: object, link = false) {
   const dir = clone(), origin = dir.replace('clone-', 'origin-');
-  const git = (cwd, ...args) => execFileSync(gitProgram(), ['-C', cwd, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8' }).trim();
+  const git = (cwd: string, ...args: string[]) => execFileSync(gitProgram()!, ['-C', cwd, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8' }).trim();
   mkdirSync(join(origin, '.cedarloom', 'flows'), { recursive: true });
   const steps = [{ id: 'look', kind: 'instruction', writeAccess: 'read-only', agent: 'claude', model: 'opus', effort: 'medium', text: 'List the stale issues by age.', transitions: { ok: 'done', fail: 'failed' } }, end('done', 'done'), end('failed', 'failed')];
   const file = join(origin, '.cedarloom', 'flows', `${id}.flow.json`);
@@ -21,7 +22,7 @@ function withProjectFlow(id, gates, link = false) {
 
 test('project flow: a run follows the template the repository\'s main holds, and the pick reads it from there', async () => {
   const dir = withProjectFlow('project-only');
-  const flow = { ...resolveConfig({ project: null, skipProject: true }).flow, select: [{ when: {}, template: 'project-only', layer: 'user' }] };
+  const flow: Flow = { ...resolveConfig({ project: null, skipProject: true }).flow, select: [{ when: {}, template: 'project-only', layer: 'user' }] };
   assert.equal(pickTemplate(flow, { risk: 'routine', repo: 'o/r', paths: [], labels: [] }, pickAt(dir, 'main', 'o/r')).template, 'project-only');
   const runId = startFlowRun(start('project-only', { clone: dir }));
   const state = await advanceFlowRun(runId);
@@ -32,14 +33,14 @@ test('project flow: a run follows the template the repository\'s main holds, and
 test('project flow: a template that loosens the gates is refused at the start and at the pick', () => {
   const dir = withProjectFlow('loose', { critical: { review: 0 } });
   assert.throws(() => startFlowRun(start('loose', { clone: dir })), /gates\.critical\.review: 0 is looser/);
-  const flow = { ...resolveConfig({ project: null, skipProject: true }).flow, select: [{ when: {}, template: 'loose', layer: 'user' }] };
+  const flow: Flow = { ...resolveConfig({ project: null, skipProject: true }).flow, select: [{ when: {}, template: 'loose', layer: 'user' }] };
   assert.throws(() => pickTemplate(flow, { risk: 'routine', repo: 'o/r', paths: [], labels: [] }, pickAt(dir, 'main', 'o/r')), /gates\.critical\.review: 0 is looser/);
 });
 
 test('project flow: a project template never replaces a user template of its id, and a link in its place is no template', async () => {
   const user = withProjectFlow('check-approve');
-  const flow = (id) => ({ ...resolveConfig({ project: null, skipProject: true }).flow, select: [{ when: {}, template: id, layer: 'user' }] });
-  const input = { risk: 'routine', repo: 'o/r', paths: [], labels: [] };
+  const flow = (id: string): Flow => ({ ...resolveConfig({ project: null, skipProject: true }).flow, select: [{ when: {}, template: id, layer: 'user' }] });
+  const input: Parameters<typeof pickTemplate>[1] = { risk: 'routine', repo: 'o/r', paths: [], labels: [] };
   const runId = startFlowRun(start('check-approve', { clone: user }));
   assert.deepEqual((await advanceFlowRun(runId)).steps.map((s) => s.step), ['ready', 'approve']);
   const linked = withProjectFlow('linked', undefined, true);
@@ -48,7 +49,7 @@ test('project flow: a project template never replaces a user template of its id,
 
 test('project flow: a continued branch that changes .cedarloom/flows against main does not start a project template', () => {
   const dir = withProjectFlow('project-only'), origin = dir.replace('clone-', 'origin-');
-  const git = (...args) => execFileSync(gitProgram(), ['-C', origin, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8' }).trim();
+  const git = (...args: string[]) => execFileSync(gitProgram()!, ['-C', origin, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8' }).trim();
   git('checkout', '-q', '-b', 'cedarloom/1-x');
   writeFileSync(join(origin, '.cedarloom', 'flows', 'other.flow.json'), '{}');
   git('add', '.');

@@ -1,7 +1,7 @@
 import type { Refusal } from '@cedarloom/core';
 import type { Opened } from '@cedarloom/use-cases';
 
-/** An answer; one from memory has its age in whole seconds, and the refusal of the read after it when that one failed. */
+/** An answer with its age in whole seconds, null for a refusal, and the refusal of the read after it when that one failed. */
 export interface Kept<T> {
   answer: Opened<T>;
   age: number | null;
@@ -96,10 +96,13 @@ export const lastAnswer = <T>(read: () => Promise<Opened<T>>, now: () => number)
   };
   const ageOf = (at: number): number => Math.floor((now() - at) / 1000);
   // Without an answer yet, the refusal of the last read stands in for it until the next read is due.
-  const first = async (due: boolean): Promise<Kept<T>> =>
-    reads.failure !== null && reads.running === undefined && !due
-      ? { answer: { ok: false, refusal: reads.failure }, age: null, failure: null }
-      : { answer: await fresh(), age: null, failure: null };
+  // The first answer has an age too, so the page holds the place of its line before a kept answer needs it.
+  const first = async (due: boolean): Promise<Kept<T>> => {
+    if (reads.failure !== null && reads.running === undefined && !due)
+      return { answer: { ok: false, refusal: reads.failure }, age: null, failure: null };
+    const done = await fresh();
+    return { answer: done, age: done.ok ? 0 : null, failure: null };
+  };
   const answer = async (maxAge = Infinity): Promise<Kept<T>> => {
     rethrow();
     const due = reads.running === undefined && now() - reads.started >= minAge;

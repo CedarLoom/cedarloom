@@ -11,6 +11,7 @@ import { labelRisk } from '@cedarloom/config/flow';
 import { REPO_NAME } from '@cedarloom/contracts/names';
 import type { ListedIssue } from '@cedarloom/contracts/tracker';
 import { escaped, printableJson } from '@cedarloom/shared/child';
+import { report } from '@cedarloom/shared/failure';
 import { help } from '@cedarloom/shared/help';
 import { sameRepo } from '@cedarloom/shared/repository';
 import { type Config, DIR, edited, labelsOf, message, readJson, repoConfig, sameLabel, trackerOf, trackersOf, writeJson } from './common.mts';
@@ -104,7 +105,9 @@ async function main(argv: string[]) {
 const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } };
 if (isMain() && !help(import.meta.url, process.argv.slice(2))) {
   try { await main(process.argv.slice(2)); } catch (e) {
+    const wrongArguments = e instanceof BadInput || (e as { code?: string }).code?.startsWith('ERR_PARSE_ARGS') === true;
+    report(e, wrongArguments);
     console.error(escaped(message(e)));
-    process.exitCode = e instanceof BadInput || (e as { code?: string }).code?.startsWith('ERR_PARSE_ARGS') ? 2 : 1;
+    process.exitCode = wrongArguments ? 2 : 1;
   }
 }

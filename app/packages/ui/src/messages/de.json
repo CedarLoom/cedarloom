@@ -2252,7 +2252,7 @@
           "work": ["Arbeit"],
           "monitor": ["Überwachung"],
           "extensions": ["Erweiterungen"],
-          "links": ["GitHub"],
+          "links": ["Links"],
           "other": ["Einrichtung"]
         }
       ]
@@ -2314,7 +2314,7 @@
         "select",
         {
           "views": ["Ansicht"],
-          "links": ["GitHub"],
+          "links": ["Links"],
           "actions": ["Aktionen"],
           "suggested": ["Vorschläge"],
           "repos": ["Repositories"],
@@ -2339,6 +2339,7 @@
           "bug": ["problem issue meldung feedback github"],
           "releases": ["version änderungen hinweise release"],
           "repo": ["github repository quelltext cedarloom"],
+          "support": ["sponsor spenden geld"],
           "theme": ["design wechseln farbe dunkel hell"],
           "doctor": ["prüfungen gesundheit diagnose einrichtung"],
           "other": [["link"]]
@@ -3085,7 +3086,13 @@
       [
         "link",
         "select",
-        { "repo": ["GitHub"], "releases": ["Neuigkeiten"], "bug": ["Fehler melden"], "other": [["link"]] }
+        {
+          "repo": ["GitHub"],
+          "releases": ["Neuigkeiten"],
+          "bug": ["Fehler melden"],
+          "support": ["Projekt unterstützen"],
+          "other": [["link"]]
+        }
       ]
     ],
     "ui.skip": ["Zum Hauptinhalt springen"],

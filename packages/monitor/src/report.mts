@@ -1,6 +1,6 @@
 // The usage report's data: runs the usage scan and the mishap list as JSON and prints them with the watcher's tasks and held starts
 // as one JSON document.
-// Usage: node report.mts [--since <period>] [--agent <agent>] [--project <name>] [--hash-projects] | --help
+// Usage: node report.mts [--since <period>] [--agent <agent>] [--project <name>] [--by <group>] [--ccusage <file>] [--hash-projects] | --help
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync } from 'node:fs';
@@ -19,7 +19,7 @@ import { writeFileAtomic } from '@cedarloom/shared/atomic-write';
 
 const HELP = `Usage report data: the usage scan, the mishap log, the watcher's tasks and held starts as one JSON document.
 
-node report.mts [--since <period>] [--agent <agent>] [--project <name>] [--hash-projects]
+node report.mts [--since <period>] [--agent <agent>] [--project <name>] [--by <group>] [--ccusage <file>] [--hash-projects]
   The options are those of scan.mts. It prints {"scan", "mishaps", "tasks", "held"}: only what scan.mts --json and
   mishap.mts list --json print, the watcher's finished tasks: per task its day, outcome, repository, score, hours to merge
   and from the ready label to the merge, rounds to merge, phase shares, model, agent, tokens per agent and model, work class,
@@ -30,17 +30,15 @@ const here = fileURLToPath(new URL('.', import.meta.url));
 // A repository name in lower case with --hash-projects: the first 12 hex digits of its SHA-256, as the scan hashes one.
 const hashed = (repo: string) => createHash('sha256').update(repo).digest('hex').slice(0, 12);
 
-// One of the plugin's scripts with --json output, as a value; its refusal ends this script with its message and exit code.
+// One of the plugin's scripts with --json output, as a value, its warnings passed on; its refusal ends this script with its message and exit code.
 function json(script: string, args: string[]): unknown {
   const r = spawnSync(process.execPath, [join(here, script), ...args], { encoding: 'utf8', maxBuffer: 1 << 30, timeout: 600_000, killSignal: 'SIGKILL', windowsHide: true });
   if (r.error) {
     console.error(`report: ${script}: ${r.error.message}`);
     process.exit(1);
   }
-  if (r.status !== 0) {
-    process.stderr.write(r.stderr);
-    process.exit(r.status ?? 1);
-  }
+  process.stderr.write(r.stderr);
+  if (r.status !== 0) process.exit(r.status ?? 1);
   return JSON.parse(r.stdout);
 }
 
@@ -157,7 +155,7 @@ function readyTimes(file: string): Map<string, string | null> {
 
 function report(args: string[]) {
   // parseArgs refuses an unknown option before any scan runs; the values pass on to scan.mts as given.
-  const { values } = parseArgs({ args, options: { since: { type: 'string' }, agent: { type: 'string' }, project: { type: 'string' }, 'hash-projects': { type: 'boolean' } } });
+  const { values } = parseArgs({ args, options: { since: { type: 'string' }, agent: { type: 'string' }, project: { type: 'string' }, by: { type: 'string' }, ccusage: { type: 'string' }, 'hash-projects': { type: 'boolean' } } });
   const scan = json('scan.mts', ['--json', ...args]) as { since: string | null };
   const dir = stateFolder();
   const readyFile = join(dir, 'report-ready.json');

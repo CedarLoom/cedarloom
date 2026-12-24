@@ -705,7 +705,7 @@ msgstr "Ansichten schließen"
 
 #. js-lingui-explicit-id
 msgid "ui.nav.group"
-msgstr "{group, select, work {Arbeit} monitor {Überwachung} extensions {Erweiterungen} links {GitHub} other {Einrichtung}}"
+msgstr "{group, select, work {Arbeit} monitor {Überwachung} extensions {Erweiterungen} links {Links} other {Einrichtung}}"
 
 #. js-lingui-explicit-id
 msgid "ui.extension.from"
@@ -2473,7 +2473,7 @@ msgstr "Eingang schließen"
 
 #. js-lingui-explicit-id
 msgid "ui.sidebar.link"
-msgstr "{link, select, repo {GitHub} releases {Neuigkeiten} bug {Fehler melden} other {{link}}}"
+msgstr "{link, select, repo {GitHub} releases {Neuigkeiten} bug {Fehler melden} support {Projekt unterstützen} other {{link}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.palette.title"
@@ -2501,7 +2501,7 @@ msgstr "Keine passenden Befehle."
 
 #. js-lingui-explicit-id
 msgid "ui.palette.group"
-msgstr "{group, select, views {Ansicht} links {GitHub} actions {Aktionen} suggested {Vorschläge} repos {Repositories} projects {Projekte} features {Funktionen} settings {Einstellungen} pulls {Pull Requests} issues {Issues} jobs {Jobs} keys {Einstellungsschlüssel} inbox {Eingang} other {{group}}}"
+msgstr "{group, select, views {Ansicht} links {Links} actions {Aktionen} suggested {Vorschläge} repos {Repositories} projects {Projekte} features {Funktionen} settings {Einstellungen} pulls {Pull Requests} issues {Issues} jobs {Jobs} keys {Einstellungsschlüssel} inbox {Eingang} other {{group}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.palette.hint"
@@ -2537,7 +2537,7 @@ msgstr "{action} ausführen?"
 
 #. js-lingui-explicit-id
 msgid "ui.palette.keywords"
-msgstr "{link, select, bug {problem issue meldung feedback github} releases {version änderungen hinweise release} repo {github repository quelltext cedarloom} theme {design wechseln farbe dunkel hell} doctor {prüfungen gesundheit diagnose einrichtung} other {{link}}}"
+msgstr "{link, select, bug {problem issue meldung feedback github} releases {version änderungen hinweise release} repo {github repository quelltext cedarloom} support {sponsor spenden geld} theme {design wechseln farbe dunkel hell} doctor {prüfungen gesundheit diagnose einrichtung} other {{link}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.repo.github"

@@ -5,15 +5,16 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { initRepo } from '../../shared/test/git-repo.mts';
 import { copyPlugin } from '../../shared/test/bundled.mts';
+import { memory } from './poll-memory.mts';
 import { buildFirst } from './flow-start.mts';
 
 // One state folder per test file: the watcher reads XDG_STATE_HOME once, on import.
 const root = mkdtempSync(join(tmpdir(), 'watcher-experimental-'));
-process.env.XDG_STATE_HOME = join(root, 'state');
+process.env['XDG_STATE_HOME'] = join(root, 'state');
 const dir = join(root, 'state', 'cedarloom', 'watcher');
 mkdirSync(dir, { recursive: true });
 Object.assign(process.env, { HOME: join(root, 'home'), XDG_DATA_HOME: join(root, 'data'), CLAUDE_CONFIG_DIR: join(root, 'claude') });
-mkdirSync(process.env.HOME, { recursive: true });
+mkdirSync(process.env['HOME']!, { recursive: true });
 
 // A copy of the plugin whose plain provider records each command line and answers as a running worker; the watcher reaches it by its
 // name, plain.
@@ -52,8 +53,8 @@ mkdirSync(bin);
 const prs = join(root, 'prs');
 writeFileSync(prs, '[]');
 const red = join(root, 'red');
-const cat = (file) => `if [ -f '${file}' ]; then while IFS= read -r line || [ -n "$line" ]; do printf '%s\\n' "$line"; done < '${file}'; fi`;
-const target = (state) => `"target":{"oid":"${state === 'FAILURE' ? RED : 'd'.repeat(40)}","statusCheckRollup":{"state":"${state}"}}`;
+const cat = (file: string) => `if [ -f '${file}' ]; then while IFS= read -r line || [ -n "$line" ]; do printf '%s\\n' "$line"; done < '${file}'; fi`;
+const target = (state: string) => `"target":{"oid":"${state === 'FAILURE' ? RED : 'd'.repeat(40)}","statusCheckRollup":{"state":"${state}"}}`;
 writeFileSync(join(bin, 'gh'), `#!/bin/sh
 cat > /dev/null
 state=SUCCESS; [ -f '${red}' ] && state=FAILURE
@@ -75,29 +76,28 @@ esac
 // git: the system's, but a fetch from origin does nothing (origin is GitHub).
 const GIT = ['/usr/bin/git', '/usr/local/bin/git', '/opt/homebrew/bin/git'].find((p) => existsSync(p));
 writeFileSync(join(bin, 'git'), `#!/bin/sh\ncase " $* " in *" fetch "*" origin "*) exit 0 ;; esac\nexec '${GIT}' "$@"\n`, { mode: 0o755 });
-process.env.PATH = `${bin}:${process.env.PATH}`;
-mkdirSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom'), { recursive: true });
-buildFirst(process.env.XDG_CONFIG_HOME);
-const userConfig = join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json');
+process.env['PATH'] = `${bin}:${process.env['PATH']}`;
+mkdirSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom'), { recursive: true });
+buildFirst(process.env['XDG_CONFIG_HOME']!);
+const userConfig = join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json');
 const settings = { session: 'plain', merge: false, flow: { select: [{ when: {}, template: 'build-first' }] }, caps: { minutes: false }, models: { build: [{ agent: 'claude', model: 'opus', effort: 'high' }] } };
 writeFileSync(userConfig, JSON.stringify({ ...settings, watch: { repos: { 'o/a': { path: clone } } } }));
 
-const { cycle } = await import(WATCHER);
-const { listRuns } = await import(join(checkout, 'packages', 'flow', 'src', 'journal.mts'));
-const { advanceFlowRun } = await import(join(checkout, 'packages', 'watcher', 'src', 'flow-runner.mts'));
-const memory = () => ({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Map(), machine: { incident: null } });
+const { cycle }: typeof import('../src/poll/cycle.mts') = await import(WATCHER);
+const { listRuns }: typeof import('../../flow/src/journal.mts') = await import(join(checkout, 'packages', 'flow', 'src', 'journal.mts'));
+const { advanceFlowRun }: typeof import('../src/flow-runner.mts') = await import(join(checkout, 'packages', 'watcher', 'src', 'flow-runner.mts'));
 // The watcher's log lines.
-const lines = [];
+const lines: string[] = [];
 // One poll over jobs, then rounds times the flow runs advanced and a poll, the first of which starts a new run's build step; the plain
 // provider's start and continue command lines in them.
-const poll = async (jobs, rounds = 0) => {
+const poll = async (jobs: object[], rounds = 0) => {
   writeFileSync(join(dir, 'jobs.json'), JSON.stringify(jobs));
   writeFileSync(calls, '');
   const log = console.log;
   console.log = (line) => lines.push(String(line));
   // A home that does not exist: the host check cannot read the machine's load and allows 2.
-  const home = process.env.HOME;
-  process.env.HOME = join(root, 'no-home');
+  const home = process.env['HOME']!;
+  process.env['HOME'] = join(root, 'no-home');
   const m = memory();
   try {
     cycle(m);
@@ -105,7 +105,7 @@ const poll = async (jobs, rounds = 0) => {
       for (const r of listRuns().runs) await advanceFlowRun(r.runId);
       cycle(m);
     }
-  } finally { console.log = log; process.env.HOME = home; }
+  } finally { console.log = log; process.env['HOME'] = home; }
   return readFileSync(calls, 'utf8').split('\n').filter((l) => /^(start|continue) /.test(l));
 };
 
@@ -114,7 +114,7 @@ test('watcher experimental: a repository with an experimental provider is logged
   await poll([]);
   const marked = lines.filter((l) => l.includes('o/a') && l.includes('experimental'));
   assert.equal(marked.length, 1, lines.join('\n'));
-  assert.match(marked[0], /issues github/);
+  assert.match(marked[0]!, /issues github/);
 });
 
 test('watcher experimental: starting an Antigravity worker in a container sandbox logs once per watcher process', async () => {
@@ -133,5 +133,5 @@ test('watcher experimental: starting an Antigravity worker in a container sandbo
   assert.equal(second.length, 1, lines.join('\n'));
   const marked = lines.filter((l) => l.includes('podman:') && l.includes('antigravity') && l.includes('experimental'));
   assert.equal(marked.length, 1, lines.join('\n'));
-  assert.match(marked[0], /\bwarn\b.*podman: antigravity workers in a container sandbox are experimental, untested live to a commit/);
+  assert.match(marked[0]!, /\bwarn\b.*podman: antigravity workers in a container sandbox are experimental, untested live to a commit/);
 });

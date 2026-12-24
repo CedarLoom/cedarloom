@@ -9443,7 +9443,7 @@ export interface components {
     };
     ExtensionApproveInput: {
       confirm: true | string;
-      commit?: string;
+      commit: string;
     };
     ExtensionConfirmInput: {
       /** @constant */
@@ -13397,7 +13397,7 @@ export interface components {
     };
     ExtensionApprove: {
       confirm: true | string;
-      commit?: string;
+      commit: string;
     };
     ExtensionConfirm: {
       /** @constant */

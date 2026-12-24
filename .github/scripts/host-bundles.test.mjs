@@ -77,6 +77,8 @@ test('a bundle runs its hooks, its session provider and its packages from its ow
       const session = spawnSync(process.execPath, [join(out, 'plugins', host, 'node_modules/@cedarloom/providers/src/session/run.mjs'), 'plain', 'capabilities', '--agent', 'claude'], { env, cwd: home, encoding: 'utf8' });
       assert.equal(JSON.parse(session.stdout).worktree, true, `${host}: ${session.stderr}`);
     }
+    const help = spawnSync(process.execPath, [join(out, 'plugins/claude-code/skills/setup/scripts/detect.mjs'), '--help'], { env, cwd: home, encoding: 'utf8' });
+    assert.match(help.stdout, /detect\.mjs/, help.stderr);
     const yaml = spawnSync(process.execPath, ['--input-type=module', '-e', "import { parse } from 'yaml'; console.log(parse('a: 1').a);"], { cwd: join(out, 'plugins/codex/hooks'), env, encoding: 'utf8' });
     assert.equal(yaml.stdout.trim(), '1', yaml.stderr);
     assert.ok(readdirSync(join(out, 'plugins/codex/node_modules/yaml/licenses')).length > 0);

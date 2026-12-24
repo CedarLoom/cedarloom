@@ -15,6 +15,7 @@ const FILES = {
   'pnpm-lock.yaml': "      '@axe-core/playwright':\n        specifier: 0.6.1\n        version: 0.6.1\n      '@cedarloom/skills':\n        specifier: 0.6.1\n        version: 0.6.1\n\n  '@cedarloom/skills@0.6.1':\n    resolution: {integrity: sha512-old==}\n    engines: {node: '>=22'}\n\n  '@cedarloom/skills@0.6.1': {}\n",
   'README.md': 'claude plugin marketplace add CedarLoom/skills#cedarloom-skills--v0.6.1\\ncodex plugin marketplace add CedarLoom/skills@cedarloom-skills--v0.6.1\\nagy plugin install https://github.com/CedarLoom/skills/tree/cedarloom-skills--v0.6.1\\nCedarLoom/cedarloom#stable stays\\n',
   'site/docs/index.mdx': 'run `/plugin marketplace add CedarLoom/skills#cedarloom-skills--v0.6.1` and CedarLoom/skills#cedarloom-skills--v0.6.10 stays\\n',
+  'site/docs/guides/your-first-change.mdx': 'claude plugin marketplace add CedarLoom/skills#cedarloom-skills--v0.6.1\\n',
   'cli/test/update.test.mts': "add CedarLoom/skills#cedarloom-skills--v0.6.1\nconstraint: '~0.6.0'\nbut ~0.5.0 and 10.6.12 stay\n",
 };
 
@@ -30,6 +31,7 @@ test('skills pin: a release moves each pin file to its version, range and integr
     'pnpm-lock.yaml': "      '@axe-core/playwright':\n        specifier: 0.6.1\n        version: 0.6.1\n      '@cedarloom/skills':\n        specifier: 0.7.0\n        version: 0.7.0\n\n  '@cedarloom/skills@0.7.0':\n    resolution: {integrity: sha512-new==}\n    engines: {node: '>=24'}\n\n  '@cedarloom/skills@0.7.0': {}\n",
     'README.md': 'claude plugin marketplace add CedarLoom/skills#cedarloom-skills--v0.7.0\\ncodex plugin marketplace add CedarLoom/skills@cedarloom-skills--v0.7.0\\nagy plugin install https://github.com/CedarLoom/skills/tree/cedarloom-skills--v0.7.0\\nCedarLoom/cedarloom#stable stays\\n',
     'site/docs/index.mdx': 'run `/plugin marketplace add CedarLoom/skills#cedarloom-skills--v0.7.0` and CedarLoom/skills#cedarloom-skills--v0.6.10 stays\\n',
+    'site/docs/guides/your-first-change.mdx': 'claude plugin marketplace add CedarLoom/skills#cedarloom-skills--v0.7.0\\n',
     'cli/test/update.test.mts': "add CedarLoom/skills#cedarloom-skills--v0.7.0\nconstraint: '~0.7.0'\nbut ~0.5.0 and 10.6.12 stay\n",
   });
   assert.equal(constraintOf('0.12.3'), '~0.12.0');
