@@ -26,6 +26,18 @@ export const storeVersion = (folder: string): string | null => {
   return Date.now() - Date.parse(polled) < STALE_MS ? [pid, polled, ended, changed].join(' ') : null;
 };
 
+// Whether a poll is young enough. A file that cannot be read counts as none: the request that follows says why.
+const hasPoll = (folder: string): boolean => {
+  try {
+    return storeVersion(folder) !== null;
+  } catch {
+    return false;
+  }
+};
+
+// How often a store without a poll young enough is told of, as nothing in its folder changes meanwhile.
+const UNWATCHED_MS = 60_000;
+
 // How long changes gather before they go out, so one write that fires several file events sends one event per run.
 const GATHER_MS = 100;
 
@@ -40,8 +52,8 @@ const eventOf = (name: string): WatcherEvent | null => {
 /**
  * Watches the watcher's state folder and every folder below it, not single files, so a file replaced by a rename and a
  * new run's folder are seen too: a change below runs/<runId> sends `run.changed` for that run, one of proposals.jsonl
- * `proposals.changed`, a poll or a command's write to GitHub `store.changed`, each at most once per GATHER_MS. A store no poll wrote for
- * STALE_MS sends `store.changed` too, as the commands read GitHub from then on. A watch that fails afterwards calls
+ * `proposals.changed`, a poll or a command's write to GitHub `store.changed`, each at most once per GATHER_MS. While no poll is
+ * young enough, `store.changed` goes out every UNWATCHED_MS, as the commands read GitHub then. A watch that fails afterwards calls
  * `failed`. Returns the function that stops the watch, or null for a missing folder.
  */
 export const watchWatcher = (
@@ -64,18 +76,18 @@ export const watchWatcher = (
   try {
     watcher = watch(folder, { recursive: true }, (_type, name) => {
       const event = name === null ? null : eventOf(name);
-      if (event === null) return;
-      if (event.type === 'store.changed') quiet.refresh();
-      queue(event);
+      if (event !== null) queue(event);
     });
   } catch (error) {
     if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return null;
     throw error;
   }
-  const quiet = setInterval(() => queue({ type: 'store.changed' }), STALE_MS);
+  const unwatched = setInterval(() => {
+    if (!hasPoll(folder)) queue({ type: 'store.changed' });
+  }, UNWATCHED_MS);
   watcher.on('error', failed);
   return () => {
-    clearInterval(quiet);
+    clearInterval(unwatched);
     clearTimeout(timer);
     watcher.close();
   };

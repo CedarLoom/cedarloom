@@ -54,10 +54,9 @@ export async function storedEach<T>(capability: Capability, operation: string, l
   let next = 0;
   return answers.map((a) => (a ? a.value as T : asked[next++]));
 }
-// The login of the repository host.
+// The login of the repository host, '' where only local files are read and they hold none.
 export async function storedLogin(): Promise<string> {
   const [login] = await storedEach<string>('repository', 'login', [{ repo: null, args: [] }]);
-  if (login === undefined) throw new Error('repository login: the watcher keeps none');
   if (login instanceof Error) throw login;
-  return login;
+  return login ?? '';
 }

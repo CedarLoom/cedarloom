@@ -68,6 +68,9 @@ const mergedKey = ({ repo, login }: Reading) => answerKey('repository', 'pullReq
 const commentsKey = ({ repo }: Reading, n: number) => answerKey('issues', 'comments', [repo, n, false]);
 const issuesKey = ({ repo }: Reading, label: string) => answerKey('issues', 'list', [repo, { state: 'open', label, limit: 100 }]);
 
+// Only the login's own comments count as follow-ups.
+const ownComments = (comments: { author: string | null; body: string }[], login: string) => comments.filter((c) => c.author === login).map((c) => ({ author: c.author, body: c.body.slice(0, 200) }));
+
 // Files read under the calls it stands for; blocking goes to the repository of each issue where this poll reads that one too.
 function fill(r: Reading, read: PageRead, all: Map<string, Reading>, head: string | undefined) {
   const { repo, at, answers, labels, login } = r;
@@ -75,8 +78,7 @@ function fill(r: Reading, read: PageRead, all: Map<string, Reading>, head: strin
   labels.forEach((label, k) => { if (read.issues[k]) put(issuesKey(r, label), read.issues[k]); });
   for (const i of read.items) put(answerKey('issues', 'read', [repo, i.number]), i);
   for (const p of read.closing) put(answerKey('repository', 'closingIssues', [repo, p.number]), p.issues);
-  // Only the login's own comments count as follow-ups.
-  for (const p of read.comments) put(commentsKey(r, p.number), p.comments.filter((c) => c.author === login).map((c) => ({ author: c.author, body: c.body.slice(0, 200) })), r.pulls.find((pr) => pr.number === p.number)?.updatedAt);
+  for (const p of read.comments) put(commentsKey(r, p.number), ownComments(p.comments, login), r.pulls.find((pr) => pr.number === p.number)?.updatedAt);
   for (const b of read.blocking) {
     const home = all.get(b.repo.toLowerCase());
     if (home) home.answers[answerKey('issues', 'blocking', [b.repo, b.number])] = { at, value: b.blocks };
@@ -94,6 +96,7 @@ function details(r: Reading, poll: Poll) {
   const has = (labels: { name: string }[], name: string) => labels.some((l) => sameLabel(l.name, name));
   if (!answers[mergedKey(r)]) read(mergedKey(r), () => repositoryOf(repo).pullRequests(repo, { state: 'merged', author: login, limit: 100 }), r.merges);
   for (const label of r.labels) if (!answers[issuesKey(r, label)]) read(issuesKey(r, label), () => trackerOf(repo).list(repo, { state: 'open', label, limit: 100 }));
+  for (const pr of r.pulls) if (r.ask.comments.includes(pr.number) && !answers[commentsKey(r, pr.number)]) read(commentsKey(r, pr.number), () => ownComments(trackerOf(repo).comments(repo, pr.number, false), login), pr.updatedAt);
   const asked = (n: number, label: string, updated: string) => {
     const key = answerKey('page', 'asked', [repo, n, label]);
     if (keep(r, key, updated)) return;
@@ -122,12 +125,16 @@ export function pageAnswers(repos: string[], poll: Poll): Map<string, HostAnswer
   const stored = readPulls();
   let ready: Parameters<typeof shownItems>[2] = {};
   try { ready = readJson(READY, {}); } catch { /* names no item: the watcher writes it again */ }
+  const found = new Map<string, HostAnswers>();
   const all = repos.filter((repo) => {
     if (!poll.pulls.has(repo.toLowerCase())) return false;
-    try { const names = namesOf(repo); return names.repository === 'github' && names.issues === 'github'; } catch { return false; }
+    try {
+      const names = namesOf(repo), github = names.repository === 'github' && names.issues === 'github';
+      if (!github) found.set(repo.toLowerCase(), {});
+      return github;
+    } catch { return false; }
   }).map((repo) => reading(repo, poll, stored, ready));
   const byName = new Map(all.map((r) => [r.repo.toLowerCase(), r]));
-  const found = new Map<string, HostAnswers>();
   for (let i = 0; i < all.length; i += PART) {
     const part = all.slice(i, i + PART);
     try {

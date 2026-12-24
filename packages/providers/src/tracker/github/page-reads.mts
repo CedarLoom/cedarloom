@@ -11,13 +11,13 @@ type IssueNode = Blocks & { number: number; title: string; state: string; url: s
 const ITEM = `... on Issue { title state ${BLOCKING} } ... on PullRequest { title pull: state }`;
 type ItemNode = { title: string; state?: string; pull?: string } & Partial<Blocks>;
 const CLOSES = `closingIssuesReferences(first: 20) { nodes { number repository { nameWithOwner } ${BLOCKING} } }`;
-// shortcut: the newest 100 comments; page through them once a pull request with more must count its follow-ups.
-const COMMENTS = 'comments(last: 100) { nodes { author { __typename login } body } }';
+// A pull request with more is left out: the watcher reads its comments alone.
+const COMMENTS = 'comments(last: 100) { totalCount nodes { author { __typename login } body } }';
 // GitHub refuses a query that may answer with over 500,000 nodes, each list counted as long as asked, times the lists around it.
 const NODES = 400_000;
 const nodesOf = ({ labels, items, pulls, comments }: PageAsk) =>
   labels.reduce((n, l) => n + l.first * (1 + 100 + 50), 0) + items.length * 50 + pulls.length * (20 + 20 * 50) + comments.length * 100 + 40;
-type PullNode = { closingIssuesReferences: Nodes<Blocks & { number: number; repository: { nameWithOwner: string } }>; comments?: Nodes<{ author: Actor | null; body: string }> };
+type PullNode = { closingIssuesReferences: Nodes<Blocks & { number: number; repository: { nameWithOwner: string } }>; comments?: Nodes<{ author: Actor | null; body: string }> & { totalCount: number } };
 // The newest tags compared with the default branch's head hold the commits since the latest release's tag.
 const FACTS = 'latestRelease { tagName publishedAt url } defaultBranchRef { name target { ... on Commit { statusCheckRollup { state } } } } '
   + 'refs(refPrefix: "refs/tags/", first: 10, orderBy: { field: TAG_COMMIT_DATE, direction: DESC }) { nodes { name compare(headRef: "HEAD") { aheadBy } } }';
@@ -38,21 +38,24 @@ function factsOf(r: FactsNode): ProjectFacts {
     defaultBranch: branch?.name ?? null, checks,
   };
 }
-// The answer to fields of each repository, null for one GitHub does not find. gh exits 1 on an answer with errors, such as an issue
-// gone, whose data still holds the rest; any other failure keeps gh's error.
+// The answer to fields of each repository, null for one GitHub does not find; failed names its fields GitHub gave an error for. gh exits 1 on an
+// answer with errors, such as an issue gone, whose data still holds the rest; any other failure keeps gh's error.
 function repositories(gh: (...args: string[]) => string, asks: { repo: string; fields: string }[]): (Record<string, unknown> | null)[] {
   if (!asks.length) return [];
   const query = `query { ${asks.map(({ repo, fields }, j) => {
     const [owner = '', name = ''] = repo.split('/');
     return `r${j}: repository(owner: ${JSON.stringify(owner)}, name: ${JSON.stringify(name)}) { ${fields} }`;
   }).join(' ')} }`;
-  type Doc = { data?: Record<string, Record<string, unknown> | null> | null };
-  let data: Doc['data'];
-  try { data = (JSON.parse(gh('api', 'graphql', '-f', `query=${query}`)) as Doc).data; } catch (e) {
-    try { data = (JSON.parse(String((e as { stdout?: unknown }).stdout ?? '')) as Doc).data; } catch { throw e; }
-    if (!data) throw e;
+  type Doc = { data?: Record<string, Record<string, unknown> | null> | null; errors?: { path?: (string | number)[] }[] };
+  let doc: Doc;
+  try { doc = JSON.parse(gh('api', 'graphql', '-f', `query=${query}`)) as Doc; } catch (e) {
+    try { doc = JSON.parse(String((e as { stdout?: unknown }).stdout ?? '')) as Doc; } catch { throw e; }
+    if (!doc.data) throw e;
   }
-  return asks.map((_, j) => data?.[`r${j}`] ?? null);
+  return asks.map((_, j) => {
+    const found = doc.data?.[`r${j}`];
+    return found ? { ...found, failed: (doc.errors ?? []).flatMap(({ path }) => (path?.[0] === `r${j}` ? [path[1]] : [])) } : null;
+  });
 }
 
 export const projectFacts = (gh: (...args: string[]) => string, repos: string[]): (ProjectFacts | null)[] =>
@@ -97,9 +100,11 @@ export const pageReads = (gh: (...args: string[]) => string, asks: PageAsk[]): (
         blocks(i.repository.nameWithOwner, i.number, i);
         return { repo: i.repository.nameWithOwner, number: i.number };
       }) })),
-      comments: pulls.flatMap(pullOf).flatMap(({ number, p }) => (p.comments ? [{ number, comments: p.comments.nodes.map((c) => ({ author: actorLogin(c.author), body: c.body })) }] : [])),
+      comments: pulls.flatMap(pullOf).flatMap(({ number, p }) => (p.comments && p.comments.totalCount <= 100 ? [{ number, comments: p.comments.nodes.map((c) => ({ author: actorLogin(c.author), body: c.body })) }] : [])),
       blocking: [...blocking.values()],
-      ...(facts ? { facts: factsOf(r as unknown as FactsNode), file: !file || !('text' in file) ? null : typeof file.text !== 'string' || file.isTruncated ? false : file.text } : {}),
+      ...(facts ? { facts: factsOf(r as unknown as FactsNode) } : {}),
+      // A file that failed is no missing one: it is left out, so it is asked for again.
+      ...(facts && !(r['failed'] as unknown[]).includes('file') ? { file: !file || !('text' in file) ? null : typeof file.text !== 'string' || file.isTruncated ? false : file.text } : {}),
     };
   });
 };

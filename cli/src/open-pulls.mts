@@ -38,11 +38,11 @@ type OpenPr = { number: number; title: string; url: string; headRefName: string;
 type Sources = { login: string; names: Map<string, Labels | Error>; polled: PolledPulls | null; owned: Map<string, Owned>; watcher: (key: string) => string | null; local: boolean };
 type OpenLists = ({ prs: OpenPr[] | null } | null)[];
 // The open pull requests of each of repos: the watcher's last poll's, else the host's, which local never asks. A poll that read the lists
-// without who wrote each status cannot tell a review bot's, so where the config names bots the host is asked.
+// without who wrote each check cannot tell a review bot's, so where the config names bots the host is asked.
 async function openLists(repos: string[], polled: PolledPulls | null, local: boolean): Promise<(OpenLists | Error)[]> {
   const buckets = repos.map((repo) => {
     const bucket = local ? polled?.fresh.get(repo.toLowerCase()) : unchanged(polled, repo);
-    return local || !bucket?.reviewBots?.length || !bucket.prs.some((p) => p.checks.some((c) => c.workflow === null && !c.by)) ? bucket : undefined;
+    return local || !bucket?.reviewBots?.length || !bucket.prs.some((p) => p.checks.some((c) => !c.workflow && !c.by)) ? bucket : undefined;
   });
   const missing = repos.filter((_, k) => !buckets[k]);
   const asked = local ? [] : await hostEach<OpenLists>('repository', 'openPullRequests', missing.map((repo) => ({ repo, args: [[{ repo, list: 100 }]] })));

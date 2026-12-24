@@ -57,9 +57,7 @@ async function readOpenPrs(notRead: (text: string) => void, refresh = false): Pr
     }
     names.set(repo, own);
     const bucket = polledOnly ? cached?.fresh.get(repo.toLowerCase()) : unchanged(cached, repo);
-    readAt(repo, bucket?.polled);
-    if (bucket) freshRepos.push([repo, bucket]);
-    else staleRepos.push(repo);
+    if (bucket) { readAt(repo, bucket.polled); freshRepos.push([repo, bucket]); } else staleRepos.push(repo);
   }
   const byRepo = new Map<string, string[]>();
   const step = (repo: string, pr: Pick<Pr, 'labels' | 'isDraft' | 'isCrossRepository' | 'headRefName'>) => isOwnersStep(pr, names.get(repo)!) || isMergeStep(pr, names.get(repo)!);
@@ -90,6 +88,7 @@ async function readOpenPrs(notRead: (text: string) => void, refresh = false): Pr
         notRead(`${repo}: pull requests not read: ${answer instanceof Error ? answer.message : 'the host found no such repository'}`);
         return [];
       }
+      readAt(repo);
       // shortcut: the newest 100 open pull requests only; read on once a repository has more.
       if ((answer instanceof Error ? 0 : answer?.[0]?.count ?? 0) > 100) warn(`${repo}: only the newest 100 open pull requests are read`);
       return page.filter((pr) => step(repo, pr)).map((pr) => [`${repo}#${pr.number}`, repo, { ...pr, state: 'OPEN', files: [], changedFiles: 0 }]);

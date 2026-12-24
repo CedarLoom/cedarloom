@@ -5,7 +5,7 @@ import { areasOf, entryValue, priorityOf } from '@cedarloom/shared/order';
 import { repoArg, scan } from '../arguments.mts';
 import { command } from '../command.mts';
 import { keyOf } from '../config-edit.mts';
-import { configIn, configsOf, type Resolved, repoConfigOf, resolving } from '../plugin.mts';
+import { configsOf, type Resolved, repoConfigOf, resolving } from '../plugin.mts';
 import { readPolledPulls } from '../polled-pulls.mts';
 import { cedarloomFile, refuseUndiscovered, watchedRepos } from '../repositories.mts';
 import { reads, storedEach, takeStored } from '../stored.mts';
@@ -59,7 +59,11 @@ async function projects(json: boolean) {
   takeStored();
   const cfg = await resolving(), watched = await watchedRepos(cfg, readPolledPulls());
   const configs = await configsOf(new Map(watched.map((repo) => [repo, null])));
-  const repos = watched.filter((repo) => configIn(configs, repo).providers?.['repository'] === 'github').sort((a, b) => a.localeCompare(b));
+  const repos = watched.filter((repo) => {
+    const own = configs.get(repo);
+    if (own instanceof Error) warn(own.message);
+    return own && !(own instanceof Error) && own.providers?.['repository'] === 'github';
+  }).sort((a, b) => a.localeCompare(b));
   const read = await storedEach<(ProjectFacts | null)[]>('repository', 'projectFacts', repos.map((repo) => ({ repo, args: [[repo]] })));
   const found = repos.flatMap((repo, i) => {
     const answer = read[i], facts = answer instanceof Error ? null : answer?.[0];

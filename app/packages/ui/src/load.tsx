@@ -75,12 +75,15 @@ export interface Asked<T> {
 /** An answer as it shows, and how to ask for it again while it stays. */
 export type Renewed<T> = Asked<T> & { refresh: () => void };
 
+// How long a kept answer waits for the event of its newer read.
+const RENEWED_MS = 30_000;
+
 /**
  * The answer of `request` under `queryKey` in the cache the views share, sent unless `request` is null: a view that
  * mounts shows the answer of the same key at once and asks again in the background, and views that ask at once share
  * one request. With `every`, it asks again every that many milliseconds while the page is visible, and once the page
  * shows when it was due. An answer the watcher's data changes takes no `every`: the server's events ask again for it
- * (watcher-events.tsx), and for a kept one once the server read it anew.
+ * (watcher-events.tsx), and for a kept one once the server read it anew, or after RENEWED_MS where that event came before the answer.
  * `refresh` asks at once while the answer stays; `again` drops it and asks at once.
  */
 export const useAnswer = <T,>(
@@ -95,7 +98,7 @@ export const useAnswer = <T,>(
     enabled: request !== null,
     ...(request !== null && { queryFn: async (): Promise<Received<T>> => received(await request()) }),
     staleTime: every ?? 0,
-    refetchInterval: every ?? false,
+    refetchInterval: ({ state }) => every ?? (state.data?.kept?.reading === true ? RENEWED_MS : false),
     // An event that arrived while the page was hidden only marks the answer.
     refetchOnWindowFocus: ({ state }) => every !== undefined || state.isInvalidated,
   });

@@ -44,7 +44,7 @@ function changes(): Record<string, unknown> {
 }
 export const changedAt = (repo: string): string => { const at = changes()[repo.toLowerCase()]; return typeof at === 'string' ? at : ''; };
 function noteChange(repo: string) {
-  if (!existsSync(inState('pulls.json'))) return;
+  if (!existsSync(inState(''))) return;
   try {
     withLock(inState('changes.json.lock'), () => writeFileAtomic(inState('changes.json'), JSON.stringify({ ...changes(), [repo.toLowerCase()]: new Date().toISOString() })), 10_000);
   } catch (e) { warn(`${repo}: until the watcher's next poll the lists may show it as before: ${(e as Error).message}`); }

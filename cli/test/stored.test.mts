@@ -32,7 +32,7 @@ test('cli: after a poll of the watcher, what a page of the app loads asks GitHub
   const branch = { name: 'main', target: { oid, statusCheckRollup: { state: 'SUCCESS' }, history: none } };
   const page = {
     nameWithOwner: 'o/r', l0: none, l1: { nodes: [issue] }, i7: { title: 'Seven', state: 'OPEN', blocking: none },
-    p1: { closingIssuesReferences: none, comments: none }, p2: { closingIssuesReferences: { nodes: [{ number: 6, repository: { nameWithOwner: 'o/r' }, blocking }] }, comments: { nodes: [{ author: { __typename: 'User', login: 'me' }, body: 'CedarLoom follow-up 1 of 6 at head' }] } },
+    p1: { closingIssuesReferences: none, comments: { totalCount: 0, nodes: [] } }, p2: { closingIssuesReferences: { nodes: [{ number: 6, repository: { nameWithOwner: 'o/r' }, blocking }] }, comments: { totalCount: 1, nodes: [{ author: { __typename: 'User', login: 'me' }, body: 'CedarLoom follow-up 1 of 6 at head' }] } },
     latestRelease: { tagName: 'v1.0.0', publishedAt: at, url: 'https://github.com/o/r/releases/tag/v1.0.0' }, defaultBranchRef: branch, refs: { nodes: [{ name: 'v1.0.0', compare: { aheadBy: 4 } }] },
     file: null,
   };
@@ -68,7 +68,7 @@ else if (/^(pr|issue) list|--paginate/.test(args)) say('[]');
     return readFileSync(log, 'utf8');
   };
   // The reads that a change alone brings back: the question of an item, the merged list, the release, the comments and the project's facts.
-  const once = [/viewer \{ login \}/, /--state merged/, /releases\/latest/, /comments\(last: 100\) \{ nodes \{ author/, /latestRelease/];
+  const once = [/viewer \{ login \}/, /--state merged/, /releases\/latest/, /comments\(last: 100\) \{ totalCount nodes \{ author/, /latestRelease/];
   const first = poll(), second = poll();
   for (const read of once) assert.match(first, read);
   for (const read of once) assert.doesNotMatch(second, read);
@@ -114,7 +114,7 @@ else if (/^(pr|issue) list|--paginate/.test(args)) say('[]');
   poll();
   rmSync(broken);
   const third = poll();
-  assert.match(third, /comments\(last: 100\) \{ nodes \{ author/);
+  assert.match(third, /comments\(last: 100\) \{ totalCount nodes \{ author/);
   assert.match(third, /viewer \{ login \}/);
   // The login is not taken as good while GitHub answers nothing.
   const login = () => JSON.parse(readFileSync(join(state, 'pulls.json'), 'utf8')).own['repository login []'].at;
