@@ -583,19 +583,37 @@ export const MESSAGE_IDS = [
   'ui.inventory.notAdded',
   'ui.inventory.part',
   'ui.job.status',
+  'ui.kaizen.ask',
+  'ui.kaizen.card',
   'ui.kaizen.chart',
+  'ui.kaizen.confirm',
+  'ui.kaizen.cost',
   'ui.kaizen.dated',
   'ui.kaizen.empty',
   'ui.kaizen.issue',
   'ui.kaizen.kind',
   'ui.kaizen.local',
+  'ui.kaizen.no-failures',
+  'ui.kaizen.pick',
+  'ui.kaizen.progress',
+  'ui.kaizen.project',
+  'ui.kaizen.project-new',
+  'ui.kaizen.proposals',
+  'ui.kaizen.result',
+  'ui.kaizen.scored',
   'ui.kaizen.section',
+  'ui.kaizen.start',
   'ui.kaizen.status',
+  'ui.kaizen.step',
+  'ui.kaizen.stop',
+  'ui.kaizen.stopped',
   'ui.kaizen.tab',
+  'ui.kaizen.tasks',
   'ui.kaizen.tile',
   'ui.kaizen.tokens-parts',
   'ui.kaizen.tokens-unread',
   'ui.kaizen.too-few',
+  'ui.kaizen.waiting',
   'ui.kept',
   'ui.kept.failed',
   'ui.loading',
@@ -823,12 +841,6 @@ export const MESSAGE_IDS = [
   'ui.score.empty',
   'ui.score.estimate',
   'ui.score.job',
-  'ui.score.many.all',
-  'ui.score.many.intro',
-  'ui.score.many.none',
-  'ui.score.many.pick',
-  'ui.score.many.picked',
-  'ui.score.many.state',
   'ui.score.open',
   'ui.score.session',
   'ui.score.unreadable',
@@ -1696,19 +1708,37 @@ export interface MessagePlaceholders {
   'ui.inventory.notAdded': 'error';
   'ui.inventory.part': 'part';
   'ui.job.status': 'key' | 'status';
+  'ui.kaizen.ask': 'count' | 'kind' | 'repo' | 'tokens';
+  'ui.kaizen.card': 'card';
   'ui.kaizen.chart': 'scorer';
+  'ui.kaizen.confirm': never;
+  'ui.kaizen.cost': 'paid' | 'tokens';
   'ui.kaizen.dated': 'date' | 'status';
   'ui.kaizen.empty': 'section';
   'ui.kaizen.issue': 'number' | 'state';
   'ui.kaizen.kind': 'kind';
   'ui.kaizen.local': never;
+  'ui.kaizen.no-failures': never;
+  'ui.kaizen.pick': 'task';
+  'ui.kaizen.progress': 'done' | 'total';
+  'ui.kaizen.project': never;
+  'ui.kaizen.project-new': 'count' | 'repo';
+  'ui.kaizen.proposals': never;
+  'ui.kaizen.result': 'result';
+  'ui.kaizen.scored': 'graded' | 'passed';
   'ui.kaizen.section': 'section';
+  'ui.kaizen.start': 'count' | 'kind';
   'ui.kaizen.status': 'status';
+  'ui.kaizen.step': 'causes' | 'failures' | 'proposals' | 'repo' | 'step';
+  'ui.kaizen.stop': never;
+  'ui.kaizen.stopped': 'kind';
   'ui.kaizen.tab': 'tab';
+  'ui.kaizen.tasks': 'card';
   'ui.kaizen.tile': 'tile';
   'ui.kaizen.tokens-parts': 'cacheWrite' | 'input' | 'output';
   'ui.kaizen.tokens-unread': 'parts' | 'unread';
   'ui.kaizen.too-few': never;
+  'ui.kaizen.waiting': 'card' | 'count';
   'ui.kept': 'ago';
   'ui.kept.failed': 'ago' | 'reason';
   'ui.loading': never;
@@ -1936,12 +1966,6 @@ export interface MessagePlaceholders {
   'ui.score.empty': 'task';
   'ui.score.estimate': 'task' | 'tokens';
   'ui.score.job': 'job' | 'scorers' | 'tokens';
-  'ui.score.many.all': 'count' | 'tokens';
-  'ui.score.many.intro': 'count';
-  'ui.score.many.none': never;
-  'ui.score.many.pick': 'task';
-  'ui.score.many.picked': 'count' | 'tokens';
-  'ui.score.many.state': 'state';
   'ui.score.open': never;
   'ui.score.session': never;
   'ui.score.unreadable': 'jobs';

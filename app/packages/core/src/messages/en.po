@@ -240,6 +240,10 @@ msgid "bench.no-suggestion"
 msgstr "The bench no longer suggests the change you confirmed for {risk} work in the suite {suite}. Check its comparison again."
 
 #. js-lingui-explicit-id
+msgid "kaizen.running"
+msgstr "{kind, select, score {A score run} causes {A search for causes} other {A run}} is still going. Start another once it ends, or stop it."
+
+#. js-lingui-explicit-id
 msgid "bench.running"
 msgstr "The suite {suite} has been running since {started}. Start another bench run once it ends."
 

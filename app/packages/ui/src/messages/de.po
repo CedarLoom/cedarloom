@@ -1889,15 +1889,87 @@ msgstr "Kennzahlen"
 
 #. js-lingui-explicit-id
 msgid "ui.kaizen.section"
-msgstr "{section, select, tokens {Tokens für Tuning und Bewertung} rates {Bestehensquote je Tag nach Bewerter} failed {Nicht bestandene Läufe} causes {Gereihte Ursachen} mishaps {Ursachen nach Seen-Zeilen} proposals {Vorschläge} unscored {Unbewertete Aufgaben} judges {Wie oft jedes Bewertungsmodell mit Ihnen übereinstimmt} other {{section}}}"
+msgstr "{section, select, tokens {Tokens für Tuning und Bewertung} rates {Bestandene und nicht bestandene Prüfungen je Tag nach Bewerter} failed {Nicht bestandene Läufe} causes {Gereihte Ursachen} mishaps {Ursachen nach Seen-Zeilen} proposals {Vorschläge} actions {Was Sie tun können} judges {Wie oft jedes Bewertungsmodell mit Ihnen übereinstimmt} other {{section}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.kaizen.chart"
-msgstr "Bestehensquote von {scorer} je Tag"
+msgstr "Bestandene und nicht bestandene Prüfungen von {scorer} je Tag"
 
 #. js-lingui-explicit-id
 msgid "ui.kaizen.tile"
 msgstr "{tile, select, scorer {Bewerter-Tokens} tune {Tuning-Tokens} proposals {Vorschläge} open {Offene Issues} closed {Geschlossene Issues} week {Gesehen in den letzten 7 Tagen} fortnight {Gesehen in den letzten 14 Tagen} other {{tile}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.kaizen.card"
+msgstr "{card, select, score {Abgeschlossene Aufgaben bewerten} own {Selbst bewerten} causes {Ursachen finden} decide {Über Vorschläge entscheiden} other {{card}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.kaizen.waiting"
+msgstr "{card, select, score {{count, plural, =0 {Keine Aufgabe der letzten 7 Tage wartet auf eine Bewertung.} one {# Aufgabe der letzten 7 Tage wartet auf eine Bewertung.} other {# Aufgaben der letzten 7 Tage warten auf eine Bewertung.}}} own {{count, plural, =0 {Keine in diesem Zeitraum abgeschlossene Aufgabe wartet auf Ihre Bewertung.} one {# in diesem Zeitraum abgeschlossene Aufgabe haben Sie nicht bewertet.} other {# in diesem Zeitraum abgeschlossene Aufgaben haben Sie nicht bewertet.}}} causes {{count, plural, =0 {Kein neuer Fehlschlag in diesem Zeitraum seit der letzten Suche.} one {# neuer Fehlschlag in diesem Zeitraum seit der letzten Suche.} other {# neue Fehlschläge in diesem Zeitraum seit der letzten Suche.}}} decide {{count, plural, =0 {Kein Vorschlag wartet auf Sie.} one {# Vorschlag wartet auf Sie.} other {# Vorschläge warten auf Sie.}}} other {{count}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.kaizen.cost"
+msgstr "{paid, select, yes {Etwa {tokens} Eingabe-Tokens} other {Kostenlos: kein Modell läuft}}"
+
+#. js-lingui-explicit-id
+msgid "ui.kaizen.start"
+msgstr "{kind, select, score {{count, plural, one {# Aufgabe bewerten} other {# Aufgaben bewerten}}} other {Ursachen finden}}"
+
+#. js-lingui-explicit-id
+msgid "ui.kaizen.ask"
+msgstr "{kind, select, score {{count, plural, one {# Aufgabe bewerten} other {# Aufgaben bewerten}}} other {Ursachen in {repo} finden}}? Das braucht etwa {tokens} Eingabe-Tokens; Ausgabe-Tokens sind nicht eingerechnet."
+
+#. js-lingui-explicit-id
+msgid "ui.kaizen.confirm"
+msgstr "Starten"
+
+#. js-lingui-explicit-id
+msgid "ui.kaizen.stop"
+msgstr "Stoppen"
+
+#. js-lingui-explicit-id
+msgid "ui.kaizen.stopped"
+msgstr "{kind, select, score {Gestoppt. Eine Aufgabe, die vorher fertig war, behält ihre Bewertungen.} other {Gestoppt.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.kaizen.progress"
+msgstr "{done} von {total, plural, one {# Aufgabe} other {# Aufgaben}} fertig"
+
+#. js-lingui-explicit-id
+msgid "ui.kaizen.scored"
+msgstr "{graded, plural, =0 {nicht bewertet} one {{passed} von # Prüfung bestanden} other {{passed} von # Prüfungen bestanden}}"
+
+#. js-lingui-explicit-id
+msgid "ui.kaizen.step"
+msgstr "{step, select, read {Fehlschläge von {repo} werden gelesen} group {{failures, plural, one {# Fehlschlag von {repo} wird nach Ursache gruppiert} other {# Fehlschläge von {repo} werden nach Ursache gruppiert}}} other {{repo}: {causes, plural, =0 {keine Ursache gefunden} one {# Ursache gefunden} other {# Ursachen gefunden}}, {proposals, plural, =0 {kein neuer Vorschlag} one {# neuer Vorschlag} other {# neue Vorschläge}}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.kaizen.tasks"
+msgstr "{card, select, score {Aufgaben auswählen} other {Aufgaben anzeigen}}"
+
+#. js-lingui-explicit-id
+msgid "ui.kaizen.pick"
+msgstr "{task} auswählen"
+
+#. js-lingui-explicit-id
+msgid "ui.kaizen.project"
+msgstr "Projekt"
+
+#. js-lingui-explicit-id
+msgid "ui.kaizen.project-new"
+msgstr "{repo} ({count} neu)"
+
+#. js-lingui-explicit-id
+msgid "ui.kaizen.no-failures"
+msgstr "Kein Projekt hat in diesem Zeitraum einen Fehlschlag."
+
+#. js-lingui-explicit-id
+msgid "ui.kaizen.proposals"
+msgstr "Vorschläge anzeigen"
+
+#. js-lingui-explicit-id
+msgid "ui.kaizen.result"
+msgstr "{result, select, passed {Bestanden} other {Nicht bestanden}}"
 
 #. js-lingui-explicit-id
 msgid "ui.kaizen.issue"
@@ -1934,30 +2006,6 @@ msgstr "{input} Eingabe, {output} Ausgabe, {cacheWrite} Cache-Schreibvorgänge"
 #. js-lingui-explicit-id
 msgid "ui.kaizen.tokens-unread"
 msgstr "{parts} ({unread, plural, one {# Lauf unlesbar} other {# Läufe unlesbar}})"
-
-#. js-lingui-explicit-id
-msgid "ui.score.many.all"
-msgstr "Alle {count} angezeigten bewerten (etwa {tokens} Eingabe-Tokens)"
-
-#. js-lingui-explicit-id
-msgid "ui.score.many.intro"
-msgstr "{count, plural, one {# abgeschlossene Aufgabe hat keine Bewertung.} other {# abgeschlossene Aufgaben haben keine Bewertung.}}"
-
-#. js-lingui-explicit-id
-msgid "ui.score.many.none"
-msgstr "Jede abgeschlossene Aufgabe in diesem Filter hat eine Bewertung."
-
-#. js-lingui-explicit-id
-msgid "ui.score.many.pick"
-msgstr "{task} auswählen"
-
-#. js-lingui-explicit-id
-msgid "ui.score.many.picked"
-msgstr "Ausgewählte bewerten ({count}, etwa {tokens} Eingabe-Tokens)"
-
-#. js-lingui-explicit-id
-msgid "ui.score.many.state"
-msgstr "{state, select, scoring {Wird bewertet…} scored {Bewertet} failed {Nicht bewertet} other {{state}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.owner-score.of"
