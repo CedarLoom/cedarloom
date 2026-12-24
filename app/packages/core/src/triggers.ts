@@ -225,18 +225,34 @@ const TriggerDefinition = z.strictObject({
   precheck: Precheck.optional(),
 });
 
+/** The keys of a trigger the app knows; an entry of a config file may hold others, which a write keeps. */
+export const TRIGGER_KEYS: ReadonlySet<string> = new Set(TriggerDefinition.keyof().options);
+
+/** What one config scope sets on a trigger: any of its fields, with the entry's other keys. */
+export const TriggerOverride = z.looseObject(TriggerDefinition.partial().shape);
+export type TriggerOverride = z.infer<typeof TriggerOverride>;
+
+const SetTriggers = z.object({ flow: z.object({ triggers: z.record(z.string(), z.unknown()) }) });
+
+/** What a scope's settings set on trigger `name`, empty for nothing; null for an entry the app cannot read. */
+export const triggerOverride = (settings: unknown, name: string): TriggerOverride | null => {
+  const triggers = SetTriggers.safeParse(settings).data?.flow.triggers ?? {};
+  return Object.hasOwn(triggers, name) ? (TriggerOverride.safeParse(triggers[name]).data ?? null) : {};
+};
+
 /** Request body for `POST /api/triggers/preview`: the draft trigger `cedarloom triggers preview` dry-runs. */
 export const TriggerPreviewBody = TriggerDefinition;
 export type TriggerPreviewBody = z.infer<typeof TriggerPreviewBody>;
 
-/** Request body for `PUT /api/triggers/:name`: full definition in user/local scope, narrowing override in project scope. */
+/** Request body for `PUT /api/triggers/:name`: full definition in user, owner or local scope, a default trigger's override there, narrowing override in project scope. */
 export const TriggerPutBody = z.union([
   TriggerDefinition.extend({ scope: z.enum(['user', 'owner', 'local']) }),
-  // A default trigger's override at user, owner or local scope: a label trigger's switch and hours, a run trigger's also its time or
-  // count, zone, run limit and models (packages/config/src/triggers.mts).
+  // A default trigger's override at user, owner or local scope, a field left out inherited from the layers before it: a label or fix
+  // trigger's switch, flow and hours, a run trigger's also its time or count, zone, run limit and models (packages/config/src/triggers.mts).
   z.strictObject({
     scope: z.enum(['user', 'owner', 'local']),
-    enabled: z.boolean(),
+    enabled: z.boolean().optional(),
+    flow: FlowId.optional(),
     activeHours: ActiveHours.optional(),
     timezone: Timezone.optional(),
     at: TriggerAt.optional(),

@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import test from 'node:test';
+import test, { type TestContext } from 'node:test';
+import type { IssueProvider } from '@cedarloom/contracts/tracker';
+import { hosted } from '@cedarloom/providers/registry';
 import { runIssue } from '@cedarloom/providers/tracker/issue';
+import type { Job } from '../src/common.mts';
 import { localSteps, runDraft } from '../src/flow-runner.mts';
 import {
   advanceFlowRun,
@@ -24,14 +27,16 @@ import {
 } from './flow-runner-env.mts';
 
 const DRAFT_FILE = '.cedarloom/draft.json';
-const writeDraft = (tree, value) => {
+// The draft the steps of a run share, as far as these tests read and write it.
+type Draft = { ticket: { title: string; body: string }; decisions: string[]; parts: { id: string; title: string; body: string; blockedBy?: string[] }[] };
+const writeDraft = (tree: string, value: Partial<Draft>) => {
   mkdirSync(join(tree, '.cedarloom'), { recursive: true });
   writeFileSync(join(tree, DRAFT_FILE), typeof value === 'string' ? value : `${JSON.stringify(value, null, 2)}\n`);
 };
-const readDraft = (tree) => JSON.parse(readFileSync(join(tree, DRAFT_FILE), 'utf8'));
-const briefOf = (job) => readFileSync(join(root, `brief-${job.job}`), 'utf8');
+const readDraft = (tree: string): Draft => JSON.parse(readFileSync(join(tree, DRAFT_FILE), 'utf8'));
+const briefOf = (job: Job) => readFileSync(join(root, `brief-${job.job}`), 'utf8');
 
-const readyBody = (goal, doneItem, size = 'M') => [
+const readyBody = (goal: string, doneItem: string, size = 'M') => [
   `**Goal:** ${goal}`,
   '',
   '**Why:** Verified by flow draft tests.',
@@ -45,15 +50,19 @@ const readyBody = (goal, doneItem, size = 'M') => [
   '',
 ].join('\n');
 
-const installShapeSkills = (t) => {
+type LocalStep = ReturnType<typeof localSteps>[number];
+type Ending = Parameters<LocalStep['end']>[0];
+// An issue provider that fails on every call a test does not replace.
+const noCalls = hosted({ repository: 'github', issues: 'github' }, () => { throw new Error('unexpected tracker call'); }).issues;
+const installShapeSkills = (t: TestContext) => {
   const skills = join(root, 'skills-shape-draft');
   mkdirSync(join(skills, 'skills', 'research'), { recursive: true });
   mkdirSync(join(skills, 'skills', 'refine'), { recursive: true });
   writeFileSync(join(skills, 'package.json'), '{"name": "skills", "version": "0.0.0"}');
   writeFileSync(join(skills, 'skills', 'research', 'SKILL.md'), '---\nname: research\ndescription: Research.\n---\nResearch.\n');
   writeFileSync(join(skills, 'skills', 'refine', 'SKILL.md'), '---\nname: refine\ndescription: Refine.\n---\nRefine.\n');
-  process.env.CEDARLOOM_SKILLS_DIR = skills;
-  t.after(() => { delete process.env.CEDARLOOM_SKILLS_DIR; });
+  process.env['CEDARLOOM_SKILLS_DIR'] = skills;
+  t.after(() => { delete process.env['CEDARLOOM_SKILLS_DIR']; });
 };
 
 test('flow draft: step 1 writes fields to the shared draft and step 2 receives them in file and brief and updates them for step 3', async () => {
@@ -69,7 +78,7 @@ test('flow draft: step 1 writes fields to the shared draft and step 2 receives t
 
   await advanceFlowRun(runId);
   poll();
-  const job1 = jobs().find((j) => j.flow?.run === runId && j.flow.step === 'one');
+  const job1 = jobs().find((j) => j.flow?.run === runId && j.flow.step === 'one')!;
   assert.ok(job1);
   assert.equal(existsSync(join(tree, DRAFT_FILE)), false);
   writeDraft(tree, {
@@ -78,11 +87,11 @@ test('flow draft: step 1 writes fields to the shared draft and step 2 receives t
   });
   status(job1.job, { status: 'done', result: { summary: 'step one drafted', reason: null } });
   poll();
-  assert.equal(stateOf(runId).steps[0].transition, 'ok');
+  assert.equal(stateOf(runId).steps[0]!.transition, 'ok');
 
   await advanceFlowRun(runId);
   poll();
-  const job2 = jobs().find((j) => j.flow?.run === runId && j.flow.step === 'two');
+  const job2 = jobs().find((j) => j.flow?.run === runId && j.flow.step === 'two')!;
   assert.ok(job2);
   const seenByStep2 = readDraft(tree);
   assert.equal(seenByStep2.ticket.title, 'Add shared draft');
@@ -99,7 +108,7 @@ test('flow draft: step 1 writes fields to the shared draft and step 2 receives t
 
   await advanceFlowRun(runId);
   poll();
-  const job3 = jobs().find((j) => j.flow?.run === runId && j.flow.step === 'three');
+  const job3 = jobs().find((j) => j.flow?.run === runId && j.flow.step === 'three')!;
   assert.ok(job3);
   assert.deepEqual(readDraft(tree).decisions, [
     'Store draft as versioned journal artifacts',
@@ -115,9 +124,9 @@ test('flow draft builtin/shape split: parts proposed by split reach ready-check,
   installShapeSkills(t);
   gh({});
   const cfg = resolveConfig({ project: null, repo: 'o/r' });
-  const runStep = async (runId, expectedStep, act) => {
+  const runStep = async (runId: string, expectedStep: string, act: (step: LocalStep) => Ending) => {
     await advanceFlowRun(runId);
-    const [step] = localSteps(runId, cfg, {});
+    const step = localSteps(runId, cfg, {})[0]!;
     assert.equal(step?.step, expectedStep);
     const result = act(step);
     step.end(result);
@@ -129,7 +138,7 @@ test('flow draft builtin/shape split: parts proposed by split reach ready-check,
   // Step 1: plan records a decision.
   await runStep(runId, 'plan', () => {
     writeDraft(tree, { decisions: ['Separate storage from UI'] });
-    return { status: 'done', result: { summary: 'planned', reason: null } };
+    return { status: 'done', result: { summary: 'planned', question: null, reason: null } };
   });
 
   // Step 2: refine drafts an L ticket without touching the tracker.
@@ -142,7 +151,7 @@ test('flow draft builtin/shape split: parts proposed by split reach ready-check,
         body: readyBody('Build reporting storage and dashboard.', 'Storage and UI ship. Check: `npm test`', 'L'),
       },
     });
-    return { status: 'done', result: { summary: 'refined L ticket', reason: null } };
+    return { status: 'done', result: { summary: 'refined L ticket', question: null, reason: null } };
   });
 
   // Step 3: split reads refine's L ticket and writes two linked parts (part-2 blocked by part-1).
@@ -164,7 +173,7 @@ test('flow draft builtin/shape split: parts proposed by split reach ready-check,
         },
       ],
     });
-    return { status: 'done', result: { summary: 'split into 2 parts', reason: null } };
+    return { status: 'done', result: { summary: 'split into 2 parts', question: null, reason: null } };
   });
 
   // Step 4 & 5: ready-check validates both parts in the draft and opens the owner approval gate.
@@ -182,14 +191,14 @@ test('flow draft builtin/shape split: parts proposed by split reach ready-check,
     decision: 'approved',
     actor: 'owner',
     authenticated: true,
-    headSha: state.gates['approve.1'].headSha,
+    headSha: state.gates['approve.1']!.headSha,
   });
-  const created = [];
-  const blockers = [];
+  const created: { repo: string; num: number; title: string; body: string }[] = [];
+  const blockers: { repo: string; num: number; blockerId: string }[] = [];
   await runStep(runId, 'file', (step) => {
     const approvedDraft = readDraft(tree);
     assert.equal(approvedDraft.parts.length, 2);
-    assert.deepEqual(approvedDraft.parts[1].blockedBy, ['part-1']);
+    assert.deepEqual(approvedDraft.parts[1]!.blockedBy, ['part-1']);
     assert.ok(step.brief.includes('reporting storage layer'));
     assert.ok(step.brief.includes('reporting dashboard view'));
     const partFiles = approvedDraft.parts.map((p) => {
@@ -201,13 +210,14 @@ test('flow draft builtin/shape split: parts proposed by split reach ready-check,
       name: 'github',
       session: 'cl:session',
       issues: {
-        id: (repo, num) => `id-${repo}-${num}`,
-        create: (repo, title, _labels, body) => {
+        ...noCalls,
+        id: (repo: string, num: number) => `id-${repo}-${num}`,
+        create: (repo: string, title: string, _labels: string[], body: string) => {
           const num = 100 + created.length + 1;
           created.push({ repo, num, title, body });
           return `https://github.com/${repo}/issues/${num}`;
         },
-        addBlocker: (repo, num, blockerId) => blockers.push({ repo, num, blockerId }),
+        addBlocker: (repo: string, num: number, blockerId: string) => { blockers.push({ repo, num, blockerId }); },
       },
     });
     assert.equal(
@@ -218,7 +228,7 @@ test('flow draft builtin/shape split: parts proposed by split reach ready-check,
       }),
       0,
     );
-    return { status: 'done', result: { summary: 'filed parts 101, 102', filed: [101, 102], reason: null } };
+    return { status: 'done', result: { summary: 'filed parts 101, 102', question: null, filed: [101, 102], reason: null } };
   });
   assert.deepEqual(created.map((c) => [c.num, c.title]), [
     [101, 'feat: reporting storage layer'],
@@ -228,13 +238,13 @@ test('flow draft builtin/shape split: parts proposed by split reach ready-check,
 
   state = await advanceFlowRun(runId);
   assert.equal(state.outcome, 'done');
-  assert.deepEqual(state.steps.at(-1).filed, [101, 102]);
+  assert.deepEqual(state.steps.at(-1)!.filed, [101, 102]);
 
   // Negative check: an unready split part causes ready-check to reject and end with outcome not-ready.
   const badRunId = startFlowRun(start('builtin/shape', { body: 'Large unready.\n' }));
   const badTree = flowWorktree(badRunId);
-  await runStep(badRunId, 'plan', () => ({ status: 'done', result: { summary: 'p', reason: null } }));
-  await runStep(badRunId, 'refine', () => ({ status: 'done', result: { summary: 'r', reason: null } }));
+  await runStep(badRunId, 'plan', () => ({ status: 'done', result: { summary: 'p', question: null, reason: null } }));
+  await runStep(badRunId, 'refine', () => ({ status: 'done', result: { summary: 'r', question: null, reason: null } }));
   await runStep(badRunId, 'split', () => {
     writeDraft(badTree, {
       parts: [
@@ -242,7 +252,7 @@ test('flow draft builtin/shape split: parts proposed by split reach ready-check,
         { id: 'bad', title: 'Bad part', body: 'Missing goal and done when.\n' },
       ],
     });
-    return { status: 'done', result: { summary: 'split', reason: null } };
+    return { status: 'done', result: { summary: 'split', question: null, reason: null } };
   });
   const badState = await advanceFlowRun(badRunId);
   assert.equal(badState.steps.find((s) => s.step === 'ready')?.transition, 'rejected');
@@ -253,9 +263,9 @@ test('flow draft builtin/shape refine: refine Done when items reach file without
   installShapeSkills(t);
   gh({});
   const cfg = resolveConfig({ project: null, repo: 'o/r' });
-  const runStep = async (runId, expectedStep, act) => {
+  const runStep = async (runId: string, expectedStep: string, act: (step: LocalStep) => Ending) => {
     await advanceFlowRun(runId);
-    const [step] = localSteps(runId, cfg, {});
+    const step = localSteps(runId, cfg, {})[0]!;
     assert.equal(step?.step, expectedStep);
     step.end(act(step));
   };
@@ -264,14 +274,14 @@ test('flow draft builtin/shape refine: refine Done when items reach file without
   const tree = flowWorktree(runId);
   const refinedDoneWhen = 'Widget exports valid CSV. Check: `node --test widget.test.mjs`';
 
-  await runStep(runId, 'plan', () => ({ status: 'done', result: { summary: 'planned', reason: null } }));
+  await runStep(runId, 'plan', () => ({ status: 'done', result: { summary: 'planned', question: null, reason: null } }));
   await runStep(runId, 'refine', () => {
     writeDraft(tree, {
       ticket: { title: 'feat: widget CSV export', body: readyBody('Export widgets to CSV.', refinedDoneWhen, 'M') },
     });
-    return { status: 'done', result: { summary: 'refined M ticket', reason: null } };
+    return { status: 'done', result: { summary: 'refined M ticket', question: null, reason: null } };
   });
-  await runStep(runId, 'split', () => ({ status: 'done', result: { summary: 'no split needed', reason: null } }));
+  await runStep(runId, 'split', () => ({ status: 'done', result: { summary: 'no split needed', question: null, reason: null } }));
 
   assert.doesNotMatch(readFileSync(join(root, 'gh.log'), 'utf8'), /issue (create|edit)/);
 
@@ -284,9 +294,9 @@ test('flow draft builtin/shape refine: refine Done when items reach file without
     decision: 'approved',
     actor: 'owner',
     authenticated: true,
-    headSha: state.gates['approve.1'].headSha,
+    headSha: state.gates['approve.1']!.headSha,
   });
-  const edits = [];
+  const edits: { repo: string; num: number; change: Parameters<IssueProvider['edit']>[2] }[] = [];
   await runStep(runId, 'file', (step) => {
     const draftAtFile = readDraft(tree);
     assert.ok(draftAtFile.ticket.body.includes(refinedDoneWhen));
@@ -295,8 +305,9 @@ test('flow draft builtin/shape refine: refine Done when items reach file without
       name: 'github',
       session: 'cl:session',
       issues: {
+        ...noCalls,
         view: () => ({ state: 'OPEN', stateReason: null, title: 'Old', body: 'Rough unready note.', labels: [], milestone: null, createdAt: '2026-12-01T00:00:00Z', updatedAt: '2026-12-01T00:00:00Z' }),
-        edit: (repo, num, change) => edits.push({ repo, num, change }),
+        edit: (repo: string, num: number, change: Parameters<IssueProvider['edit']>[2]) => { edits.push({ repo, num, change }); },
       },
     });
     assert.equal(
@@ -307,10 +318,10 @@ test('flow draft builtin/shape refine: refine Done when items reach file without
       }),
       0,
     );
-    return { status: 'done', result: { summary: 'filed #1', filed: [1], reason: null } };
+    return { status: 'done', result: { summary: 'filed #1', question: null, filed: [1], reason: null } };
   });
   assert.equal(edits.length, 1);
-  assert.ok(edits[0].change.body.includes(refinedDoneWhen));
+  assert.ok(edits[0]!.change.body!.includes(refinedDoneWhen));
 
   state = await advanceFlowRun(runId);
   assert.equal(state.outcome, 'done');
@@ -330,23 +341,23 @@ test('flow draft failure and resume: a failed middle step leaves the draft uncha
 
   // Step 1 commits a valid draft.
   await advanceFlowRun(runId);
-  const [first] = localSteps(runId, cfg, {});
+  const first = localSteps(runId, cfg, {})[0]!;
   const committed = {
     ticket: { title: 'Original title', body: 'Original body' },
     decisions: ['keep-this-decision'],
   };
   writeDraft(tree, committed);
-  first.end({ status: 'done', result: { summary: 'first done', reason: null } });
+  first.end({ status: 'done', result: { summary: 'first done', question: null, reason: null } });
   assert.deepEqual(runDraft(stateOf(runId)), committed);
 
   // Middle step corrupts .cedarloom/draft.json and fails.
   await advanceFlowRun(runId);
-  const [mid] = localSteps(runId, cfg, {});
+  const mid = localSteps(runId, cfg, {})[0]!;
   writeDraft(tree, {
     ticket: { title: 'Broken partial edit', body: 'Should be discarded' },
     decisions: ['discard-me'],
   });
-  mid.end({ status: 'failed', result: { summary: null, reason: 'step crashed mid-way' } });
+  mid.end({ status: 'failed', result: { summary: null, question: null, reason: 'step crashed mid-way' } });
   assert.deepEqual(runDraft(stateOf(runId)), committed);
   assert.deepEqual(readDraft(tree), committed);
 
@@ -354,7 +365,7 @@ test('flow draft failure and resume: a failed middle step leaves the draft uncha
   rmSync(join(tree, DRAFT_FILE), { force: true });
   mkdirSync(join(tree, DRAFT_FILE), { recursive: true });
   await advanceFlowRun(runId);
-  const [recover] = localSteps(runId, cfg, {});
+  const recover = localSteps(runId, cfg, {})[0]!;
   assert.equal(recover.step, 'recover');
   assert.deepEqual(readDraft(tree), committed);
   assert.ok(recover.brief.includes('keep-this-decision'));
@@ -367,10 +378,10 @@ test('flow draft failure and resume: a failed middle step leaves the draft uncha
       { id: 'b', title: 'Part B', body: 'Body B', blockedBy: ['a'] },
     ],
   });
-  recover.end({ status: 'done', result: { summary: 'bad cycle', reason: null } });
-  const recoverStep = stateOf(runId).steps.find((s) => s.step === 'recover');
+  recover.end({ status: 'done', result: { summary: 'bad cycle', question: null, reason: null } });
+  const recoverStep = stateOf(runId).steps.find((s) => s.step === 'recover')!;
   assert.equal(recoverStep.transition, 'fail');
-  assert.match(recoverStep.reason, /cycle/);
+  assert.match(recoverStep.reason!, /cycle/);
   assert.deepEqual(runDraft(stateOf(runId)), committed);
   assert.deepEqual(readDraft(tree), committed);
   drop(runId);
