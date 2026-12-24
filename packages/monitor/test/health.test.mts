@@ -21,6 +21,8 @@ function state() {
   const write = (name: string, doc: unknown) => writeFileSync(join(folder, name), typeof doc === 'string' ? doc : JSON.stringify(doc));
   write('watcher.json', { pid: process.pid, started: startTime(process.pid), polled: ago(0.5 / 60 * 60 / 30) });
   write('poll.json', { at: ago(0), ms: 700_000, red: { [REPO]: { oid: 'a'.repeat(40), since: ago(5) } } });
+  // acme/gone is no longer watched; its issue 7 of the watched repository is closed.
+  write('ready.json', { [REPO]: { read: ago(0), issues: [{ number: 4 }] }, 'acme/gone': { read: ago(0), issues: [{ number: 1 }] } });
   write('pulls.json', { repos: { [REPO]: { polled: ago(0) } }, pulls: { [`${REPO}#7`]: { headRefName: 'release-please--branches--main', checks: [{ conclusion: 'FAILURE' }], mergeStateStatus: 'CLEAN', createdAt: ago(60) } } });
   const ended = (issue: number, job: string, outcome: string | null, reason?: { class: string; text: string }) => ({ event: 'ended', at: ago(30), repo: REPO, issue, pr: null, job, kind: 'build', start: ago(31), exitAt: ago(30), active: 30, waits: { owner: 0, limit: 0, unwatched: 0, ci: 0 }, ownerWaits: [], outcome, sessionProvider: 'plain', agent: 'claude', model: 'm', effort: 'high', tokens: [{ agent: 'claude', model: 'm', account: null, subagent: false, reviewer: false, input_tokens: issue === 3 ? 90_000 : 1000, output_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 }], sessions: [], calls: { failed: 0, repeated: 0 }, version: '0.0.0', ...(reason ? { reason } : {}) });
   const merged = (issue: number, pr: number) => ({ event: 'closed', at: ago(24), repo: REPO, issue, pr, state: 'merged', pushed: ago(26), opened: ago(26), ci: [], reviews: [], questions: 0, owner: [], mergeCommit: 'b'.repeat(40) });
@@ -30,6 +32,9 @@ function state() {
     { event: 'claimed', at: ago(31), repo: REPO, issue: 3, pr: null }, ended(3, 'j3', null), merged(3, 13),
     { event: 'queued', at: ago(30), repo: REPO, issue: 4, pr: null },
     { event: 'queued', at: ago(8), repo: REPO, issue: 5, pr: null }, { event: 'claimed', at: ago(7), repo: REPO, issue: 5, pr: null }, ended(5, 'j5', 'failed', { class: 'no result', text: 'x' }),
+    { event: 'queued', at: ago(300), repo: 'acme/gone', issue: 1, pr: null },
+    { event: 'queued', at: ago(200), repo: REPO, issue: 7, pr: null },
+    { event: 'claimed', at: ago(31), repo: REPO, issue: 6, pr: null }, ...['a', 'b', 'c'].map((n) => ended(6, `j6${n}`, 'stopped', { class: 'stopped', text: 'its pull request merged while it ran' })),
   ];
   write('tasks.jsonl', lines.map((l) => JSON.stringify(l)).join('\n') + '\n');
   write('watcher.log', Array.from({ length: 6 }, (_, i) => `${ago(2)} error poll failed: boom ${i}`).join('\n') + '\n');
@@ -44,15 +49,15 @@ test('health checks: each area reads fixture state', () => {
   assert.deepEqual([by['watcher-alive']!.status, by['watcher-poll-duration']!.status, by['watcher-poll-duration']!.value], ['ok', 'fail', 700]);
   assert.deepEqual([by['merges-per-day']!.value, by['failed-runs']!.value, by['failed-runs']!.status], [0.43, 1, 'ok']);
   assert.equal(by['ready-to-merge-hours']!.value, 7);
-  assert.deepEqual([by['oldest-ready-wait']!.value, by['oldest-ready-wait']!.status], [30, 'fail']);
+  assert.deepEqual([by['oldest-ready-wait']!.value, by['oldest-ready-wait']!.status], [`${REPO}#4: 30`, 'fail']);
   assert.deepEqual([by[`branch-red:${REPO}`]!.status, by[`branch-red:${REPO}`]!.value], ['fail', 5]);
   assert.deepEqual([by[`release-pr:${REPO}`]!.status, by[`release-pr:${REPO}`]!.value], ['fail', 60]);
   assert.deepEqual([by['cpu-busy']!.value, by['cpu-busy']!.status], [90, 'warn']);
   assert.deepEqual([by['free-memory']!.status, by['leftover-containers']!.value, by['orphan-processes']!.status], ['warn', 2, 'ok']);
-  assert.deepEqual([by['log-errors']!.value, by['log-errors']!.status], [6, 'warn']);
+  assert.deepEqual([by['log-errors']!.value, by['log-errors']!.status], ['poll failed: boom N: 6', 'warn']);
   // Only a check that did not pass says what to do.
   assert.deepEqual([by['watcher-alive']!.fix, by['leftover-containers']!.fix], [null, 'Stop the containers `podman ps` or `docker ps` lists that no worker uses.']);
-  assert.deepEqual([by['repeated-job-failures']!.value, by['tokens-per-task']!.status], ['no result: 1', 'fail']);
+  assert.deepEqual([by['repeated-job-failures']!.value, by['tokens-per-task']!.value, by['tokens-per-task']!.status], ['no result: 1', `${REPO}#3: 90`, 'warn']);
   for (const c of out.checks) assert.ok(['ok', 'warn', 'fail', 'unknown'].includes(c.status) && c.command.startsWith('cedarloom '), c.id);
 });
 
