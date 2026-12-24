@@ -463,6 +463,8 @@ export const gitlab = (run: Run): RepositoryProvider => {
     editPullRequestBody: (repo, n, body) => { send('PUT', mrAt(repo, n), { description: inert(body) }); },
     uploadPullRequestImages: () => { throw new Error('the GitLab provider uploads no pictures'); },
     stackPullRequest: () => { throw new Error('the GitLab provider builds no stacked merge requests'); },
+    pageReads: () => { throw new Error('the GitLab provider reads no page data in one call'); },
+    projectFacts: () => { throw new Error('the GitLab provider reads no project facts'); },
     mergeStack: () => { throw new Error('the GitLab provider merges no stacked merge requests'); },
     // sha pins the head; auto_merge is never sent, so GitLab merges now or refuses.
     mergePullRequest: (repo, n, head) => { send('PUT', `${mrAt(repo, n)}/merge`, { sha: head, squash: true }); },

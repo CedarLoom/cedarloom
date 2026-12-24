@@ -12,6 +12,8 @@ export const giteaWrites = ({ flavor, get, send, all }: GiteaApi) => ({
   createPullRequest: (repo, head, base, title, body) => send<GtPr>('POST', `/repos/${repoPath(repo)}/pulls`, { head, base, title, body }).data.html_url,
   uploadPullRequestImages: () => { throw new Error(`the ${flavor} provider uploads no pictures`); },
   stackPullRequest: () => { throw new Error(`${flavor} has no stacked pull requests`); },
+  pageReads: () => { throw new Error(`the ${flavor} provider reads no page data in one call`); },
+  projectFacts: () => { throw new Error(`the ${flavor} provider reads no project facts`); },
   mergeStack: () => { throw new Error(`${flavor} has no stacked pull requests`); },
   editPullRequestBody: (repo, n, body) => {
     send('PATCH', `/repos/${repoPath(repo)}/pulls/${positiveId(n, 'pull request number')}`, { body });

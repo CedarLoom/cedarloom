@@ -22,6 +22,8 @@ export const azureWrites = (api: AzureApi) => {
 
     uploadPullRequestImages: () => { throw new Error('the Azure DevOps provider uploads no pictures'); },
     stackPullRequest: () => { throw new Error('Azure DevOps has no stacked pull requests'); },
+    pageReads: () => { throw new Error('the Azure DevOps provider reads no page data in one call'); },
+    projectFacts: () => { throw new Error('the Azure DevOps provider reads no project facts'); },
     mergeStack: () => { throw new Error('Azure DevOps has no stacked pull requests'); },
 
     editPullRequestBody: (repo, n, body) => {

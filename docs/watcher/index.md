@@ -124,7 +124,7 @@ It runs the plugin's watcher script, [`cedarloom.mts`](../../packages/watcher/sr
   - `unsettled.json` (each flow run whose end did not settle its issue's labels, and each alert fix's run from just before its end is recorded until its alerts are settled, so a watcher stopped in between settles it on its next poll; with when the end was first tried, until a poll settles it or the run's journal is gone);
   - `no-tries.json` (each follow-up of a pull request whose worker ended within 5 minutes without a result: its job, its count comment and when it ended, kept until all of the pull request's are 90 days old: the attempts the [follow-up counts](follow-ups.md#follow-ups) take back);
   - `poll.json` (when the last poll ended, its duration in milliseconds and each repository whose default branch is red, with its red commit and since when; `cedarloom health` reads it);
-  - `pulls.json` (per watched repository its poll time and resolved config, and per open pull request `owner/repo#n` its fields as the repository provider lists them, with `checks` in the provider's neutral check shape and `updatedAt`, written after each poll; `cedarloom todo` reads it while younger than two polls);
+  - `pulls.json` (per watched repository its poll time and resolved config, and per open pull request `owner/repo#n` its fields as the repository provider lists them, with `checks` in the provider's neutral check shape and `updatedAt`, and the [stored answers](#stored-answers), written after each poll);
   - `run-heads.json` (the head repository of each GitHub Actions run by run id, kept 30 days, shared with `cedarloom todo`);
   - `clean-now` (the request of `cedarloom clean`, which the next poll deletes as it reads it);
   - `disk.json` (the disk CedarLoom's leftovers use by kind and what the last cleanup kept, why: [Disk use](scheduled.md#disk-use); `status` and `doctor` print it);
@@ -162,6 +162,15 @@ The watcher and its supervisor write `watcher.log`, one line each: `<time> <leve
 A `watcher.log` over 10 MB moves at the end of a poll to a part beside it, `watcher.log.<time of the move>`, and starts empty. Every reader of the log (`status`, `cedarloom logs --json`, `/kaizen`, the report and the mishap detectors) reads the parts in time order before it, from the newest part moved before the time it reads from (`status` from the last 7 days, or the running watcher's start when that is earlier); `cedarloom logs` prints the current file's last lines. The daily cleanup deletes what is older than `watch.logDays` (90 days by default): each part moved before then, each line of `sessions.jsonl` written before then, each [action log](../monitor.md#action-log) of a day before then, each line of `actions.jsonl` ([History](../monitor.md#history)) written before then, every event of a task in `tasks.jsonl` whose newest event is older, and each [salvage folder](scheduled.md#salvage) last changed before then. A `sessions.jsonl` line without a time stays.
 
 `worker.log` in a `plain` worker's job folder holds the worker CLI's stderr and, after each run of the CLI, a line `<time> worker ended: <exit code or signal>`, whatever the log level ([The plain provider](../providers/session.md#the-plain-provider)).
+
+## Stored answers
+
+After its starts, each poll stores in `pulls.json` what the commands that only show need from GitHub, so they ask it for nothing: per repository the open pull requests, the default branch with its checks and `cedarloom.json`, the issues labelled `cl:needs-human` or `cl:needs-decision` with their open question, the issues a pull request closes or an issue blocks, the comments of your own pull requests, your merged pull requests, the latest release with the commits since, and the count of open issues.
+
+- `overview`, `todo`, `status`, `pr`, `watch list` and `project` without a repository take an answer from there while it is younger than two polls (6 minutes): the release, the issue count and the branch rules a pull request breaks up to 15 minutes, CedarLoom's own latest release an hour and two polls. For one missing or older, they ask the host, for that call alone. Their `--json` has `reads`, per repository `{"repo", "at"}`, when the oldest data they show of it was read.
+- A command that decides or changes something always asks the host: `merge`, `todo --check`, `todo --refresh`, `answer`, `ready`, and the watcher's own merges and starts.
+- A poll reads again only what changed: the default branch's file, the release and the merged pull requests once its head moved, comments and questions once their pull request or issue was updated. The release and the issue count are also read every third poll.
+- Only a repository whose repository and issue providers are both GitHub has stored answers beside its open pull requests. One GitHub did not answer keeps its last ones, which age out.
 
 ## Change probe
 

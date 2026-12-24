@@ -11,7 +11,6 @@ import { HOUR, isObject } from './values.mts';
 // host: every call goes to the host; stored: a kept answer first; local: a kept answer only, up to LOCAL_TTL old.
 let from: 'host' | 'stored' | 'local' = 'host';
 export const takeStored = (local = false) => { from = local ? 'local' : 'stored'; };
-export const storing = () => from !== 'host';
 
 // How old an answer may be where not two polls: the watcher reads it less often than each poll.
 const AGES: Record<string, number> = { 'repository projectFacts': HOUR / 4, 'page blocked': HOUR / 4, 'page release': HOUR + PULLS_TTL };

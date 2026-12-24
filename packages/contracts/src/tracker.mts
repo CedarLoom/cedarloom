@@ -81,6 +81,11 @@ const STACKS = { level: 'emulated', note: 'sequential pull requests: the next pa
 const STACK_OP = (note: string, source?: string) => ({ level: 'unbuilt', note, ...(source ? { source } : {}), issue: 2691 }) as const;
 const NO_SETTINGS = { level: 'host', note: 'none of the settings doctor compares is read here' } as const;
 const NO_STACK_OP = (note: string) => ({ level: 'host', note }) as const;
+// A provider without the read of the pages' data: the commands that show it make each call alone.
+const NO_PAGE_READS = {
+  pageReads: { level: 'none', note: 'the commands that show its data make each call alone' },
+  projectFacts: { level: 'none', note: 'the Projects page shows them of GitHub alone' },
+} as const;
 const NO_IMAGES = { level: 'unbuilt', note: 'its pictures show as N/A', issue: 2944 } as const;
 const RULES_LATER = (note: string) => ({ level: 'unbuilt', note, issue: 2575 }) as const;
 // GitLab and Azure DevOps: no alert of theirs gets a fix run, so none waits for a tool.
@@ -130,6 +135,7 @@ export const REPOSITORY_PROVIDERS: Record<string, HostedProvider<RepositoryRow>>
     activeWorkflows: { level: 'emulated', note: "a project's pipeline counts as its one workflow" },
     stacks: STACKS,
     uploadPullRequestImages: NO_IMAGES,
+    ...NO_PAGE_READS,
     stackPullRequest: STACK_OP('a merge request that targets another one\'s source branch is a stack, which glab stack (an experiment) manages', 'https://docs.gitlab.com/user/project/merge_requests/reviews/stacked_merge_requests/'),
     mergeStack: STACK_OP('a merge train takes the merge requests of a stack in order (Premium)', 'https://docs.gitlab.com/ci/pipelines/merge_trains/'),
   } },
@@ -139,6 +145,7 @@ export const REPOSITORY_PROVIDERS: Record<string, HostedProvider<RepositoryRow>>
     dequeuePullRequest: { level: 'unbuilt', note: 'Gitea 29.0 (unreleased) adds a merge queue API', source: GITEA_API, issue: 2519 },
     mergeQueue: { level: 'unbuilt', note: 'Gitea 29.0 (unreleased) adds a merge queue API', source: GITEA_API, issue: 2519 },
     uploadPullRequestImages: NO_IMAGES,
+    ...NO_PAGE_READS,
     stackPullRequest: NO_STACK_OP('no stack feature: a pull request on another one\'s branch retargets once that one merges (unverified)'),
     mergeStack: NO_STACK_OP('no stack feature'),
   } },
@@ -151,6 +158,7 @@ export const REPOSITORY_PROVIDERS: Record<string, HostedProvider<RepositoryRow>>
     enqueuePullRequest: { level: 'host', note: 'no merge queue', source: FORGEJO_API },
     dequeuePullRequest: { level: 'host', note: 'no merge queue', source: FORGEJO_API },
     uploadPullRequestImages: NO_IMAGES,
+    ...NO_PAGE_READS,
     stackPullRequest: NO_STACK_OP('no stack feature: a pull request on another one\'s branch retargets once that one merges'),
     mergeStack: NO_STACK_OP('no stack feature'),
   } },
@@ -181,6 +189,7 @@ export const REPOSITORY_PROVIDERS: Record<string, HostedProvider<RepositoryRow>>
     teamSlug: { level: 'emulated', note: "a team's id stands for its slug" },
     stacks: STACKS,
     uploadPullRequestImages: NO_IMAGES,
+    ...NO_PAGE_READS,
     stackPullRequest: NO_STACK_OP('no stack feature: the target branch of a pull request changes by hand'),
     mergeStack: NO_STACK_OP('no stack feature'),
   } },
@@ -513,9 +522,9 @@ export type RepositoryProvider = RepositoryLinks & {
   // default branch's head; null for a repository the answer lacks. The read fails as a whole.
   openPullRequests(asks: { repo: string; list: number }[]): (OpenPullRequests | null)[];
   // In one read, what the pages show of each of asks beside its open pull requests, and the ProjectFacts of each of repos; null for a
-  // repository the answer lacks. Only GitHub has them.
-  pageReads?(asks: PageAsk[]): (PageRead | null)[];
-  projectFacts?(repos: string[]): (ProjectFacts | null)[];
+  // repository the answer lacks. Only GitHub has them, any other provider throws.
+  pageReads(asks: PageAsk[]): (PageRead | null)[];
+  projectFacts(repos: string[]): (ProjectFacts | null)[];
   // The checks of commit sha in repo, all pages.
   commitChecks(repo: string, sha: string): Check[];
   // The checks on the heads of repo's 20 most recently updated open or merged pull requests, the first 100 of each.

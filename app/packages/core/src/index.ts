@@ -146,7 +146,6 @@ export {
 export {
   CapChange,
   HoldChange,
-  CheckState,
   AttentionMark,
   AttentionMarks,
   MarkAction,

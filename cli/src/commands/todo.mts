@@ -76,7 +76,7 @@ function todoArgs(args: string[]): Todo {
 type Todo = { name: 'todo'; json: boolean; refresh: boolean; local: boolean; script?: string; check?: { kind: string; target: string } };
 export default command({
   help: { order: 340, text: `  todo [--json | --script <file>] [--refresh | --local]
-                                   the open steps only the owner can take, from the watcher's pulls.json while fresh (--refresh reads the host,
+                                   the open steps only the owner can take, from what the watcher stored while fresh (--refresh reads the host,
                                    --local only this machine's files),
                                    or one bash script that runs them, each after a y/N` },
   parse: todoArgs,

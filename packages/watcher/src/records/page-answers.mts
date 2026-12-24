@@ -131,7 +131,7 @@ export function pageAnswers(repos: string[], poll: Poll): Map<string, HostAnswer
   for (let i = 0; i < all.length; i += PART) {
     const part = all.slice(i, i + PART);
     try {
-      const read = repositoryOf(part[0]!.repo).pageReads!(part.map((r) => r.ask));
+      const read = repositoryOf(part[0]!.repo).pageReads(part.map((r) => r.ask));
       part.forEach((r, j) => { if (read[j]) { fill(r, read[j], of); found.set(r.repo.toLowerCase(), r.answers); } });
     } catch (e) { note(poll, 'pages', `their data not read, the commands read GitHub until a poll does: ${message(e)}`, 'warn'); }
   }

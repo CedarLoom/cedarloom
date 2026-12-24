@@ -89,7 +89,7 @@ export type WatchedRepos = z.infer<typeof WatchedRepos>;
 export const ModeChange = z.strictObject({ repo: RepoName, workMode: WorkMode });
 
 /** The state GitHub rolls up of the checks of a commit. */
-export const CheckState = z.enum(['SUCCESS', 'FAILURE', 'ERROR', 'PENDING', 'EXPECTED']);
+const CheckState = z.enum(['SUCCESS', 'FAILURE', 'ERROR', 'PENDING', 'EXPECTED']);
 
 /**
  * `cedarloom project --json`: what GitHub tells of each repository watched there: its open issues, its latest release,

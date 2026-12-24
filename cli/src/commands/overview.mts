@@ -224,7 +224,7 @@ function printOverview(o: Overview) {
 
 export default command({
   help: { order: 440, text: `  overview [--json] [--since <t>] [--local]
-                                   the watcher's health, its limits' use, work in progress, open pull requests, merges within --since (24h; m, h or d), ready issues with their blockers, held and next starts; --local reads only this machine's files, without the merges` },
+                                   the watcher's health, its limits' use, work in progress, open pull requests, merges within --since (24h; m, h or d), ready issues with their blockers, held and next starts; --local reads only this machine's files` },
   parse(args) {
     const usage = 'overview [--json] [--since <number>m|h|d] [--local]', flags = scan(args, { json: { multiple: true }, local: {}, since: { value: 'text', multiple: true } }, usage), text = flags.one('since');
     const since = text === undefined ? null : /^([1-9]\d{0,5})([mhd])$/.exec(text);
