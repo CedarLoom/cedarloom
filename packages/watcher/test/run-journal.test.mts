@@ -185,7 +185,7 @@ test("run journal: the verdicts a job's reviews wrote are recorded at its end, e
   assert.equal(readJournal('review').events.filter((e) => e.event === 'verdict.recorded').length, 0);
 });
 
-test("run journal: a verdict's finding texts stay in the run journal: the task record, the reports and the run listing hold counts alone", async () => {
+test("run journal: a verdict's finding texts stay in the run journal: the task record and the run listing hold counts alone", async () => {
   const worktree = mkdtempSync(join(root, 'wt-r-'));
   const git = initRepo(worktree);
   git('checkout', '-qb', 'feature');

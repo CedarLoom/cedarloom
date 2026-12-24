@@ -33,6 +33,7 @@ test('review verdict: counts come from the findings file, which is cut at 50 fin
   assert.match(taken.stderr, /2 findings past 50 left out/);
   assert.match(taken.stderr, /text of last cut to 200 characters/);
   assert.equal(verdict('--findings', findingsIn(root, [finding({ severity: 'Major' })])).status, 2);
+  assert.equal(verdict('--findings', findingsIn(root, [finding(), finding()])).status, 2);
   assert.equal(verdict('--findings', findingsIn(root, [finding({ file: '../x' })])).status, 2);
   assert.equal(readFileSync(join(worktree, '.cedarloom', 'verdicts.jsonl'), 'utf8').trim().split('\n').length, 1);
 });
@@ -56,6 +57,8 @@ test('review verdict: a finding keeps its key when its line moves, and in a rech
   const [moved, other] = keys(1, { id: 'opus-7', line: 4, text: 'still there' }, { id: 'opus-8', line: 5 });
   assert.equal(moved, before);
   assert.notEqual(other, before);
+  const [one, two] = keys(1, { id: 'opus-1', line: 4 }, { id: 'opus-9', line: 4 });
+  assert.notEqual(one, two);
   commit('added\nadded\nfirst\nconst broken = 2;\nother\n');
   assert.deepEqual(keys(2, { id: 'opus-7', line: 4 }), [before]);
 });
@@ -105,6 +108,19 @@ test('review verdict: surface with a spec on the base passes', () => {
   const { run } = specRepo(true);
   const result = run('verdict', 'main', '--reviewer', 'a', '--findings', findingsIn(mkdtempSync(join(tmpdir(), 'review-found-')), []), '--surface', 'README.md');
   assert.equal(JSON.parse(result.stdout).verdict, 'pass');
+});
+
+test('parseVerdict: a line whose counts are not those of its findings is refused', async () => {
+  const { parseVerdict } = await import('@cedarloom/config/verdict');
+  const item = { key: '0'.repeat(16), id: 'a-1', severity: 'Blocking', file: 'a', line: 1, text: 'x', taken: true };
+  const none = { blocking: 0, important: 0, minor: 0 };
+  const one = { ...none, blocking: 1 };
+  const line = { at: '2026-01-01T00:00:00.000Z', reviewer: 'a', round: 0, verdict: 'pass', headSha: 'a'.repeat(40), treeSha: 'a'.repeat(40), baseSha: 'a'.repeat(40), ruleHash: 'a'.repeat(64) };
+  const why = (over: Record<string, unknown>) => typeof parseVerdict(JSON.stringify({ ...line, ...over })) === 'string';
+  assert.equal(why({ verdict: 'fail', findings: one, raised: one, items: [item] }), false);
+  assert.equal(why({ findings: none, raised: none, items: [item] }), true);
+  assert.equal(why({ verdict: 'fail', findings: one, raised: one, items: [] }), true);
+  assert.equal(why({ findings: none }), true);
 });
 
 test('standing: a needs-human verdict holds the pull request whatever the passes, until a later verdict of its reviewer replaces it', async () => {

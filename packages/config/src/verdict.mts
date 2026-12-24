@@ -58,8 +58,18 @@ const isFinding = (v: unknown): v is Finding => {
     && typeof f['text'] === 'string' && Array.from(f['text']).length <= MAX_FINDING_TEXT && /^[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+$/u.test(f['text']) && typeof f['taken'] === 'boolean';
 };
 export const isFindingList = (v: unknown): v is Finding[] => Array.isArray(v) && v.length <= MAX_FINDINGS && v.every(isFinding);
-// A finding's total: a review.findings step may raise a taken finding's severity, so raised and taken compare as totals.
 export const total = (f: Findings): number => f.blocking + f.important + f.minor;
+export const countsOf = (list: Pick<Finding, 'severity'>[]): Findings => {
+  const of = (severity: Finding['severity']) => list.filter((f) => f.severity === severity).length;
+  return { blocking: of('Blocking'), important: of('Important'), minor: of('Minor') };
+};
+const exceeds = (a: Findings, b: Findings) => a.blocking > b.blocking || a.important > b.important || a.minor > b.minor;
+// Whether the counts of a line are those of its findings: raised all of them, findings the taken ones, which a cut keeps first.
+function miscounted(findings: Findings, raised: Findings, items: Finding[], cut: number): boolean {
+  const taken = items.filter((f) => f.taken);
+  return total(raised) !== items.length + cut || (cut > 0 && items.length !== MAX_FINDINGS) || taken.length !== Math.min(total(findings), MAX_FINDINGS)
+    || exceeds(countsOf(items), raised) || exceeds(countsOf(taken), findings) || exceeds(findings, raised);
+}
 
 // The hash of the rule a review ran under: its risk class and that class's gates (flow.gates), in a fixed key order.
 export const ruleHashOf = (risk: Risk, gate: Gate) => createHash('sha256').update(JSON.stringify([risk, ...GATE_FIELDS.map((f) => gate[f])])).digest('hex');
@@ -84,13 +94,12 @@ export function parseVerdict(line: string): Verdict | string {
   const f = v['findings'];
   if (f !== undefined && !isFindings(f)) return 'findings is no count of blocking, important and minor';
   const r = v['raised'];
-  if (r !== undefined) {
-    if (!isFindings(r)) return 'raised is no count of blocking, important and minor';
-    if (f === undefined) return 'raised without findings';
-    if (total(r) < total(f)) return 'raised is fewer findings than taken';
-  }
-  if (v['items'] !== undefined && (f === undefined || !isFindingList(v['items']))) return `items is no list of at most ${MAX_FINDINGS} findings with counts`;
-  if (v['cut'] !== undefined && (v['items'] === undefined || !count(v['cut']))) return 'cut is no count of findings left out of items';
+  if (r !== undefined && !isFindings(r)) return 'raised is no count of blocking, important and minor';
+  const { items, cut = 0 } = v;
+  if ((f === undefined) !== (r === undefined) || (f === undefined) !== (items === undefined)) return 'findings, raised and items come together';
+  if (items !== undefined && !isFindingList(items)) return `items is no list of at most ${MAX_FINDINGS} findings`;
+  if (!count(cut) || (items === undefined && v['cut'] !== undefined)) return 'cut is no count of findings left out of items';
+  if (items !== undefined && miscounted(f as Findings, r as Findings, items, cut)) return 'findings and raised are not the counts of items';
   if (v['verdict'] === 'needs-human') {
     if (typeof v['reason'] !== 'string' || !REVIEWER.test(v['reason']) || f !== undefined) return 'needs-human requires a one-line reason and no counts';
   } else if (v['reason'] !== undefined || v['verdict'] !== verdictOf(f ?? null)) return `verdict ${String(v['verdict'])} does not match its findings`;

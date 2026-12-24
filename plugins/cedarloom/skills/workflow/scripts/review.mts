@@ -54,7 +54,7 @@ import { appendTo, fileList, gitOut, keptOut, runStep, writePoint, type StepVerd
 import { openRoutes, readAccounts } from '@cedarloom/config/provider-reads';
 import { accountsMap, commandLabel, defaultModel, described, gitEnv, GRADES, listedModels, pickReviewer, Refused, resolveConfig, plainFile, rowsOn, SANDBOXED_REVIEW, type Reviewer, withEffort } from '@cedarloom/config/config';
 import { help } from '@cedarloom/shared/help';
-import { FINDING_ID, isFindingFile, MAX_FINDING_TEXT, MAX_FINDINGS, parseVerdict, REVIEWER, ruleHashOf, SEVERITIES, verdictOf, VERDICTS, type Finding, type Findings } from '@cedarloom/config/verdict';
+import { countsOf, FINDING_ID, isFindingFile, MAX_FINDING_TEXT, MAX_FINDINGS, parseVerdict, REVIEWER, ruleHashOf, SEVERITIES, verdictOf, VERDICTS, type Finding, type Findings } from '@cedarloom/config/verdict';
 
 const USAGE = 'usage: node review.mts before <base> <brief file> --risk routine|elevated|critical [--round <n>] [--blocking-fixed] [--rejected]\n       node review.mts run <base> <brief file> --risk routine|elevated|critical [--round <n>] [--blocking-fixed] [--rejected] [--agent claude|codex|antigravity|opencode|copilot] [--skip <agent>|<candidate>]...\n       node review.mts verdict <base> --risk routine|elevated|critical --reviewer <name> [--round <n>] (--findings <file> [--surface <path>]... | --needs-human <reason> | --void)\n       node review.mts findings <base> <reviews file> --risk routine|elevated|critical [--round <n>]';
 // The severities a review.findings raise may take a finding to.
@@ -69,10 +69,13 @@ function givenIn(file: string): Given[] {
   let raw: unknown;
   try { raw = JSON.parse(readFileSync(file, 'utf8')); } catch (e) { throw new Refused(`--findings ${file}: ${(e as Error).message}`); }
   if (!Array.isArray(raw)) throw new Refused(`--findings ${file}: it holds no JSON list`);
+  const ids = new Set<string>();
   return raw.map((f: Partial<Record<keyof Given, unknown>> | null, i) => {
     const wrong = (key: string) => new Refused(`--findings ${file}: findings[${i}].${key} is missing or malformed`);
     const { id, severity, file: path, line = null, text, taken } = f ?? {};
-    if (typeof id !== 'string' || !FINDING_ID.test(id)) throw wrong('id');
+    // One id twice would give two findings one earlier key.
+    if (typeof id !== 'string' || !FINDING_ID.test(id) || ids.has(id)) throw wrong('id');
+    ids.add(id);
     if (!(SEVERITIES as readonly unknown[]).includes(severity)) throw wrong('severity');
     if (!isFindingFile(path)) throw wrong('file');
     if (line !== null && !(Number.isSafeInteger(line) && (line as number) > 0)) throw wrong('line');
@@ -82,11 +85,6 @@ function givenIn(file: string): Given[] {
     return { id, severity: severity as Given['severity'], file: posix.normalize(path), line: line as number | null, text: plain, taken };
   });
 }
-
-const counted = (list: Given[]): Findings => {
-  const of = (severity: Given['severity']) => list.filter((f) => f.severity === severity).length;
-  return { blocking: of('Blocking'), important: of('Important'), minor: of('Minor') };
-};
 
 // The findings the line holds, at most MAX_FINDINGS, the taken and most severe first, each text cut; a note says what was cut.
 function cutOf(list: Given[]): Given[] {
@@ -116,6 +114,23 @@ function lineAt(git: string, top: string, head: string, file: string, line: numb
   return text.split('\n')[line - 1]?.trim() || null;
 }
 
+// The findings with their keys: the earlier one of the same id and file, else one of the file and the text of its line at head (its
+// own text where head holds no such line). Two findings of one list on one line get keys of their own.
+// shortcut: across rounds and checkouts a key follows the line, so two defects that trade places on one line, or identical lines of one
+// file, can be taken for each other; add the recorded keys of the pull request to the recheck's brief once that misleads a loop.
+function keyed(git: string, top: string, head: string, list: Given[], earlier: Map<string, string>): Finding[] {
+  const used = new Set(list.flatMap((f) => earlier.get(`${f.id} ${f.file}`) ?? []));
+  return list.map((f) => {
+    let key = earlier.get(`${f.id} ${f.file}`);
+    if (key === undefined) {
+      const at = (f.line !== null && lineAt(git, top, head, f.file, f.line)) || f.text;
+      for (let n = 0; key === undefined || used.has(key); n++) key = createHash('sha256').update(JSON.stringify([f.file, at, ...(n ? [n] : [])])).digest('hex').slice(0, 16);
+      used.add(key);
+    }
+    return { key, ...f };
+  });
+}
+
 // The verdict command: one line for reviewer on HEAD.
 function verdict(base: string, risk: Risk, reviewer: string, round: number, given: Given[] | null, reason: string | undefined, surface: string[]): void {
   const git = gitProgram();
@@ -125,7 +140,7 @@ function verdict(base: string, risk: Risk, reviewer: string, round: number, give
   const gate = config.flow.gates[risk];
   const headSha = gitOut(git, ['rev-parse', '--verify', 'HEAD^{commit}']);
   const baseSha = gitOut(git, ['merge-base', base, headSha]);
-  const findings = given && counted(given.filter((f) => f.taken));
+  const findings = given && countsOf(given.filter((f) => f.taken));
   // A repository without reviewSpecs has not opted in, and a taken Blocking or Important finding stays a fail the fix round works on.
   if (surface.length && config.reviewSpecs && verdictOf(findings) !== 'fail') {
     const links = linkedSpecs(git, config.reviewSpecs, baseSha, surface);
@@ -135,10 +150,8 @@ function verdict(base: string, risk: Risk, reviewer: string, round: number, give
   keptOut(git, top, VERDICTS, VERDICTS);
   const counts: Record<string, unknown> = {};
   if (!reason && given) {
-    const earlier = round > 0 ? earlierKeys(top, reviewer) : new Map<string, string>();
-    // shortcut: two findings on identical lines of one file share a key; hash the line before too once that misleads a reader.
-    const items = cutOf(given).map((f) => ({ key: earlier.get(`${f.id} ${f.file}`) ?? createHash('sha256').update(JSON.stringify([f.file, (f.line !== null && lineAt(git, top, headSha, f.file, f.line)) || f.text])).digest('hex').slice(0, 16), ...f }));
-    Object.assign(counts, { findings, raised: counted(given), items, ...(given.length > items.length ? { cut: given.length - items.length } : {}) });
+    const items = keyed(git, top, headSha, cutOf(given), round > 0 ? earlierKeys(top, reviewer) : new Map());
+    Object.assign(counts, { findings, raised: countsOf(given), items, ...(given.length > items.length ? { cut: given.length - items.length } : {}) });
   }
   const line = { at: new Date().toISOString(), reviewer, round, verdict: reason ? 'needs-human' : verdictOf(findings), ...(reason ? { reason } : {}), headSha, treeSha: gitOut(git, ['rev-parse', '--verify', `${headSha}^{tree}`]), baseSha, ruleHash: ruleHashOf(risk, gate), ...counts };
   appendTo(join(top, VERDICTS), `${JSON.stringify(line)}\n`);
