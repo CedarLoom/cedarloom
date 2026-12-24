@@ -151,12 +151,26 @@ const Plotted = ({ point, xOf, yOf, top }: Parameters<typeof Ranges>[0]): ReactN
   </g>
 );
 
-// The setups the chart leaves out, in a line that stays empty without one.
-const Absent = ({ names }: { names: readonly string[] }): ReactNode => (
-  <Text size="sm" c="dimmed" mih="1.5rem">
-    {names.length > 0 && text('ui.bench.absent', { setups: names.join(', ') })}
-  </Text>
-);
+// The setups the chart leaves out, in the room all of them would take, so it moves nothing as their values arrive.
+const Absent = ({
+  looked,
+  points,
+  nameOf,
+}: {
+  looked: readonly Named[];
+  points: readonly Point[];
+  nameOf: (setup: string) => string;
+}): ReactNode => {
+  const absent = looked.filter(({ setup }) => !points.some((point) => point.setup === setup));
+  const line = (named: readonly Named[]) =>
+    named.length > 0 && text('ui.bench.absent', { setups: named.map(({ setup }) => nameOf(setup.setup)).join(', ') });
+  return (
+    <Text size="sm" c="dimmed" component="div" className="bench-absent">
+      <span aria-hidden>{line(looked)}</span>
+      <span>{line(absent)}</span>
+    </Text>
+  );
+};
 
 /** The setups by their score against cost, tokens or time, each with its likely ranges, the one of today and the recommended one named. */
 export const SetupChart = ({
@@ -201,11 +215,7 @@ export const SetupChart = ({
           ))
         }
       />
-      <Absent
-        names={looked
-          .filter(({ setup }) => !points.some((point) => point.setup === setup))
-          .map(({ setup }) => nameOf(setup.setup))}
-      />
+      <Absent looked={looked} points={points} nameOf={nameOf} />
     </Section>
   );
 };

@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { escaped } from '@cedarloom/shared/child';
 import { holder } from '@cedarloom/shared/lock';
 import { redact } from '@cedarloom/shared/redact';
+import { sameRepo } from '@cedarloom/shared/repository';
 import type { Risk } from '@cedarloom/shared/ranks';
 import { benchLines, type Configuration, counts, isObject, labelOf, type Run, rowsOf, tokensOf } from '@cedarloom/watcher/bench-lines';
 import { stateFolder } from '@cedarloom/shared/state';
@@ -19,17 +20,19 @@ import type { Env } from './session.mts';
 // unseen before its first try. setups: each configuration by the name the report gives it, also a planned one without a try. tokens: null where those of a try that counts were not read. usd: null where a try has no price.
 export type Summary = { run: string; suite: string; repo: string | null; started: string; ended: string | null; state: 'running' | 'done' | 'stopped'; stopped: string | null; setups: { setup: string; configuration: Configuration }[]; tasks: number; planned: number | null; tries: number; solved: number; ms: number | null; tokens: number | null; usd: number | null };
 type Cells = Run['cells'];
-type Latest = { suite: string; started: string; ended?: string; stopped?: string | null; repo?: string | null; k?: number; cells?: Cells };
+type Latest = { suite: string; started: string; pid?: number; ended?: string; stopped?: string | null; repo?: string | null; k?: number; cells?: Cells };
 type Recorded = { summary: Summary; lines: Run[]; k: number | null; cells: Cells };
 
 const idOf = (started: string) => started.replace(/\D/g, '');
 
-// The state of the latest bench run and whether it still runs: the running process that holds the bench's lock; null without one.
+// The state of the latest bench run and whether it still runs: its own process, while that holds the bench's lock, which a run after it
+// takes before it writes its state; null without one.
 function latest(env: Env): { latest: Latest; running: number | null } | null {
   let state: unknown;
   try { state = JSON.parse(readFileSync(join(stateFolder(env), BENCH_RUN), 'utf8')); } catch (e) { if (e instanceof SyntaxError || (e as NodeJS.ErrnoException).code === 'ENOENT') return null; throw e; }
   if (!isObject(state) || typeof state['suite'] !== 'string' || typeof state['started'] !== 'string') return null;
-  return { latest: state as Latest, running: state['ended'] === undefined ? holder(join(stateFolder(env), BENCH_LOCK)) : null };
+  const pid = state['ended'] === undefined ? holder(join(stateFolder(env), BENCH_LOCK)) : null;
+  return { latest: state as Latest, running: pid === state['pid'] ? pid : null };
 }
 
 // The configurations of a run in the order of its plan, each under the names of its lines (row), one without a line under its own label.
@@ -85,7 +88,7 @@ export type Today = (risk: Risk) => Pick<Configuration, 'agent' | 'model' | 'eff
 // shortcut: a candidate models.build names for one issue size alone is not looked at, until a run's advice is given per size.
 const usesToday = (today: Today) => (r: Run) => {
   const c = r.configuration, own = today(r.risk ?? 'routine');
-  return own !== undefined && c.agent === own.agent && c.model === own.model && c.effort === own.effort && c.variant === 'full' && [c.version, c.review, c.settings, c.tokenCap].every((v) => v === undefined);
+  return own !== undefined && c.agent === own.agent && c.model === own.model && c.effort === own.effort && c.variant === 'full' && [c.version, c.flow, c.review, c.settings, c.tokenCap].every((v) => v === undefined);
 };
 
 // One task of a run at one of its configurations: its tries that count, those solved, the numbers of all of them, those the run planned, and the score.
@@ -133,9 +136,11 @@ export function showRun(env: Env, id: string, owner: Owner, today: Today, now = 
   };
 }
 
-// The suite, tasks, configurations and tries per task of a recorded run, for a run of the same plan and to grade it again.
-export function planned(env: Env, id: string, now = Date.now()): { suite: string; started: string; cells: Cells; k: number } {
+// The suite, tasks, configurations and tries per task of a recorded run, for a run of the same plan and to grade it again. Refused in
+// another repository than its own (repo, the current one's origin), whose suite of that name holds other tasks.
+export function planned(env: Env, id: string, repo: string | undefined, now = Date.now()): { suite: string; started: string; cells: Cells; k: number } {
   const { summary, cells, k } = found(env, id, now);
+  if (summary.repo !== null && !sameRepo(summary.repo, repo)) throw new Error(`the bench run ${id} is one of ${escaped(summary.repo)}: run this in its clone`);
   if (k === null || !cells.length) throw new Error(`the bench run ${id} records no plan`);
   return { suite: summary.suite, started: summary.started, cells, k };
 }

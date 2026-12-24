@@ -1,7 +1,7 @@
 /* The pages of a bench run and its tries: every value has its place before it is known, so a running bench moves nothing. */
 .bench-facts {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1.6fr)) repeat(4, minmax(0, 1fr));
   gap: var(--cl-space-sm) var(--cl-space-lg);
   margin: 0;
 }
@@ -25,6 +25,31 @@
   flex-wrap: wrap;
   gap: var(--cl-space-xs);
   align-items: center;
+}
+
+.bench-beside {
+  display: flex;
+  gap: var(--cl-space-md);
+  align-items: center;
+  height: 2.5rem;
+  overflow: auto hidden;
+  white-space: nowrap;
+}
+
+.bench-beside > * {
+  flex: none;
+}
+
+.bench-absent {
+  display: grid;
+}
+
+.bench-absent > * {
+  grid-area: 1 / 1;
+}
+
+.bench-absent > [aria-hidden] {
+  visibility: hidden;
 }
 
 .bench-advice {
@@ -165,6 +190,13 @@ a.bench-cell:hover {
   max-height: 32rem;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+/* Narrower, six facts in a row would cut the dates off. */
+@media (max-width: 78em) {
+  .bench-facts {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 }
 
 @media (max-width: 48em) {

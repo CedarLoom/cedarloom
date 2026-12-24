@@ -57,8 +57,7 @@ const GridCell = ({
 }): ReactNode => {
   const inside = (
     <>
-      <strong>{scoreText(cell.score)}</strong>
-      <small>{cellText(cell)}</small>
+      <strong>{scoreText(cell.score)}</strong> <small>{cellText(cell)}</small>
     </>
   );
   const [only, more] = cell.tries;
