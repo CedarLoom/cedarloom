@@ -30,7 +30,7 @@ npx @cedarloom/app
 
 It opens a page on your computer and runs until you press Ctrl+C. For the short name `cedarloom-app`, install it once with `npm i -g @cedarloom/app`.
 
-Every view reads the output of the [`cedarloom` command](https://cedarloom.github.io/cedarloom/cli) at the app's own version, which `cedarloom capabilities --json` prints (`cedarloom update` brings both to one version, and the app's Update CedarLoom button runs it and restarts the app at that version), and Projects also reads `gh`; without them, those views say how to install the command.
+Every view reads the output of the [`cedarloom` command](https://cedarloom.github.io/cedarloom/cli) at the app's own version, which `cedarloom capabilities --json` prints (`cedarloom update` brings both to one version, and the app's Update CedarLoom button runs it and restarts the app at that version); without it, the views say how to install it.
 
 Pull requests lists your open pull requests, those that need you first; each opens a page with what it waits for, its workers, checks, reviews, timeline and cost, from `cedarloom pr`.
 

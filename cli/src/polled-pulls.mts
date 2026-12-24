@@ -12,8 +12,8 @@ import { isObject } from './values.mts';
 // status, conclusion null while pending.
 // by: who wrote it, read where the provider says (the plugin's Check); pulls.json's list read leaves it out.
 export type PrCheck = Check;
-// A pull request as todo reads it: files, the paths of its changed files the read gives, of changedFiles in all.
-export type Pr = { number: number; url: string; state: string; isDraft: boolean; isCrossRepository: boolean; headRefName: string; baseRefName: string; labels: { name: string }[]; mergeStateStatus: string; reviewDecision: string; checks: PrCheck[]; headRefOid: string; files: { path: string }[]; changedFiles: number; createdAt?: string | null };
+// A pull request as todo reads it: files, the paths of its changed files the read gives, of changedFiles in all, null where it gives none.
+export type Pr = { number: number; url: string; state: string; isDraft: boolean; isCrossRepository: boolean; headRefName: string; baseRefName: string; labels: { name: string }[]; mergeStateStatus: string; reviewDecision: string; checks: PrCheck[]; headRefOid: string; files: { path: string }[]; changedFiles: number | null; createdAt?: string | null };
 
 // The watcher's pulls.json: per repository its poll time and config, and per open pull request (owner/repo#n) its listed fields,
 // its checks in the plugin's neutral shape and updatedAt. openPrs takes a repository from it while its entry is younger than two polls (6 minutes).
@@ -84,7 +84,7 @@ export function readPolledPulls(ttl = PULLS_TTL): PolledPulls | null {
       invalid.add(lower);
       continue;
     }
-    const files = (v['files'] as { path: string }[] | undefined) ?? [];
+    const files = v['files'] as { path: string }[] | undefined;
     const author = v['author'];
     bucket.prs.push({
       number: n,
@@ -101,8 +101,8 @@ export function readPolledPulls(ttl = PULLS_TTL): PolledPulls | null {
       reviewDecision: (v['reviewDecision'] as string | null | undefined) ?? '',
       checks: v['checks'] as PrCheck[],
       headRefOid: v['headRefOid'],
-      files,
-      changedFiles: (v['changedFiles'] as number | undefined) ?? files.length,
+      files: files ?? [],
+      changedFiles: (v['changedFiles'] as number | undefined) ?? files?.length ?? null,
       createdAt: typeof v['createdAt'] === 'string' && v['createdAt'] ? v['createdAt'] : null,
     });
   }

@@ -1,4 +1,4 @@
-import { type AppRestart, type CliCompat, issueUrl, Refusal } from '@cedarloom/core';
+import { type AppRestart, issueUrl, Refusal } from '@cedarloom/core';
 import { Anchor, Button, Code, Group, Loader, Stack, Text } from '@mantine/core';
 import { type QueryClient, useQueryClient } from '@tanstack/react-query';
 import { useMatches } from '@tanstack/react-router';
@@ -141,12 +141,12 @@ export const CliUpdateButton = ({ client }: { client: Api }): ReactNode => {
 export const ReportLink = ({ params }: { params: Refusal['params'] }): ReactNode => {
   // The route's pattern, as its address may name a repository.
   const page = useMatches({ select: (matches) => matches.at(-1)?.routeId ?? '/' });
-  // As the banner asked for it, since the version of a `gh` document's refusal is that of `gh`.
-  const compat = useQueryClient().getQueryData<{ answer: { data?: CliCompat } }>(['cli-compat']);
-  const cli = params['program'] === 'cedarloom' ? params['version'] : compat?.answer.data?.version;
   return (
     <Anchor
-      href={issueUrl({ app: String(params['app']), cli: String(cli ?? 'unknown'), os: detectOs() }, { params, page })}
+      href={issueUrl(
+        { app: String(params['app']), cli: String(params['version'] ?? 'unknown'), os: detectOs() },
+        { params, page },
+      )}
       target="_blank"
       rel="noreferrer"
     >
