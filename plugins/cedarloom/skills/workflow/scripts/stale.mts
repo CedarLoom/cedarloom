@@ -5,8 +5,8 @@
 // checkout of its own pull request): the work is done or taken elsewhere. A pull request named with neither branch nor head, as a Jira
 // link without branch text, may be this checkout's: it ends nothing. Otherwise fetches
 // the default branch from origin and prints its commits since the merge base that touch a file the branch changed, committed,
-// uncommitted or untracked, one `git log --oneline` line each, and exits 0. Exit 2 on a usage error, an issue that does not exist,
-// or a failed gh or git call.
+// uncommitted or untracked, one `git log --oneline` line each, and exits 0. Exit 3 for an issue that does not exist, 2 on a usage
+// error or a failed gh or git call.
 import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { resolveConfig } from '@cedarloom/config/config';
@@ -49,7 +49,7 @@ function main(): number {
   const branch = git('rev-parse', '--abbrev-ref', 'HEAD').trim();
   const before = (oid: string) => { try { git('merge-base', '--is-ancestor', oid, 'HEAD'); return true; } catch { return false; } };
   const reason = staleReason(repo, Number(n), (pr) => pr.headRefName === branch || before(pr.headRefOid), arg);
-  if (reason === undefined) { console.error(`${arg}: no such issue`); return 2; }
+  if (reason === undefined) { console.error(`${arg}: no such issue`); return 3; }
   if (reason) { console.log(reason); return 1; }
   git('fetch', '--quiet', 'origin', 'HEAD');
   const base = git('merge-base', 'HEAD', 'FETCH_HEAD').trim();

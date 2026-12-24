@@ -53,6 +53,7 @@ else if (ctl.origin && args[0] === 'pr' && args[1] === 'edit') {
 else if (ctl.origin && args[0] === 'pr' && args[1] === 'view' && ctl.unread) { console.error('HTTP 502'); process.exit(1); }
 else if (ctl.origin && args[0] === 'pr' && args[1] === 'view') out({ number: 7, url: 'https://github.com/o/r/pull/7', state: ctl.state ?? 'OPEN', author: { login: 'me' }, body: ctl.uploads === undefined ? '' : readFileSync(file('pr-body.md'), 'utf8'), headRefName: ctl.branch, headRefOid: ctl.head ?? head(ctl.branch), baseRefName: 'main', isDraft: false, isCrossRepository: false, labels: ctl.labels ?? [], mergeStateStatus: 'BLOCKED', reviewDecision: '', autoMergeRequest: null, createdAt: '2026-12-01T00:00:00Z', closedAt: ctl.state === 'MERGED' ? new Date().toISOString() : null, mergedAt: ctl.state === 'MERGED' ? ctl.mergedAt ?? new Date().toISOString() : null, mergeCommit: null });
 else if (ctl.origin && args[0] === 'api' && args[1] === 'graphql' && args.join(' ').includes('statusCheckRollup')) { for (const c of ctl.checks ?? []) out(c); }
+else if (args.join(' ').includes('closedByPullRequestsReferences')) out({ data: { repository: { issue: { state: 'OPEN', labels: { nodes: [] }, closedByPullRequestsReferences: { nodes: [] } } } } });
 else out('[]');
 `, { mode: 0o755 });
 // New answers drop the branch rules the watcher kept from the old ones (packages/watcher/src/branch-rules.mts).

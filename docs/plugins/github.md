@@ -228,7 +228,10 @@ An issue of an outside tracker that `providers.issueMap` names, by its path or k
 
 - Exit 1, with the reason: the issue is closed, or an open or merged pull request of the repository closes it from another branch whose head is not the checkout's HEAD or before it. The task ends as done.
 - Otherwise it fetches the default branch and prints its commits since the merge base that touch a file the branch changed, one line each, and exits 0. Listed commits mean the session merges the default branch in.
-- Exit 2: a usage error, an issue that does not exist, or a failed gh or git call.
+- Exit 3: the issue does not exist.
+- Exit 2: a usage error, or a failed gh or git call.
+
+A [flow run](../watcher/index.md#flow-runs) runs the check itself, in the `stale-check` step and before each push to its pull request.
 
 ## Untrusted input
 

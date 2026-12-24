@@ -1959,3 +1959,34 @@ test('watcher merge of a review gate without a sandbox: the poll waits for the f
   assert.equal(held(), null);
   rmSync(journalPath(run.runId));
 });
+
+test('flow runner stale work: the step that opens the pull request ends a run whose ticket is done elsewhere, waits where it cannot be read, and gives the default branch\'s commits on the same files to the next agent step', async () => {
+  template('gate-look', 'checks', [gateStep('checks', 'checks', 'look'), skillStep('look', 'read-only', 'done'), end('done', 'done'), end('failed', 'failed')]);
+  const ticket = (state: string) => ['closedByPullRequestsReferences', { data: { repository: { issue: { state, labels: { nodes: [] }, closedByPullRequestsReferences: { nodes: [] } } } } }];
+  const closed = loose('gate-look');
+  closed.forge({ answers: [ticket('CLOSED')] });
+  const { outcome, reason, pr } = await advanceFlowRun(closed.runId);
+  assert.deepEqual([outcome, reason, pr], ['stopped', 'already done: o/r#1 is closed', null]);
+  // A run that started on a closed ticket builds it.
+  const late = loose('gate-look', { closed: true });
+  late.forge({ answers: [ticket('CLOSED')] });
+  assert.deepEqual([(await advanceFlowRun(late.runId)).status, stateOf(late.runId).pr], ['open', 7]);
+
+  const run = loose('gate-look');
+  writeFileSync(join(run.tree, 'a.txt'), 'ours\n');
+  inTree(run.tree, 'add', 'a.txt');
+  inTree(run.tree, 'commit', '-q', '-m', 'Change a.txt');
+  const origin = join(root, `origin-${n}`);
+  writeFileSync(join(origin, 'a.txt'), 'theirs\n');
+  inTree(origin, 'add', 'a.txt');
+  inTree(origin, 'commit', '-q', '-m', 'Follow this subject');
+  run.forge({ checks: [GREEN], answers: [['closedByPullRequestsReferences', 'no JSON']] });
+  assert.deepEqual([(await advanceFlowRun(run.runId)).status, stateOf(run.runId).pr], ['open', null]);
+  run.forge({ checks: [GREEN] });
+  assert.deepEqual([(await advanceFlowRun(run.runId)).steps.at(-1)!.step, stateOf(run.runId).pr], ['look', 7]);
+  poll();
+  const { job } = jobs().findLast((j) => j.flow?.run === run.runId)!, brief = readFileSync(join(root, `brief-${job}`), 'utf8'), hash = inTree(origin, 'rev-parse', '--short', 'HEAD');
+  assert.match(brief, new RegExp(`The default branch has 1 new commit since the run's base on files the run changed: ${hash}`));
+  assert.doesNotMatch(brief, /Follow this subject/);
+  drop(late.runId, run.runId);
+});

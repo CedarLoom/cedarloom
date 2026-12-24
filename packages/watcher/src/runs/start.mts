@@ -126,7 +126,7 @@ export function startFlowRun(given: FlowStart, hooks: FlowHooks = {}): string {
         writeFileSync(join(tmp, 'batch-issues.json'), JSON.stringify(start.batch.issues));
         recordArtifact(runId, { sourcePath: join(tmp, 'batch-issues.json'), name: 'batch-issues.json', kind: BATCH_ISSUES });
       }
-      writeFileSync(join(tmp, START), JSON.stringify({ sandbox: start.sandbox, baseBranch: start.base, base: head, continued, baseTree, labels: start.labels, origin, ...(start.stack === undefined ? {} : { stack: start.stack }), review: reviewConfigOf(start.config), files: start.files, clone: start.clone, decisions, ...(start.alerts ? { alerts: start.alerts } : {}), ...(start.retries === undefined ? {} : { retries: start.retries }), ...(start.red ? { red: start.red } : {}) }));
+      writeFileSync(join(tmp, START), JSON.stringify({ sandbox: start.sandbox, baseBranch: start.base, base: head, continued, baseTree, labels: start.labels, origin, ...(start.stack === undefined ? {} : { stack: start.stack }), review: reviewConfigOf(start.config), files: start.files, clone: start.clone, decisions, ...(start.alerts ? { alerts: start.alerts } : {}), ...(start.retries === undefined ? {} : { retries: start.retries }), ...(start.red ? { red: start.red } : {}), ...(start.closed ? { closed: true } : {}) }));
       recordArtifact(runId, { sourcePath: join(tmp, START), name: START, kind: 'run-start' });
       if (instructions.length) {
         writeFileSync(join(tmp, INSTRUCTIONS), JSON.stringify(Object.fromEntries(instructions.map((i) => [i.file, { sha256: i.sha256, text: i.text }]))));
