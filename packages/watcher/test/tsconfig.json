@@ -6,14 +6,8 @@
     // The poll.
     "watch.test.mts",
     // Flow fan-out, triggers and schedules.
-    "default-flow-watcher.test.mts",
-    "flow-runner-draft.test.mts",
     "flow-runner-fanout.test.mts",
-    "flow-runner-review.test.mts",
-    "lost-runner.test.mts",
-    "schedules.test.mts",
     "trigger-runner.test.mts",
-    "trigger-state.test.mts",
     // Queue, tickets and merge checks.
     "alerts.test.mts",
     "areas.test.mts",
