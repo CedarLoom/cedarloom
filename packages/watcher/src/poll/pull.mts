@@ -12,7 +12,7 @@ import type { Risk } from '@cedarloom/shared/ranks';
 import { sameRepo } from '@cedarloom/shared/repository';
 import { applied, capOf } from '../caps.mts';
 import { CARE_TRIGGER, careHeldOf } from '../care.mts';
-import { branchKey, comment, dropLabel, headChecks, isTaken, type Job, key, labelsOf, log, message, namesOf, note, notes, noTried, ownerLift, ownerStep, repositoryOf, sameLabel, trackerOf, writeJobs } from '../common.mts';
+import { branchKey, comment, dropLabel, headChecks, isTaken, type Job, key, labelsOf, log, message, namesOf, note, notes, noTried, ownerLift, ownerStep, type Poll, repositoryOf, sameLabel, trackerOf, writeJobs } from '../common.mts';
 import { defaulted } from '../ends.mts';
 import { prRisk } from '../merge/grade.mts';
 import { NextPoll } from '../merge/land.mts';
@@ -117,11 +117,15 @@ function pullOf(r: RepoPoll, pr: Pr): PullPoll {
   };
   return { r, pr, at, flowRuns, noReviews, careHeld: careHeldOf(cfg), labelledCritical, riskOf, holder, approved, ours, reviewAfter };
 }
-// Whether pr's head has commits that follow-up j neither started from nor holds in its worktree: another one pushed them. A head the
-// worktree's git does not know is another's too.
-function pushedByOther(j: Job, pr: Pr): boolean {
+// Whether somebody else pushed pr's head: follow-up j neither started from it nor has it in its worktree's history, nor had it there
+// before a rewrite (the reflog). git exits 1 for no ancestor and 128 for a commit it does not know; any other failure says nothing.
+function pushedByOther(poll: Poll, at: string, j: Job, pr: Pr): boolean {
   if (pr.headRefOid === j.head || !j.worktree) return false;
-  try { hookFreeGit(j.worktree)('merge-base', '--is-ancestor', pr.headRefOid, 'HEAD'); return false; } catch { return true; }
+  const read = `${at} follow-up ${j.job} worktree`;
+  try { hookFreeGit(j.worktree)('merge-base', '--is-ancestor', pr.headRefOid, 'HEAD'); return false; } catch (e) {
+    if (![1, 128].includes((e as { status?: number }).status ?? 0)) { note(poll, read, `not read, the follow-up stays paused: ${message(e)}`, 'warn'); return false; }
+  }
+  try { return !hookFreeGit(j.worktree)('log', '--walk-reflogs', '--format=%H', 'HEAD').split('\n').includes(pr.headRefOid); } catch { return true; }
 }
 // Stops each review follow-up of a head the pull request no longer has, and each paused follow-up whose branch somebody else works on.
 export function stopMoved({ r: { repo, poll, leadAt }, pr, at }: PullPoll) {
@@ -130,7 +134,7 @@ export function stopMoved({ r: { repo, poll, leadAt }, pr, at }: PullPoll) {
   const reviews = movedReviews(poll.jobs, repo, pr);
   // A paused one would resume onto a branch that went on without it: it stops too, its worktree kept, and frees its slot.
   const paused = poll.jobs.filter((j) => j.paused && isJobOf(repo, pr, j) && !j.handled && !j.stopped && !isTaken(j) && !reviews.includes(j));
-  const ends = [...reviews.map((j) => ({ j, why: moved })), ...paused.flatMap((j) => (pushedByOther(j, pr) ? [{ j, why: moved }] : leadAt(pr) ? [{ j, why: 'a session works on its branch' }] : []))];
+  const ends = [...reviews.map((j) => ({ j, why: moved })), ...paused.flatMap((j) => (pushedByOther(poll, at, j, pr) ? [{ j, why: moved }] : leadAt(pr) ? [{ j, why: 'a session works on its branch' }] : []))];
   for (const { j, why } of ends) {
     const what = `${j.review ? 'review ' : ''}follow-up ${j.job}`;
     // A take that landed since the poll's read stops the worker itself.
@@ -148,7 +152,7 @@ function pullHold(p: PullPoll): PullHold {
   // A job set aside past the wait limit holds the pull request as a worker would, one set aside while it waited for an answer as a
   // waiting one: only the follow-up a reply starts goes on, in its worktree (cappedRun), and that one needs a slot.
   const aside = poll.aside.get(key(repo, pr.number)) ?? poll.aside.get(branchKey(repo, pr.headRefName));
-  // A person's take holds the pull request until its handback (`handback`), as a worker would: cl:session stays too.
+  // A person's take holds the pull request until its handback (`handback`) or its close (retireClosed), as a worker would: cl:session stays too.
   const taken = prTaken(poll, repo, pr.number, pr.headRefName);
   const running = taken || poll.running.has(key(repo, pr.number)) || poll.running.has(branchKey(repo, pr.headRefName)) || aside !== undefined;
   const waiting = poll.waiting.get(key(repo, pr.number));

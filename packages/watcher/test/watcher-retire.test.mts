@@ -80,15 +80,16 @@ test('watcher: a closed job whose cleanup was refused is not read or cleaned aga
 
 test('watcher: the take of a merged pull request ends by itself, its worktree goes to the cleanup, and that of an open one stays', () => {
   writeFileSync(calls, '');
-  // Both jobs hold unsaved work: the provider keeps the worktree of `held`.
-  const poll = pollOf({ watch: { logDays: 30 } } as never, { jobs: [takenJob('held', 7), takenJob('open', 8)], running: new Set(['o/r#7', 'o/r#8']) });
+  // An earlier follow-up of the merged one ended before the take. The provider keeps the worktree of `held`, which has unsaved work.
+  const first = { job: 'first', sessionProvider: providerScript, repo: 'o/r', issue: 5, pr: 7, followUp: true, branch: 'feat/7-x', started: '2026-12-20T10:00:00Z', handled: true, closed: true as const };
+  const poll = pollOf({ watch: { logDays: 30 } } as never, { jobs: [first, takenJob('held', 7), takenJob('open', 8)], running: new Set(['o/r#7', 'o/r#8']) });
   poll.takes = readActiveTakes();
   retireClosed('o/r', [], poll);
   assert.deepEqual(poll.jobs.map((j) => [j.job, j.handled, j.released !== undefined, j.cleanupKept]), [['held', true, true, true], ['open', undefined, false, undefined]]);
   // The other pull request's take holds the issue too.
   assert.deepEqual(Object.keys(readActiveTakes().claims).sort(), ['o/r#5', 'o/r#8']);
   // The take stopped its worker already.
-  assert.deepEqual([asked('stop'), asked('cleanup')], [[], ['held']]);
+  assert.deepEqual([asked('stop'), asked('cleanup')], [[], ['first', 'held']]);
 });
 
 test('watcher: a taken job whose pull request merged counts no more toward the worker cap in the same poll', () => {
@@ -117,6 +118,12 @@ test('watcher: a paused follow-up stops once its branch moved or a session works
   assert.deepEqual(stopped(start, '/w'), [true, undefined, 'a session works on its branch']);
   assert.deepEqual(stopped(start, null), [undefined, true, undefined]);
   assert.deepEqual(stopped(own, null), [undefined, true, undefined]);
+  // Its own push stays its own while it rewrites the commit; a git read that fails for another reason stops nothing.
+  git('commit', '--quiet', '--amend', '--allow-empty', '-m', 'rewritten');
+  assert.deepEqual(stopped(own, null), [undefined, true, undefined]);
+  git('config', 'filter.lfs.clean', 'git-lfs clean -- %f');
+  assert.deepEqual(stopped(other, null), [undefined, true, undefined]);
+  git('config', '--unset', 'filter.lfs.clean');
   // One that runs goes on: it reads the branch itself before its push.
   assert.deepEqual(stopped(other, '/w', false), [undefined, undefined, undefined]);
   assert.deepEqual(asked('stop'), ['f', 'f']);

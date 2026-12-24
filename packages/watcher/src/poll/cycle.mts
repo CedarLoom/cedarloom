@@ -5,7 +5,7 @@ import { effectiveClaimKeys, listRuns, releaseClaim } from '@cedarloom/flow/jour
 import { budget, calls } from '@cedarloom/providers/registry';
 import { onOf } from '@cedarloom/shared/metrics';
 import { type Caps, keysOf, parse as parseCaps } from '../caps.mts';
-import { CAPS, configFileOf, edited, HOUR, type Job, live, loader, log, type Memory, message, note, notes, ownRepository, type Poll, readJobs, repositoryOf, setUserConfig, watched, writeJobs, writeJson } from '../common.mts';
+import { CAPS, configFileOf, edited, HOUR, isTaken, type Job, live, loader, log, type Memory, message, note, notes, ownRepository, type Poll, readJobs, repositoryOf, setUserConfig, watched, writeJobs, writeJson } from '../common.mts';
 import { endUnpolled } from '../dequeue.mts';
 import { continueLimited, uncapped } from '../ends.mts';
 import { queueFlowSteps } from '../flow-runner.mts';
@@ -44,10 +44,11 @@ function pruneCaps(jobs: Job[]) {
   };
   if (pruned()) edited(CAPS, () => { const kept = pruned(); if (kept) writeJson(CAPS, kept); });
 }
-// A claim lasts while a job of its task that has not closed is in jobs.json, as a cap does (pruneCaps). Non-task claims
+// A claim lasts while a job of its task that has not closed, or that is still taken (retireClosed ends it), is in jobs.json, as a cap
+// does (pruneCaps). Non-task claims
 // (runs with no task keys) are left alone; closed task claims are released through their run journal.
 function pruneClosedClaims(jobs: Job[]) {
-  const liveKeys = new Set(jobs.filter((j) => !j.closed).flatMap((j) => keysOf(j, jobs)));
+  const liveKeys = new Set(jobs.filter((j) => !j.closed || (!j.handled && isTaken(j))).flatMap((j) => keysOf(j, jobs)));
   const { runs } = listRuns({ only: isTakeRun });
   for (const run of runs) {
     if (run.status !== 'open' || !run.claim.active) continue;

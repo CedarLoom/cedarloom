@@ -132,19 +132,17 @@ export function prTaken(poll: Pick<Poll, 'jobs' | 'takes'>, repo: string, n: num
   return takeUnread(poll, mine);
 }
 const takeUnread = ({ takes }: Pick<Poll, 'takes'>, mine: Job[]) => takes.partial && mine.length > 0 && (takes.allUnreadable || mine.some((j) => takes.unreadable.includes(claimRun(j.job))));
-// The open takes of pull request n of repo, which merged or closed; null while they cannot end: a run journal of them is unreadable, or
-// a take has not confirmed its worker's stop (finishTake tries it again each poll). A take of another pull request of the same issue is
-// none of them.
+// The open takes of the jobs of pull request n of repo, which merged or closed; null while they cannot end: a run journal of them is
+// unreadable, or a take has not confirmed its worker's stop (finishTake tries it again each poll).
 export function closedTakes(poll: Pick<Poll, 'jobs' | 'takes'>, repo: string, n: number, branch: string): RunState[] | null {
   const mine = prJobs(poll, repo, n, branch);
-  const runs = poll.takes.runs.filter((r) => r.status === 'open' && r.claim.active && (mine.some((j) => j.job === r.jobId) || effectiveClaimKeys(r).includes(`${repo.toLowerCase()}#${n}`)));
+  const runs = poll.takes.runs.filter((r) => r.status === 'open' && r.claim.active && mine.some((j) => j.job === r.jobId));
   return takeUnread(poll, mine) || runs.some((r) => r.claim.state === 'taking') ? null : runs;
 }
-// Releases takes (closedTakes) and forgets them for the rest of the poll. Throws where one changed since the poll read it.
-export function releaseClosed({ takes }: Pick<Poll, 'takes'>, runs: RunState[]) {
-  for (const run of runs) {
-    releaseClaim(run.runId, { holder: 'watcher', generation: run.claim.generation, reason: 'closed' });
-    takes.runs = takes.runs.filter((r) => r !== run);
-    for (const k of effectiveClaimKeys(run)) if (takes.claims[k]?.runId === run.runId) delete takes.claims[k];
-  }
+// Releases the take run of a job whose pull request merged or closed, and forgets it for the rest of the poll. Throws where the take
+// changed since the poll read it.
+export function releaseClosed({ takes }: Pick<Poll, 'takes'>, run: RunState) {
+  releaseClaim(run.runId, { holder: 'watcher', generation: run.claim.generation, reason: 'closed' });
+  takes.runs = takes.runs.filter((r) => r !== run);
+  for (const k of effectiveClaimKeys(run)) if (takes.claims[k]?.runId === run.runId) delete takes.claims[k];
 }

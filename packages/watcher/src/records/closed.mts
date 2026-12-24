@@ -115,6 +115,7 @@ export function retireClosed(repo: string, prs: Pick<Pr, 'number'>[], poll: Poll
       if (state === 'OPEN') continue;
       const takes = closedTakes(poll, repo, job.pr, job.branch);
       if (takes === null) continue;
+      const take = takes.find((r) => r.jobId === job.job);
       // The task's events first, so its jobs leave jobs.json only once they are written; a failed read or write keeps them for the next poll.
       const same = poll.jobs.filter((j) => ofRepo(j) && j.pr === job.pr);
       if (!same.some((j) => j.closed)) {
@@ -125,9 +126,9 @@ export function retireClosed(repo: string, prs: Pick<Pr, 'number'>[], poll: Poll
       // A stopped worker frees its slot for the starts later in this poll. A handled job holds none: a running follow-up on the same pull
       // request holds that key.
       const slot = key(repo, job.pr);
-      if (!job.handled && poll.running.has(slot)) { if (!takes.some((r) => r.jobId === job.job)) provider(job.sessionProvider, 'stop', job.job); delete job.paused; endWaits(job, Date.now()); poll.running.delete(slot); }
+      if (!job.handled && poll.running.has(slot)) { if (!take) provider(job.sessionProvider, 'stop', job.job); delete job.paused; endWaits(job, Date.now()); poll.running.delete(slot); }
       ended(job, job.handled ? null : 'stopped', { status: 'stopped', result: null, reason: `its pull request ${state.toLowerCase()} while it ran` }, true);
-      releaseClosed(poll, takes);
+      if (take) releaseClosed(poll, take);
       if (isTaken(job)) { job.released = new Date().toISOString(); job.handled = true; writeJobs(poll.jobs); }
       const out = provider(job.sessionProvider, 'cleanup', job.job) as Cleaned;
       if (out.removed) drop(job);
