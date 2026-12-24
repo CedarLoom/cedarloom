@@ -66,7 +66,6 @@ const checkPinnedSidebar = async (page: Page, width: number, height: number): Pr
 
 // The palette's groups, its search by > and by the letters of each word, a pick under Suggested and a shortcut hint.
 const checkPalette = async (page: Page, bugHref: string): Promise<void> => {
-  await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.keyboard.press(process.platform === 'darwin' ? 'Meta+k' : 'Control+k');
   const palette = page.getByRole('dialog', { name: 'Command palette' });
   const listBefore = await boxOf(palette.locator('.palette-list'));
@@ -233,8 +232,6 @@ test.describe('in UTC', () => {
     await expect(page.getByRole('link', { name: 'Inbox 5' })).toBeVisible();
     await accessibleInBoth(page);
     await page.getByRole('link', { name: 'Settings' }).click();
-    // Without motion the drawer opens at once, so axe measures settled colors instead of a mid-fade frame.
-    await page.emulateMedia({ reducedMotion: 'reduce' });
     // The bell opens the Inbox at a glance on any view, passes axe while open, and focuses main when navigating.
     await bell.click();
     const glance = page.getByRole('dialog', { name: 'Inbox' });
@@ -275,7 +272,6 @@ test('the sidebar footer stays pinned at short heights and exposes the footer li
   expect(bugBody).not.toContain('acme');
   await checkPinnedSidebar(page, 780, 700);
   await checkPinnedSidebar(page, 1280, 600);
-  await page.emulateMedia({ reducedMotion: 'reduce' });
   await accessibleInBoth(page);
   await page.setViewportSize({ width: 1440, height: 900 });
   await checkPalette(page, bugHref);
@@ -336,8 +332,7 @@ test('in tables numbers align right, an empty cell reads none and references lin
 test('at phone width a top bar opens the views in a drawer, and the views read in the dark scheme', async ({
   page,
 }) => {
-  // Without motion the drawer opens at once: axe would measure the contrast of a half faded one.
-  await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
+  await page.emulateMedia({ colorScheme: 'dark' });
   await page.setViewportSize({ width: 375, height: 740 });
   await viewWith(page, machine, '/settings?tab=config');
   await expect(page.getByRole('group', { name: 'features.monitor' })).toBeVisible();

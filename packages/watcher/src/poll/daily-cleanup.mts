@@ -92,8 +92,10 @@ export async function cleanup(watched: [string, string | undefined][], daysKept:
             }
             throw e;
           }
-          const pr = job.pr === undefined ? null : repositoryOf(repo).pullRequest(repo, job.pr);
-          const why = job.pr === undefined || job.closed ? retire(job, s.status, pr?.state ?? null, Date.now(), days) : null;
+          // A job whose pull request has no closed event yet stays, so its pull request is not read.
+          const ends = job.pr === undefined || job.closed;
+          const pr = job.pr === undefined || !ends ? null : repositoryOf(repo).pullRequest(repo, job.pr);
+          const why = ends ? retire(job, s.status, pr?.state ?? null, Date.now(), days) : null;
           if (why) {
             // The provider refuses a running worker, an unfinished git operation and a worktree with uncommitted, untracked or unpushed
             // work; a built-in one salvages that work daysKept days after its pull request closed, and removes it then.
