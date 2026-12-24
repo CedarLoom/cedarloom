@@ -501,9 +501,11 @@ export const MESSAGE_IDS = [
   'ui.flows.list-label',
   'ui.flows.local',
   'ui.flows.mark',
+  'ui.flows.more-tasks',
   'ui.flows.needs-you',
   'ui.flows.no-valid',
   'ui.flows.node-label',
+  'ui.flows.of-triggers',
   'ui.flows.overview-label',
   'ui.flows.palette.add',
   'ui.flows.palette.control',
@@ -932,6 +934,8 @@ export const MESSAGE_IDS = [
   'ui.triggers.builtin',
   'ui.triggers.clear-filter',
   'ui.triggers.clone-hint',
+  'ui.triggers.delete-flow',
+  'ui.triggers.delete-flow-hint',
   'ui.triggers.delete-label',
   'ui.triggers.delete-prompt',
   'ui.triggers.deleted',
@@ -941,11 +945,14 @@ export const MESSAGE_IDS = [
   'ui.triggers.err.flow',
   'ui.triggers.err.name',
   'ui.triggers.err.project-empty',
+  'ui.triggers.err.skill',
+  'ui.triggers.err.text',
   'ui.triggers.err.window',
   'ui.triggers.field.active-hours',
   'ui.triggers.field.assignees',
   'ui.triggers.field.authors',
   'ui.triggers.field.branches',
+  'ui.triggers.field.chain-hint',
   'ui.triggers.field.conclusions',
   'ui.triggers.field.count',
   'ui.triggers.field.count-hint',
@@ -957,6 +964,7 @@ export const MESSAGE_IDS = [
   'ui.triggers.field.filter',
   'ui.triggers.field.flow',
   'ui.triggers.field.here',
+  'ui.triggers.field.instruction',
   'ui.triggers.field.labels',
   'ui.triggers.field.minutes',
   'ui.triggers.field.models',
@@ -971,21 +979,26 @@ export const MESSAGE_IDS = [
   'ui.triggers.field.query-hint',
   'ui.triggers.field.repeat',
   'ui.triggers.field.reviewers',
+  'ui.triggers.field.run',
   'ui.triggers.field.runs',
   'ui.triggers.field.scope',
+  'ui.triggers.field.skill',
   'ui.triggers.field.state',
   'ui.triggers.field.states',
   'ui.triggers.field.statuses',
   'ui.triggers.field.step',
-  'ui.triggers.field.step-entry',
   'ui.triggers.field.templates',
   'ui.triggers.field.time',
   'ui.triggers.field.timezone',
   'ui.triggers.field.timezone-machine',
   'ui.triggers.field.weekday',
+  'ui.triggers.field.when',
   'ui.triggers.field.window',
   'ui.triggers.field.workflows',
+  'ui.triggers.field.writes',
   'ui.triggers.filtered',
+  'ui.triggers.flow-edited',
+  'ui.triggers.flow-kept',
   'ui.triggers.flow-picked',
   'ui.triggers.inherit',
   'ui.triggers.inherit-time',
@@ -1002,6 +1015,7 @@ export const MESSAGE_IDS = [
   'ui.triggers.mode',
   'ui.triggers.models.add',
   'ui.triggers.narrow-time',
+  'ui.triggers.open-run-hint',
   'ui.triggers.preview.clone',
   'ui.triggers.preview.incomplete',
   'ui.triggers.preview.merges',
@@ -1016,14 +1030,24 @@ export const MESSAGE_IDS = [
   'ui.triggers.repeat.monthly',
   'ui.triggers.repeat.weekdays',
   'ui.triggers.repeat.weekly',
+  'ui.triggers.run',
   'ui.triggers.run-started',
   'ui.triggers.set-time',
+  'ui.triggers.starts-at',
   'ui.triggers.state',
+  'ui.triggers.step-unsaved',
   'ui.triggers.test-blocked',
   'ui.triggers.test-ok',
   'ui.triggers.toggle-aria',
   'ui.triggers.toggled',
+  'ui.triggers.trusted',
+  'ui.triggers.try-label',
+  'ui.triggers.try-prompt',
+  'ui.triggers.try-save-prompt',
   'ui.triggers.unsupported',
+  'ui.triggers.when',
+  'ui.triggers.writes',
+  'ui.triggers.writes-hint',
   'ui.unreachable',
   'ui.uptime.band',
   'ui.uptime.band.planned',
@@ -1579,9 +1603,11 @@ export interface MessagePlaceholders {
   'ui.flows.list-label': never;
   'ui.flows.local': never;
   'ui.flows.mark': 'mark';
+  'ui.flows.more-tasks': 'count' | 'step';
   'ui.flows.needs-you': never;
   'ui.flows.no-valid': never;
   'ui.flows.node-label': 'checks' | 'id' | 'kind' | 'runs' | 'stuck';
+  'ui.flows.of-triggers': never;
   'ui.flows.overview-label': 'name';
   'ui.flows.palette.add': 'kind';
   'ui.flows.palette.control': never;
@@ -2010,6 +2036,8 @@ export interface MessagePlaceholders {
   'ui.triggers.builtin': never;
   'ui.triggers.clear-filter': never;
   'ui.triggers.clone-hint': never;
+  'ui.triggers.delete-flow': 'flow';
+  'ui.triggers.delete-flow-hint': never;
   'ui.triggers.delete-label': 'name';
   'ui.triggers.delete-prompt': 'layer' | 'name';
   'ui.triggers.deleted': 'layer' | 'name';
@@ -2019,11 +2047,14 @@ export interface MessagePlaceholders {
   'ui.triggers.err.flow': never;
   'ui.triggers.err.name': never;
   'ui.triggers.err.project-empty': never;
+  'ui.triggers.err.skill': never;
+  'ui.triggers.err.text': never;
   'ui.triggers.err.window': never;
   'ui.triggers.field.active-hours': never;
   'ui.triggers.field.assignees': never;
   'ui.triggers.field.authors': never;
   'ui.triggers.field.branches': never;
+  'ui.triggers.field.chain-hint': never;
   'ui.triggers.field.conclusions': never;
   'ui.triggers.field.count': never;
   'ui.triggers.field.count-hint': never;
@@ -2035,6 +2066,7 @@ export interface MessagePlaceholders {
   'ui.triggers.field.filter': never;
   'ui.triggers.field.flow': never;
   'ui.triggers.field.here': 'scope';
+  'ui.triggers.field.instruction': never;
   'ui.triggers.field.labels': never;
   'ui.triggers.field.minutes': never;
   'ui.triggers.field.models': never;
@@ -2049,21 +2081,26 @@ export interface MessagePlaceholders {
   'ui.triggers.field.query-hint': never;
   'ui.triggers.field.repeat': never;
   'ui.triggers.field.reviewers': never;
+  'ui.triggers.field.run': never;
   'ui.triggers.field.runs': never;
   'ui.triggers.field.scope': never;
+  'ui.triggers.field.skill': never;
   'ui.triggers.field.state': never;
   'ui.triggers.field.states': never;
   'ui.triggers.field.statuses': never;
   'ui.triggers.field.step': never;
-  'ui.triggers.field.step-entry': never;
   'ui.triggers.field.templates': never;
   'ui.triggers.field.time': never;
   'ui.triggers.field.timezone': never;
   'ui.triggers.field.timezone-machine': never;
   'ui.triggers.field.weekday': never;
+  'ui.triggers.field.when': never;
   'ui.triggers.field.window': never;
   'ui.triggers.field.workflows': never;
+  'ui.triggers.field.writes': never;
   'ui.triggers.filtered': 'flow';
+  'ui.triggers.flow-edited': 'flow';
+  'ui.triggers.flow-kept': 'flow' | 'uses';
   'ui.triggers.flow-picked': never;
   'ui.triggers.inherit': never;
   'ui.triggers.inherit-time': never;
@@ -2080,6 +2117,7 @@ export interface MessagePlaceholders {
   'ui.triggers.mode': 'mode';
   'ui.triggers.models.add': never;
   'ui.triggers.narrow-time': never;
+  'ui.triggers.open-run-hint': never;
   'ui.triggers.preview.clone': never;
   'ui.triggers.preview.incomplete': never;
   'ui.triggers.preview.merges': 'count';
@@ -2094,14 +2132,24 @@ export interface MessagePlaceholders {
   'ui.triggers.repeat.monthly': never;
   'ui.triggers.repeat.weekdays': never;
   'ui.triggers.repeat.weekly': never;
+  'ui.triggers.run': 'run';
   'ui.triggers.run-started': 'runId';
   'ui.triggers.set-time': 'at';
+  'ui.triggers.starts-at': 'step';
   'ui.triggers.state': 'state';
+  'ui.triggers.step-unsaved': 'error';
   'ui.triggers.test-blocked': 'reasons';
   'ui.triggers.test-ok': 'checks';
   'ui.triggers.toggle-aria': 'name';
   'ui.triggers.toggled': 'scope' | 'state';
+  'ui.triggers.trusted': 'category';
+  'ui.triggers.try-label': 'name';
+  'ui.triggers.try-prompt': never;
+  'ui.triggers.try-save-prompt': never;
   'ui.triggers.unsupported': never;
+  'ui.triggers.when': 'when';
+  'ui.triggers.writes': 'writes';
+  'ui.triggers.writes-hint': 'target';
   'ui.unreachable': never;
   'ui.uptime.band': 'down' | 'restarts' | 'running';
   'ui.uptime.band.planned': 'down' | 'planned' | 'restarts' | 'running';

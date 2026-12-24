@@ -75,7 +75,7 @@ export type Shown = { run: Summary; setups: { setup: string; configuration: Conf
 // output, its final diff and its transcript from there, each with every secret of a known shape redacted.
 export type ShownTry = { run: Summary; try: Try & { configuration: Configuration; settings: Record<string, unknown> | null; models: string[]; reviewModels: string[]; cedarloom: string | null; agentVersion: string | null; defects: { severity: string; text: string }[] | null; judge: { score: number; reason: string; by: string } | null; statuses: (number | null)[]; spend: { agent: string; model: string; tokens: Run['tokens']; usd: number | null }[] | null; kept: 'kept' | 'deleted' | 'never'; folder: string | null; output: string | null; changes: string | null; log: string | null } };
 
-const found = (env: Env, id: string, now: number) => {
+export const recordedRun = (env: Env, id: string, now = Date.now()) => {
   const run = recorded(env, now).find((r) => r.summary.run === id);
   if (run === undefined) throw new Error(`no bench run ${escaped(id)}: cedarloom bench runs lists them`);
   return run;
@@ -83,7 +83,7 @@ const found = (env: Env, id: string, now: number) => {
 const distinct = (lists: (string[] | undefined)[]) => [...new Set(lists.flatMap((l) => l ?? []))].toSorted();
 
 export function showRun(env: Env, id: string, owner: Owner, now = Date.now()): Shown {
-  const { summary, lines } = found(env, id, now), row = rowsOf(lines);
+  const { summary, lines } = recordedRun(env, id, now), row = rowsOf(lines);
   return {
     run: summary,
     setups: [...Map.groupBy(lines, row)].map(([setup, own]) => ({ setup, configuration: own[0]!.configuration, models: distinct(own.map((r) => r.models)), reviewModels: distinct(own.map((r) => r.reviewModels)), cedarloom: own[0]!.plugin?.version ?? null, agentVersions: distinct(own.map((r) => (r.agentVersion ? [r.agentVersion] : []))) })),
@@ -92,7 +92,7 @@ export function showRun(env: Env, id: string, owner: Owner, now = Date.now()): S
 }
 
 export function showTry(env: Env, id: string, n: number, owner: Owner, now = Date.now()): ShownTry {
-  const { summary, lines } = found(env, id, now), r = lines[n - 1];
+  const { summary, lines } = recordedRun(env, id, now), r = lines[n - 1];
   if (r === undefined) throw new Error(`the bench run ${id} has no try ${n}: it holds ${lines.length}`);
   const folder = r.trial === undefined ? null : join(trialsOf(env, r.suite), r.trial), kept = folder === null ? 'never' : existsSync(folder) ? 'kept' : 'deleted';
   const text = (name: string) => { try { return kept === 'kept' ? redact(readFileSync(join(folder!, name), 'utf8')) : null; } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return null; throw e; } };

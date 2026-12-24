@@ -1,9 +1,9 @@
-import { VisuallyHidden } from '@mantine/core';
+import { Popover, Text, VisuallyHidden } from '@mantine/core';
 import type { ReactNode } from 'react';
 import { branchPlace } from './flow-branches.ts';
 import { type BoxBranch, boxBranches } from './flow-layout.ts';
-import { FoldButton, isBoxOpen, lineOf, StepIcon, Tasks, useOpened, Ways } from './flow-parts.tsx';
-import { type FlowRun, marksOf, type TaskMark } from './flow-runs.ts';
+import { FoldButton, isBoxOpen, StepText, useOpened, Ways } from './flow-parts.tsx';
+import { type FlowRun, type MarkedTask, tasksOf } from './flow-runs.ts';
 import { stagesOf, type StepWay, waysOf } from './flow-stages.ts';
 import { type FlowStep, stepName } from './flow-step.ts';
 import { text } from './message.ts';
@@ -25,40 +25,80 @@ interface CardProps {
   selectedId: string | undefined;
   ways: readonly StepWay[];
   /** The tasks at the step, null for a step of a branch, whose parallel step counts them. */
-  marks: readonly TaskMark[] | null;
+  tasks: readonly MarkedTask[] | null;
   onOpen: (place: string) => void;
 }
 
-const TasksRead = ({ marks }: { marks: readonly TaskMark[] }): ReactNode => (
-  <VisuallyHidden>
-    {text('ui.flows.tasks-read', {
-      count: marks.length,
-      stuck: marks.filter((mark) => mark === 'stuck').length,
-    })}
-  </VisuallyHidden>
+/** The most squares a card has room for, and how many it draws where the count of the rest takes the last places. */
+const ROOM = 8;
+const BESIDE_COUNT = 5;
+
+const readTasks = (tasks: readonly MarkedTask[]): string =>
+  text('ui.flows.tasks-read', {
+    count: tasks.length,
+    stuck: tasks.filter(({ mark }) => mark === 'stuck').length,
+  });
+
+// A task by its issue, else its pull request; a run of neither by its own id.
+const nameOf = ({ repo, issue, pr, runId }: FlowRun): string => {
+  const number = issue ?? pr;
+  return number === null ? runId : `${repo ?? text('ui.flows.local')}#${String(number)}`;
+};
+
+// The tasks a card has no room for, as a count that opens all of the step's tasks over the page.
+const MoreTasks = ({ step, tasks }: { step: FlowStep; tasks: readonly MarkedTask[] }): ReactNode => (
+  <Popover position="bottom-end" withArrow shadow="md" trapFocus returnFocus transitionProps={{ duration: 0 }}>
+    <Popover.Target>
+      <button
+        type="button"
+        className="flows-overview-more"
+        aria-label={text('ui.flows.more-tasks', { count: tasks.length - BESIDE_COUNT, step: stepName(step.id) })}
+      >
+        +{tasks.length - BESIDE_COUNT}
+      </button>
+    </Popover.Target>
+    <Popover.Dropdown role="dialog" aria-label={stepName(step.id)}>
+      <Text size="sm" fw={600}>
+        {readTasks(tasks)}
+      </Text>
+      {/* Focusable so the keyboard scrolls it. */}
+      <ul className="flows-overview-tasks" tabIndex={0} aria-label={text('ui.flows.active-runs')}>
+        {tasks.map(({ run, mark }) => (
+          <li key={run.runId}>
+            <span className="flows-task" data-mark={mark} aria-hidden="true" />
+            {nameOf(run)}
+            <span className="flows-card-line">{text('ui.flows.mark', { mark })}</span>
+          </li>
+        ))}
+      </ul>
+    </Popover.Dropdown>
+  </Popover>
 );
 
-const OverviewCard = ({ step, place, selectedId, ways, marks, onOpen }: CardProps): ReactNode => (
-  <button
-    type="button"
-    className="flows-card flows-overview-card"
-    data-active={String((marks?.length ?? 0) > 0)}
-    data-selected={String(place === selectedId)}
-    aria-current={place === selectedId ? 'step' : undefined}
-    onClick={() => onOpen(place)}
-  >
-    <StepIcon kind={step.kind} />
-    <span className="flows-card-title" title={step.id}>
-      {stepName(step.id)}
-    </span>
-    {/* The tasks share the step's line while both fit, so the stages fit on one screen. */}
-    <span className="flows-card-row">
-      <span className="flows-card-line">{lineOf(step)}</span>
-      {marks !== null && <Tasks marks={marks} />}
-    </span>
-    <Ways ways={ways} />
-    {marks !== null && <TasksRead marks={marks} />}
-  </button>
+// The tasks stand in a place of one size that is there from the start, so a card keeps its height whatever runs.
+const OverviewCard = ({ step, place, selectedId, ways, tasks, onOpen }: CardProps): ReactNode => (
+  <div className="flows-overview-item">
+    <button
+      type="button"
+      className="flows-card flows-overview-card"
+      data-active={String((tasks?.length ?? 0) > 0)}
+      data-selected={String(place === selectedId)}
+      aria-current={place === selectedId ? 'step' : undefined}
+      onClick={() => onOpen(place)}
+    >
+      <StepText step={step} />
+      {tasks !== null && (
+        <span className="flows-overview-place" aria-hidden="true">
+          {tasks.slice(0, tasks.length > ROOM ? BESIDE_COUNT : ROOM).map(({ run, mark }) => (
+            <span key={run.runId} className="flows-task" data-mark={mark} />
+          ))}
+        </span>
+      )}
+      <Ways ways={ways} />
+      {tasks !== null && <VisuallyHidden>{readTasks(tasks)}</VisuallyHidden>}
+    </button>
+    {tasks !== null && tasks.length > ROOM && <MoreTasks step={step} tasks={tasks} />}
+  </div>
 );
 
 // A branch of a parallel step: its name, then its steps.
@@ -74,7 +114,7 @@ const OverviewBranch = ({ branch, place, selectedId, onOpen }: CardProps & { bra
           place={branchPlace(place, branch.id, step.id)}
           selectedId={selectedId}
           ways={ways.get(step.id) ?? []}
-          marks={null}
+          tasks={null}
           onOpen={onOpen}
         />
       ))}
@@ -125,7 +165,7 @@ export const FlowOverview = ({ name, steps, entry, selectedId, runsMap, onOpen }
                 place: step.id,
                 selectedId,
                 ways: ways.get(step.id) ?? [],
-                marks: marksOf(runsMap.get(step.id) ?? [], now),
+                tasks: tasksOf(runsMap.get(step.id) ?? [], now),
                 onOpen,
               };
               const open = isBoxOpen(step, step.id, opened, selectedId);
