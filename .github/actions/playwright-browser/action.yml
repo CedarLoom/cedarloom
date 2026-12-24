@@ -15,11 +15,11 @@ runs:
       with:
         path: ~/.cache/ms-playwright
         key: playwright-${{ runner.os }}-${{ steps.version.outputs.playwright }}-${{ inputs.browser }}
-    # The package mirror can crawl until the job's timeout, so two tries of 60 seconds. timeout runs as root to end apt-get with the rest.
+    # The package mirror can crawl until the job's timeout, so two tries of 240 seconds, the second with what the first downloaded. timeout runs as root to end apt-get with the rest.
     - run: |
         for try in 1 2; do
-          sudo timeout -k 10 60 "$(command -v node)" app/packages/ui/node_modules/@playwright/test/cli.js install-deps "$BROWSER" && exit 0
-          echo "::warning::System packages for $BROWSER: try $try failed or took over 60 seconds."
+          sudo timeout -k 10 240 "$(command -v node)" app/packages/ui/node_modules/@playwright/test/cli.js install-deps "$BROWSER" && exit 0
+          echo "::warning::System packages for $BROWSER: try $try failed or took over 240 seconds."
           # dpkg runs on past the timeout: wait for it, then finish an unpack it left, which would fail the next try.
           sudo timeout -k 10 60 sh -c 'while pgrep -x "apt-get|dpkg" >/dev/null; do sleep 1; done; dpkg --configure -a' || true
         done
