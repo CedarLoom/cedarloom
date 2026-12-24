@@ -19,7 +19,6 @@ import { heldBy, roomOf, routed, unpaused, type Usage } from '@cedarloom/config/
 import { busyServers, ensureServer, hostedCandidates, planRoutine, provisionRoutine, type AnyCandidate } from './model-servers.mts';
 import { bucketKeyOf, pickModel } from '@cedarloom/config/model-pick';
 import { capacity, measure, readings as hostReadings, reserved, type Measured, type Room } from './capacity.mts';
-import { isTaken } from './ends.mts';
 import { escaped } from '@cedarloom/shared/child';
 import { type Level } from '@cedarloom/shared/log';
 import { accountsMap, described, hookSettings, rowsOn, sandboxSessionWhy, type Grade } from '@cedarloom/config/config';
@@ -37,7 +36,7 @@ import { inventoryOf } from './records/inventory.mts';
 import { hasLabel } from './records/pull-request.mts';
 import { type Ended, runEnded, runStarted, stepEnded, takeMoved } from './run-journal.mts';
 import type { WorkerFailure } from '@cedarloom/flow/journal';
-import { type Build, type Candidate, CAPS, commitWaitedOutContinuation, type Config, DIR, exec, type Hold, type Job, key, type Memory, labelsOf, LIMITS, live, log, message, note, ORDER, type Poll, type Queuing, readJson, record, type Role, SCAN, TASKS, VERSION, writeJobs, writeJson } from './common.mts';
+import { isTaken, type Build, type Candidate, CAPS, commitWaitedOutContinuation, type Config, DIR, exec, type Hold, type Job, key, type Memory, labelsOf, LIMITS, live, log, message, note, ORDER, type Poll, type Queuing, readJson, record, type Role, SCAN, TASKS, VERSION, writeJobs, writeJson } from './common.mts';
 
 // An agent whose last this many workers ended without a result and without a pull request gets no start for an hour (noResult).
 export const NO_RESULT_ENDS = 3;
