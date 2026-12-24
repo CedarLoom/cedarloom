@@ -31,7 +31,6 @@ import {
   resources,
   resourcesPast,
   anonymousReport,
-  usageReport,
   accountsReport,
   watcherRuns,
 } from '@cedarloom/use-cases';
@@ -59,9 +58,9 @@ export const choiceRoutes = (app: FastifyInstance, { exec, version }: Machine): 
   );
 };
 
-// GET /api/usage: each account's use against its usage lines, with the watcher's readings of the last 24 hours.
+// GET /api/accounts: each agent's accounts as their providers read them now, with the watcher's readings of the last 24 hours.
 // GET /api/watcher/runs: whether the watcher runs, since when, and its runs of the last 7 days. GET /api/health: each
-// check of cedarloom health. GET /api/export: the anonymous report, which the page shows before it saves it. All four read
+// check of cedarloom health. GET /api/export: the anonymous report, which the page shows before it saves it. The others read
 // only local files.
 // GET /api/resources: what CedarLoom uses on the machine, in total and by component, from the process table; with /past,
 // also the watcher's readings of the last 24 hours.
@@ -69,7 +68,6 @@ export const usageRoutes = (app: FastifyInstance, { exec, version }: Machine): v
   const { answer } = replies(version);
   const routes = app.withTypeProvider<ZodTypeProvider>();
   let resourceReadings: ResourceReading[] = [];
-  routes.get('/api/usage', read(BODIES.usage), async (_req, reply) => answer(reply, await usageReport(exec)));
   routes.get('/api/accounts', read(BODIES.accounts), async (_req, reply) => answer(reply, await accountsReport(exec)));
   routes.get('/api/health', read(BODIES.health), async (_req, reply) => answer(reply, await healthReport(exec)));
   routes.get('/api/export', read(BODIES.export), async (_req, reply) => answer(reply, await anonymousReport(exec)));

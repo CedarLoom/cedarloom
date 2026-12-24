@@ -8,7 +8,6 @@ import {
   type ModelRole,
   TaskRecords,
   uptimeOf,
-  usageMeters,
   valueOf,
 } from '@cedarloom/core';
 import { describe, expect, it } from 'vitest';
@@ -24,7 +23,6 @@ import {
   resourcesPast,
   runCliFix,
   setupChecks,
-  usageReport,
 } from './machine.ts';
 import {
   capTask,
@@ -1231,54 +1229,7 @@ const unread: AttentionReads = {
   marks: null,
 };
 
-// An account of the recorded usage as usageMeters gives it, its lines at 95 and calm unless `near` says so.
-const account = (number: number, fiveHour: object, sevenDay: object) => ({
-  agent: 'claude',
-  account: number,
-  fiveHour: { line: 95, near: false, ...fiveHour },
-  sevenDay: { line: 95, near: false, ...sevenDay },
-});
-
-// The warning of account 2's 5-hour window at 93 of its line at 95.
-const nearOfAccount2 = {
-  code: 'attention.usage-near',
-  severity: 'warning',
-  params: {
-    agent: 'claude',
-    account: 2,
-    window: 'fiveHour',
-    used: 93,
-    usedLine: 95,
-    over: false,
-    pct: 93,
-    line: 95,
-    shows: 'used',
-  },
-};
-
-describe('the usage and runs of the watcher', () => {
-  it('usage meters: each account against its lines, the one within 5 points of its 5-hour line near', async () => {
-    const read = await usageReport(
-      fake({
-        'cedarloom usage --json --since 24h': printed(
-          JSON.stringify({ ...JSON.parse(recorded('usage.json')), past: [] }),
-        ),
-      }).exec,
-    );
-    if (!read.ok) throw new Error('usage not read');
-    const now = Date.parse('2026-12-14T15:10:00.000Z');
-    expect(usageMeters(read.value, 5, now)).toEqual([
-      account(
-        2,
-        { pct: 93, resetsAt: '2026-12-14T18:09:59.967Z', near: true },
-        { pct: 68, resetsAt: '2026-12-18T17:59:59.967Z' },
-      ),
-      account(3, { pct: 0, resetsAt: null }, { pct: 83, resetsAt: '2026-12-17T12:00:00.234Z' }),
-      account(6, { pct: 22, resetsAt: '2026-12-14T18:10:00.048Z' }, { pct: 85, resetsAt: '2026-12-19T09:00:00.048Z' }),
-    ]);
-    expect(attentionItems({ ...unread, usage: read.value }, now)).toEqual([nearOfAccount2]);
-  });
-
+describe('the runs of the watcher', () => {
   it('watcher runs warned: status --json with exit code 1 gives its runs and a partial warning', async () => {
     const read = await watcherRuns(fake({ 'cedarloom status --json': printed(recorded('status.json'), 1) }).exec);
     expect(read.ok && read.value.findings).toEqual([
