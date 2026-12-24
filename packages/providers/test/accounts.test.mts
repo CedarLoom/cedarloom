@@ -377,7 +377,7 @@ esac
     writeFileSync(join(wBin, 'claude'), fakeClaude, { mode: 0o755 });
     const head = `{"target":{"oid":"${'d'.repeat(40)}","statusCheckRollup":{"state":"SUCCESS"},"history":{"nodes":[]}}}`;
     const listed = issues.map((n, i) => ({ number: n, title: `Issue ${n}`, labels: [{ name: LABELS.ready }], createdAt: `2026-12-0${i + 1}T00:00:00Z`, updatedAt: '2026-12-09T00:00:00Z', body: SPEC }));
-    const full = (n: number, i: number) => ({ number: n, title: `Issue ${n}`, state: 'OPEN', labels: [{ name: LABELS.ready }], repo: 'o/r', pullRequest: false, author: 'me', association: 'OWNER', body: SPEC, at: `2026-12-0${i + 1}T00:00:00Z`, url: `https://github.com/o/r/issues/${n}` });
+    const full = (n: number, i: number) => ({ number: n, title: `Issue ${n}`, state: 'OPEN', labels: [{ name: LABELS.ready }, { name: 'cl:risk:elevated' }], repo: 'o/r', pullRequest: false, author: 'me', association: 'OWNER', body: SPEC, at: `2026-12-0${i + 1}T00:00:00Z`, url: `https://github.com/o/r/issues/${n}` });
     writeFileSync(join(wBin, 'gh'), `#!/bin/sh
 cat > /dev/null
 case "$*" in

@@ -1,7 +1,7 @@
 // The start of a picked ready issue: its room, its batch and models as they are now, its branch, its flow run and its claim.
 import { buildFor } from '@cedarloom/config/config';
 import type { Selected } from '@cedarloom/config/flow-select';
-import { FlowValidationError } from '@cedarloom/config/flow';
+import { FlowValidationError, labelRisk } from '@cedarloom/config/flow';
 import type { RunModels } from '@cedarloom/config/model-override';
 import type { Post } from '@cedarloom/contracts/tracker';
 import { FlowNotFoundError } from '@cedarloom/flow/flows';
@@ -13,12 +13,12 @@ import type { Risk } from '@cedarloom/shared/ranks';
 import { sameRepo } from '@cedarloom/shared/repository';
 import { settleHand } from '../batch-command.mts';
 import { type Planned, sizeOfAll } from '../batch.mts';
-import { addLabel, branchKey, dropLabel, key, log, message, note, record, type Role, trackerOf } from '../common.mts';
+import { addLabel, branchKey, dropLabel, key, labelsOf, log, message, note, record, type Role, trackerOf } from '../common.mts';
 import { headOf, RETRY, RETRY_BRANCH, retryPost } from '../ends.mts';
 import { serverOf } from '../model-servers.mts';
 import { branchOf, branchStem } from '../ready.mts';
 import { flowHooks } from '../runs/ended.mts';
-import { pickAt, pickFlow } from '../runs/plan.mts';
+import { pickAt, pickReadyFlow } from '../runs/plan.mts';
 import { startFlowRun } from '../runs/start.mts';
 import type { IssueTrust } from '../issue-trust.mts';
 import { textToOwner, higher, runModels, taskRisk } from '../select/issue-reads.mts';
@@ -96,12 +96,14 @@ function readBatch(s: ReadyStart, item: Item): Fresh {
   const { l: { repo, home, cfg, poll, names, ready, ref }, c: { candidates }, trust, issue, group } = s;
   const n = issue.number;
   // The class by the labels read just now, which the run starts at. A batch's other issues are read again as well: one no
-  // longer open, ready, unclaimed, trusted or below critical stays out of the batch and goes back to its own run.
+  // longer open, ready, unclaimed, trusted, classed or below critical stays out of the batch and goes back to its own run, and one that
+  // leads without a class starts alone, for its triage.
   const leadRisk = taskRisk(home, item.labels.map((l) => l.name));
-  const found = leadRisk === 'critical' || !group ? [] : group.issues.slice(1).flatMap((m) => {
+  const classed = (i: Item) => labelRisk(i.labels.map((l) => l.name), [labelsOf(home).risk]) !== null;
+  const found = leadRisk === 'critical' || !group || !classed(item) ? [] : group.issues.slice(1).flatMap((m) => {
     try {
       const it = trackerOf(home).read(home, m, true), h = it.labels.map((l) => l.name.toLowerCase());
-      const ok = !it.pullRequest && it.number === m && it.state === 'OPEN' && sameRepo(it.repo, home) && h.includes(ready.toLowerCase()) && ![names.session, names.needsHuman, names.deferred].some((l) => h.includes(l.toLowerCase())) && trust.counts(it);
+      const ok = !it.pullRequest && it.number === m && it.state === 'OPEN' && sameRepo(it.repo, home) && h.includes(ready.toLowerCase()) && ![names.session, names.needsHuman, names.deferred].some((l) => h.includes(l.toLowerCase())) && classed(it) && trust.counts(it);
       if (trust.waits(it)) readAgain(s);
       const itRisk = ok ? taskRisk(home, it.labels.map((l) => l.name)) : 'critical';
       if (itRisk === 'critical') return [];
@@ -188,12 +190,12 @@ type Started = { runId: string; template: string; continues: boolean };
 // Starts the issue's flow run; null where its template or its start refuses it.
 function startRun({ l: { repo, home, clone, base, cfg, poll, inside, ref }, issue, files }: ReadyStart, retry: boolean, item: Item, batched: Fresh['batched'], { freshRisk, models }: { freshRisk: Risk; models: RunModels }, { branch, into, parent }: Placed, hold: HoldStart): Started | null {
   const n = issue.number;
-  // The template of the implement trigger's flow, else the one flow.select or flow.default picks (pickFlow): the issue starts a
+  // The template of the implement trigger's flow, else the one flow.select or flow.default picks, and the triage before either for an issue without a risk label (pickReadyFlow): the issue starts a
   // flow run of it (flow-runner.mts), whose agent steps' workers start on later polls. Where its branch is on origin, the run continues it from its head: only a login with
   // write access to the repository, or the watcher, pushes a branch there.
   const labels = item.labels.map((l) => l.name);
   let picked: Selected;
-  try { picked = batched.length ? { template: cfg.flow.batch.flow[freshRisk as keyof typeof cfg.flow.batch.flow], layer: 'default' } : pickFlow(cfg, 'implement', { risk: freshRisk, repo, paths: [], labels }, pickAt(clone(), base, repo)); } catch (e) {
+  try { picked = batched.length ? { template: cfg.flow.batch.flow[freshRisk as keyof typeof cfg.flow.batch.flow], layer: 'default' } : pickReadyFlow(cfg, home, { risk: freshRisk, repo, paths: [], labels }, pickAt(clone(), base, repo)); } catch (e) {
     if (e instanceof FlowValidationError) { hold(`not started: ${e.message}`); return null; }
     throw e;
   }

@@ -34,7 +34,7 @@ mkdirSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom'), { recursive: true });
 writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, session: provider, flow: { triggers: { implement: { enabled: true } } }, watch: { repos: { 'o/hi': { path: clone('hi'), priority: 'high' }, 'o/lo': { path: clone('lo'), priority: 'low' } } } }));
 
 // gh: both default branches green, no pull requests or alerts but o/lo's Dependabot alerts of alerts-lo.json, what Dependabot did for them in tool-lo.json and updates-lo.json, refused without the file; o/hi has ready issue #2 (no priority label), or those of
-// issues-hi.json, o/lo ready issue #1 (cl:p1) and open issue #3 without the label; me marked each ready and has write access; no issue
+// issues-hi.json, whose labels a read of one issue gives too, o/lo ready issue #1 (cl:p1) and open issue #3 without the label; me marked each ready and has write access; no issue
 // has a blocker; each body passes the ready check. o/hi#2's comments, as the watcher's retry check reads them, are those of comments-hi-2.json, one per line. o/lo's open pull requests are those of prs-lo.json, none without it. Issue comments
 // go to the file comments, each its arguments and body.
 const bin = join(root, 'bin');
@@ -66,7 +66,7 @@ case "$*" in
   *matching-refs*) echo '[]' ;;
   *"repos/o/hi/issues/2/comments --paginate"*) cat '${join(root, 'comments-hi-2.json')}' 2>/dev/null || true ;;
   *"/comments --jq"* | *"/comments --paginate"* | */dependencies/*) ;;
-  "api repos/o/"*"/issues/"*) n=\${2##*/}; r=\${2#repos/}; echo "{\\"number\\":$n,\\"title\\":\\"Issue $n\\",\\"state\\":\\"OPEN\\",\\"labels\\":[{\\"name\\":\\"cl:ready-for-agent\\"}],\\"repo\\":\\"\${r%/issues/*}\\",\\"pullRequest\\":false,\\"author\\":\\"me\\",\\"association\\":\\"OWNER\\",\\"body\\":\\"Body $n\\",\\"at\\":\\"2026-12-01T00:00:00Z\\",\\"url\\":\\"https://github.com/$r\\"}" ;;
+  "api repos/o/"*"/issues/"*) n=\${2##*/}; r=\${2#repos/}; l=$(sed -n 's/.*"title":"Issue '"$n"'","labels":\\[\\([^]]\\{1,\\}\\)\\].*/,\\1/p' '${join(root, 'issues-hi.json')}' 2>/dev/null); echo "{\\"number\\":$n,\\"title\\":\\"Issue $n\\",\\"state\\":\\"OPEN\\",\\"labels\\":[{\\"name\\":\\"cl:ready-for-agent\\"}$l],\\"repo\\":\\"\${r%/issues/*}\\",\\"pullRequest\\":false,\\"author\\":\\"me\\",\\"association\\":\\"OWNER\\",\\"body\\":\\"Body $n\\",\\"at\\":\\"2026-12-01T00:00:00Z\\",\\"url\\":\\"https://github.com/$r\\"}" ;;
   "pr list -R o/lo"*) cat '${join(root, 'prs-lo.json')}' 2>/dev/null || echo '[]' ;;
   "pr list"*) echo '[]' ;;
   *) ;;
@@ -231,7 +231,7 @@ test('watcher limits: an alert fix skips open limit, so in a low repository at i
 test('watcher ready comment: an issue whose body fails the ready check waits with one comment per body version, none again after a restart', () => {
   writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, session: provider, flow: { default: 'builtin/implement-review', triggers: { implement: { enabled: true } } }, watch: { repos: { 'o/hi': { path: join(root, 'hi') }, 'o/lo': { enabled: false } } } }));
   writeFileSync(join(dir, 'queue.json'), '[]');
-  const body = (text) => writeFileSync(join(root, 'issues-hi.json'), `[${issue(2, [], '2026-11-01T00:00:00Z', text)}]`);
+  const body = (text) => writeFileSync(join(root, 'issues-hi.json'), `[${issue(2, ['cl:risk:elevated'], '2026-11-01T00:00:00Z', text)}]`);
   const comments = join(root, 'comments');
   body('**Size:** XL\n');
   try {
@@ -307,7 +307,7 @@ test('watcher retry: an issue with the watcher\'s retry comment waits alone for 
   writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, session: provider, workerPermissionMode: 'auto', models: { build: [{ agent: 'claude', model: 'opus', effort: 'high' }, { agent: 'antigravity', model: 'gemini-x-high' }] }, flow: { select: [{ when: {}, template: 'build-first' }], triggers: { implement: { enabled: true } } }, watch: { repos: { 'o/hi': { path: join(root, 'hi'), priority: 'high' }, 'o/lo': { enabled: false } } } }));
   writeFileSync(join(dir, 'queue.json'), '[]');
   writeFileSync(join(dir, 'limits.json'), JSON.stringify({ claude: '2099-12-03T14:00:00.000Z' }));
-  writeFileSync(join(root, 'issues-hi.json'), `[${issue(2, [], '2026-11-01T00:00:00Z')},${issue(3, [], '2026-11-02T00:00:00Z')}]`);
+  writeFileSync(join(root, 'issues-hi.json'), `[${issue(2, ['cl:risk:elevated'], '2026-11-01T00:00:00Z')},${issue(3, ['cl:risk:elevated'], '2026-11-02T00:00:00Z')}]`);
   writeFileSync(join(root, 'comments-hi-2.json'), `${JSON.stringify({ author: 'me', body: 'CedarLoom retries this issue once: its CedarLoom worker stalled without a pull request.\n\n<!-- cedarloom: agent -->' })}\n`);
   try {
     run();

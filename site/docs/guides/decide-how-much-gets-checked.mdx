@@ -38,7 +38,7 @@ A review finds mistakes that tests miss. It also takes longer and uses more of y
 
 ## Step 2: Set the class of a ticket
 
-With the Implement flow, CedarLoom reads a ticket without a risk label and sets one. To decide yourself, add the label before you mark the ticket ready. Use the number of a ticket that is not built yet:
+CedarLoom reads a ready ticket without a risk label and sets one before it picks the flow. To decide yourself, add the label before you mark the ticket ready. Use the number of a ticket that is not built yet:
 
 ```sh
 gh issue edit 4 --add-label cl:risk:elevated
