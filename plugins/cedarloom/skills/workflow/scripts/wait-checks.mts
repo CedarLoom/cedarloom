@@ -2,8 +2,10 @@
 // Usage: node wait-checks.mts <pr> [-R <owner/repo>]
 // Reads the checks every 30 seconds, as `gh pr checks --watch --interval 30` does, and prints nothing until every check has ended.
 // Then prints one line per failed or cancelled check: its workflow and name, and its Actions run id, else its link.
-// Exit 0 when every check passed or was skipped, 1 when one failed or was cancelled, 2 on a usage error, a failed gh call, or no
-// check reported 10 minutes after the start.
+// Exit 0 once every check has ended, none failed and each check the base branch requires passed, or, where it requires none, at least one
+// passed; a skipped check is none that passed. 1 when one failed or was cancelled. 2 on a usage error, a failed gh or git call, or when
+// the checks that ended gave neither for 10 minutes, as before the first one is reported, naming what is missing.
+import { execFileSync } from 'node:child_process';
 import { realpathSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
@@ -17,11 +19,11 @@ import { help } from '@cedarloom/shared/help';
 
 const USAGE = 'usage: node wait-checks.mts <pr> [-R <owner/repo>]';
 const INTERVAL = 30_000;
-// Reads without a check before the call gives up: a push's checks appear within seconds, a repository without CI never.
-const EMPTY_READS = 20;
+// Reads of ended checks without a success (succeeded) or a failure before the call gives up: a push's checks appear within seconds, a repository without CI never.
+const MAX_READS = 20;
 const NUMBER = /^[1-9]\d*$/;
-// Conclusions of a check that passed.
-const PASSED = new Set(['SUCCESS', 'SKIPPED', 'NEUTRAL']);
+// Conclusions of a check that did not fail.
+const UNFAILED = new Set(['SUCCESS', 'SKIPPED', 'NEUTRAL']);
 
 class Failed extends Error {}
 
@@ -30,9 +32,25 @@ function read(repository: RepositoryProvider, pr: string, repo: string | undefin
   try { return repository.pullRequestChecks(pr, repo); } catch (e) { throw new Failed((e as Error).message); }
 }
 
+const passed = (checks: Check[], name?: string) => checks.some((c) => c.conclusion === 'SUCCESS' && (name === undefined || c.name === name));
+// Whether checks, a head's, are a success, given the names its base branch requires: right after a push or a draft marked ready, the
+// host may list only skipped checks, or those of other workflows, before the ones to wait for.
+// shortcut: a required check counts by its name, whatever app the branch binds it to, as this read names no app; the merge itself reads the app.
+export const succeeded = (checks: Check[], required: string[]) => checks.every((c) => UNFAILED.has(c.conclusion ?? '')) && passed(checks) && required.every((name) => passed(checks, name));
+
+// The names of the checks that pull request pr's base branch requires. Without -R, a check's own link names the repository gh picked,
+// else the origin does.
+function requiredOf(repository: RepositoryProvider, pr: string, given: string | undefined, checks: Check[]): string[] {
+  try {
+    const repo = given ?? checks.map((c) => repository.parseWebUrl(c.url)?.repo).find((r) => r !== undefined) ?? repository.parseRepository(execFileSync('git', ['remote', 'get-url', 'origin'], { encoding: 'utf8' }).trim());
+    if (repo === undefined) throw new Error('its repository is not known: name it with -R <owner/repo>');
+    return repository.branchRules(repo, repository.pullRequest(repo, Number(pr)).baseRefName).requiredChecks;
+  } catch (e) { throw new Failed(`the checks pull request ${pr} needs were not read: ${(e as Error).message}`); }
+}
+
 // One line per failed or cancelled check; a CI check gives its run id for gh run view.
 function failedLines(checks: Check[]): string[] {
-  return checks.filter((c) => !PASSED.has(c.conclusion ?? '')).map((c) =>
+  return checks.filter((c) => !UNFAILED.has(c.conclusion ?? '')).map((c) =>
     escaped(`${c.conclusion === 'CANCELLED' ? 'cancel' : 'fail'}: ${c.workflow ? `${c.workflow} / ` : ''}${c.name}, ${c.runId !== null ? `run ${c.runId}` : c.url || 'no link'}`));
 }
 
@@ -45,13 +63,18 @@ async function main(): Promise<number> {
   const program = hostProgram('repository', providers.repository);
   if (!program) throw new Failed(`${providers.repository} CLI not found on PATH`);
   const repository = hosted(providers, runner({ program, maxBuffer: 16 << 20 })).repository;
-  for (let empty = 0; ; await sleep(INTERVAL)) {
+  let required: string[] | undefined;
+  for (let reads = 0; ; await sleep(INTERVAL)) {
     const checks = read(repository, pr, values.repo);
-    if (!checks.length && ++empty >= EMPTY_READS) throw new Failed(`no checks reported on pull request ${pr}`);
-    if (!checks.length || checks.some((c) => c.state === 'pending')) continue;
+    if (checks.some((c) => c.state === 'pending')) continue;
     const failed = failedLines(checks);
     for (const line of failed) console.log(line);
-    return failed.length ? 1 : 0;
+    if (failed.length) return 1;
+    if (passed(checks)) required ??= requiredOf(repository, pr, values.repo, checks);
+    if (succeeded(checks, required ?? [])) return 0;
+    if (++reads < MAX_READS) continue;
+    const missing = (required ?? []).filter((name) => !passed(checks, name));
+    throw new Failed(!checks.length ? `no checks reported on pull request ${pr}` : `no success: ${missing.length ? `the required checks ${missing.map((name) => escaped(name)).join(', ')} did not pass` : 'no check passed'} on pull request ${pr}`);
   }
 }
 

@@ -214,7 +214,7 @@ node plugins/cedarloom/skills/workflow/scripts/wait-checks.mts <pr> [-R <owner/r
 
 - It reads the checks of the pull request's head every 30 seconds and prints nothing until each has ended.
 - Then it prints one line per failed or cancelled check: its workflow and name, and its Actions run id for `gh run view`, else its link. A check that failed to start or went stale counts as failed.
-- Exit 0: every check passed or was skipped. Exit 1: one failed or was cancelled. Exit 2: a usage error, a failed gh call, or no check reported within 10 minutes.
+- Exit 0: no check failed and each check the base branch requires passed, or, where it requires none, at least one check passed. A skipped check is none that passed. Exit 1: one failed or was cancelled. Exit 2: a usage error, a failed gh or git call, or neither of the two within 10 minutes of ended checks, as where a required check is never reported; the message names what is missing.
 
 ## Stale work
 
