@@ -32,7 +32,7 @@ export type Decision =
   | { action: 'dequeue'; by: 'text' | 'verdict'; reason: string; read: number }
   // The runs whose jobs never got a runner are started again, the n-th time, for reason: no worker and no follow-up. Before that they
   // wait until it is due, or for the pause to end.
-  | { action: 'wait'; runner: 'due' | 'paused'; reason: string }
+  | { action: 'wait'; runner: 'due' | 'held'; reason: string }
   | { action: 'rerun'; reason: string; runs: number[]; n: number }
   | ({ action: 'follow-up' } & FollowUp)
   // A review follow-up on head: a recheck of files since a reviewed commit, else a full review (null); findings: the findings comment of

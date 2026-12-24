@@ -4,7 +4,6 @@ import { formatQuestion, type Question, QUESTION, quote } from '@cedarloom/share
 import type { NeedsHuman } from '@cedarloom/shared/ranks';
 import type { Decision, FollowUp } from '../records/pull-request.mts';
 
-export const PAUSED = 'paused (watch.paused)';
 
 // Text quoted in a post or a brief, fenced by more backticks than any line holds, so no line ends the fence or mentions anyone.
 export const fenced = (text: string) => {

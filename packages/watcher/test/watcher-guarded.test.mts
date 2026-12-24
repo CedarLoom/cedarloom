@@ -103,6 +103,6 @@ test('watcher guarded: a repository whose provider the guard does not cover star
   assert.deepEqual(poll([limited]), []);
 
   // In a repository the watcher does not poll, the job waits too: its providers come from the user config.
-  writeFileSync(userConfig, JSON.stringify({ ...settings, watch: { repos: { 'o/a': { path: clone, enabled: false } } } }));
+  writeFileSync(userConfig, JSON.stringify({ ...settings, watch: { repos: { 'o/a': { path: clone, mode: 'off' } } } }));
   assert.deepEqual(poll([limited]), []);
 });

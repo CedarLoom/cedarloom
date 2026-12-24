@@ -85,8 +85,8 @@ test('watch: the merge gate merges a green, clean pull request with merge on, an
     [{ baseRefName: 'develop' }, {}, 'wait'],
     [{ headRefName: 'release-please--branches--main' }, { release: release(PLEASE, false) }, 'skip'],
     [{ headRefName: 'changeset-release/main' }, { release: release(CHANGESETS, false) }, 'skip'],
-    [{}, { paused: true }, 'wait'],
-    [red, { paused: true }, 'wait'],
+    [{}, { watchOnly: true }, 'wait'],
+    [red, { watchOnly: true }, 'wait'],
   ]) assert.equal(decide(pr(over), ctx(context)).action, action, JSON.stringify({ over, context }));
   // Merge and follow-up scope: the watcher's login, a trustedAuthors login or a code owner; anyone else is skipped, unlabelled.
   for (const over of [{}, red, { mergeable: 'CONFLICTING' }]) {

@@ -1,4 +1,5 @@
 // cedarloom ready: adds the ready label once the start checks pass.
+import { modeOf } from '@cedarloom/shared/order';
 import { exactly, issueArg } from '../arguments.mts';
 import { command } from '../command.mts';
 import { host, repoConfigOf } from '../plugin.mts';
@@ -34,7 +35,8 @@ async function ready(issue: string) {
   if (failed.length) throw new Error(`${issue}: no label added:\n${failed.join('\n')}`);
   await host('issues', 'addLabel', r.nameWithOwner, r.nameWithOwner, Number(n), label);
   console.log(`${r.nameWithOwner}#${n}: labelled ${label}`);
-  if (cfg.watch.paused.some((p) => same(p, r.nameWithOwner))) console.log(`${r.nameWithOwner} is paused: the issue waits until cedarloom resume ${r.nameWithOwner}`);
+  const mode = modeOf(cfg.watch, r.nameWithOwner);
+  if (mode !== 'build') console.log(`${r.nameWithOwner} is in mode ${mode}: the issue waits until cedarloom mode ${r.nameWithOwner} build`);
   wake();
 }
 

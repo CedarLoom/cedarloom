@@ -27,15 +27,28 @@ test('cli: watch add and remove keep one entry per repository, under its owner o
     { name: 'watch add', target: 'acme/site' }, { name: 'watch remove', target: 'me/dots' },
   ] satisfies Edit[]) doc = edit(doc, change);
   assert.deepEqual(doc, { watch: { owners: { acme: { repos: { 'acme/site': { path: '/srv/site' }, 'acme/api': { path: '/srv/api' } } } }, repos: {} } });
-  assert.deepEqual(edit(doc, { name: 'watch remove', target: 'acme/site' }), { watch: { owners: { acme: { repos: { 'acme/site': { path: '/srv/site', enabled: false }, 'acme/api': { path: '/srv/api' } } } }, repos: {} } });
-  // Under a switched-off owner, watch add switches the repository back on.
-  assert.deepEqual(edit({ watch: { owners: { acme: { enabled: false } } } }, { name: 'watch add', target: 'acme/api' }), { watch: { owners: { acme: { enabled: false, repos: { 'acme/api': { enabled: true } } } } } });
+  assert.deepEqual(edit(doc, { name: 'watch remove', target: 'acme/site' }), { watch: { owners: { acme: { repos: { 'acme/site': { path: '/srv/site', mode: 'off' }, 'acme/api': { path: '/srv/api' } } } }, repos: {} } });
+  // Under an owner of mode off, watch add gives the repository a mode of its own; any mode but off it keeps.
+  assert.deepEqual(edit({ watch: { owners: { acme: { mode: 'off' } } } }, { name: 'watch add', target: 'acme/api' }), { watch: { owners: { acme: { mode: 'off', repos: { 'acme/api': { mode: 'build' } } } } } });
   assert.throws(() => edit(doc, { name: 'watch add', target: 'other/x' }), /give the path of its clone, or watch its owner/);
   assert.deepEqual(edit(doc, { name: 'watch remove', target: 'acme' }), { watch: { owners: {}, repos: {} } });
 });
 
-test('cli: watch list gives each repository its own merge from its default branch\'s cedarloom.json, and its pause, sorted by name', () => {
-  const { home, cli } = setup(JSON.stringify({ merge: true, repos: { 'o/r': { merge: false } }, watch: { owners: { acme: { repos: { 'acme/old': { enabled: false } } } }, repos: { 'o/r': { path: '/tmp/o-r' }, 'o/gone': { path: '/tmp/o-gone' } }, paused: ['acme/site'] } }));
+test('cli: mode writes the mode in the entry of the owner or the repository, and refuses one not watched', async () => {
+  await parses([
+    [['mode', 'acme', 'fix'], { name: 'mode', target: 'acme', mode: 'fix' }],
+    [['mode', 'acme/site', 'off'], { name: 'mode', target: 'acme/site', mode: 'off' }],
+  ], [
+    ['mode', 'acme'], ['mode', 'acme/site', 'pause'], ['mode', 'acme/site', 'watch', 'now']
+  ]);
+  const doc: Doc = { watch: { owners: { Acme: { repos: { 'Acme/site': { path: '/srv/site' } } } }, repos: { 'o/r': { path: '/srv/r' } } } };
+  edit(doc, [{ name: 'mode', target: 'acme', mode: 'watch' }, { name: 'mode', target: 'acme/site', mode: 'fix' }, { name: 'mode', target: 'acme/api', mode: 'build' }, { name: 'mode', target: 'O/r', mode: 'off' }]);
+  assert.deepEqual(doc, { watch: { owners: { Acme: { mode: 'watch', repos: { 'Acme/site': { path: '/srv/site', mode: 'fix' }, 'acme/api': { mode: 'build' } } } }, repos: { 'o/r': { path: '/srv/r', mode: 'off' } } } });
+  for (const target of ['other', 'other/x', 'o']) assert.throws(() => edit(doc, { name: 'mode', target, mode: 'fix' }), /not watched, so it has no mode/, target);
+});
+
+test('cli: watch list gives each repository its own merge from its default branch\'s cedarloom.json, and its mode, sorted by name', () => {
+  const { home, cli } = setup(JSON.stringify({ merge: true, repos: { 'o/r': { merge: false } }, watch: { owners: { acme: { repos: { 'acme/old': { mode: 'off' }, 'acme/site': { mode: 'watch' } } } }, repos: { 'o/r': { path: '/tmp/o-r' }, 'o/gone': { path: '/tmp/o-gone' } } } }));
   const owned = (name: string, extra = {}) => ({ nameWithOwner: name, isArchived: false, isFork: false, viewerPermission: 'WRITE', ...extra });
   // The default branch's cedarloom.json by repository; one without an entry has none.
   const data = {
@@ -46,10 +59,10 @@ test('cli: watch list gives each repository its own merge from its default branc
   const list = () => cli.env({ PATH: '/usr/bin:/bin' })('watch', 'list', '--json');
   const out = list();
   assert.equal(out.status, 0, out.stderr);
-  assert.deepEqual({ repos: JSON.parse(out.stdout).repos.map(({ repo, paused, merge }: { repo: string; paused: boolean; merge: boolean }) => ({ repo, paused, merge })) }, { repos: [
-    { repo: 'acme/a', paused: false, merge: false }, { repo: 'acme/b', paused: false, merge: true }, { repo: 'acme/c', paused: false, merge: false },
-    { repo: 'acme/d', paused: false, merge: true }, { repo: 'acme/site', paused: true, merge: true }, { repo: 'o/gone', paused: false, merge: true },
-    { repo: 'o/r', paused: false, merge: false },
+  assert.deepEqual({ repos: JSON.parse(out.stdout).repos.map(({ repo, mode, merge }: { repo: string; mode: string; merge: boolean }) => ({ repo, mode, merge })) }, { repos: [
+    { repo: 'acme/a', mode: 'build', merge: false }, { repo: 'acme/b', mode: 'build', merge: true }, { repo: 'acme/c', mode: 'build', merge: false },
+    { repo: 'acme/d', mode: 'build', merge: true }, { repo: 'acme/site', mode: 'watch', merge: true }, { repo: 'o/gone', mode: 'build', merge: true },
+    { repo: 'o/r', mode: 'build', merge: false },
   ] });
   // A file the host does not read ends the command.
   host.host({ ...data, unread: ['acme/b'] });

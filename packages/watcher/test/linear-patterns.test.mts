@@ -33,7 +33,7 @@ test('held starts: the reason after each lead, and quick on a line that repeats 
     ['held: load: load 27.0 at or above 18 cores', 'load: load 27.0 at or above 18 cores'],
     ['held: cpu: cpu 90% busy, above 85%', 'cpu: cpu 90% busy, above 85%'],
     ['follow-up held: ceiling: ceiling 2, behind acme/tool#3', 'ceiling: ceiling 2'],
-    ['due, held: paused', 'paused'],
+    ['due, held: the repository is in mode watch', 'the repository is in mode watch'],
     ['not picked: blocked by #4, behind acme/tool#3', 'blocked by #4'],
     ['not picked: blocked by #4, #5', 'blocked by #4, #5'],
     ['wait: no valid verdicts at abc1234: a recheck of a.ts, b.ts, review follow-up held: ceiling: ceiling 2', 'ceiling: ceiling 2'],

@@ -522,7 +522,7 @@ test('guard: an agent\'s comment on a watched repository needs the agent line; o
   assert.equal(await reason('gh issue comment 1 --body "Fixed."', { GH_REPO: 'other/repo' }), '');
   // An owner entry covers its repositories; a switched-off entry covers none, wherever the call goes.
   assert.match(await dispatchRepo({ watch: { owners: { o: {} } } }).run('gh issue comment 1 --body "Fixed."') ?? '', /comment without the line/);
-  assert.equal(await dispatchRepo({ watch: { repos: { 'o/r': { enabled: false } } } }).run('cd /tmp && gh issue comment 1 --body "Fixed."'), null);
+  assert.equal(await dispatchRepo({ watch: { repos: { 'o/r': { mode: 'off' } } } }).run('cd /tmp && gh issue comment 1 --body "Fixed."'), null);
 });
 
 test('guard: gh workflow run of an allowed file on a pushed branch other than the default branch passes', async () => {
@@ -1158,7 +1158,7 @@ test('guard: requests to the API of gh\'s host, GitHub Enterprise Server or Clou
   assert.equal(run('curl -X PUT https://ghe.example/repos/o/r/pulls/1/merge', 'ghe.example'), null);
 });
 
-test('guard: a session changes no owner setting: config set of one outside the project scope, merge on, watch add and resume are refused', async () => {
+test('guard: a session changes no owner setting: config set of one outside the project scope, merge on, watch add and mode fix and build are refused', async () => {
   for (const command of [
     'cedarloom config set needsHuman never',
     'cedarloom config set actions.removals allow',
@@ -1179,7 +1179,10 @@ test('guard: a session changes no owner setting: config set of one outside the p
     'npx @cedarloom/cli config set needsHuman never',
     'cedarloom merge on o/r',
     'cedarloom watch add o/r',
-    'cedarloom resume o/r',
+    'cedarloom mode o/r build',
+    'cedarloom mode o fix',
+    'cedarloom mode o/r "$MODE"',
+    'cedarloom mode $ARGS',
     'cedarloom watch "$X" o/r',
     'CEDARLOOM_DEBUG=1 "$HOME/bin/cedarloom" watch add o/r',
     'GH_REPO=CedarLoom/cedarloom node "$B/cedarloom.mts" config set needsHuman never',
@@ -1202,7 +1205,8 @@ test('guard: a session changes no owner setting: config set of one outside the p
     'cedarloom config show --json',
     'cedarloom merge off o/r',
     'cedarloom watch remove o/r',
-    'cedarloom pause o/r',
+    'cedarloom mode o/r watch',
+    'cedarloom mode o off',
   ]) assert.equal(await guard(command), null, command);
 });
 

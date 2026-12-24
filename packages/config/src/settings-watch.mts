@@ -3,13 +3,13 @@ import { isAbsolute } from 'node:path';
 import { refusal, REPO_NAME } from '@cedarloom/contracts/names';
 import { LEVELS, type LogLevel } from '@cedarloom/shared/log';
 import { CAPS, type Metric, METRICS, WAIT_HOURS } from '@cedarloom/shared/metrics';
-import { HOST_OPEN, type Limits, limitsOf, type Priority, PRIORITY, SHARED, type Watch as Watched } from '@cedarloom/shared/order';
+import { entryValue, HOST_OPEN, type Limits, limitsOf, type Mode, modeOf, MODES, type Priority, PRIORITY, SHARED, type Watch as Watched } from '@cedarloom/shared/order';
 import { REPO_LEVELS } from '@cedarloom/shared/ranks';
 import { formErrors } from './check.mts';
 import { HOURS } from './grade.mts';
 import { actionsErrors, actionsForm, askErrors } from './settings-actions.mts';
 import { sandboxSessionWhy, SESSION_FORM } from './settings-session.mts';
-import { ABSOLUTE, bool, type Effect, entries, fields, GLOB, inCode, isObject, isStrings, keyed, type Layer, type Layers, once, pattern, REPOSITORY, ruled, type Schema, shown, type Sources, unknownKeys, whole } from './values.mts';
+import { ABSOLUTE, bool, type Effect, entries, fields, GLOB, inCode, isObject, isStrings, keyed, type Layer, type Layers, pattern, REPOSITORY, ruled, type Schema, shown, type Sources, unknownKeys, whole } from './values.mts';
 
 const CLEANUP_TIME = '03:00';
 const LOG_DAYS = 90;
@@ -33,7 +33,7 @@ const RANGE = { hours: [1, 168], logDays: [7, 365], positive: [1, Number.MAX_SAF
 const TIME_OF_DAY = /^([01]\d|2[0-3]):[0-5]\d$/;
 // A GitHub user or organization login.
 export const LOGIN = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/;
-type Watch = Watched & { paused: string[]; cleanupTime: string; logLevel: LogLevel; logDays: number };
+type Watch = Watched & { cleanupTime: string; logLevel: LogLevel; logDays: number };
 export type WatchSettings = {
   // The usage metrics whose caps stop a watcher's job (packages/shared/src/metrics.mts), each switched on or off, waits, the hours of waits
   // after which the watcher sets a job aside (false: never), and progress, whether a worker without progress stalls.
@@ -47,6 +47,8 @@ export type WatchSettings = {
   sessionHours: number;
   app: AppThresholds;
   priority: Priority | null;
+  // The repository's mode, null where no repository is named: what the watcher does there (triggerState).
+  workMode: Mode | null;
   // The repository's watcher limits, null where no repository is named.
   limits: Limits | null;
   watch: Watch;
@@ -108,7 +110,7 @@ const WINDOW = 'must be false or a window of local time as HH:MM-HH:MM, its star
 // What the form of mergeHours cannot state.
 export const mergeHoursErrors = (hours: unknown): string[] => (typeof hours === 'string' && HOURS.test(hours) && hours.slice(0, 5) === hours.slice(6) ? [`mergeHours: ${WINDOW}`] : []);
 // What the form of watch cannot state: its owners and repositories, each once and in one place, their entries held to the user config's
-// levels and sandbox, and a paused repository twice, ignoring case.
+// levels and sandbox.
 export function watchErrors(doc: Record<string, unknown>): string[] {
   const watch = doc['watch'];
   if (!isObject(watch)) return [];
@@ -138,8 +140,6 @@ export function watchErrors(doc: Record<string, unknown>): string[] {
       if (owners.has(owner.toLowerCase())) found.push(`watch.repos[${JSON.stringify(shown(name))}]: its owner is in watch.owners, put it under watch.owners[${JSON.stringify(shown(owner))}].repos`);
     }
   }
-  const paused = watch['paused'];
-  if (isStrings(paused) && !once(paused as string[])) found.push(`watch.paused: ${PAUSED}`);
   return found;
 }
 
@@ -151,7 +151,6 @@ export function resolveWatch({ user, repo, repoFile }: Layers): { settings: Watc
       return [login, { ...rest, repos: Object.fromEntries(entries(repos ?? {})) }];
     })) as Watch['owners'],
     repos: Object.fromEntries(entries(given.repos ?? {})) as Watch['repos'],
-    paused: given.paused ?? [],
     cleanupTime: given.cleanupTime ?? CLEANUP_TIME,
     logLevel: given.logLevel ?? LOG_LEVEL,
     logDays: given.logDays ?? LOG_DAYS,
@@ -175,6 +174,7 @@ export function resolveWatch({ user, repo, repoFile }: Layers): { settings: Watc
       : limitsOf(none, repo, committed).repo[key] !== limitsOf(none, repo).repo[key] ? 'project' : 'default';
     return [`limits.${key}`, layer];
   }) : [];
+  const modeSource: [string, Layer][] = repo ? [['workMode', entryValue(watch, repo, 'mode') === undefined ? 'default' : 'user']] : [];
   return {
     settings: {
       caps: { ...Object.fromEntries(METRICS.map((m) => [m, (user['caps'] as Partial<Record<Metric, boolean>> | undefined)?.[m] ?? CAPS[m]])), waits: (user['caps'] as { waits?: number | false } | undefined)?.waits ?? WAIT_HOURS, progress: (user['caps'] as { progress?: boolean } | undefined)?.progress ?? true } as WatchSettings['caps'],
@@ -186,20 +186,22 @@ export function resolveWatch({ user, repo, repoFile }: Layers): { settings: Watc
       sessionHours: (user['sessionHours'] as number | undefined) ?? SESSION_HOURS,
       app: Object.fromEntries(APP_KEYS.map((key) => [key, (user['app'] as Partial<AppThresholds> | undefined)?.[key] ?? APP_THRESHOLDS[key]])) as AppThresholds,
       priority: (repoFile?.settings['priority'] as Priority | undefined) ?? null,
+      workMode: repo ? modeOf(watch, repo) : null,
       limits,
       watch,
     },
-    sources: limitSources,
+    sources: [...limitSources, ...modeSource],
   };
 }
 
 const LIMIT_FORMS = { maxWorkers: whole([1, MAX_WORKERS], 'The most workers the watcher runs at once there.'), maxOpenPullRequests: whole([1, MAX_OPEN], 'The most open pull requests there at which the watcher still starts a build.') };
 const LIMITS = fields(LIMIT_FORMS, 'The watcher\'s limits of a repository or an area.');
 const ENTRY: Record<string, Schema> = {
+  mode: { enum: [...MODES], description: 'What the watcher does there: off, it is not watched; watch, it is shown and nothing starts or merges; fix, only open pull requests, a red default branch and security alerts are worked on; build, everything, new issues included. A repository\'s own beats its owner\'s; build where neither sets one.' },
   priority: { enum: [...PRIORITY], description: 'Its priority in the watcher\'s start order.' },
   needsHuman: inCode('it may name a level of the config\'s own levels', { anyOf: [{ enum: [...REPO_LEVELS] }, { type: 'string', description: 'A name of levels.' }], description: `How much the watcher asks the owner there: ${REPO_LEVELS.join(', ')} or a level of levels.` }),
   actions: inCode('settings-actions.mts checks the rows of every layer', actionsForm('Rows over its level\'s, per action; the repository\'s entry\'s over its owner\'s.')),
-  enabled: bool('false switches it off.'), session: SESSION_FORM, ...LIMIT_FORMS,
+  session: SESSION_FORM, ...LIMIT_FORMS,
 };
 const WATCH_REPO = fields({
   path: inCode('the platform says what an absolute path is', pattern(ABSOLUTE, 'The absolute path of the repository\'s clone.')), ...ENTRY,
@@ -209,7 +211,6 @@ const WATCH_OWNER = fields({ ...ENTRY, repos: inCode('each repository once, igno
 // The forms of the parts watchErrors checks one by one.
 export const WATCH_PARTS = { 'watch.owners': WATCH_OWNER, 'watch.repos': WATCH_REPO };
 const POSITIVE = 'must be a whole number of 1 or more';
-const PAUSED = 'must be a list of repositories as owner/repo, without .git, each once';
 
 // priority and limits: the project config's, whose published forms are in the schema parts.
 export function watchForms(d: WatchSettings): Record<string, Schema> {
@@ -228,7 +229,6 @@ export function watchForms(d: WatchSettings): Record<string, Schema> {
     watch: fields({
       owners: inCode('each owner once, ignoring case', keyed(LOGIN, WATCH_OWNER, 'The owners whose repositories the watcher polls, by login.')),
       repos: inCode('each repository once, ignoring case, and not of an owner in owners', keyed(REPOSITORY, WATCH_REPO, 'The repositories the watcher polls, by owner/repo.')),
-      paused: ruled(PAUSED, { type: 'array', items: pattern(REPOSITORY, 'A repository as owner/repo.'), uniqueItems: true, description: 'The repositories where the watcher starts and merges nothing.' }),
       cleanupTime: ruled('must be a time of day as HH:MM, 00:00 to 23:59', { ...pattern(TIME_OF_DAY, 'The daily cleanup\'s time, HH:MM.'), default: d.watch.cleanupTime }),
       logLevel: { enum: [...LEVELS], default: d.watch.logLevel, description: 'The watcher\'s log level.' },
       logDays: whole(RANGE.logDays, 'The days the watcher keeps its log and task records.', d.watch.logDays),

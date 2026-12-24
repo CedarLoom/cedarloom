@@ -211,8 +211,24 @@ test('cli: doctor notes a signed-in worker agent missing from the user config\'s
   assert.equal(note('{}', false), undefined);
 });
 
+test('cli: doctor names each place of paused and enabled in a watch section the loader refuses, and the one command that sets a mode in their place', () => {
+  const { cli } = setup(JSON.stringify({ watch: {
+    owners: { acme: { enabled: false, repos: { 'acme/on': { enabled: true }, 'acme/held': { enabled: true } } }, beta: { repos: { 'beta/off': { enabled: false } } } },
+    repos: { 'o/r': { path: '/srv/r', enabled: true } }, paused: ['acme/held', 'O/R', 'beta/x', 'beta/off', 'gone/y'],
+  } }));
+  const { text } = JSON.parse(cli('doctor', '--json').stdout).checks.find((c: { id: string }) => c.id === 'config');
+  for (const key of ['paused', 'owners["acme"].enabled', 'owners["acme"].repos["acme/on"].enabled', 'owners["beta"].repos["beta/off"].enabled', 'repos["o/r"].enabled']) assert.ok(text.includes(`watch.${key}: unknown key`), text);
+  // The repository switched on under a switched-off owner keeps its own mode, a paused one watches, and one that was off stays so.
+  const watch = {
+    owners: { acme: { repos: { 'acme/on': { mode: 'build' }, 'acme/held': { mode: 'watch' } }, mode: 'off' }, beta: { repos: { 'beta/off': { mode: 'off' }, 'beta/x': { mode: 'watch' } } } },
+    repos: { 'o/r': { path: '/srv/r', mode: 'watch' } },
+  };
+  assert.equal(text.split('\n').at(-1).split(': ').slice(1).join(': '), `cedarloom config set watch '${JSON.stringify(watch)}'`);
+  assert.equal(cli('config', 'set', 'watch', JSON.stringify(watch)).status, 0);
+});
+
 test('cli: doctor names the host rules each watched repository lacks, notes a private one GitHub Free does not show, names the keys of one GitHub does not find, and fails any other failed read', () => {
-  const { home, cli } = setup(JSON.stringify({ watch: { owners: { o: { repos: { 'o/off': { enabled: false } } } } }, repos: { 'o/free': {}, 'o/gone': {}, 'o/kept': {}, 'o/part': {}, 'o/hidden': {}, 'o/bare': {}, 'o/down': {}, 'o/off': {}, 'u/none': {} } }));
+  const { home, cli } = setup(JSON.stringify({ watch: { owners: { o: { repos: { 'o/off': { mode: 'off' } } } } }, repos: { 'o/free': {}, 'o/gone': {}, 'o/kept': {}, 'o/part': {}, 'o/hidden': {}, 'o/bare': {}, 'o/down': {}, 'o/off': {}, 'u/none': {} } }));
   const folder = copyPlugin(join(home, 'copy'));
   const list = join(home, 'claude', 'plugins', 'installed_plugins.json');
   writeFileSync(list, readFileSync(list, 'utf8').replace(JSON.stringify(join(PLUGINS, 'cedarloom')), JSON.stringify(folder)));
@@ -230,7 +246,7 @@ test('cli: doctor names the host rules each watched repository lacks, notes a pr
   assert.deepEqual(['free', 'gone', 'kept', 'part', 'hidden', 'bare', 'down'].map((r) => checks[`ruleset:o/${r}`].status), ['advice', 'fail', 'pass', 'warn', 'warn', 'fail', 'fail']);
   assert.match(checks['ruleset:o/free'].text, /own checks are the only protection there$/);
   assert.ok(checks['ruleset:o/gone'].text.includes(' repos.o/gone '), checks['ruleset:o/gone'].text);
-  assert.ok(checks['ruleset:o/gone'].text.includes('cedarloom config set watch.owners.o.repos.o/gone.enabled false'), checks['ruleset:o/gone'].text);
+  assert.ok(checks['ruleset:o/gone'].text.includes('cedarloom watch remove o/gone'), checks['ruleset:o/gone'].text);
   // Neither a repository switched off nor one the watcher does not poll gets a check.
   assert.deepEqual([checks['ruleset:o/off'], checks['ruleset:u/none']], [undefined, undefined]);
   for (const [repo, named] of [['kept', 'signedCommits'], ['part', 'main: Block force pushes'], ['part', 'classic branch protection'], ['hidden', 'may be in what is not readable: main: Block force pushes'], ['hidden', 'classic? protection'], ['bare', 'main: Restrict deletions'], ['down', 'HTTP 502']]) assert.ok(checks[`ruleset:o/${repo}`].text.includes(named), checks[`ruleset:o/${repo}`].text);

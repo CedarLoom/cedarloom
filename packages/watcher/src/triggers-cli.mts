@@ -16,7 +16,7 @@ import { TRIGGER_NAME } from '@cedarloom/shared/run-files';
 import { nextDue } from '@cedarloom/shared/schedule-time';
 import { hosted, standalone } from '@cedarloom/providers/registry';
 import { type EventDeclaration, type EventMatch, TRIGGER_EVENTS, TRIGGER_KINDS, type TriggerEvent } from '@cedarloom/contracts/trigger-events';
-import { DEFAULT_TRIGGERS, eventSupport, FIX_TRIGGERS, inActiveHours, READ_TRIGGERS, type TriggerLayer, type TriggerSpec, type TriggerState, triggerState, validateTrigger, withinRunWindow } from '@cedarloom/config/triggers';
+import { DEFAULT_TRIGGERS, eventSupport, FIX_TRIGGERS, inActiveHours, inMode, READ_TRIGGERS, type TriggerLayer, type TriggerSpec, type TriggerState, triggerState, validateTrigger, withinRunWindow } from '@cedarloom/config/triggers';
 import type { Candidate } from '@cedarloom/config/account-usage';
 import { mergesSince } from './schedules.mts';
 import { help } from '@cedarloom/shared/help';
@@ -43,6 +43,8 @@ type TriggerRow = {
   builtin: boolean;
   enabled: boolean;
   enabledLayer: TriggerState['onLayer'];
+  // The repository's mode where it alone keeps the trigger off, which enabledLayer leaves on; else null.
+  mode: TriggerState['mode'];
   flowLayer: TriggerState['flowLayer'];
   supported: boolean;
   unsupportedReason: string | null;
@@ -138,7 +140,7 @@ function buildRows(env: NodeJS.ProcessEnv, now: Date): {
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([name, spec]): TriggerRow => {
       const support = eventSupport(spec, providers);
-      const { on, onLayer, flowLayer } = triggerState(cfg, name);
+      const { on, onLayer, mode, flowLayer } = triggerState(cfg, name);
       const cursor = repo === null ? null : triggerCursor(repo, name, spec.trigger, { env });
       return {
         name,
@@ -146,6 +148,7 @@ function buildRows(env: NodeJS.ProcessEnv, now: Date): {
         builtin: (DEFAULT_TRIGGERS as readonly string[]).includes(name),
         enabled: on,
         enabledLayer: onLayer,
+        mode,
         flowLayer,
         supported: support.supported,
         unsupportedReason: support.reason,
@@ -239,7 +242,7 @@ function main(argv = process.argv.slice(2), env = process.env): void {
   if (sub === 'list') {
     const lines = rows.length === 0
       ? ['no flow triggers configured']
-      : rows.map((r) => `${r.name} (${r.layer}): ${r.enabled ? 'enabled' : 'disabled'} (${r.enabledLayer}), ${r.trigger}${r.supported ? '' : ' [unsupported]'} -> ${shownFlow(r)}${r.step ? `:${r.step}` : ''}, flow set by ${r.flowLayer}${r.cursor ? ` cursor=${r.cursor}` : ''}${r.nextDue ? ` next=${r.nextDue}` : ''}${r.mergesLeft !== null ? ` merges-left=${r.mergesLeft}` : ''}`);
+      : rows.map((r) => `${r.name} (${r.layer}): ${r.enabled ? 'enabled' : 'disabled'} (${r.mode ? `mode ${r.mode}` : r.enabledLayer}), ${r.trigger}${r.supported ? '' : ' [unsupported]'} -> ${shownFlow(r)}${r.step ? `:${r.step}` : ''}, flow set by ${r.flowLayer}${r.cursor ? ` cursor=${r.cursor}` : ''}${r.nextDue ? ` next=${r.nextDue}` : ''}${r.mergesLeft !== null ? ` merges-left=${r.mergesLeft}` : ''}`);
     emit({ repo, triggers: rows }, lines);
     return;
   }
@@ -250,15 +253,17 @@ function main(argv = process.argv.slice(2), env = process.env): void {
     throw new Failure(`trigger ${name ?? '(none)'}: not found`, { code: 'trigger.unknown', params: { name: name ?? '' } });
   }
 
+  const offWhy = row.mode ? `disabled: ${inMode(row.mode)}` : 'disabled';
+
   if (sub === 'show') {
-    emit(row, [`${row.name} (${row.layer}): ${row.enabled ? 'enabled' : 'disabled'}, ${row.trigger} -> ${shownFlow(row)}`]);
+    emit(row, [`${row.name} (${row.layer}): ${row.enabled ? 'enabled' : 'disabled'}${row.mode ? ` (mode ${row.mode})` : ''}, ${row.trigger} -> ${shownFlow(row)}`]);
     return;
   }
 
   if (sub === 'test') {
     const reasons: string[] = [];
     if (repo === null) reasons.push('no repository');
-    if (!row.enabled) reasons.push('disabled');
+    if (!row.enabled) reasons.push(offWhy);
     if (name === 'alerts' && !cfg.alerts.enabled) reasons.push(`alerts.enabled is off (${cfg.sources['alerts.enabled'] ?? 'default'})`);
     if (!row.supported && row.unsupportedReason !== null) reasons.push(row.unsupportedReason);
     if (!inActiveHours(spec, now)) reasons.push(`outside activeHours ${spec.activeHours ?? ''}`);
@@ -288,7 +293,7 @@ function main(argv = process.argv.slice(2), env = process.env): void {
   // sub === 'run': check cheap guards before invoking ready.before hooks.
   if (repo === null) throw new Error(`trigger ${name}: no repository found here; run inside a git repository clone`);
   if (READ_TRIGGERS.includes(name)) throw new Error(`trigger ${name}: ${(FIX_TRIGGERS as readonly string[]).includes(name) || name === 'pull-requests' ? `the watcher's read of the ${name === 'alerts' ? 'security alerts' : name === 'pull-requests' ? 'open pull requests' : 'default branch'} starts it` : 'a label trigger; the watcher\'s read of labelled issues starts it for each labelled issue'}`);
-  if (!row.enabled) throw new Error(`trigger ${name}: disabled`);
+  if (!row.enabled) throw new Error(`trigger ${name}: ${offWhy}`);
   if (!row.supported) throw new Error(`trigger ${name}: ${row.unsupportedReason ?? 'event not supported'}`);
   const runId = newFlowRunId();
   const hold = readyHold(cfg.flow.points.ready.before, {

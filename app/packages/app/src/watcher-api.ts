@@ -60,7 +60,7 @@ import { kaizenRoutes, proposalRoutes } from './kaizen-api.ts';
 const shown = ({ repos, findings }: WatchedClones): WatchedRepos => ({
   repos: repos.map((entry) => ({
     repo: entry.repo,
-    paused: entry.paused,
+    paused: entry.mode === 'watch',
     clone: changeRoots([entry], rootOf)[0]?.root ?? null,
   })),
   findings,
@@ -110,9 +110,12 @@ const shortcutRoutes = (
     output(reply, await watcherCommand(exec, ['poll'])),
   );
   const repo = { schema: { body: BODIES.repo, response: { 200: BODIES.output, ...ERRORS } } };
-  for (const command of ['pause', 'resume'] as const) {
+  for (const [command, mode] of [
+    ['pause', 'watch'],
+    ['resume', 'build'],
+  ] as const) {
     routes.post(`/api/watcher/${command}`, repo, async ({ body }, reply) => {
-      const done = await watcherCommand(exec, [command, body.repo]);
+      const done = await watcherCommand(exec, ['mode', body.repo, mode]);
       // The repositories in memory hold the state before the change; the next GET answers with the new one.
       if (done.ok) await repos.renew(controls.log);
       return output(reply, done);

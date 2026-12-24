@@ -10,6 +10,7 @@ import { PROGRAM, STEP_ID, TEMPLATE_ID } from './flow.mts';
 import { TRIGGER_NAME } from '@cedarloom/shared/run-files';
 import { supportsEvent } from '@cedarloom/contracts/names';
 import { type EventDeclaration, FILTER_KEYS, type FilterField, type FilterKey, TRIGGER_EVENTS, TRIGGER_KINDS, type TriggerKind } from '@cedarloom/contracts/trigger-events';
+import type { Mode } from '@cedarloom/shared/order';
 import { isTimezone, SCHEDULE_AT, SCHEDULE_AT_RULE, sooner, wallClock } from '@cedarloom/shared/schedule-time';
 import { formErrors } from './check.mts';
 import { HOURS, inHours } from './grade.mts';
@@ -300,13 +301,27 @@ export function defaultTriggerErrors(override: unknown, path: string, switched: 
   return found;
 }
 
-// What the resolved config of a repository says of trigger name, the one place the watcher reads it from: whether it is on and the layer that said so,
-// the layer that set its flow, default where none did, and the flow it set, null where none did.
-export type TriggerState = { on: boolean; onLayer: Layer; flowLayer: Layer; setFlow: string | null };
-export function triggerState({ flow, sources }: { flow: { triggers: Record<string, TriggerSpec> }; sources: Record<string, Layer> }, name: string): TriggerState {
+// The shipped triggers the mode fix leaves on: the care of what exists.
+const FIX_MODE: readonly string[] = [...FIX_TRIGGERS, 'pull-requests'];
+// The mode where it takes trigger name away: watch and off every one, fix all but FIX_MODE's; null where the mode, or no repository, leaves it.
+const heldByMode = (mode: Mode | null, name: string): Mode | null => (mode === null || mode === 'build' || (mode === 'fix' && FIX_MODE.includes(name)) ? null : mode);
+// Why a start in a repository does not come: its mode.
+export const inMode = (mode: Mode) => `the repository is in mode ${mode}`;
+
+// What the resolved config of a repository says of trigger name, the one place the watcher reads it from: whether it is on, the layer
+// that set its switch and the repository's mode where the mode alone keeps a trigger off that its switch leaves on (else null), the layer that set its flow, default
+// where none did, and the flow it set, null where none did.
+// A config without its mode tells the flow alone.
+export type TriggerState = { on: boolean; onLayer: Layer; mode: Mode | null } & TriggerFlow;
+type TriggerFlow = { flowLayer: Layer; setFlow: string | null };
+type TriggerConfig = { flow: { triggers: Record<string, TriggerSpec> }; sources: Record<string, Layer> };
+export function triggerState(cfg: TriggerConfig & { workMode: Mode | null }, name: string): TriggerState;
+export function triggerState(cfg: TriggerConfig, name: string): TriggerFlow;
+export function triggerState({ flow, sources, workMode = null }: TriggerConfig & { workMode?: Mode | null }, name: string): TriggerState {
   const spec = Object.hasOwn(flow.triggers, name) ? flow.triggers[name] : undefined;
   const flowLayer = sources[`flow.triggers.${name}.flow`] ?? 'default';
-  return { on: spec?.enabled === true, onLayer: sources[`flow.triggers.${name}.enabled`] ?? 'default', flowLayer, setFlow: flowLayer === 'default' ? null : spec?.flow ?? null };
+  const mode = spec?.enabled === true ? heldByMode(workMode, name) : null;
+  return { on: spec?.enabled === true && mode === null, onLayer: sources[`flow.triggers.${name}.enabled`] ?? 'default', mode, flowLayer, setFlow: flowLayer === 'default' ? null : spec?.flow ?? null };
 }
 
 // Whether now lies in the trigger's activeHours, by the clock in its timezone, else the watcher machine's local time; always without any.

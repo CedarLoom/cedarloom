@@ -15307,6 +15307,10 @@
                 "^//": {}
               },
               "properties": {
+                "mode": {
+                  "enum": ["off", "watch", "fix", "build"],
+                  "description": "What the watcher does there: off, it is not watched; watch, it is shown and nothing starts or merges; fix, only open pull requests, a red default branch and security alerts are worked on; build, everything, new issues included. A repository's own beats its owner's; build where neither sets one."
+                },
                 "priority": {
                   "enum": ["high", "normal", "low"],
                   "description": "Its priority in the watcher's start order."
@@ -16573,10 +16577,6 @@
                   ],
                   "description": "Rows over its level's, per action; the repository's entry's over its owner's."
                 },
-                "enabled": {
-                  "type": "boolean",
-                  "description": "false switches it off."
-                },
                 "session": {
                   "anyOf": [
                     {
@@ -16618,6 +16618,10 @@
                           "type": "string",
                           "pattern": "^\\/",
                           "description": "The absolute path of the repository's clone."
+                        },
+                        "mode": {
+                          "enum": ["off", "watch", "fix", "build"],
+                          "description": "What the watcher does there: off, it is not watched; watch, it is shown and nothing starts or merges; fix, only open pull requests, a red default branch and security alerts are worked on; build, everything, new issues included. A repository's own beats its owner's; build where neither sets one."
                         },
                         "priority": {
                           "enum": ["high", "normal", "low"],
@@ -17885,10 +17889,6 @@
                           ],
                           "description": "Rows over its level's, per action; the repository's entry's over its owner's."
                         },
-                        "enabled": {
-                          "type": "boolean",
-                          "description": "false switches it off."
-                        },
                         "session": {
                           "anyOf": [
                             {
@@ -17946,6 +17946,10 @@
                   "type": "string",
                   "pattern": "^\\/",
                   "description": "The absolute path of the repository's clone."
+                },
+                "mode": {
+                  "enum": ["off", "watch", "fix", "build"],
+                  "description": "What the watcher does there: off, it is not watched; watch, it is shown and nothing starts or merges; fix, only open pull requests, a red default branch and security alerts are worked on; build, everything, new issues included. A repository's own beats its owner's; build where neither sets one."
                 },
                 "priority": {
                   "enum": ["high", "normal", "low"],
@@ -19213,10 +19217,6 @@
                   ],
                   "description": "Rows over its level's, per action; the repository's entry's over its owner's."
                 },
-                "enabled": {
-                  "type": "boolean",
-                  "description": "false switches it off."
-                },
                 "session": {
                   "anyOf": [
                     {
@@ -19251,16 +19251,6 @@
             }
           },
           "description": "The repositories the watcher polls, by owner/repo."
-        },
-        "paused": {
-          "type": "array",
-          "items": {
-            "type": "string",
-            "pattern": "^(?!.*\\.[Gg][Ii][Tt](?:#|$))[A-Za-z0-9_][A-Za-z0-9._-]*(?:\\/(?!\\.\\.?(?:[/#]|$))[A-Za-z0-9._-]+){1,2}$",
-            "description": "A repository as owner/repo."
-          },
-          "uniqueItems": true,
-          "description": "The repositories where the watcher starts and merges nothing."
         },
         "cleanupTime": {
           "type": "string",
