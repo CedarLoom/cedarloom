@@ -8114,6 +8114,9 @@ export interface components {
       }[];
       jobs: {
         kind: string;
+        step: string;
+        /** Format: date-time */
+        start: string;
         agent: string | null;
         outcome: string | null;
         tokens:
@@ -8144,7 +8147,6 @@ export interface components {
         cost_usd: number | null;
         inventory: string | null;
         flow: string | null;
-        step: string;
         risk: string | null;
         causes: {
           kind: string;
@@ -8157,8 +8159,6 @@ export interface components {
           taken: number;
         }[];
         job: string;
-        /** Format: date-time */
-        start: string;
         /** Format: date-time */
         end: string;
         model: string | null;
@@ -8684,6 +8684,9 @@ export interface components {
         };
         jobs: {
           kind: string;
+          step: string;
+          /** Format: date-time */
+          start: string;
           agent: string | null;
           outcome: string | null;
           tokens:
@@ -9226,6 +9229,7 @@ export interface components {
         } | null;
         steps?: {
           step: string;
+          kind?: string;
           status: string;
           /** Format: date-time */
           startedAt: string;
@@ -9233,6 +9237,7 @@ export interface components {
           agent?: string;
           model?: string;
           effort?: string;
+          round?: number;
           reason?: string;
         }[];
         gates: {
@@ -9369,6 +9374,7 @@ export interface components {
         runId: string;
         repo: string | null;
         outcome: string | null;
+        reason: string | null;
         startedAt: string | null;
         endedAt: string | null;
         trigger: string | null;
@@ -9419,6 +9425,7 @@ export interface components {
         } | null;
         steps: {
           step: string;
+          kind?: string;
           status: string;
           /** Format: date-time */
           startedAt: string;
@@ -9426,6 +9433,7 @@ export interface components {
           agent?: string;
           model?: string;
           effort?: string;
+          round?: number;
           reason?: string;
         }[];
         verdicts: {
@@ -9434,6 +9442,8 @@ export interface components {
           verdict: string;
           treeSha: string;
           current: boolean | null;
+          /** Format: date-time */
+          recordedAt: string;
           findings?: {
             blocking: number;
             important: number;
@@ -13004,6 +13014,9 @@ export interface components {
       }[];
       jobs: {
         kind: string;
+        step: string;
+        /** Format: date-time */
+        start: string;
         agent: string | null;
         outcome: string | null;
         tokens:
@@ -13034,7 +13047,6 @@ export interface components {
         cost_usd: number | null;
         inventory: string | null;
         flow: string | null;
-        step: string;
         risk: string | null;
         causes: {
           kind: string;
@@ -13047,8 +13059,6 @@ export interface components {
           taken: number;
         }[];
         job: string;
-        /** Format: date-time */
-        start: string;
         /** Format: date-time */
         end: string;
         model: string | null;
@@ -13574,6 +13584,9 @@ export interface components {
         };
         jobs: {
           kind: string;
+          step: string;
+          /** Format: date-time */
+          start: string;
           agent: string | null;
           outcome: string | null;
           tokens:
@@ -14116,6 +14129,7 @@ export interface components {
         } | null;
         steps?: {
           step: string;
+          kind?: string;
           status: string;
           /** Format: date-time */
           startedAt: string;
@@ -14123,6 +14137,7 @@ export interface components {
           agent?: string;
           model?: string;
           effort?: string;
+          round?: number;
           reason?: string;
         }[];
         gates: {
@@ -14259,6 +14274,7 @@ export interface components {
         runId: string;
         repo: string | null;
         outcome: string | null;
+        reason: string | null;
         startedAt: string | null;
         endedAt: string | null;
         trigger: string | null;
@@ -14309,6 +14325,7 @@ export interface components {
         } | null;
         steps: {
           step: string;
+          kind?: string;
           status: string;
           /** Format: date-time */
           startedAt: string;
@@ -14316,6 +14333,7 @@ export interface components {
           agent?: string;
           model?: string;
           effort?: string;
+          round?: number;
           reason?: string;
         }[];
         verdicts: {
@@ -14324,6 +14342,8 @@ export interface components {
           verdict: string;
           treeSha: string;
           current: boolean | null;
+          /** Format: date-time */
+          recordedAt: string;
           findings?: {
             blocking: number;
             important: number;

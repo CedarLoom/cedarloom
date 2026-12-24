@@ -61,6 +61,8 @@ export const TaskRecords = z.array(
     jobs: z.array(
       z.object({
         kind: z.string(),
+        step: z.string(),
+        start: z.iso.datetime(),
         agent: z.string().nullable(),
         outcome: z.string().nullable(),
         tokens: z
@@ -503,7 +505,6 @@ export const AttributedTasks = z.array(
         cost_usd: Cost,
         inventory: InventoryHash.nullable(),
         flow: z.string().nullable(),
-        step: z.string(),
         risk: z.string().nullable(),
         causes: z.array(z.object({ kind: z.string(), names: z.array(z.string()) })),
         causedBy: z.string().nullable(),

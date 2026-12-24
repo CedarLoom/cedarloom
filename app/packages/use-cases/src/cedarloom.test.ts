@@ -1660,6 +1660,7 @@ const shown = (runId: string, startedAt: string) =>
         runId,
         repo: null,
         outcome: null,
+        reason: null,
         startedAt,
         endedAt: null,
         trigger: null,
@@ -1679,6 +1680,7 @@ const show = (runId: string) => `cedarloom run show ${runId} --json`;
 const UNRECORDED = {
   repo: null,
   outcome: null,
+  reason: null,
   endedAt: null,
   trigger: null,
   agent: null,
