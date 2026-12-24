@@ -68,7 +68,8 @@ test('watcher calls: idle repository lists no pull requests, as its open count i
 });
 
 test('watcher calls: pull request list sized to the open count plus 10, read up to 200 when that fills', () => {
-  const lists = poll().gh.filter((c) => c.startsWith('pr list')).map((c) => c.split(' --json')[0]);
+  // Sorted: the repositories are read at the same time.
+  const lists = poll().gh.filter((c) => c.startsWith('pr list')).map((c) => c.split(' --json')[0]).sort();
   assert.deepEqual(lists, [
     'pr list -R o/busy --state open --limit 12',
     'pr list -R o/full --state open --limit 11',
