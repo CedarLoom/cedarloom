@@ -504,6 +504,35 @@ test('flow runner step limit: a step worker at its usage limit continues in the 
   }
 });
 
+test('flow runner step stuck: a capped or asked step worker whose continue fails ends its step as failed', async () => {
+  const caps = join(watcher, 'caps.json'), stop = new Date(Date.now() - 60_000).toISOString();
+  const question = { text: 'Which?', options: { A: { label: 'One' }, B: { label: 'Two' } }, recommended: 'A', why: 'w' };
+  // The one's cap was raised after its stop, the other was handed back.
+  for (const [ended, wait] of [
+    [{ status: 'stopped', result: null }, { outOfTime: true, capped: { metric: 'minutes', cap: 1 } }],
+    [{ status: 'done', result: { summary: null, question, reason: null } }, { asked: true, stage: 'build' }],
+  ] as const) {
+    const runId = startFlowRun(start('skill-build'));
+    try {
+      await advanceFlowRun(runId);
+      poll();
+      const { job } = jobs().find((j) => j.flow?.run === runId)!;
+      writeFileSync(caps, JSON.stringify({ 'o/r#1': { at: new Date().toISOString(), unlimited: true } }));
+      writeFileSync(join(watcher, 'jobs.json'), JSON.stringify(jobs().map((j) => (j.job === job ? { ...j, ...wait, waited: [{ cause: 'owner', from: stop }] } : j))));
+      status(job, ended);
+      // Its worktree is gone from the provider, so its continue fails.
+      rmSync(join(root, job));
+      poll();
+      poll();
+      const build = stateOf(runId).steps.find((s) => s.step === 'build')!;
+      assert.deepEqual([build.status, build.transition, jobs().filter((j) => j.job === job && !j.handled).length], ['failed', 'fail', 0], job);
+    } finally {
+      rmSync(caps, { force: true });
+      drop(runId);
+    }
+  }
+});
+
 test('flow runner step take: a take of a flow run\'s task holds its step, and its handback continues the step\'s worker in the run\'s worktree', async () => {
   const runId = startFlowRun(start('skill-build'));
   await advanceFlowRun(runId);
