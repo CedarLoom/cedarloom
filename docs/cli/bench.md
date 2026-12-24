@@ -73,7 +73,7 @@ Prints one bench run by its id: each configuration's [measures](../plugins/bench
 
 Prints one bench run as JSON made to be shared, then writes the same text to `cedarloom-bench-<run>.json` in the current folder ([Sharing a run](../plugins/bench.md#sharing-a-run)). It needs no `features.bench`.
 
-- The file holds no code, prompt, log, ticket text, path, repository, account or host name. Tasks are numbers; `--with-titles` adds the titles you gave them in the suite, except one with a slash, an `@`, a `#` or a dot or colon within a word. Read those titles in the printed text before you share the file: a name in plain words stays in them.
+- The file holds no code, prompt, log, ticket text, path, repository, account or host name. Tasks are numbers; `--with-titles` adds the titles you gave them in the suite, except one with a slash, an `@`, a `#` or a dot or colon within a word. Read those titles in the printed text before you share the file: a name in plain words stays in them. The command lists the titles with that warning before it writes the file.
 - It exits 1 for a run that is not recorded, has no try or still runs, and where the file already exists.
 
 ## `cedarloom bench compare <file or run> <file or run>...`
