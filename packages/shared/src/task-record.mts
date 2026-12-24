@@ -71,6 +71,15 @@ export type Task = {
   counts: { ciRed: number; ciGreen: number; findings: Findings; followUps: number; conflicts: number; questions: number };
   jobs: Job[];
 };
+// A run that stopped at its usage limit (limit) or that a take stopped and its handback at build continues (taken) is part of a job,
+// not one: the run that continues it is.
+export const continued = (outcome: Outcome | null) => outcome === 'limit' || outcome === 'taken';
+// Input, output and cache writes.
+export const total = (t: Tokens[] | null) => t?.reduce((s, r) => s + r.input_tokens + r.output_tokens + r.cache_creation_input_tokens, 0);
+export const median = (n: number[]) => {
+  const s = n.toSorted((a, b) => a - b);
+  return (s[(s.length - 1) >> 1]! + s[s.length >> 1]!) / 2;
+};
 // Whether a task ended in the queue: its issue closed or stopped being ready before a worker of the watcher took it. It has no score, and
 // no measure of the workers counts it.
 export const endedInQueue = (t: { outcome: string | null; phases: { push: Span | null }; jobs: readonly unknown[] }) => t.outcome !== null && t.jobs.length === 0 && t.phases.push === null;

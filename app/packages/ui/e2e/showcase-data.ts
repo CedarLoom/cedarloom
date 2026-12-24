@@ -5,6 +5,7 @@ import {
   AttentionThresholds,
   ChoicesMade,
   CliCompat,
+  CostJobs,
   FeatureStates,
   Flow,
   History,
@@ -43,6 +44,7 @@ import {
   ARTIFACT,
   taskRuns,
   endedRun,
+  rows,
   flow,
 } from './showcase-tasks.ts';
 import {
@@ -142,6 +144,7 @@ export const ANSWERS: Record<string, unknown> = {
     findings: [],
   }),
   'GET /api/cost': MergeCosts.parse({ ...mergeCosts, repos: flow.repos }),
+  'GET /api/cost/jobs': CostJobs.parse({ rows }),
   'GET /api/metrics': Flow.parse(flow),
   'GET /api/scores': RubricScores.parse(scores),
   'GET /api/score/unscored': { tasks: [], tokens: 0 },

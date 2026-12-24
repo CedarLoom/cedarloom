@@ -1,7 +1,6 @@
 // What a merged pull request costs (docs/monitor.md#cost-per-merged-pull-request): per UTC week the median over the merged tasks, split into
 // what built, reviewed and fixed them, what went into work that never merged, and the setting changes and new CedarLoom versions between.
-import { continued, median, total } from '@cedarloom/watcher/tasks';
-import { endedInQueue, type Job, type StepTokens, type Task } from '@cedarloom/shared/task-record';
+import { continued, endedInQueue, median, total, type Job, type StepTokens, type Task } from '@cedarloom/shared/task-record';
 
 const DAY = 86_400_000;
 const WEEKS = 8;

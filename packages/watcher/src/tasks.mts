@@ -11,21 +11,17 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { printableJson } from '@cedarloom/shared/child';
-import { hookSettings, LOGIN } from '@cedarloom/config/config';
+import { hookSettings } from '@cedarloom/config/config';
+import { scope } from '@cedarloom/config/scope';
 import { HOSTS, isAgent } from '@cedarloom/hosts/registry';
 import { QUESTION } from '@cedarloom/shared/question';
-import { REPO_NAME } from '@cedarloom/contracts/names';
 import { stateFolder } from '@cedarloom/shared/state';
 import { isLockfile } from '@cedarloom/config/verdict';
-import { endedInQueue, KINDS, type BotThread, type Ci, type Event, type Findings, type Job, type Kind, type Outcome, type Review, type Span, type StepTokens, type Task, type TaskOrigin, type Tokens } from '@cedarloom/shared/task-record';
+import { continued, endedInQueue, KINDS, median, total, type BotThread, type Ci, type Event, type Findings, type Job, type Kind, type Review, type Span, type StepTokens, type Task, type TaskOrigin, type Tokens } from '@cedarloom/shared/task-record';
 import { countsOf, type Filter, FILTER_NAMES, pickedBy, type Picks, rounds } from '@cedarloom/shared/task-filters';
 import { RISKS } from '@cedarloom/shared/ranks';
 import { NOT_PASSED } from './starts/failed-runs.mts';
 import { type Text } from './records/pull-request.mts';
-
-// A run that stopped at its usage limit (limit) or that a take stopped and its handback at build continues (taken) is part of a job,
-// not one: the run that continues it is.
-export const continued = (outcome: Outcome | null) => outcome === 'limit' || outcome === 'taken';
 
 const iso = (t: string) => new Date(t).toISOString();
 const first = (times: (string | null | undefined)[]) => times.filter((t): t is string => typeof t === 'string').sort()[0] ?? null;
@@ -331,17 +327,6 @@ export function readOrigins(): Record<string, TaskOrigin> {
 // The records as they stand now, each with its origin.
 export const tasksNow = () => fold(read(tasksFile()), readOrigins());
 
-// Whether a repository, as owner/repo, is one of repos or belongs to one of owners, case aside; every one, and a row without one,
-// without either: the --repo and --owner of kaizen.mts and score.mts report.
-export function scope(repos: string[], owners: string[]): (repo: string | null) => boolean {
-  for (const r of repos) if (!REPO_NAME.test(r)) throw new Error(`--repo takes owner/repo, not ${r}`);
-  for (const o of owners) if (!LOGIN.test(o)) throw new Error(`--owner takes a GitHub user or organization, not ${o}`);
-  if (!repos.length && !owners.length) return () => true;
-  const named = new Set(repos.map((r) => r.toLowerCase()));
-  const of = new Set(owners.map((o) => o.toLowerCase()));
-  return (repo) => repo !== null && REPO_NAME.test(repo) && (named.has(repo.toLowerCase()) || of.has((repo.split('/')[0] ?? '').toLowerCase()));
-}
-
 // --since: <n>m, <n>h, <n>d before now, or a date or time. A day its month does not have, such as 2026-02-30, is no date: Date.parse
 // would roll it into the next month.
 export function since(value: string): string {
@@ -353,7 +338,6 @@ export function since(value: string): string {
   return new Date(at).toISOString();
 }
 
-export const total = (t: Tokens[] | null) => t?.reduce((s, r) => s + r.input_tokens + r.output_tokens + r.cache_creation_input_tokens, 0);
 // Whether each of a task's workers' tokens are known.
 export const tokensKnown = (t: Task) => t.jobs.length > 0 && t.jobs.every((j) => j.tokens);
 // A task's tokens (input, output and cache writes), null unless each of its workers' are known.
@@ -408,10 +392,6 @@ function workHours(t: Task) {
 // The median tokens of each job kind, over the jobs whose tokens are known. A run that continued is part of a job, not one: it is left
 // out here and in a task's usual tokens, and its tokens count in the task's.
 const whole = (j: Job) => !continued(j.outcome);
-export const median = (n: number[]) => {
-  const s = n.toSorted((a, b) => a - b);
-  return (s[(s.length - 1) >> 1]! + s[s.length >> 1]!) / 2;
-};
 export function medians(tasks: Task[]): Map<Kind, number> {
   const byKind = Map.groupBy(tasks.flatMap((t) => t.jobs).filter((j) => j.tokens && whole(j)), (j) => j.kind);
   return new Map([...byKind].map(([kind, jobs]) => [kind, median(jobs.map((j) => total(j.tokens)!))]));

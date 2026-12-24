@@ -652,7 +652,7 @@ export const endedRun = (runId: string, template: string, minutes: number, outco
   endedAt: minutesBefore(600),
   gates: {},
 });
-const rows = STORIES.flatMap((story, index) => rowsOf(story, tasks[index] ?? taskOf(story)));
+export const rows = STORIES.flatMap((story, index) => rowsOf(story, tasks[index] ?? taskOf(story)));
 
 // The last 7 UTC days to NOW, oldest first.
 const DAYS = Array.from({ length: 7 }, (_, index) => iso(Date.UTC(2026, 11, 5 + index)).slice(0, 10));

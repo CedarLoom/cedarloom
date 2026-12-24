@@ -1,6 +1,6 @@
 // cedarloom measures: the kaizen skill's measures of the watcher's tasks.
+import { scope } from '@cedarloom/config/scope';
 import { mergeCosts } from '@cedarloom/monitor/merge-cost';
-import { scope } from '@cedarloom/watcher/tasks';
 import { printableJson } from '@cedarloom/shared/child';
 import { scan, Usage } from '../arguments.mts';
 import { command } from '../command.mts';
