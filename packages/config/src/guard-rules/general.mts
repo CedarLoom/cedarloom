@@ -8,5 +8,7 @@ export const general = {
   'guard-error': { kind: 'check', locked: true },
   'guard-files': { kind: 'both', locked: true },
   'guard-switch': { kind: 'check', locked: true },
+  'guard-path': { kind: 'check', locked: true },
+  'guard-shell': { kind: 'check', locked: true },
   'owner-files': { kind: 'both' },
 } as const;

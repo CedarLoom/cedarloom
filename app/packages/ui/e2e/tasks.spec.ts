@@ -1,4 +1,4 @@
-import { TaskRecords } from '@cedarloom/core';
+import { RunShow, TaskRecords } from '@cedarloom/core';
 import { expect, test } from '@playwright/test';
 import { appServer } from './app-server.ts';
 import {
@@ -17,6 +17,7 @@ import {
   held,
   boxOf,
   tilesOf,
+  recordedRead,
 } from './fixtures.ts';
 
 const served = appServer();
@@ -195,7 +196,9 @@ test('a queued task shows its board card: title, state, blockers, place in the s
 });
 
 test('a task opens on its timeline, with tabs of its scores, artifacts and metadata', async ({ page }) => {
-  const panel = await tasksView(page);
+  const panel = await tasksView(page, {
+    'GET /api/task-runs': () => [200, { runs: [RunShow.parse(recordedRead('run-show.json')).state], findings: [] }],
+  });
   await panel.getByLabel('Model').selectOption('gpt-6');
   await panel.getByRole('button', { name: 'acme/site#7' }).click();
   await expect(page).toHaveURL(/\/tasks\/acme%2Fsite%207%209%20.*\?model=gpt-6$/);
@@ -210,6 +213,9 @@ test('a task opens on its timeline, with tabs of its scores, artifacts and metad
     'Waiting20 hIdle for 20 h',
   ]);
   await accessibleInBoth(page);
+  await panel.getByRole('tab', { name: 'Runs' }).click();
+  await expect(panel.getByRole('row', { name: /src\/stations\.ts:40/ }).first()).toContainText('Blocking');
+  await expect(panel.getByRole('row', { name: /src\/readings\.ts:7/ }).first()).toContainText('Rejected');
   await panel.getByRole('tab', { name: 'Artifacts' }).click();
   await expect(panel.getByRole('link', { name: 'Issue acme/site#7' })).toHaveAttribute(
     'href',

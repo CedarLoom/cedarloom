@@ -369,7 +369,7 @@ if (args[0] === 'start') {
     // A provider's start in the run's worktree keeps the verdicts file out of its changes, as worker-files.mts EXCLUDED does.
     if (looked === tree) appendFileSync(git(tree, 'rev-parse', '--path-format=absolute', '--git-path', 'info/exclude'), `/${VERDICTS}\n`);
     mkdirSync(join(looked, '.cedarloom'), { recursive: true });
-    writeFileSync(join(looked, VERDICTS), ['a', 'b'].map((reviewer) => JSON.stringify({ at: new Date().toISOString(), reviewer, round: 0, verdict: 'pass', ...at, findings: { blocking: 0, important: 0, minor: 0 } })).join('\n') + '\n');
+    writeFileSync(join(looked, VERDICTS), ['a', 'b'].map((reviewer) => JSON.stringify({ at: new Date().toISOString(), reviewer, round: 0, verdict: 'pass', ...at, findings: { blocking: 0, important: 0, minor: 0 }, raised: { blocking: 0, important: 0, minor: 0 }, items: [] })).join('\n') + '\n');
     status(review.job, { status: 'done', result: { summary: 'reviewed', reason: null } });
     poll();
     let state = stateOf(runId);

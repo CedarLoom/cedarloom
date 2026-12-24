@@ -32,6 +32,8 @@ It opens a page on your computer and runs until you press Ctrl+C. For the short 
 
 Every view reads the output of the [`cedarloom` command](https://cedarloom.github.io/cedarloom/cli) at the app's own version, which `cedarloom capabilities --json` prints (`cedarloom update` brings both to one version, and the app's Update CedarLoom button runs it and restarts the app at that version), and Projects and the Shortcuts tab of Settings also read `gh`; without them, those views say how to install the command.
 
+Pull requests lists your open pull requests, those that need you first; each opens a page with what it waits for, its workers, checks, reviews, timeline and cost, from `cedarloom pr`.
+
 Tasks filters by who created a task, its status, model and period, and under More filters by who built it, the work done, its problem, agent, risk, priority and flow; the tiles, trends and list follow, and the address keeps the choice. `cedarloom tasks` takes the same filters as options.
 
 ## More

@@ -338,7 +338,7 @@ function verdicts(job: Job, step: string, say: Say) {
       const why = typeof v === 'string' ? v : job.review && v.headSha !== job.head ? `head ${v.headSha} is not the head the review job was started on` : unbound(git, head, rules, v, asked);
       if (why !== null || typeof v === 'string') { say(`${job.repo}: job ${job.job}: verdict on line ${i + 1} not recorded: ${why}`, 'warn'); continue; }
       try {
-        appendEvent(job.job, { event: 'verdict.recorded', step, reviewer: v.reviewer, verdict: v.verdict, ...(v.reason ? { reason: v.reason } : {}), treeSha: v.treeSha, baseSha: v.baseSha, headSha: v.headSha, ruleHash: v.ruleHash, ...(v.findings ? { findings: v.findings } : {}), ...(v.raised ? { raised: v.raised } : {}), artifactId: copy.event.id });
+        appendEvent(job.job, { event: 'verdict.recorded', step, reviewer: v.reviewer, verdict: v.verdict, ...(v.reason ? { reason: v.reason } : {}), treeSha: v.treeSha, baseSha: v.baseSha, headSha: v.headSha, ruleHash: v.ruleHash, ...(v.findings ? { findings: v.findings } : {}), ...(v.raised ? { raised: v.raised } : {}), ...(v.items ? { items: v.items } : {}), ...(v.cut ? { cut: v.cut } : {}), artifactId: copy.event.id });
       } catch (e) { say(`${job.repo}: job ${job.job}: verdict on line ${i + 1} not recorded: ${message(e)}`, 'warn'); }
     }
   } catch (e) { say(`${job.repo}: job ${job.job}: verdicts not recorded: ${message(e)}`, 'warn'); }
