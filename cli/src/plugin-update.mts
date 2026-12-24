@@ -113,24 +113,25 @@ function updateCodex(u: Updating) {
     { args: ['plugin', 'marketplace', 'add', `${REPOSITORY}@${u.tag}`] },
     { args: ['plugin', 'add', `${PLUGIN}@${MARKETPLACE}`] },
   ]);
+  // Before the skills steps, whose failure ends the update.
+  hooksToTrust();
   const pin = readSkillsPin(installOf('codex')?.folder);
   runAll(u, 'codex', [
     { args: ['plugin', 'marketplace', 'remove', pin.marketplace], optional: true },
     { args: ['plugin', 'marketplace', 'add', `${pin.repo}@${skillsTag(pin)}`] },
     { args: ['plugin', 'add', `${pin.bundle}@${pin.marketplace}`] },
   ]);
-  hooksToTrust();
   return undefined;
 }
-// Codex keeps its trust in a plugin's hooks for the folder's files as they were, and gives no reason where it refuses a call because they
-// changed. Says nothing where the installed plugin's check gives no answer: doctor and config compare report that.
+// Codex trusts a plugin's hooks for the folder's files as they were; a call it refuses because they changed names no reason to the agent.
+// Says nothing where the installed plugin's check gives no answer: doctor and config compare report that.
 function hooksToTrust() {
   const folder = installOf('codex')?.folder;
   if (folder === undefined) return;
   const check = run(process.execPath, [scriptIn(folder, 'packages/hosts/src/agent/codex.mts')], { timeout: 30_000, killSignal: 'SIGKILL' });
   let trust: { trusted?: unknown; fix?: unknown } | null = null;
   try { trust = JSON.parse(check.stdout); } catch { /* no answer */ }
-  if (trust?.trusted === false) console.error(`warning: Codex does not run the plugin's hooks as they are now: ${String(trust.fix)}. Until then it can refuse every shell command and file edit with "PreToolUse hook failed".`);
+  if (trust?.trusted === false) console.error(`warning: Codex does not run the plugin's hooks as they are now: ${String(trust.fix)}. Until then Codex runs shell commands and file edits without the guard, or refuses them with "PreToolUse hook failed".`);
 }
 // Antigravity has no update command: installing again replaces its copy.
 function updateAntigravity(u: Updating) {

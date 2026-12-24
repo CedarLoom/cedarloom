@@ -4,7 +4,7 @@
 // server's model/list, hidden models included, page by page; the server answers only while its stdin stays open.
 // Whether Codex runs every CedarLoom hook: the plugin's hooks are on and trusted for its folder as it is now. Orca starts Codex
 // without --dangerously-bypass-hook-trust, and Codex runs no untrusted hook, the guard's neither: it runs the tool call anyway or, from
-// 0.164.0 where the plugin's files changed since they were trusted, refuses it:
+// 0.173.0 where the plugin's files changed since they were trusted, refuses it:
 // its start refuses a Codex worker unless this holds. The plain and terminal providers start Codex with that flag, which runs every
 // enabled hook without stored trust: they refuse a Codex worker only while the hooks are off. `cedarloom config compare` runs this
 // script for its hooks row.
@@ -65,7 +65,7 @@ export function tomlTables(text: string): Map<string, Record<string, string>> {
 
 // Codex's fingerprint of a plugin folder (plugin_fingerprint.rs in codex-rs/hooks): a plugin hook's trust holds while its
 // trusted_content_hash equals it, so any change to the folder, a plugin update included, needs trust again. null where Codex cannot
-// fingerprint the folder and skips the hooks.
+// fingerprint the folder and does not run the hooks.
 function fingerprint(root: string): string | null {
   const hash = createHash('sha256').update('codex-plugin-bundle-v1');
   const length = (n: number) => { const b = Buffer.alloc(8); b.writeBigUInt64LE(BigInt(n)); return b; };
@@ -362,10 +362,10 @@ export const codex = {
     if (fix) throw new Error(`a Codex worker would run without the CedarLoom hooks, the guard among them: ${fix}`);
     refuseGuardDown();
   },
-  // Throws while Codex would skip a CedarLoom hook, or its guard hook would not run.
+  // Throws while Codex would not run a CedarLoom hook, or its guard hook would not run.
   refuseUntrustedHooks: () => {
     const { trusted, fix } = codexHooks(host.stateFolder(process.env));
-    if (trusted !== true) throw new Error(`a Codex worker would run without the CedarLoom hooks, the guard among them: ${fix}`);
+    if (trusted !== true) throw new Error(`Codex would not run the CedarLoom hooks in a worker, the guard among them: ${fix}`);
     refuseGuardDown();
   },
 } satisfies WorkerProvider;
