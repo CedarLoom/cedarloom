@@ -191,7 +191,15 @@
       ["command"],
       " wurde nach einer Warnung mit dem Exit-Code ",
       ["exitCode"],
-      " beendet, daher können Teile dieser Ansicht fehlen. Führen Sie den Befehl in einem Terminal aus, um die Warnung zu sehen."
+      " beendet, daher können Teile dieser Ansicht fehlen",
+      [
+        "message",
+        "select",
+        {
+          "null": [". Führen Sie den Befehl in einem Terminal aus, um die Warnung zu sehen."],
+          "other": [": ", ["message"]]
+        }
+      ]
     ],
     "command.shape": [
       ["command"],

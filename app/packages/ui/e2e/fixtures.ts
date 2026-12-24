@@ -247,7 +247,11 @@ export const overview = {
   ],
   next: [start(20, 'Add the export', 'follow-up')],
   findings: [
-    { code: 'command.partial', severity: 'warning', params: { command: 'cedarloom overview --json', exitCode: 1 } },
+    {
+      code: 'command.partial',
+      severity: 'warning',
+      params: { command: 'cedarloom overview --json', exitCode: 1, message: null },
+    },
   ],
 };
 export const queue = {

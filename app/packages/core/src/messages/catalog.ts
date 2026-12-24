@@ -135,7 +135,7 @@ export interface MessagePlaceholders {
   'cli.unknown-flag': 'command' | 'flag';
   'command.failed': 'command' | 'exitCode' | 'message';
   'command.missing': 'command';
-  'command.partial': 'command' | 'exitCode';
+  'command.partial': 'command' | 'exitCode' | 'message';
   'command.shape': 'app' | 'command' | 'field' | 'version';
   'command.stopped': 'command';
   'command.unreadable': 'command';

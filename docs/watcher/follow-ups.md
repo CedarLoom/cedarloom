@@ -276,6 +276,6 @@ A flow run's worker saves the pictures of its change as PNG or JPEG files in `.c
 
 ## Limits
 
-- The newest 200 open pull requests of a repository only; the log says so when it reaches 200.
+- The newest 200 open pull requests of a repository only; the log, the commands that list them and the app's pages say so for a repository that has more.
 - The head commit's date comes from its committer, which a push does not set.
 - A comment posted between the poll that starts a follow-up and its `CedarLoom follow-up` comment reaches neither that worker nor the next one.

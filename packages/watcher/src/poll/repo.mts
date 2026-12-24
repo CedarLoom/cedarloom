@@ -62,6 +62,10 @@ export function dueOf(repo: string, poll: Poll, prs: number) {
   const queued = poll.queued.get(at) ?? [];
   return { alertsDue, issuesDue, queued, configRead: prs > 0 || alertsDue || issuesDue || poll.red.has(at) || queued.length > 0 };
 }
+// The most open pull requests read of a repository, the newest.
+const MOST = 200;
+// Whether repo has more open pull requests than prs, by this poll's count of them; a full list without a count may lack some.
+export const listCut = (repo: string, prs: Pr[], poll: Poll) => prs.length === MOST && poll.open?.get(repo.toLowerCase()) !== MOST;
 // The open pull requests of repo, oldest first.
 export function openPulls(repo: string, poll: Poll): Pr[] {
   // By this poll's count of them (readHeads): none costs no call, and a list of the count plus 10 one GraphQL point up to 49 asked, where 100 cost three
@@ -74,7 +78,7 @@ export function openPulls(repo: string, poll: Poll): Pr[] {
   let prs = count === 0 ? [] : listed && listed.prs.length < listed.asked ? listed.prs : list(limit);
   if (count && limit < 200 && prs.length === limit) prs = list(200);
   // shortcut: the newest 200 open pull requests only; page through gh api once a watched repository has more.
-  if (prs.length === 200) note(poll, `${repo} pull requests`, 'only the newest 200 open pull requests are watched', 'warn');
+  if (listCut(repo, prs, poll)) note(poll, `${repo} pull requests`, 'only the newest 200 open pull requests are watched', 'warn');
   // Oldest first: the conflicts an owner's merge leaves are resolved in pull request order.
   prs.sort((a, b) => a.number - b.number);
   return prs;

@@ -105,7 +105,7 @@ msgstr "{command} was stopped before it ended: it ran past its time limit, print
 
 #. js-lingui-explicit-id
 msgid "command.partial"
-msgstr "{command} stopped with exit code {exitCode} after a warning, so parts of this view may be missing. Run it in a terminal to see the warning."
+msgstr "{command} stopped with exit code {exitCode} after a warning, so parts of this view may be missing{message, select, null {. Run it in a terminal to see the warning.} other {: {message}}}"
 
 #. js-lingui-explicit-id
 msgid "journal.unreadable"
