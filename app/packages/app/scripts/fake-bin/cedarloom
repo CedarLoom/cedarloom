@@ -30,6 +30,7 @@ const answers = {
   'watch list --json': () => process.env.CEDARLOOM_FAKE_WATCH_LIST ?? recorded('watch-list.json'),
   'overview --json': () => recorded('overview.json'),
   'pr --json': () => recorded('pr-list.json'),
+  'project --json': () => recorded('project-list.json'),
   'list --json': () => recorded('list.json'),
   'queue --json': () => recorded('queue.json'),
   'tasks --json': () => recorded('tasks.json'),

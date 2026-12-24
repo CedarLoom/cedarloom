@@ -48,7 +48,7 @@ describe('envFor', () => {
     expect(envFor('cedarloom', ['update'], base)).toEqual({ PATH: '/usr/bin' });
     expect(envFor('cedarloom', ['start'], { ...base, CEDARLOOM_ACTOR: 'app' })).toEqual(base);
     expect(envFor('cedarloom', ['status'], base)).toEqual({ ...base, CEDARLOOM_ACTOR: 'app' });
-    expect(envFor('gh', ['update'], base)).toBeUndefined();
+    expect(envFor('git', ['update'], base)).toBeUndefined();
   });
 });
 

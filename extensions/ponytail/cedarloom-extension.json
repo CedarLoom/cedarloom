@@ -1,6 +1,6 @@
 {
   "id": "ponytail",
-  "version": "0.63.0",
+  "version": "0.64.0",
   "description": "Ponytail agent plugin, and a page of its board, its benchmark and the shortcut debt of each watched repository.",
   "commands": [
     {

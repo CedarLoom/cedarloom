@@ -139,7 +139,7 @@ export interface MessagePlaceholders {
   'command.failed': 'command' | 'exitCode' | 'message';
   'command.missing': 'command';
   'command.partial': 'command' | 'exitCode';
-  'command.shape': 'app' | 'command' | 'field' | 'program' | 'version';
+  'command.shape': 'app' | 'command' | 'field' | 'version';
   'command.stopped': 'command';
   'command.unreadable': 'command';
   'config.feature': 'key';

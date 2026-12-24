@@ -366,7 +366,7 @@ function fire(repo: string, home: string, issues: string, name: string, spec: Tr
     const start: FlowStart = {
       repo, clone: clone(), base, branch, issue: subject === 'pull-request' ? null : n, ...(outside && n !== null ? { tracker: home, ...(byKey ? { key: true } : {}) } : {}), body: found.body, risk, labels: found.labels,
       taskKeys: n === null ? [] : [key(home, n)], template: spec.flow, ...(spec.models === undefined ? {} : { models: { build: { candidates: spec.models as Candidate[], from: 'trigger' as const, by: name, asked: [] } } }), ...(spec.step === undefined ? {} : { step: spec.step }), sandbox: poll.cfg.sandbox, files: [], config: cfg,
-      continues: io.head(repo, branch) !== null, ...(parent === null ? {} : { chain: { parentRunId: parent.runId, depth: depth! } }),
+      continues: io.head(repo, branch) !== null, ...(found.closed ? { closed: true } : {}), ...(parent === null ? {} : { chain: { parentRunId: parent.runId, depth: depth! } }),
     };
     let run: { started: boolean; runId: string };
     try {
@@ -392,7 +392,7 @@ function fire(repo: string, home: string, issues: string, name: string, spec: Tr
 
 // What a trigger's run of an event starts from: its subject's text, title and labels, and the branch it continues, if any; else why it
 // starts nothing (skip, its event passed) or waits (hold, its event read again next poll).
-type Found = { body: string; title: string; labels: string[]; branch?: string } | { skip: string } | { hold: string };
+type Found = { body: string; title: string; labels: string[]; branch?: string; closed?: true } | { skip: string } | { hold: string };
 
 // Issue n of home, repo itself or an outside tracker whose issues build in repo, item as read again as the run starts; closed, whether a
 // closed one starts it. Its text counts by issue-trust.mts.
@@ -407,7 +407,7 @@ function issueStart(item: Item, repo: string, home: string, n: number, closed: b
   const trust = issueTrust({ repo, home, cfg, appBot: poll.appBot, writes });
   // A bot's text while the App bot login is unread may be the App's: it waits for the next poll.
   if (!trust.counts(item)) return trust.waits(item) ? { hold: 'the GitHub App bot login was not read this poll' } : { skip: UNTRUSTED };
-  return { body: item.body, title: item.title, labels: item.labels.map((l) => l.name) };
+  return { body: item.body, title: item.title, labels: item.labels.map((l) => l.name), ...(closed ? { closed: true } : {}) };
 }
 
 // Pull request n of repo, pr as read again as the run starts. Only an open one the watcher's login opened into the default branch base

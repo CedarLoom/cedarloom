@@ -59,11 +59,15 @@ export const proposalEntry = ({ id, updatedAt }: ProposalList['proposals'][numbe
 
 /** What the entries of attention items rest on beyond the items themselves. */
 export interface EntryReads {
-  overview: { health: { ended: string | null; polled: string | null; began: string | null } } | null;
+  overview: { health: { ended: string | null; polled: string | null; beat: string | null } } | null;
   tasks: TaskRecords | null;
   runs: WatcherRuns | null;
   steps: OwnerSteps | null;
 }
+
+/** The watcher's newest sign of life, else the end of its last poll. */
+export const lastSign = ({ beat, polled }: { beat: string | null; polled: string | null }): string | null =>
+  beat ?? polled;
 
 /** An owner step as Home names it: its kind, then its target where it has one. */
 export const stepRef = ({ kind, target }: OwnerSteps['steps'][number]): string =>
@@ -88,10 +92,13 @@ const byParam =
   (name: string): EntryOf =>
   (params) => [text(params[name]), null];
 
+// A watcher that fell silent: a newer sign of life ends that silence, so the next one is a new event.
+const silence: EntryOf = (_params, { overview }) => [null, overview === null ? null : lastSign(overview.health)];
+
 const ENTRIES: Partial<Record<Finding['code'], EntryOf>> = {
   'attention.watcher-stopped': (_params, { overview }) => [null, overview?.health.ended ?? null],
-  'attention.poll-stale': (_params, { overview }) => [null, overview?.health.polled ?? null],
-  'attention.round-long': (_params, { overview }) => [null, overview?.health.began ?? null],
+  'attention.poll-stale': silence,
+  'attention.round-long': silence,
   'attention.watcher-restarted': (_params, { runs }) => [null, runs === null ? null : restartedAt(runs)],
   'attention.task-gave-up': (params, { tasks }) => [text(params['task']), taskEnd(text(params['task']), tasks)],
   'attention.check-failed': byParam('check'),

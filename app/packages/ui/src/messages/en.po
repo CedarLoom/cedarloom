@@ -13,7 +13,7 @@ msgstr "Loading"
 
 #. js-lingui-explicit-id
 msgid "ui.reading"
-msgstr "{reads, select, pulls {Reading pull requests from GitHub} steps {Reading the owner steps from GitHub} checks {Reading the checks of cedarloom doctor} repos {Reading the watched repositories from cedarloom watch list} owner {Searching GitHub for pull requests labeled needs-owner} status {Reading the watcher's status from GitHub} logs {Reading the watcher's last log lines} list {Reading the watcher's workers} other {{reads}}}"
+msgstr "{reads, select, pulls {Reading pull requests from GitHub} steps {Reading the owner steps from GitHub} checks {Reading the checks of cedarloom doctor} repos {Reading the watched repositories from cedarloom watch list} status {Reading the watcher's status from GitHub} logs {Reading the watcher's last log lines} list {Reading the watcher's workers} other {{reads}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.health.tab"
@@ -385,7 +385,7 @@ msgstr "Workers, coordinators and scheduled runs"
 
 #. js-lingui-explicit-id
 msgid "ui.shortcuts.needs-owner"
-msgstr "Open pull requests labeled needs-owner"
+msgstr "Open pull requests that need you"
 
 #. js-lingui-explicit-id
 msgid "ui.shortcuts.repos"

@@ -16,7 +16,7 @@ import { log, message } from '../common.mts';
 import { refOf } from '../queue.mts';
 import { gitFolderState, snapshotWorktree, verifyWriteAccess, type WorktreeSnapshot } from '../write-access.mts';
 import { DATA_LINE, dataBlock, runDraft } from './draft.mts';
-import { batchIssuesOf, bodyOf, type FlowHooks, flowWorktree, ISSUE_BODY, issueHome, run, runSandbox, runStart, treeOf } from './facts.mts';
+import { batchIssuesOf, bodyOf, type FlowHooks, flowWorktree, ISSUE_BODY, issueHome, issuesOf, run, runSandbox, runStart, treeOf, Unread } from './facts.mts';
 import { type Place, placeName } from './places.mts';
 
 // The longest a script step runs.
@@ -43,9 +43,11 @@ export function unreadyOf(state: RunState): Map<number, string[]> | null {
   return found.size ? found : null;
 }
 
+// A ticket n of the run as an argument, then the run's branch, as its worktree's HEAD is detached.
+const issueArgs = (state: RunState, n: number) => [refOf(issueHome(state), n, state.key), ...(state.branch === null ? [] : [state.branch])];
 // The args a script's context takes from the run.
 function contextArgs(state: RunState, context: string | null): string[] {
-  if (context === 'issue') return [refOf(issueHome(state), state.issue ?? 0, state.key)];
+  if (context === 'issue') return issueArgs(state, state.issue ?? 0);
   if (context === 'repo') return [state.repo ?? ''];
   if (context === 'pr') {
     if (state.pr === null) throw new Error('the run has no pull request');
@@ -63,7 +65,7 @@ function contextArgs(state: RunState, context: string | null): string[] {
 // exit 0: the first lines it wrote for an exit its descriptor documents, such as the ready check's one line per problem, else its last line.
 async function execStaticScript(
   desc: ReturnType<typeof resolveStaticScript>,
-  step: Extract<LeafFlowStep, { kind: 'script' }>,
+  step: { script: string; args?: readonly string[] | undefined },
   scriptArgs: string[],
   tree: string,
   own: boolean,
@@ -100,6 +102,7 @@ export async function runScript(runId: string, state: RunState, step: Extract<Le
     if (listed !== baseTree) return { outcome: 'fail', output: "the worktree's objects give the base commit another tree than the watcher's clone, so the script did not run" };
   }
   const draft = desc.context === 'issue-body' ? runDraft(state) : null;
+  if (step.script === 'stale-check' && runStart(state).closed) return { outcome: 'ok', output: 'the run started on a closed ticket' };
   // A script that reads the run's issue or its body has none to read in a run without one (unless the run's shared draft holds one):
   // it goes on by its exit 0, as for an issue it holds nothing against.
   if ((desc.context === 'issue' || (desc.context === 'issue-body' && !draft?.parts?.length && !draft?.ticket)) && state.issue === null) {
@@ -133,12 +136,46 @@ export async function runScript(runId: string, state: RunState, step: Extract<Le
     ({ status, said, printed } = await execStaticScript(desc, step, contextArgs(state, desc.context), tree, own));
   }
   if (keep && printed !== null) recordOutput(runId, state, step.id, place, printed);
+  if (step.script === 'stale-check' && status === 0) recordBaseCommits(runId, state, step.id, printed ?? '');
   try { verifyWriteAccess(tree, 'read-only', before); } catch (e) {
     if (e instanceof FlowAccessError) return { outcome: 'fail', output: e.message };
     throw e;
   }
   const outcome = status === null ? undefined : desc.exits[status];
   return { outcome: outcome ?? 'fail', output: said };
+}
+
+// Why the work of the run's ticket, or of one of a batch run's, is done or taken elsewhere (stale.mts), read in tree, the run's worktree, as step is about to push it to
+// its pull request; null where it is not, and for a run without a ticket or one that started on a closed one. The default branch's
+// commits it prints are recorded (recordBaseCommits). A ticket that does not exist throws, any other failed check throws Unread.
+export async function staleWork(runId: string, state: RunState, step: string, tree: string): Promise<string | null> {
+  if (state.issue === null || runStart(state).closed) return null;
+  const script = 'stale-check', desc = resolveStaticScript(script);
+  let commits = '';
+  for (const n of issuesOf(state)) {
+    const { status, said, printed } = await execStaticScript(desc, { script }, issueArgs(state, n), tree, runSandbox(state) !== 'none');
+    if (status === 1) return said;
+    if (status === 3) throw new Error(said);
+    if (status !== 0) throw new Unread(`its ticket not checked for stale work: ${said}`);
+    commits = printed ?? '';
+  }
+  recordBaseCommits(runId, state, step, commits);
+  return null;
+}
+// The default branch's commits on the files the run changed, as the last stale check that found any printed them (stale.mts), which
+// `cedarloom run show` prints and the brief of the next agent step names (briefs.mts).
+const BASE_COMMITS = 'base-commits';
+function recordBaseCommits(runId: string, state: RunState, step: string, printed: string) {
+  if (printed === '' || printed === baseCommitsOf(state)?.text) return;
+  const tmp = mkdtempSync(join(tmpdir(), 'cedarloom-base-'));
+  try {
+    writeFileSync(join(tmp, 'commits.txt'), printed);
+    recordArtifact(runId, { sourcePath: join(tmp, 'commits.txt'), name: `${BASE_COMMITS}.${state.lastSeq}.txt`, kind: BASE_COMMITS, step });
+  } finally { rmSync(tmp, { recursive: true, force: true }); }
+}
+export function baseCommitsOf(state: RunState): { text: string; at: string } | null {
+  const art = state.artifacts.findLast((a) => a.kind === BASE_COMMITS);
+  return art ? { text: readArtifact(state.runId, art.id).toString('utf8'), at: art.recordedAt } : null;
 }
 
 // Runs a command step, the owner's own command (no project template carries one), in tree as a point's run step runs: the variables of
