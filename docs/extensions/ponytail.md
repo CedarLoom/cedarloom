@@ -1,4 +1,6 @@
-# Usage
+# The ponytail extension
+
+Gives workers the Ponytail agent plugin, and the app a page with the local task board, the public benchmark and the shortcut debt of each watched repository. Its sources are in `extensions/ponytail/`.
 
 ## What it adds
 
@@ -19,8 +21,6 @@
 - A repository git cannot read shows why on its card. Without a watched repository, one card says so.
 - The page reads clones for 20 seconds at most, so CedarLoom's 30-second limit never ends it; each repository it did not read in that time gets a card that says so.
 
-The page needs a CedarLoom version whose extensions take the `cards` view kind and `repos`: an older one refuses the manifest at `cedarloom ext add` and `ext update`.
-
 The page offers Open board on macOS only: CedarLoom runs extension code without `DISPLAY`, so `xdg-open` fails on Linux. Copy link works everywhere.
 
 ## The pinned package
@@ -35,13 +35,4 @@ The hooks this extension registers do not write `board.html`. The pinned package
 
 ```sh
 cedarloom ext set ponytail board-folder '"/home/me/.xdg/ponytail/band"'
-```
-
-## Development
-
-Requirements: Node.js 22.x at 22.18.0 or later, or Node.js 24.3.0 or later, and Git.
-
-```sh
-npm ci --ignore-scripts
-npm run check
 ```

@@ -4,9 +4,11 @@ import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { buildBoardsView, DEFAULT_BOARD_FOLDER } from '../lib/boards.mts';
 import { openFile } from '../lib/open.mts';
+
+const BIN = fileURLToPath(new URL('../bin/ponytail.mts', import.meta.url));
 
 function withTempHome(fn: (home: string) => void): void {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'cedarloom-ponytail-boards-')));
@@ -40,7 +42,7 @@ function cardsOf(stdout: unknown): Record<string, unknown>[] {
 }
 
 function run(home: string, args: readonly string[], settings = '{}\n'): ReturnType<typeof spawnSync> {
-  return spawnSync(process.execPath, ['bin/ponytail.mts', ...args], {
+  return spawnSync(process.execPath, [BIN, ...args], {
     encoding: 'utf8',
     input: settings,
     env: { PATH: process.env['PATH'] ?? '', HOME: home },
@@ -224,7 +226,7 @@ await test('openFile resolves when the opener exits 0 and fails when it exits ot
 });
 
 await test('bin/ponytail.mts exits 2 on an unknown command', () => {
-  const result = spawnSync(process.execPath, ['bin/ponytail.mts', 'unknown'], { encoding: 'utf8', input: '{}\n' });
+  const result = spawnSync(process.execPath, [BIN, 'unknown'], { encoding: 'utf8', input: '{}\n' });
   assert.equal(result.status, 2);
   assert.match(result.stderr, /usage: ponytail\.mts boards/);
 });

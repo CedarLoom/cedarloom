@@ -100,7 +100,9 @@ export default defineConfig({
     ...layerOverrides,
     { files: ['plugins/**'], rules: restrict(BY_NAME) },
     // test() returns a promise that node:test awaits itself.
-    { files: ['packages/*/test/**', 'cli/test/**'], rules: { 'typescript/no-floating-promises': ['error', { allowForKnownSafeCalls: [{ from: 'package', name: 'test', package: 'node:test' }] }] } },
+    { files: ['packages/*/test/**', 'extensions/*/test/**', 'cli/test/**'], rules: { 'typescript/no-floating-promises': ['error', { allowForKnownSafeCalls: [{ from: 'package', name: 'test', package: 'node:test' }] }] } },
+    // An extension is a program of its own, as one from another repository is: it imports nothing of CedarLoom.
+    { files: ['extensions/**'], rules: restrict({ group: ['@cedarloom/**', '**/packages/**', '**/plugins/**'], message: 'An extension uses the extension contract alone' }) },
     { files: ['cli/src/**'], rules: restrict(BY_NAME, NO_PLUGIN) },
   ],
 });

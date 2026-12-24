@@ -69,7 +69,7 @@ const cliImports = () => reach([...sourceGraph().keys()].filter((f) => /^(?:pack
 // The area of each test group of check.mjs, as path prefixes; its core group always runs.
 export const AREAS = {
   // hosts.test.mts reads this repository's own config.
-  get plugin() { return ['plugins/', 'packages/', ...cliImports(), 'cedarloom.json', ...TEST_ENV]; },
+  get plugin() { return ['plugins/', 'packages/', 'extensions/', ...cliImports(), 'cedarloom.json', ...TEST_ENV]; },
   cli: ['cli/', 'plugins/', 'packages/', ...TEST_ENV],
   contract: ['cli/', 'plugins/', 'packages/', '.github/scripts/contract', '.github/scripts/main.mjs', 'package.json', 'pnpm-lock.yaml', ...TEST_ENV.slice(0, 2)],
   get app() { return ['app/', ...appImports(), 'cli/contract/', 'package.json', 'pnpm-workspace.yaml', 'pnpm-lock.yaml', 'ci/tools/', '.github/dependency-review-config.json', '.github/scripts/check.mjs']; },

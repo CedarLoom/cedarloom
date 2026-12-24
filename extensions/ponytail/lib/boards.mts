@@ -4,7 +4,7 @@ import { pathToFileURL } from 'node:url';
 import { debtOf, githubOf, type DebtEntry } from './debt.mts';
 import { sessionsOf } from './sessions.mts';
 
-export const PUBLIC_BENCHMARK_URL = 'https://ponytail.dev/#benchmark';
+const PUBLIC_BENCHMARK_URL = 'https://ponytail.dev/#benchmark';
 // Where the pinned package writes board.html without XDG_CONFIG_HOME; the board-folder setting names another folder.
 export const DEFAULT_BOARD_FOLDER = '~/.config/ponytail/band';
 // The oldest shortcuts a project card lists.
@@ -18,12 +18,12 @@ const GAIN = [
   { label: 'Time', value: '-41%' },
 ] as const;
 
-export type CardButton =
+type CardButton =
   | { readonly label: string; readonly url: string }
   | { readonly label: string; readonly copy: string }
   | { readonly label: string; readonly action: string };
 
-export interface Card {
+interface Card {
   readonly title: string;
   readonly detail?: string;
   readonly stats?: readonly { readonly label: string; readonly value: string | number }[];

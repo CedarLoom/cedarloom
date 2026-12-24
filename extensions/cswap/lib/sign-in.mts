@@ -6,7 +6,7 @@ import { lastError, listed, masked, type Run, type RowCall, slotOf } from './ext
 type Stream = { setEncoding(encoding: 'utf8'): unknown; on(event: 'data', listener: (chunk: string) => void): unknown };
 
 /** The part of a spawned cswap these actions use; tests pass a fake. */
-export type Child = {
+type Child = {
   readonly stdout: Stream;
   readonly stderr: Stream;
   readonly stdin: { write(data: string): unknown; end(): unknown; on(event: 'error', listener: () => void): unknown };
@@ -43,7 +43,7 @@ const KEY = /^[^\s\p{Cc}]{1,4096}$/u;
  * The first https link to a Claude sign-in page on a complete line of `output`, without a parameter that holds an address
  * (cswap login N fills in the account's); null while there is none.
  */
-export function signInLink(output: string): string | null {
+function signInLink(output: string): string | null {
   const lines = output.slice(0, output.lastIndexOf('\n') + 1);
   for (const [match] of lines.matchAll(URL_PATTERN)) {
     const url = URL.canParse(match) ? new URL(match) : null;

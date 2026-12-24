@@ -176,7 +176,7 @@ export async function resetWeeklyLimit(run: Run): Promise<{ done: string }> {
 }
 
 /** The model groups whose weekly window also makes cswap switch away; `none` unsets them. */
-export const MODEL_CHOICES = ['none', 'Fable', 'Opus', 'Fable,Opus', 'all'] as const;
+const MODEL_CHOICES = ['none', 'Fable', 'Opus', 'Fable,Opus', 'all'] as const;
 
 /** Sets `autoswitch.model` to one of MODEL_CHOICES, or unsets it for `none`. */
 export async function setModelLimits(run: Run, input: unknown): Promise<{ done: string }> {

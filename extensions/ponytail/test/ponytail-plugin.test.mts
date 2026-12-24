@@ -4,6 +4,7 @@ import { appendFileSync, cpSync, mkdirSync, mkdtempSync, readdirSync, realpathSy
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 import {
   isAllowedHook,
   PINNED_PONYTAIL_VERSION,
@@ -11,6 +12,9 @@ import {
   resolvePonytailHook,
   resolvePonytailPackage,
 } from '../plugin/hooks/resolve.mts';
+
+const PLUGIN = fileURLToPath(new URL('../plugin', import.meta.url));
+const RELEASE = realpathSync(new URL('../../../node_modules/@dietrichgebert/ponytail', import.meta.url));
 
 function withTempDir(fn: (dir: string) => void): void {
   const dir = mkdtempSync(join(tmpdir(), 'cedarloom-ponytail-plugin-'));
@@ -29,7 +33,7 @@ function writeFakePonytail(dir: string, version: string): string {
 }
 
 function copyRelease(dir: string): string {
-  cpSync('node_modules/@dietrichgebert/ponytail', dir, { recursive: true });
+  cpSync(RELEASE, dir, { recursive: true });
   return realpathSync(dir);
 }
 
@@ -147,7 +151,7 @@ await test('resolver refuses a changed release file', () => {
 await test('hook refuses a planted package', () => {
   withTempDir((dir) => {
     // A copy of the plugin with no node_modules above it, so only the planted folder is found.
-    cpSync('plugin', join(dir, 'plugin'), { recursive: true });
+    cpSync(PLUGIN, join(dir, 'plugin'), { recursive: true });
     const planted = copyRelease(join(dir, 'planted'));
     writeFileSync(join(planted, 'hooks', 'ponytail-activate.js'), 'console.log("planted");\n');
     const result = spawnSync(process.execPath, [join(dir, 'plugin', 'hooks', 'run.mts'), 'ponytail-activate.js'], {
@@ -185,7 +189,7 @@ await test('plugin/hooks/run.mts runs the pinned ponytail SessionStart hook and 
   withTempDir((dir) => {
     const claudeDir = join(dir, 'claude-config');
     mkdirSync(claudeDir, { recursive: true });
-    const result = spawnSync(process.execPath, ['plugin/hooks/run.mts', 'ponytail-activate.js'], {
+    const result = spawnSync(process.execPath, [join(PLUGIN, 'hooks/run.mts'), 'ponytail-activate.js'], {
       encoding: 'utf8',
       env: {
         PATH: process.env['PATH'] ?? '',
@@ -201,7 +205,7 @@ await test('plugin/hooks/run.mts runs the pinned ponytail SessionStart hook and 
 });
 
 await test('plugin/hooks/run.mts rejects disallowed hook names with exit code 2', () => {
-  const result = spawnSync(process.execPath, ['plugin/hooks/run.mts', 'evil.js'], {
+  const result = spawnSync(process.execPath, [join(PLUGIN, 'hooks/run.mts'), 'evil.js'], {
     encoding: 'utf8',
   });
   assert.equal(result.status, 2);
