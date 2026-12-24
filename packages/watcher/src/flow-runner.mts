@@ -19,6 +19,7 @@ import { configFacts } from '@cedarloom/config/config';
 import { BRANCH_SUCCESS_OUTCOMES, type FlowStep, FlowValidationError, isAgentStep, loopOf, namedOutputs, whenOf } from '@cedarloom/config/flow';
 import type { Status } from '@cedarloom/contracts/session';
 import type { TerminalOutcome } from '@cedarloom/contracts/trigger-events';
+import { GitFailed } from '@cedarloom/extensions/verify';
 import { DECISION_CHANGE_QUESTION, isApprovedDecisionAnswer } from '@cedarloom/flow/decisions';
 import { advanceFlow, type LeafFlowStep, STEP_PENDING } from '@cedarloom/flow/flow-exec';
 import { appendEvent, listRuns, readJournal, reduceRun, type RunState } from '@cedarloom/flow/journal';
@@ -130,7 +131,7 @@ export async function advanceFlowRun(runId: string, hooks: FlowHooks = {}): Prom
       return true;
     };
     const unread = (id: string, e: unknown) => {
-      if (!(e instanceof Unread)) throw e;
+      if (!(e instanceof Unread || e instanceof GitFailed)) throw e;
       log(`${state.repo} flow run ${runId} step ${id}: ${e.message}, tried again next poll`, 'warn');
       return false;
     };
@@ -376,11 +377,13 @@ export function queueFlowSteps(poll: Poll, repos: [string, string | undefined][]
         failStep(p, `its worker did not start: ${why}`);
         hold(`${what} failed: its worker did not start: ${why}`, null);
       };
+      // A failed git of an extension's store says nothing of the step, which waits for the next poll.
+      const failed = (e: unknown) => (e instanceof GitFailed ? hold(`${what} waits for its worker: ${message(e)}`) : fail(message(e)));
       // The repository's config as its default branch sets it: a watch entry's clone is the owner's checkout, whose config no run reads.
       let cfg: Resolved;
       try { cfg = defaultConfig(poll, repo); } catch (e) { return hold(`${what} waits for its worker: ${repo}'s config was not read: ${message(e)}`); }
       let candidates: Candidate[], override: boolean, effort: string | undefined;
-      try { ({ candidates, override, effort } = candidatesOf(p, cfg, risk, !asked)); } catch (e) { return fail(message(e)); }
+      try { ({ candidates, override, effort } = candidatesOf(p, cfg, risk, !asked)); } catch (e) { return failed(e); }
       const read = threadOf(state, cfg, poll.appBot);
       if ('hold' in read) return hold(`${what} waits for its worker: ${read.hold}`);
       if ('fail' in read) return fail(read.fail);
@@ -422,7 +425,7 @@ export function queueFlowSteps(poll: Poll, repos: [string, string | undefined][]
         // The step's own outputs folder, made anew: only the outputs its text names are copied in (valueOf).
         rmSync(outputs, { recursive: true, force: true });
         text = briefOf(briefed, read.thread, 'usage' in room && room.usage ? configFacts(cfg, room.candidate.agent, room.usage) : '', asks, hands ? handOffBranch(runId) : null, outputs, canRead);
-      } catch (e) { return fail(message(e)); }
+      } catch (e) { return failed(e); }
       let pushed = false;
       try {
         recordStart(p);
@@ -444,6 +447,7 @@ export function queueFlowSteps(poll: Poll, repos: [string, string | undefined][]
       } catch (e) {
         // A hand-off branch no worker took goes again.
         if (pushed) dropHandOff(state, handOffBranch(runId));
+        if (e instanceof GitFailed) return failed(e);
         if (message(e) === 'skip: taken') return hold('skip: taken');
         if ((e as { status?: unknown }).status === 3) return hold(`not started, tried again on the next candidate: ${message(e)}`, null);
         // Exit 4: a process the asked worker left may still run: it keeps its slot, and the next poll tries again.

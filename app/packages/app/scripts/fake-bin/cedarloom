@@ -246,6 +246,8 @@ const answer =
   (isExtApprove ? () => `Approved ${args[2]}.\n` : undefined) ??
   (isExtUpdate ? () => `${args[2]}: updated\n` : undefined) ??
   (isExtRemove ? () => `Removed ${args[2]}.\n` : undefined) ??
+  // project <owner/repo> --json: the recorded settings, whatever the repository.
+  (args[0] === 'project' && args.length === 3 && args[2] === '--json' ? () => recorded('project.json') : undefined) ??
   // pr <ref> --json: the recorded pull request, whatever the reference.
   (args[0] === 'pr' && args.length === 3 && args[2] === '--json' ? () => recorded('pr.json') : undefined) ??
   // report --json --since <window> --by <group>: the recorded groups, whatever the window and group.

@@ -5,7 +5,8 @@
   "type": "object",
   "properties": {
     "repo": {
-      "type": "string"
+      "type": "string",
+      "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
     },
     "settings": {
       "type": "object",
@@ -14,6 +15,7 @@
           "type": "object",
           "properties": {
             "value": {
+              "type": "string",
               "enum": [
                 "off",
                 "watch",
@@ -22,6 +24,7 @@
               ]
             },
             "layer": {
+              "type": "string",
               "enum": [
                 "default",
                 "user",
@@ -50,6 +53,7 @@
               "type": "boolean"
             },
             "layer": {
+              "type": "string",
               "enum": [
                 "default",
                 "user",
@@ -75,6 +79,7 @@
           "type": "object",
           "properties": {
             "value": {
+              "type": "string",
               "enum": [
                 "high",
                 "normal",
@@ -82,6 +87,7 @@
               ]
             },
             "layer": {
+              "type": "string",
               "enum": [
                 "default",
                 "user",
@@ -110,6 +116,7 @@
               "type": "string"
             },
             "layer": {
+              "type": "string",
               "enum": [
                 "default",
                 "user",
@@ -138,6 +145,7 @@
               "type": "string"
             },
             "layer": {
+              "type": "string",
               "enum": [
                 "default",
                 "user",
@@ -164,9 +172,11 @@
           "properties": {
             "value": {
               "type": "integer",
-              "minimum": 1
+              "minimum": 1,
+              "maximum": 9007199254740991
             },
             "layer": {
+              "type": "string",
               "enum": [
                 "default",
                 "user",
@@ -193,9 +203,11 @@
           "properties": {
             "value": {
               "type": "integer",
-              "minimum": 1
+              "minimum": 1,
+              "maximum": 9007199254740991
             },
             "layer": {
+              "type": "string",
               "enum": [
                 "default",
                 "user",
@@ -221,9 +233,16 @@
           "type": "object",
           "properties": {
             "value": {
-              "type": "object"
+              "type": "object",
+              "propertyNames": {
+                "type": "string"
+              },
+              "additionalProperties": {
+                "$ref": "#/$defs/__schema0"
+              }
             },
             "layer": {
+              "type": "string",
               "enum": [
                 "default",
                 "user",
@@ -252,6 +271,7 @@
               "type": "string"
             },
             "layer": {
+              "type": "string",
               "enum": [
                 "default",
                 "user",
@@ -277,9 +297,13 @@
           "type": "object",
           "properties": {
             "value": {
-              "type": "array"
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/__schema1"
+              }
             },
             "layer": {
+              "type": "string",
               "enum": [
                 "default",
                 "user",
@@ -319,5 +343,69 @@
   "required": [
     "repo",
     "settings"
-  ]
+  ],
+  "$defs": {
+    "__schema0": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        },
+        {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/__schema0"
+          }
+        },
+        {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/__schema0"
+          }
+        }
+      ]
+    },
+    "__schema1": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        },
+        {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/__schema1"
+          }
+        },
+        {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/__schema1"
+          }
+        }
+      ]
+    }
+  }
 }

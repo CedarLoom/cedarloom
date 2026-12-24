@@ -2,8 +2,7 @@
 import { TERMINAL_OUTCOMES, type TerminalOutcome } from '@cedarloom/contracts/trigger-events';
 import { workerOf } from '@cedarloom/hosts/registry';
 import { RECHECKS, type Risk, RISKS } from '@cedarloom/shared/ranks';
-import { SKILL_NAME } from '@cedarloom/shared/skills';
-import { effectiveGateFor, FINDING_ROLES, verifyTightenOnly, verifyWriteDominance } from './flow-checks.mts';
+import { effectiveGateFor, FINDING_ROLES, verifyExtensionTemplate, verifyTightenOnly, verifyUnprefixed, verifyWriteDominance } from './flow-checks.mts';
 import { FLOW, FLOW_RANGES, type Gate, LOOP_ROUNDS } from './flow-gates.mts';
 import { assertAcyclic, canReach, canReachInclusive, isWorkspaceWriter, maxConcurrentWorkers, reachableIds, stepOutgoing, verifyLoop } from './flow-graph.mts';
 import { verifyPlaceholders } from './flow-placeholders.mts';
@@ -32,6 +31,8 @@ import {
   type StepLoop,
   type StepRole,
   type StepTransitions,
+  extensionOf,
+  STEP_SKILL,
   TEMPLATE_ID,
   type StepWhen,
   TRANSITION_OUTCOMES,
@@ -236,7 +237,7 @@ function validateExits(raw: unknown, at: string): Partial<Record<string, Transit
 function validateSkillAndText(raw: Record<string, unknown>, at: string): { skill?: string; text?: string } {
   let skill: string | undefined;
   if (raw['skill'] !== undefined) {
-    if (typeof raw['skill'] !== 'string' || !SKILL_NAME.test(raw['skill'])) {
+    if (typeof raw['skill'] !== 'string' || !STEP_SKILL.test(raw['skill'])) {
       throw new FlowValidationError(`${at}.skill: invalid skill name`);
     }
     skill = raw['skill'];
@@ -662,7 +663,8 @@ export function validateFlowTemplate(raw: unknown, opts: ValidateFlowOptions = {
   if (checkProjectTighten) {
     verifyTightenOnly(template, effectiveFloor, { layer: 'project', watcherContext: opts.watcherContext, modelFloor: opts.modelFloor });
   } else {
-    if (opts.layer === 'user' && template.id.startsWith('builtin/')) throw new FlowValidationError(`layer user: template id ${template.id} must not use reserved builtin/ prefix`);
+    if (opts.layer === 'user') verifyUnprefixed(template, 'user');
+    if (opts.layer === 'extension') verifyExtensionTemplate(template);
     for (const risk of RISKS) effectiveGateFor(template, risk, effectiveFloor);
   }
 
@@ -681,7 +683,7 @@ const CHAIN_KEYS = ['$schema', 'schemaVersion', 'id', 'name', 'description', 'ch
 // Whether a flow document is a chain and not a template, which takes no key chain.
 export const isChain = (raw: unknown): boolean => isObject(raw) && Object.hasOwn(raw, 'chain');
 
-// Checks a chain document's shape; a builtin/ id only in the builtin layer.
+// Checks a chain document's shape; a builtin/ id only in the builtin layer, and an extension ships no chain.
 export function validateChain(raw: unknown, layer: FlowLayer): FlowChain {
   if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) throw new FlowValidationError('a flow chain must be an object');
   const c = raw as Record<string, unknown>;
@@ -690,7 +692,7 @@ export function validateChain(raw: unknown, layer: FlowLayer): FlowChain {
   if (c['schemaVersion'] !== 1) throw new FlowValidationError('flow chain: schemaVersion must be 1');
   const { id, name, description, chain } = c;
   if (typeof id !== 'string' || !TEMPLATE_ID.test(id)) throw new FlowValidationError('flow chain: id must be a flow id, as builtin/full');
-  if (id.startsWith('builtin/') !== (layer === 'builtin')) throw new FlowValidationError(`flow chain ${id}: only the builtin layer takes the builtin/ prefix`);
+  if (id.startsWith('builtin/') !== (layer === 'builtin') || extensionOf(id) !== null) throw new FlowValidationError(`flow chain ${id}: a builtin chain's id starts with builtin/, any other's has no prefix`);
   if (typeof name !== 'string' || name.trim().length === 0 || codePointLength(name) > 120 || !SINGLE_LINE.test(name)) throw new FlowValidationError(`flow chain ${id}: name must be one non-empty line of 1..120 characters`);
   if (typeof description !== 'string' || description.trim().length === 0 || codePointLength(description) > 500) throw new FlowValidationError(`flow chain ${id}: description must be a non-empty string of 1..500 characters`);
   if (!Array.isArray(chain) || chain.length < 2 || chain.length > 3) throw new FlowValidationError(`flow chain ${id}: chain must list 2 or 3 flow ids`);

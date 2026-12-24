@@ -3,18 +3,23 @@ import {
   agentSetup,
   featureStates,
   featureSwitch,
+  changeRoots,
+  rootOf,
+  settingOverrides,
   settingSet,
   settingsRead,
   type Exec,
   type Opened,
+  type WatchedClones,
 } from '@cedarloom/use-cases';
 import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { CloneQuery, ERRORS } from './api.ts';
+import type { Remembered } from './last-answer.ts';
 import { replies } from './replies.ts';
 import { type Machine, watchLists, type Listed, cloneRoot } from './route-context.ts';
-import { BODIES } from './route-schema.ts';
+import { BODIES, read } from './route-schema.ts';
 
 /** A config write's key and scope, which a write without a watched repository may only make in the user scope. */
 export interface Written {
@@ -55,10 +60,7 @@ const userOnly = async <T extends { repo: string | null }>(
  * The config routes' commands: in the clone of the watched repository `clone` names, from the watch list in memory for a
  * read and read now for a write; in the home folder without one, where only the user scope applies.
  */
-export const inClones = (
-  machine: Machine,
-  lists: ReturnType<typeof watchLists>,
-): { read: InClone; write: InClone; folder: (clone: string | undefined) => Promise<Opened<string | null>> } => {
+export const inClones = (machine: Machine, lists: ReturnType<typeof watchLists>): { read: InClone; write: InClone } => {
   const inClone =
     (listed: Listed): InClone =>
     async (clone, use, written) => {
@@ -69,8 +71,6 @@ export const inClones = (
   return {
     read: inClone(lists.read),
     write: inClone(lists.write),
-    // The real path of the clone's top, or null for the home folder without one.
-    folder: async (clone) => (clone === undefined ? { ok: true, value: null } : cloneRoot(lists.read, clone)),
   };
 };
 
@@ -113,25 +113,40 @@ export const featureRoutes = (
   );
 };
 
-// GET /api/settings: cedarloom's config schema and each scope's settings. POST /api/settings: sets or removes one in a scope.
+// GET /api/settings: cedarloom's config schema and each scope's settings. GET /api/settings/overrides: which watched projects and
+// organizations set a key themselves. POST /api/settings: sets or removes one in a scope; one of
+// `watch` changes the watched repositories, which `stale` drops.
 export const settingsRoutes = (
   app: FastifyInstance,
-  { config, version }: Machine,
-  clones: ReturnType<typeof inClones>,
+  machine: Machine,
+  {
+    clones,
+    repos,
+    stale,
+  }: { clones: ReturnType<typeof inClones>; repos: Remembered<WatchedClones>; stale: () => void },
 ): void => {
+  const { config, version } = machine;
   const { answer } = replies(version);
   const routes = app.withTypeProvider<ZodTypeProvider>();
   routes.get('/api/settings', cloneRead(BODIES.settings), async ({ query }, reply) =>
     answer(reply, await clones.read(query.clone, (exec) => settingsRead(exec, config))),
   );
-  // Only a key the schema names as a field of the scope, an entry the scope holds and a JSON value reach the command line.
-  routes.post('/api/settings', cloneWrite(BODIES.set, BODIES.settings), async ({ query, body }, reply) =>
-    answer(
+  routes.get('/api/settings/overrides', read(BODIES.overrides), async (_req, reply) => {
+    const { answer: list } = await repos();
+    if (!list.ok) return answer(reply, list);
+    const names = list.value.repos.map(({ repo }) => repo);
+    return answer(
       reply,
-      await clones.write(query.clone, (exec) => settingSet(exec, config, body), {
-        key: body.path.join('.'),
-        scope: body.scope,
-      }),
-    ),
-  );
+      await settingOverrides(machine.exec, config, { repos: names, roots: changeRoots(list.value.repos, rootOf) }),
+    );
+  });
+  // Only a key the schema names as a field of the scope, an entry the scope holds and a JSON value reach the command line.
+  routes.post('/api/settings', cloneWrite(BODIES.set, BODIES.settings), async ({ query, body }, reply) => {
+    const done = await clones.write(query.clone, (exec) => settingSet(exec, config, body), {
+      key: body.path.join('.'),
+      scope: body.scope,
+    });
+    if (done.ok && body.path[0] === 'watch') stale();
+    return answer(reply, done);
+  });
 };

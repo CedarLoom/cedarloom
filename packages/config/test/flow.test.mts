@@ -765,7 +765,7 @@ void test('flow delete: removes a template only at its planHash, and refuses a m
 
   const builtin = join(flowsDir, 'implement-review.flow.json');
   writeFileSync(builtin, JSON.stringify(canonicalBuildTemplate()), { mode: 0o600 });
-  assert.throws(() => deleteFlowTemplate(builtin, opts(planHashOf(validateFlowTemplate(canonicalBuildTemplate())))), /builtin flow templates are read-only/);
+  assert.throws(() => deleteFlowTemplate(builtin, opts(planHashOf(validateFlowTemplate(canonicalBuildTemplate())))), /ship are read-only/);
   assert.ok(existsSync(builtin));
 });
 

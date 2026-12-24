@@ -223,7 +223,7 @@ export type FlowStep = (
 ) & { stage?: string | undefined };
 
 export type PartialGate = Partial<Gate>;
-export type FlowLayer = 'builtin' | 'user' | 'project';
+export type FlowLayer = 'builtin' | 'extension' | 'user' | 'project';
 
 export type FlowTemplate = {
   $schema?: string | undefined;
@@ -251,7 +251,12 @@ export class FlowValidationError extends Error {
 // The shipped flow templates flow.default may name (skills/workflow/assets/flows/<name>.flow.json): not builtin/maintain,
 // builtin/backlog, builtin/triage or builtin/fix-pull-request, which build nothing for an issue.
 export const BUILTIN_TEMPLATES: readonly string[] = ['builtin/implement-review', 'builtin/implement', 'builtin/refine', 'builtin/shape'];
-export const TEMPLATE_ID = /^(?:builtin\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$/;
+// A template's id: builtin/<name> of one that ships with CedarLoom, <extension id>/<name> of an extension's, a name alone of the user's or a project's.
+export const TEMPLATE_ID = /^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$/;
+// A step's skill: <name>, or <extension id>/<name> of a skill that extension ships.
+export const STEP_SKILL = /^(?:(?!builtin\/)[a-z][a-z0-9-]{0,62}[a-z0-9]\/)?[a-z0-9]+(?:-[a-z0-9]+)*$/;
+/** The id of the extension that ships the template or skill of name, null for one no extension ships. */
+export const extensionOf = (name: string): string | null => (name.includes('/') && !name.startsWith('builtin/') ? name.slice(0, name.indexOf('/')) : null);
 export const STEP_ID = /^[a-z][a-z0-9-]{0,63}$/;
 
 export function resolveStaticScript(script: string): StaticScriptDescriptor {

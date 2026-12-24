@@ -145,10 +145,25 @@ const useSteps = (client: Api) =>
     some: ({ steps }) => steps.length > 0,
   });
 
-/**
- * The steps of `cedarloom todo --json` in scope, a machine's always, each with its reason, the options of its open
- * question, and its command or page, then the script of them all.
- */
+/** Steps only the owner can take, each with its reason, the options of its open question, and its command or page. `early` names the rows shown before their question was read. */
+export const StepList = ({
+  client,
+  steps,
+  early = new Set(),
+}: {
+  client: Api;
+  steps: readonly Step[];
+  early?: ReadonlySet<string>;
+}): ReactNode => (
+  <Listing
+    cards
+    columns={['target', 'reason', 'action']}
+    rows={steps.map((step) => rowOf(step, client, early.has(keyOf(step))))}
+    empty={text('ui.steps.empty')}
+  />
+);
+
+/** The steps of `cedarloom todo --json` in scope, a machine's always, then the script of them all. */
 export const OwnerSteps = ({ client }: { client: Api }): ReactNode => {
   const read = useSteps(client);
   const first = read.first?.steps ?? [];
@@ -159,12 +174,10 @@ export const OwnerSteps = ({ client }: { client: Api }): ReactNode => {
         <Scoped refs={steps.flatMap(({ target }) => (target === '' ? [] : [target]))}>
           {(keep) => (
             <WithFindings findings={findings}>
-              <Listing
-                columns={['target', 'reason', 'action']}
-                rows={keptOrder(steps, first)
-                  .filter(({ target }) => target === '' || keep(target))
-                  .map((step) => rowOf(step, client, early.has(keyOf(step))))}
-                empty={text('ui.steps.empty')}
+              <StepList
+                client={client}
+                steps={keptOrder(steps, first).filter(({ target }) => target === '' || keep(target))}
+                early={early}
               />
               <Text>{text('ui.steps.script')}</Text>
               <CopyLine line={SCRIPT} />

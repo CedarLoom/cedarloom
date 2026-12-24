@@ -42,7 +42,7 @@ test('bench export: the file holds these fields of a run and no other', () => {
     ],
   });
   assert.deepEqual(exportOf(recorded([LINE]), ID, nobody).tasks.map((t) => t.title), [null]);
-  for (const [task, title] of [['fix: a list', 'fix: a list'], ['Fix 2001:db8::1', null], ['Ping 10.12.0.7', null], ['Deploy to db:5432', null]]) assert.equal(exportOf(recorded([{ ...LINE, task }]), ID, nobody, true).tasks[0]!.title, title);
+  for (const [task, title] of [['fix: a list', 'fix: a list'], ['Fix 2001:db8::1', null], ['Ping 10.12.0.7', null], ['Deploy to db:5432', null], ['Restart ip-10-12-0-7', null], ['Plan 2026-12-24-1', 'Plan 2026-12-24-1']]) assert.equal(exportOf(recorded([{ ...LINE, task }]), ID, nobody, true).tasks[0]!.title, title);
 });
 
 const FORBIDDEN = {

@@ -60,7 +60,7 @@ function addExtension(args: string[], rt: Runtime): void {
   if (!git) fail('git is in no absolute folder of PATH');
   const store = storeDir(rt.env);
   mkdirSync(store, { recursive: true, mode: 0o700 });
-  const fetched = fetchAndValidate(store, git, url, scheme, given, expectedId);
+  const fetched = fetchAndValidate(store, git, rt.env, url, scheme, given, expectedId);
   try {
     outsideOnly(fetched.id);
     withLock(storeLock(store), () => {
@@ -111,7 +111,7 @@ function updateExtension(args: string[], rt: Runtime): void {
 
   const git = gitProgram();
   if (!git) fail('git is in no absolute folder of PATH');
-  const fetched = fetchAndValidate(store, git, parsed.url, parsed.scheme, given, id);
+  const fetched = fetchAndValidate(store, git, rt.env, parsed.url, parsed.scheme, given, id);
   try {
     const done = withLock(storeLock(store), (): 'same' | 'restored' | 'waits' | 'replaced' => {
       const records = readRecords(store);
