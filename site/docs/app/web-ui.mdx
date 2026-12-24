@@ -77,6 +77,8 @@ Then the items that wait for you, in amber: pull requests that need you, owner s
 
 Each problem has Mark seen and Dismiss. A seen or dismissed entry leaves Home, the verdict and the bell's count; the card you marked keeps its place, with its state and Restore, until Home opens again. An entry comes back as new when it recurs with a newer event, such as a task that gives up again. The marks live in CedarLoom's state behind [`cedarloom attention`](../../../docs/cli/attention.md#cedarloom-attention-list---json), so the app, `cedarloom status` and the Orca panel agree.
 
+The watcher's chip in the top bar says Working, Waiting, Paused, Stopped or Needs a look. Needs a look shows only for what stops or endangers work now, never for advice. Its tooltip says what runs and waits, why it waits, when CedarLoom last looked for work and the first thing to fix, and a click opens Health.
+
 The bell in the top bar counts the new problems and items and the open owner gates, and opens the same cards in a drawer, each with Mark seen and Dismiss.
 
 Below, from `cedarloom overview`: the watcher's health with since when it runs, from `cedarloom status`, its work in progress with the jobs set aside, from `cedarloom list`, your open and merged pull requests, held starts and the next start. It reads them again every minute.
@@ -279,7 +281,7 @@ See whether the watcher runs, where it hits its limits and which checks fail.
 
 ![Health: the watcher, its last poll and the checks that pass, then each scope's workers and open pull requests against their caps and the held starts by reason.](../../../app/docs/screenshots/health-light.png#gh-light-mode-only)![Health: the watcher, its last poll and the checks that pass, then each scope's workers and open pull requests against their caps and the held starts by reason.](../../../app/docs/screenshots/health-dark.png#gh-dark-mode-only)
 
-At `/health`, each read shown as soon as it answers: tiles for the watcher, its last poll and how many checks pass, with the count of failed and warning checks, then the failed checks and those with a warning. The checks are those of `cedarloom doctor`: the plugin, gh, the accounts, free disk, the machine config, the rulesets and the watcher. A failed check says what to do.
+At `/health`, each read shown as soon as it answers: tiles for the watcher, its last poll and how many checks pass, with the count of failed and warning checks, then the failed checks, then the advice, with one line for the same advice in several projects. The checks are those of `cedarloom doctor`: the plugin, gh, the accounts, free disk, the machine config, the rulesets and the watcher. A failed check says what to do.
 
 From `cedarloom overview`, read again every minute: each scope's workers and open pull requests against their caps, as meters that turn amber once full. A worker without a pull request yet counts as open.
 
@@ -322,7 +324,7 @@ At `/kaizen?tab=choices`, from `cedarloom choices --json`, read again every minu
 
 Each choice has Mark seen and Approve, and a box that picks it for Mark all seen and Approve selected. An approved choice leaves the list until Show resolved lists it with Restore. Home's choices rows count only the choices that are new.
 
-While `cedarloom config show` gives `needsHuman` `never`, every view shows a banner that says the watcher asks you nothing, with a link here.
+While `cedarloom config show` gives `needsHuman` `never`, every view shows a chip in the top bar that says CedarLoom decides on its own, with a link to the setting.
 
 ### Triage
 

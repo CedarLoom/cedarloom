@@ -20,7 +20,7 @@ import { readCaps, timesOf } from '../starts.mts';
 import { runsOf } from '../supervisor.mts';
 import { since as sinceOf } from '../tasks.mts';
 
-// Whether the watcher runs, the process `start` started (its supervisor), when its last poll ended, each scope's use against its
+// Whether the watcher runs, the process `start` started (its supervisor), when its last poll ended, whether one runs now, each scope's use against its
 // limits after it and, once it ran, the end line of its last run; when the running watcher and its supervisor started, and the runs of
 // the last 7 days in the log (runsOf), and needsHuman while the user config sets never. A log that cannot be read gives no runs, and
 // a config that cannot be read gives no needsHuman; either writes a warning to stderr and exits 1 with the rest of the document.
@@ -41,7 +41,7 @@ export function status() {
   try { atNever = loader(undefined, '{}').needsHuman === 'never'; } catch (e) { process.exitCode = 1; console.error(`warning: config not read, no needsHuman: ${message(e)}`); }
   const machine = w?.machine ?? readMachine();
   return {
-    running: running !== null, ...(running ? { pid: running.pid } : {}), ...(ended === undefined || running ? {} : { ended }), polled: w?.polled ?? null, // A watcher that ended leaves its last room check behind, which says nothing now.
+    running: running !== null, ...(running ? { pid: running.pid } : {}), ...(ended === undefined || running ? {} : { ended }), polled: w?.polled ?? null, polling: isUp(w) && w.polling === true, // A watcher that ended leaves its last room check behind, which says nothing now.
     scopes: (w?.scopes ?? []).map((s) => (running === null && 'room' in s ? { ...s, room: null } : s)), machine, log,
     started: isUp(w) ? w.at ?? null : null, supervisor: isUp(sup) ? { pid: sup.pid, started: sup.at ?? null } : null, runs: runsOf(text, Date.now(), isUp(w) && w.level !== 'off'),
     ...(atNever ? { needsHuman: 'never' } : {}),

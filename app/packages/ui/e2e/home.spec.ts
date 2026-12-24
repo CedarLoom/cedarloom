@@ -168,21 +168,22 @@ test('fix buttons run CLI fixes, open GitHub for owner steps, guide hooks warnin
   const sent = postedPaths(page);
   const panel = page.getByRole('main');
   const problems = panel.getByRole('table').first();
-  await problems
-    .getByRole('row', { name: /^plugin/ })
+  const advice = panel.getByRole('table').nth(1);
+  await advice
+    .getByRole('row', { name: /^CedarLoom plugin/ })
     .getByRole('button', { name: 'Update CedarLoom' })
     .click();
-  await expect(problems.getByText('updated cedarloom')).toBeVisible();
+  await expect(advice.getByText('updated cedarloom')).toBeVisible();
   expect(sent).toEqual(['/api/cli/update']);
-  const rulesetRow = problems.getByRole('row', { name: /^ruleset:acme\/docs/ });
+  const rulesetRow = problems.getByRole('row', { name: /^Protection of the default branch: acme\/docs/ });
   await expect(rulesetRow.getByRole('link', { name: 'Open rulesets' })).toHaveAttribute(
     'href',
     'https://github.com/acme/docs/settings/rules',
   );
-  const hooksRow = problems.getByRole('row', { name: /^hooks:codex/ });
+  const hooksRow = problems.getByRole('row', { name: /^Hooks of the agent: codex/ });
   await hooksRow.getByRole('button', { name: 'How to fix' }).click();
   await expect(hooksRow.locator('pre')).toContainText('/hooks');
-  const diskRow = problems.getByRole('row', { name: /^disk/ });
+  const diskRow = problems.getByRole('row', { name: /^Free disk space/ });
   await expect(diskRow.getByRole('button')).toHaveCount(0);
   await expect(diskRow.getByRole('link')).toHaveCount(0);
   expect(sent).toHaveLength(1);

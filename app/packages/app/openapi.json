@@ -6854,6 +6854,38 @@
               { "type": "null" }
             ]
           },
+          "polled": { "type": ["string", "null"] },
+          "polling": { "type": "boolean" },
+          "waiting": {
+            "anyOf": [
+              { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+              { "type": "null" }
+            ]
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": { "type": "string" },
+                "workers": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                "room": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "limit": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                        "limitedBy": { "type": "string" }
+                      },
+                      "required": ["limit", "limitedBy"]
+                    },
+                    { "type": "null" }
+                  ]
+                }
+              },
+              "required": ["name", "workers"]
+            }
+          },
           "runs": {
             "type": "array",
             "items": {
@@ -6996,7 +7028,7 @@
             }
           }
         },
-        "required": ["running", "started", "runs", "findings"]
+        "required": ["running", "started", "polled", "polling", "waiting", "scopes", "runs", "findings"]
       },
       "ResourcesInput": {
         "type": "object",
@@ -16122,6 +16154,40 @@
               { "type": "null" }
             ]
           },
+          "polled": { "type": ["string", "null"] },
+          "polling": { "type": "boolean" },
+          "waiting": {
+            "anyOf": [
+              { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+              { "type": "null" }
+            ]
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": { "type": "string" },
+                "workers": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                "room": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "limit": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                        "limitedBy": { "type": "string" }
+                      },
+                      "required": ["limit", "limitedBy"],
+                      "additionalProperties": false
+                    },
+                    { "type": "null" }
+                  ]
+                }
+              },
+              "required": ["name", "workers"],
+              "additionalProperties": false
+            }
+          },
           "runs": {
             "type": "array",
             "items": {
@@ -16265,7 +16331,7 @@
             }
           }
         },
-        "required": ["running", "started", "runs", "findings"],
+        "required": ["running", "started", "polled", "polling", "waiting", "scopes", "runs", "findings"],
         "additionalProperties": false
       },
       "Resources": {

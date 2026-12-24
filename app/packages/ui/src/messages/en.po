@@ -45,11 +45,11 @@ msgstr "Comment"
 
 #. js-lingui-explicit-id
 msgid "ui.never"
-msgstr "needsHuman: never"
+msgstr "Decides on its own"
 
 #. js-lingui-explicit-id
 msgid "ui.never.detail"
-msgstr "needsHuman is never: the watcher asks you nothing and takes a default at every stop, which you review afterwards. To change it, remove needsHuman from your user config with cedarloom config set needsHuman null, or in Commands; a watch entry sets a repository's own level. Opens the choices made for you."
+msgstr "CedarLoom asks you nothing. It decides at every stop, and you can review its choices afterwards. Click to change how much it asks you."
 
 #. js-lingui-explicit-id
 msgid "ui.logs.level"
@@ -1601,11 +1601,11 @@ msgstr "Save this file"
 
 #. js-lingui-explicit-id
 msgid "ui.health.section"
-msgstr "{section, select, problems {Failed and warning checks} limits {Limits per scope} held {Held starts by reason, last 7 days} checks {All checks} actions {Outward actions per day} other {{section}}}"
+msgstr "{section, select, problems {Failed checks} advice {Advice} limits {Limits per scope} held {Held starts by reason, last 7 days} checks {All checks} actions {Outward actions per day} other {{section}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.health.none"
-msgstr "No check failed or warned."
+msgstr "No check failed."
 
 #. js-lingui-explicit-id
 msgid "ui.health.reading"
@@ -2385,7 +2385,7 @@ msgstr "Status"
 
 #. js-lingui-explicit-id
 msgid "ui.top.watcher"
-msgstr "{light, select, running {Running} starting {Starting} paused {Paused} failing {Checks failing} stale {Poll overdue} crashed {Crashed} missing {Not installed} unread {Status unknown} offline {App offline} other {Stopped}}"
+msgstr "{state, select, working {Working} waiting {Waiting} paused {Paused} look {Needs a look} other {Stopped}}"
 
 #. js-lingui-explicit-id
 msgid "ui.top.start"
@@ -4119,3 +4119,35 @@ msgstr "{key, select, watcher_alive {The watcher is not running} watcher_poll_ag
 #. js-lingui-explicit-id
 msgid "ui.attention.health-detail"
 msgstr "{key, select, watcher_alive {No work starts on its own until it runs again.} watcher_poll_age {Its last look at the repositories is too long ago.} watcher_poll_duration {One look at all repositories takes longer than it should, so new work waits.} merges_per_day {Work started in the last 7 days, but none of it was merged.} ready_to_merge_hours {In the last 7 days, the median time from the start of a task to its merge was too long.} follow_up_rounds {The merged tasks of the last 7 days needed more follow-ups than expected.} failed_runs {Too many runs of the last 7 days failed.} oldest_ready_wait {It could start, but no worker took it yet.} stale_claims {Work was claimed long ago and never released, so no one else takes it.} branch_red {Its checks have failed for {value} hours.} release_pr {Its release pull request stays open, as it is red or behind its base branch.} cpu_busy {Two readings in a row were above the limit, so work on this computer is slow.} free_memory {Little memory is free, so programs may slow down or stop.} leftover_containers {They still run, though no worker uses them.} orphan_processes {They still run, though neither a worker nor the watcher uses them.} log_errors {The same error came up again and again in the last 24 hours.} repeated_job_failures {One reason ended several workers in the last 7 days.} tokens_per_task {It used many times the median of the last 7 days.} app_startup {Its last start took longer than it should.} app_render_p95 {The slowest pages of the last 24 hours took too long to show.} app_route_p95 {The slowest answers of the last 24 hours took too long.} app_client_errors {The browser reported errors in the last 24 hours.} short_answers {The settings name the style {value}, which is gone.} other {}} {key, select, watcher_alive {} branch_red {} short_answers {} other {Measured: {value}. Limit: {threshold}.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.top.now"
+msgstr "{workers, plural, =0 {No task running} one {# task running} other {# tasks running}}{waiting, plural, =0 {} other {, # waiting}}"
+
+#. js-lingui-explicit-id
+msgid "ui.top.why"
+msgstr "{limitedBy, select, ceiling {As many tasks run as may run at once} memory {The computer is short of memory} cpu {The computer is busy} load {The computer is busy} disk {The disk is almost full} other {The agents have used up their usage for now}}"
+
+#. js-lingui-explicit-id
+msgid "ui.top.looking"
+msgstr "Looking for work now"
+
+#. js-lingui-explicit-id
+msgid "ui.top.looked"
+msgstr "Last looked for work {when}"
+
+#. js-lingui-explicit-id
+msgid "ui.top.what"
+msgstr "{light, select, paused {Every project is paused, so no new task starts} stopped {CedarLoom is stopped, so no task starts} crashed {CedarLoom stopped unexpectedly} missing {CedarLoom is not installed on this computer} offline {This page lost its connection to the app} other {CedarLoom does not say what it does}}"
+
+#. js-lingui-explicit-id
+msgid "ui.top.fix"
+msgstr "To fix: {name}{more, plural, =0 {} other {, and # more}}"
+
+#. js-lingui-explicit-id
+msgid "ui.check.name"
+msgstr "{key, select, plugin {CedarLoom plugin} login {Login to the code host} accounts {Agent accounts} disk {Free disk space} claude_code {Version of Claude Code} config {Your settings} skipped_candidates {Models that are left out} usage_lines {Usage limits} otel {Telemetry} agents {Agents in use} providers {Services CedarLoom works with} sandbox {Sandbox} watcher {CedarLoom runs in the background} hooks {Hooks of the agent} guard {Guard against risky commands} guard_lock {Lock on the guard} heartbeat {Sign of life to your monitor} leftovers {Leftover files} memory_use {Memory use} extension {Extension} skills_missing_bundle {Skills plugin is missing} ruleset {Protection of the default branch} ruleset_tag {Release tags are not protected} ruleset_stable {The stable branch is not protected} required_check {Merges need no passing check} alerts {Security alerts were not read} alerts_dependabot {Dependency alerts are off or unread} alerts_code_scanning {Code scanning alerts are off or unread} alerts_secret_scanning {Secret scanning alerts are off or unread} watcher_alive {CedarLoom runs} watcher_poll_age {Time since the last look for work} watcher_poll_duration {Time a look for work takes} merges_per_day {Merged tasks} ready_to_merge_hours {Time from start to merge} follow_up_rounds {Rounds of rework} failed_runs {Failed runs} oldest_ready_wait {Wait of the oldest ready issue} stale_claims {Old claims} branch_red {Checks on the default branch} release_pr {Release} cpu_busy {Processor use} free_memory {Free memory} leftover_containers {Leftover containers} orphan_processes {Leftover processes} log_errors {Errors in the log} repeated_job_failures {Repeated failures of workers} tokens_per_task {Tokens per task} app_startup {Start of the app} app_render_p95 {Speed of the pages} app_route_p95 {Speed of the answers} app_client_errors {Errors in the pages} short_answers {Answer style} other {{id}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.check.many"
+msgstr "{name} in {count} projects"

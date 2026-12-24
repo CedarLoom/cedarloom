@@ -222,10 +222,13 @@ test.describe('in UTC', () => {
       '/',
     );
     const bar = page.getByRole('region', { name: 'Status' });
-    // The failed disk check of the doctor's read turns the watcher amber; the card names it with its reason.
-    const watcher = bar.locator('a[href="/#overview-watcher"]');
+    // The failed disk check stops new work, so the chip asks for a look and names it in plain words, without an id.
+    const watcher = bar.locator('.top-watcher > a');
     await expect(watcher).toHaveAttribute('data-tone', 'warn');
-    await expect(watcher).toContainText('disk');
+    await expect(watcher).toContainText('Needs a look');
+    await expect(watcher).toContainText('2 tasks running, 3 waiting. The computer is busy.');
+    await expect(watcher).toContainText('To fix: Free disk space');
+    await expect(watcher).not.toContainText(/4242|plain|worker/i);
     await expect(page.locator('#overview-watcher')).toContainText(/disk.*12 GiB.*20 GiB/);
     const bell = bar.getByRole('button', { name: /^5 / });
     await expect(bell).toHaveText('5');
@@ -247,7 +250,7 @@ test.describe('in UTC', () => {
     await glance.getByRole('link', { name: 'Open inbox' }).click();
     await expect(glance).toBeHidden();
     await watcher.click();
-    await expect(page).toHaveURL(new URL('/#overview-watcher', target.url).href);
+    await expect(page).toHaveURL(new URL('/health', target.url).href);
   });
 });
 
@@ -405,19 +408,19 @@ test('the views group into Work, Monitor and Setup, the main content takes the f
   await accessible(page);
 });
 
-test('never banner: every view shows a compact needsHuman badge in the top bar linking to choices; none without it', async ({
+test('never chip: every view says that CedarLoom decides on its own, linking to the setting; none without it', async ({
   page,
 }) => {
   let never = true;
   await viewWith(page, { 'GET /api/needs-human-never': () => [200, { never }] });
-  const badge = page.getByRole('region', { name: 'Status' }).getByRole('link', { name: 'needsHuman: never' });
+  const badge = page.getByRole('region', { name: 'Status' }).getByRole('link', { name: /^Decides on its own/ });
   await expect(badge).toBeVisible();
   await accessibleInBoth(page);
   await badge.click();
-  await expect(page).toHaveURL(new URL('/kaizen?tab=choices', target.url).href);
+  await expect(page).toHaveURL(new URL('/settings?key=needsHuman', target.url).href);
   await expect(badge).toBeVisible();
   never = false;
   await page.reload();
-  await expect(page.getByRole('main').getByRole('tab', { selected: true })).toHaveText('Choices made for you');
+  await expect(page.getByRole('main').getByRole('tab', { selected: true })).toBeVisible();
   await expect(badge).toHaveCount(0);
 });

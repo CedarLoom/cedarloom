@@ -9452,6 +9452,17 @@ export interface components {
     WatcherRunsInput: {
       running: boolean;
       started: string | null;
+      polled: string | null;
+      polling: boolean;
+      waiting: number | null;
+      scopes: {
+        name: string;
+        workers: number;
+        room?: {
+          limit: number;
+          limitedBy: string;
+        } | null;
+      }[];
       runs: {
         /** Format: date-time */
         start: string;
@@ -13858,6 +13869,17 @@ export interface components {
     WatcherRuns: {
       running: boolean;
       started: string | null;
+      polled: string | null;
+      polling: boolean;
+      waiting: number | null;
+      scopes: {
+        name: string;
+        workers: number;
+        room?: {
+          limit: number;
+          limitedBy: string;
+        } | null;
+      }[];
       runs: {
         /** Format: date-time */
         start: string;

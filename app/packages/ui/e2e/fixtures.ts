@@ -280,6 +280,10 @@ export const usage = {
 const watcherRuns = {
   running: true,
   started: '2026-11-15T06:00:00.000Z',
+  polled: '2026-11-19T05:58:00.000Z',
+  polling: false,
+  waiting: 3,
+  scopes: [{ name: 'host', workers: 2, room: { limit: 2, limitedBy: 'cpu' } }],
   runs: [
     { start: '2026-11-12T06:00:00.000Z', end: '2026-11-15T05:00:00.000Z', cause: 'signal SIGTERM' },
     { start: '2026-11-15T06:00:00.000Z', end: null, cause: null },

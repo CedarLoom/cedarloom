@@ -739,9 +739,9 @@ export function watchedClones(): { repo: string; clone: string }[] {
 // The watcher's process (once it runs) and its supervisor's; polled: when its last poll ended, or the watcher's before it until its first; ended: the log line of its end, or the
 // watcher runs, as ISO (at); level: the log level start gave them; polled: when its last poll ended, or the watcher's before it until its first; ended: the log line of its end, or
 // the supervisor's when it gave up; scopes: each scope's use against its limits after its last poll (scopesNow); machine: the
-// machine-wide memory, compressor, load and disk readings after its last poll.
+// machine-wide memory, compressor, load and disk readings after its last poll; polling: while a poll runs.
 export type Proc = { pid: number; started: string; at?: string };
-export type Watcher = Partial<Proc> & { level?: LogLevel; polled?: string; ended?: string; supervisor?: Proc; scopes?: Scope[]; machine?: Machine | null };
+export type Watcher = Partial<Proc> & { level?: LogLevel; polled?: string; ended?: string; supervisor?: Proc; polling?: boolean; scopes?: Scope[]; machine?: Machine | null };
 export const isUp = <T extends Partial<Proc>>(p: T | null | undefined): p is T & Proc => p?.pid !== undefined && startTime(p.pid) === p.started;
 // The process a running watcher is stopped through: its supervisor, which also waits to restart it, else, once that was killed, the
 // watcher itself; null when neither runs.

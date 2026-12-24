@@ -107,7 +107,7 @@ const checkResourceOverview = async (panel: ReturnType<Page['getByRole']>) => {
 // The Overview of Health, which lists the disk check first.
 const onOverview = async (page: Page, panel: Locator): Promise<void> => {
   await expect(page).toHaveURL(new URL('/health', target.url).href);
-  await expect(panel.getByRole('row', { name: /^disk/ }).first()).toBeVisible();
+  await expect(panel.getByRole('row', { name: /^Free disk space/ }).first()).toBeVisible();
 };
 
 test('the health view lists the failing checks first, meters each scope against its caps, ranks the held starts and counts the actions', async ({
@@ -123,7 +123,7 @@ test('the health view lists the failing checks first, meters each scope against 
   const table = (index: number) => panel.getByRole('table').nth(index);
   await expect(panel).toContainText('Running, process 4242');
   await expect(panel).toContainText('Checks1 of 2 pass1 failed, 0 warnings');
-  await expect(table(0).getByRole('row')).toHaveText([/^Check/, /^disk.*free disk 12 GiB/]);
+  await expect(table(0).getByRole('row')).toHaveText([/^Check/, /^Free disk space.*free disk 12 GiB/]);
   await expect(table(1).locator('tbody tr')).toHaveText([
     'host1 of an automatic cap2 of 10',
     'repo acme/site1 of 23 of 3',
@@ -152,7 +152,7 @@ test('the health view lists the failing checks first, meters each scope against 
   ).toHaveCount(1);
   await expect(table(3).locator('tbody tr')).toHaveText(['Worker cap3', 'Blocked by an issue1']);
   await expect(table(4).locator('tbody tr')).toHaveText(['2026-11-19unclassified3', '2026-11-19merge1']);
-  await expect(table(5).getByRole('row')).toHaveText([/^Check/, /^disk/, /^accounts:claude/]);
+  await expect(table(5).getByRole('row')).toHaveText([/^Check/, /^Free disk space/, /^Agent accounts: claude/]);
   await expect(panel.getByText('1 check passed or gave advice')).toBeVisible();
   await expect(panel.getByRole('row', { name: /^gh/ })).toBeHidden();
   await accessibleInBoth(page);
@@ -181,6 +181,10 @@ test('health shows planned watcher stops in neutral style with their reason and 
   const plannedRuns = {
     running: true,
     started: '2026-11-16T06:00:00.000Z',
+    polled: '2026-11-19T06:08:00.000Z',
+    polling: false,
+    waiting: 0,
+    scopes: [],
     runs: [
       { start: '2026-11-12T06:00:00.000Z', end: '2026-11-15T05:00:00.000Z', cause: 'exit code 1', planned: false },
       { start: '2026-11-15T06:00:00.000Z', end: '2026-11-16T04:00:00.000Z', cause: 'update', planned: true },
@@ -205,10 +209,25 @@ test('health lists the checks of cedarloom doctor', async ({ page }) => {
   await viewWith(page, dashboards, '/health?repo=acme/app');
   await expect(viewLink(page, 'Health')).toHaveAttribute('aria-current', 'page');
   const panel = page.getByRole('main');
-  await expect(panel.getByRole('table').first().getByRole('row')).toHaveText([/^Check/, /^disk/]);
+  await expect(panel.getByRole('table').first().getByRole('row')).toHaveText([/^Check/, /^Free disk space/]);
   await expect(panel).toContainText('1 of 2 pass');
   const plugin = 'https://cedarloom.github.io/cedarloom/';
   await expect(panel.getByRole('link', { name: plugin })).toHaveAttribute('href', plugin);
+});
+
+test('health shows advice apart from the failed checks, the same advice for several projects on one line', async ({
+  page,
+}) => {
+  const checks = [
+    { id: 'disk', status: 'fail', text: 'free disk 12 GiB' },
+    ...['acme/app', 'acme/docs'].map((repo) => ({ id: `ruleset:${repo}:tag`, status: 'warn', text: `${repo}: open` })),
+  ];
+  await viewWith(page, { ...dashboards, 'GET /api/setup': () => [200, { checks }] }, '/health');
+  const tables = page.getByRole('main').getByRole('table');
+  await expect(tables.nth(0).locator('tbody tr')).toHaveText([/^Free disk space/]);
+  await expect(tables.nth(1).locator('tbody tr')).toHaveText([
+    /^Release tags are not protected in 2 projects.*acme\/app, acme\/docs/,
+  ]);
 });
 
 test('health lists a failed check of cedarloom health with what it read and what to do', async ({ page }) => {
@@ -226,7 +245,7 @@ test('health lists a failed check of cedarloom health with what it read and what
   await viewWith(page, { ...dashboards, 'GET /api/health': () => [200, report] }, '/health');
   const row = page
     .getByRole('main')
-    .getByRole('row', { name: /^leftover-containers/ })
+    .getByRole('row', { name: /^Leftover containers/ })
     .first();
   await expect(row).toContainText('Failed');
   await expect(row).toContainText('3 against 0. Stop the containers.');

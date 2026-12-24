@@ -165,6 +165,8 @@ export const MESSAGE_IDS = [
   'ui.cap.open-task',
   'ui.cap.tokens',
   'ui.chart.week',
+  'ui.check.many',
+  'ui.check.name',
   'ui.checks',
   'ui.checks.bots',
   'ui.choices.filter',
@@ -889,10 +891,16 @@ export const MESSAGE_IDS = [
   'ui.title',
   'ui.top',
   'ui.top.bell',
+  'ui.top.fix',
   'ui.top.free',
+  'ui.top.looked',
+  'ui.top.looking',
+  'ui.top.now',
   'ui.top.start',
   'ui.top.usage',
   'ui.top.watcher',
+  'ui.top.what',
+  'ui.top.why',
   'ui.triage.empty',
   'ui.triage.ran',
   'ui.triage.result',
@@ -1212,6 +1220,8 @@ export interface MessagePlaceholders {
   'ui.cap.open-task': 'action' | 'task';
   'ui.cap.tokens': never;
   'ui.chart.week': 'week';
+  'ui.check.many': 'count' | 'name';
+  'ui.check.name': 'id' | 'key';
   'ui.checks': 'checks';
   'ui.checks.bots': 'checks';
   'ui.choices.filter': 'filter';
@@ -1936,10 +1946,16 @@ export interface MessagePlaceholders {
   'ui.title': never;
   'ui.top': never;
   'ui.top.bell': 'complete' | 'count';
+  'ui.top.fix': 'more' | 'name';
   'ui.top.free': 'name' | 'until';
+  'ui.top.looked': 'when';
+  'ui.top.looking': never;
+  'ui.top.now': 'waiting' | 'workers';
   'ui.top.start': never;
   'ui.top.usage': 'five' | 'name' | 'week';
-  'ui.top.watcher': 'light';
+  'ui.top.watcher': 'state';
+  'ui.top.what': 'light';
+  'ui.top.why': 'limitedBy';
   'ui.triage.empty': 'ran';
   'ui.triage.ran': 'by';
   'ui.triage.result': 'result';

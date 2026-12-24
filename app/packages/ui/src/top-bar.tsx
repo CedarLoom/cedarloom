@@ -10,11 +10,11 @@ import { AttentionFailures, GroupChips, Problems, useAttention, useAttentionCoun
 import { NeverBanner } from './never-banner.tsx';
 import { CountBadge } from './count-badge.tsx';
 import { detectOs } from './github-page.ts';
-import { type CheckList, checkList } from './health-measures.ts';
+import { checkName } from './check-name.ts';
+import { stopping } from './health-measures.ts';
 import { inboxRows, ownerRepoGroups } from './inbox-rows.ts';
-import { dataOf, failureOf, useAnswer } from './load.tsx';
+import { dataOf, useAnswer } from './load.tsx';
 import { text } from './message.ts';
-import type { components } from './openapi.d.ts';
 import { OwnerRepoList } from './owner-list.tsx';
 import { clockText } from './task-format.ts';
 import { TopChip } from './top-chip.tsx';
@@ -23,10 +23,8 @@ import { useUsage } from './usage-lines.tsx';
 import { usageText, useUsageShows } from './usage-shows.tsx';
 import { type VendorUsage, vendorUsage } from './vendor-usage.ts';
 import type { WatchedRepos } from './watched-repos.ts';
-import { endOf } from './watcher-end.ts';
-import { type LightReads, TONE, type WatcherLight, watcherLightOf } from './watcher-light.ts';
-import { LastPoll, watcherText } from './watcher-state.tsx';
-import { useNow, When } from './when.tsx';
+import { chipState, type LightReads, TONE, type WatcherLight, watcherLightOf } from './watcher-light.ts';
+import { relativeText, useNow } from './when.tsx';
 import { accepted, useRequest } from './request.ts';
 
 // The overview and the watcher's runs change with its poll, at least a minute apart.
@@ -35,114 +33,62 @@ const REFRESH_MS = 60_000;
 // The agents whose best account shows its use in numbers; the others show whether they may run.
 const IN_NUMBERS = new Set(['claude']);
 
-// One line of a tooltip: what it names and its value.
-const Line = ({ item, children }: { item: string; children: ReactNode }): ReactNode => (
-  <Text size="xs" component="div">
-    {text('ui.overview.health', { item })}: {children}
-  </Text>
-);
+type Check = SetupChecks['checks'][number];
 
-type Watched = components['schemas']['WatcherOverview'];
-type Health = Watched['health'];
-
-// The setup checks a view read, without a request of its own.
-const useChecks = (): CheckList<SetupChecks['checks'][number]> | null => {
-  const setup = dataOf(useAnswer<SetupChecks>(['setup'], null).answered);
-  return setup === null ? null : checkList(setup.checks);
-};
-
-// The overview's health a view read, with when it was read.
-const useHealth = (): { health: Health | null; read: number } => ({
-  health: dataOf(useAnswer<Watched>(['overview'], null).answered)?.health ?? null,
-  read: useQueryClient().getQueryState(['overview'])?.dataUpdatedAt ?? 0,
-});
+// The failed setup checks that stop work, of a view's read, without a request of its own.
+const useStopping = (): Check[] => stopping(dataOf(useAnswer<SetupChecks>(['setup'], null).answered)?.checks ?? []);
 
 // The reads views left beside the runs, without requests of their own.
-const useLightReads = (watched: WatchedRepos, checks: CheckList<unknown> | null, now: number): LightReads => {
-  const { health, read } = useHealth();
+const useLightReads = (watched: WatchedRepos, failing: number, now: number): LightReads => {
   const staleMinutes = dataOf(useAnswer<AttentionThresholds>(['thresholds'], null).answered)?.stalePollMinutes ?? null;
-  const failing = checks?.problems.length ?? 0;
-  return { repos: dataOf(watched.answered)?.repos ?? [], failing, health, read, staleMinutes, now };
+  return { repos: dataOf(watched.answered)?.repos ?? [], failing, staleMinutes, now };
 };
 
 /** The watcher's light from the cached reads, for bug reports, without issuing extra requests; unknown before its first read. */
 export const useWatcherState = (watched: WatchedRepos): WatcherLight | 'unknown' => {
   const answered = useAnswer<WatcherRuns>(['runs'], null).answered;
-  const reads = useLightReads(watched, useChecks(), Date.now());
+  const reads = useLightReads(watched, useStopping().length, Date.now());
   return watcherLightOf(answered, reads) ?? 'unknown';
 };
 
-// The last end as its time and reason in the tooltip's own color, which the card's red would lose contrast against.
-const EndLine = ({ line }: { line: string }): ReactNode => {
-  const end = endOf(line);
-  return end === null ? (
-    line
-  ) : (
-    <>
-      <When time={end.time} />
-      {end.reason === '' ? '' : `, ${end.reason}`}
-    </>
-  );
+const hostOf = (runs: WatcherRuns | null) => runs?.scopes.find(({ name }) => name === 'host');
+
+// The lights under which the watcher runs, so its tasks and polls say what it does.
+const LIVE = new Set<WatcherLight>(['running', 'starting', 'failing', 'stale']);
+
+// When the watcher last looked for work, or that it does now; null before its first poll.
+const lookedLine = (light: WatcherLight, { polling, polled }: WatcherRuns, now: number): string | null => {
+  if (polling || light === 'starting') return text('ui.top.looking');
+  return polled === null ? null : text('ui.top.looked', { when: relativeText(Date.parse(polled), now) });
 };
 
-// The health Home's watcher card shows, with the names of the checks that failed or warned; the overview's part once
-// a view read it.
-const WatcherDetails = ({
-  runs,
-  health,
-  checks,
-}: {
-  runs: WatcherRuns;
-  health: Health | null;
-  checks: CheckList<SetupChecks['checks'][number]> | null;
-}): ReactNode => (
-  <Stack gap={2}>
-    <Line item="watcher">{watcherText(runs.running, health?.pid ?? null)}</Line>
-    {runs.running && runs.started !== null && (
-      <Line item="since">
-        <When time={runs.started} />
-      </Line>
-    )}
-    {health !== null && (
-      <>
-        <Line item="polled">
-          <LastPoll polled={health.polled} />
-        </Line>
-        <Line item="session">{health.sessionProvider}</Line>
-        <Line item="workers">{String(health.maxWorkers)}</Line>
-      </>
-    )}
-    {checks !== null && (
-      <Line item="checks">
-        {text('ui.home.checks', { passed: checks.passed, total: checks.ran })}
-        {checks.problems.map(({ id }) => ` · ${id}`).join('')}
-      </Line>
-    )}
-    {health?.ended != null && (
-      <Line item="ended">
-        <EndLine line={health.ended} />
-      </Line>
-    )}
-  </Stack>
-);
+// What a live watcher does: its tasks, why the waiting ones wait, and when it last looked for work.
+const liveLines = (light: WatcherLight, runs: WatcherRuns, now: number): string[] => {
+  const { workers, room } = hostOf(runs) ?? { workers: 0 };
+  const waiting = runs.waiting ?? 0;
+  const full = waiting > 0 && room != null && room.limit <= workers;
+  const looked = lookedLine(light, runs, now);
+  return [
+    text('ui.top.now', { workers, waiting }),
+    ...(full ? [text('ui.top.why', { limitedBy: room.limitedBy })] : []),
+    ...(looked === null ? [] : [looked]),
+  ];
+};
 
-// The tooltip of a watcher the command could read: why a start failed, then its details.
-const WatcherTip = ({
-  runs,
-  health,
-  checks,
-  failed,
-}: {
-  runs: WatcherRuns | null;
-  health: Health | null;
-  checks: CheckList<SetupChecks['checks'][number]> | null;
-  failed: string | null;
-}): ReactNode => (
-  <Stack gap={2}>
-    {failed !== null && <Text size="xs">{failed}</Text>}
-    {runs !== null && <WatcherDetails runs={runs} health={health} checks={checks} />}
-  </Stack>
-);
+// The chip's tooltip, at most four short lines: what the watcher does or why it does not, and the first thing to fix.
+const watcherLines = (
+  light: WatcherLight,
+  { runs, failed, fixes, now }: { runs: WatcherRuns | null; failed: string | null; fixes: Check[]; now: number },
+): string[] => {
+  const [first] = fixes;
+  return [
+    ...(runs !== null && LIVE.has(light) ? liveLines(light, runs, now) : [text('ui.top.what', { light })]),
+    ...(failed === null && first !== undefined
+      ? [text('ui.top.fix', { name: checkName(first.id), more: fixes.length - 1 })]
+      : []),
+    ...(failed === null ? [] : [failed]),
+  ];
+};
 
 // Starts the watcher and reads its runs again; the refusal of a start that failed.
 const useStart = (client: Api): { sending: boolean; failed: string | null; start: () => void } => {
@@ -157,17 +103,18 @@ const useStart = (client: Api): { sending: boolean; failed: string | null; start
 
 /**
  * The watcher's light as a chip, with a Start button while it is stopped or crashed, in a slot of fixed width so no state
- * moves what follows; a crashed watcher links to its logs. A live line says each new state, politely.
+ * moves what follows; it links to Health, which holds the details. A live line says each new state, politely.
  */
 const WatcherHint = ({ client, watched }: { client: Api; watched: WatchedRepos }): ReactNode => {
   const { answered } = useAnswer(['runs'], () => client.GET('/api/watcher/runs'), REFRESH_MS);
   const runs = dataOf(answered);
-  const checks = useChecks();
-  const reads = useLightReads(watched, checks, useNow());
+  const fixes = useStopping();
+  const now = useNow();
+  const reads = useLightReads(watched, fixes.length, now);
   const { sending, failed, start } = useStart(client);
   const light = sending ? 'starting' : watcherLightOf(answered, reads);
-  const said = light === null ? '' : text('ui.top.watcher', { light });
-  const tip = failureOf(answered) ?? <WatcherTip runs={runs} health={reads.health} checks={checks} failed={failed} />;
+  const said = light === null ? '' : text('ui.top.watcher', { state: chipState(light, hostOf(runs)?.workers ?? 0) });
+  const lines = light === null ? [] : watcherLines(light, { runs, failed, fixes, now });
   return (
     <div className="top-watcher">
       {light !== null && (
@@ -175,12 +122,18 @@ const WatcherHint = ({ client, watched }: { client: Api; watched: WatchedRepos }
           tone={TONE[light]}
           mark={<span className="top-dot" aria-hidden />}
           label={said}
-          tip={tip}
-          link={
-            light === 'crashed' ? { to: '/health', search: { tab: 'logs' } } : { to: '/', hash: 'overview-watcher' }
+          tip={
+            <Stack gap={2}>
+              {lines.map((line) => (
+                <Text key={line} size="xs">
+                  {line}
+                </Text>
+              ))}
+            </Stack>
           }
+          link={{ to: '/health' }}
         >
-          <VisuallyHidden>{tip}</VisuallyHidden>
+          <VisuallyHidden>{lines.join('. ')}</VisuallyHidden>
         </TopChip>
       )}
       {(light === 'stopped' || light === 'crashed') && (

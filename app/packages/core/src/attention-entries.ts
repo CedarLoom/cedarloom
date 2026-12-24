@@ -1,5 +1,5 @@
 import type { MishapLog } from './machine.ts';
-import type { AttentionMarks, OwnerSteps, WatcherRuns } from './watcher-control.ts';
+import type { AttentionMarks, OwnerSteps, RunHistory } from './watcher-control.ts';
 import type { ProposalList } from './kaizen.ts';
 import type { TaskRecords } from './measures.ts';
 import type { ChoiceMade } from './choices.ts';
@@ -61,7 +61,7 @@ export const proposalEntry = ({ id, updatedAt }: ProposalList['proposals'][numbe
 export interface EntryReads {
   overview: { health: { ended: string | null; polled: string | null } } | null;
   tasks: TaskRecords | null;
-  runs: WatcherRuns | null;
+  runs: RunHistory | null;
   steps: OwnerSteps | null;
 }
 

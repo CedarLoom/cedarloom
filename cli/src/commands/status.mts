@@ -6,6 +6,7 @@ import { lockChecks } from '../doctor/guard.mts';
 import { isLeftovers, keptLines, leftoverLine } from '../leftovers.mts';
 import { installOf, PLUGIN, PLUGIN_AGENTS, pluginAgent, VERSION, watcher } from '../plugin.mts';
 import { type MemoryUse, resourceMachineLine, type Resources, sandboxNote, size, totalLine } from '../resource-lines.mts';
+import { startOrder } from '../starts.mts';
 import { type Counts, liveCounts, storedCounts, storedLine, type Watched } from '../status-counts.mts';
 import { gib, isObject, printable, warn } from '../values.mts';
 import { endedByUpdate } from '../watcher-state.mts';
@@ -46,8 +47,10 @@ async function status(json: boolean) {
   if (json) {
     let counts: Counts | null = null;
     try { counts = storedCounts() ?? await live(false); } catch (e) { warn(`counts: ${(e as Error).message}`); }
+    let waiting: number | null = null;
+    try { waiting = startOrder().filter((row) => row.held !== null).length; } catch (e) { warn(`waiting: ${(e as Error).message}`); }
     const agent = pluginAgent();
-    return console.log(JSON.stringify({ counts, ...s, attention: attentionCounts(), resources: r, memory, version: VERSION, plugin: { agent, version: installOf(agent)?.version ?? null } }, null, 2));
+    return console.log(JSON.stringify({ counts, waiting, ...s, attention: attentionCounts(), resources: r, memory, version: VERSION, plugin: { agent, version: installOf(agent)?.version ?? null } }, null, 2));
   }
   try { if (!storedLine()) await live(true); } catch (e) { warn(`count line: ${(e as Error).message}`); }
   console.log(s['running'] ? `watcher: running, process ${String(s['pid'])}` : 'watcher: not running');
