@@ -537,7 +537,10 @@ export const FlowDiagram = (p: DiagramProps): ReactNode => {
   const page = pageViewOf(layout, avail);
   // Where the flow is wider than the page, the cards show first and the lanes on their left are a scroll away.
   const start = page.width > avail ? page.view.x + (layout.stages[0]?.x ?? 0) * page.view.zoom - PAGE_PAD : 0;
-  useLayoutEffect(() => scrollRef.current?.scrollTo({ left: start }), [start]);
+  // In braces: a new browser's scrollTo returns a promise, which React would call as the effect's cleanup.
+  useLayoutEffect(() => {
+    scrollRef.current?.scrollTo({ left: start });
+  }, [start]);
   const opening = () => openingView(layout, p.selectedId, ev.wrapRef.current);
   const { full, setFull } = useFullScreen(ev.flowRef, page.view, avail, opening);
   return (
