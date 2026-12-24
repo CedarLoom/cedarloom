@@ -28,7 +28,6 @@
       ],
       " am letzten Tag für Sie getroffen."
     ],
-    "attention.clear": ["Alles in Ordnung"],
     "attention.health": ["Die Gesundheitsprüfung ", ["check"], " zeigt ", ["value"], ", gegen ", ["threshold"], "."],
     "attention.job-capped": ["Der Job ", ["job"], " für ", ["at"], " wurde an seiner Nutzungsgrenze gestoppt."],
     "attention.job-set-aside": [
@@ -75,25 +74,6 @@
       ["line"],
       " % ",
       ["shows", "select", { "left": ["frei"], "other": ["belegt"] }],
-      "."
-    ],
-    "attention.verdict": [
-      ["problems", "plural", { "0": ["Keine Probleme"], "one": ["#", " Problem"], "other": ["#", " Probleme"] }],
-      ", ",
-      [
-        "waiting",
-        "plural",
-        {
-          "0": ["nichts wartet auf Sie"],
-          "one": ["#", " Eintrag wartet auf Sie"],
-          "other": ["#", " Einträge warten auf Sie"]
-        }
-      ],
-      [
-        "complete",
-        "select",
-        { "true": [], "other": [" in den Abfragen, die geantwortet haben; die anderen haben nicht geantwortet"] }
-      ],
       "."
     ],
     "attention.watcher-restarted": [

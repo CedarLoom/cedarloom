@@ -11,7 +11,7 @@ Prints your marks on the entries that ask for you in the app ([attention states]
 
 ## `cedarloom attention seen|resolve <id>[=<time>]... [--json]`
 
-Marks one or more entries at once: `seen` takes them off Home, the bell and the badges and keeps them in their list; `resolve` takes them out of their list too, where a filter still shows them. `--json` prints the marks after the edit, as `attention list --json` does.
+Marks one or more entries at once: `seen` takes them off the bell and the badges and keeps them in their list; `resolve` takes them out of their list too, where a filter still shows them. `--json` prints the marks after the edit, as `attention list --json` does.
 
 - `<time>` is the time of the event you mark, as `2026-12-18T12:00:00.000Z`: the `at` of a step of [`cedarloom todo --json`](todo.md). With it, an event you had not seen when you set the mark still shows as new.
 - A proposal resolves through [`cedarloom proposals file` or `dismiss`](proposals.md#cedarloom-proposals-file-id---json), which decide whether the backlog proposes it again, and a dismissed one opens again through [`cedarloom proposals restore`](proposals.md#cedarloom-proposals-restore-id---json): `resolve` refuses it, `seen` takes it.

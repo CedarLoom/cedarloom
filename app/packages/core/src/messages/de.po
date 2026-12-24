@@ -304,14 +304,6 @@ msgid "attention.job-set-aside"
 msgstr "Der Job {job} für {task} wurde nach langer Wartezeit zurückgestellt; seine Arbeit bleibt, bis Sie nachsehen."
 
 #. js-lingui-explicit-id
-msgid "attention.verdict"
-msgstr "{problems, plural, =0 {Keine Probleme} one {# Problem} other {# Probleme}}, {waiting, plural, =0 {nichts wartet auf Sie} one {# Eintrag wartet auf Sie} other {# Einträge warten auf Sie}}{complete, select, true {} other { in den Abfragen, die geantwortet haben; die anderen haben nicht geantwortet}}."
-
-#. js-lingui-explicit-id
-msgid "attention.clear"
-msgstr "Alles in Ordnung"
-
-#. js-lingui-explicit-id
 msgid "flow.unknown"
 msgstr "Flow-Vorlage {id} wurde nicht gefunden."
 
