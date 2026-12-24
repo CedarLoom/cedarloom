@@ -1,7 +1,7 @@
 /* The Inbox: the groups as filters on the left, the rows on the right; one column on a phone. */
 .inbox {
   display: grid;
-  grid-template-columns: 10rem minmax(0, 1fr);
+  grid-template-columns: 12rem minmax(0, 1fr);
   align-items: start;
   gap: var(--cl-space-lg);
 }
@@ -148,10 +148,4 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--cl-space-xs);
-}
-
-/* The rail is narrow, so a name wraps rather than being cut. */
-.inbox-rail :is(.owner-name, .owner-repo-name) {
-  white-space: normal;
-  overflow-wrap: anywhere;
 }
