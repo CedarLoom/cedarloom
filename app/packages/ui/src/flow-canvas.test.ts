@@ -1,6 +1,8 @@
 import { createElement } from 'react';
 import { expect, it } from 'vitest';
+import { changeIn, stepAt } from './flow-branches.ts';
 import { FlowDiagram } from './flow-diagram.tsx';
+import { type FlowTemplate, updateStep } from './flow-draft.ts';
 import { layoutFlow } from './flow-layout.ts';
 import { type FlowRun, marksOf, runsByStep, takenLines } from './flow-runs.ts';
 import type { FlowStep } from './flow-step.ts';
@@ -126,8 +128,11 @@ const REVIEWED: FlowStep[] = [
   { id: 'not-ready', kind: 'end', writeAccess: 'read-only', outcome: 'not-ready' },
 ];
 
+const laidOut = (steps: FlowStep[], entry: string, editable = false) =>
+  layoutFlow({ steps, entry, editable, isOpen: () => true }, 900);
+
 it('flows layout: the way through every check is one column, a way back runs left of it, a way past steps right', () => {
-  const { stages, steps, edges } = layoutFlow(REVIEWED, 'ready', false, 900);
+  const { stages, steps, edges } = laidOut(REVIEWED, 'ready');
   expect(steps.map((card) => card.step.id)).toEqual(['ready', 'build', 'check', 'review', 'fix', 'gate']);
   expect(new Set(steps.map((card) => card.x)).size).toBe(1);
   expect(stages.map(({ name, steps: inside }) => [name, inside])).toEqual([
@@ -153,15 +158,36 @@ it('flows layout: named stages keep their names and order, and a step without on
   const named = REVIEWED.map((step) =>
     step.id === 'ready' || step.id === 'review' ? { ...step, stage: `My ${step.id}` } : step,
   );
-  expect(layoutFlow(named, 'ready', false, 900).stages.map(({ name, steps }) => [name, steps])).toEqual([
+  expect(laidOut(named, 'ready').stages.map(({ name, steps }) => [name, steps])).toEqual([
     ['My ready', ['ready', 'build', 'check']],
     ['My review', ['review', 'fix', 'gate']],
   ]);
 });
 
 it('flows layout: a draft shows its ends as cards, and a step no run reaches comes last', () => {
-  const { steps } = layoutFlow([agent('loose', {}), ...STEPS], 'build', true, 900);
+  const { steps } = laidOut([agent('loose', {}), ...STEPS], 'build', true);
   expect(steps.map((card) => card.step.id)).toEqual(['build', 'review', 'loose', 'done']);
+});
+
+it('flows branches: an edit of a step in a branch changes that branch alone, and the parallel step writes when it does', () => {
+  const template: FlowTemplate = {
+    schemaVersion: 1,
+    id: 'custom',
+    name: 'Custom',
+    description: '',
+    entry: 'par',
+    steps: PARALLEL_STEPS,
+  };
+  const found = stepAt(template, 'par/test/t2');
+  expect([found?.step.id, found?.scope, found?.template.entry]).toEqual(['t2', 'par/test/', 't1']);
+  expect(stepAt(template, 'par/lint/t2')).toBeUndefined();
+  const next = changeIn(template, 'par/test/', (inside) => updateStep(inside, 't2', { writeAccess: 'workspace' }));
+  expect(next.steps[0]).toMatchObject({
+    writeAccess: 'workspace',
+    branches: [{ steps: [{ writeAccess: 'read-only' }] }, { steps: [{ id: 't1' }, { writeAccess: 'workspace' }] }],
+  });
+  expect(next.steps.slice(1)).toEqual(PARALLEL_STEPS.slice(1));
+  expect(changeIn(template, 'par/test/', (inside) => inside)).toBe(template);
 });
 
 it('flows canvas: a parallel and a fanOut step say how many run at once, and only a draft connects steps', async () => {

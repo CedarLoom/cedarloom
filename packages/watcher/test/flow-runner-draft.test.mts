@@ -26,6 +26,8 @@ import {
   template,
 } from './flow-runner-env.mts';
 
+// Its workers run without a sandbox, where a run with an owner gate starts only for a caller that answers the gate itself.
+const answered = { approve: () => false };
 const DRAFT_FILE = '.cedarloom/draft.json';
 // The draft the steps of a run share, as far as these tests read and write it.
 type Draft = { ticket: { title: string; body: string }; decisions: string[]; parts: { id: string; title: string; body: string; blockedBy?: string[] }[] };
@@ -132,7 +134,7 @@ test('flow draft builtin/shape split: parts proposed by split reach ready-check,
     step.end(result);
   };
 
-  const runId = startFlowRun(start('builtin/shape', { body: 'Build the whole reporting subsystem (large).\n' }));
+  const runId = startFlowRun(start('builtin/shape', { body: 'Build the whole reporting subsystem (large).\n' }), answered);
   const tree = flowWorktree(runId);
 
   // Step 1: plan records a decision.
@@ -241,7 +243,7 @@ test('flow draft builtin/shape split: parts proposed by split reach ready-check,
   assert.deepEqual(state.steps.at(-1)!.filed, [101, 102]);
 
   // Negative check: an unready split part causes ready-check to reject and end with outcome not-ready.
-  const badRunId = startFlowRun(start('builtin/shape', { body: 'Large unready.\n' }));
+  const badRunId = startFlowRun(start('builtin/shape', { body: 'Large unready.\n' }), answered);
   const badTree = flowWorktree(badRunId);
   await runStep(badRunId, 'plan', () => ({ status: 'done', result: { summary: 'p', question: null, reason: null } }));
   await runStep(badRunId, 'refine', () => ({ status: 'done', result: { summary: 'r', question: null, reason: null } }));
@@ -270,7 +272,7 @@ test('flow draft builtin/shape refine: refine Done when items reach file without
     step.end(act(step));
   };
 
-  const runId = startFlowRun(start('builtin/shape', { body: 'Rough unready note.\n' }));
+  const runId = startFlowRun(start('builtin/shape', { body: 'Rough unready note.\n' }), answered);
   const tree = flowWorktree(runId);
   const refinedDoneWhen = 'Widget exports valid CSV. Check: `node --test widget.test.mjs`';
 

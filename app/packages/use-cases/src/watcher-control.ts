@@ -7,7 +7,7 @@ import {
   type ModelChange,
   ModelChoices,
   ModelOverrides,
-  type Finding,
+  Finding,
   type QuestionAnswer,
   AttentionMarks,
   type AttentionMark,
@@ -35,9 +35,12 @@ import type { Opened } from './opened.ts';
 import { configSet } from './settings.ts';
 import { printed, document, whole, partial } from './command-output.ts';
 
+// `local` reads what the watcher's last poll and the other files of this machine hold, without GitHub.
+const jsonOf = (command: string, local: boolean): string[] => [command, '--json', ...(local ? ['--local'] : [])];
+
 /** The steps only the owner can take, from `cedarloom todo --json`; a warning when it could not read them all. */
-export const ownerSteps = (exec: Exec): Promise<Opened<OwnerSteps & { findings: Finding[] }>> =>
-  partial(exec, ['todo', '--json'], OwnerSteps);
+export const ownerSteps = (exec: Exec, local = false): Promise<Opened<OwnerSteps & { findings: Finding[] }>> =>
+  partial(exec, jsonOf('todo', local), OwnerSteps);
 
 type InProgress = WatcherOverview['inProgress'][number];
 
@@ -83,9 +86,12 @@ const overviewRow = (job: ListedJob): InProgress => ({
  * The watcher's health, work, pull requests and starts, from `cedarloom overview --json`, with the jobs it set aside, which
  * only `cedarloom list --json` names; a warning when GitHub was not read or the jobs were not listed.
  */
-export const watcherOverview = async (exec: Exec): Promise<Opened<WatcherOverview & { findings: Finding[] }>> => {
+export const watcherOverview = async (
+  exec: Exec,
+  local = false,
+): Promise<Opened<WatcherOverview & { findings: Finding[] }>> => {
   const [read, listed] = await Promise.all([
-    partial(exec, ['overview', '--json'], WatcherOverview),
+    partial(exec, jsonOf('overview', local), WatcherOverview),
     // A stopped list leaves the overview standing, with a warning.
     whole(exec, 'cedarloom', ['list', '--json'], ListedJobs).catch((error: unknown): Opened<ListedJob[]> => {
       if (!stoppedEarly(error)) throw error;
@@ -103,8 +109,8 @@ export const watcherOverview = async (exec: Exec): Promise<Opened<WatcherOvervie
 };
 
 /** The owner's open pull requests, from `cedarloom pr --json`; a warning when it could not read a part. */
-export const pullList = (exec: Exec): Promise<Opened<PullList & { findings: Finding[] }>> =>
-  partial(exec, ['pr', '--json'], PullList);
+export const pullList = (exec: Exec, local = false): Promise<Opened<PullList & { findings: Finding[] }>> =>
+  partial(exec, jsonOf('pr', local), PullList);
 
 /** The pull request `ref` names, open or not, from `cedarloom pr <ref> --json`; a warning when it could not read a part. */
 export const pullView = (exec: Exec, ref: string): Promise<Opened<PullView & { findings: Finding[] }>> =>
@@ -189,7 +195,8 @@ export type WatchedClone = z.infer<typeof WatchedClone>;
 export const WatchList = z.object({ repos: z.array(WatchedClone) });
 
 /** The watched repositories, each with its clone's path and whether the watcher would work there. */
-export type WatchedClones = z.infer<typeof WatchList> & { findings: Finding[] };
+export const WatchedClones = WatchList.extend({ findings: z.array(Finding) });
+export type WatchedClones = z.infer<typeof WatchedClones>;
 
 /**
  * The repositories the watcher polls, each with its work mode and its clone, from `cedarloom watch list --json`; a

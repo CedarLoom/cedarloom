@@ -64,7 +64,8 @@ export const settlesFirst = (step: FlowStep) => whenOf(step) === undefined || st
 export function settleTicket(runId: string, state: RunState, plan: FlowPlan, hooks: FlowHooks): 'again' | 'returned' | 'wait' | null {
   const early = new Set(plan.steps.filter((s) => !settlesFirst(s)).map((s) => s.id));
   if (state.issue === null || !early.size || state.steps.some((s) => !early.has(s.step) && s.status !== 'skipped') || (state.steps.every((s) => s.status === 'skipped') && labelRisk(runStart(state).labels, [labelsOf(issueHome(state)).risk]) !== null)) return null;
-  if (state.returned !== null) return 'returned';
+  // Only a run that goes back at all (returnWhy): a forged entry ends no link of a chain well.
+  if (state.returned !== null && startedReady(state)) return 'returned';
   const home = issueHome(state);
   try {
     const item = trackerOf(home).read(home, state.issue, false), now = item.labels.map((l) => l.name);

@@ -2,11 +2,12 @@
 import { existsSync, readdirSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fingerprintOf } from '@cedarloom/flow/fingerprint';
-import { appendEvent, foldRunToIndexes, listRuns, readJournal, reduceRun } from '@cedarloom/flow/journal';
+import { appendEvent, foldRunToIndexes, listRuns, readJournal, reduceRun, type RunState } from '@cedarloom/flow/journal';
 import { hookFreeGit } from '@cedarloom/shared/git';
 import { log, type Memory, message, missingJob, note, readJobs } from '../common.mts';
 import { provider } from '../starts.mts';
-import { CANCELLED, type FlowHooks, flowWorktree, isFlowRun, outputsRoot, sideRoot } from './facts.mts';
+import { CANCELLED, type FlowHooks, flowWorktree, isFlowRun, lastPush, outputsRoot, runSandbox, runStart, sideRoot } from './facts.mts';
+import { ownGit } from './places.mts';
 import { dropHandOff, handOffBranch } from './push.mts';
 
 export function removeWorktree(tree: string) {
@@ -48,10 +49,34 @@ export function clearEndedRuns(memory: Memory) {
   }
 }
 
-// Ends the run with outcome, settles its issue (ended), folds it into the indexes and clears it (clearRun). ending runs before the end is
+// The branch of the watcher's clone that holds the commits of the ended run runId, which its worktree's removal would lose.
+const keptBranch = (runId: string) => `cedarloom/kept/${runId}`;
+// Fetches the head of the run's worktree there where the run committed since its start and pushed it nowhere.
+function keepCommits(state: RunState) {
+  const { runId } = state, tree = flowWorktree(runId), { clone, base, continued } = runStart(state);
+  if (clone === null || !existsSync(tree)) return;
+  try {
+    if (runSandbox(state) !== 'none') ownGit(join(tree, '.git'), "the run's worktree");
+    const head = hookFreeGit(tree)('rev-parse', '--verify', 'HEAD^{commit}').trim();
+    if (head === (continued ?? base) || head === lastPush(runId)?.headSha) return;
+    hookFreeGit(clone)('fetch', '--quiet', '--no-tags', '--no-write-fetch-head', tree, `+HEAD:refs/heads/${keptBranch(runId)}`);
+  } catch (e) { log(`${state.repo} flow run ${runId}: its commits not kept: ${message(e)}`, 'warn'); }
+}
+// Where the commits of a run that ended without success are, as a clause for the comment on its issue; empty where it made none.
+export function keptAt(state: RunState): string {
+  const { clone } = runStart(state), kept = keptBranch(state.runId);
+  try {
+    if (clone !== null && hookFreeGit(clone)('for-each-ref', `refs/heads/${kept}`).trim()) return `, and its commits are on the branch \`${kept}\` of the watcher's clone: check them, and once you push them as \`${state.branch}\`, a retry goes on from there`;
+  } catch (e) { log(`${state.repo} flow run ${state.runId}: its kept branch not read: ${message(e)}`, 'warn'); }
+  return state.prHead === null ? '' : `, and its commits are on the branch \`${state.branch}\``;
+}
+
+// Ends the run with outcome, keeps its commits unless it ended well (keepCommits), settles its issue (ended), folds it into the indexes and clears it (clearRun). ending runs before the end is
 // recorded, so a settlement a stop between the two would lose is recorded first.
 export function endFlowRun(runId: string, outcome: string, reason: string | undefined, hooks: FlowHooks) {
-  hooks.ending?.(reduceRun(runId, readJournal(runId).events));
+  const state = reduceRun(runId, readJournal(runId).events);
+  if (!['done', 'merged', 'proposals-only'].includes(outcome)) keepCommits(state);
+  hooks.ending?.(state);
   appendEvent(runId, { event: 'run.ended', outcome, ...(reason === undefined ? {} : { reason }), ...fingerprintOf(reduceRun(runId, readJournal(runId).events).repo ?? null) });
   hooks.ended?.(reduceRun(runId, readJournal(runId).events));
   foldRunToIndexes(runId);

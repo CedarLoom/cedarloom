@@ -7,7 +7,7 @@ import type { Api } from './api.ts';
 import { CopyLine } from './copy-line.tsx';
 import { WithFindings } from './findings.tsx';
 import { Listing } from './listing.tsx';
-import { Load } from './load.tsx';
+import { Shown, useRowsFirst } from './load.tsx';
 import { text } from './message.ts';
 import { Scoped } from './repo-scope.tsx';
 import { RowAction } from './row-action.tsx';
@@ -103,38 +103,88 @@ const QuestionOptions = ({
   );
 };
 
-/** Steps only the owner can take, each with its reason, the options of its open question, and its command or page. */
-export const StepList = ({ client, steps }: { client: Api; steps: readonly Step[] }): ReactNode => (
+const keyOf = ({ kind, target }: Step): string => `${kind} ${target}`;
+
+// The steps with those of `first`, the rows shown first, in their order ahead of the others, so no row moves.
+const keptOrder = (steps: readonly Step[], first: readonly Step[]): Step[] => {
+  const places = new Map(first.map((step, index) => [keyOf(step), index]));
+  const placeOf = (step: Step): number => places.get(keyOf(step)) ?? first.length;
+  return steps.toSorted((a, b) => placeOf(a) - placeOf(b));
+};
+
+// The kinds of a pull request, whose needs-human label can come with a question.
+const ASKING = new Set(['merge', 'needs-human']);
+// Room for one line of options above the step's command or page.
+// shortcut: options that wrap make the row higher; keep the question in the watcher's files once a row still moves.
+const OPTIONS_HEIGHT = '3.5rem';
+
+// One step: what it is about, its reason, and the options of its open question with its command or page. `early` for a
+// row shown before its question was read.
+const rowOf = (step: Step, client: Api, early: boolean): readonly [string, ...ReactNode[]] => [
+  keyOf(step),
+  step.target === '' ? text('ui.steps.machine') : <ItemLink item={step.target} />,
+  step.reason,
+  <Group
+    key="action"
+    gap="xs"
+    wrap="wrap"
+    align="flex-start"
+    mih={early && ASKING.has(step.kind) ? OPTIONS_HEIGHT : undefined}
+  >
+    {step.target !== '' && <QuestionOptions client={client} target={step.target} question={step.question} />}
+    <RowAction client={client} fix={ownerStepFix(step)} />
+    {'page' in step ? <Anchor href={step.page}>{step.page}</Anchor> : <CopyLine line={shellLine(step.command)} />}
+  </Group>,
+];
+
+// The owner's steps, those the files of this machine give until GitHub is read.
+const useSteps = (client: Api) =>
+  useRowsFirst(['todo'], {
+    request: () => client.GET('/api/todo'),
+    rows: () => client.GET('/api/todo/rows'),
+    some: ({ steps }) => steps.length > 0,
+  });
+
+/** Steps only the owner can take, each with its reason, the options of its open question, and its command or page. `early` names the rows shown before their question was read. */
+export const StepList = ({
+  client,
+  steps,
+  early = new Set(),
+}: {
+  client: Api;
+  steps: readonly Step[];
+  early?: ReadonlySet<string>;
+}): ReactNode => (
   <Listing
     cards
     columns={['target', 'reason', 'action']}
-    rows={steps.map((step) => [
-      `${step.kind} ${step.target}`,
-      step.target === '' ? text('ui.steps.machine') : <ItemLink item={step.target} />,
-      step.reason,
-      <Group gap="xs" wrap="wrap" align="flex-start">
-        {step.target !== '' && <QuestionOptions client={client} target={step.target} question={step.question} />}
-        <RowAction client={client} fix={ownerStepFix(step)} />
-        {'page' in step ? <Anchor href={step.page}>{step.page}</Anchor> : <CopyLine line={shellLine(step.command)} />}
-      </Group>,
-    ])}
+    rows={steps.map((step) => rowOf(step, client, early.has(keyOf(step))))}
     empty={text('ui.steps.empty')}
   />
 );
 
 /** The steps of `cedarloom todo --json` in scope, a machine's always, then the script of them all. */
-export const OwnerSteps = ({ client }: { client: Api }): ReactNode => (
-  <Load queryKey={['todo']} request={() => client.GET('/api/todo')} reads="steps">
-    {({ steps, findings }) => (
-      <Scoped refs={steps.flatMap(({ target }) => (target === '' ? [] : [target]))}>
-        {(keep) => (
-          <WithFindings findings={findings}>
-            <StepList client={client} steps={steps.filter(({ target }) => target === '' || keep(target))} />
-            <Text>{text('ui.steps.script')}</Text>
-            <CopyLine line={SCRIPT} />
-          </WithFindings>
-        )}
-      </Scoped>
-    )}
-  </Load>
-);
+export const OwnerSteps = ({ client }: { client: Api }): ReactNode => {
+  const read = useSteps(client);
+  const first = read.first?.steps ?? [];
+  const early = new Set(first.map(keyOf));
+  return (
+    <Shown {...read} reads="steps">
+      {({ steps, findings }) => (
+        <Scoped refs={steps.flatMap(({ target }) => (target === '' ? [] : [target]))}>
+          {(keep) => (
+            <WithFindings findings={findings}>
+              <StepList
+                client={client}
+                steps={keptOrder(steps, first).filter(({ target }) => target === '' || keep(target))}
+                early={early}
+              />
+              <Text>{text('ui.steps.script')}</Text>
+              <CopyLine line={SCRIPT} />
+            </WithFindings>
+          )}
+        </Scoped>
+      )}
+    </Shown>
+  );
+};

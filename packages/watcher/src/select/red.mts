@@ -15,6 +15,7 @@ import { ownerIssue } from '../ends.mts';
 import { fenced } from '../merge/comments.mts';
 import { hostedCandidates } from '../model-servers.mts';
 import type { Pr } from '../records/pull-request.mts';
+import { keptAt } from '../runs/end.mts';
 import { type FlowHooks, RERUN_ASKED } from '../runs/facts.mts';
 import { pickAt, pickFlow } from '../runs/plan.mts';
 import { startFlowRun } from '../runs/start.mts';
@@ -274,7 +275,7 @@ export function redRun(repo: string, base: string, head: DefaultHead | null, fix
   noteHeld(poll, `${repo} ${base}`, `${line}, fix flow run ${run.runId} of ${run.template} ${state} on ${run.branch ?? 'its branch'}${open ? `, pull request #${run.pr}` : ''}`, 'merges');
   if (run.status === 'open' || open) return step.end();
   const cause = causeOf(run)?.split('\n')[0]?.slice(0, QUOTED_CAUSE);
-  step.say(head.oid, head.failed, `flow run ${run.runId} of ${run.template} ended ${run.outcome ?? ''} without a fix that merged, and no other starts for this commit${cause ? `; its build worker found no cause in the code: ${cause}` : ''}`);
+  step.say(head.oid, head.failed, `flow run ${run.runId} of ${run.template} ended ${run.outcome ?? ''} without a fix that merged, and no other starts for this commit${cause ? `; its build worker found no cause in the code: ${cause}` : ''}${keptAt(run)}`);
 }
 // The events of default-branch runs that never turn its head red (scheduled and deploy runs); a red push run is a red default branch.
 // A release run's branch is its tag, so the read by branch never lists one.
@@ -297,21 +298,24 @@ function workflowText(run: CiRun, logs: StepLog[], noJobs: boolean) {
     ].join('\n'),
   };
 }
-// The newest OFF_HEAD run of each active workflow on repo's default branch base (a deleted or disabled one never passes again; Forgejo names no disabled one, so it counts there): a failed one opens or updates the workflow's one owner issue,
-// found by its title among the watcher's issues and reopened once closed, unless it already quotes that run (an issue the owner closed
-// on it stays closed); a passing one closes it.
+// The newest OFF_HEAD run of each active workflow on repo's default branch base, by the workflow's id, and the watcher's issues of failed
+// workflows, read only where there is such a run.
 // shortcut: the newest 100 completed runs on base only; page further once other runs push a workflow's newest out of them between polls.
-export function pollWorkflows(repo: string, base: string, poll: Poll) {
+export function workflowReads(repo: string, base: string) {
   const newest = new Map<number, CiRun>();
   for (const r of repositoryOf(repo).completedRuns(repo, base)) {
     if (OFF_HEAD.includes(r.event) && (newest.get(r.workflowId)?.createdAt ?? '') < r.createdAt) newest.set(r.workflowId, r);
   }
-  if (!newest.size) return;
   // shortcut: the first 100 workflows only (one conditional page); page further once a watched repository has more.
-  const active = new Set(repositoryOf(repo).activeWorkflows(repo));
+  const active = new Set(newest.size ? repositoryOf(repo).activeWorkflows(repo) : []);
   for (const id of newest.keys()) if (!active.has(id)) newest.delete(id);
-  if (!newest.size) return;
-  const listed = trackerOf(repo).list(repo, { state: 'all', search: `in:title "${WORKFLOW_FAILED}" author:@me`, limit: 100 });
+  return { newest, listed: newest.size ? trackerOf(repo).list(repo, { state: 'all', search: `in:title "${WORKFLOW_FAILED}" author:@me`, limit: 100 }) : [] };
+}
+// The newest OFF_HEAD run of each active workflow on repo's default branch base (a deleted or disabled one never passes again; Forgejo names no disabled one, so it counts there): a failed one opens or updates the workflow's one owner issue,
+// found by its title among the watcher's issues and reopened once closed, unless it already quotes that run (an issue the owner closed
+// on it stays closed); a passing one closes it.
+export function pollWorkflows(repo: string, base: string, poll: Poll) {
+  const { newest, listed } = workflowReads(repo, base);
   for (const run of newest.values()) {
     const at = `${repo} ${run.path}`;
     const found = listed.find((i) => i.title === `${WORKFLOW_FAILED}: ${run.path}`);
