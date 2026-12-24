@@ -643,10 +643,13 @@ describe('metrics', () => {
     const { app, measures } = await open();
     const render = { kind: 'render', view: '/history', ms: 40 };
     const error = { kind: 'error', message: 'x'.repeat(500) };
+    const notice = { kind: 'error', message: 'ResizeObserver loop completed with undelivered notifications.' };
     const replies = await Promise.all(
-      [render, error].map((payload) => app.inject({ method: 'POST', url: '/api/metrics', headers: signedIn, payload })),
+      [render, notice, error].map((payload) =>
+        app.inject({ method: 'POST', url: '/api/metrics', headers: signedIn, payload }),
+      ),
     );
-    expect(replies.map((reply) => reply.statusCode)).toEqual([200, 200]);
+    expect(replies.map((reply) => reply.statusCode)).toEqual([200, 200, 200]);
     expect(reported(measures)).toEqual([render, { kind: 'error', message: 'x'.repeat(200) }]);
   });
 
