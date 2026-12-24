@@ -3,7 +3,7 @@ import { levelAt, levelFor } from '@cedarloom/config/config';
 import { holdsHuman, ownerCleared } from '@cedarloom/config/verdict';
 import type { Check } from '@cedarloom/contracts/tracker';
 import { budget } from '@cedarloom/providers/registry';
-import { askOf, COMMIT, commitDate, headChecks, message, note, noTriesOf, own, repositoryOf, restartsOf, sameLabel } from '../common.mts';
+import { askOf, COMMIT, commitDate, headChecks, lastEnd, message, note, noTriesOf, own, repositoryOf, restartsOf, sameLabel } from '../common.mts';
 import { labelTimes, ownerAnswer, texts } from '../ends.mts';
 import { failedJobs, mayQueue, type QueueState } from '../merge/merge-queue.mts';
 import { reviewGate, verdictsOf } from '../merge/review-gate.mts';
@@ -77,7 +77,7 @@ export function decidePull(p: PullPoll, h: PullHold, queueOf: () => QueueState):
     // The review gate holds the watcher's own pull requests (reviewGate), read once its checks are green; one handed back at review
     // gets a full review whatever its verdicts say.
     const review = stage === 'review' ? () => ({ standing: { valid: false, failed: false, recheck: null }, fixRounds: cfg.flow.gates[riskOf()].fixRounds }) : ours ? gate : undefined;
-    return { threads: openThreads, rules, headSeen: seen?.head === pr.headRefOid ? seen.since : undefined, texts: all, trust, headDate, sessionEnd: sessionEnd(all, poll.self ?? '', last('labeled', names.session), last('unlabeled', names.session), last('unlabeled', names.session, last('labeled', names.session))), running, waiting: waits, needsOwner, labels: names, resume: cfg.resumeOnReply, merge: cfg.merge, watchOnly, defaultBranch: base, defaultHead, redFixes, adoptedRed, self: poll.self ?? '', appBot: repoBot, codeOwners: owners, capRaised, redo: started, needsHuman: levelAt(levelFor(cfg.answers, 'questions'), riskOf()), release, followUps: cfg.flow.followUps, contains: (p) => red !== null && holdsRed(repo, red, p, poll) === true, restarts: restartsOf(repo, pr.number), noTries: noTriesOf(repo, pr.number), approved, requiredChecks: () => rulesOf(pr.baseRefName).requiredChecks, ...(review ? { review } : {}), ...(newest?.takenAt !== undefined && newest.released !== undefined ? { taken: { from: newest.takenAt, to: newest.released } } : {}) };
+    return { threads: openThreads, rules, headSeen: seen?.head === pr.headRefOid ? seen.since : undefined, lastEnd: (checks) => lastEnd(repo, pr.headRefOid, checks, pr.isCrossRepository), texts: all, trust, headDate, sessionEnd: sessionEnd(all, poll.self ?? '', last('labeled', names.session), last('unlabeled', names.session), last('unlabeled', names.session, last('labeled', names.session))), running, waiting: waits, needsOwner, labels: names, resume: cfg.resumeOnReply, merge: cfg.merge, watchOnly, defaultBranch: base, defaultHead, redFixes, adoptedRed, self: poll.self ?? '', appBot: repoBot, codeOwners: owners, capRaised, redo: started, needsHuman: levelAt(levelFor(cfg.answers, 'questions'), riskOf()), release, followUps: cfg.flow.followUps, contains: (p) => red !== null && holdsRed(repo, red, p, poll) === true, restarts: restartsOf(repo, pr.number), noTries: noTriesOf(repo, pr.number), approved, requiredChecks: () => rulesOf(pr.baseRefName).requiredChecks, ...(review ? { review } : {}), ...(newest?.takenAt !== undefined && newest.released !== undefined ? { taken: { from: newest.takenAt, to: newest.released } } : {}) };
   })();
   if (skipped) {
     d = { action: 'skip', reason: skipped };

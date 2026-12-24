@@ -596,10 +596,13 @@ test('watch: the label set for a rule left to the owner goes once the rule is me
   assert.equal(decide(labelled, ctx({ ...at('2026-12-01T11:00:05Z'), texts: [...texts, count], threads: () => [{ id: 'PRRT_1', comment: '41', bot: true, author: 'linter[bot]', path: 'src/a.ts', url: 'u', body: 'x' }], trust: { ...trust, reviewBots: ['linter[bot]'] } })).action, 'wait');
 });
 
-test('watch: a required check that has not reported an hour after the head was seen goes to the owner', () => {
+test('watch: a required check that has not reported an hour after the head was seen, and after its other checks and runs ended, goes to the owner', () => {
   const now = Date.parse('2026-12-01T12:00:00Z'), blocked = pr({ mergeStateStatus: 'BLOCKED', reviewDecision: '' });
   const after = (minutes: number) => decide(blocked, ctx({ now, headSeen: now - minutes * 60_000, rules: breaks('gate', ['requiredChecks', 'check']) })).action;
   assert.deepEqual([after(59), after(61)], ['wait', 'needs-human']);
+  // The hour counts from the end of the head's last check and workflow run where that is later; Infinity: one is queued or running.
+  const ended = (at: number) => decide(blocked, ctx({ now, headSeen: now - 120 * 60_000, lastEnd: () => at, rules: breaks('gate', ['requiredChecks', 'check']) })).action;
+  assert.deepEqual([ended(Infinity), ended(now - 59 * 60_000), ended(now - 61 * 60_000)], ['wait', 'wait', 'needs-human']);
 });
 
 test('watch: at needsHuman never, the text of a broken rule is quoted as data in the comment', () => {

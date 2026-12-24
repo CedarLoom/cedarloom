@@ -23,7 +23,7 @@ import { REPO_NAME, type Hosted } from '@cedarloom/contracts/names';
 import { withLock } from '@cedarloom/shared/lock';
 import { stateFolder } from '@cedarloom/shared/state';
 import { type Machine, type Room } from './capacity.mts';
-import { checkKey, ownChecks, superseded } from '@cedarloom/config/merge';
+import { checkKey, checkStates, ownChecks, superseded } from '@cedarloom/config/merge';
 import { BRANCH, keep } from '@cedarloom/config/policy';
 import { escaped, watcherEnv } from '@cedarloom/shared/child';
 import { logger, parsed as parsedLine, type Level, type LogLevel } from '@cedarloom/shared/log';
@@ -440,6 +440,14 @@ export function headChecks(repo: string, head: string, checks: Check[]): Check[]
   const mine = own(repo, checks);
   const notPassed = (c: Check) => c.runId !== null && c.state === 'completed' && !['SUCCESS', 'SKIPPED', 'NEUTRAL'].includes(c.conclusion ?? '');
   return mine.some(notPassed) ? superseded(mine, repositoryOf(repo).headRuns(repo, head), repo) : mine;
+}
+// When the last of checks, those of head, and of head's workflow runs ended, by its time: Infinity while one is queued or running, 0 with
+// none. A run a fork started counts only where the head is a fork's (fork). The host creates a check that waits for others, as a summary job, only once they ended.
+export function lastEnd(repo: string, head: string, checks: Check[], fork = false): number {
+  const runs = repositoryOf(repo).headRuns(repo, head).filter((r) => fork || sameRepo(r.headRepository, repo));
+  if (checkStates(checks).some((c) => c.state === 'pending') || runs.some((r) => r.status !== 'completed')) return Infinity;
+  // A commit status has no end but the time it was set.
+  return Math.max(0, ...[...checks.map((c) => c.completedAt || c.startedAt), ...runs.map((r) => r.updatedAt)].map((at) => Date.parse(at) || 0));
 }
 // The head repository of repo's run id, '' for one whose head repository was deleted; null while it cannot be read.
 function runHead(repo: string, id: number): string | null {
