@@ -41,11 +41,11 @@ const left = () => JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8'));
 const asked = (cmd: string) => readFileSync(calls, 'utf8').trim().split('\n').filter((line) => line.startsWith(`${cmd} `)).map((line) => line.slice(cmd.length + 1)).sort();
 const { cleanup } = await import('../src/poll/daily-cleanup.mts');
 
-test('watcher daily cleanup: a refused repository config still retires an ended worker older than daysKept, but not one whose merged pull request has no closed event yet', () => {
+test('watcher daily cleanup: a refused repository config still retires an ended worker older than daysKept, but not one whose merged pull request has no closed event yet', async () => {
   writeFileSync(calls, '');
   const merged = { job: 'pr7', sessionProvider: providerScript, repo: 'o/r', branch: 'feat/5-x', issue: 5, pr: 7, started: '2026-11-01T00:00:00Z', handled: true };
   jobs([{ job: 'old', sessionProvider: providerScript, repo: 'o/r', branch: 'fix/1-x', issue: 1, started: '2026-11-01T00:00:00Z', handled: true }, merged]);
-  cleanup([['o/r', undefined]], 7, false, null, 'daily');
+  await cleanup([['o/r', undefined]], 7, false, null, 'daily');
   assert.deepEqual(asked('cleanup'), ['old']);
   assert.deepEqual(left(), [merged]);
 });

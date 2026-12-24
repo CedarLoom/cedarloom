@@ -10,7 +10,9 @@ import { runsOf, supervise } from '../src/supervisor.mts';
 import { stopAfter } from '../../shared/test/leftovers.mts';
 
 const WATCHER = fileURLToPath(new URL('../src/cedarloom.mts', import.meta.url));
-const until = async (done: () => boolean) => { for (const end = Date.now() + 30_000; !done() && Date.now() < end;) await sleep(20); };
+// Only a guard against a hang: a wait ends with its event, which a busy machine can take minutes to reach.
+const HANG = 3 * 60_000;
+const until = async (done: () => boolean) => { for (const end = Date.now() + HANG; !done() && Date.now() < end;) await sleep(20); };
 
 test('supervisor: a child killed with SIGKILL is restarted once and logged; one ended by stop is not restarted', async () => {
   const pids = join(mkdtempSync(join(tmpdir(), 'supervisor-')), 'pids');
@@ -405,7 +407,7 @@ test('watcher: planned stops (stop, update, restart, handover, shutdown) record 
   const log = () => (existsSync(logFile) ? readFileSync(logFile, 'utf8') : '');
   const record = () => (existsSync(join(dir, 'watcher.json')) ? JSON.parse(readFileSync(join(dir, 'watcher.json'), 'utf8')) : {});
   const runCmd = (extraEnv: Record<string, string>, ...args: string[]) => {
-    const out = spawnSync(process.execPath, [WATCHER, ...args], { env: { ...env, ...extraEnv }, encoding: 'utf8', timeout: 30_000, killSignal: 'SIGKILL' });
+    const out = spawnSync(process.execPath, [WATCHER, ...args], { env: { ...env, ...extraEnv }, encoding: 'utf8', timeout: HANG, killSignal: 'SIGKILL' });
     assert.equal(out.status, 0, `${args.join(' ')}: ${out.stderr}`);
     return JSON.parse(out.stdout);
   };
@@ -501,6 +503,7 @@ test('watcher: planned stops (stop, update, restart, handover, shutdown) record 
     assert.deepEqual(runs, [{ start: priorStart, end: null, cause: null, planned: false }]);
     assert.equal(runCmd({}, 'stop').watcher, 'stopped');
   } finally {
-    try { runCmd({}, 'stop'); } catch { /* already stopped */ }
+    // Bounded apart from HANG, so that a watcher that will not stop leaves the job time to report it.
+    spawnSync(process.execPath, [WATCHER, 'stop'], { env, timeout: 30_000, killSignal: 'SIGKILL' });
   }
 });

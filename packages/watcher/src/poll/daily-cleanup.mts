@@ -60,7 +60,7 @@ function claudeSweep(root: string) {
 // scripts (monitor.scripts) is on, the mishap detectors run last. due: low disk, the run a low disk asked for, which can come each hour, so it
 // reads one page of merged pull requests a repository, and leaves out the detectors and the disk use; asked, the run of cedarloom clean,
 // which alone moves the unused folders of the state folder to the salvage. What a run keeps for the same reason as the last gets no line.
-export function cleanup(watched: [string, string | undefined][], daysKept: number, scripts: boolean, containerEngine: string | null, due: 'daily' | 'low disk' | 'asked') {
+export async function cleanup(watched: [string, string | undefined][], daysKept: number, scripts: boolean, containerEngine: string | null, due: 'daily' | 'low disk' | 'asked') {
   const before = freeAt(DIR), lowDisk = due === 'low disk';
   const { stays, keeps, done } = record(lowDisk);
   // The worktrees of jobs, and by its id where each job lies, for the disk use.
@@ -238,12 +238,13 @@ export function cleanup(watched: [string, string | undefined][], daysKept: numbe
   } catch (e) { log(`cleanup: compile cache: ${message(e)}`, 'warn'); }
   // The mishap detectors print a line per cause they recorded.
   if (scripts && !lowDisk) try { for (const line of exec(process.execPath, [MISHAP, 'detect']).split('\n').filter(Boolean)) log(`cleanup: mishap ${line}`); } catch (e) { log(`cleanup: mishaps not detected: ${message(e)}`, 'warn'); }
+  const after = freeAt(DIR);
   let left = '';
   try {
-    const { sizes } = done(worktrees, places);
+    // All above runs before this call returns to its caller; the measuring goes on beside it.
+    const { sizes } = await done(worktrees, places);
     left = `; left on disk: ${Object.entries(sizes).map(([kind, bytes]) => `${kind} ${bytes === null ? 'not read' : `${(bytes / GIB).toFixed(1)} GiB`}`).join(', ')}`;
   } catch (e) { log(`cleanup: disk use not measured: ${message(e)}`, 'warn'); }
-  const after = freeAt(DIR);
   // Other programs write meanwhile, so this is what the machine gained, not the sum of what went.
   log(`cleanup done${before === null || after === null ? '' : `: freed ${(Math.max(0, after - before) / GIB).toFixed(1)} GiB, ${(after / GIB).toFixed(1)} GiB free`}${left}`);
 }
