@@ -16,8 +16,13 @@ export interface StoredAnswer<T> {
   drop: () => void;
 }
 
-/** The stored answer named `name`, which must match `schema` to be shown. */
-export type AnswerStore = <T>(name: string, schema: z.ZodType<T>) => StoredAnswer<T>;
+/** The answers the app keeps across its restarts. */
+export interface AnswerStore {
+  /** The answer named `name`, which must match `schema` to be shown. */
+  of: <T>(name: string, schema: z.ZodType<T>) => StoredAnswer<T>;
+  /** Removes every answer, also one this app did not ask for yet. */
+  clear: () => void;
+}
 
 interface Place {
   /** The folder of the answers, which the store makes. */
@@ -63,12 +68,16 @@ const entryOf = (file: string): z.infer<typeof Entry> | undefined => {
   }
 };
 
-// Removes the oldest files past MAX_FILES; another app process may remove one first.
-const prune = (folder: string): void => {
-  const files = readdirSync(folder).map((name) => join(folder, name));
-  if (files.length <= MAX_FILES) return;
+// Removes the oldest answers past MAX_FILES but `written`, the newest one; another app process may remove one first, or be
+// writing a temporary file, which has another name.
+const prune = (folder: string, written: string): void => {
+  const files = readdirSync(folder)
+    .filter((name) => /^[0-9a-f]{32}\.json$/.test(name))
+    .map((name) => join(folder, name))
+    .filter((file) => file !== written);
+  if (files.length < MAX_FILES) return;
   const aged = files.map((file) => ({ file, at: statSync(file, { throwIfNoEntry: false })?.mtimeMs ?? 0 }));
-  for (const { file } of aged.toSorted((a, b) => b.at - a.at).slice(MAX_FILES)) rmSync(file, { force: true });
+  for (const { file } of aged.toSorted((a, b) => b.at - a.at).slice(MAX_FILES - 1)) rmSync(file, { force: true });
 };
 
 /**
@@ -86,7 +95,7 @@ export const answerStore = ({ folder, env, home, version, clock, fail }: Place):
     }
   };
   const configNow = (): string => hash(textOf(join(userFolder({ HOME: home, ...env }), 'cedarloom.json')) ?? '');
-  return (name, schema) => {
+  const of: AnswerStore['of'] = (name, schema) => {
     const file = join(folder, `${hash(name)}.json`);
     const drop = (): void => tried(() => rmSync(file, { force: true }), undefined);
     return {
@@ -114,10 +123,11 @@ export const answerStore = ({ folder, env, home, version, clock, fail }: Place):
             tried(() => {
               mkdirSync(folder, { recursive: true, mode: 0o700 });
               writeFileAtomic(file, text);
-              prune(folder);
+              prune(folder, file);
             }, undefined);
         };
       },
     };
   };
+  return { of, clear: () => tried(() => rmSync(folder, { recursive: true, force: true }), undefined) };
 };

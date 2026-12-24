@@ -77,7 +77,7 @@ const starter =
   };
 
 const served = async (
-  answers: Record<string, string | string[] | Promise<string> | Executed | null>,
+  answers: Record<string, string | (string | Promise<string>)[] | Promise<string> | Executed | null>,
   files: Record<string, string> = {},
   restart: Machine['restart'] = async () => null,
   stored: Machine['stored'] = FIXED.stored,
@@ -246,13 +246,14 @@ describe('the reads that crawl GitHub', () => {
 });
 
 // The answers stored before a start by name, each an hour old, and `kept`, what the apps on them store and drop.
-const storeOf =
-  (kept: Map<string, unknown>): Machine['stored'] =>
-  (name, schema) => ({
+const storeOf = (kept: Map<string, unknown>): Machine['stored'] => ({
+  of: (name, schema) => ({
     load: () => (kept.has(name) ? { value: schema.parse(kept.get(name)), age: 3_600_000 } : null),
     begin: () => (value) => void kept.set(name, value),
     drop: () => void kept.delete(name),
-  });
+  }),
+  clear: () => kept.clear(),
+});
 
 describe('the answer stored before a start', () => {
   it('answers the first request at once with its age and says that a newer one is being read, then stores that one', async () => {
@@ -286,6 +287,64 @@ describe('the answer stored before a start', () => {
     const { send } = await served(answered, {}, undefined, storeOf(kept));
     await send('POST', '/api/answer', { target: 'acme/app#14', letter: 'B', question: 'IC_kwDOA1b2' });
     expect(kept.has('todo')).toBe(false);
+  });
+
+  it('a CLI update drops the stored answers no page asked for yet', async () => {
+    const kept = new Map<string, unknown>([['report 7d', {}]]);
+    const { send } = await served({ 'cedarloom update': 'updated\n' }, {}, undefined, storeOf(kept));
+    expect((await send('POST', '/api/cli/update'))[0]).toBe(200);
+    expect(kept.size).toBe(0);
+  });
+});
+
+describe('a read that a failure or a change ends', () => {
+  it('waits a minute after a read that ran longer than a minute and failed', async () => {
+    const kept = new Map<string, unknown>([['setup', checks('pass')]]);
+    const reading = Promise.withResolvers<string>();
+    const { raw, ran, later } = await served({ [DOCTOR]: reading.promise }, {}, undefined, storeOf(kept));
+    await raw('/api/setup');
+    later(70_000);
+    reading.resolve('');
+    await expect.poll(async () => (await raw('/api/setup')).headers['cedarloom-reading']).toBeUndefined();
+    later(59_000);
+    expect((await raw('/api/setup')).headers['cedarloom-reading']).toBeUndefined();
+    expect(commands(ran)).toEqual(['doctor']);
+  });
+
+  it('a pause retires the watch list read before it, also where the read after it fails', async () => {
+    const kept = new Map<string, unknown>([['repos', { ...JSON.parse(watching(false)), findings: [] }]]);
+    const before = Promise.withResolvers<string>();
+    const lists: (string | Promise<string>)[] = [before.promise, ''];
+    const { send, get } = await served(
+      { [LIST]: lists, 'cedarloom pause acme/site': 'paused\n' },
+      {},
+      undefined,
+      storeOf(kept),
+    );
+    expect((await get('/api/watcher/repos'))[2]).toBe('3600');
+    expect((await send('POST', '/api/watcher/pause', { repo: 'acme/site' }))[0]).toBe(200);
+    before.resolve(watching(false));
+    await before.promise;
+    expect((await get('/api/watcher/repos'))[2]).toBe('3600');
+    expect(kept.has('repos')).toBe(false);
+  });
+
+  it('answers a read a CLI update interrupts with a read of its own', async () => {
+    const before = Promise.withResolvers<string>();
+    const lists: (string | Promise<string>)[] = [watching(false), before.promise, watching(true)];
+    const { send, later } = await served(
+      { [LIST]: lists, 'cedarloom update': 'updated\n' },
+      {},
+      undefined,
+      storeOf(new Map()),
+    );
+    await send('GET', '/api/watcher/repos');
+    later(61_000);
+    const projects = send('GET', '/api/projects');
+    await expect.poll(() => lists.length).toBe(1);
+    await send('POST', '/api/cli/update');
+    before.resolve(watching(false));
+    expect((await projects)[1].code).not.toBe('api.internal');
   });
 });
 

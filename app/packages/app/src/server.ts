@@ -199,7 +199,7 @@ export const buildServer = async ({ session, log, machine, ui, metrics }: Server
   errors(app, log);
   sessionRoutes(app, session);
   // One watch list in memory, which the watcher routes show.
-  const repos = lastAnswer(() => watchedRepos(machine.exec), machine.now, machine.stored('repos', WatchedClones));
+  const repos = lastAnswer(() => watchedRepos(machine.exec), machine.now, machine.stored.of('repos', WatchedClones));
   watcherRoutes(app, machine, repos, (error) => log(printed(error)));
   eventRoutes(app, machine.watcher, (error) => log(printed(error)));
   liveLogRoutes(app, machine, (error) => log(printed(error)));

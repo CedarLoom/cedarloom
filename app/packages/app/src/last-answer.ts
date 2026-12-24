@@ -28,12 +28,12 @@ export interface Remembered<T> {
 }
 
 // What the reads of a slow read left: its last answer and when its read ended, the refusal of the last read, the read that
-// runs, when the last one started and the generation so a reset retires any in-flight read.
+// runs, when the last one ended, failed or not, and the generation so a reset or renewal retires any in-flight read.
 interface Reads<T> {
   last: { value: T; at: number } | undefined;
   failure: Refusal | null;
   running: Promise<Opened<T>> | undefined;
-  started: number;
+  ended: number;
   generation: number;
   /** Whether the stored answer was looked for. */
   loaded: boolean;
@@ -45,7 +45,7 @@ const noReads = <T>(): Reads<T> => ({
   last: undefined,
   failure: null,
   running: undefined,
-  started: -Infinity,
+  ended: -Infinity,
   generation: 0,
   loaded: false,
   thrown: undefined,
@@ -68,7 +68,9 @@ const load = <T>(reads: Reads<T>, now: () => number, stored: StoredAnswer<T>): v
   if (reads.loaded) return;
   reads.loaded = true;
   const before = reads.last === undefined ? stored.load() : null;
-  if (before !== null) reads.last = { value: before.value, at: now() - before.age };
+  if (before === null) return;
+  reads.last = { value: before.value, at: now() - before.age };
+  reads.ended = reads.last.at;
 };
 
 // `read`, one at a time: a call while one runs gets that one; each read records in `reads` what it gave unless retired.
@@ -77,7 +79,6 @@ const freshRead =
   (): Promise<Opened<T>> => {
     if (reads.running !== undefined) return reads.running;
     const current = reads.generation;
-    reads.started = now();
     const store = stored.begin();
     reads.running = read()
       .then((done) => {
@@ -95,18 +96,20 @@ const freshRead =
         throw error;
       })
       .finally(() => {
-        if (reads.generation === current) reads.running = undefined;
+        if (reads.generation !== current) return;
+        reads.running = undefined;
+        reads.ended = now();
       });
     return reads.running;
   };
 
-// Forgets what the reads left and retires the running one, so the next request waits for a read of its own.
-const retire = <T>(reads: Reads<T>): void => {
+// Retires the running read, which may answer with the state before a change, and the stored answer.
+const retire = <T>(reads: Reads<T>, stored: StoredAnswer<T>, log: (error: unknown) => void): void => {
   reads.generation += 1;
   reads.running = undefined;
-  reads.started = -Infinity;
-  reads.failure = null;
-  reads.last = undefined;
+  reads.loaded = true;
+  stored.drop();
+  logThrown(reads, log);
 };
 
 // Without an answer yet, the refusal of the last read stands in for it until the next read is due.
@@ -131,7 +134,7 @@ export const lastAnswer = <T>(
 ): Remembered<T> => {
   const reads = noReads<T>();
   const fresh = freshRead(reads, read, now, stored);
-  // Logger set by reset so a retired in-flight background read that later rejects is logged rather than overwriting thrown.
+  // Logger set by reset and renew so a retired in-flight background read that later rejects is logged rather than overwriting thrown.
   let retiredLog: ((error: unknown) => void) | undefined;
   // A read after the last answer, whose refusal or error shows with it.
   const after = (): Promise<unknown> => {
@@ -145,13 +148,14 @@ export const lastAnswer = <T>(
   const answer = async (maxAge = Infinity): Promise<Kept<T>> => {
     rethrow(reads);
     load(reads, now, stored);
-    const ended = Math.max(reads.started, reads.last?.at ?? -Infinity);
-    const due = reads.running === undefined && now() - ended >= minAge;
+    const due = reads.running === undefined && now() - reads.ended >= minAge;
     if (reads.last === undefined) return first(reads, due, fresh);
     if (ageOf(reads.last.at) > maxAge && (due || reads.running !== undefined)) {
       // An answer older than the request takes waits for the read that renews it, whose error throws here.
       await after();
       rethrow(reads);
+      // A reset meanwhile dropped the answer.
+      if (reads.last === undefined) return first(reads, true, fresh);
     } else if (due) void after();
     return {
       answer: { ok: true, value: reads.last.value },
@@ -162,17 +166,16 @@ export const lastAnswer = <T>(
   };
   return Object.assign(answer, {
     renew: async (log: (error: unknown) => void): Promise<void> => {
-      // A read that started before the change may answer with the state before it.
-      await Promise.allSettled([reads.running]);
-      logThrown(reads, log);
+      retiredLog = log;
+      retire(reads, stored, log);
       await after();
     },
     reset: (log: (error: unknown) => void): void => {
       retiredLog = log;
-      retire(reads);
-      reads.loaded = true;
-      stored.drop();
-      logThrown(reads, log);
+      retire(reads, stored, log);
+      reads.last = undefined;
+      reads.failure = null;
+      reads.ended = -Infinity;
     },
   });
 };

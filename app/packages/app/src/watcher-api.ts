@@ -78,7 +78,7 @@ const shortcutRoutes = (
 ): void => {
   const routes = app.withTypeProvider<ZodTypeProvider>();
   const { answer, output, kept } = replies(version);
-  const status = lastAnswer(() => watcherState(exec, 'status'), now, stored('status', BODIES.output));
+  const status = lastAnswer(() => watcherState(exec, 'status'), now, stored.of('status', BODIES.output));
   controls.reset.push(status.reset);
   routes.get('/api/watcher', read(BODIES.output), async (_req, reply) => kept(reply, await status()));
   for (const part of ['logs', 'list'] as const) {
@@ -124,14 +124,16 @@ const shortcutRoutes = (
 // kept answer, so the next read is fresh.
 const cliRoutes = (
   app: FastifyInstance,
-  { exec, version, restart }: Machine,
+  { exec, version, restart, stored }: Machine,
   controls: { log: (error: unknown) => void; reset: ((log: (error: unknown) => void) => void)[] },
 ): void => {
   const routes = app.withTypeProvider<ZodTypeProvider>();
   const { output, refuse } = replies(version);
   routes.get('/api/cli/compat', read(BODIES.cliCompat), async () => cliCompatibility(exec, version));
   const forgetAnswers = (): void => {
-    for (const clear of controls.reset) clear(controls.log);
+    for (const reset of controls.reset) reset(controls.log);
+    // Also the stored answers of a window, scope or clone this app was not asked for yet.
+    stored.clear();
   };
   // An update that leaves the command at another version than the app restarts the app at that version, once the answer
   // that says so is sent.
@@ -192,7 +194,7 @@ const projectRoute = (
       return { ok: true, value: { ...states.value, findings: [...listed.value.findings, ...states.value.findings] } };
     },
     now,
-    stored('projects', BODIES.projects),
+    stored.of('projects', BODIES.projects),
   );
   const { kept } = replies(version);
   app
@@ -217,7 +219,7 @@ const configRoute = (
     const exec = root === null ? machine.exec : machine.execIn(root);
     const compare =
       compares.get(root ?? '') ??
-      lastAnswer(() => configCompare(exec), machine.now, machine.stored(`config ${root ?? ''}`, BODIES.config));
+      lastAnswer(() => configCompare(exec), machine.now, machine.stored.of(`config ${root ?? ''}`, BODIES.config));
     compares.set(root ?? '', compare);
     return kept(reply, await compare());
   });
@@ -229,8 +231,8 @@ const configRoute = (
 // GET /api/overview and GET /api/pulls, the owner's open pull requests, each kept, and GET /api/pulls/view, one of them; the resets of the kept.
 const pullRoutes = (app: FastifyInstance, { exec, now, stored, version }: Machine): Remembered<unknown>['reset'][] => {
   const { answer, kept } = replies(version);
-  const overview = lastAnswer(() => watcherOverview(exec), now, stored('overview', BODIES.overview));
-  const pulls = lastAnswer(() => pullList(exec), now, stored('pulls', BODIES.pulls));
+  const overview = lastAnswer(() => watcherOverview(exec), now, stored.of('overview', BODIES.overview));
+  const pulls = lastAnswer(() => pullList(exec), now, stored.of('pulls', BODIES.pulls));
   // Only a checked reference reaches the command line.
   const view = { schema: { querystring: PullQuery, response: { 200: BODIES.pull, ...ERRORS } } };
   app
@@ -274,13 +276,13 @@ export const watcherRoutes = (
   triggerRoutes(app, machine, lists);
   extensionRoutes(app, machine);
   routes.get('/api/inventory', read(BODIES.inventory), async (_req, reply) => answer(reply, await inventory(exec)));
-  const todo = lastAnswer(() => ownerSteps(exec), machine.now, machine.stored('todo', BODIES.steps));
+  const todo = lastAnswer(() => ownerSteps(exec), machine.now, machine.stored.of('todo', BODIES.steps));
   routes.get('/api/todo', read(BODIES.steps), async (_req, reply) => kept(reply, await todo()));
   answerRoute(app, machine, () => todo.reset(log));
   const resetPulls = pullRoutes(app, machine);
   const projects = projectRoute(app, machine, repos);
   routes.get('/api/queue', read(BODIES.queue), async (_req, reply) => answer(reply, await startQueue(exec)));
-  const setup = lastAnswer(() => setupChecks(exec), machine.now, machine.stored('setup', BODIES.setup));
+  const setup = lastAnswer(() => setupChecks(exec), machine.now, machine.stored.of('setup', BODIES.setup));
   routes.get('/api/setup', read(BODIES.setup), async (_req, reply) => kept(reply, await setup()));
   routes.get('/api/tasks', read(BODIES.tasks), async (_req, reply) => answer(reply, await taskList(exec)));
   // Only a window and a level of the fixed lists reach the command line.

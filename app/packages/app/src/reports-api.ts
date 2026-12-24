@@ -116,7 +116,7 @@ const readsOf = <T>(name: string, schema: z.ZodType<T>, { now, stored }: Machine
   const reads = new Map<string, { read: Remembered<T> }>();
   return {
     answer: (key: string, readNew: () => Promise<Opened<T>>): Promise<Kept<T>> => {
-      const remembered = reads.get(key) ?? { read: lastAnswer(readNew, now, stored(`${name} ${key}`, schema)) };
+      const remembered = reads.get(key) ?? { read: lastAnswer(readNew, now, stored.of(`${name} ${key}`, schema)) };
       reads.set(key, remembered);
       return remembered.read();
     },

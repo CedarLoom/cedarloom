@@ -354,13 +354,13 @@ export const Home = ({ client }: { client: Api }): ReactNode => {
   // The filter offers and counts the repositories of the tasks the tiles and the chart count.
   const ended = tasks === null ? null : endedWithin(tasks.tasks, now);
   const watched = dataOf(overview.answered);
-  const refs = [...(watched === null ? [] : overviewRefs(watched)), ...(ended ?? []).map(({ repo }) => repo)];
+  const refs = watched === null ? null : [...overviewRefs(watched), ...(ended ?? []).map(({ repo }) => repo)];
   return (
     <Stack>
       <Paper withBorder radius="lg" p="md">
         <AttentionSummary client={client} attention={attention} excludeOverview />
       </Paper>
-      <Scoped refs={watched === null && ended === null ? null : refs}>
+      <Scoped refs={refs}>
         {(keep) => {
           const trends =
             ended === null

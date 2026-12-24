@@ -14,7 +14,10 @@ export const idleMachine: Machine = {
   read: async () => '',
   config: async () => ({ ok: true, value: null }),
   now: () => 0,
-  stored: () => ({ load: () => null, begin: () => () => undefined, drop: () => undefined }),
+  stored: {
+    of: () => ({ load: () => null, begin: () => () => undefined, drop: () => undefined }),
+    clear: () => undefined,
+  },
   version: '',
   restart: async () => null,
 };

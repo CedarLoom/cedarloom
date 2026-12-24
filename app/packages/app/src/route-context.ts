@@ -47,13 +47,14 @@ export interface Machine {
   restart: (version: string) => Promise<{ answer: AppRestart; handOver?: () => void } | null>;
 }
 
-// The watch list from memory, for a read, or a newer one when it lacks `repo`, as a stored list may; and read now, for a
-// write, so a clone no longer watched writes nothing and starts no work.
+// The watch list from memory, for a read, unless it lacks `repo`, as one watched since; and read now, for a write, so a
+// clone no longer watched writes nothing and starts no work.
 export const watchLists = (machine: Machine, repos: Remembered<WatchedClones>): Record<'read' | 'write', Listed> => ({
   read: async (repo) => {
-    const { answer } = await repos();
-    const lacks = answer.ok && watchedClone(answer.value.repos, repo, rootOf) === undefined;
-    return lacks ? (await repos(0)).answer : answer;
+    const { answer, age } = await repos();
+    // One read this second is as new as another read would be.
+    const lacks = answer.ok && age !== 0 && watchedClone(answer.value.repos, repo, rootOf) === undefined;
+    return lacks ? watchedRepos(machine.exec) : answer;
   },
   write: () => watchedRepos(machine.exec),
 });
