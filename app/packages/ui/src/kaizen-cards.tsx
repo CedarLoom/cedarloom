@@ -69,7 +69,9 @@ const Pick = ({
   setPicked: (picked: ReadonlySet<string>) => void;
 }): ReactNode => (
   <details>
-    <summary>{text('ui.kaizen.tasks', { card: 'score' })}</summary>
+    <Text component="summary" size="sm">
+      {text('ui.kaizen.tasks', { card: 'score' })}
+    </Text>
     <Table>
       <Table.Tbody>
         {tasks.map((one) => (
@@ -147,7 +149,9 @@ const OwnScores = ({
       <Waiting card="own" count={open.length} tokens={null} />
       {shown.length > 0 && (
         <details>
-          <summary>{text('ui.kaizen.tasks', { card: 'own' })}</summary>
+          <Text component="summary" size="sm">
+            {text('ui.kaizen.tasks', { card: 'own' })}
+          </Text>
           <ShowAll items={shown} count={FIRST}>
             {(rows) => (
               <Stack gap="xs" mt="xs">

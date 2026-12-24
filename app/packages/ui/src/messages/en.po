@@ -1945,7 +1945,7 @@ msgstr "{card, select, score {Score finished tasks} own {Give your own scores} c
 
 #. js-lingui-explicit-id
 msgid "ui.kaizen.waiting"
-msgstr "{card, select, score {{count, plural, =0 {No task of the last 7 days waits for a score.} one {# task of the last 7 days waits for a score.} other {# tasks of the last 7 days wait for a score.}}} own {{count, plural, =0 {You scored every task finished in this window.} one {# task finished in this window has no score of yours.} other {# tasks finished in this window have no score of yours.}}} causes {{count, plural, =0 {No new failure in this window since the last search.} one {# new failure in this window since the last search.} other {# new failures in this window since the last search.}}} decide {{count, plural, =0 {No proposal waits for you.} one {# proposal waits for you.} other {# proposals wait for you.}}} other {{count}}}"
+msgstr "{card, select, score {{count, plural, =0 {No task of the last 7 days waits for a score.} one {# task of the last 7 days waits for a score.} other {# tasks of the last 7 days wait for a score.}}} own {{count, plural, =0 {No task finished in this window waits for your score.} one {# task finished in this window has no score of yours.} other {# tasks finished in this window have no score of yours.}}} causes {{count, plural, =0 {No new failure in this window since the last search.} one {# new failure in this window since the last search.} other {# new failures in this window since the last search.}}} decide {{count, plural, =0 {No proposal waits for you.} one {# proposal waits for you.} other {# proposals wait for you.}}} other {{count}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.kaizen.cost"

@@ -2349,7 +2349,7 @@
               "count",
               "plural",
               {
-                "0": ["You scored every task finished in this window."],
+                "0": ["No task finished in this window waits for your score."],
                 "one": ["#", " task finished in this window has no score of yours."],
                 "other": ["#", " tasks finished in this window have no score of yours."]
               }

@@ -2482,7 +2482,7 @@
               "count",
               "plural",
               {
-                "0": ["Sie haben jede in diesem Zeitraum abgeschlossene Aufgabe bewertet."],
+                "0": ["Keine in diesem Zeitraum abgeschlossene Aufgabe wartet auf Ihre Bewertung."],
                 "one": ["#", " in diesem Zeitraum abgeschlossene Aufgabe haben Sie nicht bewertet."],
                 "other": ["#", " in diesem Zeitraum abgeschlossene Aufgaben haben Sie nicht bewertet."]
               }
