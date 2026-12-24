@@ -12,7 +12,7 @@ import { attributed, CHANGED, NODE } from './editors.mts';
 import { githubRepositoryEvents } from './repository-events.mts';
 import { noRules } from '@cedarloom/contracts/tracker';
 import { NO_BRANCH_YET } from '@cedarloom/contracts/tracker-rules';
-import type { AlertKind, BranchRules, Check, DefaultBranch, ListedPullRequest, MergeQueueRule, OpenPullRequest, OwnedRepository, Page, Post, PullRequest, PullRequestRef, QueueRemoval, RepositoryLinks, RepositoryProvider, RepositorySettings, Ruleset, Run, StoppedJob } from '@cedarloom/contracts/tracker';
+import type { AlertKind, BranchRules, Check, DefaultBranch, Etags, ListedPullRequest, MergeQueueRule, OpenPullRequest, OwnedRepository, Page, Post, PullRequest, PullRequestRef, QueueRemoval, RepositoryLinks, RepositoryProvider, RepositorySettings, Ruleset, Run, StoppedJob } from '@cedarloom/contracts/tracker';
 type RunOptions = { tool?: string; program?: string; env?: () => NodeJS.ProcessEnv; cwd?: string; timeout?: number; maxBuffer?: number; stderr?: 'pipe' | 'inherit' | 'echo' };
 // gh as an executable file in an absolute folder of PATH, undefined where none is: Windows looks for a bare name in the working folder first.
 export const ghProgram = () => executable('gh');
@@ -104,7 +104,6 @@ export const parsed = <T,>(out: string) => out.split('\n').filter(Boolean).map((
 const listed = (out: string) => out.split('\n').filter(Boolean);
 // The page size of a conditional read, GitHub's largest.
 const PAGE = 100;
-// The ETag and --jq output of each conditional read, by its path and filter.
 // The settings of repo. GitHub leaves out of its answers, or refuses with a 403, what the login may not read, and answers 404 for a switch that is
 // off, as it does to a login without Administration read (https://docs.github.com/en/rest/repos/repos), so a 404 counts for an admin alone.
 function githubSettings(gh: (...args: string[]) => string, repo: string): RepositorySettings {
@@ -134,16 +133,17 @@ function githubSettings(gh: (...args: string[]) => string, repo: string): Reposi
   };
 }
 
-const answers = new Map<string, { etag: string; out: string }>();
+// The ETag and --jq output of each conditional read, by its path and filter.
+const answers: Etags = new Map();
 // Each line of a GET of path through --jq jq, as parsed gives it, by a conditional request: it sends the ETag of its last answer, and
 // a 304, which GitHub's rate limit does not count, reuses that answer. A full page is read again with --paginate and not kept: a 304
 // of the first page says nothing of the next, where a new item of these oldest-first lists lands. An answer that is an object, such
 // as a list of workflow runs, is one page: its length counts its keys. newest: a newest-first list, of which the first page alone is
-// read, as what follows it is older.
-export function conditional<T>(run: Run, path: string, jq: string, newest = false): T[] {
+// read, as what follows it is older. kept: the answers to use in place of this process's.
+export function conditional<T>(run: Run, path: string, jq: string, newest = false, kept = answers): T[] {
   const url = `${path}${path.includes('?') ? '&' : '?'}per_page=${PAGE}`;
   const key = `${url} ${jq}`;
-  const known = answers.get(key);
+  const known = kept.get(key);
   let out: string;
   try {
     // The page's length first, then the filter's lines.
@@ -152,19 +152,19 @@ export function conditional<T>(run: Run, path: string, jq: string, newest = fals
     // With --jq, gh fails on the empty body of a 304 and prints its status line on stdout.
     if (!known || !/^HTTP\/\S+ 304\b/.test(String((e as { stdout?: unknown }).stdout ?? ''))) throw e;
     calls.unchanged++;
-    return parsed<T>(keep(answers, key, known).out);
+    return parsed<T>(keep(kept, key, known).out);
   }
   const split = /\r?\n\r?\n/.exec(out);
   const head = split ? out.slice(0, split.index) : out;
   const [length = '', ...items] = (split ? out.slice(split.index + split[0].length) : '').split('\n');
   if (!newest && Number(length) >= PAGE) {
-    answers.delete(key);
+    kept.delete(key);
     return parsed<T>(run(['api', '--paginate', url, '--jq', jq]));
   }
   const body = items.join('\n');
   const etag = /^etag:[ \t]*(\S.*?)[ \t]*$/im.exec(head)?.[1];
-  if (etag) keep(answers, key, { etag, out: body });
-  else answers.delete(key);
+  if (etag) keep(kept, key, { etag, out: body });
+  else kept.delete(key);
   return parsed<T>(body);
 }
 
@@ -419,7 +419,7 @@ export const github = (run: Run): RepositoryProvider => {
         throw error;
       }
     }),
-    branchRules: (repo, branch) => githubBranchRules((path, jq) => conditional(run, path, jq), repo, branch),
+    branchRules: (repo, branch, etags) => githubBranchRules((path, jq) => conditional(run, path, jq, false, etags), repo, branch),
     repositorySettings: (repo) => githubSettings(gh, repo),
     // GitHub answers 404 for a repository without a release.
     latestRelease: (repo) => {

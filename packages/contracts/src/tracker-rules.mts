@@ -32,6 +32,8 @@ export function inForce(host: BranchRules, own: OwnBranchRules): BranchRules {
   const kept = { ...host, ...Object.fromEntries(own.off.map((name) => [name, none[name]])) };
   return { ...kept, ...joined(kept, own.add), ...(own.off.includes('requiredChecks') ? { bound: [] } : {}) };
 }
+// own with the rules a host's refusals named (learned), but for those own turns off: they only add checks.
+export const withLearned = (own: OwnBranchRules, learned: RuleSet): OwnBranchRules => ({ off: own.off, add: joined(own.add, Object.fromEntries(Object.entries(learned).filter(([name]) => !own.off.includes(name as BranchRuleName)))) });
 
 // A regex rule's pattern as JavaScript runs it, null for one it cannot run as the host does. GitHub's are RE2 (https://docs.github.com/en/enterprise-cloud@latest/organizations/managing-organization-settings/creating-rulesets-for-repositories-in-your-organization#using-regular-expressions-for-commit-metadata,
 // https://github.com/google/re2/wiki/Syntax): flags open the pattern there, any punctuation may be escaped, \s is the five ASCII spaces, and

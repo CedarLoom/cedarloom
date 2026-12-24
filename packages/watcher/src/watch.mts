@@ -10,10 +10,12 @@ import { authorLogin, trusts } from '@cedarloom/shared/precheck';
 import { choiceIn, parseQuestion, type Question, QUESTION } from '@cedarloom/shared/question';
 import { type NeedsHuman, type Risk, RISKS } from '@cedarloom/shared/ranks';
 import { byAgent } from '@cedarloom/shared/thread';
+import type { Violation } from './branch-check.mts';
 import type { Kind } from './choices.mts';
 import type { Lost } from './starts/lost-runner.mts';
-import { BOT_TEXTS_LEFT, CAP_MORE, CAP_STOP, CONFLICT, COUNT, DEFAULT, DEFAULT_HOLD, EDITED_LEFT, FINDINGS, MAX_NO_TRIES, MORE, namedHead, NO_LABEL, NO_RUNNER, ON_HEAD, OPEN, OUT_OF_TIME, PAUSED, PUSHED, RAISED, type Restart, RESTART_SLACK, REVIEW, REVIEW_FIX, REVIEW_TRIES, STARTED, stop, stopComment, THREADS_LEFT, UNSIGNED, WORKER } from './merge/comments.mts';
+import { BOT_TEXTS_LEFT, CAP_MORE, CAP_STOP, CONFLICT, COUNT, DEFAULT, DEFAULT_HOLD, EDITED_LEFT, fenced, FINDINGS, MAX_NO_TRIES, MORE, namedHead, NO_LABEL, NO_RUNNER, ON_HEAD, OPEN, OUT_OF_TIME, PAUSED, PUSHED, RAISED, type Restart, RESTART_SLACK, REVIEW, REVIEW_FIX, REVIEW_TRIES, RULES_BROKEN, RULES_LEFT, STARTED, stop, stopComment, THREADS_LEFT, UNLISTED, UNSIGNED, WORKER } from './merge/comments.mts';
 import { type Release, releaseOf } from './merge/release.mts';
+import type { RuleCheck, RulePart } from './merge/rule-check.mts';
 import { authorOf, type Decision, hasLabel, isOwnAuthor, type NeedsOwner, type Pr, type Text, type Trust } from './records/pull-request.mts';
 
 export { labelsAddedBy, RELEASE_PROVIDERS, releaseCause, releaseOf, releasePasses, releaseThing } from './merge/release.mts';
@@ -203,6 +205,8 @@ export function pace(budgets: Budget[], now: number): number {
   }));
 }
 export type Green = { head: string; since: number };
+// How long a required check may take to report on a head before the owner is told it does not.
+const REPORTS_WITHIN = 60 * 60_000;
 
 // Whether a head the gate would merge merges now, and the record of it to keep, which each poll keeps whatever it decides. A slow
 // workflow may not have reported on a fresh head yet: the head merges once it was first seen at least POLL ago, also when an event
@@ -332,7 +336,8 @@ export function withoutBots(checks: Check[], bots: () => string[], authored: () 
 // GitHub's merge state lets a merge through: CLEAN, or UNSTABLE where only review bots' checks (bots) are not green.
 export const mergeable = (state: string, bots: string[]) => state === 'CLEAN' || (state === 'UNSTABLE' && bots.length > 0);
 // What decide and changesAsked read of a pull request (decide).
-type Context = { threads: () => Thread[]; unsigned: () => boolean; texts: Text[]; trust: Trust; headDate: string; sessionEnd: string | null; running: boolean; waiting: boolean; needsOwner: NeedsOwner; labels: Labels; resume: boolean; merge: boolean; paused: boolean; defaultBranch: string; defaultHead: DefaultHead | null; redFixes: string[]; contains: (pr: Pr) => boolean; adoptedRed?: number | null | undefined; self: string; appBot?: string | null; codeOwners: string[]; capRaised?: boolean; redo?: string | undefined; needsHuman?: NeedsHuman; release?: Release; now?: number; fixBots: () => boolean; followUps: number; taken?: { from: string; to: string }; restarts?: Restart[] | null; noTries?: string[] | null; review?: () => { standing: Standing; fixRounds: number } | null; approved?: (head: string) => boolean; authored?: () => Check[]; requiredChecks?: () => string[]; queueFailed?: string[]; lost?: Lost | null };
+// rules: how it stands to a part of its base's branch rules (rule-check.mts ruleCheck); headSeen: when the watcher first saw its head.
+type Context = { threads: () => Thread[]; rules: (part: RulePart, clean: boolean, recent?: boolean) => RuleCheck; headSeen?: number | undefined; texts: Text[]; trust: Trust; headDate: string; sessionEnd: string | null; running: boolean; waiting: boolean; needsOwner: NeedsOwner; labels: Labels; resume: boolean; merge: boolean; paused: boolean; defaultBranch: string; defaultHead: DefaultHead | null; redFixes: string[]; contains: (pr: Pr) => boolean; adoptedRed?: number | null | undefined; self: string; appBot?: string | null; codeOwners: string[]; capRaised?: boolean; redo?: string | undefined; needsHuman?: NeedsHuman; release?: Release; now?: number; fixBots: () => boolean; followUps: number; taken?: { from: string; to: string }; restarts?: Restart[] | null; noTries?: string[] | null; review?: () => { standing: Standing; fixRounds: number } | null; approved?: (head: string) => boolean; authored?: () => Check[]; requiredChecks?: () => string[]; queueFailed?: string[]; lost?: Lost | null };
 // The trusted text no session and no follow-up has answered (requested), and what it is read from: the follow-ups that ran, less those
 // whose worker ended quickly, and whose text counts.
 function unanswered(c: Context) {
@@ -426,10 +431,10 @@ function decided(pr: Pr, c: Context): Decision {
   const ask = c.needsHuman ?? 'always';
   const atNever = ask === 'never';
   // Said, and so recorded, once per head and kind: another kind's default at that head gets its comment too.
-  const open = (why: string, kind: Kind = 'left open'): Decision => {
+  const open = (why: string, kind: Kind = 'left open', shown = `${why}.`): Decision => {
     const heading = `${OPEN} ${pr.headRefOid}${kind === 'left open' ? '' : ` (${kind})`}:`;
     const said = lastPost(c.texts, c.self, heading);
-    return { action: 'wait', reason: `left open by needsHuman never: ${why}`, took: { kind, reason: why }, ...(said ? {} : { comment: `${heading} ${why}. It gets no \`${needsHuman}\` and no follow-up for that, and merges by its usual rules once nothing holds it. To take it yourself, add \`${needsHuman}\`.` }) };
+    return { action: 'wait', reason: `left open by needsHuman never: ${why}`, took: { kind, reason: why }, ...(said ? {} : { comment: `${heading} ${shown} It gets no \`${needsHuman}\` and no follow-up for that, and merges by its usual rules once nothing holds it. To take it yourself, add \`${needsHuman}\`.` }) };
   };
   // Only a reply's follow-up goes past a worker that waits for an answer, and it stops that worker.
   if (c.running && !(answer.length && counts.length < c.followUps)) return { action: 'skip', reason: waits };
@@ -484,12 +489,22 @@ function decided(pr: Pr, c: Context): Decision {
   const failed = c.queueFailed ?? checks.filter((x) => x.state === 'red' && (FAILED.includes(x.conclusion) || x.conclusion === 'CANCELLED')).map((x) => x.name).sort();
   const ciRed = `${c.queueFailed ? 'merge queue ' : ''}CI red: ${failed.join(', ')}`;
   const conflict = pr.mergeable === 'CONFLICTING' && own ? [`a merge conflict with ${pr.baseRefName}`] : [];
-  // GitHub blocks the merge of an unsigned commit, so only a blocked pull request reads the rules and commits (to save API calls).
-  const unsigned = pr.mergeStateStatus === 'BLOCKED' && c.unsigned();
+  // The branch rules its commits and files break, which a push can mend. Read only where the host blocks the merge, or every check is
+  // green and it would merge, to save API calls.
+  const mergeState = pr.mergeStateStatus, clean = mergeable(mergeState, unbotted.bots) || mergeState === 'BEHIND';
+  const commits = mergeState === 'BLOCKED' || (clean && c.merge && checks.every((x) => x.state === 'green')) ? c.rules('commits', clean) : null;
+  const unready = checks.filter((x) => x.state !== 'green').map((x) => `${x.name} ${x.state}`);
+  const reviewed = !['REVIEW_REQUIRED', 'CHANGES_REQUESTED'].includes(pr.reviewDecision);
+  // A host lists a pull request's first commits only: where it blocks with all else met, a later one may lack its signature, which the
+  // worker's own check reads.
+  const unlisted = mergeState === 'BLOCKED' && commits !== null && !commits.violations.length && reviewed && !unready.length && commits.unchecked.some((u) => u.startsWith('signedCommits')) && !c.rules('gate', false).violations.length;
+  const broken: Violation[] = unlisted ? [{ rule: 'signedCommits', at: UNLISTED, text: 'not read here, and one may lack its signature', by: 'worker' }] : commits?.violations ?? [];
+  const others = [...new Set(broken.map((v) => v.rule))].filter((rule) => rule !== 'signedCommits');
   const reasons = [
     ...(raised ? [RAISED] : []),
     ...(failed.length ? [ciRed] : []),
-    ...(unsigned ? [UNSIGNED] : []),
+    ...(broken.some((v) => v.rule === 'signedCommits') ? [UNSIGNED] : []),
+    ...(others.length ? [`${RULES_BROKEN} ${others.join(', ')}`] : []),
     ...(pr.mergeable === 'CONFLICTING' ? [`a merge conflict with ${pr.baseRefName}`] : []),
     ...(answer.length ? ['a reply to its question'] : asked.length ? [`${asked.length} trusted review text(s) asking for changes`] : []),
   ];
@@ -540,7 +555,7 @@ function decided(pr: Pr, c: Context): Decision {
     const streak = halt(counts) === null ? counts : fresh(counts);
     const why = halt(streak);
     const n = streak.length + 1;
-    const withPush = (why: string[]) => { const w = withThreads(why); return { ...w, ...pushedFrom(n, w.threads) }; };
+    const withPush = (why: string[]) => { const w = withThreads(why); return { ...w, ...pushedFrom(n, w.threads), ...(broken.length ? { broken } : {}) }; };
     if (!why) return c.paused ? paused : { action: 'follow-up', n, of: c.followUps, head: pr.headRefOid, ...withPush(reasons), failed, texts: asked, ...(answer.length && question ? { resume: question } : {}), ...(choice ? { choice } : {}), ...(overrules ? { overrules } : {}) };
     if (!owner) {
       // At never one more follow-up per pull request; one that crashed at once (a no-try record) does not count.
@@ -578,12 +593,10 @@ function decided(pr: Pr, c: Context): Decision {
     const comment = `${BOT_TEXTS_LEFT} ${pr.headRefOid}: \`reviewBots.fix\` leaves them to you at this pull request's risk class, so no follow-up worker reads them.${atNever ? ` ${NO_LABEL}` : ''}\n\n${unfixedTexts.map((t) => `- ${t.url}`).join('\n')}`;
     return atNever ? { action: 'wait', reason: `left open by needsHuman never: ${why}`, comment, took: { kind: 'outside threads', reason: why } } : { action: 'needs-human', reason: why, comment };
   }
-  const unready = checks.filter((x) => x.state !== 'green').map((x) => `${x.name} ${x.state}`);
   // Green (or no checks) and blocked with no review missing: unresolved review threads may be all that holds it (read only then, to
   // save API calls). A CLEAN pull request merges past open threads where GitHub does not require their resolution, so with review
   // bots its threads are read too, and only a review bot's count there.
   // BEHIND: only an up-to-date branch is missing, which the merge step makes, or leaves to the merge queue.
-  const reviewed = !['REVIEW_REQUIRED', 'CHANGES_REQUESTED'].includes(pr.reviewDecision);
   const behind = pr.mergeStateStatus === 'BEHIND' && reviewed;
   const blocked = pr.mergeStateStatus === 'BLOCKED' && reviewed;
   const read = !unready.length && (blocked || ((mergeable(pr.mergeStateStatus, unbotted.bots) || behind) && c.trust.reviewBots.length > 0));
@@ -596,8 +609,11 @@ function decided(pr: Pr, c: Context): Decision {
   const from = by && Date.parse(c.needsOwner.labelled ?? '') - Date.parse(by.at) < 60_000 ? by.body.slice(THREADS_LEFT.length + 1, THREADS_LEFT.length + 41) : null;
   const late = Date.parse(lastPost(c.texts, c.self, OUT_OF_TIME)?.at ?? '') > Date.parse(by?.at ?? '');
   const lifts = !!from && checks.length > 0 && !unready.length && from !== pr.headRefOid && !reasons.length && !late && !uncounted.length && pr.reviewDecision !== 'CHANGES_REQUESTED';
+  // The label the watcher set for the branch rules left to the owner, by the same time.
+  const rulesBy = owner ? labelComment(c.texts, c.self, c.needsOwner, RULES_LEFT) : null;
+  const left = rulesBy && Date.parse(c.needsOwner.labelled ?? '') - Date.parse(rulesBy.at) < 60_000 ? rulesBy : null;
   // Open threads hold a label that lifts with a wait, uncached, so their resolution alone lifts it.
-  const hold = (reason: string): Decision => lifts ? { action: 'wait', reason } : { action: 'skip', reason };
+  const hold = (reason: string): Decision => lifts || left ? { action: 'wait', reason } : { action: 'skip', reason };
   const threads = read ? allThreads().filter((t) => blocked || (t.bot && listed(t.author))) : [];
   if (threads.length) {
     // A worker answers a review bot's thread only: an app in reviewBots whose findings follow-ups fix here. Any other thread is the
@@ -608,9 +624,9 @@ function decided(pr: Pr, c: Context): Decision {
     if (others.length) return owner ? hold(`${waits}: ${outside}`) : { action: 'needs-human', reason: outside, comment: `CedarLoom leaves these review threads to you: a person opened them, or an app that is not in \`reviewBots\` or whose findings \`reviewBots.fix\` leaves to you at this pull request's risk class, or an account whose text does not count edited them, and a follow-up worker resolves only a review bot's.\n\n${others.map((t) => `- ${t.url}`).join('\n')}` };
     // The count comment names the head, so each head gets one follow-up for its threads.
     const onHead = `review thread(s) at ${pr.headRefOid}`;
-    const left = counts.some((t) => t.body.includes(onHead)) ? `a follow-up answered the ${onHead} and ${threads.length} stay unresolved`
+    const stays = counts.some((t) => t.body.includes(onHead)) ? `a follow-up answered the ${onHead} and ${threads.length} stay unresolved`
       : counts.length >= c.followUps ? `${counts.length} follow-ups ran and still ${threads.length} unresolved ${onHead}` : null;
-    if (left) return owner ? hold(`${waits}: ${left}`) : atNever ? open(left) : { action: 'needs-human', reason: left, comment: `${THREADS_LEFT} ${pr.headRefOid}: ${left}. ${stop(c.followUps)} CedarLoom removes \`${needsHuman}\` once no review thread is open, the checks are green and the head has moved.` };
+    if (stays) return owner ? hold(`${waits}: ${stays}`) : atNever ? open(stays) : { action: 'needs-human', reason: stays, comment: `${THREADS_LEFT} ${pr.headRefOid}: ${stays}. ${stop(c.followUps)} CedarLoom removes \`${needsHuman}\` once no review thread is open, the checks are green and the head has moved.` };
     if (c.paused) return { action: 'wait', reason: `${PAUSED}, no follow-up for ${threads.length} unresolved ${onHead}` };
     return { action: 'follow-up', n: counts.length + 1, of: c.followUps, head: pr.headRefOid, reasons: [`${threads.length} unresolved ${onHead}`], failed: [], texts: [], threads, ...pushedFrom(counts.length + 1, threads) };
   }
@@ -626,6 +642,26 @@ function decided(pr: Pr, c: Context): Decision {
     if (lost.due > (c.now ?? Date.now())) return { action: 'wait', runner: 'due', reason: `${lost.why}, started again after ${new Date(lost.due).toISOString()}` };
     return { action: 'rerun', reason: lost.why, runs: lost.runs, n: lost.n };
   }
+  // The branch rules only the owner can meet, and the wait for the rest of them. Every check that reported is green here, so a required
+  // one still missing after REPORTS_WITHIN never comes by itself.
+  const unreported = (c.now ?? Date.now()) - (c.headSeen ?? Infinity) > REPORTS_WITHIN;
+  const owners = (v: Violation) => v.by === 'owner' || v.rule === 'resolvedThreads' || (v.by === 'check' && unreported);
+  const listedRules = (list: Violation[]) => list.map((v) => `${v.rule}: ${v.at}: ${v.text}`).join('; ');
+  const toOwner = (list: Violation[]): Decision => {
+    const names = [...new Set(list.map((v) => v.rule))], why = `only you can meet these rules of ${pr.baseRefName}`;
+    const shown = `No worker can meet them:\n\n${fenced(list.map((v) => listedRules([v])).join('\n'))}\n\nWhere ${pr.baseRefName} no longer has such a rule, turn its check off: ${names.map((name) => `\`branchRules.${name}\``).join(', ')} \`false\` in your config.`;
+    return atNever ? open(`${why}: ${names.join(', ')}`, undefined, shown) : { action: 'needs-human', reason: `${why}: ${listedRules(list)}`, comment: `${RULES_LEFT} ${pr.headRefOid}. ${shown} CedarLoom removes \`${needsHuman}\` once they are met. Or merge it yourself.` };
+  };
+  // The label it set for them goes once they are met and nothing else holds the pull request. A rule its comment names that no check
+  // could judge, or that may stand in a part of the host's rules nobody could read, is not met. A wait, as GitHub shows no change of a
+  // rule on the pull request.
+  if (left && !unready.length && !reasons.length && !uncounted.length && reviewed && !(Date.parse(lastPost(c.texts, c.self, OUT_OF_TIME)?.at ?? '') > Date.parse(left.at))) {
+    const { violations, unchecked, hidden } = c.rules('gate', clean, true);
+    const unjudged = [...hidden, ...unchecked.flatMap((u) => (u.split(':')[0] ?? '').split(', '))].some((rule) => left.body.includes(`${rule}: `));
+    const holds = violations.filter((v) => v.by !== 'worker' || owners(v));
+    return holds.length || unjudged ? { action: 'wait', reason: `${waits}: ${holds.length ? listedRules(holds) : 'the rules left to them are not read'}` }
+      : { action: 'lift', reason: `${needsHuman} removed: the rules of ${pr.baseRefName} left to the owner are met` };
+  }
   if (owner) return { action: 'skip', reason: waits };
   if (lost?.stop) return atNever ? open(lost.why) : { action: 'needs-human', reason: lost.why, comment: `${NO_RUNNER} ${pr.headRefOid}: ${lost.why}. No worker starts for that. Start the failed jobs again once it is settled, or push, and remove \`${needsHuman}\`.` };
   // At elevated, a default taken waits DEFAULT_HOLD for the owner to overrule it.
@@ -638,7 +674,12 @@ function decided(pr: Pr, c: Context): Decision {
   if (!behind && !mergeable(pr.mergeStateStatus, unbotted.bots)) {
     // GitHub's own required checks stay: a review bot's that it requires is named, as CedarLoom never waits on it.
     const required = unbotted.bots.length && c.requiredChecks ? c.requiredChecks().filter((n) => unbotted.bots.includes(n)) : [];
-    return { action: 'wait', reason: `merge state ${pr.mergeStateStatus}${required.length ? `: the base branch requires the review bot check(s) ${required.join(', ')}, which CedarLoom does not wait on; take them out of its required checks` : ''}` };
+    // A review the host waits for shows there, and the watcher asks its reviewers.
+    const gate = blocked && !required.length ? c.rules('gate', false) : { violations: [], unchecked: [] };
+    const theirs = gate.violations.filter(owners);
+    if (theirs.length && pr.baseRefName === c.defaultBranch) return toOwner(theirs);
+    const unmet = [...(!reviewed ? [pr.reviewDecision === 'CHANGES_REQUESTED' ? 'a review asks for changes' : 'a required review is missing'] : []), ...(gate.violations.length ? [listedRules(gate.violations)] : []), ...new Set([...commits?.unchecked ?? [], ...gate.unchecked].map((u) => `not checked: ${u}`))];
+    return { action: 'wait', reason: `merge state ${pr.mergeStateStatus}${unmet.length ? `: ${unmet.join('; ')}` : ''}${required.length ? `: the base branch requires the review bot check(s) ${required.join(', ')}, which CedarLoom does not wait on; take them out of its required checks` : ''}` };
   }
   if (pr.baseRefName !== c.defaultBranch) return { action: 'wait', reason: `its base is not ${c.defaultBranch}` };
   const red = isRed(c.defaultHead);
@@ -651,6 +692,10 @@ function decided(pr: Pr, c: Context): Decision {
   const covers = red && !!c.defaultHead?.failed?.length && c.defaultHead.failed.every(passes) && c.contains(pr);
   const fix = !red ? null : workerFix || adopted ? 'own' : covers ? 'checks' : null;
   if (red && !fix) return { action: 'wait', reason: `${c.defaultBranch} is red at ${c.defaultHead?.oid.slice(0, 7)}, only its fix merges` };
+  // The rules of the setting and of a refused merge, and those the host's merge state does not tell. A gap holds nothing here, as the host judges the merge itself.
+  const gated = c.rules('gate', true).violations, theirs = gated.filter(owners);
+  if (theirs.length) return toOwner(theirs);
+  if (gated.length) return { action: 'wait', reason: `the rules of ${pr.baseRefName} are not met: ${listedRules(gated)}` };
   // An elevated or critical pull request of the watcher needs valid verdicts for its head (review), read once nothing else holds its
   // merge, a fix of a red default branch too. A review follow-up gives them, and its findings start a fix follow-up,
   // at most fixRounds of them. Only the watcher's own comments count: the findings it posted for its review worker at this head, and its count

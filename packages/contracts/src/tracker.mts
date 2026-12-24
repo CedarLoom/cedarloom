@@ -193,6 +193,8 @@ export type RequiredReviewer = { patterns: string[]; team: number | string };
 
 // A commit message or branch name rule: the name must (or, negate, must not) match pattern by operator.
 type RulePattern = { operator: 'starts_with' | 'ends_with' | 'contains' | 'regex'; pattern: string; negate: boolean };
+// The answers of conditional requests, by request.
+export type Etags = Map<string, { etag: string; out: string }>;
 // The rules a branch enforces on the identity that reads them, in provider-neutral form. mergeMethods: null allows every method.
 // pathLimits: the restricted file paths (globs) and extensions, the longest path and largest file in bytes. Every rule counts, as a
 // merge without a bypass meets them all, but for a rule source the identity is exempt from; bypassed names those it may always bypass; other names rule types with no field here, unread what the
@@ -345,8 +347,9 @@ export type RepositoryProvider = RepositoryLinks & {
   // Whether repo is public: true unless its provider says it is private.
   isPublic(repo: string): boolean;
   rulesets(repo: string): Ruleset[];
-  // The rules branch enforces on the authenticated identity; on GitHub, by its rulesets and classic branch protection both.
-  branchRules(repo: string, branch: string): BranchRules;
+  // The rules branch enforces on the authenticated identity; on GitHub, by its rulesets and classic branch protection both. etags: the
+  // answers of the last read, by request, for a provider whose rate limit counts no unchanged one; it puts this read's in.
+  branchRules(repo: string, branch: string, etags?: Etags): BranchRules;
   repositorySettings(repo: string): RepositorySettings;
   // The tag of repo's newest release, null where it has none.
   latestRelease(repo: string): string | null;
