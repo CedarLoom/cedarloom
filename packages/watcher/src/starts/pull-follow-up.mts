@@ -63,7 +63,11 @@ export function followUpPull(a: PullAct, f: On<'follow-up'>): string | null {
     counted(repo, pr.number, countLine(f, reran.map((r) => r.name)));
     return `follow-up${'n' in f ? ` ${f.n}` : ''}: reran ${reran.map((r) => `${r.name} (${r.id})`).join(', ')}, no worker`;
   }
-  if (heldCare(a, f.reasons.join('; '))) return null;
+  if (heldCare(a, f.reasons.join('; '))) {
+    // Only a merge that found conflicts is kept: one that failed is tried again on the next poll.
+    if (conflicts.length) (poll.conflicts ??= new Map()).set(at, { state: a.state, line: poll.seen.get(at) });
+    return null;
+  }
   queue(poll, { repo, work: 'follow-up', at, number: pr.number, title: pr.title, age: pr.createdAt }, (hold) => runFollowUp(a, f, runs, conflicts, hold));
   return null;
 }
