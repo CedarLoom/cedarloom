@@ -1353,7 +1353,7 @@ msgstr "The latest run of the suite {suite}, started {started}, stopped early: {
 
 #. js-lingui-explicit-id
 msgid "ui.bench.run.about"
-msgstr "Runs cedarloom bench run in the clone of the repository, with bench.auto on or off."
+msgstr "Runs cedarloom bench run in the clone of the repository."
 
 #. js-lingui-explicit-id
 msgid "ui.bench.promote.about"
@@ -1821,11 +1821,11 @@ msgstr "{area, select, sessions {Sessions and safety} scoring {Scoring} improvem
 
 #. js-lingui-explicit-id
 msgid "ui.settings.description"
-msgstr "{feature, select, rules {Adds CedarLoom's working rules to each session at start and after compaction.} guard {Refuses owner-only gh commands such as releases, admin settings and unmanaged merges.} away {Enables /away and refuses question prompts and plan mode while away.} alerts {Reads Dependabot, code scanning and secret scanning alerts and opens owner issues. Automatic fixes need the trigger alerts.} scores {Counts failed and repeated tool calls in each task's efficiency score.} judge {Grades a sample of finished watcher jobs with rubric scorers when you run cedarloom score. Automatic batches need scoring.auto.} bench {Runs the benchmark suites you start, to compare models and settings by solve rate, tokens and time. Automatic runs need bench.auto.} kaizen {Ranks recurring mishap causes and files proposal issues for them.} monitor {Runs the usage scan, task tokens and daily mishap detectors. Automatic weekly analysis needs monitor.analyze.} schedules {Recurring maintain and backlog audits started by the watcher on a schedule or after merges. Switch each trigger on or off below.} cswap {Shows the accounts of cswap on the Accounts page, switches between them and runs workers on them. Needs cswap installed and accounts.claude set to cswap/cswap; while that is set and this is off, no Claude worker starts.} ponytail {Adds the ponytail plugin to worker agents and shows its savings. Needs the ponytail package installed.} other {Feature switch in CedarLoom config.}}"
+msgstr "{feature, select, rules {Adds CedarLoom's working rules to each session at start and after compaction.} guard {Refuses owner-only gh commands such as releases, admin settings and unmanaged merges.} away {Enables /away and refuses question prompts and plan mode while away.} alerts {Reads Dependabot, code scanning and secret scanning alerts and opens owner issues. Automatic fixes need the trigger alerts.} scores {Counts failed and repeated tool calls in each task's efficiency score.} judge {Grades a sample of finished watcher jobs with rubric scorers when you run cedarloom score. Automatic batches need scoring.auto.} bench {Runs the benchmark suites you start, to compare models and settings by solve rate, tokens and time.} kaizen {Ranks recurring mishap causes and files proposal issues for them.} monitor {Runs the usage scan, task tokens and daily mishap detectors. Automatic weekly analysis needs monitor.analyze.} schedules {Recurring maintain and backlog audits started by the watcher on a schedule or after merges. Switch each trigger on or off below.} cswap {Shows the accounts of cswap on the Accounts page, switches between them and runs workers on them. Needs cswap installed and accounts.claude set to cswap/cswap; while that is set and this is off, no Claude worker starts.} ponytail {Adds the ponytail plugin to worker agents and shows its savings. Needs the ponytail package installed.} other {Feature switch in CedarLoom config.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.settings.part-description"
-msgstr "{part, select, scoring_auto {Lets the watcher start scoring batches by itself, on usage room the next 7-day reset would discard. Off by default; needs judge on; only your user config sets it.} bench_auto {Lets the watcher start bench runs by itself, on usage room the next 7-day reset would discard and once for each new Claude model. Off by default; needs bench on; only your user config sets it.} monitor_analyze {Lets the watcher run the weekly mishap analysis on CedarLoom/cedarloom and file draft plan issues. Off by default; only your user config sets it.} flow_triggers_alerts_enabled {Lets the watcher start a fix flow run by itself for each fixable Dependabot alert instead of opening an owner issue. Off by default; needs alerts on.} flow_triggers_maintain_enabled {Starts a weekly maintain audit (builtin/maintain, Mon 04:00) when the default branch has new merges. Off by default.} flow_triggers_backlog_enabled {Starts a weekly backlog audit (builtin/backlog, Thu 04:00) when the repository has new changes. Off by default.} flow_triggers_maintain_merges_enabled {Starts a maintain audit (builtin/maintain) after 25 merges to the default branch. Off by default.} flow_triggers_backlog_merges_enabled {Starts a backlog audit (builtin/backlog) after 25 merges to the default branch. Off by default.} flow_triggers_triage_enabled {Labels the open tickets that lack a risk or a priority label, every day at 05:00 (builtin/triage). Off by default.} flow_triggers_triage_opened_enabled {Labels a new ticket that lacks a risk or a priority label as it opens (builtin/triage). Off by default.} other {Lets the watcher start this feature's runs by itself.}}"
+msgstr "{part, select, scoring_auto {Lets the watcher start scoring batches by itself, on usage room the next 7-day reset would discard. Off by default; needs judge on; only your user config sets it.} monitor_analyze {Lets the watcher run the weekly mishap analysis on CedarLoom/cedarloom and file draft plan issues. Off by default; only your user config sets it.} flow_triggers_alerts_enabled {Lets the watcher start a fix flow run by itself for each fixable Dependabot alert instead of opening an owner issue. Off by default; needs alerts on.} flow_triggers_maintain_enabled {Starts a weekly maintain audit (builtin/maintain, Mon 04:00) when the default branch has new merges. Off by default.} flow_triggers_backlog_enabled {Starts a weekly backlog audit (builtin/backlog, Thu 04:00) when the repository has new changes. Off by default.} flow_triggers_maintain_merges_enabled {Starts a maintain audit (builtin/maintain) after 25 merges to the default branch. Off by default.} flow_triggers_backlog_merges_enabled {Starts a backlog audit (builtin/backlog) after 25 merges to the default branch. Off by default.} flow_triggers_triage_enabled {Labels the open tickets that lack a risk or a priority label, every day at 05:00 (builtin/triage). Off by default.} flow_triggers_triage_opened_enabled {Labels a new ticket that lacks a risk or a priority label as it opens (builtin/triage). Off by default.} other {Lets the watcher start this feature's runs by itself.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.feature.part-on"
@@ -2729,7 +2729,7 @@ msgstr "The watcher watches no repository yet."
 
 #. js-lingui-explicit-id
 msgid "ui.flows.chains-label"
-msgstr "Flow chains"
+msgstr "Chains"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.chain-links"
@@ -2768,12 +2768,12 @@ msgid "ui.flows.chain.missing"
 msgstr "Not available"
 
 #. js-lingui-explicit-id
-msgid "ui.flows.chain.steps"
-msgstr "Steps of {flow}, in order"
+msgid "ui.flows.chain.stages"
+msgstr "Stages of {flow}, in order"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.chain.next"
-msgstr "When a run of {flow} ends done or merged, the next flow starts on each issue the run filed, or on its own issue if it filed none."
+msgstr "starts for each ticket it filed, else for its own"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.chain.moved"
@@ -2793,7 +2793,7 @@ msgstr "A chain runs two or three flows."
 
 #. js-lingui-explicit-id
 msgid "ui.flows.chain.delete-title"
-msgstr "Delete flow chain"
+msgstr "Delete chain"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.chain.delete-confirm"
@@ -2817,11 +2817,11 @@ msgstr "{kind, select, chains {Chains} triggers {Triggers} defaults {Defaults} o
 
 #. js-lingui-explicit-id
 msgid "ui.flows.empty"
-msgstr "No flow templates found."
+msgstr "No flows found."
 
 #. js-lingui-explicit-id
 msgid "ui.flows.list-label"
-msgstr "Flow templates"
+msgstr "Flows"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.invalid"
@@ -2833,7 +2833,7 @@ msgstr "{layer, select, builtin {Built-in} user {User} project {Project} other {
 
 #. js-lingui-explicit-id
 msgid "ui.flows.tab"
-msgstr "{tab, select, diagram {Diagram} definition {Definition} other {{tab}}}"
+msgstr "{tab, select, overview {Overview} steps {Steps} definition {Definition} other {{tab}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.needs-you"
@@ -2892,6 +2892,26 @@ msgid "ui.flows.running"
 msgstr "{count} running"
 
 #. js-lingui-explicit-id
+msgid "ui.flows.overview-label"
+msgstr "Overview of {name}"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.tasks-read"
+msgstr "{count, plural, =0 {no task} one {# task} other {# tasks}}{stuck, plural, =0 {} other {, # stuck}}"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.branches-shown"
+msgstr "{open, select, true {Fold} other {Show all}}"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.stage-steps"
+msgstr "{count, plural, one {# step} other {# steps}}"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.chain.flows"
+msgstr "{count, plural, one {# flow} other {# flows}}"
+
+#. js-lingui-explicit-id
 msgid "ui.flows.tasks"
 msgstr "{count, plural, one {# task} other {# tasks}}"
 
@@ -2917,7 +2937,7 @@ msgstr "Active runs"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.no-valid"
-msgstr "No valid flow template to display."
+msgstr "No valid flow to show."
 
 #. js-lingui-explicit-id
 msgid "ui.flows.local"
@@ -2937,11 +2957,11 @@ msgstr "Delete"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.edit.delete-title"
-msgstr "Delete flow template"
+msgstr "Delete flow"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.edit.delete-confirm"
-msgstr "{scope, select, user {Delete the template {id} from your user folder?} other {Delete the template {id} from this repository's project folder?}} It cannot be undone."
+msgstr "{scope, select, user {Delete the flow {id} from your user folder?} other {Delete the flow {id} from this repository's project folder?}} It cannot be undone."
 
 #. js-lingui-explicit-id
 msgid "ui.flows.edit.preview"
@@ -2957,7 +2977,7 @@ msgstr "Save"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.edit.unchanged"
-msgstr "No changes from the saved template."
+msgstr "No changes from the saved flow."
 
 #. js-lingui-explicit-id
 msgid "ui.flows.edit.added"
@@ -2977,7 +2997,7 @@ msgstr "Step and flow settings"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.edit.readonly"
-msgstr "Built-in templates are read-only."
+msgstr "Built-in flows are read-only."
 
 #. js-lingui-explicit-id
 msgid "ui.flows.edit.remove-step"
@@ -3029,7 +3049,7 @@ msgstr "First step"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.edit.branch-steps"
-msgstr "{count, plural, one {# step, edited in the Definition tab} other {# steps, edited in the Definition tab}}"
+msgstr "Steps of branch {n}"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.edit.merge-from"
@@ -3121,7 +3141,7 @@ msgstr "Step ID"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.edit.template-id"
-msgstr "Template ID"
+msgstr "Flow ID"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.edit.id-invalid"
@@ -3881,7 +3901,7 @@ msgstr "Command"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.edit.command-project"
-msgstr "A project template runs no command: a cloned repository would choose it."
+msgstr "A flow of a project runs no command: a cloned repository would choose it."
 
 #. js-lingui-explicit-id
 msgid "ui.flows.edit.program"

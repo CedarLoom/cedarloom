@@ -412,6 +412,15 @@ export const boxOf = async (locator: Locator) => {
   return box;
 };
 
+// Where each of `rows` starts and how high it is.
+export const placesOf = (rows: Locator) =>
+  rows.evaluateAll((all) =>
+    all.map((row) => {
+      const { top, height } = row.getBoundingClientRect();
+      return [Math.round(top), Math.round(height)];
+    }),
+  );
+
 // Ended runs of two templates, one failed of the first.
 export const templateRuns = [
   {

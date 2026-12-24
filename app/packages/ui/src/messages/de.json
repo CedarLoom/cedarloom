@@ -538,7 +538,7 @@
         }
       ]
     ],
-    "ui.bench.run.about": ["Führt cedarloom bench run im Klon des Repositorys aus, mit bench.auto an oder aus."],
+    "ui.bench.run.about": ["Führt cedarloom bench run im Klon des Repositorys aus."],
     "ui.bench.run.all-tasks": ["Jede Aufgabe des Dev-Splits"],
     "ui.bench.run.configs": ["Auszuführende Konfigurationen"],
     "ui.bench.run.configs-hint": ["agent:model oder agent:model:effort, jeweils mit Enter"],
@@ -1685,6 +1685,7 @@
       " am Nutzungslimit."
     ],
     "ui.flows.active-runs": ["Aktive Läufe"],
+    "ui.flows.branches-shown": [["open", "select", { "true": ["Einklappen"], "other": ["Alle zeigen"] }]],
     "ui.flows.canvas.a11y-edge": ["Entf entfernt dieses Ergebnis."],
     "ui.flows.canvas.a11y-node": ["Enter oder Leertaste wählt den Schritt."],
     "ui.flows.canvas.a11y-node-static": ["Enter oder Leertaste wählt den Schritt."],
@@ -1709,21 +1710,18 @@
       ["id"],
       " aus deinem Benutzerordner löschen? Ihre Flows bleiben. Das lässt sich nicht rückgängig machen."
     ],
-    "ui.flows.chain.delete-title": ["Flow-Kette löschen"],
+    "ui.flows.chain.delete-title": ["Kette löschen"],
+    "ui.flows.chain.flows": [["count", "plural", { "one": ["#", " Flow"], "other": ["#", " Flows"] }]],
     "ui.flows.chain.id": ["Ketten-ID"],
     "ui.flows.chain.limit": ["Eine Kette führt zwei oder drei Flows aus."],
     "ui.flows.chain.missing": ["Nicht verfügbar"],
     "ui.flows.chain.moved": [["flow"], " ist jetzt Flow ", ["at"], " von ", ["total"]],
     "ui.flows.chain.new": ["Neue Kette"],
-    "ui.flows.chain.next": [
-      "Endet ein Lauf von ",
-      ["flow"],
-      " mit „done“ oder „merged“, startet der nächste Flow auf jedem Issue, das der Lauf angelegt hat, sonst auf dem eigenen Issue."
-    ],
+    "ui.flows.chain.next": ["startet für jedes Ticket, das er angelegt hat, sonst für das eigene"],
     "ui.flows.chain.readonly": ["Standardketten sind schreibgeschützt."],
     "ui.flows.chain.settings": ["Ketteneinstellungen"],
-    "ui.flows.chain.steps": ["Schritte von ", ["flow"], " der Reihe nach"],
-    "ui.flows.chains-label": ["Flow-Ketten"],
+    "ui.flows.chain.stages": ["Phasen von ", ["flow"], " der Reihe nach"],
+    "ui.flows.chains-label": ["Ketten"],
     "ui.flows.check.checking": ["Prüfe…"],
     "ui.flows.check.idle": ["Unverändert"],
     "ui.flows.check.invalid": [["count", "plural", { "one": ["#", " Fehler"], "other": ["#", " Fehler"] }]],
@@ -1745,20 +1743,11 @@
     "ui.flows.edit.branch-entry": ["Erster Schritt"],
     "ui.flows.edit.branch-id": ["Zweig-ID"],
     "ui.flows.edit.branch-id-invalid": ["Zweig-ID muss ausgefüllt und unter den Zweigen eindeutig sein."],
-    "ui.flows.edit.branch-steps": [
-      [
-        "count",
-        "plural",
-        {
-          "one": ["#", " Schritt, im Tab Definition bearbeitbar"],
-          "other": ["#", " Schritte, im Tab Definition bearbeitbar"]
-        }
-      ]
-    ],
+    "ui.flows.edit.branch-steps": ["Schritte von Zweig ", ["n"]],
     "ui.flows.edit.branches": ["Zweige"],
     "ui.flows.edit.changed": ["Geändert"],
     "ui.flows.edit.command-project": [
-      "Eine Projektvorlage führt keinen Befehl aus: ein geklontes Repository würde ihn wählen."
+      "Ein Flow eines Projekts führt keinen Befehl aus: ein geklontes Repository würde ihn wählen."
     ],
     "ui.flows.edit.copy-name": [["name"], " (Kopie)"],
     "ui.flows.edit.custom-name": ["Eigener Flow"],
@@ -1768,13 +1757,13 @@
         "scope",
         "select",
         {
-          "user": ["Die Vorlage ", ["id"], " aus deinem Benutzerordner löschen?"],
-          "other": ["Die Vorlage ", ["id"], " aus dem Projektordner dieses Repositorys löschen?"]
+          "user": ["Den Flow ", ["id"], " aus deinem Benutzerordner löschen?"],
+          "other": ["Den Flow ", ["id"], " aus dem Projektordner dieses Repositorys löschen?"]
         }
       ],
       " Das lässt sich nicht rückgängig machen."
     ],
-    "ui.flows.edit.delete-title": ["Flow-Vorlage löschen"],
+    "ui.flows.edit.delete-title": ["Flow löschen"],
     "ui.flows.edit.description": ["Beschreibung"],
     "ui.flows.edit.duplicate": ["Duplizieren"],
     "ui.flows.edit.effort": ["Aufwand"],
@@ -1808,7 +1797,7 @@
     "ui.flows.edit.preview": ["Vorschau & speichern"],
     "ui.flows.edit.preview-title": ["Flow-Änderungen prüfen"],
     "ui.flows.edit.program": ["Programm"],
-    "ui.flows.edit.readonly": ["Standardvorlagen sind schreibgeschützt."],
+    "ui.flows.edit.readonly": ["Standard-Flows sind schreibgeschützt."],
     "ui.flows.edit.reload": ["Neu laden"],
     "ui.flows.edit.remove-argument": ["Argument ", ["n"], " entfernen"],
     "ui.flows.edit.remove-branch": ["Zweig ", ["n"], " entfernen"],
@@ -1830,16 +1819,16 @@
     "ui.flows.edit.strategy": ["Strategie"],
     "ui.flows.edit.target": ["Ziel"],
     "ui.flows.edit.targets": ["Ziele"],
-    "ui.flows.edit.template-id": ["Vorlagen-ID"],
+    "ui.flows.edit.template-id": ["Flow-ID"],
     "ui.flows.edit.text": ["Text"],
-    "ui.flows.edit.unchanged": ["Keine Änderungen gegenüber der gespeicherten Vorlage."],
+    "ui.flows.edit.unchanged": ["Keine Änderungen gegenüber dem gespeicherten Flow."],
     "ui.flows.edit.when-has": ["Läuft nur mit allen diesen Labels"],
     "ui.flows.edit.when-hint": [
       "Die Labels des Tickets, eines pro Zeile; @risk steht für ein Risiko-Label jeder Klasse, @refine für das Refine-Label. Ein ausgelassener Schritt geht über sein Ergebnis ok weiter."
     ],
     "ui.flows.edit.when-lacks": ["Läuft nur ohne jedes dieser Labels"],
     "ui.flows.edit.write-access": ["Schreibzugriff"],
-    "ui.flows.empty": ["Keine Flow-Vorlagen gefunden."],
+    "ui.flows.empty": ["Keine Flows gefunden."],
     "ui.flows.ends": ["endet: ", ["ends"]],
     "ui.flows.invalid": ["Ungültig"],
     "ui.flows.keys.delete": ["Den ausgewählten Schritt oder das ausgewählte Ergebnis entfernen (auch Rücktaste)"],
@@ -1866,13 +1855,13 @@
         { "builtin": ["Standard"], "user": ["Benutzer"], "project": ["Projekt"], "other": [["layer"]] }
       ]
     ],
-    "ui.flows.list-label": ["Flow-Vorlagen"],
+    "ui.flows.list-label": ["Flows"],
     "ui.flows.local": ["lokal"],
     "ui.flows.mark": [
       ["mark", "select", { "running": ["läuft"], "again": ["neuer Versuch"], "stuck": ["hängt"], "other": [["mark"]] }]
     ],
     "ui.flows.needs-you": ["Benötigt Sie"],
-    "ui.flows.no-valid": ["Keine gültige Flow-Vorlage zum Anzeigen."],
+    "ui.flows.no-valid": ["Kein gültiger Flow zum Anzeigen."],
     "ui.flows.node-label": [
       "Schritt ",
       ["id"],
@@ -1884,6 +1873,7 @@
       ", ",
       ["checks", "plural", { "one": ["#", " Erweiterungsprüfung"], "other": ["#", " Erweiterungsprüfungen"] }]
     ],
+    "ui.flows.overview-label": ["Übersicht von ", ["name"]],
     "ui.flows.palette.add": ["Schritt ", ["kind"], " hinzufügen: auf die Fläche ziehen oder Eingabe drücken"],
     "ui.flows.palette.control": ["Steuerung"],
     "ui.flows.palette.label": ["Schritt hinzufügen"],
@@ -1908,6 +1898,7 @@
       ]
     ],
     "ui.flows.stage-ends": ["Enden"],
+    "ui.flows.stage-steps": [["count", "plural", { "one": ["#", " Schritt"], "other": ["#", " Schritte"] }]],
     "ui.flows.step-line": [
       [
         "step",
@@ -1931,8 +1922,18 @@
     ],
     "ui.flows.step-line-when": [["line"], ", nur bei bestimmten Labels"],
     "ui.flows.stuck": [["count"], " hängen"],
-    "ui.flows.tab": [["tab", "select", { "diagram": ["Diagramm"], "definition": ["Definition"], "other": [["tab"]] }]],
+    "ui.flows.tab": [
+      [
+        "tab",
+        "select",
+        { "overview": ["Übersicht"], "steps": ["Schritte"], "definition": ["Definition"], "other": [["tab"]] }
+      ]
+    ],
     "ui.flows.tasks": [["count", "plural", { "one": ["#", " Aufgabe"], "other": ["#", " Aufgaben"] }]],
+    "ui.flows.tasks-read": [
+      ["count", "plural", { "0": ["keine Aufgabe"], "one": ["#", " Aufgabe"], "other": ["#", " Aufgaben"] }],
+      ["stuck", "plural", { "0": [], "other": [", ", "#", " hängen"] }]
+    ],
     "ui.flows.transitions": ["Ergebnisse"],
     "ui.flows.triggers-link": ["Auslöser"],
     "ui.flows.uses.kind": [
@@ -3423,7 +3424,7 @@
             "Bewertet eine Stichprobe beendeter Watcher-Jobs mit Rubrik-Bewertern, wenn Sie cedarloom score ausführen. Automatische Durchläufe brauchen scoring.auto."
           ],
           "bench": [
-            "Führt die Benchmark-Suiten aus, die Sie starten, um Modelle und Einstellungen nach Lösungsquote, Tokens und Zeit zu vergleichen. Automatische Läufe brauchen bench.auto."
+            "Führt die Benchmark-Suiten aus, die Sie starten, um Modelle und Einstellungen nach Lösungsquote, Tokens und Zeit zu vergleichen."
           ],
           "kaizen": ["Reiht wiederkehrende Pannenursachen und legt Vorschlags-Issues dafür an."],
           "monitor": [
@@ -3479,9 +3480,6 @@
         {
           "scoring_auto": [
             "Lässt den Watcher selbst Bewertungsdurchläufe starten, auf Nutzungsraum, den der nächste 7-Tage-Reset verfallen ließe. Standardmäßig aus; braucht judge; nur Ihre Benutzerkonfiguration setzt es."
-          ],
-          "bench_auto": [
-            "Lässt den Watcher selbst Bench-Läufe starten, auf Nutzungsraum, den der nächste 7-Tage-Reset verfallen ließe, und einmal für jedes neue Claude-Modell. Standardmäßig aus; braucht bench; nur Ihre Benutzerkonfiguration setzt es."
           ],
           "monitor_analyze": [
             "Lässt den Watcher die wöchentliche Pannenanalyse für CedarLoom/cedarloom ausführen und Plan-Entwürfe anlegen. Standardmäßig aus; nur Ihre Benutzerkonfiguration setzt es."

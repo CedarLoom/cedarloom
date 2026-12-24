@@ -196,7 +196,7 @@ test('the features tab of Settings groups compact rows with toggles, shows confi
 
 const withPartOn = (
   states: ReturnType<typeof featuresOf>,
-  name: 'bench' | 'alerts' | 'schedules',
+  name: 'judge' | 'alerts' | 'schedules',
   key: string,
   layer: string,
 ) => ({
@@ -205,7 +205,7 @@ const withPartOn = (
     ...states.features,
     [name]: {
       ...states.features[name],
-      ...(name === 'schedules' ? { on: true } : {}),
+      ...(name === 'alerts' ? {} : { on: true }),
       parts: states.features[name].parts.map((part) => (part.key === key ? { ...part, on: true, layer } : part)),
     },
   },
@@ -215,12 +215,12 @@ test('the features tab of Settings shows each automatic run under its feature an
   page,
 }) => {
   const before = featuresOf(true, 'user');
-  const afterBenchAuto = withPartOn(before, 'bench', 'bench.auto', 'user');
+  const afterScoringAuto = withPartOn(before, 'judge', 'scoring.auto', 'user');
   const afterAlertsOff = {
-    ...afterBenchAuto,
+    ...afterScoringAuto,
     features: {
-      ...afterBenchAuto.features,
-      alerts: { ...afterBenchAuto.features.alerts, on: false, layer: 'user' },
+      ...afterScoringAuto.features,
+      alerts: { ...afterScoringAuto.features.alerts, on: false, layer: 'user' },
     },
   };
   const afterAlertsFix = withPartOn(afterAlertsOff, 'alerts', 'flow.triggers.alerts.enabled', 'user');
@@ -228,10 +228,10 @@ test('the features tab of Settings shows each automatic run under its feature an
   const sent = await featuresTab(
     page,
     before,
-    [afterBenchAuto, afterAlertsOff, afterAlertsFix, afterSchedule],
+    [afterScoringAuto, afterAlertsOff, afterAlertsFix, afterSchedule],
     '/settings?tab=features',
   );
-  const auto = page.getByRole('group', { name: 'bench.auto' }).getByRole('switch', { name: 'bench.auto' });
+  const auto = page.getByRole('group', { name: 'scoring.auto' }).getByRole('switch', { name: 'scoring.auto' });
   await auto.click();
   await expect(auto).toBeChecked();
   const alerts = page
@@ -250,7 +250,7 @@ test('the features tab of Settings shows each automatic run under its feature an
   await maintain.click();
   await expect(maintain).toBeChecked();
   expect(sent).toEqual([
-    { feature: 'bench', part: 'bench.auto', scope: 'user', on: true },
+    { feature: 'judge', part: 'scoring.auto', scope: 'user', on: true },
     { feature: 'alerts', scope: 'user', on: false },
     { feature: 'alerts', part: 'flow.triggers.alerts.enabled', scope: 'user', on: true },
     { feature: 'schedules', part: 'flow.triggers.maintain.enabled', scope: 'user', on: true },
