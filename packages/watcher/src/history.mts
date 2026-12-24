@@ -10,7 +10,8 @@ import { parseArgs } from 'node:util';
 import { redact } from '@cedarloom/shared/redact';
 import { ACTIONS, append } from './common.mts';
 import { choicesFile, readChoices } from './choices.mts';
-import { read, rows, scope, since, tasksFile } from './tasks.mts';
+import { read, rows, since, tasksFile } from './tasks.mts';
+import { scope } from '@cedarloom/config/scope';
 
 // scope, key: where a config write went, key as `config set` takes it; before and after: the values, null where redacted (a secret
 // key, or a value holding a URL with a path) or unset.
