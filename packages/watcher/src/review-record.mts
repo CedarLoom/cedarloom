@@ -13,7 +13,7 @@ import { type Text } from './records/pull-request.mts';
 const SEVERITIES = ['Blocking', 'Important', 'Minor'];
 export type Finding = { id: string; severity: string; file: string; line: number | null; security: boolean; text: string };
 // The one line in place of a finding's details.
-const KEPT = 'Its details are in the local review record.';
+export const KEPT = 'Its details are in the local review record.';
 // The most characters of all findings together, below GitHub's 65,536 of a comment.
 const MAX_TEXT = 60_000;
 
@@ -46,7 +46,7 @@ const JOB = (job: string, pending = false) => `<!-- job ${job}${pending ? ' pend
 // Whether the findings of job were recorded and posted.
 export const recorded = (d: { job: string; repo: string; pr: number; head: string }) => plainFile(fileOf(d.repo, d.pr, d.head))?.startsWith(JOB(d.job)) === true;
 
-const entry = (f: Finding, kept: boolean, named = true) => `**${f.id}** ${f.severity}, ${named ? `\`${f.file}${kept || f.line === null ? '' : `:${f.line}`}\`` : 'its file is named there'}\n\n${kept ? KEPT : f.text}`;
+export const entry = (f: Finding, kept: boolean, named = true) => `**${f.id}** ${f.severity}, ${named ? `\`${f.file}${kept || f.line === null ? '' : `:${f.line}`}\`` : 'its file is named there'}\n\n${kept ? KEPT : f.text}`;
 
 // The file of worktree that a finding's path opens, its links and, on a disk that ignores case, its case resolved; null where it opens
 // none, as a folder, a link out of the worktree or no path at all.
@@ -58,15 +58,21 @@ function opened(worktree: string, file: string): string | null {
   } catch { return null; }
 }
 
-// Records the findings the review job d took at its head and posts them (post). summary: those of a security kind and those on a file
-// sensitive names, by its path or the one it opens, are posted without their details. So is one whose path opens no file of the
-// worktree, which nothing can judge, and its path stays in the record. The record comes first, so a comment never names a missing one.
+// Which of findings, on files of worktree, are posted without their details where sensitive names the sensitive ones of a list of paths (null:
+// none): those of a security kind, those on a sensitive file, by its path or the one it opens, and those whose path opens no file of the
+// worktree, which nothing can judge. there: whether the path opens one.
+export function keeping(worktree: string, findings: Finding[], sensitive: ((files: string[]) => string[]) | null): { kept: (f: Finding) => boolean; there: (f: Finding) => boolean } {
+  const files = new Map(findings.map((f) => [f.file, opened(worktree, f.file)]));
+  const held = sensitive ? new Set(sensitive([...new Set([...files].flat().filter((f) => f !== null))])) : null;
+  const there = (f: Finding) => files.get(f.file) != null;
+  return { there, kept: (f) => held !== null && (f.security || !there(f) || held.has(f.file) || held.has(files.get(f.file)!)) };
+}
+
+// Records the findings the review job d took at its head and posts them (post). summary: those keeping names are posted without their
+// details, and a path that opens no file of the worktree stays in the record. The record comes first, so a comment never names a missing one.
 // It counts as posted only after the post: a failed or cut-off one runs again on the next poll, at worst as a second equal comment.
 export function publish(d: { job: string; repo: string; pr: number; head: string; worktree: string }, findings: Finding[], summary: boolean, sensitive: (files: string[]) => string[], post: (body: string) => void): void {
-  const files = new Map(findings.map((f) => [f.file, opened(d.worktree, f.file)]));
-  const held = summary ? new Set(sensitive([...new Set([...files].flat().filter((f) => f !== null))])) : null;
-  const there = (f: Finding) => files.get(f.file) != null;
-  const kept = (f: Finding) => held !== null && (f.security || !there(f) || held.has(f.file) || held.has(files.get(f.file)!));
+  const { kept, there } = keeping(d.worktree, findings, summary ? sensitive : null);
   const body = (entries: string[]) => [`${FINDINGS} ${d.head}:`, ...entries].join('\n\n');
   const file = fileOf(d.repo, d.pr, d.head);
   mkdirSync(folderOf(d.repo), { recursive: true, mode: 0o700 });

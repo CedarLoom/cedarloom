@@ -1,16 +1,18 @@
 // The checks of a journal event, on every write and every read.
 import { TEMPLATE_ID, TRANSITION_OUTCOMES } from '@cedarloom/config/flow';
 import { OVERRIDE_SOURCES, OVERRIDE_STEPS } from '@cedarloom/config/model-override';
-import { isFindingList, REVIEWER, VERDICT_VALUES as VERDICTS } from '@cedarloom/config/verdict';
+import { FINDING_ID, isFindingList, REVIEWER, VERDICT_VALUES as VERDICTS } from '@cedarloom/config/verdict';
 import { REPO_NAME, TRACKER_KEY } from '@cedarloom/contracts/names';
 import { TRIGGER_EVENTS } from '@cedarloom/contracts/trigger-events';
 import { rankOf, type Risk, RISKS } from '@cedarloom/shared/ranks';
 import { checkFiled, isPosInt, TRIGGER_NAME } from '@cedarloom/shared/run-files';
 import {
   DISMISS_TYPES,
+  FINDING_ANSWERS,
   GATE_DECISIONS,
   isStage,
   type JournalEvent,
+  MAX_ANSWER,
   PROPOSAL_ORIGINS,
   STAGES,
   STEP_OUTCOMES,
@@ -40,6 +42,7 @@ export const isObject = (v: unknown): v is Record<string, unknown> => typeof v =
 export const isNonEmptyString = (v: unknown): v is string => typeof v === 'string' && v.trim().length > 0;
 
 export const isNonNegInt = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v >= 0;
+const isFindingId = (v: unknown): v is string => typeof v === 'string' && FINDING_ID.test(v);
 const isRisk = (v: unknown): v is Risk => typeof v === 'string' && (RISKS as readonly string[]).includes(v);
 export const isSafeBasename = (s: unknown): s is string => typeof s === 'string' && SAFE_BASENAME.test(s) && s !== '.' && s !== '..';
 // An artifact's id follows a run id's pattern, which the app's artifact query takes (cli/contract/run-show.schema.json).
@@ -314,6 +317,7 @@ export function validateJournalEvent(raw: unknown): JournalEvent {
       if (!isNonEmptyString(raw['step'])) throw new Error('step.started.step must be non-empty');
       if (!isNonEmptyString(raw['kind'])) throw new Error('step.started.kind must be non-empty');
       for (const k of ['agent', 'model', 'effort', 'skill']) checkOptionalString(raw, k);
+      if (raw['round'] !== undefined && !isPosInt(raw['round'])) throw new Error('step.started.round must be a positive integer');
       checkPlace(raw, 'step.started');
       return raw as JournalEvent;
     }
@@ -513,6 +517,22 @@ export function validateJournalEvent(raw: unknown): JournalEvent {
     case 'pr.pushed': {
       if (!isPosInt(raw['pr'])) throw new Error('pr.pushed.pr must be a positive integer');
       if (typeof raw['headSha'] !== 'string' || !HASH_HEX.test(raw['headSha'])) throw new Error('pr.pushed.headSha must be 40 or 64 hex');
+      return raw as JournalEvent;
+    }
+    case 'review.posted': {
+      if (!isPosInt(raw['round'])) throw new Error('review.posted.round must be a positive integer');
+      if (typeof raw['headSha'] !== 'string' || !HASH_HEX.test(raw['headSha'])) throw new Error('review.posted.headSha must be 40 or 64 hex');
+      if (!isNonEmptyString(raw['url'])) throw new Error('review.posted.url must be non-empty');
+      if (!Array.isArray(raw['threads']) || !raw['threads'].every((t) => isObject(t) && isFindingId(t['finding']) && isNonEmptyString(t['comment']))) throw new Error('review.posted.threads must list each finding with its comment');
+      if (!Array.isArray(raw['withheld']) || !raw['withheld'].every(isFindingId)) throw new Error('review.posted.withheld must list finding ids');
+      return raw as JournalEvent;
+    }
+    case 'finding.answered': {
+      if (!isPosInt(raw['round'])) throw new Error('finding.answered.round must be a positive integer');
+      if (!isFindingId(raw['finding'])) throw new Error('finding.answered.finding must be a finding id');
+      if (!(FINDING_ANSWERS as readonly unknown[]).includes(raw['answer'])) throw new Error(`finding.answered.answer must be one of ${FINDING_ANSWERS.join(', ')}`);
+      if (raw['reason'] !== undefined ? !isNonEmptyString(raw['reason']) || raw['reason'].length > MAX_ANSWER : raw['answer'] === 'rejected') throw new Error(`finding.answered.reason must hold 1 to ${MAX_ANSWER} characters, and a rejected finding needs one`);
+      if (typeof raw['headSha'] !== 'string' || !HASH_HEX.test(raw['headSha'])) throw new Error('finding.answered.headSha must be 40 or 64 hex');
       return raw as JournalEvent;
     }
     case 'run.ended': {
