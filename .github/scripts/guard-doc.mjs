@@ -12,7 +12,7 @@ export async function withRules(page) {
   const a = page.indexOf(START), b = page.indexOf(END);
   if (a < 0 || b < a) throw new Error(`docs/plugins/guard.md needs ${START} and ${END}`);
   const line = (cells) => `| ${cells.map((c) => c.replaceAll('|', '\\|').replaceAll('<', '&lt;')).join(' | ')} |`;
-  const rows = (await ruleRows()).map((r) => line([`\`${r.id}\``, r.provider, r.match.map((m) => m.check).join('; ') + (r.logs ? `. Logged: ${r.logs}` : ''), r.row ? `\`actions.${r.row}\`` : r.state === 'locked' ? 'none, locked' : 'none']));
+  const rows = (await ruleRows()).map((r) => line([`\`${r.id}\``, r.provider, r.match[0].check + (r.logs ? `. Logged: ${r.logs}` : ''), r.row ? `\`actions.${r.row}\`` : r.state === 'locked' ? 'none, locked' : 'none']));
   return `${page.slice(0, a + START.length)}\n${[line(['Rule', 'Provider', 'What it matches', 'Setting that passes it']), '| --- | --- | --- | --- |', ...rows].join('\n')}\n${page.slice(b)}`;
 }
 
