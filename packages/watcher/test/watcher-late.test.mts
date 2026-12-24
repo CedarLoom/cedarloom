@@ -191,6 +191,19 @@ test('watcher: usage unreadable: a job whose usage cannot be read records unread
   assert.deepEqual(spent({ repo: 'o/r', job: 'j', started }), { tokens: 'unreadable', sessions: 'unreadable', calls: 'unreadable', ci: null });
 });
 
+test('watcher: a Copilot CLI job records the sessions of its worktree since its start, with tokens unreadable', (t) => {
+  const before = process.env['COPILOT_HOME'], home = mkdtempSync(join(tmpdir(), 'copilot-'));
+  t.after(() => { if (before === undefined) delete process.env['COPILOT_HOME']; else process.env['COPILOT_HOME'] = before; });
+  process.env['COPILOT_HOME'] = home;
+  for (const [id, cwd] of [['mine', '/w/job'], ['other', '/w/else']] as const) {
+    mkdirSync(join(home, 'session-state', id), { recursive: true });
+    writeFileSync(join(home, 'session-state', id, 'events.jsonl'), `${JSON.stringify({ type: 'session.start', data: { context: { cwd } } })}\n`);
+  }
+  const job = { repo: 'o/r', job: 'j', started, agent: 'copilot' as const, worktree: '/w/job' };
+  assert.deepEqual(spent(job), { tokens: 'unreadable', sessions: ['mine'], calls: 'unreadable', ci: null });
+  assert.equal(spent({ ...job, started: '2999-01-01T00:00:00.000Z' }).sessions, 'unreadable');
+});
+
 test('watcher: a capped run continues: the next run on its pull request takes over its worktree, while it is the newest job there', () => {
   type Run = Pick<Job, 'job' | 'repo' | 'pr' | 'capped' | 'handled' | 'outOfTime'>;
   const unhandled: Run = { job: 'a', repo: 'o/r', pr: 7, capped: { metric: 'minutes', cap: 90 } };

@@ -3103,6 +3103,7 @@
     ],
     "ui.score.open": ["Score"],
     "ui.score.session": ["session"],
+    "ui.score.unreadable": ["Cannot be scored, as the transcript cannot be read: ", ["jobs"]],
     "ui.setting.back": [
       [
         "origin",
@@ -4010,7 +4011,7 @@
     "ui.usage.series": [["agent"], " account ", ["account"]],
     "ui.usage.share": [["shows", "select", { "left": [["pct"], "% left"], "other": [["pct"], "% used"] }]],
     "ui.usage.shows": [["shows", "select", { "left": ["% left"], "other": ["% used"] }]],
-    "ui.usage.since": ["The chart holds the readings this app took while Home or Health was open."],
+    "ui.usage.since": ["The chart holds the readings the watcher took while it ran, about every ten minutes."],
     "ui.usage.stop": ["New work stops at ", ["line"]],
     "ui.usage.stop-tip": [
       "From ",

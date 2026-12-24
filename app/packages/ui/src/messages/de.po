@@ -1709,7 +1709,7 @@ msgstr "{hours, plural, =0 {jetzt} other {vor # Std.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.usage.since"
-msgstr "Das Diagramm enthält die Messwerte, die diese App gelesen hat, während Home oder Health offen war."
+msgstr "Das Diagramm enthält die Messwerte, die der Watcher während seiner Laufzeit etwa alle zehn Minuten gelesen hat."
 
 #. js-lingui-explicit-id
 msgid "ui.uptime.title"
@@ -2018,6 +2018,10 @@ msgstr "Sitzung"
 #. js-lingui-explicit-id
 msgid "ui.score.empty"
 msgstr "Nichts zu bewerten für {task}: kein fälliger Job steht zur Bewertung an."
+
+#. js-lingui-explicit-id
+msgid "ui.score.unreadable"
+msgstr "Nicht bewertbar, weil das Transkript nicht lesbar ist: {jobs}"
 
 #. js-lingui-explicit-id
 msgid "ui.score.confirm"

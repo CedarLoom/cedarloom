@@ -811,6 +811,7 @@ export const MESSAGE_IDS = [
   'ui.score.many.state',
   'ui.score.open',
   'ui.score.session',
+  'ui.score.unreadable',
   'ui.setting.back',
   'ui.setting.back.about',
   'ui.settings.all',
@@ -1891,6 +1892,7 @@ export interface MessagePlaceholders {
   'ui.score.many.state': 'state';
   'ui.score.open': never;
   'ui.score.session': never;
+  'ui.score.unreadable': 'jobs';
   'ui.setting.back': 'origin';
   'ui.setting.back.about': 'known' | 'value';
   'ui.settings.all': never;

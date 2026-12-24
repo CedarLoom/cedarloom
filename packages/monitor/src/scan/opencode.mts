@@ -23,7 +23,7 @@ async function read(scan: Scan) {
   const data = process.env['XDG_DATA_HOME'];
   const file = join(data && isAbsolute(data) ? data : join(process.env['HOME'] || homedir(), '.local', 'share'), 'opencode', 'opencode.db');
   if (!existsSync(file)) return;
-  const Sqlite = await sqlite();
+  const Sqlite = sqlite();
   let db: DatabaseSync | undefined;
   try {
     db = new Sqlite(file, { readOnly: true });
