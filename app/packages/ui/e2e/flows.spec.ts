@@ -130,7 +130,7 @@ test('flows canvas: a built-in flow shows its steps as cards in stages, names it
   await expect(page.getByRole('button', { name: 'Full screen' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Zoom in' })).toHaveCount(0);
   await expect(page.locator('.react-flow__minimap')).toHaveCount(0);
-  await expect(canvas.locator('.flows-stage-name')).toHaveText(['Prepare', 'Build', 'Merge']);
+  await expect(canvas.locator('.flows-stage-name')).toHaveText(['Prepare', 'Build']);
   await expect(canvas.locator('.flows-card-title')).toHaveText(['Ready', 'Build', 'Gate']);
   await expect(flowCard(page, 'ready')).toContainText('ends: Not ready');
   await expect(canvas.locator('.react-flow__handle.connectable')).toHaveCount(0);

@@ -55,11 +55,29 @@ const Tasks = ({ marks }: { marks: readonly TaskMark[] }): ReactNode => {
   );
 };
 
+// The labels beside a step's name: its extension checks, and where it can end the run.
+const Notes = ({ data }: { data: StepCardData }): ReactNode => {
+  const ends = data.placed.ends.map(stepName).join(', ');
+  return (
+    <span className="flows-card-notes">
+      {data.checks > 0 && (
+        <span className="flows-card-note" data-attached={String(data.attached)}>
+          {text('ui.flows.checks-count', { count: data.checks })}
+        </span>
+      )}
+      {ends !== '' && (
+        <span className="flows-card-note" title={ends}>
+          {text('ui.flows.ends', { ends })}
+        </span>
+      )}
+    </span>
+  );
+};
+
 /** A step on the flow canvas, one size whatever it holds: its icon and name, what it is, where it can end, and its tasks. */
 export const StepCard = ({ data, selected }: NodeProps<StepCardNode>): ReactNode => {
   const { placed, editable } = data;
   const { step } = placed;
-  const ends = placed.ends.map(stepName).join(', ');
   return (
     <div
       className="flows-card"
@@ -77,23 +95,16 @@ export const StepCard = ({ data, selected }: NodeProps<StepCardNode>): ReactNode
         className="flows-card-in"
       />
       <span className="flows-card-icon">{isKind(step.kind) && KIND_ICON[step.kind]}</span>
-      <span className="flows-card-title" title={step.id}>
-        {stepName(step.id)}
+      <span className="flows-card-row">
+        <span className="flows-card-title" title={step.id}>
+          {stepName(step.id)}
+        </span>
+        <Notes data={data} />
       </span>
-      <span className="flows-card-notes">
-        {data.checks > 0 && (
-          <span className="flows-card-note" data-attached={String(data.attached)}>
-            {text('ui.flows.checks-count', { count: data.checks })}
-          </span>
-        )}
-        {ends !== '' && (
-          <span className="flows-card-note" title={ends}>
-            {text('ui.flows.ends', { ends })}
-          </span>
-        )}
+      <span className="flows-card-row">
+        <span className="flows-card-line">{lineOf(step)}</span>
+        <Tasks marks={data.marks} />
       </span>
-      <span className="flows-card-line">{lineOf(step)}</span>
-      <Tasks marks={data.marks} />
       {/* Every line starts here; on a draft a drag from it asks which outcome leads to the step it is dropped on. */}
       <Handle
         type="source"

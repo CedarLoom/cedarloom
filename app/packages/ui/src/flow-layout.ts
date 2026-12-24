@@ -39,7 +39,7 @@ export interface FlowLayout {
 }
 
 /** Sizes of the cards and stage boxes; flows.css draws them at the same sizes. */
-const CARD = { min: 260, max: 440, height: 60 } as const;
+const CARD = { min: 300, max: 440, height: 60 } as const;
 const STAGE = { head: 40, pad: 16, gap: 12, steps: 28 } as const;
 /** The lanes: the room between two, and the free height between two lines in one. */
 const LANE = { gap: 14, clear: 8 } as const;

@@ -96,6 +96,8 @@ const toCard = (p: DiagramProps, card: PlacedStep, now: number): StepCardNode =>
   return {
     id,
     type: 'step',
+    // A step that cannot be dragged would else hand its double click to the canvas, which zooms.
+    className: 'nopan',
     position: { x: card.x, y: card.y },
     width: card.width,
     height: card.height,
@@ -127,6 +129,11 @@ interface EdgeView {
   taken: ReadonlySet<string>;
 }
 
+const arrowColor = (edge: PlacedEdge, view: EdgeView): string => {
+  if (view.taken.has(edge.id)) return 'var(--cl-accent)';
+  return edge.route === 'back' ? 'var(--cl-warn-text)' : 'var(--cl-ink-2)';
+};
+
 const toEdges = (edges: readonly PlacedEdge[], view: EdgeView, editable: boolean): CanvasEdge[] =>
   edges.map((edge) => {
     const faded = view.focus !== undefined && edge.from !== view.focus && edge.to !== view.focus;
@@ -146,7 +153,9 @@ const toEdges = (edges: readonly PlacedEdge[], view: EdgeView, editable: boolean
         type: MarkerType.ArrowClosed,
         width: 14,
         height: 14,
-        ...(edge.route === 'back' && { color: 'var(--cl-warn-text)' }),
+        // One size, also on a line drawn thicker.
+        markerUnits: 'userSpaceOnUse',
+        color: arrowColor(edge, view),
       },
       ariaLabel: text('ui.flows.canvas.edge', { from: edge.from, outcome: edge.outcomes.join(', '), to: edge.to }),
     };
@@ -526,6 +535,9 @@ export const FlowDiagram = (p: DiagramProps): ReactNode => {
   const view = { focus: ev.hovered ?? p.selectedId, selectedEdge: ev.selectedEdge, taken };
   const edges = toEdges(layout.edges, view, !p.readOnly);
   const page = pageViewOf(layout, avail);
+  // Where the flow is wider than the page, the cards show first and the lanes on their left are a scroll away.
+  const start = page.width > avail ? page.view.x + (layout.stages[0]?.x ?? 0) * page.view.zoom - PAGE_PAD : 0;
+  useLayoutEffect(() => scrollRef.current?.scrollTo({ left: start }), [start]);
   const opening = () => openingView(layout, p.selectedId, ev.wrapRef.current);
   const { full, setFull } = useFullScreen(ev.flowRef, page.view, avail, opening);
   return (
