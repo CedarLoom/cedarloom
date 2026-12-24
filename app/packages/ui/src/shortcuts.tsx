@@ -28,7 +28,7 @@ const Printed = (read: {
   </Load>
 );
 
-// The open pull requests labeled needs-owner in the watched repositories, whoever opened them.
+// The open pull requests with the needs-human label in the watched repositories, whoever opened them.
 const Pulls = ({ client }: { client: Api }): ReactNode => (
   <Load queryKey={['needs-owner']} request={() => client.GET('/api/needs-owner')} reads="pulls">
     {({ pullRequests, findings }) => (

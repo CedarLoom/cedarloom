@@ -175,11 +175,12 @@ export const document = async <T>(
   if (json === undefined) return { ok: false, refusal: { code: 'command.unreadable', params: { command: line } } };
   // JSON of another shape: the first field the schema refuses, and what printed it.
   const [issue] = parsed.error.issues;
+  // The version of the plugin, whose scripts print the documents, so the owner can tell which side is older.
+  const asked = await capabilities(exec);
   const params = {
     command: line,
-    program: command,
     ...(issue === undefined ? {} : mismatchOf(json, schema, issue)),
-    ...(await printedBy(exec, command)),
+    version: typeof asked === 'string' ? null : asked.version,
   };
   return { ok: false, refusal: { code: 'command.shape', params } };
 };
@@ -207,17 +208,6 @@ export const capabilities = async (exec: Exec): Promise<PrintedVersion | 'missin
   const told = await askCedarloom(exec, ['--version']);
   const version = told === null || told === 'stopped' || told.exitCode !== 0 ? null : extractCliVersion(told.stdout);
   return version === null ? 'unknown' : { version };
-};
-
-// The version of a command that printed a document of another shape, so the owner can tell which side is older; for cedarloom
-// the version of its plugin, whose scripts print the documents.
-const printedBy = async (exec: Exec, command: Command): Promise<Record<string, string | null>> => {
-  if (command !== 'cedarloom') {
-    const asked = await exec(command, ['--version']);
-    return { version: asked !== null && asked.exitCode === 0 ? extractCliVersion(asked.stdout) : null };
-  }
-  const asked = await capabilities(exec);
-  return { version: typeof asked === 'string' ? null : asked.version };
 };
 
 // The document of a command that prints a whole one only with exit code 0.

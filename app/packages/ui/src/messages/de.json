@@ -3594,7 +3594,7 @@
     "ui.shortcuts.list": ["Worker, Koordinatoren und geplante Läufe"],
     "ui.shortcuts.local": ["Die Schaltflächen auf dieser Seite ändern nur den Watcher auf diesem Rechner."],
     "ui.shortcuts.logs": ["Letzte Protokollzeilen"],
-    "ui.shortcuts.needs-owner": ["Offene Pull Requests mit dem Label needs-owner"],
+    "ui.shortcuts.needs-owner": ["Offene Pull Requests für dich"],
     "ui.shortcuts.none": ["Keine."],
     "ui.shortcuts.open-report": ["Nutzungsbericht öffnen"],
     "ui.shortcuts.report": ["Nutzungsbericht"],

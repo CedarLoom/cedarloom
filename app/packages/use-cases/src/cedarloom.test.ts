@@ -391,7 +391,6 @@ describe('a document of another shape', () => {
     });
     const params = {
       command: 'cedarloom config compare',
-      program: 'cedarloom',
       field: '$.rows.0.key',
       expected: 'string',
       received: 'missing',

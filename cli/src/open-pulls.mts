@@ -36,7 +36,7 @@ export const checksState = (checks: PrCheck[]) => (!checks.length ? 'none' : all
 
 type OpenPr = { number: number; title: string; url: string; headRefName: string; author: { login: string } | null; mergeStateStatus: string; reviewDecision: string; labels: { name: string }[]; checks: PrCheck[]; createdAt?: string | null };
 type Sources = { login: string; names: Map<string, Labels | Error>; polled: PolledPulls | null; owned: Map<string, Owned>; watcher: (key: string) => string | null; local: boolean };
-type OpenLists = ({ prs: OpenPr[] | null } | null)[];
+type OpenLists = ({ count?: number | null; prs: OpenPr[] | null } | null)[];
 // The open pull requests of each of repos: the watcher's last poll's, else the host's, which local never asks. A poll that read the lists
 // without who wrote each check cannot tell a review bot's, so where the config names bots the host is asked.
 async function openLists(repos: string[], polled: PolledPulls | null, local: boolean): Promise<(OpenLists | Error)[]> {
@@ -50,6 +50,8 @@ async function openLists(repos: string[], polled: PolledPulls | null, local: boo
   return buckets.map((bucket, k) => {
     const list = bucket ? [{ prs: bucket.prs }] : asked[next++] ?? [];
     if (bucket || (!local && !(list instanceof Error))) readAt(repos[k]!, bucket?.polled);
+    // shortcut: the newest 100 open pull requests only; read on once a repository has more.
+    if (!(list instanceof Error) && (list[0]?.count ?? 0) > 100) warn(`${repos[k]}: only the newest 100 open pull requests are read`);
     return list;
   });
 }

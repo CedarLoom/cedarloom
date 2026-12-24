@@ -269,7 +269,7 @@ const stepsRoutes = (app: FastifyInstance, machine: Machine): Remembered<unknown
  * /api/watcher/list, /api/watcher/repos, /api/needs-owner, /api/overview, /api/pulls, /api/pulls/view, /api/projects, /api/queue, /api/setup, /api/tasks, /api/cost,
  * /api/metrics, /api/report, /api/scores, /api/score/estimate, /api/score/unscored, /api/improvements, /api/mishaps, /api/features, /api/accounts, /api/watcher/runs, /api/resources, /api/resources/past and
  * /api/logs (the watcher's log lines of a window and least level), /api/choices, /api/needs-human-never, /api/bench/suites and
- * /api/bench/candidate: the reads of the cedarloom command and gh. GET /api/bench: the bench's recorded runs.
+ * /api/bench/candidate: the reads of the cedarloom command. GET /api/bench: the bench's recorded runs.
  * The config, todo, status, repos, overview, pulls, projects, setup, cost and report reads take seconds, most of them crawling GitHub: they answer at
  * once with their last answer, after a start with the one stored before it, and start a fresh read at most once a minute.
  * The overview, pulls, todo and projects reads take what the watcher's polls store, and start one as that changes, not before.

@@ -3388,7 +3388,7 @@
     "ui.shortcuts.list": ["Workers, coordinators and scheduled runs"],
     "ui.shortcuts.local": ["The buttons on this page change only the watcher on this machine."],
     "ui.shortcuts.logs": ["Last log lines"],
-    "ui.shortcuts.needs-owner": ["Open pull requests labeled needs-owner"],
+    "ui.shortcuts.needs-owner": ["Open pull requests that need you"],
     "ui.shortcuts.none": ["None."],
     "ui.shortcuts.open-report": ["Open the usage report"],
     "ui.shortcuts.report": ["Usage report"],

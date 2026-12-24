@@ -385,7 +385,7 @@ msgstr "Workers, coordinators and scheduled runs"
 
 #. js-lingui-explicit-id
 msgid "ui.shortcuts.needs-owner"
-msgstr "Open pull requests labeled needs-owner"
+msgstr "Open pull requests that need you"
 
 #. js-lingui-explicit-id
 msgid "ui.shortcuts.repos"

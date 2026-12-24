@@ -10,7 +10,7 @@ import { openSession, startApp } from './started-app.ts';
 const root = realpathSync(mkdtempSync(join(tmpdir(), 'cedarloom-schemathesis-')));
 mkdirSync(join(root, '.git'));
 const CLONE = 'acme/docs';
-// The fake cedarloom, gh and git first on the PATH, and a state folder of its own: no route changes real ones.
+// The fake cedarloom and git first on the PATH, and a state folder of its own: no route changes real ones.
 const env = {
   ...process.env,
   CEDARLOOM_STATE_DIR: join(root, '.state'),

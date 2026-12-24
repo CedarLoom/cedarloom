@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
 import { githubIssues } from '../src/tracker/github/issues.mts';
-import { pageReads } from '../src/tracker/github/page-reads.mts';
+import { pageReads, projectFacts } from '../src/tracker/github/page-reads.mts';
 import { github, githubLinks } from '../src/tracker/github/repository.mts';
 import { AGENT_LINE } from '@cedarloom/shared/thread';
 
@@ -422,13 +422,15 @@ test('github openPullRequests: each listed pull request has the paths of its fir
   assert.deepEqual([open.prs[0].files, open.prs[0].changedFiles], [[{ path: 'src/a.ts' }], 101]);
 });
 
-test('github pageReads: a release, a default branch or a comparison GitHub failed to read leaves the facts out, and an answer without errors keeps them', () => {
+test('github project facts: a release, a default branch or a comparison GitHub failed to read is left out of the page reads and refused on its own, and an answer without errors keeps them', () => {
   const data = { r0: { nameWithOwner: 'o/r', latestRelease: null, defaultBranchRef: { name: 'main', target: null }, refs: { nodes: [] }, file: null } };
-  const facts = (...path) => {
-    const gh = () => { if (!path.length) return JSON.stringify({ data }); throw Object.assign(new Error('gh: exit 1'), { stdout: JSON.stringify({ data, errors: [{ path: ['r0', ...path] }] }) }); };
-    return pageReads(gh, [{ repo: 'o/r', labels: [], items: [], pulls: [], comments: [], facts: true }])[0].facts;
-  };
+  const answer = (path) => () => { if (!path.length) return JSON.stringify({ data }); throw Object.assign(new Error('gh: exit 1'), { stdout: JSON.stringify({ data, errors: [{ path: ['r0', ...path] }] }) }); };
+  const facts = (...path) => pageReads(answer(path), [{ repo: 'o/r', labels: [], items: [], pulls: [], comments: [], facts: true }])[0].facts;
   assert.deepEqual(facts(), { release: null, unreleased: null, defaultBranch: 'main', checks: null });
-  for (const path of [['latestRelease'], ['defaultBranchRef', 'target', 'statusCheckRollup'], ['refs', 'nodes', 0, 'compare']]) assert.equal(facts(...path), undefined, path.join('.'));
+  for (const path of [['latestRelease'], ['defaultBranchRef', 'target', 'statusCheckRollup'], ['refs', 'nodes', 0, 'compare']]) {
+    assert.equal(facts(...path), undefined, path.join('.'));
+    assert.throws(() => projectFacts(answer(path), ['o/r']), /o\/r: GitHub gave an error/, path.join('.'));
+  }
+  assert.deepEqual(projectFacts(answer([]), ['o/r']), [facts()]);
   assert.notEqual(facts('file'), undefined);
 });
