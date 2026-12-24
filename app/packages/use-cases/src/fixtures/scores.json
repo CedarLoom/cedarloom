@@ -64,7 +64,9 @@
       "repo": "acme/app",
       "issue": 42,
       "pr": 51,
-      "job": "acme-app-42-1"
+      "job": "acme-app-42-1",
+      "judged": true,
+      "wrong": false
     },
     {
       "at": "2026-12-09T16:03:05.502Z",
@@ -75,7 +77,9 @@
       "repo": "acme/site",
       "issue": 7,
       "pr": null,
-      "job": "acme-site-7-2"
+      "job": "acme-site-7-2",
+      "judged": true,
+      "wrong": false
     },
     {
       "at": "2026-12-09T11:47:31.990Z",
@@ -86,7 +90,9 @@
       "repo": null,
       "issue": null,
       "pr": null,
-      "job": null
+      "job": null,
+      "judged": false,
+      "wrong": false
     },
     {
       "at": "2026-12-08T10:20:13.004Z",
@@ -97,7 +103,30 @@
       "repo": "acme/app",
       "issue": 40,
       "pr": 44,
-      "job": "acme-app-40-1"
+      "job": "acme-app-40-1",
+      "judged": true,
+      "wrong": false
+    }
+  ],
+  "mine": [
+    {
+      "at": "2026-12-10T10:00:00.000Z",
+      "verdict": "usable",
+      "reasons": ["too-much-code"],
+      "note": "Two helpers nobody calls.",
+      "task": "acme/app#12"
+    }
+  ],
+  "judges": [
+    {
+      "judge": "claude sonnet",
+      "tasks": 12,
+      "agreement": 0.75
+    },
+    {
+      "judge": "codex gpt-6",
+      "tasks": 3,
+      "agreement": null
     }
   ]
 }

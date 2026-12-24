@@ -240,6 +240,10 @@ msgid "bench.no-suggestion"
 msgstr "The bench no longer suggests the change you confirmed for {risk} work in the suite {suite}. Check its comparison again."
 
 #. js-lingui-explicit-id
+msgid "kaizen.running"
+msgstr "{kind, select, score {A score run} causes {A search for causes} other {A run}} is still going. Start another once it ends, or stop it."
+
+#. js-lingui-explicit-id
 msgid "bench.running"
 msgstr "The suite {suite} has been running since {started}. Start another bench run once it ends."
 
@@ -249,11 +253,11 @@ msgstr "The watcher is not running. Start it with cedarloom start."
 
 #. js-lingui-explicit-id
 msgid "attention.poll-stale"
-msgstr "The watcher's last poll ended {minutes} minutes ago, more than the {limit} minutes of app.stalePollMinutes."
+msgstr "The watcher's last poll ended {minutes} minutes ago, and it gave no sign of life for more than the {limit} minutes of app.stalePollMinutes."
 
 #. js-lingui-explicit-id
 msgid "attention.round-long"
-msgstr "A round has been running for {minutes} minutes, more than the {limit} minutes of app.stalePollMinutes."
+msgstr "A round has been running for {minutes} minutes, and the watcher gave no sign of life for more than the {limit} minutes of app.stalePollMinutes."
 
 #. js-lingui-explicit-id
 msgid "attention.task-gave-up"

@@ -70,7 +70,7 @@ The report and `bench show` give each configuration these measures over its trie
 
 ### Judge score
 
-The judge that confirms the findings also scores the final diff of each solved run from 0 to 1 with a reason: 1 is ready to merge as it is, 0.5 usable after changes, 0 not usable. A run that failed its tests, crashed or reached its time limit or token cap scores 0 without the judge. A solved run without a judge score reads `not scored`; `bench rescore` adds it.
+The judge that confirms the findings also scores the final diff of each solved run from 0 to 1 with a reason: 1 is ready to merge as it is, 0.5 usable after changes, 0 not usable. A run that failed its tests, crashed or reached its time limit or token cap scores 0 without the judge. A solved run without a judge score reads `not scored`; `bench rescore` adds it. [Your own score](../monitor.md#your-own-scores) of a run, with `cedarloom score --try <trial> --mine good|usable|bad`, counts instead of the judge's; `bench show <run> --json` names each try's `trial`.
 
 ### Runs and tries
 

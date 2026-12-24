@@ -18,7 +18,7 @@ const LOG_LEVEL: LogLevel = 'info';
 const SCHEDULE_HOURS = 8;
 // The hours a pull request with cl:session and no worker on it stays unchanged, or an issue claim goes without a heartbeat, before the watcher removes the label.
 const SESSION_HOURS = 2;
-// When the app's Home marks the watcher's last poll red (older than these minutes), a task that gave up red (within these hours)
+// When the app's Home marks the watcher red (no sign of life for these minutes), a task that gave up red (within these hours)
 // and an account amber (within these points of its usage line).
 const APP_THRESHOLDS = { stalePollMinutes: 10, failedTaskHours: 24, usageNearPoints: 5 };
 type AppThresholds = typeof APP_THRESHOLDS;
@@ -234,7 +234,7 @@ export function watchForms(d: WatchSettings): Record<string, Schema> {
       logDays: whole(RANGE.logDays, 'The days the watcher keeps its log and task records.', d.watch.logDays),
     }, 'What the watcher polls and how it logs.'),
     app: fields({
-      stalePollMinutes: ruled(POSITIVE, whole(RANGE.positive, 'The minutes after which Home marks the watcher\'s last poll red.', d.app.stalePollMinutes)),
+      stalePollMinutes: ruled(POSITIVE, whole(RANGE.positive, 'The minutes without a sign of life from the watcher after which Home marks it red.', d.app.stalePollMinutes)),
       failedTaskHours: ruled(POSITIVE, whole(RANGE.positive, 'The hours within which Home marks a task that gave up red.', d.app.failedTaskHours)),
       usageNearPoints: ruled(POSITIVE, whole(RANGE.positive, 'The points below its usage line within which Home marks an account amber.', d.app.usageNearPoints)),
     }, 'The thresholds of the app\'s Home.'),

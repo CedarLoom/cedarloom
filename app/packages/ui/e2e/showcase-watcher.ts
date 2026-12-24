@@ -95,6 +95,7 @@ const pull = (repo: string, number: number) => `https://github.com/${repo}/pull/
 
 export const overview = {
   since: '2026-12-10T14:20:00.000Z',
+  reads: [],
   health: {
     running: true,
     pid: 48213,
@@ -317,6 +318,7 @@ export const queue = {
 };
 
 export const todo = {
+  reads: [],
   steps: [
     {
       kind: 'needs-owner',
@@ -465,6 +467,9 @@ export const scores = {
       repo: APP,
       issue: 84,
       pr: 87,
+      job: 'web-84-1',
+      judged: false,
+      wrong: false,
     },
     {
       at: '2026-12-08T15:05:10.000Z',
@@ -475,6 +480,9 @@ export const scores = {
       repo: CLI,
       issue: 131,
       pr: 133,
+      job: 'cli-131-1',
+      judged: false,
+      wrong: false,
     },
     {
       at: '2026-12-07T11:30:00.000Z',
@@ -485,13 +493,43 @@ export const scores = {
       repo: null,
       issue: null,
       pr: null,
+      job: null,
+      judged: false,
+      wrong: false,
     },
+  ],
+  mine: [],
+  judges: [{ judge: 'claude sonnet', tasks: 14, agreement: 0.86 }],
+};
+// What waits on Kaizen: two finished tasks no one scored, and failures in two repositories.
+export const unscored = {
+  tasks: [
+    {
+      task: `${TIDE}#95`,
+      jobs: [{ job: 'tide-95-1', scorers: ['efficiency'], tokens: 14_200 }],
+      unreadable: [],
+      tokens: 14_200,
+    },
+    {
+      task: `${FIELD}#47`,
+      jobs: [{ job: 'field-47-1', scorers: ['efficiency'], tokens: 9_800 }],
+      unreadable: [],
+      tokens: 9_800,
+    },
+  ],
+  tokens: 24_000,
+};
+export const causesPlan = {
+  projects: [
+    { repo: TIDE, failures: 5, waiting: 3, tokens: 31_000 },
+    { repo: FIELD, failures: 2, waiting: 1, tokens: 18_500 },
   ],
 };
 export const improvements = {
   window: kaizenWindow,
   causes: [
     {
+      repo: null,
       cause: 'gate skipped before push',
       surface: 'skills/workflow/SKILL.md',
       runs: 3,
@@ -502,6 +540,7 @@ export const improvements = {
       issue: { number: 58, url: `https://github.com/${FIELD}/issues/58`, state: 'open' },
     },
     {
+      repo: null,
       cause: 'repeated failing command',
       surface: 'instructions/working-rules.md',
       runs: 2,
@@ -512,6 +551,7 @@ export const improvements = {
       issue: { number: 51, url: `https://github.com/${FIELD}/issues/51`, state: 'closed' },
     },
     {
+      repo: null,
       cause: 'unchanged files reread',
       surface: 'instructions/working-rules.md',
       runs: 1,

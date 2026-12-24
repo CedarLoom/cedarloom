@@ -18,7 +18,6 @@ import { When } from './when.tsx';
 
 type Pull = components['schemas']['PullList']['pullRequests'][number];
 
-const EVERY_MS = 60_000;
 // How many pull requests show before Show all.
 const FIRST = 10;
 
@@ -65,7 +64,6 @@ const usePulls = (client: Api) =>
     request: () => client.GET('/api/pulls'),
     rows: () => client.GET('/api/pulls/rows'),
     some: ({ pullRequests }) => pullRequests.length > 0,
-    every: EVERY_MS,
   });
 
 /** The owner's open pull requests in the watched repositories as `cedarloom pr` lists them, those that need the owner first. */

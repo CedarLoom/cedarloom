@@ -945,6 +945,9 @@
           "created_by": ["Created by"],
           "active": ["Active time"],
           "configuration": ["Configuration"],
+          "judge": ["Judge"],
+          "shared_tasks": ["Tasks you both scored"],
+          "agreement": ["Agrees with you"],
           "other": [["column"]]
         }
       ]
@@ -2099,7 +2102,37 @@
         }
       ]
     ],
-    "ui.kaizen.chart": ["Pass rate of ", ["scorer"], " per day"],
+    "ui.kaizen.ask": [
+      [
+        "kind",
+        "select",
+        {
+          "score": [["count", "plural", { "one": ["Score ", "#", " task"], "other": ["Score ", "#", " tasks"] }]],
+          "other": ["Find the causes in ", ["repo"]]
+        }
+      ],
+      "? This takes about ",
+      ["tokens"],
+      " input tokens; output tokens are not counted."
+    ],
+    "ui.kaizen.card": [
+      [
+        "card",
+        "select",
+        {
+          "score": ["Score finished tasks"],
+          "own": ["Give your own scores"],
+          "causes": ["Find causes"],
+          "decide": ["Decide proposals"],
+          "other": [["card"]]
+        }
+      ]
+    ],
+    "ui.kaizen.chart": ["Passed and failed checks of ", ["scorer"], " per day"],
+    "ui.kaizen.confirm": ["Start"],
+    "ui.kaizen.cost": [
+      ["paid", "select", { "yes": ["About ", ["tokens"], " input tokens"], "other": ["Free: no model runs"] }]
+    ],
     "ui.kaizen.dated": [
       [
         "status",
@@ -2125,6 +2158,7 @@
             "No rubric scorer graded a run in this window. CedarLoom grades a sample of the watcher's finished jobs with its rubric scorers."
           ],
           "failed": ["No graded run failed in this window."],
+          "judges": ["No judge scored a task yet."],
           "causes": [
             "No ranked causes in this window. The kaizen skill ranks the causes of failed jobs, owner corrections and failed rubric scores, and files a proposal issue for each cause that recurs."
           ],
@@ -2155,19 +2189,53 @@
       ]
     ],
     "ui.kaizen.local": ["local session"],
+    "ui.kaizen.no-failures": ["No project has a failure in this window."],
+    "ui.kaizen.pick": ["Pick ", ["task"]],
+    "ui.kaizen.progress": [
+      ["done"],
+      " of ",
+      ["total", "plural", { "one": ["#", " task"], "other": ["#", " tasks"] }],
+      " done"
+    ],
+    "ui.kaizen.project": ["Project"],
+    "ui.kaizen.project-new": [["repo"], " (", ["count"], " new)"],
+    "ui.kaizen.proposals": ["Show the proposals"],
+    "ui.kaizen.result": [["result", "select", { "passed": ["Passed"], "other": ["Failed"] }]],
+    "ui.kaizen.scored": [
+      [
+        "graded",
+        "plural",
+        {
+          "0": ["not graded"],
+          "one": [["passed"], " of ", "#", " check passed"],
+          "other": [["passed"], " of ", "#", " checks passed"]
+        }
+      ]
+    ],
     "ui.kaizen.section": [
       [
         "section",
         "select",
         {
           "tokens": ["Tune and scorer tokens"],
-          "rates": ["Pass rate per day by scorer"],
+          "rates": ["Passed and failed checks per day by scorer"],
           "failed": ["Failed runs"],
           "causes": ["Ranked causes"],
           "mishaps": ["Causes by Seen lines"],
           "proposals": ["Proposals"],
-          "unscored": ["Unscored tasks"],
+          "actions": ["What you can do"],
+          "judges": ["How often each judge agrees with you"],
           "other": [["section"]]
+        }
+      ]
+    ],
+    "ui.kaizen.start": [
+      [
+        "kind",
+        "select",
+        {
+          "score": [["count", "plural", { "one": ["Score ", "#", " task"], "other": ["Score ", "#", " tasks"] }]],
+          "other": ["Find causes"]
         }
       ]
     ],
@@ -2185,6 +2253,44 @@
         }
       ]
     ],
+    "ui.kaizen.step": [
+      [
+        "step",
+        "select",
+        {
+          "read": ["Reading the failures of ", ["repo"]],
+          "group": [
+            [
+              "failures",
+              "plural",
+              {
+                "one": ["Grouping ", "#", " failure of ", ["repo"], " by cause"],
+                "other": ["Grouping ", "#", " failures of ", ["repo"], " by cause"]
+              }
+            ]
+          ],
+          "other": [
+            ["repo"],
+            ": ",
+            [
+              "causes",
+              "plural",
+              { "0": ["no cause found"], "one": ["#", " cause found"], "other": ["#", " causes found"] }
+            ],
+            ", ",
+            [
+              "proposals",
+              "plural",
+              { "0": ["no new proposal"], "one": ["#", " new proposal"], "other": ["#", " new proposals"] }
+            ]
+          ]
+        }
+      ]
+    ],
+    "ui.kaizen.stop": ["Stop"],
+    "ui.kaizen.stopped": [
+      ["kind", "select", { "score": ["Stopped. A task that ended before keeps its scores."], "other": ["Stopped."] }]
+    ],
     "ui.kaizen.tab": [
       [
         "tab",
@@ -2199,6 +2305,7 @@
         }
       ]
     ],
+    "ui.kaizen.tasks": [["card", "select", { "score": ["Pick tasks"], "other": ["Show the tasks"] }]],
     "ui.kaizen.tile": [
       [
         "tile",
@@ -2221,6 +2328,60 @@
       " (",
       ["unread", "plural", { "one": ["#", " run unread"], "other": ["#", " runs unread"] }],
       ")"
+    ],
+    "ui.kaizen.too-few": ["too few to say"],
+    "ui.kaizen.waiting": [
+      [
+        "card",
+        "select",
+        {
+          "score": [
+            [
+              "count",
+              "plural",
+              {
+                "0": ["No task of the last 7 days waits for a score."],
+                "one": ["#", " task of the last 7 days waits for a score."],
+                "other": ["#", " tasks of the last 7 days wait for a score."]
+              }
+            ]
+          ],
+          "own": [
+            [
+              "count",
+              "plural",
+              {
+                "0": ["No task finished in this window waits for your score."],
+                "one": ["#", " task finished in this window has no score of yours."],
+                "other": ["#", " tasks finished in this window have no score of yours."]
+              }
+            ]
+          ],
+          "causes": [
+            [
+              "count",
+              "plural",
+              {
+                "0": ["No new failure in this window since the last search."],
+                "one": ["#", " new failure in this window since the last search."],
+                "other": ["#", " new failures in this window since the last search."]
+              }
+            ]
+          ],
+          "decide": [
+            [
+              "count",
+              "plural",
+              {
+                "0": ["No proposal waits for you."],
+                "one": ["#", " proposal waits for you."],
+                "other": ["#", " proposals wait for you."]
+              }
+            ]
+          ],
+          "other": [["count"]]
+        }
+      ]
     ],
     "ui.kept": ["From the last read, ", ["ago"], "."],
     "ui.kept.failed": ["The newest read failed: ", ["reason"], " This answer is from the read before, ", ["ago"], "."],
@@ -2410,6 +2571,30 @@
     "ui.overview.watcher": [
       ["running", "select", { "pid": ["Running, process ", ["pid"]], "yes": ["Running"], "other": ["Stopped"] }]
     ],
+    "ui.owner-score.kept": ["Saved"],
+    "ui.owner-score.note": ["Note (optional)"],
+    "ui.owner-score.of": ["Your score of ", ["task"]],
+    "ui.owner-score.open": ["Your score"],
+    "ui.owner-score.reason": [
+      [
+        "reason",
+        "select",
+        {
+          "right_result": ["Right result"],
+          "too_much_code": ["Too much code"],
+          "hard_to_read": ["Hard to read"],
+          "asked_too_much": ["Asked too much"],
+          "wrong_scope": ["Wrong scope"],
+          "other": [["reason"]]
+        }
+      ]
+    ],
+    "ui.owner-score.save": ["Save reasons and note"],
+    "ui.owner-score.verdict": [
+      ["verdict", "select", { "good": ["Good"], "usable": ["Usable"], "bad": ["Bad"], "other": [["verdict"]] }]
+    ],
+    "ui.owner-score.was-wrong": ["You said the judge was wrong"],
+    "ui.owner-score.wrong": ["The judge was wrong"],
     "ui.palette.action": [
       ["action", "select", { "doctor": ["Run the doctor"], "stop": ["Stop the watcher"], "other": [["action"]] }]
     ],
@@ -3099,24 +3284,6 @@
       " (output tokens are not counted)."
     ],
     "ui.score.job": [["job"], ": ", ["scorers"], " (", ["tokens"], " tokens)"],
-    "ui.score.many.all": ["Score all ", ["count"], " shown (about ", ["tokens"], " input tokens)"],
-    "ui.score.many.intro": [
-      [
-        "count",
-        "plural",
-        { "one": ["#", " finished task has no score."], "other": ["#", " finished tasks have no score."] }
-      ]
-    ],
-    "ui.score.many.none": ["Every finished task in this filter has a score."],
-    "ui.score.many.pick": ["Pick ", ["task"]],
-    "ui.score.many.picked": ["Score picked (", ["count"], ", about ", ["tokens"], " input tokens)"],
-    "ui.score.many.state": [
-      [
-        "state",
-        "select",
-        { "scoring": ["Scoring…"], "scored": ["Scored"], "failed": ["Not graded"], "other": [["state"]] }
-      ]
-    ],
     "ui.score.open": ["Score"],
     "ui.score.session": ["session"],
     "ui.score.unreadable": ["Cannot be scored, as the transcript cannot be read: ", ["jobs"]],

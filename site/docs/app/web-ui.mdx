@@ -42,7 +42,7 @@ The Filter button under the brand narrows Home (all but its attention list), Boa
 - Cost and Metrics pass it to `cedarloom measures` as `--repo` or `--owner`, so their figures per period cover only those repositories. The repositories go without a count there.
 - A bench run belongs to the repository it ran in, as `cedarloom bench run` records it, else to that of its task when the task is an issue `owner/repo#n`.
 - An item without a repository counts under Unknown repository while no filter is on, and is hidden while one is; the note then says how many it hides.
-- On Kaizen the ranked causes name no repository and stay whole. On the Mishaps tab, a Seen line that names no repository counts only while no filter is on.
+- On Kaizen the ranked causes stay whole. On the Mishaps tab, a Seen line that names no repository counts only while no filter is on.
 - Usage report leaves its held starts and mishaps whole, since they name no repository.
 
 ## Reads
@@ -50,7 +50,7 @@ The Filter button under the brand narrows Home (all but its attention list), Boa
 - A read that fails says why, with Try again, which reads again in place.
 - An answer from the app's memory stays when the read after it fails, with a note that says why and no Try again, since the app starts that read again at most once a minute. Until a first answer arrives, a failed read stands for that minute, so Try again within it shows the same failure.
 - When a read of Home, Board, Pull requests, Owner steps or Health runs longer than two seconds, a line beside its loader says what it reads, such as pull requests from GitHub.
-- The views that read again every minute wait while their browser tab is hidden, and read at once when it shows again after a minute or more.
+- What the watcher stores is read again as each of its polls ends, or every minute once the last one is six minutes old, the rest every minute where its section says so. Both wait while their browser tab is hidden, and read once it shows again.
 
 ## Views
 
@@ -68,7 +68,7 @@ See at a glance what needs you, whether the watcher is healthy and what it is wo
 
 The first view when the app opens, at `/`. A verdict counts the problems and the items that wait for you, or says All clear. The attention list below it shows the problems in red first:
 
-- The watcher is not running, or its last poll is older than `app.stalePollMinutes` (default 10). While a round runs, its own age counts instead.
+- The watcher is not running, or gave no sign of life for `app.stalePollMinutes` (default 10). A round that goes on gives one at each step, so a long round alone is no problem.
 - A task gave up (failed, refused, timed out or stalled) within the last `app.failedTaskHours` (default 24). The task's outcome counts, not each job's: once the watcher retries it, the task leaves the list.
 - A check of `cedarloom doctor` failed.
 - CedarLoom took critical choices for you in the last 24 hours, counted in one row that leads to them.
@@ -81,7 +81,7 @@ The usage chip in the top bar shows the agent closest to its limit. Its card has
 
 The bell in the top bar counts the new problems and items and the open owner gates, and opens the same cards in a drawer, each with Mark seen and Dismiss.
 
-Below, from `cedarloom overview`: the watcher's health with since when it runs, from `cedarloom status`, its work in progress with the jobs set aside, from `cedarloom list`, your open and merged pull requests, held starts and the next start. It reads them again every minute.
+Below, from `cedarloom overview`: the watcher's health with since when it runs, from `cedarloom status`, its work in progress with the jobs set aside, from `cedarloom list`, your open and merged pull requests, held starts and the next start. It reads them again as each poll of the watcher ends.
 
 Latest warnings and errors shows the newest four warning and error lines of the watcher's log in the last 24 hours, as the Logs tab of Health shows them, with a link to it.
 
@@ -105,7 +105,7 @@ Follow every issue from ready to merged across your repositories.
 
 ![The Board: ready issues in start order, two workers in progress, pull requests in review (one waits on a question for you) and the day's merges.](../../../app/docs/screenshots/board-light.png#gh-light-mode-only)![The Board: ready issues in start order, two workers in progress, pull requests in review (one waits on a question for you) and the day's merges.](../../../app/docs/screenshots/board-dark.png#gh-dark-mode-only)
 
-From `cedarloom overview` and `queue`, read again every minute, and `cedarloom todo`, read when the view opens:
+From `cedarloom overview`, `queue` and `todo`, read again as each poll of the watcher ends:
 
 - Ready: issues in start order, each with its `cl:p` rank, its size and how many issues it unblocks. Blocked issues follow with their blockers.
 - In progress: each job with its age, and each job the watcher set aside, from `cedarloom list`.
@@ -128,7 +128,7 @@ From `cedarloom queue`: what starts next from every source, in start order. To t
 
 See your open pull requests and what each one waits for.
 
-From `cedarloom pr`, read again every minute: your open pull requests in the watched repositories, those that need you first, with why, or what the watcher last said. Each row has its checks, with the review bots' checks that nothing waits on below them, its merge state and review, the workers on it, when it opened and, where there is one, the next step: Open to merge, Open on GitHub or Double cap.
+From `cedarloom pr`, read again as each poll of the watcher ends: your open pull requests in the watched repositories, those that need you first, with why, or what the watcher last said. Each row has its checks, with the review bots' checks that nothing waits on below them, its merge state and review, the workers on it, when it opened and, where there is one, the next step: Open to merge, Open on GitHub or Double cap.
 
 A pull request opens its own page, from `cedarloom pr <owner/repo#n>`. While it is open, the page starts with what it waits for: you, a branch rule or the watcher. Then:
 
@@ -183,13 +183,13 @@ Compare how the watcher's tasks went, by who created them, status, model, period
 
 ![Tasks: the filters, tiles with the count, median score, first-time green rate and median tokens per merged change, the weekly trends, then finished and running tasks with outcome, score, time to merge, rounds and tokens; one failed, one closed, one waiting for you.](../../../app/docs/screenshots/tasks-light.png#gh-light-mode-only)![Tasks: the filters, tiles with the count, median score, first-time green rate and median tokens per merged change, the weekly trends, then finished and running tasks with outcome, score, time to merge, rounds and tokens; one failed, one closed, one waiting for you.](../../../app/docs/screenshots/tasks-dark.png#gh-dark-mode-only)
 
-From `cedarloom tasks`, read once when the view opens. The filters open the view: a search in title and number, Created by (your team, outside contributors, bots or one person), Status, Model and Period, and under More filters Built by, Work done, Problem, Agent, Risk, Priority and Flow. Each value names how many tasks have it, several filters keep the tasks that have them all, the address keeps the choice and Clear filters drops it. [Task filters](../../../docs/monitor.md#task-filters) explains the values. The tiles, charts and list follow the filters. Four tiles: the shown tasks with how many merged and failed, their median score, their first-time green rate and their median tokens per merged change. Charts below them show the score, the first-time green rate and the tokens per merged change per week. Then a table of each flow template's ended runs in a period (week, month or quarter, from `cedarloom run list --since`): its failure rate (runs with outcome `failed`), mean run time and run count, sortable by any column. A Refresh select (off, every 10 s or every 30 s, 30 s at first) reads the table again in place. Last, the finished and running tasks with title, who created them, outcome, score, time to merge, rounds and tokens, in the order Sort names.
+From `cedarloom tasks`, read once when the view opens. The filters open the view: a search in title and number, Created by (your team, outside contributors, bots or one person), Status, Model and Period, and under More filters Built by, Work done, Problem, Agent, Risk, Priority and Flow. Each value names how many tasks have it, several filters keep the tasks that have them all, the address keeps the choice and Clear filters drops it. [Task filters](../../../docs/monitor.md#task-filters) explains the values. The tiles, charts and list follow the filters. Four tiles: the shown tasks with how many merged and failed, their median score, their first-time green rate and their median tokens per merged change. Charts below them show the score, the first-time green rate and the tokens per merged change per week. Then a table of each flow template's ended runs in a period (week, month or quarter, from `cedarloom run list --since`): its failure rate (runs with outcome `failed`), mean run time and run count, sortable by any column. A Refresh select (off, every 10 s or every 30 s, 30 s at first) reads the table again in place. Last, the finished and running tasks with title, who created them, outcome, score, time to merge, rounds and tokens, in the order Sort names. A finished one has a Your score button.
 
 See where one task spent its time and tokens.
 
 ![One task opened on its timeline: build, review, a fix after red CI, CI again and merge.](../../../app/docs/screenshots/task-light.png#gh-light-mode-only)![One task opened on its timeline: build, review, a fix after red CI, CI again and merge.](../../../app/docs/screenshots/task-dark.png#gh-dark-mode-only)
 
-A task opens its phases with their time and tokens, and links its issue, its pull request and, once a pull request is recorded, that pull request's page. Its Runs tab opens each run with a summary: its trigger, the agent that works it, its pull request's head commit, status, total time and artifact count, and for a running step a live elapsed time with a bar against the mean time of that step's ended runs (a moving bar while none ended). Each step shows how it ended and, where it was skipped or failed, why. The same Refresh select reads the runs again in place. Its Scores tab sets each phase's time beside its typical time, the median over the finished tasks of the same repository that spent time in it, and marks a phase that took over twice as long. The time waiting for you shows apart, as your time, not the agents'. Under the phases, a merged task names the phases whose time cost its score points: the score's time part counts from the claim to the merge less the waits for you and for CI, an overlap once, by `waits` of `cedarloom tasks --json`, and the first hour costs nothing. A task of an issue has an Add to bench button, which opens a form before it adds anything. You pick the suite, one that `cedarloom bench list --json` lists or a new name, with `default` first, and its scope: `user`, your suite folder for every repository on this machine, or `project`, `.cedarloom/bench` of the repository the app runs in. Picking a listed suite picks the scope that holds it, the project's when both do, as `cedarloom bench run` takes the project's first. A suite goes by its file's name, which `--suite` takes. The form then shows why the task is a candidate, from `cedarloom bench add --dry-run --json`: the suite file it would go into, its kind and size, its tries and score as `cedarloom bench suggest` ranks it, and the checks that grade a run. A task the suite holds already, or one of another repository, shows the refusal instead. Add runs `cedarloom bench add <owner/repo#n> --suite <name> --scope <scope>` and shows what it printed.
+A task opens its phases with their time and tokens, and links its issue, its pull request and, once a pull request is recorded, that pull request's page. Its Runs tab opens each run with a summary: its trigger, the agent that works it, its pull request's head commit, status, total time and artifact count, and for a running step a live elapsed time with a bar against the mean time of that step's ended runs (a moving bar while none ended). Each step shows how it ended and, where it was skipped or failed, why. The same Refresh select reads the runs again in place. Its Scores tab sets each phase's time beside its typical time, the median over the finished tasks of the same repository that spent time in it, and marks a phase that took over twice as long. The time waiting for you shows apart, as your time, not the agents'. Under the phases, a merged task names the phases whose time cost its score points: the score's time part counts from the claim to the merge less the waits for you and for CI, an overlap once, by `waits` of `cedarloom tasks --json`, and the first hour costs nothing. A finished task has a Your score button, on its page and on its row in Tasks: Good, Usable or Bad is kept on the tap, and reasons to tick and a note can follow ([Your own scores](../../../docs/monitor.md#your-own-scores)). A task of an issue has an Add to bench button, which opens a form before it adds anything. You pick the suite, one that `cedarloom bench list --json` lists or a new name, with `default` first, and its scope: `user`, your suite folder for every repository on this machine, or `project`, `.cedarloom/bench` of the repository the app runs in. Picking a listed suite picks the scope that holds it, the project's when both do, as `cedarloom bench run` takes the project's first. A suite goes by its file's name, which `--suite` takes. The form then shows why the task is a candidate, from `cedarloom bench add --dry-run --json`: the suite file it would go into, its kind and size, its tries and score as `cedarloom bench suggest` ranks it, and the checks that grade a run. A task the suite holds already, or one of another repository, shows the refusal instead. Add runs `cedarloom bench add <owner/repo#n> --suite <name> --scope <scope>` and shows what it printed.
 
 A task's Runs tab lists the steps of its runs in the order they started, from `cedarloom run list` and `cedarloom run show`, then each review verdict with its findings, the count the session took of the count its reviewers raised (Experimental), and its freshness: verified at the tree it reviewed, stale, or head not read. It reads them again when a run changes and as its Refresh select says.
 
@@ -312,7 +312,7 @@ See whether the watcher runs, where it hits its limits and which checks fail.
 
 At `/health`, each read shown as soon as it answers: tiles for the watcher, its last poll and how many checks pass, with the count of failed and warning checks, then the failed checks and those with a warning. The checks are those of `cedarloom doctor`: the plugin, gh, the accounts, free disk, the machine config, the rulesets and the watcher. A failed check says what to do.
 
-From `cedarloom overview`, read again every minute: each scope's workers and open pull requests against their caps, as meters that turn amber once full. A worker without a pull request yet counts as open.
+From `cedarloom overview`, read again as each poll of the watcher ends: each scope's workers and open pull requests against their caps, as meters that turn amber once full. A worker without a pull request yet counts as open.
 
 From `cedarloom status`, read again every minute: the watcher's time down and restarts in the last 7 days, and a band of the week with its running and down stretches and a mark at each restart. A run whose log holds no end counts as running until the next one starts.
 
@@ -334,8 +334,13 @@ At `/kaizen`, in four tabs; only the open tab reads.
 
 Scores, the first tab, for the last 7, 30 or 90 days:
 
-- From `cedarloom scores`: each rubric scorer's pass rate per UTC day as a line, broken on a day without a graded run, and its graded and passed runs of the window; then the failed runs, newest first, each with its task on GitHub (or a local session), the judge's label, score and reason.
-- From `cedarloom improvements`: the causes the kaizen skill ranked by runs times severity, with the count of those that yield a proposal and of their issues open and closed, then each cause with its surface, runs, score, issue and why it yields a proposal or not.
+- What you can do, a card each with how many wait. The two that call a model show their estimated input tokens and ask once; a run goes on when you leave the page, one of each kind at a time, and Stop takes the place of its button.
+  - Score finished tasks: the finished tasks of the last 7 days without a score, or the ones you pick, up to 50 in one run of `cedarloom score`. Each task shows its result as it ends.
+  - Give your own scores: the tasks finished in the window without a score of yours, each with its Score button. Free.
+  - Find causes: `cedarloom kaizen improve find` for the project you pick, which needs a clone the watcher knows and an instruction file such as `AGENTS.md`. It fills the causes below and adds local proposals; it files nothing.
+  - Decide proposals: how many wait on the Proposals tab. Free.
+- From `cedarloom scores`: each rubric scorer's passed and failed runs per UTC day as stacked bars, and its graded and passed runs and pass rate of the window; then the failed runs, newest first, each with its task on GitHub (or a local session), the judge's label, score and reason, and on a judge's row "The judge was wrong", which keeps your verdict of that check; then how often each judge agrees with your own scores, of all time, or "too few to say" under ten tasks you both scored.
+- From `cedarloom improvements`: the causes ranked by runs times severity, with the count of those that yield a proposal and of their issues open and closed, then each cause with its project (none for CedarLoom's own instructions), surface, runs, score, issue and why it yields a proposal or not.
 
 Mishaps, at `/kaizen?tab=mishaps`, from `cedarloom mishaps`, counting the Seen lines of the filter's repositories, each named as the watcher names it:
 

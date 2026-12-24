@@ -97,8 +97,12 @@ test('ci.yml: on a ready pull request `check` passes only with every job its cha
   }
 });
 
-test('ci.yml: `check` judges every job but CodeQL, which has its own rule, and no job hides its failure', () => {
-  assert.deepEqual(new Set(jobs.required.needs), new Set(Object.keys(jobs).filter((id) => !['required', 'codeql', 'failure-issue'].includes(id))));
+test('ci.yml: a push to main runs CodeQL and writes the browser caches', () => {
+  assert.deepEqual(run({ event: 'push' }).ran.sort(), ['browser-cache', 'codeql']);
+});
+
+test('ci.yml: `check` judges every job but CodeQL, which has its own rule, and browser-cache, which only a push runs, and no job hides its failure', () => {
+  assert.deepEqual(new Set(jobs.required.needs), new Set(Object.keys(jobs).filter((id) => !['required', 'codeql', 'browser-cache', 'failure-issue'].includes(id))));
   assert.deepEqual(jobs.required.steps.find((step) => step.uses?.startsWith('re-actors/alls-green@')).with, { jobs: '${{ toJSON(needs) }}', 'allowed-skips': '${{ steps.skips.outputs.list }}' });
   for (const [id, job] of Object.entries(jobs)) assert.equal(job['continue-on-error'], undefined, id);
   for (const step of jobs.required.steps) assert.equal(step['continue-on-error'], undefined);

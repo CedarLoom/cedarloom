@@ -1,3 +1,4 @@
+import type { EventEmitter } from 'node:events';
 import { type AppRestart } from '@cedarloom/core';
 import {
   type AnswerStore,
@@ -39,6 +40,8 @@ export interface Machine {
   config: ConfigRead;
   /** A monotonic clock in milliseconds, for the age of a remembered answer. */
   now: () => number;
+  /** Emits `read` as each read of a remembered answer ends, failed or not. */
+  answered: EventEmitter<{ read: [] }>;
   /** The remembered answers that outlast this app. */
   stored: AnswerStore;
   /** This app's version, which a refusal of a command's output shape names. */

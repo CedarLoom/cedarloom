@@ -3,7 +3,7 @@ import type { HealthReport, SetupChecks } from './machine.ts';
 import type { OwnerSteps, WatcherOverview, WatcherRuns } from './watcher-control.ts';
 import type { TaskRecords } from './measures.ts';
 import type { AccountsReport } from './capacity.ts';
-import { choiceEntry, entryState, GAVE_UP, type Marks, stepRef, taskRef } from './attention-entries.ts';
+import { choiceEntry, entryState, GAVE_UP, lastSign, type Marks, stepRef, taskRef } from './attention-entries.ts';
 import type { ChoiceMade } from './choices.ts';
 import type { Code, Finding, Params } from './finding.ts';
 import { failureReason } from './task-reason.ts';
@@ -40,20 +40,29 @@ const DAY = 24 * HOUR;
 const red = (code: Code, params: Params = {}): Finding => ({ code, severity: 'error', params });
 const amber = (code: Code, params: Params = {}): Finding => ({ code, severity: 'warning', params });
 
+/** Whether the watcher gave no sign of life, or without one ended no poll, within the stale-poll limit. */
+export const watcherSilent = (
+  health: Pick<WatcherOverview['health'], 'beat' | 'polled'>,
+  staleMinutes: number,
+  now: number,
+): boolean => {
+  const sign = lastSign(health);
+  // Compared before rounding, so a sign seconds past the limit is stale.
+  return sign !== null && now - Date.parse(sign) > staleMinutes * MINUTE;
+};
+
 const watcherItems = (
   { health }: NonNullable<AttentionReads['overview']>,
   thresholds: AttentionThresholds | null,
   now: number,
 ): Finding[] => {
   if (!health.running) return [red('attention.watcher-stopped')];
-  // While a round runs, its own age counts, not the last poll's.
+  // The item names the age of the round that runs, else of the last poll, in whole minutes as its relative time.
   const since = health.began ?? health.polled;
-  if (thresholds === null || since === null) return [];
-  const age = now - Date.parse(since);
-  // Compared before rounding, so a poll seconds past the limit is stale; shown in whole minutes as its relative time.
-  if (age <= thresholds.stalePollMinutes * MINUTE) return [];
+  if (thresholds === null || since === null || !watcherSilent(health, thresholds.stalePollMinutes, now)) return [];
   const code = health.began === null ? 'attention.poll-stale' : 'attention.round-long';
-  return [red(code, { minutes: Math.floor(age / MINUTE), limit: thresholds.stalePollMinutes })];
+  const minutes = Math.floor((now - Date.parse(since)) / MINUTE);
+  return [red(code, { minutes, limit: thresholds.stalePollMinutes })];
 };
 
 const gaveUp = (tasks: TaskRecords, { failedTaskHours }: AttentionThresholds, now: number): Finding[] =>
@@ -77,8 +86,8 @@ const checkItems = (setup: SetupChecks, status: 'fail' | 'warn', stopped: boolea
         : amber('attention.check-warned', { check: id, detail: text }),
     );
 
-// The checks of cedarloom health with `status`, with when it last changed; the watcher checks repeat a stopped or stale watcher.
-const WATCHER_CHECKS: ReadonlySet<string> = new Set(['watcher-alive', 'watcher-poll-age']);
+// The checks of cedarloom health with `status`, with when it last changed; the watcher checks repeat a stopped or silent watcher.
+const WATCHER_CHECKS: ReadonlySet<string> = new Set(['watcher-alive', 'watcher-poll-age', 'watcher-poll-duration']);
 const healthItems = (health: HealthReport | null, status: 'fail' | 'warn', repeated: boolean): Finding[] =>
   (health?.checks ?? [])
     .filter((check) => check.status === status && !(repeated && WATCHER_CHECKS.has(check.id)))
@@ -146,9 +155,9 @@ const restartItems = (runs: WatcherRuns | null, now: number): Finding[] => {
   return restart === null ? [] : [amber('attention.watcher-restarted', restart)];
 };
 
-// A round that runs is no stale poll, so health's poll age check says nothing beside it.
+// The sign of life alone decides, so health's checks of the last poll say nothing beside it.
 const saysWatcher = (overview: AttentionReads['overview'], watcher: Finding[]): boolean =>
-  watcher.length > 0 || Boolean(overview?.health.began);
+  watcher.length > 0 || Boolean(overview?.health.beat);
 
 // A job the watcher set aside past its wait limit, which cedarloom's list marks waited out: its work stays until the owner
 // looks. Its row links its first issue or pull request, the one a worker's job has.
@@ -180,8 +189,8 @@ const choiceItems = (reads: Pick<AttentionReads, 'choices' | 'marks'>, now: numb
 };
 
 /**
- * Home's attention list from the reads that answered, red before amber: the watcher stopped or its last poll older than
- * the threshold, tasks that gave up within the threshold, failed checks and health checks, critical defaults taken for the owner in the last
+ * Home's attention list from the reads that answered, red before amber: the watcher stopped or without a sign of life
+ * within the threshold, tasks that gave up within the threshold, failed checks and health checks, critical defaults taken for the owner in the last
  * day; then pull requests that need the owner, owner steps, checks with a warning, health checks with a warning, capped jobs, set-aside jobs, accounts
  * near their usage lines, the watcher's restarts of the last 24 hours and the other defaults of the last day. `now` in
  * milliseconds.
