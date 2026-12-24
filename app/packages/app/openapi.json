@@ -8433,9 +8433,17 @@
                     "name": { "type": "string" },
                     "layer": { "type": "string", "enum": ["builtin", "user", "project"] },
                     "file": { "type": "string" },
-                    "planHash": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+                    "planHash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+                    "steps": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": { "id": { "type": "string" }, "kind": { "type": "string" } },
+                        "required": ["id", "kind"]
+                      }
+                    }
                   },
-                  "required": ["id", "name", "layer", "file", "planHash"]
+                  "required": ["id", "name", "layer", "file", "planHash", "steps"]
                 },
                 {
                   "type": "object",
@@ -8585,6 +8593,16 @@
               },
               "required": ["point", "extension", "check", "layer", "attached", "why"]
             }
+          },
+          "usedBy": {
+            "type": "object",
+            "properties": {
+              "chains": { "type": "array", "items": { "type": "string" } },
+              "triggers": { "type": "array", "items": { "type": "string" } },
+              "defaults": { "type": "array", "items": { "type": "string" } },
+              "unread": { "type": "array", "items": { "type": "string" } }
+            },
+            "required": ["chains", "triggers", "defaults", "unread"]
           },
           "resolvedSteps": {
             "anyOf": [
@@ -8748,10 +8766,49 @@
           "planHash",
           "template",
           "extensionChecks",
+          "usedBy",
           "resolvedSteps",
           "resolvedInstructions",
           "resolveError"
         ]
+      },
+      "FlowChainShowInput": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
+          "layer": { "type": "string", "enum": ["builtin", "user"] },
+          "file": { "type": "string" },
+          "planHash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+          "chain": {
+            "type": "object",
+            "properties": {
+              "schemaVersion": { "type": "number", "const": 1 },
+              "id": { "type": "string", "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
+              "name": { "type": "string" },
+              "description": { "type": "string" },
+              "chain": {
+                "minItems": 2,
+                "maxItems": 3,
+                "type": "array",
+                "items": { "type": "string", "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$" }
+              }
+            },
+            "required": ["schemaVersion", "id", "name", "description", "chain"],
+            "additionalProperties": {}
+          },
+          "error": { "type": ["string", "null"] },
+          "usedBy": {
+            "type": "object",
+            "properties": {
+              "chains": { "type": "array", "items": { "type": "string" } },
+              "triggers": { "type": "array", "items": { "type": "string" } },
+              "defaults": { "type": "array", "items": { "type": "string" } },
+              "unread": { "type": "array", "items": { "type": "string" } }
+            },
+            "required": ["chains", "triggers", "defaults", "unread"]
+          }
+        },
+        "required": ["id", "layer", "file", "planHash", "chain", "error", "usedBy"]
       },
       "FlowDraftBodyInput": {
         "type": "object",
@@ -17684,9 +17741,18 @@
                     "name": { "type": "string" },
                     "layer": { "type": "string", "enum": ["builtin", "user", "project"] },
                     "file": { "type": "string" },
-                    "planHash": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+                    "planHash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+                    "steps": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": { "id": { "type": "string" }, "kind": { "type": "string" } },
+                        "required": ["id", "kind"],
+                        "additionalProperties": false
+                      }
+                    }
                   },
-                  "required": ["id", "name", "layer", "file", "planHash"],
+                  "required": ["id", "name", "layer", "file", "planHash", "steps"],
                   "additionalProperties": false
                 },
                 {
@@ -17847,6 +17913,17 @@
               "required": ["point", "extension", "check", "layer", "attached", "why"],
               "additionalProperties": false
             }
+          },
+          "usedBy": {
+            "type": "object",
+            "properties": {
+              "chains": { "type": "array", "items": { "type": "string" } },
+              "triggers": { "type": "array", "items": { "type": "string" } },
+              "defaults": { "type": "array", "items": { "type": "string" } },
+              "unread": { "type": "array", "items": { "type": "string" } }
+            },
+            "required": ["chains", "triggers", "defaults", "unread"],
+            "additionalProperties": false
           },
           "resolvedSteps": {
             "anyOf": [
@@ -18012,10 +18089,51 @@
           "planHash",
           "template",
           "extensionChecks",
+          "usedBy",
           "resolvedSteps",
           "resolvedInstructions",
           "resolveError"
         ],
+        "additionalProperties": false
+      },
+      "FlowChainShow": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
+          "layer": { "type": "string", "enum": ["builtin", "user"] },
+          "file": { "type": "string" },
+          "planHash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+          "chain": {
+            "type": "object",
+            "properties": {
+              "schemaVersion": { "type": "number", "const": 1 },
+              "id": { "type": "string", "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
+              "name": { "type": "string" },
+              "description": { "type": "string" },
+              "chain": {
+                "minItems": 2,
+                "maxItems": 3,
+                "type": "array",
+                "items": { "type": "string", "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$" }
+              }
+            },
+            "required": ["schemaVersion", "id", "name", "description", "chain"],
+            "additionalProperties": {}
+          },
+          "error": { "type": ["string", "null"] },
+          "usedBy": {
+            "type": "object",
+            "properties": {
+              "chains": { "type": "array", "items": { "type": "string" } },
+              "triggers": { "type": "array", "items": { "type": "string" } },
+              "defaults": { "type": "array", "items": { "type": "string" } },
+              "unread": { "type": "array", "items": { "type": "string" } }
+            },
+            "required": ["chains", "triggers", "defaults", "unread"],
+            "additionalProperties": false
+          }
+        },
+        "required": ["id", "layer", "file", "planHash", "chain", "error", "usedBy"],
         "additionalProperties": false
       },
       "FlowDraftBody": {
@@ -20372,6 +20490,42 @@
           "200": {
             "description": "Default Response",
             "content": { "application/json": { "schema": { "$ref": "#/components/schemas/FlowShowResult" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          }
+        }
+      }
+    },
+    "/api/flows/chain": {
+      "get": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
+            },
+            "in": "query",
+            "name": "clone",
+            "required": false,
+            "description": "The watched repository whose clone the request acts on, from GET /api/watcher/repos."
+          },
+          {
+            "schema": { "type": "string", "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
+            "in": "query",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/FlowChainShow" } } }
           },
           "4XX": {
             "description": "Default Response",

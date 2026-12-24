@@ -721,3 +721,50 @@
 .flows-fields-item > .flows-fields {
   justify-self: stretch;
 }
+
+/* The toolbar's save label of a template and of a chain, the one that does not hold kept for its width. */
+.flows-either {
+  display: grid;
+}
+.flows-either > span {
+  grid-area: 1 / 1;
+}
+.flows-either > [data-off] {
+  visibility: hidden;
+}
+
+.flows-chain,
+.flows-chain-steps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.flows-chain-box {
+  display: grid;
+  gap: var(--cl-space-sm);
+  padding: var(--mantine-spacing-md);
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-md);
+  background: var(--mantine-color-body);
+}
+.flows-chain-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--cl-space-xs);
+}
+.flows-chain-steps li {
+  display: flex;
+  gap: var(--cl-space-xs);
+  padding: var(--cl-space-2xs) var(--cl-space-xs);
+  border: 1px solid var(--cl-line);
+  border-radius: var(--cl-radius-sm);
+  font-size: var(--cl-type-ui-small-font-size);
+}
+.flows-chain-kind {
+  color: var(--cl-ink-2);
+}
+.flows-chain-next {
+  margin-left: var(--mantine-spacing-md);
+  padding: var(--cl-space-sm) var(--mantine-spacing-md);
+  border-left: 2px solid var(--cl-line);
+}

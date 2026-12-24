@@ -87,7 +87,8 @@ const ShortcutsHelp = (): ReactNode => (
   </Popover>
 );
 
-const CHECK_LABEL: Record<DraftCheck['state'], keyof MessagePlaceholders> = {
+/** The message of each state of the live check. */
+export const CHECK_LABEL: Record<DraftCheck['state'], keyof MessagePlaceholders> = {
   idle: 'ui.flows.check.idle',
   checking: 'ui.flows.check.checking',
   valid: 'ui.flows.check.valid',

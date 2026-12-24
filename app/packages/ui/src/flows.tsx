@@ -6,6 +6,8 @@ import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import type { Api } from './api.ts';
 import { Choice } from './choice.tsx';
 import { cloneQuery, configKey } from './config-clone.ts';
+import { type ChainPage, useChainPage } from './flow-chain.ts';
+import { ChainStage } from './flow-chain-stage.tsx';
 import type { HistoryControls } from './flow-controls.tsx';
 import {
   deleteFlow,
@@ -22,8 +24,8 @@ import {
 } from './flow-draft.ts';
 import { type History, historyOf, record, redo, undo } from './flow-history.ts';
 import { openGateCount } from './flow-layout.ts';
-import { NeedsYouDrawer, TemplateList } from './flow-panels.tsx';
-import { FlowDeleteModal, FlowPreviewModal } from './flow-preview-modal.tsx';
+import { chainable, NeedsYouDrawer, TemplateList } from './flow-panels.tsx';
+import { type DeleteTarget, FlowDeleteModal, FlowPreviewModal } from './flow-preview-modal.tsx';
 import { type Answered, dataOf, Load, useAnswer } from './load.tsx';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
@@ -85,11 +87,16 @@ interface ToolbarProps {
   hasActive: boolean;
   canDuplicate: boolean;
   canSave: boolean;
+  /** Whether a chain is shown, which Save saves without a preview, and whether its save runs. */
+  chain: boolean;
+  saving: boolean;
   onNew: () => void;
+  onNewChain: () => void;
   onDuplicate: () => void;
-  /** Undefined where nothing can be deleted: a builtin template, or a new draft not saved yet. */
+  /** Undefined where nothing can be deleted: a builtin flow, or a new draft not saved yet. */
   onDelete: (() => void) | undefined;
-  onPreview: () => void;
+  /** Previews a template, or saves a chain. */
+  onSave: () => void;
   onOpenDrawer: () => void;
 }
 
@@ -100,14 +107,21 @@ const FlowsToolbar = (p: ToolbarProps): ReactNode => (
       <Button variant="default" onClick={p.onNew}>
         {text('ui.flows.edit.new')}
       </Button>
+      <Button variant="default" onClick={p.onNewChain}>
+        {text('ui.flows.chain.new')}
+      </Button>
       <Button variant="default" disabled={!p.canDuplicate} onClick={p.onDuplicate}>
         {text('ui.flows.edit.duplicate')}
       </Button>
       <Button variant="default" color="red" disabled={p.onDelete === undefined} onClick={p.onDelete}>
         {text('ui.flows.edit.delete')}
       </Button>
-      <Button disabled={!p.canSave} onClick={p.onPreview}>
-        {text('ui.flows.edit.preview')}
+      <Button disabled={!p.canSave} loading={p.saving} onClick={p.onSave}>
+        {/* Both labels in one place, so the toolbar keeps its width between a template and a chain. */}
+        <span className="flows-either">
+          <span data-off={p.chain || undefined}>{text('ui.flows.edit.preview')}</span>
+          <span data-off={!p.chain || undefined}>{text('ui.flows.edit.save')}</span>
+        </span>
       </Button>
       <Button
         variant={p.gateCount > 0 ? 'filled' : 'default'}
@@ -193,20 +207,14 @@ const useSaveModal = (client: Api, clone: string | undefined, searchId: string |
   };
 };
 
-interface DeleteTarget {
-  id: string;
-  layer: 'user' | 'project';
-  planHash: string;
-  clone: string | undefined;
-}
 interface DeleteState {
-  target: DeleteTarget | null;
+  target: (DeleteTarget & { clone: string | undefined }) | null;
   error: string | null;
   busy: boolean;
 }
 const CLOSED_DELETE: DeleteState = { target: null, error: null, busy: false };
 
-// Delete asks first, then deletes the shown template at the planHash it was shown with: a template changed since is refused.
+// Delete asks first, then deletes the shown flow at the planHash it was shown with: one changed since is refused.
 // onDeleted runs only while the clone it was opened in is still shown.
 const useDeleteModal = (client: Api, clone: string | undefined, onDeleted: () => void) => {
   const queries = useQueryClient();
@@ -236,11 +244,15 @@ const useDeleteModal = (client: Api, clone: string | undefined, onDeleted: () =>
   };
   return {
     state,
-    // The delete action for the shown template: none for a builtin one or a new draft.
-    actionFor: (shown: FlowShowResult | null, draft: FlowDraft | null): (() => void) | undefined => {
+    // The delete action for the shown flow: none for a builtin one or a new draft.
+    actionFor: (
+      kind: DeleteTarget['kind'],
+      shown: Pick<FlowShowResult, 'id' | 'layer' | 'planHash' | 'usedBy'> | null,
+      draft: { expect: string } | null,
+    ): (() => void) | undefined => {
       if (shown === null || shown.layer === 'builtin' || draft?.expect === 'none') return undefined;
-      const { id, layer, planHash } = shown;
-      return () => setState({ target: { id, layer, planHash, clone }, error: null, busy: false });
+      const { id, layer, planHash, usedBy } = shown;
+      return () => setState({ target: { kind, id, layer, planHash, usedBy, clone }, error: null, busy: false });
     },
     remove,
     close: (): void => {
@@ -352,14 +364,44 @@ const useStartDraft = (
   clone: string | undefined,
   putDraft: (next: KeyedDraft) => void,
   onUpdate: BodyProps['onUpdate'],
+  onStart: () => void,
 ): ((next: FlowDraft, step?: string) => void) => {
   const started = useRef(0);
   return (next, step) => {
+    onStart();
     started.current += 1;
     putDraft({ clone, templateId: undefined, history: historyOf(next), layoutKey: `draft-${String(started.current)}` });
     onUpdate({ step });
   };
 };
+
+// What the page shows now, for a save that answers later, and how a draft takes its place.
+const useDraftView = (search: FlowsSearch, draft: FlowDraft | null, setKeyed: (next: KeyedDraft | null) => void) => {
+  const viewRef = useRef({ clone: search.clone, searchId: search.id, draft });
+  viewRef.current = { clone: search.clone, searchId: search.id, draft };
+  const putDraft = (next: KeyedDraft | null, nextSearchId = viewRef.current.searchId): void => {
+    viewRef.current = { ...viewRef.current, searchId: nextSearchId, draft: next?.history.present ?? null };
+    setKeyed(next);
+  };
+  return { viewRef, putDraft };
+};
+
+// The chain the address names; a valid template of the id comes first, as every command takes it.
+const chainIdOf = ({ templates, chains, search }: BodyProps): string | undefined =>
+  templates.some((entry) => !('error' in entry) && entry.id === search.id)
+    ? undefined
+    : chains.find((entry) => entry.id === search.id)?.id;
+
+// The chain page; a new template's draft shows in the place of the chain it was started from.
+const useChain = (props: BodyProps, draft: FlowDraft | null, onStart: () => void): ChainPage =>
+  useChainPage({
+    client: props.client,
+    clone: props.search.clone,
+    searchId: props.search.id,
+    id: draft?.expect === 'none' ? undefined : chainIdOf(props),
+    onStart,
+    onSaved: (id) => props.onUpdate({ id, step: undefined }),
+  });
 
 const useFlowsBody = (props: BodyProps) => {
   const { client, search, templates, journal, onUpdate } = props;
@@ -372,22 +414,20 @@ const useFlowsBody = (props: BodyProps) => {
   const entry = matchesKey(keyed, search.clone, activeId);
   const draft = entry?.history.present ?? null;
   const current = draft ?? (matched === null ? null : draftFromShown(matched));
-  const viewRef = useRef({ clone: search.clone, searchId: search.id, draft });
-  viewRef.current = { clone: search.clone, searchId: search.id, draft };
-  const putDraft = (next: KeyedDraft | null, nextSearchId = viewRef.current.searchId): void => {
-    viewRef.current = { ...viewRef.current, searchId: nextSearchId, draft: next?.history.present ?? null };
-    setKeyed(next);
-  };
+  const { viewRef, putDraft } = useDraftView(search, draft, setKeyed);
   const saver = useSaveModal(client, search.clone, search.id, (savedId, savedDraft, owner, savedSearchId) => {
     setKeyed((prev) => (prev !== null && prev.history.present === savedDraft && prev.clone === owner ? null : prev));
     const cur = viewRef.current;
     if (cur.clone === owner && cur.searchId === savedSearchId && cur.draft === savedDraft) onUpdate({ id: savedId });
   });
+  const dropDraft = (): void => putDraft(null);
+  const chain = useChain(props, draft, dropDraft);
   const deleter = useDeleteModal(client, search.clone, () => {
-    putDraft(null);
+    dropDraft();
+    chain.clear();
     onUpdate({ id: undefined, step: undefined });
   });
-  const startDraft = useStartDraft(search.clone, putDraft, onUpdate);
+  const startDraft = useStartDraft(search.clone, putDraft, onUpdate, chain.clear);
   return {
     drawerOpen,
     setDrawerOpen,
@@ -402,13 +442,15 @@ const useFlowsBody = (props: BodyProps) => {
     stale: isDraftStale(draft, matched),
     saver,
     deleter,
+    chain,
     onSyncDraft,
     ...startersOf(matched, search.clone === undefined ? 'user' : 'project', search.step, startDraft),
     onSelect: (next: string) => {
+      chain.clear();
       putDraft(null, next);
       onUpdate({ id: next, step: undefined });
     },
-    onReload: () => putDraft(null),
+    onReload: dropDraft,
   };
 };
 
@@ -448,6 +490,36 @@ const FlowsOverlays = ({
   </>
 );
 
+// What the toolbar does on the shown template, or on the shown chain.
+const toolbarOf = (s: ReturnType<typeof useFlowsBody>) =>
+  s.chain.open ? chainToolbar(s.chain, s.deleter) : templateToolbar(s);
+const chainToolbar = (chain: ChainPage, deleter: ReturnType<typeof useDeleteModal>) => ({
+  gateCount: 0,
+  hasActive: false,
+  canDuplicate: chain.draft !== null,
+  // A chain has no preview: it is saved once the loader found no error in it.
+  canSave: chain.check.state === 'valid',
+  saving: chain.saving,
+  onDuplicate: chain.onDuplicate,
+  onDelete: deleter.actionFor('chain', chain.shown, chain.draft),
+  onSave: chain.onSave,
+});
+const templateToolbar = (s: ReturnType<typeof useFlowsBody>) => ({
+  gateCount: s.activeId === undefined ? 0 : openGateCount(s.runs, s.activeId),
+  hasActive: s.activeId !== undefined,
+  canDuplicate: s.matched !== null,
+  canSave: s.current !== null && !s.current.readOnly && s.current.dirty,
+  saving: false,
+  onDuplicate: s.onDuplicate,
+  onDelete: s.deleter.actionFor('template', s.matched, s.draft),
+  onSave: () => void s.saver.open(s.current),
+});
+
+const shownIdOf = (s: ReturnType<typeof useFlowsBody>): string | undefined => {
+  if (s.chain.open) return s.chain.id;
+  return s.draft?.expect === 'none' ? undefined : s.activeId;
+};
+
 const FlowsBody = (props: BodyProps): ReactNode => {
   const { client, watched, search, templates, journal, catalog, knownModels, onUpdate } = props;
   const s = useFlowsBody(props);
@@ -456,43 +528,38 @@ const FlowsBody = (props: BodyProps): ReactNode => {
       <FlowsToolbar
         watched={watched}
         clone={search.clone}
-        gateCount={s.activeId === undefined ? 0 : openGateCount(s.runs, s.activeId)}
-        hasActive={s.activeId !== undefined}
-        canDuplicate={s.matched !== null}
-        canSave={s.current !== null && !s.current.readOnly && s.current.dirty}
+        {...toolbarOf(s)}
+        chain={s.chain.open}
         onNew={s.onNew}
-        onDuplicate={s.onDuplicate}
-        onDelete={s.deleter.actionFor(s.matched, s.draft)}
-        onPreview={() => void s.saver.open(s.current)}
+        onNewChain={s.chain.onNew}
         onOpenDrawer={() => s.setDrawerOpen(true)}
       />
       <div className="flows-shell">
-        <TemplateList
-          templates={templates}
-          chains={props.chains}
-          selectedId={s.draft?.expect === 'none' ? undefined : s.activeId}
-          onSelect={s.onSelect}
-        />
-        <FlowStage
-          client={client}
-          clone={search.clone}
-          activeId={s.activeId}
-          hasTemplates={templates.length > 0}
-          tab={search.tab}
-          stepId={search.step}
-          runs={s.runs}
-          catalog={catalog}
-          knownModels={knownModels}
-          draft={s.draft}
-          stale={s.stale}
-          history={s.history}
-          onDuplicate={s.onDuplicate}
-          onSyncDraft={s.onSyncDraft}
-          onReload={s.onReload}
-          onChange={s.setDraft}
-          onPickStep={(next) => onUpdate({ step: next })}
-          layoutKey={s.layoutKey}
-        />
+        <TemplateList templates={templates} chains={props.chains} selectedId={shownIdOf(s)} onSelect={s.onSelect} />
+        {s.chain.open ? (
+          <ChainStage page={s.chain} flows={chainable(templates)} clone={search.clone} />
+        ) : (
+          <FlowStage
+            client={client}
+            clone={search.clone}
+            activeId={s.activeId}
+            hasTemplates={templates.length > 0}
+            tab={search.tab}
+            stepId={search.step}
+            runs={s.runs}
+            catalog={catalog}
+            knownModels={knownModels}
+            draft={s.draft}
+            stale={s.stale}
+            history={s.history}
+            onDuplicate={s.onDuplicate}
+            onSyncDraft={s.onSyncDraft}
+            onReload={s.onReload}
+            onChange={s.setDraft}
+            onPickStep={(next) => onUpdate({ step: next })}
+            layoutKey={s.layoutKey}
+          />
+        )}
       </div>
       <FlowsOverlays client={client} journal={journal} s={s} />
     </>
@@ -516,7 +583,8 @@ const useFlowsUpdate = (): ((patch: Partial<FlowsSearch>) => void) => {
  * The `/flows` viewer and editor: lists builtin, user, project, and invalid templates, shows the flow on a canvas with
  * live runs and extension checks, edits drafts on the canvas, in the step panel and in the Definition tab with undo,
  * redo and a live check (keeping builtins read-only), saves atomically with `planHash` preview and confirmation, and deletes a
- * user or project template at its shown `planHash` after a confirmation.
+ * user or project template at its shown `planHash` after a confirmation that names what uses it. A flow chain opens here too, on
+ * a page of its own flows (`ChainStage`).
  */
 export const FlowsView = ({
   client,

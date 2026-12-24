@@ -1,5 +1,6 @@
 import {
   FlowCatalog,
+  FlowChainShow,
   type FlowDeleteBody,
   FlowDeleteResult,
   type FlowDraftBody,
@@ -37,11 +38,12 @@ const runDraft = async <T>(
   return whole(withDraft, 'cedarloom', draftArgs, schema);
 };
 
-/** Lists every flow template from `cedarloom flow list --json`; exit code 1 still returns the list when one entry is invalid. */
+/** Lists every flow template and chain from `cedarloom flow list --json`; exit code 1 still returns the list when one entry is invalid. */
 export const flowList = async (exec: Exec): Promise<Opened<FlowList>> => {
   const read = await document(exec, 'cedarloom', ['flow', 'list', '--json'], FlowList);
   if (!read.ok) return read;
-  const partial = read.value.exitCode === 1 && read.value.data.templates.some((entry) => 'error' in entry);
+  const { templates, chains = [] } = read.value.data;
+  const partial = read.value.exitCode === 1 && [...templates, ...chains].some((entry) => 'error' in entry);
   return read.value.exitCode === 0 || partial
     ? { ok: true, value: read.value.data }
     : failed('cedarloom', ['flow', 'list', '--json'], read.value);
@@ -101,7 +103,11 @@ export const flowShow = async (exec: Exec, id: string): Promise<Opened<FlowShowR
   return { ok: true, value: { ...value, resolveError: null } };
 };
 
-/** Validates a draft flow template through `cedarloom flow validate --json`. */
+/** Reads a flow chain, one that cannot run included, from `cedarloom flow show <id> --json`. */
+export const flowChain = (exec: Exec, id: string): Promise<Opened<FlowChainShow>> =>
+  whole(exec, 'cedarloom', ['flow', 'show', id, '--json'], FlowChainShow);
+
+/** Validates a draft flow template or chain through `cedarloom flow validate --json`. */
 export const flowValidate = (exec: Exec, body: FlowDraftBody): Promise<Opened<FlowValidateResult>> =>
   runDraft(exec, 'validate', body, FlowValidateResult);
 
@@ -109,11 +115,11 @@ export const flowValidate = (exec: Exec, body: FlowDraftBody): Promise<Opened<Fl
 export const flowPreview = (exec: Exec, body: FlowDraftBody): Promise<Opened<FlowPreviewResult>> =>
   runDraft(exec, 'preview', body, FlowPreviewResult);
 
-/** Atomically saves a draft flow template through `cedarloom flow save --expect <planHash|none> --json`. */
+/** Atomically saves a draft flow template or chain through `cedarloom flow save --expect <planHash|none> --json`. */
 export const flowSave = (exec: Exec, body: FlowSaveBody): Promise<Opened<FlowSaveResult>> =>
   runDraft(exec, 'save', body, FlowSaveResult);
 
-/** Deletes a user or project flow template through `cedarloom flow delete <id> --expect <planHash> --json`; a stale or
+/** Deletes a user or project flow template, or a user's chain, through `cedarloom flow delete <id> --expect <planHash> --json`; a stale or
  * missing one is a `flow.conflict`, any other refusal of the template (a link, a builtin id) a `flow.invalid`. */
 export const flowDelete = (exec: Exec, body: FlowDeleteBody): Promise<Opened<FlowDeleteResult>> =>
   whole(

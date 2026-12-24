@@ -2652,6 +2652,74 @@ msgid "ui.task.live.after"
 msgstr "Nach Flow-Lauf {run}"
 
 #. js-lingui-explicit-id
+msgid "ui.flows.chain.new"
+msgstr "Neue Kette"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.chain.custom-name"
+msgstr "Eigene Kette"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.chain.settings"
+msgstr "Ketteneinstellungen"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.chain.id"
+msgstr "Ketten-ID"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.chain.readonly"
+msgstr "Standardketten sind schreibgeschützt."
+
+#. js-lingui-explicit-id
+msgid "ui.flows.chain.missing"
+msgstr "Nicht verfügbar"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.chain.steps"
+msgstr "Schritte von {flow} der Reihe nach"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.chain.next"
+msgstr "Endet ein Lauf von {flow} mit „done“ oder „merged“, startet der nächste Flow auf jedem Issue, das der Lauf angelegt hat, sonst auf dem eigenen Issue."
+
+#. js-lingui-explicit-id
+msgid "ui.flows.chain.moved"
+msgstr "{flow} ist jetzt Flow {at} von {total}"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.chain.add-label"
+msgstr "Nächster Flow"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.chain.add"
+msgstr "Hinzufügen"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.chain.limit"
+msgstr "Eine Kette führt zwei oder drei Flows aus."
+
+#. js-lingui-explicit-id
+msgid "ui.flows.chain.delete-title"
+msgstr "Flow-Kette löschen"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.chain.delete-confirm"
+msgstr "Die Kette {id} aus deinem Benutzerordner löschen? Ihre Flows bleiben. Das lässt sich nicht rückgängig machen."
+
+#. js-lingui-explicit-id
+msgid "ui.flows.uses.none"
+msgstr "Keine Kette, kein Trigger und kein Standard nutzt sie."
+
+#. js-lingui-explicit-id
+msgid "ui.flows.uses.some"
+msgstr "Diese nutzen sie und starten danach keinen Lauf mehr davon:"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.uses.kind"
+msgstr "{kind, select, chains {Ketten} triggers {Trigger} defaults {Standards} other {Nicht gelesene Konfigurationen}}"
+
+#. js-lingui-explicit-id
 msgid "ui.flows.empty"
 msgstr "Keine Flow-Vorlagen gefunden."
 

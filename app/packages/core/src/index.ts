@@ -268,6 +268,7 @@ export {
 } from './settings.ts';
 export {
   FlowCatalog,
+  FlowChainShow,
   FlowDraftBody,
   FlowId,
   FlowList,
