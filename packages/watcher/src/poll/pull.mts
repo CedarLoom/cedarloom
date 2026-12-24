@@ -221,6 +221,7 @@ function actOn(a: PullAct, decided: Decision, wait: ReturnType<typeof greenWait>
 export function pollPull(r: RepoPoll, pr: Pr) {
   const { repo, poll, cfg, names, codeowners, watchOnly } = r;
   const at = `${repo}#${pr.number}`;
+  poll.beat?.();
   try {
     const p = pullOf(r, pr);
     stopMoved(p);

@@ -54,6 +54,7 @@ const MEANING = {
   'providers.argv': `${ARGV}; the subcommand comes after them`,
   'agentPlugins.name': NAME,
   'agentPlugins.path': 'The folder of the agent plugin',
+  'flows.name': 'The flow template `flows/<name>.flow.json`, whose id is `<extension id>/<name>`',
   'checks.name': NAME,
   'checks.points': 'The flow points it may run at',
   'checks.argv': `${ARGV}; the path of the input file comes last`,
