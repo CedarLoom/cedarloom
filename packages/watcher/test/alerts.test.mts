@@ -1,20 +1,23 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { issueText, reopen, retry, todo, triage, turnOf } from '../src/alerts.mts';
+import { type Alert, type AlertUpdates, type Handled, issueText, type OpenPr, reopen, retry, todo, triage, type Turn, turnOf } from '../src/alerts.mts';
+import type { AlertUpdate, SecurityAlert } from '@cedarloom/contracts/tracker';
 import { githubLinks } from '@cedarloom/providers/tracker/github/repository';
 
 // Every group is the watcher's to fix.
-const ours = () => ({ whose: 'watcher', why: 'x' });
-const dependabot = (number, patched, name = 'lodash') => ({ number, severity: 'high', ecosystem: 'npm', package: name, manifest: 'package.json', patched: patched ?? null });
+const ours = (): Turn => ({ whose: 'watcher', why: 'x' });
+// An alert the host says nothing about but its number.
+const bare = (number: number): SecurityAlert => ({ number, severity: null, ecosystem: null, package: null, manifest: null, patched: null, createdAt: null });
+const dependabot = (number: number, patched: string | null, name = 'lodash'): SecurityAlert => ({ ...bare(number), severity: 'high', ecosystem: 'npm', package: name, manifest: 'package.json', patched: patched ?? null });
 
 test('alerts: each alert is acted on once, and again only once it gets a fix', () => {
-  const handled = new Set();
-  const poll = (read) => {
+  const handled = new Set<string>();
+  const poll = (read: Parameters<typeof triage>[1]) => {
     const { fixes, reports } = todo(triage('Owner/Repo', read, githubLinks), (k) => handled.has(k), [], ours);
     for (const a of [...fixes.flatMap((f) => f.group), ...reports]) handled.add(a.key);
     return { fixes: fixes.map((f) => f.group.map((a) => a.key)), reports: reports.map((a) => a.key) };
   };
-  const read = { dependabot: [dependabot(1, '4.17.21'), dependabot(2, '4.17.20'), dependabot(3, null, 'left-pad')], 'code-scanning': [{ number: 4, severity: 'medium', ecosystem: null, package: null, manifest: null, patched: null }] };
+  const read = { dependabot: [dependabot(1, '4.17.21'), dependabot(2, '4.17.20'), dependabot(3, null, 'left-pad')], 'code-scanning': [{ ...bare(4), severity: 'medium' }] };
   // Two alerts of one package and manifest share one worker.
   assert.deepEqual(poll(read), {
     fixes: [['owner/repo dependabot-1-fix', 'owner/repo dependabot-2-fix']],
@@ -30,35 +33,37 @@ test('alerts: with the trigger alerts off no worker starts: each fixable alert g
   const read = { dependabot: [dependabot(1, '4.17.21'), dependabot(2, '1.3.0', 'left-pad'), dependabot(3, null, 'chalk')] };
   const open = [{ number: 9, headRefName: 'dependabot/npm_and_yarn/left-pad-1.3.0', title: 'x', author: { login: 'app/dependabot' } }];
   const { fixes, held, reports } = todo(triage('Owner/Repo', read, githubLinks), () => false, open, null);
-  assert.deepEqual({ fixes, covered: held.map((h) => h.turn.pr), reports: reports.map((a) => a.key) }, { fixes: [], covered: [9], reports: ['owner/repo dependabot-3-report', 'owner/repo dependabot-1-fix'] });
+  assert.deepEqual({ fixes, covered: held.map((h) => ('pr' in h.turn ? h.turn.pr : undefined)), reports: reports.map((a) => a.key) }, { fixes: [], covered: [9], reports: ['owner/repo dependabot-3-report', 'owner/repo dependabot-1-fix'] });
 });
 
 test('alerts: an open Dependabot pull request for the package and manifest holds the fix back, and nothing else does', () => {
-  const alerts = (manifest, name = 'lodash') => triage('o/r', { dependabot: [{ ...dependabot(1, '4.17.21', name), manifest }] }, githubLinks);
-  const pr = (headRefName, title, login = 'app/dependabot') => ({ number: 9, headRefName, title, author: { login } });
-  const starts = (list, open) => todo(list, () => false, open, (group) => turnOf(group, open, { tool: 'off', updates: { 1: { error: null, pr: null } } }, 2, () => [], 0)).fixes.length;
-  for (const [list, open] of [
+  const alerts = (manifest: string, name = 'lodash') => triage('o/r', { dependabot: [{ ...dependabot(1, '4.17.21', name), manifest }] }, githubLinks);
+  const pr = (headRefName: string, title: string, login = 'app/dependabot') => ({ number: 9, headRefName, title, author: { login } });
+  const starts = (list: Alert[], open: OpenPr[]) => todo(list, () => false, open, (group) => turnOf(group, open, { tool: 'off', updates: { 1: { error: null, pr: null } } }, 2, () => [], 0)).fixes.length;
+  const held: [Alert[], OpenPr[]][] = [
     [alerts('package.json'), [pr('dependabot/npm_and_yarn/lodash-4.17.21', 'Bump lodash from 4.17.20 to 4.17.21')]],
     [alerts('web/package.json'), [pr('dependabot/npm_and_yarn/web/lodash-4.17.21', 'x')]],
     [alerts('web/package.json'), [pr('x', 'build(deps): bump lodash from 4.17.20 to 4.17.21 in /web', 'dependabot[bot]')]],
     [alerts('package.json', '@types/node'), [pr('dependabot/npm_and_yarn/types/node-20.1.0', 'x')]],
-  ]) assert.equal(starts(list, open), 0, JSON.stringify(open));
+  ];
+  for (const [list, open] of held) assert.equal(starts(list, open), 0, JSON.stringify(open));
   // No pull request (the Dependabot one closed unmerged), another author, another package or another manifest: the worker starts.
-  for (const [list, open] of [
+  const free: [Alert[], OpenPr[]][] = [
     [alerts('package.json'), []],
     [alerts('package.json'), [pr('dependabot/npm_and_yarn/lodash-4.17.21', 'Bump lodash from 4.17.20 to 4.17.21', 'someone')]],
     [alerts('package.json'), [pr('dependabot/npm_and_yarn/lodash-es-4.17.21', 'Bump lodash-es from 4.17.20 to 4.17.21')]],
     [alerts('web/package.json'), [pr('dependabot/npm_and_yarn/lodash-4.17.21', 'Bump lodash from 4.17.20 to 4.17.21')]],
-  ]) assert.equal(starts(list, open), 1, JSON.stringify(open));
+  ];
+  for (const [list, open] of free) assert.equal(starts(list, open), 1, JSON.stringify(open));
 });
 
 test('alerts: Dependabot goes first: a fix starts only once it is off, reports an error, its pull request failed or closed, or waitHours passed without one, never on a state that was not read', () => {
-  const now = Date.parse('2026-12-20T12:00:00Z'), ago = (hours) => new Date(now - hours * 3_600_000).toISOString();
-  const group = (...hours) => triage('o/r', { dependabot: hours.map((h, i) => ({ ...dependabot(i + 1, '4.17.21'), createdAt: h === null ? null : ago(h) })) }, githubLinks);
-  const pr = (state, closed = null) => ({ 1: { error: null, pr: { number: 9, state, closedAt: closed === null ? null : ago(closed) } } });
+  const now = Date.parse('2026-12-20T12:00:00Z'), ago = (hours: number) => new Date(now - hours * 3_600_000).toISOString();
+  const group = (...hours: (number | null)[]) => triage('o/r', { dependabot: hours.map((h, i) => ({ ...dependabot(i + 1, '4.17.21'), createdAt: h === null ? null : ago(h) })) }, githubLinks);
+  const pr = (state: NonNullable<AlertUpdate['pr']>['state'], closed: number | null = null): Record<number, AlertUpdate> => ({ 1: { error: null, pr: { number: 9, state, closedAt: closed === null ? null : ago(closed) } } });
   const none = { 1: { error: null, pr: null } }, failed = { 1: { error: 'security_update_not_possible', pr: null } };
-  const turn = (alerts, tool, updates, red = [], waitHours = 2) => { const t = turnOf(alerts, [], { tool, updates }, waitHours, (n) => (n === 9 ? red : []), now); return t.pr === undefined ? [t.whose, t.why] : [t.whose, t.pr]; };
-  for (const [name, got, want] of [
+  const turn = (alerts: Alert[], tool: AlertUpdates['tool'], updates: AlertUpdates['updates'], red: string[] = [], waitHours = 2) => { const t = turnOf(alerts, [], { tool, updates }, waitHours, (n) => (n === 9 ? red : []), now); return 'pr' in t ? [t.whose, t.pr] : [t.whose, t.why]; };
+  const turns: [string, unknown, unknown][] = [
     ['fresh', turn(group(1), 'on', none), ['none', 'Dependabot has 2 h from the alert to open its own pull request']],
     ['alert the read lacks', turn(group(99), 'on', {}), ['none', 'whether Dependabot brings a fix was not read']],
     ['time over', turn(group(2), 'on', none), ['watcher', 'Dependabot opened no pull request within 2 h']],
@@ -88,7 +93,8 @@ test('alerts: Dependabot goes first: a fix starts only once it is off, reports a
     ['updates unread, tool off', turn(group(0), 'off', null), ['none', 'whether Dependabot brings a fix was not read']],
     ['age unread, no wait', turn(group(null), 'on', none, [], 0), ['watcher', 'Dependabot opened no pull request within 0 h']],
     ['age unread', turn(group(null), 'on', none), ['none', 'the time the alert opened was not read']],
-  ]) assert.deepEqual(got, want, name);
+  ];
+  for (const [name, got, want] of turns) assert.deepEqual(got, want, name);
 });
 
 test('alerts: a fix run that ended without a pull request gets one owner issue that links every alert of the run', () => {
@@ -99,7 +105,7 @@ test('alerts: a fix run that ended without a pull request gets one owner issue t
 
 test('alerts: a closed owner issue of a failed fix run retries its alerts that are still open; an open one or a report issue does not', () => {
   const read = { dependabot: [dependabot(1, '4.17.21'), dependabot(2, '4.17.21'), dependabot(3, '1.0.1', 'left-pad'), dependabot(4, null, 'qs')] };
-  const handled = {
+  const handled: Handled = {
     'owner/repo dependabot-1-fix': { job: 'j1', issue: 7 },
     'owner/repo dependabot-2-fix': { job: 'j1', issue: 7 },
     'owner/repo dependabot-3-fix': { job: 'j2', issue: 8 },
@@ -119,9 +125,9 @@ test('alerts: a closed owner issue of a failed fix run retries its alerts that a
 });
 
 test('alerts: an open alert reopens high or critical owner issues closed 7 days ago, once each; a medium one, a younger close or a fix job issue does not', () => {
-  const scan = (number, level) => ({ number, severity: level ?? null, ecosystem: null, package: null, manifest: null, patched: null });
-  const read = { 'code-scanning': [scan(1, 'high'), scan(2, 'medium'), scan(3, 'critical'), scan(4, 'high'), scan(5, 'high')], 'secret-scanning': [{ number: 6 }] };
-  const handled = {
+  const scan = (number: number, level: string) => ({ ...bare(number), severity: level });
+  const read = { 'code-scanning': [scan(1, 'high'), scan(2, 'medium'), scan(3, 'critical'), scan(4, 'high'), scan(5, 'high')], 'secret-scanning': [bare(6)] };
+  const handled: Handled = {
     'o/r code-scanning-1-report': { issue: 11 },
     'o/r code-scanning-2-report': { issue: 12 },
     'o/r code-scanning-3-report': { issue: 13 },
@@ -132,7 +138,7 @@ test('alerts: an open alert reopens high or critical owner issues closed 7 days 
     'o/r secret-scanning-6-report': { issue: 16 },
   };
   const now = Date.parse('2026-12-12T12:00:00Z');
-  const closed = { 11: '2026-12-05T12:00:00Z', 12: '2026-12-01T00:00:00Z', 13: '2026-11-01T00:00:00Z', 14: '2026-12-06T12:00:00Z', 15: '2026-11-01T00:00:00Z', 16: '2026-12-05T11:00:00Z' };
+  const closed: Record<number, string> = { 11: '2026-12-05T12:00:00Z', 12: '2026-12-01T00:00:00Z', 13: '2026-11-01T00:00:00Z', 14: '2026-12-06T12:00:00Z', 15: '2026-11-01T00:00:00Z', 16: '2026-12-05T11:00:00Z' };
   const due = reopen(triage('o/r', read, githubLinks), handled, (n) => closed[n] ?? null, now);
   assert.deepEqual(due.map((d) => [d.issue, d.alert.number]), [[11, 1], [13, 3], [16, 6]]);
   // An open issue (no closing time) reopens nothing.
@@ -140,8 +146,8 @@ test('alerts: an open alert reopens high or critical owner issues closed 7 days 
 });
 
 test('alerts: a secret scanning alert gets one owner issue with its link, no secret and no fix worker', () => {
-  const alert = { number: 7, secret: 'ghp_LEAKEDsecret123', secret_type: 'github_personal_access_token', state: 'open' };
-  const handled = new Set();
+  const alert = { ...bare(7), secret: 'ghp_LEAKEDsecret123', secret_type: 'github_personal_access_token', state: 'open' };
+  const handled = new Set<string>();
   const poll = () => {
     const { fixes, reports } = todo(triage('Owner/Repo', { 'secret-scanning': [alert] }, githubLinks), (k) => handled.has(k), [], ours);
     for (const a of reports) handled.add(a.key);
