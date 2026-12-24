@@ -177,6 +177,7 @@ const isExtSet = args[0] === 'ext' && args[1] === 'set' && args[2] === 'cswap' &
 // ext add <id> --json and ext add <url> --id <id> --json: added at a fixed commit.
 const isExtAdd =
   args[0] === 'ext' && args[1] === 'add' && args.at(-1) === '--json' && (args.length === 4 || (args.length === 6 && args[3] === '--id'));
+const isExtReview = args[0] === 'ext' && args[1] === 'approve' && args[3] === '--commit' && args[5] === '--dry-run' && args.length === 6;
 const isExtApprove =
   args[0] === 'ext' &&
   args[1] === 'approve' &&
@@ -241,6 +242,7 @@ const answer =
   (isExtRun ? extRun : undefined) ??
   (isExtSet ? () => `cswap: ${args[3]} set\n` : undefined) ??
   (isExtAdd ? () => JSON.stringify({ id: args[4] ?? args[2], commit: '1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b' }) : undefined) ??
+  (isExtReview ? () => `${args[2]} 0.2.0\nCommit: ${args[4]}\nContributions: none\nCharacters a reader does not see: none\n` : undefined) ??
   (isExtApprove ? () => `Approved ${args[2]}.\n` : undefined) ??
   (isExtUpdate ? () => `${args[2]}: updated\n` : undefined) ??
   (isExtRemove ? () => `Removed ${args[2]}.\n` : undefined) ??
@@ -266,6 +268,7 @@ const answer =
   (args[0] === 'model' && (args[1] === 'set' || args[1] === 'clear') && args.at(-1) === '--json' ? answers['model --json'] : undefined) ??
   (args[0] === 'flow' && (args[1] === 'show' || args[1] === 'resolve') && args.length === 4 && args[3] === '--json'
     ? () => {
+        if (args[1] === 'show' && args[2] === 'builtin/full') return recorded('flow-chain.json');
         if (args[2] === 'builtin/implement-review' || args[2] === 'quick-check') {
           const doc = JSON.parse(recorded(`flow-${args[1]}.json`));
           doc.id = args[2];

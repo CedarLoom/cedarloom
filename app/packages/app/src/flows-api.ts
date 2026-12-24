@@ -1,6 +1,7 @@
 import { FlowId, type FlowScope } from '@cedarloom/core';
 import {
   flowCatalog,
+  flowChain,
   flowDelete,
   flowList,
   flowPreview,
@@ -42,7 +43,7 @@ const flowExec = async (
 
 const FlowShowQuery = CloneQuery.extend({ id: FlowId });
 
-// GET /api/flows, /catalog, /show and POST /api/flows/validate, /preview, /save, /delete: flow templates via `cedarloom flow`.
+// GET /api/flows, /catalog, /show, /chain and POST /api/flows/validate, /preview, /save, /delete: flow templates and chains via `cedarloom flow`.
 export const flowRoutes = (app: FastifyInstance, machine: Machine, lists: ReturnType<typeof watchLists>): void => {
   const { answer } = replies(machine.version);
   const routes = app.withTypeProvider<ZodTypeProvider>();
@@ -64,6 +65,10 @@ export const flowRoutes = (app: FastifyInstance, machine: Machine, lists: Return
   const show = { schema: { querystring: FlowShowQuery, response: { 200: BODIES.flowShow, ...ERRORS } } };
   routes.get('/api/flows/show', show, async ({ query }, reply) =>
     answer(reply, await run(lists.read, query.clone, undefined, (exec) => flowShow(exec, query.id))),
+  );
+  const chain = { schema: { querystring: FlowShowQuery, response: { 200: BODIES.flowChain, ...ERRORS } } };
+  routes.get('/api/flows/chain', chain, async ({ query }, reply) =>
+    answer(reply, await run(lists.read, query.clone, undefined, (exec) => flowChain(exec, query.id))),
   );
   routes.post(
     '/api/flows/validate',

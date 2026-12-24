@@ -906,6 +906,62 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/extensions/{id}/review/{commit}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          id: string;
+          commit: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['CommandOutput'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/extensions/{id}/approve': {
     parameters: {
       query?: never;
@@ -4274,6 +4330,63 @@ export interface paths {
           };
           content: {
             'application/json': components['schemas']['FlowShowResult'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/flows/chain': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query: {
+          /** @description The watched repository whose clone the request acts on, from GET /api/watcher/repos. */
+          clone?: string;
+          id: string;
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['FlowChainShow'];
           };
         };
         /** @description Default Response */
@@ -9592,6 +9705,10 @@ export interface components {
       approved: boolean;
       /** @constant */
       builtIn?: true;
+      update?: {
+        version: string;
+        commit: string;
+      };
       replaces?: string;
       views: {
         name: string;
@@ -10091,6 +10208,10 @@ export interface components {
             layer: 'builtin' | 'user' | 'project';
             file: string;
             planHash: string;
+            steps: {
+              id: string;
+              kind: string;
+            }[];
           }
         | {
             id: string;
@@ -10175,6 +10296,12 @@ export interface components {
         attached: boolean;
         why: string | null;
       }[];
+      usedBy: {
+        chains: string[];
+        triggers: string[];
+        defaults: string[];
+        unread: string[];
+      };
       resolvedSteps:
         | {
             step: string;
@@ -10288,6 +10415,30 @@ export interface components {
           [key: string]: string | number | boolean | null | string[];
         };
       } | null;
+    };
+    FlowChainShowInput: {
+      id: string;
+      /** @enum {string} */
+      layer: 'builtin' | 'user';
+      file: string;
+      planHash: string;
+      chain: {
+        /** @constant */
+        schemaVersion: 1;
+        id: string;
+        name: string;
+        description: string;
+        chain: string[];
+      } & {
+        [key: string]: unknown;
+      };
+      error: string | null;
+      usedBy: {
+        chains: string[];
+        triggers: string[];
+        defaults: string[];
+        unread: string[];
+      };
     };
     FlowDraftBodyInput: {
       /** @enum {string} */
@@ -13959,6 +14110,10 @@ export interface components {
       approved: boolean;
       /** @constant */
       builtIn?: true;
+      update?: {
+        version: string;
+        commit: string;
+      };
       replaces?: string;
       views: {
         name: string;
@@ -14458,6 +14613,10 @@ export interface components {
             layer: 'builtin' | 'user' | 'project';
             file: string;
             planHash: string;
+            steps: {
+              id: string;
+              kind: string;
+            }[];
           }
         | {
             id: string;
@@ -14542,6 +14701,12 @@ export interface components {
         attached: boolean;
         why: string | null;
       }[];
+      usedBy: {
+        chains: string[];
+        triggers: string[];
+        defaults: string[];
+        unread: string[];
+      };
       resolvedSteps:
         | {
             step: string;
@@ -14655,6 +14820,30 @@ export interface components {
           [key: string]: string | number | boolean | null | string[];
         };
       } | null;
+    };
+    FlowChainShow: {
+      id: string;
+      /** @enum {string} */
+      layer: 'builtin' | 'user';
+      file: string;
+      planHash: string;
+      chain: {
+        /** @constant */
+        schemaVersion: 1;
+        id: string;
+        name: string;
+        description: string;
+        chain: string[];
+      } & {
+        [key: string]: unknown;
+      };
+      error: string | null;
+      usedBy: {
+        chains: string[];
+        triggers: string[];
+        defaults: string[];
+        unread: string[];
+      };
     };
     FlowDraftBody: {
       /** @enum {string} */

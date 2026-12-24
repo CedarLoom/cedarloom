@@ -22,8 +22,16 @@ const LIST: FlowList = {
       layer: 'builtin',
       file: '/p/implement-review.flow.json',
       planHash: HASH_1,
+      steps: [],
     },
-    { id: 'quick-check', name: 'Quick check', layer: 'user', file: '/u/quick-check.flow.json', planHash: HASH_2 },
+    {
+      id: 'quick-check',
+      name: 'Quick check',
+      layer: 'user',
+      file: '/u/quick-check.flow.json',
+      planHash: HASH_2,
+      steps: [],
+    },
     { id: 'broken-flow', layer: 'project', file: '/r/broken.flow.json', error: 'entry step missing' },
   ],
 };
@@ -66,6 +74,7 @@ const SHOWN: FlowShowResult = {
       { id: 'merged', kind: 'end', writeAccess: 'read-only', outcome: 'merged' },
     ],
   },
+  usedBy: { chains: [], triggers: [], defaults: [], unread: [] },
   extensionChecks: [
     { point: 'gate', extension: 'cswap', check: 'quota-check', layer: 'user', attached: true, why: null },
   ],
