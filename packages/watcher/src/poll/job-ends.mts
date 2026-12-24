@@ -64,7 +64,7 @@ export function endPull(p: JobsPoll, job: PullJob, s: Status) {
     if (now !== job.head) {
       if (s.status === 'needs-you') provider(job.sessionProvider, 'stop', job.job);
       job.stopped = true;
-      job.moved = now;
+      job.moved = `its head moved to ${now}`;
       // Its try does not count at the old head either, should the branch go back to it.
       if (job.counted) noTried(job.repo, job.pr, job.job, job.counted);
     }
@@ -88,7 +88,7 @@ export function endPull(p: JobsPoll, job: PullJob, s: Status) {
   }
   const pr = job.pr;
   if (taken) defaulted({ repo: job.repo, n: pr, kind: 'worker', ask: taken.ask, reason: 'a question of its worker', choice: taken.text, ...(job.role ? { risk: job.role.risk } : {}) }, (allow) => allow ? '' : comment(job.repo, pr, defaultComment(taken.text, taken.ask)));
-  const said = `worker ${job.job} ${job.cancelled ? 'cancelled by cedarloom cancel' : job.moved ? `stopped: its head moved to ${job.moved}` : job.stopped ? 'stopped by cedarloom stop' : s.status}${question ? `, question posted, labelled ${labelsOf(job.repo).needsHuman}` : taken ? `, its default posted by needsHuman ${taken.ask}` : !job.stopped && s.reason ? `: ${s.reason}` : ''}${end ? `, ${labelsOf(job.repo).session} off` : ''}${quick ? ', counts no try' : ''}`;
+  const said = `worker ${job.job} ${job.cancelled ? 'cancelled by cedarloom cancel' : job.moved ? `stopped: ${job.moved}` : job.stopped ? 'stopped by cedarloom stop' : s.status}${question ? `, question posted, labelled ${labelsOf(job.repo).needsHuman}` : taken ? `, its default posted by needsHuman ${taken.ask}` : !job.stopped && s.reason ? `: ${s.reason}` : ''}${end ? `, ${labelsOf(job.repo).session} off` : ''}${quick ? ', counts no try' : ''}`;
   if (question) {
     // The question first, then the label: replies (watch.mts) reads that order back as the label's reason.
     comment(job.repo, job.pr, questionComment(question));
