@@ -12,7 +12,7 @@ import type { Risk } from '@cedarloom/shared/ranks';
 import { installSessionProvider } from '../../shared/test/ext-provider.mts';
 import type { Poll } from '../src/common.mts';
 import type { FlowStart } from '../src/runs/facts.mts';
-import { root, gh, calls, status, advanceFlowRun, flowWorktree, localSteps, startFlowRun, stopFlowRun, acquireClaim, appendEvent, readArtifact, readJournal, recordArtifact, releaseClaim, QUESTION, ruleHashOf, AGENT_LINE, flowEnded, watcher, flows, template, end, skillStep, n, clone, configWith, https, start, stateOf, startsOf, drop, watched, poll, starts, jobs, openFlowRuns, keptAt, runsBehind, unapproved, journalPath } from './flow-runner-env.mts';
+import { root, gh, calls, status, advanceFlowRun, flowWorktree, localSteps, startFlowRun, stopFlowRun, acquireClaim, appendEvent, readArtifact, readJournal, recordArtifact, releaseClaim, QUESTION, ruleHashOf, AGENT_LINE, flowEnded, watcher, flows, template, end, skillStep, n, clone, configWith, https, start, stateOf, startsOf, drop, watched, poll, starts, jobs, openFlowRuns, keptAt, flowRunsOf, mergeHead, runsBehind, unapproved, endHolds, journalPath } from './flow-runner-env.mts';
 
 
 test('flow runner step advance: a script step runs once, a gate waits across polls and restarts, its decision ends the run, and a run can start at a later step', async () => {
@@ -1818,6 +1818,90 @@ test('flow runner kept commits: a run that fails after it committed leaves its c
   const none = startFlowRun(start('checks-owner'));
   await advanceFlowRun(none, { untrusted });
   assert.equal(keptAt(stateOf(none)), '');
+});
+
+test('flow runner owner gate without a sandbox, no gate behind it: its answer counts once a worker behind it ended, and else the run fails', async () => {
+  template('owner-first', 'approve', [gateStep('approve', 'owner', 'look'), skillStep('look', 'read-only', 'done'), end('done', 'done'), end('failed', 'failed')]);
+  template('owner-alone', 'approve', [gateStep('approve', 'owner', 'done'), end('done', 'done'), end('failed', 'failed')]);
+  const alone = loose('owner-alone');
+  forge(alone.runId, 'approve');
+  const state = await alone.advance();
+  assert.deepEqual([state.outcome, /gate approve: worker w ran without a sandbox/.test(state.reason!)], ['failed', true]);
+  // Nor does a worker behind it start.
+  const first = loose('owner-first');
+  forge(first.runId, 'approve');
+  await first.advance();
+  const outside = { job: 'loose', repo: 'o/other', issue: 9, kind: 'build', sandbox: 'none', handled: true, started: new Date().toISOString() };
+  writeFileSync(join(watcher, 'jobs.json'), JSON.stringify([...jobs(), outside]));
+  poll();
+  assert.equal(stateOf(first.runId).outcome, 'failed');
+  writeFileSync(join(watcher, 'jobs.json'), JSON.stringify(jobs().filter((j) => j.job !== 'loose')));
+  const built = loose('owner-first');
+  forge(built.runId, 'approve');
+  appendEvent(built.runId, { event: 'step.started', step: 'look', kind: 'skill' });
+  appendEvent(built.runId, { event: 'step.ended', step: 'look', outcome: 'ok', transition: 'ok' });
+  assert.equal((await built.advance()).outcome, 'done');
+});
+
+test('flow runner class without a sandbox: a class the journal gives a run that started without one counts as its ticket\'s risk label gives it now', async () => {
+  template('classed', 'triage', [{ id: 'triage', kind: 'script', writeAccess: 'read-only', script: 'triage', when: { labels: { lacks: ['@risk'] } }, transitions: { ok: 'look', fail: 'failed' } }, skillStep('look', 'read-only', 'done'), end('done', 'done'), end('failed', 'failed')]);
+  const classed = async (labels: string[]) => {
+    const run = loose('classed');
+    run.forge({ issue: { labels: labels.map((name) => ({ name })) } });
+    for (const event of ['step.started', 'step.ended'] as const) appendEvent(run.runId, event === 'step.started' ? { event, step: 'triage', kind: 'script' } : { event, step: 'triage', outcome: 'ok', transition: 'ok' });
+    appendEvent(run.runId, { event: 'run.classified', risk: 'routine' });
+    appendEvent(run.runId, { event: 'step.started', step: 'look', kind: 'skill' });
+    const { risk } = await run.advance();
+    drop(run.runId);
+    return risk;
+  };
+  assert.equal(await classed([]), 'critical');
+  assert.equal(await classed(['cl:risk:elevated']), 'elevated');
+  assert.equal(await classed(['cl:risk:routine']), 'routine');
+});
+
+test('flow runner judged head: the poll may merge a run\'s pull request once the run waits at its merged gate, not while a gate before it is open', async () => {
+  template('checks-review-merged', 'checks', [gateStep('checks', 'checks', 'approval'), gateStep('approval', 'review', 'merge'), gateStep('merge', 'merged', 'done'), end('done', 'merged'), end('failed', 'failed')]);
+  const run = loose('checks-review-merged');
+  run.forge({ checks: [GREEN] });
+  const at = async () => { const state = await advanceFlowRun(run.runId); return [state.steps.at(-1)!.step, mergeHead(state)]; };
+  assert.deepEqual(await at(), ['approval', null]);
+  run.forge({ checks: [GREEN], answers: approval(run.head) });
+  assert.deepEqual(await at(), ['merge', run.head]);
+  drop(run.runId);
+});
+
+test('flow runner unreadable journal: the run still counts for its pull request, as critical work of no known flow', () => {
+  const run = loose('checks', { branch: 'cedarloom/1-lost' });
+  const pr = { number: 71, headRefName: 'cedarloom/1-lost' }, found = () => { const runs = flowRunsOf({} as Poll, 'o/r', pr); return [runs.critical, runs.map((r) => [r.runId, r.risk, r.template])]; };
+  assert.deepEqual(found(), [false, [[run.runId, 'routine', 'checks']]]);
+  appendFileSync(journalPath(run.runId), 'x\n');
+  assert.deepEqual(found(), [true, [[run.runId, 'critical', null]]]);
+  rmSync(journalPath(run.runId));
+});
+
+test('flow runner end without a sandbox: a good end counts for what follows it only while the forge passes the gates before it', async () => {
+  const run = loose('checks'), why = untrusted();
+  run.forge({ checks: [GREEN] });
+  const ended = await run.advance();
+  assert.deepEqual([ended.outcome, endHolds(ended, why)], ['done', true]);
+  run.forge({ checks: [RED] });
+  assert.equal(endHolds(ended, why), false);
+  // An end the journal alone gives, of a run that pushed nothing.
+  const forged = loose('checks');
+  forge(forged.runId, 'checks');
+  appendEvent(forged.runId, { event: 'run.ended', outcome: 'done' });
+  assert.throws(() => endHolds(stateOf(forged.runId), why), /gate checks: only the run journal says it passed/);
+});
+
+test('flow runner refused start: a flow no run passes here is refused before a worktree is made', () => {
+  template('look-owner', 'look', [skillStep('look', 'read-only', 'approve'), gateStep('approve', 'owner', 'done'), end('done', 'done'), end('failed', 'failed')]);
+  const runId = 'flow-taken-tree', tree = flowWorktree(runId);
+  // A folder in the worktree's place, which git refuses to check out into.
+  mkdirSync(tree, { recursive: true });
+  writeFileSync(join(tree, 'x'), '');
+  assert.throws(() => startFlowRun(start('look-owner', { runId })), /owner gate approve, which no run passes here/);
+  rmSync(tree, { recursive: true });
 });
 
 test('watcher merge of a review gate without a sandbox: the poll waits for the forge\'s approval of the head, whatever the run\'s journal says of its end', async () => {

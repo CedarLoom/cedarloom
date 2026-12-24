@@ -161,9 +161,13 @@ export async function cleanup(watched: [string, string | undefined][], daysKept:
     } catch (e) { log(`cleanup: ${name} job folders not read: ${message(e)}`, 'warn'); }
   }
   try {
-    const expired = expiredRuns(jobs, Date.now(), daysKept * HOUR * 24, (repo, pr) => {
-      try { return repositoryOf(repo).pullRequest(repo, pr).state === 'OPEN'; } catch (e) {
-        stays(`runs of ${repo}#${pr}`, message(e), `cleanup: ${repo}#${pr} not read, its run journals kept: ${message(e)}`, 'warn');
+    const expired = expiredRuns(jobs, Date.now(), daysKept * HOUR * 24, ({ runId, repo: of, pr, branch }) => {
+      const repo = of ?? '';
+      try {
+        return (pr !== null && repositoryOf(repo).pullRequest(repo, pr).state === 'OPEN')
+          || (branch !== null && repositoryOf(repo).pullRequests(repo, { state: 'open', head: branch }).some((p) => p.headRefName === branch && !p.isCrossRepository));
+      } catch (e) {
+        stays(`run ${runId}`, message(e), `cleanup: the pull request of ${repo} flow run ${runId} not read, its journal kept: ${message(e)}`, 'warn');
         return true;
       }
     });

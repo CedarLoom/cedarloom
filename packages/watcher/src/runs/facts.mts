@@ -119,6 +119,8 @@ export function alertsOf(state: RunState): { alerts: string[]; retries: number |
 // shortcut: the listing is held whole, up to sh's 64 MiB of output (about 700,000 files); stream it for larger trees.
 export const treeOf = (project: string, commit: string) => createHash('sha256').update(hookFreeGit(project)('-c', 'core.quotePath=true', 'ls-tree', '-r', '-t', '--full-tree', commit)).digest('hex');
 export const runSandbox = (state: RunState) => runStart(state).sandbox;
+// The first entry of a run's journal, which no later one changes; undefined without one.
+export const startedOf = (runId: string) => readJournal(runId).events.find((e) => e.event === 'run.started');
 // The drafts the run's newest step with drafts left; none without one.
 export function runDrafts(state: RunState): unknown[] {
   const art = state.artifacts.filter((a) => a.kind === DRAFTS).at(-1);

@@ -145,7 +145,8 @@ export function pullRequestGate(runId: string, state: RunState, step: Extract<Le
 // review gate judges the head, on its newer base, at the run's merged gate (poll.mts). A head whose standing is not judged fails the step,
 // as at a review step (transitionOf), so the run ends: no hold outlasts it, and its pull request goes to the poll's review gate, or to you on a failing verdict
 // (ended.mts flowEnded).
-// A head judged so is recorded (HEAD_JUDGED), once: the poll merges the run's pull request at that head alone (mergeHead).
+// A head judged so at a merged gate is recorded (HEAD_JUDGED), once: the poll merges the run's pull request at that head alone
+// (mergeHead), so never while a gate or step before the merged one is still to come.
 function restand(state: RunState, step: Extract<LeafFlowStep, { kind: 'gate' }>, head: string): { outcome: 'findings' | 'retry' } | null {
   if (mergeHead(state) === head) return null;
   const { base, baseBranch, review, stack } = runStart(state);
@@ -158,6 +159,7 @@ function restand(state: RunState, step: Extract<LeafFlowStep, { kind: 'gate' }>,
     if (!found.valid && found.recheck !== null && to('findings') === 'recheck') return { outcome: 'findings' };
     if (!found.valid && to('retry') === 'review') return { outcome: 'retry' };
   }
+  if (step.gateKind !== 'merged') return null;
   const tmp = mkdtempSync(join(tmpdir(), 'cedarloom-judged-'));
   try {
     writeFileSync(join(tmp, 'head'), head);
