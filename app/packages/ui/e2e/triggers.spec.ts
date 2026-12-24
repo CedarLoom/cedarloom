@@ -90,8 +90,37 @@ const answers: Answers = {
   ],
 };
 
-test('the Triggers page lists the shipped triggers', async ({ page }) => {
-  await viewWith(page, answers, '/triggers?clone=acme/app');
-  await expect(page.getByRole('group', { name: 'red-main' })).toContainText('Quick fix');
+test('the Triggers page shows and edits the state and flow of each shipped trigger per scope', async ({ page }) => {
+  const puts: unknown[] = [];
+  await viewWith(
+    page,
+    {
+      ...answers,
+      'PUT /api/triggers/red-main': (request) => {
+        puts.push(request.postDataJSON());
+        return [200, { repo: 'acme/app', triggers: TRIGGERS }];
+      },
+    },
+    '/triggers?clone=acme/app',
+  );
+  const redMain = page.getByRole('group', { name: 'red-main' });
+  await expect(redMain).toContainText('Set by the user config');
+  await expect(redMain).toContainText('Quick fix');
+  await expect(redMain).toContainText('Set by the local config');
   await inBothSchemes(page, 'triggers');
+  // The CLI starts red-main and alerts by hand for no one.
+  const runNow = { name: 'Run now' };
+  await expect(redMain.getByRole('button', runNow)).toHaveCount(0);
+  await expect(page.getByRole('group', { name: 'alerts' }).getByRole('button', runNow)).toHaveCount(0);
+  await expect(page.getByRole('group', { name: 'maintain' }).getByRole('button', runNow)).toHaveCount(1);
+  await page.getByRole('radio', { name: /^Local/ }).check();
+  await expect(redMain).toContainText('quick-fix, activeHours');
+  await redMain.getByRole('button', { name: 'Edit' }).click();
+  const form = page.getByRole('dialog', { name: 'Edit trigger' });
+  await expect(form.getByLabel('State')).toHaveValue('');
+  await inBothSchemes(page, 'trigger-form');
+  await form.getByLabel('State').selectOption('off');
+  await form.getByRole('button', { name: 'Save' }).click();
+  await expect(form).toHaveCount(0);
+  expect(puts).toEqual([{ scope: 'local', enabled: false, flow: 'quick-fix', activeHours: '08:00-20:00' }]);
 });

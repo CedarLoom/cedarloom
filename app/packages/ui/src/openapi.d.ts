@@ -3064,6 +3064,62 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/cost/groups': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query: {
+          since: '7d' | '30d' | '90d';
+          by: 'plugin' | 'skill' | 'subagent' | 'mcp' | 'model' | 'account';
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['CostGroups'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/scores': {
     parameters: {
       query?: never;
@@ -7486,6 +7542,17 @@ export interface components {
       }[];
       repos: string[];
     };
+    CostGroupsInput: {
+      groups: {
+        name: string | null;
+        tokens: number;
+        cacheReads: number;
+        wallMs: number | null;
+        costUsd: number | null;
+        unpricedTokens: number;
+        estimated: boolean;
+      }[];
+    };
     FlowInput: {
       medianHours: {
         claimToPr: number | null;
@@ -9639,7 +9706,8 @@ export interface components {
       | {
           /** @enum {string} */
           scope: 'user' | 'owner' | 'local';
-          enabled: boolean;
+          enabled?: boolean;
+          flow?: string;
           activeHours?: string;
           timezone?: string;
           at?: string;
@@ -11430,6 +11498,17 @@ export interface components {
         };
       }[];
       repos: string[];
+    };
+    CostGroups: {
+      groups: {
+        name: string | null;
+        tokens: number;
+        cacheReads: number;
+        wallMs: number | null;
+        costUsd: number | null;
+        unpricedTokens: number;
+        estimated: boolean;
+      }[];
     };
     Flow: {
       medianHours: {
@@ -13592,7 +13671,8 @@ export interface components {
       | {
           /** @enum {string} */
           scope: 'user' | 'owner' | 'local';
-          enabled: boolean;
+          enabled?: boolean;
+          flow?: string;
           activeHours?: string;
           timezone?: string;
           at?: string;

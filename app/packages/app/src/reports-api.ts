@@ -1,5 +1,7 @@
 import {
   ModelChoicesQuery,
+  type CostGroups,
+  CostGroupsQuery,
   type CostReport,
   CostWindow,
   ChoiceQuery,
@@ -19,6 +21,7 @@ import {
   modelChoices,
   modelOverrides,
   setModel,
+  costGroups,
   costReport,
   flow,
   gateDecide,
@@ -108,7 +111,8 @@ export const scopeOf = ({ repo, owner }: MeasureScope): { repos: string[]; owner
   owners: owner === undefined ? [] : [owner].flat(),
 });
 
-// GET /api/cost and /api/metrics: the measures of a window for a scope. GET /api/report: the usage report's data of a window.
+// GET /api/cost and /api/metrics: the measures of a window for a scope. GET /api/cost/groups: the tokens, time and cost of a
+// window per plugin, skill, subagent, MCP server, model or account. GET /api/report: the usage report's data of a window.
 export const measureRoutes = (
   app: FastifyInstance,
   { exec, now, version }: Machine,
@@ -142,12 +146,24 @@ export const measureRoutes = (
   // cedarloom report takes a minute or more, so each window answers with its last read while a fresh one runs. The read is
   // a fixed method, so no call goes to a value a request's key looked up.
   const reads = new Map<MeasureWindow, { read: Remembered<Report> }>();
+  // Each window and group is a report of its own, remembered the same way.
+  const groups = new Map<string, { read: Remembered<CostGroups> }>();
   reset.push((log) => {
-    for (const { read: remembered } of [...reads.values(), ...costs.values()]) remembered.reset(log);
+    for (const { read: remembered } of [...reads.values(), ...costs.values(), ...groups.values()])
+      remembered.reset(log);
   });
   routes.get('/api/report', windowRead(BODIES.report), async ({ query: { since } }, reply) => {
     const remembered = reads.get(since) ?? { read: lastAnswer(() => report(exec, since), now) };
     reads.set(since, remembered);
+    return kept(reply, await remembered.read());
+  });
+  const grouped = {
+    schema: { querystring: CostGroupsQuery, response: { 200: BODIES.costGroups, ...ERRORS } },
+  };
+  routes.get('/api/cost/groups', grouped, async ({ query }, reply) => {
+    const key = `${query.since} ${query.by}`;
+    const remembered = groups.get(key) ?? { read: lastAnswer(() => costGroups(exec, query), now) };
+    groups.set(key, remembered);
     return kept(reply, await remembered.read());
   });
 };
