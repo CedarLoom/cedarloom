@@ -31,9 +31,10 @@ runs:
         debs=/var/tmp/playwright-debs
         mkdir -p "$debs/partial"
         if compgen -G "$debs/*.deb" > /dev/null; then
-          # apt-get rather than dpkg -i, which cannot order pre-dependencies (Firefox's systemd packages). The dead proxy keeps it
-          # off the mirror: with a package missing it changes nothing and fails.
-          sudo apt-get install -y --no-install-recommends -o Acquire::http::Proxy=http://127.0.0.1:9 -o Acquire::https::Proxy=http://127.0.0.1:9 "$debs"/*.deb && exit 0
+          # apt-get rather than dpkg -i, which cannot order pre-dependencies (Firefox's systemd packages). With no package lists
+          # it has only these files and fetches nothing, else it takes a new package from the mirror though the file is here:
+          # with one missing it changes nothing and fails.
+          sudo apt-get install -y --no-install-recommends -o Dir::State::Lists="$(mktemp -d)" -o Dir::Cache::pkgcache= -o Dir::Cache::srcpkgcache= "$debs"/*.deb && exit 0
           echo "::warning::Cached system packages for $BROWSER did not install: fetching them from the mirror."
         fi
         # apt keeps what it downloads here, and only that, for the cache.
