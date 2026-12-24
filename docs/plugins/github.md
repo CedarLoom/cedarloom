@@ -206,7 +206,7 @@ node plugins/cedarloom/skills/workflow/scripts/threads.mts resolve <thread id>..
 
 ## Waiting on checks
 
-No worker waits on a pull request's checks: the watcher follows up on red CI. A flow's `wait-checks` step and a session without a watcher wait with one script, run from a clone of the repository or with `-R`.
+No worker waits on a pull request's checks: the watcher follows up on red CI. A flow's `wait-checks` step and a session without a watcher wait with one script, of the repository `-R` names, else `GH_REPO`, else the current folder's `origin` (in a clone of a fork, name the repository).
 
 ```sh
 node plugins/cedarloom/skills/workflow/scripts/wait-checks.mts <pr> [-R <owner/repo>]
@@ -214,7 +214,7 @@ node plugins/cedarloom/skills/workflow/scripts/wait-checks.mts <pr> [-R <owner/r
 
 - It reads the checks of the pull request's head every 30 seconds and prints nothing until each has ended.
 - Then it prints one line per failed or cancelled check: its workflow and name, and its Actions run id for `gh run view`, else its link. A check that failed to start or went stale counts as failed.
-- Exit 0: every check passed or was skipped. Exit 1: one failed or was cancelled. Exit 2: a usage error, a failed gh call, or no check reported within 10 minutes.
+- Exit 0: no check failed and each check the base branch requires passed, or, where it requires none, at least one check passed. A required check that ended skipped or neutral counts as passed, as the host counts it, once the pull request is no draft and two reads in a row find every workflow run of the head ended, none of them waiting for an approval: one skipped while the pull request was a draft does not count. Any other skipped check is none that passed. Exit 1: one failed or was cancelled. Exit 2: a usage error, a failed gh or git call, or neither of the two within 4 minutes after the last check and workflow run of the head ended, as where a required check is never reported; the message names what is missing.
 
 ## Stale work
 
