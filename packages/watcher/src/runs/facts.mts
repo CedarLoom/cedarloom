@@ -24,7 +24,7 @@ import { type Config, message, repositoryOf } from '../common.mts';
 import { refOf } from '../queue.mts';
 
 export const ISSUE_BODY = 'issue-body';
-// A step's drafts, its result's drafts list, which the end of a builtin/maintain run files (ended.mts flowEnded).
+// A step's drafts, its result's drafts list, which the end of a run files as a plan (ended.mts flowEnded).
 export const DRAFTS = 'drafts';
 // The other issues of a batch run, each with its title and body as the start read them.
 export const BATCH_ISSUES = 'batch-issues';

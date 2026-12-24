@@ -1,7 +1,7 @@
 {
   "id": "ponytail",
   "version": "0.64.0",
-  "description": "Ponytail agent plugin, and a page of its board, its benchmark and the shortcut debt of each watched repository.",
+  "description": "Ponytail agent plugin, the flows Ponytail review and Ponytail audit, and a page of its board, its benchmark and the shortcut debt of each watched repository.",
   "commands": [
     {
       "name": "boards",
@@ -156,6 +156,14 @@
         "type": "string",
         "pattern": "^(/|~/)"
       }
+    }
+  ],
+  "flows": [
+    {
+      "name": "review"
+    },
+    {
+      "name": "audit"
     }
   ],
   "agentPlugins": [

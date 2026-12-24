@@ -121,12 +121,13 @@ const filesOf = (files: readonly string[]) => `${files.slice(0, NAMED).join(', '
 
 // What a project card says of its shortcuts, and of what a partial clone lacks to read them all.
 function debtText({ entries, unread }: Debt): string {
-  const [oldest] = entries;
   const listed = Math.min(entries.length, LISTED);
   const undated = [...new Set(entries.flatMap(({ file, time }) => (time === null ? [file] : [])))];
+  const oldest = entries[0]?.time ?? null;
+  let count = oldest === null ? `${listed} of them:` : `The oldest from ${dayOf(oldest)}; the ${listed} oldest:`;
+  if (listed === 0) count = unread.length === 0 ? 'No shortcuts deferred.' : 'No shortcuts in the files read.';
   return [
-    oldest === undefined ? (unread.length === 0 ? 'No shortcuts deferred.' : 'No shortcuts in the files read.')
-      : oldest.time === null ? `${listed} of them:` : `The oldest from ${dayOf(oldest.time)}; the ${listed} oldest:`,
+    count,
     ...(unread.length === 0 ? [] : [`Not read, as this partial clone lacks their content: ${filesOf(unread)}.`]),
     ...(undated.length === 0 ? [] : [`Without a date, as their history could not be read: ${filesOf(undated)}.`]),
   ].join(' ');
