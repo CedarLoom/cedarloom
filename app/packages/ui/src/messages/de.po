@@ -1721,7 +1721,7 @@ msgstr "{edge, select, start {vor 7 Tagen} other {jetzt}}"
 
 #. js-lingui-explicit-id
 msgid "ui.health.reason"
-msgstr "{key, select, blocked {Durch ein Issue blockiert} starts_after {Startet nach einem anderen Issue} overlap {Ändert Dateien, die ein laufender Worker ändert} red_branch {Wartet auf einen roten Standardzweig} rate_limit {GitHub-Ratenlimit} paused {Pausiert} conflict_follow_up {Eine Konflikt-Nacharbeit läuft} machine {Speicher, Last oder Platte der Maschine} usage {Nutzungsspielraum} worker_cap {Worker-Obergrenze} limit {Eine andere Grenze} other {{reason}}}"
+msgstr "{key, select, blocked {Durch ein Issue blockiert} starts_after {Startet nach einem anderen Issue} overlap {Ändert Dateien, die ein laufender Worker ändert} red_branch {Wartet auf einen roten Standardzweig} rate_limit {GitHub-Ratenlimit} paused {Pausiert} conflict_follow_up {Eine Konflikt-Nacharbeit läuft} machine {Speicher, Prozessor, Last oder Platte der Maschine} usage {Nutzungsspielraum} worker_cap {Worker-Obergrenze} limit {Eine andere Grenze} other {{reason}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.settings.tab"

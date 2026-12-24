@@ -1761,7 +1761,7 @@
           "rate_limit": ["GitHub-Ratenlimit"],
           "paused": ["Pausiert"],
           "conflict_follow_up": ["Eine Konflikt-Nacharbeit läuft"],
-          "machine": ["Speicher, Last oder Platte der Maschine"],
+          "machine": ["Speicher, Prozessor, Last oder Platte der Maschine"],
           "usage": ["Nutzungsspielraum"],
           "worker_cap": ["Worker-Obergrenze"],
           "limit": ["Eine andere Grenze"],

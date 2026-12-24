@@ -1662,7 +1662,7 @@
           "rate_limit": ["GitHub rate limit"],
           "paused": ["Paused"],
           "conflict_follow_up": ["A conflict follow-up runs"],
-          "machine": ["Machine memory, load or disk"],
+          "machine": ["Machine memory, processor, load or disk"],
           "usage": ["Usage room"],
           "worker_cap": ["Worker cap"],
           "limit": ["Another limit"],
