@@ -101,7 +101,7 @@ msgstr "Erneut versuchen"
 
 #. js-lingui-explicit-id
 msgid "ui.view"
-msgstr "{view, select, accounts {Konten} history {Verlauf} projects {Projekte} steps {Ihre Schritte} board {Board} inbox {Eingang} home {Start} queue {Warteschlange} tasks {Aufgaben} cost {Kosten} flows {Flows} triggers {Auslöser} metrics {Metriken} bench {Bench} health {Systemzustand} kaizen {Kaizen} usage {Nutzungsbericht} groups {Kosten je Gruppe} plugins {Plugins} settings {Einstellungen} other {{view}}}"
+msgstr "{view, select, accounts {Konten} history {Verlauf} projects {Projekte} steps {Ihre Schritte} board {Board} pulls {Pull Requests} inbox {Eingang} home {Start} queue {Warteschlange} tasks {Aufgaben} cost {Kosten} flows {Flows} triggers {Auslöser} metrics {Metriken} bench {Bench} health {Systemzustand} kaizen {Kaizen} usage {Nutzungsbericht} groups {Kosten je Gruppe} plugins {Plugins} settings {Einstellungen} other {{view}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.doctor.status"
@@ -113,7 +113,7 @@ msgstr "CedarLoom gibt es als Plugin cedarloom für Claude Code, Codex, Antigrav
 
 #. js-lingui-explicit-id
 msgid "ui.column"
-msgstr "{column, select, check {Prüfung} cost {Kosten (Schätzung)} cache_reads {Cache-Lesen} basis {Grundlage} status {Status} run {Lauf} action {Aktion} started {Gestartet} setting {Einstellung} suggested {Vorschlag} actual {Aktuell} state {Zustand} fix {Korrektur} target {Ziel} reason {Grund} repo {Repository} kind {Art} what {Was} title {Titel} checks {Checks} merge {Merge-Status} note {Hinweis} merged {Gemergt} time {Zeit} position {Position} class {Klasse} source {Quelle} priority {Priorität} detail {Detail} move {Verschieben} task {Aufgabe} outcome {Ergebnis} score {Punkte} to_merge {Zeit bis zum Merge} rounds {Runden} tokens {Tokens} phase {Phase} share {Zeitanteil} typical {Üblich} timeline {Zeitachse} agent {Agent} model {Modell} account {Konto} week {Woche} green {Beim ersten Mal grün} per_merged {Tokens je gemergter Änderung} role {Rolle} effort {Aufwand} layer {Ebene} merges {Merges} period {Zeitraum} first_try {Quote beim ersten Versuch} agents {Je Agent} failed_calls {Fehlgeschlagene Tool-Aufrufe} repeated_calls {Wiederholte Tool-Aufrufe} jobs {Jobs} day {Tag} opened {Geöffnet} build {Bau} follow_up {Nacharbeit} conflict {Konflikt} variant {Variante} version {CedarLoom-Version} pass_at_k {pass@k} pass_hat_k {pass^k} per_solved {Tokens je gelöster Aufgabe} per_run {Tokens je Lauf} wall {Laufzeit je Lauf} runs {Läufe} scope {Bereich} workers {Worker} open_pulls {Offene Pull Requests} held {Zurückgehaltene Starts} solve_rate {Lösungsquote} interval {95-%-Intervall} scorer {Bewerter} graded {Bewertet} passed {Bestanden} rate {Bestehensquote} label {Urteil} cause {Ursache} surface {Fläche} issue {Issue} days_7 {7 Tage} days_14 {14 Tage} seen {Insgesamt} trend {Letzte 14 Tage} before {Pro Woche davor} after {Pro Woche danach} level {Stufe} line {Zeile} repeats {Anzahl} five_hour {5-Stunden-Fenster} seven_day {7-Tage-Fenster} sessions {Sitzungen} name {Name} calls {Aufrufe} errors {Fehler} last_used {Zuletzt genutzt} sightings {Gesehen} count {Anzahl} wait {Wartezeit} queue {Warteschlange} owner {Wartet auf Sie} ci {CI} limit {Nutzungslimit} risk {Risiko} choice {Entscheidung} link {Kommentar} component {Komponente} processes {Prozesse} memory {Speicher} cedarloom_share {Anteil an CedarLoom} cpu {CPU} running {Läuft seit} age {Alter} part {Anteil} error_rate {Fehlerrate} date {Datum} owner_pulls {Für Sie} ready_pulls {Bereit zum Mergen} open_issues {Offene Issues} ready_issues {Bereite Issues} main {Prüfungen auf main} release {Letztes Release} tokens_7d {Tokens, 7 Tage} links {Öffnen} step {Schritt} duration {Dauer} reviewer {Prüfer} verdict {Urteil} freshness {Aktualität} findings {Befunde} size {Größe} head {Head} bot {Review-Bot} threads {Threads} addressed {Umgesetzt} actor {Akteur} pick {Auswahl} template {Vorlage} failure_rate {Fehlerquote} average {Durchschnittliche Laufzeit} latest_merged {Zuletzt gemergter Pull Request} clone {Clone} created_by {Erstellt von} other {{column}}}"
+msgstr "{column, select, check {Prüfung} cost {Kosten (Schätzung)} cache_reads {Cache-Lesen} basis {Grundlage} status {Status} run {Lauf} action {Aktion} started {Gestartet} setting {Einstellung} suggested {Vorschlag} actual {Aktuell} state {Zustand} fix {Korrektur} target {Ziel} reason {Grund} repo {Repository} kind {Art} what {Was} title {Titel} checks {Checks} merge {Merge-Status} note {Hinweis} merged {Gemergt} time {Zeit} position {Position} class {Klasse} source {Quelle} priority {Priorität} detail {Detail} move {Verschieben} task {Aufgabe} outcome {Ergebnis} score {Punkte} to_merge {Zeit bis zum Merge} rounds {Runden} tokens {Tokens} phase {Phase} share {Zeitanteil} typical {Üblich} timeline {Zeitachse} agent {Agent} model {Modell} account {Konto} week {Woche} green {Beim ersten Mal grün} per_merged {Tokens je gemergter Änderung} role {Rolle} effort {Aufwand} layer {Ebene} merges {Merges} period {Zeitraum} first_try {Quote beim ersten Versuch} agents {Je Agent} failed_calls {Fehlgeschlagene Tool-Aufrufe} repeated_calls {Wiederholte Tool-Aufrufe} jobs {Jobs} day {Tag} opened {Geöffnet} build {Bau} follow_up {Nacharbeit} conflict {Konflikt} variant {Variante} version {CedarLoom-Version} pass_at_k {pass@k} pass_hat_k {pass^k} per_solved {Tokens je gelöster Aufgabe} per_run {Tokens je Lauf} wall {Laufzeit je Lauf} runs {Läufe} scope {Bereich} workers {Worker} open_pulls {Offene Pull Requests} held {Zurückgehaltene Starts} solve_rate {Lösungsquote} interval {95-%-Intervall} scorer {Bewerter} graded {Bewertet} passed {Bestanden} rate {Bestehensquote} label {Urteil} cause {Ursache} surface {Fläche} issue {Issue} days_7 {7 Tage} days_14 {14 Tage} seen {Insgesamt} trend {Letzte 14 Tage} before {Pro Woche davor} after {Pro Woche danach} level {Stufe} line {Zeile} repeats {Anzahl} five_hour {5-Stunden-Fenster} seven_day {7-Tage-Fenster} sessions {Sitzungen} name {Name} calls {Aufrufe} errors {Fehler} last_used {Zuletzt genutzt} sightings {Gesehen} count {Anzahl} wait {Wartezeit} queue {Warteschlange} owner {Wartet auf Sie} ci {CI} limit {Nutzungslimit} risk {Risiko} choice {Entscheidung} link {Kommentar} component {Komponente} processes {Prozesse} memory {Speicher} cedarloom_share {Anteil an CedarLoom} cpu {CPU} running {Läuft seit} age {Alter} part {Anteil} error_rate {Fehlerrate} date {Datum} owner_pulls {Für Sie} ready_pulls {Bereit zum Mergen} open_issues {Offene Issues} ready_issues {Bereite Issues} main {Prüfungen auf main} release {Letztes Release} tokens_7d {Tokens, 7 Tage} links {Öffnen} step {Schritt} duration {Dauer} reviewer {Prüfer} verdict {Urteil} freshness {Aktualität} findings {Befunde} size {Größe} head {Head} bot {Review-Bot} threads {Threads} addressed {Umgesetzt} actor {Akteur} pick {Auswahl} template {Vorlage} failure_rate {Fehlerquote} average {Durchschnittliche Laufzeit} latest_merged {Zuletzt gemergter Pull Request} clone {Clone} created_by {Erstellt von} active {Aktive Zeit} other {{column}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.unreachable"
@@ -433,7 +433,7 @@ msgstr "Gemergt seit {since}"
 
 #. js-lingui-explicit-id
 msgid "ui.work"
-msgstr "{key, select, red {Fix des roten Branches} alert {Fix einer Warnung} follow_up {Nacharbeit} ready {Bereites Issue} scheduled {Geplanter Lauf} queue {Ihre Warteschlange} label {Bereit-Label} coordinator {Koordinator} worker {Worker} fix {Fix} other {{work}}}"
+msgstr "{key, select, red {Fix des roten Branches} alert {Fix einer Warnung} follow_up {Nacharbeit} ready {Bereites Issue} scheduled {Geplanter Lauf} queue {Ihre Warteschlange} label {Bereit-Label} coordinator {Koordinator} worker {Worker} fix {Fix} build {Build} conflict {Konfliktlösung} review {Review} other {{work}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.job.status"
@@ -441,7 +441,7 @@ msgstr "{key, select, running {Läuft} needs_you {Wartet auf Sie} capped {Am Lim
 
 #. js-lingui-explicit-id
 msgid "ui.checks"
-msgstr "{checks, select, success {Bestanden} failure {Fehlgeschlagen} pending {Ausstehend} error {Fehler} none {Keine} other {{checks}}}"
+msgstr "{checks, select, success {Bestanden} failure {Fehlgeschlagen} pending {Ausstehend} error {Fehler} skipped {Übersprungen} cancelled {Abgebrochen} none {Keine} other {{checks}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.checks.bots"
@@ -2613,7 +2613,7 @@ msgstr "Diesen Dialog schließen"
 
 #. js-lingui-explicit-id
 msgid "ui.projects.link"
-msgstr "{view, select, history {Verlauf} board {Board} settings {Einstellungen} other {{view}}} von {repo}"
+msgstr "{view, select, history {Verlauf} board {Board} pulls {Pull Requests} tasks {Aufgaben} settings {Einstellungen} other {{view}}} von {repo}"
 
 #. js-lingui-explicit-id
 msgid "ui.projects.sync"
@@ -3955,3 +3955,91 @@ msgstr "{working} arbeiten, Platz für {more} weitere. Grenze: {limitedBy, selec
 #. js-lingui-explicit-id
 msgid "ui.room.other"
 msgstr "Größtes anderes Programm: {name} ({size} GiB)"
+
+#. js-lingui-explicit-id
+msgid "ui.pulls.empty"
+msgstr "Sie haben keinen offenen Pull Request in den beobachteten Repositorys."
+
+#. js-lingui-explicit-id
+msgid "ui.pull.back"
+msgstr "Alle Pull Requests"
+
+#. js-lingui-explicit-id
+msgid "ui.pull.page"
+msgstr "Seite des Pull Requests"
+
+#. js-lingui-explicit-id
+msgid "ui.pull.task-link"
+msgstr "Aufgabe öffnen"
+
+#. js-lingui-explicit-id
+msgid "ui.pull.changes"
+msgstr "Codeänderungen auf GitHub"
+
+#. js-lingui-explicit-id
+msgid "ui.pull.author"
+msgstr "von {author}"
+
+#. js-lingui-explicit-id
+msgid "ui.pull.needs-you"
+msgstr "Wartet auf Sie"
+
+#. js-lingui-explicit-id
+msgid "ui.pull.status"
+msgstr "{status, select, open {Offen} draft {Entwurf} merged {Gemergt} closed {Geschlossen} other {{status}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.pull.section"
+msgstr "{section, select, waits {Worauf er wartet} workers {Worker jetzt} bot_checks {Checks der Review-Bots, nicht abgewartet} reviews {Reviews} timeline {Zeitverlauf} jobs {Frühere Worker} task {Aufgabe} other {{section}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.pull.empty"
+msgstr "{section, select, waits {Auf nichts: keine Branch-Regel ist offen, und er braucht Sie nicht.} workers {Kein Worker arbeitet daran.} checks {Kein Check lief für diesen Commit.} reviews {Kein Review ist erfasst.} reviews_open {Noch nicht bekannt: Reviews und Threads der Review-Bots werden erfasst, sobald der Pull Request gemergt oder geschlossen ist.} jobs {Kein beendeter Worker ist erfasst.} task {Kein Aufgabeneintrag: CedarLoom hat an diesem Pull Request nicht gearbeitet oder den Eintrag nicht mehr.} other {{section}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.pull.unmet"
+msgstr "Nicht bereit zum Merge: {rules}"
+
+#. js-lingui-explicit-id
+msgid "ui.pull.watcher"
+msgstr "Der Watcher: {said}"
+
+#. js-lingui-explicit-id
+msgid "ui.pull.checks"
+msgstr "Checks von {head}"
+
+#. js-lingui-explicit-id
+msgid "ui.pull.provider"
+msgstr "Sitzung: {provider}"
+
+#. js-lingui-explicit-id
+msgid "ui.pull.cost-running"
+msgstr "Unbekannt, solange er läuft"
+
+#. js-lingui-explicit-id
+msgid "ui.pull.findings"
+msgstr "{blocking} blockierend, {important} wichtig, {minor} gering"
+
+#. js-lingui-explicit-id
+msgid "ui.pull.bot-note"
+msgstr "Umgesetzt zählt die Threads, die ein späterer Commit beantwortet hat. Threads der Review-Bots nennen keinen Schweregrad."
+
+#. js-lingui-explicit-id
+msgid "ui.pull.done"
+msgstr "Fertig"
+
+#. js-lingui-explicit-id
+msgid "ui.pull.event"
+msgstr "{key, select, opened {Geöffnet} push {Erster Push} ci {CI-Runde} review {Review} follow_up {Nacharbeit} conflict {Konfliktlösung} owner_wait {Warten auf Sie} merged {Gemergt} closed {Geschlossen} other {{event}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.pull.timeline-note"
+msgstr "{ended, select, yes {Pushes nach dem ersten werden nicht erfasst.} other {CI-Runden, Reviews und der erste Push werden erfasst, sobald der Pull Request gemergt oder geschlossen ist; spätere Pushes werden nicht erfasst.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.pull.unknown"
+msgstr "Unbekannt"
+
+#. js-lingui-explicit-id
+msgid "ui.pull.tile"
+msgstr "{tile, select, follow_ups {Nacharbeiten} cost {Kosten bisher (Schätzung)} cost_running {Ohne den laufenden Worker} score {Punktzahl} score_open {Steht nach Merge oder Schließen fest} other {{tile}}}"

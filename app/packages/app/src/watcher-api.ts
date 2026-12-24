@@ -1,4 +1,12 @@
-import { ConfigCompare, extractCliVersion, LogQuery, Owner, ProjectStates, WatchedRepos } from '@cedarloom/core';
+import {
+  ConfigCompare,
+  extractCliVersion,
+  LogQuery,
+  Owner,
+  ProjectStates,
+  PullQuery,
+  WatchedRepos,
+} from '@cedarloom/core';
 import {
   inventory,
   capTask,
@@ -9,6 +17,8 @@ import {
   logLines,
   needsOwner,
   projectStates,
+  pullList,
+  pullView,
   changeRoots,
   rootOf,
   type WatchedClones,
@@ -215,14 +225,29 @@ const configRoute = (
   };
 };
 
+// GET /api/overview and GET /api/pulls, the owner's open pull requests, each kept, and GET /api/pulls/view, one of them; the resets of the kept.
+const pullRoutes = (app: FastifyInstance, { exec, now, version }: Machine): Remembered<unknown>['reset'][] => {
+  const { answer, kept } = replies(version);
+  const overview = lastAnswer(() => watcherOverview(exec), now);
+  const pulls = lastAnswer(() => pullList(exec), now);
+  // Only a checked reference reaches the command line.
+  const view = { schema: { querystring: PullQuery, response: { 200: BODIES.pull, ...ERRORS } } };
+  app
+    .withTypeProvider<ZodTypeProvider>()
+    .get('/api/overview', read(BODIES.overview), async (_req, reply) => kept(reply, await overview()))
+    .get('/api/pulls', read(BODIES.pulls), async (_req, reply) => kept(reply, await pulls()))
+    .get('/api/pulls/view', view, async ({ query }, reply) => answer(reply, await pullView(exec, query.ref)));
+  return [overview.reset, pulls.reset];
+};
+
 /**
  * The watcher routes and the bench routes:
  * GET /api/config, /api/agents, /api/thresholds, /api/inventory, /api/todo, /api/watcher (the watcher's status), /api/watcher/logs,
- * /api/watcher/list, /api/watcher/repos, /api/needs-owner, /api/overview, /api/projects, /api/queue, /api/setup, /api/tasks, /api/cost,
+ * /api/watcher/list, /api/watcher/repos, /api/needs-owner, /api/overview, /api/pulls, /api/pulls/view, /api/projects, /api/queue, /api/setup, /api/tasks, /api/cost,
  * /api/metrics, /api/report, /api/scores, /api/score/estimate, /api/score/unscored, /api/improvements, /api/mishaps, /api/features, /api/usage, /api/watcher/runs, /api/resources, /api/resources/past and
  * /api/logs (the watcher's log lines of a window and least level), /api/choices, /api/needs-human-never, /api/bench/suites and
  * /api/bench/candidate: the reads of the cedarloom command and gh. GET /api/bench: the bench's recorded runs.
- * The config, todo, status, repos, overview, projects, setup, cost and report reads take seconds, most of them crawling GitHub: they answer at
+ * The config, todo, status, repos, overview, pulls, projects, setup, cost and report reads take seconds, most of them crawling GitHub: they answer at
  * once with their last answer and start a fresh read at most once a minute.
  * POST /api/watcher/poll, /api/watcher/pause, /api/watcher/resume and /api/queue/move: the commands that change only the local
  * watcher and its queue. POST /api/bench/add: adds a task to a bench suite of a scope. POST /api/bench/plan and
@@ -249,8 +274,7 @@ export const watcherRoutes = (
   const todo = lastAnswer(() => ownerSteps(exec), machine.now);
   routes.get('/api/todo', read(BODIES.steps), async (_req, reply) => kept(reply, await todo()));
   answerRoute(app, machine, () => todo.reset(log));
-  const overview = lastAnswer(() => watcherOverview(exec), machine.now);
-  routes.get('/api/overview', read(BODIES.overview), async (_req, reply) => kept(reply, await overview()));
+  const resetPulls = pullRoutes(app, machine);
   const projects = projectRoute(app, machine, repos);
   routes.get('/api/queue', read(BODIES.queue), async (_req, reply) => answer(reply, await startQueue(exec)));
   const setup = lastAnswer(() => setupChecks(exec), machine.now);
@@ -259,7 +283,7 @@ export const watcherRoutes = (
   // Only a window and a level of the fixed lists reach the command line.
   const logs = { schema: { querystring: LogQuery, response: { 200: BODIES.logs, ...ERRORS } } };
   routes.get('/api/logs', logs, async ({ query }, reply) => answer(reply, await logLines(exec, query)));
-  const reset = [resetCompares, todo.reset, overview.reset, projects.reset, setup.reset, repos.reset];
+  const reset = [resetCompares, todo.reset, ...resetPulls, projects.reset, setup.reset, repos.reset];
   shortcutRoutes(app, machine, repos, { log, reset });
   cliRoutes(app, machine, { log, reset });
   measureRoutes(app, machine, reset);

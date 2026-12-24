@@ -676,6 +676,28 @@ export const MESSAGE_IDS = [
   'ui.proposals.recurs',
   'ui.proposals.removal',
   'ui.proposals.removal-note',
+  'ui.pull.author',
+  'ui.pull.back',
+  'ui.pull.bot-note',
+  'ui.pull.changes',
+  'ui.pull.checks',
+  'ui.pull.cost-running',
+  'ui.pull.done',
+  'ui.pull.empty',
+  'ui.pull.event',
+  'ui.pull.findings',
+  'ui.pull.needs-you',
+  'ui.pull.page',
+  'ui.pull.provider',
+  'ui.pull.section',
+  'ui.pull.status',
+  'ui.pull.task-link',
+  'ui.pull.tile',
+  'ui.pull.timeline-note',
+  'ui.pull.unknown',
+  'ui.pull.unmet',
+  'ui.pull.watcher',
+  'ui.pulls.empty',
   'ui.queue.all',
   'ui.queue.empty',
   'ui.queue.filter',
@@ -1682,6 +1704,28 @@ export interface MessagePlaceholders {
   'ui.proposals.recurs': 'id';
   'ui.proposals.removal': never;
   'ui.proposals.removal-note': never;
+  'ui.pull.author': 'author';
+  'ui.pull.back': never;
+  'ui.pull.bot-note': never;
+  'ui.pull.changes': never;
+  'ui.pull.checks': 'head';
+  'ui.pull.cost-running': never;
+  'ui.pull.done': never;
+  'ui.pull.empty': 'section';
+  'ui.pull.event': 'event' | 'key';
+  'ui.pull.findings': 'blocking' | 'important' | 'minor';
+  'ui.pull.needs-you': never;
+  'ui.pull.page': never;
+  'ui.pull.provider': 'provider';
+  'ui.pull.section': 'section';
+  'ui.pull.status': 'status';
+  'ui.pull.task-link': never;
+  'ui.pull.tile': 'tile';
+  'ui.pull.timeline-note': 'ended';
+  'ui.pull.unknown': never;
+  'ui.pull.unmet': 'rules';
+  'ui.pull.watcher': 'said';
+  'ui.pulls.empty': never;
   'ui.queue.all': 'filter';
   'ui.queue.empty': never;
   'ui.queue.filter': 'filter';

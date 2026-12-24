@@ -53,6 +53,8 @@ export {
   watchedRepos,
   watcherCommand,
   watcherOverview,
+  pullList,
+  pullView,
   watcherRuns,
   watcherState,
   type WatchedClones,

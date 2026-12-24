@@ -47,6 +47,8 @@ test('projects: each watched repository under its organization shows what the wa
   const named = (view: string, repo: string) => page.getByRole('link', { name: `${view} of ${repo}` });
   await expect(named('History', 'acme/app')).toHaveAttribute('href', /^\/history\?repo=acme(%2F|\/)app$/);
   await expect(named('Board', 'acme/app')).toHaveAttribute('href', /^\/board\?repo=acme(%2F|\/)app$/);
+  await expect(named('Pull requests', 'acme/app')).toHaveAttribute('href', /^\/pulls\?repo=acme(%2F|\/)app$/);
+  await expect(named('Tasks', 'acme/app')).toHaveAttribute('href', /^\/tasks\?repo=acme(%2F|\/)app$/);
   await expect(named('Settings', 'acme/app')).toHaveAttribute('href', /^\/settings\?clone=acme(%2F|\/)app$/);
   await expect(named('History', 'acme/site')).toHaveAttribute('href', /^\/history\?repo=acme(%2F|\/)site$/);
   await expect(named('Settings', 'acme/site')).toHaveAttribute('href', '/settings');

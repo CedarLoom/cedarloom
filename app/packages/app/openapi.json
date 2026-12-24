@@ -1551,6 +1551,812 @@
           "findings"
         ]
       },
+      "PullListInput": {
+        "type": "object",
+        "properties": {
+          "pullRequests": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "repo": { "type": "string" },
+                "number": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                "title": { "type": "string" },
+                "url": { "type": "string", "format": "uri" },
+                "checks": { "type": "string", "enum": ["none", "success", "failure", "pending"] },
+                "mergeState": { "type": "string" },
+                "review": { "type": ["string", "null"] },
+                "watcher": { "type": ["string", "null"] },
+                "followUps": {
+                  "anyOf": [
+                    { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                    { "type": "null" }
+                  ]
+                },
+                "needsOwner": { "type": ["string", "null"] },
+                "capped": { "type": "boolean" },
+                "cap": { "type": ["string", "null"] },
+                "workers": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "job": { "type": "string" },
+                      "kind": { "type": "string" },
+                      "agent": { "type": ["string", "null"] },
+                      "model": { "type": ["string", "null"] },
+                      "effort": { "type": ["string", "null"] },
+                      "sessionProvider": { "type": "string" },
+                      "status": { "type": "string" },
+                      "started": { "type": "string" },
+                      "branch": { "type": "string" },
+                      "active": { "type": "number" },
+                      "waits": {
+                        "type": "object",
+                        "propertyNames": { "type": "string" },
+                        "additionalProperties": { "type": "number" }
+                      },
+                      "tokens": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "used": {
+                                "anyOf": [
+                                  { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                                  { "type": "null" }
+                                ]
+                              },
+                              "cap": {
+                                "anyOf": [
+                                  { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                                  { "type": "null" }
+                                ]
+                              }
+                            },
+                            "required": ["used", "cap"]
+                          },
+                          { "type": "null" }
+                        ]
+                      },
+                      "metrics": {
+                        "type": "object",
+                        "propertyNames": { "type": "string" },
+                        "additionalProperties": {
+                          "type": "object",
+                          "properties": {
+                            "used": {
+                              "anyOf": [
+                                { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                                { "type": "null" }
+                              ]
+                            },
+                            "cap": {
+                              "anyOf": [
+                                { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                                { "type": "null" }
+                              ]
+                            }
+                          },
+                          "required": ["used", "cap"]
+                        }
+                      },
+                      "lastProgress": { "type": ["string", "null"] }
+                    },
+                    "required": [
+                      "job",
+                      "kind",
+                      "agent",
+                      "model",
+                      "effort",
+                      "sessionProvider",
+                      "status",
+                      "started",
+                      "branch",
+                      "active",
+                      "waits",
+                      "tokens",
+                      "metrics",
+                      "lastProgress"
+                    ]
+                  }
+                },
+                "createdAt": { "type": ["string", "null"] },
+                "botChecks": { "type": "array", "items": { "type": "string" } }
+              },
+              "required": [
+                "repo",
+                "number",
+                "title",
+                "url",
+                "checks",
+                "mergeState",
+                "review",
+                "watcher",
+                "followUps",
+                "needsOwner",
+                "capped",
+                "cap",
+                "workers",
+                "createdAt",
+                "botChecks"
+              ]
+            }
+          },
+          "findings": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "enum": [
+                    "api.bad-fields",
+                    "api.bad-request",
+                    "api.internal",
+                    "api.not-found",
+                    "artifact.unknown",
+                    "attention.check-failed",
+                    "attention.check-warned",
+                    "attention.choices-critical",
+                    "attention.choices-made",
+                    "attention.clear",
+                    "attention.health",
+                    "attention.job-capped",
+                    "attention.job-set-aside",
+                    "attention.owner-step",
+                    "attention.poll-stale",
+                    "attention.pull-needs-owner",
+                    "attention.task-gave-up",
+                    "attention.usage-near",
+                    "attention.verdict",
+                    "attention.watcher-restarted",
+                    "attention.watcher-stopped",
+                    "bench.no-suggestion",
+                    "bench.running",
+                    "bench.state-unreadable",
+                    "bench.truncated",
+                    "bench.unreadable",
+                    "cli.bad-value",
+                    "cli.flag-conflict",
+                    "cli.internal",
+                    "cli.mismatch",
+                    "cli.missing-argument",
+                    "cli.surplus-argument",
+                    "cli.unknown-flag",
+                    "command.failed",
+                    "command.missing",
+                    "command.partial",
+                    "command.shape",
+                    "command.stopped",
+                    "command.unreadable",
+                    "config.feature",
+                    "config.refused",
+                    "config.scope",
+                    "extension.action-long",
+                    "extension.action-short",
+                    "extension.action-size",
+                    "extension.action-unconfirmed",
+                    "extension.action-unknown",
+                    "extension.ambiguous",
+                    "extension.catalog-unknown",
+                    "extension.commit-changed",
+                    "extension.confirm-id",
+                    "extension.data",
+                    "extension.grant-unknown",
+                    "extension.id-mismatch",
+                    "extension.installed",
+                    "extension.kind",
+                    "extension.not-installed",
+                    "extension.run-not-asking",
+                    "extension.run-unknown",
+                    "extension.runs-busy",
+                    "extension.setting-unknown",
+                    "extension.unapproved",
+                    "extension.unknown",
+                    "flow.conflict",
+                    "flow.invalid",
+                    "flow.size",
+                    "flow.unknown",
+                    "history.not-found",
+                    "history.not-revertable",
+                    "journal.unreadable",
+                    "node.version-unsupported",
+                    "project.clone-unknown",
+                    "run.streams-busy",
+                    "run.unknown",
+                    "server.listen-failed",
+                    "server.port-in-use",
+                    "session.cookie",
+                    "session.csrf",
+                    "session.host",
+                    "session.origin",
+                    "session.token",
+                    "setting.file",
+                    "setting.size",
+                    "setting.unknown",
+                    "trigger.refused",
+                    "trigger.unknown"
+                  ]
+                },
+                "severity": { "type": "string", "enum": ["error", "warning", "info"] },
+                "params": {
+                  "type": "object",
+                  "propertyNames": { "type": "string" },
+                  "additionalProperties": {
+                    "anyOf": [
+                      { "type": "string" },
+                      { "type": "number" },
+                      { "type": "boolean" },
+                      { "type": "null" },
+                      { "type": "array", "items": { "type": "string" } }
+                    ]
+                  }
+                }
+              },
+              "required": ["code", "severity", "params"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["pullRequests", "findings"]
+      },
+      "PullViewInput": {
+        "type": "object",
+        "properties": {
+          "repo": { "type": "string" },
+          "number": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+          "title": { "type": "string" },
+          "url": { "type": "string", "format": "uri" },
+          "checks": { "type": "string", "enum": ["none", "success", "failure", "pending"] },
+          "mergeState": { "type": "string" },
+          "review": { "type": ["string", "null"] },
+          "watcher": { "type": ["string", "null"] },
+          "followUps": {
+            "anyOf": [
+              { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+              { "type": "null" }
+            ]
+          },
+          "needsOwner": { "type": ["string", "null"] },
+          "capped": { "type": "boolean" },
+          "cap": { "type": ["string", "null"] },
+          "workers": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "job": { "type": "string" },
+                "kind": { "type": "string" },
+                "agent": { "type": ["string", "null"] },
+                "model": { "type": ["string", "null"] },
+                "effort": { "type": ["string", "null"] },
+                "sessionProvider": { "type": "string" },
+                "status": { "type": "string" },
+                "started": { "type": "string" },
+                "branch": { "type": "string" },
+                "active": { "type": "number" },
+                "waits": {
+                  "type": "object",
+                  "propertyNames": { "type": "string" },
+                  "additionalProperties": { "type": "number" }
+                },
+                "tokens": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "used": {
+                          "anyOf": [
+                            { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                            { "type": "null" }
+                          ]
+                        },
+                        "cap": {
+                          "anyOf": [
+                            { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                            { "type": "null" }
+                          ]
+                        }
+                      },
+                      "required": ["used", "cap"]
+                    },
+                    { "type": "null" }
+                  ]
+                },
+                "metrics": {
+                  "type": "object",
+                  "propertyNames": { "type": "string" },
+                  "additionalProperties": {
+                    "type": "object",
+                    "properties": {
+                      "used": {
+                        "anyOf": [
+                          { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                          { "type": "null" }
+                        ]
+                      },
+                      "cap": {
+                        "anyOf": [
+                          { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                          { "type": "null" }
+                        ]
+                      }
+                    },
+                    "required": ["used", "cap"]
+                  }
+                },
+                "lastProgress": { "type": ["string", "null"] }
+              },
+              "required": [
+                "job",
+                "kind",
+                "agent",
+                "model",
+                "effort",
+                "sessionProvider",
+                "status",
+                "started",
+                "branch",
+                "active",
+                "waits",
+                "tokens",
+                "metrics",
+                "lastProgress"
+              ]
+            }
+          },
+          "author": { "type": ["string", "null"] },
+          "createdAt": { "type": "string" },
+          "status": { "type": "string", "enum": ["open", "draft", "merged", "closed"] },
+          "unmet": { "type": ["string", "null"] },
+          "head": { "type": "string" },
+          "runs": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": { "type": "string" },
+                "workflow": { "type": ["string", "null"] },
+                "state": { "type": "string" },
+                "conclusion": { "type": ["string", "null"] },
+                "url": { "type": "string" },
+                "startedAt": { "type": "string" },
+                "completedAt": { "type": "string" }
+              },
+              "required": ["name", "workflow", "state", "conclusion", "url", "startedAt", "completedAt"]
+            }
+          },
+          "botRuns": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": { "type": "string" },
+                "workflow": { "type": ["string", "null"] },
+                "state": { "type": "string" },
+                "conclusion": { "type": ["string", "null"] },
+                "url": { "type": "string" },
+                "startedAt": { "type": "string" },
+                "completedAt": { "type": "string" }
+              },
+              "required": ["name", "workflow", "state", "conclusion", "url", "startedAt", "completedAt"]
+            }
+          },
+          "task": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "issue": {
+                    "anyOf": [
+                      { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
+                      { "type": "null" }
+                    ]
+                  },
+                  "tracker": { "type": ["string", "null"] },
+                  "title": { "type": ["string", "null"] },
+                  "outcome": { "type": ["string", "null"] },
+                  "score": { "type": ["number", "null"] },
+                  "cost_usd": { "anyOf": [{ "type": "number", "minimum": 0 }, { "type": "null" }] }
+                },
+                "required": ["issue", "tracker", "title", "outcome", "score", "cost_usd"]
+              },
+              { "type": "null" }
+            ]
+          },
+          "ci": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "start": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                },
+                "end": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                },
+                "result": { "type": "string", "enum": ["red", "green"] }
+              },
+              "required": ["start", "end", "result"]
+            }
+          },
+          "reviews": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "start": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                },
+                "end": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                },
+                "findings": {
+                  "type": "object",
+                  "properties": {
+                    "blocking": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                    "important": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                    "minor": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 }
+                  },
+                  "required": ["blocking", "important", "minor"]
+                }
+              },
+              "required": ["start", "end", "findings"]
+            }
+          },
+          "botThreads": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": { "bot": { "type": "string" }, "addressed": { "type": "boolean" } },
+              "required": ["bot", "addressed"]
+            }
+          },
+          "jobs": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "kind": { "type": "string" },
+                "agent": { "type": ["string", "null"] },
+                "outcome": { "type": ["string", "null"] },
+                "tokens": {
+                  "anyOf": [
+                    {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "model": { "type": "string" },
+                          "account": { "type": ["string", "null"] },
+                          "input_tokens": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "output_tokens": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "cache_creation_input_tokens": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "step": { "type": "string" },
+                          "role": { "type": "string" }
+                        },
+                        "required": [
+                          "model",
+                          "account",
+                          "input_tokens",
+                          "output_tokens",
+                          "cache_creation_input_tokens",
+                          "step",
+                          "role"
+                        ]
+                      }
+                    },
+                    { "type": "null" }
+                  ]
+                },
+                "calls": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "failed": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                        "repeated": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 }
+                      },
+                      "required": ["failed", "repeated"]
+                    },
+                    { "type": "null" }
+                  ]
+                },
+                "reason": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": { "class": { "type": "string" }, "text": { "type": "string" } },
+                      "required": ["class", "text"]
+                    },
+                    { "type": "null" }
+                  ]
+                },
+                "ownerWaits": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "from": {
+                        "type": "string",
+                        "format": "date-time",
+                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                      },
+                      "to": {
+                        "type": "string",
+                        "format": "date-time",
+                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                      }
+                    },
+                    "required": ["from", "to"]
+                  }
+                },
+                "cost_usd": { "anyOf": [{ "type": "number", "minimum": 0 }, { "type": "null" }] },
+                "inventory": { "anyOf": [{ "type": "string", "pattern": "^[0-9a-f]{12}$" }, { "type": "null" }] },
+                "flow": { "type": ["string", "null"] },
+                "step": { "type": "string" },
+                "risk": { "type": ["string", "null"] },
+                "causes": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "kind": { "type": "string" },
+                      "names": { "type": "array", "items": { "type": "string" } }
+                    },
+                    "required": ["kind", "names"]
+                  }
+                },
+                "causedBy": { "type": ["string", "null"] },
+                "reviews": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "reviewer": { "type": "string" },
+                      "raised": {
+                        "anyOf": [
+                          { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                          { "type": "null" }
+                        ]
+                      },
+                      "taken": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 }
+                    },
+                    "required": ["reviewer", "raised", "taken"]
+                  }
+                },
+                "job": { "type": "string" },
+                "start": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                },
+                "end": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                },
+                "model": { "type": ["string", "null"] },
+                "effort": { "type": ["string", "null"] },
+                "waits": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "propertyNames": { "type": "string" },
+                      "additionalProperties": { "type": "number" }
+                    },
+                    { "type": "null" }
+                  ]
+                }
+              },
+              "required": [
+                "kind",
+                "agent",
+                "outcome",
+                "tokens",
+                "calls",
+                "reason",
+                "ownerWaits",
+                "cost_usd",
+                "inventory",
+                "flow",
+                "step",
+                "risk",
+                "causes",
+                "causedBy",
+                "reviews",
+                "job",
+                "start",
+                "end",
+                "model",
+                "effort",
+                "waits"
+              ]
+            }
+          },
+          "timeline": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "at": { "type": "string" },
+                "end": { "type": ["string", "null"] },
+                "event": {
+                  "type": "string",
+                  "enum": ["opened", "push", "ci", "review", "follow-up", "conflict", "owner wait", "merged", "closed"]
+                },
+                "detail": { "type": ["string", "null"] }
+              },
+              "required": ["at", "end", "event", "detail"]
+            }
+          },
+          "findings": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "enum": [
+                    "api.bad-fields",
+                    "api.bad-request",
+                    "api.internal",
+                    "api.not-found",
+                    "artifact.unknown",
+                    "attention.check-failed",
+                    "attention.check-warned",
+                    "attention.choices-critical",
+                    "attention.choices-made",
+                    "attention.clear",
+                    "attention.health",
+                    "attention.job-capped",
+                    "attention.job-set-aside",
+                    "attention.owner-step",
+                    "attention.poll-stale",
+                    "attention.pull-needs-owner",
+                    "attention.task-gave-up",
+                    "attention.usage-near",
+                    "attention.verdict",
+                    "attention.watcher-restarted",
+                    "attention.watcher-stopped",
+                    "bench.no-suggestion",
+                    "bench.running",
+                    "bench.state-unreadable",
+                    "bench.truncated",
+                    "bench.unreadable",
+                    "cli.bad-value",
+                    "cli.flag-conflict",
+                    "cli.internal",
+                    "cli.mismatch",
+                    "cli.missing-argument",
+                    "cli.surplus-argument",
+                    "cli.unknown-flag",
+                    "command.failed",
+                    "command.missing",
+                    "command.partial",
+                    "command.shape",
+                    "command.stopped",
+                    "command.unreadable",
+                    "config.feature",
+                    "config.refused",
+                    "config.scope",
+                    "extension.action-long",
+                    "extension.action-short",
+                    "extension.action-size",
+                    "extension.action-unconfirmed",
+                    "extension.action-unknown",
+                    "extension.ambiguous",
+                    "extension.catalog-unknown",
+                    "extension.commit-changed",
+                    "extension.confirm-id",
+                    "extension.data",
+                    "extension.grant-unknown",
+                    "extension.id-mismatch",
+                    "extension.installed",
+                    "extension.kind",
+                    "extension.not-installed",
+                    "extension.run-not-asking",
+                    "extension.run-unknown",
+                    "extension.runs-busy",
+                    "extension.setting-unknown",
+                    "extension.unapproved",
+                    "extension.unknown",
+                    "flow.conflict",
+                    "flow.invalid",
+                    "flow.size",
+                    "flow.unknown",
+                    "history.not-found",
+                    "history.not-revertable",
+                    "journal.unreadable",
+                    "node.version-unsupported",
+                    "project.clone-unknown",
+                    "run.streams-busy",
+                    "run.unknown",
+                    "server.listen-failed",
+                    "server.port-in-use",
+                    "session.cookie",
+                    "session.csrf",
+                    "session.host",
+                    "session.origin",
+                    "session.token",
+                    "setting.file",
+                    "setting.size",
+                    "setting.unknown",
+                    "trigger.refused",
+                    "trigger.unknown"
+                  ]
+                },
+                "severity": { "type": "string", "enum": ["error", "warning", "info"] },
+                "params": {
+                  "type": "object",
+                  "propertyNames": { "type": "string" },
+                  "additionalProperties": {
+                    "anyOf": [
+                      { "type": "string" },
+                      { "type": "number" },
+                      { "type": "boolean" },
+                      { "type": "null" },
+                      { "type": "array", "items": { "type": "string" } }
+                    ]
+                  }
+                }
+              },
+              "required": ["code", "severity", "params"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "repo",
+          "number",
+          "title",
+          "url",
+          "checks",
+          "mergeState",
+          "review",
+          "watcher",
+          "followUps",
+          "needsOwner",
+          "capped",
+          "cap",
+          "workers",
+          "author",
+          "createdAt",
+          "status",
+          "unmet",
+          "head",
+          "runs",
+          "botRuns",
+          "task",
+          "ci",
+          "reviews",
+          "botThreads",
+          "jobs",
+          "timeline",
+          "findings"
+        ]
+      },
       "StartQueueInput": {
         "type": "object",
         "properties": {
@@ -9774,6 +10580,836 @@
         ],
         "additionalProperties": false
       },
+      "PullList": {
+        "type": "object",
+        "properties": {
+          "pullRequests": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "repo": { "type": "string" },
+                "number": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                "title": { "type": "string" },
+                "url": { "type": "string", "format": "uri" },
+                "checks": { "type": "string", "enum": ["none", "success", "failure", "pending"] },
+                "mergeState": { "type": "string" },
+                "review": { "type": ["string", "null"] },
+                "watcher": { "type": ["string", "null"] },
+                "followUps": {
+                  "anyOf": [
+                    { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                    { "type": "null" }
+                  ]
+                },
+                "needsOwner": { "type": ["string", "null"] },
+                "capped": { "type": "boolean" },
+                "cap": { "type": ["string", "null"] },
+                "workers": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "job": { "type": "string" },
+                      "kind": { "type": "string" },
+                      "agent": { "type": ["string", "null"] },
+                      "model": { "type": ["string", "null"] },
+                      "effort": { "type": ["string", "null"] },
+                      "sessionProvider": { "type": "string" },
+                      "status": { "type": "string" },
+                      "started": { "type": "string" },
+                      "branch": { "type": "string" },
+                      "active": { "type": "number" },
+                      "waits": {
+                        "type": "object",
+                        "propertyNames": { "type": "string" },
+                        "additionalProperties": { "type": "number" }
+                      },
+                      "tokens": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "used": {
+                                "anyOf": [
+                                  { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                                  { "type": "null" }
+                                ]
+                              },
+                              "cap": {
+                                "anyOf": [
+                                  { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                                  { "type": "null" }
+                                ]
+                              }
+                            },
+                            "required": ["used", "cap"],
+                            "additionalProperties": false
+                          },
+                          { "type": "null" }
+                        ]
+                      },
+                      "metrics": {
+                        "type": "object",
+                        "propertyNames": { "type": "string" },
+                        "additionalProperties": {
+                          "type": "object",
+                          "properties": {
+                            "used": {
+                              "anyOf": [
+                                { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                                { "type": "null" }
+                              ]
+                            },
+                            "cap": {
+                              "anyOf": [
+                                { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                                { "type": "null" }
+                              ]
+                            }
+                          },
+                          "required": ["used", "cap"],
+                          "additionalProperties": false
+                        }
+                      },
+                      "lastProgress": { "type": ["string", "null"] }
+                    },
+                    "required": [
+                      "job",
+                      "kind",
+                      "agent",
+                      "model",
+                      "effort",
+                      "sessionProvider",
+                      "status",
+                      "started",
+                      "branch",
+                      "active",
+                      "waits",
+                      "tokens",
+                      "metrics",
+                      "lastProgress"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "createdAt": { "type": ["string", "null"] },
+                "botChecks": { "type": "array", "items": { "type": "string" } }
+              },
+              "required": [
+                "repo",
+                "number",
+                "title",
+                "url",
+                "checks",
+                "mergeState",
+                "review",
+                "watcher",
+                "followUps",
+                "needsOwner",
+                "capped",
+                "cap",
+                "workers",
+                "createdAt",
+                "botChecks"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "findings": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "enum": [
+                    "api.bad-fields",
+                    "api.bad-request",
+                    "api.internal",
+                    "api.not-found",
+                    "artifact.unknown",
+                    "attention.check-failed",
+                    "attention.check-warned",
+                    "attention.choices-critical",
+                    "attention.choices-made",
+                    "attention.clear",
+                    "attention.health",
+                    "attention.job-capped",
+                    "attention.job-set-aside",
+                    "attention.owner-step",
+                    "attention.poll-stale",
+                    "attention.pull-needs-owner",
+                    "attention.task-gave-up",
+                    "attention.usage-near",
+                    "attention.verdict",
+                    "attention.watcher-restarted",
+                    "attention.watcher-stopped",
+                    "bench.no-suggestion",
+                    "bench.running",
+                    "bench.state-unreadable",
+                    "bench.truncated",
+                    "bench.unreadable",
+                    "cli.bad-value",
+                    "cli.flag-conflict",
+                    "cli.internal",
+                    "cli.mismatch",
+                    "cli.missing-argument",
+                    "cli.surplus-argument",
+                    "cli.unknown-flag",
+                    "command.failed",
+                    "command.missing",
+                    "command.partial",
+                    "command.shape",
+                    "command.stopped",
+                    "command.unreadable",
+                    "config.feature",
+                    "config.refused",
+                    "config.scope",
+                    "extension.action-long",
+                    "extension.action-short",
+                    "extension.action-size",
+                    "extension.action-unconfirmed",
+                    "extension.action-unknown",
+                    "extension.ambiguous",
+                    "extension.catalog-unknown",
+                    "extension.commit-changed",
+                    "extension.confirm-id",
+                    "extension.data",
+                    "extension.grant-unknown",
+                    "extension.id-mismatch",
+                    "extension.installed",
+                    "extension.kind",
+                    "extension.not-installed",
+                    "extension.run-not-asking",
+                    "extension.run-unknown",
+                    "extension.runs-busy",
+                    "extension.setting-unknown",
+                    "extension.unapproved",
+                    "extension.unknown",
+                    "flow.conflict",
+                    "flow.invalid",
+                    "flow.size",
+                    "flow.unknown",
+                    "history.not-found",
+                    "history.not-revertable",
+                    "journal.unreadable",
+                    "node.version-unsupported",
+                    "project.clone-unknown",
+                    "run.streams-busy",
+                    "run.unknown",
+                    "server.listen-failed",
+                    "server.port-in-use",
+                    "session.cookie",
+                    "session.csrf",
+                    "session.host",
+                    "session.origin",
+                    "session.token",
+                    "setting.file",
+                    "setting.size",
+                    "setting.unknown",
+                    "trigger.refused",
+                    "trigger.unknown"
+                  ]
+                },
+                "severity": { "type": "string", "enum": ["error", "warning", "info"] },
+                "params": {
+                  "type": "object",
+                  "propertyNames": { "type": "string" },
+                  "additionalProperties": {
+                    "anyOf": [
+                      { "type": "string" },
+                      { "type": "number" },
+                      { "type": "boolean" },
+                      { "type": "null" },
+                      { "type": "array", "items": { "type": "string" } }
+                    ]
+                  }
+                }
+              },
+              "required": ["code", "severity", "params"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["pullRequests", "findings"],
+        "additionalProperties": false
+      },
+      "PullView": {
+        "type": "object",
+        "properties": {
+          "repo": { "type": "string" },
+          "number": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+          "title": { "type": "string" },
+          "url": { "type": "string", "format": "uri" },
+          "checks": { "type": "string", "enum": ["none", "success", "failure", "pending"] },
+          "mergeState": { "type": "string" },
+          "review": { "type": ["string", "null"] },
+          "watcher": { "type": ["string", "null"] },
+          "followUps": {
+            "anyOf": [
+              { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+              { "type": "null" }
+            ]
+          },
+          "needsOwner": { "type": ["string", "null"] },
+          "capped": { "type": "boolean" },
+          "cap": { "type": ["string", "null"] },
+          "workers": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "job": { "type": "string" },
+                "kind": { "type": "string" },
+                "agent": { "type": ["string", "null"] },
+                "model": { "type": ["string", "null"] },
+                "effort": { "type": ["string", "null"] },
+                "sessionProvider": { "type": "string" },
+                "status": { "type": "string" },
+                "started": { "type": "string" },
+                "branch": { "type": "string" },
+                "active": { "type": "number" },
+                "waits": {
+                  "type": "object",
+                  "propertyNames": { "type": "string" },
+                  "additionalProperties": { "type": "number" }
+                },
+                "tokens": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "used": {
+                          "anyOf": [
+                            { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                            { "type": "null" }
+                          ]
+                        },
+                        "cap": {
+                          "anyOf": [
+                            { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                            { "type": "null" }
+                          ]
+                        }
+                      },
+                      "required": ["used", "cap"],
+                      "additionalProperties": false
+                    },
+                    { "type": "null" }
+                  ]
+                },
+                "metrics": {
+                  "type": "object",
+                  "propertyNames": { "type": "string" },
+                  "additionalProperties": {
+                    "type": "object",
+                    "properties": {
+                      "used": {
+                        "anyOf": [
+                          { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                          { "type": "null" }
+                        ]
+                      },
+                      "cap": {
+                        "anyOf": [
+                          { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                          { "type": "null" }
+                        ]
+                      }
+                    },
+                    "required": ["used", "cap"],
+                    "additionalProperties": false
+                  }
+                },
+                "lastProgress": { "type": ["string", "null"] }
+              },
+              "required": [
+                "job",
+                "kind",
+                "agent",
+                "model",
+                "effort",
+                "sessionProvider",
+                "status",
+                "started",
+                "branch",
+                "active",
+                "waits",
+                "tokens",
+                "metrics",
+                "lastProgress"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "author": { "type": ["string", "null"] },
+          "createdAt": { "type": "string" },
+          "status": { "type": "string", "enum": ["open", "draft", "merged", "closed"] },
+          "unmet": { "type": ["string", "null"] },
+          "head": { "type": "string" },
+          "runs": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": { "type": "string" },
+                "workflow": { "type": ["string", "null"] },
+                "state": { "type": "string" },
+                "conclusion": { "type": ["string", "null"] },
+                "url": { "type": "string" },
+                "startedAt": { "type": "string" },
+                "completedAt": { "type": "string" }
+              },
+              "required": ["name", "workflow", "state", "conclusion", "url", "startedAt", "completedAt"],
+              "additionalProperties": false
+            }
+          },
+          "botRuns": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": { "type": "string" },
+                "workflow": { "type": ["string", "null"] },
+                "state": { "type": "string" },
+                "conclusion": { "type": ["string", "null"] },
+                "url": { "type": "string" },
+                "startedAt": { "type": "string" },
+                "completedAt": { "type": "string" }
+              },
+              "required": ["name", "workflow", "state", "conclusion", "url", "startedAt", "completedAt"],
+              "additionalProperties": false
+            }
+          },
+          "task": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "issue": {
+                    "anyOf": [
+                      { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
+                      { "type": "null" }
+                    ]
+                  },
+                  "tracker": { "type": ["string", "null"] },
+                  "title": { "type": ["string", "null"] },
+                  "outcome": { "type": ["string", "null"] },
+                  "score": { "type": ["number", "null"] },
+                  "cost_usd": { "anyOf": [{ "type": "number", "minimum": 0 }, { "type": "null" }] }
+                },
+                "required": ["issue", "tracker", "title", "outcome", "score", "cost_usd"],
+                "additionalProperties": false
+              },
+              { "type": "null" }
+            ]
+          },
+          "ci": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "start": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                },
+                "end": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                },
+                "result": { "type": "string", "enum": ["red", "green"] }
+              },
+              "required": ["start", "end", "result"],
+              "additionalProperties": false
+            }
+          },
+          "reviews": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "start": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                },
+                "end": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                },
+                "findings": {
+                  "type": "object",
+                  "properties": {
+                    "blocking": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                    "important": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                    "minor": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 }
+                  },
+                  "required": ["blocking", "important", "minor"],
+                  "additionalProperties": false
+                }
+              },
+              "required": ["start", "end", "findings"],
+              "additionalProperties": false
+            }
+          },
+          "botThreads": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": { "bot": { "type": "string" }, "addressed": { "type": "boolean" } },
+              "required": ["bot", "addressed"],
+              "additionalProperties": false
+            }
+          },
+          "jobs": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "kind": { "type": "string" },
+                "agent": { "type": ["string", "null"] },
+                "outcome": { "type": ["string", "null"] },
+                "tokens": {
+                  "anyOf": [
+                    {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "model": { "type": "string" },
+                          "account": { "type": ["string", "null"] },
+                          "input_tokens": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "output_tokens": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "cache_creation_input_tokens": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "step": { "type": "string" },
+                          "role": { "type": "string" }
+                        },
+                        "required": [
+                          "model",
+                          "account",
+                          "input_tokens",
+                          "output_tokens",
+                          "cache_creation_input_tokens",
+                          "step",
+                          "role"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    { "type": "null" }
+                  ]
+                },
+                "calls": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "failed": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                        "repeated": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 }
+                      },
+                      "required": ["failed", "repeated"],
+                      "additionalProperties": false
+                    },
+                    { "type": "null" }
+                  ]
+                },
+                "reason": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": { "class": { "type": "string" }, "text": { "type": "string" } },
+                      "required": ["class", "text"],
+                      "additionalProperties": false
+                    },
+                    { "type": "null" }
+                  ]
+                },
+                "ownerWaits": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "from": {
+                        "type": "string",
+                        "format": "date-time",
+                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                      },
+                      "to": {
+                        "type": "string",
+                        "format": "date-time",
+                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                      }
+                    },
+                    "required": ["from", "to"],
+                    "additionalProperties": false
+                  }
+                },
+                "cost_usd": { "anyOf": [{ "type": "number", "minimum": 0 }, { "type": "null" }] },
+                "inventory": { "anyOf": [{ "type": "string", "pattern": "^[0-9a-f]{12}$" }, { "type": "null" }] },
+                "flow": { "type": ["string", "null"] },
+                "step": { "type": "string" },
+                "risk": { "type": ["string", "null"] },
+                "causes": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "kind": { "type": "string" },
+                      "names": { "type": "array", "items": { "type": "string" } }
+                    },
+                    "required": ["kind", "names"],
+                    "additionalProperties": false
+                  }
+                },
+                "causedBy": { "type": ["string", "null"] },
+                "reviews": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "reviewer": { "type": "string" },
+                      "raised": {
+                        "anyOf": [
+                          { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                          { "type": "null" }
+                        ]
+                      },
+                      "taken": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 }
+                    },
+                    "required": ["reviewer", "raised", "taken"],
+                    "additionalProperties": false
+                  }
+                },
+                "job": { "type": "string" },
+                "start": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                },
+                "end": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                },
+                "model": { "type": ["string", "null"] },
+                "effort": { "type": ["string", "null"] },
+                "waits": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "propertyNames": { "type": "string" },
+                      "additionalProperties": { "type": "number" }
+                    },
+                    { "type": "null" }
+                  ]
+                }
+              },
+              "required": [
+                "kind",
+                "agent",
+                "outcome",
+                "tokens",
+                "calls",
+                "reason",
+                "ownerWaits",
+                "cost_usd",
+                "inventory",
+                "flow",
+                "step",
+                "risk",
+                "causes",
+                "causedBy",
+                "reviews",
+                "job",
+                "start",
+                "end",
+                "model",
+                "effort",
+                "waits"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "timeline": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "at": { "type": "string" },
+                "end": { "type": ["string", "null"] },
+                "event": {
+                  "type": "string",
+                  "enum": ["opened", "push", "ci", "review", "follow-up", "conflict", "owner wait", "merged", "closed"]
+                },
+                "detail": { "type": ["string", "null"] }
+              },
+              "required": ["at", "end", "event", "detail"],
+              "additionalProperties": false
+            }
+          },
+          "findings": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "enum": [
+                    "api.bad-fields",
+                    "api.bad-request",
+                    "api.internal",
+                    "api.not-found",
+                    "artifact.unknown",
+                    "attention.check-failed",
+                    "attention.check-warned",
+                    "attention.choices-critical",
+                    "attention.choices-made",
+                    "attention.clear",
+                    "attention.health",
+                    "attention.job-capped",
+                    "attention.job-set-aside",
+                    "attention.owner-step",
+                    "attention.poll-stale",
+                    "attention.pull-needs-owner",
+                    "attention.task-gave-up",
+                    "attention.usage-near",
+                    "attention.verdict",
+                    "attention.watcher-restarted",
+                    "attention.watcher-stopped",
+                    "bench.no-suggestion",
+                    "bench.running",
+                    "bench.state-unreadable",
+                    "bench.truncated",
+                    "bench.unreadable",
+                    "cli.bad-value",
+                    "cli.flag-conflict",
+                    "cli.internal",
+                    "cli.mismatch",
+                    "cli.missing-argument",
+                    "cli.surplus-argument",
+                    "cli.unknown-flag",
+                    "command.failed",
+                    "command.missing",
+                    "command.partial",
+                    "command.shape",
+                    "command.stopped",
+                    "command.unreadable",
+                    "config.feature",
+                    "config.refused",
+                    "config.scope",
+                    "extension.action-long",
+                    "extension.action-short",
+                    "extension.action-size",
+                    "extension.action-unconfirmed",
+                    "extension.action-unknown",
+                    "extension.ambiguous",
+                    "extension.catalog-unknown",
+                    "extension.commit-changed",
+                    "extension.confirm-id",
+                    "extension.data",
+                    "extension.grant-unknown",
+                    "extension.id-mismatch",
+                    "extension.installed",
+                    "extension.kind",
+                    "extension.not-installed",
+                    "extension.run-not-asking",
+                    "extension.run-unknown",
+                    "extension.runs-busy",
+                    "extension.setting-unknown",
+                    "extension.unapproved",
+                    "extension.unknown",
+                    "flow.conflict",
+                    "flow.invalid",
+                    "flow.size",
+                    "flow.unknown",
+                    "history.not-found",
+                    "history.not-revertable",
+                    "journal.unreadable",
+                    "node.version-unsupported",
+                    "project.clone-unknown",
+                    "run.streams-busy",
+                    "run.unknown",
+                    "server.listen-failed",
+                    "server.port-in-use",
+                    "session.cookie",
+                    "session.csrf",
+                    "session.host",
+                    "session.origin",
+                    "session.token",
+                    "setting.file",
+                    "setting.size",
+                    "setting.unknown",
+                    "trigger.refused",
+                    "trigger.unknown"
+                  ]
+                },
+                "severity": { "type": "string", "enum": ["error", "warning", "info"] },
+                "params": {
+                  "type": "object",
+                  "propertyNames": { "type": "string" },
+                  "additionalProperties": {
+                    "anyOf": [
+                      { "type": "string" },
+                      { "type": "number" },
+                      { "type": "boolean" },
+                      { "type": "null" },
+                      { "type": "array", "items": { "type": "string" } }
+                    ]
+                  }
+                }
+              },
+              "required": ["code", "severity", "params"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "repo",
+          "number",
+          "title",
+          "url",
+          "checks",
+          "mergeState",
+          "review",
+          "watcher",
+          "followUps",
+          "needsOwner",
+          "capped",
+          "cap",
+          "workers",
+          "author",
+          "createdAt",
+          "status",
+          "unmet",
+          "head",
+          "runs",
+          "botRuns",
+          "task",
+          "ci",
+          "reviews",
+          "botThreads",
+          "jobs",
+          "timeline",
+          "findings"
+        ],
+        "additionalProperties": false
+      },
       "StartQueue": {
         "type": "object",
         "properties": {
@@ -17652,6 +19288,53 @@
           "200": {
             "description": "Default Response",
             "content": { "application/json": { "schema": { "$ref": "#/components/schemas/LogRead" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          }
+        }
+      }
+    },
+    "/api/pulls": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/PullList" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          }
+        }
+      }
+    },
+    "/api/pulls/view": {
+      "get": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}#[1-9][0-9]{0,9}$"
+            },
+            "in": "query",
+            "name": "ref",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/PullView" } } }
           },
           "4XX": {
             "description": "Default Response",

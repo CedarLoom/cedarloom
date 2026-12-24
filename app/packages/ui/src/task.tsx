@@ -15,6 +15,7 @@ import { Empty, Listing } from './listing.tsx';
 import { dataOf, Failed, failureOf, focused, useAnswer } from './load.tsx';
 import { language, text } from './message.ts';
 import type { components } from './openapi.d.ts';
+import { PullLink } from './pull-link.tsx';
 import { ScoreBreakdown } from './score-breakdown.tsx';
 import { taskGithubLinks } from './score-parts.ts';
 import { ScoreTask } from './score-task.tsx';
@@ -283,6 +284,11 @@ const TaskTitle = ({ task, title }: { task: Task; title: string | null }): React
       <Group gap="md">
         {title !== null && <Text c="dimmed">{ref}</Text>}
         {primaryGithub !== null && <Anchor href={primaryGithub}>{text('ui.details.github')}</Anchor>}
+        {task.pr !== null && links.pr !== null && (
+          <PullLink repo={task.repo} number={task.pr} url={links.pr}>
+            {text('ui.pull.page')}
+          </PullLink>
+        )}
       </Group>
     </Stack>
   );
