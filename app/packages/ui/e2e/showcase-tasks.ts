@@ -1,11 +1,11 @@
-import { CostReport, flowWaits, TaskRuns, TaskList } from '@cedarloom/core';
+import { type CostJobs, flowWaits, TaskRuns, TaskList } from '@cedarloom/core';
 
 // The invented week of a small team that the showcase screenshots show: realistic, but no real person, task or account.
 // Each answer passes the schema the app's server answers with, so the screenshots show what the app could.
 
 type Task = TaskList['tasks'][number];
 type Phases = Task['phases'];
-type Row = CostReport['rows'][number];
+type Row = CostJobs['rows'][number];
 
 /** The moment every screenshot shows: a Friday afternoon. */
 export const NOW = new Date('2026-12-11T14:20:00.000Z');
@@ -652,31 +652,12 @@ export const endedRun = (runId: string, template: string, minutes: number, outco
   endedAt: minutesBefore(600),
   gates: {},
 });
-export const rows = STORIES.flatMap((story, index) => rowsOf(story, tasks[index] ?? taskOf(story)));
+const rows = STORIES.flatMap((story, index) => rowsOf(story, tasks[index] ?? taskOf(story)));
 
 // The last 7 UTC days to NOW, oldest first.
-export const DAYS = Array.from({ length: 7 }, (_, index) => iso(Date.UTC(2026, 11, 5 + index)).slice(0, 10));
-export const onDay = (day: string, at: string | null | undefined): boolean => at?.startsWith(day) === true;
+const DAYS = Array.from({ length: 7 }, (_, index) => iso(Date.UTC(2026, 11, 5 + index)).slice(0, 10));
+const onDay = (day: string, at: string | null | undefined): boolean => at?.startsWith(day) === true;
 const mergedOn = (day: string): Task[] => tasks.filter((task) => task.outcome === 'merged' && onDay(day, task.end));
-
-export const periodOf = (day: string) => {
-  const merged = mergedOn(day);
-  const jobs = rows.filter((row) => onDay(day, row.end));
-  const perMerge = (picked: Row[]): number =>
-    merged.length === 0 ? 0 : Math.round(picked.reduce((sum, row) => sum + (row.tokens ?? 0), 0) / merged.length);
-  const agents = [...new Set(jobs.map(({ agent }) => agent ?? ''))];
-  const green = merged.filter((task) => task.phases.ci[0]?.result === 'green').length;
-  return {
-    tokensPerMerge: perMerge(jobs),
-    tokensPerMergeByAgent: Object.fromEntries(
-      agents.map((agent) => [agent, perMerge(jobs.filter((row) => row.agent === agent))]),
-    ),
-    merges: merged.length,
-    firstTryRate: merged.length === 0 ? 0 : Math.round((green / merged.length) * 1000) / 1000,
-    runs: { tasks: new Set(jobs.map(({ repo, issue }) => `${repo}#${issue}`)).size },
-    window: { since: `${day}T00:00:00.000Z`, until: iso(Date.parse(`${day}T00:00:00.000Z`) + 24 * 60 * MINUTE) },
-  };
-};
 
 // The merged change a commit reverted.
 const REVERTED = `${CLI}#131`;

@@ -1,0 +1,558 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cedarloom.github.io/cedarloom/schema/cli/measures-cost.schema.json",
+  "title": "cedarloom measures --cost --json",
+  "type": "object",
+  "properties": {
+    "weeks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "since": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "at": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "setting",
+                    "version"
+                  ]
+                },
+                "name": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "at",
+                "kind",
+                "name"
+              ]
+            }
+          },
+          "sizes": {
+            "type": "object",
+            "properties": {
+              "all": {
+                "type": "object",
+                "properties": {
+                  "usd": {
+                    "type": "object",
+                    "properties": {
+                      "merges": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "median": {
+                        "anyOf": [
+                          {
+                            "type": "number",
+                            "minimum": 0
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "parts": {
+                        "type": "object",
+                        "properties": {
+                          "build": {
+                            "type": "number",
+                            "minimum": 0
+                          },
+                          "review": {
+                            "type": "number",
+                            "minimum": 0
+                          },
+                          "fix": {
+                            "type": "number",
+                            "minimum": 0
+                          },
+                          "other": {
+                            "type": "number",
+                            "minimum": 0
+                          }
+                        },
+                        "required": [
+                          "build",
+                          "review",
+                          "fix",
+                          "other"
+                        ]
+                      },
+                      "tenth": {
+                        "anyOf": [
+                          {
+                            "type": "number",
+                            "minimum": 0
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "unmerged": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "unknown": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      }
+                    },
+                    "required": [
+                      "merges",
+                      "median",
+                      "parts",
+                      "tenth",
+                      "unmerged",
+                      "unknown"
+                    ]
+                  },
+                  "tokens": {
+                    "type": "object",
+                    "properties": {
+                      "merges": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "median": {
+                        "anyOf": [
+                          {
+                            "type": "number",
+                            "minimum": 0
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "parts": {
+                        "type": "object",
+                        "properties": {
+                          "build": {
+                            "type": "number",
+                            "minimum": 0
+                          },
+                          "review": {
+                            "type": "number",
+                            "minimum": 0
+                          },
+                          "fix": {
+                            "type": "number",
+                            "minimum": 0
+                          },
+                          "other": {
+                            "type": "number",
+                            "minimum": 0
+                          }
+                        },
+                        "required": [
+                          "build",
+                          "review",
+                          "fix",
+                          "other"
+                        ]
+                      },
+                      "tenth": {
+                        "anyOf": [
+                          {
+                            "type": "number",
+                            "minimum": 0
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "unmerged": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "unknown": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      }
+                    },
+                    "required": [
+                      "merges",
+                      "median",
+                      "parts",
+                      "tenth",
+                      "unmerged",
+                      "unknown"
+                    ]
+                  }
+                },
+                "required": [
+                  "usd",
+                  "tokens"
+                ]
+              },
+              "small": {
+                "type": "object",
+                "properties": {
+                  "usd": {
+                    "type": "object",
+                    "properties": {
+                      "merges": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "median": {
+                        "anyOf": [
+                          {
+                            "type": "number",
+                            "minimum": 0
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "parts": {
+                        "type": "object",
+                        "properties": {
+                          "build": {
+                            "type": "number",
+                            "minimum": 0
+                          },
+                          "review": {
+                            "type": "number",
+                            "minimum": 0
+                          },
+                          "fix": {
+                            "type": "number",
+                            "minimum": 0
+                          },
+                          "other": {
+                            "type": "number",
+                            "minimum": 0
+                          }
+                        },
+                        "required": [
+                          "build",
+                          "review",
+                          "fix",
+                          "other"
+                        ]
+                      },
+                      "tenth": {
+                        "anyOf": [
+                          {
+                            "type": "number",
+                            "minimum": 0
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "unmerged": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "unknown": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      }
+                    },
+                    "required": [
+                      "merges",
+                      "median",
+                      "parts",
+                      "tenth",
+                      "unmerged",
+                      "unknown"
+                    ]
+                  },
+                  "tokens": {
+                    "type": "object",
+                    "properties": {
+                      "merges": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "median": {
+                        "anyOf": [
+                          {
+                            "type": "number",
+                            "minimum": 0
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "parts": {
+                        "type": "object",
+                        "properties": {
+                          "build": {
+                            "type": "number",
+                            "minimum": 0
+                          },
+                          "review": {
+                            "type": "number",
+                            "minimum": 0
+                          },
+                          "fix": {
+                            "type": "number",
+                            "minimum": 0
+                          },
+                          "other": {
+                            "type": "number",
+                            "minimum": 0
+                          }
+                        },
+                        "required": [
+                          "build",
+                          "review",
+                          "fix",
+                          "other"
+                        ]
+                      },
+                      "tenth": {
+                        "anyOf": [
+                          {
+                            "type": "number",
+                            "minimum": 0
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "unmerged": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "unknown": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      }
+                    },
+                    "required": [
+                      "merges",
+                      "median",
+                      "parts",
+                      "tenth",
+                      "unmerged",
+                      "unknown"
+                    ]
+                  }
+                },
+                "required": [
+                  "usd",
+                  "tokens"
+                ]
+              },
+              "large": {
+                "type": "object",
+                "properties": {
+                  "usd": {
+                    "type": "object",
+                    "properties": {
+                      "merges": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "median": {
+                        "anyOf": [
+                          {
+                            "type": "number",
+                            "minimum": 0
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "parts": {
+                        "type": "object",
+                        "properties": {
+                          "build": {
+                            "type": "number",
+                            "minimum": 0
+                          },
+                          "review": {
+                            "type": "number",
+                            "minimum": 0
+                          },
+                          "fix": {
+                            "type": "number",
+                            "minimum": 0
+                          },
+                          "other": {
+                            "type": "number",
+                            "minimum": 0
+                          }
+                        },
+                        "required": [
+                          "build",
+                          "review",
+                          "fix",
+                          "other"
+                        ]
+                      },
+                      "tenth": {
+                        "anyOf": [
+                          {
+                            "type": "number",
+                            "minimum": 0
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "unmerged": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "unknown": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      }
+                    },
+                    "required": [
+                      "merges",
+                      "median",
+                      "parts",
+                      "tenth",
+                      "unmerged",
+                      "unknown"
+                    ]
+                  },
+                  "tokens": {
+                    "type": "object",
+                    "properties": {
+                      "merges": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "median": {
+                        "anyOf": [
+                          {
+                            "type": "number",
+                            "minimum": 0
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "parts": {
+                        "type": "object",
+                        "properties": {
+                          "build": {
+                            "type": "number",
+                            "minimum": 0
+                          },
+                          "review": {
+                            "type": "number",
+                            "minimum": 0
+                          },
+                          "fix": {
+                            "type": "number",
+                            "minimum": 0
+                          },
+                          "other": {
+                            "type": "number",
+                            "minimum": 0
+                          }
+                        },
+                        "required": [
+                          "build",
+                          "review",
+                          "fix",
+                          "other"
+                        ]
+                      },
+                      "tenth": {
+                        "anyOf": [
+                          {
+                            "type": "number",
+                            "minimum": 0
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "unmerged": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "unknown": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      }
+                    },
+                    "required": [
+                      "merges",
+                      "median",
+                      "parts",
+                      "tenth",
+                      "unmerged",
+                      "unknown"
+                    ]
+                  }
+                },
+                "required": [
+                  "usd",
+                  "tokens"
+                ]
+              }
+            },
+            "required": [
+              "all",
+              "small",
+              "large"
+            ]
+          }
+        },
+        "required": [
+          "since",
+          "changes",
+          "sizes"
+        ]
+      }
+    },
+    "repos": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
+      }
+    }
+  },
+  "required": [
+    "weeks",
+    "repos"
+  ]
+}

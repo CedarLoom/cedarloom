@@ -1,5 +1,4 @@
 import { readFileSync } from 'node:fs';
-import { CostReport } from '@cedarloom/core';
 import { expect, type Locator, test } from '@playwright/test';
 import { appServer } from './app-server.ts';
 import {
@@ -17,7 +16,6 @@ import {
   tilesOf,
   flow,
   kaizenAnswers,
-  accessibleInBoth,
 } from './fixtures.ts';
 import { usageAnswer } from './view-fixtures.ts';
 
@@ -26,48 +24,48 @@ test.beforeAll(() => {
   target.url = served();
 });
 
-const costFixture = (name: string): unknown =>
-  JSON.parse(readFileSync(new URL(`../src/fixtures/${name}`, import.meta.url), 'utf8'));
-const cost = {
-  periods: costFixture('measures-days.json'),
-  rows: costFixture('measures-rows.json'),
-  tasks: costFixture('cost-tasks.json'),
-  repos: ['acme/app', 'acme/site'],
-};
+const cost = JSON.parse(
+  readFileSync(new URL('../../use-cases/src/fixtures/measures-cost.json', import.meta.url), 'utf8'),
+);
 
-// The tiles of a view, in their order, each its name, value and detail.
 // The top of an element on the page.
 const top = async (shown: Locator): Promise<number> => (await shown.boundingBox())?.y ?? Number.NaN;
 
-test('the cost view shows tokens per merged change per day and agent, opens a day and shows a refused read', async ({
-  page,
-}) => {
-  await page.clock.setFixedTime(new Date('2026-12-10T12:00:00.000Z'));
-  const asked: string[] = [];
-  page.on('request', (request) => {
-    if (request.url().includes('/api/cost')) asked.push(new URL(request.url()).search);
-  });
-  const refusal = {
-    code: 'command.failed',
-    params: { command: 'cedarloom measures --json', exitCode: 1, message: null },
-  };
-  let answered = 0;
-  await viewWith(page, { 'GET /api/cost': () => (answered++ === 0 ? [200, cost] : [502, refusal]) }, '/cost');
+test('Cost shows the median per merged pull request and week, by size and in dollars or tokens', async ({ page }) => {
+  await viewWith(page, { 'GET /api/cost': () => [200, cost] }, '/cost');
   const panel = page.getByRole('main');
-  await expect(panel.getByRole('table').first().locator('tbody tr').first()).toHaveText(
-    '2026-12-097100%1.9Mclaude-code 1.9M411',
+  const bars = panel.getByRole('img', { name: 'Median cost per merged pull request and week' });
+  await expect(bars).toContainText('$4.10');
+  await expect(panel).toContainText('Work that never merged cost $62.40 in these eight weeks.');
+  await expect(panel).toContainText('2 tasks are left out');
+  // Focus opens the newest week; the arrow keys step to the others.
+  const tip = page.getByRole('tooltip');
+  await bars.focus();
+  await expect(tip).toContainText('Week of 2026-12-07');
+  await bars.press('Home');
+  await expect(tip).toHaveText(
+    'Week of 2026-10-19Build$2.13Review$0.98Fix$0.66Other$0.33Pull requests21Most expensive tenth, from$13.12Never merged, in all$9.60',
   );
-  await expect(panel.getByRole('table').last().locator('tbody tr').first()).toContainText('acme/app#1022.7M');
-  await accessibleInBoth(page);
-  await panel.getByRole('button', { name: '2026-12-09' }).click();
-  await expect(panel.getByRole('button', { name: '2026-12-09' })).toHaveAttribute('aria-expanded', 'true');
-  await expect(panel.getByRole('heading', { name: 'Jobs of 2026-12-09, most tokens first' })).toBeVisible();
-  await panel.getByLabel('Window').selectOption({ label: 'Last 30 days' });
-  await expect(page.getByRole('alert')).toContainText('cedarloom measures --json stopped with exit code 1.');
-  expect(asked).toEqual(['?since=7d&by=day', '?since=30d&by=day']);
+  await accessibleIn(page, 'light');
+  await accessibleIn(page, 'dark');
+  await bars.press('Escape');
+  await expect(tip).toHaveCount(0);
+  await inBothSchemes(page, 'cost');
+  await panel.getByRole('radio', { name: 'L', exact: true }).focus();
+  await page.keyboard.press('Space');
+  await expect(bars).toContainText('$9.43');
+  await page.keyboard.press('ArrowLeft');
+  await expect(bars).toContainText('$3.28');
+  await panel.getByText('Tokens', { exact: true }).click();
+  await expect(page).toHaveURL(/size=small&unit=tokens/);
+  await expect(panel.getByRole('img', { name: 'Median tokens per merged pull request and week' })).toContainText(
+    '623.2K',
+  );
+  await panel.getByRole('link', { name: 'See the setting changes in History' }).click();
+  await expect(page).toHaveURL(/\/history\?.*kind=action/);
 });
 
-test('Tasks and Cost open with their key numbers first, in light and dark', async ({ page }) => {
+test('Tasks opens with its key numbers first, in light and dark', async ({ page }) => {
   const panel = await tasksView(page);
   await expect(tilesOf(panel)).toHaveText([
     'Tasks53 merged, 1 failed',
@@ -87,94 +85,25 @@ test('Tasks and Cost open with their key numbers first, in light and dark', asyn
   expect(trends).toBeLessThan(listed);
   await accessibleIn(page, 'light');
   await accessibleIn(page, 'dark');
-  await viewWith(page, { 'GET /api/cost': () => [200, cost] }, '/cost');
-  await expect(tilesOf(panel)).toHaveText([
-    'Tokens28.3M',
-    'Merged changes22',
-    'Tokens per merged change1.3M',
-    'First-try rate91%',
-  ]);
-  const chart = panel.getByRole('img', { name: 'Tokens per merged change per agent and day' });
-  expect(await top(tilesOf(panel).first())).toBeLessThan(await top(chart));
-  await accessibleIn(page, 'light');
-  await accessibleIn(page, 'dark');
 });
 
-test('a chart tooltip names each series value on hover and keyboard focus, and Cost and Metrics pass axe with one open', async ({
+test('a chart tooltip names each series value on hover and keyboard focus, and Metrics passes axe with one open', async ({
   page,
 }) => {
   await page.clock.setFixedTime(new Date('2026-12-10T12:00:00.000Z'));
-  await viewWith(page, { 'GET /api/cost': () => [200, cost], 'GET /api/metrics': () => [200, flow] }, '/cost');
-  const panel = page.getByRole('main');
+  await viewWith(page, { 'GET /api/metrics': () => [200, flow] }, '/metrics');
   const tip = page.getByRole('tooltip');
-  const bars = panel.getByRole('img', { name: 'Tokens per merged change per agent and day' });
-  // Focus opens the newest period; the arrow keys step to the others.
-  await bars.focus();
-  await expect(tip).toHaveText('2026-12-09claude-code1.9Mcodex0');
-  await bars.press('ArrowLeft');
-  await expect(tip).toHaveText('2026-12-08claude-code1.2Mcodex62.5K');
-  await accessibleIn(page, 'light');
-  await accessibleIn(page, 'dark');
-  await bars.press('Escape');
-  await expect(tip).toHaveCount(0);
-  await bars.blur();
-  // The pointer over the middle of the three periods opens it.
-  await bars.hover();
-  await expect(tip).toHaveText('2026-12-08claude-code1.2Mcodex62.5K');
+  const pulls = page.getByRole('main').getByRole('img', { name: 'Pull requests per day' });
+  await pulls.hover();
+  await expect(tip).toContainText('Opened');
   await page.mouse.move(0, 0);
   await expect(tip).toHaveCount(0);
-  await viewLink(page, 'Metrics').click();
-  const pulls = panel.getByRole('img', { name: 'Pull requests per day' });
   await pulls.focus();
   await expect(tip).toHaveText('2026-12-03Opened0Merged0');
   await pulls.press('Home');
   await expect(tip).toHaveText('2026-11-30Opened1Merged0');
   await accessibleIn(page, 'light');
   await accessibleIn(page, 'dark');
-});
-
-test('Cost lists its periods newest first, folds the empty ones and opens the period jobs under its row', async ({
-  page,
-}) => {
-  const parsed = CostReport.shape.periods.parse(cost.periods);
-  const [first] = parsed;
-  const quiet = {
-    ...first,
-    merges: 0,
-    firstTryRate: 0,
-    tokensPerMerge: 0,
-    tokensPerMergeByAgent: {},
-    runs: { tasks: 0, jobs: 0, tokensUnread: 0, withOwner: 0 },
-    window: { since: '2026-12-06T00:00:00.000Z', until: '2026-12-07T00:00:00.000Z' },
-  };
-  const answer = { ...cost, periods: [quiet, ...parsed] };
-  await viewWith(page, { 'GET /api/cost': () => [200, answer] }, '/cost');
-  const panel = page.getByRole('main');
-  const periods = panel.getByRole('table').first();
-  // The rows of the periods table, without those of a table opened in it.
-  const rows = periods.locator(':scope > tbody > tr');
-  await expect(rows.locator(':scope > td:first-child')).toHaveText(['2026-12-09', '2026-12-08', '2026-12-07']);
-  await panel.getByRole('button', { name: 'Show empty periods (1)' }).click();
-  await expect(rows.locator(':scope > td:first-child')).toHaveText([
-    '2026-12-09',
-    '2026-12-08',
-    '2026-12-07',
-    '2026-12-06',
-  ]);
-  const opener = panel.getByRole('button', { name: '2026-12-08' });
-  await expect(opener).toHaveAttribute('aria-expanded', 'false');
-  await opener.click();
-  await expect(opener).toHaveAttribute('aria-expanded', 'true');
-  // The jobs open in the row right under the period's.
-  await expect(rows.nth(2).getByRole('heading', { name: 'Jobs of 2026-12-08, most tokens first' })).toBeVisible();
-  await expect(rows.nth(2).getByRole('table').locator('tbody tr').first()).toContainText('acme/app#115');
-  await accessibleIn(page, 'light');
-  await accessibleIn(page, 'dark');
-  await opener.click();
-  await expect(opener).toHaveAttribute('aria-expanded', 'false');
-  await expect(panel.getByRole('heading', { name: /^Jobs of / })).toHaveCount(0);
-  await panel.getByRole('button', { name: 'Hide empty periods' }).click();
-  await expect(rows).toHaveCount(3);
 });
 
 test('Cost and Metrics ask the server for the chosen repositories and say what their figures cover', async ({
@@ -197,28 +126,21 @@ test('Cost and Metrics ask the server for the chosen repositories and say what t
   await page.getByRole('button', { name: 'Clear', exact: true }).click();
   await page.getByRole('button', { name: 'Apply' }).click();
   await expect(panel).not.toContainText('Filtered to');
-  // Metrics holds nothing per repository: its repositories go without a count; Cost counts the window's tasks of each.
+  // Neither holds a count per repository, so the filter offers the names alone.
   await expect.poll(() => asked).toContain('/api/metrics?since=7d');
-  await expect(panel.getByRole('table').last().locator('tbody tr')).toHaveCount(3);
   await filterButton(page).click();
   await expect.poll(() => filterOptions(page)).toEqual(['acme, all its repositories', 'acme/app', 'acme/site']);
   await page.keyboard.press('Escape');
   await viewLink(page, 'Cost').click();
-  await expect.poll(() => asked).toContain('/api/cost?since=7d&by=day');
-  await expect(panel.getByRole('table').first().locator('tbody tr')).toHaveCount(3);
-  await filterButton(page).click();
-  await expect
-    .poll(() => filterOptions(page))
-    .toEqual(['acme 23 items, all its repositories', 'acme/app 22 items', 'acme/site 1 item']);
-  await page.keyboard.press('Escape');
   await expect
     .poll(() => asked)
     .toEqual([
-      '/api/cost?since=7d&by=day&repo=acme%2Fsite',
+      '/api/cost?repo=acme%2Fsite',
       '/api/metrics?since=7d&repo=acme%2Fsite',
       '/api/metrics?since=7d',
-      '/api/cost?since=7d&by=day',
+      '/api/cost',
     ]);
+  await expect(panel.getByRole('img', { name: 'Median cost per merged pull request and week' })).toBeVisible();
   await accessible(page);
 });
 

@@ -4,8 +4,10 @@ import { statSync } from 'node:fs';
 import { labelRisk } from '@cedarloom/config/flow';
 import { ISSUE_PROVIDERS, type Origin } from '@cedarloom/contracts/tracker';
 import { budget } from '@cedarloom/providers/registry';
+import { size } from '@cedarloom/shared/issue-text';
 import { authorLogin, trusts, writers } from '@cedarloom/shared/precheck';
 import { sameRepo } from '@cedarloom/shared/repository';
+import { SIZES } from '@cedarloom/shared/ranks';
 import type { AuthorGroup, Task, TaskOrigin } from '@cedarloom/shared/task-record';
 import { committedConfig, HOUR, labelsOf, message, namesOf, note, type Poll, repositoryOf, TASKS, trackerOf, writeJson } from '../common.mts';
 import { priority } from '../ready.mts';
@@ -59,6 +61,7 @@ function originOf(poll: Poll, m: Missing, o: Origin): TaskOrigin {
     authorGroup,
     risk: labelRisk(o.labels, [labelsOf(m.home).risk]),
     priority: priority(o.labels.map((name) => ({ name })))?.slice('cl:'.length) ?? null,
+    size: SIZES.find((s) => s === size(o.body)) ?? null,
   };
 }
 
@@ -77,7 +80,7 @@ function readsOf(missing: Missing[]): { of: Missing[]; read: () => Map<number, O
       read: () => {
         if (batch) return trackerOf(home).origins(home, [...new Set(of.map((m) => m.number))]);
         const pr = repositoryOf(repo).pullRequest(repo, of[0]!.number);
-        return new Map([[pr.number, { title: pr.title, author: pr.author?.login || null, association: null, bot: botLogin(repo, pr.author?.login), labels: pr.labels.map((l) => l.name) }]]);
+        return new Map([[pr.number, { title: pr.title, author: pr.author?.login || null, association: null, bot: botLogin(repo, pr.author?.login), labels: pr.labels.map((l) => l.name), body: '' }]]);
       },
     }));
   });
@@ -110,7 +113,7 @@ export function fillOrigins(repos: string[], poll: Poll, now = Date.now()) {
     // A repository whose config cannot be read names no provider.
     try { namesOf(m.repo); namesOf(m.home); } catch (e) { unread([m], e); return false; }
     const pr = m.issue ? undefined : poll.pulls.get(m.repo.toLowerCase())?.prs.find((p) => p.number === m.number);
-    if (pr) keep(m, { title: pr.title, author: pr.author?.login || null, association: null, bot: botLogin(m.repo, pr.author?.login), labels: pr.labels.map((l) => l.name) });
+    if (pr) keep(m, { title: pr.title, author: pr.author?.login || null, association: null, bot: botLogin(m.repo, pr.author?.login), labels: pr.labels.map((l) => l.name), body: '' });
     return !pr;
   });
   for (const r of readsOf(unlisted).slice(0, READS)) {

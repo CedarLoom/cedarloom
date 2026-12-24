@@ -268,6 +268,7 @@ export function fold(events: Event[], origins: Record<string, TaskOrigin> = {}):
       author: origin?.author ?? null,
       authorGroup: origin?.authorGroup ?? null,
       priority: origin?.priority ?? null,
+      size: origin?.size ?? null,
       flow: jobs.findLast((j) => j.flow !== null)?.flow ?? null,
       risk: RISKS.findLast((r) => jobs.some((j) => j.risk === r)) ?? origin?.risk ?? null,
       outcome,

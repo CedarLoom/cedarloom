@@ -1,7 +1,7 @@
 // The types of the watcher's task records (docs/monitor.md#task-records), which packages/watcher/src/tasks.mts writes and folds: an event of
 // tasks.jsonl, and the record of one task. The merge grade and the usage metrics read them too.
 
-import type { Risk } from './ranks.mts';
+import type { Risk, SIZES } from './ranks.mts';
 
 export const OUTCOMES = ['merged', 'closed', 'failed', 'question', 'refused', 'stopped', 'timed out', 'stalled', 'capped', 'limit', 'taken'] as const;
 export type Outcome = (typeof OUTCOMES)[number];
@@ -60,13 +60,13 @@ export type Job = { job: string; kind: Kind; start: string; end: string; outcome
 // app or bot account, trusted or not; outside, anyone else, a deleted account too.
 export type AuthorGroup = 'team' | 'outside' | 'bot';
 // What the tracker says of a task's issue or pull request (packages/watcher/src/records/origin.mts): author null for a deleted account; risk:
-// the class its risk label names; priority: its cl:p label without the cl:, as p1; each null without one.
-export type TaskOrigin = { title: string; author: string | null; authorGroup: AuthorGroup; risk: Risk | null; priority: string | null };
+// the class its risk label names; priority: its cl:p label without the cl:, as p1; size: the one its Size line names; each null without one.
+export type TaskOrigin = { title: string; author: string | null; authorGroup: AuthorGroup; risk: Risk | null; priority: string | null; size: (typeof SIZES)[number] | null };
 // reverted: when a commit reverted the merge, within REVERT_DAYS of it; fixedAfter: when a later commit changed one of its files, within
-// FIX_DAYS of it; null for none. flow: the last flow its jobs ran in; risk: the highest class they ran at, else its origin's. title, author, authorGroup and priority: its origin's (TaskOrigin), null until the
+// FIX_DAYS of it; null for none. flow: the last flow its jobs ran in; risk: the highest class they ran at, else its origin's. title, author, authorGroup, priority and size: its origin's (TaskOrigin), null until the
 // tracker is read. tracker: the outside tracker that holds its issue, null for the repository's own. bots: its review bot threads, none before they were recorded.
 export type Task = {
-  repo: string; issue: number | null; pr: number | null; tracker: string | null; title: string | null; author: string | null; authorGroup: AuthorGroup | null; priority: string | null; flow: string | null; risk: Risk | null; outcome: Outcome | null; start: string; end: string | null; reverted: string | null; fixedAfter: string | null; bots: BotThread[];
+  repo: string; issue: number | null; pr: number | null; tracker: string | null; title: string | null; author: string | null; authorGroup: AuthorGroup | null; priority: string | null; size: TaskOrigin['size']; flow: string | null; risk: Risk | null; outcome: Outcome | null; start: string; end: string | null; reverted: string | null; fixedAfter: string | null; bots: BotThread[];
   phases: { queued: Span | null; claimed: Span | null; build: Span | null; push: Span | null; ci: Ci[]; review: Review[]; fix: (Span & { kind: Kind })[]; owner: Span[]; merge: Span | null };
   counts: { ciRed: number; ciGreen: number; findings: Findings; followUps: number; conflicts: number; questions: number };
   jobs: Job[];

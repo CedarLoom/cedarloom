@@ -82,6 +82,21 @@ It skips records it does not know and counts the lines it cannot parse. `--proje
 - **No cost.** `cost_usd` is `null` where ccusage is missing, fails or has no price for the model, as for a model newer than its version. The command says why once, on its error output. The scan run without the command, as the watcher runs it, computes no cost.
 - **Telemetry.** A session with [telemetry](#telemetry) has the cost of its own model requests in place of all of these.
 
+### Cost per merged pull request
+
+`cedarloom measures --cost` prints what a merged pull request cost per UTC week from Monday, for the last eight weeks, the running one included. With `--json` it is one object: `weeks`, each with its start `since`, its `changes` and its `sizes`, and `repos`, the repositories with a task that ended in them. `sizes` holds `all`, `small` (size S and M) and `large` (L), by the [size](#task-origins) of a task's issue, so a task without one counts in `all` alone. Each holds the same figures in dollars (`usd`) and in input, output and cache write tokens (`tokens`):
+
+- `merges`: the merged pull requests the figures rest on, those a job of the watcher worked on;
+- `median`: what one cost, `null` without one;
+- `parts`: the median, split by the share that `build`, `review`, `fix` and `other` have of what all of them cost. Review holds the review jobs and the review and verify subagents and external reviewers of any job, fix the follow-ups, and other the merge conflicts;
+- `tenth`: what the cheapest of the most expensive tenth cost, `null` without one;
+- `unmerged`: what the tasks that ended in the week without a merge cost together;
+- `unknown`: the tasks left out of all of these, as a job's tokens or a price for its model are not known.
+
+`changes` lists the week's setting changes, each by its key, from the [history](#history), and the first job on each new CedarLoom version.
+
+A job's dollars are worked out once, when a command first reads the job after its end, and kept in `job-costs.json` in the watcher's state folder until retention removes the job. A job that ccusage had no price for is priced again once its version changes, and one whose ccusage run failed an hour later.
+
 ### Groups
 
 `--by` sums the tokens, time and cost of the sessions per name, the most tokens first:
@@ -195,7 +210,7 @@ An event names `at` (UTC), `repo` (`owner/repo`), `issue` and `pr` (`null` where
 
 The events of a pull request join those of the issue an event names beside it, and the runs of one `first` join the task any of them names; a job with neither is a task of its own. A job's `tokens`, `sessions` and `calls` come from the [usage scan](#usage-report) of its worktree's transcripts since it started: per agent, model, account, subagent mark and type and reviewer mark, its input, output, cache write and cache read tokens, those of the external reviewers below its temporary folder included (on any agent, where its session provider names that folder), the ids of its sessions, with or without tokens, and the errors and repeats of its tool rows. They are `unreadable` while `monitor.scripts` is off, since the scan refuses then.
 
-A record holds `repo`, `issue`, `pr`, `tracker` (its outside issue tracker's project, `null` where the issue is the repository's), `title`, `author`, `authorGroup` and `priority` ([Task origins](#task-origins)), `flow` (the last flow its jobs ran in) and `risk` (the highest class they ran at, else the one its issue names), each `null` without one, `outcome`, `start` and `end` (`null` until it has an outcome), `reverted` and `fixedAfter` (the time of its `reverted` or `fixed-after` event, `null` without one), its jobs (each with its `job` id, its `sessionProvider`, `agent`, `model`, `effort`, `version`, `inventory`, `flow`, `step`, `risk`, `causes`, `reviews`, `calls` and `roundGate` from its `ended` event and its `reason`, each `null` or empty without one, a job without a `step` taking its kind, and `causedBy` ([Tokens per step](#tokens-per-step)), ending at its `exitAt`, else at its event's `at`), and a start and end per phase:
+A record holds `repo`, `issue`, `pr`, `tracker` (its outside issue tracker's project, `null` where the issue is the repository's), `title`, `author`, `authorGroup`, `priority` and `size` ([Task origins](#task-origins)), `flow` (the last flow its jobs ran in) and `risk` (the highest class they ran at, else the one its issue names), each `null` without one, `outcome`, `start` and `end` (`null` until it has an outcome), `reverted` and `fixedAfter` (the time of its `reverted` or `fixed-after` event, `null` without one), its jobs (each with its `job` id, its `sessionProvider`, `agent`, `model`, `effort`, `version`, `inventory`, `flow`, `step`, `risk`, `causes`, `reviews`, `calls` and `roundGate` from its `ended` event and its `reason`, each `null` or empty without one, a job without a `step` taking its kind, and `causedBy` ([Tokens per step](#tokens-per-step)), ending at its `exitAt`, else at its event's `at`), and a start and end per phase:
 
 - `queued`: from the first hold to the claim, or to the `dequeued` event; an issue held again after that waits from its new first hold;
 - `claimed`: from the claim to the first push;
@@ -233,9 +248,10 @@ Who created a task, and what its tracker says of it. Each poll reads the title, 
 - `author`: the login, `null` for a deleted account or one the tracker names nothing of;
 - `authorGroup`: `bot` for an app or bot account, `team` for an author whose comments the watcher trusts (`trustedAuthors`, an owner, or an account with write access: the rule of [`trustedAuthors`](watcher/config.md)), else `outside`. An issue of an outside tracker counts as `team` only through `trustedAuthors`;
 - `risk`: the class its risk label names, the higher of two;
-- `priority`: from its priority label, such as `p1`.
+- `priority`: from its priority label, such as `p1`;
+- `size`: `S`, `M` or `L`, from the `Size` line of its text.
 
-A task read keeps what the read found: a title or label changed later is not read again. A task whose read failed, or that its tracker no longer holds, stays unknown and is read again after an hour. A task of a repository the watcher does not watch is not read. The entry goes when retention removes the task's events.
+A task read keeps what the read found: a title, label or size changed later is not read again. A task whose read failed, or that its tracker no longer holds, stays unknown and is read again after an hour. A task of a repository the watcher does not watch is not read. The entry goes when retention removes the task's events.
 
 A poll makes at most 5 reads of up to 50 issues, newest tasks first, and asks for the access of at most 20 authors, whose answer holds for an hour; a pull request the poll listed takes no read. An access read is one request on GitHub; on Azure DevOps it reads each team of the project. So 1,000 old tasks of one GitHub repository fill over 4 polls in 20 reads, one more per member who wrote one and hour, and one per poll for the repository's config. Gitea and Forgejo have no such batch read: they take one request per issue, 5 per poll. The [provider table](providers/matrix.md) names what each tracker cannot tell.
 

@@ -1,8 +1,12 @@
 // cedarloom measures: the kaizen skill's measures of the watcher's tasks.
-import { scan } from '../arguments.mts';
+import { mergeCosts } from '@cedarloom/monitor/merge-cost';
+import { scope } from '@cedarloom/watcher/tasks';
+import { printableJson } from '@cedarloom/shared/child';
+import { scan, Usage } from '../arguments.mts';
 import { command } from '../command.mts';
 import { outputOf } from '../forward.mts';
 import { pluginScript } from '../plugin.mts';
+import { jobCosts } from '../task-costs.mts';
 import { type Doc, printable } from '../values.mts';
 
 // The leaves of a JSON value as dotted paths and their text, in its order; null is empty.
@@ -26,21 +30,36 @@ function printMeasures(doc: Doc | Doc[], rows: boolean) {
   for (const r of cells) console.log(r.map((c, i) => `${c}${' '.repeat(widths[i]! - Array.from(c).length)}`).join('  ').trimEnd());
 }
 
-const MEASURES_USAGE = 'measures [--json] [--since <t>] [--by day|week | --rows] [--repo <owner/repo>]... [--owner <owner>]...';
+// What a merged pull request cost per week of the last eight (packages/monitor/src/merge-cost.mts), from the plugin's task records and history.
+function costs(repos: string[], owners: string[]) {
+  const inScope = scope(repos, owners), failed = 'the watcher\'s tasks failed';
+  const tasks = JSON.parse(outputOf(pluginScript('packages/watcher/src/tasks.mts'), ['--json'], failed));
+  const history = JSON.parse(outputOf(pluginScript('packages/watcher/src/history.mts'), ['--json', '--since', '60d'], failed));
+  return mergeCosts(tasks, jobCosts(tasks), history, inScope, Date.now());
+}
+
+const MEASURES_USAGE = 'measures [--json] [--since <t>] [--by day|week | --rows | --cost] [--repo <owner/repo>]... [--owner <owner>]...';
 
 // The measures' arguments for the plugin's kaizen.mts, which checks their values.
 function measures(args: string[]): Measures {
   const many = { value: 'text', multiple: true } as const;
-  const s = scan(args, { json: {}, rows: { multiple: true }, since: many, by: many, repo: many, owner: many }, MEASURES_USAGE);
-  return { name: 'measures', json: s.has('json'), args: s.forwarded(['json']) };
+  const s = scan(args, { json: {}, cost: {}, rows: { multiple: true }, since: many, by: many, repo: many, owner: many }, MEASURES_USAGE);
+  if (s.has('cost') && ['since', 'by', 'rows'].some(s.has)) throw new Usage(MEASURES_USAGE);
+  return { name: 'measures', json: s.has('json'), args: s.forwarded(['json', 'cost']), ...(s.has('cost') ? { cost: { repos: s.all('repo'), owners: s.all('owner') } } : {}) };
 }
 
-type Measures = { name: 'measures'; json: boolean; args: string[] };
+type Measures = { name: 'measures'; json: boolean; args: string[]; cost?: { repos: string[]; owners: string[] } };
 export default command({
-  help: { order: 390, text: `  measures [--json] [--since <t>] [--by day|week | --rows] [--repo <owner/repo>]... [--owner <owner>]...
-                                   the kaizen skill's measures of the watcher's tasks (--since: 7d), per day or week, or one row per job` },
+  help: { order: 390, text: `  measures [--json] [--since <t>] [--by day|week | --rows | --cost] [--repo <owner/repo>]... [--owner <owner>]...
+                                   the kaizen skill's measures of the watcher's tasks (--since: 7d), per day or week, or one row per job;
+                                   --cost: what a merged pull request cost at list prices, per week of the last eight` },
   parse: measures,
   run(c) {
+    if (c.cost) {
+      const doc = costs(c.cost.repos, c.cost.owners);
+      if (c.json) return console.log(printableJson(doc, 2));
+      return printMeasures(doc.weeks.map(({ since, sizes }) => ({ week: since.slice(0, 10), ...sizes.all.usd })), true);
+    }
     const out = outputOf(pluginScript('packages/monitor/src/kaizen.mts'), c.args, 'the kaizen script failed');
     if (c.json) process.stdout.write(out);
     else printMeasures(JSON.parse(out) as Doc | Doc[], c.args.includes('--rows'));

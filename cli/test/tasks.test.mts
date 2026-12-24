@@ -53,4 +53,13 @@ test('cli: tasks --json gives each job and task its cost: its own session\'s, a 
   assert.equal(out.status, 0, out.stderr);
   // 100 tokens at 2 / 200 and 30 at 1 / 10; no session ran on the model new.
   assert.deepEqual(JSON.parse(out.stdout).map((t: { issue: number; cost_usd: unknown; jobs: { cost_usd: unknown }[] }) => [t.issue, t.cost_usd, t.jobs.map((j) => j.cost_usd)]), [[5, 4, [4]], [6, null, [null]]]);
+  // Each cost is worked out once: another price of the session changes nothing, and measures --cost reads the same ones.
+  const again = cli.env(fakeCcusage(home, { claude: [session('s5', 'opus', 9, 9)] }));
+  assert.deepEqual(JSON.parse(again('tasks', '--json').stdout).map((t: { cost_usd: unknown }) => t.cost_usd), [4, null]);
+  const measured = again('measures', '--cost', '--json');
+  assert.equal(measured.status, 0, measured.stderr);
+  assert.equal(JSON.parse(measured.stdout).weeks.length, 8);
+  // Another version of ccusage prices the job again that had no price.
+  const newer = cli.env(fakeCcusage(home, { claude: [session('s5', 'opus', 9, 9), session('s6', 'new', 3, 10)] }, '2.0.0'));
+  assert.deepEqual(JSON.parse(newer('tasks', '--json').stdout).map((t: { cost_usd: unknown }) => t.cost_usd), [4, 3]);
 });

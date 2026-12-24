@@ -2,8 +2,7 @@ import {
   ModelChoicesQuery,
   type CostGroups,
   CostGroupsQuery,
-  type CostReport,
-  CostWindow,
+  type MergeCosts,
   ChoiceQuery,
   MeasureScope,
   MeasureWindow,
@@ -22,7 +21,8 @@ import {
   modelOverrides,
   setModel,
   costGroups,
-  costReport,
+  costJobs,
+  mergeCosts,
   flow,
   gateDecide,
   attentionMark,
@@ -111,7 +111,8 @@ export const scopeOf = ({ repo, owner }: MeasureScope): { repos: string[]; owner
   owners: owner === undefined ? [] : [owner].flat(),
 });
 
-// GET /api/cost and /api/metrics: the measures of a window for a scope. GET /api/cost/groups: the tokens, time and cost of a
+// GET /api/cost: what a merged pull request of a scope cost per week. GET /api/cost/jobs: the jobs that ended in a window.
+// GET /api/metrics: the measures of a window for a scope. GET /api/cost/groups: the tokens, time and cost of a
 // window per plugin, skill, subagent, MCP server, model or account. GET /api/report: the usage report's data of a window.
 export const measureRoutes = (
   app: FastifyInstance,
@@ -120,20 +121,21 @@ export const measureRoutes = (
 ): void => {
   const { answer, kept } = replies(version);
   const routes = app.withTypeProvider<ZodTypeProvider>();
-  // The window as ?since=7d&by=day, the scope as ?repo=a/b&owner=c: only these values reach the command line.
-  const cost = {
-    schema: { querystring: CostWindow.extend(MeasureScope.shape), response: { 200: BODIES.cost, ...ERRORS } },
-  };
-  // The cost of each window and scope asked answers with its last read while a fresh one runs.
-  // shortcut: keeps one answer per window and scope until the app ends, drop the oldest once scopes grow past a user's picks.
-  const costs = new Map<string, { read: Remembered<CostReport> }>();
-  routes.get('/api/cost', cost, async ({ query: { since, by, ...scope } }, reply) => {
-    const scoped = scopeOf(scope);
-    const key = JSON.stringify([since, by, scoped]);
-    const remembered = costs.get(key) ?? { read: lastAnswer(() => costReport(exec, { since, by }, scoped), now) };
+  // The scope as ?repo=a/b&owner=c: only these values reach the command line. The cost of each scope asked answers with
+  // its last read while a fresh one runs.
+  // shortcut: keeps one answer per scope until the app ends, drop the oldest once scopes grow past a user's picks.
+  const costs = new Map<string, { read: Remembered<MergeCosts> }>();
+  const cost = { schema: { querystring: MeasureScope, response: { 200: BODIES.cost, ...ERRORS } } };
+  routes.get('/api/cost', cost, async ({ query }, reply) => {
+    const scoped = scopeOf(query);
+    const key = JSON.stringify(scoped);
+    const remembered = costs.get(key) ?? { read: lastAnswer(() => mergeCosts(exec, scoped), now) };
     costs.set(key, remembered);
     return kept(reply, await remembered.read());
   });
+  routes.get('/api/cost/jobs', windowRead(BODIES.costJobs), async ({ query: { since } }, reply) =>
+    answer(reply, await costJobs(exec, since)),
+  );
   const window = {
     schema: {
       querystring: MeasureScope.extend({ since: MeasureWindow }),

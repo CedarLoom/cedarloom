@@ -1,7 +1,7 @@
 // The CLI tests' fixtures: a home with this repository's plugin installed, a faked repository and issue provider, and a faked latest release.
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, symlinkSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { Usage } from '../src/arguments.mts';
@@ -93,8 +93,10 @@ globalThis.fetch = async (url, init) => {
 
 // The environment in which the ccusage beside the command prints sessions[agent] as its sessions, or with null is not installed. It fails
 // unless it runs offline with its telemetry off.
-export function fakeCcusage(home: string, sessions: Record<string, object[]> | null): NodeJS.ProcessEnv {
-  const script = join(home, 'ccusage.mjs'), hook = join(home, 'ccusage-hook.mjs');
+export function fakeCcusage(home: string, sessions: Record<string, object[]> | null, version = '1.0.0'): NodeJS.ProcessEnv {
+  const script = join(home, 'ccusage', 'src', 'cli.js'), hook = join(home, 'ccusage-hook.mjs');
+  mkdirSync(dirname(script), { recursive: true });
+  writeFileSync(join(home, 'ccusage', 'package.json'), JSON.stringify({ type: 'module', version }));
   writeFileSync(script, `const [agent, command, ...options] = process.argv.slice(2);
 if (command !== 'session' || !options.includes('--json') || !options.includes('--offline') || process.env.DO_NOT_TRACK !== '1') process.exit(9);
 console.log(JSON.stringify({ sessions: (${JSON.stringify(sessions)})[agent] ?? [] }));
