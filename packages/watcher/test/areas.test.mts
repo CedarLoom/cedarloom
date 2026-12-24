@@ -8,10 +8,12 @@ import { buildFirst, sshOrigin } from './flow-start.mts';
 import { initRepo } from '../../shared/test/git-repo.mts';
 import { SPEC } from '../../shared/test/spec.mts';
 import { UNEDITED } from './unedited.mts';
+import { memory } from './poll-memory.mts';
+import type { Job } from '../src/common.mts';
 
 // One state folder per test file: the watcher reads XDG_STATE_HOME once, on import.
 const root = mkdtempSync(join(tmpdir(), 'areas-'));
-process.env.XDG_STATE_HOME = join(root, 'state');
+process.env['XDG_STATE_HOME'] = join(root, 'state');
 const dir = join(root, 'state', 'cedarloom', 'watcher');
 mkdirSync(dir, { recursive: true });
 // A home that does not exist: the host check cannot read the machine and allows 2.
@@ -23,13 +25,13 @@ const clone = join(root, 'mono');
 mkdirSync(clone);
 initRepo(clone);
 Object.assign(process.env, sshOrigin(root, clone, 'o/mono'));
-buildFirst(process.env.XDG_CONFIG_HOME);
+buildFirst(process.env['XDG_CONFIG_HOME']!);
 const provider = installSessionProvider(`const args = process.argv.slice(2);
 if (args[0] === 'capabilities') { console.log(JSON.stringify({ permissionMode: true, plugins: true, worktreesBesideClone: true, terminalCommand: false, needsYou: false, limit: true, link: true, account: false })); process.exit(0); }
 console.log(JSON.stringify(args[0] === 'start' ? { job: 'job-' + args[args.indexOf('--branch') + 1].split('-').pop() } : args[0] === 'status' ? { job: args[1], status: 'running', result: null } : { job: args[1], stopped: true }));
 `);
-mkdirSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom'), { recursive: true });
-writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 2, session: provider, flow: { triggers: { implement: { enabled: true } } }, watch: { repos: { 'o/mono': {
+mkdirSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom'), { recursive: true });
+writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 2, session: provider, flow: { triggers: { implement: { enabled: true } } }, watch: { repos: { 'o/mono': {
   path: clone, maxWorkers: 2, maxOpenPullRequests: 2, areas: { web: ['apps/web/**'], cli: { paths: ['apps/cli/**', 'packages/cli-*/**'], maxWorkers: 1 } },
 } } } }));
 
@@ -57,15 +59,14 @@ case "$*" in
   *) ;;
 esac
 `, { mode: 0o755 });
-process.env.PATH = `${bin}:${process.env.PATH}`;
+process.env['PATH'] = `${bin}:${process.env['PATH']}`;
 
 const { cycle } = await import('../src/poll/cycle.mts');
 const { logAt } = await import('../src/common.mts');
 const { listRuns } = await import('@cedarloom/flow/journal');
 const { advanceFlowRun } = await import('../src/flow-runner.mts');
-const memory = () => ({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Map(), machine: { incident: null } });
 // Ready issues from number first on, each naming one file, the prose words e.g and and/or and a link, with the labels given beside it, the oldest first.
-const issues = (named, first = 1) => writeFileSync(join(root, 'issues.json'), JSON.stringify(named.map((entry, i) => {
+const issues = (named: (string | string[])[], first = 1) => writeFileSync(join(root, 'issues.json'), JSON.stringify(named.map((entry, i) => {
   const [file, ...labels] = Array.isArray(entry) ? entry : [entry];
   return { number: first + i, title: `Issue ${first + i}`, labels: labels.map((name) => ({ name })), createdAt: `2026-11-0${first + i}T00:00:00Z`, updatedAt: '2026-12-09T00:00:00Z', body: `${SPEC}\nChanges ${file}, e.g. its exports and/or types, for https://github.com/o/mono/issues/7.\n` };
 })));
@@ -74,7 +75,7 @@ const issues = (named, first = 1) => writeFileSync(join(root, 'issues.json'), JS
 const run = (jobs = [], keep = false) => {
   if (!keep) rmSync(join(dir, 'runs'), { recursive: true, force: true });
   writeFileSync(join(dir, 'jobs.json'), JSON.stringify(jobs));
-  const lines = [];
+  const lines: string[] = [];
   const log = console.log;
   console.log = (line) => lines.push(String(line).replace(/^\S+ \w+ /, ''));
   // A fresh memory is a new watcher run, and so is the log's hold tracking.
@@ -86,7 +87,7 @@ const run = (jobs = [], keep = false) => {
 // The agents of the build steps the next cycle starts for the open runs, as [issue, agent].
 const buildAgents = async () => {
   for (const r of listRuns().runs) await advanceFlowRun(r.runId);
-  return run(JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8')), true).jobs.filter((j) => j.flow?.step === 'build').map((j) => [j.issue, j.agent]);
+  return run(JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8')), true).jobs.filter((j: Job) => j.flow?.step === 'build').map((j: Job) => [j.issue, j.agent]);
 };
 
 test('watcher areas apart: two ready issues in different areas both start under a repository limit of 2, prose words and a link in both bodies naming no file', () => {
@@ -109,7 +110,7 @@ test('watcher area limit: an area\'s maxWorkers of 1 holds its second issue belo
   assert.ok(first.lines.includes('o/mono#2: not picked: it waits for room under area cli maxWorkers 1 (0 running), with #1 picked, behind o/mono#1'), first.lines.join('\n'));
 
   // #1's run, without a pull request yet, counts in area cli by the files its issue names.
-  rmSync(join(dir, 'runs', listRuns().runs.find((r) => r.issue === 3).runId), { recursive: true });
+  rmSync(join(dir, 'runs', listRuns().runs.find((r) => r.issue === 3)!.runId), { recursive: true });
   issues(['cli-x/index.ts'], 2);
   const { lines, started } = run([], true);
   assert.deepEqual(started, [1], lines.join('\n'));
@@ -117,7 +118,7 @@ test('watcher area limit: an area\'s maxWorkers of 1 holds its second issue belo
 });
 
 test('watcher area limit: when waiting issues share an area of maxWorkers 1, both wait for the first build candidate and an ordinary issue of another area starts', async () => {
-  const config = join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json');
+  const config = join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json');
   const saved = readFileSync(config, 'utf8');
   writeFileSync(config, JSON.stringify({
     maxWorkers: 1, session: provider, workerPermissionMode: 'auto',
