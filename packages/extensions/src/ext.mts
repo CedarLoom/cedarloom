@@ -1,4 +1,4 @@
-// Usage: node ext.mts add <git url | catalog id> [--id <id>] [--commit <sha>] [--json] | list [--json] [--catalog] | approve <id> [--yes | --confirm <id>] | update <id> [--commit <sha>] | set <id> <key> <value> | grant <id> <action> [--commit <sha>] | revoke <id> <action> | run <id> <command> [--commit <sha>] [--row <json>] [--input <json>] [--confirm] [--json] | run <id> <check> --point <point> (JSON on stdin) | view <id> <view> [--json] | remove <id>
+// Usage: node ext.mts add <git url | catalog id> [--id <id>] [--commit <sha>] [--json] | list [--json] [--catalog] | approve <id> [--commit <sha>] [--yes | --confirm <id>] | update <id> [--commit <sha>] | set <id> <key> <value> | grant <id> <action> [--commit <sha>] | revoke <id> <action> | run <id> <command> [--commit <sha>] [--row <json>] [--input <json>] [--confirm] [--json] | run <id> <check> --point <point> (JSON on stdin) | view <id> <view> [--json] | remove <id>
 // User-scope extension store ($XDG_STATE_HOME/cedarloom/extensions/): fetches one pinned commit with hooks, submodules and filters
 // off, checks cedarloom-extension.json from git's object database, records it as not approved, lists installed or catalog
 // extensions, approves an extension after showing its source, commit, catalog status and contributions, updates an extension
@@ -29,7 +29,7 @@ import { escapeLines, runExtensionCommand, safeJson } from './run.mts';
 import { CliError, type ExtensionRecord, fail, LOCK_WAIT_MS, own, readMap, readRecords, recordsPath, storeDir, usage, writeMap, writeRecords } from './store.mts';
 import { readRegularJsonFile, storeLock, verifyStoreDir } from './verify.mts';
 import { forgetViews, hasKeptViews, viewData } from './views.mts';
-const USAGE = 'usage: cedarloom ext add <git url | catalog id> [--id <id>] [--commit <sha>] [--json] | list [--json] [--catalog] | approve <id> [--yes | --confirm <id>] | update <id> [--commit <sha>] | set <id> <key> <value> | grant <id> <action> [--commit <sha>] | revoke <id> <action> | run <id> <command> [--commit <sha>] [--row <json>] [--input <json>] [--confirm] [--json] | run <id> <check> --point <point> (JSON on stdin) | view <id> <view> [--json] | remove <id>';
+const USAGE = 'usage: cedarloom ext add <git url | catalog id> [--id <id>] [--commit <sha>] [--json] | list [--json] [--catalog] | approve <id> [--commit <sha>] [--yes | --confirm <id>] | update <id> [--commit <sha>] | set <id> <key> <value> | grant <id> <action> [--commit <sha>] | revoke <id> <action> | run <id> <command> [--commit <sha>] [--row <json>] [--input <json>] [--confirm] [--json] | run <id> <check> --point <point> (JSON on stdin) | view <id> <view> [--json] | remove <id>';
 const VIEW_USAGE = 'ext view <id> <view> [--json]';
 
 export type ExtOptions = {

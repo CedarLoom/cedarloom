@@ -19,12 +19,13 @@ Prints each installed extension from `extensions.json` (`id`, `version`, `commit
 - `--json` prints an array of `{ id, version, source, commit, approved, catalog, contributions, views, actions, settings }`, sorted by `id`, where `catalog` is `match`, `different-commit` or `unlisted`, each view and setting carries optional `slot`, each action carries `view` or `slot` plus optional `when`, `row`, `input`, `timeout` and `reply`, and `granted`, whether the app runs it without asking ([`ext grant`](#cedarloom-ext-grant-id-action---commit-sha)), and each setting carries `value` when stored.
 - `--catalog` prints the approved catalog entries sorted by `id` (as JSON with `--json`), or `No catalog extensions.` when empty.
 
-## `cedarloom ext approve <id> [--yes | --confirm <id>]`
+## `cedarloom ext approve <id> [--commit <sha>] [--yes | --confirm <id>]`
 
 Prints the installed extension's `source`, pinned `commit`, catalog status, description and every contribution, then marks that commit approved in `extensions.json` (`approved: true`, `approvedAt`, `approvedCommit`).
 
 - For an exact catalog match (matching `id`, `repository` and `commit`), accepts one confirmation (`y`/`yes` on a TTY, `--yes`, or `--confirm <id>`).
 - For anything else (unlisted, different repository URL or different commit), prints a warning, refuses `--yes`, and requires typing `<id>` back on a TTY or passing `--confirm <id>`.
+- With `--commit <sha>`, a full 40- or 64-character hex commit id, approves only while the extension is installed at that commit, such as the one `ext add` printed; at another one it exits 1 and approves nothing. The app passes the commit it installed or showed.
 - Refused by the guard in agent sessions so only the owner approves outside code.
 
 ## `cedarloom ext update <id> [--commit <sha>]`

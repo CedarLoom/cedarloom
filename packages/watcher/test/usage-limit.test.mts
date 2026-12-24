@@ -8,7 +8,9 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { agent } from '@cedarloom/hosts/agent/contract';
 import { workerOf } from '@cedarloom/hosts/registry';
-import { heldBy, resetOf, routed, snapshotOf, unpaused } from '@cedarloom/config/account-usage';
+import { type Candidate, heldBy, resetOf, routed, snapshotOf, type Usage, unpaused } from '@cedarloom/config/account-usage';
+import type { Account, AgentUsage, Window } from '@cedarloom/hosts/agent/contract';
+import type { Agent } from '@cedarloom/hosts/registry';
 import { accountsReport } from '../src/accounts-report.mts';
 import { codexHome } from '../../shared/test/codex-home.mts';
 import { pluginList } from '../../shared/test/fake-claude.mts';
@@ -18,11 +20,11 @@ import { initRepo } from '../../shared/test/git-repo.mts';
 // agent's source and docs (Codex: codex-rs/protocol/src/error.rs; Claude Code: its error texts; Antigravity: Gemini CLI's JSON error;
 // OpenCode: packages/core/src/session/to-session-error.ts),
 // not captured from a live run.
-const fixture = (agent) => readFileSync(fileURLToPath(new URL(`../../shared/test/fixtures/limit/${agent}.jsonl`, import.meta.url)), 'utf8');
+const fixture = (agent: Agent) => readFileSync(fileURLToPath(new URL(`../../shared/test/fixtures/limit/${agent}.jsonl`, import.meta.url)), 'utf8');
 // Local times, as the agents print them.
 const at = new Date(2026, 11, 3, 13, 0).getTime();
 const two = new Date(2026, 11, 3, 14, 0).getTime();
-const usageOff = { state: 'off', why: 'test' };
+const usageOff: Usage = { state: 'off', why: 'test' };
 
 test('usage limit: each agent\'s limit output gives its reset, and no other end or model text counts as a limit', () => {
   assert.deepEqual(agent('claude').limitOf(fixture('claude'), at), { resetsAt: two });
@@ -54,18 +56,18 @@ test('usage limit: each agent\'s limit output gives its reset, and no other end 
     ['antigravity', ''],
     ['opencode', JSON.stringify({ type: 'error', error: { type: 'provider.auth', message: 'Invalid API key' } })],
     ['opencode', JSON.stringify({ type: 'text', part: { text: 'provider.quota' } })],
-  ]) assert.equal(agent(name).limitOf(output, at), null, `${name}: ${output}`);
+  ] as const) assert.equal(agent(name).limitOf(output, at), null, `${name}: ${output}`);
   // Shared text patterns used by the Orca session provider against rendered terminal lines.
-  assert.deepEqual(agent('claude').limitInText('Done.\nYou\u2019ve hit your session\nlimit \u00b7 resets 2pm\n\u276f', at), { resetsAt: two });
-  assert.deepEqual(agent('codex').limitInText('Error:\nYou\u2019ve hit your usage limit. Visit https://chatgpt.com/settings/usage\nor try again at Dec 11th, 2026 2:00 PM.', at), { resetsAt: new Date(2026, 11, 11, 14, 0).getTime() });
-  assert.deepEqual(agent('antigravity').limitInText('RetryableQuotaError: exhausted your capacity for this minute\nIndividual quota reached.\nResets in 2h30m5s.', at), { resetsAt: at + (2 * 3600 + 30 * 60 + 5) * 1000 });
-  assert.equal(agent('antigravity').limitInText('RetryableQuotaError: RESOURCE_EXHAUSTED: exhausted your capacity for this minute', at), null);
-  assert.equal(agent('antigravity').limitInText('RetryableQuotaError: RESOURCE_EXHAUSTED: You have\nexhausted your capacity on this model. Your quota will reset after 45s.', at), null);
-  assert.equal(agent('claude').limitInText('You\'ve hit your monthly spend limit', at), null);
+  assert.deepEqual(agent('claude').limitInText!('Done.\nYou\u2019ve hit your session\nlimit \u00b7 resets 2pm\n\u276f', at), { resetsAt: two });
+  assert.deepEqual(agent('codex').limitInText!('Error:\nYou\u2019ve hit your usage limit. Visit https://chatgpt.com/settings/usage\nor try again at Dec 11th, 2026 2:00 PM.', at), { resetsAt: new Date(2026, 11, 11, 14, 0).getTime() });
+  assert.deepEqual(agent('antigravity').limitInText!('RetryableQuotaError: exhausted your capacity for this minute\nIndividual quota reached.\nResets in 2h30m5s.', at), { resetsAt: at + (2 * 3600 + 30 * 60 + 5) * 1000 });
+  assert.equal(agent('antigravity').limitInText!('RetryableQuotaError: RESOURCE_EXHAUSTED: exhausted your capacity for this minute', at), null);
+  assert.equal(agent('antigravity').limitInText!('RetryableQuotaError: RESOURCE_EXHAUSTED: You have\nexhausted your capacity on this model. Your quota will reset after 45s.', at), null);
+  assert.equal(agent('claude').limitInText!('You\'ve hit your monthly spend limit', at), null);
   // Mid-line code text does not match, and far-future resets are bounded to null.
-  assert.equal(agent('claude').limitInText('const msg = "You\'ve hit your session limit \u00b7 resets 2pm";', at), null);
-  assert.deepEqual(agent('antigravity').limitInText('Individual quota reached. Resets in 9999999999999h.', at), { resetsAt: null });
-  assert.deepEqual(agent('codex').limitInText('You\u2019ve hit your usage limit. Try again at Dec 31st, 9999 11:59 PM.', at), { resetsAt: null });
+  assert.equal(agent('claude').limitInText!('const msg = "You\'ve hit your session limit \u00b7 resets 2pm";', at), null);
+  assert.deepEqual(agent('antigravity').limitInText!('Individual quota reached. Resets in 9999999999999h.', at), { resetsAt: null });
+  assert.deepEqual(agent('codex').limitInText!('You\u2019ve hit your usage limit. Try again at Dec 31st, 9999 11:59 PM.', at), { resetsAt: null });
 });
 
 test('claude start: a model named without an effort, as by a flow step or bench configuration, gets effort high', () => {
@@ -74,43 +76,47 @@ test('claude start: a model named without an effort, as by a flow step or bench 
 
 test('usage limit: a Claude result naming the usage limit and a reset at 14:00 pauses claude until 14:00 and continues on an antigravity candidate', () => {
   const limit = agent('claude').limitOf(fixture('claude'), at);
-  const paused = { claude: resetOf(limit.resetsAt, usageOff, 'claude', at) };
+  const paused = { claude: resetOf(limit!.resetsAt, usageOff, 'claude', at) };
   assert.equal(paused.claude, two);
-  const candidates = [{ agent: 'claude', model: 'opus' }, { agent: 'antigravity', model: 'gemini-3-pro-high' }];
+  const candidates: Candidate[] = [{ agent: 'claude', model: 'opus' }, { agent: 'antigravity', model: 'gemini-3-pro-high' }];
   assert.deepEqual(unpaused(routed(candidates, { graded: false, critical: false, usage: usageOff, started: {}, now: at }), paused, at + 60_000), [{ agent: 'antigravity', model: 'gemini-3-pro-high' }]);
 });
 
 test('usage limit: without a reset in the output the pause lasts until the reading\'s used-up window resets, else 60 minutes', () => {
-  const window = (pct, resetsAt) => ({ pct, resetsAt });
-  const account = { agent: 'codex', id: 'a', active: true, disabled: false, status: 'ok', age: 0, five: window(100, two), seven: window(40, at + 86_400_000), models: {} };
-  const usage = { state: 'on', agents: [{ agent: 'codex', reader: 'test', state: 'read', accounts: [account] }] };
+  const window = (pct: number, resetsAt: number): Window => ({ pct, resetsAt });
+  const account: Account = { agent: 'codex', id: 'a', active: true, disabled: false, status: 'ok', age: 0, five: window(100, two), seven: window(40, at + 86_400_000), models: {} };
+  const codex: AgentUsage = { agent: 'codex', reader: 'test', state: 'read', accounts: [account] };
+  const usage: Usage = { state: 'on', agents: [codex] };
   assert.equal(resetOf(null, usage, 'codex', at), two);
   assert.equal(resetOf(null, usage, 'claude', at), at + 3_600_000);
-  assert.equal(resetOf(null, { state: 'on', agents: [{ ...usage.agents[0], accounts: [{ ...account, five: window(80, two) }] }] }, 'codex', at), at + 3_600_000);
+  assert.equal(resetOf(null, { state: 'on', agents: [{ ...codex, accounts: [{ ...account, five: window(80, two) }] }] }, 'codex', at), at + 3_600_000);
 });
 
 const no = () => false;
 test('usage limit: a limit held on two accounts leaves the signed-in one with room to start, and holds claude while the signed-in one is held', () => {
   const until = Date.parse('2026-12-21T06:59:59.732Z');
-  const pooled = (id, active, p5, p7) => ({ agent: 'claude', id, active, disabled: false, status: 'ok', age: 0, five: { pct: p5, resetsAt: two }, seven: { pct: p7, resetsAt: until }, models: {} });
-  const usage = { state: 'on', agents: [{ agent: 'claude', reader: 'pool/acc', state: 'read', accounts: [pooled('4', false, 0, 100), pooled('7', false, 0, 100), pooled('9', true, 7, 3)] }] };
-  const opus = [{ agent: 'claude', model: 'opus' }];
+  const pooled = (id: string, active: boolean, p5: number, p7: number): Account => ({ agent: 'claude', id, active, disabled: false, status: 'ok', age: 0, five: { pct: p5, resetsAt: two }, seven: { pct: p7, resetsAt: until }, models: {} });
+  const claude: AgentUsage = { agent: 'claude', reader: 'pool/acc', state: 'read', accounts: [pooled('4', false, 0, 100), pooled('7', false, 0, 100), pooled('9', true, 7, 3)] };
+  const usage: Usage = { state: 'on', agents: [claude] };
+  const opus: Candidate[] = [{ agent: 'claude', model: 'opus' }];
   // A whole-agent key holds no start while the reading is read, and that reading settles it, so a later unread reading holds nothing.
   const room = heldBy(usage, { claude: until, 'claude@4': until, 'claude@7': until - 60_000 }, at, no);
   assert.deepEqual([room.paused, room.settled], [{}, ['claude']]);
-  assert.deepEqual(room.usage.agents[0].accounts.map((a) => [a.id, a.disabled]), [['4', true], ['7', true], ['9', false]]);
+  const kept = room.usage.state === 'on' ? room.usage.agents[0] : undefined;
+  assert.ok(kept?.state === 'read');
+  assert.deepEqual(kept.accounts.map((a) => [a.id, a.disabled]), [['4', true], ['7', true], ['9', false]]);
   assert.deepEqual(unpaused(opus, room.paused, at), opus);
   const signedIn = heldBy(usage, { 'claude@9': two }, at, no);
   assert.deepEqual([signedIn.paused, signedIn.held], [{ claude: two }, { claude: ['9'] }]);
   assert.deepEqual(unpaused(opus, signedIn.paused, at), []);
   // No reachable account left: claude waits for the earliest held reset.
-  const usedUp = { state: 'on', agents: [{ ...usage.agents[0], accounts: [pooled('4', false, 0, 100), pooled('7', false, 0, 100)] }] };
+  const usedUp: Usage = { state: 'on', agents: [{ ...claude, accounts: [pooled('4', false, 0, 100), pooled('7', false, 0, 100)] }] };
   const none = heldBy(usedUp, { 'claude@4': until, 'claude@7': until - 60_000 }, at, no);
   assert.deepEqual([none.paused, none.held], [{ claude: until - 60_000 }, { claude: ['4', '7'] }]);
   // A start that can pass --account passes over the held signed-in account; with none else reachable the agent waits.
   const picked = heldBy(usage, { 'claude@9': two }, at, () => true);
   assert.deepEqual([picked.paused, picked.held], [{}, {}]);
-  const alone = heldBy({ state: 'on', agents: [{ ...usage.agents[0], accounts: [pooled('9', true, 7, 3)] }] }, { 'claude@9': two }, at, () => true);
+  const alone = heldBy({ state: 'on', agents: [{ ...claude, accounts: [pooled('9', true, 7, 3)] }] }, { 'claude@9': two }, at, () => true);
   assert.deepEqual([alone.paused, alone.held], [{ claude: two }, { claude: ['9'] }]);
   // A hold past its reset holds nothing; an unread reading keeps a held account's agent until the latest held reset.
   assert.deepEqual(heldBy(usage, { 'claude@9': at - 1 }, at, no).paused, {});
@@ -118,7 +124,7 @@ test('usage limit: a limit held on two accounts leaves the signed-in one with ro
 });
 
 // The usage report script with a state folder holding samples, if given, and a user config.
-const report = (samples, config) => {
+const report = (samples: object | null, config: object) => {
   const root = mkdtempSync(join(tmpdir(), 'usage-report-'));
   const watcher = join(root, 'state', 'cedarloom', 'watcher');
   mkdirSync(watcher, { recursive: true });
@@ -131,8 +137,8 @@ const report = (samples, config) => {
 
 test('usage report: each account of the kept readings prints by its number with its percents, resets and the lines in force', () => {
   const read = Date.parse('2026-12-14T09:00:00Z'), five = Date.parse('2026-12-14T12:00:00Z'), week = Date.parse('2026-12-18T00:00:00Z');
-  const pooled = (id, active, p5, p7, lines) => ({ agent: 'claude', id, active, disabled: false, status: 'ok', age: 0, five: { pct: p5, resetsAt: five }, seven: { pct: p7, resetsAt: week }, models: {}, lines });
-  const claude = { agent: 'claude', reader: 'pool/acc', state: 'read', accounts: [pooled('2', true, 91, 40, { fiveHour: 90, weekly: 95 }), pooled('5', false, 12.5, 96, { fiveHour: 80, weekly: 80 })] };
+  const pooled = (id: string, active: boolean, p5: number, p7: number, lines: NonNullable<Account['lines']>): Account => ({ agent: 'claude', id, active, disabled: false, status: 'ok', age: 0, five: { pct: p5, resetsAt: five }, seven: { pct: p7, resetsAt: week }, models: {}, lines });
+  const claude: AgentUsage = { agent: 'claude', reader: 'pool/acc', state: 'read', accounts: [pooled('2', true, 91, 40, { fiveHour: 90, weekly: 95 }), pooled('5', false, 12.5, 96, { fiveHour: 80, weekly: 80 })] };
   // Codex accounts by their codex-auth keys, which print as their places; the codex lines come from the user config.
   const codex = { at: read, working: 1, accounts: { 'key-b': { p5: 30, r5: null, p7: 70, r7: week }, 'key-a': { p5: 0, r5: null, p7: 5, r7: null } } };
   const out = report({ claude: { reading: snapshotOf(claude, 2, read), samples: [] }, codex: { reading: codex, samples: [] } }, { usage: { lines: { codex: { fiveHour: 70 } } } });
@@ -152,7 +158,7 @@ test('usage report: each account of the kept readings prints by its number with 
 test('accounts report: each agent prints its provider and reader and each account by its id and name with its state, windows, model windows and lines, or why it is unknown', () => {
   const now = Date.parse('2026-12-14T09:00:00Z'), five = Date.parse('2026-12-14T12:00:00Z');
   const base = { disabled: false, status: 'ok', age: 60, five: null, seven: null, models: {} };
-  const readings = [
+  const readings: AgentUsage[] = [
     { agent: 'claude', reader: 'pool/acc', state: 'read', accounts: [
       { ...base, agent: 'claude', id: '2', name: 'work', active: true, five: { pct: 91, resetsAt: five }, seven: { pct: 40, resetsAt: null }, lines: { fiveHour: 90, weekly: 95 } },
       { ...base, agent: 'claude', id: '3', active: false, disabled: true, status: 'relogin_required', age: Infinity },
@@ -162,12 +168,12 @@ test('accounts report: each agent prints its provider and reader and each accoun
     { agent: 'antigravity', reader: 'agy usage', state: 'read', accounts: [{ ...base, agent: 'antigravity', id: 'signed-in', active: true, age: 0, models: { 'gemini-3-pro': { five: { pct: 20, resetsAt: five }, seven: null, group: 'Gemini Models' }, 'claude-opus': { five: null, seven: null } } }] },
     { agent: 'opencode', reader: 'opencode', state: 'unknown', why: 'opencode not on PATH' },
   ];
-  const lines = (fiveHour, weekly, layer) => ({ fiveHour, weekly, layer });
-  const resolved = {
-    accounts: { claude: { provider: 'pool/acc' }, codex: { provider: 'signed-in' }, antigravity: { provider: 'signed-in' }, opencode: { provider: 'signed-in' } },
-    usage: { lines: { claude: lines(90, 95, 'default'), codex: lines(70, 95, 'user'), antigravity: lines(90, 95, 'default'), opencode: lines(90, 95, 'default') } },
+  const lines = (fiveHour: number, weekly: number, layer: 'user' | 'default') => ({ fiveHour, weekly, layer });
+  const resolved: Parameters<typeof accountsReport>[1] = {
+    accounts: { claude: { provider: 'pool/acc', layer: 'user' }, codex: { provider: 'signed-in', layer: 'default' }, antigravity: { provider: 'signed-in', layer: 'default' }, copilot: { provider: 'signed-in', layer: 'default' }, opencode: { provider: 'signed-in', layer: 'default' } },
+    usage: { lines: { claude: lines(90, 95, 'default'), codex: lines(70, 95, 'user'), antigravity: lines(90, 95, 'default'), copilot: lines(90, 95, 'default'), opencode: lines(90, 95, 'default') } },
   };
-  const account = (id, extra) => ({ id, kind: 'subscription', name: null, active: true, disabled: false, status: 'ok', readAt: '2026-12-14T08:59:00.000Z', fiveHour: null, sevenDay: null, models: {}, ...extra });
+  const account = (id: string, extra: object) => ({ id, kind: 'subscription', name: null, active: true, disabled: false, status: 'ok', readAt: '2026-12-14T08:59:00.000Z', fiveHour: null, sevenDay: null, models: {}, ...extra });
   assert.deepEqual(accountsReport(readings, resolved, now), { agents: [
     { agent: 'claude', provider: 'pool/acc', reader: 'pool/acc', vendor: 'anthropic', state: 'read', accounts: [
       account('2', { name: 'work', fiveHour: { pct: 91, resetsAt: '2026-12-14T12:00:00.000Z' }, sevenDay: { pct: 40, resetsAt: null }, lines: { fiveHour: 90, weekly: 95, from: 'account' } }),
@@ -191,7 +197,7 @@ test('usage report without samples prints no agents and exits 0', () => {
 
 // Claude stops at its limit after an uncommitted edit; Codex, started on the job again with a brief that goes on past the first one's
 // last line, finds the edit and ends done.
-const FAKE = (limit) => `#!/bin/sh
+const FAKE = (limit: string) => `#!/bin/sh
 if [ "$1" = --version ]; then echo '2.1.345 (Claude Code)'; exit 0; fi
 ${pluginList()}
 brief=$(tail -n 1 .cedarloom/brief.md)
@@ -216,10 +222,10 @@ test('plain provider: a run at its usage limit reports limit, and continue runs 
   const limit = join(root, 'limit.jsonl');
   writeFileSync(limit, fixture('claude'));
   for (const cli of ['claude', 'codex']) writeFileSync(join(bin, cli), FAKE(limit), { mode: 0o755 });
-  const env = { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, XDG_STATE_HOME: join(root, 'state'), CODEX_HOME: codexHome() };
+  const env = { ...process.env, PATH: `${bin}${delimiter}${process.env['PATH']}`, XDG_STATE_HOME: join(root, 'state'), CODEX_HOME: codexHome() };
   const script = fileURLToPath(new URL('../../providers/src/session/plain.mts', import.meta.url));
-  const provider = (...args) => spawnSync(process.execPath, [script, ...args], { env, encoding: 'utf8' });
-  const ended = async (job) => {
+  const provider = (...args: string[]) => spawnSync(process.execPath, [script, ...args], { env, encoding: 'utf8' });
+  const ended = async (job: string) => {
     for (let i = 0; i < 100; i++) {
       const out = JSON.parse(provider('status', job).stdout);
       if (out.status !== 'running') return out;

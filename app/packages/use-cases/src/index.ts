@@ -94,6 +94,7 @@ export {
   execBytesIn,
   execIn,
   type Spawn,
+  sharingReads,
   spawnIn,
   type Start,
   startIn,

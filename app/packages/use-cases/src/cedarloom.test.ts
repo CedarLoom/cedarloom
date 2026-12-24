@@ -1774,28 +1774,26 @@ describe('plugins page approved use-cases', () => {
     expect(ran).toEqual([EXT_CATALOG]);
   });
 
-  it('installs and approves a catalog entry with ext add and ext approve --yes', async () => {
-    const added = [
-      ...JSON.parse(recorded('ext-list.json')),
-      extStub('changelog', false, 'match', 'https://github.com/CedarLoom/cedarloom-changelog.git'),
-    ];
+  it('installs a catalog entry and approves the commit ext add installed with --yes', async () => {
     const after = [
       ...JSON.parse(recorded('ext-list.json')),
       extStub('changelog', true, 'match', 'https://github.com/CedarLoom/cedarloom-changelog.git'),
     ];
     const { exec, ran } = queued({
       [EXT_CATALOG]: printed(recorded('ext-catalog.json')),
-      [EXT_LIST]: [printed(recorded('ext-list.json')), printed(JSON.stringify(added)), printed(JSON.stringify(after))],
-      'cedarloom ext add changelog': printed('changelog 0.1.0 added\n'),
-      'cedarloom ext approve changelog --yes': printed('Approved changelog.\n'),
+      [EXT_LIST]: [printed(recorded('ext-list.json')), printed(JSON.stringify(after))],
+      'cedarloom ext add changelog --json': printed(
+        '{"id":"changelog","commit":"1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b"}\n',
+      ),
+      'cedarloom ext approve changelog --commit 1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b --yes':
+        printed('Approved changelog.\n'),
     });
     expect((await extensionInstallApproved(exec, { id: 'changelog', confirm: true })).ok).toBe(true);
     expect(ran).toEqual([
       EXT_CATALOG,
       EXT_LIST,
-      'cedarloom ext add changelog',
-      EXT_LIST,
-      'cedarloom ext approve changelog --yes',
+      'cedarloom ext add changelog --json',
+      'cedarloom ext approve changelog --commit 1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b --yes',
       EXT_LIST,
     ]);
   });
@@ -1821,15 +1819,16 @@ describe('plugins page add from url use-cases', () => {
   const url = 'https://github.com/acme/cedarloom-notes.git';
 
   const add = `cedarloom ext add ${url} --id notes --json`;
+  const approve = 'cedarloom ext approve notes --commit 1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b --confirm notes';
 
-  it('adds with the typed id, then approves with --confirm <id>', async () => {
+  it('adds with the typed id, then approves the commit ext add installed with --confirm <id>', async () => {
     const { exec, ran } = fake({
       [EXT_LIST]: printed(JSON.stringify([extStub('notes', true, 'unlisted', url)])),
-      [add]: printed('{"id":"notes","version":"0.1.0"}\n'),
-      'cedarloom ext approve notes --confirm notes': printed('Approved notes.\n'),
+      [add]: printed('{"id":"notes","version":"0.1.0","commit":"1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b"}\n'),
+      [approve]: printed('Approved notes.\n'),
     });
     expect((await extensionInstallUrl(exec, { url, id: 'notes' })).ok).toBe(true);
-    expect(ran).toEqual([add, 'cedarloom ext approve notes --confirm notes', EXT_LIST]);
+    expect(ran).toEqual([add, approve, EXT_LIST]);
   });
 
   it('answers the refusal of another id and approves nothing', async () => {
@@ -1869,12 +1868,13 @@ describe('error documents', () => {
 
 describe('plugins page installed use-cases', () => {
   it('requires --confirm <id> for unlisted and different-commit extensions', async () => {
+    const commit = '1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b';
     const diff = [extStub('cswap', false, 'different-commit', 'https://github.com/CedarLoom/cedarloom-cswap.git')];
     const { exec } = fake({
       [EXT_LIST]: printed(JSON.stringify(diff)),
-      'cedarloom ext approve cswap --confirm cswap': printed('Approved cswap.\n'),
+      [`cedarloom ext approve cswap --commit ${commit} --confirm cswap`]: printed('Approved cswap.\n'),
     });
-    expect(await extensionApprove(exec, { id: 'cswap' }, { confirm: true })).toEqual({
+    expect(await extensionApprove(exec, { id: 'cswap' }, { confirm: true, commit })).toEqual({
       ok: false,
       refusal: { code: 'extension.confirm-id', params: { id: 'cswap' } },
     });
@@ -1882,23 +1882,25 @@ describe('plugins page installed use-cases', () => {
       ok: false,
       refusal: { code: 'extension.commit-changed', params: { id: 'cswap' } },
     });
-    expect((await extensionApprove(exec, { id: 'cswap' }, { confirm: 'cswap' })).ok).toBe(true);
+    expect((await extensionApprove(exec, { id: 'cswap' }, { confirm: 'cswap', commit })).ok).toBe(true);
   });
 });
 
 describe('plugins page installed lifecycle', () => {
+  const standup = '9a8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d3e2f1a0b';
   it('approves catalog matches with --yes, requires --confirm <id> for unlisted, and updates or removes through ext', async () => {
     const unlisted = fake({
       [EXT_LIST]: printed(recorded('ext-list.json')),
-      'cedarloom ext approve standup --confirm standup': printed('Approved standup.\n'),
+      [`cedarloom ext approve standup --commit ${standup} --confirm standup`]: printed('Approved standup.\n'),
       'cedarloom ext update cswap': printed('cswap updated\n'),
       'cedarloom ext remove standup': printed('Removed standup.\n'),
     });
-    expect(await extensionApprove(unlisted.exec, { id: 'standup' }, { confirm: true })).toEqual({
+    expect(await extensionApprove(unlisted.exec, { id: 'standup' }, { confirm: true, commit: standup })).toEqual({
       ok: false,
       refusal: { code: 'extension.confirm-id', params: { id: 'standup' } },
     });
-    expect((await extensionApprove(unlisted.exec, { id: 'standup' }, { confirm: 'standup' })).ok).toBe(true);
+    const reviewed = { confirm: 'standup', commit: standup };
+    expect((await extensionApprove(unlisted.exec, { id: 'standup' }, reviewed)).ok).toBe(true);
     expect((await extensionUpdate(unlisted.exec, { id: 'cswap' })).ok).toBe(true);
     expect((await extensionRemove(unlisted.exec, { id: 'standup' })).ok).toBe(true);
     expect(await extensionUpdate(unlisted.exec, { id: 'missing' })).toEqual({
@@ -1909,17 +1911,16 @@ describe('plugins page installed lifecycle', () => {
       ok: false,
       refusal: { code: 'extension.not-installed', params: { id: 'missing' } },
     });
-    expect(await extensionApprove(unlisted.exec, { id: 'missing' }, { confirm: true })).toEqual({
+    expect(await extensionApprove(unlisted.exec, { id: 'missing' }, { confirm: true, commit: standup })).toEqual({
       ok: false,
       refusal: { code: 'extension.not-installed', params: { id: 'missing' } },
     });
 
-    const match = fake({
-      [EXT_LIST]: printed(recorded('ext-list.json')),
-      'cedarloom ext approve cswap --yes': printed('Approved cswap.\n'),
-    });
-    expect((await extensionApprove(match.exec, { id: 'cswap' }, { confirm: true })).ok).toBe(true);
-    expect(match.ran).toEqual([EXT_LIST, 'cedarloom ext approve cswap --yes', EXT_LIST]);
+    const commit = '4f1c2a9e8b7d6c5f4e3d2c1b0a9f8e7d6c5b4a39';
+    const approve = `cedarloom ext approve cswap --commit ${commit} --yes`;
+    const match = fake({ [EXT_LIST]: printed(recorded('ext-list.json')), [approve]: printed('Approved cswap.\n') });
+    expect((await extensionApprove(match.exec, { id: 'cswap' }, { confirm: true, commit })).ok).toBe(true);
+    expect(match.ran).toEqual([EXT_LIST, approve, EXT_LIST]);
   });
 });
 

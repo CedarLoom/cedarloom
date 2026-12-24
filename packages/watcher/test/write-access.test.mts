@@ -3,16 +3,18 @@ import { execFileSync } from 'node:child_process';
 import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import test from 'node:test';
+import test, { type TestContext } from 'node:test';
 import { FlowAccessError } from '@cedarloom/config/flow';
 import { gitProgram } from '@cedarloom/shared/git';
 import { snapshotWorktree, verifyWriteAccess } from '../src/write-access.mts';
 
+const GIT = gitProgram()!;
+
 // A repository with one commit, a staged change, a changed tracked file, an untracked file and an excluded scratch folder.
-function repo(t) {
+function repo(t: TestContext) {
   const dir = mkdtempSync(join(tmpdir(), 'cedarloom-write-access-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const git = (...args) => execFileSync(gitProgram(), ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8' });
+  const git = (...args: string[]) => execFileSync(GIT, ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8' });
   git('init', '-q', '-b', 'main');
   writeFileSync(join(dir, 'a.txt'), 'a\n');
   writeFileSync(join(dir, 'b.bin'), Buffer.from([0xe9, 0x0a]));
@@ -45,12 +47,15 @@ test('writeAccess unchanged: a read-only step that leaves HEAD and the tree alon
   verifyWriteAccess(dir, 'read-only', before);
 });
 
-const validName = ({ dir }) => writeFileSync(join(dir, 'new', 'valid\ufffd.txt'), 'v\n');
+type Repo = ReturnType<typeof repo>;
+// An act on a repository that a read-only step must not do, with the path the error names, and what comes before the step.
+type Case = [string | null, (r: Repo) => void, ((r: Repo) => void)?];
+const validName = ({ dir }: Pick<Repo, 'dir'>) => writeFileSync(join(dir, 'new', 'valid\ufffd.txt'), 'v\n');
 const oddName = Buffer.concat([Buffer.from('new/valid'), Buffer.from([0xff]), Buffer.from('.txt')]);
 
 test('writeAccess violation: a moved HEAD, an edit tracked, staged, flagged or of an untracked file, a new file, a mode, a link, a changed rule or an untracked repository fails, and so does git', (t) => {
   // Each case: the path the error names, or null where it names none.
-  const cases = [
+  const cases: Case[] = [
     [null, ({ git }) => git('commit', '-q', '-m', 'two')],
     [null, ({ git }) => git('checkout', '-q', '-b', 'other')],
     ['a.txt', ({ dir }) => writeFileSync(join(dir, 'a.txt'), 'edited\n')],
@@ -75,13 +80,13 @@ test('writeAccess violation: a moved HEAD, an edit tracked, staged, flagged or o
     [null, ({ dir }) => rmSync(join(dir, '.git'), { recursive: true })],
     // A new name that is not UTF-8 beside one holding U+FFFD, which git's UTF-8 text would print alike, where the file system takes
     // such a name (not APFS).
-    ...(process.platform === 'darwin' ? [] : [[null, ({ dir }) => writeFileSync(Buffer.concat([Buffer.from(`${dir}/`), oddName]), 'x\n'), validName]]),
+    ...(process.platform === 'darwin' ? [] : [[null, ({ dir }: Repo) => writeFileSync(Buffer.concat([Buffer.from(`${dir}/`), oddName]), 'x\n'), validName] satisfies Case]),
   ];
   for (const [path, act, prep] of cases) {
     const r = repo(t);
     prep?.(r);
     // An untracked repository, which status lists as one folder.
-    execFileSync(gitProgram(), ['init', '-q', join(r.dir, 'repo')]);
+    execFileSync(GIT, ['init', '-q', join(r.dir, 'repo')]);
     writeFileSync(join(r.dir, 'repo', 'r.txt'), 'r\n');
     const before = snapshotWorktree(r.dir);
     act(r);
@@ -95,7 +100,7 @@ test('writeAccess name: a snapshot refuses a path that is not UTF-8, which git\'
   const r = repo(t);
   validName(r);
   const blob = r.git('hash-object', '-w', 'a.txt').trim();
-  execFileSync(gitProgram(), ['-C', r.dir, 'update-index', '--add', '--index-info'], { input: Buffer.concat([Buffer.from(`100644 ${blob}\t`), oddName, Buffer.from('\n')]) });
+  execFileSync(GIT, ['-C', r.dir, 'update-index', '--add', '--index-info'], { input: Buffer.concat([Buffer.from(`100644 ${blob}\t`), oddName, Buffer.from('\n')]) });
   assert.throws(() => snapshotWorktree(r.dir), /not UTF-8/);
 });
 
@@ -103,7 +108,7 @@ test('writeAccess submodule: a snapshot of a worktree with a gitlink fails befor
   const { dir, git } = repo(t);
   const sub = join(dir, 'sub');
   mkdirSync(sub);
-  const subGit = (...args) => execFileSync(gitProgram(), ['-C', sub, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8' });
+  const subGit = (...args: string[]) => execFileSync(GIT, ['-C', sub, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8' });
   subGit('init', '-q', '-b', 'main');
   writeFileSync(join(sub, '.gitattributes'), '* filter=x\n');
   writeFileSync(join(sub, 'f'), 'f\n');

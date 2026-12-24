@@ -23,6 +23,7 @@ import {
   type ConfigRead,
   type Exec,
   type ExecBytes,
+  sharingReads,
   type Spawn,
   type Start,
 } from '@cedarloom/use-cases';
@@ -224,22 +225,25 @@ export const closed = (
   );
 
 // What the watcher and bench routes act on: the commands run in the home folder, or in a watched clone, and CedarLoom's files.
-const machineOf = (io: AppIo, restart: Machine['restart']): Machine => ({
-  exec: io.exec(io.home),
-  execIn: io.exec,
-  execBytes: io.execBytes(io.home),
-  spawn: io.spawn(io.home),
-  bench: io.bench,
-  benchState: io.benchState,
-  alive: io.alive,
-  startIn: io.startIn,
-  watcher: io.watcher,
-  read: io.read,
-  config: io.config,
-  now: io.now,
-  version: io.version,
-  restart,
-});
+const machineOf = (io: AppIo, restart: Machine['restart']): Machine => {
+  const execIn = sharingReads(io.exec);
+  return {
+    exec: execIn(io.home),
+    execIn,
+    execBytes: io.execBytes(io.home),
+    spawn: io.spawn(io.home),
+    bench: io.bench,
+    benchState: io.benchState,
+    alive: io.alive,
+    startIn: io.startIn,
+    watcher: io.watcher,
+    read: io.read,
+    config: io.config,
+    now: io.now,
+    version: io.version,
+    restart,
+  };
+};
 
 // Two values the app before made with nonce(): 32 bytes, base64url.
 const NONCE = /^[A-Za-z0-9_-]{43}$/;

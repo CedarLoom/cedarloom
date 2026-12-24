@@ -1,6 +1,7 @@
 import {
   type ExtensionActionPath,
   type ExtensionActionRun,
+  ExtensionAdded,
   type ExtensionRunState,
   type ExtensionApprove,
   ExtensionCatalog,
@@ -228,9 +229,24 @@ export const extensionSettingSet = async (
   return set.ok ? extensionList(exec) : set;
 };
 
+// Approves the extension at the commit `cedarloom ext add` installed, with the flags that confirm it, and answers with the
+// extensions after it.
+const addAndApprove = async (
+  exec: Exec,
+  id: string,
+  add: readonly string[],
+  confirm: readonly string[],
+): Promise<Opened<ExtensionList>> => {
+  const added = await whole(exec, 'cedarloom', ['ext', 'add', ...add, '--json'], ExtensionAdded);
+  if (!added.ok) return added;
+  const args = ['ext', 'approve', id, '--commit', added.value.commit, ...confirm];
+  const approved = await printed(exec, 'cedarloom', args);
+  return approved.ok ? extensionList(exec) : approved;
+};
+
 /**
- * Installs a catalog extension through `cedarloom ext add <id>` and approves it with `cedarloom ext approve <id> --yes`
- * after confirming the installed commit matches the catalog, returning the updated extension list.
+ * Installs a catalog extension through `cedarloom ext add <id>` and approves the installed commit with `--yes`, which
+ * `ext approve` takes only for the catalog's commit, returning the updated extension list.
  */
 export const extensionInstallApproved = async (
   exec: Exec,
@@ -246,35 +262,19 @@ export const extensionInstallApproved = async (
   if (current.value.some((one) => one.id === id)) {
     return { ok: false, refusal: { code: 'extension.installed', params: { id } } };
   }
-  const added = await printed(exec, 'cedarloom', ['ext', 'add', id]);
-  if (!added.ok) return added;
-  const afterAdd = await extensionList(exec);
-  if (!afterAdd.ok) return afterAdd;
-  const installed = afterAdd.value.find((one) => one.id === id);
-  if (installed?.catalog !== 'match') {
-    return { ok: false, refusal: { code: 'extension.confirm-id', params: { id } } };
-  }
-  const approved = await printed(exec, 'cedarloom', ['ext', 'approve', id, '--yes']);
-  return approved.ok ? extensionList(exec) : approved;
+  return addAndApprove(exec, id, [id], ['--yes']);
 };
 
 /**
  * Installs an extension from a git URL through `cedarloom ext add <url> --id <id>`, which installs nothing when its manifest
- * declares another id, and approves it with `--confirm <id>`.
+ * declares another id, and approves the installed commit with `--confirm <id>`.
  */
-export const extensionInstallUrl = async (
-  exec: Exec,
-  { url, id }: ExtensionInstallUrl,
-): Promise<Opened<ExtensionList>> => {
-  const added = await whole(exec, 'cedarloom', ['ext', 'add', url, '--id', id, '--json'], z.json());
-  if (!added.ok) return added;
-  const approved = await printed(exec, 'cedarloom', ['ext', 'approve', id, '--confirm', id]);
-  return approved.ok ? extensionList(exec) : approved;
-};
+export const extensionInstallUrl = (exec: Exec, { url, id }: ExtensionInstallUrl): Promise<Opened<ExtensionList>> =>
+  addAndApprove(exec, id, [url, '--id', id], ['--confirm', id]);
 
 /**
- * Approves an installed extension through `cedarloom ext approve`: verifies the reviewed commit when supplied, accepts
- * `--yes` for catalog matches, and requires `--confirm <id>` for unlisted or different-commit extensions.
+ * Approves an installed extension at the reviewed commit through `cedarloom ext approve`: accepts `--yes` for catalog
+ * matches, and requires `--confirm <id>` for unlisted or different-commit extensions.
  */
 export const extensionApprove = async (
   exec: Exec,
@@ -285,14 +285,14 @@ export const extensionApprove = async (
   if (!list.ok) return list;
   const found = list.value.find((one) => one.id === id);
   if (found === undefined) return { ok: false, refusal: { code: 'extension.not-installed', params: { id } } };
-  if (commit !== undefined && found.commit !== commit) {
+  if (found.commit !== commit) {
     return { ok: false, refusal: { code: 'extension.commit-changed', params: { id } } };
   }
-  let args: string[];
+  const args = ['ext', 'approve', id, '--commit', commit];
   if (found.catalog === 'match' && confirm === true) {
-    args = ['ext', 'approve', id, '--yes'];
+    args.push('--yes');
   } else if (confirm === id) {
-    args = ['ext', 'approve', id, '--confirm', id];
+    args.push('--confirm', id);
   } else {
     return { ok: false, refusal: { code: 'extension.confirm-id', params: { id } } };
   }

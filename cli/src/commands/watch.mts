@@ -13,13 +13,15 @@ import { same } from '../values.mts';
 async function watchList(json: boolean) {
   const cfg = resolved();
   const names = (await watchedRepos(cfg)).sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase()));
+  // Where the watcher works in each, as its clones command names it, read beside the host's files.
+  const folders = json ? watcherAsync<Record<string, { clone: string; cloned: boolean }>>('clones', JSON.stringify(names)) : undefined;
+  folders?.catch(() => { /* thrown where it is awaited, after a file not read */ });
   // A file not read ends the command.
   const configs = await configsOf(new Map([...await cedarloomFiles(names)].map(([repo, file]) => { if (file instanceof Error) throw file; return [repo, file]; })));
   const repos = names.map((repo) => ({ repo, paused: cfg.watch.paused.some((p) => same(p, repo)), merge: configIn(configs, repo).merge }));
-  if (json) {
-    // Where the watcher works in each, as its clones command names it.
-    const folders = await watcherAsync<Record<string, { clone: string; cloned: boolean }>>('clones', JSON.stringify(names));
-    return console.log(JSON.stringify({ repos: repos.map((r) => ({ ...r, ...folders[r.repo] })) }, null, 2));
+  if (folders) {
+    const at = await folders;
+    return console.log(JSON.stringify({ repos: repos.map((r) => ({ ...r, ...at[r.repo] })) }, null, 2));
   }
   const width = Math.max(0, ...repos.map((r) => r.repo.length));
   for (const r of repos) console.log(`${r.repo.padEnd(width)}  merge ${r.merge ? 'on' : 'off'}${r.paused ? '  paused' : ''}`);

@@ -5,7 +5,7 @@ import { stagedSkills } from '../../shared/test/bundled.mts';
 import { AGENT_LINE, flowWorktree, gh, jobs, poll, root, status } from './flow-runner-env.mts';
 
 process.env['CEDARLOOM_SKILLS_DIR'] = stagedSkills();
-type Ticket = { title: string; body: string; labels: string[]; comments: { author: string; body: string; at: string }[]; events: { event: string; label: string; at: string }[]; refuse?: string; editor?: string; renamer?: string };
+type Ticket = { title: string; body: string; labels: string[]; comments: { author: string; body: string; at: string }[]; events: { event: string; label: string; at: string }[]; refuse?: string | undefined; editor?: string; renamer?: string };
 const file = join(root, 'ticket.json'), answers = join(root, 'triage-answers.json'), asked = join(root, 'triage-prompts.json');
 export const ticket = (): Ticket => JSON.parse(readFileSync(file, 'utf8'));
 const save = (t: Ticket) => writeFileSync(file, JSON.stringify(t));

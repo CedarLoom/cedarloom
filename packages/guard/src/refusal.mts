@@ -7,6 +7,7 @@ import type { readyDecision } from '@cedarloom/config/ready-label';
 import { unreadPlan } from './backlog.mts';
 import { type Edited, type Old, readEdits } from './body-edit.mts';
 import { readCalls } from './calls.mts';
+import { ranExtension } from './extension-run.mts';
 import { folder } from './git-push.mts';
 import { switchedByShell } from './host-switches.mts';
 import { judgeOf, loadForges } from './judges.mts';
@@ -56,7 +57,7 @@ async function textRefusal(command: string, allow: (action: Guarded, thing?: str
   // The ready decision of each call as written: every shell reading gives the call again, and gh reads an issue once for it.
   const readied = new Map<string, { rule: RuleId; words: string[]; decided: ReturnType<typeof ready> }>();
   // marked: each call's words with the SPLIT marks, which shellCategory reads; calls: as the judges read them.
-  const { calls: marked, redirects, written } = readCalls(command);
+  const { calls: marked, raw, redirects, written } = readCalls(command);
   const calls = marked.map(plain);
   read.push(...calls);
   await loadForges(marked);
@@ -64,6 +65,9 @@ async function textRefusal(command: string, allow: (action: Guarded, thing?: str
   const plan = unreadPlan(command, marked, reads, writes);
   if (plan) return stop('cedarloom-plan-unread', plan.join(' '));
   const keys = disk();
+  // Before the owner's files, which hold the extension store too.
+  const ran = ranExtension(command, raw, calls, cwd, env, keys);
+  if (ran) return stop('cedarloom-ext-run', ran.words.join(' '), ran.said);
   const owned = namesOwnerFile(command, calls, redirects, cwd, env, keys);
   if (owned && (writes || calls.some((words) => !reads(words)))) return stop(owned, command);
   const switched = switchedByShell(command, calls, written, cwd, env, keys);

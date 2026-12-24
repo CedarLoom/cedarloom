@@ -1,0 +1,120 @@
+---
+slug: /guides/use-another-agent
+title: Use another agent
+description: Work with CedarLoom in Codex, Antigravity, OpenCode or Copilot CLI, and know what is different there.
+---
+
+# Use another agent
+
+At the end, you have made a change with CedarLoom in Codex, Antigravity, OpenCode or Copilot CLI, and you know what works differently there.
+
+## Before you start
+
+You need:
+
+- one of the four agents, installed and signed in
+- Node.js, Git and the GitHub CLI, as in [Your first change with CedarLoom](/guides/your-first-change)
+- a project on GitHub, such as `trail-notes`
+
+## Step 1: Install CedarLoom in the agent
+
+Each agent has its own install commands. Run those of your agent in a terminal:
+
+- [Codex](/reference#codex)
+- [Antigravity](/reference#antigravity)
+- [OpenCode](/reference#opencode)
+- [GitHub Copilot CLI](/reference#github-copilot-cli)
+
+There are two plugins to install, `cedarloom` and `cedarloom-skills`. With OpenCode, the first one brings both. Then start the agent again.
+
+**Codex needs two more steps.** First, type `/hooks` in Codex and trust the hooks of CedarLoom. Hooks are small checks that run beside the agent, and the guard is one of them. Until you trust them, Codex works without the guard.
+
+Then copy the review agents, which Codex does not take from a plugin. Run this in a folder outside your projects:
+
+```sh
+git clone --depth 1 --branch stable https://github.com/CedarLoom/cedarloom.git cedarloom-stable
+mkdir -p ~/.codex/agents
+cp cedarloom-stable/plugins/codex/codex/agents/*.toml ~/.codex/agents/
+```
+
+You can delete the folder `cedarloom-stable` afterwards. Repeat both steps after each update of the plugin.
+
+## Step 2: Learn how to call a skill
+
+A skill is a command of CedarLoom, such as `workflow`. Each agent spells it in its own way:
+
+| Agent | Start a change | Go away and come back |
+|---|---|---|
+| Claude Code | `/workflow` | `/away 2h`, `/away off` |
+| Codex | `$cedarloom:workflow` | `$cedarloom:away 2h`, `$cedarloom:away off` |
+| Antigravity | `/workflow` | `/away 2h`, `/away off` |
+| OpenCode | `@cedarloom-workflow` | `@cedarloom-away 2h`, `@cedarloom-away off` |
+| Copilot CLI | `/workflow` | `/away 2h`, `/away off` |
+
+## Step 3: Make a change
+
+In the project folder, run `git switch main` and `git pull`, start the agent and hand over a task. In Codex, for example:
+
+```text
+$cedarloom:workflow Print the shortest trail below the total. Open a pull request.
+```
+
+You should see the risk line before the first edit, as in Claude Code:
+
+```text
+Risk: routine (one line of output, easy to undo)
+```
+
+From here on, the steps are the same: build, review, pull request. Read the pull request as in [your first change](/guides/your-first-change#step-6-read-the-pull-request), and merge it yourself.
+
+## Step 4: Know the limits
+
+Plan mode, called the plan agent in OpenCode, is where an agent shows you a plan and waits for your yes.
+
+| Agent | What is different |
+|---|---|
+| Codex | Away mode is only an instruction: nothing stops a question if Codex asks one. The hooks and the review agents need the extra steps above. |
+| Antigravity | Away mode refuses questions, but not plan mode. |
+| OpenCode | Away mode refuses questions, but not the plan agent. After each update of the plugin folder, run its `install.mjs` again. |
+| Copilot CLI | Experimental: built from GitHub's documentation and not tried in a live session. Away mode refuses questions, but not plan mode. |
+
+None of the four has Claude Code's built-in review commands. A reviewer there reads the change by itself. The full comparison: [Agents](/reference/plugins#agents).
+
+## Step 5: Let the watcher use the agent
+
+The watcher can also start its workers on another agent. For this you need the `cedarloom` command:
+
+```sh
+npm install --global @cedarloom/cli
+```
+
+The command uses the CedarLoom plugin of Claude Code. If you installed CedarLoom only in another agent, name that agent first: `codex`, `antigravity` or `copilot`. OpenCode alone is not enough here.
+
+```sh
+cedarloom config set pluginAgent codex
+```
+
+Then name the agents you want to use, on this computer. The names are `claude`, `codex`, `antigravity`, `opencode` and `copilot`:
+
+```sh
+cedarloom config set agents '["claude","codex"]'
+```
+
+Check it:
+
+```sh
+cedarloom config show | grep '^agents'
+```
+
+You should see both names. The watcher then picks an agent for each ticket by the task and by the room left in your accounts. Workers on OpenCode and Copilot CLI are experimental.
+
+## If it does not work
+
+- **The agent does not know the command.** Check the spelling in step 2, and start the agent again after the install.
+- **There is no risk line.** You asked without the `workflow` command of step 2.
+- **Every change is `critical`, and the agent names a missing package.** The second plugin, `cedarloom-skills`, is missing. Run its install commands from step 1.
+- **Codex runs a command that the guard should refuse.** Open `/hooks` and trust the hooks again.
+
+## Next
+
+[Agents](/reference/plugins#agents): every feature, agent by agent.

@@ -1,27 +1,29 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import type { Ended } from '../src/run-journal.mts';
 import { applied, next, parse } from '../src/caps.mts';
 import { limitsBlock } from '../src/starts.mts';
-import { capsOf, measure, smooth } from '@cedarloom/shared/metrics';
+import { capsOf, type Metric, measure, smooth } from '@cedarloom/shared/metrics';
+import type { Kind, Tokens } from '@cedarloom/shared/task-record';
 
-const row = (model, over) => ({ agent: 'claude', model, account: null, subagent: false, reviewer: false, input_tokens: 0, output_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, ...over });
+const row = (model: string, over: Partial<Tokens>): Tokens => ({ agent: 'claude', model, account: null, subagent: false, reviewer: false, input_tokens: 0, output_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, ...over });
 // An ended event of a job of kind with the token rows given.
-const ended = (kind, tokens, over = {}) => ({ event: 'ended', at: '2026-12-01T10:00:00.000Z', repo: 'o/r', issue: 1, pr: null, job: 'j', kind, start: '2026-12-01T09:00:00.000Z', exitAt: null, outcome: null, sessionProvider: 'plain', agent: 'claude', model: null, effort: null, tokens, sessions: ['s'], calls: null, ...over });
+const ended = (kind: Kind, tokens: Ended['tokens'], over: Partial<Ended> = {}): Ended => ({ event: 'ended', at: '2026-12-01T10:00:00.000Z', repo: 'o/r', issue: 1, pr: null, job: 'j', kind, start: '2026-12-01T09:00:00.000Z', exitAt: null, outcome: null, sessionProvider: 'plain', agent: 'claude', model: null, effort: null, tokens, sessions: ['s'], calls: null, active: 0, waits: { owner: 0, limit: 0, unwatched: 0, ci: 0 }, ownerWaits: [], ...over });
 // 7500 tokens (1000 input, 400 cache writes at 1.25, 200 output at 5, 100000 cache reads at 0.05 on Opus 5.5) and 200 output tokens.
 const usual = [row('claude-opus-5-5', { input_tokens: 1000, cache_creation_input_tokens: 400, output_tokens: 200, cache_read_input_tokens: 100_000 })];
 // 200000 tokens and 40000 output tokens.
 const big = [row('claude-fable-5-2', { output_tokens: 40_000 })];
-const runs = (count, kind, tokens, over) => Array.from({ length: count }, () => ended(kind, tokens, over));
+const runs = (count: number, kind: Kind, tokens: Ended['tokens'], over?: Partial<Ended>) => Array.from({ length: count }, () => ended(kind, tokens, over));
 
 test('metrics caps: a kind\'s caps follow its last 50 ended jobs, without the ones stopped, stalled, out of time or under the owner\'s cap', () => {
   // Cache reads weigh 0.025 on Fable 5.2 and 0.1 on a model the pricing names no other ratio for.
   assert.deepEqual(measure([row('claude-fable-5-2', { cache_read_input_tokens: 1000 }), row('gpt-5', { cache_read_input_tokens: 1000 })]), { tokens: 125, outputTokens: 0 });
   assert.equal(measure([row('claude-opus-5-6', { cache_read_input_tokens: 1000 }), row('claude-sonnet-5-6', { cache_read_input_tokens: 1000 })]).tokens, 100);
-  const both = ['tokens', 'outputTokens'];
+  const both: Metric[] = ['tokens', 'outputTokens'];
   assert.deepEqual(capsOf(runs(9, 'build', usual), 'build', both), {});
   // 4 times the median rules a steady history.
   assert.deepEqual(capsOf(runs(10, 'build', usual), 'build', both), { tokens: 30_000, outputTokens: 800 });
-  const left = ['capped', 'stalled', 'timed out', 'limit'].map((outcome) => ended('build', big, { outcome }));
+  const left = (['capped', 'stalled', 'timed out', 'limit'] as const).map((outcome) => ended('build', big, { outcome }));
   const history = [...runs(5, 'build', [row('m', { input_tokens: 1e9 })]), ...runs(49, 'build', usual), ended('build', big), ...left, ended('build', big, { overridden: true }), ...runs(3, 'fix', big), ended('build', 'unreadable')];
   // 1.5 times the 99th percentile rules one with an outlier: 158512.5 rounds up to 200000, 30747 to 40000.
   assert.deepEqual(capsOf(history, 'build', both), { tokens: 200_000, outputTokens: 40_000 });
