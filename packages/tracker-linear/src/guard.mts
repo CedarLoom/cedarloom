@@ -3,6 +3,7 @@
 // id may name a canceled state or an owner's label, so either is refused. Linear has no consent label, so a removal or description
 // edit needs actions.removals to pass it.
 import { type ApiRequest, holdsOwnerLabel, unescape } from '@cedarloom/config/guard-calls';
+import { mutationIn, mutations, type Patterns, routeIn, routes } from '@cedarloom/config/guard-patterns';
 import { type RuleTexts, SHARED } from '@cedarloom/config/guard-rules';
 
 // What each rule says, by its id (packages/guard/src/texts.mts).
@@ -12,6 +13,13 @@ export const TEXTS: RuleTexts<'linear'> = {
   'linear-body': { description: 'a Linear issue description edit outside `cedarloom issue edit`', reason: 'Edit it with `cedarloom issue edit <KEY-n> --body-file <file>`, which reads the old text and logs what changes.', match: "A write of an issue's description by another program than cedarloom" },
   'linear-owner-label': { ...SHARED.ownerLabel, match: "A label change by the API, which names labels by id" },
 };
+
+// The patterns of each rule. Every call one matches is refused; what else a rule refuses is read by the code of its judge below.
+export const PATTERNS = {
+  'linear-admin': routes('/oauth**'),
+  'linear-owner-label': mutations('issueAddLabel', 'issueRemoveLabel', 'issueLabelDelete'),
+  'linear-removal': mutations('issueDelete', 'issueArchive'),
+} satisfies Patterns<'linear'>;
 
 // GraphQL's ignored tokens between a name and what follows it: white space, commas and comments.
 const IGNORED = String.raw`(?:[\s,\uFEFF]|#[^\n\r]*)*`;
@@ -28,7 +36,8 @@ const keys = (value: unknown): string[] => (value && typeof value === 'object' ?
 // refuse it; fields: the body's members, of whose variables the names count as input fields, and variables the guard cannot decode
 // (HTTPie's variables[input][x]=) leave it unread; own: the query and the body's raw text, read for label names.
 export function linearApiCategory({ method, endpoint, fields, unread, own, query }: ApiRequest, _command: string, allow: boolean) {
-  if (endpoint.startsWith('/oauth')) return method === 'GET' || method === 'HEAD' ? null : 'linear-admin';
+  if (routeIn(PATTERNS['linear-admin'], method, endpoint)) return 'linear-admin';
+  if (endpoint.startsWith('/oauth')) return null;
   if (unread || fields.some((f) => /^variables\W/.test(f) && !f.startsWith('variables='))) return 'graphql-unread';
   const variables = fields.filter((f) => f.startsWith('variables=')).flatMap((f) => {
     try { return keys(JSON.parse(f.slice('variables='.length))).map((k) => `${k}:`); } catch { return [f]; }
@@ -37,11 +46,11 @@ export function linearApiCategory({ method, endpoint, fields, unread, own, query
   if (!/\bmutation\b/.test(text)) return null;
   // Label ids the guard cannot resolve to names, added, set, taken off or deleted, which may name an owner's or a risk label; a label
   // renamed to an owner's label, or any rename, as the label it renames is an id that may name a risk label.
-  if (/\b(issueAddLabel|labelIds|addedLabelIds|removedLabelIds|issueRemoveLabel|issueLabelDelete)\b/.test(text)) return 'linear-owner-label';
+  if (mutationIn(PATTERNS['linear-owner-label'], [text]) || /\b(labelIds|addedLabelIds|removedLabelIds)\b/.test(text)) return 'linear-owner-label';
   if (/\bissueLabelUpdate\b/.test(text) && (field('name').test(text) || holdsOwnerLabel(`${unescape(own)} ${text}`))) return 'linear-owner-label';
   if (ADMIN.test(text)) return 'linear-admin';
   if (allow) return null;
-  if (/\b(issueDelete|issueArchive)\b/.test(text) || field('stateId').test(text) || (/\bissueRelation(Create|Update)\b/.test(text) && /\bduplicate\b/.test(unescape(own)))) return 'linear-removal';
+  if (mutationIn(PATTERNS['linear-removal'], [text]) || field('stateId').test(text) || (/\bissueRelation(Create|Update)\b/.test(text) && /\bduplicate\b/.test(unescape(own)))) return 'linear-removal';
   return /\bissue(Batch)?Update\b/.test(text) && /\bdescription(Data)?\b/.test(text) ? 'linear-body' : null;
 }
 
