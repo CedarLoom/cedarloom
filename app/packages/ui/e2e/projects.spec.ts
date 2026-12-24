@@ -51,13 +51,15 @@ test('projects: each repository shows its work mode, its one state and its open 
 test('projects: the menu of a row sets the work mode of its repository', async ({ page }) => {
   let workMode = 'build';
   const sent: unknown[] = [];
+  const answered = Promise.withResolvers<void>();
   await viewWith(
     page,
     {
       ...projectAnswers,
       'GET /api/watcher/repos': () => [200, { repos: [{ repo: 'acme/app', workMode, clone: null }], findings: [] }],
-      'POST /api/watcher/mode': (request) => {
+      'POST /api/watcher/mode': async (request) => {
         sent.push(request.postDataJSON());
+        await answered.promise;
         ({ workMode } = request.postDataJSON());
         return [200, { output: `mode ${workMode} acme/app\n` }];
       },
@@ -68,6 +70,8 @@ test('projects: the menu of a row sets the work mode of its repository', async (
   await expect(page.getByRole('menuitemradio')).toHaveCount(4);
   await accessibleInBoth(page);
   await page.getByRole('menuitemradio', { name: /^Fix/ }).click();
+  await expect(page.getByRole('button', { name: 'Build: work mode of acme/app' })).toBeFocused();
+  answered.resolve();
   await expect(page.getByRole('button', { name: 'Fix: work mode of acme/app' })).toBeFocused();
   expect(sent).toEqual([{ repo: 'acme/app', workMode: 'fix' }]);
 });
