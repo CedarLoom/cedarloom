@@ -28,6 +28,8 @@ export type LabelRun = (typeof LABEL_RUNS)[number];
 export const labelRunBranch = (role: LabelRun, n: number) => `${role}/${n}`;
 // The role whose label started the run of issue n on branch, or null for a ready issue's and any other run.
 export const labelRunOf = (branch: string | null, n: number): LabelRun | null => LABEL_RUNS.find((role) => branch === labelRunBranch(role, n)) ?? null;
+// The newest 100 open issues of repo that carry label.
+export const labelledIssues = (repo: string, label: string) => trackerOf(repo).list(repo, { state: 'open', label, limit: 100 });
 // The issues of repo, a repository or an outside tracker, an open flow run holds, also one whose claim was not labelled: not read again.
 export const takenIn = (repo: string) => new Set(openFlowRuns().flatMap((r) => (sameRepo(issueHome(r), repo) ? [r.issue, ...(r.batch?.issues ?? [])] : [])));
 // The higher of two risk classes; b may be absent.

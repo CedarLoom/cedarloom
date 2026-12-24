@@ -10,12 +10,11 @@ import { ownersOf } from './merge/reviewers.mts';
 import { pollRed } from './poll/default-branch.mts';
 import { pollDue } from './poll/due-reads.mts';
 import { endPullNotes, pollPull } from './poll/pull.mts';
-import { branchReads, countOpen, createLabels, openPulls, type RepoPoll } from './poll/repo.mts';
+import { branchReads, countOpen, createLabels, dueOf, openPulls, type RepoPoll } from './poll/repo.mts';
 import { sessionReads } from './poll/sessions.mts';
 import { retireClosed } from './records/closed.mts';
 import type { Pr } from './records/pull-request.mts';
 import { pruneRecords } from './review-record.mts';
-import { ALERT_POLL } from './select/alert-runs.mts';
 
 export { merge, mergeBase, mergedAtNever } from './merge/land.mts';
 export { cappedRun } from './starts/follow-up.mts';
@@ -29,16 +28,10 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
   const scoped = countOpen(repo, prs, poll);
   // Before the config read, so a refused config frees the jobs of merged and closed pull requests too.
   retireClosed(repo, prs, poll);
-  const alertsDue = Date.now() - (poll.alerted.get(repo.toLowerCase()) ?? 0) >= ALERT_POLL;
-  // `poll` reads the ready issues at once; the next read is 10 minutes after it.
-  const issuesDue = poll.asked || Date.now() - (poll.issuesRead.get(repo.toLowerCase()) ?? 0) >= ALERT_POLL;
+  const { alertsDue, issuesDue, queued, configRead } = dueOf(repo, poll, prs.length);
   // Set before the config read, so a repository whose config fails or has alerts off reads it for alerts once per alert period only.
   if (alertsDue) poll.alerted.set(repo.toLowerCase(), Date.now());
   if (issuesDue) poll.issuesRead.set(repo.toLowerCase(), Date.now());
-  // A repository with no open pull request, no alert or ready issue read due and a default branch not red at its last read needs no
-  // config this poll: nothing below reads it.
-  const queued = poll.queued.get(repo.toLowerCase()) ?? [];
-  const configRead = prs.length > 0 || alertsDue || issuesDue || poll.red.has(repo.toLowerCase()) || queued.length > 0;
   const read = configRead ? repoConfig(repo) : { base: '', defaultHead: null, pushOnly: [], codeowners: undefined, providers: [], cfg: { ...poll.cfg, alerts: { enabled: false } } };
   // Logged once per watcher run: the polls between config reads succeed and would clear a noted line.
   if (!read) {

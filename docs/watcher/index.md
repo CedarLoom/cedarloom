@@ -13,7 +13,7 @@ The reference pages state every rule, default and failure case:
 
 ## How it works
 
-The watcher polls every 3 minutes, sooner after a change on a pull request it handles ([Change probe](#change-probe)), without GitHub calls while the account's GitHub budget runs short ([Limits](config.md#limits)). Each poll reads every watched repository ([Which repositories](config.md#which-repositories)), then starts work in one order across them ([Start order](start-order.md#start-order)):
+The watcher polls every 3 minutes, sooner after a change on a pull request it handles ([Change probe](#change-probe)), without GitHub calls while the account's GitHub budget runs short ([Limits](config.md#limits)). Each poll reads every watched repository ([Which repositories](config.md#which-repositories)): the reads each one makes in any case first, for four repositories on GitHub at once in groups of eight, then one repository after the other, with what it decides, merges and writes. A repository whose first reads take over 15 seconds comes after the others. Then the poll starts work in one order across them ([Start order](start-order.md#start-order)):
 
 1. A red default branch gets a fix flow run ([Red default branch](follow-ups.md#red-default-branch)).
 2. A security alert gets a fix, by a flow run, or an issue for you ([Security alerts](scheduled.md#security-alerts)).
