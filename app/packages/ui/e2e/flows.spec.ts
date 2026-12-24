@@ -103,6 +103,9 @@ const flowAnswers: Answers = {
 
 // Wide enough that the step panel sits beside the canvas.
 const FLOW_VIEWPORT = { width: 1600, height: 1000 };
+// Polled: after a resize the sidebar takes its phone layout one render later than the styles.
+const fitsWidth = (page: Page): Promise<void> =>
+  expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 const flowCard = (page: Page, id: string): Locator => page.locator(`.react-flow__node[data-id="${id}"]`);
 // Drags with the mouse from the center of `from` to the center of `to`, in steps, as React Flow's handlers expect,
 // once the canvas has left React Flow's initial viewport for the opening view.
@@ -218,7 +221,7 @@ for (const { file, layer, use } of SHOWN) {
     await page.setViewportSize({ width: 390, height: 844 });
     await expect.poll(() => page.locator('.flows-scroll').evaluate((box) => box.clientWidth)).toBeLessThan(390);
     expect(await crossings(page)).toEqual([]);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await fitsWidth(page);
   });
 }
 
@@ -322,7 +325,7 @@ test('flows overview: it opens first with 40 tasks on one screen, its stages sid
   await inBothSchemes(page, 'flow-overview');
   await page.setViewportSize({ width: 390, height: 844 });
   await expect.poll(async () => new Set((await boxes()).map(({ x }) => x)).size).toBe(1);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await fitsWidth(page);
   await inBothSchemes(page, 'flow-overview-narrow');
   await overview.getByRole('button', { name: /^Build/ }).click();
   await expect(page).toHaveURL(/step=build/);
@@ -487,7 +490,7 @@ test('flows canvas: at 1280px the templates sit in a row above the flow and the 
   await expect(canvas).toBeVisible();
   // Beside the step panel and the sidebar the flow still has room for a column of steps.
   expect((await canvas.boundingBox())?.width).toBeGreaterThanOrEqual(400);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await fitsWidth(page);
   const box = await canvas.boundingBox();
   await page.getByRole('button', { name: /^Quick/ }).hover();
   await flowCard(page, 'build').click();
