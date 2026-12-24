@@ -10,7 +10,7 @@ export const validators: Record<string, Validator | undefined> = {
   "monitor": { form: 'b82ed0b43da5809f4d6087b4de0cb6e5dec5cdf03d4daaef49fb2bd07ac0322e', check: validate76 },
   "kaizen": { form: 'eb1714ec50ce108a18f533ce23ad438af1ca1fa9ed941c50c5fe46d3bae6ffb8', check: validate77 },
   "scoring": { form: '87a2341f5722e390935a5d3506e5b02d312277f8361946ad123cee00f7f57d59', check: validate78 },
-  "bench": { form: 'f6855a9f52f39a48725a2988da4e60010a442483dec363490dc1dc4a08ce64b4', check: validate79 },
+  "bench": { form: 'e061e3c15d64a9926132523007c200c88372ea4ee45353e0b28996c1328d07b0', check: validate79 },
   "merge": { form: '7cb541e84f226754a46c21c79f131fa2898354e1242456e6fd1c162bce319553', check: validate82 },
   "reviewSpecs": { form: 'bc481abc2d4ebc5c6fa4c2d2c118bf817aab845973199f10ca6d3f9ebbbc70a7', check: validate83 },
   "reviewFindings": { form: 'c19b2a5c4c6983a6ecb8403f125db826800d7c9c898b9da5ad8b2f8787bfc0e8', check: validate84 },
@@ -42,7 +42,7 @@ export const validators: Record<string, Validator | undefined> = {
   "worktreesBesideClone": { form: '7cb541e84f226754a46c21c79f131fa2898354e1242456e6fd1c162bce319553', check: validate176 },
   "containerEngine": { form: '3541b71a0c686aa81e732b0615316b520b1dab175c8a77eb90bc43ebadce2fdd', check: validate177 },
   "caps": { form: 'e36c1c6c1a2a36d91ad82a10e0df5776a91421f6b2032e132d2f2423bff0b9cd', check: validate178 },
-  "maxWorkers": { form: 'f7c9255ad6a0b8410f8b75128ed13871bc3b9b6b48842c2b7a23607fda076b74', check: validate181 },
+  "maxWorkers": { form: '7f0e8767488f652292c08c4294e60d8e12853448bd2c764aba5a822b03eae20b', check: validate181 },
   "maxOpenPullRequests": { form: '6d892361aa31ee8d9b24f2664292e55b80ec39d415f24249d2d8cfe58d469b4d', check: validate184 },
   "maxNeedsOwner": { form: '6d892361aa31ee8d9b24f2664292e55b80ec39d415f24249d2d8cfe58d469b4d', check: validate185 },
   "mergeHours": { form: '4a12e7f678110fdeda2938081187cbe2c38581ffd5a89a9e6b437a700ccfd10e', check: validate186 },
@@ -51,9 +51,9 @@ export const validators: Record<string, Validator | undefined> = {
   "watch": { form: '6ba81800512b083f6dcded181e22ee1cf7c8270026d5eb4a6a7c803e8ad45ca4', check: validate191 },
   "app": { form: 'f0aaade8dd1ad50a4e269521e5151d9388eb1c19bf060a12f5fda66fee60c3ac', check: validate192 },
   "priority": { form: '4d415d799e8d8a6fe205d517f6eb0f7e0acae5055e2f23465d4b99211d54d5d9', check: validate196 },
-  "limits": { form: '1f6a8a565f0020628308c94c1a46e9a09b621dc009d0c1030beb5ac475229c59', check: validate197 },
-  "watch.owners": { form: '9309f92e22f41b89a4fbef89d7ad5f004448920cc049046a86b9c1f28a39495e', check: validate200 },
-  "watch.repos": { form: '1dcfd3f95b20e3b9fa510a19bcc499fdf25e8aeb9d2903a0a3a2507e676c4993', check: validate206 },
+  "limits": { form: '5177a88a1847e2bf2cb0d29db4073c88c093c821939279615dc2dd994576cc04', check: validate197 },
+  "watch.owners": { form: 'd743f5b69e387842a0873f68c791e9ebb73a081e2cc9dee8a12c8ad91ab4f974', check: validate200 },
+  "watch.repos": { form: '7f7010191cdf446b929921f40fb975ad74644afb7a26f37e7c47867afb1ec35b', check: validate206 },
   "flow.select": { form: '2907e04423faa0c3c1ba120fad22faf365575ec9cf1465283251007e32c90c4d', check: validate210 },
   "flow.triggers": { form: '5ba94c95f9c4ef71bff123e1bd490be569c973b12ceb7d22fd37b0db1399eb42', check: validate215 },
 };
@@ -517,7 +517,7 @@ let vErrors = null;
 let errors = 0;
 if(data && typeof data == "object" && !Array.isArray(data)){
 for(const key0 of Object.keys(data)){
-if(!((((((key0 === "suites") || (key0 === "k")) || (key0 === "maxTokens")) || (key0 === "auto")) || (key0 === "retainTrials")) || (pattern3.test(key0)))){
+if(!(((((key0 === "suites") || (key0 === "k")) || (key0 === "maxTokens")) || (key0 === "retainTrials")) || (pattern3.test(key0)))){
 const err0 = {instancePath,params:{additionalProperty: key0}};
 vErrors = joined(vErrors, [err0]);
 errors++;
@@ -597,37 +597,30 @@ vErrors = joined(vErrors, validate80.errors);
 errors = vErrors.length;
 }
 }
-if(data.auto !== undefined && func0.call(data, "auto")){
-if(typeof data.auto !== "boolean"){
-const err9 = {instancePath:instancePath+"/auto",params:{}};
+if(data.retainTrials !== undefined && func0.call(data, "retainTrials")){
+let data4 = data.retainTrials;
+if(!(((typeof data4 == "number") && (!(data4 % 1) && !isNaN(data4))) && (isFinite(data4)))){
+const err9 = {instancePath:instancePath+"/retainTrials",params:{}};
 vErrors = joined(vErrors, [err9]);
 errors++;
 }
-}
-if(data.retainTrials !== undefined && func0.call(data, "retainTrials")){
-let data5 = data.retainTrials;
-if(!(((typeof data5 == "number") && (!(data5 % 1) && !isNaN(data5))) && (isFinite(data5)))){
+if((typeof data4 == "number") && (isFinite(data4))){
+if(data4 > 1000 || isNaN(data4)){
 const err10 = {instancePath:instancePath+"/retainTrials",params:{}};
 vErrors = joined(vErrors, [err10]);
 errors++;
 }
-if((typeof data5 == "number") && (isFinite(data5))){
-if(data5 > 1000 || isNaN(data5)){
+if(data4 < 0 || isNaN(data4)){
 const err11 = {instancePath:instancePath+"/retainTrials",params:{}};
 vErrors = joined(vErrors, [err11]);
-errors++;
-}
-if(data5 < 0 || isNaN(data5)){
-const err12 = {instancePath:instancePath+"/retainTrials",params:{}};
-vErrors = joined(vErrors, [err12]);
 errors++;
 }
 }
 }
 }
 else {
-const err13 = {instancePath,params:{}};
-vErrors = joined(vErrors, [err13]);
+const err12 = {instancePath,params:{}};
+vErrors = joined(vErrors, [err12]);
 errors++;
 }
 validate79.errors = vErrors;
@@ -2999,7 +2992,7 @@ vErrors = joined(vErrors, [err0]);
 errors++;
 }
 if((typeof data == "number") && (isFinite(data))){
-if(data > 64 || isNaN(data)){
+if(data > 128 || isNaN(data)){
 const err1 = {instancePath,params:{}};
 vErrors = joined(vErrors, [err1]);
 errors++;

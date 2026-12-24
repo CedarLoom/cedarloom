@@ -1,6 +1,6 @@
 // Starting workers: which candidate a start takes and whether the host has room for it (admitted), the start queue and its scopes,
 // the worker's start through its session provider (startWorker), and the reads of a job's status, end and waits.
-import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { closeSync, constants, fstatSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import type { PickedAccount } from '@cedarloom/contracts/accounts';
@@ -14,7 +14,7 @@ import { parseCapabilities, type Capabilities, type Status } from '@cedarloom/co
 import { approvedAgentPlugins } from '@cedarloom/extensions/plugins';
 import { budget, provider as registered } from '@cedarloom/providers/registry';
 import { RISKS, type Risk } from '@cedarloom/shared/ranks';
-import { claudeProjects } from '@cedarloom/shared/state';
+import { claudeProjects, copilotSessions } from '@cedarloom/shared/state';
 import { heldBy, roomOf, routed, unpaused, type Usage } from '@cedarloom/config/account-usage';
 import { busyServers, ensureServer, hostedCandidates, planRoutine, provisionRoutine, type AnyCandidate } from './model-servers.mts';
 import { bucketKeyOf, pickModel } from '@cedarloom/config/model-pick';
@@ -55,6 +55,24 @@ export function readCaps(say: (line: string, level: Level) => void = log): Caps 
     return {};
   }
 }
+// The ids of the Copilot CLI sessions of worktree with a write since from: the usage scan reads no Copilot transcript.
+function copilotIds(worktree: string, from: string): string[] {
+  const root = copilotSessions();
+  let ids: string[];
+  try { ids = readdirSync(root); } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return []; throw e; }
+  return ids.filter((id) => {
+    let fd: number;
+    // Through no link or FIFO, as a worker can write there.
+    try { fd = openSync(join(root, id, 'events.jsonl'), constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK); } catch { return false; }
+    try {
+      const stat = fstatSync(fd);
+      if (!stat.isFile() || stat.mtimeMs < Date.parse(from)) return false;
+      // The first event, session.start, names the working folder.
+      const first = JSON.parse(readFileSync(fd, 'utf8').split('\n', 1)[0]!) as { data?: { context?: { cwd?: unknown } } } | null;
+      return first?.data?.context?.cwd === worktree;
+    } catch { return false; /* a log that is not JSON */ } finally { closeSync(fd); }
+  });
+}
 // The tokens of job's sessions per agent, model and account, the ids of those sessions and their failed and repeated tool calls (null
 // with features.scores off), as the usage scan reads them from the transcripts of its worktree since it started, on its agent where the
 // watcher started it, and the tokens of the external reviewers below its temporary folder, on any agent, as reviewer rows; all unreadable, said with why (say, the log by default), where its status named no worktree, the scan refuses (monitor.scripts off, say) or finds
@@ -64,6 +82,10 @@ export function readCaps(say: (line: string, level: Level) => void = log): Caps 
 export function spent(job: Pick<Job, 'repo' | 'job' | 'started' | 'begun' | 'agent' | 'worktree' | 'temp'>, say: (line: string, level: Level) => void = log): { tokens: Tokens[] | 'unreadable'; sessions: string[] | 'unreadable'; calls: Calls | 'unreadable' | null; ci: Interval[] | null; references?: string[] } {
   const none = (why: string) => { say(`${job.repo}: job ${job.job}: tokens not read: ${why}`, 'warn'); return { tokens: 'unreadable' as const, sessions: 'unreadable' as const, calls: 'unreadable' as const, ci: null }; };
   if (!job.worktree) return none('its status named no worktree');
+  if (job.agent === 'copilot') {
+    const unread = none('no Copilot CLI transcript names them'), ids = copilotIds(job.worktree, job.started);
+    return ids.length ? { ...unread, sessions: ids } : unread;
+  }
   let scan: { usage: { session: string; kind: string; name: string; errors: number; repeats?: number; ci_waits?: [string, string][]; reviewer: boolean }[]; tokens: (Tokens & { session: string })[] };
   try { scan = JSON.parse(exec(process.execPath, [SCAN, '--json', '--since', job.started, ...(job.agent ? ['--agent', job.agent] : []), '--worktree', job.worktree, ...(job.temp ? ['--temp', job.temp] : [])])); } catch (e) { return none(message(e)); }
   // A session can have tool rows and no token row: an interrupted turn's <synthetic> model used no tokens. A reviewer's sessions and
@@ -238,7 +260,7 @@ export function hostRoom(poll: Poll, role: Role) {
   const now = Date.now();
   const read = measure(DIR, agentsToMeasure, () => hostReadings(accountsMap(cfg.accounts)));
   // A start that passes --account (pickedAccountOf) runs on another account while the signed-in one is held.
-  const picks = (agent: Agent) => !judge && !role.leftover && cfg.sandbox === 'none' && capabilitiesOf(role.session ?? cfg.session, agent).account;
+  const picks = (agent: Agent) => !judge && cfg.sandbox === 'none' && capabilitiesOf(role.session ?? cfg.session, agent).account;
   const limits = readJson<Record<string, string>>(LIMITS, {});
   const { usage, paused, held, settled } = heldBy(read.usage, Object.fromEntries(Object.entries(limits).map(([k, t]) => [k, Date.parse(t)])), now, picks);
   if (settled.length) writeJson(LIMITS, Object.fromEntries(Object.entries(limits).filter(([k]) => !settled.includes(k))));
@@ -266,17 +288,21 @@ export function hostRoom(poll: Poll, role: Role) {
   const decision = local(poll, measured, order);
   return { ...decision, room: decision.candidate ? roomOf(measured.usage, decision.candidate) : null, role, usage: measured.usage };
 }
+// The running workers on each agent. Jobs are kept in start order: a follow-up that replaced a stopped worker on the same pull
+// request counts under its own agent. A job that waits after its usage limit runs on no agent.
+export function workersByAgent({ jobs, running }: Pick<Poll, 'jobs' | 'running'>): Partial<Record<Agent, number>> {
+  const held = new Map<string, Agent>();
+  for (const j of jobs) if (!j.handled && !j.limited && j.agent && running.has(live(j))) held.set(live(j), j.agent);
+  const byAgent: Partial<Record<Agent, number>> = {};
+  for (const h of held.values()) byAgent[h] = (byAgent[h] ?? 0) + 1;
+  return byAgent;
+}
 // The host's room for the first of order that fits (capacity): its worker cap, memory, load, disk and each candidate's usage.
 function local<C extends Candidate>(poll: Poll, measured: Measured, order: C[]) {
   const { cfg, running } = poll;
   // A number replaces the "auto" ceiling, as host.json's maxWorkers does; an invalid host.json (config null) still starts nothing.
   const config = typeof cfg.maxWorkers === 'number' && measured.config ? { ...measured.config, maxWorkers: cfg.maxWorkers } : measured.config;
-  // The running workers on each agent. Jobs are kept in start order: a follow-up that replaced a stopped worker on the same pull
-  // request counts under its own agent. A job that waits after its usage limit runs on no agent.
-  const held = new Map<string, Agent>();
-  for (const j of poll.jobs) if (!j.handled && !j.limited && j.agent && running.has(live(j))) held.set(live(j), j.agent);
-  const byAgent: Partial<Record<Agent, number>> = {};
-  for (const h of held.values()) byAgent[h] = (byAgent[h] ?? 0) + 1;
+  const byAgent = workersByAgent(poll);
   // A reserve counts while its job may still run: not handled and not waiting after its usage limit.
   const jobs = poll.jobs.filter((j) => !j.handled && !j.limited).map((j) => j.job);
   // A slot alone is no worker at work: a flow run between its steps, a worker waiting for its owner, a taken task.

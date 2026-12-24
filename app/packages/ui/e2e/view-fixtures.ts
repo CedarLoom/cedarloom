@@ -85,7 +85,7 @@ export const featuresOf = (on: boolean, layer: string) => ({
       model: true,
       scopes: [...OWNER_SCOPES],
       project: null,
-      parts: [autoPart('bench.auto', USER_SCOPE, null)],
+      parts: [],
     }),
   },
 });
@@ -198,9 +198,9 @@ export const stats = (label: string, value: number): Reply => [
 
 // Three watched repositories of two organizations, GitHub's read of two of them and the jobs of one.
 const projectRepos = [
-  { repo: 'acme/app', paused: false, clone: '/home/sam/src/app' },
-  { repo: 'acme/site', paused: false, clone: null },
-  { repo: 'beta/docs', paused: true, clone: null },
+  { repo: 'acme/app', workMode: 'build', clone: '/home/sam/src/app' },
+  { repo: 'acme/site', workMode: 'build', clone: null },
+  { repo: 'beta/docs', workMode: 'watch', clone: null },
 ];
 export const projectRelease = {
   tag: 'v1.4.0',

@@ -1,6 +1,7 @@
 import { EFFORT_LEVELS } from '@cedarloom/core';
 import { Button, Group, Menu, NativeSelect, SegmentedControl, Stack, Text, Textarea, TextInput } from '@mantine/core';
 import { type ReactNode, useId, useState } from 'react';
+import { branchesAccess, branchPlace } from './flow-branches.ts';
 import {
   type FlowCatalog,
   type FlowTemplate,
@@ -17,7 +18,7 @@ import {
   TERMINAL_OUTCOMES,
   variablesAt,
 } from './flow-draft.ts';
-import { type FlowStep, stepField, TRANSITION_OUTCOMES } from './flow-layout.ts';
+import { type FlowStep, stepField, TRANSITION_OUTCOMES } from './flow-step.ts';
 import { text } from './message.ts';
 import type { MessagePlaceholders } from './messages/catalog.ts';
 import { Field, Select, IdField } from './flow-fields.tsx';
@@ -32,6 +33,8 @@ export interface KindProps {
   /** The draft's fanOut steps, which a merge step can merge. */
   fanOuts: readonly string[];
   onPatch: (patch: Record<string, unknown>) => void;
+  /** Selects another step by its place from here, such as one of a branch. */
+  onPick: (place: string) => void;
 }
 
 const ModelFields = ({
@@ -492,10 +495,12 @@ const BranchFields = ({
   index,
   taken,
   onPatch,
+  onPick,
 }: {
   branch: Record<string, unknown>;
   index: number;
   taken: readonly string[];
+  onPick: (stepId: string) => void;
   onPatch: (patch: Record<string, unknown>) => void;
 }): ReactNode => {
   const steps = records(branch['steps']).flatMap((s) => stepField(s, 'id') ?? []);
@@ -515,16 +520,21 @@ const BranchFields = ({
         options={['', ...steps]}
         onChange={(entry) => onPatch({ entry })}
       />
-      <Text size="xs" c="dimmed">
-        {text('ui.flows.edit.branch-steps', { count: steps.length })}
-      </Text>
+      <Group gap={4} role="group" aria-label={text('ui.flows.edit.branch-steps', { n: index + 1 })}>
+        {steps.map((id) => (
+          <Button key={id} size="compact-xs" variant="default" onClick={() => onPick(id)}>
+            {id}
+          </Button>
+        ))}
+      </Group>
     </fieldset>
   );
 };
 
 const ParallelFields = (p: KindProps): ReactNode => {
   const branches = records(p.step['branches']);
-  const onBranches = (next: Record<string, unknown>[]): void => p.onPatch({ branches: next });
+  const onBranches = (next: Record<string, unknown>[]): void =>
+    p.onPatch({ branches: next, writeAccess: branchesAccess(next) });
   return (
     <ListFields
       legend={text('ui.flows.edit.branches')}
@@ -539,6 +549,7 @@ const ParallelFields = (p: KindProps): ReactNode => {
           index={index}
           taken={branches.flatMap((b) => stepField(b, 'id') ?? [])}
           onPatch={(patch) => onBranches(patchItem(branches, index, patch))}
+          onPick={(id) => p.onPick(branchPlace(p.step.id, stepField(branch, 'id') ?? '', id))}
         />
       )}
     />

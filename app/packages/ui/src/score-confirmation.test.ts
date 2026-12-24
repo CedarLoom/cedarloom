@@ -3,6 +3,7 @@ import { canConfirmScore, nextScoreStep } from './score-confirmation.ts';
 
 const due = {
   task: 'acme/site#7',
+  unreadable: [],
   jobs: [
     { job: 'acme-site-7-1', scorers: ['efficiency', 'procedure-compliance'], tokens: 14_200 },
     { job: 'acme-site-7-2', scorers: ['efficiency'], tokens: 6_800 },
@@ -10,7 +11,7 @@ const due = {
   tokens: 21_000,
 };
 
-const empty = { task: 'acme/site#7', jobs: [], tokens: 0 };
+const empty = { task: 'acme/site#7', jobs: [], unreadable: [], tokens: 0 };
 
 describe('score confirmation', () => {
   it('opens to show the estimate without starting a run, and cancelling closes without running', () => {

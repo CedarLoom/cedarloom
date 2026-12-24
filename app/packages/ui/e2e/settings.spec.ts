@@ -110,7 +110,7 @@ const editableConfig = async (
       'GET /api/settings': () => [200, settingsRead],
       'GET /api/watcher/repos': () => [
         200,
-        { repos: [{ repo: 'acme/app', paused: false, clone: '/home/sam/src/app' }], findings: [] },
+        { repos: [{ repo: 'acme/app', workMode: 'build', clone: '/home/sam/src/app' }], findings: [] },
       ],
       // Only a write to the picked clone gets an answer.
       'POST /api/features/switch?clone=acme/app': () => [200, { ...featuresOf(false, 'default'), findings: [] }],
@@ -241,7 +241,7 @@ test('the features tab of Settings groups compact rows with toggles, shows confi
 
 const withPartOn = (
   states: ReturnType<typeof featuresOf>,
-  name: 'bench' | 'alerts' | 'schedules',
+  name: 'judge' | 'alerts' | 'schedules',
   key: string,
   layer: string,
 ) => ({
@@ -250,7 +250,7 @@ const withPartOn = (
     ...states.features,
     [name]: {
       ...states.features[name],
-      ...(name === 'schedules' ? { on: true } : {}),
+      ...(name === 'alerts' ? {} : { on: true }),
       parts: states.features[name].parts.map((part) => (part.key === key ? { ...part, on: true, layer } : part)),
     },
   },
@@ -260,12 +260,12 @@ test('the features tab of Settings shows each automatic run under its feature an
   page,
 }) => {
   const before = featuresOf(true, 'user');
-  const afterBenchAuto = withPartOn(before, 'bench', 'bench.auto', 'user');
+  const afterScoringAuto = withPartOn(before, 'judge', 'scoring.auto', 'user');
   const afterAlertsOff = {
-    ...afterBenchAuto,
+    ...afterScoringAuto,
     features: {
-      ...afterBenchAuto.features,
-      alerts: { ...afterBenchAuto.features.alerts, on: false, layer: 'owner' },
+      ...afterScoringAuto.features,
+      alerts: { ...afterScoringAuto.features.alerts, on: false, layer: 'owner' },
     },
   };
   const afterAlertsFix = withPartOn(afterAlertsOff, 'alerts', 'flow.triggers.alerts.enabled', 'owner');
@@ -273,10 +273,10 @@ test('the features tab of Settings shows each automatic run under its feature an
   const sent = await featuresTab(
     page,
     before,
-    [afterBenchAuto, afterAlertsOff, afterAlertsFix, afterSchedule],
+    [afterScoringAuto, afterAlertsOff, afterAlertsFix, afterSchedule],
     '/settings?tab=features',
   );
-  const auto = page.getByRole('group', { name: 'bench.auto' }).getByRole('switch', { name: 'bench.auto' });
+  const auto = page.getByRole('group', { name: 'scoring.auto' }).getByRole('switch', { name: 'scoring.auto' });
   await page.getByRole('radio', { name: /^Local:/ }).check();
   await expect(auto).toBeDisabled();
   await page.getByRole('radio', { name: /^User:/ }).check();
@@ -299,7 +299,7 @@ test('the features tab of Settings shows each automatic run under its feature an
   await maintain.click();
   await expect(maintain).toBeChecked();
   expect(sent).toEqual([
-    { feature: 'bench', part: 'bench.auto', scope: 'user', on: true },
+    { feature: 'judge', part: 'scoring.auto', scope: 'user', on: true },
     { feature: 'alerts', scope: 'owner', on: false },
     { feature: 'alerts', part: 'flow.triggers.alerts.enabled', scope: 'owner', on: true },
     { feature: 'schedules', part: 'flow.triggers.maintain.enabled', scope: 'owner', on: true },
@@ -376,8 +376,8 @@ test('settings: the repository picked reads its clone, and without one only the 
   page,
 }) => {
   const repos = [
-    { repo: 'acme/app', paused: false, clone: '/home/sam/src/app' },
-    { repo: 'acme/site', paused: false, clone: null },
+    { repo: 'acme/app', workMode: 'build', clone: '/home/sam/src/app' },
+    { repo: 'acme/site', workMode: 'build', clone: null },
   ];
   await viewWith(
     page,
@@ -578,11 +578,11 @@ test('the view of agents edits model roles in the picked config layer', async ({
   expect(sent).toEqual([['/api/settings', { path: ['models', 'light'], scope: 'local', value: 'fast' }]]);
 });
 
-test('the Shortcuts view pauses a repository, shows the log lines while the status fails and leads to the Usage report view', async ({
+test('the Shortcuts view sets the work mode of a repository, shows the log lines while the status fails and leads to the Usage report view', async ({
   page,
 }) => {
   let sent: unknown;
-  let paused = false;
+  let workMode = 'build';
   await viewWith(
     page,
     {
@@ -591,28 +591,29 @@ test('the Shortcuts view pauses a repository, shows the log lines while the stat
         502,
         { code: 'command.failed', params: { command: 'cedarloom status', exitCode: 1, message: null } },
       ],
-      'GET /api/watcher/repos': () => [200, { repos: [{ repo: 'acme/site', paused }], findings: [] }],
-      'POST /api/watcher/pause': () => {
-        paused = true;
-        return [200, { output: 'paused acme/site\n' }];
+      'GET /api/watcher/repos': () => [200, { repos: [{ repo: 'acme/site', workMode }], findings: [] }],
+      'POST /api/watcher/mode': () => {
+        workMode = 'watch';
+        return [200, { output: 'mode watch acme/site\n' }];
       },
       'GET /api/report': () => [200, usageAnswer],
     },
     '/settings?tab=shortcuts',
   );
   page.on('request', (request) => {
-    if (request.method() === 'POST' && request.url().endsWith('/pause')) sent = request.postDataJSON();
+    if (request.method() === 'POST' && request.url().endsWith('/mode')) sent = request.postDataJSON();
   });
   await expect(page.getByRole('alert')).toContainText('cedarloom status');
   await expect(page.getByText('polled acme/site')).toBeVisible();
   await expect(page.getByText('no workers')).toBeVisible();
   const row = page.getByRole('row', { name: /acme\/site/ });
-  await expect(row).toContainText('Active');
   await expect(page.getByRole('link', { name: 'acme/docs#7' })).toBeVisible();
-  await page.getByRole('button', { name: 'Pause acme/site' }).click();
-  await expect(page.getByText('paused acme/site')).toBeVisible();
-  await expect(row).toContainText('Paused');
-  expect(sent).toEqual({ repo: 'acme/site' });
+  await row.getByRole('button', { name: 'Build: work mode of acme/site' }).click();
+  await expect(page.getByRole('menuitemradio', { name: /^Build/ })).toBeChecked();
+  await accessible(page);
+  await page.getByRole('menuitemradio', { name: /^Watch/ }).click();
+  await expect(row.getByRole('button')).toHaveText('Watch');
+  expect(sent).toEqual({ repo: 'acme/site', workMode: 'watch' });
   await accessible(page);
   await page.getByRole('link', { name: 'Open the usage report' }).click();
   await expect(page).toHaveURL(new URL('/cost?tab=usage', target.url).href);
@@ -623,7 +624,7 @@ test('the Shortcuts view pauses a repository, shows the log lines while the stat
 test('the needs-owner search of Shortcuts asks again when the repositories read anew name another owner', async ({
   page,
 }) => {
-  let repos = [{ repo: 'acme/site', paused: false }];
+  let repos = [{ repo: 'acme/site', workMode: 'build' }];
   const owners: string[][] = [];
   page.on('request', (request) => {
     const asked = new URL(request.url());
@@ -634,74 +635,19 @@ test('the needs-owner search of Shortcuts asks again when the repositories read 
     {
       ...machine,
       'GET /api/watcher/repos': () => [200, { repos, findings: [] }],
-      'POST /api/watcher/pause': () => {
+      'POST /api/watcher/mode': () => {
         repos = [
-          { repo: 'acme/site', paused: true },
-          { repo: 'beta/api', paused: false },
+          { repo: 'acme/site', workMode: 'watch' },
+          { repo: 'beta/api', workMode: 'build' },
         ];
-        return [200, { output: 'paused acme/site\n' }];
+        return [200, { output: 'mode watch acme/site\n' }];
       },
     },
     '/settings?tab=shortcuts',
   );
   await expect.poll(() => owners).toEqual([['acme']]);
-  await page.getByRole('button', { name: 'Pause acme/site' }).click();
+  await page.getByRole('button', { name: 'Build: work mode of acme/site' }).click();
+  await page.getByRole('menuitemradio', { name: /^Watch/ }).click();
   await expect(page.getByRole('row', { name: /beta\/api/ })).toBeVisible();
   await expect.poll(() => owners).toEqual([['acme'], ['acme', 'beta']]);
-});
-
-test('a paused repository on Shortcuts shows Paused and only Resume, then Active and only Pause once it resumes', async ({
-  page,
-}) => {
-  let paused = true;
-  await viewWith(
-    page,
-    {
-      ...machine,
-      'GET /api/watcher/repos': () => [200, { repos: [{ repo: 'acme/site', paused }], findings: [] }],
-      'POST /api/watcher/resume': () => {
-        paused = false;
-        return [200, { output: 'resumed acme/site\n' }];
-      },
-    },
-    '/settings?tab=shortcuts',
-  );
-  const row = page.getByRole('row', { name: /acme\/site/ });
-  await expect(row).toContainText('Paused');
-  await expect(row.getByRole('button')).toHaveText(['Resume']);
-  await row.getByRole('button', { name: 'Resume acme/site' }).click();
-  await expect(row).toContainText('resumed acme/site');
-  await expect(row).toContainText('Active');
-  await expect(row.getByRole('button')).toHaveText(['Pause']);
-  await expect(row.getByRole('button', { name: 'Pause acme/site' })).toBeEnabled();
-  await accessible(page);
-});
-
-test('a pause whose read of the repositories anew failed offers Resume beside Pause on Shortcuts', async ({ page }) => {
-  const failed = {
-    code: 'command.failed',
-    params: { command: 'cedarloom watch list --json', exitCode: 1, message: null },
-  };
-  let headers: Record<string, string> | undefined;
-  await viewWith(
-    page,
-    {
-      ...machine,
-      'GET /api/watcher/repos': () =>
-        headers === undefined
-          ? [200, { repos: [{ repo: 'acme/site', paused: false }], findings: [] }]
-          : [200, { repos: [{ repo: 'acme/site', paused: false }], findings: [] }, headers],
-      'POST /api/watcher/pause': () => {
-        headers = { age: '30', 'cedarloom-failure': encodeURIComponent(JSON.stringify(failed)) };
-        return [200, { output: 'paused acme/site\n' }];
-      },
-    },
-    '/settings?tab=shortcuts',
-  );
-  const row = page.getByRole('row', { name: /acme\/site/ });
-  await expect(row.getByRole('button')).toHaveText(['Pause']);
-  await row.getByRole('button', { name: 'Pause acme/site' }).click();
-  await expect(row).toContainText('paused acme/site');
-  await expect(row.getByRole('button')).toHaveText(['Pause', 'Resume']);
-  await accessible(page);
 });

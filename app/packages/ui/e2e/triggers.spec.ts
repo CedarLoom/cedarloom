@@ -12,6 +12,7 @@ const shipped = (name: string, trigger: string, flow: string, set: Record<string
   name,
   layer: 'default',
   enabledLayer: 'default',
+  workMode: null,
   flowLayer: 'default',
   builtin: true,
   enabled: true,
@@ -72,7 +73,7 @@ const answers: Answers = {
   ...dashboards,
   'GET /api/watcher/repos': () => [
     200,
-    { repos: [{ repo: 'acme/app', paused: false, clone: '/home/sam/src/app' }], findings: [] },
+    { repos: [{ repo: 'acme/app', workMode: 'build', clone: '/home/sam/src/app' }], findings: [] },
   ],
   'GET /api/triggers': () => [200, { repo: 'acme/app', triggers: TRIGGERS }],
   'GET /api/triggers/events': () => [200, recordedRead('triggers-events.json')],

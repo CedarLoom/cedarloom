@@ -1,12 +1,12 @@
 import './flows.css';
 import { Anchor, Button, Group, Stack, Text } from '@mantine/core';
 import { Link } from '@tanstack/react-router';
-import type { XYPosition } from '@xyflow/react';
-import { type KeyboardEvent, type ReactNode, useEffect, useState } from 'react';
+import { type KeyboardEvent, type ReactNode, useEffect } from 'react';
 import type { Api } from './api.ts';
 import { cloneQuery } from './config-clone.ts';
 import { useDraftCheck } from './flow-check.ts';
 import type { HistoryControls } from './flow-controls.tsx';
+import { changeIn, type FoundStep, stepAt } from './flow-branches.ts';
 import { FlowDiagram } from './flow-diagram.tsx';
 import {
   addStep,
@@ -26,7 +26,10 @@ import {
 } from './flow-draft.ts';
 import { FlowInspector } from './flow-inspector.tsx';
 import { STEP_ID_FIELD } from './flow-fields.tsx';
-import { runsByStep } from './flow-layout.ts';
+import { FlowOverview } from './flow-overview.tsx';
+import { TasksLegend } from './flow-parts.tsx';
+import { type FlowRun, runsByStep } from './flow-runs.ts';
+import { stepField } from './flow-step.ts';
 import { DefinitionPanel, ExtensionChecks } from './flow-panels.tsx';
 import { Load } from './load.tsx';
 import { text } from './message.ts';
@@ -48,9 +51,9 @@ interface WorkspaceProps {
   history: HistoryControls;
   onDuplicate: () => void;
   onPickStep: (step: string | undefined) => void;
+  /** Opens a step in the view Steps. */
+  onOpenStep: (step: string) => void;
   onChange: (next: FlowDraft) => void;
-  /** The session layout key of a draft not saved yet: each new or duplicated draft keeps its own moved steps. */
-  layoutKey: string | undefined;
 }
 
 const applyJson = (
@@ -64,26 +67,6 @@ const applyJson = (
   return { ok: true, formatted: JSON.stringify(parsed.template, null, 2) };
 };
 
-interface SessionLayout {
-  key: string;
-  moved: Readonly<Record<string, XYPosition>>;
-  onMove: (stepId: string, position: XYPosition) => void;
-  onReset: () => void;
-}
-
-// Moved steps keep their place while the template stays open; the flow file holds no layout.
-const useSessionLayout = (key: string): SessionLayout => {
-  const [state, setState] = useState<{ key: string; moved: Record<string, XYPosition> }>({ key, moved: {} });
-  const moved = state.key === key ? state.moved : {};
-  return {
-    key,
-    moved,
-    onMove: (stepId, position) =>
-      setState((prev) => ({ key, moved: { ...(prev.key === key ? prev.moved : {}), [stepId]: position } })),
-    onReset: () => setState({ key, moved: {} }),
-  };
-};
-
 type Mutate = (fn: (template: FlowTemplate) => FlowTemplate) => void;
 
 interface Editing {
@@ -91,7 +74,7 @@ interface Editing {
   check: ReturnType<typeof useDraftCheck>;
   invalidStep: string | undefined;
   onDelete: (stepIds: readonly string[], transitions: readonly { from: string; outcome: string }[]) => void;
-  onAddStep: (kind: string, position: XYPosition) => void;
+  onAddStep: (kind: string) => void;
   onRename: (stepId: string) => void;
   onKeyDown: (event: KeyboardEvent<HTMLDivElement>) => void;
 }
@@ -127,7 +110,7 @@ const keyActionOf = (event: KeyboardEvent, editable: boolean, selected: boolean)
   return event.key === 'F2' && selected ? 'rename' : undoKeyOf(event);
 };
 
-const useEditing = (p: WorkspaceProps, selected: string | undefined, positions: SessionLayout): Editing => {
+const useEditing = (p: WorkspaceProps, selected: string | undefined): Editing => {
   const { draft, onChange, onPickStep, history } = p;
   const check = useDraftCheck(p.client, p.clone, draft);
   const mutate: Mutate = (fn) => {
@@ -160,11 +143,14 @@ const useEditing = (p: WorkspaceProps, selected: string | undefined, positions: 
       );
       if (selected !== undefined && removed.includes(selected)) onPickStep(undefined);
     },
-    onAddStep: (kind, position) => {
-      const id = nextStepId(draft.template.steps, kind);
-      mutate((t) => addStep(t, id, kind));
-      positions.onMove(id, position);
-      onPickStep(id);
+    onAddStep: (kind) => {
+      const beside = stepAt(draft.template, selected);
+      const scope = beside?.scope ?? '';
+      const id = nextStepId((beside?.template ?? draft.template).steps, kind);
+      mutate((t) =>
+        changeIn(t, scope, (inside) => addStep(inside, id, kind, beside && stepField(beside.step, 'stage'))),
+      );
+      onPickStep(`${scope}${id}`);
     },
     onRename: (stepId) => {
       onPickStep(stepId);
@@ -177,32 +163,26 @@ const useEditing = (p: WorkspaceProps, selected: string | undefined, positions: 
 const FlowTabs = ({
   p,
   selected,
-  positions,
   editing,
+  runsMap,
 }: {
   p: WorkspaceProps;
   selected: string | undefined;
-  positions: SessionLayout;
   editing: Editing;
+  runsMap: ReadonlyMap<string, FlowRun[]>;
 }): ReactNode => {
   const { template, readOnly } = p.draft;
   const { mutate } = editing;
-  const diagram = (
+  const flow = { name: template.name, steps: template.steps, entry: template.entry, selectedId: selected, runsMap };
+  const overview = <FlowOverview {...flow} onOpen={p.onOpenStep} />;
+  const steps = (
     <FlowDiagram
-      key={positions.key}
-      name={template.name}
-      steps={template.steps}
-      entry={template.entry}
-      selectedId={selected}
+      {...flow}
       checks={p.shown?.extensionChecks ?? []}
-      runsMap={runsByStep(p.runs, p.shown?.id ?? template.id)}
       readOnly={readOnly}
-      moved={positions.moved}
       invalidStep={editing.invalidStep}
       check={editing.check}
       history={p.history}
-      onMove={positions.onMove}
-      onResetLayout={positions.onReset}
       onSelect={p.onPickStep}
       onRename={editing.onRename}
       onConnect={(fromId, outcome, toId) => mutate((t) => setTransition(t, fromId, outcome, toId))}
@@ -218,30 +198,36 @@ const FlowTabs = ({
       tabs={FLOWS_TABS}
       tab={p.tab}
       name={(one) => text('ui.flows.tab', { tab: one })}
-      panels={{ diagram, definition }}
+      panels={{ overview, steps, definition }}
     />
   );
 };
 
-/** The shown flow's name, a link to its triggers, its description and extension checks. */
+/** The shown flow's name, what runs in it, a link to its triggers, its description and extension checks. */
 export const FlowHeader = ({
   name,
   description,
   templateId,
   clone,
   checks,
+  facts,
 }: {
   name: string;
   description: string | undefined;
   templateId: string;
   clone: string | undefined;
   checks: NonNullable<WorkspaceProps['shown']>['extensionChecks'];
+  /** What runs in it, beside its name. */
+  facts: ReactNode;
 }): ReactNode => (
   <Stack gap={4}>
     <Group justify="space-between" align="center" wrap="wrap" gap="xs">
-      <Text fw={600} size="lg">
-        {name}
-      </Text>
+      <Group gap="sm">
+        <Text fw={600} size="lg">
+          {name}
+        </Text>
+        {facts}
+      </Group>
       {templateId !== '' && (
         <Anchor
           size="sm"
@@ -264,28 +250,42 @@ export const FlowHeader = ({
   </Stack>
 );
 
+// What the CLI, the live check and the journal say of the step at `place`: they name the flow's own steps alone, none of a branch.
+const factsOf = (
+  p: WorkspaceProps,
+  place: string,
+  check: Editing['check'],
+  runsMap: ReadonlyMap<string, FlowRun[]>,
+) => ({
+  shown: place.includes('/') ? null : p.shown,
+  runs: runsMap.get(place) ?? [],
+  error: check.state === 'invalid' && check.step === place ? check.message : undefined,
+});
+
 const WorkspacePanel = ({
   p,
   selected,
   editing,
+  runsMap,
 }: {
   p: WorkspaceProps;
-  selected: FlowTemplate['steps'][number] | undefined;
+  selected: FoundStep | undefined;
   editing: Editing;
+  runsMap: ReadonlyMap<string, FlowRun[]>;
 }): ReactNode => {
-  const { draft, shown, onChange, onPickStep } = p;
-  const { mutate, check } = editing;
-  const runs = runsByStep(p.runs, shown?.id ?? draft.template.id);
+  const { step, scope, template } = selected ?? { step: undefined, scope: '', template: p.draft.template };
+  // A step of a branch is edited as a step of that branch, by the same functions.
+  const mutate: Mutate = (fn) => editing.mutate((t) => changeIn(t, scope, fn));
+  const onPickStep = (id: string): void => p.onPickStep(`${scope}${id}`);
   return (
     <FlowInspector
-      draft={draft}
-      step={selected}
-      shown={shown}
-      runs={selected === undefined ? [] : (runs.get(selected.id) ?? [])}
+      draft={{ ...p.draft, template }}
+      step={step}
+      scope={scope}
+      {...factsOf(p, `${scope}${step?.id ?? ''}`, editing.check, runsMap)}
       catalog={p.catalog}
       knownModels={p.knownModels}
       hasClone={p.hasClone}
-      error={check.state === 'invalid' && check.step === selected?.id ? check.message : undefined}
       onPick={onPickStep}
       onDuplicate={p.onDuplicate}
       onPatchStep={(id, patch) => {
@@ -294,9 +294,15 @@ const WorkspacePanel = ({
         if (typeof nextId === 'string' && nextId !== '' && nextId !== id) onPickStep(nextId);
       }}
       onSetTransition={(id, outcome, target) => mutate((t) => setTransition(t, id, outcome, target))}
-      onRemoveStep={(id) => editing.onDelete([id], [])}
+      onRemoveStep={(id) => {
+        if (scope === '') editing.onDelete([id], []);
+        else {
+          mutate((t) => removeStep(t, id));
+          p.onPickStep(scope.split('/').slice(0, -2).join('/'));
+        }
+      }}
       onPatchMeta={(patch) => mutate((t) => updateMeta(t, patch))}
-      onScope={(scope) => onChange({ ...draft, scope, dirty: true })}
+      onScope={(to) => p.onChange({ ...p.draft, scope: to, dirty: true })}
       onGate={(risk, field, value) => mutate((t) => updateGate(t, risk, field, value))}
     />
   );
@@ -305,9 +311,12 @@ const WorkspacePanel = ({
 const FlowWorkspace = (p: WorkspaceProps): ReactNode => {
   const { draft, shown } = p;
   const { template } = draft;
-  const selected = template.steps.find((s) => s.id === p.stepId);
-  const positions = useSessionLayout(p.layoutKey ?? shown?.id ?? template.id);
-  const editing = useEditing(p, selected?.id, positions);
+  const selected = stepAt(template, p.stepId);
+  const place = selected === undefined ? undefined : p.stepId;
+  const editing = useEditing(p, place);
+  const runsMap = runsByStep(p.runs, shown?.id ?? template.id, template.steps);
+  // The overview takes the whole width: a click on a step opens it beside its panel in the view Steps.
+  const whole = p.tab === undefined || p.tab === 'overview';
   return (
     <Stack gap="md">
       <FlowHeader
@@ -316,11 +325,12 @@ const FlowWorkspace = (p: WorkspaceProps): ReactNode => {
         templateId={shown?.id ?? template.id}
         clone={p.clone}
         checks={shown?.extensionChecks ?? []}
+        facts={<TasksLegend count={[...runsMap.values()].reduce((sum, runs) => sum + runs.length, 0)} />}
       />
       {/* Focusable by click alone, so the keys reach it after a click on the canvas background. */}
-      <div className="flows-workspace" tabIndex={-1} onKeyDown={editing.onKeyDown}>
-        <FlowTabs p={p} selected={selected?.id} positions={positions} editing={editing} />
-        <WorkspacePanel p={p} selected={selected} editing={editing} />
+      <div className="flows-workspace" data-whole={whole} tabIndex={-1} onKeyDown={editing.onKeyDown}>
+        <FlowTabs p={p} selected={place} editing={editing} runsMap={runsMap} />
+        {!whole && <WorkspacePanel p={p} selected={selected} editing={editing} runsMap={runsMap} />}
       </div>
     </Stack>
   );
@@ -362,8 +372,8 @@ export const FlowStage = (p: StageProps): ReactNode => {
     clone: p.clone,
     hasClone: p.clone !== undefined,
     onPickStep: p.onPickStep,
+    onOpenStep: p.onOpenStep,
     onChange: p.onChange,
-    layoutKey: p.layoutKey,
   };
   const draft = p.draft;
   const stale = draft !== null && draft.expect !== 'none' && p.stale;

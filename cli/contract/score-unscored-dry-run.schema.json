@@ -43,6 +43,12 @@
               ]
             }
           },
+          "unreadable": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "tokens": {
             "type": "integer",
             "minimum": 0,

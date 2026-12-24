@@ -55,7 +55,6 @@ export const codex = {
   install: (ref) => [`codex plugin marketplace add ${REPOSITORY}@${ref}`, `codex plugin add ${PLUGIN_ID}`],
   repair: null,
   projectFolders: false,
-  benchesNewModels: false,
   marksSubagents: true,
   envVersion: () => null,
   stateFolder: codexFolder,

@@ -6,7 +6,7 @@ import { pluginScript } from '../plugin.mts';
 import { run } from '../process.mts';
 import { printable } from '../values.mts';
 
-type Graded = { task: string; jobs?: { job: string | null; scorers: string[]; tokens: number }[]; tokens?: number; rows?: { job: string | null; scorer: string; label: string; score: number; passed: boolean; reason: string }[]; error?: string };
+type Graded = { task: string; jobs?: { job: string | null; scorers: string[]; tokens: number }[]; unreadable?: string[]; tokens?: number; rows?: { job: string | null; scorer: string; label: string; score: number; passed: boolean; reason: string }[]; error?: string };
 export default command({
   help: { order: 410, text: `  score <owner/repo#n> [--dry-run] [--json]
                                    grade one task's jobs with the rubric scorers; --dry-run: its jobs, scorers and estimated tokens, no judge call` },
@@ -30,7 +30,7 @@ export default command({
     const tasks = 'tasks' in parsed ? parsed.tasks : [parsed];
     if (!tasks.length && !c.dryRun) console.log('no unscored task');
     for (const t of tasks) {
-      const lines = [...(t.jobs ?? []).map((j) => `${j.job ?? 'session'}: ${j.scorers.join(', ')} (about ${j.tokens} tokens)`), ...(t.rows ?? []).map((r) => `${r.job ?? 'session'}: ${r.scorer} ${r.label} (${r.score}${r.passed ? ', passed' : ''}): ${r.reason}`)];
+      const lines = [...(t.jobs ?? []).map((j) => `${j.job ?? 'session'}: ${j.scorers.join(', ')} (about ${j.tokens} tokens)`), ...(t.rows ?? []).map((r) => `${r.job ?? 'session'}: ${r.scorer} ${r.label} (${r.score}${r.passed ? ', passed' : ''}): ${r.reason}`), ...(t.unreadable ?? []).map((job) => `${job}: cannot be scored, its transcript cannot be read`)];
       const head = tasks.length > 1 ? `${t.task}: ` : '';
       if (t.error !== undefined) console.log(printable(`${head}refused: ${t.error}`));
       else if (!lines.length) { if (!c.dryRun || tasks.length > 1) console.log(printable(`${head}${c.dryRun ? 'nothing to grade' : 'nothing graded: no job of the task was due, or each judge call failed (see the lines above)'}`)); }

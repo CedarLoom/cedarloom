@@ -1,4 +1,4 @@
-// Running a bench suite: the harness of each run, the CedarLoom version a configuration pins, the checks before the first run, and each
+// Running a bench suite: the CedarLoom version a configuration pins, the checks before the first run, and each
 // task in each configuration k times, one line of bench.jsonl per run.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -15,59 +15,34 @@ import { approvedAgentPlugins } from '@cedarloom/extensions/plugins';
 import { composeProject, git, INLINE, refuseFallback, unloaded, workerEnv, workerSettings } from '@cedarloom/providers/session/worker';
 import { hookFreeGit } from '@cedarloom/shared/git';
 import { escaped } from '@cedarloom/shared/child';
-import { configHome, originRepo, resolveConfig } from '@cedarloom/config/config';
+import { originRepo, resolveConfig } from '@cedarloom/config/config';
 import type { Risk } from '@cedarloom/shared/ranks';
 import { advanceFlowRun, type FlowHooks, flowWorktree, localSteps, startFlowRun } from '@cedarloom/watcher/flow-runner';
 import { readResult } from '@cedarloom/providers/session/worker-files';
 import type { Status } from '@cedarloom/contracts/session';
 import { stateFolder } from '@cedarloom/shared/state';
-import { type Configuration, isObject, labelOf, modelLabel, type Reviewer, type Run, spent, type StepSpend, type Variant } from '@cedarloom/watcher/bench-lines';
+import { type Configuration, type Defect, isObject, labelOf, leavesOf, modelLabel, type Reviewer, type Run, spent, type StepSpend } from '@cedarloom/watcher/bench-lines';
 import { reap } from '@cedarloom/shared/leftovers';
 import { requireProgram, withLockAsync } from '@cedarloom/shared/lock';
 import { sameRepo } from '@cedarloom/shared/repository';
-import { diffReviewers, type Suite } from '@cedarloom/watcher/bench-suite';
+import { diffReviewers, type Suite, type Task } from '@cedarloom/watcher/bench-suite';
 import { versionAt } from './claude.mts';
-import { check, checkEnvOf, cloneAt, findingsLeft, install, launched, readsAnswer, retainTrial, scoreKey, screen, writeReference } from './grade.mts';
+import { atCommit, check, checkEnvOf, cloneAt, findingsLeft, gapLines, install, judged, launched, readsAnswer, retainTrial, scoreKey, screen, writeReference } from './grade.mts';
+import { factsOf, scopeOf } from './facts.mts';
+import { BENCH_REPO, changedSettings, configFolder, flowLabels, flowSteps, harness, type Launch, launches, ownFolders, usageRoom, withConfig } from './harness.mts';
 import { BENCH_HOSTS } from './hosts.mts';
 import { type Doc, type Env, said, type Session, sumOf, TRANSCRIPT_MAX, usageOf } from './session.mts';
-import { riskOf } from './suite.mts';
+import { refuseUnread, riskOf, tagged } from './suite.mts';
 
 const RUN_MS = 60 * 60_000;
-const PREAMBLE = `# Task
-
-Build the change the task below asks for, in this repository.
-
-- Finish at a local commit on the current branch. Leave nothing uncommitted.
-- There is no GitHub remote: \`origin\` is a local bare repository. Open no pull request, and call no GitHub command or API.
-- Nobody answers questions. Decide each open point by the safest option and go on.
-
-The task:`;
-const NO_REVIEW = 'Skip the review and fix steps of the workflow: no reviewer reviews this change.';
-const NO_RECHECK = 'Skip the recheck of the workflow\'s fix step: after a fix round, no reviewer reviews the fix diff.';
-// The variables that carry a forge credential: a worker of the bench gets none.
-const FORGE_VARS = /^(?:GH|GITHUB|GITLAB|GLAB|GITEA|TEA|FORGEJO|CODEBERG|BITBUCKET|AZURE_DEVOPS)_/;
-// The entries of the user's config folder a run's config folder does not link: CedarLoom's config, which the run replaces, and each
-// forge CLI's login.
-const UNLINKED = new Set(['cedarloom', 'gh', 'glab-cli', 'tea', 'forgejo-cli']);
+// The variables that carry a forge credential, or name your state folder: a worker of the bench gets none.
+const OWNERS_VARS = /^(?:(?:GH|GITHUB|GITLAB|GLAB|GITEA|TEA|FORGEJO|CODEBERG|BITBUCKET|AZURE_DEVOPS)_|CEDARLOOM_STATE_DIR$)/;
 // A run's git reads no global or system config, so no credential helper of yours (a keychain's, gh's) answers a worker; the clone
 // holds the commit identity.
 const NO_GIT_CREDENTIALS = { GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1', GIT_TERMINAL_PROMPT: '0' };
 
 // The only repository a pinned version's plugin code comes from.
 const SOURCE = 'https://github.com/CedarLoom/cedarloom.git';
-
-// The harness of a run in variant, from the full one: the user config the run's hooks read, the extension agent plugin folders
-// and the prompt. Each variant switches off one layer and keeps the rest as full has it. review, the configuration's,
-// becomes the user config's one reviewer.
-export function harness(variant: Variant, base: Doc, plugins: string[], prompt: string, review?: Reviewer): { user: Doc; plugins: string[]; prompt: string } {
-  const user = review === undefined ? base : { ...base, models: { ...(isObject(base['models']) ? base['models'] : {}), review: [[review]] } };
-  const full = { user, plugins, prompt: `${PREAMBLE}\n\n${prompt}` };
-  if (variant === 'no-plugins') return { ...full, plugins: [] };
-  if (variant === 'no-rules') return { ...full, user: { ...user, features: { ...(isObject(user['features']) ? user['features'] : {}), rules: false } } };
-  if (variant === 'no-review') return { ...full, prompt: `${full.prompt}\n\n${NO_REVIEW}` };
-  if (variant === 'no-recheck') return { ...full, prompt: `${full.prompt}\n\n${NO_RECHECK}` };
-  return full;
-}
 
 // The CedarLoom plugin folder of version, checked out of source into a new folder under dir, and its commit. A release v<x.y.z> is its
 // Claude Code bundle on the generated tag plugin-v<x.y.z>. A branch, another tag, a commit id, or pull/<n> (the head of that pull
@@ -148,47 +123,69 @@ const loaderOf = (plugin: string) => {
 // Why a pinned plugin's own config loader would not run its workers on the variant's user config, undefined when it would: it refuses
 // that config (an older version refuses a key it does not know, and its hooks then leave the whole user config out), or no-rules does
 // not turn its rules off; a version without one is refused too. The loader runs in a new empty project folder under dir.
-function loaderRefusal(plugin: string, { variant, review }: Configuration, user: Doc, env: Env, dir: string): string | undefined {
+function loaderRefusal(plugin: string, c: Configuration, user: Doc, env: Env, dir: string): string | undefined {
   const loader = loaderOf(plugin) ?? '';
   try { readFileSync(loader); } catch { return 'it holds no config loader that its hooks/claude-code.json starts'; }
   const at = mkdtempSync(join(dir, 'loader-'));
   mkdirSync(join(at, 'project'));
   let features: unknown;
   try {
-    const out = execFileSync(process.execPath, [loader, join(at, 'project'), '--json'], { env: { ...env, XDG_CONFIG_HOME: configFolder(at, env, harness(variant, user, [], '', review).user) }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 << 20, timeout: 60_000, killSignal: 'SIGKILL', windowsHide: true });
+    const out = execFileSync(process.execPath, [loader, join(at, 'project'), '--json'], { env: { ...env, XDG_CONFIG_HOME: configFolder(at, env, harness(c, user, [], '').user) }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 << 20, timeout: 60_000, killSignal: 'SIGKILL', windowsHide: true });
     features = (JSON.parse(out) as Doc)['features'];
   } catch (e) {
     return `its config loader refuses the run's user config: ${said(e)}`;
   }
-  if (variant === 'no-rules' && !(isObject(features) && features['rules'] === false)) return 'its config loader does not turn features.rules off for no-rules';
+  if (c.variant === 'no-rules' &&!(isObject(features) && features['rules'] === false)) return 'its config loader does not turn features.rules off for no-rules';
   return undefined;
 }
 
-// The run's config folder: a link to each entry of the user's config folder but cedarloom and the forge CLIs' logins, and cedarloom/cedarloom.json
-// with the harness's user config.
-function configFolder(dir: string, env: Env, user: Doc): string {
-  const folder = join(dir, 'config');
-  mkdirSync(join(folder, 'cedarloom'), { recursive: true });
-  let names: string[] = [];
-  try { names = readdirSync(configHome(env)); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
-  for (const name of names.filter((n) => !UNLINKED.has(n))) symlinkSync(join(configHome(env), name), join(folder, name));
-  writeFileSync(join(folder, 'cedarloom', 'cedarloom.json'), `${JSON.stringify(user, null, 2)}\n`);
-  return folder;
-}
-
 // source: where pinned versions come from, CedarLoom/cedarloom on GitHub; tests name a local repository. maxTokens: the tokens the
-// suite run may spend, none without it.
-type Options = { repo: string; k: number; maxTokens?: number | null; now?: () => Date; log?: (line: string) => void; timeoutMs?: number; source?: string };
+// suite run may spend, none without it. ccusage: the script that prices the runs, none installed without it.
+type Options = { repo: string; k: number; maxTokens?: number | null; now?: () => Date; log?: (line: string) => void; timeoutMs?: number; source?: string; ccusage?: string };
+
+// The models the runs of each configuration of suite start sessions of, by its label, with its user config over the project config in repo.
+// Throws what the config or the bench refuses of one: its settings, its flow, an agent whose tokens are unread, a rules file
+// that cannot be read, or, on a scanned host, monitor.scripts off.
+export function readied(suite: Suite, repo: string, env: Env, user: Doc): Map<string, Launch[]> {
+  const risks = [...new Set(suite.tasks.map((t) => runRisk(t, suite)))];
+  return new Map(suite.configurations.map((c) => [labelOf(c), withConfig(c, repo, env, user, (own, config) => {
+    const flow = c.flow === undefined ? undefined : flowSteps(c, repo, own, config, risks);
+    const models = launches(c, flow?.steps ?? [], config.models, risks);
+    refuseUnread(c, models);
+    if (!config.monitor.scripts && launched(c).some((m) => BENCH_HOSTS[m.agent].scanned)) throw new Error(`${labelOf(c)}: its tokens come from the usage scan, which monitor.scripts turns off`);
+    try { textsOf(c, null); } catch (e) { throw new Error(`${labelOf(c)}: its rules file cannot be read: ${(e as Error).message}`); }
+    return models;
+  })]));
+}
+// readied at the commit each task starts at, where its runs read their project config and flow: a configuration's models over all tasks.
+async function readiedAt(suite: Suite, repo: string, refs: { start: string }[], env: Env, user: Doc): Promise<Map<string, Launch[]>> {
+  const models = new Map<string, Launch[]>(suite.configurations.map((c) => [labelOf(c), []]));
+  for (const [t, task] of suite.tasks.entries()) {
+    let at: Map<string, Launch[]>;
+    try { at = await atCommit(repo, refs[t]!.start, async (clone) => readied({ ...suite, tasks: [task] }, clone, env, user)); } catch (e) { throw new Error(`${task.title}: ${(e as Error).message}`); }
+    for (const [label, own] of at) models.get(label)!.push(...own);
+  }
+  return models;
+}
+// The hash of what a configuration names and its label does not hold: its flow's template and its rules file's text; undefined without either.
+function textsOf(c: Configuration, planHash: string | null): string | undefined {
+  const rules = c.settings?.['rules'], extra = isObject(rules) && typeof rules['extra'] === 'string' ? rules['extra'] : null;
+  if (planHash === null && extra === null) return undefined;
+  return createHash('sha256').update(JSON.stringify([planHash, extra === null ? null : readFileSync(extra, 'utf8')])).digest('hex').slice(0, 16);
+}
+// The risk class a flow run of task takes: an unknown one runs as elevated.
+const runRisk = (task: Task, suite: Suite): Risk => { const risk = riskOf(task, suite); return risk === 'unknown' ? 'elevated' : risk; };
+// The document of the user config file, {} without one.
+export const userDoc = (config: ReturnType<typeof resolveConfig>): Doc => (config.files.user === undefined ? {} : JSON.parse(readFileSync(config.files.user, 'utf8')) as Doc);
 
 // The commits of each task's start and merge, after the checks a run would fail on, so a suite that cannot run spends nothing: each
 // agent a configuration launches as a worker of the user config's workerPermissionMode, as the plain provider refuses a
-// worker there and, on a scanned host, with monitor.scripts on for the usage scan, no-plugins with at least one approved extension agent plugin, and
-// no-rules by the loader on the commit's project config under the no-rules user config: refused, or turning features.rules on; and a
-// task whose repo is not origin, the owner/repo of the origin of the repository bench run runs in.
+// worker there, no-plugins with at least one approved extension agent plugin, and
+// no-rules by the loader on the commit's project config under the no-rules user config: refused, or turning features.rules on; a setting
+// the commit's project config sets too; and a task whose repo is not origin, the owner/repo of the origin of the repository bench run runs in.
 function preflight(suite: Suite, repo: string, origin: string | null, config: ReturnType<typeof resolveConfig>, env: Env, user: Doc, extPlugins: string[]): { start: string; merge?: string }[] {
   for (const c of suite.configurations) for (const m of launched(c)) {
     const w = workerOf({ agent: m.agent, 'permission-mode': config.workerPermissionMode, model: m.model, effort: m.effort });
-    if (BENCH_HOSTS[m.agent].scanned && !config.monitor.scripts) throw new Error(`${labelOf(c)}: its tokens come from the usage scan, which monitor.scripts turns off`);
     agent(m.agent).refuseHooksOff?.();
     refuseFallback(requireProgram(agent(m.agent).program), w, repo);
     if (c.variant === 'no-plugins' && !extPlugins.length) throw new Error(`${labelOf(c)}: no approved extension declares an agent plugin to switch off`);
@@ -201,14 +198,20 @@ function preflight(suite: Suite, repo: string, origin: string | null, config: Re
     const ref = t.startingRepoRefs[0]!;
     const sha = commit('startingRepoRefs', ref);
     const merge = t.mergeRef === undefined ? {} : { merge: commit('mergeRef', t.mergeRef) };
+    // A file of the commit, null where it has none.
+    const shown = (path: string) => { try { return git(repo, 'show', `${sha}:${path}`); } catch { return null; } };
+    const project = shown('cedarloom.json');
+    const theirs = project === null ? [] : leavesOf(JSON.parse(project) as Doc).map(([path]) => path);
+    for (const c of suite.configurations) {
+      const taken = leavesOf(c.settings ?? {}).map(([path]) => path).find((path) => theirs.some((their) => their === path || their.startsWith(`${path}.`) || path.startsWith(`${their}.`)));
+      if (taken !== undefined) throw new Error(`${t.title}: ${labelOf(c)}: the project config at ${ref} sets ${taken} too, so the configuration's may not count`);
+    }
     if (suite.configurations.some((c) => c.variant === 'no-rules')) {
       const dir = mkdtempSync(join(tmpdir(), 'cedarloom-bench-'));
       try {
-        let project: string | null = null;
-        try { project = git(repo, 'show', `${sha}:cedarloom.json`); } catch { /* the commit has none */ }
         if (project !== null) writeFileSync(join(dir, 'cedarloom.json'), project);
         let rules: boolean;
-        try { rules = resolveConfig({ project: dir, env: { ...env, XDG_CONFIG_HOME: configFolder(dir, env, harness('no-rules', user, [], '').user) } }).features.rules; } catch (e) { throw new Error(`${t.title}: no-rules at ${ref}: ${(e as Error).message}`); }
+        try { rules = resolveConfig({ project: dir, env: { ...env, XDG_CONFIG_HOME: configFolder(dir, env, harness({ variant: 'no-rules' }, user, [], '').user) } }).features.rules; } catch (e) { throw new Error(`${t.title}: no-rules at ${ref}: ${(e as Error).message}`); }
         if (rules) throw new Error(`${t.title}: the project config at ${ref} turns features.rules on, which no-rules cannot switch off`);
       } finally {
         rmSync(dir, { recursive: true, force: true });
@@ -220,7 +223,8 @@ function preflight(suite: Suite, repo: string, origin: string | null, config: Re
 
 // The latest bench run's state in the state folder: { suite, started, pid } while it runs, then also ended and stopped (why it stopped
 // early, null when it ran each planned run). The app reads it to tell a running suite from a stopped one.
-const BENCH_RUN = 'bench-run.json';
+export const BENCH_RUN = 'bench-run.json';
+export const BENCH_LOCK = 'bench-run.lock';
 
 // Runs each task in each configuration k times and appends each run to bench.jsonl as it ends. Before the first run it runs each
 // task's checks at its start and its merge, its reference files written over the clone, and refuses the suite, naming each task they
@@ -241,7 +245,7 @@ export async function runSuite(suite: Suite, options: Options): Promise<{ runs: 
     writeFileAtomic(file, JSON.stringify({ suite: suite.name, started, pid: process.pid, ...more }));
   };
   mkdirSync(folder, { recursive: true, mode: 0o700 });
-  return withLockAsync(join(folder, 'bench-run.lock'), async () => {
+  return withLockAsync(join(folder, BENCH_LOCK), async () => {
     state({});
     try {
       const ran = await suiteRuns(suite, { ...options, now }, started);
@@ -254,22 +258,25 @@ export async function runSuite(suite: Suite, options: Options): Promise<{ runs: 
   });
 }
 
-// A flow run of c on prompt in clone: the watcher's flow runner runs c's flow template there with no forge, its state under dir (so no
-// watcher on the machine sees it), its build steps on c's model and its reviews on c's review where it names one. Each agent step runs
+type FlowSession = Session & { rounds: number; halted?: string; reviewModels: string[]; steps: StepSpend[]; questions: number };
+// A flow run of c on prompt in clone: the watcher's flow runner runs c's flow template there with no forge, in the run's own
+// environment env (so no watcher on the machine sees it) and under config, the run's, its build steps on c's model and its reviews on c's review where it names one. Each agent step runs
 // as one session (session, on cap tokens and the time left of timeoutMs); a pull request step passes, as the task's checks grade the
 // run's end instead, and an owner gate is approved. The run's end leaves its final commit checked out in clone. rounds: the fix steps
-// it started; steps: each agent step's session and its tokens.
-async function flowWork(c: Configuration, risk: Risk, prompt: string, clone: string, dir: string, config: ReturnType<typeof resolveConfig>, cap: number, timeoutMs: number, session: (w: Worker, prompt: string, cwd: string, cap: number, timeoutMs: number) => Promise<Session>, interrupted: () => boolean): Promise<Session & { rounds: number; halted?: string; reviewModels: string[]; steps: StepSpend[] }> {
-  const previous = process.env['XDG_STATE_HOME'], previousDir = process.env['CEDARLOOM_STATE_DIR'];
-  process.env['XDG_STATE_HOME'] = join(dir, 'state');
-  delete process.env['CEDARLOOM_STATE_DIR'];
-  const out: Session & { rounds: number; halted?: string; reviewModels: string[]; steps: StepSpend[] } = { tokens: usageOf({}), account: null, capped: false, timedOut: false, error: null, halt: false, calls: '', transcript: '', models: [], reviewModels: [], rounds: 0, steps: [] };
+// it started; steps: each agent step's session and its tokens; questions: those its steps ended with.
+async function flowWork(c: Configuration, risk: Risk, prompt: string, clone: string, env: Env, config: ReturnType<typeof resolveConfig>, cap: number, timeoutMs: number, session: (w: Worker, prompt: string, cwd: string, cap: number, timeoutMs: number) => Promise<Session>, interrupted: () => boolean): Promise<FlowSession> {
+  // The flow runner reads its folders, and starts its script steps, from this process's environment.
+  const yours = { ...process.env };
+  const become = (to: Env) => { for (const name of Object.keys(process.env)) if (to[name] === undefined) delete process.env[name]; Object.assign(process.env, to); };
+  become(env);
+  const out: FlowSession = { tokens: usageOf({}), account: null, capped: false, timedOut: false, error: null, halt: false, calls: '', transcript: '', models: [], refused: 0, asked: 0, reviewModels: [], rounds: 0, steps: [], questions: 0 };
+  const plus = (a: number | null, b: number | null) => (a === null || b === null ? null : a + b);
   const deadline = Date.now() + timeoutMs;
   let head: string | null = null;
   try {
     const hooks: FlowHooks = { pullRequest: (_state, step) => ({ outcome: step.kind === 'gate' ? 'approved' : 'ok' }), approve: () => true, ending: (state) => { head = git(flowWorktree(state.runId), 'rev-parse', 'HEAD'); } };
     const asked = (m: Reviewer) => ({ candidates: [{ agent: m.agent, model: m.model, ...(m.effort === undefined ? {} : { effort: m.effort }) }], from: 'cli' as const, asked: [`bench ${modelLabel(m)}`] });
-    const runId = startFlowRun({ repo: 'bench/local', clone, base: 'main', branch: 'bench', issue: null, body: prompt, risk, labels: [], models: { build: asked(c), ...(c.review === undefined ? {} : { review: asked(c.review) }) }, taskKeys: [], template: c.flow!, sandbox: 'none', files: [], config }, hooks);
+    const runId = startFlowRun({ repo: BENCH_REPO, clone, base: 'main', branch: 'bench', issue: null, body: prompt, risk, labels: flowLabels(config, risk),models: { build: asked(c), ...(c.review === undefined ? {} : { review: asked(c.review) }) }, taskKeys: [], template: c.flow!, sandbox: 'none', files: [], config }, hooks);
     // The run's work so far, left checked out in clone, for a run that ends early as for one that ends.
     const land = () => git(clone, 'checkout', '-q', '--detach', git(flowWorktree(runId), 'rev-parse', 'HEAD'));
     for (;;) {
@@ -295,7 +302,7 @@ async function flowWork(c: Configuration, risk: Risk, prompt: string, clone: str
         if (step.role === 'fix' && ran !== null) out.rounds++;
         if (ran !== null) out.steps.push({ step: step.step, agent: a, model, tokens: ran.tokens });
         if (ran?.halt) out.halted = a;
-        if (ran !== null) Object.assign(out, { tokens: sumOf(out.tokens, ran.tokens), account: out.account ?? ran.account, capped: ran.capped, timedOut: ran.timedOut, error: ran.error, halt: ran.halt, calls: out.calls + ran.calls, transcript: (out.transcript + ran.transcript).slice(-TRANSCRIPT_MAX) });
+        if (ran !== null) Object.assign(out, { tokens: sumOf(out.tokens, ran.tokens), account: out.account ?? ran.account, capped: ran.capped, timedOut: ran.timedOut, error: ran.error, halt: ran.halt, calls: out.calls + ran.calls, transcript: (out.transcript + ran.transcript).slice(-TRANSCRIPT_MAX), refused: plus(out.refused, ran.refused), asked: plus(out.asked, ran.asked), ...(ran.unmeasured ? { unmeasured: true as const } : {}) });
         // A review's model is not the configuration's: together they would name another row.
         if (ran !== null) {
           const into = a === c.agent && model === c.model ? out.models : out.reviewModels;
@@ -308,26 +315,28 @@ async function flowWork(c: Configuration, risk: Risk, prompt: string, clone: str
         }
         let result: Status['result'] = null;
         try { result = readResult(step.tree, () => ''); } catch (e) { result = { question: null, reason: said(e) }; }
+        if (result?.question) out.questions++;
         step.end({ status: result?.reason ? 'failed' : 'done', result, ...(result?.reason ? { reason: result.reason } : {}) });
       }
     }
     if (head !== null) git(clone, 'checkout', '-q', '--detach', head);
     return out;
   } finally {
-    if (previous === undefined) delete process.env['XDG_STATE_HOME']; else process.env['XDG_STATE_HOME'] = previous;
-    if (previousDir !== undefined) process.env['CEDARLOOM_STATE_DIR'] = previousDir;
+    become(yours);
   }
 }
 
 // The suite run of runSuite, started at started.
-async function suiteRuns(suite: Suite, { repo, k, maxTokens = null, now = () => new Date(), log = console.error, timeoutMs = RUN_MS, source = SOURCE }: Options, started: string): Promise<{ runs: Run[]; stopped: string | null; refused: Map<string, string> }> {
+async function suiteRuns(suite: Suite, { repo, k, maxTokens = null, now = () => new Date(), log = console.error, timeoutMs = RUN_MS, source = SOURCE, ccusage = '' }: Options, started: string): Promise<{ runs: Run[]; stopped: string | null; refused: Map<string, string> }> {
   const env = workerEnv();
   const config = resolveConfig({ project: repo, env });
-  const user = config.files.user === undefined ? {} : JSON.parse(readFileSync(config.files.user, 'utf8')) as Doc;
+  const user = userDoc(config);
   const origin = originRepo(repo) ?? null;
   const extPlugins = suite.configurations.some((c) => BENCH_HOSTS[c.agent].pluginFolders) ? approvedAgentPlugins(env) : [];
   const refs = preflight(suite, repo, origin, config, env, user, extPlugins);
-  // The tokens of the final-diff reviews and their judges, which count toward maxTokens with the runs'.
+  const models = await readiedAt(suite, repo, refs, env, user);
+  const room = usageRoom(config, env, [...new Set([...models.values()].flat().map((m) => m.agent))], () => now().getTime());
+  // The tokens of the prompts' screens and of the final-diff reviews and their judges, which count toward maxTokens with the runs'.
   let reviewed = 0;
   const counted: Judge = (c, prompt) => {
     const answer = runChild(c, prompt);
@@ -345,7 +354,7 @@ async function suiteRuns(suite: Suite, { repo, k, maxTokens = null, now = () => 
   try {
     let screened;
     try { screened = await screen(suite, repo, refs, env, (s) => { stop = s; }, () => interrupted); } catch (e) { if (interrupted) return { runs, stopped: 'interrupted', refused }; throw e; }
-    const { wrong, references } = screened;
+    const { wrong, references, before } = screened;
     stop = null;
     if (interrupted) return { runs, stopped: 'interrupted', refused };
     if (wrong.length) throw new Error(`each task's checks must fail at its start and pass at its merge: ${wrong.join('; ')}`);
@@ -363,68 +372,91 @@ async function suiteRuns(suite: Suite, { repo, k, maxTokens = null, now = () => 
       const why = pinned === undefined ? unusable.get(c.version) : loaderRefusal(pinned.folder, c, user, env, versions);
       if (why !== undefined) { refused.set(labelOf(c), why); log(`${labelOf(c)}: refused, ${why}`); }
     }
-    // A configuration that launches an agent the watcher holds at its usage limit (limits.json, the whole agent) starts no run before its
-    // reset.
-    let limits: Doc = {};
-    try { limits = JSON.parse(readFileSync(join(stateFolder(env), 'watcher', 'limits.json'), 'utf8')) as Doc; } catch { /* none held */ }
+    // A configuration whose accounts have no room for a worker starts no run.
     for (const c of suite.configurations) {
-      const held = launched(c).find((m) => typeof limits[m.agent] === 'string' && Date.parse(limits[m.agent] as string) > now().getTime());
-      if (!refused.has(labelOf(c)) && held !== undefined) { refused.set(labelOf(c), `${held.agent} is at its usage limit until ${limits[held.agent] as string}`); log(`${labelOf(c)}: refused, ${refused.get(labelOf(c))}`); }
+      const why = refused.has(labelOf(c)) ? undefined : room(models.get(labelOf(c))!);
+      if (why !== undefined) { refused.set(labelOf(c), why); log(`${labelOf(c)}: refused, ${why}`); }
     }
+    // A task whose prompt leaves out what its tests check measures the prompt, so the run names it and goes on.
+    if (refused.size < suite.configurations.length) for (const line of gapLines(suite, env, repo, counted)) log(line);
     const cells = suite.tasks.flatMap((t) => suite.configurations.filter((c) => !refused.has(labelOf(c))).map((c) => ({ task: t.title, configuration: c })));
     const planned = cells.length * k;
     const installed = new Map([...new Set(suite.configurations.map((c) => c.agent))].map((a) => [a, BENCH_HOSTS[a].installedVersion?.(env, repo) ?? null]));
     // The agents whose run ended at their usage limit or signed out: their later runs are skipped, the others' go on.
     const out = new Map<string, string>();
-    // A configuration whose build or review agent is cut off cannot finish a run.
-    const cut = (c: Configuration) => out.has(c.agent) || (c.review !== undefined && out.has(c.review.agent));
+    // The configurations whose accounts had no room left for a run, with why.
+    const full = new Map<string, string>();
+    // A configuration with the agent of one of its sessions cut off cannot finish a run.
+    const cut = (c: Configuration) => full.has(labelOf(c)) || models.get(labelOf(c))!.some((m) => out.has(m.agent));
+    const stops = () => [...out.values(), ...full.values()].join('; ');
+    const done = () => suite.configurations.every((o) => refused.has(labelOf(o)) || cut(o));
     for (const [t, task] of suite.tasks.entries()) for (const c of suite.configurations) {
       if (refused.has(labelOf(c)) || cut(c)) continue;
       const pinned = c.version === undefined ? undefined : plugins.get(c.version);
       const plugin = pinned?.folder;
       const loaded = pinned === undefined ? { version: installed.get(c.agent) ?? null } : { version: versionAt(pinned.folder), commit: pinned.commit };
       const w = workerOf({ agent: c.agent, 'permission-mode': config.workerPermissionMode, model: c.model, effort: c.effort });
-      const h = harness(c.variant, user, extPlugins, task.prompt, c.review);
+      const h = harness(c, user, extPlugins, task.prompt);
+      const tokenCap = c.tokenCap ?? suite.tokenCap, settings = changedSettings(user, h.user);
       const { reviewer, judge } = diffReviewers(config.models, c.agent);
       for (let i = 1; i <= k; i++) {
         if (interrupted) return { runs, stopped: 'interrupted', refused };
         const used = runs.reduce((n, r) => n + spent(r.tokens), reviewed);
         if (maxTokens !== null && used >= maxTokens) return { runs, stopped: `bench.maxTokens is spent: ${used} tokens, at most ${maxTokens}`, refused };
+        const none = room(models.get(labelOf(c))!);
+        if (none !== undefined) {
+          full.set(labelOf(c), `${labelOf(c)}: ${none}`);
+          log(`${labelOf(c)}: no further run: ${none}`);
+          if (done()) return { runs, stopped: stops(), refused };
+          break;
+        }
         const dir = mkdtempSync(join(tmpdir(), 'cedarloom-bench-'));
         // The tokens of the run's sessions so far, which a run that fails after them still counts toward maxTokens.
-        let workerTokens = usageOf({});
+        let workerTokens = usageOf({}), begun: number | null = null;
         // Read per run: an agent that updated itself during the suite shows in the report.
         const agentVersion = agentVersionOf(c.agent, env);
-        let setup: string | undefined;
+        let setup: string | undefined, texts: string | undefined;
+        const risk = riskOf(task, suite), size = tagged(task, 'size'), language = tagged(task, 'language');
+        // What each line of the run holds, however it ended, and how it is appended.
+        const about = () => ({ at: now().toISOString(), repo: origin, suite: suite.name, started, planned, k, cells, task: task.title, ...(task.heading === undefined ? {} : { heading: task.heading }), configuration: c, settings, plugin: loaded, agentVersion, ...(setup === undefined ? {} : { inventory: setup }), ...(texts === undefined ? {} : { texts }), run: i, ...(risk === 'unknown' ? {} : { risk }), ...(size === undefined ? {} : { size }), ...(language === undefined ? {} : { language }) });
+        const record = (run: Run) => {
+          mkdirSync(stateFolder(env), { recursive: true, mode: 0o700 });
+          // Each line after a line break, as tasks.jsonl: a write a crash cut off stays a line of its own.
+          appendFileSync(file, `\n${JSON.stringify(run)}`);
+          runs.push(run);
+        };
         try {
           const clone = cloneAt(repo, refs[t]!.start, dir);
           const temp = join(dir, 'tmp');
           mkdirSync(temp);
-          const runEnv: Env = { ...Object.fromEntries(Object.entries(env).filter(([k]) => !FORGE_VARS.test(k))), ...NO_GIT_CREDENTIALS, XDG_CONFIG_HOME: configFolder(dir, env, h.user), TMPDIR: temp, COMPOSE_PROJECT_NAME: composeProject(clone, createHash('sha256').update(dir).digest('hex')) };
+          const runEnv: Env = { ...Object.fromEntries(Object.entries(env).filter(([k]) => !OWNERS_VARS.test(k))), ...NO_GIT_CREDENTIALS, ...ownFolders(dir, env, h.user), TMPDIR: temp, COMPOSE_PROJECT_NAME: composeProject(clone, createHash('sha256').update(dir).digest('hex')) };
           try {
             setup = keep(inventory(c.agent, clone, { env: runEnv, model: c.model, effort: c.effort, version: agentVersion, loaded: [...(plugin === undefined ? [] : [plugin]), ...h.plugins] }), env);
           } catch (e) { log(`${task.title} ${labelOf(c)} run ${i}: its inventory was not kept: ${(e as NodeJS.ErrnoException).code ?? (e as Error).name}`); }
           await install(task, clone, runEnv, (k) => { stop = k; });
-          const begun = Date.now();
+          const own = c.flow === undefined ? undefined : resolveConfig({ project: clone, repo: BENCH_REPO, env: runEnv });
+          texts = textsOf(c, own === undefined ? null : flowSteps(c, clone, runEnv, own, [runRisk(task, suite)]).planHash);
+          begun = Date.now();
           // One session of worker sw on prompt in cwd: a replay's one, or a flow run's step's.
           const session = async (sw: Worker, prompt: string, cwd: string, cap: number, ms: number): Promise<Session> => {
             const s = await BENCH_HOSTS[sw.agent].session(sw, prompt, { cwd, dir, env: runEnv, cap, timeoutMs: ms, plugin, plugins: h.plugins, keep: config.bench.retainTrials > 0, onStop: (end) => { stop = end; }, log });
             workerTokens = sumOf(workerTokens, s.tokens);
             return s;
           };
-          const risk = riskOf(task, suite);
-          const ran: Session & { rounds?: number; halted?: string; reviewModels?: string[]; steps?: StepSpend[] } = c.flow === undefined ? await session(w, h.prompt, clone, suite.tokenCap, timeoutMs) : await flowWork(c, risk === 'unknown' ? 'elevated' : risk, task.prompt, clone, dir, config, suite.tokenCap, timeoutMs, session, () => interrupted);
+          const ran: Session & Partial<Omit<FlowSession, keyof Session>> = own === undefined ? await session(w, h.prompt, clone, tokenCap, timeoutMs) : await flowWork(c, runRisk(task, suite), task.prompt, clone, runEnv, own, tokenCap, timeoutMs, session, () => interrupted);
           stop = null;
           if (interrupted) return { runs, stopped: 'interrupted', refused };
           const wallMs = Date.now() - begun;
           const checkEnv = checkEnvOf(runEnv);
           // The diff is read before the reference tests replace the worker's own.
-          let findings: number | null = null, trial: string | undefined, diff: string | undefined;
+          let findings: Defect[] | null = null, trial: string | undefined, diff: string | undefined, scope: Run['scope'], final: string | undefined;
           try {
             git(clone, 'add', '-A');
             // Untrimmed: git apply needs the patch's last line, blank context or binary data's end included.
             if (config.bench.retainTrials > 0) diff = hookFreeGit(clone)('diff', '--cached', '--binary', refs[t]!.start);
-            if (ran.error === null) findings = findingsLeft(task.prompt, git(clone, 'diff', '--cached', refs[t]!.start), reviewer, judge, counted);
+            scope = scopeOf(clone, refs[t]!.start);
+            final = git(clone, 'diff', '--cached', refs[t]!.start);
+            if (ran.error === null) findings = findingsLeft(task.prompt, final, reviewer, judge, counted);
           } catch (e) { log(`${task.title} ${labelOf(c)} run ${i}: its diff was not read or reviewed: ${said(e)}`); }
           const checks: (number | null)[] = [], outputs: string[] = [];
           if (!ran.capped && !ran.timedOut && ran.error === null) {
@@ -440,35 +472,37 @@ async function suiteRuns(suite: Suite, { repo, k, maxTokens = null, now = () => 
           if (diff !== undefined) {
             try { trial = retainTrial(env, suite.name, `${now().toISOString().replace(/\D/g, '')}-${createHash('sha256').update(`${task.title}\0${labelOf(c)}\0${i}`).digest('hex').slice(0, 8)}`, { diff, transcript: ran.transcript, checks: task.successCriteria.slice(0, outputs.length).map((command, n) => `$ ${command}\nexit ${checks[n] ?? 'killed'}\n${outputs[n]}`).join('\n\n') }, config.bench.retainTrials); } catch (e) { log(`${task.title} ${labelOf(c)} run ${i}: its trial was not kept: ${said(e)}`); }
           }
-          const run: Run = { at: now().toISOString(), repo: origin, suite: suite.name, started, planned, k, cells, task: task.title, ...(task.heading === undefined ? {} : { heading: task.heading }), configuration: c, plugin: loaded, agentVersion, ...(setup === undefined ? {} : { inventory: setup }), ...(ran.models.length ? { models: ran.models.toSorted() } : {}), ...(ran.reviewModels?.length ? { reviewModels: ran.reviewModels.toSorted() } : {}), run: i, solved: checks.length > 0 && checks.every((s) => s === 0), capped: ran.capped, timedOut: ran.timedOut, error: ran.error, checks, account: ran.account, tokens: ran.tokens, wallMs, findings, ...(riskOf(task, suite) === 'unknown' ? {} : { risk: riskOf(task, suite) as Risk }), ...(readsAnswer(ran.calls, task.title) ? { contaminated: true as const } : {}), ...(trial === undefined ? {} : { trial }), ...(ran.rounds === undefined ? {} : { rounds: ran.rounds }), ...(ran.steps?.length ? { steps: ran.steps } : {}), scored: { ...(checks.length ? { checks: scoreKey('checks', task, reviewer, judge) } : {}), ...(typeof findings === 'number' ? { findings: scoreKey('findings', task, reviewer, judge) } : {}) } };
-          mkdirSync(stateFolder(env), { recursive: true, mode: 0o700 });
-          // Each line after a line break, as tasks.jsonl: a write a crash cut off stays a line of its own.
-          appendFileSync(file, `\n${JSON.stringify(run)}`);
-          runs.push(run);
+          const solved = checks.length > 0 && checks.every((s) => s === 0);
+          let score: Run['judge'] | null = null;
+          if (solved && final !== undefined) try { score = judged(task.prompt, final, judge, counted); } catch (e) { log(`${task.title} ${labelOf(c)} run ${i}: the judge gave no score: ${said(e)}`); }
+          let facts: Awaited<ReturnType<typeof factsOf>> = {};
+          try { facts = await factsOf(dir, new Date(begun).toISOString(), wallMs, runEnv, ccusage); } catch (e) { log(`${task.title} ${labelOf(c)} run ${i}: its cost, waiting time and repeated calls were not read: ${said(e)}`); }
+          const questions = ran.questions === undefined ? ran.asked : ran.questions + (ran.asked ?? 0);
+          const run: Run = { ...about(), ...(ran.models.length ? { models: ran.models.toSorted() } : {}), ...(ran.reviewModels?.length ? { reviewModels: ran.reviewModels.toSorted() } : {}), solved, capped: ran.capped, timedOut: ran.timedOut, error: ran.error, ...(ran.error === null ? {} : { failure: ran.halt ? 'halt' : ran.unmeasured ? 'bench' : 'crash' }), checks, ...(checks.length ? { before: before[t]! } : {}), account: ran.account, tokens: ran.tokens, wallMs, findings: findings?.length ?? null, ...(findings === null ? {} : { defects: findings }), ...(score === null ? {} : { judge: score }), ...facts, ...(questions === null ? {} : { questions }), ...(ran.refused === null ? {} : { refused: ran.refused }), ...(scope === undefined ? {} : { scope }), ...(readsAnswer(ran.calls, task.title) ? { contaminated: true as const } : {}), ...(trial === undefined ? {} : { trial }), ...(ran.rounds === undefined ? {} : { rounds: ran.rounds }), ...(ran.steps?.length ? { steps: ran.steps } : {}), scored: { ...(checks.length ? { checks: scoreKey('checks', task, reviewer, judge) } : {}), ...(findings === null ? {} : { findings: scoreKey('findings', task, reviewer, judge) }), ...(score === null ? {} : { judge: scoreKey('judge', task, reviewer, judge) }) } };
+          record(run);
           log(`${task.title} ${labelOf(c)} run ${i}/${k}: ${run.error ?? (run.capped ? 'capped' : run.timedOut ? 'timed out' : run.solved ? 'solved' : 'unsolved')}${run.contaminated ? ', contaminated' : ''}, ${spent(run.tokens)} tokens, ${Math.round(wallMs / 1000)}s`);
           if (ran.halt) {
             const limited = ran.halted ?? c.agent;
             out.set(limited, `${task.title} ${labelOf(c)} run ${i}: ${run.error}`);
-            if (suite.configurations.every((o) => refused.has(labelOf(o)) || cut(o))) return { runs, stopped: [...out.values()].join('; '), refused };
+            if (done()) return { runs, stopped: stops(), refused };
             log(`${limited}: no further run: ${run.error}`);
             break;
           }
         } catch (e) {
           if (interrupted) return { runs, stopped: 'interrupted', refused };
           // A run that could not run fails alone, as a worker's error does.
-          const run: Run = { at: now().toISOString(), repo: origin, suite: suite.name, started, planned, k, cells, task: task.title, ...(task.heading === undefined ? {} : { heading: task.heading }), configuration: c, plugin: loaded, agentVersion, ...(setup === undefined ? {} : { inventory: setup }), run: i, solved: false, capped: false, timedOut: false, error: escaped((e as Error).message), checks: [], account: null, tokens: workerTokens, wallMs: 0, findings: null };
-          mkdirSync(stateFolder(env), { recursive: true, mode: 0o700 });
-          appendFileSync(file, `\n${JSON.stringify(run)}`);
-          runs.push(run);
+          const run: Run = { ...about(), solved: false, capped: false, timedOut: false, error: escaped((e as Error).message), failure: 'bench', checks: [], account: null, tokens: workerTokens, wallMs: begun === null ? 0 : Date.now() - begun, findings: null };
+          record(run);
           log(`${task.title} ${labelOf(c)} run ${i}/${k}: ${run.error}`);
         } finally {
           reap(dir);
-          rmSync(dir, { recursive: true, force: true });
+          // A folder that cannot be removed, as one a process of the run still writes, stays; the suite goes on.
+          try { rmSync(dir, { recursive: true, force: true }); } catch (e) { log(`${task.title} ${labelOf(c)} run ${i}: ${dir} was not removed: ${said(e)}`); }
         }
       }
     }
-    // An agent cut off by its limit stopped part of the suite.
-    return { runs, stopped: out.size ? [...out.values()].join('; ') : null, refused };
+    // An agent cut off by its limit, or accounts without room, stopped part of the suite.
+    return { runs, stopped: stops() || null, refused };
   } finally {
     rmSync(versions, { recursive: true, force: true });
     process.off('SIGINT', signal);

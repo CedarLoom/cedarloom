@@ -15,11 +15,12 @@ import { firstTry, fold, medians, read, score, tasksFile } from '@cedarloom/watc
 import { type Grade, GRADES, type Grades, hookSettings, originRepo, plainFile, projectFolder, resolveConfig, rowsOn } from '@cedarloom/config/config';
 import { labelRisk } from '@cedarloom/config/flow';
 import { type Risk, RISKS } from '@cedarloom/shared/ranks';
-import { type Configuration, flowRefusal, isObject, labelOf, VERSION } from '@cedarloom/watcher/bench-lines';
+import { type Configuration, isObject, labelOf, mergedSettings, VERSION } from '@cedarloom/watcher/bench-lines';
 import { CHECK, doneItems, size } from '@cedarloom/shared/issue-text';
 import { sameRepo } from '@cedarloom/shared/repository';
-import { sameConfiguration, type Suite, suiteDoc, suiteOf, type Task, userSuites, VERSION_RULE } from '@cedarloom/watcher/bench-suite';
-import { gapsOf, launched } from './grade.mts';
+import { configurationOf, sameConfiguration, type Suite, suiteDoc, suiteOf, type Task, userSuites, VERSION_RULE } from '@cedarloom/watcher/bench-suite';
+import { gapsOf } from './grade.mts';
+import type { Launch } from './harness.mts';
 import { BENCH_HOSTS } from './hosts.mts';
 import type { Doc, Env } from './session.mts';
 
@@ -36,11 +37,12 @@ export function compared(suite: Suite, version: string): Suite {
 // What bench run picks over its suite: tasks by their title (an owner/repo#n one ignoring case), configurations as
 // agent:model[:effort] in place of the suite's, a grade whose model and effort each agent of the suite's configurations takes, and
 // efforts, each configuration in each one its agent takes.
-// mode: replay runs each configuration as one worker session, flow as a flow run of flow (default builtin/implement-review) or its own; none keeps
-// the suite's.
-type Picks = { tasks?: string[] | undefined; configs?: string[] | undefined; grade?: string | undefined; efforts?: string[] | undefined; mode?: string | undefined; flow?: string | undefined };
+// mode: replay runs each configuration as one worker session, flow as a flow run of flow, else of its own, else of builtin/implement-review;
+// none keeps the suite's. review: each configuration's reviewer, as agent:model[:effort]. set: settings each configuration takes over its
+// own, each <key>=<JSON>.
+type Picks = { review?: string | undefined; set?: string[] | undefined; tasks?: string[] | undefined; configs?: string[] | undefined; grade?: string | undefined; efforts?: string[] | undefined; mode?: string | undefined; flow?: string | undefined };
 // The suite of a bench run with picks applied, each configuration checked as a suite file's is; throws naming what it refuses.
-export function withPicks(suite: Suite, { tasks, configs, grade, efforts, mode, flow }: Picks, grades: Grades): Suite {
+export function withPicks(suite: Suite, { tasks, configs, grade, efforts, mode, flow, review, set }: Picks, grades: Grades): Suite {
   if (configs?.length && grade !== undefined) throw new Error('--config and --grade each name the configurations: give one of them');
   // An owner/repo#n names its task ignoring case, as GitHub names do.
   const names = (task: Task, t: string) => task.title === t || (ENTRY.test(t) && task.title.toLowerCase() === t.toLowerCase());
@@ -84,32 +86,37 @@ export function withPicks(suite: Suite, { tasks, configs, grade, efforts, mode, 
   if (mode !== undefined && !MODES.includes(mode)) throw new Error(`--mode takes ${MODES.join(' or ')}, not ${escaped(mode)}`);
   if (flow !== undefined && mode !== 'flow') throw new Error('--flow names the template of --mode flow');
   if (mode === 'replay') configurations = configurations.map((c) => { const replay = { ...c }; delete replay.flow; return replay; });
-  if (mode === 'flow') {
-    configurations = configurations.map((c) => ({ ...c, flow: flow ?? c.flow ?? 'builtin/implement-review' }));
-    for (const c of configurations) {
-      const why = flowRefusal(c.flow, c.variant, c.version);
-      if (why) throw new Error(`--mode flow: ${labelOf(c)}: ${why}`);
-    }
+  if (mode === 'flow') configurations = configurations.map((c) => ({ ...c, flow: flow ?? c.flow ?? 'builtin/implement-review' }));
+  if (review !== undefined) {
+    const [agent = '', model = '', effort, ...rest] = review.split(':');
+    if (!model || effort === '' || rest.length) throw new Error(`--review takes agent:model[:effort], not ${escaped(review)}`);
+    configurations = configurations.map((c) => ({ ...c, review: { agent: agent as Agent, model, ...(effort === undefined ? {} : { effort }) } }));
   }
+  if (set?.length) {
+    const settings = set.map(settingOf).reduce(mergedSettings);
+    configurations = configurations.map((c) => ({ ...c, settings: mergedSettings(c.settings ?? {}, settings) }));
+  }
+  configurations = configurations.map((c) => { try { return configurationOf(c); } catch (e) { throw new Error(`${labelOf(c)}${(e as Error).message}`); } });
   const once = configurations.filter((c, i) => configurations.findIndex((o) => sameConfiguration(o, c)) === i);
   return { ...suite, tasks: chosen, configurations: once };
 }
 
 const MODES = ['replay', 'flow'];
 
-// Refuses a suite with a run that would start a worker on an agent whose tokens the bench cannot read: a configuration's own agent, its
-// review's, and in a flow run the first candidate of the review role, where the configuration names no review, and of the recheck's.
-export function refuseUnread(suite: Suite, { review, verify }: ReturnType<typeof resolveConfig>['models']['levels']) {
-  const risks = [...new Set(suite.tasks.map((t) => riskOf(t, suite)))].map((r) => (r === 'unknown' ? 'elevated' : r));
-  for (const c of suite.configurations) {
-    const roles = c.flow === undefined ? [] : risks.flatMap((r) => [
-      ...(c.review === undefined ? review[r].flatMap((v) => ('command' in v ? [] : v.candidates)).slice(0, 1).map(({ agent }) => ({ agent, role: 'review' })) : []),
-      ...verify[r].candidates.slice(0, 1).map(({ agent }) => ({ agent, role: 'verify' })),
-    ]);
-    for (const { agent, role } of [...launched(c).map((m) => ({ agent: m.agent, role: undefined })), ...roles]) {
-      const { unread } = BENCH_HOSTS[agent];
-      if (unread !== undefined) throw new Error(`${labelOf(c)}: ${role === undefined ? '' : `the ${role} model role runs on ${agent}: `}${unread}`);
-    }
+// The setting a --set names, <key>=<JSON>, as the partial user config that sets it.
+function settingOf(given: string): Doc {
+  const at = given.indexOf('='), path = given.slice(0, at).split('.');
+  let value: unknown;
+  try { value = JSON.parse(given.slice(at + 1)); } catch { value = undefined; }
+  if (at < 1 || path.includes('') || value === undefined) throw new Error(`--set takes <key>=<JSON>, as flow.gates.elevated.fixRounds=1, not ${escaped(given)}`);
+  return path.reduceRight<unknown>((inner, key) => ({ [key]: inner }), value) as Doc;
+}
+
+// Refuses c where one of models, those its runs start sessions of (launches), is on an agent whose tokens the bench cannot read.
+export function refuseUnread(c: Configuration, models: Launch[]) {
+  for (const { agent, role } of models) {
+    const { unread } = BENCH_HOSTS[agent];
+    if (unread !== undefined) throw new Error(`${labelOf(c)}: ${role === undefined ? '' : `the ${role} model role runs on ${agent}: `}${unread}`);
   }
 }
 
@@ -118,6 +125,8 @@ export function refuseUnread(suite: Suite, { review, verify }: ReturnType<typeof
 export const splitOf = (title: string): 'dev' | 'heldout' => (parseInt(createHash('sha256').update(title.toLowerCase()).digest('hex').slice(0, 8), 16) % 3 === 0 ? 'heldout' : 'dev');
 // A task's risk class: its risk:<class> tag, else its suite's risk, else unknown.
 export const riskOf = (task: Pick<Task, 'tags'>, suite?: Pick<Suite, 'risk'>): Risk | 'unknown' => RISKS.find((r) => task.tags.includes(`risk:${r}`)) ?? suite?.risk ?? 'unknown';
+// The value of task's tag of key, as S of size:S; undefined without one.
+export const tagged = (task: Pick<Task, 'tags'>, key: string): string | undefined => task.tags.find((g) => g.startsWith(`${key}:`))?.slice(key.length + 1) || undefined;
 // The suite with only the tasks of risk class.
 export const ofRisk = (suite: Suite, risk: Risk): Suite => ({ ...suite, tasks: suite.tasks.filter((t) => riskOf(t, suite) === risk) });
 
@@ -181,10 +190,18 @@ function installs(checks: string[], commit: string): string[] {
   return [...commands];
 }
 
+// The languages of a change by file extension; any other file tells none.
+const LANGUAGES: Record<string, string> = { ts: 'typescript', tsx: 'typescript', mts: 'typescript', cts: 'typescript', js: 'javascript', jsx: 'javascript', mjs: 'javascript', cjs: 'javascript', py: 'python', go: 'go', rs: 'rust', java: 'java', kt: 'kotlin', swift: 'swift', rb: 'ruby', php: 'php', cs: 'csharp', c: 'c', h: 'c', cc: 'cpp', cpp: 'cpp', hpp: 'cpp', sh: 'shell' };
+// The language most of paths are in, the first on a tie; undefined where none tells one.
+function languageOf(paths: string[]): string | undefined {
+  const files = Map.groupBy(paths.flatMap((p) => LANGUAGES[/\.(\w+)$/.exec(p)?.[1]?.toLowerCase() ?? ''] ?? []), (l) => l);
+  return [...files].toSorted(([, a], [, b]) => b.length - a.length)[0]?.[0];
+}
+
 // The bench task of issue ref: its body the prompt, the Check: commands of its Done when items the success criteria, the base
 // commit of the newest merged pull request of its repository that closes it the start, its merge commit the merge, the test files it
 // added or changed the reference paths, and as tags its kind (the conventional type of its title, else of that pull request's), its
-// Size, its risk class (its risk label's, under prefix) and its split. Throws each reason it cannot be one.
+// Size, the language most of its pull request's files are in, its risk class (its risk label's, under prefix) and its split. Throws each reason it cannot be one.
 function taskOf(ref: string, issue: SolvedIssue, prefix: string): Task {
   const body = issue.body.replace(/\r\n?/g, '\n').trim();
   const checks = doneItems(body).flatMap((item) => [...item.matchAll(new RegExp(CHECK.source, 'g'))].map((m) => m[1]!));
@@ -194,9 +211,9 @@ function taskOf(ref: string, issue: SolvedIssue, prefix: string): Task {
   const reasons = [...(checks.length ? [] : ['its Done when items hold no Check: command']), ...(risk === null ? [`it has no ${prefix}:<class> label`] : []), ...(pr ? [] : ['no merged pull request closes it']), ...(pr && pr.changedFiles > FILES ? [`its pull request changes ${pr.changedFiles} files, more than the ${FILES} bench add reads`] : [])];
   if (!pr || reasons.length) throw new Error(`${ref} is no bench task: ${reasons.join(', and ')}`);
   const kind = KIND.exec(issue.title)?.[1] ?? KIND.exec(pr.title)?.[1];
-  const sized = size(body);
+  const sized = size(body), language = languageOf(pr.files.map((f) => f.path));
   const commands = installs(checks, pr.baseRefOid);
-  return { title: ref, heading: issue.title, repo: ref.split('#')[0]!, prompt: body, ...(commands.length ? { install: commands } : {}), successCriteria: checks, startingRepoRefs: [pr.baseRefOid], mergeRef: pr.mergeCommit!, referencePaths: pr.files.filter((f) => !f.deleted && TEST_FILE.test(f.path)).map((f) => f.path), tags: [...(kind ? [`kind:${kind.toLowerCase()}`] : []), ...(sized ? [`size:${sized}`] : []), `risk:${risk}`, `split:${splitOf(ref)}`] };
+  return { title: ref, heading: issue.title, repo: ref.split('#')[0]!, prompt: body, ...(commands.length ? { install: commands } : {}), successCriteria: checks, startingRepoRefs: [pr.baseRefOid], mergeRef: pr.mergeCommit!, referencePaths: pr.files.filter((f) => !f.deleted && TEST_FILE.test(f.path)).map((f) => f.path), tags: [...(kind ? [`kind:${kind.toLowerCase()}`] : []), ...(sized ? [`size:${sized}`] : []), ...(language ? [`language:${language}`] : []), `risk:${risk}`, `split:${splitOf(ref)}`] };
 }
 
 // The issues of repo by number that the issue provider returns (not deleted, transferred or a pull request), and repo's canonical name.
@@ -293,7 +310,7 @@ function mergedTasks(): Map<string, Merged> {
 
 // A title as it reads: without its conventional prefix, in lower case, its punctuation and spacing as one space.
 const reading = (title: string) => title.replace(KIND, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
-const tagOf = (task: Task, key: string) => task.tags.find((g) => g.startsWith(`${key}:`))?.slice(key.length + 1) ?? '-';
+const tagOf = (task: Task, key: string) => tagged(task, key) ?? '-';
 type Suggestion = Merged & { task: Task; title: string };
 
 // The groups (by index) that cover every kind and size with the fewest groups, else the n that cover the most kinds and sizes; groups

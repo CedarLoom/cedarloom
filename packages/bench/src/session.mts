@@ -11,8 +11,9 @@ export type Doc = Record<string, unknown>;
 export const TRANSCRIPT_MAX = 8 << 20;
 
 // How one session of a run ended: its tokens, account, cap, timeout and error, whether the suite stops (halt), and its tool calls and
-// transcript.
-export type Session = { tokens: Tokens; account: string | null; capped: boolean; timedOut: boolean; error: string | null; halt: boolean; calls: string; transcript: string; models: string[] };
+// transcript. unmeasured: its error is no fault of the worker, as tokens the scan could not read. refused: its tool calls a hook or the
+// permission rules refused, and asked: its question tool's calls, both null where the host's output is not read for them.
+export type Session = { tokens: Tokens; account: string | null; capped: boolean; timedOut: boolean; error: string | null; halt: boolean; calls: string; transcript: string; models: string[]; unmeasured?: true; refused: number | null; asked: number | null };
 
 // What a session runs on: its working folder, the run's own folder (dir) and variables, its token cap and time limit, the pinned plugin's
 // folder, the extension agent plugin folders, whether its transcript is kept, and who takes its stop function and its log lines.

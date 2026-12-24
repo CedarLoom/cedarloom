@@ -58,7 +58,17 @@ export const benchSuites = (exec: Exec): Promise<Opened<BenchSuites>> =>
   partial(exec, ['bench', 'list', '--json'], BenchList);
 
 // The arguments of `cedarloom bench run` for the picks; the clone it runs in is the repository's.
-const benchRunArgs = ({ suite, tasks, configs, grade, efforts, k, mode, flow: template }: BenchRunPicks): string[] => [
+const benchRunArgs = ({
+  suite,
+  tasks,
+  configs,
+  grade,
+  efforts,
+  k,
+  mode,
+  flow: template,
+  review,
+}: BenchRunPicks): string[] => [
   'bench',
   'run',
   suite,
@@ -69,6 +79,7 @@ const benchRunArgs = ({ suite, tasks, configs, grade, efforts, k, mode, flow: te
   ...(k === null ? [] : ['--k', String(k)]),
   ...(mode === null ? [] : ['--mode', mode]),
   ...(template === null ? [] : ['--flow', template]),
+  ...(review === null ? [] : ['--review', review]),
 ];
 
 /** The runs a bench run of the picks would start, from `cedarloom bench run --dry-run --json`, which starts none. */
