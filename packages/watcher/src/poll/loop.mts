@@ -108,12 +108,15 @@ export async function run(level: LogLevel) {
       for (const s of self.scopes ?? []) delete (s as { room?: unknown }).room;
     }
     self.polled = new Date().toISOString();
+    delete self.began;
     try { writeJson(WATCHER, self); } catch (e) { log(`watcher.json not written: ${message(e)}`, 'error'); }
     writeNotes();
   };
   for (;;) {
     pollDone = false;
     pollBegan = Date.now();
+    self.began = new Date(pollBegan).toISOString();
+    try { writeJson(WATCHER, self); } catch (e) { log(`watcher.json not written: ${message(e)}`, 'error'); }
     try {
       try { await checkMachine(memory.machine); } catch (e) { log(`machine check failed: ${message(e)}`, 'error'); }
       const { cfg, repos, handled, unread, scopes, machine } = cycle(memory);

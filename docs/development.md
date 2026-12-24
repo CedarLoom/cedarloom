@@ -133,7 +133,7 @@ The job `site` of `ci.yml` checks the site in `site/` where the change reaches i
 
 The tables of the extension reference come from the contract when the site builds (`.github/scripts/extension-docs.mjs`, read by `site/extension-plugin.ts`). The example extension of the docs lives in `site/extension-example/`; [CedarLoom/extension-example](https://github.com/CedarLoom/extension-example), the template people copy, is a copy of that folder. After a change there, update the copy: `git archive HEAD:site/extension-example | tar -x -C <clone of the template>`, then commit it there.
 
-The CedarLoom tokens, the Albert Sans fonts, the logos and the list of CedarLoom products live in [CedarLoom/brand](https://github.com/CedarLoom/brand) and ship as `@cedarloom/brand` on npm. The app's UI imports its `tokens.css` at the version the catalog in `pnpm-workspace.yaml` pins; the site imports it too, serves the logos from the package and builds its product switcher from the package's `products.json`, at the version `site/package.json` pins.
+The CedarLoom tokens, the Albert Sans fonts, the logos and the list of CedarLoom products live in [CedarLoom/brand](https://github.com/CedarLoom/brand) and ship as `@cedarloom/brand` on npm. The app's UI imports its `tokens.css` at the version the catalog in `pnpm-workspace.yaml` pins; the site imports it too, serves the logos from the package and builds its product switcher from the main products of the package's `products.json`, at the version `site/package.json` pins.
 
 ## Bench
 

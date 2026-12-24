@@ -8,7 +8,7 @@ import { appBotLogin, configuredApp } from './credentials.mts';
 import { sandboxOrigin } from './origin.mts';
 import { readJob } from './process.mts';
 import { hiddenFiles, operations } from './salvage.mts';
-import { clearRun, EXCLUDED, FLOW_DRAFT, PR_FIELDS, RESULT } from './worker-files.mts';
+import { clearRun, EXCLUDED, FLOW_DRAFT, PR_FIELDS, RESULT, SCREENSHOTS } from './worker-files.mts';
 import { stateDir } from './worker.mts';
 import { excludeIn, placed } from './worktree.mts';
 
@@ -20,4 +20,4 @@ const HOSTS: Record<string, WorkerHost> = {
 };
 export const workerHost = (provider: string): WorkerHost => (Object.hasOwn(HOSTS, provider) ? HOSTS[provider] : undefined) ?? unknown;
 
-export const workerTools: WorkerTools = { jobContainers, stopContainers, removeContainers, removeJob, removeFolderImages, engine, operations, hiddenFiles, placed, clearRun, excludeIn, sandboxOrigin, result: RESULT, pullRequestFields: PR_FIELDS, flowDraft: FLOW_DRAFT, excluded: EXCLUDED, configuredApp, appBotLogin };
+export const workerTools: WorkerTools = { jobContainers, stopContainers, removeContainers, removeJob, removeFolderImages, engine, operations, hiddenFiles, placed, clearRun, excludeIn, sandboxOrigin, result: RESULT, pullRequestFields: PR_FIELDS, screenshots: SCREENSHOTS, flowDraft: FLOW_DRAFT, excluded: EXCLUDED, configuredApp, appBotLogin };

@@ -780,7 +780,11 @@
       ]
     ],
     "ui.choices.since": [
-      ["since", "select", { "24h": ["Last 24 hours"], "7d": ["Last 7 days"], "other": ["Last 30 days"] }]
+      [
+        "since",
+        "select",
+        { "24h": ["Last 24 hours"], "7d": ["Last 7 days"], "30d": ["Last 30 days"], "other": ["Last 90 days"] }
+      ]
     ],
     "ui.cli.report": ["Report this issue"],
     "ui.cli.restart-failed": ["CedarLoom did not come back. Start it in a terminal with: ", ["step"]],
@@ -1038,41 +1042,84 @@
     ],
     "ui.cost-groups.under-cent": ["under ", ["cent"]],
     "ui.cost-groups.unpriced": [["basis"], ", without ", ["tokens"], " tokens that have no price"],
-    "ui.cost.by": [["by", "select", { "day": ["Day"], "other": ["Week"] }]],
-    "ui.cost.chart": [
-      "Tokens per merged change per agent and ",
-      ["by", "select", { "day": ["day"], "other": ["week"] }]
-    ],
-    "ui.cost.empty": [
-      ["shown", "select", { "yes": ["Hide empty periods"], "other": ["Show empty periods (", ["count"], ")"] }]
-    ],
-    "ui.cost.filter": [["filter", "select", { "since": ["Window"], "other": ["Per"] }]],
-    "ui.cost.legend": ["Agents"],
-    "ui.cost.section": [
+    "ui.cost.basis": [
       [
-        "section",
+        "unit",
         "select",
         {
-          "periods": ["Tokens per merged change"],
-          "jobs": ["Jobs of ", ["period"], ", most tokens first"],
-          "models": ["Tokens per merged change per model"],
-          "kinds": ["Tokens per job kind"],
-          "other": ["The 20 merged changes with the most tokens"]
+          "usd": ["The median of each week, at list prices."],
+          "other": ["The median of each week: input, output and cache writes."]
         }
       ]
     ],
-    "ui.cost.since": [
-      ["since", "select", { "7d": ["Last 7 days"], "30d": ["Last 30 days"], "other": ["Last 90 days"] }]
-    ],
-    "ui.cost.tile": [
+    "ui.cost.changes": [["count", "plural", { "one": ["#", " change"], "other": ["#", " changes"] }]],
+    "ui.cost.chart": [
       [
-        "tile",
+        "unit",
         "select",
         {
-          "tokens": ["Tokens"],
-          "merges": ["Merged changes"],
-          "per_merged": ["Tokens per merged change"],
-          "other": ["First-try rate"]
+          "usd": ["Median cost per merged pull request and week"],
+          "other": ["Median tokens per merged pull request and week"]
+        }
+      ]
+    ],
+    "ui.cost.fact": [
+      [
+        "fact",
+        "select",
+        {
+          "merges": ["Pull requests"],
+          "tenth": ["Most expensive tenth, from"],
+          "unmerged": ["Never merged, in all"],
+          "unknown": ["Left out"],
+          "setting": ["Setting changes"],
+          "other": ["New CedarLoom version"]
+        }
+      ]
+    ],
+    "ui.cost.history": ["See the setting changes in History"],
+    "ui.cost.legend": ["Parts"],
+    "ui.cost.lines": ["Dashed lines are your setting changes and new CedarLoom versions."],
+    "ui.cost.part": [
+      ["part", "select", { "build": ["Build"], "review": ["Review"], "fix": ["Fix"], "other": ["Other"] }]
+    ],
+    "ui.cost.size": [["size", "select", { "all": ["All sizes"], "small": ["S and M"], "other": ["L"] }]],
+    "ui.cost.switch": [["of", "select", { "size": ["Size"], "other": ["Unit"] }]],
+    "ui.cost.title": ["Cost per merged pull request"],
+    "ui.cost.unit": [["unit", "select", { "usd": ["Dollars"], "other": ["Tokens"] }]],
+    "ui.cost.unknown": [
+      [
+        "unit",
+        "select",
+        {
+          "usd": [
+            ["count", "plural", { "one": ["#", " task is"], "other": ["#", " tasks are"] }],
+            " left out: their tokens or a price for their model are not known."
+          ],
+          "other": [
+            ["count", "plural", { "one": ["#", " task is"], "other": ["#", " tasks are"] }],
+            " left out: their tokens are not known."
+          ]
+        }
+      ]
+    ],
+    "ui.cost.unmerged": [
+      [
+        "unit",
+        "select",
+        {
+          "usd": ["Work that never merged cost ", ["cost"], " in these eight weeks."],
+          "other": ["Work that never merged took ", ["cost"], " tokens in these eight weeks."]
+        }
+      ]
+    ],
+    "ui.cost.unsized": [
+      [
+        "count",
+        "plural",
+        {
+          "one": ["#", " task names no size and counts in all sizes alone."],
+          "other": ["#", " tasks name no size and count in all sizes alone."]
         }
       ]
     ],
@@ -2845,6 +2892,7 @@
           "memory": ["memory"],
           "cpu": ["processor"],
           "load": ["processor load"],
+          "busy": ["processor busy, one worker may run"],
           "disk": ["disk space"],
           "account": ["agent account"],
           "other": ["agent usage"]
