@@ -9,6 +9,7 @@ import { GITHUB_REPO } from '@cedarloom/extensions/directory';
 import { REPOSITORY } from '@cedarloom/hosts/host';
 import { HOSTS } from '@cedarloom/hosts/registry';
 import { writeFileAtomic } from '@cedarloom/shared/atomic-write';
+import { codexVersions } from '@cedarloom/shared/codex-cache';
 import { enabledOf, type Watch } from '@cedarloom/shared/order';
 import { stateFolder as cedarloomState, userFolder } from '@cedarloom/shared/state';
 import { call, calls, type Capability } from './host.mts';
@@ -59,15 +60,15 @@ export const installedList = () => join(process.env['CLAUDE_CODE_PLUGIN_CACHE_DI
 export type Install = { folder: string; version: string };
 // Claude Code's user-scope install of the plugin.
 export function claudeInstall(): Install | undefined {
-  let list: { plugins?: Record<string, { scope?: string; installPath?: string; version?: string }[]> };
+  let list: { plugins?: Record<string, ({ scope?: string; installPath?: string; version?: string } | null)[]> };
   try { list = JSON.parse(readFileSync(installedList(), 'utf8')); } catch { return undefined; }
-  const user = list.plugins?.[`${PLUGIN}@${MARKETPLACE}`]?.find((i) => i.scope === 'user');
+  const user = list.plugins?.[`${PLUGIN}@${MARKETPLACE}`]?.find((i) => i?.scope === 'user');
   return user?.installPath ? { folder: user.installPath, version: user.version ?? 'unknown' } : undefined;
 }
 export const codexHome = () => process.env['CODEX_HOME'] || join(homedir(), '.codex');
 export const copilotHome = () => process.env['COPILOT_HOME'] || join(homedir(), '.copilot');
 // Codex's plugin cache of the plugin, one folder per version.
-export const codexCache = () => join(codexHome(), 'plugins', 'cache', MARKETPLACE, PLUGIN);
+const codexCache = () => join(codexHome(), 'plugins', 'cache', MARKETPLACE, PLUGIN);
 export type SkillsPin = { package: string; version: string; constraint: string; repo: string; marketplace: string; bundle: string };
 const SKILLS_SEMVER = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
 const SKILLS_SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -209,9 +210,12 @@ export function missingFile(folder: string): string | undefined {
   if (!Array.isArray(listed)) return existsSync(join(folder, 'hooks', 'config.mts')) ? undefined : 'files.json';
   return listed.map(String).find((file) => !existsSync(join(folder, file)));
 }
-function codexInstall(): Install | undefined {
-  const version = newest(codexCache());
-  return version ? { folder: join(codexCache(), version), version } : undefined;
+// The version Codex loads; a folder named `local` holds its version in release.json.
+export function codexInstall(): Install | undefined {
+  const [name] = codexVersions(codexCache());
+  if (name === undefined) return undefined;
+  const folder = join(codexCache(), name), release = name === 'local' ? readJson(join(folder, 'release.json')) : undefined;
+  return { folder, version: isObject(release) && typeof release['version'] === 'string' ? release['version'] : name };
 }
 function agyInstalled(): Install | undefined {
   const agy = agyPlugin();
@@ -316,8 +320,6 @@ export const PACKAGE = '@cedarloom/cli';
 export const versionOf = (text: string) => /(\d+)\.(\d+)\.(\d+)/.exec(text)?.slice(1).map(Number);
 export const below = (a: number[], b: number[]) => { const i = a.findIndex((n, k) => n !== b[k]); return i >= 0 && (a[i] ?? 0) < (b[i] ?? 0); };
 export const entries = (folder: string) => { try { return readdirSync(folder); } catch { return []; } };
-// The newest version folder in folder, as Codex's plugin cache holds them.
-export const newest = (folder: string) => entries(folder).filter((v) => versionOf(v)).sort((a, b) => (below(versionOf(a) ?? [], versionOf(b) ?? []) ? -1 : 1)).at(-1);
 function loaded(out: ReturnType<typeof run>) {
   if (out.status !== 0) throw new Error(`user config: ${out.stderr}`);
   return JSON.parse(out.stdout) as Resolved;

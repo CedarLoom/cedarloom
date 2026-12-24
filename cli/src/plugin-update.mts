@@ -96,8 +96,8 @@ function updateClaude(u: Updating): string | undefined {
       console.error(`warning: Claude Code installed ${installedClaude} instead of ${u.version} because extraKnownMarketplaces in ${extraFile} declares ${MARKETPLACE}`);
     }
     if (skillsExtraFile) {
-      const skillsRecords = (readJson(installedList()) as { plugins?: Record<string, { scope?: string; version?: string }[]> } | undefined)?.plugins?.[`${targetPin.bundle}@${targetPin.marketplace}`];
-      const installedSkills = skillsRecords?.find((i) => i.scope === 'user')?.version;
+      const skillsRecords = (readJson(installedList()) as { plugins?: Record<string, ({ scope?: string; version?: string } | null)[]> } | undefined)?.plugins?.[`${targetPin.bundle}@${targetPin.marketplace}`];
+      const installedSkills = skillsRecords?.find((i) => i?.scope === 'user')?.version;
       if (installedSkills && installedSkills !== targetPin.version) {
         console.error(`warning: Claude Code installed ${targetPin.bundle} ${installedSkills} instead of ${targetPin.version} because extraKnownMarketplaces in ${skillsExtraFile} declares ${targetPin.marketplace}`);
       }

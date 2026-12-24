@@ -11,13 +11,15 @@
     "packages/tracker-jira/src",
     "packages/tracker-linear/src",
     "packages/session-orca/src",
-    "packages/hosts"
+    "packages/hosts",
+    "packages/shared/src/codex-cache.mts"
   ],
   "ownerPaths": {
     "gatePaths": {
       "block": [
         "packages/config/src/policy.mts",
         "packages/shared/src/child.mts",
+        "packages/shared/src/codex-cache.mts",
         "packages/contracts/src/owner-paths.mts",
         "packages/watcher/src/owner-settings.mts",
         "packages/watcher/src/merge-checks.mts",

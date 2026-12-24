@@ -20,3 +20,19 @@ test('cli: config compare names cedarloom update for an install without the conf
   const { checks } = JSON.parse(cli.env({ ...released(home, 'v9.9.0'), PATH: bin })('doctor', '--json').stdout) as { checks: { id: string; status: string; text: string }[] };
   assert.deepEqual(checks.filter((c) => c.id.startsWith('hooks')).map((c) => [c.id, c.status, /run cedarloom update$/.test(c.text)]), [['hooks', 'fail', true]]);
 });
+
+test('cli: config compare reads the plugin folder Codex loads: local, at the version its release.json holds, else the highest version', () => {
+  const { home, cli } = setup('{}');
+  const bin = join(home, 'bin'), cache = join(home, 'codex', 'plugins', 'cache', 'cedarloom', 'cedarloom');
+  mkdirSync(bin);
+  const version = () => {
+    const out = cli.env({ ...released(home, 'v9.9.0'), PATH: bin })('config', 'compare');
+    assert.equal(out.status, 0, out.stderr);
+    return (JSON.parse(out.stdout) as { rows: { agent: string; key: string; actual: unknown }[] }).rows.find((r) => r.agent === 'codex' && r.key === 'version')?.actual;
+  };
+  for (const name of ['9.9.0-beta.1', '9.9.0', '9.8.0']) mkdirSync(join(cache, name), { recursive: true });
+  assert.equal(version(), '9.9.0');
+  mkdirSync(join(cache, 'local'));
+  writeFileSync(join(cache, 'local', 'release.json'), '{"version":"9.7.0"}');
+  assert.equal(version(), '9.7.0');
+});

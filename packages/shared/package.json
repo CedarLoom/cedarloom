@@ -8,6 +8,7 @@
     "./atomic-write": "./src/atomic-write.mts",
     "./child": "./src/child.mts",
     "./claim": "./src/claim.mts",
+    "./codex-cache": "./src/codex-cache.mts",
     "./compile-cache": "./src/compile-cache.mts",
     "./dash-values": "./src/dash-values.mts",
     "./external-skills": "./src/external-skills.mts",

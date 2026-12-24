@@ -17,4 +17,9 @@ test('cedarloom --json: wrong arguments print the usage error document, and with
   assert.deepEqual([wrong.status, wrong.stdout], [2, '{"error":{"code":"usage","params":{"reason":"capabilities --json"}}}\n']);
   const plain = cli('capabilities');
   assert.deepEqual([plain.status, plain.stdout], [2, '']);
+  // Arguments only the plugin's script checks.
+  for (const args of [['issue', 'edit', 'o/r#5'], ['claim', 'nope', '--owner', 'me'], ['proposals', 'dismiss', 'nope']]) {
+    const refused = cli(...args, '--json');
+    assert.deepEqual([refused.status, JSON.parse(refused.stdout).error.code], [2, 'usage'], args.join(' '));
+  }
 });
