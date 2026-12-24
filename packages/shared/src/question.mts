@@ -291,7 +291,7 @@ function findOpenQuestion(input: QuestionCheckInput, questionRef?: string): Foun
 }
 
 // Extracts the active unanswered CedarLoom question (id, when it was asked and contiguous A..D options) using the same validation rules as checkAnswer.
-function openQuestion(input: QuestionCheckInput): OpenQuestion | null {
+export function openQuestion(input: QuestionCheckInput): OpenQuestion | null {
   const found = findOpenQuestion(input);
   if (!found.ok) return null;
   const plain = withoutFences(found.newest.post.body);

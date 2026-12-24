@@ -58,6 +58,7 @@ const documents: [string, string, () => unknown][] = [
     'watch-list',
   ].map((name): [string, string, () => unknown] => [`${name}.json`, name, () => fixture(`${name}.json`)]),
   ['pr-list.json', 'pr', () => fixture('pr-list.json')],
+  ['project-list.json', 'project-list', () => fixture('project-list.json')],
   ['config-show-full.json', 'config-show', () => fixture('config-show-full.json')],
   ['proposals.json', 'proposals-list', () => fixture('proposals.json')],
   ['bench-add.json', 'bench-add-dry-run', () => fixture('bench-add.json')],

@@ -81,5 +81,11 @@
       "cap": null,
       "workers": []
     }
+  ],
+  "reads": [
+    {
+      "repo": "acme/site",
+      "at": "2026-12-10T11:58:00.000Z"
+    }
   ]
 }

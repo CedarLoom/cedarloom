@@ -33,7 +33,7 @@
     "attention.poll-stale": [
       "The watcher's last poll ended ",
       ["minutes"],
-      " minutes ago, more than the ",
+      " minutes ago, and it gave no sign of life for more than the ",
       ["limit"],
       " minutes of app.stalePollMinutes."
     ],
@@ -41,7 +41,7 @@
     "attention.round-long": [
       "A round has been running for ",
       ["minutes"],
-      " minutes, more than the ",
+      " minutes, and the watcher gave no sign of life for more than the ",
       ["limit"],
       " minutes of app.stalePollMinutes."
     ],

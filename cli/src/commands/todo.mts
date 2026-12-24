@@ -4,6 +4,7 @@ import { resolve } from 'node:path';
 import { scan, Usage } from '../arguments.mts';
 import { command } from '../command.mts';
 import { byUnblocked, forMergeCommand, localSteps, openSteps, type Step, TODO_KINDS } from '../steps.mts';
+import { reads, takeStored } from '../stored.mts';
 import { quoted, warn } from '../values.mts';
 
 const stepLine = (s: Step) => `${s.kind}${s.target ? ` ${s.target}` : ''}: ${s.reason}${s.unblocks ? `; unblocks ${s.unblocks} issue(s)` : ''}${s.command ? ` (run: ${s.command.join(' ')})` : s.page ? ` (by hand: ${s.page})` : ''}`;
@@ -49,8 +50,9 @@ async function todo(c: Todo) {
     const reason = await kind.open(c.check.target);
     return console.log(reason === null ? 'done: no longer open' : `open: ${reason}`);
   }
+  if (!c.refresh) takeStored(c.local);
   const steps = c.local ? await localSteps() : await byUnblocked(await openSteps(warn, c.refresh, TODO_KINDS, Boolean(c.json)), warn);
-  if (c.json) return console.log(JSON.stringify({ steps }, null, 2));
+  if (c.json) return console.log(JSON.stringify({ steps, reads: reads() }, null, 2));
   if (c.script) {
     writeFileSync(c.script, script(steps), { mode: 0o755 });
     return console.log(`written: ${c.script}, ${steps.filter((s) => s.command && !forMergeCommand(s)).length} steps to run, ${steps.filter((s) => !s.command).length} by hand, ${steps.filter(forMergeCommand).length} for cedarloom merge; run it with bash ${c.script}`);
@@ -74,7 +76,7 @@ function todoArgs(args: string[]): Todo {
 type Todo = { name: 'todo'; json: boolean; refresh: boolean; local: boolean; script?: string; check?: { kind: string; target: string } };
 export default command({
   help: { order: 340, text: `  todo [--json | --script <file>] [--refresh | --local]
-                                   the open steps only the owner can take, from the watcher's pulls.json while fresh (--refresh reads the host,
+                                   the open steps only the owner can take, from what the watcher stored while fresh (--refresh reads the host,
                                    --local only this machine's files),
                                    or one bash script that runs them, each after a y/N` },
   parse: todoArgs,

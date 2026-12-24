@@ -32,6 +32,17 @@ const Step = z.object({
 });
 
 /**
+ * A repository as cedarloom names it: GitHub's owner/repo, or Azure DevOps' organization/project/repository or project/repository, as
+ * the plugin's Azure DevOps provider takes them. No part starts with "-", so no command takes it for a flag, and none is "." or "..".
+ */
+const PART = String.raw`(?!\.\.?(?:\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}`;
+const REPO = String.raw`${PART}(?:\/${PART}){1,2}`;
+export const RepoName = z.string().regex(new RegExp(`^${REPO}$`));
+
+/** When the data a read shows of each repository was read from its host, the oldest of it. */
+export const RepoReads = z.array(z.object({ repo: RepoName, at: z.iso.datetime() }));
+
+/**
  * `cedarloom todo --json`: the steps only the owner can take, each with its command (an argv) or its page, when it
  * last asked where its read gives a time, and the open question of its issue or pull request where it has one.
  */
@@ -42,6 +53,7 @@ export const OwnerSteps = z.object({
       Step.extend({ page: z.url({ protocol: /^https?$/ }) }),
     ]),
   ),
+  reads: RepoReads,
 });
 export type OwnerSteps = z.infer<typeof OwnerSteps>;
 /** The steps, and a warning when todo could not read every repository or check. */
@@ -50,15 +62,6 @@ export const OwnerStepsResult = OwnerSteps.extend({ findings: z.array(Finding) }
 /** A GitHub user or organization; never starting with "-", so no command takes it for a flag. */
 const OWNER = String.raw`[A-Za-z0-9][A-Za-z0-9-]{0,38}`;
 export const Owner = z.string().regex(new RegExp(`^${OWNER}$`));
-/**
- * A repository as cedarloom names it: GitHub's owner/repo, or Azure DevOps' organization/project/repository or project/repository, as
- * the plugin's Azure DevOps provider takes them. No part starts with "-", so no command takes it for a flag, and none is "." or "..".
- */
-const PART = String.raw`(?!\.\.?(?:\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}`;
-const REPO = String.raw`${PART}(?:\/${PART}){1,2}`;
-export const RepoName = z.string().regex(new RegExp(`^${REPO}$`));
-/** A repository GitHub can name: owner/repo, its owner an Owner. */
-export const GitHubRepo = z.string().regex(new RegExp(`^${OWNER}\\/${PART}$`));
 
 /**
  * The repositories the watcher polls, each with its work mode and the real
@@ -114,30 +117,36 @@ export const ProjectSettings = z.object({
 export type ProjectSettings = z.infer<typeof ProjectSettings>;
 
 /** The state GitHub rolls up of the checks of a commit. */
-export const CheckState = z.enum(['SUCCESS', 'FAILURE', 'ERROR', 'PENDING', 'EXPECTED']);
+const CheckState = z.enum(['SUCCESS', 'FAILURE', 'ERROR', 'PENDING', 'EXPECTED']);
 
 /**
- * What GitHub tells of each watched repository that the watcher does not record: its open issues, its latest release,
+ * `cedarloom project --json`: what GitHub tells of each repository watched there: its open issues, its latest release,
  * the checks of its default branch's last commit, the default branch's name, the latest merged pull request and the
- * commits of the default branch since the latest release's tag, null where it has none; and from the clone, the
- * checked-out branch, null when detached, its commits behind and ahead of its upstream, null without one, and whether
- * it holds uncommitted changes, the whole null without a clone or Git; a warning when GitHub, or the watch list,
- * answered only in part.
+ * commits of the default branch since the latest release's tag, null where it has none.
  */
-export const ProjectStates = z.strictObject({
+export const ProjectList = z.object({
   projects: z.array(
-    z.strictObject({
+    z.object({
       repo: RepoName,
       release: z
-        .strictObject({
-          tag: z.string(),
-          published: z.iso.datetime().nullable(),
-          url: z.url({ protocol: /^https$/ }),
-        })
+        .object({ tag: z.string(), published: z.iso.datetime().nullable(), url: z.url({ protocol: /^https$/ }) })
         .nullable(),
       checks: CheckState.nullable(),
       defaultBranch: z.string().nullable(),
       unreleased: z.int().nonnegative().nullable(),
+    }),
+  ),
+  reads: RepoReads,
+});
+
+/**
+ * The project of each repository GitHub was read for, and from its clone the checked-out branch, null when detached, its
+ * commits behind and ahead of its upstream, null without one, and whether it holds uncommitted changes, the whole null
+ * without a clone or Git; a warning when the command, or the watch list, answered only in part.
+ */
+export const ProjectStates = ProjectList.extend({
+  projects: z.array(
+    ProjectList.shape.projects.element.extend({
       clone: z
         .strictObject({
           branch: z.string().nullable(),
@@ -179,6 +188,7 @@ const Blocker = z.string().regex(new RegExp(`^(${REPO})?#[1-9][0-9]{0,9}$`));
  */
 export const WatcherOverview = z.object({
   since: z.string(),
+  reads: RepoReads,
   health: z.object({
     running: z.boolean(),
     pid: z.int().nullable(),

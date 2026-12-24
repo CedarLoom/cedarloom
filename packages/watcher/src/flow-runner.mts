@@ -24,6 +24,7 @@ import { DECISION_CHANGE_QUESTION, isApprovedDecisionAnswer } from '@cedarloom/f
 import { advanceFlow, type LeafFlowStep, STEP_PENDING } from '@cedarloom/flow/flow-exec';
 import { appendEvent, listRuns, readJournal, reduceRun, type RunState } from '@cedarloom/flow/journal';
 import { workerTools } from '@cedarloom/providers/session/registry';
+import { hookFreeGit } from '@cedarloom/shared/git';
 import { sessionOf } from '@cedarloom/shared/order';
 import { sameRepo } from '@cedarloom/shared/repository';
 import { isTaken, branchKey, type Candidate, cleaned, type Cleaned, cloneOf, type Job, labelsOf, live, log, message, missingJob, note, noteHeld, ownerLift, type Poll, readJobs, type Role, writeJobs } from './common.mts';
@@ -31,12 +32,12 @@ import { answered, briefOf, candidatesOf, criticalModels, defaultConfig, type Re
 import { pullRequestGate } from './runs/checks-gate.mts';
 import { checkDecisionChange, pollDecisionAnswer } from './runs/decisions.mts';
 import { endFlowRun, stopFlowRun } from './runs/end.mts';
-import { type FlowHooks, flowWorktree, isFlowRun, issueHome, openFlowRuns, outputsRoot, Unread } from './runs/facts.mts';
+import { type FlowHooks, flowWorktree, isFlowRun, issueHome, lastPush, openFlowRuns, outputsRoot, Unread } from './runs/facts.mts';
 import { type AgentStep, agentStepsOf, branchTree, completedOf, mergeTargets, type Place, placeFields, placeName, placeOf, placeSide, running, samePlace, started, targetTree } from './runs/places.mts';
 import { classUnread, readClass, settlesFirst, settleTicket } from './runs/class.mts';
 import { instructionOf, readsPr, runPlan } from './runs/plan.mts';
 import { dropHandOff, handOff, handOffBranch, pushPullRequest } from './runs/push.mts';
-import { runGate, runScript } from './runs/scripts.mts';
+import { runGate, runScript, staleWork } from './runs/scripts.mts';
 import { Skipped, skipWhy } from './runs/skips.mts';
 import { flowStepEnded, recordStart } from './runs/step-ends.mts';
 import { recordRead, writeTicket } from './runs/ticket.mts';
@@ -87,6 +88,8 @@ export async function advanceFlowRun(runId: string, hooks: FlowHooks = {}): Prom
     }
   }
   let settled: ReturnType<typeof settleTicket> = null;
+  // Why the run's ticket is done or taken elsewhere (staleWork), which ends the run.
+  let stale = null as string | null;
   try {
     const plan = runPlan(state);
     // Sets up a step's occurrence before its start is recorded; one that throws records the start first, so the step's end with the
@@ -142,11 +145,11 @@ export async function advanceFlowRun(runId: string, hooks: FlowHooks = {}): Prom
         started(runId, ctx.step, place);
         return STEP_PENDING;
       },
-      runStep: (ctx) => {
+      runStep: async (ctx) => {
         let now = reduceRun(runId, readJournal(runId).events);
         const step = ctx.step, place: Place = { branchPath: [...ctx.branchPath] }, when = whenOf(step);
         // Once settled otherwise, the run starts no other step of this plan.
-        if (settled !== null) return STEP_PENDING;
+        if (settled !== null || stale !== null) return STEP_PENDING;
         // A step whose when the ticket's labels do not meet as its turn comes is skipped; one that started runs on, whatever they are now.
         if (when && !running(now, step.id, place)) {
           let why: string | null;
@@ -185,10 +188,17 @@ export async function advanceFlowRun(runId: string, hooks: FlowHooks = {}): Prom
         if (step.kind === 'script' && step.script === 'write-ticket') return writeTicket(now, step.id);
         if (onPr && hooks.pullRequest) return hooks.pullRequest(now, step);
         if (onPr) {
-          const decisionCheck = checkDecisionChange(runId, now, flowWorktree(runId), step.id, hooks);
-          if (decisionCheck === 'pending') return STEP_PENDING;
-          if (decisionCheck === 'rejected') throw new FlowValidationError('the owner kept the existing group decision');
           try {
+            // Before the push that opens the pull request, and each later one.
+            const tree = flowWorktree(runId);
+            if (lastPush(runId)?.headSha !== hookFreeGit(tree)('rev-parse', '--verify', 'HEAD^{commit}').trim()) {
+              stale = await staleWork(runId, now, step.id, tree);
+              if (stale !== null) return STEP_PENDING;
+              now = reduceRun(runId, readJournal(runId).events);
+            }
+            const decisionCheck = checkDecisionChange(runId, now, tree, step.id, hooks);
+            if (decisionCheck === 'pending') return STEP_PENDING;
+            if (decisionCheck === 'rejected') throw new FlowValidationError('the owner kept the existing group decision');
             pushPullRequest(runId, now);
             now = reduceRun(runId, readJournal(runId).events);
             if (step.kind === 'gate') return pullRequestGate(runId, now, step);
@@ -204,6 +214,8 @@ export async function advanceFlowRun(runId: string, hooks: FlowHooks = {}): Prom
       },
     });
     if (settled === 'returned') endFlowRun(runId, 'done', undefined, hooks);
+    // A pull request the run opened before goes to the owner, as an escalated run's does (runs/ended.mts leavePullRequest).
+    else if (stale !== null) endFlowRun(runId, state.pr === null ? 'stopped' : 'escalated', `already done: ${stale}`, hooks);
     // A run that ends not ready says what the ready check found, which `cedarloom run show` prints.
     else if (out.status === 'done' && endsNow(out.terminalOutcome, out.terminalStepId)) endFlowRun(runId, out.terminalOutcome, out.terminalOutcome === 'not-ready' ? reduceRun(runId, readJournal(runId).events).steps.at(-1)?.reason : undefined, hooks);
   } catch (e) {

@@ -20,6 +20,8 @@ describe('kaizen scores', () => {
         { scorer: 'verbosity', days: [{ day: '2026-12-07', graded: 1, passed: 1 }] },
       ],
       failed: [],
+      mine: [],
+      judges: [],
     };
     expect(scoreTimelines(scores)).toEqual({
       days: ['2026-12-07', '2026-12-08', '2026-12-09', '2026-12-10'],
@@ -52,6 +54,8 @@ describe('score tokens', () => {
         window,
         scorers: [],
         failed: [],
+        mine: [],
+        judges: [],
         tokens: {
           judge: { input: 48_200, output: 1_350, cacheWrite: 6_400, unread: 1 },
           kaizen: { input: 19_500, output: 2_100, cacheWrite: 1_800, unread: 0 },

@@ -84,6 +84,8 @@ export {
   scoreEstimate,
   scoreTasks,
   scoreUnscored,
+  judgeWrong,
+  ownerScore,
 } from './kaizen.ts';
 export { gateDecide, runArtifact, runList, runLog, runShow, taskRuns } from './runs.ts';
 export { changeRoots, rootOf, watchedClone } from './change-roots.ts';
@@ -118,7 +120,7 @@ export {
   triggersList,
   triggerTest,
 } from './triggers.ts';
-export { type WatcherEvent, watchWatcher } from './watcher-events.ts';
+export { type WatcherEvent, storeVersion, watchWatcher } from './watcher-events.ts';
 export {
   flowCatalog,
   flowChain,
