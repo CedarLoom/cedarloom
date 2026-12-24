@@ -188,7 +188,7 @@ const CODEX_HOOK_FILES = ['hooks.json', 'hooks', 'config.toml'];
 // refuseHooksOff and refuseUntrustedHooks refuse a Codex without the plugin before this runs.
 function refuseGuardDown() {
   const folder = pluginFolder(host.stateFolder(process.env));
-  const problem = folder === undefined ? null : guardProblem(folder, ['--agent', 'codex']);
+  const problem = folder === undefined ? null : guardProblem(join(folder, 'hooks', 'guard', 'guard.mts'), ['--agent', 'codex']);
   if (problem) throw new Error(`a Codex worker would run its calls unguarded, as its guard hook does not run: ${problem}; cedarloom update repairs the install, cedarloom doctor shows it under hooks:codex`);
 }
 

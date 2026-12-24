@@ -62,7 +62,7 @@ export {
   watcherState,
   type WatchedClones,
 } from './watcher-control.ts';
-export { costGroups, costReport, flow, report } from './reports.ts';
+export { costGroups, flow, mergeCosts, report } from './reports.ts';
 export {
   extensionAction,
   extensionApprove,

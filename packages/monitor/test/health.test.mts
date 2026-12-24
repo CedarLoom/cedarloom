@@ -75,6 +75,33 @@ test('health checks: an empty state reads unknown, never an error', () => {
   assert.deepEqual([by['watcher-alive'], by['watcher-poll-age'], by['cpu-busy'], by['leftover-containers']], ['fail', 'unknown', 'unknown', 'unknown']);
 });
 
+test('health jobs: a run that a merge, a close or a person ended did not fail; one without a result, at a cap or stalled did', () => {
+  const texts = ['its pull request merged while it ran', 'its pull request closed while it ran', 'cancelled by cedarloom cancel', 'stopped by cedarloom stop'];
+  const folder = state();
+  const ended = (job: string, outcome: string, reason: { class: string; text: string }) => ({ event: 'ended', at: ago(1), repo: REPO, issue: 9, pr: null, job, kind: 'build', start: ago(2), end: ago(1), outcome, reason });
+  const jobs = [...texts.map((text, i) => ended(`s${i}`, 'stopped', { class: 'stopped', text })), ended('n', 'failed', { class: 'no result', text: 'x' }), ended('c', 'capped', { class: 'cap', text: 'x' }), ended('t', 'stalled', { class: 'stalled', text: 'x' })];
+  writeFileSync(join(folder, 'tasks.jsonl'), [{ event: 'claimed', at: ago(3), repo: REPO, issue: 9, pr: null }, ...jobs].map((l) => JSON.stringify(l)).join('\n') + '\n');
+  const by = Object.fromEntries(health({ folder, now: NOW, machine: () => null, containers: () => null, orphans: () => null, goneStyles: () => [] }).checks.map((c) => [c.id, c.value]));
+  assert.match(String(by['failed-runs']), /: 3$/);
+  assert.match(String(by['repeated-job-failures']), /: 1$/);
+});
+
+test('health log errors: a corrected error passes, a lasting one still counts', () => {
+  const folder = state();
+  const value = (lines: string[], rounds?: string[]) => {
+    writeFileSync(join(folder, 'watcher.log'), lines.join('\n') + '\n');
+    writeFileSync(join(folder, 'poll.json'), JSON.stringify({ at: ago(0), rounds }));
+    return health({ folder, now: NOW, machine: () => null, containers: () => null, orphans: () => null, goneStyles: () => [] }).checks.find((c) => c.id === 'log-errors')!.status;
+  };
+  const refused = (hours: number) => `${ago(hours)} error config refused`;
+  const many = [8, 8, 8, 8, 8, 8].map(refused);
+  // Corrected: none since the last start, or none in the last 3 finished rounds.
+  assert.equal(value([...many, `${ago(5)} error started`]), 'ok');
+  assert.equal(value(many, [ago(3), ago(2), ago(1)]), 'ok');
+  // Lasting: it came back since the start and within those rounds.
+  assert.equal(value([...many, `${ago(5)} error started`, refused(0.5)], [ago(3), ago(2), ago(1)]), 'warn');
+});
+
 test('health app: the app area reports its startup, p95 render and route latency and client errors of the last 24 hours', () => {
   const folder = state();
   const line = (hours: number, doc: object) => JSON.stringify({ at: ago(hours), ...doc });

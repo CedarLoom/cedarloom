@@ -207,61 +207,50 @@ export const Flow = z.strictObject({
 });
 export type Flow = z.infer<typeof Flow>;
 
-/** The window of the Cost view: the days before now that `cedarloom measures --since` reads, and its periods. */
-export const CostWindow = z.strictObject({ since: MeasureWindow, by: z.enum(['day', 'week']) });
-export type CostWindow = z.infer<typeof CostWindow>;
-
-/**
- * `cedarloom measures --json --by day|week`: the tune measures of each UTC day or week from Monday the window touches, each
- * cut to the window; tokens are input, output and cache writes, per merged change; firstTryRate is 0 where no task ended.
- */
-export const PeriodMeasures = z.array(
-  z.object({
-    tokensPerMerge: z.int(),
-    tokensPerMergeByAgent: z.record(z.string(), z.int()),
-    merges: z.int(),
-    firstTryRate: z.number(),
-    // The tasks that ended in the period, which firstTryRate rests on.
-    runs: z.object({ tasks: z.int() }),
-    window: z.object({ since: z.iso.datetime(), until: z.iso.datetime() }),
+// What a week's merged pull requests cost in one unit: the count, the median and its split, what the cheapest of the most
+// expensive tenth cost, the sum of the work that never merged, and the tasks left out as their cost is not known.
+const CostFigures = z.object({
+  merges: z.int().nonnegative(),
+  median: z.number().nonnegative().nullable(),
+  parts: z.object({
+    build: z.number().nonnegative(),
+    review: z.number().nonnegative(),
+    fix: z.number().nonnegative(),
+    other: z.number().nonnegative(),
   }),
-);
+  tenth: z.number().nonnegative().nullable(),
+  unmerged: z.number().nonnegative(),
+  unknown: z.int().nonnegative(),
+});
+export type CostFigures = z.infer<typeof CostFigures>;
+/** The parts of a merged pull request's cost, in the order its bar stacks them. */
+export const COST_PARTS = CostFigures.shape.parts.keyof().options;
+const CostUnits = z.object({ usd: CostFigures, tokens: CostFigures });
+/** What the first tab of Cost counts in: dollars at list prices, or tokens. */
+export const COST_UNITS = CostUnits.keyof().options;
+export type CostUnit = (typeof COST_UNITS)[number];
+const CostSizes = z.object({ all: CostUnits, small: CostUnits, large: CostUnits });
+/** The sizes it splits by: every task, S and M, or L. */
+export const COST_SIZES = CostSizes.keyof().options;
+export type CostSize = (typeof COST_SIZES)[number];
 
 /**
- * `cedarloom measures --json --rows`: one row per job that ended in the window, by its end, with its tokens (null where
- * unread), its failed and repeated tool calls (null where not counted) and its task's outcome and score.
+ * `cedarloom measures --cost --json`: what a merged pull request cost per week of the last eight from Monday, oldest first,
+ * with the setting changes and first uses of a CedarLoom version in it, and the repositories with an ended task.
  */
-export const JobRows = z.array(
-  z.object({
-    repo: RepoName,
-    issue: z.int().positive().nullable(),
-    pr: z.int().positive().nullable(),
-    job: z.string(),
-    kind: z.string(),
-    agent: z.string().nullable(),
-    start: z.iso.datetime(),
-    end: z.iso.datetime(),
-    outcome: z.string().nullable(),
-    tokens: z.int().nullable(),
-    // Null with features.scores off.
-    calls: z.object({ failed: z.int(), repeated: z.int() }).nullable(),
-    taskOutcome: z.string().nullable(),
-    taskScore: z.number().nullable(),
-  }),
-);
-
-/**
- * The measures of the window per period and per job, the task records that ended in it with an outcome, which the
- * per-model and top-change numbers rest on, and the repositories of the jobs that ended in it, in the scope or not, each
- * once: the filter offers them.
- */
-export const CostReport = z.object({
-  periods: PeriodMeasures,
-  rows: JobRows,
-  tasks: TaskRecords,
+export const MergeCosts = z.object({
+  weeks: z.array(
+    z.object({
+      since: z.iso.datetime(),
+      changes: z.array(z.object({ at: z.iso.datetime(), kind: z.enum(['setting', 'version']), name: z.string() })),
+      // The ended tasks whose issue names no size: they count in all alone.
+      unsized: z.int().nonnegative(),
+      sizes: CostSizes,
+    }),
+  ),
   repos: z.array(RepoName),
 });
-export type CostReport = z.infer<typeof CostReport>;
+export type MergeCosts = z.infer<typeof MergeCosts>;
 
 // A repository as the usage report names it, null for a session or task without one.
 const ReportRepo = RepoName.nullable();

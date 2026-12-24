@@ -56,6 +56,8 @@ export const MESSAGE_IDS = [
   'ui.attention.choices',
   'ui.attention.details',
   'ui.attention.group',
+  'ui.attention.health-detail',
+  'ui.attention.health-title',
   'ui.attention.mark-seen',
   'ui.attention.marked',
   'ui.attention.pick',
@@ -200,14 +202,21 @@ export const MESSAGE_IDS = [
   'ui.cost-groups.tile',
   'ui.cost-groups.under-cent',
   'ui.cost-groups.unpriced',
-  'ui.cost.by',
+  'ui.cost.basis',
+  'ui.cost.changes',
   'ui.cost.chart',
-  'ui.cost.empty',
-  'ui.cost.filter',
+  'ui.cost.fact',
+  'ui.cost.history',
   'ui.cost.legend',
-  'ui.cost.section',
-  'ui.cost.since',
-  'ui.cost.tile',
+  'ui.cost.lines',
+  'ui.cost.part',
+  'ui.cost.size',
+  'ui.cost.switch',
+  'ui.cost.title',
+  'ui.cost.unit',
+  'ui.cost.unknown',
+  'ui.cost.unmerged',
+  'ui.cost.unsized',
   'ui.details.back',
   'ui.details.github',
   'ui.details.held.back',
@@ -1110,6 +1119,8 @@ export interface MessagePlaceholders {
   'ui.attention.choices': never;
   'ui.attention.details': never;
   'ui.attention.group': 'kind';
+  'ui.attention.health-detail': 'key' | 'threshold' | 'value';
+  'ui.attention.health-title': 'check' | 'key' | 'repo';
   'ui.attention.mark-seen': never;
   'ui.attention.marked': 'state';
   'ui.attention.pick': 'item';
@@ -1265,14 +1276,21 @@ export interface MessagePlaceholders {
   'ui.cost-groups.tile': 'tile';
   'ui.cost-groups.under-cent': 'cent';
   'ui.cost-groups.unpriced': 'basis' | 'tokens';
-  'ui.cost.by': 'by';
-  'ui.cost.chart': 'by';
-  'ui.cost.empty': 'count' | 'shown';
-  'ui.cost.filter': 'filter';
+  'ui.cost.basis': 'unit';
+  'ui.cost.changes': 'count';
+  'ui.cost.chart': 'unit';
+  'ui.cost.fact': 'fact';
+  'ui.cost.history': never;
   'ui.cost.legend': never;
-  'ui.cost.section': 'period' | 'section';
-  'ui.cost.since': 'since';
-  'ui.cost.tile': 'tile';
+  'ui.cost.lines': never;
+  'ui.cost.part': 'part';
+  'ui.cost.size': 'size';
+  'ui.cost.switch': 'of';
+  'ui.cost.title': never;
+  'ui.cost.unit': 'unit';
+  'ui.cost.unknown': 'count' | 'unit';
+  'ui.cost.unmerged': 'cost' | 'unit';
+  'ui.cost.unsized': 'count';
   'ui.details.back': never;
   'ui.details.github': never;
   'ui.details.held.back': never;
