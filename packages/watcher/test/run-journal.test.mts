@@ -63,14 +63,21 @@ test('run journal: the cleanup removes ended runs and released takes after daysK
   releaseClaim('e.take', { holder: 'owner' }, { at: started });
   // An open flow run, which waits on its gate however long.
   appendEvent('flow-f', { event: 'run.started', repo: 'o/r', template: 't', risk: 'routine', taskKeys: ['o/r#7'] }, { at: started });
+  // An ended flow run whose pull request #8 is open, and one whose #9 is closed.
+  for (const [runId, pr] of [['flow-g', 8], ['flow-h', 9]]) {
+    appendEvent(runId, { event: 'run.started', repo: 'o/r', template: 't', risk: 'routine', taskKeys: ['o/r#7'] }, { at: started });
+    appendEvent(runId, { event: 'pr.pushed', pr, headSha: 'a'.repeat(40) }, { at: started });
+    appendEvent(runId, { event: 'run.ended', outcome: 'failed' }, { at: started });
+  }
+  const open = (repo, pr) => repo === 'o/r' && pr === 8;
   // a's end is written at the real time, so now counts from it.
   const day = 86_400_000, now = Date.now() + 8 * day;
   // d runs and holds its take; e's take was released and its job is gone; a ended; c is unreadable.
-  assert.deepEqual(expiredRuns([d], now, 7 * day).runs.sort(), ['a', 'e.take']);
-  assert.deepEqual(expiredRuns([d], now, 7 * day).unreadable.map((u) => u.runId), ['c']);
-  assert.deepEqual(expiredRuns([d], Date.parse('2026-12-17T00:00:00.000Z'), 7 * day).runs, []);
+  assert.deepEqual(expiredRuns([d], now, 7 * day, open).runs.sort(), ['a', 'e.take', 'flow-h']);
+  assert.deepEqual(expiredRuns([d], now, 7 * day, open).unreadable.map((u) => u.runId), ['c']);
+  assert.deepEqual(expiredRuns([d], Date.parse('2026-12-17T00:00:00.000Z'), 7 * day, open).runs, []);
   // Once jobs.json no longer holds d, its open run without an end goes too; its take, still claimed, stays.
-  assert.deepEqual(expiredRuns([], now, 7 * day).runs.sort(), ['a', 'd', 'e.take']);
+  assert.deepEqual(expiredRuns([], now, 7 * day, open).runs.sort(), ['a', 'd', 'e.take', 'flow-h']);
   const rows = tasks().length;
   assert.deepEqual(sweepRuns(['a', 'e.take']), { removed: ['a', 'e.take'], kept: [] });
   assert.deepEqual([existsSync(join(dir, 'runs', 'a')), existsSync(join(dir, 'runs', 'd')), existsSync(join(dir, 'runs', 'c')), tasks().length], [false, true, true, rows]);

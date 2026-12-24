@@ -7,6 +7,7 @@ import { installSessionProvider } from '../../shared/test/ext-provider.mts';
 import { initRepo } from '../../shared/test/git-repo.mts';
 import { buildFirst, sshOrigin } from './flow-start.mts';
 import { SPEC } from '../../shared/test/spec.mts';
+import { UNEDITED } from './unedited.mts';
 
 // One state folder per test file: the watcher reads XDG_STATE_HOME once, on import.
 const root = mkdtempSync(join(tmpdir(), 'watcher-refused-'));
@@ -44,6 +45,7 @@ const listed = [{ number: 1, title: issue.title, labels: issue.labels, createdAt
 writeFileSync(join(bin, 'gh'), `#!/bin/sh
 cat > /dev/null
 case "$*" in
+  *userContentEdits*) echo '${UNEDITED}' ;;
   "api user --jq .login") echo me ;;
   *"r0: repository"*) echo '{"data":{"r0":{"defaultBranchRef":{${target}}}}}' ;;
   *defaultBranchRef*) echo '{"data":{"repository":{"defaultBranchRef":{"name":"main",${target}},"f0":null,"f1":null,"f2":null,"f3":null}}}' ;;
