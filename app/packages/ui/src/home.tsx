@@ -1,4 +1,4 @@
-import type { SetupChecks } from '@cedarloom/core';
+import type { SetupChecks, WatcherRuns } from '@cedarloom/core';
 import { Anchor, Box, Group, Paper, SimpleGrid, Stack, Text } from '@mantine/core';
 import { Link } from '@tanstack/react-router';
 import { type ReactNode, useEffect } from 'react';
@@ -26,10 +26,13 @@ import { RowAction } from './row-action.tsx';
 import { checkFix } from './row-actions.ts';
 import { START_COLUMNS, startCells } from './starts.tsx';
 import { statusText } from './task.tsx';
-import { numberText, timeText } from './task-format.ts';
+import { durationText, numberText, timeText } from './task-format.ts';
 import type { Task } from './task-measures.ts';
 import { endOf } from './watcher-end.ts';
-import { LastPoll, WatcherState } from './watcher-state.tsx';
+import { firstRound } from './watcher-light.ts';
+import { LastPoll } from './watcher-state.tsx';
+import { useWatcherLight, watcherWord } from './use-watcher.ts';
+import type { WatchedRepos } from './watched-repos.ts';
 import { useNow, When } from './when.tsx';
 
 type Watched = components['schemas']['WatcherOverview'];
@@ -138,19 +141,33 @@ const Item = ({ item, children }: { item: string; children: ReactNode }): ReactN
   </Stack>
 );
 
-// The watcher's last end as its time, and its reason below, red when the line's level is error; a line without a time as itself.
-const Ended = ({ line }: { line: string }): ReactNode => {
+// The watcher's last end as its time, and below it the reason of one nobody planned, red when the line's level is error; a
+// line without a time as itself.
+const Ended = ({ line, planned }: { line: string; planned: boolean }): ReactNode => {
   const end = endOf(line);
   if (end === null) return line;
   return (
     <>
       <When time={end.time} />
-      {end.reason !== '' && (
+      {!planned && end.reason !== '' && (
         <Text size="sm" fw={400} c={end.level === 'error' ? 'var(--cl-danger-text)' : 'dimmed'}>
           {end.reason}
         </Text>
       )}
     </>
+  );
+};
+
+// When the watcher last looked for work, or for how long its first round after a start has, as the poll before says nothing of it.
+const Looked = ({ runs, polled }: { runs: WatcherRuns | null; polled: string | null }): ReactNode => {
+  const now = useNow();
+  const since = runs?.running === true && firstRound(runs) ? (runs.began ?? runs.started) : null;
+  return since === null ? (
+    <Item item="polled">
+      <LastPoll polled={polled} />
+    </Item>
+  ) : (
+    <Item item="first">{text('ui.home.first', { duration: durationText(Math.max(0, now - Date.parse(since))) })}</Item>
   );
 };
 
@@ -187,46 +204,59 @@ const Checks = ({ checks, client }: { checks: SetupChecks['checks']; client: Api
   );
 };
 
-// The watcher's health; `started` is when its run started, null while it does not run or before the status answers.
+// The watcher in the word and tone of its chip, from the same reads; a dash before the first.
+const State = ({ watched, runs }: { watched: WatchedRepos; runs: WatcherRuns | null }): ReactNode => {
+  const light = useWatcherLight(watched);
+  if (light === null) return '–';
+  return (
+    <StatusBadge kind="light" status={light}>
+      {watcherWord(light, runs)}
+    </StatusBadge>
+  );
+};
+
+// The watcher's state, then what the overview says of it; the rest stands on Health.
 const Health = ({
   client,
+  watched,
   health,
   checks,
-  started,
+  runs,
 }: {
   client: Api;
+  watched: WatchedRepos;
   health: Watched['health'];
   checks: SetupChecks | null;
-  started: string | null;
-}): ReactNode => (
-  <Paper id="overview-watcher" withBorder radius="lg" px="md" py="sm">
-    <Group gap="xl" align="flex-start">
-      <Item item="watcher">
-        <WatcherState running={health.running} pid={health.pid} />
-      </Item>
-      {health.running && started !== null && (
-        <Item item="since">
-          <When time={started} />
+  runs: WatcherRuns | null;
+}): ReactNode => {
+  const ended = runs?.runs.findLast(({ end }) => end !== null);
+  return (
+    <Paper id="overview-watcher" withBorder radius="lg" px="md" py="sm">
+      <Group gap="xl" align="flex-start">
+        <Item item="watcher">
+          <State watched={watched} runs={runs} />
         </Item>
-      )}
-      <Item item="polled">
-        <LastPoll polled={health.polled} />
-      </Item>
-      <Item item="session">{health.sessionProvider}</Item>
-      <Item item="workers">{String(health.maxWorkers)}</Item>
-      {checks !== null && (
-        <Item item="checks">
-          <Checks checks={checks.checks} client={client} />
-        </Item>
-      )}
-      {health.ended !== null && (
-        <Item item="ended">
-          <Ended line={health.ended} />
-        </Item>
-      )}
-    </Group>
-  </Paper>
-);
+        {runs?.running === true && runs.started !== null && (
+          <Item item="since">
+            <When time={runs.started} />
+          </Item>
+        )}
+        <Looked runs={runs} polled={runs?.polled ?? health.polled} />
+        <Item item="workers">{String(health.maxWorkers)}</Item>
+        {checks !== null && (
+          <Item item="checks">
+            <Checks checks={checks.checks} client={client} />
+          </Item>
+        )}
+        {health.ended !== null && (
+          <Item item="ended">
+            <Ended line={health.ended} planned={ended?.planned === true} />
+          </Item>
+        )}
+      </Group>
+    </Paper>
+  );
+};
 
 const Merged = ({ since, pulls }: { since: string; pulls: Watched['merged'] }): ReactNode => (
   <Section
@@ -269,7 +299,7 @@ const overviewRefs = (overview: Watched): string[] => [
  * which show once the overview answers: the watcher's health with the setup checks, its work in progress, the owner's
  * open and merged pull requests, the tasks that ended per day by outcome, held and next starts.
  */
-export const Home = ({ client }: { client: Api }): ReactNode => {
+export const Home = ({ client, watched: repos }: { client: Api; watched: WatchedRepos }): ReactNode => {
   // Also asks for the owner steps, which Home does not show, so the bell counts them.
   const answers = useAttentionAnswers(client, true);
   const { overview, setup, runs } = answers;
@@ -305,7 +335,8 @@ export const Home = ({ client }: { client: Api }): ReactNode => {
                     trends={trends}
                     allTasks={tasks?.tasks.filter(({ repo }) => keep(repo)) ?? null}
                     checks={dataOf(setup.answered)}
-                    started={dataOf(runs.answered)?.started ?? null}
+                    runs={dataOf(runs.answered)}
+                    watched={repos}
                     journal={journal}
                   />
                 )}
@@ -379,7 +410,8 @@ const Watcher = ({
   trends,
   allTasks,
   checks,
-  started,
+  runs,
+  watched,
   journal,
 }: {
   client: Api;
@@ -388,7 +420,8 @@ const Watcher = ({
   trends: Trends | null;
   allTasks: Task[] | null;
   checks: SetupChecks | null;
-  started: string | null;
+  runs: WatcherRuns | null;
+  watched: WatchedRepos;
   journal: components['schemas']['RunList'] | null;
 }): ReactNode => {
   const { since, health, inProgress, pullRequests, merged, held, next, findings } = overview;
@@ -399,7 +432,7 @@ const Watcher = ({
   return (
     <WithFindings findings={[...findings, ...(journal?.findings ?? [])]}>
       <FactoryMap overview={overview} tasks={allTasks} journal={journal} />
-      <Health client={client} health={health} checks={checks} started={started} />
+      <Health client={client} watched={watched} health={health} checks={checks} runs={runs} />
       <InProgress jobs={inProgress} />
       <PullRequests pulls={pullRequests} client={client} />
       <Merged since={since} pulls={merged} />

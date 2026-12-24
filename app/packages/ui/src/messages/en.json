@@ -1997,6 +1997,7 @@
         }
       ]
     ],
+    "ui.health.session": ["Session provider: ", ["provider"]],
     "ui.health.tab": [
       ["tab", "select", { "overview": ["Overview"], "resources": ["Resources"], "logs": ["Logs"], "other": [["tab"]] }]
     ],
@@ -2057,6 +2058,7 @@
     "ui.home.cap": [["cap", "select", { "auto": ["cap auto"], "other": ["of ", ["cap"]] }]],
     "ui.home.checks": [["passed"], " of ", ["total"], " pass"],
     "ui.home.checks-more": ["+", ["count"], " more"],
+    "ui.home.first": ["Running for ", ["duration"]],
     "ui.home.logs": ["Latest warnings and errors"],
     "ui.home.logs.all": ["All log lines"],
     "ui.home.logs.none": [
@@ -2472,7 +2474,7 @@
         {
           "watcher": ["Watcher"],
           "polled": ["Last poll"],
-          "session": ["Session"],
+          "first": ["First look for work"],
           "workers": ["Worker cap"],
           "ended": ["Last end"],
           "checks": ["Checks"],

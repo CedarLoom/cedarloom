@@ -76,7 +76,7 @@ The usage chip in the top bar shows the agent closest to its limit. Its card has
 
 The bell in the top bar counts the new problems and items and the open owner gates, and opens the [Inbox](#inbox). A warning sign at the bell shows that a problem is among them.
 
-Below, from `cedarloom overview`: the watcher's health with since when it runs, from `cedarloom status`, its work in progress with the jobs set aside, from `cedarloom list`, your open and merged pull requests, held starts and the next start. It reads them again as each poll of the watcher ends.
+Below, from `cedarloom overview`: the watcher in the word of its chip, with since when it runs and its last look for work, or its first one while that runs, from `cedarloom status`, its work in progress with the jobs set aside, from `cedarloom list`, your open and merged pull requests, held starts and the next start. It reads them again as each poll of the watcher ends.
 
 ### Inbox
 
@@ -314,7 +314,7 @@ See whether the watcher runs, where it hits its limits and which checks fail.
 
 ![Health: the watcher, its last poll and the checks that pass, then each scope's workers and open pull requests against their caps and the held starts by reason.](../../../app/docs/screenshots/health-light.png#gh-light-mode-only)![Health: the watcher, its last poll and the checks that pass, then each scope's workers and open pull requests against their caps and the held starts by reason.](../../../app/docs/screenshots/health-dark.png#gh-dark-mode-only)
 
-At `/health`, each read shown as soon as it answers: tiles for the watcher, its last poll and how many checks pass, with the count of failed and warning checks, then the failed checks, then the advice, with one line for the same advice in several projects. The checks are those of `cedarloom doctor`: the plugin, gh, the accounts, free disk, the machine config, the rulesets and the watcher. A failed check says what to do.
+At `/health`, each read shown as soon as it answers: tiles for the watcher with its process and session provider, its last poll and how many checks pass, with the count of failed and warning checks, then the failed checks, then the advice, with one line for the same advice in several projects. The checks are those of `cedarloom doctor`: the plugin, gh, the accounts, free disk, the machine config, the rulesets and the watcher. A failed check says what to do.
 
 From `cedarloom overview`, read again as each poll of the watcher ends: each scope's workers and open pull requests against their caps, as meters that turn amber once full. A worker without a pull request yet counts as open.
 

@@ -1,5 +1,5 @@
 import './top-bar.css';
-import type { AccountsReport, AttentionThresholds, SetupChecks, UsageShows, WatcherRuns } from '@cedarloom/core';
+import type { AccountsReport, SetupChecks, UsageShows, WatcherRuns } from '@cedarloom/core';
 import { Stack, Text, VisuallyHidden } from '@mantine/core';
 import { useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
@@ -12,7 +12,6 @@ import { NeverBanner } from './never-banner.tsx';
 import { CountBadge } from './count-badge.tsx';
 import { detectOs } from './github-page.ts';
 import { checkKind, checkName } from './check-name.ts';
-import { stopping } from './health-measures.ts';
 import { dataOf, useAnswer } from './load.tsx';
 import { MachineChip } from './machine-chip.tsx';
 import { text } from './message.ts';
@@ -23,7 +22,8 @@ import { useAccounts } from './use-accounts.ts';
 import { usageText, useUsageShows } from './usage-shows.tsx';
 import { type VendorUsage, vendorUsage } from './vendor-usage.ts';
 import type { WatchedRepos } from './watched-repos.ts';
-import { chipState, type LightReads, TONE, type WatcherLight, watcherLightOf } from './watcher-light.ts';
+import { TONE, type WatcherLight } from './watcher-light.ts';
+import { hostOf, useStopping, useWatcherLight, watcherWord } from './use-watcher.ts';
 import { relativeText, useNow } from './when.tsx';
 import { accepted, useRequest } from './request.ts';
 
@@ -34,24 +34,6 @@ const REFRESH_MS = 60_000;
 const IN_NUMBERS = new Set(['claude']);
 
 type Check = SetupChecks['checks'][number];
-
-// The failed setup checks that stop work, of a view's read, without a request of its own.
-const useStopping = (): Check[] => stopping(dataOf(useAnswer<SetupChecks>(['setup'], null).answered)?.checks ?? []);
-
-// The reads views left beside the runs, without requests of their own.
-const useLightReads = (watched: WatchedRepos, failing: number, now: number): LightReads => {
-  const staleMinutes = dataOf(useAnswer<AttentionThresholds>(['thresholds'], null).answered)?.stalePollMinutes ?? null;
-  return { repos: dataOf(watched.answered)?.repos ?? [], failing, staleMinutes, now };
-};
-
-/** The watcher's light from the cached reads, for bug reports, without issuing extra requests; unknown before its first read. */
-export const useWatcherState = (watched: WatchedRepos): WatcherLight | 'unknown' => {
-  const answered = useAnswer<WatcherRuns>(['runs'], null).answered;
-  const reads = useLightReads(watched, useStopping().length, Date.now());
-  return watcherLightOf(answered, reads) ?? 'unknown';
-};
-
-const hostOf = (runs: WatcherRuns | null) => runs?.scopes.find(({ name }) => name === 'host');
 
 // The lights under which the watcher runs, so its tasks and polls say what it does.
 const LIVE = new Set<WatcherLight>(['running', 'starting', 'failing', 'stale']);
@@ -111,10 +93,10 @@ const WatcherHint = ({ client, watched }: { client: Api; watched: WatchedRepos }
   const runs = dataOf(answered);
   const fixes = useStopping();
   const now = useNow();
-  const reads = useLightReads(watched, fixes.length, now);
+  const read = useWatcherLight(watched);
   const { sending, failed, start } = useStart(client);
-  const light = sending ? 'starting' : watcherLightOf(answered, reads);
-  const said = light === null ? '' : text('ui.top.watcher', { state: chipState(light, hostOf(runs)?.workers ?? 0) });
+  const light = sending ? 'starting' : read;
+  const said = light === null ? '' : watcherWord(light, runs);
   const lines = light === null ? [] : watcherLines(light, { runs, failed, fixes, now });
   return (
     <div className="top-watcher">

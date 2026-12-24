@@ -2107,6 +2107,7 @@
         }
       ]
     ],
+    "ui.health.session": ["Sitzungsanbieter: ", ["provider"]],
     "ui.health.tab": [
       [
         "tab",
@@ -2175,6 +2176,7 @@
     "ui.home.cap": [["cap", "select", { "auto": ["Obergrenze auto"], "other": ["von ", ["cap"]] }]],
     "ui.home.checks": [["passed"], " von ", ["total"], " bestanden"],
     "ui.home.checks-more": ["+", ["count"], " weitere"],
+    "ui.home.first": ["Läuft seit ", ["duration"]],
     "ui.home.logs": ["Letzte Warnungen und Fehler"],
     "ui.home.logs.all": ["Alle Logzeilen"],
     "ui.home.logs.none": [
@@ -2621,7 +2623,7 @@
         {
           "watcher": ["Watcher"],
           "polled": ["Letzte Abfrage"],
-          "session": ["Sitzung"],
+          "first": ["Erste Suche nach Arbeit"],
           "workers": ["Worker-Obergrenze"],
           "ended": ["Letztes Ende"],
           "checks": ["Prüfungen"],

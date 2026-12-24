@@ -545,6 +545,7 @@ export const MESSAGE_IDS = [
   'ui.health.reading',
   'ui.health.reason',
   'ui.health.section',
+  'ui.health.session',
   'ui.health.tab',
   'ui.history.actor',
   'ui.history.details',
@@ -562,6 +563,7 @@ export const MESSAGE_IDS = [
   'ui.home.cap',
   'ui.home.checks',
   'ui.home.checks-more',
+  'ui.home.first',
   'ui.home.logs',
   'ui.home.logs.all',
   'ui.home.logs.none',
@@ -1679,6 +1681,7 @@ export interface MessagePlaceholders {
   'ui.health.reading': 'next' | 'threshold' | 'value';
   'ui.health.reason': 'key' | 'reason';
   'ui.health.section': 'section';
+  'ui.health.session': 'provider';
   'ui.health.tab': 'tab';
   'ui.history.actor': 'actor';
   'ui.history.details': never;
@@ -1696,6 +1699,7 @@ export interface MessagePlaceholders {
   'ui.home.cap': 'cap';
   'ui.home.checks': 'passed' | 'total';
   'ui.home.checks-more': 'count';
+  'ui.home.first': 'duration';
   'ui.home.logs': never;
   'ui.home.logs.all': never;
   'ui.home.logs.none': 'filtered';

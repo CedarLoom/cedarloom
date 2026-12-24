@@ -120,6 +120,7 @@ const HealthTiles = ({
   pending: boolean;
 }): ReactNode => {
   const kept = useKeptNote(overview);
+  const provider = dataOf(overview)?.health.sessionProvider;
   const count = (status: string): number => checks?.problems.filter((check) => check.status === status).length ?? 0;
   return (
     <Tiles
@@ -127,6 +128,7 @@ const HealthTiles = ({
         {
           name: text('ui.overview.health', { item: 'watcher' }),
           value: tileOf(overview, ({ health: { running, pid } }) => <WatcherState running={running} pid={pid} />),
+          ...(provider !== undefined && { detail: text('ui.health.session', { provider }) }),
         },
         {
           name: text('ui.overview.health', { item: 'polled' }),

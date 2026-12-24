@@ -34,7 +34,9 @@ import { type Session, useWatched, root } from './shell.tsx';
 // Each view's module loads as its own chunk the first time its route matches.
 const routeTree = root.addChildren([
   createRoute({ getParentRoute: () => root, path: '/' }).lazy(() =>
-    import('./home.tsx').then(({ Home }) => createLazyRoute('/')({ component: () => <Home client={useClient()} /> })),
+    import('./home.tsx').then(({ Home }) =>
+      createLazyRoute('/')({ component: () => <Home client={useClient()} watched={useWatched()} /> }),
+    ),
   ),
   createRoute({ getParentRoute: () => root, path: '/accounts' }).lazy(() =>
     import('./accounts.tsx').then(({ Accounts }) =>

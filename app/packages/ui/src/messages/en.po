@@ -408,8 +408,16 @@ msgid "ui.show-all"
 msgstr "Show all ({count})"
 
 #. js-lingui-explicit-id
+msgid "ui.home.first"
+msgstr "Running for {duration}"
+
+#. js-lingui-explicit-id
+msgid "ui.health.session"
+msgstr "Session provider: {provider}"
+
+#. js-lingui-explicit-id
 msgid "ui.overview.health"
-msgstr "{item, select, watcher {Watcher} polled {Last poll} session {Session} workers {Worker cap} ended {Last end} checks {Checks} since {Running since} other {{item}}}"
+msgstr "{item, select, watcher {Watcher} polled {Last poll} first {First look for work} workers {Worker cap} ended {Last end} checks {Checks} since {Running since} other {{item}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.overview.section"
