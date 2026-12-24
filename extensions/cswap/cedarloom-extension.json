@@ -1,6 +1,6 @@
 {
   "id": "cswap",
-  "version": "0.64.0",
+  "version": "0.65.0",
   "description": "cswap accounts for CedarLoom: reads their usage, picks one for each worker, and adds controls to the Accounts page: switching to an account, turning it on or off, its own 5-hour limit, the global limits and model groups, signing in, adding and removing accounts.",
   "providers": [
     {
