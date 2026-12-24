@@ -8,16 +8,15 @@ export const isNotifyCommand = (v: unknown): v is string[] => isStrings(v) && (v
 // Whether v is notify.providers: notify providers of approved extensions, each <extension id>/<provider> once.
 export const isNotifyProviders = (v: unknown): v is string[] => Array.isArray(v) && v.every((p) => typeof p === 'string' && EXTENSION_PROVIDER.test(p)) && new Set(v).size === v.length;
 export type AlertSettings = {
-  // Whether the watcher reads the repository's security alerts, and whether it starts a fix flow run for a fixable one (else the
-  // alert gets an owner issue as the others do).
-  alerts: { enabled: boolean; fix: boolean };
+  // Whether the watcher reads the repository's security alerts; the alerts trigger (triggers.mts) says whether it starts a fix for one.
+  alerts: { enabled: boolean };
 };
-export const ALERT_SOURCES = ['alerts.enabled', 'alerts.fix'];
+export const ALERT_SOURCES = ['alerts.enabled'];
 export const ALERT_EFFECTS: Record<string, Effect[]> = { notify: ['security'] };
 
 // What the form cannot state: a cloned repository switches nothing on.
-export const alertErrors = (alerts: unknown, layer: Layer): string[] => (layer === 'project' && isObject(alerts)
-  ? ['enabled', 'fix'].filter((key) => alerts[key] === true).map((key) => `alerts.${key}: a project config may only switch off; switch it on in the user or local config`) : []);
+export const alertErrors = (alerts: unknown, layer: Layer): string[] => (layer === 'project' && isObject(alerts) && alerts['enabled'] === true
+  ? ['alerts.enabled: a project config may only switch off; switch it on in the user or local config'] : []);
 
 // An https URL with a path and nothing else: the path is the secret, as an ntfy topic name (https://docs.ntfy.sh/publish/) or a
 // healthchecks.io ping URL is, so it travels encrypted. A bare `?` or `#`, which URL drops, and white space, which it trims, are refused too.
@@ -36,18 +35,13 @@ export function notifyErrors(notify: unknown): string[] {
 }
 
 export function resolveAlerts({ found }: Layers): AlertSettings {
-  const switched = (keys: string[], fallback: boolean) => {
-    const set = valuesIn(found, keys);
-    return set.includes(false) ? false : set.includes(true) || fallback;
-  };
-  return { alerts: { enabled: switched(['alerts', 'enabled'], true), fix: switched(['alerts', 'fix'], false) } };
+  return { alerts: { enabled: !valuesIn(found, ['alerts', 'enabled']).includes(false) } };
 }
 
 export const alertForms = (d: AlertSettings): Record<string, Schema> => ({
   alerts: fields({
     enabled: bool('false keeps the watcher from reading the repository\'s security alerts.', d.alerts.enabled),
-    fix: bool('true lets the watcher start a fix flow run by itself for each fixable alert, which spends usage; false opens an owner issue for it instead, as for the other alerts.', d.alerts.fix),
-  }, 'The watcher\'s security alerts.'),
+  }, 'The watcher\'s security alerts; flow.triggers.alerts starts their fixes.'),
   notify: fields({
     ntfy: inCode('the URL parser decides, and the error keeps the secret path out', pattern(/^https:\/\//, 'The https URL of an ntfy topic.')),
     heartbeat: inCode('as ntfy', pattern(/^https:\/\//, 'The https ping URL of a heartbeat check.')),

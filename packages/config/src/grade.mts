@@ -1,5 +1,5 @@
-// The merge grade of a pull request the watcher would merge (docs/watcher/follow-ups.md#merge-grade): low merges, medium merges
-// within mergeHours, high goes to the owner. The highest of the worker's merge risk lines, the risk labels of its issues, whether
+// The merge grade of a pull request the watcher would merge (docs/watcher/follow-ups.md#merge-grade): low merges, medium merges,
+// within mergeHours where a window is set, high goes to the owner. The highest of the worker's merge risk lines, the risk labels of its issues, whether
 // its build ran as critical work, and the revert rate of the agent that built it. Pure: the watcher
 // reads the inputs, and the config loader and text.mts read its forms. A sensitive path (policy.mts OWNER_ONLY), so that no pull
 // request lowers its own grade.
@@ -123,9 +123,8 @@ export const gradeComment = (head: string, g: Graded, needsHuman: string) => [
   ...(g.lines.length ? ['', `${MERGE_RISK}:`, '', ...g.lines.map((l) => `- ${l}`)] : []),
 ].join('\n');
 
-// mergeHours: a daily window of the watcher machine's local time, HH:MM-HH:MM, from its start to before its end; an end before the
+// A daily window of the watcher machine's local time, as of mergeHours, HH:MM-HH:MM, from its start to before its end; an end before the
 // start runs across midnight. Start and end differ.
-export const MERGE_HOURS = '09:00-18:00';
 export const HOURS = /^([01]\d|2[0-3]):([0-5]\d)-([01]\d|2[0-3]):([0-5]\d)$/;
 export function inHours(window: string, now: Date): boolean {
   const [, h1, m1, h2, m2] = HOURS.exec(window) ?? [];

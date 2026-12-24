@@ -186,12 +186,18 @@ test('watcher limits: only a pull request a worker opened counts toward maxOpenP
 });
 
 test('watcher limits: an alert fix skips open limit, so in a low repository at its open limit a critical alert\'s fix starts and a ready issue stays held', () => {
-  writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 3, session: provider, alerts: { fix: true }, flow: { triggers: { implement: { enabled: true } } }, watch: { repos: { 'o/hi': { enabled: false }, 'o/lo': { path: join(root, 'lo'), priority: 'low', maxWorkers: 3 } } } }));
+  const config = (alerts) => writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 3, session: provider, flow: { triggers: { implement: { enabled: true }, alerts: { enabled: true, ...alerts } } }, watch: { repos: { 'o/hi': { enabled: false }, 'o/lo': { path: join(root, 'lo'), priority: 'low', maxWorkers: 3 } } } }));
   writeFileSync(join(dir, 'queue.json'), JSON.stringify(['o/lo#3']));
   writeFileSync(join(root, 'prs-lo.json'), JSON.stringify([pr(6, 'issue-9')]));
   writeFileSync(join(root, 'alerts-lo.json'), `${JSON.stringify({ number: 7, severity: 'critical', ecosystem: 'npm', package: 'lodash', manifest: 'package.json', patched: '4.17.21' })}\n`);
   built();
   try {
+    // Outside the trigger's activeHours the fix waits.
+    const hour = new Date().getHours(), at = (h) => `${String((hour + h) % 24).padStart(2, '0')}:00`;
+    config({ activeHours: `${at(2)}-${at(3)}` });
+    const waits = run([], true).lines;
+    assert.ok(waits.includes(`o/lo dependabot alert #7: fix held: outside activeHours ${at(2)}-${at(3)} of the trigger alerts`), waits.join('\n'));
+    config();
     const { lines, started } = run([], true);
     assert.deepEqual(started, []);
     assert.deepEqual(listRuns().runs.filter((r) => r.issue === null && r.runId !== 'flow-9').map((r) => [r.branch, alertsOf(r).alerts]), [['cedarloom/dependabot-7', ['o/lo dependabot-7-fix']]]);

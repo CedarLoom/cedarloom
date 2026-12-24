@@ -11,7 +11,7 @@ metadata:
 
 Arguments: $ARGUMENTS, the change the user wants; without them, ask. Run every command from the repository's folder.
 
-A flow is a template of steps a run follows. `flow.select` rules pick the flow of a run, and `flow.default` holds when none matches.
+A flow is a template of steps a run follows. `flow.select` rules pick the flow of a run, and `flow.default` holds when none matches. A `flow` set on the trigger that starts the run (`flow.triggers.<name>.flow`) comes before both.
 
 ## A flow or one of its steps
 

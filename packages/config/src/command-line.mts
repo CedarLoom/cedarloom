@@ -50,16 +50,8 @@ function printedOf(result: Resolved, repo: string | undefined, lists?: Lists) {
     project,
     offWins: OFF_WINS.includes(key),
   });
-  const scheduleParts = (['maintain', 'backlog', 'maintain-merges', 'backlog-merges', 'triage', 'triage-opened'] as const).map((name) => ({
-    key: `flow.triggers.${name}.enabled`,
-    value: result.flow.triggers[name]?.enabled === true,
-    default: false,
-    layer: result.sources[`flow.triggers.${name}.enabled`] ?? 'default',
-    model: true,
-    scopes: ALL_SCOPES,
-    project: 'off-only' as ProjectRule,
-    offWins: false,
-  }));
+  const triggerPart = (name: string) => partOf(`flow.triggers.${name}.enabled`, ALL_SCOPES, 'off-only');
+  const scheduleParts = ['maintain', 'backlog', 'maintain-merges', 'backlog-merges', 'triage', 'triage-opened'].map(triggerPart);
   const featureDetails = {
     ...Object.fromEntries(Object.entries(FEATURES).map(([key, f]) => {
       const scopes = 'userOnly' in f ? USER_SCOPE : f.model ? OWNER_SCOPES : ALL_SCOPES;
@@ -75,7 +67,7 @@ function printedOf(result: Resolved, repo: string | undefined, lists?: Lists) {
       scopes: ALL_SCOPES,
       project: 'off-only' as ProjectRule,
       offWins: true,
-      parts: [partOf('alerts.fix', ALL_SCOPES, 'off-only')],
+      parts: [triggerPart('alerts')],
     },
     monitor: {
       key: 'monitor.scripts',
@@ -243,7 +235,7 @@ function main() {
   console.log(`dispatchWorkflows: ${list(result.dispatchWorkflows)}`);
   console.log(`providers: ${HOSTED.map((c) => `${c} ${result.providers[c]}${result.experimental.includes(c) ? ' (experimental)' : ''}`).join(', ')}`);
   console.log(`gate: minutes ${result.gate.minutes}`);
-  console.log(`alerts: ${result.alerts.enabled ? 'on' : 'off'}, fix ${result.alerts.fix ? 'on' : 'off'}`);
+  console.log(`alerts: ${result.alerts.enabled ? 'on' : 'off'}`);
   console.log(`daysKept: ${result.daysKept}`);
   console.log(`pluginAgent: ${result.pluginAgent}`);
   console.log(`accounts: ${Object.entries(result.accounts).map(([agent, a]) => `${agent} ${a.provider} (${a.layer})`).join(', ')}`);
@@ -252,7 +244,7 @@ function main() {
   console.log(`maxWorkers: ${result.maxWorkers}`);
   console.log(`maxOpenPullRequests: ${result.maxOpenPullRequests}`);
   console.log(`maxNeedsOwner: ${result.maxNeedsOwner}`);
-  console.log(`mergeHours: ${result.mergeHours}`);
+  console.log(`mergeHours: ${result.mergeHours || 'off'}`);
   if (result.limits) console.log(`limits: maxWorkers ${result.limits.maxWorkers}, maxOpenPullRequests ${result.limits.maxOpenPullRequests}`);
   console.log(`workerPermissionMode: ${result.workerPermissionMode}`);
   // The form and its path or program only: a command's arguments stay out.
