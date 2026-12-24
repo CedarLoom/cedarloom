@@ -105,7 +105,7 @@ msgstr "{command} wurde vor seinem Ende gestoppt: Der Befehl lief über sein Zei
 
 #. js-lingui-explicit-id
 msgid "command.partial"
-msgstr "{command} wurde nach einer Warnung mit dem Exit-Code {exitCode} beendet, daher können Teile dieser Ansicht fehlen. Führen Sie den Befehl in einem Terminal aus, um die Warnung zu sehen."
+msgstr "{command} wurde nach einer Warnung mit dem Exit-Code {exitCode} beendet, daher können Teile dieser Ansicht fehlen{message, select, null {. Führen Sie den Befehl in einem Terminal aus, um die Warnung zu sehen.} other {: {message}}}"
 
 #. js-lingui-explicit-id
 msgid "journal.unreadable"

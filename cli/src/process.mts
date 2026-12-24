@@ -3,6 +3,7 @@
 import { type ChildProcess, spawn, type SpawnOptions, spawnSync, type SpawnSyncOptions, type SpawnSyncReturns } from 'node:child_process';
 import { statSync } from 'node:fs';
 import { delimiter, isAbsolute, join, win32 } from 'node:path';
+import { killGroup } from '@cedarloom/shared/process-group';
 
 type StartOptions = SpawnOptions & { input?: string | undefined };
 
@@ -79,18 +80,53 @@ const settled = (file: string, child: ChildProcess, input: string | undefined) =
   child.stdin?.on('error', () => { /* a child that exits before reading its input fails by its status */ }).end(input ?? '');
 });
 
+// The process groups that run under a time limit. No signal of the terminal reaches a group of its own, so one that stops this command
+// ends them first.
+const groups = new Set<number>();
+const STOPS = ['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGQUIT'] as const;
+const listening = (on: boolean) => { for (const signal of STOPS) process[on ? 'on' : 'off'](signal, stopAll); };
+function stopAll(signal: NodeJS.Signals) {
+  for (const pid of groups) killGroup(pid);
+  listening(false);
+  process.kill(process.pid, signal);
+}
+
+// Whether a start with this time limit gets a process group of its own; Windows has none.
+const grouped = (timeout: number | undefined) => Boolean(timeout) && process.platform !== 'win32';
+// The options of a start, its time limit and input apart.
+const apart = ({ input, timeout, killSignal: _killSignal, ...rest }: StartOptions) => ({ limits: { input, timeout }, options: { windowsHide: true, ...rest, detached: grouped(timeout) } });
+// The output and exit status of a child started with the options of apart, whose group ends at its time limit: a kill of the program
+// alone leaves one it started, which may hold the output open. On Windows the program alone ends.
+async function toEnd(file: string, child: ChildProcess, { input, timeout }: ReturnType<typeof apart>['limits']) {
+  const own = grouped(timeout), { pid } = child;
+  if (own && pid) { if (!groups.size) listening(true); groups.add(pid); }
+  let late = false;
+  const timer = timeout ? setTimeout(() => {
+    late = true;
+    if (own) killGroup(pid); else child.kill('SIGKILL');
+    // What left the group may still hold the output.
+    child.stdout?.destroy();
+    child.stderr?.destroy();
+  }, timeout) : undefined;
+  // What was cut off is a failure, also where the program itself had ended well.
+  try { const out = await settled(file, child, input); return late ? { ...out, status: out.status || 1 } : out; } finally {
+    clearTimeout(timer);
+    if (pid && groups.delete(pid) && !groups.size) listening(false);
+  }
+}
+
 // run, without waiting for the child, so several run at once.
 export const started = (file: string, args: string[], options: StartOptions = {}) => {
-  const { input, ...rest } = options;
-  const how = invocation(file, args, rest.timeout);
+  const how = invocation(file, args, options.timeout);
   if ('refused' in how) return Promise.resolve(unsafe(file, how.refused));
-  return settled(file, spawn(how.file, how.args, { windowsHide: true, ...unlimited(rest, how.supervised), shell: false }), input);
+  const { limits, options: given } = apart(unlimited(options, how.supervised));
+  return toEnd(file, spawn(how.file, how.args, { ...given, shell: false }), limits);
 };
 
 // runLine, without waiting for the child.
 export const startedLine = (line: string, options: StartOptions = {}) => {
-  const { input, ...rest } = options;
-  return settled('/bin/sh', spawn('/bin/sh', ['-c', line], { windowsHide: true, ...rest }), input);
+  const { limits, options: given } = apart(options);
+  return toEnd('/bin/sh', spawn('/bin/sh', ['-c', line], given), limits);
 };
 
 // Runs each task it is given, at most limit at once, the others waiting in turn.

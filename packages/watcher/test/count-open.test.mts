@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { appendEvent } from '@cedarloom/flow/journal';
 import type { Job, Poll } from '../src/common.mts';
-import { countOpen } from '../src/poll/repo.mts';
+import { countOpen, listCut } from '../src/poll/repo.mts';
 import type { Pr } from '../src/records/pull-request.mts';
 import { scopeHeld } from '../src/starts.mts';
 
@@ -31,4 +31,9 @@ test('limits: a flow run\'s open pull request counts once toward maxOpenPullRequ
   assert.deepEqual(held(1, 9), [[5, 6], 'host maxOpenPullRequests 1 (1 open, 0 starting)']);
   assert.deepEqual(held(9, 1), [[5, 6], 'maxNeedsOwner 1 (1 wait for the owner)']);
   assert.deepEqual(held(2, 2), [[5, 6], null]);
+});
+
+test('open pull requests: a list of 200 is cut where the count says there are more, or no count came', () => {
+  const cut = (listed: number, count?: number) => listCut('o/R', Array.from({ length: listed }, (_, i) => pull(i + 1, 'b')), { open: new Map(count === undefined ? [] : [['o/r', count]]) } as unknown as Poll);
+  assert.deepEqual([cut(200, 312), cut(200), cut(200, 200), cut(12, 12), cut(12)], [true, true, false, false, false]);
 });

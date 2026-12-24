@@ -122,10 +122,11 @@ function pullOf(r: RepoPoll, pr: Pr): PullPoll {
 function pushedByOther(poll: Poll, at: string, j: Job, pr: Pr): boolean {
   if (pr.headRefOid === j.head || !j.worktree) return false;
   const read = `${at} follow-up ${j.job} worktree`;
+  const failed = (e: unknown) => { note(poll, read, `not read, the follow-up stays paused: ${message(e)}`, 'warn'); return false; };
   try { hookFreeGit(j.worktree)('merge-base', '--is-ancestor', pr.headRefOid, 'HEAD'); return false; } catch (e) {
-    if (![1, 128].includes((e as { status?: number }).status ?? 0)) { note(poll, read, `not read, the follow-up stays paused: ${message(e)}`, 'warn'); return false; }
+    if (![1, 128].includes((e as { status?: number }).status ?? 0)) return failed(e);
   }
-  try { return !hookFreeGit(j.worktree)('log', '--walk-reflogs', '--format=%H', 'HEAD').split('\n').includes(pr.headRefOid); } catch { return true; }
+  try { return !hookFreeGit(j.worktree)('log', '--walk-reflogs', '--format=%H', 'HEAD').split('\n').includes(pr.headRefOid); } catch (e) { return failed(e); }
 }
 // Stops each review follow-up of a head the pull request no longer has, and each paused follow-up whose branch somebody else works on.
 export function stopMoved({ r: { repo, poll, leadAt }, pr, at }: PullPoll) {

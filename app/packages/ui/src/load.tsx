@@ -157,7 +157,7 @@ const inPlace = (node: ReactNode): ReactNode => (
 );
 
 /** What a slow read waits for, as `ui.reading` names it. */
-export type Reads = 'pulls' | 'steps' | 'checks' | 'repos' | 'status' | 'logs' | 'list';
+export type Reads = 'pulls' | 'steps' | 'checks' | 'repos' | 'logs';
 
 // How long a read runs before the loader says what it waits for.
 const SLOW_MS = 2000;
