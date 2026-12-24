@@ -8,8 +8,8 @@ import { fileURLToPath } from 'node:url';
 import { testFolder } from '../../packages/shared/test/temp.mts';
 import { startedLine } from '../src/process.mts';
 
-// Starts a program that keeps stdout open, says so and waits for it.
-const LEAVER = 'sleep 300 & echo $! > pid; echo said; wait';
+// Starts a program that keeps stdout open, says so and ends with status 0.
+const LEAVER = 'sleep 300 & echo $! > pid; echo said';
 // A folder to run LEAVER in, and the process ID of its program once it runs.
 const leaver = (t: TestContext) => {
   const folder = testFolder('cl-process-'), file = join(folder, 'pid');

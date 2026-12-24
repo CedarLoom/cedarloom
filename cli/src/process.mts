@@ -100,13 +100,16 @@ const apart = ({ input, timeout, killSignal: _killSignal, ...rest }: StartOption
 async function toEnd(file: string, child: ChildProcess, { input, timeout }: ReturnType<typeof apart>['limits']) {
   const own = grouped(timeout), { pid } = child;
   if (own && pid) { if (!groups.size) listening(true); groups.add(pid); }
+  let late = false;
   const timer = timeout ? setTimeout(() => {
+    late = true;
     if (own) killGroup(pid); else child.kill('SIGKILL');
     // What left the group may still hold the output.
     child.stdout?.destroy();
     child.stderr?.destroy();
   }, timeout) : undefined;
-  try { return await settled(file, child, input); } finally {
+  // What was cut off is a failure, also where the program itself had ended well.
+  try { const out = await settled(file, child, input); return late ? { ...out, status: out.status || 1 } : out; } finally {
     clearTimeout(timer);
     if (pid && groups.delete(pid) && !groups.size) listening(false);
   }
