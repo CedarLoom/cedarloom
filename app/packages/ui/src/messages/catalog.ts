@@ -87,6 +87,13 @@ export const MESSAGE_IDS = [
   'ui.bench.chart',
   'ui.bench.check',
   'ui.bench.checks',
+  'ui.bench.compare.about',
+  'ui.bench.compare.file',
+  'ui.bench.compare.judges',
+  'ui.bench.compare.pick',
+  'ui.bench.compare.start',
+  'ui.bench.compare.tasks',
+  'ui.bench.compare.unreadable',
   'ui.bench.confirm',
   'ui.bench.cut',
   'ui.bench.empty',
@@ -161,6 +168,9 @@ export const MESSAGE_IDS = [
   'ui.bench.run.stopped',
   'ui.bench.run.suite-configs',
   'ui.bench.run.tasks',
+  'ui.bench.save',
+  'ui.bench.save.about',
+  'ui.bench.save.titles',
   'ui.bench.scope',
   'ui.bench.scope-option',
   'ui.bench.section',
@@ -1180,6 +1190,13 @@ export interface MessagePlaceholders {
   'ui.bench.chart': 'x' | 'y';
   'ui.bench.check': 'number' | 'part';
   'ui.bench.checks': 'count';
+  'ui.bench.compare.about': 'most';
+  'ui.bench.compare.file': 'name' | 'tasks' | 'tries';
+  'ui.bench.compare.judges': 'judges';
+  'ui.bench.compare.pick': 'what';
+  'ui.bench.compare.start': never;
+  'ui.bench.compare.tasks': 'tasks';
+  'ui.bench.compare.unreadable': 'name' | 'part';
   'ui.bench.confirm': never;
   'ui.bench.cut': 'folder';
   'ui.bench.empty': never;
@@ -1254,6 +1271,9 @@ export interface MessagePlaceholders {
   'ui.bench.run.stopped': 'error' | 'started' | 'suite';
   'ui.bench.run.suite-configs': never;
   'ui.bench.run.tasks': never;
+  'ui.bench.save': never;
+  'ui.bench.save.about': 'titles';
+  'ui.bench.save.titles': never;
   'ui.bench.scope': never;
   'ui.bench.scope-option': 'scope';
   'ui.bench.section': 'section';

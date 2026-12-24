@@ -1,5 +1,5 @@
 import './bench.css';
-import type { BenchShow } from '@cedarloom/core';
+import type { BenchPart, BenchShow } from '@cedarloom/core';
 import { Table, Text } from '@mantine/core';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
@@ -38,9 +38,9 @@ const moreText = ({ verdict, best, more }: Measure): string => {
 
 // The value of each setup with its likely range, the best one marked, and whether that is clear. Each cell keeps its second line, so
 // a range that appears moves nothing.
-const Values = ({ measure, setups }: { measure: Measure; setups: readonly Setup[] }): ReactNode => (
+const Values = ({ measure, setups }: { measure: Measure; setups: readonly string[] }): ReactNode => (
   <>
-    {setups.map(({ setup }) => {
+    {setups.map((setup) => {
       const found = measure.setups.find((one) => one.setup === setup);
       const best = measure.best === setup;
       return (
@@ -70,7 +70,7 @@ const GroupRows = ({
   group: string;
   main: Measure;
   others: readonly Measure[];
-  setups: readonly Setup[];
+  setups: readonly string[];
 }): ReactNode => {
   const [open, setOpen] = useState(false);
   const Chevron = open ? ChevronDown : ChevronRight;
@@ -97,25 +97,41 @@ const GroupRows = ({
   );
 };
 
+interface Heads {
+  setups: readonly string[];
+  nameOf: (setup: string) => string;
+  marks?: ((setup: string) => ReactNode) | undefined;
+}
+
+const Head = ({ setups, nameOf, marks }: Heads): ReactNode => (
+  <Table.Thead>
+    <Table.Tr>
+      <Table.Th w="10rem">{text('ui.bench.head', { column: 'measure' })}</Table.Th>
+      {setups.map((setup) => (
+        <Table.Th key={setup}>
+          {nameOf(setup)}
+          {marks?.(setup)}
+        </Table.Th>
+      ))}
+      <Table.Th w="14rem">{text('ui.bench.head', { column: 'verdict' })}</Table.Th>
+    </Table.Tr>
+  </Table.Thead>
+);
+
 /** The setups by quality, reliability, stability, time, cost, independence and scope, the best of each row marked. */
-export const MeasureTable = ({ show, nameOf }: { show: BenchShow; nameOf: (setup: string) => string }): ReactNode => {
-  const { groups = [], measures = [] } = show.parts[0] ?? {};
+export const MeasureTable = ({
+  title,
+  part,
+  setups,
+  nameOf,
+  marks,
+}: Heads & { title: string; part: BenchPart | undefined }): ReactNode => {
+  const { groups = [], measures = [] } = part ?? {};
   return (
-    <Section title={text('ui.bench.section', { section: 'setups' })}>
-      <Table.ScrollContainer minWidth={384 + show.setups.length * 210}>
+    <Section title={title}>
+      <Table.ScrollContainer minWidth={384 + setups.length * 210}>
         <Table className="bench-table">
-          <Table.Thead>
-            <Table.Tr>
-              <Table.Th w="10rem">{text('ui.bench.head', { column: 'measure' })}</Table.Th>
-              {show.setups.map((setup) => (
-                <Table.Th key={setup.setup}>
-                  {nameOf(setup.setup)}
-                  <SetupMarks setup={setup} advice={show.advice} />
-                </Table.Th>
-              ))}
-              <Table.Th w="14rem">{text('ui.bench.head', { column: 'verdict' })}</Table.Th>
-            </Table.Tr>
-          </Table.Thead>
+          <Head setups={setups} nameOf={nameOf} marks={marks} />
           <Table.Tbody>
             {groups.map(({ group, key }) => {
               const own = measures.filter((measure) => measure.group === group);
@@ -127,7 +143,7 @@ export const MeasureTable = ({ show, nameOf }: { show: BenchShow; nameOf: (setup
                     group={group}
                     main={main}
                     others={own.filter((measure) => measure !== main)}
-                    setups={show.setups}
+                    setups={setups}
                   />
                 )
               );

@@ -1169,7 +1169,7 @@ msgstr "Waagrechte Achse"
 
 #. js-lingui-explicit-id
 msgid "ui.bench.section"
-msgstr "{section, select, runs {Läufe} setups {Die Setups im Vergleich} chart {Punktzahl gegen Kosten, Tokens oder Zeit} spend {Kosten je Modell} run {Bench-Lauf starten} other {Günstigste Konfiguration, so gut wie die beste}}"
+msgstr "{section, select, runs {Läufe} compare {Läufe und Dateien vergleichen} setups {Die Setups im Vergleich} chart {Punktzahl gegen Kosten, Tokens oder Zeit} spend {Kosten je Modell} run {Bench-Lauf starten} other {Günstigste Konfiguration, so gut wie die beste}}"
 
 #. js-lingui-explicit-id
 msgid "ui.bench.chart"
@@ -1546,6 +1546,46 @@ msgstr "{tab, select, tasks {Aufgaben} tries {Versuche} other {Setups}}"
 #. js-lingui-explicit-id
 msgid "ui.bench.try-tab"
 msgstr "{tab, select, checks {Prüfungen} findings {Befunde} changes {Änderungen} measures {Messwerte} output {Ausgabe der Prüfungen} other {Log}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.save"
+msgstr "Als Datei speichern"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.save.titles"
+msgstr "Titel der Aufgaben aufnehmen"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.save.about"
+msgstr "{titles, select, with {Titel können Namen von Personen, Kunden, Repositorys oder Rechnern enthalten. Lesen Sie sie hier, bevor Sie die Datei weitergeben.} other {Das ist die ganze Datei. Kein Code, Prompt, Log oder Name von Ihnen steht darin, und jede Aufgabe ist eine Nummer. CedarLoom sendet sie nirgendwohin: Speichern Sie sie und geben Sie sie selbst weiter, wenn Sie möchten.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.compare.about"
+msgstr "Wählen Sie eigene Läufe, aus einem Lauf gespeicherte Dateien oder beides, insgesamt 2 bis {most}. Die Zahlen einer fremden Datei sind Angaben ihres Autors."
+
+#. js-lingui-explicit-id
+msgid "ui.bench.compare.pick"
+msgstr "{what, select, runs {Ihre Läufe} other {Dateien}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.compare.start"
+msgstr "Vergleichen"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.compare.unreadable"
+msgstr "{part, select, size {Die Dateien sind zusammen größer als 8 MiB.} other {{name} ist keine aus einem Bench-Lauf gespeicherte Datei.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.compare.file"
+msgstr "{name}: {tasks, plural, one {# Aufgabe} other {# Aufgaben}}, Versuche: {tries}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.compare.tasks"
+msgstr "{tasks, select, same {Die Aufgaben sind dieselben, die Zahlen lassen sich also vergleichen.} different {Die Aufgaben sind verschieden, die Zahlen lassen sich also nicht vergleichen. Jede Tabelle steht für sich.} other {Mindestens einer der Läufe nennt seine Aufgaben nicht, die Zahlen lassen sich also nicht vergleichen. Jede Tabelle steht für sich.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.compare.judges"
+msgstr "Mehr als ein Modell hat bewertet ({judges}), ein Unterschied in der Punktzahl kann also daran liegen."
 
 #. js-lingui-explicit-id
 msgid "ui.bench.with"

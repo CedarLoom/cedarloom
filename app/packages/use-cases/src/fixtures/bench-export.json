@@ -33,14 +33,10 @@
       "pinned": false,
       "tokenCap": null,
       "settings": [],
-      "models": [
-        "claude-opus-5-6"
-      ],
+      "models": ["claude-opus-5-6"],
       "reviewModels": [],
       "cedarloom": "1.4.0",
-      "agentVersions": [
-        "2.1.345"
-      ]
+      "agentVersions": ["2.1.345"]
     },
     {
       "agent": "claude",
@@ -52,14 +48,10 @@
       "pinned": false,
       "tokenCap": null,
       "settings": [],
-      "models": [
-        "claude-sonnet-5-6"
-      ],
+      "models": ["claude-sonnet-5-6"],
       "reviewModels": [],
       "cedarloom": "1.4.0",
-      "agentVersions": [
-        "2.1.345"
-      ]
+      "agentVersions": ["2.1.345"]
     }
   ],
   "tries": [

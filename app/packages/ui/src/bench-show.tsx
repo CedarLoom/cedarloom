@@ -8,18 +8,16 @@ import { RunActions } from './bench-actions.tsx';
 import { AdviceBox } from './bench-advice.tsx';
 import { SetupChart } from './bench-chart.tsx';
 import { Facts, Path } from './bench-facts.tsx';
-import { EVERY_MS, ofText, setupNames } from './bench-format.ts';
+import { EVERY_MS, nameOfRun, ofText, setupNames } from './bench-format.ts';
 import { RunState } from './bench-runs.tsx';
-import { MeasureTable } from './bench-table.tsx';
+import { SaveRun } from './bench-save.tsx';
+import { MeasureTable, SetupMarks } from './bench-table.tsx';
 import { SetupList, TaskGrid, TriesList } from './bench-tries.tsx';
 import { dataOf, Load, useAnswer } from './load.tsx';
 import { text } from './message.ts';
 import { costText, durationText, timeText } from './task-format.ts';
 import type { BenchRunSearch } from './view-search.ts';
 import { ViewTabs } from './view-tabs.tsx';
-
-const nameOfRun = ({ suite, started }: BenchRunSummary): string =>
-  text('ui.bench.run-name', { bench: suite, started: timeText(started) });
 
 const factsOf = (run: BenchRunSummary): { name: string; value: string }[] => [
   { name: text('ui.bench.fact', { fact: 'start' }), value: timeText(run.started) },
@@ -36,11 +34,21 @@ const factsOf = (run: BenchRunSummary): { name: string; value: string }[] => [
 // The result of a run: its facts, what they advise and the table that shows how clear each measure is.
 const Result = ({ show }: { show: BenchShow }): ReactNode => {
   const nameOf = setupNames(show.setups);
+  const setups = new Map(show.setups.map((setup) => [setup.setup, setup]));
   return (
     <Stack gap="lg">
       <Facts facts={factsOf(show.run)} />
       <AdviceBox show={show} nameOf={nameOf} />
-      <MeasureTable show={show} nameOf={nameOf} />
+      <MeasureTable
+        title={text('ui.bench.section', { section: 'setups' })}
+        part={show.parts[0]}
+        setups={[...setups.keys()]}
+        nameOf={nameOf}
+        marks={(key) => {
+          const setup = setups.get(key);
+          return setup !== undefined && <SetupMarks setup={setup} advice={show.advice} />;
+        }}
+      />
     </Stack>
   );
 };
@@ -130,6 +138,7 @@ export const BenchRunPage = ({ client, run }: { client: Api; run: string }): Rea
             </Group>
             <Group gap="xs" align="flex-start">
               <CompareWith client={client} run={run} other={other} choose={(picked) => choose({ with: picked })} />
+              <SaveRun client={client} run={show.run} />
               <RunActions client={client} run={show.run} />
             </Group>
           </Group>

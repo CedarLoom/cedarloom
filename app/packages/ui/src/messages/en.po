@@ -1169,7 +1169,7 @@ msgstr "Horizontal axis"
 
 #. js-lingui-explicit-id
 msgid "ui.bench.section"
-msgstr "{section, select, runs {Runs} setups {How the setups compare} chart {Score against cost, tokens or time} spend {Cost per model} run {Start a bench run} other {Cheapest configuration as good as the best}}"
+msgstr "{section, select, runs {Runs} compare {Compare runs and files} setups {How the setups compare} chart {Score against cost, tokens or time} spend {Cost per model} run {Start a bench run} other {Cheapest configuration as good as the best}}"
 
 #. js-lingui-explicit-id
 msgid "ui.bench.chart"
@@ -1546,6 +1546,46 @@ msgstr "{tab, select, tasks {Tasks} tries {Tries} other {Setups}}"
 #. js-lingui-explicit-id
 msgid "ui.bench.try-tab"
 msgstr "{tab, select, checks {Checks} findings {Findings} changes {Changes} measures {Measures} output {Output of the checks} other {Log}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.save"
+msgstr "Save as file"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.save.titles"
+msgstr "Add the tasks' titles"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.save.about"
+msgstr "{titles, select, with {Titles can hold names of people, customers, repositories or machines. Read them here before you share the file.} other {This is the whole file. No code, prompt, log or name of yours is in it, and each task is a number. CedarLoom sends it nowhere: save it, then share it yourself if you want to.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.compare.about"
+msgstr "Pick your own runs, files saved from a run, or both, 2 to {most} in all. The numbers of a file from someone else are their claim."
+
+#. js-lingui-explicit-id
+msgid "ui.bench.compare.pick"
+msgstr "{what, select, runs {Your runs} other {Files}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.compare.start"
+msgstr "Compare"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.compare.unreadable"
+msgstr "{part, select, size {The files are larger than 8 MiB together.} other {{name} is no file saved from a bench run.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.compare.file"
+msgstr "{name}: {tasks, plural, one {# task} other {# tasks}}, tries: {tries}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.compare.tasks"
+msgstr "{tasks, select, same {The tasks are the same, so the numbers can be compared.} different {The tasks differ, so the numbers cannot be compared. Each table stands alone.} other {At least one does not say which tasks it holds, so the numbers cannot be compared. Each table stands alone.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.compare.judges"
+msgstr "More than one model judged ({judges}), so a difference in the score may be the judges''."
 
 #. js-lingui-explicit-id
 msgid "ui.bench.with"

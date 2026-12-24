@@ -1,8 +1,6 @@
 {
   "tasks": "same",
-  "judges": [
-    "other"
-  ],
+  "judges": ["other"],
   "files": [
     {
       "name": "20261202000000000",

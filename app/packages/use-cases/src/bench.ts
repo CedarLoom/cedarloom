@@ -133,12 +133,7 @@ export const benchShowTry = (exec: Exec, run: string, number: string): Promise<O
 
 /** One ended bench run as the file made to be shared, from `cedarloom bench export --dry-run`, which writes none. */
 export const benchExport = (exec: Exec, run: string, titles: boolean): Promise<Opened<BenchExport>> =>
-  whole(
-    exec,
-    'cedarloom',
-    ['bench', 'export', run, ...(titles ? ['--with-titles'] : []), '--dry-run'],
-    BenchExport,
-  );
+  whole(exec, 'cedarloom', ['bench', 'export', run, ...(titles ? ['--with-titles'] : []), '--dry-run'], BenchExport);
 
 /** Own runs, then exported files, side by side, from `cedarloom bench compare --json` with the files on stdin. */
 export const benchCompare = (exec: Exec, { runs, files }: BenchCompare): Promise<Opened<BenchComparison>> => {

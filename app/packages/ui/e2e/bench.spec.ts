@@ -1,4 +1,5 @@
-import { BenchRunList, BenchShow, BenchShowTry } from '@cedarloom/core';
+import { readFile } from 'node:fs/promises';
+import { BenchComparison, BenchExport, BenchRunList, BenchShow, BenchShowTry } from '@cedarloom/core';
 import { expect, type Locator, test } from '@playwright/test';
 import { appServer } from './app-server.ts';
 import { ANSWERS } from './showcase-data.ts';
@@ -285,6 +286,78 @@ test('an ended run runs again or is scored again once confirmed, and shows besid
   await page.reload();
   await expect(panel.getByRole('region', { name: 'Recommendation' })).toHaveCount(2);
   await accessible(page);
+});
+
+test('a run is saved as a file: its whole text first, and with titles the warning that they can hold names', async ({
+  page,
+}) => {
+  const file = BenchExport.parse(recordedRead('bench-export.json'));
+  const asked: (string | null)[] = [];
+  await viewWith(page, { ...showAnswers(), [`GET ${RUN_API}/export`]: () => [200, file] }, RUN);
+  page.on('request', (request) => {
+    const { pathname, searchParams } = new URL(request.url());
+    if (pathname === `${RUN_API}/export`) asked.push(searchParams.get('titles'));
+  });
+  await page.getByRole('button', { name: 'Save as file' }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toContainText('This is the whole file.');
+  await dialog.getByRole('switch', { name: "Add the tasks' titles" }).click();
+  await expect(dialog).toContainText('Titles can hold names');
+  await expect(dialog).toContainText('Fix list 1');
+  expect([...new Set(asked)]).toEqual(['without', 'with']);
+  await accessible(page);
+  const saving = page.waitForEvent('download');
+  await dialog.getByRole('button', { name: 'Save this file' }).click();
+  const saved = await saving;
+  expect(saved.suggestedFilename()).toBe('cedarloom-bench-20261209070000000.json');
+  expect(JSON.parse(await readFile(await saved.path(), 'utf8'))).toEqual(file);
+});
+
+test('runs and files compare in one table, and in one each with a warning where their tasks differ', async ({
+  page,
+}) => {
+  const same = BenchComparison.parse(recordedRead('bench-compare.json'));
+  let answer: BenchComparison = same;
+  let sent: unknown;
+  await viewWith(
+    page,
+    {
+      ...benchRunAnswers(),
+      ...showAnswers(),
+      'POST /api/bench/compare': (request) => {
+        sent = request.postDataJSON();
+        return [200, answer];
+      },
+    },
+    '/bench',
+  );
+  const panel = page.getByRole('main');
+  const compare = panel.getByRole('button', { name: 'Compare', exact: true });
+  await expect(compare).toBeDisabled();
+  await panel.getByLabel('Your runs').click();
+  await page.getByRole('option').first().click();
+  await page.keyboard.press('Escape');
+  const chosen = async (name: string, body: string): Promise<void> => {
+    const choosing = page.waitForEvent('filechooser');
+    await panel.getByLabel('Files', { exact: true }).click();
+    await (await choosing).setFiles({ name, mimeType: 'application/json', buffer: Buffer.from(body) });
+  };
+  await chosen('notes.json', '[]');
+  await compare.click();
+  await expect(panel.getByRole('alert')).toContainText('notes.json is no file saved from a bench run.');
+  const file = recordedRead('bench-export.json');
+  await chosen('colleague.json', JSON.stringify(file));
+  await compare.click();
+  await expect(panel.getByText('The tasks are the same, so the numbers can be compared.')).toBeVisible();
+  await expect(panel.getByRole('listitem').filter({ hasText: 'colleague.json' })).toBeVisible();
+  expect(sent).toEqual({ runs: ['20261209070000000'], files: [file] });
+  await accessible(page);
+  const [part] = same.parts;
+  if (part === undefined) throw new Error('the recorded comparison has no part');
+  answer = { ...same, tasks: 'different', parts: [part, { ...part, name: 'file 2' }] };
+  await compare.click();
+  await expect(panel.getByText('The tasks differ, so the numbers cannot be compared.', { exact: false })).toBeVisible();
+  await expect(panel.getByRole('heading', { name: '2. colleague.json' })).toBeVisible();
 });
 
 test('Add to bench picks a suite and scope, shows why the task is a candidate, and adds it with cedarloom bench add', async ({
