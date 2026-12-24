@@ -2841,6 +2841,7 @@
         }
       ]
     ],
+    "ui.runs.taken": [["taken", "select", { "true": ["Übernommen"], "other": ["Verworfen"] }]],
     "ui.runs.verdict": [
       [
         "verdict",
@@ -3341,6 +3342,7 @@
           "owner": ["Ihre Zeit, getrennt von der Zeit der Agenten"],
           "steps": ["Schritte ihrer Läufe"],
           "verdicts": ["Urteile der Reviews"],
+          "findings": ["Review-Befunde"],
           "artifacts": ["Dateien ihrer Läufe"],
           "templates": ["Läufe je Vorlage"],
           "other": [["section"]]

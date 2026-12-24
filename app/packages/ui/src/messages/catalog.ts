@@ -722,6 +722,7 @@ export const MESSAGE_IDS = [
   'ui.runs.progress',
   'ui.runs.running',
   'ui.runs.step-status',
+  'ui.runs.taken',
   'ui.runs.verdict',
   'ui.score.cancel',
   'ui.score.confirm',
@@ -1725,6 +1726,7 @@ export interface MessagePlaceholders {
   'ui.runs.progress': 'step';
   'ui.runs.running': 'step';
   'ui.runs.step-status': 'status';
+  'ui.runs.taken': 'taken';
   'ui.runs.verdict': 'verdict';
   'ui.score.cancel': never;
   'ui.score.confirm': never;

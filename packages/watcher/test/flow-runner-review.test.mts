@@ -40,7 +40,12 @@ test('flow runner review standing: a review step ends by the standing of the run
     mkdirSync(join(exclude, '..'), { recursive: true });
     appendFileSync(exclude, `/${VERDICTS}\n`);
     mkdirSync(join(tree, '.cedarloom'), { recursive: true });
-    writeFileSync(join(tree, VERDICTS), verdicts.map(([reviewer, verdict]) => JSON.stringify({ at: new Date().toISOString(), reviewer, round: 0, verdict, ...at, findings: verdict === 'pass' ? { blocking: 0, important: 0, minor: 0 } : { blocking: 1, important: 0, minor: 0 } })).join('\n') + '\n');
+    const counted = (verdict: string) => {
+      const items = verdict === 'pass' ? [] : [{ key: '0'.repeat(16), id: 'a-1', severity: 'Blocking', file: 'b.js', line: 1, text: 'broken', taken: true }];
+      const findings = { blocking: items.length, important: 0, minor: 0 };
+      return { findings, raised: findings, items };
+    };
+    writeFileSync(join(tree, VERDICTS), verdicts.map(([reviewer, verdict]) => JSON.stringify({ at: new Date().toISOString(), reviewer, round: 0, verdict, ...at, ...counted(verdict) })).join('\n') + '\n');
     status(jobs().find((j) => j.flow!.run === runId && j.flow!.step === 'review')!.job, { status: 'done', result: { summary: 'reviewed', reason: null } });
     poll();
     return advanceFlowRun(runId);
@@ -93,7 +98,7 @@ test('flow runner forged blob: a review step whose worktree gives a blob of the 
     mkdirSync(join(exclude, '..'), { recursive: true });
     appendFileSync(exclude, `/${VERDICTS}\n`);
     mkdirSync(join(tree, '.cedarloom'), { recursive: true });
-    writeFileSync(join(tree, VERDICTS), `${JSON.stringify({ at: new Date().toISOString(), reviewer: 'a', round: 0, verdict: 'pass', ...at, findings: { blocking: 0, important: 0, minor: 0 } })}\n`);
+    writeFileSync(join(tree, VERDICTS), `${JSON.stringify({ at: new Date().toISOString(), reviewer: 'a', round: 0, verdict: 'pass', ...at, findings: { blocking: 0, important: 0, minor: 0 }, raised: { blocking: 0, important: 0, minor: 0 }, items: [] })}\n`);
     status(jobs().find((j) => j.flow!.run === runId && j.flow!.step === 'review')!.job, { status: 'done', result: { summary: 'reviewed', reason: null } });
     poll();
     return { state: await advanceFlowRun(runId), blob };

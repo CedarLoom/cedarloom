@@ -7,7 +7,14 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { initRepo } from '../../../packages/shared/test/git-repo.mts';
 
-test('review verdict raised: --raised records what the reviewers raised beside what was taken, never fewer in total', () => {
+const findingsIn = (folder: string, list: unknown[]) => {
+  const file = join(folder, 'findings.json');
+  writeFileSync(file, JSON.stringify(list));
+  return file;
+};
+const finding = (over: Record<string, unknown> = {}) => ({ id: 'opus-1', severity: 'Minor', file: 'README.md', line: 2, text: 'a defect', taken: true, ...over });
+
+test('review verdict: counts come from the findings file, which is cut at 50 findings and 200 characters without control characters', () => {
   const root = mkdtempSync(join(tmpdir(), 'review-verdict-'));
   const worktree = mkdtempSync(join(root, 'wt-'));
   const git = initRepo(worktree);
@@ -16,16 +23,44 @@ test('review verdict raised: --raised records what the reviewers raised beside w
   git('commit', '-qam', 'change');
   const review = fileURLToPath(new URL('../skills/workflow/scripts/review.mts', import.meta.url));
   const verdict = (...args: string[]) => spawnSync(process.execPath, [review, 'verdict', 'main', '--risk', 'elevated', '--reviewer', 'opus', ...args], { cwd: worktree, encoding: 'utf8', env: { ...process.env, XDG_CONFIG_HOME: root, HOME: root } });
-  // A review.findings step raised a taken Minor finding to Important: the totals compare, not each severity.
-  const taken = verdict('--findings', '0,2,0', '--raised', '1,0,3');
+  const many = [...Array.from({ length: 51 }, (_, i) => finding({ id: `opus-${i}`, taken: false })), finding({ id: 'last', severity: 'Important', text: `a\u001b[2J\nb${'x'.repeat(300)}` })];
+  const taken = verdict('--findings', findingsIn(root, many));
   assert.equal(taken.status, 0, taken.stderr);
-  assert.deepEqual([JSON.parse(taken.stdout).findings, JSON.parse(taken.stdout).raised], [{ blocking: 0, important: 2, minor: 0 }, { blocking: 1, important: 0, minor: 3 }]);
-  const fewer = verdict('--findings', '1,1,0', '--raised', '1,0,0');
-  assert.equal(fewer.status, 2);
-  assert.equal(verdict('--void', '--raised', '1,0,0').status, 2);
-  assert.equal(verdict('--findings', '0,0,0', '--raised', 'bad').status, 2);
-  const lines = readFileSync(join(worktree, '.cedarloom', 'verdicts.jsonl'), 'utf8').trim().split('\n');
-  assert.equal(lines.length, 1);
+  const line = JSON.parse(taken.stdout);
+  assert.deepEqual([line.verdict, line.findings, line.raised, line.items.length, line.cut], ['fail', { blocking: 0, important: 1, minor: 0 }, { blocking: 0, important: 1, minor: 51 }, 50, 2]);
+  // The taken finding stays whatever else is cut.
+  assert.deepEqual([line.items[0].id, line.items[0].text], ['last', `a [2J b${'x'.repeat(192)}…`]);
+  assert.match(taken.stderr, /2 findings past 50 left out/);
+  assert.match(taken.stderr, /text of last cut to 200 characters/);
+  assert.equal(verdict('--findings', findingsIn(root, [finding({ severity: 'Major' })])).status, 2);
+  assert.equal(verdict('--findings', findingsIn(root, [finding(), finding()])).status, 2);
+  assert.equal(verdict('--findings', findingsIn(root, [finding({ file: '../x' })])).status, 2);
+  assert.equal(readFileSync(join(worktree, '.cedarloom', 'verdicts.jsonl'), 'utf8').trim().split('\n').length, 1);
+});
+
+test('review verdict: a finding keeps its key when its line moves, and in a recheck with its id when the line was rewritten', () => {
+  const root = mkdtempSync(join(tmpdir(), 'review-key-'));
+  const worktree = mkdtempSync(join(root, 'wt-'));
+  const git = initRepo(worktree);
+  git('checkout', '-qb', 'feature');
+  const commit = (text: string) => { writeFileSync(join(worktree, 'a.txt'), text); git('add', '-A'); git('commit', '-qm', 'change'); };
+  const review = fileURLToPath(new URL('../skills/workflow/scripts/review.mts', import.meta.url));
+  const keys = (round: number, ...list: Record<string, unknown>[]) => {
+    const result = spawnSync(process.execPath, [review, 'verdict', 'main', '--risk', 'elevated', '--reviewer', 'opus', '--round', String(round), '--findings', findingsIn(root, list.map((f) => finding({ file: 'a.txt', ...f })))], { cwd: worktree, encoding: 'utf8', env: { ...process.env, XDG_CONFIG_HOME: root, HOME: root } });
+    assert.equal(result.status, 0, result.stderr);
+    return JSON.parse(result.stdout).items.map((f: { key: string }) => f.key);
+  };
+  commit('first\nconst broken = 1;\n');
+  const [before] = keys(0, { line: 2 });
+  commit('added\nadded\nfirst\nconst broken = 1;\nother\n');
+  // Moved, under another id and other words: the same finding. Another line is another one.
+  const [moved, other] = keys(1, { id: 'opus-7', line: 4, text: 'still there' }, { id: 'opus-8', line: 5 });
+  assert.equal(moved, before);
+  assert.notEqual(other, before);
+  const [one, two] = keys(1, { id: 'opus-1', line: 4 }, { id: 'opus-9', line: 4 });
+  assert.notEqual(one, two);
+  commit('added\nadded\nfirst\nconst broken = 2;\nother\n');
+  assert.deepEqual(keys(2, { id: 'opus-7', line: 4 }), [before]);
 });
 
 const specRepo = (specsOnBase: boolean) => {
@@ -56,20 +91,36 @@ test('review before loads only the specs a changed path links to, from the merge
 
 test('review verdict: surface without a spec on the base is needs-human, a taken Blocking finding stays fail, a bad reason is refused', () => {
   const { run } = specRepo(false);
+  const folder = mkdtempSync(join(tmpdir(), 'review-found-'));
+  const none = findingsIn(folder, []);
+  const blocking = findingsIn(mkdtempSync(join(folder, 'b-')), [finding({ severity: 'Blocking' })]);
   const verdictOf = (...args: string[]) => {
     const result = run('verdict', 'main', '--reviewer', 'a', ...args);
     assert.equal(result.status, 0, result.stderr);
     return JSON.parse(result.stdout).verdict;
   };
-  assert.equal(verdictOf('--findings', '0,0,0', '--surface', 'README.md'), 'needs-human');
-  assert.equal(verdictOf('--findings', '1,0,0', '--surface', 'README.md'), 'fail');
+  assert.equal(verdictOf('--findings', none, '--surface', 'README.md'), 'needs-human');
+  assert.equal(verdictOf('--findings', blocking, '--surface', 'README.md'), 'fail');
   assert.equal(run('verdict', 'main', '--reviewer', 'd', '--needs-human', 'two\nlines').status, 2);
 });
 
 test('review verdict: surface with a spec on the base passes', () => {
   const { run } = specRepo(true);
-  const result = run('verdict', 'main', '--reviewer', 'a', '--findings', '0,0,0', '--surface', 'README.md');
+  const result = run('verdict', 'main', '--reviewer', 'a', '--findings', findingsIn(mkdtempSync(join(tmpdir(), 'review-found-')), []), '--surface', 'README.md');
   assert.equal(JSON.parse(result.stdout).verdict, 'pass');
+});
+
+test('parseVerdict: a line whose counts are not those of its findings is refused', async () => {
+  const { parseVerdict } = await import('@cedarloom/config/verdict');
+  const item = { key: '0'.repeat(16), id: 'a-1', severity: 'Blocking', file: 'a', line: 1, text: 'x', taken: true };
+  const none = { blocking: 0, important: 0, minor: 0 };
+  const one = { ...none, blocking: 1 };
+  const line = { at: '2026-01-01T00:00:00.000Z', reviewer: 'a', round: 0, verdict: 'pass', headSha: 'a'.repeat(40), treeSha: 'a'.repeat(40), baseSha: 'a'.repeat(40), ruleHash: 'a'.repeat(64) };
+  const why = (over: Record<string, unknown>) => typeof parseVerdict(JSON.stringify({ ...line, ...over })) === 'string';
+  assert.equal(why({ verdict: 'fail', findings: one, raised: one, items: [item] }), false);
+  assert.equal(why({ findings: none, raised: none, items: [item] }), true);
+  assert.equal(why({ verdict: 'fail', findings: one, raised: one, items: [] }), true);
+  assert.equal(why({ findings: none }), true);
 });
 
 test('standing: a needs-human verdict holds the pull request whatever the passes, until a later verdict of its reviewer replaces it', async () => {
