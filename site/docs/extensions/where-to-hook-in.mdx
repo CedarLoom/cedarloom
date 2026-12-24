@@ -1,0 +1,582 @@
+---
+slug: /extensions/where-to-hook-in
+title: Where to hook in
+description: Every place an extension can add something to CedarLoom, each with a small manifest and what its program prints.
+---
+
+# Where to hook in
+
+After this page, you know every place where an extension can add something, and you have a small manifest to start from for each.
+
+Each part shows a complete manifest you can copy. The `output` in most of them is only `{ "type": "object" }`, to keep them short. In your own extension, describe the answer fully: CedarLoom then finds a mistake in your program before the app does.
+
+New to the words? [Your first extension](/extensions/your-first-extension) explains them on an example.
+
+## Commands
+
+A command is a program people run with `cedarloom ext run`. Every view needs one, too.
+
+```json title="cedarloom-extension.json"
+{
+  "id": "trails",
+  "version": "1.0.0",
+  "description": "Shows the visitors of our trails.",
+  "commands": [
+    {
+      "name": "visitors",
+      "description": "Print the visitors of each month.",
+      "argv": ["bin/visitors.sh"],
+      "output": { "type": "object" }
+    }
+  ]
+}
+```
+
+The program can be as small as this shell script:
+
+```sh title="bin/visitors.sh"
+#!/bin/sh
+echo '{"labels":["May","June","July"],"series":[{"name":"North trail","values":[120,180,240]}]}'
+```
+
+`cedarloom ext run trails visitors` prints:
+
+```json title="visitors prints"
+{
+  "labels": ["May", "June", "July"],
+  "series": [{ "name": "North trail", "values": [120, 180, 240] }]
+}
+```
+
+**Where it shows:** in the terminal.
+
+### Read the watched repositories
+
+The watcher is the part of CedarLoom that runs in the background and starts agents for your tickets: [Let CedarLoom build your tickets](/guides/let-cedarloom-build-your-tickets). A command with `"repos": true` gets the repositories it looks after. They come as one more argument, after those of `argv`:
+
+```json
+{ "repos": [{ "repo": "acme/trail-notes", "clone": "/home/you/code/trail-notes" }] }
+```
+
+`clone` is the folder of the repository on this computer. The person who approves the extension sees that the command gets this list.
+
+## Views
+
+A view draws the answer of a command in the app. Its `kind` says how, and the answer must have the shape of that kind:
+
+| Kind | What it draws | The command prints |
+|---|---|---|
+| `stat` | One or more big figures | `{"stats": [{"label": "Open", "value": 3}]}` |
+| `list` | Lines of text | `{"items": [{"label": "Read the diff", "detail": "Look for secrets"}]}` |
+| `table` | Rows and columns | `{"columns": ["Trail", "km"], "rows": [["North", 12]]}` |
+| `chart` | A line for each series | `{"labels": ["May"], "series": [{"name": "North", "values": [120]}]}` |
+| `cards` | Cards with figures, links and buttons | `{"cards": [{"title": "North trail"}]}` |
+
+The [reference](/extensions/reference#view-data) has every field.
+
+```json title="cedarloom-extension.json"
+{
+  "id": "trails",
+  "version": "1.0.0",
+  "description": "Shows the visitors of our trails.",
+  "commands": [
+    {
+      "name": "visitors",
+      "description": "Print the visitors of each month.",
+      "argv": ["bin/visitors.sh"],
+      "output": { "type": "object" }
+    }
+  ],
+  "views": [
+    { "name": "visitors", "kind": "chart", "command": "visitors" }
+  ]
+}
+```
+
+**Where it shows:** on a page of its own. The menu of the app has a group Extensions with a link to it. With a [`slot`](#slots), the view shows on a page of the app instead.
+
+### Keep a view fresh
+
+Opening a view runs its command. If that takes long, add `"refresh": 60` to the view. The number is in minutes, from 5 to 1440. The watcher then runs the command on that interval, and the page opens at once with the last answer.
+
+This needs a running watcher, which `cedarloom start` starts. Without one, or if the last answer is older than twice the interval, opening the view runs the command.
+
+## Actions
+
+An action is a button. The app asks before it runs one. Afterwards, it shows the answer as JSON and reads the view again, so new data appears at once. An action belongs to a view or to a [slot](#slots).
+
+```json title="cedarloom-extension.json"
+{
+  "id": "trails",
+  "version": "1.0.0",
+  "description": "Shows the visitors of our trails.",
+  "commands": [
+    {
+      "name": "visitors",
+      "description": "Print the visitors of each month.",
+      "argv": ["bin/visitors.sh"],
+      "output": { "type": "object" }
+    }
+  ],
+  "views": [
+    { "name": "visitors", "kind": "chart", "command": "visitors" }
+  ],
+  "actions": [
+    {
+      "name": "add-count",
+      "description": "Add a count of today.",
+      "view": "visitors",
+      "input": { "type": "integer", "minimum": 0, "title": "Visitors" },
+      "argv": ["bin/add-count.sh"],
+      "output": {
+        "type": "object",
+        "required": ["done"],
+        "properties": { "done": { "type": "string" } }
+      }
+    }
+  ]
+}
+```
+
+`input` is optional. It describes the value the app asks for, and the program gets that value as JSON after the words of `argv`. For the input `42`, it runs `bin/add-count.sh 42` and prints:
+
+```json title="add-count prints"
+{ "done": "Added 42 visitors." }
+```
+
+The answer can have any shape. The key `done` is only this example's choice.
+
+The app makes a form field for a text, a number, a yes or no, a choice (`enum`) or a list of texts. For any other `input`, such as an object with several values, people type JSON.
+
+**Where it shows:** below its view. The button carries the action's `name`, so choose one that says what it does.
+
+### A button for each row
+
+An action of a `table` view can sit on each row. `row` names the column that tells the rows apart:
+
+```json title="cedarloom-extension.json"
+{
+  "id": "trail-list",
+  "version": "1.0.0",
+  "description": "Lists our trails, and closes one.",
+  "commands": [
+    {
+      "name": "trails",
+      "description": "Print all trails.",
+      "argv": ["bin/trails.mjs", "list"],
+      "output": { "type": "object" }
+    }
+  ],
+  "views": [
+    { "name": "trails", "kind": "table", "command": "trails" }
+  ],
+  "actions": [
+    {
+      "name": "close",
+      "description": "Close this trail for visitors.",
+      "view": "trails",
+      "row": "Trail",
+      "argv": ["bin/trails.mjs", "close"],
+      "output": { "type": "object" }
+    }
+  ]
+}
+```
+
+```json title="trails prints"
+{ "columns": ["Trail", "km"], "rows": [["North", 12], ["South", 7]] }
+```
+
+The button on the first row runs `bin/trails.mjs close '{"row":"North"}'`. With an `input`, the program gets `{"row":"North","input":42}`. Two rows with the same value look the same to your program, so print a column where each value is different.
+
+In the terminal, `--row` takes the value alone, as JSON:
+
+```sh
+cedarloom ext run trail-list close --row '"North"' --confirm
+```
+
+### Run without asking
+
+People can let the app run an action without asking, for actions without `input` and `timeout`: [Stop the app from asking each time](/extensions/publish-and-update#stop-the-app-from-asking-each-time).
+
+### Actions that take longer
+
+A program must end within 30 seconds. An action that needs more time says how many seconds, up to an hour. It can then also report what it does, and ask questions:
+
+```json title="cedarloom-extension.json"
+{
+  "id": "map-login",
+  "version": "1.0.0",
+  "description": "Signs in to the map service.",
+  "actions": [
+    {
+      "name": "sign-in",
+      "description": "Sign in to the map service with a code.",
+      "slot": "settings.section",
+      "timeout": 300,
+      "reply": { "type": "string", "minLength": 6, "title": "Code" },
+      "argv": ["bin/sign-in.mjs"],
+      "output": {
+        "type": "object",
+        "required": ["done"],
+        "properties": { "done": { "type": "string" } }
+      }
+    }
+  ]
+}
+```
+
+The program prints one JSON object per line. The last one is the answer:
+
+```text
+{"progress":"Open https://maps.example.com/device in your browser"}
+{"ask":"Which code does the page show?"}
+{"output":{"done":"Signed in."}}
+```
+
+`reply` describes the answers to its questions. Leave it out if the program asks nothing. Each answer arrives as one line of JSON on standard input, after the line with the settings. The details, also for a secret answer: [Long-running actions](/extensions/reference#long-running-actions).
+
+**Where it shows:** the lines appear in the dialog of the action while it runs, with a Stop button.
+
+## Settings
+
+A setting is a value people can change. The app makes a form field from its `schema`.
+
+```json title="cedarloom-extension.json"
+{
+  "id": "trails",
+  "version": "1.0.0",
+  "description": "Shows the visitors of our trails.",
+  "settings": [
+    {
+      "name": "months",
+      "description": "How many months the chart shows.",
+      "schema": { "type": "integer", "minimum": 1, "maximum": 24 }
+    }
+  ]
+}
+```
+
+Every program of the extension gets all settings as one JSON object on standard input:
+
+```json
+{ "months": 6 }
+```
+
+A setting nobody has set is missing from the object, also when its `schema` has a `default`. So your program needs a value of its own for that case. In the terminal, people set it with `cedarloom ext set trails months 6`.
+
+**Where it shows:** in Settings, on the tab Extensions, or in a [slot](#slots) that takes settings.
+
+## Slots
+
+A slot is a named place on a page of the app. Put `slot` on a view, an action or a setting to show it there. Not every slot takes everything: the [table of slots](/extensions/reference#slots) says what fits where. Where no extension adds something, the page looks as always.
+
+With `when`, an action shows only for some things, such as one repository. All its keys must match. A list means any of the values: `{ "risk": ["elevated", "critical"] }`.
+
+### Home
+
+`home.widgets`: sections at the end of Home. It takes every kind of view, and actions.
+
+```json title="cedarloom-extension.json"
+{
+  "id": "countdown",
+  "version": "1.0.0",
+  "description": "Shows on Home how many days are left until a date.",
+  "commands": [
+    {
+      "name": "days-left",
+      "description": "Print the days left until the date.",
+      "argv": ["bin/countdown.mjs"],
+      "output": { "type": "object" }
+    }
+  ],
+  "views": [
+    { "name": "countdown", "kind": "stat", "command": "days-left", "slot": "home.widgets" }
+  ]
+}
+```
+
+```json title="days-left prints"
+{ "stats": [{ "label": "Days left", "value": 38, "detail": "until 2027-01-31" }] }
+```
+
+### The Board
+
+`board.toolbar`: small figures and buttons beside the title of the Board. It takes `stat` views and actions.
+
+```json title="cedarloom-extension.json"
+{
+  "id": "deploys",
+  "version": "1.0.0",
+  "description": "Shows and starts the deploys of the web app.",
+  "commands": [
+    {
+      "name": "waiting",
+      "description": "Print how many changes wait for a deploy.",
+      "argv": ["bin/deploys.mjs", "waiting"],
+      "output": { "type": "object" }
+    }
+  ],
+  "views": [
+    { "name": "waiting", "kind": "stat", "command": "waiting", "slot": "board.toolbar" }
+  ],
+  "actions": [
+    {
+      "name": "deploy",
+      "description": "Deploy the web app to the test server.",
+      "slot": "board.toolbar",
+      "argv": ["bin/deploys.mjs", "deploy"],
+      "output": { "type": "object" }
+    }
+  ]
+}
+```
+
+```json title="waiting prints"
+{ "stats": [{ "label": "Waiting for a deploy", "value": 2 }] }
+```
+
+With `"when": { "repo": "acme/web" }`, the button shows only while the Board is filtered to that repository.
+
+### A task
+
+`task.detail`: sections below the tabs of one task. It takes every kind of view, and actions.
+
+```json title="cedarloom-extension.json"
+{
+  "id": "checklist",
+  "version": "1.0.0",
+  "description": "Shows our release checklist on each task.",
+  "commands": [
+    {
+      "name": "checklist",
+      "description": "Print the release checklist.",
+      "argv": ["bin/checklist.mjs"],
+      "output": { "type": "object" }
+    }
+  ],
+  "views": [
+    { "name": "checklist", "kind": "list", "command": "checklist", "slot": "task.detail" }
+  ],
+  "actions": [
+    {
+      "name": "second-review",
+      "description": "Ask the team for a second review.",
+      "slot": "task.detail",
+      "when": { "risk": ["elevated", "critical"] },
+      "argv": ["bin/checklist.mjs", "second-review"],
+      "output": { "type": "object" }
+    }
+  ]
+}
+```
+
+```json title="checklist prints"
+{
+  "items": [
+    { "label": "Try it on a phone", "detail": "Both screen directions" },
+    { "label": "Read the release notes", "detail": "One line per change" }
+  ]
+}
+```
+
+The program is not told which task is open: a view gets the settings and nothing else. Use the slot for things that are the same for every task, or ask with `input`.
+
+### Accounts
+
+The Accounts page has three slots:
+
+| Slot | Where | Takes |
+|---|---|---|
+| `accounts.header` | Beside the title. An action whose `when` names a `provider` sits in the heading of that agent instead, with the settings of its extension | `stat` views, actions, settings |
+| `accounts.section` | Sections below the accounts | every kind of view, actions, settings |
+| `accounts.row` | On each account | actions, always with `"row": "id"` |
+
+```json title="cedarloom-extension.json"
+{
+  "id": "budget",
+  "version": "1.0.0",
+  "description": "Shows what each account has spent, and pauses one.",
+  "commands": [
+    {
+      "name": "left",
+      "description": "Print what is left of the budget.",
+      "argv": ["bin/budget.mjs", "left"],
+      "output": { "type": "object" }
+    },
+    {
+      "name": "spent",
+      "description": "Print what each account has spent this month.",
+      "argv": ["bin/budget.mjs", "spent"],
+      "output": { "type": "object" }
+    }
+  ],
+  "views": [
+    { "name": "left", "kind": "stat", "command": "left", "slot": "accounts.header" },
+    { "name": "spent", "kind": "table", "command": "spent", "slot": "accounts.section" }
+  ],
+  "actions": [
+    {
+      "name": "pause",
+      "description": "Pause this account until next month.",
+      "slot": "accounts.row",
+      "row": "id",
+      "when": { "agent": "codex" },
+      "argv": ["bin/budget.mjs", "pause"],
+      "output": { "type": "object" }
+    }
+  ]
+}
+```
+
+```json title="left prints"
+{ "stats": [{ "label": "Budget left", "value": "140 EUR" }] }
+```
+
+```json title="spent prints"
+{ "columns": ["Account", "Spent in EUR"], "rows": [["work", 42], ["private", 18]] }
+```
+
+The action `pause` gets the id of the account: `{"row": "work"}`. With a `role`, the button moves to where people expect it, such as the on and off switch: [Roles in an account row](/extensions/reference#roles-in-an-account-row).
+
+### Settings page
+
+`settings.section`: sections below the tabs of Settings. It takes every kind of view, actions and settings.
+
+```json title="cedarloom-extension.json"
+{
+  "id": "quiet-hours",
+  "version": "1.0.0",
+  "description": "Sends no message at night.",
+  "settings": [
+    {
+      "name": "from",
+      "description": "The hour from which no message is sent.",
+      "slot": "settings.section",
+      "schema": { "type": "integer", "minimum": 0, "maximum": 23 }
+    }
+  ]
+}
+```
+
+## Providers
+
+A provider does one job of CedarLoom in another way. CedarLoom calls it by itself, when it needs that job done.
+
+The user config is your own settings file, `~/.config/cedarloom/cedarloom.json`. `cedarloom config set` writes it. A worker is an agent that the watcher has started.
+
+| Capability | Its job | Turn it on in the user config |
+|---|---|---|
+| `notify` | Send a notification | `notify.providers` |
+| `accounts` | Read the usage of an agent's accounts, and pick one for each worker | `accounts.<agent>` |
+| `session` | Start and stop the workers | `session` |
+| `batch` | Answer many prompts at once, to grade finished work | `models.judge` |
+| `model` | Start and stop a server for a model | `modelServers` |
+
+```json title="cedarloom-extension.json"
+{
+  "id": "team-chat",
+  "version": "1.0.0",
+  "description": "Sends CedarLoom's notifications to the team chat.",
+  "providers": [
+    { "name": "room", "capability": "notify", "argv": ["bin/chat.mjs"] }
+  ]
+}
+```
+
+A provider has no `output`. CedarLoom knows what each capability must print. The program gets a word that says what to do, then one JSON argument. For a notification, it runs:
+
+```sh
+bin/chat.mjs send '{"title":"Work is waiting","body":"One pull request needs you.","kind":"needs-human"}'
+```
+
+```json title="send prints"
+{ "sent": true }
+```
+
+Turn it on by its full name, the `id` and the `name`:
+
+```sh
+cedarloom config set notify '{"providers":["team-chat/room"]}'
+```
+
+**Where it shows:** nowhere by itself. Accounts from a provider show on the Accounts page.
+
+What each capability takes and prints is in the [reference](/extensions/reference#providers). What CedarLoom expects of it: [accounts](../../../docs/providers/accounts.md), [session](../../../docs/providers/session.md#command), [batch](../../../docs/providers/models.md#extension-batch-providers), [model](../../../docs/providers/models.md#extension-model-servers) and [notify](../../../docs/watcher/scheduled.md#the-notice).
+
+## Agent plugins
+
+An agent plugin gives skills and hooks to the workers that CedarLoom starts. It is a folder in your repository, in the [plugin format of Claude Code](https://code.claude.com/docs/en/plugins).
+
+```json title="cedarloom-extension.json"
+{
+  "id": "house-rules",
+  "version": "1.0.0",
+  "description": "Teaches the agents our house rules.",
+  "agentPlugins": [
+    { "name": "house-rules", "path": "plugin" }
+  ]
+}
+```
+
+The folder `plugin` holds, for example:
+
+```text
+plugin/.claude-plugin/plugin.json
+plugin/skills/house-rules/SKILL.md
+```
+
+It prints nothing: no program runs. Workers on Claude Code get it from their next start.
+
+**Where it shows:** in the skills a worker can use, not in the app.
+
+## Checks
+
+A check looks at a piece of work at a fixed moment, called a **flow point**, and says pass or not. For example, `pr.before` is the moment before a pull request opens.
+
+```json title="cedarloom-extension.json"
+{
+  "id": "migrations",
+  "version": "1.0.0",
+  "description": "Stops a change that edits an old database migration.",
+  "checks": [
+    {
+      "name": "no-old-migrations",
+      "points": ["pr.before"],
+      "argv": ["bin/migrations.mjs"],
+      "output": {
+        "type": "object",
+        "required": ["pass", "text"],
+        "properties": { "pass": { "type": "boolean" }, "text": { "type": "string" } }
+      }
+    }
+  ]
+}
+```
+
+The program gets the path of a file as its last argument. The file holds what is known at that point, as JSON, such as the changed files. It prints its verdict:
+
+```json title="no-old-migrations prints"
+{ "pass": false, "text": "0007_trails.sql was changed. Add a new migration instead." }
+```
+
+An approved check still does nothing until a config names it at a point:
+
+```json
+{ "flow": { "points": { "pr": { "before": [{ "ext": "migrations/no-old-migrations" }] } } } }
+```
+
+Try it with a file of your own:
+
+```sh
+echo '{"files":["db/0007_trails.sql"]}' | cedarloom ext run migrations no-old-migrations --point pr.before
+```
+
+The names of all points, what each hands over, and what happens when a check does not pass: [`flow.points`](../../../docs/watcher/config.md#flowpoints).
+
+**Where it shows:** in the output of the step, and in `cedarloom flow show <id>`, which says whether each check runs.
+
+## Next
+
+- [Test and debug](/extensions/test-and-debug): try your extension and read its errors
+- [Reference](/extensions/reference): every key and every limit

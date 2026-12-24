@@ -27,7 +27,7 @@
         },
         "profiles": {
           "const": true,
-          "description": "This core takes profiles in the answer."
+          "description": "CedarLoom takes profiles in the answer."
         }
       }
     },

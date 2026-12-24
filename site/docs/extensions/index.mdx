@@ -1,0 +1,63 @@
+---
+slug: /extensions
+title: Extensions
+sidebar_label: Overview
+description: What an extension can add to CedarLoom, what it cannot do, and where to start.
+---
+
+# Extensions
+
+After this page, you know what an extension can add to CedarLoom, and which page to read next.
+
+An extension is a Git repository with two things in it: a file that says what it adds, called the **manifest**, and programs that CedarLoom runs. A program can be written in any language. It gets JSON and prints JSON. CedarLoom does the rest: it draws the data in the [app](/app), asks before an action runs and checks every answer.
+
+New here? Build [your first extension](/extensions/your-first-extension). It takes about fifteen minutes.
+
+## I want to ...
+
+| I want to ... | Use |
+|---|---|
+| <span id="the-manifest" />add a command to `cedarloom` | [a command](/extensions/where-to-hook-in#commands) |
+| <span id="cards" />show data in the app, as a table, list, chart, figures or cards | [a view](/extensions/where-to-hook-in#views) |
+| <span id="scheduled-refreshes" />have that data ready when the page opens | [a view with `refresh`](/extensions/where-to-hook-in#keep-a-view-fresh) |
+| add a button to the app | [an action](/extensions/where-to-hook-in#actions) |
+| <span id="long-running-actions" />run something that takes minutes, or asks a question | [a long-running action](/extensions/where-to-hook-in#actions-that-take-longer) |
+| let people configure my extension | [a setting](/extensions/where-to-hook-in#settings) |
+| <span id="ui-slots" /><span id="when-scoping-rules" />put a part on Home, the Board, a task or Settings | [a slot](/extensions/where-to-hook-in#slots) |
+| <span id="account-row-roles" /><span id="provider-and-ui-slot-composition" />add controls to the Accounts page | [the Accounts slots](/extensions/where-to-hook-in#accounts) |
+| <span id="watched-repositories" />read the repositories CedarLoom watches | [a command with `repos`](/extensions/where-to-hook-in#read-the-watched-repositories) |
+| send notifications somewhere else, read accounts, or start workers in another tool | [a provider](/extensions/where-to-hook-in#providers) |
+| give the agents skills or hooks | [an agent plugin](/extensions/where-to-hook-in#agent-plugins) |
+| stop a pull request that breaks my rule | [a check](/extensions/where-to-hook-in#checks) |
+| <span id="the-store" /><span id="approval" /><span id="actions-that-run-without-asking" />share my extension, or update it | [Publish and update](/extensions/publish-and-update) |
+| <span id="the-limits-of-an-extension-process" />look up a key or a limit | [Reference](/extensions/reference) |
+
+## What an extension cannot do
+
+- It cannot put its own HTML or JavaScript into the app. It prints data, and the app draws it.
+- It cannot merge, release or change CedarLoom's rules through CedarLoom. A check can only hold something back.
+- It cannot store a password or token as a setting.
+
+## Trust
+
+An extension is a program on your computer. **There is no sandbox.** It runs as you, with your files and your network, like any program you install.
+
+- **Nothing runs before you approve it.** Approval is for one exact commit. When the code changes, CedarLoom asks you again.
+- **Approval is your decision about the code.** CedarLoom does not review it. Read it first, or trust the person who wrote it.
+- **An agent cannot approve for you.** The guard, which checks what agents do, refuses that command. It also refuses to change a setting of an extension or to confirm an action.
+- CedarLoom keeps its own tokens out of the extension: a program starts with [a short list of environment variables](/extensions/reference#limits-of-a-run).
+
+## Extensions that ship with CedarLoom
+
+Two extensions come with CedarLoom. They need no install and no approval, and they are off until you turn them on.
+
+| Extension | What it adds | Turn it on |
+|---|---|---|
+| [cswap](../../../docs/extensions/cswap.md) | Your cswap accounts for workers, with their controls on the Accounts page | `cedarloom config set features.cswap true`, then `cedarloom config set accounts.claude cswap/cswap` |
+| [ponytail](../../../docs/extensions/ponytail.md) | The Ponytail agent plugin for workers, and a page with its boards | `cedarloom config set features.ponytail true` |
+
+- You can also turn them on in the app, under Plugins or Settings. A repository can only ask for one.
+- Before each run, CedarLoom compares their files with those of the release. It runs nothing if one differs.
+- Another extension cannot use their names. If you installed a copy of one before, the built-in one takes its place and keeps your settings. `cedarloom doctor` names the command that deletes the copy.
+
+The reasons behind this design are in [decision 0011](../../../docs/decisions/0011-extensions.md) and [decision 0015](../../../docs/decisions/0015-app-extension-slots.md).

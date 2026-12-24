@@ -1,0 +1,154 @@
+---
+slug: /extensions/reference
+title: Extension reference
+sidebar_label: Reference
+description: Every key of the extension manifest, every slot, schema and limit.
+---
+
+import {LimitTable, ManifestKeys, PointKeys, ProviderSchemas, SlotTable, ViewData, WhenTable} from '@site/src/components/ExtensionReference';
+
+# Extension reference
+
+On this page, you can look up every key, schema and limit. To learn how the parts work, read [Where to hook in](/extensions/where-to-hook-in) first.
+
+The tables on this page are made from CedarLoom's own code when the site is built. They say what CedarLoom checks.
+
+## The manifest
+
+`cedarloom-extension.json` is at the top of the repository. It is one JSON object with these keys, and one list for each kind of thing it adds:
+
+<ManifestKeys />
+
+- Each list is optional. An unknown key is an error.
+- A key that starts with `//` is a comment.
+
+## Keys of each list
+
+<PointKeys />
+
+### Programs
+
+- The first word of `argv` is a file in the repository, such as `bin/countdown.mjs`. It is a relative path without `.` or `..`, and it must not go through a symbolic link.
+- The file must be committed and executable, and its first line must name its language.
+- No shell runs it. `*`, `$HOME` and `|` in `argv` are plain text.
+
+### JSON Schemas
+
+`output`, `input`, `reply` and the `schema` of a setting are [JSON Schema 2020-12](https://json-schema.org/draft/2020-12). CedarLoom takes a part of it:
+
+<LimitTable of="schema" />
+
+- Any other keyword is an error, also `$ref` and `format`. `$id`, `$schema` and keys that start with `//` are ignored.
+- `multipleOf` counts in decimals: 0.3 is a multiple of 0.1.
+- A `pattern` is a regular expression in Unicode mode.
+- Only `reply` may be secret, see [Long-running actions](#long-running-actions). A setting marked `writeOnly`, `secret`, `x-secret` or `"format": "password"` is an error.
+
+## Slots
+
+<SlotTable />
+
+| Slot | Where it is |
+|---|---|
+| `accounts.header` | Beside the title of Accounts. An action whose `when` names a `provider` is in the heading of the first agent it matches, with the settings of its extension |
+| `accounts.section` | Sections below the accounts |
+| `accounts.row` | On each account that matches |
+| `home.widgets` | Sections at the end of Home |
+| `board.toolbar` | Beside the title of the Board |
+| `task.detail` | Sections below the tabs of a task |
+| `settings.section` | Sections below the tabs of Settings |
+
+### When
+
+`when` shows an action only where every key matches. It needs a slot with `when` keys.
+
+<WhenTable />
+
+- What it looks at: on `accounts.row`, that account. On `accounts.header` and `accounts.section`, any account on the page. On `board.toolbar`, the one repository the Board is filtered to. On `task.detail`, the open task. On `settings.section`, the repository chosen there.
+- `vendor` is the company behind the account, such as `anthropic`, `openai` or `google`. `risk` is the [risk class](/concepts#kind-and-risk-class) of the work.
+- `status` is the state of a task: `queued`, `running`, `owner` (it waits for you), `merged`, `closed`, `failed`, `question`, `refused`, `stopped`, `timed-out`, `stalled`, `capped`, `limit` or `taken`.
+- A field the page does not know matches nothing. A task has a `risk` only while the watcher works on it.
+- Upper and lower case matter, except in `repo`.
+- `when` only decides what the app shows. `cedarloom ext run` ignores it, so your program must check what it gets.
+
+### Roles in an account row
+
+`role` puts an action of `accounts.row` where people expect it:
+
+| Role | Where it is |
+|---|---|
+| `use` | The button of the row. It is off on the active account, and on one that is turned off |
+| `turn-on`, `turn-off` | One switch, which runs the action that changes the state |
+| `set-limit`, `reset-limit` | The Limits window of the row. The input of `set-limit` starts at the limit of now |
+| `sign-in` | The menu of the row |
+| `remove` | The menu of the row, marked as deleting. It is off on the active account |
+
+An action without a role is in the menu of the row. The [cswap extension](../../../extensions/cswap/cedarloom-extension.json) uses all of them.
+
+## View data
+
+What the command of a view must print, for each `kind`. `[]` stands for each entry of a list.
+
+<ViewData />
+
+- Each row of a `table` has as many cells as there are `columns`. Each series of a `chart` has as many `values` as there are `labels`; `null` leaves a gap.
+- A `url` starts with `https://`.
+- A button of a card has a `label` and one of three things: `url` opens a link, `copy` copies a text, and `action` runs the action of this view with that name. That action then has no second button below the view.
+
+## Limits of a run
+
+These hold for each start of a program:
+
+<LimitTable of="limits" />
+
+- Before each run, CedarLoom checks that its copy of the extension is still the approved commit. If one file differs, nothing runs.
+- When the program ends, or its time is up, CedarLoom also ends every process it has started.
+- An answer that is not JSON, or does not match its schema, counts as failed. Nothing of it is shown.
+- Some providers have more or less time: a `batch` run has 3 hours, and `down` of a `model` server 90 seconds. Reading accounts has 13 seconds, and picking one 10.
+- These limits are not a sandbox. The program runs as you, with your files and your network.
+
+## Long-running actions
+
+An action with `timeout` prints JSON lines, each with one key:
+
+| Line | Meaning |
+|---|---|
+| `{"progress": "<text>"}` | What it is doing. The app makes web addresses clickable |
+| `{"ask": "<text>"}` | A question. Only an action with `reply` may ask |
+| `{"output": <value>}` | The answer, which must pass `output`. It is the last line |
+
+- Any other line, a line after the answer, or no answer is an error.
+- Each reply is one line of JSON on standard input, after the line with the settings. It has passed `reply` before the program gets it.
+- Stop, or leaving the page, ends the program.
+- For a secret reply, such as a password, set `"writeOnly": true` on `reply` itself. It must be a `string`, and may only have `minLength`, `maxLength`, `pattern`, `title` and `description` beside it. The app then hides what is typed. Do not print the secret, also not in an error.
+
+## Watched repositories
+
+A command with `"repos": true` gets `{"repos": [{"repo", "clone"}]}` as its last argument. The list holds each repository the watcher watches that is switched on and has a clone on this computer. `clone` is an absolute path. CedarLoom reads the list from its own files, without a call to GitHub.
+
+## Scheduled refreshes
+
+- The watcher runs the command of a view with `refresh` when its last run is that old. It takes the view that has waited longest first, and spends at most a minute on views per round.
+- `cedarloom ext view <id> <view>` and the app show the kept answer while it is younger than twice the interval, and of the same commit and settings. Otherwise they run the command.
+- A failed run is kept as well, and waits for the next interval.
+- While a view refreshes, `ext approve`, `ext update`, `ext set` and `ext remove` wait for it, for up to 45 seconds.
+
+## Providers
+
+What CedarLoom hands to each subcommand as one JSON argument, and what the program prints. For `batch`, the argument is the path of a file with that JSON. For `session`, the arguments are options, listed on [its own page](../../../docs/providers/session.md#command). The schemas are also at `https://cedarloom.github.io/cedarloom/schema/cli/providers/<capability>.schema.json`.
+
+<ProviderSchemas />
+
+## Files
+
+CedarLoom keeps its state in `~/.local/state/cedarloom`, or in `cedarloom` below `$XDG_STATE_HOME`, or in `$CEDARLOOM_STATE_DIR`. The folder `extensions` there holds:
+
+| Name | What it holds |
+|---|---|
+| `<id>` | The installed copy of each extension. Do not edit it |
+| `extensions.json` | What is installed, from where, and which commit is approved |
+| `settings.json` | The settings people have set |
+| `grants.json` | The actions the app runs without asking |
+
+The folder `extension-views` beside it holds the last answer of each view with `refresh`.
+
+Every command and its options: [`cedarloom ext`](../../../docs/cli/ext.md).

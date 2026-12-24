@@ -12,7 +12,7 @@ Each account carries a `"kind"`: `"api-key"` for one that pays per use and has n
 
 ## Extension providers
 
-An approved extension may provide an accounts provider: its manifest declares it with `"capability": "accounts"`, and `accounts.<agent>` names it as `<extension id>/<provider>` for any agent ([Extensions](../../site/docs/extensions.mdx)). Each call runs the provider with one subcommand and one JSON argument, in the extension's run environment, and checks what it prints against core's schema, `packages/providers/src/accounts/extension.schema.json`, published as `cli/contract/providers/accounts.schema.json`:
+An approved extension may provide an accounts provider: its manifest declares it with `"capability": "accounts"`, and `accounts.<agent>` names it as `<extension id>/<provider>` for any agent ([Extensions](../../site/docs/extensions/where-to-hook-in.mdx#providers)). Each call runs the provider with one subcommand and one JSON argument, in the extension's run environment, and checks what it prints against core's schema, `packages/providers/src/accounts/extension.schema.json`, published as `cli/contract/providers/accounts.schema.json`:
 
 | Subcommand | Argument | Prints |
 |---|---|---|
@@ -66,10 +66,10 @@ The capability lives in `packages/providers/src/accounts/`, its types in `packag
 
 ## Extending the Accounts page
 
-In the CedarLoom app, the built-in Accounts page shows every local account and usage window supplied by `accounts` providers (Claude, Codex, Antigravity, OpenCode and Copilot CLI). Approved extensions attach provider-specific controls and extra sections directly onto that page through three named UI slots ([decision 0015](../decisions/0015-app-extension-slots.md), [Extensions](../../site/docs/extensions.mdx#ui-slots)):
+In the CedarLoom app, the built-in Accounts page shows every local account and usage window supplied by `accounts` providers (Claude, Codex, Antigravity, OpenCode and Copilot CLI). Approved extensions attach provider-specific controls and extra sections directly onto that page through three named UI slots ([decision 0015](../decisions/0015-app-extension-slots.md), [Extensions](../../site/docs/extensions/reference.mdx#slots)):
 
-- `accounts.header`: actions, `stat` summary views, and global settings (such as the cswap extension's `apply-limits`, `five-hour-limit`, and `weekly-limit`), beside the page title or, for one provider, in its agent's heading row ([UI slots](../../site/docs/extensions.mdx#ui-slots)).
+- `accounts.header`: actions, `stat` summary views, and global settings (such as the cswap extension's `apply-limits`, `five-hour-limit`, and `weekly-limit`), beside the page title or, for one provider, in its agent's heading row ([UI slots](../../site/docs/extensions/reference.mdx#slots)).
 - `accounts.section`: extra `table`, `list`, `stat`, `chart`, or `cards` views, actions, and settings sections below the accounts table.
-- `accounts.row`: row-level actions requiring `"row": "id"`, keyed by the account's opaque `id` (`--row <json>` in `cedarloom ext run`) scoped with optional `when` (`provider`, `agent`, `vendor`) and placed in the row by optional `role` ([Account row roles](../../site/docs/extensions.mdx#account-row-roles)), such as the cswap extension's `use`, `set-limit`, `reset-limit`, and `login` with `"when": { "provider": "cswap/cswap" }`.
+- `accounts.row`: row-level actions requiring `"row": "id"`, keyed by the account's opaque `id` (`--row <json>` in `cedarloom ext run`) scoped with optional `when` (`provider`, `agent`, `vendor`) and placed in the row by optional `role` ([Account row roles](../../site/docs/extensions/reference.mdx#roles-in-an-account-row)), such as the cswap extension's `use`, `set-limit`, `reset-limit`, and `login` with `"when": { "provider": "cswap/cswap" }`.
 
 Every accounts provider must emit an opaque, non-PII `id` (never an email address or secret) so row-slot actions never expose account emails to extension code: `cswap/cswap` uses numeric slot strings (`"1"`, `"2"`), `codex` uses opaque `account_key` or `"signed-in"`, `claude` and `antigravity` use `"signed-in"`, and `opencode` uses `"api-keys"`.
