@@ -86,6 +86,15 @@ test('health jobs: a run that a merge, a close or a person ended did not fail; o
   assert.match(String(by['repeated-job-failures']), /: 1$/);
 });
 
+test('health repeated failures: conflicts, however many, are no failing job', () => {
+  const folder = state();
+  const ended = (job: string, cause: string) => ({ event: 'ended', at: ago(1), repo: REPO, issue: 9, pr: 19, job, kind: 'conflict', start: ago(2), end: ago(1), outcome: 'failed', reason: { class: cause, text: 'x' } });
+  const jobs = [...Array.from({ length: 7 }, (_, i) => ended(`c${i}`, 'conflict')), ended('n', 'no result')];
+  writeFileSync(join(folder, 'tasks.jsonl'), [{ event: 'claimed', at: ago(3), repo: REPO, issue: 9, pr: null }, ...jobs].map((l) => JSON.stringify(l)).join('\n') + '\n');
+  const check = health({ folder, now: NOW, machine: () => null, containers: () => null, orphans: () => null, goneStyles: () => [] }).checks.find((c) => c.id === 'repeated-job-failures')!;
+  assert.deepEqual([check.status, check.value], ['ok', 'no result: 1']);
+});
+
 test('health log errors: a corrected error passes, a lasting one still counts', () => {
   const folder = state();
   const value = (lines: string[], rounds?: string[]) => {

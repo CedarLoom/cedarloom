@@ -2869,7 +2869,7 @@ msgstr "Ungültig"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.layer"
-msgstr "{layer, select, builtin {Standard} user {Benutzer} project {Projekt} other {{layer}}}"
+msgstr "{layer, select, builtin {Standard} extension {Erweiterung} user {Benutzer} project {Projekt} other {{layer}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.tab"
@@ -3041,7 +3041,7 @@ msgstr "Schritt- und Flow-Einstellungen"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.edit.readonly"
-msgstr "Standard-Flows sind schreibgeschützt."
+msgstr "Standard-Flows und die von Erweiterungen sind schreibgeschützt."
 
 #. js-lingui-explicit-id
 msgid "ui.flows.edit.remove-step"

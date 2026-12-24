@@ -10,6 +10,7 @@ import { type Flow, type FlowStep, type Gate, GATE_FIELDS, type TransitionOutcom
 import type { RunModels } from '@cedarloom/config/model-override';
 import { blockedPaths } from '@cedarloom/contracts/owner-paths';
 import type { TriggerKind } from '@cedarloom/contracts/trigger-events';
+import { GitFailed } from '@cedarloom/extensions/verify';
 import { DECISION_FILE, type DecisionGroup, type DecisionRecord, type DecisionStart } from '@cedarloom/flow/decisions';
 import type { LeafFlowStep } from '@cedarloom/flow/flow-exec';
 import { loadFlowById } from '@cedarloom/flow/flows';
@@ -155,9 +156,14 @@ export const closingOf = (state: RunState, issue: number) => (state.tracker === 
 export const run = promisify(execFile);
 
 export const isFlowRun = (runId: string) => runId.startsWith('flow-');
-// Whether the run, or the pick for a pull request without one, follows a builtin or user template that runs no review at any class (noReviews): the review gate and the review follow-up skip its pull request. A template that does not load keeps the gate.
-export const runsNoReviews = ({ template }: Pick<RunState, 'template'>): boolean => {
-  try { return loadFlowById(template ?? '', { project: null, owner: true }).template.noReviews === true; } catch { return false; }
+// Whether the run follows a builtin, extension or user template that runs no review at any class (noReviews): the review gate and the review
+// follow-up skip its pull request. A template that does not load keeps the gate, and so does an extension's whose commit is another one than
+// the run followed: approving a version that skips reviews takes none from an older pull request.
+export const runsNoReviews = ({ template, planHash }: Pick<RunState, 'template' | 'planHash'>): boolean => {
+  try {
+    const now = loadFlowById(template ?? '', { project: null, owner: true });
+    return now.template.noReviews === true && (now.layer !== 'extension' || now.planHash === planHash);
+  } catch { return false; }
 };
 // The run's worktree, beside the runs folder, so a worker in it never reaches the run's journal.
 export const flowWorktree = (runId: string) => join(dirname(runsRoot()), 'flow-worktrees', runId);
@@ -251,6 +257,8 @@ export const newFlowRunId = () => `flow-${Date.now()}-${randomBytes(4).toString(
 export class Unread extends Error {}
 export type Pushed = Extract<JournalEvent, { event: 'pr.pushed' }>;
 export const lastPush = (runId: string) => readJournal(runId).events.findLast((e): e is Pushed => e.event === 'pr.pushed');
+// Throws e on where it is a failed git of an extension's store: that says nothing of the run, so no catch takes it for the end of a step.
+export const rethrowGit = (e: unknown): void => { if (e instanceof GitFailed) throw e; };
 export const read = <T,>(what: string, f: () => T): T => { try { return f(); } catch (e) { throw new Unread(`${what} not read: ${message(e)}`); } };
 // The head the run's merged gate last judged to stand (restand), which the poll merges the run's pull request at; null before one did. A head
 // the run's pull request holds in its place, as a follow-up left it, the poll leaves to the run, which judges it or reviews it again.

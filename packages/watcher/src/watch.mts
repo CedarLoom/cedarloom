@@ -550,7 +550,7 @@ function decided(pr: Pr, c: Context): Decision {
     if (!why) return c.watchOnly ? watching : { action: 'follow-up', n, of: c.followUps, head: pr.headRefOid, ...withPush(reasons), failed, texts: asked, ...(answer.length && question ? { resume: question } : {}), ...(choice ? { choice } : {}), ...(overrules ? { overrules } : {}) };
     if (!owner) {
       // At never one more follow-up per pull request; one that crashed at once (a no-try record) does not count.
-      if (atNever && !counts.some((t) => t.body.includes(MORE))) return c.watchOnly ? watching : { action: 'follow-up', n, of: c.followUps, head: pr.headRefOid, ...withPush([...reasons, `${MORE} (${why})`]), failed, texts: asked, ...(overrules ? { overrules } : {}) };
+      if (atNever && !counts.some((t) => t.body.includes(MORE))) return c.watchOnly ? watching : { action: 'follow-up', n, of: Math.max(n, c.followUps), head: pr.headRefOid, ...withPush([...reasons, `${MORE} (${why})`]), failed, texts: asked, ...(overrules ? { overrules } : {}) };
       return atNever ? open(why) : { action: 'needs-human', reason: why, comment: stopComment(why, c.followUps, needsHuman) };
     }
   }

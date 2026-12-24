@@ -2869,7 +2869,7 @@ msgstr "Invalid"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.layer"
-msgstr "{layer, select, builtin {Built-in} user {User} project {Project} other {{layer}}}"
+msgstr "{layer, select, builtin {Built-in} extension {Extension} user {User} project {Project} other {{layer}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.tab"
@@ -3041,7 +3041,7 @@ msgstr "Step and flow settings"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.edit.readonly"
-msgstr "Built-in flows are read-only."
+msgstr "Built-in flows and those of extensions are read-only."
 
 #. js-lingui-explicit-id
 msgid "ui.flows.edit.remove-step"

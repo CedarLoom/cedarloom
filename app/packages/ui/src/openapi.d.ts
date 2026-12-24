@@ -7192,6 +7192,7 @@ export interface components {
         pid: number | null;
         polled: string | null;
         began: string | null;
+        beat: string | null;
         ended: string | null;
         sessionProvider: string;
         maxWorkers: number | string;
@@ -10693,7 +10694,7 @@ export interface components {
             id: string;
             name: string;
             /** @enum {string} */
-            layer: 'builtin' | 'user' | 'project';
+            layer: 'builtin' | 'extension' | 'user' | 'project';
             file: string;
             planHash: string;
             steps: {
@@ -10704,7 +10705,7 @@ export interface components {
         | {
             id: string;
             /** @enum {string} */
-            layer: 'builtin' | 'user' | 'project';
+            layer: 'builtin' | 'extension' | 'user' | 'project';
             file: string;
             error: string;
           }
@@ -10731,7 +10732,7 @@ export interface components {
       skills: {
         name: string;
         /** @enum {string} */
-        layer: 'project' | 'user' | 'external' | 'core';
+        layer: 'project' | 'user' | 'external' | 'extension' | 'core';
       }[];
       scripts: {
         id: string;
@@ -10743,7 +10744,7 @@ export interface components {
       instructions: {
         file: string;
         /** @enum {string} */
-        layer: 'builtin' | 'user' | 'project';
+        layer: 'builtin' | 'extension' | 'user' | 'project';
         sha256: string;
       }[];
       variables: {
@@ -10755,7 +10756,7 @@ export interface components {
     FlowShowResultInput: {
       id: string;
       /** @enum {string} */
-      layer: 'builtin' | 'user' | 'project';
+      layer: 'builtin' | 'extension' | 'user' | 'project';
       file: string;
       planHash: string;
       template: {
@@ -10795,7 +10796,7 @@ export interface components {
             step: string;
             skill: string;
             /** @enum {string} */
-            layer: 'project' | 'user' | 'external' | 'core';
+            layer: 'project' | 'user' | 'external' | 'extension' | 'core';
             path: string;
             sha256: string;
           }[]
@@ -10805,7 +10806,7 @@ export interface components {
             step: string;
             file: string;
             /** @enum {string} */
-            layer: 'builtin' | 'user' | 'project';
+            layer: 'builtin' | 'extension' | 'user' | 'project';
             path: string;
             sha256: string;
           }[]
@@ -11786,6 +11787,7 @@ export interface components {
         pid: number | null;
         polled: string | null;
         began: string | null;
+        beat: string | null;
         ended: string | null;
         sessionProvider: string;
         maxWorkers: number | string;
@@ -15295,7 +15297,7 @@ export interface components {
             id: string;
             name: string;
             /** @enum {string} */
-            layer: 'builtin' | 'user' | 'project';
+            layer: 'builtin' | 'extension' | 'user' | 'project';
             file: string;
             planHash: string;
             steps: {
@@ -15306,7 +15308,7 @@ export interface components {
         | {
             id: string;
             /** @enum {string} */
-            layer: 'builtin' | 'user' | 'project';
+            layer: 'builtin' | 'extension' | 'user' | 'project';
             file: string;
             error: string;
           }
@@ -15333,7 +15335,7 @@ export interface components {
       skills: {
         name: string;
         /** @enum {string} */
-        layer: 'project' | 'user' | 'external' | 'core';
+        layer: 'project' | 'user' | 'external' | 'extension' | 'core';
       }[];
       scripts: {
         id: string;
@@ -15345,7 +15347,7 @@ export interface components {
       instructions: {
         file: string;
         /** @enum {string} */
-        layer: 'builtin' | 'user' | 'project';
+        layer: 'builtin' | 'extension' | 'user' | 'project';
         sha256: string;
       }[];
       variables: {
@@ -15357,7 +15359,7 @@ export interface components {
     FlowShowResult: {
       id: string;
       /** @enum {string} */
-      layer: 'builtin' | 'user' | 'project';
+      layer: 'builtin' | 'extension' | 'user' | 'project';
       file: string;
       planHash: string;
       template: {
@@ -15397,7 +15399,7 @@ export interface components {
             step: string;
             skill: string;
             /** @enum {string} */
-            layer: 'project' | 'user' | 'external' | 'core';
+            layer: 'project' | 'user' | 'external' | 'extension' | 'core';
             path: string;
             sha256: string;
           }[]
@@ -15407,7 +15409,7 @@ export interface components {
             step: string;
             file: string;
             /** @enum {string} */
-            layer: 'builtin' | 'user' | 'project';
+            layer: 'builtin' | 'extension' | 'user' | 'project';
             path: string;
             sha256: string;
           }[]

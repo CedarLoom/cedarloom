@@ -549,7 +549,7 @@ describe('a union no shape of which fits', () => {
     const read = await flowList(exec);
     expect(!read.ok && read.refusal.params).toMatchObject({
       field: '$.templates.0',
-      expected: 'name string or layer builtin | user | project',
+      expected: 'name string or layer builtin | extension | user | project',
       received: 'object',
     });
   });
@@ -862,6 +862,7 @@ describe('the watcher overview', () => {
         pid: 4242,
         polled: '2026-11-19T05:58:00.000Z',
         began: null,
+        beat: null,
         ended: null,
         sessionProvider: 'plain',
         maxWorkers: 'auto',

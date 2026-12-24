@@ -8,13 +8,14 @@ CedarLoom's own code covers what every user needs. Further tools, such as an acc
 
 An extension is an owner-approved, pinned package declared by `cedarloom-extension.json` in its repository. Its code runs only as child processes that print JSON.
 
-- **The manifest.** `cedarloom-extension.json` names the extension's id and version and what it adds: CLI commands, app views, actions, settings with their schema, agent plugins, providers and `checks`, each check naming the [flow points](0010-flow-as-code.md) it runs at. The manifest and its limits have a page of their own.
+- **The manifest.** `cedarloom-extension.json` names the extension's id and version and what it adds: CLI commands, app views, actions, settings with their schema, agent plugins, providers, `checks`, each check naming the [flow points](0010-flow-as-code.md) it runs at, and flows. The manifest and its limits have a page of their own.
 - **Install.** `cedarloom ext add` installs an extension in user scope, pinned to one commit. A project config may request extensions; it never installs one.
 - **Approval.** An extension shows a warning and needs its id typed back. The approval shows what the files load and run, as facts without a verdict. Any new commit, an update too, needs approval again, and the approved one stays in use until then. The extensions that ship with CedarLoom need none ([0024](0024-built-in-extensions.md)).
 - **Running.** Each call of extension code is a child process with a scrubbed environment, a timeout and an output cap, and its JSON is checked against a schema. No extension code runs in the CLI's process, the watcher's process or the app.
 - **The app is the view layer.** It draws an extension's views from the data its process prints, either on the extension's own tab or inside named built-in page slots ([0015](0015-app-extension-slots.md)). It runs no extension HTML or JavaScript.
 - **Provider or extension.** A provider is a runtime role of the core: a capability of [0009](0009-providers-by-capability.md) such as an agent, a session or a sandbox, or the accounts capability this decision adds. An extension is how outside code reaches this machine and earns trust. An extension may bring a provider; the provider still keeps its capability's contract.
-- **Skills and hooks.** They ship only as agent plugins inside an extension, replacing the separate worker plugin list.
+- **Skills and hooks.** Those every worker loads ship only as agent plugins inside an extension, replacing the separate worker plugin list.
+- **Flows.** An extension ships [flow templates](0013-flow-templates-and-run-journal.md) with the skills their steps name. They are read only from the approved commit, or from the shipped files of an extension that comes with CedarLoom, and a run is bound to that commit: it ends once the extension is changed, removed, off or no longer approved. Only the user, owner or local config picks one, as its text steers workers that write code; an extension switches no flow on.
 - **Accounts.** Reading account usage is a capability of the `accounts` providers, `signed-in` built in and any other from an extension, not an extension special case.
 
 This supersedes the rule of 0001 that no app ships. The rest of 0001 holds: the plugin and the CLI need no server, database or account, and the app is optional.

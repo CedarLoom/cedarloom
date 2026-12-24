@@ -135,18 +135,22 @@ export const isRecord = (value: unknown): value is Record<string, unknown> =>
 
 const cloneTemplate = (template: FlowTemplate): FlowTemplate => structuredClone(template);
 
+/** Whether CedarLoom or an extension ships the flows of a layer: they are read-only. */
+export const isShipped = (layer: FlowShowResult['layer']): layer is 'builtin' | 'extension' =>
+  layer === 'builtin' || layer === 'extension';
+
 /** Builds an editable or read-only draft from a `GET /api/flows/show` answer. */
 export const draftFromShown = (shown: FlowShowResult): FlowDraft => ({
   template: cloneTemplate(shown.template),
   scope: shown.layer === 'project' ? 'project' : 'user',
   expect: shown.planHash,
-  readOnly: shown.layer === 'builtin',
+  readOnly: isShipped(shown.layer),
   dirty: false,
 });
 
 /** Duplicates a template (such as a builtin starter) into a new editable draft with `expect: 'none'`. */
 export const duplicateDraft = (shown: FlowShowResult, scope: FlowScope, copyName: string): FlowDraft => {
-  const base = shown.id.replace(/^builtin\//, '');
+  const base = shown.id.replace(/^.*\//, '');
   return {
     template: { ...cloneTemplate(shown.template), id: `${base}-copy`.slice(0, 64), name: copyName },
     scope,
