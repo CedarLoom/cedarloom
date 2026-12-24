@@ -60,19 +60,19 @@ async function branchRulesOf(repo: string, cfg: Resolved) {
   const isNone = (name: BranchRuleName, value: unknown) => isDeepStrictEqual(value, none[name]);
   // support: how the provider reads the host's rule: native; emulated, in part; unbuilt, not yet; host, the host has no such rule. off:
   // the host's counts for nothing here; added: checked beside it; learned: named by a refused merge; the last two null for none.
-  // differs: null where the host's is not read. notes: what the values leave open.
+  // differs: null where the host's is not read or may be in a source that is not. notes: what the values leave open.
   const rules = BRANCH_RULE_NAMES.map((name) => {
     const support = provider[name]?.level ?? 'native', off = own.off.includes(name);
     // As checkPull of the watcher's branch-check.mts judges a pull request.
     const notes = [
-      ...(provider[name] ? [provider[name].note] : []),
+      ...(provider[name] ? [`${support === 'emulated' ? 'read in part: ' : ''}${provider[name].note}`] : []),
       ...((name === 'branchPattern' || name === 'pathLimits') && !off && !isNone(name, host[name]) ? [`the host's holds for a push to ${branch}, not for a pull request`] : []),
       ...(name === 'linearHistory' && holds.linearHistory ? ["a pull request's merge commits break it only where its commits land as they are"] : []),
       ...((name === 'upToDate' || name === 'mergeMethods') && host.queue && !isNone(name, holds[name]) ? ['left to the merge queue'] : []),
     ];
     return {
       name, support, host: host[name], off, added: own.add[name] ?? null, learned: learned[name] ?? null, inForce: holds[name],
-      differs: support === 'unbuilt' ? null : !isDeepStrictEqual(host[name], holds[name]), notes,
+      differs: support === 'unbuilt' || (support !== 'host' && host.unread.length && isNone(name, host[name])) ? null : !isDeepStrictEqual(host[name], holds[name]), notes,
     };
   });
   return { branch, page: pages?.rules ?? null, rules, queue: host.queue, unread: host.unread, other: host.other, changed };
