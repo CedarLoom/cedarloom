@@ -2,6 +2,7 @@
 import type { TransitionOutcome } from '@cedarloom/config/flow';
 import type { RunModels } from '@cedarloom/config/model-override';
 import { type Finding, VERDICT_VALUES as VERDICTS } from '@cedarloom/config/verdict';
+import type { TriggerKind } from '@cedarloom/contracts/trigger-events';
 import type { Risk } from '@cedarloom/shared/ranks';
 
 export const STEP_OUTCOMES = ['ok', 'failed', 'skipped', 'stopped'] as const;
@@ -68,10 +69,12 @@ export type JournalEventPayload =
       // The models a task's override set per step role, where it set any, and each override it ignored with why (model-override.mts).
       models?: RunModels | undefined;
       sessionProvider?: string | undefined;
-      // A run a flow trigger started: the trigger's name and the key of the event it fired on, both or neither. chainDepth: from 0 to
+      // A run a flow trigger started: the trigger's name and the key of the event it fired on, both or neither, and with
+      // them the event, which a trigger edited since no longer tells. chainDepth: from 0 to
       // MAX_CHAIN_DEPTH, 0 by default; from 1, a chained run, with parentRunId the run it follows.
       trigger?: string | undefined;
       dedupKey?: string | undefined;
+      triggerEvent?: TriggerKind | undefined;
       parentRunId?: string | undefined;
       chainDepth?: number | undefined;
       // A run of a flow chain (packages/flow/src/flows.mts loadChainById): the chain's id and the flows still to run after this one, in order, each a
@@ -503,6 +506,7 @@ export type RunState = {
   sessionProvider: string | null;
   trigger: string | null;
   dedupKey: string | null;
+  triggerEvent: TriggerKind | null;
   parentRunId: string | null;
   // 0 for a run no other run started.
   chainDepth: number;

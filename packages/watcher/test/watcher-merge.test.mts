@@ -1408,6 +1408,22 @@ test('watcher merge: while the trigger pull-requests is off no fix and no review
   assert.ok(clean.lines.some((l) => l.startsWith('o/a#12: conflict follow-up: merged main in code and pushed ')), clean.lines.join('\n'));
 });
 
+test('watcher merge: a real conflict that waits while pull-requests is off is not read or merged in code again until it changes, and its owner step stays', () => {
+  const m = memory(), clone = join(root, 'a'), ref = 'refs/remotes/origin/feat/8-x';
+  // One poll: whether it read the pull request's texts and fetched its branch, which the merge in code does first.
+  const poll = (conclusion = 'SUCCESS') => {
+    git(clone, 'update-ref', '-d', ref);
+    const { gh } = gate([11], { conflict: true, built: false, conclusion, config: { flow: OFF }, m });
+    assert.equal(notes.get('o/a#11')?.hold, 'owner');
+    assert.match(m.seen.get('o/a#11')!, /^waits for you at /);
+    return [gh.some((c) => c.includes('issues/11/comments')), git(clone, 'for-each-ref', ref) !== ''];
+  };
+  assert.deepEqual([poll(), poll(), poll(''), poll('')], [[true, true], [false, false], [true, true], [false, false]]);
+  // Another line took the step's place: read again, so the step comes back.
+  m.seen.set('o/a#11', 'skip: taken');
+  assert.deepEqual(poll(''), [true, true]);
+});
+
 test('watcher merge: outside the activeHours of pull-requests no worker starts, and that is no step of the owner', () => {
   holdsMain();
   const at = (h: number) => `${String((new Date().getHours() + h) % 24).padStart(2, '0')}:00`, hours = `${at(2)}-${at(3)}`;

@@ -11,11 +11,18 @@ const ICONS: Record<WorkMode, LucideIcon> = { off: Ban, watch: Eye, fix: Wrench,
 
 // The four modes with what each does, the current one checked.
 const Modes = ({ mode, pick }: { mode: WorkMode; pick: (next: WorkMode) => void }): ReactNode => (
-  <Menu.RadioGroup value={mode} onChange={(next) => pick(WorkMode.parse(next))}>
+  <Menu.RadioGroup value={mode}>
     {WorkMode.options.map((option) => {
       const Icon = ICONS[option];
       return (
-        <Menu.RadioItem key={option} value={option} closeMenuOnClick rightSection={<Icon size={16} aria-hidden />}>
+        <Menu.RadioItem
+          key={option}
+          value={option}
+          closeMenuOnClick
+          // Not the group's onChange, which skips the checked mode: after a failed reread that can be an outdated one.
+          onClick={() => pick(option)}
+          rightSection={<Icon size={16} aria-hidden />}
+        >
           <Text size="sm" fw={option === mode ? 700 : 400}>
             {text('ui.work-mode', { mode: option })}
           </Text>

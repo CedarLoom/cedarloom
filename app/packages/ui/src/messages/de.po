@@ -2872,6 +2872,10 @@ msgid "ui.flows.tasks-read"
 msgstr "{count, plural, =0 {keine Aufgabe} one {# Aufgabe} other {# Aufgaben}}{stuck, plural, =0 {} other {, # hängen}}"
 
 #. js-lingui-explicit-id
+msgid "ui.flows.more-tasks"
+msgstr "+{count} weitere Aufgaben bei {step}"
+
+#. js-lingui-explicit-id
 msgid "ui.flows.branches-shown"
 msgstr "{open, select, true {Einklappen} other {Alle zeigen}}"
 
@@ -3357,7 +3361,7 @@ msgstr "Testen"
 
 #. js-lingui-explicit-id
 msgid "ui.triggers.action.run"
-msgstr "Jetzt starten"
+msgstr "Jetzt ausprobieren"
 
 #. js-lingui-explicit-id
 msgid "ui.triggers.action.delete"
@@ -3599,10 +3603,6 @@ msgstr "Nach jedem Namen Enter drücken."
 #. js-lingui-explicit-id
 msgid "ui.triggers.field.event-none"
 msgstr "Kein Ereignis passt."
-
-#. js-lingui-explicit-id
-msgid "ui.triggers.field.step-entry"
-msgstr "Der erste Schritt des Flows"
 
 #. js-lingui-explicit-id
 msgid "ui.triggers.limits"
@@ -4079,6 +4079,102 @@ msgstr "Die Zeit erben"
 #. js-lingui-explicit-id
 msgid "ui.triggers.modal.inherit-hint"
 msgstr "Diese Ebene setzt nur, was Sie ausfüllen; der Rest kommt aus den Ebenen davor."
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.field.when"
+msgstr "Wann"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.when"
+msgstr "{when, select, schedule {Nach Zeitplan} other {Wenn etwas passiert}}"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.field.run"
+msgstr "Ausführen"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.run"
+msgstr "{run, select, flow {Einen Flow} skill {Einen Skill} other {Eine Anweisung}}"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.field.skill"
+msgstr "Skill"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.field.instruction"
+msgstr "Anweisung"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.field.writes"
+msgstr "Darf es Dateien ändern?"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.writes"
+msgstr "{writes, select, yes {Ja, in einem Pull Request} other {Nein, nur berichten}}"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.writes-hint"
+msgstr "{target, select, none {Läuft einmal und endet dann. Das Ergebnis steht beim Lauf.} pull {Läuft einmal und pusht die Änderung in den Pull Request, der den Lauf gestartet hat. Den Rest entscheiden dessen eigenes Review und Ihre Merge-Regeln. Ein Lauf ohne Änderung endet als fehlgeschlagen.} issue {Läuft einmal und legt die Änderung in einen Pull Request, den kein Reviewer liest und dessen Merge das Issue schließt: Den Rest entscheiden Ihre Merge-Regeln. Ein Lauf ohne Änderung endet als fehlgeschlagen.} run {Läuft einmal und legt die Änderung in einen Pull Request, den kein Reviewer liest und dessen Merge das Issue des beendeten Laufs schließt, falls es eines gab: Den Rest entscheiden Ihre Merge-Regeln. Ein Lauf ohne Änderung endet als fehlgeschlagen.} other {Läuft einmal und legt die Änderung in einen Pull Request, den kein Reviewer liest: Den Rest entscheiden Ihre Merge-Regeln. Ein Lauf ohne Änderung endet als fehlgeschlagen.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.field.chain-hint"
+msgstr "Eine Kette läuft auf einem Issue: Nur ein Ereignis eines Issues oder das Ende eines Laufs darauf startet sie."
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.starts-at"
+msgstr "Beginnt beim Schritt {step} des Flows."
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.try-label"
+msgstr "Trigger {name} ausprobieren"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.try-prompt"
+msgstr "Jetzt einen Lauf ohne Ereignis starten? Er arbeitet im Repository und verbraucht Kontingent."
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.try-save-prompt"
+msgstr "Den Trigger speichern und jetzt einen Lauf ohne Ereignis starten? Er arbeitet im Repository und verbraucht Kontingent."
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.delete-flow"
+msgstr "Auch den Flow mit einem Schritt löschen: {flow}"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.delete-flow-hint"
+msgstr "Ein noch offener Lauf davon endet dann als fehlgeschlagen. Ein Flow, den noch etwas verwendet oder den Sie im Flow-Editor ausgebaut haben, bleibt."
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.open-run-hint"
+msgstr "Wenn Sie ändern, was der Trigger ausführt, endet ein noch offener Lauf als fehlgeschlagen."
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.step-unsaved"
+msgstr "Der Trigger ist gespeichert, führt aber noch aus, was er vorher ausgeführt hat. Schließen Sie das Formular und öffnen Sie es für einen neuen Versuch erneut: {error}"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.flow-edited"
+msgstr "Der Flow {flow} bleibt, weil er im Flow-Editor bearbeitet wurde. Löschen Sie ihn auf der Seite „Flows“."
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.flow-kept"
+msgstr "Der Flow {flow} bleibt, da ihn etwas verwendet oder eine Konfiguration nicht lesbar war: {uses}"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.err.skill"
+msgstr "Wählen Sie einen Skill."
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.err.text"
+msgstr "Schreiben Sie die Anweisung."
+
+#. js-lingui-explicit-id
+msgid "ui.flows.of-triggers"
+msgstr "Von Triggern angelegt"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.trusted"
+msgstr "{category, select, issues {Nur ein Issue, dessen Text von vertrauten Konten stammt, startet einen Lauf. Bei einem solchen Issue kann das jeder Kommentar, egal von wem.} other {Ein offener Pull Request startet nur dann einen Lauf, wenn der Watcher ihn geöffnet hat, ein geschlossener auch, wenn jemand mit Schreibrecht ihn geöffnet hat, und ein gemergter unabhängig davon, wer ihn geöffnet hat. Bei einem offenen kann jedes Review einen Lauf starten, egal von wem.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.cost-groups.intro"
