@@ -231,7 +231,7 @@ An issue of an outside tracker that `providers.issueMap` names, by its path or k
 - Exit 3: the issue does not exist.
 - Exit 2: a usage error, or a failed gh or git call.
 
-A [flow run](../watcher/index.md#flow-runs) runs the check itself, in the `stale-check` step and before each push to its pull request.
+A [flow run](../watcher/index.md#flow-runs) runs the check itself, in the `stale-check` step and before each push to its pull request, but where its trigger takes closed tickets.
 
 ## Untrusted input
 

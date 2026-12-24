@@ -102,9 +102,9 @@ export async function runScript(runId: string, state: RunState, step: Extract<Le
     if (listed !== baseTree) return { outcome: 'fail', output: "the worktree's objects give the base commit another tree than the watcher's clone, so the script did not run" };
   }
   const draft = desc.context === 'issue-body' ? runDraft(state) : null;
+  if (step.script === 'stale-check' && runStart(state).closed) return { outcome: 'ok', output: 'the run started on a closed ticket' };
   // A script that reads the run's issue or its body has none to read in a run without one (unless the run's shared draft holds one):
   // it goes on by its exit 0, as for an issue it holds nothing against.
-  if (step.script === 'stale-check' && runStart(state).closed) return { outcome: 'ok', output: 'the run started on a closed ticket' };
   if ((desc.context === 'issue' || (desc.context === 'issue-body' && !draft?.parts?.length && !draft?.ticket)) && state.issue === null) {
     return { outcome: desc.exits[0] ?? 'fail', output: 'the run has no issue to read' };
   }
