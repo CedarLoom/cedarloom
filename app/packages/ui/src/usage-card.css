@@ -1,16 +1,4 @@
-/* The usage tooltip on the page's own raised surface in either scheme; fixed columns, so a new reading moves nothing. */
-.usage-card {
-  --tooltip-bg: var(--cl-page);
-  --tooltip-color: var(--cl-ink);
-
-  max-width: calc(100vw - 2rem);
-  padding: var(--cl-space-sm) var(--cl-space-sm-md);
-  border: 1px solid var(--cl-line);
-  box-shadow: var(--cl-shadow-raised);
-  font-size: var(--cl-type-caption-font-size);
-  font-variant-numeric: tabular-nums;
-}
-
+/* Fixed columns, so a new reading moves nothing. */
 .usage-sections {
   display: grid;
   gap: var(--cl-space-sm);

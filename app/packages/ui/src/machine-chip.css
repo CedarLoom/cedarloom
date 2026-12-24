@@ -3,18 +3,6 @@
   width: 9.5rem;
 }
 
-.machine-card {
-  --tooltip-bg: var(--cl-page);
-  --tooltip-color: var(--cl-ink);
-
-  max-width: calc(100vw - 2rem);
-  padding: var(--cl-space-sm) var(--cl-space-sm-md);
-  border: 1px solid var(--cl-line);
-  box-shadow: var(--cl-shadow-raised);
-  font-size: var(--cl-type-caption-font-size);
-  font-variant-numeric: tabular-nums;
-}
-
 .machine-rows {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
