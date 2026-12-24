@@ -122,11 +122,13 @@ function print(repos: string[]) {
     console.log(printableJson({ repo, ...found }));
   }
 }
+// The repositories read ahead at once: few, so an answer is still fresh in its turn.
+const GROUP = 10;
 const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } };
 if (isMain() && !help(import.meta.url, process.argv.slice(2))) {
   const repos = process.argv.slice(2);
   if (!repos.length || !repos.every((repo) => REPO_NAME.test(repo))) {
     console.error('usage: node host-rules.mts <owner/repo>...');
     process.exitCode = 2;
-  } else print(repos);
+  } else for (let i = 0; i < repos.length; i += GROUP) print(repos.slice(i, i + GROUP));
 }
