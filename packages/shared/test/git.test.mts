@@ -64,7 +64,7 @@ test('a git call with group that ends at its time limit leaves no ssh behind, an
   const git = hookFreeGit(s.project, undefined, 3000, { GIT_SSH_COMMAND: `'${ssh}'`, GIT_SSH_VARIANT: 'simple' });
   // detached: a session of its own, so no terminal the test runs from counts.
   const code = `const { hookFreeGit } = await import(${JSON.stringify(import.meta.resolve('../src/git.mts'))});
-    try { hookFreeGit(${JSON.stringify(s.project)}, undefined, 3000, { GIT_SSH_COMMAND: ${JSON.stringify(`'${ssh}'`)}, GIT_SSH_VARIANT: 'simple' })('ls-remote', 'ssh://example.com/repo.git'); } catch (e) { console.log(e.message); }`;
+    try { hookFreeGit(${JSON.stringify(s.project)}, undefined, 3000, { GIT_SSH_COMMAND: ${JSON.stringify(`'${ssh}'`)}, GIT_SSH_VARIANT: 'simple' })('-c', 'fetch.recurseSubmodules=false', 'ls-remote', 'ssh://example.com/repo.git'); } catch (e) { console.log(e.message); }`;
   const call = spawn(process.execPath, ['--input-type=module', '-e', code], { stdio: ['ignore', 'pipe', 'inherit'], detached: true });
   assert.match(await text(call.stdout), /git ended at its time limit of 3 s$/m);
   const left = Number(readFileSync(pid, 'utf8'));

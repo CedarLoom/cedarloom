@@ -17,6 +17,7 @@ import { fileURLToPath } from 'node:url';
 const LIMIT = 25_000;
 type Output = { systemMessage?: string; hookSpecificOutput?: { additionalContext?: string; permissionDecision?: string; permissionDecisionReason?: string } };
 
+// A process of its own per script: one that blocks this process, as on a git call, would stop the LIMIT timer too, and Copilot lets a call through when its hook times out.
 // A hook script's run with input in folder: its stdout parsed, its stderr passed on; a failure throws.
 async function runScript(script: string, args: string[], input: object, folder: string): Promise<Output> {
   const child = spawn(process.execPath, [fileURLToPath(new URL(`../${script}`, import.meta.url)), ...args], { cwd: folder, env: { ...process.env, CEDARLOOM_SHELL_FOLDER: 'kept' }, stdio: 'pipe', windowsHide: true });
