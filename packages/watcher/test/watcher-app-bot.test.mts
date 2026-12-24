@@ -53,9 +53,11 @@ test('app bot counts as the owner: cycle resolves the App bot from GET /app, mer
     res.writeHead(404);
     res.end('{}');
   });
-  await new Promise((done) => server.listen(0, '127.0.0.1', done));
+  await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
   t.after(() => server.close());
-  const host = `127.0.0.1:${server.address().port}`;
+  const address = server.address();
+  assert.ok(address && typeof address === 'object');
+  const host = `127.0.0.1:${address.port}`;
 
   // User config with GitHub App source outside worker-writable folders.
   const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048, privateKeyEncoding: { type: 'pkcs1', format: 'pem' }, publicKeyEncoding: { type: 'spki', format: 'pem' } });
@@ -100,7 +102,7 @@ test('app bot counts as the owner: cycle resolves the App bot from GET /app, mer
   mkdirSync(bin);
   const ghLog = join(root, 'gh.log');
   const prsFile = join(root, 'prs.json');
-  const prObj = (n, login, head = HEAD) => ({
+  const prObj = (n: number, login: string, head = HEAD) => ({
     number: n, url: `https://github.com/o/r/pull/${n}`, title: `PR ${n}`, author: { login },
     headRefName: `feat/${n}`, headRefOid: head, baseRefName: 'main', isDraft: false, isCrossRepository: false,
     labels: [], mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN', reviewDecision: '',
@@ -116,7 +118,7 @@ test('app bot counts as the owner: cycle resolves the App bot from GET /app, mer
   const PLAN_VIEW = JSON.stringify({ state: 'OPEN', stateReason: null, title: 'Plan: maintain', body: PLAN_BODY, labels: [{ name: 'cl:from-maintain' }, { name: 'cl:plan-accepted' }], milestone: null, createdAt: '2026-12-01T09:00:00Z', updatedAt: '2026-12-01T10:00:00Z' });
   writeFileSync(join(root, 'plan-list.json'), PLAN_LIST);
   writeFileSync(join(root, 'plan-view.json'), PLAN_VIEW);
-  const labelledBy = (actor) => writeFileSync(join(root, 'plan-event.json'), JSON.stringify({ event: 'labeled', label: 'cl:plan-accepted', actor, at: '2026-12-01T10:00:00Z' }));
+  const labelledBy = (actor: string) => writeFileSync(join(root, 'plan-event.json'), JSON.stringify({ event: 'labeled', label: 'cl:plan-accepted', actor, at: '2026-12-01T10:00:00Z' }));
   labelledBy('cedar-app[bot]');
   writeFileSync(join(root, 'plan-edits.json'), UNEDITED);
 
@@ -182,19 +184,19 @@ esac
     XDG_DATA_HOME: dataHome,
     GH_HOST: host,
     NODE_EXTRA_CA_CERTS: join(tls, 'cert.pem'),
-    PATH: `${bin}:${process.env.PATH}`,
+    PATH: `${bin}:${process.env['PATH']}`,
   };
 
-  const runNode = (args) => new Promise((resolve) => {
+  const runNode = (args: string[]) => new Promise<{ status: number | null; stdout: string; stderr: string; gh: string[] }>((resolve) => {
     writeFileSync(ghLog, '');
     const child = spawn(process.execPath, args, { env, stdio: ['ignore', 'pipe', 'pipe'] });
     let stdout = '', stderr = '';
-    child.stdout.on('data', (b) => { stdout += b; });
-    child.stderr.on('data', (b) => { stderr += b; });
+    child.stdout.on('data', (b: Buffer) => { stdout += b; });
+    child.stderr.on('data', (b: Buffer) => { stderr += b; });
     child.on('close', (status) => resolve({ status, stdout, stderr, gh: readFileSync(ghLog, 'utf8').trim().split('\n').filter(Boolean) }));
   });
-  const runScript = (script) => runNode(['-e', script]);
-  const runCycle = (setupScript, extraAfter = '') => runScript(`
+  const runScript = (script: string) => runNode(['-e', script]);
+  const runCycle = (setupScript: string, extraAfter = '') => runScript(`
       const { cycle } = await import(${JSON.stringify(WATCHER)});
       const mem = { scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(['o/r']), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Map(), machine: { incident: null } };
       ${setupScript}
@@ -202,7 +204,7 @@ esac
       ${extraAfter}
     `);
   // closeDone of the done build worker of App-authored issue #30 at TIP, with appBot as the poll read the App's bot login (undefined: unread).
-  const closeDone30 = (appBot) => runScript(`
+  const closeDone30 = (appBot: string) => runScript(`
       const { closeDone } = await import(${JSON.stringify(ENDS)});
       console.log(String(closeDone({ repo: 'o/r', issue: 30, ready: 'cl:ready-for-agent' }, ${JSON.stringify(TIP)}, ${appBot})));
     `);
