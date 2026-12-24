@@ -5,7 +5,7 @@ import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { copyPlugin } from '../../packages/shared/test/bundled.mts';
 import { installSessionProvider, linkGit } from '../../packages/shared/test/ext-provider.mts';
-import { CLI, fakeHost, parses, PLUGINS, setup, VERSION } from './fixtures.mts';
+import { CLI, codexPlugin, fakeHost, parses, PLUGINS, setup, VERSION } from './fixtures.mts';
 import { testFolder } from '../../packages/shared/test/temp.mts';
 
 // The NODE_OPTIONS under which the Directory answers each path of files with its text, and any other request with a 404.
@@ -145,6 +145,20 @@ test('cli: doctor guard: a kept failure passes once the guard of that agent\'s i
   const list = join(home, 'claude', 'plugins', 'installed_plugins.json');
   writeFileSync(list, readFileSync(list, 'utf8').replace(JSON.stringify(join(PLUGINS, 'cedarloom')), JSON.stringify(folder)));
   assert.equal(status(), 'fail');
+});
+
+test('cli: doctor guard: a released install, which holds .mjs files alone, clears a kept failure', () => {
+  const { home, cli } = setup('{}');
+  const state = join(home, 'state', 'cedarloom', 'watcher'), codex = join(home, 'codex');
+  mkdirSync(state, { recursive: true });
+  writeFileSync(join(state, 'guard-failure.json'), JSON.stringify({ at: new Date().toISOString(), agent: 'codex', cause: 'no import' }));
+  const folder = codexPlugin(codex, VERSION);
+  writeFileSync(join(codex, 'config.toml'), '[plugins."cedarloom@cedarloom"]\nenabled = true\n');
+  rmSync(join(folder, 'hooks', 'guard', 'guard.mts'));
+  writeFileSync(join(folder, 'hooks', 'config.mjs'), '');
+  writeFileSync(join(folder, 'hooks', 'guard', 'guard.mjs'), '');
+  const out = cli.env({ CODEX_HOME: codex })('doctor', '--json');
+  assert.equal(JSON.parse(out.stdout).checks.find((x: { id: string }) => x.id === 'guard').status, 'pass');
 });
 
 test('cli: doctor and status say where no administrator locked the guard', () => {
