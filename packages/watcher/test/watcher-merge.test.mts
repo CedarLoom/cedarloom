@@ -1280,6 +1280,18 @@ test('watcher merge: at needsHuman never a pull request whose flow run ended esc
   assert.equal(below.gh.filter((c) => c.startsWith('pr merge')).length, 1, below.lines.join('\n'));
 });
 
+test('watcher merge: a pull request whose flow run was cancelled in its review loop does not merge at the head the run pushed', (t) => {
+  const runId = 'flow-loop-10';
+  t.after(() => rmSync(runDir(runId), { recursive: true, force: true }));
+  holdsMain();
+  appendEvent(runId, { event: 'run.started', repo: 'o/a', template: 'gated', risk: 'routine', issue: null, pr: null, branch: 'feat/7-x', taskKeys: [] });
+  appendEvent(runId, { event: 'pr.pushed', pr: 10, headSha: tip('feat/7-x') });
+  appendEvent(runId, { event: 'step.started', step: 'review', kind: 'skill', round: 1 });
+  appendEvent(runId, { event: 'run.ended', outcome: 'stopped' });
+  const { lines, gh } = gate([10], { files: A_TXT, built: false });
+  assert.deepEqual(gh.filter((c) => c.startsWith('pr merge')), [], lines.join('\n'));
+});
+
 // One cycle of #10, which no flow run built: elevated by its risk label, else critical, as nothing names its class; the last
 // line on it, which the log leaves out where an earlier cycle held it for the same reason. jobs: more jobs of it.
 const unbuilt = (risk: string, flow: object, options: Gate = {}, jobs: Partial<Job>[] = [], m = memory()) => {

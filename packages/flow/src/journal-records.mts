@@ -281,12 +281,14 @@ export type JournalEventPayload =
     }
   | {
       // The findings of a round of the run's review loop were posted as one review of headSha on its pull request, whose link url is, and
-      // the review comment that opened the thread of each finding that has one of its own.
+      // the review comment that opened the thread of each finding that has one of its own. withheld: the ids of those posted without their
+      // details.
       event: 'review.posted';
       round: number;
       headSha: string;
       url: string;
       threads: { finding: string; comment: string }[];
+      withheld: string[];
     }
   | {
       // The fix of a round of the run's review loop answered a finding, or a person's open review thread (its finding t<comment id>).

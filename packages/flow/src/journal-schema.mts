@@ -522,6 +522,7 @@ export function validateJournalEvent(raw: unknown): JournalEvent {
       if (typeof raw['headSha'] !== 'string' || !HASH_HEX.test(raw['headSha'])) throw new Error('review.posted.headSha must be 40 or 64 hex');
       if (!isNonEmptyString(raw['url'])) throw new Error('review.posted.url must be non-empty');
       if (!Array.isArray(raw['threads']) || !raw['threads'].every((t) => isObject(t) && isFindingId(t['finding']) && isNonEmptyString(t['comment']))) throw new Error('review.posted.threads must list each finding with its comment');
+      if (!Array.isArray(raw['withheld']) || !raw['withheld'].every(isFindingId)) throw new Error('review.posted.withheld must list finding ids');
       return raw as JournalEvent;
     }
     case 'finding.answered': {

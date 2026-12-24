@@ -42,9 +42,15 @@ test('review loop rounds: a loop that names none runs 3, one round at critical s
 
 test('review loop at a raised class: a round whose fix raised the run to critical is replayed without the security review it did not have, and the next round runs it', async () => {
   const plan = compileFlow(validateFlowTemplate(looped({})), FLOW, 'critical'), started: string[] = [];
-  const done = (step: string, outcome: 'ok' | 'findings', round?: number) => ({ step, branchPath: [], outcome, round });
+  const done = (step: string, outcome: 'ok' | 'findings' | 'approved' | 'retry', round?: number) => ({ step, branchPath: [], outcome, round });
   const completed = [done('build', 'ok'), done('review', 'findings', 1), done('fix', 'ok', 1), done('review', 'findings', 2), done('security-findings', 'findings', 2), done('fix', 'ok', 2)];
   const from = (n: number) => advanceFlow(plan, { completed: completed.slice(0, n), onComplete: () => {}, runStep: ({ step, occurrence }) => { started.push(`${step.id} ${occurrence}`); return STEP_PENDING; } });
   for (const n of [3, 4, 5, 6]) await from(n);
   assert.deepEqual(started, ['review 2', 'security-findings 1', 'fix 2', 'review 3']);
+  // A round before, which passed and which the checks gate sent back to the review, had no security review either.
+  const gated = validateFlowTemplate(looped({}));
+  Object.assign(gated.steps.find((s) => s.id === 'gate')!, { transitions: { approved: 'done', rejected: 'failed', retry: 'review' } });
+  const again: string[] = [];
+  await advanceFlow(compileFlow(gated, FLOW, 'critical'), { completed: [done('build', 'ok'), done('review', 'approved', 1), done('gate', 'retry'), done('review', 'findings', 2), done('fix', 'ok', 2)], onComplete: () => {}, runStep: ({ step, occurrence }) => { again.push(`${step.id} ${occurrence}`); return STEP_PENDING; } });
+  assert.deepEqual(again, ['review 3']);
 });

@@ -357,9 +357,12 @@ export function flowStepEnded(job: Job & { flow: NonNullable<Job['flow']> }, s: 
   }
   // The answers of a fix of the review loop, before anything of it is kept: one that is missing fails the step.
   const round = roundOf(state, job.flow.step);
-  let answers: ReturnType<typeof answersIn> = [];
+  let answers: ReturnType<typeof answersIn> = [], headSha = '';
   if (round !== undefined && step.step.role === 'fix' && !broken && transition !== 'fail') {
-    try { answers = answersIn(state, round, (handed && handedFiles(job)) || step.tree); } catch (e) { [transition, reason] = ['fail', message(e)]; }
+    try {
+      headSha = hookFreeGit(step.tree)('rev-parse', '--verify', 'HEAD^{commit}').trim();
+      answers = answersIn(state, round, (handed && handedFiles(job)) || step.tree, headSha);
+    } catch (e) { [transition, reason] = ['fail', message(e)]; }
   }
   // Commit an updated shared draft only when a top-level sequential step succeeded; an invalid draft fails the step and leaves the prior draft intact.
   const draftDir = handed ? handedFiles(job) : step.tree;
@@ -382,12 +385,7 @@ export function flowStepEnded(job: Job & { flow: NonNullable<Job['flow']> }, s: 
   }
   // What a round of the review loop found or answered is recorded before the step's end, so an end recorded twice records it again.
   if (round !== undefined && judged.found) recordFound(runId, round, job.flow.step, judged.found);
-  if (round !== undefined && answers.length && transition !== 'fail') {
-    try {
-      const headSha = hookFreeGit(step.tree)('rev-parse', '--verify', 'HEAD^{commit}').trim();
-      for (const a of answers) appendEvent(runId, { event: 'finding.answered', round, ...a, headSha });
-    } catch (e) { [transition, reason] = ['fail', message(e)]; }
-  }
+  if (round !== undefined && transition !== 'fail') for (const x of answers) appendEvent(runId, { event: 'finding.answered', round, ...x, headSha });
   // A worker that failed outside its work earns the run's issue its one retry (ended.mts flowEnded).
   const failure = transition === 'fail' && !broken && !job.stopped && !job.refused ? workerFailure(job, s) : null;
   ended({ outcome: transition === 'fail' ? 'failed' : 'ok', transition, ...(reason ? { reason } : {}), ...(selectedIndex === undefined ? {} : { selectedIndex }), ...(failure ? { failure } : {}) });

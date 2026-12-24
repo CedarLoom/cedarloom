@@ -6,8 +6,9 @@ import { tmpdir } from 'node:os';
 import { dirname, isAbsolute, join } from 'node:path';
 import { promisify } from 'node:util';
 import type { OwnerPaths } from '@cedarloom/config/config';
-import { type Flow, type FlowStep, type Gate, GATE_FIELDS, type TransitionOutcome } from '@cedarloom/config/flow';
+import { BRANCH_SUCCESS_OUTCOMES, type Flow, type FlowStep, type Gate, GATE_FIELDS, type TransitionOutcome } from '@cedarloom/config/flow';
 import type { RunModels } from '@cedarloom/config/model-override';
+import type { TerminalOutcome } from '@cedarloom/contracts/trigger-events';
 import { blockedPaths } from '@cedarloom/contracts/owner-paths';
 import { DECISION_FILE, type DecisionGroup, type DecisionRecord, type DecisionStart } from '@cedarloom/flow/decisions';
 import type { LeafFlowStep } from '@cedarloom/flow/flow-exec';
@@ -247,6 +248,12 @@ export class Unread extends Error {}
 export type Pushed = Extract<JournalEvent, { event: 'pr.pushed' }>;
 export const lastPush = (runId: string) => readJournal(runId).events.findLast((e): e is Pushed => e.event === 'pr.pushed');
 export const read = <T,>(what: string, f: () => T): T => { try { return f(); } catch (e) { throw new Unread(`${what} not read: ${message(e)}`); } };
+// Whether the run ended in its review loop, before a gate came after it: failed, stopped or escalated. The loop opened the pull request before
+// its reviews were done, so nothing merges it but its owner.
+export function endedInLoop(state: RunState): boolean {
+  const last = state.steps.findLastIndex((s) => s.round !== undefined);
+  return last !== -1 && state.outcome !== null && !BRANCH_SUCCESS_OUTCOMES.has(state.outcome as TerminalOutcome) && state.steps.slice(last).every((s) => s.kind !== 'gate');
+}
 // The head the run's gates last judged to stand (restand), which the poll merges the run's pull request at; null before one did. A head
 // the run's pull request holds in its place, as a follow-up left it, the poll leaves to the run, which judges it or reviews it again.
 export const mergeHead = (state: Pick<RunState, 'artifacts'>): string | null => state.artifacts.findLast((a) => a.kind === HEAD_JUDGED)?.name.slice(HEAD_JUDGED.length + 1) ?? null;

@@ -12,7 +12,7 @@ import { type Decision, hasLabel, type Pr, type Text, type Trust } from '../reco
 import { prKeys, prTaken } from '../records/takes.mts';
 import { runsBehind } from '../records/flow-runs.mts';
 import { takeMoved, unsandboxed } from '../run-journal.mts';
-import { mergeHead } from '../runs/facts.mts';
+import { endedInLoop, mergeHead } from '../runs/facts.mts';
 import { unapproved } from '../runs/trust.mts';
 import { holdsRed } from '../select/red.mts';
 import { asPending, type Lost, lostRunner, refusal } from '../starts/lost-runner.mts';
@@ -123,7 +123,9 @@ export function decidePull(p: PullPoll, h: PullHold, queueOf: () => QueueState):
     // At needsHuman never a run that ended escalated, or on a failing verdict, leaves its pull request open without needs-human
     // (runs/ended.mts leavePullRequest), as the safety stop does: no merge and no follow-up at the head it last pushed; one you push goes on
     // by the usual rules. Below never its needs-human label holds it.
-    const left = flowRuns.at(-1);
+    // One that ended in its review loop (endedInLoop) is left open there whatever needsHuman says, until its owner takes the label off.
+    const left = flowRuns.at(-1), inLoop = left?.status === 'ended' && endedInLoop(left);
+    if (d.action !== 'skip' && inLoop && left.prHead === pr.headRefOid && !(Date.parse(ownerAnswered().unlabelled ?? '') > Date.parse(left.endedAt ?? ''))) d = { action: 'skip', reason: `its flow run ${left.runId} ended ${left.outcome} in its review loop at this head, left to its owner` };
     if (d.action !== 'skip' && left?.status === 'ended' && left.prHead === pr.headRefOid && (left.outcome === 'escalated' || (left.outcome === 'failed' && (left.verdicts.at(-1)?.verdict === 'fail' || holdsHuman(ownerCleared(left.verdicts.filter((v) => v.headSha === left.prHead), ownerAnswered().labelled, ownerAnswered().unlabelled))))) && askOf(repo, 'questions') === 'never') d = { action: 'skip', reason: `its flow run ${left.runId} ended ${left.outcome} at this head, left open by needsHuman never` };
     // A take that landed while decide read GitHub holds the pull request from here: no push, comment, label or start.
     if (d.action !== 'skip' && takeMoved(poll.takes, prKeys(poll, repo, pr.number, pr.headRefName))) d = { action: 'skip', reason: 'taken' };

@@ -374,8 +374,7 @@ function defaultCreateWorkspace(step: FanOutFlowStep, index: number, root?: stri
 }
 
 type RunResources = {
-  // The fix rounds of the run's gate, and those it leaves: entering a fix step past them, or the fix of a review loop in the loop's last
-  // round, ends the run escalated.
+  // The fix rounds of the run's gate, and those it leaves: a fix step past them, or in the last round of its loop, ends the run escalated.
   readonly fixRounds: number;
   fixRoundsLeft: number;
   readonly usedWorkspaces: Set<string>;
@@ -427,8 +426,8 @@ function reach(walk: Walk, at: WaitingStep): { occurrence: number; replayed: Com
   return { occurrence, replayed: walk.replay.get(key)?.[occurrence - 1] };
 }
 
-// The round of the review loop that the step at a place ended in the next time the walk reaches it, undefined where it has not.
-const nextRoundOf = (walk: Walk, at: WaitingStep) => walk.replay.get(placeKey(at))?.[walk.reached.get(placeKey(at)) ?? 0]?.round;
+// The round of the review loop that a step ended in the next time the walk reaches it, undefined where it has not.
+const nextRoundOf = (walk: Walk, step: string, branchPath: readonly string[], key = placeKey({ step, branchPath: [...branchPath] })) => walk.replay.get(key)?.[walk.reached.get(key) ?? 0]?.round;
 
 // The answer of one occurrence of a handler's step: replayed, else the handler's, checked and recorded; null while it waits. A replayed
 // or recorded throw throws again.
@@ -500,12 +499,14 @@ async function runGraph(
 
     for (;;) {
       if (cur.id === loop?.first.id) {
-        round = from === loop.fix.id ? round + 1 : 1;
-        recorded = nextRoundOf(walk, { step: cur.id, branchPath: [...branchPath] });
-      } else if (loop?.ids.has(cur.id) && cur.id !== loop.fix.id && recorded !== undefined && nextRoundOf(walk, { step: loop.fix.id, branchPath: [...branchPath] }) === recorded && nextRoundOf(walk, { step: cur.id, branchPath: [...branchPath] }) !== recorded) {
-        // The round's fix ran without this step, which only the class that fix raised the run to asks for: the next round runs it.
-        cur = nextStep({ steps: [...graph.steps] }, cur.id, cur.kind === 'script' ? 'ok' : 'findings');
-        continue;
+        [round, recorded] = [from === loop.fix.id ? round + 1 : 1, nextRoundOf(walk, cur.id, branchPath)];
+      } else if (loop?.ids.has(cur.id) && cur.id !== loop.fix.id && recorded !== undefined) {
+        // A round that is over ran without this step, which only the class a later fix raised the run to asks for: the next round runs it.
+        const fixed = nextRoundOf(walk, loop.fix.id, branchPath) === recorded;
+        if ((fixed || nextRoundOf(walk, loop.first.id, branchPath) !== undefined) && nextRoundOf(walk, cur.id, branchPath) !== recorded) {
+          cur = nextStep({ steps: [...graph.steps] }, cur.id, cur.kind === 'script' ? 'ok' : fixed ? 'findings' : 'approved');
+          continue;
+        }
       }
       if (cur.kind !== 'end' && cur.role === 'fix' && (loop ? round >= loopRounds(loop, resources.fixRounds) : resources.fixRoundsLeft-- <= 0)) {
         trace.push({ stepId: cur.id, kind: cur.kind, outcome: 'escalated' });
