@@ -74,6 +74,7 @@ type Column =
   | 'solve_rate'
   | 'interval'
   | 'pass_at_k'
+  | 'configuration'
   | 'pass_hat_k'
   | 'per_solved'
   | 'per_run'

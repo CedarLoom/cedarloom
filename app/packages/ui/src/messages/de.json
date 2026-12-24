@@ -380,6 +380,10 @@
       ]
     ],
     "ui.bench.confirm": ["Hinzufügen"],
+    "ui.bench.contaminated": [
+      ["runs", "plural", { "one": ["#", " verunreinigter Lauf fehlt"], "other": ["#", " verunreinigte Läufe fehlen"] }],
+      " hier: Der Worker kann die Antwort gelesen haben."
+    ],
     "ui.bench.empty": [
       "Noch keine Bench-Läufe. Dieser Befehl führt eine Suite aus und schreibt jeden Lauf in bench.jsonl im Zustandsordner von CedarLoom:"
     ],
@@ -451,7 +455,7 @@
         "select",
         {
           "variant": [
-            "die Wahl ist keine volle Konfiguration des installierten Plugins, ihre Modelle allein wurden also nicht gemessen."
+            "die Wahl ist keine volle Konfiguration des installierten Plugins mit Ihren Einstellungen, ihre Modelle allein wurden also nicht gemessen."
           ],
           "flow": ["die Wahl lief als Flow, ihre Modelle wurden also nur in diesem Flow gemessen."],
           "layer": [
@@ -602,6 +606,9 @@
     ],
     "ui.bench.run.planning": ["Die Läufe werden geplant…"],
     "ui.bench.run.repo": ["Repository"],
+    "ui.bench.run.review": ["Reviewer"],
+    "ui.bench.run.review-hint": ["agent:model oder agent:model:effort; leer behält jede Konfiguration ihren eigenen"],
+    "ui.bench.run.review-rule": ["Schreiben Sie ihn als agent:model oder agent:model:effort."],
     "ui.bench.run.running": [
       "Die Suite ",
       ["suite"],
@@ -1003,6 +1010,7 @@
           "clone": ["Clone"],
           "created_by": ["Erstellt von"],
           "active": ["Aktive Zeit"],
+          "configuration": ["Konfiguration"],
           "other": [["column"]]
         }
       ]
@@ -1685,24 +1693,18 @@
       " am Nutzungslimit."
     ],
     "ui.flows.active-runs": ["Aktive Läufe"],
-    "ui.flows.canvas.a11y-edge": ["Entf entfernt diesen Übergang."],
-    "ui.flows.canvas.a11y-moved": ["Schritt nach ", ["x"], ", ", ["y"], " verschoben"],
-    "ui.flows.canvas.a11y-node": ["Enter oder Leertaste wählt den Schritt, dann verschieben ihn die Pfeiltasten."],
+    "ui.flows.canvas.a11y-edge": ["Entf entfernt dieses Ergebnis."],
+    "ui.flows.canvas.a11y-node": ["Enter oder Leertaste wählt den Schritt."],
     "ui.flows.canvas.a11y-node-static": ["Enter oder Leertaste wählt den Schritt."],
-    "ui.flows.canvas.add-outcome": ["+ Ergebnis"],
-    "ui.flows.canvas.branch-steps": [["count", "plural", { "one": ["#", " Schritt"], "other": ["#", " Schritte"] }]],
     "ui.flows.canvas.controls": ["Steuerung der Arbeitsfläche"],
-    "ui.flows.canvas.edge": ["Übergang ", ["outcome"], " von ", ["from"], " nach ", ["to"]],
+    "ui.flows.canvas.edge": ["Ergebnis ", ["outcome"], " von ", ["from"], " nach ", ["to"]],
     "ui.flows.canvas.exit-full-screen": ["Vollbild beenden"],
     "ui.flows.canvas.fit": ["An Ansicht anpassen"],
     "ui.flows.canvas.full-screen": ["Vollbild"],
-    "ui.flows.canvas.lane-group": ["Parallele Spuren von ", ["id"]],
     "ui.flows.canvas.minimap": ["Übersichtskarte des Flows"],
-    "ui.flows.canvas.outline": ["Schritte in Reihenfolge"],
+    "ui.flows.canvas.move-outcome": [["outcome"], ", jetzt zu ", ["target"]],
     "ui.flows.canvas.pick-outcome": ["Ergebnis von ", ["from"], " nach ", ["to"]],
     "ui.flows.canvas.redo": ["Wiederholen"],
-    "ui.flows.canvas.reset-layout": ["Layout zurücksetzen"],
-    "ui.flows.canvas.side-outcome": [["outcome"], " → ", ["target"]],
     "ui.flows.canvas.undo": ["Rückgängig"],
     "ui.flows.canvas.zoom-in": ["Vergrößern"],
     "ui.flows.canvas.zoom-out": ["Verkleinern"],
@@ -1741,7 +1743,7 @@
     "ui.flows.edit.add-branch": ["Zweig hinzufügen"],
     "ui.flows.edit.add-exit": ["Exit-Code hinzufügen"],
     "ui.flows.edit.add-target": ["Ziel hinzufügen"],
-    "ui.flows.edit.add-transition": ["Übergang hinzufügen"],
+    "ui.flows.edit.add-transition": ["Ergebnis hinzufügen"],
     "ui.flows.edit.added": ["Hinzugefügt"],
     "ui.flows.edit.agent": ["Agent"],
     "ui.flows.edit.argument": ["Argument ", ["n"]],
@@ -1821,7 +1823,7 @@
     "ui.flows.edit.remove-exit": ["Exit-Code-Zeile ", ["n"], " entfernen"],
     "ui.flows.edit.remove-step": ["Schritt entfernen"],
     "ui.flows.edit.remove-target": ["Ziel ", ["n"], " entfernen"],
-    "ui.flows.edit.remove-transition": ["Übergang ", ["outcome"], " entfernen"],
+    "ui.flows.edit.remove-transition": ["Ergebnis ", ["outcome"], " entfernen"],
     "ui.flows.edit.removed": ["Entfernt"],
     "ui.flows.edit.save": ["Speichern"],
     "ui.flows.edit.scope": ["Bereich"],
@@ -1830,6 +1832,7 @@
     "ui.flows.edit.script-command": ["Befehl"],
     "ui.flows.edit.script-mode": ["Was der Skriptschritt ausführt"],
     "ui.flows.edit.skill": ["Skill"],
+    "ui.flows.edit.stage": ["Phase"],
     "ui.flows.edit.stale-notice": ["Dieser Flow wurde während der Bearbeitung auf der Festplatte geändert."],
     "ui.flows.edit.step-id": ["Schritt-ID"],
     "ui.flows.edit.strategy": ["Strategie"],
@@ -1840,27 +1843,27 @@
     "ui.flows.edit.unchanged": ["Keine Änderungen gegenüber der gespeicherten Vorlage."],
     "ui.flows.edit.when-has": ["Läuft nur mit allen diesen Labels"],
     "ui.flows.edit.when-hint": [
-      "Die Labels des Tickets, eines pro Zeile; @risk steht für ein Risiko-Label jeder Klasse, @refine für das Refine-Label. Ein ausgelassener Schritt geht über seinen ok-Übergang weiter."
+      "Die Labels des Tickets, eines pro Zeile; @risk steht für ein Risiko-Label jeder Klasse, @refine für das Refine-Label. Ein ausgelassener Schritt geht über sein Ergebnis ok weiter."
     ],
     "ui.flows.edit.when-lacks": ["Läuft nur ohne jedes dieser Labels"],
     "ui.flows.edit.write-access": ["Schreibzugriff"],
     "ui.flows.empty": ["Keine Flow-Vorlagen gefunden."],
+    "ui.flows.ends": ["endet: ", ["ends"]],
     "ui.flows.invalid": ["Ungültig"],
-    "ui.flows.keys.delete": ["Den ausgewählten Schritt oder Übergang entfernen (auch Rücktaste)"],
+    "ui.flows.keys.delete": ["Den ausgewählten Schritt oder das ausgewählte Ergebnis entfernen (auch Rücktaste)"],
     "ui.flows.keys.escape": ["Die Auswahl aufheben und die Flow-Einstellungen zeigen"],
-    "ui.flows.keys.move": ["Den ausgewählten Schritt verschieben"],
-    "ui.flows.keys.palette": ["Auf einem Palette-Eintrag: diesen Schritt unter dem ausgewählten einfügen"],
+    "ui.flows.keys.palette": ["Auf einem Palette-Eintrag: diesen Schritt in die Phase des ausgewählten einfügen"],
     "ui.flows.keys.redo": ["Die rückgängig gemachte Änderung wiederholen"],
     "ui.flows.keys.rename": ["Den ausgewählten Schritt umbenennen (auch per Doppelklick)"],
-    "ui.flows.keys.select": ["Den fokussierten Schritt oder Übergang auswählen"],
-    "ui.flows.keys.tab": ["Zwischen Schritten, Übergängen und Bedienelementen wechseln"],
+    "ui.flows.keys.select": ["Den fokussierten Schritt oder das fokussierte Ergebnis auswählen"],
+    "ui.flows.keys.tab": ["Zwischen Schritten, Ergebnissen und Bedienelementen wechseln"],
     "ui.flows.keys.title": ["Tastenkürzel"],
     "ui.flows.keys.undo": ["Die letzte Änderung rückgängig machen"],
     "ui.flows.kind.end": ["Ende"],
-    "ui.flows.kind.fanOut": ["Auffächern"],
+    "ui.flows.kind.fanOut": ["Mehrere Modelle"],
     "ui.flows.kind.gate": ["Freigabe"],
     "ui.flows.kind.instruction": ["Anweisung"],
-    "ui.flows.kind.merge": ["Zusammenführen"],
+    "ui.flows.kind.merge": ["Ergebnis wählen"],
     "ui.flows.kind.parallel": ["Parallel"],
     "ui.flows.kind.script": ["Skript"],
     "ui.flows.kind.skill": ["Skill"],
@@ -1873,6 +1876,9 @@
     ],
     "ui.flows.list-label": ["Flow-Vorlagen"],
     "ui.flows.local": ["lokal"],
+    "ui.flows.mark": [
+      ["mark", "select", { "running": ["läuft"], "again": ["neuer Versuch"], "stuck": ["hängt"], "other": [["mark"]] }]
+    ],
     "ui.flows.needs-you": ["Benötigt Sie"],
     "ui.flows.no-valid": ["Keine gültige Flow-Vorlage zum Anzeigen."],
     "ui.flows.node-label": [
@@ -1882,10 +1888,10 @@
       ["kind"],
       "), ",
       ["runs", "plural", { "one": ["#", " aktiver Lauf"], "other": ["#", " aktive Läufe"] }],
+      ["stuck", "plural", { "0": [], "other": [" (", "#", " hängen)"] }],
       ", ",
       ["checks", "plural", { "one": ["#", " Erweiterungsprüfung"], "other": ["#", " Erweiterungsprüfungen"] }]
     ],
-    "ui.flows.outline.invalid": ["Ungültig"],
     "ui.flows.palette.add": ["Schritt ", ["kind"], " hinzufügen: auf die Fläche ziehen oder Eingabe drücken"],
     "ui.flows.palette.control": ["Steuerung"],
     "ui.flows.palette.label": ["Schritt hinzufügen"],
@@ -1895,8 +1901,47 @@
     "ui.flows.panel.settings": ["Flow-Einstellungen"],
     "ui.flows.resolved-instruction": ["Anweisungsdatei"],
     "ui.flows.resolved-skill": ["Aufgelöster Skill"],
+    "ui.flows.running": [["count"], " laufen"],
+    "ui.flows.stage": [
+      [
+        "stage",
+        "select",
+        {
+          "prepare": ["Vorbereiten"],
+          "build": ["Bauen"],
+          "review": ["Review"],
+          "merge": ["Mergen"],
+          "other": [["stage"]]
+        }
+      ]
+    ],
+    "ui.flows.stage-ends": ["Enden"],
+    "ui.flows.step-line": [
+      [
+        "step",
+        "select",
+        {
+          "script": ["Skript"],
+          "agent": ["Agent"],
+          "writer": ["Agent, schreibt Code"],
+          "gate_owner": ["du entscheidest"],
+          "gate_checks": ["wartet auf die Checks"],
+          "gate_merged": ["wartet auf den Merge"],
+          "gate_review": ["wartet auf das Review"],
+          "gate_spec": ["wartet auf die Spec"],
+          "parallel": [["count", "plural", { "one": ["#", " Zweig"], "other": ["#", " Zweige gleichzeitig"] }]],
+          "fanOut": [["count", "plural", { "one": ["#", " Modell"], "other": ["#", " Modelle an einer Aufgabe"] }]],
+          "merge": ["ein Ergebnis aus mehreren"],
+          "end": ["beendet den Lauf"],
+          "other": [["step"]]
+        }
+      ]
+    ],
+    "ui.flows.step-line-when": [["line"], ", nur bei bestimmten Labels"],
+    "ui.flows.stuck": [["count"], " hängen"],
     "ui.flows.tab": [["tab", "select", { "diagram": ["Diagramm"], "definition": ["Definition"], "other": [["tab"]] }]],
-    "ui.flows.transitions": ["Übergänge"],
+    "ui.flows.tasks": [["count", "plural", { "one": ["#", " Aufgabe"], "other": ["#", " Aufgaben"] }]],
+    "ui.flows.transitions": ["Ergebnisse"],
     "ui.flows.triggers-link": ["Auslöser"],
     "ui.flows.uses.kind": [
       [

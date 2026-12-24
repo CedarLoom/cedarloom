@@ -10,7 +10,6 @@ import {
   Minimize,
   Network,
   Redo2,
-  RotateCcw,
   ScrollText,
   ShieldCheck,
   Split,
@@ -29,7 +28,7 @@ import type { MessagePlaceholders } from './messages/catalog.ts';
 export const PALETTE_TYPE = 'application/x-cedarloom-step-kind';
 
 /** The fit-to-view options of the control bar. */
-export const FIT = { padding: 0.08, maxZoom: 1, duration: 200 } as const;
+export const FIT = { padding: 0.08, maxZoom: 1 } as const;
 const STEP = { duration: 200 } as const;
 
 /** Undo and redo of the draft, for the control bar. */
@@ -40,7 +39,8 @@ export interface HistoryControls {
   onRedo: () => void;
 }
 
-const KIND_ICON: Record<(typeof STEP_KINDS)[number], ReactNode> = {
+/** The icon of each step kind. */
+export const KIND_ICON: Record<(typeof STEP_KINDS)[number], ReactNode> = {
   skill: <Bot size={14} />,
   instruction: <ScrollText size={14} />,
   script: <SquareTerminal size={14} />,
@@ -54,7 +54,6 @@ const KIND_ICON: Record<(typeof STEP_KINDS)[number], ReactNode> = {
 const SHORTCUTS: readonly [string, keyof MessagePlaceholders][] = [
   ['Tab', 'ui.flows.keys.tab'],
   ['Enter', 'ui.flows.keys.select'],
-  ['← ↑ → ↓', 'ui.flows.keys.move'],
   ['F2', 'ui.flows.keys.rename'],
   ['Delete', 'ui.flows.keys.delete'],
   ['Escape', 'ui.flows.keys.escape'],
@@ -155,10 +154,10 @@ export interface ControlBarProps {
   check: DraftCheck;
   onPick: (id: string) => void;
   onAdd: (kind: string) => void;
-  onResetLayout: () => void;
   full: boolean;
   onFull: (full: boolean) => void;
-  opening: () => Viewport;
+  /** The viewport that shows the whole flow. */
+  whole: () => Viewport;
 }
 
 const iconButton = (label: string, icon: ReactNode, run: () => void, disabled = false): ReactNode => (
@@ -182,16 +181,11 @@ const FullScreenButton = ({ full, onFull }: { full: boolean; onFull: (full: bool
 };
 
 /**
- * The diagram's controls, in the sticky sidebar: Full screen, reset layout and the shortcuts; on an editable draft also
- * undo and redo, the live check and a palette of step kinds to drag onto the canvas or add with Enter. Full screen
- * adds zoom and fit.
+ * The controls above the diagram, which stay in view: Full screen and the shortcuts; on an editable draft also undo and redo,
+ * the live check and a palette of step kinds to drag onto the canvas or add with Enter. Full screen adds zoom and fit.
  */
 export const ControlBar = (p: ControlBarProps): ReactNode => {
   const flow = useReactFlow();
-  const reset = (): void => {
-    p.onResetLayout();
-    void flow.setViewport(p.opening(), STEP);
-  };
   return (
     <div className="flows-controls">
       <Group gap="xs" wrap="wrap">
@@ -200,9 +194,12 @@ export const ControlBar = (p: ControlBarProps): ReactNode => {
           {p.full && [
             iconButton(text('ui.flows.canvas.zoom-out'), <ZoomOut size={16} />, () => void flow.zoomOut(STEP)),
             iconButton(text('ui.flows.canvas.zoom-in'), <ZoomIn size={16} />, () => void flow.zoomIn(STEP)),
-            iconButton(text('ui.flows.canvas.fit'), <Maximize size={16} />, () => void flow.fitView(FIT)),
+            iconButton(
+              text('ui.flows.canvas.fit'),
+              <Maximize size={16} />,
+              () => void flow.setViewport(p.whole(), STEP),
+            ),
           ]}
-          {iconButton(text('ui.flows.canvas.reset-layout'), <RotateCcw size={16} />, reset)}
           {p.editable && [
             iconButton(text('ui.flows.canvas.undo'), <Undo2 size={16} />, p.history.onUndo, !p.history.canUndo),
             iconButton(text('ui.flows.canvas.redo'), <Redo2 size={16} />, p.history.onRedo, !p.history.canRedo),
