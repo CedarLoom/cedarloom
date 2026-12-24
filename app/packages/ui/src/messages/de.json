@@ -3026,6 +3026,7 @@
           "memory": ["Speicher"],
           "cpu": ["Prozessor"],
           "load": ["Prozessorlast"],
+          "busy": ["Prozessor ausgelastet, ein Worker darf laufen"],
           "disk": ["Plattenplatz"],
           "account": ["Agent-Konto"],
           "other": ["Agent-Nutzung"]

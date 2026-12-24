@@ -532,7 +532,7 @@ export type PolledRepo = PolledEntry & { repo: string; prs: Pr[] };
 // configs: each repository's config as its default branch sets it, by its name in lower case, read once per poll (committedConfig).
 // runFiles: the files the issue of each open flow run without a pull request names, by the key of the slot it holds (flow-runner.mts
 // holdRunSlots), which area limits count.
-export type Poll = Memory & { begun: number; cfg: Config; configs: Map<string, Config>; runFiles: Map<string, string[]>; jobs: Job[]; caps: Caps; takes: TakesSnapshot; appBot: string | null | undefined; running: Set<string>; waiting: Map<string, Job>; aside: Map<string, Job>; merging: Set<string>; redWaits: Set<string>; starts: Queuing[]; hostWaits: Set<string>; committed: Map<string, Priority | null>; unguarded: Map<string, string | null>; queued: Map<string, Queued[]>; started: Partial<Record<string, number>>; handled: Pull[]; pulls: Map<string, PolledRepo>; serverPools: ServerPools };
+export type Poll = Memory & { begun: number; cfg: Config; configs: Map<string, Config>; runFiles: Map<string, string[]>; jobs: Job[]; caps: Caps; takes: TakesSnapshot; appBot: string | null | undefined; running: Set<string>; waiting: Map<string, Job>; aside: Map<string, Job>; merging: Set<string>; redWaits: Set<string>; claimed?: boolean; starts: Queuing[]; hostWaits: Set<string>; committed: Map<string, Priority | null>; unguarded: Map<string, string | null>; queued: Map<string, Queued[]>; started: Partial<Record<string, number>>; handled: Pull[]; pulls: Map<string, PolledRepo>; serverPools: ServerPools };
 // An issue the owner's queue starts this poll, as pollIssues reads an issue, with the position of its queue entry; head: the queue's
 // first entry starts it; tracker: the outside tracker (providers.issueMap) that holds it, absent for an issue of the repository itself,
 // and key: its entry is KEY-number.
@@ -543,6 +543,8 @@ export type Queued = { number: number; title: string; labels: { name: string }[]
 export type Queuing = Start & { repo: string; at: string; number?: number; title: string; run: (hold: (why: string, notHeld?: null) => void, idle: () => void) => void };
 // A line is logged when it changes, so a wait does not fill the log every poll.
 export const note = (poll: Pick<Memory, 'seen'>, at: string, line: string, level: Level = 'info', hold: Hold | null = null) => { if (poll.seen.get(at) !== line) log(`${at}: ${line}`, level, hold); poll.seen.set(at, line); };
+// Whether job's task is taken now, as the poll marked it (markTaken).
+export const isTaken = (job: Pick<Job, 'takenAt' | 'released'>) => job.takenAt !== undefined && job.released === undefined;
 // A line that says what is held.
 export const noteHeld = (poll: Pick<Memory, 'seen'>, at: string, line: string, hold: Hold = 'start', level: Level = 'info') => note(poll, at, line, level, hold);
 export const key = (repo: string, n: number) => `${repo.toLowerCase()}#${n}`;
