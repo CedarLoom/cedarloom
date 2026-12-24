@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { closeSync, fstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, readSync, writeFileSync } from 'node:fs';
+import { closeSync, existsSync, fstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, readSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import type { Usage } from '@cedarloom/config/account-usage';
+import { startTime } from '../../shared/src/lock.mts';
 import { installSessionProvider } from '../../shared/test/ext-provider.mts';
 import { gone } from '../../shared/test/leftovers.mts';
 import { memory } from './poll-memory.mts';
@@ -74,36 +74,56 @@ test('watcher usage limit: a worker that `cedarloom stop` found ended at its lim
   assert.deepEqual([job.job, job.stopped, job.limited], ['old', true, undefined]);
 });
 
-// A Claude reading: the signed-in account at 60% of its weekly line of 100, so 40% weekly room, whose 7-day window resets in hours.
-const HOUR = 3_600_000;
-const reading = (now: number, hours: number): Usage => ({ state: 'on', agents: [{ agent: 'claude', reader: 'pool/acc', state: 'read', accounts: [{ agent: 'claude', id: '1', active: true, disabled: false, status: 'ok', age: 0, five: { pct: 0, resetsAt: now + HOUR }, seven: { pct: 60, resetsAt: now + hours * HOUR }, models: {} }] }] });
-const lines = { fiveHour: 90, weekly: 100 };
-const rate = { b5: 1, b7: 1 };
-test('watcher leftover: scoring on expiring room: 40% weekly room 6 hours before its reset queues one batch, 3 days before it none', async () => {
-  const { keptOf, leftover, nextRun } = await import('../src/leftover.mts');
-  const now = Date.parse('2099-12-01T08:00:00.000Z');
-  // Two build workers at 1 point per worker-hour could use 12 of the 40 points in 6 hours, 144 in 3 days.
-  const at = (hours: number) => [{ agent: 'claude' as const, left: leftover(reading(now, hours), 'claude', rate, 2, lines, now) }];
-  assert.deepEqual(nextRun(keptOf({}), at(6)), { agent: 'claude', hours: 1, until: now + 6 * HOUR });
-  assert.equal(nextRun(keptOf({}), at(72)), null);
+// One poll with kaizen.auto as given, the judge switched on, and its lines about Kaizen's own run.
+const state = join(dir, 'kaizen-auto.json');
+function kaizenPoll(auto?: object): string[] {
+  writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 2, session: provider, watch: { repos: {} }, features: { judge: true }, models: { judge: [{ agent: 'claude', model: 'sonnet', effort: 'medium' }] }, ...(auto ? { kaizen: { auto } } : {}) }));
+  const lines: string[] = [], log = console.log;
+  console.log = (line: string) => { lines.push(line); };
+  try { cycle(memory()); } finally { console.log = log; }
+  return lines.filter((l) => l.includes('kaizen run'));
+}
+// A process group that goes on, recorded as Kaizen's own run.
+function going() {
+  // It ends by itself, so a failed test leaves none behind.
+  const { pid } = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 20_000)'], { detached: true, stdio: 'ignore' });
+  writeFileSync(state, JSON.stringify({ at: new Date().toISOString(), run: { pid, started: startTime(pid!) } }));
+  return pid!;
+}
+
+test('watcher kaizen by itself: off it starts nothing; on it starts one run an hour, within its hours', async () => {
+  for (const f of ['limits.json', 'jobs.json']) rmSync(join(dir, f), { force: true });
+  assert.deepEqual(kaizenPoll(), []);
+  const hour = (h: number) => `${String((new Date().getHours() + h + 24) % 24).padStart(2, '0')}:00`;
+  assert.deepEqual(kaizenPoll({ tokensPerWeek: 1000, hours: `${hour(2)}-${hour(4)}` }), []);
+  assert.equal(existsSync(state), false);
+  assert.match(kaizenPoll({ tokensPerWeek: 1000 }).join('\n'), /started \d+ on claude/);
+  const { run } = JSON.parse(readFileSync(state, 'utf8'));
+  assert.ok(await gone(run.pid));
+  assert.match(kaizenPoll({ tokensPerWeek: 1000 }).join('\n'), /ended with exit status 0/);
+  assert.deepEqual(kaizenPoll({ tokensPerWeek: 1000 }), []);
+  writeFileSync(state, JSON.stringify({ at: new Date(Date.now() - 3_700_000).toISOString() }));
+  assert.match(kaizenPoll({ tokensPerWeek: 1000 }).join('\n'), /started \d+ on claude/);
+  assert.ok(await gone(JSON.parse(readFileSync(state, 'utf8')).run.pid));
 });
 
-test('watcher leftover: a scoring batch per judge agent: each agent with room gets one batch in its window, the first in the list first', async () => {
-  const { begun, keptOf, leftover, nextRun } = await import('../src/leftover.mts');
-  const now = Date.parse('2099-12-01T08:00:00.000Z');
-  const room = leftover(reading(now, 6), 'claude', rate, 2, lines, now)!;
-  const judges: Parameters<typeof nextRun>[1] = [{ agent: 'claude', left: room }, { agent: 'codex', left: { ...room, resetsAt: now + 30 * HOUR } }];
-  let kept = keptOf({ used: { judge: { claude: now + 6 * HOUR } } });
-  const next = nextRun(kept, judges)!;
-  assert.deepEqual(next, { agent: 'codex', hours: 1, until: now + 30 * HOUR });
-  kept = begun(kept, next.agent, now + 30 * HOUR);
-  assert.deepEqual(kept.used, { judge: { claude: now + 6 * HOUR, codex: now + 30 * HOUR } });
-  assert.equal(nextRun(kept, judges), null);
+test('watcher kaizen by itself: a run stops once it is switched off, and once a start waits, which holds the next one too', async () => {
+  const off = going();
+  assert.match(kaizenPoll().join('\n'), /stopped: kaizen\.auto is off/);
+  assert.ok(await gone(off));
+  const { pollKaizen } = await import('../src/runs.mts');
+  const poll = () => ({ seen: new Map(), hostWaits: new Set(['no room']), readyWaits: new Map(), cfg: { kaizen: { auto: { tokensPerWeek: 1000, actions: ['score'], repos: null, hours: null } } } }) as unknown as Parameters<typeof pollKaizen>[0];
+  const lines: string[] = [], log = console.log;
+  console.log = (line: string) => { lines.push(line); };
+  const waiting = going();
+  try { pollKaizen(poll(), []); assert.ok(await gone(waiting)); writeFileSync(state, '{}'); pollKaizen(poll(), []); } finally { console.log = log; }
+  assert.match(lines[0]!, /stopped: a start waits \(no room\)/);
+  assert.match(lines[1]!, /held: a start waits \(no room\)/);
 });
 
-test('watcher leftover: leftover run stops at its reset: with no watcher running, its process group, a grandchild too, ends at the reset and the log ends with its exit status', async () => {
+test('watcher timed run: with no watcher running, its process group, a grandchild too, ends at its time and the log ends with its exit status', async () => {
   // The script starts a grandchild that runs on, names it and runs on itself.
-  const script = join(root, 'leftover-script.mjs'), out = join(root, 'leftover-run.log');
+  const script = join(root, 'timed-script.mjs'), out = join(root, 'timed-run.log');
   writeFileSync(script, `import { spawn } from 'node:child_process';
 console.log('grandchild ' + spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' }).pid);
 setInterval(() => {}, 1000);
@@ -111,7 +131,7 @@ setInterval(() => {}, 1000);
   const until = Date.now() + 5000;
   // Read back through the same descriptor, never by path again.
   const fd = openSync(out, 'w+');
-  const run = spawn(process.execPath, [fileURLToPath(new URL('../src/leftover-run.mts', import.meta.url)), String(until), script], { detached: true, stdio: ['ignore', fd, fd] });
+  const run = spawn(process.execPath, [fileURLToPath(new URL('../src/timed-run.mts', import.meta.url)), String(until), script], { detached: true, stdio: ['ignore', fd, fd] });
   const alive = (pid: number) => { try { process.kill(pid, 0); return true; } catch { return false; } };
   for (let i = 0; i < 300 && alive(-run.pid!); i++) await new Promise((done) => setTimeout(done, 100));
   assert.ok(Date.now() >= until);
@@ -121,5 +141,5 @@ setInterval(() => {}, 1000);
   closeSync(fd);
   const [first, ...rest] = text.toString('utf8').trim().split('\n');
   assert.ok(await gone(Number(first!.split(' ')[1])), 'the grandchild still runs');
-  assert.deepEqual(rest, ['leftover run exit 1']);
+  assert.deepEqual(rest, ['run exit 1']);
 });

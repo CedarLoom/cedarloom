@@ -121,11 +121,11 @@ describe('setting refusal', () => {
     expect(refusal('merge', 'project', { repo: null })).toEqual(scoped('merge', 'project', 'no_repo'));
   });
 
-  it('config set null and scope: allows null removal for grade entries, model roles, and scoped features while refusing non-null objects or sections', () => {
-    expect(settingRefusal(read, { path: ['grades', 'claude', 'frontier'], scope: 'user', value: null })).toBeNull();
-    expect(settingRefusal(read, { path: ['grades', 'claude', 'frontier'], scope: 'user', value: 'bad' })).toEqual(
-      unknown('grades.claude.frontier'),
-    );
+  it('config set null and scope: takes a grade entry whole and null for it, a model role and a scoped feature, and refuses any other value and sections', () => {
+    const whole = { path: ['grades', 'claude', 'frontier'], scope: 'user' as const };
+    expect(settingRefusal(read, { ...whole, value: null })).toBeNull();
+    expect(settingRefusal(read, { ...whole, value: 'bad' })).toEqual(unknown('grades.claude.frontier'));
+    expect(settingRefusal(read, { ...whole, value: { model: 'opus' } })).toBeNull();
     expect(settingRefusal(read, { path: ['grades', 'claude'], scope: 'user', value: null })).toEqual(
       unknown('grades.claude'),
     );

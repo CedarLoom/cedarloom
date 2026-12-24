@@ -13,7 +13,7 @@ import { type EventDeclaration, FILTER_KEYS, type FilterField, type FilterKey, T
 import type { Mode } from '@cedarloom/shared/order';
 import { isTimezone, SCHEDULE_AT, SCHEDULE_AT_RULE, sooner, wallClock } from '@cedarloom/shared/schedule-time';
 import { formErrors } from './check.mts';
-import { HOURS, inHours } from './grade.mts';
+import { HOURS, HOURS_RULE, inHours } from './grade.mts';
 import { bool, fields, inCode, isObject, keyed, type Layer, pattern, ruled, type Schema, whole } from './values.mts';
 
 type TriggerFilter = Partial<Record<FilterKey, string[]>>;
@@ -56,7 +56,6 @@ const WAIT_HOURS = [0, 168] as const;
 
 // A trigger map without its comment keys (`//`) at any depth, as every config section takes them.
 const bare = (o: Record<string, unknown>): Record<string, unknown> => Object.fromEntries(Object.entries(o).filter(([k]) => !k.startsWith('//')).map(([k, v]) => [k, isObject(v) ? bare(v) : v]));
-const HOURS_RULE = 'must be a window of time as HH:MM-HH:MM, its start and end different';
 const MODELS_RULE = 'must be a non-empty list of candidates { agent, model, effort }';
 // The errors of each field entry sets, at path; a field it leaves out is no error here. After its form: what the form cannot state.
 function fieldErrors(entry: Record<string, unknown>, path: string): string[] {

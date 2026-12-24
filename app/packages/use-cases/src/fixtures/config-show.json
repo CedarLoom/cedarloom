@@ -179,18 +179,7 @@
       "scopes": ["user", "owner", "local"],
       "project": null,
       "offWins": false,
-      "parts": [
-        {
-          "key": "scoring.auto",
-          "value": false,
-          "default": false,
-          "layer": "default",
-          "model": true,
-          "scopes": ["user"],
-          "project": null,
-          "offWins": false
-        }
-      ]
+      "parts": []
     },
     "bench": {
       "key": "features.bench",

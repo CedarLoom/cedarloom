@@ -70,7 +70,7 @@ The plugin has one `features` block in `cedarloom.json`. Each feature switches o
 | `guard` | on | no | the [guard](github.md#guard) hook |
 | `away` | on | no | the [terminal-questions](questions.md#terminal-questions) hook: the question-tool switch and `/cedarloom:away` |
 | `scores` | on | no | the usage scan's count of repeated tool calls and the efficiency part of the [task score](../monitor.md#task-scores) |
-| `judge` | off | yes | the [rubric scores](../monitor.md#rubric-scores): `score.mts` grades a sample of finished jobs with a model, which spends your usage; with `scoring.auto` on too, the watcher runs a batch on [leftover room](../watcher/scheduled.md#leftover-runs) by itself |
+| `judge` | off | yes | the [rubric scores](../monitor.md#rubric-scores): `score.mts` grades a sample of finished jobs with a model, which spends your usage; with `kaizen.auto` set too, the watcher [scores by itself](../watcher/scheduled.md#kaizen-by-itself) |
 | `bench` | off | yes | the [bench](bench.md#bench): `cedarloom bench run` runs workers on a suite's tasks, which spends your usage |
 | `kaizen` | off | yes | the kaizen skill's [improvement step](../monitor.md#improvements): it groups the week's failures by cause and files one [plan issue](questions.md#plan-issues) in the CedarLoom repository, at most three items, labelled `cl:from-improve` and `cl:needs-human` |
 | `cswap` | off | no | the [cswap extension](../extensions/cswap.md): the accounts provider `cswap/cswap` and its controls in the app |

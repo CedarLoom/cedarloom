@@ -13,6 +13,7 @@ type WarningGroupKind =
   | 'usage-near'
   | 'watcher-restarted'
   | 'choices-made'
+  | 'kaizen-waits'
   | 'other';
 
 type AttentionPill =
@@ -28,7 +29,8 @@ type AttentionPill =
   | 'job-set-aside'
   | 'usage-near'
   | 'watcher-restarted'
-  | 'choices-made';
+  | 'choices-made'
+  | 'kaizen-waits';
 
 /** One row inside a warning group: its title text (null to format `item` with its catalog message), optional ref and detail, and its pill. */
 export interface WarningRow {
@@ -66,6 +68,7 @@ export const GROUP_ORDER: readonly WarningGroupKind[] = [
   'usage-near',
   'watcher-restarted',
   'choices-made',
+  'kaizen-waits',
   'other',
 ];
 
@@ -187,6 +190,7 @@ const WARNING_CODES: Partial<Record<Finding['code'], { kind: WarningGroupKind; p
   'attention.usage-near': { kind: 'usage-near', pill: 'usage-near' },
   'attention.watcher-restarted': { kind: 'watcher-restarted', pill: 'watcher-restarted' },
   'attention.choices-made': { kind: 'choices-made', pill: 'choices-made' },
+  'attention.kaizen-waits': { kind: 'kaizen-waits', pill: 'kaizen-waits' },
 };
 
 const classifyWarning = (item: Finding, pullTitles: ReadonlyMap<string, string>): Classified => {

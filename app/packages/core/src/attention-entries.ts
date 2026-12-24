@@ -102,6 +102,7 @@ const ENTRIES: Partial<Record<Finding['code'], EntryOf>> = {
     text(params['step']),
     steps?.steps.find((step) => stepRef(step) === params['step'])?.at ?? null,
   ],
+  'attention.kaizen-waits': (params) => [null, text(params['week'])],
   'attention.job-capped': byParam('job'),
   'attention.job-set-aside': byParam('job'),
   'attention.usage-near': (params) => [

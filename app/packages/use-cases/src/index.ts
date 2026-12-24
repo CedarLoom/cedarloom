@@ -78,6 +78,7 @@ export {
 } from './extensions.ts';
 export {
   causesPlan,
+  kaizenAuto,
   improvements,
   proposalDismiss,
   proposalRestore,

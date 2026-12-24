@@ -317,7 +317,7 @@ test('watcher retry: an issue with the watcher\'s retry comment waits alone for 
   } finally { for (const f of ['issues-hi.json', 'comments-hi-2.json']) rmSync(join(root, f)); rmSync(join(dir, 'limits.json')); }
 });
 
-test('watcher: an issue whose class or whole models.build lost every candidate to the loader\'s skip waits alone, with its reason, and holds no leftover run', () => {
+test('watcher: an issue whose class or whole models.build lost every candidate to the loader\'s skip waits alone, with its reason, and holds no kaizen run', () => {
   const config = join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json');
   const skipped = [{ agent: 'opencode', model: 'colab/Qwen/Qwen3.8-27B-FP8' }];
   writeFileSync(join(dir, 'queue.json'), '[]');
@@ -325,7 +325,7 @@ test('watcher: an issue whose class or whole models.build lost every candidate t
   // The third has an override that names no build model, so its build list stays the emptied one.
   for (const [build, texts] of [[{ elevated: skipped }], [skipped], [skipped, ['effort:review:max']]]) {
     writeFileSync(join(dir, 'overrides.json'), JSON.stringify(texts ? { 'o/hi#2': { from: 'cli', at: new Date().toISOString(), texts } } : {}));
-    writeFileSync(config, JSON.stringify({ maxWorkers: 1, session: provider, models: { build }, features: { judge: true }, scoring: { auto: true }, flow: { triggers: { implement: { enabled: true } } }, watch: { repos: { 'o/hi': { workMode: 'build', path: join(root, 'hi') }, 'o/lo': { workMode: 'off' } } } }));
+    writeFileSync(config, JSON.stringify({ maxWorkers: 1, session: provider, models: { build }, features: { judge: true }, kaizen: { auto: { tokensPerWeek: 1 } }, flow: { triggers: { implement: { enabled: true } } }, watch: { repos: { 'o/hi': { workMode: 'build', path: join(root, 'hi') }, 'o/lo': { workMode: 'off' } } } }));
     const { lines, started } = run();
     assert.deepEqual(started, []);
     assert.ok(lines.includes('o/hi#2: not picked: models.build names no candidate for elevated work'), lines.join('\n'));
@@ -345,11 +345,11 @@ test('watcher: with one slot free, an older issue whose class lost every build c
   } finally { rmSync(join(root, 'issues-hi.json')); }
 });
 
-test('watcher: an issue with an emptied build list and an override that names no build model holds no leftover run while its repository is at a limit of its own', () => {
+test('watcher: an issue with an emptied build list and an override that names no build model holds no kaizen run while its repository is at a limit of its own', () => {
   writeFileSync(join(dir, 'queue.json'), '[]');
   writeFileSync(join(dir, 'overrides.json'), JSON.stringify({ 'o/lo#1': { from: 'cli', at: new Date().toISOString(), texts: ['effort:review:max'] } }));
   writeFileSync(join(root, 'prs-lo.json'), JSON.stringify([pr(6, 'issue-9')]));
-  writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, session: provider, models: { build: [{ agent: 'opencode', model: 'colab/Qwen/Qwen3.8-27B-FP8' }] }, features: { judge: true }, scoring: { auto: true }, flow: { triggers: { implement: { enabled: true } } }, watch: { repos: { 'o/hi': { workMode: 'off' }, 'o/lo': { workMode: 'build', path: join(root, 'lo'), maxOpenPullRequests: 1 } } } }));
+  writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, session: provider, models: { build: [{ agent: 'opencode', model: 'colab/Qwen/Qwen3.8-27B-FP8' }] }, features: { judge: true }, kaizen: { auto: { tokensPerWeek: 1 } }, flow: { triggers: { implement: { enabled: true } } }, watch: { repos: { 'o/hi': { workMode: 'off' }, 'o/lo': { workMode: 'build', path: join(root, 'lo'), maxOpenPullRequests: 1 } } } }));
   try {
     built();
     const { lines, started } = run([], true);

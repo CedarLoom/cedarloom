@@ -3,6 +3,7 @@ import {
   causesPlan,
   improvements,
   judgeWrong,
+  kaizenAuto,
   kaizenRuns,
   mishapLog,
   ownerScore,
@@ -27,7 +28,8 @@ import { scopeOf, windowRead } from './reports-api.ts';
 // /api/mishaps: the mishap log by cause. GET /api/score/estimate: what grading one task would run and its estimated
 // tokens, without calling the judge. GET /api/score/unscored: the same for each finished task without a score row. POST
 // /api/score: grades the due jobs of one or more tasks with the rubric judge. POST /api/score/mine and /api/score/wrong: keep
-// the owner's own score of a task, and their verdict that a judge got a check wrong.
+// the owner's own score of a task, and their verdict that a judge got a check wrong. GET /api/kaizen-auto: what Kaizen does by
+// itself, and what waits while it is off.
 export const kaizenRoutes = (app: FastifyInstance, { exec, version }: Machine): void => {
   const { answer, output } = replies(version);
   const routes = app.withTypeProvider<ZodTypeProvider>();
@@ -43,6 +45,7 @@ export const kaizenRoutes = (app: FastifyInstance, { exec, version }: Machine): 
   routes.get('/api/improvements', windowRead(BODIES.improvements), async ({ query: { since } }, reply) =>
     answer(reply, await improvements(exec, since)),
   );
+  routes.get('/api/kaizen-auto', read(BODIES.kaizenAuto), async (_req, reply) => answer(reply, await kaizenAuto(exec)));
   routes.get('/api/mishaps', read(BODIES.mishaps), async (_req, reply) => answer(reply, await mishapLog(exec)));
   // Only a checked owner/repo#n reaches the command line.
   const estimate = { schema: { querystring: ScoreTask, response: { 200: BODIES.scoreEstimate, ...ERRORS } } };

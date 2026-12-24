@@ -90,18 +90,7 @@ const sample = {
     project: null,
     offWins: false,
     effects: [],
-    parts: [
-      {
-        key: 'scoring.auto',
-        on: false,
-        default: false,
-        layer: 'default',
-        model: true,
-        scopes: [...USER],
-        project: null,
-        offWins: false,
-      },
-    ],
+    parts: [],
   },
   bench: {
     key: 'features.bench',
@@ -243,7 +232,7 @@ const grouped = [
         model: true,
         effects: [],
         confirmOff: false,
-        parts: [{ key: 'scoring.auto', on: false, source: null, model: true }],
+        parts: [],
       },
     ],
   },

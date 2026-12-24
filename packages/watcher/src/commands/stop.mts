@@ -8,7 +8,7 @@ import { DIR, isUp, type Job, lead, loader, message, type Proc, readJobs, readJs
 import { serversUp, stopServer } from '../model-servers.mts';
 import { readActiveTakes, stopForTake, takenOf } from '../records/takes.mts';
 import { alive, clearStopIntent, type TargetProc, writeStopIntent } from '../records/watcher-process.mts';
-import { stopLeftover } from '../runs.mts';
+import { stopKaizen } from '../runs.mts';
 import { unload } from '../service.mts';
 import { endWaits, markStopped, provider } from '../starts.mts';
 import { type PlannedReason, took } from '../supervisor.mts';
@@ -108,6 +108,6 @@ export function stop() {
     if (!res.ok) notStopped.push({ job: `${id} model server`, repo: ref, message: res.reason });
   }
   if (notStopped.length) process.exitCode = 1;
-  const leftover = stopLeftover('cedarloom stop');
-  return { watcher, ...(service === undefined ? {} : { service }), workers, notStopped, kept: kept.map((j) => ({ job: j.job, repo: j.repo, ...(j.pr === undefined ? {} : { pr: j.pr }) })), ...(leftover ? { leftover } : {}) };
+  const kaizen = stopKaizen('cedarloom stop');
+  return { watcher, ...(service === undefined ? {} : { service }), workers, notStopped, kept: kept.map((j) => ({ job: j.job, repo: j.repo, ...(j.pr === undefined ? {} : { pr: j.pr }) })), ...(kaizen ? { kaizen } : {}) };
 }

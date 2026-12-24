@@ -416,7 +416,7 @@ function lastFinds(): Map<string, string> {
 
 // What a find would take, without a model call: each project with failures of no known cause in [from, until), how many came after its last
 // find, and the estimated input tokens, or why it cannot run.
-function findPlan(from: string, until: string) {
+export function findPlan(from: string, until: string) {
   const finds = lastFinds(), clones = watchedClones();
   const byRepo = Map.groupBy(failures(from, until, null).filter((f) => f.repo !== null && !knownCause(f)), (f) => f.repo!.toLowerCase());
   const projects = [...byRepo].map(([lower, found]) => {
@@ -439,7 +439,7 @@ function namesBut(repo: string, repos: string[]): string[] {
 // read, group and rank for one project, each step printed as a JSON line as it starts: its causes, by its own instruction files, go to
 // improvements.jsonl and those that qualify to the local proposals, which file nothing. The owner's replies to reviews are left out: they
 // are about the plugin's review agent, and reading them takes calls to GitHub per pull request.
-function find(given: string, from: string, until: string, step: (line: object) => void) {
+export function find(given: string, from: string, until: string, step: (line: object) => void) {
   step({ step: 'read' });
   const all = failures(from, until, null), found = all.filter((f) => f.repo !== null && sameName(f.repo, given));
   const clones = watchedClones();

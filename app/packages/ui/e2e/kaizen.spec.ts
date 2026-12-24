@@ -15,6 +15,7 @@ import {
   kaizenAnswers,
   postsOf,
 } from './fixtures.ts';
+import { settingsRead } from './view-fixtures.ts';
 
 const served = appServer();
 test.beforeAll(() => {
@@ -516,4 +517,40 @@ test('kaizen cards: own scores and proposals wait with their counts and no cost'
   await expect(decide).toContainText('2 proposals wait for you.Free: no model runs');
   await decide.getByRole('link', { name: 'Show the proposals' }).click();
   await expect(page).toHaveURL(/tab=proposals/);
+});
+
+test('kaizen auto: switching it on asks for the tokens, and its rules show only then, with the stop at the limit', async ({
+  page,
+}) => {
+  let auto: object | null = null;
+  const settings: unknown[] = [];
+  await viewWith(
+    page,
+    {
+      ...kaizenAnswers,
+      'GET /api/kaizen-auto': () => [
+        200,
+        auto === null
+          ? { auto, spent: 0, limited: false, waits: { score: 1, causes: 0 } }
+          : { auto, spent: 990_000, limited: true, waits: null },
+      ],
+      'POST /api/settings': (request) => {
+        settings.push(request.postDataJSON());
+        auto = { tokensPerWeek: 1_000_000, actions: ['score', 'causes'], repos: null, hours: null };
+        return [200, settingsRead];
+      },
+    },
+    '/kaizen',
+  );
+  const toggle = page.getByRole('switch', { name: 'Kaizen may work by itself' });
+  await expect(toggle).not.toBeChecked();
+  await expect(page.getByRole('group', { name: 'What it does' })).toHaveCount(0);
+  await toggle.click({ force: true });
+  const on = page.getByRole('button', { name: 'Switch on' });
+  await expect(on).toBeDisabled();
+  await page.getByLabel('Tokens in 7 days').fill('1000000');
+  await on.click();
+  await expect(page.getByText('Stopped at the limit.')).toBeVisible();
+  await expect(page.getByRole('group', { name: 'What it does' })).toBeVisible();
+  expect(settings).toEqual([{ path: ['kaizen', 'auto'], scope: 'user', value: { tokensPerWeek: 1_000_000 } }]);
 });

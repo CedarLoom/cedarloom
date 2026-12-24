@@ -33,14 +33,22 @@ function modeCommand(doc: Doc): string | undefined {
   return `cedarloom config set watch ${quoted(JSON.stringify(watch))}`;
 }
 
+// The command that takes scoring.auto out of a refused config and, where it was on, lets Kaizen score by itself in its place; none without it.
+function autoCommand(doc: Doc): string | undefined {
+  const { scoring } = doc;
+  if (!isObject(scoring) || !Object.hasOwn(scoring, 'auto')) return undefined;
+  const remove = 'cedarloom config set scoring.auto null';
+  return scoring['auto'] === true ? `${remove} && cedarloom config set kaizen.auto ${quoted(JSON.stringify({ tokensPerWeek: 1_000_000, actions: ['score'] }))}` : remove;
+}
+
 export default {
   order: 60,
   async run({ config }) {
     const cfg = await config();
     if (!cfg) return [];
     if (cfg.status === 0) return [line('config', true, `user config ${userFile()}`)];
-    let fix: string | undefined;
-    try { fix = modeCommand(userDoc()); } catch { /* no JSON: the loader's text says so */ }
-    return [line('config', false, `user config: ${cfg.stderr}${fix === undefined ? '' : `\nworkMode replaces the list paused and each enabled of watch; set every place named above at once: ${fix}`}`)];
+    let fix: string | undefined, auto: string | undefined;
+    try { const doc = userDoc(); fix = modeCommand(doc); auto = autoCommand(doc); } catch { /* no JSON: the loader's text says so */ }
+    return [line('config', false, `user config: ${cfg.stderr}${fix === undefined ? '' : `\nworkMode replaces the list paused and each enabled of watch; set every place named above at once: ${fix}`}${auto === undefined ? '' : `\nkaizen.auto replaces scoring.auto, with the tokens it may spend in 7 days, a number of your choice: ${auto}`}`)];
   },
 } satisfies CheckModule;

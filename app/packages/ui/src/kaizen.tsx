@@ -7,6 +7,7 @@ import { chartColor } from './chart-color.ts';
 import { ChoicesView } from './choices.tsx';
 import { DayBars } from './day-bars.tsx';
 import { pageOf } from './github-page.ts';
+import { KaizenAuto } from './kaizen-auto.tsx';
 import { KaizenCards } from './kaizen-cards.tsx';
 import { proposalCounts, scoreTimelines, scoreTokens, type Timeline, type TokenFigure } from './kaizen-measures.ts';
 import { Empty, Listing } from './listing.tsx';
@@ -187,6 +188,7 @@ const Scores = ({ client, watched }: { client: Api; watched: WatchedRepos }): Re
         <WindowPicker value={since} choose={setSince} />
       </Group>
       <KaizenCards client={client} since={since} />
+      <KaizenAuto client={client} repos={watchedNames} />
       <Load
         key={JSON.stringify(['scores', since, scope])}
         queryKey={['scores', { since, ...scope }]}
@@ -227,7 +229,7 @@ const Scores = ({ client, watched }: { client: Api; watched: WatchedRepos }): Re
 };
 
 /**
- * Kaizen, on the tab the address names. Scores: the four things the owner can do, then for the picked window and filter scope each
+ * Kaizen, on the tab the address names. Scores: the four things the owner can do, the switch that lets Kaizen work by itself, then for the picked window and filter scope each
  * rubric scorer's passed and failed runs per UTC day from `cedarloom scores`, the failed runs with the judge's reason and how often each judge agrees with the
  * owner; plus the unfiltered
  * ranked causes for the picked window with their proposal issues from `cedarloom improvements` (`cedarloom improvements`

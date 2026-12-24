@@ -144,7 +144,7 @@ function pickOptions(l: ReadyList, limit: Limit, areas: Candidates['areas']): Pi
   return { trusted: trustOf(l).labels, ...limit, now: Date.now(), pull, areas, areaRoom, labels: names, formless: triagesOf(l, (risk, labels, at) => pickReadyFlow(cfg, l.home, { risk, repo, paths: [], labels }, at).template) };
 }
 // A critical issue starts on the build role's first candidate or one within the bench margin, a retried one on the first alone, at
-// no size's model. While none of its candidates has room it waits alone: they take no slot from the other issues and hold neither a leftover run (hostWaits) nor a scheduled run (readyWaits).
+// no size's model. While none of its candidates has room it waits alone: they take no slot from the other issues and hold neither a kaizen run (hostWaits) nor a scheduled run (readyWaits).
 // Only such an issue pick() would start waits so, read again next poll: one held for another reason keeps that reason.
 // An open area keeps Infinity room in this pass so one held issue never hides another in the same area; an already-full area keeps 0.
 function heldAlone(l: ReadyList, { candidates }: Candidates, options: PickOptions): number[] {

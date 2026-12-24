@@ -179,8 +179,8 @@ export function provider(name: string, ...args: string[]) {
 // the bench shows within MARGIN of it, the first going first, and a retry the first alone, so without another such candidate
 // they wait for that agent's reset. only keeps one agent's alone, as for the weekly analysis, whose unattended runs are tested on Claude Code
 // only. candidate is the first one with room, which startWorker starts, and room its usage room in percent (null: unknown). An open machine incident holds every start. While a red default
-// branch's fix goes first (redWaits), nothing but a red fix (fix) starts. A start it holds goes into hostWaits, which stops a leftover
-// run (pollLeftover). judge keeps the candidates of every agent, as a judge runs as no worker.
+// branch's fix goes first (redWaits), nothing but a red fix (fix) starts. A start it holds goes into hostWaits, which stops Kaizen's
+// own run (pollKaizen). judge keeps the candidates of every agent, as a judge runs as no worker.
 // The usage room in percent a background start needs (the analysis, a schedule or merges trigger's run): one at or below it waits.
 export const MIN_ROOM = 30;
 export function admitted(poll: Poll, role: Role) {

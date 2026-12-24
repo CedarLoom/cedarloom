@@ -202,8 +202,8 @@ test('scoring batch checks every judge agent: the user config and each repositor
   const answer = () => ({ text: '{"label": "concise", "reason": "Short."}', tokens: null });
   const m = machine({ agents: ['claude', 'codex'], models: { judge: [CLAUDE] }, features: { judge: true }, scoring: { sample: 100, scorers: ['verbosity'] }, repos: { 'acme/other': { models: { judge: [CODEX] } } } }, [ended('job-a', ['s-clean']), ended('job-o', ['s-clean'], { repo: 'acme/other' })]);
   assert.deepEqual(judges(m.env), [CLAUDE, CODEX]);
-  assert.deepEqual(graded(score({ env: m.env, agent: 'codex', since: SINCE, judge: answer, now, log: () => {} })), [['job-o', 'verbosity', 'concise']]);
-  assert.deepEqual(graded(score({ env: m.env, agent: 'claude', since: SINCE, judge: answer, now, log: () => {} })), [['job-a', 'verbosity', 'concise']]);
+  assert.deepEqual(graded(score({ env: m.env, agents: ['codex'], since: SINCE, judge: answer, now, log: () => {} })), [['job-o', 'verbosity', 'concise']]);
+  assert.deepEqual(graded(score({ env: m.env, agents: ['claude'], since: SINCE, judge: answer, now, log: () => {} })), [['job-a', 'verbosity', 'concise']]);
 });
 
 test('a repository whose judge candidates the loader all skipped leaves its jobs ungraded, and the scoring pass goes on', () => {

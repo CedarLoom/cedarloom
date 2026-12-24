@@ -47,7 +47,6 @@ const STATIC_FEATURES = {
     model: true,
     scopes: [...OWNER_SCOPES],
     project: null,
-    parts: [autoPart('scoring.auto', USER_SCOPE, null)],
   }),
   kaizen: feat('features.kaizen', {
     on: false,

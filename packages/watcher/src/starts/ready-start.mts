@@ -41,7 +41,7 @@ function turnOf(s: ReadyStart, hold: HoldStart): Turn | null {
   const n = issue.number;
   // It starts on its size's build candidates, where models.build names some, critical work on the first candidate or one within the
   // bench margin, and a retry (the watcher's retry comment), also of critical work, on the first alone, so a retry runs on another model than the one that
-  // failed only where that is the first. A size none of whose candidates can run waits alone: it holds neither a leftover run
+  // failed only where that is the first. A size none of whose candidates can run waits alone: it holds neither a kaizen run
   // (hostWaits) nor a scheduled run (readyWaits).
   const sized = sizeOfAll([issue.body, ...(group?.issues.slice(1).map((m) => issues.find((i) => i.number === m)?.body ?? '') ?? [])].map(size));
   const risk = higher(taskRisk(home, issue.labels.map((l) => l.name)), group?.risk);
@@ -57,7 +57,7 @@ function turnOf(s: ReadyStart, hold: HoldStart): Turn | null {
     return null;
   }
   // Critical work and a retry that find the first candidate taken by an earlier start of this poll wait alone, as held ones do:
-  // they hold neither a leftover run (hostWaits, which admitted() adds) nor a scheduled run (readyWaits).
+  // they hold neither a kaizen run (hostWaits, which admitted() adds) nor a scheduled run (readyWaits).
   const first = risky || retry;
   const issueRole: Role = { build: own, risk, session: sessionOf(cfg.watch, repo, cfg.session), ...(risky ? { critical: true } : {}), ...(retry ? { retry: true } : {}) };
   const now = (first || !own.candidates.length ? hostRoom : admitted)(poll, issueRole);

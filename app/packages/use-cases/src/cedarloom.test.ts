@@ -1293,6 +1293,7 @@ const unread: AttentionReads = {
   usageShows: 'used',
   runs: null,
   choices: null,
+  kaizen: null,
   marks: null,
 };
 

@@ -165,8 +165,8 @@ function verdict(answer: string, scorer: Scorer): { label: string; score: number
   throw new Error(`the judge named no label of ${scorer.name}`);
 }
 
-// project: the root of a clone, whose files apply to the jobs of the repository its origin names. agent: the one judge agent to grade
-// on, as a leftover batch checked room on it alone (docs/watcher/scheduled.md#leftover-runs); a run whose judge is on another waits.
+// project: the root of a clone, whose files apply to the jobs of the repository its origin names. agents: the judge agents to grade
+// on, all where unset, as the watcher checks room on each (docs/watcher/scheduled.md#kaizen-by-itself); a run whose judge is on another waits.
 // task: grade only the jobs of that task, the issue or pull request n of repo, at any age and without the sample; it refuses while
 // features.judge is off there. plan: grade nothing, and add to it each run's job, its due scorers and the estimated tokens (ESTIMATE).
 // unreadable: takes the jobs whose transcript cannot be read.
@@ -177,9 +177,9 @@ const runBatch: Batch = (c, prompts) => {
   if (!found) throw new Error(`${c.agent} ${c.model}: no batch provider runs it`);
   return found.provider.run(found.model, prompts);
 };
-type Options = { env?: Env; project?: string | null; since?: string; sessions?: string[]; agent?: string; judge?: Judge; batch?: Batch; now?: () => Date; log?: (line: string) => void; task?: { repo: string; n: number }; plan?: Planned[]; unreadable?: string[] };
+type Options = { env?: Env; project?: string | null; since?: string; sessions?: string[]; agents?: string[]; judge?: Judge; batch?: Batch; now?: () => Date; log?: (line: string) => void; task?: { repo: string; n: number }; plan?: Planned[]; unreadable?: string[] };
 // A run a plan would grade: its job, the scorers due and the estimated input tokens of their judge calls.
-type Planned = { job: string | null; scorers: string[]; tokens: number };
+export type Planned = { job: string | null; scorers: string[]; tokens: number };
 // The characters per token of a plan's estimate: each judge call's prompt length over it, rounded up; output tokens are not counted.
 const ESTIMATE = 4;
 
@@ -199,7 +199,7 @@ export function score({ env = process.env, ...options }: Options = {}): Row[] {
   return withLock(`${file}.lock`, () => scoreRows(file, { env, ...options }));
 }
 
-function scoreRows(file: string, { env = process.env, project = null, since, sessions = [], agent: only, judge = runChild, batch = runBatch, now = () => new Date(), log = console.error, task, plan, unreadable }: Options): Row[] {
+function scoreRows(file: string, { env = process.env, project = null, since, sessions = [], agents, judge = runChild, batch = runBatch, now = () => new Date(), log = console.error, task, plan, unreadable }: Options): Row[] {
   const projectRepo = project === null ? undefined : originRepo(project)?.toLowerCase();
   const inProject = (repo: string | null) => repo !== null && repo.toLowerCase() === projectRepo;
   const configs = new Map<string | null, ReturnType<typeof resolveConfig>>();
@@ -312,7 +312,7 @@ function scoreRows(file: string, { env = process.env, project = null, since, ses
       log(`${named(run)}: not graded: models.judge names no candidate on claude or codex, the agents a judge runs on, nor a batch provider's model`);
       continue;
     }
-    if (only !== undefined && c.agent !== only) continue;
+    if (agents && !agents.includes(c.agent)) continue;
     const transcript = capped(run.transcripts.map((t, i) => `session ${run.sessions[i]}:\n${condense(t)}`).join('\n\n'));
     if (plan) {
       plan.push({ job: run.job, scorers: due.map((s) => s.name), tokens: judged.reduce((sum, s) => sum + Math.ceil(prompt(s, transcript).length / ESTIMATE), 0) });
@@ -414,7 +414,7 @@ export function scoreReport({ env = process.env, since, until, inScope = () => t
 
 // The tasks, as owner/repo#n, with an ended worker job since since (7 days back by default) that the owner did not score and no
 // job of which a judge scored, as a script's grade alone (judge null) scores no task, of repo only where given: the issue of a job, else its pull request, oldest first.
-function unscored({ env = process.env, since = sinceOf('7d'), repo }: { env?: Env; since?: string; repo?: string }): string[] {
+export function unscored({ env = process.env, since = sinceOf('7d'), repo }: { env?: Env; since?: string; repo?: string }): string[] {
   const judged = new Set<string>();
   try {
     for (const line of readFileSync(join(stateFolder(env), 'scores.jsonl'), 'utf8').split('\n')) {
@@ -470,7 +470,7 @@ function main() {
     if (values.task?.length === 1) { const [only] = tasks; if (only && 'error' in only) throw new Error(only.error); return console.log(JSON.stringify(only, null, 2)); }
     return console.log(JSON.stringify({ tasks, ...(values['dry-run'] ? { tokens: tasks.reduce((sum, t) => sum + ('tokens' in t ? t.tokens : 0), 0) } : {}) }, null, 2));
   }
-  const rows = score({ project: projectHere(), ...(values.since === undefined ? {} : { since: sinceOf(values.since) }), sessions: values.session ?? [], ...(values.agent === undefined ? {} : { agent: values.agent }) });
+  const rows = score({ project: projectHere(), ...(values.since === undefined ? {} : { since: sinceOf(values.since) }), sessions: values.session ?? [], ...(values.agent === undefined ? {} : { agents: [values.agent] }) });
   for (const r of rows) console.log(`${r.job ?? r.sessions.join(' ')}: ${r.scorer} ${r.label} (${r.score}${r.passed ? ', passed' : ''}): ${r.reason}`);
 }
 

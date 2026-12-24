@@ -542,14 +542,19 @@ void test('config: alerts.enabled is on by default, off once any layer turns it 
   ] as [Files, RegExp][]) assert.throws(() => resolveConfig({ ...setup(files), repo: 'owner/repo' }), message);
 });
 
-void test('config: scoring.auto, which the watcher reads from the user config, is off by default and refused in a local or project config', () => {
-  const resolved = (user?: object) => resolveConfig({ ...setup({ user }), repo: 'owner/repo' });
-  assert.equal(resolved(undefined).scoring.auto, false);
-  assert.equal(resolved({ scoring: { auto: true } }).scoring.auto, true);
+void test('config: kaizen.auto is off by default, takes a weekly token limit and its rules, and only the user config sets it', () => {
+  const resolved = (user?: object) => resolveConfig({ ...setup({ user }), repo: 'owner/repo' }).kaizen.auto;
+  assert.equal(resolved(undefined), null);
+  assert.deepEqual(resolved({ kaizen: { auto: { tokensPerWeek: 500000 } } }), { tokensPerWeek: 500000, actions: ['score', 'causes'], repos: null, hours: null });
+  assert.deepEqual(resolved({ kaizen: { auto: { tokensPerWeek: 1, actions: ['causes'], repos: ['owner/repo'], hours: '22:00-06:00' } } }), { tokensPerWeek: 1, actions: ['causes'], repos: ['owner/repo'], hours: '22:00-06:00' });
   for (const [files, message] of [
-    [{ user: { repos: { 'owner/repo': { scoring: { auto: true } } } } }, /scoring\.auto: only the user config sets it/],
-    [{ project: { scoring: { auto: true } } }, /scoring\.auto: only the user config sets it/],
-    [{ user: { scoring: { auto: 1 } } }, /scoring\.auto: must be true or false/],
+    [{ user: { kaizen: { auto: {} } } }, /kaizen\.auto\.tokensPerWeek: must be a whole number of tokens above 0/],
+    [{ user: { kaizen: { auto: { tokensPerWeek: 0 } } } }, /kaizen\.auto\.tokensPerWeek: must be a whole number of tokens above 0/],
+    [{ user: { kaizen: { auto: { tokensPerWeek: 1, actions: ['file'] } } } }, /kaizen\.auto\.actions: must be a non-empty list of score and causes, each once/],
+    [{ user: { kaizen: { auto: { tokensPerWeek: 1, hours: '08:00-08:00' } } } }, /kaizen\.auto\.hours: must be a window of time as HH:MM-HH:MM, its start and end different/],
+    [{ user: { repos: { 'owner/repo': { kaizen: { auto: { tokensPerWeek: 1 } } } } } }, /kaizen/],
+    [{ project: { kaizen: { auto: { tokensPerWeek: 1 } } } }, /kaizen: user config only/],
+    [{ user: { scoring: { auto: true } } }, /scoring\.auto: unknown key/],
   ] as [Files, RegExp][]) assert.throws(() => resolveConfig({ ...setup(files), repo: 'owner/repo' }), message);
 });
 
@@ -833,7 +838,7 @@ void test('config: --json gives sources per key: the layer that decides each fea
     guard: { key: 'features.guard', value: true, default: true, layer: 'default', model: false, scopes: ['user', 'owner', 'local', 'project'], project: 'on-only', offWins: false, parts: [] },
     away: { key: 'features.away', value: true, default: true, layer: 'default', model: false, scopes: ['user', 'owner', 'local', 'project'], project: 'on-only', offWins: false, parts: [] },
     scores: { key: 'features.scores', value: false, default: true, layer: 'local', model: false, scopes: ['user', 'owner', 'local', 'project'], project: 'on-only', offWins: false, parts: [] },
-    judge: { key: 'features.judge', value: true, default: false, layer: 'user', model: true, scopes: ['user', 'owner', 'local'], project: null, offWins: false, parts: [{ key: 'scoring.auto', value: false, default: false, layer: 'default', model: true, scopes: ['user'], project: null, offWins: false }] },
+    judge: { key: 'features.judge', value: true, default: false, layer: 'user', model: true, scopes: ['user', 'owner', 'local'], project: null, offWins: false, parts: [] },
     bench: { key: 'features.bench', value: true, default: false, layer: 'local', model: true, scopes: ['user', 'owner', 'local'], project: null, offWins: false, parts: [] },
     kaizen: { key: 'features.kaizen', value: false, default: false, layer: 'default', model: true, scopes: ['user'], project: null, offWins: false, parts: [] },
     cswap: { key: 'features.cswap', value: false, default: false, layer: 'default', model: false, scopes: ['user'], project: null, offWins: false, parts: [] },

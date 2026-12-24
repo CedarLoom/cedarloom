@@ -1,6 +1,6 @@
 # Watcher: scheduled work
 
-This page states the work the [watcher](index.md) does on a clock rather than per pull request: the scheduled audits, the triage run, the leftover runs, the security alert reads, the daily cleanup and the machine checks before each poll. The other watcher pages: [the overview](index.md), [start order and limits](start-order.md), [follow-ups and merges](follow-ups.md), [config](config.md).
+This page states the work the [watcher](index.md) does on a clock rather than per pull request: the scheduled audits, the triage run, Kaizen's own runs, the security alert reads, the daily cleanup and the machine checks before each poll. The other watcher pages: [the overview](index.md), [start order and limits](start-order.md), [follow-ups and merges](follow-ups.md), [config](config.md).
 
 ## Maintain and backlog runs
 
@@ -24,17 +24,16 @@ A triage run gives each open ticket without a risk or a priority label the missi
 - **Too thin.** A ticket a worker would have to guess at gets no label and is listed with what is missing. It is judged again once it changes.
 - **Result.** `cedarloom triage --last` prints the last triage: the labels it set with their reasons, the tickets too thin, and those without a usable answer. It is kept in `triage.json` in the watcher's state folder.
 
-## Leftover runs
+## Kaizen by itself
 
-Usage room that an account's next 7-day reset would discard costs nothing. The watcher spends it on one batch of [rubric scores](../monitor.md#rubric-scores). It holds back the 7-day room its build workers could use, and gives way to any start that waits. `leftover.mts` holds the rules.
+Kaizen's paid work, [scoring finished tasks](../monitor.md#rubric-scores) and [finding the causes of failures](../monitor.md#improvements), starts with a click or a command. With `kaizen.auto` in the user config the watcher also starts it, within the rules set there. `cedarloom config set kaizen.auto '{"tokensPerWeek":1000000}'` or the switch on the Kaizen page of the app turns it on, and `cedarloom config set kaizen.auto null` off.
 
-- **Switches.** A scoring batch needs `features.judge` and `scoring.auto`, in the user config ([Features](../plugins/index.md#features), [Config](config.md#keys)). Both are off by default, and then the watcher starts none. The feature alone lets you run `cedarloom score` yourself; the watcher starts nothing on it.
-- **Room.** The room is the signed-in account's 7-day window on a judge agent. The judge agents are those of the judge role of the user config and of each of its `repos` sections where `features.judge` is on, as `score.mts` picks a job's judge by its repository. It counts the points left under the account's weekly line, less what the build workers could use before the reset. They count at the most that can run (`maxWorkers`, else `host.json`'s, else the machine's cores), each at the measured 7-day burn per worker-hour. Unknown usage or an unmeasured burn counts as no room.
-- **Fit.** A batch counts one hour: it starts only when it ends before the reset and its burn over that hour fits in the room.
-- **Once.** The batch of each judge agent runs once per 7-day window of its agent, counted at its start, so a run that fails or is stopped does not start again before the next window. Of the agents whose batch fits, the first in the judge agents' order goes; one leftover run runs at a time.
-- **Gives way.** It starts only on a poll where the host limit holds no start, for any reason: the [worker cap](start-order.md#worker-cap), the usage limit, a machine incident or no candidate that can run. No [ready issue](start-order.md#ready-issues) of a watched repository in the [work mode](config.md#work-mode) `build` may wait for the host limit either; one held by a limit of its scope, such as `maxOpenPullRequests` or `maxNeedsOwner`, or by a size whose candidates cannot run ([Start](start-order.md#ready-issues)), does not count. It also needs room under the worker cap itself. A running leftover run is stopped once such a start waits.
-- **Scoring batch.** It runs `score.mts --agent <judge agent>` in the state folder, outside any clone: the sampled jobs of the last 7 days not yet graded whose judge runs on that agent, with the plugin's scorers and yours. A job whose judge runs on another agent waits for that agent's batch. A repository's own `.cedarloom/scorers/` and its project config's `scoring.scorers` do not count there ([Rubric scores](../monitor.md#rubric-scores)).
-- **Process.** Each run is a process group of its own, with its output and its exit status in `leftover.log` in the state folder. `leftover.json` keeps per judge agent the last reset its scoring batch used and the running run. At its agent's reset the run stops itself, with no watcher running: its wrapper, `packages/watcher/src/leftover-run.mts`, sends `SIGTERM` to its process group, on which the batch stops with the work it recorded kept, and `SIGKILL` once the script ends or a minute later. A run running at `cedarloom stop` is stopped the same way.
+- **Off**, the default: nothing paid runs by itself. The app's Inbox names once a week how many tasks and failures wait, if any do.
+- **Limit.** `tokensPerWeek`, a number of your choice, is what Kaizen may spend by itself in any 7 days; what you start yourself does not count. Each piece of work starts only while its estimated tokens fit in what is left; a smaller one behind it may still go. The run then prints `stopped at the limit`, and the Kaizen page says so.
+- **What it does.** `actions`: `score` grades the finished tasks of the last 7 days no one scored, where `features.judge` is on for their repository; `causes` finds the causes of each project's new failures and keeps [local proposals](../cli/proposals.md), where `features.kaizen` is on. Each task and each project is taken at most once in 7 days, also after a failed try. It never files an issue: filing stays your click or command.
+- **Where and when.** `repos` names the repositories it works on, all by default. `hours`, as `HH:MM-HH:MM` in this machine's time, is when it runs; at its end a running one stops.
+- **Gives way.** A run starts at most once an hour, on a poll where no start waits for the host limit: the [worker cap](start-order.md#worker-cap), the usage limit, a machine incident or no candidate that can run. No [ready issue](start-order.md#ready-issues) of a watched repository in the [work mode](config.md#work-mode) `build` may wait for it either. It works only on the agents with room under their usage lines, and it stops once such a start waits.
+- **Process.** A run is a process group of its own, one at a time, with its output and exit status in `kaizen-auto.log` in the watcher's state folder; `kaizen-auto.json` there keeps when the last one started and the running one. Its wrapper, `packages/watcher/src/timed-run.mts`, stops the group at the end of `hours` with `SIGTERM`, and with `SIGKILL` once the script ends or a minute later. `cedarloom stop` and switching `kaizen.auto` off stop a running one the same way. What each piece of work cost is kept in `kaizen-auto.jsonl` in CedarLoom's state folder, which [`cedarloom kaizen auto`](../cli/kaizen.md) sums up.
 
 ## Security alerts
 
@@ -227,8 +226,8 @@ The app keeps one required label filter per repository; subscribing with another
 
 ## Limits
 
-- A leftover run's workers do not count toward the worker cap, so build workers can start beside it until one waits. Its 5-hour use and a model's own weekly window are not checked: a bench run that reaches a limit stops there.
-- A scoring batch grades each job with the judge of its repository's config, while the room is checked on the agent of the user config's judge role.
+- The limit of `kaizen.auto` rests on estimates before each piece of work, so the last one can pass it a little; work whose tokens were not read counts with its estimate.
+- Kaizen's own runs do not count toward the worker cap.
 - A maintain or backlog run starts on a poll, up to 10 minutes after its time.
 - A maintain or backlog run starts in a new worktree, so the maintain skill's knowledge base and the backlog skill's ledger start empty each time: each run reads the whole repository or backlog again.
 - A maintain plan item stays dropped only while a later run gives the finding the same key, which the run writes as `<category>:<path or package>`: a key written another way brings the finding back as a new item.

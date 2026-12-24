@@ -249,8 +249,8 @@ const nodeAt = (schema: SchemaNode, start: SchemaNode, path: string[], values: S
   return node;
 };
 
-// A nested object of leaf fields (such as grades.<agent>.<grade>) may be removed whole with null, not a section or map container.
-const isRemovableEntry = (schema: SchemaNode, node: SchemaNode, path: string[]): boolean =>
+// A nested object of leaf fields (such as grades.<agent>.<grade>) is set whole or removed with null, not a section or map container.
+const isWholeEntry = (schema: SchemaNode, node: SchemaNode, path: string[]): boolean =>
   path.length >= 2 &&
   node.properties !== undefined &&
   patternsOf(node).length === 0 &&
@@ -278,11 +278,11 @@ const featureNullRefusal = (
 };
 
 const isAllowedTarget = (schema: SchemaNode, node: SchemaNode | null, path: string[], value: JsonValue | undefined) =>
-  node !== null && (isField(node) || (value === null && isRemovableEntry(schema, node, path)));
+  node !== null && (isField(node) || ((value === null || isObject(value)) && isWholeEntry(schema, node, path)));
 
 /**
  * Why a setting may not go to `cedarloom config set` from the Settings view, else null: a key the schema does not name as a
- * field (or removable nested entry / feature override when removing with null), or an entry its scope does not hold; a scope
+ * field or nested entry (or feature override when removing with null), or an entry its scope does not hold; a scope
  * the schema does not allow it in; a local or project scope without a repository.
  */
 export const settingRefusal = (

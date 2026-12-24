@@ -121,7 +121,7 @@ function backgroundHold(repo: string, cfg: Config, now: Date, runs: RunState[], 
   if (open) return open;
   const analysis = jobs.find((j) => j.schedule !== undefined && !j.handled && sameRepo(j.repo, repo));
   if (analysis) return `the ${analysis.schedule} run ${analysis.job} runs`;
-  // Read only now: a room that does not fit holds the machine's leftover runs (starts.mts admitted).
+  // Read only now: a room that does not fit holds Kaizen's own runs (starts.mts admitted).
   const { fits, line, room: left } = room();
   if (!fits) return line;
   return left !== null && left <= MIN_ROOM ? `the usage room is not above ${MIN_ROOM}%` : null;

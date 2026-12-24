@@ -228,6 +228,7 @@ export {
 export {
   CausesFind,
   CausesPlan,
+  KaizenAutoState,
   type KaizenRunKind,
   KaizenRunLine,
   KaizenRunPath,

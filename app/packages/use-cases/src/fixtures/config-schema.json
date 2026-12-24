@@ -5268,11 +5268,6 @@
                   "minItems": 1,
                   "uniqueItems": true,
                   "description": "The rubric scorers the judge runs, by name; all of them when unset."
-                },
-                "auto": {
-                  "type": "boolean",
-                  "default": false,
-                  "description": "true lets the watcher start leftover scoring batches by itself, with features.judge on; cedarloom score runs either way. Only the user config sets it."
                 }
               },
               "description": "The judge's grading."
@@ -8392,11 +8387,6 @@
                   "minItems": 1,
                   "uniqueItems": true,
                   "description": "The rubric scorers the judge runs, by name; all of them when unset."
-                },
-                "auto": {
-                  "type": "boolean",
-                  "default": false,
-                  "description": "true lets the watcher start leftover scoring batches by itself, with features.judge on; cedarloom score runs either way. Only the user config sets it."
                 }
               },
               "description": "The judge's grading."
@@ -10919,9 +10909,54 @@
           "maximum": 365,
           "default": 30,
           "description": "The days a flow point step runs without a hold before kaizen.mts --propose proposes its removal."
+        },
+        "auto": {
+          "type": "object",
+          "additionalProperties": false,
+          "patternProperties": {
+            "^//": {}
+          },
+          "properties": {
+            "tokensPerWeek": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991,
+              "description": "The tokens Kaizen may spend by itself in any 7 days; it stops there."
+            },
+            "actions": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": ["score", "causes"]
+              },
+              "minItems": 1,
+              "maxItems": 2,
+              "uniqueItems": true,
+              "default": ["score", "causes"],
+              "description": "What it does: score grades finished tasks (with features.judge on), causes finds the causes of a project's failures (with features.kaizen on)."
+            },
+            "repos": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^(?!.*\\.[Gg][Ii][Tt](?:#|$))[A-Za-z0-9_][A-Za-z0-9._-]*(?:\\/(?!\\.\\.?(?:[/#]|$))[A-Za-z0-9._-]+){1,2}$",
+                "description": "A repository as owner/repo."
+              },
+              "minItems": 1,
+              "uniqueItems": true,
+              "description": "The repositories it works on; all when unset."
+            },
+            "hours": {
+              "type": "string",
+              "pattern": "^([01]\\d|2[0-3]):([0-5]\\d)-([01]\\d|2[0-3]):([0-5]\\d)$",
+              "description": "The hours it runs in, as HH:MM-HH:MM of this machine's time; any time when unset."
+            }
+          },
+          "description": "Lets the watcher do Kaizen's paid work by itself, within these rules; nothing runs without a click while it is unset. It never files an issue.",
+          "required": ["tokensPerWeek"]
         }
       },
-      "description": "kaizen.mts's settings.",
+      "description": "Kaizen's settings.",
       "x-scopes": ["user"]
     },
     "features": {
@@ -11585,11 +11620,6 @@
           "minItems": 1,
           "uniqueItems": true,
           "description": "The rubric scorers the judge runs, by name; all of them when unset."
-        },
-        "auto": {
-          "type": "boolean",
-          "default": false,
-          "description": "true lets the watcher start leftover scoring batches by itself, with features.judge on; cedarloom score runs either way. Only the user config sets it."
         }
       },
       "description": "The judge's grading.",

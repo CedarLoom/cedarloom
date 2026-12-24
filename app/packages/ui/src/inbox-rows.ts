@@ -81,6 +81,7 @@ const TIMES: Partial<Record<Finding['code'], TimeOf>> = {
   'attention.job-capped': jobTime,
   'attention.job-set-aside': jobTime,
   'attention.health': ({ since }) => (typeof since === 'string' ? since : null),
+  'attention.kaizen-waits': ({ week }) => (typeof week === 'string' ? week : null),
   'attention.poll-stale': (_params, reads) => reads.overview?.health.polled ?? null,
   'attention.round-long': (_params, reads) => reads.overview?.health.began ?? null,
   'attention.watcher-restarted': (_params, reads) => (reads.runs === null ? null : restartedAt(reads.runs)),

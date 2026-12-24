@@ -35,6 +35,7 @@ import {
   BenchRuns,
   BenchSuites,
   CausesPlan,
+  KaizenAutoState,
   ScoreUnscored,
 } from '@cedarloom/core';
 import {
@@ -147,6 +148,12 @@ export const ANSWERS: Record<string, unknown> = {
   'GET /api/scores': RubricScores.parse(scores),
   'GET /api/score/unscored': ScoreUnscored.parse(unscored),
   'GET /api/causes/plan': CausesPlan.parse(causesPlan),
+  'GET /api/kaizen-auto': KaizenAutoState.parse({
+    auto: { tokensPerWeek: 2_000_000, actions: ['score', 'causes'], repos: null, hours: '20:00-06:00' },
+    spent: 640_000,
+    limited: false,
+    waits: null,
+  }),
   'GET /api/kaizen-runs/score': { running: false, of: [], lines: [] },
   'GET /api/kaizen-runs/causes': { running: false, of: [], lines: [] },
   'GET /api/improvements': Improvements.parse(improvements),
@@ -352,18 +359,7 @@ export const ANSWERS: Record<string, unknown> = {
         project: null,
         offWins: false,
         effects: [],
-        parts: [
-          {
-            key: 'scoring.auto',
-            on: false,
-            default: false,
-            layer: 'default',
-            model: true,
-            scopes: ['user'],
-            project: null,
-            offWins: false,
-          },
-        ],
+        parts: [],
       },
       bench: {
         key: 'features.bench',

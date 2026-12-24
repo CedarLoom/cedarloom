@@ -38,6 +38,27 @@
       ["task"],
       " wurde nach langer Wartezeit zurückgestellt; seine Arbeit bleibt, bis Sie nachsehen."
     ],
+    "attention.kaizen-waits": [
+      [
+        "score",
+        "plural",
+        {
+          "0": [],
+          "one": ["#", " beendete Aufgabe wartet auf eine Bewertung."],
+          "other": ["#", " beendete Aufgaben warten auf eine Bewertung."]
+        }
+      ],
+      " ",
+      [
+        "causes",
+        "plural",
+        {
+          "0": [],
+          "one": ["#", " Fehlschlag wartet auf die Suche nach seiner Ursache."],
+          "other": ["#", " Fehlschläge warten auf die Suche nach ihren Ursachen."]
+        }
+      ]
+    ],
     "attention.owner-step": ["Schritt für Sie ", ["step"], ": ", ["reason"]],
     "attention.poll-stale": [
       "Der letzte Poll des Watchers endete vor ",

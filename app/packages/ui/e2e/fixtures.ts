@@ -74,6 +74,7 @@ export const viewWith = async (page: Page, answers: Answers, path = '/history'):
     'GET /api/needs-human-never': () => [200, { never: false }],
     'GET /api/proposals': () => [200, { proposals: [] }],
     'GET /api/attention': () => [200, { marks: [] }],
+    'GET /api/kaizen-auto': () => [200, { auto: null, spent: 0, limited: false, waits: { score: 0, causes: 0 } }],
     'GET /api/cli/compat': () => [200, { status: 'ok', version: '0.12.0', app: '0.12.0' }],
     'GET /api/runs': () => [200, { runs: [], findings: [] }],
     'GET /api/settings/overrides': () => [200, { overrides: [], findings: [] }],
