@@ -593,6 +593,7 @@ export const MESSAGE_IDS = [
   'ui.kaizen.tile',
   'ui.kaizen.tokens-parts',
   'ui.kaizen.tokens-unread',
+  'ui.kaizen.too-few',
   'ui.kept',
   'ui.kept.failed',
   'ui.loading',
@@ -642,6 +643,15 @@ export const MESSAGE_IDS = [
   'ui.overview.never',
   'ui.overview.section',
   'ui.overview.watcher',
+  'ui.owner-score.kept',
+  'ui.owner-score.note',
+  'ui.owner-score.of',
+  'ui.owner-score.open',
+  'ui.owner-score.reason',
+  'ui.owner-score.save',
+  'ui.owner-score.verdict',
+  'ui.owner-score.was-wrong',
+  'ui.owner-score.wrong',
   'ui.palette.action',
   'ui.palette.back',
   'ui.palette.close',
@@ -927,7 +937,6 @@ export const MESSAGE_IDS = [
   'ui.top.bell',
   'ui.top.free',
   'ui.top.start',
-  'ui.top.usage',
   'ui.top.watcher',
   'ui.triage.empty',
   'ui.triage.ran',
@@ -1074,7 +1083,9 @@ export const MESSAGE_IDS = [
   'ui.usage.line',
   'ui.usage.meter',
   'ui.usage.no-repo',
+  'ui.usage.no-windows',
   'ui.usage.none',
+  'ui.usage.read',
   'ui.usage.resets',
   'ui.usage.section',
   'ui.usage.series',
@@ -1703,6 +1714,7 @@ export interface MessagePlaceholders {
   'ui.kaizen.tile': 'tile';
   'ui.kaizen.tokens-parts': 'cacheWrite' | 'input' | 'output';
   'ui.kaizen.tokens-unread': 'parts' | 'unread';
+  'ui.kaizen.too-few': never;
   'ui.kept': 'ago';
   'ui.kept.failed': 'ago' | 'reason';
   'ui.loading': never;
@@ -1752,6 +1764,15 @@ export interface MessagePlaceholders {
   'ui.overview.never': never;
   'ui.overview.section': 'section';
   'ui.overview.watcher': 'pid' | 'running';
+  'ui.owner-score.kept': never;
+  'ui.owner-score.note': never;
+  'ui.owner-score.of': 'task';
+  'ui.owner-score.open': never;
+  'ui.owner-score.reason': 'reason';
+  'ui.owner-score.save': never;
+  'ui.owner-score.verdict': 'verdict';
+  'ui.owner-score.was-wrong': never;
+  'ui.owner-score.wrong': never;
   'ui.palette.action': 'action';
   'ui.palette.back': never;
   'ui.palette.close': never;
@@ -2037,7 +2058,6 @@ export interface MessagePlaceholders {
   'ui.top.bell': 'complete' | 'count';
   'ui.top.free': 'name' | 'until';
   'ui.top.start': never;
-  'ui.top.usage': 'five' | 'name' | 'week';
   'ui.top.watcher': 'light';
   'ui.triage.empty': 'ran';
   'ui.triage.ran': 'by';
@@ -2184,7 +2204,9 @@ export interface MessagePlaceholders {
   'ui.usage.line': 'line';
   'ui.usage.meter': 'account' | 'agent' | 'window';
   'ui.usage.no-repo': never;
+  'ui.usage.no-windows': 'why';
   'ui.usage.none': never;
+  'ui.usage.read': 'when';
   'ui.usage.resets': 'when';
   'ui.usage.section': 'section';
   'ui.usage.series': 'account' | 'agent';

@@ -272,14 +272,8 @@ export function checkBranch(project: string, base: { name: string; rules: Branch
 const PUSHED = ' (already pushed)';
 const lineOf = (v: Violation) => `${v.rule} (${v.by}): ${v.at}: ${v.text}`;
 const USAGE = 'usage: node branch-check.mts <pull request> [-R <owner/repo>] [--json] | --branch <name> [--base <branch>] [-R <owner/repo>] [--json]';
-function run(argv: string[]): number {
-  let args: ReturnType<typeof parsed>;
-  const parsed = () => parseArgs({ args: argv, allowPositionals: true, options: { repo: { type: 'string', short: 'R' }, base: { type: 'string' }, branch: { type: 'string' }, json: { type: 'boolean' } } });
-  try { args = parsed(); } catch (e) { console.error(`${message(e)}\n${USAGE}`); return 2; }
-  const { values: { repo: named, base: into, branch, json }, positionals: [pr, ...rest] } = args;
-  if (rest.length || (pr === undefined) === (branch === undefined) || (pr !== undefined && (!/^[1-9]\d*$/.test(pr) || into !== undefined)) || (named !== undefined && !REPO_NAME.test(named)) || [into, branch].some((b) => b !== undefined && !BRANCH.test(b))) { console.error(USAGE); return 2; }
-  const repo = named ?? originRepo(process.cwd());
-  if (!repo) { console.error('the current folder has no origin that names a repository: give -R <owner/repo>'); return 2; }
+// The rules reads of repo that a check needs, with the provider's kept ones where its login can be read.
+function rulesIn(repo: string) {
   const provider = repositoryOf(repo);
   // A login that cannot be read (an Actions token has none) reads the host each time: what is kept is one login's.
   let login: string | undefined;
@@ -292,11 +286,26 @@ function run(argv: string[]): number {
   const own = loader(repo, file ?? undefined).branchRules;
   // What a refused merge named counts too.
   const ownAt = (name: string) => (login === undefined ? own : withLearned(own, learnedBranchRules(provider, login, repo, name)));
+  return { provider, project, rulesOf, ownAt };
+}
+// Pull request n of repo against the rules in force on its base.
+export function checkedPull(repo: string, n: number): Checked {
+  const { provider, rulesOf, ownAt } = rulesIn(repo);
+  const found = provider.pullRequest(repo, n);
+  return checkPull(provider, repo, found, rulesOf(found.baseRefName), ownAt(found.baseRefName));
+}
+function run(argv: string[]): number {
+  let args: ReturnType<typeof parsed>;
+  const parsed = () => parseArgs({ args: argv, allowPositionals: true, options: { repo: { type: 'string', short: 'R' }, base: { type: 'string' }, branch: { type: 'string' }, json: { type: 'boolean' } } });
+  try { args = parsed(); } catch (e) { console.error(`${message(e)}\n${USAGE}`); return 2; }
+  const { values: { repo: named, base: into, branch, json }, positionals: [pr, ...rest] } = args;
+  if (rest.length || (pr === undefined) === (branch === undefined) || (pr !== undefined && (!/^[1-9]\d*$/.test(pr) || into !== undefined)) || (named !== undefined && !REPO_NAME.test(named)) || [into, branch].some((b) => b !== undefined && !BRANCH.test(b))) { console.error(USAGE); return 2; }
+  const repo = named ?? originRepo(process.cwd());
+  if (!repo) { console.error('the current folder has no origin that names a repository: give -R <owner/repo>'); return 2; }
   let checked: Checked & { asked?: string[] };
-  if (pr !== undefined) {
-    const found = provider.pullRequest(repo, Number(pr));
-    checked = checkPull(provider, repo, found, rulesOf(found.baseRefName), ownAt(found.baseRefName));
-  } else {
+  if (pr !== undefined) checked = checkedPull(repo, Number(pr));
+  else {
+    const { project, rulesOf, ownAt } = rulesIn(repo);
     const base = into ?? project?.name;
     if (!base) throw new Error(`${repo} has no default branch: give --base <branch>`);
     checked = checkBranch(process.cwd(), { name: base, rules: rulesOf(base) }, { name: branch!, rules: rulesOf(branch!) }, ownAt(base), namesOf(repo).repository === 'gitlab');

@@ -15,6 +15,7 @@ import { noteOwnerSettings } from '../owner-settings.mts';
 import { pollRepo } from '../poll.mts';
 import { retireClosed } from '../records/closed.mts';
 import { fillOrigins } from '../records/origin.mts';
+import { ownAnswers, pageAnswers } from '../records/page-answers.mts';
 import { writePulls } from '../records/pulls.mts';
 import { finishTake, markTaken, readActiveTakes, releaseOf, takenOf, takenStopped } from '../records/takes.mts';
 import { isTakeRun, unsandboxed } from '../run-journal.mts';
@@ -22,6 +23,7 @@ import { pollLeftover } from '../runs.mts';
 import { clearEndedRuns } from '../runs/end.mts';
 import { flowHooks, settleFlowRuns } from '../runs/ended.mts';
 import { ALERT_POLL } from '../select/alert-runs.mts';
+import type { HostAnswers } from '@cedarloom/contracts/tracker';
 import { expireRefusals, NO_RESULT_ENDS, QUEUE_READ, readCaps, scopesNow, startAll, workersByAgent } from '../starts.mts';
 import { pollJobs } from './job-poll.mts';
 import { crashed, type JobsPoll } from './jobs.mts';
@@ -254,7 +256,14 @@ export function cycle(memory: Memory) {
   try { pollLeftover(poll, repos); } catch (e) { note(poll, 'leftover run', message(e), 'error'); }
   reapServers(poll);
   writeJobs(jobs);
-  writePulls(cfg, repos, poll.pulls, memory.discovered);
+  // After the starts, so none waits for what is only shown.
+  let answers: Map<string, HostAnswers> | undefined, own: HostAnswers | undefined;
+  // The first poll read the login after it copied memory.
+  const self = memory.self ?? '';
+  try { answers = pageAnswers(repos.map(([repo]) => repo), { ...poll, self }); own = ownAnswers(self, memory.heads); } catch (e) { note(poll, 'pages', `their data not read: ${message(e)}`, 'warn'); }
+  // An entry is as old as its list, which the default branches' read before the first turn may have given.
+  for (const [repo, entry] of poll.pulls) entry.polled = memory.heads?.get(repo)?.at ?? entry.polled;
+  writePulls(cfg, repos, poll.pulls, memory.discovered, answers, own);
   try { fillOrigins(repos.map(([repo]) => repo), poll); } catch (e) { note(poll, 'task origins', `not filled, tried again next poll: ${message(e)}`, 'warn'); }
   try { pruneCaps(jobs); } catch (e) { note(poll, 'caps', `not pruned, tried again next poll: ${message(e)}`, 'warn'); }
   try { pruneClosedClaims(jobs); } catch (e) { note(poll, 'taken', `not pruned, tried again next poll: ${message(e)}`, 'warn'); }

@@ -97,6 +97,15 @@ export const viewWith = async (page: Page, answers: Answers, path = '/history'):
   await page.goto(new URL(path, target.url).href);
 };
 
+/** Tells the page that a poll of the watcher ended, as another tab that hears the server's events does. */
+export const polled = (page: Page): Promise<void> =>
+  page.evaluate(() => {
+    const channel = new BroadcastChannel('cedarloom-events');
+    // oxlint-disable-next-line unicorn/require-post-message-target-origin -- a BroadcastChannel takes no target origin
+    channel.postMessage('store.changed');
+    channel.close();
+  });
+
 export const compared = {
   rows: [
     { agent: 'claude-code', key: 'version', suggested: '0.25.0', actual: '0.25.0', state: 'match' },
@@ -258,22 +267,36 @@ export const setup = {
   ],
 };
 export const healthReport = { schema_version: 1, at: '2026-12-20T10:00:00.000Z', checks: [] };
+// An account of cedarloom accounts by its number, with its 5-hour and 7-day use; `extra` replaces fields.
+export const usageAccount = (id: string, fiveHour: number, sevenDay: number, extra: object = {}) => ({
+  id,
+  name: null,
+  active: false,
+  disabled: false,
+  kind: 'subscription',
+  status: 'ok',
+  readAt: '2026-11-19T06:05:00.000Z',
+  fiveHour: { pct: fiveHour, resetsAt: '2026-11-19T08:00:00.000Z' },
+  sevenDay: { pct: sevenDay, resetsAt: '2026-11-22T06:00:00.000Z' },
+  others: [],
+  models: {},
+  lines: { fiveHour: 95, weekly: 95, from: 'default' },
+  ...extra,
+});
+// An agent of cedarloom accounts that the user config lists, with its accounts.
+export const usageAgent = (agent: string, accounts: ReturnType<typeof usageAccount>[], extra: object = {}) => ({
+  agent,
+  provider: 'signed-in',
+  reader: agent,
+  vendor: null,
+  listed: true,
+  state: 'read',
+  accounts,
+  ...extra,
+});
 // An account well under its lines, read twice in the last hours.
 export const usage = {
-  agents: [
-    {
-      agent: 'claude',
-      readAt: '2026-11-19T06:05:00.000Z',
-      accounts: [
-        {
-          account: 1,
-          fiveHour: { pct: 40, resetsAt: '2026-11-19T08:00:00.000Z' },
-          sevenDay: { pct: 60, resetsAt: '2026-11-22T06:00:00.000Z' },
-          lines: { fiveHour: 95, weekly: 95 },
-        },
-      ],
-    },
-  ],
+  agents: [usageAgent('claude', [usageAccount('1', 40, 60)])],
   past: [
     { agent: 'claude', at: '2026-11-19T04:00:00.000Z', fiveHour: [{ account: 1, pct: 20 }] },
     { agent: 'claude', at: '2026-11-19T06:05:00.000Z', fiveHour: [{ account: 1, pct: 40 }] },
@@ -290,6 +313,7 @@ const watcherRuns = {
   findings: [],
 };
 export const dashboards: Answers = {
+  'GET /api/accounts': () => [200, usage],
   'GET /api/health': () => [200, healthReport],
   'GET /api/metrics': () => [200, flow],
   'GET /api/overview': () => [200, overview],
@@ -297,7 +321,6 @@ export const dashboards: Answers = {
   'GET /api/setup': () => [200, setup],
   'GET /api/tasks': () => [200, { tasks: [] }],
   'GET /api/thresholds': () => [200, { stalePollMinutes: 10, failedTaskHours: 24, usageNearPoints: 5 }],
-  'GET /api/usage': () => [200, usage],
   'GET /api/watcher/runs': () => [200, watcherRuns],
 };
 

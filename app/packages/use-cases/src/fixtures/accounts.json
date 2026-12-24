@@ -5,6 +5,7 @@
       "provider": "cswap/cswap",
       "reader": "cswap/cswap",
       "vendor": "anthropic",
+      "listed": true,
       "state": "read",
       "accounts": [
         {
@@ -17,10 +18,12 @@
           "readAt": "2026-12-10T11:58:00.000Z",
           "fiveHour": { "pct": 42, "resetsAt": "2026-12-10T15:00:00.000Z" },
           "sevenDay": { "pct": 61, "resetsAt": "2026-12-14T16:00:00.000Z" },
+          "others": [],
           "models": {
             "fable": {
               "fiveHour": null,
               "sevenDay": { "pct": 4, "resetsAt": "2026-12-14T16:00:00.000Z" },
+              "others": [],
               "group": null
             }
           },
@@ -36,6 +39,7 @@
           "readAt": "2026-12-10T11:58:00.000Z",
           "fiveHour": { "pct": 0, "resetsAt": null },
           "sevenDay": { "pct": 100, "resetsAt": "2026-12-11T19:00:00.000Z" },
+          "others": [],
           "models": {},
           "lines": { "fiveHour": 90, "weekly": 95, "from": "account" }
         }
@@ -46,6 +50,7 @@
       "provider": "signed-in",
       "reader": "codex-auth",
       "vendor": "openai",
+      "listed": true,
       "state": "read",
       "accounts": [
         {
@@ -56,8 +61,9 @@
           "kind": "subscription",
           "status": "ok",
           "readAt": null,
-          "fiveHour": { "pct": 10, "resetsAt": "2026-12-10T14:00:00.000Z" },
-          "sevenDay": { "pct": 22, "resetsAt": "2026-12-15T08:00:00.000Z" },
+          "fiveHour": null,
+          "sevenDay": null,
+          "others": [{ "minutes": 43200, "pct": 1, "resetsAt": "2027-01-08T08:00:00.000Z" }],
           "models": {},
           "lines": { "fiveHour": 70, "weekly": 95, "from": "user" }
         }
@@ -68,6 +74,7 @@
       "provider": "signed-in",
       "reader": "agy usage",
       "vendor": "google",
+      "listed": true,
       "state": "read",
       "accounts": [
         {
@@ -80,10 +87,12 @@
           "readAt": "2026-12-10T11:59:00.000Z",
           "fiveHour": null,
           "sevenDay": null,
+          "others": [],
           "models": {
             "gemini": {
               "fiveHour": { "pct": 14, "resetsAt": "2026-12-10T16:00:00.000Z" },
               "sevenDay": { "pct": 91, "resetsAt": "2026-12-14T12:00:00.000Z" },
+              "others": [],
               "group": "Gemini Models"
             }
           },
@@ -96,6 +105,7 @@
       "provider": "signed-in",
       "reader": "opencode",
       "vendor": null,
+      "listed": true,
       "state": "unknown",
       "why": "opencode not on PATH",
       "accounts": []

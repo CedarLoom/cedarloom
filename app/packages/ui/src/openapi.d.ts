@@ -3713,6 +3713,129 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/score/mine': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          'application/json': {
+            task: string;
+            /** @enum {string} */
+            verdict: 'good' | 'usable' | 'bad';
+            reasons: ('right-result' | 'too-much-code' | 'hard-to-read' | 'asked-too-much' | 'wrong-scope')[];
+            note: string;
+          };
+        };
+      };
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['CommandOutput'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/score/wrong': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          'application/json': {
+            job: string;
+            scorer: string;
+          };
+        };
+      };
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['CommandOutput'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/proposals': {
     parameters: {
       query?: never;
@@ -5625,59 +5748,6 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  '/api/usage': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Default Response */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            'application/json': components['schemas']['Usage'];
-          };
-        };
-        /** @description Default Response */
-        '4XX': {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            'application/json': components['schemas']['Refusal'];
-          };
-        };
-        /** @description Default Response */
-        '5XX': {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            'application/json': components['schemas']['Refusal'];
-          };
-        };
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
   '/api/accounts': {
     parameters: {
       query?: never;
@@ -6714,6 +6784,11 @@ export interface components {
             page: string;
           }
       )[];
+      reads: {
+        repo: string;
+        /** Format: date-time */
+        at: string;
+      }[];
       findings: {
         /** @enum {string} */
         code:
@@ -6942,6 +7017,11 @@ export interface components {
           ahead: number | null;
           dirty: boolean;
         } | null;
+      }[];
+      reads: {
+        repo: string;
+        /** Format: date-time */
+        at: string;
       }[];
       findings: {
         /** @enum {string} */
@@ -7187,6 +7267,11 @@ export interface components {
     };
     WatcherOverviewInput: {
       since: string;
+      reads: {
+        repo: string;
+        /** Format: date-time */
+        at: string;
+      }[];
       health: {
         running: boolean;
         pid: number | null;
@@ -7436,6 +7521,11 @@ export interface components {
         }[];
         createdAt: string | null;
         botChecks: string[];
+      }[];
+      reads: {
+        repo: string;
+        /** Format: date-time */
+        at: string;
       }[];
       findings: {
         /** @enum {string} */
@@ -7971,7 +8061,6 @@ export interface components {
           | 'security'
           | 'security-findings'
           | 'recheck'
-          | 'stale-again'
           | 'gate'
           | 'merge'
           | 'merged'
@@ -8463,6 +8552,21 @@ export interface components {
         repo: string | null;
         issue: number | null;
         pr: number | null;
+        job: string | null;
+        judged: boolean;
+        wrong: boolean;
+      }[];
+      mine: {
+        task: string;
+        /** @enum {string} */
+        verdict: 'good' | 'usable' | 'bad';
+        reasons: ('right-result' | 'too-much-code' | 'hard-to-read' | 'asked-too-much' | 'wrong-scope')[];
+        note: string | null;
+      }[];
+      judges: {
+        judge: string;
+        tasks: number;
+        agreement: number | null;
       }[];
     };
     ScoreTasksInput: {
@@ -9799,43 +9903,13 @@ export interface components {
       }[];
       cut: boolean;
     };
-    UsageInput: {
-      agents: {
-        agent: string;
-        /** Format: date-time */
-        readAt: string;
-        accounts: {
-          account: number;
-          fiveHour: {
-            pct: number;
-            resetsAt: string | null;
-          };
-          sevenDay: {
-            pct: number;
-            resetsAt: string | null;
-          };
-          lines: {
-            fiveHour: number;
-            weekly: number;
-          };
-        }[];
-      }[];
-      past: {
-        agent: string;
-        /** Format: date-time */
-        at: string;
-        fiveHour: {
-          account: number;
-          pct: number;
-        }[];
-      }[];
-    };
     AccountsInput: {
       agents: {
         agent: string;
         provider: string;
         reader: string;
         vendor: string | null;
+        listed: boolean;
         /** @enum {string} */
         state: 'read' | 'unknown';
         why?: string;
@@ -9856,6 +9930,11 @@ export interface components {
             pct: number;
             resetsAt: string | null;
           } | null;
+          others: {
+            pct: number;
+            resetsAt: string | null;
+            minutes: number;
+          }[];
           models: {
             [key: string]: {
               fiveHour: {
@@ -9866,6 +9945,11 @@ export interface components {
                 pct: number;
                 resetsAt: string | null;
               } | null;
+              others: {
+                pct: number;
+                resetsAt: string | null;
+                minutes: number;
+              }[];
               group: string | null;
             };
           };
@@ -9875,6 +9959,15 @@ export interface components {
             /** @enum {string} */
             from: 'account' | 'user' | 'default';
           };
+        }[];
+      }[];
+      past: {
+        agent: string;
+        /** Format: date-time */
+        at: string;
+        fiveHour: {
+          account: number;
+          pct: number;
         }[];
       }[];
     };
@@ -11310,6 +11403,11 @@ export interface components {
             page: string;
           }
       )[];
+      reads: {
+        repo: string;
+        /** Format: date-time */
+        at: string;
+      }[];
       findings: {
         /** @enum {string} */
         code:
@@ -11538,6 +11636,11 @@ export interface components {
           ahead: number | null;
           dirty: boolean;
         } | null;
+      }[];
+      reads: {
+        repo: string;
+        /** Format: date-time */
+        at: string;
       }[];
       findings: {
         /** @enum {string} */
@@ -11783,6 +11886,11 @@ export interface components {
     };
     WatcherOverview: {
       since: string;
+      reads: {
+        repo: string;
+        /** Format: date-time */
+        at: string;
+      }[];
       health: {
         running: boolean;
         pid: number | null;
@@ -12032,6 +12140,11 @@ export interface components {
         }[];
         createdAt: string | null;
         botChecks: string[];
+      }[];
+      reads: {
+        repo: string;
+        /** Format: date-time */
+        at: string;
       }[];
       findings: {
         /** @enum {string} */
@@ -12567,7 +12680,6 @@ export interface components {
           | 'security'
           | 'security-findings'
           | 'recheck'
-          | 'stale-again'
           | 'gate'
           | 'merge'
           | 'merged'
@@ -13059,6 +13171,21 @@ export interface components {
         repo: string | null;
         issue: number | null;
         pr: number | null;
+        job: string | null;
+        judged: boolean;
+        wrong: boolean;
+      }[];
+      mine: {
+        task: string;
+        /** @enum {string} */
+        verdict: 'good' | 'usable' | 'bad';
+        reasons: ('right-result' | 'too-much-code' | 'hard-to-read' | 'asked-too-much' | 'wrong-scope')[];
+        note: string | null;
+      }[];
+      judges: {
+        judge: string;
+        tasks: number;
+        agreement: number | null;
       }[];
     };
     ScoreTasks: {
@@ -14403,43 +14530,13 @@ export interface components {
       }[];
       cut: boolean;
     };
-    Usage: {
-      agents: {
-        agent: string;
-        /** Format: date-time */
-        readAt: string;
-        accounts: {
-          account: number;
-          fiveHour: {
-            pct: number;
-            resetsAt: string | null;
-          };
-          sevenDay: {
-            pct: number;
-            resetsAt: string | null;
-          };
-          lines: {
-            fiveHour: number;
-            weekly: number;
-          };
-        }[];
-      }[];
-      past: {
-        agent: string;
-        /** Format: date-time */
-        at: string;
-        fiveHour: {
-          account: number;
-          pct: number;
-        }[];
-      }[];
-    };
     Accounts: {
       agents: {
         agent: string;
         provider: string;
         reader: string;
         vendor: string | null;
+        listed: boolean;
         /** @enum {string} */
         state: 'read' | 'unknown';
         why?: string;
@@ -14460,6 +14557,11 @@ export interface components {
             pct: number;
             resetsAt: string | null;
           } | null;
+          others: {
+            pct: number;
+            resetsAt: string | null;
+            minutes: number;
+          }[];
           models: {
             [key: string]: {
               fiveHour: {
@@ -14470,6 +14572,11 @@ export interface components {
                 pct: number;
                 resetsAt: string | null;
               } | null;
+              others: {
+                pct: number;
+                resetsAt: string | null;
+                minutes: number;
+              }[];
               group: string | null;
             };
           };
@@ -14479,6 +14586,15 @@ export interface components {
             /** @enum {string} */
             from: 'account' | 'user' | 'default';
           };
+        }[];
+      }[];
+      past: {
+        agent: string;
+        /** Format: date-time */
+        at: string;
+        fiveHour: {
+          account: number;
+          pct: number;
         }[];
       }[];
     };

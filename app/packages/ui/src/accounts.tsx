@@ -1,5 +1,5 @@
 import './accounts.css';
-import { type AccountRole, type Slotted, slotted, usageMeter } from '@cedarloom/core';
+import { type AccountRole, type Slotted, slotted, usageMeter, windowsOf } from '@cedarloom/core';
 import {
   ActionIcon,
   Button,
@@ -18,7 +18,7 @@ import { Ellipsis } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import type { Api } from './api.ts';
 import { ActionDialog } from './extension-actions.tsx';
-import { contextOf, rowContexts, sectionParts, useAccounts } from './accounts-slot.tsx';
+import { contextOf, rowContexts, sectionParts } from './accounts-slot.tsx';
 import { ExtensionSlotSection, ON_SCREEN, SectionControls } from './extension-slot.tsx';
 import { Empty } from './listing.tsx';
 import { dataOf, Shown, useAnswer } from './load.tsx';
@@ -26,6 +26,7 @@ import { language, text } from './message.ts';
 import type { components } from './openapi.d.ts';
 import { Section } from './section.tsx';
 import { timeText } from './task-format.ts';
+import { useAccounts } from './use-accounts.ts';
 import { FOCUS_TOO, UsageBar } from './usage-lines.tsx';
 import { usageText, useUsageShows } from './usage-shows.tsx';
 import { relativeText, useNow } from './when.tsx';
@@ -33,7 +34,7 @@ import { relativeText, useNow } from './when.tsx';
 type Report = components['schemas']['Accounts'];
 type Agent = Report['agents'][number];
 type Account = Agent['accounts'][number];
-type Window = Account['fiveHour'];
+type Windows = Pick<Account, 'fiveHour' | 'sevenDay' | 'others'>;
 type Listed = components['schemas']['ExtensionList'];
 type Action = Listed[number]['actions'][number];
 type Parts = Slotted<Listed[number]>[];
@@ -78,7 +79,7 @@ const Meter = ({
 }: {
   label: string;
   name: string | null;
-  window: NonNullable<Window>;
+  window: { pct: number; resetsAt: string | null };
   line: number;
   near: number;
 }): ReactNode => {
@@ -110,19 +111,19 @@ const Meter = ({
 interface Bucket {
   name: string;
   models: string[];
-  fiveHour: Window;
-  sevenDay: Window;
+  windows: Windows;
 }
 
 const bucketsOf = (account: Account): Bucket[] =>
   [...Map.groupBy(Object.keys(account.models), (model) => account.models[model]?.group ?? model)].map(
     ([name, models]) => {
-      const windows = account.models[models[0] ?? ''];
-      return { name, models, fiveHour: windows?.fiveHour ?? null, sevenDay: windows?.sevenDay ?? null };
+      const windows = account.models[models[0] ?? ''] ?? { fiveHour: null, sevenDay: null, others: [] };
+      return { name, models, windows };
     },
   );
 
-// An account's use of a window: its own meter, then a smaller one per bucket with that window; unknown where it has none.
+// An account's use of its windows shorter than a day, or of the longer ones: its own meters, one of another length than the
+// column's by its length, then a smaller one per bucket with such a window; unknown where it has none.
 const WindowCell = ({
   agent,
   account,
@@ -136,23 +137,38 @@ const WindowCell = ({
   span: Span;
   near: number;
 }): ReactNode => {
-  const line = span === 'fiveHour' ? account.lines.fiveHour : account.lines.weekly;
   const shows = useUsageShows();
-  const own = account[span];
-  const shown = buckets.flatMap(({ name, [span]: window }) => (window === null ? [] : [{ name, window }]));
-  if (own === null && shown.length === 0)
+  const inSpan = (windows: Windows) =>
+    windowsOf(windows, account.lines).filter(({ short }) => short === (span === 'fiveHour'));
+  const named = (window: string) => (window === span ? [] : [window]);
+  const shown = [
+    ...inSpan(account).map((use) => ({ use, name: named(use.window) })),
+    ...buckets.flatMap(({ name, windows }) =>
+      inSpan(windows).map((use) => ({ use, name: [name, ...named(use.window)] })),
+    ),
+  ];
+  if (shown.length === 0)
     return (
       <Text span size="sm" c="dimmed">
         {usageText(null, shows)}
       </Text>
     );
-  const label = (name: string) => text('ui.usage.meter', { agent, account: name, window: span });
   return (
     <Stack gap={4}>
-      {own !== null && <Meter label={label(account.id)} name={null} window={own} line={line} near={near} />}
-      {shown.map(({ name, window }) => (
-        <Meter key={name} label={label(`${account.id} ${name}`)} name={name} window={window} line={line} near={near} />
-      ))}
+      {shown.map(({ name, use }) => {
+        const shownName = name.length === 0 ? null : name.join(' ');
+        const of = name.filter((part) => part !== use.window);
+        return (
+          <Meter
+            key={shownName}
+            label={text('ui.usage.meter', { agent, account: [account.id, ...of].join(' '), window: use.window })}
+            name={shownName}
+            window={use}
+            line={use.line}
+            near={near}
+          />
+        );
+      })}
     </Stack>
   );
 };
@@ -432,9 +448,8 @@ const AccountsTable = ({
 
 // Whether any of the accounts has a window, its own or a bucket's.
 const meteredOf = (accounts: Account[]): boolean =>
-  accounts.some(
-    (account) =>
-      account.fiveHour ?? account.sevenDay ?? bucketsOf(account).some((bucket) => bucket.fiveHour ?? bucket.sevenDay),
+  accounts.some((account) =>
+    [account, ...Object.values(account.models)].some((windows) => windowsOf(windows, account.lines).length > 0),
   );
 
 // An agent's accounts as a table under where its reading comes from, where its lines come from and what a bar's tick marks;
@@ -489,7 +504,7 @@ const AgentAccounts = ({
 
 /**
  * Each agent's accounts as its accounts provider reads them now, with where the reading comes from: a row per account with
- * its name, opaque id and state, its 5-hour and 7-day use against its lines (amber within `app.usageNearPoints`) with a smaller
+ * its name, opaque id and state, its use of each window against its lines (amber within `app.usageNearPoints`) with a smaller
  * meter per quota bucket of its models, and the row actions of approved extensions; then the `accounts.section` slot.
  */
 export const Accounts = ({ client }: { client: Api }): ReactNode => {

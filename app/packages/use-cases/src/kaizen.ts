@@ -1,6 +1,8 @@
 import {
   type DismissType,
   Improvements,
+  type JudgeWrong,
+  type OwnerScore,
   ProposalDismissed,
   ProposalRestored,
   ProposalFiled,
@@ -32,6 +34,21 @@ export const scoreUnscored = (exec: Exec): Promise<Opened<ScoreUnscored>> =>
 /** Grades the due jobs of the tasks with `cedarloom score <owner/repo#n>...`, which calls the judge and spends usage. */
 export const scoreTasks = (exec: Exec, { tasks }: ScoreTasks): Promise<Opened<string>> =>
   printed(exec, 'cedarloom', ['score', ...tasks]);
+
+/** Keeps the owner's own score of a finished task with `cedarloom score <owner/repo#n> --mine`, which calls no judge. */
+export const ownerScore = (exec: Exec, { task, verdict, reasons, note }: OwnerScore): Promise<Opened<string>> =>
+  printed(exec, 'cedarloom', [
+    'score',
+    task,
+    '--mine',
+    verdict,
+    ...reasons.flatMap((reason) => ['--reason', reason]),
+    ...(note === '' ? [] : ['--note', note]),
+  ]);
+
+/** Keeps the owner's verdict that a judge got a check wrong with `cedarloom score --wrong <scorer> --job <job>`. */
+export const judgeWrong = (exec: Exec, { job, scorer }: JudgeWrong): Promise<Opened<string>> =>
+  printed(exec, 'cedarloom', ['score', '--wrong', scorer, '--job', job]);
 
 /** The kaizen skill's ranked causes of the window with their issues and the issues by state, from `cedarloom improvements --json`. */
 export const improvements = (exec: Exec, since: MeasureWindow): Promise<Opened<Improvements>> =>
