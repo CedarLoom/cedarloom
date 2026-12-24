@@ -57,9 +57,10 @@ jobs:
     # The ruleset's code scanning rule does not gate a merge group, and the push to main scans the merged tree.
     if: ${{ github.event_name != 'merge_group' && !github.event.pull_request.draft && (github.event.action != 'edited' || github.event.changes.base) }}
     permissions: { security-events: write, contents: read, actions: read }
-    uses: LandinHaus/workflows/.github/workflows/codeql.yml@5451cd779cb51580a4562ffdd9d8843a836294cf # v0.18.0
+    uses: LandinHaus/workflows/.github/workflows/codeql.yml@8d7f3b524381dfdea9e6a680b726e51ff7764534 # unreleased, LandinHaus/workflows#148
     with:
       languages: '["actions", "javascript-typescript"]'
+      single-job: true # another job takes longer than all languages one after the other
       queries: security-and-quality
 
   # The checks that need no test run: the core checks (REUSE, actionlint, zizmor and check.mjs --only core), each plugin as Claude
