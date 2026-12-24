@@ -128,7 +128,7 @@ export const PullPage = ({ client, reference }: { client: Api; reference: string
         <WithFindings findings={pull.findings}>
           <Header pull={pull} />
           {isOpen(pull) && <Waits pull={pull} client={client} />}
-          <WorkersNow workers={pull.workers} />
+          {(isOpen(pull) || pull.workers.length > 0) && <WorkersNow workers={pull.workers} />}
           <PullTiles pull={pull} />
           <Checks {...pull} />
           <Reviews {...pull} />
