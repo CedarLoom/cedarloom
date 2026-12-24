@@ -713,6 +713,8 @@
           "failure": ["Fehlgeschlagen"],
           "pending": ["Ausstehend"],
           "error": ["Fehler"],
+          "skipped": ["Übersprungen"],
+          "cancelled": ["Abgebrochen"],
           "none": ["Keine"],
           "other": [["checks"]]
         }
@@ -909,6 +911,7 @@
           "latest_merged": ["Zuletzt gemergter Pull Request"],
           "clone": ["Clone"],
           "created_by": ["Erstellt von"],
+          "active": ["Aktive Zeit"],
           "other": [["column"]]
         }
       ]
@@ -2554,7 +2557,14 @@
       [
         "view",
         "select",
-        { "history": ["Verlauf"], "board": ["Board"], "settings": ["Einstellungen"], "other": [["view"]] }
+        {
+          "history": ["Verlauf"],
+          "board": ["Board"],
+          "pulls": ["Pull Requests"],
+          "tasks": ["Aufgaben"],
+          "settings": ["Einstellungen"],
+          "other": [["view"]]
+        }
       ],
       " von ",
       ["repo"]
@@ -2626,6 +2636,117 @@
     "ui.proposals.removal-note": [
       "Er streicht Umfang: Jedes Issue, das er schließt oder dessen Done-when-Punkte er streicht, braucht zuerst das Label cl:removal-ok."
     ],
+    "ui.pull.author": ["von ", ["author"]],
+    "ui.pull.back": ["Alle Pull Requests"],
+    "ui.pull.bot-note": [
+      "Umgesetzt zählt die Threads, die ein späterer Commit beantwortet hat. Threads der Review-Bots nennen keinen Schweregrad."
+    ],
+    "ui.pull.changes": ["Codeänderungen auf GitHub"],
+    "ui.pull.checks": ["Checks von ", ["head"]],
+    "ui.pull.cost-running": ["Unbekannt, solange er läuft"],
+    "ui.pull.done": ["Fertig"],
+    "ui.pull.empty": [
+      [
+        "section",
+        "select",
+        {
+          "waits": ["Auf nichts: keine Branch-Regel ist offen, und er braucht Sie nicht."],
+          "workers": ["Kein Worker arbeitet daran."],
+          "checks": ["Kein Check lief für diesen Commit."],
+          "reviews": ["Kein Review ist erfasst."],
+          "reviews_open": [
+            "Noch nicht bekannt: Reviews und Threads der Review-Bots werden erfasst, sobald der Pull Request gemergt oder geschlossen ist."
+          ],
+          "jobs": ["Kein beendeter Worker ist erfasst."],
+          "task": [
+            "Kein Aufgabeneintrag: CedarLoom hat an diesem Pull Request nicht gearbeitet oder den Eintrag nicht mehr."
+          ],
+          "other": [["section"]]
+        }
+      ]
+    ],
+    "ui.pull.event": [
+      [
+        "key",
+        "select",
+        {
+          "opened": ["Geöffnet"],
+          "push": ["Erster Push"],
+          "ci": ["CI-Runde"],
+          "review": ["Review"],
+          "follow_up": ["Nacharbeit"],
+          "conflict": ["Konfliktlösung"],
+          "owner_wait": ["Warten auf Sie"],
+          "merged": ["Gemergt"],
+          "closed": ["Geschlossen"],
+          "other": [["event"]]
+        }
+      ]
+    ],
+    "ui.pull.findings": [["blocking"], " blockierend, ", ["important"], " wichtig, ", ["minor"], " gering"],
+    "ui.pull.needs-you": ["Wartet auf Sie"],
+    "ui.pull.page": ["Seite des Pull Requests"],
+    "ui.pull.provider": ["Sitzung: ", ["provider"]],
+    "ui.pull.section": [
+      [
+        "section",
+        "select",
+        {
+          "waits": ["Worauf er wartet"],
+          "workers": ["Worker jetzt"],
+          "bot_checks": ["Checks der Review-Bots, nicht abgewartet"],
+          "reviews": ["Reviews"],
+          "timeline": ["Zeitverlauf"],
+          "jobs": ["Frühere Worker"],
+          "task": ["Aufgabe"],
+          "other": [["section"]]
+        }
+      ]
+    ],
+    "ui.pull.status": [
+      [
+        "status",
+        "select",
+        {
+          "open": ["Offen"],
+          "draft": ["Entwurf"],
+          "merged": ["Gemergt"],
+          "closed": ["Geschlossen"],
+          "other": [["status"]]
+        }
+      ]
+    ],
+    "ui.pull.task-link": ["Aufgabe öffnen"],
+    "ui.pull.tile": [
+      [
+        "tile",
+        "select",
+        {
+          "follow_ups": ["Nacharbeiten"],
+          "cost": ["Kosten bisher (Schätzung)"],
+          "cost_running": ["Ohne den laufenden Worker"],
+          "score": ["Punktzahl"],
+          "score_open": ["Steht nach Merge oder Schließen fest"],
+          "other": [["tile"]]
+        }
+      ]
+    ],
+    "ui.pull.timeline-note": [
+      [
+        "ended",
+        "select",
+        {
+          "yes": ["Pushes nach dem ersten werden nicht erfasst."],
+          "other": [
+            "CI-Runden, Reviews und der erste Push werden erfasst, sobald der Pull Request gemergt oder geschlossen ist; spätere Pushes werden nicht erfasst."
+          ]
+        }
+      ]
+    ],
+    "ui.pull.unknown": ["Unbekannt"],
+    "ui.pull.unmet": ["Nicht bereit zum Merge: ", ["rules"]],
+    "ui.pull.watcher": ["Der Watcher: ", ["said"]],
+    "ui.pulls.empty": ["Sie haben keinen offenen Pull Request in den beobachteten Repositorys."],
     "ui.queue.all": [["filter", "select", { "repo": ["Alle Repositorys"], "other": ["Alle Status"] }]],
     "ui.queue.empty": ["Keine Einträge passen zu den Filtern."],
     "ui.queue.filter": [["filter", "select", { "repo": ["Repository"], "other": ["Status"] }]],
@@ -3863,6 +3984,7 @@
           "projects": ["Projekte"],
           "steps": ["Ihre Schritte"],
           "board": ["Board"],
+          "pulls": ["Pull Requests"],
           "inbox": ["Eingang"],
           "home": ["Start"],
           "queue": ["Warteschlange"],
@@ -3900,6 +4022,9 @@
           "coordinator": ["Koordinator"],
           "worker": ["Worker"],
           "fix": ["Fix"],
+          "build": ["Build"],
+          "conflict": ["Konfliktlösung"],
+          "review": ["Review"],
           "other": [["work"]]
         }
       ]

@@ -8,6 +8,7 @@ import { text } from './message.ts';
 import {
   type DraftField,
   isRunDefault,
+  takesModels,
   type TriggerDraft,
   type TriggerEvent,
   type TriggerRow,
@@ -404,7 +405,7 @@ const RunDefaultFields = (props: ModalProps & { draft: TriggerDraft; fields: Fie
         error={errorOn(error, 'limits')}
         withTimezone={!clock && !isProject}
       />
-      {!isProject && <ModelsField {...fields} />}
+      {!isProject && takesModels(draft) && <ModelsField {...fields} />}
       {draft.scope === 'user' && <PrecheckField {...fields} />}
     </>
   );

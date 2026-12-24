@@ -12,6 +12,7 @@ import {
   Clock,
   Coins,
   GitMerge,
+  GitPullRequest,
   Hand,
   Info,
   Lock,
@@ -37,7 +38,15 @@ const LOOKS = {
     failure: ['bad', X],
     error: ['bad', X],
     pending: ['warn', Clock],
+    skipped: ['neutral', Minus],
+    cancelled: ['neutral', CircleSlash],
     none: ['neutral', Minus],
+  },
+  pull: {
+    open: ['accent', GitPullRequest],
+    draft: ['neutral', PencilLine],
+    merged: ['ok', GitMerge],
+    closed: ['neutral', CircleSlash],
   },
   sync: {
     synced: ['ok', Check],

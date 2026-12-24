@@ -76,8 +76,8 @@ const checkPalette = async (page: Page, bugHref: string): Promise<void> => {
   // Without a query each group shows its first four entries and a row for the rest.
   const viewGroup = list.getByRole('group', { name: 'View' });
   await expect(viewGroup.getByRole('option')).toHaveCount(5);
-  await viewGroup.getByRole('option', { name: /Show all \(16\)/ }).click();
-  await expect(viewGroup.getByRole('option')).toHaveCount(16);
+  await viewGroup.getByRole('option', { name: /Show all \(17\)/ }).click();
+  await expect(viewGroup.getByRole('option')).toHaveCount(17);
   await search.fill('> bug');
   expect((await boxOf(palette.locator('.palette-list'))).height).toBe(listBefore.height);
   await expect(list.getByRole('option')).toHaveCount(1);
@@ -108,6 +108,7 @@ const DRAWER_LINKS = [
   'Home',
   'Inbox',
   'Board',
+  'Pull requests',
   'Projects',
   'History',
   'Tasks',
@@ -378,6 +379,7 @@ test('the views group into Work, Monitor and Setup, the main content takes the f
     'Home',
     'Inbox 2',
     'Board',
+    'Pull requests',
     'Projects',
     'History',
     'Tasks',

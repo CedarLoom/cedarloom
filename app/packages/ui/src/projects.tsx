@@ -61,6 +61,12 @@ const Links = ({ repo, clone }: Watched): ReactNode => (
     <Link to="/board" search={{ repo }} aria-label={text('ui.projects.link', { view: 'board', repo })}>
       {text('ui.view', { view: 'board' })}
     </Link>
+    <Link to="/pulls" search={{ repo }} aria-label={text('ui.projects.link', { view: 'pulls', repo })}>
+      {text('ui.view', { view: 'pulls' })}
+    </Link>
+    <Link to="/tasks" search={{ repo }} aria-label={text('ui.projects.link', { view: 'tasks', repo })}>
+      {text('ui.view', { view: 'tasks' })}
+    </Link>
     <Link
       to="/settings"
       search={clone === null ? {} : { clone: repo }}
@@ -256,7 +262,7 @@ const withOldest = <T,>(watched: Answered<T>, read: readonly Renewed<unknown>[])
  * Every watched repository under its organization: its clone and default branch, running workers, open pull requests
  * (those for the owner and those ready to merge), open and ready issues, latest merged pull request, main's checks,
  * last release with the commits since it, the tokens of the last 7 days, and its clone's sync with its upstream and
- * uncommitted changes, with links to its History, Board and Settings. Each figure shows once its read answers; a read
+ * uncommitted changes, with links to its History, Board, Pull requests, Tasks and Settings. Each figure shows once its read answers; a read
  * that fails says so below.
  */
 export const Projects = ({ client, watched }: { client: Api; watched: WatchedRepos }): ReactNode => {
