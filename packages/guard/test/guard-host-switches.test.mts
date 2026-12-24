@@ -64,6 +64,7 @@ test('guard: a file tool sets any host setting but one that turns the hooks or t
     ['Write', { file_path: local, content: '{ "env": { "CEDARLOOM_STATE_DIR": "/srv/x" } }' }],
     ['Write', { file_path: user, content: '{ "model": "opus" }' }],
     ['Write', { file_path: user, content: ENABLED.slice(0, -3) }],
+    ['Write', { file_path: user, content: `${ENABLED}/* open` }],
     ['Edit', { file_path: user, old_string: 'true', new_string: 'false' }],
     ['MultiEdit', { file_path: user, edits: [{ old_string: 'opus', new_string: 'sonnet' }, { old_string: '"cedarloom@cedarloom": true', new_string: '' }] }],
     ['edit', { path: opencode, oldString: '"/opt/cedarloom/plugins/cedarloom"', newString: '' }],

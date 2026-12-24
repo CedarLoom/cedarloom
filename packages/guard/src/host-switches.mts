@@ -61,13 +61,13 @@ const ON = [/"cedarloom@[^"]*"\s*:(?!\s*false)/, /plugins\.["']?cedarloom@/, /ce
 // A JSON text, also with comments and trailing commas (OpenCode's), as its reader takes it, or undefined.
 function json(text: string): unknown {
   try { return JSON.parse(text); } catch { /* with comments, or none */ }
-  // A string without its end runs to the end of the text, so no quote is looked at twice.
-  const bare = text.replace(/("(?:\\[^]|[^"\\])*"?)|\/\/[^\n]*|\/\*[^]*?\*\//g, '$1').replace(/("(?:\\[^]|[^"\\])*"?)|,(?=\s*[}\]])/g, '$1');
+  // A string or comment without its end runs to the end of the text, so none is looked at twice; such a comment stays, as no reader takes it.
+  const bare = text.replace(/("(?:\\[^]|[^"\\])*"?)|\/\/[^\n]*|\/\*(?:[^*]|\*(?!\/))*(\*\/)?/g, (all: string, string?: string, end?: string) => string ?? (all.startsWith('/*') && !end ? all : '')).replace(/("(?:\\[^]|[^"\\])*"?)|,(?=\s*[}\]])/g, '$1');
   try { return JSON.parse(bare); } catch { return undefined; }
 }
 const unmarked = (text: string) => text.replace(/^\uFEFF/, '');
 // The text without its comments, a JSON text with each escape read too, also behind a byte order mark: a comment switches nothing.
-const canon = (text: string) => { const value = json(unmarked(text)); return value === undefined ? text.replace(/("(?:\\.|[^"\\\n])*"|'[^'\n]*')|#[^\n]*/g, '$1') : JSON.stringify(value); };
+const canon = (text: string) => { const value = json(unmarked(text)); return value === undefined ? text.replace(/("(?:\\.|[^"\\\n])*"?|'[^'\n]*')|#[^\n]*/g, '$1') : JSON.stringify(value); };
 // The entries of OpenCode's plugin list that name CedarLoom.
 const entries = (text: string) => { const list = (json(text) as { plugin?: unknown } | null | undefined)?.plugin; return (Array.isArray(list) ? list : []).map((e) => JSON.stringify(e)).filter((e) => /cedarloom/i.test(e)); };
 function turnsOff(before: string, after: string): boolean {
