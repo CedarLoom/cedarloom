@@ -134,9 +134,10 @@ export const settingsRoutes = (
 ): void => {
   const { config, version } = machine;
   const { answer } = replies(version);
-  const kept: KeptSchema = {};
+  // A new one each time, so a read under way at the update leaves its schema in the old one.
+  let kept: KeptSchema = {};
   reset.push(() => {
-    kept.value = undefined;
+    kept = {};
   });
   const routes = app.withTypeProvider<ZodTypeProvider>();
   routes.get('/api/settings', cloneRead(BODIES.settings), async ({ query }, reply) =>

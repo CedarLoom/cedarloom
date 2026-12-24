@@ -167,6 +167,7 @@ describe('a write into a map', () => {
     expect(writes(['watch', 'repos', 'acme/app', 'actions', 'merge'], 'ask')).toEqual(
       unknown('watch.repos.acme/app.actions.merge'),
     );
+    expect(writes(['watch', 'repos', 'my.org/new'], { path: '/work/new' })).toEqual(unknown('watch.repos.my.org/new'));
     const issues = { issues: 'jira', repo: 'acme/app' };
     expect(writes(['providers', 'issueMap', 'WEB'], issues)).toBeNull();
     expect(writes(['providers', 'issueMap', 'acme/site.io'], issues)).toEqual(
@@ -174,6 +175,11 @@ describe('a write into a map', () => {
     );
     expect(writes(['levels', 'my.level', 'merge'], 'ask')).toEqual(unknown('levels.my.level.merge'));
     expect(writes(['providers', 'issueMap'], { 'acme/site.io': issues })).toBeNull();
+  });
+
+  it('refuses to remove a map that holds entries', () => {
+    expect(writes(['watch', 'repos'], null)).toEqual(unknown('watch.repos'));
+    expect(writes(['watch', 'owners'], null)).toEqual(unknown('watch.owners'));
   });
 });
 

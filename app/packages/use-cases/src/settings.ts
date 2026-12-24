@@ -212,7 +212,7 @@ const settingsUnder = async (schema: SchemaNode, exec: Exec, config: ConfigRead)
 
 /** cedarloom's config schema as the last read of the settings gave it, which a write uses; an update of cedarloom drops it. */
 export interface KeptSchema {
-  value?: SchemaNode | undefined;
+  value?: SchemaNode;
 }
 
 const schemaRead = async (exec: Exec, kept: KeptSchema): Promise<Opened<SchemaNode>> => {
@@ -222,8 +222,8 @@ const schemaRead = async (exec: Exec, kept: KeptSchema): Promise<Opened<SchemaNo
 };
 
 /**
- * The Settings view's read: cedarloom's config schema, kept in `kept`, and each scope's settings from the files `cedarloom config show` names,
- * read only, with their secrets left out. The user scope is the user config without owners and repos, the owner and local
+ * The Settings view's read: cedarloom's config schema, kept in `kept`, and each scope's settings from the files `cedarloom
+ * config show` names, read only, with their secrets left out. The user scope is the user config without owners and repos, the owner and local
  * scopes its entries of the owner and of the repository whose folder `exec` runs in, the project scope that folder's cedarloom.json, never through a link.
  */
 export const settingsRead = async (exec: Exec, config: ConfigRead, kept: KeptSchema): Promise<Opened<SettingsRead>> => {

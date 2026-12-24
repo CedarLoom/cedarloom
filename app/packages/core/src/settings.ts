@@ -278,10 +278,11 @@ const fixedAt = (schema: SchemaNode, node: SchemaNode, key: string, isEntry: boo
 };
 
 // Whether cedarloom config set reads the entry key at `index` of a path back as this one. It splits a key at its dots, but takes an
-// owner/repo name in watch up to the last segment, or up to the one before where the last names a key of the repository's entry.
+// owner/repo name in watch, whose owner has no dot, up to the last segment, or up to the one before where the last names a key of the
+// repository's entry.
 const isReadBack = (path: string[], index: number, entry: SchemaNode): boolean => {
   const key = path[index] ?? '';
-  if (path[0] !== 'watch' || !key.includes('/')) return !key.includes('.');
+  if (path[0] !== 'watch' || !/^[^./]+\//.test(key)) return !key.includes('.');
   if (index === path.length - 2) return true;
   return index === path.length - 1 && own(entry.properties, key.slice(key.lastIndexOf('.') + 1)) === undefined;
 };
@@ -354,15 +355,18 @@ const isAllowedTarget = (schema: SchemaNode, node: SchemaNode | null, path: stri
   node !== null && (isField(node) || (value === null && isRemovableEntry(schema, node, path)));
 
 // Whether a target takes the value: as a field, or a new entry of fixed keys as a whole object. An entry the scope does not hold has
-// nothing to remove.
-const takes = (schema: SchemaNode, { node, isNew }: Target, path: string[], value: JsonValue | undefined): boolean =>
-  !(isNew && value === null) && (isAllowedTarget(schema, node, path, value) || (isNew && isObject(value)));
+// nothing to remove, and a map that holds entries is not removed as a whole.
+const takes = (schema: SchemaNode, target: Target, path: string[], value: JsonValue | undefined): boolean => {
+  const { node, isNew } = target;
+  if (value === null && (isNew || heldEntries(node, target.value).length > 0)) return false;
+  return isAllowedTarget(schema, node, path, value) || (isNew && isObject(value));
+};
 
 /**
  * Why a setting may not go to `cedarloom config set` from the Settings view, else null: a key the schema does not name as a
  * field (or removable nested entry / feature override when removing with null), a map entry whose key does not fit or that
- * config set would read as another key, a key of an entry of fixed keys or a removal of an entry its scope does not hold; a
- * scope the schema does not allow it in; a local or project scope without a repository.
+ * config set would read as another key, a key of a new entry of fixed keys, or a removal of an entry its scope does not hold
+ * or of a map that holds entries; a scope the schema does not allow it in; a local or project scope without a repository.
  */
 export const settingRefusal = (
   { schema, values, repo }: Omit<SettingsRead, 'hidden' | 'sources' | 'resolved' | 'inEffect'>,
