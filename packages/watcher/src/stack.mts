@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { hookFreeGit } from '@cedarloom/shared/git';
 import { checkStates } from '@cedarloom/config/merge';
 import { BRANCH } from '@cedarloom/config/policy';
+import { uncut } from './common.mts';
 import { withoutBots } from './watch.mts';
 import { REPOSITORY_PROVIDERS, type OpenPullRequest } from '@cedarloom/contracts/tracker';
 
@@ -106,6 +107,7 @@ export function restack(clone: string, { branch, head, onto, from, sign }: { bra
     }
     const tip = own('rev-parse', '--verify', 'HEAD^{commit}').trim();
     fence();
+    uncut();
     // The lease pins the push to the head the decision read: a push since then rejects it.
     own('push', '--quiet', `--force-with-lease=refs/heads/${branch}:${head}`, 'origin', `${tip}:refs/heads/${branch}`);
     return tip;

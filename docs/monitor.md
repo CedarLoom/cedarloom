@@ -196,6 +196,7 @@ An event names `at` (UTC), `repo` (`owner/repo`), `issue` and `pr` (`null` where
   - `no result`: it failed with no result file the watcher could read;
   - `rerun`: its worker found no cause in the code and asked for a rerun of the failed runs, which the watcher runs for a red fix flow run's build worker, with the text `asked for a rerun: <its cause>` when it gave no reason ([Red default branch](watcher/follow-ups.md#red-default-branch));
   - `github 5xx`: its reason or the provider's names a GitHub server error (HTTP 5xx), after which a build is retried once;
+  - `branch moved`: its pull request's branch got new commits or went away while it ran, so it ended its review or its push was refused;
   - `conflict`: a conflict worker failed, or its reason names a merge conflict or a conflict with another branch;
   - `checks red`: it failed with a reason that names red or failing checks;
   - `other`: it failed for another reason, or ended without a pull request;

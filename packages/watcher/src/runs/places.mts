@@ -144,15 +144,16 @@ export function mergeTargetsOf(state: RunState, step: string, place: Place, occu
 }
 
 // The steps of state that ended, as advanceFlow replays them: a step that ended without a transition threw.
-export const completedOf = (state: RunState): CompletedStep[] => state.steps.filter((s) => s.status !== 'running').map((s) => ({ step: s.step, ...placeOf(s), ...(s.transition !== undefined ? { outcome: s.transition, ...(s.selectedIndex === undefined ? {} : { selectedIndex: s.selectedIndex }) } : { error: s.reason ?? `step ${s.step} failed` }) }));
+export const completedOf = (state: RunState): CompletedStep[] => state.steps.filter((s) => s.status !== 'running').map((s) => ({ step: s.step, ...placeOf(s), ...(s.round === undefined ? {} : { round: s.round }), ...(s.transition !== undefined ? { outcome: s.transition, ...(s.selectedIndex === undefined ? {} : { selectedIndex: s.selectedIndex }) } : { error: s.reason ?? `step ${s.step} failed` }) }));
 
 // Whether the last start of step at place in state is still open.
 export const running = (state: RunState, step: string, place: Place) => state.steps.findLast((s) => s.step === step && atPlace(s, place))?.status === 'running';
 
-// Records the start of step at place, unless a start of it there is still open (a poll that stopped while it ran); gives whether it did.
-export function started(runId: string, step: FlowStep, place: Place): boolean {
+// Records the start of step at place, in round of the review loop where it stands in one, unless a start of it there is still open (a poll that
+// stopped while it ran); gives whether it did.
+export function started(runId: string, step: FlowStep, place: Place, round?: number): boolean {
   if (running(reduceRun(runId, readJournal(runId).events), step.id, place)) return false;
-  appendEvent(runId, { event: 'step.started', step: step.id, kind: step.kind, ...placeFields(place) });
+  appendEvent(runId, { event: 'step.started', step: step.id, kind: step.kind, ...(round === undefined ? {} : { round }), ...placeFields(place) });
   return true;
 }
 

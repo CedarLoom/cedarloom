@@ -40,6 +40,8 @@ const scoredTask: Task = {
   jobs: [
     {
       kind: 'build',
+      step: 'build',
+      start: '2026-12-08T08:00:00.000Z',
       agent: 'codex',
       outcome: 'merged',
       tokens: [
@@ -51,6 +53,8 @@ const scoredTask: Task = {
     },
     {
       kind: 'follow-up',
+      step: 'follow-up',
+      start: '2026-12-08T08:00:00.000Z',
       agent: 'codex',
       outcome: 'merged',
       tokens: [
@@ -77,6 +81,8 @@ const failedTask: Task = {
   jobs: [
     {
       kind: 'build',
+      step: 'build',
+      start: '2026-12-08T08:00:00.000Z',
       agent: 'codex',
       outcome: 'failed',
       tokens: null,

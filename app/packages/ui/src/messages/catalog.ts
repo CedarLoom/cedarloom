@@ -438,6 +438,7 @@ export const MESSAGE_IDS = [
   'ui.flows.edit.instruction-inline',
   'ui.flows.edit.instruction-mode',
   'ui.flows.edit.kind',
+  'ui.flows.edit.loop',
   'ui.flows.edit.merge-from',
   'ui.flows.edit.model',
   'ui.flows.edit.model-role',
@@ -1564,6 +1565,7 @@ export interface MessagePlaceholders {
   'ui.flows.edit.instruction-inline': never;
   'ui.flows.edit.instruction-mode': never;
   'ui.flows.edit.kind': never;
+  'ui.flows.edit.loop': never;
   'ui.flows.edit.merge-from': never;
   'ui.flows.edit.model': never;
   'ui.flows.edit.model-role': never;

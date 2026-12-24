@@ -156,6 +156,9 @@ test('cli: overview waits: --json sums the waits by cause of the tasks that ende
     closed(2, 12, ago(72), { start: ago(76), end: ago(73) }),
     { event: 'queued', at: ago(9), repo: 'o/r', issue: 3, pr: null },
     { event: 'claimed', at: ago(5), repo: 'o/r', issue: 3, pr: null },
+    // Left the queue an hour ago without a start: its 300 hours there are no wait of a task.
+    { event: 'queued', at: ago(301), repo: 'o/r', issue: 4, pr: null },
+    { event: 'dequeued', at: ago(1), repo: 'o/r', issue: 4, pr: null, state: 'stopped', closedBy: null },
   ].map((e) => JSON.stringify(e)).join('\n'));
   const bin = join(home, 'bin');
   mkdirSync(bin);

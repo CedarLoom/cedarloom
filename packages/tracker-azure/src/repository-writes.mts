@@ -2,7 +2,7 @@
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { basename } from 'node:path';
-import type { RepositoryProvider } from '@cedarloom/contracts/tracker';
+import { asOneComment, type RepositoryProvider } from '@cedarloom/contracts/tracker';
 import { httpError, uploadBelow, uploadImages } from '@cedarloom/providers/tracker/http';
 import { azureLinks, originFromCwd } from './links.mts';
 import { API_VERSION, type AzureApi, type AzurePr, type AzureThread, enc, isSystemComment, NIL_GUID, targetOf, validateId, validateSha } from './repository-api.mts';
@@ -124,6 +124,7 @@ export const azureWrites = (api: AzureApi) => {
       }
     },
 
+    reviewPullRequest(repo, n, _head, body, comments) { this.commentPullRequest!(repo, n, asOneComment(body, comments)); },
     replyInThread: (repo, n, comment, body) => {
       const resolved = repo ?? originFromCwd();
       const t = targetOf(resolved);

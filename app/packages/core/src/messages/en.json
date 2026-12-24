@@ -150,7 +150,8 @@
       ["command"],
       " stopped with exit code ",
       ["exitCode"],
-      " after a warning, so parts of this view may be missing. Run it in a terminal to see the warning."
+      " after a warning, so parts of this view may be missing",
+      ["message", "select", { "null": [". Run it in a terminal to see the warning."], "other": [": ", ["message"]] }]
     ],
     "command.shape": [
       ["command"],
@@ -159,23 +160,14 @@
       " in a form cedarloom-app ",
       ["app"],
       " cannot read",
-      ["version", "select", { "null": [], "other": [", with ", ["program"], " ", ["version"], " installed"] }],
+      ["version", "select", { "null": [], "other": [", with cedarloom ", ["version"], " installed"] }],
       ". ",
       [
         "version",
         "select",
         {
           "null": ["Update the older of the two, then load this page again."],
-          "other": [
-            [
-              "program",
-              "select",
-              {
-                "cedarloom": ["It is at the version of this app, so this is a fault of CedarLoom; please report it."],
-                "other": ["Update the older of the two, then load this page again."]
-              }
-            ]
-          ]
+          "other": ["It is at the version of this app, so this is a fault of CedarLoom; please report it."]
         }
       ]
     ],

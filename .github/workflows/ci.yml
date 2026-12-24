@@ -198,6 +198,10 @@ jobs:
           npm pack ./cli --pack-destination "$RUNNER_TEMP"
           npm install --global --prefix "$RUNNER_TEMP/prefix" --no-audit --no-fund "$RUNNER_TEMP"/cedarloom-cli-*.tgz
           "$RUNNER_TEMP/prefix/bin/cedarloom" --help
+          # Outside the repository, as installed. doctor exits 1 on a machine without the plugin, so its report decides.
+          cd "$(mktemp -d)"
+          HOME="$PWD" "$RUNNER_TEMP/prefix/bin/cedarloom" doctor --json > report.json || true
+          jq -e '.checks | length > 0' report.json
 
   # The CLI's programs on Windows, on the release pull request only (its branch starts with release-please--; handbook decision 0018): a .cmd program such as npm.cmd found on PATH and run, and one past its time limit ended with
   # the program it started (cli/test/windows-programs.test.mts).

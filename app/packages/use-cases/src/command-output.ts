@@ -11,7 +11,7 @@ import { z } from 'zod';
 import { type Exec, type Executed, stoppedEarly } from './command-runner.ts';
 import type { Opened } from './opened.ts';
 
-type Command = Parameters<Exec>[0];
+type Command = 'cedarloom';
 
 // The most of a command's text a refusal carries, so a long crash output stays a short message and header.
 const SAID = 500;
@@ -36,21 +36,27 @@ const shortened = (params: Params): Params =>
     Object.entries(params).map(([name, value]) => [name, typeof value === 'string' ? cut(value) : value]),
   );
 
-// A command that exited with another code than 0, with what it said on stderr (null when nothing), such as why it refused,
-// on one line and cut after SAID characters.
+// What a command said on stderr, on one line and cut after SAID characters; null when nothing.
+const saidOn = (stderr: string): string | null => {
+  const said = stderr
+    .trim()
+    .split(/\s*\n\s*/)
+    .join(' ');
+  return said === '' ? null : cut(said);
+};
+
+// A command that exited with another code than 0, with what it said, such as why it refused.
 export const failed = (
   command: Command,
   args: readonly string[],
   { exitCode, stderr }: { exitCode: number; stderr: string },
 ): { ok: false; refusal: Refusal } => {
-  const said = stderr
-    .trim()
-    .split(/\s*\n\s*/)
-    .join(' ');
-  const message = said === '' ? null : cut(said);
   return {
     ok: false,
-    refusal: { code: 'command.failed', params: { command: [command, ...args].join(' '), exitCode, message } },
+    refusal: {
+      code: 'command.failed',
+      params: { command: [command, ...args].join(' '), exitCode, message: saidOn(stderr) },
+    },
   };
 };
 
@@ -162,11 +168,12 @@ export const document = async <T>(
   if (json === undefined) return { ok: false, refusal: { code: 'command.unreadable', params: { command: line } } };
   // JSON of another shape: the first field the schema refuses, and what printed it.
   const [issue] = parsed.error.issues;
+  // The version of the plugin, whose scripts print the documents, so the owner can tell which side is older.
+  const asked = await capabilities(exec);
   const params = {
     command: line,
-    program: command,
     ...(issue === undefined ? {} : mismatchOf(json, schema, issue)),
-    ...(await printedBy(exec, command)),
+    version: typeof asked === 'string' ? null : asked.version,
   };
   return { ok: false, refusal: { code: 'command.shape', params } };
 };
@@ -196,17 +203,6 @@ export const capabilities = async (exec: Exec): Promise<PrintedVersion | 'missin
   return version === null ? 'unknown' : { version };
 };
 
-// The version of a command that printed a document of another shape, so the owner can tell which side is older; for cedarloom
-// the version of its plugin, whose scripts print the documents.
-const printedBy = async (exec: Exec, command: Command): Promise<Record<string, string | null>> => {
-  if (command !== 'cedarloom') {
-    const asked = await exec(command, ['--version']);
-    return { version: asked !== null && asked.exitCode === 0 ? extractCliVersion(asked.stdout) : null };
-  }
-  const asked = await capabilities(exec);
-  return { version: typeof asked === 'string' ? null : asked.version };
-};
-
 // The document of a command that prints a whole one only with exit code 0.
 export const whole = async <T>(
   exec: Exec,
@@ -219,7 +215,7 @@ export const whole = async <T>(
   return read.value.exitCode === 0 ? { ok: true, value: read.value.data } : failed(command, args, read.value);
 };
 
-// The document of a cedarloom read that prints it whole, or with exit code 1 after a warning, and then a warning.
+// The document of a cedarloom read that prints it whole, or with exit code 1 after a warning, and then a finding with that warning.
 export const partial = async <T extends object>(
   exec: Exec,
   args: readonly string[],
@@ -227,8 +223,8 @@ export const partial = async <T extends object>(
 ): Promise<Opened<T & { findings: Finding[] }>> => {
   const read = await document(exec, 'cedarloom', args, schema);
   if (!read.ok) return read;
-  const { data, exitCode } = read.value;
-  const params = { command: ['cedarloom', ...args].join(' '), exitCode };
+  const { data, exitCode, stderr } = read.value;
+  const params = { command: ['cedarloom', ...args].join(' '), exitCode, message: saidOn(stderr) };
   const findings: Finding[] = exitCode === 0 ? [] : [{ code: 'command.partial', severity: 'warning', params }];
   return { ok: true, value: { ...data, findings } };
 };

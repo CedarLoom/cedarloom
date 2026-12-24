@@ -22,7 +22,7 @@ const { result: RESULT } = workerTools;
 function unreadJob(p: JobsPoll, job: Job): boolean {
   const { cfg, jobs, wall, aside } = p;
   // A task a person took (`take`) holds its slot and its pull request or branch, its time an owner wait, and the watcher leaves it
-  // alone, status unread, until its handback: no stop, nudge, continue, question, label or end.
+  // alone, status unread, until its handback or its pull request's close: no stop, nudge, continue, question, label or end.
   if (isTaken(job)) {
     wait(job, 'owner', Date.now());
     hold(p, job);

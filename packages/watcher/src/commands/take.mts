@@ -19,7 +19,7 @@ import { HANDBACK_USAGE, TAKE_USAGE } from './usage.mts';
 
 // `take <owner/repo#n>`: a person takes the live job of a task, its issue or pull request, from the watcher through the run journal
 // (runs/<runId>/journal.jsonl under journal.jsonl.lock): take stops the job's worker (stopForTake) and hands over its worktree, and until
-// its handback the watcher holds the job's slot and its pull request or branch and does not follow up, continue or merge it (cycle).
+// its handback, or its pull request's close, the watcher holds the job's slot and its pull request or branch and does not follow up, continue or merge it (cycle).
 // take refuses a task with no running job of the watcher (not handled, stopped, out of time, set aside, waiting after its usage limit,
 // ended or a regenerate job) and a task taken by any of its keys (keysOf).
 export function takeCommand(target: string) {

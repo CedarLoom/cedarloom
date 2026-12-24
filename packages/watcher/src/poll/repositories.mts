@@ -92,7 +92,7 @@ export function readHeads(repos: [string, string | undefined][], memory: Memory)
   for (const [provider, group] of byProvider) for (let i = 0; i < group.length; i += 50) {
     const part = group.slice(i, i + 50);
     // The size of each list asked, 0 for none: at most LISTED pull requests a query, so it stays well below GitHub's node limit, which
-    // counts each list's labels and checks as asked; a repository past it lists by gh pr list (pollRepo).
+    // counts each list's labels, checks and files as asked; a repository past it lists by gh pr list (pollRepo).
     let left = LISTED;
     const asked = part.map(([repo]) => {
       const last = before.get(repo.toLowerCase()) ?? 0;

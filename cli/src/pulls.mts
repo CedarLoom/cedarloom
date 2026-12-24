@@ -6,7 +6,7 @@ import { REPO_NAME } from '@cedarloom/contracts/names';
 import { writeFileAtomic } from '@cedarloom/shared/atomic-write';
 import { Usage } from './arguments.mts';
 import { configIn, configsOf, host, hostEach, type Labels, labelsFor, labelsOf, pluginScript, repoConfigOf, type Resolved, resolving, stateFolder, watcherAsync } from './plugin.mts';
-import { LOCAL_TTL, type PolledBucket, polledRepos, type Pr, type PrCheck, readPolledPulls, unchanged } from './polled-pulls.mts';
+import { LOCAL_TTL, newestOnly, type PolledBucket, polledRepos, type Pr, type PrCheck, readPolledPulls, unchanged } from './polled-pulls.mts';
 import { gate, started } from './process.mts';
 import { cedarloomFile, cedarloomFiles, watchedRepos } from './repositories.mts';
 import { readAt, storedAnswer } from './stored.mts';
@@ -57,7 +57,7 @@ async function readOpenPrs(notRead: (text: string) => void, refresh = false): Pr
     }
     names.set(repo, own);
     const bucket = polledOnly ? cached?.fresh.get(repo.toLowerCase()) : unchanged(cached, repo);
-    if (bucket) { readAt(repo, bucket.polled); freshRepos.push([repo, bucket]); } else staleRepos.push(repo);
+    if (bucket) { readAt(repo, bucket.polled); newestOnly(repo, bucket.cut, bucket.prs.length); freshRepos.push([repo, bucket]); } else staleRepos.push(repo);
   }
   const byRepo = new Map<string, string[]>();
   const step = (repo: string, pr: Pick<Pr, 'labels' | 'isDraft' | 'isCrossRepository' | 'headRefName'>) => isOwnersStep(pr, names.get(repo)!) || isMergeStep(pr, names.get(repo)!);
@@ -90,8 +90,8 @@ async function readOpenPrs(notRead: (text: string) => void, refresh = false): Pr
       }
       readAt(repo);
       // shortcut: the newest 100 open pull requests only; read on once a repository has more.
-      if ((answer instanceof Error ? 0 : answer?.[0]?.count ?? 0) > 100) warn(`${repo}: only the newest 100 open pull requests are read`);
-      return page.filter((pr) => step(repo, pr)).map((pr) => [`${repo}#${pr.number}`, repo, { ...pr, state: 'OPEN', files: [], changedFiles: 0 }]);
+      newestOnly(repo, (answer instanceof Error ? 0 : answer?.[0]?.count ?? 0) > 100, 100);
+      return page.filter((pr) => step(repo, pr)).map((pr) => [`${repo}#${pr.number}`, repo, { ...pr, state: 'OPEN', files: [], changedFiles: null }]);
     });
     const withSteps = [...new Set(possible.map(([, repo]) => repo))];
     const files = await cedarloomFiles(withSteps);
@@ -221,11 +221,12 @@ export function comesBack(repo: string, pr: Pr): Promise<string[] | null> {
   })());
   return files;
 }
-// The reason's part for comesBack: at most 3 paths and a count; with none among fewer files than it changes, that the rest is unread.
+// The reason's part for comesBack: at most 3 paths and a count; with none among fewer files than it changes, that the rest or all are unread.
 export async function backText(repo: string, pr: Pr): Promise<string> {
   const files = await comesBack(repo, pr);
   if (files === null) return '';
   if (files.length) return `; comes back after removal: changes ${files.slice(0, 3).join(', ')}${files.length > 3 ? ` and ${files.length - 3} more` : ''}; merge or close it yourself`;
+  if (pr.changedFiles === null) return '; its changed files are not read: the label may come back after removal';
   return pr.changedFiles > pr.files.length ? `; ${pr.files.length} of its ${pr.changedFiles} changed files read: the label may come back after removal` : '';
 }
 export const UNMERGEABLE: Record<string, string> = { DIRTY: 'a merge conflict', BEHIND: 'behind its base', UNSTABLE: 'a failed check', CLEAN: 'a check not green' };

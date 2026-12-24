@@ -267,6 +267,9 @@ test('gitea: every RepositoryProvider operation keeps the contract against docum
   assert.throws(() => callOp('removePullRequestLabel', 'acme/app', 12, 'absent'), /HTTP 404/);
   assert.equal(callOp('commentPullRequest', 'acme/app', 12, 'Note'), 'https://gitea.example.com/acme/app/pulls/12#issuecomment-204');
 
+  callOp('reviewPullRequest', 'acme/app', 12, 'a'.repeat(40), 'Two findings', [{ path: 'src/a.ts', line: 3, body: 'broken' }]);
+  assert.deepEqual(calls.at(-1)!.body, { body: 'Two findings\n\n`src/a.ts:3`\n\nbroken' });
+
   // Every single RepositoryProvider operation must be exercised.
   assert.deepEqual(Object.keys(on).filter((k) => !exercised.has(k)), []);
   // Auth token goes in headers, never URL.

@@ -190,7 +190,7 @@ const renameTarget = (step: FlowStep, oldId: string, nextId: string): FlowStep =
 
 const REQUIRED_STEP_KEYS = new Set(['id', 'kind', 'writeAccess']);
 const KIND_FIELDS: Record<string, readonly string[]> = {
-  skill: ['stage', 'role', 'modelRole', 'agent', 'model', 'effort', 'skill', 'text', 'when', 'transitions'],
+  skill: ['stage', 'role', 'modelRole', 'agent', 'model', 'effort', 'skill', 'text', 'when', 'loop', 'transitions'],
   instruction: ['stage', 'role', 'modelRole', 'agent', 'model', 'effort', 'text', 'file', 'when', 'transitions'],
   script: ['stage', 'role', 'script', 'args', 'run', 'exits', 'when', 'transitions'],
   gate: ['stage', 'role', 'gateKind', 'transitions'],
@@ -202,6 +202,16 @@ const KIND_FIELDS: Record<string, readonly string[]> = {
 
 /** Whether a step of kind may name the labels its ticket needs to run it. */
 export const takesWhen = (kind: string): boolean => KIND_FIELDS[kind]?.includes('when') ?? false;
+
+/** The rounds a review loop may have, and those of one that names none. */
+export const LOOP_ROUNDS = { max: 10, default: 3 } as const;
+
+/** The rounds of the review loop a step starts, null for a step that starts none. */
+export const loopRounds = (step: FlowStep): number | null => {
+  const loop = step['loop'];
+  if (!isRecord(loop)) return null;
+  return typeof loop['rounds'] === 'number' ? loop['rounds'] : LOOP_ROUNDS.default;
+};
 
 export type WhenKey = 'has' | 'lacks';
 

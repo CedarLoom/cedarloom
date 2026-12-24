@@ -351,6 +351,7 @@
               "refused",
               "rerun",
               "github 5xx",
+              "branch moved",
               "conflict",
               "checks red",
               "out of time",
