@@ -1,9 +1,10 @@
-// packages/shared/test/temp.mts: a run's temp folders are gone after a failed or stopped run, and an old ended run's folder at the next one.
+// packages/shared/test/temp.mts and plugin-test-env.mjs: a run's temp folders are gone after a failed or stopped run, and an old ended run's folder at the next one.
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, utimesSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { gone } from '../../packages/shared/test/leftovers.mts';
 import { testFolder } from '../../packages/shared/test/temp.mts';
 
 const helper = new URL('../../packages/shared/test/temp.mts', import.meta.url).href;
@@ -27,4 +28,19 @@ test('a run removes the folders older than a day of ended runs, and no other', (
   }
   run(base, '');
   assert.deepEqual(folders.map((name) => existsSync(join(base, name))), [false, true, true, true]);
+});
+
+test('a killed test process leaves no process it detached', { skip: process.platform === 'win32' }, async () => {
+  const base = testFolder('temp-');
+  const child = spawn(process.execPath, ['--import', new URL('plugin-test-env.mjs', import.meta.url).href, '--input-type=module', '-e', `import { spawn } from 'node:child_process';
+const left = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { detached: true, stdio: 'ignore' });
+console.log(left.pid);
+setInterval(() => {}, 1000);`], { env: { PATH: process.env.PATH, TMPDIR: base }, stdio: ['ignore', 'pipe', 'inherit'] });
+  const left = Number(await new Promise((done) => child.stdout.once('data', done)));
+  try {
+    child.kill('SIGKILL');
+    assert.ok(await gone(left));
+  } finally {
+    try { process.kill(left, 'SIGKILL'); } catch { /* it ended */ }
+  }
 });

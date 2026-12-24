@@ -41,6 +41,35 @@ test('cli: a started watcher ended by SIGTERM logs one end line, which status pr
   assert.match(readFileSync(log, 'utf8'), / error supervisor ended: signal SIGTERM after \d+ s, 0 workers alive\n/);
 });
 
+test('cli: start replaces a running watcher of another version, and refuses beside one of its own', (t) => {
+  const { home, cli } = setup('{}\n');
+  stopAfter(t, home);
+  const bin = join(home, 'bin');
+  mkdirSync(bin);
+  writeFileSync(join(bin, 'gh'), '#!/bin/sh\necho "[]"\n', { mode: 0o755 });
+  // No service manager answers, so start runs the supervisor itself.
+  for (const name of ['launchctl', 'systemctl']) writeFileSync(join(bin, name), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+  const run = cli.env({ PATH: `${bin}:/usr/bin:/bin` });
+  const pid = () => JSON.parse(readFileSync(join(home, 'state', 'cedarloom', 'watcher', 'watcher.json'), 'utf8')).supervisor.pid;
+  assert.equal(run('start').status, 0);
+  const old = pid();
+  const again = run('start');
+  assert.equal(again.status, 1);
+  assert.match(again.stderr, /a watcher runs already/);
+  assert.equal(pid(), old);
+  // The plugin's next version, in a folder of its own.
+  const folder = copyPlugin(join(home, 'new-version'));
+  const release = join(folder, 'release.json');
+  writeFileSync(release, JSON.stringify({ ...JSON.parse(readFileSync(release, 'utf8')), version: '99.0.0' }));
+  const list = join(home, 'claude', 'plugins', 'installed_plugins.json');
+  writeFileSync(list, readFileSync(list, 'utf8').replace(JSON.stringify(join(PLUGINS, 'cedarloom')), JSON.stringify(folder)));
+  const replaced = run('start');
+  assert.equal(replaced.status, 0, replaced.stderr);
+  assert.match(replaced.stdout, /still runs; .+ replaces it\n[^]*watcher started/);
+  assert.notEqual(pid(), old);
+  assert.throws(() => process.kill(old, 0), 'the old supervisor ended');
+});
+
 test('cli: start prints no sandbox warning in an attended mode or under srt', (t) => {
   const started = (user: string) => {
     const { home, cli } = setup(user);

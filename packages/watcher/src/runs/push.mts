@@ -9,7 +9,7 @@ import { workerTools } from '@cedarloom/providers/session/registry';
 import { escaped } from '@cedarloom/shared/child';
 import { hookFreeGit } from '@cedarloom/shared/git';
 import { agentPost } from '@cedarloom/shared/thread';
-import { type Job, log, message, repositoryOf } from '../common.mts';
+import { type Job, log, message, repositoryOf, uncut } from '../common.mts';
 import { ownerOnly, unsafe } from '../merge-checks.mts';
 import { changesOf } from './changes.mts';
 import { ensureDecisionRecord } from './decisions.mts';
@@ -54,6 +54,7 @@ export function pushPullRequest(runId: string, state: RunState) {
   if (at !== nextHead) {
     const leased = pushed ?? continued;
     if (at !== leased) throw new Error(`branch ${branch} holds ${at ?? 'nothing'}, which the run did not push${continued === null ? '' : ` or continue`}`);
+    uncut();
     try { git('push', '--quiet', `--force-with-lease=refs/heads/${branch}:${leased ?? ''}`, 'origin', `${nextHead}:refs/heads/${branch}`); } catch (e) { throw new Unread(`${nextHead} not pushed to ${branch}: ${message(e)}`); }
   }
   // A pull request of a stacked run joins the stack of the one below it, again on each push (the call keeps one that holds it). A link
@@ -131,6 +132,7 @@ export function handOff(state: RunState): HandOff {
   const head = git('rev-parse', '--verify', 'HEAD^{commit}').trim();
   pushable(tree, state, head);
   tracksNoWorkerFile(git, head);
+  uncut();
   git('push', '--quiet', '--force', 'origin', `${head}:refs/heads/${branch}`);
   return { branch, head };
 }
