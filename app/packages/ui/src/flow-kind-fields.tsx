@@ -17,7 +17,7 @@ import {
   TERMINAL_OUTCOMES,
   variablesAt,
 } from './flow-draft.ts';
-import { type FlowStep, stepField, TRANSITION_OUTCOMES } from './flow-layout.ts';
+import { type FlowStep, stepField, TRANSITION_OUTCOMES } from './flow-step.ts';
 import { text } from './message.ts';
 import type { MessagePlaceholders } from './messages/catalog.ts';
 import { Field, Select, IdField } from './flow-fields.tsx';
