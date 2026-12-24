@@ -91,7 +91,7 @@ test('app bot counts as the owner: cycle resolves the App bot from GET /app, mer
   writeFileSync(join(configHome, 'cedarloom', 'cedarloom.json'), JSON.stringify({
     merge: true,
     workers: { tokens: { github: { app: { client: CLIENT, key: { file: keyFile } } } } },
-    watch: { repos: { 'o/r': { path: clone } } },
+    watch: { repos: { 'o/r': { path: clone, workMode: 'build' } } },
   }));
 
   // Fake session provider of the handled jobs below, which no poll asks.
@@ -236,7 +236,7 @@ esac
     merge: true,
     needsHuman: 'never',
     workers: { tokens: { github: { app: { client: CLIENT, key: { file: keyFile } } } } },
-    watch: { repos: { 'o/r': { path: clone } } },
+    watch: { repos: { 'o/r': { path: clone, workMode: 'build' } } },
   }));
   writeFileSync(join(watcherDir, 'jobs.json'), '[]');
   writeFileSync(prsFile, JSON.stringify(Array.from({ length: 200 }, (_, i) => prObj(100 + i, 'outsider'))));
@@ -259,7 +259,7 @@ esac
     merge: true,
     trustedAuthors: ['cedar-app[bot]'],
     workers: { tokens: { github: { app: { client: CLIENT, key: { file: keyFile } } } } },
-    watch: { repos: { 'o/r': { path: clone } } },
+    watch: { repos: { 'o/r': { path: clone, workMode: 'build' } } },
   }));
   writeFileSync(join(watcherDir, 'jobs.json'), JSON.stringify([{ job: 'c14', sessionProvider: provider, repo: 'o/r', issue: 33, branch: 'feat/14', started: '2026-12-01T00:00:00Z', agent: 'claude', handled: true, flow: { run: 'r14', step: 'build', occurrence: 1, kind: 'build' }, role: { build: { candidates: [] }, risk: 'routine' } }]));
   writeFileSync(prsFile, JSON.stringify([prObj(14, 'app/cedar-app')]));
@@ -275,7 +275,7 @@ esac
     merge: true,
     needsHuman: 'never',
     workers: { tokens: { github: { app: { client: CLIENT, key: { file: keyFile } } } } },
-    watch: { repos: { 'o/r': { path: clone } } },
+    watch: { repos: { 'o/r': { path: clone, workMode: 'build' } } },
   }));
   const waiting = await closeDone30('undefined');
   assert.equal(waiting.status, 0, waiting.stderr);
