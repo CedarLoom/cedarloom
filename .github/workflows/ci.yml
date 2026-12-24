@@ -4,7 +4,7 @@ name: CI
 # LandinHaus/workflows. A pull request runs the jobs its change reaches (the job `changes`). A draft runs only the static checks and the
 # tests its change reaches, on Linux: no CodeQL, live srt, end-to-end or macOS job, and its run never reports `check`. Marking it ready
 # starts the full run, and turning it back into a draft replaces that run, so its macOS jobs free their Macs. The merge queue tests what reaches main in full, so a push to main runs
-# CodeQL alone, which keeps the default branch's code scanning current. The app's jobs never run inside the plugin's jobs.
+# CodeQL, which keeps the default branch's code scanning current, and browser-cache. The app's jobs never run inside the plugin's jobs.
 # A change of a pull request's base branch runs it again, as `check` otherwise keeps the old base's result. GitHub reports that as
 # `edited`, as it does a change of title or text, which runs no job.
 on:
@@ -425,6 +425,27 @@ jobs:
         run: |
           python -m pip install --require-hashes -r app/tools/schemathesis-requirements.txt
           node app/packages/app/scripts/schemathesis.ts
+
+  # Writes main's caches of the browsers and their system packages: the merge queue and pull requests read main's caches, and what
+  # a merge group writes no other run reads.
+  browser-cache:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox]
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup # zizmor: ignore[self-repository] actionlint does not read the `$/` form yet
+      - uses: ./.github/actions/playwright-browser # zizmor: ignore[self-repository] actionlint does not read the `$/` form yet
+        with:
+          browser: ${{ matrix.browser }}
 
   # The app's UI: Playwright and axe tests in Chromium, and the showcase screenshots, against the built app; no draft runs it. Firefox
   # runs in the merge queue and on the release pull request (app-e2e-firefox).
