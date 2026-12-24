@@ -81,7 +81,7 @@ export async function decide(rawInput: string | (() => Promise<string>), loaded:
     const tool = input?.tool_input;
     if (typeof command !== 'string' && tool !== null && typeof tool === 'object') {
       const keys = disk();
-      const rule = writesOwnerFile(writeTargets(input?.tool_name, tool), folder, env, keys) ?? (switchedByFile(input?.tool_name, tool, folder, env, keys) ? 'guard-switch' : null);
+      const rule = writesOwnerFile(writeTargets(input?.tool_name, tool), folder, env, keys) ?? switchedByFile(input?.tool_name, tool, folder, env, keys);
       if (rule) decision.refused = refuse(rule);
     }
   } catch (error) {
