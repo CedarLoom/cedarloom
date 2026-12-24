@@ -461,6 +461,19 @@ describe('the choices rows', () => {
 
 const seen = (at: string) => [{ id: 'health:leftover-containers', state: 'seen' as const, at }];
 
+describe('watcher entries', () => {
+  it('shows a dismissed round again once it fell silent after a newer sign of life', () => {
+    const stateAt = (beat: number, began: string | null): string => {
+      const reads = signed(beat, began);
+      const [item] = attentionItems(reads, NOW);
+      const id = began === null ? 'poll-stale' : 'round-long';
+      return entryState(entryOf(item, reads), [{ ...mark(id, 'resolved', 12), event: ago(30) }]);
+    };
+    expect([stateAt(30, ago(35)), stateAt(11, ago(35))]).toEqual(['resolved', 'new']);
+    expect([stateAt(30, null), stateAt(11, null)]).toEqual(['resolved', 'new']);
+  });
+});
+
 describe('health entries', () => {
   it('makes a failed check an entry that a mark covers until its status changes', () => {
     const [item] = attentionItems({ ...calm, health: healthOf(checkOf('leftover-containers', 'fail', 3, 0)) }, NOW);

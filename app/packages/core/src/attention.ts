@@ -3,7 +3,7 @@ import type { HealthReport, SetupChecks } from './machine.ts';
 import type { OwnerSteps, WatcherOverview, WatcherRuns } from './watcher-control.ts';
 import type { TaskRecords } from './measures.ts';
 import type { UsageReport } from './capacity.ts';
-import { choiceEntry, entryState, GAVE_UP, type Marks, stepRef, taskRef } from './attention-entries.ts';
+import { choiceEntry, entryState, GAVE_UP, lastSign, type Marks, stepRef, taskRef } from './attention-entries.ts';
 import type { ChoiceMade } from './choices.ts';
 import type { Code, Finding, Params } from './finding.ts';
 import { failureReason } from './task-reason.ts';
@@ -42,11 +42,11 @@ const amber = (code: Code, params: Params = {}): Finding => ({ code, severity: '
 
 /** Whether the watcher gave no sign of life, or without one ended no poll, within the stale-poll limit. */
 export const watcherSilent = (
-  { beat, polled }: Pick<WatcherOverview['health'], 'beat' | 'polled'>,
+  health: Pick<WatcherOverview['health'], 'beat' | 'polled'>,
   staleMinutes: number,
   now: number,
 ): boolean => {
-  const sign = beat ?? polled;
+  const sign = lastSign(health);
   // Compared before rounding, so a sign seconds past the limit is stale.
   return sign !== null && now - Date.parse(sign) > staleMinutes * MINUTE;
 };
