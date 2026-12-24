@@ -221,7 +221,7 @@ const DOCUMENTS = [
   ['watch-list', () => ['watch', 'list', '--json']],
   ['project', () => ['project', REPO, '--json']],
   // After doctor, which reads the host's rules itself.
-  ['project-branch-rules', () => { fakeHostRules(home, { [REPO]: { branch: 'main', pages: { rules: 'https://github.com/acme/widget/settings/rules' }, rules: noRules(), learned: { approvals: 1 } } }); return ['project', REPO, '--branch-rules', '--json']; }],
+  ['project-branch-rules', () => { fakeHostRules(home, { [REPO]: { branch: 'main', pages: { rules: 'https://github.com/acme/widget/settings/rules' }, changed: null, rules: noRules(), learned: { approvals: 1 } } }); return ['project', REPO, '--branch-rules', '--json']; }],
   ['project-list', () => ['project', '--json']],
   ['logs', () => ['logs', '--json', '--since', '7d', '--level', 'info', '-n', '50']],
   ['choices', () => ['choices', '--json', '--since', '7d']],

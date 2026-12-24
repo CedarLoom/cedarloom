@@ -3,7 +3,7 @@
 // holds on the host.
 import { isDeepStrictEqual } from 'node:util';
 import { type BranchRules, noRules, type ProjectFacts, REPOSITORY_PROVIDERS } from '@cedarloom/contracts/tracker';
-import { BRANCH_RULE_NAMES, inForce, type RuleSet, withLearned } from '@cedarloom/contracts/tracker-rules';
+import { BRANCH_RULE_NAMES, type BranchRuleName, inForce, type RuleSet, withLearned } from '@cedarloom/contracts/tracker-rules';
 import { escaped, printableJson } from '@cedarloom/shared/child';
 import { areasOf, entryValue, priorityOf } from '@cedarloom/shared/order';
 import { repoArg, scan, Usage } from '../arguments.mts';
@@ -48,37 +48,50 @@ function settingsOf(repo: string, cfg: Resolved): Record<string, Setting> {
   };
 }
 
-// The host's rules on repo's default branch, read now, beside those branchRules sets, a row for each rule the setting has. unread: what
-// this login may not read of them; other: the host's rule types CedarLoom does not know; page: where the host shows its rules.
+// The host's rules on repo's default branch, read now, beside those branchRules sets, a row for each rule the setting has. queue: the
+// host's merge queue; unread: what this login may not read of the rules; other: the host's rule types CedarLoom does not know; changed:
+// the rules that differ from the last read kept, which this read replaces, null for none kept; page: where the host shows its rules.
 async function branchRulesOf(repo: string, cfg: Resolved) {
   const line = (await hostRules([repo])).get(repo) ?? { why: 'no answer' };
   if ('why' in line) throw new Error(withoutRules(repo, line.why) ?? `${repo}: branch rules not read: ${line.why}`);
-  const { branch, pages, rules: host, learned } = line as typeof line & { rules: BranchRules; learned: RuleSet };
-  const own = cfg.branchRules, holds = inForce(host, withLearned(own, learned)), support = REPOSITORY_PROVIDERS[cfg.providers?.['repository'] ?? '']?.support ?? {};
-  return {
-    branch,
-    page: pages?.rules ?? null,
-    // read: whether the host's rule is read, false where the host has no such rule or its provider does not read it yet; off: the host's
-    // counts for nothing here; added: checked beside it; learned: named by a refused merge; the last two null for none.
-    rules: BRANCH_RULE_NAMES.map((name) => ({
-      name, read: !['host', 'unbuilt'].includes(support[name]?.level ?? ''), host: host[name], off: own.off.includes(name), added: own.add[name] ?? null, learned: learned[name] ?? null,
-      inForce: holds[name], differs: !isDeepStrictEqual(host[name], holds[name]),
-    })),
-    unread: host.unread,
-    other: host.other,
-  };
+  const { branch, pages, changed, rules: host, learned } = line as typeof line & { rules: BranchRules; learned: RuleSet };
+  const own = cfg.branchRules, holds = inForce(host, withLearned(own, learned)), none = noRules();
+  const provider = REPOSITORY_PROVIDERS[cfg.providers?.['repository'] ?? '']?.support ?? {};
+  const isNone = (name: BranchRuleName, value: unknown) => isDeepStrictEqual(value, none[name]);
+  // support: how the provider reads the host's rule: native; emulated, in part; unbuilt, not yet; host, the host has no such rule. off:
+  // the host's counts for nothing here; added: checked beside it; learned: named by a refused merge; the last two null for none.
+  // differs: null where the host's is not read. notes: what the values leave open.
+  const rules = BRANCH_RULE_NAMES.map((name) => {
+    const support = provider[name]?.level ?? 'native', off = own.off.includes(name);
+    // As checkPull of the watcher's branch-check.mts judges a pull request.
+    const notes = [
+      ...(provider[name] ? [provider[name].note] : []),
+      ...((name === 'branchPattern' || name === 'pathLimits') && !off && !isNone(name, host[name]) ? [`the host's holds for a push to ${branch}, not for a pull request`] : []),
+      ...(name === 'linearHistory' && holds.linearHistory ? ["a pull request's merge commits break it only where its commits land as they are"] : []),
+      ...((name === 'upToDate' || name === 'mergeMethods') && host.queue && !isNone(name, holds[name]) ? ['left to the merge queue'] : []),
+    ];
+    return {
+      name, support, host: host[name], off, added: own.add[name] ?? null, learned: learned[name] ?? null, inForce: holds[name],
+      differs: support === 'unbuilt' ? null : !isDeepStrictEqual(host[name], holds[name]), notes,
+    };
+  });
+  return { branch, page: pages?.rules ?? null, rules, queue: host.queue, unread: host.unread, other: host.other, changed };
 }
-function printBranchRules({ branch, page, rules, unread, other }: Awaited<ReturnType<typeof branchRulesOf>>) {
+function printBranchRules({ branch, page, rules, queue, unread, other, changed }: Awaited<ReturnType<typeof branchRulesOf>>) {
   const none = noRules(), width = Math.max(...rules.map(({ name }) => name.length));
   const say = (text: string) => console.log(escaped(text));
   console.log('');
   say(`branch rules of ${branch}${page ? `, at the host: ${page}` : ''}`);
-  for (const { name, read, host, off, added, learned, inForce: holds, differs } of rules) {
+  for (const { name, support, host, off, added, learned, inForce: holds, differs, notes } of rules) {
     const shown = (value: unknown) => (isDeepStrictEqual(value, none[name]) ? 'none' : value === true ? 'on' : JSON.stringify(value));
-    say(`${name.padEnd(width)}  ${[`host ${read ? shown(host) : 'not read'}`, ...(off ? ['turned off here'] : []), ...(added === null ? [] : [`added ${shown(added)}`]), ...(learned === null ? [] : [`named by a refused merge ${shown(learned)}`]), `in force ${shown(holds)}${differs ? ' (differs)' : ''}`].join('; ')}`);
+    // With a source unread, a rule not found may be there.
+    const atHost = support === 'unbuilt' ? 'not read' : support === 'host' ? 'has no such rule' : unread.length && shown(host) === 'none' ? 'none found' : shown(host);
+    say(`${name.padEnd(width)}  ${[`host ${atHost}`, ...(off ? ['turned off here'] : []), ...(added === null ? [] : [`added ${shown(added)}`]), ...(learned === null ? [] : [`named by a refused merge ${shown(learned)}`]), `in force ${shown(holds)}${differs ? ' (differs)' : ''}`].join('; ')}${notes.map((note) => ` [${note}]`).join('')}`);
   }
+  if (queue) say(`the host merges through a merge ${queue.kind}`);
   if (unread.length) say(`not readable: ${unread.join(', ')}`);
   if (other.length) say(`rule types of the host that CedarLoom does not know: ${other.join(', ')}`);
+  if (changed?.length) say(`changed since the last read: ${changed.join(', ')}`);
 }
 
 async function project(repo: string, json: boolean, withBranchRules: boolean) {

@@ -132,13 +132,6 @@ export type HostData = {
   owned?: ByRepo<object[]>; permission?: ByRepo<string>; created?: string; questions?: ByRepo<object>; loggedOut?: boolean; unread?: string[]; offline?: boolean;
 };
 
-// A fakeHost answer from data: the open pull requests by repository (open), with a later state by owner/repo#n (state); each run's
-// head repository (heads); a default branch's file by repo/path (files); the issues a pull request closes (closing) and those an issue
-// blocks (blocking) by owner/repo#n; the open issues of a repository by label (issues) and an issue read alone by owner/repo#n (items);
-// the merged pull requests by
-// repository (merged), the comments by owner/repo#n (comments) and the checks state of a default branch's head by repository (branch).
-// The repositories of an owner (owned), the login's permission by repository (permission, else WRITE), and the link of a filed issue
-// (created). loggedOut fails the login, unread each call on its repositories, offline every call.
 // Has the host-rules.mts of fakeHost's plugin answer with answers, by repository; one without an answer gets none.
 export function fakeHostRules(home: string, answers: Record<string, object>) {
   const watcher = join(home, 'host', 'packages', 'watcher'), own = realpathSync(watcher);
@@ -147,6 +140,13 @@ export function fakeHostRules(home: string, answers: Record<string, object>) {
   for (const entry of readdirSync(join(own, 'src'))) if (entry !== 'host-rules.mts') symlinkSync(join(own, 'src', entry), join(watcher, 'src', entry));
   writeFileSync(join(watcher, 'src', 'host-rules.mts'), `const answers = ${JSON.stringify(answers)};\nfor (const repo of process.argv.slice(2)) if (answers[repo]) console.log(JSON.stringify({ repo, ...answers[repo] }));\n`);
 }
+// A fakeHost answer from data: the open pull requests by repository (open), with a later state by owner/repo#n (state); each run's
+// head repository (heads); a default branch's file by repo/path (files); the issues a pull request closes (closing) and those an issue
+// blocks (blocking) by owner/repo#n; the open issues of a repository by label (issues) and an issue read alone by owner/repo#n (items);
+// the merged pull requests by
+// repository (merged), the comments by owner/repo#n (comments) and the checks state of a default branch's head by repository (branch).
+// The repositories of an owner (owned), the login's permission by repository (permission, else WRITE), and the link of a filed issue
+// (created). loggedOut fails the login, unread each call on its repositories, offline every call.
 export function hostAnswer(_capability: string, operation: string, repo: string, args: unknown[], data: HostData) {
   if (data.offline || data.unread?.includes(repo)) return new Error('gh: GraphQL: Something went wrong');
   const open = (r: string) => data.open?.[r] ?? [];

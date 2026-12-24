@@ -45,8 +45,14 @@
                   "pathLimits"
                 ]
               },
-              "read": {
-                "type": "boolean"
+              "support": {
+                "type": "string",
+                "enum": [
+                  "native",
+                  "emulated",
+                  "unbuilt",
+                  "host"
+                ]
               },
               "host": {},
               "off": {
@@ -56,18 +62,28 @@
               "learned": {},
               "inForce": {},
               "differs": {
-                "type": "boolean"
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
+              "notes": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
               }
             },
             "required": [
               "name",
-              "read",
+              "support",
               "host",
               "off",
               "added",
               "learned",
               "inForce",
-              "differs"
+              "differs",
+              "notes"
             ]
           }
         },
@@ -82,6 +98,21 @@
           "items": {
             "type": "string"
           }
+        },
+        "queue": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "changed": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string"
+          }
         }
       },
       "required": [
@@ -89,7 +120,9 @@
         "page",
         "rules",
         "unread",
-        "other"
+        "other",
+        "queue",
+        "changed"
       ]
     }
   },

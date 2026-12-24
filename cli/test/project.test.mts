@@ -40,21 +40,25 @@ test("cli: project --branch-rules names each rule in which CedarLoom's own diffe
   fakeHost<HostData>(home, hostAnswer, {});
   fakeHostRules(home, {
     // The host has no signedCommits, has the linearHistory turned off here, asks for one approval less, and requires the same check.
-    'o/r': { branch: 'main', pages: { rules: 'https://github.com/o/r/settings/rules' }, rules: { ...noRules(), linearHistory: true, approvals: 1, requiredChecks: ['test'], codeOwners: true, other: ['workflows'], unread: ['classic branch protection'] }, learned: { resolvedThreads: true } },
+    'o/r': { branch: 'main', pages: { rules: 'https://github.com/o/r/settings/rules' }, changed: null, rules: { ...noRules(), queue: { kind: 'queue', method: 'squash', groupSize: 5, timeoutMinutes: 60 }, upToDate: true, pathLimits: { ...noRules().pathLimits, paths: ['secret/**'] }, linearHistory: true, approvals: 1, requiredChecks: ['test'], codeOwners: true, other: ['workflows'], unread: ['classic branch protection'] }, learned: { resolvedThreads: true } },
     'o/free': { why: 'gh: Upgrade to GitHub Pro or make this repository public to enable this feature. (HTTP 403)' },
   });
   const project = (...args: string[]) => cli.env({ PATH: '/usr/bin:/bin' })('project', ...args);
   const out = project('o/r', '--branch-rules', '--json');
   assert.equal(out.status, 0, out.stderr);
   const { rules, ...rest } = JSON.parse(out.stdout).branchRules;
-  assert.deepEqual(rest, { branch: 'main', page: 'https://github.com/o/r/settings/rules', unread: ['classic branch protection'], other: ['workflows'] });
+  assert.deepEqual(rest, { branch: 'main', page: 'https://github.com/o/r/settings/rules', queue: { kind: 'queue', method: 'squash', groupSize: 5, timeoutMinutes: 60 }, unread: ['classic branch protection'], other: ['workflows'], changed: null });
   assert.equal(rules.length, 13);
   assert.deepEqual(rules.filter((r: { differs: boolean }) => r.differs), [
-    { name: 'signedCommits', read: true, host: false, off: false, added: true, learned: null, inForce: true, differs: true },
-    { name: 'linearHistory', read: true, host: true, off: true, added: null, learned: null, inForce: false, differs: true },
-    { name: 'approvals', read: true, host: 1, off: false, added: 2, learned: null, inForce: 2, differs: true },
-    { name: 'resolvedThreads', read: true, host: false, off: false, added: null, learned: true, inForce: true, differs: true },
+    { name: 'signedCommits', support: 'native', host: false, off: false, added: true, learned: null, inForce: true, differs: true, notes: [] },
+    { name: 'linearHistory', support: 'native', host: true, off: true, added: null, learned: null, inForce: false, differs: true, notes: [] },
+    { name: 'approvals', support: 'native', host: 1, off: false, added: 2, learned: null, inForce: 2, differs: true, notes: [] },
+    { name: 'resolvedThreads', support: 'native', host: false, off: false, added: null, learned: true, inForce: true, differs: true, notes: [] },
   ]);
+  // What the watcher does not judge on a pull request, or reads in part, says so.
+  const notes = (name: string) => rules.find((r: { name: string }) => r.name === name).notes;
+  assert.deepEqual([notes('pathLimits'), notes('upToDate'), notes('branchPattern')], [["the host's holds for a push to main, not for a pull request"], ['left to the merge queue'], []]);
+  assert.match(notes('mergeMethods')[0], /merge settings are not read/);
   const text = project('o/r', '--branch-rules').stdout;
   assert.match(text, /^approvals +host 1; added 2; in force 2 \(differs\)$/m);
   assert.match(text, /^codeOwners +host on; in force on$/m);
