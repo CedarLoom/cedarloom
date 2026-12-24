@@ -318,11 +318,12 @@ export const accessibleInBoth = async (page: Page): Promise<void> => {
   await accessibleIn(page, 'light');
   await accessibleIn(page, 'dark');
 };
-// The page in a color scheme passes axe and matches its screenshot (compared in CI only).
+// The page in a color scheme passes axe, and its view matches its screenshot (compared in CI only): the shell around it is on
+// the showcase's.
 const inScheme = async (page: Page, name: string, colorScheme: 'light' | 'dark'): Promise<void> => {
   await accessibleIn(page, colorScheme);
   // Soft: one run renders every missing or changed screenshot, light and dark.
-  await expect.soft(page).toHaveScreenshot(`${name}-${colorScheme}.png`, { fullPage: true });
+  await expect.soft(page.locator('main')).toHaveScreenshot(`${name}-${colorScheme}.png`);
 };
 export const inBothSchemes = async (page: Page, name: string): Promise<void> => {
   await inScheme(page, name, 'light');
