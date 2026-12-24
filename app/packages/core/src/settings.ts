@@ -351,8 +351,8 @@ const featureNullRefusal = (
   return reason === null ? null : { code: 'config.scope', params: { key, scope, reason, layer: null } };
 };
 
-const isAllowedTarget = (schema: SchemaNode, node: SchemaNode | null, path: string[], value: JsonValue | undefined) =>
-  node !== null && (isField(node) || (value === null && isRemovableEntry(schema, node, path)));
+const isAllowedTarget = (schema: SchemaNode, node: SchemaNode, path: string[], value: JsonValue | undefined) =>
+  isField(node) || (value === null && isRemovableEntry(schema, node, path));
 
 // Whether a target takes the value: as a field, or a new entry of fixed keys as a whole object. An entry the scope does not hold has
 // nothing to remove, and a map that holds entries is not removed as a whole.
