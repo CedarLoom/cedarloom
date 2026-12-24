@@ -278,6 +278,8 @@ export function flowStepEnded(job: Job & { flow: NonNullable<Job['flow']> }, s: 
   // starts on it.
   const filed = filedOf(s.result?.filed);
   const ended = (fields: { outcome: 'ok' | 'failed'; transition?: TransitionOutcome; reason?: string; selectedIndex?: number; failure?: WorkerFailure }) => appendEvent(runId, { event: 'step.ended', step: job.flow.step, ...fields, ...(summary === null ? {} : { summary }), ...(filed === undefined ? {} : { filed }), ...placeFields(at) });
+  // Read before anything is recorded: a plan that cannot be read now leaves the whole end to the next poll.
+  const wrote = !job.flow.handOff && authors(state, step.step, step.tree);
   // A hand-off step's work comes into the run's worktree before it is judged; work that cannot come fails the step.
   const handed = job.flow.handOff;
   let judged: ReturnType<typeof transitionOf>;
@@ -287,7 +289,7 @@ export function flowStepEnded(job: Job & { flow: NonNullable<Job['flow']> }, s: 
       if (files === null) throw new Error('its session provider named no worktree its worker ran in');
       landHandOff(state, step, handed);
       judged = transitionOf(state, step, s, files);
-    } catch (e) { judged = { transition: 'fail', reason: `its work on ${handed.branch} was not taken: ${message(e).split('\n')[0] ?? ''}` }; }
+    } catch (e) { rethrowGit(e); judged = { transition: 'fail', reason: `its work on ${handed.branch} was not taken: ${message(e).split('\n')[0] ?? ''}` }; }
   } else judged = transitionOf(state, step, s);
   const { broken } = judged;
   // The worker's verdicts that hold for its head, recorded before its step's end, so the run's next review judges them too.
@@ -371,7 +373,7 @@ export function flowStepEnded(job: Job & { flow: NonNullable<Job['flow']> }, s: 
   // A worker that failed outside its work earns the run's issue its one retry (ended.mts flowEnded).
   const failure = transition === 'fail' && !broken && !job.stopped && !job.refused ? workerFailure(job, s) : null;
   ended({ outcome: transition === 'fail' ? 'failed' : 'ok', transition, ...(reason ? { reason } : {}), ...(selectedIndex === undefined ? {} : { selectedIndex }), ...(failure ? { failure } : {}) });
-  if (!handed && authors(state, step.step, step.tree)) dropFields(step.tree);
+  if (wrote) dropFields(step.tree);
   if (broken) {
     endFlowRun(runId, 'failed', `step ${id}: ${reason}`, hooks);
     return `step ${id} of flow run ${runId} ended fail and the run failed: ${reason}`;
