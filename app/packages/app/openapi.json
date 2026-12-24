@@ -536,163 +536,6 @@
         },
         "required": ["steps", "reads", "findings"]
       },
-      "NeedsOwnerInput": {
-        "type": "object",
-        "properties": {
-          "reads": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "repo": {
-                  "type": "string",
-                  "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
-                },
-                "at": {
-                  "type": "string",
-                  "format": "date-time",
-                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
-                }
-              },
-              "required": ["repo", "at"]
-            }
-          },
-          "findings": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "code": {
-                  "type": "string",
-                  "enum": [
-                    "api.bad-fields",
-                    "api.bad-request",
-                    "api.internal",
-                    "api.not-found",
-                    "artifact.unknown",
-                    "attention.check-failed",
-                    "attention.check-warned",
-                    "attention.choices-critical",
-                    "attention.choices-made",
-                    "attention.clear",
-                    "attention.health",
-                    "attention.job-capped",
-                    "attention.job-set-aside",
-                    "attention.owner-step",
-                    "attention.poll-stale",
-                    "attention.pull-needs-owner",
-                    "attention.round-long",
-                    "attention.task-gave-up",
-                    "attention.usage-near",
-                    "attention.verdict",
-                    "attention.watcher-restarted",
-                    "attention.watcher-stopped",
-                    "bench.no-suggestion",
-                    "bench.running",
-                    "bench.state-unreadable",
-                    "bench.truncated",
-                    "bench.unreadable",
-                    "cli.bad-value",
-                    "cli.flag-conflict",
-                    "cli.internal",
-                    "cli.mismatch",
-                    "cli.missing-argument",
-                    "cli.surplus-argument",
-                    "cli.unknown-flag",
-                    "command.failed",
-                    "command.missing",
-                    "command.partial",
-                    "command.shape",
-                    "command.stopped",
-                    "command.unreadable",
-                    "config.feature",
-                    "config.refused",
-                    "config.scope",
-                    "extension.action-long",
-                    "extension.action-short",
-                    "extension.action-size",
-                    "extension.action-unconfirmed",
-                    "extension.action-unknown",
-                    "extension.ambiguous",
-                    "extension.commit-changed",
-                    "extension.confirm-id",
-                    "extension.data",
-                    "extension.grant-unknown",
-                    "extension.id-mismatch",
-                    "extension.installed",
-                    "extension.kind",
-                    "extension.not-installed",
-                    "extension.off",
-                    "extension.run-not-asking",
-                    "extension.run-unknown",
-                    "extension.runs-busy",
-                    "extension.setting-unknown",
-                    "extension.unapproved",
-                    "extension.unknown",
-                    "flow.conflict",
-                    "flow.invalid",
-                    "flow.size",
-                    "flow.unknown",
-                    "history.not-found",
-                    "history.not-revertable",
-                    "journal.unreadable",
-                    "kaizen.running",
-                    "node.version-unsupported",
-                    "project.clone-unknown",
-                    "run.streams-busy",
-                    "run.unknown",
-                    "server.listen-failed",
-                    "server.port-in-use",
-                    "session.cookie",
-                    "session.csrf",
-                    "session.host",
-                    "session.origin",
-                    "session.token",
-                    "setting.file",
-                    "setting.size",
-                    "setting.unknown",
-                    "trigger.refused",
-                    "trigger.unknown"
-                  ]
-                },
-                "severity": { "type": "string", "enum": ["error", "warning", "info"] },
-                "params": {
-                  "type": "object",
-                  "propertyNames": { "type": "string" },
-                  "additionalProperties": {
-                    "anyOf": [
-                      { "type": "string" },
-                      { "type": "number" },
-                      { "type": "boolean" },
-                      { "type": "null" },
-                      { "type": "array", "items": { "type": "string" } }
-                    ]
-                  }
-                }
-              },
-              "required": ["code", "severity", "params"],
-              "additionalProperties": false
-            }
-          },
-          "pullRequests": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "repo": {
-                  "type": "string",
-                  "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
-                },
-                "number": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
-                "title": { "type": "string" },
-                "url": { "type": "string", "format": "uri" }
-              },
-              "required": ["repo", "number", "title", "url"]
-            }
-          }
-        },
-        "required": ["reads", "findings", "pullRequests"]
-      },
       "WatchedReposInput": {
         "type": "object",
         "properties": {
@@ -2376,6 +2219,12 @@
               "type": "object",
               "properties": {
                 "kind": { "type": "string" },
+                "step": { "type": "string" },
+                "start": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                },
                 "agent": { "type": ["string", "null"] },
                 "outcome": { "type": ["string", "null"] },
                 "tokens": {
@@ -2464,7 +2313,6 @@
                 "cost_usd": { "anyOf": [{ "type": "number", "minimum": 0 }, { "type": "null" }] },
                 "inventory": { "anyOf": [{ "type": "string", "pattern": "^[0-9a-f]{12}$" }, { "type": "null" }] },
                 "flow": { "type": ["string", "null"] },
-                "step": { "type": "string" },
                 "risk": { "type": ["string", "null"] },
                 "causes": {
                   "type": "array",
@@ -2496,11 +2344,6 @@
                   }
                 },
                 "job": { "type": "string" },
-                "start": {
-                  "type": "string",
-                  "format": "date-time",
-                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
-                },
                 "end": {
                   "type": "string",
                   "format": "date-time",
@@ -2521,6 +2364,8 @@
               },
               "required": [
                 "kind",
+                "step",
+                "start",
                 "agent",
                 "outcome",
                 "tokens",
@@ -2530,13 +2375,11 @@
                 "cost_usd",
                 "inventory",
                 "flow",
-                "step",
                 "risk",
                 "causes",
                 "causedBy",
                 "reviews",
                 "job",
-                "start",
                 "end",
                 "model",
                 "effort",
@@ -3577,6 +3420,12 @@
                     "type": "object",
                     "properties": {
                       "kind": { "type": "string" },
+                      "step": { "type": "string" },
+                      "start": {
+                        "type": "string",
+                        "format": "date-time",
+                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                      },
                       "agent": { "type": ["string", "null"] },
                       "outcome": { "type": ["string", "null"] },
                       "tokens": {
@@ -3667,7 +3516,7 @@
                         }
                       }
                     },
-                    "required": ["kind", "agent", "outcome", "tokens", "calls", "reason", "ownerWaits"]
+                    "required": ["kind", "step", "start", "agent", "outcome", "tokens", "calls", "reason", "ownerWaits"]
                   }
                 },
                 "score": { "type": ["number", "null"] },
@@ -4822,6 +4671,7 @@
                     "type": "object",
                     "properties": {
                       "step": { "type": "string" },
+                      "kind": { "type": "string" },
                       "status": { "type": "string" },
                       "startedAt": {
                         "type": "string",
@@ -4841,6 +4691,7 @@
                       "agent": { "type": "string" },
                       "model": { "type": "string" },
                       "effort": { "type": "string" },
+                      "round": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
                       "reason": { "type": "string" }
                     },
                     "required": ["step", "status", "startedAt", "endedAt"]
@@ -5044,6 +4895,7 @@
                   ]
                 },
                 "outcome": { "type": ["string", "null"] },
+                "reason": { "type": ["string", "null"] },
                 "startedAt": {
                   "anyOf": [
                     {
@@ -5172,6 +5024,7 @@
                     "type": "object",
                     "properties": {
                       "step": { "type": "string" },
+                      "kind": { "type": "string" },
                       "status": { "type": "string" },
                       "startedAt": {
                         "type": "string",
@@ -5191,6 +5044,7 @@
                       "agent": { "type": "string" },
                       "model": { "type": "string" },
                       "effort": { "type": "string" },
+                      "round": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
                       "reason": { "type": "string" }
                     },
                     "required": ["step", "status", "startedAt", "endedAt"]
@@ -5206,6 +5060,11 @@
                       "verdict": { "type": "string" },
                       "treeSha": { "type": "string", "pattern": "^[0-9a-f]{40,64}$" },
                       "current": { "type": ["boolean", "null"] },
+                      "recordedAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                      },
                       "findings": {
                         "type": "object",
                         "properties": {
@@ -5244,7 +5103,7 @@
                         }
                       }
                     },
-                    "required": ["step", "reviewer", "verdict", "treeSha", "current"]
+                    "required": ["step", "reviewer", "verdict", "treeSha", "current", "recordedAt"]
                   }
                 },
                 "artifacts": {
@@ -5266,6 +5125,7 @@
                 "runId",
                 "repo",
                 "outcome",
+                "reason",
                 "startedAt",
                 "endedAt",
                 "trigger",
@@ -10108,166 +9968,6 @@
         "required": ["steps", "reads", "findings"],
         "additionalProperties": false
       },
-      "NeedsOwner": {
-        "type": "object",
-        "properties": {
-          "reads": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "repo": {
-                  "type": "string",
-                  "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
-                },
-                "at": {
-                  "type": "string",
-                  "format": "date-time",
-                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
-                }
-              },
-              "required": ["repo", "at"],
-              "additionalProperties": false
-            }
-          },
-          "findings": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "code": {
-                  "type": "string",
-                  "enum": [
-                    "api.bad-fields",
-                    "api.bad-request",
-                    "api.internal",
-                    "api.not-found",
-                    "artifact.unknown",
-                    "attention.check-failed",
-                    "attention.check-warned",
-                    "attention.choices-critical",
-                    "attention.choices-made",
-                    "attention.clear",
-                    "attention.health",
-                    "attention.job-capped",
-                    "attention.job-set-aside",
-                    "attention.owner-step",
-                    "attention.poll-stale",
-                    "attention.pull-needs-owner",
-                    "attention.round-long",
-                    "attention.task-gave-up",
-                    "attention.usage-near",
-                    "attention.verdict",
-                    "attention.watcher-restarted",
-                    "attention.watcher-stopped",
-                    "bench.no-suggestion",
-                    "bench.running",
-                    "bench.state-unreadable",
-                    "bench.truncated",
-                    "bench.unreadable",
-                    "cli.bad-value",
-                    "cli.flag-conflict",
-                    "cli.internal",
-                    "cli.mismatch",
-                    "cli.missing-argument",
-                    "cli.surplus-argument",
-                    "cli.unknown-flag",
-                    "command.failed",
-                    "command.missing",
-                    "command.partial",
-                    "command.shape",
-                    "command.stopped",
-                    "command.unreadable",
-                    "config.feature",
-                    "config.refused",
-                    "config.scope",
-                    "extension.action-long",
-                    "extension.action-short",
-                    "extension.action-size",
-                    "extension.action-unconfirmed",
-                    "extension.action-unknown",
-                    "extension.ambiguous",
-                    "extension.commit-changed",
-                    "extension.confirm-id",
-                    "extension.data",
-                    "extension.grant-unknown",
-                    "extension.id-mismatch",
-                    "extension.installed",
-                    "extension.kind",
-                    "extension.not-installed",
-                    "extension.off",
-                    "extension.run-not-asking",
-                    "extension.run-unknown",
-                    "extension.runs-busy",
-                    "extension.setting-unknown",
-                    "extension.unapproved",
-                    "extension.unknown",
-                    "flow.conflict",
-                    "flow.invalid",
-                    "flow.size",
-                    "flow.unknown",
-                    "history.not-found",
-                    "history.not-revertable",
-                    "journal.unreadable",
-                    "kaizen.running",
-                    "node.version-unsupported",
-                    "project.clone-unknown",
-                    "run.streams-busy",
-                    "run.unknown",
-                    "server.listen-failed",
-                    "server.port-in-use",
-                    "session.cookie",
-                    "session.csrf",
-                    "session.host",
-                    "session.origin",
-                    "session.token",
-                    "setting.file",
-                    "setting.size",
-                    "setting.unknown",
-                    "trigger.refused",
-                    "trigger.unknown"
-                  ]
-                },
-                "severity": { "type": "string", "enum": ["error", "warning", "info"] },
-                "params": {
-                  "type": "object",
-                  "propertyNames": { "type": "string" },
-                  "additionalProperties": {
-                    "anyOf": [
-                      { "type": "string" },
-                      { "type": "number" },
-                      { "type": "boolean" },
-                      { "type": "null" },
-                      { "type": "array", "items": { "type": "string" } }
-                    ]
-                  }
-                }
-              },
-              "required": ["code", "severity", "params"],
-              "additionalProperties": false
-            }
-          },
-          "pullRequests": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "repo": {
-                  "type": "string",
-                  "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
-                },
-                "number": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
-                "title": { "type": "string" },
-                "url": { "type": "string", "format": "uri" }
-              },
-              "required": ["repo", "number", "title", "url"],
-              "additionalProperties": false
-            }
-          }
-        },
-        "required": ["reads", "findings", "pullRequests"],
-        "additionalProperties": false
-      },
       "WatchedRepos": {
         "type": "object",
         "properties": {
@@ -12001,6 +11701,12 @@
               "type": "object",
               "properties": {
                 "kind": { "type": "string" },
+                "step": { "type": "string" },
+                "start": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                },
                 "agent": { "type": ["string", "null"] },
                 "outcome": { "type": ["string", "null"] },
                 "tokens": {
@@ -12093,7 +11799,6 @@
                 "cost_usd": { "anyOf": [{ "type": "number", "minimum": 0 }, { "type": "null" }] },
                 "inventory": { "anyOf": [{ "type": "string", "pattern": "^[0-9a-f]{12}$" }, { "type": "null" }] },
                 "flow": { "type": ["string", "null"] },
-                "step": { "type": "string" },
                 "risk": { "type": ["string", "null"] },
                 "causes": {
                   "type": "array",
@@ -12127,11 +11832,6 @@
                   }
                 },
                 "job": { "type": "string" },
-                "start": {
-                  "type": "string",
-                  "format": "date-time",
-                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
-                },
                 "end": {
                   "type": "string",
                   "format": "date-time",
@@ -12152,6 +11852,8 @@
               },
               "required": [
                 "kind",
+                "step",
+                "start",
                 "agent",
                 "outcome",
                 "tokens",
@@ -12161,13 +11863,11 @@
                 "cost_usd",
                 "inventory",
                 "flow",
-                "step",
                 "risk",
                 "causes",
                 "causedBy",
                 "reviews",
                 "job",
-                "start",
                 "end",
                 "model",
                 "effort",
@@ -13229,6 +12929,12 @@
                     "type": "object",
                     "properties": {
                       "kind": { "type": "string" },
+                      "step": { "type": "string" },
+                      "start": {
+                        "type": "string",
+                        "format": "date-time",
+                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                      },
                       "agent": { "type": ["string", "null"] },
                       "outcome": { "type": ["string", "null"] },
                       "tokens": {
@@ -13323,7 +13029,17 @@
                         }
                       }
                     },
-                    "required": ["kind", "agent", "outcome", "tokens", "calls", "reason", "ownerWaits"],
+                    "required": [
+                      "kind",
+                      "step",
+                      "start",
+                      "agent",
+                      "outcome",
+                      "tokens",
+                      "calls",
+                      "reason",
+                      "ownerWaits"
+                    ],
                     "additionalProperties": false
                   }
                 },
@@ -14536,6 +14252,7 @@
                     "type": "object",
                     "properties": {
                       "step": { "type": "string" },
+                      "kind": { "type": "string" },
                       "status": { "type": "string" },
                       "startedAt": {
                         "type": "string",
@@ -14555,6 +14272,7 @@
                       "agent": { "type": "string" },
                       "model": { "type": "string" },
                       "effort": { "type": "string" },
+                      "round": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
                       "reason": { "type": "string" }
                     },
                     "required": ["step", "status", "startedAt", "endedAt"],
@@ -14763,6 +14481,7 @@
                   ]
                 },
                 "outcome": { "type": ["string", "null"] },
+                "reason": { "type": ["string", "null"] },
                 "startedAt": {
                   "anyOf": [
                     {
@@ -14900,6 +14619,7 @@
                     "type": "object",
                     "properties": {
                       "step": { "type": "string" },
+                      "kind": { "type": "string" },
                       "status": { "type": "string" },
                       "startedAt": {
                         "type": "string",
@@ -14919,6 +14639,7 @@
                       "agent": { "type": "string" },
                       "model": { "type": "string" },
                       "effort": { "type": "string" },
+                      "round": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
                       "reason": { "type": "string" }
                     },
                     "required": ["step", "status", "startedAt", "endedAt"],
@@ -14935,6 +14656,11 @@
                       "verdict": { "type": "string" },
                       "treeSha": { "type": "string", "pattern": "^[0-9a-f]{40,64}$" },
                       "current": { "type": ["boolean", "null"] },
+                      "recordedAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                      },
                       "findings": {
                         "type": "object",
                         "properties": {
@@ -14976,7 +14702,7 @@
                         }
                       }
                     },
-                    "required": ["step", "reviewer", "verdict", "treeSha", "current"],
+                    "required": ["step", "reviewer", "verdict", "treeSha", "current", "recordedAt"],
                     "additionalProperties": false
                   }
                 },
@@ -15000,6 +14726,7 @@
                 "runId",
                 "repo",
                 "outcome",
+                "reason",
                 "startedAt",
                 "endedAt",
                 "trigger",
@@ -20355,24 +20082,6 @@
         }
       }
     },
-    "/api/needs-owner": {
-      "get": {
-        "responses": {
-          "200": {
-            "description": "Default Response",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/NeedsOwner" } } }
-          },
-          "4XX": {
-            "description": "Default Response",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
-          },
-          "5XX": {
-            "description": "Default Response",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
-          }
-        }
-      }
-    },
     "/api/pulls/view": {
       "get": {
         "parameters": [
@@ -20545,60 +20254,6 @@
           "200": {
             "description": "Default Response",
             "content": { "application/json": { "schema": { "$ref": "#/components/schemas/LogRead" } } }
-          },
-          "4XX": {
-            "description": "Default Response",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
-          },
-          "5XX": {
-            "description": "Default Response",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
-          }
-        }
-      }
-    },
-    "/api/watcher": {
-      "get": {
-        "responses": {
-          "200": {
-            "description": "Default Response",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommandOutput" } } }
-          },
-          "4XX": {
-            "description": "Default Response",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
-          },
-          "5XX": {
-            "description": "Default Response",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
-          }
-        }
-      }
-    },
-    "/api/watcher/logs": {
-      "get": {
-        "responses": {
-          "200": {
-            "description": "Default Response",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommandOutput" } } }
-          },
-          "4XX": {
-            "description": "Default Response",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
-          },
-          "5XX": {
-            "description": "Default Response",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
-          }
-        }
-      }
-    },
-    "/api/watcher/list": {
-      "get": {
-        "responses": {
-          "200": {
-            "description": "Default Response",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommandOutput" } } }
           },
           "4XX": {
             "description": "Default Response",

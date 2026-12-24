@@ -896,6 +896,7 @@
           "outcome": ["Ergebnis"],
           "score": ["Punkte"],
           "to_merge": ["Zeit bis zum Merge"],
+          "round": ["Runde"],
           "rounds": ["Runden"],
           "tokens": ["Tokens"],
           "phase": ["Phase"],
@@ -1322,6 +1323,10 @@
         }
       ]
     ],
+    "ui.display.about": [
+      "Wie die App in diesem Browser aussieht. Eine Änderung zeigt sich sofort und bleibt in diesem Browser."
+    ],
+    "ui.display.theme": ["Design"],
     "ui.doctor.plugin": [
       "CedarLoom gibt es als Plugin cedarloom für Claude Code, Codex, Antigravity, OpenCode und Copilot CLI:"
     ],
@@ -1786,6 +1791,7 @@
     "ui.flows.edit.instruction-inline": ["Direkt"],
     "ui.flows.edit.instruction-mode": ["Woher die Anweisung kommt"],
     "ui.flows.edit.kind": ["Art"],
+    "ui.flows.edit.loop": ["Review-Runden"],
     "ui.flows.edit.merge-from": ["Führt die Ergebnisse zusammen von"],
     "ui.flows.edit.model": ["Modell"],
     "ui.flows.edit.model-role": ["Modellrolle"],
@@ -2755,6 +2761,7 @@
     ],
     "ui.palette.back": ["Zurück zu den Befehlen"],
     "ui.palette.close": ["Befehlspalette schließen"],
+    "ui.palette.command": [["command", "select", { "poll": ["Jetzt abfragen"], "other": [["command"]] }]],
     "ui.palette.empty": ["Keine passenden Befehle."],
     "ui.palette.feature": [
       ["on", "select", { "true": [["feature"], " einschalten"], "other": [["feature"], " ausschalten"] }]
@@ -3293,9 +3300,7 @@
           "steps": ["Liest Ihre Schritte von GitHub"],
           "checks": ["Liest die Prüfungen von cedarloom doctor"],
           "repos": ["Liest die beobachteten Repositorys aus cedarloom watch list"],
-          "status": ["Liest den Status des Watchers von GitHub"],
           "logs": ["Liest die letzten Logzeilen des Watchers"],
-          "list": ["Liest die Worker des Watchers"],
           "other": [["reads"]]
         }
       ]
@@ -3714,34 +3719,9 @@
         }
       ]
     ],
-    "ui.settings.tab": [
-      [
-        "tab",
-        "select",
-        {
-          "settings": ["Alle Einstellungen"],
-          "features": ["Features"],
-          "agents": ["Agenten"],
-          "config": ["Konfiguration"],
-          "shortcuts": ["Kurzwege"],
-          "extensions": ["Erweiterungen"],
-          "other": [["tab"]]
-        }
-      ]
-    ],
     "ui.settings.unavailable": [
       "Die lokale und die Projektkonfiguration gehören zu einem beobachteten Repository: Wählen Sie eines mit Klon."
     ],
-    "ui.shortcuts.command": [["command", "select", { "poll": ["Jetzt abfragen"], "other": [["command"]] }]],
-    "ui.shortcuts.list": ["Worker, Koordinatoren und geplante Läufe"],
-    "ui.shortcuts.local": ["Die Schaltflächen auf dieser Seite ändern nur den Watcher auf diesem Rechner."],
-    "ui.shortcuts.logs": ["Letzte Protokollzeilen"],
-    "ui.shortcuts.needs-owner": ["Offene Pull Requests für dich"],
-    "ui.shortcuts.none": ["Keine."],
-    "ui.shortcuts.open-report": ["Nutzungsbericht öffnen"],
-    "ui.shortcuts.report": ["Nutzungsbericht"],
-    "ui.shortcuts.repos": ["Beobachtete Repositorys"],
-    "ui.shortcuts.watcher": ["Watcher"],
     "ui.show-all": ["Alle zeigen (", ["count"], ")"],
     "ui.sidebar.link": [
       [
@@ -3942,6 +3922,7 @@
           "trends": ["Verlauf je Woche"],
           "phases": ["Zeit je Phase"],
           "owner": ["Ihre Zeit, getrennt von der Zeit der Agenten"],
+          "rounds": ["Runden der Review-Schleife"],
           "steps": ["Schritte ihrer Läufe"],
           "verdicts": ["Urteile der Reviews"],
           "findings": ["Review-Befunde"],
@@ -4590,6 +4571,12 @@
           "groups": ["Kosten je Gruppe"],
           "plugins": ["Plugins"],
           "settings": ["Einstellungen"],
+          "all": ["Alle Einstellungen"],
+          "features": ["Features"],
+          "agents": ["Agenten"],
+          "config": ["Konfiguration"],
+          "extensions": ["Erweiterungen"],
+          "display": ["Anzeige"],
           "other": [["view"]]
         }
       ]

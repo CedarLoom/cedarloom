@@ -67,16 +67,17 @@ function check(repo: string, resolved: Resolved, sections: string[], config: Res
     ...Object.entries(refs).map(([ref, said]) => ({ id: `ruleset:${repo}:${ref}`, status: 'warn' as const, text: escaped(said) })),
   ];
 }
-// A line for each kind of security alert that is off or cannot be read, while the watcher is to read them.
+// By repository, a line for each kind of security alert that is off or cannot be read. One list holds every read, so few processes make them.
 // shortcut: GitHub alone, as the other providers answer a refused alert read with no alert; name them once those reads tell.
-async function alerts(repo: string): Promise<Check[]> {
-  const read = await hostEach<unknown[]>('repository', 'alerts', ALERT_KINDS.map((kind) => ({ repo, args: [repo, kind] })));
-  return ALERT_KINDS.flatMap((kind, i): Check[] => {
-    const failed = read[i];
+async function alerts(repos: string[]): Promise<Map<string, Check[]>> {
+  const asked = repos.flatMap((repo) => ALERT_KINDS.map((kind) => ({ repo, args: [repo, kind] })));
+  const read = await hostEach<unknown[]>('repository', 'alerts', asked);
+  return new Map(repos.map((repo, r) => [repo, ALERT_KINDS.flatMap((kind, i): Check[] => {
+    const failed = read[r * ALERT_KINDS.length + i];
     if (!(failed instanceof Error)) return [];
     const off = /disabled|not enabled|must be enabled|no analysis found/i.test(failed.message);
     return [{ id: `alerts:${repo}:${kind}`, status: off ? 'advice' : 'warn', text: escaped(`${repo}: ${kind} alerts ${off ? 'are off' : 'cannot be read'}, so the watcher sees none: ${failed.message.split('\n')[0]}`) }];
-  });
+  })]));
 }
 async function checks(resolved: Resolved): Promise<Check[]> {
   const { repos: named } = userDoc(), sections = Object.keys(isObject(named) ? named : {});
@@ -85,11 +86,12 @@ async function checks(resolved: Resolved): Promise<Check[]> {
   // Each repository's config with the cedarloom.json of its default branch, as the watcher reads it, and its alerts, beside the rules.
   const others = async () => {
     const files = await cedarloomFiles(repos), configs = await configsOf(new Map([...files].flatMap(([repo, file]) => (file instanceof Error ? [] : [[repo, file] as const]))));
-    return Promise.all(repos.map(async (repo) => {
-      const file = files.get(repo), config = file instanceof Error ? file : configs.get(repo) ?? new Error(`${repo}: no config printed`);
+    const read = repos.map((repo) => { const file = files.get(repo); return { repo, config: file instanceof Error ? file : configs.get(repo) ?? new Error(`${repo}: no config printed`) }; });
+    const alerted = await alerts(read.flatMap(({ repo, config }) => (config instanceof Error || !config.alerts.enabled ? [] : [repo])));
+    return read.map(({ repo, config }) => {
       const unread: Check[] = config instanceof Error ? [{ id: `alerts:${repo}`, status: 'warn', text: escaped(`${config.message}. Not checked: its security alerts, and whether merge is on without a required check`) }] : [];
-      return { repo, config, read: config instanceof Error || !config.alerts.enabled ? unread : await alerts(repo) };
-    }));
+      return { repo, config, read: alerted.get(repo) ?? unread };
+    });
   };
   const [rules, rest] = await Promise.all([hostRules(repos), others()]);
   return rest.flatMap(({ repo, config, read }) => [...check(repo, resolved, sections, config, rules.get(repo) ?? { why: 'no answer' }), ...read]);

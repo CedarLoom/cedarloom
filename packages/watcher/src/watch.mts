@@ -207,7 +207,7 @@ export function pace(budgets: Budget[], now: number): number {
   }));
 }
 export type Green = { head: string; since: number };
-// How long a required check may take to report on a head before the owner is told it does not.
+// How long a required check may take to report on a head, once its other checks and workflow runs ended, before the owner is told it does not.
 const REPORTS_WITHIN = 60 * 60_000;
 
 // Whether a head the gate would merge merges now, and the record of it to keep, which each poll keeps whatever it decides. A slow
@@ -334,8 +334,9 @@ export function withoutBots(checks: Check[], bots: () => string[], authored: () 
 // GitHub's merge state lets a merge through: CLEAN, or UNSTABLE where only review bots' checks (bots) are not green.
 export const mergeable = (state: string, bots: string[]) => state === 'CLEAN' || (state === 'UNSTABLE' && bots.length > 0);
 // What decide and changesAsked read of a pull request (decide).
-// rules: how it stands to a part of its base's branch rules (rule-check.mts ruleCheck); headSeen: when the watcher first saw its head.
-type Context = { threads: () => Thread[]; rules: (part: RulePart, clean: boolean, recent?: boolean) => RuleCheck; headSeen?: number | undefined; texts: Text[]; trust: Trust; headDate: string; sessionEnd: string | null; running: boolean; waiting: boolean; needsOwner: NeedsOwner; labels: Labels; resume: boolean; merge: boolean; watchOnly: boolean; defaultBranch: string; defaultHead: DefaultHead | null; redFixes: string[]; contains: (pr: Pr) => boolean; adoptedRed?: number | null | undefined; self: string; appBot?: string | null; codeOwners: string[]; capRaised?: boolean; redo?: string | undefined; needsHuman?: NeedsHuman; release?: Release; now?: number; followUps: number; taken?: { from: string; to: string }; restarts?: Restart[] | null; noTries?: string[] | null; review?: () => { standing: Standing; fixRounds: number } | null; approved?: (head: string) => boolean; authored?: () => Check[]; requiredChecks?: () => string[]; queueFailed?: string[]; lost?: Lost | null };
+// rules: how it stands to a part of its base's branch rules (rule-check.mts ruleCheck); headSeen: when the watcher first saw its head;
+// lastEnd: when the last of its head's checks and workflow runs ended (runs/checks-gate.mts lastEnd).
+type Context = { threads: () => Thread[]; rules: (part: RulePart, clean: boolean, recent?: boolean) => RuleCheck; headSeen?: number | undefined; lastEnd: () => number; texts: Text[]; trust: Trust; headDate: string; sessionEnd: string | null; running: boolean; waiting: boolean; needsOwner: NeedsOwner; labels: Labels; resume: boolean; merge: boolean; watchOnly: boolean; defaultBranch: string; defaultHead: DefaultHead | null; redFixes: string[]; contains: (pr: Pr) => boolean; adoptedRed?: number | null | undefined; self: string; appBot?: string | null; codeOwners: string[]; capRaised?: boolean; redo?: string | undefined; needsHuman?: NeedsHuman; release?: Release; now?: number; followUps: number; taken?: { from: string; to: string }; restarts?: Restart[] | null; noTries?: string[] | null; review?: () => { standing: Standing; fixRounds: number } | null; approved?: (head: string) => boolean; authored?: () => Check[]; requiredChecks?: () => string[]; queueFailed?: string[]; lost?: Lost | null };
 // The trusted text no session and no follow-up has answered (requested), and what it is read from: the follow-ups that ran, less those
 // whose worker ended quickly, and whose text counts.
 function unanswered(c: Context) {
@@ -622,8 +623,10 @@ function decided(pr: Pr, c: Context): Decision {
   }
   // The branch rules only the owner can meet, and the wait for the rest of them. Every check that reported is green here, so a required
   // one still missing after REPORTS_WITHIN never comes by itself.
-  const unreported = (c.now ?? Date.now()) - (c.headSeen ?? Infinity) > REPORTS_WITHIN;
-  const owners = (v: Violation) => v.by === 'owner' || v.rule === 'resolvedThreads' || (v.by === 'check' && unreported);
+  const overdue = (since: number) => (c.now ?? Date.now()) - since > REPORTS_WITHIN;
+  let missed: boolean | undefined;
+  const unreported = () => (missed ??= overdue(c.headSeen ?? Infinity) && overdue(c.lastEnd()));
+  const owners = (v: Violation) => v.by === 'owner' || v.rule === 'resolvedThreads' || (v.by === 'check' && unreported());
   const listedRules = (list: Violation[]) => list.map((v) => `${v.rule}: ${v.at}: ${v.text}`).join('; ');
   const toOwner = (list: Violation[]): Decision => {
     const names = [...new Set(list.map((v) => v.rule))], why = `only you can meet these rules of ${pr.baseRefName}`;

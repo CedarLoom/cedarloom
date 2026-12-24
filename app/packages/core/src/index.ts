@@ -212,7 +212,7 @@ export {
   type TimeCause,
   WAIT_CAUSES,
 } from './measures.ts';
-export { NeedsOwner, PullList, PullListResult, PullQuery, PullView, PullViewResult } from './pulls.ts';
+export { PullList, PullListResult, PullQuery, PullView, PullViewResult } from './pulls.ts';
 export {
   Improvements,
   DismissType,

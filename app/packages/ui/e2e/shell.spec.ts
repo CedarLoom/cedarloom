@@ -195,7 +195,7 @@ test('without the token the session is refused and no view renders', async ({ pa
 
 test('a view whose script does not load shows an alert in the shell that takes the focus', async ({ page }) => {
   await viewWith(page, {});
-  // Wait for the shell and its shared chunks (such as settings-tab-*) to load before aborting the lazy settings chunk.
+  // Wait for the shell and its shared chunks to load before aborting the lazy settings chunk.
   await expect(viewLink(page, 'Settings')).toBeVisible();
   await page.route('**/assets/settings-*.js', (route) => route.abort());
   await viewLink(page, 'Settings').click();
@@ -402,9 +402,6 @@ test('at phone width a top bar opens the views in a drawer, and the views read i
   await expect(drawer).toHaveCount(0);
   await expect(page).toHaveURL(new URL('/board', target.url).href);
   await expect(page.getByRole('main')).toBeFocused();
-  await page.goto(new URL('/settings?tab=shortcuts', target.url).href);
-  await expect(page.getByRole('button', { name: 'Watch: work mode of acme/site' })).toBeVisible();
-  await accessible(page);
   // A link in a table is a control too: at least 44 px tall on a phone.
   await page.goto(new URL('/board?tab=steps', target.url).href);
   const box = await page.getByRole('link', { name: 'https://github.com/acme/docs/pull/7' }).boundingBox();

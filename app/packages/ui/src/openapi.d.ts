@@ -2029,59 +2029,6 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  '/api/needs-owner': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Default Response */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            'application/json': components['schemas']['NeedsOwner'];
-          };
-        };
-        /** @description Default Response */
-        '4XX': {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            'application/json': components['schemas']['Refusal'];
-          };
-        };
-        /** @description Default Response */
-        '5XX': {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            'application/json': components['schemas']['Refusal'];
-          };
-        };
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
   '/api/pulls/view': {
     parameters: {
       query?: never;
@@ -2487,165 +2434,6 @@ export interface paths {
           };
           content: {
             'application/json': components['schemas']['LogRead'];
-          };
-        };
-        /** @description Default Response */
-        '4XX': {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            'application/json': components['schemas']['Refusal'];
-          };
-        };
-        /** @description Default Response */
-        '5XX': {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            'application/json': components['schemas']['Refusal'];
-          };
-        };
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/watcher': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Default Response */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            'application/json': components['schemas']['CommandOutput'];
-          };
-        };
-        /** @description Default Response */
-        '4XX': {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            'application/json': components['schemas']['Refusal'];
-          };
-        };
-        /** @description Default Response */
-        '5XX': {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            'application/json': components['schemas']['Refusal'];
-          };
-        };
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/watcher/logs': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Default Response */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            'application/json': components['schemas']['CommandOutput'];
-          };
-        };
-        /** @description Default Response */
-        '4XX': {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            'application/json': components['schemas']['Refusal'];
-          };
-        };
-        /** @description Default Response */
-        '5XX': {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            'application/json': components['schemas']['Refusal'];
-          };
-        };
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/watcher/list': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Default Response */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            'application/json': components['schemas']['CommandOutput'];
           };
         };
         /** @description Default Response */
@@ -7165,117 +6953,6 @@ export interface components {
         };
       }[];
     };
-    NeedsOwnerInput: {
-      reads: {
-        repo: string;
-        /** Format: date-time */
-        at: string;
-      }[];
-      findings: {
-        /** @enum {string} */
-        code:
-          | 'api.bad-fields'
-          | 'api.bad-request'
-          | 'api.internal'
-          | 'api.not-found'
-          | 'artifact.unknown'
-          | 'attention.check-failed'
-          | 'attention.check-warned'
-          | 'attention.choices-critical'
-          | 'attention.choices-made'
-          | 'attention.clear'
-          | 'attention.health'
-          | 'attention.job-capped'
-          | 'attention.job-set-aside'
-          | 'attention.owner-step'
-          | 'attention.poll-stale'
-          | 'attention.pull-needs-owner'
-          | 'attention.round-long'
-          | 'attention.task-gave-up'
-          | 'attention.usage-near'
-          | 'attention.verdict'
-          | 'attention.watcher-restarted'
-          | 'attention.watcher-stopped'
-          | 'bench.no-suggestion'
-          | 'bench.running'
-          | 'bench.state-unreadable'
-          | 'bench.truncated'
-          | 'bench.unreadable'
-          | 'cli.bad-value'
-          | 'cli.flag-conflict'
-          | 'cli.internal'
-          | 'cli.mismatch'
-          | 'cli.missing-argument'
-          | 'cli.surplus-argument'
-          | 'cli.unknown-flag'
-          | 'command.failed'
-          | 'command.missing'
-          | 'command.partial'
-          | 'command.shape'
-          | 'command.stopped'
-          | 'command.unreadable'
-          | 'config.feature'
-          | 'config.refused'
-          | 'config.scope'
-          | 'extension.action-long'
-          | 'extension.action-short'
-          | 'extension.action-size'
-          | 'extension.action-unconfirmed'
-          | 'extension.action-unknown'
-          | 'extension.ambiguous'
-          | 'extension.commit-changed'
-          | 'extension.confirm-id'
-          | 'extension.data'
-          | 'extension.grant-unknown'
-          | 'extension.id-mismatch'
-          | 'extension.installed'
-          | 'extension.kind'
-          | 'extension.not-installed'
-          | 'extension.off'
-          | 'extension.run-not-asking'
-          | 'extension.run-unknown'
-          | 'extension.runs-busy'
-          | 'extension.setting-unknown'
-          | 'extension.unapproved'
-          | 'extension.unknown'
-          | 'flow.conflict'
-          | 'flow.invalid'
-          | 'flow.size'
-          | 'flow.unknown'
-          | 'history.not-found'
-          | 'history.not-revertable'
-          | 'journal.unreadable'
-          | 'kaizen.running'
-          | 'node.version-unsupported'
-          | 'project.clone-unknown'
-          | 'run.streams-busy'
-          | 'run.unknown'
-          | 'server.listen-failed'
-          | 'server.port-in-use'
-          | 'session.cookie'
-          | 'session.csrf'
-          | 'session.host'
-          | 'session.origin'
-          | 'session.token'
-          | 'setting.file'
-          | 'setting.size'
-          | 'setting.unknown'
-          | 'trigger.refused'
-          | 'trigger.unknown';
-        /** @enum {string} */
-        severity: 'error' | 'warning' | 'info';
-        params: {
-          [key: string]: string | number | boolean | null | string[];
-        };
-      }[];
-      pullRequests: {
-        repo: string;
-        number: number;
-        title: string;
-        /** Format: uri */
-        url: string;
-      }[];
-    };
     WatchedReposInput: {
       repos: {
         repo: string;
@@ -8114,6 +7791,9 @@ export interface components {
       }[];
       jobs: {
         kind: string;
+        step: string;
+        /** Format: date-time */
+        start: string;
         agent: string | null;
         outcome: string | null;
         tokens:
@@ -8144,7 +7824,6 @@ export interface components {
         cost_usd: number | null;
         inventory: string | null;
         flow: string | null;
-        step: string;
         risk: string | null;
         causes: {
           kind: string;
@@ -8157,8 +7836,6 @@ export interface components {
           taken: number;
         }[];
         job: string;
-        /** Format: date-time */
-        start: string;
         /** Format: date-time */
         end: string;
         model: string | null;
@@ -8684,6 +8361,9 @@ export interface components {
         };
         jobs: {
           kind: string;
+          step: string;
+          /** Format: date-time */
+          start: string;
           agent: string | null;
           outcome: string | null;
           tokens:
@@ -9226,6 +8906,7 @@ export interface components {
         } | null;
         steps?: {
           step: string;
+          kind?: string;
           status: string;
           /** Format: date-time */
           startedAt: string;
@@ -9233,6 +8914,7 @@ export interface components {
           agent?: string;
           model?: string;
           effort?: string;
+          round?: number;
           reason?: string;
         }[];
         gates: {
@@ -9369,6 +9051,7 @@ export interface components {
         runId: string;
         repo: string | null;
         outcome: string | null;
+        reason: string | null;
         startedAt: string | null;
         endedAt: string | null;
         trigger: string | null;
@@ -9419,6 +9102,7 @@ export interface components {
         } | null;
         steps: {
           step: string;
+          kind?: string;
           status: string;
           /** Format: date-time */
           startedAt: string;
@@ -9426,6 +9110,7 @@ export interface components {
           agent?: string;
           model?: string;
           effort?: string;
+          round?: number;
           reason?: string;
         }[];
         verdicts: {
@@ -9434,6 +9119,8 @@ export interface components {
           verdict: string;
           treeSha: string;
           current: boolean | null;
+          /** Format: date-time */
+          recordedAt: string;
           findings?: {
             blocking: number;
             important: number;
@@ -12055,117 +11742,6 @@ export interface components {
         };
       }[];
     };
-    NeedsOwner: {
-      reads: {
-        repo: string;
-        /** Format: date-time */
-        at: string;
-      }[];
-      findings: {
-        /** @enum {string} */
-        code:
-          | 'api.bad-fields'
-          | 'api.bad-request'
-          | 'api.internal'
-          | 'api.not-found'
-          | 'artifact.unknown'
-          | 'attention.check-failed'
-          | 'attention.check-warned'
-          | 'attention.choices-critical'
-          | 'attention.choices-made'
-          | 'attention.clear'
-          | 'attention.health'
-          | 'attention.job-capped'
-          | 'attention.job-set-aside'
-          | 'attention.owner-step'
-          | 'attention.poll-stale'
-          | 'attention.pull-needs-owner'
-          | 'attention.round-long'
-          | 'attention.task-gave-up'
-          | 'attention.usage-near'
-          | 'attention.verdict'
-          | 'attention.watcher-restarted'
-          | 'attention.watcher-stopped'
-          | 'bench.no-suggestion'
-          | 'bench.running'
-          | 'bench.state-unreadable'
-          | 'bench.truncated'
-          | 'bench.unreadable'
-          | 'cli.bad-value'
-          | 'cli.flag-conflict'
-          | 'cli.internal'
-          | 'cli.mismatch'
-          | 'cli.missing-argument'
-          | 'cli.surplus-argument'
-          | 'cli.unknown-flag'
-          | 'command.failed'
-          | 'command.missing'
-          | 'command.partial'
-          | 'command.shape'
-          | 'command.stopped'
-          | 'command.unreadable'
-          | 'config.feature'
-          | 'config.refused'
-          | 'config.scope'
-          | 'extension.action-long'
-          | 'extension.action-short'
-          | 'extension.action-size'
-          | 'extension.action-unconfirmed'
-          | 'extension.action-unknown'
-          | 'extension.ambiguous'
-          | 'extension.commit-changed'
-          | 'extension.confirm-id'
-          | 'extension.data'
-          | 'extension.grant-unknown'
-          | 'extension.id-mismatch'
-          | 'extension.installed'
-          | 'extension.kind'
-          | 'extension.not-installed'
-          | 'extension.off'
-          | 'extension.run-not-asking'
-          | 'extension.run-unknown'
-          | 'extension.runs-busy'
-          | 'extension.setting-unknown'
-          | 'extension.unapproved'
-          | 'extension.unknown'
-          | 'flow.conflict'
-          | 'flow.invalid'
-          | 'flow.size'
-          | 'flow.unknown'
-          | 'history.not-found'
-          | 'history.not-revertable'
-          | 'journal.unreadable'
-          | 'kaizen.running'
-          | 'node.version-unsupported'
-          | 'project.clone-unknown'
-          | 'run.streams-busy'
-          | 'run.unknown'
-          | 'server.listen-failed'
-          | 'server.port-in-use'
-          | 'session.cookie'
-          | 'session.csrf'
-          | 'session.host'
-          | 'session.origin'
-          | 'session.token'
-          | 'setting.file'
-          | 'setting.size'
-          | 'setting.unknown'
-          | 'trigger.refused'
-          | 'trigger.unknown';
-        /** @enum {string} */
-        severity: 'error' | 'warning' | 'info';
-        params: {
-          [key: string]: string | number | boolean | null | string[];
-        };
-      }[];
-      pullRequests: {
-        repo: string;
-        number: number;
-        title: string;
-        /** Format: uri */
-        url: string;
-      }[];
-    };
     WatchedRepos: {
       repos: {
         repo: string;
@@ -13004,6 +12580,9 @@ export interface components {
       }[];
       jobs: {
         kind: string;
+        step: string;
+        /** Format: date-time */
+        start: string;
         agent: string | null;
         outcome: string | null;
         tokens:
@@ -13034,7 +12613,6 @@ export interface components {
         cost_usd: number | null;
         inventory: string | null;
         flow: string | null;
-        step: string;
         risk: string | null;
         causes: {
           kind: string;
@@ -13047,8 +12625,6 @@ export interface components {
           taken: number;
         }[];
         job: string;
-        /** Format: date-time */
-        start: string;
         /** Format: date-time */
         end: string;
         model: string | null;
@@ -13574,6 +13150,9 @@ export interface components {
         };
         jobs: {
           kind: string;
+          step: string;
+          /** Format: date-time */
+          start: string;
           agent: string | null;
           outcome: string | null;
           tokens:
@@ -14116,6 +13695,7 @@ export interface components {
         } | null;
         steps?: {
           step: string;
+          kind?: string;
           status: string;
           /** Format: date-time */
           startedAt: string;
@@ -14123,6 +13703,7 @@ export interface components {
           agent?: string;
           model?: string;
           effort?: string;
+          round?: number;
           reason?: string;
         }[];
         gates: {
@@ -14259,6 +13840,7 @@ export interface components {
         runId: string;
         repo: string | null;
         outcome: string | null;
+        reason: string | null;
         startedAt: string | null;
         endedAt: string | null;
         trigger: string | null;
@@ -14309,6 +13891,7 @@ export interface components {
         } | null;
         steps: {
           step: string;
+          kind?: string;
           status: string;
           /** Format: date-time */
           startedAt: string;
@@ -14316,6 +13899,7 @@ export interface components {
           agent?: string;
           model?: string;
           effort?: string;
+          round?: number;
           reason?: string;
         }[];
         verdicts: {
@@ -14324,6 +13908,8 @@ export interface components {
           verdict: string;
           treeSha: string;
           current: boolean | null;
+          /** Format: date-time */
+          recordedAt: string;
           findings?: {
             blocking: number;
             important: number;

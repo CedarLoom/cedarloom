@@ -205,7 +205,6 @@ describe('the last answer of a slow read', () => {
 describe('the reads that crawl GitHub', () => {
   it.each([
     ['/api/todo', 'cedarloom todo --json', '{"steps":[],"reads":[]}', { steps: [], reads: [], findings: [] }],
-    ['/api/watcher', 'cedarloom status', 'watcher: running\n', { output: 'watcher: running\n' }],
     [
       '/api/watcher/repos',
       'cedarloom watch list --json',
@@ -750,15 +749,6 @@ describe("a setting of a repository's own watch entry", () => {
 });
 
 describe('the watcher routes that check their input', () => {
-  it('gives the labeled pull requests of the list the store holds, with when it was read', async () => {
-    const labeled = { repo: 'acme/docs', number: 7, title: 'feat: search', url: 'https://github.com/acme/docs/pull/7' };
-    const reads = [{ repo: 'acme/docs', at: '2026-12-14T00:00:00.000Z' }];
-    const { send } = await served({
-      'cedarloom pr --json': JSON.stringify({ pullRequests: [], needsHuman: [labeled], reads }),
-    });
-    expect(await send('GET', '/api/needs-owner')).toEqual([200, { pullRequests: [labeled], reads, findings: [] }]);
-  });
-
   it('runs nothing for a repository name a command could take for a flag', async () => {
     const { send, ran } = await served({});
     expect(await send('POST', '/api/watcher/mode', { repo: '--help/x', workMode: 'build' })).toEqual([
@@ -780,6 +770,21 @@ const runOf = (runId: string, pr: number) => ({
   gates: {},
 });
 
+// A run's state that records nothing but its start.
+const QUIET_RUN = {
+  repo: null,
+  outcome: null,
+  reason: null,
+  endedAt: null,
+  trigger: null,
+  agent: null,
+  headSha: null,
+  models: null,
+  startedAt: '2026-12-11T09:02:00.000Z',
+  steps: [],
+  verdicts: [],
+};
+
 describe('the runs of a task', () => {
   const START = '2026-12-11T09:00:00.000Z';
   const LIST_SINCE = `cedarloom run list --since ${START} --json`;
@@ -788,16 +793,7 @@ describe('the runs of a task', () => {
     const show = 'cedarloom run show r-71 --json';
     const state = {
       runId: 'r-71',
-      repo: null,
-      outcome: null,
-      endedAt: null,
-      trigger: null,
-      agent: null,
-      headSha: null,
-      models: null,
-      startedAt: '2026-12-11T09:02:00.000Z',
-      steps: [],
-      verdicts: [],
+      ...QUIET_RUN,
       artifacts: [],
     };
     const { send, ran } = await served({
@@ -866,20 +862,6 @@ describe('the watcher reads', () => {
         findings: [],
       },
     ]);
-  });
-
-  it('answers 502 for a status that exits 1 and still reads the log lines and the workers', async () => {
-    const { send } = await served({
-      'cedarloom status': '',
-      'cedarloom logs -n 20': 'polled acme/site\n',
-      'cedarloom list': 'no workers\n',
-    });
-    expect(await send('GET', '/api/watcher')).toEqual([
-      502,
-      { code: 'command.failed', params: { command: 'cedarloom status', exitCode: 1, message: null } },
-    ]);
-    expect(await send('GET', '/api/watcher/logs')).toEqual([200, { output: 'polled acme/site\n' }]);
-    expect(await send('GET', '/api/watcher/list')).toEqual([200, { output: 'no workers\n' }]);
   });
 });
 
@@ -1030,16 +1012,7 @@ const recorded = (id: string, name: string) => ({ id, name, kind: 'result', byte
 const ARTIFACT_SHOWN = JSON.stringify({
   state: {
     runId: ARTIFACT_RUN,
-    repo: null,
-    outcome: null,
-    endedAt: null,
-    trigger: null,
-    agent: null,
-    headSha: null,
-    models: null,
-    startedAt: '2026-12-11T09:02:00.000Z',
-    steps: [],
-    verdicts: [],
+    ...QUIET_RUN,
     artifacts: [
       recorded('art-png', 'shot.png'),
       recorded('art-text', 'notes.md'),
@@ -2670,17 +2643,17 @@ describe('POST /api/fix', () => {
     expect(commands(ran)).toEqual(['poll']);
   });
 
-  it('forgets the remembered watcher status after a successful watcher-stop or watcher-start', async () => {
+  it('forgets the remembered reads after a successful watcher-stop or watcher-start', async () => {
     const { get, send } = await served({
-      'cedarloom status': ['running\n', 'stopped\n', 'running again\n'],
+      [DOCTOR]: ['pass', 'fail', 'warn'].map((status) => JSON.stringify(checks(status))),
       'cedarloom stop': 'watcher: stopped\n',
       'cedarloom start': 'watcher: started\n',
     });
-    expect(await get('/api/watcher')).toEqual([200, { output: 'running\n' }, '0', undefined]);
+    expect(await get('/api/setup')).toEqual([200, checks('pass'), '0', undefined]);
     expect(await send('POST', '/api/fix', { kind: 'watcher-stop' })).toEqual([200, { output: 'watcher: stopped\n' }]);
-    expect(await get('/api/watcher')).toEqual([200, { output: 'stopped\n' }, '0', undefined]);
+    expect(await get('/api/setup')).toEqual([200, checks('fail'), '0', undefined]);
     expect(await send('POST', '/api/fix', { kind: 'watcher-start' })).toEqual([200, { output: 'watcher: started\n' }]);
-    expect(await get('/api/watcher')).toEqual([200, { output: 'running again\n' }, '0', undefined]);
+    expect(await get('/api/setup')).toEqual([200, checks('warn'), '0', undefined]);
   });
 
   it('rejects unknown fix kinds, an update, which runs only with the version check of POST /api/cli/update, or flag-like config values with 400 and runs nothing', async () => {
