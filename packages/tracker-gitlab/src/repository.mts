@@ -461,6 +461,7 @@ export const gitlab = (run: Run): RepositoryProvider => {
     commitVerifications: (repo, n) => all<Commit>(`${mrAt(repo, n)}/commits`).map((c) => String(unless([404], '', () => get<{ verification_status: string }>(`${commitAt(repo, c.id)}/signature`).verification_status).startsWith('verified'))).toReversed(),
     createPullRequest: (repo, head, base, title, body) => send<MergeRequest>('POST', `${at(repo)}/merge_requests`, { source_branch: head, target_branch: base, title, description: inert(body) }).web_url,
     editPullRequestBody: (repo, n, body) => { send('PUT', mrAt(repo, n), { description: inert(body) }); },
+    uploadPullRequestImages: () => { throw new Error('the GitLab provider uploads no pictures'); },
     stackPullRequest: () => { throw new Error('the GitLab provider builds no stacked merge requests'); },
     mergeStack: () => { throw new Error('the GitLab provider merges no stacked merge requests'); },
     // sha pins the head; auto_merge is never sent, so GitLab merges now or refuses.
