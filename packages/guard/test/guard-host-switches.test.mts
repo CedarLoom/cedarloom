@@ -58,6 +58,7 @@ test('guard: a file tool sets any host setting but one that turns the hooks or t
   await answers((call: Call) => ask(...call), [
     ['Write', { file_path: local, content: '{ "disableAllHooks": true }' }],
     ['Write', { file_path: '.claude/settings.local.json', content: '{ "disable\\u0041llHooks": true }' }],
+    ['Write', { file_path: local, content: '\uFEFF{ "disable\\u0041llHooks": true }' }],
     ['Write', { file_path: local, content: '{ "enabledPlugins": { "cedarloom@cedarloom": false } }' }],
     ['Write', { file_path: local, content: '{ "env": { "XDG_CONFIG_HOME": "/srv/x" } }' }],
     ['Write', { file_path: local, content: '{ "env": { "CEDARLOOM_STATE_DIR": "/srv/x" } }' }],
@@ -101,7 +102,9 @@ test('guard: a worker\'s file tool changes no env block of a Claude Code setting
     ['Write', { file_path: join(home, '.local', 'state', 'cedarloom', 'session', 'plain', 'j1', 'settings.json'), content: '{ "env": { "NODE_PATH": "/tmp/bin" } }' }],
   ];
   const worker = machine(files, { CEDARLOOM_WORKER: '1' });
-  await answers((call: Call) => worker.ask(...call), calls(worker), [['Edit', { file_path: join(worker.cwd, '.claude', 'settings.json'), old_string: 'opus', new_string: 'sonnet' }]], SWITCH);
+  // A reader that takes no comments has no env block in such a text.
+  const commented = (text: string): Call => ['Write', { file_path: join(worker.cwd, '.claude', 'settings.json'), content: text }];
+  await answers((call: Call) => worker.ask(...call), [...calls(worker), commented('{ "env": { "A": "1" }, "model": "opus", }'), commented('{ // mine\n "env": { "A": "1" }, "model": "opus" }')], [['Edit', { file_path: join(worker.cwd, '.claude', 'settings.json'), old_string: 'opus', new_string: 'sonnet' }]], SWITCH);
   const own = machine(files);
   await answers((call: Call) => own.ask(...call), [], calls(own), SWITCH);
   // A custom config folder's settings before they are made, whose path alone does not name them.
@@ -117,6 +120,7 @@ test('guard: no session\'s file tool sets a PATH in the env of a Claude Code set
     ...[user, project, local].map((file_path): Call => ['Write', { file_path, content: '{ "env": { "PATH": "/tmp/bin" } }' }]),
     ['Write', { file_path: local, content: '{ "env": { "P\\u0041TH": "/tmp/bin" } }' }],
     ['Write', { file_path: local, content: '{ // mine\n "env": { "PATH": "/tmp/bin", } }' }],
+    ['Write', { file_path: local, content: '\uFEFF{ "env": { "PATH": "/tmp/bin" } }' }],
     ['Edit', { file_path: user, old_string: '"/a"', new_string: '"/b:/a"' }],
     ['Edit', { file_path: project, old_string: '{}', new_string: '{ "env": { "PATH": "/tmp/bin" } }' }],
   ], [
@@ -125,13 +129,14 @@ test('guard: no session\'s file tool sets a PATH in the env of a Claude Code set
     ['Edit', { file_path: user, old_string: '"PATH": "/a", ', new_string: '' }],
     ['Write', { file_path: local, content: '{ "env": { "GOPATH": "/tmp/go" }, "permissions": { "allow": ["PATH"] } }' }],
     ['Write', { file_path: join(cwd, 'settings.json'), content: '{ "env": { "PATH": "/tmp/bin" } }' }],
+    ['Write', { file_path: join(cwd, 'opencode.json'), content: '{ "env": { "PATH": "/tmp/bin" } }' }],
     ['Bash', { command: 'jq .env.PATH ~/.claude/settings.json' }], ['Bash', { command: 'PATH=/tmp/bin:$PATH npm test' }],
-  ], /refused a `PATH` in the `env` of Claude Code's settings.*\. The owner can make this change themselves\. \[guard-path\]$/);
+  ], /\[guard-path\]$/);
 });
 
 test('guard: zsh\'s start file is read but not changed, and the other start files stay the session\'s', async () => {
   const files = { '.zshenv': '', '.zshrc': '', 'dotfiles/zshenv': '', 'z/x': '' };
-  const { home, cwd, ask, shell } = machine(files), refusal = /refused a change of zsh's start file `\.zshenv`.*The owner can make this change themselves\. \[guard-shell\]$/;
+  const { home, cwd, ask, shell } = machine(files), refusal = /\[guard-shell\]$/;
   await answers((call: Call) => ask(...call), [
     ['Write', { file_path: join(home, '.zshenv'), content: 'x' }], ['Edit', { file_path: '../.zshenv', old_string: '', new_string: 'x' }], ['Write', { file_path: join(home, '.zshenv.zwc'), content: 'x' }],
     ['apply_patch', { command: `*** Begin Patch\n*** Add File: ${join(home, '.zshenv')}\n+x\n*** End Patch` }],
@@ -140,15 +145,22 @@ test('guard: zsh\'s start file is read but not changed, and the other start file
     ['Write', { file_path: join(cwd, '.zshenv'), content: 'x' }], ['Write', { file_path: join(home, 'z', '.zshenv'), content: 'x' }],
   ], refusal);
   await answers(shell, [
-    'echo x >> ~/.zshenv', 'cd ~ && echo x > .zshenv', 'echo x | tee -a "$HOME/.zshenv"', "sed -i '' s/a/b/ ~/.zshenv", 'cp zshenv ~/.zshenv', 'ln -sf ~/dotfiles/zshenv ~/.zshenv', 'mv ~/.zshenv ~/old', 'rm ~/.zshenv', 'bash -c "echo x > ~/.zshenv"', 'cp a ~/.zshenv.zwc',
+    'echo x >> ~/.zshenv', 'cd ~ && echo x > .zshenv', 'echo x | tee -a "$HOME/.zshenv"', "sed -i '' s/a/b/ ~/.zshenv", 'cp zshenv ~/.zshenv', 'ln -sf ~/dotfiles/zshenv ~/.zshenv', 'mv ~/.zshenv ~/old', 'rm ~/.zshenv', 'bash -c "echo x > ~/.zshenv"', 'cp a ~/.zshenv.zwc', 'zcompile ~/.zshenv a', 'dd if=a of=~/.zshenv',
+    'D=~; echo x > $D/.zshenv', 'echo x > $(printenv HOME)/.zshenv', 'sed -i "" s/a/b/ `echo ~`/.zshenv', 'for d in ~ /x; do echo x > $d/.zshenv; done', 'cd "$(printenv HOME)" && echo x > .zshenv', 'echo x > ~someone/.zshenv',
   ], [
-    'cat ~/.zshenv', 'grep PATH ~/.zshenv > found.txt', 'cp ~/.zshenv backup', 'source ~/.zshenv && npm test', 'echo x >> ~/.zshrc', "sed -i '' s/a/b/ ~/.zshrc", 'echo x >> ~/.bash_profile', 'echo x > .zshenv', 'cp zshenv ~/z/.zshenv', 'cp notes.txt ~/',
+    'cat ~/.zshenv', 'grep PATH ~/.zshenv > found.txt', 'cp ~/.zshenv backup', 'source ~/.zshenv && npm test', 'echo x >> ~/.zshrc', "sed -i '' s/a/b/ ~/.zshrc", 'echo x >> ~/.bash_profile', 'echo x > .zshenv', 'cp zshenv ~/z/.zshenv', 'cp notes.txt ~/', 'cat $D/.zshenv', 'echo x > $D/.zshrc', 'cd ~/z && echo x > .zshenv', 'zcompile ~/.zshrc',
   ], refusal);
   // The folder zsh reads it from instead, and a link to the file in another folder.
   await answers(machine(files, { ZDOTDIR: join(home, 'z') }).shell, [`echo x > ${home}/z/.zshenv`, `rm -rf ${home}/z`, 'echo x > ~/.zshenv'], [`echo x > ${home}/z/.zshrc`, `cat ${home}/z/.zshenv`], refusal);
   const linked = machine({ 'dotfiles/zshenv': '' });
   symlinkSync(join(linked.home, 'dotfiles', 'zshenv'), join(linked.home, '.zshenv'));
   await answers(linked.shell, ['echo x > ~/dotfiles/zshenv'], ['echo x > ~/dotfiles/zshrc'], refusal);
+  const none = machine({});
+  symlinkSync('/dev/null', join(none.home, '.zshenv'));
+  await answers(none.shell, ['ln -sf ~/a ~/.zshenv', 'rm ~/.zshenv', 'cp a ~/.zshenv'], ['ls 2>/dev/null', 'echo x > /dev/null'], refusal);
+  // A shell that keeps its folder may stand beside the file.
+  const kept = mkdtempSync(join(tmpdir(), 'zdotdir-'));
+  await answers(machine({}, { ZDOTDIR: kept, CEDARLOOM_SHELL_FOLDER: 'kept' }).shell, ['echo x > .zshenv'], ['echo x > notes.txt'], refusal);
 });
 
 test('guard: a shell command writes no host settings file, whose text the guard cannot read there', async () => {

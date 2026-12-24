@@ -2,7 +2,7 @@
 // started with another config, a write of the installed plugin, or a host settings file. A file tool's write of settings is judged by
 // what it changes, as the guard reads its text; a shell command's is refused, as its text may come from anywhere. So is a change of what
 // the guard's hook starts from: PATH in Claude Code's settings and zsh's start file.
-import { existsSync, lstatSync, readFileSync } from 'node:fs';
+import { existsSync, lstatSync, readFileSync, statSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { AGENTS, type Agent, HOSTS } from '@cedarloom/hosts/registry';
 import { ownerFiles, ownerFolders } from '@cedarloom/shared/state';
@@ -30,6 +30,15 @@ function linked(env: NodeJS.ProcessEnv, keys: Keys): (path: string) => boolean {
 // What zsh reads before each command it is given, its compiled form too: Codex starts its hooks through the user's shell, and no other start
 // file of zsh, bash or fish ends a hook there.
 const startFiles = (env: NodeJS.ProcessEnv) => [home(env), env['ZDOTDIR'] || home(env)].flatMap((folder) => ['.zshenv', '.zshenv.zwc'].map((name) => join(folder, name)));
+const device = (path: string) => { try { return !statSync(path).isFile(); } catch { return false; } };
+function startFile(env: NodeJS.ProcessEnv, keys: Keys) {
+  // Of one linked to a device, as to /dev/null to switch it off, the link alone.
+  const files = startFiles(env), file = identity(files.filter((path) => !device(path)), [], keys), links = files.flatMap((path) => entry(path, keys));
+  return {
+    is: (path: string) => file.is(path) || entry(path, keys).some((key) => links.includes(key)),
+    holds: (path: string) => file.holds(path) || keys(path).some((key) => links.some((l) => l.startsWith(`${key}/`))),
+  };
+}
 // A host settings file of any project by its name, Claude Code's alone, and the folders that hold them.
 const named = (files: string[]) => new RegExp(`\\/(?:${files.join('|')})$`);
 const CLAUDE_SETTINGS = named(HOSTS.claude.switches.project);
@@ -48,11 +57,14 @@ const OFF = [/disable_?all_?hooks"?\s*[:=]\s*true/i, /"cedarloom@[^"]*"\s*:\s*fa
 const ON = [/"cedarloom@[^"]*"\s*:(?!\s*false)/, /plugins\.["']?cedarloom@/, /cedarloom/i];
 // A JSON text, also with comments and trailing commas (OpenCode's), as its reader takes it, or undefined.
 function json(text: string): unknown {
-  const bare = text.replace(/("(?:\\.|[^"\\])*")|\/\/[^\n]*|\/\*[^]*?\*\//g, '$1').replace(/("(?:\\.|[^"\\])*")|,(?=\s*[}\]])/g, '$1');
+  try { return JSON.parse(text); } catch { /* with comments, or none */ }
+  // A string without its end runs to the end of the text, so no quote is looked at twice.
+  const bare = text.replace(/("(?:\\[^]|[^"\\])*"?)|\/\/[^\n]*|\/\*[^]*?\*\//g, '$1').replace(/("(?:\\[^]|[^"\\])*"?)|,(?=\s*[}\]])/g, '$1');
   try { return JSON.parse(bare); } catch { return undefined; }
 }
-// The text without its comments, a JSON text with each escape read too: a comment switches nothing.
-const canon = (text: string) => { const value = json(text); return value === undefined ? text.replace(/("(?:\\.|[^"\\\n])*"|'[^'\n]*')|#[^\n]*/g, '$1') : JSON.stringify(value); };
+const unmarked = (text: string) => text.replace(/^\uFEFF/, '');
+// The text without its comments, a JSON text with each escape read too, also behind a byte order mark: a comment switches nothing.
+const canon = (text: string) => { const value = json(unmarked(text)); return value === undefined ? text.replace(/("(?:\\.|[^"\\\n])*"|'[^'\n]*')|#[^\n]*/g, '$1') : JSON.stringify(value); };
 // The entries of OpenCode's plugin list that name CedarLoom.
 const entries = (text: string) => { const list = (json(text) as { plugin?: unknown } | null | undefined)?.plugin; return (Array.isArray(list) ? list : []).map((e) => JSON.stringify(e)).filter((e) => /cedarloom/i.test(e)); };
 function turnsOff(before: string, after: string): boolean {
@@ -136,16 +148,21 @@ function change(input: Record<string, unknown>, path: string, cwd: string, env: 
   return [before, after];
 }
 
-// The env block of a Claude Code settings text, also behind a byte order mark: undefined where the text is no JSON.
-const envOf = (text: string) => (json(text.replace(/^\uFEFF/, '')) as { env?: Record<string, unknown> | null } | null | undefined)?.env;
-const envBlock = (text: string) => JSON.stringify(envOf(text));
-const pathIn = (text: string) => envOf(text)?.['PATH'];
+// The env block of a Claude Code settings text, also behind a byte order mark: as a reader that takes comments has it, and one that does not.
+const envsOf = (text: string) => {
+  const env = (value: unknown) => (value as { env?: Record<string, unknown> | null } | null | undefined)?.env;
+  let strict: unknown;
+  try { strict = JSON.parse(unmarked(text)); } catch { /* none */ }
+  return [env(json(unmarked(text))), env(strict)];
+};
+const envBlock = (text: string) => JSON.stringify(envsOf(text));
+const pathIn = (text: string) => envsOf(text)[0]?.['PATH'];
 
 /** The rule of a file tool's call that writes the installed plugin or zsh's start file, or that turns the hooks or the plugin off or sets a
  * PATH in a host settings file; in a worker CedarLoom started (CEDARLOOM_WORKER), also of one that changes the env block of a Claude Code
  * settings file, which would reach its own hooks. Null for any other. */
 export function switchedByFile(toolName: unknown, input: Record<string, unknown>, cwd: string, env: NodeJS.ProcessEnv, keys: Keys): RuleId | null {
-  const [user, plugin, zsh] = [settings(env, keys), installed(env, keys), identity(startFiles(env), [], keys)];
+  const [user, plugin, zsh] = [settings(env, keys), installed(env, keys), startFile(env, keys)];
   // The user's Claude Code settings also before they are made: a custom config folder's path alone does not name them.
   const claudeUser = identity(HOSTS.claude.switches.settings(env), [], keys);
   const ruleOf = (path: string): RuleId | null => {
@@ -237,6 +254,8 @@ function otherNode(command: string, calls: string[][], start: string, env: NodeJ
 
 // An option that starts a command in another folder.
 const ELSEWHERE = /\s(?:-C|-D|--chdir|--cwd|--dir)(?![a-z-])/;
+// Whether a cd leads to a folder the guard cannot tell.
+const strays = (calls: string[][], folders: string[], env: NodeJS.ProcessEnv) => calls.some((call) => { const to = cdTarget(call, env); return to !== null && !folders.some((folder) => isFolder(from(folder, to))); });
 // The texts of the settings file a host reads by path: a relative one in each folder the command's cd calls lead to that holds it, as
 // calls repeats the calls per shell and does not tell which cd stands before the host. None where there is no such file, or the folder
 // is one the guard cannot tell.
@@ -244,7 +263,7 @@ function startedWith(path: string, calls: string[][], command: string, start: st
   const file = expand(path, env);
   if (isAbsolute(file)) return [read(file)].filter(Boolean);
   const folders = commandFolders(calls, start, env);
-  const lost = lostFolder(command, env) || ELSEWHERE.test(command) || calls.some((call) => { const to = cdTarget(call, env); return to !== null && !folders.some((folder) => isFolder(from(folder, to))); });
+  const lost = lostFolder(command, env) || ELSEWHERE.test(command) || strays(calls, folders, env);
   return lost ? [] : folders.map((folder) => read(from(folder, file))).filter(Boolean);
 }
 
@@ -279,6 +298,8 @@ export function switchedByShell(command: string, calls: string[][], written: str
     || [...gone, ...made.filter((path) => !path.endsWith('/'))].some(isLinked)
     || made.some((path) => user.is(path) || projectSettings(path))
     || gone.some((path) => (user.is(path) || projectSettings(path)) && turnsOff(read(path), ''));
-  const zsh = identity(startFiles(env), [], keys);
-  return off ? 'guard-switch' : [...gone, ...made].some((path) => zsh.is(path) || zsh.holds(path)) ? 'guard-shell' : null;
+  if (off) return 'guard-switch';
+  // By its name alone where the shell fills in a folder before it, or a cd leads to one the guard cannot tell.
+  const zsh = startFile(env, keys), astray = reads.some((read) => strays(read.calls, read.folders, env));
+  return [...gone, ...made].some((path) => zsh.is(path) || zsh.holds(path) || (/\/\.zshenv(?:\.zwc)?$/.test(diskFold(path)) && (astray || /[$`]|\/~/.test(path)))) ? 'guard-shell' : null;
 }
