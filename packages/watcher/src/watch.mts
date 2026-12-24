@@ -46,7 +46,7 @@ const soundText = (t: Text, { writes, trustedAuthors }: Trust): boolean => {
   return t.editors.every((e) => (author !== '' && authorLogin(e.author) === author) || counts({ ...e, association: 'COLLABORATOR' }));
 };
 // The trust of a text: its author's, or null once an account that does not count edited it.
-const trustOf = (t: Text, trust: Trust) => (soundText(t, trust) ? authorTrust(t, trust) : null);
+export const trustOf = (t: Text, trust: Trust) => (soundText(t, trust) ? authorTrust(t, trust) : null);
 
 // The follow-up and conflict follow-up count comments: the watcher's own, agent text by a trusted author. Each of the first
 // MAX_NO_TRIES no-try records (no-tries.json), the count comment of a follow-up whose worker ended quickly, takes back the first count
