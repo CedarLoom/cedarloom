@@ -38,7 +38,7 @@ async function list() {
   return { pullRequests: pullRequests.sort((a, b) => Number(b.needsOwner !== null) - Number(a.needsOwner !== null)) };
 }
 
-type Record = NonNullable<Awaited<ReturnType<typeof taskOf>>>;
+type Recorded = NonNullable<Awaited<ReturnType<typeof taskOf>>>;
 type Entry = { at: string; end: string | null; event: string; detail: string | null };
 // The pull request's history, oldest first, from its task's record and the workers on it.
 function timeline(t: Recorded | null, workers: Worker[], opened: string, closed: { at: string; event: string } | null): Entry[] {
