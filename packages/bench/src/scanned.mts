@@ -10,7 +10,7 @@ import type { Agent, Worker } from '@cedarloom/hosts/registry';
 import { telemetryArgs, telemetryVars } from '@cedarloom/providers/session/otel';
 import { isObject, MODEL_ID, spent, type Tokens } from '@cedarloom/watcher/bench-lines';
 import { requireProgram } from '@cedarloom/shared/lock';
-import { type BenchHost, type Doc, type Env, said, type Session, type SessionRun, usageOf } from './session.mts';
+import { type BenchHost, type Doc, type Env, said, type Session, type SessionRun, sumOf, usageOf } from './session.mts';
 
 const SCAN = fileURLToPath(new URL('../../monitor/src/scan.mts', import.meta.url));
 
@@ -18,15 +18,22 @@ const SCAN = fileURLToPath(new URL('../../monitor/src/scan.mts', import.meta.url
 const SCAN_MS = 30_000;
 const execFileAsync = promisify(execFile);
 
+// The usage and token rows of the usage scan's JSON over args, in env; throws where it fails.
+export async function scanRows(args: string[], env: Env): Promise<{ usage: Doc[]; tokens: Doc[] }> {
+  const report = JSON.parse((await execFileAsync(process.execPath, [SCAN, '--json', ...args], { env, maxBuffer: 64 << 20, timeout: 120_000, killSignal: 'SIGKILL', windowsHide: true })).stdout) as Doc;
+  const rows = (kind: string) => { const list = report[kind]; if (!Array.isArray(list)) throw new Error(`the usage scan gave no ${kind}`); return list.filter(isObject); };
+  return { usage: rows('usage'), tokens: rows('tokens') };
+}
+
 // The tokens of a's sessions in clone since since and the models of their own responses, as the usage scan reads them; else why they are
 // unread: the scan failed or found no session.
 async function tokensOf(a: Agent, clone: string, since: string, env: Env): Promise<{ tokens: Tokens; models: string[] } | string> {
-  let rows: unknown;
-  try { rows = (JSON.parse((await execFileAsync(process.execPath, [SCAN, '--json', '--since', since, '--agent', a, '--worktree', clone], { env, maxBuffer: 64 << 20, timeout: 120_000, killSignal: 'SIGKILL', windowsHide: true })).stdout) as Doc)['tokens']; } catch (e) { return `the usage scan: ${said(e)}`; }
-  if (!Array.isArray(rows) || !rows.length) return 'the usage scan found no session of the run';
-  const tokens = rows.reduce((t: Tokens, r: unknown) => { const u = usageOf(isObject(r) ? r : {}); return { input_tokens: t.input_tokens + u.input_tokens, output_tokens: t.output_tokens + u.output_tokens, cache_creation_input_tokens: t.cache_creation_input_tokens + u.cache_creation_input_tokens, cache_read_input_tokens: t.cache_read_input_tokens + u.cache_read_input_tokens }; }, usageOf({}));
+  let rows: Doc[];
+  try { rows = (await scanRows(['--since', since, '--agent', a, '--worktree', clone], env)).tokens; } catch (e) { return `the usage scan: ${said(e)}`; }
+  if (!rows.length) return 'the usage scan found no session of the run';
+  const tokens = rows.map(usageOf).reduce(sumOf, usageOf({}));
   // shortcut: the scan marks no Antigravity subagent, so one on another model is listed too; drop it once the scan marks them.
-  const models = rows.flatMap((r: unknown) => (isObject(r) && r['subagent'] !== true && typeof r['model'] === 'string' && MODEL_ID.test(r['model']) ? [r['model']] : []));
+  const models = rows.flatMap((r) => (r['subagent'] !== true && typeof r['model'] === 'string' && MODEL_ID.test(r['model']) ? [r['model']] : []));
   return { tokens, models: [...new Set(models)] };
 }
 
@@ -67,9 +74,9 @@ async function session(w: Worker, prompt: string, { cwd, env, cap, timeoutMs, on
   const error = stopped ? 'interrupted' : limited ? `${w.agent} hit its usage limit` : capped || timedOut ? null : end !== 'exit 0' ? `${agent(w.agent).program} ended: ${end}` : typeof read === 'string' ? `its tokens are unread: ${read}` : null;
   const models = typeof read === 'string' ? [] : read.models;
   // The scan names no account of a Codex or Antigravity session.
-  // shortcut: no tool calls of a Codex or Antigravity run are read, as their output format is not parsed here; add them when it is.
+  // shortcut: no refused call or question and no tool calls of a Codex or Antigravity run are read, as their output format is not parsed here; add them when it is.
   // shortcut: a signed-out Codex or Antigravity worker is not told apart and fails its run alone; add it once its output is known.
-  return { tokens, account: null, capped, timedOut, error, halt: !stopped && limited, calls: '', transcript: output, models };
+  return { tokens, account: null, capped, timedOut, error, halt: !stopped && limited, calls: '', transcript: output, models, ...(!stopped && !limited && !capped && !timedOut && end === 'exit 0' && error !== null ? { unmeasured: true as const } : {}), refused: null, asked: null };
 }
 
 export const scanned = (facts: Pick<BenchHost, 'needsEffort'> = {}): BenchHost => ({ session, scanned: true, ...facts });
