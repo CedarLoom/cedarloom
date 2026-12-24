@@ -12,6 +12,7 @@ import {
   dashboards,
   resources,
   accessibleInBoth,
+  inBothSchemes,
   stubOpen,
   boxOf,
   tasksView,
@@ -226,6 +227,7 @@ const chipWidth = async (page: Page, gates: unknown[], label: string, tone: stri
 test('the computer chip names the resource nearest to its limit, keeps its width and opens the resources', async ({
   page,
 }) => {
+  await page.clock.install({ time: new Date('2026-11-19T06:10:00.000Z') });
   const cpu = gate('cpu', 40, 85);
   const width = await chipWidth(page, [gate('cpu', 8, 85), gate('disk', 6, 96), gate('memory', 5, 90)], 'CPU 8%', 'ok');
   const held = gate('disk', 97, 96, 'hold');
@@ -234,7 +236,7 @@ test('the computer chip names the resource nearest to its limit, keeps its width
   const chip = machineChip(page);
   await chip.focus();
   await expect(page.getByRole('tooltip')).toContainText(/CPU.*Memory.*Disk.*Workers.*Watcher.*Sandbox/);
-  await accessibleInBoth(page);
+  await inBothSchemes(page, 'machine-card');
   await chip.click();
   await expect(page).toHaveURL(new URL('/health?tab=resources', target.url).href);
 });
