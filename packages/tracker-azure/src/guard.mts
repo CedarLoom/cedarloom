@@ -3,7 +3,8 @@
 // which reads az rest too). Azure DevOps has no consent label, so a work item removal or description edit needs actions.removals to pass it.
 import { type ApiRequest, decode, ownerLabel, positionals, riskLabelIn } from '@cedarloom/config/guard-calls';
 import { FILLED, held } from '@cedarloom/config/guard-names';
-import { type RuleId, type RuleTexts, SHARED } from '@cedarloom/config/guard-rules';
+import { commandIn, commands, pathOf, type Patterns, routeIn, routes } from '@cedarloom/config/guard-patterns';
+import { type RuleTexts, SHARED } from '@cedarloom/config/guard-rules';
 
 // What each rule says, by its id (packages/guard/src/texts.mts).
 export const TEXTS: RuleTexts<'azure'> = {
@@ -17,6 +18,50 @@ export const TEXTS: RuleTexts<'azure'> = {
   'azure-owner-label': { ...SHARED.ownerLabel, match: "A tag or label change that names an owner's label, may name one, or may take a risk label away" },
   'azure-unread': { description: 'an Azure DevOps value or request body the guard cannot read (a file, stdin or a word the shell fills in)', reason: 'Give the values literally, without @file, $ or a backtick.', match: 'A value or a request body of a work item the guard cannot read' },
 };
+
+// The patterns of each rule: az commands as the azure-devops extension's commands.py and az core name them, and routes from _apis on. Every
+// call one matches is refused; what else a rule refuses is read by the code of its judge below.
+export const PATTERNS = {
+  'azure-token': [
+    ...commands('az login', 'az logout', 'az account get-access-token', 'az account set', 'az account clear', 'az devops login', 'az devops logout'),
+    { route: '_apis/tokens/**', method: '**' }, { route: '_apis/tokenadmin/**', method: '**' }, { route: '_apis/token/**', method: '**' },
+  ],
+  'azure-release': [
+    ...commands('az pipelines release create', 'az artifacts universal publish'),
+    ...routes('_apis/release/**', '_apis/packaging/**', '_apis/pipelines/approvals/**'),
+  ],
+  'azure-dispatch': [
+    ...commands('az pipelines run', 'az pipelines build queue'),
+    ...routes('_apis/pipelines/*/runs/**'), { route: '_apis/build/builds/**', method: 'POST' },
+  ],
+  'azure-admin': [
+    ...commands(
+      'az repos create', 'az repos delete', 'az repos update', 'az repos import create', 'az repos ref lock', 'az repos ref unlock',
+      // Of a policy, and of a policy of one type.
+      'az repos policy create', 'az repos policy update', 'az repos policy delete', 'az repos policy ** create', 'az repos policy ** update', 'az repos policy ** delete',
+      'az devops security group create', 'az devops security group update', 'az devops security group delete', 'az devops security group membership add', 'az devops security group membership remove',
+      'az devops security permission update', 'az devops security permission reset', 'az devops security permission reset-all',
+      'az devops project create', 'az devops project delete', 'az devops project update', 'az devops team create', 'az devops team delete', 'az devops team update',
+      'az devops user add', 'az devops user remove', 'az devops user update',
+      'az devops extension install', 'az devops extension uninstall', 'az devops extension enable', 'az devops extension disable',
+      'az devops service-endpoint create', 'az devops service-endpoint azurerm create', 'az devops service-endpoint github create', 'az devops service-endpoint update', 'az devops service-endpoint delete', 'az devops service-endpoint convert',
+      'az devops admin banner add', 'az devops admin banner update', 'az devops admin banner remove',
+      'az devops migrations create', 'az devops migrations pause', 'az devops migrations resume', 'az devops migrations abandon',
+      'az devops migrations cutover now', 'az devops migrations cutover approve', 'az devops migrations cutover set', 'az devops migrations cutover cancel',
+      'az devops migrations pipelines submit', 'az devops migrations pipelines update', 'az devops migrations pipelines retry', 'az devops migrations pipelines delete',
+      'az pipelines variable create', 'az pipelines variable update', 'az pipelines variable delete',
+      'az pipelines variable-group create', 'az pipelines variable-group update', 'az pipelines variable-group delete',
+      'az pipelines variable-group variable create', 'az pipelines variable-group variable update', 'az pipelines variable-group variable delete',
+    ),
+    ...routes(
+      '_apis/git/repositories', '_apis/git/repositories/*', '_apis/git/recyclebin/**', '_apis/pipelines/pipelinepermissions/**', '_apis/pipelines/checks/**',
+      // Settings, permissions, members, service connections, agents and secrets.
+      '_apis/policy/**', '_apis/securitynamespaces/**', '_apis/accesscontrolentries/**', '_apis/accesscontrollists/**', '_apis/securityroles/**', '_apis/graph/**', '_apis/projects/**',
+      '_apis/distributedtask/**', '_apis/serviceendpoint/**', '_apis/extensionmanagement/**', '_apis/userentitlements/**', '_apis/groupentitlements/**', '_apis/hooks/**', '_apis/settings/**',
+    ),
+    { route: '_apis/git/repositories/*/refs/**', method: 'PATCH' },
+  ],
+} satisfies Patterns<'azure'>;
 
 // The values az gives an option at each use, by its long and short name: --name v w, --name=v, -x v, -xv and -x=v. az's argparse
 // takes any prefix of a long name (--auto for --auto-complete), and an option with nargs takes every word up to the next option.
@@ -78,9 +123,6 @@ function patches(value: unknown): { name: string; value: string }[] {
 
 // Pull request statuses that neither complete it nor leave it to complete itself (PullRequestStatus: notSet, active, abandoned).
 const OPEN_STATUSES = new Set(['active', 'abandoned', 'notset', '0', '1', '2']);
-// Areas below _apis whose writes change settings, permissions, members, service connections, agents or secrets.
-const ADMIN_AREAS = new Set(['policy', 'securitynamespaces', 'accesscontrolentries', 'accesscontrollists', 'securityroles', 'graph', 'projects', 'distributedtask', 'serviceendpoint', 'extensionmanagement', 'userentitlements', 'groupentitlements', 'hooks', 'settings']);
-const TOKEN_AREAS = new Set(['tokens', 'tokenadmin', 'token']);
 
 // The rule of a request to Azure DevOps' REST API, or null. endpoint: the path from _apis on with its query string. fields: a
 // JSON body's members, key=value; own: the body's raw text, read for JSON patches. A work item delete, a state set to Removed and a
@@ -91,7 +133,9 @@ export function azureApiCategory({ method, endpoint, fields, input, own }: ApiRe
   const parts = path.split('/').filter(Boolean).map((p) => decode(p).toLowerCase());
   parts.splice(0, parts.indexOf('_apis') + 1);
   const [area = '', resource = ''] = parts;
-  if (TOKEN_AREAS.has(area)) return 'azure-token';
+  const route = pathOf(['_apis', ...parts]);
+  const matches = (id: keyof typeof PATTERNS) => routeIn(PATTERNS[id], method, route);
+  if (matches('azure-token')) return 'azure-token';
   if (method === 'GET' || method === 'HEAD') return null;
   const values = fields.map((f) => ({ key: f.slice(0, Math.max(0, f.indexOf('='))).toLowerCase(), value: f.slice(f.indexOf('=') + 1) }));
   const named = (key: string) => values.filter((f) => f.key === key).map((f) => f.value);
@@ -119,10 +163,9 @@ export function azureApiCategory({ method, endpoint, fields, input, own }: ApiRe
   if (area === 'wit' && resource === 'tags' && tagsRefused(named('name'))) return 'azure-owner-label';
   // A risk tag deleted or renamed leaves every work item that carries it.
   if (area === 'wit' && resource === 'tags' && (method === 'DELETE' || input || named('name').length) && namedRisk(endpoint, parts[2])) return 'azure-owner-label';
-  if (((area === 'pipelines' && resource === 'approvals') || area === 'release' || area === 'packaging') && held('azure-release')) return 'azure-release';
-  if (((area === 'pipelines' && parts[2] === 'runs') || (area === 'build' && resource === 'builds' && method === 'POST')) && held('azure-dispatch')) return 'azure-dispatch';
-  if (repository && (parts.length <= 3 || (parts[3] === 'refs' && method === 'PATCH'))) return 'azure-admin';
-  return ADMIN_AREAS.has(area) || (area === 'git' && resource === 'recyclebin') || (area === 'pipelines' && ['pipelinepermissions', 'checks'].includes(resource)) ? 'azure-admin' : null;
+  if (matches('azure-release') && held('azure-release')) return 'azure-release';
+  if (matches('azure-dispatch') && held('azure-dispatch')) return 'azure-dispatch';
+  return matches('azure-admin') ? 'azure-admin' : null;
 }
 
 // The endpoint of a request to a path as written and its query string where it is Azure DevOps' API, else null: the path from its
@@ -134,6 +177,7 @@ export function azureEndpoint(_host: string, path: string, query = ''): string |
 }
 
 // az devops invoke areas and resources (lower case) by what their writes do.
+const INVOKE_TOKEN = new Set(['tokens', 'tokenadmin', 'token']);
 const INVOKE_ADMIN = new Set(['policy', 'security', 'graph', 'core', 'distributedtask', 'serviceendpoint', 'extensionmanagement', 'memberentitlementmanagement', 'hooks', 'settings']);
 
 // The rule of an az devops invoke call: judged by its area and resource, as its route has no path the guard reads. Its body is
@@ -143,7 +187,7 @@ function invokeCategory(rest: string[], allow: boolean) {
   const area = value('area');
   const resource = value('resource');
   const method = value('http-method', 'get').toUpperCase();
-  if (TOKEN_AREAS.has(area)) return 'azure-token';
+  if (INVOKE_TOKEN.has(area)) return 'azure-token';
   if (method === 'GET' || method === 'HEAD') return null;
   if (area === 'wit' && ['workitems', 'recyclebin'].includes(resource) && method === 'DELETE') return allow ? null : 'azure-removal';
   if (area === 'wit' && ['workitems', '$batch', 'workitemsbatchupdate'].includes(resource)) return 'azure-unread';
@@ -158,25 +202,11 @@ function invokeCategory(rest: string[], allow: boolean) {
   return INVOKE_ADMIN.has(area) || (area === 'git' && (resource === 'repositories' || (resource === 'refs' && method === 'PATCH'))) ? 'azure-admin' : null;
 }
 
-// az commands by rule: each a command path as the azure-devops extension's commands.py and az core name it, followed by its options.
-const COMMANDS: [RuleId, string[]][] = [
-  ['azure-token', ['login', 'logout', 'account (get-access-token|set|clear)', 'devops (login|logout)']],
-  ['azure-release', ['pipelines release create', 'artifacts universal publish']],
-  ['azure-dispatch', ['pipelines (run|build queue)']],
-  ['azure-admin', [
-    'repos (create|delete|update|import create)', 'repos policy (\\S+ )?(create|update|delete)', 'repos ref (lock|unlock)',
-    'devops security group (create|update|delete|membership (add|remove))', 'devops security permission (update|reset|reset-all)',
-    'devops (project|team) (create|delete|update)', 'devops user (add|remove|update)', 'devops extension (install|uninstall|enable|disable)',
-    'devops service-endpoint ((azurerm |github )?create|update|delete|convert)', 'devops admin banner (add|update|remove)',
-    'devops migrations (create|pause|resume|abandon|cutover (now|approve|set|cancel)|pipelines (submit|update|retry|delete))',
-    'pipelines (variable-group (variable )?|variable )(create|update|delete)',
-  ]],
-];
-
 // The rule of one reading of an az call, or null. -h and --help print help in every az command.
 function azJudge({ words, help, rest }: ReturnType<typeof positionals>, _command: string, allow: boolean) {
-  const path = words.join(' ').toLowerCase();
-  const at = (command: string) => new RegExp(`^(${command})( |$)`).test(path);
+  // A word that holds a space reads as several, and one with other white space as no command.
+  const path = words.join(' ').toLowerCase().split(' ').map((word) => (/\s/.test(word) ? '' : word));
+  const at = (command: string) => commandIn([{ command }], path);
   if (help.size) return null;
   if (at('devops invoke')) return invokeCategory(rest, allow);
   const pr = (sub: string) => at(`repos pr ${sub}`);
@@ -193,7 +223,7 @@ function azJudge({ words, help, rest }: ReturnType<typeof positionals>, _command
     const found = fieldsCategory([...fields, ...state, ...description], update, allow);
     if (found) return found;
   }
-  return COMMANDS.find(([id, commands]) => held(id) && commands.some(at))?.[0] ?? null;
+  return (['azure-token', 'azure-release', 'azure-dispatch', 'azure-admin'] as const).find((id) => held(id) && commandIn(PATTERNS[id], ['az', ...path])) ?? null;
 }
 
 // The rule of one az call (its words after az), or null. It refuses what either reading of the positionals refuses, as gh's
