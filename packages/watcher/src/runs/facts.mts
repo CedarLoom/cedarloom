@@ -248,11 +248,12 @@ export class Unread extends Error {}
 export type Pushed = Extract<JournalEvent, { event: 'pr.pushed' }>;
 export const lastPush = (runId: string) => readJournal(runId).events.findLast((e): e is Pushed => e.event === 'pr.pushed');
 export const read = <T,>(what: string, f: () => T): T => { try { return f(); } catch (e) { throw new Unread(`${what} not read: ${message(e)}`); } };
-// Whether the run ended in its review loop, before a gate came after it: failed, stopped or escalated. The loop opened the pull request before
+// Whether the run ended in its review loop, before a gate came after it or once one sent it back there: failed, stopped or escalated. The loop opened the pull request before
 // its reviews were done, so nothing merges it but its owner.
 export function endedInLoop(state: RunState): boolean {
   const last = state.steps.findLastIndex((s) => s.round !== undefined);
-  return last !== -1 && state.outcome !== null && !BRANCH_SUCCESS_OUTCOMES.has(state.outcome as TerminalOutcome) && state.steps.slice(last).every((s) => s.kind !== 'gate');
+  const gate = state.steps.slice(last).findLast((s) => s.kind === 'gate');
+  return last !== -1 && state.outcome !== null && !BRANCH_SUCCESS_OUTCOMES.has(state.outcome as TerminalOutcome) && (gate === undefined || gate.transition === 'retry');
 }
 // The head the run's gates last judged to stand (restand), which the poll merges the run's pull request at; null before one did. A head
 // the run's pull request holds in its place, as a follow-up left it, the poll leaves to the run, which judges it or reviews it again.

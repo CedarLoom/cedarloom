@@ -501,10 +501,10 @@ async function runGraph(
       if (cur.id === loop?.first.id) {
         [round, recorded] = [from === loop.fix.id ? round + 1 : 1, nextRoundOf(walk, cur.id, branchPath)];
       } else if (loop?.ids.has(cur.id) && cur.id !== loop.fix.id && recorded !== undefined) {
-        // A round that is over ran without this step, which only the class a later fix raised the run to asks for: the next round runs it.
-        const fixed = nextRoundOf(walk, loop.fix.id, branchPath) === recorded;
-        if ((fixed || nextRoundOf(walk, loop.first.id, branchPath) !== undefined) && nextRoundOf(walk, cur.id, branchPath) !== recorded) {
-          cur = nextStep({ steps: [...graph.steps] }, cur.id, cur.kind === 'script' ? 'ok' : fixed ? 'findings' : 'approved');
+        // A round that is over, as later steps ended, ran without this step, which only the class raised since asks for: the next round runs it.
+        const over = [...walk.replay].some(([key, steps]) => steps.length > (walk.reached.get(key) ?? 0));
+        if (over && nextRoundOf(walk, cur.id, branchPath) !== recorded) {
+          cur = nextStep({ steps: [...graph.steps] }, cur.id, cur.kind === 'script' ? 'ok' : nextRoundOf(walk, loop.fix.id, branchPath) === recorded ? 'findings' : 'approved');
           continue;
         }
       }

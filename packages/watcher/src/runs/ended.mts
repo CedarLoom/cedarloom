@@ -140,6 +140,8 @@ function needsHumanHolds(repo: string, pr: number, verdicts: RunState['verdicts'
 function leavePullRequest(state: RunState) {
   const { repo, pr } = state;
   if (repo === null || pr === null || !(state.outcome === 'escalated' || endedInLoop(state) || (state.outcome === 'failed' && (state.verdicts.at(-1)?.verdict === 'fail' || needsHumanHolds(repo, pr, state.verdicts.filter((v) => v.headSha === state.prHead), labelsOf(repo).needsHuman))))) return;
+  // Closing or merging it ends its loop too.
+  if (endedInLoop(state) && repositoryOf(repo).pullRequest(repo, pr).state !== 'OPEN') return;
   if (askOf(repo, 'questions') !== 'never') { addLabel(repo, pr, 'pull request', labelsOf(repo).needsHuman); return; }
   const heading = `${TOOK} leaving it open instead of asking: flow run ${state.runId}`;
   if (repositoryOf(repo).pullRequestComments(repo, pr, false).some((p) => byAgent(p.body) && p.body?.startsWith(`${heading} ended`))) return;

@@ -221,7 +221,7 @@ export function loopBrief(state: RunState, step: FlowStep, round: number): strin
 const markOf = (state: RunState, round: number, what = '') => `<!-- cedarloom: loop ${state.runId} r${round}${what ? ` ${what}` : ''} -->`;
 const ownPost = (login: string, mark: string) => (p: { author: string | null; body: string }) => p.author?.toLowerCase() === login.toLowerCase() && p.body.includes(mark);
 // Whether another try may bring a failed post through: after a server error, a lost connection or a rate limit, not what the host refused.
-const passing = (e: unknown) => limited(e) || /\bHTTP(?:\/[\d.]+)? 5\d\d\b|calls paused|ran past|time(?:d |-)?out|ETIMEDOUT|ECONN|EAI_AGAIN|ENOTFOUND|connect|network|no such host|\bEOF\b/i.test(message(e));
+const passing = (e: unknown) => limited(e) || /\bHTTP(?:\/[\d.]+)? 5\d\d\b|calls paused|ran past|time(?:d |-)?out|ETIMEDOUT|ECONN|EAI_AGAIN|ENOTFOUND|connect|network|socket|fetch failed|no answer|no such host|\bEOF\b/i.test(message(e));
 // A post on the run's pull request: one that failed in passing is tried again on the next poll, one the host refused fails its step.
 const post = (what: string, f: () => void) => { try { f(); } catch (e) { throw new (passing(e) ? Unread : Error)(`${what} not posted: ${message(e)}`); } };
 // texts as one post holds them, below GitHub's 65,536 characters of one: each cut to its share where they are longer together.
