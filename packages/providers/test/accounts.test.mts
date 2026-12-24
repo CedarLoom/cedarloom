@@ -426,7 +426,7 @@ console.log(JSON.stringify({ job: args[1], status: 'running', result: null }));
       workerPermissionMode: 'bypassPermissions',
       flow: { select: [{ when: {}, template: 'build-first' }], triggers: { implement: { enabled: true } } },
       models: { build: [{ agent: 'claude', model: 'opus', effort: 'high' }] },
-      watch: { repos: { 'o/r': { path: wRepo } } },
+      watch: { repos: { 'o/r': { workMode: 'build', path: wRepo } } },
       ...extraCfg,
     }));
     // Ready issues start flow runs, whose build steps start a cycle later.

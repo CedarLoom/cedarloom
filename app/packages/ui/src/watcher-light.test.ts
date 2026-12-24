@@ -43,7 +43,7 @@ it('watcher light: names each state of the watcher, the app and the command', ()
   expect(watcherLightOf(runs(false, true), reads())).toBe('stopped');
   expect(watcherLightOf(runs(false, false), reads())).toBe('crashed');
   expect(watcherLightOf(runs(false, null), reads())).toBe('crashed');
-  expect(watcherLightOf(runs(true), reads({ repos: [{ paused: true }] }))).toBe('paused');
+  expect(watcherLightOf(runs(true), reads({ repos: [{ workMode: 'watch' }] }))).toBe('watching');
   expect(watcherLightOf(runs(true), reads({ failing: 1 }))).toBe('failing');
   expect(watcherLightOf(runs(true), reads())).toBe('running');
   expect(watcherLightOf(runs(true), reads({ health: health(null) }))).toBe('starting');

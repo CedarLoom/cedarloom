@@ -8,7 +8,7 @@ Watches every repository of a user or organization on the repository host (`watc
 
 Watches a repository: with the path of its clone, in its entry under its owner when the owner is watched, else in `watch.repos`.
 
-- It lifts the entry's [work mode](mode.md) `off`; under an owner of work mode `off` an entry without another mode gets `build`.
+- It lifts the entry's [work mode](mode.md) `off`; under an owner of work mode `off` an entry without another mode gets `fix`.
 
 ## `cedarloom watch remove <owner | owner/repo>`
 

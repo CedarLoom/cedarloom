@@ -36,7 +36,7 @@ The keys live in the config the plugin's loader resolves ([Model map](../plugins
 | `accounts` | user config only | `signed-in` for each agent | `{ "<agent>": "<provider>" }`, `<agent>` one of `claude`, `codex`, `antigravity`, `opencode` and `copilot`: the [accounts provider](../providers/accounts.md) that reads account usage and picks per-worker accounts for that agent (`signed-in`, or an approved extension's accounts provider as `<extension id>/<provider>`, such as `cswap/cswap` for several Claude Code accounts). |
 | `usage` | user config only | `{ "lines": { "<agent>": { "fiveHour": 90, "weekly": 95 } } }` for each agent | `{ "lines": { "<agent>": { "fiveHour", "weekly" } } }`, `<agent>` one of `claude`, `codex`, `antigravity`, `opencode` and `copilot`: the used percent, from 1 to 100, of an account's 5-hour windows (`fiveHour`) and of its weekly windows (`weekly`), its model windows' included, at which the [worker cap](start-order.md#worker-cap) starts no more workers on it. A field left out takes its default. An account whose accounts provider gives it lines of its own, as `cswap/cswap` does, uses those. |
 | `caps` | user config only | `{ "tokens": true, "outputTokens": false, "minutes": true, "waits": 24, "progress": true }` | `{ "tokens", "outputTokens", "minutes", "waits", "progress" }`. `tokens`, `outputTokens` and `minutes`, each `true` or `false`: the usage metrics whose [usage caps](start-order.md#stall-and-usage-cap) stop a watcher's job. `caps.minutes` is each worker's cap of [active time](start-order.md#active-time) by its kind; with it off, no worker has a time limit. `waits`: the [wait limit](start-order.md#wait-limit), a whole number of hours from 1 to 168, or `false` to switch it off; `cedarloom cap` leaves it unchanged. `progress`, `true` or `false`: the [stall](start-order.md#stall-and-usage-cap) of a worker without progress; `cedarloom cap` leaves it on. A field left out takes its default. |
-| `maxWorkers` | user config only | `"auto"` | `"auto"` or a whole number from 1 to 64. |
+| `maxWorkers` | user config only | `"auto"` | `"auto"` or a whole number from 1 to 128. |
 | `maxOpenPullRequests` | user config only | `20` | A whole number from 1 to 1000: the host's open pull requests ([Limits per scope](start-order.md#limits-per-scope)). |
 | `maxNeedsOwner` | user config only | `10` | A whole number from 1 to 1000: the host's open pull requests of the watcher's workers labelled `cl:needs-human` at which no ready issue starts ([Limits per scope](start-order.md#limits-per-scope)). |
 | `mergeHours` | user config only | `false` | `false`: a pull request of merge grade medium merges at any hour. Or a daily window of this machine's local time as `HH:MM-HH:MM`, such as `"09:00-18:00"`, its start and end different; an end before the start runs across midnight: such a pull request then merges only within it, but the fix of a red default branch at any hour ([Merge grade](follow-ups.md#merge-grade)). |
@@ -255,14 +255,14 @@ Each name is 1 to 50 characters, without a comma, a control character, a leading
 - `priority`: `"high"`, `"normal"` or `"low"`, the repository priority of the [start order](start-order.md#start-order); a repository's own beats its owner's, and without either it is `"normal"`.
 - `needsHuman`: `"always"`, `"elevated"`, `"critical"` or a name of `levels`, the repository's [needs human](#needs-human) level; a repository's own beats its owner's, and without either it is `"always"`.
 - `actions`: rows over that level's, per action ([Levels and actions](#levels-and-actions)); a repository's own go over its owner's, which go over the user config's top-level `actions`.
-- `workMode`: `"off"`, `"watch"`, `"fix"` or `"build"`, what the watcher does there ([Work mode](#work-mode)); a repository's own beats its owner's, and without either it is `"build"`.
+- `workMode`: `"off"`, `"watch"`, `"fix"` or `"build"`, what the watcher does there ([Work mode](#work-mode)); a repository's own beats its owner's, and without either it is `"fix"`: building is your choice.
 - `session`: `"plain"`, `"terminal"`, `"orca"` or `"<extension id>/<provider>"` ([Choose a provider](../providers/session.md#choose-a-provider)); a repository's own beats its owner's, and without either the top-level `session` applies. `terminalCommand` stays global. `cedarloom config show` prints the resolved provider per watched repository.
-- `maxWorkers` (1 to 64) and `maxOpenPullRequests` (1 to 1000): the owner's or the repository's [limits](start-order.md#limits-per-scope), else those of its priority.
+- `maxWorkers` (1 to 128) and `maxOpenPullRequests` (1 to 1000): the owner's or the repository's [limits](start-order.md#limits-per-scope), else those of its priority.
 - `path`: the absolute path of the repository's clone, whose `origin` must name that repository; without it the watcher makes its own clone.
 - `areas`: a monorepo's projects, each `"<name>": ["<glob>", ...]` or `"<name>": { "paths": ["<glob>", ...], "maxWorkers", "maxOpenPullRequests" }`, which the watcher plans apart ([Areas](start-order.md#areas)).
   - A name has 1 to 50 letters, digits, `-` and `_`, starts with a letter or digit and is not `shared`, which holds the paths outside every area.
   - A glob is a path from the repository root, without a leading `/` or `./`, a trailing `/` or a `.` or `..` segment: `*` and `?` match within a segment, `**` across segments.
-  - `maxWorkers` (1 to 64) and `maxOpenPullRequests` (1 to 1000): the area's own [limits](start-order.md#limits-per-scope), which hold below the repository's.
+  - `maxWorkers` (1 to 128) and `maxOpenPullRequests` (1 to 1000): the area's own [limits](start-order.md#limits-per-scope), which hold below the repository's.
 - `cleanupTime` is the local time of the daily cleanup, `00:00` to `23:59`.
 - `logLevel`: `"error"`, `"warn"`, `"info"`, `"debug"` or `"off"`, the lines `watcher.log` holds ([Log](index.md#log)).
 - `logDays`: 7 to 365, how long the daily cleanup keeps the log's parts, the lines of `sessions.jsonl`, the [action logs](../monitor.md#action-log), the recorded actions of `actions.jsonl`, the task records of `tasks.jsonl`, the unused [inventories](../monitor.md#inventory) and the [salvage folders](scheduled.md#salvage) ([Log](index.md#log)).
@@ -356,7 +356,7 @@ The rows of `dependencies`, `configEdits`, `dispatch`, `release`, `ready` and `p
 
 ## Work mode
 
-A watched repository is in one of four work modes, `workMode`: its own, else its owner's, else `build`. `cedarloom mode <owner | owner/repo> <mode>` sets it and wakes the watcher:
+A watched repository is in one of four work modes, `workMode`: its own, else its owner's, else `fix`. `cedarloom mode <owner | owner/repo> <mode>` sets it and wakes the watcher:
 
 | Mode | Follow-ups, conflicts, a red default branch, security alerts | Merges | New issues, queued issues, plans, your own triggers, scheduled runs | Shown |
 |---|---|---|---|---|

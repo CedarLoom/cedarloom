@@ -49,7 +49,7 @@ const benchRunAnswers = () => {
     'GET /api/features': () => [200, featuresOf(true, 'user')],
     'GET /api/watcher/repos': () => [
       200,
-      { repos: [{ repo: 'acme/site', paused: false, clone: '/home/me/src/site' }], findings: [] },
+      { repos: [{ repo: 'acme/site', workMode: 'build', clone: '/home/me/src/site' }], findings: [] },
     ],
     'GET /api/bench/suites': () => [200, { suites, findings: [] }],
     'GET /api/flows': () => [200, recordedRead('flow-list.json')],

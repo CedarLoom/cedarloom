@@ -248,7 +248,7 @@ test('cli: doctor names each place of paused and enabled in a watch section the 
   for (const key of ['paused', 'owners["acme"].enabled', 'owners["acme"].repos["acme/on"].enabled', 'owners["beta"].repos["beta/off"].enabled', 'repos["o/r"].enabled']) assert.ok(text.includes(`watch.${key}: unknown key`), text);
   // The repository switched on under a switched-off owner keeps its own mode, a paused one watches, and one that was off stays so.
   const watch = {
-    owners: { acme: { repos: { 'acme/on': { workMode: 'build' }, 'acme/held': { workMode: 'watch' } }, workMode: 'off' }, beta: { repos: { 'beta/off': { workMode: 'off' }, 'beta/x': { workMode: 'watch' } } } },
+    owners: { acme: { repos: { 'acme/on': { workMode: 'fix' }, 'acme/held': { workMode: 'watch' } }, workMode: 'off' }, beta: { repos: { 'beta/off': { workMode: 'off' }, 'beta/x': { workMode: 'watch' } } } },
     repos: { 'o/r': { path: '/srv/r', workMode: 'watch' } },
   };
   assert.equal(text.split('\n').at(-1).split(': ').slice(1).join(': '), `cedarloom config set watch '${JSON.stringify(watch)}'`);
