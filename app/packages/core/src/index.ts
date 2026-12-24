@@ -156,7 +156,10 @@ export {
   Owner,
   OwnerSteps,
   OwnerStepsResult,
+  EntryChange,
+  EntrySetting,
   ModeChange,
+  ProjectSettings,
   ProjectStates,
   QuestionAnswer,
   QuestionLetter,
@@ -183,13 +186,11 @@ export {
   COST_SIZES,
   COST_UNITS,
   type CostFigures,
-  CostJobs,
   type CostSize,
   type CostUnit,
   Flow,
   JOB_KINDS,
   type JobKind,
-  JobRows,
   MeasureRows,
   MeasureScope,
   SCOPE_MAX,
@@ -277,6 +278,7 @@ export {
   SettingValues,
   withoutSecrets,
 } from './settings.ts';
+export { overridesOf, SettingOverrides } from './setting-overrides.ts';
 export {
   FlowCatalog,
   FlowChainShow,

@@ -4,7 +4,7 @@ import type { WatchedClone } from './watcher-control.ts';
 import { isTreeTop } from './tree-top.ts';
 
 /** A watched repository and the real path of its clone, the top folder of a Git working tree. */
-interface ChangeRoot {
+export interface ChangeRoot {
   repo: string;
   root: string;
 }

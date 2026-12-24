@@ -88,6 +88,8 @@ async function main() {
     if (given === undefined) throw new Error(USAGE);
     const run = exportOf(process.env, given, owner, values['with-titles']), text = `${JSON.stringify(run, null, 2)}\n`, file = `cedarloom-bench-${given}.json`;
     process.stdout.write(text);
+    const titles = run.tasks.flatMap((t) => t.title ?? []);
+    if (titles.length) console.error(['titles can hold names of people, customers, repositories or machines: read these before you share the file', ...titles.map((title) => `  ${title}`)].join('\n'));
     const numbered = run.tasks.filter((t) => t.title === null).length;
     if (values['with-titles'] && numbered) console.error(`tasks left as numbers, as their title may name a repository, a path or an address: ${numbered}`);
     writeFileSync(file, text, { flag: 'wx', mode: 0o600 });
