@@ -27,7 +27,9 @@ const PROVIDED = /^(?:node:|claude-code(?:\/|$))/;
 // The packages the release bundles into the plugin ref (plugin-bundle.mjs): the root package.json's dependencies.
 const BUNDLED = new Set(Object.keys(parsed(readFileSync(resolve(root, 'package.json'), 'utf8'))?.dependencies ?? {}));
 const packageOf = (spec) => spec.split('/', spec.startsWith('@') ? 2 : 1).join('/');
-const provided = (spec) => PROVIDED.test(spec) || BUNDLED.has(packageOf(spec));
+// An extension runs without a package, as one from another repository does.
+const EXTENSION = /^extensions\//;
+const provided = (spec, path) => (EXTENSION.test(path) ? spec.startsWith('node:') : PROVIDED.test(spec) || BUNDLED.has(packageOf(spec)));
 // A path that climbs from the file's folder, in any file: a plugin is installed as its folder alone.
 const PARENT = /(?<![\w./-])(?:[\w.-]+\/)*\.\.\/[^\s'"`)\]]*/g;
 const ABOVE_ROOT = /CLAUDE_PLUGIN_ROOT\}?\/\.\.(?![\w.])/;
@@ -105,7 +107,7 @@ export function offences(path, text, plugin, name) {
     });
     for (const { indices } of [...code.matchAll(STATIC), ...code.matchAll(DYNAMIC), ...created, ...loads]) {
       const spec = text.slice(...indices[2]);
-      if (spec.startsWith('.') ? outside(spec) : !provided(spec)) found.add('import-outside');
+      if (spec.startsWith('.') ? outside(spec) : !provided(spec, path)) found.add('import-outside');
     }
     // The string arguments of a join or resolve call, taken from the file's folder.
     for (const call of code.matchAll(JOIN)) {
