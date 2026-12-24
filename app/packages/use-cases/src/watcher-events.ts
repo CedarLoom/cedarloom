@@ -1,4 +1,4 @@
-import { existsSync, type FSWatcher, readFileSync, watch } from 'node:fs';
+import { existsSync, type FSWatcher, readFileSync, statSync, watch } from 'node:fs';
 import { join } from 'node:path';
 import { z } from 'zod';
 
@@ -8,19 +8,22 @@ export type WatcherEvent =
 
 // The watcher's own state, written last as a poll ends and as the watcher stops.
 const WATCHER = 'watcher.json';
+// When the cedarloom command last wrote to each repository on GitHub, whose stored data it takes no more.
+const CHANGES = 'changes.json';
 const Watcher = z.object({ pid: z.int().optional(), polled: z.string().default(''), ended: z.string().default('') });
 // How old a poll's answers may be before the cedarloom commands read GitHub in their place (PULLS_TTL in the CLI).
 const STALE_MS = 6 * 60_000;
 
 /**
- * What names the last poll, whose data the cedarloom commands take, and whether the watcher ran on after it: another text
- * once either changes; null without a poll young enough for them.
+ * What names the last poll, whose data the cedarloom commands take, whether the watcher ran on after it, and the last write
+ * of a command to GitHub: another text once one changes; null without a poll young enough for them.
  */
 export const storeVersion = (folder: string): string | null => {
   const file = join(folder, WATCHER);
   if (!existsSync(file)) return null;
   const { pid, polled, ended } = Watcher.parse(JSON.parse(readFileSync(file, 'utf8')));
-  return Date.now() - Date.parse(polled) < STALE_MS ? [pid, polled, ended].join(' ') : null;
+  const changed = statSync(join(folder, CHANGES), { throwIfNoEntry: false })?.mtimeMs;
+  return Date.now() - Date.parse(polled) < STALE_MS ? [pid, polled, ended, changed].join(' ') : null;
 };
 
 // How long changes gather before they go out, so one write that fires several file events sends one event per run.
@@ -30,14 +33,14 @@ const GATHER_MS = 100;
 const eventOf = (name: string): WatcherEvent | null => {
   const [top, runId] = name.split(/[\\/]/);
   if (top === 'proposals.jsonl' && runId === undefined) return { type: 'proposals.changed' };
-  if (top === WATCHER && runId === undefined) return { type: 'store.changed' };
+  if ((top === WATCHER || top === CHANGES) && runId === undefined) return { type: 'store.changed' };
   return top === 'runs' && runId !== undefined && runId !== '' ? { type: 'run.changed', runId } : null;
 };
 
 /**
  * Watches the watcher's state folder and every folder below it, not single files, so a file replaced by a rename and a
  * new run's folder are seen too: a change below runs/<runId> sends `run.changed` for that run, one of proposals.jsonl
- * `proposals.changed`, a poll `store.changed`, each at most once per GATHER_MS. A store no poll wrote for
+ * `proposals.changed`, a poll or a command's write to GitHub `store.changed`, each at most once per GATHER_MS. A store no poll wrote for
  * STALE_MS sends `store.changed` too, as the commands read GitHub from then on. A watch that fails afterwards calls
  * `failed`. Returns the function that stops the watch, or null for a missing folder.
  */
