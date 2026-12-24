@@ -413,6 +413,18 @@
       ],
       "."
     ],
+    "kaizen.running": [
+      [
+        "kind",
+        "select",
+        {
+          "score": ["Ein Bewertungslauf läuft"],
+          "causes": ["Eine Suche nach Ursachen läuft"],
+          "other": ["Ein Lauf läuft"]
+        }
+      ],
+      " noch. Starten Sie den nächsten Lauf, wenn dieser endet, oder stoppen Sie ihn."
+    ],
     "node.version-unsupported": ["Node.js ", ["found"], " läuft; CedarLoom braucht Node.js ", ["required"], "."],
     "project.clone-unknown": [
       ["clone"],

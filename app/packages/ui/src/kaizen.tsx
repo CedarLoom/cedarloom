@@ -5,7 +5,9 @@ import { type ReactNode, useState } from 'react';
 import type { Api } from './api.ts';
 import { chartColor } from './chart-color.ts';
 import { ChoicesView } from './choices.tsx';
+import { DayBars } from './day-bars.tsx';
 import { pageOf } from './github-page.ts';
+import { KaizenCards } from './kaizen-cards.tsx';
 import { proposalCounts, scoreTimelines, scoreTokens, type Timeline, type TokenFigure } from './kaizen-measures.ts';
 import { Empty, Listing } from './listing.tsx';
 import { dataOf, Load } from './load.tsx';
@@ -14,9 +16,7 @@ import { Mishaps } from './mishaps.tsx';
 import { judgeWrong } from './owner-score.tsx';
 import { ProposalsView } from './proposals.tsx';
 import type { components } from './openapi.d.ts';
-import { RateChart } from './rate-chart.tsx';
 import { ServerScoped, useMeasureQuery } from './repo-scope.tsx';
-import { ScoreMany } from './score-many.tsx';
 import { Section } from './section.tsx';
 import { numberText, percentText, timeText, tokensText } from './task-format.ts';
 import { Tiles } from './tiles.tsx';
@@ -28,26 +28,35 @@ import { WindowPicker } from './window-picker.tsx';
 type Scores = components['schemas']['RubricScores'];
 type Improvements = components['schemas']['Improvements'];
 
-// A scorer's pass rate per day as a line from 0 to 100 percent, broken on a day without a graded run.
-const ScorerChart = ({ days, timeline, color }: { days: string[]; timeline: Timeline; color: string }): ReactNode => {
-  const name = text('ui.kaizen.chart', { scorer: timeline.scorer });
+// A scorer's passed and failed runs per day, stacked.
+const ScorerChart = ({ days, timeline }: { days: string[]; timeline: Timeline }): ReactNode => {
+  const series = [
+    { name: text('ui.kaizen.result', { result: 'passed' }), color: chartColor(0), counts: timeline.perDay.passed },
+    { name: text('ui.kaizen.result', { result: 'failed' }), color: chartColor(2), counts: timeline.perDay.failed },
+  ];
   return (
     <Stack gap={4}>
       <Text fw={600}>{timeline.scorer}</Text>
-      <RateChart label={name} name={timeline.scorer} color={color} bands={days} titles={days} rates={timeline.rates} />
+      <DayBars
+        label={text('ui.kaizen.chart', { scorer: timeline.scorer })}
+        days={days}
+        series={series}
+        stacked
+        weekly={false}
+      />
     </Stack>
   );
 };
 
-// Each scorer's pass rate per day, then its graded and passed runs of the window.
+// Each scorer's passed and failed runs per day, then its graded and passed runs of the window.
 const PassRates = ({ scores }: { scores: Scores }): ReactNode => {
   const { days, timelines } = scoreTimelines(scores);
   if (timelines.length === 0) return <Empty>{text('ui.kaizen.empty', { section: 'rates' })}</Empty>;
   return (
     <Stack>
       <SimpleGrid cols={{ base: 1, sm: 2, lg: 3 }}>
-        {timelines.map((timeline, index) => (
-          <ScorerChart key={timeline.scorer} days={days} timeline={timeline} color={chartColor(index)} />
+        {timelines.map((timeline) => (
+          <ScorerChart key={timeline.scorer} days={days} timeline={timeline} />
         ))}
       </SimpleGrid>
       <Listing
@@ -121,12 +130,13 @@ const Causes = ({ report }: { report: Improvements }): ReactNode => {
         }))}
       />
       <Listing
-        columns={['cause', 'surface', 'runs', 'score', 'issue', 'reason']}
+        columns={['cause', 'repo', 'surface', 'runs', 'score', 'issue', 'reason']}
         numbers={['runs', 'score']}
         empty={text('ui.kaizen.empty', { section: 'causes' })}
-        rows={report.causes.map(({ cause, surface, runs, score, issue, reason }) => [
+        rows={report.causes.map(({ repo, cause, surface, runs, score, issue, reason }) => [
+          `${repo ?? ''} ${cause}`,
           cause,
-          cause,
+          repo,
           surface,
           String(runs),
           numberText(score),
@@ -166,7 +176,7 @@ const RunTokens = ({ scores }: { scores: Scores }): ReactNode => {
   );
 };
 
-// For the picked window and scope, the rubric scores, plus the ranked causes (which name no repository).
+// What the owner can do, then for the picked window and scope the rubric scores, plus the ranked causes of every project.
 const Scores = ({ client, watched }: { client: Api; watched: WatchedRepos }): ReactNode => {
   const [since, setSince] = useState<MeasureWindow>('7d');
   const scope = useMeasureQuery();
@@ -176,6 +186,7 @@ const Scores = ({ client, watched }: { client: Api; watched: WatchedRepos }): Re
       <Group align="flex-end">
         <WindowPicker value={since} choose={setSince} />
       </Group>
+      <KaizenCards client={client} since={since} />
       <Load
         key={JSON.stringify(['scores', since, scope])}
         queryKey={['scores', { since, ...scope }]}
@@ -202,9 +213,6 @@ const Scores = ({ client, watched }: { client: Api; watched: WatchedRepos }): Re
           </ServerScoped>
         )}
       </Load>
-      <Section title={text('ui.kaizen.section', { section: 'unscored' })}>
-        <ScoreMany client={client} />
-      </Section>
       <Section title={text('ui.kaizen.section', { section: 'causes' })}>
         <Load
           key={`improvements ${since}`}
@@ -219,9 +227,9 @@ const Scores = ({ client, watched }: { client: Api; watched: WatchedRepos }): Re
 };
 
 /**
- * Kaizen, on the tab the address names. Scores: for the picked window and filter scope, each rubric scorer's pass rate
- * per UTC day from `cedarloom scores`, the failed runs with the judge's reason and how often each judge agrees with the
- * owner; plus the kaizen skill's unfiltered
+ * Kaizen, on the tab the address names. Scores: the four things the owner can do, then for the picked window and filter scope each
+ * rubric scorer's passed and failed runs per UTC day from `cedarloom scores`, the failed runs with the judge's reason and how often each judge agrees with the
+ * owner; plus the unfiltered
  * ranked causes for the picked window with their proposal issues from `cedarloom improvements` (`cedarloom improvements`
  * takes no repository filter). Each read loads on its own and another window or filter asks the server again. Mishaps:
  * the causes of `cedarloom mishaps` of the filter's repositories, named as `watched` names them. Proposals: the

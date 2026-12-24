@@ -42,7 +42,7 @@ The Filter button under the brand narrows Home (all but its attention list), Boa
 - Cost and Metrics pass it to `cedarloom measures` as `--repo` or `--owner`, so their figures per period cover only those repositories. The repositories go without a count there.
 - A bench run belongs to the repository it ran in, as `cedarloom bench run` records it, else to that of its task when the task is an issue `owner/repo#n`.
 - An item without a repository counts under Unknown repository while no filter is on, and is hidden while one is; the note then says how many it hides.
-- On Kaizen the ranked causes name no repository and stay whole. On the Mishaps tab, a Seen line that names no repository counts only while no filter is on.
+- On Kaizen the ranked causes stay whole. On the Mishaps tab, a Seen line that names no repository counts only while no filter is on.
 - Usage report leaves its held starts and mishaps whole, since they name no repository.
 
 ## Reads
@@ -203,6 +203,8 @@ Its Artifacts tab links the issue and the pull request and lists each file the t
 
 See what a merged pull request costs, and whether it is going down.
 
+The page has three tabs: Cost, described here, [Usage report](#usage-report) and [Cost by group](#cost-by-group). Cost by group splits tokens and cost into groups: you pick under Per whether a group is one plugin, skill, subagent, MCP server, model or account. Its figures come from `cedarloom report --json --by <group>`.
+
 ![Cost: a bar per week with the median cost per merged pull request, split into build, review, fix and other, with dashed lines at setting changes and new versions.](../../../app/docs/screenshots/cost-light.png#gh-light-mode-only)![Cost: a bar per week with the median cost per merged pull request, split into build, review, fix and other, with dashed lines at setting changes and new versions.](../../../app/docs/screenshots/cost-dark.png#gh-dark-mode-only)
 
 From `cedarloom measures --cost`, a bar for each of the last eight weeks: the [median cost per merged pull request](../../../docs/monitor.md#cost-per-merged-pull-request), split into build, review, fix and other.
@@ -255,11 +257,13 @@ From `cedarloom flow`, for your user folder or the repository you pick:
 
 Choose what starts work by itself, and with which flow.
 
-From `cedarloom triggers list`, for the repository you pick: every trigger with its event, state, flow, filter, active hours and rate limit. State and Flow each name the config layer that sets them, a trigger that only the repository's work mode keeps off names that mode, and a field shows what the layer you write to sets itself.
+Open it with Triggers in the sidebar, or with the Triggers link of a flow on the [Flows](#flows) page, which lists only the triggers that run that flow.
 
-- Pick the config layer to write to: user, organization, local or project. A project config only narrows a trigger or switches it off.
+From `cedarloom triggers list`, for the repository you pick: every trigger with its event, state, flow, filter, active hours and rate limit. State and Flow each name the config layer that sets them, a trigger that only the repository's work mode keeps off names that mode, and a field shows what the layer you write to sets itself. With no repository picked, it shows the triggers of your user config.
+
+- Pick the config layer to write to: user, organization, local or project; all but user need a repository. A project config only narrows a trigger or switches it off.
 - The switch turns a trigger on or off in that layer. Edit opens its form; on a default trigger, a field left blank stays inherited.
-- Test says whether the trigger would start now and why not. Try it now asks, then starts one run by hand; the default triggers on a label, an open pull request, a red default branch or an alert have none.
+- Test and Try it now need a repository. Test says whether the trigger would start now and why not. Try it now asks, then starts one run by hand; the default triggers on a label, an open pull request, a red default branch or an alert have none.
 - Add trigger creates a trigger of your own. It asks when first, at a time or on an event with its filters, then what to run, and shows what it would match before you save.
 - A trigger runs a flow or a chain, one skill, or one instruction. For a skill or an instruction you say whether it may change files: No only reports, and Yes puts the change in a pull request once, which no reviewer reads and your merge rules decide on. A run allowed to change files that changes nothing ends failed.
 - One skill or one instruction is saved as a flow of one step, so its limits, sandbox, log and stop work as any flow's. The Flows page lists it apart, under Written by triggers, and deleting the trigger offers to delete it too.
@@ -334,8 +338,13 @@ At `/kaizen`, in four tabs; only the open tab reads.
 
 Scores, the first tab, for the last 7, 30 or 90 days:
 
-- From `cedarloom scores`: each rubric scorer's pass rate per UTC day as a line, broken on a day without a graded run, and its graded and passed runs of the window; then the failed runs, newest first, each with its task on GitHub (or a local session), the judge's label, score and reason, and on a judge's row "The judge was wrong", which keeps your verdict of that check; then how often each judge agrees with your own scores, of all time, or "too few to say" under ten tasks you both scored.
-- From `cedarloom improvements`: the causes the kaizen skill ranked by runs times severity, with the count of those that yield a proposal and of their issues open and closed, then each cause with its surface, runs, score, issue and why it yields a proposal or not.
+- What you can do, a card each with how many wait. The two that call a model show their estimated input tokens and ask once; a run goes on when you leave the page, one of each kind at a time, and Stop takes the place of its button.
+  - Score finished tasks: the finished tasks of the last 7 days without a score, or the ones you pick, up to 50 in one run of `cedarloom score`. Each task shows its result as it ends.
+  - Give your own scores: the tasks finished in the window without a score of yours, each with its Score button. Free.
+  - Find causes: `cedarloom kaizen improve find` for the project you pick, which needs a clone the watcher knows and an instruction file such as `AGENTS.md`. It fills the causes below and adds local proposals; it files nothing.
+  - Decide proposals: how many wait on the Proposals tab. Free.
+- From `cedarloom scores`: each rubric scorer's passed and failed runs per UTC day as stacked bars, and its graded and passed runs and pass rate of the window; then the failed runs, newest first, each with its task on GitHub (or a local session), the judge's label, score and reason, and on a judge's row "The judge was wrong", which keeps your verdict of that check; then how often each judge agrees with your own scores, of all time, or "too few to say" under ten tasks you both scored.
+- From `cedarloom improvements`: the causes ranked by runs times severity, with the count of those that yield a proposal and of their issues open and closed, then each cause with its project (none for CedarLoom's own instructions), surface, runs, score, issue and why it yields a proposal or not.
 
 Mishaps, at `/kaizen?tab=mishaps`, from `cedarloom mishaps`, counting the Seen lines of the filter's repositories, each named as the watcher names it:
 

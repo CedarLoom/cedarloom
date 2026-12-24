@@ -76,6 +76,7 @@ export {
   extensionView,
 } from './extensions.ts';
 export {
+  causesPlan,
   improvements,
   proposalDismiss,
   proposalRestore,
@@ -106,6 +107,7 @@ export {
 } from './command-runner.ts';
 export { historyEntries, historyRevert } from './history.ts';
 export { extensionRuns } from './extension-run.ts';
+export { kaizenRuns } from './kaizen-run.ts';
 export { readConfigFile } from './config-file.ts';
 export { stateDir } from './state-dir.ts';
 export type { Opened } from './opened.ts';

@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { escaped } from '@cedarloom/shared/child';
 import { startTime } from '@cedarloom/shared/lock';
 import { type LogLevel, stamp } from '@cedarloom/shared/log';
-import { CLONES, DIR, isUp, lead, loader, log, logAt, readJson, type Watcher, WATCHER, writeJson } from '../common.mts';
+import { CLONES, DIR, isUp, lead, loader, log, logAt, readJson, VERSION, type Watcher, WATCHER, writeJson } from '../common.mts';
 import { alive, clearStopIntent, hasLiveStopIntent, SUPERVISOR, type TargetProc, writeStopIntent } from '../records/watcher-process.mts';
 import { load, manager } from '../service.mts';
 import { supervise, took } from '../supervisor.mts';
@@ -47,7 +47,7 @@ export async function superviseWatcher(level: LogLevel) {
   const record = () => {
     const w = readJson<Watcher | null>(WATCHER, null);
     const kept = left && isUp(left) ? { pid: left.pid, started: left.started, ...(left.level === undefined ? {} : { level: left.level }) } : {};
-    writeJson(WATCHER, { ...(w?.polled === undefined ? {} : { polled: w.polled }), level, ...kept, supervisor: { ...selfProc, at } });
+    writeJson(WATCHER, { ...(w?.polled === undefined ? {} : { polled: w.polled }), level, version: VERSION, ...kept, supervisor: { ...selfProc, at } });
   };
   record();
   try {
@@ -77,7 +77,7 @@ const UNATTENDED_MODES = ['auto', 'dontAsk', 'bypassPermissions'];
 
 // Starts the supervisor at the user config's watch.logLevel, or with debug at debug: under the user's service manager (service.mts),
 // else in the background, where a reboot or a killed supervisor leaves the watcher down. Its answer warns while unattended workers run
-// without a sandbox.
+// without a sandbox. A running watcher of another version is named (other) and left: the command replaces it.
 export function start(debug: boolean) {
   // Reads the user config once, so a bad config or loader fails here and not in the log.
   const { watch, sandbox, workerPermissionMode } = loader();
@@ -90,7 +90,8 @@ export function start(debug: boolean) {
   const w = readJson<Watcher | null>(WATCHER, null);
   // shortcut: two starts in the same second can both pass this check; take a lock file if that happens.
   const running = lead(w);
-  if (running) throw new Error(`a watcher runs already (process ${running.pid})`);
+  if (running && w?.version === VERSION) throw new Error(`a watcher runs already (process ${running.pid})`);
+  if (running) return { other: `${w?.version ?? 'of an earlier version'} (process ${running.pid})` };
   const log = join(DIR, 'watcher.log');
   const level = debug ? 'debug' : watch.logLevel;
   // In the state folder: a watcher started inside a worktree would count as a process working in it (staleSession). The service file

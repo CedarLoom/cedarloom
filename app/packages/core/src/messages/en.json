@@ -369,6 +369,10 @@
       ],
       "."
     ],
+    "kaizen.running": [
+      ["kind", "select", { "score": ["A score run"], "causes": ["A search for causes"], "other": ["A run"] }],
+      " is still going. Start another once it ends, or stop it."
+    ],
     "node.version-unsupported": ["Node.js ", ["found"], " is running; CedarLoom needs Node.js ", ["required"], "."],
     "project.clone-unknown": [
       ["clone"],

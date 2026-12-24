@@ -1929,15 +1929,87 @@ msgstr "Key numbers"
 
 #. js-lingui-explicit-id
 msgid "ui.kaizen.section"
-msgstr "{section, select, tokens {Tune and scorer tokens} rates {Pass rate per day by scorer} failed {Failed runs} causes {Ranked causes} mishaps {Causes by Seen lines} proposals {Proposals} unscored {Unscored tasks} judges {How often each judge agrees with you} other {{section}}}"
+msgstr "{section, select, tokens {Tune and scorer tokens} rates {Passed and failed checks per day by scorer} failed {Failed runs} causes {Ranked causes} mishaps {Causes by Seen lines} proposals {Proposals} actions {What you can do} judges {How often each judge agrees with you} other {{section}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.kaizen.chart"
-msgstr "Pass rate of {scorer} per day"
+msgstr "Passed and failed checks of {scorer} per day"
 
 #. js-lingui-explicit-id
 msgid "ui.kaizen.tile"
 msgstr "{tile, select, scorer {Scorer tokens} tune {Tune tokens} proposals {Proposals} open {Open issues} closed {Closed issues} week {Seen in the last 7 days} fortnight {Seen in the last 14 days} other {{tile}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.kaizen.card"
+msgstr "{card, select, score {Score finished tasks} own {Give your own scores} causes {Find causes} decide {Decide proposals} other {{card}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.kaizen.waiting"
+msgstr "{card, select, score {{count, plural, =0 {No task of the last 7 days waits for a score.} one {# task of the last 7 days waits for a score.} other {# tasks of the last 7 days wait for a score.}}} own {{count, plural, =0 {No task finished in this window waits for your score.} one {# task finished in this window has no score of yours.} other {# tasks finished in this window have no score of yours.}}} causes {{count, plural, =0 {No new failure in this window since the last search.} one {# new failure in this window since the last search.} other {# new failures in this window since the last search.}}} decide {{count, plural, =0 {No proposal waits for you.} one {# proposal waits for you.} other {# proposals wait for you.}}} other {{count}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.kaizen.cost"
+msgstr "{paid, select, yes {About {tokens} input tokens} other {Free: no model runs}}"
+
+#. js-lingui-explicit-id
+msgid "ui.kaizen.start"
+msgstr "{kind, select, score {{count, plural, one {Score # task} other {Score # tasks}}} other {Find causes}}"
+
+#. js-lingui-explicit-id
+msgid "ui.kaizen.ask"
+msgstr "{kind, select, score {{count, plural, one {Score # task} other {Score # tasks}}} other {Find the causes in {repo}}}? This takes about {tokens} input tokens; output tokens are not counted."
+
+#. js-lingui-explicit-id
+msgid "ui.kaizen.confirm"
+msgstr "Start"
+
+#. js-lingui-explicit-id
+msgid "ui.kaizen.stop"
+msgstr "Stop"
+
+#. js-lingui-explicit-id
+msgid "ui.kaizen.stopped"
+msgstr "{kind, select, score {Stopped. A task that ended before keeps its scores.} other {Stopped.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.kaizen.progress"
+msgstr "{done} of {total, plural, one {# task} other {# tasks}} done"
+
+#. js-lingui-explicit-id
+msgid "ui.kaizen.scored"
+msgstr "{graded, plural, =0 {not graded} one {{passed} of # check passed} other {{passed} of # checks passed}}"
+
+#. js-lingui-explicit-id
+msgid "ui.kaizen.step"
+msgstr "{step, select, read {Reading the failures of {repo}} group {{failures, plural, one {Grouping # failure of {repo} by cause} other {Grouping # failures of {repo} by cause}}} other {{repo}: {causes, plural, =0 {no cause found} one {# cause found} other {# causes found}}, {proposals, plural, =0 {no new proposal} one {# new proposal} other {# new proposals}}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.kaizen.tasks"
+msgstr "{card, select, score {Pick tasks} other {Show the tasks}}"
+
+#. js-lingui-explicit-id
+msgid "ui.kaizen.pick"
+msgstr "Pick {task}"
+
+#. js-lingui-explicit-id
+msgid "ui.kaizen.project"
+msgstr "Project"
+
+#. js-lingui-explicit-id
+msgid "ui.kaizen.project-new"
+msgstr "{repo} ({count} new)"
+
+#. js-lingui-explicit-id
+msgid "ui.kaizen.no-failures"
+msgstr "No project has a failure in this window."
+
+#. js-lingui-explicit-id
+msgid "ui.kaizen.proposals"
+msgstr "Show the proposals"
+
+#. js-lingui-explicit-id
+msgid "ui.kaizen.result"
+msgstr "{result, select, passed {Passed} other {Failed}}"
 
 #. js-lingui-explicit-id
 msgid "ui.kaizen.issue"
@@ -1974,30 +2046,6 @@ msgstr "{input} input, {output} output, {cacheWrite} cache write"
 #. js-lingui-explicit-id
 msgid "ui.kaizen.tokens-unread"
 msgstr "{parts} ({unread, plural, one {# run unread} other {# runs unread}})"
-
-#. js-lingui-explicit-id
-msgid "ui.score.many.all"
-msgstr "Score all {count} shown (about {tokens} input tokens)"
-
-#. js-lingui-explicit-id
-msgid "ui.score.many.intro"
-msgstr "{count, plural, one {# finished task has no score.} other {# finished tasks have no score.}}"
-
-#. js-lingui-explicit-id
-msgid "ui.score.many.none"
-msgstr "Every finished task in this filter has a score."
-
-#. js-lingui-explicit-id
-msgid "ui.score.many.pick"
-msgstr "Pick {task}"
-
-#. js-lingui-explicit-id
-msgid "ui.score.many.picked"
-msgstr "Score picked ({count}, about {tokens} input tokens)"
-
-#. js-lingui-explicit-id
-msgid "ui.score.many.state"
-msgstr "{state, select, scoring {Scoring…} scored {Scored} failed {Not graded} other {{state}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.owner-score.of"
