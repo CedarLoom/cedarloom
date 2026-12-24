@@ -772,6 +772,8 @@ test('flow runner checks gate: a required check still missing 11 minutes after t
   assert.deepEqual(checked.seen, [null, null, 'failed']);
   assert.match(checked.reason!, /the required checks check from app 15368 were not reported on [0-9a-f]{40} 10 minutes after/);
   assert.deepEqual((await run([11, [testCheck(at(0))], ciRun('queued', at(0))], [49, [testCheck(at(0))], ciRun('completed', at(40))], [51, [testCheck(at(0))], ciRun('completed', at(40))])).seen, [null, null, 'failed']);
+  // Where the host refuses the runs, the checks alone count.
+  assert.deepEqual((await run([11, [testCheck(null)], ['actions/runs?head_sha=', 'REFUSED']], [51, [testCheck(at(40))], ['actions/runs?head_sha=', 'REFUSED']])).seen, [null, 'failed']);
   // A fork's run at the same commit holds no run, and a head without any check or run keeps the 10 minutes after its push.
   assert.deepEqual((await run([9, []], [11, [], ciRun('queued', at(0), 'fork/r')])).seen, [null, 'failed']);
 });

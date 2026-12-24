@@ -7,11 +7,14 @@ import { checkStates } from '@cedarloom/config/merge';
 import { type LeafFlowStep, STEP_PENDING } from '@cedarloom/flow/flow-exec';
 import { appendEvent, listRuns, readJournal, recordArtifact, type RunState } from '@cedarloom/flow/journal';
 import { gitSigns, hookFreeGit, hookFreeGitBatch } from '@cedarloom/shared/git';
+import type { Check, CiRun } from '@cedarloom/contracts/tracker';
+import { budget } from '@cedarloom/providers/registry';
 import { authorLogin } from '@cedarloom/shared/precheck';
 import { sameRepo } from '@cedarloom/shared/repository';
 import { keptBranchRules } from '../branch-rules.mts';
-import { headChecks, labelsOf, lastEnd, message, readJobs, repoConfig, repositoryOf, sameLabel } from '../common.mts';
+import { headChecks, labelsOf, message, readJobs, repoConfig, repositoryOf, sameLabel } from '../common.mts';
 import { restackTo } from '../stack.mts';
+import { refusal } from '../starts/lost-runner.mts';
 import { withoutBots } from '../watch.mts';
 import { reviewStanding, verifyHead } from './changes.mts';
 import { flowWorktree, HEAD_JUDGED, isFlowRun, lastPush, mergeHead, type Pushed, read, rethrowGit, runSandbox, runStart, Unread } from './facts.mts';
@@ -30,6 +33,19 @@ function pullOf(state: RunState, push: Pushed) {
   const landing = stack !== null ? repoConfig(repo)?.base ?? null : null;
   const ours = pr.author?.login === login && pr.headRefName === state.branch && !pr.isCrossRepository && (pr.baseRefName === baseBranch || (landing !== null && pr.baseRefName === landing));
   return { pr, login, landing, ours };
+}
+
+// When the last of checks, those of head, and of head's workflow runs ended, by its time: Infinity while one is queued, running or held
+// for an approval of its deployment, 0 with none. The host creates a check that waits for others, as a summary job, only once they ended.
+// A check a review bot of bots wrote counts for nothing, a run a fork started only where the head is a fork's (fork), and the checks
+// alone count where the host refuses the runs, as to a token without access to them.
+export function lastEnd(repo: string, head: string, checks: Check[], bots: string[], fork = false): number {
+  const judged = checks.filter((c) => c.workflow || !bots.includes(authorLogin(c.by)));
+  let runs: CiRun[] = [];
+  try { runs = repositoryOf(repo).headRuns(repo, head).filter((r) => fork || sameRepo(r.headRepository, repo)); } catch (e) { if (budget.paused() || !refusal(e)) throw e; }
+  if (checkStates(judged).some((c) => c.state === 'pending') || runs.some((r) => r.status !== 'completed')) return Infinity;
+  // A commit status has no end but the time it was set.
+  return Math.max(0, ...[...judged.map((c) => c.completedAt || c.startedAt), ...runs.map((r) => r.updatedAt)].map((at) => Date.parse(at) || 0));
 }
 
 // What the forge says of the checks of push's head; a required check missing, or none reported, for FIRST_CHECK_MS throws.
@@ -52,8 +68,7 @@ function checksAt(state: RunState, push: Pick<Pushed, 'headSha' | 'at'>, login: 
   const judged = [...checks, ...bound.flatMap((b) => checkStates(all.filter((c) => c.name === b.check && c.appId === b.app && !bots().includes(authorLogin(c.by)))))];
   if (!reported.length || missing.length) {
     const fresh = (since: number) => Date.now() - since < FIRST_CHECK_MS;
-    const unbotted = () => all.filter((c) => c.workflow || !bots().includes(authorLogin(c.by)));
-    if (fresh(Date.parse(push.at)) || fresh(read(`the workflow runs of ${push.headSha}`, () => lastEnd(repo, push.headSha, unbotted())))) return 'pending';
+    if (fresh(Date.parse(push.at)) || fresh(read(`the workflow runs of ${push.headSha}`, () => lastEnd(repo, push.headSha, all, bots())))) return 'pending';
     throw new Error(`${missing.length ? `the required checks ${missing.join(', ')} were not` : 'no check was'} reported on ${push.headSha} ${FIRST_CHECK_MS / 60_000} minutes after its push and the end of its last check and workflow run`);
   }
   if (judged.some((c) => c.state === 'pending')) return 'pending';
