@@ -637,9 +637,9 @@ rich==15.0.0 \
     --hash=sha256:33bd4ef74232fb73fe9279a257718407f169c09b78a87ad3d296f548e27de0bb \
     --hash=sha256:edd07a4824c6b40189fb7ac9bc4c52536e9780fbbfbddf6f1e2502c31b068c36
     # via schemathesis
-schemathesis==4.36.4 \
-    --hash=sha256:15f9752f434313ab7905e8b834c70318953eff62a68de5007bff7c06596a779d \
-    --hash=sha256:ebebc30ae5c51868ecbd2ceaa36e620543722732316629d7e065c8fc67101624
+schemathesis==4.36.5 \
+    --hash=sha256:57c2b41fdfdebe61c429866a856a1314d89de74f8b0f0b9b4d09d8cebfce1032 \
+    --hash=sha256:bf2eb28ca71c031d2f2ccca7bde4c62e51281b1a916a89491924c547d23f2875
     # via -r tools/schemathesis.in
 sortedcontainers==2.4.0 \
     --hash=sha256:25caa5a06cc30b6b83d11423433f65d1f9d76c4c6a0c90e3379eaa43b9bfdb88 \
