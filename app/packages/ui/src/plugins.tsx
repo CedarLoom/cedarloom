@@ -24,11 +24,14 @@ type InstalledAction = 'approve' | 'update' | 'remove';
 
 const shellQuote = (value: string): string => `'${value.replaceAll("'", "'\\''")}'`;
 
-const installedCommand = (action: InstalledAction, { id, commit }: InstalledExtension): string => {
+// The commit an approval names: the version that waits, or the installed one.
+const reviewed = ({ update, commit }: InstalledExtension): string => update?.commit ?? commit ?? '';
+
+const installedCommand = (action: InstalledAction, extension: InstalledExtension): string => {
+  const { id } = extension;
   if (action === 'update') return `cedarloom ext update ${id}`;
   if (action === 'remove') return `cedarloom ext remove ${id}`;
-  const at = commit === undefined ? '' : ` --commit ${commit}`;
-  return `cedarloom ext approve ${id}${at} --confirm ${id}`;
+  return `cedarloom ext approve ${id} --commit ${reviewed(extension)} --confirm ${id}`;
 };
 
 // An extension write, run in turn with the others, that reads the extensions again; its data is `done`.
@@ -64,7 +67,48 @@ const FeedbackSlot = ({ write }: { write: ExtensionWrite }): ReactNode => (
   </Box>
 );
 
+// What an approval shows, from `ext approve --dry-run`, and the field for the id, which only a shown review has.
+const ApprovalReview = (props: {
+  client: Api;
+  extension: InstalledExtension;
+  typedId: string;
+  sending: boolean;
+  onTypedId: (value: string) => void;
+}): ReactNode => {
+  const { client, extension, typedId, sending, onTypedId } = props;
+  const { id } = extension;
+  const commit = reviewed(extension);
+  return (
+    <Load
+      queryKey={['extensions', id, 'review', commit]}
+      request={() => client.GET('/api/extensions/{id}/review/{commit}', { params: { path: { id, commit } } })}
+    >
+      {({ output }) => (
+        <Stack gap="xs">
+          <Code
+            block
+            tabIndex={0}
+            style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', maxHeight: '55vh', overflow: 'auto' }}
+          >
+            {output}
+          </Code>
+          <TextInput
+            size="xs"
+            autoComplete="off"
+            spellCheck={false}
+            label={text('ui.plugins.confirm.type-id', { id })}
+            value={typedId}
+            disabled={sending}
+            onChange={(event) => onTypedId(event.currentTarget.value)}
+          />
+        </Stack>
+      )}
+    </Load>
+  );
+};
+
 const InstalledConfirm = (props: {
+  client: Api;
   extension: InstalledExtension;
   action: InstalledAction;
   typedId: string;
@@ -73,7 +117,7 @@ const InstalledConfirm = (props: {
   onConfirm: () => void;
   onCancel: () => void;
 }): ReactNode => {
-  const { extension, action, typedId, sending, onTypedId, onConfirm, onCancel } = props;
+  const { client, extension, action, typedId, sending, onTypedId, onConfirm, onCancel } = props;
   const { id } = extension;
   const needsTypedId = action === 'approve';
   const disabled = needsTypedId && typedId.trim() !== id;
@@ -95,14 +139,12 @@ const InstalledConfirm = (props: {
       >
         <Code fz="xs">{installedCommand(action, extension)}</Code>
         {needsTypedId && (
-          <TextInput
-            size="xs"
-            autoComplete="off"
-            spellCheck={false}
-            label={text('ui.plugins.confirm.type-id', { id })}
-            value={typedId}
-            disabled={sending}
-            onChange={(event) => onTypedId(event.currentTarget.value)}
+          <ApprovalReview
+            client={client}
+            extension={extension}
+            typedId={typedId}
+            sending={sending}
+            onTypedId={onTypedId}
           />
         )}
       </ConfirmBox>
@@ -116,7 +158,7 @@ const InstalledHeader = (props: {
   onAsk: (action: InstalledAction, button: HTMLButtonElement) => void;
 }): ReactNode => {
   const { extension, sending, onAsk } = props;
-  const { id, version, approved } = extension;
+  const { id, version, approved, update } = extension;
   return (
     <Group gap="sm" justify="space-between" wrap="wrap">
       <Group gap="sm">
@@ -131,9 +173,14 @@ const InstalledHeader = (props: {
             {text('ui.extension.unapproved', { builtIn: 'false' })}
           </StatusBadge>
         )}
+        {update !== undefined && (
+          <StatusBadge kind="feature" status="security">
+            {text('ui.plugins.waiting', { version: update.version })}
+          </StatusBadge>
+        )}
       </Group>
       <Group gap="xs">
-        {!approved && (
+        {(!approved || update !== undefined) && (
           <Button size="xs" variant="light" disabled={sending} onClick={(e) => onAsk('approve', e.currentTarget)}>
             {text('ui.plugins.approve')}
           </Button>
@@ -178,7 +225,7 @@ const postInstalledAction = (
 ): Promise<Answer<Listed>> => {
   const params = { path: { id: extension.id } };
   if (action === 'approve') {
-    const body = { confirm: typedId.trim(), commit: extension.commit ?? '' };
+    const body = { confirm: typedId.trim(), commit: reviewed(extension) };
     return client.POST('/api/extensions/{id}/approve', { params, body });
   }
   if (action === 'update') return client.POST('/api/extensions/{id}/update', { params, body: { confirm: true } });
@@ -189,7 +236,11 @@ type InstalledRowProps = { client: Api; extension: InstalledExtension; onRemoved
 
 const useInstalledRow = ({ client, extension, onRemoved }: InstalledRowProps) => {
   const [asking, setAsking] = useState<InstalledAction | null>(null);
-  const [typedId, setTypedId] = useState('');
+  // The typed id counts for the commit whose review showed when it was typed, never for one that waits since.
+  const [typed, setTyped] = useState({ commit: '', id: '' });
+  const commit = reviewed(extension);
+  const typedId = typed.commit === commit ? typed.id : '';
+  const setTypedId = (id: string): void => setTyped({ commit, id });
   const write = useExtensionWrite();
   const opener = useRef<HTMLButtonElement | null>(null);
   const open = (action: InstalledAction, button: HTMLButtonElement): void => {
@@ -269,8 +320,9 @@ const InstalledRow = (props: InstalledRowProps): ReactNode => {
         <InstalledHeader extension={extension} sending={write.sending} onAsk={open} />
         <ExtensionMeta source={extension.source} commit={extension.commit} />
         <GrantedActions client={props.client} extension={extension} write={write} />
-        {asking !== null && !(asking === 'approve' && extension.approved) && (
+        {asking !== null && !(asking === 'approve' && extension.approved && extension.update === undefined) && (
           <InstalledConfirm
+            client={props.client}
             extension={extension}
             action={asking}
             typedId={typedId}

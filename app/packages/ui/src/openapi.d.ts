@@ -906,6 +906,62 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/extensions/{id}/review/{commit}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          id: string;
+          commit: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['CommandOutput'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/extensions/{id}/approve': {
     parameters: {
       query?: never;
@@ -9651,6 +9707,10 @@ export interface components {
       approved: boolean;
       /** @constant */
       builtIn?: true;
+      update?: {
+        version: string;
+        commit: string;
+      };
       replaces?: string;
       views: {
         name: string;
@@ -14019,6 +14079,10 @@ export interface components {
       approved: boolean;
       /** @constant */
       builtIn?: true;
+      update?: {
+        version: string;
+        commit: string;
+      };
       replaces?: string;
       views: {
         name: string;

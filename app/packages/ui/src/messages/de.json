@@ -2482,7 +2482,7 @@
           ],
           "update": [
             ["id"],
-            " aus dem Quell-Repository aktualisieren? Ein neuer Commit hebt die Freigabe auf, bis sie erneut erteilt wird."
+            " aus dem Quell-Repository aktualisieren? Eine freigegebene Version bleibt im Einsatz, bis Sie die neue freigeben."
           ],
           "remove": [["id"], " aus dem lokalen Erweiterungsspeicher entfernen?"],
           "other": [["action"], " für ", ["id"], " ausführen?"]
@@ -2497,7 +2497,7 @@
         {
           "install": [["id"], " installiert."],
           "approve": [["id"], " freigegeben."],
-          "update": [["id"], " aktualisiert."],
+          "update": [["id"], " aus dem Quell-Repository abgerufen."],
           "remove": [["id"], " entfernt."],
           "other": [["id"], " aktualisiert."]
         }
@@ -2546,6 +2546,7 @@
       "Erweiterungen über eine URL sind ungeprüfter externer Code. Die Installation gibt die Erweiterung sofort frei, sodass der Code der Erweiterung als Sie mit Ihren Dateien und Ihrem Netzwerk läuft. Installieren Sie nur Repositories, die Sie geprüft haben."
     ],
     "ui.plugins.url.warning.label": ["Warnung vor ungeprüftem externem Code"],
+    "ui.plugins.waiting": ["Version ", ["version"], " wartet auf Freigabe"],
     "ui.priority": [
       ["priority", "select", { "high": ["Hoch"], "normal": ["Normal"], "low": ["Niedrig"], "other": [["priority"]] }]
     ],

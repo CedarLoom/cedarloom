@@ -160,10 +160,10 @@ For example, the cswap extension attaches row actions to the rows of its account
 - `cedarloom ext list [--json]` prints each extension's `id`, `version`, `commit`, approval state, or `built in` with `on` or `off`, `source` and contributions (plus `views` with optional `slot`, `actions` with `view` or `slot`, optional `when`, `row`, `role`, `input`, `timeout` and `reply`, and `granted`, and `settings` with optional `slot` and stored `value` in `--json`).
 - A check runs where a config's `flow.points` names it as an `ext` step ([`flow.points`](../../docs/watcher/config.md#flowpoints)), from the approved commit with the `ext run` limits, git without its system or global config and gh with an empty config folder. Its last argument is the path to a private file (mode `0600`) containing the point's JSON input. The file is removed when the check exits, and with the step's own temporary folder when its runner is ended first. The check reads settings as one JSON line on stdin and prints a verdict, `{ "pass": true | false, "text": "<why>" }`, which its `output` schema must allow. A check that does not name the point, or an extension you have not approved, runs nothing and has no verdict. `cedarloom flow show <id>` lists each such step with whether it runs ([commands](../../docs/cli/flow.md)).
 - `cedarloom ext set <id> <key> <value>` parses `<value>` as JSON, checks it against the setting's declared JSON Schema (refusing secret schemas), and stores it in `$XDG_STATE_HOME/cedarloom/extensions/settings.json` (mode `0600`).
-- `cedarloom ext update <id> [--commit <sha>]` fetches the remote `HEAD` (or given commit) from the stored `source`, validates the manifest, swaps the store folder atomically when changed, and clears approval and grants so you approve the new commit again before use.
+- `cedarloom ext update <id> [--commit <sha>]` fetches the remote `HEAD` (or given commit) from the stored `source`, and validates the manifest. An approved version stays in use, with its grants, until you approve the fetched one; `ext list` names the one that waits.
 - `cedarloom ext remove <id>` removes the extension's record and folder from the store, and its views' kept outputs.
 - `cedarloom ext view <id> <view> [--json]` prints the data of a view, as `ext run` prints its command's output ([Scheduled refreshes](#scheduled-refreshes)).
-- A new commit or a changed manifest needs your approval again before it runs.
+- A new commit needs your approval before it runs; until then the approved one stays in use.
 - A project `cedarloom.json` may only request extensions: `doctor` and `setup` name the ones that are missing, not approved or off. It never installs, approves or turns on one.
 
 
@@ -178,7 +178,7 @@ A view with `refresh` shows recent data without running its command when it is o
 
 ## Approval
 
-- `cedarloom ext approve <id> [--commit <sha>] [--confirm <id>]` prints the extension's source, commit, description and every contribution, then marks that commit approved. With `--commit`, it approves nothing unless the extension is installed at that commit.
+- `cedarloom ext approve <id> [--commit <sha>] [--confirm <id> | --dry-run]` prints the extension's source, commit, description, every contribution, what its agent plugins load and run, characters a reader does not see and, for an update, the files that changed, then marks that commit approved. With `--commit`, it approves no other commit; with `--dry-run`, none.
 - It shows a warning that the extension is not reviewed, and approves only once you type its `id` back (or pass `--confirm <id>`), a typed confirm no script answers by accident.
 - The guard refuses `cedarloom ext approve` in agent sessions so an agent cannot approve outside code for itself.
 
@@ -187,7 +187,7 @@ A view with `refresh` shows recent data without running its command when it is o
 The app asks before each run of an action. Its confirmation offers **Do not ask again for this action** on an action without `input` or `timeout`; with it checked, Run records a grant, and later clicks run the action at once and show `Ran <action>` with its result.
 
 - `cedarloom ext grant <id> <action> [--commit <sha>]` records the same grant, and `cedarloom ext revoke <id> <action>` removes it. Plugins, Installed in the app lists every grant with Revoke.
-- A grant lives only in `$XDG_STATE_HOME/cedarloom/extensions/grants.json` (mode `0600`), never in a project or repository file, and holds for the approved commit it was given at. A new commit, and so any change of the extension's code or manifest, asks again; `ext update` and `ext remove` drop the extension's grants.
+- A grant lives only in `$XDG_STATE_HOME/cedarloom/extensions/grants.json` (mode `0600`), never in a project or repository file, and holds for the approved commit it was given at. A new commit, and so any change of the extension's code or manifest, asks again; approving a new commit and `ext remove` drop the extension's grants.
 - Nothing is granted on install or approval: each grant follows an explicit Run with the choice checked, or `ext grant`, which the guard refuses in agent sessions.
 - The app's server enforces it: a run request without the confirmation is refused unless the action's grant holds for the approved commit. So does `cedarloom ext run`: an action runs only with `--confirm` or a grant at the approved commit, and the guard refuses `--confirm`, and a write to `grants.json`, in agent sessions.
 - A `grants.json` that cannot be read does not hide the list: `cedarloom ext list` still shows the extensions, with no action granted, and prints the file's error; fix or remove the file.

@@ -924,6 +924,10 @@ msgid "ui.plugins.replaces"
 msgstr "Takes the place of the copy installed from {source} and keeps its settings. Delete that copy with cedarloom ext remove {id}."
 
 #. js-lingui-explicit-id
+msgid "ui.plugins.waiting"
+msgstr "Version {version} waits for approval"
+
+#. js-lingui-explicit-id
 msgid "ui.plugins.approve"
 msgstr "Approve"
 
@@ -941,7 +945,7 @@ msgstr "{action, select, approve {Confirm approving {id}} update {Confirm updati
 
 #. js-lingui-explicit-id
 msgid "ui.plugins.confirm.prompt"
-msgstr "{action, select, approve {Approve {id} at its pinned commit? Its code runs as you with your files and network.} update {Update {id} from its source repository? A new commit clears approval until approved again.} remove {Remove {id} from the local extension store?} other {Run {action} for {id}?}}"
+msgstr "{action, select, approve {Approve {id} at its pinned commit? Its code runs as you with your files and network.} update {Update {id} from its source repository? An approved version stays in use until you approve the new one.} remove {Remove {id} from the local extension store?} other {Run {action} for {id}?}}"
 
 #. js-lingui-explicit-id
 msgid "ui.plugins.confirm.button"
@@ -969,7 +973,7 @@ msgstr "Revoked {action} of {id}: the app asks before each run again."
 
 #. js-lingui-explicit-id
 msgid "ui.plugins.done"
-msgstr "{action, select, install {Installed {id}.} approve {Approved {id}.} update {Updated {id}.} remove {Removed {id}.} other {Updated {id}.}}"
+msgstr "{action, select, install {Installed {id}.} approve {Approved {id}.} update {Fetched {id} from its source repository.} remove {Removed {id}.} other {Updated {id}.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.plugins.url.warning.label"

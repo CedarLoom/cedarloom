@@ -1,17 +1,20 @@
-// The owner's decisions on an extension: approving it after showing its source, commit and contributions, and granting or
+// The owner's decisions on an extension: approving it after showing its source, commit, contributions and files, and granting or
 // revoking that the app runs an action without asking.
 import { readdirSync } from 'node:fs';
+import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { FULL_SHA, manifestErrors } from '@cedarloom/contracts/manifest';
 import { isBuiltIn } from '@cedarloom/contracts/built-in';
 import { ID, NAME, parseUrl } from '@cedarloom/contracts/names';
 import { isObject } from '@cedarloom/contracts/schema';
 import { escaped } from '@cedarloom/shared/child';
+import { gitProgram } from '@cedarloom/shared/git';
 import { withLock } from '@cedarloom/shared/lock';
 import { commitArg, commitOption, parseFlags, type Runtime } from './command-line.mts';
-import { CliError, type ExtensionRecord, fail, LOCK_WAIT_MS, outsideOnly, own, readMap, readRecords, recordOf, storeDir, storeWith, usage, writeMap, writeRecords } from './store.mts';
+import { changedFiles, fileFacts } from './facts.mts';
+import { dropGrants, type ExtensionRecord, fail, isApproved, LOCK_WAIT_MS, nextFolder, orFail, outsideOnly, own, readMap, readRecords, recordOf, storeDir, storeWith, swapFolder, usage, writeMap, writeRecords } from './store.mts';
 import { offReason } from './built-in.mts';
-import { storeLock } from './verify.mts';
+import { storeLock, verifyApprovedFolder, verifyStoreDir } from './verify.mts';
 function formatContributionLines(manifest: Record<string, unknown>): string[] {
   const lines: string[] = [];
   const formatArgv = (v: unknown) => (Array.isArray(v) ? v.map((item) => escaped(String(item))).join(' ') : '');
@@ -77,27 +80,32 @@ async function readPromptLine(prompt: string, input: NodeJS.ReadableStream, writ
   }
 }
 
-function parseApproveArgs(args: string[]): { id: string; confirm: string | undefined; expected: string | undefined } {
-  const form = 'ext approve <id> [--commit <sha>] [--confirm <id>]';
-  const { values, positionals } = parseFlags(args, { commit: { type: 'string' }, confirm: { type: 'string' } }, form);
+function parseApproveArgs(args: string[]): { id: string; confirm: string | undefined; expected: string | undefined; dryRun: boolean } {
+  const form = 'ext approve <id> [--commit <sha>] [--confirm <id> | --dry-run]';
+  const { values, positionals } = parseFlags(args, { commit: { type: 'string' }, confirm: { type: 'string' }, 'dry-run': { type: 'boolean' } }, form);
+  const dryRun = values['dry-run'] === true;
   const [id] = positionals;
   const confirm = values.confirm;
-  if (positionals.length > 1 || confirm === '') usage(form);
+  if (positionals.length > 1 || confirm === '' || (dryRun && confirm !== undefined)) usage(form);
   if (id === undefined || !ID.test(id)) usage(`ext approve: invalid extension id: ${escaped(id ?? '')}`);
-  return { id, confirm, expected: commitOption(values.commit, 'ext approve') };
+  return { id, confirm, expected: commitOption(values.commit, 'ext approve'), dryRun };
 }
 
+// approve <id>: shows the version that waits for approval, the fetched one of an update where there is one, and approves it once
+// the id confirms it. With --dry-run it shows the same and approves nothing.
 export async function approveExtension(args: string[], rt: Runtime): Promise<void> {
-  const { id, confirm, expected } = parseApproveArgs(args);
+  const { id, confirm, expected, dryRun } = parseApproveArgs(args);
   outsideOnly(id);
   const store = storeDir(rt.env);
-  const initialRecords = readRecords(store);
-  if (!Object.hasOwn(initialRecords, id)) fail(`${id} is not in the store`);
-  const record = initialRecords[id];
+  const realStore = orFail(() => verifyStoreDir(store)) ?? fail(`${id} is not in the store`);
+  const record = own(readRecords(realStore), id);
+  if (record === undefined) fail(`${id} is not in the store`);
   if (!isObject(record)) fail(`extensions.json: invalid record for ${id}`);
   const source = own(record, 'source');
-  const commit = own(record, 'commit');
-  const manifest = own(record, 'manifest');
+  const next = own(record, 'next');
+  const shown = next === undefined ? record : next;
+  const commit = isObject(shown) ? own(shown, 'commit') : undefined;
+  const manifest = isObject(shown) ? own(shown, 'manifest') : undefined;
   if (
     typeof source !== 'string' || parseUrl(source) === null
     || typeof commit !== 'string' || !FULL_SHA.test(commit)
@@ -106,15 +114,19 @@ export async function approveExtension(args: string[], rt: Runtime): Promise<voi
     fail(`extensions.json: invalid record for ${id}`);
   }
   if (expected !== undefined && expected !== commit) fail(`${id} is at commit ${commit}, not ${expected}`);
-  try {
-    if (!readdirSync(store).some((e) => e.toLowerCase() === id)) fail(`${id} folder is missing from the store`);
-  } catch (e) {
-    if (e instanceof CliError) throw e;
-    if ((e as NodeJS.ErrnoException).code === 'ENOENT') fail(`${id} is not in the store`);
-    throw e;
-  }
+  const git = gitProgram() ?? fail('git is in no absolute folder of PATH');
+  const entries = readdirSync(realStore);
+  const verified = orFail(() => {
+    try { return verifyApprovedFolder(realStore, realStore, entries, id, commit, manifest, git, next === undefined ? id : nextFolder(id)); } catch (e) {
+      throw new Error(`${(e as Error).message}; fetch it again with cedarloom ext update ${id}`);
+    }
+  });
+  const facts = orFail(() => [...(next === undefined ? [] : changesSince(record, () => {
+    const { commit: used, manifest: usedManifest } = record as ExtensionRecord;
+    return changedFiles(verifyApprovedFolder(realStore, realStore, entries, id, used, usedManifest, git), verified);
+  })), ...fileFacts(id, verified)]);
 
-  const manifestSnapshot = JSON.stringify(manifest);
+  const recordSnapshot = JSON.stringify(record);
   const version = String(own(manifest, 'version') ?? '');
   const description = String(own(manifest, 'description') ?? '');
 
@@ -123,12 +135,9 @@ export async function approveExtension(args: string[], rt: Runtime): Promise<voi
   rt.stdout(`Commit: ${commit}\n`);
   rt.stdout(`Description: ${escaped(description)}\n`);
   const contribLines = formatContributionLines(manifest);
-  if (contribLines.length) {
-    rt.stdout('Contributions:\n');
-    for (const line of contribLines) rt.stdout(`${line}\n`);
-  } else {
-    rt.stdout('Contributions: none\n');
-  }
+  rt.stdout(contribLines.length ? `Contributions:\n${contribLines.join('\n')}\n` : 'Contributions: none\n');
+  for (const line of facts) rt.stdout(`${escaped(line)}\n`);
+  if (dryRun) return;
 
   rt.stdout(`WARNING: ${escaped(id)} is outside code. Only approve code you have reviewed.\n`);
   if (confirm !== undefined) {
@@ -139,33 +148,31 @@ export async function approveExtension(args: string[], rt: Runtime): Promise<voi
     if (answer === undefined || answer.trim() !== id) fail('Approval cancelled.');
   }
 
-  withLock(storeLock(store), () => {
-    const records = readRecords(store);
-    const cur = Object.hasOwn(records, id) ? records[id] : undefined;
-    const folderPresent = readdirSync(store).some((e) => e.toLowerCase() === id);
-    if (
-      !isObject(cur)
-      || own(cur, 'source') !== source
-      || own(cur, 'commit') !== commit
-      || JSON.stringify(own(cur, 'manifest')) !== manifestSnapshot
-      || !folderPresent
-    ) {
-      fail(`${id} changed while waiting for approval; run ext approve ${id} again`);
-    }
-    const updated: ExtensionRecord = {
-      ...cur,
-      source,
-      commit,
-      approved: true,
-      approvedAt: new Date().toISOString(),
-      approvedCommit: commit,
-      added: typeof own(cur, 'added') === 'string' ? (own(cur, 'added') as string) : new Date().toISOString(),
-      manifest,
-    };
-    writeRecords(store, { ...records, [id]: updated });
+  withLock(storeLock(realStore), () => {
+    const records = readRecords(realStore);
+    const cur = own(records, id);
+    const from = next === undefined ? id : nextFolder(id);
+    if (JSON.stringify(cur) !== recordSnapshot || !readdirSync(realStore).includes(from)) fail(`${id} changed while waiting for approval; run ext approve ${id} again`);
+    const { next: _, ...rest } = cur as ExtensionRecord;
+    const now = new Date().toISOString();
+    const updated = { ...records, [id]: { ...rest, commit, manifest, approved: true, approvedAt: now, approvedCommit: commit, ...(next === undefined ? {} : { updated: now }) } };
+    if (next === undefined) return writeRecords(realStore, updated);
+    // Grants hold for the commit they were given at.
+    dropGrants(realStore, id);
+    swapFolder(realStore, id, join(realStore, from), updated);
   }, LOCK_WAIT_MS);
 
   rt.stdout(`Approved ${id} at ${commit}.\n`);
+}
+
+// The files that changed since the approved commit, or why they cannot be compared: its copy may be damaged, which an approval replaces.
+function changesSince(record: Record<string, unknown>, compare: () => string[]): string[] {
+  const used = String(own(record, 'commit'));
+  try {
+    return [`Files changed since ${used}, which stays in use until you approve this one:`, ...compare().map((line) => `  ${line}`)];
+  } catch (e) {
+    return [`Files changed since ${used}: cannot be compared: ${e instanceof Error ? e.message : String(e)}`];
+  }
 }
 
 function parseGrantArgs(verb: 'grant' | 'revoke', args: string[]): { id: string; action: string; commit?: string } {
@@ -188,7 +195,7 @@ export function grantAction(args: string[], rt: Runtime): void {
   const granted = withLock(storeLock(realStore), () => {
     const rec = recordOf(id, rt.env);
     const commit = own(rec, 'commit');
-    if (own(rec, 'approved') !== true || typeof commit !== 'string' || !FULL_SHA.test(commit) || own(rec, 'approvedCommit') !== commit) {
+    if (!isApproved(rec) || typeof commit !== 'string') {
       fail(isBuiltIn(id) ? offReason(id, rt.env) : `${id} is not approved; run cedarloom ext approve ${id} first`);
     }
     if (expected !== undefined && expected !== commit) fail(`${id} is at commit ${commit}, not ${expected}`);

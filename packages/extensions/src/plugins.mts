@@ -15,7 +15,7 @@ import { gitStderr, recordsIn, type VerifiedExtension, verifyApprovedFolder, ver
 
 const own = (o: Record<string, unknown>, key: string): unknown => (Object.hasOwn(o, key) ? o[key] : undefined);
 
-function verifyPluginDir(
+export function verifyPluginDir(
   id: string,
   { realFolder, commit: approvedCommit, localGit }: VerifiedExtension,
   relPath: string,

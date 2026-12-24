@@ -1793,6 +1793,31 @@ describe('error documents', () => {
   });
 });
 
+describe('plugins page fetched update', () => {
+  const used = 'a'.repeat(40);
+  it('approves the fetched update of an approved extension, never the commit in use', async () => {
+    const next = 'b'.repeat(40);
+    const row = {
+      id: 'notes',
+      version: '1.0.0',
+      commit: used,
+      approved: true,
+      views: [],
+      actions: [],
+      settings: [],
+    };
+    const { exec } = fake({
+      [EXT_LIST]: printed(JSON.stringify([{ ...row, update: { version: '2.0.0', commit: next } }])),
+      [`cedarloom ext approve notes --commit ${next} --confirm notes`]: printed('Approved notes.\n'),
+    });
+    expect((await extensionApprove(exec, { id: 'notes' }, { confirm: 'notes', commit: next })).ok).toBe(true);
+    expect(await extensionApprove(exec, { id: 'notes' }, { confirm: 'notes', commit: used })).toEqual({
+      ok: false,
+      refusal: { code: 'extension.commit-changed', params: { id: 'notes' } },
+    });
+  });
+});
+
 describe('plugins page installed lifecycle', () => {
   const standup = '9a8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d3e2f1a0b';
   it('approves the reviewed commit with --confirm <id>, and updates or removes through ext', async () => {

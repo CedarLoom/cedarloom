@@ -2330,7 +2330,7 @@
           "update": [
             "Update ",
             ["id"],
-            " from its source repository? A new commit clears approval until approved again."
+            " from its source repository? An approved version stays in use until you approve the new one."
           ],
           "remove": ["Remove ", ["id"], " from the local extension store?"],
           "other": ["Run ", ["action"], " for ", ["id"], "?"]
@@ -2345,7 +2345,7 @@
         {
           "install": ["Installed ", ["id"], "."],
           "approve": ["Approved ", ["id"], "."],
-          "update": ["Updated ", ["id"], "."],
+          "update": ["Fetched ", ["id"], " from its source repository."],
           "remove": ["Removed ", ["id"], "."],
           "other": ["Updated ", ["id"], "."]
         }
@@ -2388,6 +2388,7 @@
       "Extensions installed from a URL are unreviewed outside code. Installing also approves the extension immediately, so its code runs as you with your files and network. Only install repositories you have reviewed."
     ],
     "ui.plugins.url.warning.label": ["Unreviewed outside code warning"],
+    "ui.plugins.waiting": ["Version ", ["version"], " waits for approval"],
     "ui.priority": [
       ["priority", "select", { "high": ["High"], "normal": ["Normal"], "low": ["Low"], "other": [["priority"]] }]
     ],

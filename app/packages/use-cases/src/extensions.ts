@@ -11,6 +11,7 @@ import {
   inventoryOf,
   RuleLayers,
   type ExtensionPath,
+  type ExtensionReviewPath,
   type ExtensionSettingPath,
   type ExtensionSettingSet,
   ExtensionViewData,
@@ -242,6 +243,13 @@ export const extensionInstallUrl = async (
   return approved.ok ? extensionList(exec) : approved;
 };
 
+/**
+ * What `cedarloom ext approve` shows of an extension before its approval, as text: its contributions, what its agent plugins load
+ * and run, and the files that changed; nothing is approved. Another commit than the one that waits is refused.
+ */
+export const extensionReview = (exec: Exec, { id, commit }: ExtensionReviewPath): Promise<Opened<string>> =>
+  printed(exec, 'cedarloom', ['ext', 'approve', id, '--commit', commit, '--dry-run']);
+
 /** Approves an installed extension at the reviewed commit through `cedarloom ext approve`, with its id as the confirmation. */
 export const extensionApprove = async (
   exec: Exec,
@@ -252,7 +260,7 @@ export const extensionApprove = async (
   if (!list.ok) return list;
   const found = list.value.find((one) => one.id === id);
   if (found === undefined) return { ok: false, refusal: { code: 'extension.not-installed', params: { id } } };
-  if (found.commit !== commit) {
+  if ((found.update ?? found).commit !== commit) {
     return { ok: false, refusal: { code: 'extension.commit-changed', params: { id } } };
   }
   if (confirm !== id) return { ok: false, refusal: { code: 'extension.confirm-id', params: { id } } };

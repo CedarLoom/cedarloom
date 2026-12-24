@@ -85,7 +85,8 @@ export function recordsIn(env: NodeJS.ProcessEnv): Record<string, unknown> {
   return withBuiltIns(stored ?? {}, env);
 }
 
-// Verifies one approved extension's folder, git repository, index, working tree, and manifest blob against approvedCommit.
+// Verifies one extension's folder, git repository, index, working tree, and manifest blob against approvedCommit. entry is the
+// folder's name in the store, another than the id for a version that waits for its approval (store.mts nextFolder).
 export function verifyApprovedFolder(
   store: string,
   realStore: string,
@@ -94,9 +95,10 @@ export function verifyApprovedFolder(
   approvedCommit: string,
   manifest: Record<string, unknown>,
   git: string,
-): VerifiedExtension {
-  if (!storeEntries.includes(id)) throw new Error(`${id}: extension folder is missing from the store`);
-  const folder = join(store, id);
+  entry = id,
+): VerifiedExtension & { localGit: (...args: string[]) => string } {
+  if (!storeEntries.includes(entry)) throw new Error(`${id}: extension folder is missing from the store`);
+  const folder = join(store, entry);
   let folderStat;
   try {
     folderStat = lstatSync(folder);
@@ -105,7 +107,7 @@ export function verifyApprovedFolder(
   }
   if (!folderStat.isDirectory()) throw new Error(`${id}: extension store entry must be a directory, not a symbolic link`);
   const realFolder = realpathSync(folder);
-  if (realFolder !== join(realStore, id)) throw new Error(`${id}: extension folder resolves outside the store`);
+  if (realFolder !== join(realStore, entry)) throw new Error(`${id}: extension folder resolves outside the store`);
 
   const gitDir = join(realFolder, '.git');
   let gitDirStat;
