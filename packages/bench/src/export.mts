@@ -21,8 +21,8 @@ import type { Env } from './session.mts';
 import { LANGUAGES } from './suite.mts';
 
 type Named = { agent: string; model: string; effort: string | null };
-type Setup = Named & { variant: string; flow: string | null; review: Named | null; pinned: boolean; settings: string[]; models: string[]; reviewModels: string[]; cedarloom: string | null; agentVersions: string[] };
-type Tried = { task: number; setup: number; state: ReturnType<typeof stateOf>; counted: boolean; score: { value: number; by: 'owner' | 'judge' | 'checks' } | null; judge: number | null; ms: number; tokens: number | null; usd: number | null };
+type Setup = Named & { variant: string; flow: string | null; review: Named | null; pinned: boolean; tokenCap: number | null; settings: string[]; models: string[]; reviewModels: string[]; cedarloom: string | null; agentVersions: string[] };
+type Tried = { task: number; setup: number; state: ReturnType<typeof stateOf>; counted: boolean; score: { value: number; by: 'owner' | 'judge' | 'checks' } | null; judge: { score: number; model: string } | null; ms: number; tokens: number | null; usd: number | null };
 export type BenchFile = { schemaVersion: 1; tasksKey: string | null; planned: number | null; tasks: { title: string | null; risk: string | null; size: string | null; language: string | null }[]; setups: Setup[]; tries: Tried[] };
 
 const SCHEMA: unknown = JSON.parse(readFileSync(new URL('export.schema.json', import.meta.url), 'utf8'));
@@ -31,14 +31,14 @@ const MAX_BYTES = 8 * 1024 * 1024;
 const known = (list: readonly string[], value: string | undefined): string | null => (value === undefined ? null : list.includes(value) ? value : 'other');
 const unique = (list: string[]) => [...new Set(list)].toSorted();
 
-// The words of the shipped models' names; a model made of them and of numbers is a public one, any other may be a private deployment's.
+// The words of the shipped models' names; a model made of them and of a version and a date is a public one, any other may be a private deployment's.
 const parts = (name: string) => name.split(/[-._/[\]]+/).filter(Boolean);
 const SHIPPED = Object.values(shipped.grades).flatMap((grades) => Object.values(grades).flat()).map((row) => row.model);
 const WORDS = new Set([...SHIPPED, ...MODELS, ...EFFORT_ORDER, 'claude', 'codex', 'mini', 'pro', '1m'].flatMap(parts).filter((word) => /[a-z]/i.test(word)));
 function modelOf(name: string): string {
   if (SHIPPED.includes(name)) return name;
   const [first = '', ...rest] = parts(name);
-  return /^[\w.[\]-]{1,60}$/.test(name) && WORDS.has(first) && rest.every((part) => WORDS.has(part) || /^(?:\d{1,2}|\d{8})$/.test(part)) ? name : 'other';
+  return /^[\w.[\]-]{1,60}$/.test(name) && WORDS.has(first) && rest.every((part) => WORDS.has(part) || /^(?:\d{1,2}|20\d{6})$/.test(part)) && rest.filter((part) => /^\d/.test(part) && !WORDS.has(part)).length <= 3 ? name : 'other';
 }
 
 // The settings the config schema names; a key a user chose, as a repository's or a trigger's, is none.
@@ -57,13 +57,14 @@ function settingOf(path: string, all: Set<string>): string[] {
 }
 
 const versionOf = (version: string | null | undefined): string | null => (typeof version === 'string' && /^\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(version) ? version : null);
-const TITLE = /^[\p{L}\p{N} .,:;()'"!?&+_-]{1,120}$/u;
+// No path, repository or email address, and no dot within a word, as a host name, an IP address or a file has.
+const TITLE = /^(?!.*\.[\p{L}\p{N}_-])[\p{L}\p{N} .,:;()'"!?&+_-]{1,120}$/u;
 const named = ({ agent, model, effort }: Pick<Reviewer, 'agent' | 'model' | 'effort'>): Named => ({ agent, model: modelOf(model), effort: known(EFFORT_ORDER, effort) });
 
 function setupOf(lines: Run[], settings: Set<string>): Setup {
   const { configuration: c, plugin } = lines[0]!;
   return {
-    ...named(c), variant: c.variant, flow: c.flow === undefined ? null : BUILTIN_TEMPLATES.includes(c.flow) ? c.flow : 'own', review: c.review === undefined ? null : named(c.review), pinned: c.version !== undefined,
+    ...named(c), variant: c.variant, flow: c.flow === undefined ? null : BUILTIN_TEMPLATES.includes(c.flow) ? c.flow : 'own', review: c.review === undefined ? null : named(c.review), pinned: c.version !== undefined, tokenCap: c.tokenCap ?? null,
     settings: unique(lines.flatMap((r) => (r.settings ? Object.keys(r.settings) : leavesOf(r.configuration.settings ?? {}).map(([path]) => path))).flatMap((path) => settingOf(path, settings))),
     models: unique(lines.flatMap((r) => r.models ?? []).map(modelOf)), reviewModels: unique(lines.flatMap((r) => r.reviewModels ?? []).map(modelOf)),
     cedarloom: versionOf(plugin?.version), agentVersions: unique(lines.flatMap((r) => versionOf(r.agentVersion) ?? [])),
@@ -89,7 +90,7 @@ export function exportOf(env: Env, id: string, owner: Owner, withTitles = false)
     setups: setups.map(([, own]) => setupOf(own, settings)),
     tries: lines.map((r) => {
       const score = scoreOf(r, owner);
-      return { task: tasks.findIndex((t) => t.title === r.task) + 1, setup: setups.findIndex(([label]) => label === row(r)) + 1, state: stateOf(r), counted: counts(r), score: score === null ? null : { value: score.value, by: score.by }, judge: r.judge?.score ?? null, ms: r.wallMs, tokens: tokensOf(r), usd: usdOf(r) };
+      return { task: tasks.findIndex((t) => t.title === r.task) + 1, setup: setups.findIndex(([label]) => label === row(r)) + 1, state: stateOf(r), counted: counts(r), score: score === null ? null : { value: score.value, by: score.by }, judge: r.judge === undefined ? null : { score: r.judge.score, model: modelOf(r.judge.by.split('/')[1] ?? '') }, ms: r.wallMs, tokens: tokensOf(r), usd: usdOf(r) };
     }),
   };
   const errors = problems(file);
@@ -107,7 +108,8 @@ function problems(value: unknown): string[] {
 
 export function readBenchFile(path: string): BenchFile {
   const refuse = (why: string) => new Error(`${escaped(path)}: ${why}`);
-  const fd = openSync(path, 'r');
+  let fd: number;
+  try { fd = openSync(path, 'r'); } catch (e) { throw refuse(`cannot be read (${(e as NodeJS.ErrnoException).code})`); }
   let text: string;
   try {
     if (!fstatSync(fd).isFile()) throw refuse('is no file');
@@ -137,7 +139,7 @@ function lineOf(t: Tried, trial: string): Run {
 
 function setupLabel(s: Setup): string {
   const reviewer = (r: Named) => ({ agent: r.agent as Agent, model: r.model, ...(r.effort === null ? {} : { effort: r.effort }) });
-  const configuration: Configuration = { ...reviewer(s), variant: s.variant as Variant, ...(s.review === null ? {} : { review: reviewer(s.review) }), ...(s.flow === null ? {} : { flow: s.flow }) };
+  const configuration: Configuration = { ...reviewer(s), variant: s.variant as Variant, ...(s.review === null ? {} : { review: reviewer(s.review) }), ...(s.flow === null ? {} : { flow: s.flow }), ...(s.tokenCap === null ? {} : { tokenCap: s.tokenCap }) };
   return `${labelOf(configuration)}${s.models.length ? ` [${s.models.join('+')}]` : ''}${s.reviewModels.length ? ` review [${s.reviewModels.join('+')}]` : ''}, CedarLoom ${s.cedarloom ?? '-'}${s.pinned ? ' (pinned)' : ''}, agent ${s.agentVersions.join(' and ') || '-'}${s.settings.length ? `, changed settings ${s.settings.join(', ')}` : ''}`;
 }
 
@@ -148,12 +150,17 @@ export function compareLines(files: { name: string; file: BenchFile }[]): string
   const unread = files.some(({ file }) => file.tasksKey === null);
   const same = !unread && files.every(({ file }) => file.tasksKey === first!.file.tasksKey && file.tasks.length === first!.file.tasks.length);
   const setups = new Map<Run, string>(), scores = new Map<string, number | null>();
-  const lines = files.map(({ file }, f) => file.tries.map((t, i) => {
-    const run = lineOf(t, `${f}/${i}`);
-    setups.set(run, `file ${f + 1}, setup ${t.setup}, ${setupLabel(file.setups[t.setup - 1]!)}`);
-    scores.set(run.trial!, t.score?.value ?? null);
-    return run;
-  }));
+  const lines = files.map(({ file }, f) => {
+    // One string per setup: a file may hold thousands of tries of a setup with a long label.
+    const labels = file.setups.map((s, i) => `file ${f + 1}, setup ${i + 1}, ${setupLabel(s)}`);
+    return file.tries.map((t, i) => {
+      const run = lineOf(t, `${f}/${i}`);
+      setups.set(run, labels[t.setup - 1]!);
+      scores.set(run.trial!, t.score?.value ?? null);
+      return run;
+    });
+  });
+  const judges = unique(files.flatMap(({ file }) => file.tries.flatMap((t) => t.judge?.model ?? [])));
   const shown = (name: string, runs: Run[]) => {
     const part = partOf('all', name, runs, (trial) => scores.get(trial) ?? null, (r) => setups.get(r)!);
     // The file holds no other measure.
@@ -161,7 +168,7 @@ export function compareLines(files: { name: string; file: BenchFile }[]): string
   };
   return [
     ...files.map(({ name, file }, f) => `file ${f + 1}: ${name}, ${count(file.tasks.length, 'task')}, ${count(file.setups.length, 'setup')}, ${file.tries.length} of ${file.planned ?? '-'} planned tries`), '',
-    ...(same ? ['The files hold the same tasks, so their numbers can be compared.', '', ...shown('all', lines.flat())] : [
+    ...(same ? ['The files hold the same tasks, so their numbers can be compared.', ...(judges.length > 1 ? [`More than one model judged (${judges.join(', ')}), so a difference in the score may be the judges'.`] : []), '', ...shown('all', lines.flat())] : [
       unread ? 'The numbers of these files cannot be compared: a file does not say which tasks it holds, so they may differ.' : 'The tasks differ, so the numbers of these files cannot be compared.', 'Each file stands alone:', '',
       ...lines.flatMap((runs, f) => [`file ${f + 1}`, ...shown('all', runs)]),
     ]),

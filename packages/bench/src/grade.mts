@@ -55,9 +55,9 @@ const FORGE_SEARCH = new RegExp(String.raw`^search: [^\n]*${FORGE_HOST}`, 'im');
 export const scoreKey = (scorer: Scorer, task: Task, reviewer: Candidate | undefined, judge: Candidate | undefined): string =>
   createHash('sha256').update(JSON.stringify(scorer === 'checks' ? [task.successCriteria, task.referencePaths ?? [], task.mergeRef ?? null, ...(task.install ? [task.install] : [])] : scorer === 'findings' ? [REVIEW_ASK, JUDGE_ASK, reviewer ?? null, judge ?? null] : [SCORE_ASK, judge ?? null])).digest('hex').slice(0, 16);
 
-// What a task was in a run that started at commit start, as a hash.
-export const contentOf = (task: Task, start: string): string =>
-  createHash('sha256').update(JSON.stringify([start, task.prompt, task.install ?? [], task.successCriteria, task.mergeRef ?? null, task.referencePaths ?? []])).digest('hex');
+// What a task was, as a hash; start and merge are the commits its startingRepoRefs and mergeRef named then.
+export const contentOf = (task: Task, { start, merge }: { start: string; merge?: string }): string =>
+  createHash('sha256').update(JSON.stringify([start, task.prompt, task.install ?? [], task.successCriteria, merge ?? null, task.referencePaths ?? []])).digest('hex');
 
 // The last line of answer that holds a JSON object which is takes, else undefined.
 function lineIn<T extends Record<string, unknown>>(answer: string, is: (value: Record<string, unknown>) => value is T): T | undefined {
@@ -396,7 +396,6 @@ export async function rescore(suite: Suite, { repo, missing, scorers = [...SCORE
         next.scored!.checks = scoreKey('checks', task, reviewer, judge);
         // The checks may be others than those run at the task's start.
         delete next.before;
-        if (next.scored!.checks !== r.scored?.checks) delete next.content;
       }
       if (due.includes('findings')) {
         const found = findingsLeft(task.prompt, diff, reviewer, judge);
@@ -407,6 +406,8 @@ export async function rescore(suite: Suite, { repo, missing, scorers = [...SCORE
         if (score !== null) { next.judge = score; next.scored!.judge = scoreKey('judge', task, reviewer, judge); }
       }
       if (JSON.stringify(next.scored) === JSON.stringify(r.scored ?? {})) { log(`${task.title} ${labelOf(r.configuration)} run ${r.run}: ${due.join(' and ')} gave no grade`); lines.push(line); continue; }
+      // The new grade is of the task as it is now, which may not be the one the run did.
+      if (contentOf(task, { start: commitOf(task.startingRepoRefs[0]!), ...(task.mergeRef === undefined ? {} : { merge: commitOf(task.mergeRef) }) }) !== r.content) delete next.content;
     } catch (e) { log(`${task.title} ${labelOf(r.configuration)} run ${r.run}: not graded again: ${said(e)}`); lines.push(line); continue; }
     lines.push(JSON.stringify(next));
     changed++;

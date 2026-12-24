@@ -16,6 +16,9 @@ const LINE: Run = {
   tokens, wallMs: 60_000, findings: 1, risk: 'routine', trial: '20261202001000000-aaaaaaaa', scored: { checks: 'k', findings: 'k', judge: 'k' }, rounds: 1, steps: [{ step: 'build', agent: 'claude', model: 'opus', tokens }], settings: { 'rules.extra': 'Be brief.', 'flow.triggers.nightly.at': 'Mon 04:00' },
   size: 'M', language: 'typescript', before: [false], defects: [{ severity: 'minor', text: 'a slip' }], judge: { score: 0.75, reason: 'It fits.', by: 'codex/gpt-6.2-sol' }, spend: [{ agent: 'claude', model: 'claude-opus-5-6', tokens, usd: 0.5 }], waitMs: 1000, questions: 0, repeats: 0, refused: 0, scope: { files: 1, added: 2, removed: 3 },
 };
+// What only another line holds: a pinned version, which takes no flow, and an error.
+const { flow: _flow, ...unflowed } = configuration;
+const PINNED: Run = { ...LINE, configuration: { ...unflowed, version: 'main' }, solved: false, error: 'exit 1', failure: 'crash', contaminated: true };
 const NEXT = '2026-12-02T00:20:00.000Z';
 
 function recorded(lines: unknown[]) {
@@ -32,9 +35,9 @@ test('bench export: the file holds these fields of a run and no other', () => {
     // The sha256 of the JSON list of the two contents, sorted.
     schemaVersion: 1, tasksKey: '2ba3056e95d23c0c154eca683e330401c46e441d5074523e16349e29d7597a64', planned: 2,
     tasks: [{ title: null, risk: 'routine', size: 'other', language: 'other' }, { title: 'Add a list', risk: 'routine', size: 'M', language: 'typescript' }],
-    setups: [{ agent: 'claude', model: 'opus', effort: 'high', variant: 'full', flow: 'builtin/implement-review', review: { agent: 'codex', model: 'gpt-6.2-sol', effort: 'high' }, pinned: false, settings: ['flow.triggers', 'rules.extra'], models: ['claude-opus-5-6'], reviewModels: ['gpt-6.2-sol'], cedarloom: '1.4.0', agentVersions: ['2.1.345'] }],
+    setups: [{ agent: 'claude', model: 'opus', effort: 'high', variant: 'full', flow: 'builtin/implement-review', review: { agent: 'codex', model: 'gpt-6.2-sol', effort: 'high' }, pinned: false, tokenCap: 5000, settings: ['flow.triggers', 'rules.extra'], models: ['claude-opus-5-6'], reviewModels: ['gpt-6.2-sol'], cedarloom: '1.4.0', agentVersions: ['2.1.345'] }],
     tries: [
-      { task: 2, setup: 1, state: 'solved', counted: true, score: { value: 0.75, by: 'judge' }, judge: 0.75, ms: 60_000, tokens: 1000, usd: 0.5 },
+      { task: 2, setup: 1, state: 'solved', counted: true, score: { value: 0.75, by: 'judge' }, judge: { score: 0.75, model: 'gpt-6.2-sol' }, ms: 60_000, tokens: 1000, usd: 0.5 },
       { task: 1, setup: 1, state: 'unsolved', counted: true, score: { value: 0, by: 'checks' }, judge: null, ms: 60_000, tokens: 1000, usd: null },
     ],
   });
@@ -46,31 +49,31 @@ const FORBIDDEN = {
   repository: 'initech/billing', account: '9f8e7d6c5b4a', 'host name': 'build-7.corp.example', email: 'jane@example.com',
 };
 // The kinds a title cannot hold either, with --with-titles.
-const NO_TITLE = ['path', 'repository', 'email'];
+const NO_TITLE = ['path', 'repository', 'host name', 'email'];
 // The place of each scalar in value and of each key of its objects.
 type Place = { path: string[]; key: boolean };
 const places = (value: unknown, path: string[] = []): Place[] => (typeof value !== 'object' || value === null ? [{ path, key: false }]
   : Object.entries(value).flatMap(([k, v]) => [...(Array.isArray(value) ? [] : [{ path: [...path, k], key: true }]), ...places(v, [...path, k])]));
-// LINE with text at place, as its value or beside it as a key.
-function planted({ path, key }: Place, text: string): unknown {
-  const line = structuredClone(LINE) as unknown as Record<string, unknown>, last = path.at(-1)!;
+// base with text at place, as its value or beside it as a key.
+function planted(base: Run, { path, key }: Place, text: string): unknown {
+  const line = structuredClone(base) as unknown as Record<string, unknown>, last = path.at(-1)!;
   const holder = path.slice(0, -1).reduce((at, k) => at[k] as Record<string, unknown>, line);
   if (key) holder[text] = holder[last];
   else holder[last] = text;
   return line;
 }
 // Free text in these leaves the line readable, so the file is written with it in place.
-const TAKEN = ['repo', 'suite', 'task', 'heading', 'configuration.settings.rules.extra', 'plugin.version', 'agentVersion', 'account', 'size', 'language', 'judge.reason', 'judge.by', 'defects.0.text', 'spend.0.model', 'trial', 'content', 'risk'];
+const TAKEN = ['repo', 'suite', 'task', 'heading', 'configuration.settings.rules.extra', 'plugin.version', 'agentVersion', 'account', 'size', 'language', 'judge.reason', 'judge.by', 'defects.0.text', 'spend.0.model', 'trial', 'content', 'risk', 'error'];
 
 for (const [kind, text] of Object.entries(FORBIDDEN)) {
   test(`bench export: no field of a run carries this into the file: ${kind}`, () => {
     const written = new Set<string>();
-    for (const place of places(LINE)) {
+    for (const base of [LINE, PINNED]) for (const place of places(base)) {
       for (const titles of NO_TITLE.includes(kind) ? [false, true] : [false]) {
         const at = place.path.join('.');
         let file;
         // The second line keeps the run where the first is refused.
-        try { file = exportOf(recorded([planted(place, text), { ...LINE, at: NEXT }]), ID, nobody, titles); } catch (e) { assert.equal((e as Error).message.includes(text), false, `the error on ${at}`); continue; }
+        try { file = exportOf(recorded([planted(base, place, text), { ...LINE, at: NEXT }]), ID, nobody, titles); } catch (e) { assert.equal((e as Error).message.includes(text), false, `the error on ${at}`); continue; }
         assert.equal(JSON.stringify(file).includes(text), false, `${at}${place.key ? ' as a key' : ''}`);
         if (!place.key && file.tries.length === 2) written.add(at);
       }
@@ -80,9 +83,8 @@ for (const [kind, text] of Object.entries(FORBIDDEN)) {
 }
 
 test('bench export: a model outside the shipped names reads other, as it may name a private deployment', () => {
-  const models = ['initech/billing-70b', 'zai-org/GLM-5.3', 'claude-sonnet-5-6', 'claude-initech-5'];
-  const { review: _review, flow: _flow, settings: _settings, ...plain } = configuration;
-  const { setups } = exportOf(recorded([{ ...LINE, models, configuration: { ...plain, agent: 'opencode', model: 'initech/billing-70b' } }]), ID, nobody);
+  const models = ['initech/billing-70b', 'zai-org/GLM-5.3', 'claude-sonnet-5-6', 'claude-initech-5', 'gpt-49301234', 'gpt-49-30-12-34'];
+  const { setups } = exportOf(recorded([{ ...LINE, models, configuration: { agent: 'opencode', model: 'initech/billing-70b', variant: 'full' } }]), ID, nobody);
   assert.deepEqual([setups[0]!.model, setups[0]!.models], ['other', ['claude-sonnet-5-6', 'other', 'zai-org/GLM-5.3']]);
 });
 
@@ -111,4 +113,5 @@ test('bench compare: a file that is too large, no JSON or not as the schema says
   assert.match(refusal({ ...good, setups: [{ ...good.setups[0], model: 'a\u001b[2J' }] }), /setups\[0\]\.model/);
   assert.match(refusal({ ...good, tries: [{ ...good.tries[0], setup: 2 }] }), /a try names a task or a setup/);
   assert.throws(() => readBenchFile(folder), /is no file/);
+  assert.throws(() => readBenchFile(join(folder, 'x\u001b[2J')), /x\?\[2J: cannot be read \(ENOENT\)/);
 });
