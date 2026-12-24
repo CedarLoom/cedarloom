@@ -46,7 +46,9 @@ export function* readAhead<R extends [string, ...unknown[]]>(poll: Poll, repos: 
       budget.ahead.clear();
       note(poll, 'reads ahead', `none, each repository reads in its turn: ${message(e)}`, 'warn');
     }
-    for (const entry of group) if (slow.has(entry[0])) last.push(entry); else yield entry;
+    // Where most are slow, GitHub is, and no repository holds up the others.
+    const some = slow.size * 2 <= asks.length;
+    for (const entry of group) if (some && slow.has(entry[0])) last.push(entry); else yield entry;
   }
   yield* last;
 }

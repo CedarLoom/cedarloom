@@ -96,6 +96,8 @@ export function readsAhead(pass: (args: string[]) => Command, ended: (error?: un
   const clear = () => { kept.clear(); repos.clear(); };
   // Reads each of asks, one call at a time for each repository, and gives the slow repositories (as asked).
   const read = (asks: Ahead[]): Set<string> => {
+    // Frees the threads whose slow read ended meanwhile.
+    takeIn(0);
     for (const { repo } of asks) repos.add(repo.toLowerCase());
     const todo = asks.map((ask) => ({ ...ask, wanted: [] as string[][], since: 0 }));
     const slow = new Set<string>();
@@ -150,6 +152,8 @@ export function readsAhead(pass: (args: string[]) => Command, ended: (error?: un
     const known = kept.get(key);
     if (!known) return undefined;
     kept.delete(key);
+    // One that came during other turns has its age; one still awaited is as fresh as a call made now.
+    if (!known.answer) takeIn(0);
     if (known.answer && Date.now() - known.at > FRESH) return undefined;
     while (!known.answer) takeIn(known.at + GIVE_UP);
     // An unchanged page says nothing to a caller that kept no earlier answer.
