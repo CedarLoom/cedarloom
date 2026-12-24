@@ -1640,7 +1640,6 @@ describe('allowlisted CLI fix commands', () => {
       { kind: 'config-set' as const, key: 'features.monitor', value: 'false' },
       'cedarloom config set features.monitor false',
     ],
-    [{ kind: 'repo-resume' as const, repo: 'acme/site' }, 'cedarloom mode acme/site build'],
     [{ kind: 'cap-double' as const, task: 'acme/site#12' }, 'cedarloom cap acme/site#12 x2'],
   ])('runs %j through cedarloom and returns its output', async (fix, command) => {
     const { exec, ran } = fake({ [command]: printed('done\n') });

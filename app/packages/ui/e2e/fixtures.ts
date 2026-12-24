@@ -130,7 +130,7 @@ export const machine: Answers = {
   'GET /api/watcher': () => [200, { output: 'watcher: running, process 4\n' }],
   'GET /api/watcher/logs': () => [200, { output: 'polled acme/site\n' }],
   'GET /api/watcher/list': () => [200, { output: 'no workers\n' }],
-  'GET /api/watcher/repos': () => [200, { repos: [{ repo: 'acme/site', paused: true }], findings: [] }],
+  'GET /api/watcher/repos': () => [200, { repos: [{ repo: 'acme/site', workMode: 'watch' }], findings: [] }],
   'GET /api/journal': () => [200, { runs: [], findings: [] }],
   'POST /api/flows/validate': () => [200, { valid: true, id: 'quick', scope: 'user', planHash: HASH }],
 };

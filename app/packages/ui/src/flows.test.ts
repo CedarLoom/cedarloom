@@ -121,7 +121,7 @@ const RUNS_UPDATED: RunList = {
   findings: [],
 };
 const WATCHED: WatchedRepos = {
-  answered: okAnswer({ repos: [{ repo: 'acme/app', paused: false, clone: '/src/app' }], findings: [] }),
+  answered: okAnswer({ repos: [{ repo: 'acme/app', workMode: 'build', clone: '/src/app' }], findings: [] }),
   again: () => {},
   refresh: () => {},
 };

@@ -7,7 +7,7 @@ type Pull = Pick<
   components['schemas']['WatcherOverview']['pullRequests'][number],
   'repo' | 'number' | 'url' | 'checks' | 'mergeState' | 'needsOwner' | 'capped'
 >;
-type FixLabel = 'start' | 'poll' | 'apply' | 'resume' | 'cap';
+type FixLabel = 'start' | 'poll' | 'apply' | 'cap';
 type OwnerLabel = 'merge' | 'rulesets' | 'open';
 
 /** The action control a warning or table row offers: a CLI fix, the CLI update, which restarts the app at the new version,
@@ -41,7 +41,6 @@ const parseCliCommand = (argv: readonly string[]): RowFix => {
   const [program, sub, a, b, c] = argv;
   if (program !== 'cedarloom') return null;
   if (argv.length === 2) return SIMPLE_CLI.get(sub ?? '') ?? null;
-  if (argv.length === 3 && sub === 'resume') return validatedFix({ kind: 'repo-resume', repo: a }, 'resume');
   if (argv.length === 5 && sub === 'config' && a === 'set') {
     return validatedFix({ kind: 'config-set', key: b, value: c }, 'apply');
   }

@@ -28,7 +28,7 @@ npm install --global @cedarloom/cli
 
 The reads that take seconds, most of them crawling GitHub (`config compare`, `todo`, `status`, `watch list`, `overview`, `pr` and `doctor`), answer at once from the app's memory once they have been read, with how old that answer is, and the app starts each read again at most once a minute.
 
-The app imports no plugin code, and these views change files only through seven kinds of buttons, which run commands: To top and To bottom in Queue, Add to bench on a task, which writes a suite file in your suite folder or the project's `.cedarloom/bench`, Apply in Bench's comparison, which sets the `models.build` and `models.review` lists `cedarloom bench promote` suggests in your user config, the watcher buttons in Shortcuts, Enable where a view's feature is off, and Save, Remove and the feature switches in Settings, which change the config you pick through `cedarloom config set`, and Revert in History, which runs the same command with the value it replaced.
+The app imports no plugin code, and these views change files only through eight kinds of buttons, which run commands: To top and To bottom in Queue, Add to bench on a task, which writes a suite file in your suite folder or the project's `.cedarloom/bench`, Apply in Bench's comparison, which sets the `models.build` and `models.review` lists `cedarloom bench promote` suggests in your user config, the watcher buttons in Shortcuts, the work mode menu in Projects and Shortcuts, which changes your user config, Enable where a view's feature is off, and Save, Remove and the feature switches in Settings, which change the config you pick through `cedarloom config set`, and Revert in History, which runs the same command with the value it replaced.
 
 ## Filter
 
@@ -140,6 +140,10 @@ A pull request opens its own page, from `cedarloom pr <owner/repo#n>`. While it 
 
 CedarLoom records CI rounds, reviews, review bot threads and the first push once the pull request is merged or closed; until then the page says so. The code changes stay on GitHub, which the page links. A repository on Azure DevOps has no such page: its pull requests link to their own site.
 
+### Projects
+
+At `/projects`, every watched repository under its organization, with what the watcher and GitHub say of it. Its [work mode](../../../docs/watcher/config.md#work-mode) shows below its name, as Off, Watch, Fix or Build, and opens the menu that changes it.
+
 ### History
 
 See what was done in CedarLoom, by whom, and take back a config edit.
@@ -215,11 +219,11 @@ Each cost is an [estimate](../../../docs/monitor.md#cost) from public list price
 
 Choose what starts work by itself, and with which flow.
 
-From `cedarloom triggers list`, for the repository you pick: every trigger with its event, state, flow, filter, active hours and rate limit. State and Flow each name the config layer that sets them, and a field shows what the layer you write to sets itself.
+From `cedarloom triggers list`, for the repository you pick: every trigger with its event, state, flow, filter, active hours and rate limit. State and Flow each name the config layer that sets them, a trigger that only the repository's work mode keeps off names that mode, and a field shows what the layer you write to sets itself.
 
 - Pick the config layer to write to: user, organization, local or project. A project config only narrows a trigger or switches it off.
 - The switch turns a trigger on or off in that layer. Edit opens its form; on a default trigger, a field left blank stays inherited.
-- Test says whether the trigger would start now and why not. Run now starts it by hand; the default triggers on a label, a red default branch or an alert have none.
+- Test says whether the trigger would start now and why not. Run now starts it by hand; the default triggers on a label, an open pull request, a red default branch or an alert have none.
 - Add trigger creates a trigger of your own and shows what it would match before you save.
 
 ### Metrics
@@ -348,9 +352,9 @@ Its tabs, in this order:
 
 ### Shortcuts
 
-Wake, pause or resume the watcher without a terminal.
+Wake the watcher or set a repository's work mode without a terminal.
 
-A link to Usage report, the watcher's status, its last log lines and `cedarloom list`, each loaded on its own, the repositories of `cedarloom watch list`, each Paused or Active, and your open pull requests labeled `cl:needs-human`. Its buttons run `cedarloom poll`, and for each repository the one that changes its state, `cedarloom mode` to `watch` (Pause) or to `build` (Resume), and both while the read of the repositories failed, so their state may be out of date; these change only the watcher on this machine.
+A link to Usage report, the watcher's status, its last log lines and `cedarloom list`, each loaded on its own, the repositories of `cedarloom watch list`, each with its work mode, and your open pull requests labeled `cl:needs-human`. Its button runs `cedarloom poll`, and each repository's work mode opens a menu of the four modes, which runs `cedarloom mode <owner/repo> <mode>`; these change only the watcher on this machine.
 
 ## Options
 

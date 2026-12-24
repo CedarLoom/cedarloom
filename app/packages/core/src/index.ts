@@ -155,6 +155,7 @@ export {
   Owner,
   OwnerSteps,
   OwnerStepsResult,
+  ModeChange,
   ProjectStates,
   QuestionAnswer,
   QuestionLetter,
@@ -172,6 +173,7 @@ export {
   WatcherOverviewResult,
   WatcherRuns,
   WatcherRunsResult,
+  WorkMode,
 } from './watcher-control.ts';
 export {
   CostGroups,

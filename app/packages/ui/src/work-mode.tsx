@@ -1,0 +1,72 @@
+import { WorkMode } from '@cedarloom/core';
+import { Button, Menu, Stack, Text } from '@mantine/core';
+import { Ban, ChevronDown, Eye, Hammer, type LucideIcon, Wrench } from 'lucide-react';
+import type { ReactNode } from 'react';
+import { SentAnswer } from './action.tsx';
+import type { Api } from './api.ts';
+import { text } from './message.ts';
+import { accepted, useRequest } from './request.ts';
+
+const ICONS: Record<WorkMode, LucideIcon> = { off: Ban, watch: Eye, fix: Wrench, build: Hammer };
+
+// The four modes with what each does, the current one checked.
+const Modes = ({ mode, pick }: { mode: WorkMode; pick: (next: WorkMode) => void }): ReactNode =>
+  WorkMode.options.map((option) => {
+    const Icon = ICONS[option];
+    return (
+      <Menu.Item
+        key={option}
+        role="menuitemradio"
+        aria-checked={option === mode}
+        leftSection={<Icon size={16} aria-hidden />}
+        onClick={() => pick(option)}
+      >
+        <Text size="sm" fw={option === mode ? 700 : 400}>
+          {text('ui.work-mode', { mode: option })}
+        </Text>
+        <Text size="xs" c="dimmed">
+          {text('ui.work-mode.does', { mode: option })}
+        </Text>
+      </Menu.Item>
+    );
+  });
+
+/** The work mode of a watched repository as an icon and its name, a button that opens the menu of the four modes, each with what it does; calls `done` after a change. */
+export const WorkModeControl = ({
+  client,
+  repo,
+  mode,
+  done,
+}: {
+  client: Api;
+  repo: string;
+  mode: WorkMode;
+  done: () => void;
+}): ReactNode => {
+  const change = useRequest(async (next: WorkMode) =>
+    accepted(await client.POST('/api/watcher/mode', { body: { repo, workMode: next } })),
+  );
+  const Current = ICONS[mode];
+  return (
+    <Stack gap={4} align="flex-start">
+      <Menu position="bottom-start" withinPortal>
+        <Menu.Target>
+          <Button
+            size="compact-xs"
+            variant="default"
+            loading={change.sending}
+            leftSection={<Current size={12} aria-hidden />}
+            rightSection={<ChevronDown size={12} aria-hidden />}
+            aria-label={text('ui.work-mode.button', { mode, repo })}
+          >
+            {text('ui.work-mode', { mode })}
+          </Button>
+        </Menu.Target>
+        <Menu.Dropdown>
+          <Modes mode={mode} pick={(next) => void change.send(next).then((answered) => answered && done())} />
+        </Menu.Dropdown>
+      </Menu>
+      <SentAnswer failed={change.error} />
+    </Stack>
+  );
+};

@@ -798,7 +798,6 @@ export const MESSAGE_IDS = [
   'ui.settings.tab',
   'ui.settings.unavailable',
   'ui.shortcuts.command',
-  'ui.shortcuts.command-repo',
   'ui.shortcuts.list',
   'ui.shortcuts.local',
   'ui.shortcuts.logs',
@@ -807,7 +806,6 @@ export const MESSAGE_IDS = [
   'ui.shortcuts.open-report',
   'ui.shortcuts.report',
   'ui.shortcuts.repos',
-  'ui.shortcuts.state',
   'ui.shortcuts.watcher',
   'ui.show-all',
   'ui.sidebar.link',
@@ -952,6 +950,7 @@ export const MESSAGE_IDS = [
   'ui.triggers.modal.edit',
   'ui.triggers.modal.inherit-hint',
   'ui.triggers.modal.project-hint',
+  'ui.triggers.mode',
   'ui.triggers.models.add',
   'ui.triggers.narrow-time',
   'ui.triggers.preview.clone',
@@ -1013,6 +1012,10 @@ export const MESSAGE_IDS = [
   'ui.view',
   'ui.view.failed',
   'ui.work',
+  'ui.work-mode',
+  'ui.work-mode.button',
+  'ui.work-mode.does',
+  'ui.work-mode.set',
 ] as const;
 
 /**
@@ -1824,7 +1827,6 @@ export interface MessagePlaceholders {
   'ui.settings.tab': 'tab';
   'ui.settings.unavailable': never;
   'ui.shortcuts.command': 'command';
-  'ui.shortcuts.command-repo': 'command' | 'repo';
   'ui.shortcuts.list': never;
   'ui.shortcuts.local': never;
   'ui.shortcuts.logs': never;
@@ -1833,7 +1835,6 @@ export interface MessagePlaceholders {
   'ui.shortcuts.open-report': never;
   'ui.shortcuts.report': never;
   'ui.shortcuts.repos': never;
-  'ui.shortcuts.state': 'paused';
   'ui.shortcuts.watcher': never;
   'ui.show-all': 'count';
   'ui.sidebar.link': 'link';
@@ -1978,6 +1979,7 @@ export interface MessagePlaceholders {
   'ui.triggers.modal.edit': never;
   'ui.triggers.modal.inherit-hint': never;
   'ui.triggers.modal.project-hint': never;
+  'ui.triggers.mode': 'mode';
   'ui.triggers.models.add': never;
   'ui.triggers.narrow-time': never;
   'ui.triggers.preview.clone': never;
@@ -2039,4 +2041,8 @@ export interface MessagePlaceholders {
   'ui.view': 'view';
   'ui.view.failed': never;
   'ui.work': 'key' | 'work';
+  'ui.work-mode': 'mode';
+  'ui.work-mode.button': 'mode' | 'repo';
+  'ui.work-mode.does': 'mode';
+  'ui.work-mode.set': 'mode' | 'repo';
 }

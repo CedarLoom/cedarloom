@@ -14,6 +14,7 @@ import { pullFix } from './row-actions.ts';
 import { tokensText } from './task-format.ts';
 import type { WatchedRepos } from './watched-repos.ts';
 import { When } from './when.tsx';
+import { WorkModeControl } from './work-mode.tsx';
 
 type Schemas = components['schemas'];
 type Watched = Schemas['WatchedRepos']['repos'][number];
@@ -207,8 +208,12 @@ const shortPath = (path: string): string => {
 };
 
 // A project's row: what the watch list, the overview, GitHub's read and the cost report say of it, a dash until read.
-const rowOf = (project: Watched, { overview, states, cost }: Reads): readonly [string, ...ReactNode[]] => {
-  const { repo, clone } = project;
+const rowOf = (
+  project: Watched,
+  { overview, states, cost }: Reads,
+  modes: { client: Api; done: () => void },
+): readonly [string, ...ReactNode[]] => {
+  const { repo, clone, workMode } = project;
   const state = states?.projects.find((one) => one.repo === repo);
   const issues = issuesOf(state, overview, repo);
   return [
@@ -217,6 +222,7 @@ const rowOf = (project: Watched, { overview, states, cost }: Reads): readonly [s
       <Text span fw={600}>
         {repo.slice(repo.indexOf('/') + 1)}
       </Text>
+      <WorkModeControl {...modes} repo={repo} mode={workMode} />
       {state?.defaultBranch != null && (
         <Text span size="xs" c="dimmed" ff="monospace">
           <VisuallyHidden>{`${text('ui.projects.default-branch')} `}</VisuallyHidden>
@@ -259,7 +265,7 @@ const withOldest = <T,>(watched: Answered<T>, read: readonly Renewed<unknown>[])
 };
 
 /**
- * Every watched repository under its organization: its clone and default branch, running workers, open pull requests
+ * Every watched repository under its organization: its work mode, clone and default branch, running workers, open pull requests
  * (those for the owner and those ready to merge), open and ready issues, latest merged pull request, main's checks,
  * last release with the commits since it, the tokens of the last 7 days, and its clone's sync with its upstream and
  * uncommitted changes, with links to its History, Board, Pull requests, Tasks and Settings. Each figure shows once its read answers; a read
@@ -271,6 +277,7 @@ export const Projects = ({ client, watched }: { client: Api; watched: WatchedRep
   const cost = useAnswer(['cost', COST], () => client.GET('/api/cost', { params: { query: COST } }));
   const read: Renewed<unknown>[] = [overview, states, cost];
   const reads = { overview: dataOf(overview.answered), states: dataOf(states.answered), cost: dataOf(cost.answered) };
+  const modes = { client, done: watched.refresh };
   // The tables wait for every read, so no figure arriving later widens a column.
   if (read.some(({ answered }) => answered === null)) return <Pending reads="repos" />;
   return (
@@ -289,7 +296,9 @@ export const Projects = ({ client, watched }: { client: Api; watched: WatchedRep
                         columns={COLUMNS}
                         dense
                         numbers={NUMBERS}
-                        rows={own.toSorted((a, b) => a.repo.localeCompare(b.repo)).map((one) => rowOf(one, reads))}
+                        rows={own
+                          .toSorted((a, b) => a.repo.localeCompare(b.repo))
+                          .map((one) => rowOf(one, reads, modes))}
                       />
                     )}
                   </OwnerSections>

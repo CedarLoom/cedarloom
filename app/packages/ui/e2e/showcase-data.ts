@@ -525,7 +525,7 @@ export const ANSWERS: Record<string, unknown> = {
   'GET /api/watcher/repos': WatchedRepos.parse({
     repos: [FIELD, TIDE, APP, CLI].map((repo) => ({
       repo,
-      paused: false,
+      workMode: 'build',
       clone: repo === CLI ? null : `/home/owner/src/${repo.split('/')[1]}`,
     })),
     findings: [],
