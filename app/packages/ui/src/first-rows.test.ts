@@ -20,6 +20,11 @@ const shown: FlowShowResult = {
   layer: 'builtin',
   file: '/p/one.flow.json',
   planHash: '1'.repeat(64),
+  resolveError: null,
+  resolvedInstructions: [],
+  resolvedSteps: [],
+  extensionChecks: [],
+  usedBy: { chains: [], triggers: [], defaults: [], unread: [] },
   template: {
     schemaVersion: 1,
     id: 'builtin/one',
@@ -28,11 +33,6 @@ const shown: FlowShowResult = {
     entry: 'build',
     steps: [{ id: 'build', kind: 'skill', skill: 'workflow', writeAccess: 'workspace', transitions: {} }],
   },
-  usedBy: { chains: [], triggers: [], defaults: [], unread: [] },
-  extensionChecks: [],
-  resolvedSteps: [],
-  resolvedInstructions: [],
-  resolveError: null,
 };
 const draft = draftFromShown(shown);
 const pull = (number: number) => ({
