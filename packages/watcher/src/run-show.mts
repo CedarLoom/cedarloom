@@ -13,6 +13,7 @@ import { hookFreeGit } from '@cedarloom/shared/git';
 import { help } from '@cedarloom/shared/help';
 import { ArtifactRefused, listRuns, readArtifact, readJournal, reduceRun, validateRunId, type RunState, type VerdictState } from '@cedarloom/flow/journal';
 import { freshness } from '@cedarloom/config/verdict';
+import { baseCommitsOf } from './runs/scripts.mts';
 import { cloneOf, JOBS, loader, NOTES, PULLS, watchEntries } from './common.mts';
 import { since } from './tasks.mts';
 import { escaped, printableJson } from '@cedarloom/shared/child';
@@ -116,6 +117,13 @@ const judged = (s: RunState, current: ReturnType<typeof currents>) => { if (!s.v
 
 const ref = (s: Pick<RunState, 'repo' | 'issue' | 'tracker' | 'key' | 'pr' | 'branch'>) => [s.repo, s.issue === null ? null : `issue ${s.tracker === null ? `#${s.issue}` : refOf(s.tracker, s.issue, s.key)}`, s.pr === null ? null : `pr #${s.pr}`, s.branch].filter((x) => x !== null).join(', ');
 
+// The default branch's commits on the files the run changed, as its last stale check found them (runs/scripts.mts).
+function baseCommits(s: RunState): string[] {
+  try {
+    const found = baseCommitsOf(s);
+    return found === null ? [] : [`default branch commits on its files, ${found.at}:`, ...found.text.trimEnd().split('\n').map((l) => `  ${l}`)];
+  } catch (e) { return [`default branch commits on its files: not read: ${(e as Error).message}`]; }
+}
 // A run's summary, a line per part.
 function summary(s: RunState): string[] {
   const minutes = (ms: number | null) => (ms === null ? '' : ` (${Math.round(ms / 60_000)} min)`);
@@ -129,6 +137,7 @@ function summary(s: RunState): string[] {
     `verdicts: ${s.verdicts.map((v) => `${v.reviewer} ${v.verdict}${v.reason ? `: ${v.reason}` : ''}`).join(', ') || 'none'}`,
     `gates: ${Object.values(s.gates).map((g) => `${g.kind} ${g.status} at ${g.headSha}`).join(', ') || 'none'}`,
     ...(Object.keys(s.questions).length ? [`questions: ${Object.values(s.questions).map((q) => `${q.questionId} ${q.status}${q.answer ? ` (${q.answer})` : ''}`).join(', ')}`] : []),
+    ...baseCommits(s),
     `artifacts: ${s.artifacts.length}`,
   ];
 }

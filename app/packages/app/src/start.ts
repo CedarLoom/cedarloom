@@ -1,3 +1,4 @@
+import { EventEmitter } from 'node:events';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { z } from 'zod';
@@ -241,6 +242,7 @@ const machineOf = (io: AppIo, restart: Machine['restart']): Machine => {
     read: io.read,
     config: io.config,
     now: io.now,
+    answered: new EventEmitter<{ read: [] }>().setMaxListeners(0),
     stored: answerStore({
       folder: join(io.stateDir, 'app-answers'),
       env: io.env,

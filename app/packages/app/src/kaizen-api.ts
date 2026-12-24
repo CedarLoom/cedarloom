@@ -1,7 +1,11 @@
-import { MeasureScope, MeasureWindow, ScoreTask } from '@cedarloom/core';
+import { JudgeWrong, KaizenRunPath, MeasureScope, MeasureWindow, OwnerScore, ScoreTask } from '@cedarloom/core';
 import {
+  causesPlan,
   improvements,
+  judgeWrong,
+  kaizenRuns,
   mishapLog,
+  ownerScore,
   proposalDismiss,
   proposalRestore,
   proposalFile,
@@ -22,7 +26,8 @@ import { scopeOf, windowRead } from './reports-api.ts';
 // GET /api/scores and /api/improvements: the rubric scores and the kaizen skill's ranked causes of a window. GET
 // /api/mishaps: the mishap log by cause. GET /api/score/estimate: what grading one task would run and its estimated
 // tokens, without calling the judge. GET /api/score/unscored: the same for each finished task without a score row. POST
-// /api/score: grades the due jobs of one or more tasks with the rubric judge.
+// /api/score: grades the due jobs of one or more tasks with the rubric judge. POST /api/score/mine and /api/score/wrong: keep
+// the owner's own score of a task, and their verdict that a judge got a check wrong.
 export const kaizenRoutes = (app: FastifyInstance, { exec, version }: Machine): void => {
   const { answer, output } = replies(version);
   const routes = app.withTypeProvider<ZodTypeProvider>();
@@ -49,6 +54,38 @@ export const kaizenRoutes = (app: FastifyInstance, { exec, version }: Machine): 
   );
   const runScore = { schema: { body: BODIES.scoreTasks, response: { 200: BODIES.output, ...ERRORS } } };
   routes.post('/api/score', runScore, async ({ body }, reply) => output(reply, await scoreTasks(exec, body)));
+  const mine = { schema: { body: OwnerScore, response: { 200: BODIES.output, ...ERRORS } } };
+  routes.post('/api/score/mine', mine, async ({ body }, reply) => output(reply, await ownerScore(exec, body)));
+  const wrong = { schema: { body: JudgeWrong, response: { 200: BODIES.output, ...ERRORS } } };
+  routes.post('/api/score/wrong', wrong, async ({ body }, reply) => output(reply, await judgeWrong(exec, body)));
+};
+
+// GET /api/causes/plan: each project with failures and what finding their causes would take, without calling a model. POST
+// /api/kaizen-runs/score grades tasks and /api/kaizen-runs/causes finds a project's causes, each as a run the page follows; GET
+// /api/kaizen-runs/{kind} reads the latest of its kind and POST /api/kaizen-runs/{kind}/stop stops it.
+export const kaizenRunRoutes = (app: FastifyInstance, { exec, spawn, version }: Machine): void => {
+  const { answer } = replies(version);
+  const routes = app.withTypeProvider<ZodTypeProvider>();
+  const runs = kaizenRuns(spawn);
+  // A run must not outlive the app: its close, on a stop or a self-restart, stops every run still going.
+  app.addHook('onClose', async () => runs.close());
+  routes.get('/api/causes/plan', windowRead(BODIES.causesPlan), async ({ query: { since } }, reply) =>
+    answer(reply, await causesPlan(exec, since)),
+  );
+  const response = { 200: BODIES.kaizenRun, ...ERRORS };
+  routes.post('/api/kaizen-runs/score', { schema: { body: BODIES.scoreTasks, response } }, async ({ body }, reply) =>
+    answer(reply, runs.score(body)),
+  );
+  routes.post('/api/kaizen-runs/causes', { schema: { body: BODIES.causesFind, response } }, async ({ body }, reply) =>
+    answer(reply, runs.causes(body)),
+  );
+  const one = { schema: { params: KaizenRunPath, response } };
+  routes.get('/api/kaizen-runs/:kind', one, async ({ params }, reply) =>
+    answer(reply, { ok: true, value: runs.read(params.kind) }),
+  );
+  routes.post('/api/kaizen-runs/:kind/stop', one, async ({ params }, reply) =>
+    answer(reply, { ok: true, value: runs.stop(params.kind) }),
+  );
 };
 
 // GET /api/proposals: the watcher's local proposals. POST /api/proposals/file files one as an issue in its repository,

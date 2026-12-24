@@ -6,6 +6,8 @@
 //        node improve.mts group <failures file>
 //        node improve.mts rank <failures file> <causes file>
 //        node improve.mts file <ranked file> <failures file>   (the outputs of rank and read)
+//        node improve.mts find --repo <owner/repo> [--since <n>m|h|d | <date>]   (read, group and rank of one project, each step a JSON line)
+//        node improve.mts find --dry-run [--since <n>m|h|d | <date>]   (each project's failures and the tokens a find would take)
 //        node improve.mts report [--since <n>m|h|d | <date>]   (default: the last 7 days)
 import { execFileSync } from 'node:child_process';
 import { appendFileSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
@@ -21,12 +23,17 @@ import { checkItem, filePlan, items, plans, publicProblem, type Item } from '@ce
 import { childEnv } from '@cedarloom/shared/child';
 import { hosted, runner, standalone } from '@cedarloom/providers/registry';
 import type { Run } from '@cedarloom/contracts/tracker';
+import { REPO_NAME } from '@cedarloom/contracts/names';
+import { recordProposals } from '@cedarloom/watcher/proposals';
+import { watchedClones } from '@cedarloom/watcher/common';
+import { hookFreeGit } from '@cedarloom/shared/git';
 import { findings, read, since } from '@cedarloom/watcher/tasks';
 import { type Event } from '@cedarloom/shared/task-record';
 import type { Text } from '@cedarloom/watcher/watch';
 import { resolveConfig } from '@cedarloom/config/config';
-import { CHILDREN, runChild, type Candidate, type Tokens } from '@cedarloom/watcher/judges';
+import { CHILDREN, runChild } from '@cedarloom/watcher/judges';
 import { FAILED_ENDS, failedRows } from './mishap.mts';
+import { checkKey, ownerScores, taskNames } from './owner-scores.mts';
 import { condense } from './score.mts';
 import { transcriptOf } from './transcripts.mts';
 import { help } from '@cedarloom/shared/help';
@@ -43,9 +50,9 @@ const fileOf = (surface: string) => (inPackages(surface) ? fileURLToPath(new URL
 const repositoryPath = (surface: string) => (inPackages(surface) ? surface : `plugins/cedarloom/${surface}`);
 // The review agent's definition, the surface the owner's replies to its reviews give feedback on.
 const REVIEW_AGENT = 'instructions/agents/review.md';
-// The severity of a failure by its source: a failed job lost its work, an owner's reply to a review corrected it, a rubric score below
-// passing flagged it. A cause takes the highest severity of its failures.
-const SEVERITY = { job: 3, review: 2, score: 1 } as const;
+// The severity of a failure by its source: a failed job lost its work, an owner's reply to a review or low score of a task corrected it,
+// a rubric score below passing flagged it. A cause takes the highest severity of its failures.
+const SEVERITY = { job: 3, review: 2, owner: 2, score: 1 } as const;
 // The job outcomes that count as failed: the job ended without its work, not by the owner's stop, an agent's refusal, a usage limit or a question.
 const FAILED = ['failed', 'timed out', 'stalled', 'capped'];
 // A cause qualifies when seen in this many runs; at most this many proposals open.
@@ -55,8 +62,13 @@ const MAX_PROPOSALS = 3;
 const PART = 1_000;
 const JOB_TRANSCRIPT = 8_000;
 const ALL_TRANSCRIPTS = 80_000;
+// The most characters of a project's instruction files in one group call, about twice the plugin's own, and the characters one token stands for.
+const PROJECT_FILES = 200_000;
+const ESTIMATE = 4;
 
-type Failure = { run: string; source: keyof typeof SEVERITY; repo: string | null; pr: number | null } & Record<string, unknown>;
+// The instruction files a cause may name: whether a value is one, what they are called, each with its text, the path a public issue gives one, and what was left out, if any.
+type Surfaces = { has: (path: unknown) => path is string; named: string; files: () => { path: string; text: string }[]; publicPath: (path: string) => string; note?: string };
+type Failure = { run: string; at?: string; source: keyof typeof SEVERITY; repo: string | null; pr: number | null } & Record<string, unknown>;
 type Cause = { cause: string; surface: string; runs: string[]; rule: string | null; change: string };
 type Ranked = { cause: string; surface: string; runs: number; severity: number; score: number; proposal: boolean; reason: string; change: string; title: string };
 type Issue = { number: number; url: string; state: 'open' | 'closed' };
@@ -102,33 +114,35 @@ function recordedJobs(events: Event[]): Set<string | null> {
   return new Set(rows.filter((row) => seen.includes(row.at(-1)!.at.slice(0, 10))).flatMap((row) => row.map((e) => e.job)));
 }
 
-// The failures of [from, until): the failed rubric scores of scores.jsonl, the failed jobs of tasks.jsonl and the owner's replies to
-// the reviewer on the pull requests that merged or closed then. A run is a task: repo#issue, else repo#pr, as fold joins a pull
+// The failures of [from, until): the failed rubric scores of scores.jsonl but those the owner called wrong, the owner's scores below good
+// that say what was wrong, the failed jobs of tasks.jsonl and the owner's replies to the reviewer on the pull requests that merged or closed then. A run is a task: repo#issue, else repo#pr, as fold joins a pull
 // request to its issue (GitHub numbers both in one series); a job with neither, or a local session, is a run of its own, one with
-// the jobs it continued (first).
-function failures(from: string, until: string, run: Run): Failure[] {
+// the jobs it continued (first). at: when the failure was recorded. Without run, a tracker's, the replies are left out and nothing is read from GitHub.
+function failures(from: string, until: string, run: Run | null): Failure[] {
   const inWindow = (t: string) => t >= from && t < until;
   const events = read(join(stateFolder(), 'watcher', 'tasks.jsonl'));
   const recorded = recordedJobs(events);
   const ended = events.filter((e): e is Extract<Event, { event: 'ended' }> => e.event === 'ended');
   const chainOf = new Map<string | null, string>(ended.map((e) => [e.job, e.first ?? e.job]));
-  const issueOf = new Map(events.flatMap((e) => (e.issue !== null && e.pr !== null ? [[`${e.repo.toLowerCase()}#${e.pr}`, e.issue] as const] : [])));
-  const taskOf = (repo: string, issue: number | null, pr: number | null, alone: string) => {
-    const n = issue ?? (pr === null ? null : (issueOf.get(`${repo.toLowerCase()}#${pr}`) ?? pr));
-    return n === null ? alone : `${repo.toLowerCase()}#${n}`;
-  };
+  const nameOf = taskNames(events);
+  const taskOf = (repo: string, issue: number | null, pr: number | null, alone: string) => nameOf(repo, issue, pr) ?? alone;
+  const owner = ownerScores(process.env, events);
   let scores: { at: string; scorer: string; label: string; reason: string; passed: boolean; repo: string | null; issue: number | null; pr: number | null; job: string | null; sessions: string[] }[] = [];
   try { scores = readFileSync(join(stateFolder(), 'scores.jsonl'), 'utf8').split('\n').flatMap((line) => { try { return line ? [JSON.parse(line)] : []; } catch { return []; } }); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
-  const self = hosted(resolveConfig({ project: null }).providers, run).repository.login();
+  const self = run && hosted(resolveConfig({ project: null }).providers, run).repository.login();
   const closed = events.filter((e) => e.event === 'closed' && e.pr !== null && inWindow(e.at));
   return [
-    ...scores.filter((r) => !r.passed && inWindow(r.at) && (r.repo || r.sessions.length)).map((r): Failure => ({
-      run: r.repo ? taskOf(r.repo, r.issue, r.pr, `${r.repo} ${chainOf.get(r.job) ?? r.job}`) : `session ${r.sessions[0]}`, source: 'score', repo: r.repo, pr: r.pr, scorer: r.scorer, label: r.label, reason: r.reason,
+    ...scores.filter((r) => !r.passed && owner.checks.get(checkKey(r.job, r.scorer)) !== true && inWindow(r.at) && (r.repo || r.sessions.length)).map((r): Failure => ({
+      run: r.repo ? taskOf(r.repo, r.issue, r.pr, `${r.repo} ${chainOf.get(r.job) ?? r.job}`) : `session ${r.sessions[0]}`, at: r.at, source: 'score', repo: r.repo, pr: r.pr, scorer: r.scorer, label: r.label, reason: r.reason,
     })),
+    ...[...owner.tasks].flatMap(([run, { at, task, verdict, reasons, note }]): Failure[] => {
+      const wrong = reasons.filter((r) => r !== 'right-result');
+      return verdict === 'good' || !inWindow(at) || !(wrong.length || note) ? [] : [{ run, at, source: 'owner', repo: task.split('#')[0]!, pr: null, verdict, reasons: wrong, note }];
+    }),
     ...ended.filter((e) => e.outcome !== null && FAILED.includes(e.outcome) && inWindow(e.at)).map((e): Failure => ({
-      run: taskOf(e.repo, e.issue, e.pr, `${e.repo} ${e.first ?? e.job}`), source: 'job', repo: e.repo, pr: e.pr, issue: e.issue, job: e.job, kind: e.kind, outcome: e.outcome, agent: e.agent, sessions: e.sessions, ...(e.reason ? { reason: { class: e.reason.class, text: part(e.reason.text) } } : {}), ...(recorded.has(e.job) ? { mishap: FAILED_ENDS.slug } : {}),
+      run: taskOf(e.repo, e.issue, e.pr, `${e.repo} ${e.first ?? e.job}`), at: e.at, source: 'job', repo: e.repo, pr: e.pr, issue: e.issue, job: e.job, kind: e.kind, outcome: e.outcome, agent: e.agent, sessions: e.sessions, ...(e.reason ? { reason: { class: e.reason.class, text: part(e.reason.text) } } : {}), ...(recorded.has(e.job) ? { mishap: FAILED_ENDS.slug } : {}),
     })),
-    ...closed.flatMap((e) => feedback(texts(run, e.repo, e.pr!), self).map((f): Failure => ({ run: taskOf(e.repo, e.issue, e.pr, ''), source: 'review', repo: e.repo, pr: e.pr, surface: REVIEW_AGENT, ...f }))),
+    ...(run === null || self === null ? [] : closed).flatMap((e) => feedback(texts(run!, e.repo, e.pr!), self!).map((f): Failure => ({ run: taskOf(e.repo, e.issue, e.pr, ''), source: 'review', repo: e.repo, pr: e.pr, surface: REVIEW_AGENT, ...f }))),
   ];
 }
 
@@ -155,18 +169,48 @@ function surfaceFiles(): { path: string; text: string }[] {
   return out;
 }
 
+const PLUGIN_SURFACES: Surfaces = { has: onSurface, named: `a Markdown file of the plugin under ${SURFACES.join(', ')}`, files: surfaceFiles, publicPath: repositoryPath };
+
+// The files coding agents take instructions from in a project, by path from its top folder.
+const INSTRUCTIONS = /^(?:(?:.*\/)?(?:AGENTS|CLAUDE|GEMINI)\.md|\.github\/(?:copilot-instructions|instructions\/.+)\.md|\.(?:agents|cedarloom|claude|codex|cursor|opencode)\/.+\.md)$/;
+const sameName = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+
+// The instruction files of repo as its default branch holds them in the watcher's clone, never the working tree, which may be the owner's
+// checkout: the plugin's own for CedarLoom. Files past PROJECT_FILES characters are left out, those in the deepest folders first.
+function surfacesOf(repo: string, clones: { repo: string; clone: string }[]): Surfaces {
+  if (sameName(repo, REPO)) return PLUGIN_SURFACES;
+  const clone = clones.find((c) => sameName(c.repo, repo))?.clone;
+  if (clone === undefined) throw new Error(`${repo}: no clone to read its instruction files from: the watcher watches it with none, or not at all`);
+  const git = hookFreeGit(clone);
+  const head = 'refs/remotes/origin/HEAD';
+  try { git('rev-parse', '--verify', '--quiet', `${head}^{commit}`); } catch { throw new Error(`${repo}: its clone ${clone} does not name its default branch: run git remote set-head origin --auto in it`); }
+  // A link (mode 120000) is no file of its own.
+  const paths = git('ls-tree', '-r', '-z', head).split('\0').flatMap((entry) => { const [meta = '', path = ''] = entry.split('\t'); return meta.startsWith('100') && INSTRUCTIONS.test(path) ? [path] : []; });
+  const depth = (path: string) => path.split('/').length;
+  let room = PROJECT_FILES;
+  const files = paths.sort((a, b) => depth(a) - depth(b) || (a < b ? -1 : 1)).flatMap((path) => {
+    const text = git('show', `${head}:${path}`);
+    if (text.length > room) return [];
+    room -= text.length;
+    return [{ path, text }];
+  });
+  if (!files.length) throw new Error(`${repo}: its default branch holds no instruction file, such as AGENTS.md`);
+  const note = files.length < paths.length ? `${paths.length - files.length} of ${paths.length} instruction files left out, over ${PROJECT_FILES} characters in all` : undefined;
+  return { has: (path): path is string => files.some((f) => f.path === path), named: `an instruction file of ${repo}`, files: () => files, publicPath: (path) => path, ...(note === undefined ? {} : { note }) };
+}
+
 function groupPrompt(found: Failure[], surfaces: { path: string; text: string }[]): string {
   return [
     'You group failures of coding agent runs by cause for CedarLoom. Answer with one JSON array and nothing else:',
     '[{"cause": "<short name>", "surface": "<one file path from surfaces below>", "runs": ["<run from failures>"], "rule": null, "change": "<one line: which text the change replaces, and with what>"}]',
     '',
-    '- One cause is one thing an instruction made an agent do wrong, not one failure. Leave out a failure whose cause no instruction text controls, such as an agent outage or an owner reply that corrects nothing. A `review` failure\'s cause is the review agent\'s, in its `surface`.',
+    '- One cause is one thing an instruction made an agent do wrong, not one failure. Leave out a failure whose cause no instruction text controls, such as an agent outage or an owner reply that corrects nothing. A `review` failure\'s cause is the review agent\'s, in its `surface`. An `owner` failure is the owner\'s own low score of a finished task, with what was wrong in `reasons` and `note`.',
     '- Pick the one Markdown file from `<surfaces>` where the cause lives. When a line there already states the rule the runs broke, the rule was ignored: quote that line in `rule`; otherwise set `rule` to `null`.',
     '- `runs` holds the `run` value of each failure in that cause. Two causes may not share the same kebab-case `cause` and `surface`.',
     '- `cause` and `change` go into a public issue: name no repository, login or local path.',
     '- When no failure has an instruction cause, answer `[]`.',
     '',
-    'The plugin\'s instruction files, each by its `surface` path:',
+    'The instruction files, each by its `surface` path:',
     '<surfaces>',
     ...surfaces.map((s) => `=== ${s.path} ===\n${s.text}`),
     '</surfaces>',
@@ -234,30 +278,30 @@ function withTranscripts(found: Failure[], env: Record<string, string | undefine
 // row in improvements.jsonl, and returns the checked causes that rank reads.
 function group(
   found: { window?: unknown; failures: Failure[] },
-  { env = process.env, cwd = process.cwd(), repo, run = runChild, now = () => new Date() }: { env?: Record<string, string | undefined>; cwd?: string; repo?: string; run?: (c: Candidate, prompt: string) => { text: string; tokens: Tokens | null }; now?: () => Date } = {},
+  { env = process.env, cwd = process.cwd(), repo, surfaces = PLUGIN_SURFACES }: { env?: Record<string, string | undefined>; cwd?: string; repo?: string; surfaces?: Surfaces } = {},
 ): Cause[] {
   const failures = found.failures.filter((f) => !knownCause(f));
   if (!failures.length) return [];
   const role = resolveConfig({ project: cwd, skipProject: true, ...(repo === undefined ? {} : { repo }), env }).models.improve;
   const candidate = role.candidates.find((c) => Object.hasOwn(CHILDREN, c.agent));
   if (!candidate) throw new Error(`models.improve names no candidate on ${Object.keys(CHILDREN).join(' or ')}, the agents improve.mts group runs on`);
-  const { text, tokens } = run(candidate, groupPrompt(withTranscripts(failures, env), surfaceFiles()));
+  const { text, tokens } = runChild(candidate, groupPrompt(withTranscripts(failures, env), surfaces.files()));
   mkdirSync(stateFolder(env), { recursive: true, mode: 0o700 });
   // Each row after a line break, as scores.jsonl: a write a crash cut off stays a line of its own.
-  appendFileSync(join(stateFolder(env), 'improvements.jsonl'), `\n${JSON.stringify({ at: now().toISOString(), kind: 'group', window: found.window ?? null, improve: candidate, tokens })}`);
-  return causesOf(parseCauses(text), new Set(failures.map((f) => f.run)));
+  appendFileSync(join(stateFolder(env), 'improvements.jsonl'), `\n${JSON.stringify({ at: new Date().toISOString(), kind: 'group', window: found.window ?? null, improve: candidate, tokens })}`);
+  return causesOf(parseCauses(text), new Set(failures.map((f) => f.run)), surfaces);
 }
 
-// The causes of the model, checked against the failures they group: each names a surface of the plugin that exists, the runs of the
+// The causes of the model, checked against the failures they group: each names one of surfaces, the runs of the
 // failures it groups and, where the plugin already states a rule against it, that rule.
-function causesOf(value: unknown, known: Set<string>): Cause[] {
+function causesOf(value: unknown, known: Set<string>, surfaces = PLUGIN_SURFACES): Cause[] {
   if (!Array.isArray(value)) throw new Error('the causes file must hold a JSON array');
   const titles = new Map<string, number>();
   return value.map((c: Partial<Cause>, i) => {
     const at = `cause ${i + 1}`;
     if (!isString(c?.cause) || !isString(c.change)) throw new Error(`${at}: cause and change must be non-empty text`);
     if (!slugOf(c.cause)) throw new Error(`${at}: cause must hold a letter a-z or a digit, for its issue title`);
-    if (!onSurface(c.surface)) throw new Error(`${at}: surface must be a Markdown file of the plugin under ${SURFACES.join(', ')}, not ${JSON.stringify(c.surface)}`);
+    if (!surfaces.has(c.surface)) throw new Error(`${at}: surface must be ${surfaces.named}, not ${JSON.stringify(c.surface)}`);
     const title = titleOf(c.cause, c.surface);
     if (titles.has(title)) throw new Error(`${at}: cause ${titles.get(title)} has its issue title ${title}`);
     titles.set(title, i + 1);
@@ -304,10 +348,10 @@ function issues(gh: Run): Map<string, Issue> {
 // The plan items of the proposals of ranked, for one plan issue in REPO (plan.mts), each marked by its title. ranked is rank's output,
 // which the model passes on: an entry whose title, surface or count rank would not give is refused. hidden: the names the plan, which
 // is public, must not hold (publicProblem); a proposal that holds one, or a text over a plan item's sizes, is left out, with why.
-function planItems(ranked: Ranked[], hidden: string[]): { items: Item[]; unfit: { title: string; why: string }[] } {
+function planItems(ranked: Ranked[], hidden: string[], surfaces = PLUGIN_SURFACES): { items: Item[]; unfit: { title: string; why: string }[] } {
   const proposals = ranked.filter((r) => r.proposal);
   if (proposals.length > MAX_PROPOSALS) throw new Error(`the ranked file holds ${proposals.length} proposals, rank gives ${MAX_PROPOSALS} at most`);
-  for (const r of proposals) if (!isString(r.cause) || !onSurface(r.surface) || r.title !== titleOf(r.cause, r.surface)) throw new Error(`${JSON.stringify(r.title)}: not a proposal rank gives`);
+  for (const r of proposals) if (!isString(r.cause) || !surfaces.has(r.surface) || r.title !== titleOf(r.cause, r.surface)) throw new Error(`${JSON.stringify(r.title)}: not a proposal rank gives`);
   const items: Item[] = [];
   const unfit: { title: string; why: string }[] = [];
   for (const r of proposals) {
@@ -319,8 +363,8 @@ function planItems(ranked: Ranked[], hidden: string[]): { items: Item[]; unfit: 
         key: r.title, title: r.title, removal: false,
         why: r.cause,
         impact: `${r.runs} runs at severity ${r.severity}, score ${r.score}`,
-        evidence: `${r.reason}, in the failures of the kaizen skill's improvement step; surface \`${repositoryPath(r.surface)}\``,
-        body: [`**Goal:** ${r.change}`, '', `**Why:** ${r.cause}: ${r.reason}.`, '', `**Surface:** \`${repositoryPath(r.surface)}\``].join('\n'),
+        evidence: `${r.reason}, in the failures of the kaizen skill's improvement step; surface \`${surfaces.publicPath(r.surface)}\``,
+        body: [`**Goal:** ${r.change}`, '', `**Why:** ${r.cause}: ${r.reason}.`, '', `**Surface:** \`${surfaces.publicPath(r.surface)}\``].join('\n'),
       }, r.title));
     } catch (e) { unfit.push({ title: r.title, why: `not proposed: ${(e as Error).message}` }); }
   }
@@ -328,25 +372,88 @@ function planItems(ranked: Ranked[], hidden: string[]): { items: Item[]; unfit: 
 }
 
 // The causes of improvements.jsonl ranked in [from, until): the newest row of each, by score, each with the plan issue that holds it
-// or null, and the plans counted by state. A line a crash cut off is left out.
+// or null, and the plans counted by state; repo: the project a find ranked it for, null without one. A line a crash cut off is left out.
 function report(from: string, until: string, gh: () => Run) {
   let text = '';
   try { text = readFileSync(join(stateFolder(), 'improvements.jsonl'), 'utf8'); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
-  const newest = new Map<string, Ranked & { at: string }>();
+  const newest = new Map<string, Ranked & { at: string; repo?: string }>();
+  const keyOf = (row: { cause: string; repo?: string }) => JSON.stringify([row.repo ?? null, row.cause]);
   for (const line of text.split('\n')) {
-    let row: (Ranked & { at: string }) | null;
+    let row: (Ranked & { at: string; repo?: string }) | null;
     try { row = JSON.parse(line) as typeof row; } catch { continue; }
     if (typeof row?.at !== 'string' || typeof row.cause !== 'string' || row.at < from || row.at >= until) continue;
-    const seen = newest.get(row.cause);
-    if (!seen || seen.at <= row.at) newest.set(row.cause, row);
+    const seen = newest.get(keyOf(row));
+    if (!seen || seen.at <= row.at) newest.set(keyOf(row), row);
   }
   const ranked = [...newest.values()].sort((a, b) => b.score - a.score || b.runs - a.runs || a.cause.localeCompare(b.cause));
-  const found = ranked.some((r) => isString(r.title)) ? issues(gh()) : new Map<string, Issue>();
-  const causes = ranked.map(({ cause, surface, runs, severity, score, proposal, reason, change, title }) => ({ cause, surface, runs, severity, score, proposal, reason, change, issue: found.get(title) ?? null }));
+  // Only CedarLoom's plans hold causes: another project's become local proposals.
+  const planned = (r: { repo?: string }) => r.repo === undefined || sameName(r.repo, REPO);
+  const found = ranked.some((r) => planned(r) && isString(r.title)) ? issues(gh()) : new Map<string, Issue>();
+  const causes = ranked.map((row) => { const { repo, cause, surface, runs, severity, score, proposal, reason, change, title } = row; return { repo: repo ?? null, cause, surface, runs, severity, score, proposal, reason, change, issue: (planned(row) && found.get(title)) || null }; });
   const counts = { open: 0, closed: 0 };
   // Each issue once: causes of other names in other runs can share a title.
   for (const issue of new Map(causes.flatMap((c) => (c.issue ? [[c.issue.number, c.issue] as const] : []))).values()) counts[issue.state]++;
   return { window: { since: from, until }, causes, counts };
+}
+
+// Appends rows to improvements.jsonl, each after a line break, as scores.jsonl: a write a crash cut off stays a line of its own.
+function keep(rows: object[]) {
+  mkdirSync(stateFolder(), { recursive: true, mode: 0o700 });
+  for (const row of rows) appendFileSync(join(stateFolder(), 'improvements.jsonl'), `\n${JSON.stringify(row)}`);
+}
+
+// The end of the window of each project's last find, by its name in lower case.
+function lastFinds(): Map<string, string> {
+  let text = '';
+  try { text = readFileSync(join(stateFolder(), 'improvements.jsonl'), 'utf8'); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
+  return new Map(text.split('\n').flatMap((line): [string, string][] => {
+    try {
+      const row = JSON.parse(line) as { kind?: unknown; repo?: unknown; window?: { until?: unknown } };
+      return row.kind === 'find' && typeof row.repo === 'string' && typeof row.window?.until === 'string' ? [[row.repo.toLowerCase(), row.window.until]] : [];
+    } catch { return []; }
+  }));
+}
+
+// What a find would take, without a model call: each project with failures of no known cause in [from, until), how many came after its last
+// find, and the estimated input tokens, or why it cannot run.
+function findPlan(from: string, until: string) {
+  const finds = lastFinds(), clones = watchedClones();
+  const byRepo = Map.groupBy(failures(from, until, null).filter((f) => f.repo !== null && !knownCause(f)), (f) => f.repo!.toLowerCase());
+  const projects = [...byRepo].map(([lower, found]) => {
+    const repo = found[0]!.repo!, last = finds.get(lower) ?? '';
+    const counts = { repo, failures: found.length, waiting: found.filter((f) => f.at! >= last).length };
+    try {
+      return { ...counts, tokens: Math.ceil(groupPrompt(withTranscripts(found, process.env), surfacesOf(repo, clones).files()).length / ESTIMATE) };
+    } catch (e) { return { ...counts, error: (e as Error).message }; }
+  });
+  return { window: { since: from, until }, projects: projects.sort((a, b) => b.waiting - a.waiting || a.repo.localeCompare(b.repo)) };
+}
+
+// The names an issue in repo must not hold: each of repos, its owner and its name, but those of repo and of CedarLoom, which is public.
+function namesBut(repo: string, repos: string[]): string[] {
+  const parts = (r: string) => [r, ...r.split('/')];
+  const own = [...parts(REPO), ...parts(repo)].map((n) => n.toLowerCase());
+  return [...new Set(repos.flatMap(parts).filter((n) => n && !own.includes(n.toLowerCase())))];
+}
+
+// read, group and rank for one project, each step printed as a JSON line as it starts: its causes, by its own instruction files, go to
+// improvements.jsonl and those that qualify to the local proposals, which file nothing. The owner's replies to reviews are left out: they
+// are about the plugin's review agent, and reading them takes calls to GitHub per pull request.
+function find(given: string, from: string, until: string, step: (line: object) => void) {
+  step({ step: 'read' });
+  const all = failures(from, until, null), found = all.filter((f) => f.repo !== null && sameName(f.repo, given));
+  const clones = watchedClones();
+  const repo = clones.find((c) => sameName(c.repo, given))?.repo ?? found[0]?.repo ?? given;
+  const surfaces = surfacesOf(repo, clones);
+  const window = { since: from, until };
+  step({ step: 'group', failures: found.filter((f) => !knownCause(f)).length });
+  const ranked = rank(found, group({ window, failures: found }, { repo, surfaces }));
+  const at = new Date().toISOString();
+  // The plugin's own causes name no project, as rank's.
+  keep([...ranked.map((r) => ({ at, window, ...(sameName(repo, REPO) ? {} : { repo }), ...r })), { at, kind: 'find', repo, window }]);
+  const { items, unfit } = planItems(ranked, namesBut(repo, [...clones.map((c) => c.repo), ...all.flatMap((f) => f.repo ?? [])]), surfaces);
+  const { added } = recordProposals({ origin: 'kaizen', repo, items });
+  step({ step: 'done', causes: ranked.length, proposals: added.length, notes: [...(surfaces.note === undefined ? [] : [surfaces.note]), ...unfit.map(({ title, why }) => `${title}: ${why}`)] });
 }
 
 function main(args: string[]) {
@@ -362,6 +469,12 @@ function main(args: string[]) {
     const until = values.until === undefined ? new Date().toISOString() : since(values.until);
     if (from >= until) throw new Error(`--since ${from} is not before --until ${until}`);
     console.log(JSON.stringify({ window: { since: from, until }, failures: failures(from, until, runner({ cwd: process.cwd(), env: childEnv })) }, null, 2));
+  } else if (command === 'find') {
+    const { values } = parseArgs({ args: rest, options: { repo: { type: 'string' }, since: { type: 'string' }, 'dry-run': { type: 'boolean' } } });
+    const from = since(values.since ?? '7d'), until = new Date().toISOString();
+    if (values['dry-run'] && values.repo === undefined) return console.log(JSON.stringify(findPlan(from, until), null, 2));
+    if (values['dry-run'] || values.repo === undefined || !REPO_NAME.test(values.repo)) throw new Error('usage: improve.mts find --repo <owner/repo> [--since <time>] | find --dry-run [--since <time>]');
+    find(values.repo, from, until, (line) => console.log(JSON.stringify(line)));
   } else if (command === 'group' && rest.length === 1) {
     const found = JSON.parse(readFileSync(rest[0]!, 'utf8')) as { window?: unknown; failures?: Failure[] };
     if (!Array.isArray(found?.failures)) throw new Error(`${rest[0]}: not the output of improve.mts read`);
@@ -370,23 +483,17 @@ function main(args: string[]) {
     const [found, given] = rest.map((file) => JSON.parse(readFileSync(file, 'utf8')));
     if (!Array.isArray(found?.failures)) throw new Error(`${rest[0]}: not the output of improve.mts read`);
     const ranked = rank(found.failures, causesOf(given, new Set(found.failures.map((f: Failure) => f.run))));
-    mkdirSync(stateFolder(), { recursive: true, mode: 0o700 });
     const at = new Date().toISOString();
-    // Each row after a line break, as scores.jsonl: a write a crash cut off stays a line of its own.
-    for (const r of ranked) appendFileSync(join(stateFolder(), 'improvements.jsonl'), `\n${JSON.stringify({ at, window: found.window, ...r })}`);
+    keep(ranked.map((r) => ({ at, window: found.window, ...r })));
     console.log(JSON.stringify(ranked, null, 2));
   } else if (command === 'file' && rest.length === 2) {
     const [ranked, found] = rest.map((file) => JSON.parse(readFileSync(file, 'utf8')));
     if (!Array.isArray(ranked)) throw new Error(`${rest[0]}: not the output of improve.mts rank`);
     if (!Array.isArray(found?.failures)) throw new Error(`${rest[1]}: not the output of improve.mts read`);
-    // The repositories the failures came from, their owners and names: the public issue names none of them but CedarLoom's own.
-    const own = [REPO, ...REPO.split('/')].map((n) => n.toLowerCase());
-    const repos = (found.failures as Failure[]).flatMap((f) => (typeof f.repo === 'string' ? [f.repo, ...f.repo.split('/')] : []));
-    const hidden = [...new Set(repos.filter((n) => n && !own.includes(n.toLowerCase())))];
-    const { items, unfit } = planItems(ranked, hidden);
+    const { items, unfit } = planItems(ranked, namesBut(REPO, (found.failures as Failure[]).flatMap((f) => (typeof f.repo === 'string' ? [f.repo] : []))));
     const filed = items.length ? filePlan({ repo: REPO, kind: 'kaizen', source: 'fromImprove', list: items, gh: standalone(), now: new Date(), apply: true }) : { plan: null, added: [], skipped: [] };
     console.log(JSON.stringify({ ...filed, unfit }, null, 2));
-  } else throw new Error('usage: improve.mts read [--since <time>] [--until <time>] | group <failures file> | rank <failures file> <causes file> | file <ranked file> <failures file> | report [--since <time>]');
+  } else throw new Error('usage: improve.mts read [--since <time>] [--until <time>] | group <failures file> | rank <failures file> <causes file> | file <ranked file> <failures file> | find --repo <owner/repo> [--since <time>] | find --dry-run [--since <time>] | report [--since <time>]');
 }
 
 const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } };

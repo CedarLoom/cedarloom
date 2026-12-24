@@ -98,6 +98,7 @@
               "history.not-found",
               "history.not-revertable",
               "journal.unreadable",
+              "kaizen.running",
               "node.version-unsupported",
               "project.clone-unknown",
               "run.streams-busy",
@@ -397,6 +398,24 @@
               ]
             }
           },
+          "reads": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "repo": {
+                  "type": "string",
+                  "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
+                },
+                "at": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                }
+              },
+              "required": ["repo", "at"]
+            }
+          },
           "findings": {
             "type": "array",
             "items": {
@@ -476,6 +495,7 @@
                     "history.not-found",
                     "history.not-revertable",
                     "journal.unreadable",
+                    "kaizen.running",
                     "node.version-unsupported",
                     "project.clone-unknown",
                     "run.streams-busy",
@@ -514,7 +534,7 @@
             }
           }
         },
-        "required": ["steps", "findings"]
+        "required": ["steps", "reads", "findings"]
       },
       "WatchedReposInput": {
         "type": "object",
@@ -614,6 +634,7 @@
                     "history.not-found",
                     "history.not-revertable",
                     "journal.unreadable",
+                    "kaizen.running",
                     "node.version-unsupported",
                     "project.clone-unknown",
                     "run.streams-busy",
@@ -685,8 +706,7 @@
                         },
                         "url": { "type": "string", "format": "uri" }
                       },
-                      "required": ["tag", "published", "url"],
-                      "additionalProperties": false
+                      "required": ["tag", "published", "url"]
                     },
                     { "type": "null" }
                   ]
@@ -728,8 +748,25 @@
                   ]
                 }
               },
-              "required": ["repo", "release", "checks", "defaultBranch", "unreleased", "clone"],
-              "additionalProperties": false
+              "required": ["repo", "release", "checks", "defaultBranch", "unreleased", "clone"]
+            }
+          },
+          "reads": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "repo": {
+                  "type": "string",
+                  "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
+                },
+                "at": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                }
+              },
+              "required": ["repo", "at"]
             }
           },
           "findings": {
@@ -811,6 +848,7 @@
                     "history.not-found",
                     "history.not-revertable",
                     "journal.unreadable",
+                    "kaizen.running",
                     "node.version-unsupported",
                     "project.clone-unknown",
                     "run.streams-busy",
@@ -849,8 +887,7 @@
             }
           }
         },
-        "required": ["projects", "findings"],
-        "additionalProperties": false
+        "required": ["projects", "reads", "findings"]
       },
       "CommandOutputInput": {
         "type": "object",
@@ -1205,6 +1242,24 @@
         "type": "object",
         "properties": {
           "since": { "type": "string" },
+          "reads": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "repo": {
+                  "type": "string",
+                  "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
+                },
+                "at": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                }
+              },
+              "required": ["repo", "at"]
+            }
+          },
           "health": {
             "type": "object",
             "properties": {
@@ -1598,6 +1653,7 @@
                     "history.not-found",
                     "history.not-revertable",
                     "journal.unreadable",
+                    "kaizen.running",
                     "node.version-unsupported",
                     "project.clone-unknown",
                     "run.streams-busy",
@@ -1638,6 +1694,7 @@
         },
         "required": [
           "since",
+          "reads",
           "health",
           "limits",
           "actions",
@@ -1782,6 +1839,24 @@
               ]
             }
           },
+          "reads": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "repo": {
+                  "type": "string",
+                  "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
+                },
+                "at": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                }
+              },
+              "required": ["repo", "at"]
+            }
+          },
           "findings": {
             "type": "array",
             "items": {
@@ -1861,6 +1936,7 @@
                     "history.not-found",
                     "history.not-revertable",
                     "journal.unreadable",
+                    "kaizen.running",
                     "node.version-unsupported",
                     "project.clone-unknown",
                     "run.streams-busy",
@@ -1899,7 +1975,7 @@
             }
           }
         },
-        "required": ["pullRequests", "findings"]
+        "required": ["pullRequests", "reads", "findings"]
       },
       "PullViewInput": {
         "type": "object",
@@ -2390,6 +2466,7 @@
                     "history.not-found",
                     "history.not-revertable",
                     "journal.unreadable",
+                    "kaizen.running",
                     "node.version-unsupported",
                     "project.clone-unknown",
                     "run.streams-busy",
@@ -2563,6 +2640,7 @@
                     "history.not-found",
                     "history.not-revertable",
                     "journal.unreadable",
+                    "kaizen.running",
                     "node.version-unsupported",
                     "project.clone-unknown",
                     "run.streams-busy",
@@ -2726,7 +2804,6 @@
                     "security",
                     "security-findings",
                     "recheck",
-                    "stale-again",
                     "gate",
                     "merge",
                     "merged",
@@ -3979,13 +4056,50 @@
                     { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
                     { "type": "null" }
                   ]
-                }
+                },
+                "job": { "type": ["string", "null"] },
+                "judged": { "type": "boolean" },
+                "wrong": { "type": "boolean" }
               },
-              "required": ["at", "scorer", "label", "score", "reason", "repo", "issue", "pr"]
+              "required": ["at", "scorer", "label", "score", "reason", "repo", "issue", "pr", "job", "judged", "wrong"]
+            }
+          },
+          "mine": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "task": {
+                  "type": "string",
+                  "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}#[1-9][0-9]{0,9}$"
+                },
+                "verdict": { "type": "string", "enum": ["good", "usable", "bad"] },
+                "reasons": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": ["right-result", "too-much-code", "hard-to-read", "asked-too-much", "wrong-scope"]
+                  }
+                },
+                "note": { "type": ["string", "null"] }
+              },
+              "required": ["task", "verdict", "reasons", "note"]
+            }
+          },
+          "judges": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "judge": { "type": "string" },
+                "tasks": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+                "agreement": { "anyOf": [{ "type": "number", "minimum": 0, "maximum": 1 }, { "type": "null" }] }
+              },
+              "required": ["judge", "tasks", "agreement"]
             }
           }
         },
-        "required": ["window", "tokens", "scorers", "failed"]
+        "required": ["window", "tokens", "scorers", "failed", "mine", "judges"]
       },
       "ScoreTasksInput": {
         "type": "object",
@@ -4062,6 +4176,223 @@
         },
         "required": ["task", "jobs", "unreadable", "tokens"]
       },
+      "CausesFindInput": {
+        "type": "object",
+        "properties": {
+          "repo": {
+            "type": "string",
+            "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
+          },
+          "since": { "type": "string", "enum": ["7d", "30d", "90d"] }
+        },
+        "required": ["repo", "since"],
+        "additionalProperties": false
+      },
+      "CausesPlanInput": {
+        "type": "object",
+        "properties": {
+          "projects": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "repo": {
+                  "type": "string",
+                  "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
+                },
+                "failures": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+                "waiting": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+                "tokens": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+                "error": { "type": "string" }
+              },
+              "required": ["repo", "failures", "waiting"]
+            }
+          }
+        },
+        "required": ["projects"]
+      },
+      "KaizenRunStateInput": {
+        "type": "object",
+        "properties": {
+          "running": { "type": "boolean" },
+          "of": { "type": "array", "items": { "type": "string" } },
+          "lines": {
+            "type": "array",
+            "items": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "task": {
+                      "type": "string",
+                      "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}#[1-9][0-9]{0,9}$"
+                    },
+                    "rows": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": { "scorer": { "type": "string" }, "passed": { "type": "boolean" } },
+                        "required": ["scorer", "passed"]
+                      }
+                    },
+                    "problems": { "type": "array", "items": { "type": "string" } }
+                  },
+                  "required": ["task", "rows", "problems"]
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "task": {
+                      "type": "string",
+                      "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}#[1-9][0-9]{0,9}$"
+                    },
+                    "error": { "type": "string" }
+                  },
+                  "required": ["task", "error"]
+                },
+                {
+                  "type": "object",
+                  "properties": { "step": { "type": "string", "const": "read" } },
+                  "required": ["step"]
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "step": { "type": "string", "const": "group" },
+                    "failures": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+                  },
+                  "required": ["step", "failures"]
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "step": { "type": "string", "const": "done" },
+                    "causes": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+                    "proposals": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+                    "notes": { "type": "array", "items": { "type": "string" } }
+                  },
+                  "required": ["step", "causes", "proposals", "notes"]
+                }
+              ]
+            }
+          },
+          "refusal": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "api.bad-fields",
+                  "api.bad-request",
+                  "api.internal",
+                  "api.not-found",
+                  "artifact.unknown",
+                  "attention.check-failed",
+                  "attention.check-warned",
+                  "attention.choices-critical",
+                  "attention.choices-made",
+                  "attention.clear",
+                  "attention.health",
+                  "attention.job-capped",
+                  "attention.job-set-aside",
+                  "attention.owner-step",
+                  "attention.poll-stale",
+                  "attention.pull-needs-owner",
+                  "attention.round-long",
+                  "attention.task-gave-up",
+                  "attention.usage-near",
+                  "attention.verdict",
+                  "attention.watcher-restarted",
+                  "attention.watcher-stopped",
+                  "bench.no-suggestion",
+                  "bench.running",
+                  "bench.state-unreadable",
+                  "bench.truncated",
+                  "bench.unreadable",
+                  "cli.bad-value",
+                  "cli.flag-conflict",
+                  "cli.internal",
+                  "cli.mismatch",
+                  "cli.missing-argument",
+                  "cli.surplus-argument",
+                  "cli.unknown-flag",
+                  "command.failed",
+                  "command.missing",
+                  "command.partial",
+                  "command.shape",
+                  "command.stopped",
+                  "command.unreadable",
+                  "config.feature",
+                  "config.refused",
+                  "config.scope",
+                  "extension.action-long",
+                  "extension.action-short",
+                  "extension.action-size",
+                  "extension.action-unconfirmed",
+                  "extension.action-unknown",
+                  "extension.ambiguous",
+                  "extension.commit-changed",
+                  "extension.confirm-id",
+                  "extension.data",
+                  "extension.grant-unknown",
+                  "extension.id-mismatch",
+                  "extension.installed",
+                  "extension.kind",
+                  "extension.not-installed",
+                  "extension.off",
+                  "extension.run-not-asking",
+                  "extension.run-unknown",
+                  "extension.runs-busy",
+                  "extension.setting-unknown",
+                  "extension.unapproved",
+                  "extension.unknown",
+                  "flow.conflict",
+                  "flow.invalid",
+                  "flow.size",
+                  "flow.unknown",
+                  "history.not-found",
+                  "history.not-revertable",
+                  "journal.unreadable",
+                  "kaizen.running",
+                  "node.version-unsupported",
+                  "project.clone-unknown",
+                  "run.streams-busy",
+                  "run.unknown",
+                  "server.listen-failed",
+                  "server.port-in-use",
+                  "session.cookie",
+                  "session.csrf",
+                  "session.host",
+                  "session.origin",
+                  "session.token",
+                  "setting.file",
+                  "setting.size",
+                  "setting.unknown",
+                  "trigger.refused",
+                  "trigger.unknown"
+                ]
+              },
+              "params": {
+                "type": "object",
+                "propertyNames": { "type": "string" },
+                "additionalProperties": {
+                  "anyOf": [
+                    { "type": "string" },
+                    { "type": "number" },
+                    { "type": "boolean" },
+                    { "type": "null" },
+                    { "type": "array", "items": { "type": "string" } }
+                  ]
+                }
+              }
+            },
+            "required": ["code", "params"],
+            "additionalProperties": false
+          }
+        },
+        "required": ["running", "of", "lines"],
+        "additionalProperties": false
+      },
       "ImprovementsInput": {
         "type": "object",
         "properties": {
@@ -4086,6 +4417,15 @@
             "items": {
               "type": "object",
               "properties": {
+                "repo": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
+                    },
+                    { "type": "null" }
+                  ]
+                },
                 "cause": { "type": "string" },
                 "surface": { "type": "string" },
                 "runs": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
@@ -4108,7 +4448,7 @@
                   ]
                 }
               },
-              "required": ["cause", "surface", "runs", "severity", "score", "proposal", "reason", "issue"]
+              "required": ["repo", "cause", "surface", "runs", "severity", "score", "proposal", "reason", "issue"]
             }
           },
           "counts": {
@@ -4433,6 +4773,7 @@
                     "history.not-found",
                     "history.not-revertable",
                     "journal.unreadable",
+                    "kaizen.running",
                     "node.version-unsupported",
                     "project.clone-unknown",
                     "run.streams-busy",
@@ -4842,6 +5183,7 @@
                     "history.not-found",
                     "history.not-revertable",
                     "journal.unreadable",
+                    "kaizen.running",
                     "node.version-unsupported",
                     "project.clone-unknown",
                     "run.streams-busy",
@@ -5235,6 +5577,7 @@
                     "history.not-found",
                     "history.not-revertable",
                     "journal.unreadable",
+                    "kaizen.running",
                     "node.version-unsupported",
                     "project.clone-unknown",
                     "run.streams-busy",
@@ -5727,6 +6070,7 @@
                     "history.not-found",
                     "history.not-revertable",
                     "journal.unreadable",
+                    "kaizen.running",
                     "node.version-unsupported",
                     "project.clone-unknown",
                     "run.streams-busy",
@@ -6008,6 +6352,7 @@
                     "history.not-found",
                     "history.not-revertable",
                     "journal.unreadable",
+                    "kaizen.running",
                     "node.version-unsupported",
                     "project.clone-unknown",
                     "run.streams-busy",
@@ -6229,6 +6574,7 @@
                     "history.not-found",
                     "history.not-revertable",
                     "journal.unreadable",
+                    "kaizen.running",
                     "node.version-unsupported",
                     "project.clone-unknown",
                     "run.streams-busy",
@@ -6861,6 +7207,7 @@
                     "history.not-found",
                     "history.not-revertable",
                     "journal.unreadable",
+                    "kaizen.running",
                     "node.version-unsupported",
                     "project.clone-unknown",
                     "run.streams-busy",
@@ -7730,6 +8077,7 @@
                   "history.not-found",
                   "history.not-revertable",
                   "journal.unreadable",
+                  "kaizen.running",
                   "node.version-unsupported",
                   "project.clone-unknown",
                   "run.streams-busy",
@@ -8656,6 +9004,7 @@
                       "history.not-found",
                       "history.not-revertable",
                       "journal.unreadable",
+                      "kaizen.running",
                       "node.version-unsupported",
                       "project.clone-unknown",
                       "run.streams-busy",
@@ -9136,6 +9485,7 @@
               "history.not-found",
               "history.not-revertable",
               "journal.unreadable",
+              "kaizen.running",
               "node.version-unsupported",
               "project.clone-unknown",
               "run.streams-busy",
@@ -9444,6 +9794,25 @@
               ]
             }
           },
+          "reads": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "repo": {
+                  "type": "string",
+                  "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
+                },
+                "at": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                }
+              },
+              "required": ["repo", "at"],
+              "additionalProperties": false
+            }
+          },
           "findings": {
             "type": "array",
             "items": {
@@ -9523,6 +9892,7 @@
                     "history.not-found",
                     "history.not-revertable",
                     "journal.unreadable",
+                    "kaizen.running",
                     "node.version-unsupported",
                     "project.clone-unknown",
                     "run.streams-busy",
@@ -9561,7 +9931,7 @@
             }
           }
         },
-        "required": ["steps", "findings"],
+        "required": ["steps", "reads", "findings"],
         "additionalProperties": false
       },
       "WatchedRepos": {
@@ -9662,6 +10032,7 @@
                     "history.not-found",
                     "history.not-revertable",
                     "journal.unreadable",
+                    "kaizen.running",
                     "node.version-unsupported",
                     "project.clone-unknown",
                     "run.streams-busy",
@@ -9780,6 +10151,25 @@
               "additionalProperties": false
             }
           },
+          "reads": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "repo": {
+                  "type": "string",
+                  "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
+                },
+                "at": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                }
+              },
+              "required": ["repo", "at"],
+              "additionalProperties": false
+            }
+          },
           "findings": {
             "type": "array",
             "items": {
@@ -9859,6 +10249,7 @@
                     "history.not-found",
                     "history.not-revertable",
                     "journal.unreadable",
+                    "kaizen.running",
                     "node.version-unsupported",
                     "project.clone-unknown",
                     "run.streams-busy",
@@ -9897,7 +10288,7 @@
             }
           }
         },
-        "required": ["projects", "findings"],
+        "required": ["projects", "reads", "findings"],
         "additionalProperties": false
       },
       "CommandOutput": {
@@ -10265,6 +10656,25 @@
         "type": "object",
         "properties": {
           "since": { "type": "string" },
+          "reads": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "repo": {
+                  "type": "string",
+                  "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
+                },
+                "at": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                }
+              },
+              "required": ["repo", "at"],
+              "additionalProperties": false
+            }
+          },
           "health": {
             "type": "object",
             "properties": {
@@ -10673,6 +11083,7 @@
                     "history.not-found",
                     "history.not-revertable",
                     "journal.unreadable",
+                    "kaizen.running",
                     "node.version-unsupported",
                     "project.clone-unknown",
                     "run.streams-busy",
@@ -10713,6 +11124,7 @@
         },
         "required": [
           "since",
+          "reads",
           "health",
           "limits",
           "actions",
@@ -10862,6 +11274,25 @@
               "additionalProperties": false
             }
           },
+          "reads": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "repo": {
+                  "type": "string",
+                  "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
+                },
+                "at": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                }
+              },
+              "required": ["repo", "at"],
+              "additionalProperties": false
+            }
+          },
           "findings": {
             "type": "array",
             "items": {
@@ -10941,6 +11372,7 @@
                     "history.not-found",
                     "history.not-revertable",
                     "journal.unreadable",
+                    "kaizen.running",
                     "node.version-unsupported",
                     "project.clone-unknown",
                     "run.streams-busy",
@@ -10979,7 +11411,7 @@
             }
           }
         },
-        "required": ["pullRequests", "findings"],
+        "required": ["pullRequests", "reads", "findings"],
         "additionalProperties": false
       },
       "PullView": {
@@ -11489,6 +11921,7 @@
                     "history.not-found",
                     "history.not-revertable",
                     "journal.unreadable",
+                    "kaizen.running",
                     "node.version-unsupported",
                     "project.clone-unknown",
                     "run.streams-busy",
@@ -11664,6 +12097,7 @@
                     "history.not-found",
                     "history.not-revertable",
                     "journal.unreadable",
+                    "kaizen.running",
                     "node.version-unsupported",
                     "project.clone-unknown",
                     "run.streams-busy",
@@ -11830,7 +12264,6 @@
                     "security",
                     "security-findings",
                     "recheck",
-                    "stale-again",
                     "gate",
                     "merge",
                     "merged",
@@ -13131,14 +13564,53 @@
                     { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
                     { "type": "null" }
                   ]
-                }
+                },
+                "job": { "type": ["string", "null"] },
+                "judged": { "type": "boolean" },
+                "wrong": { "type": "boolean" }
               },
-              "required": ["at", "scorer", "label", "score", "reason", "repo", "issue", "pr"],
+              "required": ["at", "scorer", "label", "score", "reason", "repo", "issue", "pr", "job", "judged", "wrong"],
+              "additionalProperties": false
+            }
+          },
+          "mine": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "task": {
+                  "type": "string",
+                  "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}#[1-9][0-9]{0,9}$"
+                },
+                "verdict": { "type": "string", "enum": ["good", "usable", "bad"] },
+                "reasons": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": ["right-result", "too-much-code", "hard-to-read", "asked-too-much", "wrong-scope"]
+                  }
+                },
+                "note": { "type": ["string", "null"] }
+              },
+              "required": ["task", "verdict", "reasons", "note"],
+              "additionalProperties": false
+            }
+          },
+          "judges": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "judge": { "type": "string" },
+                "tasks": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+                "agreement": { "anyOf": [{ "type": "number", "minimum": 0, "maximum": 1 }, { "type": "null" }] }
+              },
+              "required": ["judge", "tasks", "agreement"],
               "additionalProperties": false
             }
           }
         },
-        "required": ["window", "tokens", "scorers", "failed"],
+        "required": ["window", "tokens", "scorers", "failed", "mine", "judges"],
         "additionalProperties": false
       },
       "ScoreTasks": {
@@ -13221,6 +13693,231 @@
         "required": ["task", "jobs", "unreadable", "tokens"],
         "additionalProperties": false
       },
+      "CausesFind": {
+        "type": "object",
+        "properties": {
+          "repo": {
+            "type": "string",
+            "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
+          },
+          "since": { "type": "string", "enum": ["7d", "30d", "90d"] }
+        },
+        "required": ["repo", "since"],
+        "additionalProperties": false
+      },
+      "CausesPlan": {
+        "type": "object",
+        "properties": {
+          "projects": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "repo": {
+                  "type": "string",
+                  "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
+                },
+                "failures": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+                "waiting": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+                "tokens": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+                "error": { "type": "string" }
+              },
+              "required": ["repo", "failures", "waiting"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["projects"],
+        "additionalProperties": false
+      },
+      "KaizenRunState": {
+        "type": "object",
+        "properties": {
+          "running": { "type": "boolean" },
+          "of": { "type": "array", "items": { "type": "string" } },
+          "lines": {
+            "type": "array",
+            "items": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "task": {
+                      "type": "string",
+                      "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}#[1-9][0-9]{0,9}$"
+                    },
+                    "rows": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": { "scorer": { "type": "string" }, "passed": { "type": "boolean" } },
+                        "required": ["scorer", "passed"],
+                        "additionalProperties": false
+                      }
+                    },
+                    "problems": { "type": "array", "items": { "type": "string" } }
+                  },
+                  "required": ["task", "rows", "problems"],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "task": {
+                      "type": "string",
+                      "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}#[1-9][0-9]{0,9}$"
+                    },
+                    "error": { "type": "string" }
+                  },
+                  "required": ["task", "error"],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": { "step": { "type": "string", "const": "read" } },
+                  "required": ["step"],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "step": { "type": "string", "const": "group" },
+                    "failures": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+                  },
+                  "required": ["step", "failures"],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "step": { "type": "string", "const": "done" },
+                    "causes": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+                    "proposals": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+                    "notes": { "type": "array", "items": { "type": "string" } }
+                  },
+                  "required": ["step", "causes", "proposals", "notes"],
+                  "additionalProperties": false
+                }
+              ]
+            }
+          },
+          "refusal": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "api.bad-fields",
+                  "api.bad-request",
+                  "api.internal",
+                  "api.not-found",
+                  "artifact.unknown",
+                  "attention.check-failed",
+                  "attention.check-warned",
+                  "attention.choices-critical",
+                  "attention.choices-made",
+                  "attention.clear",
+                  "attention.health",
+                  "attention.job-capped",
+                  "attention.job-set-aside",
+                  "attention.owner-step",
+                  "attention.poll-stale",
+                  "attention.pull-needs-owner",
+                  "attention.round-long",
+                  "attention.task-gave-up",
+                  "attention.usage-near",
+                  "attention.verdict",
+                  "attention.watcher-restarted",
+                  "attention.watcher-stopped",
+                  "bench.no-suggestion",
+                  "bench.running",
+                  "bench.state-unreadable",
+                  "bench.truncated",
+                  "bench.unreadable",
+                  "cli.bad-value",
+                  "cli.flag-conflict",
+                  "cli.internal",
+                  "cli.mismatch",
+                  "cli.missing-argument",
+                  "cli.surplus-argument",
+                  "cli.unknown-flag",
+                  "command.failed",
+                  "command.missing",
+                  "command.partial",
+                  "command.shape",
+                  "command.stopped",
+                  "command.unreadable",
+                  "config.feature",
+                  "config.refused",
+                  "config.scope",
+                  "extension.action-long",
+                  "extension.action-short",
+                  "extension.action-size",
+                  "extension.action-unconfirmed",
+                  "extension.action-unknown",
+                  "extension.ambiguous",
+                  "extension.commit-changed",
+                  "extension.confirm-id",
+                  "extension.data",
+                  "extension.grant-unknown",
+                  "extension.id-mismatch",
+                  "extension.installed",
+                  "extension.kind",
+                  "extension.not-installed",
+                  "extension.off",
+                  "extension.run-not-asking",
+                  "extension.run-unknown",
+                  "extension.runs-busy",
+                  "extension.setting-unknown",
+                  "extension.unapproved",
+                  "extension.unknown",
+                  "flow.conflict",
+                  "flow.invalid",
+                  "flow.size",
+                  "flow.unknown",
+                  "history.not-found",
+                  "history.not-revertable",
+                  "journal.unreadable",
+                  "kaizen.running",
+                  "node.version-unsupported",
+                  "project.clone-unknown",
+                  "run.streams-busy",
+                  "run.unknown",
+                  "server.listen-failed",
+                  "server.port-in-use",
+                  "session.cookie",
+                  "session.csrf",
+                  "session.host",
+                  "session.origin",
+                  "session.token",
+                  "setting.file",
+                  "setting.size",
+                  "setting.unknown",
+                  "trigger.refused",
+                  "trigger.unknown"
+                ]
+              },
+              "params": {
+                "type": "object",
+                "propertyNames": { "type": "string" },
+                "additionalProperties": {
+                  "anyOf": [
+                    { "type": "string" },
+                    { "type": "number" },
+                    { "type": "boolean" },
+                    { "type": "null" },
+                    { "type": "array", "items": { "type": "string" } }
+                  ]
+                }
+              }
+            },
+            "required": ["code", "params"],
+            "additionalProperties": false
+          }
+        },
+        "required": ["running", "of", "lines"],
+        "additionalProperties": false
+      },
       "Improvements": {
         "type": "object",
         "properties": {
@@ -13246,6 +13943,15 @@
             "items": {
               "type": "object",
               "properties": {
+                "repo": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
+                    },
+                    { "type": "null" }
+                  ]
+                },
                 "cause": { "type": "string" },
                 "surface": { "type": "string" },
                 "runs": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
@@ -13269,7 +13975,7 @@
                   ]
                 }
               },
-              "required": ["cause", "surface", "runs", "severity", "score", "proposal", "reason", "issue"],
+              "required": ["repo", "cause", "surface", "runs", "severity", "score", "proposal", "reason", "issue"],
               "additionalProperties": false
             }
           },
@@ -13606,6 +14312,7 @@
                     "history.not-found",
                     "history.not-revertable",
                     "journal.unreadable",
+                    "kaizen.running",
                     "node.version-unsupported",
                     "project.clone-unknown",
                     "run.streams-busy",
@@ -14033,6 +14740,7 @@
                     "history.not-found",
                     "history.not-revertable",
                     "journal.unreadable",
+                    "kaizen.running",
                     "node.version-unsupported",
                     "project.clone-unknown",
                     "run.streams-busy",
@@ -14440,6 +15148,7 @@
                     "history.not-found",
                     "history.not-revertable",
                     "journal.unreadable",
+                    "kaizen.running",
                     "node.version-unsupported",
                     "project.clone-unknown",
                     "run.streams-busy",
@@ -14945,6 +15654,7 @@
                     "history.not-found",
                     "history.not-revertable",
                     "journal.unreadable",
+                    "kaizen.running",
                     "node.version-unsupported",
                     "project.clone-unknown",
                     "run.streams-busy",
@@ -15242,6 +15952,7 @@
                     "history.not-found",
                     "history.not-revertable",
                     "journal.unreadable",
+                    "kaizen.running",
                     "node.version-unsupported",
                     "project.clone-unknown",
                     "run.streams-busy",
@@ -15463,6 +16174,7 @@
                     "history.not-found",
                     "history.not-revertable",
                     "journal.unreadable",
+                    "kaizen.running",
                     "node.version-unsupported",
                     "project.clone-unknown",
                     "run.streams-busy",
@@ -16114,6 +16826,7 @@
                     "history.not-found",
                     "history.not-revertable",
                     "journal.unreadable",
+                    "kaizen.running",
                     "node.version-unsupported",
                     "project.clone-unknown",
                     "run.streams-busy",
@@ -17015,6 +17728,7 @@
                   "history.not-found",
                   "history.not-revertable",
                   "journal.unreadable",
+                  "kaizen.running",
                   "node.version-unsupported",
                   "project.clone-unknown",
                   "run.streams-busy",
@@ -17970,6 +18684,7 @@
                       "history.not-found",
                       "history.not-revertable",
                       "journal.unreadable",
+                      "kaizen.running",
                       "node.version-unsupported",
                       "project.clone-unknown",
                       "run.streams-busy",
@@ -20009,6 +20724,207 @@
         }
       }
     },
+    "/api/score/mine": {
+      "post": {
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "task": {
+                    "type": "string",
+                    "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}#[1-9][0-9]{0,9}$"
+                  },
+                  "verdict": { "type": "string", "enum": ["good", "usable", "bad"] },
+                  "reasons": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": ["right-result", "too-much-code", "hard-to-read", "asked-too-much", "wrong-scope"]
+                    }
+                  },
+                  "note": { "type": "string", "maxLength": 500, "pattern": "^[^\\u0000]*$" }
+                },
+                "required": ["task", "verdict", "reasons", "note"],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommandOutput" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          }
+        }
+      }
+    },
+    "/api/score/wrong": {
+      "post": {
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "job": { "type": "string", "pattern": "^(?!--)[^\\s\\u0000-\\u001f\\u007f-\\u009f]+$" },
+                  "scorer": { "type": "string", "pattern": "^(?!--)(?=.*\\S)[^\\u0000-\\u001f\\u007f-\\u009f]+$" }
+                },
+                "required": ["job", "scorer"],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommandOutput" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          }
+        }
+      }
+    },
+    "/api/causes/plan": {
+      "get": {
+        "parameters": [
+          {
+            "schema": { "type": "string", "enum": ["7d", "30d", "90d"] },
+            "in": "query",
+            "name": "since",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CausesPlan" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          }
+        }
+      }
+    },
+    "/api/kaizen-runs/score": {
+      "post": {
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ScoreTasksInput" } } }
+        },
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/KaizenRunState" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          }
+        }
+      }
+    },
+    "/api/kaizen-runs/causes": {
+      "post": {
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CausesFindInput" } } }
+        },
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/KaizenRunState" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          }
+        }
+      }
+    },
+    "/api/kaizen-runs/{kind}": {
+      "get": {
+        "parameters": [
+          {
+            "schema": { "type": "string", "enum": ["score", "causes"] },
+            "in": "path",
+            "name": "kind",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/KaizenRunState" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          }
+        }
+      }
+    },
+    "/api/kaizen-runs/{kind}/stop": {
+      "post": {
+        "parameters": [
+          {
+            "schema": { "type": "string", "enum": ["score", "causes"] },
+            "in": "path",
+            "name": "kind",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/KaizenRunState" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          }
+        }
+      }
+    },
     "/api/proposals": {
       "get": {
         "responses": {
@@ -21187,7 +22103,7 @@
               "text/event-stream": {
                 "schema": {
                   "type": "string",
-                  "description": "Server-sent events: `run.changed` with `{\"runId\"}` when a run of the watcher changed, `proposals.changed` with `{}` when its local proposals did."
+                  "description": "Server-sent events: `run.changed` with `{\"runId\"}` when a run of the watcher changed, `proposals.changed` with `{}` when its local proposals did, `store.changed` with `{}` when a poll stored its data, `answers.changed` with `{}` when this app read a kept answer anew."
                 }
               }
             }

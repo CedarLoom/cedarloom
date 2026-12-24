@@ -94,6 +94,7 @@ const machineOf = (makeExec: (folder: string | null) => Exec): Machine => ({
   },
   config: async () => ({ ok: true, value: null }),
   now: () => 0,
+  answered: idleMachine.answered,
   stored: idleMachine.stored,
   version: '0.49.0',
   bench: '/state/bench.jsonl',

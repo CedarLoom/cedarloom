@@ -14,7 +14,7 @@ const commit = (cwd: string, file: string, text: string) => { writeFileSync(join
 // issue returns for the clone. main runs in origin before the clone branches off; ahead runs in origin after it, and changes runs on feat.
 type Issue = { state: string; labels: { nodes: unknown[] }; closedByPullRequestsReferences: { nodes: unknown[] } };
 type Step = (cwd: string) => void;
-function stale(issue: Issue | ((clone: string) => Issue), { main = () => {}, ahead = () => {}, changes = () => {}, ref = 'o/r#7' }: { main?: Step; ahead?: Step; changes?: Step; ref?: string } = {}) {
+function stale(issue: Issue | ((clone: string) => Issue), { main = () => {}, ahead = () => {}, changes = () => {}, ref = 'o/r#7', branch }: { main?: Step; ahead?: Step; changes?: Step; ref?: string; branch?: string } = {}) {
   const bin = mkdtempSync(join(tmpdir(), 'stale-bin-'));
   writeFileSync(join(bin, 'gh'), `#!/bin/sh\ncat "${bin}/answer.json"\n`, { mode: 0o755 });
   const origin = mkdtempSync(join(tmpdir(), 'stale-origin-'));
@@ -27,7 +27,7 @@ function stale(issue: Issue | ((clone: string) => Issue), { main = () => {}, ahe
   changes(clone);
   ahead(origin);
   writeFileSync(join(bin, 'answer.json'), JSON.stringify({ data: { repository: { issue: typeof issue === 'function' ? issue(clone) : issue } } }));
-  return spawnSync(process.execPath, [script, ref], { cwd: clone, encoding: 'utf8', env: { ...process.env, PATH: `${bin}${delimiter}${process.env['PATH']}` } });
+  return spawnSync(process.execPath, [script, ref, ...(branch === undefined ? [] : [branch])], { cwd: clone, encoding: 'utf8', env: { ...process.env, PATH: `${bin}${delimiter}${process.env['PATH']}` } });
 }
 
 const pr = (number: number, state: string, headRefName: string, isCrossRepository = false, headRefOid = '0'.repeat(40)) => ({ number, state, headRefName, headRefOid, isCrossRepository });
@@ -50,8 +50,8 @@ test('stale work outside tracker: an issue of a key providers.issueMap names rea
   } finally { rmSync(join(dir, 'cedarloom.json')); }
 });
 
-test('stale work other pull request: an open pull request of another branch exits 1 and names it; its own branch, a closed one, a fork and one named with neither branch nor head do not count', () => {
-  const { status, stdout, stderr } = stale(open([pr(8, 'OPEN', 'feat'), pr(5, 'CLOSED', 'old'), pr(6, 'MERGED', 'fork', true), pr(10, 'OPEN', '', false, ''), pr(9, 'OPEN', 'other')]));
+test('stale work other pull request: an open pull request of another branch exits 1 and names it; its own branch, a closed or merged one, a fork and one named with neither branch nor head do not count', () => {
+  const { status, stdout, stderr } = stale(open([pr(8, 'OPEN', 'feat'), pr(5, 'CLOSED', 'old'), pr(4, 'MERGED', 'merged'), pr(6, 'OPEN', 'fork', true), pr(10, 'OPEN', '', false, ''), pr(9, 'OPEN', 'other')]));
   assert.equal(status, 1, stderr);
   assert.equal(stdout, 'o/r#7 is closed by the open pull request #9 of the branch other\n');
 });
@@ -61,6 +61,12 @@ test('stale work detached own pull request: in a detached checkout, a pull reque
     changes: (clone) => { commit(clone, 'a.txt', 'a2\n'); commit(clone, 'a.txt', 'a3\n'); git(clone, 'switch', '-q', '--detach'); },
   });
   assert.equal(status, 0, stderr);
+});
+
+test('stale work named branch: in a detached checkout, a pull request of the branch given is its own, also after its commits were rewritten', () => {
+  const changes = (clone: string) => { commit(clone, 'a.txt', 'a2\n'); git(clone, 'switch', '-q', '--detach'); };
+  assert.equal(stale(open([pr(8, 'OPEN', 'feat')]), { changes, branch: 'feat' }).status, 0);
+  assert.equal(stale(open([pr(8, 'OPEN', 'feat')]), { changes, branch: 'other' }).status, 1);
 });
 
 test('stale work default branch commits: an open issue lists the default branch commits since the merge base that touch the changed files', () => {

@@ -293,7 +293,7 @@ test('flows tasks: a step shows its running tasks, stuck ones first, and the lin
 const fortyRuns = (template: string) => {
   const way = ['ready', 'classify', 'spec', 'build', 'stale', 'behavior', 'review', 'security', 'fix', 'recheck'];
   const counts = [2, 1, 3, 18, 0, 1, 3, 2, 2, 2];
-  const at = [...way.map((_, index) => way.slice(0, index + 1)), [...way, 'stale-again', 'gate']];
+  const at = [...way.map((_, index) => way.slice(0, index + 1)), [...way, 'gate']];
   return [...counts, 6].flatMap((count, index) =>
     Array.from({ length: count }, (_, nth) =>
       runThrough(
@@ -368,7 +368,7 @@ test('flows overview: ten tasks arrive and their list opens without moving a car
     );
   await expect(count).toHaveText('0 tasks');
   const before = await cards();
-  expect(before).toHaveLength(14);
+  expect(before).toHaveLength(13);
   const way = ['ready', 'classify', 'spec', 'build'];
   runs.push(...Array.from({ length: 10 }, (_, nth) => runThrough(template.id, nth + 1, way)));
   await page.clock.runFor(60_000);
