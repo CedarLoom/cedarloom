@@ -10,6 +10,10 @@ export const idleMachine: Machine = {
   watcher: '',
   config: async () => ({ ok: true, value: null }),
   now: () => 0,
+  stored: {
+    of: () => ({ load: () => null, begin: () => () => undefined, drop: () => undefined }),
+    clear: () => undefined,
+  },
   version: '',
   restart: async () => null,
 };

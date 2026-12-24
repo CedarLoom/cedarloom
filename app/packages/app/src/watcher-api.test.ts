@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Exec, ExecBytes, Executed } from '@cedarloom/use-cases';
 import { afterAll, describe, expect, it, onTestFinished } from 'vitest';
+import { idleMachine } from './idle-machine.ts';
 import { buildServer } from './server.ts';
 import { Session } from './session.ts';
 import type { Machine } from './route-context.ts';
@@ -12,6 +13,7 @@ const HOST = '127.0.0.1:0';
 const FIXED = {
   watcher: '/state/cedarloom/watcher',
   spawn: () => null,
+  stored: idleMachine.stored,
 };
 
 // A server on `machine` with an exchanged session: cookie secret-1, CSRF value secret-2, which `headers` carry; it logs to `log`.
@@ -46,6 +48,11 @@ const recorder = () => {
   return { ran, stdin, note };
 };
 
+// The config files of `files` as their JSON, null where there is none.
+const readsIn = (files: Record<string, string>): Pick<Machine, 'config'> => ({
+  config: async (path) => ({ ok: true, value: path in files ? JSON.parse(files[path] ?? '') : null }),
+});
+
 // A server whose cedarloom answers each command line from `answers` (a text: its stdout, with exit code 1 when empty; null: not
 // installed; a promise: once it settles; a list: its texts in turn) and whose files hold `files`. `ran` records the command lines run, `folders` the folders a config route ran them in, `logged` what the server logs; `later` moves its clock on.
 // A command started on its own in a folder, noted with a trailing &.
@@ -59,15 +66,11 @@ const starter =
   };
 
 const served = async (
-  answers: Record<string, string | string[] | Promise<string> | Executed | null>,
+  answers: Record<string, string | (string | Promise<string>)[] | Promise<string> | Executed | null>,
   files: Record<string, string> = {},
   restart: Machine['restart'] = async () => null,
+  stored: Machine['stored'] = FIXED.stored,
 ) => {
-  const read = async (path: string) => {
-    const text = files[path];
-    if (text === undefined) throw Object.assign(new Error(`no ${path}`), { code: 'ENOENT' });
-    return text;
-  };
   const { ran, stdin, note } = recorder();
   const exec: Exec = async (command, args, input) => {
     const line = [command, ...args].join(' ');
@@ -77,20 +80,23 @@ const served = async (
     return { exitCode: answer === '' ? 1 : 0, stdout: answer, stderr: '' };
   };
   let time = 0;
-  // A config file of `files` as its JSON, none where it holds none.
-  const config = async (path: string) => ({
-    ok: true as const,
-    value: path in files ? JSON.parse(files[path] ?? '') : null,
-  });
   const folders: string[] = [];
   const execIn = (folder: string): Exec => {
     folders.push(folder);
     return exec;
   };
-  const machine = { exec, execIn, execBytes: bytesOf(exec), ...FIXED, read, config, now: () => time, version: '0.9.0' };
+  const machine = {
+    exec,
+    execIn,
+    execBytes: bytesOf(exec),
+    ...readsIn(files),
+    now: () => time,
+    stored,
+    version: '0.9.0',
+  };
   const logged: string[] = [];
-  const started = { startIn: starter(folders, note), restart };
-  const { app, headers } = await withSession({ ...machine, ...started }, (text) => void logged.push(text));
+  const started = { ...FIXED, startIn: starter(folders, note), restart };
+  const { app, headers } = await withSession({ ...started, ...machine }, (text) => void logged.push(text));
   const send = async (method: 'GET' | 'POST' | 'PUT', url: string, payload?: object) => {
     const reply = await app.inject({ method, url, headers, ...(payload === undefined ? {} : { payload }) });
     return [reply.statusCode, reply.json()];
@@ -100,9 +106,9 @@ const served = async (
     const reply = await app.inject({ method: 'POST', url, headers: sent, payload });
     return [reply.statusCode, reply.json()];
   };
-  // A GET's status, body, age and failure header; `extra` adds request headers.
-  const get = async (url: string, extra: Record<string, string> = {}) => {
-    const reply = await app.inject({ method: 'GET', url, headers: { ...headers, ...extra } });
+  // A GET's status, body, age and failure header.
+  const get = async (url: string) => {
+    const reply = await app.inject({ method: 'GET', url, headers });
     return [reply.statusCode, reply.json(), reply.headers['age'], reply.headers['cedarloom-failure']];
   };
   // A GET's whole reply, its body as bytes.
@@ -230,28 +236,141 @@ describe('the reads that crawl GitHub', () => {
   });
 });
 
-describe('a request with Cache-Control: max-age', () => {
-  it('waits for the fresh read when the last answer is older than its Cache-Control max-age', async () => {
-    const answers: Record<string, string> = { [LIST]: watching('build') };
-    const { get, later } = await served(answers);
-    await get('/api/watcher/repos');
-    answers[LIST] = watching('watch');
-    later(299_000);
-    expect(await get('/api/watcher/repos', { 'cache-control': 'max-age=300' })).toEqual([
-      200,
-      watched('build'),
-      '299',
-      undefined,
+describe('the rows of a slow read', () => {
+  it('gives the rows of the local files before the first answer, and the kept answer without a command after it', async () => {
+    const row = { kind: 'merge', target: 'acme/app#12', reason: 'green', command: ['cedarloom', 'merge'] };
+    const { send, ran } = await served({
+      'cedarloom todo --json --local': JSON.stringify({ steps: [row] }),
+      'cedarloom todo --json': JSON.stringify({ steps: [{ ...row, reason: 'green and clean' }] }),
+    });
+    expect(await send('GET', '/api/todo/rows')).toEqual([200, { steps: [row], findings: [] }]);
+    const all = [200, { steps: [{ ...row, reason: 'green and clean' }], findings: [] }];
+    expect(await send('GET', '/api/todo')).toEqual(all);
+    const before = ran.length;
+    expect(await send('GET', '/api/todo/rows')).toEqual(all);
+    expect(ran.length).toBe(before);
+  });
+});
+
+// The answers stored before a start by name, each an hour old, and `kept`, what the apps on them store and drop.
+const storeOf = (kept: Map<string, unknown>): Machine['stored'] => ({
+  of: (name, schema) => ({
+    load: () => (kept.has(name) ? { value: schema.parse(kept.get(name)), age: 3_600_000 } : null),
+    begin: () => (value) => void kept.set(name, value),
+    drop: () => void kept.delete(name),
+  }),
+  clear: () => kept.clear(),
+});
+
+describe('the answer stored before a start', () => {
+  it('answers the first request at once with its age and says that a newer one is being read, then stores that one', async () => {
+    const kept = new Map<string, unknown>([['setup', checks('pass')]]);
+    const reading = Promise.withResolvers<string>();
+    const { raw, get } = await served({ [DOCTOR]: reading.promise }, {}, undefined, storeOf(kept));
+    const first = await raw('/api/setup');
+    expect([first.json(), first.headers['age'], first.headers['cedarloom-reading']]).toEqual([
+      checks('pass'),
+      '3600',
+      '1',
     ]);
-    await expect.poll(() => get('/api/watcher/repos')).toEqual([200, watched('watch'), '0', undefined]);
-    answers[LIST] = watching('build');
-    later(301_000);
-    expect(await get('/api/watcher/repos', { 'cache-control': 'no-cache, max-age=300' })).toEqual([
-      200,
-      watched('build'),
-      '0',
+    reading.resolve(JSON.stringify(checks('fail')));
+    await expect.poll(() => get('/api/setup')).toEqual([200, checks('fail'), '0', undefined]);
+    expect((await raw('/api/setup')).headers['cedarloom-reading']).toBeUndefined();
+    expect(kept.get('setup')).toEqual(checks('fail'));
+  });
+
+  it('starts no work in a clone only the stored watch list names', async () => {
+    const kept = new Map<string, unknown>([['repos', { ...JSON.parse(IN_APP[LIST]), findings: [] }]]);
+    const { send, ran } = await served({ [LIST]: watching('build') }, {}, undefined, storeOf(kept));
+    const body = { feature: 'bench', scope: 'local', on: true };
+    const [status, refusal] = await send('POST', '/api/features/switch?clone=acme/app', body);
+    expect([status, refusal.code]).toEqual([404, 'project.clone-unknown']);
+    expect(commands(ran)).toEqual(['watch list']);
+  });
+
+  it('a posted answer drops the stored steps', async () => {
+    const kept = new Map<string, unknown>([['todo', { steps: [], findings: [] }]]);
+    const answered = { 'cedarloom answer acme/app#14 B --question IC_kwDOA1b2': 'answered\n' };
+    const { send } = await served(answered, {}, undefined, storeOf(kept));
+    await send('POST', '/api/answer', { target: 'acme/app#14', letter: 'B', question: 'IC_kwDOA1b2' });
+    expect(kept.has('todo')).toBe(false);
+  });
+
+  it('a CLI update drops the stored answers no page asked for yet', async () => {
+    const kept = new Map<string, unknown>([['report 7d', {}]]);
+    const { send } = await served({ 'cedarloom update': 'updated\n' }, {}, undefined, storeOf(kept));
+    expect((await send('POST', '/api/cli/update'))[0]).toBe(200);
+    expect(kept.size).toBe(0);
+  });
+});
+
+describe('a read that a failure or a change ends', () => {
+  it('waits a minute after a read that ran longer than a minute and failed', async () => {
+    const kept = new Map<string, unknown>([['setup', checks('pass')]]);
+    const reading = Promise.withResolvers<string>();
+    const { raw, ran, later } = await served({ [DOCTOR]: reading.promise }, {}, undefined, storeOf(kept));
+    await raw('/api/setup');
+    later(70_000);
+    reading.resolve('');
+    await expect.poll(async () => (await raw('/api/setup')).headers['cedarloom-reading']).toBeUndefined();
+    later(59_000);
+    expect((await raw('/api/setup')).headers['cedarloom-reading']).toBeUndefined();
+    expect(commands(ran)).toEqual(['doctor']);
+  });
+
+  it('a pause retires the watch list read before it, also where the read after it fails', async () => {
+    const kept = new Map<string, unknown>([['repos', { ...JSON.parse(watching('build')), findings: [] }]]);
+    const before = Promise.withResolvers<string>();
+    const lists: (string | Promise<string>)[] = [before.promise, ''];
+    const { send, get } = await served(
+      { [LIST]: lists, 'cedarloom mode acme/site watch': 'mode watch acme/site\n' },
+      {},
       undefined,
-    ]);
+      storeOf(kept),
+    );
+    expect((await get('/api/watcher/repos'))[2]).toBe('3600');
+    expect((await send('POST', '/api/watcher/mode', { repo: 'acme/site', workMode: 'watch' }))[0]).toBe(200);
+    before.resolve(watching('build'));
+    await before.promise;
+    expect((await get('/api/watcher/repos'))[2]).toBe('3600');
+    expect(kept.has('repos')).toBe(false);
+  });
+});
+
+describe('a request whose read a change interrupts', () => {
+  it.each([
+    ['the first list', 0],
+    ['a list a minute old', 61_000],
+  ])('a read of the projects that a pause interrupts takes the list read after the pause, with %s', async (_, age) => {
+    const before = Promise.withResolvers<string>();
+    const all = [IN_APP[LIST], before.promise, JSON.stringify({ repos: [] })];
+    const lists = age === 0 ? all.slice(1) : all;
+    const { send, later } = await served({ [LIST]: lists, 'cedarloom mode acme/app watch': 'mode watch acme/app\n' });
+    if (age > 0) await send('GET', '/api/watcher/repos');
+    later(age);
+    const projects = send('GET', '/api/projects');
+    await expect.poll(() => lists.length).toBe(1);
+    await send('POST', '/api/watcher/mode', { repo: 'acme/app', workMode: 'watch' });
+    before.resolve(IN_APP[LIST]);
+    expect(await projects).toEqual([200, { projects: [], findings: [] }]);
+  });
+
+  it('answers a read a CLI update interrupts with a read of its own', async () => {
+    const before = Promise.withResolvers<string>();
+    const lists: (string | Promise<string>)[] = [watching('build'), before.promise, watching('watch')];
+    const { send, later } = await served(
+      { [LIST]: lists, 'cedarloom update': 'updated\n' },
+      {},
+      undefined,
+      storeOf(new Map()),
+    );
+    await send('GET', '/api/watcher/repos');
+    later(61_000);
+    const projects = send('GET', '/api/projects');
+    await expect.poll(() => lists.length).toBe(1);
+    await send('POST', '/api/cli/update');
+    before.resolve(watching('build'));
+    expect((await projects)[1].code).not.toBe('api.internal');
   });
 });
 

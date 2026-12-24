@@ -1,10 +1,11 @@
 # cedarloom pr
 
-## `cedarloom pr [--json]`
+## `cedarloom pr [--json] [--local]`
 
 Your open pull requests in the watched repositories, as [`overview`](overview.md) reads them, those that need you first: checks, review state, the worker on it, age, and why it waits or what the watcher last said.
 
 - `--json` prints `{"pullRequests": [...]}`, each as in `overview --json` with `workers`, as in [`task --json`](task.md).
+- `--local` prints the pull requests of the watcher's last poll, at most an hour old, and asks the host only for your login: `followUps` is `null`, and `checks` counts a review bot's commit status too.
 
 ## `cedarloom pr <owner/repo#n> [--json]`
 

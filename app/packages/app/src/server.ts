@@ -4,7 +4,7 @@ import { inspect } from 'node:util';
 import helmet from '@fastify/helmet';
 import swagger from '@fastify/swagger';
 import { type Code, type Params, printableLines } from '@cedarloom/core';
-import { watchedRepos } from '@cedarloom/use-cases';
+import { WatchedClones, watchedRepos } from '@cedarloom/use-cases';
 import Fastify, { type FastifyError, type FastifyInstance } from 'fastify';
 import {
   jsonSchemaTransform,
@@ -199,7 +199,7 @@ export const buildServer = async ({ session, log, machine, ui, metrics }: Server
   errors(app, log);
   sessionRoutes(app, session);
   // One watch list in memory, which the watcher routes show.
-  const repos = lastAnswer(() => watchedRepos(machine.exec), machine.now);
+  const repos = lastAnswer(() => watchedRepos(machine.exec), machine.now, machine.stored.of('repos', WatchedClones));
   watcherRoutes(app, machine, repos, (error) => log(printed(error)));
   eventRoutes(app, machine.watcher, (error) => log(printed(error)));
   liveLogRoutes(app, machine, (error) => log(printed(error)));

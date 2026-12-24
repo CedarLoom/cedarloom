@@ -4,7 +4,7 @@ import type { Api } from './api.ts';
 import { StatusBadge } from './badge.tsx';
 import { WithFindings } from './findings.tsx';
 import { Listing } from './listing.tsx';
-import { Load } from './load.tsx';
+import { Shown, useRowsFirst } from './load.tsx';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
 import { ChecksBadge, MergeBadges, NeedsYou } from './pull-badges.tsx';
@@ -56,9 +56,18 @@ const rowOf = (pull: Pull, client: Api): readonly [string, ...ReactNode[]] => [
   <RowAction key="action" client={client} fix={pullFix(pull)} />,
 ];
 
+// The owner's open pull requests, those of the watcher's last poll until GitHub is read.
+const usePulls = (client: Api) =>
+  useRowsFirst(['pulls'], {
+    request: () => client.GET('/api/pulls'),
+    rows: () => client.GET('/api/pulls/rows'),
+    some: ({ pullRequests }) => pullRequests.length > 0,
+    every: EVERY_MS,
+  });
+
 /** The owner's open pull requests in the watched repositories as `cedarloom pr` lists them, those that need the owner first. */
 export const Pulls = ({ client }: { client: Api }): ReactNode => (
-  <Load queryKey={['pulls']} request={() => client.GET('/api/pulls')} every={EVERY_MS} reads="pulls">
+  <Shown {...usePulls(client)} reads="pulls">
     {({ pullRequests, findings }) => (
       <WithFindings findings={findings}>
         <Scoped refs={pullRequests.map(({ repo }) => repo)}>
@@ -72,5 +81,5 @@ export const Pulls = ({ client }: { client: Api }): ReactNode => (
         </Scoped>
       </WithFindings>
     )}
-  </Load>
+  </Shown>
 );
