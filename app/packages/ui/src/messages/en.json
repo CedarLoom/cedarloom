@@ -88,7 +88,6 @@
     "ui.agents.order-hint": ["First agent runs first."],
     "ui.agents.read-only": ["The editor cannot show all of this value, so it stays as it is. Change it with:"],
     "ui.agents.remove-agent": ["Remove"],
-    "ui.agents.remove-value": ["Remove from this config"],
     "ui.agents.reset": ["Reset"],
     "ui.agents.reviewer": ["Reviewer ", ["position"]],
     "ui.agents.risk": [
@@ -2517,7 +2516,6 @@
     "ui.project.places.about": [
       "For you on this machine, a change stays in your own config. In the repository, it goes into cedarloom.json in your local copy and holds for everyone once you commit it."
     ],
-    "ui.project.reset": [["name", "select", { "none": ["Reset"], "other": ["Reset ", ["name"]] }]],
     "ui.project.settings": [
       [
         "kind",
@@ -2944,6 +2942,26 @@
     ],
     "ui.score.open": ["Score"],
     "ui.score.session": ["session"],
+    "ui.setting.back": [
+      [
+        "origin",
+        "select",
+        {
+          "default": ["Use the default"],
+          "owner": ["Use the organization's setting"],
+          "project": ["Use the repository's setting"],
+          "other": ["Use my own setting"]
+        }
+      ]
+    ],
+    "ui.setting.back.about": [
+      [
+        "known",
+        "select",
+        { "true": ["Then ", ["value"], " applies."], "other": ["Then CedarLoom's default applies."] }
+      ],
+      " No data is deleted."
+    ],
     "ui.settings.all": [
       "Every setting of CedarLoom's config schema that the config you pick may hold, with its value there, the config that decides it and its default. Save runs cedarloom config set in that config, which checks the result and keeps the file before it as a .bak file; Remove deletes the key there. A change that affects security or merging asks first. The descriptions come from cedarloom, in English."
     ],

@@ -66,13 +66,13 @@ const project: ProjectSettings = {
   },
 };
 
-// The value in effect, its layer and what the place holds, which a Reset removes.
+// The value in effect, its layer and what the place holds.
 const shown = (rows: SettingRow[], id: string): unknown => {
   const row = rows.find((one) => one.id === id);
   return row && [row.value, row.origin, row.field?.value];
 };
 
-it('a row names where its value comes from and what a Reset removes', () => {
+it('a row names where its value comes from and what the place holds', () => {
   const local = projectRows(read, project, 'local');
   expect(shown(local, 'maxWorkers')).toEqual([2, 'local', 2]);
   // The organization's limit counts all its projects together.
@@ -81,6 +81,22 @@ it('a row names where its value comes from and what a Reset removes', () => {
   expect(shown(local, 'merge')).toEqual([true, 'user', undefined]);
   expect(shown(local, 'daysKept')).toEqual([21, 'owner', undefined]);
   expect(shown(ownerRows(read, 'Acme'), 'maxOpenPullRequests')).toEqual([8, 'owner', 8]);
+});
+
+const back = (rows: SettingRow[], id: string): unknown => rows.find((one) => one.id === id)?.back;
+
+it('what applies without the value of a place is the next one that sets it, else the default', () => {
+  const user = { ...read.values.user, daysKept: 30, actions: { merge: 'ask' } };
+  const values = { ...read.values, user, local: { daysKept: 5 }, project: { daysKept: 7 } };
+  const set = { ...read, values };
+  const local = projectRows(set, project, 'local');
+  expect(back(local, 'daysKept')).toEqual({ value: 7, origin: 'project' });
+  expect(back(projectRows(set, project, 'project'), 'daysKept')).toEqual({ value: 5, origin: 'local' });
+  expect(back(ownerRows(set, 'acme'), 'daysKept')).toEqual({ value: 30, origin: 'user' });
+  expect(back(local, 'maxWorkers')).toEqual({ value: undefined, origin: 'default' });
+  // The limit of the entry holds again without the one of cedarloom.json.
+  expect(back(projectRows(set, project, 'project'), 'maxWorkers')).toEqual({ value: 2, origin: 'local' });
+  expect(back(local, 'actions')).toEqual({ value: { merge: 'ask' }, origin: 'user' });
 });
 
 it('a limit in the repository is written to its key of cedarloom.json, and one of the local copy shows beside the value in effect', () => {

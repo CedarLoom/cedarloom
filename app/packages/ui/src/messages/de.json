@@ -90,7 +90,6 @@
       "Der Editor kann diesen Wert nicht vollständig anzeigen, daher bleibt er unverändert. Ändern mit:"
     ],
     "ui.agents.remove-agent": ["Entfernen"],
-    "ui.agents.remove-value": ["Aus dieser Konfiguration entfernen"],
     "ui.agents.reset": ["Zurücksetzen"],
     "ui.agents.reviewer": ["Reviewer ", ["position"]],
     "ui.agents.risk": [
@@ -2680,7 +2679,6 @@
     "ui.project.places.about": [
       "Für Sie auf diesem Rechner bleibt eine Änderung in Ihrer eigenen Konfiguration. Im Repository kommt sie in die cedarloom.json Ihrer lokalen Kopie und gilt für alle, sobald Sie sie committen."
     ],
-    "ui.project.reset": [["name", "select", { "none": ["Zurücksetzen"], "other": [["name"], " zurücksetzen"] }]],
     "ui.project.settings": [
       [
         "kind",
@@ -3143,6 +3141,26 @@
     ],
     "ui.score.open": ["Bewerten"],
     "ui.score.session": ["Sitzung"],
+    "ui.setting.back": [
+      [
+        "origin",
+        "select",
+        {
+          "default": ["Standard verwenden"],
+          "owner": ["Einstellung der Organisation verwenden"],
+          "project": ["Einstellung des Repositorys verwenden"],
+          "other": ["Eigene Einstellung verwenden"]
+        }
+      ]
+    ],
+    "ui.setting.back.about": [
+      [
+        "known",
+        "select",
+        { "true": ["Dann gilt ", ["value"], "."], "other": ["Dann gilt der Standard von CedarLoom."] }
+      ],
+      " Es werden keine Daten gelöscht."
+    ],
     "ui.settings.all": [
       "Jede Einstellung aus CedarLooms Konfigurationsschema, die die gewählte Konfiguration enthalten darf, mit ihrem Wert dort, der Konfiguration, die sie bestimmt, und ihrem Standard. Speichern führt cedarloom config set in dieser Konfiguration aus, das das Ergebnis prüft und die Datei davor als .bak-Datei behält; Entfernen löscht den Schlüssel dort. Eine Änderung, die die Sicherheit oder das Mergen betrifft, fragt vorher nach. Die Beschreibungen stammen von cedarloom, auf Englisch."
     ],

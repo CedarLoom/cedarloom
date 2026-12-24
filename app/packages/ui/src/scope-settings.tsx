@@ -5,10 +5,21 @@ import { Link } from '@tanstack/react-router';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { RoleCards } from './agents.tsx';
 import type { Api } from './api.ts';
+import { BackLink, valueText } from './back-link.tsx';
+import type { FeatureRow } from './feature-rows.ts';
 import { FeatureGroups } from './features.tsx';
 import { FoldSection } from './fold-section.tsx';
 import { text } from './message.ts';
-import { matches, type Place, SETTING_GROUPS, type SettingGroup, type SettingRow } from './setting-rows.ts';
+import {
+  type Back,
+  backFrom,
+  matches,
+  type Place,
+  SETTING_GROUPS,
+  type SettingGroup,
+  type SettingRow,
+  valueAt,
+} from './setting-rows.ts';
 import { type FieldDraft, SettingControl } from './setting-control.tsx';
 import { draftKind, mapOf } from './setting-draft.ts';
 import { Ask, currentDraftValue, Effects, initialDraft, Outcome, useSettingChange } from './settings-form.tsx';
@@ -20,17 +31,11 @@ export type SaveRow = (row: SettingRow, field: SettingField, value: JsonValue) =
 const originText = (origin: ConfigLayer, owner: string, place: Place): string =>
   text('ui.project.origin', { origin: origin === 'owner' && place === 'owner' ? 'here' : origin, owner });
 
-// A setting's value: a switch as on or off, a list by its items, anything else as its config writes it.
+// A setting's value, one with parts of its own as its config writes it.
 const Value = ({ value }: { value: JsonValue | undefined }): ReactNode => {
   if (value === undefined) return text('ui.project.unset');
-  if (typeof value === 'boolean') return text('ui.project.switch', { on: String(value) });
-  if (typeof value !== 'object') return String(value);
-  if (value === null || Object.keys(value).length === 0) return text('ui.project.nothing');
-  return Array.isArray(value) && value.every((item) => typeof item === 'string') ? (
-    value.join(', ')
-  ) : (
-    <Code>{JSON.stringify(value)}</Code>
-  );
+  const shown = valueText(value);
+  return shown.startsWith('{') || shown.startsWith('[') ? <Code>{shown}</Code> : shown;
 };
 
 // The control starts from the place's own value, else from a single value in effect; a list starts empty, as most add to the other layers'.
@@ -93,10 +98,10 @@ interface PanelProps {
   save: SaveRow;
 }
 
-// The button that opens the editor, which takes the focus back as the editor closes, and Reset for a value the place holds.
+// The button that opens the editor, which takes the focus back as the editor closes, and the link back for a value the place holds.
 const Actions = ({
   name,
-  held,
+  back,
   open,
   busy,
   refocus,
@@ -104,7 +109,8 @@ const Actions = ({
   reset,
 }: {
   name: string;
-  held: boolean;
+  /** What applies without the place's value; null where it holds none. */
+  back: Back | null;
   open: boolean;
   busy: boolean;
   /** Counts the times the editor was left, each of which moves the focus here. */
@@ -129,22 +135,12 @@ const Actions = ({
       >
         {text('ui.project.change', { name: 'none' })}
       </Button>
-      {held && (
-        <Button
-          size="compact-xs"
-          variant="default"
-          aria-label={text('ui.project.reset', { name })}
-          disabled={busy}
-          onClick={reset}
-        >
-          {text('ui.project.reset', { name: 'none' })}
-        </Button>
-      )}
+      {back !== null && <BackLink name={name} back={back} disabled={busy} onClick={reset} />}
     </>
   );
 };
 
-// Change and Reset of a setting the picked place can hold, with the editor, the question before a change and its outcome below the row.
+// Change and the link back of a setting the picked place can hold, with the editor, the question before a change and its outcome below the row.
 const Changes = ({
   row,
   field,
@@ -173,8 +169,8 @@ const Changes = ({
     saving.reset();
     setOpen((now) => !now);
   };
-  const held = field.value !== undefined;
-  const actions = { name: row.id, held, open, busy, refocus: left, toggle, reset: () => start(null) };
+  const back = field.value === undefined ? null : row.back;
+  const actions = { name: row.id, back, open, busy, refocus: left, toggle, reset: () => start(null) };
   return children(
     <Actions {...actions} />,
     <>
@@ -188,7 +184,7 @@ const Changes = ({
   );
 };
 
-// One setting: its name and description, its value and where that comes from, Change and Reset.
+// One setting: its name and description, its value and where that comes from, Change and the link back.
 const Row = ({ row, owner, place, save }: PanelProps & { row: SettingRow }): ReactNode => {
   const { id, field, value, origin, description, copy } = row;
   const shown = (actions: ReactNode, below: ReactNode, open: boolean): ReactNode => (
@@ -241,6 +237,16 @@ export interface CloneReads {
   features: FeatureStates;
 }
 
+// What applies of a feature once `place` no longer switches it, null where it does not.
+const featureBack =
+  (read: SettingsRead, { features }: FeatureStates, place: Place) =>
+  ({ key, feature }: FeatureRow): Back | null => {
+    const path = key?.split('.') ?? [];
+    return key === null || valueAt(read.values[place], path) === undefined
+      ? null
+      : backFrom(read, place, path, features[feature]?.default);
+  };
+
 // What a group holds under the search: its rows, or the cards of the models or the features of a clone; null for nothing.
 const groupBody = (
   { client, read, clone, query, ...panel }: PanelProps & Omit<SettingsProps, 'rows' | 'field'> & { query: string },
@@ -258,7 +264,7 @@ const groupBody = (
         client={client}
         states={clone.features}
         scope={place}
-        own={read.values[place]}
+        backOf={featureBack(read, clone.features, place)}
         query={query}
       />
     );
@@ -285,7 +291,7 @@ interface SettingsProps extends PanelProps {
 // The groups that start open; a search opens every one.
 const OPEN: ReadonlySet<SettingGroup> = new Set(['work', 'merging']);
 
-/** The settings of a project or an organization by group, each with its value, where that comes from, Change and Reset, and a search over them. */
+/** The settings of a project or an organization by group, each with its value, where that comes from, Change and the link back, and a search over them. */
 export const ScopeSettings = ({ rows, field, ...rest }: SettingsProps): ReactNode => {
   const [query, setQuery] = useState(field ?? '');
   const shown = rows.filter(({ id, description }) => matches(query, id, description));

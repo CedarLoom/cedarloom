@@ -6,12 +6,12 @@ import {
   partRefusal,
   type Refusal,
   scopeRefusal,
-  type SettingValues,
 } from '@cedarloom/core';
-import { Box, Button, Code, Group, Paper, Stack, Switch, Text } from '@mantine/core';
+import { Box, Code, Group, Paper, Stack, Switch, Text } from '@mantine/core';
 import { useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, use, useEffect, useRef, useState } from 'react';
 import type { Api } from './api.ts';
+import { BackLink } from './back-link.tsx';
 import { StatusBadge } from './badge.tsx';
 import { CloneContext } from './config-clone.ts';
 import { ConfirmBox } from './confirm-box.tsx';
@@ -23,7 +23,7 @@ import { text } from './message.ts';
 import { useRequest } from './request.ts';
 import { ScopePick } from './scope-pick.tsx';
 import { Section } from './section.tsx';
-import { matches, valueAt } from './setting-rows.ts';
+import { type Back, matches } from './setting-rows.ts';
 import { Ask, saveSetting, useSettingChange } from './settings-form.tsx';
 
 // The last completed change: its findings, count (to refocus on repeat changes) and whether focus should move to its line.
@@ -293,19 +293,21 @@ const Parts = ({
     <PartItem key={part.key} client={client} feature={row.feature} part={part} states={states} scope={scope} />
   ));
 
-// Reset, which removes the feature's switch from the scope, after a confirmation where it affects security or merging.
+// The link that removes the feature's switch from the scope, after a confirmation where it affects security or merging.
 const FeatureReset = ({
   client,
   row: { feature, effects },
   settingKey,
   scope,
+  back,
   made,
 }: {
   client: Api;
   row: FeatureRow;
   settingKey: string;
   scope: ConfigScope;
-  /** Runs once the switch is removed, as Reset goes with it. */
+  back: Back;
+  /** Runs once the switch is removed, as the link goes with it. */
   made: () => void;
 }): ReactNode => {
   const queries = useQueryClient();
@@ -319,16 +321,13 @@ const FeatureReset = ({
   return (
     <Stack gap="xs" align="flex-start" mt="xs">
       {asked === null ? (
-        <Button
+        <BackLink
           ref={cancelled ? focused : undefined}
-          size="compact-xs"
-          variant="default"
-          loading={saving.sending}
-          aria-label={text('ui.project.reset', { name: feature })}
+          name={feature}
+          back={back}
+          disabled={saving.sending}
           onClick={() => start(null)}
-        >
-          {text('ui.project.reset', { name: 'none' })}
-        </Button>
+        />
       ) : (
         <Ask field={field} scope={scope} value={null} send={() => void send(null)} cancel={cancel} />
       )}
@@ -344,11 +343,12 @@ type ItemProps = {
   row: FeatureRow;
   states: FeatureStates;
   scope: ConfigScope;
-  own: SettingValues | undefined;
+  /** What applies without the scope's switch; null where it holds none. */
+  back: Back | null;
   changed: Changed | null;
   onChanged: (data: Pick<FeatureSwitched, 'findings'>, focus: boolean) => void;
 };
-const FeatureItem = ({ client, row, states, scope, own, changed, onChanged }: ItemProps): ReactNode => {
+const FeatureItem = ({ client, row, states, scope, back, changed, onChanged }: ItemProps): ReactNode => {
   const { switchRef, toggle, ...footer } = useRowToggle({ client, row, scope, onChanged });
   const refusal = row.key === null ? null : scopeRefusal(states, row.feature, scope, !row.on);
   const id = `setting-${row.feature}`;
@@ -382,12 +382,13 @@ const FeatureItem = ({ client, row, states, scope, own, changed, onChanged }: It
       {row.key !== null && (
         <RowFooter feature={row.feature} configKey={row.key} on={row.on} scope={scope} changed={changed} {...footer} />
       )}
-      {row.key !== null && own !== undefined && valueAt(own, row.key.split('.')) !== undefined && (
+      {row.key !== null && back !== null && (
         <FeatureReset
           client={client}
           row={row}
           settingKey={row.key}
           scope={scope}
+          back={back}
           made={() => onChanged({ findings: [] }, true)}
         />
       )}
@@ -396,18 +397,18 @@ const FeatureItem = ({ client, row, states, scope, own, changed, onChanged }: It
   );
 };
 
-/** The features by area with a switch each, which writes to `scope`; `own`, the settings `scope` holds, gives each it sets a Reset. */
+/** The features by area with a switch each, which writes to `scope`; `backOf` gives what applies without the switch of one that `scope` sets, else null. */
 export const FeatureGroups = ({
   client,
   states,
   scope,
-  own,
+  backOf,
   query = '',
 }: {
   client: Api;
   states: FeatureStates;
   scope: ConfigScope;
-  own?: SettingValues;
+  backOf?: (row: FeatureRow) => Back | null;
   /** Only the features whose name or key holds it show. */
   query?: string;
 }): ReactNode => {
@@ -425,7 +426,7 @@ export const FeatureGroups = ({
               row={row}
               states={states}
               scope={scope}
-              own={own}
+              back={backOf?.(row) ?? null}
               changed={changed?.feature === row.feature ? changed : null}
               onChanged={({ findings }, focus) =>
                 setChanged((now) => ({ feature: row.feature, findings, count: (now?.count ?? 0) + 1, focus }))

@@ -19,17 +19,31 @@ import { Button, Code, Group, Paper, Stack, Text, Title } from '@mantine/core';
 import { useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, use, useState } from 'react';
 import type { Api } from './api.ts';
+import { BackLink } from './back-link.tsx';
 import { CloneContext } from './config-clone.ts';
 import { Failed, focused } from './load.tsx';
 import { text } from './message.ts';
 import { type ChoiceContext, ChoiceEditor } from './model-choice.tsx';
 import { InEffect, valueText } from './role-effect.tsx';
+import { type Back, backFrom } from './setting-rows.ts';
 import { Ask, saveSetting, useSettingChange } from './settings-form.tsx';
 
 // The `models.<role>` value a config layer holds.
 const heldIn = (settings: SettingsRead, scope: ConfigScope, role: ModelRole): JsonValue | undefined => {
   const models = settings.values[scope]['models'];
   return typeof models === 'object' && models !== null && !Array.isArray(models) ? models[role] : undefined;
+};
+
+// The shipped value: the project form holds it for the roles a project may set, the user form for the others. The
+// schema holds none for the verifier, which follows review.
+const defaultOf = ({ schema }: SettingsRead, role: ModelRole): JsonValue | undefined =>
+  settingSection(schema, 'models', roleAllowedInProject(role) ? 'project' : 'user')?.properties?.[role]?.default;
+
+// What applies of the role once the layer no longer sets it, null where it does not.
+const backOf = (settings: SettingsRead, scope: ConfigScope, role: ModelRole): Back | null => {
+  if (heldIn(settings, scope, role) === undefined) return null;
+  const { origin, value } = backFrom(settings, scope, ['models', role], defaultOf(settings, role));
+  return { origin, value: value === undefined ? undefined : valueText(value) };
 };
 
 // The layer that decides the fallback, which `cedarloom config show` does not name.
@@ -51,11 +65,8 @@ const startOf = (setup: AgentSetup, role: ModelRole): ChoiceContext['start'] => 
   return { grade: grade.data ?? 'standard', candidates: allowed.length > 0 ? allowed : [fallback] };
 };
 
-// The shipped value: the project form holds it for the roles a project may set, the user form for the others. The
-// schema holds none for the verifier, which follows review.
 const Default = ({ settings, role }: { settings: SettingsRead; role: ModelRole }): ReactNode => {
-  const scope = roleAllowedInProject(role) ? 'project' : 'user';
-  const value = settingSection(settings.schema, 'models', scope)?.properties?.[role]?.default;
+  const value = defaultOf(settings, role);
   return (
     <Text size="xs" c="dimmed">
       {value === undefined ? text('ui.agents.default-derived') : text('ui.agents.default', { value: valueText(value) })}
@@ -102,13 +113,14 @@ interface EditorProps {
   scope: ConfigScope;
 }
 
-// Save and Reset while the draft differs (value), Remove while the layer holds a value.
+// Save and Reset while the draft differs (value), the link back while the layer holds a value.
 const Actions = ({
   sending,
   refused,
   value,
   valid,
-  held,
+  name,
+  back,
   cancelled,
   send,
   reset,
@@ -117,7 +129,9 @@ const Actions = ({
   refused: boolean;
   value: JsonValue | undefined;
   valid: boolean;
-  held: boolean;
+  name: string;
+  /** What applies without the layer's value; null where it holds none. */
+  back: Back | null;
   /** Whether the question before a change was cancelled, which gives the focus back. */
   cancelled: boolean;
   send: (value: JsonValue) => void;
@@ -140,16 +154,14 @@ const Actions = ({
         </Button>
       </>
     )}
-    {held && (
-      <Button
+    {back !== null && (
+      <BackLink
         ref={cancelled && value === undefined ? focused : undefined}
-        size="xs"
-        variant="default"
+        name={name}
+        back={back}
         disabled={sending || refused}
         onClick={() => send(null)}
-      >
-        {text('ui.agents.remove-value')}
-      </Button>
+      />
     )}
   </Group>
 );
@@ -202,7 +214,7 @@ const Choice = ({
   );
 };
 
-// The layer's own value in its form, written to `models.<role>` of that layer only; Remove lets the layers below hold.
+// The layer's own value in its form, written to `models.<role>` of that layer only; the link back lets the layers below hold.
 const LayerEditor = (props: EditorProps): ReactNode => {
   const { setup, settings, role, scope } = props;
   const held = heldIn(settings, scope, role);
@@ -221,7 +233,8 @@ const LayerEditor = (props: EditorProps): ReactNode => {
           refused={refused}
           value={dirty ? valueOf(role, draft) : undefined}
           valid={draft !== null && choiceValid(draft)}
-          held={held !== undefined}
+          name={text('ui.agents.role-name', { role })}
+          back={backOf(settings, scope, role)}
           cancelled={cancelled}
           send={start}
           reset={() => {

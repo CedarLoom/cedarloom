@@ -336,10 +336,6 @@ msgid "ui.agents.read-only"
 msgstr "The editor cannot show all of this value, so it stays as it is. Change it with:"
 
 #. js-lingui-explicit-id
-msgid "ui.agents.remove-value"
-msgstr "Remove from this config"
-
-#. js-lingui-explicit-id
 msgid "ui.agents.role-saved"
 msgstr "{removed, select, true {Removed {role} from the {scope} config.} other {Saved {role} in the {scope} config.}}"
 
@@ -2724,8 +2720,12 @@ msgid "ui.project.change"
 msgstr "{name, select, none {Change} other {Change {name}}}"
 
 #. js-lingui-explicit-id
-msgid "ui.project.reset"
-msgstr "{name, select, none {Reset} other {Reset {name}}}"
+msgid "ui.setting.back"
+msgstr "{origin, select, default {Use the default} owner {Use the organization's setting} project {Use the repository's setting} other {Use my own setting}}"
+
+#. js-lingui-explicit-id
+msgid "ui.setting.back.about"
+msgstr "{known, select, true {Then {value} applies.} other {Then CedarLoom's default applies.}} No data is deleted."
 
 #. js-lingui-explicit-id
 msgid "ui.project.elsewhere"
@@ -3418,7 +3418,6 @@ msgstr "Step"
 #. js-lingui-explicit-id
 msgid "ui.triggers.field.filter"
 msgstr "Filter"
-
 
 #. js-lingui-explicit-id
 msgid "ui.triggers.field.active-hours"

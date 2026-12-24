@@ -39,7 +39,6 @@ export const MESSAGE_IDS = [
   'ui.agents.order-hint',
   'ui.agents.read-only',
   'ui.agents.remove-agent',
-  'ui.agents.remove-value',
   'ui.agents.reset',
   'ui.agents.reviewer',
   'ui.agents.risk',
@@ -684,7 +683,6 @@ export const MESSAGE_IDS = [
   'ui.project.place',
   'ui.project.places',
   'ui.project.places.about',
-  'ui.project.reset',
   'ui.project.settings',
   'ui.project.state',
   'ui.project.switch',
@@ -801,6 +799,8 @@ export const MESSAGE_IDS = [
   'ui.score.many.state',
   'ui.score.open',
   'ui.score.session',
+  'ui.setting.back',
+  'ui.setting.back.about',
   'ui.settings.all',
   'ui.settings.area',
   'ui.settings.ask',
@@ -1099,7 +1099,6 @@ export interface MessagePlaceholders {
   'ui.agents.order-hint': never;
   'ui.agents.read-only': never;
   'ui.agents.remove-agent': never;
-  'ui.agents.remove-value': never;
   'ui.agents.reset': never;
   'ui.agents.reviewer': 'position';
   'ui.agents.risk': 'risk';
@@ -1755,7 +1754,6 @@ export interface MessagePlaceholders {
   'ui.project.place': 'place';
   'ui.project.places': never;
   'ui.project.places.about': never;
-  'ui.project.reset': 'name';
   'ui.project.settings': 'kind';
   'ui.project.state': 'state';
   'ui.project.switch': 'on';
@@ -1872,6 +1870,8 @@ export interface MessagePlaceholders {
   'ui.score.many.state': 'state';
   'ui.score.open': never;
   'ui.score.session': never;
+  'ui.setting.back': 'origin';
+  'ui.setting.back.about': 'known' | 'value';
   'ui.settings.all': never;
   'ui.settings.area': 'area';
   'ui.settings.ask': 'effects' | 'key' | 'removed' | 'scope' | 'value';
