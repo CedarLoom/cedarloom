@@ -15,6 +15,7 @@ import { ownerIssue } from '../ends.mts';
 import { fenced, PAUSED } from '../merge/comments.mts';
 import { hostedCandidates } from '../model-servers.mts';
 import type { Pr } from '../records/pull-request.mts';
+import { keptAt } from '../runs/end.mts';
 import { type FlowHooks, RERUN_ASKED } from '../runs/facts.mts';
 import { pickAt, pickFlow } from '../runs/plan.mts';
 import { startFlowRun } from '../runs/start.mts';
@@ -273,7 +274,7 @@ export function redRun(repo: string, base: string, head: DefaultHead | null, fix
   noteHeld(poll, `${repo} ${base}`, `${line}, fix flow run ${run.runId} of ${run.template} ${state} on ${run.branch ?? 'its branch'}${open ? `, pull request #${run.pr}` : ''}`, 'merges');
   if (run.status === 'open' || open) return step.end();
   const cause = causeOf(run)?.split('\n')[0]?.slice(0, QUOTED_CAUSE);
-  step.say(head.oid, head.failed, `flow run ${run.runId} of ${run.template} ended ${run.outcome ?? ''} without a fix that merged, and no other starts for this commit${cause ? `; its build worker found no cause in the code: ${cause}` : ''}`);
+  step.say(head.oid, head.failed, `flow run ${run.runId} of ${run.template} ended ${run.outcome ?? ''} without a fix that merged, and no other starts for this commit${cause ? `; its build worker found no cause in the code: ${cause}` : ''}${keptAt(run)}`);
 }
 // The events of default-branch runs that never turn its head red (scheduled and deploy runs); a red push run is a red default branch.
 // A release run's branch is its tag, so the read by branch never lists one.

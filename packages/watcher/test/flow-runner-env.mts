@@ -44,7 +44,7 @@ else if (args[1] === 'graphql' && args.join(' ').includes('defaultBranchRef')) o
 else if (ctl.origin && args[0] === 'api' && args[1].includes('/git/matching-refs/heads/')) { const b = args[1].split('/git/matching-refs/heads/')[1], h = head(b); out(h ? [{ ref: 'refs/heads/' + b, object: { sha: h } }] : []); }
 else if (ctl.origin && args[0] === 'pr' && args[1] === 'create') { writeFileSync(file('pr-body.md'), input); out('https://github.com/o/r/pull/7'); }
 else if (ctl.origin && args[0] === 'pr' && args[1] === 'edit') writeFileSync(file('pr-body.md'), input);
-else if (ctl.origin && args[0] === 'pr' && args[1] === 'view') out({ number: 7, url: 'https://github.com/o/r/pull/7', state: ctl.state ?? 'OPEN', author: { login: 'me' }, body: '', headRefName: ctl.branch, headRefOid: ctl.head ?? head(ctl.branch), baseRefName: 'main', isDraft: false, isCrossRepository: false, labels: ctl.labels ?? [], mergeStateStatus: 'BLOCKED', reviewDecision: '', autoMergeRequest: null, createdAt: '2026-12-01T00:00:00Z', closedAt: ctl.state === 'MERGED' ? new Date().toISOString() : null, mergedAt: ctl.state === 'MERGED' ? new Date().toISOString() : null, mergeCommit: null });
+else if (ctl.origin && args[0] === 'pr' && args[1] === 'view') out({ number: 7, url: 'https://github.com/o/r/pull/7', state: ctl.state ?? 'OPEN', author: { login: 'me' }, body: '', headRefName: ctl.branch, headRefOid: ctl.head ?? head(ctl.branch), baseRefName: 'main', isDraft: false, isCrossRepository: false, labels: ctl.labels ?? [], mergeStateStatus: 'BLOCKED', reviewDecision: '', autoMergeRequest: null, createdAt: '2026-12-01T00:00:00Z', closedAt: ctl.state === 'MERGED' ? new Date().toISOString() : null, mergedAt: ctl.state === 'MERGED' ? ctl.mergedAt ?? new Date().toISOString() : null, mergeCommit: null });
 else if (ctl.origin && args[0] === 'api' && args[1] === 'graphql' && args.join(' ').includes('statusCheckRollup')) { for (const c of ctl.checks ?? []) out(c); }
 else out('[]');
 `, { mode: 0o755 });
@@ -98,6 +98,10 @@ export const { QUESTION } = await import('@cedarloom/shared/question');
 export const { ruleHashOf, VERDICTS } = await import('@cedarloom/config/verdict');
 export const { AGENT_LINE } = await import('@cedarloom/shared/thread');
 export const { flowEnded } = await import('../src/issues.mts');
+export const { keptAt } = await import('../src/runs/end.mts');
+export const { unapproved } = await import('../src/runs/trust.mts');
+export const { runsBehind } = await import('../src/records/flow-runs.mts');
+export const { journalPath } = journal;
 export const watcher = join(root, 'state', 'cedarloom', 'watcher');
 mkdirSync(watcher, { recursive: true });
 writeFileSync(join(watcher, 'jobs.json'), '[]');
@@ -215,14 +219,12 @@ template('reviewed', 'build', [
   end('built', 'escalated'), end('found', 'stopped'), end('failed', 'failed'),
 ]);
 template('guarded-strict', 'build', guarded, { routine: { securityReview: true } });
-// Two tries at a build side by side, each on its own model; the same, then a pick of one, which the owner's gate follows, a pick that
-// changes nothing, or a combination of them.
+// Two tries at a build side by side, each on its own model; the same, then a pick of one, a pick that changes nothing, or a combination of them.
 const fan = (next: string) => ({ id: 'fan', kind: 'fanOut', writeAccess: 'workspace', text: 'Build it.', targets: [{ agent: 'claude', model: 'opus' }, { agent: 'claude', model: 'sonnet' }], transitions: { ok: next, fail: 'failed' } });
 template('fan', 'fan', [fan('built'), end('built', 'escalated'), end('failed', 'failed')]);
 const merge = (strategy: string, ok: string, id = strategy, writeAccess = 'workspace') => ({ id, kind: 'merge', writeAccess, from: 'fan', strategy, transitions: { ok, fail: 'failed' } });
 template('fan-pick', 'fan', [
-  fan('pick'), merge('pick', 'approve'),
-  { id: 'approve', kind: 'gate', writeAccess: 'read-only', role: 'gate', gateKind: 'owner', transitions: { approved: 'built', rejected: 'failed' } },
+  fan('pick'), merge('pick', 'built'),
   end('built', 'escalated'), end('failed', 'failed'),
 ]);
 template('fan-look', 'fan', [fan('look'), merge('pick', 'built', 'look', 'read-only'), end('built', 'escalated'), end('failed', 'failed')]);
@@ -304,20 +306,18 @@ export const queuedTracker = () => {
 template('sized', 'build', [{ id: 'build', kind: 'skill', skill: 'workflow', writeAccess: 'workspace', role: 'build', text: 'Build it.', transitions: { ok: 'built', fail: 'failed' } }, end('built', 'escalated'), end('failed', 'failed')]);
 
 // A look at an alert fix's task in the build role, which writes nothing, so the template needs no review; the checks gate that opens its
-// pull request, then the owner's gate.
+// pull request.
 template('alert-fix', 'build', [
   { ...skillStep('build', 'read-only', 'checks'), role: 'build' },
-  { id: 'checks', kind: 'gate', writeAccess: 'read-only', role: 'gate', gateKind: 'checks', transitions: { approved: 'approve', rejected: 'failed' } },
-  { id: 'approve', kind: 'gate', writeAccess: 'read-only', role: 'gate', gateKind: 'owner', transitions: { approved: 'done', rejected: 'failed' } },
+  { id: 'checks', kind: 'gate', writeAccess: 'read-only', role: 'gate', gateKind: 'checks', transitions: { approved: 'done', rejected: 'failed' } },
   end('done', 'done'), end('failed', 'failed'),
 ]);
 
-// A build on the build role's candidates, its review, the checks gate that opens its pull request, then the owner's gate, without the
+// A build on the build role's candidates, its review, the checks gate that opens its pull request, without the
 // security review a shipping end needs at critical.
 template('handed', 'build', [
   { id: 'build', kind: 'skill', skill: 'workflow', writeAccess: 'workspace', role: 'build', text: 'Build it.', transitions: { ok: 'review', fail: 'failed' } },
   { id: 'review', kind: 'skill', skill: 'workflow', writeAccess: 'read-only', role: 'review', agent: 'claude', model: 'opus', text: 'Review.', transitions: { approved: 'checks', findings: 'failed', fail: 'failed' } },
-  { id: 'checks', kind: 'gate', writeAccess: 'read-only', role: 'gate', gateKind: 'checks', transitions: { approved: 'approve', rejected: 'failed' } },
-  { id: 'approve', kind: 'gate', writeAccess: 'read-only', role: 'gate', gateKind: 'owner', transitions: { approved: 'done', rejected: 'failed' } },
+  { id: 'checks', kind: 'gate', writeAccess: 'read-only', role: 'gate', gateKind: 'checks', transitions: { approved: 'done', rejected: 'failed' } },
   end('done', 'escalated'), end('failed', 'failed'),
 ]);
