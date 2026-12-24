@@ -247,6 +247,7 @@ const FAKE_CODEX = `
 const { mkdirSync, writeFileSync } = require('node:fs');
 const { join } = require('node:path');
 if (process.argv[2] === '--version') { process.stdout.write('codex-cli 0.99.0\\n'); process.exit(0); }
+if (process.env.FAKE_CODEX_TOKENS === 'signed out') process.exit(1);
 const folder = join(process.env.CODEX_HOME, 'sessions', '2026', '12', '15');
 mkdirSync(folder, { recursive: true });
 const at = new Date().toISOString();
@@ -284,8 +285,11 @@ test('bench: a Codex configuration runs codex exec, reads its tokens from its se
     await runSuite(codex, { repo, k: 1, log: () => {} });
     process.env['FAKE_CODEX_TOKENS'] = '5000';
     await runSuite({ ...codex, tokenCap: 1000 }, { repo, k: 1, log: () => {} });
+    process.env['FAKE_CODEX_TOKENS'] = 'signed out';
+    await runSuite(codex, { repo, k: 1, log: () => {} });
   } finally { rmSync(user); }
-  assert.deepEqual(lines().map((l) => [labelOf(l.configuration), l.solved, l.capped, l.error, l.tokens, l.agentVersion, l.models]), [
+  assert.equal(lines()[2]!.failure, 'bench', 'a worker that never began counts for no configuration');
+  assert.deepEqual(lines().slice(0, 2).map((l) => [labelOf(l.configuration), l.solved, l.capped, l.error, l.tokens, l.agentVersion, l.models]), [
     ['codex/gpt-6.2-sol/high/full', true, false, null, { input_tokens: 300, output_tokens: 50, cache_creation_input_tokens: 0, cache_read_input_tokens: 100 }, '0.99.0', ['gpt-6.2-sol']],
     ['codex/gpt-6.2-sol/high/full', false, true, null, { input_tokens: 4900, output_tokens: 50, cache_creation_input_tokens: 0, cache_read_input_tokens: 100 }, '0.99.0', ['gpt-6.2-sol']],
   ]);

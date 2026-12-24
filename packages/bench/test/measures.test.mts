@@ -49,12 +49,31 @@ test('bench measures: a value\'s likely range, the best, and what a clear answer
   const minutes = (c: Configuration, list: number[]) => list.map((n, i) => run(`t${i}`, c, true, { wallMs: n * 60_000, spend: spend(0.5) }));
   const [all] = partsOf([...minutes(A, [1, 2, 3]), ...minutes(B, [2, 4, 3])], nobody);
   const time = row(all!, 'time');
-  assert.deepEqual(time.setups.map((s) => [s.value, s.low, Math.round(s.high!)]), [[120_000, 0, 269_060], [180_000, 30_940, 329_060]].map(([v, l, h]) => [v, l === 0 ? 0 : time.setups[1]!.low, h]));
-  assert.equal(Math.round(time.setups[1]!.low!), 30_940);
+  assert.deepEqual(time.setups.map((s) => [s.value, Math.round(s.low!), Math.round(s.high!)]), [[120_000, 0, 269_060], [180_000, 30_940, 329_060]]);
   assert.deepEqual([time.best, time.verdict, time.more], [LA, 'close', { tries: 36, usd: 18, ms: 5_400_000 }]);
   // The same difference on each of 6 tasks is clear, as the sign test has it; on 5 it is not, and more tries do not tell.
   const same = (n: number) => row(partsOf([...minutes(A, Array(n).fill(1)), ...minutes(B, Array(n).fill(2))], nobody)[0]!, 'time');
   assert.deepEqual([same(6), same(5)].map((r) => [r.best, r.verdict, r.more]), [[LA, 'clear', null], [LA, 'close', null]]);
+});
+
+test('bench measures: a setup with a solved try that has no judge score has no score, not that of its failed tries', () => {
+  const judge = { score: 0.5, reason: 'Slow.', by: 'codex/gpt' };
+  const [all] = partsOf(['t1', 't2', 't3'].flatMap((t) => [run(t, A, false), run(t, A, true), run(t, B, true, { judge }), run(t, B, false)]), nobody);
+  assert.deepEqual([values(all!, 'score'), row(all!, 'score').best, values(all!, 'scoreSpread')[0]], [[null, 0.25], null, null]);
+});
+
+test('bench measures: a setup is not the best where another clearly leads on the tasks both ran', () => {
+  // Of the 8 tasks both ran A solves none and B 6; A alone ran 40 more and solved each.
+  const shared = Array.from({ length: 8 }, (_, i) => i), alone = Array.from({ length: 40 }, (_, i) => run(`own${i}`, A, true));
+  const [all] = partsOf([...shared.map((i) => run(`t${i}`, A, false)), ...shared.map((i) => run(`t${i}`, B, i < 6)), ...alone], nobody);
+  const solved = row(all!, 'solved');
+  assert.deepEqual([solved.setups.map((s) => s.value!.toFixed(2)), solved.best, solved.verdict, solved.more], [['0.83', '0.75'], null, 'close', null]);
+});
+
+test('bench measures: a crash that named no model counts for the model its setup ran before it', () => {
+  const at = (minute: string, more: Partial<Run>) => run('t1', A, more.error === undefined, { at: `2026-12-02T00:${minute}:00.000Z`, ...more });
+  const [all] = partsOf([at('01', { models: ['claude-opus-5'] }), at('02', { error: 'exit 1', failure: 'crash' }), at('03', { models: ['claude-opus-5-6'] })], nobody);
+  assert.deepEqual(all!.setups.map((s) => [s.setup, s.solved, s.tries]), [[`${LA} [claude-opus-5]`, 1, 2], [`${LA} [claude-opus-5-6]`, 1, 1]]);
 });
 
 test('bench measures: the report splits by risk class, size and language', () => {
@@ -96,7 +115,7 @@ test('bench facts: a run\'s cost, waiting time and repeated calls come from its 
     ];
     const project = join(root, 'claude', 'projects', cwd.replace(/[^a-zA-Z0-9]/g, '-'));
     mkdirSync(project, { recursive: true });
-    writeFileSync(join(project, `${id}.jsonl`), [...call(1, 'Bash', { command: 'npm test' }, 0, 4), ...call(2, 'Bash', { command: 'npm test' }, 5, 8)].map((l) => JSON.stringify(l) + '\n').join(''));
+    writeFileSync(join(project, `${id}.jsonl`), [...call(1, 'Bash', { command: 'npm test' }, 0, 4), ...call(2, 'Bash', { command: 'npm test' }, 2, 8)].map((l) => JSON.stringify(l) + '\n').join(''));
   };
   session('aaaaaaaa-0000-4000-8000-000000000001', join(realpathSync(dir), 'repo'));
   session('aaaaaaaa-0000-4000-8000-000000000002', join(realpathSync(root), 'elsewhere'));
@@ -104,6 +123,6 @@ test('bench facts: a run\'s cost, waiting time and repeated calls come from its 
   writeFileSync(ccusage, `console.log(JSON.stringify({ sessions: ['1', '2'].map((n) => ({ sessionId: 'aaaaaaaa-0000-4000-8000-00000000000' + n, totalTokens: 300, modelBreakdowns: [{ modelName: 'claude-opus-5-6', cost: Number(n) * 0.5, inputTokens: 200, outputTokens: 100, cacheCreationTokens: 0, cacheReadTokens: 0 }] })) }));`);
   const env = { ...process.env, CLAUDE_CONFIG_DIR: join(root, 'claude'), XDG_STATE_HOME: join(root, 'state') };
   const facts = await factsOf(dir, at(-10), 60_000, env, ccusage);
-  assert.deepEqual(facts, { spend: [{ agent: 'claude', model: 'claude-opus-5-6', tokens: { input_tokens: 200, output_tokens: 100, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 }, usd: 0.5 }], waitMs: 7000, repeats: 1 });
+  assert.deepEqual(facts, { spend: [{ agent: 'claude', model: 'claude-opus-5-6', tokens: { input_tokens: 200, output_tokens: 100, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 }, usd: 0.5 }], waitMs: 8000, repeats: 1 });
   assert.equal((await factsOf(dir, at(-10), 60_000, env, '')).spend![0]!.usd, null);
 });

@@ -1,7 +1,7 @@
 // The measures that decide between the configurations of a bench: what each try gives, and per configuration its value with a likely
 // range, the best one and what a clear answer would take. The report and the runs' JSON read them here, so both say the same.
 import { RISKS, SIZES } from '@cedarloom/shared/ranks';
-import { counts, type Run, rowsOf, SEVERITIES, SIGN_TASKS, spent, t975, taskKey } from '@cedarloom/watcher/bench-lines';
+import { counts, type Run, rowsOf, SEVERITIES, SIGN_TASKS, t975, taskKey, tokensOf } from '@cedarloom/watcher/bench-lines';
 import { median } from '@cedarloom/watcher/tasks';
 
 // The owner's score of a try from 0 to 1 by its trial, null where they gave none.
@@ -22,8 +22,6 @@ export function scoreOf(r: Run, owner: Owner): Score | null {
   return r.judge === undefined ? null : { value: r.judge.score, by: 'judge', reason: r.judge.reason };
 }
 
-// The tokens of a run: those its sessions gave, or the usage scan's where it saw more, as a reviewer on another CLI.
-export const tokensOf = (r: Run): number => Math.max(spent(r.tokens), (r.spend ?? []).reduce((n, s) => n + spent(s.tokens), 0));
 // Its list-price dollars; null where one of its models has no price or its cost was not read.
 export const usdOf = (r: Run): number | null => (r.spend ?? []).reduce<number | null>((n, s) => (n === null || s.usd === null ? null : n + s.usd), r.spend === undefined ? null : 0);
 
@@ -76,14 +74,14 @@ const MEASURES: Measure[] = [
 const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
 const mean = (xs: number[]) => sum(xs) / xs.length;
 // A measure's part of each task: the value is the sum of the ys over the sum of the xs, a mean with each x 1. null where it has none, or
-// where a cost of one of its tries is not known, which would read too low.
+// where the cost or score of one of its tries is not known: the others alone would read too low, as failed tries always have a score.
 type Shares = Map<string, { y: number; x: number }>;
 function sharesOf(measure: Measure, tries: Tried[]): Shares | null {
   const parts: Shares = new Map();
   for (const [task, own] of Map.groupBy(tries, (t) => taskKey(t.r))) {
     const all = own.map(measure.of), read = all.filter((v) => v !== null);
+    if ((measure.join === 'solved' || measure.unit === 'score' || measure.unit === 'usd') && read.length < all.length) return null;
     if (measure.join === 'solved') {
-      if (read.length < all.length) return null;
       parts.set(task, { y: sum(read), x: own.filter((t) => t.r.solved).length });
     } else if (measure.join === 'spread') {
       if (read.length > 1) parts.set(task, { y: Math.sqrt(sum(read.map((v) => (v - mean(read)) ** 2)) / (read.length - 1)), x: 1 });
@@ -103,21 +101,22 @@ function rangeOf(parts: Shares, unit: Unit): { value: number; low: number | null
   return { value, low: Math.max(0, value - half), high: Math.min(top, value + half) };
 }
 
-// Whether two configurations differ on the tasks both have, by the paired interval of report, and how many times the tries per task would
+// Whether a is better than b (won) or worse (lost) on the tasks both have, by the paired interval of report, and else how many times the tries per task would
 // likely tell them apart: the interval narrows with the square root of the tries. A lower bound, as the spread between tasks does not
 // shrink with them; null where more tries cannot tell: fewer than 2 shared tasks, no difference, or one and the same on each task.
-function apart(a: Shares, b: Shares): { clear: boolean; factor: number | null } {
+function apart(a: Shares, b: Shares, better: 'high' | 'low'): { result: 'won' | 'lost' | 'open'; factor: number | null } {
   const both = [...a.keys()].filter((t) => b.has(t)), n = both.length;
   const [pa, pb] = [both.map((t) => a.get(t)!), both.map((t) => b.get(t)!)];
   const [xa, xb] = [sum(pa.map((p) => p.x)) / n, sum(pb.map((p) => p.x)) / n];
-  if (n < 2 || !xa || !xb) return { clear: false, factor: null };
-  const [ra, rb] = [ratio(pa), ratio(pb)], difference = Math.abs(ra - rb);
+  if (n < 2 || !xa || !xb) return { result: 'open', factor: null };
+  const [ra, rb] = [ratio(pa), ratio(pb)], difference = Math.abs(ra - rb), side = ra > rb === (better === 'high') ? 'won' as const : 'lost' as const;
   const each = pa.map((p, i) => (p.y - ra * p.x) / xa - (pb[i]!.y - rb * pb[i]!.x) / xb);
   const half = t975(n - 1) * Math.sqrt(sum(each.map((d) => d ** 2)) / (n - 1) / n);
   // Rounding leaves a last bit: 3/10 - 1/10 and 2/10 differ in it.
-  if (difference < 1e-9) return { clear: false, factor: null };
-  if (half < 1e-9 * Math.max(1, difference)) return { clear: n >= SIGN_TASKS, factor: null };
-  return { clear: difference > half, factor: (half / difference) ** 2 };
+  if (difference < 1e-9) return { result: 'open', factor: null };
+  if (half < 1e-9 * Math.max(1, difference)) return { result: n >= SIGN_TASKS ? side : 'open', factor: null };
+  // On the shared tasks a trails, so more tries would not show it ahead.
+  return { result: difference > half ? side : 'open', factor: side === 'won' ? (half / difference) ** 2 : null };
 }
 
 // The most tries per task a suite runs (--k).
@@ -126,8 +125,8 @@ const MAX_K = 99;
 type More = { tries: number; usd: number | null; ms: number };
 export type Row = { key: string; group: string; unit: Unit; better: 'high' | 'low'; best: string | null; verdict: 'clear' | 'close' | null; more: More | null; setups: { setup: string; value: number | null; low: number | null; high: number | null }[] };
 
-// The row of measure over the tries of each configuration: each one's value and likely range, the best one (none on a tie at the top, or
-// with one configuration to compare), and whether it is clearly better than every other.
+// The row of measure over the tries of each configuration: each one's value and likely range, the best one (none on a tie at the top, with
+// one configuration to compare, or where another is clearly better on the tasks both have), and whether it is clearly better than every other.
 function rowFor(measure: Measure, tries: Map<string, Tried[]>): Row {
   const { key, group, unit, better, join } = measure;
   const parts = new Map([...tries].map(([setup, own]) => [setup, sharesOf(measure, own)]));
@@ -144,7 +143,8 @@ function rowFor(measure: Measure, tries: Map<string, Tried[]>): Row {
   if (first === undefined || second === undefined) return { ...base, best: null, verdict: null, more: null };
   const best = Math.abs(first.value - second.value) < 1e-9 ? null : first.setup;
   if (join === 'median' || join === 'slowest') return { ...base, best, verdict: null, more: null };
-  const open = ranked.slice(1).map((s) => ({ setup: s.setup, ...apart(parts.get(first.setup)!, parts.get(s.setup)!) })).filter((o) => !o.clear);
+  const others = ranked.slice(1).map((s) => ({ setup: s.setup, ...apart(parts.get(first.setup)!, parts.get(s.setup)!, better) })), open = others.filter((o) => o.result === 'open');
+  if (best === null || others.some((o) => o.result === 'lost')) return { ...base, best: null, verdict: 'close', more: null };
   if (!open.length) return { ...base, best, verdict: 'clear', more: null };
   const own = tries.get(first.setup)!, tasks = parts.get(first.setup)!.size, k = own.length / tasks;
   const wanted = open.some((o) => o.factor === null) ? null : Math.ceil(k * Math.max(...open.map((o) => o.factor!)));

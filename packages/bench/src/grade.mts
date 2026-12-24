@@ -82,14 +82,14 @@ export function findingsLeft(task: string, diff: string, reviewer: Candidate | u
   if (found === undefined || !found.every((f): f is Defect => isObject(f) && SEVERITIES.includes(f['severity'] as Defect['severity']) && text(f['text']))) return null;
   if (!found.length) return [];
   const kept = listIn(call(judge, [JUDGE_ASK, '', 'The findings:', ...found.map((f, i) => `${i + 1}. ${f.text}`), '', ...work].join('\n')).text, 'confirmed');
-  return kept === undefined ? null : found.filter((_, i) => kept.includes(i + 1)).map(({ severity, text }) => ({ severity, text }));
+  return kept === undefined ? null : found.filter((_, i) => kept.includes(i + 1)).map(({ severity, text }) => ({ severity, text: redact(text) }));
 }
 
 // The judge's score of a solved run's final diff, with why; null without a judge or where the answer holds none. A failed call throws.
 export function judged(task: string, diff: string, judge: Candidate | undefined, call: Judge = runChild): NonNullable<Run['judge']> | null {
   if (!judge) return null;
   const answer = lineIn(call(judge, [SCORE_ASK, '', ...workOf(task, diff)].join('\n')).text, (v): v is { score: number; reason: string } => typeof v['score'] === 'number' && v['score'] >= 0 && v['score'] <= 1 && text(v['reason']));
-  return answer === undefined ? null : { score: answer.score, reason: answer.reason.slice(0, 500), by: modelLabel(judge as Reviewer) };
+  return answer === undefined ? null : { score: answer.score, reason: redact(answer.reason).slice(0, 500), by: modelLabel(judge as Reviewer) };
 }
 
 // A prompt's screen: the reference tests that grade a task are shown with its prompt, and a reviewer lists each interface a test asserts

@@ -141,7 +141,7 @@ async function read(scan: Scan) {
         const item = open.shift();
         if (item?.tool !== undefined) measured?.result('antigravity', project, session, item.tool, resultChars(step.content));
         if (item) {
-          if (item.from !== undefined && time) item.rows[0]!.wall_ms += Math.max(0, Date.parse(time) - item.from);
+          if (item.from !== undefined && time) scan.timed(item.rows[0]!, item.from, Date.parse(time));
           if (step.status === 'ERROR') for (const row of item.rows) row.errors++;
           else if (item.skill) skill.use(item.skill);
           if (item.subagent && typeof step.content === 'string') {

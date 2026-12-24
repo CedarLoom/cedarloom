@@ -27,7 +27,8 @@ export type Credited = Spent & { by: Map<string, number> };
 type Exact = { usd?: number };
 // wall_ms: a tool call's time to its result, a skill's from its load to the last record before the next load, prompt or end, a subagent's
 // from its spawn to its result or, when it ran on in the background, to its transcript's last record; summed over the row's calls.
-export type Usage = { agent: Agent; project: string; session: string; day: string; kind: Kind; name: string; count: number; errors: number; last_used: string; wall_ms: number; repeats?: number; ci_waits?: [string, string][] } & Credited & Exact;
+// spans: with --spans, the start and end of each tool call, in epoch milliseconds.
+export type Usage = { agent: Agent; project: string; session: string; day: string; kind: Kind; name: string; count: number; errors: number; last_used: string; wall_ms: number; repeats?: number; ci_waits?: [string, string][]; spans?: [number, number][] } & Credited & Exact;
 export type CallRow = { agent: Agent; repo: string | null; kind: Kind; name: string; count: number; errors: number; sessions: number; last_used: string; wall_ms: number; plugin: string | null; mcp_server?: string; cost_usd: number | null; estimated: boolean } & Spent;
 // subagent_type: the type a subagent's transcript names (Claude Code's agentType, Codex's agent_role), where it names one.
 export type Tokens = { agent: Agent; project: string; session: string; day: string; model: string; account: string | null; subagent: boolean; subagent_type?: string } & Spent & Exact;
@@ -86,7 +87,7 @@ export type Scan = ReturnType<typeof scanOf>;
 
 // The state of one scan. agent, worktree and temp: the scan's options; from: the first time it counts, in ms; scores: count each tool's
 // repeated calls (features.scores); context: measure what fills each session's context (monitor.context).
-export function scanOf(options: { agent?: string | undefined; worktree?: string | undefined; temp?: string | undefined; from: number; scores: boolean; context: boolean }) {
+export function scanOf(options: { agent?: string | undefined; worktree?: string | undefined; temp?: string | undefined; from: number; scores: boolean; context: boolean; spans?: boolean | undefined }) {
   const { from, scores, worktree } = options;
   const wanted = (agent: Agent) => options.agent === undefined || options.agent === agent;
   // Resolved, so that a trailing separator or a .. names the same folder.
@@ -162,12 +163,16 @@ export function scanOf(options: { agent?: string | undefined; worktree?: string 
       addSpent(cell, part);
     }), subagentIs: (named) => { if (type === undefined) for (const cell of own.values()) cell.subagent = named; } };
   };
+  const timed = (row: Usage, start: number, end: number) => {
+    row.wall_ms += Math.max(0, end - start);
+    if (options.spans) (row.spans ??= []).push([start, Math.max(start, end)]);
+  };
   // The time of a tool call to its result; a result that comes again, in a resumed session, counts once.
   const began = (call: string, row: Usage, time: string) => { running.set(call, { row, from: Date.parse(time) }); };
   const done = (call: unknown, time: string) => {
     const run = running.get(call as string);
     if (!run) return;
-    run.row.wall_ms += Math.max(0, Date.parse(time) - run.from);
+    timed(run.row, run.from, Date.parse(time));
     running.delete(call as string);
   };
   // A file's records; a line that is not JSON counts as skipped. Unknown records and fields are ignored: no agent documents its transcript format.
@@ -178,7 +183,7 @@ export function scanOf(options: { agent?: string | undefined; worktree?: string 
     }
   }
   const scan = {
-    from, worktree, temp, wanted, below, skip, recent, timeOf, note, counter, records, usage, tokens, cells, messages, calls, began, done, cwds, read, measured,
+    from, worktree, temp, wanted, below, skip, recent, timeOf, note, counter, records, usage, tokens, cells, messages, calls, began, done, timed, cwds, read, measured,
     // The ids of the transcripts whose tokens count for a session, by agent and session, where they are not the session's own id alone.
     parts: new Map<string, string[]>(),
     // Each tool call's tool, by call id, for the size of its result.

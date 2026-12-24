@@ -112,13 +112,13 @@ export const rowOf = (r: Run) => `${labelOf(r.configuration)}${r.models ? ` [${r
 
 // The row of each of runs: rowOf, and, where a configuration that names a reviewer ran under more than one reviewers' model, that
 // model too, so its alias is not pooled either. Until then a run that reached no review stays in the one row.
-// A run that ended with an error before it named a model is of the one model its configuration's other runs ran, so it counts beside them.
+// A run that ended with an error before it named a model is of the model its configuration's run before it ran, else the first one's after
+// it, so it counts beside them.
 export function rowsOf(all: Run[]): (r: Run) => string {
-  const models = new Map<string, Map<string, string[]>>();
-  for (const r of all) if (r.models) models.set(labelOf(r.configuration), (models.get(labelOf(r.configuration)) ?? new Map<string, string[]>()).set(r.models.join('+'), r.models));
+  const ran = Map.groupBy(all.filter((r) => r.models).toSorted((a, b) => a.at.localeCompare(b.at)), (r) => labelOf(r.configuration));
   const named = (r: Run): Run => {
-    const ran = r.error === null || r.models ? undefined : models.get(labelOf(r.configuration));
-    return ran?.size === 1 ? { ...r, models: [...ran.values()][0]! } : r;
+    const own = r.error === null || r.models ? undefined : ran.get(labelOf(r.configuration));
+    return own ? { ...r, models: (own.findLast((o) => o.at <= r.at) ?? own[0]!).models! } : r;
   };
   const runs = all.map(named);
   const reviews = new Map<string, Set<string>>();
@@ -164,6 +164,10 @@ export function changes(runs: Run[]): string[] {
 // The tokens a cap and a cell count: input, output and cache writes.
 export const spent = (t: Tokens) => t.input_tokens + t.output_tokens + t.cache_creation_input_tokens;
 
+// The tokens of a run: those its sessions gave, or the usage scan's where it saw more, as a reviewer on another CLI; null where none was
+// read, as a session always uses some.
+export const tokensOf = (r: Run): number | null => Math.max(spent(r.tokens), (r.spend ?? []).reduce((n, s) => n + spent(s.tokens), 0)) || null;
+
 // The 97.5% quantile of Student's t by degrees of freedom, for a two-sided 95% interval: 1 to 30, then 40, 60 and 120. A count
 // between two listed ones, or past 120, takes the lower one's, the wider interval.
 const T975: [number, number][] = [[1, 12.706], [2, 4.303], [3, 3.182], [4, 2.776], [5, 2.571], [6, 2.447], [7, 2.365], [8, 2.306], [9, 2.262], [10, 2.228], [11, 2.201], [12, 2.179], [13, 2.16], [14, 2.145], [15, 2.131], [16, 2.12], [17, 2.11], [18, 2.101], [19, 2.093], [20, 2.086], [21, 2.08], [22, 2.074], [23, 2.069], [24, 2.064], [25, 2.06], [26, 2.056], [27, 2.052], [28, 2.048], [29, 2.045], [30, 2.042], [40, 2.021], [60, 2], [120, 1.98]];
@@ -190,16 +194,15 @@ export const taskKey = (r: Run) => JSON.stringify([(r.repo ?? ENTRY.exec(r.task)
 // value) and 95% interval. Per two configurations, on the tasks both ran: the paired difference, the mean of the per-task differences
 // of the shares, with its error and interval; separable when the interval holds no 0. With the same difference on each task the
 // interval has no width, so it is separable only from SIGN_TASKS tasks on.
-export function report(all: Run[], suite?: string, since?: string) {
+export function report(all: Run[], suite?: string, since?: string, row = rowsOf(all)) {
   const taken = all.filter((r) => (suite === undefined || r.suite === suite) && (since === undefined || r.at >= since));
   const runs = taken.filter(counts);
-  const row = rowsOf(runs);
   const byConfiguration = new Map<string, Map<string, { solved: number; k: number }>>();
   // Per configuration: its tokens, its time, and its fix rounds over its flow runs.
-  const sums = new Map<string, { tokens: number; wallMs: number; rounds: number; flowed: number }>();
+  const sums = new Map<string, { tokens: number | null; wallMs: number; rounds: number; flowed: number }>();
   for (const r of runs) {
-    const sum = sums.get(row(r)) ?? { tokens: 0, wallMs: 0, rounds: 0, flowed: 0 };
-    sums.set(row(r), { tokens: sum.tokens + spent(r.tokens), wallMs: sum.wallMs + r.wallMs, rounds: sum.rounds + (r.rounds ?? 0), flowed: sum.flowed + (r.rounds === undefined ? 0 : 1) });
+    const used = tokensOf(r), sum = sums.get(row(r)) ?? { tokens: 0, wallMs: 0, rounds: 0, flowed: 0 };
+    sums.set(row(r), { tokens: sum.tokens === null || used === null ? null : sum.tokens + used, wallMs: sum.wallMs + r.wallMs, rounds: sum.rounds + (r.rounds ?? 0), flowed: sum.flowed + (r.rounds === undefined ? 0 : 1) });
     const tasks = byConfiguration.get(row(r)) ?? new Map<string, { solved: number; k: number }>();
     const task = taskKey(r);
     const cell = tasks.get(task) ?? { solved: 0, k: 0 };
@@ -211,7 +214,7 @@ export function report(all: Run[], suite?: string, since?: string) {
     const { mean, se, low, high } = estimate([...shares.get(configuration)!.values()]);
     const solved = [...tasks.values()].reduce((n, c) => n + c.solved, 0);
     const { tokens, wallMs, rounds, flowed } = sums.get(configuration)!;
-    return { configuration, tasks: tasks.size, runs: [...tasks.values()].reduce((n, c) => n + c.k, 0), solved, rate: mean, se, low, high, tokensPerSolved: solved ? Math.round(tokens / solved) : null, minutesPerSolved: solved ? Math.round(wallMs / solved / 60_000) : null, roundsPerRun: flowed ? rounds / flowed : null };
+    return { configuration, tasks: tasks.size, runs: [...tasks.values()].reduce((n, c) => n + c.k, 0), solved, rate: mean, se, low, high, tokensPerSolved: solved && tokens !== null ? Math.round(tokens / solved) : null, minutesPerSolved: solved ? Math.round(wallMs / solved / 60_000) : null, roundsPerRun: flowed ? rounds / flowed : null };
   });
   const labels = [...shares.keys()];
   const differences = labels.flatMap((a, i) => labels.slice(i + 1).flatMap((b) => {
@@ -227,9 +230,11 @@ export function report(all: Run[], suite?: string, since?: string) {
 
 // The report of each risk class that has runs, and of the runs of unknown risk.
 export function reportByRisk(all: Run[], suite?: string, since?: string) {
+  // One model of a crashed run in each class.
+  const row = rowsOf(all);
   return [...RISKS, 'unknown' as const].flatMap((risk) => {
     const mine = all.filter((r) => (r.risk ?? 'unknown') === risk);
-    return mine.length ? [{ risk, ...report(mine, suite, since) }] : [];
+    return mine.length ? [{ risk, ...report(mine, suite, since, row) }] : [];
   });
 }
 

@@ -14,7 +14,7 @@ const SPAWNS = new Set(['Agent', 'Task', 'spawn_agent', 'wait_agent', 'invoke_su
 // fails, as with monitor.scripts off. repeats is absent while features.scores is off.
 export async function factsOf(dir: string, since: string, wallMs: number, env: Env, ccusage: string): Promise<Pick<Run, 'spend' | 'waitMs' | 'repeats'>> {
   const folder = realpathSync(dir);
-  const { usage, tokens } = await scanRows(['--since', since, '--worktree', folder, '--temp', folder, '--ccusage', ccusage], env);
+  const { usage, tokens } = await scanRows(['--since', since, '--worktree', folder, '--temp', folder, '--ccusage', ccusage, '--spans'], env);
   if (!tokens.length) return {};
   const spend = new Map<string, Spend>();
   for (const row of tokens) {
@@ -23,9 +23,13 @@ export async function factsOf(dir: string, since: string, wallMs: number, env: E
     spend.set(key, was === undefined ? { agent, model, tokens: usageOf(row), usd } : { ...was, tokens: sumOf(was.tokens, usageOf(row)), usd: was.usd === null || usd === null ? null : was.usd + usd });
   }
   const tools = usage.filter((r) => r['kind'] === 'tool'), repeated = tools.filter((r) => typeof r['repeats'] === 'number');
-  // Calls that ran side by side each count in full, so together they can outlast the run.
-  const waited = tools.reduce((n, r) => n + (SPAWNS.has(String(r['name'])) ? 0 : Number(r['wall_ms'])), 0);
-  return { spend: [...spend.values()], waitMs: Math.min(wallMs, Math.round(waited)), ...(repeated.length || !tools.length ? { repeats: repeated.reduce((n, r) => n + Number(r['repeats']), 0) } : {}) };
+  // Calls that ran side by side count once.
+  let waited = 0, until = 0;
+  for (const [from, to] of tools.flatMap((r) => (SPAWNS.has(String(r['name'])) ? [] : (r['spans'] ?? []) as [number, number][])).toSorted(([a], [b]) => a - b)) {
+    waited += Math.max(0, to - Math.max(from, until));
+    until = Math.max(until, to);
+  }
+  return { spend: [...spend.values()], waitMs: Math.min(wallMs, waited), ...(repeated.length || !tools.length ? { repeats: repeated.reduce((n, r) => n + Number(r['repeats']), 0) } : {}) };
 }
 
 // The files and lines the staged diff of clone since start changes; a binary file counts no line.
