@@ -7,6 +7,7 @@ import { Empty, Listing } from './listing.tsx';
 import { Load } from './load.tsx';
 import { useRefresh, useSecond } from './refresh.tsx';
 import { elapsedText, progressOf } from './run-progress.ts';
+import { reviewRounds } from './review-rounds.ts';
 import { findingsSum } from './score-parts.ts';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
@@ -59,14 +60,12 @@ export const LoadRuns = ({
 );
 
 type Counts = Parameters<typeof findingsSum>[0];
+// The findings taken, of those raised where that is known.
+const takenText = (taken: number, raised: number | null): string =>
+  text('ui.runs.findings', { taken: String(taken), raised: raised === null ? 'none' : String(raised) });
 // The findings a verdict's session took, of those its reviewers raised where the verdict says; empty for a verdict that counts none.
 const findingsText = (findings: Counts | undefined, raised: Counts | undefined): string =>
-  findings === undefined
-    ? ''
-    : text('ui.runs.findings', {
-        taken: String(findingsSum(findings)),
-        raised: raised === undefined ? 'none' : String(findingsSum(raised)),
-      });
+  findings === undefined ? '' : takenText(findingsSum(findings), raised === undefined ? null : findingsSum(raised));
 
 // How the run reads as a step does: running until it ends, then by its outcome.
 const runStatus = ({ endedAt, outcome }: Pick<Run, 'endedAt' | 'outcome'>): string => {
@@ -107,6 +106,20 @@ const RunningStep = ({ step, runs }: { step: Run['steps'][number]; runs: readonl
   );
 };
 
+// How a step or run stands, and why where the run recorded it.
+const StepOutcome = ({ status, reason }: { status: string; reason: string | undefined }): ReactNode => (
+  <Stack gap={2} align="flex-start">
+    <StatusBadge kind="step" status={status}>
+      {text('ui.runs.step-status', { status })}
+    </StatusBadge>
+    {reason !== undefined && (
+      <Text size="xs" c="dimmed">
+        {reason}
+      </Text>
+    )}
+  </Stack>
+);
+
 // A run's trigger, agent, head commit, status, total time and artifacts, and its running step.
 const RunSummary = ({ run, runs }: { run: Run; runs: readonly Run[] }): ReactNode => {
   const now = useSecond();
@@ -124,9 +137,7 @@ const RunSummary = ({ run, runs }: { run: Run; runs: readonly Run[] }): ReactNod
           ) : null}
         </Field>
         <Field field="status">
-          <StatusBadge kind="step" status={status}>
-            {text('ui.runs.step-status', { status })}
-          </StatusBadge>
+          <StepOutcome status={status} reason={run.reason ?? undefined} />
         </Field>
         <Field field="duration">{run.startedAt === null ? null : durationText(end - Date.parse(run.startedAt))}</Field>
         <Field field="artifacts">{tokensText(run.artifacts.length)}</Field>
@@ -159,20 +170,6 @@ const modelRows = ({ runId, models }: Run): [string, ...ReactNode[]][] => [
   ]),
 ];
 
-// How a step stands, and why where the run recorded it.
-const StepOutcome = ({ status, reason }: { status: string; reason: string | undefined }): ReactNode => (
-  <Stack gap={2} align="flex-start">
-    <StatusBadge kind="step" status={status}>
-      {text('ui.runs.step-status', { status })}
-    </StatusBadge>
-    {reason !== undefined && (
-      <Text size="xs" c="dimmed">
-        {reason}
-      </Text>
-    )}
-  </Stack>
-);
-
 // Each finding of the verdicts, by file and line.
 const FindingTable = ({ runs }: { runs: readonly Run[] }): ReactNode => (
   <Section title={text('ui.tasks.section', { section: 'findings' })}>
@@ -195,12 +192,34 @@ const FindingTable = ({ runs }: { runs: readonly Run[] }): ReactNode => (
   </Section>
 );
 
-// The models of the runs, then their steps in the order they started, then their verdicts and findings.
-const RunTables = ({ runs }: { runs: readonly Run[] }): ReactNode => (
+// Each round of the review loops of the runs: what it found, its workers' tokens and its time; nothing for runs without one.
+const RoundTable = ({ runs, jobs }: { runs: readonly Run[]; jobs: Task['jobs'] }): ReactNode => {
+  const rows = runs.flatMap((run) =>
+    reviewRounds(run, jobs).map(({ round, start, end, found, tokens }): [string, ...ReactNode[]] => [
+      `${run.runId} ${String(round)}`,
+      String(round),
+      <When key="started" time={start} />,
+      durationText(end === null ? null : Date.parse(end) - Date.parse(start)),
+      found === null ? '' : takenText(found.taken, found.raised),
+      tokensText(tokens),
+    ]),
+  );
+  if (rows.length === 0) return null;
+  return (
+    <Section title={text('ui.tasks.section', { section: 'rounds' })}>
+      <Listing columns={['round', 'started', 'duration', 'findings', 'tokens']} numbers={['tokens']} rows={rows} />
+    </Section>
+  );
+};
+
+// The models of the runs, then the rounds of their review loops and their steps in the order they started, then their verdicts and
+// findings.
+const RunTables = ({ runs, jobs }: { runs: readonly Run[]; jobs: Task['jobs'] }): ReactNode => (
   <>
     <Section title={text('ui.tasks.section', { section: 'models' })}>
       <Listing columns={['step', 'model', 'source']} empty={text('ui.empty')} rows={runs.flatMap(modelRows)} />
     </Section>
+    <RoundTable runs={runs} jobs={jobs} />
     <Section title={text('ui.tasks.section', { section: 'steps' })}>
       <Listing
         columns={['step', 'model', 'started', 'duration', 'outcome']}
@@ -257,7 +276,7 @@ export const TaskRuns = ({ task, client }: { task: Task; client: Api }): ReactNo
             {runs.map((run) => (
               <RunSummary key={run.runId} run={run} runs={runs} />
             ))}
-            <RunTables runs={runs} />
+            <RunTables runs={runs} jobs={task.jobs} />
           </>
         )}
       </LoadRuns>

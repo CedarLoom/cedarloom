@@ -15,6 +15,7 @@ const runOf = (steps: Run['steps']): Run => ({
   runId: 'r',
   repo: null,
   outcome: null,
+  reason: null,
   startedAt: null,
   endedAt: null,
   trigger: null,

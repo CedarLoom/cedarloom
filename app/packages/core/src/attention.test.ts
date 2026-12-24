@@ -235,13 +235,33 @@ describe('attention rows of jobs', () => {
     const tasks = [
       {
         ...task,
-        jobs: [{ kind: 'build', agent: 'codex', outcome: null, tokens: null, calls: null, reason, ownerWaits: [] }],
+        jobs: [
+          {
+            kind: 'build',
+            start: '2026-12-08T08:00:00.000Z',
+            agent: 'codex',
+            outcome: null,
+            tokens: null,
+            calls: null,
+            reason,
+            ownerWaits: [],
+          },
+        ],
       },
       {
         ...task,
         issue: 14,
         jobs: [
-          { kind: 'build', agent: 'codex', outcome: null, tokens: null, calls: null, reason: null, ownerWaits: [] },
+          {
+            kind: 'build',
+            start: '2026-12-08T08:00:00.000Z',
+            agent: 'codex',
+            outcome: null,
+            tokens: null,
+            calls: null,
+            reason: null,
+            ownerWaits: [],
+          },
         ],
       },
     ];

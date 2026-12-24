@@ -470,6 +470,7 @@ const taskOf = (story: Story): Task => {
     },
     jobs: story.jobs.map(({ kind, agent, model, tokens, reason = null }) => ({
       kind,
+      start: story.start,
       agent,
       outcome: null,
       tokens: tokensOf(model, tokens),
@@ -542,6 +543,7 @@ export const taskRuns = TaskRuns.parse({
       runId: 'run-101-build',
       repo: TIDE,
       outcome: 'done',
+      reason: null,
       trigger: 'implement',
       agent: 'claude',
       models: null,
@@ -557,6 +559,7 @@ export const taskRuns = TaskRuns.parse({
           verdict: 'pass',
           treeSha: '4be1c0a9d3f27e5b8a6c1d0e9f8a7b6c5d4e3f21',
           current: false,
+          recordedAt: shownBuild.end,
           findings: { blocking: 0, important: 1, minor: 1 },
           raised: { blocking: 0, important: 2, minor: 2 },
           items: [
@@ -596,6 +599,7 @@ export const taskRuns = TaskRuns.parse({
       runId: 'run-101-fix',
       repo: TIDE,
       outcome: 'done',
+      reason: null,
       trigger: 'ci-red',
       agent: 'claude',
       models: null,
@@ -611,6 +615,7 @@ export const taskRuns = TaskRuns.parse({
           verdict: 'pass',
           treeSha: '9c3e7a1b5d2f4e6a8c0b2d4f6e8a0c2e4b6d8f1a',
           current: true,
+          recordedAt: shownFix.end,
           findings: { blocking: 0, important: 0, minor: 0 },
           raised: { blocking: 0, important: 0, minor: 1 },
           items: [
@@ -629,6 +634,7 @@ export const taskRuns = TaskRuns.parse({
           verdict: 'pass',
           treeSha: '9c3e7a1b5d2f4e6a8c0b2d4f6e8a0c2e4b6d8f1a',
           current: true,
+          recordedAt: shownFix.end,
           findings: { blocking: 0, important: 0, minor: 0 },
         },
       ],

@@ -164,6 +164,7 @@ describe('task score costs', () => {
 const spent = (tokens: number): Task['jobs'] => [
   {
     kind: 'build',
+    start: '2026-12-08T08:00:00.000Z',
     agent: 'claude-code',
     outcome: null,
     tokens: [{ model: 'm', account: null, input_tokens: tokens, output_tokens: 0, cache_creation_input_tokens: 0 }],
@@ -195,7 +196,18 @@ describe('Tasks tiles', () => {
           'merged',
           70,
           [green],
-          [{ kind: 'build', agent: null, outcome: null, tokens: null, calls: null, reason: null, ownerWaits: [] }],
+          [
+            {
+              kind: 'build',
+              start: '2026-12-08T08:00:00.000Z',
+              agent: null,
+              outcome: null,
+              tokens: null,
+              calls: null,
+              reason: null,
+              ownerWaits: [],
+            },
+          ],
         ),
       ]),
     ).toEqual({ count: 5, merged: 3, failed: 1, score: 75, green: 0.75, tokens: 200 });

@@ -39,6 +39,7 @@ type Column =
   | 'outcome'
   | 'score'
   | 'to_merge'
+  | 'round'
   | 'rounds'
   | 'tokens'
   | 'cost'

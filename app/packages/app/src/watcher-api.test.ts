@@ -709,6 +709,21 @@ const runOf = (runId: string, pr: number) => ({
   gates: {},
 });
 
+// A run's state that records nothing but its start.
+const QUIET_RUN = {
+  repo: null,
+  outcome: null,
+  reason: null,
+  endedAt: null,
+  trigger: null,
+  agent: null,
+  headSha: null,
+  models: null,
+  startedAt: '2026-12-11T09:02:00.000Z',
+  steps: [],
+  verdicts: [],
+};
+
 describe('the runs of a task', () => {
   const START = '2026-12-11T09:00:00.000Z';
   const LIST_SINCE = `cedarloom run list --since ${START} --json`;
@@ -717,16 +732,7 @@ describe('the runs of a task', () => {
     const show = 'cedarloom run show r-71 --json';
     const state = {
       runId: 'r-71',
-      repo: null,
-      outcome: null,
-      endedAt: null,
-      trigger: null,
-      agent: null,
-      headSha: null,
-      models: null,
-      startedAt: '2026-12-11T09:02:00.000Z',
-      steps: [],
-      verdicts: [],
+      ...QUIET_RUN,
       artifacts: [],
     };
     const { send, ran } = await served({
@@ -959,16 +965,7 @@ const recorded = (id: string, name: string) => ({ id, name, kind: 'result', byte
 const ARTIFACT_SHOWN = JSON.stringify({
   state: {
     runId: ARTIFACT_RUN,
-    repo: null,
-    outcome: null,
-    endedAt: null,
-    trigger: null,
-    agent: null,
-    headSha: null,
-    models: null,
-    startedAt: '2026-12-11T09:02:00.000Z',
-    steps: [],
-    verdicts: [],
+    ...QUIET_RUN,
     artifacts: [
       recorded('art-png', 'shot.png'),
       recorded('art-text', 'notes.md'),

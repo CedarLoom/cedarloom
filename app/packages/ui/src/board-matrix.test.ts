@@ -173,7 +173,9 @@ const taskRecord = (repo: string, issue: number, started: string, agent: string)
   end: null,
   phases: { queued: null, claimed: null, build: null, push: null, ci: [], review: [], fix: [], owner: [], merge: null },
   counts: QUIET_COUNTS,
-  jobs: [{ kind: 'build', agent, outcome: null, tokens: null, calls: null, reason: null, ownerWaits: [] }],
+  jobs: [
+    { kind: 'build', start: started, agent, outcome: null, tokens: null, calls: null, reason: null, ownerWaits: [] },
+  ],
   score: null,
   shares: { time: {}, tokens: null },
   waits: NO_WAITS,

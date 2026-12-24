@@ -10,6 +10,8 @@ import {
   isRecord,
   type KnownModels,
   LIST_BOUNDS,
+  LOOP_ROUNDS,
+  loopRounds,
   MERGE_STRATEGIES,
   newBranch,
   patchItem,
@@ -154,10 +156,21 @@ const RunsOnFields = (p: KindProps): ReactNode => (
   </>
 );
 
+// The rounds of the review loop a review step starts.
+const LoopField = ({ step, onPatch }: Pick<KindProps, 'step' | 'onPatch'>): ReactNode => (
+  <Select
+    label={text('ui.flows.edit.loop')}
+    value={String(loopRounds(step) ?? '')}
+    options={['', ...Array.from({ length: LOOP_ROUNDS.max }, (_, index) => String(index + 1))]}
+    onChange={(v) => onPatch({ loop: v === '' ? undefined : { rounds: Number(v) } })}
+  />
+);
+
 const SkillFields = (p: KindProps): ReactNode => (
   <>
     <SkillField {...p} />
     <RunsOnFields {...p} />
+    {(p.step['role'] === 'review' || loopRounds(p.step) !== null) && <LoopField {...p} />}
     <TextField {...p} />
   </>
 );

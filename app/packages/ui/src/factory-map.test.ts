@@ -152,7 +152,16 @@ const taskRecords: Task[] = [
     phases: emptyPhases,
     counts: QUIET_COUNTS,
     jobs: [
-      { kind: 'build', agent: 'claude-code', outcome: null, tokens: null, calls: null, reason: null, ownerWaits: [] },
+      {
+        kind: 'build',
+        start: hoursAgo(14),
+        agent: 'claude-code',
+        outcome: null,
+        tokens: null,
+        calls: null,
+        reason: null,
+        ownerWaits: [],
+      },
     ],
     score: null,
     shares: { time: {}, tokens: null },

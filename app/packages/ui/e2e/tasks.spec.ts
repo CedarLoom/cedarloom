@@ -195,6 +195,55 @@ test('a queued task shows its board card: title, state, blockers, place in the s
   await accessibleInBoth(page);
 });
 
+// A step of a review loop's round that ended well.
+const loopStep = (name: string, round: number, startedAt: string, endedAt: string) => ({
+  step: name,
+  status: 'ok',
+  round,
+  startedAt,
+  endedAt,
+});
+
+test('the runs of a task show each round of a review loop with its findings and tokens, and why the loop ended', async ({
+  page,
+}) => {
+  const { state } = RunShow.parse(recordedRead('run-show.json'));
+  const verdict = (recordedAt: string, taken: number, raised: number) => ({
+    ...state.verdicts[0],
+    step: 'review',
+    reviewer: 'review-loop',
+    verdict: 'fail',
+    recordedAt,
+    findings: { blocking: 0, important: taken, minor: 0 },
+    raised: { blocking: 0, important: raised, minor: 0 },
+  });
+  const run = {
+    ...state,
+    outcome: 'escalated',
+    reason: 'finding r1-1 (src/stations.ts:40) is still there after its fix in round 1',
+    startedAt: '2026-11-30T09:00:00.000Z',
+    endedAt: '2026-12-01T08:00:00.000Z',
+    steps: [
+      loopStep('review', 1, '2026-11-30T09:01:00.000Z', '2026-11-30T10:00:00.000Z'),
+      loopStep('fix', 1, '2026-11-30T10:00:00.000Z', '2026-11-30T11:01:00.000Z'),
+      loopStep('review', 2, '2026-12-01T07:29:00.000Z', '2026-12-01T07:59:00.000Z'),
+    ],
+    verdicts: [verdict('2026-11-30T09:59:00.000Z', 2, 3), verdict('2026-12-01T07:58:00.000Z', 1, 1)],
+  };
+  const panel = await tasksView(page, {
+    'GET /api/task-runs': () => [200, { runs: [RunShow.parse({ state: run }).state], findings: [] }],
+  });
+  await panel.getByRole('button', { name: 'acme/site#7' }).click();
+  await panel.getByRole('tab', { name: 'Runs' }).click();
+  await expect(panel.getByText('is still there after its fix in round 1')).toBeVisible();
+  const rounds = panel
+    .getByRole('table')
+    .filter({ has: page.getByRole('columnheader', { name: 'Round', exact: true }) });
+  await expect(rounds.getByRole('row').nth(1)).toContainText(/^1.*2 h2 of 3 taken2\.9M$/);
+  await expect(rounds.getByRole('row').nth(2)).toContainText(/^2.*30 min1 of 1 taken1M$/);
+  await accessibleInBoth(page);
+});
+
 test('a task opens on its timeline, with tabs of its scores, artifacts and metadata', async ({ page }) => {
   const panel = await tasksView(page, {
     'GET /api/task-runs': () => [200, { runs: [RunShow.parse(recordedRead('run-show.json')).state], findings: [] }],

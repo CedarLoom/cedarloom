@@ -19,6 +19,8 @@ const RunStep = z.object({
   agent: z.string().optional(),
   model: z.string().optional(),
   effort: z.string().optional(),
+  // The round of its flow's review loop it ran in; none for a step outside one.
+  round: z.int().positive().optional(),
   // Why it was skipped or how it failed.
   reason: z.string().optional(),
 });
@@ -130,6 +132,8 @@ export const RunShow = z.object({
     runId: RunId,
     repo: RepoName.nullable(),
     outcome: z.string().nullable(),
+    // Why it ended so, where the run says.
+    reason: z.string().nullable(),
     startedAt: z.iso.datetime().nullable(),
     endedAt: z.iso.datetime().nullable(),
     trigger: z.string().nullable(),
@@ -149,6 +153,7 @@ export const RunShow = z.object({
         verdict: z.string(),
         treeSha: z.string().regex(/^[0-9a-f]{40,64}$/),
         current: z.boolean().nullable(),
+        recordedAt: z.iso.datetime(),
         // What the session took and, where its verdict line says, what the reviewers raised; neither on a void verdict nor on
         // the verdict of a flow point step, which counts none.
         findings: FindingCounts.optional(),

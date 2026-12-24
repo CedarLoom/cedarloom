@@ -61,6 +61,7 @@ export const TaskRecords = z.array(
     jobs: z.array(
       z.object({
         kind: z.string(),
+        start: z.iso.datetime(),
         agent: z.string().nullable(),
         outcome: z.string().nullable(),
         tokens: z
