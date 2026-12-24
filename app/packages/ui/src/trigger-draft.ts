@@ -239,7 +239,7 @@ const buildProjectBody = (
 const TEXT_FIELDS = ['step', 'at', 'activeHours', 'timezone'] as const;
 
 // The events of the default triggers the watcher's own reads start; `cedarloom triggers run` refuses those.
-const READ_EVENTS: ReadonlySet<string> = new Set(['issue.labeled', 'branch.red', 'alert.opened', 'pr.needs-care']);
+const READ_EVENTS: ReadonlySet<string> = new Set(['issue.labeled', 'pr.needs-care', 'branch.red', 'alert.opened']);
 
 /** Whether `cedarloom triggers run` starts the trigger. */
 export const runsByHand = (row: Pick<TriggerRow, 'builtin' | 'trigger'>): boolean =>

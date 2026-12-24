@@ -552,10 +552,10 @@
                   "type": "string",
                   "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
                 },
-                "paused": { "type": "boolean" },
+                "workMode": { "type": "string", "enum": ["off", "watch", "fix", "build"] },
                 "clone": { "type": ["string", "null"] }
               },
-              "required": ["repo", "paused", "clone"],
+              "required": ["repo", "workMode", "clone"],
               "additionalProperties": false
             }
           },
@@ -913,15 +913,16 @@
         "required": ["output"],
         "additionalProperties": false
       },
-      "WatchedRepoInput": {
+      "ModeChangeInput": {
         "type": "object",
         "properties": {
           "repo": {
             "type": "string",
             "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
-          }
+          },
+          "workMode": { "type": "string", "enum": ["off", "watch", "fix", "build"] }
         },
-        "required": ["repo"],
+        "required": ["repo", "workMode"],
         "additionalProperties": false
       },
       "ReportInput": {
@@ -6312,18 +6313,6 @@
           {
             "type": "object",
             "properties": {
-              "kind": { "type": "string", "const": "repo-resume" },
-              "repo": {
-                "type": "string",
-                "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
-              }
-            },
-            "required": ["kind", "repo"],
-            "additionalProperties": false
-          },
-          {
-            "type": "object",
-            "properties": {
               "kind": { "type": "string", "const": "cap-double" },
               "task": {
                 "type": "string",
@@ -7714,6 +7703,9 @@
                 "builtin": { "type": "boolean" },
                 "enabled": { "type": "boolean" },
                 "enabledLayer": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] },
+                "workMode": {
+                  "anyOf": [{ "type": "string", "enum": ["off", "watch", "fix", "build"] }, { "type": "null" }]
+                },
                 "flowLayer": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] },
                 "supported": { "type": "boolean" },
                 "unsupportedReason": { "type": ["string", "null"] },
@@ -7794,6 +7786,7 @@
                 "builtin",
                 "enabled",
                 "enabledLayer",
+                "workMode",
                 "flowLayer",
                 "supported",
                 "unsupportedReason",
@@ -9409,10 +9402,10 @@
                   "type": "string",
                   "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
                 },
-                "paused": { "type": "boolean" },
+                "workMode": { "type": "string", "enum": ["off", "watch", "fix", "build"] },
                 "clone": { "type": ["string", "null"] }
               },
-              "required": ["repo", "paused", "clone"],
+              "required": ["repo", "workMode", "clone"],
               "additionalProperties": false
             }
           },
@@ -9770,15 +9763,16 @@
         "required": ["output"],
         "additionalProperties": false
       },
-      "WatchedRepo": {
+      "ModeChange": {
         "type": "object",
         "properties": {
           "repo": {
             "type": "string",
             "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
-          }
+          },
+          "workMode": { "type": "string", "enum": ["off", "watch", "fix", "build"] }
         },
-        "required": ["repo"],
+        "required": ["repo", "workMode"],
         "additionalProperties": false
       },
       "Report": {
@@ -15350,18 +15344,6 @@
           {
             "type": "object",
             "properties": {
-              "kind": { "type": "string", "const": "repo-resume" },
-              "repo": {
-                "type": "string",
-                "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
-              }
-            },
-            "required": ["kind", "repo"],
-            "additionalProperties": false
-          },
-          {
-            "type": "object",
-            "properties": {
               "kind": { "type": "string", "const": "cap-double" },
               "task": {
                 "type": "string",
@@ -16801,6 +16783,9 @@
                 "builtin": { "type": "boolean" },
                 "enabled": { "type": "boolean" },
                 "enabledLayer": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] },
+                "workMode": {
+                  "anyOf": [{ "type": "string", "enum": ["off", "watch", "fix", "build"] }, { "type": "null" }]
+                },
                 "flowLayer": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] },
                 "supported": { "type": "boolean" },
                 "unsupportedReason": { "type": ["string", "null"] },
@@ -16881,6 +16866,7 @@
                 "builtin",
                 "enabled",
                 "enabledLayer",
+                "workMode",
                 "flowLayer",
                 "supported",
                 "unsupportedReason",
@@ -19158,33 +19144,11 @@
         }
       }
     },
-    "/api/watcher/pause": {
+    "/api/watcher/mode": {
       "post": {
         "requestBody": {
           "required": true,
-          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/WatchedRepoInput" } } }
-        },
-        "responses": {
-          "200": {
-            "description": "Default Response",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommandOutput" } } }
-          },
-          "4XX": {
-            "description": "Default Response",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
-          },
-          "5XX": {
-            "description": "Default Response",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
-          }
-        }
-      }
-    },
-    "/api/watcher/resume": {
-      "post": {
-        "requestBody": {
-          "required": true,
-          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/WatchedRepoInput" } } }
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ModeChangeInput" } } }
         },
         "responses": {
           "200": {

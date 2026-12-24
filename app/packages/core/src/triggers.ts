@@ -3,6 +3,7 @@ import { TRIGGER_NAME } from '@cedarloom/shared/run-files';
 import { SCHEDULE_AT } from '@cedarloom/shared/schedule-time';
 import { z } from 'zod';
 import { ConfigScope } from './config.ts';
+import { WorkMode } from './watcher-control.ts';
 
 const TriggerName = z.string().regex(TRIGGER_NAME);
 
@@ -63,6 +64,8 @@ const TriggerRow = z.object({
   builtin: z.boolean(),
   enabled: z.boolean(),
   enabledLayer: z.enum(['default', ...TriggerLayer.options]),
+  // The repository's work mode where it alone keeps the trigger off, else null.
+  workMode: WorkMode.nullable(),
   flowLayer: z.enum(['default', ...TriggerLayer.options]),
   supported: z.boolean(),
   unsupportedReason: z.string().nullable(),

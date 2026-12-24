@@ -171,7 +171,7 @@ test('flow run outside tracker: a queued issue of an outside tracker starts a fl
   const queueFile = join(watcher, 'queue.json');
   const { dir, origin, issue, answers, done } = queuedTracker();
   try {
-    writeFileSync(config, JSON.stringify({ ...JSON.parse(before), trustedAuthors: ['me'], sandbox: 'none', providers: { issueMap: { 'o/tracker': { issues: 'github', repo: 'o/r' } } }, watch: { repos: { 'o/r': { path: dir } } }, flow: { select: [{ when: {}, template: 'checks' }] } }));
+    writeFileSync(config, JSON.stringify({ ...JSON.parse(before), trustedAuthors: ['me'], sandbox: 'none', providers: { issueMap: { 'o/tracker': { issues: 'github', repo: 'o/r' } } }, watch: { repos: { 'o/r': { path: dir, workMode: 'build' } } }, flow: { select: [{ when: {}, template: 'checks' }] } }));
     writeFileSync(queueFile, JSON.stringify(['o/tracker#5']));
     gh({ answers });
     const lines: string[] = [];
@@ -280,7 +280,7 @@ test('alert flow run: an open alert with a patched version, also one alerts.json
     try { cycle(memory()); } finally { console.log = log; }
   };
   try {
-    writeFileSync(config, JSON.stringify({ ...JSON.parse(before), sandbox: 'none', watch: { repos: { 'o/r': { path: dir } } }, flow: { select: [{ when: {}, template: 'builtin/implement' }], triggers: { alerts: { enabled: true, flow: 'alert-fix' } } } }));
+    writeFileSync(config, JSON.stringify({ ...JSON.parse(before), sandbox: 'none', watch: { repos: { 'o/r': { path: dir, workMode: 'build' } } }, flow: { select: [{ when: {}, template: 'builtin/implement' }], triggers: { alerts: { enabled: true, flow: 'alert-fix' } } } }));
     gh({ answers: alerting });
     // A worker no job or run lists any more, which ended without a pull request or an owner issue, holds the alert no longer.
     writeFileSync(alertsFile, JSON.stringify({ 'o/r dependabot-7-fix': { job: 'gone-worker' } }));

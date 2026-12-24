@@ -1,17 +1,17 @@
-import type { WatcherRuns } from '@cedarloom/core';
+import type { WatcherRuns, WorkMode } from '@cedarloom/core';
 import { type Answered, dataOf } from './load.tsx';
 import type { components } from './openapi.d.ts';
 import type { Tone } from './top-chip.tsx';
 
 /** The watcher's state as the top bar names it. */
 export type WatcherLight =
-  'running' | 'starting' | 'paused' | 'failing' | 'stale' | 'stopped' | 'crashed' | 'missing' | 'unread' | 'offline';
+  'running' | 'starting' | 'watching' | 'failing' | 'stale' | 'stopped' | 'crashed' | 'missing' | 'unread' | 'offline';
 
 /** The tone each light's chip repeats it in: stopped and starting are neutral, only a fault is red. */
 export const TONE: Record<WatcherLight, Tone> = {
   running: 'ok',
   starting: 'neutral',
-  paused: 'warn',
+  watching: 'warn',
   failing: 'warn',
   stale: 'warn',
   stopped: 'neutral',
@@ -25,7 +25,7 @@ const MINUTE = 60_000;
 
 /** What the light reads beside the runs: the overview's health and when it was read, and the stale-poll limit. */
 export interface LightReads {
-  repos: readonly { paused: boolean }[];
+  repos: readonly { workMode: WorkMode }[];
   failing: number;
   health: components['schemas']['WatcherOverview']['health'] | null;
   read: number;
@@ -42,9 +42,10 @@ const pollLight = (started: string | null, { health, read, staleMinutes, now }: 
   return staleMinutes !== null && now - Date.parse(health.polled) > staleMinutes * MINUTE ? 'stale' : 'running';
 };
 
-// Paused while every watched repository is, failing while a check fails or warns, else by its polls.
+// Watching while every repository's work mode starts nothing, failing while a check fails or warns, else by its polls.
 const liveLight = (started: string | null, reads: LightReads): WatcherLight => {
-  if (reads.repos.length > 0 && reads.repos.every(({ paused }) => paused)) return 'paused';
+  if (reads.repos.length > 0 && reads.repos.every(({ workMode }) => workMode === 'off' || workMode === 'watch'))
+    return 'watching';
   return reads.failing > 0 ? 'failing' : pollLight(started, reads);
 };
 
