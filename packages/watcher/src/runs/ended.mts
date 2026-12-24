@@ -3,17 +3,18 @@ import { levelAt } from '@cedarloom/config/config';
 import { CHAIN_GO_ON } from '@cedarloom/config/flow';
 import { holdsHuman, ownerCleared } from '@cedarloom/config/verdict';
 import type { TerminalOutcome } from '@cedarloom/contracts/trigger-events';
-import { MAX_CHAIN_DEPTH, readJournal, reduceRun, type RunState } from '@cedarloom/flow/journal';
+import { listRuns, MAX_CHAIN_DEPTH, readJournal, reduceRun, type RunState } from '@cedarloom/flow/journal';
+import { sameRepo } from '@cedarloom/shared/repository';
 import { agentPost, byAgent } from '@cedarloom/shared/thread';
 import { type Handled, issueText } from '../alerts.mts';
 import { addLabel, ALERTS, askOf, comment, dropLabel, edited, labelsOf, log, message, ownRepository, readJson, repoConfig, repositoryOf, trackerOf, UNSETTLED, writeJson } from '../common.mts';
 import { defaulted, headOf, ownerAnswer, ownerIssue, retryOnce, toOwner } from '../ends.mts';
 import { fenced, TOOK } from '../merge/comments.mts';
 import { filedPlan } from '../runs.mts';
-import { labelRunOf, takenIn } from '../select/issue-reads.mts';
+import { labelRunOf } from '../select/issue-reads.mts';
 import { redRunEnded } from '../select/red.mts';
 import { keptAt } from './end.mts';
-import { alertsOf, CANCELLED, issueHome, issuesOf, redOf, runDrafts } from './facts.mts';
+import { alertsOf, CANCELLED, isFlowRun, issueHome, issuesOf, redOf, runDrafts } from './facts.mts';
 import { staleOf, unreadyOf } from './scripts.mts';
 import { rewrittenNote } from './ticket.mts';
 import { triageNote } from './triage.mts';
@@ -100,10 +101,10 @@ export function flowEnded(state: RunState, again = false) {
     // some, or its stale check found the work of some done elsewhere, only those settle so: the others get back the ready label their claim
     // took, and start again alone or in another batch. A branch on origin holds the work of all, and a next run would go on from it: then
     // every issue goes to the owner.
-    const unready = unreadyOf(state), stale = staleOf(state), held = again ? takenIn(home) : null;
+    const unready = unreadyOf(state), stale = staleOf(state), held = again ? takenSince(state) : null;
     const left = unready ?? (stale !== null && headOf({ repo, branch: state.branch ?? '' }) === null ? stale : null);
     for (const n of issuesOf(state)) {
-      // Settled on an earlier try, and another run holds it since: its labels are that one's.
+      // Another run took it since the first try: its labels are that one's.
       if (held?.has(n)) continue;
       const problems = unready?.get(n), stays = left !== null && !left.has(n);
       if (stays) addLabel(home, n, 'issue', ready);
@@ -245,9 +246,11 @@ function redEnded(state: RunState, red: { oid: string }, again: boolean) {
   redRunEnded(state, red);
   if (again) unsettled(state.runId, true);
 }
+// The issues of state's home that another flow run holds, or took since state ended.
+const takenSince = (state: RunState) => new Set(listRuns({ only: isFlowRun }).runs.filter((r) => r.runId !== state.runId && sameRepo(issueHome(r), issueHome(state)) && (r.status === 'open' || Date.parse(r.startedAt ?? '') >= Date.parse(state.endedAt ?? ''))).flatMap(issuesOf));
 // Settles each flow run end that unsettled.json holds again (flowEnded), before the poll reads any issue, so no read starts the issue
-// meanwhile. One whose run's journal is gone is dropped, and so is one whose issues other flow runs hold now, whose labels are
-// theirs. One that cannot be read keeps its entry and holds no other, and so does one whose end is not recorded yet (flowEnding).
+// meanwhile. One whose run's journal is gone is dropped, and so is one whose issues other flow runs all took since, whose labels
+// are theirs. One that cannot be read keeps its entry and holds no other, and so does one whose end is not recorded yet (flowEnding).
 export function settleFlowRuns() {
   for (const runId of Object.keys(readJson<Record<string, string>>(UNSETTLED, {}))) try {
     const { events } = readJournal(runId);
@@ -255,7 +258,7 @@ export function settleFlowRuns() {
     if (state !== null && state.status !== 'ended') continue;
     // A chain's run whose next flow is still to start is followChains' to settle.
     if (state !== null && chainGoesOn(state)) continue;
-    if (state !== null && (state.issue === null || !issuesOf(state).every((n) => takenIn(issueHome(state)).has(n)))) flowEnded(state, true);
+    if (state !== null && (state.issue === null || !issuesOf(state).every((n) => takenSince(state).has(n)))) flowEnded(state, true);
     else unsettled(runId, true);
   } catch (e) { log(`flow run ${runId}: its end not settled, tried again next poll: ${message(e)}`, 'warn'); }
 }

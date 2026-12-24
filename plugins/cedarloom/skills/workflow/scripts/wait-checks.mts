@@ -41,7 +41,7 @@ export const succeeded = (checks: Check[], required: string[]) => checks.every((
 
 // The repository the pull request is in where no -R names it: the checks and the rules are read of the same one.
 function repoHere(repository: RepositoryProvider): string {
-  const named = process.env['GH_REPO'];
+  const named = process.env['GH_REPO']?.replace(/^github\.com\//i, '');
   let origin = '';
   try { origin = execFileSync('git', ['remote', 'get-url', 'origin'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { /* no origin */ }
   const repo = named || repository.parseRepository(origin);
