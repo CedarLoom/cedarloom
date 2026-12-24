@@ -78,6 +78,7 @@ export const FlowPreviewModal = ({ opened, ...rest }: PreviewModalProps): ReactN
     opened={opened}
     onClose={rest.onClose}
     withCloseButton={!rest.busy}
+    closeButtonProps={{ 'aria-label': text('ui.proposals.close-dialog') }}
     closeOnClickOutside={!rest.busy}
     closeOnEscape={!rest.busy}
     title={text('ui.flows.edit.preview-title')}
