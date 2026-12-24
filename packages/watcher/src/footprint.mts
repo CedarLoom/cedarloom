@@ -4,9 +4,9 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { devNull } from 'node:os';
 import { join } from 'node:path';
 import { hookFreeGit, hookFreeGitBatch } from '@cedarloom/shared/git';
-import { cloneOf, DIR, watchedClones, writeJson } from './common.mts';
+import { cloneOf, DIR, loader, watchEntries, writeJson } from './common.mts';
 import { fold, read, tasksFile } from './tasks.mts';
-import { type Event, type Task } from '@cedarloom/shared/task-record';
+import { type Event } from '@cedarloom/shared/task-record';
 
 const DAY = 86_400_000;
 const SHA = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/;
@@ -83,26 +83,46 @@ function thresholdOf(rows: { footprint: number; fixed: boolean }[]): number | nu
   return found.length ? Math.min(...found) : null;
 }
 
-// The threshold over the merged tasks of the last WINDOW_DAYS days before now, each one's footprint read from its merge commit (the
-// closed event of its pull request in events) in the watcher's clone of its repository; a task whose merge commit the clone lacks is left
-// out.
+// footprints.json: the footprint of each merge commit counted before, null for an unreadable one, and the rule that counted them. A commit
+// never changes, so each is counted once.
+const COUNTED = join(DIR, 'footprints.json');
+const RULE = `${LEFT_OUT.source} ${ASSET.source}`;
+function readCounted(): Map<string, number | null> {
+  try {
+    const kept = JSON.parse(readFileSync(COUNTED, 'utf8')) as { rule: string; commits: Record<string, number | null> };
+    if (kept.rule === RULE) return new Map(Object.entries(kept.commits));
+  } catch { /* none, or unreadable: count each again */ }
+  return new Map();
+}
+
+// Counts the footprints of the merge commits of tasks in the watcher's clone of each one's repository into counted; a commit without a clone,
+// or that its clone lacks, stays out.
+function count(tasks: { repo: string; commit: string }[], counted: Map<string, number | null>) {
+  const entries = watchEntries(loader().watch);
+  for (const [key, open] of Map.groupBy(tasks, (t) => t.repo.toLowerCase())) {
+    let clone: string | undefined;
+    try { clone = cloneOf(open[0]!.repo, entries.get(key)?.[1], false); } catch { /* no clone of it: its tasks are left out */ }
+    if (clone !== undefined) for (const [commit, footprint] of footprintsOf(clone, [...new Set(open.map((t) => t.commit))])) counted.set(commit, Number.isFinite(footprint) ? footprint : null);
+  }
+}
+
+// The threshold over the merged tasks of the last WINDOW_DAYS days before now, each one's footprint that of its merge commit (the closed
+// event of its pull request in events), counted once; a task without a readable one is left out.
 export function footprintThreshold(events: Event[], now = Date.now()): number | null {
   const since = new Date(now - WINDOW_DAYS * DAY).toISOString();
   const merges = new Map(events.flatMap((e) => (e.event === 'closed' && e.state === 'merged' && typeof e.mergeCommit === 'string' && SHA.test(e.mergeCommit) ? [[`${e.repo.toLowerCase()}#${e.pr}`, e.mergeCommit] as const] : [])));
-  const clones = new Map(watchedClones().map((c) => [c.repo.toLowerCase(), c.clone]));
-  const merged = fold(events).filter((t: Task) => t.outcome === 'merged' && t.end !== null && t.end >= since);
-  const rows = [...Map.groupBy(merged, (t) => t.repo.toLowerCase())].flatMap(([repo, tasks]) => {
-    const commits = new Map(tasks.flatMap((t) => { const merge = merges.get(`${repo}#${t.pr}`); return merge === undefined ? [] : [[t, merge] as const]; }));
-    let clone: string | undefined;
-    try { clone = clones.get(repo) ?? cloneOf(tasks[0]!.repo, undefined, false); } catch { /* no clone of it: its tasks are left out */ }
-    if (clone === undefined || !commits.size) return [];
-    const footprints = footprintsOf(clone, [...new Set(commits.values())]);
-    return [...commits].flatMap(([t, merge]) => {
-      const footprint = footprints.get(merge) ?? Infinity;
-      return Number.isFinite(footprint) ? [{ footprint, fixed: t.fixedAfter !== null || t.reverted !== null }] : [];
-    });
+  const merged = fold(events).flatMap((t) => {
+    const commit = t.outcome === 'merged' && t.end !== null && t.end >= since ? merges.get(`${t.repo.toLowerCase()}#${t.pr}`) : undefined;
+    return commit === undefined ? [] : [{ repo: t.repo, commit, fixed: t.fixedAfter !== null || t.reverted !== null }];
   });
-  return thresholdOf(rows);
+  const counted = readCounted(), before = counted.size;
+  const open = merged.filter((t) => !counted.has(t.commit));
+  if (open.length) count(open, counted);
+  if (counted.size > before) {
+    const commits = Object.fromEntries(merged.flatMap(({ commit }) => (counted.has(commit) ? [[commit, counted.get(commit)]] : [])));
+    try { writeJson(COUNTED, { rule: RULE, commits }); } catch (e) { console.error(`the footprints are not kept for the next read: ${(e as Error).message}`); }
+  }
+  return thresholdOf(merged.flatMap(({ commit, fixed }) => { const footprint = counted.get(commit) ?? null; return footprint === null ? [] : [{ footprint, fixed }]; }));
 }
 
 // The threshold the watcher uses for a run, from a file in the state folder that holds it for an hour: a run that finds it older reads the task log and
