@@ -86,13 +86,14 @@ test('health jobs: a run that a merge, a close, a new head or a person ended did
   assert.match(String(by['repeated-job-failures']), /: 1$/);
 });
 
-test('health repeated failures: conflicts, however many, are no failing job', () => {
+test('health repeated failures: conflicts and moved branches, however many, do not count, and stay failed runs', () => {
   const folder = state();
   const ended = (job: string, cause: string) => ({ event: 'ended', at: ago(1), repo: REPO, issue: 9, pr: 19, job, kind: 'conflict', start: ago(2), end: ago(1), outcome: 'failed', reason: { class: cause, text: 'x' } });
-  const jobs = [...Array.from({ length: 7 }, (_, i) => ended(`c${i}`, 'conflict')), ended('n', 'no result')];
+  const jobs = [...Array.from({ length: 7 }, (_, i) => ended(`c${i}`, 'conflict')), ...Array.from({ length: 7 }, (_, i) => ended(`m${i}`, 'branch moved')), ended('n', 'no result')];
   writeFileSync(join(folder, 'tasks.jsonl'), [{ event: 'claimed', at: ago(3), repo: REPO, issue: 9, pr: null }, ...jobs].map((l) => JSON.stringify(l)).join('\n') + '\n');
-  const check = health({ folder, now: NOW, machine: () => null, containers: () => null, orphans: () => null, goneStyles: () => [] }).checks.find((c) => c.id === 'repeated-job-failures')!;
-  assert.deepEqual([check.status, check.value], ['ok', 'no result: 1']);
+  const by = Object.fromEntries(health({ folder, now: NOW, machine: () => null, containers: () => null, orphans: () => null, goneStyles: () => [] }).checks.map((c) => [c.id, c]));
+  assert.deepEqual([by['repeated-job-failures']!.status, by['repeated-job-failures']!.value], ['ok', 'no result: 1']);
+  assert.match(String(by['failed-runs']!.value), /: 15$/);
 });
 
 test('health log errors: a corrected error passes, a lasting one still counts', () => {
