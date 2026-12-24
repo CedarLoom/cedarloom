@@ -726,8 +726,13 @@
 .flows-either {
   display: grid;
 }
-.flows-either > span {
+.flows-either > * {
   grid-area: 1 / 1;
+  place-self: center;
+}
+/* Not hidden: the button keeps its name while its save runs. */
+.flows-either[data-busy] > span:not(.mantine-Loader-root) {
+  opacity: 0;
 }
 .flows-either > [data-off] {
   visibility: hidden;

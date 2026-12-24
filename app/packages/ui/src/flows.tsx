@@ -1,5 +1,5 @@
 import './flows.css';
-import { Box, Button, Group, Stack } from '@mantine/core';
+import { Box, Button, Group, Loader, Stack } from '@mantine/core';
 import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useSearch } from '@tanstack/react-router';
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
@@ -88,8 +88,9 @@ interface ToolbarProps {
   hasActive: boolean;
   canDuplicate: boolean;
   canSave: boolean;
-  /** Whether a chain is shown, which Save saves without a preview. */
+  /** Whether a chain is shown, which Save saves without a preview, and whether its save runs. */
   chain: boolean;
+  saving: boolean;
   onNew: () => void;
   onNewChain: () => void;
   onDuplicate: () => void;
@@ -117,11 +118,16 @@ const FlowsToolbar = (p: ToolbarProps): ReactNode => (
         {text('ui.flows.edit.delete')}
       </Button>
       {/* Focusable while it is off, so a save keeps the focus. */}
-      <Button aria-disabled={!p.canSave} {...(p.canSave ? { onClick: p.onSave } : { 'data-disabled': true })}>
+      <Button
+        aria-disabled={!p.canSave}
+        aria-busy={p.saving}
+        {...(p.canSave ? { onClick: p.onSave } : { 'data-disabled': true })}
+      >
         {/* Both labels in one place, so the toolbar keeps its width between a template and a chain. */}
-        <span className="flows-either">
+        <span className="flows-either" data-busy={p.saving || undefined}>
           <span data-off={p.chain || undefined}>{text('ui.flows.edit.preview')}</span>
           <span data-off={!p.chain || undefined}>{text('ui.flows.edit.save')}</span>
+          {p.saving && <Loader size="xs" aria-hidden />}
         </span>
       </Button>
       <Button
@@ -524,6 +530,7 @@ const chainToolbar = (chain: ChainPage, deleter: ReturnType<typeof useDeleteModa
   gateCount: 0,
   hasActive: false,
   canDuplicate: chain.draft !== null,
+  saving: chain.saving,
   // A chain has no preview: it is saved once the loader found no error in it, or could not be asked, as the save checks again.
   canSave: !chain.saving && (chain.check.state === 'valid' || (chain.check.state === 'invalid' && chain.check.unasked)),
   onDuplicate: chain.onDuplicate,
@@ -534,6 +541,7 @@ const templateToolbar = (s: ReturnType<typeof useFlowsBody>) => ({
   gateCount: s.activeId === undefined ? 0 : openGateCount(s.runs, s.activeId),
   hasActive: s.activeId !== undefined,
   canDuplicate: s.matched !== null,
+  saving: false,
   canSave: s.current !== null && !s.current.readOnly && s.current.dirty,
   onDuplicate: s.onDuplicate,
   onDelete: s.deleter.actionFor('template', s.matched, s.draft),
