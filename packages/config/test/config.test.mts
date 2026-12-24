@@ -387,9 +387,16 @@ void test('config: providers come field by field from the user and local config,
   assert.throws(() => resolveConfig(setup({ user: { providers: { tracker: 'github' } } })), /providers\.tracker: unknown key/);
 });
 
-void test('config: rules.extra in a repos section is that repository\'s local rules file; a project config or a relative path is refused', () => {
-  const at = setup({ user: { repos: { 'Owner/Repo': { rules: { extra: '/etc/acme/repo-rules.md' } } } } });
-  assert.doesNotThrow(() => resolveConfig({ ...at, repo: 'owner/repo' }));
+void test('config: rules.extra in a repos section is that repository\'s local rules file; a project config, a relative path or a file outside the rules folder is refused', () => {
+  const at = setup({ user: {} });
+  const folder = join(at.env.XDG_CONFIG_HOME, 'cedarloom');
+  const named = (extra: string, section: object = {}) => () => {
+    writeFileSync(join(folder, 'cedarloom.json'), JSON.stringify({ ...section, repos: { 'Owner/Repo': { rules: { extra } } } }));
+    return resolveConfig({ ...at, repo: 'owner/repo' });
+  };
+  assert.doesNotThrow(named(join(folder, 'rules', 'repo-rules.md')));
+  for (const outside of ['/etc/acme/repo-rules.md', join(folder, 'repo-rules.md'), join(folder, 'rules'), join(folder, 'rules', '..', 'cedarloom.json')]) assert.throws(named(outside), /repos\["Owner\/Repo"\]\.rules\.extra: must name a file in .*\/cedarloom\/rules$/m, outside);
+  assert.throws(() => { writeFileSync(join(folder, 'cedarloom.json'), JSON.stringify({ rules: { extra: '/etc/acme/rules.md' } })); resolveConfig(at); }, /cedarloom\.json: rules\.extra: must name a file in .*\/cedarloom\/rules$/m);
   assert.throws(() => resolveConfig(setup({ project: { rules: { extra: '/etc/acme/repo-rules.md' } } })), /cedarloom\.json: rules: set it in the user or local config/);
   assert.throws(() => resolveConfig(setup({ user: { repos: { 'owner/repo': { rules: { extra: 'repo-rules.md' } } } } })), /repos\["owner\/repo"\]\.rules\.extra: must be the absolute path of a rules file/);
 });
@@ -1187,18 +1194,24 @@ void test('config: project notify command refused; the user config takes it with
 
 void test('config: --json names each instruction layer the working rules hook adds, with its file, and the error that keeps one out', () => {
   const rules = fileURLToPath(new URL('../../../plugins/cedarloom/instructions/global.md', import.meta.url));
-  const org = join(mkdtempSync(join(tmpdir(), 'config-org-')), 'org.md');
-  writeFileSync(org, 'Org rule.\n');
-  const layers = (extra: string) => {
-    const at = setup({ user: { rules: { extra } } });
+  // The layers of a user config whose rules.extra names a file of its rules folder, there with text where one is given.
+  const layers = (text?: string) => {
+    const at = setup({ user: {} });
+    const extra = join(at.env.XDG_CONFIG_HOME, 'cedarloom', 'rules', 'org.md');
+    if (text !== undefined) {
+      mkdirSync(join(extra, '..'));
+      writeFileSync(extra, text);
+    }
+    writeFileSync(join(at.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ rules: { extra } }));
     const json = spawnSync(process.execPath, [script, at.project, '--json'], { encoding: 'utf8', env: { ...process.env, ...at.env } });
     assert.equal(json.status, 0, json.stderr);
-    return JSON.parse(json.stdout).instructions;
+    return { extra, instructions: JSON.parse(json.stdout).instructions };
   };
-  assert.deepEqual(layers(org), [{ name: 'working rules', file: rules }, { name: 'organization', file: org }]);
-  const [, broken] = layers('/nonexistent/org-rules.md');
-  assert.deepEqual({ ...broken, error: undefined }, { name: 'organization', file: '/nonexistent/org-rules.md', error: undefined });
-  assert.ok(broken.error.includes('ENOENT'), broken.error);
+  const org = layers('Org rule.\n');
+  assert.deepEqual(org.instructions, [{ name: 'working rules', file: rules }, { name: 'organization', file: org.extra }]);
+  const missing = layers();
+  assert.deepEqual({ ...missing.instructions[1], error: undefined }, { name: 'organization', file: missing.extra, error: undefined });
+  assert.ok(missing.instructions[1].error.includes('ENOENT'), missing.instructions[1].error);
 });
 
 void test('config: sandboxNetwork names the network of a container sandbox alone, user-only', () => {

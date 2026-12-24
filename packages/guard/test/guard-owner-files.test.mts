@@ -123,6 +123,21 @@ test('guard: the watcher\'s usage caps and its record of the last worker without
   assert.equal(await shell('tail -n 20 ~/.local/state/cedarloom/watcher/watcher.log > last.txt'), null);
 });
 
+test('guard: the owner alone changes the rule texts: a session neither sets rules nor writes a file of the rules folder, also through a link', async (t) => {
+  const { home, config, write, shell } = owner(t, false);
+  mkdirSync(join(config, 'rules'), { recursive: true });
+  // A config that lets a session edit the settings that are not the owner's.
+  writeFileSync(join(config, 'cedarloom.json'), JSON.stringify({ needsHuman: 'never', actions: { configEdits: 'allow' } }));
+  assert.equal(await shell('cedarloom config set models.light standard'), null);
+  for (const command of ['cedarloom config set rules.extra /tmp/x.md', 'cedarloom config set --scope local rules.extra /tmp/x.md', 'cedarloom config set repos.o/r.rules.extra /tmp/x.md', "cedarloom config set rules '{}'"]) assert.match(await shell(command) ?? '', /refused a change of the owner's settings/, command);
+  assert.match(await write(join(config, 'rules', 'org.md')) ?? '', REFUSED);
+  symlinkSync(join(config, 'rules'), join(home, 'texts'));
+  assert.match(await write(join(home, 'texts', 'org.md')) ?? '', REFUSED);
+  for (const command of ['echo x >> ~/.config/cedarloom/rules/org.md', 'cp x.md texts/org.md', 'cd ~/.config/cedarloom/rules && rm org.md', 'cp x.md "$XDG_CONFIG_HOME/cedarloom/rules/org.md"']) assert.match(await shell(command) ?? '', REFUSED, command);
+  assert.equal(await shell('cat ~/.config/cedarloom/rules/org.md'), null);
+  assert.equal(await write(join(config, 'rules.md')), null);
+});
+
 test('guard: a file tool\'s path in OpenCode\'s local environment is judged as the file of this machine', async (t) => {
   const { files, ask, home } = owner(t, false);
   for (const path of [`local:${files[0]}`, 'local:~/.config/cedarloom/cedarloom.json', `local:${files[2]}`]) {

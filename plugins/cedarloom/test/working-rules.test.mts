@@ -90,8 +90,8 @@ test('working rules hook: a config that cannot be resolved still adds the rules 
 // A user config whose rules.extra names a file in its folder, with text when given, and other keys; or the config's raw text.
 const organization = (text: string | undefined, other: object = {}, raw?: string) => {
   const home = mkdtempSync(join(tmpdir(), 'working-rules-org-'));
-  mkdirSync(join(home, 'cedarloom'));
-  const file = join(home, 'org.md');
+  mkdirSync(join(home, 'cedarloom', 'rules'), { recursive: true });
+  const file = join(home, 'cedarloom', 'rules', 'org.md');
   if (text !== undefined) writeFileSync(file, text);
   writeFileSync(join(home, 'cedarloom', 'cedarloom.json'), raw ?? JSON.stringify({ rules: { extra: file }, ...other }));
   return { file, env: { XDG_CONFIG_HOME: home } };
@@ -120,11 +120,23 @@ test('working rules hook: an organization rules file that is missing or too long
   }
 });
 
+test('working rules hook: a rules file outside the rules folder of the config folder is not added, and the warning names the folder', () => {
+  const { env } = organization('In the folder.\n');
+  const outside = join(env.XDG_CONFIG_HOME, 'org.md');
+  writeFileSync(outside, 'Outside rule.\n');
+  for (const extra of [outside, join(env.XDG_CONFIG_HOME, 'cedarloom', 'rules', '..', '..', 'org.md'), join(env.XDG_CONFIG_HOME, 'cedarloom', 'rules')]) {
+    writeFileSync(join(env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ rules: { extra } }));
+    const out = start(env);
+    assert.ok(out.systemMessage.includes(`rules.extra: must name a file in ${join(env.XDG_CONFIG_HOME, 'cedarloom', 'rules')}`), out.systemMessage);
+    assert.ok(!out.hookSpecificOutput.additionalContext.includes('Outside rule'), extra);
+  }
+});
+
 // A user config whose repos section for Acme/App (matched without case) names a local rules file with text when given, and a git repository whose origin is origin.
 const local = (text: string | undefined, origin: string) => {
   const home = mkdtempSync(join(tmpdir(), 'working-rules-local-'));
-  mkdirSync(join(home, 'cedarloom'));
-  const file = join(home, 'app-rules.md');
+  mkdirSync(join(home, 'cedarloom', 'rules'), { recursive: true });
+  const file = join(home, 'cedarloom', 'rules', 'app-rules.md');
   if (text !== undefined) writeFileSync(file, text);
   writeFileSync(join(home, 'cedarloom', 'cedarloom.json'), JSON.stringify({ repos: { 'Acme/App': { rules: { extra: file } } } }));
   const repo = mkdtempSync(join(tmpdir(), 'working-rules-repo-'));

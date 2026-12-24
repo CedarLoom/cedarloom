@@ -1,22 +1,30 @@
 // The instruction files (rules): the organization's rules file and a repository's local one.
 import { readFileSync } from 'node:fs';
-import { isAbsolute } from 'node:path';
+import { isAbsolute, join, relative } from 'node:path';
 import { sameRepo } from '@cedarloom/shared/repository';
+import { userFolder } from '@cedarloom/shared/state';
 import { readFile, userFile } from './files.mts';
 import { RULES } from './hook-config.mts';
 import { ABSOLUTE, codeOf, type Effect, type Env, fields, inCode, isObject, pattern, Refused, type Schema, shown, unknownKeys } from './values.mts';
 
 export const RULES_EFFECTS: Record<string, Effect[]> = { rules: ['security'] };
 
-// The errors of rules in the user config or a repos section: { extra }, the absolute path of the organization's or that repository's rules file.
-export function rulesErrors(rules: unknown): string[] {
+// The folder the rules files lie in: rules of the CedarLoom config folder, which only the owner writes (packages/shared/src/state.mts ownerFolders).
+export const rulesFolder = (env: Env): string => join(userFolder(env), 'rules');
+// The errors of rules in the user config or a repos section: { extra }, the absolute path of the organization's or that repository's rules
+// file, which lies in folder where one is given (a bench configuration's settings name a file anywhere, which its run copies there).
+export function rulesErrors(rules: unknown, folder?: string): string[] {
   const bad = unknownKeys(rules, 'rules', ['extra']);
   if (bad.length || !isObject(rules)) return bad;
-  return rules['extra'] === undefined || (typeof rules['extra'] === 'string' && isAbsolute(rules['extra'])) ? [] : ['rules.extra: must be the absolute path of a rules file'];
+  const extra = rules['extra'];
+  if (extra === undefined) return [];
+  if (typeof extra !== 'string' || !isAbsolute(extra)) return ['rules.extra: must be the absolute path of a rules file'];
+  const below = folder === undefined ? 'x' : relative(folder, extra);
+  return below !== '' && !below.startsWith('..') && !isAbsolute(below) ? [] : [`rules.extra: must name a file in ${shown(folder!)}`];
 }
 
 export const rulesForms = (): Record<string, Schema> => ({
-  rules: inCode('a hook reads and checks it alone (organizationRules), and the platform says what an absolute path is', fields({ extra: pattern(ABSOLUTE, 'The absolute path of a rules file outside any clone: in the user config the organization\'s, added to each session; in a repos section that repository\'s local one, added to its sessions alone.') }, 'The organization\'s or a repository\'s local rules.')),
+  rules: inCode('a hook reads and checks it alone (organizationRules), and the platform says what an absolute path is', fields({ extra: pattern(ABSOLUTE, 'The absolute path of a rules file in the folder rules of the CedarLoom config folder: in the user config the organization\'s, added to each session; in a repos section that repository\'s local one, added to its sessions alone.') }, 'The organization\'s or a repository\'s local rules.')),
 });
 
 // Claude Code replaces a SessionStart context above 10,000 characters with a preview (https://code.claude.com/docs/en/hooks), so the
@@ -80,7 +88,7 @@ export function organizationRules(env: Env = process.env): RulesLayer {
   }
   const rules = isObject(read.doc) ? read.doc['rules'] : undefined;
   if (rules === undefined) return undefined;
-  const errors = rulesErrors(rules);
+  const errors = rulesErrors(rules, rulesFolder(env));
   if (errors.length) return { file: user, error: `${shown(user)}: ${errors.join('; ')}` };
   const file = (rules as { extra?: string }).extra;
   return file === undefined ? undefined : rulesText(file, rulesRoom() - Buffer.byteLength(ORGANIZATION_HEADING));
@@ -109,7 +117,7 @@ export function localRules(repo: () => string | undefined, env: Env = process.en
   const rules = isObject(entry) ? entry['rules'] : undefined;
   if (rules === undefined) return undefined;
   const at = `repos[${JSON.stringify(key)}]`;
-  const errors = rulesErrors(rules);
+  const errors = rulesErrors(rules, rulesFolder(env));
   if (errors.length) return { file: user, error: `${shown(user)}: ${errors.map((e) => `${at}.${e}`).join('; ')}` };
   const file = (rules as { extra?: string }).extra;
   if (file === undefined) return undefined;
