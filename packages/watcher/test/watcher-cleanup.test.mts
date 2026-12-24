@@ -1001,7 +1001,7 @@ test('watcher cleanup: a watched repository whose path is a linked worktree keep
   Object.assign(process.env, { XDG_STATE_HOME: join(root, 'state'), XDG_CONFIG_HOME: join(root, 'config'), PATH: join(root, 'bin'), HOME: root, CLAUDE_CODE_TMPDIR: join(root, 'scratch') });
   mkdirSync(join(root, 'state', 'cedarloom', 'watcher'), { recursive: true });
   const { cleanup } = await import('../src/poll/daily-cleanup.mts');
-  cleanup([['o/app', join(root, 'linked')]], 7, false, 'podman', 'daily');
+  await cleanup([['o/app', join(root, 'linked')]], 7, false, 'podman', 'daily');
   assert.deepEqual([readFileSync(`${state}.rmi`, 'utf8'), readFileSync(`${state}.volume`, 'utf8')], ['localhost/cedarloom-gone-0000abcd:k\n', 'cedarloom-gone-0000abcd-packages\n']);
 });
 
@@ -1043,18 +1043,18 @@ test('watcher cleanup: the daily detect records the mishaps of the watcher\'s fi
   t.after(() => { for (const [k, v] of Object.entries(saved)) if (v === undefined) delete process.env[k]; else process.env[k] = v; });
   Object.assign(process.env, { XDG_STATE_HOME: join(root, 'state'), XDG_CONFIG_HOME: join(root, 'config'), PATH: join(root, 'bin'), HOME: root, CLAUDE_CODE_TMPDIR: join(root, 'scratch'), CEDARLOOM_SKILLS_DIR: stagedSkills() });
   const { cleanup } = await import('../src/poll/daily-cleanup.mts');
-  cleanup([], 7, false, null, 'daily');
+  await cleanup([], 7, false, null, 'daily');
   // The run of a low disk leaves the detectors to the daily one, and its log says what it freed.
   const { DIR } = await import('../src/common.mts');
   mkdirSync(DIR, { recursive: true });
   const lines = [];
   const printed = t.mock.method(console, 'log', (line) => { lines.push(line); });
-  cleanup([], 7, true, null, 'low disk');
+  await cleanup([], 7, true, null, 'low disk');
   printed.mock.restore();
   assert.equal(existsSync(mishaps), false);
   assert.match(lines[0], /cleanup started: low disk$/);
   assert.match(lines.at(-1), /cleanup done: freed \d+\.\d GiB, \d+\.\d GiB free; left on disk: job folders /);
-  cleanup([], 7, true, null, 'daily');
+  await cleanup([], 7, true, null, 'daily');
   assert.equal(existsSync(join(mishaps, 'worker-ends-failed.md')), true);
 });
 

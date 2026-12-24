@@ -59,7 +59,7 @@ test('a git call with group that ends at its time limit leaves no ssh behind, an
   const s = setup();
   const ssh = join(s.dir, 'ssh'), pid = join(s.dir, 'pid');
   writeFileSync(ssh, `#!/bin/sh\necho $$ > '${pid}'\nexec sleep 60\n`, { mode: 0o755 });
-  const git = hookFreeGit(s.project, undefined, 3000, { GIT_SSH_COMMAND: `'${ssh}'`, GIT_SSH_VARIANT: 'simple' }, true);
+  const git = hookFreeGit(s.project, undefined, 3000, { GIT_SSH_COMMAND: `'${ssh}'`, GIT_SSH_VARIANT: 'simple' });
   assert.throws(() => git('ls-remote', 'ssh://example.com/repo.git'), (e: Error) => /git ended at its time limit of 3 s$/.test(e.message));
   const left = Number(readFileSync(pid, 'utf8'));
   t.after(() => { try { process.kill(left, 'SIGKILL'); } catch { /* gone */ } });

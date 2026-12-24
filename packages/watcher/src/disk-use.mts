@@ -1,8 +1,9 @@
 // The disk that what CedarLoom leaves on this machine uses, by kind, and what the cleanup keeps, why (docs/watcher/scheduled.md#disk-use).
 // The daily cleanup writes it to disk.json; `cedarloom status` and `cedarloom doctor` read it there, as measuring takes minutes.
-import { execFileSync } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { promisify } from 'node:util';
 import { HOSTS } from '@cedarloom/hosts/registry';
 import { workerTools } from '@cedarloom/providers/session/registry';
 import { requireProgram } from '@cedarloom/shared/lock';
@@ -18,15 +19,15 @@ type Kept = { kind: Kind; what: string; why: string; bytes: number | null; perso
 export type DiskUse = { at: string; sizes: Record<Kind, number | null>; kept: Kept[]; said: Record<string, string> };
 
 // The disk use of each path that exists in bytes, a hard-linked file counted once; a path du cannot read is missing. du, as a walk here takes a
-// multiple of its time.
-function sizes(all: string[]): Map<string, number> {
+// multiple of its time; it runs beside the watcher's polls, as it takes minutes.
+async function sizes(all: string[]): Promise<Map<string, number>> {
   const paths = all.filter((path) => existsSync(path));
   if (!paths.length) return new Map();
   let out: string;
-  try { out = execFileSync('du', ['-sk', '--', ...paths], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 64 << 20, timeout: 600_000, killSignal: 'SIGKILL' }); } catch (e) {
+  try { ({ stdout: out } = await promisify(execFile)('du', ['-sk', '--', ...paths], { encoding: 'utf8', maxBuffer: 64 << 20, timeout: 600_000, killSignal: 'SIGKILL' })); } catch (e) {
     // It exits 1 where a folder in one of them went meanwhile or cannot be read, and still counts the rest.
-    const { status, stdout } = e as { status?: number | null; stdout?: string };
-    if (typeof status !== 'number' || !stdout) throw e;
+    const { code, stdout } = e as { code?: number | string | null; stdout?: string };
+    if (typeof code !== 'number' || !stdout) throw e;
     out = stdout;
   }
   return new Map(out.split('\n').flatMap((line) => { const [, kib, path] = /^(\d+)\t(.+)$/.exec(line) ?? []; return path === undefined ? [] : [[path, Number(kib) * 1024] as const]; }));
@@ -63,9 +64,11 @@ const scratch = () => Object.values(HOSTS).flatMap(({ scratch: at }) => {
   try { return readdirSync(root).map((session) => join(root, session, folder)); } catch { return []; }
 });
 
+// The measuring runs begun, of which the newest alone writes.
+let measuring = 0;
 // One cleanup's record: stays notes that it keeps something, and logs line only when the last cleanup did not keep it for the same
-// reason; keeps adds it to the kept folders too; done measures and writes disk.json. A cleanup for low disk, which can come each hour, keeps
-// the sizes measured before.
+// reason; keeps adds it to the kept folders too; done writes disk.json: at once what was kept, with the sizes measured before, then, but
+// for a cleanup for low disk, which can come each hour, once it has measured them anew.
 export function record(lowDisk: boolean) {
   const last = readDisk();
   const said: Record<string, string> = {}, kept: Omit<Kept, 'bytes'>[] = [];
@@ -74,14 +77,15 @@ export function record(lowDisk: boolean) {
     stays,
     keeps: (kind: Kind, what: string, why: string, line: string, person = false) => { kept.push({ kind, what, why, person }); stays(what, why, line); },
     // worktrees: those of jobs, and where each kept job (by its id) lies.
-    done(worktrees: string[], at: Map<string, string[]>): DiskUse {
+    async done(worktrees: string[], at: Map<string, string[]>): Promise<DiskUse> {
       const state = join(DIR, '..'), session = join(state, 'session');
-      if (lowDisk && last) {
+      if (last) {
         const before = new Map(last.kept.map((k) => [k.what, k.bytes]));
         const use = { at: last.at, sizes: last.sizes, kept: kept.map((k) => ({ ...k, bytes: before.get(k.what) ?? null })), said };
         writeJson(DISK, use);
-        return use;
+        if (lowDisk) return use;
       }
+      const mine = ++measuring;
       const unused = unusedFolders(state);
       const paths: Record<Exclude<Kind, 'images and volumes'>, string[]> = {
         'job folders': [session, ...new Set(worktrees)].filter((path, i) => i === 0 || !inside(path, session)),
@@ -90,14 +94,15 @@ export function record(lowDisk: boolean) {
         salvage: [SALVAGE],
         'unused folders': unused,
       };
-      const sum = (list: string[]) => { try { return [...sizes(list).values()].reduce((a, b) => a + b, 0); } catch { return null; } };
+      const sum = async (list: string[]) => { try { return [...(await sizes(list)).values()].reduce((a, b) => a + b, 0); } catch { return null; } };
       const one = (what: string) => sum(at.get(what) ?? [what]);
-      const use: DiskUse = {
-        at: new Date().toISOString(),
-        sizes: { 'job folders': sum(paths['job folders']), scratch: sum(paths.scratch), 'images and volumes': engines(), logs: sum(paths.logs), salvage: sum(paths.salvage), 'unused folders': sum(paths['unused folders']) },
-        kept: kept.map((k) => ({ ...k, bytes: one(k.what) })),
-        said,
-      };
+      // One after the other, so that the disk serves one du at a time.
+      const measured = { 'job folders': await sum(paths['job folders']), scratch: await sum(paths.scratch), 'images and volumes': engines(), logs: await sum(paths.logs), salvage: await sum(paths.salvage), 'unused folders': await sum(paths['unused folders']) };
+      const found: Kept[] = [];
+      for (const k of kept) found.push({ ...k, bytes: await one(k.what) });
+      const use: DiskUse = { at: new Date().toISOString(), sizes: measured, kept: found, said };
+      // A later cleanup that measures has newer lists than these.
+      if (mine !== measuring) return use;
       writeJson(DISK, use);
       return use;
     },
