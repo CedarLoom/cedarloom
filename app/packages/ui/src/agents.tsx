@@ -1,12 +1,9 @@
 import { type AgentSetup, type ConfigScope, ModelRole, type SettingsRead } from '@cedarloom/core';
 import { Stack, Text } from '@mantine/core';
-import { type ReactNode, useState } from 'react';
+import type { ReactNode } from 'react';
 import type { Api } from './api.ts';
-import { useConfigClone } from './config-clone.ts';
-import { Load } from './load.tsx';
 import { text } from './message.ts';
 import { RoleCard } from './role-card.tsx';
-import { ScopePick } from './scope-pick.tsx';
 import { Section } from './section.tsx';
 import { matches } from './setting-rows.ts';
 
@@ -41,7 +38,11 @@ export const RoleCards = ({
   </Stack>
 );
 
-const AgentsEditor = ({
+/**
+ * The Agents tab, which edits the model roles of the user config: what each runs, and its models, grade or choice per
+ * risk class, written through `cedarloom config set`.
+ */
+export const Agents = ({
   client,
   setup,
   settings,
@@ -49,36 +50,11 @@ const AgentsEditor = ({
   client: Api;
   setup: AgentSetup;
   settings: SettingsRead;
-}): ReactNode => {
-  const [scope, setScope] = useState<ConfigScope>('user');
-  return (
-    <Stack gap="lg">
-      <Text>{text('ui.agents.intro')}</Text>
-      <ScopePick repo={setup.repo} scope={scope} pick={setScope} label={text('ui.agents.scopes')} />
-      <Section title={text('ui.agents.section')}>
-        <RoleCards client={client} setup={setup} settings={settings} scope={scope} />
-      </Section>
-    </Stack>
-  );
-};
-
-/**
- * The Agents tab, the one place that edits model roles: what each runs, and per config layer its models, grade or
- * choice per risk class, written through `cedarloom config set`.
- */
-export const Agents = ({ client }: { client: Api }): ReactNode => {
-  const agents = useConfigClone('agents');
-  const settings = useConfigClone('settings');
-  return (
-    <Load queryKey={agents.key} request={() => client.GET('/api/agents', { params: { query: agents.query } })}>
-      {(setup) => (
-        <Load
-          queryKey={settings.key}
-          request={() => client.GET('/api/settings', { params: { query: settings.query } })}
-        >
-          {(read) => <AgentsEditor client={client} setup={setup} settings={read} />}
-        </Load>
-      )}
-    </Load>
-  );
-};
+}): ReactNode => (
+  <Stack gap="lg">
+    <Text>{text('ui.agents.intro')}</Text>
+    <Section title={text('ui.agents.section')}>
+      <RoleCards client={client} setup={setup} settings={settings} scope="user" />
+    </Section>
+  </Stack>
+);

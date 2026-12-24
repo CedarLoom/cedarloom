@@ -24,6 +24,7 @@ import { CloneContext } from './config-clone.ts';
 import { Failed, focused } from './load.tsx';
 import { text } from './message.ts';
 import { type ChoiceContext, ChoiceEditor } from './model-choice.tsx';
+import { Overridden } from './overridden.tsx';
 import { InEffect, valueText } from './role-effect.tsx';
 import { type Back, backFrom } from './setting-rows.ts';
 import { Ask, saveSetting, useSettingChange } from './settings-form.tsx';
@@ -273,6 +274,7 @@ export const RoleCard = (props: EditorProps): ReactNode => {
         </Text>
         <InEffect role={role} setup={setup} fallbackLayer={fallbackLayer(settings)} />
         <Default settings={settings} role={role} />
+        <Overridden settingKey={`models.${role}`} />
         <LayerEditor {...props} />
       </Stack>
     </Paper>

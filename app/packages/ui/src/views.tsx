@@ -14,10 +14,8 @@ import { isPluginsTab, type PluginsTab } from './plugins-tab.ts';
 import { isSettingsTab, type SettingsTab } from './settings-tab.ts';
 import {
   benchSearch,
-  type CloneSearch,
   type ChoicesSearch,
   choicesSearch,
-  cloneSearch,
   costSearch,
   flowSearch,
   flowsSearch,
@@ -126,27 +124,21 @@ const routeTree = root.addChildren([
       return route;
     }),
   ),
-  // Its tabs but the first as ?tab=features, agents, config or shortcuts, where /features, /agents, /config and /shortcuts
-  // lead; the watched repository whose clone's configs it shows as ?clone=owner/repo.
+  // Its tabs but the first as ?tab=features, agents, config or shortcuts, where /features, /agents, /config and /shortcuts lead.
   createRoute({
     getParentRoute: () => root,
     path: '/settings',
-    // ?key=<path> opens All settings filtered to that key, as the command palette does.
-    validateSearch: (
-      search: Record<string, unknown>,
-    ): { tab?: SettingsTab; key?: string | undefined } & CloneSearch => ({
+    // ?key=<path> filters All settings and Features to that key.
+    validateSearch: (search: Record<string, unknown>): { tab?: SettingsTab; key?: string | undefined } => ({
       tab: isSettingsTab(search['tab']) ? search['tab'] : undefined,
       key: typeof search['key'] === 'string' && search['key'] !== '' ? search['key'] : undefined,
-      ...cloneSearch(search),
     }),
   }).lazy(() =>
     import('./settings.tsx').then(({ Settings }) => {
       const route = createLazyRoute('/settings')({
         component: () => {
-          const { tab, clone, key } = route.useSearch();
-          return (
-            <Settings key={clone} client={useClient()} watched={useWatched()} tab={tab} clone={clone} field={key} />
-          );
+          const { tab, key } = route.useSearch();
+          return <Settings client={useClient()} watched={useWatched()} tab={tab} field={key} />;
         },
       });
       return route;

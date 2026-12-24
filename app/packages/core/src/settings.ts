@@ -173,8 +173,6 @@ export interface SettingField {
   /** Whether the scope sets this secret, whose value the view never gets. */
   hidden: boolean;
   effects: SettingEffect[];
-  /** The layer `cedarloom config show` names as deciding it, by its rules; undefined where it names none. */
-  source: ConfigLayer | undefined;
   /** The value `cedarloom config show` resolves where another setting decides its default; undefined for any other setting. */
   resolved: JsonValue | undefined;
 }
@@ -191,7 +189,7 @@ export const settingSection = (schema: SchemaNode, name: string, scope: ConfigSc
 
 /** Each setting a scope may set, in schema order, with the entries of its maps that the scope holds. */
 export const settingFields = (read: SettingsRead, scope: ConfigScope): SettingField[] => {
-  const { schema, sources, resolved: resolvedValues } = read;
+  const { schema, resolved: resolvedValues } = read;
   const hidden = read.hidden[scope];
   const fields: SettingField[] = [];
   const walk = (node: SchemaNode, path: string[], value: JsonValue | undefined, effects: SettingEffect[]): void => {
@@ -203,7 +201,6 @@ export const settingFields = (read: SettingsRead, scope: ConfigScope): SettingFi
         value,
         hidden: hidden.includes(key),
         effects,
-        source: own(sources, key),
         resolved: own(resolvedValues, key),
       });
       return;

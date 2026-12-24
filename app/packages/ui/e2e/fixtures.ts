@@ -76,6 +76,7 @@ export const viewWith = async (page: Page, answers: Answers, path = '/history'):
     'GET /api/attention': () => [200, { marks: [] }],
     'GET /api/cli/compat': () => [200, { status: 'ok', version: '0.12.0', app: '0.12.0' }],
     'GET /api/runs': () => [200, { runs: [], findings: [] }],
+    'GET /api/settings/overrides': () => [200, { overrides: [], findings: [] }],
     ...answers,
   };
   // The page's timing and error reports are answered in the page, so no spec that lists the requests it sent sees them.

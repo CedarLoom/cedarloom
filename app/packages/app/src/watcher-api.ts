@@ -1,13 +1,4 @@
-import {
-  ConfigCompare,
-  extractCliVersion,
-  LogQuery,
-  Owner,
-  ProjectStates,
-  PullQuery,
-  RepoName,
-  WatchedRepos,
-} from '@cedarloom/core';
+import { extractCliVersion, LogQuery, Owner, ProjectStates, PullQuery, RepoName, WatchedRepos } from '@cedarloom/core';
 import {
   inventory,
   capTask,
@@ -46,7 +37,7 @@ import { type Machine, watchLists } from './route-context.ts';
 import { BODIES, read } from './route-schema.ts';
 import { promoteRoutes, benchRoutes } from './bench-api.ts';
 import { flowRoutes } from './flows-api.ts';
-import { inClones, cloneRead, agentRoutes, featureRoutes, settingsRoutes } from './settings-api.ts';
+import { inClones, agentRoutes, featureRoutes, settingsRoutes } from './settings-api.ts';
 import { triggerRoutes } from './triggers-api.ts';
 import { extensionRoutes } from './extensions-api.ts';
 import {
@@ -215,27 +206,14 @@ const projectRoute = (
   return projects;
 };
 
-// GET /api/config: each folder's comparison, of a picked clone or of the home folder, kept like the overview's, one per
-// watched clone; answers the function that resets them all.
-const configRoute = (
-  app: FastifyInstance,
-  machine: Machine,
-  clones: ReturnType<typeof inClones>,
-): ((log: (error: unknown) => void) => void) => {
-  const { answer, kept } = replies(machine.version);
-  const compares = new Map<string, Remembered<ConfigCompare>>();
-  app.withTypeProvider<ZodTypeProvider>().get('/api/config', cloneRead(BODIES.config), async ({ query }, reply) => {
-    const folder = await clones.folder(query.clone);
-    if (!folder.ok) return answer(reply, folder);
-    const { value: root } = folder;
-    const exec = root === null ? machine.exec : machine.execIn(root);
-    const compare = compares.get(root ?? '') ?? lastAnswer(() => configCompare(exec), machine.now);
-    compares.set(root ?? '', compare);
-    return kept(reply, await compare());
-  });
-  return (log) => {
-    for (const compare of compares.values()) compare.reset(log);
-  };
+// GET /api/config, the comparison of the user config, kept; answers its reset.
+const configRoute = (app: FastifyInstance, { exec, now, version }: Machine): Remembered<unknown>['reset'] => {
+  const { kept } = replies(version);
+  const compare = lastAnswer(() => configCompare(exec), now);
+  app
+    .withTypeProvider<ZodTypeProvider>()
+    .get('/api/config', read(BODIES.config), async (_req, reply) => kept(reply, await compare()));
+  return compare.reset;
 };
 
 // GET /api/overview and GET /api/pulls, the owner's open pull requests, each kept, and GET /api/pulls/view, one of them; the resets of the kept.
@@ -279,7 +257,7 @@ export const watcherRoutes = (
   const { refuse, answer, kept } = replies(machine.version);
   const lists = watchLists(machine, repos);
   const clones = inClones(machine, lists);
-  const resetCompares = configRoute(app, machine, clones);
+  const resetCompare = configRoute(app, machine);
   agentRoutes(app, machine, clones);
   triggerRoutes(app, machine, lists);
   extensionRoutes(app, machine);
@@ -297,7 +275,7 @@ export const watcherRoutes = (
   // Only a window and a level of the fixed lists reach the command line.
   const logs = { schema: { querystring: LogQuery, response: { 200: BODIES.logs, ...ERRORS } } };
   routes.get('/api/logs', logs, async ({ query }, reply) => answer(reply, await logLines(exec, query)));
-  const reset = [resetCompares, todo.reset, ...resetPulls, projects.reset, setup.reset, repos.reset];
+  const reset = [resetCompare, todo.reset, ...resetPulls, projects.reset, setup.reset, repos.reset];
   shortcutRoutes(app, machine, repos, { log, reset });
   cliRoutes(app, machine, { log, reset });
   measureRoutes(app, machine, reset);
@@ -310,7 +288,7 @@ export const watcherRoutes = (
   benchRoutes(app, machine, lists);
   promoteRoutes(app, machine, lists);
   featureRoutes(app, machine, clones);
-  settingsRoutes(app, machine, clones, staleRepos);
+  settingsRoutes(app, machine, { clones, listed: lists.read, stale: staleRepos });
   usageRoutes(app, machine);
   choiceRoutes(app, machine);
   // The queue after the move: its unreached entries show it at once, its start order after the watcher's next poll.

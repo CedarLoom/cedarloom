@@ -2164,13 +2164,6 @@ describe('config routes', () => {
     expect(folders).toEqual([APP_CLONE]);
   });
 
-  it('compares the config in the clone clone names, and in the home folder without one', async () => {
-    const { send, folders } = await served({ 'cedarloom config compare': '{"rows":[]}', ...IN_APP });
-    expect(await send('GET', '/api/config?clone=acme/app')).toEqual([200, { rows: [] }]);
-    expect(await send('GET', '/api/config')).toEqual([200, { rows: [] }]);
-    expect(folders).toEqual([APP_CLONE]);
-  });
-
   it('offers only the user scope without a clone, though the home folder is a repository, and writes no other', async () => {
     const { send, ran } = await served(settingsAnswers(), configs);
     expect((await send('GET', '/api/settings'))[1].repo).toBeNull();
@@ -2232,6 +2225,27 @@ describe('settings apply', () => {
       'config set',
       'config schema',
       'config show',
+    ]);
+  });
+});
+
+describe('the overrides of the user config', () => {
+  it('names the watched projects and organizations that set a key themselves', async () => {
+    const clone = join(APP_CLONE, 'cedarloom.json');
+    const { send } = await served(
+      { ...settingsAnswers(), ...IN_APP },
+      { ...configs, [clone]: JSON.stringify({ $schema: 'x', merge: true, labels: { ready: 'go' } }) },
+    );
+    expect(await send('GET', '/api/settings/overrides')).toEqual([
+      200,
+      {
+        overrides: [
+          { key: 'daysKept', by: ['acme', 'acme/app'] },
+          { key: 'merge', by: ['acme/app'] },
+          { key: 'labels.ready', by: ['acme/app'] },
+        ],
+        findings: [],
+      },
     ]);
   });
 });

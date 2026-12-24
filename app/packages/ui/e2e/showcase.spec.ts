@@ -61,7 +61,7 @@ const SHOTS: {
   { name: 'kaizen', path: '/kaizen' },
   { name: 'mishaps', path: '/kaizen?tab=mishaps' },
   { name: 'proposals', path: '/kaizen?tab=proposals' },
-  { name: 'settings', path: `/settings?clone=${SHOWN.app}` },
+  { name: 'settings', path: '/settings' },
   // The extension docs: each place an extension adds to, and Plugins with one that waits for approval.
   {
     name: 'extension-home',
@@ -93,7 +93,7 @@ const SHOTS: {
   { name: 'extension-accounts', path: '/accounts', answers: extensions.ACCOUNTS },
   {
     name: 'extension-settings',
-    path: `/settings?clone=${SHOWN.app}`,
+    path: '/settings',
     answers: extensions.SETTINGS,
     open: (page) => page.getByRole('main').getByRole('group', { name: 'from', exact: true }).scrollIntoViewIfNeeded(),
   },

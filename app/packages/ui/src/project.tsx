@@ -2,6 +2,7 @@ import { Anchor, Group, Stack, Title } from '@mantine/core';
 import { Link } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
 import type { Api } from './api.ts';
+import { ExtensionSlotSection } from './extension-slot.tsx';
 import { pageOf } from './github-page.ts';
 import { Empty } from './listing.tsx';
 import { focused, Shown } from './load.tsx';
@@ -52,14 +53,17 @@ const Project = ({
       panels={{
         overview: <ProjectOverview client={client} repo={repo} path={clone} />,
         settings: (
-          <ProjectSettingsTab
-            key={field}
-            client={client}
-            repo={repo}
-            cloned={clone !== null}
-            field={field}
-            changed={watched.refresh}
-          />
+          <Stack gap="xl">
+            <ProjectSettingsTab
+              key={field}
+              client={client}
+              repo={repo}
+              cloned={clone !== null}
+              field={field}
+              changed={watched.refresh}
+            />
+            <ExtensionSlotSection client={client} slot="settings.section" contexts={[{ repo }]} />
+          </Stack>
         ),
       }}
     />

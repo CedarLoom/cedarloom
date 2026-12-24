@@ -83,8 +83,8 @@ const isObject = (value: unknown): value is Record<string, JsonValue> =>
 export const valueAt = (from: JsonValue | undefined, path: readonly string[]): JsonValue | undefined =>
   path.reduce<JsonValue | undefined>((at, key) => (isObject(at) && Object.hasOwn(at, key) ? at[key] : undefined), from);
 
-// Whether one of two dotted keys is the other or holds it.
-const covers = (a: string, b: string): boolean => a === b || a.startsWith(`${b}.`) || b.startsWith(`${a}.`);
+/** Whether one of two dotted keys is the other or holds it. */
+export const covers = (a: string, b: string): boolean => a === b || a.startsWith(`${b}.`) || b.startsWith(`${a}.`);
 
 const idOf = ({ path }: SettingField): string => path.join('.');
 

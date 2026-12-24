@@ -7,6 +7,7 @@ export {
   featureStates,
   featureSwitch,
   settingSet,
+  settingOverrides,
   settingsRead,
 } from './settings.ts';
 export {

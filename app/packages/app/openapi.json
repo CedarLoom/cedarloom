@@ -6235,6 +6235,137 @@
         "required": ["schema", "values", "hidden", "sources", "resolved", "inEffect", "repo"],
         "additionalProperties": false
       },
+      "SettingOverridesInput": {
+        "type": "object",
+        "properties": {
+          "overrides": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": { "key": { "type": "string" }, "by": { "type": "array", "items": { "type": "string" } } },
+              "required": ["key", "by"],
+              "additionalProperties": false
+            }
+          },
+          "findings": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "enum": [
+                    "api.bad-fields",
+                    "api.bad-request",
+                    "api.internal",
+                    "api.not-found",
+                    "artifact.unknown",
+                    "attention.check-failed",
+                    "attention.check-warned",
+                    "attention.choices-critical",
+                    "attention.choices-made",
+                    "attention.clear",
+                    "attention.health",
+                    "attention.job-capped",
+                    "attention.job-set-aside",
+                    "attention.owner-step",
+                    "attention.poll-stale",
+                    "attention.pull-needs-owner",
+                    "attention.task-gave-up",
+                    "attention.usage-near",
+                    "attention.verdict",
+                    "attention.watcher-restarted",
+                    "attention.watcher-stopped",
+                    "bench.no-suggestion",
+                    "bench.running",
+                    "bench.state-unreadable",
+                    "bench.truncated",
+                    "bench.unreadable",
+                    "cli.bad-value",
+                    "cli.flag-conflict",
+                    "cli.internal",
+                    "cli.mismatch",
+                    "cli.missing-argument",
+                    "cli.surplus-argument",
+                    "cli.unknown-flag",
+                    "command.failed",
+                    "command.missing",
+                    "command.partial",
+                    "command.shape",
+                    "command.stopped",
+                    "command.unreadable",
+                    "config.feature",
+                    "config.refused",
+                    "config.scope",
+                    "extension.action-long",
+                    "extension.action-short",
+                    "extension.action-size",
+                    "extension.action-unconfirmed",
+                    "extension.action-unknown",
+                    "extension.ambiguous",
+                    "extension.commit-changed",
+                    "extension.confirm-id",
+                    "extension.data",
+                    "extension.grant-unknown",
+                    "extension.id-mismatch",
+                    "extension.installed",
+                    "extension.kind",
+                    "extension.not-installed",
+                    "extension.off",
+                    "extension.run-not-asking",
+                    "extension.run-unknown",
+                    "extension.runs-busy",
+                    "extension.setting-unknown",
+                    "extension.unapproved",
+                    "extension.unknown",
+                    "flow.conflict",
+                    "flow.invalid",
+                    "flow.size",
+                    "flow.unknown",
+                    "history.not-found",
+                    "history.not-revertable",
+                    "journal.unreadable",
+                    "node.version-unsupported",
+                    "project.clone-unknown",
+                    "run.streams-busy",
+                    "run.unknown",
+                    "server.listen-failed",
+                    "server.port-in-use",
+                    "session.cookie",
+                    "session.csrf",
+                    "session.host",
+                    "session.origin",
+                    "session.token",
+                    "setting.file",
+                    "setting.size",
+                    "setting.unknown",
+                    "trigger.refused",
+                    "trigger.unknown"
+                  ]
+                },
+                "severity": { "type": "string", "enum": ["error", "warning", "info"] },
+                "params": {
+                  "type": "object",
+                  "propertyNames": { "type": "string" },
+                  "additionalProperties": {
+                    "anyOf": [
+                      { "type": "string" },
+                      { "type": "number" },
+                      { "type": "boolean" },
+                      { "type": "null" },
+                      { "type": "array", "items": { "type": "string" } }
+                    ]
+                  }
+                }
+              },
+              "required": ["code", "severity", "params"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["overrides", "findings"],
+        "additionalProperties": false
+      },
       "SettingSetInput": {
         "type": "object",
         "properties": {
@@ -15656,6 +15787,137 @@
         "required": ["schema", "values", "hidden", "sources", "resolved", "inEffect", "repo"],
         "additionalProperties": false
       },
+      "SettingOverrides": {
+        "type": "object",
+        "properties": {
+          "overrides": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": { "key": { "type": "string" }, "by": { "type": "array", "items": { "type": "string" } } },
+              "required": ["key", "by"],
+              "additionalProperties": false
+            }
+          },
+          "findings": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "enum": [
+                    "api.bad-fields",
+                    "api.bad-request",
+                    "api.internal",
+                    "api.not-found",
+                    "artifact.unknown",
+                    "attention.check-failed",
+                    "attention.check-warned",
+                    "attention.choices-critical",
+                    "attention.choices-made",
+                    "attention.clear",
+                    "attention.health",
+                    "attention.job-capped",
+                    "attention.job-set-aside",
+                    "attention.owner-step",
+                    "attention.poll-stale",
+                    "attention.pull-needs-owner",
+                    "attention.task-gave-up",
+                    "attention.usage-near",
+                    "attention.verdict",
+                    "attention.watcher-restarted",
+                    "attention.watcher-stopped",
+                    "bench.no-suggestion",
+                    "bench.running",
+                    "bench.state-unreadable",
+                    "bench.truncated",
+                    "bench.unreadable",
+                    "cli.bad-value",
+                    "cli.flag-conflict",
+                    "cli.internal",
+                    "cli.mismatch",
+                    "cli.missing-argument",
+                    "cli.surplus-argument",
+                    "cli.unknown-flag",
+                    "command.failed",
+                    "command.missing",
+                    "command.partial",
+                    "command.shape",
+                    "command.stopped",
+                    "command.unreadable",
+                    "config.feature",
+                    "config.refused",
+                    "config.scope",
+                    "extension.action-long",
+                    "extension.action-short",
+                    "extension.action-size",
+                    "extension.action-unconfirmed",
+                    "extension.action-unknown",
+                    "extension.ambiguous",
+                    "extension.commit-changed",
+                    "extension.confirm-id",
+                    "extension.data",
+                    "extension.grant-unknown",
+                    "extension.id-mismatch",
+                    "extension.installed",
+                    "extension.kind",
+                    "extension.not-installed",
+                    "extension.off",
+                    "extension.run-not-asking",
+                    "extension.run-unknown",
+                    "extension.runs-busy",
+                    "extension.setting-unknown",
+                    "extension.unapproved",
+                    "extension.unknown",
+                    "flow.conflict",
+                    "flow.invalid",
+                    "flow.size",
+                    "flow.unknown",
+                    "history.not-found",
+                    "history.not-revertable",
+                    "journal.unreadable",
+                    "node.version-unsupported",
+                    "project.clone-unknown",
+                    "run.streams-busy",
+                    "run.unknown",
+                    "server.listen-failed",
+                    "server.port-in-use",
+                    "session.cookie",
+                    "session.csrf",
+                    "session.host",
+                    "session.origin",
+                    "session.token",
+                    "setting.file",
+                    "setting.size",
+                    "setting.unknown",
+                    "trigger.refused",
+                    "trigger.unknown"
+                  ]
+                },
+                "severity": { "type": "string", "enum": ["error", "warning", "info"] },
+                "params": {
+                  "type": "object",
+                  "propertyNames": { "type": "string" },
+                  "additionalProperties": {
+                    "anyOf": [
+                      { "type": "string" },
+                      { "type": "number" },
+                      { "type": "boolean" },
+                      { "type": "null" },
+                      { "type": "array", "items": { "type": "string" } }
+                    ]
+                  }
+                }
+              },
+              "required": ["code", "severity", "params"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["overrides", "findings"],
+        "additionalProperties": false
+      },
       "SettingSet": {
         "type": "object",
         "properties": {
@@ -18681,18 +18943,6 @@
     },
     "/api/config": {
       "get": {
-        "parameters": [
-          {
-            "schema": {
-              "type": "string",
-              "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
-            },
-            "in": "query",
-            "name": "clone",
-            "required": false,
-            "description": "The watched repository whose clone the request acts on, from GET /api/watcher/repos."
-          }
-        ],
         "responses": {
           "200": {
             "description": "Default Response",
@@ -21366,6 +21616,24 @@
           "200": {
             "description": "Default Response",
             "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SettingsRead" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          }
+        }
+      }
+    },
+    "/api/settings/overrides": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SettingOverrides" } } }
           },
           "4XX": {
             "description": "Default Response",

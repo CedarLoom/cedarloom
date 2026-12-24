@@ -294,15 +294,12 @@ export const MESSAGE_IDS = [
   'ui.factory.title',
   'ui.feature.cancel',
   'ui.feature.change',
-  'ui.feature.confirm',
-  'ui.feature.details',
   'ui.feature.does',
   'ui.feature.enable',
   'ui.feature.off',
   'ui.feature.on',
   'ui.feature.part-on',
   'ui.feature.scope',
-  'ui.feature.scopes',
   'ui.feature.source',
   'ui.filter',
   'ui.filter.all',
@@ -810,7 +807,6 @@ export const MESSAGE_IDS = [
   'ui.settings.confirm',
   'ui.settings.confirm-off',
   'ui.settings.confirm-off-action',
-  'ui.settings.decided',
   'ui.settings.default',
   'ui.settings.description',
   'ui.settings.effect',
@@ -825,13 +821,11 @@ export const MESSAGE_IDS = [
   'ui.settings.models-link',
   'ui.settings.no-matches',
   'ui.settings.none',
+  'ui.settings.overridden',
   'ui.settings.part-description',
   'ui.settings.remove',
-  'ui.settings.resolved',
   'ui.settings.save',
   'ui.settings.saved',
-  'ui.settings.scope-note',
-  'ui.settings.scopes',
   'ui.settings.search',
   'ui.settings.search-placeholder',
   'ui.settings.section-count',
@@ -1365,15 +1359,12 @@ export interface MessagePlaceholders {
   'ui.factory.title': never;
   'ui.feature.cancel': never;
   'ui.feature.change': 'file' | 'key' | 'scope' | 'value';
-  'ui.feature.confirm': 'on';
-  'ui.feature.details': never;
   'ui.feature.does': 'feature';
   'ui.feature.enable': never;
   'ui.feature.off': 'feature';
   'ui.feature.on': 'feature' | 'on';
   'ui.feature.part-on': 'key' | 'on';
   'ui.feature.scope': 'scope';
-  'ui.feature.scopes': 'on';
   'ui.feature.source': 'layer';
   'ui.filter': never;
   'ui.filter.all': never;
@@ -1881,12 +1872,11 @@ export interface MessagePlaceholders {
   'ui.settings.confirm': never;
   'ui.settings.confirm-off': 'feature' | 'scope';
   'ui.settings.confirm-off-action': 'feature';
-  'ui.settings.decided': 'layer';
   'ui.settings.default': 'value';
   'ui.settings.description': 'feature';
   'ui.settings.effect': 'effect';
-  'ui.settings.held': 'held';
-  'ui.settings.intro': never;
+  'ui.settings.held': 'held' | 'value';
+  'ui.settings.intro': 'file';
   'ui.settings.list-add': never;
   'ui.settings.list-item': 'key';
   'ui.settings.map-key': 'key';
@@ -1896,13 +1886,11 @@ export interface MessagePlaceholders {
   'ui.settings.models-link': never;
   'ui.settings.no-matches': never;
   'ui.settings.none': never;
+  'ui.settings.overridden': never;
   'ui.settings.part-description': 'part';
   'ui.settings.remove': never;
-  'ui.settings.resolved': 'value';
   'ui.settings.save': never;
   'ui.settings.saved': 'key' | 'removed' | 'scope';
-  'ui.settings.scope-note': 'file' | 'repo' | 'scope';
-  'ui.settings.scopes': never;
   'ui.settings.search': never;
   'ui.settings.search-placeholder': never;
   'ui.settings.section-count': 'set' | 'total';

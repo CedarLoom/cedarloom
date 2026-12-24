@@ -273,7 +273,7 @@ msgstr "Zurücksetzen"
 
 #. js-lingui-explicit-id
 msgid "ui.agents.intro"
-msgstr "Was jede Modellrolle ausführt und was eine Konfigurationsebene dafür festlegt. Nur dieser Tab ändert Modelle; Speichern schreibt über cedarloom config set in die gewählte Ebene."
+msgstr "Was jede Modellrolle ausführt und was Ihre Benutzerkonfiguration dafür festlegt, für jedes Projekt auf diesem Rechner. Speichern fragt vorher nach und schreibt über cedarloom config set. Ein Projekt oder eine Organisation kann auf ihrer Seite unter Projekte eigene Modelle festlegen."
 
 #. js-lingui-explicit-id
 msgid "ui.agents.role-name"
@@ -1713,11 +1713,7 @@ msgstr "{tab, select, settings {Alle Einstellungen} features {Features} agents {
 
 #. js-lingui-explicit-id
 msgid "ui.settings.all"
-msgstr "Jede Einstellung aus CedarLooms Konfigurationsschema, die die gewählte Konfiguration enthalten darf, mit ihrem Wert dort, der Konfiguration, die sie bestimmt, und ihrem Standard. Speichern führt cedarloom config set in dieser Konfiguration aus, das das Ergebnis prüft und die Datei davor als .bak-Datei behält; Entfernen löscht den Schlüssel dort. Eine Änderung, die die Sicherheit oder das Mergen betrifft, fragt vorher nach. Die Beschreibungen stammen von cedarloom, auf Englisch."
-
-#. js-lingui-explicit-id
-msgid "ui.settings.scopes"
-msgstr "Die Konfiguration, die angezeigt und geändert wird"
+msgstr "Jede Einstellung, die Ihre Benutzerkonfiguration enthalten darf, für jedes Projekt auf diesem Rechner, mit ihrem Wert und ihrem Standard. Speichern führt cedarloom config set aus, das das Ergebnis prüft und die Datei davor als .bak-Datei behält; „Standard verwenden“ nimmt den Wert wieder heraus. Eine Änderung, die die Sicherheit oder das Mergen betrifft, fragt vorher nach. Was ein einzelnes Projekt oder eine Organisation setzt, steht auf ihrer Seite unter Projekte. Die Beschreibungen stammen von cedarloom, auf Englisch."
 
 #. js-lingui-explicit-id
 msgid "ui.settings.unavailable"
@@ -1736,20 +1732,16 @@ msgid "ui.settings.none"
 msgstr "Nicht gesetzt"
 
 #. js-lingui-explicit-id
+msgid "ui.settings.overridden"
+msgstr "Überschrieben in:"
+
+#. js-lingui-explicit-id
 msgid "ui.settings.held"
-msgstr "{held, select, set {In dieser Konfiguration gesetzt.} hidden {In dieser Konfiguration gesetzt; der Wert ist geheim und bleibt verborgen.} other {In dieser Konfiguration nicht gesetzt.}}"
-
-#. js-lingui-explicit-id
-msgid "ui.settings.resolved"
-msgstr "Ergibt: {value}."
-
-#. js-lingui-explicit-id
-msgid "ui.settings.decided"
-msgstr "{layer, select, default {Keine Konfiguration setzt sie.} other {Ihre {layer}-Konfiguration bestimmt sie.}}"
+msgstr "{held, select, value {Hier {value, select, true {an} false {aus} other {{value}}}.} set {Hier gesetzt.} hidden {Hier gesetzt und verborgen, weil der Wert geheim ist.} other {Hier nicht gesetzt.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.settings.default"
-msgstr "Standard: {value}."
+msgstr "Standard: {value, select, true {an} false {aus} other {{value}}}."
 
 #. js-lingui-explicit-id
 msgid "ui.settings.ask.label"
@@ -1817,7 +1809,7 @@ msgstr "{removed, select, true {{key} aus der {scope}-Konfiguration entfernt.} o
 
 #. js-lingui-explicit-id
 msgid "ui.settings.intro"
-msgstr "Schaltet CedarLoom-Features in der gewählten Konfiguration mit cedarloom config set ein oder aus und weckt dann den Watcher."
+msgstr "Schaltet CedarLoom-Features für jedes Projekt auf diesem Rechner ein oder aus. Ein Schalter schreibt mit cedarloom config set in {file} und weckt dann den Watcher."
 
 #. js-lingui-explicit-id
 msgid "ui.settings.area"
@@ -1834,10 +1826,6 @@ msgstr "{part, select, scoring_auto {Lässt den Watcher selbst Bewertungsdurchl�
 #. js-lingui-explicit-id
 msgid "ui.feature.part-on"
 msgstr "{key} ist {on, select, true {eingeschaltet} other {ausgeschaltet}}."
-
-#. js-lingui-explicit-id
-msgid "ui.settings.scope-note"
-msgstr "{scope, select, user {Schreibt in {file}.} owner {Schreibt in den Eintrag für den Besitzer von {repo} in {file}.} local {Schreibt in den Eintrag für {repo} in {file}.} other {Schreibt in die cedarloom.json des Repositorys.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.settings.model"
@@ -1872,28 +1860,16 @@ msgid "ui.feature.source"
 msgstr "{layer, select, default {Die Voreinstellung von CedarLoom schaltet sie aus.} other {Ihre {layer}-Konfiguration schaltet sie aus.}}"
 
 #. js-lingui-explicit-id
-msgid "ui.feature.scopes"
-msgstr "{on, select, true {Wo es eingeschaltet wird} other {Wo es ausgeschaltet wird}}"
-
-#. js-lingui-explicit-id
 msgid "ui.feature.scope"
 msgstr "{scope, select, user {Benutzer: Ihre Benutzerkonfiguration, für jedes Repository auf diesem Rechner} owner {Organisation: der Eintrag des Repository-Besitzers in Ihrer Benutzerkonfiguration, für jedes seiner Repositorys auf diesem Rechner} local {Lokal: der Eintrag des Repositorys hier in Ihrer Benutzerkonfiguration, für dieses Repository auf diesem Rechner} other {Projekt: die cedarloom.json des Repositorys, für alle, die daran arbeiten}}"
 
 #. js-lingui-explicit-id
 msgid "ui.feature.enable"
-msgstr "Aktivieren"
+msgstr "In den Einstellungen aktivieren"
 
 #. js-lingui-explicit-id
 msgid "ui.feature.change"
 msgstr "Dies setzt {key} {scope, select, user {in Ihrer Benutzerkonfiguration {file}} owner {im Eintrag des Repository-Besitzers in Ihrer Benutzerkonfiguration {file}} local {im Eintrag des Repositorys hier in Ihrer Benutzerkonfiguration {file}} other {in der cedarloom.json des Repositorys}} auf {value} und weckt den Watcher, damit er die Änderung liest."
-
-#. js-lingui-explicit-id
-msgid "ui.feature.details"
-msgstr "Was dies tut"
-
-#. js-lingui-explicit-id
-msgid "ui.feature.confirm"
-msgstr "{on, select, true {Einschalten} other {Ausschalten}}"
 
 #. js-lingui-explicit-id
 msgid "ui.feature.cancel"

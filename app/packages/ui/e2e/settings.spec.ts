@@ -93,7 +93,7 @@ type EditableRow = {
   actual: unknown;
   state: string;
   fix?: string;
-  set?: { scope: 'user' | 'local' | 'project'; key: string; value: unknown };
+  set?: { scope: 'user'; key: string; value: unknown };
 };
 
 // Opens the Config tab with editable settings, mocked write routes, and recorded POST requests.
@@ -108,15 +108,10 @@ const editableConfig = async (
     {
       'GET /api/config': () => [200, { rows }],
       'GET /api/settings': () => [200, settingsRead],
-      'GET /api/watcher/repos': () => [
-        200,
-        { repos: [{ repo: 'acme/app', workMode: 'build', clone: '/home/sam/src/app' }], findings: [] },
-      ],
-      // Only a write to the picked clone gets an answer.
-      'POST /api/features/switch?clone=acme/app': () => [200, { ...featuresOf(false, 'default'), findings: [] }],
-      'POST /api/settings?clone=acme/app': () => [200, settingsRead],
+      'POST /api/features/switch': () => [200, { ...featuresOf(false, 'default'), findings: [] }],
+      'POST /api/settings': () => [200, settingsRead],
     },
-    '/settings?tab=config&clone=acme/app',
+    '/settings?tab=config',
   );
   page.on('request', (request) => {
     if (request.method() !== 'POST') return;
@@ -157,21 +152,20 @@ const structuredCompareRows: EditableRow[] = [
     key: 'grades.claude.frontier',
     value: null,
   }),
-  rowWithSet(
-    'models.review',
-    ['frontier opus high', 'claude opus max'],
-    'cedarloom config set --scope project models.review null',
-    { scope: 'project', key: 'models.review', value: null },
-  ),
-  rowWithSet('features.away', [true, false], 'cedarloom config set --scope local features.away true', {
-    scope: 'local',
+  rowWithSet('models.review', ['frontier opus high', 'claude opus max'], 'cedarloom config set models.review null', {
+    scope: 'user',
+    key: 'models.review',
+    value: null,
+  }),
+  rowWithSet('features.away', [true, false], 'cedarloom config set features.away true', {
+    scope: 'user',
     key: 'features.away',
     value: true,
   }),
   rowWithSet('hooks', [true, false], 'claude plugin enable cedarloom'),
 ];
 
-test('the features tab of Settings groups compact rows with toggles, shows config source only when set, and switches in the chosen scope', async ({
+test('the features tab of Settings groups compact rows with toggles, shows config source only when set, and switches in the user config', async ({
   page,
 }) => {
   const initial = featuresOf(false, 'default');
@@ -179,11 +173,7 @@ test('the features tab of Settings groups compact rows with toggles, shows confi
     ...initial,
     features: { ...initial.features, judge: { ...initial.features.judge, on: false, layer: 'user' } },
   };
-  const afterScores = {
-    ...afterJudge,
-    features: { ...afterJudge.features, scores: { ...afterJudge.features.scores, on: true, layer: 'local' } },
-  };
-  const sent = await featuresTab(page, initial, [afterJudge, afterScores]);
+  const sent = await featuresTab(page, initial, [afterJudge]);
   await expect(page).toHaveURL(/\/settings\?tab=features/);
   await expect(page.getByRole('heading', { level: 2 })).toHaveText([
     'Sessions and safety',
@@ -192,27 +182,17 @@ test('the features tab of Settings groups compact rows with toggles, shows confi
   ]);
   const guard = page.getByRole('group', { name: 'guard' });
   const judge = page.getByRole('group', { name: 'judge' });
-  const scores = page.getByRole('group', { name: 'scores' });
   await expect(guard.getByText('Set in', { exact: false })).toHaveCount(0);
   await expect(guard.getByText('No config sets it')).toHaveCount(0);
   await expect(judge.getByText('Set in user config')).toBeVisible();
-  await expect(scores.getByText('Set in local config')).toBeVisible();
   await expect(page.getByRole('group', { name: 'rules' }).getByText('Affects security')).toBeVisible();
   await expect(page.getByRole('group', { name: 'kaizen' }).getByText('Affects security')).toBeVisible();
   await expect(judge.getByText('Affects security')).toHaveCount(0);
   await accessibleIn(page, 'light');
   await accessibleIn(page, 'dark');
-  await expect(scores.getByRole('switch', { name: 'scores' })).toBeDisabled();
   await judge.getByRole('switch', { name: 'judge' }).click();
   await expect(judge.getByRole('switch', { name: 'judge' })).not.toBeChecked();
-  await page.getByRole('radio', { name: /^Local:/ }).check();
-  await expect(scores.getByRole('switch', { name: 'scores' })).toBeEnabled();
-  await scores.getByRole('switch', { name: 'scores' }).click();
-  await expect(scores.getByRole('switch', { name: 'scores' })).toBeChecked();
-  expect(sent).toEqual([
-    { feature: 'judge', scope: 'user', on: false },
-    { feature: 'scores', scope: 'local', on: true },
-  ]);
+  expect(sent).toEqual([{ feature: 'judge', scope: 'user', on: false }]);
 });
 
 const withPartOn = (
@@ -232,7 +212,7 @@ const withPartOn = (
   },
 });
 
-test('the features tab of Settings shows each automatic run under its feature and switches features and parts at the organization scope', async ({
+test('the features tab of Settings shows each automatic run under its feature and switches features and parts', async ({
   page,
 }) => {
   const before = featuresOf(true, 'user');
@@ -241,11 +221,11 @@ test('the features tab of Settings shows each automatic run under its feature an
     ...afterBenchAuto,
     features: {
       ...afterBenchAuto.features,
-      alerts: { ...afterBenchAuto.features.alerts, on: false, layer: 'owner' },
+      alerts: { ...afterBenchAuto.features.alerts, on: false, layer: 'user' },
     },
   };
-  const afterAlertsFix = withPartOn(afterAlertsOff, 'alerts', 'flow.triggers.alerts.enabled', 'owner');
-  const afterSchedule = withPartOn(afterAlertsFix, 'schedules', 'flow.triggers.maintain.enabled', 'owner');
+  const afterAlertsFix = withPartOn(afterAlertsOff, 'alerts', 'flow.triggers.alerts.enabled', 'user');
+  const afterSchedule = withPartOn(afterAlertsFix, 'schedules', 'flow.triggers.maintain.enabled', 'user');
   const sent = await featuresTab(
     page,
     before,
@@ -253,12 +233,8 @@ test('the features tab of Settings shows each automatic run under its feature an
     '/settings?tab=features',
   );
   const auto = page.getByRole('group', { name: 'bench.auto' }).getByRole('switch', { name: 'bench.auto' });
-  await page.getByRole('radio', { name: /^Local:/ }).check();
-  await expect(auto).toBeDisabled();
-  await page.getByRole('radio', { name: /^User:/ }).check();
   await auto.click();
   await expect(auto).toBeChecked();
-  await page.getByRole('radio', { name: /^Organization:/ }).check();
   const alerts = page
     .getByRole('group', { name: 'alerts', exact: true })
     .getByRole('switch', { name: 'alerts', exact: true });
@@ -276,9 +252,9 @@ test('the features tab of Settings shows each automatic run under its feature an
   await expect(maintain).toBeChecked();
   expect(sent).toEqual([
     { feature: 'bench', part: 'bench.auto', scope: 'user', on: true },
-    { feature: 'alerts', scope: 'owner', on: false },
-    { feature: 'alerts', part: 'flow.triggers.alerts.enabled', scope: 'owner', on: true },
-    { feature: 'schedules', part: 'flow.triggers.maintain.enabled', scope: 'owner', on: true },
+    { feature: 'alerts', scope: 'user', on: false },
+    { feature: 'alerts', part: 'flow.triggers.alerts.enabled', scope: 'user', on: true },
+    { feature: 'schedules', part: 'flow.triggers.maintain.enabled', scope: 'user', on: true },
   ]);
 });
 
@@ -312,9 +288,7 @@ test('the features tab of Settings asks for confirmation before turning off a se
   expect(sent).toEqual([{ feature: 'guard', scope: 'user', on: false }]);
 });
 
-test('settings: All settings shows the settings of a scope, with the config that decides each and its secrets hidden', async ({
-  page,
-}) => {
+test('settings: All settings shows the settings of the user config, with its secrets hidden', async ({ page }) => {
   await viewWith(page, { 'GET /api/settings': () => [200, settingsRead] }, '/settings');
   await expect(page.getByRole('tab', { selected: true })).toHaveText('All settings');
   await expect(page.getByRole('tab')).toHaveText([
@@ -325,16 +299,15 @@ test('settings: All settings shows the settings of a scope, with the config that
     'Shortcuts',
     'Extensions',
   ]);
-  await expect(page.getByRole('radio', { name: /^Project/ })).toBeEnabled();
   await expect(page.getByRole('link', { name: 'Edit models in the Agents tab' })).toHaveAttribute(
     'href',
     '/settings?tab=agents',
   );
   await expect(page.getByRole('group', { name: 'notify.ntfy' })).toContainText(
-    'its value is a secret and stays hidden',
+    'Set here, and hidden because it is a secret.',
   );
   const merge = page.getByRole('group', { name: 'merge', exact: true }).last();
-  await expect(merge).toContainText('Your user config decides it.');
+  await expect(merge).toContainText('Off here.');
   await expect(merge.getByRole('button', { name: 'Save' })).toHaveCount(0);
   await merge.getByRole('switch', { name: 'merge' }).click();
   await expect(merge.getByRole('button', { name: 'Save' })).toBeVisible();
@@ -348,59 +321,60 @@ test('settings: All settings shows the settings of a scope, with the config that
   await accessibleInBoth(page);
 });
 
-test('settings: the repository picked reads its clone, and without one only the user config can be changed', async ({
-  page,
-}) => {
-  const repos = [
-    { repo: 'acme/app', workMode: 'build', clone: '/home/sam/src/app' },
-    { repo: 'acme/site', workMode: 'build', clone: null },
+test('settings: a setting that a project or organization sets itself links to it there', async ({ page }) => {
+  const overrides = [
+    { key: 'merge', by: ['acme', 'acme/app'] },
+    { key: 'features.judge', by: ['acme/app'] },
   ];
   await viewWith(
     page,
     {
-      'GET /api/watcher/repos': () => [200, { repos, findings: [] }],
       'GET /api/settings': () => [200, { ...settingsRead, repo: null }],
-      'GET /api/settings?clone=acme/app': () => [200, settingsRead],
+      'GET /api/settings/overrides': () => [200, { overrides, findings: [] }],
+      'GET /api/features': () => [200, featuresOf(false, 'default')],
     },
     '/settings',
   );
-  const repository = page.getByLabel('Repository', { exact: true });
-  await expect(repository).toHaveValue('');
-  await expect(repository.locator('option')).toHaveCount(2);
-  expect(
-    await repository.locator('option').evaluateAll((options) => options.map((option) => option.getAttribute('value'))),
-  ).toEqual(['', 'acme/app']);
-  await expect(page.getByRole('radio', { name: /^Project/ })).toBeDisabled();
-  await repository.selectOption('acme/app');
-  await expect(page).toHaveURL(/[?&]clone=acme%2Fapp/);
-  await expect(page.getByRole('radio', { name: /^Project/ })).toBeEnabled();
-  await expect(page.getByRole('link', { name: 'Edit models in the Agents tab' })).toHaveAttribute(
+  const merge = page.getByRole('group', { name: 'merge', exact: true }).last();
+  await expect(merge.getByRole('link', { name: 'acme', exact: true })).toHaveAttribute(
     'href',
-    /clone=acme%2Fapp/,
+    '/projects/acme?key=merge',
   );
+  await expect(merge.getByRole('link', { name: 'acme/app' })).toHaveAttribute(
+    'href',
+    '/projects/acme/app?tab=settings&key=merge',
+  );
+  await expect(page.getByRole('group', { name: 'daysKept' }).getByRole('link')).toHaveCount(0);
+  await accessible(page);
+  await page.getByRole('tab', { name: 'Features' }).click();
+  await expect(page.getByRole('group', { name: 'judge' }).getByRole('link', { name: 'acme/app' })).toHaveAttribute(
+    'href',
+    '/projects/acme/app?tab=settings&key=features.judge',
+  );
+  await expect(page.getByRole('group', { name: 'guard' }).getByRole('link')).toHaveCount(0);
 });
 
-test('settings: a refused Save or Remove keeps the text entered, after asking as the setting affects merging', async ({
+test('settings: a refused Save or Use the default keeps the text entered, after asking as the setting affects merging', async ({
   page,
 }) => {
   const reason = 'watch.logDays: must be at least 1';
   const refused: Reply = [409, { code: 'config.refused', params: { key: 'watch.logDays', reason } }];
   const sent = await settingsWith(page, [refused, refused]);
   const logDays = page.getByRole('group', { name: 'watch.logDays' });
-  await logDays.getByLabel('watch.logDays').fill('0');
+  await logDays.getByLabel('watch.logDays', { exact: true }).fill('0');
   await logDays.getByRole('button', { name: 'Save' }).click();
   await expect(logDays.getByRole('group', { name: 'Confirm the change' })).toContainText(
     'It affects security and merging.',
   );
-  await expect(logDays.getByLabel('watch.logDays')).toBeDisabled();
+  await expect(logDays.getByLabel('watch.logDays', { exact: true })).toBeDisabled();
   await logDays.getByRole('button', { name: 'Make the change' }).click();
   await expect(logDays.getByRole('alert')).toContainText(reason);
-  await expect(logDays.getByLabel('watch.logDays')).toHaveValue('0');
-  await logDays.getByRole('button', { name: 'Remove' }).click();
+  await expect(logDays.getByLabel('watch.logDays', { exact: true })).toHaveValue('0');
+  await logDays.getByRole('button', { name: 'Use the default: watch.logDays' }).click();
   await expect(logDays.getByRole('group', { name: 'Confirm the change' })).toContainText('This removes watch.logDays');
   await logDays.getByRole('button', { name: 'Make the change' }).click();
   await expect(logDays.getByRole('alert')).toContainText(reason);
-  await expect(logDays.getByLabel('watch.logDays')).toHaveValue('0');
+  await expect(logDays.getByLabel('watch.logDays', { exact: true })).toHaveValue('0');
   expect(sent).toEqual([
     { path: ['watch', 'logDays'], scope: 'user', value: 0 },
     { path: ['watch', 'logDays'], scope: 'user', value: null },
@@ -411,7 +385,7 @@ test('settings: a change that affects security asks first, then says it is saved
   const user = { ...settingsRead.values.user, workerPermissionMode: 'dontAsk' };
   const sent = await settingsWith(page, [[200, { ...settingsRead, values: { ...settingsRead.values, user } }]]);
   const mode = page.getByRole('group', { name: 'workerPermissionMode', exact: true }).last();
-  await mode.getByLabel('workerPermissionMode').selectOption('dontAsk');
+  await mode.getByLabel('workerPermissionMode', { exact: true }).selectOption('dontAsk');
   await mode.getByRole('button', { name: 'Save' }).click();
   await expect(mode.getByRole('group', { name: 'Confirm the change' })).toContainText(
     'This sets workerPermissionMode to "dontAsk" in your user config. It affects security.',
@@ -499,7 +473,7 @@ test('the Config tab Set all recommended lists every change for the agent and ap
   ]);
 });
 
-test('the Config tab applies structured set targets with null resets and scopes while keeping vendor rows copyable', async ({
+test('the Config tab applies structured set targets with null resets while keeping vendor rows copyable', async ({
   page,
 }) => {
   const sent = await editableConfig(page, structuredCompareRows);
@@ -516,18 +490,18 @@ test('the Config tab applies structured set targets with null resets and scopes 
 
   await page.getByRole('button', { name: 'Set all recommended' }).click();
   const confirm = page.getByRole('group', { name: 'Set all recommended' });
-  await expect(confirm).toContainText('cedarloom config set --scope project models.review null');
-  await expect(confirm).toContainText('cedarloom config set --scope local features.away true');
+  await expect(confirm).toContainText('cedarloom config set --scope user models.review null');
+  await expect(confirm).toContainText('cedarloom config set --scope user features.away true');
   await confirm.getByRole('button', { name: 'Apply all (2)' }).click();
   await expect(page.getByText('Applied 2 recommended settings for claude-code.')).toBeVisible();
   expect(sent).toEqual([
     { path: '/api/settings', body: { path: ['grades', 'claude', 'frontier'], scope: 'user', value: null } },
-    { path: '/api/settings', body: { path: ['models', 'review'], scope: 'project', value: null } },
-    { path: '/api/features/switch', body: { feature: 'away', scope: 'local', on: true } },
+    { path: '/api/settings', body: { path: ['models', 'review'], scope: 'user', value: null } },
+    { path: '/api/features/switch', body: { feature: 'away', scope: 'user', on: true } },
   ]);
 });
 
-test('the view of agents edits model roles in the picked config layer', async ({ page }) => {
+test('the view of agents edits model roles in the user config', async ({ page }) => {
   const sent: [string, unknown][] = [];
   await viewWith(
     page,
@@ -545,15 +519,14 @@ test('the view of agents edits model roles in the picked config layer', async ({
   await expect(page.getByRole('group', { name: 'Verify' })).toContainText('codex / gpt-6 / xhigh');
   await inBothSchemes(page, 'agents');
 
-  await page.getByRole('radio', { name: /^Local:/ }).click();
   const light = page.getByRole('group', { name: 'Light tasks' });
-  await light.getByRole('combobox', { name: 'In the local config' }).selectOption('Grade');
+  await light.getByRole('combobox', { name: 'In the user config' }).selectOption('Grade');
   await light.getByRole('combobox', { name: 'Grade', exact: true }).selectOption('fast');
   await light.getByRole('button', { name: 'Save' }).click();
   expect(sent).toEqual([]);
   await light.getByRole('button', { name: 'Make the change' }).click();
-  await expect(light.getByRole('status')).toHaveText('Saved Light tasks in the local config.');
-  expect(sent).toEqual([['/api/settings', { path: ['models', 'light'], scope: 'local', value: 'fast' }]]);
+  await expect(light.getByRole('status')).toHaveText('Saved Light tasks in the user config.');
+  expect(sent).toEqual([['/api/settings', { path: ['models', 'light'], scope: 'user', value: 'fast' }]]);
 });
 
 test('the Shortcuts view sets the work mode of a repository, shows the log lines while the status fails and leads to the Usage report view', async ({
@@ -588,10 +561,13 @@ test('the Shortcuts view sets the work mode of a repository, shows the log lines
   await expect(page.getByRole('link', { name: 'acme/docs#7' })).toBeVisible();
   await row.getByRole('button', { name: 'Build: work mode of acme/site' }).click();
   await expect(page.getByRole('menuitemradio', { name: /^Build/ })).toBeChecked();
+  // axe reads the colors of a menu that still fades in or out as too faint.
+  await expect(page.getByRole('menu')).toHaveCSS('opacity', '1');
   await accessible(page);
   await page.getByRole('menuitemradio', { name: /^Watch/ }).click();
   await expect(row.getByRole('button')).toHaveText('Watch');
   expect(sent).toEqual({ repo: 'acme/site', workMode: 'watch' });
+  await expect(page.getByRole('menu')).toBeHidden();
   await accessible(page);
   await page.getByRole('link', { name: 'Open the usage report' }).click();
   await expect(page).toHaveURL(new URL('/cost?tab=usage', target.url).href);
