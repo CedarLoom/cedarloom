@@ -28,7 +28,7 @@ export async function taskOf({ repo, n }: Ref) {
     const closed = await host<{ repo: string; number: number }[]>('repository', 'closingIssues', repo, repo, n).catch(() => []);
     found = all.findLast((t) => closed.some((c) => same(c.repo, repo) && c.number === t.issue));
   }
-  return found ? withCosts([found])[0] as Scored & { cost_usd: number | null } : null;
+  return found ? withCosts([found])[0] as Omit<Scored, 'jobs'> & { jobs: (Task['jobs'][number] & { cost_usd: number | null })[]; cost_usd: number | null } : null;
 }
 
 const kindOf = (j: Job) => (j.schedule ? 'scheduled' : j.conflict ? 'conflict' : j.followUp ? 'follow-up' : j.review ? 'review' : 'build');

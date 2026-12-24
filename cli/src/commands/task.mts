@@ -16,7 +16,7 @@ async function view(ref: Ref) {
 function print(t: Awaited<ReturnType<typeof view>>) {
   console.log(printable(`${t.repo}${t.issue === null ? '' : `#${t.issue}`}${t.pr === null ? '' : ` pr #${t.pr}`}: ${t.title ?? 'title not read'}`));
   console.log(`${t.outcome ?? 'open'}; score ${t.score ?? '-'}; cost ${t.cost_usd === null ? '?' : `$${t.cost_usd.toFixed(2)}`}; follow-ups ${t.counts.followUps}, CI red/green ${t.counts.ciRed}/${t.counts.ciGreen}`);
-  const phases = Object.entries(t.phases).flatMap(([name, spans]) => [spans ?? []].flat().map((s) => [name, s.start, s.end ?? 'running', 'result' in s ? s.result : '']));
+  const phases = Object.entries(t.phases).flatMap(([name, spans]) => ([spans ?? []].flat() as { start: string; end: string | null; result?: string }[]).map((s) => [name, s.start, s.end ?? 'running', s.result ?? '']));
   console.log(`\n${table(['PHASE', 'START', 'END', ''], phases, 3)}`);
   if (t.jobs.length) {
     const rows = t.jobs.map((j) => [j.kind, j.agent ?? '-', j.model ?? '-', j.effort ?? '-', j.outcome ?? 'done', j.cost_usd === null ? '?' : `$${j.cost_usd.toFixed(2)}`, j.inventory ?? '-']);
