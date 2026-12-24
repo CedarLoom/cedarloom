@@ -1,0 +1,8 @@
+{
+  "package": "@cedarloom/skills",
+  "version": "0.10.0",
+  "constraint": "~0.10.0",
+  "repo": "CedarLoom/skills",
+  "marketplace": "cedarloom-skills",
+  "bundle": "cedarloom-skills"
+}
