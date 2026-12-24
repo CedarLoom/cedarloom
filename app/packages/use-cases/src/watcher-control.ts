@@ -1,5 +1,4 @@
 import {
-  type CommandOutput,
   type CapChange,
   type EntryChange,
   type HoldChange,
@@ -202,17 +201,6 @@ export type WatchedClones = z.infer<typeof WatchedClones>;
  */
 export const watchedRepos = (exec: Exec): Promise<Opened<WatchedClones>> =>
   partial(exec, ['watch', 'list', '--json'], WatchList);
-
-const WATCHER_STATE = { status: ['status'], logs: ['logs', '-n', '20'], list: ['list'] } as const;
-
-/**
- * The watcher's status, its last 20 log lines or its workers and its weekly analysis (`cedarloom list`), as cedarloom printed
- * it; a status that warned shows with its warning.
- */
-export const watcherState = async (exec: Exec, part: keyof typeof WATCHER_STATE): Promise<Opened<CommandOutput>> => {
-  const done = await printed(exec, 'cedarloom', WATCHER_STATE[part], part === 'status');
-  return done.ok ? { ok: true, value: { output: done.value } } : done;
-};
 
 // Git as the app runs it in a clone: its configuration starts no fsmonitor, replace refs or commit-graph file bends
 // what it reads, and a read takes no index lock that a worker's commit would meet.

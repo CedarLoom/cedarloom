@@ -253,6 +253,8 @@ export const MESSAGE_IDS = [
   'ui.details.tool.none',
   'ui.details.tool.section',
   'ui.details.tool.tile',
+  'ui.display.about',
+  'ui.display.theme',
   'ui.doctor.plugin',
   'ui.doctor.status',
   'ui.empty',
@@ -438,6 +440,7 @@ export const MESSAGE_IDS = [
   'ui.flows.edit.instruction-inline',
   'ui.flows.edit.instruction-mode',
   'ui.flows.edit.kind',
+  'ui.flows.edit.loop',
   'ui.flows.edit.merge-from',
   'ui.flows.edit.model',
   'ui.flows.edit.model-role',
@@ -583,19 +586,37 @@ export const MESSAGE_IDS = [
   'ui.inventory.notAdded',
   'ui.inventory.part',
   'ui.job.status',
+  'ui.kaizen.ask',
+  'ui.kaizen.card',
   'ui.kaizen.chart',
+  'ui.kaizen.confirm',
+  'ui.kaizen.cost',
   'ui.kaizen.dated',
   'ui.kaizen.empty',
   'ui.kaizen.issue',
   'ui.kaizen.kind',
   'ui.kaizen.local',
+  'ui.kaizen.no-failures',
+  'ui.kaizen.pick',
+  'ui.kaizen.progress',
+  'ui.kaizen.project',
+  'ui.kaizen.project-new',
+  'ui.kaizen.proposals',
+  'ui.kaizen.result',
+  'ui.kaizen.scored',
   'ui.kaizen.section',
+  'ui.kaizen.start',
   'ui.kaizen.status',
+  'ui.kaizen.step',
+  'ui.kaizen.stop',
+  'ui.kaizen.stopped',
   'ui.kaizen.tab',
+  'ui.kaizen.tasks',
   'ui.kaizen.tile',
   'ui.kaizen.tokens-parts',
   'ui.kaizen.tokens-unread',
   'ui.kaizen.too-few',
+  'ui.kaizen.waiting',
   'ui.kept',
   'ui.kept.failed',
   'ui.loading',
@@ -663,6 +684,7 @@ export const MESSAGE_IDS = [
   'ui.palette.action',
   'ui.palette.back',
   'ui.palette.close',
+  'ui.palette.command',
   'ui.palette.empty',
   'ui.palette.feature',
   'ui.palette.fix-ask',
@@ -705,6 +727,7 @@ export const MESSAGE_IDS = [
   'ui.plugins.url.warning.label',
   'ui.plugins.waiting',
   'ui.priority',
+  'ui.project.automatic',
   'ui.project.back',
   'ui.project.change',
   'ui.project.copy',
@@ -828,12 +851,6 @@ export const MESSAGE_IDS = [
   'ui.score.empty',
   'ui.score.estimate',
   'ui.score.job',
-  'ui.score.many.all',
-  'ui.score.many.intro',
-  'ui.score.many.none',
-  'ui.score.many.pick',
-  'ui.score.many.picked',
-  'ui.score.many.state',
   'ui.score.open',
   'ui.score.session',
   'ui.score.unreadable',
@@ -872,18 +889,7 @@ export const MESSAGE_IDS = [
   'ui.settings.section-count',
   'ui.settings.set-only',
   'ui.settings.source',
-  'ui.settings.tab',
   'ui.settings.unavailable',
-  'ui.shortcuts.command',
-  'ui.shortcuts.list',
-  'ui.shortcuts.local',
-  'ui.shortcuts.logs',
-  'ui.shortcuts.needs-owner',
-  'ui.shortcuts.none',
-  'ui.shortcuts.open-report',
-  'ui.shortcuts.report',
-  'ui.shortcuts.repos',
-  'ui.shortcuts.watcher',
   'ui.show-all',
   'ui.sidebar.link',
   'ui.skip',
@@ -1389,6 +1395,8 @@ export interface MessagePlaceholders {
   'ui.details.tool.none': never;
   'ui.details.tool.section': 'section';
   'ui.details.tool.tile': 'tile';
+  'ui.display.about': never;
+  'ui.display.theme': never;
   'ui.doctor.plugin': never;
   'ui.doctor.status': 'status';
   'ui.empty': never;
@@ -1574,6 +1582,7 @@ export interface MessagePlaceholders {
   'ui.flows.edit.instruction-inline': never;
   'ui.flows.edit.instruction-mode': never;
   'ui.flows.edit.kind': never;
+  'ui.flows.edit.loop': never;
   'ui.flows.edit.merge-from': never;
   'ui.flows.edit.model': never;
   'ui.flows.edit.model-role': never;
@@ -1719,19 +1728,37 @@ export interface MessagePlaceholders {
   'ui.inventory.notAdded': 'error';
   'ui.inventory.part': 'part';
   'ui.job.status': 'key' | 'status';
+  'ui.kaizen.ask': 'count' | 'kind' | 'repo' | 'tokens';
+  'ui.kaizen.card': 'card';
   'ui.kaizen.chart': 'scorer';
+  'ui.kaizen.confirm': never;
+  'ui.kaizen.cost': 'paid' | 'tokens';
   'ui.kaizen.dated': 'date' | 'status';
   'ui.kaizen.empty': 'section';
   'ui.kaizen.issue': 'number' | 'state';
   'ui.kaizen.kind': 'kind';
   'ui.kaizen.local': never;
+  'ui.kaizen.no-failures': never;
+  'ui.kaizen.pick': 'task';
+  'ui.kaizen.progress': 'done' | 'total';
+  'ui.kaizen.project': never;
+  'ui.kaizen.project-new': 'count' | 'repo';
+  'ui.kaizen.proposals': never;
+  'ui.kaizen.result': 'result';
+  'ui.kaizen.scored': 'graded' | 'passed';
   'ui.kaizen.section': 'section';
+  'ui.kaizen.start': 'count' | 'kind';
   'ui.kaizen.status': 'status';
+  'ui.kaizen.step': 'causes' | 'failures' | 'proposals' | 'repo' | 'step';
+  'ui.kaizen.stop': never;
+  'ui.kaizen.stopped': 'kind';
   'ui.kaizen.tab': 'tab';
+  'ui.kaizen.tasks': 'card';
   'ui.kaizen.tile': 'tile';
   'ui.kaizen.tokens-parts': 'cacheWrite' | 'input' | 'output';
   'ui.kaizen.tokens-unread': 'parts' | 'unread';
   'ui.kaizen.too-few': never;
+  'ui.kaizen.waiting': 'card' | 'count';
   'ui.kept': 'ago';
   'ui.kept.failed': 'ago' | 'reason';
   'ui.loading': never;
@@ -1799,6 +1826,7 @@ export interface MessagePlaceholders {
   'ui.palette.action': 'action';
   'ui.palette.back': never;
   'ui.palette.close': never;
+  'ui.palette.command': 'command';
   'ui.palette.empty': never;
   'ui.palette.feature': 'feature' | 'on';
   'ui.palette.fix-ask': 'action';
@@ -1841,6 +1869,7 @@ export interface MessagePlaceholders {
   'ui.plugins.url.warning.label': never;
   'ui.plugins.waiting': 'version';
   'ui.priority': 'priority';
+  'ui.project.automatic': never;
   'ui.project.back': never;
   'ui.project.change': 'name';
   'ui.project.copy': 'value';
@@ -1964,12 +1993,6 @@ export interface MessagePlaceholders {
   'ui.score.empty': 'task';
   'ui.score.estimate': 'task' | 'tokens';
   'ui.score.job': 'job' | 'scorers' | 'tokens';
-  'ui.score.many.all': 'count' | 'tokens';
-  'ui.score.many.intro': 'count';
-  'ui.score.many.none': never;
-  'ui.score.many.pick': 'task';
-  'ui.score.many.picked': 'count' | 'tokens';
-  'ui.score.many.state': 'state';
   'ui.score.open': never;
   'ui.score.session': never;
   'ui.score.unreadable': 'jobs';
@@ -2008,18 +2031,7 @@ export interface MessagePlaceholders {
   'ui.settings.section-count': 'set' | 'total';
   'ui.settings.set-only': never;
   'ui.settings.source': 'layer';
-  'ui.settings.tab': 'tab';
   'ui.settings.unavailable': never;
-  'ui.shortcuts.command': 'command';
-  'ui.shortcuts.list': never;
-  'ui.shortcuts.local': never;
-  'ui.shortcuts.logs': never;
-  'ui.shortcuts.needs-owner': never;
-  'ui.shortcuts.none': never;
-  'ui.shortcuts.open-report': never;
-  'ui.shortcuts.report': never;
-  'ui.shortcuts.repos': never;
-  'ui.shortcuts.watcher': never;
   'ui.show-all': 'count';
   'ui.sidebar.link': 'link';
   'ui.skip': never;

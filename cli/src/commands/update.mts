@@ -14,7 +14,7 @@ import { allowMismatch, below, configsOf, configuredHosts, installOf, loaderPath
 import { onPath, run } from '../process.mts';
 import { releasedTag } from '../release.mts';
 import { isObject, printable, real, same } from '../values.mts';
-import { start } from './start.mts';
+import { endAfterPoll, start } from './start.mts';
 
 // Best-effort read of the latest release version (releasedTag), null when it is not read or its tag names no version.
 async function latestReleaseVersion(): Promise<string | null> {
@@ -184,7 +184,7 @@ async function updateSteps(step: Step) {
   if (check.status !== 0) {
     // A watcher ended before the install cannot start on a refused config.
     if (step.ended) return report('watcher not restarted: ', ', then run cedarloom start');
-    return report(running ? 'watcher kept running on the version before: ' : updated, running ? ', then run cedarloom update again' : '');
+    return report(running ? 'the watcher of the version before still runs: ' : updated, running ? `, then run cedarloom start, which replaces it with ${VERSION}` : '');
   }
   Object.assign(step, { at: 'restarting the watcher', next: 'cedarloom status, then cedarloom start' });
   if (running) await restart();
@@ -214,30 +214,6 @@ async function sectionRefusals(): Promise<string[]> {
   if (!repos.length) return [];
   const configs = await configsOf(new Map(repos.map((r) => [r, null])));
   return [...configs].flatMap(([repo, cfg]) => (cfg instanceof Error ? [cfg.message.slice(repo.length + 2)] : []));
-}
-// Ends the watcher for an update and waits, however long, for the poll it runs; false where `cedarloom stop` ended it, meanwhile or
-// since the update read it running.
-function endAfterPoll(): boolean {
-  const exitCode = process.exitCode;
-  const prev = process.env['CEDARLOOM_END_REASON'];
-  process.env['CEDARLOOM_END_REASON'] = 'update';
-  let ending: boolean;
-  try {
-    ending = watcher<{ watcher: string }>('end').watcher === 'ending';
-  } finally {
-    if (prev === undefined) delete process.env['CEDARLOOM_END_REASON'];
-    else process.env['CEDARLOOM_END_REASON'] = prev;
-  }
-  // `end` exits 1 while the poll runs, which is no failure of this wait.
-  process.exitCode = exitCode;
-  if (ending) console.log('waiting for the watcher to end the poll it runs; the update starts it again after that. Its workers keep running; cedarloom stop keeps it stopped.');
-  const pause = new Int32Array(new SharedArrayBuffer(4));
-  let status = watcher('status');
-  while (ending && status['running'] === true) {
-    Atomics.wait(pause, 0, 0, 2000);
-    status = watcher('status');
-  }
-  return !/\bended: planned \(stop\)/.test(String(status['ended']));
 }
 // Restarts the watcher from a process group of its own, so it starts again though this command is interrupted or its caller ends
 // it, as the app does after 5 minutes. Its failure, which it prints, is this command's exit status.

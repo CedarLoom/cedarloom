@@ -9,7 +9,7 @@ import { CAPS as DEFAULT_CAPS, type Metric, onOf } from '@cedarloom/shared/metri
 import { NEEDS_HUMAN } from '@cedarloom/shared/ranks';
 import { readMachine } from '../capacity.mts';
 import { applied, capOf, type Caps } from '../caps.mts';
-import { cloneDir, DIR, HOUR, isClone, isUp, type Job, lead, loader, message, readDisk, readJobs, readJson, rememberAll, RESOURCES, watchEntries, type Watcher, WATCHER } from '../common.mts';
+import { cloneDir, DIR, HOUR, isClone, isTaken, isUp, type Job, lead, loader, message, readDisk, readJobs, readJson, rememberAll, RESOURCES, watchEntries, type Watcher, WATCHER } from '../common.mts';
 import { waitsOn } from '../ends.mts';
 import { memory } from '../memory-use.mts';
 import { heldFiles, type OwnerLists } from '../merge/hold.mts';
@@ -100,8 +100,9 @@ export function metricsOn(): Metric[] {
   }
 }
 
+// A job handed back since the last poll stays taken until the next one reads its status: its worker is still stopped.
 const statusOf = (j: Job, jobs: Job[], takes: ReturnType<typeof readActiveTakes>) =>
-  takenOf(takes, j, jobs) !== null ? 'taken' : j.stopped ? 'stopped' : j.waitedOut ? 'waited out' : j.outOfTime ? (j.capped ? 'capped' : j.stalled ? 'stalled' : 'out of time') : j.ended ? 'ended' : j.paused ? 'paused' : waitsOn(j, 'owner') ? 'needs-you' : 'running';
+  takenOf(takes, j, jobs) !== null || isTaken(j) ? 'taken' : j.stopped ? 'stopped' : j.waitedOut ? 'waited out' : j.outOfTime ? (j.capped ? 'capped' : j.stalled ? 'stalled' : 'out of time') : j.ended ? 'ended' : j.paused ? 'paused' : waitsOn(j, 'owner') ? 'needs-you' : 'running';
 
 // The workers of jobs.json the watcher has not handled yet, as its last poll left them, each with its agent, model and effort, its metrics (metricsOf), its active
 // time and waits until now (timesOf), its last progress (null: none read) and its worktree as its provider last reported it, at its start or in a status (null: none yet).

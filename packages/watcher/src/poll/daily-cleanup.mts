@@ -61,7 +61,8 @@ function claudeSweep(root: string) {
 // scripts (monitor.scripts) is on, the mishap detectors run last. due: low disk, the run a low disk asked for, which can come each hour, so it
 // reads one page of merged pull requests a repository, and leaves out the detectors and the disk use; asked, the run of cedarloom clean,
 // which alone moves the unused folders of the state folder to the salvage. What a run keeps for the same reason as the last gets no line.
-export async function cleanup(watched: [string, string | undefined][], daysKept: number, scripts: boolean, containerEngine: string | null, due: 'daily' | 'low disk' | 'asked') {
+// between: called between two of its steps, with what writes jobs.json as it is then; it ends the watcher where a stop is pending.
+export async function cleanup(watched: [string, string | undefined][], daysKept: number, scripts: boolean, containerEngine: string | null, due: 'daily' | 'low disk' | 'asked', between: (save?: () => void) => void = () => {}) {
   const before = freeAt(DIR), lowDisk = due === 'low disk';
   const { stays, keeps, done } = record(lowDisk);
   // The worktrees of jobs, and by its id where each job lies, for the disk use.
@@ -80,6 +81,7 @@ export async function cleanup(watched: [string, string | undefined][], daysKept:
     try {
       const { daysKept: days } = loader(repo);
       for (const job of jobs.filter((j) => sameRepo(j.repo, repo) && !j.continued)) {
+        between(() => writeJobs(jobs));
         try {
           let s: Status;
           try {
@@ -112,6 +114,7 @@ export async function cleanup(watched: [string, string | undefined][], daysKept:
       }
       writeJobs(jobs);
     } catch (e) { log(`${at}: workers not checked: ${message(e)}`, 'error'); }
+    between();
     try {
       const read = repoConfig(repo);
       if (!read) { log(`${at}: no commits yet, skipped`); continue; }
@@ -144,6 +147,7 @@ export async function cleanup(watched: [string, string | undefined][], daysKept:
     const root = join(DIR, '..', 'session', name);
     try {
       const { removed, kept } = cleanUnlisted(root, listed, Date.now(), daysKept, () => openPaths(`unsaved work of ${name} job folders`), (id, salvage) => {
+        between();
         const out = provider(name, 'cleanup', id, ...(salvage ? ['--salvage', join(SALVAGE, id)] : [])) as Cleaned;
         if (out.removed && (out.salvaged || out.containers && (out.containers.removed.length || out.containers.kept.length))) log(`cleanup: ${name} job folder ${id}: ${cleaned(out)}`);
         return out;
@@ -151,6 +155,7 @@ export async function cleanup(watched: [string, string | undefined][], daysKept:
       if (removed.length) log(`cleanup: ${name} job folders no jobs.json record lists, removed: ${removed.join(', ')}`);
       for (const k of kept) keeps('job folders', k.job, k.why, `cleanup: ${name} job folder ${k.job}, which no jobs.json record lists, kept: ${k.why}`, k.person);
       for (const { job, dir, made } of unlisted(root, listed)) {
+        between();
         places.set(job, [dir]);
         let own: ReturnType<typeof made>;
         try { own = made(); } catch { continue; /* cleanUnlisted names it */ }
@@ -161,6 +166,7 @@ export async function cleanup(watched: [string, string | undefined][], daysKept:
       }
     } catch (e) { log(`cleanup: ${name} job folders not read: ${message(e)}`, 'warn'); }
   }
+  between();
   try {
     const expired = expiredRuns(jobs, Date.now(), daysKept * HOUR * 24, ({ runId, repo: of, pr, branch }) => {
       const repo = of ?? '';
@@ -178,6 +184,7 @@ export async function cleanup(watched: [string, string | undefined][], daysKept:
     if (removed.length) log(`cleanup: run journals removed: ${removed.join(', ')}`);
     for (const k of kept) stays(`run ${k.run}`, k.why, `cleanup: run journal ${k.run} kept: ${k.why}`, 'warn');
   } catch (e) { log(`cleanup: run journals not read: ${message(e)}`, 'warn'); }
+  between();
   // The containers a worker started in the worktree of a plain job that no longer runs, in a plain slot no job holds, or in another
   // folder that is gone, which no job's cleanup reaches (staleContainers), and the images built for them; then the shared images and
   // volumes of the repositories this cleanup does not cover, named from each clone it covers as devcontainer.mts names them from a
@@ -211,6 +218,7 @@ export async function cleanup(watched: [string, string | undefined][], daysKept:
     } catch (e) { log(`cleanup: ${engine} containers not read: ${message(e)}`, 'warn'); }
   }
   if (process.getuid) for (const { name, scratch } of Object.values(HOSTS)) if (scratch) try {
+    between();
     const root = scratch.root(process.env), { folder } = scratch;
     const sweep = folder === null ? claudeSweep(root) : (open: string[]) => sweepConversations(root, folder, open, Date.now(), cwds);
     // Read again for each: the work above can take minutes.
@@ -223,6 +231,7 @@ export async function cleanup(watched: [string, string | undefined][], daysKept:
   } catch (e) { log(`cleanup: ${name} session scratch: ${message(e)}`, 'warn'); }
   try {
     for (const path of unusedFolders(join(DIR, '..'))) {
+      between();
       const held = openPaths(path);
       if (!held) break;
       const kept = ({ why, person }: { why: string; person: boolean }) => keeps('unused folders', path, why, `cleanup: kept ${path}: ${why}`, person);
@@ -244,6 +253,7 @@ export async function cleanup(watched: [string, string | undefined][], daysKept:
   try {
     if (sweepCompileCache(join(DIR, '..', 'compile-cache'), VERSION)) log(`cleanup: compile cache emptied for plugin version ${VERSION}`);
   } catch (e) { log(`cleanup: compile cache: ${message(e)}`, 'warn'); }
+  between();
   // The mishap detectors print a line per cause they recorded.
   if (scripts && !lowDisk) try { for (const line of exec(process.execPath, [MISHAP, 'detect']).split('\n').filter(Boolean)) log(`cleanup: mishap ${line}`); } catch (e) { log(`cleanup: mishaps not detected: ${message(e)}`, 'warn'); }
   const after = freeAt(DIR);

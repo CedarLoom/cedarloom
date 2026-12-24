@@ -35,6 +35,8 @@ import {
   BenchPromote,
   BenchRuns,
   BenchSuites,
+  CausesPlan,
+  ScoreUnscored,
 } from '@cedarloom/core';
 import {
   minutesBefore,
@@ -59,6 +61,8 @@ import {
   usage,
   watcherRuns,
   scores,
+  unscored,
+  causesPlan,
   improvements,
   mishaps,
 } from './showcase-watcher.ts';
@@ -143,7 +147,10 @@ export const ANSWERS: Record<string, unknown> = {
   'GET /api/cost': MergeCosts.parse({ ...mergeCosts, repos: flow.repos }),
   'GET /api/metrics': Flow.parse(flow),
   'GET /api/scores': RubricScores.parse(scores),
-  'GET /api/score/unscored': { tasks: [], tokens: 0 },
+  'GET /api/score/unscored': ScoreUnscored.parse(unscored),
+  'GET /api/causes/plan': CausesPlan.parse(causesPlan),
+  'GET /api/kaizen-runs/score': { running: false, of: [], lines: [] },
+  'GET /api/kaizen-runs/causes': { running: false, of: [], lines: [] },
   'GET /api/improvements': Improvements.parse(improvements),
   'GET /api/mishaps': MishapLog.parse(mishaps),
   'GET /api/proposals': ProposalList.parse({ proposals }),
@@ -636,7 +643,7 @@ export const PROJECT: Record<string, unknown> = {
       needsHuman: byDefault('needsHuman', 'critical'),
       session: byUser('session', 'terminal'),
       maxWorkers: byUser('maxWorkers', 3),
-      maxOpenPullRequests: byDefault('maxOpenPullRequests', 2),
+      maxOpenPullRequests: byDefault('maxOpenPullRequests', 20),
       areas: byDefault('areas', {}),
       'flow.default': { value: 'builtin/implement', layer: 'default', key: ['flow', 'default'] },
       'flow.select': { value: [], layer: 'default', key: ['flow', 'select'] },

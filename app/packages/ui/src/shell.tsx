@@ -63,7 +63,7 @@ import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
 import { type Offer, type ScopeSearch, scopeOf, searchOf } from './repo-filter.ts';
 import { OfferContext, RepoFilter } from './repo-scope.tsx';
-import { ThemeSwitch, useThemeToggle } from './theme-switch.tsx';
+import { ThemeSwitch, useTheme, useThemeToggle } from './theme-switch.tsx';
 import { UsageSwitch } from './usage-shows.tsx';
 import { BrandMark } from './brand-mark.tsx';
 import { AccountsToolbar } from './accounts-slot.tsx';
@@ -579,6 +579,7 @@ const Sidebar = ({
   footer: { version: string | null; notesUrl: string; bugUrl: string };
   main: RefObject<HTMLElement | null>;
 }): ReactNode => {
+  useTheme();
   const links = <SideLinks {...footer} />;
   return (
     <header className="side">

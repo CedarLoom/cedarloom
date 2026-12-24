@@ -5,13 +5,14 @@ import { keep } from '@cedarloom/config/policy';
 import type { FlowStep } from '@cedarloom/config/flow';
 import type { Thread } from '@cedarloom/contracts/tracker';
 import { budget } from '@cedarloom/providers/registry';
+import { hookFreeGit } from '@cedarloom/shared/git';
 import { onOf } from '@cedarloom/shared/metrics';
 import { authorLogin } from '@cedarloom/shared/precheck';
 import type { Risk } from '@cedarloom/shared/ranks';
 import { sameRepo } from '@cedarloom/shared/repository';
 import { applied, capOf } from '../caps.mts';
 import { CARE_TRIGGER, careHeldOf } from '../care.mts';
-import { branchKey, comment, dropLabel, headChecks, key, labelsOf, log, message, namesOf, note, notes, noTried, ownerLift, ownerStep, repositoryOf, sameLabel, trackerOf, writeJobs } from '../common.mts';
+import { branchKey, comment, dropLabel, headChecks, isTaken, type Job, key, labelsOf, log, message, namesOf, note, notes, noTried, ownerLift, ownerStep, type Poll, repositoryOf, sameLabel, trackerOf, writeJobs } from '../common.mts';
 import { defaulted } from '../ends.mts';
 import { prRisk } from '../merge/grade.mts';
 import { NextPoll } from '../merge/land.mts';
@@ -116,17 +117,34 @@ function pullOf(r: RepoPoll, pr: Pr): PullPoll {
   };
   return { r, pr, at, flowRuns, noReviews, careHeld: careHeldOf(cfg), labelledCritical, riskOf, holder, approved, ours, reviewAfter };
 }
-// Stops each review follow-up of a head the pull request no longer has.
-function stopMoved({ r: { repo, poll }, pr, at }: PullPoll) {
+// Whether somebody else pushed pr's head: follow-up j neither started from it nor has it in its worktree's history, nor had it there
+// before a rewrite (the reflog). git exits 1 for no ancestor and 128 for a commit it does not know; any other failure says nothing.
+function pushedByOther(poll: Poll, at: string, j: Job, pr: Pr): boolean {
+  if (pr.headRefOid === j.head || !j.worktree) return false;
+  const read = `${at} follow-up ${j.job} worktree`;
+  const failed = (e: unknown) => { note(poll, read, `not read, the follow-up stays paused: ${message(e)}`, 'warn'); return false; };
+  try { hookFreeGit(j.worktree)('merge-base', '--is-ancestor', pr.headRefOid, 'HEAD'); return false; } catch (e) {
+    if (![1, 128].includes((e as { status?: number }).status ?? 0)) return failed(e);
+  }
+  try { return !hookFreeGit(j.worktree)('log', '--walk-reflogs', '--format=%H', 'HEAD').split('\n').includes(pr.headRefOid); } catch (e) { return failed(e); }
+}
+// Stops each review follow-up of a head the pull request no longer has, and each paused follow-up whose branch somebody else works on.
+export function stopMoved({ r: { repo, poll, leadAt }, pr, at }: PullPoll) {
+  const moved = `its head moved to ${pr.headRefOid}`;
   // A review follow-up whose head moved reviews a head that is gone: it stops, counts nothing, and the new head gets its own.
-  for (const j of movedReviews(poll.jobs, repo, pr)) {
+  const reviews = movedReviews(poll.jobs, repo, pr);
+  // A paused one would resume onto a branch that went on without it: it stops too, its worktree kept, and frees its slot.
+  const paused = poll.jobs.filter((j) => j.paused && isJobOf(repo, pr, j) && !j.handled && !j.stopped && !isTaken(j) && !reviews.includes(j));
+  const ends = [...reviews.map((j) => ({ j, why: moved })), ...paused.flatMap((j) => (pushedByOther(poll, at, j, pr) ? [{ j, why: moved }] : leadAt(pr) ? [{ j, why: 'a session works on its branch' }] : []))];
+  for (const { j, why } of ends) {
+    const what = `${j.review ? 'review ' : ''}follow-up ${j.job}`;
     // A take that landed since the poll's read stops the worker itself.
     if (takeMoved(poll.takes, prKeys(poll, repo, pr.number, pr.headRefName))) break;
     try {
       const out = provider(j.sessionProvider, 'stop', j.job) as { stopped?: boolean };
-      if (markStopped(j, out)) { j.moved = pr.headRefOid; if (j.counted) noTried(repo, pr.number, j.job, j.counted); writeJobs(poll.jobs); note(poll, at, `review follow-up ${j.job} stopped: its head moved to ${pr.headRefOid}`); }
-      else note(poll, `${at} review follow-up ${j.job}`, `not stopped: its session provider did not stop it, tried again next poll`, 'warn');
-    } catch (e) { note(poll, `${at} review follow-up ${j.job}`, `not stopped: ${message(e)}`, 'warn'); }
+      if (markStopped(j, out)) { j.moved = why; if (j.counted) noTried(repo, pr.number, j.job, j.counted); writeJobs(poll.jobs); note(poll, at, `${what} stopped: ${why}`); }
+      else note(poll, `${at} ${what}`, `not stopped: its session provider did not stop it, tried again next poll`, 'warn');
+    } catch (e) { note(poll, `${at} ${what}`, `not stopped: ${message(e)}`, 'warn'); }
   }
 }
 function pullHold(p: PullPoll): PullHold {
@@ -135,7 +153,7 @@ function pullHold(p: PullPoll): PullHold {
   // A job set aside past the wait limit holds the pull request as a worker would, one set aside while it waited for an answer as a
   // waiting one: only the follow-up a reply starts goes on, in its worktree (cappedRun), and that one needs a slot.
   const aside = poll.aside.get(key(repo, pr.number)) ?? poll.aside.get(branchKey(repo, pr.headRefName));
-  // A person's take holds the pull request until its handback (`handback`), as a worker would: cl:session stays too.
+  // A person's take holds the pull request until its handback (`handback`) or its close (retireClosed), as a worker would: cl:session stays too.
   const taken = prTaken(poll, repo, pr.number, pr.headRefName);
   const running = taken || poll.running.has(key(repo, pr.number)) || poll.running.has(branchKey(repo, pr.headRefName)) || aside !== undefined;
   const waiting = poll.waiting.get(key(repo, pr.number));

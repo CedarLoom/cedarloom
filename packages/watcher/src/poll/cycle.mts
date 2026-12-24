@@ -5,7 +5,7 @@ import { effectiveClaimKeys, listRuns, releaseClaim } from '@cedarloom/flow/jour
 import { budget, calls } from '@cedarloom/providers/registry';
 import { onOf } from '@cedarloom/shared/metrics';
 import { type Caps, keysOf, parse as parseCaps } from '../caps.mts';
-import { CAPS, configFileOf, edited, HOUR, type Job, live, loader, log, type Memory, message, note, notes, ownRepository, type Poll, readJobs, repositoryOf, setUserConfig, watched, writeJobs, writeJson } from '../common.mts';
+import { CAPS, configFileOf, edited, HOUR, isTaken, type Job, live, loader, log, type Memory, message, note, notes, ownRepository, type Poll, readJobs, repositoryOf, setUserConfig, watched, writeJobs, writeJson } from '../common.mts';
 import { endUnpolled } from '../dequeue.mts';
 import { continueLimited, uncapped } from '../ends.mts';
 import { queueFlowSteps } from '../flow-runner.mts';
@@ -44,10 +44,11 @@ function pruneCaps(jobs: Job[]) {
   };
   if (pruned()) edited(CAPS, () => { const kept = pruned(); if (kept) writeJson(CAPS, kept); });
 }
-// A claim lasts while a job of its task that has not closed is in jobs.json, as a cap does (pruneCaps). Non-task claims
+// A claim lasts while a job of its task that has not closed, or that is still taken (retireClosed ends it), is in jobs.json, as a cap
+// does (pruneCaps). Non-task claims
 // (runs with no task keys) are left alone; closed task claims are released through their run journal.
 function pruneClosedClaims(jobs: Job[]) {
-  const liveKeys = new Set(jobs.filter((j) => !j.closed).flatMap((j) => keysOf(j, jobs)));
+  const liveKeys = new Set(jobs.filter((j) => !j.closed || (!j.handled && isTaken(j))).flatMap((j) => keysOf(j, jobs)));
   const { runs } = listRuns({ only: isTakeRun });
   for (const run of runs) {
     if (run.status !== 'open' || !run.claim.active) continue;
@@ -169,6 +170,7 @@ function retireUnpolled(poll: Poll, repos: Listed) {
   const { jobs } = poll;
   const polled = new Set(repos.map(([repo]) => repo.toLowerCase()));
   for (const repo of new Map(jobs.filter((j) => !polled.has(j.repo.toLowerCase())).map((j) => [j.repo.toLowerCase(), j.repo])).values()) {
+    poll.beat?.();
     try {
       retireClosed(repo, repositoryOf(repo).pullRequests(repo, { state: 'open', limit: 200 }), poll);
       poll.seen.delete(`${repo} jobs`);
@@ -195,6 +197,7 @@ export function cycle(memory: Memory) {
   const { all, jobs } = readJobs();
   for (const j of all.filter((j) => !jobs.includes(j))) log(`${j.repo}${j.pr === undefined ? '' : `#${j.pr}`} worker ${j.job}: dropped from jobs.json, it names no session provider to check, stop or clean it with`, 'warn');
   if (jobs.length < all.length) writeJobs(jobs);
+  memory.save = () => writeJobs(jobs);
   const caps = readCaps();
   uncapped(memory, jobs, caps);
   const takes = readActiveTakes();
@@ -249,6 +252,7 @@ export function cycle(memory: Memory) {
   endUnlisted(jobs, (j) => unlisted.has(j.repo.toLowerCase()));
   retireUnpolled(poll, repos);
   if (queueDue) try { endUnpolled(repos.map(([repo]) => repo), unread, poll); } catch (e) { note(poll, 'queued tasks', message(e), 'warn'); }
+  memory.beat?.();
   try { queueFlowSteps(poll, repos, { ...flowHooks, untrusted: (run) => unsandboxed(poll.jobs, run.startedAt ?? '') }); } catch (e) { note(poll, 'flow runs', `steps not started, tried again next poll: ${message(e)}`, 'error'); }
   continueLimited(poll);
   startAll(poll);
@@ -256,6 +260,8 @@ export function cycle(memory: Memory) {
   try { pollLeftover(poll, repos); } catch (e) { note(poll, 'leftover run', message(e), 'error'); }
   reapServers(poll);
   writeJobs(jobs);
+  delete memory.save;
+  memory.beat?.();
   // After the starts, so none waits for what is only shown.
   let answers: Map<string, HostAnswers> | undefined, own: HostAnswers | undefined;
   // The first poll read the login after it copied memory.

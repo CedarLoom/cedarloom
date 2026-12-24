@@ -1,5 +1,5 @@
 // The step graph of a template: its edges, what a step reaches, which steps write, and the workers it needs at once.
-import { BRANCH_SUCCESS_OUTCOMES, type FlowStep, type FlowTemplate, FlowValidationError, resolveStaticScript, type TransitionOutcome } from './flow-steps.mts';
+import { BRANCH_SUCCESS_OUTCOMES, type FlowStep, type FlowTemplate, FlowValidationError, isAgentStep, resolveStaticScript, type StepLoop, type TransitionOutcome } from './flow-steps.mts';
 
 export const GATE_PASS_OUTCOMES: ReadonlySet<TransitionOutcome> = new Set(['ok', 'approved']);
 
@@ -128,10 +128,60 @@ export const isReReviewEdge = (step: FlowStep, outcome: string, next: FlowStep |
   step.kind === 'gate' && (step.gateKind === 'checks' || step.gateKind === 'merged') &&
   ((outcome === 'findings' && next?.role === 'recheck') || (outcome === 'retry' && next?.role === 'review'));
 
+// The review loop of a template's steps: its first review step (first, the one with loop), the one fix step its findings lead to, whose ok
+// leads back to it, and the ids of every step on the way from first to fix, both included. Null without a loop.
+type LoopStep = FlowStep & { kind: 'skill'; loop: StepLoop };
+export type FlowLoop = { first: LoopStep; fix: FlowStep; ids: ReadonlySet<string> };
+export function loopOf(steps: readonly FlowStep[]): FlowLoop | null {
+  const first = steps.find((s): s is LoopStep => s.kind === 'skill' && s.loop !== undefined);
+  const fix = first && steps.find((s) => s.role === 'fix' && s.kind !== 'end' && s.transitions.ok === first.id);
+  if (!first || !fix) return null;
+  const byId = new Map(steps.map((s) => [s.id, s]));
+  // A gate that sends the run back to its review starts the loop anew, so no way through one belongs to it.
+  const isGate = (s: FlowStep) => s.kind === 'gate';
+  const ahead = (s: FlowStep) => canReach(byId, first.id, (n) => n.id === s.id, (n) => n.id === fix.id || isGate(n));
+  const ids = new Set([first.id, fix.id, ...steps.filter((s) => !isGate(s) && ahead(s) && canReach(byId, s.id, (n) => n.id === fix.id, (n) => n.id === first.id || isGate(n))).map((s) => s.id)]);
+  return { first, fix, ids };
+}
+// The most rounds a run of loop takes: the template's, at least the rounds a class's fix rounds need, each fix followed by a review.
+export const loopRounds = (loop: FlowLoop, fixRounds: number): number => Math.max(loop.first.loop.rounds, fixRounds + 1);
+
+// Refuses a review loop the runner could not follow: its first review step sits in no parallel branch and is the template's only one with
+// loop; exactly one fix step, which writes, leads back to it by ok; the ways between them hold only worker and script steps, no two
+// security reviews on one way; each of its review steps ends the run escalated by its escalated transition; and no recheck step stands
+// beside it, as each round reviews the whole change.
+export function verifyLoop(steps: readonly FlowStep[], prefix: string): void {
+  const all = steps.flatMap(function inner(s): FlowStep[] { return s.kind === 'parallel' ? [s, ...s.branches.flatMap((b) => b.steps.flatMap(inner))] : [s]; });
+  const looped = all.filter((s) => s.kind === 'skill' && s.loop !== undefined);
+  if (looped.length === 0) return;
+  const refuse = (id: string, why: string) => { throw new FlowValidationError(`${prefix}step ${id}: ${why}`); };
+  if (looped.length > 1) refuse(looped[1]!.id, `loop: a template has one review loop, and step ${looped[0]!.id} starts it`);
+  const id = looped[0]!.id;
+  if (!steps.includes(looped[0]!)) refuse(id, 'loop: a parallel branch holds no review loop');
+  const extra = all.find((s) => s.role === 'recheck');
+  if (extra) refuse(extra.id, `a template with a review loop has no recheck step: each round of step ${id} reviews the whole change`);
+  const loop = loopOf(steps), fixes = all.filter((s) => s.role === 'fix');
+  if (!loop || fixes.length !== 1 || !isWorkspaceWriter(loop.fix) || !isAgentStep(loop.fix)) return refuse(id, 'loop: it needs exactly one fix step, one that writes and whose ok transition leads back to this step');
+  const byId = new Map(steps.map((s) => [s.id, s]));
+  if (!canReach(byId, id, (s) => s.id === loop.fix.id, (s) => !loop.ids.has(s.id))) refuse(id, `loop: its findings do not reach fix step ${loop.fix.id}`);
+  for (const s of steps) {
+    if (!loop.ids.has(s.id)) {
+      if (stepOutgoing(s).includes(loop.fix.id)) refuse(s.id, `only the review loop of step ${id} leads to its fix step ${loop.fix.id}`);
+      continue;
+    }
+    if (!isAgentStep(s) && s.kind !== 'script') refuse(s.id, `a ${s.kind} step cannot stand in the review loop of step ${id}`);
+    if (s.role === 'review' && s.id !== id) refuse(s.id, `the review loop of step ${id} holds one review step`);
+    if (s.role !== 'review' && s.role !== 'securityReview') continue;
+    const left = s.kind === 'end' ? undefined : byId.get(s.transitions.escalated ?? '');
+    if (left?.kind !== 'end' || left.outcome !== 'escalated') refuse(s.id, 'a review step of a review loop needs an escalated transition to an end step with outcome escalated');
+    if (s.role === 'securityReview' && canReach(byId, s.id, (n) => n.role === 'securityReview', (n) => n.id === id || !loop.ids.has(n.id) || n.id === loop.fix.id)) refuse(s.id, `a way through the review loop of step ${id} holds one security review`);
+  }
+}
+
 export function assertAcyclic(byId: ReadonlyMap<string, FlowStep>, entry: string, prefix: string): void {
   // 0 = unvisited, 1 = visiting (on stack), 2 = done.
   // Allow only the bounded fix-recheck retry edge (read-only recheck --findings--> workspace fix), bounded by flow.gates.<risk>.fixRounds,
-  // which executeFlow counts, and the re-review edges of a checks or merged gate (isReReviewEdge), which a run takes once per head it
+  // which executeFlow counts, the way back of a review loop (its fix --ok--> its first review), bounded by its rounds, and the re-review edges of a checks or merged gate (isReReviewEdge), which a run takes once per head it
   // did not judge yet. Every step is a start, so a cycle behind those edges is found too.
   const color = new Map<string, number>();
   const dfs = (id: string): void => {
@@ -144,6 +194,7 @@ export function assertAcyclic(byId: ReadonlyMap<string, FlowStep>, entry: string
           continue;
         }
         if (isReReviewEdge(step, outcome, next)) continue;
+        if (step.role === 'fix' && outcome === 'ok' && next?.kind === 'skill' && next.loop !== undefined) continue;
         const c = color.get(nextId) ?? 0;
         if (c === 1) throw new FlowValidationError(`${prefix}step ${id}: cycle detected via ${nextId}`);
         if (c === 0) dfs(nextId);

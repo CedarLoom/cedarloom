@@ -107,7 +107,8 @@ export const ProjectSettings = z.object({
     priority: projectSetting(z.enum(PRIORITY)),
     needsHuman: projectSetting(z.string()),
     session: projectSetting(z.string()),
-    maxWorkers: projectSetting(z.int().min(1)),
+    // auto: no limit of its own, the host's worker cap decides.
+    maxWorkers: projectSetting(z.union([z.int().min(1), z.literal('auto')])),
     maxOpenPullRequests: projectSetting(z.int().min(1)),
     areas: projectSetting(z.record(z.string(), z.json())),
     'flow.default': projectSetting(z.string()),
@@ -205,7 +206,7 @@ export const WatcherOverview = z.object({
     z.object({
       name: z.string(),
       workers: z.int(),
-      // None for the host, whose capacity check counts its workers.
+      // None for the host and for a scope without a limit of its own: the host's capacity check counts their workers.
       maxWorkers: z.int().optional(),
       maxOpenPullRequests: z.int(),
       open: z.int(),
