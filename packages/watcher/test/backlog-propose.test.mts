@@ -6,6 +6,7 @@ import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { applyPlan, fetchIssues, parsePlan, parseProposals, preview, trustedOnly } from '../src/backlog.mts';
+import { issueTrust } from '../src/issue-trust.mts';
 import {
   dismissProposal,
   fileProposal,
@@ -217,15 +218,20 @@ test('packages/watcher/src/backlog.mts fetch stops on RATE_LIMIT without retry a
   assert.match(inv.failures[0]!.error, /API rate limit exceeded/);
 
   const filtered = trustedOnly([
-    { number: 1, title: 'Trusted', body: 'ok', author: { login: 'owner' }, comments: { nodes: [{ author: { login: 'outsider' }, body: 'evil' }] } },
-    { number: 2, title: 'Untrusted', body: 'bad', author: { login: 'outsider' }, comments: { nodes: [] } },
-  ], (login) => login === 'owner');
-  assert.equal(filtered[0]!['title'], 'Trusted');
-  const comments = filtered[0]!['comments'];
-  assert.ok(isThread(comments));
-  assert.equal(comments.nodes[0]!.body, null);
-  assert.equal(filtered[1]!['title'], null);
-  assert.equal(filtered[1]!['body'], null);
+    { number: 1, title: 'Trusted', body: 'ok', author: { login: 'owner' }, editors: [], comments: { nodes: [{ author: { login: 'outsider' }, editors: [], body: 'evil' }, { author: { login: 'owner' }, editors: [], body: 'note' }, { author: { login: 'owner' }, editors: [{ author: 'outsider', association: 'NONE' }], body: 'changed' }] } },
+    { number: 2, title: 'Untrusted', body: 'bad', author: { login: 'outsider' }, editors: [], comments: { nodes: [] } },
+    { number: 3, title: 'Edited', body: 'bad', author: { login: 'owner' }, editors: [{ author: null, association: 'NONE' }], comments: { nodes: [{ author: { login: 'owner' }, editors: [], body: 'note' }] } },
+    // Its provider lists no editors, so it is read by itself.
+    { number: 4, title: 'Listed', body: 'listed', author: { login: 'owner' }, comments: { nodes: [{ author: { login: 'owner' }, body: 'listed' }] } },
+  ], issueTrust({ repo: 'acme/app', home: 'acme/app', cfg: { trustedAuthors: [], providers: { issues: 'gitlab', repository: 'gitlab' } }, writes: (login) => login === 'owner' }), {
+    read: () => ({ author: 'owner', association: 'NONE', editors: [], number: 4, title: 'Read', state: 'OPEN', labels: [], repo: 'acme/app', pullRequest: false, body: 'read', at: '', url: '' }),
+    comments: () => [{ author: 'owner', association: 'NONE', editors: [{ author: 'outsider', association: 'NONE' }], body: 'read', at: '', url: '' }],
+  }, 'acme/app');
+  assert.deepEqual(filtered.map((i) => {
+    const comments = i['comments'];
+    assert.ok(isThread(comments));
+    return [i['title'], i['body'], comments.nodes.map((c) => c.body)];
+  }), [['Trusted', 'ok', [null, 'note', null]], [null, null, []], [null, null, []], ['Read', 'read', [null]]]);
 });
 
 test('packages/watcher/src/backlog.mts preview and applyPlan handle dry-run and defer (cl:deferred)', () => {

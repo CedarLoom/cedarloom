@@ -1,12 +1,12 @@
 // The Gitea and Forgejo issue provider (packages/contracts/src/tracker.mts), over the shared REST API v1 (/api/v1).
 // One implementation serves both provider names (`gitea` and `forgejo`).
 import type { Run } from '@cedarloom/contracts/tracker';
-import type { Blocker, ClosingPullRequest, IssueEvent, IssueInventory, IssueProvider, LabelHistory, ListedIssue, IssuePost, SolvedIssue, SolvedPullRequest } from '@cedarloom/contracts/tracker';
+import type { Blocker, ClosingPullRequest, IssueEvent, IssueInventory, IssueProvider, LabelHistory, ListedIssue, Post, SolvedIssue, SolvedPullRequest } from '@cedarloom/contracts/tracker';
 import { issueMatch, trackerEvents } from '@cedarloom/providers/tracker/issue-events';
 import { questionReadOf } from '@cedarloom/providers/tracker/question-read';
 import { type Editor, UNKNOWN_EDITOR } from '@cedarloom/contracts/tracker';
 import { type EtagCache, firstErrorLine, httpClient, httpError, httpRunner, isNotFound, nextLink, parseSearch } from '@cedarloom/providers/tracker/http';
-import { giteaAccess, isBotLogin, permOf } from './api.mts';
+import { editorsOf, giteaAccess, isBotLogin, permOf } from './api.mts';
 
 type GiteaUser = { login?: string; is_admin?: boolean } | null;
 type GiteaLabel = { id: number; name: string; color?: string; description?: string };
@@ -58,9 +58,6 @@ type GiteaPrFile = { filename: string; status: string };
 
 // The release of Gitea 1.26, the first to give content_version: an issue from before it may have body edits the counter does not hold.
 const COUNTED = Date.parse('2026-04-18T00:00:00Z');
-// Gitea and Forgejo name no editor of a body or comment, and an issue's update time moves with any activity: a text changed since it was
-// created counts as edited by an unknown account, but for an issue whose body edits the host counts (textEditors).
-const editorsOf = (item: { created_at: string; updated_at?: string }) => (item.updated_at !== undefined && item.updated_at === item.created_at ? [] : [UNKNOWN_EDITOR]);
 const stateOf = (state: string) => (state.toLowerCase() === 'closed' ? 'CLOSED' : 'OPEN');
 // Do not trust user.is_admin or unverified commenters as repository MEMBER/OWNER (fail closed for cross-host trust checks).
 const associationOf = (user: GiteaUser | undefined, repo: string) => {
@@ -528,7 +525,7 @@ export const giteaIssues = (run: Run = httpRunner(), flavor: 'gitea' | 'forgejo'
     comments: (repo, n, cached) =>
       getPages<GiteaComment>(`/repos/${repoPath(repo)}/issues/${n}/comments`, undefined, cached)
         .sort((a, b) => a.created_at.localeCompare(b.created_at))
-        .map((c): IssuePost => ({ author: c.user?.login ?? null, association: associationOf(c.user, repo), editors: editorsOf(c), body: c.body, at: c.created_at, url: c.html_url })),
+        .map((c): Post => ({ author: c.user?.login ?? null, association: associationOf(c.user, repo), editors: editorsOf(c), body: c.body, at: c.created_at, url: c.html_url })),
 
     comment: (repo, n, body) => {
       return http.send<GiteaComment>('POST', `/repos/${repoPath(repo)}/issues/${n}/comments`, { body: { body } }).data.html_url;

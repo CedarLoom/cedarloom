@@ -279,11 +279,10 @@ test('jira outside edit: a title or description edit by another account or an un
   assert.deepEqual(read({ total: 200, histories: [edit('jane@example.com')] }).editors, [{ author: null, association: 'NONE' }]);
 });
 
-test('jira outside edit: an edited comment lists its last editor, or an unknown one where none is named', () => {
+test('jira outside edit: an edited comment lists an unknown editor, as Jira names its last one only', () => {
   const comment = (extra: object) => jiraReply({ startAt: 0, maxResults: 100, total: 1, comments: [{ id: '1', author: user('jane@example.com'), body: 'C', created: '2026-03-21T10:00:00.000+0000', ...extra }] });
   const editors = (extra: object) => jiraIssues(replay([comment(extra)]).run).comments('PROJ', 2, false)[0]!.editors;
-  assert.deepEqual(editors({ updated: '2026-03-22T10:00:00.000+0000', updateAuthor: user('mallory@example.com') }), [{ author: 'mallory@example.com', association: 'NONE' }]);
-  assert.deepEqual(editors({ updated: '2026-03-22T10:00:00.000+0000' }), [{ author: null, association: 'NONE' }]);
+  assert.deepEqual(editors({ updated: '2026-03-22T10:00:00.000+0000', updateAuthor: user('jane@example.com') }), [{ author: null, association: 'NONE' }]);
   assert.deepEqual(editors({ updated: '2026-03-21T10:00:00.000+0000', updateAuthor: user('jane@example.com') }), []);
 });
 
