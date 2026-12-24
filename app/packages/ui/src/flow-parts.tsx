@@ -85,25 +85,21 @@ export const Ways = ({ ways }: { ways: readonly StepWay[] }): ReactNode =>
 /** From this many branches on, a parallel step's box is folded until it is opened. */
 const FOLDED_FROM = 5;
 
-/** Whether the box of the parallel step at `place` shows its branches: few ones, an opened box, or one a selected step is in. */
+/** Whether the box of the parallel step at `place` shows its branches: as the reader left it, else with few or a selected step in it. */
 export const isBoxOpen = (
   step: FlowStep,
   place: string,
-  opened: ReadonlySet<string>,
+  opened: ReadonlyMap<string, boolean>,
   selected: string | undefined,
 ): boolean =>
   step.kind === 'parallel' &&
-  (branchesOf(step).length < FOLDED_FROM || opened.has(place) || selected?.startsWith(`${place}/`) === true);
+  (opened.get(place) ?? (branchesOf(step).length < FOLDED_FROM || selected?.startsWith(`${place}/`) === true));
 
-/** The boxes of parallel steps a reader opened, by the step's place. */
+/** The boxes of parallel steps a reader opened or folded, by the step's place. */
 export const useOpened = () => {
-  const [opened, setOpened] = useState<ReadonlySet<string>>(new Set());
-  const toggle = (place: string): void => {
-    const next = new Set(opened);
-    if (!next.delete(place)) next.add(place);
-    setOpened(next);
-  };
-  return { opened, toggle };
+  const [opened, setOpened] = useState<ReadonlyMap<string, boolean>>(new Map());
+  const setOpen = (place: string, open: boolean): void => setOpened(new Map(opened).set(place, open));
+  return { opened, setOpen };
 };
 
 /** Opens and folds the box of a parallel step with many branches; nothing on one with few. */

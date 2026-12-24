@@ -70,7 +70,12 @@ const ariaLabels = () => ({
   'minimap.ariaLabel': text('ui.flows.canvas.minimap'),
 });
 
-const toNodes = (p: DiagramProps, layout: FlowLayout, now: number, onToggle: (place: string) => void): CanvasNode[] => [
+const toNodes = (
+  p: DiagramProps,
+  layout: FlowLayout,
+  now: number,
+  setOpen: (place: string, open: boolean) => void,
+): CanvasNode[] => [
   ...layout.stages.map(
     (stage, index): StageNode => ({
       id: `stage:${String(index)}`,
@@ -88,7 +93,7 @@ const toNodes = (p: DiagramProps, layout: FlowLayout, now: number, onToggle: (pl
       data: { stage, running: stage.steps.reduce((sum, id) => sum + (p.runsMap.get(id)?.length ?? 0), 0) },
     }),
   ),
-  ...layout.steps.map((card) => toCard(p, card, now, () => onToggle(card.step.id))),
+  ...layout.steps.map((card) => toCard(p, card, now, () => setOpen(card.step.id, card.box === null))),
 ];
 
 const toCard = (p: DiagramProps, card: PlacedStep, now: number, onToggle: () => void): StepCardNode => {
@@ -532,7 +537,7 @@ export const FlowDiagram = (p: DiagramProps): ReactNode => {
   const scrollRef = useRef<HTMLDivElement>(null);
   const avail = useWidth(scrollRef);
   const selectedStep = p.selectedId?.split('/')[0];
-  const { opened, toggle } = useOpened();
+  const { opened, setOpen } = useOpened();
   const layout = layoutFlow(
     {
       steps: p.steps,
@@ -543,7 +548,7 @@ export const FlowDiagram = (p: DiagramProps): ReactNode => {
     avail === 0 ? Number.POSITIVE_INFINITY : avail - 2 * PAGE_PAD,
   );
   const ev = useCanvasEvents(p, layout.edges);
-  const nodes = toNodes(p, layout, useNow(), toggle);
+  const nodes = toNodes(p, layout, useNow(), setOpen);
   const taken = takenLines(p.steps, p.runsMap);
   const view = { focus: ev.hovered ?? selectedStep, selectedEdge: ev.selectedEdge, taken };
   const edges = toEdges(layout.edges, view, !p.readOnly);

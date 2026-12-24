@@ -93,7 +93,7 @@ const OverviewBox = (p: CardProps & { open: boolean; onToggle: () => void }): Re
  */
 export const FlowOverview = ({ name, steps, entry, selectedId, runsMap, onOpen }: OverviewProps): ReactNode => {
   const now = useNow();
-  const { opened, toggle } = useOpened();
+  const { opened, setOpen } = useOpened();
   const stages = stagesOf(steps, entry);
   const ways = waysOf(stages.flatMap((stage) => stage.steps));
   return (
@@ -121,13 +121,9 @@ export const FlowOverview = ({ name, steps, entry, selectedId, runsMap, onOpen }
                 marks: marksOf(runsMap.get(step.id) ?? [], now),
                 onOpen,
               };
+              const open = isBoxOpen(step, step.id, opened, selectedId);
               return step.kind === 'parallel' ? (
-                <OverviewBox
-                  key={step.id}
-                  {...card}
-                  open={isBoxOpen(step, step.id, opened, selectedId)}
-                  onToggle={() => toggle(step.id)}
-                />
+                <OverviewBox key={step.id} {...card} open={open} onToggle={() => setOpen(step.id, !open)} />
               ) : (
                 <OverviewCard key={step.id} {...card} />
               );
