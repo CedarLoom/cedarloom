@@ -310,7 +310,7 @@ export const watcherRoutes = (
   benchRoutes(app, machine, lists);
   promoteRoutes(app, machine, lists);
   featureRoutes(app, machine, clones);
-  settingsRoutes(app, machine, clones, staleRepos);
+  settingsRoutes(app, machine, { clones, listed: lists.read, stale: staleRepos });
   usageRoutes(app, machine);
   choiceRoutes(app, machine);
   // The queue after the move: its unreached entries show it at once, its start order after the watcher's next poll.

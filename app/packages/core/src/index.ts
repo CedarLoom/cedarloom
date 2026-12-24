@@ -271,6 +271,7 @@ export {
   SettingValues,
   withoutSecrets,
 } from './settings.ts';
+export { overridesOf, SettingOverrides } from './setting-overrides.ts';
 export {
   FlowCatalog,
   FlowDraftBody,

@@ -2236,6 +2236,27 @@ describe('settings apply', () => {
   });
 });
 
+describe('the overrides of the user config', () => {
+  it('names the watched projects and organizations that set a key themselves', async () => {
+    const clone = join(APP_CLONE, 'cedarloom.json');
+    const { send } = await served(
+      { ...settingsAnswers(), ...IN_APP },
+      { ...configs, [clone]: JSON.stringify({ $schema: 'x', merge: true, labels: { ready: 'go' } }) },
+    );
+    expect(await send('GET', '/api/settings/overrides')).toEqual([
+      200,
+      {
+        overrides: [
+          { key: 'daysKept', by: ['acme', 'acme/app'] },
+          { key: 'merge', by: ['acme/app'] },
+          { key: 'labels.ready', by: ['acme/app'] },
+        ],
+        findings: [],
+      },
+    ]);
+  });
+});
+
 describe('config set null and scope', () => {
   it.each([
     [

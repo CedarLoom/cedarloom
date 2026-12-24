@@ -1,3 +1,4 @@
+import { join } from 'node:path';
 import {
   type AgentSetup,
   agentSetupOf,
@@ -14,7 +15,9 @@ import {
   featureEffects,
   type Finding,
   type JsonValue,
+  overridesOf,
   SchemaNode,
+  type SettingOverrides,
   type SettingSet,
   type SettingsRead,
   type SettingValues,
@@ -25,6 +28,7 @@ import {
   withoutSecrets,
 } from '@cedarloom/core';
 import type { z } from 'zod';
+import type { ChangeRoot } from './change-roots.ts';
 import { type Exec, stoppedEarly } from './command-runner.ts';
 import type { ConfigFileRead } from './config-file.ts';
 import type { Opened } from './opened.ts';
@@ -228,6 +232,31 @@ export const settingSet = async (
   if (refusal !== null) return { ok: false, refusal };
   const set = await configSet(exec, scope, path.join('.'), JSON.stringify(value));
   return set.ok ? settingsRead(exec, config) : set;
+};
+
+/**
+ * The settings that the watched `repos` and their organizations set over the user config's: from the user config `cedarloom config
+ * show` names, and the cedarloom.json of each clone in `roots`, never through a link; one that cannot be read is a warning.
+ */
+export const settingOverrides = async (
+  exec: Exec,
+  config: ConfigRead,
+  { repos, roots }: { repos: readonly string[]; roots: readonly ChangeRoot[] },
+): Promise<Opened<SettingOverrides>> => {
+  const shown = await whole(exec, 'cedarloom', ['config', 'show', '--json'], ConfigFiles);
+  if (!shown.ok) return shown;
+  const user = await settingsAt(config, shown.value.files.user, true);
+  if (!user.ok) return user;
+  const projects = new Map<string, SettingValues>();
+  const findings: Finding[] = [];
+  const reads = await Promise.all(
+    roots.map(async ({ repo, root }) => ({ repo, read: await config(join(root, 'cedarloom.json'), { link: false }) })),
+  );
+  for (const { repo, read } of reads) {
+    if (!read.ok) findings.push({ ...read.refusal, severity: 'warning' });
+    else if (read.value !== null) projects.set(repo, read.value);
+  }
+  return { ok: true, value: { overrides: overridesOf(user.value, projects, repos), findings } };
 };
 
 /** Home's thresholds as `cedarloom config show --json` prints them under `app`. */
