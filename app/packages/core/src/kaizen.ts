@@ -24,14 +24,22 @@ export const OwnerScore = z.strictObject({
   task: IssueRef,
   verdict: OwnerVerdict,
   reasons: z.array(OwnerReason),
-  note: z.string().trim().max(500),
+  // No null character: the note is passed as one argument, which cannot hold one.
+  note: z
+    .string()
+    .trim()
+    .max(500)
+    // oxlint-disable-next-line no-control-regex -- the range refuses those characters on purpose
+    .regex(/^[^\u0000]*$/),
 });
 export type OwnerScore = z.infer<typeof OwnerScore>;
 
-/** A judge's row the owner calls wrong, as `cedarloom score --wrong <scorer> --job <job>` takes it. */
+/** A judge's row the owner calls wrong, as `cedarloom score --wrong <scorer> --job <job>` takes it: each without control characters. */
 export const JudgeWrong = z.strictObject({
-  job: z.string().regex(/^(?!--)\S+$/),
-  scorer: z.string().regex(/^(?!--).*\S/),
+  // oxlint-disable-next-line no-control-regex -- the range refuses those characters on purpose
+  job: z.string().regex(/^(?!--)[^\s\u0000-\u001f\u007f-\u009f]+$/),
+  // oxlint-disable-next-line no-control-regex -- the range refuses those characters on purpose
+  scorer: z.string().regex(/^(?!--)(?=.*\S)[^\u0000-\u001f\u007f-\u009f]+$/),
 });
 export type JudgeWrong = z.infer<typeof JudgeWrong>;
 

@@ -1356,6 +1356,16 @@ describe('the api metrics route', () => {
   });
 });
 
+it('refuses a score or verdict with a null character, which no command takes', async () => {
+  const { send, ran } = await served({});
+  const mine = { task: 'acme/site#7', verdict: 'bad', reasons: [], note: 'too\u0000 long' };
+  expect(await send('POST', '/api/score/mine', mine)).toEqual(refused('note'));
+  const wrong = { job: 'job-1', scorer: 'verbosity' };
+  expect(await send('POST', '/api/score/wrong', { ...wrong, scorer: 'ver\u0000bosity' })).toEqual(refused('scorer'));
+  expect(await send('POST', '/api/score/wrong', { ...wrong, job: 'job\u00001' })).toEqual(refused('job'));
+  expect(ran).toEqual([]);
+});
+
 describe('the kaizen routes', () => {
   it('kaizen scores: reads the scores and the ranked causes of the window the query names, and runs nothing for another', async () => {
     const none = { input: 0, output: 0, cacheWrite: 0, unread: 0 };
