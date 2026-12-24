@@ -127,8 +127,9 @@ case "$*" in
   *isMergeQueueEnabled*) case "$head" in queue*) echo true ;; *) echo false ;; esac; echo false; echo null ;;
   *enqueuePullRequest*) [ "$head" = queue-other ] && echo other || echo "$head" ;;
   "pr view 7 -R o/r --json id --jq .id") echo PR_7 ;;
-  "pr view 7 -R o/r --json number,"*) state=OPEN; auto=null; [ "$head" = queue-preset ] && auto='{"enabledAt":"2026-12-08T00:00:00Z"}'; [ "$head" = queue-armed ] && grep -q enqueuePullRequest '${calls}' && auto='{"enabledAt":"2026-12-08T00:00:00Z"}'; if grep -q '^pr merge 7 -R o/r --squash' '${calls}'; then [ "$head" = unread ] && exit 1; state=MERGED; [ "$head" = armed ] && { state=OPEN; auto='{"enabledAt":"2026-12-08T00:00:00Z"}'; }; fi; case "$*" in *,title,*) t='"title":"'"$title"'",' ;; *) t= ;; esac; echo '{"number":7,'"$t"'"state":"'"$state"'","author":{"login":"me"},"body":"","headRefName":"feat/7-x","headRefOid":"'"$head"'","baseRefName":"main","isDraft":false,"isCrossRepository":false,"labels":[],"mergeStateStatus":"CLEAN","autoMergeRequest":'"$auto"',"createdAt":"2026-12-08T00:00:00Z","closedAt":null,"mergedAt":null,"mergeCommit":null}' ;;
+  "pr view 7 -R o/r --json number,"*) state=OPEN; auto=null; [ "$head" = queue-preset ] && auto='{"enabledAt":"2026-12-08T00:00:00Z"}'; [ "$head" = queue-armed ] && grep -q enqueuePullRequest '${calls}' && auto='{"enabledAt":"2026-12-08T00:00:00Z"}'; if grep -q '^pr merge 7 -R o/r --squash' '${calls}'; then [ "$head" = unread ] && exit 1; state=MERGED; [ "$head" = refused ] && state=OPEN; [ "$head" = armed ] && { state=OPEN; auto='{"enabledAt":"2026-12-08T00:00:00Z"}'; }; fi; case "$*" in *,title,*) t='"title":"'"$title"'",' ;; *) t= ;; esac; echo '{"number":7,'"$t"'"state":"'"$state"'","author":{"login":"me"},"body":"","headRefName":"feat/7-x","headRefOid":"'"$head"'","baseRefName":"main","isDraft":false,"isCrossRepository":false,"labels":[],"mergeStateStatus":"CLEAN","autoMergeRequest":'"$auto"',"createdAt":"2026-12-08T00:00:00Z","closedAt":null,"mergedAt":null,"mergeCommit":null}' ;;
   *"-f name=r -f oid="*) case "$head" in bare) ;; status) echo '{"name":"checks","status":"COMPLETED","conclusion":"SUCCESS","checkSuite":null}'; echo '{"context":"deploy","state":"PENDING","createdAt":"2026-12-08T00:00:00Z","targetUrl":null}' ;; fork) echo '{"name":"checks","status":"COMPLETED","conclusion":"FAILURE","startedAt":"2026-12-08T00:00:00Z","detailsUrl":"https://github.com/o/r/actions/runs/21/job/1","checkSuite":{"workflowRun":{"databaseId":21,"workflow":{"name":"ci"}}}}'; echo '{"name":"checks","status":"COMPLETED","conclusion":"SUCCESS","startedAt":"2026-12-08T01:00:00Z","detailsUrl":"https://github.com/o/r/actions/runs/22/job/2","checkSuite":{"workflowRun":{"databaseId":22,"workflow":{"name":"ci"}}}}' ;; nullid) echo '{"name":"checks","status":"COMPLETED","conclusion":"FAILURE","startedAt":"2026-12-08T00:00:00Z","detailsUrl":"https://github.com/o/r/actions/runs/21/job/1","checkSuite":{"workflowRun":{"databaseId":21,"workflow":{"name":"ci"}}}}'; echo '{"name":"checks","status":"COMPLETED","conclusion":"SUCCESS","startedAt":"2026-12-08T01:00:00Z","detailsUrl":"https://github.com/o/r/actions/runs/22/job/2","checkSuite":{"workflowRun":{"databaseId":null,"workflow":{"name":"ci"}}}}' ;; *) echo '{"name":"checks","status":"COMPLETED","conclusion":"SUCCESS","checkSuite":null}' ;; esac ;;
+  "pr merge 7 -R o/r --squash --match-head-commit refused") printf 'GraphQL: Repository rule violations found\\n\\nCommits must have verified signatures.\\n' >&2; exit 1 ;;
   "pr merge 7 -R o/r --disable-auto") [ "$head" = armed ] && exit 1; exit 0 ;;
   "api repos/o/r/actions/runs/21 "*) echo o/r ;;
   "api repos/o/r/actions/runs/22 "*) echo fork/r ;;
@@ -241,6 +242,19 @@ test('watcher merge: auto-merge may be on after a read again or a turn-off that 
     assert.match(result, /^not confirmed merged \(.*\); auto-merge may be on: check it; labelled cl:needs-human$/, head);
     assert.equal(gh.filter((c) => c === 'pr merge 7 -R o/r --disable-auto').length, head === 'armed' ? 2 : 1, gh.join('\n'));
     assert.ok(gh.includes('api -X POST repos/o/r/issues/7/labels -f labels[]=cl:needs-human'), gh.join('\n'));
+  }
+});
+
+test('watcher merge: a refused merge gives the host\'s whole answer to learn, and goes to the owner only where nothing of it is new', () => {
+  const label = 'api -X POST repos/o/r/issues/7/labels -f labels[]=cl:needs-human';
+  for (const learned of [['signedCommits'], []]) {
+    writeFileSync(calls, '');
+    writeFileSync(headFile, 'refused\n');
+    let refusal = '';
+    const result = merge('o/r', 7, 'refused', 'main', false, () => false, undefined, undefined, false, (text) => { refusal = text; return learned; });
+    assert.match(refusal, /Commits must have verified signatures\./);
+    assert.match(result, /Repository rule violations found Commits must have verified signatures\./);
+    assert.equal(readFileSync(calls, 'utf8').split('\n').includes(label), learned.length === 0, result);
   }
 });
 

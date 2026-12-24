@@ -6,7 +6,7 @@ Commands run on the host, from the root.
 
 - `pnpm install`, then `node .github/scripts/agent-files.mjs`: setup. The second writes the host files git leaves out, which the tests need.
 - `node .github/scripts/check.mjs --changed origin/main`: checks what the change touches, without `--changed` everything ([Checks](docs/development.md#checks)). It needs the pnpm version `package.json` pins.
-- `node --import ./.github/scripts/plugin-test-env.mjs --test <files>`: single tests of `packages/*/test/`, `plugins/cedarloom/test/` or `cli/test/`. Never leave out the import: it keeps tests away from your own config, repository and containers.
+- `node --import ./.github/scripts/plugin-test-env.mjs --test <files>`: single tests of `packages/*/test/`, `extensions/*/test/`, `plugins/cedarloom/test/` or `cli/test/`. Never leave out the import: it keeps tests away from your own config, repository and containers.
 - To isolate the toolchain: `devcontainer up --docker-path podman --workspace-folder .`, then `devcontainer exec --docker-path podman --workspace-folder . <command>`. Git stays on the host.
 
 ## Before you push

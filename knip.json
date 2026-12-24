@@ -23,6 +23,7 @@
     ]
   },
   "ignoreBinaries": [
+    "cswap",
     "schemathesis",
     "agy",
     "jq",
@@ -57,6 +58,13 @@
       ],
       "project": [
         "**/*.mts"
+      ]
+    },
+    "extensions/*": {
+      "entry": [
+        "bin/*.mts",
+        "plugin/hooks/run.mts",
+        "test/*.test.mts"
       ]
     },
     "packages/*": {

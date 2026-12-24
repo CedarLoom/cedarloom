@@ -35,16 +35,16 @@ export const tasksSearch = (search: Record<string, unknown>): TasksSearch => ({
   order: oneOf(ORDER_NAMES, search['order']),
 });
 
-/** The window of Cost, whether it draws days or weeks, and its tab other than the first, `?tab=usage`. */
+/** The window of Cost, whether it draws days or weeks, and its tab other than the first, `?tab=usage` or `?tab=groups`. */
 export type CostSearch = {
   since?: CostWindow['since'] | undefined;
   by?: CostWindow['by'] | undefined;
-  tab?: 'usage' | undefined;
+  tab?: 'usage' | 'groups' | undefined;
 };
 export const costSearch = (search: Record<string, unknown>): CostSearch => ({
   since: oneOf(MeasureWindow.options, search['since']),
   by: oneOf(['day', 'week'] as const, search['by']),
-  tab: oneOf(['usage'] as const, search['tab']),
+  tab: oneOf(['usage', 'groups'] as const, search['tab']),
 });
 
 /** The group the Inbox shows alone, `?group=merge`; none shows every group. */

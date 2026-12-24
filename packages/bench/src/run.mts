@@ -94,10 +94,11 @@ function pluginAt(source: string, version: string, dir: string): { folder: strin
     const yaml = fileURLToPath(import.meta.resolve('yaml'));
     const at = yaml.lastIndexOf(`${sep}node_modules${sep}`);
     if (at < 0) throw new Error(`${version}: yaml, which its agent-files.mjs reads, is in no node_modules folder of this plugin (${yaml})`);
-    const from = yaml.slice(0, at + `${sep}node_modules`.length), to = join(checkout, 'node_modules'), own = join(checkout, 'packages');
+    const from = yaml.slice(0, at + `${sep}node_modules`.length), to = join(checkout, 'node_modules'), own = join(checkout, 'packages'), extensions = join(checkout, 'extensions');
     mkdirSync(join(to, '@cedarloom'), { recursive: true });
     for (const name of readdirSync(from)) if (name !== '@cedarloom') symlinkSync(join(from, name), join(to, name));
     if (existsSync(own)) for (const name of readdirSync(own)) symlinkSync(join(own, name), join(to, '@cedarloom', name));
+    if (existsSync(extensions)) for (const name of readdirSync(extensions)) symlinkSync(join(extensions, name), join(to, '@cedarloom', `extension-${name}`));
     try {
       execFileSync(process.execPath, [writer], { cwd: checkout, env: { PATH: process.env['PATH'] ?? '' }, stdio: ['ignore', 'ignore', 'pipe'], timeout: 60_000, killSignal: 'SIGKILL', windowsHide: true });
     } catch (e) {

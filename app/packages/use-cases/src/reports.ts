@@ -1,4 +1,6 @@
 import {
+  type CostGroups,
+  type CostGroupsQuery,
   type CostReport,
   type CostWindow,
   type Flow,
@@ -10,6 +12,7 @@ import {
   PeriodMeasures,
   ReportData,
   type Report,
+  ReportGroups,
   TaskRecords,
 } from '@cedarloom/core';
 import { z } from 'zod';
@@ -271,4 +274,20 @@ export const report = async (exec: Exec, window: MeasureWindow): Promise<Opened<
       })),
     },
   };
+};
+
+/** What each plugin, skill, subagent, MCP server, model or account took in a window, from `cedarloom report --json --since <window> --by <group>`. */
+export const costGroups = async (exec: Exec, { since, by }: CostGroupsQuery): Promise<Opened<CostGroups>> => {
+  const read = await whole(exec, 'cedarloom', ['report', '--json', '--since', since, '--by', by], ReportGroups);
+  if (!read.ok) return read;
+  const groups = read.value.scan.groups.map((group) => ({
+    name: group.name,
+    tokens: group.input_tokens + group.output_tokens + group.cache_creation_input_tokens,
+    cacheReads: group.cache_read_input_tokens,
+    wallMs: group.wall_ms,
+    costUsd: group.cost_usd,
+    unpricedTokens: group.unpriced_tokens,
+    estimated: group.estimated,
+  }));
+  return { ok: true, value: { groups } };
 };

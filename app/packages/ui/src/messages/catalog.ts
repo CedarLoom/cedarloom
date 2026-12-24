@@ -194,6 +194,13 @@ export const MESSAGE_IDS = [
   'ui.config.suggested',
   'ui.config.summary',
   'ui.copy',
+  'ui.cost-groups.basis',
+  'ui.cost-groups.by',
+  'ui.cost-groups.intro',
+  'ui.cost-groups.none',
+  'ui.cost-groups.tile',
+  'ui.cost-groups.under-cent',
+  'ui.cost-groups.unpriced',
   'ui.cost.by',
   'ui.cost.chart',
   'ui.cost.empty',
@@ -882,6 +889,7 @@ export const MESSAGE_IDS = [
   'ui.triggers.field.every',
   'ui.triggers.field.filter',
   'ui.triggers.field.flow',
+  'ui.triggers.field.here',
   'ui.triggers.field.labels',
   'ui.triggers.field.minutes',
   'ui.triggers.field.models',
@@ -898,6 +906,7 @@ export const MESSAGE_IDS = [
   'ui.triggers.field.reviewers',
   'ui.triggers.field.runs',
   'ui.triggers.field.scope',
+  'ui.triggers.field.state',
   'ui.triggers.field.states',
   'ui.triggers.field.statuses',
   'ui.triggers.field.step',
@@ -910,12 +919,18 @@ export const MESSAGE_IDS = [
   'ui.triggers.field.window',
   'ui.triggers.field.workflows',
   'ui.triggers.filtered',
+  'ui.triggers.flow-picked',
+  'ui.triggers.inherit',
+  'ui.triggers.inherit-time',
+  'ui.triggers.inherits',
   'ui.triggers.keep-time',
+  'ui.triggers.layer',
   'ui.triggers.limits',
   'ui.triggers.limits-hint',
   'ui.triggers.modal.add',
   'ui.triggers.modal.cancel',
   'ui.triggers.modal.edit',
+  'ui.triggers.modal.inherit-hint',
   'ui.triggers.modal.project-hint',
   'ui.triggers.models.add',
   'ui.triggers.narrow-time',
@@ -934,6 +949,7 @@ export const MESSAGE_IDS = [
   'ui.triggers.repeat.weekdays',
   'ui.triggers.repeat.weekly',
   'ui.triggers.run-started',
+  'ui.triggers.set-time',
   'ui.triggers.state',
   'ui.triggers.test-blocked',
   'ui.triggers.test-ok',
@@ -1184,6 +1200,13 @@ export interface MessagePlaceholders {
   'ui.config.suggested': 'value';
   'ui.config.summary': 'differs' | 'total';
   'ui.copy': 'copied';
+  'ui.cost-groups.basis': 'basis';
+  'ui.cost-groups.by': 'by';
+  'ui.cost-groups.intro': never;
+  'ui.cost-groups.none': 'by';
+  'ui.cost-groups.tile': 'tile';
+  'ui.cost-groups.under-cent': 'cent';
+  'ui.cost-groups.unpriced': 'basis' | 'tokens';
   'ui.cost.by': 'by';
   'ui.cost.chart': 'by';
   'ui.cost.empty': 'count' | 'shown';
@@ -1872,6 +1895,7 @@ export interface MessagePlaceholders {
   'ui.triggers.field.every': never;
   'ui.triggers.field.filter': never;
   'ui.triggers.field.flow': never;
+  'ui.triggers.field.here': 'scope';
   'ui.triggers.field.labels': never;
   'ui.triggers.field.minutes': never;
   'ui.triggers.field.models': never;
@@ -1888,6 +1912,7 @@ export interface MessagePlaceholders {
   'ui.triggers.field.reviewers': never;
   'ui.triggers.field.runs': never;
   'ui.triggers.field.scope': never;
+  'ui.triggers.field.state': never;
   'ui.triggers.field.states': never;
   'ui.triggers.field.statuses': never;
   'ui.triggers.field.step': never;
@@ -1900,12 +1925,18 @@ export interface MessagePlaceholders {
   'ui.triggers.field.window': never;
   'ui.triggers.field.workflows': never;
   'ui.triggers.filtered': 'flow';
+  'ui.triggers.flow-picked': never;
+  'ui.triggers.inherit': never;
+  'ui.triggers.inherit-time': never;
+  'ui.triggers.inherits': never;
   'ui.triggers.keep-time': never;
+  'ui.triggers.layer': 'layer';
   'ui.triggers.limits': never;
   'ui.triggers.limits-hint': never;
   'ui.triggers.modal.add': never;
   'ui.triggers.modal.cancel': never;
   'ui.triggers.modal.edit': never;
+  'ui.triggers.modal.inherit-hint': never;
   'ui.triggers.modal.project-hint': never;
   'ui.triggers.models.add': never;
   'ui.triggers.narrow-time': never;
@@ -1924,6 +1955,7 @@ export interface MessagePlaceholders {
   'ui.triggers.repeat.weekdays': never;
   'ui.triggers.repeat.weekly': never;
   'ui.triggers.run-started': 'runId';
+  'ui.triggers.set-time': 'at';
   'ui.triggers.state': 'state';
   'ui.triggers.test-blocked': 'reasons';
   'ui.triggers.test-ok': 'checks';
