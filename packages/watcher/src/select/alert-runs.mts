@@ -7,7 +7,7 @@ import { readJournal, reduceRun } from '@cedarloom/flow/journal';
 import type { Risk } from '@cedarloom/shared/ranks';
 import { sameRepo } from '@cedarloom/shared/repository';
 import { agentPost } from '@cedarloom/shared/thread';
-import { type Alert, alertTask, type Handled, issueText, type OpenPr, reopen, REOPEN_DAYS, reopenText, retry, todo, triage } from '../alerts.mts';
+import { type Alert, alertTask, type AlertUpdates, type Handled, issueText, type OpenPr, reopen, REOPEN_DAYS, reopenText, retry, todo, triage, turnOf } from '../alerts.mts';
 import { ALERTS, branchKey, type Config, edited, key, message, note, noteHeld, type Poll, readJson, repositoryOf, trackerOf, UNSETTLED, writeJson } from '../common.mts';
 import { issueState, ownerIssue } from '../ends.mts';
 import { PAUSED } from '../merge/comments.mts';
@@ -23,11 +23,24 @@ export const ALERT_POLL = 10 * 60_000;
 const ALERT_RISK: Risk = 'critical';
 // Owner issues opened or updated per alert poll, below GitHub's limit on content creation.
 const ISSUES_PER_POLL = 10;
-// The open Dependabot, code scanning and secret scanning alerts of repo: a fix per group of fixable ones, within the cap, while
-// the trigger alerts is on, and an owner issue for each other one. A fix is a flow run of the template pickFlow gives at ALERT_RISK, on the
+// What the host says of its own fixes of repo's alerts. A read that fails is a gap, shown and never taken as no fix (turnOf).
+function updatesOf(repo: string, poll: Poll): AlertUpdates {
+  const read = <T,>(what: string, ask: () => T): T | null => {
+    try {
+      const value = ask();
+      note(poll, `${repo} ${what}`, 'read');
+      return value;
+    } catch (e) { note(poll, `${repo} ${what}`, `not read: ${message(e)}`, 'warn'); return null; }
+  };
+  const tool = read('security updates setting', () => repositoryOf(repo).alertTool(repo));
+  return { tool, updates: tool === 'none' ? {} : read('security updates', () => repositoryOf(repo).alertUpdates(repo)) };
+}
+// The open Dependabot, code scanning and secret scanning alerts of repo: a fix per group of fixable ones the host's own tool brings no fix for
+// (turnOf), within the cap, while the trigger alerts is on, and an owner issue for each other one. A fix is a flow run of the template pickFlow gives at ALERT_RISK, on the
 // group's task (alertTask). An alert key in alerts.json or in an open fix run is handled and gets nothing again, until the owner closes
-// the issue of its failed fix run (retry); an urgent alert's owner issue reopens once closed for REOPEN_DAYS. open: the open pull requests.
-export function pollAlerts(repo: string, clone: () => string, base: string, open: OpenPr[], cfg: Config, poll: Poll, paused: boolean) {
+// the issue of its failed fix run (retry); an urgent alert's owner issue reopens once closed for REOPEN_DAYS. open: the open pull requests;
+// failing: the checks that fail one of them.
+export function pollAlerts(repo: string, clone: () => string, base: string, open: OpenPr[], failing: (pr: number) => string[], cfg: Config, poll: Poll, paused: boolean) {
   const build = cfg.models.build, spec = cfg.flow.triggers['alerts']!;
   const { on: fix, onLayer } = triggerState(cfg, 'alerts');
   const read: Partial<Record<AlertKind, SecurityAlert[]>> = {};
@@ -78,10 +91,15 @@ export function pollAlerts(repo: string, clone: () => string, base: string, open
   // that runs or has a pull request. One whose holder is gone without either (a worker that ended without a pull request, say) holds none.
   const holders = new Set([...runsOf(poll).map((r) => r.runId), ...poll.jobs.filter((j) => !(j.handled && j.pr === undefined)).map((j) => j.job)]);
   const holds = (e: Handled[string] | undefined) => e !== undefined && e.retry === undefined && (e.issue !== undefined || e.job === undefined || holders.has(e.job));
-  const { fixes, covered, reports } = todo(alerts, (k) => holds(handled[k]) || inRuns.has(k), open, fix);
-  for (const { group, pr } of covered) note(poll, `${repo} ${group[0]?.kind} alert #${group[0]?.number}`, `fix skipped: Dependabot's open pull request #${pr} bumps ${group[0]?.fix?.package}`);
+  let updates: AlertUpdates | undefined;
+  const { fixes, held, reports } = todo(alerts, (k) => holds(handled[k]) || inRuns.has(k), open, fix ? (group) => turnOf(group, open, updates ??= updatesOf(repo, poll), spec.waitHours!, failing, Date.now()) : null);
+  for (const { group, turn } of held) {
+    const at = `${repo} ${group[0]?.kind} alert #${group[0]?.number}`;
+    if (turn.whose === 'dependabot') note(poll, at, `fix skipped: Dependabot's open pull request #${turn.pr} bumps ${group[0]?.fix?.package}`);
+    else noteHeld(poll, at, `fix held: ${turn.why}`);
+  }
   const done = (alerts: Alert[], value: Handled[string]) => { for (const a of alerts) handled[a.key] = value; save(); };
-  for (const group of fixes) {
+  for (const { group, why } of fixes) {
     const first = group[0];
     if (!first) continue;
     const at = `${repo} ${first.kind} alert #${first.number}`;
@@ -123,7 +141,7 @@ export function pollAlerts(repo: string, clone: () => string, base: string, open
         // poll count them.
         poll.running.add(branchKey(repo, branch));
         poll.runFiles.set(branchKey(repo, branch), files);
-        return note(poll, at, `fix flow run ${runId} of ${picked.template} started for ${group.map((a) => `#${a.number}`).join(', ')} on ${branch}${issue === undefined ? '' : `, again after owner issue #${issue} was closed`}`);
+        return note(poll, at, `fix flow run ${runId} of ${picked.template} started for ${group.map((a) => `#${a.number}`).join(', ')} on ${branch}, as ${why}${issue === undefined ? '' : `, again after owner issue #${issue} was closed`}`);
       } catch (e) { hold(`fix not started: ${message(e)}`, null); }
     });
   }

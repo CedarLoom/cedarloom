@@ -9,9 +9,11 @@ import { failedStep } from './failed-runs.mts';
 
 // How long after its lost job ended, or after the rerun before, a run is started again, the first time, the second and the third.
 const AFTER = [15, 30, 60].map((minutes) => minutes * 60_000);
+// Whether the host turned a call down for its rate limit.
+export const limited = (e: unknown) => /\bHTTP(?:\/[\d.]+)? 429\b|rate limit/i.test(message(e));
 // Whether the host itself refused a call, which another try would not change: no server error, lost connection or rate limit. gh words
 // a 403 on a rerun without its number.
-export const refusal = (e: unknown) => /\bHTTP(?:\/[\d.]+)? 4\d\d\b|cannot be rerun/.test(message(e)) && !/\bHTTP(?:\/[\d.]+)? 429\b|rate limit/i.test(message(e));
+export const refusal = (e: unknown) => /\bHTTP(?:\/[\d.]+)? 4\d\d\b|cannot be rerun/.test(message(e)) && !limited(e);
 // How long red checks the host names no lost runner for are not asked about again, as they may stay red for hours.
 const ASKED = 10 * 60_000;
 // The names of the lost checks, why no runner took them, and their runs. stop: only the owner can go on: the run was cancelled on

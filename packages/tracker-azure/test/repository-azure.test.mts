@@ -330,6 +330,7 @@ test('azure repository: exercises all RepositoryProvider operations against offi
 
     // Alerts, org repos, batched reads (8)
     assert.deepEqual(call('alerts', repo, 'code-scanning'), []);
+    assert.deepEqual([call('alertTool', repo), call('alertUpdates', repo)], ['none', {}]);
     assert.equal(call('ownerRepositories', 'acme').length, 2);
     const def = call('defaultBranch', repo, ['README.md']);
     assert.equal(def?.name, 'main');
@@ -746,8 +747,8 @@ test('azure repository: required reviewers come from the blocking reviewers poli
     ]);
     assert.deepEqual(on.branchRules('acme/web/app', 'dev').requiredReviewers, []);
     assert.deepEqual(on.alerts('acme/web/app', 'dependabot'), [
-      { number: 3, severity: 'high', ecosystem: null, package: 'lodash@4.17.0', manifest: '/package.json', patched: null },
-      { number: 4, severity: null, ecosystem: null, package: 'minor', manifest: null, patched: null },
+      { number: 3, severity: 'high', ecosystem: null, package: 'lodash@4.17.0', manifest: '/package.json', patched: null, createdAt: null },
+      { number: 4, severity: null, ecosystem: null, package: 'minor', manifest: null, patched: null, createdAt: null },
     ]);
     const asked = new URL(calls.find((c) => c.url.includes('/alerts?'))!.url);
     assert.deepEqual([asked.host, asked.pathname, asked.searchParams.get('criteria.alertType'), asked.searchParams.get('criteria.states')], ['advsec.dev.azure.com', '/acme/web/_apis/alert/repositories/app/alerts', 'dependency', 'active']);

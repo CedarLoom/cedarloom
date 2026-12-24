@@ -346,9 +346,12 @@ export const azureReads = ({ reqJson, reqCachedJson, reqText, getRepoMeta }: Azu
       return found.map((a) => ({
         number: a.alertId, severity: ALERT_SEVERITIES.has(a.severity ?? '') ? a.severity! : null, ecosystem: null,
         package: kind === 'dependabot' ? a.logicalLocations?.find((l) => l.kind === 'vulnerableDependency')?.fullyQualifiedName ?? a.title ?? null : null,
-        manifest: kind === 'dependabot' ? a.physicalLocations?.[0]?.filePath ?? null : null, patched: null,
+        manifest: kind === 'dependabot' ? a.physicalLocations?.[0]?.filePath ?? null : null, patched: null, createdAt: null,
       }));
     },
+    // Azure names no patched version, so nothing asks which fix it brings itself.
+    alertTool: () => 'none',
+    alertUpdates: () => ({}),
 
     defaultBranch: (repo, paths): DefaultBranch | null => {
       const t = targetOf(repo);

@@ -7961,6 +7961,12 @@
                   ]
                 },
                 "activeHours": { "type": ["string", "null"] },
+                "waitHours": {
+                  "anyOf": [
+                    { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                    { "type": "null" }
+                  ]
+                },
                 "timezone": { "type": ["string", "null"] },
                 "maxRunsPerWindow": {
                   "anyOf": [
@@ -8021,6 +8027,7 @@
                 "count",
                 "filter",
                 "activeHours",
+                "waitHours",
                 "timezone",
                 "maxRunsPerWindow",
                 "models",
@@ -17204,6 +17211,12 @@
                   ]
                 },
                 "activeHours": { "type": ["string", "null"] },
+                "waitHours": {
+                  "anyOf": [
+                    { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                    { "type": "null" }
+                  ]
+                },
                 "timezone": { "type": ["string", "null"] },
                 "maxRunsPerWindow": {
                   "anyOf": [
@@ -17264,6 +17277,7 @@
                 "count",
                 "filter",
                 "activeHours",
+                "waitHours",
                 "timezone",
                 "maxRunsPerWindow",
                 "models",
