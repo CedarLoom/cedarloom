@@ -1,9 +1,10 @@
 // The issues a call adds the ready label to, with the labels each has, for the decision on the ready label.
 import type { ReadyTarget } from '@cedarloom/config/ready-label';
-import { risksNamed } from '@cedarloom/config/guard-calls';
+import { positionals, risksNamed } from '@cedarloom/config/guard-calls';
 import { program } from '@cedarloom/config/guard-names';
 import { backlogReadyRefs, backlogRisks } from './backlog.mts';
-import { runGh } from './github.mts';
+import { ghRequest, runGh } from './github.mts';
+import { CLIENTS } from './http.mts';
 import { cedarloomReadyRefs, ghReadyRefs, type ReadyRef, UNREAD_REF } from './ready.mts';
 
 // The targets of a call that adds the ready label, as the judge read it (ready.mts); record: whether the guard records the pass,
@@ -17,6 +18,18 @@ export function readyCall(words: string[]): { refs: ReadyRef[]; record: boolean 
 // The risk labels a call adds, each with an issue it names beside it.
 export const riskRefs = (words: string[]) =>
   program(words[0] ?? '') === 'cedarloom' && words[1] === 'backlog' ? backlogRisks(words.slice(3)) : risksNamed(words).flatMap((label) => readyCall(words).refs.map((ref) => ({ ...ref, label })));
+// Whether a call may add a label to an issue that is there: a request that only reads names one and adds none.
+export function relabels([name = '', ...args]: string[]): boolean {
+  const run = program(name), writes = ({ method }: { method: string }) => method !== 'GET' && method !== 'HEAD';
+  if (run === 'cedarloom') return args[0] === 'backlog' || (args[0] === 'issue' && args[1] === 'edit');
+  if (run !== 'gh') return CLIENTS[run]?.(args).requests.some(writes) ?? false;
+  return [false, true].some((values) => {
+    const { words: [group, sub], rest } = positionals(args, values);
+    if (group !== 'api') return group === 'issue' && sub === 'edit';
+    const { method, fields, input } = ghRequest(rest);
+    return writes({ method: method || (fields.length || input ? 'POST' : 'GET') });
+  });
+}
 // The risk labels a command adds to issues, by <repo>#<n>; null where the guard cannot tell which issues.
 export type Added = Map<string, string[]> | null;
 // The refs as targets with the labels each issue has, read once with gh: a new issue has none, one gh cannot show has none read.

@@ -6,6 +6,8 @@ import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, normalize, relative, resolve } from 'node:path';
 import { ownerFiles, ownerFolders, stateFolder, userFolder } from '@cedarloom/shared/state';
 import { diskFold } from '@cedarloom/shared/fold';
+import { LOCK_FOLDER } from '@cedarloom/hosts/host';
+import { HOSTS } from '@cedarloom/hosts/registry';
 import { OVER, program, shown } from '@cedarloom/config/guard-names';
 
 export const home = (env: NodeJS.ProcessEnv) => env['HOME'] || homedir();
@@ -135,10 +137,16 @@ const XDG_NAMES = [
   new RegExp(`cedarloom_state_dir(?::?-[^}]*)?\\}?["']?${S}watcher${S}overrides\\.json`, 'i'),
   new RegExp(`cedarloom_state_dir(?::?-[^}]*)?\\}?["']?${S}extensions(?![\\w.-])`, 'i'),
 ];
-// The owner's files and folders with their names in a command's text: all of them, and those the guard itself runs by, its settings in the user config and its compiled code.
+// The lock of an administrator (docs/plugins/guard.md): its files, by name, so that a folder cedarloom elsewhere is none, and each host's locked settings.
+const LOCK = {
+  files: [...['guard.json', 'guard.sh', 'node'].map((name) => join(LOCK_FOLDER, name)), ...Object.values(HOSTS).flatMap(({ lock }) => lock?.file(process.platform) ?? [])],
+  folders: [join(LOCK_FOLDER, 'plugin')],
+};
+// The owner's files and folders with their names in a command's text: all of them, and those the guard itself runs by, its settings in the user config,
+// its compiled code and its lock.
 type Owned = { files: string[]; folders: string[]; names: RegExp[] };
-const all = (env: NodeJS.ProcessEnv): Owned => ({ files: ownerFiles(env), folders: ownerFolders(env), names: XDG_NAMES });
-const guards = (env: NodeJS.ProcessEnv): Owned => ({ files: [join(userFolder(env), 'cedarloom.json')], folders: [join(stateFolder(env), 'compile-cache')], names: [CONFIG_NAME, ...COMPILED_NAMES] });
+const all = (env: NodeJS.ProcessEnv): Owned => ({ files: [...ownerFiles(env), ...LOCK.files], folders: [...ownerFolders(env), ...LOCK.folders], names: XDG_NAMES });
+const guards = (env: NodeJS.ProcessEnv): Owned => ({ files: [join(userFolder(env), 'cedarloom.json'), ...LOCK.files], folders: [join(stateFolder(env), 'compile-cache'), ...LOCK.folders], names: [CONFIG_NAME, ...COMPILED_NAMES] });
 // The rule of a write that touches one of the owner's files (touches): guard-files where it may be one the guard runs by, else the others'.
 const ruleOf = (env: NodeJS.ProcessEnv, touches: (owned: Owned) => boolean) => (!touches(all(env)) ? null : touches(guards(env)) ? 'guard-files' : 'owner-files');
 const below = (path: string, folder: string) => { const rel = relative(folder, path); return rel && !rel.startsWith('..') && !isAbsolute(rel) ? rel : null; };
@@ -158,8 +166,8 @@ function spells(text: string, at: string, env: NodeJS.ProcessEnv, { files, folde
     return names.some((name) => name !== null && seen.includes(name)) || parts.slice(1).some((_, i) => seen.includes(parts.slice(0, i + 1).join('/')) && seen.includes(parts.slice(i + 1).join('/')));
   });
 }
-// What may stand attached after the letters of a short option or of several in one word (-ofile, -uofile).
-const attached = (word: string) => Array.from(/^-(\w+)./.exec(word)?.[1] ?? '', (_, i) => word.slice(i + 2)).filter(Boolean);
+// What may stand attached after the letters of a short option or of several in one word (-ofile, -uofile); no name holds more than 255.
+const attached = (word: string) => Array.from(/^-(\w{1,255})./.exec(word)?.[1] ?? '', (_, i) => word.slice(i + 2)).filter(Boolean);
 // The rule of a shell command that names an owner's file, or null: run inside an owner's folder, where any relative name is one of its files, in its text
 // (spells), or by a word of its calls or a redirect's target, whole, after its = or after a short option's letters, from the session's
 // folder or one the command's cd calls lead to; or moves, removes or replaces an owner's file or a folder above one (places).

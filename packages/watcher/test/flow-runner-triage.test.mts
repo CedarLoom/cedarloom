@@ -3,9 +3,10 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import { gitAt } from '../../shared/test/git-repo.mts';
-import { advanceFlowRun, drop, flowEnded, flowWorktree, root, start, startFlowRun, stateOf } from './flow-runner-env.mts';
+import { SPEC } from '../../shared/test/spec.mts';
+import { advanceFlowRun, appendEvent, drop, flowEnded, flowWorktree, root, start, startFlowRun, stateOf } from './flow-runner-env.mts';
 import { bodyOf } from '../src/runs/facts.mts';
-import { change, lastComment, lift, prompts, reply, setTicket, ticket, work } from './flow-runner-ticket-env.mts';
+import { change, lastComment, lift, prompts, reply, setTicket, startReady, ticket, withFlow, work } from './flow-runner-ticket-env.mts';
 
 const FLOW = 'builtin/implement';
 const enough = { risk: 'routine', enough: true, missing: [], reason: 'A local text change.', priority: 2, value: 'Ordinary work.' };
@@ -253,4 +254,48 @@ test('run of a ready ticket: once its triage gave it a class, it goes back to it
     assert.equal(steps(next).at(-1), 'build running');
     drop(next);
   } finally { writeFileSync(user, kept); }
+});
+
+test('ready ticket without a risk label: after its triage the next start runs the flow its class picks', () => withFlow({ default: 'builtin/implement-review', select: [{ when: { risk: ['elevated'] }, template: 'builtin/shape' }] }, async () => {
+  setTicket(['cl:ready-for-agent'], { body: SPEC, triage: [enough] });
+  const first = startReady();
+  await advanceFlowRun(first, hooks);
+  assert.deepEqual([stateOf(first).template, stateOf(first).returned, ticket().labels.toSorted()], ['builtin/implement', 'builtin/implement-review builds this routine ticket', ['cl:p2', 'cl:ready-for-agent', 'cl:risk:routine']]);
+  const next = startReady();
+  assert.deepEqual([stateOf(next).template, stateOf(next).risk, prompts().length], ['builtin/implement-review', 'routine', 1]);
+  drop(next);
+}));
+
+test('run of a ready ticket: after its triage it builds nothing where its class picks a step of its own or a flow that is not there', async () => {
+  for (const [rule, why] of [
+    [{ template: FLOW, step: 'build' }, /^builtin\/implement builds this routine ticket from its step build$/],
+    [{ template: 'gone' }, /^the flow of this routine ticket cannot be picked: template gone: /],
+  ] as const) await withFlow({ select: [{ when: { risk: ['routine'] }, ...rule }] }, async () => {
+    setTicket(['cl:session'], { triage: [enough] });
+    const runId = ready();
+    await advanceFlowRun(runId, hooks);
+    assert.match(stateOf(runId).returned ?? '', why);
+    assert.deepEqual([stateOf(runId).outcome, steps(runId)], ['done', ['triage ok', 'refine skipped', 'write skipped']]);
+  });
+});
+
+test('run of a ready ticket: where its risk label is off again after the triage and another flow builds its class, it goes to its owner', async () => {
+  const goes = (risk: string, runs: (runId: string) => void) => withFlow({ select: [{ when: { risk: [risk] }, template: 'builtin/implement-review' }] }, async () => {
+    setTicket(['cl:session'], { triage: [enough] });
+    change({ loses: 'cl:risk:routine' });
+    const runId = ready();
+    runs(runId);
+    await advanceFlowRun(runId, hooks);
+    assert.deepEqual([stateOf(runId).outcome, stateOf(runId).risk, steps(runId), ticket().labels.includes('cl:needs-human')], ['failed', risk, ['triage ok', 'refine skipped', 'write skipped'], true]);
+  });
+  // Off before the run took its class, which then counts as critical.
+  await goes('critical', () => {});
+  // Off once the run took it, as over a restart of the watcher.
+  await goes('routine', (runId) => {
+    for (const [step, outcome] of [['triage', 'ok'], ['refine', 'skipped'], ['write', 'skipped']] as const) {
+      appendEvent(runId, { event: 'step.started', step, kind: step === 'refine' ? 'skill' : 'script' });
+      appendEvent(runId, { event: 'step.ended', step, outcome, transition: 'ok' });
+    }
+    appendEvent(runId, { event: 'run.classified', risk: 'routine' });
+  });
 });

@@ -13,19 +13,37 @@ import { issueTrust } from '../issue-trust.mts';
 import { bodyOf, type FlowHooks, ISSUE_BODY, issueHome, runStart } from './facts.mts';
 import { pickAt, pickFlow } from './plan.mts';
 
+// Whether a ready ticket started the run alone, at its template's entry, so the implement trigger's flow is picked for it (plan.mts pickReadyFlow).
+const startedReady = (state: RunState) => state.trigger === null && state.chainOf === null && state.chainDepth === 0 && state.entry === null && state.batch === null;
+// What builds a ready ticket of risk with labels now in place of the run, or null where the run does: another flow, a step of its own that a
+// rule names, or no flow that can be picked.
+function otherFlow(state: RunState, cfg: Config, risk: Risk, now: string[]): string | null {
+  const { clone, baseBranch } = runStart(state);
+  if (clone === null || baseBranch === null) return null;
+  try {
+    const { template, step } = pickFlow(cfg, 'implement', { risk, repo: state.repo ?? '', paths: [], labels: now }, pickAt(clone, baseBranch, state.repo ?? ''));
+    return template === state.template && step === undefined ? null : `${template} builds this ${risk} ticket${step === undefined ? '' : ` from its step ${step}`}`;
+  } catch (e) {
+    if (!(e instanceof FlowValidationError)) throw e;
+    return `the flow of this ${risk} ticket cannot be picked: ${e.message}`;
+  }
+}
 // Why the run gives its ticket back to its start instead of building it, or null: with the class its triage set or the text its refine step
-// wrote, another flow is picked (pickFlow), or flow.batch may group the ticket. Only a run that a ready ticket started alone goes back, and only
-// where the ticket's labels gained the class or lost the refine label since, so the next start finds nothing left to go back for.
-function returnWhy(state: RunState, cfg: Config, risk: Risk | null, now: string[]): string | null {
-  const { labels: before, clone, baseBranch, stack } = runStart(state), names = labelsOf(issueHome(state));
+// wrote, otherFlow builds it, or flow.batch may group it. Only a run that a ready ticket started alone goes back, and only where the ticket's
+// labels gained the class or lost the refine label since, so the next start finds nothing left to go back for: where no flow can be picked, it
+// holds the ticket and says why. A ticket whose class is off again after the triage would come back each time: where otherFlow builds work of the
+// run's class, the run ends failed (FlowValidationError).
+function returnWhy(state: RunState, plan: FlowPlan, cfg: Config, risk: Risk | null, now: string[]): string | null {
+  const { labels: before, stack } = runStart(state), names = labelsOf(issueHome(state));
   const classed = labelRisk(before, [names.risk]) === null;
   const refined = before.some((l) => sameLabel(l, names.refine)) && !now.some((l) => sameLabel(l, names.refine));
-  if (risk === null || (!classed && !refined) || state.trigger !== null || state.chainOf !== null || state.chainDepth > 0 || state.entry !== null || state.batch !== null) return null;
-  if (clone !== null && baseBranch !== null) try {
-    const { template } = pickFlow(cfg, 'implement', { risk, repo: state.repo ?? '', paths: [], labels: now }, pickAt(clone, baseBranch, state.repo ?? ''));
-    if (template !== state.template) return `${template} builds this ${risk} ticket`;
-  } catch (e) { if (!(e instanceof FlowValidationError)) throw e; }
-  return cfg.flow.batch.enabled && risk !== 'critical' && state.tracker === null && !state.queued && !state.retry && stack === null ? 'flow.batch may group it with other tickets' : null;
+  if ((!classed && !refined) || !startedReady(state)) return null;
+  if (risk === null) {
+    const other = classed && plan.steps.some((s) => s.kind === 'script' && s.script === 'triage') ? otherFlow(state, cfg, state.risk ?? 'critical', now) : null;
+    if (other !== null) throw new FlowValidationError(`the ticket has no risk label after its triage, and ${other}`);
+    return null;
+  }
+  return otherFlow(state, cfg, risk, now) ?? (cfg.flow.batch.enabled && risk !== 'critical' && state.tracker === null && !state.queued && !state.retry && stack === null ? 'flow.batch may group it with other tickets' : null);
 }
 
 // The body of issue n of home as it is now, null where its text does not count (issue-trust.mts).
@@ -48,7 +66,7 @@ export function settleTicket(runId: string, state: RunState, plan: FlowPlan, hoo
   try {
     const item = trackerOf(home).read(home, state.issue, false), now = item.labels.map((l) => l.name);
     const risk = labelRisk(now, [labelsOf(home).risk]);
-    // Without a class even now, as where its label was taken off again, the run builds as critical.
+    // Without a class even now, as where its label was taken off again, the run counts as critical.
     if (state.risk === null) {
       appendEvent(runId, { event: 'run.classified', risk: risk ?? 'critical' });
       return 'again';
@@ -57,8 +75,9 @@ export function settleTicket(runId: string, state: RunState, plan: FlowPlan, hoo
       appendEvent(runId, { event: 'run.escalated', fromRisk: state.risk, toRisk: risk, reason: 'its ticket has a higher risk label now' });
       return 'again';
     }
-    const cfg = hooks.pullRequest ? undefined : repoConfig(state.repo ?? '')?.cfg;
-    const why = cfg ? returnWhy(state, cfg, risk, now) : null;
+    const cfg = hooks.pullRequest ? null : repoConfig(state.repo ?? '')?.cfg;
+    if (cfg === undefined) throw new Error('its default branch was not read');
+    const why = cfg ? returnWhy(state, plan, cfg, risk, now) : null;
     if (why !== null) {
       appendEvent(runId, { event: 'run.returned', reason: why });
       return 'returned';
@@ -75,6 +94,7 @@ export function settleTicket(runId: string, state: RunState, plan: FlowPlan, hoo
     }
     return null;
   } catch (e) {
+    if (e instanceof FlowValidationError) throw e;
     log(`${state.repo} flow run ${runId}: its ticket was not read, tried again next poll: ${message(e)}`, 'warn');
     return 'wait';
   }
