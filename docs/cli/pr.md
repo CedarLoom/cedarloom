@@ -12,4 +12,4 @@ One pull request: its status, merge state and what the base branch still asks fo
 
 - `--json` prints `status` (`open`, `draft`, `merged` or `closed`), `needsOwner`, `capped` and `cap`, `mergeState`, `unmet`, `head`, `checks` with the runs in `runs` and `botRuns`, `review`, `watcher`, `followUps`, `task` (`null` without a record), `ci`, `reviews`, `botThreads`, `workers`, `jobs` (those that ended) and `timeline`, each entry with `at`, `end`, `event` and `detail`.
 - `ci`, `reviews`, `botThreads` and the timeline's push, CI rounds and reviews come from the task record, which holds them once the pull request is merged or closed. The record keeps the first push only.
-- It reads the pull request, its checks, its changed files and its comments from the host, and where the merge is blocked its base branch's rules and review threads.
+- It reads the pull request, its checks, its changed files and its comments from the host, and where the merge is blocked it checks the branch rules, as `todo` does.
