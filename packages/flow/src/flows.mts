@@ -373,7 +373,8 @@ function main(argv: string[], out: (text: string) => void): number {
       let shipped: string[] = [];
       try { shipped = extensionFiles(w).flatMap((f) => { try { return stepSkillsOf(load(f, w).template.steps); } catch { return []; } }); } catch { /* the records cannot be read */ }
       const skills = [...resolvableSkills({ ...(w.project === null ? {} : { projectRoot: w.project }), env: w.env }), ...[...new Set(shipped)].sort().map((name) => ({ name, layer: 'extension' as const }))];
-      const scripts = STATIC_SCRIPT_IDS.map((id) => ({ id, writeAccess: STATIC_SCRIPTS[id].requiredWriteAccess, watcherSafe: STATIC_SCRIPTS[id].watcherSafe }));
+      // A run refuses a script that reads an agent's output (packages/watcher/src/runs/plan.mts).
+      const scripts = STATIC_SCRIPT_IDS.filter((id) => STATIC_SCRIPTS[id].context !== 'agent-output').map((id) => ({ id, writeAccess: STATIC_SCRIPTS[id].requiredWriteAccess, watcherSafe: STATIC_SCRIPTS[id].watcherSafe }));
       // An instruction file that cannot be read as a step would read it is left out.
       const instructions = flowFolders(w).flatMap(({ layer, folder }) => instructionNames(folder).flatMap((file) => {
         try { return [{ file, layer, sha256: readInstructionFile(file, instructionFolder(layer, folder, w)).sha256 }]; } catch (e) { if (e instanceof FlowValidationError) return []; throw e; }

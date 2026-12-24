@@ -4124,6 +4124,10 @@ msgid "ui.settings.models-link"
 msgstr "Modelle im Tab „Agenten“ bearbeiten"
 
 #. js-lingui-explicit-id
+msgid "ui.settings.triggers-link"
+msgstr "Auslöser auf der Seite „Auslöser“ bearbeiten"
+
+#. js-lingui-explicit-id
 msgid "ui.usage.share"
 msgstr "{shows, select, left {{pct} % frei} other {{pct} % belegt}}"
 
