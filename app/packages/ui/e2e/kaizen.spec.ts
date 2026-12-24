@@ -267,7 +267,9 @@ test("kaizen: the view plots each scorer's passed and failed runs per day and li
   const asked: [string | null, string[]][] = [];
   page.on('request', (request) => {
     const sent = new URL(request.url());
-    if (sent.pathname === '/api/scores') asked.push([sent.searchParams.get('since'), sent.searchParams.getAll('repo')]);
+    // The own scores card reads its 90 days for every repository.
+    if (sent.pathname === '/api/scores' && sent.searchParams.get('since') !== '90d')
+      asked.push([sent.searchParams.get('since'), sent.searchParams.getAll('repo')]);
   });
   await viewWith(page, kaizenAnswers, '/kaizen?repo=acme/app');
   await expect(page).toHaveURL(/\/kaizen\?repo=acme(%2F|\/)app$/);
@@ -400,11 +402,12 @@ test('kaizen cards: a score run asks once with its tokens, shows each result as 
   const tasks = ['acme/site#7', 'acme/site#9'];
   const lines: unknown[] = [];
   let run: object = { running: false, of: [], lines };
+  let unscored: [number, unknown] = [200, recordedRead('score-unscored.json')];
   await viewWith(
     page,
     {
       ...kaizenAnswers,
-      'GET /api/score/unscored': () => [200, recordedRead('score-unscored.json')],
+      'GET /api/score/unscored': () => unscored,
       'GET /api/kaizen-runs/score': () => [200, run],
       'POST /api/kaizen-runs/score': () => {
         run = { running: true, of: tasks, lines };
@@ -425,11 +428,17 @@ test('kaizen cards: a score run asks once with its tokens, shows each result as 
   expect(sent).toEqual([]);
   await card.getByRole('button', { name: 'Start' }).click();
   await expect(card.getByRole('status')).toHaveText('0 of 2 tasks done');
-  lines.push({ task: 'acme/site#7', rows: [checked(true), checked(false)], unreadable: [] });
-  await expect(card.getByRole('listitem')).toHaveText(['acme/site#7: 1 of 2 checks passed']);
+  const problems = ['acme-site-7-1: verbosity not graded: usage limit reached'];
+  lines.push({ task: 'acme/site#7', rows: [checked(true), checked(false)], problems });
+  await expect(card.getByRole('listitem')).toHaveText([
+    'acme/site#7: 1 of 2 checks passedacme-site-7-1: verbosity not graded: usage limit reached',
+  ]);
+  // Stop stays while the card's own read fails.
+  unscored = [502, { code: 'command.missing', params: { command: 'cedarloom' } }];
   // A page opened again shows the run that still goes.
   await page.reload();
   await expect(card.getByRole('status')).toHaveText('1 of 2 tasks done');
+  unscored = [200, recordedRead('score-unscored.json')];
   await card.getByRole('button', { name: 'Stop' }).click();
   await expect(card.getByRole('status')).toContainText('Stopped. A task that ended before keeps its scores.');
   await expect(card.getByRole('button', { name: 'Score 2 tasks' })).toBeVisible();
@@ -445,7 +454,7 @@ test('kaizen cards: finding causes runs for the picked project and reads the cau
   const sent = postsOf(page);
   const report = Improvements.parse(recordedRead('improvements.json'));
   let run: object = { running: false, of: [], lines: [] };
-  const done = { running: false, of: ['acme/app'], lines: [{ step: 'done', causes: 3, proposals: 1 }] };
+  const done = { running: false, of: ['acme/app'], lines: [{ step: 'done', causes: 3, proposals: 1, notes: [] }] };
   await viewWith(
     page,
     {

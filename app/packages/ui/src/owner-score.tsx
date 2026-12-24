@@ -1,6 +1,6 @@
 import { endedInQueue, OwnerReason, OwnerVerdict } from '@cedarloom/core';
 import { Button, Checkbox, Group, Popover, Stack, Text, TextInput } from '@mantine/core';
-import { useQueryClient } from '@tanstack/react-query';
+import { type QueryClient, useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useState } from 'react';
 import { SentAnswer } from './action.tsx';
 import type { Api } from './api.ts';
@@ -80,6 +80,10 @@ const Verdicts = ({
   </Group>
 );
 
+// Reads again what an own score or verdict changes: the scores, the tasks left for the judge and the failures left to group.
+const readAgain = (queries: QueryClient): Promise<unknown> =>
+  Promise.all(['scores', 'score-unscored', 'causes-plan'].map((key) => queries.invalidateQueries({ queryKey: [key] })));
+
 type FormProps = { client: Api; task: string; mine: Mine | undefined; kept: (mine: Mine | null) => void };
 
 // The verdicts, then the reasons and the note to the one given, kept with Save.
@@ -96,7 +100,7 @@ const Form = ({ client, task, mine, kept }: FormProps): ReactNode => {
     setVerdict(next);
     kept(body);
     // The read that follows holds this score, or a newer one of the command line.
-    void queries.invalidateQueries({ queryKey: ['scores'] }).then(() => kept(null));
+    void readAgain(queries).then(() => kept(null));
     return text('ui.owner-score.kept');
   });
   // One at a time, as the newest row counts: two at once could land in the other order.
@@ -171,7 +175,7 @@ const WrongButton = ({ client, job, scorer }: { client: Api; job: string; scorer
   const queries = useQueryClient();
   const wrong = useRequest(async () => {
     accepted(await client.POST('/api/score/wrong', { body: { job, scorer } }));
-    await queries.invalidateQueries({ queryKey: ['scores'] });
+    await readAgain(queries);
   });
   return (
     <Stack gap="xs" align="flex-start">

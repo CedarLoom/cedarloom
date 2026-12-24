@@ -4,7 +4,7 @@
 // folder. It runs only with features.judge on. A transcript goes to the judge's agent alone.
 // Usage: node score.mts [--since <n>m|h|d | <date>] [--session <id or transcript file>]... [--agent <agent>]
 //        node score.mts --task <owner/repo#n>... [--dry-run | --jsonl]   (each task's jobs, as JSON; --dry-run: what it would grade, no judge call; --jsonl: a line per task as it ends)
-//        node score.mts --unscored [--since <n>m|h|d | <date>] [--repo <owner/repo>] [--dry-run]   (each task of the last 7 days (default) that neither a judge nor the owner scored)
+//        node score.mts --unscored [--since <n>m|h|d | <date>] [--repo <owner/repo>] [--dry-run | --jsonl]   (each task of the last 7 days (default) that neither a judge nor the owner scored)
 //        node score.mts report [--since <n>m|h|d | <date>] [--repo <owner/repo>]... [--owner <owner>]...   (default: the last 7 days)
 import { createHash } from 'node:crypto';
 import { appendFileSync, mkdirSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
@@ -457,12 +457,12 @@ function main() {
     const gradeOne = (ref: string) => {
       const [, repo, n] = /^([^#\s]+\/[^#\s]+)#([1-9]\d{0,9})$/.exec(ref) ?? [];
       if (!repo || !n || !REPO_NAME.test(repo)) throw new Error(usage);
-      const plan: Planned[] | undefined = values['dry-run'] ? [] : undefined, unreadable: string[] = [];
-      // One task refused (features.judge off for its repository) is its own answer, not the batch's.
+      const plan: Planned[] | undefined = values['dry-run'] ? [] : undefined, unreadable: string[] = [], problems: string[] = [];
+      // One task refused (features.judge off for its repository) is its own answer, not the batch's; with --jsonl, any task that fails.
       try {
-        const rows = score({ project: projectHere(), task: { repo, n: Number(n) }, unreadable, ...(plan ? { plan } : {}) });
-        return plan ? { task: ref, jobs: plan, unreadable, tokens: plan.reduce((sum, p) => sum + p.tokens, 0) } : { task: ref, rows, unreadable };
-      } catch (e) { if (!/features\.judge is off/.test((e as Error).message)) throw e; return { task: ref, error: (e as Error).message }; }
+        const rows = score({ project: projectHere(), task: { repo, n: Number(n) }, unreadable, ...(plan ? { plan } : {}), ...(values.jsonl ? { log: (line: string) => problems.push(line) } : {}) });
+        return plan ? { task: ref, jobs: plan, unreadable, tokens: plan.reduce((sum, p) => sum + p.tokens, 0) } : { task: ref, rows, unreadable, ...(values.jsonl ? { problems } : {}) };
+      } catch (e) { if (!values.jsonl && !/features\.judge is off/.test((e as Error).message)) throw e; return { task: ref, error: (e as Error).message }; }
     };
     if (values.jsonl) { for (const ref of refs) console.log(JSON.stringify(gradeOne(ref))); return; }
     const tasks = refs.map(gradeOne);

@@ -4,7 +4,7 @@ import { Link } from '@tanstack/react-router';
 import { type ReactNode, useId, useState } from 'react';
 import type { Api } from './api.ts';
 import { WithMarks } from './attention-marks.tsx';
-import { PaidRun } from './kaizen-run.tsx';
+import { type Asked, PaidRun } from './kaizen-run.tsx';
 import { Load, Shown } from './load.tsx';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
@@ -103,7 +103,15 @@ const Pick = ({
 
 // The finished tasks no one scored, from `cedarloom score --unscored --dry-run`: one run grades the picked ones, else all of them, up to
 // what one run takes.
-const ScoreTasks = ({ client, tasks }: { client: Api; tasks: readonly Unscored[] }): ReactNode => {
+const ScoreTasks = ({
+  client,
+  tasks,
+  ask,
+}: {
+  client: Api;
+  tasks: readonly Unscored[];
+  ask: (asked: Asked) => ReactNode;
+}): ReactNode => {
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   const waiting = tasks.filter(due);
   // A task scored since it was picked is no longer among them.
@@ -114,17 +122,13 @@ const ScoreTasks = ({ client, tasks }: { client: Api; tasks: readonly Unscored[]
   return (
     <>
       <Waiting card="score" count={waiting.length} tokens={tokens} />
-      <PaidRun
-        client={client}
-        kind="score"
-        refresh={SCORED}
-        label={text('ui.kaizen.start', { kind: 'score', count })}
-        question={text('ui.kaizen.ask', { kind: 'score', count, repo: '', tokens: tokensText(tokens) })}
-        disabled={count === 0}
-        start={() => client.POST('/api/kaizen-runs/score', { body: { tasks: graded.map(({ task }) => task) } })}
-      >
-        {tasks.length > 0 && <Pick tasks={tasks} picked={picked} setPicked={setPicked} />}
-      </PaidRun>
+      {tasks.length > 0 && <Pick tasks={tasks} picked={picked} setPicked={setPicked} />}
+      {ask({
+        label: text('ui.kaizen.start', { kind: 'score', count }),
+        question: text('ui.kaizen.ask', { kind: 'score', count, repo: '', tokens: tokensText(tokens) }),
+        disabled: count === 0,
+        start: () => client.POST('/api/kaizen-runs/score', { body: { tasks: graded.map(({ task }) => task) } }),
+      })}
     </>
   );
 };
@@ -203,47 +207,60 @@ const OwnCard = ({ client, since }: { client: Api; since: MeasureWindow }): Reac
   );
 };
 
+// Which project to find causes in, and why the picked one cannot run.
+const ProjectPick = ({
+  projects,
+  picked,
+  pick,
+}: {
+  projects: readonly Project[];
+  picked: Project | undefined;
+  pick: (repo: string) => void;
+}): ReactNode =>
+  picked === undefined ? (
+    <Text size="sm">{text('ui.kaizen.no-failures')}</Text>
+  ) : (
+    <>
+      <NativeSelect
+        label={text('ui.kaizen.project')}
+        value={picked.repo}
+        data={projects.map((one) => ({
+          value: one.repo,
+          label: text('ui.kaizen.project-new', { repo: one.repo, count: one.waiting }),
+        }))}
+        onChange={(event) => pick(event.currentTarget.value)}
+      />
+      {picked.error !== undefined && <Text size="sm">{picked.error}</Text>}
+    </>
+  );
+
 // The projects with failures, the one with the most new ones first: one run finds the causes in the picked one.
 const FindCauses = ({
   client,
   since,
   projects,
+  ask,
 }: {
   client: Api;
   since: MeasureWindow;
   projects: readonly Project[];
+  ask: (asked: Asked) => ReactNode;
 }): ReactNode => {
-  const [name, setName] = useState<string | null>(null);
+  // Kept from the start: a later read may put another project first, which an open question must not take.
+  const [name, setName] = useState(projects[0]?.repo ?? null);
   const picked = projects.find(({ repo }) => repo === name) ?? projects[0];
   const repo = picked?.repo ?? '';
   const tokens = picked?.tokens ?? 0;
   return (
     <>
       <Waiting card="causes" count={projects.reduce((sum, { waiting }) => sum + waiting, 0)} tokens={tokens} />
-      <PaidRun
-        client={client}
-        kind="causes"
-        refresh={FOUND}
-        label={text('ui.kaizen.start', { kind: 'causes', count: 1 })}
-        question={text('ui.kaizen.ask', { kind: 'causes', count: 1, repo, tokens: tokensText(tokens) })}
-        disabled={picked?.tokens === undefined}
-        start={() => client.POST('/api/kaizen-runs/causes', { body: { repo, since } })}
-      >
-        {picked === undefined ? (
-          <Text size="sm">{text('ui.kaizen.no-failures')}</Text>
-        ) : (
-          <NativeSelect
-            label={text('ui.kaizen.project')}
-            value={repo}
-            data={projects.map((one) => ({
-              value: one.repo,
-              label: text('ui.kaizen.project-new', { repo: one.repo, count: one.waiting }),
-            }))}
-            onChange={(event) => setName(event.currentTarget.value)}
-          />
-        )}
-        {picked?.error !== undefined && <Text size="sm">{picked.error}</Text>}
-      </PaidRun>
+      <ProjectPick projects={projects} picked={picked} pick={setName} />
+      {ask({
+        label: text('ui.kaizen.start', { kind: 'causes', count: 1 }),
+        question: text('ui.kaizen.ask', { kind: 'causes', count: 1, repo, tokens: tokensText(tokens) }),
+        disabled: picked?.tokens === undefined,
+        start: () => client.POST('/api/kaizen-runs/causes', { body: { repo, since } }),
+      })}
     </>
   );
 };
@@ -292,21 +309,34 @@ export const KaizenCards = ({ client, since }: { client: Api; since: MeasureWind
     <Section title={text('ui.kaizen.section', { section: 'actions' })}>
       <SimpleGrid cols={{ base: 1, md: 2 }}>
         <Card card="score">
-          <Load queryKey={['score-unscored']} request={() => client.GET('/api/score/unscored')}>
-            {({ tasks }) => <ScoreTasks client={client} tasks={tasks.filter(({ task }) => keep(task))} />}
-          </Load>
+          <PaidRun client={client} kind="score" refresh={SCORED}>
+            {(ask) => (
+              <Load queryKey={['score-unscored']} request={() => client.GET('/api/score/unscored')}>
+                {({ tasks }) => <ScoreTasks client={client} tasks={tasks.filter(({ task }) => keep(task))} ask={ask} />}
+              </Load>
+            )}
+          </PaidRun>
         </Card>
         <OwnCard client={client} since={since} />
         <Card card="causes">
-          <Load
-            key={since}
-            queryKey={['causes-plan', { since }]}
-            request={() => client.GET('/api/causes/plan', { params: { query: { since } } })}
-          >
-            {({ projects }) => (
-              <FindCauses client={client} since={since} projects={projects.filter(({ repo }) => keep(repo))} />
+          <PaidRun client={client} kind="causes" refresh={FOUND}>
+            {(ask) => (
+              <Load
+                key={since}
+                queryKey={['causes-plan', { since }]}
+                request={() => client.GET('/api/causes/plan', { params: { query: { since } } })}
+              >
+                {({ projects }) => (
+                  <FindCauses
+                    client={client}
+                    since={since}
+                    projects={projects.filter(({ repo }) => keep(repo))}
+                    ask={ask}
+                  />
+                )}
+              </Load>
             )}
-          </Load>
+          </PaidRun>
         </Card>
         <DecideCard client={client} />
       </SimpleGrid>

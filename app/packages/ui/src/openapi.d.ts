@@ -8888,7 +8888,7 @@ export interface components {
               scorer: string;
               passed: boolean;
             }[];
-            unreadable: string[];
+            problems: string[];
           }
         | {
             task: string;
@@ -8908,6 +8908,7 @@ export interface components {
             step: 'done';
             causes: number;
             proposals: number;
+            notes: string[];
           }
       )[];
       refusal?: {
@@ -13648,7 +13649,7 @@ export interface components {
               scorer: string;
               passed: boolean;
             }[];
-            unreadable: string[];
+            problems: string[];
           }
         | {
             task: string;
@@ -13668,6 +13669,7 @@ export interface components {
             step: 'done';
             causes: number;
             proposals: number;
+            notes: string[];
           }
       )[];
       refusal?: {

@@ -56,6 +56,12 @@ const useKaizenRun = (client: Api, kind: Kind, refresh: readonly string[]) => {
   };
 };
 
+// Why checks of a task got no grade, or what a search for causes left out.
+const notesOf = (line: Line): readonly string[] => {
+  if ('problems' in line) return line.problems;
+  return 'notes' in line ? line.notes : [];
+};
+
 const lineText = (line: Line, of: readonly string[]): string => {
   if ('step' in line) {
     return text('ui.kaizen.step', {
@@ -86,7 +92,14 @@ const RunLines = ({ kind, state }: { kind: Kind; state: RunState }): ReactNode =
       {lines.length > 0 && (
         <List size="sm">
           {lines.map((line, index) => (
-            <List.Item key={index}>{lineText(line, of)}</List.Item>
+            <List.Item key={index}>
+              {lineText(line, of)}
+              {notesOf(line).map((note) => (
+                <Text key={note} size="xs" c="dimmed">
+                  {note}
+                </Text>
+              ))}
+            </List.Item>
           ))}
         </List>
       )}
@@ -138,30 +151,40 @@ const Ask = ({
     </Button>
   );
 
+/** What a card asks before its run: the button, the question with the estimated tokens, and the request that starts it. */
+export interface Asked {
+  label: string;
+  question: string;
+  disabled: boolean;
+  start: () => Promise<Answer<RunState>>;
+}
+
 /**
- * A button that starts a paid run once its question, which names the estimated tokens, is confirmed; Stop takes its place while the
- * run goes, over the run's results as they come. `children` shows while none goes, such as what to run it on.
+ * A paid run of a card: `children`, given the button that starts it once its question is confirmed, shows while none goes, and Stop
+ * takes its place while one does, over the run's results as they come, whatever the card itself still reads.
  */
 export const PaidRun = ({
   client,
   kind,
   refresh,
-  start,
   children,
-  ...asked
 }: {
   client: Api;
   kind: Kind;
   refresh: readonly string[];
-  label: string;
-  question: string;
-  disabled: boolean;
-  start: () => Promise<Answer<RunState>>;
-  children?: ReactNode;
+  children: (ask: (asked: Asked) => ReactNode) => ReactNode;
 }): ReactNode => {
   const run = useKaizenRun(client, kind, refresh);
   const [step, setStep] = useState<Step>('closed');
-  const confirm = async (): Promise<void> => setStep((await run.start(start)) ? 'started' : 'closed');
+  const ask = ({ start, ...asked }: Asked): ReactNode => (
+    <Ask
+      {...asked}
+      sending={run.sending}
+      step={step}
+      setStep={setStep}
+      confirm={() => void run.start(start).then((started) => setStep(started ? 'started' : 'closed'))}
+    />
+  );
   return (
     <>
       {run.running ? (
@@ -176,10 +199,7 @@ export const PaidRun = ({
           {text('ui.kaizen.stop')}
         </Button>
       ) : (
-        <>
-          {children}
-          <Ask {...asked} sending={run.sending} step={step} setStep={setStep} confirm={() => void confirm()} />
-        </>
+        children(ask)
       )}
       <SentAnswer failed={run.refused} />
       {run.state !== undefined && <RunLines kind={kind} state={run.state} />}

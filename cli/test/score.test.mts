@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { closeSync, existsSync, mkdirSync, openSync, readFileSync, writeFileSync } from 'node:fs';
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { withLock } from '../../packages/shared/src/lock.mts';
 import { CLI, setup } from './fixtures.mts';
 
 // A machine where acme/app#7 has two ended build jobs with Claude Code transcripts, b1 (of pull request #8) and b2, a follow-up job f1
@@ -82,4 +83,20 @@ console.log(JSON.stringify({ result: '{"label": "bad", "reason": "No."}', usage:
   assert.deepEqual(lines(readFileSync(seen, 'utf8')).map((l) => [l.task, /features\.judge is off/.test(l.error)]), [['other/x#7', true]]);
   assert.deepEqual(lines(readFileSync(file, 'utf8')).map((l) => [l.task, l.rows?.map((r: { passed: boolean }) => r.passed)]), [['other/x#7', undefined], ['acme/app#7', [false, false, false]]]);
   assert.equal(ctx.run('score', 'acme/app#7', '--jsonl', '--dry-run').status, 2);
+});
+
+test('cli: score --jsonl names each check that got no grade, and a task that fails leaves the others to be graded', () => {
+  const ctx = scoring();
+  writeFileSync(join(ctx.home, 'bin', 'claude'), `#!${process.execPath}\nconsole.error('usage limit reached');\nprocess.exit(1);\n`, { mode: 0o755 });
+  rmSync(join(ctx.home, 'claude', 'projects', 'p', 's4.jsonl'));
+  const [failed] = ctx.run('score', 'acme/app#7', '--jsonl').stdout.split('\n').filter(Boolean).map((l) => JSON.parse(l));
+  assert.deepEqual([failed.task, failed.rows], ['acme/app#7', []]);
+  assert.deepEqual(failed.problems.map((p: string) => p.replace(/(not graded): .*/, '$1')).toSorted(), ['b1: tiny not graded', 'b2: tiny not graded', 'f1: a transcript of its sessions cannot be read, not graded']);
+  // Another run holds the lock of the scores: each task says so instead of ending the run.
+  const lock = join(ctx.home, 'state', 'cedarloom', 'scores.jsonl.lock');
+  withLock(lock, () => {
+    const held = ctx.run('score', 'acme/app#7', 'other/x#7', '--jsonl');
+    assert.equal(held.status, 0, held.stderr);
+    assert.deepEqual(held.stdout.split('\n').filter(Boolean).map((l) => { const { task, error } = JSON.parse(l); return [task, typeof error]; }), [['acme/app#7', 'string'], ['other/x#7', 'string']]);
+  });
 });

@@ -4190,9 +4190,9 @@
                         "required": ["scorer", "passed"]
                       }
                     },
-                    "unreadable": { "type": "array", "items": { "type": "string" } }
+                    "problems": { "type": "array", "items": { "type": "string" } }
                   },
-                  "required": ["task", "rows", "unreadable"]
+                  "required": ["task", "rows", "problems"]
                 },
                 {
                   "type": "object",
@@ -4223,9 +4223,10 @@
                   "properties": {
                     "step": { "type": "string", "const": "done" },
                     "causes": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
-                    "proposals": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+                    "proposals": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+                    "notes": { "type": "array", "items": { "type": "string" } }
                   },
-                  "required": ["step", "causes", "proposals"]
+                  "required": ["step", "causes", "proposals", "notes"]
                 }
               ]
             }
@@ -13657,9 +13658,9 @@
                         "additionalProperties": false
                       }
                     },
-                    "unreadable": { "type": "array", "items": { "type": "string" } }
+                    "problems": { "type": "array", "items": { "type": "string" } }
                   },
-                  "required": ["task", "rows", "unreadable"],
+                  "required": ["task", "rows", "problems"],
                   "additionalProperties": false
                 },
                 {
@@ -13694,9 +13695,10 @@
                   "properties": {
                     "step": { "type": "string", "const": "done" },
                     "causes": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
-                    "proposals": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+                    "proposals": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+                    "notes": { "type": "array", "items": { "type": "string" } }
                   },
-                  "required": ["step", "causes", "proposals"],
+                  "required": ["step", "causes", "proposals", "notes"],
                   "additionalProperties": false
                 }
               ]

@@ -22,6 +22,8 @@ function setup(causes: object[] = [CAUSE]) {
   writeFileSync(join(clone, 'docs', 'AGENTS.md'), 'Committed rule.\n');
   git('add', '-A');
   git('commit', '-qm', 'rules');
+  git('update-ref', 'refs/remotes/origin/develop', 'HEAD');
+  git('symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/develop');
   writeFileSync(join(clone, 'docs', 'AGENTS.md'), 'Uncommitted rule.\n');
   writeFileSync(join(home, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({ features: { kaizen: true }, models: { improve: [{ agent: 'claude', model: 'sonnet', effort: 'medium' }] }, watch: { repos: { 'acme/widget': { path: clone } } } }));
   const ended = (repo: string, issue: number) => ({ event: 'ended', at: new Date(Date.now() - 3_600_000).toISOString(), repo, issue, pr: null, job: `${repo}-${issue}`, kind: 'build', start: new Date(Date.now() - 7_200_000).toISOString(), exitAt: null, outcome: 'failed', reason: null, agent: 'claude', model: 'sonnet', effort: null, sessions: [], tokens: null });
@@ -34,7 +36,7 @@ console.log(JSON.stringify({ type: 'result', result: ${JSON.stringify(JSON.strin
   const env = { ...process.env, XDG_CONFIG_HOME: join(home, 'config'), XDG_STATE_HOME: join(home, 'state'), XDG_DATA_HOME: join(home, 'data'), CLAUDE_CONFIG_DIR: join(home, 'claude'), PATH: `${bin}:${process.env['PATH']}` };
   const run = (...args: string[]) => spawnSync(process.execPath, [IMPROVE, ...args], { env, encoding: 'utf8' });
   const lines = (text: string) => text.split('\n').filter(Boolean).map((l) => JSON.parse(l));
-  return { run, lines, prompt, rows: (file: string) => lines(readFileSync(join(state, file), 'utf8')) };
+  return { git, run, lines, prompt, rows: (file: string) => lines(readFileSync(join(state, file), 'utf8')) };
 }
 
 test('kaizen find: the causes of a project\'s failures come from its committed instruction files and become local proposals, each once', () => {
@@ -44,7 +46,7 @@ test('kaizen find: the causes of a project\'s failures come from its committed i
   assert.deepEqual(lines(first.stdout), [
     { step: 'read' },
     { step: 'group', failures: 2 },
-    { step: 'done', causes: 1, proposals: 1 },
+    { step: 'done', causes: 1, proposals: 1, notes: [] },
   ]);
   const sent = readFileSync(prompt, 'utf8');
   assert.match(sent, /=== docs\/AGENTS\.md ===\nCommitted rule\./);
@@ -54,7 +56,7 @@ test('kaizen find: the causes of a project\'s failures come from its committed i
   assert.match(proposal.body, /\*\*Surface:\*\* `docs\/AGENTS\.md`/);
   const report = JSON.parse(run('report').stdout);
   assert.deepEqual(report.causes.map((c: { repo: unknown; cause: unknown; runs: unknown; issue: unknown }) => [c.repo, c.cause, c.runs, c.issue]), [['acme/widget', 'tests left out', 2, null]]);
-  assert.deepEqual(lines(run('find', '--repo', 'acme/widget').stdout).at(-1), { step: 'done', causes: 1, proposals: 0 });
+  assert.deepEqual(lines(run('find', '--repo', 'acme/widget').stdout).at(-1), { step: 'done', causes: 1, proposals: 0, notes: [] });
 });
 
 test('kaizen find --dry-run: each project with its failures, those since its last find, the tokens or why it cannot run, and no model call', () => {
@@ -68,6 +70,18 @@ test('kaizen find --dry-run: each project with its failures, those since its las
   assert.equal(existsSync(prompt), false);
   assert.equal(run('find', '--repo', 'acme/widget').status, 0);
   assert.deepEqual(plan().map((p: { failures: number; waiting: number }) => [p.failures, p.waiting]), [[1, 1], [2, 0]]);
+});
+
+test('kaizen find refuses a clone that does not name its default branch, and proposes no cause that names another project', () => {
+  const { git, run } = setup();
+  git('symbolic-ref', '--delete', 'refs/remotes/origin/HEAD');
+  const unset = run('find', '--repo', 'acme/widget');
+  assert.equal(unset.status, 1);
+  assert.match(unset.stderr, /does not name its default branch: run git remote set-head origin --auto/);
+  const named = setup([{ ...CAUSE, cause: 'the gate of other/x is copied' }]);
+  const last = named.lines(named.run('find', '--repo', 'acme/widget').stdout).at(-1);
+  assert.deepEqual([last.causes, last.proposals], [1, 0]);
+  assert.match(last.notes.join('\n'), /not proposed: it names other\/x/);
 });
 
 test('kaizen find refuses a project without a clone, and a cause on a file that is no instruction file of the project', () => {

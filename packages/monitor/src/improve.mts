@@ -66,8 +66,8 @@ const ALL_TRANSCRIPTS = 80_000;
 const PROJECT_FILES = 200_000;
 const ESTIMATE = 4;
 
-// The instruction files a cause may name: whether a value is one, what they are called, each with its text, and the path a public issue gives one.
-type Surfaces = { has: (path: unknown) => path is string; named: string; files: () => { path: string; text: string }[]; publicPath: (path: string) => string };
+// The instruction files a cause may name: whether a value is one, what they are called, each with its text, the path a public issue gives one, and what was left out, if any.
+type Surfaces = { has: (path: unknown) => path is string; named: string; files: () => { path: string; text: string }[]; publicPath: (path: string) => string; note?: string };
 type Failure = { run: string; at?: string; source: keyof typeof SEVERITY; repo: string | null; pr: number | null } & Record<string, unknown>;
 type Cause = { cause: string; surface: string; runs: string[]; rule: string | null; change: string };
 type Ranked = { cause: string; surface: string; runs: number; severity: number; score: number; proposal: boolean; reason: string; change: string; title: string };
@@ -182,8 +182,8 @@ function surfacesOf(repo: string, clones: { repo: string; clone: string }[]): Su
   const clone = clones.find((c) => sameName(c.repo, repo))?.clone;
   if (clone === undefined) throw new Error(`${repo}: no clone to read its instruction files from: the watcher watches it with none, or not at all`);
   const git = hookFreeGit(clone);
-  const head = ['refs/remotes/origin/HEAD', 'refs/remotes/origin/main', 'refs/remotes/origin/master', 'HEAD'].find((ref) => { try { git('rev-parse', '--verify', '--quiet', `${ref}^{commit}`); return true; } catch { return false; } });
-  if (head === undefined) throw new Error(`${repo}: its clone ${clone} holds no commit of its default branch yet`);
+  const head = 'refs/remotes/origin/HEAD';
+  try { git('rev-parse', '--verify', '--quiet', `${head}^{commit}`); } catch { throw new Error(`${repo}: its clone ${clone} does not name its default branch: run git remote set-head origin --auto in it`); }
   // A link (mode 120000) is no file of its own.
   const paths = git('ls-tree', '-r', '-z', head).split('\0').flatMap((entry) => { const [meta = '', path = ''] = entry.split('\t'); return meta.startsWith('100') && INSTRUCTIONS.test(path) ? [path] : []; });
   const depth = (path: string) => path.split('/').length;
@@ -195,8 +195,8 @@ function surfacesOf(repo: string, clones: { repo: string; clone: string }[]): Su
     return [{ path, text }];
   });
   if (!files.length) throw new Error(`${repo}: its default branch holds no instruction file, such as AGENTS.md`);
-  if (files.length < paths.length) console.error(`${repo}: ${paths.length - files.length} of ${paths.length} instruction files left out, over ${PROJECT_FILES} characters in all`);
-  return { has: (path): path is string => files.some((f) => f.path === path), named: `an instruction file of ${repo}`, files: () => files, publicPath: (path) => path };
+  const note = files.length < paths.length ? `${paths.length - files.length} of ${paths.length} instruction files left out, over ${PROJECT_FILES} characters in all` : undefined;
+  return { has: (path): path is string => files.some((f) => f.path === path), named: `an instruction file of ${repo}`, files: () => files, publicPath: (path) => path, ...(note === undefined ? {} : { note }) };
 }
 
 function groupPrompt(found: Failure[], surfaces: { path: string; text: string }[]): string {
@@ -429,12 +429,19 @@ function findPlan(from: string, until: string) {
   return { window: { since: from, until }, projects: projects.sort((a, b) => b.waiting - a.waiting || a.repo.localeCompare(b.repo)) };
 }
 
+// The names an issue in repo must not hold: each of repos, its owner and its name, but those of repo and of CedarLoom, which is public.
+function namesBut(repo: string, repos: string[]): string[] {
+  const parts = (r: string) => [r, ...r.split('/')];
+  const own = [...parts(REPO), ...parts(repo)].map((n) => n.toLowerCase());
+  return [...new Set(repos.flatMap(parts).filter((n) => n && !own.includes(n.toLowerCase())))];
+}
+
 // read, group and rank for one project, each step printed as a JSON line as it starts: its causes, by its own instruction files, go to
 // improvements.jsonl and those that qualify to the local proposals, which file nothing. The owner's replies to reviews are left out: they
 // are about the plugin's review agent, and reading them takes calls to GitHub per pull request.
 function find(given: string, from: string, until: string, step: (line: object) => void) {
   step({ step: 'read' });
-  const found = failures(from, until, null).filter((f) => f.repo !== null && sameName(f.repo, given));
+  const all = failures(from, until, null), found = all.filter((f) => f.repo !== null && sameName(f.repo, given));
   const clones = watchedClones();
   const repo = clones.find((c) => sameName(c.repo, given))?.repo ?? found[0]?.repo ?? given;
   const surfaces = surfacesOf(repo, clones);
@@ -442,11 +449,11 @@ function find(given: string, from: string, until: string, step: (line: object) =
   step({ step: 'group', failures: found.filter((f) => !knownCause(f)).length });
   const ranked = rank(found, group({ window, failures: found }, { repo, surfaces }));
   const at = new Date().toISOString();
-  keep([...ranked.map((r) => ({ at, window, repo, ...r })), { at, kind: 'find', repo, window }]);
-  const { items, unfit } = planItems(ranked, [], surfaces);
-  for (const { title, why } of unfit) console.error(`${title}: ${why}`);
+  // The plugin's own causes name no project, as rank's.
+  keep([...ranked.map((r) => ({ at, window, ...(sameName(repo, REPO) ? {} : { repo }), ...r })), { at, kind: 'find', repo, window }]);
+  const { items, unfit } = planItems(ranked, namesBut(repo, [...clones.map((c) => c.repo), ...all.flatMap((f) => f.repo ?? [])]), surfaces);
   const { added } = recordProposals({ origin: 'kaizen', repo, items });
-  step({ step: 'done', causes: ranked.length, proposals: added.length });
+  step({ step: 'done', causes: ranked.length, proposals: added.length, notes: [...(surfaces.note === undefined ? [] : [surfaces.note]), ...unfit.map(({ title, why }) => `${title}: ${why}`)] });
 }
 
 function main(args: string[]) {
@@ -483,11 +490,7 @@ function main(args: string[]) {
     const [ranked, found] = rest.map((file) => JSON.parse(readFileSync(file, 'utf8')));
     if (!Array.isArray(ranked)) throw new Error(`${rest[0]}: not the output of improve.mts rank`);
     if (!Array.isArray(found?.failures)) throw new Error(`${rest[1]}: not the output of improve.mts read`);
-    // The repositories the failures came from, their owners and names: the public issue names none of them but CedarLoom's own.
-    const own = [REPO, ...REPO.split('/')].map((n) => n.toLowerCase());
-    const repos = (found.failures as Failure[]).flatMap((f) => (typeof f.repo === 'string' ? [f.repo, ...f.repo.split('/')] : []));
-    const hidden = [...new Set(repos.filter((n) => n && !own.includes(n.toLowerCase())))];
-    const { items, unfit } = planItems(ranked, hidden);
+    const { items, unfit } = planItems(ranked, namesBut(REPO, (found.failures as Failure[]).flatMap((f) => (typeof f.repo === 'string' ? [f.repo] : []))));
     const filed = items.length ? filePlan({ repo: REPO, kind: 'kaizen', source: 'fromImprove', list: items, gh: standalone(), now: new Date(), apply: true }) : { plan: null, added: [], skipped: [] };
     console.log(JSON.stringify({ ...filed, unfit }, null, 2));
   } else throw new Error('usage: improve.mts read [--since <time>] [--until <time>] | group <failures file> | rank <failures file> <causes file> | file <ranked file> <failures file> | find --repo <owner/repo> [--since <time>] | find --dry-run [--since <time>] | report [--since <time>]');

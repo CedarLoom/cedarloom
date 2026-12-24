@@ -162,7 +162,7 @@ const scoreTask = () => {
   if (args.includes('--mine') || args.includes('--wrong')) return 'kept\n';
   if (args.includes('--unscored')) return recorded('score-unscored.json');
   if (args.includes('--jsonl')) {
-    const graded = { rows: [{ scorer: 'efficiency', passed: true }], unreadable: [] };
+    const graded = { rows: [{ scorer: 'efficiency', passed: true }], unreadable: [], problems: [] };
     return args.slice(1, -1).map((task) => `${JSON.stringify({ task, ...graded })}\n`).join('');
   }
   if (!args.includes('--dry-run')) {
@@ -184,7 +184,7 @@ const kaizenFind = () =>
           { repo: 'acme/site', failures: 1, waiting: 1, error: 'acme/site: no clone to read its instruction files from' },
         ],
       })
-    : [{ step: 'read' }, { step: 'group', failures: 4 }, { step: 'done', causes: 2, proposals: 1 }].map((step) => `${JSON.stringify(step)}\n`).join('');
+    : [{ step: 'read' }, { step: 'group', failures: 4 }, { step: 'done', causes: 2, proposals: 1, notes: [] }].map((step) => `${JSON.stringify(step)}\n`).join('');
 // ext run cswap <command or action> --json: the recorded output of the sample extension; ext set cswap <setting> <value>:
 // stored, whatever the value.
 const extRun = () => recorded(`ext-run-${args[3]}.json`);

@@ -12,19 +12,24 @@ export const CausesFind = z.strictObject({ repo: RepoName, since: MeasureWindow 
 export type CausesFind = z.infer<typeof CausesFind>;
 
 /**
- * A line of a run: a task as `cedarloom score --jsonl` ends it, with each check's grade or why the task was refused, or a step of
- * `cedarloom kaizen improve find` as it starts, the last with what it found.
+ * A line of a run: a task as `cedarloom score --jsonl` ends it, with each check's grade and why any got none, or why the task was
+ * refused; or a step of `cedarloom kaizen improve find` as it starts, the last with what it found and left out.
  */
 export const KaizenRunLine = z.union([
   z.object({
     task: IssueRef,
     rows: z.array(z.object({ scorer: z.string(), passed: z.boolean() })),
-    unreadable: z.array(z.string()),
+    problems: z.array(z.string()),
   }),
   z.object({ task: IssueRef, error: z.string() }),
   z.object({ step: z.literal('read') }),
   z.object({ step: z.literal('group'), failures: z.int().nonnegative() }),
-  z.object({ step: z.literal('done'), causes: z.int().nonnegative(), proposals: z.int().nonnegative() }),
+  z.object({
+    step: z.literal('done'),
+    causes: z.int().nonnegative(),
+    proposals: z.int().nonnegative(),
+    notes: z.array(z.string()),
+  }),
 ]);
 
 /** A kind's latest run as the page follows it: what it is of (its tasks, or its project), its lines so far and why it failed. */
