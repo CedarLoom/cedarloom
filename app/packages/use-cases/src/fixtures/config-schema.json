@@ -19339,7 +19339,7 @@
           "minimum": 1,
           "maximum": 9007199254740991,
           "default": 10,
-          "description": "The minutes after which Home marks the watcher's last poll red."
+          "description": "The minutes without a sign of life from the watcher after which Home marks it red."
         },
         "failedTaskHours": {
           "type": "integer",

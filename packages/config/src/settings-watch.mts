@@ -234,7 +234,7 @@ export function watchForms(d: WatchSettings): Record<string, Schema> {
       logDays: whole(RANGE.logDays, 'The days the watcher keeps its log and task records.', d.watch.logDays),
     }, 'What the watcher polls and how it logs.'),
     app: fields({
-      stalePollMinutes: ruled(POSITIVE, whole(RANGE.positive, 'The minutes after which Home marks the watcher\'s last poll red.', d.app.stalePollMinutes)),
+      stalePollMinutes: ruled(POSITIVE, whole(RANGE.positive, 'The minutes without a sign of life from the watcher after which Home marks it red.', d.app.stalePollMinutes)),
       failedTaskHours: ruled(POSITIVE, whole(RANGE.positive, 'The hours within which Home marks a task that gave up red.', d.app.failedTaskHours)),
       usageNearPoints: ruled(POSITIVE, whole(RANGE.positive, 'The points below its usage line within which Home marks an account amber.', d.app.usageNearPoints)),
     }, 'The thresholds of the app\'s Home.'),

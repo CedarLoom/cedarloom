@@ -284,17 +284,21 @@ describe('attention thresholds', () => {
     ]);
   });
 
-  it('reports a running round past the limit as that, and not as a stale last poll', () => {
-    const round = (began: string | null): AttentionReads => {
-      const overview = { health: { ...health, polled: ago(40), began }, pullRequests: [], inProgress: [] };
-      return { ...polled(40, shown({})), overview };
+  it('marks a round or an old last poll red only once the sign of life is past the limit', () => {
+    const signed = (beat: number, began: string | null): AttentionReads => {
+      const overview = {
+        health: { ...health, polled: ago(40), began, beat: ago(beat) },
+        pullRequests: [],
+        inProgress: [],
+      };
+      return { ...polled(40, shown({})), overview, health: healthOf(checkOf('watcher-poll-age', 'warn', 40, 15)) };
     };
-    // Running within the limit, stuck past it, then finished, which leaves the last poll's own age.
-    expect(attentionItems(round(ago(5)), NOW)).toEqual([]);
-    expect(attentionItems(round(ago(35)), NOW)).toEqual([
+    expect(attentionItems(signed(1, ago(35)), NOW)).toEqual([]);
+    expect(attentionItems(signed(1, null), NOW)).toEqual([]);
+    expect(attentionItems(signed(11, ago(35)), NOW)).toEqual([
       { code: 'attention.round-long', severity: 'error', params: { minutes: 35, limit: 10 } },
     ]);
-    expect(attentionItems(round(null), NOW)).toEqual([
+    expect(attentionItems(signed(11, null), NOW)).toEqual([
       { code: 'attention.poll-stale', severity: 'error', params: { minutes: 40, limit: 10 } },
     ]);
   });
