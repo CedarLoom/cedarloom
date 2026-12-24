@@ -450,14 +450,19 @@ test('Use for builds shows each setting now and then, warns where the data is th
   expect(sent).toEqual({ repo: 'larkspur-studio/field-notes', set: use.set });
 });
 
+// No suite yet, and a task the watcher's log holds no merge of.
+const noSuite = {
+  'GET /api/bench/suites': () => [200, { suites: [], findings: [] }],
+  'GET /api/bench/candidate': () => [
+    200,
+    { file: '/home/owner/bench/nightly.json', kind: null, size: 'M', checks: ['true'], reason: null },
+  ],
+} satisfies Answers;
+
 test('the row menu of a finished task adds it to the bench and scores it, each in a dialog', async ({ page }) => {
   let sent: unknown;
   const panel = await tasksView(page, {
-    'GET /api/bench/suites': () => [200, { suites: [], findings: [] }],
-    'GET /api/bench/candidate': () => [
-      200,
-      { file: '/home/owner/bench/default.json', kind: null, size: 'M', checks: [], reason: null },
-    ],
+    ...noSuite,
     'POST /api/bench/add': (request) => {
       sent = request.postDataJSON();
       return [200, { output: 'added acme/site#7 to the default suite\n' }];
@@ -480,17 +485,7 @@ test('the row menu of a finished task adds it to the bench and scores it, each i
 test('Add to bench takes a new suite once its name is valid', async ({ page }) => {
   let sent: unknown;
   const panel = await tasksView(page, {
-    'GET /api/bench/suites': () => [200, { suites: [], findings: [] }],
-    'GET /api/bench/candidate': () => [
-      200,
-      {
-        file: '/home/owner/.config/cedarloom/bench/nightly.json',
-        kind: null,
-        size: 'M',
-        checks: ['true'],
-        reason: null,
-      },
-    ],
+    ...noSuite,
     'POST /api/bench/add': () => [200, { output: 'added acme/site#7 to the nightly suite\n' }],
   });
   page.on('request', (request) => {
