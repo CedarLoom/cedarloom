@@ -25,13 +25,20 @@ const keysOf = (value: JsonValue, path: readonly string[] = []): string[] =>
       )
     : [path.join('.')];
 
-// The settings a watch entry holds over the user config's; a needsHuman of the user config holds over every entry's.
+// `values` without the needsHuman that one of the user config holds over.
+const underUser = ({ needsHuman, ...values }: SettingValues, user: SettingValues): SettingValues =>
+  needsHuman === undefined || user['needsHuman'] !== undefined ? values : { ...values, needsHuman };
+
+// The settings a watch entry holds over the user config's.
 const ofEntry = (entry: JsonValue, user: SettingValues): SettingValues =>
-  Object.fromEntries(
-    OF_ENTRY.flatMap((name) => {
-      const value = section(entry)[name];
-      return value === undefined || (name === 'needsHuman' && user['needsHuman'] !== undefined) ? [] : [[name, value]];
-    }),
+  underUser(
+    Object.fromEntries(
+      OF_ENTRY.flatMap((name) => {
+        const value = section(entry)[name];
+        return value === undefined ? [] : [[name, value]];
+      }),
+    ),
+    user,
   );
 
 /**
@@ -58,7 +65,7 @@ export const overridesOf = (
       name,
       ofEntry(entry, user),
     ]),
-    ...projects,
+    ...[...projects].map(([name, values]): [string, JsonValue] => [name, underUser(values, user)]),
   ];
   const by = new Map<string, Set<string>>();
   for (const [given, values] of held) {

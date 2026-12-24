@@ -1,5 +1,6 @@
 import {
   type ConfigLayer,
+  type ConfigScope,
   EntrySetting,
   type JsonValue,
   type ProjectSettings,
@@ -50,6 +51,12 @@ const GROUP_OF: Partial<Record<string, SettingGroup>> = {
 /** The group a top-level key of the config, or a setting of a `watch` entry, shows in. */
 const groupOf = (key: string): SettingGroup => (Object.hasOwn(GROUP_OF, key) ? GROUP_OF[key] : undefined) ?? 'other';
 
+/** The value that applies once a config no longer sets a setting, undefined where only cedarloom knows it, and the layer it comes from. */
+export interface Back {
+  value: JsonValue | undefined;
+  origin: ConfigLayer;
+}
+
 /** A setting of a project or an organization: its value in effect, the layer it comes from and what the picked place holds. */
 export interface SettingRow {
   id: string;
@@ -66,6 +73,7 @@ export interface SettingRow {
   entry: EntrySetting | null;
   /** The value cedarloom.json of the local copy sets, where another one is in effect. */
   copy?: JsonValue | undefined;
+  back: Back;
 }
 
 const isObject = (value: unknown): value is Record<string, JsonValue> =>
@@ -103,10 +111,10 @@ const entryFields = (read: SettingsRead, path: readonly string[]): Map<EntrySett
 // The first of `layers` that holds a value at `path`, and the value.
 const heldBy = (
   read: SettingsRead,
-  layers: readonly Place[],
+  layers: readonly ConfigScope[],
   path: readonly string[],
 ): { value: JsonValue; origin: ConfigLayer } | undefined => {
-  for (const origin of [...layers, 'user'] as const) {
+  for (const origin of layers) {
     const value = valueAt(read.values[origin], path);
     if (value !== undefined) return { value, origin };
   }
@@ -125,8 +133,24 @@ const inEffect = (
   const resolved = read.inEffect[id];
   const decides = source === 'default' || source === 'user' || layers.some((layer) => layer === source);
   if (source !== undefined && decides && resolved !== undefined) return { value: resolved, origin: source };
-  return heldBy(read, layers, path) ?? { value: node.default, origin: 'default' as const };
+  return heldBy(read, [...layers, 'user'], path) ?? { value: node.default, origin: 'default' as const };
 };
+
+// The configs that decide a setting once the one named no longer sets it, the first that does.
+const BELOW: Record<ConfigScope, readonly ConfigScope[]> = {
+  project: ['local', 'owner', 'user'],
+  local: ['project', 'owner', 'user'],
+  owner: ['user'],
+  user: [],
+};
+
+/** What applies of the setting at `path` once `scope` no longer sets it; `fallback` is its default. */
+export const backFrom = (
+  read: SettingsRead,
+  scope: ConfigScope,
+  path: readonly string[],
+  fallback: JsonValue | undefined,
+): Back => heldBy(read, BELOW[scope], path) ?? { value: fallback, origin: 'default' };
 
 // Every setting but models, which have their own cards, that one of the `places` may hold, in schema order.
 const scopeRows = (
@@ -146,7 +170,9 @@ const scopeRows = (
     .map(([id, any]) => {
       const { value, origin } = inEffect(read, layers, any);
       const group = groupOf(any.path[0] ?? '');
-      return { id, group, field: held.get(id) ?? null, description: any.node.description, entry: null, value, origin };
+      const back = backFrom(read, place, any.path, any.node.default);
+      const field = held.get(id) ?? null;
+      return { id, group, field, description: any.node.description, entry: null, value, origin, back };
     });
 };
 
@@ -201,6 +227,26 @@ const entryInEffect = (
   return { value, origin: own === undefined ? (nearest ?? layer) : 'local' };
 };
 
+// The keys of a `watch` entry that the user config also sets for every repository.
+const forAll = (read: SettingsRead, name: EntrySetting): JsonValue | undefined =>
+  name === 'needsHuman' || name === 'actions' || name === 'session' ? read.values.user[name] : undefined;
+
+// What applies of a setting of a repository's `entry` once `place` no longer sets it: the entry's own under one of cedarloom.json, then
+// the organization's, the user config's and the default.
+const entryBack = (
+  read: SettingsRead,
+  entry: readonly string[],
+  { name, node, place }: { name: EntrySetting; node: SettingField['node']; place: 'local' | 'project' },
+): Back => {
+  const under: [ConfigLayer, JsonValue | undefined][] = [
+    ['local', place === 'project' ? valueAt(read.values.user, [...entry, name]) : undefined],
+    ['owner', ofOwner(read, entry, name)],
+    ['user', forAll(read, name)],
+  ];
+  const [origin, value] = under.find(([, held]) => held !== undefined) ?? ['default', node.default];
+  return { value, origin };
+};
+
 // Whether the user config decides `name` for every repository, over their entries.
 const forEvery = (read: SettingsRead, name: EntrySetting): boolean =>
   name === 'needsHuman' && read.values.user['needsHuman'] !== undefined;
@@ -217,7 +263,8 @@ export const projectRows = (read: SettingsRead, project: ProjectSettings, place:
   const entries = [...entryFields(read, entry)].map(([name, field]): SettingRow => {
     const { value, origin } = entryInEffect(read, project, entry, name);
     const copy = valueAt(read.values.project, (IN_PROJECT[name] ?? name).split('.'));
-    const shown = { id: name, group: groupOf(name), description: field.node.description, value, origin };
+    const back = entryBack(read, entry, { name, node: field.node, place });
+    const shown = { id: name, group: groupOf(name), description: field.node.description, value, origin, back };
     if (forEvery(read, name)) return Object.assign(shown, { field: null, entry: name });
     if (place === 'local') return Object.assign(shown, { field, entry: name, copy: copy === value ? undefined : copy });
     const held = inProject.get(IN_PROJECT[name] ?? '') ?? null;
@@ -246,7 +293,7 @@ export const ownerEntry = (read: SettingsRead, owner: string): string[] | null =
 export const ownerRows = (read: SettingsRead, owner: string): SettingRow[] => {
   const path = ownerEntry(read, owner);
   const entries = [...(path === null ? [] : entryFields(read, path))].map(([name, field]): SettingRow => {
-    const user = name === 'needsHuman' || name === 'actions' || name === 'session' ? read.values.user[name] : undefined;
+    const user = forAll(read, name);
     const own = forEvery(read, name) ? undefined : field.value;
     const origin = user === undefined ? 'default' : 'user';
     return {
@@ -257,6 +304,7 @@ export const ownerRows = (read: SettingsRead, owner: string): SettingRow[] => {
       entry: name,
       value: name === 'actions' ? actionsOf(read, [own]) : (own ?? user),
       origin: own === undefined ? origin : 'owner',
+      back: { value: user ?? field.node.default, origin },
     };
   });
   const only = { places: ['owner'], layers: ['owner'], place: 'owner' } as const;

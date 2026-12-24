@@ -8,7 +8,7 @@ import { ExtensionSettings } from './extension-settings.tsx';
 import { ExtensionSlotSection } from './extension-slot.tsx';
 import { Features } from './features.tsx';
 import { WithFindings } from './findings.tsx';
-import { Answers, type Asked, dataOf, useAnswer } from './load.tsx';
+import { Answers, type Asked, dataOf, FailedAnswer, useAnswer } from './load.tsx';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
 import { OverridesContext } from './overridden.tsx';
@@ -23,7 +23,7 @@ interface ConfigTabProps {
   overrides: Asked<components['schemas']['SettingOverrides']>;
 }
 
-// A tab's settings once its reads and `overrides` answered, each naming the projects and organizations that set it themselves.
+// A tab's settings once its own reads answered; each names the projects and organizations that set it themselves once `overrides`, which can take long, arrived.
 const WithOverrides = ({
   overrides,
   asked,
@@ -32,7 +32,8 @@ const WithOverrides = ({
   const read = dataOf(overrides.answered);
   return (
     <OverridesContext value={read?.overrides ?? []}>
-      <Answers asked={[...asked, overrides]}>
+      <Answers asked={asked}>
+        <FailedAnswer {...overrides} />
         <WithFindings findings={read?.findings ?? []}>{children}</WithFindings>
       </Answers>
     </OverridesContext>
@@ -78,7 +79,7 @@ const AgentsTab = ({ client, overrides }: ConfigTabProps): ReactNode => {
  * schema; each CedarLoom feature switch from `cedarloom config show --json` grouped by area with a toggle and description;
  * the model of each role; each agent's config against CedarLoom's suggestions; the watcher's shortcuts; each installed
  * extension's settings; below the tabs, the approved extensions' `settings.section` slot. What one project or organization
- * sets has its own page in Projects.
+ * sets has its own page in Projects, where the slot shows too.
  */
 export const Settings = ({
   client,

@@ -288,9 +288,7 @@ test('the features tab of Settings asks for confirmation before turning off a se
   expect(sent).toEqual([{ feature: 'guard', scope: 'user', on: false }]);
 });
 
-test('settings: All settings shows the settings of the user config, with the config that decides each and its secrets hidden', async ({
-  page,
-}) => {
+test('settings: All settings shows the settings of the user config, with its secrets hidden', async ({ page }) => {
   await viewWith(page, { 'GET /api/settings': () => [200, settingsRead] }, '/settings');
   await expect(page.getByRole('tab', { selected: true })).toHaveText('All settings');
   await expect(page.getByRole('tab')).toHaveText([
@@ -306,10 +304,10 @@ test('settings: All settings shows the settings of the user config, with the con
     '/settings?tab=agents',
   );
   await expect(page.getByRole('group', { name: 'notify.ntfy' })).toContainText(
-    'its value is a secret and stays hidden',
+    'Set here, and hidden because it is a secret.',
   );
   const merge = page.getByRole('group', { name: 'merge', exact: true }).last();
-  await expect(merge).toContainText('Your user config decides it.');
+  await expect(merge).toContainText('Off here.');
   await expect(merge.getByRole('button', { name: 'Save' })).toHaveCount(0);
   await merge.getByRole('switch', { name: 'merge' }).click();
   await expect(merge.getByRole('button', { name: 'Save' })).toBeVisible();
@@ -356,7 +354,7 @@ test('settings: a setting that a project or organization sets itself links to it
   await expect(page.getByRole('group', { name: 'guard' }).getByRole('link')).toHaveCount(0);
 });
 
-test('settings: a refused Save or Remove keeps the text entered, after asking as the setting affects merging', async ({
+test('settings: a refused Save or Use the default keeps the text entered, after asking as the setting affects merging', async ({
   page,
 }) => {
   const reason = 'watch.logDays: must be at least 1';
@@ -372,7 +370,7 @@ test('settings: a refused Save or Remove keeps the text entered, after asking as
   await logDays.getByRole('button', { name: 'Make the change' }).click();
   await expect(logDays.getByRole('alert')).toContainText(reason);
   await expect(logDays.getByLabel('watch.logDays')).toHaveValue('0');
-  await logDays.getByRole('button', { name: 'Remove' }).click();
+  await logDays.getByRole('button', { name: 'Use the default: watch.logDays' }).click();
   await expect(logDays.getByRole('group', { name: 'Confirm the change' })).toContainText('This removes watch.logDays');
   await logDays.getByRole('button', { name: 'Make the change' }).click();
   await expect(logDays.getByRole('alert')).toContainText(reason);

@@ -88,7 +88,6 @@
     "ui.agents.order-hint": ["First agent runs first."],
     "ui.agents.read-only": ["The editor cannot show all of this value, so it stays as it is. Change it with:"],
     "ui.agents.remove-agent": ["Remove"],
-    "ui.agents.remove-value": ["Remove from this config"],
     "ui.agents.reset": ["Reset"],
     "ui.agents.reviewer": ["Reviewer ", ["position"]],
     "ui.agents.risk": [
@@ -2514,7 +2513,6 @@
     "ui.project.places.about": [
       "For you on this machine, a change stays in your own config. In the repository, it goes into cedarloom.json in your local copy and holds for everyone once you commit it."
     ],
-    "ui.project.reset": [["name", "select", { "none": ["Reset"], "other": ["Reset ", ["name"]] }]],
     "ui.project.settings": [
       [
         "kind",
@@ -2941,8 +2939,28 @@
     ],
     "ui.score.open": ["Score"],
     "ui.score.session": ["session"],
+    "ui.setting.back": [
+      [
+        "origin",
+        "select",
+        {
+          "default": ["Use the default"],
+          "owner": ["Use the organization's setting"],
+          "project": ["Use the repository's setting"],
+          "other": ["Use my own setting"]
+        }
+      ]
+    ],
+    "ui.setting.back.about": [
+      [
+        "known",
+        "select",
+        { "true": ["Then ", ["value"], " applies."], "other": ["Then CedarLoom's default applies."] }
+      ],
+      " No data is deleted."
+    ],
     "ui.settings.all": [
-      "Every setting your user config may hold, for every project on this machine, with its value, the config that decides it and its default. Save runs cedarloom config set, which checks the result and keeps the file before it as a .bak file; Remove deletes the key. A change that affects security or merging asks first. What one project or organization sets is on its page in Projects. The descriptions come from cedarloom, in English."
+      "Every setting your user config may hold, for every project on this machine, with its value and its default. Save runs cedarloom config set, which checks the result and keeps the file before it as a .bak file; Use the default takes the value out again. A change that affects security or merging asks first. What one project or organization sets is on its page in Projects. The descriptions come from cedarloom, in English."
     ],
     "ui.settings.area": [
       [
@@ -3006,10 +3024,11 @@
       "? It affects security."
     ],
     "ui.settings.confirm-off-action": ["Turn ", ["feature"], " off"],
-    "ui.settings.decided": [
-      ["layer", "select", { "default": ["No config sets it."], "other": ["Your ", ["layer"], " config decides it."] }]
+    "ui.settings.default": [
+      "Default: ",
+      ["value", "select", { "true": ["on"], "false": ["off"], "other": [["value"]] }],
+      "."
     ],
-    "ui.settings.default": ["Default: ", ["value"], "."],
     "ui.settings.description": [
       [
         "feature",
@@ -3051,9 +3070,10 @@
         "held",
         "select",
         {
-          "set": ["Set in this config."],
-          "hidden": ["Set in this config; its value is a secret and stays hidden."],
-          "other": ["Not set in this config."]
+          "value": [["value", "select", { "true": ["On"], "false": ["Off"], "other": [["value"]] }], " here."],
+          "set": ["Set here."],
+          "hidden": ["Set here, and hidden because it is a secret."],
+          "other": ["Not set here."]
         }
       ]
     ],
@@ -3112,7 +3132,6 @@
       ]
     ],
     "ui.settings.remove": ["Remove"],
-    "ui.settings.resolved": ["Resolved: ", ["value"], "."],
     "ui.settings.save": ["Save"],
     "ui.settings.saved": [
       [

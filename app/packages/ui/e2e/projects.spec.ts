@@ -195,18 +195,20 @@ test('project: the settings offer every setting the project may hold, each with 
   expect([...allowed('local'), ...entryKeys(ENTRY)].filter((key) => !here.has(key))).toEqual([]);
   await accessibleInBoth(page);
 
-  await workers.getByRole('button', { name: 'Reset maxWorkers' }).press('Enter');
+  await workers.getByRole('button', { name: 'Use the default: maxWorkers' }).press('Enter');
   expect(sent).toEqual([]);
   await workers.getByRole('button', { name: 'Make the change' }).press('Enter');
   await expect(workers).toContainText('Default');
-  await expect(workers.getByRole('button', { name: 'Reset maxWorkers' })).toHaveCount(0);
+  await expect(workers.getByRole('button', { name: 'Use the default: maxWorkers' })).toHaveCount(0);
 
   await main.getByRole('radio', { name: /^In the repository/ }).check();
   const merge = main.getByRole('group', { name: 'merge', exact: true });
-  await expect(merge.getByRole('button', { name: 'Reset merge' })).toBeVisible();
+  const back = merge.getByRole('button', { name: 'Use my own setting: merge' });
+  await back.hover();
+  await expect(page.getByRole('tooltip')).toHaveText('Then Off applies. No data is deleted.');
   const project = new Set(await offered(page));
   expect(allowed('project').filter((key) => !project.has(key))).toEqual([]);
-  await merge.getByRole('button', { name: 'Reset merge' }).press('Enter');
+  await back.press('Enter');
   await expect(merge).toContainText('merging');
   expect(sent).toHaveLength(1);
   await merge.getByRole('button', { name: 'Make the change' }).press('Enter');
@@ -228,7 +230,7 @@ test('organization: the settings hold for all its projects', async ({ page }) =>
   const here = new Set(await offered(page));
   expect([...allowed('owner'), ...entryKeys(['watch', 'owners', 'acme'])].filter((key) => !here.has(key))).toEqual([]);
   await accessibleInBoth(page);
-  await pulls.getByRole('button', { name: 'Reset maxOpenPullRequests' }).click();
+  await pulls.getByRole('button', { name: 'Use the default: maxOpenPullRequests' }).click();
   await pulls.getByRole('button', { name: 'Make the change' }).click();
   await expect(pulls.getByRole('status')).toBeVisible();
   expect(sent).toEqual([{ path: ['watch', 'owners', 'acme', 'maxOpenPullRequests'], scope: 'user', value: null }]);

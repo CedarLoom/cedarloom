@@ -157,10 +157,7 @@ export interface paths {
     };
     get: {
       parameters: {
-        query?: {
-          /** @description The watched repository whose clone the request acts on, from GET /api/watcher/repos. */
-          clone?: string;
-        };
+        query?: never;
         header?: never;
         path?: never;
         cookie?: never;

@@ -11,6 +11,7 @@ import { type QueryClient, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { type ReactNode, useState } from 'react';
 import type { Api } from './api.ts';
+import { BackLink, valueText } from './back-link.tsx';
 import { cloneQuery, configKey } from './config-clone.ts';
 import { StatusBadge } from './badge.tsx';
 import { FoldSection } from './fold-section.tsx';
@@ -64,17 +65,26 @@ export const Effects = ({ effects }: { effects: SettingField['effects'] }): Reac
     </StatusBadge>
   ));
 
-// What the scope holds of the setting, its resolved value where another setting decides its default, the layer that decides it and its default.
+const heldAs = ({ value, hidden }: SettingField): string => {
+  if (hidden) return 'hidden';
+  if (value === undefined) return 'none';
+  return typeof value === 'object' ? 'set' : 'value';
+};
+
+// A switch as the messages choose its word, any other value as a reader reads it.
+const worded = (value: JsonValue): string => (typeof value === 'boolean' ? String(value) : valueText(value));
+
+// What applies without the user config's value: the resolved value where another setting decides it, else the default.
+const defaultOf = ({ value, node, resolved }: SettingField): JsonValue | undefined =>
+  value === undefined ? (resolved ?? node.default) : node.default;
+
+// What the user config holds of the setting, and its default.
 const Held = ({ field }: { field: SettingField }): ReactNode => {
-  const { value, hidden, source, node, resolved } = field;
-  let held = value === undefined ? 'none' : 'set';
-  if (hidden) held = 'hidden';
+  const fallback = defaultOf(field);
   return (
     <Text size="sm" c="dimmed">
-      {text('ui.settings.held', { held })}
-      {resolved !== undefined && ` ${text('ui.settings.resolved', { value: JSON.stringify(resolved) })}`}
-      {source !== undefined && ` ${text('ui.settings.decided', { layer: source })}`}
-      {node.default !== undefined && ` ${text('ui.settings.default', { value: JSON.stringify(node.default) })}`}
+      {text('ui.settings.held', { held: heldAs(field), value: worded(field.value ?? null) })}
+      {fallback !== undefined && ` ${text('ui.settings.default', { value: worded(fallback) })}`}
     </Text>
   );
 };
@@ -134,6 +144,7 @@ export const saveSetting = (
     const key = configKey('settings', clone);
     await queries.cancelQueries({ queryKey: key });
     queries.setQueryData<Received<SettingsRead>>(key, { answer: { data, response }, kept: null });
+    void queries.invalidateQueries({ queryKey: ['overrides'] });
     if (path.join('.') === 'needsHuman') await queries.invalidateQueries({ queryKey: ['needsHumanNever'] });
     if (path[0] === 'models') await queries.invalidateQueries({ queryKey: ['agents'] });
     // A feature also switches by a key of another section, as alerts.enabled.
@@ -141,7 +152,7 @@ export const saveSetting = (
     return null;
   });
 
-// Save appears only when the value changed; Remove stays for keys set in this config.
+// Save appears only when the value changed, the link that takes the value out for keys set in this config.
 const Actions = ({
   field,
   value,
@@ -163,9 +174,12 @@ const Actions = ({
         </Button>
       )}
       {showRemove && (
-        <Button size="xs" variant="default" disabled={sending} onClick={() => start(null)}>
-          {text('ui.settings.remove')}
-        </Button>
+        <BackLink
+          name={field.path.join('.')}
+          back={{ origin: 'default', value: field.node.default }}
+          disabled={sending}
+          onClick={() => start(null)}
+        />
       )}
     </Group>
   );
@@ -233,7 +247,7 @@ export const useSettingChange = (
   return { saving, asked, cancelled, start, send, cancel };
 };
 
-// A setting of the user config: its typed control, what the config holds, who sets it for themselves, Save (when changed) and Remove; security/merging asks first.
+// A setting of the user config: its typed control, what the config holds, who sets it for themselves, Save (when changed) and the link back to the default; security/merging asks first.
 const Setting = ({ client, field }: SettingProps): ReactNode => {
   const [draft, setDraft] = useState<FieldDraft>(() => initialDraft(field));
   const queries = useQueryClient();

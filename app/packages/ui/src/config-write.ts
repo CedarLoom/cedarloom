@@ -67,6 +67,7 @@ const postWrite = async (
       answer: { data, response },
       kept: null,
     });
+    void queries.invalidateQueries({ queryKey: ['overrides'] });
     // A user-scope feature set here changes the features read of every clone.
     if (target.path[0] === 'features') await queries.invalidateQueries({ queryKey: ['features'] });
     return { ok: true, findings: [] };

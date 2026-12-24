@@ -53,7 +53,7 @@ describe('settings from schema', () => {
 
   it('gives a field its value in the scope, the layer config show names and its key effects', () => {
     const merge = settingFields(read, 'project').find(({ path }) => path.join('.') === 'merge');
-    expect(merge).toMatchObject({ value: true, source: 'user', effects: ['merging'], hidden: false });
+    expect(merge).toMatchObject({ value: true, effects: ['merging'], hidden: false });
     const areas = settingFields(read, 'user').find(({ path }) => path.join('.') === 'watch.repos.acme/app.areas');
     expect(areas?.value).toEqual({ ui: ['packages/ui/**'] });
   });

@@ -58,10 +58,7 @@ const userOnly = async <T extends { repo: string | null }>(
  * The config routes' commands: in the clone of the watched repository `clone` names, from the watch list in memory for a
  * read and read now for a write; in the home folder without one, where only the user scope applies.
  */
-export const inClones = (
-  machine: Machine,
-  lists: ReturnType<typeof watchLists>,
-): { read: InClone; write: InClone; folder: (clone: string | undefined) => Promise<Opened<string | null>> } => {
+export const inClones = (machine: Machine, lists: ReturnType<typeof watchLists>): { read: InClone; write: InClone } => {
   const inClone =
     (listed: Listed): InClone =>
     async (clone, use, written) => {
@@ -72,8 +69,6 @@ export const inClones = (
   return {
     read: inClone(lists.read),
     write: inClone(lists.write),
-    // The real path of the clone's top, or null for the home folder without one.
-    folder: async (clone) => (clone === undefined ? { ok: true, value: null } : cloneRoot(lists.read, clone)),
   };
 };
 
