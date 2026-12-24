@@ -2,7 +2,10 @@ import {
   ChoiceLevel,
   ChoiceQuery,
   ChoiceRisk,
-  type CostWindow,
+  COST_SIZES,
+  COST_UNITS,
+  type CostSize,
+  type CostUnit,
   HistoryQuery,
   MeasureWindow,
   type Picks,
@@ -35,15 +38,15 @@ export const tasksSearch = (search: Record<string, unknown>): TasksSearch => ({
   order: oneOf(ORDER_NAMES, search['order']),
 });
 
-/** The window of Cost, whether it draws days or weeks, and its tab other than the first, `?tab=usage` or `?tab=groups`. */
+/** The size and unit Cost shows, all sizes in dollars where none is named, and its tab other than the first, `?tab=usage` or `?tab=groups`. */
 export type CostSearch = {
-  since?: CostWindow['since'] | undefined;
-  by?: CostWindow['by'] | undefined;
+  size?: CostSize | undefined;
+  unit?: CostUnit | undefined;
   tab?: 'usage' | 'groups' | undefined;
 };
 export const costSearch = (search: Record<string, unknown>): CostSearch => ({
-  since: oneOf(MeasureWindow.options, search['since']),
-  by: oneOf(['day', 'week'] as const, search['by']),
+  size: oneOf(COST_SIZES, search['size']),
+  unit: oneOf(COST_UNITS, search['unit']),
   tab: oneOf(['usage', 'groups'] as const, search['tab']),
 });
 

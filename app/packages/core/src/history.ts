@@ -52,7 +52,7 @@ export const revertable = (entry: HistoryEntry, entries: readonly HistoryEntry[]
 export const HistoryDocument = z.array(HistoryEntry);
 
 /** A read of the history: how far back it goes, as `cedarloom history --since` takes it. */
-export const HistoryQuery = z.strictObject({ since: z.enum(['24h', '7d', '30d']) });
+export const HistoryQuery = z.strictObject({ since: z.enum(['24h', '7d', '30d', '90d']) });
 export type HistoryQuery = z.infer<typeof HistoryQuery>;
 
 /** The entries in a window, newest first. */

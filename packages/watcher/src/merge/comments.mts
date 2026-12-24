@@ -94,6 +94,9 @@ export const QUEUE_LEFT = 'CedarLoom took this pull request out of the merge que
 export const QUEUE_KEPT = 'CedarLoom could not take this pull request out of the merge queue at';
 // The heading of the comment that leaves texts asking for changes that an account whose text does not count edited, which it lists, to the owner.
 export const EDITED_LEFT = 'CedarLoom leaves these edited texts to you at';
+// The heading of the comment that names the Done when rows of a head's pull request that are not met or not checked, once per head.
+export const ROWS_HELD = 'CedarLoom holds the merge for unmet Done when rows at';
+export const rowsComment = (head: string, rows: string[], more: number, needsHuman: string | null, gate: string | null) => `${ROWS_HELD} ${head}: the pull request says that these are not met or not checked.\n\n${fenced([...rows, ...(more ? [`and ${more} more`] : [])].join('\n'))}\n\nFix or check them and bring the pull request's text up to date${needsHuman === null ? '; it stays open until then, also where nobody is asked' : `, then remove \`${needsHuman}\``}. Or accept them as they are: ${gate === null ? '' : `run \`cedarloom gate approve ${gate}\`, which covers these rows and none written later, or `}merge it yourself.`;
 // The line that marks such a comment posted at never, which sets no needsHuman label.
 export const NO_LABEL = 'At `needsHuman` never it gets no owner label.';
 // The heading of each comment with which the watcher takes a default at needsHuman never in place of asking the owner; the choice

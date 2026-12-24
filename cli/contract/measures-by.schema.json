@@ -2,255 +2,179 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://cedarloom.github.io/cedarloom/schema/cli/measures-by.schema.json",
   "title": "cedarloom measures --json --by day|week",
-  "allOf": [
-    {
-      "type": "array",
-      "items": {
+  "type": "array",
+  "items": {
+    "type": "object",
+    "properties": {
+      "merges": {
+        "type": "integer",
+        "minimum": -9007199254740991,
+        "maximum": 9007199254740991
+      },
+      "firstTryRate": {
+        "type": "number"
+      },
+      "ownerStops": {
+        "type": "integer",
+        "minimum": -9007199254740991,
+        "maximum": 9007199254740991
+      },
+      "heldStarts": {
+        "type": "integer",
+        "minimum": -9007199254740991,
+        "maximum": 9007199254740991
+      },
+      "heldByReason": {
+        "type": "object",
+        "propertyNames": {
+          "type": "string"
+        },
+        "additionalProperties": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        }
+      },
+      "medianHours": {
         "type": "object",
         "properties": {
-          "tokensPerMerge": {
-            "type": "integer",
-            "minimum": -9007199254740991,
-            "maximum": 9007199254740991
-          },
-          "tokensPerMergeByAgent": {
-            "type": "object",
-            "propertyNames": {
-              "type": "string"
-            },
-            "additionalProperties": {
-              "type": "integer",
-              "minimum": -9007199254740991,
-              "maximum": 9007199254740991
-            }
-          },
-          "merges": {
-            "type": "integer",
-            "minimum": -9007199254740991,
-            "maximum": 9007199254740991
-          },
-          "firstTryRate": {
+          "claimToPr": {
             "type": "number"
           },
-          "runs": {
-            "type": "object",
-            "properties": {
-              "tasks": {
-                "type": "integer",
-                "minimum": -9007199254740991,
-                "maximum": 9007199254740991
-              }
-            },
-            "required": [
-              "tasks"
-            ]
+          "prToOwner": {
+            "type": "number"
           },
-          "window": {
-            "type": "object",
-            "properties": {
-              "since": {
-                "type": "string",
-                "format": "date-time",
-                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
-              },
-              "until": {
-                "type": "string",
-                "format": "date-time",
-                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
-              }
-            },
-            "required": [
-              "since",
-              "until"
-            ]
+          "ownerToMerge": {
+            "type": "number"
+          },
+          "claimToMerge": {
+            "type": "number"
           }
         },
         "required": [
-          "tokensPerMerge",
-          "tokensPerMergeByAgent",
-          "merges",
-          "firstTryRate",
-          "runs",
-          "window"
+          "claimToPr",
+          "prToOwner",
+          "ownerToMerge",
+          "claimToMerge"
+        ]
+      },
+      "ownerTouchesPerMerge": {
+        "type": "number"
+      },
+      "reverts": {
+        "type": "integer",
+        "minimum": -9007199254740991,
+        "maximum": 9007199254740991
+      },
+      "fixedAfterRate": {
+        "type": "number"
+      },
+      "addressedRate": {
+        "type": "object",
+        "propertyNames": {
+          "type": "string"
+        },
+        "additionalProperties": {
+          "type": "object",
+          "properties": {
+            "threads": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "addressed": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "rate": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "threads",
+            "addressed",
+            "rate"
+          ]
+        }
+      },
+      "roundGate": {
+        "type": "object",
+        "properties": {
+          "threads": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "wouldSkip": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "wouldSkipShare": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "threads",
+          "wouldSkip",
+          "wouldSkipShare"
+        ]
+      },
+      "runs": {
+        "type": "object",
+        "properties": {
+          "withOwner": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "withOwner"
+        ]
+      },
+      "footprintThreshold": {
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "window": {
+        "type": "object",
+        "properties": {
+          "since": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "until": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          }
+        },
+        "required": [
+          "since",
+          "until"
         ]
       }
     },
-    {
-      "type": "array",
-      "items": {
-        "type": "object",
-        "properties": {
-          "merges": {
-            "type": "integer",
-            "minimum": -9007199254740991,
-            "maximum": 9007199254740991
-          },
-          "firstTryRate": {
-            "type": "number"
-          },
-          "ownerStops": {
-            "type": "integer",
-            "minimum": -9007199254740991,
-            "maximum": 9007199254740991
-          },
-          "heldStarts": {
-            "type": "integer",
-            "minimum": -9007199254740991,
-            "maximum": 9007199254740991
-          },
-          "heldByReason": {
-            "type": "object",
-            "propertyNames": {
-              "type": "string"
-            },
-            "additionalProperties": {
-              "type": "integer",
-              "minimum": -9007199254740991,
-              "maximum": 9007199254740991
-            }
-          },
-          "medianHours": {
-            "type": "object",
-            "properties": {
-              "claimToPr": {
-                "type": "number"
-              },
-              "prToOwner": {
-                "type": "number"
-              },
-              "ownerToMerge": {
-                "type": "number"
-              },
-              "claimToMerge": {
-                "type": "number"
-              }
-            },
-            "required": [
-              "claimToPr",
-              "prToOwner",
-              "ownerToMerge",
-              "claimToMerge"
-            ]
-          },
-          "ownerTouchesPerMerge": {
-            "type": "number"
-          },
-          "reverts": {
-            "type": "integer",
-            "minimum": -9007199254740991,
-            "maximum": 9007199254740991
-          },
-          "fixedAfterRate": {
-            "type": "number"
-          },
-          "addressedRate": {
-            "type": "object",
-            "propertyNames": {
-              "type": "string"
-            },
-            "additionalProperties": {
-              "type": "object",
-              "properties": {
-                "threads": {
-                  "type": "integer",
-                  "minimum": -9007199254740991,
-                  "maximum": 9007199254740991
-                },
-                "addressed": {
-                  "type": "integer",
-                  "minimum": -9007199254740991,
-                  "maximum": 9007199254740991
-                },
-                "rate": {
-                  "type": "number"
-                }
-              },
-              "required": [
-                "threads",
-                "addressed",
-                "rate"
-              ]
-            }
-          },
-          "roundGate": {
-            "type": "object",
-            "properties": {
-              "threads": {
-                "type": "integer",
-                "minimum": -9007199254740991,
-                "maximum": 9007199254740991
-              },
-              "wouldSkip": {
-                "type": "integer",
-                "minimum": -9007199254740991,
-                "maximum": 9007199254740991
-              },
-              "wouldSkipShare": {
-                "type": "number"
-              }
-            },
-            "required": [
-              "threads",
-              "wouldSkip",
-              "wouldSkipShare"
-            ]
-          },
-          "runs": {
-            "type": "object",
-            "properties": {
-              "withOwner": {
-                "type": "integer",
-                "minimum": -9007199254740991,
-                "maximum": 9007199254740991
-              }
-            },
-            "required": [
-              "withOwner"
-            ]
-          },
-          "footprintThreshold": {
-            "type": [
-              "number",
-              "null"
-            ]
-          },
-          "window": {
-            "type": "object",
-            "properties": {
-              "since": {
-                "type": "string",
-                "format": "date-time",
-                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
-              },
-              "until": {
-                "type": "string",
-                "format": "date-time",
-                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
-              }
-            },
-            "required": [
-              "since",
-              "until"
-            ]
-          }
-        },
-        "required": [
-          "merges",
-          "firstTryRate",
-          "ownerStops",
-          "heldStarts",
-          "heldByReason",
-          "medianHours",
-          "ownerTouchesPerMerge",
-          "reverts",
-          "fixedAfterRate",
-          "addressedRate",
-          "roundGate",
-          "runs",
-          "footprintThreshold",
-          "window"
-        ]
-      }
-    }
-  ]
+    "required": [
+      "merges",
+      "firstTryRate",
+      "ownerStops",
+      "heldStarts",
+      "heldByReason",
+      "medianHours",
+      "ownerTouchesPerMerge",
+      "reverts",
+      "fixedAfterRate",
+      "addressedRate",
+      "roundGate",
+      "runs",
+      "footprintThreshold",
+      "window"
+    ]
+  }
 }
