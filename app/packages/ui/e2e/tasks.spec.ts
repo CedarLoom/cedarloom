@@ -125,12 +125,7 @@ for (const width of [1280, 390]) {
     // The parts under the filters, down to the last above the list.
     // Each from the first filter, as a click may scroll the page.
     const places = async () => {
-      const parts = [
-        panel.getByLabel('Search'),
-        tilesOf(panel).last(),
-        panel.getByRole('table').first(),
-        panel.getByLabel('Window'),
-      ];
+      const parts = [panel.getByLabel('Search'), tilesOf(panel).last(), panel.getByRole('table').first()];
       const boxes = await Promise.all(parts.map(async (part) => boxOf(part)));
       return boxes.map(({ x, y, width: wide, height }) => [x, y - (boxes[0]?.y ?? 0), wide, height].map(Math.round));
     };

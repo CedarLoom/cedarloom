@@ -396,7 +396,7 @@ test('the pages group into Work, Automate, Improve and System, the main content 
   await page.getByRole('button', { name: 'Light theme' }).click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
   await expect(page.getByRole('button', { name: 'Dark theme' })).toBeVisible();
-  await page.getByRole('radio', { name: '% left' }).check({ force: true });
+  await page.getByText('% left', { exact: true }).click();
   await page.reload();
   await expect(page.getByRole('radio', { name: '% left' })).toBeChecked();
   await accessible(page);

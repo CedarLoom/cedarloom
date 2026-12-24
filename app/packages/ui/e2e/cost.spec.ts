@@ -5,7 +5,6 @@ import { appServer } from './app-server.ts';
 import {
   target,
   accessible,
-  viewLink,
   filterButton,
   filterOptions,
   viewWith,
@@ -123,7 +122,7 @@ test('a chart tooltip names each series value on hover and keyboard focus, and C
   await expect(tip).toHaveText('2026-12-08claude-code1.2Mcodex62.5K');
   await page.mouse.move(0, 0);
   await expect(tip).toHaveCount(0);
-  await viewLink(page, 'Metrics').click();
+  await page.getByRole('tab', { name: 'Metrics', exact: true }).click();
   const pulls = panel.getByRole('img', { name: 'Pull requests per day' });
   await pulls.focus();
   await expect(tip).toHaveText('2026-12-03Opened0Merged0');
@@ -192,7 +191,7 @@ test('Cost and Metrics ask the server for the chosen repositories and say what t
     '/cost?repo=acme/site',
   );
   const panel = page.getByRole('main');
-  await viewLink(page, 'Metrics').click();
+  await page.getByRole('tab', { name: 'Metrics', exact: true }).click();
   await filterButton(page).click();
   await page.getByRole('button', { name: 'Clear', exact: true }).click();
   await page.getByRole('button', { name: 'Apply' }).click();
@@ -203,7 +202,7 @@ test('Cost and Metrics ask the server for the chosen repositories and say what t
   await filterButton(page).click();
   await expect.poll(() => filterOptions(page)).toEqual(['acme, all its repositories', 'acme/app', 'acme/site']);
   await page.keyboard.press('Escape');
-  await viewLink(page, 'Cost').click();
+  await page.getByRole('tab', { name: 'Cost', exact: true }).click();
   await expect.poll(() => asked).toContain('/api/cost?since=7d&by=day');
   await expect(panel.getByRole('table').first().locator('tbody tr')).toHaveCount(3);
   await filterButton(page).click();

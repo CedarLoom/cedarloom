@@ -103,5 +103,7 @@ test('the Metrics view shows where task time went when waits are present', async
     'https://github.com/acme/site/pull/9',
   );
   await expect(panel.getByRole('table').first().locator('tbody tr')).toHaveText(['acme/site#97.8 h1.5 h5 h0.8 h0.5 h']);
+  // Back at the top: the bar that stays there covers part of the tabs of a page scrolled a little.
+  await page.evaluate(() => scrollTo(0, 0));
   await accessibleInBoth(page);
 });
