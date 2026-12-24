@@ -2457,7 +2457,7 @@ msgstr "{name} {until, select, no {OK} near {near limit} limited {limited} keys 
 
 #. js-lingui-explicit-id
 msgid "ui.top.bell"
-msgstr "{count, plural, =0 {Nothing waits for you} one {# item waits for you} other {# items wait for you}}{complete, select, true {} other { in the reads so far; Home reads the rest}}"
+msgstr "{count, plural, =0 {Nothing waits for you} one {# item waits for you} other {# items wait for you}}{problems, plural, =0 {} one {, # of them a problem} other {, # of them problems}}{complete, select, true {} other { in the reads so far; the Inbox reads the rest}}"
 
 #. js-lingui-explicit-id
 msgid "ui.home.checks-more"
@@ -2514,14 +2514,6 @@ msgstr "Proposals could not be read"
 #. js-lingui-explicit-id
 msgid "ui.inbox.none"
 msgstr "{picked, select, group {Nothing in this group right now.} dismissed {Nothing is dismissed.} other {Nothing waits for you. Enjoy the quiet.}}"
-
-#. js-lingui-explicit-id
-msgid "ui.inbox.open"
-msgstr "Open inbox"
-
-#. js-lingui-explicit-id
-msgid "ui.inbox.close"
-msgstr "Close inbox"
 
 #. js-lingui-explicit-id
 msgid "ui.sidebar.link"

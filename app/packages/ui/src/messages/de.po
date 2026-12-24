@@ -2457,7 +2457,7 @@ msgstr "{name} {until, select, no {OK} near {nahe Grenze} limited {begrenzt} key
 
 #. js-lingui-explicit-id
 msgid "ui.top.bell"
-msgstr "{count, plural, =0 {Nichts wartet auf Sie} one {# Eintrag wartet auf Sie} other {# Einträge warten auf Sie}}{complete, select, true {} other { in den bisherigen Abfragen; Home fragt den Rest ab}}"
+msgstr "{count, plural, =0 {Nichts wartet auf Sie} one {# Eintrag wartet auf Sie} other {# Einträge warten auf Sie}}{problems, plural, =0 {} one {, davon # Problem} other {, davon # Probleme}}{complete, select, true {} other { in den bisherigen Abfragen; der Eingang fragt den Rest ab}}"
 
 #. js-lingui-explicit-id
 msgid "ui.home.checks-more"
@@ -2514,14 +2514,6 @@ msgstr "Vorschläge nicht gelesen"
 #. js-lingui-explicit-id
 msgid "ui.inbox.none"
 msgstr "{picked, select, group {In dieser Gruppe ist gerade nichts.} dismissed {Nichts ist verworfen.} other {Nichts wartet auf Sie. Genießen Sie die Ruhe.}}"
-
-#. js-lingui-explicit-id
-msgid "ui.inbox.open"
-msgstr "Eingang öffnen"
-
-#. js-lingui-explicit-id
-msgid "ui.inbox.close"
-msgstr "Eingang schließen"
 
 #. js-lingui-explicit-id
 msgid "ui.sidebar.link"
