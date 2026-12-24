@@ -6,7 +6,7 @@ import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import type { Check } from '@cedarloom/contracts/tracker';
-import { succeeded } from '../skills/workflow/scripts/wait-checks.mts';
+import { succeeded, waited } from '../skills/workflow/scripts/wait-checks.mts';
 
 const script = fileURLToPath(new URL('../skills/workflow/scripts/wait-checks.mts', import.meta.url));
 
@@ -54,14 +54,14 @@ test('wait checks: a check that failed to start, which gh files as pending, ends
 test('wait checks: a head whose required checks are not there or only skipped is no success, whatever other checks say', () => {
   const at = (...checks: [name: string, conclusion: string | null][]) => checks.map(([name, conclusion]) => ({ name, state: conclusion === null ? 'pending' : 'completed', conclusion }) as Check);
   const skipped: [string, string] = ['auto-merge', 'SKIPPED'], lint: [string, string] = ['lint', 'SUCCESS'];
-  assert.equal(succeeded(at(), []), false);
-  assert.equal(succeeded(at(skipped, ['bot', 'NEUTRAL']), []), false);
-  assert.equal(succeeded(at(skipped, lint), ['check']), false);
-  assert.equal(succeeded(at(lint, ['check', 'SKIPPED']), ['check']), false);
-  assert.equal(succeeded(at(lint, ['check', null]), ['check']), false);
-  assert.equal(succeeded(at(lint, ['check', 'FAILURE']), ['check']), false);
-  assert.equal(succeeded(at(skipped, ['check', 'SUCCESS']), ['check']), true);
-  assert.equal(succeeded(at(skipped, lint), []), true);
+  assert.equal(succeeded(at(), [], true), false);
+  assert.equal(succeeded(at(skipped, ['bot', 'NEUTRAL']), [], true), false);
+  assert.equal(succeeded(at(skipped, lint), ['check'], false), false);
+  assert.equal(succeeded(at(lint, ['check', 'SKIPPED']), ['check'], false), false);
+  assert.equal(succeeded(at(lint, ['check', null]), ['check'], false), false);
+  assert.equal(succeeded(at(lint, ['check', 'FAILURE']), ['check'], false), false);
+  assert.equal(succeeded(at(skipped, ['check', 'SUCCESS']), ['check'], false), true);
+  assert.equal(succeeded(at(skipped, lint), [], false), true);
 });
 
 test('wait checks: without -R the checks are read of the folder\'s origin, whatever repository a check links to', () => {
@@ -78,4 +78,31 @@ test('wait checks: a plan without branch rules requires none, and any other refu
   const refused = (why: string) => wait(green, `echo "gh: ${why} (HTTP 403)" >&2; exit 1`).status;
   assert.equal(refused('Upgrade to GitHub Pro or make this repository public to enable this feature.'), 0);
   assert.equal(refused('Resource not accessible by integration'), 2);
+});
+
+// The exit code of a wait whose reads answer as reads, one after another, for a base branch that requires check; quiet is the head no run is left of. Null once they are spent.
+async function through(...reads: { checks: [name: string, conclusion: string | null][]; quiet: string | null }[]) {
+  let i = 0;
+  const spent = new Error('spent');
+  const host = { checks: () => { if (i === reads.length) throw spent; return reads[i]!.checks.map(([name, conclusion]) => ({ name, state: conclusion === null ? 'pending' : 'completed', conclusion, url: '' }) as Check); }, required: () => ['check'], quietHead: () => reads[i]!.quiet };
+  try { return await waited('7', host, async () => { i += 1; }); } catch (e) { if (e === spent) return null; throw e; }
+}
+
+test('wait checks: a required check that ended skipped or neutral passes once no run of the head is left and the next read says so too', async () => {
+  for (const conclusion of ['SKIPPED', 'NEUTRAL']) {
+    const read = { checks: [['check', conclusion]] as [string, string][], quiet: 'a' };
+    assert.equal(await through(read), null);
+    assert.equal(await through(read, read), 0);
+    // A push in between: the skipped check may be older than the new head's run.
+    assert.equal(await through(read, { ...read, quiet: 'b' }), null);
+  }
+  assert.equal(await through(...[1, 2].map(() => ({ checks: [['lint', 'SUCCESS']] as [string, string][], quiet: 'a' }))), null);
+});
+
+test('wait checks: a required check skipped in the draft does not pass while a run of the head is queued or not there yet', async () => {
+  const skipped: [string, string][] = [['lint', 'SUCCESS'], ['check', 'SKIPPED']];
+  assert.equal(await through(...[1, 2, 3].map(() => ({ checks: skipped, quiet: null }))), null);
+  const early = { checks: skipped, quiet: 'a' };
+  assert.equal(await through(early, { checks: skipped, quiet: null }, early, { checks: [['lint', 'SUCCESS'], ['check', null]], quiet: null }, early), null);
+  assert.equal(await through(early, { checks: [['lint', 'SUCCESS'], ['check', 'FAILURE']], quiet: 'a' }), 1);
 });
