@@ -65,6 +65,7 @@ export { costGroups, costReport, flow, report } from './reports.ts';
 export {
   extensionAction,
   extensionApprove,
+  extensionReview,
   extensionInstallUrl,
   extensionList,
   extensionRemove,
@@ -120,5 +121,14 @@ export {
   triggerTest,
 } from './triggers.ts';
 export { type WatcherEvent, watchWatcher } from './watcher-events.ts';
-export { flowCatalog, flowDelete, flowList, flowPreview, flowSave, flowShow, flowValidate } from './flows.ts';
+export {
+  flowCatalog,
+  flowChain,
+  flowDelete,
+  flowList,
+  flowPreview,
+  flowSave,
+  flowShow,
+  flowValidate,
+} from './flows.ts';
 export { writeFileAtomic } from '@cedarloom/shared/atomic-write';

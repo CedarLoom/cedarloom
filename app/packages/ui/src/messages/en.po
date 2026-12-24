@@ -916,6 +916,10 @@ msgid "ui.plugins.replaces"
 msgstr "Takes the place of the copy installed from {source} and keeps its settings. Delete that copy with cedarloom ext remove {id}."
 
 #. js-lingui-explicit-id
+msgid "ui.plugins.waiting"
+msgstr "Version {version} waits for approval"
+
+#. js-lingui-explicit-id
 msgid "ui.plugins.approve"
 msgstr "Approve"
 
@@ -933,7 +937,7 @@ msgstr "{action, select, approve {Confirm approving {id}} update {Confirm updati
 
 #. js-lingui-explicit-id
 msgid "ui.plugins.confirm.prompt"
-msgstr "{action, select, approve {Approve {id} at its pinned commit? Its code runs as you with your files and network.} update {Update {id} from its source repository? A new commit clears approval until approved again.} remove {Remove {id} from the local extension store?} other {Run {action} for {id}?}}"
+msgstr "{action, select, approve {Approve {id} at its pinned commit? Its code runs as you with your files and network.} update {Update {id} from its source repository? An approved version stays in use until you approve the new one.} remove {Remove {id} from the local extension store?} other {Run {action} for {id}?}}"
 
 #. js-lingui-explicit-id
 msgid "ui.plugins.confirm.button"
@@ -961,7 +965,7 @@ msgstr "Revoked {action} of {id}: the app asks before each run again."
 
 #. js-lingui-explicit-id
 msgid "ui.plugins.done"
-msgstr "{action, select, install {Installed {id}.} approve {Approved {id}.} update {Updated {id}.} remove {Removed {id}.} other {Updated {id}.}}"
+msgstr "{action, select, install {Installed {id}.} approve {Approved {id}.} update {Fetched {id} from its source repository.} remove {Removed {id}.} other {Updated {id}.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.plugins.url.warning.label"
@@ -969,7 +973,7 @@ msgstr "Unreviewed outside code warning"
 
 #. js-lingui-explicit-id
 msgid "ui.plugins.url.warning"
-msgstr "Extensions installed from a URL are unreviewed outside code. Installing also approves the extension immediately, so its code runs as you with your files and network. Only install repositories you have reviewed."
+msgstr "Extensions installed from a URL are unreviewed outside code. Nothing of it runs until you approve it under Installed, where you first see what it loads and runs."
 
 #. js-lingui-explicit-id
 msgid "ui.plugins.url.repo.label"
@@ -1001,7 +1005,7 @@ msgstr "Enter a git repository URL and extension id to preview the CLI command."
 
 #. js-lingui-explicit-id
 msgid "ui.plugins.url.install"
-msgstr "Install and approve from URL"
+msgstr "Install from URL"
 
 #. js-lingui-explicit-id
 msgid "ui.skip"
@@ -2756,6 +2760,78 @@ msgid "ui.task.live.after"
 msgstr "After flow run {run}"
 
 #. js-lingui-explicit-id
+msgid "ui.flows.chain.new"
+msgstr "New chain"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.chain.custom-name"
+msgstr "Custom chain"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.chain.settings"
+msgstr "Chain settings"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.chain.id"
+msgstr "Chain ID"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.chain.readonly"
+msgstr "Built-in chains are read-only."
+
+#. js-lingui-explicit-id
+msgid "ui.flows.chain.missing"
+msgstr "Not available"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.chain.steps"
+msgstr "Steps of {flow}, in order"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.chain.next"
+msgstr "When a run of {flow} ends done or merged, the next flow starts on each issue the run filed, or on its own issue if it filed none."
+
+#. js-lingui-explicit-id
+msgid "ui.flows.chain.moved"
+msgstr "{flow} is now flow {at} of {total}"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.chain.add-label"
+msgstr "Next flow"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.chain.add"
+msgstr "Add"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.chain.limit"
+msgstr "A chain runs two or three flows."
+
+#. js-lingui-explicit-id
+msgid "ui.flows.chain.delete-title"
+msgstr "Delete flow chain"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.chain.delete-confirm"
+msgstr "Delete the chain {id} from your user folder? Its flows stay. It cannot be undone."
+
+#. js-lingui-explicit-id
+msgid "ui.flows.uses.reading"
+msgstr "Reading what uses it…"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.uses.none"
+msgstr "No chain, trigger or default uses it."
+
+#. js-lingui-explicit-id
+msgid "ui.flows.uses.some"
+msgstr "These use it and start no run of it after the delete:"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.uses.kind"
+msgstr "{kind, select, chains {Chains} triggers {Triggers} defaults {Defaults} other {Configs not read}}"
+
+#. js-lingui-explicit-id
 msgid "ui.flows.empty"
 msgstr "No flow templates found."
 
@@ -3057,7 +3133,7 @@ msgstr "{name} (copy)"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.edit.stale-notice"
-msgstr "This template changed on disk while you were editing."
+msgstr "This flow changed on disk while you were editing."
 
 #. js-lingui-explicit-id
 msgid "ui.flows.edit.reload"
