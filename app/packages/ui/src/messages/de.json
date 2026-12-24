@@ -1578,6 +1578,28 @@
     "ui.flows.canvas.zoom-in": ["Vergrößern"],
     "ui.flows.canvas.zoom-out": ["Verkleinern"],
     "ui.flows.chain-links": ["Flows, die ", ["chain"], " der Reihe nach ausführt"],
+    "ui.flows.chain.add": ["Hinzufügen"],
+    "ui.flows.chain.add-label": ["Nächster Flow"],
+    "ui.flows.chain.custom-name": ["Eigene Kette"],
+    "ui.flows.chain.delete-confirm": [
+      "Die Kette ",
+      ["id"],
+      " aus deinem Benutzerordner löschen? Ihre Flows bleiben. Das lässt sich nicht rückgängig machen."
+    ],
+    "ui.flows.chain.delete-title": ["Flow-Kette löschen"],
+    "ui.flows.chain.id": ["Ketten-ID"],
+    "ui.flows.chain.limit": ["Eine Kette führt zwei oder drei Flows aus."],
+    "ui.flows.chain.missing": ["Nicht verfügbar"],
+    "ui.flows.chain.moved": [["flow"], " ist jetzt Flow ", ["at"], " von ", ["total"]],
+    "ui.flows.chain.new": ["Neue Kette"],
+    "ui.flows.chain.next": [
+      "Endet ein Lauf von ",
+      ["flow"],
+      " mit „done“ oder „merged“, startet der nächste Flow auf jedem Issue, das der Lauf angelegt hat, sonst auf dem eigenen Issue."
+    ],
+    "ui.flows.chain.readonly": ["Standardketten sind schreibgeschützt."],
+    "ui.flows.chain.settings": ["Ketteneinstellungen"],
+    "ui.flows.chain.steps": ["Schritte von ", ["flow"], " der Reihe nach"],
     "ui.flows.chains-label": ["Flow-Ketten"],
     "ui.flows.check.checking": ["Prüfe…"],
     "ui.flows.check.idle": ["Unverändert"],
@@ -1679,7 +1701,7 @@
     "ui.flows.edit.script-command": ["Befehl"],
     "ui.flows.edit.script-mode": ["Was der Skriptschritt ausführt"],
     "ui.flows.edit.skill": ["Skill"],
-    "ui.flows.edit.stale-notice": ["Diese Vorlage wurde während der Bearbeitung auf der Festplatte geändert."],
+    "ui.flows.edit.stale-notice": ["Dieser Flow wurde während der Bearbeitung auf der Festplatte geändert."],
     "ui.flows.edit.step-id": ["Schritt-ID"],
     "ui.flows.edit.strategy": ["Strategie"],
     "ui.flows.edit.target": ["Ziel"],
@@ -1747,6 +1769,21 @@
     "ui.flows.tab": [["tab", "select", { "diagram": ["Diagramm"], "definition": ["Definition"], "other": [["tab"]] }]],
     "ui.flows.transitions": ["Übergänge"],
     "ui.flows.triggers-link": ["Auslöser"],
+    "ui.flows.uses.kind": [
+      [
+        "kind",
+        "select",
+        {
+          "chains": ["Ketten"],
+          "triggers": ["Trigger"],
+          "defaults": ["Standards"],
+          "other": ["Nicht gelesene Konfigurationen"]
+        }
+      ]
+    ],
+    "ui.flows.uses.none": ["Keine Kette, kein Trigger und kein Standard nutzt sie."],
+    "ui.flows.uses.reading": ["Es wird gelesen, was sie nutzt…"],
+    "ui.flows.uses.some": ["Diese nutzen sie und starten danach keinen Lauf mehr davon:"],
     "ui.gates.act": [["decision", "select", { "approve": ["Freigeben"], "other": ["Ablehnen"] }]],
     "ui.gates.ask": [
       [

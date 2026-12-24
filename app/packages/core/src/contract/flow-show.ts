@@ -1,3 +1,4 @@
-import { FlowShow } from '../flows.ts';
+import { z } from 'zod';
+import { FlowChainShow, FlowShow } from '../flows.ts';
 
-export const readers = [FlowShow];
+export const readers = [z.union([FlowShow, FlowChainShow])];

@@ -1484,6 +1484,28 @@
     "ui.flows.canvas.zoom-in": ["Zoom in"],
     "ui.flows.canvas.zoom-out": ["Zoom out"],
     "ui.flows.chain-links": ["Flows ", ["chain"], " runs, in order"],
+    "ui.flows.chain.add": ["Add"],
+    "ui.flows.chain.add-label": ["Next flow"],
+    "ui.flows.chain.custom-name": ["Custom chain"],
+    "ui.flows.chain.delete-confirm": [
+      "Delete the chain ",
+      ["id"],
+      " from your user folder? Its flows stay. It cannot be undone."
+    ],
+    "ui.flows.chain.delete-title": ["Delete flow chain"],
+    "ui.flows.chain.id": ["Chain ID"],
+    "ui.flows.chain.limit": ["A chain runs two or three flows."],
+    "ui.flows.chain.missing": ["Not available"],
+    "ui.flows.chain.moved": [["flow"], " is now flow ", ["at"], " of ", ["total"]],
+    "ui.flows.chain.new": ["New chain"],
+    "ui.flows.chain.next": [
+      "When a run of ",
+      ["flow"],
+      " ends done or merged, the next flow starts on each issue the run filed, or on its own issue if it filed none."
+    ],
+    "ui.flows.chain.readonly": ["Built-in chains are read-only."],
+    "ui.flows.chain.settings": ["Chain settings"],
+    "ui.flows.chain.steps": ["Steps of ", ["flow"], ", in order"],
     "ui.flows.chains-label": ["Flow chains"],
     "ui.flows.check.checking": ["Checking…"],
     "ui.flows.check.idle": ["Unchanged"],
@@ -1580,7 +1602,7 @@
     "ui.flows.edit.script-command": ["Command"],
     "ui.flows.edit.script-mode": ["What the script step runs"],
     "ui.flows.edit.skill": ["Skill"],
-    "ui.flows.edit.stale-notice": ["This template changed on disk while you were editing."],
+    "ui.flows.edit.stale-notice": ["This flow changed on disk while you were editing."],
     "ui.flows.edit.step-id": ["Step ID"],
     "ui.flows.edit.strategy": ["Strategy"],
     "ui.flows.edit.target": ["Target"],
@@ -1644,6 +1666,16 @@
     "ui.flows.tab": [["tab", "select", { "diagram": ["Diagram"], "definition": ["Definition"], "other": [["tab"]] }]],
     "ui.flows.transitions": ["Transitions"],
     "ui.flows.triggers-link": ["Triggers"],
+    "ui.flows.uses.kind": [
+      [
+        "kind",
+        "select",
+        { "chains": ["Chains"], "triggers": ["Triggers"], "defaults": ["Defaults"], "other": ["Configs not read"] }
+      ]
+    ],
+    "ui.flows.uses.none": ["No chain, trigger or default uses it."],
+    "ui.flows.uses.reading": ["Reading what uses it…"],
+    "ui.flows.uses.some": ["These use it and start no run of it after the delete:"],
     "ui.gates.act": [["decision", "select", { "approve": ["Approve"], "other": ["Reject"] }]],
     "ui.gates.ask": [
       [
