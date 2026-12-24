@@ -42,13 +42,13 @@ const OWNER: Record<string, [call: string, refusal: RegExp]> = {
 const SESSION = [
   'start', 'stop', 'status', 'statusline', 'logs', 'list', 'resources', 'take', 'handback', 'cancel', 'poll', 'clean', 'hold', 'release', 'answer', 'ready-check',
   'issue new', 'issue view', 'issue edit', 'issue split', 'issue block', 'claim', 'claim release', 'watch remove', 'watch list', 'pause', 'merge off', 'update',
-  'config show', 'config compare', 'config schema', 'capabilities', 'setup', 'lint', 'doctor', 'accounts', 'usage', 'health', 'mishaps', 'todo', 'report', 'tasks', 'inventory', 'inventory diff', 'export',
+  'config show', 'config compare', 'config schema', 'capabilities', 'setup', 'lint', 'doctor', 'accounts', 'usage', 'health', 'mishaps', 'todo', 'report', 'tasks', 'task', 'pr', 'inventory', 'inventory diff', 'export',
   'choices', 'history', 'measures', 'scores', 'score', 'triage', 'improvements', 'kaizen improve', 'overview', 'batch', 'batch start', 'batch drop', 'queue', 'queue add',
   'queue move', 'queue remove', 'model', 'model choices', 'attention list', 'attention seen', 'attention resolve', 'attention restore', 'bench init', 'bench run',
   'bench add', 'bench remove', 'bench list', 'bench suggest', 'bench rescore', 'bench screen', 'bench clean', 'bench report', 'bench promote', 'ext add', 'ext list',
   'ext update', 'ext revoke', 'ext view', 'ext remove', 'backlog fetch', 'backlog propose', 'proposals list', 'proposals file', 'proposals dismiss',
   'proposals restore', 'flow list', 'flow catalog', 'flow show', 'flow validate', 'flow resolve', 'flow preview', 'triggers list', 'triggers events',
-  'triggers preview', 'triggers test', 'triggers run', 'notify test', 'guard list', 'guard test', 'run show', 'run list', 'run artifact', 'run log',
+  'triggers preview', 'triggers test', 'triggers run', 'notify test', 'guard list', 'guard test', 'guard lock', 'run show', 'run list', 'run artifact', 'run log',
 ];
 // The watcher script's own, beside the commands above that the cedarloom command passes on to it.
 const SCRIPT = ['actions', 'clones', 'end', 'memory', 'sensitive'];

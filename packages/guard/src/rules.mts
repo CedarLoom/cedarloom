@@ -9,12 +9,13 @@ import { Refused, resolveConfig } from '@cedarloom/config/config';
 import { type RuleId, type RuleProvider, RULES } from '@cedarloom/config/guard-rules';
 import { hookConfig } from '@cedarloom/config/hook-config';
 import { removalOkFor } from '@cedarloom/config/hook-settings';
-import { DEFAULT_AGENT } from '@cedarloom/hosts/registry';
+import { DEFAULT_AGENT, HOSTS } from '@cedarloom/hosts/registry';
 import { escaped, printableJson } from '@cedarloom/shared/child';
 import { help } from '@cedarloom/shared/help';
 import { FORGES, load } from './forges.mts';
 import { decide, type Decision, type GuardLoaded } from './guard-core.mts';
 import { judgeOf } from './judges.mts';
+import { LOCK_STATES, locksOn, lockStates } from './lock.mts';
 import { askNothing } from './lookups.mts';
 import { providerOf, textOf } from './texts.mts';
 
@@ -108,12 +109,13 @@ const say = (text: string): void => { process.stdout.write(`${text}\n`); };
 async function main([verb, ...rest]: string[]): Promise<void> {
   const { values, positionals } = parseArgs({ args: rest, allowPositionals: true, options: { json: { type: 'boolean' }, repo: { type: 'string' }, path: { type: 'string' } } });
   const loaded = await hookConfig('guard', '.', process.env);
-  let on = 'warning' in loaded || loaded.settings.features.guard;
+  const lock = lockStates(), locked = locksOn(lock);
+  let on = locked || 'warning' in loaded || loaded.settings.features.guard;
   if (verb === 'list' && !positionals.length && values.path === undefined) {
-    if (values.repo !== undefined) on = resolveConfig({ project: null, repo: values.repo, env: process.env }).features.guard;
+    if (values.repo !== undefined) on = locked || resolveConfig({ project: null, repo: values.repo, env: process.env }).features.guard;
     const rules = await ruleRows(passesIn(loaded));
-    if (values.json) return say(printableJson({ on, locked: false, repo: values.repo ?? null, rules }, 2));
-    say(`the guard is ${on ? 'on' : 'off'} and not locked on this machine`);
+    if (values.json) return say(printableJson({ on, locked, lock, repo: values.repo ?? null, rules }, 2));
+    say(`the guard is ${on ? 'on' : 'off'}; ${lock.map(({ agent, state, problems }) => `${HOSTS[agent].name}: ${LOCK_STATES[state]}${problems.length ? ` (${problems.join('; ')})` : ''}`).join(', ')}`);
     for (const r of rules) say(`${r.id.padEnd(26)}${`${r.action}${r.row ? ` (actions.${r.row})` : r.state === 'locked' ? ' (locked)' : ''}`.padEnd(30)}${r.match.map((m) => m.check).join('; ')}${r.logs ? `. Logged: ${r.logs}` : ''}`);
     return;
   }
@@ -121,7 +123,7 @@ async function main([verb, ...rest]: string[]): Promise<void> {
   if (verb !== 'test' || values.repo !== undefined || positionals.length > 1 || (command === undefined) === (values.path === undefined)) throw new Refused('usage: rules.mts list | test, see --help');
   const none: Answer = { outcome: 'passes', otherwise: null, rule: null, reason: null, asks: [], rules: [] };
   const found = !on ? none : command === undefined ? await writeAnswer(values.path!, loaded) : await answer({ tool: 'Bash', input: { command } }, loaded);
-  if (values.json) return say(printableJson({ on, locked: false, ...found }, 2));
+  if (values.json) return say(printableJson({ on, locked, ...found }, 2));
   if (!on) return say('passes: the guard is off');
   say(found.outcome === 'depends' ? `depends: refused, or ${found.otherwise} by what this did not ask: ${escaped(found.asks.join('; '))}` : found.outcome);
   if (found.reason) say(escaped(found.reason));

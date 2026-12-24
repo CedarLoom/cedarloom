@@ -4,7 +4,7 @@ Each refusal of the [guard](github.md#guard) ends with the id of its rule in bra
 
 - The id is stable: the [action log](../monitor.md#action-log) records it, and it stays when the text of a refusal changes.
 - A setting passes a rule at the levels the config gives it ([Levels and actions](../watcher/config.md#levels-and-actions)). A rule without one refuses every session.
-- A locked rule guards the guard itself: no setting may ever pass it.
+- A locked rule guards the guard itself: no setting may ever pass it. An administrator can also [lock the whole guard](#lock-the-guard).
 - `Logged` names the calls of a rule that pass and leave a line in `watcher.log`.
 
 <!-- generated:guard-rules -->
@@ -16,7 +16,7 @@ Each refusal of the [guard](github.md#guard) ends with the id of its rule in bra
 | `graphql-unread` | general | A GraphQL query from a file or stdin, or one the shell fills in | none |
 | `comment-unmarked` | general | A comment, a note or a review text on a watched repository without the agent line | none |
 | `guard-error` | general | A call whose check failed, or any call while the guard cannot run | none, locked |
-| `guard-files` | general | A write of the user config or of the hooks' compiled code, also through a link or a folder above it | none, locked |
+| `guard-files` | general | A write of the user config, of the hooks' compiled code or of the lock's files, also through a link or a folder above it | none, locked |
 | `guard-switch` | general | A change of a host's hook or plugin switch, a write of the installed plugin, and an agent started with other settings | none, locked |
 | `owner-files` | general | A write of the watcher's overrides.json, the user's flow templates or the extension store | none |
 | `git-alias-unread` | git | A git alias set from the environment, by a value the shell fills in, or through a long chain of aliases | none |
@@ -24,7 +24,7 @@ Each refusal of the [guard](github.md#guard) ends with the id of its rule in bra
 | `git-tag-push` | git | A git push that names a tag or sends all tags, by its words or by the settings of the repository | `actions.release` |
 | `git-push-unread` | git | A git push that may hold a tag, where the guard cannot tell | `actions.release` |
 | `cedarloom-merge` | cedarloom | cedarloom merge of a pull request, and cedarloom gate approve and reject | none |
-| `guard-settings` | cedarloom | cedarloom config set of features.guard, or of a key above it, outside the project scope | none, locked |
+| `guard-settings` | cedarloom | cedarloom config set of guard, features.guard or a key above one outside the project scope, and a call whose key or command the shell fills in, which may name one | none, locked |
 | `cedarloom-owner-settings` | cedarloom | cedarloom config set of an owner setting outside the project scope, ext set, merge on, watch add, resume, cap, and flow save and delete of a user template | none |
 | `cedarloom-config-edit` | cedarloom | cedarloom config set of any other setting, and triggers enable, disable and remove, outside the project scope | `actions.configEdits` |
 | `cedarloom-model` | cedarloom | cedarloom model, but its list and choices | none |
@@ -79,6 +79,40 @@ Each refusal of the [guard](github.md#guard) ends with the id of its rule in bra
 | `linear-body` | linear | A write of an issue's description by another program than cedarloom | `actions.removals` |
 | `linear-owner-label` | linear | A label change by the API, which names labels by id | none |
 <!-- /generated:guard-rules -->
+
+## Lock the guard
+
+Without a lock, `features.guard: false` in the user config switches the guard off. With the lock an administrator sets, no setting of the user or a project does: the agent runs a second guard hook from settings and code only the administrator can write. The lock works for Claude Code and Codex on Linux. OpenCode, Antigravity and Copilot CLI have none, and a worker in a container runs outside the lock of its host.
+
+`cedarloom guard lock` prints the files, and the steps to set the lock up, update it and remove it. It writes nothing. The administrator runs the steps in a terminal, outside every agent session.
+
+| File | What it holds |
+| --- | --- |
+| `/etc/cedarloom/plugin/` | A copy of the plugin, whose guard the lock runs |
+| `/etc/cedarloom/guard.json` | The locked settings: `features.guard` |
+| `/etc/cedarloom/guard.sh` | Starts the guard |
+| `/etc/claude-code/managed-settings.d/50-cedarloom.json` | The hook of Claude Code ([managed settings](https://code.claude.com/docs/en/managed-settings)) |
+| `/etc/codex/requirements.toml` | The hook of Codex ([hooks](https://learn.chatgpt.com/docs/hooks)), beside the administrator's other requirements |
+
+- **Settings.** The guard is off only where the user config and `guard.json` both say so. The user config may be stricter than `guard.json`. The levels and `actions` of the config count as before.
+- **Hooks.** The lock adds a hook and leaves every other one on. The plugin's own guard hook goes on beside it and writes the logs; where the user config switches that one off, the locked guard writes them.
+- **Node.js.** The lock needs a Node.js only an administrator can write, such as one of the system's packages in `/usr/bin`. Where there is none, the command prints how to install one into `/etc/cedarloom`.
+- **Environment.** Node.js starts with an empty environment and loads code from the locked copy alone. The session's variables reach the guard as data, so it knows which host `gh` asks. It asks the `gh` and `git` on the session's `PATH`, so what it looks up, such as a label with your consent, is as safe as the folders there. The home folder comes from the system's user database. `XDG_CONFIG_HOME`, `XDG_STATE_HOME` and `CEDARLOOM_STATE_DIR` count only as `guard.sh` sets them; the command prints them in where they are set.
+- **Start of the hook.** Claude Code's locked settings empty `LD_PRELOAD`, `LD_AUDIT` and `LD_LIBRARY_PATH` for the session and its commands; a command that needs one sets it itself. Codex has no such setting and starts a hook through the user's shell, so its lock also depends on what that shell reads: the environment Codex starts in, and the shell's start files such as `~/.zshenv`. The guard refuses a session that starts an agent with a variable that changes this, and `cedarloom doctor` tries the hook through the same shell.
+- **Update.** `cedarloom update` does not touch the copy. `cedarloom doctor` compares the guard's code in both and asks for an update only where it differs.
+- **Policy from elsewhere.** Claude Code reads one source of managed settings. Where an organization sets its policy from the server or by device management, Claude Code ignores the file: add the hook to that policy. `cedarloom doctor` does not see this.
+
+What a broken file does:
+
+| File | Effect |
+| --- | --- |
+| `guard.json` missing, broken or with an unknown key | The guard stays on |
+| `guard.sh`, the copy or Node.js missing or broken | Every shell and file call of the agent is refused |
+| Claude Code's file is no JSON | Claude Code does not start |
+| The user may not read Claude Code's file | Claude Code warns and runs without the lock |
+| Codex's file is no TOML, or the user may not read it | Codex does not start |
+
+`cedarloom doctor` names each of these faults, a file, folder or Node.js that others can write, and a hook that lets a planted change of the guard's settings through ([doctor](../cli/doctor.md)). Remove the agents' files before the folder.
 
 ## Extensions
 
