@@ -15,10 +15,10 @@ import {
 } from '@cedarloom/use-cases';
 import { type Remembered } from './last-answer.ts';
 
-/** What the watcher routes act on: the cedarloom and gh commands and CedarLoom's bench runs. */
+/** What the watcher routes act on: the cedarloom and git commands and CedarLoom's bench runs. */
 export interface Machine {
   exec: Exec;
-  /** Runs the cedarloom and gh commands in a folder: a watched repository's clone. */
+  /** Runs the cedarloom and git commands in a folder: a watched repository's clone. */
   execIn: (cwd: string) => Exec;
   /** Runs a cedarloom command that prints bytes, such as a run's artifact. */
   execBytes: ExecBytes;

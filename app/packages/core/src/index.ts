@@ -151,7 +151,6 @@ export {
   MarkAction,
   ISSUE_REF_IN_TEXT,
   IssueRef,
-  NeedsOwner,
   Owner,
   OwnerSteps,
   OwnerStepsResult,
@@ -206,7 +205,7 @@ export {
   type TimeCause,
   WAIT_CAUSES,
 } from './measures.ts';
-export { PullList, PullListResult, PullQuery, PullView, PullViewResult } from './pulls.ts';
+export { NeedsOwner, PullList, PullListResult, PullQuery, PullView, PullViewResult } from './pulls.ts';
 export {
   Improvements,
   DismissType,

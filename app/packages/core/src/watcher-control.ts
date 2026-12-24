@@ -63,19 +63,6 @@ export const OwnerStepsResult = OwnerSteps.extend({ findings: z.array(Finding) }
 const OWNER = String.raw`[A-Za-z0-9][A-Za-z0-9-]{0,38}`;
 export const Owner = z.string().regex(new RegExp(`^${OWNER}$`));
 
-/** The open pull requests labeled needs-owner. */
-export const NeedsOwner = z.strictObject({
-  pullRequests: z.array(
-    z.strictObject({
-      repo: RepoName,
-      number: z.number().int(),
-      title: z.string(),
-      url: z.url({ protocol: /^https$/ }),
-    }),
-  ),
-});
-export type NeedsOwner = z.infer<typeof NeedsOwner>;
-
 /**
  * The repositories the watcher polls, each with its work mode and the real
  * path of its clone, the top folder of a Git working tree where Settings acts, null without one; a warning

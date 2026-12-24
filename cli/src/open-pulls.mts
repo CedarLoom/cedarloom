@@ -54,16 +54,19 @@ async function openLists(repos: string[], polled: PolledPulls | null, local: boo
   });
 }
 
-// The open pull requests of login in repos, each with its head branch, by repository and number. A read that fails warns.
+// The open pull requests of login in repos, each with its head branch, and those of every author with the needs-human label, both by repository
+// and number. A read that fails warns.
 export async function openRows(repos: string[], { login, names, polled, owned, watcher, local }: Sources) {
   const value = <T,>(answer: T | Error | undefined, what: string): T | undefined => {
     if (answer instanceof Error) warn(`${what} not read: ${answer.message}`);
     return answer instanceof Error ? undefined : answer;
   };
   const read = await openLists(repos, polled, local);
-  const mine = repos.flatMap((repo, k) => (value(read[k], `${repo}: open pull requests`)?.[0]?.prs ?? []).filter((p) => p.author?.login === login).map((p) => ({ repo, p })));
+  const open = repos.flatMap((repo, k) => (value(read[k], `${repo}: open pull requests`)?.[0]?.prs ?? []).map((p) => ({ repo, p })));
+  const mine = open.filter(({ p }) => p.author?.login === login);
   const comments = await storedEach<{ author: string | null; body: string }[]>('issues', 'comments', mine.map(({ repo, p }) => ({ repo, args: [repo, p.number, false] })));
-  return mine.map(({ repo, p }, k) => {
+  const byNumber = (a: { repo: string; number: number }, b: { repo: string; number: number }) => a.repo.localeCompare(b.repo) || a.number - b.number;
+  const rows = mine.map(({ repo, p }, k) => {
     const key = `${repo}#${p.number}`.toLowerCase();
     const reason = needsHumanOf(p, key, (names.get(repo) as Labels).needsHuman, owned);
     const found = value(comments[k], `${repo}#${p.number}: comments`);
@@ -86,5 +89,7 @@ export async function openRows(repos: string[], { login, names, polled, owned, w
       cap: reason?.cap ?? null,
     };
     return { row, branch: p.headRefName };
-  }).sort((a, b) => a.row.repo.localeCompare(b.row.repo) || a.row.number - b.row.number);
+  }).sort((a, b) => byNumber(a.row, b.row));
+  const needsHuman = open.filter(({ repo, p }) => labelled(p, (names.get(repo) as Labels).needsHuman)).map(({ repo, p }) => ({ repo, number: p.number, title: p.title, url: p.url })).sort(byNumber);
+  return { rows, needsHuman };
 }

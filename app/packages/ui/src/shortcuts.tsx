@@ -28,20 +28,12 @@ const Printed = (read: {
   </Load>
 );
 
-// The open pull requests labeled needs-owner in the repositories of these owners, searched again when they change; gh
-// reads them apart from the watcher.
-const Pulls = ({ client, owners }: { client: Api; owners: string[] }): ReactNode =>
-  owners.length === 0 ? (
-    <Empty>{text('ui.shortcuts.none')}</Empty>
-  ) : (
-    <Load
-      key={owners.join(' ')}
-      queryKey={['needs-owner', owners]}
-      request={() => client.GET('/api/needs-owner', { params: { query: { owner: owners } } })}
-      reads="owner"
-    >
-      {({ pullRequests }) =>
-        pullRequests.length === 0 ? (
+// The open pull requests labeled needs-owner in the watched repositories, whoever opened them.
+const Pulls = ({ client }: { client: Api }): ReactNode => (
+  <Load queryKey={['needs-owner']} request={() => client.GET('/api/needs-owner')} reads="pulls">
+    {({ pullRequests, findings }) => (
+      <WithFindings findings={findings}>
+        {pullRequests.length === 0 ? (
           <Empty>{text('ui.shortcuts.none')}</Empty>
         ) : (
           <List>
@@ -51,10 +43,11 @@ const Pulls = ({ client, owners }: { client: Api; owners: string[] }): ReactNode
               </List.Item>
             ))}
           </List>
-        )
-      }
-    </Load>
-  );
+        )}
+      </WithFindings>
+    )}
+  </Load>
+);
 
 // Per repository the watcher polls, its work mode and the menu that changes it, and their needs-owner pull requests; the shell's read of the repositories, which the filter shares,
 // reads them anew after a change.
@@ -76,11 +69,7 @@ const Repos = ({ client, watched }: { client: Api; watched: WatchedRepos }): Rea
           </WithFindings>
         </Section>
         <Section title={text('ui.shortcuts.needs-owner')}>
-          {/* shortcut: more than 10 owners show the first 10; page the search when a machine watches more. */}
-          <Pulls
-            client={client}
-            owners={[...new Set(repos.map(({ repo }) => repo.split('/')[0] ?? ''))].slice(0, 10)}
-          />
+          <Pulls client={client} />
         </Section>
       </Stack>
     )}
