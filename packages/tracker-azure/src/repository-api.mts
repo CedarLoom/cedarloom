@@ -243,7 +243,7 @@ export const azureApi = (customRun?: Run, now: () => number = Date.now) => {
       }
     },
   });
-  const reqJson = <T,>(method: string, url: string, opts?: { body?: unknown }): T => http.send<T>(method, url, opts).data;
+  const reqJson = <T,>(method: string, url: string, opts?: { headers?: Record<string, string>; body?: unknown }): T => http.send<T>(method, url, opts).data;
   const reqCachedJson = <T,>(url: string, cached: boolean): T => http.get<T>(url, { cached });
   const reqText = http.text;
 

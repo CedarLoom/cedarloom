@@ -1,6 +1,9 @@
 // The writes to Azure DevOps: pull requests and their merge, labels, comments, reviewers and threads, and the rerun of a build.
+import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { basename } from 'node:path';
 import type { RepositoryProvider } from '@cedarloom/contracts/tracker';
-import { httpError } from '@cedarloom/providers/tracker/http';
+import { httpError, uploadBelow, uploadImages } from '@cedarloom/providers/tracker/http';
 import { azureLinks, originFromCwd } from './links.mts';
 import { API_VERSION, type AzureApi, type AzurePr, type AzureThread, enc, isSystemComment, NIL_GUID, targetOf, validateId, validateSha } from './repository-api.mts';
 import { teamMembersOf } from './repository-rules.mts';
@@ -20,7 +23,14 @@ export const azureWrites = (api: AzureApi) => {
       return azureLinks.webUrl(repo, { kind: 'pullRequest', number: created.pullRequestId });
     },
 
-    uploadPullRequestImages: () => { throw new Error('the Azure DevOps provider uploads no pictures'); },
+    // https://learn.microsoft.com/en-us/rest/api/azure/devops/git/pull-request-attachments/create: the host reads an attachment by its
+    // name, so each upload has a name of its own.
+    uploadPullRequestImages: (repo, n, bodyFile, files) => {
+      const t = targetOf(repo), pr = `${t.gitApi}/pullrequests/${validateId(n, 'pull request')}`;
+      uploadImages(bodyFile, files,
+        (file) => uploadBelow(t.base, reqJson<{ url?: string }>('POST', `${pr}/attachments/${enc(`${randomUUID()}-${basename(file)}`)}?api-version=${API_VERSION}`, { headers: { 'Content-Type': 'application/octet-stream' }, body: readFileSync(file) }).url),
+        (body) => { reqJson('PATCH', `${pr}?api-version=${API_VERSION}`, { body: { description: body } }); });
+    },
     stackPullRequest: () => { throw new Error('Azure DevOps has no stacked pull requests'); },
     mergeStack: () => { throw new Error('Azure DevOps has no stacked pull requests'); },
 
