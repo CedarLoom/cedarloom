@@ -106,6 +106,7 @@ const GITEA_REPOSITORY_SUPPORT = (api: string): Partial<Record<RepositoryRow, Su
   stacks: STACKS,
 });
 
+const ONE_COMMENT = { level: 'emulated', note: "one comment holds the review's text and its line comments" } as const;
 // The repository providers by name: whether each is experimental, whether the guard refuses its owner steps (guarded), the variables
 // of its CLI, the trigger events it reports and the matrix rows it does not support natively.
 export const REPOSITORY_PROVIDERS: Record<string, HostedProvider<RepositoryRow>> = {
@@ -114,6 +115,7 @@ export const REPOSITORY_PROVIDERS: Record<string, HostedProvider<RepositoryRow>>
     mergeMethods: { level: 'emulated', note: "a ruleset's allowed merge methods; the repository's merge settings are not read" },
   } },
   gitlab: { experimental: true, guarded: true, env: GL_ENV, supportedEvents: REPOSITORY_EVENTS, support: {
+    reviewPullRequest: ONE_COMMENT,
     requiredChecks: { level: 'emulated', note: 'a required pipeline shows in the merge state, not as named checks' },
     repositorySettings: { level: 'emulated', note: 'Pipelines must succeed alone' },
     linearHistory: { level: 'emulated', note: "the project's fast-forward merge method" },
@@ -133,6 +135,7 @@ export const REPOSITORY_PROVIDERS: Record<string, HostedProvider<RepositoryRow>>
   } },
   gitea: { experimental: true, guarded: true, env: GITEA_ENV, supportedEvents: REPOSITORY_EVENTS, support: {
     ...GITEA_REPOSITORY_SUPPORT(GITEA_API),
+    reviewPullRequest: ONE_COMMENT,
     enqueuePullRequest: { level: 'unbuilt', note: 'Gitea 29.0 (unreleased) adds a merge queue API', source: GITEA_API, issue: 2519 },
     dequeuePullRequest: { level: 'unbuilt', note: 'Gitea 29.0 (unreleased) adds a merge queue API', source: GITEA_API, issue: 2519 },
     mergeQueue: { level: 'unbuilt', note: 'Gitea 29.0 (unreleased) adds a merge queue API', source: GITEA_API, issue: 2519 },
@@ -141,6 +144,7 @@ export const REPOSITORY_PROVIDERS: Record<string, HostedProvider<RepositoryRow>>
   } },
   forgejo: { experimental: true, guarded: true, env: FORGEJO_ENV, supportedEvents: REPOSITORY_EVENTS, support: {
     ...GITEA_REPOSITORY_SUPPORT(FORGEJO_API),
+    reviewPullRequest: ONE_COMMENT,
     activeWorkflows: { level: 'emulated', note: "the workflow files of the default branch; a disabled one counts too", source: FORGEJO_API },
     runJobs: { level: 'host', note: "Forgejo 15 has no API that lists a run's jobs; 16 lists them without steps, so a failed one is one failed step, and 17 gives each failed job's steps", source: FORGEJO_API },
     jobLog: { level: 'host', note: 'Forgejo 15 has no API that reads a job log; 16 and later have one', source: FORGEJO_API },
@@ -151,6 +155,7 @@ export const REPOSITORY_PROVIDERS: Record<string, HostedProvider<RepositoryRow>>
     mergeStack: NO_STACK_OP('no stack feature'),
   } },
   azure: { experimental: true, guarded: true, env: AZURE_ENV, supportedEvents: AZURE_EVENTS, support: {
+    reviewPullRequest: ONE_COMMENT,
     'release.published': { level: 'host', note: 'Azure Repos has no releases' },
     alertTool: NO_ALERT_TOOL,
     alertUpdates: NO_ALERT_TOOL,
@@ -249,6 +254,10 @@ export type ComparedFile = { path: string; previousPath: string | null; status: 
 // line and commit it was written on, each null where the forge names none.
 export type ReviewComment = Post & { thread: string; bot: boolean; path: string | null; line: number | null; commit: string | null };
 export type Thread = { id: string; comment: string | null; bot: boolean; author: string | null; path: string; line: number | null; left?: true; outdated: boolean; url: string; body: string; answeredBy: string | null };
+// A comment of a review on a line of a file, by the line's number at the reviewed head.
+export type LineComment = { path: string; line: number; body: string };
+// The text of a review and its line comments as one comment, for a host without such a review.
+export const asOneComment = (body: string, comments: LineComment[]): string => [body, ...comments.map((c) => `\`${c.path}:${c.line}\`\n\n${c.body}`)].join('\n\n');
 // A label added to (labeled) or removed from (unlabeled) a pull request, by the label's name, and when.
 // by: the login that did it, null where the provider's API does not name it.
 type LabelEvent = { event: 'labeled' | 'unlabeled'; label: string; at: string; by: string | null };
@@ -451,6 +460,9 @@ export type RepositoryProvider = RepositoryLinks & {
   // thread: the opening comment's id, as unresolvedThreads names it, of a comment in a thread that can be resolved.
   pullRequestComments(repo: string, n: number, cached: boolean): (Post & { thread?: string })[];
   pullRequestLabelEvents(repo: string, n: number, cached: boolean): LabelEvent[];
+  // Submits one review of head on pull request n that neither approves nor asks for changes: body as its text and each of comments on its
+  // line of head's side of the diff. A host without such a review gets one comment that holds them all.
+  reviewPullRequest(repo: string, n: number, head: string, body: string, comments: LineComment[]): void;
   // Its unresolved review threads, each by its opening comment; a reply in a comment's thread, returning the reply's link; and a
   // thread's resolve. repo null: the current folder's repository.
   unresolvedThreads(repo: string | null, n: number | string): Thread[];

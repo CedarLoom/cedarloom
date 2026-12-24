@@ -13,6 +13,8 @@ import {
   FlowAccessError,
   FlowValidationError,
   isAgentStep,
+  loopOf,
+  loopRounds,
   nextStep,
   TRANSITION_OUTCOMES,
   templateAt,
@@ -372,7 +374,9 @@ function defaultCreateWorkspace(step: FanOutFlowStep, index: number, root?: stri
 }
 
 type RunResources = {
-  // The fix rounds the run's gate leaves: entering a fix step past them ends the run escalated.
+  // The fix rounds of the run's gate, and those it leaves: entering a fix step past them, or the fix of a review loop in the loop's last
+  // round, ends the run escalated.
+  readonly fixRounds: number;
   fixRoundsLeft: number;
   readonly usedWorkspaces: Set<string>;
   readonly createdWorkspaces: string[];
@@ -487,9 +491,13 @@ async function runGraph(
   try {
     let cur = byId.get(graph.entry);
     if (!cur) throw new FlowValidationError(`unknown entry step: ${graph.entry}`);
+    // The round of the review loop the run is in: a fix of the loop leads to the next, any other way to its first review starts anew.
+    const loop = loopOf(graph.steps);
+    let round = 0, from: string | null = null;
 
     for (;;) {
-      if (cur.kind !== 'end' && cur.role === 'fix' && resources.fixRoundsLeft-- <= 0) {
+      if (cur.id === loop?.first.id) round = from === loop.fix.id ? round + 1 : 1;
+      if (cur.kind !== 'end' && cur.role === 'fix' && (loop ? round >= loopRounds(loop, resources.fixRounds) : resources.fixRoundsLeft-- <= 0)) {
         trace.push({ stepId: cur.id, kind: cur.kind, outcome: 'escalated' });
         return { terminalStepId: cur.id, terminalOutcome: 'escalated', stepsExecuted, trace, outputs };
       }
@@ -577,6 +585,7 @@ async function runGraph(
         trace.push({ stepId: cur.id, kind: cur.kind, outcome, output: res.output });
       }
 
+      from = cur.id;
       cur = nextStep({ steps: [...graph.steps] }, cur.id, outcome);
     }
   } finally {
@@ -725,7 +734,7 @@ function limiterOf(opts: { limiter?: WorkerLimiter | undefined; maxWorkers?: num
   return opts.limiter ?? new WorkerLimiter(opts.maxWorkers ?? 16);
 }
 
-const freshResources = (fixRounds: number): RunResources => ({ fixRoundsLeft: fixRounds, usedWorkspaces: new Set<string>(), createdWorkspaces: [], customWorkspaces: [] });
+const freshResources = (fixRounds: number): RunResources => ({ fixRounds, fixRoundsLeft: fixRounds, usedWorkspaces: new Set<string>(), createdWorkspaces: [], customWorkspaces: [] });
 
 async function cleanup(resources: RunResources, cleanupWorkspace: ExecuteFlowOptions['cleanupWorkspace']): Promise<void> {
   for (const ws of resources.createdWorkspaces) {

@@ -232,6 +232,9 @@ test('gitlab: every RepositoryProvider operation keeps the contract against docu
   assert.throws(() => callOp('removePullRequestLabel', 'o/r', 133, 'cl:needs-human'), /HTTP 404/);
   assert.equal(callOp('commentPullRequest', 'o/r', 133, 'Note'), 'https://gitlab.com/marcel.amirault/test-project/-/merge_requests/133#note_306');
 
+  callOp('reviewPullRequest', 'o/r', 133, 'a'.repeat(40), 'Two findings', [{ path: 'src/a.ts', line: 3, body: 'broken' }]);
+  assert.ok(JSON.stringify(calls.at(-1)).includes('src/a.ts:3'));
+
   // Verify every single operation on the provider was exercised.
   const missing = Object.keys(on).filter((k) => !exercised.has(k));
   assert.deepEqual(missing, []);

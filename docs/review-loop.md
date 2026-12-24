@@ -101,6 +101,34 @@ Example: a reviewer reports "the parser accepts an empty name". The session find
 - The recheck runs on the verifier ([Model map](plugins/index.md#model-map)).
 - A watcher follow-up worker runs one recheck on its own commits in place of this loop, on the agent file's model, only on a pull request whose flow reviews and that no review follow-up covers; a critical fix runs the critical flow instead ([Follow-ups](watcher/follow-ups.md#follow-ups)).
 
+## The review loop of a flow
+
+A [flow template](workflow.md#the-default-flow) of your own can hold a review loop: it reviews the whole change, fixes what the review found, and reviews the whole change again, until a round finds nothing or the rounds are used up. Its first review step names it with `loop`; `rounds` is 1 to 10, 3 by default (`"loop": {}`).
+
+```json
+{ "id": "review", "kind": "skill", "skill": "workflow", "writeAccess": "read-only", "role": "review", "modelRole": "review", "loop": { "rounds": 3 },
+  "transitions": { "approved": "security", "findings": "security-findings", "escalated": "left", "fail": "failed" } },
+{ "id": "security", "kind": "skill", "skill": "workflow", "writeAccess": "read-only", "role": "securityReview", "modelRole": "review",
+  "transitions": { "approved": "gate", "findings": "fix", "escalated": "left", "fail": "failed" } },
+{ "id": "security-findings", "kind": "skill", "skill": "workflow", "writeAccess": "read-only", "role": "securityReview", "modelRole": "review",
+  "transitions": { "approved": "fix", "findings": "fix", "escalated": "left", "fail": "failed" } },
+{ "id": "fix", "kind": "skill", "skill": "workflow", "writeAccess": "workspace", "role": "fix", "transitions": { "ok": "review", "fail": "failed" } },
+{ "id": "left", "kind": "end", "writeAccess": "read-only", "outcome": "escalated" }
+```
+
+- A template holds one loop, outside parallel branches, with one review step, one fix step that writes and goes back to it by `ok`, and no recheck step. Script steps and one security review on each way may stand between the two. Each of its review steps needs an `escalated` transition to an end with the outcome `escalated`.
+- The class's gates stay the minimum: the loop runs at least one round more than the class's `fixRounds`, a security review where the class asks for one, and a class whose `review` is 0 leaves the loop out. The loop counts its fixes by its rounds, not by `fixRounds`. The last round has no fix.
+- Before a round's review the watcher pushes the head and opens the run's pull request where there is none. While the loop runs, the poll leaves the pull request alone.
+- The watcher posts the Blocking and Important findings of a round as one review with a comment on each line. A finding on a line the diff does not show goes on the first changed line of its file and names its own line; one on a file the pull request does not change goes in the review's text. On a host other than GitHub the findings are one comment.
+- `reviewFindings` ([Keys](watcher/config.md#keys)) holds here too. Under `"summary"`, a finding on security, by a security review or on a [sensitive path](watcher/follow-ups.md#sensitive-paths) gets no line comment: the review names its id, severity and file, and the answer to it leaves out its reason. The fix and the next review get the full text.
+- The fix answers each finding: fixed, or rejected with a reason. A finding without an answer fails the step. The watcher posts each answer in the finding's thread once the head is pushed, and resolves the thread.
+- The fix also gets the open review threads of people whose text counts ([Trusted text](#trusted-text)). A fixed one is answered and resolved. A rejected one is answered and stays open, as does any thread a person wrote in whose finding is rejected, or that a person wrote in since the fix started.
+- Each review is a new worker, whose brief lists the findings so far with their answers. It reports a rejected one again only with a new case, under its old id.
+- The loop ends the run `escalated`, with the reason in `cedarloom run show`, when it used up its rounds, or sooner: a finding is still there after its fix, came back in a later round, is reported again without a new case, or is reported after a second rejection. The pull request then goes to you, or at `needsHuman` `"never"` stays open and unmerged. A reviewer that gives an old defect a new id is not noticed; the rounds still bound the loop.
+- Where a gate sends a new head back to the review, the rounds are counted anew, and the findings so far stay known.
+
+Example: round 1 finds `r1-1` and `r1-2`. The fix changes the code for `r1-1` and rejects `r1-2` with the line that guards it. Round 2 knows both answers, finds nothing, and the run goes on to its gate.
+
 ## Verdict freshness
 
 Each review records a verdict on the tree it reviewed ([Reviewers](plugins/index.md#reviewers)). For a new head of the pull request, `packages/config/src/verdict.mts` decides what that verdict is worth. It merges the default branch's moves since the review into the reviewed tree (`git merge-tree`, the review's merge base as the merge base) and compares the result with the head's tree. The merge and the comparison run without the tree's attributes and with fixed merge and diff settings, so neither a merge driver, the repository's git config nor its `.gitmodules` can change them; a repository with its own attributes file (`.git/info/attributes`) gets a review.

@@ -111,8 +111,10 @@ export function decidePull(p: PullPoll, h: PullHold, queueOf: () => QueueState):
     // to stand by its verdicts (runs/facts.mts mergeHead): another head is the run's to judge or review again. Its review gate holds
     // the merge as for any pull request, and a head it still fails gets the poll's review follow-ups, which end with you.
     const holder = flowRuns.find((r) => r.status === 'open');
-    runHeld = holder !== undefined && mergeHead(holder) !== pr.headRefOid && (d.action === 'merge' || d.action === 'review' || (d.action === 'follow-up' && 'review' in d && d.review));
-    if (runHeld) d = { action: 'skip', reason: `its flow run ${holder!.runId} judges ${pr.headRefOid}` };
+    // While the run is in its review loop, whose own fixes push the next heads, it holds the pull request whatever the decision.
+    const looping = holder?.steps.at(-1)?.round !== undefined && d.action !== 'skip';
+    runHeld = looping || (holder !== undefined && mergeHead(holder) !== pr.headRefOid && (d.action === 'merge' || d.action === 'review' || (d.action === 'follow-up' && 'review' in d && d.review)));
+    if (runHeld) d = { action: 'skip', reason: `its flow run ${holder!.runId} ${looping ? 'is in its review loop' : `judges ${pr.headRefOid}`}` };
     // A review gate's approval counts from the forge alone where a worker could have written its run's journal, open or ended (unapproved).
     if (d.action === 'merge') {
       const why = unapproved(runsBehind(poll, repo, pr), (run) => unsandboxed(poll.jobs, run.startedAt ?? ''), repo, pr.number, pr.headRefOid);

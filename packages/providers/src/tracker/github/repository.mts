@@ -551,6 +551,7 @@ export const github = (run: Run): RepositoryProvider => {
       const { owner, name } = ownerName(repo ?? HERE);
       return parsed(gh('api', 'graphql', '--paginate', '-f', `query=${THREADS}`, ...(repo ? ['-f', `owner=${owner}`, '-f', `name=${name}`] : ['-F', `owner=${owner}`, '-F', `name=${name}`]), '-F', `n=${n}`, '--jq', UNRESOLVED));
     },
+    reviewPullRequest: (repo, n, head, body, comments) => { run(['api', '-X', 'POST', `repos/${repo}/pulls/${n}/reviews`, '--input', '-', '--silent'], JSON.stringify({ commit_id: head, event: 'COMMENT', body, comments: comments.map((c) => ({ ...c, side: 'RIGHT' })) })); },
     replyInThread: (repo, n, comment, body) => run(['api', '-X', 'POST', `repos/${repo ?? HERE}/pulls/${n}/comments/${comment}/replies`, '--input', '-', '--jq', '.html_url'], JSON.stringify({ body })).trim(),
     resolveThread: (id) => { graphql(RESOLVE, { id }); },
 

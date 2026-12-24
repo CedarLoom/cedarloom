@@ -149,10 +149,11 @@ export const completedOf = (state: RunState): CompletedStep[] => state.steps.fil
 // Whether the last start of step at place in state is still open.
 export const running = (state: RunState, step: string, place: Place) => state.steps.findLast((s) => s.step === step && atPlace(s, place))?.status === 'running';
 
-// Records the start of step at place, unless a start of it there is still open (a poll that stopped while it ran); gives whether it did.
-export function started(runId: string, step: FlowStep, place: Place): boolean {
+// Records the start of step at place, in round of the review loop where it stands in one, unless a start of it there is still open (a poll that
+// stopped while it ran); gives whether it did.
+export function started(runId: string, step: FlowStep, place: Place, round?: number): boolean {
   if (running(reduceRun(runId, readJournal(runId).events), step.id, place)) return false;
-  appendEvent(runId, { event: 'step.started', step: step.id, kind: step.kind, ...placeFields(place) });
+  appendEvent(runId, { event: 'step.started', step: step.id, kind: step.kind, ...(round === undefined ? {} : { round }), ...placeFields(place) });
   return true;
 }
 

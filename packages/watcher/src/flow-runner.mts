@@ -16,7 +16,7 @@
 import { existsSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { configFacts } from '@cedarloom/config/config';
-import { BRANCH_SUCCESS_OUTCOMES, type FlowStep, FlowValidationError, isAgentStep, namedOutputs, whenOf } from '@cedarloom/config/flow';
+import { BRANCH_SUCCESS_OUTCOMES, type FlowStep, FlowValidationError, isAgentStep, loopOf, namedOutputs, whenOf } from '@cedarloom/config/flow';
 import type { Status } from '@cedarloom/contracts/session';
 import type { TerminalOutcome } from '@cedarloom/contracts/trigger-events';
 import { DECISION_CHANGE_QUESTION, isApprovedDecisionAnswer } from '@cedarloom/flow/decisions';
@@ -35,6 +35,7 @@ import { type AgentStep, agentStepsOf, branchTree, completedOf, mergeTargets, ty
 import { settlesFirst, settleTicket } from './runs/class.mts';
 import { instructionOf, readsPr, runPlan } from './runs/plan.mts';
 import { dropHandOff, handOff, handOffBranch, pushPullRequest } from './runs/push.mts';
+import { loopEnd, nextRound, postAnswers, postFindings, readThreads, roundOf } from './runs/review-loop.mts';
 import { runGate, runScript } from './runs/scripts.mts';
 import { Skipped, skipWhy } from './runs/skips.mts';
 import { flowStepEnded, recordStart } from './runs/step-ends.mts';
@@ -83,12 +84,13 @@ export async function advanceFlowRun(runId: string, hooks: FlowHooks = {}): Prom
   }
   let settled: ReturnType<typeof settleTicket> = null;
   try {
-    const plan = runPlan(state);
+    const plan = runPlan(state), loop = loopOf(plan.steps);
+    const start = (step: FlowStep, place: Place) => started(runId, step, place, nextRound(reduceRun(runId, readJournal(runId).events), loop, step));
     // Sets up a step's occurrence before its start is recorded; one that throws records the start first, so the step's end with the
     // error closes it.
     const settingUp = (step: FlowStep, place: Place, setUp: () => void) => {
       try { setUp(); } catch (e) {
-        started(runId, step, place);
+        start(step, place);
         throw e;
       }
     };
@@ -99,6 +101,28 @@ export async function advanceFlowRun(runId: string, hooks: FlowHooks = {}): Prom
       const fails = failsAt(now, plan, why, true);
       if (fails) throw new FlowValidationError(fails);
       return forgeHolds(now, plan, id);
+    };
+    // Brings the run's pull request to where the review loop's next step starts: before a round's review the head is pushed and the answers of the
+    // round before are posted, before its fix the round's findings. False where the forge does not give an untrusted run its gates.
+    const postRound = (step: FlowStep): boolean => {
+      const now = reduceRun(runId, readJournal(runId).events), why = hooks.untrusted?.(now);
+      if (why) {
+        const fails = failsAt(now, plan, why);
+        if (fails) throw new FlowValidationError(fails);
+        if (!forgeHolds(now, plan, step.id)) return false;
+      }
+      if (step.id === loop?.fix.id) { postFindings(now); return true; }
+      const decisionCheck = checkDecisionChange(runId, now, flowWorktree(runId), step.id, hooks);
+      if (decisionCheck === 'pending') return false;
+      if (decisionCheck === 'rejected') throw new FlowValidationError('the owner kept the existing group decision');
+      pushPullRequest(runId, now);
+      postAnswers(reduceRun(runId, readJournal(runId).events));
+      return true;
+    };
+    const unread = (id: string, e: unknown) => {
+      if (!(e instanceof Unread)) throw e;
+      log(`${state.repo} flow run ${runId} step ${id}: ${e.message}, tried again next poll`, 'warn');
+      return false;
     };
     const out = await advanceFlow(plan, {
       completed: completedOf(state),
@@ -150,7 +174,7 @@ export async function advanceFlowRun(runId: string, hooks: FlowHooks = {}): Prom
             return STEP_PENDING;
           }
           if (why !== null) {
-            started(runId, step, place);
+            start(step, place);
             return { outcome: 'ok', output: new Skipped(why) };
           }
         }
@@ -161,7 +185,12 @@ export async function advanceFlowRun(runId: string, hooks: FlowHooks = {}): Prom
           if (!now.gates[`${step.id}.${ctx.occurrence}`]) started(runId, step, place);
           return runGate(runId, now, step, ctx.occurrence, hooks);
         }
-        started(runId, step, place);
+        if (!hooks.pullRequest && (step.id === loop?.first.id || step.id === loop?.fix.id) && !running(now, step.id, place)) {
+          let posted = false;
+          settingUp(step, place, () => { try { posted = postRound(step); } catch (e) { posted = unread(step.id, e); } });
+          if (!posted) return STEP_PENDING;
+        }
+        start(step, place);
         // An agent step waits for its worker, which the next poll starts (queueFlowSteps) and whose end records the step's (flowStepEnded).
         if (isAgentStep(step)) return STEP_PENDING;
         // An untrusted run with a gate a person decides fails at its first gate, before that gate pushes, and the journal's word that a
@@ -184,8 +213,7 @@ export async function advanceFlowRun(runId: string, hooks: FlowHooks = {}): Prom
             now = reduceRun(runId, readJournal(runId).events);
             if (step.kind === 'gate') return pullRequestGate(runId, now, step);
           } catch (e) {
-            if (!(e instanceof Unread)) throw e;
-            log(`${now.repo} flow run ${runId} step ${step.id}: ${e.message}, tried again next poll`, 'warn');
+            unread(step.id, e);
             return STEP_PENDING;
           }
         }
@@ -195,8 +223,14 @@ export async function advanceFlowRun(runId: string, hooks: FlowHooks = {}): Prom
       },
     });
     if (settled === 'returned') endFlowRun(runId, 'done', undefined, hooks);
-    // A run that ends not ready says what the ready check found, which `cedarloom run show` prints.
-    else if (out.status === 'done' && endsNow(out.terminalOutcome, out.terminalStepId)) endFlowRun(runId, out.terminalOutcome, out.terminalOutcome === 'not-ready' ? reduceRun(runId, readJournal(runId).events).steps.at(-1)?.reason : undefined, hooks);
+    // A run that ends not ready says what the ready check found, and one its review loop ended why, which `cedarloom run show` prints. The loop's last
+    // findings are on the pull request before the run ends.
+    else if (out.status === 'done' && endsNow(out.terminalOutcome, out.terminalStepId)) {
+      const now = reduceRun(runId, readJournal(runId).events);
+      let posted = true;
+      if (loop && !hooks.pullRequest) try { postFindings(now); } catch (e) { posted = unread(out.terminalStepId, e); }
+      if (posted) endFlowRun(runId, out.terminalOutcome, out.terminalOutcome === 'not-ready' ? now.steps.at(-1)?.reason : loop && out.terminalOutcome === 'escalated' ? loopEnd(now, plan, loop, out.terminalStepId) : undefined, hooks);
+    }
   } catch (e) {
     const now = reduceRun(runId, readJournal(runId).events);
     // A step that threw in a parallel branch or as a fanOut target fails its branch or target alone (packages/flow/src/flow-exec.mts).
@@ -353,11 +387,18 @@ export function queueFlowSteps(poll: Poll, repos: [string, string | undefined][]
       // told from others' (ends.mts retryOnce).
       let text: string, asks: boolean;
       const outputs = join(outputsRoot(runId), ...place.branchPath, placeName(step.id, place));
+      // The fix of a review loop's round also gets the open review threads of people, read as it starts.
+      const round = step.role === 'fix' ? roundOf(state, step.id) : undefined;
+      let briefed: AgentStep = p;
+      if (round !== undefined) try {
+        readThreads(state, round, step.id, cfg.trustedAuthors);
+        briefed = { ...p, state: reduceRun(runId, readJournal(runId).events) };
+      } catch (e) { return hold(`${what} waits for its worker: ${message(e)}`); }
       try {
         asks = topLevel(p) && cfg.resumeOnReply && state.tracker === null;
         // The step's own outputs folder, made anew: only the outputs its text names are copied in (valueOf).
         rmSync(outputs, { recursive: true, force: true });
-        text = briefOf(p, read.thread, 'usage' in room && room.usage ? configFacts(cfg, room.candidate.agent, room.usage) : '', asks, hands ? handOffBranch(runId) : null, outputs, canRead);
+        text = briefOf(briefed, read.thread, 'usage' in room && room.usage ? configFacts(cfg, room.candidate.agent, room.usage) : '', asks, hands ? handOffBranch(runId) : null, outputs, canRead);
       } catch (e) { return fail(message(e)); }
       let pushed = false;
       try {

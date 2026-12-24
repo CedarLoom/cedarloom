@@ -53,7 +53,7 @@ export {
   type Points,
 } from './flow-points.mts';
 export { whenUnmet } from './flow-when.mts';
-export { canReach, canReachInclusive, GATE_PASS_OUTCOMES, maxConcurrentWorkers, reachableIds, stepWorkerDemand } from './flow-graph.mts';
+export { canReach, canReachInclusive, type FlowLoop, GATE_PASS_OUTCOMES, loopOf, loopRounds, maxConcurrentWorkers, reachableIds, stepWorkerDemand } from './flow-graph.mts';
 export { skipsReview, stepAt, templateAt, effectiveGateFor, verifyWriteDominance, verifyTightenOnly } from './flow-checks.mts';
 export { RUN_VARIABLES, STEP_VARIABLE_FIELDS, variableOf, namedOutputs, fillPlaceholders, verifyPlaceholders } from './flow-placeholders.mts';
 export { type ValidateFlowOptions, validateFlowTemplate, type FlowChain, CHAIN_GO_ON, isChain, validateChain, isInstructionName } from './flow-schema.mts';

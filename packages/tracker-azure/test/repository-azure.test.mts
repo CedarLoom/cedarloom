@@ -361,6 +361,9 @@ test('azure repository: exercises all RepositoryProvider operations against offi
     assert.throws(() => call('removePullRequestLabel', repo, 22, 'cl:needs-human'), /HTTP 404/);
     assert.equal(call('commentPullRequest', repo, 22, 'Note'), 'https://dev.azure.com/acme/web/_git/app/pullrequest/22?_a=overview&discussionId=77');
 
+    call('reviewPullRequest', repo, 22, 'a'.repeat(40), 'Two findings', [{ path: 'src/a.ts', line: 3, body: 'broken' }]);
+    assert.ok(JSON.stringify(calls.at(-1)!.body).includes(JSON.stringify('Two findings\n\n`src/a.ts:3`\n\nbroken').slice(1, -1)));
+
     // Assert every single RepositoryProvider operation was exercised.
     const missing = Object.keys(on).filter((k) => !exercised.has(k));
     assert.deepEqual(missing, []);

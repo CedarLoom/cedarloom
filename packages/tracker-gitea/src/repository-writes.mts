@@ -1,6 +1,6 @@
 // The writes to Gitea and Forgejo: pull requests and their merge, labels, comments, reviewers and threads, and the rerun of a run.
 import { giteaBase, isGiteaName } from '@cedarloom/contracts/origins';
-import type { RepositoryProvider } from '@cedarloom/contracts/tracker';
+import { asOneComment, type RepositoryProvider } from '@cedarloom/contracts/tracker';
 import { fileForm, httpError, uploadBelow, uploadImages } from '@cedarloom/providers/tracker/http';
 import { COMMIT_SHA, type GiteaApi, type GtLabel, type GtPr, type GtReviewComment, isUnsupportedStatus, positiveId, repoPath } from './api.mts';
 import { linksOf, originFromCwd } from './links.mts';
@@ -48,6 +48,7 @@ export const giteaWrites = ({ flavor, http, get, send, all }: GiteaApi) => ({
     send('POST', `/repos/${repoPath(repo)}/pulls/${positiveId(n, 'pull request number')}/requested_reviewers`, { reviewers: users, team_reviewers: teams });
   },
 
+  reviewPullRequest(repo, n, _head, body, comments) { this.commentPullRequest!(repo, n, asOneComment(body, comments)); },
   replyInThread: (repo, _n, comment, body) => {
     const own = repo ?? originFromCwd(linksOf(flavor));
     const id = positiveId(comment, 'review comment id');

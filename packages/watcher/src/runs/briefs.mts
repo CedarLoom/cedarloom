@@ -27,6 +27,7 @@ import { DRAFT_BRIEF_MAX, draftBriefLines, runDraft, writesDraft } from './draft
 import { bodyOf, closingOf, issueHome, issueSize, issuesOf, runSandbox, runStart, TEXT, unbuilt } from './facts.mts';
 import { type AgentStep, mergeTargetsOf, type Place, planStep } from './places.mts';
 import { authors, instructionOf, runPlan } from './plan.mts';
+import { loopBrief, roundOf } from './review-loop.mts';
 import { fillText } from './scripts.mts';
 import type { Text as TicketText } from './ticket.mts';
 const { pullRequestFields: PR_FIELDS, screenshots: SCREENSHOTS, flowDraft: FLOW_DRAFT } = workerTools;
@@ -123,6 +124,7 @@ export function briefOf({ state, step, place, occurrence, tree }: AgentStep, thr
     draftReadPath = join(outputs, 'draft.json');
     writeFileSync(draftReadPath, `${JSON.stringify(currentDraft, null, 2)}\n`, { mode: 0o600 });
   }
+  const round = isAgentStep(step) ? roundOf(state, step.id) : undefined;
   const dec = decisionStateOf(state);
   const owes = owesDecisionRecord(state, dec);
   let nextDecision: string | null = null;
@@ -146,6 +148,7 @@ export function briefOf({ state, step, place, occurrence, tree }: AgentStep, thr
     ...draftBriefLines(currentDraft, draftReadPath),
     ...(step.text ? ['', fillText(step.text, state.runId, state, outputs)] : []),
     ...(step.kind === 'instruction' && step.file !== undefined ? ['', fillText(instructionOf(state, step.file), state.runId, state, outputs)] : []),
+    ...(round === undefined ? [] : loopBrief(state, step, round)),
     ...(step.kind === 'merge' ? ['', ...mergeBrief(state, step, place, occurrence)] : []),
     ...(decisionLines.length ? ['', ...decisionLines] : []),
     '',
@@ -159,7 +162,7 @@ export function briefOf({ state, step, place, occurrence, tree }: AgentStep, thr
     ...(authors(state, step, tree) ? [`- ${step.role === 'build' ? 'Write' : 'Where your fix changes what it says, write anew, with every field,'} the pull request's text the run opens its pull request with: \`${PR_FIELDS}\` in the worktree, \`{"title": "<its title, by the project's commit convention>", "fields": {<the fields \`node ${TEXT} pr\` prints for the repository's template, each section's heading with its text>}}\`, filled ${skill === null ? '' : "as the skill's pull request step fills them, "}with ${state.repo !== null && state.issue !== null ? `${issuesOf(state).map((n) => `\`${closingOf(state, n)}\``).join(', ')} each as a line of its own, each Done when item of ${state.batch === null ? 'the issue' : 'each issue, in the order the Batch line names them, one row per item,'} met, not met or not checked, with its evidence or the reason${state.batch === null ? ' (where the issue lists none, one row per thing you took done to mean)' : ''},` : 'the task\'s own lines'} and the Merge risk lines; \`node ${TEXT} pr <fields file> <out file>${state.issue === null || state.batch !== null ? '' : ' --issue <issue body file>'}\` checks them${state.batch === null ? '' : ' without the issue, since the watcher checks the rows against the Done when items of every issue of the batch'}. The watcher fills the template from them in its own clone; fields it refuses fail the step.`,
       `- Where the change alters what a person sees, save a screenshot of it as a PNG or JPEG file in \`${SCREENSHOTS}\` of the worktree, at most 10 files of at most 5 MB each, named with letters, digits, \`-\` and \`_\`, commit none, and name each in the text's before and after rows as \`![<what it shows>](${SCREENSHOTS}<name>.png)\`: the watcher uploads them with the pull request where its host takes them and writes \`N/A\` with the reason for a file it refuses. Show invented data only, never real names, accounts, tokens or paths of this machine: a picture on a public repository is public, and an upload cannot be undone.`] : []),
     "- Leave the worktree's git folder as it is: its config, hooks and info files. A change there ends the run.",
-    ...(REVIEWS.has(step.role ?? '') ? [`- Record each reviewer's verdict on the worktree's head as the workflow skill's review step does (\`review.mts verdict\`, into \`${VERDICTS}\`): the run goes on by the standing of its verdicts with yours, as the watcher's review gate judges a pull request, and a void one fails the step.`] : []),
+    ...(round === undefined && REVIEWS.has(step.role ?? '') ? [`- Record each reviewer's verdict on the worktree's head as the workflow skill's review step does (\`review.mts verdict\`, into \`${VERDICTS}\`): the run goes on by the standing of its verdicts with yours, as the watcher's review gate judges a pull request, and a void one fails the step.`] : []),
     writesDraft(place)
       ? `- Shared run draft: ${draftInlineOnly ? `read the current draft in the block above and write updates to \`${FLOW_DRAFT}\`` : hand !== null && currentDraft !== null ? `read the current draft at \`${draftReadPath}\` and write updates to \`${FLOW_DRAFT}\`` : `\`${FLOW_DRAFT}\` in the worktree holds the run's shared draft`} (\`{"ticket": {"title", "body", "risk"}, "parts": [{"id", "title", "body", "blockedBy"}], "decisions": ["..."]}\`). Read it for earlier steps' output and update it to pass ticket text, split parts or decisions to later steps; a failed step leaves the previous draft unchanged.`
       : `- Shared run draft: ${draftInlineOnly ? 'the block above' : `\`${draftReadPath}\``} holds the run's shared draft as read-only input; parallel branches and fanOut targets do not commit draft updates.`,

@@ -17,6 +17,7 @@ import { hookFreeGit } from '@cedarloom/shared/git';
 import { rankOf, type Risk, RISKS } from '@cedarloom/shared/ranks';
 import { checkFiled } from '@cedarloom/shared/run-files';
 import { type Job, log, message } from '../common.mts';
+import type { Finding } from '../review-record.mts';
 import { cachedThreshold, FOOTPRINT_REASON, footprintBetween } from '../footprint.mts';
 import { sensitiveFiles } from '../merge/hold.mts';
 import { MAX_DRAFTS } from '../schedules.mts';
@@ -31,6 +32,7 @@ import { type AgentStep, agentStepsOf, type MergeTarget, mergeTargetsOf, type Pl
 import { authors, looserThan, pickable, pickTemplate, planOf, runPlan } from './plan.mts';
 import { type Pictures, takePictures } from './pictures.mts';
 import { fetched, handedFiles, landHandOff, PR_TEXT } from './push.mts';
+import { answersIn, loopReviewEnd, recordFound, roundOf } from './review-loop.mts';
 const { pullRequestFields: PR_FIELDS, flowDraft: FLOW_DRAFT } = workerTools;
 
 // The most bytes of the fields file text.mts fills a template from, whose check takes time by the square of its sentences, and the most
@@ -177,11 +179,11 @@ export function recordStart({ state, step, place, occurrence, tree }: AgentStep)
 // the git folder of the run's own repository, or the state to compare is gone, so the watcher's own git there could run what the worker
 // set: the run ends. Else fail where a read-only step changed the worktree, where the worker did not end done with a clean result, or
 // where a review's worker recorded no verdict on the worktree's head after the step started, or a void one; else a review's by the
-// standing of the run's verdicts with its worker's (reviewStanding), whose new ones it gives for the step's end to record (REVIEWS), and
-// ok for any other role. What the worker left that cannot be read fails the step, so a worker cannot hold its run open. handed: the
+// standing of the run's verdicts with its worker's (reviewStanding), whose new ones it gives for the step's end to record (REVIEWS), of a
+// review loop's by its own verdict alone (loopReviewEnd), whose findings (found) it gives too, and ok for any other role. What the worker left that cannot be read fails the step, so a worker cannot hold its run open. handed: the
 // worktree of a hand-off step's worker (handOff), where its pull request fields and verdicts are read, its verdicts all its own, as it
 // started on a head that tracks no such file (tracksNoWorkerFile).
-function transitionOf(state: RunState, { step, place, occurrence, tree }: AgentStep, s: Pick<Status, 'status' | 'result' | 'reason'>, handed?: string): { transition: TransitionOutcome; reason?: string; broken?: true; verdicts?: Verdict[] } {
+function transitionOf(state: RunState, { step, place, occurrence, tree }: AgentStep, s: Pick<Status, 'status' | 'result' | 'reason'>, handed?: string): { transition: TransitionOutcome; reason?: string; broken?: true; verdicts?: Verdict[]; found?: Finding[] } {
   const fail = (reason: string) => ({ transition: 'fail' as const, reason });
   const art = state.artifacts.find((a) => a.name === startName(step.id, place, occurrence));
   let start: StartState;
@@ -232,6 +234,10 @@ function transitionOf(state: RunState, { step, place, occurrence, tree }: AgentS
   // The step's own verdict must count: a fail its worker recorded under other gates or on another base would otherwise leave the
   // standing to earlier steps' passes.
   if (!fresh.includes(verdict)) return { ...fail(`its verdict on ${head} does not count: ${unheld.get(verdict) ?? 'it was not read'}`), verdicts: fresh };
+  const round = roundOf(state, step.id);
+  if (round !== undefined && verdict.verdict !== 'needs-human') {
+    try { return { ...loopReviewEnd(state, round, step.role, verdict, files), verdicts: [verdict] }; } catch (e) { return fail(message(e)); }
+  }
   if (found.valid) return { transition: 'approved', verdicts: fresh };
   if (found.reason) return { ...fail(found.reason), verdicts: fresh };
   return failing ? { transition: 'findings', verdicts: fresh } : { ...fail(`no verdict of the run passes ${head} under the gates of its risk class`), verdicts: fresh };
@@ -367,6 +373,15 @@ export function flowStepEnded(job: Job & { flow: NonNullable<Job['flow']> }, s: 
   // A failed step (whose worktree is not broken) restores the shared draft as it was before that step without touching .git/info/exclude.
   if (!broken && transition === 'fail') {
     try { seedDraft(step.tree, runDraft(state), false); } catch (e) { log(`${state.repo} flow run ${runId} step ${id}: ${FLOW_DRAFT} not restored: ${message(e)}`, 'warn'); }
+  }
+  // What a round of the review loop found or answered is recorded before the step's end, so an end recorded twice records it again.
+  const round = roundOf(state, job.flow.step);
+  if (round !== undefined && judged.found) recordFound(runId, round, job.flow.step, judged.found);
+  if (round !== undefined && step.step.role === 'fix' && !broken && transition !== 'fail') {
+    try {
+      const headSha = hookFreeGit(step.tree)('rev-parse', '--verify', 'HEAD^{commit}').trim();
+      for (const a of answersIn(state, round, (handed && handedFiles(job)) || step.tree)) appendEvent(runId, { event: 'finding.answered', round, ...a, headSha });
+    } catch (e) { [transition, reason] = ['fail', message(e)]; }
   }
   // A worker that failed outside its work earns the run's issue its one retry (ended.mts flowEnded).
   const failure = transition === 'fail' && !broken && !job.stopped && !job.refused ? workerFailure(job, s) : null;

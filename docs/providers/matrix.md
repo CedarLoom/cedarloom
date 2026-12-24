@@ -17,8 +17,8 @@ Each cell says how the provider supports the row:
 
 | Cells | GitHub | GitLab | Gitea | Forgejo | Azure DevOps |
 | --- | --- | --- | --- | --- | --- |
-| native | 113 | 99 | 91 | 88 | 88 |
-| emulated | 2 | 7 | 1 | 2 | 5 |
+| native | 114 | 99 | 91 | 88 | 88 |
+| emulated | 2 | 8 | 2 | 3 | 6 |
 | host lacks | 0 | 4 | 17 | 22 | 18 |
 | not built | 0 | 5 | 6 | 3 | 4 |
 | n/a | 0 | 0 | 0 | 0 | 0 |
@@ -91,6 +91,7 @@ Each cell says how the provider supports the row:
 | `rerunFailed` | native | native | native | native | native |
 | `resolveThread` | native | native | native | native | native |
 | `reviewComments` | native | native | native | native | native |
+| `reviewPullRequest` | native | emulated | emulated | emulated | emulated |
 | `reviewersAt` | native | native | native | native | native |
 | `reviews` | native | native | native | native | native |
 | `rulesets` | native | native | native | native | native |
@@ -133,6 +134,7 @@ Each cell says how the provider supports the row:
 - `rateLimits` on Azure DevOps: emulated, from the rate limit headers of earlier answers.
 - `repositorySettings` on GitLab: emulated, Pipelines must succeed alone.
 - `repositorySettings` on Gitea, Forgejo, Azure DevOps: host lacks, none of the settings doctor compares is read here.
+- `reviewPullRequest` on GitLab, Gitea, Forgejo, Azure DevOps: emulated, one comment holds the review's text and its line comments.
 - `runJobs` on Forgejo ([docs](https://codeberg.org/swagger.v1.json)): host lacks, Forgejo 15 has no API that lists a run's jobs; 16 lists them without steps, so a failed one is one failed step, and 17 gives each failed job's steps.
 - `stackPullRequest` on GitLab ([docs](https://docs.gitlab.com/user/project/merge_requests/reviews/stacked_merge_requests/)): not built, a merge request that targets another one's source branch is a stack, which glab stack (an experiment) manages, [#2691](https://github.com/CedarLoom/cedarloom/issues/2691).
 - `stackPullRequest` on Gitea: host lacks, no stack feature: a pull request on another one's branch retargets once that one merges (unverified).
