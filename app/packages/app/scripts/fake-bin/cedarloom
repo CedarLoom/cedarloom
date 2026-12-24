@@ -293,7 +293,7 @@ const answer =
   (args[0] === 'score' && args.length >= 2 ? scoreTask : undefined) ??
   (args[0] === 'proposals' && args[1] === 'dismiss' && args.length === 6 && args[3] === '--type' ? answers['proposals dismiss'] : undefined) ??
   (args[0] === 'attention' && args.length >= 4 && args.at(-1) === '--json' ? answers.attention : undefined) ??
-  (args.length === 2 || args[0] === 'cap' ? answers[args[0]] : undefined) ??
+  (args.length === 2 || args[0] === 'cap' || args[0] === 'mode' ? answers[args[0]] : undefined) ??
   (args.length === 3 ? answers[args.slice(0, 2).join(' ')] : undefined) ??
   (args.length === 4 ? answers[args.slice(0, 2).join(' ')] : undefined);
 if (answer === undefined) notRecorded('cedarloom', args, 2);
