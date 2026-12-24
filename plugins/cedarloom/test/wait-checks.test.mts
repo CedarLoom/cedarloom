@@ -5,8 +5,8 @@ import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import type { Check } from '@cedarloom/contracts/tracker';
-import { succeeded, waited } from '../skills/workflow/scripts/wait-checks.mts';
+import type { Check, RepositoryProvider } from '@cedarloom/contracts/tracker';
+import { quietHead, succeeded, waited } from '../skills/workflow/scripts/wait-checks.mts';
 
 const script = fileURLToPath(new URL('../skills/workflow/scripts/wait-checks.mts', import.meta.url));
 
@@ -105,4 +105,13 @@ test('wait checks: a required check skipped in the draft does not pass while a r
   const early = { checks: skipped, quiet: 'a' };
   assert.equal(await through(early, { checks: skipped, quiet: null }, early, { checks: [['lint', 'SUCCESS'], ['check', null]], quiet: null }, early), null);
   assert.equal(await through(early, { checks: [['lint', 'SUCCESS'], ['check', 'FAILURE']], quiet: 'a' }), 1);
+});
+
+test('wait checks: a head is quiet once its pull request is no draft and each of its runs has ended, not while one waits for an approval', () => {
+  const quiet = (isDraft: boolean, ...runs: [status: string, conclusion: string | null][]) =>
+    quietHead({ pullRequest: () => ({ headRefOid: 'a', isDraft }), headRuns: () => runs.map(([status, conclusion]) => ({ status, conclusion })) } as unknown as RepositoryProvider, '7', 'o/r');
+  assert.equal(quiet(false, ['completed', 'skipped'], ['completed', 'success']), 'a');
+  assert.equal(quiet(false, ['completed', 'skipped'], ['queued', null]), null);
+  assert.equal(quiet(false, ['completed', 'skipped'], ['completed', 'action_required']), null);
+  assert.equal(quiet(true, ['completed', 'skipped']), null);
 });

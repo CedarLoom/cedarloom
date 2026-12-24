@@ -246,8 +246,8 @@ function redEnded(state: RunState, red: { oid: string }, again: boolean) {
   redRunEnded(state, red);
   if (again) unsettled(state.runId, true);
 }
-// The issues of state's home that another flow run holds, or took since state ended.
-const takenSince = (state: RunState) => new Set(listRuns({ only: isFlowRun }).runs.filter((r) => r.runId !== state.runId && sameRepo(issueHome(r), issueHome(state)) && (r.status === 'open' || Date.parse(r.startedAt ?? '') >= Date.parse(state.endedAt ?? ''))).flatMap(issuesOf));
+// The issues of state's home that another flow run holds, or took since state ended; a trigger's run settles no label (triggerRunEnded).
+const takenSince = (state: RunState) => new Set(listRuns({ only: isFlowRun }).runs.filter((r) => r.runId !== state.runId && r.trigger === null && sameRepo(issueHome(r), issueHome(state)) && (r.status === 'open' || Date.parse(r.startedAt ?? '') >= Date.parse(state.endedAt ?? ''))).flatMap(issuesOf));
 // Settles each flow run end that unsettled.json holds again (flowEnded), before the poll reads any issue, so no read starts the issue
 // meanwhile. One whose run's journal is gone is dropped, and so is one whose issues other flow runs all took since, whose labels
 // are theirs. One that cannot be read keeps its entry and holds no other, and so does one whose end is not recorded yet (flowEnding).
@@ -258,7 +258,7 @@ export function settleFlowRuns() {
     if (state !== null && state.status !== 'ended') continue;
     // A chain's run whose next flow is still to start is followChains' to settle.
     if (state !== null && chainGoesOn(state)) continue;
-    if (state !== null && (state.issue === null || !issuesOf(state).every((n) => takenSince(state).has(n)))) flowEnded(state, true);
+    if (state !== null && (state.issue === null || state.trigger !== null || !issuesOf(state).every((n) => takenSince(state).has(n)))) flowEnded(state, true);
     else unsettled(runId, true);
   } catch (e) { log(`flow run ${runId}: its end not settled, tried again next poll: ${message(e)}`, 'warn'); }
 }

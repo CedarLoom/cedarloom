@@ -3,8 +3,8 @@
 // Reads the checks every 30 seconds, as `gh pr checks --watch --interval 30` does, and prints nothing until every check has ended.
 // Then prints one line per failed or cancelled check: its workflow and name, and its Actions run id, else its link.
 // Exit 0 once every check has ended, none failed and each check the base branch requires passed, or, where it requires none, at least one
-// passed. A required check that ended skipped or neutral passed, as the host counts it, but only where no workflow run of the head is
-// left to end, at two reads of it in a row; any other skipped check is none that passed. 1 when one failed or was cancelled. 2 on a usage
+// passed. A required check that ended skipped or neutral passed, as the host counts it, but only where it is no draft and no workflow run of
+// the head is left to end, at two reads of it in a row; any other skipped check is none that passed. 1 when one failed or was cancelled. 2 on a usage
 // error, a failed gh or git call, or when the checks that ended gave neither for 4 minutes, as before the first one is reported, naming
 // what is missing.
 import { execFileSync } from 'node:child_process';
@@ -63,11 +63,12 @@ function requiredOf(repository: RepositoryProvider, pr: string, repo: string): s
   }
 }
 
-// The head of pull request pr where each of its workflow runs has ended, else null.
-function quietHead(repository: RepositoryProvider, pr: string, repo: string): string | null {
+// The head of pull request pr where it is no draft and each of its workflow runs has ended, else null: a run that waits for an approval
+// reads as completed, and in a draft a check may be skipped for being one.
+export function quietHead(repository: RepositoryProvider, pr: string, repo: string): string | null {
   try {
-    const head = repository.pullRequest(repo, Number(pr)).headRefOid;
-    return repository.headRuns(repo, head).every((r) => r.status === 'completed') ? head : null;
+    const { headRefOid: head, isDraft } = repository.pullRequest(repo, Number(pr));
+    return !isDraft && repository.headRuns(repo, head).every((r) => r.status === 'completed' && r.conclusion !== 'action_required') ? head : null;
   } catch (e) { throw new Failed(`the workflow runs of pull request ${pr} were not read: ${(e as Error).message}`); }
 }
 
@@ -96,9 +97,10 @@ export async function waited(pr: string, host: { checks: () => Check[]; required
       quiet = host.quietHead();
       if (quiet !== null && quiet === before) return 0;
     }
-    if (++reads < MAX_READS) continue;
+    // A head that is quiet at the last read gets the one that confirms it.
+    if (++reads < MAX_READS || quiet !== null) continue;
     const missing = (required ?? []).filter((name) => !ended(checks, name));
-    throw new Failed(!checks.length ? `no checks reported on pull request ${pr}` : `no success: ${missing.length ? `the required checks ${missing.map((name) => escaped(name)).join(', ')} did not pass` : required?.length ? 'a workflow run of its head has not ended' : 'no check passed'} on pull request ${pr}`);
+    throw new Failed(!checks.length ? `no checks reported on pull request ${pr}` : `no success: ${missing.length ? `the required checks ${missing.map((name) => escaped(name)).join(', ')} did not pass` : required?.length ? 'it is a draft or a workflow run of its head has not ended' : 'no check passed'} on pull request ${pr}`);
   }
 }
 
