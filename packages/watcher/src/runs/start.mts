@@ -15,6 +15,7 @@ import { resolveDecisionStart } from './decisions.mts';
 import { endFlowRun, removeWorktree } from './end.mts';
 import { BATCH_ISSUES, type FlowHooks, type FlowStart, flowWorktree, isFlowRun, ISSUE_BODY, newFlowRunId, reviewConfigOf, START, treeOf } from './facts.mts';
 import { comparesBase, INSTRUCTIONS, planOf } from './plan.mts';
+import { unpassable } from './trust.mts';
 const { sandboxOrigin } = workerTools;
 
 // Makes tree the run's worktree at the fetched base of clone, or at the fetched head of branch where given: a linked worktree of clone, or
@@ -82,6 +83,13 @@ export function startFlowRun(given: FlowStart, hooks: FlowHooks = {}): string {
     // A ticket without a risk label gets its class from the run's triage step (class.mts settleTicket); a batch and a run that follows
     // another keep their own.
     unclassed = start.issue !== null && !start.batch && !start.chain && labelRisk(start.labels, [labelsOf(start.repo).risk]) === null && plan.steps.some((s) => s.kind === 'script' && s.script === 'triage');
+    // A run whose workers run outside a sandbox passes no owner or spec gate, so neither it nor a chain with such a flow starts;
+    // hooks.approve answers a gate itself. A run without a class yet is judged at critical, as its gates are (trust.mts gatesHad).
+    if (start.sandbox === 'none' && !hooks.approve) for (const id of [start.template, ...(start.links?.next ?? [])]) {
+      const step = id === start.template ? start.step : undefined, at = planOf(id, tree, start.repo, unclassed ? 'critical' : start.risk, step, start.sandbox).plan;
+      const why = unpassable(at, step ?? at.entry);
+      if (why) throw new FlowValidationError(why);
+    }
     baseTree = comparesBase(plan.steps) ? treeOf(start.clone, head) : null;
   } catch (e) {
     removeWorktree(tree);

@@ -120,12 +120,21 @@ test('ready issue starts plain: a ready issue that flow.select leaves to flow.de
   stopAll();
 }));
 
+test('ready issue of a flow with an owner gate: without a sandbox it starts no run, keeps its ready label and says why', () => withOrigin(() => {
+  configure({ host: { maxWorkers: 1 }, repo: {} }, true, { select: [{ when: {}, template: 'builtin/shape' }] });
+  writeFileSync(calls, '');
+  const { started, lines } = run();
+  assert.deepEqual([started, openFlowRuns().length], [[], 0]);
+  assert.ok(lines.some((l) => l.startsWith('o/a#2: not started: flow builtin/shape has the owner gate approve')), lines.join('\n'));
+  assert.doesNotMatch(readFileSync(calls, 'utf8'), /issues\/2\/labels/);
+}));
+
 test('batch run: with flow.batch on, ready issues of one cl:batch label start one flow run of the batch flow, which claims each, and with it off each starts alone', () => withOrigin(() => {
-  configure({ host: { maxWorkers: 2 }, repo: {} }, true, { batch: { enabled: true, flow: 'builtin/shape' } });
+  configure({ host: { maxWorkers: 2 }, repo: {} }, true, { batch: { enabled: true, flow: 'builtin/implement-review' } });
   writeFileSync(calls, '');
   assert.deepEqual(run().started, [2]);
   const batch = openFlowRuns()[0]!;
-  assert.deepEqual([openFlowRuns().length, batch.issue, batch.template, batch.batch, batch.taskKeys, batch.risk], [1, 2, 'builtin/shape', { issues: [4], hardFiles: 100 }, ['o/a#2', 'o/a#4'], 'elevated']);
+  assert.deepEqual([openFlowRuns().length, batch.issue, batch.template, batch.batch, batch.taskKeys, batch.risk], [1, 2, 'builtin/implement-review', { issues: [4], hardFiles: 100 }, ['o/a#2', 'o/a#4'], 'elevated']);
   const sent = readFileSync(calls, 'utf8').split('\n');
   assert.ok(sent.includes('api -X POST repos/o/a/issues/2/labels -f labels[]=cl:session') && sent.includes('api -X POST repos/o/a/issues/4/labels -f labels[]=cl:session'));
   assert.deepEqual(JSON.parse(readArtifact(batch.runId, batch.artifacts.find((a) => a.name === 'batch-issues.json')!.id).toString('utf8')).map((i: { number: number }) => i.number), [4]);
@@ -241,7 +250,7 @@ const followers = (parent: string) => openFlowRuns().filter((r) => r.parentRunId
 
 test('chain full runs shape then build: a start of builtin/full starts its Shape run with Implement with review to follow, and a done Shape run starts Implement with review on the same issue', () => withOrigin(() => {
   configure({ host: { maxWorkers: 2 }, repo: {} }, false);
-  const runId = startFlowRun({ repo: 'o/a', clone, base: 'main', branch: 'shape/2', issue: 2, body: 'Body 2', risk: 'routine', labels: [], taskKeys: ['o/a#2'], template: 'builtin/full', sandbox: 'none', files: [], config: resolveConfig({ project: clone, repo: 'o/a' }) });
+  const runId = startFlowRun({ repo: 'o/a', clone, base: 'main', branch: 'shape/2', issue: 2, body: 'Body 2', risk: 'routine', labels: [], taskKeys: ['o/a#2'], template: 'builtin/full', sandbox: 'none', files: [], config: resolveConfig({ project: clone, repo: 'o/a' }) }, { approve: () => false });
   assert.deepEqual(openFlowRuns().filter((r) => r.runId === runId).map((r) => [r.template, r.chainOf, r.next]), [['builtin/shape', 'builtin/full', ['builtin/implement-review']]]);
   stopAll();
   // A chain has no issue to go on with in a start of none.

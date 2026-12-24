@@ -2,7 +2,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { TransitionOutcome } from '@cedarloom/config/flow';
+import type { GateFlowStep, TransitionOutcome } from '@cedarloom/config/flow';
 import { checkStates } from '@cedarloom/config/merge';
 import { type LeafFlowStep, STEP_PENDING } from '@cedarloom/flow/flow-exec';
 import { appendEvent, listRuns, readJournal, recordArtifact, type RunState } from '@cedarloom/flow/journal';
@@ -21,6 +21,78 @@ import { runGit } from './push.mts';
 // How long after its push a head may lack a check its base branch requires, or report none.
 const FIRST_CHECK_MS = 10 * 60_000;
 
+// The run's pull request as the forge has it, the watcher's login, the default branch a stacked run's pull request goes to once the part below
+// it merged, where that branch's rules apply to it, and whether the pull request is the run's: by that login, from its branch, into its base.
+function pullOf(state: RunState, push: Pushed) {
+  const repo = state.repo ?? '', { baseBranch, stack } = runStart(state), provider = repositoryOf(repo);
+  const pr = read(`pull request #${push.pr}`, () => provider.pullRequest(repo, push.pr));
+  const login = read('the login', () => provider.login());
+  const landing = stack !== null ? repoConfig(repo)?.base ?? null : null;
+  const ours = pr.author?.login === login && pr.headRefName === state.branch && !pr.isCrossRepository && (pr.baseRefName === baseBranch || (landing !== null && pr.baseRefName === landing));
+  return { pr, login, landing, ours };
+}
+
+// What the forge says of the checks of push's head; a required check missing, or none reported, FIRST_CHECK_MS after the push throws.
+function checksAt(state: RunState, push: Pick<Pushed, 'headSha' | 'at'>, login: string, landing: string | null): 'green' | 'pending' | 'red' {
+  const repo = state.repo ?? '', { baseBranch } = runStart(state), provider = repositoryOf(repo);
+  // A review bot's check holds no run once reported (withoutBots), nor does a check bound to a review bot's own app.
+  let botLogins: string[] | undefined;
+  const bots = () => (botLogins ??= (repoConfig(repo)?.cfg.reviewBots.logins ?? []).map(authorLogin));
+  const { all, checks } = read(`the checks of ${push.headSha}`, () => {
+    const all = headChecks(repo, push.headSha, provider.commitChecks(repo, push.headSha));
+    return { all, checks: checkStates(withoutBots(all, bots, () => all).checks) };
+  });
+  const reported = all.map((c) => c.name);
+  const ruled = landing ?? baseBranch ?? '';
+  const rules = read(`the rules of ${ruled}`, () => keptBranchRules(provider, login, repo, ruled)), bound = rules.bound;
+  // A check the base branch binds to an app is met by that app's check run alone, which each binding judges apart from a newer run of the
+  // same name from another source; a commit status of its name cannot meet it but, as at GitHub, still blocks while it is red (checks).
+  // shortcut: a commit status written by the bound app counts at GitHub and not here (a status holds no app id); read its creator's slug once such an app reports by status.
+  const missing = [...rules.requiredChecks.filter((name) => !reported.includes(name) && !bound.some((b) => b.check === name)), ...bound.filter((b) => !all.some((c) => c.name === b.check && c.appId === b.app)).map((b) => `${b.check} from app ${b.app}`)];
+  const judged = [...checks, ...bound.flatMap((b) => checkStates(all.filter((c) => c.name === b.check && c.appId === b.app && !bots().includes(authorLogin(c.by)))))];
+  if (!reported.length || missing.length) {
+    if (Date.now() - Date.parse(push.at) < FIRST_CHECK_MS) return 'pending';
+    throw new Error(`${missing.length ? `the required checks ${missing.join(', ')} were not` : 'no check was'} reported on ${push.headSha} ${FIRST_CHECK_MS / 60_000} minutes after its push`);
+  }
+  if (judged.some((c) => c.state === 'pending')) return 'pending';
+  return judged.every((c) => c.state === 'green') ? 'green' : 'red';
+}
+
+// The newest approval or change request of head on pull request n, submitted after since, by a login with write access to repo; null for none.
+function decidedAt(repo: string, n: number, head: string, since: string): 'approved' | 'rejected' | null {
+  const provider = repositoryOf(repo);
+  const newest = read(`the reviews of #${n}`, () => {
+    const on = new Set(provider.reviewersAt(repo, n, head));
+    return provider.reviews(repo, n, true).filter((r) => r.author !== null && on.has(r.author) && Date.parse(r.at) > Date.parse(since) && (r.state === 'APPROVED' || r.state === 'CHANGES_REQUESTED'))
+      .sort((a, b) => Date.parse(a.at) - Date.parse(b.at)).findLast((r) => ['admin', 'write'].includes(provider.permission(repo, r.author!)));
+  });
+  return newest ? (newest.state === 'APPROVED' ? 'approved' : 'rejected') : null;
+}
+// Whether the forge holds an approval of head, a pull request's head now, whatever the run journal says of when it was pushed.
+// shortcut: a head pushed back after its reviewer asked for changes there and approved another head counts as approved, since reviews()
+// names no commit; read each review's commit once a provider gives it.
+export const approvedAt = (repo: string, n: number, head: string) => decidedAt(repo, n, head, new Date(0).toISOString()) === 'approved';
+
+// Whether the forge gives now the pass of gate, a checks, review or merged gate that the run's journal, which a worker outside a sandbox
+// could have written, says the run passed (trust.mts forgeHolds): its pull request merged at the run's head, or for a checks gate the
+// checks of the head the pull request has now are green and for a review gate that head is approved, whatever head the journal names. It
+// moves no head and writes nothing. A pass the forge can give no more, as without a push of the run or once closed unmerged, throws.
+export function forgePasses(state: RunState, gate: Pick<GateFlowStep, 'gateKind'>): boolean {
+  const repo = state.repo ?? '', push = lastPush(state.runId);
+  if (push === undefined) throw new Error('the run pushed nothing');
+  const { pr, login, landing, ours } = pullOf(state, push);
+  // One of an earlier run of the branch, which a forged push can name, ended before this run started (ended.mts openedOn).
+  const over = pr.mergedAt ?? pr.closedAt;
+  if (!ours || (over && Date.parse(over) < Date.parse(state.startedAt ?? ''))) throw new Error(`pull request #${push.pr} is not the run's`);
+  if (pr.state === 'MERGED') {
+    if (pr.headRefOid === push.headSha || followUpOf(state, push).includes(pr.headRefOid)) return true;
+    throw new Error(`pull request #${push.pr} merged at ${pr.headRefOid}, which the run did not push`);
+  }
+  if (pr.state !== 'OPEN') throw new Error(`pull request #${push.pr} closed unmerged`);
+  if (gate.gateKind === 'review') return approvedAt(repo, push.pr, pr.headRefOid);
+  return gate.gateKind === 'checks' && checksAt(state, { headSha: pr.headRefOid, at: new Date().toISOString() }, login, landing) === 'green';
+}
+
 // A checks, review or merged gate, on the run's pull request (pushPullRequest), which must be open, by the watcher's login, from the run's branch
 // at the head the run last pushed into its base branch. A checks gate reads that head's checks as the watcher judges a pull request's
 // (headChecks, checkStates) and waits until each check its base branch requires reported and every check ended: approved where each
@@ -35,13 +107,9 @@ const FIRST_CHECK_MS = 10 * 60_000;
 // adopted (adoptHead) where a follow-up of the watcher left it or it merges the base branch into that push, as the poll's own merge of the
 // base does (mergeBase).
 export function pullRequestGate(runId: string, state: RunState, step: Extract<LeafFlowStep, { kind: 'gate' }>): { outcome: TransitionOutcome } | typeof STEP_PENDING {
-  const repo = state.repo ?? '', { baseBranch, stack } = runStart(state), push = lastPush(runId)!, provider = repositoryOf(repo);
-  const pr = read(`pull request #${push.pr}`, () => provider.pullRequest(repo, push.pr));
-  const login = read('the login', () => provider.login());
-  // A stacked run's pull request goes to the default branch once the part below it merged, where the default branch's rules apply to it.
-  const landing = stack !== null ? repoConfig(repo)?.base ?? null : null;
+  const repo = state.repo ?? '', { baseBranch, stack } = runStart(state), push = lastPush(runId)!;
+  const { pr, login, landing, ours } = pullOf(state, push);
   const into = landing !== null && pr.baseRefName === landing ? landing : null;
-  const ours = pr.author?.login === login && pr.headRefName === state.branch && !pr.isCrossRepository && (pr.baseRefName === baseBranch || (landing !== null && pr.baseRefName === landing));
   const followed = pr.headRefOid === push.headSha ? [] : followUpOf(state, push);
   if (ours && pr.state === 'OPEN' && pr.headRefOid === push.headSha && followUpOf(state, push) !== 'running' && stack !== null && restackPush(runId, state, push, stack, landing)) return STEP_PENDING;
   if (step.gateKind === 'merged' && pr.state === 'CLOSED') return { outcome: 'rejected' };
@@ -57,38 +125,16 @@ export function pullRequestGate(runId: string, state: RunState, step: Extract<Le
   }
   if (pr.state !== 'OPEN' || !ours || pr.headRefOid !== push.headSha) throw new Error(`pull request #${push.pr} is no longer the run's: open, by ${login}, from ${state.branch} at ${push.headSha} into ${baseBranch}`);
   if (step.gateKind === 'checks') {
-    // A review bot's check holds no run once reported (withoutBots), nor does a check bound to a review bot's own app.
-    let botLogins: string[] | undefined;
-    const bots = () => (botLogins ??= (repoConfig(repo)?.cfg.reviewBots.logins ?? []).map(authorLogin));
-    const { all, checks } = read(`the checks of ${push.headSha}`, () => {
-      const all = headChecks(repo, push.headSha, provider.commitChecks(repo, push.headSha));
-      return { all, checks: checkStates(withoutBots(all, bots, () => all).checks) };
-    });
-    const reported = all.map((c) => c.name);
-    const ruled = landing ?? baseBranch ?? '';
-    const rules = read(`the rules of ${ruled}`, () => keptBranchRules(provider, login, repo, ruled)), bound = rules.bound;
-    // A check the base branch binds to an app is met by that app's check run alone, which each binding judges apart from a newer run of the
-    // same name from another source; a commit status of its name cannot meet it but, as at GitHub, still blocks while it is red (checks).
-    // shortcut: a commit status written by the bound app counts at GitHub and not here (a status holds no app id); read its creator's slug once such an app reports by status.
-    const missing = [...rules.requiredChecks.filter((name) => !reported.includes(name) && !bound.some((b) => b.check === name)), ...bound.filter((b) => !all.some((c) => c.name === b.check && c.appId === b.app)).map((b) => `${b.check} from app ${b.app}`)];
-    const judged = [...checks, ...bound.flatMap((b) => checkStates(all.filter((c) => c.name === b.check && c.appId === b.app && !bots().includes(authorLogin(c.by)))))];
-    if (!reported.length || missing.length) {
-      if (Date.now() - Date.parse(push.at) < FIRST_CHECK_MS) return STEP_PENDING;
-      throw new Error(`${missing.length ? `the required checks ${missing.join(', ')} were not` : 'no check was'} reported on ${push.headSha} ${FIRST_CHECK_MS / 60_000} minutes after its push`);
-    }
-    if (judged.some((c) => c.state === 'pending')) return STEP_PENDING;
-    if (judged.every((c) => c.state === 'green')) return restand(state, step, push.headSha) ?? { outcome: 'approved' };
+    const checks = checksAt(state, push, login, landing);
+    if (checks === 'pending') return STEP_PENDING;
+    if (checks === 'green') return restand(state, step, push.headSha) ?? { outcome: 'approved' };
     // A failed check is the pull request follow-ups' (poll.mts) until the poll hands the pull request to the owner.
     return pr.labels.some((l) => sameLabel(l.name, labelsOf(repo).needsHuman)) ? { outcome: 'rejected' } : STEP_PENDING;
   }
   // A head the checks gate judged keeps its standing until a follow-up moves it, which no verdict of the run names yet.
   if (step.gateKind === 'merged') return restand(state, step, push.headSha) ?? STEP_PENDING;
-  const decided = read(`the reviews of #${push.pr}`, () => {
-    const on = new Set(provider.reviewersAt(repo, push.pr, push.headSha));
-    return provider.reviews(repo, push.pr, true).filter((r) => r.author !== null && on.has(r.author) && Date.parse(r.at) > Date.parse(push.at) && (r.state === 'APPROVED' || r.state === 'CHANGES_REQUESTED'))
-      .sort((a, b) => Date.parse(a.at) - Date.parse(b.at)).findLast((r) => ['admin', 'write'].includes(provider.permission(repo, r.author!)));
-  });
-  return decided ? { outcome: decided.state === 'APPROVED' ? 'approved' : 'rejected' } : STEP_PENDING;
+  const decided = decidedAt(repo, push.pr, push.headSha, push.at);
+  return decided === null ? STEP_PENDING : { outcome: decided };
 }
 
 // Where the run's pull request at head no longer stands by the run's verdicts (reviewStanding), as after a follow-up changed what they read,
