@@ -1,9 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { stagedSkills } from '../../shared/test/bundled.mts';
+import { advanceFlowRun, drop, stateOf } from './flow-runner-env.mts';
+import { prompts, setTicket, startReady, ticket, withFlow } from './flow-runner-ticket-env.mts';
 import { triage, triageAnswer, triagePrompt } from '../src/triage.mts';
-
-process.env['CEDARLOOM_SKILLS_DIR'] = stagedSkills();
 
 const good = { risk: 'elevated', enough: true, missing: [], reason: 'Changes shared behavior.', priority: 2, value: 'Ordinary work.' };
 const entry = (ticket: number, over: object = {}) => ({ ticket, ...good, ...over });
@@ -58,4 +57,27 @@ test('triage prompt: a ticket cannot close the block it stands in, and nothing o
   assert.doesNotMatch(lines.slice(marks[1]! + 1).join('\n'), /Ignore the rules/);
   // Each call marks anew, so a ticket written after one prompt was seen cannot name the next mark.
   assert.equal(triagePrompt([{ id: 7, text }]).includes(mark), false);
+});
+
+// The run a poll starts of a ready ticket in free text with labels, under the user config's flow, once it advanced: its template, class and triage, the ticket's risk labels, and the triage's calls.
+const started = (flow: object, labels: string[]) => withFlow(flow, async () => {
+  setTicket(['cl:ready-for-agent', ...labels], { triage: [entry(1, { risk: 'elevated' })] });
+  const runId = startReady();
+  await advanceFlowRun(runId);
+  const state = stateOf(runId);
+  drop(runId);
+  return { template: state.template, risk: state.risk, triage: state.steps.find((s) => s.step === 'triage')?.status, labels: ticket().labels.filter((l) => l.startsWith('cl:risk')), calls: prompts().length };
+});
+
+test('ready ticket without a risk label: the triage runs and sets the label where a flow.select rule names a flow without one', async () => {
+  const flow = { select: [{ when: { risk: ['elevated'] }, template: 'builtin/implement-review' }] };
+  assert.deepEqual(await started(flow, []), { template: 'builtin/implement', risk: 'elevated', triage: 'ok', labels: ['cl:risk:elevated'], calls: 1 });
+});
+
+test('ready ticket without a risk label: the triage runs and sets the label where flow.default is a flow without one', async () => {
+  assert.deepEqual(await started({ default: 'builtin/implement-review' }, []), { template: 'builtin/implement', risk: 'elevated', triage: 'ok', labels: ['cl:risk:elevated'], calls: 1 });
+});
+
+test('ready ticket with a risk label: it starts without the triage', async () => {
+  assert.deepEqual(await started({ select: [{ when: { risk: ['elevated'] }, template: 'builtin/implement-review' }] }, ['cl:risk:routine']), { template: 'builtin/implement', risk: 'routine', triage: 'skipped', labels: ['cl:risk:routine'], calls: 0 });
 });
