@@ -13,7 +13,7 @@ import { readAccounts } from '@cedarloom/config/provider-reads';
 import { startTime } from '@cedarloom/shared/lock';
 import { type LogLevel, rotate } from '@cedarloom/shared/log';
 import { cleanupDue, retain } from '../cleanup.mts';
-import { CLEAN_NOW, configFileOf, DIR, HOUR, isUp, log, logAt, type Memory, message, note, ownRepository, pending, POLL_STATE, readJobs, readJson, repositoryOf, RESOURCES, STOP_REASON, UNCUT, VERSION, type Watcher, WATCHER, writeJson } from '../common.mts';
+import { CLEAN_NOW, configFileOf, DIR, HOUR, isUp, log, logAt, type Memory, message, note, ownRepository, pending, POLL_STATE, readJobs, readJson, repositoryOf, RESOURCES, STOP_REASON, stepSent, UNCUT, unsentSteps, VERSION, type Watcher, WATCHER, writeJson } from '../common.mts';
 import { pollUsage } from '../capacity.mts';
 import { prober, waker } from '../events.mts';
 import { advanceFlowRuns } from '../flow-runner.mts';
@@ -35,8 +35,9 @@ import { resolveAppBot } from './repositories.mts';
 const HINT_GAP = 60_000;
 // The least time between two signs of life of a round.
 const BEAT_GAP = 30_000;
-// Sends the queued notices through the notify providers.
+// Sends the queued notices through the notify providers, each owner step marked once it is sent.
 export async function sendNotices(userFile: string | undefined) {
+  for (const [id, step] of unsentSteps()) { await notify(step, userFile, log, extensionNotify); stepSent(id); }
   for (const queued of pending.splice(0)) await notify(queued, userFile, log, extensionNotify);
 }
 

@@ -370,23 +370,40 @@ const labels = (repo: string, on: Item) => on === 'issue'
 // The owner steps that notify: a needs-human label, a green pull request held for the owner's merge, a fix of a red default branch
 // held for the owner's merge, and a failed step on a pull request.
 export type OwnerStep = 'needs-human' | 'owner merge' | 'red default branch' | 'step failed';
-// The notices of this poll, which sendNotices sends after it.
+// The notices of this poll that are no owner step's, which sendNotices sends after it.
 export const pending: Notice[] = [];
-// Queues one notice of an owner step on issue or pull request n of repo, once per kind and number, remembered in notices.json (the
-// time of each, dropped after 90 days): the kind, owner/repo#n and its link, no other repository text. A notices.json that cannot be
-// read or written queues nothing, and is logged.
+// notices.json: each owner step's time and, until it is sent, its notice, so a stop before then loses none.
+type Noticed = Record<string, string | { at: string; notice: Notice }>;
+// Queues one notice of an owner step on issue or pull request n of repo, once per kind and number, remembered in notices.json for 90
+// days: the kind, owner/repo#n and its link, no other repository text. A notices.json that cannot be read or written queues nothing,
+// and is logged.
 export function ownerStep(step: OwnerStep, repo: string, n: number, on: Item) {
   const id = `${step} ${key(repo, n)}`;
-  let all: Record<string, string>;
-  try { all = readJson<Record<string, string>>(NOTICES, {}); } catch (e) { log(`notices.json not read, ${id} not noticed: ${message(e)}`, 'error'); return; }
+  let all: Noticed;
+  try { all = readJson<Noticed>(NOTICES, {}); } catch (e) { log(`notices.json not read, ${id} not noticed: ${message(e)}`, 'error'); return; }
   if (all[id] !== undefined) return;
   const since = new Date(Date.now() - 90 * 24 * HOUR).toISOString();
-  all = Object.fromEntries(Object.entries(all).filter(([, at]) => at >= since));
-  all[id] = new Date().toISOString();
-  try { writeJson(NOTICES, all); } catch (e) { log(`notices.json not written, ${id} not noticed: ${message(e)}`, 'error'); return; }
+  all = Object.fromEntries(Object.entries(all).filter(([, step]) => (typeof step === 'string' ? step : step.at) >= since));
   // An outside tracker's issue has no page of the repository provider.
   const url = mappedOf(repo) ? undefined : repositoryOf(repo).webUrl(repo, { kind: on === 'issue' ? 'issue' : 'pullRequest', number: n });
-  pending.push(notice(step, `CedarLoom owner step, ${step}: ${repo}#${n}${url ? ` ${url}` : ''}`, { repo, number: n, ...(url ? { url } : {}) }));
+  all[id] = { at: new Date().toISOString(), notice: notice(step, `CedarLoom owner step, ${step}: ${repo}#${n}${url ? ` ${url}` : ''}`, { repo, number: n, ...(url ? { url } : {}) }) };
+  try { writeJson(NOTICES, all); } catch (e) { log(`notices.json not written, ${id} not noticed: ${message(e)}`, 'error'); }
+}
+// The owner steps this process sent: one whose mark could not be written is not sent again at each poll.
+const sentSteps = new Set<string>();
+// The owner steps of notices.json not sent yet, also those a watcher before this one left, by their id.
+export function unsentSteps(): [string, Notice][] {
+  try {
+    return Object.entries(readJson<Noticed>(NOTICES, {})).flatMap(([id, step]): [string, Notice][] => (typeof step === 'string' || sentSteps.has(id) ? [] : [[id, step.notice]]));
+  } catch (e) { log(`notices.json not read, no owner step noticed: ${message(e)}`, 'error'); return []; }
+}
+// Marks owner step id sent: notices.json keeps its time alone.
+export function stepSent(id: string) {
+  sentSteps.add(id);
+  try {
+    const all = readJson<Noticed>(NOTICES, {}), step = all[id];
+    if (step !== undefined && typeof step !== 'string') writeJson(NOTICES, { ...all, [id]: step.at });
+  } catch (e) { log(`notices.json not written, ${id} noticed again after a restart: ${message(e)}`, 'error'); }
 }
 // The REST call creates the label when the repository has none of that name.
 export const label = (repo: string, n: number, on: Item, step: OwnerStep = 'needs-human') => { labels(repo, on).add(n, labelsOf(repo).needsHuman); ownerStep(step, repo, n, on); };
