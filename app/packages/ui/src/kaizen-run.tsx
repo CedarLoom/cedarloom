@@ -157,6 +157,8 @@ export interface Asked {
   question: string;
   disabled: boolean;
   start: () => Promise<Answer<RunState>>;
+  /** Runs as the question opens, to keep what it names. */
+  onAsk?: () => void;
 }
 
 /**
@@ -176,12 +178,15 @@ export const PaidRun = ({
 }): ReactNode => {
   const run = useKaizenRun(client, kind, refresh);
   const [step, setStep] = useState<Step>('closed');
-  const ask = ({ start, ...asked }: Asked): ReactNode => (
+  const ask = ({ start, onAsk, ...asked }: Asked): ReactNode => (
     <Ask
       {...asked}
       sending={run.sending}
       step={step}
-      setStep={setStep}
+      setStep={(next) => {
+        if (next === 'asking') onAsk?.();
+        setStep(next);
+      }}
       confirm={() => void run.start(start).then((started) => setStep(started ? 'started' : 'closed'))}
     />
   );

@@ -80,8 +80,8 @@ const Verdicts = ({
   </Group>
 );
 
-// Reads again what an own score or verdict changes: the scores, the tasks left for the judge and the failures left to group.
-const readAgain = (queries: QueryClient): Promise<unknown> =>
+/** Reads again what a new score or verdict changes: the scores, the tasks left for the judge and the failures left to group. */
+export const readAgain = (queries: QueryClient): Promise<unknown> =>
   Promise.all(['scores', 'score-unscored', 'causes-plan'].map((key) => queries.invalidateQueries({ queryKey: [key] })));
 
 type FormProps = { client: Api; task: string; mine: Mine | undefined; kept: (mine: Mine | null) => void };

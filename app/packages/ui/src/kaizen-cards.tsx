@@ -106,13 +106,16 @@ const Pick = ({
 const ScoreTasks = ({
   client,
   tasks,
+  picked,
+  setPicked,
   ask,
 }: {
   client: Api;
   tasks: readonly Unscored[];
+  picked: ReadonlySet<string>;
+  setPicked: (picked: ReadonlySet<string>) => void;
   ask: (asked: Asked) => ReactNode;
 }): ReactNode => {
-  const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   const waiting = tasks.filter(due);
   // A task scored since it was picked is no longer among them.
   const chosen = waiting.filter(({ task }) => picked.has(task));
@@ -239,15 +242,17 @@ const FindCauses = ({
   client,
   since,
   projects,
+  name,
+  setName,
   ask,
 }: {
   client: Api;
   since: MeasureWindow;
   projects: readonly Project[];
+  name: string | null;
+  setName: (name: string) => void;
   ask: (asked: Asked) => ReactNode;
 }): ReactNode => {
-  // Kept from the start: a later read may put another project first, which an open question must not take.
-  const [name, setName] = useState(projects[0]?.repo ?? null);
   const picked = projects.find(({ repo }) => repo === name) ?? projects[0];
   const repo = picked?.repo ?? '';
   const tokens = picked?.tokens ?? 0;
@@ -260,6 +265,8 @@ const FindCauses = ({
         question: text('ui.kaizen.ask', { kind: 'causes', count: 1, repo, tokens: tokensText(tokens) }),
         disabled: picked?.tokens === undefined,
         start: () => client.POST('/api/kaizen-runs/causes', { body: { repo, since } }),
+        // A later read may put another project first, which an open question must not take.
+        onAsk: () => setName(repo),
       })}
     </>
   );
@@ -298,46 +305,71 @@ const DecideCard = ({ client }: { client: Api }): ReactNode => {
   );
 };
 
+// What is picked is held above the run, so it is still picked once a run fails or is stopped.
+const ScoreCard = ({ client }: { client: Api }): ReactNode => {
+  const keep = useInScope();
+  const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
+  return (
+    <Card card="score">
+      <PaidRun client={client} kind="score" refresh={SCORED}>
+        {(ask) => (
+          <Load queryKey={['score-unscored']} request={() => client.GET('/api/score/unscored')}>
+            {({ tasks }) => (
+              <ScoreTasks
+                client={client}
+                tasks={tasks.filter(({ task }) => keep(task))}
+                picked={picked}
+                setPicked={setPicked}
+                ask={ask}
+              />
+            )}
+          </Load>
+        )}
+      </PaidRun>
+    </Card>
+  );
+};
+
+const CausesCard = ({ client, since }: { client: Api; since: MeasureWindow }): ReactNode => {
+  const keep = useInScope();
+  const [name, setName] = useState<string | null>(null);
+  return (
+    <Card card="causes">
+      <PaidRun client={client} kind="causes" refresh={FOUND}>
+        {(ask) => (
+          <Load
+            queryKey={['causes-plan', { since }]}
+            request={() => client.GET('/api/causes/plan', { params: { query: { since } } })}
+          >
+            {({ projects }) => (
+              <FindCauses
+                client={client}
+                since={since}
+                projects={projects.filter(({ repo }) => keep(repo))}
+                name={name}
+                setName={setName}
+                ask={ask}
+              />
+            )}
+          </Load>
+        )}
+      </PaidRun>
+    </Card>
+  );
+};
+
 /**
  * What the owner can do on Kaizen, a card each with how many wait and what it costs: score the finished tasks with the judge, give
  * their own scores, find the causes of a project's failures, and decide the proposals. The two that call a model ask once, with the
  * estimated tokens, and then show their results as they come; the filter narrows all four.
  */
 export const KaizenCards = ({ client, since }: { client: Api; since: MeasureWindow }): ReactNode => {
-  const keep = useInScope();
   return (
     <Section title={text('ui.kaizen.section', { section: 'actions' })}>
       <SimpleGrid cols={{ base: 1, md: 2 }}>
-        <Card card="score">
-          <PaidRun client={client} kind="score" refresh={SCORED}>
-            {(ask) => (
-              <Load queryKey={['score-unscored']} request={() => client.GET('/api/score/unscored')}>
-                {({ tasks }) => <ScoreTasks client={client} tasks={tasks.filter(({ task }) => keep(task))} ask={ask} />}
-              </Load>
-            )}
-          </PaidRun>
-        </Card>
+        <ScoreCard client={client} />
         <OwnCard client={client} since={since} />
-        <Card card="causes">
-          <PaidRun client={client} kind="causes" refresh={FOUND}>
-            {(ask) => (
-              <Load
-                key={since}
-                queryKey={['causes-plan', { since }]}
-                request={() => client.GET('/api/causes/plan', { params: { query: { since } } })}
-              >
-                {({ projects }) => (
-                  <FindCauses
-                    client={client}
-                    since={since}
-                    projects={projects.filter(({ repo }) => keep(repo))}
-                    ask={ask}
-                  />
-                )}
-              </Load>
-            )}
-          </PaidRun>
-        </Card>
+        <CausesCard key={since} client={client} since={since} />
         <DecideCard client={client} />
       </SimpleGrid>
     </Section>
