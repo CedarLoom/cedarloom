@@ -13,7 +13,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, use, useEffect, useRef, useState } from 'react';
 import type { Api } from './api.ts';
 import { StatusBadge } from './badge.tsx';
-import { CloneContext, configKey as queryKeyOf } from './config-clone.ts';
+import { CloneContext } from './config-clone.ts';
 import { ConfirmBox } from './confirm-box.tsx';
 import { useFeatureSwitch } from './feature-notice.tsx';
 import { type FeatureRow, featureGroups, needsSecurityConfirm } from './feature-rows.ts';
@@ -180,7 +180,7 @@ const useRowToggle = ({
   client: Api;
   row: FeatureRow;
   scope: ConfigScope;
-  onChanged: (data: FeatureSwitched, focus: boolean) => void;
+  onChanged: (data: Pick<FeatureSwitched, 'findings'>, focus: boolean) => void;
 }) => {
   const [confirming, setConfirming] = useState(false);
   const switchRef = useRef<HTMLInputElement>(null);
@@ -301,24 +301,28 @@ const FeatureReset = ({
   row: { feature, effects },
   settingKey,
   scope,
+  made,
 }: {
   client: Api;
   row: FeatureRow;
   settingKey: string;
   scope: ConfigScope;
+  /** Runs once the switch is removed, as Reset goes with it. */
+  made: () => void;
 }): ReactNode => {
   const queries = useQueryClient();
   const clone = use(CloneContext);
   const field = { path: settingKey.split('.'), effects };
-  const { saving, asked, start, send, cancel } = useSettingChange(
+  const { saving, asked, cancelled, start, send, cancel } = useSettingChange(
     field,
     (value) => saveSetting(client, queries, { path: field.path, scope, value }, clone),
-    () => void queries.invalidateQueries({ queryKey: queryKeyOf('features', clone) }),
+    made,
   );
   return (
     <Stack gap="xs" align="flex-start" mt="xs">
       {asked === null ? (
         <Button
+          ref={cancelled ? focused : undefined}
           size="compact-xs"
           variant="default"
           loading={saving.sending}
@@ -335,8 +339,48 @@ const FeatureReset = ({
   );
 };
 
-// One compact feature row: info on the left, Switch toggle on the right (when the feature itself switches), and inline
-// confirmation, status or error below.
+// What a feature is on the left, its switch on the right where it switches itself.
+const RowMain = ({
+  id,
+  row,
+  refusal,
+  busy,
+  switchRef,
+  toggle,
+}: {
+  id: string;
+  row: FeatureRow;
+  refusal: ReturnType<typeof scopeRefusal>;
+  busy: boolean;
+} & Pick<ReturnType<typeof useRowToggle>, 'switchRef' | 'toggle'>): ReactNode => {
+  const reasonId = `${id}-reason`;
+  return (
+    <div className="feature-row-main">
+      <RowInfo
+        id={id}
+        reasonId={reasonId}
+        name={row.feature}
+        row={row}
+        description={text('ui.settings.description', { feature: row.feature })}
+        refusal={refusal}
+      />
+      {row.key !== null && (
+        <div className="feature-row-control">
+          <Switch
+            ref={switchRef}
+            checked={row.on}
+            disabled={busy || refusal !== null}
+            aria-labelledby={id}
+            aria-describedby={refusal === null ? undefined : reasonId}
+            onChange={toggle}
+          />
+        </div>
+      )}
+    </div>
+  );
+};
+
+// One compact feature row, with the inline confirmation, status or error below.
 type ItemProps = {
   client: Api;
   row: FeatureRow;
@@ -344,39 +388,17 @@ type ItemProps = {
   scope: ConfigScope;
   own: SettingValues | undefined;
   changed: Changed | null;
-  onChanged: (data: FeatureSwitched, focus: boolean) => void;
+  onChanged: (data: Pick<FeatureSwitched, 'findings'>, focus: boolean) => void;
 };
 const FeatureItem = ({ client, row, states, scope, own, changed, onChanged }: ItemProps): ReactNode => {
   const { switchRef, toggle, ...footer } = useRowToggle({ client, row, scope, onChanged });
   const refusal = row.key === null ? null : scopeRefusal(states, row.feature, scope, !row.on);
   const id = `setting-${row.feature}`;
-  const reasonId = `${id}-reason`;
   const busy = footer.sending || footer.confirming;
 
   return (
     <div className="feature-row" role="group" aria-labelledby={id}>
-      <div className="feature-row-main">
-        <RowInfo
-          id={id}
-          reasonId={reasonId}
-          name={row.feature}
-          row={row}
-          description={text('ui.settings.description', { feature: row.feature })}
-          refusal={refusal}
-        />
-        {row.key !== null && (
-          <div className="feature-row-control">
-            <Switch
-              ref={switchRef}
-              checked={row.on}
-              disabled={busy || refusal !== null}
-              aria-labelledby={id}
-              aria-describedby={refusal === null ? undefined : reasonId}
-              onChange={toggle}
-            />
-          </div>
-        )}
-      </div>
+      <RowMain id={id} row={row} refusal={refusal} busy={busy} switchRef={switchRef} toggle={toggle} />
       {row.key !== null && (
         <>
           <RowFooter
@@ -389,7 +411,13 @@ const FeatureItem = ({ client, row, states, scope, own, changed, onChanged }: It
           />
           <Overridden settingKey={row.key} />
           {valueAt(own, row.key.split('.')) !== undefined && (
-            <FeatureReset client={client} row={row} settingKey={row.key} scope={scope} />
+            <FeatureReset
+              client={client}
+              row={row}
+              settingKey={row.key}
+              scope={scope}
+              made={() => onChanged({ findings: [] }, true)}
+            />
           )}
         </>
       )}

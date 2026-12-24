@@ -1,3 +1,4 @@
+import type { QueryClient } from '@tanstack/react-query';
 import type { Api } from './api.ts';
 import { useAnswer } from './load.tsx';
 
@@ -10,3 +11,11 @@ export const useProjectReads = (client: Api) => ({
   steps: useAnswer(['todo'], () => client.GET('/api/todo'), REFRESH_MS),
   queue: useAnswer(['queue'], () => client.GET('/api/queue'), REFRESH_MS),
 });
+
+/** Reads the settings of the project `repo` and every config read of settings anew, after a change made beside them. */
+export const reread = async (queries: QueryClient, repo: string): Promise<void> => {
+  await Promise.all([
+    queries.invalidateQueries({ queryKey: ['project', repo] }),
+    queries.invalidateQueries({ queryKey: ['settings'] }),
+  ]);
+};

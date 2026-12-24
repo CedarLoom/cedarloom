@@ -11,6 +11,7 @@ import {
   inventoryOf,
   RuleLayers,
   type ExtensionPath,
+  type ExtensionReviewPath,
   type ExtensionSettingPath,
   type ExtensionSettingSet,
   ExtensionViewData,
@@ -229,18 +230,22 @@ export const extensionSettingSet = async (
 
 /**
  * Installs an extension from a git URL through `cedarloom ext add <url> --id <id>`, which installs nothing when its manifest
- * declares another id, and approves the installed commit with `--confirm <id>`.
+ * declares another id. Nothing of it runs before its approval, which shows its review first.
  */
 export const extensionInstallUrl = async (
   exec: Exec,
   { url, id }: ExtensionInstallUrl,
 ): Promise<Opened<ExtensionList>> => {
   const added = await whole(exec, 'cedarloom', ['ext', 'add', url, '--id', id, '--json'], ExtensionAdded);
-  if (!added.ok) return added;
-  const args = ['ext', 'approve', id, '--commit', added.value.commit, '--confirm', id];
-  const approved = await printed(exec, 'cedarloom', args);
-  return approved.ok ? extensionList(exec) : approved;
+  return added.ok ? extensionList(exec) : added;
 };
+
+/**
+ * What `cedarloom ext approve` shows of an extension before its approval, as text: its contributions, what its agent plugins load
+ * and run, and the files that changed; nothing is approved. Another commit than the one that waits is refused.
+ */
+export const extensionReview = (exec: Exec, { id, commit }: ExtensionReviewPath): Promise<Opened<string>> =>
+  printed(exec, 'cedarloom', ['ext', 'approve', id, '--commit', commit, '--dry-run']);
 
 /** Approves an installed extension at the reviewed commit through `cedarloom ext approve`, with its id as the confirmation. */
 export const extensionApprove = async (
@@ -252,7 +257,7 @@ export const extensionApprove = async (
   if (!list.ok) return list;
   const found = list.value.find((one) => one.id === id);
   if (found === undefined) return { ok: false, refusal: { code: 'extension.not-installed', params: { id } } };
-  if (found.commit !== commit) {
+  if ((found.update ?? found).commit !== commit) {
     return { ok: false, refusal: { code: 'extension.commit-changed', params: { id } } };
   }
   if (confirm !== id) return { ok: false, refusal: { code: 'extension.confirm-id', params: { id } } };

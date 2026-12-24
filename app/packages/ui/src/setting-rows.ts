@@ -62,8 +62,10 @@ export interface SettingRow {
   description: string | undefined;
   value: JsonValue | undefined;
   origin: ConfigLayer;
-  /** The setting of the `watch` entry a change writes, null for one a config scope holds. */
+  /** The setting of the `watch` entry a change writes, or that the user config decides for every one; null for one a config scope holds. */
   entry: EntrySetting | null;
+  /** The value cedarloom.json of the local copy sets, where another one is in effect. */
+  copy?: JsonValue | undefined;
 }
 
 const isObject = (value: unknown): value is Record<string, JsonValue> =>
@@ -73,6 +75,9 @@ const isObject = (value: unknown): value is Record<string, JsonValue> =>
 export const valueAt = (from: JsonValue | undefined, path: readonly string[]): JsonValue | undefined =>
   path.reduce<JsonValue | undefined>((at, key) => (isObject(at) && Object.hasOwn(at, key) ? at[key] : undefined), from);
 
+/** Whether one of two dotted keys is the other or holds it. */
+export const covers = (a: string, b: string): boolean => a === b || a.startsWith(`${b}.`) || b.startsWith(`${a}.`);
+
 const idOf = ({ path }: SettingField): string => path.join('.');
 
 // The user config with an empty entry at `path` where it has none, so its settings are listed as those of one that has.
@@ -81,7 +86,7 @@ const withEntry = (from: JsonValue | undefined, [key, ...rest]: readonly string[
   return key === undefined ? at : { ...at, [key]: withEntry(at[key], rest) };
 };
 
-// The settings of the `watch` entry at `path` by name, each affecting what its key of the user config does.
+// The settings of the `watch` entry at `path` by name.
 const entryFields = (read: SettingsRead, path: readonly string[]): Map<EntrySetting, SettingField> => {
   const user = withEntry(read.values.user, path);
   const fields = settingFields({ ...read, values: { ...read.values, user: isObject(user) ? user : {} } }, 'user');
@@ -90,9 +95,7 @@ const entryFields = (read: SettingsRead, path: readonly string[]): Map<EntrySett
       const name = EntrySetting.safeParse(field.path.at(-1));
       if (!name.success || field.path.length !== path.length + 1 || !path.every((key, at) => field.path[at] === key))
         return [];
-      const effects =
-        name.data === 'workMode' ? field.effects : (read.schema.properties?.[name.data]?.['x-effect'] ?? []);
-      return [[name.data, { ...field, path: [name.data], effects }] as const];
+      return [[name.data, { ...field, path: [name.data] }] as const];
     }),
   );
 };
@@ -155,6 +158,29 @@ const IN_PROJECT: Partial<Record<EntrySetting, string>> = {
   maxOpenPullRequests: 'limits.maxOpenPullRequests',
 };
 
+const RISKS = ['routine', 'elevated', 'critical'];
+// An action's answers with those of a more specific layer over them; one answer stands for every risk.
+const answers = (under: JsonValue | undefined, over: JsonValue): JsonValue =>
+  under === undefined || !isObject(over)
+    ? over
+    : { ...(isObject(under) ? under : Object.fromEntries(RISKS.map((risk) => [risk, under]))), ...over };
+
+// The actions the user config and then each of `held` set, the later ones over the earlier, action by action and risk by risk.
+const actionsOf = (read: SettingsRead, held: readonly (JsonValue | undefined)[]): JsonValue | undefined => {
+  const set = [read.values.user['actions'], ...held].filter(isObject);
+  if (set.length === 0) return undefined;
+  const all: Record<string, JsonValue> = {};
+  for (const layer of set) for (const [action, over] of Object.entries(layer)) all[action] = answers(all[action], over);
+  return all;
+};
+
+// What the organization of the repository's `entry` sets for each of its repositories: its entry is the one that holds repos, and
+// its limits count all its repositories together, so neither is a repository's.
+const ofOwner = (read: SettingsRead, entry: readonly string[], name: EntrySetting): JsonValue | undefined =>
+  entry.length > 3 && name !== 'maxWorkers' && name !== 'maxOpenPullRequests'
+    ? valueAt(read.values.user, [...entry.slice(0, -2), name])
+    : undefined;
+
 // The value and layer of a setting of a repository's `watch` entry, whose own value reads as set here, not as the user config's.
 const entryInEffect = (
   read: SettingsRead,
@@ -163,19 +189,16 @@ const entryInEffect = (
   name: EntrySetting,
 ): { value: JsonValue | undefined; origin: ConfigLayer } => {
   const own = valueAt(read.values.user, [...entry, name]);
-  // The organization's entry is the one that holds repos.
-  const owner = entry.length > 3 ? valueAt(read.values.user, [...entry.slice(0, -2), name]) : undefined;
+  const owner = ofOwner(read, entry, name);
+  const nearest = owner === undefined ? undefined : 'owner';
   if (name === 'actions') {
-    if (own !== undefined) return { value: own, origin: 'local' };
-    if (owner !== undefined) return { value: owner, origin: 'owner' };
-    const user = read.values.user['actions'];
-    return { value: user, origin: user === undefined ? 'default' : 'user' };
+    const user = read.values.user['actions'] === undefined ? 'default' : 'user';
+    return { value: actionsOf(read, [owner, own]), origin: own === undefined ? (nearest ?? user) : 'local' };
   }
   const { value, layer } = settings[name];
   // A project config only narrows an entry.
   if (layer === 'project' || forEvery(read, name)) return { value, origin: layer };
-  if (own !== undefined) return { value, origin: 'local' };
-  return { value, origin: owner === undefined ? layer : 'owner' };
+  return { value, origin: own === undefined ? (nearest ?? layer) : 'local' };
 };
 
 // Whether the user config decides `name` for every repository, over their entries.
@@ -191,23 +214,22 @@ export const projectRows = (read: SettingsRead, project: ProjectSettings, place:
   const inProject = new Map(
     (read.repo === null ? [] : settingFields(read, 'project')).map((field) => [idOf(field), field]),
   );
-  const own = (name: EntrySetting, field: SettingField) => (forEvery(read, name) ? null : field);
-  const entries = [...entryFields(read, entry)].map(([name, field]) => {
+  const entries = [...entryFields(read, entry)].map(([name, field]): SettingRow => {
     const { value, origin } = entryInEffect(read, project, entry, name);
-    return {
-      id: name,
-      group: groupOf(name),
-      field: place === 'project' ? (inProject.get(IN_PROJECT[name] ?? '') ?? null) : own(name, field),
-      description: field.node.description,
-      entry: place === 'local' ? name : null,
-      value,
-      origin,
-    };
+    const copy = valueAt(read.values.project, (IN_PROJECT[name] ?? name).split('.'));
+    const shown = { id: name, group: groupOf(name), description: field.node.description, value, origin };
+    if (forEvery(read, name)) return Object.assign(shown, { field: null, entry: name });
+    if (place === 'local') return Object.assign(shown, { field, entry: name, copy: copy === value ? undefined : copy });
+    const held = inProject.get(IN_PROJECT[name] ?? '') ?? null;
+    return Object.assign(shown, { field: held, entry: null, copy: copy === value ? undefined : copy });
   });
   if (read.repo === null) return entries;
   const layers = ['project', 'local', 'owner'] as const;
   const places = ['local', 'project'] as const;
-  return [...entries, ...scopeRows(read, { places, layers, place }, new Set(Object.values(IN_PROJECT)))];
+  const rows = [...entries, ...scopeRows(read, { places, layers, place }, new Set(Object.values(IN_PROJECT)))];
+  // A setting the two places hold in another form, as actions whole and by action, shows in the form of the picked one.
+  const held = rows.filter(({ field }) => field !== null);
+  return rows.filter((row) => row.field !== null || !held.some(({ id }) => covers(id, row.id)));
 };
 
 /** The path of the organization's `watch` entry in the user config; null for one not watched as a whole. */
@@ -233,7 +255,7 @@ export const ownerRows = (read: SettingsRead, owner: string): SettingRow[] => {
       field: forEvery(read, name) ? null : field,
       description: field.node.description,
       entry: name,
-      value: own ?? user,
+      value: name === 'actions' ? actionsOf(read, [own]) : (own ?? user),
       origin: own === undefined ? origin : 'owner',
     };
   });

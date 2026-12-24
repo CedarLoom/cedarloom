@@ -1,10 +1,13 @@
 import { WorkMode } from '@cedarloom/core';
 import { Button, Menu, Stack, Text } from '@mantine/core';
+import { useQueryClient } from '@tanstack/react-query';
 import { Ban, ChevronDown, Eye, Hammer, type LucideIcon, Wrench } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { SentAnswer } from './action.tsx';
 import type { Api } from './api.ts';
+import { inTurn } from './in-turn.ts';
 import { text } from './message.ts';
+import { reread } from './project-reads.ts';
 import { accepted, useRequest } from './request.ts';
 
 const ICONS: Record<WorkMode, LucideIcon> = { off: Ban, watch: Eye, fix: Wrench, build: Hammer };
@@ -43,9 +46,13 @@ export const WorkModeControl = ({
   mode: WorkMode;
   done: () => void;
 }): ReactNode => {
-  const change = useRequest(async (next: WorkMode) =>
-    accepted(await client.POST('/api/watcher/mode', { body: { repo, workMode: next } })),
-  );
+  const queries = useQueryClient();
+  const change = useRequest(async (next: WorkMode) => {
+    const answer = await inTurn('settings', () => client.POST('/api/watcher/mode', { body: { repo, workMode: next } }));
+    const answered = accepted(answer);
+    void reread(queries, repo);
+    return answered;
+  });
   const Current = ICONS[mode];
   return (
     <Stack gap={4} align="flex-start">

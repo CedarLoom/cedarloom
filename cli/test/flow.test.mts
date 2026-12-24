@@ -300,7 +300,65 @@ test('cli flow delete: deletes a user template at its planHash; a stale or missi
   assert.ok(existsSync(saved));
   const out = run('delete', 'triage-proposals', '--expect', HASH, '--scope', 'user', '--json');
   assert.equal(out.status, 0, out.stderr);
-  assert.deepEqual(JSON.parse(out.stdout), { id: 'triage-proposals', scope: 'user', file: saved, deletedPlanHash: HASH });
+  assert.deepEqual(JSON.parse(out.stdout), { id: 'triage-proposals', scope: 'user', file: saved, deletedPlanHash: HASH, usedBy: { chains: [], triggers: [], defaults: [], unread: [] } });
   assert.ok(!existsSync(saved));
   assert.equal(run('delete', 'triage-proposals', '--expect', HASH, '--scope', 'user').status, 1);
+});
+
+test('cli flow chain: saves, shows and deletes a chain of the user folder, refuses a broken one, and names what uses a flow', () => {
+  const home = realpathSync(testFolder('cli-flow-chain-'));
+  mkdirSync(join(home, 'claude', 'plugins'), { recursive: true });
+  writeFileSync(join(home, 'claude', 'plugins', 'installed_plugins.json'), JSON.stringify({ version: 2, plugins: { 'cedarloom@cedarloom': [{ scope: 'user', installPath: join(PLUGINS, 'cedarloom'), version: VERSION }] } }));
+  const env: NodeJS.ProcessEnv = { ...process.env, HOME: home, CLAUDE_CONFIG_DIR: join(home, 'claude'), XDG_CONFIG_HOME: join(home, 'config'), XDG_STATE_HOME: join(home, 'state'), XDG_DATA_HOME: join(home, 'data') };
+  delete env['CLAUDE_CODE_PLUGIN_CACHE_DIR'];
+  mkdirSync(join(home, 'config', 'cedarloom'), { recursive: true });
+  const trigger = (flow: string, filter: object) => ({ trigger: 'issue.labeled', filter, flow, enabled: true });
+  writeFileSync(join(home, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({
+    flow: { triggers: { nightly: trigger('mine', { labels: ['x'] }), after: { trigger: 'run.ended', filter: { templates: ['triage-proposals'] }, flow: 'builtin/implement', enabled: true } } },
+    repos: { 'acme/app': { flow: { select: [{ when: {}, template: 'mine' }] } } },
+    owners: { other: { flow: { batch: { flow: 'mine' } } } },
+  }));
+  const file = join(home, 'c.json');
+  const run = (doc: object, ...args: string[]) => { writeFileSync(file, JSON.stringify(doc)); return spawnSync(process.execPath, [CLI, 'flow', ...args, '--json'], { cwd: home, env, encoding: 'utf8' }); };
+  const chain = (over = {}) => ({ schemaVersion: 1, id: 'mine', name: 'Mine', description: 'Two flows.', chain: ['triage-proposals', 'builtin/implement'], ...over });
+  const user = ['--scope', 'user'];
+  const flows = join(home, 'config', 'cedarloom', 'flows');
+
+  // A link that is no flow yet, one that is a chain, one flow alone and the project folder are refused, and a refused save makes no folder.
+  for (const [doc, scope, reason] of [
+    [chain(), user, /triage-proposals: not found/],
+    [chain({ chain: ['builtin/full', 'builtin/implement'] }), user, /builtin\/full is a chain/],
+    [chain({ chain: ['builtin/implement'] }), user, /must list 2 or 3/],
+    [chain({ chain: ['builtin/shape', 'builtin/implement'] }), ['--scope', 'project'], /only the user folder/],
+  ] as const) {
+    for (const args of [['validate', file], ['save', file, '--expect', 'none']]) {
+      const out = run(doc, ...args, ...scope);
+      const { error } = JSON.parse(out.stdout);
+      assert.deepEqual([out.status, error.code], [1, 'flow.invalid']);
+      assert.match(error.params.reason, reason);
+    }
+  }
+  assert.ok(!existsSync(flows));
+
+  assert.equal(run(template(), 'save', file, '--expect', 'none', ...user).status, 0);
+  const saved = JSON.parse(run(chain(), 'save', file, '--expect', 'none', ...user).stdout);
+  assert.deepEqual([saved.file, saved.previousPlanHash], [join(flows, 'mine.chain.json'), null]);
+  assert.equal(JSON.parse(run(chain(), 'validate', file, ...user).stdout).planHash, saved.planHash);
+  // No template takes the chain's id, and a second save from the same start is stale.
+  assert.match(JSON.parse(run(template({ id: 'mine' }), 'validate', file, ...user).stdout).error.params.reason, /a flow chain has this id/);
+  assert.deepEqual(JSON.parse(run(chain(), 'save', file, '--expect', 'none', ...user).stdout).error, { code: 'flow.conflict', params: { id: 'mine', expected: 'none', actual: saved.planHash } });
+
+  const usedBy = { chains: [], triggers: ['nightly'], defaults: ['other: flow.batch.flow', 'acme/app: flow.select'], unread: [] };
+  const shown = JSON.parse(run({}, 'show', 'mine').stdout);
+  assert.deepEqual([shown.layer, shown.chain, shown.error, shown.planHash, shown.usedBy], ['user', chain(), null, saved.planHash, usedBy]);
+  assert.deepEqual(JSON.parse(run({}, 'show', 'triage-proposals').stdout).usedBy, { chains: ['mine'], triggers: ['after'], defaults: [], unread: [] });
+
+  // A chain whose flow is gone still shows, with why, so it can be repaired.
+  assert.deepEqual(JSON.parse(run({}, 'delete', 'triage-proposals', '--expect', HASH, ...user).stdout).usedBy.chains, ['mine']);
+  assert.match(JSON.parse(run({}, 'show', 'mine').stdout).error, /triage-proposals: not found/);
+  assert.equal(run({}, 'delete', 'mine', '--expect', HASH, ...user).status, 1);
+  assert.equal(spawnSync('git', ['init', '-q', home], { env }).status, 0);
+  for (const args of [['delete', 'mine', '--expect', saved.planHash, '--scope', 'project'], ['preview', file, ...user]]) assert.match(JSON.parse(run(chain(), ...args).stdout).error.params.reason, /only the user folder|no preview/);
+  assert.deepEqual(JSON.parse(run({}, 'delete', 'mine', '--expect', saved.planHash, ...user).stdout), { id: 'mine', scope: 'user', file: join(flows, 'mine.chain.json'), deletedPlanHash: saved.planHash, usedBy });
+  assert.ok(!existsSync(join(flows, 'mine.chain.json')));
 });

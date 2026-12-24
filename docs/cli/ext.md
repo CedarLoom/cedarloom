@@ -18,21 +18,29 @@ Fetches one commit of an extension repository into the user-scope store (`$XDG_S
 
 Prints each extension that ships with CedarLoom, marked `built in` with `on` or `off`, and each installed one from `extensions.json`: `id`, `version`, `commit`, approval state, `source` and contributions.
 
-- `--json` prints an array of `{ id, version, source, commit, approved, contributions, accounts, views, actions, settings }`, sorted by `id`. An extension that ships with CedarLoom also has `builtIn: true`; its `approved` is whether its switch is on, `commit` the digest of its files, and `replaces` the source of an installed copy whose place it takes. `accounts` names its accounts providers, each view and setting carries optional `slot`, each action carries `view` or `slot` plus optional `when`, `row`, `input`, `timeout` and `reply`, and `granted`, whether the app runs it without asking ([`ext grant`](#cedarloom-ext-grant-id-action---commit-sha)), and each setting carries `value` when stored.
+- `--json` prints an array of `{ id, version, source, commit, approved, contributions, accounts, views, actions, settings }`, sorted by `id`. An extension that ships with CedarLoom also has `builtIn: true`; its `approved` is whether its switch is on, `commit` the digest of its files, and `replaces` the source of an installed copy whose place it takes. `update`, `{ version, commit }`, is a fetched version that waits for its approval while the approved one stays in use. `accounts` names its accounts providers, each view and setting carries optional `slot`, each action carries `view` or `slot` plus optional `when`, `row`, `input`, `timeout` and `reply`, and `granted`, whether the app runs it without asking ([`ext grant`](#cedarloom-ext-grant-id-action---commit-sha)), and each setting carries `value` when stored.
 
-## `cedarloom ext approve <id> [--commit <sha>] [--confirm <id>]`
+## `cedarloom ext approve <id> [--commit <sha>] [--confirm <id> | --dry-run]`
 
-Prints the installed extension's `source`, pinned `commit`, description and every contribution, then marks that commit approved in `extensions.json` (`approved: true`, `approvedAt`, `approvedCommit`).
+Prints the installed extension's `source`, pinned `commit`, description, every contribution and what its files hold, then marks that commit approved in `extensions.json` (`approved: true`, `approvedAt`, `approvedCommit`). After an `ext update` of an approved extension it does so for the fetched version, which then takes the place of the approved one and drops its grants.
 
+- For each agent plugin it prints what Claude Code loads of it: skills, commands, agents, output styles, workflows, themes, programs in `bin/`, hooks, MCP servers, language servers, monitors and settings, each configuration whole, as JSON, with the front matter of each skill and command as it is written, other manifest keys and the plugin's other files. What starts a command on this machine comes last, under `runs on this machine`: hooks, servers and monitors with a command, programs in `bin/`, front matter that can add hooks or allow tools, and each command a skill runs as it loads. What cannot be read or shown is named there too.
+- It names each character a reader does not see, such as a zero-width or a bidirectional one, by file, code point and line, in every text and file name of the extension, and the files it did not search.
+- For a fetched update it lists the files added, changed and removed since the approved commit.
+- These are facts of the files, not a verdict: what a program or a text does is yours to judge.
+- With `--dry-run`, prints the same and approves nothing. The app shows this text before it asks for the id.
+- Refuses an extension whose folder in the store does not hold its commit, which `ext update` fetches again, and one whose review would be longer than 1 MB or read more than 200 MB. An agent plugin with a path that some file systems take for another one, as `Hooks/` for `hooks/`, with a manifest path that is absolute or has a `..` in it, with more than 100 paths under one key of its manifest, or with more than 1 MB of configuration, is refused too.
 - Prints a warning that CedarLoom did not review the code, and requires typing `<id>` back on a TTY or passing `--confirm <id>`.
-- With `--commit <sha>`, a full 40- or 64-character hex commit id, approves only while the extension is installed at that commit, such as the one `ext add` printed; at another one it exits 1 and approves nothing. The app passes the commit it installed or showed.
+- With `--commit <sha>`, a full 40- or 64-character hex commit id, approves only that commit, such as the one `ext add` printed; where another one waits it exits 1 and approves nothing. The app passes the commit it showed.
 - Refused by the guard in agent sessions so only the owner approves outside code.
 
 ## `cedarloom ext update <id> [--commit <sha>]`
 
-Fetches the remote `HEAD` (or given full 40- or 64-character hex `--commit`, which a branch or tag of the source must hold, as for `ext add`) from the extension's stored `source`, validates `cedarloom-extension.json` (requiring the same `id`), swaps the store folder atomically when the commit or manifest changed, and resets `approved` to `false` (clearing `approvedAt` and `approvedCommit`) and drops the extension's grants.
+Fetches the remote `HEAD` (or given full 40- or 64-character hex `--commit`, which a branch or tag of the source must hold, as for `ext add`) from the extension's stored `source`, validates `cedarloom-extension.json` (requiring the same `id`), and records it as not approved.
 
-- When already at that commit with the same manifest and store folder present, reports already up to date and leaves `extensions.json` unchanged.
+- While the extension is approved, the fetched version waits beside it (`next` in `extensions.json`): the approved commit stays in use with its grants until `ext approve` names the new one. A later update takes the waiting version's place.
+- An extension that is not approved is replaced at once, and its grants are dropped.
+- When already at that commit with the same manifest, reports so, drops a version that waits and keeps the approval; a store folder that does not hold the commit is replaced by the fetched one.
 
 ## `cedarloom ext set <id> <key> <value>`
 
@@ -44,9 +52,9 @@ Validates the JSON text `<value>` against the JSON Schema of `<key>` in the inst
 
 Lets the app run an action of an approved extension on a click, without its confirmation, and records that in `$XDG_STATE_HOME/cedarloom/extensions/grants.json` (mode `0600`) with the approved commit. The app's confirmation has the same choice as **Do not ask again for this action**.
 
-- The grant holds for that commit only: an `ext update` to another commit drops it, and the app asks again. With `--commit <sha>`, the grant is refused unless the extension is installed at that commit; the app passes the commit its list showed.
+- The grant holds for that commit only: approving another commit drops it, and the app asks again. With `--commit <sha>`, the grant is refused unless the extension is installed at that commit; the app passes the commit its list showed.
 - Refuses an extension that is not approved, an action it does not declare, and an action with `input` or `timeout`, which the app asks before each run.
-- Refused by the guard in agent sessions, as `ext approve` is, which also refuses a write to `grants.json` and `extensions.json`. `ext list` names the granted actions, and Plugins, Installed in the app lists them with Revoke. A `grants.json` that cannot be read hides no extension: `ext list` still lists them, with no action granted, and prints the file's error on standard error; `ext grant`, `ext revoke`, `ext update` and `ext remove` refuse and leave the file as it is.
+- Refused by the guard in agent sessions, as `ext approve` is, which also refuses a write to `grants.json` and `extensions.json`. `ext list` names the granted actions, and Plugins, Installed in the app lists them with Revoke. A `grants.json` that cannot be read hides no extension: `ext list` still lists them, with no action granted, and prints the file's error on standard error; `ext grant`, `ext revoke`, `ext remove`, the approval of an update and the update of an extension that is not approved refuse and leave the file as it is.
 
 ## `cedarloom ext revoke <id> <action>`
 

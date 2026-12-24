@@ -1,0 +1,15 @@
+{
+  "id": "builtin/full",
+  "layer": "builtin",
+  "file": "/plugin/skills/workflow/assets/flows/full.chain.json",
+  "planHash": "4444444444444444444444444444444444444444444444444444444444444444",
+  "chain": {
+    "schemaVersion": 1,
+    "id": "builtin/full",
+    "name": "Full",
+    "description": "Shape, then Implement with review on the ticket it filed.",
+    "chain": ["builtin/shape", "builtin/implement-review"]
+  },
+  "error": null,
+  "usedBy": { "chains": [], "triggers": [], "defaults": [], "unread": [] }
+}

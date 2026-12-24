@@ -23,7 +23,7 @@ const originText = (origin: ConfigLayer, owner: string, place: Place): string =>
 
 // A setting's value: a switch as on or off, a list by its items, anything else as its config writes it.
 const Value = ({ value }: { value: JsonValue | undefined }): ReactNode => {
-  if (value === undefined) return null;
+  if (value === undefined) return text('ui.project.unset');
   if (typeof value === 'boolean') return text('ui.project.switch', { on: String(value) });
   if (typeof value !== 'object') return String(value);
   if (value === null || Object.keys(value).length === 0) return text('ui.project.nothing');
@@ -34,7 +34,7 @@ const Value = ({ value }: { value: JsonValue | undefined }): ReactNode => {
   );
 };
 
-// The control starts from the place's own value, else from a single value in effect; a list adds to the others', so it starts empty.
+// The control starts from the place's own value, else from a single value in effect; a list starts empty, as most add to the other layers'.
 const startOf = (field: SettingField, { value }: SettingRow): FieldDraft => {
   const kind = mapOf(field.node) === null ? draftKind(field.node) : 'json';
   const taken = field.value === undefined && kind !== 'list' && kind !== 'json' ? value : field.value;
@@ -191,7 +191,7 @@ const Changes = ({
 
 // One setting: its name and description, its value and where that comes from, Change and Reset.
 const Row = ({ row, owner, place, save }: PanelProps & { row: SettingRow }): ReactNode => {
-  const { id, field, value, origin, description } = row;
+  const { id, field, value, origin, description, copy } = row;
   const shown = (actions: ReactNode, below: ReactNode, open: boolean): ReactNode => (
     <div className="setting-row" role="group" aria-label={id}>
       <Stack gap="xs">
@@ -216,6 +216,11 @@ const Row = ({ row, owner, place, save }: PanelProps & { row: SettingRow }): Rea
             <Text size="xs" c="dimmed">
               {originText(origin, owner, place)}
             </Text>
+            {copy !== undefined && (
+              <Text size="xs" c="dimmed">
+                {text('ui.project.copy', { value: typeof copy === 'string' ? copy : JSON.stringify(copy) })}
+              </Text>
+            )}
           </div>
           <div className="setting-row-actions">{actions}</div>
         </div>

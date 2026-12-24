@@ -80,6 +80,7 @@ export {
   type Slotted,
   slotted,
   ExtensionPath,
+  ExtensionReviewPath,
   ExtensionSettingPath,
   ExtensionSettingSet,
   ExtensionViewData,
@@ -274,6 +275,7 @@ export {
 export { overridesOf, SettingOverrides } from './setting-overrides.ts';
 export {
   FlowCatalog,
+  FlowChainShow,
   FlowDraftBody,
   FlowId,
   FlowList,

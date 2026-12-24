@@ -76,14 +76,12 @@ const Answer = z.enum(ANSWERS);
  * outside one), the layer that decides each key it lists, by cedarloom's rules, and the answers it resolves per action and risk
  * class, which the needsHuman level, levels and actions set; every other key it prints is a value in effect.
  */
-export const ConfigFiles = z
-  .object({
-    files: z.object({ user: z.string().optional(), project: z.string().optional() }),
-    repo: z.string().nullable(),
-    sources: z.record(z.string(), ConfigLayer),
-    answers: z.record(z.string(), z.record(z.string(), Answer)),
-  })
-  .catchall(z.json());
+export const ConfigFiles = z.looseObject({
+  files: z.object({ user: z.string().optional(), project: z.string().optional() }),
+  repo: z.string().nullable(),
+  sources: z.record(z.string(), ConfigLayer),
+  answers: z.record(z.string(), z.record(z.string(), Answer)),
+});
 
 /** A config file's settings, or a repository's entry of the user config; JsonValue first refuses a "__proto__" member. */
 export const SettingValues = JsonValue.pipe(z.record(z.string(), z.json()));

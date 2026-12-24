@@ -5,6 +5,7 @@ import { Link } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
 import type { Api } from './api.ts';
 import { configKey, useConfigClone } from './config-clone.ts';
+import { inTurn } from './in-turn.ts';
 import { dataOf, type Received, received, Shown, useAnswer } from './load.tsx';
 import { text } from './message.ts';
 import { accepted } from './request.ts';
@@ -33,16 +34,19 @@ export const useFeatureSwitch = (client: Api) => {
   const { key, query } = useConfigClone('features');
   return async (feature: string, scope: ConfigScope, on: boolean, part?: string): Promise<FeatureSwitched> => {
     try {
-      const answer = await client.POST('/api/features/switch', {
-        params: { query },
-        body: { feature, scope, on, ...(part === undefined ? {} : { part }) },
-      });
+      const answer = await inTurn('settings', () =>
+        client.POST('/api/features/switch', {
+          params: { query },
+          body: { feature, scope, on, ...(part === undefined ? {} : { part }) },
+        }),
+      );
       const data = accepted(answer);
       // A read that started before the change would answer with the features before it.
       await queries.cancelQueries({ queryKey: key });
       queries.setQueryData<Received<FeatureStates>>(key, { answer: { data, response: answer.response }, kept: null });
       // The switch of a built-in extension adds or removes its views, actions and settings.
       await queries.invalidateQueries({ queryKey: ['extensions'], exact: true });
+      void queries.invalidateQueries({ queryKey: ['settings'] });
       return data;
     } finally {
       // A switch that failed after its write changed the features as well.

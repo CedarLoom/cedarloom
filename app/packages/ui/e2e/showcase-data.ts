@@ -613,7 +613,7 @@ export const ANSWERS: Record<string, unknown> = {
   }),
 };
 
-// The organization is watched as a whole, with a limit for each project, and the web app sets its own number of workers.
+// The organization is watched as a whole, with a limit for all its projects and their session provider, and the web app sets its own number of workers.
 const OWNER = ['watch', 'owners', 'larkspur-studio'];
 const settings = SettingsRead.parse(ANSWERS['GET /api/settings']);
 const byUser = (name: string, value: unknown) => ({ value, layer: 'user', key: [...OWNER, 'repos', APP, name] });
@@ -628,7 +628,11 @@ export const PROJECT: Record<string, unknown> = {
       user: {
         merge: true,
         mode: 'away',
-        watch: { owners: { 'larkspur-studio': { maxOpenPullRequests: 8, repos: { [APP]: { maxWorkers: 3 } } } } },
+        watch: {
+          owners: {
+            'larkspur-studio': { session: 'terminal', maxOpenPullRequests: 8, repos: { [APP]: { maxWorkers: 3 } } },
+          },
+        },
       },
     },
   },
@@ -639,9 +643,9 @@ export const PROJECT: Record<string, unknown> = {
       merge: { value: true, layer: 'user', key: ['merge'] },
       priority: { value: 'high', layer: 'project', key: ['priority'] },
       needsHuman: byDefault('needsHuman', 'critical'),
-      session: byDefault('session', 'plain'),
+      session: byUser('session', 'terminal'),
       maxWorkers: byUser('maxWorkers', 3),
-      maxOpenPullRequests: byUser('maxOpenPullRequests', 8),
+      maxOpenPullRequests: byDefault('maxOpenPullRequests', 2),
       areas: byDefault('areas', {}),
       'flow.default': { value: 'builtin/implement', layer: 'default', key: ['flow', 'default'] },
       'flow.select': { value: [], layer: 'default', key: ['flow', 'select'] },

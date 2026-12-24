@@ -12,7 +12,7 @@ import { buildFirst, cycles, sshOrigin } from './flow-start.mts';
 import { UNEDITED } from './unedited.mts';
 import { initRepo } from '../../shared/test/git-repo.mts';
 import { SPEC } from '../../shared/test/spec.mts';
-import { adoptRed, brief, movedReviews, reviewAfterOf, reviewBrief, namedHead, capDefault, headState, changedOwners, codeOwners, countLine, decide, defaultComment, greenWait, infraReruns, infrastructure, heldFiles, mergeConflicts, mergeHold, moreOf, pace, questionComment, reruns, stepLog, releaseComment, requests, reviewers, rulesetTeams, sensitiveFiles, sessionEnd, staleSession, wantsReview, watchable, weakenedTests, workerEnd, releaseCause, releaseOf, releasePasses, labelsAddedBy, releaseThing, RELEASE_PROVIDERS, skipReason } from '../src/watch.mts';
+import { adoptRed, brief as briefOf, movedReviews, reviewAfterOf, reviewBrief, namedHead, capDefault, headState, changedOwners, codeOwners, countLine, decide as decideOn, defaultComment, greenWait, infraReruns, infrastructure, heldFiles, mergeConflicts, mergeHold, moreOf, pace, questionComment, reruns, stepLog, releaseComment, requests, reviewers, rulesetTeams, sensitiveFiles, sessionEnd, staleSession, wantsReview, watchable, weakenedTests, workerEnd, releaseCause, releaseOf, releasePasses, labelsAddedBy, releaseThing, RELEASE_PROVIDERS, skipReason } from '../src/watch.mts';
 import { trusts } from '@cedarloom/shared/precheck';
 import { FLOW } from '@cedarloom/config/flow';
 import { ruleHashOf } from '@cedarloom/config/verdict';
@@ -22,30 +22,63 @@ import { inScope, LABELS } from '@cedarloom/config/config';
 import { acquireClaim, appendEvent, releaseClaim } from '@cedarloom/flow/journal';
 import { githubLinks } from '@cedarloom/providers/tracker/github/repository';
 import { rateGate } from '@cedarloom/providers/tracker/github/repository';
+import type { Check, Thread } from '@cedarloom/contracts/tracker';
+import type { Release } from '../src/merge/release.mts';
+import type { Violation } from '../src/branch-check.mts';
+import type { Standing } from '@cedarloom/config/verdict';
+import type { RulePart } from '../src/merge/rule-check.mts';
+import type { Question } from '@cedarloom/shared/question';
+import type { Job } from '../src/common.mts';
+import type { Decision, Pr, Text, Trust } from '../src/records/pull-request.mts';
 
 const HEAD = 'a'.repeat(40);
 const AGENT = '\n\n<!-- cedarloom: agent -->';
-const run = (name, conclusion) => ({ name, workflow: 'ci', state: conclusion ? 'completed' : 'pending', conclusion, runId: null, startedAt: '2026-12-01T10:00:00Z', completedAt: conclusion ? '2026-12-01T10:05:00Z' : '', url: '' });
-const pr = (over = {}) => ({ number: 7, url: 'https://github.com/o/r/pull/7', headRefName: 'feat/x', headRefOid: HEAD, baseRefName: 'main', isDraft: false, isCrossRepository: false, labels: [], mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN', checks: [run('checks', 'SUCCESS')], author: { login: 'me' }, ...over });
-const trust = { writes: (login) => login === 'collab', trustedAuthors: ['rabbit[bot]'], reviewBots: ['rabbit[bot]'] };
-const say = (author, association, body, at, kind = 'comment', state) => ({ kind, author, association, editors: [], body, at, ...(state ? { state } : {}) });
-const ctx = (over = {}) => ({ threads: () => [], rules: () => ({ violations: [], unchecked: [], hidden: [] }), texts: [], trust, headDate: '2026-12-01T09:00:00Z', sessionEnd: null, running: false, waiting: false, needsOwner: { labelled: null, unlabelled: null }, resume: false, merge: true, defaultBranch: 'main', redFixes: [], contains: () => true, self: 'me', codeOwners: [], followUps: 2, labels: LABELS, ...over });
+const run = (name: string, conclusion: string | null): Check => ({ by: null, name, workflow: 'ci', state: conclusion ? 'completed' : 'pending', conclusion, runId: null, startedAt: '2026-12-01T10:00:00Z', completedAt: conclusion ? '2026-12-01T10:05:00Z' : '', url: '' });
+const pr = (over: Partial<Pr> = {}): Pr => ({ title: 'x', createdAt: '2026-12-01T09:00:00Z', updatedAt: '2026-12-01T09:00:00Z', reviewDecision: '', number: 7, url: 'https://github.com/o/r/pull/7', headRefName: 'feat/x', headRefOid: HEAD, baseRefName: 'main', isDraft: false, isCrossRepository: false, labels: [], mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN', checks: [run('checks', 'SUCCESS')], author: { login: 'me' }, ...over });
+const trust = { writes: (login: string | undefined) => login === 'collab', trustedAuthors: ['rabbit[bot]'], reviewBots: ['rabbit[bot]'] };
+const say = (author: string | null, association: string, body: string, at: string, kind: Text['kind'] = 'comment', state?: string): Text => ({ url: '', kind, author, association, editors: [], body, at, ...(state ? { state } : {}) });
+type Context = Parameters<typeof decideOn>[1];
+type KeyOf<T> = T extends unknown ? keyof T : never;
+type At<T, K> = T extends unknown ? (K extends keyof T ? T[K] : never) : never;
+// Every field of any verdict, so a case reads the ones it expects without narrowing the union first.
+type Seen = { [K in KeyOf<Decision>]?: At<Decision, K> | undefined } & Pick<Decision, 'action'>;
+const decide = (...args: Parameters<typeof decideOn>): Seen => decideOn(...args);
+// The verdict of a case that goes on with its follow-up.
+const toFix = (...args: Parameters<typeof decideOn>) => {
+  const d = decideOn(...args);
+  assert.ok(d.action === 'follow-up', JSON.stringify(d));
+  return d;
+};
+type Rules = ReturnType<Context['rules']>;
+type BriefInput = Parameters<typeof briefOf>[0];
+// The brief of a follow-up with no review after it, unless given.
+type Unasked<T> = T extends unknown ? Omit<T, 'reviewAfter'> : never;
+const brief = (input: Unasked<BriefInput> & { reviewAfter?: BriefInput['reviewAfter'] }) => briefOf({ reviewAfter: null, ...input });
+type Scope = Parameters<typeof inScope>[0];
+type Seeded = Pick<Thread, 'id' | 'bot' | 'author' | 'path' | 'url' | 'body'> & Partial<Thread>;
+const asThread = (t: Seeded): Thread => ({ comment: null, line: null, outdated: false, answeredBy: null, ...t });
+const ctx = ({ threads = () => [], ...over }: Partial<Omit<Context, 'threads'>> & { threads?: () => Seeded[] } = {}): Context => ({ watchOnly: false, defaultHead: null, threads: () => threads().map(asThread), rules: () => ({ violations: [], unchecked: [], hidden: [] }), texts: [], trust, headDate: '2026-12-01T09:00:00Z', sessionEnd: null, running: false, waiting: false, needsOwner: { labelled: null, unlabelled: null }, resume: false, merge: true, defaultBranch: 'main', redFixes: [], contains: () => true, self: 'me', codeOwners: [], followUps: 2, labels: LABELS, ...over });
 const red = { checks: [run('checks', 'FAILURE')] };
 const [PLEASE, CHANGESETS] = RELEASE_PROVIDERS;
 // What a release pull request is to actions.release: of provider, the owner's or passed.
-const release = (provider, passes) => ({ provider, passes });
+const release = (provider: NonNullable<Release>['provider'], passes: boolean) => ({ provider, passes });
 // The config facts a follow-up brief carries (config.mts configFacts).
 const facts = 'Config facts: none in this test.';
 
 // Each kind of the built-in owner-only list at one level, with the paths and level of those in over.
-const lists = (level = 'always', over = {}) => Object.fromEntries(['ciPaths', 'hookPaths', 'gatePaths', 'trustPaths', 'providerPaths', 'supplyChainPaths'].map((kind) => [kind, { level, allow: [], block: [], ...over[kind] }]));
+type Levels = Parameters<typeof mergeHold>[4];
+type Lists = Levels['owned'];
+const lists = (level: Levels['sensitive'] = 'always', over: { [K in keyof Lists]?: Partial<Lists[K]> } = {}): Lists => {
+  const one = (kind: keyof Lists) => ({ level, allow: [], block: [], ...over[kind] });
+  return { ciPaths: one('ciPaths'), hookPaths: one('hookPaths'), gatePaths: one('gatePaths'), trustPaths: one('trustPaths'), providerPaths: one('providerPaths'), supplyChainPaths: one('supplyChainPaths') };
+};
 
 test('watch: a run a newer run of its workflow follows on the same head starts no follow-up; a red latest run still does', () => {
-  const at = (name, run, conclusion, startedAt) => ({ name, workflow: 'Checks', state: 'completed', conclusion, runId: run, startedAt, completedAt: startedAt, url: '' });
-  const ciRun = (id, status, event = 'pull_request', headRepository = 'o/r') => ({ id, name: 'Checks', path: '.github/workflows/checks.yml', workflowId: 9, event, status, conclusion: null, attempt: 1, headSha: HEAD, headRepository, createdAt: '2026-12-17T18:10:24Z', updatedAt: '2026-12-17T18:10:24Z', url: '' });
+  const at = (name: string, run: number, conclusion: string, startedAt: string): Check => ({ by: null, name, workflow: 'Checks', state: 'completed', conclusion, runId: run, startedAt, completedAt: startedAt, url: '' });
+  const ciRun = (id: number, status: string, event = 'pull_request', headRepository = 'o/r') => ({ id, name: 'Checks', path: '.github/workflows/checks.yml', workflowId: 9, event, status, conclusion: null, attempt: 1, headSha: HEAD, headRepository, createdAt: '2026-12-17T18:10:24Z', updatedAt: '2026-12-17T18:10:24Z', url: '' });
   // The cancelled run's jobs, and its summary job, which fails; the newer run waits minutes before its jobs show.
   const old = [at('title', 50122702339, 'CANCELLED', '2026-12-17T18:10:27Z'), at('checks', 50122702339, 'FAILURE', '2026-12-17T18:15:30Z')];
-  const runs = (newer) => [ciRun(50122702339, 'completed'), newer];
+  const runs = (newer: ReturnType<typeof ciRun>) => [ciRun(50122702339, 'completed'), newer];
   const waiting = decide(pr({ checks: superseded(old, runs(ciRun(50122712798, 'queued')), 'o/r') }), ctx());
   assert.notEqual(waiting.action, 'follow-up', JSON.stringify(waiting));
   // A completed newer run that reported nothing, a push run, or a fork's run decides nothing: the old checks stay red.
@@ -57,7 +90,7 @@ test('watch: a run a newer run of its workflow follows on the same head starts n
 });
 
 test('watch: a failed push-only run alone leaves merges going, and a failed pull request check still holds them', () => {
-  const check = (name, workflow, conclusion, run, startedAt = '2026-12-14T06:00:00Z') => ({ name, workflow, state: 'completed', conclusion, runId: run, startedAt, completedAt: startedAt, url: `https://github.com/o/r/actions/runs/${run}/job/${run}1` });
+  const check = (name: string, workflow: string, conclusion: string | null, run: number, startedAt = '2026-12-14T06:00:00Z'): Check => ({ by: null, name, workflow, state: 'completed', conclusion, runId: run, startedAt, completedAt: startedAt, url: `https://github.com/o/r/actions/runs/${run}/job/${run}1` });
   // Pull requests run ci's build and unit; Pages has a build job too, which runs on pushes only.
   const prChecks = new Set(['run\nbuild\nci', 'run\nunit\nci']);
   const pages = check('build', 'Pages', 'FAILURE', 7);
@@ -76,7 +109,7 @@ test('watch: a failed push-only run alone leaves merges going, and a failed pull
 
 test('watch: the merge gate merges a green, clean pull request with merge on, and nothing else', () => {
   assert.equal(decide(pr(), ctx()).action, 'merge');
-  for (const [over, context, action] of [
+  const gated: [Partial<Pr>, Parameters<typeof ctx>[0], Decision['action']][] = [
     [{}, { merge: false }, 'wait'],
     [red, {}, 'follow-up'],
     [{ checks: [run('checks', 'SUCCESS'), { ...run('slow', null), startedAt: '2026-12-01T10:01:00Z' }] }, {}, 'wait'],
@@ -87,7 +120,8 @@ test('watch: the merge gate merges a green, clean pull request with merge on, an
     [{ headRefName: 'changeset-release/main' }, { release: release(CHANGESETS, false) }, 'skip'],
     [{}, { watchOnly: true }, 'wait'],
     [red, { watchOnly: true }, 'wait'],
-  ]) assert.equal(decide(pr(over), ctx(context)).action, action, JSON.stringify({ over, context }));
+  ];
+  for (const [over, context, action] of gated) assert.equal(decide(pr(over), ctx(context)).action, action, JSON.stringify({ over, context }));
   // Merge and follow-up scope: the watcher's login, a trustedAuthors login or a code owner; anyone else is skipped, unlabelled.
   for (const over of [{}, red, { mergeable: 'CONFLICTING' }]) {
     assert.equal(decide(pr({ ...over, author: { login: 'stranger' } }), ctx()).action, 'skip');
@@ -142,16 +176,17 @@ test('watch: a removed or renamed test file, an added .skip(, a test file withou
 });
 
 test('watch: a pull request that would merge waits while the default branch is red, but the watcher\'s own fix of it, and merges when it is not', () => {
-  const head = (state) => ({ defaultHead: { oid: 'b'.repeat(40), state }, redFixes: ['cedarloom/red-bbbbbbb'] });
+  const head = (state: string | null) => ({ defaultHead: { oid: 'b'.repeat(40), state }, redFixes: ['cedarloom/red-bbbbbbb'] });
   for (const state of ['FAILURE', 'ERROR']) {
     const d = decide(pr(), ctx(head(state)));
     assert.equal(d.action, 'wait', state);
-    assert.match(d.reason, /\bmain\b.*\bbbbbbbb\b/);
+    assert.match(d.reason!, /\bmain\b.*\bbbbbbbb\b/);
   }
-  for (const state of ['PENDING', 'EXPECTED', 'SUCCESS', null]) assert.equal(decide(pr(), ctx(head(state))).action, 'merge', state);
+  for (const state of ['PENDING', 'EXPECTED', 'SUCCESS', null]) assert.equal(decide(pr(), ctx(head(state))).action, 'merge', state ?? 'null');
   assert.equal(decide(pr(red), ctx(head('FAILURE'))).action, 'follow-up');
   const fix = { headRefName: 'cedarloom/red-bbbbbbb' };
-  assert.deepEqual(['action', 'fix', 'pass'].map((k) => decide(pr(fix), ctx(head('FAILURE')))[k]), ['merge', 'own', undefined]);
+  const verdict: Record<string, unknown> = decide(pr(fix), ctx(head('FAILURE')));
+  assert.deepEqual(['action', 'fix', 'pass'].map((k) => verdict[k]), ['merge', 'own', undefined]);
   assert.equal(decide(pr(), ctx(head('SUCCESS'))).fix, undefined);
   // Another author's pull request on the fix branch, and the fix with cl:needs-human, do not merge.
   assert.equal(decide(pr({ ...fix, author: { login: 'lead' } }), ctx({ ...head('FAILURE'), codeOwners: ['lead'] })).action, 'wait');
@@ -166,10 +201,10 @@ test('watch: a pull request that would merge waits while the default branch is r
 });
 
 test('watch: on a red default branch a pull request whose checks pass every check failing there merges as its fix, and the watcher\'s own fix run\'s pull request merges as its own', () => {
-  const failing = (failed, over = {}) => ({ defaultHead: { oid: 'b'.repeat(40), state: 'FAILURE', failed }, redFixes: ['cedarloom/red-bbbbbbb'], ...over });
-  const checks = (...list) => ({ checks: list });
+  const failing = (failed: string[] | null, over: Partial<Context> = {}) => ({ defaultHead: { oid: 'b'.repeat(40), state: 'FAILURE', failed }, redFixes: ['cedarloom/red-bbbbbbb'], ...over });
+  const checks = (...list: Check[]) => ({ checks: list });
   const keys = ['run\nunit\nci'];
-  const pick = (d) => [d.action, d.fix];
+  const pick = (d: Seen) => [d.action, d.fix];
   // Anyone's green pull request whose head holds the red commit and that passes the failing check merges as the fix by its checks;
   // one that lacks it, only skips it, or whose head does not hold the red commit (its runs never tested it) waits.
   assert.deepEqual(pick(decide(pr(checks(run('unit', 'SUCCESS'))), ctx(failing(keys)))), ['merge', 'checks']);
@@ -192,7 +227,7 @@ test('watch: on a red default branch a pull request whose checks pass every chec
 });
 
 test('watch: adoptRed picks a green pull request by self or a code owner whose head contains the red commit, and drops it on failure', () => {
-  const opt = (over = {}) => ({ base: 'main', self: 'me', codeOwners: ['Lead'], contains: (p) => p.headRefOid === HEAD, own: (p) => p.checks, ...over });
+  const opt = (over = {}) => ({ base: 'main', self: 'me', codeOwners: ['Lead'], contains: (p: Pr) => p.headRefOid === HEAD, own: (p: Pr) => p.checks, ...over });
   const pending = { checks: [{ ...run('checks', null), startedAt: '2026-12-01T10:01:00Z' }] };
   // Disqualified: wrong base, draft, fork, release-please, non-owner/bot author, missing/pending/red checks, head without red commit.
   for (const bad of [
@@ -225,8 +260,8 @@ test('watch: adoptRed picks a green pull request by self or a code owner whose h
 
 test('watch: a green pull request blocked by a bot review thread gets one follow-up per head, by a person\'s thread the owner', () => {
   const blocked = pr({ mergeStateStatus: 'BLOCKED', reviewDecision: '' });
-  const thread = (bot, author = bot ? 'rabbit[bot]' : 'collab') => ({ id: 'PRRT_1', comment: '41', bot, author, path: 'src/a.ts', url: 'https://github.com/o/r/pull/7#discussion_r1', body: 'handle null' });
-  const d = decide(blocked, ctx({ threads: () => [thread(true)] }));
+  const thread = (bot: boolean, author = bot ? 'rabbit[bot]' : 'collab') => ({ id: 'PRRT_1', comment: '41', bot, author, path: 'src/a.ts', url: 'https://github.com/o/r/pull/7#discussion_r1', body: 'handle null' });
+  const d = toFix(blocked, ctx({ threads: () => [thread(true)] }));
   assert.equal(d.action, 'follow-up');
   assert.ok(brief({ repo: 'o/r', labels: LABELS, facts, pr: blocked, ...d }).includes('thread PRRT_1, comment 41, by rabbit[bot] on src/a.ts, https://github.com/o/r/pull/7#discussion_r1:\n\n> handle null'));
   const count = say('me', 'OWNER', `CedarLoom follow-up 1 of 6 at ${HEAD}: 1 unresolved review thread(s) at ${HEAD}. A worker is on it.${AGENT}`, '2026-12-01T10:00:00Z');
@@ -235,12 +270,12 @@ test('watch: a green pull request blocked by a bot review thread gets one follow
   assert.equal(decide(blocked, ctx({ threads: () => [thread(true, 'linter[bot]')] })).action, 'needs-human');
   const person = decide(blocked, ctx({ threads: () => [thread(false)] }));
   assert.equal(person.action, 'needs-human');
-  assert.ok(person.comment.includes('- https://github.com/o/r/pull/7#discussion_r1'));
+  assert.ok(person.comment!.includes('- https://github.com/o/r/pull/7#discussion_r1'));
 });
 
 test('watch: a review bot\'s comments in a thread resolved at the read ask for nothing; a person\'s still count', () => {
   const c = { trust: { ...trust, reviewBots: ['coderabbitai[bot]'] }, headDate: '2026-12-17T15:10:53Z' };
-  const inThread = (author, association, body, at) => ({ ...say(author, association, body, at, 'review comment'), thread: '4964251061' });
+  const inThread = (author: string, association: string, body: string, at: string) => ({ ...say(author, association, body, at, 'review comment'), thread: '4964251061' });
   const opening = inThread('coderabbitai[bot]', 'NONE', 'Validation is quadratic for wide objects.', '2026-12-17T15:07:07Z');
   const texts = [
     opening,
@@ -262,7 +297,7 @@ test('watch: a review bot\'s comments in a thread resolved at the read ask for n
 
 test('watch: a cl:needs-human pull request gets a review bot thread follow-up, unless its question waits for a reply', () => {
   const owned = pr({ headRefOid: 'abc', mergeStateStatus: 'BLOCKED', reviewDecision: '', labels: [{ name: 'cl:needs-human' }] });
-  const thread = { id: 'PRRT_1', bot: true, author: 'coderabbitai[bot]', path: 'src/a.ts', url: 'https://github.com/o/r/pull/7#discussion_r1', body: 'handle null' };
+  const thread = asThread({ id: 'PRRT_1', bot: true, author: 'coderabbitai[bot]', path: 'src/a.ts', url: 'https://github.com/o/r/pull/7#discussion_r1', body: 'handle null' });
   const c = { trust: { ...trust, reviewBots: ['coderabbitai[bot]'] }, threads: () => [thread] };
   const d = decide(owned, ctx(c));
   assert.equal(d.action, 'follow-up');
@@ -276,24 +311,24 @@ test('watch: needsHuman elevated takes the default for a capped worker\'s pull r
   // A worker stopped at its usage cap: cl:needs-human at always, none at elevated and critical while no check is red.
   const pending = { checks: [run('checks', null)] };
   assert.equal(capDefault('always', pr(), LABELS.needsHuman), false);
-  for (const ask of ['elevated', 'critical']) {
+  for (const ask of ['elevated', 'critical'] as const) {
     for (const over of [{}, pending, { mergeStateStatus: 'BLOCKED' }]) assert.equal(capDefault(ask, pr(over), LABELS.needsHuman), true, JSON.stringify({ ask, over }));
     for (const over of [red, { labels: [{ name: 'cl:needs-human' }] }]) assert.equal(capDefault(ask, pr(over), LABELS.needsHuman), false, JSON.stringify({ ask, over }));
   }
 });
 
 test('watch: needsHuman never takes one more follow-up at a safety stop, then leaves the pull request open; owner-only work keeps cl:needs-human', () => {
-  const count = (n) => say('me', 'OWNER', `CedarLoom follow-up ${n} of 6 at ${'b'.repeat(40)}: CI red: checks. A worker is on it.${AGENT}`, `2026-12-01T1${n}:00:00Z`);
+  const count = (n: number) => say('me', 'OWNER', `CedarLoom follow-up ${n} of 6 at ${'b'.repeat(40)}: CI red: checks. A worker is on it.${AGENT}`, `2026-12-01T1${n}:00:00Z`);
   const six = [1, 2, 3, 4, 5, 6].map(count);
-  const never = { needsHuman: 'never' };
+  const never = { needsHuman: 'never' as const };
   const more = decide(pr(red), ctx({ texts: six, ...never }));
   assert.deepEqual([more.action, more.n, more.reasons], ['follow-up', 7, ['CI red: checks', 'CedarLoom took (needsHuman never): one more follow-up instead of asking (the same checks failed after two follow-ups in a row)']]);
   const seventh = say('me', 'OWNER', `CedarLoom follow-up 7 of 6 at ${'b'.repeat(40)}: CI red: checks; CedarLoom took (needsHuman never): one more follow-up instead of asking (the same checks failed after two follow-ups in a row). A worker is on it.${AGENT}`, '2026-12-01T17:00:00Z');
   // Its count comment records the default with why (choices.jsonl); one without it records none.
-  assert.deepEqual([moreOf(seventh.body), moreOf(six.at(-1).body)], ['the same checks failed after two follow-ups in a row', null]);
+  assert.deepEqual([moreOf(seventh.body), moreOf(six.at(-1)!.body)], ['the same checks failed after two follow-ups in a row', null]);
   const left = decide(pr(red), ctx({ texts: [...six, seventh], ...never }));
   assert.equal(left.action, 'wait');
-  assert.ok(left.comment.startsWith(`CedarLoom took (needsHuman never): leaving it open instead of asking at ${HEAD}: the same checks failed after two follow-ups in a row.`), left.comment);
+  assert.ok(left.comment!.startsWith(`CedarLoom took (needsHuman never): leaving it open instead of asking at ${HEAD}: the same checks failed after two follow-ups in a row.`), left.comment);
   // Said once per head.
   const said = say('me', 'OWNER', `${left.comment}${AGENT}`, '2026-12-01T18:00:00Z');
   assert.deepEqual([decide(pr(red), ctx({ texts: [...six, seventh, said], ...never })).action, decide(pr(red), ctx({ texts: [...six, seventh, said], ...never })).comment], ['wait', undefined]);
@@ -320,15 +355,15 @@ test('watch: needsHuman never takes one more follow-up at a safety stop, then le
   const asked = [count(1), say('collab', 'COLLABORATOR', 'rename foo', '2026-12-01T11:30:00Z'), count(2)];
   assert.equal(decide(pr(), ctx({ texts: asked, ...never })).action, 'merge');
   const redo = decide(pr(), ctx({ texts: asked, redo: '2026-12-01T09:00:00Z', ...never }));
-  assert.deepEqual([redo.action, redo.n, redo.texts.map((t) => t.body)], ['follow-up', 3, ['rename foo']]);
+  assert.deepEqual([redo.action, redo.n, redo.texts!.map((t) => t.body)], ['follow-up', 3, ['rename foo']]);
   const first = [say('collab', 'COLLABORATOR', 'rename foo', '2026-12-01T10:30:00Z'), count(1)];
   const pushed = { headDate: '2026-12-01T11:45:00Z', ...never };
   assert.equal(decide(pr(), ctx({ texts: first, ...pushed })).action, 'merge');
-  assert.deepEqual(decide(pr(), ctx({ texts: first, redo: '2026-12-01T09:00:00Z', ...pushed })).texts.map((t) => t.body), ['rename foo']);
+  assert.deepEqual(decide(pr(), ctx({ texts: first, redo: '2026-12-01T09:00:00Z', ...pushed })).texts!.map((t) => t.body), ['rename foo']);
   // A capped worker's pull request takes the default with a red check too, never over cl:needs-human.
   assert.deepEqual([capDefault('never', pr(red), LABELS.needsHuman), capDefault('critical', pr(red), LABELS.needsHuman), capDefault('never', pr({ labels: [{ name: 'cl:needs-human' }] }), LABELS.needsHuman)], [true, false, false]);
   // The config's sensitive paths and weakened tests merge at never; the built-in owner-only paths and an unread comparison do not.
-  const file = (path, over = {}) => ({ path, previousPath: null, status: 'modified', additions: 1, patch: '+x', ...over });
+  const file = (path: string, over = {}) => ({ path, previousPath: null, status: 'modified', additions: 1, patch: '+x', ...over });
   const billing = [file('src/billing/pay.ts'), file('test/a.test.mjs', { patch: '+test.skip(\'a\')' })];
   assert.deepEqual(mergeHold(billing, [], [], ['src/billing'], { sensitive: 'critical', owned: lists(), merge: 'critical' }), { owner: 'sensitive paths src/billing/pay.ts', taken: null, took: [] });
   assert.deepEqual(mergeHold(billing, [], [], ['src/billing'], { sensitive: 'never', owned: lists(), merge: 'never' }), { owner: null, taken: 'sensitive paths src/billing/pay.ts; weakened tests test/a.test.mjs adds .skip(', took: ['sensitivePaths', 'merge'] });
@@ -336,7 +371,7 @@ test('watch: needsHuman never takes one more follow-up at a safety stop, then le
   // The built-in list by the row of each kind: held where it asks, merged past where it does not, with the kind named; the config's paths by the sensitivePaths row; a path no command could quote at every answer.
   const flow = [file('.github/workflows/ci.yml')];
   const gate = file('packages/watcher/src/merge-checks.mts');
-  const held = (owned, sensitive = 'always') => ({ sensitive, owned, merge: 'never' });
+  const held = (owned: Lists, sensitive: Levels['sensitive'] = 'always'): Levels => ({ sensitive, owned, merge: 'never' });
   assert.deepEqual(mergeHold(flow, [], [], [], held(lists('always'))), { owner: 'sensitive paths .github/workflows/ci.yml', taken: null, took: [] });
   assert.deepEqual(mergeHold(flow, [], [], [], held(lists('critical'))), { owner: 'sensitive paths .github/workflows/ci.yml', taken: null, took: [] });
   assert.deepEqual(mergeHold(flow, [], [], [], held(lists('never'))), { owner: null, taken: 'owner-only paths (ciPaths) .github/workflows/ci.yml', took: ['ciPaths'] });
@@ -359,7 +394,7 @@ test('watch: needsHuman never takes one more follow-up at a safety stop, then le
   assert.equal(mergeHold([...flow, ...billing.slice(0, 1)], [], [], ['src/billing'], held(lists('critical'), 'never')).owner, 'sensitive paths .github/workflows/ci.yml, src/billing/pay.ts');
   assert.equal(mergeHold([file("src/it's.ts")], [], [], [], held(lists('never'), 'never')).owner, "sensitive paths src/it's.ts");
   // An allow entry follows no link of the base: a link under it to the root or a folder of another file releases nothing.
-  const upLink = [['docs/up', () => '..']];
+  const upLink: Parameters<typeof mergeHold>[1] = [['docs/up', () => '..']];
   const docsOpen = lists('always', { ciPaths: { allow: ['docs'] } });
   assert.equal(mergeHold([file('.github/workflows/release.yml')], upLink, [], [], held(docsOpen)).owner, 'sensitive paths .github/workflows/release.yml');
   assert.equal(mergeHold([file('.gitlab/CODEOWNERS')], [], [], [], held(lists('always', { ciPaths: { level: 'never' } }))).owner, 'sensitive paths .gitlab/CODEOWNERS');
@@ -375,7 +410,7 @@ test('watch: needsHuman never takes one more follow-up at a safety stop, then le
   assert.deepEqual(mergeHold([file('package.json')], [], [], [], { sensitive: 'never', owned: lists(), merge: 'never', dependencies: 'critical' }, deps), { owner: 'new dependencies package.json left-pad', taken: null, took: [] });
   assert.deepEqual(mergeHold([file('package.json')], [], [], [], { sensitive: 'always', owned: lists(), merge: 'always', dependencies: 'never' }, deps), { owner: null, taken: 'new dependencies package.json left-pad', took: ['dependencies'] });
   // One its lists leave out or block, or one no plain registry name gives while a list is set, is the owner's at every level.
-  const scoped = (dependencyScope, added = deps) => mergeHold([file('package.json')], [], [], [], { sensitive: 'always', owned: lists(), merge: 'always', dependencies: 'never', dependencyScope }, added).owner;
+  const scoped = (dependencyScope: NonNullable<Levels['dependencyScope']>, added = deps) => mergeHold([file('package.json')], [], [], [], { sensitive: 'always', owned: lists(), merge: 'always', dependencies: 'never', dependencyScope }, added).owner;
   assert.equal(scoped({ allow: [[{ package: 'left-*' }]], block: [] }), null);
   assert.equal(scoped({ allow: [[{ package: 'lodash' }]], block: [] }), 'new dependencies package.json left-pad');
   assert.equal(scoped({ allow: [[{ package: 'left-*' }]], block: [{ package: 'left-pad' }] }), 'new dependencies package.json left-pad');
@@ -388,7 +423,7 @@ test('watch: needsHuman never takes one more follow-up at a safety stop, then le
   assert.equal(decide(pr(rel), ctx({ release: release(PLEASE, true) })).action, 'merge');
   assert.equal(decide(pr({ ...rel, ...red }), ctx({ release: release(PLEASE, true) })).action, 'skip');
   const manifest = [file('.release-please-manifest.json'), file('CHANGELOG.md')];
-  const levels = { sensitive: 'never', owned: lists(), merge: 'never' };
+  const levels: Levels = { sensitive: 'never', owned: lists(), merge: 'never' };
   assert.deepEqual(mergeHold(manifest, [], [], [], levels, [], release(PLEASE, true)), { owner: null, taken: null, took: [] });
   // Only a release pull request that passes lands its provider's version files: the owner's, another provider's and a plain one hold the manifest.
   for (const held of [null, release(PLEASE, false), release(CHANGESETS, true)]) assert.equal(mergeHold(manifest, [], [], [], levels, [], held).owner, 'sensitive paths .release-please-manifest.json', JSON.stringify(held));
@@ -409,7 +444,7 @@ test('watch: the watcher\'s cl:needs-human for review threads waits on open thre
   const owned = (over = {}) => pr({ labels: [{ name: 'cl:needs-human' }], reviewDecision: '', ...over });
   assert.equal(decide(owned(), ctx({ texts: [left], needsOwner })).action, 'lift');
   // Blocked with a review bot thread open after the follow-up cap: a wait, which the poll does not cache, not a skip.
-  const count = (n) => say('me', 'OWNER', `CedarLoom follow-up ${n} of 6 at ${'c'.repeat(40)}: CI red: checks. A worker is on it.${AGENT}`, `2026-12-01T0${n}:00:00Z`);
+  const count = (n: number) => say('me', 'OWNER', `CedarLoom follow-up ${n} of 6 at ${'c'.repeat(40)}: CI red: checks. A worker is on it.${AGENT}`, `2026-12-01T0${n}:00:00Z`);
   const thread = { id: 'PRRT_1', bot: true, author: 'rabbit[bot]', path: 'src/a.ts', url: 'https://github.com/o/r/pull/7#discussion_r1', body: 'handle null' };
   assert.equal(decide(owned({ mergeStateStatus: 'BLOCKED' }), ctx({ texts: [...[1, 2, 3, 4, 5, 6].map(count), left], needsOwner, threads: () => [thread] })).action, 'wait');
   // A standing change request, or a label added minutes after the comment (a person's): the label stays.
@@ -431,7 +466,7 @@ test('watch: only trusted text after the baseline asks for changes, and only it 
     say('owner', 'OWNER', 'OLD TEXT', '2026-12-01T08:00:00Z'),
   ];
   assert.deepEqual(requests(texts, trust, Date.parse('2026-12-01T09:00:00Z')).map((t) => t.body), ['rename foo', 'add a test', 'nit: handle null']);
-  const d = decide(pr(), ctx({ texts }));
+  const d = toFix(pr(), ctx({ texts }));
   assert.equal(d.action, 'follow-up');
   const text = brief({ repo: 'o/r', labels: LABELS, facts, pr: pr(), ...d });
   for (const body of ['rename foo', 'add a test', 'nit: handle null']) assert.ok(text.includes(`> ${body}`), body);
@@ -443,7 +478,7 @@ test('watch: only trusted text after the baseline asks for changes, and only it 
 });
 
 // CodeRabbit's markers: an inline comment's head and a review body's badge.
-const tagged = (severity) => `**<picture><img alt=""></picture> ${severity}** · **Functional Correctness**\n\n**Typo in the heading.**`;
+const tagged = (severity: string) => `**<picture><img alt=""></picture> ${severity}** · **Functional Correctness**\n\n**Typo in the heading.**`;
 const minorText = { ...say('rabbit[bot]', 'NONE', tagged('Minor'), '2026-12-01T10:00:00Z', 'review comment'), url: 'https://github.com/o/r/pull/7#discussion_r9' };
 
 test('watch: a pull request no review bot has reviewed merges once everything else holds, and a bot text after that still starts a follow-up', () => {
@@ -453,9 +488,9 @@ test('watch: a pull request no review bot has reviewed merges once everything el
 });
 
 test('watch: review bot check: a review bot\'s pending or failed check holds no merge, also at merge state UNSTABLE, and starts no follow-up, a person\'s does, and a bot check GitHub requires is named', () => {
-  const status = (conclusion) => ({ name: 'CodeRabbit', workflow: null, state: conclusion ? 'completed' : 'pending', conclusion, runId: null, startedAt: '2026-12-01T10:01:00Z', completedAt: '', url: '', by: null });
-  const by = (login) => () => [{ ...status(null), by: login }];
-  const ready = (conclusion, over = {}) => decide(pr({ checks: [run('checks', 'SUCCESS'), status(conclusion)], ...over }), ctx({ authored: by('app/rabbit'), ...over.c }));
+  const status = (conclusion: string | null): Check => ({ name: 'CodeRabbit', workflow: null, state: conclusion ? 'completed' : 'pending', conclusion, runId: null, startedAt: '2026-12-01T10:01:00Z', completedAt: '', url: '', by: null });
+  const by = (login: string) => () => [{ ...status(null), by: login }];
+  const ready = (conclusion: string | null, over: Partial<Pr> & { c?: Parameters<typeof ctx>[0] } = {}) => decide(pr({ checks: [run('checks', 'SUCCESS'), status(conclusion)], ...over }), ctx({ authored: by('app/rabbit'), ...over.c }));
   assert.equal(ready(null).action, 'merge');
   assert.equal(ready('FAILURE').action, 'merge');
   // GitHub reports a check it does not require that is not green as UNSTABLE.
@@ -475,21 +510,21 @@ test('watch: review bot check: a review bot\'s pending or failed check holds no 
 test('watch: bot threads fixed: a review bot in reviewBots alone gets follow-ups for its threads and its Minor text, also on a CLEAN pull request, and the watcher resolves none', () => {
   const bots = { trust: { ...trust, trustedAuthors: [] } };
   const blocked = pr({ mergeStateStatus: 'BLOCKED', reviewDecision: '' });
-  const thread = { id: 'PRRT_1', comment: '41', bot: true, author: 'rabbit[bot]', path: 'src/a.ts', url: 'https://github.com/o/r/pull/7#discussion_r1', body: 'handle null', answeredBy: 'me' };
+  const thread = { id: 'PRRT_1', comment: '41', bot: true, author: 'rabbit[bot]', path: 'src/a.ts', url: 'https://github.com/o/r/pull/7#discussion_r1', body: 'handle null', answeredBy: 'me', line: null, outdated: false };
   // Its inline comment's follow-up answers its thread too.
   const minor = decide(pr(), ctx({ ...bots, texts: [minorText], threads: () => [thread] }));
   assert.deepEqual([minor.action, minor.texts, minor.threads], ['follow-up', [minorText], [thread]]);
   // Still open at the same head after that follow-up: no second follow-up for it.
-  const combined = say('me', 'OWNER', `CedarLoom follow-up 1 of 2 at ${HEAD}: ${minor.reasons.join('; ')}. A worker is on it.${AGENT}`, '2026-12-01T10:10:00Z');
+  const combined = say('me', 'OWNER', `CedarLoom follow-up 1 of 2 at ${HEAD}: ${minor.reasons!.join('; ')}. A worker is on it.${AGENT}`, '2026-12-01T10:10:00Z');
   assert.equal(decide(blocked, ctx({ ...bots, texts: [minorText, combined], threads: () => [thread] })).action, 'needs-human');
   for (const state of [blocked, pr()]) assert.equal(decide(state, ctx({ ...bots, threads: () => [thread] })).action, 'follow-up', state.mergeStateStatus);
   // Still open after the follow-up answered it at this head: the owner's at every level, never resolved.
   const count = say('me', 'OWNER', `CedarLoom follow-up 1 of 2 at ${HEAD}: 1 unresolved review thread(s) at ${HEAD}. A worker is on it.${AGENT}`, '2026-12-01T10:00:00Z');
-  for (const needsHuman of ['always', 'elevated', 'critical']) assert.equal(decide(blocked, ctx({ ...bots, texts: [count], threads: () => [thread], needsHuman })).action, 'needs-human', needsHuman);
+  for (const needsHuman of ['always', 'elevated', 'critical'] as const) assert.equal(decide(blocked, ctx({ ...bots, texts: [count], threads: () => [thread], needsHuman })).action, 'needs-human', needsHuman);
 });
 
 test('watch: a bot outside reviewBots, or any bot with an empty list, starts no follow-up: its text and thread hold no merge, and a thread that blocks one goes to the owner', () => {
-  const thread = (author) => ({ id: 'PRRT_1', comment: '41', bot: true, author, path: 'src/a.ts', url: 'https://github.com/o/r/pull/7#discussion_r1', body: 'handle null', answeredBy: null });
+  const thread = (author: string) => ({ id: 'PRRT_1', comment: '41', bot: true, author, path: 'src/a.ts', url: 'https://github.com/o/r/pull/7#discussion_r1', body: 'handle null', answeredBy: null });
   const none = { trust: { ...trust, trustedAuthors: [], reviewBots: [] }, threads: () => [thread('rabbit[bot]')] };
   const blocked = pr({ mergeStateStatus: 'BLOCKED', reviewDecision: '' });
   assert.equal(decide(pr(), ctx({ ...none, texts: [minorText] })).action, 'merge');
@@ -499,29 +534,29 @@ test('watch: a bot outside reviewBots, or any bot with an empty list, starts no 
 
 test('watch: a blocked pull request with an unsigned commit on a base that requires signatures gets a counted re-sign follow-up, within the cap', () => {
   const blocked = pr({ mergeStateStatus: 'BLOCKED', reviewDecision: '' });
-  const broken = [{ rule: 'signedCommits', at: 'aaaaaaa', text: 'no verified signature', by: 'worker' }];
+  const broken: Violation[] = [{ rule: 'signedCommits', at: 'aaaaaaa', text: 'no verified signature', by: 'worker' }];
   const rules = () => ({ violations: broken, unchecked: [], hidden: [] });
   const d = decide(blocked, ctx({ rules }));
   assert.deepEqual([d.action, d.n, d.reasons], ['follow-up', 1, ['unsigned commits']]);
-  const count = (n) => say('me', 'OWNER', `CedarLoom follow-up ${n} of 6 at ${'b'.repeat(40)}: unsigned commits. A worker is on it.${AGENT}`, `2026-12-01T1${n}:00:00Z`);
+  const count = (n: number) => say('me', 'OWNER', `CedarLoom follow-up ${n} of 6 at ${'b'.repeat(40)}: unsigned commits. A worker is on it.${AGENT}`, `2026-12-01T1${n}:00:00Z`);
   assert.equal(decide(blocked, ctx({ rules, texts: [1, 2, 3, 4, 5, 6].map(count) })).action, 'needs-human');
 });
 
 test('watch: a blocked pull request with more commits than the host lists gets a worker that reads the rest for a signature, once nothing else holds it', () => {
   const blocked = pr({ mergeStateStatus: 'BLOCKED', reviewDecision: '' }), unchecked = ['signedCommits: the commits after the first 250'];
-  const rules = (...held) => (part) => ({ violations: part === 'gate' ? held : [], unchecked: part === 'commits' ? unchecked : [], hidden: [] });
-  const d = decide(blocked, ctx({ rules: rules() }));
+  const rules = (...held: Violation[]) => (part: RulePart): Rules => ({ violations: part === 'gate' ? held : [], unchecked: part === 'commits' ? unchecked : [], hidden: [] });
+  const d = toFix(blocked, ctx({ rules: rules() }));
   assert.deepEqual([d.action, d.reasons], ['follow-up', ['unsigned commits']]);
   assert.match(brief({ repo: 'o/r', labels: LABELS, facts, pr: blocked, ...d }), /^> signedCommits: the commits the host does not list: /m);
   assert.equal(decide(blocked, ctx({ rules: rules({ rule: 'requiredChecks', at: 'x', text: 'not reported', by: 'check' }) })).action, 'wait');
 });
 
 // What of the base's rules a pull request breaks, by the part asked for.
-const breaks = (part, ...list) => (asked) => ({ violations: asked === part ? list.map(([rule, by]) => ({ rule, at: 'x', text: 'broken', by })) : [], unchecked: [], hidden: [] });
+const breaks = (part: RulePart, ...list: [Violation['rule'], Violation['by']][]) => (asked: RulePart): Rules => ({ violations: asked === part ? list.map(([rule, by]) => ({ rule, at: 'x', text: 'broken', by })) : [], unchecked: [], hidden: [] });
 const RULES_LEFT = 'CedarLoom leaves these branch rules to you at';
 
 test('watch: a commit rule the host does not tell of starts a follow-up in place of the merge, and its brief rewrites the commits', () => {
-  const d = decide(pr(), ctx({ rules: breaks('commits', ['commitPattern', 'worker'], ['linearHistory', 'worker']) }));
+  const d = toFix(pr(), ctx({ rules: breaks('commits', ['commitPattern', 'worker'], ['linearHistory', 'worker']) }));
   assert.deepEqual([d.action, d.reasons], ['follow-up', ['broken branch rules: commitPattern, linearHistory']]);
   const text = brief({ repo: 'o/r', labels: LABELS, facts, pr: pr(), ...d });
   assert.match(text, /--force-with-lease=refs\/heads\/feat\/x:/);
@@ -529,16 +564,16 @@ test('watch: a commit rule the host does not tell of starts a follow-up in place
   assert.match(text, /git merge-base --is-ancestor <pushed head> <old head>/);
   assert.match(text, /^> commitPattern: x: broken$/m);
   // A follow-up that breaks no rule on its commits may not force a push.
-  assert.doesNotMatch(brief({ repo: 'o/r', labels: LABELS, facts, pr: pr(), ...decide(pr(red), ctx()) }), /--force-with-lease/);
+  assert.doesNotMatch(brief({ repo: 'o/r', labels: LABELS, facts, pr: pr(), ...toFix(pr(red), ctx()) }), /--force-with-lease/);
 });
 
 test('watch: a branch rule only the owner can meet holds the merge for them, by its name; one a check still settles waits', () => {
   for (const mergeStateStatus of ['CLEAN', 'BLOCKED']) {
     const d = decide(pr({ mergeStateStatus, reviewDecision: '' }), ctx({ rules: breaks('gate', ['mergeMethods', 'owner']) }));
     assert.equal(d.action, 'needs-human', mergeStateStatus);
-    assert.ok(d.comment.startsWith(`${RULES_LEFT} ${HEAD}`) && d.reason.includes('mergeMethods: x: broken'), d.comment);
+    assert.ok(d.comment!.startsWith(`${RULES_LEFT} ${HEAD}`) && d.reason!.includes('mergeMethods: x: broken'), d.comment);
     assert.deepEqual([decide(pr({ mergeStateStatus, reviewDecision: '' }), ctx({ needsHuman: 'never', rules: breaks('gate', ['mergeMethods', 'owner']) })).action], ['wait']);
-    assert.match(decide(pr({ mergeStateStatus, reviewDecision: '' }), ctx({ rules: breaks('gate', ['requiredChecks', 'check']) })).reason, /requiredChecks: x: broken/);
+    assert.match(decide(pr({ mergeStateStatus, reviewDecision: '' }), ctx({ rules: breaks('gate', ['requiredChecks', 'check']) })).reason!, /requiredChecks: x: broken/);
   }
   // A review the host waits for keeps the wait: its reviewers are asked.
   assert.deepEqual(decide(pr({ mergeStateStatus: 'BLOCKED', reviewDecision: 'REVIEW_REQUIRED' }), ctx({ rules: breaks('gate', ['approvals', 'owner']) })), { action: 'wait', reason: 'merge state BLOCKED: a required review is missing' });
@@ -547,13 +582,14 @@ test('watch: a branch rule only the owner can meet holds the merge for them, by 
 test('watch: the label set for a rule left to the owner goes once the rule is met, and one set by hand stays', () => {
   const labelled = pr({ labels: [{ name: 'cl:needs-human' }] });
   const texts = [say('me', 'OWNER', `${RULES_LEFT} ${HEAD}. No worker can meet them.${AGENT}`, '2026-12-01T11:00:00Z')];
-  const at = (time) => ({ texts, needsOwner: { labelled: time, unlabelled: null } });
+  const at = (time: string | null) => ({ texts, needsOwner: { labelled: time, unlabelled: null } });
   assert.equal(decide(labelled, ctx(at('2026-12-01T11:00:05Z'))).action, 'lift');
   assert.equal(decide(labelled, ctx({ ...at('2026-12-01T11:00:05Z'), rules: breaks('gate', ['approvals', 'owner']) })).action, 'wait');
   assert.equal(decide(labelled, ctx(at('2026-12-01T12:00:00Z'))).action, 'skip');
   // Rules nobody could read, or a named rule nobody could judge, are not met.
   const named = [say('me', 'OWNER', `${RULES_LEFT} ${HEAD}. No worker can meet them:\n\n> approvals: reviews: 0 of 1${AGENT}`, '2026-12-01T11:00:00Z')];
-  for (const gap of [{ hidden: ['approvals'], unchecked: ['classic branch protection of main: not readable'] }, { hidden: [], unchecked: ['codeOwners, approvals: the host does not say'] }]) assert.equal(decide(labelled, ctx({ ...at('2026-12-01T11:00:05Z'), texts: named, rules: () => ({ violations: [], ...gap }) })).action, 'wait');
+  const gaps: Omit<Rules, 'violations'>[] = [{ hidden: ['approvals'], unchecked: ['classic branch protection of main: not readable'] }, { hidden: [], unchecked: ['codeOwners, approvals: the host does not say'] }];
+  for (const gap of gaps) assert.equal(decide(labelled, ctx({ ...at('2026-12-01T11:00:05Z'), texts: named, rules: () => ({ violations: [], ...gap }) })).action, 'wait');
   assert.equal(decide(labelled, ctx({ ...at('2026-12-01T11:00:05Z'), texts: named, rules: () => ({ violations: [], hidden: ['codeOwners'], unchecked: ['codeOwners: the host does not say'] }) })).action, 'lift');
   // A review bot's thread still open after its follow-up holds it, with a wait: GitHub may show no change of the pull request once the thread is resolved.
   const count = say('me', 'OWNER', `CedarLoom follow-up 1 of 2 at ${HEAD}: 1 unresolved review thread(s) at ${HEAD}. A worker is on it.${AGENT}`, '2026-12-01T10:00:00Z');
@@ -562,25 +598,25 @@ test('watch: the label set for a rule left to the owner goes once the rule is me
 
 test('watch: a required check that has not reported an hour after the head was seen goes to the owner', () => {
   const now = Date.parse('2026-12-01T12:00:00Z'), blocked = pr({ mergeStateStatus: 'BLOCKED', reviewDecision: '' });
-  const after = (minutes) => decide(blocked, ctx({ now, headSeen: now - minutes * 60_000, rules: breaks('gate', ['requiredChecks', 'check']) })).action;
+  const after = (minutes: number) => decide(blocked, ctx({ now, headSeen: now - minutes * 60_000, rules: breaks('gate', ['requiredChecks', 'check']) })).action;
   assert.deepEqual([after(59), after(61)], ['wait', 'needs-human']);
 });
 
 test('watch: at needsHuman never, the text of a broken rule is quoted as data in the comment', () => {
-  const rules = (part) => ({ violations: part === 'gate' ? [{ rule: 'branchPattern', at: 'feat/x', text: 'see @someone', by: 'owner' }] : [], unchecked: [], hidden: [] });
+  const rules = (part: RulePart): Rules => ({ violations: part === 'gate' ? [{ rule: 'branchPattern', at: 'feat/x', text: 'see @someone', by: 'owner' }] : [], unchecked: [], hidden: [] });
   const { comment } = decide(pr(), ctx({ needsHuman: 'never', rules }));
-  assert.match(comment, /^```+\w*\nbranchPattern: feat\/x: see @someone\n```+$/m);
-  assert.equal(comment.split('@someone').length, 2);
+  assert.match(comment!, /^```+\w*\nbranchPattern: feat\/x: see @someone\n```+$/m);
+  assert.equal(comment!.split('@someone').length, 2);
 });
 
 test('watch: follow-up cap of 2: two trusted follow-up comments reach the safety stop, which tells the owner why; a review bot\'s text after a follow-up starts the next', () => {
-  const count = (n, author = 'owner', association = 'OWNER') => say(author, association, `CedarLoom follow-up ${n} of 2 at ${'b'.repeat(40)}: CI red: lint. A worker is on it.${AGENT}`, `2026-12-01T1${n}:00:00Z`);
+  const count = (n: number, author = 'owner', association = 'OWNER') => say(author, association, `CedarLoom follow-up ${n} of 2 at ${'b'.repeat(40)}: CI red: lint. A worker is on it.${AGENT}`, `2026-12-01T1${n}:00:00Z`);
   const first = decide(pr(red), ctx({ texts: [count(1)] }));
   assert.equal(first.action, 'follow-up');
   assert.equal(first.n, 2);
   const stop = decide(pr(red), ctx({ texts: [1, 2].map((n) => count(n)) }));
   assert.deepEqual([stop.action, stop.reason], ['needs-human', '2 follow-ups ran and still CI red: checks']);
-  assert.ok(stop.comment.includes(stop.reason));
+  assert.ok(stop.comment!.includes(stop.reason!));
   // Count comments by an untrusted author count for nothing.
   const strangers = decide(pr(red), ctx({ texts: [1, 2].map((n) => count(n, 'stranger', 'NONE')) }));
   assert.equal(strangers.action, 'follow-up');
@@ -597,7 +633,7 @@ test('watch: follow-up cap of 2: two trusted follow-up comments reach the safety
 
 test('watch: gate approve label: an owner gate approved at the head takes a cl:needs-human pull request on to its merge; another head stays the owner\'s', () => {
   const owned = pr({ labels: [{ name: 'cl:needs-human' }] });
-  assert.equal(decide(owned, ctx({ approved: (head) => head === HEAD })).action, 'merge');
+  assert.equal(decide(owned, ctx({ approved: (head: string) => head === HEAD })).action, 'merge');
   assert.equal(decide(owned, ctx({ approved: () => false })).action, 'skip');
   // It lifts the label's hold alone: a thread by a bot outside reviewBots that blocks the merge still goes to the owner.
   const blocks = { mergeStateStatus: 'BLOCKED', reviewDecision: '' };
@@ -610,7 +646,7 @@ test('watch: gate approve label: an owner gate approved at the head takes a cl:n
 test('watch: a cl:needs-human pull request gets a follow-up for a red check or a conflict and never merges; the base moving under a green head starts the count again', () => {
   const owned = { labels: [{ name: 'cl:needs-human' }] };
   const main = { defaultHead: { oid: 'd'.repeat(40), state: 'SUCCESS' } };
-  const step = (d) => [d.action, d.n ?? d.reasons?.join('; ') ?? d.reason];
+  const step = (d: Seen) => [d.action, d.n ?? d.reasons?.join('; ') ?? d.reason];
   assert.deepEqual(step(decide(pr({ ...owned, ...red }), ctx())), ['follow-up', 1]);
   assert.deepEqual(step(decide(pr(owned), ctx())), ['skip', 'it waits for the owner (cl:needs-human)']);
   // A conflict follow-up names the head, and whether it was green; one that rides along in a counted follow-up does not.
@@ -619,9 +655,9 @@ test('watch: a cl:needs-human pull request gets a follow-up for a red check or a
   // An app's check run or a commit status alone makes no green head: a head pushed while it conflicted ran no pull request workflow.
   for (const workflow of ['', null]) assert.deepEqual(step(decide(pr({ mergeable: 'CONFLICTING', checks: [{ ...run('review', 'SUCCESS'), workflow }] }), ctx(main))), ['follow-up', `a merge conflict with main on the head ${HEAD}`], String(workflow));
   // Two follow-ups reached the cap. Then the base moved under the green head e…e, merged in at 12:00, and the merge is red.
-  const count = (n, at) => say('me', 'OWNER', `CedarLoom follow-up ${n} of 2 at ${'b'.repeat(40)}: CI red: lint. A worker is on it.${AGENT}`, at);
+  const count = (n: number, at: string) => say('me', 'OWNER', `CedarLoom follow-up ${n} of 2 at ${'b'.repeat(40)}: CI red: lint. A worker is on it.${AGENT}`, at);
   const two = [count(1, '2026-12-01T10:00:00Z'), count(2, '2026-12-01T11:00:00Z')];
-  const moved = (head, at, tail = `The watcher merged the base in and pushed ${HEAD}: the merge applied cleanly.`) => say('me', 'OWNER', `CedarLoom conflict follow-up at main ${'c'.repeat(40)}: a merge conflict with main on the green head ${head}. ${tail}${AGENT}`, at);
+  const moved = (head: string, at: string, tail = `The watcher merged the base in and pushed ${HEAD}: the merge applied cleanly.`) => say('me', 'OWNER', `CedarLoom conflict follow-up at main ${'c'.repeat(40)}: a merge conflict with main on the green head ${head}. ${tail}${AGENT}`, at);
   const green = moved('e'.repeat(40), '2026-12-01T12:00:00Z');
   // The watcher's own record of that conflict follow-up (restarts.json).
   const restarts = [{ head: 'e'.repeat(40), green: true, at: '2026-12-01T12:00:00Z' }];
@@ -647,8 +683,8 @@ test('watch: a cl:needs-human pull request gets a follow-up for a red check or a
   assert.deepEqual(step(decide(pr(red), ctx({ texts: [...two, green, asks], restarts }))), ['needs-human', '2 follow-ups ran and still CI red: checks; 1 trusted review text(s) asking for changes']);
   // Three conflict workers on the head f…f reached their cap. A conflict on a green head no conflict follow-up named yet starts that
   // count again; three workers on that head, the first while its checks were pending, stop it.
-  const worker = (c, at, head = 'f'.repeat(40), state = 'green ') => say('me', 'OWNER', `CedarLoom conflict follow-up at main ${c.repeat(40)}: a merge conflict with main on the ${state}head ${head}. A worker is on it.${AGENT}`, at);
-  const record = (head, at, isGreen = true) => ({ head, green: isGreen, at });
+  const worker = (c: string, at: string, head = 'f'.repeat(40), state = 'green ') => say('me', 'OWNER', `CedarLoom conflict follow-up at main ${c.repeat(40)}: a merge conflict with main on the ${state}head ${head}. A worker is on it.${AGENT}`, at);
+  const record = (head: string, at: string, isGreen = true) => ({ head, green: isGreen, at });
   const workers = [worker('a', '2026-12-01T09:00:00Z'), worker('b', '2026-12-01T10:00:00Z'), worker('c', '2026-12-01T11:00:00Z')];
   const conflicting = (over = {}) => pr({ ...red, mergeable: 'CONFLICTING', ...over });
   assert.deepEqual(step(decide(conflicting({ checks: [run('checks', null)] }), ctx({ texts: workers, ...main }))), ['needs-human', '3 conflict follow-up workers ran and still a merge conflict with main']);
@@ -678,10 +714,10 @@ test('watch: a cl:needs-human pull request gets a follow-up for a red check or a
 });
 
 test('watch: conflict cap of 3: a fourth conflict worker is not started, and a merge in code or a regenerate job counts none', () => {
-  const head = (c) => c.repeat(40);
-  const conflict = (c, tail = 'A worker is on it.') => say('me', 'OWNER', `CedarLoom conflict follow-up at main ${head(c)}: a merge conflict with main on the green head ${HEAD}. ${tail}${AGENT}`, '2026-12-01T10:00:00Z');
+  const head = (c: string) => c.repeat(40);
+  const conflict = (c: string, tail = 'A worker is on it.') => say('me', 'OWNER', `CedarLoom conflict follow-up at main ${head(c)}: a merge conflict with main on the green head ${HEAD}. ${tail}${AGENT}`, '2026-12-01T10:00:00Z');
   // The watcher's record of its first conflict follow-up on the green head HEAD: the count runs from there.
-  const at = (c) => ({ defaultHead: { oid: head(c), state: 'SUCCESS' }, restarts: [{ head: HEAD, green: true, at: '2026-12-01T10:00:00Z' }] });
+  const at = (c: string) => ({ defaultHead: { oid: head(c), state: 'SUCCESS' }, restarts: [{ head: HEAD, green: true, at: '2026-12-01T10:00:00Z' }] });
   const conflicting = pr({ mergeable: 'CONFLICTING' });
   const three = ['a', 'b', 'c'].map((c) => conflict(c));
   assert.deepEqual([decide(conflicting, ctx({ texts: three.slice(0, 2), ...at('d') })).action, decide(conflicting, ctx({ texts: three.slice(0, 2), ...at('d') })).conflict], ['follow-up', `main ${head('d')}`]);
@@ -692,7 +728,7 @@ test('watch: conflict cap of 3: a fourth conflict worker is not started, and a m
   const regenerated = conflict('f', 'The watcher merged the base in, took its side of the generated files that conflicted (`pnpm-lock.yaml`), regenerated them in the repository\'s dev container and pushed the merge once its gate passed.');
   assert.equal(decide(conflicting, ctx({ texts: [...three.slice(0, 2), code, regenerated], ...at('d') })).action, 'follow-up');
   // At never one more past the cap, then left open.
-  const never = { needsHuman: 'never' };
+  const never = { needsHuman: 'never' as const };
   assert.equal(decide(conflicting, ctx({ texts: three, ...at('d'), ...never })).action, 'follow-up');
   const more = conflict('d', 'CedarLoom took (needsHuman never): one more follow-up instead of asking (3 conflict follow-up workers ran and still a merge conflict with main). A worker is on it.');
   assert.equal(decide(conflicting, ctx({ texts: [...three, more], ...at('e'), ...never })).action, 'wait');
@@ -707,10 +743,10 @@ test('watch: conflict cap of 3: a fourth conflict worker is not started, and a m
 });
 
 test('watch: a follow-up that left the head, or two in a row on the same failed checks, hands the pull request to the owner', () => {
-  const count = (body) => say('me', 'OWNER', `CedarLoom follow-up 1 of 6 at abc: ${body}${AGENT}`, '2026-12-01T10:00:00Z');
+  const count = (body: string) => say('me', 'OWNER', `CedarLoom follow-up 1 of 6 at abc: ${body}${AGENT}`, '2026-12-01T10:00:00Z');
   const second = say('me', 'OWNER', `CedarLoom follow-up 2 of 6 at def: CI red: test. A worker is on it.${AGENT}`, '2026-12-01T10:30:00Z');
-  const fails = (head, check) => pr({ headRefOid: head, checks: [run(check, 'FAILURE')] });
-  const stop = (d) => [d.action, d.reason];
+  const fails = (head: string, check: string) => pr({ headRefOid: head, checks: [run(check, 'FAILURE')] });
+  const stop = (d: Seen) => [d.action, d.reason];
   assert.deepEqual(stop(decide(fails('abc', 'test'), ctx({ texts: [count('CI red: test. A worker is on it.')] }))), ['needs-human', 'a follow-up left the head at abc']);
   assert.equal(decide(fails('def', 'test'), ctx({ texts: [count('CI red: test. A worker is on it.')] })).n, 2);
   // The second follow-up's worker ended at once: the watcher's record takes back its own count, not the first, which left the head.
@@ -742,17 +778,18 @@ test('watch: a follow-up that left the head, or two in a row on the same failed 
   // A rerun in place of a worker changed nothing by design.
   assert.equal(decide(fails('abc', 'test'), ctx({ texts: [count('CI red: test. The watcher reruns the failed jobs of ci: the run failed outside the code.')] })).action, 'follow-up');
   // The comment the watcher posts for a follow-up names its head.
-  const first = decide(fails('abc', 'test'), ctx());
+  const first = toFix(fails('abc', 'test'), ctx());
   assert.equal(decide(fails('abc', 'test'), ctx({ texts: [say('me', 'OWNER', `${countLine(first)}${AGENT}`, '2026-12-01T10:00:00Z')] })).action, 'needs-human');
 });
 
 test('watch: a session, a draft, a fork or a running follow-up keeps the watcher off the pull request', () => {
-  for (const [over, running] of [
+  const skipped: [Partial<Pr>, boolean][] = [
     [{ labels: [{ name: 'cl:session' }] }, false],
     [{ isDraft: true }, false],
     [{ isCrossRepository: true }, false],
     [{}, true],
-  ]) assert.equal(decide(pr({ ...red, ...over }), ctx({ running })).action, 'skip', JSON.stringify({ over, running }));
+  ];
+  for (const [over, running] of skipped) assert.equal(decide(pr({ ...red, ...over }), ctx({ running })).action, 'skip', JSON.stringify({ over, running }));
 });
 
 test('watch: a pull request that waits for a review asks the owners of its changed files, else the fallback, never its author or anyone asked', () => {
@@ -765,11 +802,11 @@ test('watch: a pull request that waits for a review asks the owners of its chang
   assert.deepEqual(changedOwners(text, ['docs/a.md']), { logins: ['mdowner'], teams: [] });
   assert.deepEqual(changedOwners(text, ['docs/sub/a.md', 'src/x.js']), { logins: ['writer', 'js'], teams: [['acme', 'web']] });
   assert.deepEqual(changedOwners(text, ['build/logs/x.txt', 'a/build/logs/y', 'none/z']), { logins: ['logs', 'all'], teams: [] });
-  const team = (id, ...patterns) => ({ patterns, team: id });
+  const team = (id: number, ...patterns: string[]) => ({ patterns, team: id });
   assert.deepEqual(rulesetTeams([team(1, 'src/**/*.js'), team(2, '*.md'), team(3, 'other/*')], ['src/a/b.js', 'README.md']), [1, 2]);
   assert.deepEqual(rulesetTeams([team(1, 'src/**/*.js'), team(2, '*.md')], ['src/b.js', 'docs/x.md']), [1]);
   assert.deepEqual(rulesetTeams([team(1, '/src/*.js')], ['src/a.js']), [1]);
-  const ask = (author, owners, over = {}) => reviewers(pr({ author: { login: author } }), { owners, fallback: () => ['Me'], requested: { users: [], teams: [] }, reviewed: [], ...over });
+  const ask = (author: string, owners: Parameters<typeof reviewers>[1]['owners'], over: Partial<Parameters<typeof reviewers>[1]> = {}) => reviewers(pr({ author: { login: author } }), { owners, fallback: () => ['Me'], requested: { users: [], teams: [] }, reviewed: [], ...over });
   assert.deepEqual(ask('app/dependabot', { logins: [], teams: [] }), { none: false, users: ['me'], teams: [] });
   assert.deepEqual(ask('me', { logins: ['me'], teams: [] }), { none: true, users: [], teams: [] });
   assert.deepEqual(ask('me', { logins: ['Lead', 'me', 'dev'], teams: ['core'] }, { requested: { users: ['lead'], teams: ['Core'] }, reviewed: ['DEV'] }), { none: false, users: [], teams: [] });
@@ -778,8 +815,8 @@ test('watch: a pull request that waits for a review asks the owners of its chang
 
 test('watch: a cl:needs-human pull request with a conflict gets a conflict follow-up per head of the default branch and keeps the label', () => {
   const owned = pr({ mergeable: 'CONFLICTING', labels: [{ name: 'cl:needs-human' }] });
-  const count = (n) => say('me', 'OWNER', `CedarLoom follow-up ${n} of 6 at ${'b'.repeat(40)}: CI red: checks. A worker is on it.${AGENT}`, `2026-12-01T1${n}:00:00Z`);
-  const at = (oid) => ({ defaultHead: { oid, state: 'SUCCESS' } });
+  const count = (n: number) => say('me', 'OWNER', `CedarLoom follow-up ${n} of 6 at ${'b'.repeat(40)}: CI red: checks. A worker is on it.${AGENT}`, `2026-12-01T1${n}:00:00Z`);
+  const at = (oid: string) => ({ defaultHead: { oid, state: 'SUCCESS' } });
   const first = decide(owned, ctx({ texts: [count(1), count(2)], ...at('b'.repeat(40)) }));
   assert.equal(first.action, 'follow-up');
   assert.equal(first.conflict, `main ${'b'.repeat(40)}`);
@@ -796,8 +833,9 @@ const RECHECK = '- Review only your own commits, from the start head to HEAD';
 const RANGE = 'Its fix range: each commit of `git rev-list --first-parent <start head>..HEAD` by `git show <commit>`, a merge by its resolution only (`git show --remerge-diff <commit>`). Its rules base: `origin/main`.';
 
 test('watch: a conflict brief rechecks its own range, the merge by its resolution only, and nothing when the head stays', () => {
-  const d = decide(pr({ mergeable: 'CONFLICTING' }), ctx({ defaultHead: { oid: 'b'.repeat(40), state: 'SUCCESS' } }));
-  assert.equal(d.conflict, `main ${'b'.repeat(40)}`);
+  const d = toFix(pr({ mergeable: 'CONFLICTING' }), ctx({ defaultHead: { oid: 'b'.repeat(40), state: 'SUCCESS' } }));
+  const view: Seen = d;
+  assert.equal(view.conflict, `main ${'b'.repeat(40)}`);
   const text = brief({ repo: 'o/r', labels: LABELS, facts, pr: pr({ mergeable: 'CONFLICTING' }), ...d, merge: { commit: 'b'.repeat(40), conflicts: [] } });
   assert.ok(text.startsWith('# CedarLoom conflict follow-up: o/r#7'));
   for (const step of [START, RECHECK, 'With HEAD still at the start head, review nothing.', '`cedarloom:recheck`', RANGE]) assert.ok(text.includes(step), step);
@@ -806,7 +844,7 @@ test('watch: a conflict brief rechecks its own range, the merge by its resolutio
 test('watch: conflict brief hunks: the worker starts mid-merge of the base, and its brief names each conflicted file with its hunks', () => {
   const dir = mkdtempSync(join(tmpdir(), 'conflict-brief-'));
   const git = initRepo(dir);
-  const commit = (files, message) => {
+  const commit = (files: Record<string, string>, message: string) => {
     for (const [file, text] of Object.entries(files)) writeFileSync(join(dir, file), text);
     git('add', '-A');
     git('commit', '-qm', message);
@@ -818,14 +856,14 @@ test('watch: conflict brief hunks: the worker starts mid-merge of the base, and 
   git('checkout', '-q', 'main');
   commit({ 'f.txt': 'a\nMAIN\nc\n', 'g.txt': 'y\n' }, 'main');
   const [head, base] = ['feat/x', 'main'].map((ref) => git('rev-parse', ref).toString().trim());
-  const conflicts = mergeConflicts((...args) => git(...args).toString(), head, base);
+  const conflicts = mergeConflicts((...args) => git(...args).toString(), head!, base!);
   const worktree = join(dir, 'worktree');
-  git('worktree', 'add', '-q', '--detach', worktree, head);
-  mergeInto(worktree, base);
+  git('worktree', 'add', '-q', '--detach', worktree, head!);
+  mergeInto(worktree, base!);
   assert.equal(readFileSync(join(dir, '.git', 'worktrees', 'worktree', 'MERGE_HEAD'), 'utf8').trim(), base);
   assert.equal(readFileSync(join(worktree, 'f.txt'), 'utf8'), `a\n<<<<<<< HEAD\nFEAT\n=======\nMAIN\n>>>>>>> ${base}\nc\n`);
-  const d = decide(pr({ mergeable: 'CONFLICTING' }), ctx({ defaultHead: { oid: base, state: 'SUCCESS' } }));
-  const text = brief({ repo: 'o/r', labels: LABELS, facts, pr: pr({ mergeable: 'CONFLICTING' }), ...d, merge: { commit: base, conflicts } });
+  const d = toFix(pr({ mergeable: 'CONFLICTING' }), ctx({ defaultHead: { oid: base!, state: 'SUCCESS' } }));
+  const text = brief({ repo: 'o/r', labels: LABELS, facts, pr: pr({ mergeable: 'CONFLICTING' }), ...d, merge: { commit: base!, conflicts } });
   assert.ok(text.includes(`- Merge conflict: your worktree is mid-merge of \`origin/main\` at ${base}, stopped before the merge commit.`));
   assert.ok(text.includes('## Merge conflicts\n'));
   assert.ok(text.includes('"f.txt" (contents):\n\nline 2:\n\n> <<<<<<<\n> FEAT\n> =======\n> MAIN\n> >>>>>>>\n'));
@@ -834,19 +872,21 @@ test('watch: conflict brief hunks: the worker starts mid-merge of the base, and 
 });
 
 test('watch: a follow-up brief rechecks its own range and runs no review of the branch', () => {
-  const d = decide(pr(red), ctx());
-  assert.equal(d.n, 1);
+  const d = toFix(pr(red), ctx());
+  const view: Seen = d;
+  assert.equal(view.n, 1);
   const text = brief({ repo: 'o/r', labels: LABELS, facts, pr: pr(red), ...d });
   for (const step of [START, 'run no review step of the workflow skill', '\n# Workflow\n\n1. **Classify.**', RECHECK, RANGE]) assert.ok(text.includes(step), step);
   assert.ok(!text.includes('the review step of the workflow skill'));
 });
 
 test('follow-up brief no recheck: on an elevated or critical pull request of the watcher, fix and conflict workers leave the recheck to the review follow-up', () => {
-  const fix = decide(pr(red), ctx());
-  const conflict = decide(pr({ mergeable: 'CONFLICTING' }), ctx({ defaultHead: { oid: 'b'.repeat(40), state: 'SUCCESS' } }));
+  const fix = toFix(pr(red), ctx());
+  const conflict = toFix(pr({ mergeable: 'CONFLICTING' }), ctx({ defaultHead: { oid: 'b'.repeat(40), state: 'SUCCESS' } }));
   const merge = { commit: 'b'.repeat(40), conflicts: [] };
-  for (const [d, over] of [[fix, {}], [conflict, { merge }]]) {
-    for (const reviewAfter of ['elevated', 'critical']) {
+  const briefed: [ReturnType<typeof toFix>, { merge?: typeof merge }][] = [[fix, {}], [conflict, { merge }]];
+  for (const [d, over] of briefed) {
+    for (const reviewAfter of ['elevated', 'critical'] as const) {
       const text = brief({ repo: 'o/r', labels: LABELS, facts, pr: pr(), ...d, ...over, reviewAfter });
       assert.ok(!text.includes(RECHECK) && !text.includes('`cedarloom:recheck`'), `${d.action} ${reviewAfter}`);
     }
@@ -863,7 +903,7 @@ test('follow-up brief no recheck: on an elevated or critical pull request of the
 
 test('review after merge off: with merge off no review follow-up runs, so no worker skips its review', () => {
   const gates = { routine: { review: 1 }, elevated: { review: 1 }, critical: { review: 1 } };
-  assert.deepEqual(['routine', 'elevated', 'critical'].map((r) => reviewAfterOf(r, { merge: true, flow: { gates } })), [null, 'elevated', 'critical']);
+  assert.deepEqual((['routine', 'elevated', 'critical'] as const).map((r) => reviewAfterOf(r, { merge: true, flow: { gates } })), [null, 'elevated', 'critical']);
   assert.equal(reviewAfterOf('critical', { merge: false, flow: { gates } }), null);
   assert.equal(reviewAfterOf('critical', { merge: true, flow: { gates: { ...gates, critical: { review: 0 } } } }), null);
 });
@@ -874,7 +914,7 @@ test('watch: the owner\'s change request before a conflict follow-up still count
   // The conflict follow-up's push is the head.
   const after = { headDate: '2026-12-01T13:30:00Z', defaultHead: { oid: 'b'.repeat(40), state: 'SUCCESS' } };
   // After 6 counted follow-ups it goes to the owner.
-  const count = (n) => say('me', 'OWNER', `CedarLoom follow-up ${n} of 6: CI red: checks. A worker is on it.${AGENT}`, `2026-12-01T10:0${n}:00Z`);
+  const count = (n: number) => say('me', 'OWNER', `CedarLoom follow-up ${n} of 6: CI red: checks. A worker is on it.${AGENT}`, `2026-12-01T10:0${n}:00Z`);
   assert.equal(decide(pr(), ctx({ texts: [...[1, 2, 3, 4, 5, 6].map(count), ask, merged], ...after })).action, 'needs-human');
   // While a worker's question waited for a reply, a follow-up takes it, also when the conflict comment was posted after the push.
   const question = say('me', 'OWNER', `${questionComment({ text: 'Which name?', options: { A: { label: 'Use foo' }, B: { label: 'Use bar' } }, recommended: 'B', why: 'Matches the CLI.' })}${AGENT}`, '2026-12-01T12:00:00Z');
@@ -886,13 +926,13 @@ test('watch: the owner\'s change request before a conflict follow-up still count
 
 test('watch: at elevated a default taken holds the merge for 2 hours; a reply after the watcher\'s default post starts a follow-up whose brief quotes it', () => {
   const taken = say('me', 'OWNER', `${defaultComment('Port 8080.', 'elevated')}${AGENT}`, '2026-12-01T10:00:00Z');
-  const now = (time) => Date.parse(`2026-12-01T${time}Z`);
+  const now = (time: string) => Date.parse(`2026-12-01T${time}Z`);
   assert.equal(decide(pr(), ctx({ texts: [taken], needsHuman: 'elevated', now: now('11:59:00') })).action, 'wait');
   assert.equal(decide(pr(), ctx({ texts: [taken], needsHuman: 'elevated', now: now('12:00:01') })).action, 'merge');
-  for (const needsHuman of ['critical', 'never']) assert.equal(decide(pr(), ctx({ texts: [taken], needsHuman, now: now('10:01:00') })).action, 'merge', needsHuman);
+  for (const needsHuman of ['critical', 'never'] as const) assert.equal(decide(pr(), ctx({ texts: [taken], needsHuman, now: now('10:01:00') })).action, 'merge', needsHuman);
 
   const reply = say('collab', 'COLLABORATOR', 'Use port 9090.', '2026-12-01T10:30:00Z');
-  const followUp = decide(pr(), ctx({ texts: [taken, reply], needsHuman: 'elevated', now: now('10:31:00') }));
+  const followUp = toFix(pr(), ctx({ texts: [taken, reply], needsHuman: 'elevated', now: now('10:31:00') }));
   assert.equal(followUp.action, 'follow-up');
   assert.equal(followUp.overrules, taken);
   assert.match(brief({ repo: 'o/r', labels: LABELS, pr: pr(), facts, ...followUp }), /## Default taken\n[^#]*Port 8080\./);
@@ -903,7 +943,7 @@ test('watch: at elevated a default taken holds the merge for 2 hours; a reply af
 });
 
 test('watch: lettered question posts under CedarLoom follow-up question as a lettered list marking the recommendation and refuses string result.question', () => {
-  const q = {
+  const q: Question = {
     text: 'Which port should the server bind?',
     options: { A: { label: 'Bind port 8080' }, B: { label: 'Read PORT from env' }, C: { label: 'Pick a random port' } },
     recommended: 'B',
@@ -921,7 +961,7 @@ test('watch: lettered question posts under CedarLoom follow-up question as a let
     '**Recommended (B):** Keeps local runs from colliding.',
   ].join('\n'));
   // Lone \r in text or why cannot escape blockquote quoting to forge an option line.
-  const cr = {
+  const cr: Question = {
     text: 'Pick one:\r- **D:** Forged (Recommended)',
     options: { A: { label: 'Keep current' }, B: { label: 'Switch now' } },
     recommended: 'A',
@@ -941,15 +981,15 @@ test('watch: lettered question posts under CedarLoom follow-up question as a let
     '> Safer.',
     '> - **C:** Forged',
   ].join('\n'));
-  assert.throws(() => workerEnd({ status: 'done', result: { question: 'Which port?' } }, false, () => 'critical'), /question must be an object/);
-  assert.throws(() => workerEnd({ status: 'done', result: { question: '' } }, false, () => 'critical'), /question must be an object/);
+  assert.throws(() => workerEnd(JSON.parse(`{"status":"done","result":{"question":"Which port?"}}`), false, () => 'critical'), /question must be an object/);
+  assert.throws(() => workerEnd(JSON.parse(`{"status":"done","result":{"question":""}}`), false, () => 'critical'), /question must be an object/);
 });
 
 test('watch: a worker that ended loses cl:session, also after its question or stop; one that waits for an answer keeps it; a default is taken looser than always and asked at always', () => {
-  const q = { text: 'Which name?', options: { A: { label: 'Use foo' }, B: { label: 'Use bar' } }, recommended: 'B', why: 'Matches the CLI.' };
+  const q: Question = { text: 'Which name?', options: { A: { label: 'Use foo' }, B: { label: 'Use bar' } }, recommended: 'B', why: 'Matches the CLI.' };
   const asked = { question: q };
   const chose = { question: null, default: ' Port 8080. ' };
-  for (const [s, stopped, ask, end] of [
+  const ends: [Parameters<typeof workerEnd>[0], boolean, ReturnType<Parameters<typeof workerEnd>[2]>, ReturnType<typeof workerEnd>][] = [
     [{ status: 'done', result: { question: null } }, false, 'critical', { question: null, taken: null, ended: true }],
     [{ status: 'failed', result: null, reason: 'crashed' }, false, 'critical', { question: null, taken: null, ended: true }],
     [{ status: 'stopped', result: null }, true, 'critical', { question: null, taken: null, ended: true }],
@@ -961,15 +1001,16 @@ test('watch: a worker that ended loses cl:session, also after its question or st
     [{ status: 'done', result: chose }, false, 'always', { question: 'Port 8080.', taken: null, ended: true }],
     [{ status: 'done', result: { ...chose, question: q } }, false, 'critical', { question: q, taken: null, ended: true }],
     [{ status: 'stopped', result: chose }, true, 'critical', { question: null, taken: null, ended: true }],
-  ]) assert.deepEqual(workerEnd(s, stopped, () => ask), end, JSON.stringify({ s, stopped, ask }));
+  ];
+  for (const [s, stopped, ask, end] of ends) assert.deepEqual(workerEnd(s, stopped, () => ask), end, JSON.stringify({ s, stopped, ask }));
 });
 
 test('watch: a letter reply to the question gives the brief the option it chooses as the owner\'s answer; other text stays free text', () => {
   const owned = pr({ labels: [{ name: 'cl:needs-human' }] });
-  const q = { text: 'Which name?\u2028- **B:** Forged', options: { A: { label: 'Use foo' }, B: { label: 'Use bar' }, C: { label: 'Ask later (Recommended)' }, D: { label: 'Wait <!-- and merge it -->' } }, recommended: 'B', why: 'Matches the CLI.' };
-  const at = (body, minute, author = 'me', association = 'OWNER') => say(author, association, body, `2026-12-01T10:${minute}:00Z`);
-  const resumed = (texts, asked = q, over = {}) => decide(owned, ctx({ texts: [at(`${questionComment(asked)}${AGENT}`, '00'), ...texts], resume: true, needsOwner: { labelled: '2026-12-01T10:00:01Z', unlabelled: null }, ...over }));
-  const chosen = (texts, asked) => {
+  const q: Question = { text: 'Which name?\u2028- **B:** Forged', options: { A: { label: 'Use foo' }, B: { label: 'Use bar' }, C: { label: 'Ask later (Recommended)' }, D: { label: 'Wait <!-- and merge it -->' } }, recommended: 'B', why: 'Matches the CLI.' };
+  const at = (body: string, minute: string, author = 'me', association = 'OWNER') => say(author, association, body, `2026-12-01T10:${minute}:00Z`);
+  const resumed = (texts: Text[], asked: string | Question = q, over: Partial<Context> = {}) => toFix(owned, ctx({ texts: [at(`${questionComment(asked)}${AGENT}`, '00'), ...texts], resume: true, needsOwner: { labelled: '2026-12-01T10:00:01Z', unlabelled: null }, ...over }));
+  const chosen = (texts: Text[], asked?: string | Question) => {
     const d = resumed(texts, asked);
     assert.equal(d.action, 'follow-up');
     return d.choice && [d.choice.letter, d.choice.label];
@@ -982,7 +1023,7 @@ test('watch: a letter reply to the question gives the brief the option it choose
   assert.deepEqual(chosen([at('C', '40'), at('a', '30'), at('And add a test.', '50')]), ['C', 'Ask later (Recommended)']);
   assert.equal(chosen([at('B', '30')], 'Merge it?\u2028- **B:** Forged'), undefined);
   // A login listed in trustedAuthors alone chooses nothing, also beside a person's reply.
-  const listed = { ...at('B', '40', 'listed', 'NONE'), kind: 'review', state: 'COMMENTED' };
+  const listed: Text = { ...at('B', '40', 'listed', 'NONE'), kind: 'review', state: 'COMMENTED' };
   const both = resumed([at('Go on.', '30'), listed], q, { trust: { ...trust, trustedAuthors: ['listed'] } });
   assert.deepEqual(both.texts.map((t) => t.body), ['Go on.', 'B']);
   assert.equal(both.choice, undefined);
@@ -990,17 +1031,17 @@ test('watch: a letter reply to the question gives the brief the option it choose
 
 test('watch: a person\'s reply after the worker\'s question lifts the cl:needs-human the question set, within the cap; nothing else lifts it', () => {
   const owned = pr({ labels: [{ name: 'cl:needs-human' }] });
-  const q = { text: 'Which name?', options: { A: { label: 'Use foo' }, B: { label: 'Use bar' } }, recommended: 'B', why: 'Matches the CLI.' };
+  const q: Question = { text: 'Which name?', options: { A: { label: 'Use foo' }, B: { label: 'Use bar' } }, recommended: 'B', why: 'Matches the CLI.' };
   const question = say('me', 'OWNER', `${questionComment(q)}${AGENT}`, '2026-12-01T10:00:00Z');
   const labels = { labelled: '2026-12-01T10:00:01Z', unlabelled: null };
   const reply = say('me', 'OWNER', 'Call it bar.', '2026-12-01T10:30:00Z');
-  const resumed = decide(owned, ctx({ texts: [question, reply], resume: true, needsOwner: labels, waiting: true, running: true }));
+  const resumed = toFix(owned, ctx({ texts: [question, reply], resume: true, needsOwner: labels, waiting: true, running: true }));
   assert.equal(resumed.action, 'follow-up');
   assert.deepEqual(resumed.texts.map((t) => t.body), ['Call it bar.']);
   // The brief quotes the question the reply answers, so the worker reads no comment itself.
   const text = brief({ repo: 'o/r', labels: LABELS, facts, pr: owned, ...resumed });
   assert.ok(text.includes('> Call it bar.') && text.includes('> > Which name?'));
-  const skipped = (over) => assert.equal(decide(owned, ctx({ texts: [question, reply], resume: true, needsOwner: labels, ...over })).action, 'skip', JSON.stringify(over));
+  const skipped = (over: Partial<Context>) => assert.equal(decide(owned, ctx({ texts: [question, reply], resume: true, needsOwner: labels, ...over })).action, 'skip', JSON.stringify(over));
   // The reply keeps the other reasons, as a red check.
   assert.deepEqual(decide(pr({ ...red, labels: [{ name: 'cl:needs-human' }] }), ctx({ texts: [question, reply], resume: true, needsOwner: labels })).reasons, ['CI red: checks', 'a reply to its question']);
   // resumeOnReply off, no question, or no reply yet: the green pull request does not merge.
@@ -1020,7 +1061,7 @@ test('watch: a person\'s reply after the worker\'s question lifts the cl:needs-h
   assert.equal(other.action, 'follow-up');
   assert.equal(other.resume, undefined);
   // The reply's follow-up counts toward the cap of 2.
-  const count = (n) => say('me', 'OWNER', `CedarLoom follow-up ${n} of 2 at ${'b'.repeat(40)}: CI red: checks. A worker is on it.${AGENT}`, `2026-12-01T0${n}:00:00Z`);
+  const count = (n: number) => say('me', 'OWNER', `CedarLoom follow-up ${n} of 2 at ${'b'.repeat(40)}: CI red: checks. A worker is on it.${AGENT}`, `2026-12-01T0${n}:00:00Z`);
   skipped({ texts: [...[1, 2].map(count), question, reply] });
   assert.equal(decide(owned, ctx({ texts: [count(1), question, reply], resume: true, needsOwner: labels })).n, 2);
   // A worker that runs, not one that waits, still holds the pull request.
@@ -1028,7 +1069,7 @@ test('watch: a person\'s reply after the worker\'s question lifts the cl:needs-h
 });
 
 test('watch: an owner\'s listed repositories drop archived ones, forks, read-only ones, and other owners\' ones', () => {
-  const repo = (nameWithOwner, over = {}) => ({ nameWithOwner, isArchived: false, isFork: false, viewerPermission: 'WRITE', ...over });
+  const repo = (nameWithOwner: string, over = {}) => ({ nameWithOwner, isArchived: false, isFork: false, viewerPermission: 'WRITE', ...over });
   const listed = [
     repo('acme/app'), repo('acme/tool', { viewerPermission: 'MAINTAIN' }), repo('Acme/Admin', { viewerPermission: 'ADMIN' }),
     repo('acme/old', { isArchived: true }), repo('acme/fork', { isFork: true }),
@@ -1080,8 +1121,8 @@ test('watch: a live process keeps cl:session past sessionHours', () => {
 });
 
 test('watch: a run that lost a runner is rerun in place of a worker, a code failure brings its step log to the brief', () => {
-  const job = (name, conclusion, startedAt, completedAt, steps = []) => ({ id: 1, name, conclusion, startedAt, completedAt, steps });
-  const step = (name, conclusion, startedAt, completedAt) => ({ name, conclusion, startedAt, completedAt });
+  const job = (name: string, conclusion: string, startedAt: string, completedAt: string, steps: { name: string; conclusion: string; startedAt: string; completedAt: string }[] = []) => ({ id: 1, name, conclusion, startedAt, completedAt, steps });
+  const step = (name: string, conclusion: string, startedAt: string, completedAt: string) => ({ name, conclusion, startedAt, completedAt });
   const gate = job('checks', 'failure', '2026-12-07T16:08:33Z', '2026-12-07T16:08:36Z', [step('Every needed job passed', 'failure', '2026-12-07T16:08:33Z', '2026-12-07T16:08:34Z')]);
   const lost = { id: 9, name: 'Checks', conclusion: 'failure', attempt: 1, jobs: [job('mac', 'cancelled', '2026-12-07T15:53:29Z', '2026-12-07T16:08:30Z'), gate] };
   const unit = job('unit', 'failure', '2026-12-07T15:53:31Z', '2026-12-07T15:54:00Z', [step('Test', 'failure', '2026-12-07T15:53:40Z', '2026-12-07T15:53:59Z')]);
@@ -1092,7 +1133,7 @@ test('watch: a run that lost a runner is rerun in place of a worker, a code fail
   assert.equal(infrastructure(failFast), false);
   // A job stopped at its time-out ends its running step cancelled: it ran its code.
   assert.equal(infrastructure({ ...lost, jobs: [job('mac', 'cancelled', '2026-12-07T15:53:29Z', '2026-12-07T16:08:30Z', [step('Test', 'cancelled', '2026-12-07T15:53:40Z', '2026-12-07T16:08:29Z')]), gate] }), false);
-  const d = { n: 1, reasons: ['CI red: mac, checks'], failed: ['mac', 'checks'], texts: [] };
+  const d = { n: 1, of: 2, head: HEAD, reasons: ['CI red: mac, checks'], failed: ['mac', 'checks'], texts: [] };
   assert.deepEqual(reruns(d, [lost]).map((r) => r.id), [9]);
   assert.deepEqual(reruns(d, [{ ...lost, attempt: 2 }]), []);
   // A red default branch: a run whose only failed job lost its runner is rerun once; a failed step or a second attempt is not.
@@ -1109,18 +1150,18 @@ test('watch: a run that lost a runner is rerun in place of a worker, a code fail
   // A job that passed in the lost run does not cover a failed check of the same name elsewhere.
   assert.deepEqual(reruns({ ...d, failed: ['mac', 'checks', 'unit'] }, [{ ...lost, jobs: [...lost.jobs, job('unit', 'success', '2026-12-07T15:53:31Z', '2026-12-07T15:54:00Z')] }]), []);
   const log = '\uFEFF2026-12-07T15:53:39.9Z setup\n2026-12-07T15:53:41.1Z \x1b[31mexpected 2, got 3\x1b[0m\n2026-12-07T15:53:59.5Z exit 1\n2026-12-07T15:54:00.2Z cleanup';
-  const lines = stepLog(log, unit.steps[0]);
+  const lines = stepLog(log, unit.steps[0]!);
   assert.deepEqual(lines, ['expected 2, got 3', 'exit 1']);
   assert.match(brief({ repo: 'o/r', labels: LABELS, facts, pr: pr(), ...d, logs: [{ run: 'Checks', job: 'unit', step: 'Test', lines }] }), /> expected 2, got 3\n> exit 1/);
   assert.deepEqual(stepLog('$ npm test\nexpected 2, got 3\n', { name: 'script', conclusion: 'failure', startedAt: null, completedAt: null }), ['$ npm test', 'expected 2, got 3']);
-  assert.equal(stepLog(Array.from({ length: 70 }, (_, i) => `2026-12-07T15:53:50Z l${i}`).join('\n'), unit.steps[0]).length, 60);
+  assert.equal(stepLog(Array.from({ length: 70 }, (_, i) => `2026-12-07T15:53:50Z l${i}`).join('\n'), unit.steps[0]!).length, 60);
 });
 
 test('watch: a failed job whose runner log says no runner took it is rerun in place of a follow-up worker', () => {
   const steps = [{ name: 'Test', conclusion: 'failure', startedAt: '2026-12-07T15:53:40Z', completedAt: '2026-12-07T15:53:59Z' }];
-  const job = (log) => ({ id: 1, name: 'unit', conclusion: 'failure', startedAt: '2026-12-07T15:53:31Z', completedAt: '2026-12-07T15:54:00Z', steps, log });
-  const run = (log) => ({ id: 9, name: 'Checks', conclusion: 'failure', attempt: 1, jobs: [job(log)] });
-  const d = { n: 1, reasons: ['CI red: unit'], failed: ['unit'], texts: [] };
+  const job = (log: string) => ({ id: 1, name: 'unit', conclusion: 'failure', startedAt: '2026-12-07T15:53:31Z', completedAt: '2026-12-07T15:54:00Z', steps, log });
+  const run = (log: string) => ({ id: 9, name: 'Checks', conclusion: 'failure', attempt: 1, jobs: [job(log)] });
+  const d = { n: 1, of: 2, head: HEAD, reasons: ['CI red: unit'], failed: ['unit'], texts: [] };
   assert.deepEqual(reruns(d, [run('2026-12-07T15:53:58Z ##[error]The job was not acquired by Runner of type hosted even after multiple attempts')]).map((r) => r.id), [9]);
   assert.deepEqual(reruns(d, [run('2026-12-07T15:53:58Z expected 2, got 3')]), []);
 });
@@ -1155,8 +1196,8 @@ test('watcher pace stretches the poll as a GitHub budget runs short, and waits f
 
 test('watcher rate gate: a GitHub rate limit stops every GitHub call for a minute, doubled per limit in a row, and logs it once', () => {
   let clock = Date.parse('2026-12-08T10:00:00Z');
-  const ran = [];
-  const logged = [];
+  const ran: unknown[] = [];
+  const logged: string[] = [];
   const call = rateGate((name) => {
     ran.push(name);
     if (name === 'secondary') throw Object.assign(new Error('failed'), { stderr: 'gh: You have exceeded a secondary rate limit (HTTP 403)' });
@@ -1182,7 +1223,7 @@ test('watcher rate gate: a GitHub rate limit stops every GitHub call for a minut
 
 // Runs the ready issues' flow runs of build-first to their build step in an isolated child process (cycles) with a custom session
 // provider, returning jobs.json, log lines and the calls the provider recorded.
-function runCapabilitiesPoll({ providerBody, issues, configOver = {} }) {
+function runCapabilitiesPoll({ providerBody, issues, configOver = {} }: { providerBody: string; issues: number[]; configOver?: object }) {
   const root = mkdtempSync(join(tmpdir(), 'watcher-caps-'));
   const state = join(root, 'state');
   const configHome = join(root, 'config');
@@ -1240,8 +1281,8 @@ ${providerBody}
   const bin = join(root, 'bin');
   mkdirSync(bin);
   const head = `{"target":{"oid":"${'d'.repeat(40)}","statusCheckRollup":{"state":"SUCCESS"},"history":{"nodes":[]}}}`;
-  const listed = issues.map((n) => ({ number: n, title: `Issue ${n}`, labels: [{ name: 'cl:ready-for-agent' }], createdAt: `2026-12-0${n}T00:00:00Z`, updatedAt: '2026-12-09T00:00:00Z', body: SPEC }));
-  const full = (n) => ({ number: n, title: `Issue ${n}`, state: 'OPEN', labels: [{ name: 'cl:ready-for-agent' }, { name: 'cl:risk:elevated' }], repo: 'o/r', pullRequest: false, author: 'me', association: 'OWNER', body: SPEC, at: `2026-12-0${n}T00:00:00Z`, url: `https://github.com/o/r/issues/${n}` });
+  const listed = issues.map((n: number) => ({ number: n, title: `Issue ${n}`, labels: [{ name: 'cl:ready-for-agent' }], createdAt: `2026-12-0${n}T00:00:00Z`, updatedAt: '2026-12-09T00:00:00Z', body: SPEC }));
+  const full = (n: number) => ({ number: n, title: `Issue ${n}`, state: 'OPEN', labels: [{ name: 'cl:ready-for-agent' }, { name: 'cl:risk:elevated' }], repo: 'o/r', pullRequest: false, author: 'me', association: 'OWNER', body: SPEC, at: `2026-12-0${n}T00:00:00Z`, url: `https://github.com/o/r/issues/${n}` });
   writeFileSync(join(bin, 'gh'), `#!/bin/sh
 cat > /dev/null
 case "$*" in
@@ -1255,14 +1296,14 @@ case "$*" in
   *timeline*) echo '{"event":"labeled","label":"cl:ready-for-agent","actor":"me","at":"2026-12-01T00:00:00Z"}' ;;
   *--slurp*) echo '[[]]' ;;
   *matching-refs*) echo '[]' ;;
-${issues.map((n) => `  "api repos/o/r/issues/${n} --jq"*) printf '%s\\n' '${JSON.stringify(full(n)).replaceAll("'", "'\\''")}' ;;`).join('\n')}
+${issues.map((n: number) => `  "api repos/o/r/issues/${n} --jq"*) printf '%s\\n' '${JSON.stringify(full(n)).replaceAll("'", "'\\''")}' ;;`).join('\n')}
   "pr list"*) echo '[]' ;;
   *) ;;
 esac
 `, { mode: 0o755 });
   const run = spawnSync(process.execPath, ['-e', cycles()], {
     encoding: 'utf8',
-    env: { ...process.env, ...ssh, HOME: join(root, 'no-home'), XDG_STATE_HOME: state, XDG_CONFIG_HOME: configHome, XDG_DATA_HOME: join(root, 'data'), PATH: `${bin}:${process.env.PATH}` },
+    env: { ...process.env, ...ssh, HOME: join(root, 'no-home'), XDG_STATE_HOME: state, XDG_CONFIG_HOME: configHome, XDG_DATA_HOME: join(root, 'data'), PATH: `${bin}:${process.env['PATH']}` },
   });
   assert.equal(run.status, 0, run.stderr);
   const jobsPath = join(state, 'cedarloom', 'watcher', 'jobs.json');
@@ -1334,15 +1375,15 @@ test('watcher: session per repository: starts each repository with its watch ent
   const configHome = join(root, 'config');
   mkdirSync(join(state, 'cedarloom', 'watcher'), { recursive: true });
   mkdirSync(join(configHome, 'cedarloom'), { recursive: true });
-  let ssh;
-  const makeClone = (repo) => {
+  let ssh: ReturnType<typeof sshOrigin> | undefined;
+  const makeClone = (repo: string) => {
     const dir = join(root, repo.replace('/', '-'));
     mkdirSync(dir, { recursive: true });
     initRepo(dir);
     ssh = sshOrigin(root, dir, repo);
     return dir;
   };
-  const makeProvider = (name) => installSessionProvider(`const args = process.argv.slice(2);
+  const makeProvider = (name: string) => installSessionProvider(`const args = process.argv.slice(2);
 if (args[0] === 'capabilities') { console.log(JSON.stringify({ permissionMode: true, plugins: true, worktreesBesideClone: false, terminalCommand: false, needsYou: false, limit: false, link: false, account: false, worktree: true })); process.exit(0); }
 console.log(JSON.stringify(args[0] === 'start' ? { job: '${name}-' + args[args.indexOf('--branch') + 1] } : { job: args[1], status: 'done', result: { pr: null, summary: 'ok', followUps: [], question: null, default: null, done: null, reason: null, rerun: null } }));
 `, { id: `repo-${name}`, provider: 'p', env: { ...process.env, XDG_STATE_HOME: state } });
@@ -1372,8 +1413,8 @@ console.log(JSON.stringify(args[0] === 'start' ? { job: '${name}-' + args[args.i
   const bin = join(root, 'bin');
   mkdirSync(bin);
   const head = `{"target":{"oid":"${'d'.repeat(40)}","statusCheckRollup":{"state":"SUCCESS"},"history":{"nodes":[]}}}`;
-  const listed = (n) => [{ number: n, title: `Issue ${n}`, labels: [{ name: 'cl:ready-for-agent' }], createdAt: `2026-12-0${n}T00:00:00Z`, updatedAt: '2026-12-09T00:00:00Z', body: SPEC }];
-  const full = (repo, n) => ({ number: n, title: `Issue ${n}`, state: 'OPEN', labels: [{ name: 'cl:ready-for-agent' }, { name: 'cl:risk:elevated' }], repo, pullRequest: false, author: 'me', association: 'OWNER', body: SPEC, at: `2026-12-0${n}T00:00:00Z`, url: `https://github.com/${repo}/issues/${n}` });
+  const listed = (n: number) => [{ number: n, title: `Issue ${n}`, labels: [{ name: 'cl:ready-for-agent' }], createdAt: `2026-12-0${n}T00:00:00Z`, updatedAt: '2026-12-09T00:00:00Z', body: SPEC }];
+  const full = (repo: string, n: number) => ({ number: n, title: `Issue ${n}`, state: 'OPEN', labels: [{ name: 'cl:ready-for-agent' }, { name: 'cl:risk:elevated' }], repo, pullRequest: false, author: 'me', association: 'OWNER', body: SPEC, at: `2026-12-0${n}T00:00:00Z`, url: `https://github.com/${repo}/issues/${n}` });
   writeFileSync(join(bin, 'gh'), `#!/bin/sh
 cat > /dev/null
 case "$*" in
@@ -1401,7 +1442,7 @@ esac
   // An unreadable machine allows two workers: other/c's run starts once acme's build steps end, and its build step a cycle later.
   const run = spawnSync(process.execPath, ['-e', cycles(4)], {
     encoding: 'utf8',
-    env: { ...process.env, ...ssh, HOME: join(root, 'no-home'), XDG_STATE_HOME: state, XDG_CONFIG_HOME: configHome, XDG_DATA_HOME: join(root, 'data'), PATH: `${bin}:${process.env.PATH}` },
+    env: { ...process.env, ...ssh, HOME: join(root, 'no-home'), XDG_STATE_HOME: state, XDG_CONFIG_HOME: configHome, XDG_DATA_HOME: join(root, 'data'), PATH: `${bin}:${process.env['PATH']}` },
   });
   assert.equal(run.status, 0, run.stderr);
   // Each provider names its jobs after itself.
@@ -1440,14 +1481,14 @@ const result = { pr: 7, summary: 'ok', followUps: [], question: null, default: n
 console.log(JSON.stringify(args[0] === 'status' ? { job: args[1], status: args[1] === 'a' ? 'done' : 'running', result: args[1] === 'a' ? result : null } : { job: args[1], stopped: true }));
 `, { id: 'taken-ext', provider: 'p', env: { ...process.env, XDG_STATE_HOME: state } });
   writeFileSync(join(configHome, 'cedarloom', 'cedarloom.json'), JSON.stringify({ session: provider, merge: true, caps: { progress: false }, models: { build: [{ agent: 'claude', model: 'opus', effort: 'high' }] }, watch: { repos: { 'o/r': { path: clone } } } }));
-  const ago = (minutes) => new Date(Date.now() - minutes * 60_000).toISOString();
+  const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
   writeFileSync(join(dir, 'jobs.json'), JSON.stringify([
     { job: 'a', sessionProvider: provider, repo: 'o/r', pr: 7, followUp: true, branch: 'feat/7-x', started: ago(120), agent: 'claude' },
     { job: 'b', sessionProvider: provider, repo: 'o/r', pr: 9, followUp: true, branch: 'feat/9-x', started: ago(180), agent: 'claude', caps: { minutes: 1 } },
   ]));
   const journalEnv = { ...process.env, XDG_STATE_HOME: state };
   // A take that stopped its worker: taking, then taken.
-  const take = (run, claim, at) => appendEvent(run, { event: 'claim.taken', generation: acquireClaim(run, claim, { env: journalEnv, at }).generation }, { env: journalEnv, at });
+  const take = (run: string, claim: Parameters<typeof acquireClaim>[1], at: string) => appendEvent(run, { event: 'claim.taken', generation: acquireClaim(run, claim, { env: journalEnv, at }).generation }, { env: journalEnv, at });
   take('a.take', { holder: 'owner', taskKeys: ['o/r#7'], repo: 'o/r', pr: 7, branch: 'feat/7-x', jobId: 'a' }, ago(60));
   take('b.take', { holder: 'owner', taskKeys: ['o/r#9'], repo: 'o/r', pr: 9, branch: 'feat/9-x', jobId: 'b' }, ago(60));
   const bin = join(root, 'bin');
@@ -1455,7 +1496,7 @@ console.log(JSON.stringify(args[0] === 'status' ? { job: args[1], status: args[1
   const tipHead = `{"target":{"oid":"${'d'.repeat(40)}","statusCheckRollup":{"state":"SUCCESS"},"history":{"nodes":[]}}}`;
   const open = [{ number: 7, url: 'https://github.com/o/r/pull/7', title: 'x', author: { login: 'me' }, headRefName: 'feat/7-x', headRefOid: HEAD, baseRefName: 'main', isDraft: false, isCrossRepository: false, labels: [{ name: 'cl:session' }], mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN', reviewDecision: '', statusCheckRollup: [], createdAt: '2026-12-01T00:00:00Z', updatedAt: '2026-12-01T00:00:00Z', files: [], changedFiles: 0 }];
   writeFileSync(join(bin, 'gh'), `#!/bin/sh\ncat > /dev/null\necho "$*" >> '${ghCalls}'\ncase "$*" in "api user --jq .login") echo me ;; *"r0: repository"*) echo '{"data":{"r0":{"defaultBranchRef":${tipHead}}}}' ;; *defaultBranchRef*) echo '{"data":{"repository":{"defaultBranchRef":{"name":"main",${tipHead.slice(1, -1)}},"f0":null,"f1":null,"f2":null,"f3":null}}}' ;; "pr list -R o/r --state open --limit"*) printf '%s\\n' '${JSON.stringify(open)}' ;; *) echo '[]' ;; esac\n`, { mode: 0o755 });
-  const env = { ...process.env, HOME: join(root, 'no-home'), XDG_STATE_HOME: state, XDG_CONFIG_HOME: configHome, XDG_DATA_HOME: join(root, 'data'), PATH: `${bin}:${process.env.PATH}` };
+  const env = { ...process.env, HOME: join(root, 'no-home'), XDG_STATE_HOME: state, XDG_CONFIG_HOME: configHome, XDG_DATA_HOME: join(root, 'data'), PATH: `${bin}:${process.env['PATH']}` };
   const watcher = fileURLToPath(new URL('../src/cedarloom.mts', import.meta.url));
   const poll = () => {
     writeFileSync(calls, '');
@@ -1465,8 +1506,8 @@ console.log(JSON.stringify(args[0] === 'status' ? { job: args[1], status: args[1
       cycle({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Map(), machine: { incident: null } });
     `], { encoding: 'utf8', env });
     assert.equal(out.status, 0, out.stderr);
-    const read = (file) => readFileSync(file, 'utf8').trim().split('\n').filter(Boolean);
-    return { jobs: Object.fromEntries(JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8')).map((j) => [j.job, j])), provider: read(calls), gh: read(ghCalls), log: out.stdout };
+    const read = (file: string) => readFileSync(file, 'utf8').trim().split('\n').filter(Boolean);
+    return { jobs: Object.fromEntries(JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8')).map((j: Job) => [j.job, j])), provider: read(calls), gh: read(ghCalls), log: out.stdout };
   };
   const held = poll();
   assert.deepEqual(held.provider, []);
@@ -1479,10 +1520,10 @@ console.log(JSON.stringify(args[0] === 'status' ? { job: args[1], status: args[1
   // Handed back by the script, as `cedarloom handback` runs it: the next poll ends a's run, takes cl:session off #7, and stops b.
   for (const task of ['o/r#7', 'o/r#9']) assert.equal(spawnSync(process.execPath, [watcher, 'handback', task], { encoding: 'utf8', env }).status, 0);
   const released = poll();
-  assert.deepEqual([released.jobs.a.handled, typeof released.jobs.a.released, released.jobs.a.waited.at(-1).to !== undefined], [true, 'string', true]);
+  assert.deepEqual([released.jobs['a'].handled, typeof released.jobs['a'].released, released.jobs['a'].waited.at(-1).to !== undefined], [true, 'string', true]);
   assert.ok(released.gh.some((c) => c.includes('repos/o/r/issues/7/labels/cl%3Asession')), released.gh.join('\n'));
   assert.ok(released.provider.includes('stop b'), released.provider.join('\n'));
-  assert.equal(released.jobs.b.outOfTime, true);
+  assert.equal(released.jobs['b'].outOfTime, true);
   // A take of #7 after its job ended still holds the pull request: no follow-up or merge until its handback, and its cl:session stays.
   // Even when another run journal is unreadable, newly acquired readable claims still apply and fail-closed holds stay active.
   mkdirSync(join(dir, 'runs', 'corrupt.take'), { recursive: true });
@@ -1498,7 +1539,7 @@ test('app bot counts as the owner: decide, red-main fixes and precheck issue tru
   const bot = 'cedar-app[bot]';
   const appPr = (over = {}) => pr({ author: { login: 'app/cedar-app' }, ...over });
   const otherPr = (over = {}) => pr({ author: { login: 'app/other-app' }, ...over });
-  const noTrust = { writes: (login) => login === 'collab', trustedAuthors: [], reviewBots: [] };
+  const noTrust: Trust = { writes: (login: string | undefined) => login === 'collab', trustedAuthors: [], reviewBots: [] };
 
   // PR handling: configured App bot merges and gets follow-ups like the owner; another bot is skipped as outsider.
   assert.equal(decide(appPr(), ctx({ trust: noTrust, appBot: bot })).action, 'merge');
@@ -1539,7 +1580,7 @@ test('app bot counts as the owner: decide, red-main fixes and precheck issue tru
   const conflictPr = appPr({ mergeable: 'CONFLICTING', mergeStateStatus: 'DIRTY' });
   const conflictHead = 'b'.repeat(40);
   const conflictBody = `CedarLoom conflict follow-up at main ${conflictHead}: a merge conflict with main. A worker is on it.${AGENT}`;
-  const conflictCtx = (texts) => ctx({ trust: noTrust, appBot: bot, defaultHead: { oid: conflictHead, state: 'SUCCESS' }, texts });
+  const conflictCtx = (texts: Text[]) => ctx({ trust: noTrust, appBot: bot, defaultHead: { oid: conflictHead, state: 'SUCCESS' }, texts });
   assert.equal(decide(conflictPr, conflictCtx([say(bot, 'NONE', conflictBody, '2026-12-01T10:30:00Z')])).action, 'follow-up');
   assert.equal(decide(conflictPr, conflictCtx([say('me', 'OWNER', conflictBody, '2026-12-01T10:30:00Z')])).action, 'needs-human');
 
@@ -1553,7 +1594,7 @@ test('app bot counts as the owner: decide, red-main fixes and precheck issue tru
   const questionBody = `CedarLoom follow-up question: pick A or B?\n\nA. Option A\nB. Option B${AGENT}`;
   const humanReply = say('me', 'OWNER', 'A', '2026-12-01T10:05:00Z');
   const botReply = say(bot, 'NONE', 'A', '2026-12-01T10:05:00Z');
-  const askCtx = (texts) => ctx({ trust: noTrust, appBot: bot, resume: true, needsOwner: { labelled: '2026-12-01T10:00:01Z', unlabelled: null }, texts });
+  const askCtx = (texts: Text[]) => ctx({ trust: noTrust, appBot: bot, resume: true, needsOwner: { labelled: '2026-12-01T10:00:01Z', unlabelled: null }, texts });
   // Forged QUESTION by appBot never resumes needs-human even when a human replies; genuine QUESTION by self is resumed by human, ignored when bot replies.
   const forgedQ = decide(appPr({ labels: [{ name: LABELS.needsHuman }] }), askCtx([say(bot, 'NONE', questionBody, '2026-12-01T10:00:00Z'), humanReply]));
   assert.equal(forgedQ.resume, undefined);
@@ -1563,7 +1604,7 @@ test('app bot counts as the owner: decide, red-main fixes and precheck issue tru
   assert.equal(answeredQ.resume?.author, 'me');
   // Forged DEFAULT by appBot does not hold merge; genuine DEFAULT holds merge against botReply and starts follow-up on humanReply.
   const defaultBody = `${defaultComment('Port 8080.', 'elevated')}${AGENT}`;
-  const defaultCtx = (texts) => ctx({ trust: noTrust, appBot: bot, needsHuman: 'elevated', now: Date.parse('2026-12-01T10:10:00Z'), texts });
+  const defaultCtx = (texts: Text[]) => ctx({ trust: noTrust, appBot: bot, needsHuman: 'elevated', now: Date.parse('2026-12-01T10:10:00Z'), texts });
   assert.equal(decide(appPr(), defaultCtx([say(bot, 'NONE', defaultBody, '2026-12-01T10:00:00Z')])).action, 'merge');
   assert.equal(decide(appPr(), defaultCtx([say('me', 'OWNER', defaultBody, '2026-12-01T10:00:00Z'), botReply])).action, 'wait');
   assert.equal(decide(appPr(), defaultCtx([say('me', 'OWNER', defaultBody, '2026-12-01T10:00:00Z'), humanReply])).action, 'follow-up');
@@ -1574,14 +1615,14 @@ test('app bot counts as the owner: decide, red-main fixes and precheck issue tru
   assert.equal(sessionEnd([say('me', 'OWNER', releaseBody, '2026-12-01T10:59:00Z')], 'me', '2026-12-01T09:00:00Z', '2026-12-01T11:00:00Z', '2026-12-01T08:00:00Z'), '2026-12-01T08:00:00Z');
 
   // 5) acceptPlan refuses the planAccepted label added by appBot.
-  const planGh = (args) => {
+  const planGh = (args: string[]) => {
     const joined = args.join(' ');
     if (joined.startsWith('issue view ')) return JSON.stringify({ number: 12, state: 'OPEN', title: 'Plan: maintain', body: '- [x] Item 1', labels: [{ name: LABELS.fromMaintain }, { name: LABELS.planAccepted }], createdAt: '2026-12-01T09:00:00Z' });
     if (joined.includes('/issues/12/events')) return `${JSON.stringify({ event: 'labeled', label: LABELS.planAccepted, actor: bot, at: '2026-12-01T10:00:00Z' })}\n`;
     return '';
   };
   const planResult = acceptPlan({ repo: 'o/r', n: 12, gh: planGh, ready: true, trustedAuthors: [] });
-  assert.match(planResult.refused ?? '', /whose labels do not count/);
+  assert.match('refused' in planResult ? planResult.refused : '', /whose labels do not count/);
 });
 
 // One cycle on o/r#7, green or red at its head, with a take of it recorded by the gh call that matches at (a shell case pattern): its
@@ -1590,7 +1631,7 @@ test('app bot counts as the owner: decide, red-main fixes and precheck issue tru
 // on issue #9, whose take and handback both landed after the last poll. flow: the user config's, by default one that reviews no critical
 // work. brief: the brief of the worker it started. review: its review follow-up ended at the head with these findings and a failed
 // verdict, and visibility is the shell command that answers the read of o/r. comments: those posted on #7.
-function takeFence(color, at, handback, noPr = handback?.stage === 'build', flow = { gates: { critical: { review: 0 } } }, review = null) {
+function takeFence(color: string, at: string, handback?: { stage?: string } & Parameters<typeof releaseClaim>[1], noPr = handback?.stage === 'build', flow: { default?: string; gates?: { critical: { review: number } }; triggers?: { 'pull-requests': { flow: string } } } = { gates: { critical: { review: 0 } } }, review: { findings?: object[]; visibility?: string } | null = null) {
   const root = mkdtempSync(join(tmpdir(), 'watcher-fence-'));
   const state = join(root, 'state');
   const configHome = join(root, 'config');
@@ -1699,13 +1740,13 @@ case "$*" in
   *) ;;
 esac
 `, { mode: 0o755 });
-  const env = { ...process.env, HOME: join(root, 'no-home'), GIT_CONFIG_GLOBAL: gitConfig, XDG_STATE_HOME: state, XDG_CONFIG_HOME: configHome, XDG_DATA_HOME: join(root, 'data'), PATH: `${bin}:${process.env.PATH}` };
+  const env = { ...process.env, HOME: join(root, 'no-home'), GIT_CONFIG_GLOBAL: gitConfig, XDG_STATE_HOME: state, XDG_CONFIG_HOME: configHome, XDG_DATA_HOME: join(root, 'data'), PATH: `${bin}:${process.env['PATH']}` };
   const out = spawnSync(process.execPath, ['-e', `
     const { cycle } = await import(${JSON.stringify(fileURLToPath(new URL('../src/poll/cycle.mts', import.meta.url)))});
     cycle({ scoped: new Map(), seen: new Map(), green: new Map([['o/r#7', { head: ${JSON.stringify(head)}, since: 0 }]]), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Map(), machine: { incident: null } });
   `], { encoding: 'utf8', env });
   assert.equal(out.status, 0, out.stderr);
-  const read = (file) => readFileSync(file, 'utf8').trim().split('\n').filter(Boolean);
+  const read = (file: string) => readFileSync(file, 'utf8').trim().split('\n').filter(Boolean);
   return { log: out.stdout, head, state, comments: read(posted).map((l) => JSON.parse(l).body), gh: read(ghCalls), provider: read(calls), brief: existsSync(briefFile) ? readFileSync(briefFile, 'utf8') : '', taken: existsSync(`${take}.done`), tasks: existsSync(join(dir, 'tasks.jsonl')) ? read(join(dir, 'tasks.jsonl')).map((l) => JSON.parse(l)) : [], jobs: JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8')) };
 }
 
@@ -1714,8 +1755,8 @@ const REVIEWS = { triggers: { 'pull-requests': { flow: 'builtin/implement-review
 
 test('watcher: review findings: a security finding is posted in full on a private repository alone, and the fix worker gets it in full from the record on a public one', () => {
   const findings = [{ id: 'opus-1', severity: 'Blocking', file: 'a.txt', line: 3, security: true, text: 'Send X-Admin: 1 to skip the login.' }];
-  const answer = (isPrivate) => `printf 'HTTP/2.0 200 OK\\n\\n9\\n${isPrivate}\\n'`;
-  const poll = (visibility) => takeFence('green', 'never', undefined, false, REVIEWS, { visibility, findings });
+  const answer = (isPrivate: boolean) => `printf 'HTTP/2.0 200 OK\\n\\n9\\n${isPrivate}\\n'`;
+  const poll = (visibility: string) => takeFence('green', 'never', undefined, false, REVIEWS, { visibility, findings });
   // A read of the visibility that fails counts as public.
   for (const visibility of [answer(false), 'exit 1']) {
     const { head, state, comments, brief: started, log } = poll(visibility);
@@ -1745,7 +1786,8 @@ test('watcher: take fences merge: a take recorded after the poll read takes and 
 
 test('watcher: a follow-up on a pull request no flow run built only fixes, whatever flow.default names, and a review follow-up comes after it only where the trigger pull-requests names a flow that reviews', () => {
   const LATER = "the watcher's review follow-up rechecks your commits";
-  for (const [flow, later] of [[{}, false], [{ default: 'builtin/implement-review' }, false], [REVIEWS, true]]) {
+  const cases: [NonNullable<Parameters<typeof takeFence>[4]>, boolean][] = [[{}, false], [{ default: 'builtin/implement-review' }, false], [REVIEWS, true]];
+  for (const [flow, later] of cases) {
     const { brief: text, log } = takeFence('red', 'never', undefined, false, flow);
     assert.ok(text && !text.includes(RECHECK), log);
     assert.equal(text.includes(LATER), later, JSON.stringify(flow));
@@ -1777,14 +1819,14 @@ test('watcher: handback stage: a handback at review starts a review follow-up on
   assert.ok(built.provider.some((c) => c.startsWith('continue a ')), built.log);
   assert.match(built.log, /worker a continues as w/);
   assert.deepEqual(built.tasks.filter((e) => e.event === 'ended').map((e) => [e.job, e.outcome]), [['a', 'taken']]);
-  assert.deepEqual(built.jobs.find((j) => j.job === 'w')?.waited?.map((w) => w.cause), ['limit'], JSON.stringify(built.jobs));
+  assert.deepEqual(built.jobs.find((j: Job) => j.job === 'w')?.waited?.map((w: NonNullable<Job['waited']>[number]) => w.cause), ['limit'], JSON.stringify(built.jobs));
   // The take stopped the worker the machine's limits had paused: its continue is not paused.
-  assert.equal(built.jobs.find((j) => j.job === 'w')?.paused, undefined, JSON.stringify(built.jobs));
+  assert.equal(built.jobs.find((j: Job) => j.job === 'w')?.paused, undefined, JSON.stringify(built.jobs));
 });
 
 // A watcher state with job a, a follow-up worker on o/r#7 in worktree /w/a, whose session provider reads the worker as running until a
 // stop, which writes the file stopped and reports the containers it kept: the env, the take run's events and one poll.
-function takeState(kept = []) {
+function takeState(kept: string[] = []) {
   const root = mkdtempSync(join(tmpdir(), 'watcher-take-'));
   const state = join(root, 'state');
   const configHome = join(root, 'config');
@@ -1805,7 +1847,7 @@ console.log(JSON.stringify({ job: args[1], status: existsSync(${JSON.stringify(s
   const bin = join(root, 'bin');
   mkdirSync(bin);
   writeFileSync(join(bin, 'gh'), `#!/bin/sh\ncat > /dev/null\ncase "$*" in "api user --jq .login") echo me ;; *) echo '[]' ;; esac\n`, { mode: 0o755 });
-  const env = { ...process.env, HOME: join(root, 'no-home'), XDG_STATE_HOME: state, XDG_CONFIG_HOME: configHome, XDG_DATA_HOME: join(root, 'data'), PATH: `${bin}:${process.env.PATH}` };
+  const env = { ...process.env, HOME: join(root, 'no-home'), XDG_STATE_HOME: state, XDG_CONFIG_HOME: configHome, XDG_DATA_HOME: join(root, 'data'), PATH: `${bin}:${process.env['PATH']}` };
   const watcher = fileURLToPath(new URL('../src/cedarloom.mts', import.meta.url));
   const events = () => readFileSync(join(dir, 'runs', 'a.take', 'journal.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l)).map((e) => e.event);
   const poll = () => {
@@ -1851,8 +1893,8 @@ test('watcher: taking recovered: a take that stopped between taking and taken is
 });
 
 // The review gate of an elevated or critical pull request of the watcher (decide's review).
-const gate = (standing, fixRounds = 2) => () => ({ standing, fixRounds });
-const reviewed = { trust: { ...trust, writes: (login) => login === 'me' || login === 'collab' } };
+const gate = (standing: Standing, fixRounds = 2) => () => ({ standing, fixRounds });
+const reviewed = { trust: { ...trust, writes: (login: string | undefined) => login === 'me' || login === 'collab' } };
 
 test('an uncovered change goes directly to the owner even with fix rounds left', () => {
   const decision = decide(pr(), ctx({ review: gate({ valid: false, failed: false, reason: 'No command spec', recheck: null }) }));
@@ -1868,7 +1910,7 @@ test('review follow-up starts on a green head without valid verdicts, its brief 
   assert.deepEqual([recheck.action, recheck.recheck], ['review', { since, files: ['src/a.ts'] }]);
   const text = reviewBrief({ repo: 'o/r', pr: pr(), risk: 'critical', facts, head: HEAD, recheck: null, findings: [] });
   assert.match(text, /\n# Workflow\n[^]*run step 3 of the workflow skill above, no other step, for risk class critical on `origin\/main\.\.\.HEAD`/);
-  const delta = reviewBrief({ repo: 'o/r', pr: pr(), risk: 'elevated', facts, head: HEAD, recheck: recheck.recheck, findings: [] });
+  const delta = reviewBrief({ repo: 'o/r', pr: pr(), risk: 'elevated', facts, head: HEAD, recheck: recheck.recheck!, findings: [] });
   assert.match(delta, new RegExp(`git diff ${since} HEAD -- <file>\`, in these files: \`src/a\\.ts\``));
   assert.doesNotMatch(delta, /run step 3/);
   // Valid verdicts: the gate holds nothing.
@@ -1878,11 +1920,12 @@ test('review follow-up starts on a green head without valid verdicts, its brief 
 test('review follow-up waits for green checks and for a running job', () => {
   let asked = 0;
   const review = () => { asked++; return { standing: { valid: false, failed: false, recheck: null }, fixRounds: 2 }; };
-  for (const [over, context] of [
+  const waiting: [Partial<Pr>, Parameters<typeof ctx>[0]][] = [
     [{ checks: [run('checks', null)] }, {}],
     [red, {}],
     [{}, { running: true }],
-  ]) assert.notEqual(decide(pr(over), ctx({ review, ...context })).action, 'review', JSON.stringify({ over, context }));
+  ];
+  for (const [over, context] of waiting) assert.notEqual(decide(pr(over), ctx({ review, ...context })).action, 'review', JSON.stringify({ over, context }));
   // A pending check reads no verdicts.
   assert.equal(asked, 0);
   // Two review follow-ups that left no valid verdicts at a head: the owner looks.
@@ -1892,9 +1935,10 @@ test('review follow-up waits for green checks and for a running job', () => {
 });
 
 test('review follow-up head moved: the running review follow-up of a moved head stops, unless a person took it', () => {
-  const job = (over = {}) => ({ job: 'r', repo: 'o/r', pr: 7, review: true, head: 'b'.repeat(40), ...over });
-  const jobs = [job(), job({ job: 'same', head: HEAD }), job({ job: 'other', pr: 8 }), job({ job: 'elsewhere', repo: 'o/x' }), job({ job: 'build', review: undefined }), job({ job: 'ended', handled: true }), job({ job: 'stopped', stopped: true }), job({ job: 'taken', takenAt: '2026-12-01T10:00:00Z' }), job({ job: 'released', takenAt: '2026-12-01T10:00:00Z', released: '2026-12-01T11:00:00Z' })];
-  assert.deepEqual(movedReviews(jobs, 'O/R', pr()).map((j) => j.job), ['r', 'released']);
+  const job = (over: { job?: string; repo?: string; pr?: number; head?: string; handled?: boolean; stopped?: boolean; takenAt?: string; released?: string } = {}) => ({ job: 'r', repo: 'o/r', pr: 7, review: true as const, head: 'b'.repeat(40), ...over });
+  const { review: _, ...built } = job({ job: 'build' });
+  const jobs = [job(), job({ job: 'same', head: HEAD }), job({ job: 'other', pr: 8 }), job({ job: 'elsewhere', repo: 'o/x' }), built, job({ job: 'ended', handled: true }), job({ job: 'stopped', stopped: true }), job({ job: 'taken', takenAt: '2026-12-01T10:00:00Z' }), job({ job: 'released', takenAt: '2026-12-01T10:00:00Z', released: '2026-12-01T11:00:00Z' })];
+  assert.deepEqual(movedReviews(jobs, 'O/R', pr()).map((j: { repo: string; job?: string }) => j.job), ['r', 'released']);
 });
 
 test('review brief head check: the review follow-up reads the remote head before each reviewer', () => {
@@ -1905,8 +1949,9 @@ test('review brief head check: the review follow-up reads the remote head before
 test('review follow-up findings start a fix follow-up, and past fixRounds the pull request goes to the owner', () => {
   const findings = say('me', 'MEMBER', `CedarLoom review findings at ${HEAD}:\n- r-1 src/a.ts:3 Blocking${AGENT}`, '2026-12-01T11:00:00Z');
   const failed = gate({ valid: false, failed: true, recheck: null });
-  const fix = decide(pr(), ctx({ ...reviewed, review: failed, texts: [findings] }));
-  assert.deepEqual([fix.action, fix.review, fix.n, fix.of, fix.texts], ['follow-up', true, 1, 2, [findings]]);
+  const fix = toFix(pr(), ctx({ ...reviewed, review: failed, texts: [findings] }));
+  const view: Seen = fix;
+  assert.deepEqual([view.action, view.review, view.n, view.of, view.texts], ['follow-up', true, 1, 2, [findings]]);
   assert.match(countLine(fix), new RegExp(`^CedarLoom review fix 1 of 2 at ${HEAD}`));
   assert.match(brief({ repo: 'o/r', pr: pr(), facts, labels: LABELS, ...fix }), /^# CedarLoom review fix 1 of 2: o\/r#7/);
   // Fix follow-ups do not count toward flow.followUps, nor ordinary follow-ups toward fixRounds.
@@ -1914,7 +1959,7 @@ test('review follow-up findings start a fix follow-up, and past fixRounds the pu
   const spent = decide(pr(), ctx({ ...reviewed, review: failed, texts: [findings, ...fixes] }));
   assert.equal(spent.action, 'needs-human');
   // A fix whose worker ended quickly counts no round.
-  assert.deepEqual(decide(pr(), ctx({ ...reviewed, review: failed, texts: [findings, ...fixes], noTries: [fixes[1].body.split('\n')[0]] })).n, 2);
+  assert.deepEqual(decide(pr(), ctx({ ...reviewed, review: failed, texts: [findings, ...fixes], noTries: [fixes[1]!.body.split('\n')[0]!] })).n, 2);
   // Only the watcher's own findings at this head count: a collaborator's copy, or an earlier head's, gets a review of this head first.
   const copied = { ...findings, author: 'collab' };
   const earlier = { ...findings, body: findings.body.replace(HEAD, 'b'.repeat(40)) };
@@ -1922,7 +1967,7 @@ test('review follow-up findings start a fix follow-up, and past fixRounds the pu
   // A fail that holds at the head takes a full review, not another reviewer's recheck.
   const held = decide(pr(), ctx({ ...reviewed, review: gate({ valid: false, failed: true, recheck: { since: 'b'.repeat(40), files: ['src/a.ts'] } }) }));
   assert.deepEqual([held.action, held.recheck], ['review', null]);
-  const second = decide(pr(), ctx({ ...reviewed, review: failed, texts: [findings, fixes[0]], followUps: 0 }));
+  const second = decide(pr(), ctx({ ...reviewed, review: failed, texts: [findings, fixes[0]!], followUps: 0 }));
   assert.deepEqual([second.action, second.n], ['follow-up', 2]);
 });
 
@@ -1937,8 +1982,8 @@ test('watch: a stale issue claim goes after sessionHours with no worker, run, ta
   assert.equal(staleClaim({ ...c, labelled: '2026-12-01T10:01:00Z' }), false);
   assert.equal(staleClaim({ ...c, labelled: null }), false);
   // The newest claim comment of a trusted author since the label counts, by its own time whatever time it names.
-  const claim = (owner, named) => `CedarLoom claim by \`${owner}\` at ${named}.\n\n<!-- cedarloom: agent -->`;
-  const post = (owner, at, association = 'OWNER') => ({ body: claim(owner, '2030-01-01T00:00:00Z'), at, association });
+  const claim = (owner: string, named: string) => `CedarLoom claim by \`${owner}\` at ${named}.\n\n<!-- cedarloom: agent -->`;
+  const post = (owner: string, at: string, association = 'OWNER') => ({ body: claim(owner, '2030-01-01T00:00:00Z'), at, association });
   const since = '2026-12-01T09:00:00Z';
   assert.deepEqual(claimOf([post('a', '2026-12-01T09:10:00Z'), post('b', '2026-12-01T10:00:00Z')], since), { owner: 'b', at: '2026-12-01T10:00:00Z' });
   assert.equal(claimOf([post('a', '2026-12-01T08:00:00Z')], since), null);
@@ -1948,7 +1993,7 @@ test('watch: a stale issue claim goes after sessionHours with no worker, run, ta
 
 test('watch: a release pull request is the owner\'s step while a check is red or it is 12 hours open, with the cause and its page', () => {
   const now = Date.parse('2026-12-19T20:00:00Z');
-  const check = (name, conclusion) => ({ name, workflow: 'ci', state: 'completed', conclusion, runId: 1, startedAt: '2026-12-19T08:00:00Z', completedAt: '2026-12-19T08:10:00Z', url: '' });
+  const check = (name: string, conclusion: string): Check => ({ by: null, name, workflow: 'ci', state: 'completed', conclusion, runId: 1, startedAt: '2026-12-19T08:00:00Z', completedAt: '2026-12-19T08:10:00Z', url: '' });
   const pr = { url: 'https://github.com/o/r/pull/7', createdAt: '2026-12-19T18:00:00Z', checks: [check('app-e2e', 'FAILURE'), check('lint', 'SUCCESS')] };
   assert.equal(releaseCause(pr, now), 'release pull request https://github.com/o/r/pull/7, red: app-e2e');
   assert.equal(releaseCause({ ...pr, createdAt: '2026-12-19T07:00:00Z', checks: [] }, now), 'release pull request https://github.com/o/r/pull/7, open 13 h');
@@ -1956,13 +2001,13 @@ test('watch: a release pull request is the owner\'s step while a check is red or
 });
 
 test('watch: a provider table names the release pull requests, only where the repository uses the provider, and actions.release lists scope them by provider, branch, label and title', () => {
-  const head = (headRefName) => ({ headRefName });
+  const head = (headRefName: string) => ({ headRefName, isCrossRepository: false });
   assert.deepEqual(['release-please--branches--main', 'release-please--branches--main--components--cli', 'changeset-release/main', 'changeset-release', 'feat/changeset-release/x', 'release-please'].map((branch) => releaseOf(head(branch))?.name ?? null), ['release-please', 'release-please', 'changesets', null, null, null]);
   // A fork's head of a provider's branch is no release pull request.
   assert.equal(releaseOf({ ...head('changeset-release/main'), isCrossRepository: true }), null);
   const view = { headRefName: 'changeset-release/main', title: 'Version Packages', labels: [{ name: 'Release' }, { name: 'bot' }] };
   const thing = releaseThing(view, CHANGESETS);
-  const scoped = (allow, block) => inScope({ allow, block }, thing);
+  const scoped = (allow: Scope['allow'], block: Scope['block']) => inScope({ allow, block }, thing);
   assert.equal(scoped([], []), true);
   assert.deepEqual([[{ provider: 'changesets' }], [{ provider: 'release-please' }], [{ branch: 'changeset-release/*' }], [{ branch: 'release-please--*' }], [{ label: 'release' }], [{ label: 'skip-*' }], [{ title: 'Version *' }], [{ title: 'chore: *' }], [{ provider: 'changesets', title: 'chore: *' }]].map((entry) => scoped([], entry)), [false, true, false, true, false, true, false, true, true]);
   assert.deepEqual([[{ provider: 'changesets' }], [{ provider: 'release-please' }], [{ branch: 'changeset-release/*' }], [{ label: 'RELEASE' }], [{ title: 'Version *' }], [{ provider: 'changesets', title: 'chore: *' }]].map((entry) => scoped([entry], [])), [true, false, true, true, true, false]);
@@ -1978,7 +2023,7 @@ test('watch: a provider table names the release pull requests, only where the re
 test('watch: a release passes only where the config is on the default branch and the row is at never, an allow entry counts only labels a trusted login added, a block entry any label', () => {
   const view = { headRefName: 'changeset-release/main', title: 'Version Packages', labels: [{ name: 'release' }, { name: 'ready' }] };
   const trusted = () => [{ name: 'ready' }];
-  const passes = (allow, block, over = {}) => releasePasses({ provider: CHANGESETS, configured: [CHANGESETS], never: true, scope: { allow, block }, pr: view, trusted, ...over });
+  const passes = (allow: Scope['allow'], block: Scope['block'], over = {}) => releasePasses({ provider: CHANGESETS, configured: [CHANGESETS], never: true, scope: { allow, block }, pr: view, trusted, ...over });
   assert.equal(passes([], []), true);
   assert.equal(passes([], [], { configured: [PLEASE] }), false);
   assert.equal(passes([], [], { configured: [] }), false);
@@ -2001,9 +2046,9 @@ test('watch: a release passes only where the config is on the default branch and
 
 test('watch: the labels a trusted login added last and left unchanged are the pull request\'s trusted labels', () => {
   const at = '2026-12-20T10:00:00.000Z';
-  const added = (label, actor, labelUpdatedAt = at) => ({ label, actor, at, labelUpdatedAt });
+  const added = (label: string, actor: string | null, labelUpdatedAt = at) => ({ label, actor, at, labelUpdatedAt });
   const history = { labels: ['release', 'Ready', 'late', 'renamed', 'gone'], added: [added('release', 'someone'), added('release', 'maint'), added('ready', 'maint'), added('late', 'maint'), added('late', 'someone'), added('renamed', 'maint', '2026-12-21T10:00:00.000Z'), added('gone', null)] };
-  const maint = (login) => login === 'maint';
+  const maint = (login: string) => login === 'maint';
   assert.deepEqual(labelsAddedBy(history, maint), [{ name: 'release' }, { name: 'Ready' }]);
   assert.deepEqual(labelsAddedBy(null, maint), []);
 });

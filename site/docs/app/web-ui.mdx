@@ -224,6 +224,17 @@ From `cedarloom report --json --by <group>`, for the last 7, 30 or 90 days, per 
 
 Each cost is an [estimate](../../../docs/monitor.md#cost) from public list prices, not a bill. The figures cover every repository, whatever the filter keeps, and the first read of a window and group takes a minute or more.
 
+### Flows
+
+See and edit the steps a run follows, and the chains that run flows one after another.
+
+From `cedarloom flow`, for your user folder or the repository you pick:
+
+- A flow opens as a diagram with its settings. A chain opens as its flows in order, each with its steps and a link to its editor, and what starts the next one.
+- Built-in flows and chains are read-only: Duplicate to edit makes a copy of your own.
+- A chain of your own takes two or three flows: add, remove and move them, then save. The page checks it as you edit and says what is wrong before you save.
+- Delete first names the chains, triggers and defaults that use the flow or chain.
+
 ### Triggers
 
 Choose what starts work by itself, and with which flow.

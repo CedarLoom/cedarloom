@@ -72,7 +72,7 @@ test('projects: the menu of a row sets the work mode of its repository', async (
   expect(sent).toEqual([{ repo: 'acme/app', workMode: 'fix' }]);
 });
 
-// acme is watched as a whole, with a limit for each project and one of acme/app alone, unless `reset`.
+// acme is watched as a whole, with a limit for all its projects and one of acme/app alone, unless `reset`.
 const configOf = (reset: boolean) => ({
   ...settingsRead,
   values: {
@@ -80,7 +80,9 @@ const configOf = (reset: boolean) => ({
     user: {
       merge: false,
       watch: {
-        owners: { acme: { maxOpenPullRequests: 8, repos: { 'acme/app': reset ? {} : { maxWorkers: 3 } } } },
+        owners: {
+          acme: { session: 'terminal', maxOpenPullRequests: 8, repos: { 'acme/app': reset ? {} : { maxWorkers: 3 } } },
+        },
       },
     },
   },
@@ -93,8 +95,9 @@ const projectOf = (reset: boolean) => ({
     ...Object.fromEntries(
       Object.entries(site.settings).map(([name, setting]) => [name, { ...setting, key: [...ENTRY, name] }]),
     ),
+    session: { value: 'terminal', layer: 'user', key: [...ENTRY, 'session'] },
     maxWorkers: { value: reset ? 2 : 3, layer: reset ? 'default' : 'user', key: [...ENTRY, 'maxWorkers'] },
-    maxOpenPullRequests: { value: 8, layer: 'user', key: [...ENTRY, 'maxOpenPullRequests'] },
+    maxOpenPullRequests: { value: 2, layer: 'default', key: [...ENTRY, 'maxOpenPullRequests'] },
   },
 });
 
@@ -110,7 +113,7 @@ const pageAnswers = (): { answers: Answers; sent: unknown[] } => {
       'POST /api/projects/setting': (request) => {
         sent.push(request.postDataJSON());
         reset = true;
-        return [200, projectOf(reset)];
+        return [200, { saved: true }];
       },
       'GET /api/settings': () => [200, configOf(reset)],
       'POST /api/settings': (request) => {
@@ -153,10 +156,10 @@ const offered = async (page: Page): Promise<string[]> => {
   await expect(change.first()).toBeVisible();
   return change.evaluateAll((all) => all.map((one) => (one.getAttribute('aria-label') ?? '').slice('Change '.length)));
 };
-// The keys of the schema the scope may set, but models and features, which have cards and switches of their own.
+// The keys of the schema the scope may set, but models, which have cards of their own.
 const allowed = (scope: 'local' | 'project' | 'owner'): string[] =>
   settingFields(SettingsRead.parse(configOf(false)), scope)
-    .filter(({ path }) => path[0] !== 'models' && path[0] !== 'features')
+    .filter(({ path }) => path[0] !== 'models')
     // The project's page names a limit by the setting of the watch entry it narrows.
     .map(({ path }) => path.join('.').replace(/^limits\.(maxWorkers|maxOpenPullRequests)$/, '$1'));
 // The keys of the entry at `path` in the user config, but what it watches: the local copy's folder and the repositories.
@@ -185,7 +188,7 @@ test('project: the settings offer every setting the project may hold, each with 
   const main = page.getByRole('main');
   const workers = main.getByRole('group', { name: 'maxWorkers', exact: true });
   await expect(workers).toContainText('Set here, on this machine');
-  await expect(main.getByRole('group', { name: 'maxOpenPullRequests', exact: true })).toContainText('From acme');
+  await expect(main.getByRole('group', { name: 'session', exact: true })).toContainText('From acme');
   await expect(main.getByRole('group', { name: 'workMode', exact: true })).toContainText('Default');
   await openGroups(page);
   const here = new Set(await offered(page));
@@ -193,6 +196,8 @@ test('project: the settings offer every setting the project may hold, each with 
   await accessibleInBoth(page);
 
   await workers.getByRole('button', { name: 'Reset maxWorkers' }).press('Enter');
+  expect(sent).toEqual([]);
+  await workers.getByRole('button', { name: 'Make the change' }).press('Enter');
   await expect(workers).toContainText('Default');
   await expect(workers.getByRole('button', { name: 'Reset maxWorkers' })).toHaveCount(0);
 
@@ -224,6 +229,7 @@ test('organization: the settings hold for all its projects', async ({ page }) =>
   expect([...allowed('owner'), ...entryKeys(['watch', 'owners', 'acme'])].filter((key) => !here.has(key))).toEqual([]);
   await accessibleInBoth(page);
   await pulls.getByRole('button', { name: 'Reset maxOpenPullRequests' }).click();
+  await pulls.getByRole('button', { name: 'Make the change' }).click();
   await expect(pulls.getByRole('status')).toBeVisible();
   expect(sent).toEqual([{ path: ['watch', 'owners', 'acme', 'maxOpenPullRequests'], scope: 'user', value: null }]);
 });

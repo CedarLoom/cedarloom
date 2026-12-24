@@ -113,7 +113,7 @@ msgstr "CedarLoom comes as the cedarloom plugin for Claude Code, Codex, Antigrav
 
 #. js-lingui-explicit-id
 msgid "ui.column"
-msgstr "{column, select, check {Check} cost {Cost (estimate)} cache_reads {Cache reads} basis {Based on} status {Status} run {Run} action {Action} started {Started} setting {Setting} suggested {Suggested} actual {Actual} state {State} fix {Fix} target {Target} reason {Reason} repo {Repository} kind {Kind} what {What} title {Title} checks {Checks} merge {Merge state} note {Note} work_mode {Work mode} merged {Merged} time {Time} position {Position} class {Class} source {Source} priority {Priority} detail {Detail} move {Move} task {Task} outcome {Outcome} score {Score} to_merge {Time to merge} rounds {Rounds} tokens {Tokens} phase {Phase} share {Share of time} typical {Typical} timeline {Timeline} agent {Agent} model {Model} account {Account} week {Week} green {First-time green} per_merged {Tokens per merged change} role {Role} effort {Effort} layer {Layer} merges {Merges} period {Period} first_try {First-try rate} agents {Per agent} failed_calls {Failed tool calls} repeated_calls {Repeated tool calls} jobs {Jobs} day {Day} opened {Opened} build {Build} follow_up {Follow-up} conflict {Conflict} variant {Variant} version {CedarLoom version} pass_at_k {pass@k} pass_hat_k {pass^k} per_solved {Tokens per solved task} per_run {Tokens per run} wall {Wall time per run} runs {Runs} scope {Scope} workers {Workers} open_pulls {Open pull requests} held {Held starts} solve_rate {Solve rate} interval {95% interval} scorer {Scorer} graded {Graded} passed {Passed} rate {Pass rate} label {Label} cause {Cause} surface {Surface} issue {Issue} days_7 {7 days} days_14 {14 days} seen {All time} trend {Last 14 days} before {Per week before} after {Per week after} level {Level} line {Line} repeats {Times} five_hour {5-hour window} seven_day {7-day window} sessions {Sessions} name {Name} calls {Calls} errors {Errors} last_used {Last use} sightings {Seen} count {Count} wait {Wait} queue {Queue} owner {Owner} ci {CI} limit {Usage limit} risk {Risk} choice {Choice} link {Comment} component {Component} processes {Processes} memory {Memory} cedarloom_share {Share of CedarLoom} cpu {CPU} running {Running for} age {Age} part {Part} error_rate {Error rate} date {Date} owner_pulls {For you} ready_pulls {Ready to merge} open_issues {Open issues} ready_issues {Ready issues} main {Checks on main} release {Last release} tokens_7d {Tokens, 7 days} links {Open} step {Step} duration {Duration} reviewer {Reviewer} verdict {Verdict} freshness {Freshness} findings {Findings} size {Size} head {Head} bot {Review bot} threads {Threads} addressed {Addressed} actor {Actor} pick {Select} template {Template} failure_rate {Failure rate} average {Average run time} latest_merged {Latest merged pull request} clone {Clone} created_by {Created by} active {Active time} other {{column}}}"
+msgstr "{column, select, check {Check} cost {Cost (estimate)} cache_reads {Cache reads} basis {Based on} status {Status} run {Run} action {Action} started {Started} setting {Setting} suggested {Suggested} actual {Actual} state {State} fix {Fix} target {Target} reason {Reason} repo {Repository} kind {Kind} what {What} title {Title} checks {Checks} merge {Merge state} note {Note} work_mode {Work mode} merged {Merged} time {Time} position {Position} class {Class} source {Source} priority {Priority} detail {Detail} move {Move} task {Task} outcome {Outcome} score {Score} to_merge {Time to merge} rounds {Rounds} tokens {Tokens} phase {Phase} share {Share of time} typical {Typical} timeline {Timeline} agent {Agent} model {Model} account {Account} week {Week} green {First-time green} per_merged {Tokens per merged change} role {Role} effort {Effort} layer {Layer} merges {Merges} period {Period} first_try {First-try rate} agents {Per agent} failed_calls {Failed tool calls} repeated_calls {Repeated tool calls} jobs {Jobs} day {Day} opened {Opened} build {Build} follow_up {Follow-up} conflict {Conflict} variant {Variant} version {CedarLoom version} pass_at_k {pass@k} pass_hat_k {pass^k} per_solved {Tokens per solved task} per_run {Tokens per run} wall {Wall time per run} runs {Runs} scope {Scope} workers {Workers} open_pulls {Open pull requests} held {Held starts} solve_rate {Solve rate} interval {95% interval} scorer {Scorer} graded {Graded} passed {Passed} rate {Pass rate} label {Label} cause {Cause} surface {Surface} issue {Issue} days_7 {7 days} days_14 {14 days} seen {All time} trend {Last 14 days} before {Per week before} after {Per week after} level {Level} line {Line} repeats {Times} five_hour {5-hour window} seven_day {7-day window} sessions {Sessions} name {Name} calls {Calls} errors {Errors} last_used {Last use} sightings {Seen} count {Count} wait {Wait} queue {Queue} owner {Owner} ci {CI} limit {Usage limit} risk {Risk} choice {Choice} link {Comment} component {Component} processes {Processes} memory {Memory} cedarloom_share {Share of CedarLoom} cpu {CPU} running {Running for} age {Age} part {Part} error_rate {Error rate} date {Date} main {Checks on main} release {Last release} links {Open} step {Step} duration {Duration} reviewer {Reviewer} verdict {Verdict} freshness {Freshness} findings {Findings} size {Size} head {Head} bot {Review bot} threads {Threads} addressed {Addressed} actor {Actor} pick {Select} template {Template} failure_rate {Failure rate} average {Average run time} clone {Clone} created_by {Created by} active {Active time} other {{column}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.unreachable"
@@ -916,6 +916,10 @@ msgid "ui.plugins.replaces"
 msgstr "Takes the place of the copy installed from {source} and keeps its settings. Delete that copy with cedarloom ext remove {id}."
 
 #. js-lingui-explicit-id
+msgid "ui.plugins.waiting"
+msgstr "Version {version} waits for approval"
+
+#. js-lingui-explicit-id
 msgid "ui.plugins.approve"
 msgstr "Approve"
 
@@ -933,7 +937,7 @@ msgstr "{action, select, approve {Confirm approving {id}} update {Confirm updati
 
 #. js-lingui-explicit-id
 msgid "ui.plugins.confirm.prompt"
-msgstr "{action, select, approve {Approve {id} at its pinned commit? Its code runs as you with your files and network.} update {Update {id} from its source repository? A new commit clears approval until approved again.} remove {Remove {id} from the local extension store?} other {Run {action} for {id}?}}"
+msgstr "{action, select, approve {Approve {id} at its pinned commit? Its code runs as you with your files and network.} update {Update {id} from its source repository? An approved version stays in use until you approve the new one.} remove {Remove {id} from the local extension store?} other {Run {action} for {id}?}}"
 
 #. js-lingui-explicit-id
 msgid "ui.plugins.confirm.button"
@@ -961,7 +965,7 @@ msgstr "Revoked {action} of {id}: the app asks before each run again."
 
 #. js-lingui-explicit-id
 msgid "ui.plugins.done"
-msgstr "{action, select, install {Installed {id}.} approve {Approved {id}.} update {Updated {id}.} remove {Removed {id}.} other {Updated {id}.}}"
+msgstr "{action, select, install {Installed {id}.} approve {Approved {id}.} update {Fetched {id} from its source repository.} remove {Removed {id}.} other {Updated {id}.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.plugins.url.warning.label"
@@ -969,7 +973,7 @@ msgstr "Unreviewed outside code warning"
 
 #. js-lingui-explicit-id
 msgid "ui.plugins.url.warning"
-msgstr "Extensions installed from a URL are unreviewed outside code. Installing also approves the extension immediately, so its code runs as you with your files and network. Only install repositories you have reviewed."
+msgstr "Extensions installed from a URL are unreviewed outside code. Nothing of it runs until you approve it under Installed, where you first see what it loads and runs."
 
 #. js-lingui-explicit-id
 msgid "ui.plugins.url.repo.label"
@@ -1001,7 +1005,7 @@ msgstr "Enter a git repository URL and extension id to preview the CLI command."
 
 #. js-lingui-explicit-id
 msgid "ui.plugins.url.install"
-msgstr "Install and approve from URL"
+msgstr "Install from URL"
 
 #. js-lingui-explicit-id
 msgid "ui.skip"
@@ -2657,7 +2661,7 @@ msgstr "{fact, select, main {Main branch} release {Last release} other {Local co
 
 #. js-lingui-explicit-id
 msgid "ui.project.settings"
-msgstr "{kind, select, organization {Everything set for all its projects on this machine, and where each value comes from. What a project sets itself goes before these.} other {Everything set for this project, and where each value comes from.}}"
+msgstr "{kind, select, organization {Everything set for all its projects on this machine, and where each value comes from. What a project sets itself goes before these. The two limits count all its projects together.} other {Everything set for this project, and where each value comes from.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.project.places"
@@ -2686,6 +2690,14 @@ msgstr "{origin, select, here {Set here} local {Set here, on this machine} proje
 #. js-lingui-explicit-id
 msgid "ui.project.switch"
 msgstr "{on, select, true {On} other {Off}}"
+
+#. js-lingui-explicit-id
+msgid "ui.project.unset"
+msgstr "Not set"
+
+#. js-lingui-explicit-id
+msgid "ui.project.copy"
+msgstr "cedarloom.json in your local copy sets {value}. That counts once it is on the main branch, and only where it lowers the value or asks you more often."
 
 #. js-lingui-explicit-id
 msgid "ui.project.nothing"
@@ -2730,6 +2742,78 @@ msgstr "{next, select, none {Last flow of chain {chain}} other {Chain {chain}, t
 #. js-lingui-explicit-id
 msgid "ui.task.live.after"
 msgstr "After flow run {run}"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.chain.new"
+msgstr "New chain"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.chain.custom-name"
+msgstr "Custom chain"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.chain.settings"
+msgstr "Chain settings"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.chain.id"
+msgstr "Chain ID"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.chain.readonly"
+msgstr "Built-in chains are read-only."
+
+#. js-lingui-explicit-id
+msgid "ui.flows.chain.missing"
+msgstr "Not available"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.chain.steps"
+msgstr "Steps of {flow}, in order"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.chain.next"
+msgstr "When a run of {flow} ends done or merged, the next flow starts on each issue the run filed, or on its own issue if it filed none."
+
+#. js-lingui-explicit-id
+msgid "ui.flows.chain.moved"
+msgstr "{flow} is now flow {at} of {total}"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.chain.add-label"
+msgstr "Next flow"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.chain.add"
+msgstr "Add"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.chain.limit"
+msgstr "A chain runs two or three flows."
+
+#. js-lingui-explicit-id
+msgid "ui.flows.chain.delete-title"
+msgstr "Delete flow chain"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.chain.delete-confirm"
+msgstr "Delete the chain {id} from your user folder? Its flows stay. It cannot be undone."
+
+#. js-lingui-explicit-id
+msgid "ui.flows.uses.reading"
+msgstr "Reading what uses it…"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.uses.none"
+msgstr "No chain, trigger or default uses it."
+
+#. js-lingui-explicit-id
+msgid "ui.flows.uses.some"
+msgstr "These use it and start no run of it after the delete:"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.uses.kind"
+msgstr "{kind, select, chains {Chains} triggers {Triggers} defaults {Defaults} other {Configs not read}}"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.empty"
@@ -3033,7 +3117,7 @@ msgstr "{name} (copy)"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.edit.stale-notice"
-msgstr "This template changed on disk while you were editing."
+msgstr "This flow changed on disk while you were editing."
 
 #. js-lingui-explicit-id
 msgid "ui.flows.edit.reload"

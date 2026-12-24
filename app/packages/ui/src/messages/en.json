@@ -835,13 +835,8 @@
           "part": ["Part"],
           "error_rate": ["Error rate"],
           "date": ["Date"],
-          "owner_pulls": ["For you"],
-          "ready_pulls": ["Ready to merge"],
-          "open_issues": ["Open issues"],
-          "ready_issues": ["Ready issues"],
           "main": ["Checks on main"],
           "release": ["Last release"],
-          "tokens_7d": ["Tokens, 7 days"],
           "links": ["Open"],
           "step": ["Step"],
           "duration": ["Duration"],
@@ -859,7 +854,6 @@
           "template": ["Template"],
           "failure_rate": ["Failure rate"],
           "average": ["Average run time"],
-          "latest_merged": ["Latest merged pull request"],
           "clone": ["Clone"],
           "created_by": ["Created by"],
           "active": ["Active time"],
@@ -1481,6 +1475,28 @@
     "ui.flows.canvas.zoom-in": ["Zoom in"],
     "ui.flows.canvas.zoom-out": ["Zoom out"],
     "ui.flows.chain-links": ["Flows ", ["chain"], " runs, in order"],
+    "ui.flows.chain.add": ["Add"],
+    "ui.flows.chain.add-label": ["Next flow"],
+    "ui.flows.chain.custom-name": ["Custom chain"],
+    "ui.flows.chain.delete-confirm": [
+      "Delete the chain ",
+      ["id"],
+      " from your user folder? Its flows stay. It cannot be undone."
+    ],
+    "ui.flows.chain.delete-title": ["Delete flow chain"],
+    "ui.flows.chain.id": ["Chain ID"],
+    "ui.flows.chain.limit": ["A chain runs two or three flows."],
+    "ui.flows.chain.missing": ["Not available"],
+    "ui.flows.chain.moved": [["flow"], " is now flow ", ["at"], " of ", ["total"]],
+    "ui.flows.chain.new": ["New chain"],
+    "ui.flows.chain.next": [
+      "When a run of ",
+      ["flow"],
+      " ends done or merged, the next flow starts on each issue the run filed, or on its own issue if it filed none."
+    ],
+    "ui.flows.chain.readonly": ["Built-in chains are read-only."],
+    "ui.flows.chain.settings": ["Chain settings"],
+    "ui.flows.chain.steps": ["Steps of ", ["flow"], ", in order"],
     "ui.flows.chains-label": ["Flow chains"],
     "ui.flows.check.checking": ["Checking…"],
     "ui.flows.check.idle": ["Unchanged"],
@@ -1577,7 +1593,7 @@
     "ui.flows.edit.script-command": ["Command"],
     "ui.flows.edit.script-mode": ["What the script step runs"],
     "ui.flows.edit.skill": ["Skill"],
-    "ui.flows.edit.stale-notice": ["This template changed on disk while you were editing."],
+    "ui.flows.edit.stale-notice": ["This flow changed on disk while you were editing."],
     "ui.flows.edit.step-id": ["Step ID"],
     "ui.flows.edit.strategy": ["Strategy"],
     "ui.flows.edit.target": ["Target"],
@@ -1641,6 +1657,16 @@
     "ui.flows.tab": [["tab", "select", { "diagram": ["Diagram"], "definition": ["Definition"], "other": [["tab"]] }]],
     "ui.flows.transitions": ["Transitions"],
     "ui.flows.triggers-link": ["Triggers"],
+    "ui.flows.uses.kind": [
+      [
+        "kind",
+        "select",
+        { "chains": ["Chains"], "triggers": ["Triggers"], "defaults": ["Defaults"], "other": ["Configs not read"] }
+      ]
+    ],
+    "ui.flows.uses.none": ["No chain, trigger or default uses it."],
+    "ui.flows.uses.reading": ["Reading what uses it…"],
+    "ui.flows.uses.some": ["These use it and start no run of it after the delete:"],
     "ui.gates.act": [["decision", "select", { "approve": ["Approve"], "other": ["Reject"] }]],
     "ui.gates.ask": [
       [
@@ -2328,7 +2354,7 @@
           "update": [
             "Update ",
             ["id"],
-            " from its source repository? A new commit clears approval until approved again."
+            " from its source repository? An approved version stays in use until you approve the new one."
           ],
           "remove": ["Remove ", ["id"], " from the local extension store?"],
           "other": ["Run ", ["action"], " for ", ["id"], "?"]
@@ -2343,7 +2369,7 @@
         {
           "install": ["Installed ", ["id"], "."],
           "approve": ["Approved ", ["id"], "."],
-          "update": ["Updated ", ["id"], "."],
+          "update": ["Fetched ", ["id"], " from its source repository."],
           "remove": ["Removed ", ["id"], "."],
           "other": ["Updated ", ["id"], "."]
         }
@@ -2375,7 +2401,7 @@
     "ui.plugins.url.id.hint": ["Type the id declared in cedarloom-extension.json before installing."],
     "ui.plugins.url.id.invalid": ["Use 2 to 64 lower-case letters, digits and hyphens, starting with a letter."],
     "ui.plugins.url.id.label": ["Extension id"],
-    "ui.plugins.url.install": ["Install and approve from URL"],
+    "ui.plugins.url.install": ["Install from URL"],
     "ui.plugins.url.preview.empty": ["Enter a git repository URL and extension id to preview the CLI command."],
     "ui.plugins.url.repo.hint": [
       "An https://, ssh://, file://, or user@host:path repository with cedarloom-extension.json at its root."
@@ -2383,14 +2409,20 @@
     "ui.plugins.url.repo.invalid": ["Enter a valid https://, ssh://, file://, or user@host:path git URL."],
     "ui.plugins.url.repo.label": ["Git repository URL"],
     "ui.plugins.url.warning": [
-      "Extensions installed from a URL are unreviewed outside code. Installing also approves the extension immediately, so its code runs as you with your files and network. Only install repositories you have reviewed."
+      "Extensions installed from a URL are unreviewed outside code. Nothing of it runs until you approve it under Installed, where you first see what it loads and runs."
     ],
     "ui.plugins.url.warning.label": ["Unreviewed outside code warning"],
+    "ui.plugins.waiting": ["Version ", ["version"], " waits for approval"],
     "ui.priority": [
       ["priority", "select", { "high": ["High"], "normal": ["Normal"], "low": ["Low"], "other": [["priority"]] }]
     ],
     "ui.project.back": ["All projects"],
     "ui.project.change": [["name", "select", { "none": ["Change"], "other": ["Change ", ["name"]] }]],
+    "ui.project.copy": [
+      "cedarloom.json in your local copy sets ",
+      ["value"],
+      ". That counts once it is on the main branch, and only where it lowers the value or asks you more often."
+    ],
     "ui.project.elsewhere": [
       [
         "place",
@@ -2489,7 +2521,7 @@
         "select",
         {
           "organization": [
-            "Everything set for all its projects on this machine, and where each value comes from. What a project sets itself goes before these."
+            "Everything set for all its projects on this machine, and where each value comes from. What a project sets itself goes before these. The two limits count all its projects together."
           ],
           "other": ["Everything set for this project, and where each value comes from."]
         }
@@ -2498,6 +2530,7 @@
     "ui.project.state": [["state", "select", { "failing": ["Main branch fails"], "other": ["Nothing to do"] }]],
     "ui.project.switch": [["on", "select", { "true": ["On"], "other": ["Off"] }]],
     "ui.project.tab": [["tab", "select", { "settings": ["Settings"], "other": ["Overview"] }]],
+    "ui.project.unset": ["Not set"],
     "ui.project.unwatched": ["The watcher does not watch ", ["repo"], ". cedarloom watch add watches it."],
     "ui.project.waiting": [
       ["count", "plural", { "one": ["1 ticket waits"], "other": ["#", " tickets wait"] }],
