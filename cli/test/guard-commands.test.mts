@@ -45,7 +45,7 @@ const SESSION = [
   'config show', 'config compare', 'config schema', 'capabilities', 'setup', 'lint', 'doctor', 'accounts', 'usage', 'health', 'mishaps', 'todo', 'report', 'tasks', 'task', 'pr', 'inventory', 'inventory diff', 'export',
   'choices', 'history', 'measures', 'scores', 'score', 'triage', 'improvements', 'kaizen improve', 'overview', 'batch', 'batch start', 'batch drop', 'queue', 'queue add',
   'queue move', 'queue remove', 'model', 'model choices', 'attention list', 'attention seen', 'attention resolve', 'attention restore', 'bench init', 'bench run',
-  'bench add', 'bench remove', 'bench list', 'bench suggest', 'bench rescore', 'bench runs', 'bench show', 'bench stop', 'bench screen', 'bench clean', 'bench report', 'bench promote', 'ext add', 'ext list',
+  'bench add', 'bench remove', 'bench list', 'bench suggest', 'bench rescore', 'bench runs', 'bench show', 'bench export', 'bench compare', 'bench stop', 'bench screen', 'bench clean', 'bench report', 'bench promote', 'ext add', 'ext list',
   'ext update', 'ext revoke', 'ext view', 'ext remove', 'backlog fetch', 'backlog propose', 'proposals list', 'proposals file', 'proposals dismiss',
   'proposals restore', 'flow list', 'flow catalog', 'flow show', 'flow validate', 'flow resolve', 'flow preview', 'triggers list', 'triggers events',
   'triggers preview', 'triggers test', 'triggers run', 'notify test', 'guard list', 'guard test', 'guard lock', 'run show', 'run list', 'run artifact', 'run log',
