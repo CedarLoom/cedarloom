@@ -14,15 +14,16 @@ import { HARD_MAX, measure, readings as hostReadings } from './capacity.mts';
 import { escaped } from '@cedarloom/shared/child';
 import { agentPost } from '@cedarloom/shared/thread';
 import { accountsMap, hookSettings } from '@cedarloom/config/config';
+import { inMode } from '@cedarloom/config/triggers';
+import { modeOf } from '@cedarloom/shared/order';
 import { begun, claudeModels, keptOf, leftover, nextRun, withModels, type Kind as LeftoverKind } from './leftover.mts';
 import { diffReviewers, ofSplit, userSuite, withModel, type Suite } from './bench-suite.mts';
 import { CHILDREN, judges as judgesOf } from './judges.mts';
 import { fileRunPlan } from './schedules.mts';
 import { ANALYZE_AT, ANALYZE_REPO, analyzeBrief, analyzeDue, analyzes, draftBody, skipped, toFile, type Cause } from './analyze.mts';
-import { PAUSED } from './merge/comments.mts';
 import type { Check } from '@cedarloom/shared/health-check';
 import { healthIssues } from './health-issues.mts';
-import { type Candidate, cloneOf, type Config, DIR, exec, isPaused, type Job, HEALTH, KAIZEN, labelsOf, LEFTOVER, LEFTOVER_LOG, LEFTOVER_SUITE, live, loader, log, type Memory, message, note, noteHeld, ownerStep, ownRepository, type Poll, readJson, repositoryOf, type Role, SCHEDULES, trackerOf, watched, writeJson } from './common.mts';
+import { type Candidate, cloneOf, type Config, DIR, exec, type Job, HEALTH, KAIZEN, labelsOf, LEFTOVER, LEFTOVER_LOG, LEFTOVER_SUITE, live, loader, log, type Memory, message, note, noteHeld, ownerStep, ownRepository, type Poll, readJson, repositoryOf, type Role, SCHEDULES, trackerOf, watched, writeJson } from './common.mts';
 import { admitted, MIN_ROOM, queue, scopeHeld, startWorker } from './starts.mts';
 import { listRuns } from '@cedarloom/flow/journal';
 import { isFlowRun } from './runs/facts.mts';
@@ -76,7 +77,8 @@ export function pollAnalyze(repo: string, clone: () => string, base: string, cfg
   if (keep !== last) save(keep);
   if (!analyzeDue({ on, repo, last, now })) return;
   const at = `${repo} analyze run`;
-  if (isPaused(cfg, repo)) return noteHeld(poll, at, `due, held: ${PAUSED}`);
+  const mode = modeOf(cfg.watch, repo);
+  if (mode !== 'build') return noteHeld(poll, at, `due, held: ${inMode(mode)}`);
   queueRun(poll, { repo, run: 'analyze', at, clone, base, cfg, by: `its time ${ANALYZE_AT}` }, () => {
     save(now);
     return analysisBrief(repo);
@@ -189,8 +191,8 @@ export function pollLeftover(poll: Poll, repos: [string, string | undefined][]) 
   const run = doc['run'] as LeftoverRun | undefined;
   const save = (r: LeftoverRun | undefined) => writeJson(LEFTOVER, { ...state, ...(r ? { run: r } : {}) });
   // A ready issue read on an earlier poll may wait for the host limit (readyWaits) while this poll reads no ready issues. Only a
-  // watched repository that is not paused counts: neither reads its ready issues again, which would clear its entry.
-  const readyWaits = [...poll.readyWaits].filter(([repo, host]) => host && !isPaused(poll.cfg, repo) && repos.some(([r]) => r.toLowerCase() === repo)).map(([repo]) => repo);
+  // watched repository in work mode build counts: no other reads its ready issues again, which would clear its entry.
+  const readyWaits = [...poll.readyWaits].filter(([repo, host]) => host && modeOf(poll.cfg.watch, repo) === 'build' && repos.some(([r]) => r.toLowerCase() === repo)).map(([repo]) => repo);
   const waits = [...poll.hostWaits][0] ?? (readyWaits.length ? `a ready issue of ${readyWaits.join(', ')} waits for room` : undefined);
   if (run) {
     if (workerRuns(run)) {
@@ -213,7 +215,7 @@ export function pollLeftover(poll: Poll, repos: [string, string | undefined][]) 
   if (!benchAuto && !judgeAuto) return;
   if (waits) return noteHeld(poll, at, `held: a start waits (${waits})`);
   // The user's suites of bench.suites that can run, each with the clone it runs in: the watched repository its tasks name. A suite
-  // that cannot run (no file, an invalid one, no one watched repository, a paused one, no task of the dev split bench run runs) is
+  // that cannot run (no file, an invalid one, no one watched repository, one in another mode than build, no task of the dev split bench run runs) is
   // named and skipped: the other suites and the scoring batch still get their turn.
   const suites = new Map<string, { suite: Suite; clone: () => string; runs: Partial<Record<Agent, number>>; extra: Partial<Record<Agent, Agent[]>> }>();
   // A suite's configurations on one agent, on a waiting model where the agent's new models are benched.
@@ -232,7 +234,7 @@ export function pollLeftover(poll: Poll, repos: [string, string | undefined][]) 
       const tasks = ofSplit(found.suite, 'dev').tasks.length;
       const runs = Object.fromEntries(AGENTS.map((a) => [a, tasks * onAgent(found.suite, a).configurations.length]));
       if (!entry) skip(`the suite ${name} names no one watched repository in its tasks (repo, else a title owner/repo#n)`);
-      else if (isPaused(cfg, entry[0])) noteHeld(poll, `${at} bench ${name}`, `held: ${PAUSED}`);
+      else if (modeOf(cfg.watch, entry[0]) !== 'build') noteHeld(poll, `${at} bench ${name}`, `held: ${inMode(modeOf(cfg.watch, entry[0]))}`);
       else if (!tasks) skip(`the suite ${name} has no task of the dev split, which bench run runs`);
       else {
         let repoCfg: Config;

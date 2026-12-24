@@ -104,7 +104,7 @@ test('guard ordinary: a text that quotes a command is no command', async () => {
     doc('cat > /tmp/scratch/fields.json', '{"Summary": "`cedarloom merge` stays the owner\'s step"}', '\nfor f in /tmp/scratch/*.json; do awk 1 "$f"; done'),
     doc('mkdir -p .github/actions/x && cat > .github/actions/x/action.yml', 'runs:\n  steps:\n    - run: gh release create "$TAG" && git push origin "$TAG"  # `v1`', '\npnpm exec actionlint; find .github -name "*.yml" | sort'),
     doc('for f in a b; do echo $f; done; python3 -', 'print("`gh api -X PUT $P`")'),
-    doc('F=/tmp/scratch/a.md; python3 - "$F"', 'import sys\nprint(sys.argv[1], "`cedarloom resume`")'),
+    doc('F=/tmp/scratch/a.md; python3 - "$F"', 'import sys\nprint(sys.argv[1], "`cedarloom mode o build`")'),
     doc('(npm ci 2>&1 | tail -2) &\ncat >> notes.md', '- `kept` only, never `cedarloom cap 5`.', '\nwait; uv run pytest -q | tail -1'),
     doc('O="${TOOL_COMMAND:-orca}"; cat > /tmp/scratch/reply.md', 'The owner runs `gh auth token` and `git credential fill`.', '\n$O item set 534 --comment-file /tmp/scratch/reply.md'),
     doc('export LC_ALL=C; cat > /tmp/scratch/a.txt', '`gh secret set X`', '\nperl -ne print /tmp/scratch/a.txt'),
