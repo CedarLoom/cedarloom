@@ -8,7 +8,7 @@ import { withLock } from '@cedarloom/shared/lock';
 import { fileURLToPath } from 'node:url';
 import type { Configuration, Run, Tokens } from '@cedarloom/watcher/bench-lines';
 import { factsOf } from '../src/facts.mts';
-import { adviceOf, agreementOf, partsOf, scoreOf, type Part } from '../src/measures.mts';
+import { adviceOf, agreementOf, namedOf, partsOf, scoreOf, type Part } from '../src/measures.mts';
 import { runsOf, showRun, showTry, stop } from '../src/records.mts';
 import { reportLines } from '../src/report.mts';
 
@@ -84,6 +84,17 @@ test('bench measures: the advice takes the clearly better setup, else the clearl
   // A setup used today for some of its tasks alone is not the one in use.
   assert.deepEqual(advice(cheaper, (r) => isB(r) && r.task === 't0')[0], 'use');
   assert.deepEqual([advice(each(A, all, 1))[0], advice([...each(A, no, 1), ...each(B, no, 1)])[0]], ['alone', 'unsolved']);
+});
+
+test('bench measures: a setup that failed in more than one try of ten is named and advised nowhere, and the cheapest and fastest are as good as the best', () => {
+  const C: Configuration = { ...A, model: 'haiku' }, LB = 'claude/sonnet/high/full', LC = 'claude/haiku/high/full';
+  const each = (c: Configuration, solved: number, usd: number, minutes: number, more: (i: number) => Partial<Run> = () => ({})) => Array.from({ length: 20 }, (_, i) => run(`t${i}`, c, i < solved, { spend: spend(usd), wallMs: minutes * 60_000, ...more(i) }));
+  // B solves one task less than A, within the margin; C is the cheapest and fastest but solves half.
+  assert.deepEqual(namedOf([...each(A, 20, 5, 3), ...each(B, 19, 1, 2), ...each(C, 10, 0.1, 1)], nobody).map((n) => [n.as, n.setup, n.clear]), [['best', LA, false], ['cheapest', LB, true], ['fastest', LB, true]]);
+  // Two of 20 tries stopped at the cap are one in ten, three are more.
+  const capped = (n: number) => [...each(A, 10, 5, 3), ...each(C, 20, 1, 1, (i) => (i < n ? { solved: false, capped: true, checks: [] } : {}))];
+  assert.deepEqual([2, 3].map((n) => namedOf(capped(n), nobody)[0]!.setup), [LC, LA]);
+  assert.deepEqual([adviceOf(capped(2), nobody, () => false).setup, adviceOf(capped(3), nobody, () => false).kind], [LC, 'close']);
 });
 
 test('bench measures: a setup with a solved try that has no judge score has no score, not that of its failed tries', () => {
