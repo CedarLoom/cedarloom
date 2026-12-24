@@ -152,7 +152,6 @@ export {
   MarkAction,
   ISSUE_REF_IN_TEXT,
   IssueRef,
-  NeedsOwner,
   Owner,
   OwnerSteps,
   OwnerStepsResult,

@@ -1119,6 +1119,8 @@
         }
       ]
     ],
+    "ui.display.about": ["How the app looks in this browser. A change shows at once and stays in this browser."],
+    "ui.display.theme": ["Theme"],
     "ui.doctor.plugin": [
       "CedarLoom comes as the cedarloom plugin for Claude Code, Codex, Antigravity, OpenCode and Copilot CLI:"
     ],
@@ -2234,6 +2236,7 @@
     ],
     "ui.palette.back": ["Back to the commands"],
     "ui.palette.close": ["Close command palette"],
+    "ui.palette.command": [["command", "select", { "poll": ["Poll now"], "other": [["command"]] }]],
     "ui.palette.empty": ["No matching commands."],
     "ui.palette.feature": [
       ["on", "select", { "true": ["Turn on ", ["feature"]], "other": ["Turn off ", ["feature"]] }]
@@ -2748,10 +2751,7 @@
           "steps": ["Reading the owner steps from GitHub"],
           "checks": ["Reading the checks of cedarloom doctor"],
           "repos": ["Reading the watched repositories from cedarloom watch list"],
-          "owner": ["Searching GitHub for pull requests labeled needs-owner"],
-          "status": ["Reading the watcher's status from GitHub"],
           "logs": ["Reading the watcher's last log lines"],
-          "list": ["Reading the watcher's workers"],
           "other": [["reads"]]
         }
       ]
@@ -3161,32 +3161,7 @@
         }
       ]
     ],
-    "ui.settings.tab": [
-      [
-        "tab",
-        "select",
-        {
-          "settings": ["All settings"],
-          "features": ["Features"],
-          "agents": ["Agents"],
-          "config": ["Config"],
-          "shortcuts": ["Shortcuts"],
-          "extensions": ["Extensions"],
-          "other": [["tab"]]
-        }
-      ]
-    ],
     "ui.settings.unavailable": ["The local and project configs belong to a watched repository: pick one with a clone."],
-    "ui.shortcuts.command": [["command", "select", { "poll": ["Poll now"], "other": [["command"]] }]],
-    "ui.shortcuts.list": ["Workers, coordinators and scheduled runs"],
-    "ui.shortcuts.local": ["The buttons on this page change only the watcher on this machine."],
-    "ui.shortcuts.logs": ["Last log lines"],
-    "ui.shortcuts.needs-owner": ["Open pull requests labeled needs-owner"],
-    "ui.shortcuts.none": ["None."],
-    "ui.shortcuts.open-report": ["Open the usage report"],
-    "ui.shortcuts.report": ["Usage report"],
-    "ui.shortcuts.repos": ["Watched repositories"],
-    "ui.shortcuts.watcher": ["Watcher"],
     "ui.show-all": ["Show all (", ["count"], ")"],
     "ui.sidebar.link": [
       [
@@ -3902,6 +3877,12 @@
           "groups": ["Cost by group"],
           "plugins": ["Plugins"],
           "settings": ["Settings"],
+          "all": ["All settings"],
+          "features": ["Features"],
+          "agents": ["Agents"],
+          "config": ["Config"],
+          "extensions": ["Extensions"],
+          "display": ["Display"],
           "other": [["view"]]
         }
       ]

@@ -16,7 +16,7 @@ npx @cedarloom/app
 - The server listens on `127.0.0.1` and runs until you press Ctrl+C.
 - It prints its URL with a one-time token and opens it in your default browser. The token in the link lets your browser in.
 - The UI reaches only this local server. It follows the light or dark theme of your system.
-- Usage shows as the part used (`62% used`), its default, or the part left (`38% left`): the `% used` and `% left` switch at the foot of the sidebar, in the menu on a phone, sets every usage meter, chart, the top bar and the usage warnings at once. The choice is kept in your browser; `cedarloom` output and your settings keep used percent.
+- Usage shows as the part used (`62% used`), its default, or the part left (`38% left`): the `% used` and `% left` switch at the foot of the sidebar, in the menu on a phone, and in the Display tab of [Settings](#settings) sets every usage meter, chart, the top bar and the usage warnings at once. The choice is kept in your browser; `cedarloom` output and your settings keep used percent.
 
 ## The cedarloom command
 
@@ -28,7 +28,7 @@ npm install --global @cedarloom/cli
 
 The reads that take seconds, most of them crawling GitHub (`config compare`, `todo`, `status`, `watch list`, `overview`, `pr` and `doctor`), answer at once from the app's memory once they have been read, with how old that answer is, and the app starts each read again at most once a minute.
 
-The app imports no plugin code, and these views change files only through seven kinds of buttons, which run commands: To top and To bottom in Queue, Add to bench on a task, which writes a suite file in your suite folder or the project's `.cedarloom/bench`, Apply in Bench's comparison, which sets the `models.build` and `models.review` lists `cedarloom bench promote` suggests in your user config, the watcher buttons in Shortcuts, the work mode menu in Projects and Shortcuts, which changes your user config, and Save, Change, the links that take a value out and the feature switches in Settings, which change your user config, and on the pages of projects and organizations, which change the config you pick there through `cedarloom config set`, and Revert in History, which runs the same command with the value it replaced.
+The app imports no plugin code, and these views change files only through seven kinds of buttons, which run commands: To top and To bottom in Queue, Add to bench on a task, which writes a suite file in your suite folder or the project's `.cedarloom/bench`, Apply in Bench's comparison, which sets the `models.build` and `models.review` lists `cedarloom bench promote` suggests in your user config, the watcher actions of the command palette, the work mode menu in Projects, which changes your user config, and Save, Change, the links that take a value out and the feature switches in Settings, which change your user config, and on the pages of projects and organizations, which change the config you pick there through `cedarloom config set`, and Revert in History, which runs the same command with the value it replaced.
 
 ## Filter
 
@@ -49,7 +49,7 @@ The Filter button under the brand narrows Home (all but its attention list), Boa
 
 - A read that fails says why, with Try again, which reads again in place.
 - An answer from the app's memory stays when the read after it fails, with a note that says why and no Try again, since the app starts that read again at most once a minute. Until a first answer arrives, a failed read stands for that minute, so Try again within it shows the same failure.
-- When a read of Home, Board, Pull requests, Owner steps, Health or Shortcuts runs longer than two seconds, a line beside its loader says what it reads, such as pull requests from GitHub.
+- When a read of Home, Board, Pull requests, Owner steps or Health runs longer than two seconds, a line beside its loader says what it reads, such as pull requests from GitHub.
 - The views that read again every minute wait while their browser tab is hidden, and read at once when it shows again after a minute or more.
 
 ## Views
@@ -221,7 +221,7 @@ From `cedarloom report --json`, for the last 7, 30 or 90 days:
 - The ten lowest scored tasks, each linked to its pull request or issue.
 - The held starts by reason, and the ten mishap causes seen most in the window.
 
-The report reads every session transcript of the window and GitHub, so its first read takes a minute or more; the view then answers at once with that read while a fresh one runs. Shortcuts links here.
+The report reads every session transcript of the window and GitHub, so its first read takes a minute or more; the view then answers at once with that read while a fresh one runs.
 
 ### Cost by group
 
@@ -377,14 +377,10 @@ Its tabs, in this order:
 - **Features**: each feature switch of `cedarloom config show --json`, on or off, its default, the config that sets it, whether it calls a model, which spends this machine's usage, and what else it affects, as the schema marks it. Turning off a security-affecting feature asks first. Under each feature sits every automatic run as an opt-in part, off by default, with its live state, description and source layer: `bench.auto` under `bench`, `scoring.auto` under `judge`, `monitor.analyze` under `monitor`, `flow.triggers.alerts.enabled` under `alerts`, and the scheduled runs (`flow.triggers.maintain.enabled`, `flow.triggers.backlog.enabled`, `flow.triggers.maintain-merges.enabled`, `flow.triggers.backlog-merges.enabled`, `flow.triggers.triage.enabled`, `flow.triggers.triage-opened.enabled`) under `schedules`. Each switch runs `cedarloom config set --scope user <key> <true|false>`, then `cedarloom poll`, and shows the reason of a refused change.
 - **Agents**: the models of each role. Each role of `models`, `verify` and `fableFallback` among them, shows what it runs now per risk class with the config layer that set it (from `cedarloom config show`), and its default. Set the role to a list of models with their efforts, a grade, or, for `build`, `review` and `verify`, a choice per risk class; Use the default takes your choice out again. Save asks first, then writes `cedarloom config set --scope user models.<role> <value>`. A value the editor cannot show in full, such as an effort range or a candidate with a `size`, stays read-only with the command that changes it.
 - **Config**: from `cedarloom config compare`, each agent's config against CedarLoom's suggestions, each fix ready to copy.
+- **Extensions**: the settings of each approved extension.
+- **Display**: the theme, and whether usage shows as the part used or left. Both are kept in this browser.
 
 ![Settings: every setting of the user config by its top-level key, with its value, its default and the settings that affect security or merging marked.](../../../app/docs/screenshots/settings-light.png#gh-light-mode-only)![Settings: every setting of the user config by its top-level key, with its value, its default and the settings that affect security or merging marked.](../../../app/docs/screenshots/settings-dark.png#gh-dark-mode-only)
-
-### Shortcuts
-
-Wake the watcher or set a repository's work mode without a terminal.
-
-A link to Usage report, the watcher's status, its last log lines and `cedarloom list`, each loaded on its own, the repositories of `cedarloom watch list`, each with its work mode, and your open pull requests labeled `cl:needs-human`. Its button runs `cedarloom poll`, and each repository's work mode opens a menu of the four modes, which runs `cedarloom mode <owner/repo> <mode>`; these change only the watcher on this machine.
 
 ## Options
 

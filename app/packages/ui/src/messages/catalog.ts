@@ -238,6 +238,8 @@ export const MESSAGE_IDS = [
   'ui.details.tool.none',
   'ui.details.tool.section',
   'ui.details.tool.tile',
+  'ui.display.about',
+  'ui.display.theme',
   'ui.doctor.plugin',
   'ui.doctor.status',
   'ui.empty',
@@ -623,6 +625,7 @@ export const MESSAGE_IDS = [
   'ui.palette.action',
   'ui.palette.back',
   'ui.palette.close',
+  'ui.palette.command',
   'ui.palette.empty',
   'ui.palette.feature',
   'ui.palette.fix-ask',
@@ -831,18 +834,7 @@ export const MESSAGE_IDS = [
   'ui.settings.section-count',
   'ui.settings.set-only',
   'ui.settings.source',
-  'ui.settings.tab',
   'ui.settings.unavailable',
-  'ui.shortcuts.command',
-  'ui.shortcuts.list',
-  'ui.shortcuts.local',
-  'ui.shortcuts.logs',
-  'ui.shortcuts.needs-owner',
-  'ui.shortcuts.none',
-  'ui.shortcuts.open-report',
-  'ui.shortcuts.report',
-  'ui.shortcuts.repos',
-  'ui.shortcuts.watcher',
   'ui.show-all',
   'ui.sidebar.link',
   'ui.skip',
@@ -1303,6 +1295,8 @@ export interface MessagePlaceholders {
   'ui.details.tool.none': never;
   'ui.details.tool.section': 'section';
   'ui.details.tool.tile': 'tile';
+  'ui.display.about': never;
+  'ui.display.theme': never;
   'ui.doctor.plugin': never;
   'ui.doctor.status': 'status';
   'ui.empty': never;
@@ -1688,6 +1682,7 @@ export interface MessagePlaceholders {
   'ui.palette.action': 'action';
   'ui.palette.back': never;
   'ui.palette.close': never;
+  'ui.palette.command': 'command';
   'ui.palette.empty': never;
   'ui.palette.feature': 'feature' | 'on';
   'ui.palette.fix-ask': 'action';
@@ -1896,18 +1891,7 @@ export interface MessagePlaceholders {
   'ui.settings.section-count': 'set' | 'total';
   'ui.settings.set-only': never;
   'ui.settings.source': 'layer';
-  'ui.settings.tab': 'tab';
   'ui.settings.unavailable': never;
-  'ui.shortcuts.command': 'command';
-  'ui.shortcuts.list': never;
-  'ui.shortcuts.local': never;
-  'ui.shortcuts.logs': never;
-  'ui.shortcuts.needs-owner': never;
-  'ui.shortcuts.none': never;
-  'ui.shortcuts.open-report': never;
-  'ui.shortcuts.report': never;
-  'ui.shortcuts.repos': never;
-  'ui.shortcuts.watcher': never;
   'ui.show-all': 'count';
   'ui.sidebar.link': 'link';
   'ui.skip': never;

@@ -514,30 +514,6 @@
         },
         "required": ["steps", "findings"]
       },
-      "NeedsOwnerInput": {
-        "type": "object",
-        "properties": {
-          "pullRequests": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "repo": {
-                  "type": "string",
-                  "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
-                },
-                "number": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
-                "title": { "type": "string" },
-                "url": { "type": "string", "format": "uri" }
-              },
-              "required": ["repo", "number", "title", "url"],
-              "additionalProperties": false
-            }
-          }
-        },
-        "required": ["pullRequests"],
-        "additionalProperties": false
-      },
       "WatchedReposInput": {
         "type": "object",
         "properties": {
@@ -9874,30 +9850,6 @@
           }
         },
         "required": ["steps", "findings"],
-        "additionalProperties": false
-      },
-      "NeedsOwner": {
-        "type": "object",
-        "properties": {
-          "pullRequests": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "repo": {
-                  "type": "string",
-                  "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
-                },
-                "number": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
-                "title": { "type": "string" },
-                "url": { "type": "string", "format": "uri" }
-              },
-              "required": ["repo", "number", "title", "url"],
-              "additionalProperties": false
-            }
-          }
-        },
-        "required": ["pullRequests"],
         "additionalProperties": false
       },
       "WatchedRepos": {
@@ -20052,102 +20004,12 @@
         }
       }
     },
-    "/api/watcher": {
-      "get": {
-        "responses": {
-          "200": {
-            "description": "Default Response",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommandOutput" } } }
-          },
-          "4XX": {
-            "description": "Default Response",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
-          },
-          "5XX": {
-            "description": "Default Response",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
-          }
-        }
-      }
-    },
-    "/api/watcher/logs": {
-      "get": {
-        "responses": {
-          "200": {
-            "description": "Default Response",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommandOutput" } } }
-          },
-          "4XX": {
-            "description": "Default Response",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
-          },
-          "5XX": {
-            "description": "Default Response",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
-          }
-        }
-      }
-    },
-    "/api/watcher/list": {
-      "get": {
-        "responses": {
-          "200": {
-            "description": "Default Response",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommandOutput" } } }
-          },
-          "4XX": {
-            "description": "Default Response",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
-          },
-          "5XX": {
-            "description": "Default Response",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
-          }
-        }
-      }
-    },
     "/api/watcher/repos": {
       "get": {
         "responses": {
           "200": {
             "description": "Default Response",
             "content": { "application/json": { "schema": { "$ref": "#/components/schemas/WatchedRepos" } } }
-          },
-          "4XX": {
-            "description": "Default Response",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
-          },
-          "5XX": {
-            "description": "Default Response",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
-          }
-        }
-      }
-    },
-    "/api/needs-owner": {
-      "get": {
-        "parameters": [
-          {
-            "schema": {
-              "anyOf": [
-                { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}$" },
-                {
-                  "minItems": 1,
-                  "maxItems": 10,
-                  "type": "array",
-                  "items": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}$" }
-                }
-              ]
-            },
-            "in": "query",
-            "name": "owner",
-            "required": true
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Default Response",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/NeedsOwner" } } }
           },
           "4XX": {
             "description": "Default Response",

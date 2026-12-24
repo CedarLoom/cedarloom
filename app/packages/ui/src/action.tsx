@@ -1,7 +1,6 @@
-import { Button, Code, Stack } from '@mantine/core';
+import { Code } from '@mantine/core';
 import type { ReactNode } from 'react';
 import { type Answer, Failed, focused, refusalText } from './load.tsx';
-import { accepted, useRequest } from './request.ts';
 
 /** What a request answered as `shown` makes it, or its refusal. */
 export type Outcome = { shown: string } | { failed: string };
@@ -36,36 +35,5 @@ export const SentAnswer = ({
     <Code block style={{ whiteSpace: 'pre-wrap' }} tabIndex={focus ? -1 : undefined} ref={focus ? focused : undefined}>
       {shown}
     </Code>
-  );
-};
-
-/** A button that sends `request`, then shows `shown` of its answer, or its refusal, below it, and calls `done` after an answer it shows. */
-export const Action = <T,>({
-  label,
-  name = label,
-  request,
-  shown,
-  done,
-}: {
-  label: string;
-  /** The button's accessible name, which holds `label`. */
-  name?: string;
-  request: () => Promise<Answer<T>>;
-  shown: (data: T) => string;
-  done?: () => void;
-}): ReactNode => {
-  const action = useRequest(async () => shown(accepted(await request())));
-  return (
-    <Stack gap="xs" align="flex-start">
-      <Button
-        variant="default"
-        aria-label={name}
-        loading={action.sending}
-        onClick={() => void action.send().then((answered) => answered && done?.())}
-      >
-        {label}
-      </Button>
-      <SentAnswer shown={action.data} failed={action.error} />
-    </Stack>
   );
 };

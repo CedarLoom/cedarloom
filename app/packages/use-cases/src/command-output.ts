@@ -57,23 +57,10 @@ export const failed = (
 // What a command printed on stdout and stderr, or why it did not run to exit code 0.
 // warns: exit code 1 with printed lines and only `warning:` lines on stderr is a read that warned about a part it did not read,
 // and its output stands.
-export const printed = async (
-  exec: Exec,
-  command: Command,
-  args: readonly string[],
-  warns = false,
-): Promise<Opened<string>> => {
+export const printed = async (exec: Exec, command: Command, args: readonly string[]): Promise<Opened<string>> => {
   const done = await exec(command, args);
   if (done === null) return { ok: false, refusal: { code: 'command.missing', params: { command } } };
-  const warned =
-    warns &&
-    done.exitCode === 1 &&
-    done.stdout !== '' &&
-    done.stderr
-      .split('\n')
-      .filter(Boolean)
-      .every((line) => line.startsWith('warning: '));
-  if (done.exitCode !== 0 && !warned) return failed(command, args, done);
+  if (done.exitCode !== 0) return failed(command, args, done);
   return { ok: true, value: `${done.stdout}${done.stderr}` };
 };
 
