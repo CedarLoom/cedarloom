@@ -88,6 +88,8 @@ Then it takes the five most frequent causes that you have not decided yet. For e
 
 Answer each proposal with accept, decline or later. Claude notes your answer in the log and changes nothing else.
 
+The setting `features.kaizen`, off by default, adds [one more step](../../../docs/monitor.md#improvements). It files proposals for CedarLoom itself as an issue in CedarLoom's public repository.
+
 ## Step 5: Make the change
 
 An accepted proposal is a task like any other. Start it in the project it belongs to:
@@ -98,7 +100,7 @@ An accepted proposal is a task like any other. Start it in the project it belong
 
 ## Step 6: See whether it helped
 
-Type `/kaizen` again after a week or two. It asks which accepted changes are in place and marks them as done. If `cedarloom mishaps` shows a higher count for that cause than before, the change did not help. Decide again.
+Type `/kaizen` again after a week or two. It asks which accepted changes are in place and marks them as done. To see whether a change helped, open the file of its cause and look at the dates under `Seen`. Compare the weeks before the change with the same number of weeks after it. If it happens as often as before, decide again.
 
 The numbers are also there without a session:
 

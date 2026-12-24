@@ -43,7 +43,8 @@ An agent that tries this command gets the same answer. A command that only reads
 | Merge a pull request | you, or the watcher once you turn `merge` on |
 | Publish a release or push a tag | you |
 | Change repository settings, rules, secrets or members | you |
-| Close an issue as not planned, or delete it | you, or an agent after you add the label `cl:removal-ok` |
+| Close an issue as not planned | you, or an agent after you add the label `cl:removal-ok` |
+| Delete an issue | you |
 | Print or change the GitHub login | you |
 | Change CedarLoom's own safety settings, or turn the guard off | you, in a terminal |
 
@@ -71,13 +72,22 @@ From now on, every change to the main branch needs a pull request with a green c
 
 People install what a tag points to, so a published tag should never move. In the same place, choose **New ruleset**, then **New tag ruleset**:
 
-1. **Ruleset Name**: `release tags`
+1. **Ruleset Name**: `release tags stay`
 2. **Enforcement status**: Active
 3. **Target tags**: Add target, then Include by pattern, `v*`
-4. **Bypass list**: Repository admin if you publish releases yourself, else the app that creates them
-5. **Rules**, switched on: Restrict creations, Restrict updates, Restrict deletions
+4. **Bypass list**: leave it empty
+5. **Rules**, switched on: Restrict updates, Restrict deletions
 
-Choose **Create**. Now only those on the bypass list can create a tag such as `v1.0.0`.
+Choose **Create**. Now nobody can move or delete a tag such as `v1.0.0`.
+
+Then add a second tag ruleset, which says who may create such a tag:
+
+1. **Ruleset Name**: `release tags are created by`
+2. **Enforcement status** and **Target tags**: as above
+3. **Bypass list**: Repository admin if you publish releases yourself, else the app that creates them
+4. **Rules**, switched on: only Restrict creations
+
+The two are separate because a bypass list counts for every rule in its ruleset.
 
 ## Step 5: Check both locks
 

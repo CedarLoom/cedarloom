@@ -82,7 +82,19 @@ None of the four has Claude Code's built-in review commands. A reviewer there re
 
 ## Step 5: Let the watcher use the agent
 
-The watcher can also start its workers on another agent. Name the agents you want to use, on this computer. The names are `claude`, `codex`, `antigravity`, `opencode` and `copilot`:
+The watcher can also start its workers on another agent. For this you need the `cedarloom` command:
+
+```sh
+npm install --global @cedarloom/cli
+```
+
+The command uses the CedarLoom plugin of Claude Code. If you installed CedarLoom only in another agent, name that agent first: `codex`, `antigravity` or `copilot`. OpenCode alone is not enough here.
+
+```sh
+cedarloom config set pluginAgent codex
+```
+
+Then name the agents you want to use, on this computer. The names are `claude`, `codex`, `antigravity`, `opencode` and `copilot`:
 
 ```sh
 cedarloom config set agents '["claude","codex"]'
