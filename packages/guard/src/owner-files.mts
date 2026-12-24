@@ -166,8 +166,17 @@ function spells(text: string, at: string, env: NodeJS.ProcessEnv, { files, folde
     const rel = below(file, home(env));
     const names = [file, whole(file), target(file), rel, below(file, at)].map((name) => (name === null ? null : diskFold(name)));
     const parts = rel === null ? [] : diskFold(rel).split('/');
-    return names.some((name) => name !== null && seen.includes(name)) || parts.slice(1).some((_, i) => seen.includes(parts.slice(0, i + 1).join('/')) && seen.includes(parts.slice(i + 1).join('/')));
+    return names.some((name) => name !== null && seen.includes(name)) || parts.slice(1).some((_, i) => splits(seen, parts.slice(0, i + 1).join('/'), parts.slice(i + 1).join('/')));
   });
+}
+// What leads up from a folder again: a .. or a parent taken off a path.
+const UP = /(?<![\w.])\.\.(?![\w.])|dirname|%\//;
+// Whether a text holds a path in two parts: rest, and first where a path ends there. One that goes on into another folder
+// (.config/cedarloom/skills) names none of rest's, unless the text leads up again.
+function splits(text: string, first: string, rest: string) {
+  if (!text.includes(rest) || !text.includes(first)) return false;
+  const [to, after] = [first, rest].map((part) => part.replace(/[^\w/]/g, '\\$&'));
+  return UP.test(text) || new RegExp(`${to}(?!${S}(?!${after})\\w)`).test(text);
 }
 // What may stand attached after the letters of a short option or of several in one word (-ofile, -uofile); no name holds more than 255.
 const attached = (word: string) => Array.from(/^-(\w{1,255})./.exec(word)?.[1] ?? '', (_, i) => word.slice(i + 2)).filter(Boolean);
@@ -252,7 +261,7 @@ export function commandFolders(calls: string[][], start: string, env: NodeJS.Pro
 const REMOVES = new Set(['mv', 'rm', 'rmdir', 'unlink', 'trash']);
 const PUTS = new Set(['mv', 'cp', 'ln', 'install', 'rsync', 'ditto']);
 const EDITS = new Set(['tee', 'touch', 'truncate', 'dd', 'sponge', 'patch', 'shred']);
-const IN_PLACE = new Set(['sed', 'gsed', 'perl', 'ruby']);
+const IN_PLACE = new Set(['sed', 'perl', 'ruby']);
 export function places([name = '', ...args]: string[], folders: string[], env: NodeJS.ProcessEnv): { gone: string[]; made: string[] } {
   const run = program(name);
   if (run === 'git') {

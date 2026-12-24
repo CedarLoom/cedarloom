@@ -1,5 +1,5 @@
 // The instruction files (rules): the organization's rules file and a repository's local one.
-import { readFileSync } from 'node:fs';
+import { readFileSync, realpathSync } from 'node:fs';
 import { isAbsolute, join, relative } from 'node:path';
 import { sameRepo } from '@cedarloom/shared/repository';
 import { userFolder } from '@cedarloom/shared/state';
@@ -19,9 +19,9 @@ export function rulesErrors(rules: unknown, folder?: string): string[] {
   const extra = rules['extra'];
   if (extra === undefined) return [];
   if (typeof extra !== 'string' || !isAbsolute(extra)) return ['rules.extra: must be the absolute path of a rules file'];
-  const below = folder === undefined ? 'x' : relative(folder, extra);
-  return below !== '' && !below.startsWith('..') && !isAbsolute(below) ? [] : [`rules.extra: must name a file in ${shown(folder!)}`];
+  return folder === undefined || inFolder(extra, folder) ? [] : [`rules.extra: must name a file in ${shown(folder)}`];
 }
+const inFolder = (file: string, folder: string) => { const below = relative(folder, file); return below !== '' && !below.startsWith('..') && !isAbsolute(below); };
 
 export const rulesForms = (): Record<string, Schema> => ({
   rules: inCode('a hook reads and checks it alone (organizationRules), and the platform says what an absolute path is', fields({ extra: pattern(ABSOLUTE, 'The absolute path of a rules file in the folder rules of the CedarLoom config folder: in the user config the organization\'s, added to each session; in a repos section that repository\'s local one, added to its sessions alone.') }, 'The organization\'s or a repository\'s local rules.')),
@@ -52,11 +52,14 @@ function userRulesDoc(user: string): { doc: unknown } | { error: string; raw?: s
   }
 }
 
-// The text of a rules file, or the error that keeps it out: one that cannot be read, or one longer than room bytes.
-function rulesText(file: string, room: number): RulesLayer {
+// The text of a rules file, or the error that keeps it out: one that cannot be read, one longer than room bytes, or a link out of folder,
+// whose real file a session could write.
+function rulesText(file: string, folder: string, room: number): RulesLayer {
   let text: string;
   try {
-    text = readFile(file);
+    const real = realpathSync(file);
+    if (!inFolder(real, realpathSync(folder))) return { file, error: `${shown(file)}: is a link to a file outside ${shown(folder)}` };
+    text = readFile(real);
   } catch (error) {
     return { file, error: error instanceof Refused ? error.message : `${shown(file)}: cannot be read: ${codeOf(error) ?? (error as Error).message}` };
   }
@@ -91,7 +94,7 @@ export function organizationRules(env: Env = process.env): RulesLayer {
   const errors = rulesErrors(rules, rulesFolder(env));
   if (errors.length) return { file: user, error: `${shown(user)}: ${errors.join('; ')}` };
   const file = (rules as { extra?: string }).extra;
-  return file === undefined ? undefined : rulesText(file, rulesRoom() - Buffer.byteLength(ORGANIZATION_HEADING));
+  return file === undefined ? undefined : rulesText(file, rulesFolder(env), rulesRoom() - Buffer.byteLength(ORGANIZATION_HEADING));
 }
 
 // The local layer: rules.extra of the user config's repos section for the repository repo() names (owner/repo, matched without case,
@@ -123,7 +126,7 @@ export function localRules(repo: () => string | undefined, env: Env = process.en
   if (file === undefined) return undefined;
   const org = organizationRules(env);
   const used = org && 'text' in org ? Buffer.byteLength(ORGANIZATION_HEADING) + Buffer.byteLength(org.text) + 1 : 0;
-  return rulesText(file, rulesRoom() - used - Buffer.byteLength(LOCAL_HEADING));
+  return rulesText(file, rulesFolder(env), rulesRoom() - used - Buffer.byteLength(LOCAL_HEADING));
 }
 
 // The instruction layers the working rules hook adds for repo, each with its file, and an organization or local layer's error that

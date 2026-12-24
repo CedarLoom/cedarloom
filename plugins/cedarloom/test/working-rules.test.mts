@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -130,6 +130,20 @@ test('working rules hook: a rules file outside the rules folder of the config fo
     assert.ok(out.systemMessage.includes(`rules.extra: must name a file in ${join(env.XDG_CONFIG_HOME, 'cedarloom', 'rules')}`), out.systemMessage);
     assert.ok(!out.hookSpecificOutput.additionalContext.includes('Outside rule'), extra);
   }
+});
+
+test('working rules hook: a rules file that is a link out of the rules folder is not added; a linked rules folder is read', () => {
+  const { file, env } = organization(undefined);
+  const elsewhere = join(env.XDG_CONFIG_HOME, 'texts');
+  mkdirSync(elsewhere);
+  writeFileSync(join(elsewhere, 'org.md'), 'Linked rule.\n');
+  symlinkSync(join(elsewhere, 'org.md'), file);
+  const out = start(env);
+  assert.ok(out.systemMessage.includes(`${file}: is a link to a file outside ${join(file, '..')}`), out.systemMessage);
+  assert.ok(!out.hookSpecificOutput.additionalContext.includes('Linked rule'));
+  rmSync(join(file, '..'), { recursive: true });
+  symlinkSync(elsewhere, join(file, '..'));
+  assert.ok(start(env).hookSpecificOutput.additionalContext.includes('\n# Organization rules\n\nLinked rule.\n'));
 });
 
 // A user config whose repos section for Acme/App (matched without case) names a local rules file with text when given, and a git repository whose origin is origin.

@@ -118,16 +118,16 @@ function readProject(path: string, text?: string): { doc: Record<string, unknown
   }
 }
 
-// text: the --repository file's text, read already. lists: the agents' model lists read already, which the lookup adds to. origin: the
+// userAt: the file read in place of env's user config, checked as that one. text: the --repository file's text, read already. lists: the agents' model lists read already, which the lookup adds to. origin: the
 // repository of the project's origin, read once where a layer needs it (originOnce).
-export type Lookup = { project?: string | null; repository?: string | undefined; text?: string | undefined; repo?: string | undefined; env?: Env | undefined; skipUser?: boolean | undefined; skipProject?: boolean | undefined; listAgents?: boolean | undefined; lists?: Lists | undefined; origin?: (() => string | undefined) | undefined };
+export type Lookup = { project?: string | null; repository?: string | undefined; text?: string | undefined; repo?: string | undefined; env?: Env | undefined; userAt?: string | undefined; skipUser?: boolean | undefined; skipProject?: boolean | undefined; listAgents?: boolean | undefined; lists?: Lists | undefined; origin?: (() => string | undefined) | undefined };
 
 // The layers in order; a file that does not exist is left out, and so are the user config without env, the local section
 // without its repository or with skipUser, and the project config without project or repository, or with skipProject.
-export function layers({ project, repository: given, text, repo, env, skipUser, skipProject, listAgents, lists = new Map(), origin = project ? originOnce(project) : () => undefined }: Lookup): Found[] {
+export function layers({ project, repository: given, text, repo, env, userAt, skipUser, skipProject, listAgents, lists = new Map(), origin = project ? originOnce(project) : () => undefined }: Lookup): Found[] {
   const defaults = readJson(DEFAULTS) as { models: unknown; grades: Grades };
   const found: Found[] = [{ layer: 'default', path: DEFAULTS, at: 'models', models: defaults.models, settings: { grades: defaults.grades } }];
-  const user = env && !skipUser ? userFile(env) : undefined;
+  const user = env && !skipUser ? (userAt ?? userFile(env)) : undefined;
   let userDoc: unknown;
   try {
     userDoc = user ? readJson(user) : undefined;
