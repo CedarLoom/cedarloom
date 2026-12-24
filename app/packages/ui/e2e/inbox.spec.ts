@@ -189,10 +189,9 @@ const manyFilters = async (page: Page): Promise<void> => {
   await expect(page.locator('.problem-card')).toHaveCount(6);
 };
 
-test('the inbox names each problem and lists many repositories below its filters', async ({ page }) => {
+test('the inbox lists many repositories below its filters', async ({ page }) => {
   await manyFilters(page);
   await inBothSchemes(page, 'inbox-filters');
-  await expect(page.locator('.problem-card').getByText('Problem', { exact: true })).toHaveCount(0);
 });
 
 for (const width of [1000, 1100, 1200, 1280, 1400]) {

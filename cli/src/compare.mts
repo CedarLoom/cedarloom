@@ -2,12 +2,11 @@
 import { type SpawnOptions } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
-import { dirname, isAbsolute, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { dirname, isAbsolute, join } from 'node:path';
 import { hooksDisabled } from '@cedarloom/hosts/copilot';
 import { REPOSITORY } from '@cedarloom/hosts/host';
 import { AGENTS, HOSTS } from '@cedarloom/hosts/registry';
-import { AGY_INSTALL, agyPlugin, claudeInstall, codexHome, codexInstall, configuredHosts, copilotHome, installedList, installOf, MARKETPLACE, PLUGIN, PLUGIN_AGENTS, pluginAgent, scriptIn, SOURCE, userFile, versionOf } from './plugin.mts';
+import { AGY_INSTALL, agyPlugin, claudeInstall, codexHome, codexInstall, configuredHosts, copilotHome, installedList, installOf, MARKETPLACE, opencodeEntry, opencodeFile, PLUGIN, PLUGIN_AGENTS, pluginAgent, scriptIn, SOURCE, userFile, versionOf } from './plugin.mts';
 import { onPath, started } from './process.mts';
 import { releasedTag } from './release.mts';
 import { tomlTables } from './skills-bundle.mts';
@@ -132,27 +131,16 @@ export async function compare(): Promise<{ rows: Row[]; folders: Partial<Record<
     ]));
   }
 
-  // OpenCode loads the plugin folder its global config's plugins list names, relative to that file; a later "-<id>" entry, or a
-  // pattern of it ("-*", "-<prefix>.*"), turns it off and a later "<id>" back on.
-  // shortcut: reads opencode.json as plain JSON (no comments, not opencode.jsonc) and IDs only after the folder's entry; parse JSONC if a setup goes unseen.
-  const openFile = join(dirname(dirname(userFile())), 'opencode', 'opencode.json');
-  const openPlugins = onPath('opencode') ? (readJson(openFile) as { plugins?: unknown } | undefined)?.plugins : undefined;
-  const entries = Array.isArray(openPlugins) ? openPlugins : [];
-  // A folder entry: a path, a file:// URL, or either as the object form's package; a URL Node cannot convert names no folder.
-  const entryFolder = (entry: unknown) => {
-    const e = isObject(entry) ? entry['package'] : entry;
-    if (typeof e !== 'string' || !/^(\.{0,2}\/|file:\/\/)/.test(e)) return undefined;
-    try { return resolve(dirname(openFile), e.startsWith('file://') ? fileURLToPath(e) : e); } catch { return undefined; }
-  };
-  const at = entries.findIndex((e) => { const f = entryFolder(e); return f !== undefined && (readJson(join(f, 'package.json')) as Doc | undefined)?.['name'] === PLUGIN; });
-  const openFolder = entryFolder(entries[at]);
+  const openFile = opencodeFile();
+  const opened = onPath('opencode') ? opencodeEntry() : undefined;
+  const openFolder = opened?.folder;
   if (openFolder === undefined) absent('opencode', `git clone --branch stable https://github.com/${SOURCE.split('#')[0]}.git <folder>/cedarloom && node <folder>/cedarloom/plugins/opencode/opencode/install.mjs, then add "<folder>/cedarloom/plugins/opencode" to plugins in ${openFile}`);
   else {
     installedAgents.push('opencode');
     folders.opencode = openFolder;
     const matches = (pattern: string) => pattern === '*' || pattern === PLUGIN || (pattern.endsWith('.*') && PLUGIN.startsWith(pattern.slice(0, -1)));
     let on = true;
-    for (const e of entries.slice(at + 1)) if (typeof e === 'string' && entryFolder(e) === undefined && matches(e.replace(/^-/, ''))) on = !e.startsWith('-');
+    for (const e of opened?.later ?? []) if (matches(e.replace(/^-/, ''))) on = !e.startsWith('-');
     const version = (readJson(join(openFolder, 'package.json')) as Doc)['version'];
     agentRows.push(releasing.then(({ latest, versionFix }) => [
       compared('opencode', 'installed', true, true, ''),

@@ -228,6 +228,25 @@ function copilotInstall(): Install | undefined {
   const manifest = readJson(join(folder, 'plugin.json'));
   return { folder, version: isObject(manifest) && typeof manifest['version'] === 'string' ? manifest['version'] : 'unknown' };
 }
+// OpenCode's global config, beside CedarLoom's user config folder.
+export const opencodeFile = () => join(dirname(dirname(userFile())), 'opencode', 'opencode.json');
+// OpenCode loads the plugin folder its global config's plugins list names, relative to that file: that folder, and the later entries
+// that name no folder, which turn the plugin off and on.
+// shortcut: reads opencode.json as plain JSON (no comments, not opencode.jsonc) and IDs only after the folder's entry; parse JSONC if a setup goes unseen.
+export function opencodeEntry(): { folder: string; later: string[] } | undefined {
+  const file = opencodeFile();
+  const plugins = (readJson(file) as { plugins?: unknown } | undefined)?.plugins;
+  const entries = Array.isArray(plugins) ? plugins : [];
+  // A folder entry: a path, a file:// URL, or either as the object form's package; a URL Node cannot convert names no folder.
+  const entryFolder = (entry: unknown) => {
+    const e = isObject(entry) ? entry['package'] : entry;
+    if (typeof e !== 'string' || !/^(\.{0,2}\/|file:\/\/)/.test(e)) return undefined;
+    try { return resolve(dirname(file), e.startsWith('file://') ? fileURLToPath(e) : e); } catch { return undefined; }
+  };
+  const at = entries.findIndex((e) => { const f = entryFolder(e); return f !== undefined && (readJson(join(f, 'package.json')) as Doc | undefined)?.['name'] === PLUGIN; });
+  const folder = entryFolder(entries[at]);
+  return folder === undefined ? undefined : { folder, later: entries.slice(at + 1).filter((e): e is string => typeof e === 'string' && entryFolder(e) === undefined) };
+}
 // The plugin's install on agent, read at each call: an update moves it.
 export const installOf = (agent: PluginAgent) => PLUGIN_AGENTS[agent].installed();
 // The agent whose install this command runs: the user config's pluginAgent, read here since the loader is the plugin's own, claude
