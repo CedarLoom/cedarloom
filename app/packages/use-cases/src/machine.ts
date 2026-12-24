@@ -99,7 +99,7 @@ const cliFixArgs = (fix: CliFix): readonly string[] => {
   if (fix.kind === 'watcher-stop') return ['stop'];
   if (fix.kind === 'watcher-poll') return ['poll'];
   if (fix.kind === 'config-set') return ['config', 'set', fix.key, fix.value];
-  if (fix.kind === 'repo-resume') return ['resume', fix.repo];
+  if (fix.kind === 'repo-resume') return ['mode', fix.repo, 'build'];
   return ['cap', fix.task, 'x2'];
 };
 

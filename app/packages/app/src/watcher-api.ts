@@ -60,7 +60,7 @@ import { kaizenRoutes, proposalRoutes } from './kaizen-api.ts';
 const shown = ({ repos, findings }: WatchedClones): WatchedRepos => ({
   repos: repos.map((entry) => ({
     repo: entry.repo,
-    paused: entry.paused,
+    paused: entry.workMode === 'watch',
     clone: changeRoots([entry], rootOf)[0]?.root ?? null,
   })),
   findings,
@@ -110,9 +110,12 @@ const shortcutRoutes = (
     output(reply, await watcherCommand(exec, ['poll'])),
   );
   const repo = { schema: { body: BODIES.repo, response: { 200: BODIES.output, ...ERRORS } } };
-  for (const command of ['pause', 'resume'] as const) {
+  for (const [command, mode] of [
+    ['pause', 'watch'],
+    ['resume', 'build'],
+  ] as const) {
     routes.post(`/api/watcher/${command}`, repo, async ({ body }, reply) => {
-      const done = await watcherCommand(exec, [command, body.repo]);
+      const done = await watcherCommand(exec, ['mode', body.repo, mode]);
       // The repositories in memory hold the state before the change; the next GET answers with the new one.
       if (done.ok) await repos.renew(controls.log);
       return output(reply, done);
@@ -243,7 +246,7 @@ const pullRoutes = (app: FastifyInstance, { exec, now, version }: Machine): Reme
 /**
  * The watcher routes and the bench routes:
  * GET /api/config, /api/agents, /api/thresholds, /api/inventory, /api/todo, /api/watcher (the watcher's status), /api/watcher/logs,
- * /api/watcher/list, /api/watcher/repos, /api/needs-owner, /api/overview, /api/pulls, /api/pulls/view, /api/projects, /api/queue, /api/setup, /api/tasks, /api/cost,
+ * /api/watcher/list, /api/watcher/repos, /api/needs-owner, /api/overview, /api/pulls, /api/pulls/view, /api/projects, /api/queue, /api/setup, /api/tasks, /api/cost, /api/cost/jobs,
  * /api/metrics, /api/report, /api/scores, /api/score/estimate, /api/score/unscored, /api/improvements, /api/mishaps, /api/features, /api/accounts, /api/watcher/runs, /api/resources, /api/resources/past and
  * /api/logs (the watcher's log lines of a window and least level), /api/choices, /api/needs-human-never, /api/bench/suites and
  * /api/bench/candidate: the reads of the cedarloom command and gh. GET /api/bench: the bench's recorded runs.

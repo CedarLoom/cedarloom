@@ -252,6 +252,10 @@ msgid "attention.poll-stale"
 msgstr "The watcher's last poll ended {minutes} minutes ago, more than the {limit} minutes of app.stalePollMinutes."
 
 #. js-lingui-explicit-id
+msgid "attention.round-long"
+msgstr "A round has been running for {minutes} minutes, more than the {limit} minutes of app.stalePollMinutes."
+
+#. js-lingui-explicit-id
 msgid "attention.task-gave-up"
 msgstr "{task} gave up: {outcome}."
 

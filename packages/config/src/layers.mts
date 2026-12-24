@@ -52,7 +52,7 @@ function settingErrors(section: Record<string, unknown>, prefix: string, layer: 
 }
 
 // The errors of the user config: only its own keys, repos keyed by owner/repo, watch.owners keyed by login with their repositories,
-// watch.repos keyed by owner/repo, and the watch.paused list.
+// and watch.repos keyed by owner/repo.
 function userErrors(doc: unknown): string[] {
   if (!isObject(doc)) return ['must be a JSON object'];
   return [

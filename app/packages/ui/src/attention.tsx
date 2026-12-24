@@ -27,6 +27,7 @@ import { Link } from '@tanstack/react-router';
 import { CircleX } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { Api } from './api.ts';
+import { healthText } from './attention-health.ts';
 import { type AttentionLayout, attentionLayout } from './attention-groups.ts';
 import {
   approvesItem,
@@ -123,6 +124,14 @@ const ItemReason = ({ item: { code, params } }: { item: Finding }): ReactNode =>
 // A failed check reads as its name alone; its raw output waits behind Details unless the fix already shows it.
 const isCheck = (item: Finding): boolean => item.code === 'attention.check-failed';
 
+const problemText = (item: Finding): { title: string; detail: string } =>
+  item.code === 'attention.health'
+    ? healthText(item)
+    : {
+        title: text('ui.attention.problem', { code: item.code.slice('attention.'.length).replaceAll('-', '_') }),
+        detail: isCheck(item) ? text('ui.attention.check', item.params) : text(item.code, item.params),
+      };
+
 /**
  * The problems as cards: icon, short title, readable message, any failure reason, then its link, details, fix and marks;
  * with `picked`, a box that picks each for a bulk action. `lists` as for MarkButtons.
@@ -145,6 +154,7 @@ export const Problems = ({
       const fix = attentionFix(item, attention.reads);
       const target = targetOf(item);
       const key = attention.keyOf(item);
+      const { title, detail } = problemText(item);
       // Keyed by the entry, so an open Details stays with its card when a refresh reorders them or changes their text;
       // two items of one entry, such as two give-ups of a task, keep apart by how often it came before.
       const seen = items.slice(0, index).filter((before) => attention.keyOf(before) === key).length;
@@ -154,10 +164,10 @@ export const Problems = ({
           <CircleX className="problem-icon" size={18} role="img" aria-label={text('ui.attention.problem-icon')} />
           <Stack gap={4} miw={0}>
             <Text size="sm" fw={600}>
-              {text('ui.attention.problem', { code: item.code.slice('attention.'.length).replaceAll('-', '_') })}
+              {title}
             </Text>
             <Text size="sm" c="dimmed">
-              {isCheck(item) ? text('ui.attention.check', item.params) : text(item.code, item.params)}
+              {detail}
             </Text>
             <ItemReason item={item} />
             <Group gap="xs" align="flex-start" className="problem-actions">

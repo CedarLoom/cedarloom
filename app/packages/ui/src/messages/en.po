@@ -25,7 +25,7 @@ msgstr "{filter, select, since {Window} risk {Risk} other {Level}}"
 
 #. js-lingui-explicit-id
 msgid "ui.choices.since"
-msgstr "{since, select, 24h {Last 24 hours} 7d {Last 7 days} other {Last 30 days}}"
+msgstr "{since, select, 24h {Last 24 hours} 7d {Last 7 days} 30d {Last 30 days} other {Last 90 days}}"
 
 #. js-lingui-explicit-id
 msgid "ui.choices.risk"
@@ -1084,36 +1084,64 @@ msgid "ui.cap.lift-confirm"
 msgstr "{confirm, select, true {Lift the cap} other {Keep the cap}}"
 
 #. js-lingui-explicit-id
-msgid "ui.cost.filter"
-msgstr "{filter, select, since {Window} other {Per}}"
+msgid "ui.cost.title"
+msgstr "Cost per merged pull request"
 
 #. js-lingui-explicit-id
-msgid "ui.cost.since"
-msgstr "{since, select, 7d {Last 7 days} 30d {Last 30 days} other {Last 90 days}}"
+msgid "ui.cost.basis"
+msgstr "{unit, select, usd {The median of each week, at list prices.} other {The median of each week: input, output and cache writes.}}"
 
 #. js-lingui-explicit-id
-msgid "ui.cost.by"
-msgstr "{by, select, day {Day} other {Week}}"
+msgid "ui.cost.switch"
+msgstr "{of, select, size {Size} other {Unit}}"
 
 #. js-lingui-explicit-id
-msgid "ui.cost.section"
-msgstr "{section, select, periods {Tokens per merged change} jobs {Jobs of {period}, most tokens first} models {Tokens per merged change per model} kinds {Tokens per job kind} other {The 20 merged changes with the most tokens}}"
+msgid "ui.cost.size"
+msgstr "{size, select, all {All sizes} small {S and M} other {L}}"
+
+#. js-lingui-explicit-id
+msgid "ui.cost.unit"
+msgstr "{unit, select, usd {Dollars} other {Tokens}}"
+
+#. js-lingui-explicit-id
+msgid "ui.cost.part"
+msgstr "{part, select, build {Build} review {Review} fix {Fix} other {Other}}"
 
 #. js-lingui-explicit-id
 msgid "ui.cost.chart"
-msgstr "Tokens per merged change per agent and {by, select, day {day} other {week}}"
+msgstr "{unit, select, usd {Median cost per merged pull request and week} other {Median tokens per merged pull request and week}}"
 
 #. js-lingui-explicit-id
 msgid "ui.cost.legend"
-msgstr "Agents"
+msgstr "Parts"
 
 #. js-lingui-explicit-id
-msgid "ui.cost.empty"
-msgstr "{shown, select, yes {Hide empty periods} other {Show empty periods ({count})}}"
+msgid "ui.cost.fact"
+msgstr "{fact, select, merges {Pull requests} tenth {Most expensive tenth, from} unmerged {Never merged, in all} unknown {Left out} setting {Setting changes} other {New CedarLoom version}}"
 
 #. js-lingui-explicit-id
-msgid "ui.cost.tile"
-msgstr "{tile, select, tokens {Tokens} merges {Merged changes} per_merged {Tokens per merged change} other {First-try rate}}"
+msgid "ui.cost.changes"
+msgstr "{count, plural, one {# change} other {# changes}}"
+
+#. js-lingui-explicit-id
+msgid "ui.cost.unmerged"
+msgstr "{unit, select, usd {Work that never merged cost {cost} in these eight weeks.} other {Work that never merged took {cost} tokens in these eight weeks.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.cost.lines"
+msgstr "Dashed lines are your setting changes and new CedarLoom versions."
+
+#. js-lingui-explicit-id
+msgid "ui.cost.history"
+msgstr "See the setting changes in History"
+
+#. js-lingui-explicit-id
+msgid "ui.cost.unsized"
+msgstr "{count, plural, one {# task names no size and counts in all sizes alone.} other {# tasks name no size and count in all sizes alone.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.cost.unknown"
+msgstr "{unit, select, usd {{count, plural, one {# task is} other {# tasks are}} left out: their tokens or a price for their model are not known.} other {{count, plural, one {# task is} other {# tasks are}} left out: their tokens are not known.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.chart.week"
@@ -4014,7 +4042,7 @@ msgstr "{basis}, without {tokens} tokens that have no price"
 
 #. js-lingui-explicit-id
 msgid "ui.room"
-msgstr "{working} working, room for {more} more. Limit: {limitedBy, select, ceiling {worker limit} memory {memory} cpu {processor} load {processor load} disk {disk space} account {agent account} other {agent usage}}"
+msgstr "{working} working, room for {more} more. Limit: {limitedBy, select, ceiling {worker limit} memory {memory} cpu {processor} load {processor load} busy {processor busy, one worker may run} disk {disk space} account {agent account} other {agent usage}}"
 
 #. js-lingui-explicit-id
 msgid "ui.room.other"
@@ -4115,3 +4143,11 @@ msgstr "{why, select, api_key {API key: pays per use, without a usage limit} no_
 #. js-lingui-explicit-id
 msgid "ui.usage.read"
 msgstr "Read {when}"
+
+#. js-lingui-explicit-id
+msgid "ui.attention.health-title"
+msgstr "{key, select, watcher_alive {The watcher is not running} watcher_poll_age {The watcher has not polled for a while} watcher_poll_duration {The polls of the watcher take long} merges_per_day {No task was merged lately} ready_to_merge_hours {Tasks take long to merge} follow_up_rounds {Tasks need many rounds of rework} failed_runs {Many runs fail} oldest_ready_wait {A ready issue waits too long} stale_claims {Old claims are still open} branch_red {The default branch of {repo} is red} release_pr {The release of {repo} is stuck} cpu_busy {The processor is busy} free_memory {The memory is almost full} leftover_containers {Containers are left over} orphan_processes {Processes of CedarLoom are left over} log_errors {Many errors in the log} repeated_job_failures {Workers stop for the same reason again and again} tokens_per_task {One task used far more tokens than the others} app_startup {The app starts slowly} app_render_p95 {The pages of the app open slowly} app_route_p95 {The app answers slowly} app_client_errors {Errors in the pages of the app} short_answers {The answer style no longer exists} other {{check}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.attention.health-detail"
+msgstr "{key, select, watcher_alive {No work starts on its own until it runs again.} watcher_poll_age {Its last look at the repositories is too long ago.} watcher_poll_duration {One look at all repositories takes longer than it should, so new work waits.} merges_per_day {Work started in the last 7 days, but none of it was merged.} ready_to_merge_hours {In the last 7 days, the median time from the start of a task to its merge was too long.} follow_up_rounds {The merged tasks of the last 7 days needed more follow-ups than expected.} failed_runs {Too many runs of the last 7 days failed.} oldest_ready_wait {It could start, but no worker took it yet.} stale_claims {Work was claimed long ago and never released, so no one else takes it.} branch_red {Its checks have failed for {value} hours.} release_pr {Its release pull request stays open, as it is red or behind its base branch.} cpu_busy {Two readings in a row were above the limit, so work on this computer is slow.} free_memory {Little memory is free, so programs may slow down or stop.} leftover_containers {They still run, though no worker uses them.} orphan_processes {They still run, though neither a worker nor the watcher uses them.} log_errors {The same error came up again and again in the last 24 hours.} repeated_job_failures {One reason ended several workers in the last 7 days.} tokens_per_task {It used many times the median of the last 7 days.} app_startup {Its last start took longer than it should.} app_render_p95 {The slowest pages of the last 24 hours took too long to show.} app_route_p95 {The slowest answers of the last 24 hours took too long.} app_client_errors {The browser reported errors in the last 24 hours.} short_answers {The settings name the style {value}, which is gone.} other {}} {key, select, watcher_alive {} branch_red {} short_answers {} other {Measured: {value}. Limit: {threshold}.}}"

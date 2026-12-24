@@ -5,7 +5,7 @@ import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { copyPlugin } from '../../packages/shared/test/bundled.mts';
 import { installSessionProvider, linkGit } from '../../packages/shared/test/ext-provider.mts';
-import { CLI, fakeHost, parses, PLUGINS, setup, VERSION } from './fixtures.mts';
+import { CLI, codexPlugin, fakeHost, parses, PLUGINS, setup, VERSION } from './fixtures.mts';
 import { testFolder } from '../../packages/shared/test/temp.mts';
 
 // The NODE_OPTIONS under which the Directory answers each path of files with its text, and any other request with a 404.
@@ -133,6 +133,34 @@ test('cli: doctor guard: a guard failure of the last 7 days fails the check, an 
   assert.equal(row({ at: ago(8), agent: 'codex', cause: 'no import' }), 'pass');
 });
 
+test('cli: doctor guard: a kept failure passes once the guard of that agent\'s install runs, and fails while it does not', () => {
+  const { home, cli } = setup('{}');
+  const state = join(home, 'state', 'cedarloom', 'watcher');
+  mkdirSync(state, { recursive: true });
+  writeFileSync(join(state, 'guard-failure.json'), JSON.stringify({ at: new Date().toISOString(), agent: 'claude', cause: 'no import' }));
+  const status = () => JSON.parse(cli('doctor', '--json').stdout).checks.find((x: { id: string }) => x.id === 'guard').status;
+  assert.equal(status(), 'pass');
+  const folder = copyPlugin(join(home, 'copy'));
+  writeFileSync(join(folder, '../../packages/guard/src/guard-core.mts'), "throw new Error('no import');");
+  const list = join(home, 'claude', 'plugins', 'installed_plugins.json');
+  writeFileSync(list, readFileSync(list, 'utf8').replace(JSON.stringify(join(PLUGINS, 'cedarloom')), JSON.stringify(folder)));
+  assert.equal(status(), 'fail');
+});
+
+test('cli: doctor guard: a released install, which holds .mjs files alone, clears a kept failure', () => {
+  const { home, cli } = setup('{}');
+  const state = join(home, 'state', 'cedarloom', 'watcher'), codex = join(home, 'codex');
+  mkdirSync(state, { recursive: true });
+  writeFileSync(join(state, 'guard-failure.json'), JSON.stringify({ at: new Date().toISOString(), agent: 'codex', cause: 'no import' }));
+  const folder = codexPlugin(codex, VERSION);
+  writeFileSync(join(codex, 'config.toml'), '[plugins."cedarloom@cedarloom"]\nenabled = true\n');
+  rmSync(join(folder, 'hooks', 'guard', 'guard.mts'));
+  writeFileSync(join(folder, 'hooks', 'config.mjs'), '');
+  writeFileSync(join(folder, 'hooks', 'guard', 'guard.mjs'), '');
+  const out = cli.env({ CODEX_HOME: codex })('doctor', '--json');
+  assert.equal(JSON.parse(out.stdout).checks.find((x: { id: string }) => x.id === 'guard').status, 'pass');
+});
+
 test('cli: doctor and status say where no administrator locked the guard', () => {
   const { home, cli } = setup('{}');
   const run = cli.env({ PATH: `${join(home, 'none')}:/usr/bin:/bin` });
@@ -211,8 +239,24 @@ test('cli: doctor notes a signed-in worker agent missing from the user config\'s
   assert.equal(note('{}', false), undefined);
 });
 
+test('cli: doctor names each place of paused and enabled in a watch section the loader refuses, and the one command that sets a mode in their place', () => {
+  const { cli } = setup(JSON.stringify({ watch: {
+    owners: { acme: { enabled: false, repos: { 'acme/on': { enabled: true }, 'acme/held': { enabled: true } } }, beta: { repos: { 'beta/off': { enabled: false } } } },
+    repos: { 'o/r': { path: '/srv/r', enabled: true } }, paused: ['acme/held', 'O/R', 'beta/x', 'beta/off', 'gone/y'],
+  } }));
+  const { text } = JSON.parse(cli('doctor', '--json').stdout).checks.find((c: { id: string }) => c.id === 'config');
+  for (const key of ['paused', 'owners["acme"].enabled', 'owners["acme"].repos["acme/on"].enabled', 'owners["beta"].repos["beta/off"].enabled', 'repos["o/r"].enabled']) assert.ok(text.includes(`watch.${key}: unknown key`), text);
+  // The repository switched on under a switched-off owner keeps its own mode, a paused one watches, and one that was off stays so.
+  const watch = {
+    owners: { acme: { repos: { 'acme/on': { workMode: 'build' }, 'acme/held': { workMode: 'watch' } }, workMode: 'off' }, beta: { repos: { 'beta/off': { workMode: 'off' }, 'beta/x': { workMode: 'watch' } } } },
+    repos: { 'o/r': { path: '/srv/r', workMode: 'watch' } },
+  };
+  assert.equal(text.split('\n').at(-1).split(': ').slice(1).join(': '), `cedarloom config set watch '${JSON.stringify(watch)}'`);
+  assert.equal(cli('config', 'set', 'watch', JSON.stringify(watch)).status, 0);
+});
+
 test('cli: doctor names the host rules each watched repository lacks, notes a private one GitHub Free does not show, names the keys of one GitHub does not find, and fails any other failed read', () => {
-  const { home, cli } = setup(JSON.stringify({ watch: { owners: { o: { repos: { 'o/off': { enabled: false } } } } }, repos: { 'o/free': {}, 'o/gone': {}, 'o/kept': {}, 'o/part': {}, 'o/hidden': {}, 'o/bare': {}, 'o/down': {}, 'o/off': {}, 'u/none': {} } }));
+  const { home, cli } = setup(JSON.stringify({ watch: { owners: { o: { repos: { 'o/off': { workMode: 'off' } } } } }, repos: { 'o/free': {}, 'o/gone': {}, 'o/kept': {}, 'o/part': {}, 'o/hidden': {}, 'o/bare': {}, 'o/down': {}, 'o/off': {}, 'u/none': {} } }));
   const folder = copyPlugin(join(home, 'copy'));
   const list = join(home, 'claude', 'plugins', 'installed_plugins.json');
   writeFileSync(list, readFileSync(list, 'utf8').replace(JSON.stringify(join(PLUGINS, 'cedarloom')), JSON.stringify(folder)));
@@ -230,7 +274,7 @@ test('cli: doctor names the host rules each watched repository lacks, notes a pr
   assert.deepEqual(['free', 'gone', 'kept', 'part', 'hidden', 'bare', 'down'].map((r) => checks[`ruleset:o/${r}`].status), ['advice', 'fail', 'pass', 'warn', 'warn', 'fail', 'fail']);
   assert.match(checks['ruleset:o/free'].text, /own checks are the only protection there$/);
   assert.ok(checks['ruleset:o/gone'].text.includes(' repos.o/gone '), checks['ruleset:o/gone'].text);
-  assert.ok(checks['ruleset:o/gone'].text.includes('cedarloom config set watch.owners.o.repos.o/gone.enabled false'), checks['ruleset:o/gone'].text);
+  assert.ok(checks['ruleset:o/gone'].text.includes('cedarloom watch remove o/gone'), checks['ruleset:o/gone'].text);
   // Neither a repository switched off nor one the watcher does not poll gets a check.
   assert.deepEqual([checks['ruleset:o/off'], checks['ruleset:u/none']], [undefined, undefined]);
   for (const [repo, named] of [['kept', 'signedCommits'], ['part', 'main: Block force pushes'], ['part', 'classic branch protection'], ['hidden', 'may be in what is not readable: main: Block force pushes'], ['hidden', 'classic? protection'], ['bare', 'main: Restrict deletions'], ['down', 'HTTP 502']]) assert.ok(checks[`ruleset:o/${repo}`].text.includes(named), checks[`ruleset:o/${repo}`].text);

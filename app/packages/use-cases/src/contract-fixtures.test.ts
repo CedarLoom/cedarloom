@@ -31,6 +31,7 @@ const documents: [string, string, () => unknown][] = [
     'list',
     'logs',
     'measures',
+    'measures-cost',
     'measures-rows',
     'mishaps',
     'overview',

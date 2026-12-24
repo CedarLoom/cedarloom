@@ -357,6 +357,7 @@ const { appendFileSync, readFileSync } = require('node:fs');
 const [cmd, ...rest] = process.argv.slice(2);
 const all = JSON.parse(readFileSync(${JSON.stringify(state)}, 'utf8'));
 const label = rest.find((a) => a.startsWith('label='))?.slice('label='.length);
+appendFileSync(${JSON.stringify(state)} + '.calls', cmd + '\\n');
 if (cmd === 'ps') console.log(all.filter((c) => c.Config.Labels && label in c.Config.Labels).map((c) => c.Id).join('\\n'));
 else if (cmd === 'inspect') console.log(JSON.stringify(all.filter((c) => rest.includes(c.Id))));
 else if (cmd === 'stop' || cmd === 'rm') appendFileSync(${JSON.stringify(state)} + '.' + cmd, rest.at(-1) + '\\n');
@@ -429,9 +430,12 @@ test('plain provider: cleanup of a finished job removes the containers started f
   const wtC = job(c);
   writeFileSync(join(wtC, 'notes.txt'), 'only here\n');
   writeFileSync(state, JSON.stringify([container('kept', false, { 'devcontainer.local_folder': wtC })]));
+  const asked = logged('calls');
   assert.deepEqual(cleanup(c), { code: 1, out: { job: c, removed: false, reason: 'uncommitted changes in 1 paths' } });
   assert.equal(readFileSync(join(wtC, 'notes.txt'), 'utf8'), 'only here\n');
   assert.deepEqual(removedIds(), ['mine', 'composed', 'busy', 'done']);
+  // Git alone decides that a folder stays: no engine is asked for it.
+  assert.deepEqual(logged('calls'), asked);
 });
 
 test('plain provider: cleanup rewritten git file: a job whose worktree .git file points at another git folder, whose core.worktree names a host folder, is checked and removed through its own git folder, and the host folder is neither read nor touched', () => {

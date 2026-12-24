@@ -47,6 +47,13 @@
       " Minuten von app.stalePollMinutes."
     ],
     "attention.pull-needs-owner": [["pull"], " braucht Sie: ", ["reason"]],
+    "attention.round-long": [
+      "Eine Runde läuft seit ",
+      ["minutes"],
+      " Minuten, mehr als die ",
+      ["limit"],
+      " Minuten von app.stalePollMinutes."
+    ],
     "attention.task-gave-up": [["task"], " hat aufgegeben: ", ["outcome"], "."],
     "attention.usage-near": [
       ["agent"],

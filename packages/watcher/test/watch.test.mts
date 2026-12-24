@@ -57,7 +57,7 @@ const brief = (input: Unasked<BriefInput> & { reviewAfter?: BriefInput['reviewAf
 type Scope = Parameters<typeof inScope>[0];
 type Seeded = Pick<Thread, 'id' | 'bot' | 'author' | 'path' | 'url' | 'body'> & Partial<Thread>;
 const asThread = (t: Seeded): Thread => ({ comment: null, line: null, outdated: false, answeredBy: null, ...t });
-const ctx = ({ threads = () => [], ...over }: Partial<Omit<Context, 'threads'>> & { threads?: () => Seeded[] } = {}): Context => ({ paused: false, defaultHead: null, threads: () => threads().map(asThread), rules: () => ({ violations: [], unchecked: [], hidden: [] }), texts: [], trust, headDate: '2026-12-01T09:00:00Z', sessionEnd: null, running: false, waiting: false, needsOwner: { labelled: null, unlabelled: null }, resume: false, merge: true, defaultBranch: 'main', redFixes: [], contains: () => true, self: 'me', codeOwners: [], followUps: 2, labels: LABELS, ...over });
+const ctx = ({ threads = () => [], ...over }: Partial<Omit<Context, 'threads'>> & { threads?: () => Seeded[] } = {}): Context => ({ watchOnly: false, defaultHead: null, threads: () => threads().map(asThread), rules: () => ({ violations: [], unchecked: [], hidden: [] }), texts: [], trust, headDate: '2026-12-01T09:00:00Z', sessionEnd: null, running: false, waiting: false, needsOwner: { labelled: null, unlabelled: null }, resume: false, merge: true, defaultBranch: 'main', redFixes: [], contains: () => true, self: 'me', codeOwners: [], followUps: 2, labels: LABELS, ...over });
 const red = { checks: [run('checks', 'FAILURE')] };
 const [PLEASE, CHANGESETS] = RELEASE_PROVIDERS;
 // What a release pull request is to actions.release: of provider, the owner's or passed.
@@ -118,8 +118,8 @@ test('watch: the merge gate merges a green, clean pull request with merge on, an
     [{ baseRefName: 'develop' }, {}, 'wait'],
     [{ headRefName: 'release-please--branches--main' }, { release: release(PLEASE, false) }, 'skip'],
     [{ headRefName: 'changeset-release/main' }, { release: release(CHANGESETS, false) }, 'skip'],
-    [{}, { paused: true }, 'wait'],
-    [red, { paused: true }, 'wait'],
+    [{}, { watchOnly: true }, 'wait'],
+    [red, { watchOnly: true }, 'wait'],
   ];
   for (const [over, context, action] of gated) assert.equal(decide(pr(over), ctx(context)).action, action, JSON.stringify({ over, context }));
   // Merge and follow-up scope: the watcher's login, a trustedAuthors login or a code owner; anyone else is skipped, unlabelled.

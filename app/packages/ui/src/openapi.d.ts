@@ -2916,9 +2916,7 @@ export interface paths {
     };
     get: {
       parameters: {
-        query: {
-          since: '7d' | '30d' | '90d';
-          by: 'day' | 'week';
+        query?: {
           repo?: string | string[];
           owner?: string | string[];
         };
@@ -2934,7 +2932,62 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['CostReport'];
+            'application/json': components['schemas']['MergeCosts'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/cost/jobs': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query: {
+          since: '7d' | '30d' | '90d';
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['CostJobs'];
           };
         };
         /** @description Default Response */
@@ -6078,7 +6131,7 @@ export interface paths {
     get: {
       parameters: {
         query: {
-          since: '24h' | '7d' | '30d';
+          since: '24h' | '7d' | '30d' | '90d';
         };
         header?: never;
         path?: never;
@@ -6206,6 +6259,7 @@ export interface components {
         | 'attention.owner-step'
         | 'attention.poll-stale'
         | 'attention.pull-needs-owner'
+        | 'attention.round-long'
         | 'attention.task-gave-up'
         | 'attention.usage-near'
         | 'attention.verdict'
@@ -6417,6 +6471,7 @@ export interface components {
           | 'attention.owner-step'
           | 'attention.poll-stale'
           | 'attention.pull-needs-owner'
+          | 'attention.round-long'
           | 'attention.task-gave-up'
           | 'attention.usage-near'
           | 'attention.verdict'
@@ -6528,6 +6583,7 @@ export interface components {
           | 'attention.owner-step'
           | 'attention.poll-stale'
           | 'attention.pull-needs-owner'
+          | 'attention.round-long'
           | 'attention.task-gave-up'
           | 'attention.usage-near'
           | 'attention.verdict'
@@ -6653,6 +6709,7 @@ export interface components {
           | 'attention.owner-step'
           | 'attention.poll-stale'
           | 'attention.pull-needs-owner'
+          | 'attention.round-long'
           | 'attention.task-gave-up'
           | 'attention.usage-near'
           | 'attention.verdict'
@@ -6796,6 +6853,7 @@ export interface components {
         running: boolean;
         pid: number | null;
         polled: string | null;
+        began: string | null;
         ended: string | null;
         sessionProvider: string;
         maxWorkers: number | string;
@@ -6917,6 +6975,7 @@ export interface components {
           | 'attention.owner-step'
           | 'attention.poll-stale'
           | 'attention.pull-needs-owner'
+          | 'attention.round-long'
           | 'attention.task-gave-up'
           | 'attention.usage-near'
           | 'attention.verdict'
@@ -7058,6 +7117,7 @@ export interface components {
           | 'attention.owner-step'
           | 'attention.poll-stale'
           | 'attention.pull-needs-owner'
+          | 'attention.round-long'
           | 'attention.task-gave-up'
           | 'attention.usage-near'
           | 'attention.verdict'
@@ -7312,6 +7372,7 @@ export interface components {
           | 'attention.owner-step'
           | 'attention.poll-stale'
           | 'attention.pull-needs-owner'
+          | 'attention.round-long'
           | 'attention.task-gave-up'
           | 'attention.usage-near'
           | 'attention.verdict'
@@ -7420,6 +7481,7 @@ export interface components {
           | 'attention.owner-step'
           | 'attention.poll-stale'
           | 'attention.pull-needs-owner'
+          | 'attention.round-long'
           | 'attention.task-gave-up'
           | 'attention.usage-near'
           | 'attention.verdict'
@@ -7842,24 +7904,108 @@ export interface components {
         };
       }[];
     };
-    CostReportInput: {
-      periods: {
-        tokensPerMerge: number;
-        tokensPerMergeByAgent: {
-          [key: string]: number;
-        };
-        merges: number;
-        firstTryRate: number;
-        runs: {
-          tasks: number;
-        };
-        window: {
+    MergeCostsInput: {
+      weeks: {
+        /** Format: date-time */
+        since: string;
+        changes: {
           /** Format: date-time */
-          since: string;
-          /** Format: date-time */
-          until: string;
+          at: string;
+          /** @enum {string} */
+          kind: 'setting' | 'version';
+          name: string;
+        }[];
+        unsized: number;
+        sizes: {
+          all: {
+            usd: {
+              merges: number;
+              median: number | null;
+              parts: {
+                build: number;
+                review: number;
+                fix: number;
+                other: number;
+              };
+              tenth: number | null;
+              unmerged: number;
+              unknown: number;
+            };
+            tokens: {
+              merges: number;
+              median: number | null;
+              parts: {
+                build: number;
+                review: number;
+                fix: number;
+                other: number;
+              };
+              tenth: number | null;
+              unmerged: number;
+              unknown: number;
+            };
+          };
+          small: {
+            usd: {
+              merges: number;
+              median: number | null;
+              parts: {
+                build: number;
+                review: number;
+                fix: number;
+                other: number;
+              };
+              tenth: number | null;
+              unmerged: number;
+              unknown: number;
+            };
+            tokens: {
+              merges: number;
+              median: number | null;
+              parts: {
+                build: number;
+                review: number;
+                fix: number;
+                other: number;
+              };
+              tenth: number | null;
+              unmerged: number;
+              unknown: number;
+            };
+          };
+          large: {
+            usd: {
+              merges: number;
+              median: number | null;
+              parts: {
+                build: number;
+                review: number;
+                fix: number;
+                other: number;
+              };
+              tenth: number | null;
+              unmerged: number;
+              unknown: number;
+            };
+            tokens: {
+              merges: number;
+              median: number | null;
+              parts: {
+                build: number;
+                review: number;
+                fix: number;
+                other: number;
+              };
+              tenth: number | null;
+              unmerged: number;
+              unknown: number;
+            };
+          };
         };
       }[];
+      repos: string[];
+    };
+    CostJobsInput: {
       rows: {
         repo: string;
         issue: number | null;
@@ -7880,130 +8026,6 @@ export interface components {
         taskOutcome: string | null;
         taskScore: number | null;
       }[];
-      tasks: {
-        repo: string;
-        issue: number | null;
-        pr: number | null;
-        title: string | null;
-        author: string | null;
-        authorGroup: ('team' | 'outside' | 'bot') | null;
-        priority: string | null;
-        flow: string | null;
-        risk: string | null;
-        outcome: string | null;
-        /** Format: date-time */
-        start: string;
-        end: string | null;
-        reverted: string | null;
-        phases: {
-          queued: {
-            /** Format: date-time */
-            start: string;
-            end: string | null;
-          } | null;
-          claimed: {
-            /** Format: date-time */
-            start: string;
-            end: string | null;
-          } | null;
-          build: {
-            /** Format: date-time */
-            start: string;
-            end: string | null;
-          } | null;
-          push: {
-            /** Format: date-time */
-            start: string;
-            end: string | null;
-          } | null;
-          ci: {
-            /** Format: date-time */
-            start: string;
-            /** Format: date-time */
-            end: string;
-            /** @enum {string} */
-            result: 'red' | 'green';
-          }[];
-          review: {
-            /** Format: date-time */
-            start: string;
-            /** Format: date-time */
-            end: string;
-          }[];
-          fix: {
-            /** Format: date-time */
-            start: string;
-            /** Format: date-time */
-            end: string;
-          }[];
-          owner: {
-            /** Format: date-time */
-            start: string;
-            end: string | null;
-          }[];
-          merge: {
-            /** Format: date-time */
-            start: string;
-            end: string | null;
-          } | null;
-        };
-        counts: {
-          ciRed: number;
-          ciGreen: number;
-          findings: {
-            blocking: number;
-            important: number;
-            minor: number;
-          };
-          followUps: number;
-          conflicts: number;
-          questions: number;
-        };
-        jobs: {
-          kind: string;
-          agent: string | null;
-          outcome: string | null;
-          tokens:
-            | {
-                model: string;
-                account: string | null;
-                input_tokens: number;
-                output_tokens: number;
-                cache_creation_input_tokens: number;
-              }[]
-            | null;
-          calls: {
-            failed: number;
-            repeated: number;
-          } | null;
-          reason: {
-            class: string;
-            text: string;
-          } | null;
-          ownerWaits: {
-            /** Format: date-time */
-            from: string;
-            /** Format: date-time */
-            to: string;
-          }[];
-        }[];
-        score: number | null;
-        shares: {
-          time: {
-            [key: string]: number;
-          };
-          tokens: {
-            [key: string]: number;
-          } | null;
-        };
-        waits: {
-          queue: number;
-          owner: number;
-          ci: number;
-          limit: number;
-        };
-      }[];
-      repos: string[];
     };
     CostGroupsInput: {
       groups: {
@@ -8281,6 +8303,7 @@ export interface components {
           | 'attention.owner-step'
           | 'attention.poll-stale'
           | 'attention.pull-needs-owner'
+          | 'attention.round-long'
           | 'attention.task-gave-up'
           | 'attention.usage-near'
           | 'attention.verdict'
@@ -8493,6 +8516,7 @@ export interface components {
           | 'attention.owner-step'
           | 'attention.poll-stale'
           | 'attention.pull-needs-owner'
+          | 'attention.round-long'
           | 'attention.task-gave-up'
           | 'attention.usage-near'
           | 'attention.verdict'
@@ -8685,6 +8709,7 @@ export interface components {
           | 'attention.owner-step'
           | 'attention.poll-stale'
           | 'attention.pull-needs-owner'
+          | 'attention.round-long'
           | 'attention.task-gave-up'
           | 'attention.usage-near'
           | 'attention.verdict'
@@ -8922,6 +8947,7 @@ export interface components {
           | 'attention.owner-step'
           | 'attention.poll-stale'
           | 'attention.pull-needs-owner'
+          | 'attention.round-long'
           | 'attention.task-gave-up'
           | 'attention.usage-near'
           | 'attention.verdict'
@@ -9122,6 +9148,7 @@ export interface components {
           | 'attention.owner-step'
           | 'attention.poll-stale'
           | 'attention.pull-needs-owner'
+          | 'attention.round-long'
           | 'attention.task-gave-up'
           | 'attention.usage-near'
           | 'attention.verdict'
@@ -9414,6 +9441,7 @@ export interface components {
           | 'attention.owner-step'
           | 'attention.poll-stale'
           | 'attention.pull-needs-owner'
+          | 'attention.round-long'
           | 'attention.task-gave-up'
           | 'attention.usage-near'
           | 'attention.verdict'
@@ -9875,6 +9903,7 @@ export interface components {
           | 'attention.owner-step'
           | 'attention.poll-stale'
           | 'attention.pull-needs-owner'
+          | 'attention.round-long'
           | 'attention.task-gave-up'
           | 'attention.usage-near'
           | 'attention.verdict'
@@ -10335,6 +10364,7 @@ export interface components {
           | 'attention.owner-step'
           | 'attention.poll-stale'
           | 'attention.pull-needs-owner'
+          | 'attention.round-long'
           | 'attention.task-gave-up'
           | 'attention.usage-near'
           | 'attention.verdict'
@@ -10593,6 +10623,7 @@ export interface components {
         | 'attention.owner-step'
         | 'attention.poll-stale'
         | 'attention.pull-needs-owner'
+        | 'attention.round-long'
         | 'attention.task-gave-up'
         | 'attention.usage-near'
         | 'attention.verdict'
@@ -10804,6 +10835,7 @@ export interface components {
           | 'attention.owner-step'
           | 'attention.poll-stale'
           | 'attention.pull-needs-owner'
+          | 'attention.round-long'
           | 'attention.task-gave-up'
           | 'attention.usage-near'
           | 'attention.verdict'
@@ -10915,6 +10947,7 @@ export interface components {
           | 'attention.owner-step'
           | 'attention.poll-stale'
           | 'attention.pull-needs-owner'
+          | 'attention.round-long'
           | 'attention.task-gave-up'
           | 'attention.usage-near'
           | 'attention.verdict'
@@ -11040,6 +11073,7 @@ export interface components {
           | 'attention.owner-step'
           | 'attention.poll-stale'
           | 'attention.pull-needs-owner'
+          | 'attention.round-long'
           | 'attention.task-gave-up'
           | 'attention.usage-near'
           | 'attention.verdict'
@@ -11183,6 +11217,7 @@ export interface components {
         running: boolean;
         pid: number | null;
         polled: string | null;
+        began: string | null;
         ended: string | null;
         sessionProvider: string;
         maxWorkers: number | string;
@@ -11304,6 +11339,7 @@ export interface components {
           | 'attention.owner-step'
           | 'attention.poll-stale'
           | 'attention.pull-needs-owner'
+          | 'attention.round-long'
           | 'attention.task-gave-up'
           | 'attention.usage-near'
           | 'attention.verdict'
@@ -11445,6 +11481,7 @@ export interface components {
           | 'attention.owner-step'
           | 'attention.poll-stale'
           | 'attention.pull-needs-owner'
+          | 'attention.round-long'
           | 'attention.task-gave-up'
           | 'attention.usage-near'
           | 'attention.verdict'
@@ -11699,6 +11736,7 @@ export interface components {
           | 'attention.owner-step'
           | 'attention.poll-stale'
           | 'attention.pull-needs-owner'
+          | 'attention.round-long'
           | 'attention.task-gave-up'
           | 'attention.usage-near'
           | 'attention.verdict'
@@ -11807,6 +11845,7 @@ export interface components {
           | 'attention.owner-step'
           | 'attention.poll-stale'
           | 'attention.pull-needs-owner'
+          | 'attention.round-long'
           | 'attention.task-gave-up'
           | 'attention.usage-near'
           | 'attention.verdict'
@@ -12229,24 +12268,108 @@ export interface components {
         };
       }[];
     };
-    CostReport: {
-      periods: {
-        tokensPerMerge: number;
-        tokensPerMergeByAgent: {
-          [key: string]: number;
-        };
-        merges: number;
-        firstTryRate: number;
-        runs: {
-          tasks: number;
-        };
-        window: {
+    MergeCosts: {
+      weeks: {
+        /** Format: date-time */
+        since: string;
+        changes: {
           /** Format: date-time */
-          since: string;
-          /** Format: date-time */
-          until: string;
+          at: string;
+          /** @enum {string} */
+          kind: 'setting' | 'version';
+          name: string;
+        }[];
+        unsized: number;
+        sizes: {
+          all: {
+            usd: {
+              merges: number;
+              median: number | null;
+              parts: {
+                build: number;
+                review: number;
+                fix: number;
+                other: number;
+              };
+              tenth: number | null;
+              unmerged: number;
+              unknown: number;
+            };
+            tokens: {
+              merges: number;
+              median: number | null;
+              parts: {
+                build: number;
+                review: number;
+                fix: number;
+                other: number;
+              };
+              tenth: number | null;
+              unmerged: number;
+              unknown: number;
+            };
+          };
+          small: {
+            usd: {
+              merges: number;
+              median: number | null;
+              parts: {
+                build: number;
+                review: number;
+                fix: number;
+                other: number;
+              };
+              tenth: number | null;
+              unmerged: number;
+              unknown: number;
+            };
+            tokens: {
+              merges: number;
+              median: number | null;
+              parts: {
+                build: number;
+                review: number;
+                fix: number;
+                other: number;
+              };
+              tenth: number | null;
+              unmerged: number;
+              unknown: number;
+            };
+          };
+          large: {
+            usd: {
+              merges: number;
+              median: number | null;
+              parts: {
+                build: number;
+                review: number;
+                fix: number;
+                other: number;
+              };
+              tenth: number | null;
+              unmerged: number;
+              unknown: number;
+            };
+            tokens: {
+              merges: number;
+              median: number | null;
+              parts: {
+                build: number;
+                review: number;
+                fix: number;
+                other: number;
+              };
+              tenth: number | null;
+              unmerged: number;
+              unknown: number;
+            };
+          };
         };
       }[];
+      repos: string[];
+    };
+    CostJobs: {
       rows: {
         repo: string;
         issue: number | null;
@@ -12267,130 +12390,6 @@ export interface components {
         taskOutcome: string | null;
         taskScore: number | null;
       }[];
-      tasks: {
-        repo: string;
-        issue: number | null;
-        pr: number | null;
-        title: string | null;
-        author: string | null;
-        authorGroup: ('team' | 'outside' | 'bot') | null;
-        priority: string | null;
-        flow: string | null;
-        risk: string | null;
-        outcome: string | null;
-        /** Format: date-time */
-        start: string;
-        end: string | null;
-        reverted: string | null;
-        phases: {
-          queued: {
-            /** Format: date-time */
-            start: string;
-            end: string | null;
-          } | null;
-          claimed: {
-            /** Format: date-time */
-            start: string;
-            end: string | null;
-          } | null;
-          build: {
-            /** Format: date-time */
-            start: string;
-            end: string | null;
-          } | null;
-          push: {
-            /** Format: date-time */
-            start: string;
-            end: string | null;
-          } | null;
-          ci: {
-            /** Format: date-time */
-            start: string;
-            /** Format: date-time */
-            end: string;
-            /** @enum {string} */
-            result: 'red' | 'green';
-          }[];
-          review: {
-            /** Format: date-time */
-            start: string;
-            /** Format: date-time */
-            end: string;
-          }[];
-          fix: {
-            /** Format: date-time */
-            start: string;
-            /** Format: date-time */
-            end: string;
-          }[];
-          owner: {
-            /** Format: date-time */
-            start: string;
-            end: string | null;
-          }[];
-          merge: {
-            /** Format: date-time */
-            start: string;
-            end: string | null;
-          } | null;
-        };
-        counts: {
-          ciRed: number;
-          ciGreen: number;
-          findings: {
-            blocking: number;
-            important: number;
-            minor: number;
-          };
-          followUps: number;
-          conflicts: number;
-          questions: number;
-        };
-        jobs: {
-          kind: string;
-          agent: string | null;
-          outcome: string | null;
-          tokens:
-            | {
-                model: string;
-                account: string | null;
-                input_tokens: number;
-                output_tokens: number;
-                cache_creation_input_tokens: number;
-              }[]
-            | null;
-          calls: {
-            failed: number;
-            repeated: number;
-          } | null;
-          reason: {
-            class: string;
-            text: string;
-          } | null;
-          ownerWaits: {
-            /** Format: date-time */
-            from: string;
-            /** Format: date-time */
-            to: string;
-          }[];
-        }[];
-        score: number | null;
-        shares: {
-          time: {
-            [key: string]: number;
-          };
-          tokens: {
-            [key: string]: number;
-          } | null;
-        };
-        waits: {
-          queue: number;
-          owner: number;
-          ci: number;
-          limit: number;
-        };
-      }[];
-      repos: string[];
     };
     CostGroups: {
       groups: {
@@ -12668,6 +12667,7 @@ export interface components {
           | 'attention.owner-step'
           | 'attention.poll-stale'
           | 'attention.pull-needs-owner'
+          | 'attention.round-long'
           | 'attention.task-gave-up'
           | 'attention.usage-near'
           | 'attention.verdict'
@@ -12880,6 +12880,7 @@ export interface components {
           | 'attention.owner-step'
           | 'attention.poll-stale'
           | 'attention.pull-needs-owner'
+          | 'attention.round-long'
           | 'attention.task-gave-up'
           | 'attention.usage-near'
           | 'attention.verdict'
@@ -13072,6 +13073,7 @@ export interface components {
           | 'attention.owner-step'
           | 'attention.poll-stale'
           | 'attention.pull-needs-owner'
+          | 'attention.round-long'
           | 'attention.task-gave-up'
           | 'attention.usage-near'
           | 'attention.verdict'
@@ -13309,6 +13311,7 @@ export interface components {
           | 'attention.owner-step'
           | 'attention.poll-stale'
           | 'attention.pull-needs-owner'
+          | 'attention.round-long'
           | 'attention.task-gave-up'
           | 'attention.usage-near'
           | 'attention.verdict'
@@ -13517,6 +13520,7 @@ export interface components {
           | 'attention.owner-step'
           | 'attention.poll-stale'
           | 'attention.pull-needs-owner'
+          | 'attention.round-long'
           | 'attention.task-gave-up'
           | 'attention.usage-near'
           | 'attention.verdict'
@@ -13809,6 +13813,7 @@ export interface components {
           | 'attention.owner-step'
           | 'attention.poll-stale'
           | 'attention.pull-needs-owner'
+          | 'attention.round-long'
           | 'attention.task-gave-up'
           | 'attention.usage-near'
           | 'attention.verdict'
@@ -14270,6 +14275,7 @@ export interface components {
           | 'attention.owner-step'
           | 'attention.poll-stale'
           | 'attention.pull-needs-owner'
+          | 'attention.round-long'
           | 'attention.task-gave-up'
           | 'attention.usage-near'
           | 'attention.verdict'
@@ -14730,6 +14736,7 @@ export interface components {
           | 'attention.owner-step'
           | 'attention.poll-stale'
           | 'attention.pull-needs-owner'
+          | 'attention.round-long'
           | 'attention.task-gave-up'
           | 'attention.usage-near'
           | 'attention.verdict'

@@ -197,13 +197,15 @@ export function cleanupMode(args: string[]): Mode {
 // worktree's own .git file. So is a worktree whose .git is a folder other than its git folder, a repository made in it, which no check
 // here reads. Before a go, a linked worktree's .git file points at its git folder again (repoint), as git worktree remove refuses one
 // that does not point back.
-export function decide(id: string, job: Origin & Checkout, mode: Mode): { out: Kept } | { salvaged?: string } {
+// check: only answers out where the folder stays, from git alone, changing nothing.
+export function decide(id: string, job: Origin & Checkout, mode: Mode, check = false): { out: Kept } | { salvaged?: string } {
   const keep = (reason: string) => ({ out: { job: id, removed: false as const, reason, ...(mode.dryRun ? { dryRun: true as const } : {}) } });
   if (existsSync(job.worktree)) {
     if (typeof job.gitDir !== 'string' || !isAbsolute(job.gitDir)) return keep(`its job.json names no git folder (gitDir), and ${job.repo} has no worktree at ${job.worktree}; remove that folder by hand`);
     if (lstatSync(join(job.worktree, '.git'), { throwIfNoEntry: false })?.isDirectory() && real(join(job.worktree, '.git')) !== real(job.gitDir)) return keep('its .git is a repository of its own, not the git folder its start recorded');
   }
   const kept = held(job);
+  if (check) return kept && (!mode.salvage || !kept.salvageable) ? keep(kept.reason) : {};
   if (mode.dryRun) {
     if (!kept) return { out: { job: id, removed: false, dryRun: true, wouldRemove: true } };
     const refused = kept.salvageable ? refusal(job.worktree, gitOf(job)) : kept.reason;

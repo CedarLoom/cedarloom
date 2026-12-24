@@ -1,15 +1,14 @@
 import {
   type CostGroups,
   type CostGroupsQuery,
-  type CostReport,
-  type CostWindow,
+  type CostJobs,
   type Flow,
   flowWaits,
   JobRows,
   MeasureRows,
   Measures,
   type MeasureWindow,
-  PeriodMeasures,
+  MergeCosts,
   ReportData,
   type Report,
   ReportGroups,
@@ -19,7 +18,6 @@ import { z } from 'zod';
 import { type Exec } from './command-runner.ts';
 import type { Opened } from './opened.ts';
 import { type RepoScope, scopeFlags, whole } from './command-output.ts';
-import { taskList } from './watcher-control.ts';
 
 // Whether the scope counts an item of `repo`, as cedarloom measures does: GitHub names ignore case.
 const counts = ({ repos, owners }: RepoScope, repo: string): boolean => {
@@ -34,47 +32,14 @@ const counts = ({ repos, owners }: RepoScope, repo: string): boolean => {
 // The distinct repositories of the jobs, in the order of their first job.
 const reposOf = (rows: readonly { repo: string }[]): string[] => [...new Set(rows.map(({ repo }) => repo))];
 
-/**
- * The tune measures of the window per period for the scope and per job, from `cedarloom measures --json`,
- * the task records of the scope that ended with an outcome between the first period's start and the last one's end, and
- * the repositories of the jobs; the first refusal of the three reads.
- */
-export const costReport = async (
-  exec: Exec,
-  { since, by }: CostWindow,
-  scope: RepoScope,
-): Promise<Opened<CostReport>> => {
-  const window = ['measures', '--json', '--since', since];
-  const reads = [
-    whole(exec, 'cedarloom', [...window, '--by', by, ...scopeFlags(scope)], PeriodMeasures),
-    whole(exec, 'cedarloom', [...window, '--rows'], JobRows),
-    taskList(exec),
-  ] as const;
-  // Every read settles first, so a refusal stands before the rejection of a read after it.
-  await Promise.allSettled(reads);
-  const periods = await reads[0];
-  if (!periods.ok) return periods;
-  const rows = await reads[1];
-  if (!rows.ok) return rows;
-  const tasks = await reads[2];
-  if (!tasks.ok) return tasks;
-  const [first, last] = [periods.value[0], periods.value.at(-1)];
-  const ended = ({ outcome, end }: TaskRecords[number]): boolean =>
-    outcome !== null &&
-    end !== null &&
-    first !== undefined &&
-    last !== undefined &&
-    end >= first.window.since &&
-    end < last.window.until;
-  return {
-    ok: true,
-    value: {
-      periods: periods.value,
-      rows: rows.value.filter(({ repo }) => counts(scope, repo)),
-      tasks: tasks.value.tasks.filter((task) => counts(scope, task.repo) && ended(task)),
-      repos: reposOf(rows.value),
-    },
-  };
+/** What a merged pull request of the scope cost per week, from `cedarloom measures --cost --json`. */
+export const mergeCosts = (exec: Exec, scope: RepoScope): Promise<Opened<MergeCosts>> =>
+  whole(exec, 'cedarloom', ['measures', '--cost', '--json', ...scopeFlags(scope)], MergeCosts);
+
+/** The jobs that ended in the window, from `cedarloom measures --json --rows`. */
+export const costJobs = async (exec: Exec, since: MeasureWindow): Promise<Opened<CostJobs>> => {
+  const rows = await whole(exec, 'cedarloom', ['measures', '--json', '--since', since, '--rows'], JobRows);
+  return rows.ok ? { ok: true, value: { rows: rows.value } } : rows;
 };
 
 // Per UTC day of the measures, the pull requests opened at their push's end, the changes merged and reverted, and the jobs
