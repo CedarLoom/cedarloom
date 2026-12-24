@@ -11,6 +11,12 @@
 - [Settings](https://cedarloom.github.io/cedarloom/settings): every key of `cedarloom.json`
 - [Skills](https://cedarloom.github.io/cedarloom/skills): the skills of the `cedarloom` plugin
 
+## Guides
+
+- [Your first change with CedarLoom](https://cedarloom.github.io/cedarloom/guides/your-first-change): from install to a pull request you understand
+- [Let CedarLoom build your tickets](https://cedarloom.github.io/cedarloom/guides/let-cedarloom-build-your-tickets): set up a repository, start the watcher and follow one ticket to its pull request
+- [Write a ticket an agent can build](https://cedarloom.github.io/cedarloom/guides/write-a-ticket): a thin ticket, what is missing, and the same ticket refined
+
 ## Optional
 
 - [The plugin](https://cedarloom.github.io/cedarloom/reference/plugins): the agents, the features and the model map

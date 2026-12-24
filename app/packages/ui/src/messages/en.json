@@ -2114,7 +2114,7 @@
           "work": ["Work"],
           "monitor": ["Monitor"],
           "extensions": ["Extensions"],
-          "links": ["GitHub"],
+          "links": ["Links"],
           "other": ["Setup"]
         }
       ]
@@ -2176,7 +2176,7 @@
         "select",
         {
           "views": ["View"],
-          "links": ["GitHub"],
+          "links": ["Links"],
           "actions": ["Actions"],
           "suggested": ["Suggested"],
           "repos": ["Repositories"],
@@ -2201,6 +2201,7 @@
           "bug": ["issue feedback github"],
           "releases": ["changelog release notes version"],
           "repo": ["github repository source cedarloom"],
+          "support": ["sponsor donate money"],
           "theme": ["switch appearance color mode dark light"],
           "doctor": ["checks health diagnose setup"],
           "other": [["link"]]
@@ -2906,7 +2907,13 @@
       [
         "link",
         "select",
-        { "repo": ["GitHub"], "releases": ["What's new"], "bug": ["Report a bug"], "other": [["link"]] }
+        {
+          "repo": ["GitHub"],
+          "releases": ["What's new"],
+          "bug": ["Report a bug"],
+          "support": ["Support this project"],
+          "other": [["link"]]
+        }
       ]
     ],
     "ui.skip": ["Skip to the main content"],

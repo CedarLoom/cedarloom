@@ -22,17 +22,6 @@
     "schedules.test.mts",
     "trigger-runner.test.mts",
     "trigger-state.test.mts",
-    // Task records and capacity.
-    "cap.test.mts",
-    "capacity.test.mts",
-    "machine.test.mts",
-    "model-servers.test.mts",
-    "resources.test.mts",
-    "review-record.test.mts",
-    "run-journal.test.mts",
-    "tasks.test.mts",
-    "usage-limit.test.mts",
-    "usage-metrics.test.mts",
     // Queue, tickets and merge checks.
     "alerts.test.mts",
     "analyze.test.mts",

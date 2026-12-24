@@ -1,0 +1,162 @@
+---
+slug: /guides/write-a-ticket
+title: Write a ticket an agent can build
+description: Take a thin ticket, find what is missing, and refine it until an agent can build it without guessing.
+---
+
+# Write a ticket an agent can build
+
+At the end, you have turned a three-word ticket into one that an agent can build without guessing.
+
+## Before you start
+
+You need:
+
+- the `trail-notes` project from [Your first change with CedarLoom](/guides/your-first-change), or a ticket of your own
+- the CedarLoom plugin and the `cedarloom` command (`npm install --global @cedarloom/cli`)
+
+Run the commands in the project folder.
+
+## Step 1: Look at a thin ticket
+
+Here is a ticket as people often write it:
+
+```text
+Sort the list
+```
+
+You know what you mean. An agent has to guess:
+
+- Sort by what: the name or the distance?
+- In which direction?
+- Always, or only when someone asks for it?
+- How does anyone see that it works?
+
+Each guess can be wrong, and you find out only when you read the pull request.
+
+## Step 2: Answer the questions
+
+Write down one answer per question. For `trail-notes`:
+
+- By distance, the longest first.
+- Only with the option `--longest-first`. Without it, the order stays as it is.
+- The first line then shows Mill Path, the longest trail.
+
+If you cannot answer a question, the ticket is not ready. Decide first, or ask the person who can.
+
+## Step 3: Write the ticket
+
+Put the answers into this form. Save it outside the project, so it does not end up in a commit:
+
+```sh
+cat > ../ticket.md <<'END'
+**Goal:** `node index.mjs --longest-first` prints the trails from the longest to the shortest, with the total last.
+
+**Why:** With more than a few trails, the longest one is hard to find.
+
+**Done when:**
+
+- `node index.mjs --longest-first` lists Mill Path first, then Heron Loop, then Ridge Walk. Check: `node index.mjs --longest-first | head -1 | grep "Mill Path"`
+- A test sorts a list with a function named `longestFirst`. Check: `grep -q longestFirst trails.test.mjs && npm test`
+
+**Risk:** routine (output of one command, easy to undo)
+
+**Size:** S
+
+**Not in scope:** Sorting by name, and any change to the order without the option.
+END
+```
+
+What each part does:
+
+| Part | What to write |
+|---|---|
+| Goal | What is true when the work is done. Name the exact command, page or text. |
+| Why | The reason. It helps the agent choose where you left something open. Optional. |
+| Done when | One to six points, each with a command after `Check:`. The command fails today and passes when the point is done. |
+| Risk | How bad a mistake could be: `routine`, `elevated` or `critical`, with the reason. |
+| Size | `S`, `M` or `L`, for small, medium or large. If the work needs more than one pull request, write two tickets. |
+| Not in scope | What the agent should leave alone. Optional. |
+
+## Step 4: Check the ticket
+
+First check the thin ticket, to see what the command reports:
+
+```sh
+echo "Sort the list" > ../thin.md
+cedarloom ready-check ../thin.md
+```
+
+You should see what is missing:
+
+```text
+size: no Size line, not S, M or L
+done: 0 items, not 1 to 6
+```
+
+Now check yours:
+
+```sh
+cedarloom ready-check ../ticket.md
+```
+
+It should print nothing. That means the ticket passed.
+
+The command checks the form: a size, points with a check, no open question, at most 200 words. It cannot tell whether your goal is the right one.
+
+## Step 5: Run the checks before the work
+
+If every check passes already, the work is done or the checks prove nothing. The next command runs the `Check:` commands on your main branch as it is on GitHub. Use it only on a ticket whose commands you trust:
+
+```sh
+git fetch
+git remote set-head origin --auto
+cedarloom ready-check ../ticket.md --red-first
+```
+
+The second command names `main`, your main branch. The third should print nothing: at least one check still fails, so there is work to do.
+
+## Step 6: File the ticket
+
+```sh
+gh issue create --title "Sort the trails by distance" --body-file ../ticket.md
+```
+
+You should see the link of the new issue.
+
+To have it built, follow [Let CedarLoom build your tickets](/guides/let-cedarloom-build-your-tickets). If you have set up this repository there already, two commands are enough, with your GitHub name and the number of the issue:
+
+```sh
+cedarloom start
+cedarloom ready you/trail-notes#4
+```
+
+Not every ticket needs this form. The watcher's default flow also takes a ticket in free text. If the text is too thin, it asks you on the issue whether to refine it first (`A`) or build it as it is (`B`). The form pays off when a wrong guess costs you more than writing these lines.
+
+## Step 7: Or let an agent refine it
+
+An agent can do steps 2 to 4 with you. It works on an issue that exists, so file the thin ticket first:
+
+```sh
+gh issue create --title "Sort the list" --body "Sort the list"
+```
+
+Start Claude Code in the project folder and type this, with your GitHub name and the number of that issue:
+
+```text
+/refine you/trail-notes#5
+```
+
+It reads the issue and the code, and asks you the open questions in one message, each with a recommended answer. Then it shows you the new text. It changes the issue only after you say yes.
+
+If the watcher runs for this repository, you can add two labels to the issue instead: `cl:refine` and `cl:ready-for-agent`. A worker then rewrites the text, and the build follows without waiting for your yes. With `cl:refine` alone, the work stops after the new text, so you can read it first.
+
+## If it does not work
+
+- **`open question (decide it before ready)`**: a line in your ticket ends with a question mark. Write the decision instead.
+- **`no Check: with the command in a code span`**: the command needs backticks around it, as in the ticket above.
+- **`has no origin/HEAD`**: run `git remote set-head origin --auto`, as in step 5.
+
+## Next
+
+[Lifecycle](/lifecycle): what happens to a ticket between the ready label and the merge.
