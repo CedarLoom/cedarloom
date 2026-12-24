@@ -15,7 +15,7 @@ import { logReady, readyDecision, type ReadyPass } from '@cedarloom/config/ready
 import { logBodyEdit, logRemoval } from '@cedarloom/config/removal-log';
 import { ownerLabels } from '@cedarloom/config/guard-calls';
 import { DEFAULT_AGENT, HOSTS } from '@cedarloom/hosts/registry';
-import { OVER } from '@cedarloom/config/guard-names';
+import { OVER, watchedBy } from '@cedarloom/config/guard-names';
 import { logActions } from './action-log.mts';
 import type { Edited } from './body-edit.mts';
 import { unmarked } from './comment.mts';
@@ -66,6 +66,7 @@ export async function decide(rawInput: string | (() => Promise<string>), loaded:
     const allow = (action: Guarded, thing?: string | null) => !('warning' in loaded) && loaded.settings.passes(action, thing);
     // A config it could not load names no owner's label: every label a call names counts as one.
     ownerLabels('warning' in loaded ? null : loaded.settings.owners);
+    watchedBy('warning' in loaded ? () => false : loaded.settings.watches);
     shellTool(input?.tool_name, env);
     // The consent lookup runs once per command, and only for a removal it would refuse.
     let consent: Promise<boolean> | undefined;

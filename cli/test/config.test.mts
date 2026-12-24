@@ -18,7 +18,7 @@ test('config: its arguments, and the wrong ones refused', async () => {
     [['config', 'set', 'repos.o/site.rules.extra', '"/home/me/rules.md"'], { name: 'config set', scope: 'user', key: ['repos', 'o/site', 'rules', 'extra'], value: '/home/me/rules.md' }],
     [['config', 'set', 'watch.owners.CedarLoom.repos.CedarLoom/cedarloom.github.io.priority', 'high'], { name: 'config set', scope: 'user', key: ['watch', 'owners', 'CedarLoom', 'repos', 'CedarLoom/cedarloom.github.io', 'priority'], value: 'high' }],
     [['config', 'set', 'watch.repos.o/site.priority.io.path', '/srv/site'], { name: 'config set', scope: 'user', key: ['watch', 'repos', 'o/site.priority.io', 'path'], value: '/srv/site' }],
-    [['config', 'set', 'watch.repos.o/site.github.io.enabled', 'false'], { name: 'config set', scope: 'user', key: ['watch', 'repos', 'o/site.github.io', 'enabled'], value: false }],
+    [['config', 'set', 'watch.repos.o/site.github.io.workMode', 'off'], { name: 'config set', scope: 'user', key: ['watch', 'repos', 'o/site.github.io', 'workMode'], value: 'off' }],
   ], [
     ['config', 'set', 'a..b', '1'], ['config', 'set', '__proto__.maxWorkers', '1'], ['config', 'set', 'merge'],
     ['config', 'set', '--scope', 'team', 'merge', 'true'], ['config', 'set', '--scope', 'local', 'merge'], ['config', 'set', '--scope']
@@ -35,8 +35,8 @@ test('cli: config set writes only what the loader accepts, and names the user co
 
   const set = cli('config', 'set', 'watch.cleanupTime', '04:30');
   assert.equal(set.status, 0, set.stderr);
-  assert.equal(cli('pause', 'acme/site').status, 0);
-  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { maxWorkers: 2, watch: { cleanupTime: '04:30', paused: ['acme/site'] } });
+  assert.equal(cli('watch', 'add', 'acme').status, 0);
+  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { maxWorkers: 2, watch: { cleanupTime: '04:30', owners: { acme: {} } } });
 });
 
 test('cli: config set keeps the file it replaces as cedarloom.json.bak with its mode, writes the new file with that mode, a new file private in a private folder and without backup, and a refused set writes none', () => {

@@ -1,13 +1,12 @@
 // The reads of a polled repository that are due after its pull requests: chains, issues, triggers, plans, reverts, analysis and alerts.
 import { inScope } from '@cedarloom/config/config';
 import { checkStates } from '@cedarloom/config/merge';
-import { inActiveHours, triggerState } from '@cedarloom/config/triggers';
+import { inActiveHours, inMode, triggerState } from '@cedarloom/config/triggers';
 import { budget } from '@cedarloom/providers/registry';
 import { headChecks, log, message, note, noteHeld, repositoryOf } from '../common.mts';
 import { pollDequeued } from '../dequeue.mts';
 import { chose } from '../ends.mts';
 import { pollIssues, pollLabelRuns, releaseStaleClaims } from '../issues.mts';
-import { PAUSED } from '../merge/comments.mts';
 import { pollPlans } from '../plan.mts';
 import { pollAfterMerge } from '../records/closed.mts';
 import { pollAnalyze } from '../runs.mts';
@@ -20,35 +19,37 @@ import type { RepoPoll } from './repo.mts';
 
 // The reads of the repository that are due after its pull requests: chains, issues, triggers, plans, reverts, analysis and alerts.
 export function pollDue(r: RepoPoll) {
-  const { repo, poll, cfg, base, defaultHead, prs, clone, writes, paused, queued, alertsDue, issuesDue, configRead } = r;
+  const { repo, poll, cfg, base, defaultHead, prs, clone, writes, mode, watchOnly, queued, alertsDue, issuesDue, configRead } = r;
+  // Only the mode build takes new work: a chain's next flow, a queued issue and an accepted plan too, which no trigger starts.
+  const builds = mode === 'build', held = `held: ${inMode(mode)}`;
   // The next flows of chains whose runs ended (followChains), with the ready issues' read and before every other issue read, so the issue a
   // chain's run kept goes to its next run first, whatever trigger is on.
-  if (issuesDue && !paused) try { followChains(repo, clone, base, cfg, writes, poll); } catch (e) { note(poll, `${repo} flow chains`, message(e), 'error'); }
+  if (issuesDue && builds) try { followChains(repo, clone, base, cfg, writes, poll); } catch (e) { note(poll, `${repo} flow chains`, message(e), 'error'); }
   // Refine and shape issues with the ready issues' read, while the default trigger of that name is on and within its activeHours; before
   // them, so a run whose claim was not labelled still holds its issue from a ready start (takenIn).
   for (const role of LABEL_RUNS) {
     const trigger = cfg.flow.triggers[role]!;
     if (!issuesDue || !triggerState(cfg, role).on || !inActiveHours(trigger, new Date())) continue;
-    if (paused) noteHeld(poll, `${repo} ${role} issues`, `held: ${PAUSED}`);
-    else try { pollLabelRuns(role, repo, clone, base, cfg, writes, poll); } catch (e) { note(poll, `${repo} ${role} issues`, message(e), 'error'); }
+    try { pollLabelRuns(role, repo, clone, base, cfg, writes, poll); } catch (e) { note(poll, `${repo} ${role} issues`, message(e), 'error'); }
   }
   // Security alerts and ready issues, every 10 minutes: on the first poll at least that long after the last read; ready issues also on `poll`.
   // The owner's queued issues on every poll, with the default trigger implement on or off; the labelled ones when their read is due, while
   // implement is on and within its activeHours.
   const ready = cfg.flow.triggers['implement']!;
-  const readyIsOn = triggerState(cfg, 'implement').on, readyOn = readyIsOn && inActiveHours(ready, new Date());
+  const { on: readyIsOn, mode: readyHeld } = triggerState(cfg, 'implement'), readyOn = readyIsOn && inActiveHours(ready, new Date());
   const labelled = readyOn && issuesDue;
-  if ((labelled || queued.length) && paused) noteHeld(poll, `${repo} ready issues`, `held: ${PAUSED}`);
-  else if (labelled || queued.length) {
+  if (!builds && ((issuesDue && readyHeld) || queued.length)) {
+    noteHeld(poll, `${repo} ready issues`, held);
+    poll.readyWaits.delete(repo.toLowerCase());
+  } else if (labelled || queued.length) {
     try { pollIssues(repo, clone, base, defaultHead?.oid, prs, cfg, writes, poll, queued, labelled); } catch (e) { note(poll, `${repo} ready issues`, message(e), 'error'); }
   } else if (configRead && !readyOn) poll.readyWaits.delete(repo.toLowerCase());
   // The user triggers, with the ready issues' read, after them: an issue a ready run took is held from a trigger's run.
-  if (issuesDue && paused) noteHeld(poll, `${repo} triggers`, `held: ${PAUSED}`);
-  else if (issuesDue) try { fireTriggers(repo, clone, base, cfg, writes, poll); } catch (e) { note(poll, `${repo} triggers`, message(e), 'error'); }
+  if (issuesDue) try { fireTriggers(repo, clone, base, cfg, writes, poll); } catch (e) { note(poll, `${repo} triggers`, message(e), 'error'); }
   // Issue claims no worker, run or heartbeat holds, with the ready issues' read.
-  if (issuesDue && !paused) try { releaseStaleClaims(repo, cfg, poll); } catch (e) { note(poll, `${repo} issue claims`, message(e), 'error'); }
-  // Accepted plans, with the ready issues' read.
-  if (issuesDue && paused) note(poll, `${repo} plans`, `held: ${PAUSED}`);
+  if (issuesDue && !watchOnly) try { releaseStaleClaims(repo, cfg, poll); } catch (e) { note(poll, `${repo} issue claims`, message(e), 'error'); }
+  // Accepted plans, with the ready issues' read; the mode's line stands for the chains, refine and shape issues and triggers above too.
+  if (issuesDue && !builds) note(poll, `${repo} plans, chains and triggers`, held);
   else if (issuesDue) try { pollPlans({ repo, gh: budget, ready: readyIsOn, trustedAuthors: cfg.trustedAuthors, appBot: poll.appBot, own: cfg.answers.plans.elevated !== 'ask', inScope: (kind) => inScope(cfg.scopes.plans, kind), log, chose: (n, kind) => chose({ repo, n, kind: 'plan accepted', ask: 'never', reason: `a ${kind} plan` }, null, cfg.answers) }); } catch (e) { note(poll, `${repo} plans`, message(e), 'error'); }
   // Reverts of recent merges, with the ready issues' read.
   if (issuesDue) try { pollAfterMerge(repo, clone, base); } catch (e) { note(poll, `${repo} reverts and fixes after merge`, message(e), 'warn'); }
@@ -56,10 +57,10 @@ export function pollDue(r: RepoPoll) {
   if (issuesDue) try { pollDequeued(repo, poll); } catch (e) { note(poll, `${repo} queued tasks`, message(e), 'warn'); }
   // The weekly analysis, on each poll that read the config.
   if (configRead) try { pollAnalyze(repo, clone, base, cfg, poll); } catch (e) { note(poll, `${repo} analyze run`, message(e), 'error'); }
-  // Failed scheduled and deploy runs on the default branch, every 10 minutes, with alerts on or off and in a paused repository too.
+  // Failed scheduled and deploy runs on the default branch, every 10 minutes, with alerts on or off and in every mode.
   if (alertsDue) try { pollWorkflows(repo, base, poll); } catch (e) { note(poll, `${repo} workflow runs`, message(e), 'error'); }
   if (alertsDue && configRead) r.tellRules();
-  if (cfg.alerts.enabled && alertsDue) pollAlerts(repo, clone, base, prs, (n) => failing(r, n), cfg, poll, paused);
+  if (cfg.alerts.enabled && alertsDue) pollAlerts(repo, clone, base, prs, (n) => failing(r, n), cfg, poll);
 }
 // The red checks of the newest commit of open pull request n that its base branch requires, or each red one where it requires none by
 // name. A check bound to an app counts from that app, or as a commit status, which names none (branch-check.mts checkPull). All of its checks,
