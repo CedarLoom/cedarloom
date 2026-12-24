@@ -82,6 +82,8 @@ export const pageReads = (gh: (...args: string[]) => string, asks: PageAsk[]): (
     const blocks = (at: string, number: number, { blocking: { nodes } }: Blocks) => blocking.set(`${at.toLowerCase()}#${number}`, { repo: at, number, blocks: nodes.map((b): Blocker => ({ repo: b.repository.nameWithOwner, number: b.number, state: b.state })) });
     const pullOf = (n: number) => { const p = r[`p${n}`] as PullNode | null | undefined; return p ? [{ number: n, p }] : []; };
     const { file } = r as FileNode;
+    // A field that failed is no missing one: what it is part of is left out, so it is asked for again.
+    const gave = (...names: string[]) => facts && !names.some((name) => (r['failed'] as unknown[]).includes(name));
     return {
       issues: labels.map(({ first }, k) => {
         const { totalCount, nodes } = r[`l${k}`] as Nodes<IssueNode> & { totalCount: number };
@@ -102,9 +104,8 @@ export const pageReads = (gh: (...args: string[]) => string, asks: PageAsk[]): (
       }) })),
       comments: pulls.flatMap(pullOf).flatMap(({ number, p }) => (p.comments && p.comments.totalCount <= 100 ? [{ number, comments: p.comments.nodes.map((c) => ({ author: actorLogin(c.author), body: c.body })) }] : [])),
       blocking: [...blocking.values()],
-      ...(facts ? { facts: factsOf(r as unknown as FactsNode) } : {}),
-      // A file that failed is no missing one: it is left out, so it is asked for again.
-      ...(facts && !(r['failed'] as unknown[]).includes('file') ? { file: !file || !('text' in file) ? null : typeof file.text !== 'string' || file.isTruncated ? false : file.text } : {}),
+      ...(gave('latestRelease', 'defaultBranchRef', 'refs') ? { facts: factsOf(r as unknown as FactsNode) } : {}),
+      ...(gave('file') ? { file: !file || !('text' in file) ? null : typeof file.text !== 'string' || file.isTruncated ? false : file.text } : {}),
     };
   });
 };

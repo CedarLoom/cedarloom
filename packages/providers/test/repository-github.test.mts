@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
 import { githubIssues } from '../src/tracker/github/issues.mts';
+import { pageReads } from '../src/tracker/github/page-reads.mts';
 import { github, githubLinks } from '../src/tracker/github/repository.mts';
 import { AGENT_LINE } from '@cedarloom/shared/thread';
 
@@ -413,4 +414,21 @@ test('github repositorySettings: a 404 is a switch that is off for an admin alon
     immutableReleases: null, autoMerge: null, deleteMergedBranches: null, dependencyAlerts: null, dependencyUpdates: null, secretScanning: null, pushProtection: null, pinnedActions: null,
   });
   assert.throws(() => settings(admin, { 'orgs/o': 'gh: Server Error (HTTP 500)' }), /gh failed/);
+});
+
+test('github openPullRequests: each listed pull request has the paths of its first files and their count', () => {
+  const pull = { number: 1, author: null, labels: { nodes: [] }, reviewDecision: null, commits: { nodes: [] }, changedFiles: 101, files: { nodes: [{ path: 'src/a.ts' }] } };
+  const [open] = github(() => JSON.stringify({ data: { r0: { pullRequests: { totalCount: 1, nodes: [pull] }, defaultBranchRef: null } } })).openPullRequests([{ repo: 'o/r', list: 5 }]);
+  assert.deepEqual([open.prs[0].files, open.prs[0].changedFiles], [[{ path: 'src/a.ts' }], 101]);
+});
+
+test('github pageReads: a release, a default branch or a comparison GitHub failed to read leaves the facts out, and an answer without errors keeps them', () => {
+  const data = { r0: { nameWithOwner: 'o/r', latestRelease: null, defaultBranchRef: { name: 'main', target: null }, refs: { nodes: [] }, file: null } };
+  const facts = (...path) => {
+    const gh = () => { if (!path.length) return JSON.stringify({ data }); throw Object.assign(new Error('gh: exit 1'), { stdout: JSON.stringify({ data, errors: [{ path: ['r0', ...path] }] }) }); };
+    return pageReads(gh, [{ repo: 'o/r', labels: [], items: [], pulls: [], comments: [], facts: true }])[0].facts;
+  };
+  assert.deepEqual(facts(), { release: null, unreleased: null, defaultBranch: 'main', checks: null });
+  for (const path of [['latestRelease'], ['defaultBranchRef', 'target', 'statusCheckRollup'], ['refs', 'nodes', 0, 'compare']]) assert.equal(facts(...path), undefined, path.join('.'));
+  assert.notEqual(facts('file'), undefined);
 });
