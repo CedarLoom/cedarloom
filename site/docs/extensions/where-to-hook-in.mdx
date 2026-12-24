@@ -642,7 +642,7 @@ skills/old-text/SKILL.md
 
 What a step can be: [`cedarloom flow`](../../../docs/cli/flow.md).
 
-A flow of an extension runs only where somebody picks it: in `flow.select` or `flow.default`, or as the `flow` of a trigger, in the user, owner or local config. The config of a project cannot pick one. This one runs it for each ready ticket with the label `old-docs`:
+A flow of an extension runs only where somebody picks it: in `flow.select`, or as the `flow` of a trigger, in the user, owner or local config. The config of a project cannot pick one. This one runs it for each ready ticket with the label `old-docs`:
 
 ```sh
 cedarloom config set flow.select '[{"when":{"labels":["old-docs"]},"template":"tidy-docs/find-old-text"}]'
