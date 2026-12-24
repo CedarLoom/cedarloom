@@ -33,6 +33,7 @@ import {
   maxConcurrentWorkers,
   nextStep,
   planHashOf,
+  runHashOf,
   previewFlowTemplate,
   resolveStaticScript,
   type ScriptFlowStep,
@@ -1871,4 +1872,19 @@ void test('flow: refuses cycles, merge without fanOut, writing branches skipping
     steps: diamondSteps,
   });
   assert.equal(validatedDiamonds.steps.length, 108);
+});
+
+void test('flow: a stage names one line on a step of the flow itself, and a changed one keeps the hash an open run holds', () => {
+  const staged = (stage: unknown, at = 0) => {
+    const t = readOnlyTriageTemplate();
+    t.steps[at] = { ...t.steps[at]!, stage };
+    return t;
+  };
+  const plain = validateFlowTemplate(readOnlyTriageTemplate(), { layer: 'user' });
+  const named = validateFlowTemplate(staged('Prepare'), { layer: 'user' });
+  assert.equal(named.steps[0]?.stage, 'Prepare');
+  assert.notEqual(planHashOf(named), planHashOf(plain));
+  assert.equal(runHashOf(named), planHashOf(plain));
+  for (const bad of ['', ' ', 'two\nlines', 'x'.repeat(41), 7]) assert.throws(() => validateFlowTemplate(staged(bad), { layer: 'user' }), /stage: must be one non-empty line/);
+  assert.throws(() => validateFlowTemplate(staged('End', 2), { layer: 'user' }), /take no stage/);
 });
