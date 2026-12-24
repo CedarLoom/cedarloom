@@ -23,7 +23,7 @@ Runs the plugin's `bench.mts` in the current repository: each task of the suite 
 
 ## `cedarloom bench add <owner/repo#n> [--suite <name>] [--scope user|project] [--dry-run] [--json]`
 
-Runs the plugin's `bench.mts`, which reads the issue with `gh` and adds it to the suite (`default` unless named) as a task: its repository, its body as the prompt, the `Check:` commands of its Done when items as the checks, the base commit of the merged pull request that closes it as the start, its merge commit as the merge, its test files as the files that grade a run, and its kind, size, risk class (its `Risk` line, `routine` without one) and split as tags: one task in three, chosen by a hash of its title, `split:heldout`, the others `split:dev`.
+Runs the plugin's `bench.mts`, which reads the issue with `gh` and adds it to the suite (`default` unless named) as a task: its repository, its body as the prompt, the `Check:` commands of its Done when items as the checks, the base commit of the merged pull request that closes it as the start, its merge commit as the merge, its test files as the files that grade a run, and its kind, size, language, risk class (its `Risk` line, `routine` without one) and split as tags: one task in three, chosen by a hash of its title, `split:heldout`, the others `split:dev`.
 
 - `user` (the default) writes your suite folder, `$XDG_CONFIG_HOME/cedarloom/bench/`; `project` writes `.cedarloom/bench/` in the current repository.
 - It refuses an issue without a `Check:` command or a merged pull request, and one whose prompt lacks a string, pattern, exit code or path that its graded tests assert, naming why; the reference files are read at the merge commit in the current clone, which must hold it. It prints the checks it added ([Suites from finished tasks](../plugins/bench.md#suites-from-finished-tasks)).
@@ -47,13 +47,31 @@ Runs the plugin's `bench.mts`, which lists the strings, patterns, exit codes and
 - It exits 1 when a task has such a missing fact. A task without reference files is not screened.
 - It reads the reference files at each task's merge commit in the current clone, which must hold it, and needs no `features.bench`: it spends no worker run.
 
-## `cedarloom bench rescore [<suite>] [--missing] [--scorer checks|findings]`
+## `cedarloom bench rescore [<suite>] [--missing] [--scorer checks|findings|judge]`
 
-Runs the plugin's `bench.mts`, which grades the suite's retained runs again with no worker run: `checks` runs each task's checks on a clone at its start with the run's retained diff applied, `findings` has the review and judge read the diff again ([Retained trials](../plugins/bench.md#retained-trials)).
+Runs the plugin's `bench.mts`, which grades the suite's retained runs again with no worker run: `checks` runs each task's checks on a clone at its start with the run's retained diff applied, `findings` has the review and judge read the diff again, `judge` has the judge score a solved run's diff ([Judge score](../plugins/bench.md#judge-score), [Retained trials](../plugins/bench.md#retained-trials)).
 
-- A run is graded again by a scorer where its line has no grade of it, and without `--missing` also where the task's checks, or the review, changed since the grade. A second call with nothing new changes no line of `bench.jsonl`.
-- `--scorer` grades one scorer only; both without it. It prints how many runs it graded again.
+- A run is graded again by a scorer where its line has no grade of it, and without `--missing` also where the task's checks, the review or the judge changed since the grade. A second call with nothing new changes no line of `bench.jsonl`.
+- `--scorer` grades one scorer only; all three without it. It prints how many runs it graded again.
 - It needs `features.bench`.
+
+## `cedarloom bench runs [--json]`
+
+Runs the plugin's `bench.mts`, which lists the bench runs in `bench.jsonl`, the newest first: the run's id, suite, state, configurations, solved tries, time, tokens and list price. It needs no `features.bench`.
+
+- The state is `running`, `done`, or `stopped` before its planned tries.
+- `--json` prints `{ "runs" }` ([Runs and tries](../plugins/bench.md#runs-and-tries)).
+
+## `cedarloom bench show <run> [<try>] [--json]`
+
+Prints one bench run by its id: each configuration's [measures](../plugins/bench.md#measures) with their likely range, and its tries. With a try's number, prints that try: its setup, score, checks, findings, time, cost, changes and the last 100 lines of its log. It needs no `features.bench`.
+
+- `--json` prints `{ "run", "setups", "parts", "judge", "tries" }`, and for a try `{ "run", "try" }` with its whole log ([Runs and tries](../plugins/bench.md#runs-and-tries)).
+- It exits 1 for a run or try that is not recorded.
+
+## `cedarloom bench stop`
+
+Stops the running bench run: the try under way ends unrecorded, its finished tries stay. It exits 1 when none runs.
 
 ## `cedarloom bench clean`
 
@@ -61,7 +79,7 @@ Runs the plugin's `bench.mts`, which removes the kept trials of every suite (`be
 
 ## `cedarloom bench report [<suite>] [--since <t>] [--latest]`
 
-Runs the plugin's `bench.mts`, which reads `bench.jsonl` (with `--latest`, each suite's newest suite run per repository alone) and prints, per risk class, each configuration's solve rate (the mean over tasks of each task's solved share) with its standard error clustered by task and a 95% interval, and for two configurations on the same tasks their paired difference with its interval, `not separable` when it holds 0 ([Bench report](../plugins/bench.md#bench-report)).
+Runs the plugin's `bench.mts`, which reads `bench.jsonl` (with `--latest`, each suite's newest suite run per repository alone) and prints, per risk class, size and language, each configuration's [measures](../plugins/bench.md#measures) with a 95% interval clustered by task and the best configuration of each, and per risk class for two configurations on the same tasks their paired difference with its interval, `not separable` when it holds 0 ([Bench report](../plugins/bench.md#bench-report)).
 
 ## `cedarloom bench promote [<suite>] [--json]`
 
