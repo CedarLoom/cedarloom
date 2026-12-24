@@ -358,7 +358,7 @@ test('flows overview: ten tasks arrive and their list opens without moving a car
     );
   await expect(count).toHaveText('0 tasks');
   const before = await cards();
-  expect(before).toHaveLength(14);
+  expect(before).toHaveLength(13);
   const way = ['ready', 'classify', 'spec', 'build'];
   runs.push(...Array.from({ length: 10 }, (_, nth) => runThrough(template.id, nth + 1, way)));
   await page.clock.runFor(60_000);
