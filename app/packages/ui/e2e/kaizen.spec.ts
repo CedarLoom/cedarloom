@@ -1,4 +1,4 @@
-import { Improvements, ProposalList, RubricScores, TaskList } from '@cedarloom/core';
+import { Improvements, ProposalList, RubricScores, TaskRecords } from '@cedarloom/core';
 import { expect, type Locator, type Page, type Request, test } from '@playwright/test';
 import { appServer } from './app-server.ts';
 import {
@@ -494,9 +494,8 @@ test('kaizen cards: finding causes runs for the picked project and reads the cau
 });
 
 test('kaizen cards: own scores and proposals wait with their counts and no cost', async ({ page }) => {
-  const { tasks } = TaskList.parse(recordedRead('tasks.json'));
+  const [first] = TaskRecords.parse(recordedRead('tasks.json'));
   await page.clock.setFixedTime(new Date('2026-12-17T12:00:00.000Z'));
-  const [first] = tasks;
   const finished = { ...first, repo: 'acme/app', issue: 42, outcome: 'merged', end: '2026-12-16T12:00:00.000Z' };
   await viewWith(
     page,

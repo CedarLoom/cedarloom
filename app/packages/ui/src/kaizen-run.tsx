@@ -84,7 +84,7 @@ const RunLines = ({ kind, state }: { kind: Kind; state: RunState }): ReactNode =
   return (
     <Stack gap="xs">
       <div role="status">
-        {kind === 'score' && of.length > 0 && (
+        {kind === 'score' && (
           <Text size="sm">{text('ui.kaizen.progress', { done: lines.length, total: of.length })}</Text>
         )}
         {stopped && <Text size="sm">{text('ui.kaizen.stopped', { kind })}</Text>}
@@ -207,7 +207,7 @@ export const PaidRun = ({
         children(ask)
       )}
       <SentAnswer failed={run.refused} />
-      {run.state !== undefined && <RunLines kind={kind} state={run.state} />}
+      {run.state !== undefined && run.state.of.length > 0 && <RunLines kind={kind} state={run.state} />}
     </>
   );
 };
