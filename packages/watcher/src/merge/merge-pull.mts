@@ -79,6 +79,7 @@ type MergeWay = { tip: string; queue: boolean; stacked: boolean };
 // The most held rows a comment, a gate and a log line name, and the most characters of each, which fit a gate's summary.
 const ROWS_SHOWN = 10;
 const ROW_SHOWN = 140;
+const GRADE_SHOWN = 250;
 // The Done when rows of body that hold the merge, as they are named to the owner, each in quotes, a cut one with the hash of its whole
 // text, so an approval of one covers no other; none where every row is met.
 const rowsOf = (body: string): string[] => [...new Set(heldRows(body).map((row) => row.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu, ' ').replaceAll('"', "'").trim()))]
@@ -138,7 +139,9 @@ function judgeMerge(a: PullAct, d: On<'merge'>, way: MergeWay): string {
   // The owner gate of the head, in the run that holds it, where one does and waits at no gate of its own: one decision at a time.
   const gate = holding && !holding.waits ? holding : null;
   const asksHigh = high && (mergeAt !== 'never' || kaizen.length > 0) && !approvedHigh;
-  const reasons = [...(high && !approvedHigh ? [why] : []), ...(owed ? [unmet] : [])].join('; ');
+  const reasons = (grade: string) => [...(high && !approvedHigh ? [grade] : []), ...(owed ? [unmet] : [])].join('; ');
+  // A long grade beside rows is cut, so that the rows an approval is to cover fit the gate's summary.
+  const summary = reasons(owed ? why.slice(0, GRADE_SHOWN) : why).slice(0, MAX_SUMMARY);
   if (owed && !lastPost(all, poll.self ?? '', `${ROWS_HELD} ${pr.headRefOid}:`)) {
     const open = mergeAt === 'never' && hold.owner === null && !asksHigh;
     const say = () => comment(repo, pr.number, rowsComment(pr.headRefOid, firstRows, rows.length - firstRows.length, open ? null : names.needsHuman, gate && hold.owner === null && rows.length <= ROWS_SHOWN && (asked === '' || coversRows) ? at : null));
@@ -153,12 +156,12 @@ function judgeMerge(a: PullAct, d: On<'merge'>, way: MergeWay): string {
     // The comment first, once per head: one that fails leaves the label off, so the next poll posts it.
     if (asksHigh && graded && !lastPost(all, poll.self ?? '', `${GRADE_HIGH} ${pr.headRefOid}:`)) comment(repo, pr.number, gradeComment(pr.headRefOid, graded, names.needsHuman));
     fence();
-    line = `not merged, labelled ${names.needsHuman}: ${named}${reasons}`;
-    if (gate) ownerGate(gate, repo, pr.number, pr.headRefOid, reasons.slice(0, MAX_SUMMARY));
+    line = `not merged, labelled ${names.needsHuman}: ${named}${reasons(why)}`;
+    if (gate) ownerGate(gate, repo, pr.number, pr.headRefOid, summary);
     ownerTakes(a, line, step);
   } else if (owed) {
     line = `not merged, left open: ${named}${unmet}`;
-    if (gate) ownerGate(gate, repo, pr.number, pr.headRefOid, reasons.slice(0, MAX_SUMMARY));
+    if (gate) ownerGate(gate, repo, pr.number, pr.headRefOid, summary);
   } else if (graded?.grade === 'medium' && cfg.mergeHours !== false && d.fix === undefined && !inHours(cfg.mergeHours, new Date())) {
     // A red default branch holds every other merge, so its fix waits for no hours.
     line = `wait: ${why}, merges within mergeHours ${cfg.mergeHours}`;
@@ -174,19 +177,19 @@ function judgeMerge(a: PullAct, d: On<'merge'>, way: MergeWay): string {
       line = `not merged, labelled ${names.needsHuman}: ${named}merge.before held by ${steps}`;
       ownerTakes(a, line, step);
     }
-  } else return landMerge(a, way, { hold, graded, why, approvedHigh, accepted: accepted ? unmet : null, holds });
+  } else return landMerge(a, way, { hold, body, graded, why, approvedHigh, accepted: accepted ? unmet : null, holds });
   return line;
 }
-type Judged = { hold: ReturnType<typeof mergeHold>; graded: ReturnType<typeof mergeGrade> | null; why: string; approvedHigh: boolean; accepted: string | null; holds: Hold[] };
+type Judged = { hold: ReturnType<typeof mergeHold>; body: string; graded: ReturnType<typeof mergeGrade> | null; why: string; approvedHigh: boolean; accepted: string | null; holds: Hold[] };
 // Merges it, and says on it what the merge went past.
-function landMerge(a: PullAct, { queue, stacked }: MergeWay, { hold, graded, why, approvedHigh, accepted, holds }: Judged): string {
+function landMerge(a: PullAct, { queue, stacked }: MergeWay, { hold, body, graded, why, approvedHigh, accepted, holds }: Judged): string {
   const { r, pr, at, releaseFor, release, takenNow } = a;
   const { repo, poll, cfg, base } = r;
   const enqueued = (poll.enqueued ??= new Map());
   const taken = [hold.taken, graded?.grade === 'high' && !approvedHigh ? why : null, holds.length ? `merge.before ${holds.map(holdLine).join('; ')}` : null].filter((s) => s !== null).join('; ') || null;
   // Set first: a merge can land and the read after it fail. An enqueue moves no base, so the next pull request enqueues too.
   r.merged = true;
-  let line = merge(repo, pr.number, pr.headRefOid, base, queue, takenNow, releaseFor, () => cfg.reviewBots.logins, stacked, (text) => r.learn(base, refusedRules(text)));
+  let line = merge(repo, pr.number, pr.headRefOid, body, base, queue, takenNow, releaseFor, () => cfg.reviewBots.logins, stacked, (text) => r.learn(base, refusedRules(text)));
   if (line === 'skip: taken' || line.startsWith('queued ')) r.merged = false;
   // Queued, the merge is the queue's: what is said after a merge is said now; the pull request stays open until it lands.
   const entered = line.startsWith('queued ') || line.startsWith('pending ');

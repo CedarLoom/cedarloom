@@ -35,32 +35,40 @@ export const doneItems = (body: string): string[] => {
   }, []);
 };
 
-// The lines of a body GitHub shows as text: none of a fenced block or an HTML comment, read line by line as CommonMark reads them, so a
-// fence or `<!--` named in a line hides nothing after it. A comment that opens within a line ends with its paragraph.
+// The lines of a body GitHub shows as text: none of a fenced block or an HTML comment, read line by line as CommonMark reads them. A block
+// ends with the list item it stands in, so at a line indented less than its start; a comment that opens within a line and does not close
+// there is text. In doubt a line shows: one hidden too much is a held row nobody sees.
 const FENCE = /^ {0,3}(`{3,}|~{3,})(.*)$/;
 function shownLines(body: string): string[] {
   const out: string[] = [];
-  let fence: string | null = null, comment: 'block' | 'inline' | null = null;
+  let fence: string | null = null, comment = false, indent = 0;
   for (let line of body.replace(/\r\n?/g, '\n').split('\n')) {
-    if (comment !== null) {
+    const at = line.search(/\S/);
+    if (at >= 0 && at < indent) { fence = null; comment = false; indent = 0; }
+    if (comment) {
       const end = line.indexOf('-->');
-      if (end >= 0) { comment = null; line = line.slice(end + 3); } else if (comment === 'inline' && !line.trim()) comment = null; else continue;
+      if (end < 0) continue;
+      comment = false;
+      line = line.slice(end + 3);
     }
     const [, mark, rest = ''] = FENCE.exec(line) ?? [];
     if (fence !== null) {
       if (mark !== undefined && mark[0] === fence[0] && mark.length >= fence.length && !rest.trim()) fence = null;
       continue;
     }
-    if (mark !== undefined && !(mark[0] === '`' && rest.includes('`'))) { fence = mark; continue; }
+    if (mark !== undefined && !(mark[0] === '`' && rest.includes('`'))) { fence = mark; indent = at; continue; }
     // Comments are looked for outside code spans, whose ends are backtick runs of one length.
-    let text = '', at = 0;
     const plain = line.replace(/(?<!`)(`+)(?!`).*?(?<!`)\1(?!`)/g, (span) => ' '.repeat(span.length));
+    let text = '', from = 0;
     for (;;) {
-      const open = plain.indexOf('<!--', at), close = open < 0 ? -1 : plain.indexOf('-->', open + 2);
-      text += line.slice(at, open < 0 ? undefined : open);
-      if (open < 0) break;
-      if (close < 0) { comment = text.trim() ? 'inline' : 'block'; break; }
-      at = close + 3;
+      const open = plain.indexOf('<!--', from), close = open < 0 ? -1 : plain.indexOf('-->', open + 2);
+      if (close < 0) {
+        comment = open >= 0 && !line.slice(0, open).trim();
+        if (comment) indent = at; else text += line.slice(from);
+        break;
+      }
+      text += line.slice(from, open);
+      from = close + 3;
     }
     out.push(text);
   }
@@ -69,16 +77,17 @@ function shownLines(body: string): string[] {
 
 // The status a row of a pull request's Done when part states, the first one: at its start, in a table cell, or after the item and a colon,
 // dash, bracket or the end of a sentence. Group 1 is set where it is not met or not checked.
-const ROW_STATUS = /(?:^(?:(?:[-*+]|\d+[.)]) )?(?:\[[ xX]?\] )?|[|:.!?;(]| [-\u2013\u2014])[^\p{L}\p{N}|:.!?;(\-\u2013\u2014]*(?:(not (?:met|checked))(?!\p{L})|met(?= ?(?:[^\p{L}\p{N} ]|$)))/iu;
-const rowLine = (line: string) => line.replace(/\s+/g, ' ').replace(/^[ >]+/, '');
+const ROW_STATUS = /(?:^(?:(?:[-*+\u2013\u2014]|\d+[.)]) )?(?:\[[ xX]?\] )?|[|:.!?;(]| [-\u2013\u2014])[^\p{L}\p{N}|:.!?;(\-\u2013\u2014]*(?:(not (?:met|checked))(?!\p{L})|met(?= ?(?:[^\p{L}\p{N} ]|$)))/iu;
+// The lines of a text, each without its indentation, a status that wraps between its two words on one line.
+const rowLines = (text: string) => text.replace(/\b(not[*_`]*)[ \t]*\n[ \t>]*(?=[*_`]*(?:met|checked)\b)/gi, '$1 ').split('\n').map((line) => line.replace(/\s+/g, ' ').replace(/^[ >]+/, ''));
 // Whether a done row, its wrapped lines and sub-items included, states a status.
-export const statesStatus = (row: string): boolean => row.split('\n').some((line) => ROW_STATUS.test(rowLine(line)));
+export const statesStatus = (row: string): boolean => rowLines(row).some((line) => ROW_STATUS.test(line));
 // The rows of a pull request's Done when parts that say not met or not checked, each as one line without its markup, whoever wrote the
 // text. A part under a heading runs to the next heading of its level or above, one under a label to the next heading or bold label.
 export function heldRows(body: string): string[] {
   const rows: string[] = [];
   let level = 0;
-  for (const line of shownLines(body).map(rowLine)) {
+  for (const line of rowLines(shownLines(body).join('\n'))) {
     const heading = /^#{1,6}(?= )/.exec(line)?.[0].length, status = ROW_STATUS.exec(line);
     if (/^[#*_ ]*Done when\b/i.test(line)) level = heading ?? 7;
     else if (heading !== undefined ? heading <= level : level === 7 && !status && /^(?:\*\*|__)[^*_]+(?::(?:\*\*|__)|(?:\*\*|__):)/.test(line)) level = 0;

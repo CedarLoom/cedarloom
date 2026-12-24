@@ -15,10 +15,14 @@ test('heldRows: the rows a Done when section says are not met or not checked, in
     ['**o/r#2**\n- g: not met', ['g: not met']],
     ['**The logo is dark:** not met, waits', ['The logo is dark: not met, waits']],
     ['A fence is ``` and a comment `<!--`.\n- Not met: h', ['Not met: h']],
+    ['- **Met:** the opening <!-- marker is stripped\n- **Not met:** q', ['Not met: q']],
+    ['1. met: r\n   ```\n   code\n    ```\n2. not met: s', ['not met: s']],
+    ['- met: t\n  <!-- note\n- Not met: u', ['Not met: u']],
+    ['- The page loads: not\n  met, it needs 3 s\n- **Not\n  checked:** v', ['The page loads: not met, it needs 3 s', 'Not checked: v']],
     ['- **Met:** i, not met before\n- j: met, `t` passes (not checked on Windows)\n- [x] k: met.', []],
     ['```\n- Not met: l\n```\n<!--\n- Not met: m\n-->\n<!-- - Not met: n -->', []],
   ];
-  for (const [section, rows] of held) assert.deepEqual(heldRows(`Uses \`\`\` once.\r\n\n## Done when\n\n${section}\n\n## Risk\n\n- Not checked: Windows. \`\`\``), rows, section);
+  for (const [section, rows] of held) assert.deepEqual(heldRows(`Uses \`\`\` once.\r\n\n## Done when\n\n${section}\n\n## Risk\n\n--> - Not checked: Windows. \`\`\``), rows, section);
   assert.deepEqual(heldRows('**Done when:**\n**Not met:** o\n\n**Risk:** low\n- Not met: p'), ['Not met: o']);
   assert.deepEqual([statesStatus('- It builds'), statesStatus('- It builds,\n  in a wrapped line: met, `t` passes')], [false, true]);
 });

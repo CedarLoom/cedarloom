@@ -10,8 +10,9 @@ import { log, message, namesOf, repositoryOf } from '../common.mts';
 const { screenshots: SCREENSHOTS } = workerTools;
 
 const MAX_PICTURES = 10;
-// A Markdown image of a file in SCREENSHOTS: its alternative text and the file's path below that folder.
-const PICTURE = new RegExp(String.raw`!\[([^[\]\n]*)\]\(\s*<?(?:\./)?${SCREENSHOTS.replaceAll('.', String.raw`\.`)}([^)>\n]*)>?[^)\n]*\)`, 'g');
+// A Markdown image of a file in SCREENSHOTS: its alternative text and the file's path below that folder. No two repeats of it
+// match the same text, as a worker writes the body it runs on.
+const PICTURE = new RegExp(String.raw`!\[([^[\]\n]*)\]\(\s*<?(?:\./)?${SCREENSHOTS.replaceAll('.', String.raw`\.`)}([^)<>\n]*)(?:>[^)\n]*)?\)`, 'g');
 // A file name that needs no escape in Markdown, on a command line or in a path, with the format it claims.
 const NAME = /^[A-Za-z0-9_][A-Za-z0-9_-]{0,99}\.(?:(png)|jpe?g)$/i;
 // The artifact of each picture a pull request text names, by its path in the worktree.

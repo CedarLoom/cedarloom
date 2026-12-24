@@ -257,6 +257,7 @@ A row of a `Done when` section of the pull request's body, a list item, checkbox
 
 - It gets one comment per head that names the rows, and `cl:needs-human`. Where an open flow run holds the pull request, it opens the same owner gate as a high grade, with the rows in its summary.
 - `cedarloom gate approve <owner/repo#n>` accepts the rows the gate names at that head, at most 10. The run's journal and `cedarloom history` keep the decision, and the merge line names the rows. A row written since is not accepted, nor a merge grade that rose to high since, and removing the label accepts nothing.
+- A row written while the pull request waits in a merge queue does not take it out.
 - Without an open flow run there is no gate: merge it yourself, or push a head whose rows are met and edit the body.
 - At `needsHuman` `"never"` the pull request stays open without the label, and its comment says why.
 
