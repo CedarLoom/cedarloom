@@ -39,8 +39,8 @@ test('tasks: one record per task from its queue to its merge, a pull request\'s 
       text('review', '13:20', '', 'APPROVED'),
       text('review', '13:21', '', 'COMMENTED'),
       text('comment', '11:30', 'CedarLoom follow-up question:\n\n> why?'),
-      // A pending review, which has no submit time, is no round.
-      Object.assign(text('review', '00:00', '1. **Blocking: q** r', 'PENDING'), { author: 'me', at: null }),
+      // An approval whose time the provider does not know is no round.
+      { ...text('review', '00:00', '1. **Blocking: q** r', 'APPROVED'), at: '' },
     ],
     labels: [label('labeled', 'cl:session', '10:00'), label('labeled', 'cl:needs-human', '11:30'), label('unlabeled', 'cl:needs-human', '12:20'), label('labeled', 'cl:needs-human', '13:50')],
   });
@@ -70,7 +70,7 @@ test('tasks: one record per task from its queue to its merge, a pull request\'s 
   assert.deepEqual([seven.issue, seven.outcome, seven.end, seven.score], [7, null, null, null]);
   assert.deepEqual(rest, []);
   assert.deepEqual(five, {
-    repo: 'o/r', issue: 5, pr: 9, tracker: null, title: null, author: null, authorGroup: null, priority: null, flow: null, risk: null, outcome: 'merged', start: t('09:00'), end: t('14:00'), reverted: null, fixedAfter: null, bots: [],
+    repo: 'o/r', issue: 5, pr: 9, tracker: null, title: null, author: null, authorGroup: null, priority: null, size: null, flow: null, risk: null, outcome: 'merged', start: t('09:00'), end: t('14:00'), reverted: null, fixedAfter: null, bots: [],
     phases: {
       queued: { start: t('09:00'), end: t('10:00') },
       claimed: { start: t('10:00'), end: t('10:45') },

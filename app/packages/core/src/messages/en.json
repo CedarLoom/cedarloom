@@ -38,6 +38,13 @@
       " minutes of app.stalePollMinutes."
     ],
     "attention.pull-needs-owner": [["pull"], " needs you: ", ["reason"]],
+    "attention.round-long": [
+      "A round has been running for ",
+      ["minutes"],
+      " minutes, more than the ",
+      ["limit"],
+      " minutes of app.stalePollMinutes."
+    ],
     "attention.task-gave-up": [["task"], " gave up: ", ["outcome"], "."],
     "attention.usage-near": [
       ["agent"],

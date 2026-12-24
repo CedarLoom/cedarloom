@@ -1,6 +1,6 @@
 # Our own package at the one version that may install before pnpm's release age; remove the entry once it is old enough.
 minimumReleaseAgeExclude:
-  - '@cedarloom/brand@2.0.0'
+  - '@cedarloom/brand@2.1.0'
 
 # Versions pinned for transitive dependencies of Docusaurus and Lighthouse CI.
 overrides:

@@ -438,7 +438,7 @@ export type RepositoryProvider = RepositoryLinks & {
   requestedReviewers(repo: string, n: number): { users: string[]; teams: string[] };
   reviewersAt(repo: string, n: number, head: string): string[];
   requestReviewers(repo: string, n: number, who: { users: string[]; teams: string[] }): void;
-  // Its reviews, each with its state (APPROVED, CHANGES_REQUESTED, COMMENTED, DISMISSED, PENDING) and at when it was submitted, and its
+  // Its reviews, each with its state (APPROVED, CHANGES_REQUESTED, COMMENTED, DISMISSED) and at when it was submitted, without one not submitted yet, which has no such time, and its
   // review comments, each with its thread: the id of the thread's opening comment, as Thread names it (ReviewComment); cached: by a
   // conditional request, which a 304 answer, uncounted by GitHub, serves.
   reviews(repo: string, n: number, cached: boolean): (Post & { state: string })[];
@@ -582,8 +582,8 @@ export type ClosingPullRequest = { number: number; state: string; headRefName: s
 export type LabelHistory = { labels: string[]; added: { label: string; labelUpdatedAt: string; at: string; actor: string | null }[] };
 
 // Where an issue or pull request came from: its title, its author (a login, null for a deleted account), the author's tie to the
-// repository as Post names it (null where the tracker does not say), whether an app or bot account wrote it, and its label names.
-export type Origin = { title: string; author: string | null; association: string | null; bot: boolean; labels: string[] };
+// repository as Post names it (null where the tracker does not say), whether an app or bot account wrote it, its label names and its body.
+export type Origin = { title: string; author: string | null; association: string | null; bot: boolean; labels: string[]; body: string };
 
 // Every issue of a repository in a state for a backlog inventory: viewerPermission (ADMIN, MAINTAIN, WRITE, TRIAGE, READ; null
 // where unknown), complete (false when a page failed or hit a rate limit), the issues read before that, and any per-page or

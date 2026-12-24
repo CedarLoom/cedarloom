@@ -33,8 +33,8 @@ const NO_ISSUE = /Could not resolve to an issue/i;
 const LABELED = 'labels(first: 50) { nodes { name } } timelineItems(itemTypes: LABELED_EVENT, last: 50) { nodes { ... on LabeledEvent { createdAt label { name updatedAt } actor { __typename login } } } }';
 type Labeled = { labels: { nodes: { name: string }[] } | null; timelineItems: { nodes: ({ createdAt: string; label: { name: string; updatedAt: string } | null; actor: Actor | null } | null)[] | null } | null } | null;
 // Where an issue or pull request came from (origins); GitHub allows it 100 labels.
-const ORIGIN = 'title authorAssociation author { __typename login } labels(first: 100) { nodes { name } }';
-type RawOrigin = { title: string; authorAssociation: string; author: Actor | null; labels: { nodes: { name: string }[] } | null };
+const ORIGIN = 'title body authorAssociation author { __typename login } labels(first: 100) { nodes { name } }';
+type RawOrigin = { title: string; body: string; authorAssociation: string; author: Actor | null; labels: { nodes: { name: string }[] } | null };
 type LabeledAnswer = { data?: Record<string, { issueOrPullRequest: Labeled } | null> | null };
 // A backlog inventory page: 50 issues per GraphQL call, ordered oldest first, with their first 100 comments and 20 closing PRs; the editors
 // of an issue's edited comments take one more call.
@@ -367,7 +367,7 @@ export const githubIssues = (run: Run): IssueProvider => {
         // Labels GitHub answers null for were not read: the item is left out, to be read again.
         if (!o?.labels) return [];
         const author = actorLogin(o.author);
-        return [[n, { title: o.title, author, association: o.authorAssociation, bot: author?.endsWith('[bot]') === true, labels: o.labels.nodes.map((l) => l.name) }] as const];
+        return [[n, { title: o.title, author, association: o.authorAssociation, bot: author?.endsWith('[bot]') === true, labels: o.labels.nodes.map((l) => l.name), body: o.body }] as const];
       }));
     },
     id: (repo, n) => gh('api', `repos/${repo}/issues/${n}`, '--jq', '.id').trim(),
