@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -21,6 +22,7 @@ echo "$1 $2 $3" >> "${join(root, 'gh.log')}"
 case "$*" in
   "api user --jq .login") echo me ;;
   "pr view 7 "*) echo '{"state":"MERGED","labels":[]}' ;;
+  "pr view 8 "*) echo '{"state":"OPEN","labels":[]}' ;;
   *) echo "cedarloom.json: refused" >&2; exit 1 ;;
 esac
 `, { mode: 0o755 });
@@ -44,6 +46,18 @@ const asked = (cmd: string) => readFileSync(calls, 'utf8').trim().split('\n').fi
 const { cleanup } = await import('../src/poll/daily-cleanup.mts');
 const { retireClosed } = await import('../src/records/closed.mts');
 const { pollOf } = await import('./poll-memory.mts');
+const { acquireClaim, appendEvent } = await import('@cedarloom/flow/journal');
+const { readActiveTakes } = await import('../src/records/takes.mts');
+const { stopMoved } = await import('../src/poll/pull.mts');
+const { list } = await import('../src/commands/read.mts');
+const { scopesNow } = await import('../src/starts.mts');
+
+// A job of pull request pr of o/r, for issue #5, that a person took, its worker stopped.
+const takenJob = (job: string, pr: number) => {
+  acquireClaim(`${job}.take`, { holder: 'owner', taskKeys: ['o/r#5', `o/r#${pr}`], repo: 'o/r', pr, jobId: job });
+  appendEvent(`${job}.take`, { event: 'claim.taken', generation: 1 });
+  return { job, sessionProvider: providerScript, repo: 'o/r', issue: 5, pr, followUp: true, branch: `feat/${pr}-x`, started: '2026-12-21T10:00:00Z', takenAt: '2026-12-21T11:00:00Z', closed: true as const };
+};
 
 test('watcher daily cleanup: a refused repository config still retires an ended worker older than daysKept, but not one whose merged pull request has no closed event yet', async () => {
   writeFileSync(calls, '');
@@ -62,4 +76,53 @@ test('watcher: a closed job whose cleanup was refused is not read or cleaned aga
   assert.deepEqual(asked('cleanup'), ['held']);
   assert.equal(readFileSync(join(root, 'gh.log'), 'utf8').split('\n').filter((line) => line.startsWith('pr view')).length, 1);
   assert.equal(poll.jobs.length, 1);
+});
+
+test('watcher: the take of a merged pull request ends by itself, its worktree goes to the cleanup, and that of an open one stays', () => {
+  writeFileSync(calls, '');
+  // Both jobs hold unsaved work: the provider keeps the worktree of `held`.
+  const poll = pollOf({ watch: { logDays: 30 } } as never, { jobs: [takenJob('held', 7), takenJob('open', 8)], running: new Set(['o/r#7', 'o/r#8']) });
+  poll.takes = readActiveTakes();
+  retireClosed('o/r', [], poll);
+  assert.deepEqual(poll.jobs.map((j) => [j.job, j.handled, j.released !== undefined, j.cleanupKept]), [['held', true, true, true], ['open', undefined, false, undefined]]);
+  // The other pull request's take holds the issue too.
+  assert.deepEqual(Object.keys(readActiveTakes().claims).sort(), ['o/r#5', 'o/r#8']);
+  // The take stopped its worker already.
+  assert.deepEqual([asked('stop'), asked('cleanup')], [[], ['held']]);
+});
+
+test('watcher: a taken job whose pull request merged counts no more toward the worker cap in the same poll', () => {
+  const poll = pollOf({ watch: { logDays: 30, repos: {} } } as never, { jobs: [takenJob('merged', 7)], running: new Set(['o/r#7']) });
+  poll.takes = readActiveTakes();
+  retireClosed('o/r', [], poll);
+  assert.deepEqual([[...poll.running], scopesNow(poll).filter((s) => s.workers > 0)], [[], []]);
+});
+
+test('watcher: a paused follow-up stops once its branch moved or a session works on it, not for its own push', () => {
+  writeFileSync(calls, '');
+  const tree = join(root, 'tree');
+  const git = (...args: string[]) => execFileSync('git', ['-C', tree, '-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8' }).trim();
+  mkdirSync(tree);
+  git('init', '--quiet');
+  git('commit', '--quiet', '--allow-empty', '-m', 'pushed by the worker');
+  const own = git('rev-parse', 'HEAD'), start = 'a'.repeat(40), other = 'b'.repeat(40);
+  const stopped = (head: string, lead: string | null, paused = true) => {
+    const job = { job: 'f', sessionProvider: providerScript, repo: 'o/r', pr: 9, followUp: true, head: start, branch: 'feat/9-x', worktree: realpathSync(tree), started: '2026-12-24T19:00:00Z', ...(paused ? { paused: true as const } : {}) };
+    const poll = pollOf({} as never, { jobs: [job] });
+    stopMoved({ r: { repo: 'o/r', poll, leadAt: () => lead }, pr: { number: 9, headRefName: 'feat/9-x', headRefOid: head }, at: 'o/r#9' } as never);
+    const [after] = poll.jobs;
+    return [after!.stopped, after!.paused, after!.moved];
+  };
+  assert.deepEqual(stopped(other, null), [true, undefined, `its head moved to ${other}`]);
+  assert.deepEqual(stopped(start, '/w'), [true, undefined, 'a session works on its branch']);
+  assert.deepEqual(stopped(start, null), [undefined, true, undefined]);
+  assert.deepEqual(stopped(own, null), [undefined, true, undefined]);
+  // One that runs goes on: it reads the branch itself before its push.
+  assert.deepEqual(stopped(other, '/w', false), [undefined, undefined, undefined]);
+  assert.deepEqual(asked('stop'), ['f', 'f']);
+});
+
+test('watcher list: a job handed back since the last poll is taken until the next one, not running', () => {
+  jobs([{ job: 'back', sessionProvider: providerScript, repo: 'o/r', pr: 9, branch: 'feat/9-x', started: '2026-12-24T19:00:00Z', takenAt: '2026-12-24T19:10:00Z' }]);
+  assert.deepEqual(list().map((j) => [j.job, j.status]), [['back', 'taken']]);
 });

@@ -162,7 +162,7 @@ export function reasonOf(job: Pick<Job, 'outOfTime' | 'stalled' | 'capped' | 'st
   }
   if (outcome === 'refused') return { class: 'refused', text: s?.reason || 'its agent refused the work' };
   if (outcome === 'timed out' || outcome === 'stalled' || outcome === 'capped') return { class: outcome === 'capped' ? 'cap' : 'out of time', text: `stopped after ${limitOf(job)}` };
-  if (outcome === 'stopped') return { class: 'stopped', text: job.cancelled ? 'cancelled by cedarloom cancel' : job.moved ? `its head moved to ${job.moved}` : job.stopped ? 'stopped by cedarloom stop' : s?.reason || 'stopped' };
+  if (outcome === 'stopped') return { class: 'stopped', text: job.cancelled ? 'cancelled by cedarloom cancel' : job.moved ? job.moved : job.stopped ? 'stopped by cedarloom stop' : s?.reason || 'stopped' };
   return null;
 }
 // The JSON of a session provider (packages/providers/src/session/run.mts, docs/providers/session.md#choose-a-provider). cleanup refuses with exit 1 and still prints it.

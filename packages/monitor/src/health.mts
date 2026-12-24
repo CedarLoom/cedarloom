@@ -40,8 +40,8 @@ const named = <V extends number | null>(status: Status, what: string | undefined
 const ref = (t: Task) => `${t.repo}#${t.issue ?? t.pr}`;
 // The task with the highest of a number.
 const top = (tasks: Task[], of: (t: Task) => number) => tasks.toSorted((a, b) => of(b) - of(a))[0];
-// A worker stopped because its pull request merged or closed (records/closed.mts) or got a new head (poll/pull.mts) while it ran, or by a person (starts.mts), did not fail.
-const settled = (j: Task['jobs'][number]) => j.reason?.class === 'stopped' && /^(its pull request (merged|closed) while it ran|its head moved to [0-9a-f]+|cancelled by cedarloom cancel|stopped by cedarloom stop)$/.test(j.reason.text);
+// A worker stopped because its pull request merged or closed (records/closed.mts) or somebody else went on with its branch (poll/pull.mts) while it ran, or by a person (starts.mts), did not fail.
+const settled = (j: Task['jobs'][number]) => j.reason?.class === 'stopped' && /^(its pull request (merged|closed) while it ran|its head moved to [0-9a-f]+|a session works on its branch|cancelled by cedarloom cancel|stopped by cedarloom stop)$/.test(j.reason.text);
 
 const json = <T,>(file: string): T | null => {
   try { return JSON.parse(readFileSync(file, 'utf8')) as T; } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return null; throw e; }

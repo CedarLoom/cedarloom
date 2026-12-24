@@ -76,8 +76,8 @@ import { sameRepo } from '@cedarloom/shared/repository';
 // follow-up past a hard machine threshold (throttleFollowUps) until readings recover; pauseSpent: it was resumed after PAUSE_LIMIT
 // paused, and is not paused again. regenerate: a regenerate job's base tip, the
 // generated files it regenerates and the count comment its push posts (startRegenerate); it runs no agent. cancelled: ended by
-// `cedarloom cancel` alone (distinct from `cedarloom stop`, and preserved across concurrent poll writes of jobs.json). moved: the head
-// a review follow-up's pull request moved to, which stopped it (stopped set too). roundGate: a second or later follow-up's round gate
+// `cedarloom cancel` alone (distinct from `cedarloom stop`, and preserved across concurrent poll writes of jobs.json). moved: why
+// a follow-up whose branch went on without it was stopped (poll/pull.mts stopMoved; stopped set too). roundGate: a second or later follow-up's round gate
 // shadow counts, which its ended event names (tasks.mts roundGate). flow: the flow run, agent step and occurrence of that
 // step the job runs (flow-runner.mts queueFlowSteps), in the run's worktree, with the kind of its ended event, and handOff where its provider took no worktree: the origin branch and head it started at, in a worktree of
 // its provider's (runs/push.mts handOff); critical: of a build of a run below critical, the models the class critical
