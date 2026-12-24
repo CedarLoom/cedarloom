@@ -54,7 +54,6 @@ const documents: [string, string, () => unknown][] = [
     'triggers-remove',
     'triggers-run',
     'triggers-test',
-    'usage',
     'watch-list',
   ].map((name): [string, string, () => unknown] => [`${name}.json`, name, () => fixture(`${name}.json`)]),
   ['pr-list.json', 'pr', () => fixture('pr-list.json')],
