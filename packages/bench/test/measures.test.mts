@@ -1,12 +1,15 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { withLock } from '@cedarloom/shared/lock';
+import { fileURLToPath } from 'node:url';
 import type { Configuration, Run, Tokens } from '@cedarloom/watcher/bench-lines';
 import { factsOf } from '../src/facts.mts';
 import { adviceOf, agreementOf, partsOf, scoreOf, type Part } from '../src/measures.mts';
-import { runsOf, showRun, showTry } from '../src/records.mts';
+import { runsOf, showRun, showTry, stop } from '../src/records.mts';
 import { reportLines } from '../src/report.mts';
 
 const A: Configuration = { agent: 'claude', model: 'opus', effort: 'high', variant: 'full' }, B: Configuration = { ...A, model: 'sonnet' };
@@ -141,6 +144,24 @@ test('bench show: a running bench shows each planned cell from the start, and it
   const judge = { score: 0.75, reason: 'Fine.', by: 'codex/gpt' }, more = { cells, planned: 8, models: ['m'] };
   writeFileSync(join(folder, 'bench.jsonl'), [run('t1', A, true, { ...more, judge }), run('t1', A, false, { ...more, run: 2 }), run('t1', B, true, { ...more, contaminated: true })].map((r) => JSON.stringify(r)).join('\n'));
   assert.deepEqual(shown(), [8, 3, [[`${LA} [m]`, true], ['claude/sonnet/high/full [m]', false]], [['t1', [2, [1, 2], 1, 0.375], [2, [3], 0, null]], ['t2', [2, [], 0, null], [2, [], 0, null]]]]);
+});
+
+test('bench stop: a run that ended unseen is not stopped while another one holds the lock', () => {
+  const state = mkdtempSync(join(tmpdir(), 'bench-stop-')), folder = join(state, 'cedarloom');
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(join(folder, 'bench-run.json'), JSON.stringify({ suite: 'core', started: '2026-12-02T00:00:00.000Z', pid: 1 }));
+  withLock(join(folder, 'bench-run.lock'), () => assert.throws(() => stop({ XDG_STATE_HOME: state }, '20261202000000000'), /no bench run is running/));
+});
+
+test('bench show: the owner\'s score of a try, as score --try keeps it, counts instead of the judge\'s', () => {
+  const state = mkdtempSync(join(tmpdir(), 'bench-owner-')), env = { ...process.env, XDG_STATE_HOME: state };
+  const judge = { score: 0.4, reason: 'Too much.', by: 'codex/gpt' };
+  mkdirSync(join(state, 'cedarloom'));
+  writeFileSync(join(state, 'cedarloom', 'bench.jsonl'), [run('t1', A, true, { trial: 'mine', judge }), run('t2', A, true, { trial: 'other', judge })].map((r) => JSON.stringify(r)).join('\n'));
+  const script = (path: string, ...args: string[]) => execFileSync(process.execPath, [fileURLToPath(new URL(path, import.meta.url)), ...args], { env, encoding: 'utf8' });
+  script('../../monitor/src/owner-scores.mts', 'score', '--try', 'mine', '--mine', 'good');
+  const { tries } = JSON.parse(script('../src/bench.mts', 'show', '20261202000000000', '--json'));
+  assert.deepEqual(tries.map((t: { score: unknown }) => t.score), [{ value: 1, by: 'owner', reason: null }, { value: 0.4, by: 'judge', reason: 'Too much.' }]);
 });
 
 test('bench facts: a run\'s cost, waiting time and repeated calls come from its sessions below its folder alone', async () => {

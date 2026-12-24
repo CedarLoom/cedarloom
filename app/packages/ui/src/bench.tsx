@@ -1,5 +1,5 @@
 import { Stack } from '@mantine/core';
-import type { ReactNode } from 'react';
+import { type ReactNode, useState } from 'react';
 import type { Api } from './api.ts';
 import { BenchComparePanel } from './bench-compare.tsx';
 import { EVERY_MS } from './bench-format.ts';
@@ -11,11 +11,13 @@ import { dataOf, Pending, Shown, useAnswer } from './load.tsx';
 import { Scoped } from './repo-scope.tsx';
 import type { WatchedRepos } from './watched-repos.ts';
 
-// The runs, then what compares some of them and files, what starts one and what compares a suite's held-out runs. Those wait for the first answer, so the list pushes
-// nothing down when it arrives.
+// The runs, then what compares runs and files, what starts one and what compares a suite's held-out runs. Those three wait for the first
+// answer, so the list pushes nothing down when it arrives, and then stay, so Try again keeps what was picked.
 const BenchPage = ({ client, watched }: { client: Api; watched: WatchedRepos }): ReactNode => {
   const read = useAnswer(['bench', 'runs'], () => client.GET('/api/bench/runs'), EVERY_MS);
-  if (read.answered === null) return <Pending reads="list" />;
+  const [ready, setReady] = useState(false);
+  if (read.answered !== null && !ready) setReady(true);
+  if (!ready) return <Pending reads="list" />;
   const runs = dataOf(read.answered)?.runs ?? [];
   const latest = runs[0] ?? null;
   const clones = (dataOf(watched.answered)?.repos ?? []).filter(({ clone }) => clone !== null).map(({ repo }) => repo);

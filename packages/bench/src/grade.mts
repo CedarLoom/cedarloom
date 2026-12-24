@@ -12,6 +12,7 @@ import { agent } from '@cedarloom/hosts/agent/contract';
 import { git, workerEnv } from '@cedarloom/providers/session/worker';
 import { escaped } from '@cedarloom/shared/child';
 import { resolveConfig } from '@cedarloom/config/config';
+import { withLock } from '@cedarloom/shared/lock';
 import { redact } from '@cedarloom/shared/redact';
 import { stateFolder } from '@cedarloom/shared/state';
 import { type Configuration, type Defect, isObject, labelOf, modelLabel, type Reviewer, type Run, type Scorer, SCORERS, SEVERITIES, text } from '@cedarloom/watcher/bench-lines';
@@ -419,9 +420,11 @@ export async function rescore(suite: Suite, { repo, missing, started, scorers = 
   process.off('SIGINT', signal);
   process.off('SIGTERM', signal);
   if (changed) {
-    // The lines a bench run appended meanwhile stay; the file is replaced whole, so a crash leaves the old one.
-    const now = readFileSync(file, 'utf8');
-    writeFileAtomic(file, lines.join('\n') + (now.startsWith(text) ? now.slice(text.length) : ''));
+    // The lines a bench run appended meanwhile stay, which appends under the same lock; the file is replaced whole, so a crash leaves the old one.
+    withLock(`${file}.lock`, () => {
+      const now = readFileSync(file, 'utf8');
+      writeFileAtomic(file, lines.join('\n') + (now.startsWith(text) ? now.slice(text.length) : ''));
+    }, 10_000);
   }
   return changed;
 }

@@ -1,6 +1,6 @@
 import { expect, type Page, test } from '@playwright/test';
 import { appServer } from './app-server.ts';
-import { ANSWERS, SHOWN } from './showcase-data.ts';
+import { ANSWERS, PROJECT, SHOWN } from './showcase-data.ts';
 import * as extensions from './showcase-extensions.ts';
 import { FIELD, NOW } from './showcase-tasks.ts';
 
@@ -26,6 +26,9 @@ const SHOTS: {
   { name: 'board', path: '/board' },
   { name: 'board-filtered', path: `/board?repo=${SHOWN.repo}` },
   { name: 'projects', path: '/projects' },
+  { name: 'project', path: `/projects/${SHOWN.app}` },
+  { name: 'project-settings', path: `/projects/${SHOWN.app}?tab=settings`, answers: PROJECT },
+  { name: 'organization', path: '/projects/larkspur-studio', answers: PROJECT },
   { name: 'history', path: '/history' },
   { name: 'tasks', path: '/tasks' },
   {
@@ -60,7 +63,7 @@ const SHOTS: {
   { name: 'kaizen', path: '/kaizen' },
   { name: 'mishaps', path: '/kaizen?tab=mishaps' },
   { name: 'proposals', path: '/kaizen?tab=proposals' },
-  { name: 'settings', path: `/settings?clone=${SHOWN.app}` },
+  { name: 'settings', path: '/settings' },
   // The extension docs: each place an extension adds to, and Plugins with one that waits for approval.
   {
     name: 'extension-home',
@@ -92,7 +95,7 @@ const SHOTS: {
   { name: 'extension-accounts', path: '/accounts', answers: extensions.ACCOUNTS },
   {
     name: 'extension-settings',
-    path: `/settings?clone=${SHOWN.app}`,
+    path: '/settings',
     answers: extensions.SETTINGS,
     open: (page) => page.getByRole('main').getByRole('group', { name: 'from', exact: true }).scrollIntoViewIfNeeded(),
   },

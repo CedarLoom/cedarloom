@@ -2,7 +2,7 @@
 // usage-samples.json to measure how many points one worker burns per hour, and gives the usage terms of the host limit for one
 // candidate of the run's role.
 import { AGENTS, type Agent } from '@cedarloom/hosts/registry';
-import { type Account, type AgentUsage, type Lines, type Window, type Windows } from '@cedarloom/hosts/agent/contract';
+import { type Account, type AgentUsage, type Lines, type TimedWindow, type Window, type Windows } from '@cedarloom/hosts/agent/contract';
 
 // A worker started now must be able to finish within this look-ahead; a reading older than STALE_S does not count.
 export const LOOK_AHEAD_MS = 2 * 3_600_000;
@@ -10,18 +10,18 @@ const STALE_S = 15 * 60;
 // The least time between two kept readings of an agent.
 export const PAIR_MIN_MS = 10 * 60_000;
 const BURN_KEPT = 200, BURN_MIN = 5, PAIR_MAX_MS = 60 * 60_000;
+const DAY_MIN = 24 * 60;
 const LOGIN = ['relogin_required', 'no_credentials'];
 
 // A model on an agent, as a role's candidate names it.
 export type Candidate = { agent: Agent; model: string };
 export type Usage = { state: 'off'; why: string } | { state: 'on'; agents: AgentUsage[] };
-// lines: the account's own lines where its reader gives them.
-export type Snapshot = { at: number; working: number; accounts: Record<string, { p5: number; r5: number | null; p7: number; r7: number | null; lines?: Lines }> };
+export type Snapshot = { at: number; working: number; accounts: Record<string, { p5: number; r5: number | null; p7: number; r7: number | null }> };
 export type BurnSample = { at: number; workerHours: number; points5: number; points7: number };
 export type AgentSamples = { reading: Snapshot | null; samples: BurnSample[] };
 export type UsageSamples = Partial<Record<Agent, AgentSamples>>;
 export type Burn = { b5: number | null; b7: number | null };
-export type UsageTerm = { value: number; by: 'usage-5h' | 'usage-7d' | 'model-window' | 'account' | 'usage-lines'; reason: string };
+export type UsageTerm = { value: number; by: 'usage-5h' | 'usage-7d' | 'usage-window' | 'model-window' | 'account' | 'usage-lines'; reason: string };
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const whole = (n: unknown): n is number => Number.isSafeInteger(n) && (n as number) >= 0;
@@ -33,13 +33,21 @@ const pct = (w: Window | null) => (w ? `${Math.round(w.pct)}` : '-');
 export const counted = (accounts: Account[]) => accounts.filter((a) => a.status === 'ok' && a.age <= STALE_S);
 // The accounts a start can reach: the signed-in one, or one the switcher has enabled.
 const reachable = (accounts: Account[]) => counted(accounts).filter((a) => !a.held && (a.active || !a.disabled));
+// The windows by the line that holds them: those shorter than a day the 5-hour line (short), the longer ones the weekly line (long).
+export function byLine(w: Windows | undefined): { short: TimedWindow[]; long: TimedWindow[] } {
+  const all = [...(w?.five ? [{ ...w.five, minutes: 300 }] : []), ...(w?.seven ? [{ ...w.seven, minutes: 10_080 }] : []), ...(w?.others ?? [])];
+  return { short: all.filter((x) => x.minutes < DAY_MIN), long: all.filter((x) => x.minutes >= DAY_MIN) };
+}
+const every = (w: Windows | undefined) => { const { short, long } = byLine(w); return [...short, ...long]; };
+// The length of a window as a line names it: 30d, 5h or 90m.
+export const lengthOf = (minutes: number) => (minutes % DAY_MIN === 0 ? `${minutes / DAY_MIN}d` : minutes % 60 === 0 ? `${minutes / 60}h` : `${minutes}m`);
 const windowed = (accounts: Account[]) => accounts.flatMap((a) => (a.five && a.seven ? [{ a, five: a.five, seven: a.seven }] : []));
 
 // This precheck's reading of one agent for its burn, by account id; null unless the active account, which the workers burn, counts
 // with both agent windows. It keeps the disabled accounts: a switcher may switch away from one between two readings, and its points then still count.
 export function snapshotOf(usage: AgentUsage, working: number, at: number): Snapshot | null {
   const pool = usage.state === 'read' ? windowed(counted(usage.accounts)) : [];
-  return pool.some(({ a }) => a.active) ? { at, working, accounts: Object.fromEntries(pool.map(({ a, five, seven }) => [a.id, { p5: five.pct, r5: five.resetsAt, p7: seven.pct, r7: seven.resetsAt, ...(a.lines ? { lines: a.lines } : {}) }])) } : null;
+  return pool.some(({ a }) => a.active) ? { at, working, accounts: Object.fromEntries(pool.map(({ a, five, seven }) => [a.id, { p5: five.pct, r5: five.resetsAt, p7: seven.pct, r7: seven.resetsAt }])) } : null;
 }
 
 // usage-samples.json, per agent; a missing, empty or corrupt file gives null, so every burn is unknown.
@@ -48,12 +56,11 @@ export function parseUsageSamples(text: string | null): UsageSamples | null {
   try { doc = JSON.parse(text ?? ''); } catch { return null; }
   if (!isObject(doc)) return null;
   const reset = (v: unknown) => v === null || whole(v);
-  const ownLines = (l: unknown) => l === undefined || (isObject(l) && percent(l['fiveHour']) && percent(l['weekly']));
   const valid = (h: unknown) => {
     if (!isObject(h) || !Array.isArray(h['samples'])) return false;
     const { reading, samples } = h;
     return (reading === null || (isObject(reading) && whole(reading['at']) && whole(reading['working']) && isObject(reading['accounts'])
-      && Object.entries(reading['accounts']).every(([id, a]) => id && isObject(a) && percent(a['p5']) && percent(a['p7']) && reset(a['r5']) && reset(a['r7']) && ownLines(a['lines']))))
+      && Object.entries(reading['accounts']).every(([id, a]) => id && isObject(a) && percent(a['p5']) && percent(a['p7']) && reset(a['r5']) && reset(a['r7']))))
       && samples.every((s: unknown) => isObject(s) && whole(s['at']) && [s['workerHours'], s['points5'], s['points7']].every((v) => typeof v === 'number' && Number.isFinite(v) && v >= 0));
   };
   return Object.entries(doc).every(([agent, h]) => (AGENTS as readonly string[]).includes(agent) && valid(h)) ? doc : null;
@@ -89,13 +96,12 @@ export function burn(samples: BurnSample[]): Burn {
 export function roomOf(usage: Usage, { agent, model }: Candidate): number | null {
   const reading = usage.state === 'on' ? usage.agents.find((h) => h.agent === agent) : undefined;
   const a = reading?.state === 'read' ? counted(reading.accounts).find((x) => x.active) : undefined;
-  const m = a?.models[model.toLowerCase()];
-  const used = [a?.five, a?.seven, m?.five, m?.seven].flatMap((w) => (w ? [w.pct] : []));
+  const used = [...every(a), ...every(a?.models[model.toLowerCase()])].map((w) => w.pct);
   return used.length ? 100 - Math.max(...used) : null;
 }
 
 // A candidate's urgency at now, in points per hour: the room that would reset unused soonest. Over the accounts a start can reach on
-// its agent (reachable), each one's room left in the tighter of its 7-day window and the candidate model's (an Antigravity model group)
+// its agent (reachable), each one's room left in the tightest of its windows of a day or longer and the candidate model's (an Antigravity model group)
 // over the hours to that window's reset, at least one, summed, so an agent with several accounts counts each one's. 0 where the
 // signed-in account's room (roomOf) is used up; null while that room, or every such reset, is unknown. The usage lines are the usage
 // terms' (usageTerms): a start passes over a candidate at its 5-hour line.
@@ -104,7 +110,7 @@ export function urgencyOf(usage: Usage, c: Candidate, now: number): number | nul
   if (room === null || room <= 0) return room;
   const reading = usage.state === 'on' ? usage.agents.find((h) => h.agent === c.agent) : undefined;
   const per = (reading?.state === 'read' ? reachable(reading.accounts) : []).flatMap((a) => {
-    const w = [a.seven, a.models[c.model.toLowerCase()]?.seven].reduce((x, y) => (!x || (y && y.pct > x.pct) ? y : x), null);
+    const w = [...byLine(a).long, ...byLine(a.models[c.model.toLowerCase()]).long].reduce<Window | null>((x, y) => (!x || y.pct > x.pct ? y : x), null);
     return w && w.resetsAt !== null ? [Math.max(0, 100 - w.pct) / Math.max(1, (w.resetsAt - now) / 3_600_000)] : [];
   });
   return per.length ? per.reduce((sum, x) => sum + x, 0) : null;
@@ -134,6 +140,10 @@ export const accountName = (accounts: Account[], id: string) => {
   const place = accounts.findIndex((a) => a.id === id) + 1;
   return /^\d+$/.test(id) ? id : place ? `${place}` : null;
 };
+
+// usage with the other accounts of the agents whose provider picks none (picksNone) switched off, as a start there runs on the signed-in
+// account alone: room on another one lets no start through. The burn samples still count them.
+export const signedInOnly = (usage: Usage, picksNone: (agent: Agent) => boolean): Usage => (usage.state === 'off' ? usage : { state: 'on', agents: usage.agents.map((h) => (h.state === 'read' && picksNone(h.agent) ? { ...h, accounts: h.accounts.map((a) => (a.active ? a : { ...a, disabled: true })) } : h)) });
 
 // limits.json applied to usage at now (limits: each key's reset time, ms). An account held at its limit (key agent@id) counts as
 // switched off in its agent's reading, so a start picks another account, and the burn samples still count it. A start that cannot
@@ -182,16 +192,18 @@ export function resetOf(said: number | null, usage: Usage, agent: Agent, now: nu
   if (said !== null) return said;
   const reading = usage.state === 'on' ? usage.agents.find((h) => h.agent === agent) : undefined;
   const a = reading?.state === 'read' ? counted(reading.accounts).find((x) => (id === undefined ? x.active : x.id === id)) : undefined;
-  const resets = (a ? [a.five, a.seven, ...Object.values(a.models).flatMap((m) => [m.five, m.seven])] : [])
-    .flatMap((w) => (w && w.pct >= 100 && w.resetsAt !== null && w.resetsAt > now ? [w.resetsAt] : []));
+  const resets = [a, ...Object.values(a?.models ?? {})].flatMap(every)
+    .flatMap((w) => (w.pct >= 100 && w.resetsAt !== null && w.resetsAt > now ? [w.resetsAt] : []));
   return resets.length ? Math.max(...resets) : now + UNREAD_PAUSE;
 }
 
-// Each agent's reading for the report: its reader, each account's 5-hour and 7-day percentages and the session folders it skipped.
+// Each agent's reading for the report: its reader, each account's 5-hour and 7-day percentages, those of its other windows by their length and the session folders it skipped.
 export function usageNumbers(usage: Usage): string[] {
   if (usage.state === 'off') return [`usage: off (${usage.why})`];
   // An account without agent windows (Antigravity) shows each distinct model window instead.
-  const windows = (a: Account) => (a.five || a.seven ? `${pct(a.five)}/${pct(a.seven)}%` : `models ${[...new Set(Object.values(a.models).map((w) => `${pct(w.five)}/${pct(w.seven)}%`))].join(' ') || 'none'}`);
+  const others = (a: Account) => (a.others ?? []).map((w) => `${lengthOf(w.minutes)} ${pct(w)}%`);
+  const own = (a: Account) => [...(a.five || a.seven ? [`${pct(a.five)}/${pct(a.seven)}%`] : []), ...others(a)].join(' ');
+  const windows = (a: Account) => (own(a) || `models ${[...new Set(Object.values(a.models).map((w) => `${pct(w.five)}/${pct(w.seven)}%`))].join(' ') || 'none'}`);
   return usage.agents.map((h) => `${h.agent} usage by ${h.reader}: ${h.state === 'unknown' ? `unknown (${h.why})` : h.accounts.map((a) => `${a.active ? '*' : ''}${a.id} ${a.status === 'ok' ? `${windows(a)}${a.age > STALE_S ? ' stale' : ''}${a.disabled ? ' off' : ''}` : a.status}`).join(', ') || 'no accounts'}${h.skipped ? ` (session folders not read: ${h.skipped.join('; ')})` : ''}`);
 }
 
@@ -201,27 +213,7 @@ const numbered = (id: string, i: number) => (/^\d+$/.test(id) ? Number(id) : i +
 export type PastUsage = { agent: Agent; at: string; fiveHour: { account: number; pct: number }[] };
 export const pastUsage = (agent: Agent, reading: Snapshot): PastUsage => ({ agent, at: new Date(reading.at).toISOString(), fiveHour: Object.entries(reading.accounts).map(([id, a], i) => ({ account: numbered(id, i), pct: a.p5 })) });
 
-// The usage report of `cedarloom usage`: per agent with a kept reading in samples, its time and each account's 5-hour and 7-day use
-// in percent and reset time, with the lines in force: the account's own where its reader gave them, else the agent's of the
-// user config (lines, with the layer that set them). Times are ISO 8601 in UTC.
-type ReportWindow = { pct: number; resetsAt: string | null };
-type UsageReport = { agents: { agent: Agent; readAt: string; accounts: { account: number; fiveHour: ReportWindow; sevenDay: ReportWindow; lines: Lines & { from: 'account' | 'user' | 'default' } }[] }[] };
-export function usageReport(samples: UsageSamples | null, lines: Record<Agent, Lines & { layer: 'user' | 'default' }>): UsageReport {
-  const iso = (ms: number | null) => (ms === null ? null : new Date(ms).toISOString());
-  return { agents: (Object.keys(lines) as Agent[]).flatMap((agent) => {
-    const reading = samples?.[agent]?.reading;
-    if (!reading) return [];
-    const { fiveHour, weekly, layer } = lines[agent];
-    return [{ agent, readAt: iso(reading.at) as string, accounts: Object.entries(reading.accounts).map(([id, a], i) => ({
-      account: numbered(id, i),
-      fiveHour: { pct: a.p5, resetsAt: iso(a.r5) },
-      sevenDay: { pct: a.p7, resetsAt: iso(a.r7) },
-      lines: a.lines ? { ...a.lines, from: 'account' as const } : { fiveHour, weekly, from: layer },
-    })) }];
-  }) };
-}
-
-// The usage terms of the host limit for a start on candidate, each a total of workers, and the numbers of the report, among them a note when its agent's usage is unknown, which leaves the start to the other terms; a reader whose lines are unreadable (hold) holds the start instead. Each account is used up to its own lines where the reader gives them, else up to lines[agent], the user config's, and the week is not paced. The candidate's agent has room on any reachable account under both lines with the look-ahead; where the reading has a window for its model, that window must be under its lines on some reachable account. Each room is clamped at 0 per account, since a switcher leaves an account past its line.
+// The usage terms of the host limit for a start on candidate, each a total of workers, and the numbers of the report, among them a note when its agent's usage is unknown, which leaves the start to the other terms; a reader whose lines are unreadable (hold) holds the start instead. Each account is used up to its own lines where the reader gives them, else up to lines[agent], the user config's, and the week is not paced. The candidate's agent has room on any reachable account under both lines with the look-ahead; where the reading has a window for its model, that window must be under its lines on some reachable account. A window of another length only gates: no room is measured on it, so an account with such a window alone sets no number of workers while it is under its line, and once every account with windows is at a line the agent takes no start. Each room is clamped at 0 per account, since a switcher leaves an account past its line.
 export function usageTerms(usage: Usage, rate: Burn, candidate: Candidate | null, now: number, lines: Record<Agent, Lines>): { terms: UsageTerm[]; numbers: string[] } {
   if (usage.state === 'off' || candidate === null) return { terms: [], numbers: [] };
   const { agent, model } = candidate;
@@ -236,9 +228,12 @@ export function usageTerms(usage: Usage, rate: Burn, candidate: Candidate | null
   // A 5-hour window that resets within the look-ahead counts as unused.
   const resets5 = (five: Window) => five.resetsAt !== null && five.resetsAt <= until;
   const of = (a: Account) => a.lines ?? lines[agent];
-  const under = (w: Windows, l: Lines) => (!w.five || w.five.pct < l.fiveHour || resets5(w.five)) && (!w.seven || w.seven.pct < l.weekly);
+  const under = (w: Windows, l: Lines) => { const { short, long } = byLine(w); return short.every((x) => x.pct < l.fiveHour || resets5(x)) && long.every((x) => x.pct < l.weekly); };
   const terms: UsageTerm[] = [];
-  const pool = windowed(reach);
+  const owned = reach.filter((a) => every(a).length);
+  // An account without both agent windows has room no number tells, so while one is under its lines the others set none either.
+  const open = owned.some((a) => !(a.five && a.seven) && under(a, of(a)));
+  const pool = open ? [] : windowed(reach).filter(({ a }) => under({ five: null, seven: null, others: a.others ?? [] }, of(a)));
   let room = '';
   if (pool.length) {
     // An account at its 7-day line adds no 5-hour room, and one at its 5-hour line until after the look-ahead adds no 7-day room.
@@ -255,6 +250,7 @@ export function usageTerms(usage: Usage, rate: Burn, candidate: Candidate | null
     if (room5 <= 0) terms.push({ value: 0, by: 'usage-5h', reason: `every ${agent} account at its 5-hour line${earliest('five')}` });
     else if (rate.b5 !== null) terms.push({ value: Math.floor(room5 / (rate.b5 * hours)), by: 'usage-5h', reason: `${agent} 5-hour room ${room5.toFixed(0)} points at ${rate.b5.toFixed(1)} per worker-hour` });
   }
+  if (owned.length && !owned.some((a) => under(a, of(a))) && !terms.some((t) => t.value === 0)) terms.push({ value: 0, by: 'usage-window', reason: `every ${agent} account at the line of a usage window` });
   // Where the reading has the model's window, one account must have room for the start: its agent windows under the lines, and its model window, where it has one, too.
   const key = model.toLowerCase();
   const fits = (a: Account) => under(a, of(a)) && (!a.models[key] || under(a.models[key], of(a)));

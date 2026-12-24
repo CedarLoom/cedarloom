@@ -128,10 +128,6 @@ export const benchTrySearch = (search: Record<string, unknown>): BenchTrySearch 
   tab: oneOf(['findings', 'changes', 'measures', 'log'] as const, search['tab']),
 });
 
-/** The watched repository whose clone Settings shows. */
-export type CloneSearch = { clone?: string | undefined };
-export const cloneSearch = (search: Record<string, unknown>): CloneSearch => ({ clone: named(search['clone']) });
-
 /** The window of History and the actor and kind it keeps, every one where none is named. */
 export type HistorySearch = {
   since?: HistoryQuery['since'] | undefined;
@@ -201,4 +197,14 @@ export const toolCallSearch = (search: Record<string, unknown>): ToolCallSearch 
   name: named(search['name']),
   agent: named(search['agent']),
   since: oneOf(MeasureWindow.options, search['since']),
+});
+
+/** The Settings tab of a project's page, `?tab=settings`; the Overview has none. */
+export type ProjectTab = 'settings' | undefined;
+
+/** The tab of a project's page and the settings key its settings, as those of an organization, are searched for, `?key=maxWorkers`. */
+export type ProjectSearch = { tab?: ProjectTab; key?: string | undefined };
+export const projectSearch = (search: Record<string, unknown>): ProjectSearch => ({
+  tab: search['tab'] === 'settings' ? 'settings' : undefined,
+  key: named(search['key']),
 });

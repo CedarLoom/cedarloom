@@ -71,12 +71,12 @@ The report and `bench show` give each configuration these measures over its trie
 `bench show` also advises, by a rule over these numbers:
 
 - It names the configuration that is clearly the best in quality (`score`, or `solved` while a solved try has no score). Without one, it takes the configurations at most 5 points below the best in quality and names the one that is clearly the cheapest of them, in dollars, or in tokens where a price is missing.
-- Else it says "too close to call", and to keep the configuration you use today where that ran: the first `models.build` candidate for each of its tasks' risk class, with nothing else changed.
+- Else it says "too close to call", and to keep the configuration you use today where that ran: the first `models.build` candidate for each of its tasks' risk class, with nothing else changed. The config is the one of the repository's clone: the current one, else the `path` of its `watch` entry. Without such a clone no configuration is marked as today's.
 - It names none with fewer than two configurations to compare, or where none solved a task.
 
 ### Judge score
 
-The judge that confirms the findings also scores the final diff of each solved run from 0 to 1 with a reason: 1 is ready to merge as it is, 0.5 usable after changes, 0 not usable. A run that failed its tests, crashed or reached its time limit or token cap scores 0 without the judge. A solved run without a judge score reads `not scored`; `bench rescore` adds it.
+The judge that confirms the findings also scores the final diff of each solved run from 0 to 1 with a reason: 1 is ready to merge as it is, 0.5 usable after changes, 0 not usable. A run that failed its tests, crashed or reached its time limit or token cap scores 0 without the judge. A solved run without a judge score reads `not scored`; `bench rescore` adds it. [Your own score](../monitor.md#your-own-scores) of a run, with `cedarloom score --try <trial> --mine good|usable|bad`, counts instead of the judge's; `bench show <run> --json` names each try's `trial`.
 
 ### Runs and tries
 
@@ -85,7 +85,7 @@ The judge that confirms the findings also scores the final diff of each solved r
 - `bench runs --json` prints `{ "runs" }`, each with `run`, `suite`, `repo`, `started`, `ended`, `state` (`running`, `done` or `stopped`), `stopped` (why, known for the latest run), `setups` (each `setup` name with its `configuration`), `tasks`, `planned`, `tries`, `solved`, `ms`, `tokens` and `usd`.
 - `bench show <run> --json` prints `{ "run", "advice", "setups", "tasks", "parts", "judge", "tries" }`: what the numbers advise, the configurations with `today` on the one you use now, each task with its cell per configuration (planned tries, those recorded, solved and the mean score), the measures of all tries and then per risk class, size and language with the one that stands for each group, how often the judge agrees with you, and each try's measures.
 - `bench show <run> <try> --json` prints `{ "run", "try" }`: the try with its configuration, settings, findings, judge score, price per model and, while its [trial](#retained-trials) is kept, `output` (of its checks), `changes` (its diff) and `log` (its transcript), each with secrets of a recognizable shape redacted and at most a million characters of it (`cut` names a longer one).
-- `cedarloom bench run --again <run>` runs the suite, tasks, configurations and `k` of a bench run once more, and `cedarloom bench rescore --run <run>` grades its kept tries again.
+- `cedarloom bench run --again <run>` runs the suite, tasks, configurations and `k` of a bench run once more, and `cedarloom bench rescore --run <run>` grades its kept tries again. Both refuse a clone of another repository than the run's.
 - `cedarloom bench stop` ends the running bench run. The try under way is not recorded; the finished ones stay.
 
 ### Sharing a run

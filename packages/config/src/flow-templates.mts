@@ -264,6 +264,10 @@ export function instructionFilesOf(steps: readonly FlowStep[], prefix = ''): { s
   return steps.flatMap((s) => (s.kind === 'parallel' ? s.branches.flatMap((b) => instructionFilesOf(b.steps, `${prefix}${s.id}/${b.id}/`)) : s.kind === 'instruction' && s.file !== undefined ? [{ step: `${prefix}${s.id}`, file: s.file }] : []));
 }
 
+/** The skills steps name, those of parallel branches too. */
+export const stepSkillsOf = (steps: readonly FlowStep[]): string[] =>
+  steps.flatMap((s) => (s.kind === 'parallel' ? s.branches.flatMap((b) => stepSkillsOf(b.steps)) : 'skill' in s && s.skill !== undefined ? [s.skill] : []));
+
 // Reads the instruction files template names from folder's instructions folder: each folder below rootDir a real folder of the user's,
 // the file a regular file of at most MAX_INSTRUCTION_BYTES of UTF-8, opened without following a link, so a template reads no file of
 // another layer. trusted: a builtin template's folder, the plugin's install, which another account may own (a system-wide install); its
@@ -382,8 +386,8 @@ export function saveFlowTemplate(
   }
   // Preserve opts.layer verbatim so omitted layer + baseFloor enforces project tightening consistently with validate/preview/load.
   const template = validateFlowTemplate(raw, opts);
-  if (template.id.startsWith('builtin/')) {
-    throw new FlowValidationError('builtin flow templates are read-only and cannot be saved');
+  if (template.id.includes('/')) {
+    throw new FlowValidationError('the flow templates CedarLoom and extensions ship are read-only and cannot be saved');
   }
   return { ...writeFlowFile(file, template, opts), template };
 }
@@ -437,8 +441,8 @@ export function deleteFlowTemplate(
     const existingBytes = readBoundedFlowBytes(verified.file);
     if (existingBytes === null) throw new FlowPlanHashMismatchError(opts.expectedPlanHash, null);
     const existing = inspectExistingFlow(existingBytes);
-    if (existing.template?.id.startsWith('builtin/')) {
-      throw new FlowValidationError('builtin flow templates are read-only and cannot be deleted');
+    if (existing.template?.id.includes('/')) {
+      throw new FlowValidationError('the flow templates CedarLoom and extensions ship are read-only and cannot be deleted');
     }
     if (existing.planHash !== opts.expectedPlanHash) throw new FlowPlanHashMismatchError(opts.expectedPlanHash, existing.planHash);
     assertVerifiedParentUnchanged(file, verified, { rootDir: opts.rootDir, strictGroupWrite });

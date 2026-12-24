@@ -36,7 +36,7 @@ const FLOW_STEPS = [
   { id: 'failed', kind: 'end', writeAccess: 'read-only', outcome: 'failed' },
   { id: 'not-ready', kind: 'end', writeAccess: 'read-only', outcome: 'not-ready' },
 ];
-const flowShown = (id: string, name: string, layer: 'builtin' | 'user') => ({
+const flowShown = (id: string, name: string, layer: 'builtin' | 'extension' | 'user') => ({
   id,
   layer,
   file: `/flows/${name}.flow.json`,
@@ -103,6 +103,9 @@ const flowAnswers: Answers = {
 
 // Wide enough that the step panel sits beside the canvas.
 const FLOW_VIEWPORT = { width: 1600, height: 1000 };
+// Polled: after a resize the sidebar takes its phone layout one render later than the styles.
+const fitsWidth = (page: Page): Promise<void> =>
+  expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 const flowCard = (page: Page, id: string): Locator => page.locator(`.react-flow__node[data-id="${id}"]`);
 // Drags with the mouse from the center of `from` to the center of `to`, in steps, as React Flow's handlers expect,
 // once the canvas has left React Flow's initial viewport for the opening view.
@@ -218,7 +221,7 @@ for (const { file, layer, use } of SHOWN) {
     await page.setViewportSize({ width: 390, height: 844 });
     await expect.poll(() => page.locator('.flows-scroll').evaluate((box) => box.clientWidth)).toBeLessThan(390);
     expect(await crossings(page)).toEqual([]);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await fitsWidth(page);
   });
 }
 
@@ -322,13 +325,57 @@ test('flows overview: it opens first with 40 tasks on one screen, its stages sid
   await inBothSchemes(page, 'flow-overview');
   await page.setViewportSize({ width: 390, height: 844 });
   await expect.poll(async () => new Set((await boxes()).map(({ x }) => x)).size).toBe(1);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await fitsWidth(page);
   await inBothSchemes(page, 'flow-overview-narrow');
   await overview.getByRole('button', { name: /^Build/ }).click();
   await expect(page).toHaveURL(/step=build/);
   await expect(page).toHaveURL(/tab=steps/);
   await expect(flowCard(page, 'build').locator('.flows-card')).toHaveAttribute('data-selected', 'true');
   await expect(flowCard(page, 'build')).toBeInViewport();
+});
+
+test('flows overview: ten tasks arrive and their list opens without moving a card or changing its height', async ({
+  page,
+}) => {
+  const template = shipped('implement-review.flow.json');
+  const now = new Date('2026-12-10T12:00:00.000Z');
+  const runs: object[] = [];
+  await page.clock.install({ time: now });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await viewWith(
+    page,
+    { ...shippedAnswers(template, 'builtin'), 'GET /api/journal': () => [200, { runs, findings: [] }] },
+    `/flows?id=${template.id}`,
+  );
+  const overview = page.getByRole('group', { name: 'Overview of Implement with review' });
+  const count = page.locator('.flows-legend .flows-card-note');
+  const cards = () =>
+    overview.locator('.flows-card').evaluateAll((all) =>
+      all.map((card) => {
+        const { x, y, width, height } = card.getBoundingClientRect();
+        return { x, y, width, height };
+      }),
+    );
+  await expect(count).toHaveText('0 tasks');
+  const before = await cards();
+  expect(before).toHaveLength(14);
+  const way = ['ready', 'classify', 'spec', 'build'];
+  runs.push(...Array.from({ length: 10 }, (_, nth) => runThrough(template.id, nth + 1, way)));
+  await page.clock.runFor(60_000);
+  await expect(count).toHaveText('10 tasks');
+  expect(await cards()).toEqual(before);
+  await overview.getByRole('button', { name: '+5 more tasks at Build' }).press('Enter');
+  const list = page.getByRole('dialog', { name: 'Build' });
+  await expect(list.getByRole('listitem')).toHaveCount(10);
+  await expect(list).toContainText('acme/app#10');
+  expect(await cards()).toEqual(before);
+  await accessible(page);
+  await page.keyboard.press('Escape');
+  await expect(list).toHaveCount(0);
+  runs.length = 0;
+  await page.clock.runFor(60_000);
+  await expect(count).toHaveText('0 tasks');
+  expect(await cards()).toEqual(before);
 });
 
 const inBranch = (id: string) => ({
@@ -443,7 +490,7 @@ test('flows canvas: at 1280px the templates sit in a row above the flow and the 
   await expect(canvas).toBeVisible();
   // Beside the step panel and the sidebar the flow still has room for a column of steps.
   expect((await canvas.boundingBox())?.width).toBeGreaterThanOrEqual(400);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await fitsWidth(page);
   const box = await canvas.boundingBox();
   await page.getByRole('button', { name: /^Quick/ }).hover();
   await flowCard(page, 'build').click();
@@ -470,6 +517,36 @@ test('flows panel: a built-in shows the selected step to read, and Duplicate to 
   await page.keyboard.press('Escape');
   await expect(page).not.toHaveURL(/step=/);
   await expect(panel.getByRole('textbox', { name: 'Name' })).toBeEditable();
+  await accessible(page);
+});
+
+test("flows panel: an extension's flow is read-only, and Duplicate to edit opens a copy under an id of its own", async ({
+  page,
+}) => {
+  await page.setViewportSize(FLOW_VIEWPORT);
+  const clean = {
+    id: 'acme/clean',
+    name: 'Clean',
+    layer: 'extension',
+    file: '/flows/Clean.flow.json',
+    planHash: HASH,
+    steps: FLOW_STEPS.map(({ id, kind }) => ({ id, kind })),
+  };
+  await viewWith(
+    page,
+    {
+      ...flowAnswers,
+      'GET /api/flows': () => [200, { templates: [...FLOW_TEMPLATES, clean] }],
+      'GET /api/flows/show?id=acme/clean': () => [200, flowShown('acme/clean', 'Clean', 'extension')],
+    },
+    '/flows?id=acme/clean&tab=steps',
+  );
+  await expect(page.getByRole('button', { name: /^Clean/ })).toContainText('Extension');
+  const panel = flowPanel(page);
+  await expect(panel.locator('input, select, textarea')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Delete' })).toBeDisabled();
+  await panel.getByRole('button', { name: 'Duplicate to edit' }).click();
+  await expect(panel.locator('input').first()).toHaveValue('clean-copy');
   await accessible(page);
 });
 
@@ -757,7 +834,12 @@ test('flow chain: a built-in chain opens at its address, read-only, with its flo
   await page.setViewportSize(FLOW_VIEWPORT);
   await page.clock.setFixedTime(new Date('2026-12-10T12:00:00.000Z'));
   const runs = [
-    runThrough('builtin/shape', 1, ['plan'], { chainOf: 'builtin/full' }),
+    ...Array.from({ length: 10 }, (_, nth) =>
+      runThrough('builtin/shape', nth + 11, ['plan'], {
+        chainOf: 'builtin/full',
+        ...(nth === 9 && { waiting: { kind: 'question', reason: 'Which currency?' } }),
+      }),
+    ),
     runThrough('builtin/shape', 2, ['plan', 'refine', 'split', 'ready', 'approve'], { chainOf: 'builtin/full' }),
     runThrough('builtin/implement-review', 3, ['ready', 'build'], { chainOf: 'builtin/full' }),
     // Started by itself, so it is no task of the chain.
@@ -771,13 +853,22 @@ test('flow chain: a built-in chain opens at its address, read-only, with its flo
   const stages = page.getByRole('list', { name: 'Stages of Shape, in order' }).getByRole('listitem');
   await expect(stages.locator('.flows-card-title')).toHaveText(['Plan', 'Refine', 'Your yes', 'File']);
   await expect(stages.nth(2)).toContainText('you decide');
-  await expect(stages.locator('.flows-task')).toHaveCount(2);
-  await expect(page.getByText('3 tasks', { exact: true })).toBeVisible();
+  // Ten tasks in the first stage, one in the third and none in the others: all four tiles are as high.
+  await expect(stages.locator('.flows-task')).toHaveCount(6);
+  await expect(stages.first().locator('.flows-task').first()).toHaveAttribute('data-mark', 'stuck');
+  const heights = await stages.evaluateAll((all) => all.map((tile) => tile.getBoundingClientRect().height));
+  expect(new Set(heights).size).toBe(1);
+  await expect(page.getByText('12 tasks', { exact: true })).toBeVisible();
   await expect(page.getByText(/^starts for each ticket it filed/)).toBeVisible();
   await expect(chainPanel(page)).toContainText('Built-in chains are read-only.');
   await expect(page.getByRole('button', { name: /^Move up|^Remove/ })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Delete' })).toBeDisabled();
   await inBothSchemes(page, 'flow-chain');
+  await stages.getByRole('button', { name: '+5 more tasks at Plan' }).press('Enter');
+  const list = page.getByRole('dialog', { name: 'Plan' });
+  await expect(list.getByRole('listitem')).toHaveCount(10);
+  await accessible(page);
+  await page.keyboard.press('Escape');
   await chainFlows(page, 'Full').first().press('Enter');
   await expect(page).toHaveURL(/id=builtin(%2F|\/)shape/);
 });

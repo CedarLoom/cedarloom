@@ -6,6 +6,7 @@ export {
   featureStates,
   featureSwitch,
   settingSet,
+  settingOverrides,
   settingsRead,
 } from './settings.ts';
 export {
@@ -39,7 +40,6 @@ export {
   runCliFix,
   healthReport,
   setupChecks,
-  usageReport,
   accountsReport,
 } from './machine.ts';
 export {
@@ -53,6 +53,8 @@ export {
   needsOwner,
   ownerSteps,
   projectStates,
+  entrySet,
+  projectSettings,
   queueMove,
   questionAnswer,
   startQueue,
@@ -66,7 +68,7 @@ export {
   watcherState,
   WatchedClones,
 } from './watcher-control.ts';
-export { costGroups, costJobs, flow, mergeCosts, report } from './reports.ts';
+export { costGroups, flow, mergeCosts, report } from './reports.ts';
 export {
   extensionAction,
   extensionApprove,
@@ -91,6 +93,8 @@ export {
   scoreEstimate,
   scoreTasks,
   scoreUnscored,
+  judgeWrong,
+  ownerScore,
 } from './kaizen.ts';
 export { gateDecide, runArtifact, runList, runLog, runShow, taskRuns } from './runs.ts';
 export { changeRoots, rootOf, watchedClone } from './change-roots.ts';

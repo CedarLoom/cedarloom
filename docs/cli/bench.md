@@ -23,7 +23,7 @@ Runs the plugin's `bench.mts` in the current repository: each task of the suite 
 
 ## `cedarloom bench run --again <run> [--dry-run [--json]]`
 
-Runs the suite, tasks, configurations and `k` of a recorded bench run once more, as a new bench run, in the current repository. It takes the run's id, as `bench runs` lists it, and none of the options above but `--dry-run`. It refuses a task the suite no longer holds.
+Runs the suite, tasks, configurations and `k` of a recorded bench run once more, as a new bench run, in the current repository, which must be the run's. It takes the run's id, as `bench runs` lists it, and none of the options above but `--dry-run`. It refuses a task the suite no longer holds.
 
 ## `cedarloom bench add <owner/repo#n> [--suite <name>] [--scope user|project] [--dry-run] [--json]`
 
@@ -56,7 +56,7 @@ Runs the plugin's `bench.mts`, which lists the strings, patterns, exit codes and
 Runs the plugin's `bench.mts`, which grades the suite's retained runs again with no worker run: `checks` runs each task's checks on a clone at its start with the run's retained diff applied, `findings` has the review and judge read the diff again, `judge` has the judge score a solved run's diff ([Judge score](../plugins/bench.md#judge-score), [Retained trials](../plugins/bench.md#retained-trials)).
 
 - A run is graded again by a scorer where its line has no grade of it, and without `--missing` also where the task's checks, the review or the judge changed since the grade. A second call with nothing new changes no line of `bench.jsonl`.
-- `--run` grades the runs of one bench run alone, by its id.
+- `--run` grades the runs of one bench run alone, by its id, in a clone of its repository.
 - `--scorer` grades one scorer only; all three without it. It prints how many runs it graded again.
 - It needs `features.bench`.
 

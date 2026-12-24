@@ -9,7 +9,7 @@ import { Facts, Path } from './bench-facts.tsx';
 import { EVERY_MS, ofText, scoreText, setupText } from './bench-format.ts';
 import { TryState } from './bench-tries.tsx';
 import { Empty, Listing } from './listing.tsx';
-import { dataOf, Load, useAnswer } from './load.tsx';
+import { dataOf, failureOf, Load, useAnswer } from './load.tsx';
 import { text } from './message.ts';
 import { Section } from './section.tsx';
 import { costText, durationText, numberText, timeText, tokensText } from './task-format.ts';
@@ -137,16 +137,24 @@ const Measures = ({ one }: { one: Try }): ReactNode => {
   );
 };
 
-// The tries beside this one: those of its task and setup, and those of its task in the other setups. The row keeps its height while the
-// run loads.
+// The tries beside this one: those of its task and setup, and those of its task in the other setups. One line that scrolls, so it
+// keeps its height while the run loads and as further tries end.
 const Beside = ({ client, run, one }: { client: Api; run: string; one: Try }): ReactNode => {
-  const read = useAnswer(['bench', 'run', run], () =>
-    client.GET('/api/bench/runs/{run}', { params: { path: { run } } }),
+  const read = useAnswer(
+    ['bench', 'run', run],
+    () => client.GET('/api/bench/runs/{run}', { params: { path: { run } } }),
+    EVERY_MS,
   );
+  const failure = failureOf(read.answered);
   const show = dataOf(read.answered);
   const others = (show?.tries ?? []).filter((other) => other.task === one.task && other.try !== one.try);
   return (
-    <Group gap="md" mih="1.5rem">
+    <div className="bench-beside">
+      {failure !== null && (
+        <Text size="sm" c="dimmed">
+          {failure}
+        </Text>
+      )}
       {others.map((other) => (
         <Anchor
           key={other.try}
@@ -162,7 +170,7 @@ const Beside = ({ client, run, one }: { client: Api; run: string; one: Try }): R
           })}
         </Anchor>
       ))}
-    </Group>
+    </div>
   );
 };
 

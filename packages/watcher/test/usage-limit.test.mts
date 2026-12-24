@@ -8,7 +8,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { agent } from '@cedarloom/hosts/agent/contract';
 import { workerOf } from '@cedarloom/hosts/registry';
-import { type Candidate, heldBy, resetOf, routed, snapshotOf, type Usage, unpaused } from '@cedarloom/config/account-usage';
+import { type Candidate, heldBy, resetOf, routed, type Usage, unpaused } from '@cedarloom/config/account-usage';
 import type { Account, AgentUsage, Window } from '@cedarloom/hosts/agent/contract';
 import type { Agent } from '@cedarloom/hosts/registry';
 import { accountsReport } from '../src/accounts-report.mts';
@@ -123,38 +123,6 @@ test('usage limit: a limit held on two accounts leaves the signed-in one with ro
   assert.deepEqual(heldBy({ state: 'on', agents: [{ agent: 'claude', reader: 'pool/acc', state: 'unknown', why: 'test' }] }, { claude: two, 'claude@9': until, 'claude@4': two }, at, no).paused, { claude: until });
 });
 
-// The usage report script with a state folder holding samples, if given, and a user config.
-const report = (samples: object | null, config: object) => {
-  const root = mkdtempSync(join(tmpdir(), 'usage-report-'));
-  const watcher = join(root, 'state', 'cedarloom', 'watcher');
-  mkdirSync(watcher, { recursive: true });
-  if (samples) writeFileSync(join(watcher, 'usage-samples.json'), JSON.stringify(samples));
-  mkdirSync(join(root, 'config', 'cedarloom'), { recursive: true });
-  writeFileSync(join(root, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify(config));
-  const script = fileURLToPath(new URL('../src/usage-report.mts', import.meta.url));
-  return spawnSync(process.execPath, [script], { cwd: root, env: { ...process.env, XDG_STATE_HOME: join(root, 'state'), XDG_CONFIG_HOME: join(root, 'config') }, encoding: 'utf8' });
-};
-
-test('usage report: each account of the kept readings prints by its number with its percents, resets and the lines in force', () => {
-  const read = Date.parse('2026-12-14T09:00:00Z'), five = Date.parse('2026-12-14T12:00:00Z'), week = Date.parse('2026-12-18T00:00:00Z');
-  const pooled = (id: string, active: boolean, p5: number, p7: number, lines: NonNullable<Account['lines']>): Account => ({ agent: 'claude', id, active, disabled: false, status: 'ok', age: 0, five: { pct: p5, resetsAt: five }, seven: { pct: p7, resetsAt: week }, models: {}, lines });
-  const claude: AgentUsage = { agent: 'claude', reader: 'pool/acc', state: 'read', accounts: [pooled('2', true, 91, 40, { fiveHour: 90, weekly: 95 }), pooled('5', false, 12.5, 96, { fiveHour: 80, weekly: 80 })] };
-  // Codex accounts by their codex-auth keys, which print as their places; the codex lines come from the user config.
-  const codex = { at: read, working: 1, accounts: { 'key-b': { p5: 30, r5: null, p7: 70, r7: week }, 'key-a': { p5: 0, r5: null, p7: 5, r7: null } } };
-  const out = report({ claude: { reading: snapshotOf(claude, 2, read), samples: [] }, codex: { reading: codex, samples: [] } }, { usage: { lines: { codex: { fiveHour: 70 } } } });
-  assert.equal(out.status, 0, out.stderr);
-  assert.deepEqual(JSON.parse(out.stdout), { agents: [
-    { agent: 'claude', readAt: '2026-12-14T09:00:00.000Z', accounts: [
-      { account: 2, fiveHour: { pct: 91, resetsAt: '2026-12-14T12:00:00.000Z' }, sevenDay: { pct: 40, resetsAt: '2026-12-18T00:00:00.000Z' }, lines: { fiveHour: 90, weekly: 95, from: 'account' } },
-      { account: 5, fiveHour: { pct: 12.5, resetsAt: '2026-12-14T12:00:00.000Z' }, sevenDay: { pct: 96, resetsAt: '2026-12-18T00:00:00.000Z' }, lines: { fiveHour: 80, weekly: 80, from: 'account' } },
-    ] },
-    { agent: 'codex', readAt: '2026-12-14T09:00:00.000Z', accounts: [
-      { account: 1, fiveHour: { pct: 30, resetsAt: null }, sevenDay: { pct: 70, resetsAt: '2026-12-18T00:00:00.000Z' }, lines: { fiveHour: 70, weekly: 95, from: 'user' } },
-      { account: 2, fiveHour: { pct: 0, resetsAt: null }, sevenDay: { pct: 5, resetsAt: null }, lines: { fiveHour: 70, weekly: 95, from: 'user' } },
-    ] },
-  ] });
-});
-
 test('accounts report: each agent prints its provider and reader and each account by its id and name with its state, windows, model windows and lines, or why it is unknown', () => {
   const now = Date.parse('2026-12-14T09:00:00Z'), five = Date.parse('2026-12-14T12:00:00Z');
   const base = { disabled: false, status: 'ok', age: 60, five: null, seven: null, models: {} };
@@ -164,35 +132,30 @@ test('accounts report: each agent prints its provider and reader and each accoun
       { ...base, agent: 'claude', id: '3', active: false, disabled: true, status: 'relogin_required', age: Infinity },
     ] },
     // An age past what a Date holds reads as no time.
-    { agent: 'codex', reader: 'codex-auth', state: 'read', accounts: [{ ...base, agent: 'codex', id: 'someone@example.com', active: true, age: 1e13 }] },
+    { agent: 'codex', reader: 'codex-auth', state: 'read', accounts: [{ ...base, agent: 'codex', id: 'someone@example.com', active: true, age: 1e13, others: [{ minutes: 43_200, pct: 1, resetsAt: five }] }] },
     { agent: 'antigravity', reader: 'agy usage', state: 'read', accounts: [{ ...base, agent: 'antigravity', id: 'signed-in', active: true, age: 0, models: { 'gemini-3-pro': { five: { pct: 20, resetsAt: five }, seven: null, group: 'Gemini Models' }, 'claude-opus': { five: null, seven: null } } }] },
     { agent: 'opencode', reader: 'opencode', state: 'unknown', why: 'opencode not on PATH' },
   ];
   const lines = (fiveHour: number, weekly: number, layer: 'user' | 'default') => ({ fiveHour, weekly, layer });
   const resolved: Parameters<typeof accountsReport>[1] = {
+    agents: ['claude', 'codex', 'antigravity'],
     accounts: { claude: { provider: 'pool/acc', layer: 'user' }, codex: { provider: 'signed-in', layer: 'default' }, antigravity: { provider: 'signed-in', layer: 'default' }, copilot: { provider: 'signed-in', layer: 'default' }, opencode: { provider: 'signed-in', layer: 'default' } },
     usage: { lines: { claude: lines(90, 95, 'default'), codex: lines(70, 95, 'user'), antigravity: lines(90, 95, 'default'), copilot: lines(90, 95, 'default'), opencode: lines(90, 95, 'default') } },
   };
-  const account = (id: string, extra: object) => ({ id, kind: 'subscription', name: null, active: true, disabled: false, status: 'ok', readAt: '2026-12-14T08:59:00.000Z', fiveHour: null, sevenDay: null, models: {}, ...extra });
+  const account = (id: string, extra: object) => ({ id, kind: 'subscription', name: null, active: true, disabled: false, status: 'ok', readAt: '2026-12-14T08:59:00.000Z', fiveHour: null, sevenDay: null, others: [], models: {}, ...extra });
   assert.deepEqual(accountsReport(readings, resolved, now), { agents: [
-    { agent: 'claude', provider: 'pool/acc', reader: 'pool/acc', vendor: 'anthropic', state: 'read', accounts: [
+    { agent: 'claude', provider: 'pool/acc', reader: 'pool/acc', vendor: 'anthropic', listed: true, state: 'read', accounts: [
       account('2', { name: 'work', fiveHour: { pct: 91, resetsAt: '2026-12-14T12:00:00.000Z' }, sevenDay: { pct: 40, resetsAt: null }, lines: { fiveHour: 90, weekly: 95, from: 'account' } }),
       account('3', { active: false, disabled: true, status: 'relogin_required', readAt: null, lines: { fiveHour: 90, weekly: 95, from: 'default' } }),
     ] },
-    { agent: 'codex', provider: 'signed-in', reader: 'codex-auth', vendor: 'openai', state: 'read', accounts: [account('#1', { readAt: null, lines: { fiveHour: 70, weekly: 95, from: 'user' } })] },
-    { agent: 'antigravity', provider: 'signed-in', reader: 'agy usage', vendor: 'google', state: 'read', accounts: [account('signed-in', {
+    { agent: 'codex', provider: 'signed-in', reader: 'codex-auth', vendor: 'openai', listed: true, state: 'read', accounts: [account('#1', { readAt: null, others: [{ minutes: 43_200, pct: 1, resetsAt: '2026-12-14T12:00:00.000Z' }], lines: { fiveHour: 70, weekly: 95, from: 'user' } })] },
+    { agent: 'antigravity', provider: 'signed-in', reader: 'agy usage', vendor: 'google', listed: true, state: 'read', accounts: [account('signed-in', {
       readAt: '2026-12-14T09:00:00.000Z',
-      models: { 'gemini-3-pro': { fiveHour: { pct: 20, resetsAt: '2026-12-14T12:00:00.000Z' }, sevenDay: null, group: 'Gemini Models' }, 'claude-opus': { fiveHour: null, sevenDay: null, group: null } },
+      models: { 'gemini-3-pro': { fiveHour: { pct: 20, resetsAt: '2026-12-14T12:00:00.000Z' }, sevenDay: null, others: [], group: 'Gemini Models' }, 'claude-opus': { fiveHour: null, sevenDay: null, others: [], group: null } },
       lines: { fiveHour: 90, weekly: 95, from: 'default' },
     })] },
-    { agent: 'opencode', provider: 'signed-in', reader: 'opencode', vendor: null, state: 'unknown', why: 'opencode not on PATH', accounts: [] },
+    { agent: 'opencode', provider: 'signed-in', reader: 'opencode', vendor: null, listed: false, state: 'unknown', why: 'opencode not on PATH', accounts: [] },
   ] });
-});
-
-test('usage report without samples prints no agents and exits 0', () => {
-  const out = report(null, {});
-  assert.equal(out.status, 0, out.stderr);
-  assert.deepEqual(JSON.parse(out.stdout), { agents: [] });
 });
 
 // Claude stops at its limit after an uncommitted edit; Codex, started on the job again with a brief that goes on past the first one's

@@ -5,11 +5,12 @@ import { type LightReads, watcherLightOf } from './watcher-light.ts';
 
 const NOW = Date.parse('2026-12-19T12:00:00.000Z');
 const STARTED = '2026-12-19T11:00:00.000Z';
-const health = (polled: string | null): LightReads['health'] => ({
+const health = (polled: string | null, beat: string | null = null): LightReads['health'] => ({
   running: true,
   pid: 1,
   polled,
-  began: null,
+  began: beat === null ? null : '2026-12-19T11:40:00.000Z',
+  beat,
   ended: null,
   sessionProvider: 'plain',
   maxWorkers: 2,
@@ -50,6 +51,11 @@ it('watcher light: names each state of the watcher, the app and the command', ()
   expect(watcherLightOf(runs(true), reads({ health: health('2026-12-19T10:59:00.000Z') }))).toBe('starting');
   expect(watcherLightOf(runs(true), reads({ health: health('2026-12-19T11:55:00.000Z') }))).toBe('running');
   expect(watcherLightOf(runs(true), reads({ health: health('2026-12-19T11:49:00.000Z') }))).toBe('stale');
+  // A round 20 minutes long: its sign of life decides, not the poll before it.
+  const round = (beat: string) =>
+    watcherLightOf(runs(true), reads({ health: health('2026-12-19T11:37:00.000Z', beat) }));
+  expect(round('2026-12-19T11:59:00.000Z')).toBe('running');
+  expect(round('2026-12-19T11:45:00.000Z')).toBe('stale');
   const beforeStart = Date.parse('2026-12-19T10:00:00.000Z');
   expect(watcherLightOf(runs(true), reads({ health: health(null), read: beforeStart }))).toBe('running');
 });

@@ -129,7 +129,7 @@ export const MeasureTable = ({
   const { groups = [], measures = [] } = part ?? {};
   return (
     <Section title={title}>
-      <Table.ScrollContainer minWidth={384 + setups.length * 210}>
+      <Table.ScrollContainer minWidth={384 + setups.length * 180}>
         <Table className="bench-table">
           <Head setups={setups} nameOf={nameOf} marks={marks} />
           <Table.Tbody>
