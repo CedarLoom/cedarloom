@@ -19,7 +19,7 @@ test('cli: clean dry run lists each job folder the cleanup covers with its verdi
   const day = 86_400_000, closedAt = new Date(Date.now() - 2 * day).toISOString();
   // Two ended plain jobs of merged pull requests, started 10 days ago: #7's worktree is clean, #8's holds an untracked file.
   const job = (id: string, pr: number) => {
-    const worktree = join(home, `wt-${pr}`);
+    const worktree = join(home, 'clone.worktrees', `wt-${pr}`);
     git(clone, 'worktree', 'add', '-q', '--detach', worktree, 'origin/HEAD');
     mkdirSync(join(home, 'state', 'cedarloom', 'session', 'plain', id), { recursive: true });
     writeFileSync(join(home, 'state', 'cedarloom', 'session', 'plain', id, 'job.json'), JSON.stringify({ job: id, pid: 2 ** 22 + 1, started: 'never', repo: clone, worktree, gitDir: git(worktree, 'rev-parse', '--absolute-git-dir').trim(), branch: `feat/${pr}`, agent: 'claude' }));
@@ -28,7 +28,7 @@ test('cli: clean dry run lists each job folder the cleanup covers with its verdi
   const ids = ['11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222'] as const;
   mkdirSync(join(home, 'state', 'cedarloom', 'watcher'), { recursive: true });
   writeFileSync(join(home, 'state', 'cedarloom', 'watcher', 'jobs.json'), JSON.stringify([job(ids[0], 7), job(ids[1], 8)]));
-  writeFileSync(join(home, 'wt-8', 'notes.txt'), 'mine\n');
+  writeFileSync(join(home, 'clone.worktrees', 'wt-8', 'notes.txt'), 'mine\n');
   const bin = join(home, 'bin');
   mkdirSync(bin);
   writeFileSync(join(bin, 'gh'), `#!/bin/sh\ncase "$*" in\n  "pr view "?" -R acme/app --json number,"*) echo '{"number":7,"state":"MERGED","author":{"login":"me"},"body":"","headRefName":"feat/7","headRefOid":"a1","baseRefName":"main","isDraft":false,"isCrossRepository":false,"labels":[],"mergeStateStatus":"UNKNOWN","autoMergeRequest":null,"createdAt":"${closedAt}","closedAt":"${closedAt}","mergedAt":"${closedAt}","mergeCommit":null}' ;;\n  *) exit 1 ;;\nesac\n`, { mode: 0o755 });
@@ -42,8 +42,8 @@ test('cli: clean dry run lists each job folder the cleanup covers with its verdi
     { job: ids[1], repo: 'acme/app', pr: 8, age: 10, bytes: undefined, verdict: 'keep', reason: undefined },
   ]);
   assert.match(rows[1].reason, new RegExp(salvageFrom));
-  assert.equal(existsSync(join(home, 'wt-7')), true);
-  assert.equal(readFileSync(join(home, 'wt-8', 'notes.txt'), 'utf8'), 'mine\n');
+  assert.equal(existsSync(join(home, 'clone.worktrees', 'wt-7')), true);
+  assert.equal(readFileSync(join(home, 'clone.worktrees', 'wt-8', 'notes.txt'), 'utf8'), 'mine\n');
   assert.equal(existsSync(join(home, 'state', 'cedarloom', 'salvage')), false);
   assert.deepEqual(readdirSync(join(home, 'state', 'cedarloom', 'session', 'plain')).sort(), ids);
 });
