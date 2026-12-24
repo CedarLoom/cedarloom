@@ -182,6 +182,28 @@ From `cedarloom report --json`, for the last 7, 30 or 90 days:
 
 The report reads every session transcript of the window and GitHub, so its first read takes a minute or more; the view then answers at once with that read while a fresh one runs. Shortcuts links here.
 
+### Cost by group
+
+See which plugin, skill or model your tokens and money went to.
+
+From `cedarloom report --json --by <group>`, for the last 7, 30 or 90 days, per plugin, skill, subagent, MCP server, model or account:
+
+- Tiles: tokens, estimated cost, and the tokens without a price.
+- A table of the groups: tokens, cache reads, cost, time and what the cost rests on.
+
+Each cost is an [estimate](../../../docs/monitor.md#cost) from public list prices, not a bill. The figures cover every repository, whatever the filter keeps, and the first read of a window and group takes a minute or more.
+
+### Triggers
+
+Choose what starts work by itself, and with which flow.
+
+From `cedarloom triggers list`, for the repository you pick: every trigger with its event, state, flow, filter, active hours and rate limit. State and Flow each name the config layer that sets them, and a field shows what the layer you write to sets itself.
+
+- Pick the config layer to write to: user, organization, local or project. A project config only narrows a trigger or switches it off.
+- The switch turns a trigger on or off in that layer. Edit opens its form; on a default trigger, a field left blank stays inherited.
+- Test says whether the trigger would start now and why not. Run now starts it by hand; the default triggers on a label, a red default branch or an alert have none.
+- Add trigger creates a trigger of your own and shows what it would match before you save.
+
 ### Metrics
 
 See how long changes take to merge and how often you step in.
