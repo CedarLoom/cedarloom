@@ -219,7 +219,8 @@ export function health(src: Sources = defaults()): Health {
     const current = new Set(logged.filter((l) => l.at >= since).map((l) => l.text));
     const errors = logged.flatMap((l) => (current.has(l.text) ? [l.text] : []));
     const worst = [...Map.groupBy(errors, (e) => e)].toSorted((a, b) => b[1].length - a[1].length)[0];
-    const failures = Map.groupBy((week ?? []).flatMap((t) => t.jobs).filter((j) => j.reason && !settled(j)), (j) => j.reason!.class);
+    // A conflict comes from the base or the branch moving on, so it repeats without a fault; failed-runs still counts its jobs.
+    const failures = Map.groupBy((week ?? []).flatMap((t) => t.jobs).filter((j) => j.reason && j.reason.class !== 'conflict' && !settled(j)), (j) => j.reason!.class);
     const repeated = [...failures].toSorted((a, b) => b[1].length - a[1].length)[0];
     const noisy = over(worst ? worst[1].length : 0, LIMITS.logErrors);
     return [

@@ -2,9 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { REPO_NAME } from '@cedarloom/contracts/names';
-import { type Scope } from '@cedarloom/shared/order';
 import { RISKS } from '@cedarloom/shared/ranks';
-import type { Room } from '@cedarloom/watcher/capacity';
 import { scan, Usage } from '../arguments.mts';
 import { command } from '../command.mts';
 import { inProgress, type Job, usage } from '../jobs.mts';
@@ -12,6 +10,7 @@ import { type Labels, labelsOf, PLUGIN_AGENTS, type PluginAgent, pluginScript, r
 import { openRows, ownerReasons } from '../open-pulls.mts';
 import { LOCAL_TTL, polledRepos, readPolledPulls } from '../polled-pulls.mts';
 import { started } from '../process.mts';
+import { type Limits, roomLine } from '../resource-lines.mts';
 import { watchedRepos } from '../repositories.mts';
 import { startOrder, type StartRow, startTable, whatOf } from '../starts.mts';
 import { reads, storedEach, storedLogin, takeStored } from '../stored.mts';
@@ -150,7 +149,7 @@ async function overview(since: number, localOnly: boolean) {
       if (caps.permissionMode === false) permissions = "the provider's app";
     } catch { warn('session provider capabilities not read: invalid JSON'); }
   }
-  const health = { running: s['running'] === true, pid: (s['pid'] as number | undefined) ?? null, polled: (s['polled'] as string | null) ?? null, began: (s['began'] as string | null) ?? null, ended: 'ended' in s ? (s['ended'] as string | null) : lastRun ? `${lastRun.end} ended: ${lastRun.planned ? `planned (${lastRun.cause})` : lastRun.cause}` : null, sessionProvider: cfg.session, ...(permissions ? { permissions } : {}), maxWorkers: cfg.maxWorkers, log: String(s['log']) };
+  const health = { running: s['running'] === true, pid: (s['pid'] as number | undefined) ?? null, polled: (s['polled'] as string | null) ?? null, began: (s['began'] as string | null) ?? null, beat: (s['beat'] as string | null) ?? null, ended: 'ended' in s ? (s['ended'] as string | null) : lastRun ? `${lastRun.end} ended: ${lastRun.planned ? `planned (${lastRun.cause})` : lastRun.cause}` : null, sessionProvider: cfg.session, ...(permissions ? { permissions } : {}), maxWorkers: cfg.maxWorkers, log: String(s['log']) };
   // The hours per wait cause of the tasks that ended within since, from the plugin's packages/watcher/src/tasks.mts; tasks it cannot list warn and leave null.
   let waits: Record<TaskWaitCause, number> | null = null;
   try {
@@ -186,7 +185,7 @@ async function overview(since: number, localOnly: boolean) {
     const refOf = (x: { repo: string; number: number }) => `${same(x.repo, b.repo) ? '' : x.repo}#${x.number}`;
     return [{ ...i, hold: own === undefined || own instanceof Error ? null : i.labels.some((l) => same(l, own.deferred)), blocks: open?.length ?? null, blocking: open?.map(refOf) ?? null }];
   }) }));
-  return { since: from, health, limits: (s['scopes'] as (Scope & { room?: Room | null })[] | undefined) ?? [], waits, actions, inProgress: inProgressJobs, pullRequests, merged, held, ready, next: order.slice(0, 10), reads: reads() };
+  return { since: from, health, limits: (s['scopes'] as Limits | undefined) ?? [], waits, actions, inProgress: inProgressJobs, pullRequests, merged, held, ready, next: order.slice(0, 10), reads: reads() };
 }
 
 function printOverview(o: Overview) {
@@ -194,12 +193,10 @@ function printOverview(o: Overview) {
   console.log(`watcher: ${h.running ? `running, process ${h.pid}` : 'not running'}; last poll ${h.polled ? `${ago(h.polled)} ago (${h.polled})` : 'never'}${h.began ? `; a round has been running since ${h.began}` : ''}`);
   console.log(`last end: ${h.ended === null ? 'none logged' : printable(h.ended)}`);
   console.log(`session ${h.sessionProvider}, maxWorkers ${h.maxWorkers}, ${o.inProgress.length} in progress`);
-  const host = o.limits.find((l) => l.name === 'host');
-  if (host?.room) {
-    const { limit, limitedBy, other } = host.room;
-    console.log(`${host.workers} working, room for ${Math.max(0, limit - host.workers)} more. Limit: ${limitedBy === 'busy' ? 'processor busy, one worker may run' : limitedBy}`);
-    if (other) console.log(`  Largest other program: ${printable(other.name)} (${gib(other.bytes)})`);
-  }
+  const room = roomLine(o.limits);
+  if (room) console.log(room);
+  const other = o.limits.find((l) => l.name === 'host')?.room?.other;
+  if (other) console.log(`  Largest other program: ${printable(other.name)} (${gib(other.bytes)})`);
   if (h.permissions) console.log(`permissions: ${h.permissions}`);
   // The tasks ended since o.since, as the merged section's.
   console.log(`ops waits: ${o.waits === null ? 'not read' : CAUSES.map((c) => `${c} ${o.waits![c]}h`).join(', ')}`);

@@ -60,6 +60,12 @@
                 "null"
               ]
             },
+            "beat": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
             "ended": {
               "type": [
                 "string",
@@ -87,6 +93,7 @@
             "pid",
             "polled",
             "began",
+            "beat",
             "ended",
             "sessionProvider",
             "maxWorkers"

@@ -100,6 +100,7 @@ export const overview = {
     pid: 48213,
     polled: minutesBefore(2),
     began: null,
+    beat: null,
     ended: null,
     sessionProvider: 'plain',
     maxWorkers: 3,

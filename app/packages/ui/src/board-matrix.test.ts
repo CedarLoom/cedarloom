@@ -26,7 +26,16 @@ const pullBase = { checks: 'pending', botChecks: [], mergeState: 'blocked', revi
 const overview: Schemas['WatcherOverview'] = {
   since: hoursAgo(24),
   reads: [],
-  health: { running: true, pid: 4242, polled: null, began: null, ended: null, sessionProvider: 'plain', maxWorkers: 5 },
+  health: {
+    running: true,
+    pid: 4242,
+    polled: null,
+    began: null,
+    beat: null,
+    ended: null,
+    sessionProvider: 'plain',
+    maxWorkers: 5,
+  },
   limits: [{ name: 'host', workers: 2, open: 0, starting: 0, maxOpenPullRequests: 10 }],
   actions: null,
   inProgress: [
