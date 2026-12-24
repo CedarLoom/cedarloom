@@ -113,7 +113,7 @@ msgstr "CedarLoom gibt es als Plugin cedarloom für Claude Code, Codex, Antigrav
 
 #. js-lingui-explicit-id
 msgid "ui.column"
-msgstr "{column, select, check {Prüfung} cost {Kosten (Schätzung)} cache_reads {Cache-Lesen} basis {Grundlage} status {Status} run {Lauf} action {Aktion} started {Gestartet} setting {Einstellung} suggested {Vorschlag} actual {Aktuell} state {Zustand} fix {Korrektur} target {Ziel} reason {Grund} repo {Repository} kind {Art} what {Was} title {Titel} checks {Checks} merge {Merge-Status} work_mode {Arbeitsmodus} note {Hinweis} merged {Gemergt} time {Zeit} position {Position} class {Klasse} source {Quelle} priority {Priorität} detail {Detail} move {Verschieben} task {Aufgabe} outcome {Ergebnis} score {Punkte} to_merge {Zeit bis zum Merge} round {Runde} rounds {Runden} tokens {Tokens} phase {Phase} share {Zeitanteil} typical {Üblich} timeline {Zeitachse} agent {Agent} model {Modell} account {Konto} week {Woche} green {Beim ersten Mal grün} per_merged {Tokens je gemergter Änderung} role {Rolle} effort {Aufwand} layer {Ebene} merges {Merges} period {Zeitraum} first_try {Quote beim ersten Versuch} agents {Je Agent} failed_calls {Fehlgeschlagene Tool-Aufrufe} repeated_calls {Wiederholte Tool-Aufrufe} jobs {Jobs} day {Tag} opened {Geöffnet} build {Bau} follow_up {Nacharbeit} conflict {Konflikt} variant {Variante} version {CedarLoom-Version} pass_at_k {pass@k} pass_hat_k {pass^k} per_solved {Tokens je gelöster Aufgabe} per_run {Tokens je Lauf} wall {Laufzeit je Lauf} runs {Läufe} scope {Bereich} workers {Worker} open_pulls {Offene Pull Requests} held {Zurückgehaltene Starts} solve_rate {Lösungsquote} interval {95-%-Intervall} scorer {Bewerter} graded {Bewertet} passed {Bestanden} rate {Bestehensquote} label {Urteil} cause {Ursache} surface {Fläche} issue {Issue} days_7 {7 Tage} days_14 {14 Tage} seen {Insgesamt} trend {Letzte 14 Tage} before {Pro Woche davor} after {Pro Woche danach} level {Stufe} line {Zeile} repeats {Anzahl} five_hour {5-Stunden-Fenster} seven_day {7-Tage-Fenster} sessions {Sitzungen} name {Name} calls {Aufrufe} errors {Fehler} last_used {Zuletzt genutzt} sightings {Gesehen} count {Anzahl} wait {Wartezeit} queue {Warteschlange} owner {Wartet auf Sie} ci {CI} limit {Nutzungslimit} risk {Risiko} choice {Entscheidung} link {Kommentar} component {Komponente} processes {Prozesse} memory {Speicher} cedarloom_share {Anteil an CedarLoom} cpu {CPU} running {Läuft seit} age {Alter} part {Anteil} error_rate {Fehlerrate} date {Datum} owner_pulls {Für Sie} ready_pulls {Bereit zum Mergen} open_issues {Offene Issues} ready_issues {Bereite Issues} main {Prüfungen auf main} release {Letztes Release} tokens_7d {Tokens, 7 Tage} links {Öffnen} step {Schritt} duration {Dauer} reviewer {Prüfer} verdict {Urteil} freshness {Aktualität} findings {Befunde} size {Größe} head {Head} bot {Review-Bot} threads {Threads} addressed {Umgesetzt} actor {Akteur} pick {Auswahl} template {Vorlage} failure_rate {Fehlerquote} average {Durchschnittliche Laufzeit} latest_merged {Zuletzt gemergter Pull Request} clone {Clone} created_by {Erstellt von} active {Aktive Zeit} configuration {Konfiguration} other {{column}}}"
+msgstr "{column, select, check {Prüfung} cost {Kosten (Schätzung)} cache_reads {Cache-Lesen} basis {Grundlage} status {Status} run {Lauf} action {Aktion} started {Gestartet} setting {Einstellung} suggested {Vorschlag} actual {Aktuell} state {Zustand} fix {Korrektur} target {Ziel} reason {Grund} repo {Repository} kind {Art} what {Was} title {Titel} checks {Checks} merge {Merge-Status} work_mode {Arbeitsmodus} note {Hinweis} merged {Gemergt} time {Zeit} position {Position} class {Klasse} source {Quelle} priority {Priorität} detail {Detail} move {Verschieben} task {Aufgabe} outcome {Ergebnis} score {Punkte} to_merge {Zeit bis zum Merge} round {Runde} rounds {Runden} tokens {Tokens} phase {Phase} share {Zeitanteil} typical {Üblich} timeline {Zeitachse} agent {Agent} model {Modell} account {Konto} week {Woche} green {Beim ersten Mal grün} per_merged {Tokens je gemergter Änderung} role {Rolle} effort {Aufwand} layer {Ebene} merges {Merges} period {Zeitraum} first_try {Quote beim ersten Versuch} agents {Je Agent} failed_calls {Fehlgeschlagene Tool-Aufrufe} repeated_calls {Wiederholte Tool-Aufrufe} jobs {Jobs} day {Tag} opened {Geöffnet} build {Bau} follow_up {Nacharbeit} conflict {Konflikt} variant {Variante} version {CedarLoom-Version} pass_at_k {pass@k} pass_hat_k {pass^k} per_solved {Tokens je gelöster Aufgabe} per_run {Tokens je Lauf} wall {Laufzeit je Lauf} runs {Läufe} scope {Bereich} workers {Worker} open_pulls {Offene Pull Requests} held {Zurückgehaltene Starts} solve_rate {Lösungsquote} interval {95-%-Intervall} scorer {Bewerter} graded {Bewertet} passed {Bestanden} rate {Bestehensquote} label {Urteil} cause {Ursache} surface {Fläche} issue {Issue} days_7 {7 Tage} days_14 {14 Tage} seen {Insgesamt} trend {Letzte 14 Tage} before {Pro Woche davor} after {Pro Woche danach} level {Stufe} line {Zeile} repeats {Anzahl} five_hour {5-Stunden-Fenster} seven_day {7-Tage-Fenster} sessions {Sitzungen} name {Name} calls {Aufrufe} errors {Fehler} last_used {Zuletzt genutzt} sightings {Gesehen} count {Anzahl} wait {Wartezeit} queue {Warteschlange} owner {Wartet auf Sie} ci {CI} limit {Nutzungslimit} risk {Risiko} choice {Entscheidung} link {Kommentar} component {Komponente} processes {Prozesse} memory {Speicher} cedarloom_share {Anteil an CedarLoom} cpu {CPU} running {Läuft seit} age {Alter} part {Anteil} error_rate {Fehlerrate} date {Datum} main {Prüfungen auf main} release {Letztes Release} links {Öffnen} step {Schritt} duration {Dauer} reviewer {Prüfer} verdict {Urteil} freshness {Aktualität} findings {Befunde} size {Größe} head {Head} bot {Review-Bot} threads {Threads} addressed {Umgesetzt} actor {Akteur} pick {Auswahl} template {Vorlage} failure_rate {Fehlerquote} average {Durchschnittliche Laufzeit} clone {Clone} created_by {Erstellt von} active {Aktive Zeit} configuration {Konfiguration} other {{column}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.unreachable"
@@ -273,7 +273,7 @@ msgstr "Zurücksetzen"
 
 #. js-lingui-explicit-id
 msgid "ui.agents.intro"
-msgstr "Was jede Modellrolle ausführt und was eine Konfigurationsebene dafür festlegt. Nur dieser Tab ändert Modelle; Speichern schreibt über cedarloom config set in die gewählte Ebene."
+msgstr "Was jede Modellrolle ausführt und was Ihre Benutzerkonfiguration dafür festlegt, für jedes Projekt auf diesem Rechner. Speichern fragt vorher nach und schreibt über cedarloom config set. Ein Projekt oder eine Organisation kann auf ihrer Seite unter Projekte eigene Modelle festlegen."
 
 #. js-lingui-explicit-id
 msgid "ui.agents.role-name"
@@ -334,10 +334,6 @@ msgstr "(Aufwand bis {effort})"
 #. js-lingui-explicit-id
 msgid "ui.agents.read-only"
 msgstr "Der Editor kann diesen Wert nicht vollständig anzeigen, daher bleibt er unverändert. Ändern mit:"
-
-#. js-lingui-explicit-id
-msgid "ui.agents.remove-value"
-msgstr "Aus dieser Konfiguration entfernen"
 
 #. js-lingui-explicit-id
 msgid "ui.agents.role-saved"
@@ -1761,11 +1757,7 @@ msgstr "{tab, select, settings {Alle Einstellungen} features {Features} agents {
 
 #. js-lingui-explicit-id
 msgid "ui.settings.all"
-msgstr "Jede Einstellung aus CedarLooms Konfigurationsschema, die die gewählte Konfiguration enthalten darf, mit ihrem Wert dort, der Konfiguration, die sie bestimmt, und ihrem Standard. Speichern führt cedarloom config set in dieser Konfiguration aus, das das Ergebnis prüft und die Datei davor als .bak-Datei behält; Entfernen löscht den Schlüssel dort. Eine Änderung, die die Sicherheit oder das Mergen betrifft, fragt vorher nach. Die Beschreibungen stammen von cedarloom, auf Englisch."
-
-#. js-lingui-explicit-id
-msgid "ui.settings.scopes"
-msgstr "Die Konfiguration, die angezeigt und geändert wird"
+msgstr "Jede Einstellung, die Ihre Benutzerkonfiguration enthalten darf, für jedes Projekt auf diesem Rechner, mit ihrem Wert und ihrem Standard. Speichern führt cedarloom config set aus, das das Ergebnis prüft und die Datei davor als .bak-Datei behält; „Standard verwenden“ nimmt den Wert wieder heraus. Eine Änderung, die die Sicherheit oder das Mergen betrifft, fragt vorher nach. Was ein einzelnes Projekt oder eine Organisation setzt, steht auf ihrer Seite unter Projekte. Die Beschreibungen stammen von cedarloom, auf Englisch."
 
 #. js-lingui-explicit-id
 msgid "ui.settings.unavailable"
@@ -1784,20 +1776,16 @@ msgid "ui.settings.none"
 msgstr "Nicht gesetzt"
 
 #. js-lingui-explicit-id
+msgid "ui.settings.overridden"
+msgstr "Überschrieben in:"
+
+#. js-lingui-explicit-id
 msgid "ui.settings.held"
-msgstr "{held, select, set {In dieser Konfiguration gesetzt.} hidden {In dieser Konfiguration gesetzt; der Wert ist geheim und bleibt verborgen.} other {In dieser Konfiguration nicht gesetzt.}}"
-
-#. js-lingui-explicit-id
-msgid "ui.settings.resolved"
-msgstr "Ergibt: {value}."
-
-#. js-lingui-explicit-id
-msgid "ui.settings.decided"
-msgstr "{layer, select, default {Keine Konfiguration setzt sie.} other {Ihre {layer}-Konfiguration bestimmt sie.}}"
+msgstr "{held, select, value {Hier {value, select, true {an} false {aus} other {{value}}}.} set {Hier gesetzt.} hidden {Hier gesetzt und verborgen, weil der Wert geheim ist.} other {Hier nicht gesetzt.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.settings.default"
-msgstr "Standard: {value}."
+msgstr "Standard: {value, select, true {an} false {aus} other {{value}}}."
 
 #. js-lingui-explicit-id
 msgid "ui.settings.ask.label"
@@ -1865,7 +1853,7 @@ msgstr "{removed, select, true {{key} aus der {scope}-Konfiguration entfernt.} o
 
 #. js-lingui-explicit-id
 msgid "ui.settings.intro"
-msgstr "Schaltet CedarLoom-Features in der gewählten Konfiguration mit cedarloom config set ein oder aus und weckt dann den Watcher."
+msgstr "Schaltet CedarLoom-Features für jedes Projekt auf diesem Rechner ein oder aus. Ein Schalter schreibt mit cedarloom config set in {file} und weckt dann den Watcher."
 
 #. js-lingui-explicit-id
 msgid "ui.settings.area"
@@ -1882,10 +1870,6 @@ msgstr "{part, select, scoring_auto {Lässt den Watcher selbst Bewertungsdurchl�
 #. js-lingui-explicit-id
 msgid "ui.feature.part-on"
 msgstr "{key} ist {on, select, true {eingeschaltet} other {ausgeschaltet}}."
-
-#. js-lingui-explicit-id
-msgid "ui.settings.scope-note"
-msgstr "{scope, select, user {Schreibt in {file}.} owner {Schreibt in den Eintrag für den Besitzer von {repo} in {file}.} local {Schreibt in den Eintrag für {repo} in {file}.} other {Schreibt in die cedarloom.json des Repositorys.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.settings.model"
@@ -1920,28 +1904,16 @@ msgid "ui.feature.source"
 msgstr "{layer, select, default {Die Voreinstellung von CedarLoom schaltet sie aus.} other {Ihre {layer}-Konfiguration schaltet sie aus.}}"
 
 #. js-lingui-explicit-id
-msgid "ui.feature.scopes"
-msgstr "{on, select, true {Wo es eingeschaltet wird} other {Wo es ausgeschaltet wird}}"
-
-#. js-lingui-explicit-id
 msgid "ui.feature.scope"
 msgstr "{scope, select, user {Benutzer: Ihre Benutzerkonfiguration, für jedes Repository auf diesem Rechner} owner {Organisation: der Eintrag des Repository-Besitzers in Ihrer Benutzerkonfiguration, für jedes seiner Repositorys auf diesem Rechner} local {Lokal: der Eintrag des Repositorys hier in Ihrer Benutzerkonfiguration, für dieses Repository auf diesem Rechner} other {Projekt: die cedarloom.json des Repositorys, für alle, die daran arbeiten}}"
 
 #. js-lingui-explicit-id
 msgid "ui.feature.enable"
-msgstr "Aktivieren"
+msgstr "In den Einstellungen aktivieren"
 
 #. js-lingui-explicit-id
 msgid "ui.feature.change"
 msgstr "Dies setzt {key} {scope, select, user {in Ihrer Benutzerkonfiguration {file}} owner {im Eintrag des Repository-Besitzers in Ihrer Benutzerkonfiguration {file}} local {im Eintrag des Repositorys hier in Ihrer Benutzerkonfiguration {file}} other {in der cedarloom.json des Repositorys}} auf {value} und weckt den Watcher, damit er die Änderung liest."
-
-#. js-lingui-explicit-id
-msgid "ui.feature.details"
-msgstr "Was dies tut"
-
-#. js-lingui-explicit-id
-msgid "ui.feature.confirm"
-msgstr "{on, select, true {Einschalten} other {Ausschalten}}"
 
 #. js-lingui-explicit-id
 msgid "ui.feature.cancel"
@@ -2648,10 +2620,6 @@ msgid "ui.proposals.close-dialog"
 msgstr "Diesen Dialog schließen"
 
 #. js-lingui-explicit-id
-msgid "ui.projects.link"
-msgstr "{view, select, history {Verlauf} board {Board} pulls {Pull Requests} tasks {Aufgaben} settings {Einstellungen} other {{view}}} von {repo}"
-
-#. js-lingui-explicit-id
 msgid "ui.projects.sync"
 msgstr "{sync, select, synced {Abgeglichen} behind {{behind} zurück} ahead {{ahead} voraus} diverged {{behind} zurück, {ahead} voraus} detached {Losgelöster HEAD} other {Kein Upstream}}"
 
@@ -2662,10 +2630,6 @@ msgstr "Zurück und voraus zählen nach dem letzten Fetch des Clones"
 #. js-lingui-explicit-id
 msgid "ui.projects.clone-branch"
 msgstr "Branch des Clones"
-
-#. js-lingui-explicit-id
-msgid "ui.projects.default-branch"
-msgstr "Standardbranch"
 
 #. js-lingui-explicit-id
 msgid "ui.projects.unreleased"
@@ -2694,6 +2658,110 @@ msgstr "Arbeitsmodus von {repo} auf {mode, select, off {Aus} watch {Beobachten} 
 #. js-lingui-explicit-id
 msgid "ui.triggers.mode"
 msgstr "Aus im Arbeitsmodus {mode, select, off {Aus} watch {Beobachten} fix {Reparieren} other {Bauen}} des Repositorys"
+
+#. js-lingui-explicit-id
+msgid "ui.project.back"
+msgstr "Alle Projekte"
+
+#. js-lingui-explicit-id
+msgid "ui.project.tab"
+msgstr "{tab, select, settings {Einstellungen} other {Übersicht}}"
+
+#. js-lingui-explicit-id
+msgid "ui.project.unwatched"
+msgstr "Der Watcher beobachtet {repo} nicht. cedarloom watch add nimmt es auf."
+
+#. js-lingui-explicit-id
+msgid "ui.project.state"
+msgstr "{state, select, failing {Hauptbranch schlägt fehl} other {Nichts zu tun}}"
+
+#. js-lingui-explicit-id
+msgid "ui.project.needs"
+msgstr "Braucht Sie: {questions, select, true {{count, plural, one {1 Frage} other {# Fragen}}} other {{count, plural, one {1 Schritt} other {# Schritte}}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.project.working"
+msgstr "{count, plural, one {Arbeitet an 1 Ticket} other {Arbeitet an # Tickets}}"
+
+#. js-lingui-explicit-id
+msgid "ui.project.waiting"
+msgstr "{count, plural, one {1 Ticket wartet} other {# Tickets warten}}: {reason}"
+
+#. js-lingui-explicit-id
+msgid "ui.project.part"
+msgstr "{part, select, needs {Braucht Sie} running {Läuft gerade} queued {In der Warteschlange} other {Offene Pull Requests}}"
+
+#. js-lingui-explicit-id
+msgid "ui.project.fact"
+msgstr "{fact, select, main {Hauptbranch} release {Letztes Release} other {Lokale Kopie}}"
+
+#. js-lingui-explicit-id
+msgid "ui.project.settings"
+msgstr "{kind, select, organization {Alles, was für alle ihre Projekte auf diesem Rechner eingestellt ist, und woher jeder Wert kommt. Die eigene Einstellung eines Projekts geht vor. Die beiden Limits zählen alle ihre Projekte zusammen.} other {Alles, was für dieses Projekt eingestellt ist, und woher jeder Wert kommt.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.project.places"
+msgstr "Änderungen speichern"
+
+#. js-lingui-explicit-id
+msgid "ui.project.places.about"
+msgstr "Für Sie auf diesem Rechner bleibt eine Änderung in Ihrer eigenen Konfiguration. Im Repository kommt sie in die cedarloom.json Ihrer lokalen Kopie und gilt für alle, sobald Sie sie committen."
+
+#. js-lingui-explicit-id
+msgid "ui.project.place"
+msgstr "{place, select, project {Im Repository, für alle, die daran arbeiten} other {Für Sie auf diesem Rechner}}"
+
+#. js-lingui-explicit-id
+msgid "ui.project.no-clone"
+msgstr "{kind, select, organization {Kein Projekt dieser Organisation hat eine lokale Kopie, darum steht hier nur, was der Watcher für sie führt. Die übrigen Einstellungen brauchen eine lokale Kopie.} other {Dieses Projekt hat keine lokale Kopie, darum steht hier nur, was der Watcher für es führt. Die übrigen Einstellungen brauchen eine lokale Kopie.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.project.group"
+msgstr "{group, select, work {Arbeit} merging {Mergen und Autonomie} flows {Flows und Auslöser} models {Modelle} features {Funktionen} other {Alles andere}}"
+
+#. js-lingui-explicit-id
+msgid "ui.project.origin"
+msgstr "{origin, select, here {Hier gesetzt} local {Hier gesetzt, auf diesem Rechner} project {Hier gesetzt, in cedarloom.json} owner {Von {owner}} user {Aus Ihren Einstellungen} other {Standard}}"
+
+#. js-lingui-explicit-id
+msgid "ui.project.switch"
+msgstr "{on, select, true {An} other {Aus}}"
+
+#. js-lingui-explicit-id
+msgid "ui.project.unset"
+msgstr "Nicht gesetzt"
+
+#. js-lingui-explicit-id
+msgid "ui.project.copy"
+msgstr "cedarloom.json in Ihrer lokalen Kopie setzt {value}. Das gilt, sobald es auf dem Hauptbranch ist, und nur, wo es den Wert senkt oder Sie öfter fragt."
+
+#. js-lingui-explicit-id
+msgid "ui.project.nothing"
+msgstr "Keine"
+
+#. js-lingui-explicit-id
+msgid "ui.project.change"
+msgstr "{name, select, none {Ändern} other {{name} ändern}}"
+
+#. js-lingui-explicit-id
+msgid "ui.setting.back"
+msgstr "{origin, select, default {Standard verwenden} owner {Einstellung der Organisation verwenden} project {Einstellung des Repositorys verwenden} other {Eigene Einstellung verwenden}}"
+
+#. js-lingui-explicit-id
+msgid "ui.setting.back.about"
+msgstr "{known, select, true {Dann gilt {value}.} other {Dann gilt der Standard von CedarLoom.}} Es werden keine Daten gelöscht."
+
+#. js-lingui-explicit-id
+msgid "ui.project.elsewhere"
+msgstr "{place, select, project {Nur für Sie auf diesem Rechner: cedarloom.json kann das nicht setzen.} other {Nur im Repository: Ihre eigene Konfiguration kann das nicht setzen.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.project.for-every"
+msgstr "Ihre Einstellungen legen es für jedes Projekt fest."
+
+#. js-lingui-explicit-id
+msgid "ui.organization.link"
+msgstr "Einstellungen für alle Projekte von {owner}"
 
 #. js-lingui-explicit-id
 msgid "ui.projects.empty"
@@ -2801,7 +2869,7 @@ msgstr "Ungültig"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.layer"
-msgstr "{layer, select, builtin {Standard} user {Benutzer} project {Projekt} other {{layer}}}"
+msgstr "{layer, select, builtin {Standard} extension {Erweiterung} user {Benutzer} project {Projekt} other {{layer}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.tab"
@@ -2973,7 +3041,7 @@ msgstr "Schritt- und Flow-Einstellungen"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.edit.readonly"
-msgstr "Standard-Flows sind schreibgeschützt."
+msgstr "Standard-Flows und die von Erweiterungen sind schreibgeschützt."
 
 #. js-lingui-explicit-id
 msgid "ui.flows.edit.remove-step"
@@ -3410,7 +3478,6 @@ msgstr "Schritt"
 #. js-lingui-explicit-id
 msgid "ui.triggers.field.filter"
 msgstr "Filter"
-
 
 #. js-lingui-explicit-id
 msgid "ui.triggers.field.active-hours"

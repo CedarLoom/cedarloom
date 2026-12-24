@@ -504,7 +504,7 @@ async function runGraph(
         // A round that is over, as later steps ended, ran without this step, which only the class raised since asks for: the next round runs it.
         const over = [...walk.replay].some(([key, steps]) => steps.length > (walk.reached.get(key) ?? 0));
         if (over && nextRoundOf(walk, cur.id, branchPath) !== recorded) {
-          cur = nextStep({ steps: [...graph.steps] }, cur.id, cur.kind === 'script' ? 'ok' : nextRoundOf(walk, loop.fix.id, branchPath) === recorded ? 'findings' : 'approved');
+          cur = nextStep({ steps: [...graph.steps] }, cur.id, cur.role !== 'review' && cur.role !== 'securityReview' ? 'ok' : nextRoundOf(walk, loop.fix.id, branchPath) === recorded ? 'findings' : 'approved');
           continue;
         }
       }

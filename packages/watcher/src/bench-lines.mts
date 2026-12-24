@@ -54,7 +54,7 @@ export type Tokens = { input_tokens: number; output_tokens: number; cache_creati
 // a price. waitMs: the time its tools ran. questions: those it asked; repeats: its tool calls equal to an earlier one; refused: its
 // refused tool calls. scope: the files and lines of its final diff. Each is absent where it was not read.
 // content: the hash of what its task was: its start commit, prompt, install commands and checks (contentOf); none where a rescore graded it
-// as another task.
+// as another task, or in a clone that lacks a branch or tag the task names.
 // settings: the settings by which the run's user config differed from the owner's, by their paths (changedSettings).
 export type Run = { at: string; repo: string | null; suite: string; started: string; planned: number; k: number; cells: { task: string; configuration: Configuration }[]; task: string; heading?: string; configuration: Configuration; plugin: { version: string | null; commit?: string }; agentVersion: string | null; inventory?: string; texts?: string; models?: string[]; reviewModels?: string[]; run: number; solved: boolean; capped: boolean; timedOut: boolean; error: string | null; checks: (number | null)[]; account: string | null; tokens: Tokens; wallMs: number; findings?: number | null; risk?: Risk; contaminated?: true; trial?: string; scored?: Partial<Record<Scorer, string>>; rounds?: number; steps?: StepSpend[]; settings?: Doc; size?: string; language?: string; failure?: Failure; before?: boolean[]; defects?: Defect[]; judge?: { score: number; reason: string; by: string }; spend?: Spend[]; waitMs?: number; questions?: number; repeats?: number; refused?: number; content?: string; scope?: { files: number; added: number; removed: number } };
 type Failure = 'crash' | 'halt' | 'bench';

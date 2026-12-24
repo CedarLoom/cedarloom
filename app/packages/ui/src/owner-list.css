@@ -44,6 +44,10 @@
   transform: rotate(90deg);
 }
 
+.owner-aside {
+  margin-left: auto;
+}
+
 .owner-count {
   display: inline-block;
   min-width: 2ch;

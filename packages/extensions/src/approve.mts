@@ -12,6 +12,7 @@ import { gitProgram } from '@cedarloom/shared/git';
 import { withLock } from '@cedarloom/shared/lock';
 import { commitArg, commitOption, parseFlags, type Runtime } from './command-line.mts';
 import { changedFiles, fileFacts } from './facts.mts';
+import { flowFacts } from './flows.mts';
 import { dropGrants, type ExtensionRecord, fail, isApproved, LOCK_WAIT_MS, nextFolder, orFail, outsideOnly, own, readMap, readRecords, recordOf, storeDir, storeWith, swapFolder, usage, writeMap, writeRecords } from './store.mts';
 import { offReason } from './built-in.mts';
 import { storeLock, verifyApprovedFolder, verifyStoreDir } from './verify.mts';
@@ -66,6 +67,7 @@ function formatContributionLines(manifest: Record<string, unknown>): string[] {
   for (const e of listOf('agentPlugins')) {
     lines.push(`  agentPlugins: ${escaped(String(own(e, 'name') ?? ''))} (path ${escaped(String(own(e, 'path') ?? ''))})`);
   }
+  for (const e of listOf('flows')) lines.push(`  flows: ${escaped(String(own(e, 'name') ?? ''))}`);
   for (const e of listOf('checks')) {
     const pts = Array.isArray(own(e, 'points')) ? (own(e, 'points') as unknown[]).map((p) => escaped(String(p))).join(', ') : '';
     lines.push(`  checks: ${escaped(String(own(e, 'name') ?? ''))} (points ${pts}, ${formatArgv(own(e, 'argv'))})`);
@@ -128,7 +130,7 @@ export async function approveExtension(args: string[], rt: Runtime): Promise<voi
   const facts = orFail(() => [...(next === undefined ? [] : changesSince(record, () => {
     const { commit: used, manifest: usedManifest } = record as ExtensionRecord;
     return changedFiles(verifyApprovedFolder(realStore, realStore, entries, id, used, usedManifest, git), verified);
-  })), ...fileFacts(id, verified)]);
+  })), ...flowFacts(verified, rt.env), ...fileFacts(id, verified)]);
 
   const recordSnapshot = JSON.stringify(record);
   const version = String(own(manifest, 'version') ?? '');

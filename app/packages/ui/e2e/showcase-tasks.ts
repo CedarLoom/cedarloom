@@ -1,11 +1,10 @@
-import { type CostJobs, flowWaits, TaskRuns, TaskList } from '@cedarloom/core';
+import { flowWaits, TaskRuns, TaskList } from '@cedarloom/core';
 
 // The invented week of a small team that the showcase screenshots show: realistic, but no real person, task or account.
 // Each answer passes the schema the app's server answers with, so the screenshots show what the app could.
 
 type Task = TaskList['tasks'][number];
 type Phases = Task['phases'];
-type Row = CostJobs['rows'][number];
 
 /** The moment every screenshot shows: a Friday afternoon. */
 export const NOW = new Date('2026-12-11T14:20:00.000Z');
@@ -490,25 +489,15 @@ const taskOf = (story: Story): Task => {
   };
 };
 
-// The jobs of a story as `cedarloom measures --json` lists them: the build, then each later job at the last fix or wait.
-const rowsOf = (story: Story, task: Task): Row[] => {
+// Which job of a story ended when: the build, then each later job at the last fix or wait.
+const rowsOf = (story: Story, task: Task): { repo: string; kind: string; end: string }[] => {
   const { build, fix, owner } = task.phases;
   if (build?.end === null || build === null) return [];
   const later = fix.at(-1) ?? owner.at(-1) ?? build;
   return story.jobs.map((job, index) => ({
     repo: story.repo,
-    issue: story.issue,
-    pr: story.pr,
-    job: `${job.kind}-${story.repo.replace('/', '-')}-${story.issue}`,
     kind: job.kind,
-    agent: job.agent,
-    start: index === 0 ? build.start : later.start,
     end: (index === 0 ? build.end : later.end) ?? NOW.toISOString(),
-    outcome: story.outcome === 'failed' ? 'failed' : null,
-    tokens: job.tokens,
-    calls: { failed: index + ((story.score ?? 100) < 50 ? 4 : 0), repeated: (story.issue % 3) + index },
-    taskOutcome: story.outcome,
-    taskScore: story.score,
   }));
 };
 
@@ -659,7 +648,7 @@ export const endedRun = (runId: string, template: string, minutes: number, outco
   endedAt: minutesBefore(600),
   gates: {},
 });
-export const rows = STORIES.flatMap((story, index) => rowsOf(story, tasks[index] ?? taskOf(story)));
+const rows = STORIES.flatMap((story, index) => rowsOf(story, tasks[index] ?? taskOf(story)));
 
 // The last 7 UTC days to NOW, oldest first.
 const DAYS = Array.from({ length: 7 }, (_, index) => iso(Date.UTC(2026, 11, 5 + index)).slice(0, 10));

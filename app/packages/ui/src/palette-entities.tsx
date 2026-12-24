@@ -8,7 +8,7 @@ import { useAttention } from './attention.tsx';
 import { restartText, type Updated, updateCli } from './cli-update.tsx';
 import type { PaletteCommand } from './command-palette.ts';
 import { configKey } from './config-clone.ts';
-import { GITHUB } from './github-page.ts';
+import { GITHUB, ownerOf, shortRepoOf } from './github-page.ts';
 import { type InboxPick, inboxRows } from './inbox-rows.ts';
 import { dataOf, useAnswer } from './load.tsx';
 import { REREAD_MS } from './palette-actions.tsx';
@@ -72,23 +72,21 @@ const jobEntries = (jobs: Jobs): PaletteCommand[] =>
     ];
   });
 
-// Each settings key once, which opens Settings filtered to it.
+// Each key of the user config, which opens Settings filtered to it.
 const keyEntries = (read: SettingsRead | null, open: (key: string) => void): PaletteCommand[] => {
   if (read === null) return [];
-  const keys = new Set(
-    (['user', 'owner', 'local', 'project'] as const).flatMap((scope) =>
-      settingFields(read, scope).map(({ path }) => path.join('.')),
-    ),
-  );
-  return [...keys].map((key) => ({
-    id: `key:${key}`,
-    label: key,
-    group: groupOf('keys'),
-    kind: 'item' as const,
-    icon: <KeyRound size={16} aria-hidden />,
-    navigates: true,
-    run: () => open(key),
-  }));
+  return settingFields(read, 'user').map(({ path }) => {
+    const key = path.join('.');
+    return {
+      id: `key:${key}`,
+      label: key,
+      group: groupOf('keys'),
+      kind: 'item' as const,
+      icon: <KeyRound size={16} aria-hidden />,
+      navigates: true,
+      run: () => open(key),
+    };
+  });
 };
 
 // What an update shows in the palette: its output and the restart that follows it, or why it failed. A restart under way
@@ -183,7 +181,11 @@ export const usePaletteEntities = (
   const inbox = inboxRows(attention.layout, reads).map((row) =>
     inboxEntry(row, reads, { client, queries }, (group) => void navigate({ to: '/inbox', search: { group } })),
   );
-  const projects = projectEntries(watched, (repo) => void navigate({ to: '/projects', search: { repo } }));
+  const projects = projectEntries(
+    watched,
+    (repo) =>
+      void navigate({ to: '/projects/$owner/$repo', params: { owner: ownerOf(repo), repo: shortRepoOf(repo) } }),
+  );
   const entities = [
     ...inbox,
     ...taskEntries(reads.tasks ?? [], jobs),

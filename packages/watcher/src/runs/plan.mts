@@ -2,7 +2,7 @@
 import { modelFloors, Refused, resolveConfig } from '@cedarloom/config/config';
 import { type Selected, type SelectInput, selectTemplate } from '@cedarloom/config/flow-select';
 import { type PickedTrigger, triggerState } from '@cedarloom/config/triggers';
-import { effectiveGateFor, exitsOf, labelRisk, type Flow, type FlowLayer, type FlowStep, type FlowTemplate, FlowValidationError, GATE_FIELDS, type InstructionFile, isAgentStep, looser, loopOf, type ModelFloor, resolveStaticScript, runHashOf, type TransitionOutcome, verifyPlaceholders, whenUnmet } from '@cedarloom/config/flow';
+import { effectiveGateFor, exitsOf, labelRisk, type Flow, type FlowLayer, type FlowStep, type FlowTemplate, FlowValidationError, GATE_FIELDS, type InstructionFile, isAgentStep, looser, loopOf, type ModelFloor, resolveStaticScript, type TransitionOutcome, verifyPlaceholders, whenUnmet } from '@cedarloom/config/flow';
 import { type OverrideStep, overrideSteps, REVIEWS } from '@cedarloom/config/model-override';
 import { compileFlow, type FlowPlan } from '@cedarloom/flow/flow-plan';
 import { FlowNotFoundError, loadFlowAtRef, loadFlowById } from '@cedarloom/flow/flows';
@@ -10,7 +10,7 @@ import { readArtifact, type RunState } from '@cedarloom/flow/journal';
 import { hookFreeGit } from '@cedarloom/shared/git';
 import { type Risk, RISKS } from '@cedarloom/shared/ranks';
 import { type Config, labelsOf, message } from '../common.mts';
-import { flowWorktree, runSandbox, Unread } from './facts.mts';
+import { flowWorktree, rethrowGit, runSandbox, Unread } from './facts.mts';
 
 // The instruction files a run's steps name, as its start read them: { "<file>": { "sha256", "text" } }. Steps are briefed from it, never
 // from the file, which a worker or the owner may change while the run goes on.
@@ -61,7 +61,7 @@ export function verifyRunnable(template: string, steps: readonly FlowStep[], san
   }
 }
 
-// The plan of template, a builtin, user or project one (the worktree's, held to the config's gates and the watcher's points: it may only add or tighten steps), for a run of repo at risk under project's config, refused where entry names no step of
+// The plan of template, a builtin, extension, user or project one (the worktree's, held to the config's gates and the watcher's points: it may only add or tighten steps), for a run of repo at risk under project's config, refused where entry names no step of
 // it, where the runner cannot run a step of it, or where a script or agent step has no transition for an outcome its script or worker
 // gives. Of the worktree it reads the project config alone: a worker of the run writes the rest, as its git folder.
 export function planOf(template: string, project: string, repo: string, risk: Risk, entry: string | undefined, sandbox: string | null, instructions = false): { plan: FlowPlan; planHash: string; layer: FlowLayer; instructions: InstructionFile[] } {
@@ -71,7 +71,7 @@ export function planOf(template: string, project: string, repo: string, risk: Ri
   verifyRunnable(template, plan.steps, sandbox);
   // The placeholders hold for the plan the run follows, from its own entry: its risk drops steps, and a start past the entry skips some.
   verifyPlaceholders(plan.steps, entry ?? plan.entry, `template ${template}: `, new Map(), new Map(loaded.instructions.map((i) => [i.step, i.text])));
-  return { plan, planHash: plan.planHash, layer: loaded.layer, instructions: loaded.instructions };
+  return { plan, planHash: loaded.planHash, layer: loaded.layer, instructions: loaded.instructions };
 }
 
 // Where a pick reads a project template: the commit ref of the repository in git's folder, held to flow's gates (packages/flow/src/flows.mts loadFlowAtRef).
@@ -82,12 +82,10 @@ export const pickAt = (clone: string, base: string, repo: string): PickAt => {
   return { git, ref: `refs/remotes/origin/${base}`, modelFloor: modelFloors(resolveConfig({ project: null, repo, skipProject: true }).models), fetch: () => { git('fetch', '--quiet', 'origin', `+refs/heads/${base}:refs/remotes/origin/${base}`); } };
 };
 
-// The template of id a flow run follows (planOf), as the repository's commit holds it; one it cannot load throws FlowValidationError.
+// The template of id a flow run follows (planOf), as the repository's commit holds it; one it cannot load throws FlowValidationError,
+// but a failed git of its extension's (GitFailed), which would else pass for a template that is gone or looser.
 export function pickable(id: string, flow: Flow, at: PickAt): { template: FlowTemplate; planHash: string } {
-  try {
-    const { template } = loadFlowAtRef(id, { ...at, flow });
-    return { template, planHash: runHashOf(template) };
-  } catch (e) { throw new FlowValidationError(`template ${id}: ${message(e).split('\n')[0] ?? ''}`); }
+  try { return loadFlowAtRef(id, { ...at, flow }); } catch (e) { rethrowGit(e); throw new FlowValidationError(`template ${id}: ${message(e).split('\n')[0] ?? ''}`); }
 }
 
 // The plan of each template of ids, once each and in their order, at risk, as commit ref of repo's clone holds it, under gates: a worker

@@ -209,33 +209,6 @@ export const Flow = z.strictObject({
 });
 export type Flow = z.infer<typeof Flow>;
 
-/**
- * `cedarloom measures --json --rows`: one row per job that ended in the window, by its end, with its tokens (null where
- * unread), its failed and repeated tool calls (null where not counted) and its task's outcome and score.
- */
-export const JobRows = z.array(
-  z.object({
-    repo: RepoName,
-    issue: z.int().positive().nullable(),
-    pr: z.int().positive().nullable(),
-    job: z.string(),
-    kind: z.string(),
-    agent: z.string().nullable(),
-    start: z.iso.datetime(),
-    end: z.iso.datetime(),
-    outcome: z.string().nullable(),
-    tokens: z.int().nullable(),
-    // Null with features.scores off.
-    calls: z.object({ failed: z.int(), repeated: z.int() }).nullable(),
-    taskOutcome: z.string().nullable(),
-    taskScore: z.number().nullable(),
-  }),
-);
-
-/** The jobs that ended in a window. */
-export const CostJobs = z.object({ rows: JobRows });
-export type CostJobs = z.infer<typeof CostJobs>;
-
 // What a week's merged pull requests cost in one unit: the count, the median and its split, what the cheapest of the most
 // expensive tenth cost, the sum of the work that never merged, and the tasks left out as their cost is not known.
 const CostFigures = z.object({

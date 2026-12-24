@@ -13,6 +13,7 @@ const health = {
   pid: 4242,
   polled: ago(2),
   began: null,
+  beat: null,
   ended: null,
   sessionProvider: 'claude',
   maxWorkers: 2,

@@ -10,9 +10,10 @@ import { CHECK_LABEL } from './flow-controls.tsx';
 import { Field, Select } from './flow-fields.tsx';
 import { ReadOnlyNote, Row } from './flow-inspector.tsx';
 import type { ChainableFlow } from './flow-panels.tsx';
-import { lineOf, Tasks, TasksLegend } from './flow-parts.tsx';
-import { type FlowRun, isRunning, marksOf, runsByStep } from './flow-runs.ts';
+import { lineOf, TasksLegend } from './flow-parts.tsx';
+import { type FlowRun, isRunning, runsByStep, tasksOf } from './flow-runs.ts';
 import { stagesOf, type StepStage } from './flow-stages.ts';
+import { MoreTasks, readTasks, TaskPlace } from './flow-tasks.tsx';
 import { FlowHeader, StaleNotice } from './flow-workspace.tsx';
 import { Load, Shown } from './load.tsx';
 import { text } from './message.ts';
@@ -138,14 +139,18 @@ const LinkButtons = ({
 const StageTile = ({ stage, runs }: { stage: StepStage; runs: readonly FlowRun[] }): ReactNode => {
   const decides = stage.steps.every((step) => step.kind === 'gate' && step['gateKind'] === 'owner');
   const [first] = stage.steps;
+  const tasks = tasksOf(runs, useNow());
   return (
     <li className="flows-chain-tile">
       <span className="flows-card-title">{stage.name}</span>
       <span className="flows-card-line">
         {decides && first !== undefined ? lineOf(first) : text('ui.flows.stage-steps', { count: stage.steps.length })}
       </span>
-      <Tasks marks={marksOf(runs, useNow())} />
-      {runs.length > 0 && <VisuallyHidden>{text('ui.flows.running', { count: runs.length })}</VisuallyHidden>}
+      <span className="flows-chain-tasks">
+        <TaskPlace tasks={tasks} />
+        <MoreTasks name={stage.name} tasks={tasks} />
+      </span>
+      <VisuallyHidden>{readTasks(tasks)}</VisuallyHidden>
     </li>
   );
 };

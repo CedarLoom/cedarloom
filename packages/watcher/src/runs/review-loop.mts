@@ -318,37 +318,51 @@ export function postFindings(state: RunState) {
 // Posts the answers of the loop's last fix, each once: in the thread of its finding, or a person's, which it then resolves, unless an
 // answer rejects what is said in a thread a person wrote in, or holds a person's text the fix did not get. The answers to findings without
 // a thread, and those the host refused in theirs, as in one deleted since, go in one comment, without the reason of one posted without its
-// details. A thread the host does not resolve is logged and left.
+// details. Where the host makes a thread of the round's findings or of that comment (Azure DevOps), it is resolved by the same rule, as
+// one every answer of the round is about. A thread the host does not resolve is logged and left.
 export function postAnswers(state: RunState) {
   const { answers: all, posted } = recordOf(state), round = all.at(-1)?.round;
   if (round === undefined || state.pr === null) return;
   const repo = state.repo ?? '', pr = state.pr, provider = repositoryOf(repo), people = threadsOf(state, round), threads = posted.find((p) => p.round === round)?.threads ?? [];
   const answers = all.filter((a) => a.round === round).map((a) => ({ ...a, comment: people.find((t) => t.id === a.finding)?.comment ?? threads.find((t) => t.finding === a.finding)?.comment }));
-  const login = read('the login', () => provider.login()), said = saidOn(state), open = read(`the review threads of #${pr}`, () => provider.unresolvedThreads(repo, pr));
+  const login = read('the login', () => provider.login()), said = saidOn(state);
+  const unresolved = () => read(`the review threads of #${pr}`, () => provider.unresolvedThreads(repo, pr)), open = unresolved();
   const got = readBy(state, round), refused = new Set<string>();
   const again = (a: Answered, e: unknown) => { if (passing(e)) throw new Unread(`the answer to ${a.finding} not posted: ${message(e)}`); };
+  // Resolves the thread of comment unless one of about rejects what a person said there, or a person wrote there what the fix did not get.
+  // The thread is read again for this, as a person may have written since the answers began.
+  const settle = (threads: typeof open, comment: string, about: Answered[], what: string, failed: (e: unknown) => void) => {
+    const mine = threads.find((t) => t.comment === comment);
+    if (!mine) return;
+    const persons = saidOn(state).filter((p) => p.thread === comment && !p.bot && !byAgent(p.body));
+    if ((about.some((o) => o.answer === 'rejected') && persons.length) || !persons.every((p) => got.has(readAs(p)))) return;
+    try { provider.resolveThread(mine.id); } catch (e) {
+      failed(e);
+      log(`${repo}#${pr} flow run ${state.runId}: ${what} not resolved: ${message(e)}`, 'warn');
+    }
+  };
   const textOf = (a: Answered, reason: string | undefined) => `${a.answer === 'fixed' ? `Fixed at ${a.headSha}` : 'Rejected'}${reason ? `: ${unmarked(reason)}` : '.'}`;
   for (const { comment, ...a } of answers) {
     if (comment === undefined) continue;
-    const mark = markOf(state, round, `${a.finding} answer`), thread = said.filter((p) => p.thread === comment), persons = thread.filter((p) => !p.bot && !byAgent(p.body));
+    const mark = markOf(state, round, `${a.finding} answer`), thread = said.filter((p) => p.thread === comment);
     if (!thread.some(ownPost(login, mark))) try { provider.replyInThread(repo, pr, comment, agentPost(`${textOf(a, a.reason)}\n\n${mark}`)); } catch (e) {
       again(a, e);
       log(`${repo}#${pr} flow run ${state.runId}: the answer to ${a.finding} goes in a comment, its thread refused it: ${message(e)}`, 'warn');
       refused.add(a.finding);
       continue;
     }
-    const mine = open.find((t) => t.comment === comment), rejected = answers.some((o) => o.comment === comment && o.answer === 'rejected');
-    if (mine && !(rejected && persons.length) && persons.every((p) => got.has(readAs(p)))) try { provider.resolveThread(mine.id); } catch (e) {
-      again(a, e);
-      log(`${repo}#${pr} flow run ${state.runId}: the thread of ${a.finding} not resolved: ${message(e)}`, 'warn');
-    }
+    settle(open, comment, answers.filter((o) => o.comment === comment), `the thread of ${a.finding}`, (e) => again(a, e));
   }
   const loose = answers.filter((a) => a.comment === undefined || refused.has(a.finding)), mark = markOf(state, round, 'answers');
-  if (!loose.length || read(`the comments of #${pr}`, () => provider.pullRequestComments(repo, pr, false)).some(ownPost(login, mark))) return;
-  const withheld = withheldIn(posted), reasons = fitting(loose.map((a) => a.reason ?? ''));
-  const entries = loose.map((a, i) => {
-    const on = people.find((t) => t.id === a.finding)?.posts[0]?.url;
-    return `**${a.finding}**${on ? `, ${on}` : ''} ${withheld.has(a.finding) ? `${textOf(a, undefined)} ${KEPT}` : textOf(a, reasons[i])}`;
-  });
-  post(`the answers of round ${round}`, () => { provider.commentPullRequest(repo, pr, agentPost([`Review loop of flow run ${state.runId}, answers of round ${round}:`, ...entries, mark].join('\n\n'))); });
+  if (loose.length && !read(`the comments of #${pr}`, () => provider.pullRequestComments(repo, pr, false)).some(ownPost(login, mark))) {
+    const withheld = withheldIn(posted), reasons = fitting(loose.map((a) => a.reason ?? ''));
+    const entries = loose.map((a, i) => {
+      const on = people.find((t) => t.id === a.finding)?.posts[0]?.url;
+      return `**${a.finding}**${on ? `, ${on}` : ''} ${withheld.has(a.finding) ? `${textOf(a, undefined)} ${KEPT}` : textOf(a, reasons[i])}`;
+    });
+    post(`the answers of round ${round}`, () => { provider.commentPullRequest(repo, pr, agentPost([`Review loop of flow run ${state.runId}, answers of round ${round}:`, ...entries, mark].join('\n\n'))); });
+  }
+  const own = [markOf(state, round), mark].map((m) => ownPost(login, m));
+  const general = new Set(saidOn(state).filter((p) => own.some((is) => is(p))).map((p) => p.thread)), now = general.size ? unresolved() : [];
+  for (const comment of general) settle(now, comment, answers, `the comment of round ${round}`, (e) => { if (passing(e)) throw new Unread(`the comment of round ${round} not resolved: ${message(e)}`); });
 }

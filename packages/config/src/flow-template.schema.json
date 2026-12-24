@@ -11,7 +11,7 @@
     "schemaVersion": { "const": 1 },
     "id": {
       "type": "string",
-      "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$"
+      "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$"
     },
     "name": {
       "type": "string",
@@ -157,7 +157,7 @@
         },
         "skill": {
           "type": "string",
-          "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+          "pattern": "^(?:(?!builtin\\/)[a-z][a-z0-9-]{0,62}[a-z0-9]\\/)?[a-z0-9]+(?:-[a-z0-9]+)*$"
         },
         "text": { "type": "string", "minLength": 1, "pattern": "\\S" },
         "modelRole": {
@@ -380,7 +380,7 @@
         },
         "skill": {
           "type": "string",
-          "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+          "pattern": "^(?:(?!builtin\\/)[a-z][a-z0-9-]{0,62}[a-z0-9]\\/)?[a-z0-9]+(?:-[a-z0-9]+)*$"
         },
         "text": { "type": "string", "minLength": 1, "pattern": "\\S" },
         "targets": {
@@ -421,7 +421,7 @@
         "effort": { "description": "An effort the agent's workers take; Antigravity takes none.", "type": "string", "minLength": 1 },
         "skill": {
           "type": "string",
-          "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+          "pattern": "^(?:(?!builtin\\/)[a-z][a-z0-9-]{0,62}[a-z0-9]\\/)?[a-z0-9]+(?:-[a-z0-9]+)*$"
         },
         "text": { "type": "string", "minLength": 1, "pattern": "\\S" },
         "transitions": { "$ref": "#/$defs/transitions" }

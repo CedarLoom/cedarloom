@@ -157,10 +157,7 @@ export interface paths {
     };
     get: {
       parameters: {
-        query?: {
-          /** @description The watched repository whose clone the request acts on, from GET /api/watcher/repos. */
-          clone?: string;
-        };
+        query?: never;
         header?: never;
         path?: never;
         cookie?: never;
@@ -2140,6 +2137,118 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/projects/settings': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query: {
+          repo: string;
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ProjectSettings'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/projects/setting': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          'application/json': components['schemas']['EntryChangeInput'];
+        };
+      };
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Saved'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/queue': {
     parameters: {
       query?: never;
@@ -3035,61 +3144,6 @@ export interface paths {
           };
           content: {
             'application/json': components['schemas']['MergeCosts'];
-          };
-        };
-        /** @description Default Response */
-        '4XX': {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            'application/json': components['schemas']['Refusal'];
-          };
-        };
-        /** @description Default Response */
-        '5XX': {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            'application/json': components['schemas']['Refusal'];
-          };
-        };
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/cost/jobs': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get: {
-      parameters: {
-        query: {
-          since: '7d' | '30d' | '90d';
-        };
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Default Response */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            'application/json': components['schemas']['CostJobs'];
           };
         };
         /** @description Default Response */
@@ -5518,6 +5572,59 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/settings/overrides': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['SettingOverrides'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/usage': {
     parameters: {
       query?: never;
@@ -6820,7 +6927,6 @@ export interface components {
     ProjectStatesInput: {
       projects: {
         repo: string;
-        openIssues: number;
         release: {
           tag: string;
           published: string | null;
@@ -6829,15 +6935,6 @@ export interface components {
         } | null;
         checks: ('SUCCESS' | 'FAILURE' | 'ERROR' | 'PENDING' | 'EXPECTED') | null;
         defaultBranch: string | null;
-        latestMerged: {
-          number: number;
-          title: string;
-          author: string | null;
-          /** Format: date-time */
-          merged: string;
-          /** Format: uri */
-          url: string;
-        } | null;
         unreleased: number | null;
         clone: {
           branch: string | null;
@@ -6951,6 +7048,89 @@ export interface components {
       /** @enum {string} */
       workMode: 'off' | 'watch' | 'fix' | 'build';
     };
+    EntryChangeInput: {
+      repo: string;
+      /** @enum {string} */
+      setting:
+        | 'workMode'
+        | 'priority'
+        | 'needsHuman'
+        | 'actions'
+        | 'session'
+        | 'maxWorkers'
+        | 'maxOpenPullRequests'
+        | 'areas';
+      value: components['schemas']['JsonValueInput'];
+    };
+    ProjectSettingsInput: {
+      repo: string;
+      settings: {
+        workMode: {
+          /** @enum {string} */
+          value: 'off' | 'watch' | 'fix' | 'build';
+          /** @enum {string} */
+          layer: 'default' | 'user' | 'owner' | 'local' | 'project';
+          key: string[];
+        };
+        merge: {
+          value: boolean;
+          /** @enum {string} */
+          layer: 'default' | 'user' | 'owner' | 'local' | 'project';
+          key: string[];
+        };
+        priority: {
+          /** @enum {string} */
+          value: 'high' | 'normal' | 'low';
+          /** @enum {string} */
+          layer: 'default' | 'user' | 'owner' | 'local' | 'project';
+          key: string[];
+        };
+        needsHuman: {
+          value: string;
+          /** @enum {string} */
+          layer: 'default' | 'user' | 'owner' | 'local' | 'project';
+          key: string[];
+        };
+        session: {
+          value: string;
+          /** @enum {string} */
+          layer: 'default' | 'user' | 'owner' | 'local' | 'project';
+          key: string[];
+        };
+        maxWorkers: {
+          value: number;
+          /** @enum {string} */
+          layer: 'default' | 'user' | 'owner' | 'local' | 'project';
+          key: string[];
+        };
+        maxOpenPullRequests: {
+          value: number;
+          /** @enum {string} */
+          layer: 'default' | 'user' | 'owner' | 'local' | 'project';
+          key: string[];
+        };
+        areas: {
+          value: {
+            [key: string]: components['schemas']['__shared']['$defs']['schema0'];
+          };
+          /** @enum {string} */
+          layer: 'default' | 'user' | 'owner' | 'local' | 'project';
+          key: string[];
+        };
+        'flow.default': {
+          value: string;
+          /** @enum {string} */
+          layer: 'default' | 'user' | 'owner' | 'local' | 'project';
+          key: string[];
+        };
+        'flow.select': {
+          value: components['schemas']['__shared']['$defs']['schema1'][];
+          /** @enum {string} */
+          layer: 'default' | 'user' | 'owner' | 'local' | 'project';
+          key: string[];
+        };
+      };
+    };
     ReportInput: {
       sessions: {
         repo: string | null;
@@ -7012,6 +7192,7 @@ export interface components {
         pid: number | null;
         polled: string | null;
         began: string | null;
+        beat: string | null;
         ended: string | null;
         sessionProvider: string;
         maxWorkers: number | string;
@@ -8166,28 +8347,6 @@ export interface components {
       }[];
       repos: string[];
     };
-    CostJobsInput: {
-      rows: {
-        repo: string;
-        issue: number | null;
-        pr: number | null;
-        job: string;
-        kind: string;
-        agent: string | null;
-        /** Format: date-time */
-        start: string;
-        /** Format: date-time */
-        end: string;
-        outcome: string | null;
-        tokens: number | null;
-        calls: {
-          failed: number;
-          repeated: number;
-        } | null;
-        taskOutcome: string | null;
-        taskScore: number | null;
-      }[];
-    };
     CostGroupsInput: {
       groups: {
         name: string | null;
@@ -9102,6 +9261,10 @@ export interface components {
             }[][];
       }[];
     };
+    SavedInput: {
+      /** @constant */
+      saved: true;
+    };
     BenchStartedInput: {
       /** @constant */
       started: true;
@@ -9269,7 +9432,7 @@ export interface components {
       };
     };
     SettingsReadInput: {
-      schema: components['schemas']['__shared']['$defs']['schema0'];
+      schema: components['schemas']['__shared']['$defs']['schema2'];
       values: {
         user: components['schemas']['JsonValueInput'];
         owner: components['schemas']['JsonValueInput'];
@@ -9286,9 +9449,114 @@ export interface components {
         [key: string]: 'default' | 'user' | 'owner' | 'local' | 'project';
       };
       resolved: {
-        [key: string]: components['schemas']['__shared']['$defs']['schema1'];
+        [key: string]: components['schemas']['__shared']['$defs']['schema3'];
+      };
+      inEffect: {
+        [key: string]: components['schemas']['__shared']['$defs']['schema4'];
       };
       repo: string | null;
+    };
+    SettingOverridesInput: {
+      overrides: {
+        key: string;
+        by: string[];
+      }[];
+      findings: {
+        /** @enum {string} */
+        code:
+          | 'api.bad-fields'
+          | 'api.bad-request'
+          | 'api.internal'
+          | 'api.not-found'
+          | 'artifact.unknown'
+          | 'attention.check-failed'
+          | 'attention.check-warned'
+          | 'attention.choices-critical'
+          | 'attention.choices-made'
+          | 'attention.clear'
+          | 'attention.health'
+          | 'attention.job-capped'
+          | 'attention.job-set-aside'
+          | 'attention.owner-step'
+          | 'attention.poll-stale'
+          | 'attention.pull-needs-owner'
+          | 'attention.round-long'
+          | 'attention.task-gave-up'
+          | 'attention.usage-near'
+          | 'attention.verdict'
+          | 'attention.watcher-restarted'
+          | 'attention.watcher-stopped'
+          | 'bench.no-suggestion'
+          | 'bench.running'
+          | 'bench.state-unreadable'
+          | 'bench.truncated'
+          | 'bench.unreadable'
+          | 'cli.bad-value'
+          | 'cli.flag-conflict'
+          | 'cli.internal'
+          | 'cli.mismatch'
+          | 'cli.missing-argument'
+          | 'cli.surplus-argument'
+          | 'cli.unknown-flag'
+          | 'command.failed'
+          | 'command.missing'
+          | 'command.partial'
+          | 'command.shape'
+          | 'command.stopped'
+          | 'command.unreadable'
+          | 'config.feature'
+          | 'config.refused'
+          | 'config.scope'
+          | 'extension.action-long'
+          | 'extension.action-short'
+          | 'extension.action-size'
+          | 'extension.action-unconfirmed'
+          | 'extension.action-unknown'
+          | 'extension.ambiguous'
+          | 'extension.commit-changed'
+          | 'extension.confirm-id'
+          | 'extension.data'
+          | 'extension.grant-unknown'
+          | 'extension.id-mismatch'
+          | 'extension.installed'
+          | 'extension.kind'
+          | 'extension.not-installed'
+          | 'extension.off'
+          | 'extension.run-not-asking'
+          | 'extension.run-unknown'
+          | 'extension.runs-busy'
+          | 'extension.setting-unknown'
+          | 'extension.unapproved'
+          | 'extension.unknown'
+          | 'flow.conflict'
+          | 'flow.invalid'
+          | 'flow.size'
+          | 'flow.unknown'
+          | 'history.not-found'
+          | 'history.not-revertable'
+          | 'journal.unreadable'
+          | 'node.version-unsupported'
+          | 'project.clone-unknown'
+          | 'run.streams-busy'
+          | 'run.unknown'
+          | 'server.listen-failed'
+          | 'server.port-in-use'
+          | 'session.cookie'
+          | 'session.csrf'
+          | 'session.host'
+          | 'session.origin'
+          | 'session.token'
+          | 'setting.file'
+          | 'setting.size'
+          | 'setting.unknown'
+          | 'trigger.refused'
+          | 'trigger.unknown';
+        /** @enum {string} */
+        severity: 'error' | 'warning' | 'info';
+        params: {
+          [key: string]: string | number | boolean | null | string[];
+        };
+      }[];
     };
     SettingSetInput: {
       path: string[];
@@ -10437,7 +10705,7 @@ export interface components {
             id: string;
             name: string;
             /** @enum {string} */
-            layer: 'builtin' | 'user' | 'project';
+            layer: 'builtin' | 'extension' | 'user' | 'project';
             file: string;
             planHash: string;
             steps: {
@@ -10448,7 +10716,7 @@ export interface components {
         | {
             id: string;
             /** @enum {string} */
-            layer: 'builtin' | 'user' | 'project';
+            layer: 'builtin' | 'extension' | 'user' | 'project';
             file: string;
             error: string;
           }
@@ -10475,7 +10743,7 @@ export interface components {
       skills: {
         name: string;
         /** @enum {string} */
-        layer: 'project' | 'user' | 'external' | 'core';
+        layer: 'project' | 'user' | 'external' | 'extension' | 'core';
       }[];
       scripts: {
         id: string;
@@ -10487,7 +10755,7 @@ export interface components {
       instructions: {
         file: string;
         /** @enum {string} */
-        layer: 'builtin' | 'user' | 'project';
+        layer: 'builtin' | 'extension' | 'user' | 'project';
         sha256: string;
       }[];
       variables: {
@@ -10499,7 +10767,7 @@ export interface components {
     FlowShowResultInput: {
       id: string;
       /** @enum {string} */
-      layer: 'builtin' | 'user' | 'project';
+      layer: 'builtin' | 'extension' | 'user' | 'project';
       file: string;
       planHash: string;
       template: {
@@ -10539,7 +10807,7 @@ export interface components {
             step: string;
             skill: string;
             /** @enum {string} */
-            layer: 'project' | 'user' | 'external' | 'core';
+            layer: 'project' | 'user' | 'external' | 'extension' | 'core';
             path: string;
             sha256: string;
           }[]
@@ -10549,7 +10817,7 @@ export interface components {
             step: string;
             file: string;
             /** @enum {string} */
-            layer: 'builtin' | 'user' | 'project';
+            layer: 'builtin' | 'extension' | 'user' | 'project';
             path: string;
             sha256: string;
           }[]
@@ -10763,35 +11031,15 @@ export interface components {
     };
     __shared: {
       $defs: {
-        schema0: {
-          type?: string | string[];
-          enum?: components['schemas']['JsonValue'][];
-          properties?: {
-            [key: string]: components['schemas']['__shared']['$defs']['schema0'];
-          };
-          patternProperties?: {
-            [key: string]: components['schemas']['__shared']['$defs']['schema0'];
-          };
-          required?: string[];
-          items?: components['schemas']['__shared']['$defs']['schema0'];
-          default?: components['schemas']['JsonValue'];
-          description?: string;
-          oneOf?: components['schemas']['__shared']['$defs']['schema0'][];
-          anyOf?: components['schemas']['__shared']['$defs']['schema0'][];
-          $ref?: string;
-          $defs?: {
-            [key: string]: components['schemas']['__shared']['$defs']['schema0'];
-          };
-          'x-scopes'?: ('user' | 'owner' | 'local' | 'project')[];
-          'x-effect'?: ('security' | 'merging')[];
-          'x-project'?: components['schemas']['__shared']['$defs']['schema0'];
-          'x-on-only'?: boolean;
-          minimum?: number;
-          maximum?: number;
-          minLength?: number;
-          pattern?: string;
-          writeOnly?: boolean;
-        };
+        schema0:
+          | string
+          | number
+          | boolean
+          | null
+          | components['schemas']['__shared']['$defs']['schema0'][]
+          | {
+              [key: string]: components['schemas']['__shared']['$defs']['schema0'];
+            };
         schema1:
           | string
           | number
@@ -10801,14 +11049,61 @@ export interface components {
           | {
               [key: string]: components['schemas']['__shared']['$defs']['schema1'];
             };
-        schema2:
+        schema2: {
+          type?: string | string[];
+          enum?: components['schemas']['JsonValue'][];
+          properties?: {
+            [key: string]: components['schemas']['__shared']['$defs']['schema2'];
+          };
+          patternProperties?: {
+            [key: string]: components['schemas']['__shared']['$defs']['schema2'];
+          };
+          required?: string[];
+          items?: components['schemas']['__shared']['$defs']['schema2'];
+          default?: components['schemas']['JsonValue'];
+          description?: string;
+          oneOf?: components['schemas']['__shared']['$defs']['schema2'][];
+          anyOf?: components['schemas']['__shared']['$defs']['schema2'][];
+          $ref?: string;
+          $defs?: {
+            [key: string]: components['schemas']['__shared']['$defs']['schema2'];
+          };
+          'x-scopes'?: ('user' | 'owner' | 'local' | 'project')[];
+          'x-effect'?: ('security' | 'merging')[];
+          'x-project'?: components['schemas']['__shared']['$defs']['schema2'];
+          'x-on-only'?: boolean;
+          minimum?: number;
+          maximum?: number;
+          minLength?: number;
+          pattern?: string;
+          writeOnly?: boolean;
+        };
+        schema3:
           | string
           | number
           | boolean
           | null
-          | components['schemas']['__shared']['$defs']['schema2'][]
+          | components['schemas']['__shared']['$defs']['schema3'][]
           | {
-              [key: string]: components['schemas']['__shared']['$defs']['schema2'];
+              [key: string]: components['schemas']['__shared']['$defs']['schema3'];
+            };
+        schema4:
+          | string
+          | number
+          | boolean
+          | null
+          | components['schemas']['__shared']['$defs']['schema4'][]
+          | {
+              [key: string]: components['schemas']['__shared']['$defs']['schema4'];
+            };
+        schema5:
+          | string
+          | number
+          | boolean
+          | null
+          | components['schemas']['__shared']['$defs']['schema5'][]
+          | {
+              [key: string]: components['schemas']['__shared']['$defs']['schema5'];
             };
       };
     };
@@ -11238,7 +11533,6 @@ export interface components {
     ProjectStates: {
       projects: {
         repo: string;
-        openIssues: number;
         release: {
           tag: string;
           published: string | null;
@@ -11247,15 +11541,6 @@ export interface components {
         } | null;
         checks: ('SUCCESS' | 'FAILURE' | 'ERROR' | 'PENDING' | 'EXPECTED') | null;
         defaultBranch: string | null;
-        latestMerged: {
-          number: number;
-          title: string;
-          author: string | null;
-          /** Format: date-time */
-          merged: string;
-          /** Format: uri */
-          url: string;
-        } | null;
         unreleased: number | null;
         clone: {
           branch: string | null;
@@ -11369,6 +11654,89 @@ export interface components {
       /** @enum {string} */
       workMode: 'off' | 'watch' | 'fix' | 'build';
     };
+    EntryChange: {
+      repo: string;
+      /** @enum {string} */
+      setting:
+        | 'workMode'
+        | 'priority'
+        | 'needsHuman'
+        | 'actions'
+        | 'session'
+        | 'maxWorkers'
+        | 'maxOpenPullRequests'
+        | 'areas';
+      value: components['schemas']['JsonValue'];
+    };
+    ProjectSettings: {
+      repo: string;
+      settings: {
+        workMode: {
+          /** @enum {string} */
+          value: 'off' | 'watch' | 'fix' | 'build';
+          /** @enum {string} */
+          layer: 'default' | 'user' | 'owner' | 'local' | 'project';
+          key: string[];
+        };
+        merge: {
+          value: boolean;
+          /** @enum {string} */
+          layer: 'default' | 'user' | 'owner' | 'local' | 'project';
+          key: string[];
+        };
+        priority: {
+          /** @enum {string} */
+          value: 'high' | 'normal' | 'low';
+          /** @enum {string} */
+          layer: 'default' | 'user' | 'owner' | 'local' | 'project';
+          key: string[];
+        };
+        needsHuman: {
+          value: string;
+          /** @enum {string} */
+          layer: 'default' | 'user' | 'owner' | 'local' | 'project';
+          key: string[];
+        };
+        session: {
+          value: string;
+          /** @enum {string} */
+          layer: 'default' | 'user' | 'owner' | 'local' | 'project';
+          key: string[];
+        };
+        maxWorkers: {
+          value: number;
+          /** @enum {string} */
+          layer: 'default' | 'user' | 'owner' | 'local' | 'project';
+          key: string[];
+        };
+        maxOpenPullRequests: {
+          value: number;
+          /** @enum {string} */
+          layer: 'default' | 'user' | 'owner' | 'local' | 'project';
+          key: string[];
+        };
+        areas: {
+          value: {
+            [key: string]: components['schemas']['__shared']['$defs']['schema0'];
+          };
+          /** @enum {string} */
+          layer: 'default' | 'user' | 'owner' | 'local' | 'project';
+          key: string[];
+        };
+        'flow.default': {
+          value: string;
+          /** @enum {string} */
+          layer: 'default' | 'user' | 'owner' | 'local' | 'project';
+          key: string[];
+        };
+        'flow.select': {
+          value: components['schemas']['__shared']['$defs']['schema1'][];
+          /** @enum {string} */
+          layer: 'default' | 'user' | 'owner' | 'local' | 'project';
+          key: string[];
+        };
+      };
+    };
     Report: {
       sessions: {
         repo: string | null;
@@ -11430,6 +11798,7 @@ export interface components {
         pid: number | null;
         polled: string | null;
         began: string | null;
+        beat: string | null;
         ended: string | null;
         sessionProvider: string;
         maxWorkers: number | string;
@@ -12584,28 +12953,6 @@ export interface components {
       }[];
       repos: string[];
     };
-    CostJobs: {
-      rows: {
-        repo: string;
-        issue: number | null;
-        pr: number | null;
-        job: string;
-        kind: string;
-        agent: string | null;
-        /** Format: date-time */
-        start: string;
-        /** Format: date-time */
-        end: string;
-        outcome: string | null;
-        tokens: number | null;
-        calls: {
-          failed: number;
-          repeated: number;
-        } | null;
-        taskOutcome: string | null;
-        taskScore: number | null;
-      }[];
-    };
     CostGroups: {
       groups: {
         name: string | null;
@@ -13520,6 +13867,10 @@ export interface components {
             }[][];
       }[];
     };
+    Saved: {
+      /** @constant */
+      saved: true;
+    };
     BenchStarted: {
       /** @constant */
       started: true;
@@ -13687,19 +14038,19 @@ export interface components {
       };
     };
     SettingsRead: {
-      schema: components['schemas']['__shared']['$defs']['schema0'];
+      schema: components['schemas']['__shared']['$defs']['schema2'];
       values: {
         user: {
-          [key: string]: components['schemas']['__shared']['$defs']['schema1'];
+          [key: string]: components['schemas']['__shared']['$defs']['schema3'];
         };
         owner: {
-          [key: string]: components['schemas']['__shared']['$defs']['schema1'];
+          [key: string]: components['schemas']['__shared']['$defs']['schema3'];
         };
         local: {
-          [key: string]: components['schemas']['__shared']['$defs']['schema1'];
+          [key: string]: components['schemas']['__shared']['$defs']['schema3'];
         };
         project: {
-          [key: string]: components['schemas']['__shared']['$defs']['schema1'];
+          [key: string]: components['schemas']['__shared']['$defs']['schema3'];
         };
       };
       hidden: {
@@ -13712,9 +14063,114 @@ export interface components {
         [key: string]: 'default' | 'user' | 'owner' | 'local' | 'project';
       };
       resolved: {
-        [key: string]: components['schemas']['__shared']['$defs']['schema2'];
+        [key: string]: components['schemas']['__shared']['$defs']['schema4'];
+      };
+      inEffect: {
+        [key: string]: components['schemas']['__shared']['$defs']['schema5'];
       };
       repo: string | null;
+    };
+    SettingOverrides: {
+      overrides: {
+        key: string;
+        by: string[];
+      }[];
+      findings: {
+        /** @enum {string} */
+        code:
+          | 'api.bad-fields'
+          | 'api.bad-request'
+          | 'api.internal'
+          | 'api.not-found'
+          | 'artifact.unknown'
+          | 'attention.check-failed'
+          | 'attention.check-warned'
+          | 'attention.choices-critical'
+          | 'attention.choices-made'
+          | 'attention.clear'
+          | 'attention.health'
+          | 'attention.job-capped'
+          | 'attention.job-set-aside'
+          | 'attention.owner-step'
+          | 'attention.poll-stale'
+          | 'attention.pull-needs-owner'
+          | 'attention.round-long'
+          | 'attention.task-gave-up'
+          | 'attention.usage-near'
+          | 'attention.verdict'
+          | 'attention.watcher-restarted'
+          | 'attention.watcher-stopped'
+          | 'bench.no-suggestion'
+          | 'bench.running'
+          | 'bench.state-unreadable'
+          | 'bench.truncated'
+          | 'bench.unreadable'
+          | 'cli.bad-value'
+          | 'cli.flag-conflict'
+          | 'cli.internal'
+          | 'cli.mismatch'
+          | 'cli.missing-argument'
+          | 'cli.surplus-argument'
+          | 'cli.unknown-flag'
+          | 'command.failed'
+          | 'command.missing'
+          | 'command.partial'
+          | 'command.shape'
+          | 'command.stopped'
+          | 'command.unreadable'
+          | 'config.feature'
+          | 'config.refused'
+          | 'config.scope'
+          | 'extension.action-long'
+          | 'extension.action-short'
+          | 'extension.action-size'
+          | 'extension.action-unconfirmed'
+          | 'extension.action-unknown'
+          | 'extension.ambiguous'
+          | 'extension.commit-changed'
+          | 'extension.confirm-id'
+          | 'extension.data'
+          | 'extension.grant-unknown'
+          | 'extension.id-mismatch'
+          | 'extension.installed'
+          | 'extension.kind'
+          | 'extension.not-installed'
+          | 'extension.off'
+          | 'extension.run-not-asking'
+          | 'extension.run-unknown'
+          | 'extension.runs-busy'
+          | 'extension.setting-unknown'
+          | 'extension.unapproved'
+          | 'extension.unknown'
+          | 'flow.conflict'
+          | 'flow.invalid'
+          | 'flow.size'
+          | 'flow.unknown'
+          | 'history.not-found'
+          | 'history.not-revertable'
+          | 'journal.unreadable'
+          | 'node.version-unsupported'
+          | 'project.clone-unknown'
+          | 'run.streams-busy'
+          | 'run.unknown'
+          | 'server.listen-failed'
+          | 'server.port-in-use'
+          | 'session.cookie'
+          | 'session.csrf'
+          | 'session.host'
+          | 'session.origin'
+          | 'session.token'
+          | 'setting.file'
+          | 'setting.size'
+          | 'setting.unknown'
+          | 'trigger.refused'
+          | 'trigger.unknown';
+        /** @enum {string} */
+        severity: 'error' | 'warning' | 'info';
+        params: {
+          [key: string]: string | number | boolean | null | string[];
+        };
+      }[];
     };
     SettingSet: {
       path: string[];
@@ -14863,7 +15319,7 @@ export interface components {
             id: string;
             name: string;
             /** @enum {string} */
-            layer: 'builtin' | 'user' | 'project';
+            layer: 'builtin' | 'extension' | 'user' | 'project';
             file: string;
             planHash: string;
             steps: {
@@ -14874,7 +15330,7 @@ export interface components {
         | {
             id: string;
             /** @enum {string} */
-            layer: 'builtin' | 'user' | 'project';
+            layer: 'builtin' | 'extension' | 'user' | 'project';
             file: string;
             error: string;
           }
@@ -14901,7 +15357,7 @@ export interface components {
       skills: {
         name: string;
         /** @enum {string} */
-        layer: 'project' | 'user' | 'external' | 'core';
+        layer: 'project' | 'user' | 'external' | 'extension' | 'core';
       }[];
       scripts: {
         id: string;
@@ -14913,7 +15369,7 @@ export interface components {
       instructions: {
         file: string;
         /** @enum {string} */
-        layer: 'builtin' | 'user' | 'project';
+        layer: 'builtin' | 'extension' | 'user' | 'project';
         sha256: string;
       }[];
       variables: {
@@ -14925,7 +15381,7 @@ export interface components {
     FlowShowResult: {
       id: string;
       /** @enum {string} */
-      layer: 'builtin' | 'user' | 'project';
+      layer: 'builtin' | 'extension' | 'user' | 'project';
       file: string;
       planHash: string;
       template: {
@@ -14965,7 +15421,7 @@ export interface components {
             step: string;
             skill: string;
             /** @enum {string} */
-            layer: 'project' | 'user' | 'external' | 'core';
+            layer: 'project' | 'user' | 'external' | 'extension' | 'core';
             path: string;
             sha256: string;
           }[]
@@ -14975,7 +15431,7 @@ export interface components {
             step: string;
             file: string;
             /** @enum {string} */
-            layer: 'builtin' | 'user' | 'project';
+            layer: 'builtin' | 'extension' | 'user' | 'project';
             path: string;
             sha256: string;
           }[]

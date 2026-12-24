@@ -39,7 +39,6 @@ export const MESSAGE_IDS = [
   'ui.agents.order-hint',
   'ui.agents.read-only',
   'ui.agents.remove-agent',
-  'ui.agents.remove-value',
   'ui.agents.reset',
   'ui.agents.reviewer',
   'ui.agents.risk',
@@ -308,15 +307,12 @@ export const MESSAGE_IDS = [
   'ui.factory.title',
   'ui.feature.cancel',
   'ui.feature.change',
-  'ui.feature.confirm',
-  'ui.feature.details',
   'ui.feature.does',
   'ui.feature.enable',
   'ui.feature.off',
   'ui.feature.on',
   'ui.feature.part-on',
   'ui.feature.scope',
-  'ui.feature.scopes',
   'ui.feature.source',
   'ui.filter',
   'ui.filter.all',
@@ -641,6 +637,7 @@ export const MESSAGE_IDS = [
   'ui.nav.open',
   'ui.never',
   'ui.never.detail',
+  'ui.organization.link',
   'ui.overview.health',
   'ui.overview.merged',
   'ui.overview.never',
@@ -691,11 +688,32 @@ export const MESSAGE_IDS = [
   'ui.plugins.url.warning.label',
   'ui.plugins.waiting',
   'ui.priority',
+  'ui.project.back',
+  'ui.project.change',
+  'ui.project.copy',
+  'ui.project.elsewhere',
+  'ui.project.fact',
+  'ui.project.for-every',
+  'ui.project.group',
+  'ui.project.needs',
+  'ui.project.no-clone',
+  'ui.project.nothing',
+  'ui.project.origin',
+  'ui.project.part',
+  'ui.project.place',
+  'ui.project.places',
+  'ui.project.places.about',
+  'ui.project.settings',
+  'ui.project.state',
+  'ui.project.switch',
+  'ui.project.tab',
+  'ui.project.unset',
+  'ui.project.unwatched',
+  'ui.project.waiting',
+  'ui.project.working',
   'ui.projects.clone-branch',
-  'ui.projects.default-branch',
   'ui.projects.empty',
   'ui.projects.fetched',
-  'ui.projects.link',
   'ui.projects.sync',
   'ui.projects.tree',
   'ui.projects.unreleased',
@@ -802,6 +820,8 @@ export const MESSAGE_IDS = [
   'ui.score.open',
   'ui.score.session',
   'ui.score.unreadable',
+  'ui.setting.back',
+  'ui.setting.back.about',
   'ui.settings.all',
   'ui.settings.area',
   'ui.settings.ask',
@@ -811,7 +831,6 @@ export const MESSAGE_IDS = [
   'ui.settings.confirm',
   'ui.settings.confirm-off',
   'ui.settings.confirm-off-action',
-  'ui.settings.decided',
   'ui.settings.default',
   'ui.settings.description',
   'ui.settings.effect',
@@ -826,13 +845,11 @@ export const MESSAGE_IDS = [
   'ui.settings.models-link',
   'ui.settings.no-matches',
   'ui.settings.none',
+  'ui.settings.overridden',
   'ui.settings.part-description',
   'ui.settings.remove',
-  'ui.settings.resolved',
   'ui.settings.save',
   'ui.settings.saved',
-  'ui.settings.scope-note',
-  'ui.settings.scopes',
   'ui.settings.search',
   'ui.settings.search-placeholder',
   'ui.settings.section-count',
@@ -1122,7 +1139,6 @@ export interface MessagePlaceholders {
   'ui.agents.order-hint': never;
   'ui.agents.read-only': never;
   'ui.agents.remove-agent': never;
-  'ui.agents.remove-value': never;
   'ui.agents.reset': never;
   'ui.agents.reviewer': 'position';
   'ui.agents.risk': 'risk';
@@ -1402,15 +1418,12 @@ export interface MessagePlaceholders {
   'ui.factory.title': never;
   'ui.feature.cancel': never;
   'ui.feature.change': 'file' | 'key' | 'scope' | 'value';
-  'ui.feature.confirm': 'on';
-  'ui.feature.details': never;
   'ui.feature.does': 'feature';
   'ui.feature.enable': never;
   'ui.feature.off': 'feature';
   'ui.feature.on': 'feature' | 'on';
   'ui.feature.part-on': 'key' | 'on';
   'ui.feature.scope': 'scope';
-  'ui.feature.scopes': 'on';
   'ui.feature.source': 'layer';
   'ui.filter': never;
   'ui.filter.all': never;
@@ -1735,6 +1748,7 @@ export interface MessagePlaceholders {
   'ui.nav.open': never;
   'ui.never': never;
   'ui.never.detail': never;
+  'ui.organization.link': 'owner';
   'ui.overview.health': 'item';
   'ui.overview.merged': 'since';
   'ui.overview.never': never;
@@ -1785,11 +1799,32 @@ export interface MessagePlaceholders {
   'ui.plugins.url.warning.label': never;
   'ui.plugins.waiting': 'version';
   'ui.priority': 'priority';
+  'ui.project.back': never;
+  'ui.project.change': 'name';
+  'ui.project.copy': 'value';
+  'ui.project.elsewhere': 'place';
+  'ui.project.fact': 'fact';
+  'ui.project.for-every': never;
+  'ui.project.group': 'group';
+  'ui.project.needs': 'count' | 'questions';
+  'ui.project.no-clone': 'kind';
+  'ui.project.nothing': never;
+  'ui.project.origin': 'origin' | 'owner';
+  'ui.project.part': 'part';
+  'ui.project.place': 'place';
+  'ui.project.places': never;
+  'ui.project.places.about': never;
+  'ui.project.settings': 'kind';
+  'ui.project.state': 'state';
+  'ui.project.switch': 'on';
+  'ui.project.tab': 'tab';
+  'ui.project.unset': never;
+  'ui.project.unwatched': 'repo';
+  'ui.project.waiting': 'count' | 'reason';
+  'ui.project.working': 'count';
   'ui.projects.clone-branch': never;
-  'ui.projects.default-branch': never;
   'ui.projects.empty': never;
   'ui.projects.fetched': never;
-  'ui.projects.link': 'repo' | 'view';
   'ui.projects.sync': 'ahead' | 'behind' | 'sync';
   'ui.projects.tree': 'tree';
   'ui.projects.unreleased': 'count';
@@ -1896,6 +1931,8 @@ export interface MessagePlaceholders {
   'ui.score.open': never;
   'ui.score.session': never;
   'ui.score.unreadable': 'jobs';
+  'ui.setting.back': 'origin';
+  'ui.setting.back.about': 'known' | 'value';
   'ui.settings.all': never;
   'ui.settings.area': 'area';
   'ui.settings.ask': 'effects' | 'key' | 'removed' | 'scope' | 'value';
@@ -1905,12 +1942,11 @@ export interface MessagePlaceholders {
   'ui.settings.confirm': never;
   'ui.settings.confirm-off': 'feature' | 'scope';
   'ui.settings.confirm-off-action': 'feature';
-  'ui.settings.decided': 'layer';
   'ui.settings.default': 'value';
   'ui.settings.description': 'feature';
   'ui.settings.effect': 'effect';
-  'ui.settings.held': 'held';
-  'ui.settings.intro': never;
+  'ui.settings.held': 'held' | 'value';
+  'ui.settings.intro': 'file';
   'ui.settings.list-add': never;
   'ui.settings.list-item': 'key';
   'ui.settings.map-key': 'key';
@@ -1920,13 +1956,11 @@ export interface MessagePlaceholders {
   'ui.settings.models-link': never;
   'ui.settings.no-matches': never;
   'ui.settings.none': never;
+  'ui.settings.overridden': never;
   'ui.settings.part-description': 'part';
   'ui.settings.remove': never;
-  'ui.settings.resolved': 'value';
   'ui.settings.save': never;
   'ui.settings.saved': 'key' | 'removed' | 'scope';
-  'ui.settings.scope-note': 'file' | 'repo' | 'scope';
-  'ui.settings.scopes': never;
   'ui.settings.search': never;
   'ui.settings.search-placeholder': never;
   'ui.settings.section-count': 'set' | 'total';

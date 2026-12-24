@@ -18,6 +18,7 @@ import {
   type FlowDraft,
   type FlowPreview,
   type FlowShowResult,
+  isShipped,
   type FlowUses,
   type KnownModels,
   newDraft,
@@ -278,13 +279,13 @@ const useDeleteModal = (client: Api, clone: string | undefined, onDeleted: () =>
   };
   return {
     state,
-    // The delete action for the shown flow: none for a builtin one or a new draft.
+    // The delete action for the shown flow: none for a shipped one or a new draft.
     actionFor: (
       kind: DeleteTarget['kind'],
       shown: Pick<FlowShowResult, 'id' | 'layer' | 'planHash'> | null,
       draft: { expect: string } | null,
     ): (() => void) | undefined => {
-      if (shown === null || shown.layer === 'builtin' || draft?.expect === 'none') return undefined;
+      if (shown === null || isShipped(shown.layer) || draft?.expect === 'none') return undefined;
       const target = { kind, id: shown.id, layer: shown.layer, planHash: shown.planHash, clone };
       return () => void open(target);
     },
@@ -359,7 +360,8 @@ const activeIdOf = (templates: FlowList['templates'], id: string | undefined): s
   return valid.some((entry) => entry.id === id) ? id : valid[0]?.id;
 };
 
-// New starts an empty draft; Duplicate copies the shown template and keeps the selected step.
+// New starts an empty draft; Duplicate copies the shown template and keeps the selected step. A project template cannot name an extension's skill,
+// so a copy of its flow is the user's.
 const startersOf = (
   matched: FlowShowResult | null,
   scope: FlowDraft['scope'],
@@ -369,7 +371,14 @@ const startersOf = (
   onNew: () => start(newDraft(scope, text('ui.flows.edit.custom-name'))),
   onDuplicate: () =>
     matched !== null &&
-    start(duplicateDraft(matched, scope, text('ui.flows.edit.copy-name', { name: matched.template.name })), step),
+    start(
+      duplicateDraft(
+        matched,
+        matched.layer === 'extension' ? 'user' : scope,
+        text('ui.flows.edit.copy-name', { name: matched.template.name }),
+      ),
+      step,
+    ),
 });
 
 // An undo or redo that takes away the selected step takes it out of the address too.

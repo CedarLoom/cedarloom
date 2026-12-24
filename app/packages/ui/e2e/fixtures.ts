@@ -76,6 +76,7 @@ export const viewWith = async (page: Page, answers: Answers, path = '/history'):
     'GET /api/attention': () => [200, { marks: [] }],
     'GET /api/cli/compat': () => [200, { status: 'ok', version: '0.12.0', app: '0.12.0' }],
     'GET /api/runs': () => [200, { runs: [], findings: [] }],
+    'GET /api/settings/overrides': () => [200, { overrides: [], findings: [] }],
     ...answers,
   };
   // The page's timing and error reports are answered in the page, so no spec that lists the requests it sent sees them.
@@ -152,6 +153,7 @@ export const overview = {
     pid: 4242,
     polled: '2026-11-19T05:58:00.000Z',
     began: null,
+    beat: null,
     ended: null,
     sessionProvider: 'plain',
     maxWorkers: 'auto',
@@ -297,6 +299,20 @@ export const dashboards: Answers = {
   'GET /api/thresholds': () => [200, { stalePollMinutes: 10, failedTaskHours: 24, usageNearPoints: 5 }],
   'GET /api/usage': () => [200, usage],
   'GET /api/watcher/runs': () => [200, watcherRuns],
+};
+
+// Neither the page nor a table in it scrolls sideways.
+export const fits = async (page: Page): Promise<void> => {
+  const wide = await page
+    .getByRole('main')
+    .evaluate(
+      (main) =>
+        document.documentElement.scrollWidth > document.documentElement.clientWidth ||
+        [main, ...main.querySelectorAll('*')].some(
+          (box) => box.scrollWidth > box.clientWidth && ['auto', 'scroll'].includes(getComputedStyle(box).overflowX),
+        ),
+    );
+  expect(wide).toBe(false);
 };
 
 // The page in a color scheme passes axe.

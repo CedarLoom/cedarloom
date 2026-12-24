@@ -53,4 +53,9 @@ test('review loop at a raised class: a round whose fix raised the run to critica
   const again: string[] = [], past = [done('build', 'ok'), done('review', 'approved', 1), done('gate', 'retry'), done('review', 'findings', 2), done('fix', 'ok', 2)];
   for (const n of [3, 5]) await advanceFlow(compileFlow(gated, FLOW, 'critical'), { completed: past.slice(0, n), onComplete: () => {}, runStep: ({ step, occurrence }) => { again.push(`${step.id} ${occurrence}`); return STEP_PENDING; } });
   assert.deepEqual(again, ['review 2', 'review 3']);
+  // A spec step in the loop, which only critical runs, goes on by ok, the one good way it has.
+  const audited = looped({}, {}, [{ ...write('audit', 'spec'), writeAccess: 'read-only', transitions: { ok: 'fix', fail: 'failed' } }]), asked: string[] = [];
+  Object.assign(audited.steps.find((s) => (s as { id: string }).id === 'security-findings')!, { transitions: { approved: 'audit', findings: 'audit', escalated: 'left', fail: 'failed' } });
+  await advanceFlow(compileFlow(validateFlowTemplate(audited), FLOW, 'critical'), { completed: completed.slice(0, 3), onComplete: () => {}, runStep: ({ step, occurrence }) => { asked.push(`${step.id} ${occurrence}`); return STEP_PENDING; } });
+  assert.deepEqual(asked, ['review 2']);
 });

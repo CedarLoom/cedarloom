@@ -20,7 +20,7 @@ import { refOf } from '../queue.mts';
 import type { Text } from '../records/pull-request.mts';
 import { replies } from '../watch.mts';
 import { changesOf } from './changes.mts';
-import { bodyOf, decisionRecordField, type FlowHooks, type FlowStart, isFlowRun, issueHome, lastPush, recordJson, runStart } from './facts.mts';
+import { bodyOf, decisionRecordField, type FlowHooks, type FlowStart, isFlowRun, issueHome, lastPush, recordJson, rethrowGit, runStart } from './facts.mts';
 import { runPlan } from './plan.mts';
 
 const MAX_GROUP_ISSUES = 20;
@@ -134,7 +134,7 @@ export function decisionIssue(state: RunState): { issue: string | null; body: st
 export function owesDecisionRecord(state: RunState, dec: DecisionStart | null): boolean {
   if (!dec || dec.target !== 'repo' || dec.existing !== null) return false;
   if (state.risk === 'critical' || dec.group !== null) return true;
-  try { return planHasSpec(runPlan(state).steps); } catch { return false; }
+  try { return planHasSpec(runPlan(state).steps); } catch (e) { rethrowGit(e); return false; }
 }
 
 // Throws where a commit of the run that is not on origin yet touches docs/decisions/ other than to write own, the watcher's record: on an
@@ -188,7 +188,7 @@ export function ensureDecisionRecord(runId: string, state: RunState, tree: strin
   const num = nextDecisionNumber(existing);
   const path = decisionPath(existing, title);
   let specs = new Set<string>();
-  try { specs = specStepIds(runPlan(state).steps); } catch { specs = new Set<string>(); }
+  try { specs = specStepIds(runPlan(state).steps); } catch (e) { rethrowGit(e); specs = new Set<string>(); }
   const specSummary = state.steps.findLast((s) => specs.has(s.step) && s.status !== 'running' && s.summary)?.summary ?? null;
   const buildSummary = stepSummary || (state.steps.findLast((s) => s.status !== 'running' && s.summary)?.summary ?? null);
   const content = renderDecisionRecord({ number: num, title, repo: state.repo ?? '', issue, group: dec!.group, body, specSummary, buildSummary });

@@ -8,12 +8,13 @@
       "properties": {
         "id": {
           "type": "string",
-          "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$"
+          "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$"
         },
         "layer": {
           "type": "string",
           "enum": [
             "builtin",
+            "extension",
             "user",
             "project"
           ]
@@ -34,7 +35,7 @@
             },
             "id": {
               "type": "string",
-              "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$"
+              "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$"
             },
             "name": {
               "type": "string"
@@ -173,7 +174,7 @@
       "properties": {
         "id": {
           "type": "string",
-          "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$"
+          "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$"
         },
         "layer": {
           "type": "string",
@@ -198,7 +199,7 @@
             },
             "id": {
               "type": "string",
-              "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$"
+              "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$"
             },
             "name": {
               "type": "string"
@@ -212,7 +213,7 @@
               "type": "array",
               "items": {
                 "type": "string",
-                "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$"
+                "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$"
               }
             }
           },
