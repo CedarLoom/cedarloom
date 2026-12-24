@@ -89,11 +89,15 @@ export function pickable(id: string, flow: Flow, at: PickAt): { template: FlowTe
 }
 
 // The plan of each template of ids, once each and in their order, at risk, as commit ref of repo's clone holds it, under gates: a worker
-// writes the worktree's templates and config. A template that does not load throws FlowValidationError, a failed read Unread.
+// writes the worktree's templates and config. Each has the planHash a run of it records. A template that does not load throws
+// FlowValidationError, a failed read Unread.
 export function plansAt(ids: readonly string[], { clone, ref, repo, gates }: { clone: string; ref: string; repo: string; gates: Flow['gates'] }, risk: Risk): FlowPlan[] {
   try {
     const { flow: own, models } = resolveConfig({ project: null, repo, skipProject: true }), flow = { ...own, gates };
-    return [...new Set(ids)].map((id) => compileFlow(loadFlowAtRef(id, { git: hookFreeGit(clone), ref, flow, modelFloor: modelFloors(models) }).template, flow, risk));
+    return [...new Set(ids)].map((id) => {
+      const { template, planHash } = loadFlowAtRef(id, { git: hookFreeGit(clone), ref, flow, modelFloor: modelFloors(models) });
+      return { ...compileFlow(template, flow, risk), planHash };
+    });
   } catch (e) {
     if (e instanceof FlowValidationError) throw e;
     throw e instanceof FlowNotFoundError ? new FlowValidationError(e.message) : new Unread(`the flows at ${ref} not read: ${message(e)}`);

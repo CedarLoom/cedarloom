@@ -11,6 +11,7 @@ import { gitProgram } from '@cedarloom/shared/git';
 import type { Risk } from '@cedarloom/shared/ranks';
 import { installSessionProvider } from '../../shared/test/ext-provider.mts';
 import type { Config, Job, Poll } from '../src/common.mts';
+import { endFlowRun } from '../src/runs/end.mts';
 import type { FlowStart } from '../src/runs/facts.mts';
 import type { TriggerIo } from '../src/trigger-runner.mts';
 import { pollOf } from './poll-memory.mts';
@@ -1904,7 +1905,7 @@ test('flow runner unreadable journal: the run still counts for its pull request,
   rmSync(journalPath(run.runId));
 });
 
-test('flow runner end without a sandbox: a good end fires its trigger once the forge passes the gates before it, never where the journal alone gives it, and holds back no other end', async () => {
+test('flow runner end without a sandbox: a good end fires its trigger once the forge passes the gates before it, any other once the watcher ended the run, never where the journal alone gives it, and it holds back no other end', async () => {
   const base = configWith(), cfg = { ...base, flow: { ...base.flow, triggers: { next: { enabled: true, trigger: 'run.ended', flow: 'skill-look' } } } } as unknown as Config;
   const p = { ...pollOf(cfg), jobs: [{ job: 'loose', repo: 'o/r', sandbox: 'none', handled: true, started: new Date(0).toISOString() } as Job] }, after: (string | undefined)[] = [];
   let refused = '';
@@ -1914,12 +1915,13 @@ test('flow runner end without a sandbox: a good end fires its trigger once the f
     return [...after];
   };
   fired();
-  const [run, forged, failed] = [loose('checks', { issue: null, taskKeys: [] }), loose('checks', { issue: null, taskKeys: [] }), loose('checks', { issue: null, taskKeys: [] })];
+  const [run, forged, failed, forgedFail] = [loose('checks', { issue: null, taskKeys: [] }), loose('checks', { issue: null, taskKeys: [] }), loose('checks', { issue: null, taskKeys: [] }), loose('checks', { issue: null, taskKeys: [] })];
   run.forge({ checks: [GREEN] });
   assert.equal((await run.advance()).outcome, 'done');
   forge(forged.runId, 'checks');
   appendEvent(forged.runId, { event: 'run.ended', outcome: 'done' });
-  appendEvent(failed.runId, { event: 'run.ended', outcome: 'failed' });
+  appendEvent(forgedFail.runId, { event: 'run.ended', outcome: 'failed' });
+  endFlowRun(failed.runId, 'failed', 'a step failed', {});
   run.forge({ checks: [RED] });
   assert.deepEqual(fired(), [failed.runId]);
   assert.deepEqual(fired(), []);
@@ -1931,7 +1933,7 @@ test('flow runner end without a sandbox: a good end fires its trigger once the f
   const [first, second] = [loose('checks', { issue: null, taskKeys: [] }), loose('checks', { issue: null, taskKeys: [] })];
   first.forge({ checks: [GREEN] });
   assert.equal((await first.advance()).outcome, 'done');
-  appendEvent(second.runId, { event: 'run.ended', outcome: 'failed' });
+  endFlowRun(second.runId, 'failed', 'a step failed', {});
   first.forge({ checks: [RED] });
   refused = second.runId;
   assert.deepEqual(fired(), []);
