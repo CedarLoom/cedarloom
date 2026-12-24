@@ -28,6 +28,6 @@
     "erasableSyntaxOnly": true,
     "skipLibCheck": false
   },
-  "include": ["packages/*/src/**/*.mts", "plugins/*/**/*.mts", "cli/build.mts", "cli/src/**/*.mts", "oxlint.config.mts"],
-  "exclude": ["plugins/*/node_modules", "plugins/*/test"]
+  "include": ["packages/*/src/**/*.mts", "plugins/*/**/*.mts", "extensions/*/**/*.mts", "cli/build.mts", "cli/src/**/*.mts", "oxlint.config.mts"],
+  "exclude": ["plugins/*/node_modules", "plugins/*/test", "extensions/*/test"]
 }
