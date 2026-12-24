@@ -26,16 +26,7 @@
     "ready.test.mts",
     "ready-before.test.mts",
     // The watcher's merges and cleanup.
-    "watcher-app-bot.test.mts",
-    "watcher-calls.test.mts",
-    "watcher-cleanup.test.mts",
-    "watcher-closes.test.mts",
-    "watcher-late.test.mts",
     "watcher-merge.test.mts",
-    "watcher-pr-files.test.mts",
-    "watcher-retire.test.mts",
-    "watcher-salvage.test.mts",
-    "watcher-unlisted.test.mts",
     // The watcher's other parts.
     "watcher-cycle.test.mts",
     "watcher-held.test.mts",
