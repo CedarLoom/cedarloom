@@ -23,8 +23,9 @@ const BenchRunSummary = z.object({
   planned: Count.nullable(),
   tries: Count,
   solved: Count,
-  ms: Amount,
-  tokens: Count,
+  // Null for a run that ended unseen before its first try.
+  ms: Amount.nullable(),
+  tokens: Count.nullable(),
   usd: Amount.nullable(),
 });
 
@@ -35,7 +36,7 @@ export type BenchRunList = z.infer<typeof BenchRunList>;
 // One try with each of its measures, null for one that was not read. score is the owner's where they gave one, 0 by its checks
 // for one that solved nothing, else the judge's; null reads "not scored", and a usd of null "no price".
 const BenchTry = z.object({
-  // Its place among the run's tries, from 1, as `cedarloom bench show <run> <try>` takes it; trial names it to `cedarloom score`.
+  // Its place among the run's tries, from 1, as `cedarloom bench show <run> <try>` takes it.
   try: z.int().positive(),
   trial: z.string().nullable(),
   at: z.iso.datetime(),
@@ -63,7 +64,7 @@ const BenchTry = z.object({
   ms: Amount,
   workingMs: Amount.nullable(),
   waitingMs: Amount.nullable(),
-  tokens: Count,
+  tokens: Count.nullable(),
   usd: Amount.nullable(),
   questions: Count.nullable(),
   fixRounds: Count.nullable(),

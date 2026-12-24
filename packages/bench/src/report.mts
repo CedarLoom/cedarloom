@@ -7,7 +7,7 @@ import { ENTRY } from '@cedarloom/watcher/queue';
 import { stepLines, stepsOf } from '@cedarloom/watcher/breakdown';
 import { median } from '@cedarloom/watcher/tasks';
 import type { Risk } from '@cedarloom/shared/ranks';
-import { changes, clears, type Configuration, counts, currentModel, labelOf, MARGIN, report, reportByRisk, rowOf, rowsOf, type Run, SIGN_TASKS, spent } from '@cedarloom/watcher/bench-lines';
+import { changes, clears, type Configuration, counts, currentModel, labelOf, MARGIN, report, reportByRisk, rowOf, rowsOf, type Run, SIGN_TASKS, tokensOf } from '@cedarloom/watcher/bench-lines';
 import { sameRepo } from '@cedarloom/shared/repository';
 import { ofSplit, sameConfiguration, type Split, type Suite, type Task } from '@cedarloom/watcher/bench-suite';
 import { trialsOf } from './grade.mts';
@@ -22,7 +22,7 @@ export function estimateOf(suite: Suite, k: number, runs: Run[], repo: string | 
   let tokens = 0;
   const unestimated: string[] = [];
   for (const c of suite.configurations) {
-    const earlier = runs.filter((r) => r.error === null && r.contaminated !== true && r.suite === suite.name && sameRepo(r.repo, repo) && labelOf(r.configuration) === labelOf(c)).map((r) => spent(r.tokens));
+    const earlier = runs.filter((r) => r.error === null && r.contaminated !== true && r.suite === suite.name && sameRepo(r.repo, repo) && labelOf(r.configuration) === labelOf(c)).flatMap((r) => tokensOf(r) ?? []);
     if (earlier.length) tokens += Math.round(median(earlier) * suite.tasks.length * k);
     else unestimated.push(labelOf(c));
   }
@@ -30,20 +30,20 @@ export function estimateOf(suite: Suite, k: number, runs: Run[], repo: string | 
 }
 
 // The cell of runs, those that count (counts): pass@k (any run solved), pass^k (every run solved), the tokens per solved task by agent and
-// account (each account's tokens over the cell's solved runs, null with none solved) and the mean wall time of a run.
+// account (each account's tokens over the cell's solved runs, null with none solved or the tokens of a run unread) and the mean wall time of a run.
 export function cellOf(all: Run[]) {
   const runs = all.filter(counts);
   const solved = runs.filter((r) => r.solved).length;
-  const byAccount = new Map<string, { agent: Agent; account: string | null; tokens: number }>();
+  const byAccount = new Map<string, { agent: Agent; account: string | null; tokens: number }>(), unread = runs.some((r) => tokensOf(r) === null);
   for (const r of runs) {
     const key = `${r.configuration.agent}\0${r.account}`;
     const sum = byAccount.get(key) ?? { agent: r.configuration.agent, account: r.account, tokens: 0 };
-    sum.tokens += spent(r.tokens);
+    sum.tokens += tokensOf(r) ?? 0;
     byAccount.set(key, sum);
   }
   return {
     k: runs.length, solved, passAtK: solved > 0 ? 1 : 0, passHatK: runs.length > 0 && solved === runs.length ? 1 : 0,
-    tokensPerSolved: solved ? [...byAccount.values()].map((s) => ({ ...s, tokens: Math.round(s.tokens / solved) })) : null,
+    tokensPerSolved: solved && !unread ? [...byAccount.values()].map((s) => ({ ...s, tokens: Math.round(s.tokens / solved) })) : null,
     wallMs: runs.length ? Math.round(runs.reduce((n, r) => n + r.wallMs, 0) / runs.length) : 0,
   };
 }
@@ -78,7 +78,7 @@ export function details(suite: Suite, runs: Run[], refused: Map<string, string>)
   const rowFor = rowsOf(runs);
   return [...[...refused].map(([label, why]) => `${label}: refused, ${why}`), ...changes(runs), ...suite.tasks.flatMap((t) => columnsOf(suite, runs, rowFor).flatMap(({ row }) => {
     const m = cellOf(runs.filter((r) => r.task === t.title && rowFor(r) === row));
-    const tokens = m.tokensPerSolved === null ? 'none solved' : m.tokensPerSolved.map((s) => `${s.agent} ${s.account ?? (BENCH_HOSTS[s.agent].namesAccount ? 'unread account' : 'no account')} ${s.tokens}`).join(', ');
+    const tokens = m.tokensPerSolved === null ? (m.solved ? 'unread' : 'none solved') : m.tokensPerSolved.map((s) => `${s.agent} ${s.account ?? (BENCH_HOSTS[s.agent].namesAccount ? 'unread account' : 'no account')} ${s.tokens}`).join(', ');
     return m.k ? [`${t.title} ${row}: pass@${m.k} ${m.passAtK}, pass^${m.k} ${m.passHatK}, tokens per solved task ${tokens}, ${Math.round(m.wallMs / 1000)}s a run`] : [];
   }))];
 }

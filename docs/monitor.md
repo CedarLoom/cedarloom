@@ -436,7 +436,7 @@ Attributed tokens overlap across kinds (for example, a skill's turns include its
 
 ### Time
 
-`wall_ms` sums the time of a row's calls in milliseconds. Calls that ran at the same time each count in full.
+`wall_ms` sums the time of a row's calls in milliseconds. Calls that ran at the same time each count in full; the scan's `--spans` gives each tool call's start and end in epoch milliseconds as `spans`, from which the bench counts them once.
 
 - **Tools:** from the call to its result. A call without a result yet counts none.
 - **Subagents:** from the spawn to its result or, for one that ran on in the background, to the last record of its own transcript.

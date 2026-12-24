@@ -412,7 +412,7 @@ async function suiteRuns(suite: Suite, { repo, k, maxTokens = null, now = () => 
         }
         const dir = mkdtempSync(join(tmpdir(), 'cedarloom-bench-'));
         // The tokens of the run's sessions so far, which a run that fails after them still counts toward maxTokens.
-        let workerTokens = usageOf({});
+        let workerTokens = usageOf({}), begun: number | null = null;
         // Read per run: an agent that updated itself during the suite shows in the report.
         const agentVersion = agentVersionOf(c.agent, env);
         let setup: string | undefined, texts: string | undefined;
@@ -436,7 +436,7 @@ async function suiteRuns(suite: Suite, { repo, k, maxTokens = null, now = () => 
           await install(task, clone, runEnv, (k) => { stop = k; });
           const own = c.flow === undefined ? undefined : resolveConfig({ project: clone, repo: BENCH_REPO, env: runEnv });
           texts = textsOf(c, own === undefined ? null : flowSteps(c, clone, runEnv, own, [runRisk(task, suite)]).planHash);
-          const begun = Date.now();
+          begun = Date.now();
           // One session of worker sw on prompt in cwd: a replay's one, or a flow run's step's.
           const session = async (sw: Worker, prompt: string, cwd: string, cap: number, ms: number): Promise<Session> => {
             const s = await BENCH_HOSTS[sw.agent].session(sw, prompt, { cwd, dir, env: runEnv, cap, timeoutMs: ms, plugin, plugins: h.plugins, keep: config.bench.retainTrials > 0, onStop: (end) => { stop = end; }, log });
@@ -491,7 +491,7 @@ async function suiteRuns(suite: Suite, { repo, k, maxTokens = null, now = () => 
         } catch (e) {
           if (interrupted) return { runs, stopped: 'interrupted', refused };
           // A run that could not run fails alone, as a worker's error does.
-          const run: Run = { ...about(), solved: false, capped: false, timedOut: false, error: escaped((e as Error).message), failure: 'bench', checks: [], account: null, tokens: workerTokens, wallMs: 0, findings: null };
+          const run: Run = { ...about(), solved: false, capped: false, timedOut: false, error: escaped((e as Error).message), failure: 'bench', checks: [], account: null, tokens: workerTokens, wallMs: begun === null ? 0 : Date.now() - begun, findings: null };
           record(run);
           log(`${task.title} ${labelOf(c)} run ${i}/${k}: ${run.error}`);
         } finally {

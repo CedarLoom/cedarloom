@@ -5,17 +5,18 @@ import { join } from 'node:path';
 import { escaped } from '@cedarloom/shared/child';
 import { holder } from '@cedarloom/shared/lock';
 import { redact } from '@cedarloom/shared/redact';
-import { benchLines, type Configuration, counts, isObject, labelOf, type Run, rowsOf } from '@cedarloom/watcher/bench-lines';
+import { benchLines, type Configuration, counts, isObject, labelOf, type Run, rowsOf, tokensOf } from '@cedarloom/watcher/bench-lines';
 import { stateFolder } from '@cedarloom/shared/state';
 import { trialsOf } from './grade.mts';
-import { type Agreement, agreementOf, brokenOf, type Owner, type Part, partsOf, type Score, scoreOf, severitiesOf, stateOf, tokensOf, usdOf } from './measures.mts';
+import { type Agreement, agreementOf, brokenOf, type Owner, type Part, partsOf, type Score, scoreOf, severitiesOf, stateOf, usdOf } from './measures.mts';
 import { agreementLines, partLines, shown, table } from './report.mts';
 import { BENCH_LOCK, BENCH_RUN } from './run.mts';
 import type { Env } from './session.mts';
 
 // state: running, done, or stopped before its planned tries, then stopped says why where that is known, which only the latest run's state
-// file does. ms: from its start to its end, so far for a running one. usd: null where a try has no price.
-export type Summary = { run: string; suite: string; repo: string | null; started: string; ended: string | null; state: 'running' | 'done' | 'stopped'; stopped: string | null; setups: string[]; tasks: number; planned: number | null; tries: number; solved: number; ms: number; tokens: number; usd: number | null };
+// file does. ms: from its start to its end, so far for a running one. null for one that ended
+// unseen before its first try. tokens: null where those of a try that counts were not read. usd: null where a try has no price.
+export type Summary = { run: string; suite: string; repo: string | null; started: string; ended: string | null; state: 'running' | 'done' | 'stopped'; stopped: string | null; setups: string[]; tasks: number; planned: number | null; tries: number; solved: number; ms: number | null; tokens: number | null; usd: number | null };
 type Latest = { suite: string; started: string; ended?: string; stopped?: string | null };
 
 const idOf = (started: string) => started.replace(/\D/g, '');
@@ -43,7 +44,7 @@ function recorded(env: Env, now: number): { summary: Summary; lines: Run[] }[] {
       run: idOf(started), suite: first?.suite ?? own!.latest.suite, repo: first?.repo ?? null, started, ended,
       state: running ? 'running' : stopped !== null || planned === null || lines.length < planned ? 'stopped' : 'done', stopped,
       setups: [...new Set(lines.map(row))], tasks: new Set((first?.cells ?? lines).map((c) => c.task)).size, planned, tries: lines.length, solved: lines.filter((r) => counts(r) && r.solved).length,
-      ms: Math.max(0, (ended === null ? now : Date.parse(ended)) - Date.parse(started)), tokens: lines.reduce((n, r) => n + tokensOf(r), 0),
+      ms: running || ended !== null ? Math.max(0, (ended === null ? now : Date.parse(ended)) - Date.parse(started)) : null, tokens: lines.some((r) => counts(r) && tokensOf(r) === null) ? null : lines.reduce((n, r) => n + (tokensOf(r) ?? 0), 0),
       usd: !costs.length || costs.includes(null) ? null : costs.reduce<number>((n, c) => n + c!, 0),
     } };
   });
@@ -98,20 +99,21 @@ export function showTry(env: Env, id: string, n: number, owner: Owner, now = Dat
   return { run: summary, try: { ...tryOf(r, n - 1, rowsOf(lines)(r), owner), configuration: r.configuration, settings: r.settings ?? null, models: r.models ?? [], reviewModels: r.reviewModels ?? [], cedarloom: r.plugin?.version ?? null, agentVersion: r.agentVersion ?? null, defects: r.defects ?? null, judge: r.judge ?? null, statuses: r.checks, spend: r.spend ?? null, kept, folder: kept === 'kept' ? folder : null, output: text('checks.txt'), changes: text('diff.patch'), log: text('transcript.txt') } };
 }
 
-const minutes = (ms: number) => shown(ms, 'ms');
+const minutes = (ms: number | null) => shown(ms, 'ms');
+const used = (tokens: number | null) => `${tokens ?? '-'} tokens`;
 const scored = (score: Score | null) => (score === null ? 'not scored' : `${score.value.toFixed(2)} by ${score.by === 'owner' ? 'you' : score.by === 'judge' ? 'the judge' : 'its checks'}${score.reason === null ? '' : `: ${escaped(score.reason)}`}`);
-const summaryLine = (s: Summary) => `${s.state}${s.stopped === null ? '' : ` (${escaped(s.stopped)})`}, ${s.solved} of ${s.tries} tries solved${s.planned === null ? '' : `, ${s.planned} planned`}, ${minutes(s.ms)}, ${s.tokens} tokens, ${shown(s.usd, 'usd')}`;
+const summaryLine = (s: Summary) => `${s.state}${s.stopped === null ? '' : ` (${escaped(s.stopped)})`}, ${s.solved} of ${s.tries} tries solved${s.planned === null ? '' : `, ${s.planned} planned`}, ${minutes(s.ms)}, ${used(s.tokens)}, ${shown(s.usd, 'usd')}`;
 
 export function runsLines({ runs }: ReturnType<typeof runsOf>): string[] {
   if (!runs.length) return ['no bench run is recorded'];
-  return table([['RUN', 'SUITE', 'STATE', 'SETUPS', 'SOLVED', 'TRIES', 'TIME', 'TOKENS', 'COST'], ...runs.map((s) => [s.run, escaped(s.suite), s.state, String(s.setups.length), String(s.solved), `${s.tries}/${s.planned ?? '-'}`, minutes(s.ms), String(s.tokens), shown(s.usd, 'usd')])]);
+  return table([['RUN', 'SUITE', 'STATE', 'SETUPS', 'SOLVED', 'TRIES', 'TIME', 'TOKENS', 'COST'], ...runs.map((s) => [s.run, escaped(s.suite), s.state, String(s.setups.length), String(s.solved), `${s.tries}/${s.planned ?? '-'}`, minutes(s.ms), String(s.tokens ?? '-'), shown(s.usd, 'usd')])]);
 }
 
 export function showLines({ run, parts, judge, tries }: Shown): string[] {
   return [
     `${escaped(run.suite)} ${run.run}: ${summaryLine(run)}`, '',
     ...partLines(parts.filter((p) => p.by === 'all')),
-    ...table([['TRY', 'TASK', 'SETUP', 'STATE', 'SCORE', 'TIME', 'TOKENS', 'COST'], ...tries.map((t) => [String(t.try), escaped(t.heading === null ? t.task : `${t.task} ${t.heading}`), t.setup, `${t.state}${t.uncounted === null ? '' : t.uncounted === 'contaminated' ? ', not counted: contaminated' : ', not counted'}`, t.score === null ? 'not scored' : t.score.value.toFixed(2), minutes(t.ms), String(t.tokens), shown(t.usd, 'usd')])]),
+    ...table([['TRY', 'TASK', 'SETUP', 'STATE', 'SCORE', 'TIME', 'TOKENS', 'COST'], ...tries.map((t) => [String(t.try), escaped(t.heading === null ? t.task : `${t.task} ${t.heading}`), t.setup, `${t.state}${t.uncounted === null ? '' : t.uncounted === 'contaminated' ? ', not counted: contaminated' : ', not counted'}`, t.score === null ? 'not scored' : t.score.value.toFixed(2), minutes(t.ms), String(t.tokens ?? '-'), shown(t.usd, 'usd')])]),
     ...agreementLines(judge),
   ];
 }
@@ -130,7 +132,7 @@ export function tryLines({ run, try: t }: ShownTry): string[] {
     `findings: ${t.findings === null ? '-' : `${t.findings.blocking} blocking, ${t.findings.important} important, ${t.findings.minor} minor`}`,
     ...(t.defects ?? []).map((d) => `  ${d.severity}: ${escaped(d.text)}`),
     `time: ${minutes(t.ms)}, working ${shown(t.workingMs, 'ms')}, waiting ${shown(t.waitingMs, 'ms')}`,
-    `cost: ${t.tokens} tokens, ${shown(t.usd, 'usd')}`,
+    `cost: ${used(t.tokens)}, ${shown(t.usd, 'usd')}`,
     `questions ${n(t.questions)}, fix rounds ${n(t.fixRounds)}, repeated calls ${n(t.repeats)}, refused calls ${n(t.refused)}`,
     `changes: ${t.files === null ? '-' : `${t.files} files, +${t.added} -${t.removed}`}`,
     ...(t.kept === 'kept' ? [`folder: ${t.folder}`] : [`its output, changes and log were ${t.kept === 'deleted' ? 'deleted' : 'not kept'}`]),

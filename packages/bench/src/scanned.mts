@@ -68,15 +68,16 @@ async function session(w: Worker, prompt: string, { cwd, env, cap, timeoutMs, on
   // An interrupted run records nothing, so it reads no more.
   const last = stopped ? read : await tokensOf(w.agent, clone, since, env);
   if (typeof last !== 'string' || typeof read === 'string') read = last;
-  const tokens = typeof read === 'string' ? usageOf({}) : read.tokens;
+  const tokens = typeof read === 'string' ? usageOf({}) : read.tokens, idle = spent(tokens) === 0;
   if (!capped && spent(tokens) > cap) capped = true;
   const limited = agent(w.agent).limitOf(output, Date.now()) !== null;
   const error = stopped ? 'interrupted' : limited ? `${w.agent} hit its usage limit` : capped || timedOut ? null : end !== 'exit 0' ? `${agent(w.agent).program} ended: ${end}` : typeof read === 'string' ? `its tokens are unread: ${read}` : null;
   const models = typeof read === 'string' ? [] : read.models;
   // The scan names no account of a Codex or Antigravity session.
   // shortcut: no refused call or question and no tool calls of a Codex or Antigravity run are read, as their output format is not parsed here; add them when it is.
-  // shortcut: a signed-out Codex or Antigravity worker is not told apart and fails its run alone; add it once its output is known.
-  return { tokens, account: null, capped, timedOut, error, halt: !stopped && limited, calls: '', transcript: output, models, ...(!stopped && !limited && !capped && !timedOut && end === 'exit 0' && error !== null ? { unmeasured: true as const } : {}), refused: null, asked: null };
+  // shortcut: a signed-out Codex or Antigravity worker is not told apart; it uses no token, as any worker that never began, so its run
+  // counts for no configuration, but the suite goes on with the agent; add a halt once its output is known.
+  return { tokens, account: null, capped, timedOut, error, halt: !stopped && limited, calls: '', transcript: output, models, ...(!stopped && !limited && !capped && !timedOut && idle && error !== null ? { unmeasured: true as const } : {}), refused: null, asked: null };
 }
 
 export const scanned = (facts: Pick<BenchHost, 'needsEffort'> = {}): BenchHost => ({ session, scanned: true, ...facts });
