@@ -616,35 +616,11 @@
                 "type": "string",
                 "minLength": 1
               },
-              "description": "The review bots whose review threads and texts the watcher acts on: a follow-up fixes their findings and the merge waits for them. A bot counts only when listed; unset or empty, no review bot is waited on. Entries add up over the config layers."
-            },
-            "fix": {
-              "type": "object",
-              "additionalProperties": false,
-              "patternProperties": {
-                "^//": {}
-              },
-              "properties": {
-                "routine": {
-                  "type": "boolean",
-                  "default": true,
-                  "description": "true: follow-ups fix the review bots' findings on a routine pull request; false sends them to you. Off where any layer turns it off."
-                },
-                "elevated": {
-                  "type": "boolean",
-                  "default": true,
-                  "description": "true: follow-ups fix the review bots' findings on an elevated pull request; false sends them to you. Off where any layer turns it off."
-                },
-                "critical": {
-                  "type": "boolean",
-                  "default": true,
-                  "description": "true: follow-ups fix the review bots' findings on a critical pull request, and on one whose risk class is unknown; false sends them to you. Off where any layer turns it off."
-                }
-              },
-              "description": "Whether follow-ups fix the review bots' findings, per risk class of the pull request: critical for work built as critical, else the class the first line that starts with Risk names in its build issue, else in its body, else critical."
+              "description": "The review bots whose review threads and texts the watcher acts on: a follow-up fixes their findings. The merge waits for no review of a bot. Unset, coderabbitai[bot] is the one; a set list replaces it, the lists of the config layers add up, and an empty one alone switches the bots off.",
+              "default": ["coderabbitai[bot]"]
             }
           },
-          "description": "The review bots and the risk classes at which follow-ups fix their findings. The watcher never resolves a review bot's thread itself.",
+          "description": "The review bots whose findings follow-ups fix. The watcher never resolves a review bot's thread itself.",
           "examples": [
             {
               "logins": ["coderabbitai[bot]"]
@@ -1257,7 +1233,7 @@
                   }
                 }
               },
-              "description": "Overrides for the flow triggers of the defaults (implement, which starts the issues labelled ready, and refine, which starts those with the refine label alone, both on by default, shape, and the maintain and backlog runs with their -merges twins) and of the user or local config. Here only narrowing or switching off (enabled: false); implement, refine and shape take only enabled and activeHours, the maintain and backlog triggers also timezone, maxRunsPerWindow, models and their at or count."
+              "description": "Overrides for the flow triggers of the defaults (implement, which starts the issues labelled ready, and refine, which starts those with the refine label alone, both on by default, pull-requests, the care of open pull requests, on by default too, shape, and the maintain and backlog runs with their -merges twins) and of the user or local config. Here only narrowing or switching off (enabled: false); implement, refine, shape and pull-requests take only enabled and activeHours, the maintain and backlog triggers also timezone, maxRunsPerWindow, models and their at or count."
             },
             "points": {
               "type": "object",
@@ -5037,36 +5013,11 @@
                     "type": "string",
                     "minLength": 1
                   },
-                  "default": [],
-                  "description": "The review bots whose threads and texts the watcher's follow-ups fix; they add up over the layers."
-                },
-                "fix": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "patternProperties": {
-                    "^//": {}
-                  },
-                  "properties": {
-                    "routine": {
-                      "type": "boolean",
-                      "default": true,
-                      "description": "true: follow-ups fix the review bots' findings on a routine pull request; false sends them to you. Off where any layer turns it off."
-                    },
-                    "elevated": {
-                      "type": "boolean",
-                      "default": true,
-                      "description": "true: follow-ups fix the review bots' findings on an elevated pull request; false sends them to you. Off where any layer turns it off."
-                    },
-                    "critical": {
-                      "type": "boolean",
-                      "default": true,
-                      "description": "true: follow-ups fix the review bots' findings on a critical pull request; false sends them to you. Off where any layer turns it off."
-                    }
-                  },
-                  "description": "Whether follow-ups fix the review bots' findings, per risk class of the pull request."
+                  "default": ["coderabbitai[bot]"],
+                  "description": "The review bots whose threads and texts the watcher's follow-ups fix; the lists the layers set add up in place of the default, and an empty one alone names no bot."
                 }
               },
-              "description": "The review bots and the risk classes at which follow-ups fix their findings."
+              "description": "The review bots whose findings follow-ups fix."
             },
             "branchRules": {
               "type": "object",
@@ -6191,6 +6142,7 @@
                             "pr.checks-failed",
                             "pr.checks-passed",
                             "pr.conflicted",
+                            "pr.needs-care",
                             "pr.merged",
                             "pr.closed",
                             "release.published",
@@ -6446,7 +6398,7 @@
                       "description": "Definition of one declarative flow trigger."
                     }
                   },
-                  "description": "Named declarative flow triggers, the default triggers implement, refine and red-main on and the others off, merged across the user, owner, local and project layers: the most specific of user, owner and local sets the switch and the flow, and the project config only narrows and switches off."
+                  "description": "Named declarative flow triggers, the default triggers implement, refine, red-main and pull-requests on and the others off, merged across the user, owner, local and project layers: the most specific of user, owner and local sets the switch and the flow, and the project config only narrows and switches off."
                 },
                 "batch": {
                   "type": "object",
@@ -8190,36 +8142,11 @@
                     "type": "string",
                     "minLength": 1
                   },
-                  "default": [],
-                  "description": "The review bots whose threads and texts the watcher's follow-ups fix; they add up over the layers."
-                },
-                "fix": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "patternProperties": {
-                    "^//": {}
-                  },
-                  "properties": {
-                    "routine": {
-                      "type": "boolean",
-                      "default": true,
-                      "description": "true: follow-ups fix the review bots' findings on a routine pull request; false sends them to you. Off where any layer turns it off."
-                    },
-                    "elevated": {
-                      "type": "boolean",
-                      "default": true,
-                      "description": "true: follow-ups fix the review bots' findings on an elevated pull request; false sends them to you. Off where any layer turns it off."
-                    },
-                    "critical": {
-                      "type": "boolean",
-                      "default": true,
-                      "description": "true: follow-ups fix the review bots' findings on a critical pull request; false sends them to you. Off where any layer turns it off."
-                    }
-                  },
-                  "description": "Whether follow-ups fix the review bots' findings, per risk class of the pull request."
+                  "default": ["coderabbitai[bot]"],
+                  "description": "The review bots whose threads and texts the watcher's follow-ups fix; the lists the layers set add up in place of the default, and an empty one alone names no bot."
                 }
               },
-              "description": "The review bots and the risk classes at which follow-ups fix their findings."
+              "description": "The review bots whose findings follow-ups fix."
             },
             "branchRules": {
               "type": "object",
@@ -9344,6 +9271,7 @@
                             "pr.checks-failed",
                             "pr.checks-passed",
                             "pr.conflicted",
+                            "pr.needs-care",
                             "pr.merged",
                             "pr.closed",
                             "release.published",
@@ -9599,7 +9527,7 @@
                       "description": "Definition of one declarative flow trigger."
                     }
                   },
-                  "description": "Named declarative flow triggers, the default triggers implement, refine and red-main on and the others off, merged across the user, owner, local and project layers: the most specific of user, owner and local sets the switch and the flow, and the project config only narrows and switches off."
+                  "description": "Named declarative flow triggers, the default triggers implement, refine, red-main and pull-requests on and the others off, merged across the user, owner, local and project layers: the most specific of user, owner and local sets the switch and the flow, and the project config only narrows and switches off."
                 },
                 "batch": {
                   "type": "object",
@@ -11385,36 +11313,11 @@
             "type": "string",
             "minLength": 1
           },
-          "default": [],
-          "description": "The review bots whose threads and texts the watcher's follow-ups fix; they add up over the layers."
-        },
-        "fix": {
-          "type": "object",
-          "additionalProperties": false,
-          "patternProperties": {
-            "^//": {}
-          },
-          "properties": {
-            "routine": {
-              "type": "boolean",
-              "default": true,
-              "description": "true: follow-ups fix the review bots' findings on a routine pull request; false sends them to you. Off where any layer turns it off."
-            },
-            "elevated": {
-              "type": "boolean",
-              "default": true,
-              "description": "true: follow-ups fix the review bots' findings on an elevated pull request; false sends them to you. Off where any layer turns it off."
-            },
-            "critical": {
-              "type": "boolean",
-              "default": true,
-              "description": "true: follow-ups fix the review bots' findings on a critical pull request; false sends them to you. Off where any layer turns it off."
-            }
-          },
-          "description": "Whether follow-ups fix the review bots' findings, per risk class of the pull request."
+          "default": ["coderabbitai[bot]"],
+          "description": "The review bots whose threads and texts the watcher's follow-ups fix; the lists the layers set add up in place of the default, and an empty one alone names no bot."
         }
       },
-      "description": "The review bots and the risk classes at which follow-ups fix their findings.",
+      "description": "The review bots whose findings follow-ups fix.",
       "x-scopes": ["user", "owner", "local", "project"],
       "x-effect": ["merging"],
       "x-project": {
@@ -12575,6 +12478,7 @@
                     "pr.checks-failed",
                     "pr.checks-passed",
                     "pr.conflicted",
+                    "pr.needs-care",
                     "pr.merged",
                     "pr.closed",
                     "release.published",
@@ -12830,7 +12734,7 @@
               "description": "Definition of one declarative flow trigger."
             }
           },
-          "description": "Named declarative flow triggers, the default triggers implement, refine and red-main on and the others off, merged across the user, owner, local and project layers: the most specific of user, owner and local sets the switch and the flow, and the project config only narrows and switches off."
+          "description": "Named declarative flow triggers, the default triggers implement, refine, red-main and pull-requests on and the others off, merged across the user, owner, local and project layers: the most specific of user, owner and local sets the switch and the flow, and the project config only narrows and switches off."
         },
         "batch": {
           "type": "object",

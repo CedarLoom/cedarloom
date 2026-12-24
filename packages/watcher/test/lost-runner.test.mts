@@ -56,7 +56,9 @@ if (args[0] === 'start') appendFileSync(${JSON.stringify(starts)}, 'start\\n');
 console.log(JSON.stringify(args[0] === 'start' ? { job: 'job-10' } : args[0] === 'status' ? { job: args[1], status: 'running', result: null } : { job: args[1], stopped: true }));
 `);
 mkdirSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom'), { recursive: true });
-writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 2, merge: true, reviewBots: { logins: ['coderabbitai[bot]'] }, session, flow: { default: 'builtin/implement-review' }, watch: { repos: { 'o/a': { path: clone } } } }));
+// The user config, with these fields of the trigger pull-requests.
+const configure = (care: object) => writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 2, merge: true, reviewBots: { logins: ['coderabbitai[bot]'] }, session, flow: { triggers: { 'pull-requests': care } }, watch: { repos: { 'o/a': { path: clone } } } }));
+configure({});
 
 const { cycle } = await import('../src/poll/cycle.mts');
 const { logAt } = await import('../src/common.mts');
@@ -214,6 +216,19 @@ test('lost runner: where the host refuses to say why a job ended, the rules for 
   assert.deepEqual([reruns, workers, comments], [RERUN, '', 1], line);
   const failed = poll({ unread: 'HTTP 502' });
   assert.deepEqual([failed.reruns, quiet(failed)], [[], UNTOUCHED], failed.line);
+});
+
+test('lost runner: while the trigger pull-requests is off, or names a flow that reviews, a failure outside the code still runs again first', () => {
+  try {
+    for (const care of [{ enabled: false }, { flow: 'builtin/implement-review' }]) {
+      configure(care);
+      const lost = poll({ stage: null });
+      assert.deepEqual([lost.reruns, lost.workers], [RERUN, ''], lost.line);
+      // The follow-up's own rerun, counted by its comment.
+      const { reruns, workers, comments, line } = poll({ unread: 'HTTP 403', stage: null });
+      assert.deepEqual([reruns, workers, comments], [RERUN, '', 1], line);
+    }
+  } finally { configure({}); }
 });
 
 test('lost runner: a cancel by a person and a refusal that waiting cannot fix go to the owner at once', () => {
