@@ -707,6 +707,8 @@ export const MESSAGE_IDS = [
   'ui.resources.used',
   'ui.resources.vm',
   'ui.resources.watcher',
+  'ui.room',
+  'ui.room.other',
   'ui.runs.field',
   'ui.runs.findings',
   'ui.runs.freshness',
@@ -1695,6 +1697,8 @@ export interface MessagePlaceholders {
   'ui.resources.used': never;
   'ui.resources.vm': 'amount';
   'ui.resources.watcher': 'children' | 'run' | 'supervisor';
+  'ui.room': 'limitedBy' | 'more' | 'working';
+  'ui.room.other': 'name' | 'size';
   'ui.runs.field': 'field';
   'ui.runs.findings': 'raised' | 'taken';
   'ui.runs.freshness': 'current' | 'tree';

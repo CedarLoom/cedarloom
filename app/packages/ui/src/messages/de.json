@@ -1761,7 +1761,7 @@
           "rate_limit": ["GitHub-Ratenlimit"],
           "paused": ["Pausiert"],
           "conflict_follow_up": ["Eine Konflikt-Nacharbeit läuft"],
-          "machine": ["Speicher, Last oder Platte der Maschine"],
+          "machine": ["Speicher, Prozessor, Last oder Platte der Maschine"],
           "usage": ["Nutzungsspielraum"],
           "worker_cap": ["Worker-Obergrenze"],
           "limit": ["Eine andere Grenze"],
@@ -2742,6 +2742,26 @@
     "ui.resources.used": ["Belegter Speicher des Rechners"],
     "ui.resources.vm": ["VM mit ", ["amount"]],
     "ui.resources.watcher": ["Supervisor ", ["supervisor"], ", Lauf ", ["run"], ", seine Kindprozesse ", ["children"]],
+    "ui.room": [
+      ["working"],
+      " arbeiten, Platz für ",
+      ["more"],
+      " weitere. Grenze: ",
+      [
+        "limitedBy",
+        "select",
+        {
+          "ceiling": ["Worker-Obergrenze"],
+          "memory": ["Speicher"],
+          "cpu": ["Prozessor"],
+          "load": ["Prozessorlast"],
+          "disk": ["Plattenplatz"],
+          "account": ["Agent-Konto"],
+          "other": ["Agent-Nutzung"]
+        }
+      ]
+    ],
+    "ui.room.other": ["Größtes anderes Programm: ", ["name"], " (", ["size"], " GiB)"],
     "ui.runs.field": [
       [
         "field",
