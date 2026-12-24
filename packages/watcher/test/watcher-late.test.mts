@@ -217,7 +217,7 @@ test('watcher: time cap history: a kind\'s minutes cap is 1.5 times the 99th per
   // Start values: 9 ended jobs, an event without active time and ones stopped at a cap, stalled or out of time do not count.
   const left = (['capped', 'stalled', 'timed out', 'limit'] as const).map((outcome) => endedRun('follow-up', 20, { outcome }));
   // As read from a file written before active time was recorded.
-  const untimed = Object.assign(endedRun('follow-up', 20), { active: undefined });
+  const untimed: Event = JSON.parse(JSON.stringify({ ...endedRun('follow-up', 20), active: undefined }));
   const nine = [...runs(9, 'follow-up', 20), untimed, endedRun('follow-up', 0), ...left, endedRun('follow-up', 20, { overridden: true })];
   assert.equal(minutes(nine, 'follow-up'), 60);
   assert.equal(minutes(runs(9, 'build', 20), 'build'), 90);
