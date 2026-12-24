@@ -44,8 +44,8 @@ export function lastEnd(repo: string, head: string, checks: Check[], bots: strin
   let runs: CiRun[] = [];
   try { runs = repositoryOf(repo).headRuns(repo, head).filter((r) => fork || sameRepo(r.headRepository, repo)); } catch (e) { if (budget.paused() || !refusal(e)) throw e; }
   if (checkStates(judged).some((c) => c.state === 'pending') || runs.some((r) => r.status !== 'completed')) return Infinity;
-  // A commit status has no end but the time it was set.
-  return Math.max(0, ...[...judged.map((c) => c.completedAt || c.startedAt), ...runs.map((r) => r.updatedAt)].map((at) => Date.parse(at) || 0));
+  // A commit status has no end but the time it was set. A skipped run or check did nothing, and anyone's comment can start one, so its end does not count.
+  return Math.max(0, ...[...judged.filter((c) => c.conclusion !== 'SKIPPED').map((c) => c.completedAt || c.startedAt), ...runs.filter((r) => r.conclusion !== 'skipped').map((r) => r.updatedAt)].map((at) => Date.parse(at) || 0));
 }
 
 // What the forge says of the checks of push's head; a required check missing, or none reported, for FIRST_CHECK_MS throws.

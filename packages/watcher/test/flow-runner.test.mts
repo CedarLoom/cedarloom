@@ -749,7 +749,7 @@ test('flow runner checks gate: a required check still missing 11 minutes after t
   const at = (minutes: number) => new Date(real() + minutes * 60_000).toISOString();
   const page = (items: object[]) => `HTTP/2.0 200 OK\n\n${items.length}\n${items.map((i) => JSON.stringify(i)).join('\n')}`;
   const rules = [['repos/o/r/rules/branches/main', page([{ type: 'required_status_checks', parameters: { required_status_checks: [{ context: 'check', integration_id: 15368 }] } }])], ['repos/o/r/branches/main', page([{ protected: false, checks: {} }])]];
-  const ciRun = (status: string, updatedAt: string, headRepository = 'o/r') => ['actions/runs?head_sha=', JSON.stringify({ id: 5, name: 'ci', path: 'ci.yml', workflowId: 1, event: 'pull_request', status, conclusion: status === 'completed' ? 'success' : null, attempt: 1, headSha: '', headRepository, createdAt: at(0), updatedAt, url: '' })];
+  const ciRun = (status: string, updatedAt: string, headRepository = 'o/r', conclusion = 'success') => ['actions/runs?head_sha=', JSON.stringify({ id: 5, name: 'ci', path: 'ci.yml', workflowId: 1, event: 'pull_request', status, conclusion: status === 'completed' ? conclusion : null, attempt: 1, headSha: '', headRepository, createdAt: at(0), updatedAt, url: '' })];
   const testCheck = (ended: string | null) => ({ name: 'test', status: ended ? 'COMPLETED' : 'IN_PROGRESS', conclusion: ended ? 'SUCCESS' : null, completedAt: ended });
   // The run's state once each read of checks and answers was made at its minute after the push.
   const run = async (...reads: [minute: number, checks: object[], runs?: unknown[]][]) => {
@@ -774,6 +774,8 @@ test('flow runner checks gate: a required check still missing 11 minutes after t
   assert.deepEqual((await run([11, [testCheck(at(0))], ciRun('queued', at(0))], [49, [testCheck(at(0))], ciRun('completed', at(40))], [51, [testCheck(at(0))], ciRun('completed', at(40))])).seen, [null, null, 'failed']);
   // Where the host refuses the runs, the checks alone count.
   assert.deepEqual((await run([11, [testCheck(null)], ['actions/runs?head_sha=', 'REFUSED']], [51, [testCheck(at(40))], ['actions/runs?head_sha=', 'REFUSED']])).seen, [null, 'failed']);
+  // A skipped run, as one a comment starts, does not start the 10 minutes again.
+  assert.deepEqual((await run([11, [testCheck(at(0))], ciRun('completed', at(10), 'o/r', 'skipped')])).seen, ['failed']);
   // A fork's run at the same commit holds no run, and a head without any check or run keeps the 10 minutes after its push.
   assert.deepEqual((await run([9, []], [11, [], ciRun('queued', at(0), 'fork/r')])).seen, [null, 'failed']);
 });
