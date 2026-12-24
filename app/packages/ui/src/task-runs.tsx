@@ -4,7 +4,7 @@ import type { Api } from './api.ts';
 import { StatusBadge } from './badge.tsx';
 import { WithFindings } from './findings.tsx';
 import { Empty, Listing } from './listing.tsx';
-import { Load } from './load.tsx';
+import { Load, useAnswer } from './load.tsx';
 import { useRefresh, useSecond } from './refresh.tsx';
 import { elapsedText, progressOf } from './run-progress.ts';
 import { reviewRounds } from './review-rounds.ts';
@@ -266,6 +266,8 @@ const RunTables = ({ runs, jobs }: { runs: readonly Run[]; jobs: Task['jobs'] })
  */
 export const TaskRuns = ({ task, client }: { task: Task; client: Api }): ReactNode => {
   const { every, control } = useRefresh();
+  // A worker shows its tokens in the read of the tasks once it ended, so the rounds need that read as fresh as the runs.
+  useAnswer(['tasks'], () => client.GET('/api/tasks'), every ?? undefined);
   if (task.issue === null && task.pr === null) return <Empty>{text('ui.empty')}</Empty>;
   return (
     <Stack align="flex-start">

@@ -11,12 +11,19 @@ export interface ReviewRound {
   end: string | null;
   /** Null while none of its reviews gave a verdict. */
   found: { taken: number; raised: number | null } | null;
-  /** Null unless the tokens of each of its workers are known. */
+  /** Null unless the tokens of each of its workers are known, as while one runs. */
   tokens: number | null;
 }
 
 const sumOf = (counts: readonly (number | null)[]): number | null =>
   counts.length > 0 && counts.every((n) => n !== null) ? counts.reduce((sum, n) => sum + n, 0) : null;
+
+// The tokens of the workers of `steps`, null until each is among `jobs`: a worker is listed once it ended, a little after its step.
+const workerTokens = (steps: Run['steps'], jobs: Task['jobs']): number | null =>
+  steps.every(({ endedAt }) => endedAt !== null) &&
+  jobs.length >= steps.filter(({ agent }) => agent !== undefined).length
+    ? sumOf(jobs.map(jobTokens))
+    : null;
 
 /** The rounds of the review loop of `run`, oldest first: a verdict or worker of `jobs` counts in the round it began in. */
 export const reviewRounds = (run: Run, jobs: Task['jobs']): ReviewRound[] =>
@@ -44,6 +51,9 @@ export const reviewRounds = (run: Run, jobs: Task['jobs']): ReviewRound[] =>
               taken: sumOf(counted.map(({ taken }) => taken)) ?? 0,
               raised: sumOf(counted.map(({ raised }) => raised)),
             },
-      tokens: sumOf(jobs.filter((job) => within(job.start)).map(jobTokens)),
+      tokens: workerTokens(
+        run.steps.filter((step) => step.round === round),
+        jobs.filter((job) => within(job.start)),
+      ),
     };
   });
