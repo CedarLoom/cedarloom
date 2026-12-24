@@ -330,7 +330,7 @@ export function postAnswers(state: RunState) {
   const textOf = (a: Answered, reason: string | undefined) => `${a.answer === 'fixed' ? `Fixed at ${a.headSha}` : 'Rejected'}${reason ? `: ${unmarked(reason)}` : '.'}`;
   for (const { comment, ...a } of answers) {
     if (comment === undefined) continue;
-    const mark = markOf(state, round, `${a.finding} answer`), thread = said.filter((p) => p.thread === comment), persons = thread.filter((p) => !p.bot && !byAgent(p.body));
+    const mark = markOf(state, round, `${a.finding} answer`), thread = said.filter((p) => p.thread === comment);
     if (!thread.some(ownPost(login, mark))) try { provider.replyInThread(repo, pr, comment, agentPost(`${textOf(a, a.reason)}\n\n${mark}`)); } catch (e) {
       again(a, e);
       log(`${repo}#${pr} flow run ${state.runId}: the answer to ${a.finding} goes in a comment, its thread refused it: ${message(e)}`, 'warn');
@@ -338,7 +338,10 @@ export function postAnswers(state: RunState) {
       continue;
     }
     const mine = open.find((t) => t.comment === comment), rejected = answers.some((o) => o.comment === comment && o.answer === 'rejected');
-    if (mine && !(rejected && persons.length) && persons.every((p) => got.has(readAs(p)))) try { provider.resolveThread(mine.id); } catch (e) {
+    if (!mine) continue;
+    // Read again: a person may have written there since.
+    const persons = saidOn(state).filter((p) => p.thread === comment && !p.bot && !byAgent(p.body));
+    if (!(rejected && persons.length) && persons.every((p) => got.has(readAs(p)))) try { provider.resolveThread(mine.id); } catch (e) {
       again(a, e);
       log(`${repo}#${pr} flow run ${state.runId}: the thread of ${a.finding} not resolved: ${message(e)}`, 'warn');
     }

@@ -243,8 +243,8 @@ export async function advanceFlowRun(runId: string, hooks: FlowHooks = {}): Prom
       const now = reduceRun(runId, readJournal(runId).events);
       let posted = true;
       if (loop && !hooks.pullRequest) try { postFindings(now); } catch (e) {
-        if (e instanceof Unread) posted = unread(out.terminalStepId, e);
-        else log(`${state.repo} flow run ${runId}: ${(e as Error).message}`, 'warn');
+        if (!(e instanceof Unread)) throw new FlowValidationError(message(e));
+        posted = unread(out.terminalStepId, e);
       }
       if (posted) endFlowRun(runId, out.terminalOutcome, out.terminalOutcome === 'not-ready' ? now.steps.at(-1)?.reason : loop && out.terminalOutcome === 'escalated' ? loopEnd(now, plan, loop, out.terminalStepId) : undefined, hooks);
     }
