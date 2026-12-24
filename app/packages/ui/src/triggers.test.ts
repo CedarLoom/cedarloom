@@ -225,7 +225,7 @@ it('triggers view: builds user and project drafts and delegates enable, disable,
   });
   const edited = { ...draftFromRow(first, 'user'), at: 'Wed 06:00' };
   const saved = { user: edited };
-  const source = { row: first, sets: { user: {}, owner: {}, local: {}, project: {} } };
+  const source = { row: first, sets: { user: {}, owner: {}, local: {}, project: {} }, own: null };
   expect(switchDraftScope(switchDraftScope(edited, source, 'project', saved), source, 'user', saved)).toEqual(edited);
   const queries = new QueryClient();
   queries.setQueryData(triggersQueryKey('acme/app'), okAnswer(LIST));

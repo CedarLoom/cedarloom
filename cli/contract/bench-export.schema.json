@@ -1,0 +1,100 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cedarloom.github.io/cedarloom/schema/cli/bench-export.schema.json",
+  "title": "The file cedarloom bench export writes",
+  "description": "The results of one bench run, made to be shared. Any change of a field raises schemaVersion.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "tasksKey", "planned", "tasks", "setups", "tries"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "tasksKey": { "description": "The same in two files whose runs did the same tasks: one hash over the prompt, checks and start commit of all of them. null where the run did not record them.", "type": ["string", "null"], "pattern": "^[0-9a-f]{64}$" },
+    "planned": { "description": "The tries the run planned.", "type": ["integer", "null"], "minimum": 0, "maximum": 1000000 },
+    "tasks": {
+      "description": "Each task; its number is its place, from 1.",
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 2000,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["title", "risk", "size", "language"],
+        "properties": {
+          "title": { "description": "Only with --with-titles, and only one without a slash, an @, a # or a dot or colon within a word.", "type": ["string", "null"], "pattern": "^[\\p{L}\\p{N} .,:;()'\"!?&+_-]+$", "maxLength": 120 },
+          "risk": { "enum": ["routine", "elevated", "critical", null] },
+          "size": { "enum": ["S", "M", "L", "other", null] },
+          "language": { "type": ["string", "null"], "pattern": "^[a-z]{1,20}$" }
+        }
+      }
+    },
+    "setups": {
+      "description": "Each setup; its number is its place, from 1.",
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 200,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["agent", "model", "effort", "variant", "flow", "review", "pinned", "tokenCap", "settings", "models", "reviewModels", "cedarloom", "agentVersions"],
+        "properties": {
+          "agent": { "type": "string", "pattern": "^[a-z]{1,20}$" },
+          "model": { "description": "As the setup names it; other for one CedarLoom does not know.", "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._/[\\]-]{0,99}$" },
+          "effort": { "type": ["string", "null"], "pattern": "^[a-z]{1,20}$" },
+          "variant": { "type": "string", "pattern": "^[a-z]{1,20}(?:-[a-z]{1,20})?$" },
+          "flow": { "description": "A flow CedarLoom ships, own for any other, null for none.", "type": ["string", "null"], "pattern": "^(?:own|builtin/[a-z-]{1,40})$" },
+          "review": {
+            "description": "The reviewer the setup names.",
+            "type": ["object", "null"],
+            "additionalProperties": false,
+            "required": ["agent", "model", "effort"],
+            "properties": {
+              "agent": { "type": "string", "pattern": "^[a-z]{1,20}$" },
+              "model": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._/[\\]-]{0,99}$" },
+              "effort": { "type": ["string", "null"], "pattern": "^[a-z]{1,20}$" }
+            }
+          },
+          "pinned": { "description": "Whether the setup names the CedarLoom version it runs.", "type": "boolean" },
+          "tokenCap": { "description": "The tokens a try may spend, where the setup sets it.", "type": ["integer", "null"], "minimum": 1, "maximum": 9007199254740991 },
+          "settings": { "description": "The settings that differ from the owner's, by name alone.", "type": "array", "maxItems": 500, "items": { "type": "string", "pattern": "^[A-Za-z]{1,40}(?:\\.[A-Za-z]{1,40}){0,9}$" } },
+          "models": { "description": "The models its sessions ran.", "type": "array", "maxItems": 50, "items": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._/[\\]-]{0,99}$" } },
+          "reviewModels": { "description": "The models its reviewers ran.", "type": "array", "maxItems": 50, "items": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._/[\\]-]{0,99}$" } },
+          "cedarloom": { "type": ["string", "null"], "pattern": "^\\d{1,4}\\.\\d{1,4}\\.\\d{1,4}$" },
+          "agentVersions": { "type": "array", "maxItems": 50, "items": { "type": "string", "pattern": "^\\d{1,4}\\.\\d{1,4}\\.\\d{1,6}$" } }
+        }
+      }
+    },
+    "tries": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 20000,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["task", "setup", "state", "counted", "score", "judge", "ms", "tokens", "usd"],
+        "properties": {
+          "task": { "type": "integer", "minimum": 1, "maximum": 2000 },
+          "setup": { "type": "integer", "minimum": 1, "maximum": 200 },
+          "state": { "enum": ["solved", "unsolved", "capped", "timed out", "crashed", "limit", "failed"] },
+          "counted": { "description": "false for a try that says nothing of its setup.", "type": "boolean" },
+          "score": {
+            "description": "The score that counts: the owner's, else 0 by the checks, else the judge's.",
+            "type": ["object", "null"],
+            "additionalProperties": false,
+            "required": ["value", "by"],
+            "properties": { "value": { "type": "number", "minimum": 0, "maximum": 1 }, "by": { "enum": ["owner", "judge", "checks"] } }
+          },
+          "judge": {
+            "description": "The judge's score and model.",
+            "type": ["object", "null"],
+            "additionalProperties": false,
+            "required": ["score", "model"],
+            "properties": { "score": { "type": "number", "minimum": 0, "maximum": 1 }, "model": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._/[\\]-]{0,99}$" } }
+          },
+          "ms": { "type": "number", "minimum": 0, "maximum": 1000000000000 },
+          "tokens": { "type": ["integer", "null"], "minimum": 0, "maximum": 1000000000000 },
+          "usd": { "type": ["number", "null"], "minimum": 0, "maximum": 1000000000 }
+        }
+      }
+    }
+  }
+}

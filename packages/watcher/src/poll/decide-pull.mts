@@ -107,8 +107,8 @@ export function decidePull(p: PullPoll, h: PullHold, queueOf: () => QueueState):
     // Handed back at merge, it gets no follow-up: only the merge checks decide, and one it needs goes to the owner, which ends the stage.
     // A conflict alone waits for the merge in code, which needs no worker (actOn).
     if (stage === 'merge' && (d.action === 'review' || (d.action === 'follow-up' && !('conflict' in d)))) d = handedBack(d, names.needsHuman);
-    // A pull request an open flow run holds merges, and takes a review or review fix follow-up, only at the head the run's gates judged
-    // to stand by its verdicts (runs/facts.mts mergeHead): another head is the run's to judge or review again. Its review gate holds
+    // A pull request an open flow run holds merges, and takes a review or review fix follow-up, only at the head the run's merged gate
+    // judged to stand by its verdicts (runs/facts.mts mergeHead): another head is the run's to judge or review again. Its review gate holds
     // the merge as for any pull request, and a head it still fails gets the poll's review follow-ups, which end with you.
     const holder = flowRuns.find((r) => r.status === 'open');
     runHeld = holder !== undefined && mergeHead(holder) !== pr.headRefOid && (d.action === 'merge' || d.action === 'review' || (d.action === 'follow-up' && 'review' in d && d.review));

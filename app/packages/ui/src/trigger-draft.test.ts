@@ -83,6 +83,8 @@ it('a schedule time reads into the form fields and back', () => {
   expect(scheduleAt({ ...scheduleParts('Mon 04:00'), repeat: 'monthly', date: 23 })).toBe('23rd 04:00');
 });
 
+const NO_STEP = { run: 'flow', skill: '', text: '', writes: false };
+
 it('a duplicate is a new trigger with every field of the row, named <name>-copy, outside the project config', () => {
   const row: TriggerRow = {
     name: 'nightly',
@@ -129,6 +131,7 @@ it('a duplicate is a new trigger with every field of the row, named <name>-copy,
     minutes: '',
     models: [],
     precheck: [],
+    ...NO_STEP,
   });
   expect(duplicateDraft({ ...row, name: 'a'.repeat(64) }, 'user').name).toBe(`${'a'.repeat(59)}-copy`);
 });

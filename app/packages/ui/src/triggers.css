@@ -16,7 +16,7 @@
   overflow-wrap: anywhere;
 }
 
-/* Reserved line height so Test / Run now feedback never shifts cards below. */
+/* Reserved line height so Test / Try it now feedback never shifts cards below. */
 .triggers-status {
   min-height: 1.5rem;
   display: flex;

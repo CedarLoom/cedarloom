@@ -238,8 +238,10 @@ From `cedarloom triggers list`, for the repository you pick: every trigger with 
 
 - Pick the config layer to write to: user, organization, local or project. A project config only narrows a trigger or switches it off.
 - The switch turns a trigger on or off in that layer. Edit opens its form; on a default trigger, a field left blank stays inherited.
-- Test says whether the trigger would start now and why not. Run now starts it by hand; the default triggers on a label, an open pull request, a red default branch or an alert have none.
-- Add trigger creates a trigger of your own and shows what it would match before you save.
+- Test says whether the trigger would start now and why not. Try it now asks, then starts one run by hand; the default triggers on a label, an open pull request, a red default branch or an alert have none.
+- Add trigger creates a trigger of your own. It asks when first, at a time or on an event with its filters, then what to run, and shows what it would match before you save.
+- A trigger runs a flow or a chain, one skill, or one instruction. For a skill or an instruction you say whether it may change files: No only reports, and Yes puts the change in a pull request once, which no reviewer reads and your merge rules decide on. A run allowed to change files that changes nothing ends failed.
+- One skill or one instruction is saved as a flow of one step, so its limits, sandbox, log and stop work as any flow's. The Flows page lists it apart, under Written by triggers, and deleting the trigger offers to delete it too.
 
 ### Metrics
 
