@@ -6,7 +6,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'nod
 import { writeFileAtomic } from '@cedarloom/shared/atomic-write';
 import { withLock } from '@cedarloom/shared/lock';
 import { verifyPlaceholders } from './flow-placeholders.mts';
-import { isObject, parseFlowTemplateStructure, type ValidateFlowOptions, validateFlowTemplate } from './flow-schema.mts';
+import { type FlowChain, isChain, isObject, parseFlowTemplateStructure, validateChain, type ValidateFlowOptions, validateFlowTemplate } from './flow-schema.mts';
 import { type FlowStep, type FlowTemplate, FlowValidationError } from './flow-steps.mts';
 
 export const MAX_FLOW_BYTES = 256 * 1024;
@@ -60,12 +60,12 @@ function canonicalValue(value: unknown): unknown {
   return value;
 }
 
-function canonicalFlowJson(template: FlowTemplate): string {
-  return JSON.stringify(canonicalValue(template));
+function canonicalFlowJson(document: FlowTemplate | FlowChain): string {
+  return JSON.stringify(canonicalValue(document));
 }
 
-export function planHashOf(template: FlowTemplate): string {
-  return createHash('sha256').update(canonicalFlowJson(template)).digest('hex');
+export function planHashOf(document: FlowTemplate | FlowChain): string {
+  return createHash('sha256').update(canonicalFlowJson(document)).digest('hex');
 }
 
 function assertDirMode(path: string, st: Stats, strictGroupWrite: boolean): void {
@@ -223,11 +223,12 @@ function readBoundedFlowBytes(file: string, limit = MAX_FLOW_BYTES): Buffer | nu
 }
 
 // Computes the compare-and-write hash of an existing flow file without requiring it to still validate.
-// Structurally valid templates use their canonical planHash (matching load/save/validate); corrupt or invalid files
+// A chain is its hash alone. Structurally valid templates and chains use their canonical planHash (matching load/save/validate); corrupt or invalid files
 // fall back to SHA-256 of their raw bytes so preview and save --expect can still replace them safely under CAS.
 function inspectExistingFlow(existingBytes: Buffer): { template: FlowTemplate | null; planHash: string } {
   try {
     const parsed: unknown = JSON.parse(UTF8_DECODER.decode(existingBytes));
+    if (isChain(parsed)) return { template: null, planHash: planHashOf(validateChain(parsed, 'user')) };
     const template = parseFlowTemplateStructure(parsed);
     return { template, planHash: planHashOf(template) };
   } catch (e) {
@@ -241,8 +242,8 @@ function inspectExistingFlow(existingBytes: Buffer): { template: FlowTemplate | 
   }
 }
 
-function formatFlowForDisk(template: FlowTemplate): string {
-  const formatted = `${JSON.stringify(canonicalValue(template), null, 2)}\n`;
+function formatFlowForDisk(document: FlowTemplate | FlowChain): string {
+  const formatted = `${JSON.stringify(canonicalValue(document), null, 2)}\n`;
   if (Buffer.byteLength(formatted, 'utf8') > MAX_FLOW_BYTES) {
     throw new FlowValidationError(`flow template serialized size exceeds ${MAX_FLOW_BYTES} byte limit`);
   }
@@ -324,6 +325,19 @@ export function loadFlowTemplate(
   return { template, planHash: planHashOf(template), canonicalJson };
 }
 
+// The saved template or chain in file as inspectExistingFlow gives it; null where there is none.
+function readExistingFlow(file: string, opts: { rootDir?: string | undefined; layer?: ValidateFlowOptions['layer'] }): ReturnType<typeof inspectExistingFlow> | null {
+  const strictGroupWrite = opts.layer === 'user';
+  const verified = resolveVerifiedFlowFile(file, { rootDir: opts.rootDir, create: false, strictGroupWrite });
+  if (verified === null) return null;
+  const bytes = readBoundedFlowBytes(verified.file);
+  assertVerifiedParentUnchanged(file, verified, { rootDir: opts.rootDir, strictGroupWrite });
+  return bytes === null ? null : inspectExistingFlow(bytes);
+}
+
+// The planHash a save or delete of the user's file must expect; null where there is no file.
+export const savedPlanHash = (file: string, rootDir: string): string | null => readExistingFlow(file, { rootDir, layer: 'user' })?.planHash ?? null;
+
 export function previewFlowTemplate(
   raw: unknown,
   opts: ValidateFlowOptions & { file?: string | undefined; rootDir?: string | undefined } = {},
@@ -332,21 +346,9 @@ export function previewFlowTemplate(
   formatFlowForDisk(template);
   const nextPlanHash = planHashOf(template);
 
-  let previous: FlowTemplate | null = null;
-  let previousPlanHash: string | null = null;
-  if (opts.file !== undefined) {
-    const strictGroupWrite = opts.layer === 'user';
-    const verified = resolveVerifiedFlowFile(opts.file, { rootDir: opts.rootDir, create: false, strictGroupWrite });
-    if (verified !== null) {
-      const existingBytes = readBoundedFlowBytes(verified.file);
-      assertVerifiedParentUnchanged(opts.file, verified, { rootDir: opts.rootDir, strictGroupWrite });
-      if (existingBytes !== null) {
-        const existing = inspectExistingFlow(existingBytes);
-        previous = existing.template;
-        previousPlanHash = existing.planHash;
-      }
-    }
-  }
+  const existing = opts.file === undefined ? null : readExistingFlow(opts.file, opts);
+  const previous = existing?.template ?? null;
+  const previousPlanHash = existing?.planHash ?? null;
 
   const prevMap = new Map((previous?.steps ?? []).map((s) => [s.id, JSON.stringify(canonicalValue(s))]));
   const nextMap = new Map(template.steps.map((s) => [s.id, JSON.stringify(canonicalValue(s))]));
@@ -382,8 +384,20 @@ export function saveFlowTemplate(
   if (template.id.includes('/')) {
     throw new FlowValidationError('the flow templates CedarLoom and extensions ship are read-only and cannot be saved');
   }
-  const formatted = formatFlowForDisk(template);
-  const nextPlanHash = planHashOf(template);
+  return { ...writeFlowFile(file, template, opts), template };
+}
+
+// Saves a chain, checked by the caller, to the user's file as saveFlowTemplate saves a template.
+export const saveFlowChain = (file: string, chain: FlowChain, opts: { expectedPlanHash: string | null; rootDir: string }) => writeFlowFile(file, chain, { ...opts, layer: 'user' });
+
+// Writes a checked document to file under its lock, only while the saved one has the expected planHash.
+function writeFlowFile(
+  file: string,
+  document: FlowTemplate | FlowChain,
+  opts: { layer?: ValidateFlowOptions['layer']; expectedPlanHash: string | null; rootDir?: string | undefined; lockWaitMs?: number | undefined },
+): { file: string; previousPlanHash: string | null; planHash: string } {
+  const formatted = formatFlowForDisk(document);
+  const nextPlanHash = planHashOf(document);
   const strictGroupWrite = opts.layer === 'user';
 
   const verified = resolveVerifiedFlowFile(file, { rootDir: opts.rootDir, create: true, strictGroupWrite })!;
@@ -404,11 +418,11 @@ export function saveFlowTemplate(
       },
     });
 
-    return { file: verified.file, template, previousPlanHash: currentPlanHash, planHash: nextPlanHash };
+    return { file: verified.file, previousPlanHash: currentPlanHash, planHash: nextPlanHash };
   }, opts.lockWaitMs ?? DEFAULT_FLOW_LOCK_WAIT_MS);
 }
 
-// Deletes a user or project template file while its planHash is expectedPlanHash, under the lock save takes. A missing file is a
+// Deletes a user or project template file, or a user's chain file, while its planHash is expectedPlanHash, under the lock save takes. A missing file is a
 // mismatch against null; a link, a builtin template or a parent that changed meanwhile is refused.
 export function deleteFlowTemplate(
   file: string,

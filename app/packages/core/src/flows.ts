@@ -38,6 +38,7 @@ const FlowListValid = z.object({
   layer: FlowLayer,
   file: z.string(),
   planHash: PlanHash,
+  steps: z.array(z.object({ id: z.string(), kind: z.string() })),
 });
 
 /** An invalid entry of `cedarloom flow list --json`. */
@@ -111,7 +112,15 @@ const FlowTemplateDocument = z.looseObject({
   steps: z.array(FlowStepDocument),
 });
 
-/** `cedarloom flow show --json`. */
+/** What uses a flow, by name: chains, triggers and config keys that pick it, and the configs that could not be read. */
+const FlowUses = z.object({
+  chains: z.array(z.string()),
+  triggers: z.array(z.string()),
+  defaults: z.array(z.string()),
+  unread: z.array(z.string()),
+});
+
+/** `cedarloom flow show --json` of a template. */
 export const FlowShow = z.object({
   id: FlowId,
   layer: FlowLayer,
@@ -119,8 +128,27 @@ export const FlowShow = z.object({
   planHash: PlanHash,
   template: FlowTemplateDocument,
   extensionChecks: z.array(FlowExtensionCheck),
+  usedBy: FlowUses,
 });
 export type FlowShow = z.infer<typeof FlowShow>;
+
+/** `cedarloom flow show --json` of a chain; `error` says why it cannot run, such as a flow of it that is gone. */
+export const FlowChainShow = z.object({
+  id: FlowId,
+  layer: z.enum(['builtin', 'user']),
+  file: z.string(),
+  planHash: PlanHash,
+  chain: z.looseObject({
+    schemaVersion: z.literal(1),
+    id: FlowId,
+    name: z.string(),
+    description: z.string(),
+    chain: z.array(FlowId).min(2).max(3),
+  }),
+  error: z.string().nullable(),
+  usedBy: FlowUses,
+});
+export type FlowChainShow = z.infer<typeof FlowChainShow>;
 
 /** One resolved skill binding from `cedarloom flow resolve --json`. */
 const FlowResolvedStep = z.object({
@@ -187,7 +215,7 @@ export const FlowSaveResult = z.object({
 });
 export type FlowSaveResult = z.infer<typeof FlowSaveResult>;
 
-/** A draft flow template object; `JsonObject` refuses `"__proto__"` members and emits `type: "object"` in OpenAPI. */
+/** A draft flow template or chain object; `JsonObject` refuses `"__proto__"` members and emits `type: "object"` in OpenAPI. */
 const FlowTemplateDraft = JsonObject;
 
 /** Request body for `POST /api/flows/validate` and `POST /api/flows/preview`. */

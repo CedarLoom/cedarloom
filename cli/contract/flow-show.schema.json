@@ -2,132 +2,281 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://cedarloom.github.io/cedarloom/schema/cli/flow-show.schema.json",
   "title": "cedarloom flow show --json",
-  "type": "object",
-  "properties": {
-    "id": {
-      "type": "string",
-      "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$"
-    },
-    "layer": {
-      "type": "string",
-      "enum": [
-        "builtin",
-        "extension",
-        "user",
-        "project"
-      ]
-    },
-    "file": {
-      "type": "string"
-    },
-    "planHash": {
-      "type": "string",
-      "pattern": "^[0-9a-f]{64}$"
-    },
-    "template": {
+  "anyOf": [
+    {
       "type": "object",
       "properties": {
-        "schemaVersion": {
-          "type": "number",
-          "const": 1
-        },
         "id": {
           "type": "string",
           "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$"
         },
-        "name": {
+        "layer": {
+          "type": "string",
+          "enum": [
+            "builtin",
+            "extension",
+            "user",
+            "project"
+          ]
+        },
+        "file": {
           "type": "string"
         },
-        "description": {
-          "type": "string"
+        "planHash": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
         },
-        "entry": {
-          "type": "string"
+        "template": {
+          "type": "object",
+          "properties": {
+            "schemaVersion": {
+              "type": "number",
+              "const": 1
+            },
+            "id": {
+              "type": "string",
+              "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$"
+            },
+            "name": {
+              "type": "string"
+            },
+            "description": {
+              "type": "string"
+            },
+            "entry": {
+              "type": "string"
+            },
+            "steps": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "type": "string"
+                  },
+                  "writeAccess": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "kind",
+                  "writeAccess"
+                ],
+                "additionalProperties": {}
+              }
+            }
+          },
+          "required": [
+            "schemaVersion",
+            "id",
+            "name",
+            "description",
+            "entry",
+            "steps"
+          ],
+          "additionalProperties": {}
         },
-        "steps": {
+        "extensionChecks": {
           "type": "array",
           "items": {
             "type": "object",
             "properties": {
-              "id": {
+              "point": {
                 "type": "string"
               },
-              "kind": {
+              "extension": {
                 "type": "string"
               },
-              "writeAccess": {
+              "check": {
                 "type": "string"
+              },
+              "layer": {
+                "type": "string",
+                "enum": [
+                  "user",
+                  "owner",
+                  "local",
+                  "project"
+                ]
+              },
+              "attached": {
+                "type": "boolean"
+              },
+              "why": {
+                "type": [
+                  "string",
+                  "null"
+                ]
               }
             },
             "required": [
-              "id",
-              "kind",
-              "writeAccess"
-            ],
-            "additionalProperties": {}
-          }
-        }
-      },
-      "required": [
-        "schemaVersion",
-        "id",
-        "name",
-        "description",
-        "entry",
-        "steps"
-      ],
-      "additionalProperties": {}
-    },
-    "extensionChecks": {
-      "type": "array",
-      "items": {
-        "type": "object",
-        "properties": {
-          "point": {
-            "type": "string"
-          },
-          "extension": {
-            "type": "string"
-          },
-          "check": {
-            "type": "string"
-          },
-          "layer": {
-            "type": "string",
-            "enum": [
-              "user",
-              "owner",
-              "local",
-              "project"
-            ]
-          },
-          "attached": {
-            "type": "boolean"
-          },
-          "why": {
-            "type": [
-              "string",
-              "null"
+              "point",
+              "extension",
+              "check",
+              "layer",
+              "attached",
+              "why"
             ]
           }
         },
-        "required": [
-          "point",
-          "extension",
-          "check",
-          "layer",
-          "attached",
-          "why"
-        ]
-      }
+        "usedBy": {
+          "type": "object",
+          "properties": {
+            "chains": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "triggers": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "defaults": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "unread": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "chains",
+            "triggers",
+            "defaults",
+            "unread"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "layer",
+        "file",
+        "planHash",
+        "template",
+        "extensionChecks",
+        "usedBy"
+      ]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$"
+        },
+        "layer": {
+          "type": "string",
+          "enum": [
+            "builtin",
+            "user"
+          ]
+        },
+        "file": {
+          "type": "string"
+        },
+        "planHash": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "chain": {
+          "type": "object",
+          "properties": {
+            "schemaVersion": {
+              "type": "number",
+              "const": 1
+            },
+            "id": {
+              "type": "string",
+              "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$"
+            },
+            "name": {
+              "type": "string"
+            },
+            "description": {
+              "type": "string"
+            },
+            "chain": {
+              "minItems": 2,
+              "maxItems": 3,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$"
+              }
+            }
+          },
+          "required": [
+            "schemaVersion",
+            "id",
+            "name",
+            "description",
+            "chain"
+          ],
+          "additionalProperties": {}
+        },
+        "error": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "usedBy": {
+          "type": "object",
+          "properties": {
+            "chains": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "triggers": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "defaults": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "unread": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "chains",
+            "triggers",
+            "defaults",
+            "unread"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "layer",
+        "file",
+        "planHash",
+        "chain",
+        "error",
+        "usedBy"
+      ]
     }
-  },
-  "required": [
-    "id",
-    "layer",
-    "file",
-    "planHash",
-    "template",
-    "extensionChecks"
   ]
 }

@@ -7,6 +7,7 @@ import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
 
 export type FlowShowResult = components['schemas']['FlowShowResult'];
+export type FlowUses = FlowShowResult['usedBy'];
 export type FlowTemplate = FlowShowResult['template'];
 export type FlowPreview = components['schemas']['FlowPreviewResult'];
 type FlowSave = components['schemas']['FlowSaveResult'];
@@ -22,6 +23,9 @@ export interface FlowDraft {
   readOnly: boolean;
   dirty: boolean;
 }
+
+/** What the live check and a save send of a draft, a template's or a chain's. */
+export type SentDraft = Omit<FlowDraft, 'template'> & { template: object };
 
 /** The palette's groups: the steps that run something, then the control steps around them. */
 export const STEP_GROUPS = {
@@ -426,7 +430,7 @@ const toJsonValue = (value: unknown): JsonValue => {
   return null;
 };
 
-const toBodyTemplate = (template: FlowTemplate): Record<string, JsonValue> => {
+const toBodyTemplate = (template: object): Record<string, JsonValue> => {
   const out: Record<string, JsonValue> = {};
   for (const [k, v] of Object.entries(template)) if (v !== undefined) out[k] = toJsonValue(v);
   return out;
@@ -461,11 +465,11 @@ const callFlow = async <T>(
   }
 };
 
-/** Calls `POST /api/flows/validate` with the draft template and scope; a refusal names the step it is about, if any. */
+/** Calls `POST /api/flows/validate` with the draft template or chain and its scope; a refusal names the step it is about, if any. */
 export const validateFlow = (
   client: FlowClient,
   clone: string | undefined,
-  draft: FlowDraft,
+  draft: SentDraft,
 ): Promise<ApiOutcome<FlowValidation>> =>
   callFlow(() =>
     client.POST('/api/flows/validate', {
@@ -491,7 +495,7 @@ export const previewFlow = (
 export const saveFlow = (
   client: FlowClient,
   clone: string | undefined,
-  draft: FlowDraft,
+  draft: SentDraft,
 ): Promise<ApiOutcome<FlowSave>> =>
   callFlow(() =>
     client.POST('/api/flows/save', {
@@ -500,7 +504,7 @@ export const saveFlow = (
     }),
   );
 
-/** Calls `POST /api/flows/delete` for a shown user or project template at its shown `planHash`; a stale one is refused. */
+/** Calls `POST /api/flows/delete` for a shown user or project template, or a user's chain, at its shown `planHash`; a stale one is refused. */
 export const deleteFlow = (
   client: FlowClient,
   clone: string | undefined,

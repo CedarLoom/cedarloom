@@ -651,6 +651,9 @@ export type FlowChain = { $schema?: string | undefined; schemaVersion: 1; id: st
 export const CHAIN_GO_ON: readonly TerminalOutcome[] = ['done', 'merged'];
 const CHAIN_KEYS = ['$schema', 'schemaVersion', 'id', 'name', 'description', 'chain'];
 
+// Whether a flow document is a chain and not a template, which takes no key chain.
+export const isChain = (raw: unknown): boolean => isObject(raw) && Object.hasOwn(raw, 'chain');
+
 // Checks a chain document's shape; a builtin/ id only in the builtin layer, and an extension ships no chain.
 export function validateChain(raw: unknown, layer: FlowLayer): FlowChain {
   if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) throw new FlowValidationError('a flow chain must be an object');

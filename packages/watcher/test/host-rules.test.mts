@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { noRules } from '@cedarloom/contracts/tracker';
+import { type BranchRules, noRules, type RepositorySettings, type Ruleset } from '@cedarloom/contracts/tracker';
 import { compared } from '../src/host-rules.mts';
 
-const ruleset = (target, include, rules, over = {}) => ({ target, active: true, bypassed: false, include: [include], exclude: [], rules, ...over });
-const github = (rulesets, rules = {}, tag = 'v2', settings = {}) => { const { optional: _, checked: _checked, refs: _refs, ...rest } = compared('github', { repo: 'o/r', branch: 'main', rules: { ...noRules(), ...rules }, rulesets, tag, stable: false, settings }); return rest; };
+const ruleset = (target: string, include: string, rules: string[], over: Partial<Ruleset> = {}): Ruleset => ({ target, active: true, bypassed: false, include: [include], exclude: [], rules, ...over });
+const github = (rulesets: Ruleset[], rules: Partial<BranchRules> = {}, tag: string | null = 'v2', settings: RepositorySettings = {}) => { const { optional: _, checked: _checked, refs: _refs, ...rest } = compared('github', { repo: 'o/r', branch: 'main', rules: { ...noRules(), ...rules }, rulesets, tag, stable: false, settings }); return rest; };
 
 test('host rules: each rule a repository lacks is named as its host names it, for the default branch and the release tag', () => {
   assert.deepEqual(github([]), {
@@ -31,7 +31,7 @@ test('host rules: a ruleset of another branch or tag, one that is off and a tag 
 });
 
 test('host rules: what a host\'s read cannot show is unread, neither missing nor there', () => {
-  const at = (host, rules = {}, rulesets = []) => { const c = compared(host, { repo: 'o/r', branch: 'main', rules: { ...noRules(), ...rules }, rulesets, tag: 'v2', stable: false, settings: host === 'gitlab' ? { mergeNeedsPipeline: false } : {} }); return [c.missing, c.unread]; };
+  const at = (host: string, rules: Partial<BranchRules> = {}, rulesets: Ruleset[] = []) => { const c = compared(host, { repo: 'o/r', branch: 'main', rules: { ...noRules(), ...rules }, rulesets, tag: 'v2', stable: false, settings: host === 'gitlab' ? { mergeNeedsPipeline: false } : {} }); return [c.missing, c.unread]; };
   assert.deepEqual(at('gitlab', { unread: ['push rule'], approvals: 1 }), [['main: Allowed to push and merge: No one', 'main: Allowed to force push: off', 'main: a protected branch', 'the release tag v2: a protected tag', 'the settings: Pipelines must succeed'], ['push rule']]);
   assert.deepEqual(at('forgejo', { noForcePush: true, noDeletion: true }), [['main: Disable push', 'main: Enable status check'], ['the protected tags']]);
   assert.deepEqual(at('azure', { requiredChecks: ['ci'] }, [ruleset('branch', 'refs/heads/main', ['required_status_checks'])]), [[], ['the permissions Force push, Create tag, Bypass policies and Edit policies']]);
@@ -43,7 +43,7 @@ test('host rules: a setting that is off is missing, one the login may not read i
 });
 
 test('host rules: what is the owner\'s choice is named as optional, and not while a rule source is unread', () => {
-  const optional = (rules) => compared('github', { repo: 'o/r', branch: 'main', rules: { ...noRules(), ...rules }, rulesets: [], tag: null, stable: false, settings: {} }).optional;
+  const optional = (rules: Partial<BranchRules>) => compared('github', { repo: 'o/r', branch: 'main', rules: { ...noRules(), ...rules }, rulesets: [], tag: null, stable: false, settings: {} }).optional;
   assert.deepEqual(optional({ signedCommits: true }), ['Require conversation resolution before merging', 'Require merge queue']);
   assert.deepEqual(optional({ unread: ['classic branch protection'] }), []);
 });

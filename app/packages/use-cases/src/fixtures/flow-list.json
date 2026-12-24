@@ -5,14 +5,20 @@
       "name": "Implement with review",
       "layer": "builtin",
       "file": "/plugin/skills/workflow/assets/flows/implement-review.flow.json",
-      "planHash": "1111111111111111111111111111111111111111111111111111111111111111"
+      "planHash": "1111111111111111111111111111111111111111111111111111111111111111",
+      "steps": [
+        { "id": "classify", "kind": "script" },
+        { "id": "build", "kind": "skill" },
+        { "id": "done", "kind": "end" }
+      ]
     },
     {
       "id": "quick-check",
       "name": "Quick check",
       "layer": "user",
       "file": "/home/owner/.config/cedarloom/flows/quick-check.flow.json",
-      "planHash": "2222222222222222222222222222222222222222222222222222222222222222"
+      "planHash": "2222222222222222222222222222222222222222222222222222222222222222",
+      "steps": [{ "id": "check", "kind": "skill" }, { "id": "done", "kind": "end" }]
     },
     {
       "id": "broken-flow",

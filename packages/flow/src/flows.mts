@@ -12,22 +12,24 @@
 //        cedarloom flow preview <file|-> [--scope user|project] [--json]
 //        cedarloom flow save <file|-> --expect <planHash|none> [--scope user|project] [--json]
 //        cedarloom flow delete <id> --expect <planHash> [--scope user|project] [--json]
+// show, validate, save and delete take a flow chain too (<id>.chain.json, the user folder only); show and delete name what uses the flow.
 // catalog lists, reading no network, what a template's steps can name: each skill that resolves with its layer, the static scripts, the
 // model roles and each instruction file a step could read, with its layer and sha256. resolve gives the skill file of each skill and
 // merge step and the instruction file of each instruction step. validate and save read each instruction file a step names, as a run
 // reads it. validate, preview and save read the template from <file> (or stdin for `-`) and check it for the scope (project by default); preview and save compare it
 // with the template of its id in that scope's folder, and save writes it there only while that template's planHash is --expect (none:
-// no template yet). delete removes the template of <id> from that scope's folder only while its planHash is --expect; a builtin or
-// extension template is read-only. Run in the repository: the project folder is the top of the current folder's git repository. Exit 0 ok, 1 an invalid
+// no template yet). delete removes the template of <id> from that scope's folder only while its planHash is --expect; a builtin
+// or extension flow is read-only. Run in the repository: the project folder is the top of the current folder's git repository. Exit 0 ok, 1 an invalid
 // template, an unknown id, a stale --expect or a failed read, write or delete, 2 bad input.
 import { createHash } from 'node:crypto';
-import { closeSync, constants, type Dirent, fstatSync, lstatSync, mkdirSync, openSync, readdirSync, readSync, realpathSync } from 'node:fs';
+import { closeSync, constants, type Dirent, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readdirSync, readSync, realpathSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { modelFloors, projectFolder, Refused, resolveConfig } from '@cedarloom/config/config';
+import { configUses, type FlowUses, usedText } from './flow-uses.mts';
 import { extensionChecks } from './point-step.mts';
-import { type AgentFlowStep, type MergeFlowStep, type FlowChain, type FlowFloor, type FlowLayer, type ModelFloor, type FlowTemplate, validateChain, deleteFlowTemplate, extensionOf, loadFlowTemplate, stepSkillsOf, MAX_FLOW_BYTES, MODEL_ROLES, planHashOf, previewFlowTemplate, saveFlowTemplate, FlowPlanHashMismatchError, STATIC_SCRIPT_IDS, STATIC_SCRIPTS, TEMPLATE_ID, validateFlowTemplate, FlowValidationError, isAgentStep, instructionFilesOf, isInstructionName, readInstructionFile, readInstructionFiles, type InstructionFile, type InstructionFolder, RUN_VARIABLES, STEP_VARIABLE_FIELDS, variableOf } from '@cedarloom/config/flow';
+import { type AgentFlowStep, type MergeFlowStep, type FlowChain, type FlowFloor, type FlowLayer, type ModelFloor, type FlowTemplate, isChain, validateChain, savedPlanHash, saveFlowChain, deleteFlowTemplate, extensionOf, loadFlowTemplate, stepSkillsOf, MAX_FLOW_BYTES, MODEL_ROLES, planHashOf, previewFlowTemplate, saveFlowTemplate, FlowPlanHashMismatchError, STATIC_SCRIPT_IDS, STATIC_SCRIPTS, TEMPLATE_ID, validateFlowTemplate, FlowValidationError, isAgentStep, instructionFilesOf, isInstructionName, readInstructionFile, readInstructionFiles, type InstructionFile, type InstructionFolder, RUN_VARIABLES, STEP_VARIABLE_FIELDS, variableOf } from '@cedarloom/config/flow';
 import { approvedCommits, approvedFlows, approvedTemplate } from '@cedarloom/extensions/flows';
 import { GitFailed } from '@cedarloom/extensions/verify';
 import { gitProgram, hookFreeGit } from '@cedarloom/shared/git';
@@ -205,15 +207,50 @@ export function loadFlowAtRef(id: string, at: { git: (...args: string[]) => stri
 // A chain file loaded and checked: its id the one its file name gives and no template's, and each link a builtin, extension or user template that
 // loads, no chain.
 function loadChain(f: Found, w: Where): FlowChain {
+  const chain = readChain(f);
+  checkLinks(chain, w);
+  return chain;
+}
+
+// A chain file's document, its shape and id checked and its links not.
+function readChain(f: Found): FlowChain {
   const chain = validateChain(readTemplateFile(f.file, f.layer === 'builtin'), f.layer);
   if (chain.id !== f.id) throw new Error(`${f.file}: its id ${chain.id} is not ${f.id}, the id its file name gives`);
+  return chain;
+}
+
+// Throws where a template has the chain's id too, or a link is a chain or no builtin, extension or user template that loads.
+function checkLinks(chain: FlowChain, w: Where): void {
   if (templateFiles(w).some((t) => t.id === chain.id)) throw new FlowValidationError(`flow chain ${chain.id}: a flow template has its id too`);
   const chains = new Set(chainFiles(w).map((c) => c.id));
   for (const link of chain.chain) {
     if (chains.has(link)) throw new FlowValidationError(`flow chain ${chain.id}: ${link} is a chain, which no chain names`);
-    load(findFlow(link, w, true), w);
+    try { load(findFlow(link, w, true), w); } catch (e) {
+      if (e instanceof FlowNotFoundError || e instanceof FlowValidationError) throw new FlowValidationError(`flow chain ${chain.id}: ${link}: ${e.message}`);
+      throw e;
+    }
   }
-  return chain;
+}
+
+// The owner's layers alone: a chain is the owner's, so its checks and its file read no repository.
+const ownerOf = (w: Where): Where => ({ project: null, env: w.env });
+
+// The builtin or user chain file of id, none where an owner's template has the id, as every command takes the template then.
+function chainFile(id: string, w: Where): Found | undefined {
+  const own = ownerOf(w);
+  return templateFiles(own).some((t) => t.id === id) ? undefined : chainFiles(own).filter((f) => f.id === id).at(-1);
+}
+
+// The chains of files that name id; one whose document does not read names none.
+const chainsNaming = (id: string, w: Where) => chainFiles(ownerOf(w)).filter((f) => {
+  try { return readChain(f).chain.includes(id); } catch { return false; }
+}).map((f) => f.id);
+
+// What uses the flow of id in layer: chains, triggers and defaults. Nothing uses a project template the owner's flow of its id stands before.
+function usesOf(id: string, layer: FlowLayer, w: Where): FlowUses {
+  const own = ownerOf(w);
+  if (layer === 'project' && [...templateFiles(own), ...chainFiles(own)].some((f) => f.id === id)) return { chains: [], triggers: [], defaults: [], unread: [] };
+  return { chains: layer === 'project' ? [] : chainsNaming(id, w), ...configUses(id, layer !== 'project', w) };
 }
 
 // The chain of id, checked as loadChain checks it, or null where no chain has it.
@@ -224,11 +261,11 @@ export function loadChainById(id: string, opts: { project: string | null; env?: 
 }
 
 // The file of id in scope's folder, where save writes it.
-function target(id: string, scope: 'user' | 'project', w: Where): Found {
+function target(id: string, scope: 'user' | 'project', w: Where, suffix = SUFFIX): Found {
   if (scope === 'project' && w.project === null) throw new BadInput('--scope project: the current folder is in no git repository');
   const folder = scope === 'project' ? projectFolder(w.project as string, 'flows') : join(userFolder(w.env), 'flows');
   if (id.includes('/')) throw new Error(`flow template ${id}: the templates CedarLoom and extensions ship are read-only`);
-  return { id, layer: scope, file: join(folder, `${id}${SUFFIX}`), folder };
+  return { id, layer: scope, file: join(folder, `${id}${suffix}`), folder };
 }
 
 const STDIN_WAIT_MS = 10;
@@ -322,10 +359,10 @@ function main(argv: string[], out: (text: string) => void): number {
         unread = [{ id: 'extensions', layer: 'extension', file: join(stateFolder(w.env), 'extensions', 'extensions.json'), error: (e as Error).message }];
       }
       const listed = [...[...templateFiles(w), ...shipped].map((f) => {
-        try { const { template, planHash } = load(f, w); return { id: f.id, name: template.name, layer: f.layer, file: f.file, planHash }; } catch (e) { return { id: f.id, layer: f.layer, file: f.file, error: (e as Error).message }; }
+        try { const { template, planHash } = load(f, w); return { id: f.id, name: template.name, layer: f.layer, file: f.file, planHash, steps: template.steps.map(({ id, kind }) => ({ id, kind })) }; } catch (e) { return { id: f.id, layer: f.layer, file: f.file, error: (e as Error).message }; }
       }), ...unread];
       const chains = chainFiles(w).map((f) => {
-        try { const c = loadChain(f, w); return { id: f.id, name: c.name, layer: f.layer, file: f.file, chain: c.chain }; } catch (e) { return { id: f.id, layer: f.layer, file: f.file, error: (e as Error).message }; }
+        try { const c = loadChain(f, ownerOf(w)); return { id: f.id, name: c.name, layer: f.layer, file: f.file, chain: c.chain }; } catch (e) { return { id: f.id, layer: f.layer, file: f.file, error: (e as Error).message }; }
       });
       print({ templates: listed, chains }, listed.length || chains.length ? [...listed, ...chains].map((t) => `${t.id} (${t.layer})${'error' in t ? `: invalid: ${t.error}` : `: ${t.name}${'chain' in t ? `, chain of ${t.chain.join(', then ')}` : ''}`}`) : ['no flow templates']);
       return [...listed, ...chains].some((t) => 'error' in t) ? 1 : 0;
@@ -347,11 +384,21 @@ function main(argv: string[], out: (text: string) => void): number {
       return 0;
     }
     case 'show': {
+      const chained = chainFile(arg as string, w);
+      if (chained !== undefined) {
+        const chain = readChain(chained), planHash = planHashOf(chain), usedBy = usesOf(chained.id, chained.layer, w);
+        // A chain whose link is gone is shown with why, so it can be repaired.
+        let error: string | null = null;
+        try { checkLinks(chain, ownerOf(w)); } catch (e) { error = (e as Error).message; }
+        print({ id: chained.id, layer: chained.layer, file: chained.file, planHash, chain, error, usedBy }, [`${chained.id} (${chained.layer}): ${chain.name}`, chain.description, `file ${chained.file}`, `planHash ${planHash}`, ...chain.chain.map((link, i) => `${i + 1}. ${link}`), ...(error === null ? [] : [`invalid: ${error}`]), ...usedText(usedBy)]);
+        return 0;
+      }
       const f = findFlow(arg as string, w);
       const { template, planHash } = load(f, w);
       // A template takes no points: the ext steps a run here takes come from the config, whichever template runs.
       const ext = extensionChecks(resolveConfig(w.project === null ? { project: null, skipProject: true, env: w.env } : { project: w.project, env: w.env }).flow.points, w.env);
-      print({ id: f.id, layer: f.layer, file: f.file, planHash, template, extensionChecks: ext }, [`${f.id} (${f.layer}): ${template.name}`, template.description, `file ${f.file}`, `planHash ${planHash}`, `entry ${template.entry}`, ...template.steps.map((s) => `- ${s.id}: ${s.kind}${'role' in s && s.role ? `, ${s.role}` : ''}${isAgentStep(s) || s.kind === 'merge' ? runsOn(s) : ''}${'transitions' in s ? ` -> ${Object.entries(s.transitions).map(([k, v]) => `${k} ${v}`).join(', ')}` : ` (${s.outcome})`}`), ...ext.map((c) => `check ${c.point}: ext ${c.extension}/${c.check} (${c.layer})${c.why === null ? '' : `: runs nothing, ${c.why}`}`)]);
+      const usedBy = usesOf(f.id, f.layer, w);
+      print({ id: f.id, layer: f.layer, file: f.file, planHash, template, extensionChecks: ext, usedBy }, [`${f.id} (${f.layer}): ${template.name}`, template.description, `file ${f.file}`, `planHash ${planHash}`, `entry ${template.entry}`, ...template.steps.map((s) => `- ${s.id}: ${s.kind}${'role' in s && s.role ? `, ${s.role}` : ''}${isAgentStep(s) || s.kind === 'merge' ? runsOn(s) : ''}${'transitions' in s ? ` -> ${Object.entries(s.transitions).map(([k, v]) => `${k} ${v}`).join(', ')}` : ` (${s.outcome})`}`), ...ext.map((c) => `check ${c.point}: ext ${c.extension}/${c.check} (${c.layer})${c.why === null ? '' : `: runs nothing, ${c.why}`}`), ...usedText(usedBy)]);
       return 0;
     }
     case 'resolve': {
@@ -372,6 +419,28 @@ function main(argv: string[], out: (text: string) => void): number {
       const fromStdin = arg === '-';
       const file = fromStdin ? '<stdin>' : resolve(arg as string);
       const raw = draft = fromStdin ? readBoundedJson(0, '<stdin>') : readTemplateFile(file);
+      if (isChain(raw)) {
+        if (sub === 'preview') throw new FlowValidationError('a flow chain has no preview: validate checks it');
+        const chain = validateChain(raw, 'user');
+        if (scope !== 'user') throw new FlowValidationError(`flow chain ${chain.id}: only the user folder holds a chain (--scope user)`);
+        checkLinks(chain, ownerOf(w));
+        const planHash = planHashOf(chain);
+        if (sub === 'validate') {
+          print({ valid: true, id: chain.id, scope, planHash }, [`${chain.id}: valid for the user folder, planHash ${planHash}`]);
+          return 0;
+        }
+        const to = target(chain.id, scope, w, CHAIN_SUFFIX);
+        // Checked before the folder is made, as a template's save checks it.
+        const before = savedPlanHash(to.file, to.folder);
+        if (before !== expected) throw new FlowPlanHashMismatchError(expected, before);
+        mkdirSync(to.folder, { recursive: true, mode: 0o700 });
+        const saved = saveFlowChain(to.file, chain, { expectedPlanHash: expected, rootDir: to.folder });
+        print({ id: to.id, ...saved }, [`${to.id} saved to ${saved.file}`, `planHash ${saved.previousPlanHash ?? 'none'} -> ${saved.planHash}`]);
+        return 0;
+      }
+      // A run of an id both have would start the chain, so no template takes a chain's.
+      const taken = (raw as { id?: unknown } | null)?.id;
+      if (chainFiles(ownerOf(w)).some((c) => c.id === taken)) throw new FlowValidationError(`flow template ${String(taken)}: a flow chain has this id`);
       if (sub === 'validate') {
         const template = validateFlowTemplate(raw, checks(scope, w));
         // The files a step names are read from the scope's folder, which a template that names none needs not have.
@@ -401,9 +470,12 @@ function main(argv: string[], out: (text: string) => void): number {
     case 'delete': {
       if (!/^[0-9a-f]{64}$/.test(values.expect as string)) throw new BadInput('--expect: the planHash (64 hex characters) of the template to delete');
       if (!TEMPLATE_ID.test(arg as string)) throw new BadInput(`${arg as string}: not a flow template id`);
-      const to = target(arg as string, scope, w);
+      const to = target(arg as string, scope, w, scope === 'user' && chainFile(arg as string, w) !== undefined ? CHAIN_SUFFIX : SUFFIX);
+      if (scope === 'project' && !existsSync(to.file) && chainFile(to.id, w) !== undefined) throw new FlowValidationError(`flow chain ${to.id}: only the user folder holds a chain (--scope user)`);
+      const usedBy = usesOf(to.id, scope, w);
+      if (!values.json && usedText(usedBy).length) print(null, usedText(usedBy));
       const deleted = deleteFlowTemplate(to.file, { layer: scope, expectedPlanHash: values.expect as string, rootDir: rootOf(to, w) });
-      print({ id: to.id, scope, file: deleted.file, deletedPlanHash: deleted.deletedPlanHash }, [`${to.id} deleted from ${deleted.file}`, `planHash ${deleted.deletedPlanHash}`]);
+      print({ id: to.id, scope, file: deleted.file, deletedPlanHash: deleted.deletedPlanHash, usedBy }, [`${to.id} deleted from ${deleted.file}`, `planHash ${deleted.deletedPlanHash}`]);
       return 0;
     }
     default: throw new BadInput(USAGE);

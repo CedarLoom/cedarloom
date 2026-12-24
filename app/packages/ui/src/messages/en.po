@@ -2656,6 +2656,78 @@ msgid "ui.task.live.after"
 msgstr "After flow run {run}"
 
 #. js-lingui-explicit-id
+msgid "ui.flows.chain.new"
+msgstr "New chain"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.chain.custom-name"
+msgstr "Custom chain"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.chain.settings"
+msgstr "Chain settings"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.chain.id"
+msgstr "Chain ID"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.chain.readonly"
+msgstr "Built-in chains are read-only."
+
+#. js-lingui-explicit-id
+msgid "ui.flows.chain.missing"
+msgstr "Not available"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.chain.steps"
+msgstr "Steps of {flow}, in order"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.chain.next"
+msgstr "When a run of {flow} ends done or merged, the next flow starts on each issue the run filed, or on its own issue if it filed none."
+
+#. js-lingui-explicit-id
+msgid "ui.flows.chain.moved"
+msgstr "{flow} is now flow {at} of {total}"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.chain.add-label"
+msgstr "Next flow"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.chain.add"
+msgstr "Add"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.chain.limit"
+msgstr "A chain runs two or three flows."
+
+#. js-lingui-explicit-id
+msgid "ui.flows.chain.delete-title"
+msgstr "Delete flow chain"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.chain.delete-confirm"
+msgstr "Delete the chain {id} from your user folder? Its flows stay. It cannot be undone."
+
+#. js-lingui-explicit-id
+msgid "ui.flows.uses.reading"
+msgstr "Reading what uses it…"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.uses.none"
+msgstr "No chain, trigger or default uses it."
+
+#. js-lingui-explicit-id
+msgid "ui.flows.uses.some"
+msgstr "These use it and start no run of it after the delete:"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.uses.kind"
+msgstr "{kind, select, chains {Chains} triggers {Triggers} defaults {Defaults} other {Configs not read}}"
+
+#. js-lingui-explicit-id
 msgid "ui.flows.empty"
 msgstr "No flow templates found."
 
@@ -2957,7 +3029,7 @@ msgstr "{name} (copy)"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.edit.stale-notice"
-msgstr "This template changed on disk while you were editing."
+msgstr "This flow changed on disk while you were editing."
 
 #. js-lingui-explicit-id
 msgid "ui.flows.edit.reload"

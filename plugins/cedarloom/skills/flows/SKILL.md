@@ -20,6 +20,12 @@ A flow is a template of steps a run follows. `flow.select` rules pick the flow o
 3. `cedarloom flow preview <file> --scope <user|project> --json` checks it and lists the steps added, removed and changed, and the saved flow's `previousPlanHash`. Fix what it refuses.
 4. Show that change. Save only after the user says yes: `cedarloom flow save <file> --expect <previousPlanHash, none for a new flow> --scope project --json`. A user flow may run a command on the user's machine, so only the user saves one: give them the same command with `--scope user` for their terminal, or the app's Flows page. It prints the saved id, file and planHash, or the command's refusal; a flow changed since that preview is not overwritten: preview it again.
 
+## A chain
+
+A chain runs two or three builtin, extension or user flows one after another: `{ schemaVersion: 1, id, name, description, chain: [<flow ids>] }`. Draft it as a flow, check it with `cedarloom flow validate <file> --scope user --json`, and show it. It lives in the user folder alone, so the user saves it: give them `cedarloom flow save <file> --expect <planHash of flow show, none for a new chain> --scope user`, or the app's Flows page.
+
+Before the delete of a flow or chain, show the user the `usedBy` of `cedarloom flow show <id> --json`.
+
 ## A rule
 
 1. `cedarloom config show --json` lists the rules in `flow.select`, each with its layer. A rule is `{ when: { risk?, labels?, paths?, repo? }, template, step? }`, and the first match wins, a later layer's first. A run follows a builtin, extension, user or project flow, and a project rule picks among them, but no extension's. A project flow, in the repository's `.cedarloom/flows`, never replaces a builtin or user flow of its id, and can only add or tighten steps: the gates of the config and the watcher's points hold it, so a loosening one is refused at the pick and the start.
