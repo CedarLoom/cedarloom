@@ -49,7 +49,7 @@ const Pulls = ({ client }: { client: Api }): ReactNode => (
   </Load>
 );
 
-// Per repository the watcher polls, its work mode and the menu that changes it, and their needs-owner pull requests; the shell's read of the repositories, which the filter shares,
+// Per repository the watcher polls, its work mode and the menu that changes it, and the pull requests that need you; the shell's read of the repositories, which the filter shares,
 // reads them anew after a change.
 const Repos = ({ client, watched }: { client: Api; watched: WatchedRepos }): ReactNode => (
   <Shown {...watched} reads="repos">
@@ -77,7 +77,7 @@ const Repos = ({ client, watched }: { client: Api; watched: WatchedRepos }): Rea
 );
 
 /**
- * A link to the usage report, the watcher's status, its last log lines, its workers and the open needs-owner pull requests, and
+ * A link to the usage report, the watcher's status, its last log lines, its workers and the open pull requests that need you, and
  * the buttons that poll now and set a repository's work mode.
  */
 export const Shortcuts = ({ client, watched }: { client: Api; watched: WatchedRepos }): ReactNode => (

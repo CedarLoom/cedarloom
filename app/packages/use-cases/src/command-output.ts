@@ -11,7 +11,7 @@ import { z } from 'zod';
 import { type Exec, type Executed, stoppedEarly } from './command-runner.ts';
 import type { Opened } from './opened.ts';
 
-type Command = Parameters<Exec>[0];
+type Command = 'cedarloom';
 
 // The most of a command's text a refusal carries, so a long crash output stays a short message and header.
 const SAID = 500;
