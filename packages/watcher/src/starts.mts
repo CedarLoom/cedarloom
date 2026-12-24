@@ -297,10 +297,13 @@ export function workersByAgent({ jobs, running }: Pick<Poll, 'jobs' | 'running'>
   for (const h of held.values()) byAgent[h] = (byAgent[h] ?? 0) + 1;
   return byAgent;
 }
-// The workers at work. A slot alone is none: a flow run between its steps, a worker waiting for its owner, a taken task, a follow-up
-// paused for a busy machine, which would else hold every start until it resumes.
-export const atWork = ({ jobs, running, waiting, claimed }: Pick<Poll, 'jobs' | 'running' | 'waiting' | 'claimed'>) =>
-  jobs.filter((j) => !j.handled && !j.limited && !j.paused && running.has(live(j)) && !waiting.has(live(j)) && !isTaken(j)).length + (claimed ? 1 : 0);
+// The workers at work. A slot alone is none: a flow run between its steps, a worker waiting for its owner, a taken task. Nor is a
+// follow-up paused for a busy machine, which would else hold every start until it resumes; a second paused one counts, so no pile of
+// them grows that resumes together.
+export function atWork({ jobs, running, waiting, claimed }: Pick<Poll, 'jobs' | 'running' | 'waiting' | 'claimed'>): number {
+  const busy = jobs.filter((j) => !j.handled && !j.limited && running.has(live(j)) && !waiting.has(live(j)) && !isTaken(j));
+  return busy.length - (busy.some((j) => j.paused) ? 1 : 0) + (claimed ? 1 : 0);
+}
 // The host's room for the first of order that fits (capacity): its worker cap, memory, load, disk and each candidate's usage.
 function local<C extends Candidate>(poll: Poll, measured: Measured, order: C[]) {
   const { cfg, running } = poll;

@@ -7,7 +7,7 @@ import { writeFileAtomic } from '@cedarloom/shared/atomic-write';
 import { withLock } from '@cedarloom/shared/lock';
 import { changeOf, type ConfigChange } from './actions.mts';
 import { type Edit, edit, keyOf } from './config-edit.mts';
-import { agentIn, loaderPath, stateFolder, userFile } from './plugin.mts';
+import { agentIn, loaderPath, userFile } from './plugin.mts';
 import { run } from './process.mts';
 import { type Doc, isObject } from './values.mts';
 import { wake } from './wake.mts';
@@ -18,20 +18,21 @@ import { wake } from './wake.mts';
 // planned: for setup, the user config's bytes its plan was made from, null for none.
 // One write at a time, from its read of the file to the rename, so of two at once the second edits what the first wrote.
 export function write(c: Edit | Edit[], planned?: Buffer | null, quiet = false) {
-  mkdirSync(stateFolder(), { recursive: true, mode: 0o700 });
-  withLock(join(stateFolder(), 'config-write.lock'), () => replace(c, planned, quiet), 30_000);
+  const project = !Array.isArray(c) && c.name === 'config set' && c.scope === 'project';
+  // The project config is the repository's own file: only its top folder, where git keeps .git, holds it.
+  if (project && !existsSync(join(process.cwd(), '.git'))) throw new Error('--scope project: run it in the top folder of a git repository');
+  const file = project ? join(process.cwd(), 'cedarloom.json') : userFile();
+  if (!project) mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
+  withLock(`${file}.lock`, () => replace(file, c, planned, quiet), 30_000);
   wake(quiet ? () => undefined : console.log);
 }
 let configChange: ConfigChange | undefined;
-function replace(c: Edit | Edit[], planned: Buffer | null | undefined, quiet: boolean) {
+function replace(file: string, c: Edit | Edit[], planned: Buffer | null | undefined, quiet: boolean) {
   const one = Array.isArray(c) ? undefined : c;
   const scope = one?.name === 'config set' ? one.scope : 'user';
   // The repository here: the owner and local scopes' section, and the layers a project value is checked over.
   const repo = scope === 'user' ? null : repoHere();
   if ((scope === 'local' || scope === 'owner') && !repo) throw new Error(`--scope ${scope}: no origin here names a supported repository`);
-  // The project config is the repository's own file: only its top folder, where git keeps .git, holds it.
-  if (scope === 'project' && !existsSync(join(process.cwd(), '.git'))) throw new Error('--scope project: run it in the top folder of a git repository');
-  const file = scope === 'project' ? join(process.cwd(), 'cedarloom.json') : userFile();
   // The file's bytes and mode. The project config is the repository's own file: a link there, which a clone can hold, would read or
   // write a file elsewhere, and a FIFO would hang the read.
   const read = () => {

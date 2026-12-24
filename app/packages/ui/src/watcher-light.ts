@@ -33,8 +33,8 @@ export interface LightReads {
   now: number;
 }
 
-// Starting until the first poll after the start, stale once neither a poll ended nor the round that runs gave a sign of life
-// within the poll limit, else running; a health read before the start says nothing of this run.
+// Starting until the first poll after the start, stale once the watcher gave no sign of life within the poll
+// limit, else running; a health read before the start says nothing of this run.
 const pollLight = (started: string | null, { health, read, staleMinutes, now }: LightReads): WatcherLight => {
   const start = started === null ? 0 : Date.parse(started);
   if (health === null || read < start) return 'running';

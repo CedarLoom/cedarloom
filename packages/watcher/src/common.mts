@@ -487,7 +487,7 @@ export function ownState(repo: string, oid: string, state: string | null): { sta
 }
 // seen: the last line logged per pull request; green: the head each pull request was last seen with and since when, across polls;
 // labelled: the repositories whose labels the watcher made sure of; alerted: when each repository's alerts were last read; issuesRead:
-// when each repository's ready issues were last read; asked: a `poll` came since the last poll began; beat: gives the running round's sign of life (loop.mts);
+// when each repository's ready issues were last read; asked: a `poll` came since the last poll began; beat: writes the watcher's sign of life (loop.mts);
 // discovered: each watch.owners login's repository listing and when it was read; cleaned: when the last cleanup started; self: the
 // watcher's gh login; unanswered: each needs-human pull request that waits, by the state it was last read at (its updatedAt, merge
 // state, review decision and checks, the default branch's head, resumeOnReply, trustedAuthors, the follow-up cap and whether its worker runs or waits) and why it waits, so one nothing changed costs no more calls; readyLabelled: each repository and ready label the watcher made sure of;
@@ -737,7 +737,7 @@ export function watchedClones(): { repo: string; clone: string }[] {
   });
 }
 // The watcher's process (once it runs) and its supervisor's; polled: when its last poll ended, or the watcher's before it until its first; began: when the round that runs now began, absent between rounds; ended: the log line of its end, or the
-// watcher runs, as ISO (at); level: the log level start gave them; polled: when its last poll ended, or the watcher's before it until its first; began: when the round that runs now began, beat: its newest sign of life, both absent between rounds; ended: the log line of its end, or
+// watcher runs, as ISO (at); level: the log level start gave them; polled: when its last poll ended, or the watcher's before it until its first; began: when the round that runs now began, absent between rounds; beat: its newest sign of life (loop.mts); ended: the log line of its end, or
 // the supervisor's when it gave up; scopes: each scope's use against its limits after its last poll (scopesNow); machine: the
 // machine-wide memory, compressor, load and disk readings after its last poll.
 export type Proc = { pid: number; started: string; at?: string };

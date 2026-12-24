@@ -112,13 +112,12 @@ export async function run(level: LogLevel) {
       delete self.machine;
       for (const s of self.scopes ?? []) delete (s as { room?: unknown }).room;
     }
-    self.polled = new Date().toISOString();
+    self.polled = self.beat = new Date().toISOString();
     delete self.began;
-    delete self.beat;
     try { writeJson(WATCHER, self); } catch (e) { log(`watcher.json not written: ${message(e)}`, 'error'); }
     writeNotes();
   };
-  // The round's sign of life, which it gives between its steps: a round that hangs in one gives none, however long the others take.
+  // The sign of life, given between a round's steps and while its flow runs advance: a round that hangs in a step gives none.
   memory.beat = () => {
     if (Date.now() - Date.parse(self.beat ?? '') < BEAT_GAP) return;
     self.beat = new Date().toISOString();
@@ -136,7 +135,9 @@ export async function run(level: LogLevel) {
       self.machine = machine;
       pollEnded();
       probe.watch(handled, unread);
-      await advanceFlowRuns({ ...flowHooks, appBot: resolveAppBot(memory), untrusted: (run) => unsandboxed(readJobs().jobs, run.startedAt ?? '') }, (line) => log(line, 'warn'));
+      // Their scripts run beside this process, each stopped at its own time limit, so a timer gives the sign.
+      const beating = setInterval(memory.beat, BEAT_GAP);
+      try { await advanceFlowRuns({ ...flowHooks, appBot: resolveAppBot(memory), untrusted: (run) => unsandboxed(readJobs().jobs, run.startedAt ?? '') }, (line) => log(line, 'warn')); } finally { clearInterval(beating); }
       // Once at start, after the catch-up, then on the first poll after each cleanupTime; a failed run waits for the next one.
       // Between them, a disk at or below the floor under which no worker starts gets one, at most one an hour.
       // clean asks for it at once; its request goes as it is read, so that one request runs one cleanup.
