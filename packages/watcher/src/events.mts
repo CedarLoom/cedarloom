@@ -66,20 +66,28 @@ export function prober(read: (repo: string, numbers: number[]) => string, log: (
 }
 
 // A hint (`cedarloom poll`) ends the current sleep once floor has passed; hints before or during a cycle make one early cycle, not one
-// per hint. changed() runs once floor has passed and then every PROBE until the sleep ends: true ends it.
+// per hint. changed() runs once floor has passed and then every PROBE until the sleep ends: true ends it. Returns how long the computer
+// slept meanwhile (ms): what the wall clock moved past the length of each pause, as the monotonic clock may go on in a computer's sleep
+// (macOS) or stop (Linux). Only the pauses count, never a poll or changed(), which block the timers while awake.
+// shortcut: a clock set forward by hand during a pause counts as sleep; compare with the system's own sleep record once that matters.
 export function waker() {
   let hinted = false;
   let wake: (() => void) | undefined;
-  const pause = (ms: number) => new Promise<void>((done) => { const timer = setTimeout(done, ms); wake = () => { clearTimeout(timer); done(); }; });
+  const pause = async (ms: number, wakes = true) => {
+    const from = Date.now();
+    await new Promise<void>((done) => { const timer = setTimeout(done, ms); if (wakes) wake = () => { clearTimeout(timer); done(); }; });
+    return Math.max(0, Date.now() - from - ms);
+  };
   return {
     hint: () => { hinted = true; wake?.(); },
     async sleep(ms: number, floor = 0, changed = () => false) {
       // The monotonic clock: a wall clock set back would make the wait longer.
       const end = performance.now() + ms;
-      if (floor) await new Promise((done) => setTimeout(done, floor));
-      while (!hinted && performance.now() < end && !changed()) await pause(Math.min(PROBE, end - performance.now()));
+      let slept = floor ? await pause(floor, false) : 0;
+      while (!hinted && performance.now() < end && !changed()) slept += await pause(Math.min(PROBE, end - performance.now()));
       wake = undefined;
       hinted = false;
+      return slept;
     },
   };
 }

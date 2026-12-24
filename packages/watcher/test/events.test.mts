@@ -31,6 +31,17 @@ test('events: a clock set back during a sleep does not make it longer', async (t
   limit.abort();
 });
 
+test('events: a sleep of the computer during the wait is what the wall clock moved past it, and awake time that blocks the wait is none', async (t) => {
+  let wall = Date.parse('2026-12-01T20:00:00Z');
+  t.mock.method(Date, 'now', () => wall);
+  const w = waker();
+  const night = w.sleep(0, 20);
+  wall = Date.parse('2026-12-02T04:00:00Z');
+  assert.equal(await night, 28_799_980);
+  // The probe's own calls take 10 minutes.
+  assert.equal(await w.sleep(60_000, 0, () => { wall += 600_000; return true; }), 0);
+});
+
 test('events: a probe reads each watched repository once, wakes on a change, and backs off per repository after a failure', () => {
   let clock = 0, paused = false;
   const failing = new Set();
