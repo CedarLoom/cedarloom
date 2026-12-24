@@ -35,6 +35,8 @@ const unclassed = join(root, 'unclassed'), thin = join(root, 'thin');
 const blocked = join(root, 'blocked');
 // While the file closer-n=<number> is there, it is the answer on the pull requests that close that issue.
 const closer = join(root, 'closer-');
+// The open pull requests, none without the file.
+const pulls = join(root, 'pulls');
 writeFileSync(join(bin, 'gh'), `#!/bin/sh
 input=$(cat)
 echo "$*" >> '${calls}'
@@ -64,7 +66,7 @@ case "$*" in
   "api repos/o/a/issues/9 "*) echo '{"number":9,"title":"Part 9","state":"OPEN","labels":[{"name":"cl:deferred"}],"repo":"o/a","pullRequest":false,"author":"me","association":"OWNER","body":"Body 9","at":"2099-01-01T00:00:00Z","url":"https://github.com/o/a/issues/9"}' ;;
   "api repos/o/a/issues/8 "*) echo 'HTTP 404: Not Found' >&2; exit 1 ;;
   "api repos/o/a/issues/6 "*) echo '{"number":6,"title":"Part 6","state":"OPEN","labels":[],"repo":"o/a","pullRequest":false,"author":"me","association":"OWNER","body":"Body 6","at":"2099-01-01T00:00:00Z","url":"https://github.com/o/a/issues/6"}' ;;
-  "pr list"*) echo '[]' ;;
+  "pr list"*) if [ -e '${pulls}' ]; then cat '${pulls}'; else echo '[]'; fi ;;
   *) ;;
 esac
 `, { mode: 0o755 });
@@ -185,12 +187,21 @@ test('ready issue with an open pull request: one of the repository that closes i
       assert.deepEqual(run().started, [2, 4], branch);
       stopAll();
     }
+    // Held once, it leaves its room to the next issue while that pull request is open.
+    closedBy(2, 'by-hand', false);
+    configure({ host: { maxWorkers: 1 }, repo: {} });
+    writeFileSync(pulls, JSON.stringify([{ number: 7, url: 'https://github.com/o/a/pull/7', title: 'x', author: { login: 'me' }, headRefName: 'by-hand', headRefOid: 'e'.repeat(40), baseRefName: 'main', isDraft: true, isCrossRepository: false, labels: [], mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN', reviewDecision: '', statusCheckRollup: [], createdAt: '2026-12-01T00:00:00Z', updatedAt: '2026-12-01T00:00:00Z', files: [], changedFiles: 0 }]));
+    run();
+    stopAll();
+    assert.deepEqual(run().started, [4]);
+    stopAll();
+    rmSync(pulls);
     rmSync(`${closer}n=2`);
     closedBy(4, 'by-hand', false);
     configure({ host: { maxWorkers: 2 }, repo: {} }, true, { batch: { enabled: true, flow: 'builtin/implement-review' } });
     assert.deepEqual(run().started, [2]);
     assert.deepEqual(openFlowRuns().map((r) => [r.issue, r.batch]), [[2, null]]);
-  } finally { for (const n of [2, 4]) rmSync(`${closer}n=${n}`, { force: true }); }
+  } finally { for (const n of [2, 4]) rmSync(`${closer}n=${n}`, { force: true }); rmSync(pulls, { force: true }); }
   stopAll();
 }));
 

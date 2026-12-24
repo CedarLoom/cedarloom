@@ -118,3 +118,6 @@ export const trustOf = ({ repo, home, cfg, writes, poll }: ReadyList) => issueTr
 // The issues whose start as the lead of a batch was held for a reason of their own (the owner's ready.before step, a size without a
 // runnable candidate, a template that is gone, an open pull request that closes it): they start alone, so the batch's other issues do not wait on them. Lasts until the watcher restarts.
 export const unbatched = new Set<string>();
+// The open pull request that closes an issue whose start it held: while it is open the pick passes over the issue, so it takes no other
+// issue's room. Lasts until the watcher restarts.
+export const pulledBy = new Map<string, number>();

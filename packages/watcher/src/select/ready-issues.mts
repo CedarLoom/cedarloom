@@ -21,7 +21,7 @@ import { lowerOf, stackOn, stacksOn } from '../stack.mts';
 import { admitted, areaScopes, hostRoom, queue, QUEUE_READ } from '../starts.mts';
 import { type ReadyStart, startReady } from '../starts/ready-start.mts';
 import { textToOwner, labelerOf, openBlockers, taskRisk } from './issue-reads.mts';
-import { type ListedIssue, overrideOf, type ReadyInput, readyList, type ReadyList, retried, trustOf, unbatched } from './ready-list.mts';
+import { type ListedIssue, overrideOf, pulledBy, type ReadyInput, readyList, type ReadyList, retried, trustOf, unbatched } from './ready-list.mts';
 
 type Limit = { room: number; waits: string };
 // The room for the starts of this read under the worker cap; null where every issue is held, or none has room.
@@ -207,11 +207,13 @@ export function pollTracker(input: ReadyInput) {
   const l = readyList(input);
   const limit = l && readyRoom(l);
   if (!l || !limit) return;
-  const { poll, at, issues, startOf } = l;
+  const { poll, at, issues, startOf, prs, ref, waits } = l;
   const c = readCandidates(l);
   const { candidates } = c;
   const options = pickOptions(l, limit, c.areas);
-  const held = heldAlone(l, c, options);
+  const pulled = issues.filter((i) => i.queued === undefined && prs.some((p) => p.number === pulledBy.get(ref(i.number))));
+  for (const i of pulled) waits(i, tier(i), 'an open pull request closes it');
+  const held = [...pulled.map((i) => i.number), ...heldAlone(l, { ...c, candidates: candidates.filter((x) => !pulled.some((i) => i.number === x.number)) }, options)];
   const planned = planBatches(l, c, options, held);
   const leads = new Map(planned.map((b) => [b.issues[0]!, b])), mates = new Map(planned.flatMap((b) => b.issues.slice(1).map((n) => [n, b.issues[0]!] as const)));
   const unit = candidates.filter((c) => !held.includes(c.number) && !mates.has(c.number)).map((c) => { const b = leads.get(c.number); return b ? { ...c, blockers: [], files: b.files } : c; });
