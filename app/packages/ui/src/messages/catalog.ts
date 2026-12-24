@@ -568,12 +568,10 @@ export const MESSAGE_IDS = [
   'ui.home.tile',
   'ui.home.trend',
   'ui.inbox.all',
-  'ui.inbox.close',
   'ui.inbox.group',
   'ui.inbox.groups',
   'ui.inbox.keys',
   'ui.inbox.none',
-  'ui.inbox.open',
   'ui.inbox.owner',
   'ui.inbox.proposals',
   'ui.inbox.proposals-failed',
@@ -1704,12 +1702,10 @@ export interface MessagePlaceholders {
   'ui.home.tile': 'tile';
   'ui.home.trend': 'counts' | 'days';
   'ui.inbox.all': never;
-  'ui.inbox.close': never;
   'ui.inbox.group': 'group';
   'ui.inbox.groups': never;
   'ui.inbox.keys': never;
   'ui.inbox.none': 'picked';
-  'ui.inbox.open': never;
   'ui.inbox.owner': 'owner';
   'ui.inbox.proposals': 'count';
   'ui.inbox.proposals-failed': never;
@@ -2078,7 +2074,7 @@ export interface MessagePlaceholders {
   'ui.tiles': never;
   'ui.title': never;
   'ui.top': never;
-  'ui.top.bell': 'complete' | 'count';
+  'ui.top.bell': 'complete' | 'count' | 'problems';
   'ui.top.fix': 'more' | 'name';
   'ui.top.free': 'name' | 'until';
   'ui.top.looked': 'when';

@@ -1,4 +1,4 @@
-import { expect, type Locator, test } from '@playwright/test';
+import { expect, type Locator, type Page, test } from '@playwright/test';
 import { appServer } from './app-server.ts';
 import {
   target,
@@ -29,20 +29,12 @@ const expectHomeTiles = async (panel: Locator): Promise<void> => {
   await expect(panel).toContainText('1 of 2 pass');
 };
 
-// Each card is marked a problem; the failed check, the second, keeps its raw output behind Details.
-const expectProblemCards = async (attention: Locator): Promise<void> => {
-  await expect(attention.first().getByRole('img', { name: 'Problem' })).toBeVisible();
-  await attention.nth(1).getByRole('button', { name: 'Details' }).click();
-  await expect(attention.nth(1).locator('pre')).toHaveText('free disk 12 GiB, at or below the floor of 20 GiB');
-};
-
-const WATCHER_STOPPED_TEXT =
-  'Watcher stoppedThe watcher is not running. Start it with cedarloom start.Start watcherMark seenNewDismissRestore';
+const bell = (page: Page): Locator => page.locator('.top-bell');
 
 // The overview of a watcher with process `pid`.
 const withPid = (pid: number) => ({ ...overview, health: { ...overview.health, pid } });
 
-test('the home view states what needs you, shows the watcher and keeps it while it asks again after a poll', async ({
+test('the home view starts with its tiles, shows the watcher and keeps it while it asks again after a poll', async ({
   page,
 }) => {
   // Twelve minutes after the last poll, two more than the threshold.
@@ -61,15 +53,10 @@ test('the home view states what needs you, shows the watcher and keeps it while 
     '/',
   );
   const panel = page.getByRole('main');
-  await expect(panel.getByRole('heading', { level: 2 }).first()).toHaveText('2 problems, 2 items wait for you.');
-  const attention = panel.getByRole('list').first().getByRole('listitem');
-  await expect(attention).toHaveText([
-    // Each card's marks keep their slots, the hidden ones as well.
-    "Watcher poll overdueThe watcher's last poll ended 12 minutes ago, and it gave no sign of life for more than the 10 minutes of app.stalePollMinutes.Poll nowMark seenNewDismissRestore",
-    'Setup check failedThe check disk did not pass.DetailsMark seenNewDismissRestore',
-  ]);
-  await expect(panel.getByRole('link', { name: 'Ready to merge 1' })).toHaveAttribute('href', '/inbox?group=merge');
-  await expect(panel.getByRole('link', { name: 'Pull requests needing you 1' })).toHaveAttribute('href', /owner$/);
+  // The failed check and the overdue poll are the Inbox's, as are the groups of what waits.
+  await expect(bell(page)).toHaveAccessibleName('4 items wait for you, 2 of them problems');
+  await expect(panel.locator('.problem-card')).toHaveCount(0);
+  await expect(panel.locator('a[href^="/inbox"]')).toHaveCount(0);
   await expect(panel).toContainText('4242');
   await expect(panel).toContainText('Running since4 days ago');
   await expectHomeTiles(panel);
@@ -83,7 +70,6 @@ test('the home view states what needs you, shows the watcher and keeps it while 
   );
   await expect(panel).toContainText('not picked: blocked by acme/app#12');
   await accessibleInBoth(page);
-  await expectProblemCards(attention);
   // Without a poll it reads nothing again.
   await page.clock.runFor(61_000);
   expect(asked).toBe(1);
@@ -94,10 +80,37 @@ test('the home view states what needs you, shows the watcher and keeps it while 
   await expect(page.getByRole('status')).toHaveCount(0);
   again.resolve();
   await expect(panel).not.toContainText('4242');
-  await expect(attention.first()).toHaveText(WATCHER_STOPPED_TEXT);
 });
 
-test('Home drawer, factory map and board matrix group repositories by collapsible owner headers with GitHub links', async ({
+// A read of the command that failed.
+const failed = (command: string) => ({
+  code: 'command.failed',
+  params: { command, exitCode: 1, message: 'x' },
+});
+
+test('Home says that a read of its own failed, and leaves a failed read of the Inbox to the Inbox', async ({
+  page,
+}) => {
+  await viewWith(
+    page,
+    {
+      ...machine,
+      ...dashboards,
+      'GET /api/tasks': () => [502, failed('cedarloom tasks --json')],
+      'GET /api/todo': () => [502, failed('cedarloom todo --json')],
+    },
+    '/',
+  );
+  const panel = page.getByRole('main');
+  await expect(panel).toContainText('cedarloom tasks --json stopped with exit code 1');
+  await expect(bell(page)).toHaveAccessibleName(/in the reads so far; the Inbox reads the rest$/);
+  await expect(panel).not.toContainText('cedarloom todo --json');
+  await bell(page).click();
+  await expect(page).toHaveURL(new URL('/inbox', target.url).href);
+  await expect(panel).toContainText('cedarloom todo --json stopped with exit code 1');
+});
+
+test('the factory map and the board matrix group repositories by collapsible owner headers with GitHub links', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -111,22 +124,6 @@ test('Home drawer, factory map and board matrix group repositories by collapsibl
     'href',
     'https://github.com/acme/app',
   );
-  await page.locator('.top-bell').click();
-  const drawer = page.getByRole('dialog', { name: 'Inbox' });
-  const drawerRepos = drawer.getByRole('navigation', { name: 'Repositories' });
-  await expect(drawerRepos.getByRole('link', { name: 'acme on GitHub' })).toHaveAttribute(
-    'href',
-    'https://github.com/acme',
-  );
-  await expect(drawerRepos.getByRole('link', { name: 'docs 1' })).toHaveAttribute(
-    'href',
-    'https://github.com/acme/docs',
-  );
-  await drawerRepos.getByRole('button', { name: 'acme 2' }).click();
-  await expect(drawerRepos.getByRole('link', { name: 'docs 1' })).toHaveCount(0);
-  await drawerRepos.getByRole('button', { name: 'acme 2' }).click();
-  await expect(drawerRepos.getByRole('link', { name: 'docs 1' })).toBeVisible();
-  await page.keyboard.press('Escape');
   await page.goto(new URL('/inbox?repo=acme/site&group=merge', target.url).href);
   await expect(
     page.getByRole('navigation', { name: 'Groups' }).getByRole('link', { name: 'Ready to merge 1' }),

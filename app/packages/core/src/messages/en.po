@@ -304,14 +304,6 @@ msgid "attention.job-set-aside"
 msgstr "The job {job} on {task} was set aside after its long wait; its work stays until you look."
 
 #. js-lingui-explicit-id
-msgid "attention.verdict"
-msgstr "{problems, plural, =0 {No problems} one {# problem} other {# problems}}, {waiting, plural, =0 {nothing waits for you} one {# item waits for you} other {# items wait for you}}{complete, select, true {} other { in the reads that answered; the others did not answer}}."
-
-#. js-lingui-explicit-id
-msgid "attention.clear"
-msgstr "All clear"
-
-#. js-lingui-explicit-id
 msgid "flow.unknown"
 msgstr "Flow template {id} was not found."
 

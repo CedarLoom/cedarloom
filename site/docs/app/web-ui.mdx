@@ -62,11 +62,35 @@ A chart has its legend above it and a tooltip with each series' value under the 
 
 ### Home
 
-See at a glance what needs you, whether the watcher is healthy and what it is working on.
+See whether the watcher is healthy and what it is working on.
 
-![Home: the verdict with one tile per group of items that wait for you, then tiles for the tasks in progress, waiting, merged and failed, and the factory map of the tasks by repository.](../../../app/docs/screenshots/home-light.png#gh-light-mode-only)![Home: the verdict with one tile per group of items that wait for you, then tiles for the tasks in progress, waiting, merged and failed, and the factory map of the tasks by repository.](../../../app/docs/screenshots/home-dark.png#gh-dark-mode-only)
+![Home: tiles for the tasks in progress, waiting, merged and failed, then the factory map of the tasks by repository.](../../../app/docs/screenshots/home-light.png#gh-light-mode-only)![Home: tiles for the tasks in progress, waiting, merged and failed, then the factory map of the tasks by repository.](../../../app/docs/screenshots/home-dark.png#gh-dark-mode-only)
 
-The first view when the app opens, at `/`. A verdict counts the problems and the items that wait for you, or says All clear. The attention list below it shows the problems in red first:
+The first view when the app opens, at `/`. It starts with tiles for the tasks in progress, waiting for you, merged and failed, then the factory map. A read that one of its parts needs and that fails says why at the top. What needs you stands in the [Inbox](#inbox), which the bell opens.
+
+The watcher's chip in the top bar says Working, Waiting, Paused, Stopped or Needs a look. Needs a look shows only for what stops or endangers work now, never for advice. Its tooltip says what runs and waits, why it waits, when CedarLoom last looked for work and the first thing to fix, and a click opens Health.
+
+The ring beside the usage chip shows how busy this computer is: the percent in use of its CPU, memory or disk, whichever is nearest to the limit from which the watcher holds new tasks. It turns yellow when new tasks wait and red when follow-ups wait too. Its tooltip shows all three, what CedarLoom uses of them and why new work waits, and a click opens Health, Resources.
+
+The usage chip in the top bar shows the agent closest to its limit. Its card has a section for each agent your `agents` lists, from the same reading as [Accounts](#accounts): a row per account, or per model group where groups have quotas of their own, with each window's use and reset. An API key account says that it pays per use, and an agent without a reading says why.
+
+The bell in the top bar counts the new problems and items and the open owner gates, and opens the [Inbox](#inbox). A warning sign at the bell shows that a problem is among them.
+
+Below, from `cedarloom overview`: the watcher's health with since when it runs, from `cedarloom status`, its work in progress with the jobs set aside, from `cedarloom list`, your open and merged pull requests, held starts and the next start. It reads them again as each poll of the watcher ends.
+
+### Inbox
+
+Act on everything that waits for you in one list.
+
+![Inbox: the groups of items that wait for you with their counts, the open owner gates with their task, risk and age, then the pull requests ready to merge and needing you, each by repository with its age and an action.](../../../app/docs/screenshots/inbox-light.png#gh-light-mode-only)![Inbox: the groups of items that wait for you with their counts, the open owner gates with their task, risk and age, then the pull requests ready to merge and needing you, each by repository with its age and an action.](../../../app/docs/screenshots/inbox-dark.png#gh-dark-mode-only)
+
+The Inbox lists what the bell counts, the problems first, then the waiting items by group; the groups and repositories on the left, each with its count, filter the list, and `j` and `k` move between the rows of the groups. Above them it shows how many proposals wait and the open owner gates. Each gate shows its pull request, head, risk and age with an Approve and a Reject button, which run `cedarloom gate approve|reject`.
+
+![Approving an owner gate: the dialog names the pull request and the full head commit the watcher may then merge.](../../../app/docs/screenshots/inbox-gate-light.png#gh-light-mode-only)![Approving an owner gate: the dialog names the pull request and the full head commit the watcher may then merge.](../../../app/docs/screenshots/inbox-gate-dark.png#gh-dark-mode-only)
+
+A critical gate, or one of no known risk, first asks in a dialog that names the pull request and its full head. A refusal of the command shows its reason in the row.
+
+The problems, in red:
 
 - The watcher is not running, or gave no sign of life for `app.stalePollMinutes` (default 10). A round that goes on gives one at each step, so a long round alone is no problem.
 - A task gave up (failed, refused, timed out or stalled) within the last `app.failedTaskHours` (default 24). The task's outcome counts, not each job's: once the watcher retries it, the task leaves the list.
@@ -75,33 +99,9 @@ The first view when the app opens, at `/`. A verdict counts the problems and the
 
 Then the items that wait for you, in amber: pull requests that need you, owner steps, checks with a warning, jobs stopped at their usage cap, jobs the watcher set aside after a long wait, an account within `app.usageNearPoints` (default 5) points of a usage line or past it, from `cedarloom usage`, the watcher's restarts in the last 24 hours, from `cedarloom status`, and the routine or elevated choices CedarLoom took for you in the last 24 hours, counted in one row that leads to the choices of that day. The thresholds are the ones `cedarloom config show` prints under `app`: your settings, else their defaults. Each read shows its items as soon as it answers, and a read that fails says why. The overview, the tasks, the usage, the status and the choices are read again every minute; the checks and owner steps, which read GitHub, when the view opens. Items the overview already shows, such as the stopped watcher or a pull request that needs you, appear once.
 
-Each problem has Mark seen and Dismiss. A seen or dismissed entry leaves Home, the verdict and the bell's count; the card you marked keeps its place, with its state and Restore, until Home opens again. An entry comes back as new when it recurs with a newer event, such as a task that gives up again. The marks live in CedarLoom's state behind [`cedarloom attention`](../../../docs/cli/attention.md#cedarloom-attention-list---json), so the app, `cedarloom status` and the Orca panel agree.
-
-The watcher's chip in the top bar says Working, Waiting, Paused, Stopped or Needs a look. Needs a look shows only for what stops or endangers work now, never for advice. Its tooltip says what runs and waits, why it waits, when CedarLoom last looked for work and the first thing to fix, and a click opens Health.
-
-The ring beside the usage chip shows how busy this computer is: the percent in use of its CPU, memory or disk, whichever is nearest to the limit from which the watcher holds new tasks. It turns yellow when new tasks wait and red when follow-ups wait too. Its tooltip shows all three, what CedarLoom uses of them and why new work waits, and a click opens Health, Resources.
-
-The usage chip in the top bar shows the agent closest to its limit. Its card has a section for each agent your `agents` lists, from the same reading as [Accounts](#accounts): a row per account, or per model group where groups have quotas of their own, with each window's use and reset. An API key account says that it pays per use, and an agent without a reading says why.
-
-The bell in the top bar counts the new problems and items and the open owner gates, and opens the same cards in a drawer, each with Mark seen and Dismiss.
-
-Below, from `cedarloom overview`: the watcher's health with since when it runs, from `cedarloom status`, its work in progress with the jobs set aside, from `cedarloom list`, your open and merged pull requests, held starts and the next start. It reads them again as each poll of the watcher ends.
+The Inbox lists new and seen entries; the bell counts the new ones. A new one has Mark seen and Dismiss, a seen one Dismiss and Restore; a row you mark keeps its place until the Inbox opens again. A box on each row picks it: Mark all seen and Dismiss selected sit on a line above the list, which stays while nothing is picked. Dismissed, last of the groups on the left, lists the dismissed entries, each with Restore, and Restore selected. An entry comes back as new when it recurs with a newer event, such as a task that gives up again. The marks live in CedarLoom's state behind [`cedarloom attention`](../../../docs/cli/attention.md#cedarloom-attention-list---json), so the app, `cedarloom status` and the Orca panel agree.
 
 Latest warnings and errors shows the newest four warning and error lines of the watcher's log in the last 24 hours, as the Logs tab of Health shows them, with a link to it.
-
-### Inbox
-
-Act on everything that waits for you in one list.
-
-![Inbox: the groups of items that wait for you with their counts, the open owner gates with their task, risk and age, then the pull requests ready to merge and needing you, each by repository with its age and an action.](../../../app/docs/screenshots/inbox-light.png#gh-light-mode-only)![Inbox: the groups of items that wait for you with their counts, the open owner gates with their task, risk and age, then the pull requests ready to merge and needing you, each by repository with its age and an action.](../../../app/docs/screenshots/inbox-dark.png#gh-dark-mode-only)
-
-The Inbox lists the problems and waiting items Home counts, grouped as Home groups them; the groups and repositories on the left, each with its count, filter the list, and `j` and `k` move between the rows of the groups. Above them it shows how many proposals wait and the open owner gates. Each gate shows its pull request, head, risk and age with an Approve and a Reject button, which run `cedarloom gate approve|reject`.
-
-![Approving an owner gate: the dialog names the pull request and the full head commit the watcher may then merge.](../../../app/docs/screenshots/inbox-gate-light.png#gh-light-mode-only)![Approving an owner gate: the dialog names the pull request and the full head commit the watcher may then merge.](../../../app/docs/screenshots/inbox-gate-dark.png#gh-dark-mode-only)
-
-A critical gate, or one of no known risk, first asks in a dialog that names the pull request and its full head. A refusal of the command shows its reason in the row.
-
-The Inbox lists new and seen entries. A new one has Mark seen and Dismiss, a seen one Dismiss and Restore; a row you mark keeps its place until the Inbox opens again. A box on each row picks it: Mark all seen and Dismiss selected sit on a line above the list, which stays while nothing is picked. Dismissed, last of the groups on the left, lists the dismissed entries, each with Restore, and Restore selected.
 
 ### Board
 
@@ -355,7 +355,7 @@ Review the defaults CedarLoom took in place of asking you.
 
 At `/kaizen?tab=choices`, from `cedarloom choices --json`, read again every minute: the choices of the last 24 hours, 7 days (the default) or 30 days, newest first. Each row shows when, the task, the needsHuman level that took it (elevated, critical or never), its risk (routine, elevated or critical), the choice, why, and a link to the comment that says it. Pick a risk and a level to keep only those; the window, risk and level stay in the address. The filter keeps the choices of its repositories.
 
-Each choice has Mark seen and Approve, and a box that picks it for Mark all seen and Approve selected. An approved choice leaves the list until Show resolved lists it with Restore. Home's choices rows count only the choices that are new.
+Each choice has Mark seen and Approve, and a box that picks it for Mark all seen and Approve selected. An approved choice leaves the list until Show resolved lists it with Restore. The Inbox's choices rows count only the choices that are new.
 
 While `cedarloom config show` gives `needsHuman` `never`, every view shows a chip in the top bar that says CedarLoom decides on its own, with a link to the setting.
 

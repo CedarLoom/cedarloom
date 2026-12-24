@@ -2205,7 +2205,6 @@
     ],
     "ui.home.trend": ["Pro Tag der letzten ", ["days"], ": ", ["counts"]],
     "ui.inbox.all": ["Alles"],
-    "ui.inbox.close": ["Eingang schließen"],
     "ui.inbox.group": [
       [
         "group",
@@ -2231,7 +2230,6 @@
         }
       ]
     ],
-    "ui.inbox.open": ["Eingang öffnen"],
     "ui.inbox.owner": [["owner"], " auf GitHub"],
     "ui.inbox.proposals": [
       ["count", "plural", { "one": ["#", " Vorschlag wartet"], "other": ["#", " Vorschläge warten"] }]
@@ -4012,7 +4010,12 @@
           "other": ["#", " Einträge warten auf Sie"]
         }
       ],
-      ["complete", "select", { "true": [], "other": [" in den bisherigen Abfragen; Home fragt den Rest ab"] }]
+      [
+        "problems",
+        "plural",
+        { "0": [], "one": [", davon ", "#", " Problem"], "other": [", davon ", "#", " Probleme"] }
+      ],
+      ["complete", "select", { "true": [], "other": [" in den bisherigen Abfragen; der Eingang fragt den Rest ab"] }]
     ],
     "ui.top.fix": ["Zu beheben: ", ["name"], ["more", "plural", { "0": [], "other": [", und ", "#", " weitere"] }]],
     "ui.top.free": [

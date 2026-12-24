@@ -27,12 +27,6 @@ export interface AttentionReads {
   marks: Marks;
 }
 
-/** What Home says first: the count of problems and waiting items, all clear, or nothing found in the reads that answered. */
-interface Verdict {
-  code: Code;
-  params: Params;
-}
-
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
@@ -189,7 +183,7 @@ const choiceItems = (reads: Pick<AttentionReads, 'choices' | 'marks'>, now: numb
 };
 
 /**
- * Home's attention list from the reads that answered, red before amber: the watcher stopped or without a sign of life
+ * The attention list from the reads that answered, red before amber: the watcher stopped or without a sign of life
  * within the threshold, tasks that gave up within the threshold, failed checks and health checks, critical defaults taken for the owner in the last
  * day; then pull requests that need the owner, owner steps, checks with a warning, health checks with a warning, capped jobs, set-aside jobs, accounts
  * near their usage lines, the watcher's restarts of the last 24 hours and the other defaults of the last day. `now` in
@@ -215,17 +209,4 @@ export const attentionItems = (reads: AttentionReads, now: number): Finding[] =>
     ...restartItems(runs, now),
     ...choiceItems(reads, now, false),
   ];
-};
-
-/**
- * The verdict over `items`: their problems and waiting items, which a read that did not answer leaves incomplete, as
- * does a remembered answer whose fresh read failed (`refreshFailed`); all clear only when every read answered and none
- * holds either.
- */
-export const attentionVerdict = (reads: AttentionReads, items: readonly Finding[], refreshFailed: boolean): Verdict => {
-  const problems = items.filter(({ severity }) => severity === 'error').length;
-  const complete = !refreshFailed && !Object.values(reads).includes(null);
-  return complete && items.length === 0
-    ? { code: 'attention.clear', params: {} }
-    : { code: 'attention.verdict', params: { problems, waiting: items.length - problems, complete } };
 };

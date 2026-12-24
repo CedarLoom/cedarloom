@@ -1,23 +1,21 @@
 import './top-bar.css';
 import type { AccountsReport, AttentionThresholds, SetupChecks, UsageShows, WatcherRuns } from '@cedarloom/core';
-import { Anchor, Drawer, Group, Loader, Stack, Text, VisuallyHidden } from '@mantine/core';
+import { Stack, Text, VisuallyHidden } from '@mantine/core';
 import { useQueryClient } from '@tanstack/react-query';
-import { Link, useLocation } from '@tanstack/react-router';
-import { Bell, Play, Search } from 'lucide-react';
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { Link } from '@tanstack/react-router';
+import { Bell, Play, Search, TriangleAlert } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { accountText, noWindows, windowText } from './account-text.ts';
 import type { Api } from './api.ts';
-import { AttentionFailures, GroupChips, Problems, useAttention, useAttentionCount } from './attention.tsx';
+import { useAttentionCount } from './attention.tsx';
 import { NeverBanner } from './never-banner.tsx';
 import { CountBadge } from './count-badge.tsx';
 import { detectOs } from './github-page.ts';
 import { checkKind, checkName } from './check-name.ts';
 import { stopping } from './health-measures.ts';
-import { inboxRows, ownerRepoGroups } from './inbox-rows.ts';
 import { dataOf, useAnswer } from './load.tsx';
 import { MachineChip } from './machine-chip.tsx';
 import { text } from './message.ts';
-import { OwnerRepoList } from './owner-list.tsx';
 import { clockText } from './task-format.ts';
 import { TopChip } from './top-chip.tsx';
 import { type ShownVendor, USAGE_TONE, UsageCard } from './usage-card.tsx';
@@ -223,93 +221,19 @@ const UsageGauge = ({ client }: { client: Api }): ReactNode => {
   );
 };
 
-// The Inbox at a glance: summary and Open inbox, problem cards, group tiles, repositories by owner, failed reads last.
-const QuickView = ({ client, picked }: { client: Api; picked: () => void }): ReactNode => {
-  const attention = useAttention(client, true);
-  const { answers, reads, layout, verdict } = attention;
-  // Shown once every read answered and kept through a Try again, so nothing moves in while the drawer loads.
-  const [settled, setSettled] = useState(false);
-  if (verdict !== null && !settled) setSettled(true);
-  const owners = ownerRepoGroups(inboxRows(layout, reads));
-  return (
-    // Bubble-phase handler lets internal Link navigate before closing; external links and fold buttons keep drawer open.
-    <div
-      className="glance"
-      onClick={(event) => {
-        if (event.target instanceof Element && event.target.closest('a:not([target="_blank"])') !== null) picked();
-      }}
-    >
-      <Stack gap="md">
-        <Group justify="space-between" wrap="nowrap" gap="sm" className="glance-summary">
-          {verdict === null ? (
-            <Loader size="xs" role="status" aria-label={text('ui.loading')} />
-          ) : (
-            <Text size="sm" c="dimmed">
-              {text(verdict.code, verdict.params)}
-            </Text>
-          )}
-          <Anchor size="sm" className="glance-open" renderRoot={(props) => <Link to="/inbox" {...props} />}>
-            {text('ui.inbox.open')}
-          </Anchor>
-        </Group>
-        {settled && layout.problems.length > 0 && (
-          <Problems items={layout.problems} attention={attention} client={client} />
-        )}
-        {settled && layout.groups.length > 0 && <GroupChips groups={layout.groups} />}
-        {settled && <OwnerRepoList owners={owners} />}
-        <AttentionFailures answers={answers} />
-      </Stack>
-    </div>
-  );
-};
-
-// The bell with the count of what waits for the owner, which opens the Inbox at a glance; a manual close returns focus
-// to the bell, while a link closes it without stealing focus from main. A live line says each new count as a poll changes it.
-const BellDrawer = ({ client }: { client: Api }): ReactNode => {
-  const { count, complete } = useAttentionCount(client);
-  const said = text('ui.top.bell', { count, complete: String(complete) });
-  const [opened, setOpened] = useState(false);
-  const bell = useRef<HTMLButtonElement>(null);
-  const href = useLocation({ select: (location) => location.href });
-  useEffect(() => setOpened(false), [href]);
+// The bell with the count of what waits for the owner, and a mark of its own while a problem is among it; it opens the
+// Inbox. A live line says each new count as a poll changes it.
+const InboxBell = ({ client }: { client: Api }): ReactNode => {
+  const { count, problems, complete } = useAttentionCount(client);
+  const said = text('ui.top.bell', { count, problems, complete: String(complete) });
   return (
     <>
-      <button
-        ref={bell}
-        type="button"
-        className="top-bell"
-        aria-label={said}
-        aria-haspopup="dialog"
-        aria-expanded={opened}
-        onClick={() => setOpened(true)}
-      >
+      <Link to="/inbox" className="top-bell" aria-label={said}>
         <Bell size={18} aria-hidden />
         <CountBadge count={count} decorative />
-      </button>
+        <TriangleAlert className="top-bell-problem" size={14} data-shown={problems > 0} aria-hidden />
+      </Link>
       <VisuallyHidden aria-live="polite">{said}</VisuallyHidden>
-      <Drawer
-        opened={opened}
-        onClose={() => {
-          setOpened(false);
-          bell.current?.focus();
-        }}
-        position="right"
-        returnFocus={false}
-        classNames={{ content: 'bell-drawer' }}
-        closeButtonProps={{ 'aria-label': text('ui.inbox.close') }}
-        title={text('ui.view', { view: 'inbox' })}
-      >
-        {opened && (
-          <QuickView
-            client={client}
-            picked={() => {
-              setOpened(false);
-              // Focus main after Mantine releases the drawer's modal focus trap.
-              requestAnimationFrame(() => document.getElementById('main')?.focus());
-            }}
-          />
-        )}
-      </Drawer>
     </>
   );
 };
@@ -346,6 +270,6 @@ export const TopBar = ({
         {text('ui.palette.shortcut', { os: detectOs() === 'macOS' ? 'mac' : 'other' })}
       </kbd>
     </button>
-    <BellDrawer client={client} />
+    <InboxBell client={client} />
   </section>
 );

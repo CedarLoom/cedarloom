@@ -311,25 +311,16 @@ test.describe('in UTC', () => {
     await expect(watcher).toContainText('To fix: Free disk space');
     await expect(watcher).not.toContainText(/4242|plain|worker/i);
     await expect(page.locator('#overview-watcher')).toContainText(/disk.*12 GiB.*20 GiB/);
-    const bell = bar.getByRole('button', { name: /^5 / });
+    const bell = bar.getByRole('link', { name: '5 items wait for you, 2 of them problems' });
     await expect(bell).toHaveText('5');
     await expect(page.getByRole('link', { name: 'Inbox 5' })).toBeVisible();
     await accessibleInBoth(page);
     await page.getByRole('link', { name: 'Settings' }).click();
-    // The bell opens the Inbox at a glance on any view, passes axe while open, and focuses main when navigating.
+    // The bell opens the Inbox from any view and focuses main.
     await bell.click();
-    const glance = page.getByRole('dialog', { name: 'Inbox' });
-    await expect(glance.getByRole('link', { name: 'Ready to merge 1' })).toBeVisible();
-    await accessibleInBoth(page);
-    await glance.getByRole('link', { name: 'Open inbox' }).click();
     await expect(page).toHaveURL(new URL('/inbox', target.url).href);
-    await expect(glance).toBeHidden();
     await expect(page.getByRole('main')).toBeFocused();
-    // Opening the drawer on /inbox and clicking Open inbox still closes it.
-    await bell.click();
-    await expect(glance).toBeVisible();
-    await glance.getByRole('link', { name: 'Open inbox' }).click();
-    await expect(glance).toBeHidden();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
     await watcher.click();
     await expect(page).toHaveURL(new URL('/health', target.url).href);
   });

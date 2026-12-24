@@ -59,7 +59,7 @@ const rowOf = (row: MishapRow, marks: Marks<MishapRow>, picked: Picked) => {
     <Sparkline days={days} color="var(--cl-chart-1)" />,
     numberText(before),
     numberText(after),
-    <MarkButtons marks={marks} item={row} lists />,
+    <MarkButtons marks={marks} item={row} />,
   ] as const;
 };
 
