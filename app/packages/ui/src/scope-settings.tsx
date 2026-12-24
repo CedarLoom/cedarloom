@@ -5,7 +5,7 @@ import { Link } from '@tanstack/react-router';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { RoleCards } from './agents.tsx';
 import type { Api } from './api.ts';
-import { BackLink, valueText } from './back-link.tsx';
+import { BackLink, settingText } from './back-link.tsx';
 import type { FeatureRow } from './feature-rows.ts';
 import { FeatureGroups } from './features.tsx';
 import { FoldSection } from './fold-section.tsx';
@@ -33,10 +33,9 @@ const originText = (origin: ConfigLayer, owner: string, place: Place): string =>
   text('ui.project.origin', { origin: origin === 'owner' && place === 'owner' ? 'here' : origin, owner });
 
 // A setting's value, one with parts of its own as its config writes it.
-const Value = ({ value }: { value: JsonValue | undefined }): ReactNode => {
+const Value = ({ name, value }: { name: string; value: JsonValue | undefined }): ReactNode => {
   if (value === undefined) return text('ui.project.unset');
-  if (value === 'auto') return text('ui.project.automatic');
-  const shown = valueText(value);
+  const shown = settingText(name, value);
   return shown.startsWith('{') || shown.startsWith('[') ? <Code>{shown}</Code> : shown;
 };
 
@@ -208,7 +207,7 @@ const Row = ({ row, owner, place, save }: PanelProps & { row: SettingRow }): Rea
           </div>
           <div className="setting-row-value">
             <Text component="div" size="sm" fw={500}>
-              <Value value={value} />
+              <Value name={id} value={value} />
             </Text>
             <Text size="xs" c="dimmed">
               {originText(origin, owner, place)}
