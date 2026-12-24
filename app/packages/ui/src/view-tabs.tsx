@@ -4,7 +4,8 @@ import type { ReactNode } from 'react';
 
 /**
  * A view's tabs, the one of `tab` open, else the first: each named by `name`, its content in `panels`. Only the open tab
- * mounts, so only its reads run. A picked tab goes into the address as `?tab=`, the first as none.
+ * mounts, so only its reads run. A picked tab goes into the address as `?tab=`, the first as none; the `key` the tab before
+ * was searched for goes.
  */
 export const ViewTabs = <T extends string>({
   tabs,
@@ -28,7 +29,7 @@ export const ViewTabs = <T extends string>({
         void navigate({
           to: '.',
           // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the view's own tabs are among the router's, and its route validates `tab`
-          search: { ...search, tab: (picked === tabs[0] ? undefined : picked) as typeof search.tab },
+          search: { ...search, key: undefined, tab: (picked === tabs[0] ? undefined : picked) as typeof search.tab },
         });
       }}
     >

@@ -48,6 +48,13 @@ const LOOKS = {
     merged: ['ok', GitMerge],
     closed: ['neutral', CircleSlash],
   },
+  project: {
+    needs: ['warn', Hand],
+    failing: ['bad', X],
+    working: ['accent', Play],
+    waiting: ['neutral', Clock],
+    idle: ['neutral', Minus],
+  },
   sync: {
     synced: ['ok', Check],
     behind: ['warn', ArrowDown],

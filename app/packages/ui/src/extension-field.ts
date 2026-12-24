@@ -20,6 +20,5 @@ export const extensionField = ({
   value,
   hidden: false,
   effects: [],
-  source: undefined,
   resolved: undefined,
 });

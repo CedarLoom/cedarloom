@@ -17,7 +17,6 @@ import {
   modelOverrides,
   setModel,
   costGroups,
-  costJobs,
   mergeCosts,
   flow,
   gateDecide,
@@ -32,7 +31,6 @@ import {
   resources,
   resourcesPast,
   anonymousReport,
-  usageReport,
   accountsReport,
   watcherRuns,
 } from '@cedarloom/use-cases';
@@ -60,9 +58,9 @@ export const choiceRoutes = (app: FastifyInstance, { exec, version }: Machine): 
   );
 };
 
-// GET /api/usage: each account's use against its usage lines, with the watcher's readings of the last 24 hours.
+// GET /api/accounts: each agent's accounts as their providers read them now, with the watcher's readings of the last 24 hours.
 // GET /api/watcher/runs: whether the watcher runs, since when, and its runs of the last 7 days. GET /api/health: each
-// check of cedarloom health. GET /api/export: the anonymous report, which the page shows before it saves it. All four read
+// check of cedarloom health. GET /api/export: the anonymous report, which the page shows before it saves it. The others read
 // only local files.
 // GET /api/resources: what CedarLoom uses on the machine, in total and by component, from the process table; with /past,
 // also the watcher's readings of the last 24 hours.
@@ -70,7 +68,6 @@ export const usageRoutes = (app: FastifyInstance, { exec, version }: Machine): v
   const { answer } = replies(version);
   const routes = app.withTypeProvider<ZodTypeProvider>();
   let resourceReadings: ResourceReading[] = [];
-  routes.get('/api/usage', read(BODIES.usage), async (_req, reply) => answer(reply, await usageReport(exec)));
   routes.get('/api/accounts', read(BODIES.accounts), async (_req, reply) => answer(reply, await accountsReport(exec)));
   routes.get('/api/health', read(BODIES.health), async (_req, reply) => answer(reply, await healthReport(exec)));
   routes.get('/api/export', read(BODIES.export), async (_req, reply) => answer(reply, await anonymousReport(exec)));
@@ -116,8 +113,7 @@ const readsOf = <T>(name: string, schema: z.ZodType<T>, { now, stored }: Machine
   };
 };
 
-// GET /api/cost: what a merged pull request of a scope cost per week. GET /api/cost/jobs: the jobs that ended in a window.
-// GET /api/metrics: the measures of a window for a scope. GET /api/cost/groups: the tokens, time and cost of a
+// GET /api/cost: what a merged pull request of a scope cost per week. GET /api/metrics: the measures of a window for a scope. GET /api/cost/groups: the tokens, time and cost of a
 // window per plugin, skill, subagent, MCP server, model or account. GET /api/report: the usage report's data of a window.
 export const measureRoutes = (
   app: FastifyInstance,
@@ -135,10 +131,6 @@ export const measureRoutes = (
     const scoped = scopeOf(query);
     return kept(reply, await costs.answer(JSON.stringify(scoped), () => mergeCosts(exec, scoped)));
   });
-  const jobs = readsOf('cost-jobs', BODIES.costJobs, machine);
-  routes.get('/api/cost/jobs', windowRead(BODIES.costJobs), async ({ query: { since } }, reply) => {
-    return kept(reply, await jobs.answer(since, () => costJobs(exec, since)));
-  });
   const window = {
     schema: {
       querystring: MeasureScope.extend({ since: MeasureWindow }),
@@ -152,7 +144,7 @@ export const measureRoutes = (
   const reports = readsOf('report', BODIES.report, machine);
   // Each window and group is a report of its own, remembered the same way.
   const groups = readsOf('cost-groups', BODIES.costGroups, machine);
-  reset.push(costs.reset, jobs.reset, reports.reset, groups.reset);
+  reset.push(costs.reset, reports.reset, groups.reset);
   routes.get('/api/report', windowRead(BODIES.report), async ({ query: { since } }, reply) =>
     kept(reply, await reports.answer(since, () => report(exec, since))),
   );

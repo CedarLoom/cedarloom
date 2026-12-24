@@ -13,21 +13,26 @@ export const listedOf = (poll: Poll): ReturnType<typeof listRuns> => {
   return runsRead.get(poll) ?? { runs: [], unreadable: [] };
 };
 export const runsOf = (poll: Poll): RunState[] => listedOf(poll).runs;
-// The flow runs of repo whose pull request is pr, as this poll read the journals, and an open one on its branch that recorded no pull
-// request yet (one it opened before the record), never for a fork's pull request; oldest first. critical: one ran at class critical.
+// The runs whose journal has a line that cannot be read, each as its first line, run.started, starts it, however long the journal is. What
+// the other lines say is unknown, so such a run counts as ended critical work of an unknown flow; one whose first line cannot be read
+// names no pull request, and is left out.
+const lostOf = (poll: Poll): RunState[] => listedOf(poll).unreadable.filter((u) => isFlowRun(u.runId)).flatMap(({ runId }) => {
+  try {
+    const fd = openSync(journalPath(runId), 'r'), head = Buffer.alloc(1 << 20);
+    try { return [{ ...reduceRun(runId, [validateJournalEvent(JSON.parse(head.toString('utf8', 0, readSync(fd, head)).split('\n')[0] ?? ''))]), status: 'ended' as const, risk: 'critical' as const, template: null }]; } finally { closeSync(fd); }
+  } catch { return []; }
+});
+const onBranch = (r: RunState, pr: { headRefName: string; isCrossRepository?: boolean }) => !pr.isCrossRepository && r.branch === pr.headRefName;
+// The flow runs of repo whose pull request is pr, as this poll read the journals, an open one on its branch that recorded no pull
+// request yet (one it opened before the record), never for a fork's pull request, and one on its branch whose journal cannot be read
+// (lostOf); oldest first. critical: one ran at class critical.
 export const flowRunsOf = (poll: Poll, repo: string, pr: { number: number; headRefName: string; isCrossRepository?: boolean }): RunState[] & { critical: boolean } => {
-  const runs = runsOf(poll).filter((r) => isFlowRun(r.runId) && sameRepo(r.repo, repo) && (r.pr === pr.number || (r.pr === null && r.status === 'open' && !pr.isCrossRepository && r.branch === pr.headRefName))).sort((a, b) => (a.startedAt ?? '').localeCompare(b.startedAt ?? ''));
+  const lost = lostOf(poll).filter((r) => r.pr === pr.number || onBranch(r, pr));
+  const runs = [...runsOf(poll).filter((r) => isFlowRun(r.runId) && (r.pr === pr.number || (r.pr === null && r.status === 'open' && onBranch(r, pr)))), ...lost].filter((r) => sameRepo(r.repo, repo)).sort((a, b) => (a.startedAt ?? '').localeCompare(b.startedAt ?? ''));
   return Object.assign(runs, { critical: runs.some((r) => r.risk === 'critical') });
 };
-// The run as its journal's first line, run.started, starts it, whatever follows and however long the journal is.
-function startOf(runId: string): RunState {
-  const fd = openSync(journalPath(runId), 'r'), head = Buffer.alloc(1 << 20);
-  try { return reduceRun(runId, [validateJournalEvent(JSON.parse(head.toString('utf8', 0, readSync(fd, head)).split('\n')[0] ?? ''))]); } finally { closeSync(fd); }
-}
 // Every flow run of repo that could have built pull request pr, ended ones too: by the number it recorded or by the branch it started on,
-// which no later entry changes. A run whose journal cannot be read counts by its start alone, the journal's first line.
+// which no later entry changes, those whose journal cannot be read too (lostOf).
 export function runsBehind(poll: Poll, repo: string, pr: { number: number; headRefName: string; isCrossRepository?: boolean }): RunState[] {
-  const { runs, unreadable } = listedOf(poll);
-  const lost = unreadable.flatMap(({ runId }) => { try { return [startOf(runId)]; } catch { return []; } });
-  return [...runs, ...lost].filter((r) => isFlowRun(r.runId) && sameRepo(r.repo, repo) && (r.pr === pr.number || (!pr.isCrossRepository && r.branch === pr.headRefName)));
+  return [...runsOf(poll), ...lostOf(poll)].filter((r) => isFlowRun(r.runId) && sameRepo(r.repo, repo) && (r.pr === pr.number || onBranch(r, pr)));
 }

@@ -15,7 +15,7 @@ import { approvedAgentPlugins } from '@cedarloom/extensions/plugins';
 import { budget, provider as registered } from '@cedarloom/providers/registry';
 import { RISKS, type Risk } from '@cedarloom/shared/ranks';
 import { claudeProjects, copilotSessions } from '@cedarloom/shared/state';
-import { heldBy, roomOf, routed, unpaused, type Usage } from '@cedarloom/config/account-usage';
+import { heldBy, roomOf, routed, signedInOnly, unpaused, type Usage } from '@cedarloom/config/account-usage';
 import { busyServers, ensureServer, hostedCandidates, planRoutine, provisionRoutine, type AnyCandidate } from './model-servers.mts';
 import { bucketKeyOf, pickModel } from '@cedarloom/config/model-pick';
 import { capacity, measure, readings as hostReadings, reserved, type Measured, type Room } from './capacity.mts';
@@ -262,7 +262,7 @@ export function hostRoom(poll: Poll, role: Role) {
   // A start that passes --account (pickedAccountOf) runs on another account while the signed-in one is held.
   const picks = (agent: Agent) => !judge && cfg.sandbox === 'none' && capabilitiesOf(role.session ?? cfg.session, agent).account;
   const limits = readJson<Record<string, string>>(LIMITS, {});
-  const { usage, paused, held, settled } = heldBy(read.usage, Object.fromEntries(Object.entries(limits).map(([k, t]) => [k, Date.parse(t)])), now, picks);
+  const { usage, paused, held, settled } = heldBy(signedInOnly(read.usage, (agent) => (accountsMap(cfg.accounts)?.[agent] ?? 'signed-in') === 'signed-in'), Object.fromEntries(Object.entries(limits).map(([k, t]) => [k, Date.parse(t)])), now, picks);
   if (settled.length) writeJson(LIMITS, Object.fromEntries(Object.entries(limits).filter(([k]) => !settled.includes(k))));
   const measured = { ...read, usage };
   const quiet = (h: Agent) => poll.noResult?.get(h)?.until ?? 0;
@@ -297,6 +297,13 @@ export function workersByAgent({ jobs, running }: Pick<Poll, 'jobs' | 'running'>
   for (const h of held.values()) byAgent[h] = (byAgent[h] ?? 0) + 1;
   return byAgent;
 }
+// The workers at work. A slot alone is none: a flow run between its steps, a worker waiting for its owner, a taken task. Nor is a
+// follow-up paused for a busy machine, which would else hold every start until it resumes; a second paused one counts, so no pile of
+// them grows that resumes together.
+export function atWork({ jobs, running, waiting, claimed }: Pick<Poll, 'jobs' | 'running' | 'waiting' | 'claimed'>): number {
+  const busy = jobs.filter((j) => !j.handled && !j.limited && running.has(live(j)) && !waiting.has(live(j)) && !isTaken(j));
+  return busy.length - (busy.some((j) => j.paused) ? 1 : 0) + (claimed ? 1 : 0);
+}
 // The host's room for the first of order that fits (capacity): its worker cap, memory, load, disk and each candidate's usage.
 function local<C extends Candidate>(poll: Poll, measured: Measured, order: C[]) {
   const { cfg, running } = poll;
@@ -305,9 +312,7 @@ function local<C extends Candidate>(poll: Poll, measured: Measured, order: C[]) 
   const byAgent = workersByAgent(poll);
   // A reserve counts while its job may still run: not handled and not waiting after its usage limit.
   const jobs = poll.jobs.filter((j) => !j.handled && !j.limited).map((j) => j.job);
-  // A slot alone is no worker at work: a flow run between its steps, a worker waiting for its owner, a taken task.
-  const active = poll.jobs.filter((j) => !j.handled && !j.limited && running.has(live(j)) && !poll.waiting.has(live(j)) && !isTaken(j)).length + (poll.claimed ? 1 : 0);
-  const decision = capacity({ folder: DIR, working: running.size, active, byAgent, lines: cfg.usage.lines, diskFloor: DISK_FLOOR, candidates: order, jobs }, { ...measured, config });
+  const decision = capacity({ folder: DIR, working: running.size, active: atWork(poll), byAgent, lines: cfg.usage.lines, diskFloor: DISK_FLOOR, candidates: order, jobs }, { ...measured, config });
   const { limit, limitedBy, reason, other } = decision;
   poll.machine.room = { limit, limitedBy, reason, other, at: Date.now() };
   return decision;
@@ -529,6 +534,7 @@ export function startAll(poll: Poll) {
   let before: string | undefined;
   const idle = new Set<Queuing>();
   const ran = startInOrder(poll.starts, (s) => {
+    poll.beat?.();
     let held: string | null = null, failed: string | null = null;
     let kind: Hold | null = s.work === 'red' ? 'merges' : 'start';
     if (budget.paused()) {

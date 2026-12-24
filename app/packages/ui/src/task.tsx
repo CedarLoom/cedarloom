@@ -15,6 +15,7 @@ import { Empty, Listing } from './listing.tsx';
 import { dataOf, Failed, failureOf, focused, useAnswer } from './load.tsx';
 import { language, text } from './message.ts';
 import type { components } from './openapi.d.ts';
+import { OwnerScoreMenu, scoredRef, useRecentScores } from './owner-score.tsx';
 import { PullLink } from './pull-link.tsx';
 import { ScoreBreakdown } from './score-breakdown.tsx';
 import { taskGithubLinks } from './score-parts.ts';
@@ -260,8 +261,9 @@ type Detail = {
   rubricFailed?: readonly RubricFailure[];
 };
 
-// The actions on a task's page: adding an issue to a bench suite, and scoring an issue or pull request.
+// The actions on a task's page: adding an issue to a bench suite, scoring an issue or pull request, and the owner's own score.
 const TaskActions = ({ task, client }: { task: Task; client: Api }): ReactNode => {
+  const scores = useRecentScores(client);
   const target = task.issue ?? task.pr;
   if (target === null) return null;
   const ref = `${task.repo}#${String(target)}`;
@@ -269,6 +271,9 @@ const TaskActions = ({ task, client }: { task: Task; client: Api }): ReactNode =
     <Group align="flex-start">
       {task.issue !== null && <AddToBench client={client} issue={`${task.repo}#${String(task.issue)}`} />}
       <ScoreTask key={ref} client={client} task={ref} />
+      {scoredRef(task) !== null && (
+        <OwnerScoreMenu key={`mine ${ref}`} client={client} task={ref} scores={scores} size="sm" />
+      )}
     </Group>
   );
 };
@@ -394,8 +399,9 @@ const Scores = ({
   task,
   tasks,
   now,
+  client,
   rubricFailed,
-}: Pick<Detail, 'task' | 'tasks' | 'now'> & { rubricFailed: readonly RubricFailure[] }): ReactNode => {
+}: Pick<Detail, 'task' | 'tasks' | 'now' | 'client'> & { rubricFailed: readonly RubricFailure[] }): ReactNode => {
   const hours = hoursToMerge(task);
   return (
     <Stack gap="lg">
@@ -407,7 +413,7 @@ const Scores = ({
           tokens: tokensText(tokensOf(task)),
         })}
       </Text>
-      <ScoreBreakdown task={task} rubricFailed={rubricFailed} />
+      <ScoreBreakdown client={client} task={task} rubricFailed={rubricFailed} />
       <Phases task={task} tasks={tasks} now={now} />
     </Stack>
   );
@@ -471,7 +477,7 @@ export const TaskDetail = ({
           <TaskRuns task={task} client={client} />
         </Tabs.Panel>
         <Tabs.Panel value="scores" pt="md">
-          <Scores task={task} tasks={tasks} now={now} rubricFailed={rubricFailed} />
+          <Scores task={task} tasks={tasks} now={now} client={client} rubricFailed={rubricFailed} />
         </Tabs.Panel>
         <Tabs.Panel value="artifacts" pt="md">
           <Artifacts task={task} client={client} />

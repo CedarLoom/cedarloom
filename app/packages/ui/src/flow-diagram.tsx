@@ -434,18 +434,11 @@ const keepTab = (event: globalThis.KeyboardEvent): void => {
 };
 
 // Full screen is the zoom and pan canvas over the page, left with Escape; the page view keeps its viewport otherwise.
-const useFullScreen = (flowRef: RefObject<Canvas | null>, page: Viewport, avail: number, opening: () => Viewport) => {
+const useFullScreen = (flowRef: RefObject<Canvas | null>, avail: number, opening: () => Viewport) => {
   const [full, setFull] = useState(false);
-  const { x, y, zoom } = page;
-  // After the canvas has taken its size and React Flow its zoom limits; the page view follows the width it has.
-  useEffect(() => {
-    if (full) return undefined;
-    const frame = requestAnimationFrame(() => void flowRef.current?.setViewport({ x, y, zoom }));
-    return () => cancelAnimationFrame(frame);
-  }, [full, x, y, zoom, flowRef]);
   const openingRef = useRef(opening);
   openingRef.current = opening;
-  // Full screen opens on the flow as it is laid out for the width it then has.
+  // Full screen opens on the flow as it is laid out for the width it then has, once the canvas has taken its size.
   useEffect(() => {
     if (!full) return undefined;
     const frame = requestAnimationFrame(() => void flowRef.current?.setViewport(openingRef.current()));
@@ -472,15 +465,21 @@ const useScrolledTo = (box: RefObject<HTMLElement | null>, left: number): void =
     box.current?.scrollTo({ left });
   }, [box, left]);
 
-// A step selected before the canvas opened, in the overview or by the address, is scrolled into view once.
+// The height of the sticky top bar, which covers what is scrolled under it.
+const TOP_BAR = 44;
+
+// A step selected before the canvas opened, in the overview or by the address, is scrolled into view once; one that is in view
+// leaves the page where it is.
 const useOpenedAt = (box: RefObject<HTMLElement | null>, stepId: string | undefined): void => {
   const first = useRef(stepId);
   useEffect(() => {
     const id = first.current;
     if (id === undefined) return undefined;
-    const frame = requestAnimationFrame(() =>
-      box.current?.querySelector(`.react-flow__node[data-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: 'center' }),
-    );
+    const frame = requestAnimationFrame(() => {
+      const card = box.current?.querySelector(`.react-flow__node[data-id="${CSS.escape(id)}"]`);
+      const at = card?.getBoundingClientRect();
+      if (at !== undefined && (at.top < TOP_BAR || at.bottom > innerHeight)) card?.scrollIntoView({ block: 'center' });
+    });
     return () => cancelAnimationFrame(frame);
   }, [box]);
 };
@@ -517,10 +516,10 @@ const FlowCanvas = ({ p, ev, nodes, edges, full, view }: CanvasProps): ReactNode
       edgeTypes={EDGE_TYPES}
       onInit={(flow) => {
         ev.flowRef.current = flow;
-        void flow.setViewport(view);
       }}
       {...CANVAS}
-      {...(full ? {} : PAGE_ONLY)}
+      // Given with the steps, so no frame shows them at another zoom.
+      {...(full ? {} : { ...PAGE_ONLY, viewport: view })}
       {...editingProps(p)}
       {...handlersOf(p, ev)}
     >
@@ -562,7 +561,7 @@ export const FlowDiagram = (p: DiagramProps): ReactNode => {
   useScrolledTo(scrollRef, page.start);
   const opening = () => openingView(layout, selectedStep, ev.wrapRef.current);
   useOpenedAt(ev.wrapRef, selectedStep);
-  const { full, setFull } = useFullScreen(ev.flowRef, page.view, avail, opening);
+  const { full, setFull } = useFullScreen(ev.flowRef, avail, opening);
   return (
     // The provider holds the nodes up front, so the controls above the canvas share its store and a server render draws it.
     <ReactFlowProvider initialNodes={nodes} initialEdges={edges} initialWidth={page.width} initialHeight={page.height}>
@@ -583,7 +582,7 @@ export const FlowDiagram = (p: DiagramProps): ReactNode => {
             ref={ev.wrapRef}
             style={full ? undefined : { width: page.width, height: page.height }}
           >
-            <FlowCanvas p={p} ev={ev} nodes={nodes} edges={edges} full={full} view={full ? opening() : page.view} />
+            <FlowCanvas p={p} ev={ev} nodes={nodes} edges={edges} full={full} view={page.view} />
           </div>
         </div>
       </div>

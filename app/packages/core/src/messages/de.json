@@ -64,7 +64,7 @@
       " % ",
       ["shows", "select", { "left": ["frei"], "other": ["belegt"] }],
       " im ",
-      ["window", "select", { "fiveHour": ["5-Stunden"], "other": ["7-Tage"] }],
+      ["window", "select", { "fiveHour": ["5-Stunden"], "sevenDay": ["7-Tage"], "other": [["window"]] }],
       "-Fenster, ",
       [
         "over",
@@ -446,6 +446,7 @@
           "link": ["die Projektkonfiguration ist ein Link, den cedarloom nicht liest"],
           "size": ["sie ist größer als 1.000.000 Bytes"],
           "json": ["sie enthält kein JSON-Objekt"],
+          "access": ["cedarloom darf sie nicht lesen"],
           "other": [["reason"]]
         }
       ]

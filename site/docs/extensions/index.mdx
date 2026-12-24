@@ -29,12 +29,14 @@ New here? Build [your first extension](/extensions/your-first-extension). It tak
 | send notifications somewhere else, read accounts, or start workers in another tool | [a provider](/extensions/where-to-hook-in#providers) |
 | give the agents skills or hooks | [an agent plugin](/extensions/where-to-hook-in#agent-plugins) |
 | stop a pull request that breaks my rule | [a check](/extensions/where-to-hook-in#checks) |
+| give CedarLoom another way to work on a ticket, with skills of its own | [a flow](/extensions/where-to-hook-in#flows) |
 | <span id="the-store" /><span id="approval" /><span id="actions-that-run-without-asking" />share my extension, or update it | [Publish and update](/extensions/publish-and-update) |
 | <span id="the-limits-of-an-extension-process" />look up a key or a limit | [Reference](/extensions/reference) |
 
 ## What an extension cannot do
 
 - It cannot put its own HTML or JavaScript into the app. It prints data, and the app draws it.
+- It cannot turn on its own flow. You pick it in your settings.
 - It cannot merge, release or change CedarLoom's rules through CedarLoom. A check can only hold something back.
 - It cannot store a password or token as a setting.
 

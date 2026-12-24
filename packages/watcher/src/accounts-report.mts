@@ -1,13 +1,19 @@
-// The accounts report of `cedarloom accounts`: each worker agent's accounts as its accounts provider of the user config reads them
+// The accounts report of `cedarloom accounts` and `cedarloom usage`: each worker agent's accounts as its accounts provider of the user config reads them
 // now (packages/providers/src/accounts/run.mts), with each account's opaque id, state, windows, model windows and the usage lines in force, as one
-// JSON document. Each agent's reader runs, as the watcher's capacity check runs it, so the report takes up to that read's limit.
-// Usage: node accounts-report.mts
+// JSON document, with --since also the readings the watcher kept since then (usage.jsonl, 24 hours) as past. Each agent's reader runs, as the watcher's capacity check runs it, so the report takes up to that read's limit.
+// Usage: node accounts-report.mts [--since <n>m|h|d | <date>]
 import { realpathSync } from 'node:fs';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
+import type { PastUsage } from '@cedarloom/config/account-usage';
 import { accountsMap, resolveConfig } from '@cedarloom/config/config';
 import { readAccounts } from '@cedarloom/config/provider-reads';
 import { AGENTS } from '@cedarloom/hosts/registry';
-import { type AgentUsage, type Window } from '@cedarloom/hosts/agent/contract';
+import { type AgentUsage, type Window, type Windows } from '@cedarloom/hosts/agent/contract';
+import { stateFolder } from '@cedarloom/shared/state';
+import { pastReadings } from './day-readings.mts';
+import { since as sinceOf } from './tasks.mts';
 
 type ReportWindow = { pct: number; resetsAt: string | null } | null;
 type Resolved = ReturnType<typeof resolveConfig>;
@@ -21,14 +27,15 @@ const iso = (ms: number | null) => {
   return Number.isFinite(at.getTime()) ? at.toISOString() : null;
 };
 const windowOf = (w: Window | null): ReportWindow => (w ? { pct: w.pct, resetsAt: iso(w.resetsAt) } : null);
+const windowsOf = ({ five, seven, others = [] }: Windows) => ({ fiveHour: windowOf(five), sevenDay: windowOf(seven), others: others.map(({ minutes, pct, resetsAt }) => ({ minutes, pct, resetsAt: iso(resetsAt) })) });
 
-// Per agent, its accounts provider, the command its reader runs, its vendor and either its accounts or why the reading is unknown. An
+// Per agent, its accounts provider, the command its reader runs, its vendor, whether the user config's agents list it and either its accounts or why the reading is unknown. An
 // account's name is its provider's, null where it gives none; a model's group the quota it shares, null where it has its
 // own. An account's readAt is null where its reader gives no age; its lines are its own where the provider gives them, else the
 // agent's of the user config. Times are ISO 8601 in UTC; now in milliseconds.
-export function accountsReport(readings: AgentUsage[], { accounts, usage }: Pick<Resolved, 'accounts' | 'usage'>, now: number) {
+export function accountsReport(readings: AgentUsage[], { accounts, agents, usage }: Pick<Resolved, 'accounts' | 'agents' | 'usage'>, now: number) {
   return { agents: readings.map((r) => {
-    const head = { agent: r.agent, provider: accounts[r.agent].provider, reader: r.reader, vendor: VENDORS[r.agent] };
+    const head = { agent: r.agent, provider: accounts[r.agent].provider, reader: r.reader, vendor: VENDORS[r.agent], listed: agents.includes(r.agent) };
     if (r.state === 'unknown') return { ...head, state: r.state, why: r.why, accounts: [] };
     const { fiveHour, weekly, layer } = usage.lines[r.agent];
     return { ...head, state: r.state, accounts: r.accounts.map((a, i) => ({
@@ -40,9 +47,8 @@ export function accountsReport(readings: AgentUsage[], { accounts, usage }: Pick
       kind: a.kind ?? 'subscription',
       status: a.status,
       readAt: iso(now - a.age * 1000),
-      fiveHour: windowOf(a.five),
-      sevenDay: windowOf(a.seven),
-      models: Object.fromEntries(Object.entries(a.models).map(([model, w]) => [model, { fiveHour: windowOf(w.five), sevenDay: windowOf(w.seven), group: w.group ?? null }])),
+      ...windowsOf(a),
+      models: Object.fromEntries(Object.entries(a.models).map(([model, w]) => [model, { ...windowsOf(w), group: w.group ?? null }])),
       lines: a.lines ? { ...a.lines, from: 'account' as const } : { fiveHour, weekly, from: layer },
     })) };
   }) };
@@ -51,10 +57,11 @@ export function accountsReport(readings: AgentUsage[], { accounts, usage }: Pick
 const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } };
 if (isMain()) {
   try {
-    if (process.argv.length > 2) throw new Error('usage: node accounts-report.mts');
+    const { since } = parseArgs({ options: { since: { type: 'string' } } }).values;
     // The accounts providers and usage lines are the user config's alone, so no project or local layer is read.
     const resolved = resolveConfig({ project: null, skipProject: true });
-    console.log(JSON.stringify(accountsReport(readAccounts([...AGENTS], accountsMap(resolved.accounts)), resolved, Date.now()), null, 2));
+    const past = since === undefined ? {} : { past: pastReadings<PastUsage>(join(stateFolder(), 'watcher', 'usage.jsonl'), sinceOf(since)) };
+    console.log(JSON.stringify({ ...accountsReport(readAccounts([...AGENTS], accountsMap(resolved.accounts)), resolved, Date.now()), ...past }, null, 2));
   } catch (e) {
     console.error((e as Error).message);
     process.exitCode = 1;

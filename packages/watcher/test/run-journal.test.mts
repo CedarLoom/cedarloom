@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { initRepo } from '../../shared/test/git-repo.mts';
-import type { JournalEvent } from '@cedarloom/flow/journal';
+import type { JournalEvent, RunState } from '@cedarloom/flow/journal';
 import type { Job } from '../src/common.mts';
 import type { Ended } from '../src/run-journal.mts';
 
@@ -85,7 +85,10 @@ test('run journal: the cleanup removes ended runs and released takes after daysK
     appendEvent(runId, { event: 'pr.pushed', pr, headSha: 'a'.repeat(40) }, { at: started });
     appendEvent(runId, { event: 'run.ended', outcome: 'failed' }, { at: started });
   }
-  const open = (repo: string, pr: number) => repo === 'o/r' && pr === 8;
+  // One that recorded no pull request, though its branch has an open one.
+  appendEvent('flow-i', { event: 'run.started', repo: 'o/r', template: 't', risk: 'routine', branch: 'cedarloom/9-x', taskKeys: ['o/r#9'] }, { at: started });
+  appendEvent('flow-i', { event: 'run.ended', outcome: 'failed' }, { at: started });
+  const open = (r: RunState) => r.pr === 8 || r.branch === 'cedarloom/9-x';
   // a's end is written at the real time, so now counts from it.
   const day = 86_400_000, now = Date.now() + 8 * day;
   // d runs and holds its take; e's take was released and its job is gone; a ended; c is unreadable.
