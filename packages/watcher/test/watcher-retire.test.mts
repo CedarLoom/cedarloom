@@ -173,3 +173,15 @@ test('watcher: a taken step job holds its slot while a pull request of its branc
   pulls('2099-01-03T00:00:00Z', '2099-01-02T00:00:00Z');
   assert.deepEqual(slots(), { slots: [], take: true, run: 'open' });
 });
+
+test('watcher: a flow run holds no slot while its only step job is set aside, and one while another works', () => {
+  appendEvent('flow-aside', { event: 'run.started', repo: 'o/r', template: 'builtin/implement-review', risk: 'routine', issue: 11, pr: null, branch: 'feat/11-x', taskKeys: ['o/r#11'] });
+  const step = (job: string, extra: object = {}) => ({ job, sessionProvider: providerScript, repo: 'o/r', issue: 11, branch: 'feat/11-x', started: '2026-12-21T10:00:00Z', flow: { run: 'flow-aside', step: job, occurrence: 1, kind: 'build' as const }, ...extra });
+  const slots = (...list: ReturnType<typeof step>[]) => {
+    const poll = pollOf({} as never, { jobs: list });
+    holdRunSlots(poll, [['o/r', undefined]]);
+    return [...poll.running].filter((k) => k === 'o/r@feat/11-x');
+  };
+  const aside = step('aside', { limited: true, waitedOut: true });
+  assert.deepEqual([slots(aside), slots(step('ended', { handled: true }), aside), slots(aside, step('works')), slots()], [[], [], ['o/r@feat/11-x'], ['o/r@feat/11-x']]);
+});
