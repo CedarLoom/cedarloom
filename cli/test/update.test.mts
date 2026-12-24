@@ -26,6 +26,21 @@ test('cli: update names a worker or scheduled run that runs or waits for an answ
   assert.deepEqual(inProgress([job('a', 'running'), job('b', 'needs-you'), job('c', 'stopped'), job('d', 'out of time'), job('e', 'ended')]).map((j) => j.job), ['a', 'b']);
 });
 
+test('cli: update from a plugin without work modes names once where its watcher built until now', () => {
+  const watch = { owners: { acme: { repos: { 'acme/app': {} } }, off: { enabled: false, repos: { 'off/on': { enabled: true }, 'off/no': {} } } }, repos: { 'o/r': {}, 'o/held': {}, 'o/no': { enabled: false } } };
+  const { home, file, cli } = setup('{}\n');
+  // The plugin before the update: a loader that prints the switches it had.
+  const old = join(home, 'old-version');
+  mkdirSync(join(old, 'hooks'), { recursive: true });
+  writeFileSync(join(old, 'hooks', 'config.mts'), `console.log(${JSON.stringify(JSON.stringify({ watch: { ...watch, paused: ['O/held'] } }))});\n`);
+  writeFileSync(file, JSON.stringify({ watch: { owners: { acme: {} } } }));
+  const { bin } = updatingClaude(home, join(PLUGINS, 'cedarloom'));
+  writeFileSync(join(home, 'claude', 'plugins', 'installed_plugins.json'), JSON.stringify({ version: 2, plugins: { 'cedarloom@cedarloom': [{ scope: 'user', installPath: old, version: '0.1.0' }] } }));
+  const update = () => cli.env({ PATH: `${bin}:/usr/bin:/bin` })('update').stdout;
+  assert.match(update(), /Without a mode: acme, off\/on, o\/r\n.*cedarloom mode <owner \| owner\/repo> build\n/);
+  assert.doesNotMatch(update(), /cedarloom mode/);
+});
+
 // The command line of process pid.
 const argsOf = (pid: number) => spawnSync('ps', ['-o', 'args=', '-p', String(pid)], { encoding: 'utf8' }).stdout;
 

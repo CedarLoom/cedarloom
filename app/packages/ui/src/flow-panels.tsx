@@ -7,6 +7,7 @@ import { InboxGates } from './inbox-gates.tsx';
 import type { Answered } from './load.tsx';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
+import { isStepFlow } from './trigger-step.ts';
 
 type ListEntry = components['schemas']['FlowList']['templates'][number];
 type ChainEntry = NonNullable<components['schemas']['FlowList']['chains']>[number];
@@ -93,7 +94,19 @@ const ChainRow = ({
   </div>
 );
 
-/** Sidebar list of builtin, user, project, and invalid flow templates, then the flow chains, an invalid one too, as its page repairs it. */
+const OfTriggers = ({ children }: { children: ReactNode }): ReactNode => (
+  <>
+    <Text size="xs" c="dimmed">
+      {text('ui.flows.of-triggers')}
+    </Text>
+    <div className="flows-list" role="list" aria-label={text('ui.flows.of-triggers')}>
+      {children}
+    </div>
+  </>
+);
+
+/** Sidebar list of builtin, user, project, and invalid flow templates, then the flow chains, an invalid one too, as its page repairs it,
+ * then the one-step flows that triggers' forms wrote. */
 export const TemplateList = ({
   templates,
   chains,
@@ -106,6 +119,15 @@ export const TemplateList = ({
   onSelect: (id: string) => void;
 }): ReactNode => {
   const names = new Map(chainable(templates).map((t) => [t.id, t.name]));
+  const row = (entry: ListEntry) => (
+    <TemplateRow
+      key={`${entry.layer}:${entry.id}`}
+      entry={entry}
+      selected={!('error' in entry) && entry.id === selectedId}
+      onSelect={onSelect}
+    />
+  );
+  const ofTriggers = templates.filter((entry) => isStepFlow(entry.id));
   return templates.length === 0 ? (
     <Text size="sm" c="dimmed">
       {text('ui.flows.empty')}
@@ -113,14 +135,7 @@ export const TemplateList = ({
   ) : (
     <Stack gap="xs">
       <div className="flows-list" role="list" aria-label={text('ui.flows.list-label')}>
-        {templates.map((entry) => (
-          <TemplateRow
-            key={`${entry.layer}:${entry.id}`}
-            entry={entry}
-            selected={!('error' in entry) && entry.id === selectedId}
-            onSelect={onSelect}
-          />
-        ))}
+        {templates.filter((entry) => !isStepFlow(entry.id)).map(row)}
       </div>
       {chains.length > 0 && (
         <div className="flows-list" role="list" aria-label={text('ui.flows.chains-label')}>
@@ -135,6 +150,7 @@ export const TemplateList = ({
           ))}
         </div>
       )}
+      {ofTriggers.length > 0 && <OfTriggers>{ofTriggers.map(row)}</OfTriggers>}
     </Stack>
   );
 };
