@@ -57,8 +57,9 @@ function settingOf(path: string, all: Set<string>): string[] {
 }
 
 const versionOf = (version: string | null | undefined): string | null => (typeof version === 'string' && /^\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(version) ? version : null);
-// No path, repository or email address, and no dot or colon within a word, as a host name, an IP address, a port or a file has.
-const TITLE = /^(?!.*(?:\.[\p{L}\p{N}_-]|:\S))[\p{L}\p{N} .,:;()'"!?&+_-]{1,120}$/u;
+// No path, repository or email address, no dot or colon within a word, as a host name, an IP address, a port or a file has, and no
+// IPv4 address written with dashes or underscores, as in a cloud host's name.
+const TITLE = /^(?!.*(?:\.[\p{L}\p{N}_-]|:[\p{L}\p{N}:_-]|(?<!\d)\d{1,3}([-_])\d{1,3}\1\d{1,3}\1\d{1,3}(?!\d)))[\p{L}\p{N} .,:;()'"!?&+_-]{1,120}$/u;
 const named = ({ agent, model, effort }: Pick<Reviewer, 'agent' | 'model' | 'effort'>): Named => ({ agent, model: modelOf(model), effort: known(EFFORT_ORDER, effort) });
 
 function setupOf(lines: Run[], settings: Set<string>): Setup {
