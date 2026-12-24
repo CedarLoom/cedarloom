@@ -5,14 +5,6 @@
   "exclude": [
     // The poll.
     "watch.test.mts",
-    // Flow runs.
-    "flow-runner.test.mts",
-    "flow-runner-end.test.mts",
-    "flow-runner-escalation.test.mts",
-    "flow-runner-project.test.mts",
-    "flow-runner-triage.test.mts",
-    "flow-runner-when.test.mts",
-    "flow-settle.test.mts",
     // Flow fan-out, triggers and schedules.
     "default-flow-watcher.test.mts",
     "flow-runner-draft.test.mts",
