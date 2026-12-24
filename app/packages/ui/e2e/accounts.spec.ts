@@ -60,6 +60,7 @@ const accountsAnswers: Answers = {
   'GET /api/accounts': () => [
     200,
     {
+      past: [],
       agents: [
         {
           agent: 'claude',
