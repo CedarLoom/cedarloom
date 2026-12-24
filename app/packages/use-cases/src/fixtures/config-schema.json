@@ -5309,11 +5309,6 @@
                   "maximum": 9007199254740991,
                   "description": "The tokens one bench run may spend; no budget when unset."
                 },
-                "auto": {
-                  "type": "boolean",
-                  "default": false,
-                  "description": "true lets the watcher start leftover bench runs and a run for each new Claude model by itself, with features.bench on; cedarloom bench run runs either way. Only the user config sets it."
-                },
                 "retainTrials": {
                   "type": "integer",
                   "minimum": 0,
@@ -8437,11 +8432,6 @@
                   "minimum": 1,
                   "maximum": 9007199254740991,
                   "description": "The tokens one bench run may spend; no budget when unset."
-                },
-                "auto": {
-                  "type": "boolean",
-                  "default": false,
-                  "description": "true lets the watcher start leftover bench runs and a run for each new Claude model by itself, with features.bench on; cedarloom bench run runs either way. Only the user config sets it."
                 },
                 "retainTrials": {
                   "type": "integer",
@@ -11639,11 +11629,6 @@
           "minimum": 1,
           "maximum": 9007199254740991,
           "description": "The tokens one bench run may spend; no budget when unset."
-        },
-        "auto": {
-          "type": "boolean",
-          "default": false,
-          "description": "true lets the watcher start leftover bench runs and a run for each new Claude model by itself, with features.bench on; cedarloom bench run runs either way. Only the user config sets it."
         },
         "retainTrials": {
           "type": "integer",

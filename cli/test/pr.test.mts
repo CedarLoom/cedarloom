@@ -1,14 +1,16 @@
 import assert from 'node:assert/strict';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { test } from 'node:test';
-import { parses } from './fixtures.mts';
+import { fakeHost, hostAnswer, parses, setup } from './fixtures.mts';
 import { taskState } from './task-fixtures.mts';
 
 test('pr: its arguments, and the wrong ones refused', async () => {
   await parses([
-    [['pr'], { name: 'pr', ref: null, json: false }],
-    [['pr', '--json'], { name: 'pr', ref: null, json: true }],
-    [['pr', 'o/r#9', '--json'], { name: 'pr', ref: { repo: 'o/r', n: 9 }, json: true }],
-  ], [['pr', 'o/r'], ['pr', ''], ['pr', '--yaml'], ['pr', 'o/r#9', 'o/r#4']]);
+    [['pr'], { name: 'pr', ref: null, local: false, json: false }],
+    [['pr', '--json', '--local'], { name: 'pr', ref: null, local: true, json: true }],
+    [['pr', 'o/r#9', '--json'], { name: 'pr', ref: { repo: 'o/r', n: 9 }, local: false, json: true }],
+  ], [['pr', 'o/r'], ['pr', ''], ['pr', '--yaml'], ['pr', 'o/r#9', 'o/r#4'], ['pr', 'o/r#9', '--local']]);
 });
 
 test('cli: pr lists the open pull requests with those that need the owner first, each with its workers', () => {
@@ -43,4 +45,35 @@ test('cli: pr <ref> --json joins the pull request with its task, the running wor
     ],
   });
   assert.deepEqual([jobs.map((j: { job: string }) => j.job), workers.map((w: { job: string }) => w.job)], [['b1', 'f1', 'f2'], ['f3']]);
+});
+
+test('cli: pr, overview and todo --local print the rows of a poll 20 minutes ago, and pr and overview ask the host for the login alone, todo for nothing', () => {
+  const { home, cli } = setup(JSON.stringify({ watch: { repos: { 'o/r': { path: '/tmp/o-r' } } } }));
+  const state = join(home, 'state', 'cedarloom', 'watcher');
+  mkdirSync(state, { recursive: true });
+  const list = { sensitivePaths: [], ownerPaths: {}, reviewBots: [] };
+  const pull = (number: number, mergeStateStatus: string, login: string, labels: string[]) => ({
+    number, url: `https://github.com/o/r/pull/${number}`, title: `p${number}`, author: { login }, headRefName: `b${number}`, headRefOid: 'abc', baseRefName: 'main',
+    isDraft: false, isCrossRepository: false, labels: labels.map((name) => ({ name })), mergeStateStatus, reviewDecision: '', createdAt: '2026-12-14T00:00:00Z', updatedAt: '2026-12-14T00:05:00Z',
+    checks: [{ name: 'ci', workflow: 'w', state: 'completed', conclusion: 'SUCCESS', runId: number, startedAt: '2026-12-14T00:00:00Z', completedAt: '', url: '' }],
+  });
+  writeFileSync(join(state, 'pulls.json'), JSON.stringify({
+    repos: { 'o/r': { polled: new Date(Date.now() - 20 * 60_000).toISOString(), merge: false, ...list } },
+    pulls: { 'o/r#1': pull(1, 'BLOCKED', 'me', ['cl:needs-human']), 'o/r#2': pull(2, 'CLEAN', 'me', []), 'o/r#3': pull(3, 'DIRTY', 'someone', []) },
+  }));
+  // The head repository of #1's run is not known here, which todo asks the host for.
+  writeFileSync(join(state, 'run-heads.json'), JSON.stringify({ 2: { repo: 'o/r', at: new Date().toISOString() } }));
+  const host = fakeHost(home, hostAnswer, {});
+  const local = (command: string) => JSON.parse(cli.env({ PATH: '/usr/bin:/bin' })(command, '--json', '--local').stdout);
+  const rows = ({ pullRequests }: { pullRequests: { number: number; title: string; needsOwner: string | null; followUps: number | null }[] }) => pullRequests.map((p) => [p.number, p.title, p.needsOwner, p.followUps]);
+  const mine = [[1, 'p1', 'needs-human, reason not logged', null], [2, 'p2', null, null]];
+  assert.deepEqual(rows(local('pr')), mine);
+  assert.deepEqual(rows(local('overview')), mine);
+  const asked = host.calls().map(([, operation]) => operation);
+  assert.deepEqual(asked, ['login', 'login']);
+  assert.deepEqual(local('todo').steps.filter((s: { target: string }) => s.target).map((s: { kind: string; target: string; reason: string }) => [s.kind, s.target, s.reason]), [
+    ['merge', 'o/r#2', 'green and clean, merge is off: https://github.com/o/r/pull/2'],
+    ['needs-human', 'o/r#1', 'labelled cl:needs-human: blocked'],
+  ]);
+  assert.equal(host.calls().length, 2);
 });
