@@ -105,7 +105,9 @@ export const RunActions = ({ client, run }: { client: Api; run: BenchRunSummary 
         }}
       />
       <Text size="sm" c="dimmed" mih="1.5rem" aria-live="polite">
-        {request.data !== undefined && text('ui.bench.action.done', { kind: request.data })}
+        {request.data !== undefined &&
+          (request.data !== 'stop' || run.state === 'running') &&
+          text('ui.bench.action.done', { kind: request.data })}
       </Text>
       <Modal
         opened={asked !== null}

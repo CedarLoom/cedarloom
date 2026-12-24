@@ -243,6 +243,7 @@ test('a running bench fills in without moving the page, and stops once confirmed
   await ask.getByRole('button', { name: 'Stop' }).click();
   await expect(panel.getByRole('button', { name: 'Run again' })).toBeVisible();
   expect(stops).toBe(1);
+  await expect(panel.getByText('Stopping…')).toHaveCount(0);
   expect(await topsOf(parts)).toEqual(before);
 });
 
