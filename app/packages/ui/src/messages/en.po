@@ -25,7 +25,7 @@ msgstr "{filter, select, since {Window} risk {Risk} other {Level}}"
 
 #. js-lingui-explicit-id
 msgid "ui.choices.since"
-msgstr "{since, select, 24h {Last 24 hours} 7d {Last 7 days} other {Last 30 days}}"
+msgstr "{since, select, 24h {Last 24 hours} 7d {Last 7 days} 30d {Last 30 days} other {Last 90 days}}"
 
 #. js-lingui-explicit-id
 msgid "ui.choices.risk"
@@ -1084,36 +1084,64 @@ msgid "ui.cap.lift-confirm"
 msgstr "{confirm, select, true {Lift the cap} other {Keep the cap}}"
 
 #. js-lingui-explicit-id
-msgid "ui.cost.filter"
-msgstr "{filter, select, since {Window} other {Per}}"
+msgid "ui.cost.title"
+msgstr "Cost per merged pull request"
 
 #. js-lingui-explicit-id
-msgid "ui.cost.since"
-msgstr "{since, select, 7d {Last 7 days} 30d {Last 30 days} other {Last 90 days}}"
+msgid "ui.cost.basis"
+msgstr "{unit, select, usd {The median of each week, at list prices.} other {The median of each week: input, output and cache writes.}}"
 
 #. js-lingui-explicit-id
-msgid "ui.cost.by"
-msgstr "{by, select, day {Day} other {Week}}"
+msgid "ui.cost.switch"
+msgstr "{of, select, size {Size} other {Unit}}"
 
 #. js-lingui-explicit-id
-msgid "ui.cost.section"
-msgstr "{section, select, periods {Tokens per merged change} jobs {Jobs of {period}, most tokens first} models {Tokens per merged change per model} kinds {Tokens per job kind} other {The 20 merged changes with the most tokens}}"
+msgid "ui.cost.size"
+msgstr "{size, select, all {All sizes} small {S and M} other {L}}"
+
+#. js-lingui-explicit-id
+msgid "ui.cost.unit"
+msgstr "{unit, select, usd {Dollars} other {Tokens}}"
+
+#. js-lingui-explicit-id
+msgid "ui.cost.part"
+msgstr "{part, select, build {Build} review {Review} fix {Fix} other {Other}}"
 
 #. js-lingui-explicit-id
 msgid "ui.cost.chart"
-msgstr "Tokens per merged change per agent and {by, select, day {day} other {week}}"
+msgstr "{unit, select, usd {Median cost per merged pull request and week} other {Median tokens per merged pull request and week}}"
 
 #. js-lingui-explicit-id
 msgid "ui.cost.legend"
-msgstr "Agents"
+msgstr "Parts"
 
 #. js-lingui-explicit-id
-msgid "ui.cost.empty"
-msgstr "{shown, select, yes {Hide empty periods} other {Show empty periods ({count})}}"
+msgid "ui.cost.fact"
+msgstr "{fact, select, merges {Pull requests} tenth {Most expensive tenth, from} unmerged {Never merged, in all} unknown {Left out} setting {Setting changes} other {New CedarLoom version}}"
 
 #. js-lingui-explicit-id
-msgid "ui.cost.tile"
-msgstr "{tile, select, tokens {Tokens} merges {Merged changes} per_merged {Tokens per merged change} other {First-try rate}}"
+msgid "ui.cost.changes"
+msgstr "{count, plural, one {# change} other {# changes}}"
+
+#. js-lingui-explicit-id
+msgid "ui.cost.unmerged"
+msgstr "{unit, select, usd {Work that never merged cost {cost} in these eight weeks.} other {Work that never merged took {cost} tokens in these eight weeks.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.cost.lines"
+msgstr "Dashed lines are your setting changes and new CedarLoom versions."
+
+#. js-lingui-explicit-id
+msgid "ui.cost.history"
+msgstr "See the setting changes in History"
+
+#. js-lingui-explicit-id
+msgid "ui.cost.unsized"
+msgstr "{count, plural, one {# task names no size and counts in all sizes alone.} other {# tasks name no size and count in all sizes alone.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.cost.unknown"
+msgstr "{unit, select, usd {{count, plural, one {# task is} other {# tasks are}} left out: their tokens or a price for their model are not known.} other {{count, plural, one {# task is} other {# tasks are}} left out: their tokens are not known.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.chart.week"
@@ -4034,7 +4062,7 @@ msgstr "{basis}, without {tokens} tokens that have no price"
 
 #. js-lingui-explicit-id
 msgid "ui.room"
-msgstr "{working} working, room for {more} more. Limit: {limitedBy, select, ceiling {worker limit} memory {memory} cpu {processor} load {processor load} disk {disk space} account {agent account} other {agent usage}}"
+msgstr "{working} working, room for {more} more. Limit: {limitedBy, select, ceiling {worker limit} memory {memory} cpu {processor} load {processor load} busy {processor busy, one worker may run} disk {disk space} account {agent account} other {agent usage}}"
 
 #. js-lingui-explicit-id
 msgid "ui.room.other"

@@ -207,6 +207,7 @@ const DOCUMENTS = [
   ['export', () => ['export', '--json']],
   ['measures', () => ['measures', '--json', '--since', '7d']],
   ['measures-by', () => ['measures', '--json', '--since', '7d', '--by', 'day']],
+  ['measures-cost', () => ['measures', '--cost', '--json']],
   ['measures-rows', () => ['measures', '--json', '--since', '7d', '--rows']],
   ['report', () => ['report', '--json', '--since', '7d']],
   ['doctor', () => ['doctor', '--json'], 1],

@@ -201,6 +201,7 @@ test('gitlab: every RepositoryProvider operation keeps the contract against docu
   callOp('editPullRequestBody', 'o/r', 133, 'Body');
   callOp('mergePullRequest', 'o/r', 133, SHA);
   assert.deepEqual(callOp('mergeQueue', 'o/r', 133), { required: false, queued: false, removed: null });
+  assert.throws(() => callOp('uploadPullRequestImages', 'o/r', 133, 'body.md', []), /uploads no pictures/);
   for (const op of ['stackPullRequest', 'mergeStack'] as const) assert.throws(() => callOp(op, 'o/r', 133, 134), /stacked merge requests/, op);
   callOp('disableAutoMerge', 'o/r', 133);
   callOp('enqueuePullRequest', 'o/r', 133, SHA);
