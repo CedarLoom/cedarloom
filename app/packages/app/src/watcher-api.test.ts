@@ -338,7 +338,7 @@ describe('a read that a failure or a change ends', () => {
     const before = Promise.withResolvers<string>();
     const lists: (string | Promise<string>)[] = [before.promise, ''];
     const { send, get } = await served(
-      { [LIST]: lists, 'cedarloom pause acme/site': 'paused\n' },
+      { [LIST]: lists, 'cedarloom mode acme/site watch': 'mode watch acme/site\n' },
       {},
       undefined,
       storeOf(kept),
@@ -360,7 +360,7 @@ describe('a request whose read a change interrupts', () => {
     const before = Promise.withResolvers<string>();
     const all = [IN_APP[LIST], before.promise, JSON.stringify({ repos: [] })];
     const lists = age === 0 ? all.slice(1) : all;
-    const { send, later } = await served({ [LIST]: lists, 'cedarloom pause acme/app': 'paused\n' });
+    const { send, later } = await served({ [LIST]: lists, 'cedarloom mode acme/app watch': 'mode watch acme/app\n' });
     if (age > 0) await send('GET', '/api/watcher/repos');
     later(age);
     const projects = send('GET', '/api/projects');
