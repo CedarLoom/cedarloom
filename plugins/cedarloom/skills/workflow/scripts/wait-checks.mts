@@ -5,8 +5,8 @@
 // Exit 0 once every check has ended, none failed and each check the base branch requires passed, or, where it requires none, at least one
 // passed. A required check that ended skipped or neutral passed, as the host counts it, but only where it is no draft and no workflow run of
 // the head is left to end, at two reads of it in a row; any other skipped check is none that passed. 1 when one failed or was cancelled. 2 on a usage
-// error, a failed gh or git call, or when the checks that ended gave neither for 4 minutes, as before the first one is reported, naming
-// what is missing.
+// error, a failed gh or git call, or when the checks gave neither for 4 minutes after the last check and workflow run of the head ended, as before
+// the first one is reported, naming what is missing.
 import { execFileSync } from 'node:child_process';
 import { realpathSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -72,6 +72,12 @@ export function quietHead(repository: RepositoryProvider, pr: string, repo: stri
   } catch (e) { throw new Failed(`the workflow runs of pull request ${pr} were not read: ${(e as Error).message}`); }
 }
 
+// Whether a workflow run of pull request pr's head is queued or running: the host creates a check that waits for others, as a summary
+// job, only once they ended. False where the runs cannot be read: the checks alone count then.
+function running(repository: RepositoryProvider, pr: string, repo: string): boolean {
+  try { return repository.headRuns(repo, repository.pullRequest(repo, Number(pr)).headRefOid).some((r) => r.status !== 'completed'); } catch { return false; }
+}
+
 // One line per failed or cancelled check; a CI check gives its run id for gh run view.
 function failedLines(checks: Check[]): string[] {
   return checks.filter((c) => !UNFAILED.has(c.conclusion ?? '')).map((c) =>
@@ -79,7 +85,7 @@ function failedLines(checks: Check[]): string[] {
 }
 
 // The exit code of the wait for pull request pr's checks, by host's reads, pause between two of them.
-export async function waited(pr: string, host: { checks: () => Check[]; required: () => string[]; quietHead: () => string | null }, pause: () => Promise<unknown>): Promise<number> {
+export async function waited(pr: string, host: { checks: () => Check[]; required: () => string[]; quietHead: () => string | null; running: () => boolean }, pause: () => Promise<unknown>): Promise<number> {
   let required: string[] | undefined;
   // The head the read before found no run left of: the host makes the run of a draft marked ready some seconds later.
   // shortcut: a run it makes later than one pause is missed, compare the skipped check's time with the draft's end if that happens.
@@ -87,7 +93,7 @@ export async function waited(pr: string, host: { checks: () => Check[]; required
   for (let reads = 0; ; await pause()) {
     const checks = host.checks(), before: string | null = quiet;
     quiet = null;
-    if (checks.some((c) => c.state === 'pending')) continue;
+    if (checks.some((c) => c.state === 'pending')) { reads = 0; continue; }
     const failed = failedLines(checks);
     for (const line of failed) console.log(line);
     if (failed.length) return 1;
@@ -97,6 +103,7 @@ export async function waited(pr: string, host: { checks: () => Check[]; required
       quiet = host.quietHead();
       if (quiet !== null && quiet === before) return 0;
     }
+    if (quiet === null && checks.length && host.running()) { reads = 0; continue; }
     // A head that is quiet at the last read gets the one that confirms it.
     if (++reads < MAX_READS || (quiet !== null && reads === MAX_READS)) continue;
     const missing = (required ?? []).filter((name) => !ended(checks, name));
@@ -114,7 +121,7 @@ async function main(): Promise<number> {
   if (!program) throw new Failed(`${providers.repository} CLI not found on PATH`);
   const repository = hosted(providers, runner({ program, maxBuffer: 16 << 20 })).repository;
   const repo = values.repo ?? repoHere(repository);
-  return waited(pr, { checks: () => read(repository, pr, repo), required: () => requiredOf(repository, pr, repo), quietHead: () => quietHead(repository, pr, repo) }, () => sleep(INTERVAL));
+  return waited(pr, { checks: () => read(repository, pr, repo), required: () => requiredOf(repository, pr, repo), quietHead: () => quietHead(repository, pr, repo), running: () => running(repository, pr, repo) }, () => sleep(INTERVAL));
 }
 
 const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } };

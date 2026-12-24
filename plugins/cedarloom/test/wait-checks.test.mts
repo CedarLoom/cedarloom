@@ -80,11 +80,11 @@ test('wait checks: a plan without branch rules requires none, and any other refu
   assert.equal(refused('Resource not accessible by integration'), 2);
 });
 
-// The exit code of a wait whose reads answer as reads, one after another, for a base branch that requires check; quiet is the head no run is left of. Null once they are spent.
-async function through(...reads: { checks: [name: string, conclusion: string | null][]; quiet: string | null }[]) {
+// The exit code of a wait whose reads answer as reads, one after another, for a base branch that requires check; quiet is the head no run is left of, running whether one goes on. Null once they are spent.
+async function through(...reads: { checks: [name: string, conclusion: string | null][]; quiet: string | null; running?: boolean }[]) {
   let i = 0;
   const spent = new Error('spent');
-  const host = { checks: () => { if (i === reads.length) throw spent; return reads[i]!.checks.map(([name, conclusion]) => ({ name, state: conclusion === null ? 'pending' : 'completed', conclusion, url: '' }) as Check); }, required: () => ['check'], quietHead: () => reads[i]!.quiet };
+  const host = { checks: () => { if (i === reads.length) throw spent; return reads[i]!.checks.map(([name, conclusion]) => ({ name, state: conclusion === null ? 'pending' : 'completed', conclusion, url: '' }) as Check); }, required: () => ['check'], quietHead: () => reads[i]!.quiet, running: () => reads[i]!.running ?? false };
   try { return await waited('7', host, async () => { i += 1; }); } catch (e) { if (e === spent) return null; throw e; }
 }
 
@@ -105,6 +105,12 @@ test('wait checks: a required check skipped in the draft does not pass while a r
   const early = { checks: skipped, quiet: 'a' };
   assert.equal(await through(early, { checks: skipped, quiet: null }, early, { checks: [['lint', 'SUCCESS'], ['check', null]], quiet: null }, early), null);
   assert.equal(await through(early, { checks: [['lint', 'SUCCESS'], ['check', 'FAILURE']], quiet: 'a' }), 1);
+});
+
+test('wait checks: a required check that is missing ends the wait 8 reads after the last run and check of the head ended, not while one goes on', async () => {
+  const of = (n: number, running: boolean, ...more: [string, string | null][]) => Array.from({ length: n }, () => ({ checks: [['lint', 'SUCCESS'], ...more] as [string, string | null][], quiet: null, running }));
+  assert.equal(await through(...of(7, false), ...of(9, true), ...of(7, false), ...of(1, false, ['test', null]), ...of(7, false)), null);
+  await assert.rejects(through(...of(9, true), ...of(8, false)), /the required checks check did not pass/);
 });
 
 test('wait checks: a head is quiet once its pull request is no draft and each of its runs has ended, not while one waits for an approval', () => {
