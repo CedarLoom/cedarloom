@@ -12,7 +12,7 @@ import { isFlowRun, issueHome, openFlowRuns, runFilesOf } from './runs/facts.mts
 import { startFlowRun } from './runs/start.mts';
 import { TRIAGE_QUESTION } from './runs/triage.mts';
 import { chainHeld } from './select/chains.mts';
-import { textToOwner, createLabels, labelerOf, type LabelRun, labelRunBranch, labelRunOf, takenIn, taskRisk } from './select/issue-reads.mts';
+import { textToOwner, createLabels, labelerOf, labelledIssues, type LabelRun, labelRunBranch, labelRunOf, takenIn, taskRisk } from './select/issue-reads.mts';
 import { pollTracker } from './select/ready-issues.mts';
 
 export { flowEnded, flowHooks, settleFlowRuns } from './runs/ended.mts';
@@ -44,7 +44,7 @@ export function pollLabelRuns(role: LabelRun, repo: string, clone: () => string,
   createLabels(repo, [[label, role === 'refine' ? 'A CedarLoom run refines its text, then takes this label off' : 'Shaped by a CedarLoom flow run']], poll);
   const taken = takenIn(repo);
   // shortcut: the newest 100 such issues only; page through gh api once a repository keeps more.
-  const issues = trackerOf(repo).list(repo, { state: 'open', label, limit: 100 })
+  const issues = labelledIssues(repo, label)
     .filter((i) => !taken.has(i.number) && !i.labels.some((l) => held.some((name) => sameLabel(l.name, name))));
   if (!issues.length) return note(poll, `${repo} ${role} issues`, 'none');
   const labeler = labelerOf(repo, label, poll);
@@ -105,7 +105,7 @@ export function releaseStaleClaims(repo: string, cfg: Config, poll: Poll) {
   const tracked = (n: number) => poll.jobs.some((j) => !j.handled && j.issue === n && sameRepo(homeOf(j), repo))
     || open.some((r) => (r.issue === n || r.batch?.issues.includes(n)) && sameRepo(issueHome(r), repo)) || chained.has(n)
     || Object.hasOwn(poll.takes.claims, key(repo, n));
-  for (const { number: n } of tracker.list(repo, { state: 'open', label: names.session, limit: 100 })) {
+  for (const { number: n } of labelledIssues(repo, names.session)) {
     if (tracked(n)) continue;
     try {
       const labelled = labelTimes(repo, n, true)('labeled', names.session);
