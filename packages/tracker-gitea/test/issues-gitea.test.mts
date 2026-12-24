@@ -295,7 +295,7 @@ test('gitea origins: each issue read, a missing one left out, a bot by its login
   const reply = (status: number, body: object) => JSON.stringify({ status, headers: {}, body: JSON.stringify(body) });
   const { run } = replay([reply(200, { number: 1, title: 'A', body: 'B', user: { login: 'ada' }, labels: [{ id: 1, name: 'cl:p1' }] }), reply(404, { message: 'not found' }), reply(200, { number: 3, title: 'C', body: '', user: { login: 'renovate[bot]' }, labels: [] })]);
   assert.deepEqual([...giteaIssues(run).origins('octocat/Hello-World', [1, 2, 3])], [
-    [1, { title: 'A', author: 'ada', association: null, bot: false, labels: ['cl:p1'] }],
-    [3, { title: 'C', author: 'renovate[bot]', association: null, bot: true, labels: [] }],
+    [1, { title: 'A', author: 'ada', association: null, bot: false, labels: ['cl:p1'], body: 'B' }],
+    [3, { title: 'C', author: 'renovate[bot]', association: null, bot: true, labels: [], body: '' }],
   ]);
 }));

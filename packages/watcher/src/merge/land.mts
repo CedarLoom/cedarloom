@@ -6,6 +6,7 @@ import { OWNER_KIND_NAMES, type OwnerKind } from '@cedarloom/contracts/owner-pat
 import type { ComparedFile, PullRequest } from '@cedarloom/contracts/tracker';
 import { escaped } from '@cedarloom/shared/child';
 import { gitSigns, hookFreeGit } from '@cedarloom/shared/git';
+import { heldRows } from '@cedarloom/shared/issue-text';
 import type { Taken } from '../choices.mts';
 import { comment, COMMIT, type Config, headChecks, labelsOf, message, ownerLabel, repositoryOf } from '../common.mts';
 import { chose, defaulted } from '../ends.mts';
@@ -98,7 +99,7 @@ export function baseLinks(repo: string, baseTip: string): [string, () => string]
 // The review bots (bots) are never waited on (withoutBots). A part of a stack (stacked) merges by the asynchronous merge, which the legacy
 // merge endpoints cannot do for one, and which queues it where the base has a merge queue. learn keeps the branch rules a refusal's text
 // names and returns those new to it: the next poll checks them, so only another refusal is the owner's. Returns what happened.
-export function merge(repo: string, n: number, head: string, base: string, queue: boolean, taken: () => boolean, release: (now: Pick<Pr, 'headRefName' | 'title' | 'labels'>) => Release = () => null, bots: () => string[] = () => [], stacked = false, learn: (refusal: string) => string[] = () => []): string {
+export function merge(repo: string, n: number, head: string, body: string, base: string, queue: boolean, taken: () => boolean, release: (now: Pick<Pr, 'headRefName' | 'title' | 'labels'>) => Release = () => null, bots: () => string[] = () => [], stacked = false, learn: (refusal: string) => string[] = () => []): string {
   // Read again: a check can turn red after the list was read (merge.mts does the same).
   const now = repositoryOf(repo).pullRequest(repo, n);
   // --match-head-commit pins the head only: a retargeted pull request would land on a base the file check did not use.
@@ -110,6 +111,8 @@ export function merge(repo: string, n: number, head: string, base: string, queue
   const skipped = now.isDraft ? 'a draft' : skipReason(now, false, labelsOf(repo), release(now));
   if (skipped) return `not merged: ${skipped}`;
   if (now.headRefOid !== head) return `not merged: the head moved to ${now.headRefOid}`;
+  // body: the text the gate judged. A row written since holds the merge as one there before does, on the next poll.
+  if (heldRows(now.body).join('\n') !== heldRows(body).join('\n')) return 'not merged: the Done when rows changed';
   if (checks.some((c) => c.state !== 'green') || !(mergeable(now.mergeStateStatus, own.bots) || (queue && now.mergeStateStatus === 'BEHIND'))) return 'not merged: the checks changed';
   if (taken()) return 'skip: taken';
   let failed = '', refusal = '';

@@ -1,18 +1,21 @@
 /* The Inbox: the groups as filters on the left, the rows on the right; one column on a phone. */
 .inbox {
   display: grid;
-  grid-template-columns: 10rem minmax(0, 1fr);
+  grid-template-columns: 12rem minmax(0, 1fr);
   align-items: start;
   gap: var(--cl-space-lg);
 }
 
+/* Each grid in the rail holds its column to the rail's width: an auto column grows to its longest entry, under the list. */
 .inbox-rail {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--cl-space-lg);
 }
 
 .inbox-groups ul {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 2px;
   margin: 0;
   padding: 0;
@@ -22,6 +25,11 @@
 .inbox-groups a[aria-current="page"] {
   background: var(--cl-raised);
   box-shadow: inset 2px 0 0 var(--cl-accent);
+}
+
+.inbox-groups a > :first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .inbox-rows {
@@ -92,8 +100,17 @@
   gap: var(--cl-space-sm);
 }
 
-/* The age wraps in its column; the reference and state keep one line. */
-.inbox-table td:nth-child(3),
+/* A long repository name is cut, never its number. The age wraps in its column; the state keeps one line. */
+.inbox-ref {
+  display: flex;
+}
+
+.inbox-ref > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .inbox-table td:nth-child(5) {
   overflow: hidden;
   text-overflow: ellipsis;
