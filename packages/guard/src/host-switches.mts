@@ -260,8 +260,8 @@ function otherNode(command: string, calls: string[][], start: string, env: NodeJ
 
 // An option that starts a command in another folder.
 const ELSEWHERE = /\s(?:-C|-D|--chdir|--cwd|--dir)(?![a-z-])/;
-// Whether env or sudo, which start any command, get one; in two steps, as one pattern would read a long text once per env in it.
-const startsElsewhere = (command: string) => { const at = command.search(/(?<![\w.-])(?:env|sudo)\s/); return at >= 0 && /\s(?:-C|-D|--chdir)(?![a-z-])/.test(command.slice(at)); };
+// Whether env or sudo, which start any command, get one, however quoted; in two steps, as one pattern would read a long text once per env in it.
+const startsElsewhere = (command: string) => { const text = command.replace(/["'\\]/g, ''), at = text.search(/(?<![\w.-])(?:env|sudo)\s/i); return at >= 0 && /\s(?:-C|-D|--chdir)(?![a-z-])/.test(text.slice(at)); };
 // Whether a cd leads to a folder the guard cannot tell.
 const strays = (calls: string[][], folders: string[], env: NodeJS.ProcessEnv) => calls.some((call) => { const to = cdTarget(call, env); return to !== null && !folders.some((folder) => isFolder(from(folder, to))); });
 // The texts of the settings file a host reads by path: a relative one in each folder the command's cd calls lead to that holds it, as
