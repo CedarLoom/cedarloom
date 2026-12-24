@@ -266,7 +266,8 @@ const stepsRoutes = (app: FastifyInstance, { exec, now, stored, version }: Machi
  * POST /api/watcher/poll, /api/watcher/mode, /api/projects/setting and /api/queue/move: the commands that change only the local
  * watcher and its queue. POST /api/bench/add: adds a task to a bench suite of a scope. POST /api/bench/plan and
  * /api/bench/run: plan and start a bench run of picked tasks and configurations. POST /api/score: grades the due
- * jobs of one or more tasks with the rubric judge. POST /api/features/switch: turns a feature on or off in a config scope. POST /api/answer:
+ * jobs of one or more tasks with the rubric judge. POST /api/score/mine and /api/score/wrong: keep the owner's own score of a
+ * task and their verdict on a judge's row. POST /api/features/switch: turns a feature on or off in a config scope. POST /api/answer:
  * posts the owner's choice on the open question of a todo step with `cedarloom answer`.
  */
 export const watcherRoutes = (

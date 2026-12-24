@@ -465,6 +465,9 @@ export const scores = {
       repo: APP,
       issue: 84,
       pr: 87,
+      job: 'web-84-1',
+      judged: false,
+      wrong: false,
     },
     {
       at: '2026-12-08T15:05:10.000Z',
@@ -475,6 +478,9 @@ export const scores = {
       repo: CLI,
       issue: 131,
       pr: 133,
+      job: 'cli-131-1',
+      judged: false,
+      wrong: false,
     },
     {
       at: '2026-12-07T11:30:00.000Z',
@@ -485,8 +491,13 @@ export const scores = {
       repo: null,
       issue: null,
       pr: null,
+      job: null,
+      judged: false,
+      wrong: false,
     },
   ],
+  mine: [],
+  judges: [{ judge: 'claude sonnet', tasks: 14, agreement: 0.86 }],
 };
 export const improvements = {
   window: kaizenWindow,

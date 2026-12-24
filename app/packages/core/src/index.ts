@@ -220,6 +220,10 @@ export {
   ScoreTask,
   ScoreTasks,
   ScoreUnscored,
+  JudgeWrong,
+  OwnerReason,
+  OwnerScore,
+  OwnerVerdict,
 } from './kaizen.ts';
 export { JsonValue } from './canonical-json.ts';
 export {
