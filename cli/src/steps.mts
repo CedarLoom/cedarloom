@@ -6,7 +6,7 @@ import { Usage } from './arguments.mts';
 import { below, configuredHosts, host, hostEach, installOf, type Labels, labelsFor, labelsOf, MARKETPLACE, otherIssueHosts, PLUGIN, PLUGIN_AGENTS, type PluginAgent, pluginInstall, resolving, scriptIn, VERSION, versionOf, watcherAsync } from './plugin.mts';
 import { readPolledPulls } from './polled-pulls.mts';
 import { onPath, started } from './process.mts';
-import { backText, blocked, comesBack, labelled, mergeable, mergeOn, openPrs, ownersMerge, prOf, prs, scriptGate, UNMERGEABLE } from './pulls.mts';
+import { backText, blocked, comesBack, labelled, mergeable, mergeOn, openPrs, ownersMerge, prOf, prs, readPolledOnly, scriptGate, UNMERGEABLE } from './pulls.mts';
 import { releasedTag } from './release.mts';
 import { watchedRepos } from './repositories.mts';
 import { type Doc, isObject, printable, warn } from './values.mts';
@@ -14,12 +14,12 @@ import { endedByUpdate, watcherNotes } from './watcher-state.mts';
 
 // The owner's steps: each kind finds its open steps from live state and checks one again when the script runs it. A kind with a
 // command runs in the script after a y/N, one of the merge kind in cedarloom merge instead; one with a page is printed at the script's
-// end. A new kind is one entry of TODO_KINDS.
+// end. A new kind is one entry of TODO_KINDS; local, a kind whose steps the files of this machine give.
 type OpenQuestion = { id: string; recommended?: string; options: { letter: string; label: string; recommended?: boolean }[] };
 export type Step = { kind: string; target: string; reason: string; command?: string[]; page?: string; sensitive?: string[]; unblocks?: number; createdAt?: string | null; at?: string; question?: OpenQuestion };
 // When a step last asked for the owner, where its read gives a time, and the open question of its issue or pull request.
 type Asked = { at?: string; question?: OpenQuestion };
-type Kind = { id: string; targets: (notRead: (text: string) => void, refresh?: boolean) => Promise<string[]>; open: (target: string) => Promise<string | null>; command?: (target: string) => Promise<string[] | null>; page?: (target: string) => Promise<string | null>; sensitive?: (target: string) => Promise<string[]>; createdAt?: (target: string) => Promise<string | null>; asked?: (target: string) => Promise<Asked> };
+type Kind = { id: string; targets: (notRead: (text: string) => void, refresh?: boolean) => Promise<string[]>; open: (target: string) => Promise<string | null>; command?: (target: string) => Promise<string[] | null>; page?: (target: string) => Promise<string | null>; sensitive?: (target: string) => Promise<string[]>; createdAt?: (target: string) => Promise<string | null>; asked?: (target: string) => Promise<Asked>; local?: true };
 
 // The page of the watcher's note key: of a config file it cannot read, whose errors may quote an example link, the page on the config; of a
 // red fix, the last link, as its worker's words come before the checks page; else the first link. A line without a link gets the page on the config too.
@@ -61,19 +61,19 @@ export const TODO_KINDS: Kind[] = [
   },
   {
     // A host the user config's agents name, with its CLI, whose install is missing or at another version: its workers load it.
-    id: 'host-plugin', targets: async () => configuredHosts().filter((h) => onPath(PLUGIN_AGENTS[h].program)), command: async () => ['cedarloom', 'update'],
+    id: 'host-plugin', local: true, targets: async () => configuredHosts().filter((h) => onPath(PLUGIN_AGENTS[h].program)), command: async () => ['cedarloom', 'update'],
     open: async (h) => {
       if (!Object.hasOwn(PLUGIN_AGENTS, h)) throw new Usage(`no host ${printable(h)}: one of ${Object.keys(PLUGIN_AGENTS).join(', ')}`);
       const at = installOf(h as PluginAgent)?.version; return at === VERSION ? null : `${PLUGIN} ${VERSION} is not installed in ${PLUGIN_AGENTS[h as PluginAgent].name}${at ? ` (${at} is)` : ''}, which the agents of your config name`;
     },
   },
   {
-    id: 'watcher', targets: async () => (pluginInstall() ? [''] : []), command: async () => ['cedarloom', 'start'],
+    id: 'watcher', local: true, targets: async () => (pluginInstall() ? [''] : []), command: async () => ['cedarloom', 'start'],
     open: async () => watcherStep(await watcherAsync('status')),
   },
   {
     // A green pull request the watcher leaves to the owner: cedarloom merge merges it, or, with the needs-human label, the owner by hand.
-    id: 'merge', targets: openPrs,
+    id: 'merge', local: true, targets: openPrs,
     open: async (t) => {
       const [repo, , pr] = await prOf(t);
       const l = await labelsFor(repo);
@@ -87,7 +87,7 @@ export const TODO_KINDS: Kind[] = [
     asked: async (t) => { const [repo, , pr] = await prOf(t); return labelled(pr, (await labelsFor(repo)).needsHuman) && (await resolving()).providers?.['issues'] === 'github' ? readAsked(t) : {}; },
   },
   {
-    id: 'needs-human', targets: openPrs,
+    id: 'needs-human', local: true, targets: openPrs,
     open: async (t) => {
       const [repo, n, pr] = await prOf(t);
       const l = await labelsFor(repo);
@@ -101,7 +101,7 @@ export const TODO_KINDS: Kind[] = [
   },
   {
     // A step the running watcher left to the owner (its note held for the owner), as a failed push-only run on a default branch.
-    id: 'owner', targets: async () => [...watcherNotes().values()].filter((n) => n.hold === 'owner').map((n) => n.key),
+    id: 'owner', local: true, targets: async () => [...watcherNotes().values()].filter((n) => n.hold === 'owner').map((n) => n.key),
     open: async (t) => { const n = watcherNotes().get(t.toLowerCase()); return n?.hold === 'owner' ? n.text : null; },
     page: async (t) => notePage(t, watcherNotes().get(t.toLowerCase())?.text ?? ''),
     asked: async (t) => askedAt(watcherNotes().get(t.toLowerCase())?.at),
@@ -221,6 +221,12 @@ export async function openSteps(notRead = warn, refresh = false, kinds = TODO_KI
   return found.flat().map((step) => (step.createdAt === undefined && isItemTarget(step.target)
     ? { ...step, createdAt: cachedCreated.get(step.target.toLowerCase()) ?? null }
     : step));
+}
+// The steps the watcher's last poll and the other files of this machine give, without what a read of the host adds to them: their question, and
+// the issues they unblock.
+export function localSteps(): Promise<Step[]> {
+  readPolledOnly();
+  return openSteps(warn, false, TODO_KINDS.filter((kind) => kind.local));
 }
 // steps with the open issues each one's issue or pull request blocks (unblocks: an issue's own, a pull request's summed over the issues
 // it closes), those that unblock the most first; steps without a target (setup) stay ahead, and equal ones keep their order. The reads

@@ -1,5 +1,6 @@
 import { type AppRestart } from '@cedarloom/core';
 import {
+  type AnswerStore,
   type Spawn,
   type Start,
   type Exec,
@@ -38,22 +39,30 @@ export interface Machine {
   config: ConfigRead;
   /** A monotonic clock in milliseconds, for the age of a remembered answer. */
   now: () => number;
+  /** The remembered answers that outlast this app. */
+  stored: AnswerStore;
   /** This app's version, which a refusal of a command's output shape names. */
   version: string;
   /** The app's restart at a version: the answer for the browser, and the handover to start once that answer is sent. */
   restart: (version: string) => Promise<{ answer: AppRestart; handOver?: () => void } | null>;
 }
 
-// The watch list from memory, for a read, and read now, for a write, so a clone no longer watched writes nothing.
-export const watchLists = (machine: Machine, repos: Remembered<WatchedClones>) => ({
-  read: async (): Promise<Opened<WatchedClones>> => (await repos()).answer,
-  write: (): Promise<Opened<WatchedClones>> => watchedRepos(machine.exec),
+// The watch list from memory, for a read, unless it lacks `repo`, as one watched since; and read now, for a write, so a
+// clone no longer watched writes nothing and starts no work.
+export const watchLists = (machine: Machine, repos: Remembered<WatchedClones>): Record<'read' | 'write', Listed> => ({
+  read: async (repo) => {
+    const { answer, age } = await repos();
+    // One read this second is as new as another read would be.
+    const lacks = answer.ok && age !== 0 && watchedClone(answer.value.repos, repo, rootOf) === undefined;
+    return lacks ? watchedRepos(machine.exec) : answer;
+  },
+  write: () => watchedRepos(machine.exec),
 });
-export type Listed = () => Promise<Opened<WatchedClones>>;
+export type Listed = (repo: string) => Promise<Opened<WatchedClones>>;
 
 // The real path of the clone's top of the watched repository `repo` names in the list `listed` gives, or its refusal.
 export const cloneRoot = async (listed: Listed, repo: string): Promise<Opened<string>> => {
-  const list = await listed();
+  const list = await listed(repo);
   if (!list.ok) return list;
   const found = watchedClone(list.value.repos, repo, rootOf);
   return found === undefined
