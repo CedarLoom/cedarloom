@@ -58,6 +58,7 @@ case "$*" in
   *"/comments --jq"* | *"/comments --paginate"* | */dependencies/*) ;;
   "api repos/o/a/issues/2 "*) echo '{"number":2,"title":"Issue 2","state":"OPEN","labels":[{"name":"cl:ready-for-agent"},{"name":"cl:risk:elevated"}],"repo":"o/a","pullRequest":false,"author":"me","association":"OWNER","body":"Body 2","at":"2026-12-01T00:00:00Z","url":"https://github.com/o/a/issues/2"}' ;;
   "api repos/o/a/issues/4 "*) echo '{"number":4,"title":"Issue 4","state":"OPEN","labels":[{"name":"cl:ready-for-agent"}'"$risk4"'],"repo":"o/a","pullRequest":false,"author":"me","association":"OWNER","body":"Body 4","at":"2026-12-01T00:00:00Z","url":"https://github.com/o/a/issues/4"}' ;;
+  "api repos/o/a/issues/5 "*) echo '{"number":5,"title":"Issue 5","state":"OPEN","labels":[],"repo":"o/a","pullRequest":false,"author":"x","association":"NONE","body":"Body 5","at":"2026-12-01T00:00:00Z","url":"https://github.com/o/a/issues/5"}' ;;
   "api repos/o/a/issues/9 "*) echo '{"number":9,"title":"Part 9","state":"OPEN","labels":[{"name":"cl:deferred"}],"repo":"o/a","pullRequest":false,"author":"me","association":"OWNER","body":"Body 9","at":"2099-01-01T00:00:00Z","url":"https://github.com/o/a/issues/9"}' ;;
   "api repos/o/a/issues/8 "*) echo 'HTTP 404: Not Found' >&2; exit 1 ;;
   "api repos/o/a/issues/6 "*) echo '{"number":6,"title":"Part 6","state":"OPEN","labels":[],"repo":"o/a","pullRequest":false,"author":"me","association":"OWNER","body":"Body 6","at":"2099-01-01T00:00:00Z","url":"https://github.com/o/a/issues/6"}' ;;
@@ -230,9 +231,9 @@ test('batch end: a batch run whose ready check refused one issue gives that one 
 // The Shape run of builtin/full on issue n of o/a that ended done, its file step naming filed where given and an earlier step naming
 // earlier, settled by the watcher's end of a flow run (runs/ended.mts flowEnded).
 let shaped = 0;
-const shapeEnded = (n: number, filed?: number[], earlier?: number[], batch?: { issues: number[]; hardFiles: number }) => {
+const shapeEnded = (n: number, filed?: number[], earlier?: number[], batch?: { issues: number[]; hardFiles: number }, next = 'builtin/implement-review') => {
   const runId = `flow-${Date.now()}-${(++shaped).toString(16).padStart(8, '0')}`;
-  appendEvent(runId, { event: 'run.started', repo: 'o/a', template: 'builtin/shape', risk: 'routine', issue: n, pr: null, branch: `shape/${n}`, taskKeys: [`o/a#${n}`, ...(batch ? batch.issues.map((m) => `o/a#${m}`) : [])], ...(batch ? { batch } : {}), chainOf: 'builtin/full', next: ['builtin/implement-review'] });
+  appendEvent(runId, { event: 'run.started', repo: 'o/a', template: 'builtin/shape', risk: 'routine', issue: n, pr: null, branch: `shape/${n}`, taskKeys: [`o/a#${n}`, ...(batch ? batch.issues.map((m) => `o/a#${m}`) : [])], ...(batch ? { batch } : {}), chainOf: 'builtin/full', next: [next] });
   if (batch) {
     const file = join(root, `batch-${shaped}.json`);
     writeFileSync(file, JSON.stringify(batch.issues.map((number) => ({ number, title: `Issue ${number}`, body: `Body ${number}` }))));
@@ -316,6 +317,21 @@ test('chain last step: what an earlier step filed starts nothing when the step t
   run();
   assert.deepEqual(followers(parent), [[2, 'builtin/implement-review', 1, 'builtin/full', []]]);
   stopAll();
+}));
+
+test('chain refused: the run\'s own issue goes to the owner with the reason where the next flow is gone or its own text does not count, and one that is gone does not', () => withOrigin(() => {
+  configure({ host: { maxWorkers: 3 }, repo: {} }, false);
+  const sent = (n: number, next?: string) => {
+    const parent = shapeEnded(n, undefined, undefined, undefined, next);
+    writeFileSync(calls, '');
+    run();
+    assert.deepEqual([followers(parent), Object.hasOwn(JSON.parse(readFileSync(join(dir, 'unsettled.json'), 'utf8')), parent)], [[], false]);
+    const said = readFileSync(calls, 'utf8').split('\n');
+    return [said.includes(`api -X POST repos/o/a/issues/${n}/labels -f labels[]=cl:needs-human`), said.filter((l) => l.startsWith('> ')).map((l) => l.slice(0, 40))];
+  };
+  assert.deepEqual(sent(2, 'gone-flow'), [true, ['> #2: flow template gone-flow: not found']]);
+  assert.deepEqual(sent(5), [true, ['> #5: its title and body are not by trus']]);
+  assert.deepEqual(sent(8), [false, []]);
 }));
 
 test('chain hold: a filed part on hold waits for its Implement with review run, and the chain run stays pending', () => withOrigin(() => {

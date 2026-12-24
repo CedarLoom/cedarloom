@@ -1,4 +1,5 @@
 // Flow chains: the next flow of an issue whose run ended, and the claims a chain holds.
+import { homedir } from 'node:os';
 import { FlowValidationError } from '@cedarloom/config/flow';
 import type { Item } from '@cedarloom/contracts/tracker';
 import { FlowNotFoundError } from '@cedarloom/flow/flows';
@@ -25,8 +26,8 @@ type Carried = { number: number; title: string; body: string; risk: Risk };
 // must count (issue-trust.mts), no other run may hold it, and one not the run's own must carry neither cl:session nor cl:needs-human. The run's own
 // issue still carries cl:session, which its run kept for this start (flowEnded). A start waits, tried again next poll, while the issue
 // is deferred, an open issue blocks it, the owner's ready.before step holds it, or it cannot be read or started now; one refused is
-// logged and given up. Once none is left, the run's own issue that no run holds loses its claim, and the end settles. The runs start
-// at once, each claimed as a ready issue's is; each step waits for room as its turn comes (queueFlowSteps).
+// logged and given up. Once none is left, the run's own issue that no run holds loses its claim, and goes to the owner where the next
+// flow refused a start or the issue's own text does not count, and the end settles. The runs start at once, each claimed as a ready issue's is; each step waits for room as its turn comes (queueFlowSteps).
 export function followChains(repo: string, clone: () => string, base: string, cfg: Config, writes: (login: string | undefined) => boolean, poll: Poll) {
   const labels = labelsOf(repo);
   const trust = issueTrust({ repo, home: repo, cfg, appBot: poll.appBot, writes });
@@ -41,13 +42,19 @@ export function followChains(repo: string, clone: () => string, base: string, cf
     const since = last?.startedAt ?? parent.startedAt ?? '';
     const children = () => listRuns({ only: isFlowRun }).runs.filter((r) => r.parentRunId === parent.runId);
     let waits = false;
+    // Why the chain goes on no more, for the owner.
+    const refused: string[] = [];
     for (const n of named) {
       if (children().some((r) => r.issue === n)) continue;
       const why = linkRefusal(repo, n, own, since, labels, trust);
       let hold: string | null = null;
       if (typeof why !== 'string') try { hold = linkHold(repo, n, why, cfg, labels.deferred, linkRisk(repo, why, parent)); } catch (e) { hold = `its blockers not read: ${message(e)}`; }
       if (why === 'wait' || hold !== null) { waits = true; if (hold !== null) note(poll, `${repo}#${n}`, `the ${next} run after flow run ${parent.runId} waits: ${hold}`); continue; }
-      if (typeof why === 'string') { note(poll, `${repo}#${n}`, `no ${next} run after flow run ${parent.runId}: ${why}`, 'warn'); continue; }
+      if (typeof why === 'string') {
+        note(poll, `${repo}#${n}`, `no ${next} run after flow run ${parent.runId}: ${why}`, 'warn');
+        if (n === own && why === UNTRUSTED) refused.push(`#${n}: ${why}`);
+        continue;
+      }
       // A batch's chain goes on with the batch where its first issue does: its other issues are read again, and one that is gone, closed,
       // taken, held or critical now stays out (the cleanup below gives it to the owner); one not read waits as the first issue would.
       const carried: Carried[] = [];
@@ -63,18 +70,26 @@ export function followChains(repo: string, clone: () => string, base: string, cf
         carried.push({ number: m.number, title: read.title, body: read.body, risk });
       }
       if (late) { waits = true; continue; }
-      if (!startLink(repo, n, why, parent, carried, clone, base, cfg, poll)) waits = true;
+      const started = startLink(repo, n, why, parent, carried, clone, base, cfg, poll);
+      if (started === false) waits = true;
+      else if (started !== true) refused.push(`#${n}: ${started}`);
     }
     if (waits) continue;
     try {
-      if (!openFlowRuns().some((r) => r.issue === own && sameRepo(issueHome(r), repo))) dropLabel(repo, own, 'issue', labels.session);
+      // Once: a poll that fails to settle the end below posts no second comment.
+      const hand = (n: number, why: string, queued: boolean, detail: string | null) => {
+        const said = trackerOf(repo).comments(repo, n, false).some((p) => byAgent(p.body) && p.body?.startsWith(`${why},`));
+        toOwner(repo, n, said ? null : why, labels.ready, queued, detail);
+      };
+      if (!openFlowRuns().some((r) => r.issue === own && sameRepo(issueHome(r), repo))) {
+        dropLabel(repo, own, 'issue', labels.session);
+        if (refused.length) hand(own, `Flow run ${parent.runId} ended, and the next flow of its chain, ${next}, did not start`, parent.queued, refused.join('\n'));
+      }
       // A batch's other issues that no next run took on (the first issue was split into parts) go to the owner.
       for (const m of parent.batch?.issues ?? []) {
         if (openFlowRuns().some((r) => (r.issue === m || r.batch?.issues.includes(m)) && sameRepo(issueHome(r), repo))) continue;
         dropLabel(repo, m, 'issue', labels.session);
-        const why = `Flow run ${parent.runId} of batch with #${own} ended, and its chain went on without this issue; \`cedarloom run show ${parent.runId}\` says more`;
-        const said = trackerOf(repo).comments(repo, m, false).some((p) => byAgent(p.body) && p.body?.startsWith(`${why},`));
-        toOwner(repo, m, said ? null : why, labels.ready, false, null);
+        hand(m, `Flow run ${parent.runId} of batch with #${own} ended, and its chain went on without this issue; \`cedarloom run show ${parent.runId}\` says more`, false, null);
       }
       unsettled(parent.runId, true);
     } catch (e) { note(poll, at, `flow run ${parent.runId}: its chain's end not settled, tried again next poll: ${message(e)}`, 'warn'); }
@@ -93,9 +108,9 @@ export function chainHeld(repo: string): Set<number> {
 }
 // A next run's risk class: its issue's (taskRisk), never below chain run parent's, as a worker filed the issue.
 const linkRisk = (repo: string, item: Item, parent: RunState): Risk => higher(taskRisk(repo, item.labels.map((l) => l.name)), parent.risk ?? 'routine');
-// Starts the next flow of chain run parent on issue n of repo, as read now (item), and claims the issue; false where the start failed
-// other than by a refusal, so the next poll tries again.
-function startLink(repo: string, n: number, item: Item, parent: RunState, carried: Carried[], clone: () => string, base: string, cfg: Config, poll: Poll): boolean {
+// Starts the next flow of chain run parent on issue n of repo, as read now (item), and claims the issue; why, for a comment
+// without this machine's paths, where the start is refused, and false where it failed otherwise, so the next poll tries again.
+function startLink(repo: string, n: number, item: Item, parent: RunState, carried: Carried[], clone: () => string, base: string, cfg: Config, poll: Poll): string | boolean {
   const next = parent.next[0]!, labels = item.labels.map((l) => l.name);
   const branch = branchOf(branchStem(null, n), item.title, labels);
   try {
@@ -108,7 +123,10 @@ function startLink(repo: string, n: number, item: Item, parent: RunState, carrie
     return true;
   } catch (e) {
     // A refused start (its template gone or invalid, its branch or worktree) is given up; any other is tried again.
-    if (e instanceof FlowValidationError || e instanceof FlowNotFoundError) { note(poll, `${repo}#${n}`, `no ${next} run after flow run ${parent.runId}: ${message(e)}`, 'warn'); return true; }
+    if (e instanceof FlowValidationError || e instanceof FlowNotFoundError) {
+      note(poll, `${repo}#${n}`, `no ${next} run after flow run ${parent.runId}: ${message(e)}`, 'warn');
+      return e.message.replaceAll(clone(), 'the clone').replaceAll(homedir(), '~');
+    }
     note(poll, `${repo}#${n}`, `the ${next} run after flow run ${parent.runId} not started, tried again next poll: ${message(e)}`, 'warn');
     return false;
   }
