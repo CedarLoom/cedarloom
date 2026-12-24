@@ -2,7 +2,7 @@
 import { modelFloors, Refused, resolveConfig } from '@cedarloom/config/config';
 import { type Selected, type SelectInput, selectTemplate } from '@cedarloom/config/flow-select';
 import { type PickedTrigger, triggerState } from '@cedarloom/config/triggers';
-import { effectiveGateFor, exitsOf, labelRisk, type Flow, type FlowLayer, type FlowStep, type FlowTemplate, FlowValidationError, GATE_FIELDS, type InstructionFile, isAgentStep, looser, type ModelFloor, resolveStaticScript, type TransitionOutcome, verifyPlaceholders, whenUnmet } from '@cedarloom/config/flow';
+import { effectiveGateFor, exitsOf, labelRisk, type Flow, type FlowLayer, type FlowStep, type FlowTemplate, FlowValidationError, GATE_FIELDS, type InstructionFile, isAgentStep, looser, type ModelFloor, resolveStaticScript, runHashOf, type TransitionOutcome, verifyPlaceholders, whenUnmet } from '@cedarloom/config/flow';
 import { type OverrideStep, overrideSteps, REVIEWS } from '@cedarloom/config/model-override';
 import { compileFlow, type FlowPlan } from '@cedarloom/flow/flow-plan';
 import { FlowNotFoundError, loadFlowAtRef, loadFlowById } from '@cedarloom/flow/flows';
@@ -69,7 +69,7 @@ export function planOf(template: string, project: string, repo: string, risk: Ri
   check(plan.steps, false);
   // The placeholders hold for the plan the run follows, from its own entry: its risk drops steps, and a start past the entry skips some.
   verifyPlaceholders(plan.steps, entry ?? plan.entry, `template ${template}: `, new Map(), new Map(loaded.instructions.map((i) => [i.step, i.text])));
-  return { plan, planHash: loaded.planHash, layer: loaded.layer, instructions: loaded.instructions };
+  return { plan, planHash: plan.planHash, layer: loaded.layer, instructions: loaded.instructions };
 }
 
 // Where a pick reads a project template: the commit ref of the repository in git's folder, held to flow's gates (packages/flow/src/flows.mts loadFlowAtRef).
@@ -82,7 +82,10 @@ export const pickAt = (clone: string, base: string, repo: string): PickAt => {
 
 // The template of id a flow run follows (planOf), as the repository's commit holds it; one it cannot load throws FlowValidationError.
 export function pickable(id: string, flow: Flow, at: PickAt): { template: FlowTemplate; planHash: string } {
-  try { return loadFlowAtRef(id, { ...at, flow }); } catch (e) { throw new FlowValidationError(`template ${id}: ${message(e).split('\n')[0] ?? ''}`); }
+  try {
+    const { template } = loadFlowAtRef(id, { ...at, flow });
+    return { template, planHash: runHashOf(template) };
+  } catch (e) { throw new FlowValidationError(`template ${id}: ${message(e).split('\n')[0] ?? ''}`); }
 }
 
 // The template and step a run of the repository whose config is flow follows (packages/config/src/flow-select.mts selectTemplate). Every rule's pick,
