@@ -195,7 +195,6 @@ describe('the last answer of a slow read', () => {
 describe('the reads that crawl GitHub', () => {
   it.each([
     ['/api/todo', 'cedarloom todo --json', '{"steps":[]}', { steps: [], findings: [] }],
-    ['/api/watcher', 'cedarloom status', 'watcher: running\n', { output: 'watcher: running\n' }],
     [
       '/api/watcher/repos',
       'cedarloom watch list --json',
@@ -597,14 +596,7 @@ describe("a setting of a repository's own watch entry", () => {
   });
 });
 
-describe('the watcher routes that read gh and check their input', () => {
-  it('searches the needs-owner pull requests of each owner the query names', async () => {
-    const search =
-      'gh search prs --label needs-owner --state open --owner acme --json repository,number,title,url --limit 100';
-    const { send } = await served({ [search]: '[]' });
-    expect(await send('GET', '/api/needs-owner?owner=acme')).toEqual([200, { pullRequests: [] }]);
-  });
-
+describe('the watcher routes that check their input', () => {
   it('runs nothing for a repository name a command could take for a flag', async () => {
     const { send, ran } = await served({});
     expect(await send('POST', '/api/watcher/mode', { repo: '--help/x', workMode: 'build' })).toEqual([
@@ -712,20 +704,6 @@ describe('the watcher reads', () => {
         findings: [],
       },
     ]);
-  });
-
-  it('answers 502 for a status that exits 1 and still reads the log lines and the workers', async () => {
-    const { send } = await served({
-      'cedarloom status': '',
-      'cedarloom logs -n 20': 'polled acme/site\n',
-      'cedarloom list': 'no workers\n',
-    });
-    expect(await send('GET', '/api/watcher')).toEqual([
-      502,
-      { code: 'command.failed', params: { command: 'cedarloom status', exitCode: 1, message: null } },
-    ]);
-    expect(await send('GET', '/api/watcher/logs')).toEqual([200, { output: 'polled acme/site\n' }]);
-    expect(await send('GET', '/api/watcher/list')).toEqual([200, { output: 'no workers\n' }]);
   });
 });
 
@@ -2566,17 +2544,17 @@ describe('POST /api/fix', () => {
     expect(commands(ran)).toEqual(['poll']);
   });
 
-  it('forgets the remembered watcher status after a successful watcher-stop or watcher-start', async () => {
+  it('forgets the remembered reads after a successful watcher-stop or watcher-start', async () => {
     const { get, send } = await served({
-      'cedarloom status': ['running\n', 'stopped\n', 'running again\n'],
+      [DOCTOR]: ['pass', 'fail', 'warn'].map((status) => JSON.stringify(checks(status))),
       'cedarloom stop': 'watcher: stopped\n',
       'cedarloom start': 'watcher: started\n',
     });
-    expect(await get('/api/watcher')).toEqual([200, { output: 'running\n' }, '0', undefined]);
+    expect(await get('/api/setup')).toEqual([200, checks('pass'), '0', undefined]);
     expect(await send('POST', '/api/fix', { kind: 'watcher-stop' })).toEqual([200, { output: 'watcher: stopped\n' }]);
-    expect(await get('/api/watcher')).toEqual([200, { output: 'stopped\n' }, '0', undefined]);
+    expect(await get('/api/setup')).toEqual([200, checks('fail'), '0', undefined]);
     expect(await send('POST', '/api/fix', { kind: 'watcher-start' })).toEqual([200, { output: 'watcher: started\n' }]);
-    expect(await get('/api/watcher')).toEqual([200, { output: 'running again\n' }, '0', undefined]);
+    expect(await get('/api/setup')).toEqual([200, checks('warn'), '0', undefined]);
   });
 
   it('rejects unknown fix kinds, an update, which runs only with the version check of POST /api/cli/update, or flag-like config values with 400 and runs nothing', async () => {

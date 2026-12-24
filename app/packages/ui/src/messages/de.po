@@ -13,7 +13,7 @@ msgstr "Wird geladen"
 
 #. js-lingui-explicit-id
 msgid "ui.reading"
-msgstr "{reads, select, pulls {Liest Pull Requests von GitHub} steps {Liest Ihre Schritte von GitHub} checks {Liest die Prüfungen von cedarloom doctor} repos {Liest die beobachteten Repositorys aus cedarloom watch list} owner {Sucht auf GitHub Pull Requests mit dem Label needs-owner} status {Liest den Status des Watchers von GitHub} logs {Liest die letzten Logzeilen des Watchers} list {Liest die Worker des Watchers} other {{reads}}}"
+msgstr "{reads, select, pulls {Liest Pull Requests von GitHub} steps {Liest Ihre Schritte von GitHub} checks {Liest die Prüfungen von cedarloom doctor} repos {Liest die beobachteten Repositorys aus cedarloom watch list} logs {Liest die letzten Logzeilen des Watchers} other {{reads}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.health.tab"
@@ -101,7 +101,7 @@ msgstr "Erneut versuchen"
 
 #. js-lingui-explicit-id
 msgid "ui.view"
-msgstr "{view, select, accounts {Konten} history {Verlauf} projects {Projekte} steps {Ihre Schritte} board {Board} pulls {Pull Requests} inbox {Eingang} home {Start} queue {Warteschlange} tasks {Aufgaben} cost {Kosten} flows {Flows} triggers {Auslöser} metrics {Metriken} bench {Bench} health {Systemzustand} kaizen {Kaizen} usage {Nutzungsbericht} groups {Kosten je Gruppe} plugins {Plugins} settings {Einstellungen} other {{view}}}"
+msgstr "{view, select, accounts {Konten} history {Verlauf} projects {Projekte} steps {Ihre Schritte} board {Board} pulls {Pull Requests} inbox {Eingang} home {Start} queue {Warteschlange} tasks {Aufgaben} cost {Kosten} flows {Flows} triggers {Auslöser} metrics {Metriken} bench {Bench} health {Systemzustand} kaizen {Kaizen} usage {Nutzungsbericht} groups {Kosten je Gruppe} plugins {Plugins} settings {Einstellungen} measures {Metriken und Nutzung} runs {Läufe} all {Alle Einstellungen} features {Features} agents {Agenten} config {Konfiguration} extensions {Erweiterungen} display {Anzeige} other {{view}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.doctor.status"
@@ -360,43 +360,7 @@ msgid "ui.steps.script"
 msgstr "Dieser Befehl schreibt alle offenen Schritte als ein Bash-Skript, das jeden Schritt erneut prüft und vor dem Ausführen nachfragt:"
 
 #. js-lingui-explicit-id
-msgid "ui.shortcuts.local"
-msgstr "Die Schaltflächen auf dieser Seite ändern nur den Watcher auf diesem Rechner."
-
-#. js-lingui-explicit-id
-msgid "ui.shortcuts.report"
-msgstr "Nutzungsbericht"
-
-#. js-lingui-explicit-id
-msgid "ui.shortcuts.open-report"
-msgstr "Nutzungsbericht öffnen"
-
-#. js-lingui-explicit-id
-msgid "ui.shortcuts.watcher"
-msgstr "Watcher"
-
-#. js-lingui-explicit-id
-msgid "ui.shortcuts.logs"
-msgstr "Letzte Protokollzeilen"
-
-#. js-lingui-explicit-id
-msgid "ui.shortcuts.list"
-msgstr "Worker, Koordinatoren und geplante Läufe"
-
-#. js-lingui-explicit-id
-msgid "ui.shortcuts.needs-owner"
-msgstr "Offene Pull Requests mit dem Label needs-owner"
-
-#. js-lingui-explicit-id
-msgid "ui.shortcuts.repos"
-msgstr "Beobachtete Repositorys"
-
-#. js-lingui-explicit-id
-msgid "ui.shortcuts.none"
-msgstr "Keine."
-
-#. js-lingui-explicit-id
-msgid "ui.shortcuts.command"
+msgid "ui.palette.command"
 msgstr "{command, select, poll {Jetzt abfragen} other {{command}}}"
 
 #. js-lingui-explicit-id
@@ -697,7 +661,7 @@ msgstr "Ansichten schließen"
 
 #. js-lingui-explicit-id
 msgid "ui.nav.group"
-msgstr "{group, select, work {Arbeit} monitor {Überwachung} extensions {Erweiterungen} links {Links} other {Einrichtung}}"
+msgstr "{group, select, work {Arbeit} automate {Automatisieren} improve {Verbessern} system {System} extensions {Erweiterungen} other {Links}}"
 
 #. js-lingui-explicit-id
 msgid "ui.extension.from"
@@ -1708,10 +1672,6 @@ msgid "ui.health.reason"
 msgstr "{key, select, blocked {Durch ein Issue blockiert} starts_after {Startet nach einem anderen Issue} overlap {Ändert Dateien, die ein laufender Worker ändert} red_branch {Wartet auf einen roten Standardzweig} rate_limit {GitHub-Ratenlimit} paused {Vom Arbeitsmodus gehalten} conflict_follow_up {Eine Konflikt-Nacharbeit läuft} machine {Speicher, Prozessor, Last oder Platte der Maschine} usage {Nutzungsspielraum} worker_cap {Worker-Obergrenze} limit {Eine andere Grenze} other {{reason}}}"
 
 #. js-lingui-explicit-id
-msgid "ui.settings.tab"
-msgstr "{tab, select, settings {Alle Einstellungen} features {Features} agents {Agenten} config {Konfiguration} shortcuts {Kurzwege} extensions {Erweiterungen} other {{tab}}}"
-
-#. js-lingui-explicit-id
 msgid "ui.settings.all"
 msgstr "Jede Einstellung, die Ihre Benutzerkonfiguration enthalten darf, für jedes Projekt auf diesem Rechner, mit ihrem Wert und ihrem Standard. Speichern führt cedarloom config set aus, das das Ergebnis prüft und die Datei davor als .bak-Datei behält; „Standard verwenden“ nimmt den Wert wieder heraus. Eine Änderung, die die Sicherheit oder das Mergen betrifft, fragt vorher nach. Was ein einzelnes Projekt oder eine Organisation setzt, steht auf ihrer Seite unter Projekte. Die Beschreibungen stammen von cedarloom, auf Englisch."
 
@@ -2497,7 +2457,7 @@ msgstr "{action} ausführen?"
 
 #. js-lingui-explicit-id
 msgid "ui.palette.keywords"
-msgstr "{link, select, bug {problem issue meldung feedback github} releases {version änderungen hinweise release} repo {github repository quelltext cedarloom} support {sponsor spenden geld} theme {design wechseln farbe dunkel hell} doctor {prüfungen gesundheit diagnose einrichtung} other {{link}}}"
+msgstr "{link, select, bug {problem issue meldung feedback github} releases {version änderungen hinweise release} repo {github repository quelltext cedarloom} support {sponsor spenden geld} theme {design wechseln farbe dunkel hell} doctor {prüfungen gesundheit diagnose einrichtung} display {theme design dunkel hell nutzung % genutzt % übrig} other {{link}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.repo.github"
@@ -4190,3 +4150,11 @@ msgstr "Unbekannt"
 #. js-lingui-explicit-id
 msgid "ui.pull.tile"
 msgstr "{tile, select, follow_ups {Nacharbeiten} cost {Kosten bisher (Schätzung)} cost_running {Ohne den laufenden Worker} score {Punktzahl} score_open {Steht nach Merge oder Schließen fest} other {{tile}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.display.about"
+msgstr "Wie die App in diesem Browser aussieht. Eine Änderung zeigt sich sofort und bleibt in diesem Browser."
+
+#. js-lingui-explicit-id
+msgid "ui.display.theme"
+msgstr "Design"

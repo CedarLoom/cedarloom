@@ -14,7 +14,6 @@ import { ShowAll } from './show-all.tsx';
 import { itemOf } from './starts.tsx';
 import { TaskFilters, valueText } from './task-filters.tsx';
 import { statusText, TaskDetail } from './task.tsx';
-import { TemplateRuns } from './template-runs.tsx';
 import { durationText, numberText, percentText, tokensText } from './task-format.ts';
 import { StatusBadge } from './badge.tsx';
 import { When } from './when.tsx';
@@ -104,9 +103,9 @@ const taskRow = (task: Task, open: (key: string) => void, left: string | null): 
 const useVisit = (): number =>
   useRouterState({ select: ({ resolvedLocation, location }) => (resolvedLocation ?? location).state['__TSR_index'] });
 
-// The list, its filters and order from the address, of one read; a task's button opens its detail. The list is last, below `templates`, as
+// The list, its filters and order from the address, of one read; a task's button opens its detail. The list is last, as
 // a filter changes its length and must move nothing else.
-const Dashboard = ({ tasks, templates }: { tasks: Task[]; templates: ReactNode }): ReactNode => {
+const Dashboard = ({ tasks }: { tasks: Task[] }): ReactNode => {
   // When the read arrived: the shares of a running task are those of that time.
   const [now] = useState(Date.now);
   const search = useSearch({ from: '/tasks' });
@@ -147,7 +146,6 @@ const Dashboard = ({ tasks, templates }: { tasks: Task[]; templates: ReactNode }
       />
       <TaskTiles tasks={listed} />
       <Trends weeks={weekly(listed, tasks)} />
-      {templates}
       <ShowAll items={listed} count={Math.max(FIRST, leftAt + 1)}>
         {(first) => (
           <Listing
@@ -170,12 +168,7 @@ export const Tasks = ({ client }: { client: Api }): ReactNode => (
   <Load queryKey={['tasks']} request={() => client.GET('/api/tasks')}>
     {({ tasks }) => (
       <Scoped refs={tasks.map(({ repo }) => repo)}>
-        {(keep) => (
-          <Dashboard
-            tasks={tasks.filter(({ repo }) => keep(repo))}
-            templates={<TemplateRuns client={client} keep={keep} />}
-          />
-        )}
+        {(keep) => <Dashboard tasks={tasks.filter(({ repo }) => keep(repo))} />}
       </Scoped>
     )}
   </Load>

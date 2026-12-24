@@ -97,11 +97,6 @@ test('the Tasks view sorts and filters the tasks and shows weekly trends', async
     '2026-11-30450%3.9M',
     '2026-12-0799100%1M',
   ]);
-  // Each template's ended runs: its failure rate, mean run time and run count.
-  await expect(panel.getByRole('row', { name: /^default/ })).toContainText('50%20 min2');
-  await expect(panel.getByRole('row', { name: /^quick/ })).toContainText('0%5 min1');
-  await panel.getByRole('button', { name: 'Failure rate' }).click();
-  await expect(panel.getByRole('row', { name: /^(default|quick)/ }).first()).toContainText('quick');
   await accessibleInBoth(page);
   // The list of tasks.
   const listed = panel.getByRole('table').filter({ has: page.getByRole('columnheader', { name: 'Outcome' }) });

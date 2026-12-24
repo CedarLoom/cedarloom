@@ -43,6 +43,9 @@ const limitedUsage = {
 
 const compatOk = { status: 'ok', version: '0.15.0', app: '0.15.0' };
 
+const listScrolls = (page: Page): Promise<boolean> =>
+  page.locator('.side-scroll').evaluate((el) => el.scrollHeight > el.clientHeight);
+
 const checkPinnedSidebar = async (page: Page, width: number, height: number): Promise<void> => {
   await page.setViewportSize({ width, height });
   const brand = page.locator('.brand');
@@ -50,13 +53,9 @@ const checkPinnedSidebar = async (page: Page, width: number, height: number): Pr
   const brandBefore = await boxOf(brand);
   const footerBox = await boxOf(footer);
   const bugBox = await boxOf(footer.getByRole('link', { name: 'Report a bug' }));
-  const themeBox = await boxOf(footer.getByRole('button', { name: /theme$/ }));
   expect(footerBox.y + footerBox.height).toBeLessThanOrEqual(height);
-  expect(themeBox.y + themeBox.height).toBeLessThanOrEqual(height);
-  expect(Math.abs(bugBox.height - themeBox.height)).toBeLessThanOrEqual(1);
-  expect(Math.abs(bugBox.width - themeBox.width)).toBeLessThanOrEqual(1);
-  const overflows = await page.locator('.side-scroll').evaluate((el) => el.scrollHeight > el.clientHeight);
-  expect(overflows).toBe(true);
+  expect(bugBox.y + bugBox.height).toBeLessThanOrEqual(height);
+  expect(await listScrolls(page)).toBe(true);
   await viewLink(page, 'Settings').scrollIntoViewIfNeeded();
   const settingsBox = await boxOf(viewLink(page, 'Settings'));
   expect(settingsBox.y + settingsBox.height).toBeLessThanOrEqual(footerBox.y + 1);
@@ -76,8 +75,8 @@ const checkPalette = async (page: Page, bugHref: string): Promise<void> => {
   // Without a query each group shows its first four entries and a row for the rest.
   const viewGroup = list.getByRole('group', { name: 'View' });
   await expect(viewGroup.getByRole('option')).toHaveCount(5);
-  await viewGroup.getByRole('option', { name: /Show all \(17\)/ }).click();
-  await expect(viewGroup.getByRole('option')).toHaveCount(17);
+  await viewGroup.getByRole('option', { name: /Show all \(25\)/ }).click();
+  await expect(viewGroup.getByRole('option')).toHaveCount(25);
   await search.fill('> bug');
   expect((await boxOf(palette.locator('.palette-list'))).height).toBe(listBefore.height);
   await expect(list.getByRole('option')).toHaveCount(1);
@@ -109,18 +108,13 @@ const DRAWER_LINKS = [
   'Inbox',
   'Board',
   'Pull requests',
-  'Projects',
-  'History',
   'Tasks',
-  'Cost',
+  'Projects',
   'Flows',
-  'Triggers',
-  'Metrics',
-  'Bench',
-  'Health',
   'Kaizen',
-  'Accounts',
-  'Plugins',
+  'Bench',
+  'Metrics and usage',
+  'Health',
   'Settings',
   'GitHub',
   'Support this project',
@@ -135,22 +129,23 @@ test('the token in the fragment opens the session, leaves the address and each v
   await page.goto(target.url);
   await expect(page).toHaveURL(new URL('/', target.url).href);
   await expect(viewLink(page, 'Home')).toHaveAttribute('aria-current', 'page');
-  await viewLink(page, 'History').click();
-  await expect(page.getByRole('main').getByRole('heading', { level: 1, name: 'History' })).toBeVisible();
+  await viewLink(page, 'Tasks').click();
+  await expect(page.getByRole('main').getByRole('heading', { level: 1, name: 'Tasks' })).toBeVisible();
   await accessible(page);
   await opened(page, '/bench', 'Bench');
   await accessible(page);
-  await opened(page, '/history', 'History');
+  await opened(page, '/history', 'Tasks');
   // A view's link changes the URL, and Back returns to the view before it.
   await viewLink(page, 'Bench').click();
   await expect(page).toHaveURL(new URL('/bench', target.url).href);
   await page.goBack();
-  await expect(viewLink(page, 'History')).toHaveAttribute('aria-current', 'page');
+  await expect(page).toHaveURL(new URL('/history', target.url).href);
+  await expect(viewLink(page, 'Tasks')).toHaveAttribute('aria-current', 'page');
   // The printed link opened again: its token is spent, the cookie of the first opening holds.
   const again = await page.context().newPage();
   await again.goto(target.url);
-  await viewLink(again, 'History').click();
-  await expect(again.getByRole('main').getByRole('heading', { level: 1, name: 'History' })).toBeVisible();
+  await viewLink(again, 'Bench').click();
+  await expect(again.getByRole('main').getByRole('heading', { level: 1, name: 'Bench' })).toBeVisible();
 });
 
 test.describe('with a browser that prefers German', () => {
@@ -173,7 +168,7 @@ test('without the token the session is refused and no view renders', async ({ pa
 
 test('a view whose script does not load shows an alert in the shell that takes the focus', async ({ page }) => {
   await viewWith(page, {});
-  // Wait for the shell and its shared chunks (such as settings-tab-*) to load before aborting the lazy settings chunk.
+  // Wait for the shell and its shared chunks to load before aborting the lazy settings chunk.
   await expect(viewLink(page, 'Settings')).toBeVisible();
   await page.route('**/assets/settings-*.js', (route) => route.abort());
   await viewLink(page, 'Settings').click();
@@ -273,8 +268,10 @@ test('the sidebar footer stays pinned at short heights and exposes the footer li
   const bugBody = new URL(bugHref).searchParams.get('environment') ?? '';
   expect(bugBody).toMatch(/- App: 0\.15\.0[\s\S]*- CedarLoom: 0\.15\.0[\s\S]*- OS:[\s\S]*- Watcher: watching/);
   expect(bugBody).not.toContain('acme');
-  await checkPinnedSidebar(page, 780, 700);
-  await checkPinnedSidebar(page, 1280, 600);
+  await checkPinnedSidebar(page, 780, 600);
+  await checkPinnedSidebar(page, 1280, 500);
+  await page.setViewportSize({ width: 1280, height: 720 });
+  expect(await listScrolls(page)).toBe(false);
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await accessibleInBoth(page);
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -360,16 +357,13 @@ test('at phone width a top bar opens the views in a drawer, and the views read i
   await expect(drawer).toHaveCount(0);
   await expect(page).toHaveURL(new URL('/board', target.url).href);
   await expect(page.getByRole('main')).toBeFocused();
-  await page.goto(new URL('/settings?tab=shortcuts', target.url).href);
-  await expect(page.getByRole('button', { name: 'Watch: work mode of acme/site' })).toBeVisible();
-  await accessible(page);
   // A link in a table is a control too: at least 44 px tall on a phone.
   await page.goto(new URL('/board?tab=steps', target.url).href);
   const box = await page.getByRole('link', { name: 'https://github.com/acme/docs/pull/7' }).boundingBox();
   expect(box?.height).toBeGreaterThanOrEqual(44);
 });
 
-test('the views group into Work, Monitor and Setup, the main content takes the focus, and t switches the theme', async ({
+test('the pages group into Work, Automate, Improve and System, the main content takes the focus, and t switches the theme', async ({
   page,
 }) => {
   await page.emulateMedia({ colorScheme: 'light' });
@@ -380,21 +374,16 @@ test('the views group into Work, Monitor and Setup, the main content takes the f
     'Inbox 2',
     'Board',
     'Pull requests',
-    'Projects',
-    'History',
     'Tasks',
-    'Cost',
-    'Flows',
-    'Triggers',
-    'Metrics',
-    'Bench',
+    'Projects',
   ]);
-  await expect(nav.getByRole('group', { name: 'Monitor' }).getByRole('link')).toHaveText([
-    'Health',
+  await expect(nav.getByRole('group', { name: 'Automate' }).getByRole('link')).toHaveText(['Flows']);
+  await expect(nav.getByRole('group', { name: 'Improve' }).getByRole('link')).toHaveText([
     'Kaizen',
-    'Accounts',
+    'Bench',
+    'Metrics and usage',
   ]);
-  await expect(nav.getByRole('group', { name: 'Setup' }).getByRole('link')).toHaveText(['Plugins', 'Settings']);
+  await expect(nav.getByRole('group', { name: 'System' }).getByRole('link')).toHaveText(['Health', 'Settings']);
   await page.keyboard.press('Tab');
   await expect(page.getByRole('link', { name: 'Skip to the main content' })).toBeFocused();
   await page.keyboard.press('Enter');
@@ -403,11 +392,46 @@ test('the views group into Work, Monitor and Setup, the main content takes the f
   await expect(page.getByRole('main')).toBeFocused();
   await page.keyboard.press('t');
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-  await expect(page.getByRole('button', { name: 'Light theme' })).toBeVisible();
+  await page.goto(new URL('/settings?tab=display', target.url).href);
   await page.getByRole('button', { name: 'Light theme' }).click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
   await expect(page.getByRole('button', { name: 'Dark theme' })).toBeVisible();
+  await page.getByRole('radio', { name: '% left' }).check({ force: true });
+  await page.reload();
+  await expect(page.getByRole('radio', { name: '% left' })).toBeChecked();
   await accessible(page);
+});
+
+test('each address of a view that is a tab opens it on its page, and a pick keeps the focus on the tabs', async ({
+  page,
+}) => {
+  await viewWith(page, { ...machine, ...dashboards }, '/');
+  const shown = page.getByRole('main').getByRole('tablist').first().getByRole('tab', { selected: true });
+  for (const [path, view, tab] of [
+    ['/tasks', 'Tasks', 'Tasks'],
+    ['/history', 'Tasks', 'History'],
+    ['/flows', 'Flows', 'Flows'],
+    ['/triggers', 'Flows', 'Triggers'],
+    ['/metrics', 'Metrics and usage', 'Metrics'],
+    ['/cost', 'Metrics and usage', 'Cost'],
+    ['/cost?tab=usage', 'Metrics and usage', 'Usage report'],
+    ['/cost?tab=groups', 'Metrics and usage', 'Cost by group'],
+    ['/settings', 'Settings', 'All settings'],
+    ['/settings?tab=features', 'Settings', 'Features'],
+    ['/accounts', 'Settings', 'Accounts'],
+    ['/plugins?tab=url', 'Settings', 'Plugins'],
+  ] as const) {
+    // oxlint-disable-next-line no-await-in-loop -- one page visits the addresses in turn
+    await page.goto(new URL(path, target.url).href);
+    // oxlint-disable-next-line no-await-in-loop -- as above
+    await expect(shown).toHaveText(tab);
+    // oxlint-disable-next-line no-await-in-loop -- as above
+    await expect(viewLink(page, view)).toHaveAttribute('aria-current', 'page');
+  }
+  await shown.press('ArrowRight');
+  await expect(page).toHaveURL(new URL('/settings?tab=display', target.url).href);
+  await expect(shown).toHaveText('Display');
+  await expect(shown).toBeFocused();
 });
 
 test('never banner: every view shows a compact needsHuman badge in the top bar linking to choices; none without it', async ({

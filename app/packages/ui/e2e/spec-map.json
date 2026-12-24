@@ -20,7 +20,7 @@
       "settings.tsx"
     ],
     "filter.spec.ts": "all",
-    "flows.spec.ts": ["flows.tsx"],
+    "flows.spec.ts": ["flows.tsx", "template-runs.tsx"],
     "health.spec.ts": ["health-tabs.tsx", "held-detail.tsx"],
     "history.spec.ts": ["history.tsx"],
     "home.spec.ts": ["board-tabs.tsx", "health-tabs.tsx", "home.tsx", "inbox.tsx", "tasks.tsx"],
@@ -31,14 +31,7 @@
     "plugins.spec.ts": ["plugins.tsx", "settings.tsx"],
     "projects.spec.ts": ["cost-tabs.tsx", "history.tsx", "organization.tsx", "project.tsx", "projects.tsx"],
     "pulls.spec.ts": ["pull.tsx", "pulls.tsx"],
-    "settings.spec.ts": [
-      "board-tabs.tsx",
-      "cost-tabs.tsx",
-      "organization.tsx",
-      "project.tsx",
-      "projects.tsx",
-      "settings.tsx"
-    ],
+    "settings.spec.ts": ["board-tabs.tsx", "organization.tsx", "project.tsx", "projects.tsx", "settings.tsx"],
     "shell.spec.ts": "all",
     "showcase.spec.ts": "all",
     "tasks.spec.ts": ["board-tabs.tsx", "home.tsx", "scored-task-detail.tsx", "tasks.tsx"],
@@ -52,6 +45,7 @@
     "/board": "board-tabs.tsx",
     "/cost": "cost-tabs.tsx",
     "/flows": "flows.tsx",
+    "/flows/runs": "template-runs.tsx",
     "/health": "health-tabs.tsx",
     "/health/held": "held-detail.tsx",
     "/history": "history.tsx",

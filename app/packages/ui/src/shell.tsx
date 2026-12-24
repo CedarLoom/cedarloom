@@ -9,31 +9,9 @@ import {
   useNavigate,
   useParams,
   useRouter,
-  useSearch,
 } from '@tanstack/react-router';
 import { useQueryClient } from '@tanstack/react-query';
-import {
-  Bug,
-  ChartColumn,
-  Cog,
-  Coins,
-  FlaskConical,
-  FolderGit2,
-  Gauge,
-  GitPullRequest,
-  Heart,
-  HeartPulse,
-  History,
-  House,
-  Inbox,
-  Puzzle,
-  Sparkles,
-  SquareKanban,
-  TrendingUp,
-  UsersRound,
-  Workflow,
-  Zap,
-} from 'lucide-react';
+import { Bug, Heart, Puzzle, Sparkles } from 'lucide-react';
 import {
   createContext,
   type ReactNode,
@@ -61,10 +39,10 @@ import { GitHubMark } from './github-mark.tsx';
 import { type Answer, dataOf, Shown, useAnswer } from './load.tsx';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
+import { type Page, PAGE_GROUPS, PAGES, PageTabs, PLACES, usePage } from './pages.tsx';
 import { type Offer, type ScopeSearch, scopeOf, searchOf } from './repo-filter.ts';
 import { OfferContext, RepoFilter } from './repo-scope.tsx';
-import { ThemeSwitch, useThemeToggle } from './theme-switch.tsx';
-import { UsageSwitch } from './usage-shows.tsx';
+import { useTheme, useThemeToggle } from './theme-switch.tsx';
 import { BrandMark } from './brand-mark.tsx';
 import { AccountsToolbar } from './accounts-slot.tsx';
 import { BoardToolbar } from './extension-slot.tsx';
@@ -75,34 +53,6 @@ import { Clock } from './when.tsx';
 
 // The CedarLoom site's page on giving money to the project.
 const SUPPORT_URL = 'https://cedarloom.github.io/sponsor';
-
-// Each view's path, in its group of the navigation; a change's path falls under its view. The filter applies to a view
-// marked filtered, or to its tabs named so.
-const VIEWS = [
-  { to: '/', view: 'home', group: 'work', filtered: true, icon: <House size={16} aria-hidden /> },
-  { to: '/inbox', view: 'inbox', group: 'work', filtered: true, icon: <Inbox size={16} aria-hidden /> },
-  { to: '/board', view: 'board', group: 'work', filtered: true, icon: <SquareKanban size={16} aria-hidden /> },
-  { to: '/pulls', view: 'pulls', group: 'work', filtered: true, icon: <GitPullRequest size={16} aria-hidden /> },
-  { to: '/projects', view: 'projects', group: 'work', filtered: true, icon: <FolderGit2 size={16} aria-hidden /> },
-  { to: '/history', view: 'history', group: 'work', filtered: true, icon: <History size={16} aria-hidden /> },
-  { to: '/tasks', view: 'tasks', group: 'work', filtered: true, icon: <Gauge size={16} aria-hidden /> },
-  { to: '/cost', view: 'cost', group: 'work', filtered: true, icon: <Coins size={16} aria-hidden /> },
-  { to: '/flows', view: 'flows', group: 'work', icon: <Workflow size={16} aria-hidden /> },
-  { to: '/triggers', view: 'triggers', group: 'work', icon: <Zap size={16} aria-hidden /> },
-  { to: '/metrics', view: 'metrics', group: 'work', filtered: true, icon: <ChartColumn size={16} aria-hidden /> },
-  { to: '/bench', view: 'bench', group: 'work', filtered: true, icon: <FlaskConical size={16} aria-hidden /> },
-  { to: '/health', view: 'health', group: 'monitor', filtered: ['logs'], icon: <HeartPulse size={16} aria-hidden /> },
-  {
-    to: '/kaizen',
-    view: 'kaizen',
-    group: 'monitor',
-    filtered: true,
-    icon: <TrendingUp size={16} aria-hidden />,
-  },
-  { to: '/accounts', view: 'accounts', group: 'monitor', icon: <UsersRound size={16} aria-hidden /> },
-  { to: '/plugins', view: 'plugins', group: 'setup', icon: <Puzzle size={16} aria-hidden /> },
-  { to: '/settings', view: 'settings', group: 'setup', icon: <Cog size={16} aria-hidden /> },
-] as const;
 
 // The Inbox link with its count badge of fixed width.
 const InboxLink = ({
@@ -129,8 +79,32 @@ interface ExtensionLink {
   view: string;
 }
 
-// The views by group, the extensions' views in their own; a link marks its view as the current page, Home's only on its
-// own path. `picked` runs on a click.
+// A page's link, marked as the current page on each of its tabs, Home's only on its own path. `picked` runs on a click.
+const PageLink = ({
+  client,
+  page: { to, view, icon },
+  picked,
+}: {
+  client: Api | null;
+  page: Page;
+  picked?: (() => void) | undefined;
+}): ReactNode => {
+  const { page } = usePage();
+  if (view === 'inbox' && client !== null) return <InboxLink client={client} icon={icon} picked={picked} />;
+  return (
+    <Link
+      to={to}
+      activeOptions={{ exact: to === '/' }}
+      aria-current={page?.to === to ? 'page' : undefined}
+      onClick={picked}
+    >
+      {icon}
+      {text('ui.view', { view })}
+    </Link>
+  );
+};
+
+// The pages by group, then the extensions' views in their own.
 const Nav = ({
   client,
   extensions,
@@ -140,39 +114,34 @@ const Nav = ({
   extensions: readonly ExtensionLink[];
   picked?: (() => void) | undefined;
 }): ReactNode => {
-  const links = (group: 'work' | 'monitor' | 'setup' | 'extensions'): ReactNode =>
-    group === 'extensions'
-      ? extensions.map(({ id, view }) => (
-          <li key={`${id}/${view}`}>
-            <Link to="/x/$id/$view" params={{ id, view }} onClick={picked}>
-              <Puzzle size={16} aria-hidden />
-              {view} <span className="nav-extension">{id}</span>
-            </Link>
-          </li>
-        ))
-      : VIEWS.filter((view) => view.group === group).map(({ to, view, icon }) => (
-          <li key={to}>
-            {view === 'inbox' && client !== null ? (
-              <InboxLink client={client} icon={icon} picked={picked} />
-            ) : (
-              <Link to={to} activeOptions={{ exact: to === '/' }} onClick={picked}>
-                {icon}
-                {text('ui.view', { view })}
-              </Link>
-            )}
-          </li>
-        ));
-  const groups = (['work', 'monitor', 'extensions', 'setup'] as const).filter(
-    (group) => group !== 'extensions' || extensions.length > 0,
-  );
+  const groups: { group: string; links: ReactNode }[] = PAGE_GROUPS.map((group) => ({
+    group,
+    links: PAGES.filter((page) => page.group === group).map((page) => (
+      <li key={page.to}>
+        <PageLink client={client} page={page} picked={picked} />
+      </li>
+    )),
+  }));
+  if (extensions.length > 0)
+    groups.push({
+      group: 'extensions',
+      links: extensions.map(({ id, view }) => (
+        <li key={`${id}/${view}`}>
+          <Link to="/x/$id/$view" params={{ id, view }} onClick={picked}>
+            <Puzzle size={16} aria-hidden />
+            {view} <span className="nav-extension">{id}</span>
+          </Link>
+        </li>
+      )),
+    });
   return (
     <nav className="nav" aria-label={text('ui.nav')}>
-      {groups.map((group) => (
+      {groups.map(({ group, links }) => (
         <div key={group} className="nav-group" role="group" aria-labelledby={`nav-${group}`}>
           <span id={`nav-${group}`} className="nav-label">
             {text('ui.nav.group', { group })}
           </span>
-          <ul>{links(group)}</ul>
+          <ul>{links}</ul>
         </div>
       ))}
     </nav>
@@ -240,7 +209,9 @@ const Views = ({ opened, client, watched }: ReturnType<typeof useSession>): Reac
       <ClientContext value={client}>
         <WatchedContext value={watched}>
           {client !== null && <CliCompatBanner client={client} />}
-          <Outlet />
+          <PageTabs>
+            <Outlet />
+          </PageTabs>
         </WatchedContext>
       </ClientContext>
     )}
@@ -303,14 +274,6 @@ const PhoneMenu = ({
       </Drawer>
     </>
   );
-};
-
-// Whether the filter applies to the active view: one marked filtered, or its tab named so.
-const useFiltered = (active: (typeof VIEWS)[number] | undefined): boolean => {
-  const tab = useSearch({ strict: false, select: (search) => search.tab });
-  if (active === undefined || !('filtered' in active)) return false;
-  const { filtered } = active;
-  return filtered === true || filtered.some((one) => one === tab);
 };
 
 // The mark and the name atop the navigation.
@@ -457,14 +420,15 @@ const usePaletteCommands = (
     const viewGroup = text('ui.palette.group', { group: 'views' });
     const extGroup = text('ui.nav.group', { group: 'extensions' });
     return [
-      ...VIEWS.map(({ to, view, icon }) => ({
-        id: `view:${to}`,
+      ...PLACES.map(({ to, tab, view, icon }) => ({
+        id: `view:${to}${tab === undefined ? '' : `?tab=${tab}`}`,
         label: text('ui.view', { view }),
         group: viewGroup,
         kind: 'view' as const,
+        keywords: view === 'display' ? text('ui.palette.keywords', { link: 'display' }) : undefined,
         icon,
         navigates: true,
-        run: () => void navigate({ to }),
+        run: () => void navigate({ to, search: { tab } }),
       })),
       ...extensions.map(({ id, view }) => ({
         id: `ext:${id}/${view}`,
@@ -501,13 +465,12 @@ const useFooterLinks = (watched: WatchedRepos): { version: string | null; notesU
 
 const useShellRoute = () => {
   const pathname = useLocation({ select: (location) => location.pathname });
-  const top = `/${pathname.split('/')[1] ?? ''}`;
-  const active = VIEWS.find(({ to }) => to === top);
+  const { top, page, filtered } = usePage();
   const extensionView = useParams({ strict: false, select: (params) => params.view });
-  const filtered = useFiltered(active);
-  const main = useMainFocus(extensionView === undefined ? top : pathname);
-  const title = active === undefined ? extensionView : text('ui.view', { view: active.view });
-  return { filtered, main, title, top };
+  // A page's tabs keep the focus as they switch.
+  const main = useMainFocus(page?.to ?? pathname);
+  const title = page === undefined ? extensionView : text('ui.view', { view: page.view });
+  return { filtered, main, title, Toolbar: TOOLBARS[top] };
 };
 
 const usePaletteControl = (extensions: readonly ExtensionLink[], footer: { bugUrl: string; notesUrl: string }) => {
@@ -584,16 +547,12 @@ const Sidebar = ({
       <Brand />
       {narrow ? (
         <>
-          <ThemeSwitch className="theme" />
           <PhoneMenu
             side={(picked) => (
               <>
                 {filter}
                 {nav(picked)}
-                <div className="drawer-footer">
-                  {links}
-                  <UsageSwitch />
-                </div>
+                <div className="drawer-footer">{links}</div>
               </>
             )}
             main={main}
@@ -603,11 +562,7 @@ const Sidebar = ({
         <>
           <div className="side-filter">{filter}</div>
           <div className="side-scroll">{nav()}</div>
-          <div className="side-footer">
-            {links}
-            <UsageSwitch />
-            <ThemeSwitch className="theme" />
-          </div>
+          <div className="side-footer">{links}</div>
         </>
       )}
     </header>
@@ -616,9 +571,9 @@ const Sidebar = ({
 
 // The shell: the sidebar with views, filter and footer links, the top bar, command palette, and the active view.
 const Shell = (): ReactNode => {
+  useTheme();
   const opened = useSession(root.useRouteContext({ select: (context) => context.session }));
-  const { filtered, main, title, top } = useShellRoute();
-  const Toolbar = TOOLBARS[top];
+  const { filtered, main, title, Toolbar } = useShellRoute();
   const [offer, setOffer] = useState<Offer | null>(null);
   const narrow = useNarrow();
   const extensions = useExtensionLinks(opened.client);

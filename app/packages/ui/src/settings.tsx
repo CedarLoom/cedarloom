@@ -4,19 +4,16 @@ import { Agents } from './agents.tsx';
 import type { Api } from './api.ts';
 import { configKey } from './config-clone.ts';
 import { Config } from './config.tsx';
+import { Display } from './display.tsx';
 import { ExtensionSettings } from './extension-settings.tsx';
 import { ExtensionSlotSection } from './extension-slot.tsx';
 import { Features } from './features.tsx';
 import { WithFindings } from './findings.tsx';
 import { Answers, type Asked, dataOf, FailedAnswer, useAnswer } from './load.tsx';
-import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
 import { OverridesContext } from './overridden.tsx';
 import { SettingsForm } from './settings-form.tsx';
-import { SETTINGS_TABS, type SettingsTab } from './settings-tab.ts';
-import { Shortcuts } from './shortcuts.tsx';
-import { ViewTabs } from './view-tabs.tsx';
-import type { WatchedRepos } from './watched-repos.ts';
+import type { SettingsSearch } from './view-search.ts';
 
 interface ConfigTabProps {
   client: Api;
@@ -75,41 +72,36 @@ const AgentsTab = ({ client, overrides }: ConfigTabProps): ReactNode => {
 };
 
 /**
- * Settings, the tab of `tab` open, which reads and writes the user config alone: every setting of cedarloom's config
+ * Settings as its tab `tab` shows it, which reads and writes the user config alone: every setting of cedarloom's config
  * schema; each CedarLoom feature switch from `cedarloom config show --json` grouped by area with a toggle and description;
- * the model of each role; each agent's config against CedarLoom's suggestions; the watcher's shortcuts; each installed
- * extension's settings; below the tabs, the approved extensions' `settings.section` slot. What one project or organization
+ * the model of each role; each agent's config against CedarLoom's suggestions; each installed
+ * extension's settings; the theme and how usage shows; below them, the approved extensions' `settings.section` slot. What one project or organization
  * sets has its own page in Projects, where the slot shows too.
  */
 export const Settings = ({
   client,
-  watched,
   tab,
   field,
 }: {
   client: Api;
-  watched: WatchedRepos;
-  tab: SettingsTab;
+  tab: SettingsSearch['tab'];
   /** The settings key All settings and Features are filtered to, as a link from the command palette names it. */
   field: string | undefined;
 }): ReactNode => {
   // Asked for as the view opens, beside the tab's own read.
   const overrides = useAnswer(['overrides'], () => client.GET('/api/settings/overrides'));
+  const config = { client, overrides };
+  const panels = {
+    all: <AllSettings {...config} field={field} />,
+    features: <FeaturesTab {...config} field={field} />,
+    agents: <AgentsTab {...config} />,
+    config: <Config client={client} />,
+    extensions: <ExtensionSettings client={client} />,
+    display: <Display />,
+  };
   return (
     <Stack gap="xl">
-      <ViewTabs
-        tabs={SETTINGS_TABS}
-        tab={tab}
-        name={(one) => text('ui.settings.tab', { tab: one })}
-        panels={{
-          settings: <AllSettings client={client} overrides={overrides} field={field} />,
-          features: <FeaturesTab client={client} overrides={overrides} field={field} />,
-          agents: <AgentsTab client={client} overrides={overrides} />,
-          config: <Config client={client} />,
-          shortcuts: <Shortcuts client={client} watched={watched} />,
-          extensions: <ExtensionSettings client={client} />,
-        }}
-      />
+      {panels[tab ?? 'all']}
       <ExtensionSlotSection client={client} slot="settings.section" contexts={[{}]} />
     </Stack>
   );

@@ -1,4 +1,4 @@
-import { extractCliVersion, LogQuery, Owner, ProjectStates, PullQuery, RepoName, WatchedRepos } from '@cedarloom/core';
+import { extractCliVersion, LogQuery, ProjectStates, PullQuery, RepoName, WatchedRepos } from '@cedarloom/core';
 import {
   inventory,
   capTask,
@@ -8,7 +8,6 @@ import {
   configCompare,
   entrySet,
   logLines,
-  needsOwner,
   projectSettings,
   projectStates,
   pullList,
@@ -25,7 +24,6 @@ import {
   taskList,
   watcherCommand,
   watcherOverview,
-  watcherState,
 } from '@cedarloom/use-cases';
 import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
@@ -66,27 +64,18 @@ const maxAgeOf = (header: string | undefined): number | undefined => {
   return seconds === undefined ? undefined : Number(seconds);
 };
 
-// GET /api/watcher, /api/watcher/logs, /api/watcher/list and /api/watcher/repos: the watcher's status, its last log lines,
-// its workers and its repositories, each read on its own; the repositories wait for a fresh read when the last one is older
-// than the request's Cache-Control: max-age. GET /api/needs-owner: the needs-owner pull requests of owners.
+// GET /api/watcher/repos: the watcher's repositories, which wait for a fresh read when the last one is older than the
+// request's Cache-Control: max-age.
 // POST /api/watcher/poll and /api/watcher/mode: the commands that change only the local watcher; a change of mode answers
 // once the repositories are read anew. POST /api/watcher/cap: sets the usage caps of a task's jobs.
-const shortcutRoutes = (
+const controlRoutes = (
   app: FastifyInstance,
-  { exec, now, version }: Machine,
+  { exec, version }: Machine,
   repos: Remembered<WatchedClones>,
-  controls: { log: (error: unknown) => void; reset: ((log: (error: unknown) => void) => void)[] },
+  log: (error: unknown) => void,
 ): void => {
   const routes = app.withTypeProvider<ZodTypeProvider>();
-  const { answer, output, kept } = replies(version);
-  const status = lastAnswer(() => watcherState(exec, 'status'), now);
-  controls.reset.push(status.reset);
-  routes.get('/api/watcher', read(BODIES.output), async (_req, reply) => kept(reply, await status()));
-  for (const part of ['logs', 'list'] as const) {
-    routes.get(`/api/watcher/${part}`, read(BODIES.output), async (_req, reply) =>
-      answer(reply, await watcherState(exec, part)),
-    );
-  }
+  const { output, kept } = replies(version);
   routes.get('/api/watcher/repos', read(BODIES.repos), async ({ headers }, reply) => {
     const listed = await repos(maxAgeOf(headers['cache-control']));
     return kept(reply, {
@@ -94,12 +83,6 @@ const shortcutRoutes = (
       answer: listed.answer.ok ? { ok: true, value: shown(listed.answer.value) } : listed.answer,
     });
   });
-  // One owner or several, as ?owner=a&owner=b; at most 10, since gh's search query has a length limit.
-  const owners = z.strictObject({ owner: z.union([Owner, z.array(Owner).min(1).max(10)]) });
-  const pulls = { schema: { querystring: owners, response: { 200: BODIES.needsOwner, ...ERRORS } } };
-  routes.get('/api/needs-owner', pulls, async ({ query: { owner } }, reply) =>
-    answer(reply, await needsOwner(exec, typeof owner === 'string' ? [owner] : owner)),
-  );
   routes.post('/api/watcher/poll', read(BODIES.output), async (_req, reply) =>
     output(reply, await watcherCommand(exec, ['poll'])),
   );
@@ -107,7 +90,7 @@ const shortcutRoutes = (
   routes.post('/api/watcher/mode', mode, async ({ body }, reply) => {
     const done = await watcherCommand(exec, ['mode', body.repo, body.workMode]);
     // The repositories in memory hold the mode before the change; the next GET answers with the new one.
-    if (done.ok) await repos.renew(controls.log);
+    if (done.ok) await repos.renew(log);
     return output(reply, done);
   });
   // A new cap lets a task's jobs spend more usage: only a checked task and value reach the command line.
@@ -233,12 +216,12 @@ const pullRoutes = (app: FastifyInstance, { exec, now, version }: Machine): Reme
 
 /**
  * The watcher routes and the bench routes:
- * GET /api/config, /api/agents, /api/thresholds, /api/inventory, /api/todo, /api/watcher (the watcher's status), /api/watcher/logs,
- * /api/watcher/list, /api/watcher/repos, /api/needs-owner, /api/overview, /api/pulls, /api/pulls/view, /api/projects, /api/queue, /api/setup, /api/tasks, /api/cost,
+ * GET /api/config, /api/agents, /api/thresholds, /api/inventory, /api/todo,
+ * /api/watcher/repos, /api/overview, /api/pulls, /api/pulls/view, /api/projects, /api/queue, /api/setup, /api/tasks, /api/cost,
  * /api/metrics, /api/report, /api/scores, /api/score/estimate, /api/score/unscored, /api/improvements, /api/mishaps, /api/features, /api/usage, /api/watcher/runs, /api/resources, /api/resources/past and
  * /api/logs (the watcher's log lines of a window and least level), /api/choices, /api/needs-human-never, /api/bench/suites and
  * /api/bench/candidate: the reads of the cedarloom command and gh. GET /api/bench: the bench's recorded runs.
- * The config, todo, status, repos, overview, pulls, projects, setup, cost and report reads take seconds, most of them crawling GitHub: they answer at
+ * The config, todo, repos, overview, pulls, projects, setup, cost and report reads take seconds, most of them crawling GitHub: they answer at
  * once with their last answer and start a fresh read at most once a minute.
  * POST /api/watcher/poll, /api/watcher/mode, /api/projects/setting and /api/queue/move: the commands that change only the local
  * watcher and its queue. POST /api/bench/add: adds a task to a bench suite of a scope. POST /api/bench/plan and
@@ -276,7 +259,7 @@ export const watcherRoutes = (
   const logs = { schema: { querystring: LogQuery, response: { 200: BODIES.logs, ...ERRORS } } };
   routes.get('/api/logs', logs, async ({ query }, reply) => answer(reply, await logLines(exec, query)));
   const reset = [resetCompare, todo.reset, ...resetPulls, projects.reset, setup.reset, repos.reset];
-  shortcutRoutes(app, machine, repos, { log, reset });
+  controlRoutes(app, machine, repos, log);
   cliRoutes(app, machine, { log, reset });
   measureRoutes(app, machine, reset);
   kaizenRoutes(app, machine);

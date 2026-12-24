@@ -121,16 +121,9 @@ export const ownerSteps = {
     },
   ],
 };
-const pullRequests = [
-  { repo: 'acme/docs', number: 7, title: 'feat: search', url: 'https://github.com/acme/docs/pull/7' },
-];
 export const machine: Answers = {
   'GET /api/config': () => [200, compared],
   'GET /api/todo': () => [200, { ...ownerSteps, findings: [] }],
-  'GET /api/needs-owner': () => [200, { pullRequests }],
-  'GET /api/watcher': () => [200, { output: 'watcher: running, process 4\n' }],
-  'GET /api/watcher/logs': () => [200, { output: 'polled acme/site\n' }],
-  'GET /api/watcher/list': () => [200, { output: 'no workers\n' }],
   'GET /api/watcher/repos': () => [200, { repos: [{ repo: 'acme/site', workMode: 'watch' }], findings: [] }],
   'GET /api/journal': () => [200, { runs: [], findings: [] }],
   'POST /api/flows/validate': () => [200, { valid: true, id: 'quick', scope: 'user', planHash: HASH }],
@@ -418,7 +411,7 @@ export const boxOf = async (locator: Locator) => {
 };
 
 // Ended runs of two templates, one failed of the first.
-const templateRuns = [
+export const templateRuns = [
   {
     runId: 'r-1',
     repo: 'acme/app',
@@ -470,7 +463,6 @@ export const tasksView = async (page: Page, answers: Answers = {}) => {
     page,
     {
       'GET /api/tasks': () => [200, { tasks }],
-      'GET /api/runs': () => [200, { runs: templateRuns, findings: [] }],
       ...answers,
     },
     '/tasks',

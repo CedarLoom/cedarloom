@@ -57,6 +57,7 @@ const UI_PATHS = [
   '/cost/usage/call',
   '/bench',
   '/flows',
+  '/flows/runs',
   '/triggers',
   '/metrics',
   '/health',

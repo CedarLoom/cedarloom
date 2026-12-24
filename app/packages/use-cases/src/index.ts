@@ -44,7 +44,6 @@ export {
   setModel,
   attentionMark,
   attentionMarks,
-  needsOwner,
   ownerSteps,
   projectStates,
   entrySet,
@@ -59,7 +58,6 @@ export {
   pullList,
   pullView,
   watcherRuns,
-  watcherState,
   type WatchedClones,
 } from './watcher-control.ts';
 export { costGroups, costReport, flow, report } from './reports.ts';

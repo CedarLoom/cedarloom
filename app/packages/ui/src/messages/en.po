@@ -13,7 +13,7 @@ msgstr "Loading"
 
 #. js-lingui-explicit-id
 msgid "ui.reading"
-msgstr "{reads, select, pulls {Reading pull requests from GitHub} steps {Reading the owner steps from GitHub} checks {Reading the checks of cedarloom doctor} repos {Reading the watched repositories from cedarloom watch list} owner {Searching GitHub for pull requests labeled needs-owner} status {Reading the watcher's status from GitHub} logs {Reading the watcher's last log lines} list {Reading the watcher's workers} other {{reads}}}"
+msgstr "{reads, select, pulls {Reading pull requests from GitHub} steps {Reading the owner steps from GitHub} checks {Reading the checks of cedarloom doctor} repos {Reading the watched repositories from cedarloom watch list} logs {Reading the watcher's last log lines} other {{reads}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.health.tab"
@@ -101,7 +101,7 @@ msgstr "Try again"
 
 #. js-lingui-explicit-id
 msgid "ui.view"
-msgstr "{view, select, accounts {Accounts} history {History} projects {Projects} steps {Owner steps} board {Board} pulls {Pull requests} inbox {Inbox} home {Home} queue {Queue} tasks {Tasks} cost {Cost} flows {Flows} triggers {Triggers} metrics {Metrics} bench {Bench} health {Health} kaizen {Kaizen} usage {Usage report} groups {Cost by group} plugins {Plugins} settings {Settings} other {{view}}}"
+msgstr "{view, select, accounts {Accounts} history {History} projects {Projects} steps {Owner steps} board {Board} pulls {Pull requests} inbox {Inbox} home {Home} queue {Queue} tasks {Tasks} cost {Cost} flows {Flows} triggers {Triggers} metrics {Metrics} bench {Bench} health {Health} kaizen {Kaizen} usage {Usage report} groups {Cost by group} plugins {Plugins} settings {Settings} measures {Metrics and usage} runs {Runs} all {All settings} features {Features} agents {Agents} config {Config} extensions {Extensions} display {Display} other {{view}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.doctor.status"
@@ -360,43 +360,7 @@ msgid "ui.steps.script"
 msgstr "This command writes all open steps as one bash script, which checks each step again and asks before it runs it:"
 
 #. js-lingui-explicit-id
-msgid "ui.shortcuts.local"
-msgstr "The buttons on this page change only the watcher on this machine."
-
-#. js-lingui-explicit-id
-msgid "ui.shortcuts.report"
-msgstr "Usage report"
-
-#. js-lingui-explicit-id
-msgid "ui.shortcuts.open-report"
-msgstr "Open the usage report"
-
-#. js-lingui-explicit-id
-msgid "ui.shortcuts.watcher"
-msgstr "Watcher"
-
-#. js-lingui-explicit-id
-msgid "ui.shortcuts.logs"
-msgstr "Last log lines"
-
-#. js-lingui-explicit-id
-msgid "ui.shortcuts.list"
-msgstr "Workers, coordinators and scheduled runs"
-
-#. js-lingui-explicit-id
-msgid "ui.shortcuts.needs-owner"
-msgstr "Open pull requests labeled needs-owner"
-
-#. js-lingui-explicit-id
-msgid "ui.shortcuts.repos"
-msgstr "Watched repositories"
-
-#. js-lingui-explicit-id
-msgid "ui.shortcuts.none"
-msgstr "None."
-
-#. js-lingui-explicit-id
-msgid "ui.shortcuts.command"
+msgid "ui.palette.command"
 msgstr "{command, select, poll {Poll now} other {{command}}}"
 
 #. js-lingui-explicit-id
@@ -697,7 +661,7 @@ msgstr "Close the views"
 
 #. js-lingui-explicit-id
 msgid "ui.nav.group"
-msgstr "{group, select, work {Work} monitor {Monitor} extensions {Extensions} links {Links} other {Setup}}"
+msgstr "{group, select, work {Work} automate {Automate} improve {Improve} system {System} extensions {Extensions} other {Links}}"
 
 #. js-lingui-explicit-id
 msgid "ui.extension.from"
@@ -1708,10 +1672,6 @@ msgid "ui.health.reason"
 msgstr "{key, select, blocked {Blocked by an issue} starts_after {Starts after another issue} overlap {Changes files a running worker changes} red_branch {Waits for a red default branch} rate_limit {GitHub rate limit} paused {Held by the work mode} conflict_follow_up {A conflict follow-up runs} machine {Machine memory, processor, load or disk} usage {Usage room} worker_cap {Worker cap} limit {Another limit} other {{reason}}}"
 
 #. js-lingui-explicit-id
-msgid "ui.settings.tab"
-msgstr "{tab, select, settings {All settings} features {Features} agents {Agents} config {Config} shortcuts {Shortcuts} extensions {Extensions} other {{tab}}}"
-
-#. js-lingui-explicit-id
 msgid "ui.settings.all"
 msgstr "Every setting your user config may hold, for every project on this machine, with its value and its default. Save runs cedarloom config set, which checks the result and keeps the file before it as a .bak file; Use the default takes the value out again. A change that affects security or merging asks first. What one project or organization sets is on its page in Projects. The descriptions come from cedarloom, in English."
 
@@ -2497,7 +2457,7 @@ msgstr "Run {action}?"
 
 #. js-lingui-explicit-id
 msgid "ui.palette.keywords"
-msgstr "{link, select, bug {issue feedback github} releases {changelog release notes version} repo {github repository source cedarloom} support {sponsor donate money} theme {switch appearance color mode dark light} doctor {checks health diagnose setup} other {{link}}}"
+msgstr "{link, select, bug {issue feedback github} releases {changelog release notes version} repo {github repository source cedarloom} support {sponsor donate money} theme {switch appearance color mode dark light} doctor {checks health diagnose setup} display {theme dark light usage % used % left} other {{link}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.repo.github"
@@ -4190,3 +4150,11 @@ msgstr "Not known"
 #. js-lingui-explicit-id
 msgid "ui.pull.tile"
 msgstr "{tile, select, follow_ups {Follow-ups} cost {Cost so far (estimate)} cost_running {Without the worker running now} score {Score} score_open {Given once it is merged or closed} other {{tile}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.display.about"
+msgstr "How the app looks in this browser. A change shows at once and stays in this browser."
+
+#. js-lingui-explicit-id
+msgid "ui.display.theme"
+msgstr "Theme"
