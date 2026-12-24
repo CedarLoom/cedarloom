@@ -3,7 +3,10 @@ import type { CompareRow } from './config-rows.ts';
 import { GITHUB, referencePage } from './github-page.ts';
 import type { components } from './openapi.d.ts';
 
-type Pull = components['schemas']['WatcherOverview']['pullRequests'][number];
+type Pull = Pick<
+  components['schemas']['WatcherOverview']['pullRequests'][number],
+  'repo' | 'number' | 'url' | 'checks' | 'mergeState' | 'needsOwner' | 'capped'
+>;
 type FixLabel = 'start' | 'poll' | 'apply' | 'resume' | 'cap';
 type OwnerLabel = 'merge' | 'rulesets' | 'open';
 
@@ -85,7 +88,7 @@ export const ownerStepFix = (step: OwnerSteps['steps'][number]): RowFix => {
   return url === null ? null : { kind: 'owner', url, label };
 };
 
-/** The action for a pull request row on Home: double cap if capped, open to merge if ready, open if needs-owner, else none. */
+/** The action for a pull request: double cap if capped, open to merge if ready, open if needs-owner, else none. */
 export const pullFix = (pull: Pull): RowFix => {
   if (pull.capped) {
     const parsed = CliFix.safeParse({ kind: 'cap-double', task: `${pull.repo}#${String(pull.number)}` });

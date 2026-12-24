@@ -29,6 +29,7 @@ const answers = {
   // The watch list CEDARLOOM_FAKE_WATCH_LIST holds, as Schemathesis sets it to name its clone, else the recorded one.
   'watch list --json': () => process.env.CEDARLOOM_FAKE_WATCH_LIST ?? recorded('watch-list.json'),
   'overview --json': () => recorded('overview.json'),
+  'pr --json': () => recorded('pr-list.json'),
   'list --json': () => recorded('list.json'),
   'queue --json': () => recorded('queue.json'),
   'tasks --json': () => recorded('tasks.json'),
@@ -244,6 +245,8 @@ const answer =
   (isExtApprove ? () => `Approved ${args[2]}.\n` : undefined) ??
   (isExtUpdate ? () => `${args[2]}: updated\n` : undefined) ??
   (isExtRemove ? () => `Removed ${args[2]}.\n` : undefined) ??
+  // pr <ref> --json: the recorded pull request, whatever the reference.
+  (args[0] === 'pr' && args.length === 3 && args[2] === '--json' ? () => recorded('pr.json') : undefined) ??
   // report --json --since <window> --by <group>: the recorded groups, whatever the window and group.
   (args[0] === 'report' && args[1] === '--json' && args[2] === '--since' && args[4] === '--by' && args.length === 6
     ? answers['report --json']

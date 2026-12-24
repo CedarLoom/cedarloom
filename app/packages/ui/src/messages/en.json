@@ -665,6 +665,8 @@
           "failure": ["Failed"],
           "pending": ["Pending"],
           "error": ["Error"],
+          "skipped": ["Skipped"],
+          "cancelled": ["Cancelled"],
           "none": ["None"],
           "other": [["checks"]]
         }
@@ -859,6 +861,7 @@
           "latest_merged": ["Latest merged pull request"],
           "clone": ["Clone"],
           "created_by": ["Created by"],
+          "active": ["Active time"],
           "other": [["column"]]
         }
       ]
@@ -2393,7 +2396,18 @@
     "ui.projects.empty": ["The watcher watches no repository yet."],
     "ui.projects.fetched": ["Commits behind and ahead are counted as of the clone's last fetch"],
     "ui.projects.link": [
-      ["view", "select", { "history": ["History"], "board": ["Board"], "settings": ["Settings"], "other": [["view"]] }],
+      [
+        "view",
+        "select",
+        {
+          "history": ["History"],
+          "board": ["Board"],
+          "pulls": ["Pull requests"],
+          "tasks": ["Tasks"],
+          "settings": ["Settings"],
+          "other": [["view"]]
+        }
+      ],
       " of ",
       ["repo"]
     ],
@@ -2464,6 +2478,109 @@
     "ui.proposals.removal-note": [
       "It drops scope: each issue it closes, or whose Done when items it drops, needs the cl:removal-ok label first."
     ],
+    "ui.pull.author": ["by ", ["author"]],
+    "ui.pull.back": ["All pull requests"],
+    "ui.pull.bot-note": [
+      "Addressed counts the threads a later commit answered. Review bots' threads carry no severity."
+    ],
+    "ui.pull.changes": ["Code changes on GitHub"],
+    "ui.pull.checks": ["Checks of ", ["head"]],
+    "ui.pull.cost-running": ["Not known while it runs"],
+    "ui.pull.done": ["Done"],
+    "ui.pull.empty": [
+      [
+        "section",
+        "select",
+        {
+          "waits": ["Nothing: no branch rule is unmet and it does not need you."],
+          "workers": ["No worker runs on it."],
+          "checks": ["No check ran on this commit."],
+          "reviews": ["No review is recorded."],
+          "reviews_open": [
+            "Not known yet: reviews and review bot threads are recorded once the pull request is merged or closed."
+          ],
+          "jobs": ["No ended worker is recorded."],
+          "task": ["No task record: CedarLoom did not work on this pull request, or no longer holds its record."],
+          "other": [["section"]]
+        }
+      ]
+    ],
+    "ui.pull.event": [
+      [
+        "key",
+        "select",
+        {
+          "opened": ["Opened"],
+          "push": ["First push"],
+          "ci": ["CI round"],
+          "review": ["Review"],
+          "follow_up": ["Follow-up"],
+          "conflict": ["Conflict fix"],
+          "owner_wait": ["Wait for you"],
+          "merged": ["Merged"],
+          "closed": ["Closed"],
+          "other": [["event"]]
+        }
+      ]
+    ],
+    "ui.pull.findings": [["blocking"], " blocking, ", ["important"], " important, ", ["minor"], " minor"],
+    "ui.pull.needs-you": ["Needs you"],
+    "ui.pull.page": ["Pull request page"],
+    "ui.pull.provider": ["session: ", ["provider"]],
+    "ui.pull.section": [
+      [
+        "section",
+        "select",
+        {
+          "waits": ["What it waits for"],
+          "workers": ["Workers now"],
+          "bot_checks": ["Review bot checks, not waited on"],
+          "reviews": ["Reviews"],
+          "timeline": ["Timeline"],
+          "jobs": ["Workers before"],
+          "task": ["Task"],
+          "other": [["section"]]
+        }
+      ]
+    ],
+    "ui.pull.status": [
+      [
+        "status",
+        "select",
+        { "open": ["Open"], "draft": ["Draft"], "merged": ["Merged"], "closed": ["Closed"], "other": [["status"]] }
+      ]
+    ],
+    "ui.pull.task-link": ["Open the task"],
+    "ui.pull.tile": [
+      [
+        "tile",
+        "select",
+        {
+          "follow_ups": ["Follow-ups"],
+          "cost": ["Cost so far (estimate)"],
+          "cost_running": ["Without the worker running now"],
+          "score": ["Score"],
+          "score_open": ["Given once it is merged or closed"],
+          "other": [["tile"]]
+        }
+      ]
+    ],
+    "ui.pull.timeline-note": [
+      [
+        "ended",
+        "select",
+        {
+          "yes": ["Pushes after the first are not recorded."],
+          "other": [
+            "CI rounds, reviews and the first push are recorded once the pull request is merged or closed; later pushes are not recorded."
+          ]
+        }
+      ]
+    ],
+    "ui.pull.unknown": ["Not known"],
+    "ui.pull.unmet": ["Not ready to merge: ", ["rules"]],
+    "ui.pull.watcher": ["The watcher: ", ["said"]],
+    "ui.pulls.empty": ["You have no open pull request in the watched repositories."],
     "ui.queue.all": [["filter", "select", { "repo": ["All repositories"], "other": ["All states"] }]],
     "ui.queue.empty": ["No queued items match the filters."],
     "ui.queue.filter": [["filter", "select", { "repo": ["Repository"], "other": ["State"] }]],
@@ -3632,6 +3749,7 @@
           "projects": ["Projects"],
           "steps": ["Owner steps"],
           "board": ["Board"],
+          "pulls": ["Pull requests"],
           "inbox": ["Inbox"],
           "home": ["Home"],
           "queue": ["Queue"],
@@ -3667,6 +3785,9 @@
           "coordinator": ["Coordinator"],
           "worker": ["Worker"],
           "fix": ["Fix"],
+          "build": ["Build"],
+          "conflict": ["Conflict fix"],
+          "review": ["Review"],
           "other": [["work"]]
         }
       ]

@@ -97,6 +97,8 @@ import {
   UsageResult,
   AccountsReport,
   WatchedRepos,
+  PullListResult,
+  PullViewResult,
   WatcherOverviewResult,
   WatcherRunsResult,
 } from '@cedarloom/core';
@@ -116,6 +118,8 @@ export const BODIES = {
   repo: z.strictObject({ repo: RepoName }).meta({ id: 'WatchedRepo' }),
   report: Report.meta({ id: 'Report' }),
   overview: WatcherOverviewResult.meta({ id: 'WatcherOverview' }),
+  pulls: PullListResult.meta({ id: 'PullList' }),
+  pull: PullViewResult.meta({ id: 'PullView' }),
   queue: StartQueueResult.meta({ id: 'StartQueue' }),
   setup: SetupChecks.meta({ id: 'SetupChecks' }),
   export: AnonymousReport.meta({ id: 'AnonymousReport' }),

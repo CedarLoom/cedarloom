@@ -14,6 +14,8 @@ import {
   type NeedsOwner,
   OwnerSteps,
   type ProjectStates,
+  PullList,
+  PullView,
   type QueueMove,
   CheckState,
   RepoName,
@@ -94,6 +96,14 @@ export const watcherOverview = async (exec: Exec): Promise<Opened<WatcherOvervie
   const setAside = listed.value.filter(({ job, status }) => status === 'waited out' && !shown.has(job));
   return { ok: true, value: { ...read.value, inProgress: [...inProgress, ...setAside.map(overviewRow)] } };
 };
+
+/** The owner's open pull requests, from `cedarloom pr --json`; a warning when it could not read a part. */
+export const pullList = (exec: Exec): Promise<Opened<PullList & { findings: Finding[] }>> =>
+  partial(exec, ['pr', '--json'], PullList);
+
+/** The pull request `ref` names, open or not, from `cedarloom pr <ref> --json`; a warning when it could not read a part. */
+export const pullView = (exec: Exec, ref: string): Promise<Opened<PullView & { findings: Finding[] }>> =>
+  partial(exec, ['pr', ref, '--json'], PullView);
 
 /** The start order of the watcher's last poll and the unreached local queue entries, from `cedarloom queue --json`. */
 export const startQueue = (exec: Exec): Promise<Opened<StartQueue & { findings: Finding[] }>> =>

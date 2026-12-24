@@ -146,6 +146,23 @@ const routeTree = root.addChildren([
       createLazyRoute('/board')({ component: () => <BoardTabs client={useClient()} /> }),
     ),
   ),
+  createRoute({ getParentRoute: () => root, path: '/pulls' }).lazy(() =>
+    import('./pulls.tsx').then(({ Pulls }) =>
+      createLazyRoute('/pulls')({ component: () => <Pulls client={useClient()} /> }),
+    ),
+  ),
+  createRoute({ getParentRoute: () => root, path: '/pulls/$owner/$repo/$number' }).lazy(() =>
+    import('./pull.tsx').then(({ PullPage }) => {
+      const route = createLazyRoute('/pulls/$owner/$repo/$number')({
+        component: () => {
+          const { owner, repo, number } = route.useParams();
+          const reference = `${owner}/${repo}#${number}`;
+          return <PullPage key={reference} client={useClient()} reference={reference} />;
+        },
+      });
+      return route;
+    }),
+  ),
   createRoute({ getParentRoute: () => root, path: '/tasks', validateSearch: tasksSearch }).lazy(() =>
     import('./tasks.tsx').then(({ Tasks }) =>
       createLazyRoute('/tasks')({ component: () => <Tasks client={useClient()} /> }),
