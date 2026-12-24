@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { decideHook } from './guard-helper.mts';
 
@@ -149,7 +149,7 @@ test('guard: zsh\'s start file is read but not changed, and the other start file
   ], refusal);
   await answers(shell, [
     'echo x >> ~/.zshenv', 'cd ~ && echo x > .zshenv', 'echo x | tee -a "$HOME/.zshenv"', "sed -i '' s/a/b/ ~/.zshenv", 'cp zshenv ~/.zshenv', 'ln -sf ~/dotfiles/zshenv ~/.zshenv', 'mv ~/.zshenv ~/old', 'rm ~/.zshenv', 'bash -c "echo x > ~/.zshenv"', 'cp a ~/.zshenv.zwc', 'zcompile ~/.zshenv a', 'zcompile ~/.zshenv a -t', 'dd if=a of=~/.zshenv',
-    'D=~; echo x > $D/.zshenv', 'echo x > $(printenv HOME)/.zshenv', 'sed -i "" s/a/b/ `echo ~`/.zshenv', 'for d in ~ /x; do echo x > $d/.zshenv; done', 'cd "$(printenv HOME)" && echo x > .zshenv', 'echo x > ~someone/.zshenv', 'cp a $D/.zshenv.zwc', 'env -C ~ tee .zshenv < a', 'env --chdir="$HOME" rm .zshenv', 'env -C ~/z tee ../.zshenv < a', '"env" "-C" ~ tee .zshenv < a', '/usr/bin/ENV -C ~ tee .zshenv < a',
+    'D=~; echo x > $D/.zshenv', 'echo x > $(printenv HOME)/.zshenv', 'sed -i "" s/a/b/ `echo ~`/.zshenv', 'for d in ~ /x; do echo x > $d/.zshenv; done', 'cd "$(printenv HOME)" && echo x > .zshenv', 'echo x > ~someone/.zshenv', 'cp a $D/.zshenv.zwc', 'env -C ~ tee .zshenv < a', 'env --chdir="$HOME" rm .zshenv', 'env -C ~/z tee ../.zshenv < a', '"env" "-C" ~ tee .zshenv < a', '/usr/bin/ENV -C ~ tee .zshenv < a', `cd ../.. && env -C"${basename(home)}" tee .zshenv < a`,
   ], [
     'cat ~/.zshenv', 'grep PATH ~/.zshenv > found.txt', 'cp ~/.zshenv backup', 'source ~/.zshenv && npm test', 'echo x >> ~/.zshrc', "sed -i '' s/a/b/ ~/.zshrc", 'echo x >> ~/.bash_profile', 'echo x > .zshenv', 'cp zshenv ~/z/.zshenv', 'cp notes.txt ~/', 'cat $D/.zshenv', 'echo x > $D/.zshrc', 'cd ~/z && echo x > .zshenv', 'zcompile ~/.zshrc', 'zcompile -t ~/.zshenv.zwc', 'zcompile all.zwc ~/.zshenv', 'make -C sub && cp a ..', 'git -C ~/z pull && cp ~/.zshenv backup', 'git branch -D old && cp a .zshenv', 'cd "$REPO" && rm -rf ../dist', `cd "$REPO" && cp a ${cwd}/.zshenv`,
   ], refusal);
