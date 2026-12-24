@@ -9,7 +9,7 @@ import { SEVERITIES } from '@cedarloom/shared/order';
 import type { AlertKind, Check, CheckState, CiRun, ComparedFile, OpenPullRequest, Page, PullRequestRef, RepositoryLinks, RepositoryProvider, Ruleset, Run, RunStep, StoppedJob } from '@cedarloom/contracts/tracker';
 import { type Editor, mayBeNamed, noRules, UNKNOWN_EDITOR } from '@cedarloom/contracts/tracker';
 import { PER_POLL, type PullEventItem, type PullEventKind, repositoryEvents } from '@cedarloom/providers/tracker/repository-events';
-import { httpError } from '@cedarloom/providers/tracker/http';
+import { httpError, uploadImages } from '@cedarloom/providers/tracker/http';
 
 // GitLab's REST API names no editor of a note, and GraphQL the last one only, so one changed since it was created counts as edited by an
 // unknown account.
@@ -461,7 +461,12 @@ export const gitlab = (run: Run): RepositoryProvider => {
     commitVerifications: (repo, n) => all<Commit>(`${mrAt(repo, n)}/commits`).map((c) => String(unless([404], '', () => get<{ verification_status: string }>(`${commitAt(repo, c.id)}/signature`).verification_status).startsWith('verified'))).toReversed(),
     createPullRequest: (repo, head, base, title, body) => send<MergeRequest>('POST', `${at(repo)}/merge_requests`, { source_branch: head, target_branch: base, title, description: inert(body) }).web_url,
     editPullRequestBody: (repo, n, body) => { send('PUT', mrAt(repo, n), { description: inert(body) }); },
-    uploadPullRequestImages: () => { throw new Error('the GitLab provider uploads no pictures'); },
+    // https://docs.gitlab.com/api/project_markdown_uploads/: the answered url is a path of the project, so it names no host.
+    uploadPullRequestImages: (repo, n, bodyFile, files) => uploadImages(bodyFile, files, (file) => {
+      const { url } = JSON.parse(glab(`${at(repo)}/uploads`, ['-X', 'POST', '--form', `file=@${file}`])) as { url?: unknown };
+      if (typeof url !== 'string' || !/^\/uploads\/[0-9a-f]+\/[\w.-]+$/.test(url)) throw new Error('the address of the upload is no upload of the project');
+      return url;
+    }, (body) => { send('PUT', mrAt(repo, n), { description: inert(body) }); }),
     stackPullRequest: () => { throw new Error('the GitLab provider builds no stacked merge requests'); },
     pageReads: () => { throw new Error('the GitLab provider reads no page data in one call'); },
     projectFacts: () => { throw new Error('the GitLab provider reads no project facts'); },

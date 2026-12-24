@@ -1146,6 +1146,7 @@ describe('score tokens and confirmation', () => {
           { job: 'acme-site-7-1', scorers: ['efficiency', 'procedure-compliance'], tokens: 14_200 },
           { job: 'acme-site-7-2', scorers: ['efficiency'], tokens: 6_800 },
         ],
+        unreadable: [],
         tokens: 21_000,
       },
     });
@@ -1239,7 +1240,13 @@ const nearOfAccount2 = {
 
 describe('the usage and runs of the watcher', () => {
   it('usage meters: each account against its lines, the one within 5 points of its 5-hour line near', async () => {
-    const read = await usageReport(fake({ 'cedarloom usage --json': printed(recorded('usage.json')) }).exec);
+    const read = await usageReport(
+      fake({
+        'cedarloom usage --json --since 24h': printed(
+          JSON.stringify({ ...JSON.parse(recorded('usage.json')), past: [] }),
+        ),
+      }).exec,
+    );
     if (!read.ok) throw new Error('usage not read');
     const now = Date.parse('2026-12-14T15:10:00.000Z');
     expect(usageMeters(read.value, 5, now)).toEqual([

@@ -4084,6 +4084,7 @@
                     "required": ["job", "scorers", "tokens"]
                   }
                 },
+                "unreadable": { "type": "array", "items": { "type": "string" } },
                 "tokens": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
                 "error": { "type": "string" }
               },
@@ -4113,9 +4114,10 @@
               "required": ["job", "scorers", "tokens"]
             }
           },
+          "unreadable": { "type": "array", "items": { "type": "string" } },
           "tokens": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
         },
-        "required": ["task", "jobs", "tokens"]
+        "required": ["task", "jobs", "unreadable", "tokens"]
       },
       "ImprovementsInput": {
         "type": "object",
@@ -6504,13 +6506,11 @@
                       "account": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
                       "pct": { "type": "number", "minimum": 0 }
                     },
-                    "required": ["account", "pct"],
-                    "additionalProperties": false
+                    "required": ["account", "pct"]
                   }
                 }
               },
-              "required": ["agent", "at", "fiveHour"],
-              "additionalProperties": false
+              "required": ["agent", "at", "fiveHour"]
             }
           }
         },
@@ -13109,6 +13109,7 @@
                     "additionalProperties": false
                   }
                 },
+                "unreadable": { "type": "array", "items": { "type": "string" } },
                 "tokens": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
                 "error": { "type": "string" }
               },
@@ -13141,9 +13142,10 @@
               "additionalProperties": false
             }
           },
+          "unreadable": { "type": "array", "items": { "type": "string" } },
           "tokens": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
         },
-        "required": ["task", "jobs", "tokens"],
+        "required": ["task", "jobs", "unreadable", "tokens"],
         "additionalProperties": false
       },
       "Improvements": {

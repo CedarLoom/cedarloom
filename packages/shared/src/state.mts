@@ -141,3 +141,6 @@ export const antigravityFolders = (env: NodeJS.ProcessEnv = process.env): [confi
   for (const chain of jobChains(env, ['home', '.gemini', 'antigravity-cli'])) add(chain);
   return [config, ...folders];
 };
+
+// Copilot CLI's session folders, one per session id with its event log events.jsonl. A Copilot worker runs in no container, so no job has its own.
+export const copilotSessions = (env: NodeJS.ProcessEnv = process.env): string => join(env['COPILOT_HOME'] || join(env['HOME'] || homedir(), '.copilot'), 'session-state');

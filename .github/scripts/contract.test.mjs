@@ -204,6 +204,7 @@ const DOCUMENTS = [
   ['report', () => ['report', '--json', '--since', '7d']],
   ['doctor', () => ['doctor', '--json'], 1],
   ['usage', () => ['usage', '--json']],
+  ['usage-since', () => ['usage', '--json', '--since', '24h']],
   ['accounts', () => ['accounts', '--json']],
   ['status', () => ['status', '--json'], 1],
   ['resources', () => ['resources', '--json']],

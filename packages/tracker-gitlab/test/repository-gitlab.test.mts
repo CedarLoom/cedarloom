@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { afterEach, beforeEach, test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import type { Page, RepositoryProvider } from '@cedarloom/contracts/tracker';
 import { gitlab, gitlabLinks } from '../src/repository.mts';
 // A branch without rules, as branchRules reads it.
@@ -201,7 +204,7 @@ test('gitlab: every RepositoryProvider operation keeps the contract against docu
   callOp('editPullRequestBody', 'o/r', 133, 'Body');
   callOp('mergePullRequest', 'o/r', 133, SHA);
   assert.deepEqual(callOp('mergeQueue', 'o/r', 133), { required: false, queued: false, removed: null });
-  assert.throws(() => callOp('uploadPullRequestImages', 'o/r', 133, 'body.md', []), /uploads no pictures/);
+  callOp('uploadPullRequestImages', 'o/r', 133, fileURLToPath(import.meta.url), []);
   for (const op of ['stackPullRequest', 'mergeStack'] as const) assert.throws(() => callOp(op, 'o/r', 133, 134), /stacked merge requests/, op);
   for (const op of ['pageReads', 'projectFacts'] as const) assert.throws(() => callOp(op, []), /reads no p/, op);
   callOp('disableAutoMerge', 'o/r', 133);
@@ -486,4 +489,30 @@ test('gitlab comment editors: a merge request note changed since it was created 
   const unknown = [{ author: null, association: 'NONE' }];
   assert.deepEqual(on.pullRequestComments('o/r', 133, false).map((c) => c.editors), [[], unknown]);
   assert.deepEqual(on.reviewComments('o/r', 133, false).map((c) => c.editors), [unknown]);
+});
+
+test('gitlab: a picture goes through the project uploads, and the description links the path answered', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'gitlab-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  writeFileSync(join(dir, 'body.md'), '![After](a.png)');
+  const runs: string[][] = [];
+  // The example answer of https://docs.gitlab.com/api/project_markdown_uploads/.
+  const upload = (url: string) => {
+    const sent: unknown[] = [];
+    const on = gitlab((args, input) => {
+      runs.push(args);
+      if (input !== undefined) sent.push(JSON.parse(input));
+      return JSON.stringify(args.includes('--form') ? { id: 5, alt: 'dk', url, full_path: `/-/project/1234${url}`, markdown: `![dk](${url})` } : {});
+    });
+    return { sent, send: () => on.uploadPullRequestImages('o/r', 133, join(dir, 'body.md'), [join(dir, 'a.png')]) };
+  };
+  const good = upload('/uploads/66dbcd21ec5d24ed6ea225176098d52b/dk.png');
+  good.send();
+  assert.deepEqual(runs[0], ['api', '--hostname', 'gitlab.example.com', '-X', 'POST', '--form', `file=@${join(dir, 'a.png')}`, 'projects/o%2Fr/uploads']);
+  assert.deepEqual(good.sent, [{ description: '![After](/uploads/66dbcd21ec5d24ed6ea225176098d52b/dk.png)' }]);
+  for (const url of ['//evil.example/uploads/66db/dk.png', 'https://evil.example/uploads/66db/dk.png', '/uploads/66db/../../x']) {
+    const bad = upload(url);
+    assert.throws(bad.send, /no upload of the project/);
+    assert.deepEqual(bad.sent, [{ description: '![After](a.png)' }]);
+  }
 });

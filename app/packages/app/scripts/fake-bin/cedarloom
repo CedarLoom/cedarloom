@@ -39,7 +39,8 @@ const answers = {
   'scores --json': () => recorded('scores.json'),
   'improvements --json': () => recorded('improvements.json'),
   'mishaps --json': () => recorded('mishaps.json'),
-  'usage --json': () => recorded('usage.json'),
+  // usage --json --since 24h: the recorded reading alone, with no reading before it.
+  'usage --json': () => JSON.stringify({ ...JSON.parse(recorded('usage.json')), past: [] }),
   'accounts --json': () => recorded('accounts.json'),
   'status --json': () => recorded('status.json'),
   'resources --json': () => recorded('resources.json'),

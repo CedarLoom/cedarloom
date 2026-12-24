@@ -232,7 +232,7 @@ const PastDay = ({ usage }: { usage: UsageResult }): ReactNode => {
   );
 };
 
-/** The usage, asked again every minute: each answer adds a reading to the server's last 24 hours. */
+/** The usage, asked again every minute: each answer holds the watcher's readings of the last 24 hours. */
 export const useUsage = (client: Api): Renewed<UsageResult> =>
   useAnswer(['usage'], () => client.GET('/api/usage'), REFRESH_MS);
 
