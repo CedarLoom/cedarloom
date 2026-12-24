@@ -219,7 +219,7 @@ function actOn(a: PullAct, decided: Decision, wait: ReturnType<typeof greenWait>
 }
 // Judges one open pull request and acts on it: its follow-up, its review, its merge or the owner's step.
 export function pollPull(r: RepoPoll, pr: Pr) {
-  const { repo, poll, cfg, names, codeowners, paused } = r;
+  const { repo, poll, cfg, names, codeowners, watchOnly } = r;
   const at = `${repo}#${pr.number}`;
   try {
     const p = pullOf(r, pr);
@@ -250,5 +250,5 @@ export function pollPull(r: RepoPoll, pr: Pr) {
     // A rate limit pauses the budget, which the next poll waits out.
     if (!(e instanceof NextPoll) && !budget.paused()) ownerStep('step failed', repo, pr.number, 'pull request');
   }
-  if (!paused) try { requestReviews(repo, pr, codeowners, poll); } catch (e) { note(poll, `${at} reviews`, message(e), 'warn'); }
+  if (!watchOnly) try { requestReviews(repo, pr, codeowners, poll); } catch (e) { note(poll, `${at} reviews`, message(e), 'warn'); }
 }
