@@ -38,6 +38,8 @@ export const metricsRoutes = (app: FastifyInstance, metrics: Metrics): void => {
   app
     .withTypeProvider<ZodTypeProvider>()
     .post('/api/metrics', { schema: { body: Reported, response: { 200: Recorded, ...ERRORS } } }, async ({ body }) => {
+      // The browser's notice that a resize observer deferred a report to the next frame: nothing failed.
+      if (body.kind === 'error' && body.message.startsWith('ResizeObserver loop')) return {};
       metrics.record(
         body.kind === 'error' ? { kind: 'error', message: printable(body.message.slice(0, MESSAGE)) } : body,
       );

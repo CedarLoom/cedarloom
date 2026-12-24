@@ -21,6 +21,7 @@
   border: 1px solid var(--cl-line);
   border-left: 3px solid var(--cl-danger-text);
   border-radius: var(--cl-radius-md);
+  overflow-wrap: anywhere;
 }
 
 .problem-icon {
