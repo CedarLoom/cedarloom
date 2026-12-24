@@ -295,7 +295,7 @@ test('tasks: failure reason classes: a failed or refused job takes the class of 
     ...['the head moved', 'the branch moved', 'Non-fast-forward push rejected: origin/feat/x moved from 42d2a9c8 to 543991be.', 'Branch feat/x moved from 543991be to cd47adc4 before push; checks on it report a failure on `checks`.', 'The branch advanced with a newer fix for the same failure.', 'The branch has already moved.', '! [rejected] HEAD -> feat/x (fetch first)']
       .map((text): ReasonCase => [{ pr: 7, followUp: true }, 'failed', gaveUp(text), { class: 'branch moved', text }]),
     [{ pr: 7, followUp: true, conflict: true }, 'failed', gaveUp('Push rejected as not a fast-forward.'), { class: 'branch moved', text: 'Push rejected as not a fast-forward.' }],
-    ...['The base branch moved on.', 'The branch moved the parser to another file.', 'The repository rules refuse the non-fast-forward push the rewrite needs.']
+    ...['The base branch moved on.', 'The branch moved the parser to another file.', 'The repository rules refuse the non-fast-forward push the rewrite needs.', 'Non-fast-forward push rejected by repository rules.']
       .map((text): ReasonCase => [{ pr: 7, followUp: true }, 'failed', gaveUp(text), { class: 'other', text }]),
     [{}, 'failed', gaveUp('The acceptance criteria are conflicting.'), { class: 'other', text: 'The acceptance criteria are conflicting.' }],
   ];
