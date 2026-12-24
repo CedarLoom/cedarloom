@@ -138,11 +138,17 @@ const APP_CLONE = realpathSync.native(mkdtempSync(join(tmpdir(), 'app-')));
 mkdirSync(join(APP_CLONE, '.git'));
 afterAll(() => rmSync(APP_CLONE, { recursive: true }));
 const IN_APP = {
-  [LIST]: JSON.stringify({ repos: [{ repo: 'acme/app', workMode: 'build', merge: true, clone: APP_CLONE, cloned: true }] }),
+  [LIST]: JSON.stringify({
+    repos: [{ repo: 'acme/app', workMode: 'build', merge: true, clone: APP_CLONE, cloned: true }],
+  }),
 };
 // What cedarloom watch list prints for acme/site, and the answer of GET /api/watcher/repos for it.
 const watching = (paused: boolean) =>
-  JSON.stringify({ repos: [{ repo: 'acme/site', workMode: paused ? 'watch' : 'build', merge: true, clone: '/nowhere/site', cloned: false }] });
+  JSON.stringify({
+    repos: [
+      { repo: 'acme/site', workMode: paused ? 'watch' : 'build', merge: true, clone: '/nowhere/site', cloned: false },
+    ],
+  });
 const watched = (paused: boolean) => ({ repos: [{ repo: 'acme/site', paused, clone: null }], findings: [] });
 const checks = (status: string) => ({ checks: [{ id: 'watcher', status, text: 'watcher running' }] });
 
