@@ -465,15 +465,21 @@ const useScrolledTo = (box: RefObject<HTMLElement | null>, left: number): void =
     box.current?.scrollTo({ left });
   }, [box, left]);
 
-// A step selected before the canvas opened, in the overview or by the address, is scrolled into view once.
+// The height of the sticky top bar, which covers what is scrolled under it.
+const TOP_BAR = 44;
+
+// A step selected before the canvas opened, in the overview or by the address, is scrolled into view once; one that is in view
+// leaves the page where it is.
 const useOpenedAt = (box: RefObject<HTMLElement | null>, stepId: string | undefined): void => {
   const first = useRef(stepId);
   useEffect(() => {
     const id = first.current;
     if (id === undefined) return undefined;
-    const frame = requestAnimationFrame(() =>
-      box.current?.querySelector(`.react-flow__node[data-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: 'center' }),
-    );
+    const frame = requestAnimationFrame(() => {
+      const card = box.current?.querySelector(`.react-flow__node[data-id="${CSS.escape(id)}"]`);
+      const at = card?.getBoundingClientRect();
+      if (at !== undefined && (at.top < TOP_BAR || at.bottom > innerHeight)) card?.scrollIntoView({ block: 'center' });
+    });
     return () => cancelAnimationFrame(frame);
   }, [box]);
 };
