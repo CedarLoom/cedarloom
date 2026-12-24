@@ -165,8 +165,8 @@ export function changes(runs: Run[]): string[] {
 export const spent = (t: Tokens) => t.input_tokens + t.output_tokens + t.cache_creation_input_tokens;
 
 // The tokens of a run: those its sessions gave, or the usage scan's where it saw more, as a reviewer on another CLI; null where none was
-// read, as a session always uses some.
-export const tokensOf = (r: Run): number | null => Math.max(spent(r.tokens), (r.spend ?? []).reduce((n, s) => n + spent(s.tokens), 0)) || null;
+// read, as a session uses some unless its worker crashed before its first answer.
+export const tokensOf = (r: Run): number | null => Math.max(spent(r.tokens), (r.spend ?? []).reduce((n, s) => n + spent(s.tokens), 0)) || (r.failure === 'crash' ? 0 : null);
 
 // The 97.5% quantile of Student's t by degrees of freedom, for a two-sided 95% interval: 1 to 30, then 40, 60 and 120. A count
 // between two listed ones, or past 120, takes the lower one's, the wider interval.

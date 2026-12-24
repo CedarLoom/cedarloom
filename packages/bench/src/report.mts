@@ -174,7 +174,7 @@ function verdictOf(d: ReturnType<typeof report>['differences'][number] | undefin
 // its 95% interval, tokens and minutes per solved task, and how it compares with the best (the highest rate of those that solved a task,
 // fewer tokens per solved task on a tie); the pick, the cheapest configuration by tokens per solved task that is the best or not
 // significantly worse, decided when at least two configurations ran, the best on SIGN_TASKS tasks or more, and no undecided
-// configuration is cheaper (undecided says which of these failed); and, for a decided pick of variant full without a version, the
+// configuration is cheaper and none as good has its tokens unread (undecided says which of these failed); and, for a decided pick of variant full without a version, the
 // models.build change of that class it suggests against current, and the models.review change where the pick names its reviewer, each
 // in held instead where the pick's variant, version, flow, settings or tokenCap, or current, keeps a user config change from taking. models.verify is never
 // suggested: only settings vary it.
@@ -195,7 +195,7 @@ export function promote(all: Run[], suite: Suite, repo: string | null, current: 
     });
     const cost = (r: { tokensPerSolved: number | null }) => r.tokensPerSolved ?? Infinity;
     const pick = compared.filter((r) => r.verdict === 'best' || r.verdict === 'as good').toSorted((a, b) => cost(a) - cost(b))[0];
-    const open = pick === undefined ? [] : compared.filter((r) => r.verdict === 'undecided' && cost(r) < cost(pick));
+    const open = pick === undefined ? [] : compared.filter((r) => r !== pick && ((r.verdict === 'undecided' && cost(r) < cost(pick)) || (r.verdict !== 'worse' && r.solved > 0 && r.tokensPerSolved === null)));
     const undecided = pick === undefined ? null : compared.length < 2 ? 'alone' as const : best!.tasks < SIGN_TASKS ? 'tasks' as const : open.length ? 'cheaper' as const : null;
     const decided = pick !== undefined && undecided === null;
     const k = undecided !== 'cheaper' || open.some((r) => r.k === null) ? null : Math.max(...open.map((r) => r.k!));
