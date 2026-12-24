@@ -10,6 +10,7 @@ import { diskFold } from '@cedarloom/shared/fold';
 import { fill, program, shown } from '@cedarloom/config/guard-names';
 import type { RuleId } from '@cedarloom/config/guard-rules';
 import { above, cdTarget, commandFolders, expand, from, home, identity, isFolder, keepsFolder, type Keys, lostFolder, patchFiles, places, readings, toolPath, whole, writeTargets } from './owner-files.mts';
+import { IN_FOLDER } from './unwrap.mts';
 
 const SWITCHES = AGENTS.map((agent) => HOSTS[agent].switches);
 const link = (path: string) => { try { return lstatSync(path).isSymbolicLink(); } catch { return false; } };
@@ -55,7 +56,7 @@ const VARIABLES = ['HOME', 'XDG_CONFIG_HOME', 'XDG_STATE_HOME', 'CEDARLOOM_STATE
 const BARE = SWITCHES.flatMap((s) => s.bare).join('|');
 const LOADERS = 'LD_PRELOAD|LD_AUDIT|LD_LIBRARY_PATH';
 // What a settings text turns off: no new one of these may come in.
-const OFF = [/disable_?all_?hooks"?\s*[:=]\s*true/i, /"cedarloom@[^"]*"\s*:\s*false/, /\b(?:hooks|plugins)"?\s*[:=]\s*false/, /cedarloom@[^[]*?enabled"?\s*[:=]\s*false/, new RegExp(`"(?:${VARIABLES}|${BARE}|${LOADERS})"\\s*:`)];
+const OFF = [/disable_?all_?hooks"?\s*[:=]\s*true/i, /"cedarloom@[^"]*"\s*:\s*false/, /\b(?:hooks|plugins)"?\s*[:=]\s*false/, /cedarloom@(?:(?!cedarloom@)[^[])*?enabled"?\s*[:=]\s*false/, new RegExp(`"(?:${VARIABLES}|${BARE}|${LOADERS})"\\s*:`)];
 // What keeps the plugin on: none of these may go.
 const ON = [/"cedarloom@[^"]*"\s*:(?!\s*false)/, /plugins\.["']?cedarloom@/, /cedarloom/i];
 // A JSON text, also with comments and trailing commas (OpenCode's), as its reader takes it, or undefined.
@@ -259,11 +260,7 @@ function otherNode(command: string, calls: string[][], start: string, env: NodeJ
   return [...values].some((value) => first(value) !== own);
 }
 
-// An option that starts a command in another folder.
-const ELSEWHERE = /\s(?:-C|-D|--chdir|--cwd|--dir)(?![a-z-])/;
-// Whether env or sudo, which start any command, get one, however quoted; in two steps, as one pattern would read a long text once per env in it.
-const startsElsewhere = (command: string) => { const text = command.replace(/["'\\]/g, ''), at = text.search(/(?<![\w.-])(?:env|sudo)\s/i); return at >= 0 && /\s(?:-[CD]|--chdir(?![a-z-]))/.test(text.slice(at)); };
-// Whether a cd leads to a folder the guard cannot tell.
+// Whether a cd or an option leads to a folder the guard cannot tell.
 const strays = (calls: string[][], folders: string[], env: NodeJS.ProcessEnv) => calls.some((call) => { const to = cdTarget(call, env); return to !== null && !folders.some((folder) => isFolder(from(folder, to))); });
 // The texts of the settings file a host reads by path: a relative one in each folder the command's cd calls lead to that holds it, as
 // calls repeats the calls per shell and does not tell which cd stands before the host. None where there is no such file, or the folder
@@ -272,7 +269,7 @@ function startedWith(path: string, calls: string[][], command: string, start: st
   const file = expand(path, env);
   if (isAbsolute(file)) return [read(file)].filter(Boolean);
   const folders = commandFolders(calls, start, env);
-  const lost = lostFolder(command, env) || ELSEWHERE.test(command) || strays(calls, folders, env);
+  const lost = lostFolder(command, env) || strays(calls, folders, env);
   return lost ? [] : folders.map((folder) => read(from(folder, file))).filter(Boolean);
 }
 
@@ -293,12 +290,14 @@ export function switchedByShell(command: string, calls: string[][], written: str
     // A watcher started with another config merges by that one.
     if (elsewhere && run === 'cedarloom' && ['start', 'poll'].includes(args[0] ?? '')) return 'guard-switch';
   }
-  const reads = readings(command, calls, written, start, env, () => [...above([...settingsFiles(env), ...lists(env), ...plugins(env), ...ownerFiles(env), ...ownerFolders(env), ...startFiles(env)]), ...PROJECT_FOLDERS]);
+  const readFrom = (ones: string[][]) => readings(command, ones, written, start, env, () => [...above([...settingsFiles(env), ...lists(env), ...plugins(env), ...ownerFiles(env), ...ownerFolders(env), ...startFiles(env)]), ...PROJECT_FOLDERS]);
+  const reads = readFrom(calls);
   const [user, plugin, isLinked] = [settings(env, keys), installed(env, keys), linked(env, keys)];
-  // A shell that keeps its folder stays out of the folders whose every file is guarded, where any later name is one of them.
+  // A shell that keeps its folder stays out of the folders whose every file is guarded, where any later name is one of them. An option
+  // that starts one command there leaves the shell where it is.
   if (keepsFolder(env)) {
     const owned = identity([], ownerFolders(env), keys);
-    if (reads.some(({ folders }) => folders.some((folder) => folder !== start && (plugin.is(folder) || owned.is(folder))))) return 'guard-switch';
+    if (readFrom(calls.filter(([name]) => name !== IN_FOLDER)).some(({ folders }) => folders.some((folder) => folder !== start && (plugin.is(folder) || owned.is(folder))))) return 'guard-switch';
   }
   const changes = (some: typeof reads) => {
     const moved = some.flatMap(({ calls: ones, folders }) => ones.map((call) => places(call, folders, env)));
@@ -314,6 +313,6 @@ export function switchedByShell(command: string, calls: string[][], written: str
   const zsh = startFile(env, keys);
   if ([...gone, ...made].some((path) => zsh.is(path) || zsh.holds(path))) return 'guard-shell';
   // By its name alone where the shell fills in a folder before it, or where an option or a cd leads a relative path, read below $ here, to one the guard cannot tell.
-  const astray = changes(reads.filter((read) => startsElsewhere(command) || strays(read.calls, read.folders, env)).map((read) => ({ ...read, folders: ['/$'] })));
+  const astray = changes(reads.filter((read) => strays(read.calls, read.folders, env)).map((read) => ({ ...read, folders: ['/$'] })));
   return [...gone, ...made, ...astray.gone, ...astray.made].some((path) => /\/\.zshenv(?:\.zwc)?$/.test(diskFold(path)) && /[$`]|\/~/.test(path)) ? 'guard-shell' : null;
 }
