@@ -7,11 +7,11 @@ import { installSessionProvider, linkGit } from '../../shared/test/ext-provider.
 
 // One state folder per test file: the watcher reads XDG_STATE_HOME once, on import.
 const root = mkdtempSync(join(tmpdir(), 'watcher-retire-'));
-process.env.XDG_STATE_HOME = join(root, 'state');
+process.env['XDG_STATE_HOME'] = join(root, 'state');
 const dir = join(root, 'state', 'cedarloom', 'watcher');
 mkdirSync(dir, { recursive: true });
-mkdirSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom'), { recursive: true });
-writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ watch: { repos: { 'o/r': { path: join(root, 'clone') } } } }));
+mkdirSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom'), { recursive: true });
+writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ watch: { repos: { 'o/r': { path: join(root, 'clone') } } } }));
 
 // gh: the repository's config query fails as a refused config does.
 const bin = join(root, 'bin');
@@ -24,7 +24,7 @@ esac
 `, { mode: 0o755 });
 // Only gh and git (for extension verification) are on PATH, so no lsof or container engine of this machine runs; home, data and scratch folders are temporary.
 linkGit(bin);
-process.env.PATH = bin;
+process.env['PATH'] = bin;
 Object.assign(process.env, { HOME: root, XDG_DATA_HOME: join(root, 'data'), CLAUDE_CODE_TMPDIR: join(root, 'scratch') });
 
 // A session provider that logs each call: every job has ended, and each cleanup removes its job.
@@ -35,10 +35,10 @@ appendFileSync(${JSON.stringify(calls)}, cmd + ' ' + id + '\\n');
 console.log(JSON.stringify(cmd === 'status' ? { job: id, status: 'done', result: null } : cmd === 'stop' ? { job: id, stopped: true } : { job: id, removed: true }));
 `);
 
-const jobs = (list) => writeFileSync(join(dir, 'jobs.json'), JSON.stringify(list));
+const jobs = (list: object[]) => writeFileSync(join(dir, 'jobs.json'), JSON.stringify(list));
 const left = () => JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8'));
 // The jobs the provider was asked to clean up.
-const asked = (cmd) => readFileSync(calls, 'utf8').trim().split('\n').filter((line) => line.startsWith(`${cmd} `)).map((line) => line.slice(cmd.length + 1)).sort();
+const asked = (cmd: string) => readFileSync(calls, 'utf8').trim().split('\n').filter((line) => line.startsWith(`${cmd} `)).map((line) => line.slice(cmd.length + 1)).sort();
 const { cleanup } = await import('../src/poll/daily-cleanup.mts');
 
 test('watcher daily cleanup: a refused repository config still retires an ended worker older than daysKept, but not one whose merged pull request has no closed event yet', () => {

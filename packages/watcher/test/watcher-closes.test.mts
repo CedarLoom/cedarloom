@@ -3,21 +3,23 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { memory } from './poll-memory.mts';
 
 // The watcher reads XDG_STATE_HOME once, on import.
 const root = mkdtempSync(join(tmpdir(), 'watcher-closes-'));
-process.env.XDG_STATE_HOME = root;
+process.env['XDG_STATE_HOME'] = root;
 const dir = join(root, 'cedarloom', 'watcher');
 mkdirSync(dir, { recursive: true });
-mkdirSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom'), { recursive: true });
-writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ watch: { repos: { 'o/w': { path: join(root, 'w') } } } }));
+mkdirSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom'), { recursive: true });
+writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ watch: { repos: { 'o/w': { path: join(root, 'w') } } } }));
 
 // gh, logged one call per line. The watched repository o/w has the open pull requests in prs; #7's comments, label events and unresolved review threads
 // are in comments, events and threads. Any other call gets an empty list.
 const bin = join(root, 'bin');
 mkdirSync(bin);
 const calls = join(root, 'gh.log');
-const [prs, comments, events, threads] = ['prs', 'comments', 'events', 'threads'].map((f) => join(root, f));
+const at = (name: string) => join(root, name);
+const [prs, comments, events, threads] = [at('prs'), at('comments'), at('events'), at('threads')];
 for (const f of [prs, comments, events, threads]) writeFileSync(f, '');
 writeFileSync(prs, '[]');
 writeFileSync(join(bin, 'gh'), `#!/bin/sh
@@ -36,29 +38,28 @@ case "$*" in
   *) cat > /dev/null; echo "[]" ;;
 esac
 `, { mode: 0o755 });
-process.env.PATH = `${bin}:${process.env.PATH}`;
+process.env['PATH'] = `${bin}:${process.env['PATH']}`;
 
 const { cycle } = await import('../src/poll/cycle.mts');
-const memory = () => ({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Map(), machine: { incident: null } });
 
 // #7 of o/w: the watcher's green pull request, labelled cl:needs-human. The watcher labelled it for the review threads left at OLD.
 const OLD = 'a'.repeat(40);
 const NEW = 'b'.repeat(40);
-const owned = (head) => ({ number: 7, url: 'https://github.com/o/w/pull/7', title: 'x', author: { login: 'me' }, headRefName: 'feat/7-x', headRefOid: head, baseRefName: 'main', isDraft: false, isCrossRepository: false, labels: [{ name: 'cl:needs-human' }], mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN', reviewDecision: '', statusCheckRollup: [{ name: 'checks', status: 'COMPLETED', conclusion: 'SUCCESS' }], updatedAt: '2026-12-09T00:00:00Z' });
+const owned = (head: string) => ({ number: 7, url: 'https://github.com/o/w/pull/7', title: 'x', author: { login: 'me' }, headRefName: 'feat/7-x', headRefOid: head, baseRefName: 'main', isDraft: false, isCrossRepository: false, labels: [{ name: 'cl:needs-human' }], mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN', reviewDecision: '', statusCheckRollup: [{ name: 'checks', status: 'COMPLETED', conclusion: 'SUCCESS' }], updatedAt: '2026-12-09T00:00:00Z' });
 const left = { author: 'me', association: 'OWNER', body: `CedarLoom leaves the unresolved review threads to you at ${OLD}: 6 follow-ups ran and still 1 unresolved review thread(s) at ${OLD}.\n\n<!-- cedarloom: agent -->`, at: '2026-12-09T10:00:00Z' };
 const labelled = { event: 'labeled', label: 'cl:needs-human', at: '2026-12-09T10:00:01Z' };
 const thread = { id: 'PRRT_1', comment: '41', path: 'src/a.ts', line: 1, outdated: false, author: 'rabbit[bot]', bot: true, url: 'https://github.com/o/w/pull/7#discussion_r1', body: 'handle null' };
-const jsonLines = (rows) => rows.map((r) => JSON.stringify(r)).join('\n');
+const jsonLines = (rows: readonly object[]) => rows.map((r) => JSON.stringify(r)).join('\n');
 // The log lines and gh calls of one cycle on #7 at head, with its comments, label events and open review threads.
-const poll = (head, { said = [left], labels = [labelled], open = [] } = {}) => {
+const poll = (head: string, { said = [left], labels = [labelled], open = [] }: { said?: object[]; labels?: object[]; open?: readonly object[] } = {}) => {
   writeFileSync(calls, '');
   writeFileSync(prs, JSON.stringify([owned(head)]));
   writeFileSync(comments, jsonLines(said));
   writeFileSync(events, jsonLines(labels));
   writeFileSync(threads, jsonLines(open));
-  const lines = [];
+  const lines: string[] = [];
   const log = console.log;
-  console.log = (line) => lines.push(String(line).replace(/^\S+ \w+ /, ''));
+  console.log = (line: unknown) => lines.push(String(line).replace(/^\S+ \w+ /, ''));
   try { cycle(memory()); } finally { console.log = log; }
   const gh = readFileSync(calls, 'utf8');
   return { lines: lines.filter((l) => l.startsWith('o/w#7: ')), gh, lifted: gh.includes('api -X DELETE repos/o/w/issues/7/labels/cl%3Aneeds-human') };
