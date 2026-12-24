@@ -365,7 +365,7 @@ A watched repository is in one of four work modes, `workMode`: its own, else its
 | `off` | no | no | no | no |
 
 - **Triggers.** A mode takes triggers away and never turns one on: `build` leaves each as [`flow.triggers`](#flowtriggers) sets it, `fix` leaves only `pull-requests`, `red-main` and `alerts`, `watch` and `off` leave none. `merge` and `alerts.enabled` hold in every mode. `cedarloom triggers list` names the mode where it alone keeps a trigger off.
-- **Held.** The log says `the repository is in work mode <mode>` for each start or merge the mode holds. A security alert whose fix the mode holds waits and gets no owner issue. A weekly analysis that came due meanwhile starts once on the first poll in `build`.
+- **Held.** The log says `the repository is in work mode <mode>` for each start or merge the mode holds. A security alert whose fix the mode holds waits and gets no owner issue. A weekly analysis that came due meanwhile is due once from the first poll in `build`.
 - **What goes on in `watch` and `fix`.** Workers and flow runs that started go on and are handled as they end, their questions posted. The labels, `cl:needs-human` at the safety stop of follow-ups, the owner issues of alerts without a fix, the cleanup of merged or closed pull requests and the daily cleanup go on too.
 - **Sessions.** The [guard](../plugins/github.md#guard) lets a session set `off`, and `watch` where the mode is not `off`; the rest is yours.
 

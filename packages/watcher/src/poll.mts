@@ -67,8 +67,8 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
   // A bot's pull request while the App bot login is not read this poll: it may be the App's.
   const appUnread = (pr: Pr) => cfg.providers.repository === 'github' && poll.appBot === undefined && authorLogin(pr.author?.login).endsWith('[bot]');
   const mergers = [poll.self ?? '', ...(repoBot ? [repoBot] : []), ...cfg.trustedAuthors, ...owners];
-  // From the user config each poll reads: a poll that reads no config of the repository has its mode too.
-  const mode = modeOf(poll.cfg.watch, repo), watchOnly = mode === 'watch';
+  // From the config the triggers read too, so one poll never mixes two modes; a poll that reads none of the repository has its mode too.
+  const mode = modeOf(cfg.watch, repo), watchOnly = mode === 'watch';
   const red = pollRed({ repo, poll, prs, base, defaultHead, cfg, configRead, clone, owners, watchOnly }, pushOnly);
   const r: RepoPoll = { repo, poll, names, prs, scoped, queued, alertsDue, issuesDue, configRead, base, defaultHead, codeowners, providers, cfg, clone, writes, owners, repoBot, appUnread, mergers, mode, watchOnly, ...red, ...branchReads(repo, poll, read), ...sessionReads(repo, path, names, poll), merged: false, updated: false, mergedNumbers: new Set() };
   endPullNotes(r);
