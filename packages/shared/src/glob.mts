@@ -1,4 +1,4 @@
-// A path glob matcher for the config's file lists.
+// A glob matcher for the file lists of the config and the patterns of the guard's rules.
 type GlobStep = 'dirs' | 'all' | 'name' | 'one' | { char: string };
 // Whether a path matches glob: * any run of characters but /, ** any run, **/ any folders or none, ? one character but /. Linear in the
 // path's length, whatever the glob.
