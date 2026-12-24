@@ -1310,7 +1310,10 @@ describe('the kaizen routes', () => {
 
 describe('the score many routes', () => {
   it('score many: lists the unscored tasks without grading, and grades several tasks in one command', async () => {
-    const unscored = { tasks: [{ task: 'acme/site#7', jobs: [], unreadable: ['acme-site-7-1'], tokens: 0 }], tokens: 0 };
+    const unscored = {
+      tasks: [{ task: 'acme/site#7', jobs: [], unreadable: ['acme-site-7-1'], tokens: 0 }],
+      tokens: 0,
+    };
     const { send, ran } = await served({
       'cedarloom score --unscored --dry-run --json': JSON.stringify(unscored),
       'cedarloom score acme/site#7 acme/site#9': 'acme/site#7: a: x efficient (1, passed): Clean.\n',

@@ -9,6 +9,7 @@ import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
 import { useMeasureQuery } from './repo-scope.tsx';
 import { stateAfter } from './score-state.ts';
+import { Unreadable } from './score-task.tsx';
 import { tokensText } from './task-format.ts';
 import { accepted, useRequest } from './request.ts';
 
@@ -49,11 +50,7 @@ const TaskRows = ({
           </Table.Td>
           <Table.Td>
             {task}
-            {unreadable !== undefined && unreadable.length > 0 && (
-              <Text size="sm" c="dimmed">
-                {text('ui.score.unreadable', { jobs: unreadable.join(', ') })}
-              </Text>
-            )}
+            <Unreadable jobs={unreadable} />
           </Table.Td>
           <Table.Td ta="right">{error === undefined ? tokensText(tokens ?? 0) : error}</Table.Td>
           <Table.Td>

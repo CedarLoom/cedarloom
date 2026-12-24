@@ -1468,7 +1468,9 @@ describe('the usage and runs of the watcher', () => {
   it('usage meters: each account against its lines, the one within 5 points of its 5-hour line near', async () => {
     const read = await usageReport(
       fake({
-        'cedarloom usage --json --since 24h': printed(JSON.stringify({ ...JSON.parse(recorded('usage.json')), past: [] })),
+        'cedarloom usage --json --since 24h': printed(
+          JSON.stringify({ ...JSON.parse(recorded('usage.json')), past: [] }),
+        ),
       }).exec,
     );
     if (!read.ok) throw new Error('usage not read');
