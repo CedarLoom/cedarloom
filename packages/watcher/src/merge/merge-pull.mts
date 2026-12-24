@@ -2,6 +2,7 @@
 import { levelFor } from '@cedarloom/config/config';
 import { GRADE_HIGH, type Graded, gradeComment, inHours } from '@cedarloom/config/grade';
 import type { ComparedFile } from '@cedarloom/contracts/tracker';
+import { inForce } from '@cedarloom/contracts/tracker-rules';
 import { hookFreeGit } from '@cedarloom/shared/git';
 import { sameRepo } from '@cedarloom/shared/repository';
 import { comment, message, note, repositoryOf } from '../common.mts';
@@ -17,6 +18,7 @@ import { issuesOfPull, mergeGrade } from './grade.mts';
 import { mergeHold } from './hold.mts';
 import { baseLinks, baseTipOf, fetchBranches, holdsTip, isOwnerKind, landedFiles, manifestHolds, merge, mergeBase, mergedAtNever, MovedUnder, NextPoll, ownerListsOf } from './land.mts';
 import { type Hold, holdLine, MERGE_HELD, mergeHolds, verifiedTree } from './merge-before.mts';
+import { refusedRules } from './rule-check.mts';
 
 // Merges the pull request, or puts it in its base's merge queue, once its base holds still and nothing holds it.
 export function mergePull(a: PullAct, d: On<'merge'>): string {
@@ -49,19 +51,19 @@ export function mergePull(a: PullAct, d: On<'merge'>): string {
 }
 // Whether pr's head must get the base's tip merged in before it merges: the host says it is behind, or the base's rules ask for an
 // up-to-date branch and it does not hold the tip. Rules that cannot be read ask for none, as the host still says behind.
-function outdated({ r: { repo, poll, base, clone, rulesOf }, pr }: PullAct, tip: string): boolean {
+function outdated({ r: { repo, poll, base, clone, rulesOf, ownOf }, pr }: PullAct, tip: string): boolean {
   if (pr.mergeStateStatus === 'BEHIND') return true;
   let required = false;
-  try { required = rulesOf(base).upToDate; } catch (e) { note(poll, `${repo} ${base} rules`, `not read, taken as no up-to-date rule: ${message(e)}`, 'warn'); }
+  try { required = inForce(rulesOf(base), ownOf(base)).upToDate; } catch (e) { note(poll, `${repo} ${base} rules`, `not read, taken as no up-to-date rule: ${message(e)}`, 'warn'); }
   return required && !holdsTip(clone(), pr, tip);
 }
 // Merges the base into a head behind it, one pull request of a repository per poll, as each push starts a CI run and the first merge
 // leaves the others behind again; it merges on a later poll, once green. A conflict waits for GitHub to report it.
 // shortcut: GitHub reports such a conflict only once it makes a new test merge; start the conflict follow-up here if one waits long.
 function updateHead({ r, pr, fence }: PullAct, tip: string): string {
-  const { base, clone, signs } = r;
+  const { base, clone, signs, mergeMessage } = r;
   if (r.updated) return `wait: ${base} moved to ${tip.slice(0, 7)}, it gets merged in on a later poll, one branch per poll`;
-  const pushed = mergeBase(clone(), pr, signs(pr.baseRefName), fence);
+  const pushed = mergeBase(clone(), pr, signs(pr.baseRefName), fence, undefined, mergeMessage(pr));
   if (Array.isArray(pushed)) return `wait: ${base} moved to ${tip.slice(0, 7)}, and merging it in conflicts in ${pushed.join(', ')}: the conflict follow-up takes it once GitHub reports it`;
   r.updated = true;
   return `wait: ${base} moved to ${tip.slice(0, 7)}, merged it in as ${pushed.slice(0, 7)}, merges once that head is green`;
@@ -155,7 +157,7 @@ function landMerge(a: PullAct, { queue, stacked }: MergeWay, { hold, graded, why
   const taken = [hold.taken, graded?.grade === 'high' && !approvedHigh ? why : null, holds.length ? `merge.before ${holds.map(holdLine).join('; ')}` : null].filter((s) => s !== null).join('; ') || null;
   // Set first: a merge can land and the read after it fail. An enqueue moves no base, so the next pull request enqueues too.
   r.merged = true;
-  let line = merge(repo, pr.number, pr.headRefOid, base, queue, takenNow, releaseFor, () => cfg.reviewBots.logins, stacked);
+  let line = merge(repo, pr.number, pr.headRefOid, base, queue, takenNow, releaseFor, () => cfg.reviewBots.logins, stacked, (text) => r.learn(base, refusedRules(text)));
   if (line === 'skip: taken' || line.startsWith('queued ')) r.merged = false;
   // Queued, the merge is the queue's: what is said after a merge is said now; the pull request stays open until it lands.
   const entered = line.startsWith('queued ') || line.startsWith('pending ');

@@ -133,6 +133,14 @@ test('cli: doctor guard: a guard failure of the last 7 days fails the check, an 
   assert.equal(row({ at: ago(8), agent: 'codex', cause: 'no import' }), 'pass');
 });
 
+test('cli: doctor and status say where no administrator locked the guard', () => {
+  const { home, cli } = setup('{}');
+  const run = cli.env({ PATH: `${join(home, 'none')}:/usr/bin:/bin` });
+  const { status, text } = JSON.parse(run('doctor', '--json').stdout).checks.find((x: { id: string }) => x.id === 'guard-lock');
+  assert.equal(status, 'advice');
+  assert.ok(run('status').stdout.split('\n').includes(text));
+});
+
 test('cli: doctor guard: the failure is read in the folder an absolute CEDARLOOM_STATE_DIR names, and a relative one is ignored', () => {
   const { home, cli } = setup('{}');
   const own = join(home, 'own');

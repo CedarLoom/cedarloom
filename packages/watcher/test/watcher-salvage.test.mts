@@ -8,14 +8,14 @@ import { clonedRepo, plainJob } from '../../shared/test/git-repo.mts';
 // One state folder per test file: the watcher reads XDG_STATE_HOME once, on import.
 const root = realpathSync(mkdtempSync(join(tmpdir(), 'watcher-salvage-')));
 const state = join(root, 'state');
-process.env.XDG_STATE_HOME = state;
+process.env['XDG_STATE_HOME'] = state;
 const dir = join(state, 'cedarloom', 'watcher');
 mkdirSync(dir, { recursive: true });
-mkdirSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom'), { recursive: true });
-writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ daysKept: 7 }));
+mkdirSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom'), { recursive: true });
+writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ daysKept: 7 }));
 
 const clone = clonedRepo(root);
-const days = (n) => new Date(Date.now() - n * 86_400_000).toISOString();
+const days = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString();
 // gh: pull request #7 merged 10 days ago, #8 two days ago; any other call fails, as for a repository it cannot read.
 const bin = join(root, 'bin');
 mkdirSync(bin);
@@ -29,11 +29,11 @@ esac
 // gh, git, ps (which the plain provider reads a worker's start time with on macOS) and the test setup's container engines, which
 // list none.
 const git = ['/usr/bin/git', '/usr/local/bin/git', '/opt/homebrew/bin/git'].find((p) => existsSync(p));
-process.env.PATH = [bin, join(process.env.TMPDIR, 'engines'), dirname(git), '/bin'].join(':');
+process.env['PATH'] = [bin, join(process.env['TMPDIR']!, 'engines'), dirname(git!), '/bin'].join(':');
 const { cleanup } = await import('../src/poll/daily-cleanup.mts');
 
 test('watcher cleanup: ended job frees disk: the daily cleanup salvages a built-in provider\'s worker of a pull request merged daysKept days ago, and keeps one merged two days ago untouched', () => {
-  const job = (pr) => {
+  const job = (pr: number) => {
     const { id, worktree } = plainJob(state, clone);
     writeFileSync(join(worktree, 'notes.txt'), `work of #${pr}\n`);
     return { record: { job: id, sessionProvider: 'plain', repo: 'o/r', branch: `feat/${pr}`, pr, closed: true, handled: true, started: days(30) }, worktree };

@@ -6435,6 +6435,12 @@
                             "pattern": "^[^\\0]{0,1000}$"
                           },
                           "description": "User config only: a program on PATH and its arguments the watcher runs in the repository's clone before a run starts. Exit 0 starts the run, exit 1 skips it, any other end starts it."
+                        },
+                        "waitHours": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 168,
+                          "description": "For the trigger alerts: the hours after an alert in which Dependabot may open its own fix pull request before a fix run starts; 0 waits for none."
                         }
                       },
                       "description": "Definition of one declarative flow trigger."
@@ -9582,6 +9588,12 @@
                             "pattern": "^[^\\0]{0,1000}$"
                           },
                           "description": "User config only: a program on PATH and its arguments the watcher runs in the repository's clone before a run starts. Exit 0 starts the run, exit 1 skips it, any other end starts it."
+                        },
+                        "waitHours": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 168,
+                          "description": "For the trigger alerts: the hours after an alert in which Dependabot may open its own fix pull request before a fix run starts; 0 waits for none."
                         }
                       },
                       "description": "Definition of one declarative flow trigger."
@@ -12807,6 +12819,12 @@
                     "pattern": "^[^\\0]{0,1000}$"
                   },
                   "description": "User config only: a program on PATH and its arguments the watcher runs in the repository's clone before a run starts. Exit 0 starts the run, exit 1 skips it, any other end starts it."
+                },
+                "waitHours": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 168,
+                  "description": "For the trigger alerts: the hours after an alert in which Dependabot may open its own fix pull request before a fix run starts; 0 waits for none."
                 }
               },
               "description": "Definition of one declarative flow trigger."

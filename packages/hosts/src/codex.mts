@@ -1,8 +1,20 @@
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { type Host, listErrors, listProblem, PLUGIN_ID, REPOSITORY, UNATTENDED, vendorModelErrors, vendorModelProblem } from './host.mts';
+import { type Host, listErrors, LOCK_FOLDER, listProblem, PLUGIN_ID, REPOSITORY, UNATTENDED, vendorModelErrors, vendorModelProblem } from './host.mts';
 
 export const CODEX_EFFORTS = ['medium', 'high', 'xhigh'];
+
+const codexFolder = (env: NodeJS.ProcessEnv) => env['CODEX_HOME'] || join(env['HOME'] || homedir(), '.codex');
+
+const lockLines = (run: string[]) => ['[features]', 'hooks = true', '', '[hooks]', `managed_dir = "${LOCK_FOLDER}"`, ...['^Bash$', '^apply_patch$'].flatMap((matcher) => ['', '[[hooks.PreToolUse]]', `matcher = "${matcher}"`, '', '[[hooks.PreToolUse.hooks]]', 'type = "command"', `command = "${run.join(' ')}"`, 'onFailure = "block"']), ''];
+
+// The tables of a TOML text by their header lines, each with its other lines, without the comments behind them.
+type Table = { name: string; lines: string[] };
+const tables = (text: string) => text.replace(/"""[^]*?"""|'''[^]*?'''/g, '').split('\n').map((line) => line.replace(/("(?:\\.|[^"\\])*"|'[^']*')|#.*/g, '$1').trim()).reduce((all: Table[], line) => {
+  if (line.startsWith('[')) all.push({ name: line, lines: [] });
+  else if (line) all.at(-1)?.lines.push(line);
+  return all;
+}, []);
 
 export const codex = {
   name: 'Codex',
@@ -46,7 +58,7 @@ export const codex = {
   benchesNewModels: false,
   marksSubagents: true,
   envVersion: () => null,
-  stateFolder: (env) => env['CODEX_HOME'] || join(env['HOME'] || homedir(), '.codex'),
+  stateFolder: codexFolder,
   noMainInterface: null,
   scratch: null,
   stateVar: 'CODEX_HOME',
@@ -62,6 +74,35 @@ export const codex = {
     args: [],
   },
   process: null,
+  switches: {
+    settings: (env) => [join(codexFolder(env), 'config.toml')],
+    unmade: false,
+    project: ['\\.codex\\/config\\.toml'],
+    folders: ['/.codex'],
+    plugins: (env) => [join(codexFolder(env), 'plugins', 'cache', 'cedarloom', 'cedarloom')],
+    lists: () => [],
+    vars: ['CODEX_HOME'],
+    bare: [],
+    packages: [],
+  },
+  // https://learn.chatgpt.com/docs/hooks: hooks = true holds also where the user's config turns hooks off.
+  lock: {
+    file: () => '/etc/codex/requirements.toml',
+    shared: true,
+    text: (run) => lockLines(run).join('\n'),
+    // As lockLines writes it, beside other tables and keys: [features] and [hooks] once, and each hook's two tables one after the other.
+    // The administrator's own folder of hooks may stand in managed_dir, as Codex takes one.
+    holds: (text, run) => {
+      const found = tables(text), wanted = tables(lockLines(run).join('\n'));
+      const has = (at: number, { name, lines }: Table) => found[at]?.name === name && lines.every((line) => found[at]!.lines.some((l) => l === line || (line.startsWith('managed_dir') && l.startsWith('managed_dir = "/'))));
+      return wanted.every((table, i) => {
+        if (!table.name.startsWith('[[')) return found.filter(({ name }) => name === table.name).length === 1 && has(found.findIndex(({ name }) => name === table.name), table);
+        return table.name !== '[[hooks.PreToolUse]]' || found.some((_, at) => has(at, table) && has(at + 1, wanted[i + 1]!));
+      });
+    },
+    shell: true,
+    broken: 'one that is no TOML, or that the user may not read, stops every session at its start',
+  },
   // https://developers.openai.com/codex/config-reference; unset, the model's default. A value in any table, as a profile's, is the user's own.
   shortAnswers: { key: 'model_verbosity', value: 'low', file: 'config.toml', own: (text) => /^[ \t]*["']?model_verbosity["']?[ \t]*=[ \t]*["']?(\w+)/m.exec(text)?.[1] },
 } satisfies Host;

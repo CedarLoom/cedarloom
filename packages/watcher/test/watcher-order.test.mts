@@ -33,7 +33,7 @@ console.log(JSON.stringify(args[0] === 'start' ? { job: 'job-' + args[args.index
 mkdirSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom'), { recursive: true });
 writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, session: provider, flow: { triggers: { implement: { enabled: true } } }, watch: { repos: { 'o/hi': { path: clone('hi'), priority: 'high' }, 'o/lo': { path: clone('lo'), priority: 'low' } } } }));
 
-// gh: both default branches green, no pull requests or alerts but o/lo's Dependabot alerts of alerts-lo.json; o/hi has ready issue #2 (no priority label), or those of
+// gh: both default branches green, no pull requests or alerts but o/lo's Dependabot alerts of alerts-lo.json, what Dependabot did for them in tool-lo.json and updates-lo.json, refused without the file; o/hi has ready issue #2 (no priority label), or those of
 // issues-hi.json, o/lo ready issue #1 (cl:p1) and open issue #3 without the label; me marked each ready and has write access; no issue
 // has a blocker; each body passes the ready check. o/hi#2's comments, as the watcher's retry check reads them, are those of comments-hi-2.json, one per line. o/lo's open pull requests are those of prs-lo.json, none without it. Issue comments
 // go to the file comments, each its arguments and body.
@@ -58,6 +58,10 @@ case "$*" in
   *collaborators/me/permission*) echo '{"permission":"admin"}' ;;
   *timeline*) echo '{"event":"labeled","label":"cl:ready-for-agent","actor":"me","at":"2026-12-01T00:00:00Z"}' ;;
   *repos/o/lo/dependabot/alerts*) printf 'HTTP/2.0 200 OK\\r\\n\\r\\n1\\n'; cat '${join(root, 'alerts-lo.json')}' 2>/dev/null ;;
+  *repos/o/lo/rules/branches/main*) printf 'HTTP/2.0 200 OK\\r\\n\\r\\n1\\n%s\\n' '{"type":"required_status_checks","parameters":{"required_status_checks":[{"context":"ci","integration_id":15}]}}' ;;
+  *oid=${'8'.repeat(40)}*) cat '${join(root, 'checks-lo.json')}' ;;
+  *repos/o/lo/automated-security-fixes*) cat '${join(root, 'tool-lo.json')}' 2>/dev/null || { echo 'HTTP 403' >&2; exit 1; } ;;
+  *vulnerabilityAlerts*name=lo*) cat '${join(root, 'updates-lo.json')}' 2>/dev/null || { echo 'HTTP 403' >&2; exit 1; } ;;
   *--slurp*) echo '[[]]' ;;
   *matching-refs*) echo '[]' ;;
   *"repos/o/hi/issues/2/comments --paginate"*) cat '${join(root, 'comments-hi-2.json')}' 2>/dev/null || true ;;
@@ -185,13 +189,31 @@ test('watcher limits: only a pull request a worker opened counts toward maxOpenP
   } finally { rmSync(join(root, 'prs-lo.json')); }
 });
 
-test('watcher limits: an alert fix skips open limit, so in a low repository at its open limit a critical alert\'s fix starts and a ready issue stays held', () => {
+test('watcher limits: an alert fix skips open limit, so in a low repository at its open limit a critical alert\'s fix starts and a ready issue stays held; it waits while what Dependabot did is unread or its pull request passes, and starts once that fails a required check', () => {
   const config = (alerts) => writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 3, session: provider, flow: { triggers: { implement: { enabled: true }, alerts: { enabled: true, ...alerts } } }, watch: { repos: { 'o/hi': { enabled: false }, 'o/lo': { path: join(root, 'lo'), priority: 'low', maxWorkers: 3 } } } }));
   writeFileSync(join(dir, 'queue.json'), JSON.stringify(['o/lo#3']));
-  writeFileSync(join(root, 'prs-lo.json'), JSON.stringify([pr(6, 'issue-9')]));
-  writeFileSync(join(root, 'alerts-lo.json'), `${JSON.stringify({ number: 7, severity: 'critical', ecosystem: 'npm', package: 'lodash', manifest: 'package.json', patched: '4.17.21' })}\n`);
+  // Dependabot's pull request #8 for the alert: its check ci, which main requires of the app 15, is in state, and lint and another app's ci fail. The list holds none.
+  const bump = (state) => writeFileSync(join(root, 'checks-lo.json'), [['ci', state], ['lint', 'FAILURE']].map(([context, s]) => `${JSON.stringify({ context, state: s, createdAt: '2026-12-01T00:00:00Z', targetUrl: '' })}\n`).join('') + `${JSON.stringify({ name: 'ci', status: 'COMPLETED', conclusion: 'FAILURE', startedAt: '2026-12-01T00:00:00Z', completedAt: '2026-12-01T00:01:00Z', detailsUrl: '', checkSuite: { app: { slug: 'other', databaseId: 99 }, workflowRun: null } })}\n`);
+  writeFileSync(join(root, 'prs-lo.json'), JSON.stringify([pr(6, 'issue-9'), { ...pr(8, 'dependabot/npm_and_yarn/multi-1'), author: { login: 'app/dependabot' }, headRefOid: '8'.repeat(40), isDraft: false, mergeStateStatus: 'BLOCKED' }]));
+  bump('SUCCESS');
+  writeFileSync(join(root, 'alerts-lo.json'), `${JSON.stringify({ number: 7, severity: 'critical', ecosystem: 'npm', package: 'lodash', manifest: 'package.json', patched: '4.17.21', createdAt: '2026-12-01T00:00:00Z' })}\n`);
   built();
   try {
+    config();
+    const gap = run([], true).lines;
+    for (const line of ['o/lo security updates setting: not read: HTTP 403', 'o/lo security updates: not read: HTTP 403', 'o/lo dependabot alert #7: fix held: whether Dependabot brings a fix was not read']) assert.ok(gap.includes(line), gap.join('\n'));
+    writeFileSync(join(root, 'tool-lo.json'), '{"enabled":true,"paused":false}');
+    // The hours the config gives, not the default 2, hold an alert of 5 hours ago.
+    writeFileSync(join(root, 'updates-lo.json'), '{"number":7,"dependabotUpdate":null}\n');
+    writeFileSync(join(root, 'alerts-lo.json'), readFileSync(join(root, 'alerts-lo.json'), 'utf8').replace('2026-12-01T00:00:00Z', new Date(Date.now() - 5 * 3_600_000).toISOString()));
+    config({ waitHours: 6 });
+    const early = run([], true).lines;
+    assert.ok(early.includes('o/lo dependabot alert #7: fix held: Dependabot has 6 h from the alert to open its own pull request'), early.join('\n'));
+    writeFileSync(join(root, 'updates-lo.json'), `${JSON.stringify({ number: 7, dependabotUpdate: { error: null, pullRequest: { number: 8, state: 'OPEN', closedAt: null } } })}\n`);
+    const covered = run([], true).lines;
+    assert.ok(covered.includes("o/lo dependabot alert #7: fix skipped: Dependabot's open pull request #8 bumps lodash"), covered.join('\n'));
+    assert.deepEqual(listRuns().runs.filter((r) => r.issue === null && r.runId !== 'flow-9'), []);
+    bump('FAILURE');
     // Outside the trigger's activeHours the fix waits.
     const hour = new Date().getHours(), at = (h) => `${String((hour + h) % 24).padStart(2, '0')}:00`;
     config({ activeHours: `${at(2)}-${at(3)}` });
@@ -201,8 +223,9 @@ test('watcher limits: an alert fix skips open limit, so in a low repository at i
     const { lines, started } = run([], true);
     assert.deepEqual(started, []);
     assert.deepEqual(listRuns().runs.filter((r) => r.issue === null && r.runId !== 'flow-9').map((r) => [r.branch, alertsOf(r).alerts]), [['cedarloom/dependabot-7', ['o/lo dependabot-7-fix']]]);
+    assert.ok(lines.some((l) => l.endsWith("started for #7 on cedarloom/dependabot-7, as Dependabot's pull request #8 fails ci")), lines.join('\n'));
     assert.ok(lines.includes('o/lo#3: not picked: it waits for room under repo o/lo maxOpenPullRequests 1 (1 open, 1 starting), behind o/lo dependabot alert #7'), lines.join('\n'));
-  } finally { for (const f of [join(root, 'prs-lo.json'), join(root, 'alerts-lo.json'), join(dir, 'alerts.json')]) rmSync(f, { force: true }); }
+  } finally { for (const f of [...['prs-lo.json', 'alerts-lo.json', 'tool-lo.json', 'updates-lo.json', 'checks-lo.json'].map((name) => join(root, name)), join(dir, 'alerts.json')]) rmSync(f, { force: true }); }
 });
 
 test('watcher ready comment: an issue whose body fails the ready check waits with one comment per body version, none again after a restart', () => {

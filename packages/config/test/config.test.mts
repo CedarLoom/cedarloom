@@ -573,7 +573,7 @@ void test('config: default triggers: implement, refine, shape, red-main and aler
     refine: { enabled: true, trigger: 'issue.labeled', filter: { labels: ['cl:refine'] }, flow: 'builtin/refine' },
     shape: { enabled: false, trigger: 'issue.labeled', filter: { labels: ['cl:shape'] }, flow: 'builtin/shape' },
     'red-main': { enabled: true, trigger: 'branch.red', flow: 'builtin/implement' },
-    alerts: { enabled: false, trigger: 'alert.opened', flow: 'builtin/implement' },
+    alerts: { enabled: false, trigger: 'alert.opened', flow: 'builtin/implement', waitHours: 2 },
     maintain: { enabled: false, trigger: 'schedule', at: 'Mon 04:00', flow: 'builtin/maintain' },
     'maintain-merges': { enabled: false, trigger: 'merges', count: 25, flow: 'builtin/maintain' },
     backlog: { enabled: false, trigger: 'schedule', at: 'Thu 04:00', flow: 'builtin/backlog' },
@@ -639,6 +639,16 @@ void test('config: the events branch.red and alert.opened are refused on a trigg
   }
   // Nor may a later layer move a trigger onto one.
   assert.throws(() => resolveConfig({ ...setup({ user: { ...own('pr.merged'), repos: { 'owner/repo': { flow: { triggers: { mine: { trigger: 'branch.red' } } } } } } }), repo: 'owner/repo' }), /branch\.red is for the shipped trigger red-main alone/);
+});
+
+void test('config: alerts.waitHours: 2 by default, whole hours from 0 to 168 in the user, owner and local configs, for the trigger alerts alone', () => {
+  const resolved = (user?: object, project?: object) => resolveConfig({ ...setup({ user, project }), repo: 'owner/repo' }).flow.triggers['alerts']?.waitHours;
+  const alerts = (waitHours: unknown) => ({ flow: { triggers: { alerts: { waitHours } } } });
+  assert.deepEqual([resolved(), resolved(alerts(5)), resolved({ ...alerts(5), repos: { 'owner/repo': alerts(0) } })], [2, 5, 0]);
+  for (const bad of [-1, 1.5, 169, '2']) assert.throws(() => resolved(alerts(bad)), /flow\.triggers\.alerts\.waitHours: must be a whole number from 0 to 168/, String(bad));
+  assert.throws(() => resolved({ flow: { triggers: { 'red-main': { waitHours: 1 } } } }), /red-main takes only enabled, flow, activeHours; its waitHours does not apply to it/);
+  assert.throws(() => resolved({ flow: { triggers: { mine: { enabled: true, trigger: 'pr.merged', flow: 'audit', waitHours: 1 } } } }), /flow\.triggers\.mine\.waitHours: only for the trigger alerts/);
+  assert.throws(() => resolved({}, alerts(9)), /flow\.triggers\.alerts\.waitHours: a project config may not change it/);
 });
 
 void test('config: mergeHours is false by default and takes false or a window', () => {

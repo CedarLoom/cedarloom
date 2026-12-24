@@ -1241,6 +1241,10 @@ test('guard: the ready label passes only where every layer answers other than as
   // A first risk label the command adds itself leaves the issue critical, as the guard read it without one.
   assert.match(await critical(`gh issue edit 8 -R o/r --add-label cl:risk:routine,${ready}`) ?? '', READY);
   for (const call of ['gh issue edit 5', 'gh issue edit "$N" -R o/r', 'cedarloom issue edit 5']) assert.match(await critical(`${call} --add-label ${risk} && ${add(5)}`) ?? '', READY, call);
+  // The labels a loop gives count together, in whatever form the call that adds the class stands; a call that only reads one adds none.
+  const other = 'https://api.github.com/repos/o/r/issues/6/labels';
+  for (const command of [`for l in ${risk} ${ready}; do gh issue edit 5 -R o/r --add-label "$l"; done`, `gh -R o/r issue edit "$N" --add-label ${risk} && ${add(5)}`, `curl -X POST -d '{"labels":["${risk}"]}' ${other} && ${add(5)}`]) assert.match(await critical(command) ?? '', READY, command);
+  for (const command of [`gh api repos/o/r/issues/5/labels/${risk} && ${add(5)}`, `for n in 5 6; do gh issue edit "$n" -R o/r --add-label ${ready}; done`]) assert.equal(await critical(command), null, command);
   // Every word of the call counts beside a text the guard cannot read, in either order.
   const text = '--body-file <(cat r.md)', label = `--add-label ${ready}`;
   for (const words of [`${text} ${label}`, `${label} ${text}`]) assert.match(await critical(`gh issue edit 7 -R o/r ${words}`) ?? '', READY, words);

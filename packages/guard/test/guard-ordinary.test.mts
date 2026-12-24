@@ -55,6 +55,7 @@ test('guard ordinary: a gh api or curl call that only reads passes with a variab
     'job=$(gh run view 5080 --json jobs -q \'.jobs[0].databaseId\'); gh api repos/o/r/actions/jobs/$job/logs 2>&1 | grep -E "failing|Error" | head -20',
     'u=$(gh pr checks 2640 -R o/r 2>&1 | awk \'{print $4}\'); j=${u##*/}; gh api repos/o/r/actions/jobs/$j/logs 2>&1 | tail -5',
     'for p in a:v0.7.0 b:v0.5.2; do r=${p%%:*}; t=${p##*:}; echo "== $r"; curl -fsSL https://raw.githubusercontent.com/o/$r/$t/README.md | head -5; done',
+    'gh api -X PUT repos/o/r/contents/default-setup -f content=x',
     'for f in ci.yml; do gh api repos/o/r/contents/.github/workflows/$f --jq .content 2>/dev/null | base64 -d | sed -n 1,25p; done',
     'gh api repos/o/r/commits/$SHA/check-runs --jq .total_count',
     'curl -s -o $OUT https://example.org/a.json',
