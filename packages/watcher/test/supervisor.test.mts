@@ -11,7 +11,7 @@ import { stopAfter } from '../../shared/test/leftovers.mts';
 
 const WATCHER = fileURLToPath(new URL('../src/cedarloom.mts', import.meta.url));
 // Only a guard against a hang: a wait ends with its event, which a busy machine can take minutes to reach.
-const HANG = 5 * 60_000;
+const HANG = 3 * 60_000;
 const until = async (done: () => boolean) => { for (const end = Date.now() + HANG; !done() && Date.now() < end;) await sleep(20); };
 
 test('supervisor: a child killed with SIGKILL is restarted once and logged; one ended by stop is not restarted', async () => {
@@ -503,6 +503,7 @@ test('watcher: planned stops (stop, update, restart, handover, shutdown) record 
     assert.deepEqual(runs, [{ start: priorStart, end: null, cause: null, planned: false }]);
     assert.equal(runCmd({}, 'stop').watcher, 'stopped');
   } finally {
-    try { runCmd({}, 'stop'); } catch { /* already stopped */ }
+    // Bounded apart from HANG, so that a watcher that will not stop leaves the job time to report it.
+    spawnSync(process.execPath, [WATCHER, 'stop'], { env, timeout: 30_000, killSignal: 'SIGKILL' });
   }
 });

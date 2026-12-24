@@ -24,12 +24,16 @@ async function sizes(all: string[]): Promise<Map<string, number>> {
   const paths = all.filter((path) => existsSync(path));
   if (!paths.length) return new Map();
   let out: string;
-  try { ({ stdout: out } = await promisify(execFile)('du', ['-sk', '--', ...paths], { encoding: 'utf8', maxBuffer: 64 << 20, timeout: 600_000, killSignal: 'SIGKILL' })); } catch (e) {
+  const du = promisify(execFile)('du', ['-sk', '--', ...paths], { encoding: 'utf8', maxBuffer: 64 << 20, timeout: 600_000, killSignal: 'SIGKILL' });
+  // A watcher that exits meanwhile takes it along.
+  const end = () => du.child.kill('SIGKILL');
+  process.on('exit', end);
+  try { ({ stdout: out } = await du); } catch (e) {
     // It exits 1 where a folder in one of them went meanwhile or cannot be read, and still counts the rest.
     const { code, stdout } = e as { code?: number | string | null; stdout?: string };
     if (typeof code !== 'number' || !stdout) throw e;
     out = stdout;
-  }
+  } finally { process.off('exit', end); }
   return new Map(out.split('\n').flatMap((line) => { const [, kib, path] = /^(\d+)\t(.+)$/.exec(line) ?? []; return path === undefined ? [] : [[path, Number(kib) * 1024] as const]; }));
 }
 
@@ -64,8 +68,8 @@ const scratch = () => Object.values(HOSTS).flatMap(({ scratch: at }) => {
   try { return readdirSync(root).map((session) => join(root, session, folder)); } catch { return []; }
 });
 
-// The measuring runs begun, of which the newest alone writes.
-let measuring = 0;
+// The cleanups recorded, and the measuring runs begun, of which the newest alone writes.
+let recorded = 0, measuring = 0;
 // One cleanup's record: stays notes that it keeps something, and logs line only when the last cleanup did not keep it for the same
 // reason; keeps adds it to the kept folders too; done writes disk.json: at once what was kept, with the sizes measured before, then, but
 // for a cleanup for low disk, which can come each hour, once it has measured them anew.
@@ -79,6 +83,7 @@ export function record(lowDisk: boolean) {
     // worktrees: those of jobs, and where each kept job (by its id) lies.
     async done(worktrees: string[], at: Map<string, string[]>): Promise<DiskUse> {
       const state = join(DIR, '..'), session = join(state, 'session');
+      const cleanup = ++recorded;
       if (last) {
         const before = new Map(last.kept.map((k) => [k.what, k.bytes]));
         const use = { at: last.at, sizes: last.sizes, kept: kept.map((k) => ({ ...k, bytes: before.get(k.what) ?? null })), said };
@@ -100,8 +105,10 @@ export function record(lowDisk: boolean) {
       const measured = { 'job folders': await sum(paths['job folders']), scratch: await sum(paths.scratch), 'images and volumes': engines(), logs: await sum(paths.logs), salvage: await sum(paths.salvage), 'unused folders': await sum(paths['unused folders']) };
       const found: Kept[] = [];
       for (const k of kept) found.push({ ...k, bytes: await one(k.what) });
-      const use: DiskUse = { at: new Date().toISOString(), sizes: measured, kept: found, said };
-      // A later cleanup that measures has newer lists than these.
+      // A cleanup for low disk since then has newer lists, which stay.
+      const newer = cleanup === recorded ? null : readDisk();
+      const use: DiskUse = { at: new Date().toISOString(), sizes: measured, kept: newer?.kept ?? found, said: newer?.said ?? said };
+      // A later cleanup that measures writes its own.
       if (mine !== measuring) return use;
       writeJson(DISK, use);
       return use;

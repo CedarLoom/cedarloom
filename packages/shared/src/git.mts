@@ -1,9 +1,8 @@
 // git found in an absolute folder of PATH, and hookFreeGit: git in a checkout that a worker shares, for the watcher and the session
 // providers (docs/providers/session.md, The plain provider).
-import { accessSync, constants, statSync } from 'node:fs';
+import { accessSync, closeSync, constants, openSync, statSync } from 'node:fs';
 import { devNull } from 'node:os';
 import { delimiter, isAbsolute, join } from 'node:path';
-import { isatty } from 'node:tty';
 import { OWN, partialClone, redacted, settings, sh } from './child.mts';
 
 // A program from an absolute folder of path, never by its bare name: Windows looks in the working folder, a project, first.
@@ -26,6 +25,9 @@ export const executable = (name: string) => (process.env['PATH'] ?? '').split(de
   .find((path) => { try { accessSync(path, constants.X_OK); return statSync(path).isFile(); } catch { return false; } });
 
 export const gitProgram = () => program('git');
+
+// Whether this process has a controlling terminal, where ssh asks, whatever its stdin is.
+const hasTerminal = () => { try { closeSync(openSync('/dev/tty', 'r')); return true; } catch { return false; } };
 
 // The git diff ranges of every change a branch makes against base: committed, staged and in the working tree; untracked files are
 // listed apart. A working tree that restores a committed or staged change hides it from the last range only.
@@ -76,8 +78,8 @@ function guardedGit(project: string, program: string | undefined, timeout: numbe
     // A fetch would also fetch submodules, in their own repositories and under their config: the option wins over fetch.recurseSubmodules and submodule.<name>.fetchRecurseSubmodules.
     const call = args[0] === 'fetch' ? ['fetch', '--no-recurse-submodules', ...args.slice(1)] : args;
     // A call to a remote starts ssh, which SIGKILL to git alone leaves running, so it gets a process group that ends with it (sh); not
-    // from a terminal, where ssh may ask.
-    const remote = ['fetch', 'ls-remote', 'push'].includes(args[0] ?? '') && process.platform !== 'win32' && !isatty(0);
+    // where there is a terminal to ask at.
+    const remote = ['fetch', 'ls-remote', 'push'].includes(args[0] ?? '') && process.platform !== 'win32' && !hasTerminal();
     return raw(encoding, [...hooks.flatMap((name) => ['-c', `hook.${name}.enabled=false`]), ...call], input, remote);
   };
 }
