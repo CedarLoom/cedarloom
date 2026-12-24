@@ -233,7 +233,7 @@ export const giteaPulls = (api: GiteaApi, self: () => RepositoryProvider) => {
 
     // A review's own times do not move with its text; its entry in the timeline, a comment, does.
     reviews: (repo, n) => {
-      const found = getReviews(repo, n).filter((r) => reviewStateOf(r) !== 'PENDING');
+      const found = getReviews(repo, n);
       const entries = new Map((found.some((r) => r.body) ? all<GtTimeline>(`/repos/${repoPath(repo)}/issues/${positiveId(n, 'pull request number')}/timeline`) : []).flatMap((e) => (e.type === 'review' && e.review_id && e.created_at ? [[e.review_id, editorsOf({ created_at: e.created_at, ...(e.updated_at ? { updated_at: e.updated_at } : {}) })] as const] : [])));
       return found.map((r) => ({
         author: r.user?.login ?? null, association: associationOf(repo, r.user?.login), body: r.body ?? '', editors: r.body ? entries.get(r.id) ?? [UNKNOWN_EDITOR] : [],

@@ -66,8 +66,8 @@ function addExtension(args: string[], rt: Runtime): void {
     withLock(storeLock(store), () => {
       const records = readRecords(store);
       const held = own(records, fetched.id);
-      // An update keeps the settings and reads the stored source alone; a removal deletes them, so only another source or a folder without a record needs it.
-      const next = isObject(held) && own(held, 'source') === url ? `ext update ${fetched.id} brings its newest version and keeps its settings` : `to install this one, first run ext remove ${fetched.id}, which deletes its settings`;
+      // An update keeps the settings but reads the stored source alone; a folder without a record takes none.
+      const next = held === undefined ? `ext remove ${fetched.id} first` : `ext update ${fetched.id} brings its newest version and keeps its settings; to install it from another source, first run ext remove ${fetched.id}, which deletes them`;
       if (held !== undefined || folderOf(store, fetched.id)) throw new Failure(`${fetched.id} is in the store already; ${next}`, { code: 'extension.installed', params: { id: fetched.id } });
       const dest = join(store, fetched.id);
       renameSync(fetched.staging, dest);
