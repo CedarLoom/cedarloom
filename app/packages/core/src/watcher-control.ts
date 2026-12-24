@@ -197,6 +197,8 @@ export const WatcherOverview = z.object({
     pid: z.int().nullable(),
     polled: z.string().nullable(),
     began: z.string().nullable(),
+    // The running watcher's newest sign of life: a step of its round, or a poll's end.
+    beat: z.string().nullable(),
     ended: z.string().nullable(),
     sessionProvider: z.string(),
     maxWorkers: z.union([z.int(), z.string()]),
