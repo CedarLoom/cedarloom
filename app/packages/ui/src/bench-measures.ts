@@ -27,7 +27,7 @@ export type Cell = {
 export type Interval = { low: number; high: number };
 
 /**
- * A configuration with its key, its label and its totals over the suite's tasks: its solve rate is the mean over its tasks of
+ * A configuration and the models it ran, with its key, its label and its totals over the suite's tasks: its solve rate is the mean over its tasks of
  * each task's solved share, with its 95% interval clustered by task, none on fewer than two tasks.
  */
 export type Total = Cell & {
@@ -40,13 +40,82 @@ export type Total = Cell & {
   interval: Interval | null;
 };
 
-/** A configuration's identity: two configurations whose labels read alike, such as model a/b and model a with effort b, stay apart. */
-const keyOf = ({ agent, model, effort, variant, flow, version }: Configuration): string =>
-  JSON.stringify([agent, model, effort ?? null, variant, flow ?? null, version ?? null]);
+// The settings of an object by their dotted paths, sorted; an array is one value.
+const leavesOf = (settings: object, at = ''): [string, unknown][] =>
+  Object.entries(settings)
+    .toSorted(([a], [b]) => (a < b ? -1 : 1))
+    .flatMap(([key, value]: [string, unknown]): [string, unknown][] =>
+      typeof value === 'object' && value !== null && !Array.isArray(value)
+        ? leavesOf(value, `${at}${key}.`)
+        : [[`${at}${key}`, value]],
+    );
 
-/** A configuration's label, as `cedarloom bench run` prints it: agent/model[/effort]/variant[+flow:<flow>][@version]. */
-const labelOf = ({ agent, model, effort, variant, flow, version }: Configuration): string =>
-  `${[agent, model, ...(effort === undefined ? [] : [effort]), variant].join('/')}${flow === undefined ? '' : `+flow:${flow}`}${version === undefined ? '' : `@${version}`}`;
+/** A configuration's identity: two configurations whose labels read alike, such as model a/b and model a with effort b, stay apart. */
+const keyOf = ({ agent, model, effort, variant, review, flow, tokenCap, settings, version }: Configuration): string =>
+  JSON.stringify([
+    [agent, model, effort ?? null, variant, flow ?? null, tokenCap ?? null, version ?? null],
+    review === undefined ? null : [review.agent, review.model, review.effort ?? null],
+    leavesOf(settings ?? {}),
+  ]);
+
+const modelLabel = ({ agent, model, effort }: Pick<Configuration, 'agent' | 'model' | 'effort'>): string =>
+  [agent, model, ...(effort === undefined ? [] : [effort])].join('/');
+
+/**
+ * A configuration's label, as `cedarloom bench run` prints it:
+ * agent/model[/effort]/variant[+review:<reviewer>][+flow:<flow>][+cap:<tokens>][+{<setting>=<JSON>,…}][@version].
+ */
+export const labelOf = (configuration: Configuration): string => {
+  const { variant, review, flow, tokenCap, settings, version } = configuration;
+  const changed = leavesOf(settings ?? {}).map(([path, value]) => `${path}=${JSON.stringify(value)}`);
+  return [
+    `${modelLabel(configuration)}/${variant}`,
+    ...(review === undefined ? [] : [`+review:${modelLabel(review)}`]),
+    ...(flow === undefined ? [] : [`+flow:${flow}`]),
+    ...(tokenCap === undefined ? [] : [`+cap:${String(tokenCap)}`]),
+    ...(changed.length === 0 ? [] : [`+{${changed.join(',')}}`]),
+    ...(version === undefined ? [] : [`@${version}`]),
+  ].join('');
+};
+
+type Row = { key: string; label: string; configuration: Configuration };
+
+// The models of a run in its row's label, none where they were not read.
+const modelsLabel = ({ models }: BenchRun): string => (models === undefined ? '' : ` [${models.join('+')}]`);
+
+// A run's configuration and models, before a reviewers' alias splits it.
+const baseOf = (run: BenchRun): string => JSON.stringify([keyOf(run.configuration), run.models ?? null]);
+
+/**
+ * The rows of the runs, as `cedarloom bench report` splits them: a configuration and the models it ran, so an alias that moved to
+ * a new model is not pooled with the old one, nor a reviewer's. A run that failed before its models were read, and a planned run, go to
+ * the configuration's newest row.
+ */
+const rowsOf = (runs: readonly BenchRun[]): { of: (run: BenchRun) => Row; newest: (planned: Configuration) => Row } => {
+  const reviewed = runs.filter((run) => run.configuration.review !== undefined && run.reviewModels !== undefined);
+  const split = new Set(
+    [...Map.groupBy(reviewed, baseOf)]
+      .filter(([, own]) => new Set(own.map(({ reviewModels }) => reviewModels?.join('+'))).size > 1)
+      .map(([base]) => base),
+  );
+  const own = (run: BenchRun): Row => {
+    const base = baseOf(run);
+    const label = `${labelOf(run.configuration)}${modelsLabel(run)}`;
+    if (!split.has(base)) return { key: base, label, configuration: run.configuration };
+    const review = run.reviewModels?.join('+') ?? 'unread';
+    return { key: `${base} ${review}`, label: `${label} review [${review}]`, configuration: run.configuration };
+  };
+  const named = runs.filter(({ error, models }) => error === null || models !== undefined);
+  const last = new Map(named.map((run) => [keyOf(run.configuration), own(run)]));
+  const newest = (configuration: Configuration): Row => {
+    const key = keyOf(configuration);
+    return last.get(key) ?? { key, label: labelOf(configuration), configuration };
+  };
+  return {
+    of: (run) => (run.error !== null && run.models === undefined ? newest(run.configuration) : own(run)),
+    newest,
+  };
+};
 
 // The tokens a run spent, as the bench's cap counts them: input, output and cache writes.
 const spent = ({ tokens }: BenchRun): number =>
@@ -142,18 +211,27 @@ export const suitesOf = (runs: readonly BenchRun[]): string[] => [
   ...new Set(runs.toReversed().map(({ suite }) => suite)),
 ];
 
+/** The runs a view shows: a run whose worker may have read the answer is left out, as `cedarloom bench report` leaves it out. */
+export const cleanOf = (runs: readonly BenchRun[]): BenchRun[] => runs.filter((run) => run.contaminated !== true);
+
 /**
- * The tasks of the runs and their configurations by key, each in the order of its first run, then those only the latest suite run
+ * The tasks of the runs and their rows by key, each in the order of its first run, then those only the latest suite run
  * planned: a configuration or task with no recorded run still has its column or row, its cells missing.
  */
 const axesOf = (
   runs: readonly BenchRun[],
   progress: Progress | null,
-): { tasks: string[]; configurations: Map<string, Configuration> } => {
+): { tasks: string[]; rows: Row[]; own: (key: string) => BenchRun[]; missing: (task: string, row: Row) => number } => {
   const planned = progress?.cells ?? [];
+  const { of, newest } = rowsOf(runs);
+  const rows = [...runs.map(of), ...planned.map(({ configuration }) => newest(configuration))];
+  const byRow = Map.groupBy(runs, (run) => of(run).key);
   return {
     tasks: [...new Set([...runs, ...planned].map(({ task }) => task))],
-    configurations: new Map([...runs, ...planned].map(({ configuration }) => [keyOf(configuration), configuration])),
+    rows: [...new Map(rows.map((row) => [row.key, row])).values()],
+    own: (key) => byRow.get(key) ?? [],
+    missing: (task, { key, configuration }) =>
+      newest(configuration).key === key ? (progress?.missing(task, keyOf(configuration)) ?? 0) : 0,
   };
 };
 
@@ -161,19 +239,16 @@ const axesOf = (
 export const headingsOf = (runs: readonly BenchRun[]): Map<string, string> =>
   new Map(runs.flatMap(({ task, heading }) => (heading === undefined ? [] : [[task, heading] as const])));
 
-/** The cell of each task in each configuration, by task, then by configuration key. */
+/** The cell of each task in each configuration, by task, then by its row's key. */
 export const matrixOf = (runs: readonly BenchRun[], progress: Progress | null): Map<string, Map<string, Cell>> => {
-  const { tasks, configurations } = axesOf(runs, progress);
+  const { tasks, rows, own, missing } = axesOf(runs, progress);
   return new Map(
     tasks.map((task) => [
       task,
       new Map(
-        [...configurations.keys()].map((key) => [
-          key,
-          {
-            ...cellOf(runs.filter((run) => run.task === task && keyOf(run.configuration) === key)),
-            missing: progress?.missing(task, key) ?? 0,
-          },
+        rows.map((row) => [
+          row.key,
+          { ...cellOf(own(row.key).filter((run) => run.task === task)), missing: missing(task, row) },
         ]),
       ),
     ]),
@@ -185,18 +260,18 @@ export const matrixOf = (runs: readonly BenchRun[], progress: Progress | null): 
  * runs and over all its runs, and the mean wall time of a run.
  */
 export const totalsOf = (runs: readonly BenchRun[], progress: Progress | null = null): Total[] => {
-  const { configurations } = axesOf(runs, progress);
-  return [...configurations].map(([key, configuration]) => {
-    const own = runs.filter((run) => keyOf(run.configuration) === key);
-    const cells = [...Map.groupBy(own, ({ task }) => task)]
+  const { rows, own } = axesOf(runs, progress);
+  return rows.map(({ key, label, configuration }) => {
+    const mine = own(key);
+    const cells = [...Map.groupBy(mine, ({ task }) => task)]
       .map(([task, taskRuns]) => [task, cellOf(taskRuns)] as const)
       .filter(([, { k }]) => k > 0);
     const shares = new Map(cells.map(([task, { solved, k }]) => [task, solved / k]));
-    return Object.assign(cellOf(own), {
+    return Object.assign(cellOf(mine), {
       passAtK: mean(cells.map(([, cell]) => cell.passAtK)),
       passHatK: mean(cells.map(([, cell]) => cell.passHatK)),
       key,
-      label: labelOf(configuration),
+      label,
       configuration,
       tasks: cells.length,
       shares,

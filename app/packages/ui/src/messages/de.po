@@ -113,7 +113,7 @@ msgstr "CedarLoom gibt es als Plugin cedarloom für Claude Code, Codex, Antigrav
 
 #. js-lingui-explicit-id
 msgid "ui.column"
-msgstr "{column, select, check {Prüfung} cost {Kosten (Schätzung)} cache_reads {Cache-Lesen} basis {Grundlage} status {Status} run {Lauf} action {Aktion} started {Gestartet} setting {Einstellung} suggested {Vorschlag} actual {Aktuell} state {Zustand} fix {Korrektur} target {Ziel} reason {Grund} repo {Repository} kind {Art} what {Was} title {Titel} checks {Checks} merge {Merge-Status} note {Hinweis} merged {Gemergt} time {Zeit} position {Position} class {Klasse} source {Quelle} priority {Priorität} detail {Detail} move {Verschieben} task {Aufgabe} outcome {Ergebnis} score {Punkte} to_merge {Zeit bis zum Merge} rounds {Runden} tokens {Tokens} phase {Phase} share {Zeitanteil} typical {Üblich} timeline {Zeitachse} agent {Agent} model {Modell} account {Konto} week {Woche} green {Beim ersten Mal grün} per_merged {Tokens je gemergter Änderung} role {Rolle} effort {Aufwand} layer {Ebene} merges {Merges} period {Zeitraum} first_try {Quote beim ersten Versuch} agents {Je Agent} failed_calls {Fehlgeschlagene Tool-Aufrufe} repeated_calls {Wiederholte Tool-Aufrufe} jobs {Jobs} day {Tag} opened {Geöffnet} build {Bau} follow_up {Nacharbeit} conflict {Konflikt} variant {Variante} version {CedarLoom-Version} pass_at_k {pass@k} pass_hat_k {pass^k} per_solved {Tokens je gelöster Aufgabe} per_run {Tokens je Lauf} wall {Laufzeit je Lauf} runs {Läufe} scope {Bereich} workers {Worker} open_pulls {Offene Pull Requests} held {Zurückgehaltene Starts} solve_rate {Lösungsquote} interval {95-%-Intervall} scorer {Bewerter} graded {Bewertet} passed {Bestanden} rate {Bestehensquote} label {Urteil} cause {Ursache} surface {Fläche} issue {Issue} days_7 {7 Tage} days_14 {14 Tage} seen {Insgesamt} trend {Letzte 14 Tage} before {Pro Woche davor} after {Pro Woche danach} level {Stufe} line {Zeile} repeats {Anzahl} five_hour {5-Stunden-Fenster} seven_day {7-Tage-Fenster} sessions {Sitzungen} name {Name} calls {Aufrufe} errors {Fehler} last_used {Zuletzt genutzt} sightings {Gesehen} count {Anzahl} wait {Wartezeit} queue {Warteschlange} owner {Wartet auf Sie} ci {CI} limit {Nutzungslimit} risk {Risiko} choice {Entscheidung} link {Kommentar} component {Komponente} processes {Prozesse} memory {Speicher} cedarloom_share {Anteil an CedarLoom} cpu {CPU} running {Läuft seit} age {Alter} part {Anteil} error_rate {Fehlerrate} date {Datum} owner_pulls {Für Sie} ready_pulls {Bereit zum Mergen} open_issues {Offene Issues} ready_issues {Bereite Issues} main {Prüfungen auf main} release {Letztes Release} tokens_7d {Tokens, 7 Tage} links {Öffnen} step {Schritt} duration {Dauer} reviewer {Prüfer} verdict {Urteil} freshness {Aktualität} findings {Befunde} size {Größe} head {Head} bot {Review-Bot} threads {Threads} addressed {Umgesetzt} actor {Akteur} pick {Auswahl} template {Vorlage} failure_rate {Fehlerquote} average {Durchschnittliche Laufzeit} latest_merged {Zuletzt gemergter Pull Request} clone {Clone} created_by {Erstellt von} active {Aktive Zeit} other {{column}}}"
+msgstr "{column, select, check {Prüfung} cost {Kosten (Schätzung)} cache_reads {Cache-Lesen} basis {Grundlage} status {Status} run {Lauf} action {Aktion} started {Gestartet} setting {Einstellung} suggested {Vorschlag} actual {Aktuell} state {Zustand} fix {Korrektur} target {Ziel} reason {Grund} repo {Repository} kind {Art} what {Was} title {Titel} checks {Checks} merge {Merge-Status} note {Hinweis} merged {Gemergt} time {Zeit} position {Position} class {Klasse} source {Quelle} priority {Priorität} detail {Detail} move {Verschieben} task {Aufgabe} outcome {Ergebnis} score {Punkte} to_merge {Zeit bis zum Merge} rounds {Runden} tokens {Tokens} phase {Phase} share {Zeitanteil} typical {Üblich} timeline {Zeitachse} agent {Agent} model {Modell} account {Konto} week {Woche} green {Beim ersten Mal grün} per_merged {Tokens je gemergter Änderung} role {Rolle} effort {Aufwand} layer {Ebene} merges {Merges} period {Zeitraum} first_try {Quote beim ersten Versuch} agents {Je Agent} failed_calls {Fehlgeschlagene Tool-Aufrufe} repeated_calls {Wiederholte Tool-Aufrufe} jobs {Jobs} day {Tag} opened {Geöffnet} build {Bau} follow_up {Nacharbeit} conflict {Konflikt} configuration {Konfiguration} variant {Variante} version {CedarLoom-Version} pass_at_k {pass@k} pass_hat_k {pass^k} per_solved {Tokens je gelöster Aufgabe} per_run {Tokens je Lauf} wall {Laufzeit je Lauf} runs {Läufe} scope {Bereich} workers {Worker} open_pulls {Offene Pull Requests} held {Zurückgehaltene Starts} solve_rate {Lösungsquote} interval {95-%-Intervall} scorer {Bewerter} graded {Bewertet} passed {Bestanden} rate {Bestehensquote} label {Urteil} cause {Ursache} surface {Fläche} issue {Issue} days_7 {7 Tage} days_14 {14 Tage} seen {Insgesamt} trend {Letzte 14 Tage} before {Pro Woche davor} after {Pro Woche danach} level {Stufe} line {Zeile} repeats {Anzahl} five_hour {5-Stunden-Fenster} seven_day {7-Tage-Fenster} sessions {Sitzungen} name {Name} calls {Aufrufe} errors {Fehler} last_used {Zuletzt genutzt} sightings {Gesehen} count {Anzahl} wait {Wartezeit} queue {Warteschlange} owner {Wartet auf Sie} ci {CI} limit {Nutzungslimit} risk {Risiko} choice {Entscheidung} link {Kommentar} component {Komponente} processes {Prozesse} memory {Speicher} cedarloom_share {Anteil an CedarLoom} cpu {CPU} running {Läuft seit} age {Alter} part {Anteil} error_rate {Fehlerrate} date {Datum} owner_pulls {Für Sie} ready_pulls {Bereit zum Mergen} open_issues {Offene Issues} ready_issues {Bereite Issues} main {Prüfungen auf main} release {Letztes Release} tokens_7d {Tokens, 7 Tage} links {Öffnen} step {Schritt} duration {Dauer} reviewer {Prüfer} verdict {Urteil} freshness {Aktualität} findings {Befunde} size {Größe} head {Head} bot {Review-Bot} threads {Threads} addressed {Umgesetzt} actor {Akteur} pick {Auswahl} template {Vorlage} failure_rate {Fehlerquote} average {Durchschnittliche Laufzeit} latest_merged {Zuletzt gemergter Pull Request} clone {Clone} created_by {Erstellt von} active {Aktive Zeit} other {{column}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.unreachable"
@@ -1168,6 +1168,10 @@ msgid "ui.bench.summary"
 msgstr "{tokens} Tokens in {runs, plural, one {# erledigten Lauf} other {# erledigten Läufen}} dieser Suite."
 
 #. js-lingui-explicit-id
+msgid "ui.bench.contaminated"
+msgstr "{runs, plural, one {# verunreinigter Lauf fehlt} other {# verunreinigte Läufe fehlen}} hier: Der Worker kann die Antwort gelesen haben."
+
+#. js-lingui-explicit-id
 msgid "ui.bench.chart"
 msgstr "{y} gegen {x} je Konfiguration"
 
@@ -1288,6 +1292,18 @@ msgid "ui.bench.run.mode-about"
 msgstr "{mode, select, suite {Eine Konfiguration, die einen Flow nennt, läuft als Flow-Lauf; die übrigen als Wiederholung.} replay {Jede Konfiguration bearbeitet die Aufgabe in einer Worker-Sitzung.} other {Jede Konfiguration durchläuft die Schritte des Flows (Bau, Review, Korrekturrunden) in ihrem eigenen Klon der Basis der Aufgabe.}}"
 
 #. js-lingui-explicit-id
+msgid "ui.bench.run.review"
+msgstr "Reviewer"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.run.review-hint"
+msgstr "agent:model oder agent:model:effort; leer behält jede Konfiguration ihren eigenen"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.run.review-rule"
+msgstr "Schreiben Sie ihn als agent:model oder agent:model:effort."
+
+#. js-lingui-explicit-id
 msgid "ui.bench.run.grade"
 msgstr "Stufe"
 
@@ -1393,7 +1409,7 @@ msgstr "{part, select, none {Keine Konfiguration hat eine Aufgabe gelöst.} deci
 
 #. js-lingui-explicit-id
 msgid "ui.bench.promote.held"
-msgstr "Keine Änderung an {key}: {reason, select, variant {die Wahl ist keine volle Konfiguration des installierten Plugins, ihre Modelle allein wurden also nicht gemessen.} flow {die Wahl lief als Flow, ihre Modelle wurden also nur in diesem Flow gemessen.} layer {eine Owner-, lokale oder Projektkonfiguration setzt es, was eine Änderung der Benutzerkonfiguration nicht überschreibt.} flat {Ihre Benutzerkonfiguration setzt es als eine Liste für jede Risikoklasse. Setzen Sie es je Klasse, um diese Änderung zu übernehmen.} effort {die Wahl lief ohne Aufwandsstufe, die ein Claude- oder Codex-Kandidat braucht. Lassen Sie sie mit einer laufen.} sized {der Build hat Kandidaten für Tickets einer Größe, die eine Änderung verwerfen oder mit dem Prüfer ungemessen paaren würde. Setzen Sie ihn von Hand.} other {Build-Modell und Reviewer wurden zusammen gemessen, und der andere von beiden ist gesperrt.}}"
+msgstr "Keine Änderung an {key}: {reason, select, variant {die Wahl ist keine volle Konfiguration des installierten Plugins mit Ihren Einstellungen, ihre Modelle allein wurden also nicht gemessen.} flow {die Wahl lief als Flow, ihre Modelle wurden also nur in diesem Flow gemessen.} layer {eine Owner-, lokale oder Projektkonfiguration setzt es, was eine Änderung der Benutzerkonfiguration nicht überschreibt.} flat {Ihre Benutzerkonfiguration setzt es als eine Liste für jede Risikoklasse. Setzen Sie es je Klasse, um diese Änderung zu übernehmen.} effort {die Wahl lief ohne Aufwandsstufe, die ein Claude- oder Codex-Kandidat braucht. Lassen Sie sie mit einer laufen.} sized {der Build hat Kandidaten für Tickets einer Größe, die eine Änderung verwerfen oder mit dem Prüfer ungemessen paaren würde. Setzen Sie ihn von Hand.} other {Build-Modell und Reviewer wurden zusammen gemessen, und der andere von beiden ist gesperrt.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.bench.promote.change"

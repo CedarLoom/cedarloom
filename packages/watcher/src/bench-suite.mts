@@ -1,8 +1,8 @@
 // The bench suite file (docs/plugins/suites.md): its checked reading, the parts of it a run takes, and who reviews a run's final diff. The
 // bench runs a suite, and the watcher's leftover runs pick from the user's.
 import { join } from 'node:path';
-import { flowRefusal, isObject, labelOf, reviewerOf, text, VARIANTS, VERSION, type Configuration, type Variant } from './bench-lines.mts';
-import { plainFile, userFolder } from '@cedarloom/config/config';
+import { flowRefusal, isCap, isObject, labelOf, leavesOf, reviewerOf, text, VARIANTS, VERSION, type Configuration, type Variant } from './bench-lines.mts';
+import { plainFile, userErrors, userFolder } from '@cedarloom/config/config';
 import { REPO_NAME } from '@cedarloom/contracts/names';
 import { AGENTS, HOSTS, isAgent, workerOf, type Agent } from '@cedarloom/hosts/registry';
 import { RISKS, type Risk } from '@cedarloom/shared/ranks';
@@ -38,6 +38,42 @@ function repoOfTask(written: string | undefined, title: string): { repo?: string
   return repo === undefined ? {} : { repo };
 }
 
+// The settings no configuration changes, with every setting under them: the guards, the sandbox and what a worker may do, what the watcher
+// does and when, who is asked or told, the forge and its labels, and the settings of other repositories. In a bench nothing merges, releases or asks.
+const REFUSED = ['features.guard', 'workerPermissionMode', 'sandbox', 'sandboxDomains', 'sandboxNetwork', 'dispatchWorkflows', 'watch', 'actions', 'needsHuman', 'levels', 'merge', 'mergeHours', 'notify', 'providers', 'labels', 'bench', 'owners', 'repos'];
+
+// Why settings are none a configuration may name, undefined where they are: no object, one of REFUSED, or what the user config's check says.
+function settingsRefusal(settings: unknown): string | undefined {
+  if (!isObject(settings)) return 'must be an object of the settings that differ from your config';
+  const paths = REFUSED.filter((path) => path.split('.').reduce<unknown>((at, key) => (isObject(at) ? at[key] : undefined), settings) !== undefined);
+  if (paths.length) return `${paths.join(', ')}: a bench takes ${paths.length === 1 ? 'it' : 'them'} from your config alone`;
+  const errors = userErrors(settings);
+  return errors.length ? errors.join('; ') : undefined;
+}
+
+// A configuration of a suite file, checked; throws why it is none, the message after its place in the file.
+export function configurationOf(c: unknown): Configuration {
+  const refuse = (why: string) => new Error(why);
+  if (!isObject(c) || !isAgent(c['agent']) || !text(c['model'])) throw refuse(`: must hold agent (${AGENTS.join(', ')}) and model`);
+  const variant = c['variant'] ?? 'full';
+  if (!VARIANTS.includes(variant as Variant)) throw refuse(`.variant: must be one of ${VARIANTS.join(', ')}`);
+  if (c['version'] !== undefined && !(typeof c['version'] === 'string' && VERSION.test(c['version']))) throw refuse(`.version: ${VERSION_RULE}`);
+  if (!HOSTS[c['agent']].workerSettings && (!ANY_AGENT.includes(variant as Variant) || c['version'] !== undefined)) throw refuse(`: ${String(c['agent'])} runs the variants ${ANY_AGENT.slice(0, -1).join(', ')} and ${ANY_AGENT.at(-1)} without a version, as the others switch Claude Code's harness`);
+  try { workerOf({ agent: c['agent'], model: c['model'] as string, effort: c['effort'] as string | undefined }); } catch (e) { throw refuse(`: ${(e as Error).message.replace(/^usage: /, '')}`); }
+  const review = reviewerOf(c['review']);
+  if (c['review'] !== undefined && review === undefined) throw refuse(`.review: must hold agent (${AGENTS.join(', ')}), model and effort as a configuration does`);
+  if (review !== undefined && variant === 'no-review') throw refuse(': no-review runs no reviewer for review to name');
+  const flowed = flowRefusal(c['flow'], variant, c['version']);
+  if (flowed) throw refuse(`.flow: ${flowed}`);
+  const set = c['settings'] === undefined ? undefined : settingsRefusal(c['settings']);
+  if (set !== undefined) throw refuse(`.settings: ${set}`);
+  const settings = c['settings'] as Doc | undefined, models = settings?.['models'];
+  if (review !== undefined && isObject(models) && models['review'] !== undefined) throw refuse('.settings: models.review is what review names: give one of them');
+  if (variant === 'no-rules' && isObject(settings?.['features']) && settings['features']['rules'] !== undefined) throw refuse('.settings: features.rules is what no-rules turns off');
+  if (c['tokenCap'] !== undefined && !isCap(c['tokenCap'])) throw refuse('.tokenCap: must be a whole number of tokens above 0');
+  return { agent: c['agent'], model: c['model'], ...(c['effort'] === undefined ? {} : { effort: c['effort'] }), variant, ...(review === undefined ? {} : { review }), ...(c['version'] === undefined ? {} : { version: c['version'] }), ...(c['flow'] === undefined ? {} : { flow: c['flow'] }), ...(settings === undefined || !leavesOf(settings).length ? {} : { settings }), ...(c['tokenCap'] === undefined ? {} : { tokenCap: c['tokenCap'] }) } as Configuration;
+}
+
 // The suite of doc, checked; throws naming each wrong field.
 export function suiteOf(doc: unknown, file: string): Suite {
   const found: string[] = [];
@@ -47,18 +83,8 @@ export function suiteOf(doc: unknown, file: string): Suite {
   if (!Array.isArray(doc['configurations']) || !doc['configurations'].length) found.push('configurations: must be a non-empty list');
   else for (const [i, c] of doc['configurations'].entries()) {
     const at = `configurations[${i}]`;
-    if (!isObject(c) || !isAgent(c['agent']) || !text(c['model'])) { found.push(`${at}: must hold agent (${AGENTS.join(', ')}) and model`); continue; }
-    const variant = c['variant'] ?? 'full';
-    if (!VARIANTS.includes(variant as Variant)) { found.push(`${at}.variant: must be one of ${VARIANTS.join(', ')}`); continue; }
-    if (c['version'] !== undefined && !(typeof c['version'] === 'string' && VERSION.test(c['version']))) { found.push(`${at}.version: ${VERSION_RULE}`); continue; }
-    if (!HOSTS[c['agent']].workerSettings && (!ANY_AGENT.includes(variant as Variant) || c['version'] !== undefined)) { found.push(`${at}: ${String(c['agent'])} runs the variants ${ANY_AGENT.slice(0, -1).join(', ')} and ${ANY_AGENT.at(-1)} without a version, as the others switch Claude Code's harness`); continue; }
-    try { workerOf({ agent: c['agent'], model: c['model'] as string, effort: c['effort'] as string | undefined }); } catch (e) { found.push(`${at}: ${(e as Error).message.replace(/^usage: /, '')}`); continue; }
-    const review = reviewerOf(c['review']);
-    if (c['review'] !== undefined && review === undefined) { found.push(`${at}.review: must hold agent (${AGENTS.join(', ')}), model and effort as a configuration does`); continue; }
-    if (review !== undefined && variant === 'no-review') { found.push(`${at}: no-review runs no reviewer for review to name`); continue; }
-    const flowed = flowRefusal(c['flow'], variant, c['version']);
-    if (flowed) { found.push(`${at}.flow: ${flowed}`); continue; }
-    const configuration = { agent: c['agent'], model: c['model'], ...(c['effort'] === undefined ? {} : { effort: c['effort'] }), variant, ...(review === undefined ? {} : { review }), ...(c['version'] === undefined ? {} : { version: c['version'] }), ...(c['flow'] === undefined ? {} : { flow: c['flow'] }) } as Configuration;
+    let configuration: Configuration;
+    try { configuration = configurationOf(c); } catch (e) { found.push(`${at}${(e as Error).message}`); continue; }
     if (configurations.some((o) => sameConfiguration(o, configuration))) found.push(`${at}: ${labelOf(configuration)} is named twice`);
     else configurations.push(configuration);
   }
@@ -81,7 +107,7 @@ export function suiteOf(doc: unknown, file: string): Suite {
   }
   if (doc['risk'] !== undefined && !RISKS.includes(doc['risk'] as Risk)) found.push(`risk: must be one of ${RISKS.join(', ')}`);
   const cap = doc['tokenCap'] ?? TOKEN_CAP;
-  if (!Number.isSafeInteger(cap) || (cap as number) < 1) found.push('tokenCap: must be a whole number of tokens above 0');
+  if (!isCap(cap)) found.push('tokenCap: must be a whole number of tokens above 0');
   if (found.length) throw new Error(`${file}: ${found.join('; ')}`);
   return { name: doc['name'] as string, configurations, tasks, tokenCap: cap as number, ...(doc['risk'] === undefined ? {} : { risk: doc['risk'] as Risk }) };
 }

@@ -1,7 +1,9 @@
 import { z } from 'zod';
+import { JsonObject } from './canonical-json.ts';
 import { Effort } from './agents.ts';
 import { ChoiceRisk } from './choices.ts';
 import { Finding } from './finding.ts';
+import { FlowId } from './flows.ts';
 import { RepoName, IssueRef } from './watcher-control.ts';
 
 const BenchConfiguration = z.object({
@@ -10,8 +12,13 @@ const BenchConfiguration = z.object({
   // None for an agent without effort levels.
   effort: z.string().optional(),
   variant: z.string(),
-  // The built-in flow a flow run ran; none for a replay.
+  // The reviewer of the run; none for the one the config picks.
+  review: z.object({ agent: z.string(), model: z.string(), effort: z.string().optional() }).optional(),
+  // The flow a flow run ran; none for a replay.
   flow: z.string().optional(),
+  // The token cap in place of the suite's, and the settings that differ from the user config.
+  tokenCap: z.int().positive().optional(),
+  settings: JsonObject.optional(),
   // The CedarLoom version the run's workers ran; none for the installed plugin.
   version: z.string().optional(),
 });
@@ -19,7 +26,7 @@ const BenchConfiguration = z.object({
 /**
  * A line of `bench.jsonl` in CedarLoom's state folder, which `cedarloom bench run` appends per run: its repository, suite,
  * task and configuration, whether its checks solved it, whether its token cap or time limit stopped it, the worker's error
- * (such a run counts in no cell), its tokens and its wall time.
+ * (such a run counts in no cell), whether its worker may have read the answer (such a run is left out), its tokens and its wall time.
  */
 export const BenchRun = z.object({
   at: z.iso.datetime(),
@@ -35,6 +42,10 @@ export const BenchRun = z.object({
   // The title of the task's issue; a task without one has none.
   heading: z.string().optional(),
   configuration: BenchConfiguration,
+  // The models its worker and its reviewers ran, as their sessions name them; none where they were not read.
+  models: z.array(z.string()).optional(),
+  reviewModels: z.array(z.string()).optional(),
+  contaminated: z.literal(true).optional(),
   run: z.int().positive(),
   solved: z.boolean(),
   capped: z.boolean(),
@@ -89,32 +100,32 @@ const Pick = z
   .regex(/^[^-\s\u0000-\u001f\u007f-\u009f][^\u0000-\u001f\u007f-\u009f]*$/)
   .max(200);
 
+const CandidateLine = z
+  .string()
+  // oxlint-disable-next-line no-control-regex -- the range refuses those characters on purpose
+  .regex(/^[a-z]+:[^:\s\u0000-\u001f\u007f-\u009f]+(:[\w.-]+)?$/)
+  .max(200);
+
 /**
  * What a bench run started from the app picks, as `cedarloom bench run` takes it in the clone of repo: the suite, the tasks
- * (none: the suite's dev split), the configurations as agent:model[:effort] (none: the suite's, or the grade's), the efforts, k
- * and the mode.
+ * (none: the suite's dev split), the configurations as agent:model[:effort] (none: the suite's, or the grade's), the efforts, k,
+ * the mode and the reviewer.
  */
 export const BenchRunPicks = z.strictObject({
   repo: RepoName,
   suite: BenchSuiteName,
   tasks: z.array(Pick).max(100),
-  configs: z
-    .array(
-      z
-        .string()
-        // oxlint-disable-next-line no-control-regex -- the range refuses those characters on purpose
-        .regex(/^[a-z]+:[^:\s\u0000-\u001f\u007f-\u009f]+(:[\w.-]+)?$/)
-        .max(200),
-    )
-    .max(20),
+  configs: z.array(CandidateLine).max(20),
   grade: BenchGrade.nullable(),
   // Each configuration runs in each effort its agent takes (none: its own).
   efforts: z.array(Effort).max(5),
   k: z.int().min(1).max(99).nullable(),
   // replay runs each configuration as one worker session, flow as a flow run of flow (builtin/implement-review without one); null keeps the
-  // suite's. The flows are FLOWS of bench.mts, which the app does not import.
+  // suite's. The command refuses a flow no bench can run.
   mode: z.enum(['replay', 'flow']).nullable(),
-  flow: z.enum(['builtin/implement-review']).nullable(),
+  flow: FlowId.nullable(),
+  // The reviewer of every configuration as agent:model[:effort]; null keeps each one's own.
+  review: CandidateLine.nullable(),
 });
 export type BenchRunPicks = z.infer<typeof BenchRunPicks>;
 

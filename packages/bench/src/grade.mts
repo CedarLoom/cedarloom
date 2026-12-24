@@ -21,8 +21,9 @@ import { graded } from './screen.mts';
 import { type Env, said } from './session.mts';
 
 const CHECK_MS = 10 * 60_000;
-// The variables a check gets, as the ready check's red-first run gives them.
-const CHECK_VARS = ['PATH', 'HOME', 'USER', 'LOGNAME', 'LANG', 'LC_ALL', 'LC_CTYPE', 'TMPDIR', 'TZ'];
+// The variables a check gets, as the ready check's red-first run gives them, and a run's own folders, where its install commands left
+// their packages.
+const CHECK_VARS = ['PATH', 'HOME', 'USER', 'LOGNAME', 'LANG', 'LC_ALL', 'LC_CTYPE', 'TMPDIR', 'TZ', 'XDG_STATE_HOME', 'XDG_DATA_HOME', 'XDG_CACHE_HOME'];
 export const checkEnvOf = (env: Env): Env => Object.fromEntries(CHECK_VARS.filter((v) => env[v] !== undefined).map((v) => [v, env[v]]));
 
 // The review of a run's final diff and the judge's check of its findings (findingsLeft). The review's words must not name the judge's key.
