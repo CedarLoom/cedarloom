@@ -108,6 +108,7 @@ const POINTS = {
   providers: ['capability', 'argv'],
   agentPlugins: ['path'],
   checks: ['points', 'argv', 'output'],
+  flows: [],
 } as const;
 
 // The interval a view's refresh may set, in minutes: the watcher polls every 3 minutes, and refreshes a view at most once a day.
@@ -179,7 +180,7 @@ const RULES: Record<string, [Rule, string]> = {
 // The rules of the keys the check below reads itself, by point and key.
 const NAME_RULE = 'must be 1 to 64 lower-case letters, digits and hyphens, starting with a letter and not ending with a hyphen';
 const TOP_RULES = {
-  id: 'must be 2 to 64 lower-case letters, digits and hyphens, starting with a letter, not ending with a hyphen, and no device name such as con',
+  id: 'must be 2 to 64 lower-case letters, digits and hyphens, starting with a letter, not ending with a hyphen, and neither a device name such as con nor builtin',
   version: 'must be 1 to 64 non-whitespace printable ASCII characters',
   description: RULES['description']![1],
 };
@@ -259,7 +260,7 @@ export function manifestErrors(manifest: unknown): string[] {
   if (!isObject(manifest)) return ['the manifest must be a JSON object'];
   const errors = unknown(manifest, ['id', 'version', 'description', ...Object.keys(POINTS)], '');
   const id = own(manifest, 'id');
-  if (typeof id !== 'string' || !ID.test(id)) errors.push(`id: ${TOP_RULES.id}`);
+  if (typeof id !== 'string' || !ID.test(id) || id === 'builtin') errors.push(`id: ${TOP_RULES.id}`);
   const version = own(manifest, 'version');
   if (typeof version !== 'string' || !VERSION.test(version)) errors.push(`version: ${TOP_RULES.version}`);
   if (!descriptionRule(own(manifest, 'description'))) errors.push(`description: ${TOP_RULES.description}`);

@@ -29,6 +29,11 @@ export function gitStderr(error: unknown): string {
   return escaped(text.trim());
 }
 
+/** A git call that failed or ran out of time, which says nothing about the extension's files: whoever checks it can try again. */
+export class GitFailed extends Error {}
+// What a check of an extension throws for e, an error of its git call: only one of the git process itself carries a status.
+export const gitError = (what: string, e: unknown): Error => new (e instanceof Error && 'status' in e ? GitFailed : Error)(`${what}: ${gitStderr(e)}`);
+
 // The lock that every change to the extension store, and every run of a view, holds (packages/extensions/src/ext.mts, views.mts).
 export const storeLock = (realStore: string) => join(realStore, 'extensions.lock');
 
@@ -185,7 +190,7 @@ export function verifyApprovedFolder(
     commonGitDir = realpathSync(revLines[1]!);
     topLevel = realpathSync(revLines[2]!);
   } catch (e) {
-    throw new Error(`${id}: git verification failed: ${gitStderr(e)}`);
+    throw gitError(`${id}: git verification failed`, e);
   }
   if (absGitDir !== gitDir || commonGitDir !== gitDir || topLevel !== realFolder) {
     throw new Error(`${id}: extension git directory or worktree does not match the store folder`);
@@ -195,7 +200,7 @@ export function verifyApprovedFolder(
   try {
     headCommit = localGit('rev-parse', '--verify', '--end-of-options', 'HEAD^{commit}').trim().toLowerCase();
   } catch (e) {
-    throw new Error(`${id}: store HEAD could not be verified: ${gitStderr(e)}`);
+    throw gitError(`${id}: store HEAD could not be verified`, e);
   }
   if (headCommit !== approvedCommit) {
     throw new Error(`${id}: store HEAD ${escaped(headCommit)} does not match approved commit ${approvedCommit}`);
@@ -205,7 +210,7 @@ export function verifyApprovedFolder(
   try {
     lsFiles = localGit('ls-files', '-v', '-z');
   } catch (e) {
-    throw new Error(`${id}: index check failed: ${gitStderr(e)}`);
+    throw gitError(`${id}: index check failed`, e);
   }
   for (const entry of lsFiles.split('\0')) {
     if (!entry) continue;
@@ -219,7 +224,7 @@ export function verifyApprovedFolder(
   try {
     statusOut = localGit('status', '--porcelain=v1', '-z', '--untracked-files=all', '--ignored=matching');
   } catch (e) {
-    throw new Error(`${id}: working tree check failed: ${gitStderr(e)}`);
+    throw gitError(`${id}: working tree check failed`, e);
   }
   if (statusOut.length > 0) {
     throw new Error(`${id}: extension store folder differs from approved commit ${approvedCommit}`);
@@ -229,7 +234,7 @@ export function verifyApprovedFolder(
   try {
     tree = localGit('ls-tree', '-l', approvedCommit, '--', MANIFEST_FILE).trim();
   } catch (e) {
-    throw new Error(`${id}: cannot read ${MANIFEST_FILE} at approved commit: ${gitStderr(e)}`);
+    throw gitError(`${id}: cannot read ${MANIFEST_FILE} at approved commit`, e);
   }
   const match = /^(100644|100755) blob ([0-9a-f]{40}|[0-9a-f]{64}) +(\d+)\tcedarloom-extension\.json$/.exec(tree);
   if (!match) throw new Error(`${id}: approved commit has no regular ${MANIFEST_FILE}`);
@@ -243,7 +248,7 @@ export function verifyApprovedFolder(
   try {
     rawBlob = localGit('cat-file', 'blob', oid);
   } catch (e) {
-    throw new Error(`${id}: cannot read ${MANIFEST_FILE} blob: ${gitStderr(e)}`);
+    throw gitError(`${id}: cannot read ${MANIFEST_FILE} blob`, e);
   }
   let blobManifest: unknown;
   try {
