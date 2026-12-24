@@ -15,6 +15,8 @@ export interface Kept<T> {
  */
 const minAge = 60_000;
 
+type Rows<T> = () => Promise<Opened<T>>;
+
 /**
  * A slow read from memory or, after a start, from the answer stored before it, which waits for the read that is due or running when its answer is older than `maxAge`
  * seconds, and `renew`, which reads it anew after a change and waits for that read; the error of a read before it that no
@@ -22,6 +24,8 @@ const minAge = 60_000;
  */
 export interface Remembered<T> {
   (maxAge?: number): Promise<Kept<T>>;
+  /** The last answer or, before the first one, what `rows` gives, a quick read of a part of it, which is not kept. */
+  orRows: (rows: Rows<T>) => Promise<Kept<T>>;
   renew: (log: (error: unknown) => void) => Promise<void>;
   /** Retires any in-flight read, clears cached failure and deferred error, and forces the next request to read anew. */
   reset: (log: (error: unknown) => void) => void;
@@ -76,6 +80,12 @@ const load = <T>(reads: Reads<T>, now: () => number, stored: StoredAnswer<T>): v
   reads.ended = reads.last.at;
 };
 
+// Whether there is an answer, one stored before this start included.
+const answered = <T>(reads: Reads<T>, now: () => number, stored: StoredAnswer<T>): boolean => {
+  load(reads, now, stored);
+  return reads.last !== undefined;
+};
+
 // `read`, one at a time: a call while one runs gets that one; each read records in `reads` what it gave unless retired.
 const freshRead =
   <T>(reads: Reads<T>, read: () => Promise<Opened<T>>, now: () => number, stored: StoredAnswer<T>) =>
@@ -116,11 +126,13 @@ const retire = <T>(reads: Reads<T>, stored: StoredAnswer<T>, log: (error: unknow
   logThrown(reads, log);
 };
 
+const unkept = <T>(answer: Opened<T>): Kept<T> => ({ answer, age: null, failure: null, reading: false });
+
 // Without an answer yet, the refusal of the last read stands in for it until the next read is due.
 // The first answer has an age too, so the page holds the place of its line before a kept answer needs it.
 const first = async <T>(reads: Reads<T>, due: boolean, fresh: () => Promise<Opened<T>>): Promise<Kept<T>> => {
   if (reads.failure !== null && reads.running === undefined && !due)
-    return { answer: { ok: false, refusal: reads.failure }, age: null, failure: null, reading: false };
+    return unkept({ ok: false, refusal: reads.failure });
   const done = await fresh();
   return { answer: done, age: done.ok ? 0 : null, failure: null, reading: false };
 };
@@ -172,6 +184,7 @@ export const lastAnswer = <T>(
     };
   };
   return Object.assign(answer, {
+    orRows: async (rows: Rows<T>) => (answered(reads, now, stored) ? answer() : unkept(await rows())),
     renew: async (log: (error: unknown) => void): Promise<void> => {
       retire(reads, stored, log);
       await after();
