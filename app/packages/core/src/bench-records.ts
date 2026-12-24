@@ -39,6 +39,14 @@ export type BenchRunSummary = z.infer<typeof BenchRunSummary>;
 export const BenchRunList = z.object({ runs: z.array(BenchRunSummary) });
 export type BenchRunList = z.infer<typeof BenchRunList>;
 
+// What a task is, null where no try of it recorded that.
+const About = {
+  heading: z.string().nullable(),
+  risk: ChoiceRisk.nullable(),
+  size: z.string().nullable(),
+  language: z.string().nullable(),
+};
+
 // One try with each of its measures, null for one that was not read. score is the owner's where they gave one, 0 by its checks
 // for one that solved nothing, else the judge's; null reads "not scored", and a usd of null "no price".
 const BenchTry = z.object({
@@ -47,10 +55,7 @@ const BenchTry = z.object({
   trial: z.string().nullable(),
   at: z.iso.datetime(),
   task: z.string(),
-  heading: z.string().nullable(),
-  risk: ChoiceRisk.nullable(),
-  size: z.string().nullable(),
-  language: z.string().nullable(),
+  ...About,
   setup: z.string(),
   repetition: z.int().positive(),
   state: z.enum(['solved', 'unsolved', 'capped', 'timed out', 'crashed', 'limit', 'failed']),
@@ -135,10 +140,7 @@ export const BenchShow = z.object({
   tasks: z.array(
     z.object({
       task: z.string(),
-      heading: z.string().nullable(),
-      risk: ChoiceRisk.nullable(),
-      size: z.string().nullable(),
-      language: z.string().nullable(),
+      ...About,
       cells: z.array(
         z.object({
           setup: z.string(),
@@ -210,6 +212,8 @@ export const BenchShowTry = z.object({
     output: z.string().nullable(),
     changes: z.string().nullable(),
     log: z.string().nullable(),
+    // Those too long to hold whole: output and log then hold their end, changes their start.
+    cut: z.array(z.enum(['output', 'changes', 'log'])),
   }),
 });
 export type BenchShowTry = z.infer<typeof BenchShowTry>;

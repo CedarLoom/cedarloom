@@ -181,10 +181,9 @@ function partOf(by: Part['by'], name: string, runs: Run[], owner: Owner, row: (r
   };
 }
 
-// The parts of runs: all, then each risk class, size and language with runs; unknown names those without one, and a size or language is
+// The parts of runs: all, also before the first run, then each risk class, size and language with runs; unknown names those without one, and a size or language is
 // left out where no run has one.
 export function partsOf(runs: Run[], owner: Owner): Part[] {
-  if (!runs.length) return [];
   const row = rowsOf(runs);
   const by = (kind: 'risk' | 'size' | 'language', order: (name: string) => number): Part[] => {
     const parts = Map.groupBy(runs, (r) => r[kind] ?? 'unknown');

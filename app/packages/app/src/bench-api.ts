@@ -82,7 +82,9 @@ export const benchRunRoutes = (app: FastifyInstance, machine: Machine, lists: Re
   const { exec } = machine;
   routes.get('/api/bench/runs', read(BODIES.benchRuns), async (_req, reply) => answer(reply, await benchRunList(exec)));
   const show = { schema: { params: RunPath, response: { 200: BODIES.benchShow, ...ERRORS } } };
-  routes.get('/api/bench/runs/:run', show, async ({ params }, reply) => answer(reply, await benchShow(exec, params.run)));
+  routes.get('/api/bench/runs/:run', show, async ({ params }, reply) =>
+    answer(reply, await benchShow(exec, params.run)),
+  );
   const showTry = { schema: { params: TryPath, response: { 200: BODIES.benchShowTry, ...ERRORS } } };
   routes.get('/api/bench/runs/:run/tries/:try', showTry, async ({ params }, reply) =>
     answer(reply, await benchShowTry(exec, params.run, params.try)),

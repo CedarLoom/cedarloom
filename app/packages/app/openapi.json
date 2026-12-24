@@ -5819,7 +5819,8 @@
               "folder": { "type": ["string", "null"] },
               "output": { "type": ["string", "null"] },
               "changes": { "type": ["string", "null"] },
-              "log": { "type": ["string", "null"] }
+              "log": { "type": ["string", "null"] },
+              "cut": { "type": "array", "items": { "type": "string", "enum": ["output", "changes", "log"] } }
             },
             "required": [
               "try",
@@ -5865,7 +5866,8 @@
               "folder",
               "output",
               "changes",
-              "log"
+              "log",
+              "cut"
             ]
           }
         },
@@ -15469,7 +15471,8 @@
               "folder": { "type": ["string", "null"] },
               "output": { "type": ["string", "null"] },
               "changes": { "type": ["string", "null"] },
-              "log": { "type": ["string", "null"] }
+              "log": { "type": ["string", "null"] },
+              "cut": { "type": "array", "items": { "type": "string", "enum": ["output", "changes", "log"] } }
             },
             "required": [
               "try",
@@ -15515,7 +15518,8 @@
               "folder",
               "output",
               "changes",
-              "log"
+              "log",
+              "cut"
             ],
             "additionalProperties": false
           }

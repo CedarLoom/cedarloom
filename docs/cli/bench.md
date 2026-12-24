@@ -72,7 +72,7 @@ Runs the plugin's `bench.mts`, which lists the bench runs in `bench.jsonl`, the 
 
 Prints one bench run by its id: each configuration's [measures](../plugins/bench.md#measures) with their likely range, what they advise, and its tries. With a try's number, prints that try: its setup, score, checks, findings, time, cost, changes and the last 100 lines of its log. It needs no `features.bench`.
 
-- `--json` prints `{ "run", "advice", "setups", "tasks", "parts", "judge", "tries" }`, and for a try `{ "run", "try" }` with its whole log ([Runs and tries](../plugins/bench.md#runs-and-tries)).
+- `--json` prints `{ "run", "advice", "setups", "tasks", "parts", "judge", "tries" }`, and for a try `{ "run", "try" }` with its log ([Runs and tries](../plugins/bench.md#runs-and-tries)).
 - It exits 1 for a run or try that is not recorded.
 
 ## `cedarloom bench stop`
