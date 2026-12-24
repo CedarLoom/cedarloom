@@ -155,7 +155,7 @@ function pullHold(p: PullPoll): PullHold {
   const heldBy = (taken ? `taken: \`cedarloom handback ${at}\` hands it back` : null) ?? (lead ? `a session works on its branch in ${lead}; no follow-up or merge until no process has worked there for ${WORKTREE_MINUTES} minutes` : null) ?? held(pr, running, waits, cfg.resumeOnReply, mergers, names, release);
   // An approval, and the unresolved review threads of an approved head, change nothing GitHub shows on the pull request, so both are
   // part of the state a cached skip holds for. A head without an approval reads no threads for it.
-  const state = JSON.stringify([capRaised, redo, approvedHead, ...(approvedHead && !heldBy ? [openThreads().map((t) => t.id).sort()] : []), pr.updatedAt, pr.mergeable, pr.mergeStateStatus, pr.reviewDecision, pr.checks, defaultHead?.oid, cfg.resumeOnReply, cfg.trustedAuthors, cfg.reviewBots, cfg.flow.followUps, running, waits, repoBot, release && [release.provider.name, release.passes]]);
+  const state = JSON.stringify([capRaised, redo, approvedHead, ...(approvedHead && !heldBy ? [openThreads().map((t) => t.id).sort()] : []), pr.updatedAt, pr.mergeable, pr.mergeStateStatus, pr.reviewDecision, pr.checks, defaultHead?.oid, cfg.resumeOnReply, cfg.trustedAuthors, cfg.reviewBots, cfg.branchRules, cfg.flow.followUps, running, waits, repoBot, release && [release.provider.name, release.passes]]);
   const skipped = heldBy ?? (quiet?.state === state ? quiet.reason : null);
   return { running, waiting, waits, releaseFor, release, newest, stage, capRaised, redo, openThreads, state, skipped };
 }
@@ -217,7 +217,8 @@ export function pollPull(r: RepoPoll, pr: Pr) {
     // that comes after another read or action.
     const takenNow = () => takeMoved(poll.takes, prKeys(poll, repo, pr.number, pr.headRefName));
     const fence = () => { if (takenNow()) throw new NextPoll('skip: taken'); };
-    const wait = greenWait(poll.green.get(at), pr.headRefOid, Date.now());
+    // A draft's head counts from when it is ready: a workflow may run only then.
+    const wait = greenWait(pr.isDraft ? undefined : poll.green.get(at), pr.headRefOid, Date.now());
     const line = actOn({ ...p, ...h, all, queueOf, takenNow, fence }, d, wait);
     keep(poll.green, at, wait.green);
     if (d.action !== 'skip' && !line?.startsWith('merged ')) poll.handled.push({ repo, number: pr.number });

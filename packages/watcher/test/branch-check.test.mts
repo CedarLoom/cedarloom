@@ -63,7 +63,7 @@ test('branch check of a pull request: a rule that is off is not read, and one th
   assert.deepEqual(found({ approvals: 1 }, {}, { off: [], add: { approvals: 2 } }, { ...pr, reviewDecision: 'APPROVED' }).violations, ['approvals reviews owner']);
   assert.deepEqual(found({ approvals: 1 }, {}, { off: [], add: { approvals: 1 } }, { ...pr, reviewDecision: 'APPROVED' }), met);
   assert.deepEqual(found({}, {}, { off: [], add: { branchPattern: [{ operator: 'starts_with', pattern: 'fix/', negate: false }], pathLimits: { paths: ['.github/**'], extensions: ['*.exe'], maxPathLength: null, maxFileSize: null } } }).violations,
-    ['branchPattern feat/x worker', 'pathLimits .github/workflows/ci.yml worker', 'pathLimits dist/app.exe worker']);
+    ['branchPattern feat/x owner', 'pathLimits .github/workflows/ci.yml worker', 'pathLimits dist/app.exe worker']);
 });
 
 test('branch check of a pull request: approvals are counted by who may write, whatever the host decided', () => {
@@ -88,6 +88,12 @@ test('branch check of a pull request: approvals are counted by who may write, wh
   assert.deepEqual([found({ codeOwners: true })].map((f) => [f.violations.length, f.unchecked.length]), [[0, 1]]);
 });
 
+test('branch check of a pull request: commits listed after the judged head are another head\'s', () => {
+  const pushed = { pullRequestCommits: () => [FIRST, HEAD, 'c'.repeat(40)] };
+  assert.throws(() => found({ commitPattern: [{ operator: 'starts_with', pattern: 'feat', negate: false }] }, pushed), /the head moved from b{40}/);
+  assert.throws(() => found({}, pushed, { off: [], add: { pathLimits: { paths: ['x'], extensions: [], maxPathLength: null, maxFileSize: null } } }), /the head moved from b{40}/);
+});
+
 test('branch check of a fork\'s pull request: its own runs count', () => {
   const run = { ...check('test', 'SUCCESS'), workflow: 'CI', runId: 5 };
   assert.deepEqual(found({ requiredChecks: ['test'] }, { commitChecks: () => [run] }, none, { ...pr, isCrossRepository: true }), met);
@@ -102,9 +108,9 @@ test('branch check: what cannot be judged is a gap, never a rule that is met', (
   assert.deepEqual([slow.violations, slow.unchecked.length], [[], 1]);
   assert.match(found({ signedCommits: true }, { pullRequestCommits: () => Array(250).fill(FIRST), commitVerifications: () => Array(250).fill('true') }).unchecked.join(), /after the first 250/);
   // A host may keep the line break git ends a message with.
-  const strict = found({ commitPattern: [{ operator: 'regex', pattern: '^feat: .+$', negate: false }] }, { pullRequestCommits: () => [FIRST] });
+  const strict = found({ commitPattern: [{ operator: 'regex', pattern: '^feat: .+$', negate: false }] }, { pullRequestCommits: () => [FIRST] }, none, { ...pr, headRefOid: FIRST });
   assert.deepEqual([strict.violations, strict.unchecked.length], [[], 1]);
-  assert.deepEqual(found({ commitPattern: [{ operator: 'regex', pattern: '^feat: .+\\n?$', negate: false }] }, { pullRequestCommits: () => [FIRST] }), met);
+  assert.deepEqual(found({ commitPattern: [{ operator: 'regex', pattern: '^feat: .+\\n?$', negate: false }] }, { pullRequestCommits: () => [FIRST] }, none, { ...pr, headRefOid: FIRST }), met);
   assert.match(found({}, {}, { off: [], add: { pathLimits: { paths: ['secrets/[ab].txt'], extensions: [], maxPathLength: null, maxFileSize: null } } }).unchecked.join(), /secrets\/\[ab\]\.txt/);
 });
 
@@ -136,10 +142,14 @@ test('branch check before a push: the commits origin lacks are held to the rules
   assert.deepEqual(checked({ signedCommits: true }).violations, [one, two, join3].map((sha) => `signedCommits ${sha}`).sort());
   assert.deepEqual(checked({ commitPattern: [{ operator: 'starts_with', pattern: 'feat: ', negate: false }] }).violations, [`commitPattern ${two}`]);
   assert.deepEqual(checked({ linearHistory: true }), met);
+  // Of the commits only the ones origin's branch lacks are the push's to mend.
+  raw(['update-ref', 'refs/remotes/origin/half', two]);
+  const texts = checkBranch(dir, { name: 'main', rules: { ...noRules(), signedCommits: true } }, { name: 'half', rules: noRules() }, none).violations.map((v) => `${v.at}${v.text.endsWith(' (already pushed)') ? ' pushed' : ''}`);
+  assert.deepEqual(new Set(texts), new Set([one, `${two} pushed`, join3]));
   assert.deepEqual(checked({}, {}, 'feat/x', { off: [], add: { linearHistory: true } }), met);
   assert.deepEqual(checked({}, { linearHistory: true }).violations, [`linearHistory ${join3}`]);
   assert.deepEqual(checked({}, { branchPattern: [{ operator: 'starts_with', pattern: 'fix/', negate: false }] }).violations, ['branchPattern feat/x']);
-  assert.deepEqual(checked({}, { pathLimits: { paths: [], extensions: ['exe'], maxPathLength: null, maxFileSize: 10 } }).violations, ['pathLimits src/a b.mts', 'pathLimits tool.exe']);
+  assert.deepEqual(checked({}, { pathLimits: { paths: [], extensions: ['exe'], maxPathLength: null, maxFileSize: 10 } }, 'feat/y').violations, ['pathLimits src/a b.mts', 'pathLimits tool.exe']);
   // What the host asks of a pull request it may ask of a push to the branch itself.
   assert.match(checked({}, { requiredChecks: ['test'], approvals: 1 }).unchecked.join(), /feat\/x without a pull request.*requiredChecks, approvals/);
   assert.match(checked({}, {}, 'main').unchecked.join(), /main without a pull request/);
@@ -159,6 +169,14 @@ test('branch check before a push: the commits origin lacks are held to the rules
   raw(['commit', '-q', '-m', 'feat: remove']);
   assert.deepEqual(limited(['old.*']), ['pathLimits old.exe']);
   assert.deepEqual(limited([], ['exe']), []);
+  // The setting's limits are of the change in all: a file added and taken out again is none of it.
+  raw(['checkout', '-q', '-b', 'undone', 'origin/main']);
+  commit('brief.key', 'x', 'feat: add');
+  raw(['rm', '-q', 'brief.key']);
+  raw(['commit', '-q', '-m', 'feat: take out']);
+  const keys = { pathLimits: { paths: ['*.key'], extensions: [], maxPathLength: null, maxFileSize: null } };
+  assert.deepEqual(checked({}, {}, 'feat/x', { off: [], add: keys }), met);
+  assert.deepEqual(checked({}, keys).violations, ['pathLimits brief.key']);
   // A file the merge commit's own resolution adds.
   raw(['checkout', '-q', '-b', 'resolved', two]);
   raw(['merge', '-q', '--no-commit', 'main']);

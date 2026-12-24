@@ -241,6 +241,22 @@ test('github branchRules classic protection: its rules join the rulesets, its ch
   assert.throws(() => read({}, refused('Server Error (HTTP 500)')), /HTTP 500/);
 });
 
+test('github branchRules: a read with the answers of an earlier one asks by their ETags, and an unchanged answer counts again', () => {
+  const sent = [];
+  const answer = (args) => {
+    const path = args.find((a) => a.startsWith('repos/')), etag = args.find((a) => a.startsWith('If-None-Match: '));
+    sent.push(etag);
+    if (etag) throw Object.assign(new Error('gh'), { stdout: 'HTTP/2.0 304 Not Modified\r\n\r\n', stderr: '' });
+    const items = path.includes('/rules/branches/') ? [{ type: 'required_signatures' }] : [{ protected: false, checks: {} }];
+    return `HTTP/2.0 200 OK\r\nEtag: W/"${path.includes('/rules/') ? 'rules' : 'branch'}"\r\n\r\n1\n${items.map((i) => JSON.stringify(i)).join('\n')}\n`;
+  };
+  const etags = new Map();
+  assert.equal(github(answer).branchRules('o/etag', 'main', etags).signedCommits, true);
+  // Another process starts with what the first one kept.
+  assert.equal(github(answer).branchRules('o/etag', 'main', new Map(etags)).signedCommits, true);
+  assert.deepEqual(sent, [undefined, undefined, 'If-None-Match: W/"rules"', 'If-None-Match: W/"branch"']);
+});
+
 test('github branchRules: a push rule with files it lets through is named as one without a field, so no check blocks those files', () => {
   const rule = (ignored) => rulesHost({ 'repos/o/r/rules/branches/main': [{ type: 'file_path_restriction', parameters: { restricted_file_paths: ['**/*.jar'], ignored_file_paths: ignored } }], 'repos/o/r/branches/main': { protected: false, checks: {} } }).branchRules('o/r', 'main');
   const some = rule(['**/gradle/wrapper/*.jar']), none = rule([]);
