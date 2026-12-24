@@ -149,3 +149,9 @@
   align-items: center;
   gap: var(--cl-space-xs);
 }
+
+/* The rail is narrow, so a name wraps rather than being cut. */
+.inbox-rail :is(.owner-name, .owner-repo-name) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
