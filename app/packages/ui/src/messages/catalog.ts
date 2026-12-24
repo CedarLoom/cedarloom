@@ -215,6 +215,7 @@ export const MESSAGE_IDS = [
   'ui.cost.unit',
   'ui.cost.unknown',
   'ui.cost.unmerged',
+  'ui.cost.unsized',
   'ui.details.back',
   'ui.details.github',
   'ui.details.held.back',
@@ -1266,6 +1267,7 @@ export interface MessagePlaceholders {
   'ui.cost.unit': 'unit';
   'ui.cost.unknown': 'count' | 'unit';
   'ui.cost.unmerged': 'cost' | 'unit';
+  'ui.cost.unsized': 'count';
   'ui.details.back': never;
   'ui.details.github': never;
   'ui.details.held.back': never;

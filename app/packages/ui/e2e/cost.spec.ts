@@ -50,10 +50,11 @@ test('Cost shows the median per merged pull request and week, by size and in dol
   await accessibleIn(page, 'dark');
   await bars.press('Escape');
   await expect(tip).toHaveCount(0);
-  await inBothSchemes(page, 'cost');
+  await expect(bars).toContainText('0.63.0');
   await panel.getByRole('radio', { name: 'L', exact: true }).focus();
   await page.keyboard.press('Space');
   await expect(bars).toContainText('$9.43');
+  await expect(panel).toContainText('8 tasks name no size and count in all sizes alone.');
   await page.keyboard.press('ArrowLeft');
   await expect(bars).toContainText('$3.28');
   await panel.getByText('Tokens', { exact: true }).click();
@@ -62,7 +63,7 @@ test('Cost shows the median per merged pull request and week, by size and in dol
     '623.2K',
   );
   await panel.getByRole('link', { name: 'See the setting changes in History' }).click();
-  await expect(page).toHaveURL(/\/history\?.*kind=action/);
+  await expect(page).toHaveURL(/\/history\?.*since=90d&kind=action/);
 });
 
 test('Tasks opens with its key numbers first, in light and dark', async ({ page }) => {

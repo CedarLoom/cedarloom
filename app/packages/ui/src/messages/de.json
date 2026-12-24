@@ -746,7 +746,16 @@
       ]
     ],
     "ui.choices.since": [
-      ["since", "select", { "24h": ["Letzte 24 Stunden"], "7d": ["Letzte 7 Tage"], "other": ["Letzte 30 Tage"] }]
+      [
+        "since",
+        "select",
+        {
+          "24h": ["Letzte 24 Stunden"],
+          "7d": ["Letzte 7 Tage"],
+          "30d": ["Letzte 30 Tage"],
+          "other": ["Letzte 90 Tage"]
+        }
+      ]
     ],
     "ui.cli.report": ["Dieses Problem melden"],
     "ui.cli.restart-failed": ["CedarLoom kam nicht zurück. Starten Sie es in einem Terminal mit: ", ["step"]],
@@ -1078,6 +1087,16 @@
         {
           "usd": ["Nie gemergte Arbeit kostete ", ["cost"], " in diesen acht Wochen."],
           "other": ["Nie gemergte Arbeit brauchte ", ["cost"], " Tokens in diesen acht Wochen."]
+        }
+      ]
+    ],
+    "ui.cost.unsized": [
+      [
+        "count",
+        "plural",
+        {
+          "one": ["#", " Aufgabe nennt keine Größe und zählt nur bei allen Größen mit."],
+          "other": ["#", " Aufgaben nennen keine Größe und zählen nur bei allen Größen mit."]
         }
       ]
     ],

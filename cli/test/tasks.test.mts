@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fakeCcusage, parses, setup } from './fixtures.mts';
@@ -59,7 +59,9 @@ test('cli: tasks --json gives each job and task its cost: its own session\'s, a 
   const measured = again('measures', '--cost', '--json');
   assert.equal(measured.status, 0, measured.stderr);
   assert.equal(JSON.parse(measured.stdout).weeks.length, 8);
-  // Another version of ccusage prices the job again that had no price.
-  const newer = cli.env(fakeCcusage(home, { claude: [session('s5', 'opus', 9, 9), session('s6', 'new', 3, 10)] }, '2.0.0'));
+  // An hour later the job without a price is priced again.
+  const file = join(home, 'state', 'cedarloom', 'watcher', 'job-costs.json');
+  writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), at: 1 }));
+  const newer = cli.env(fakeCcusage(home, { claude: [session('s5', 'opus', 9, 9), session('s6', 'new', 3, 10)] }));
   assert.deepEqual(JSON.parse(newer('tasks', '--json').stdout).map((t: { cost_usd: unknown }) => t.cost_usd), [4, 3]);
 });

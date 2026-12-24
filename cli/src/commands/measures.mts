@@ -35,7 +35,7 @@ function costs(repos: string[], owners: string[]) {
   const inScope = scope(repos, owners), failed = 'the watcher\'s tasks failed';
   const tasks = JSON.parse(outputOf(pluginScript('packages/watcher/src/tasks.mts'), ['--json'], failed));
   const history = JSON.parse(outputOf(pluginScript('packages/watcher/src/history.mts'), ['--json', '--since', '60d'], failed));
-  return mergeCosts(tasks, jobCosts(tasks), history, inScope, Date.now());
+  return mergeCosts(tasks, jobCosts(tasks, true), history, inScope, Date.now());
 }
 
 const MEASURES_USAGE = 'measures [--json] [--since <t>] [--by day|week | --rows | --cost] [--repo <owner/repo>]... [--owner <owner>]...';

@@ -3,6 +3,7 @@
     {
       "since": "2026-10-19T00:00:00.000Z",
       "changes": [],
+      "unsized": 1,
       "sizes": {
         "all": {
           "usd": {
@@ -93,6 +94,7 @@
     {
       "since": "2026-10-26T00:00:00.000Z",
       "changes": [],
+      "unsized": 1,
       "sizes": {
         "all": {
           "usd": {
@@ -183,6 +185,7 @@
     {
       "since": "2026-11-02T00:00:00.000Z",
       "changes": [],
+      "unsized": 1,
       "sizes": {
         "all": {
           "usd": {
@@ -279,6 +282,7 @@
           "name": "models.build"
         }
       ],
+      "unsized": 1,
       "sizes": {
         "all": {
           "usd": {
@@ -369,6 +373,7 @@
     {
       "since": "2026-11-16T00:00:00.000Z",
       "changes": [],
+      "unsized": 1,
       "sizes": {
         "all": {
           "usd": {
@@ -470,6 +475,7 @@
           "name": "0.61.0"
         }
       ],
+      "unsized": 1,
       "sizes": {
         "all": {
           "usd": {
@@ -560,6 +566,7 @@
     {
       "since": "2026-11-30T00:00:00.000Z",
       "changes": [],
+      "unsized": 1,
       "sizes": {
         "all": {
           "usd": {
@@ -656,6 +663,7 @@
           "name": "0.63.0"
         }
       ],
+      "unsized": 1,
       "sizes": {
         "all": {
           "usd": {

@@ -25,7 +25,7 @@ msgstr "{filter, select, since {Zeitraum} risk {Risiko} other {Stufe}}"
 
 #. js-lingui-explicit-id
 msgid "ui.choices.since"
-msgstr "{since, select, 24h {Letzte 24 Stunden} 7d {Letzte 7 Tage} other {Letzte 30 Tage}}"
+msgstr "{since, select, 24h {Letzte 24 Stunden} 7d {Letzte 7 Tage} 30d {Letzte 30 Tage} other {Letzte 90 Tage}}"
 
 #. js-lingui-explicit-id
 msgid "ui.choices.risk"
@@ -1134,6 +1134,10 @@ msgstr "Gestrichelte Linien sind Ihre geänderten Einstellungen und neue CedarLo
 #. js-lingui-explicit-id
 msgid "ui.cost.history"
 msgstr "Geänderte Einstellungen im Verlauf ansehen"
+
+#. js-lingui-explicit-id
+msgid "ui.cost.unsized"
+msgstr "{count, plural, one {# Aufgabe nennt keine Größe und zählt nur bei allen Größen mit.} other {# Aufgaben nennen keine Größe und zählen nur bei allen Größen mit.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.cost.unknown"

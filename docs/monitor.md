@@ -84,7 +84,7 @@ It skips records it does not know and counts the lines it cannot parse. `--proje
 
 ### Cost per merged pull request
 
-`cedarloom measures --cost` prints what a merged pull request cost per UTC week from Monday, for the last eight weeks, the running one included. With `--json` it is one object: `weeks`, each with its start `since`, its `changes` and its `sizes`, and `repos`, the repositories with a task that ended in them. `sizes` holds `all`, `small` (size S and M) and `large` (L), by the [size](#task-origins) of a task's issue, so a task without one counts in `all` alone. Each holds the same figures in dollars (`usd`) and in input, output and cache write tokens (`tokens`):
+`cedarloom measures --cost` prints what a merged pull request cost per UTC week from Monday, for the last eight weeks, the running one included. With `--json` it is one object: `weeks`, each with its start `since`, its `changes`, its `sizes` and `unsized`, the ended tasks without a size, and `repos`, the repositories with a task that ended in them. `sizes` holds `all`, `small` (size S and M) and `large` (L), by the [size](#task-origins) of a task's issue, so a task without one counts in `all` alone. Each holds the same figures in dollars (`usd`) and in input, output and cache write tokens (`tokens`):
 
 - `merges`: the merged pull requests the figures rest on, those a job of the watcher worked on;
 - `median`: what one cost, `null` without one;
@@ -95,7 +95,7 @@ It skips records it does not know and counts the lines it cannot parse. `--proje
 
 `changes` lists the week's setting changes, each by its key, from the [history](#history), and the first job on each new CedarLoom version.
 
-A job's dollars are worked out once, when a command first reads the job after its end, and kept in `job-costs.json` in the watcher's state folder until retention removes the job. A job that ccusage had no price for is priced again once its version changes, and one whose ccusage run failed an hour later.
+A job's dollars are worked out once, when a command first reads the job after its end, and kept in `job-costs.json` in the watcher's state folder until retention removes the job. A job without a price is priced again at most once an hour, as is one of an agent whose ccusage run failed. Once costs are kept, `measures --cost` answers from them and has new jobs priced in the background, so a job that just ended counts in `unknown` until the next read.
 
 ### Groups
 
@@ -249,7 +249,7 @@ Who created a task, and what its tracker says of it. Each poll reads the title, 
 - `authorGroup`: `bot` for an app or bot account, `team` for an author whose comments the watcher trusts (`trustedAuthors`, an owner, or an account with write access: the rule of [`trustedAuthors`](watcher/config.md)), else `outside`. An issue of an outside tracker counts as `team` only through `trustedAuthors`;
 - `risk`: the class its risk label names, the higher of two;
 - `priority`: from its priority label, such as `p1`;
-- `size`: `S`, `M` or `L`, from the `Size` line of its text.
+- `size`: `S`, `M` or `L`, from the `Size` line of an issue's text.
 
 A task read keeps what the read found: a title, label or size changed later is not read again. A task whose read failed, or that its tracker no longer holds, stays unknown and is read again after an hour. A task of a repository the watcher does not watch is not read. The entry goes when retention removes the task's events.
 

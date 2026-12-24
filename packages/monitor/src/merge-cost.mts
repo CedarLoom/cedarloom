@@ -11,9 +11,10 @@ type Part = (typeof PARTS)[number];
 // One unit's figures of a week. merges: the merged tasks the figures rest on; median: what one cost, null without one; parts: the median
 // split by each part's share of what all of them cost; tenth: what the cheapest of the most expensive tenth cost, at least one task;
 // unmerged: the sum over the tasks that ended without a merge; unknown: the tasks left out, as a job's tokens or their price is not known.
-export type Figures = { merges: number; median: number | null; parts: Record<Part, number>; tenth: number | null; unmerged: number; unknown: number };
-export type Change = { at: string; kind: 'setting' | 'version'; name: string };
-export type Week = { since: string; changes: Change[]; sizes: Record<'all' | 'small' | 'large', { usd: Figures; tokens: Figures }> };
+type Figures = { merges: number; median: number | null; parts: Record<Part, number>; tenth: number | null; unmerged: number; unknown: number };
+type Change = { at: string; kind: 'setting' | 'version'; name: string };
+// unsized: the ended tasks whose issue names no size, which count in all alone.
+export type Week = { since: string; changes: Change[]; unsized: number; sizes: Record<'all' | 'small' | 'large', { usd: Figures; tokens: Figures }> };
 // A setting change of cedarloom history --json.
 export type Entry = { at: string; repo: string | null; outcome: string | null; config: { key: string } | null };
 
@@ -73,7 +74,7 @@ export function mergeCosts(all: Task[], costs: Map<string, (number | null)[]>, h
   const weeks = starts.map((since, i) => {
     const within = (at: string) => at >= since && (starts[i + 1] === undefined || at < starts[i + 1]!);
     const tasks = ended.filter((t) => inScope(t.repo) && within(t.end!));
-    return { since, changes: changes.filter((c) => within(c.at)), sizes: { all: of(tasks), small: of(tasks.filter((t) => t.size === 'S' || t.size === 'M')), large: of(tasks.filter((t) => t.size === 'L')) } };
+    return { since, changes: changes.filter((c) => within(c.at)), unsized: tasks.filter((t) => t.size === null).length, sizes: { all: of(tasks), small: of(tasks.filter((t) => t.size === 'S' || t.size === 'M')), large: of(tasks.filter((t) => t.size === 'L')) } };
   });
   return { weeks, repos: [...new Set(ended.map((t) => t.repo))].sort() };
 }

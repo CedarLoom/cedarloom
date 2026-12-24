@@ -61,7 +61,7 @@ function originOf(poll: Poll, m: Missing, o: Origin): TaskOrigin {
     authorGroup,
     risk: labelRisk(o.labels, [labelsOf(m.home).risk]),
     priority: priority(o.labels.map((name) => ({ name })))?.slice('cl:'.length) ?? null,
-    size: SIZES.find((s) => s === size(o.body)) ?? null,
+    size: m.issue ? SIZES.find((s) => s === size(o.body)) ?? null : null,
   };
 }
 

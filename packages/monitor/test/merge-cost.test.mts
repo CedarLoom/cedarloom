@@ -24,7 +24,8 @@ test('merge cost: the median of the merged tasks split by the parts\' shares, by
   const change = (repo: string | null, key: string, outcome = 'ok') => ({ at: '2026-12-09T08:00:00.000Z', repo, outcome, config: { key } });
   const { weeks, repos } = mergeCosts(tasks, costs, [change(null, 'models.build'), change('o/other', 'merge'), change(null, 'refused', 'refused')], (repo) => repo === 'o/r', Date.parse('2026-12-10T12:00:00.000Z'));
   assert.deepEqual([weeks.length, weeks[0]!.since, weeks[7]!.since, repos], [8, '2026-10-19T00:00:00.000Z', '2026-12-07T00:00:00.000Z', ['o/r']]);
-  const { sizes, changes } = weeks[7]!;
+  const { sizes, changes, unsized } = weeks[7]!;
+  assert.equal(unsized, 3);
   assert.deepEqual(sizes.all.tokens, { merges: 2, median: 200, parts: { build: 130, review: 10, fix: 10, other: 50 }, tenth: 300, unmerged: 50, unknown: 1 });
   assert.deepEqual(sizes.all.usd, { merges: 1, median: 10, parts: { build: 6, review: 2, fix: 2, other: 0 }, tenth: 10, unmerged: 5, unknown: 2 });
   assert.deepEqual([sizes.large.tokens.median, sizes.small.tokens.median, weeks[6]!.sizes.all.usd.median], [300, null, 1]);

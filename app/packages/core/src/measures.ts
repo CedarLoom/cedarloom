@@ -270,6 +270,8 @@ export const MergeCosts = z.object({
     z.object({
       since: z.iso.datetime(),
       changes: z.array(z.object({ at: z.iso.datetime(), kind: z.enum(['setting', 'version']), name: z.string() })),
+      // The ended tasks whose issue names no size: they count in all alone.
+      unsized: z.int().nonnegative(),
       sizes: CostSizes,
     }),
   ),

@@ -96,9 +96,11 @@ const Stacked = ({ bar, at, place, label }: { bar: Bar; at: number; place: Place
 const Marker = ({ changes, at, place }: { changes: readonly Change[]; at: number; place: Place }): ReactNode => {
   const { xOf, band, base } = place;
   const x = xOf(at) - band / 2;
-  const names = [...new Set(changes.map(({ name }) => name))];
-  const label = names.length === 1 ? (names[0]?.split('.').at(-1) ?? '') : '';
-  const shown = label === '' ? text('ui.cost.changes', { count: names.length }) : label;
+  const names = new Set(
+    changes.map(({ kind, name }) => (kind === 'setting' ? name.slice(name.lastIndexOf('.') + 1) : name)),
+  );
+  const [only = ''] = names;
+  const shown = names.size === 1 ? only : text('ui.cost.changes', { count: names.size });
   const room = Math.floor((band - 8) / CHAR);
   return (
     <g>
@@ -143,6 +145,7 @@ const Costs = ({ weeks, size, unit }: { weeks: MergeCosts['weeks']; size: CostSi
   }));
   const sum = (of: 'unmerged' | 'unknown'): number => bars.reduce((all, { figures }) => all + figures[of], 0);
   const unknown = sum('unknown');
+  const unsized = size === 'all' ? 0 : weeks.reduce((all, week) => all + week.unsized, 0);
   return (
     <Stack gap="xs">
       <Chart bars={bars} unit={unit} />
@@ -158,12 +161,17 @@ const Costs = ({ weeks, size, unit }: { weeks: MergeCosts['weeks']; size: CostSi
           inherit
           underline="always"
           renderRoot={(props) => (
-            <Link to="/history" search={({ org, repo }) => ({ org, repo, since: '30d', kind: 'action' })} {...props} />
+            <Link to="/history" search={({ org, repo }) => ({ org, repo, since: '90d', kind: 'action' })} {...props} />
           )}
         >
           {text('ui.cost.history')}
         </Anchor>
       </Text>
+      {unsized > 0 && (
+        <Text size="sm" c="dimmed">
+          {text('ui.cost.unsized', { count: unsized })}
+        </Text>
+      )}
       {unknown > 0 && (
         <Text size="sm" c="dimmed">
           {text('ui.cost.unknown', { count: unknown, unit })}

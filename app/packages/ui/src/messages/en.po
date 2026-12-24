@@ -25,7 +25,7 @@ msgstr "{filter, select, since {Window} risk {Risk} other {Level}}"
 
 #. js-lingui-explicit-id
 msgid "ui.choices.since"
-msgstr "{since, select, 24h {Last 24 hours} 7d {Last 7 days} other {Last 30 days}}"
+msgstr "{since, select, 24h {Last 24 hours} 7d {Last 7 days} 30d {Last 30 days} other {Last 90 days}}"
 
 #. js-lingui-explicit-id
 msgid "ui.choices.risk"
@@ -1134,6 +1134,10 @@ msgstr "Dashed lines are your setting changes and new CedarLoom versions."
 #. js-lingui-explicit-id
 msgid "ui.cost.history"
 msgstr "See the setting changes in History"
+
+#. js-lingui-explicit-id
+msgid "ui.cost.unsized"
+msgstr "{count, plural, one {# task names no size and counts in all sizes alone.} other {# tasks name no size and count in all sizes alone.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.cost.unknown"

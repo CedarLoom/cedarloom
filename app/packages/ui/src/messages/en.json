@@ -696,7 +696,11 @@
       ]
     ],
     "ui.choices.since": [
-      ["since", "select", { "24h": ["Last 24 hours"], "7d": ["Last 7 days"], "other": ["Last 30 days"] }]
+      [
+        "since",
+        "select",
+        { "24h": ["Last 24 hours"], "7d": ["Last 7 days"], "30d": ["Last 30 days"], "other": ["Last 90 days"] }
+      ]
     ],
     "ui.cli.report": ["Report this issue"],
     "ui.cli.restart-failed": ["CedarLoom did not come back. Start it in a terminal with: ", ["step"]],
@@ -1021,6 +1025,16 @@
         {
           "usd": ["Work that never merged cost ", ["cost"], " in these eight weeks."],
           "other": ["Work that never merged took ", ["cost"], " tokens in these eight weeks."]
+        }
+      ]
+    ],
+    "ui.cost.unsized": [
+      [
+        "count",
+        "plural",
+        {
+          "one": ["#", " task names no size and counts in all sizes alone."],
+          "other": ["#", " tasks name no size and count in all sizes alone."]
         }
       ]
     ],

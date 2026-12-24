@@ -6184,7 +6184,7 @@ export interface paths {
     get: {
       parameters: {
         query: {
-          since: '24h' | '7d' | '30d';
+          since: '24h' | '7d' | '30d' | '90d';
         };
         header?: never;
         path?: never;
@@ -7959,6 +7959,7 @@ export interface components {
           kind: 'setting' | 'version';
           name: string;
         }[];
+        unsized: number;
         sizes: {
           all: {
             usd: {
@@ -12316,6 +12317,7 @@ export interface components {
           kind: 'setting' | 'version';
           name: string;
         }[];
+        unsized: number;
         sizes: {
           all: {
             usd: {

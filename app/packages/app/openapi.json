@@ -3405,6 +3405,7 @@
                     "required": ["at", "kind", "name"]
                   }
                 },
+                "unsized": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
                 "sizes": {
                   "type": "object",
                   "properties": {
@@ -3556,7 +3557,7 @@
                   "required": ["all", "small", "large"]
                 }
               },
-              "required": ["since", "changes", "sizes"]
+              "required": ["since", "changes", "unsized", "sizes"]
             }
           },
           "repos": {
@@ -12237,6 +12238,7 @@
                     "additionalProperties": false
                   }
                 },
+                "unsized": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
                 "sizes": {
                   "type": "object",
                   "properties": {
@@ -12404,7 +12406,7 @@
                   "additionalProperties": false
                 }
               },
-              "required": ["since", "changes", "sizes"],
+              "required": ["since", "changes", "unsized", "sizes"],
               "additionalProperties": false
             }
           },
@@ -20804,7 +20806,7 @@
       "get": {
         "parameters": [
           {
-            "schema": { "type": "string", "enum": ["24h", "7d", "30d"] },
+            "schema": { "type": "string", "enum": ["24h", "7d", "30d", "90d"] },
             "in": "query",
             "name": "since",
             "required": true
