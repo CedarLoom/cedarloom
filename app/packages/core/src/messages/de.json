@@ -200,25 +200,14 @@
       " in einer Form geschrieben, die cedarloom-app ",
       ["app"],
       " nicht lesen kann",
-      ["version", "select", { "null": [], "other": ["; installiert ist ", ["program"], " ", ["version"]] }],
+      ["version", "select", { "null": [], "other": ["; installiert ist cedarloom ", ["version"]] }],
       ". ",
       [
         "version",
         "select",
         {
           "null": ["Aktualisieren Sie das ältere der beiden Programme und laden Sie diese Seite dann neu."],
-          "other": [
-            [
-              "program",
-              "select",
-              {
-                "cedarloom": [
-                  "Es hat die Version dieser App, der Fehler liegt also bei CedarLoom; bitte melden Sie ihn."
-                ],
-                "other": ["Aktualisieren Sie das ältere der beiden Programme und laden Sie diese Seite dann neu."]
-              }
-            ]
-          ]
+          "other": ["Es hat die Version dieser App, der Fehler liegt also bei CedarLoom; bitte melden Sie ihn."]
         }
       ]
     ],

@@ -7583,6 +7583,13 @@ export interface components {
         createdAt: string | null;
         botChecks: string[];
       }[];
+      needsHuman: {
+        repo: string;
+        number: number;
+        title: string;
+        /** Format: uri */
+        url: string;
+      }[];
       reads: {
         repo: string;
         /** Format: date-time */
@@ -12353,6 +12360,13 @@ export interface components {
         }[];
         createdAt: string | null;
         botChecks: string[];
+      }[];
+      needsHuman: {
+        repo: string;
+        number: number;
+        title: string;
+        /** Format: uri */
+        url: string;
       }[];
       reads: {
         repo: string;

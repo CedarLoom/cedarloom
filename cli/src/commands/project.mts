@@ -60,9 +60,9 @@ async function projects(json: boolean) {
   const cfg = await resolving(), watched = await watchedRepos(cfg, readPolledPulls());
   const configs = await configsOf(new Map(watched.map((repo) => [repo, null])));
   const repos = watched.filter((repo) => {
-    const own = configs.get(repo);
+    const own = configs.get(repo) ?? new Error(`${repo}: not read: no config printed`);
     if (own instanceof Error) warn(own.message);
-    return own && !(own instanceof Error) && own.providers?.['repository'] === 'github';
+    return !(own instanceof Error) && own.providers?.['repository'] === 'github';
   }).sort((a, b) => a.localeCompare(b));
   const read = await storedEach<(ProjectFacts | null)[]>('repository', 'projectFacts', repos.map((repo) => ({ repo, args: [[repo]] })));
   const found = repos.flatMap((repo, i) => {

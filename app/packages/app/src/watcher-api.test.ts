@@ -451,7 +451,6 @@ describe('a command output of another shape', () => {
     const command = 'cedarloom config show --json';
     const params = {
       command,
-      program: 'cedarloom',
       field: '$.repo',
       expected: 'string',
       received: 'missing',
@@ -1495,7 +1494,6 @@ describe('the mishaps route', () => {
         code: 'command.shape',
         params: {
           command: 'cedarloom mishaps --json',
-          program: 'cedarloom',
           field: '$.schema_version',
           expected: '1',
           received: 'number',

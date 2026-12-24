@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { AttributedTasks, FindingCounts, TaskRecords } from './measures.ts';
 import { Finding } from './finding.ts';
-import { IssueRef, RepoReads, WatcherOverview } from './watcher-control.ts';
+import { IssueRef, RepoName, RepoReads, WatcherOverview } from './watcher-control.ts';
 
 // A job's use of a metric against its cap: used null where unread, cap null where lifted.
 const Use = z.object({ used: z.int().nullable(), cap: z.int().nullable() });
@@ -71,6 +71,10 @@ export const PullList = z.object({
       // The review bots' checks not green, which the watcher does not wait on and checks leaves out.
       botChecks: z.array(z.string()),
     }),
+  ),
+  // Those labeled needs-human, whoever opened them.
+  needsHuman: z.array(
+    z.object({ repo: RepoName, number: z.int(), title: z.string(), url: z.url({ protocol: /^https$/ }) }),
   ),
   reads: RepoReads,
 });
