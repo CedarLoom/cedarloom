@@ -30,11 +30,21 @@ const factsOf = (one: Try) => [
 ];
 
 // Text a run printed, in a box that scrolls; cut says that it holds only a part of it.
-const Printed = ({ label, printed, cut }: { label: string; printed: string; cut: boolean }): ReactNode => (
+const Printed = ({
+  label,
+  printed,
+  cut,
+  folder,
+}: {
+  label: string;
+  printed: string;
+  cut: boolean;
+  folder: string | null;
+}): ReactNode => (
   <Stack gap={4}>
     {cut && (
       <Text size="sm" c="dimmed">
-        {text('ui.bench.cut')}
+        {text('ui.bench.cut', { folder: folder ?? '' })}
       </Text>
     )}
     <Code block className="bench-printed" tabIndex={0} role="region" aria-label={label}>
@@ -48,7 +58,14 @@ const Kept = ({ one, file }: { one: Try; file: 'output' | 'changes' | 'log' }): 
   const printed = one[file];
   if (one.kept !== 'kept') return <Empty>{text('ui.bench.kept', { kept: one.kept })}</Empty>;
   if (printed === null || printed === '') return <Empty>{text('ui.bench.kept', { kept: 'empty' })}</Empty>;
-  return <Printed label={text('ui.bench.try-tab', { tab: file })} printed={printed} cut={one.cut.includes(file)} />;
+  return (
+    <Printed
+      label={text('ui.bench.try-tab', { tab: file })}
+      printed={printed}
+      cut={one.cut.includes(file)}
+      folder={one.folder}
+    />
+  );
 };
 
 const Checks = ({ one }: { one: Try }): ReactNode => (

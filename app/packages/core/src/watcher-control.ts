@@ -1,6 +1,11 @@
+import { MODES } from '@cedarloom/shared/order';
 import { z } from 'zod';
 import { ChoiceRisk } from './choices.ts';
 import { Finding } from './finding.ts';
+
+/** What the watcher does in a repository: nothing, only show it, only care for what exists, or build new issues too. */
+export const WorkMode = z.enum(MODES);
+export type WorkMode = z.infer<typeof WorkMode>;
 
 /** An option letter of a CedarLoom question. */
 export const QuestionLetter = z.enum(['A', 'B', 'C', 'D']);
@@ -67,15 +72,18 @@ export const NeedsOwner = z.strictObject({
 export type NeedsOwner = z.infer<typeof NeedsOwner>;
 
 /**
- * The repositories the watcher polls, whether each is paused, in work mode watch, and the real
+ * The repositories the watcher polls, each with its work mode and the real
  * path of its clone, the top folder of a Git working tree where Settings acts, null without one; a warning
  * when an owner's repositories could not be listed.
  */
 export const WatchedRepos = z.strictObject({
-  repos: z.array(z.strictObject({ repo: RepoName, paused: z.boolean(), clone: z.string().nullable() })),
+  repos: z.array(z.strictObject({ repo: RepoName, workMode: WorkMode, clone: z.string().nullable() })),
   findings: z.array(Finding),
 });
 export type WatchedRepos = z.infer<typeof WatchedRepos>;
+
+/** Sets the work mode of a watched repository. */
+export const ModeChange = z.strictObject({ repo: RepoName, workMode: WorkMode });
 
 /** The state GitHub rolls up of the checks of a commit. */
 export const CheckState = z.enum(['SUCCESS', 'FAILURE', 'ERROR', 'PENDING', 'EXPECTED']);

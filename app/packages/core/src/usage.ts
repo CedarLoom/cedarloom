@@ -1,6 +1,4 @@
-import type { UsageReading, UsageReport } from './capacity.ts';
-
-const DAY_MS = 24 * 60 * 60 * 1000;
+import type { UsageReport } from './capacity.ts';
 
 /** Which share of a window the app shows: the part used, or the part left. */
 export type UsageShows = 'used' | 'left';
@@ -55,25 +53,4 @@ export const usageMeters = ({ agents }: UsageReport, nearPoints: number, now: nu
       sevenDay: meter(sevenDay, lines.weekly),
     })),
   );
-};
-
-/**
- * `past` with each agent's reading of `report` added once, by its time, keeping the readings of the 24 hours before each
- * agent's last one, oldest first.
- */
-export const usagePast = (past: readonly UsageReading[], { agents }: UsageReport): UsageReading[] => {
-  const known = new Set(past.map(({ agent, at }) => `${agent} ${at}`));
-  const added = agents
-    .filter(({ agent, readAt }) => !known.has(`${agent} ${readAt}`))
-    .map(({ agent, readAt, accounts }) => ({
-      agent,
-      at: readAt,
-      fiveHour: accounts.map(({ account, fiveHour: { pct } }) => ({ account, pct })),
-    }));
-  const all = [...past, ...added];
-  const last = new Map<string, number>();
-  for (const { agent, at } of all) last.set(agent, Math.max(last.get(agent) ?? -Infinity, Date.parse(at)));
-  return all
-    .filter(({ agent, at }) => Date.parse(at) >= (last.get(agent) ?? 0) - DAY_MS)
-    .toSorted((a, b) => Date.parse(a.at) - Date.parse(b.at));
 };

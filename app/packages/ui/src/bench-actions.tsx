@@ -40,6 +40,7 @@ const Ask = ({
       {text('ui.bench.action.ask', {
         kind,
         tries: run.planned ?? run.tries,
+        done: run.tries,
         tokens: tokensText(run.tokens),
         cost: costText(run.usd),
         time: durationText(run.ms),
@@ -63,7 +64,8 @@ const Buttons = ({ run, ask }: { run: BenchRunSummary; ask: (kind: Kind) => void
     <Group gap="xs">
       {kinds.map((kind) => (
         <Button
-          key={kind}
+          // Stop and what takes its place share a key, so the focus stays when the run ends.
+          key={kind === 'rescore' ? 'second' : 'first'}
           size="xs"
           variant="default"
           // A run outside a GitHub repository names no clone to run in.
@@ -94,7 +96,7 @@ export const RunActions = ({ client, run }: { client: Api; run: BenchRunSummary 
   };
   return (
     // As wide as its two buttons, so the end of a run, which swaps one for two, moves nothing beside it.
-    <Stack gap={4} align="flex-end" miw="14rem">
+    <Stack gap={4} align="flex-end" miw="16rem">
       <Buttons
         run={run}
         ask={(kind) => {
@@ -102,7 +104,7 @@ export const RunActions = ({ client, run }: { client: Api; run: BenchRunSummary 
           setAsked(kind);
         }}
       />
-      <Text size="sm" c="dimmed" mih="1.25rem" aria-live="polite">
+      <Text size="sm" c="dimmed" mih="1.5rem" aria-live="polite">
         {request.data !== undefined && text('ui.bench.action.done', { kind: request.data })}
       </Text>
       <Modal

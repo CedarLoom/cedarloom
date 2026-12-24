@@ -193,9 +193,11 @@ export function tryLines({ run, try: t }: ShownTry): string[] {
 }
 
 // Stops the running bench run: its process ends its current try, which it does not record, and keeps those that finished.
-export function stop(env: Env): string {
+// Stops the running bench run, with an id only that one.
+export function stop(env: Env, id?: string): string {
   const last = latest(env);
   if (last === null || last.running === null) throw new Error('no bench run is running');
+  if (id !== undefined && idOf(last.latest.started) !== id) throw new Error(`the bench run ${escaped(id)} is not running`);
   process.kill(last.running, 'SIGTERM');
   return `the bench run ${idOf(last.latest.started)} stops; its finished tries stay`;
 }

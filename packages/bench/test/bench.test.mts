@@ -1138,13 +1138,13 @@ test('bench stop: the running bench run ends and keeps its finished tries', asyn
   writeFileSync(join(config, 'cedarloom', 'bench', 'core.json'), JSON.stringify({ name: 'core', configurations: [CLAUDE], tasks: suite.tasks }));
   writeFileSync(join(config, 'cedarloom', 'cedarloom.json'), JSON.stringify({ features: { bench: true }, bench: { suites: ['core'], k: 2 } }));
   const env = { ...process.env, XDG_CONFIG_HOME: config };
-  const stop = () => spawnSync(process.execPath, [BENCH, 'stop'], { cwd: repo, env, encoding: 'utf8' });
+  const stop = (...args: string[]) => spawnSync(process.execPath, [BENCH, 'stop', ...args], { cwd: repo, env, encoding: 'utf8' });
   assert.match(stop().stderr, /no bench run is running/);
   const run = spawn(process.execPath, [BENCH, 'run'], { cwd: repo, env, stdio: ['ignore', 'ignore', 'pipe'] });
-  let said = '', status: number | null | undefined;
-  run.stderr.setEncoding('utf8').on('data', (text: string) => { said += text; if (status === undefined && said.includes('run 1/2: solved')) status = stop().status; });
+  let said = '', other: number | null | undefined, status: number | null | undefined;
+  run.stderr.setEncoding('utf8').on('data', (text: string) => { said += text; if (status === undefined && said.includes('run 1/2: solved')) { other = stop('20200101000000000').status; status = stop().status; } });
   await once(run, 'close');
-  assert.equal(status, 0);
+  assert.deepEqual([other, status], [1, 0]);
   assert.match(said, /the bench stopped: interrupted/);
   assert.deepEqual(lines().map((l) => [l.run, l.solved]), [[1, true]]);
 });

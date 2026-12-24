@@ -23,9 +23,9 @@
 //        node bench.mts promote [<suite name or file>] [--json]
 //        node bench.mts runs [--json]
 //        node bench.mts show <run> [<try>] [--json]
-//        node bench.mts stop
+//        node bench.mts stop [<run>]
 //        node bench.mts report [<suite>] [--since <n>m|h|d | <date>] [--latest]
-import { readFileSync, realpathSync } from 'node:fs';
+import { mkdirSync, readFileSync, realpathSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -36,6 +36,7 @@ import { ENTRY } from '@cedarloom/watcher/queue';
 import { since as sinceOf } from '@cedarloom/watcher/tasks';
 import { originRepo, Refused, resolveConfig, SUITE_NAME } from '@cedarloom/config/config';
 import { type Risk, RISKS } from '@cedarloom/shared/ranks';
+import { withLockAsync } from '@cedarloom/shared/lock';
 import { stateFolder } from '@cedarloom/shared/state';
 import { benchLines, changes, counts, currentModel, labelOf, MARGIN, type Run, type Scorer, SCORERS } from '@cedarloom/watcher/bench-lines';
 import { ofSplit, type Split, SPLITS, suiteDoc, suiteOf } from '@cedarloom/watcher/bench-suite';
@@ -80,8 +81,8 @@ async function main() {
     return;
   }
   if (command === 'runs' || command === 'stop') {
-    if (given !== undefined) throw new Error(USAGE);
-    if (command === 'stop') console.log(stop(process.env));
+    if (command === 'runs' && given !== undefined) throw new Error(USAGE);
+    if (command === 'stop') console.log(stop(process.env, given));
     else { const runs = runsOf(process.env); console.log(values.json ? JSON.stringify(runs, null, 2) : runsLines(runs).join('\n')); }
     return;
   }
@@ -104,7 +105,10 @@ async function main() {
     const named = name === undefined || SUITE_NAME.test(name);
     const file = named ? namedSuite(name ?? config.bench.suites[0]!) : resolve(name);
     const suite = suiteOf(named ? suiteDoc(file) : JSON.parse(readFileSync(file, 'utf8')), file);
-    console.log(`${await rescore(suite, { repo, ...(of === undefined ? {} : { started: of.started }), missing: values.missing === true, ...(scorer === undefined ? {} : { scorers: [scorer] }) })} runs graded again`);
+    const folder = stateFolder(process.env);
+    mkdirSync(folder, { recursive: true, mode: 0o700 });
+    // Two at once would grade the same tries twice, and the second would write over the grades of the first.
+    console.log(`${await withLockAsync(join(folder, 'bench-rescore.lock'), () => rescore(suite, { repo, ...(of === undefined ? {} : { started: of.started }), missing: values.missing === true, ...(scorer === undefined ? {} : { scorers: [scorer] }) }))} runs graded again`);
     return;
   }
   if (command === 'screen') {

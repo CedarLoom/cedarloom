@@ -147,7 +147,7 @@ test('the watched repositories from the server memory, older than five minutes, 
     {
       ...machine,
       ...dashboards,
-      'GET /api/watcher/repos': () => [200, { repos: [{ repo, paused: false }], findings: [] }, { age: '400' }],
+      'GET /api/watcher/repos': () => [200, { repos: [{ repo, workMode: 'build' }], findings: [] }, { age: '400' }],
     },
     '/',
   );
@@ -167,7 +167,7 @@ test('the filter keeps the watched repositories when a view switches while its r
   page,
 }) => {
   const held = new Promise<[number, unknown]>(() => undefined);
-  const watched = ['acme/app', 'acme/site', 'beta/api'].map((repo) => ({ repo, paused: false }));
+  const watched = ['acme/app', 'acme/site', 'beta/api'].map((repo) => ({ repo, workMode: 'build' }));
   await viewWith(
     page,
     {

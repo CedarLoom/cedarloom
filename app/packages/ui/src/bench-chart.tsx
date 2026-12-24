@@ -122,7 +122,8 @@ const plotted = (
     const [at, to] = [valueOf(x, one.setup.setup), valueOf(y, one.setup.setup)];
     return at === null || to === null ? [] : [{ ...one, x: at, y: to }];
   });
-  return { looked, points };
+  // From left to right, as the arrow keys step through them.
+  return { looked, points: points.toSorted((a, b) => a.x.value - b.x.value) };
 };
 
 const tipOf = (point: Point, x: Measure, y: Measure) => {
@@ -152,7 +153,7 @@ const Plotted = ({ point, xOf, yOf, top }: Parameters<typeof Ranges>[0]): ReactN
 
 // The setups the chart leaves out, in a line that stays empty without one.
 const Absent = ({ names }: { names: readonly string[] }): ReactNode => (
-  <Text size="sm" c="dimmed" mih="1.25rem">
+  <Text size="sm" c="dimmed" mih="1.5rem">
     {names.length > 0 && text('ui.bench.absent', { setups: names.join(', ') })}
   </Text>
 );
