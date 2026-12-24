@@ -40,21 +40,24 @@ test('cli: after a poll of the watcher, what a page of the app loads asks GitHub
   const asked = { viewer: { login: 'me' }, repository: { nameWithOwner: 'o/r', viewerPermission: 'ADMIN', issueOrPullRequest: {
     kind: 'Issue', id: 'I_1', url: issue.url, state: 'OPEN', createdAt: at, body: '', author: { login: 'me' }, labels: { nodes: [] }, comments: { pageInfo: { hasPreviousPage: false }, nodes: [] }, timelineItems: { pageInfo: { hasPreviousPage: false }, nodes: [{ kind: 'LabeledEvent', createdAt: '2026-12-15T00:00:00Z', label: { name: 'cl:needs-decision' } }] },
   } } };
+  // The fake gh takes its answers from this file.
+  writeFileSync(join(bin, 'gh.json'), JSON.stringify({ log, down, broken, moved, later, page, branch, asked, merged, pulls }));
   writeFileSync(join(bin, 'gh'), `#!${process.execPath}
+const { appendFileSync, existsSync, readFileSync } = require('node:fs');
+const { log, down, broken, moved, later, page, branch, asked, merged, pulls } = JSON.parse(readFileSync(__dirname + '/gh.json', 'utf8'));
 const args = process.argv.slice(2).join(' ');
-require('node:fs').appendFileSync(${JSON.stringify(log)}, args + '\\n');
+appendFileSync(log, args + '\\n');
 const say = (value) => console.log(typeof value === 'string' ? value : JSON.stringify(value));
-const { existsSync } = require('node:fs');
-if (existsSync(${JSON.stringify(down)}) && /api user|graphql|^pr list/.test(args)) process.exit(1);
-else if (existsSync(${JSON.stringify(broken)}) && args.includes('closingIssuesReferences')) process.exit(1);
+if (existsSync(down) && /api user|graphql|^pr list/.test(args)) process.exit(1);
+else if (existsSync(broken) && args.includes('closingIssuesReferences')) process.exit(1);
 else if (args.startsWith('api user')) say('me');
-else if (args.includes('closingIssuesReferences')) say({ data: { r0: ${JSON.stringify(page)} } });
-else if (args.includes('r0: repository')) say({ data: { r0: { pullRequests: { totalCount: 2 }, defaultBranchRef: ${JSON.stringify(branch)} } } });
-else if (args.includes('timelineItems')) say({ data: ${JSON.stringify(asked)} });
-else if (args.includes('defaultBranchRef')) say({ data: { repository: { defaultBranchRef: ${JSON.stringify(branch)} } } });
-else if (args.startsWith('pr list') && args.includes('--state merged')) say(${JSON.stringify(merged)});
-else if (args.startsWith('pr list') && args.includes('--state open')) say(${JSON.stringify(pulls)}.map((p) => (existsSync(${JSON.stringify(moved)}) ? { ...p, updatedAt: '${later}' } : p)));
-else if (args.startsWith('pr view 1 ')) say({ ...${JSON.stringify(pulls[0])}, state: 'OPEN', autoMergeRequest: null, mergeCommit: null, closedAt: null, mergedAt: null, body: '' });
+else if (args.includes('closingIssuesReferences')) say({ data: { r0: page } });
+else if (args.includes('r0: repository')) say({ data: { r0: { pullRequests: { totalCount: 2 }, defaultBranchRef: branch } } });
+else if (args.includes('timelineItems')) say({ data: asked });
+else if (args.includes('defaultBranchRef')) say({ data: { repository: { defaultBranchRef: branch } } });
+else if (args.startsWith('pr list') && args.includes('--state merged')) say(merged);
+else if (args.startsWith('pr list') && args.includes('--state open')) say(pulls.map((p) => (existsSync(moved) ? { ...p, updatedAt: later } : p)));
+else if (args.startsWith('pr view 1 ')) say({ ...pulls[0], state: 'OPEN', autoMergeRequest: null, mergeCommit: null, closedAt: null, mergedAt: null, body: '' });
 else if (args.includes('releases/latest')) say('v0.0.0');
 else if (args.includes('.visibility')) say('false');
 else if (args.startsWith('issue view 8 ')) say({ number: 8, state: 'OPEN', stateReason: '', labels: [], milestone: null });
