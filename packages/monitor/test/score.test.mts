@@ -289,9 +289,11 @@ test('scores report: each scorer\'s graded and passed runs per UTC day of the wi
       { scorer: 'verbosity', days: [{ day: '2026-12-11', graded: 1, passed: 0 }] },
     ],
     failed: [
-      { at: '2026-12-11T11:00:00.000Z', scorer: 'verbosity', label: 'wordy', score: 0, reason: 'Long.', repo: 'acme/app', issue: 9, pr: null, job: 'job-b' },
-      { at: '2026-12-10T09:00:00.000Z', scorer: 'efficiency', label: 'wasteful', score: 0, reason: 'Retried the same call.', repo: 'acme/app', issue: 7, pr: 8, job: 'job-a' },
+      { at: '2026-12-11T11:00:00.000Z', scorer: 'verbosity', label: 'wordy', score: 0, reason: 'Long.', repo: 'acme/app', issue: 9, pr: null, job: 'job-b', judged: true, wrong: false },
+      { at: '2026-12-10T09:00:00.000Z', scorer: 'efficiency', label: 'wasteful', score: 0, reason: 'Retried the same call.', repo: 'acme/app', issue: 7, pr: 8, job: 'job-a', judged: true, wrong: false },
     ],
+    mine: [],
+    judges: [{ judge: 'claude sonnet', tasks: 0, agreement: null }],
   });
 });
 

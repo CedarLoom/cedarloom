@@ -19,6 +19,7 @@ import { configFacts } from '@cedarloom/config/config';
 import { BRANCH_SUCCESS_OUTCOMES, type FlowStep, FlowValidationError, isAgentStep, namedOutputs, whenOf } from '@cedarloom/config/flow';
 import type { Status } from '@cedarloom/contracts/session';
 import type { TerminalOutcome } from '@cedarloom/contracts/trigger-events';
+import { GitFailed } from '@cedarloom/extensions/verify';
 import { DECISION_CHANGE_QUESTION, isApprovedDecisionAnswer } from '@cedarloom/flow/decisions';
 import { advanceFlow, type LeafFlowStep, STEP_PENDING } from '@cedarloom/flow/flow-exec';
 import { appendEvent, listRuns, readJournal, reduceRun, type RunState } from '@cedarloom/flow/journal';
@@ -32,14 +33,14 @@ import { checkDecisionChange, pollDecisionAnswer } from './runs/decisions.mts';
 import { endFlowRun, stopFlowRun } from './runs/end.mts';
 import { type FlowHooks, flowWorktree, isFlowRun, issueHome, openFlowRuns, outputsRoot, Unread } from './runs/facts.mts';
 import { type AgentStep, agentStepsOf, branchTree, completedOf, mergeTargets, type Place, placeFields, placeName, placeOf, placeSide, running, samePlace, started, targetTree } from './runs/places.mts';
-import { settlesFirst, settleTicket } from './runs/class.mts';
+import { classUnread, readClass, settlesFirst, settleTicket } from './runs/class.mts';
 import { instructionOf, readsPr, runPlan } from './runs/plan.mts';
 import { dropHandOff, handOff, handOffBranch, pushPullRequest } from './runs/push.mts';
 import { runGate, runScript } from './runs/scripts.mts';
 import { Skipped, skipWhy } from './runs/skips.mts';
 import { flowStepEnded, recordStart } from './runs/step-ends.mts';
 import { recordRead, writeTicket } from './runs/ticket.mts';
-import { failsAt, forgeHolds, topStep } from './runs/trust.mts';
+import { atStep, failsAt, forgeHolds, topStep } from './runs/trust.mts';
 import { runTriage } from './runs/triage.mts';
 import { admitted, capabilitiesOf, endWaits, provider, queue, resolveRoomBeforeStart, scopeHeld, startWorker } from './starts.mts';
 
@@ -57,6 +58,10 @@ const { excludeIn, clearRun, excluded: EXCLUDED } = workerTools;
 export async function advanceFlowRun(runId: string, hooks: FlowHooks = {}): Promise<RunState> {
   let state = reduceRun(runId, readJournal(runId).events);
   if (state.status === 'ended') return state;
+  if (classUnread(state, hooks)) {
+    readClass(state);
+    state = reduceRun(runId, readJournal(runId).events);
+  }
   let decisionQuestion = state.questions[DECISION_CHANGE_QUESTION];
   if (decisionQuestion?.status === 'open') {
     const why = hooks.untrusted?.(state);
@@ -96,9 +101,9 @@ export async function advanceFlowRun(runId: string, hooks: FlowHooks = {}): Prom
     const endsNow = (outcome: TerminalOutcome, id: string) => {
       const now = reduceRun(runId, readJournal(runId).events), why = BRANCH_SUCCESS_OUTCOMES.has(outcome) ? hooks.untrusted?.(now) : null;
       if (!why) return true;
-      const fails = failsAt(now, plan, why, true);
+      const fails = failsAt(now, plan, why, atStep(id));
       if (fails) throw new FlowValidationError(fails);
-      return forgeHolds(now, plan, id);
+      return forgeHolds(now, plan, atStep(id));
     };
     const out = await advanceFlow(plan, {
       completed: completedOf(state),
@@ -164,13 +169,17 @@ export async function advanceFlowRun(runId: string, hooks: FlowHooks = {}): Prom
         started(runId, step, place);
         // An agent step waits for its worker, which the next poll starts (queueFlowSteps) and whose end records the step's (flowStepEnded).
         if (isAgentStep(step)) return STEP_PENDING;
-        // An untrusted run with a gate a person decides fails at its first gate, before that gate pushes, and the journal's word that a
-        // gate the forge decides passed runs nothing (trust.mts). A merged gate asks for no earlier one: it waits for the forge's own merge.
+        // An untrusted run with a gate a person decides fails at its first gate, before that gate pushes, or behind one whose answer does
+        // not count, and the journal's word that a gate the forge decides passed runs nothing (trust.mts). A merged gate asks for no earlier one: it waits for the forge's own merge.
         const why = hooks.untrusted?.(now);
-        if (why) {
-          const fails = step.kind === 'gate' ? failsAt(now, plan, why) : null;
+        if (why) try {
+          const at = atStep(topStep(step.id, place)), fails = failsAt(now, plan, why, at);
           if (fails) throw new FlowValidationError(fails);
-          if (!(step.kind === 'gate' && step.gateKind === 'merged') && !forgeHolds(now, plan, topStep(step.id, place))) return STEP_PENDING;
+          if (!(step.kind === 'gate' && step.gateKind === 'merged') && !forgeHolds(now, plan, at)) return STEP_PENDING;
+        } catch (e) {
+          if (!(e instanceof Unread)) throw e;
+          log(`${now.repo} flow run ${runId} step ${step.id}: ${e.message}, tried again next poll`, 'warn');
+          return STEP_PENDING;
         }
         if (step.kind === 'script' && step.script === 'triage') return runTriage(runId, now, step.id, hooks.appBot);
         if (step.kind === 'script' && step.script === 'write-ticket') return writeTicket(now, step.id);
@@ -184,7 +193,7 @@ export async function advanceFlowRun(runId: string, hooks: FlowHooks = {}): Prom
             now = reduceRun(runId, readJournal(runId).events);
             if (step.kind === 'gate') return pullRequestGate(runId, now, step);
           } catch (e) {
-            if (!(e instanceof Unread)) throw e;
+            if (!(e instanceof Unread || e instanceof GitFailed)) throw e;
             log(`${now.repo} flow run ${runId} step ${step.id}: ${e.message}, tried again next poll`, 'warn');
             return STEP_PENDING;
           }
@@ -265,15 +274,20 @@ export function queueFlowSteps(poll: Poll, repos: [string, string | undefined][]
         // The newest: a worker that continues an asked one comes after it.
         const linked = poll.jobs.findLast((j) => samePlace(j, p));
         // A start behind a gate the forge decides, which a worker outside a sandbox could have written, waits for the forge's word.
-        // One a gate can pass no more ends the run, which waits for this start alone.
-        let holds = true;
-        if (!linked && hooks.untrusted?.(state)) try { holds = forgeHolds(state, runPlan(state), topStep(p.step.id, p.place)); } catch (e) {
+        // One a gate can pass no more, or behind a person's answer that does not count, ends the run, which waits for this start alone.
+        const why = linked ? null : hooks.untrusted?.(state);
+        let waits: string | null = null;
+        if (why) try {
+          const plan = runPlan(state), at = atStep(topStep(p.step.id, p.place)), fails = failsAt(state, plan, why, at);
+          if (fails) throw new FlowValidationError(fails);
+          waits = classUnread(state, hooks) ? 'its class was not read' : forgeHolds(state, plan, at) ? null : 'a gate before it does not pass at the forge now';
+        } catch (e) {
           if (!(e instanceof FlowValidationError)) throw e;
           pending = pending.filter((q) => q.state.runId !== state.runId);
           endFlowRun(state.runId, 'failed', e.message, hooks);
           break;
         }
-        if (!holds) noteHeld(poll, `${state.repo} flow run ${state.runId}`, `step ${placeName(p.step.id, p.place)} waits for its worker: a gate before it does not pass at the forge now`);
+        if (waits) noteHeld(poll, `${state.repo} flow run ${state.runId}`, `step ${placeName(p.step.id, p.place)} waits for its worker: ${waits}`);
         else if (!linked) pending.push(p);
         else if (linked.asked && !linked.handled && !isTaken(linked) && answered(linked, p.state, poll, repos)) pending.push({ ...p, asked: linked });
         else if (linked.handled && linked.cancelled) stopFlowRun(state.runId, hooks);
@@ -319,11 +333,13 @@ export function queueFlowSteps(poll: Poll, repos: [string, string | undefined][]
         failStep(p, `its worker did not start: ${why}`);
         hold(`${what} failed: its worker did not start: ${why}`, null);
       };
+      // A failed git of an extension's store says nothing of the step, which waits for the next poll.
+      const failed = (e: unknown) => (e instanceof GitFailed ? hold(`${what} waits for its worker: ${message(e)}`) : fail(message(e)));
       // The repository's config as its default branch sets it: a watch entry's clone is the owner's checkout, whose config no run reads.
       let cfg: Resolved;
       try { cfg = defaultConfig(poll, repo); } catch (e) { return hold(`${what} waits for its worker: ${repo}'s config was not read: ${message(e)}`); }
       let candidates: Candidate[], override: boolean, effort: string | undefined;
-      try { ({ candidates, override, effort } = candidatesOf(p, cfg, risk, !asked)); } catch (e) { return fail(message(e)); }
+      try { ({ candidates, override, effort } = candidatesOf(p, cfg, risk, !asked)); } catch (e) { return failed(e); }
       const read = threadOf(state, cfg, poll.appBot);
       if ('hold' in read) return hold(`${what} waits for its worker: ${read.hold}`);
       if ('fail' in read) return fail(read.fail);
@@ -358,7 +374,7 @@ export function queueFlowSteps(poll: Poll, repos: [string, string | undefined][]
         // The step's own outputs folder, made anew: only the outputs its text names are copied in (valueOf).
         rmSync(outputs, { recursive: true, force: true });
         text = briefOf(p, read.thread, 'usage' in room && room.usage ? configFacts(cfg, room.candidate.agent, room.usage) : '', asks, hands ? handOffBranch(runId) : null, outputs, canRead);
-      } catch (e) { return fail(message(e)); }
+      } catch (e) { return failed(e); }
       let pushed = false;
       try {
         recordStart(p);
@@ -380,6 +396,7 @@ export function queueFlowSteps(poll: Poll, repos: [string, string | undefined][]
       } catch (e) {
         // A hand-off branch no worker took goes again.
         if (pushed) dropHandOff(state, handOffBranch(runId));
+        if (e instanceof GitFailed) return failed(e);
         if (message(e) === 'skip: taken') return hold('skip: taken');
         if ((e as { status?: unknown }).status === 3) return hold(`not started, tried again on the next candidate: ${message(e)}`, null);
         // Exit 4: a process the asked worker left may still run: it keeps its slot, and the next poll tries again.

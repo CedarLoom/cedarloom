@@ -128,6 +128,7 @@ function pollRepositories(poll: Poll, memory: Memory, listedRepos: Listed): { un
   const failedFiles = new Map<string, { repos: Set<string>; errors: Set<string> }>();
   const readRepos = new Set<string>();
   for (const [repo, path] of readAhead(poll, listedRepos)) {
+    memory.beat?.();
     try {
       // The watcher's login, read once; without it no repository is polled, while the workers above are still handled.
       memory.self ||= ownRepository().login();
@@ -233,6 +234,7 @@ export function cycle(memory: Memory) {
   memory.enqueued ??= new Map();
   memory.metRules ??= new Map();
   memory.stale ??= new Map();
+  memory.conflicts ??= new Map();
   memory.left ??= new Map();
   memory.queueless ??= new Map();
   memory.stopped ??= new Map();

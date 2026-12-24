@@ -15,16 +15,15 @@ import { isSettingsTab, type SettingsTab } from './settings-tab.ts';
 import {
   benchRunSearch,
   benchTrySearch,
-  type CloneSearch,
   type ChoicesSearch,
   choicesSearch,
-  cloneSearch,
   costSearch,
   flowSearch,
   flowsSearch,
   heldSearch,
   historySearch,
   inboxSearch,
+  projectSearch,
   scoredTaskSearch,
   tasksSearch,
   toolCallSearch,
@@ -80,6 +79,33 @@ const routeTree = root.addChildren([
       createLazyRoute('/projects')({ component: () => <Projects client={useClient()} watched={useWatched()} /> }),
     ),
   ),
+  createRoute({ getParentRoute: () => root, path: '/projects/$owner', validateSearch: projectSearch }).lazy(() =>
+    import('./organization.tsx').then(({ OrganizationPage }) => {
+      const route = createLazyRoute('/projects/$owner')({
+        component: () => {
+          const { owner } = route.useParams();
+          const { key } = route.useSearch();
+          return <OrganizationPage key={owner} client={useClient()} watched={useWatched()} owner={owner} field={key} />;
+        },
+      });
+      return route;
+    }),
+  ),
+  createRoute({ getParentRoute: () => root, path: '/projects/$owner/$repo', validateSearch: projectSearch }).lazy(() =>
+    import('./project.tsx').then(({ ProjectPage }) => {
+      const route = createLazyRoute('/projects/$owner/$repo')({
+        component: () => {
+          const { owner, repo } = route.useParams();
+          const { tab, key } = route.useSearch();
+          const name = `${owner}/${repo}`;
+          return (
+            <ProjectPage key={name} client={useClient()} watched={useWatched()} repo={name} tab={tab} field={key} />
+          );
+        },
+      });
+      return route;
+    }),
+  ),
   createRoute({ getParentRoute: () => root, path: '/history', validateSearch: historySearch }).lazy(() =>
     import('./history.tsx').then(({ History }) =>
       createLazyRoute('/history')({ component: () => <History client={useClient()} /> }),
@@ -99,27 +125,21 @@ const routeTree = root.addChildren([
       return route;
     }),
   ),
-  // Its tabs but the first as ?tab=features, agents, config or shortcuts, where /features, /agents, /config and /shortcuts
-  // lead; the watched repository whose clone's configs it shows as ?clone=owner/repo.
+  // Its tabs but the first as ?tab=features, agents, config or shortcuts, where /features, /agents, /config and /shortcuts lead.
   createRoute({
     getParentRoute: () => root,
     path: '/settings',
-    // ?key=<path> opens All settings filtered to that key, as the command palette does.
-    validateSearch: (
-      search: Record<string, unknown>,
-    ): { tab?: SettingsTab; key?: string | undefined } & CloneSearch => ({
+    // ?key=<path> filters All settings and Features to that key.
+    validateSearch: (search: Record<string, unknown>): { tab?: SettingsTab; key?: string | undefined } => ({
       tab: isSettingsTab(search['tab']) ? search['tab'] : undefined,
       key: typeof search['key'] === 'string' && search['key'] !== '' ? search['key'] : undefined,
-      ...cloneSearch(search),
     }),
   }).lazy(() =>
     import('./settings.tsx').then(({ Settings }) => {
       const route = createLazyRoute('/settings')({
         component: () => {
-          const { tab, clone, key } = route.useSearch();
-          return (
-            <Settings key={clone} client={useClient()} watched={useWatched()} tab={tab} clone={clone} field={key} />
-          );
+          const { tab, key } = route.useSearch();
+          return <Settings client={useClient()} watched={useWatched()} tab={tab} field={key} />;
         },
       });
       return route;

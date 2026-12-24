@@ -16,6 +16,7 @@ const account: components['schemas']['Accounts']['agents'][number]['accounts'][n
   readAt: '2026-12-10T11:58:00.000Z',
   fiveHour: { pct: 62, resetsAt: null },
   sevenDay: null,
+  others: [],
   models: {},
   lines: { fiveHour: 90, weekly: 95, from: 'account' },
 };
@@ -24,6 +25,7 @@ const agent: components['schemas']['Accounts']['agents'][number] = {
   provider: 'cswap/cswap',
   reader: 'cswap/cswap',
   vendor: null,
+  listed: true,
   state: 'read',
   accounts: [account],
 };
@@ -31,7 +33,7 @@ const agent: components['schemas']['Accounts']['agents'][number] = {
 const shown = (stored: string | null): Promise<string> => {
   vi.stubGlobal('localStorage', { getItem: () => stored });
   return renderView('/', () => createElement(Accounts, { client: api() }), [
-    [['accounts'], okAnswer({ agents: [agent] })],
+    [['accounts'], okAnswer({ agents: [agent], past: [] })],
     [['thresholds'], okAnswer({ usageNearPoints: 5 })],
     [['extensions'], okAnswer([])],
   ]);

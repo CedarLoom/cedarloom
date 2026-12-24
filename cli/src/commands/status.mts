@@ -5,7 +5,7 @@ import { command } from '../command.mts';
 import { lockChecks } from '../doctor/guard.mts';
 import { isLeftovers, keptLines, leftoverLine } from '../leftovers.mts';
 import { installOf, PLUGIN, PLUGIN_AGENTS, pluginAgent, VERSION, watcher } from '../plugin.mts';
-import { type MemoryUse, resourceMachineLine, type Resources, sandboxNote, size, totalLine } from '../resource-lines.mts';
+import { type Limits, type MemoryUse, resourceMachineLine, type Resources, roomLine, sandboxNote, size, totalLine } from '../resource-lines.mts';
 import { type Counts, liveCounts, storedCounts, storedLine, type Watched } from '../status-counts.mts';
 import { gib, isObject, printable, warn } from '../values.mts';
 import { endedByUpdate } from '../watcher-state.mts';
@@ -56,6 +56,8 @@ async function status(json: boolean) {
   if ('ended' in s) console.log(`last end: ${String(s['ended'] ?? 'not logged')}`);
   console.log(`last poll ended: ${shown(s['polled'])}`);
   if (typeof s['began'] === 'string') console.log(`a round has been running since ${s['began']}`);
+  const room = roomLine((s['scopes'] as Limits | undefined) ?? []);
+  if (room) console.log(room);
   const host = machineLine(s['machine']);
   if (host) console.log(host);
   if (memory?.warning) console.log(`memory warning: ${printable(memory.warning)}`);

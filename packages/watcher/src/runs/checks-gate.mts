@@ -14,7 +14,7 @@ import { headChecks, labelsOf, message, readJobs, repoConfig, repositoryOf, same
 import { restackTo } from '../stack.mts';
 import { withoutBots } from '../watch.mts';
 import { reviewStanding, verifyHead } from './changes.mts';
-import { flowWorktree, HEAD_JUDGED, isFlowRun, lastPush, mergeHead, type Pushed, read, runSandbox, runStart, Unread } from './facts.mts';
+import { flowWorktree, HEAD_JUDGED, isFlowRun, lastPush, mergeHead, type Pushed, read, rethrowGit, runSandbox, runStart, Unread } from './facts.mts';
 import { runPlan } from './plan.mts';
 import { runGit } from './push.mts';
 
@@ -74,7 +74,7 @@ function decidedAt(repo: string, n: number, head: string, since: string): 'appro
 export const approvedAt = (repo: string, n: number, head: string) => decidedAt(repo, n, head, new Date(0).toISOString()) === 'approved';
 
 // Whether the forge gives now the pass of gate, a checks, review or merged gate that the run's journal, which a worker outside a sandbox
-// could have written, says the run passed (trust.mts forgeHolds): its pull request merged at the run's head, or for a checks gate the
+// could have written, says the run passed (trust.mts forgeHolds): its pull request merged, at the run's head while the run is open, or for a checks gate the
 // checks of the head the pull request has now are green and for a review gate that head is approved, whatever head the journal names. It
 // moves no head and writes nothing. A pass the forge can give no more, as without a push of the run or once closed unmerged, throws.
 export function forgePasses(state: RunState, gate: Pick<GateFlowStep, 'gateKind'>): boolean {
@@ -85,7 +85,8 @@ export function forgePasses(state: RunState, gate: Pick<GateFlowStep, 'gateKind'
   const over = pr.mergedAt ?? pr.closedAt;
   if (!ours || (over && Date.parse(over) < Date.parse(state.startedAt ?? ''))) throw new Error(`pull request #${push.pr} is not the run's`);
   if (pr.state === 'MERGED') {
-    if (pr.headRefOid === push.headSha || followUpOf(state, push).includes(pr.headRefOid)) return true;
+    // Once the run ended, no gate takes the head a follow-up or a merge of the base left.
+    if (state.status === 'ended' || pr.headRefOid === push.headSha || followUpOf(state, push).includes(pr.headRefOid)) return true;
     throw new Error(`pull request #${push.pr} merged at ${pr.headRefOid}, which the run did not push`);
   }
   if (pr.state !== 'OPEN') throw new Error(`pull request #${push.pr} closed unmerged`);
@@ -145,11 +146,12 @@ export function pullRequestGate(runId: string, state: RunState, step: Extract<Le
 // review gate judges the head, on its newer base, at the run's merged gate (poll.mts). A head whose standing is not judged fails the step,
 // as at a review step (transitionOf), so the run ends: no hold outlasts it, and its pull request goes to the poll's review gate, or to you on a failing verdict
 // (ended.mts flowEnded).
-// A head judged so is recorded (HEAD_JUDGED), once: the poll merges the run's pull request at that head alone (mergeHead).
+// A head judged so at a merged gate is recorded (HEAD_JUDGED), once: the poll merges the run's pull request at that head alone
+// (mergeHead), so never while a gate or step before the merged one is still to come.
 function restand(state: RunState, step: Extract<LeafFlowStep, { kind: 'gate' }>, head: string): { outcome: 'findings' | 'retry' } | null {
   if (mergeHead(state) === head) return null;
   const { base, baseBranch, review, stack } = runStart(state);
-  const judged = <T,>(f: () => T): T => { try { return f(); } catch (e) { throw new Error(`its verdicts were not judged at ${head}: ${message(e)}`); } };
+  const judged = <T,>(f: () => T): T => { try { return f(); } catch (e) { rethrowGit(e); throw new Error(`its verdicts were not judged at ${head}: ${message(e)}`); } };
   // A stacked run's head is a rebase onto the part below it, never on the base the run started at: the poll's review gate judges its verdicts.
   const onRunBase = () => stack === null && baseBranch !== null && judged(() => hookFreeGit(flowWorktree(state.runId))('merge-base', `refs/remotes/origin/${baseBranch}`, head).trim()) === base;
   if (state.verdicts.length && review !== null && !state.verdicts.some((v) => v.headSha === head) && onRunBase()) {
@@ -158,6 +160,7 @@ function restand(state: RunState, step: Extract<LeafFlowStep, { kind: 'gate' }>,
     if (!found.valid && found.recheck !== null && to('findings') === 'recheck') return { outcome: 'findings' };
     if (!found.valid && to('retry') === 'review') return { outcome: 'retry' };
   }
+  if (step.gateKind !== 'merged') return null;
   const tmp = mkdtempSync(join(tmpdir(), 'cedarloom-judged-'));
   try {
     writeFileSync(join(tmp, 'head'), head);

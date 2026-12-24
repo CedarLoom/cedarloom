@@ -89,7 +89,7 @@ export {
   VIEW_DATA,
 } from './extensions.ts';
 export { ActiveSkills, Inventory, inventoryOf, RuleLayers } from './inventory.ts';
-export { AccountsReport, Resources, ResourcesPast, UsageReport, UsageResult } from './capacity.ts';
+export { AccountsReport, Resources, ResourcesPast, UsageResult } from './capacity.ts';
 export {
   ArtifactQuery,
   GateDecided,
@@ -161,7 +161,10 @@ export {
   Owner,
   OwnerSteps,
   OwnerStepsResult,
+  EntryChange,
+  EntrySetting,
   ModeChange,
+  ProjectSettings,
   ProjectStates,
   QuestionAnswer,
   QuestionLetter,
@@ -188,13 +191,11 @@ export {
   COST_SIZES,
   COST_UNITS,
   type CostFigures,
-  CostJobs,
   type CostSize,
   type CostUnit,
   Flow,
   JOB_KINDS,
   type JobKind,
-  JobRows,
   MeasureRows,
   MeasureScope,
   SCOPE_MAX,
@@ -224,6 +225,10 @@ export {
   ScoreTask,
   ScoreTasks,
   ScoreUnscored,
+  JudgeWrong,
+  OwnerReason,
+  OwnerScore,
+  OwnerVerdict,
 } from './kaizen.ts';
 export { JsonValue } from './canonical-json.ts';
 export {
@@ -255,7 +260,9 @@ export {
   type UsageMeter,
   type UsageShows,
   usageMeter,
+  type WindowUse,
   usageMeters,
+  windowsOf,
 } from './usage.ts';
 export { type ResourceReading, mergeResourceHistory } from './resources-history.ts';
 export { flowWaits } from './flow-waits.ts';
@@ -278,6 +285,7 @@ export {
   SettingValues,
   withoutSecrets,
 } from './settings.ts';
+export { overridesOf, SettingOverrides } from './setting-overrides.ts';
 export {
   FlowCatalog,
   FlowChainShow,

@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { startTime } from '@cedarloom/shared/lock';
 import { stopAfter } from '../../packages/shared/test/leftovers.mts';
 import { parses, PLUGINS, setup, updatingClaude } from './fixtures.mts';
 
@@ -88,6 +89,23 @@ test('cli: status shows the compressor, free memory and load from the machine-wi
   const json = cli.env({ PATH: `${bin}:/usr/bin:/bin` })('status', '--json');
   assert.equal(json.status, 0, json.stderr);
   assert.deepEqual(JSON.parse(json.stdout).machine, machine);
+});
+
+test('cli: status says how many more agents fit and what limits them, and nothing without a recent check', () => {
+  const { home, cli } = setup(JSON.stringify({ watch: { repos: { 'o/r': { path: '/tmp/o-r' } } } }));
+  const state = join(home, 'state', 'cedarloom', 'watcher');
+  mkdirSync(state, { recursive: true });
+  writeFileSync(join(state, 'status-line.json'), JSON.stringify({ at: new Date().toISOString(), running: 1, steps: 0, next: null, red: [] }));
+  // Only a running watcher's room counts: this test's own process stands for it.
+  const host = { name: 'host', workers: 2, open: 0, starting: 0, maxOpenPullRequests: 20 };
+  const lines = (room: unknown) => {
+    writeFileSync(join(state, 'watcher.json'), JSON.stringify({ pid: process.pid, started: startTime(process.pid), scopes: [{ ...host, room }] }));
+    const out = cli.env({ PATH: '/usr/bin:/bin' })('status');
+    assert.equal(out.status, 0, out.stderr);
+    return out.stdout.split('\n').filter((l) => l.includes('room for'));
+  };
+  assert.deepEqual(lines({ limit: 5, limitedBy: 'memory', reason: 'memory: x', other: null }), ['2 working, room for 3 more. Limit: memory']);
+  assert.deepEqual(lines(null), []);
 });
 
 test('cli: a watcher an update ended and did not start again shows in status and as a todo step, until it is started', (t) => {

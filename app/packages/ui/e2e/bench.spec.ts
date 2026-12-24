@@ -12,7 +12,7 @@ import {
   recordedRead,
   accessibleInBoth,
 } from './fixtures.ts';
-import { USER_CONFIG, featuresOf } from './view-fixtures.ts';
+import { featuresOf } from './view-fixtures.ts';
 
 const served = appServer();
 test.beforeAll(() => {
@@ -504,80 +504,38 @@ test('Score action disables confirmation when no job is due for scoring', async 
   expect(posted).toEqual([]);
 });
 
-test('the Bench view says its feature is off, what it does, and turns it on in the picked scope once confirmed', async ({
-  page,
-}) => {
-  let sent: unknown;
+test('the Bench view says its feature is off, what it does, and leads to its switch in Settings', async ({ page }) => {
   let on = false;
+  const sent: unknown[] = [];
   await viewWith(
     page,
     {
       'GET /api/bench/runs': () => [200, { runs: [] }],
       'GET /api/features': () => [200, on ? featuresOf(true, 'user') : featuresOf(false, 'default')],
-      'POST /api/features/switch': () => {
+      'POST /api/features/switch': (request) => {
+        sent.push(request.postDataJSON());
         on = true;
         return [200, { ...featuresOf(true, 'user'), findings: [] }];
       },
     },
     '/bench',
   );
-  page.on('request', (request) => {
-    if (request.method() === 'POST') sent = request.postDataJSON();
-  });
   const notice = page.getByRole('group', { name: 'The bench feature is off' });
   const empty = page.getByRole('main').getByText('cedarloom bench run', { exact: true });
-  await expect(notice.getByText('cedarloom config set', { exact: false })).toBeHidden();
   // While off, the notice stands alone in place of the view.
   await expect(notice).toBeVisible();
   await expect(empty).toHaveCount(0);
   await accessibleIn(page, 'light');
   await accessibleIn(page, 'dark');
-  await notice.getByRole('button', { name: 'Enable' }).click();
-  await expect(notice.getByRole('radio', { name: /^User/ })).toBeChecked();
-  await expect(notice).toContainText(USER_CONFIG);
-  const project = notice.getByRole('radio', { name: /^Project/ });
-  await expect(project).toBeDisabled();
-  await expect(project).toHaveAccessibleDescription(/features\.bench.+project/);
-  await notice.getByText('What this does').click();
-  await expect(notice.getByText('cedarloom config set --scope user features.bench true')).toBeVisible();
-  await notice.getByRole('radio', { name: /^Local/ }).check();
-  await expect(notice.getByText('cedarloom config set --scope local features.bench true')).toBeVisible();
-  await accessible(page);
-  expect(sent).toBeUndefined();
-  await notice.getByRole('button', { name: 'Turn it on' }).click();
-  await expect(notice).toHaveCount(0);
-  await expect(page.getByRole('main').locator(':focus')).toBeVisible();
+  await notice.getByRole('link', { name: 'Enable in Settings' }).click();
+  await expect(page).toHaveURL(/\/settings\?tab=features&key=bench$/);
+  const bench = page
+    .getByRole('group', { name: 'bench', exact: true })
+    .getByRole('switch', { name: 'bench', exact: true });
+  await bench.click();
+  await expect(bench).toBeChecked();
+  expect(sent).toEqual([{ feature: 'bench', scope: 'user', on: true }]);
+  await page.goBack();
   await expect(empty).toBeVisible();
-  expect(sent).toEqual({ feature: 'bench', scope: 'local', on: true });
-});
-
-test('a feature is off notice shows the reason of a refused change, and disables a scope another layer would undo', async ({
-  page,
-}) => {
-  const reason = 'not written: the loader refuses the result';
-  let features = featuresOf(false, 'user');
-  await viewWith(
-    page,
-    {
-      'GET /api/bench/runs': () => [200, { runs: [] }],
-      'GET /api/features': () => [200, features],
-      'POST /api/features/switch': () => [409, { code: 'config.refused', params: { key: 'features.bench', reason } }],
-    },
-    '/bench',
-  );
-  const notice = page.getByRole('group', { name: 'The bench feature is off' });
-  await notice.getByRole('button', { name: 'Enable' }).click();
-  await notice.getByRole('button', { name: 'Turn it on' }).click();
-  await expect(page.getByRole('alert')).toBeFocused();
-  await expect(page.getByRole('alert')).toContainText(reason);
-  await accessible(page);
-  features = featuresOf(false, 'local');
-  await page.reload();
-  await expect(notice).toContainText('local');
-  await notice.getByRole('button', { name: 'Enable' }).click();
-  const user = notice.getByRole('radio', { name: /^User/ });
-  await expect(user).toBeDisabled();
-  await expect(user).toHaveAccessibleDescription(/features\.bench.+user.+local/);
-  await expect(notice.getByRole('radio', { name: /^Local/ })).toBeChecked();
-  await accessible(page);
+  await expect(notice).toHaveCount(0);
 });

@@ -21,6 +21,7 @@ export const TopChip = ({
   tipWidth = 320,
   position = 'bottom-start',
   tipClass,
+  interactive = false,
   className = '',
   children,
 }: {
@@ -32,6 +33,8 @@ export const TopChip = ({
   tipWidth?: number;
   position?: FloatingPosition;
   tipClass?: string;
+  /** Whether the tip stays open under the pointer, so it can scroll. */
+  interactive?: boolean;
   className?: string;
   children?: ReactNode;
 }): ReactNode => (
@@ -41,6 +44,7 @@ export const TopChip = ({
     w={tipWidth}
     position={position}
     events={FOCUS_TOO}
+    interactive={interactive}
     {...(tipClass !== undefined && { classNames: { tooltip: tipClass } })}
   >
     <Link {...link} className={`top-chip ${className}`.trim()} data-tone={tone}>

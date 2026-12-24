@@ -453,7 +453,7 @@ The action `pause` gets the id of the account: `{"row": "work"}`. With a `role`,
 
 ### Settings page
 
-`settings.section`: sections below the tabs of Settings. It takes every kind of view, actions and settings.
+`settings.section`: sections below the tabs of Settings, and below the settings on a project's page. It takes every kind of view, actions and settings.
 
 ```json title="cedarloom-extension.json"
 {
@@ -589,6 +589,68 @@ echo '{"files":["db/0007_trails.sql"]}' | cedarloom ext run migrations no-old-mi
 The names of all points, what each hands over, and what happens when a check does not pass: [`flow.points`](../../../docs/watcher/config.md#flowpoints).
 
 **Where it shows:** in the output of the step, and in `cedarloom flow show <id>`, which says whether each check runs.
+
+## Flows
+
+A flow is the list of steps an agent follows for one piece of work. An extension can bring flows, and the skills their steps use.
+
+```json title="cedarloom-extension.json"
+{
+  "id": "tidy-docs",
+  "version": "1.0.0",
+  "description": "Looks through the docs for old text.",
+  "flows": [
+    { "name": "find-old-text" }
+  ]
+}
+```
+
+Each flow is a file `flows/<name>.flow.json`, and each skill a folder below `skills`:
+
+```text
+flows/find-old-text.flow.json
+skills/old-text/SKILL.md
+```
+
+```json title="flows/find-old-text.flow.json"
+{
+  "schemaVersion": 1,
+  "id": "tidy-docs/find-old-text",
+  "name": "Find old text",
+  "description": "Reads the docs and lists what no longer fits the code.",
+  "entry": "read",
+  "steps": [
+    {
+      "id": "read",
+      "kind": "skill",
+      "writeAccess": "read-only",
+      "skill": "tidy-docs/old-text",
+      "text": "Read the docs folder and list what no longer fits the code.",
+      "transitions": { "ok": "done", "fail": "failed" }
+    },
+    { "id": "done", "kind": "end", "writeAccess": "read-only", "outcome": "done" },
+    { "id": "failed", "kind": "end", "writeAccess": "read-only", "outcome": "failed" }
+  ]
+}
+```
+
+- **Names:** the `id` of a flow and the name of a skill start with the `id` of your extension.
+- **Skills:** a step can use only the skills of your own extension. CedarLoom reads them from the approved commit, never from a project or another copy.
+- **Not allowed:** a step with a command of its own (`run`) or an instruction file (`file`). Write the text for the agent in the step, where people see it before they approve.
+- **Gates:** a flow may ask for more reviews than the user config, not for fewer. One that has none says so with `"noReviews": true`, and the approval shows it.
+- `cedarloom ext add` and `ext update` refuse a flow with a mistake, and say where it is.
+
+What a step can be: [`cedarloom flow`](../../../docs/cli/flow.md).
+
+A flow of an extension runs only where somebody picks it: in `flow.select`, or as the `flow` of a trigger, in the user, owner or local config. The config of a project cannot pick one. This one runs it for each ready ticket with the label `old-docs`:
+
+```sh
+cedarloom config set flow.select '[{"when":{"labels":["old-docs"]},"template":"tidy-docs/find-old-text"}]'
+```
+
+**Where it shows:** on the page Flows of the app and in `cedarloom flow list`, for reading only. **Duplicate to edit** saves a copy as a flow of the person. The copy still uses the skills of your extension, so it needs the extension.
+
+A run keeps to the commit it started with. If the extension is changed, removed or turned off, the run ends as failed before its next step.
 
 ## Next
 

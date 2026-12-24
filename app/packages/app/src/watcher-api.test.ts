@@ -670,6 +670,46 @@ describe('a change of mode after a read that threw', () => {
   });
 });
 
+describe("a setting of a repository's own watch entry", () => {
+  const REPO = 'acme/site.github.io';
+  // What cedarloom project prints for REPO of the watched owner acme, needsHuman at `needsHuman`.
+  const recorded = (needsHuman: string[]) => {
+    const { settings } = JSON.parse(
+      readFileSync(new URL('../../use-cases/src/fixtures/project.json', import.meta.url), 'utf8'),
+    );
+    const entry = ['watch', 'owners', 'acme', 'repos', REPO];
+    settings.workMode.key = [...entry, 'workMode'];
+    settings.needsHuman.key = needsHuman;
+    return { [`cedarloom project ${REPO} --json`]: JSON.stringify({ repo: REPO, settings }) };
+  };
+
+  it('writes the setting beside the key cedarloom project names, in the user config', async () => {
+    const write = `cedarloom config set --scope user watch.owners.acme.repos.${REPO}.maxWorkers 3`;
+    const { send, ran } = await served({ ...recorded(['watch', 'needsHuman']), [write]: 'set\n' });
+    const change = { repo: REPO, setting: 'maxWorkers', value: 3 };
+    expect(await send('POST', '/api/projects/setting', change)).toEqual([200, { saved: true }]);
+    expect(ran).toContain(write);
+  });
+
+  it('refuses a needsHuman of its own under one of the whole user config, which overrides it', async () => {
+    const { send, ran } = await served(recorded(['needsHuman']));
+    const change = { repo: REPO, setting: 'needsHuman', value: 'always' };
+    expect(await send('POST', '/api/projects/setting', change)).toEqual([
+      409,
+      {
+        code: 'config.scope',
+        params: {
+          key: `watch.owners.acme.repos.${REPO}.needsHuman`,
+          scope: 'local',
+          reason: 'overridden',
+          layer: 'user',
+        },
+      },
+    ]);
+    expect(commands(ran)).not.toContain('config set');
+  });
+});
+
 describe('the watcher routes that read gh and check their input', () => {
   it('searches the needs-owner pull requests of each owner the query names', async () => {
     const search =
@@ -1306,16 +1346,26 @@ describe('the api metrics route', () => {
   });
 });
 
+it('refuses a score or verdict with a null character, which no command takes', async () => {
+  const { send, ran } = await served({});
+  const mine = { task: 'acme/site#7', verdict: 'bad', reasons: [], note: 'too\u0000 long' };
+  expect(await send('POST', '/api/score/mine', mine)).toEqual(refused('note'));
+  const wrong = { job: 'job-1', scorer: 'verbosity' };
+  expect(await send('POST', '/api/score/wrong', { ...wrong, scorer: 'ver\u0000bosity' })).toEqual(refused('scorer'));
+  expect(await send('POST', '/api/score/wrong', { ...wrong, job: 'job\u00001' })).toEqual(refused('job'));
+  expect(ran).toEqual([]);
+});
+
 describe('the kaizen routes', () => {
   it('kaizen scores: reads the scores and the ranked causes of the window the query names, and runs nothing for another', async () => {
+    const none = { input: 0, output: 0, cacheWrite: 0, unread: 0 };
     const scores = {
       window: { since: '2026-12-07T00:00:00.000Z', until: '2026-12-14T00:00:00.000Z' },
-      tokens: {
-        judge: { input: 0, output: 0, cacheWrite: 0, unread: 0 },
-        kaizen: { input: 0, output: 0, cacheWrite: 0, unread: 0 },
-      },
+      tokens: { judge: none, kaizen: none },
       scorers: [{ scorer: 'efficiency', days: [{ day: '2026-12-08', graded: 2, passed: 1 }] }],
       failed: [],
+      mine: [],
+      judges: [],
     };
     const ranked = { window: scores.window, causes: [], counts: { open: 2, closed: 1 } };
     const { send, ran } = await served({
@@ -2084,17 +2134,14 @@ describe('the fields of a feature change', () => {
   );
 });
 
-describe('the usage route', () => {
-  it("answers GET /api/usage with the watcher's readings from before the app started", async () => {
-    const window = { pct: 40, resetsAt: null };
+describe('the accounts route', () => {
+  it("answers GET /api/accounts with the watcher's readings from before the app started", async () => {
     const past = [
       { agent: 'claude', at: '2026-12-14T08:00:00.000Z', fiveHour: [{ account: 2, pct: 20 }] },
       { agent: 'claude', at: '2026-12-14T10:00:00.000Z', fiveHour: [{ account: 2, pct: 30 }] },
     ];
-    const account = { account: 2, fiveHour: window, sevenDay: window, lines: { fiveHour: 95, weekly: 95 } };
-    const agents = [{ agent: 'claude', readAt: '2026-12-14T10:00:00.000Z', accounts: [account] }];
-    const { send } = await served({ 'cedarloom usage --json --since 24h': [JSON.stringify({ agents, past })] });
-    const [status, body] = await send('GET', '/api/usage');
+    const { send } = await served({ 'cedarloom accounts --json --since 24h': [JSON.stringify({ agents: [], past })] });
+    const [status, body] = await send('GET', '/api/accounts');
     expect(status).toBe(200);
     expect(body.past).toEqual(past);
   });
@@ -2158,8 +2205,10 @@ const shownFiles = (files: object) =>
   JSON.stringify({
     files,
     repo: 'acme/app',
-    sources: { merge: 'user' },
+    sources: { merge: 'user', workers: 'user' },
     answers: { removals: { routine: 'notify', elevated: 'ask', critical: 'ask' } },
+    merge: false,
+    workers: { githubToken: { file: '/home/sam/token' } },
   });
 const NTFY = 'https://ntfy.example/secret-topic';
 const configs = {
@@ -2186,13 +2235,6 @@ describe('config routes', () => {
       404,
       { code: 'project.clone-unknown', params: { clone: 'acme/site' } },
     ]);
-    expect(folders).toEqual([APP_CLONE]);
-  });
-
-  it('compares the config in the clone clone names, and in the home folder without one', async () => {
-    const { send, folders } = await served({ 'cedarloom config compare': '{"rows":[]}', ...IN_APP });
-    expect(await send('GET', '/api/config?clone=acme/app')).toEqual([200, { rows: [] }]);
-    expect(await send('GET', '/api/config')).toEqual([200, { rows: [] }]);
     expect(folders).toEqual([APP_CLONE]);
   });
 
@@ -2224,7 +2266,8 @@ describe('settings apply', () => {
       resolved: { actions: { removals: { routine: 'notify', elevated: 'ask', critical: 'ask' } } },
       repo: 'acme/app',
     });
-    expect(Object.keys(body.values.user)).toEqual(['merge', 'watch']);
+    // The value in effect of each key a repository's config may set, so none of workers.
+    expect([Object.keys(body.values.user), body.inEffect]).toEqual([['merge', 'watch'], { merge: false }]);
     expect(JSON.stringify(body)).not.toContain(NTFY);
   });
 
@@ -2256,6 +2299,27 @@ describe('settings apply', () => {
       'config set',
       'config schema',
       'config show',
+    ]);
+  });
+});
+
+describe('the overrides of the user config', () => {
+  it('names the watched projects and organizations that set a key themselves', async () => {
+    const clone = join(APP_CLONE, 'cedarloom.json');
+    const { send } = await served(
+      { ...settingsAnswers(), ...IN_APP },
+      { ...configs, [clone]: JSON.stringify({ $schema: 'x', merge: true, labels: { ready: 'go' } }) },
+    );
+    expect(await send('GET', '/api/settings/overrides')).toEqual([
+      200,
+      {
+        overrides: [
+          { key: 'daysKept', by: ['acme', 'acme/app'] },
+          { key: 'merge', by: ['acme/app'] },
+          { key: 'labels.ready', by: ['acme/app'] },
+        ],
+        findings: [],
+      },
     ]);
   });
 });

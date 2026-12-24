@@ -112,7 +112,7 @@ test('the Tasks view sorts and filters the tasks and shows weekly trends', async
   await expect(listed.getByRole('button')).toHaveText(['acme/app#18']);
   await panel.getByLabel('Status').selectOption({ label: 'All statuses' });
   await panel.getByLabel('Model').selectOption('gpt-6');
-  await expect(listed.getByRole('button')).toHaveText(['acme/site#7']);
+  await expect(listed.getByRole('button')).toHaveText(['acme/site#7', 'Your score']);
 });
 
 for (const width of [1280, 390]) {
@@ -121,7 +121,7 @@ for (const width of [1280, 390]) {
   }) => {
     const panel = await tasksView(page);
     const listed = panel.getByRole('table').filter({ has: page.getByRole('columnheader', { name: 'Outcome' }) });
-    const names = listed.getByRole('button');
+    const names = listed.locator('td:first-child').getByRole('button');
     await expect(listed.getByRole('row', { name: /acme\/site#7/ })).toContainText(
       'Export hangs on an empty pageritaOutside',
     );
@@ -193,6 +193,39 @@ test('a queued task shows its board card: title, state, blockers, place in the s
   ]);
   await expect(panel.getByRole('tabpanel')).toHaveText('No run yet: blocked by #12.');
   await accessibleInBoth(page);
+});
+
+test("the owner's score of a task is kept in two taps from its row, then its reasons and note", async ({ page }) => {
+  const sent: unknown[] = [];
+  const panel = await tasksView(page, {
+    'GET /api/scores': () => [200, recordedRead('scores.json')],
+    'POST /api/score/mine': (request) => {
+      sent.push(request.postDataJSON());
+      return [200, { output: 'kept' }];
+    },
+  });
+  const row = (name: RegExp) => panel.getByRole('row', { name });
+  await row(/acme\/site#7/)
+    .getByRole('button', { name: 'Your score' })
+    .click();
+  const form = page.getByRole('dialog', { name: 'Your score' });
+  await form.getByRole('button', { name: 'Bad' }).click();
+  await expect(form.getByRole('button', { name: 'Bad' })).toHaveAttribute('aria-pressed', 'true');
+  await form.getByRole('checkbox', { name: 'Too much code' }).check();
+  await form.getByRole('textbox', { name: 'Note (optional)' }).fill('Two helpers nobody calls.');
+  await accessibleInBoth(page);
+  await form.getByRole('button', { name: 'Save reasons and note' }).click();
+  await expect(form.getByRole('status')).toHaveText('Saved');
+  const task = { task: 'acme/site#7', verdict: 'bad' };
+  await expect
+    .poll(() => sent)
+    .toEqual([
+      { ...task, reasons: [], note: '' },
+      { ...task, reasons: ['too-much-code'], note: 'Two helpers nobody calls.' },
+    ]);
+  // The recorded score of another task shows on its row.
+  await page.keyboard.press('Escape');
+  await expect(row(/acme\/app#12/).getByRole('button', { name: 'Your score: Usable' })).toBeVisible();
 });
 
 test('a task opens on its timeline, with tabs of its scores, artifacts and metadata', async ({ page }) => {

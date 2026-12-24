@@ -117,7 +117,7 @@ export type Shown = { run: Summary; advice: Advice; setups: { setup: string; con
 const SHOWN = 1_000_000;
 export type ShownTry = { run: Summary; try: Try & { configuration: Configuration; settings: Record<string, unknown> | null; models: string[]; reviewModels: string[]; cedarloom: string | null; agentVersion: string | null; defects: { severity: string; text: string }[] | null; judge: { score: number; reason: string; by: string } | null; statuses: (number | null)[]; spend: { agent: string; model: string; tokens: Run['tokens']; usd: number | null }[] | null; kept: 'kept' | 'deleted' | 'never'; folder: string | null; output: string | null; changes: string | null; log: string | null; cut: string[] } };
 
-const found = (env: Env, id: string, now: number) => {
+export const recordedRun = (env: Env, id: string, now = Date.now()) => {
   const run = recorded(env, now).find((r) => r.summary.run === id);
   if (run === undefined) throw new Error(`no bench run ${escaped(id)}: cedarloom bench runs lists them`);
   return run;
@@ -125,7 +125,7 @@ const found = (env: Env, id: string, now: number) => {
 const distinct = (lists: (string[] | undefined)[]) => [...new Set(lists.flatMap((l) => l ?? []))].toSorted();
 
 export function showRun(env: Env, id: string, owner: Owner, today: Today, now = Date.now()): Shown {
-  const run = found(env, id, now), { summary, lines } = run, row = rowsOf(lines), used = usesToday(today);
+  const run = recordedRun(env, id, now), { summary, lines } = run, row = rowsOf(lines), used = usesToday(today);
   return {
     run: summary, advice: adviceOf(lines, owner, used),
     setups: summary.setups.map(({ setup, configuration }) => {
@@ -139,14 +139,14 @@ export function showRun(env: Env, id: string, owner: Owner, today: Today, now = 
 // The suite, tasks, configurations and tries per task of a recorded run, for a run of the same plan and to grade it again. Refused in
 // another repository than its own (repo, the current one's origin), whose suite of that name holds other tasks.
 export function planned(env: Env, id: string, repo: string | undefined, now = Date.now()): { suite: string; started: string; cells: Cells; k: number } {
-  const { summary, cells, k } = found(env, id, now);
+  const { summary, cells, k } = recordedRun(env, id, now);
   if (summary.repo !== null && !sameRepo(summary.repo, repo)) throw new Error(`the bench run ${id} is one of ${escaped(summary.repo)}: run this in its clone`);
   if (k === null || !cells.length) throw new Error(`the bench run ${id} records no plan`);
   return { suite: summary.suite, started: summary.started, cells, k };
 }
 
 export function showTry(env: Env, id: string, n: number, owner: Owner, now = Date.now()): ShownTry {
-  const { summary, lines } = found(env, id, now), r = lines[n - 1];
+  const { summary, lines } = recordedRun(env, id, now), r = lines[n - 1];
   if (r === undefined) throw new Error(`the bench run ${id} has no try ${n}: it holds ${lines.length}`);
   const folder = r.trial === undefined ? null : join(trialsOf(env, r.suite), r.trial), kept = folder === null ? 'never' : existsSync(folder) ? 'kept' : 'deleted';
   const text = (name: string) => { try { return kept === 'kept' ? redact(readFileSync(join(folder!, name), 'utf8')) : null; } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return null; throw e; } };

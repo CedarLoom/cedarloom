@@ -14,8 +14,8 @@ import { fileURLToPath } from 'node:url';
 import { escaped } from '@cedarloom/shared/child';
 import { program } from '@cedarloom/shared/git';
 import { AGENTS, HOSTS, type Agent } from '@cedarloom/hosts/registry';
-import { agent, type AgentUsage, type Lines, type Window, type Windows } from '@cedarloom/hosts/agent/contract';
-import { counted } from '@cedarloom/config/account-usage';
+import { agent, type AgentUsage, type Lines, type Windows } from '@cedarloom/hosts/agent/contract';
+import { byLine, counted } from '@cedarloom/config/account-usage';
 import { accountsMap, GRADES, listedModels, resolveConfig, withEffort } from '@cedarloom/config/config';
 import { readAccounts } from '@cedarloom/config/provider-reads';
 import { help } from '@cedarloom/shared/help';
@@ -88,13 +88,12 @@ export function accountsRoom(usage: AgentUsage, lines: Lines): { accounts: strin
   if (usage.state === 'unknown') return { accounts: 'accounts not read', room: [`unknown: ${usage.why}`] };
   const total = usage.accounts.length;
   const on = counted(usage.accounts).filter((a) => !a.disabled).map((a) => ({ ...a, lines: a.lines ?? lines }));
-  const below = (w: Window | null, line: number) => !w || w.pct < line;
-  const under = (w: Windows, l: Lines) => below(w.five, l.fiveHour) && below(w.seven, l.weekly);
+  const under = (w: Windows, l: Lines) => byLine(w).short.every((x) => x.pct < l.fiveHour) && byLine(w).long.every((x) => x.pct < l.weekly);
   const groupsOf = (models: (typeof on)[number]['models']) => Map.groupBy(Object.entries(models), ([model, w]) => w.group ?? model);
   const groups = [...new Set(on.flatMap((a) => [...groupsOf(a.models).keys()]))];
   const accounts = `${total} account${total === 1 ? '' : 's'}`;
   // An agent without usage windows, as OpenCode is.
-  if (on.length && on.every((a) => !a.five && !a.seven && !Object.keys(a.models).length)) return { accounts, room: ['unknown'] };
+  if (on.length && on.every((a) => !a.five && !a.seven && !a.others?.length && !Object.keys(a.models).length)) return { accounts, room: ['unknown'] };
   return { accounts, room: [
     `${on.filter((a) => under(a, a.lines)).length} of ${total} under the lines`,
     ...groups.map((group) => `${group} ${on.filter((a) => (groupsOf(a.models).get(group) ?? []).every(([, w]) => under(w, a.lines))).length} of ${total} under the line`),

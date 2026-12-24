@@ -1,3 +1,4 @@
+import { usageAccount, usageAgent } from './fixtures.ts';
 import { NOW, MINUTE, iso, minutesBefore, FIELD, TIDE, APP, CLI } from './showcase-tasks.ts';
 
 // The local proposals, each open: one from kaizen, one from a backlog run, one that drops scope.
@@ -47,6 +48,7 @@ export const overview = {
     pid: 48213,
     polled: minutesBefore(2),
     began: null,
+    beat: null,
     ended: null,
     sessionProvider: 'plain',
     maxWorkers: 3,
@@ -325,26 +327,38 @@ const usagePast = Array.from({ length: 48 }, (_, index) => ({
   ],
 }));
 
-const usageAccount = (account: number, fiveHour: number, sevenDay: number) => ({
-  account,
-  fiveHour: { pct: fiveHour, resetsAt: minutesBefore(-130) },
-  sevenDay: { pct: sevenDay, resetsAt: minutesBefore(-3 * DAY) },
-  lines: { fiveHour: 90, weekly: 95 },
-});
+const showcaseAccount = (id: string, fiveHour: number, sevenDay: number, extra: object = {}) =>
+  usageAccount(id, fiveHour, sevenDay, {
+    readAt: usagePast.at(-1)?.at,
+    fiveHour: { pct: fiveHour, resetsAt: minutesBefore(-130) },
+    sevenDay: { pct: sevenDay, resetsAt: minutesBefore(-3 * DAY) },
+    lines: { fiveHour: 90, weekly: 95, from: 'default' },
+    ...extra,
+  });
+const quota = (group: string, fiveHour: number, sevenDay: number) => {
+  const { fiveHour: five, sevenDay: seven } = showcaseAccount('1', fiveHour, sevenDay);
+  return { fiveHour: five, sevenDay: seven, others: [], group };
+};
+const noWindow = { fiveHour: null, sevenDay: null };
 
-// Claude with a third account at its 7-day line; three more agents, which show whether they may run.
+// Claude with a third account at its 7-day line, Codex on a plan with one 30-day window, Antigravity with a quota per model
+// group, and OpenCode with its API keys.
 export const usage = {
   agents: [
-    {
-      agent: 'claude',
-      readAt: usagePast.at(-1)?.at,
-      accounts: [usageAccount(1, 44, 62), usageAccount(2, 33, 38), usageAccount(3, 12, 97)],
-    },
-    ...['codex', 'antigravity', 'opencode'].map((agent, index) => ({
-      agent,
-      readAt: usagePast.at(-1)?.at,
-      accounts: [usageAccount(1, 20 + index * 15, 30 + index * 10)],
-    })),
+    usageAgent('claude', [showcaseAccount('1', 44, 62), showcaseAccount('2', 33, 38), showcaseAccount('3', 12, 97)]),
+    usageAgent('codex', [
+      showcaseAccount('signed-in', 0, 0, {
+        ...noWindow,
+        others: [{ minutes: 43_200, pct: 21, resetsAt: minutesBefore(-19 * DAY) }],
+      }),
+    ]),
+    usageAgent('antigravity', [
+      showcaseAccount('signed-in', 0, 0, {
+        ...noWindow,
+        models: { 'gemini-pro': quota('Gemini Models', 0, 12), opus: quota('Claude and GPT models', 35, 40) },
+      }),
+    ]),
+    usageAgent('opencode', [showcaseAccount('api-keys', 0, 0, { ...noWindow, kind: 'api-key' })]),
   ],
   past: usagePast,
 };
@@ -399,6 +413,9 @@ export const scores = {
       repo: APP,
       issue: 84,
       pr: 87,
+      job: 'web-84-1',
+      judged: false,
+      wrong: false,
     },
     {
       at: '2026-12-08T15:05:10.000Z',
@@ -409,6 +426,9 @@ export const scores = {
       repo: CLI,
       issue: 131,
       pr: 133,
+      job: 'cli-131-1',
+      judged: false,
+      wrong: false,
     },
     {
       at: '2026-12-07T11:30:00.000Z',
@@ -419,8 +439,13 @@ export const scores = {
       repo: null,
       issue: null,
       pr: null,
+      job: null,
+      judged: false,
+      wrong: false,
     },
   ],
+  mine: [],
+  judges: [{ judge: 'claude sonnet', tasks: 14, agreement: 0.86 }],
 };
 export const improvements = {
   window: kaizenWindow,

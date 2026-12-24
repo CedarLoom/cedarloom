@@ -129,6 +129,10 @@ function verifyApprovedExtension(store: string, id: string, git: string, env: No
   return { ...verified, realStore };
 }
 
+/** The folder, commit and manifest of an extension that may run, checked anew. */
+export const approvedExtension = (id: string, env: NodeJS.ProcessEnv): VerifiedExtension =>
+  verifyApprovedExtension(join(stateFolder(env), 'extensions'), id, resolveLimits({ env }).git, env);
+
 // The command line of programRel: walks each of its path segments inside the extension's folder, rejecting .git segments and symbolic links,
 // and verifies the exact path is a tracked regular blob in the approved commit. A bundle's files carry no executable bit, so Node runs a
 // built-in extension's.
@@ -579,7 +583,7 @@ export function checkNotAt(ext: string, point: string, env: NodeJS.ProcessEnv = 
   const step = parseExtensionProvider(ext);
   if (!step) return `${escaped(ext)} is no <extension id>/<check>`;
   try {
-    checkAt(verifyApprovedExtension(join(stateFolder(env), 'extensions'), step.id, resolveLimits({ env }).git, env).manifest, step.id, step.provider, point);
+    checkAt(approvedExtension(step.id, env).manifest, step.id, step.provider, point);
     return null;
   } catch (e) { return (e as Error).message.split('\n')[0] ?? ''; }
 }
