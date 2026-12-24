@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { PLUGIN } from '@cedarloom/shared/plugin-folder';
 import { startTime } from '@cedarloom/shared/lock';
 import { type AccountProviderName } from '@cedarloom/contracts/accounts';
+import { type Notice, notice } from '@cedarloom/contracts/notify';
 import { type Agent } from '@cedarloom/hosts/registry';
 import { type Lines } from '@cedarloom/hosts/agent/contract';
 import type { SessionLink } from '@cedarloom/contracts/session';
@@ -357,7 +358,7 @@ const labels = (repo: string, on: Item) => on === 'issue'
 // held for the owner's merge, and a failed step on a pull request.
 export type OwnerStep = 'needs-human' | 'owner merge' | 'red default branch' | 'step failed';
 // The notices of this poll, which sendNotices sends after it.
-export const pending: string[] = [];
+export const pending: Notice[] = [];
 // Queues one notice of an owner step on issue or pull request n of repo, once per kind and number, remembered in notices.json (the
 // time of each, dropped after 90 days): the kind, owner/repo#n and its link, no other repository text. A notices.json that cannot be
 // read or written queues nothing, and is logged.
@@ -371,7 +372,8 @@ export function ownerStep(step: OwnerStep, repo: string, n: number, on: Item) {
   all[id] = new Date().toISOString();
   try { writeJson(NOTICES, all); } catch (e) { log(`notices.json not written, ${id} not noticed: ${message(e)}`, 'error'); return; }
   // An outside tracker's issue has no page of the repository provider.
-  pending.push(`CedarLoom owner step, ${step}: ${repo}#${n}${mappedOf(repo) ? '' : ` ${repositoryOf(repo).webUrl(repo, { kind: on === 'issue' ? 'issue' : 'pullRequest', number: n })}`}`);
+  const url = mappedOf(repo) ? undefined : repositoryOf(repo).webUrl(repo, { kind: on === 'issue' ? 'issue' : 'pullRequest', number: n });
+  pending.push(notice(step, `CedarLoom owner step, ${step}: ${repo}#${n}${url ? ` ${url}` : ''}`, { repo, number: n, ...(url ? { url } : {}) }));
 }
 // The REST call creates the label when the repository has none of that name.
 export const label = (repo: string, n: number, on: Item, step: OwnerStep = 'needs-human') => { labels(repo, on).add(n, labelsOf(repo).needsHuman); ownerStep(step, repo, n, on); };

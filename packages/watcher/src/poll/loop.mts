@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { extensionNotify } from '@cedarloom/extensions/notify';
 import { refreshViews } from '@cedarloom/extensions/views';
 import { actionNotices } from '@cedarloom/guard/action-log';
+import { notice } from '@cedarloom/contracts/notify';
 import { notify } from '@cedarloom/providers/notify/registry';
 import { budget, calls } from '@cedarloom/providers/registry';
 import { startTime } from '@cedarloom/shared/lock';
@@ -31,7 +32,7 @@ import { resolveAppBot } from './repositories.mts';
 const HINT_GAP = 60_000;
 // Sends the queued notices through the notify providers.
 export async function sendNotices(userFile: string | undefined) {
-  for (const text of pending.splice(0)) await notify(text, userFile, log, extensionNotify);
+  for (const queued of pending.splice(0)) await notify(queued, userFile, log, extensionNotify);
 }
 
 type RateLimits = Record<'core' | 'graphql', { limit: number; remaining: number; reset: number }>;
@@ -132,8 +133,8 @@ export async function run(level: LogLevel) {
         } catch (e) { log(`cleanup: records older than watch.logDays not deleted: ${message(e)}`, 'warn'); }
       }
       try { rotate(DIR); } catch (e) { log(`watcher.log not rotated: ${message(e)}`, 'warn'); }
-      try { pending.push(...actionNotices()); } catch (e) { log(`action log: new kinds not noticed: ${message(e)}`, 'warn'); }
-      try { pending.push(...guardFailures()); } catch (e) { log(`guard check: ${message(e)}`, 'warn'); }
+      try { pending.push(...actionNotices().map((body) => notice('new action kind', body))); } catch (e) { log(`action log: new kinds not noticed: ${message(e)}`, 'warn'); }
+      try { pending.push(...guardFailures().map((body) => notice('guard failure', body))); } catch (e) { log(`guard check: ${message(e)}`, 'warn'); }
       await sendNotices(cfg.files.user);
       await heartbeat(cfg.files.user, memory.machine.incident !== null);
       // A minute for the views due, so a slow extension delays the poll only so long; the rest run at the next poll.
