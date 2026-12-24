@@ -9,6 +9,7 @@ import {
   type BenchRun,
   type Interval,
   pointsOf,
+  cleanOf,
   progressOf,
   recommendationsOf,
   suitesOf,
@@ -268,18 +269,12 @@ const Chart = ({ totals }: { totals: readonly Total[] }): ReactNode => {
   );
 };
 
-const none = text('ui.tasks.none');
-
-// Each configuration by its parts, the CedarLoom version among them, and its totals.
+// Each configuration by its label and its totals.
 const Totals = ({ totals }: { totals: readonly Total[] }): ReactNode => (
   <Section title={text('ui.bench.section', { section: 'totals' })}>
     <Listing
       columns={[
-        'agent',
-        'model',
-        'effort',
-        'variant',
-        'version',
+        'configuration',
         'solve_rate',
         'interval',
         'pass_at_k',
@@ -290,13 +285,9 @@ const Totals = ({ totals }: { totals: readonly Total[] }): ReactNode => (
         'runs',
       ]}
       numbers={['solve_rate', 'pass_at_k', 'pass_hat_k', 'per_solved', 'per_run', 'wall', 'runs']}
-      rows={totals.map(({ key, configuration: c, ...total }) => [
+      rows={totals.map(({ key, label, ...total }) => [
         key,
-        c.agent,
-        c.model,
-        c.effort ?? none,
-        c.variant,
-        c.version ?? none,
+        label,
         percentText(total.solveRate),
         intervalText(total.interval),
         percentText(total.passAtK),
@@ -313,14 +304,17 @@ const Totals = ({ totals }: { totals: readonly Total[] }): ReactNode => (
 // One suite's runs: what they cost, the picks, the chart, the matrix and the totals.
 const Suite = ({ runs, state }: { runs: readonly BenchRun[]; state: BenchState | null }): ReactNode => {
   const progress = progressOf(runs, state);
-  const totals = totalsOf(runs, progress);
+  const clean = cleanOf(runs);
+  const contaminated = runs.length - clean.length;
+  const totals = totalsOf(clean, progress);
   const { tokens, runs: done } = summaryOf(runs);
   return (
     <Stack gap="xl">
       <Text>{text('ui.bench.summary', { tokens: tokensText(tokens), runs: done })}</Text>
+      {contaminated > 0 && <Text>{text('ui.bench.contaminated', { runs: contaminated })}</Text>}
       <Picks totals={totals} />
       <Chart totals={totals} />
-      <Matrix runs={runs} totals={totals} progress={progress} />
+      <Matrix runs={clean} totals={totals} progress={progress} />
       <Totals totals={totals} />
     </Stack>
   );

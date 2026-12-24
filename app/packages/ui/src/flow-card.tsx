@@ -1,123 +1,88 @@
 import { Handle, type Node, type NodeProps, Position } from '@xyflow/react';
 import type { ReactNode } from 'react';
-import { kindLabel } from './flow-draft.ts';
-import { type FlowStep, type OutcomeRow, type PlacedStep, type StepLane, stepField } from './flow-layout.ts';
+import { KIND_ICON } from './flow-controls.tsx';
+import { isKind, whenLabels } from './flow-draft.ts';
+import type { PlacedStage, PlacedStep } from './flow-layout.ts';
+import type { TaskMark } from './flow-runs.ts';
+import { type FlowStep, stepField, stepName } from './flow-step.ts';
 import { text } from './message.ts';
 
-/** What a step card shows besides its placed step: live runs, extension checks and whether it may be edited. */
+/** What a step card shows besides its placed step: running tasks, extension checks and whether it may be edited. */
 type StepCardData = {
   placed: PlacedStep;
-  runCount: number;
+  marks: readonly TaskMark[];
   checks: number;
   attached: boolean;
-  active: boolean;
-  entry: boolean;
   editable: boolean;
-  canAdd: boolean;
   invalid: boolean;
 };
 
 export type StepCardNode = Node<StepCardData, 'step'>;
+export type StageNode = Node<{ stage: PlacedStage; running: number }, 'stage'>;
 
-/** The handle id a side outcome's edge enters an end step by, from the left. */
-export const SIDE_HANDLE = 'side';
+const countOf = (step: FlowStep, key: 'branches' | 'targets'): number =>
+  Array.isArray(step[key]) ? step[key].length : 0;
 
-/** The handle id of a card's new-outcome row; a connection from it asks which outcome to add. */
-export const ADD_HANDLE = '+';
-
-// The one detail line of a step: its command or script id, its skill, its instruction file or first line, or what else it is.
-const DETAILS: Record<string, (step: FlowStep) => string | undefined> = {
-  script: (step) =>
-    stepField(step, 'script') ??
-    (Array.isArray(step['run']) ? step['run'].filter((w): w is string => typeof w === 'string').join(' ') : undefined),
-  skill: (step) => stepField(step, 'skill'),
-  instruction: (step) =>
-    stepField(step, 'file') ??
-    stepField(step, 'text')
-      ?.split('\n')
-      .find((line) => line.trim() !== ''),
-  fanOut: (step) => stepField(step, 'skill'),
-  merge: (step) => stepField(step, 'skill'),
+// What the step is, in a few words: the message's case and count.
+const wordOf = (step: FlowStep): { step: string; count: number } => {
+  if (step.kind === 'skill' || step.kind === 'instruction')
+    return { step: step.writeAccess === 'workspace' ? 'writer' : 'agent', count: 0 };
+  if (step.kind === 'gate') return { step: `gate_${stepField(step, 'gateKind') ?? ''}`, count: 0 };
+  return { step: step.kind, count: countOf(step, step.kind === 'parallel' ? 'branches' : 'targets') };
 };
-const otherDetail = (step: FlowStep): string =>
-  stepField(step, 'gateKind') ?? stepField(step, 'outcome') ?? step.writeAccess;
-const detailOf = (step: FlowStep): string => (DETAILS[step.kind] ?? otherDetail)(step) ?? '';
 
-const subtitleOf = (placed: PlacedStep): string => `${kindLabel(placed.step.kind)} · ${detailOf(placed.step)}`;
+/** A step's one line: what does it, and whether only some tickets run it. */
+const lineOf = (step: FlowStep): string => {
+  const line = text('ui.flows.step-line', wordOf(step));
+  const some = whenLabels(step, 'has').length + whenLabels(step, 'lacks').length > 0;
+  return some ? text('ui.flows.step-line-when', { line }) : line;
+};
 
-const laneText = (lane: StepLane): string =>
-  'steps' in lane ? text('ui.flows.canvas.branch-steps', { count: lane.steps }) : lane.model;
+/** The most task squares a card draws; the rest are counted. */
+const MAX_SQUARES = 8;
 
-const Badges = ({ data }: { data: StepCardData }): ReactNode => (
-  <span className="flows-card-badges">
-    {data.runCount > 0 && (
-      <span className="flows-card-runs" title={text('ui.flows.active-runs')}>
-        {data.runCount}
-      </span>
-    )}
-    {data.checks > 0 && (
-      <span className="flows-card-checks" data-attached={String(data.attached)}>
-        {text('ui.flows.checks-count', { count: data.checks })}
-      </span>
-    )}
-  </span>
-);
-
-const Outcome = ({ row, editable }: { row: OutcomeRow; editable: boolean }): ReactNode => (
-  <li className="flows-card-outcome" data-side={String(row.side)}>
-    <span>
-      {row.side ? text('ui.flows.canvas.side-outcome', { outcome: row.outcome, target: row.target }) : row.outcome}
+/** The tasks at a step as squares, the stuck ones first, then how many more there are and how many are stuck. */
+const Tasks = ({ marks }: { marks: readonly TaskMark[] }): ReactNode => {
+  const stuck = marks.filter((mark) => mark === 'stuck').length;
+  return (
+    <span className="flows-tasks" aria-hidden="true">
+      {marks.slice(0, MAX_SQUARES).map((mark, index) => (
+        <span key={index} className="flows-task" data-mark={mark} />
+      ))}
+      {marks.length > MAX_SQUARES && <span>+{marks.length - MAX_SQUARES}</span>}
+      {stuck > 0 && <span className="flows-tasks-stuck">{text('ui.flows.stuck', { count: stuck })}</span>}
     </span>
-    <Handle type="source" position={Position.Right} id={row.outcome} isConnectable={editable} />
-  </li>
-);
-
-const Lanes = ({ id, lanes }: { id: string; lanes: readonly StepLane[] }): ReactNode =>
-  lanes.length === 0 ? null : (
-    <ul className="flows-card-lanes" aria-label={text('ui.flows.canvas.lane-group', { id })}>
-      {lanes.map((lane, index) => (
-        <li key={`${lane.title}:${String(index)}`}>
-          <span>{lane.title}</span>
-          <span className="flows-card-meta">{laneText(lane)}</span>
-        </li>
-      ))}
-    </ul>
   );
+};
 
-const Outcomes = ({
-  outcomes,
-  editable,
-  canAdd,
-}: {
-  outcomes: readonly OutcomeRow[];
-  editable: boolean;
-  canAdd: boolean;
-}): ReactNode =>
-  outcomes.length === 0 && !canAdd ? null : (
-    <ul className="flows-card-outcomes">
-      {outcomes.map((row) => (
-        <Outcome key={row.outcome} row={row} editable={editable} />
-      ))}
-      {canAdd && (
-        <li className="flows-card-outcome flows-card-add">
-          <span>{text('ui.flows.canvas.add-outcome')}</span>
-          <Handle type="source" position={Position.Right} id={ADD_HANDLE} />
-        </li>
+// The labels beside a step's name: its extension checks, and where it can end the run.
+const Notes = ({ data }: { data: StepCardData }): ReactNode => {
+  const ends = data.placed.ends.map(stepName).join(', ');
+  return (
+    <span className="flows-card-notes">
+      {data.checks > 0 && (
+        <span className="flows-card-note" data-attached={String(data.attached)}>
+          {text('ui.flows.checks-count', { count: data.checks })}
+        </span>
       )}
-    </ul>
+      {ends !== '' && (
+        <span className="flows-card-note" title={ends}>
+          {text('ui.flows.ends', { ends })}
+        </span>
+      )}
+    </span>
   );
+};
 
-/** A step on the flow canvas: its id and kind, its lanes, and one row with a source handle per outcome. */
+/** A step on the flow canvas, one size whatever it holds: its icon and name, what it is, where it can end, and its tasks. */
 export const StepCard = ({ data, selected }: NodeProps<StepCardNode>): ReactNode => {
   const { placed, editable } = data;
-  const { step, lanes, outcomes } = placed;
+  const { step } = placed;
   return (
     <div
       className="flows-card"
       data-kind={step.kind}
-      data-end-outcome={stepField(step, 'outcome')}
-      data-active={String(data.active)}
-      data-entry={String(data.entry)}
+      data-active={String(data.marks.length > 0)}
       data-selected={String(selected)}
       data-invalid={String(data.invalid)}
       style={{ width: placed.width, height: placed.height }}
@@ -125,27 +90,36 @@ export const StepCard = ({ data, selected }: NodeProps<StepCardNode>): ReactNode
       <Handle
         type="target"
         position={Position.Top}
-        id="in"
         isConnectable={editable}
         isConnectableStart={false}
         className="flows-card-in"
       />
-      {step.kind === 'end' && (
-        <Handle
-          type="target"
-          position={Position.Left}
-          id={SIDE_HANDLE}
-          isConnectable={false}
-          className="flows-card-side"
-        />
-      )}
-      <div className="flows-card-head">
-        <span className="flows-card-title">{step.id}</span>
-        <Badges data={data} />
-        <span className="flows-card-meta">{subtitleOf(placed)}</span>
-      </div>
-      <Lanes id={step.id} lanes={lanes} />
-      <Outcomes outcomes={outcomes} editable={editable} canAdd={data.canAdd} />
+      <span className="flows-card-icon">{isKind(step.kind) && KIND_ICON[step.kind]}</span>
+      <span className="flows-card-row">
+        <span className="flows-card-title" title={step.id}>
+          {stepName(step.id)}
+        </span>
+        <Notes data={data} />
+      </span>
+      <span className="flows-card-row">
+        <span className="flows-card-line">{lineOf(step)}</span>
+        <Tasks marks={data.marks} />
+      </span>
+      {/* Every line starts here; on a draft a drag from it asks which outcome leads to the step it is dropped on. */}
+      <Handle
+        type="source"
+        position={Position.Bottom}
+        isConnectable={editable && step.kind !== 'end'}
+        className="flows-card-out"
+      />
     </div>
   );
 };
+
+/** A stage's box behind its steps, with its name and how many tasks run in it. */
+export const StageBox = ({ data: { stage, running } }: NodeProps<StageNode>): ReactNode => (
+  <div className="flows-stage-box" style={{ width: stage.width, height: stage.height }}>
+    <span className="flows-stage-name">{stage.name}</span>
+    {running > 0 && <span>{text('ui.flows.running', { count: running })}</span>}
+  </div>
+);
