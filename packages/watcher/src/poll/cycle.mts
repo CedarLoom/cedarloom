@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import type { Status } from '@cedarloom/contracts/session';
 import { effectiveClaimKeys, listRuns, releaseClaim } from '@cedarloom/flow/journal';
-import { calls } from '@cedarloom/providers/registry';
+import { budget, calls } from '@cedarloom/providers/registry';
 import { onOf } from '@cedarloom/shared/metrics';
 import { type Caps, keysOf, parse as parseCaps } from '../caps.mts';
 import { CAPS, configFileOf, edited, HOUR, type Job, live, loader, log, type Memory, message, note, notes, ownRepository, type Poll, readJobs, repositoryOf, setUserConfig, watched, writeJobs, writeJson } from '../common.mts';
@@ -17,15 +17,16 @@ import { retireClosed } from '../records/closed.mts';
 import { fillOrigins } from '../records/origin.mts';
 import { writePulls } from '../records/pulls.mts';
 import { finishTake, markTaken, readActiveTakes, releaseOf, takenOf, takenStopped } from '../records/takes.mts';
-import { isTakeRun } from '../run-journal.mts';
+import { isTakeRun, unsandboxed } from '../run-journal.mts';
 import { pollLeftover } from '../runs.mts';
 import { clearEndedRuns } from '../runs/end.mts';
 import { flowHooks, settleFlowRuns } from '../runs/ended.mts';
 import { ALERT_POLL } from '../select/alert-runs.mts';
-import { expireRefusals, NO_RESULT_ENDS, QUEUE_READ, readCaps, scopesNow, startAll } from '../starts.mts';
+import { expireRefusals, NO_RESULT_ENDS, QUEUE_READ, readCaps, scopesNow, startAll, workersByAgent } from '../starts.mts';
 import { pollJobs } from './job-poll.mts';
 import { crashed, type JobsPoll } from './jobs.mts';
 import { restContainers } from './machine-checks.mts';
+import { readAhead } from './read-ahead.mts';
 import { dropUnlisted, endUnlisted, readHeads, readQueue, resolveAppBot } from './repositories.mts';
 
 // An owner's cap lasts while a job of its task is in jobs.json and its pull request has not merged or closed. caps.json is read again
@@ -126,7 +127,7 @@ function pollRepositories(poll: Poll, memory: Memory, listedRepos: Listed): { un
   // The config files whose errors failed a repository's poll, with their repositories and errors; the repositories whose config this poll read.
   const failedFiles = new Map<string, { repos: Set<string>; errors: Set<string> }>();
   const readRepos = new Set<string>();
-  for (const [repo, path] of listedRepos) {
+  for (const [repo, path] of readAhead(poll, listedRepos)) {
     try {
       // The watcher's login, read once; without it no repository is polled, while the workers above are still handled.
       memory.self ||= ownRepository().login();
@@ -148,6 +149,8 @@ function pollRepositories(poll: Poll, memory: Memory, listedRepos: Listed): { un
       } else note(poll, repo, message(e), 'error');
     }
   }
+  // What decides after the repositories' turns, a start above all, reads GitHub itself.
+  budget.ahead.clear();
   // One stable note per file: all its errors of this poll, in order.
   for (const [file, { repos, errors }] of failedFiles) { refusedBy.set(file, new Set([...(refusedBy.get(file) ?? []), ...repos])); note(poll, file, [...errors].sort().join('; '), 'error', 'owner'); }
   // A file's step ends once each repository that failed on it, still listed, read its config without error.
@@ -242,7 +245,7 @@ export function cycle(memory: Memory) {
   endUnlisted(jobs, (j) => unlisted.has(j.repo.toLowerCase()));
   retireUnpolled(poll, repos);
   if (queueDue) try { endUnpolled(repos.map(([repo]) => repo), unread, poll); } catch (e) { note(poll, 'queued tasks', message(e), 'warn'); }
-  try { queueFlowSteps(poll, repos, flowHooks); } catch (e) { note(poll, 'flow runs', `steps not started, tried again next poll: ${message(e)}`, 'error'); }
+  try { queueFlowSteps(poll, repos, { ...flowHooks, untrusted: (run) => unsandboxed(poll.jobs, run.startedAt ?? '') }); } catch (e) { note(poll, 'flow runs', `steps not started, tried again next poll: ${message(e)}`, 'error'); }
   continueLimited(poll);
   startAll(poll);
   if (poll.lastReady) memory.lastReady = poll.lastReady;
@@ -254,5 +257,5 @@ export function cycle(memory: Memory) {
   try { pruneCaps(jobs); } catch (e) { note(poll, 'caps', `not pruned, tried again next poll: ${message(e)}`, 'warn'); }
   try { pruneClosedClaims(jobs); } catch (e) { note(poll, 'taken', `not pruned, tried again next poll: ${message(e)}`, 'warn'); }
   log(`GitHub calls this poll: ${calls.rest} REST, ${calls.unchanged} of them answered 304 (not counted by GitHub), ${calls.graphql} GraphQL`, 'debug');
-  return { cfg, repos, handled: poll.handled, unread: unread.filter((r) => repos.some(([repo]) => repo.toLowerCase() === r)), scopes: scopesNow(poll), machine: host.machine };
+  return { cfg, repos, handled: poll.handled, unread: unread.filter((r) => repos.some(([repo]) => repo.toLowerCase() === r)), scopes: scopesNow(poll), machine: host.machine, workers: workersByAgent(poll) };
 }

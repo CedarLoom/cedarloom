@@ -55,7 +55,6 @@ export const copilot = {
   install: (ref) => ['cd ~', `copilot plugin marketplace add ${REPOSITORY}#${ref}`, `copilot plugin install ${PLUGIN_ID}`],
   repair: null,
   projectFolders: false,
-  benchesNewModels: false,
   marksSubagents: true,
   envVersion: () => null,
   stateFolder: copilotFolder,

@@ -130,12 +130,12 @@ const RUNS_UPDATED: RunList = {
   findings: [],
 };
 const WATCHED: WatchedRepos = {
-  answered: okAnswer({ repos: [{ repo: 'acme/app', paused: false, clone: '/src/app' }], findings: [] }),
+  answered: okAnswer({ repos: [{ repo: 'acme/app', workMode: 'build', clone: '/src/app' }], findings: [] }),
   again: () => {},
   refresh: () => {},
 };
 
-const renderFlows = (tab?: 'diagram' | 'definition', runs: RunList = RUNS_INITIAL, step?: string) =>
+const renderFlows = (tab?: 'steps' | 'definition', runs: RunList = RUNS_INITIAL, step?: string) =>
   renderView(
     '/flows',
     () =>
@@ -164,7 +164,7 @@ describe('flows view', () => {
   it('renders Definition JSON, and the resolved skill and runs of the selected step in its panel', async () => {
     const def = await renderFlows('definition');
     expect(def).toContain('schemaVersion');
-    const sel = await renderFlows(undefined, RUNS_INITIAL, 'build');
+    const sel = await renderFlows('steps', RUNS_INITIAL, 'build');
     expect(sel).toContain('workflow (core)');
     expect(sel).toContain('acme/app#11');
   });
@@ -172,15 +172,15 @@ describe('flows view', () => {
 
 describe('flows runs', () => {
   it('counts the active runs of a step on its tile and lists its open gates under Needs you', async () => {
-    expect(await renderFlows('diagram', RUNS_INITIAL)).toContain('Step gate (gate), 0 active runs, 1 extension check');
-    expect(await renderFlows('diagram', RUNS_INITIAL)).toContain('<span class="flows-count">0</span>');
+    expect(await renderFlows('steps', RUNS_INITIAL)).toContain('Step gate (gate), 0 active runs, 1 extension check');
+    expect(await renderFlows('steps', RUNS_INITIAL)).toContain('<span class="flows-count">0</span>');
     expect(
       runsByStep(RUNS_UPDATED.runs, 'builtin/implement-review', SHOWN.template.steps)
         .get('gate')
         ?.map((r) => r.runId),
     ).toEqual(['run-2']);
     expect(openGateCount(RUNS_UPDATED.runs, 'builtin/implement-review')).toBe(1);
-    const updated = await renderFlows('diagram', RUNS_UPDATED);
+    const updated = await renderFlows('steps', RUNS_UPDATED);
     expect(updated).toContain('Step gate (gate), 1 active run (1 stuck), 1 extension check');
     expect(updated).toContain('<span class="flows-count">1</span>');
     const gates = await renderView(

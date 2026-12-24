@@ -86,6 +86,7 @@ const renderInspector = (shown: FlowShowResult) => {
       createElement(FlowInspector, {
         draft,
         step: draft.template.steps[0],
+        scope: '',
         shown,
         runs: [],
         catalog: CATALOG,

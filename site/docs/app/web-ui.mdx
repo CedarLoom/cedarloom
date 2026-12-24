@@ -28,7 +28,7 @@ npm install --global @cedarloom/cli
 
 The reads that take seconds, most of them crawling GitHub (`config compare`, `todo`, `status`, `watch list`, `overview`, `pr` and `doctor`), answer at once from the app's memory once they have been read, with how old that answer is, and the app starts each read again at most once a minute.
 
-The app imports no plugin code, and these views change files only through seven kinds of buttons, which run commands: To top and To bottom in Queue, Add to bench on a task, which writes a suite file in your suite folder or the project's `.cedarloom/bench`, Apply in Bench's comparison, which sets the `models.build` and `models.review` lists `cedarloom bench promote` suggests in your user config, the watcher buttons in Shortcuts, Enable where a view's feature is off, and Save, Remove and the feature switches in Settings, which change the config you pick through `cedarloom config set`, and Revert in History, which runs the same command with the value it replaced.
+The app imports no plugin code, and these views change files only through eight kinds of buttons, which run commands: To top and To bottom in Queue, Add to bench on a task, which writes a suite file in your suite folder or the project's `.cedarloom/bench`, Apply in Bench's comparison, which sets the `models.build` and `models.review` lists `cedarloom bench promote` suggests in your user config, the watcher buttons in Shortcuts, the work mode menu in Projects and Shortcuts, which changes your user config, Enable where a view's feature is off, and Save, Remove and the feature switches in Settings, which change the config you pick through `cedarloom config set`, and Revert in History, which runs the same command with the value it replaced.
 
 ## Filter
 
@@ -140,6 +140,10 @@ A pull request opens its own page, from `cedarloom pr <owner/repo#n>`. While it 
 
 CedarLoom records CI rounds, reviews, review bot threads and the first push once the pull request is merged or closed; until then the page says so. The code changes stay on GitHub, which the page links. A repository on Azure DevOps has no such page: its pull requests link to their own site.
 
+### Projects
+
+At `/projects`, every watched repository under its organization, with what the watcher and GitHub say of it. Its [work mode](../../../docs/watcher/config.md#work-mode) shows below its name, as Off, Watch, Fix or Build, and opens the menu that changes it.
+
 ### History
 
 See what was done in CedarLoom, by whom, and take back a config edit.
@@ -219,8 +223,9 @@ See and edit the steps a run follows, and the chains that run flows one after an
 
 From `cedarloom flow`, for your user folder or the repository you pick:
 
-- A flow opens as a column of its stages, each with its steps, beside its settings. A square on a step is a task running there. Ways back to an earlier step run on the left, ways past steps on the right.
-- A chain opens as its flows in order, each with its steps and a link to its editor, and what starts the next one.
+- A flow opens in Overview: its stages side by side, each with its steps. A square on a step is a task running there.
+- A click on a step opens Steps, the view to follow and edit a flow: one column of stages beside the settings, with ways back to an earlier step on the left and ways past steps on the right.
+- A chain opens as its flows in order, each with its stages, its running tasks and a link to its editor, and what starts the next one.
 - Built-in flows and chains are read-only: Duplicate to edit makes a copy of your own.
 - A chain of your own takes two or three flows: add, remove and move them, then save. The page checks it as you edit and says what is wrong before you save.
 - Delete first names the chains, triggers and defaults that use the flow or chain.
@@ -229,11 +234,11 @@ From `cedarloom flow`, for your user folder or the repository you pick:
 
 Choose what starts work by itself, and with which flow.
 
-From `cedarloom triggers list`, for the repository you pick: every trigger with its event, state, flow, filter, active hours and rate limit. State and Flow each name the config layer that sets them, and a field shows what the layer you write to sets itself.
+From `cedarloom triggers list`, for the repository you pick: every trigger with its event, state, flow, filter, active hours and rate limit. State and Flow each name the config layer that sets them, a trigger that only the repository's work mode keeps off names that mode, and a field shows what the layer you write to sets itself.
 
 - Pick the config layer to write to: user, organization, local or project. A project config only narrows a trigger or switches it off.
 - The switch turns a trigger on or off in that layer. Edit opens its form; on a default trigger, a field left blank stays inherited.
-- Test says whether the trigger would start now and why not. Run now starts it by hand; the default triggers on a label, a red default branch or an alert have none.
+- Test says whether the trigger would start now and why not. Run now starts it by hand; the default triggers on a label, an open pull request, a red default branch or an alert have none.
 - Add trigger creates a trigger of your own and shows what it would match before you save.
 
 ### Metrics
@@ -258,7 +263,7 @@ Pick the configuration that solves the most tasks for the fewest tokens.
 
 ![Bench: the top two configurations by solve rate not separable, the ones with the fewest tokens, and cost plotted against quality.](../../../app/docs/screenshots/bench-light.png#gh-light-mode-only)![Bench: the top two configurations by solve rate not separable, the ones with the fewest tokens, and cost plotted against quality.](../../../app/docs/screenshots/bench-dark.png#gh-dark-mode-only)
 
-Start a bench run sits on top: pick a watched repository with a clone, a suite of it or of yours, its tasks (none for the suite's dev split), its configurations (the suite's, one grade per agent from `grades`, or `agent:model[:effort]` lines), the efforts to run each in (ticked boxes; none keeps each configuration's own), `k` and the mode: as the suite sets it, replay (one worker session per run) or a flow run of a flow of the clone through the flow runner. A reviewer, `agent:model[:effort]`, replaces the one of each configuration; none keeps it. The line beside Start counts the runs they plan and the tokens they would spend by earlier runs, from `cedarloom bench run --dry-run --json`, and Start runs `cedarloom bench run` with them in the clone, on its own, with `bench.auto` on or off. While the latest suite run runs, the panel says so and Start waits for it to end.
+Start a bench run sits on top: pick a watched repository with a clone, a suite of it or of yours, its tasks (none for the suite's dev split), its configurations (the suite's, one grade per agent from `grades`, or `agent:model[:effort]` lines), the efforts to run each in (ticked boxes; none keeps each configuration's own), `k` and the mode: as the suite sets it, replay (one worker session per run) or a flow run of a flow of the clone through the flow runner. A reviewer, `agent:model[:effort]`, replaces the one of each configuration; none keeps it. The line beside Start counts the runs they plan and the tokens they would spend by earlier runs, from `cedarloom bench run --dry-run --json`, and Start runs `cedarloom bench run` with them in the clone, on its own. While the latest suite run runs, the panel says so and Start waits for it to end.
 
 Below it, Cheapest configuration as good as the best compares a suite of a watched repository with a clone, from `cedarloom bench promote --json`: per risk class, each configuration's solved runs, solve rate with its 95% interval, tokens and minutes per solved task, and its verdict against the best. Under the table it names the pick, or why the class is undecided and what would decide it. Where the pick differs from the class's `models.build` or `models.review` candidates, it shows each change and its `cedarloom config set` line, or why it holds the change back; Apply sets the changes it shows in your user config once you confirm, and only while `bench promote` still suggests them.
 
@@ -288,7 +293,7 @@ From `cedarloom overview`, read again every minute: each scope's workers and ope
 
 From `cedarloom status`, read again every minute: the watcher's time down and restarts in the last 7 days, and a band of the week with its running and down stretches and a mark at each restart. A run whose log holds no end counts as running until the next one starts.
 
-From `cedarloom usage`, read again every minute: each agent's accounts with their 5-hour and 7-day use as meters, with a tick at the usage line and when the window resets, amber within `app.usageNearPoints` points of the line; then a line chart of each account's 5-hour use over the last 24 hours. `cedarloom usage` gives only the watcher's last reading, so the chart holds the readings the app took while Home or Health was open, and each line breaks where it took none for half an hour.
+From `cedarloom usage`, read again every minute: each agent's accounts with their 5-hour and 7-day use as meters, with a tick at the usage line and when the window resets, amber within `app.usageNearPoints` points of the line; then a line chart of each account's 5-hour use over the last 24 hours. The chart holds the readings the watcher took about every ten minutes, with the app open or closed, and each line breaks where it took none for half an hour.
 
 From `cedarloom measures`: the starts the watcher held in the last 7 days, by the class of their reason, most first.
 
@@ -354,7 +359,7 @@ Change any CedarLoom setting without a terminal.
 Its tabs, in this order:
 
 - **All settings**: every setting of `cedarloom config schema --json` that the config you pick may hold (user, local or project), grouped by its top-level key, with its value in that config, the config that decides it where `cedarloom config show` names one, and its default. Local needs a repository with an origin here, and project the app started in the repository's top folder. Save runs `cedarloom config set --scope <scope> <key> <value>` with the value as JSON, and Remove the same with `null`; cedarloom checks the result with its loader, writes nothing it refuses, keeps the file before as `<file>.bak` and wakes the watcher. A setting that affects security or merging is marked so and asks before the change. A refused change shows cedarloom's reason and keeps what you entered. Secrets such as `notify.ntfy` show only whether the config sets them. Feature switches have their own tab, and new watch entries come from `cedarloom watch add`. The `models` group only links to the Agents tab.
-- **Features**: each feature switch of `cedarloom config show --json`, on or off, its default, the config that sets it, whether it calls a model, which spends this machine's usage, and what else it affects, as the schema marks it. Pick the scope at the top (`User`, `Organization`, `Local` or `Project`) and switch any allowed feature or part; each row a scope cannot change is disabled with its reason, and turning off a security-affecting feature asks first. Under each feature sits every automatic run as an opt-in part, off by default, with its live state, description and source layer: `bench.auto` under `bench`, `scoring.auto` under `judge`, `monitor.analyze` under `monitor`, `flow.triggers.alerts.enabled` under `alerts`, and the scheduled runs (`flow.triggers.maintain.enabled`, `flow.triggers.backlog.enabled`, `flow.triggers.maintain-merges.enabled`, `flow.triggers.backlog-merges.enabled`, `flow.triggers.triage.enabled`, `flow.triggers.triage-opened.enabled`) under `schedules`. Each switch runs `cedarloom config set --scope <scope> <key> <true|false>`, then `cedarloom poll`, and shows the reason of a refused change.
+- **Features**: each feature switch of `cedarloom config show --json`, on or off, its default, the config that sets it, whether it calls a model, which spends this machine's usage, and what else it affects, as the schema marks it. Pick the scope at the top (`User`, `Organization`, `Local` or `Project`) and switch any allowed feature or part; each row a scope cannot change is disabled with its reason, and turning off a security-affecting feature asks first. Under each feature sits every automatic run as an opt-in part, off by default, with its live state, description and source layer: `scoring.auto` under `judge`, `monitor.analyze` under `monitor`, `flow.triggers.alerts.enabled` under `alerts`, and the scheduled runs (`flow.triggers.maintain.enabled`, `flow.triggers.backlog.enabled`, `flow.triggers.maintain-merges.enabled`, `flow.triggers.backlog-merges.enabled`, `flow.triggers.triage.enabled`, `flow.triggers.triage-opened.enabled`) under `schedules`. Each switch runs `cedarloom config set --scope <scope> <key> <true|false>`, then `cedarloom poll`, and shows the reason of a refused change.
 - **Agents**: the one place to edit models. Each role of `models`, `verify` and `fableFallback` among them, shows what it runs now per risk class with the config layer that set it (from `cedarloom config show`), and its default. Pick a config and set the role to a list of models with their efforts, a grade, or, for `build`, `review` and `verify`, a choice per risk class; Remove lets the other layers hold again. Save writes `cedarloom config set --scope <scope> models.<role> <value>`. A value the editor cannot show in full, such as an effort range or a candidate with a `size`, stays read-only with the command that changes it.
 - **Config**: from `cedarloom config compare`, each agent's config against CedarLoom's suggestions, each fix ready to copy.
 
@@ -362,9 +367,9 @@ Its tabs, in this order:
 
 ### Shortcuts
 
-Wake, pause or resume the watcher without a terminal.
+Wake the watcher or set a repository's work mode without a terminal.
 
-A link to Usage report, the watcher's status, its last log lines and `cedarloom list`, each loaded on its own, the repositories of `cedarloom watch list`, each Paused or Active, and your open pull requests labeled `cl:needs-human`. Its buttons run `cedarloom poll`, and for each repository the one that changes its state, `cedarloom mode` to `watch` (Pause) or to `build` (Resume), and both while the read of the repositories failed, so their state may be out of date; these change only the watcher on this machine.
+A link to Usage report, the watcher's status, its last log lines and `cedarloom list`, each loaded on its own, the repositories of `cedarloom watch list`, each with its work mode, and your open pull requests labeled `cl:needs-human`. Its button runs `cedarloom poll`, and each repository's work mode opens a menu of the four modes, which runs `cedarloom mode <owner/repo> <mode>`; these change only the watcher on this machine.
 
 ## Options
 

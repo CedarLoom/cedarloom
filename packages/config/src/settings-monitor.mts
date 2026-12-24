@@ -3,8 +3,7 @@ import { ABSOLUTE, bool, type Effect, fields, inCode, isObject, isStrings, lastO
 
 // The percent of finished jobs the judge grades, by default.
 const SAMPLE = 20;
-// What a bench run takes by default: its suites (the first one bench run runs without a suite, all of them the watcher's leftover
-// runs in turn) and its runs per task and configuration. A suite name: a file name of the suite folders without .json (bench.mts).
+// What a bench run takes by default: its suites (the first one bench run runs without a suite) and its runs per task and configuration. A suite name: a file name of the suite folders without .json (bench.mts).
 const BENCH_DEFAULTS = { suites: ['default'], k: 3, retainTrials: 100 };
 export const SUITE_NAME = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
 // The monitor's switches in the user config, with their defaults: scripts runs the usage scan, the task tokens, the session's
@@ -27,11 +26,10 @@ export type MonitorSettings = {
   // The judge's sample of finished jobs in percent, the scorers it runs by name, null for all of them, and whether the watcher
   // starts leftover scoring batches (with features.judge on).
   scoring: { sample: number; scorers: string[] | null; auto: boolean };
-  // What a bench run takes: its suites, its runs per task and configuration, the tokens one bench run may spend (null: no budget),
-  // and whether the watcher starts leftover and new-model bench runs (with features.bench on).
-  bench: { suites: string[]; k: number; maxTokens: number | null; auto: boolean; retainTrials: number };
+  // What a bench run takes: its suites, its runs per task and configuration and the tokens one bench run may spend (null: no budget).
+  bench: { suites: string[]; k: number; maxTokens: number | null; retainTrials: number };
 };
-export const BENCH_SOURCES = ['bench.suites', 'bench.k', 'bench.maxTokens', 'bench.auto', 'bench.retainTrials', 'scoring.auto'];
+export const BENCH_SOURCES = ['bench.suites', 'bench.k', 'bench.maxTokens', 'bench.retainTrials', 'scoring.auto'];
 export const MONITOR_SOURCES = Object.keys(MONITOR).map((k) => `monitor.${k}`);
 export const MONITOR_EFFECTS: Record<string, Effect[]> = { monitor: ['security'] };
 export const monitorDefaults = (): Monitor => ({ ...MONITOR });
@@ -48,7 +46,6 @@ export function benchErrors(section: Record<string, unknown>, prefix: string, la
     if (isStrings(scoring['scorers']) && !once(scoring['scorers'] as string[])) found.push(`${prefix}scoring.scorers: ${SCORERS}`);
   }
   if (isObject(bench) && layer !== 'project') {
-    userOnly(bench['auto'], 'bench.auto', 'the watcher reads it there');
     userOnly(bench['retainTrials'], 'bench.retainTrials', 'the bench stores worker transcripts there');
   }
   return found;
@@ -56,7 +53,7 @@ export function benchErrors(section: Record<string, unknown>, prefix: string, la
 
 export function resolveMonitor({ found, user }: Layers): MonitorSettings {
   const scoring = { sample: lastOf(found, ['scoring', 'sample'], SAMPLE), scorers: lastOf<string[] | null>(found, ['scoring', 'scorers'], null), auto: lastOf(found, ['scoring', 'auto'], false) };
-  const bench = { suites: lastOf(found, ['bench', 'suites'], BENCH_DEFAULTS.suites), k: lastOf(found, ['bench', 'k'], BENCH_DEFAULTS.k), maxTokens: lastOf<number | null>(found, ['bench', 'maxTokens'], null), auto: lastOf(found, ['bench', 'auto'], false), retainTrials: lastOf(found, ['bench', 'retainTrials'], BENCH_DEFAULTS.retainTrials) };
+  const bench = { suites: lastOf(found, ['bench', 'suites'], BENCH_DEFAULTS.suites), k: lastOf(found, ['bench', 'k'], BENCH_DEFAULTS.k), maxTokens: lastOf<number | null>(found, ['bench', 'maxTokens'], null), retainTrials: lastOf(found, ['bench', 'retainTrials'], BENCH_DEFAULTS.retainTrials) };
   const monitorSet = user['monitor'] as Partial<Monitor> | undefined;
   const monitor = Object.fromEntries(Object.entries(MONITOR).map(([key, on]) => [key, monitorSet?.[key as keyof Monitor] ?? on])) as Monitor;
   const kaizen = { unusedFenceDays: (user['kaizen'] as { unusedFenceDays?: number } | undefined)?.unusedFenceDays ?? UNUSED_FENCE_DAYS };
@@ -78,7 +75,6 @@ export const monitorForms = (d: MonitorSettings): Record<string, Schema> => ({
     suites: ruled('must be a non-empty list of suite names, each once, of letters, digits, - and _', { type: 'array', items: pattern(SUITE_NAME, 'A suite name.'), minItems: 1, uniqueItems: true, default: d.bench.suites, description: 'The suites a bench run takes.' }),
     k: whole(RANGE.benchK, 'The runs per task and configuration.', d.bench.k),
     maxTokens: ruled('must be a whole number of tokens above 0', whole(RANGE.maxTokens, 'The tokens one bench run may spend; no budget when unset.')),
-    auto: bool('true lets the watcher start leftover bench runs and a run for each new Claude model by itself, with features.bench on; cedarloom bench run runs either way. Only the user config sets it.', d.bench.auto),
     retainTrials: whole(RANGE.retainTrials, 'The newest runs per suite whose diff, check output and secret-redacted transcript the bench keeps for diagnosis and cedarloom bench rescore; 0 keeps none. Only the user config sets it.', d.bench.retainTrials),
   }, 'What a bench run takes.'),
 });

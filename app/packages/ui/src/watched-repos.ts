@@ -6,7 +6,7 @@ import type { Listed } from './repo-scope.tsx';
 
 export type WatchedRepos = Renewed<components['schemas']['WatchedRepos']>;
 
-/** Whether the read after the list failed, as a pause's read anew can: the list may hold the state before the pause. */
+/** Whether the read after the list failed, as the read anew after a change of mode can: the list may hold the mode before it. */
 export const unsureRepos = ({ answered }: WatchedRepos): boolean =>
   answered !== null && answered !== 'unreachable' && answered.kept !== null && answered.kept.failure !== null;
 
@@ -21,16 +21,10 @@ const STALE_MS = 5 * 60_000;
 
 /**
  * The repositories the watcher polls, read once `client` opens the session, again on the window's focus once the list
- * is older than STALE_MS, and on `refresh`, as after a pause or resume; the server reads a list older than STALE_MS anew
- * before it answers.
+ * is older than STALE_MS, and on `refresh`, as after a change of mode.
  */
 export const useWatchedRepos = (client: Api | null): WatchedRepos => {
-  const watched = useAnswer(
-    ['watcher', 'repos'],
-    client === null
-      ? null
-      : () => client.GET('/api/watcher/repos', { headers: { 'cache-control': `max-age=${STALE_MS / 1000}` } }),
-  );
+  const watched = useAnswer(['watcher', 'repos'], client === null ? null : () => client.GET('/api/watcher/repos'));
   const read = useRef(Date.now());
   const { answered, refresh } = watched;
   useEffect(() => {

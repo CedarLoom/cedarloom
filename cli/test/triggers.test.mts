@@ -15,7 +15,7 @@ function makeEnv(userConfig: object, projectConfig?: object) {
     JSON.stringify({ version: 2, plugins: { 'cedarloom@cedarloom': [{ scope: 'user', installPath: join(PLUGINS, 'cedarloom'), version: VERSION }] } }),
   );
   mkdirSync(join(home, 'config', 'cedarloom'), { recursive: true });
-  writeFileSync(join(home, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify(userConfig, null, 2));
+  writeFileSync(join(home, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({ watch: { repos: { 'acme/app': { workMode: 'build' } } }, ...userConfig }, null, 2));
   const repo = join(home, 'repo');
   mkdirSync(repo);
   execFileSync('git', ['-C', repo, 'init', '-q']);

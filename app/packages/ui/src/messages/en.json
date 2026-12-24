@@ -505,7 +505,7 @@
         }
       ]
     ],
-    "ui.bench.run.about": ["Runs cedarloom bench run in the clone of the repository, with bench.auto on or off."],
+    "ui.bench.run.about": ["Runs cedarloom bench run in the clone of the repository."],
     "ui.bench.run.all-tasks": ["Every task of the dev split"],
     "ui.bench.run.configs": ["Configurations to run"],
     "ui.bench.run.configs-hint": ["agent:model or agent:model:effort, Enter after each"],
@@ -825,6 +825,7 @@
           "checks": ["Checks"],
           "merge": ["Merge state"],
           "note": ["Note"],
+          "work_mode": ["Work mode"],
           "merged": ["Merged"],
           "time": ["Time"],
           "position": ["Position"],
@@ -864,7 +865,6 @@
           "build": ["Build"],
           "follow_up": ["Follow-up"],
           "conflict": ["Conflict"],
-          "configuration": ["Configuration"],
           "variant": ["Variant"],
           "version": ["CedarLoom version"],
           "pass_at_k": ["pass@k"],
@@ -951,6 +951,7 @@
           "clone": ["Clone"],
           "created_by": ["Created by"],
           "active": ["Active time"],
+          "configuration": ["Configuration"],
           "other": [["column"]]
         }
       ]
@@ -1505,7 +1506,6 @@
           "start": ["Start watcher"],
           "poll": ["Poll now"],
           "apply": ["Apply fix"],
-          "resume": ["Resume repository"],
           "cap": ["Double cap"],
           "other": [["label"]]
         }
@@ -1594,6 +1594,7 @@
       " on usage limit."
     ],
     "ui.flows.active-runs": ["Active runs"],
+    "ui.flows.branches-shown": [["open", "select", { "true": ["Fold"], "other": ["Show all"] }]],
     "ui.flows.canvas.a11y-edge": ["Press Delete to remove this outcome."],
     "ui.flows.canvas.a11y-node": ["Press Enter or Space to select the step."],
     "ui.flows.canvas.a11y-node-static": ["Press Enter or Space to select the step."],
@@ -1618,21 +1619,18 @@
       ["id"],
       " from your user folder? Its flows stay. It cannot be undone."
     ],
-    "ui.flows.chain.delete-title": ["Delete flow chain"],
+    "ui.flows.chain.delete-title": ["Delete chain"],
+    "ui.flows.chain.flows": [["count", "plural", { "one": ["#", " flow"], "other": ["#", " flows"] }]],
     "ui.flows.chain.id": ["Chain ID"],
     "ui.flows.chain.limit": ["A chain runs two or three flows."],
     "ui.flows.chain.missing": ["Not available"],
     "ui.flows.chain.moved": [["flow"], " is now flow ", ["at"], " of ", ["total"]],
     "ui.flows.chain.new": ["New chain"],
-    "ui.flows.chain.next": [
-      "When a run of ",
-      ["flow"],
-      " ends done or merged, the next flow starts on each issue the run filed, or on its own issue if it filed none."
-    ],
+    "ui.flows.chain.next": ["starts for each ticket it filed, else for its own"],
     "ui.flows.chain.readonly": ["Built-in chains are read-only."],
     "ui.flows.chain.settings": ["Chain settings"],
-    "ui.flows.chain.steps": ["Steps of ", ["flow"], ", in order"],
-    "ui.flows.chains-label": ["Flow chains"],
+    "ui.flows.chain.stages": ["Stages of ", ["flow"], ", in order"],
+    "ui.flows.chains-label": ["Chains"],
     "ui.flows.check.checking": ["Checking…"],
     "ui.flows.check.idle": ["Unchanged"],
     "ui.flows.check.invalid": [["count", "plural", { "one": ["#", " error"], "other": ["#", " errors"] }]],
@@ -1654,16 +1652,10 @@
     "ui.flows.edit.branch-entry": ["First step"],
     "ui.flows.edit.branch-id": ["Branch ID"],
     "ui.flows.edit.branch-id-invalid": ["Branch ID must be non-empty and unique among the branches."],
-    "ui.flows.edit.branch-steps": [
-      [
-        "count",
-        "plural",
-        { "one": ["#", " step, edited in the Definition tab"], "other": ["#", " steps, edited in the Definition tab"] }
-      ]
-    ],
+    "ui.flows.edit.branch-steps": ["Steps of branch ", ["n"]],
     "ui.flows.edit.branches": ["Branches"],
     "ui.flows.edit.changed": ["Changed"],
-    "ui.flows.edit.command-project": ["A project template runs no command: a cloned repository would choose it."],
+    "ui.flows.edit.command-project": ["A flow of a project runs no command: a cloned repository would choose it."],
     "ui.flows.edit.copy-name": [["name"], " (copy)"],
     "ui.flows.edit.custom-name": ["Custom flow"],
     "ui.flows.edit.delete": ["Delete"],
@@ -1672,13 +1664,13 @@
         "scope",
         "select",
         {
-          "user": ["Delete the template ", ["id"], " from your user folder?"],
-          "other": ["Delete the template ", ["id"], " from this repository's project folder?"]
+          "user": ["Delete the flow ", ["id"], " from your user folder?"],
+          "other": ["Delete the flow ", ["id"], " from this repository's project folder?"]
         }
       ],
       " It cannot be undone."
     ],
-    "ui.flows.edit.delete-title": ["Delete flow template"],
+    "ui.flows.edit.delete-title": ["Delete flow"],
     "ui.flows.edit.description": ["Description"],
     "ui.flows.edit.duplicate": ["Duplicate"],
     "ui.flows.edit.effort": ["Effort"],
@@ -1712,7 +1704,7 @@
     "ui.flows.edit.preview": ["Preview & save"],
     "ui.flows.edit.preview-title": ["Preview flow changes"],
     "ui.flows.edit.program": ["Program"],
-    "ui.flows.edit.readonly": ["Built-in templates are read-only."],
+    "ui.flows.edit.readonly": ["Built-in flows are read-only."],
     "ui.flows.edit.reload": ["Reload"],
     "ui.flows.edit.remove-argument": ["Remove argument ", ["n"]],
     "ui.flows.edit.remove-branch": ["Remove branch ", ["n"]],
@@ -1734,16 +1726,16 @@
     "ui.flows.edit.strategy": ["Strategy"],
     "ui.flows.edit.target": ["Target"],
     "ui.flows.edit.targets": ["Targets"],
-    "ui.flows.edit.template-id": ["Template ID"],
+    "ui.flows.edit.template-id": ["Flow ID"],
     "ui.flows.edit.text": ["Text"],
-    "ui.flows.edit.unchanged": ["No changes from the saved template."],
+    "ui.flows.edit.unchanged": ["No changes from the saved flow."],
     "ui.flows.edit.when-has": ["Runs only with all of these labels"],
     "ui.flows.edit.when-hint": [
       "The ticket's labels, one per line; @risk stands for a risk label of any class, @refine for the refine label. A step left out goes on by its ok outcome."
     ],
     "ui.flows.edit.when-lacks": ["Runs only without any of these labels"],
     "ui.flows.edit.write-access": ["Write access"],
-    "ui.flows.empty": ["No flow templates found."],
+    "ui.flows.empty": ["No flows found."],
     "ui.flows.ends": ["ends: ", ["ends"]],
     "ui.flows.invalid": ["Invalid"],
     "ui.flows.keys.delete": ["Remove the selected step or outcome (also Backspace)"],
@@ -1766,13 +1758,13 @@
     "ui.flows.layer": [
       ["layer", "select", { "builtin": ["Built-in"], "user": ["User"], "project": ["Project"], "other": [["layer"]] }]
     ],
-    "ui.flows.list-label": ["Flow templates"],
+    "ui.flows.list-label": ["Flows"],
     "ui.flows.local": ["local"],
     "ui.flows.mark": [
       ["mark", "select", { "running": ["running"], "again": ["trying again"], "stuck": ["stuck"], "other": [["mark"]] }]
     ],
     "ui.flows.needs-you": ["Needs you"],
-    "ui.flows.no-valid": ["No valid flow template to display."],
+    "ui.flows.no-valid": ["No valid flow to show."],
     "ui.flows.node-label": [
       "Step ",
       ["id"],
@@ -1784,6 +1776,7 @@
       ", ",
       ["checks", "plural", { "one": ["#", " extension check"], "other": ["#", " extension checks"] }]
     ],
+    "ui.flows.overview-label": ["Overview of ", ["name"]],
     "ui.flows.palette.add": ["Add step ", ["kind"], ": drag it onto the canvas or press Enter"],
     "ui.flows.palette.control": ["Control"],
     "ui.flows.palette.label": ["Add a step"],
@@ -1802,6 +1795,7 @@
       ]
     ],
     "ui.flows.stage-ends": ["Ends"],
+    "ui.flows.stage-steps": [["count", "plural", { "one": ["#", " step"], "other": ["#", " steps"] }]],
     "ui.flows.step-line": [
       [
         "step",
@@ -1825,8 +1819,18 @@
     ],
     "ui.flows.step-line-when": [["line"], ", only for some labels"],
     "ui.flows.stuck": [["count"], " stuck"],
-    "ui.flows.tab": [["tab", "select", { "diagram": ["Diagram"], "definition": ["Definition"], "other": [["tab"]] }]],
+    "ui.flows.tab": [
+      [
+        "tab",
+        "select",
+        { "overview": ["Overview"], "steps": ["Steps"], "definition": ["Definition"], "other": [["tab"]] }
+      ]
+    ],
     "ui.flows.tasks": [["count", "plural", { "one": ["#", " task"], "other": ["#", " tasks"] }]],
+    "ui.flows.tasks-read": [
+      ["count", "plural", { "0": ["no task"], "one": ["#", " task"], "other": ["#", " tasks"] }],
+      ["stuck", "plural", { "0": [], "other": [", ", "#", " stuck"] }]
+    ],
     "ui.flows.transitions": ["Outcomes"],
     "ui.flows.triggers-link": ["Triggers"],
     "ui.flows.uses.kind": [
@@ -1901,7 +1905,7 @@
           "overlap": ["Changes files a running worker changes"],
           "red_branch": ["Waits for a red default branch"],
           "rate_limit": ["GitHub rate limit"],
-          "paused": ["Paused"],
+          "paused": ["Held by the work mode"],
           "conflict_follow_up": ["A conflict follow-up runs"],
           "machine": ["Machine memory, processor, load or disk"],
           "usage": ["Usage room"],
@@ -3006,6 +3010,7 @@
     ],
     "ui.score.open": ["Score"],
     "ui.score.session": ["session"],
+    "ui.score.unreadable": ["Cannot be scored, as the transcript cannot be read: ", ["jobs"]],
     "ui.settings.all": [
       "Every setting of CedarLoom's config schema that the config you pick may hold, with its value there, the config that decides it and its default. Save runs cedarloom config set in that config, which checks the result and keeps the file before it as a .bak file; Remove deletes the key there. A change that affects security or merging asks first. The descriptions come from cedarloom, in English."
     ],
@@ -3091,7 +3096,7 @@
             "Grades a sample of finished watcher jobs with rubric scorers when you run cedarloom score. Automatic batches need scoring.auto."
           ],
           "bench": [
-            "Runs the benchmark suites you start, to compare models and settings by solve rate, tokens and time. Automatic runs need bench.auto."
+            "Runs the benchmark suites you start, to compare models and settings by solve rate, tokens and time."
           ],
           "kaizen": ["Ranks recurring mishap causes and files proposal issues for them."],
           "monitor": [
@@ -3141,9 +3146,6 @@
         {
           "scoring_auto": [
             "Lets the watcher start scoring batches by itself, on usage room the next 7-day reset would discard. Off by default; needs judge on; only your user config sets it."
-          ],
-          "bench_auto": [
-            "Lets the watcher start bench runs by itself, on usage room the next 7-day reset would discard and once for each new Claude model. Off by default; needs bench on; only your user config sets it."
           ],
           "monitor_analyze": [
             "Lets the watcher run the weekly mishap analysis on CedarLoom/cedarloom and file draft plan issues. Off by default; only your user config sets it."
@@ -3233,14 +3235,7 @@
       ]
     ],
     "ui.settings.unavailable": ["The local and project configs belong to a watched repository: pick one with a clone."],
-    "ui.shortcuts.command": [
-      ["command", "select", { "poll": ["Poll now"], "pause": ["Pause"], "resume": ["Resume"], "other": [["command"]] }]
-    ],
-    "ui.shortcuts.command-repo": [
-      ["command", "select", { "pause": ["Pause"], "resume": ["Resume"], "other": [["command"]] }],
-      " ",
-      ["repo"]
-    ],
+    "ui.shortcuts.command": [["command", "select", { "poll": ["Poll now"], "other": [["command"]] }]],
     "ui.shortcuts.list": ["Workers, coordinators and scheduled runs"],
     "ui.shortcuts.local": ["The buttons on this page change only the watcher on this machine."],
     "ui.shortcuts.logs": ["Last log lines"],
@@ -3249,7 +3244,6 @@
     "ui.shortcuts.open-report": ["Open the usage report"],
     "ui.shortcuts.report": ["Usage report"],
     "ui.shortcuts.repos": ["Watched repositories"],
-    "ui.shortcuts.state": [["paused", "select", { "true": ["Paused"], "other": ["Active"] }]],
     "ui.shortcuts.watcher": ["Watcher"],
     "ui.show-all": ["Show all (", ["count"], ")"],
     "ui.sidebar.link": [
@@ -3581,7 +3575,7 @@
         {
           "running": ["Running"],
           "starting": ["Starting"],
-          "paused": ["Paused"],
+          "watching": ["Watch only"],
           "failing": ["Checks failing"],
           "stale": ["Poll overdue"],
           "crashed": ["Crashed"],
@@ -3771,6 +3765,10 @@
     "ui.triggers.modal.project-hint": [
       "Project scope only narrows or disables an existing trigger. Omitted fields keep their current project override."
     ],
+    "ui.triggers.mode": [
+      "Off in the repository's work mode ",
+      ["mode", "select", { "off": ["Off"], "watch": ["Watch"], "fix": ["Fix"], "other": ["Build"] }]
+    ],
     "ui.triggers.models.add": ["Add a candidate"],
     "ui.triggers.narrow-time": ["Name a later or rarer time"],
     "ui.triggers.preview.clone": ["Pick a watched repository clone to see what this trigger would match."],
@@ -3906,7 +3904,7 @@
     "ui.usage.series": [["agent"], " account ", ["account"]],
     "ui.usage.share": [["shows", "select", { "left": [["pct"], "% left"], "other": [["pct"], "% used"] }]],
     "ui.usage.shows": [["shows", "select", { "left": ["% left"], "other": ["% used"] }]],
-    "ui.usage.since": ["The chart holds the readings this app took while Home or Health was open."],
+    "ui.usage.since": ["The chart holds the readings the watcher took while it ran, about every ten minutes."],
     "ui.usage.stop": ["New work stops at ", ["line"]],
     "ui.usage.stop-tip": [
       "From ",
@@ -3988,6 +3986,30 @@
           "other": [["work"]]
         }
       ]
+    ],
+    "ui.work-mode": [["mode", "select", { "off": ["Off"], "watch": ["Watch"], "fix": ["Fix"], "other": ["Build"] }]],
+    "ui.work-mode.button": [
+      ["mode", "select", { "off": ["Off"], "watch": ["Watch"], "fix": ["Fix"], "other": ["Build"] }],
+      ": work mode of ",
+      ["repo"]
+    ],
+    "ui.work-mode.does": [
+      [
+        "mode",
+        "select",
+        {
+          "off": ["Does nothing there; it leaves this list until cedarloom mode sets another mode"],
+          "watch": ["Shows it, starts and merges nothing"],
+          "fix": ["Fixes open pull requests, a red default branch and security alerts"],
+          "other": ["Builds new issues too"]
+        }
+      ]
+    ],
+    "ui.work-mode.set": [
+      "Set the work mode of ",
+      ["repo"],
+      " to ",
+      ["mode", "select", { "off": ["Off"], "watch": ["Watch"], "fix": ["Fix"], "other": ["Build"] }]
     ]
   }
 }

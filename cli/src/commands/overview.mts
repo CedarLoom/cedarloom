@@ -10,7 +10,7 @@ import { command } from '../command.mts';
 import { inProgress, type Job, usage } from '../jobs.mts';
 import { host, hostEach, type Labels, labelsOf, PLUGIN_AGENTS, type PluginAgent, pluginScript, resolving, stateFolder, watcherAsync } from '../plugin.mts';
 import { openRows, ownerReasons } from '../open-pulls.mts';
-import { readPolledPulls } from '../polled-pulls.mts';
+import { LOCAL_TTL, polledRepos, readPolledPulls } from '../polled-pulls.mts';
 import { started } from '../process.mts';
 import { watchedRepos } from '../repositories.mts';
 import { startOrder, type StartRow, startTable, whatOf } from '../starts.mts';
@@ -49,7 +49,9 @@ type TaskWaitCause = (typeof CAUSES)[number];
 // What the watcher does, from its status, list and log and the host reads, at once: the open and recently merged pull requests of the
 // host login in the watched repositories, and the titles of the issues and pull requests its jobs work on. A host read that fails warns
 // and leaves its part empty.
-async function overview(since: number) {
+async function overview(since: number, localOnly: boolean) {
+  // localOnly: every read of the host but the login gives no answer, as one that failed, without its warning.
+  const read = localOnly ? async () => [] : hostEach;
   // One cutoff, to the second, for the reads and the filter.
   const from = `${new Date(Date.now() - since).toISOString().slice(0, 19)}Z`;
   const [s, cfg, listedJobs] = await Promise.all([watcherAsync('status'), resolving(), watcherAsync<Job[]>('list')]);
@@ -108,9 +110,9 @@ async function overview(since: number) {
   let repos: string[] = [];
   let names = new Map<string, Labels | Error>();
   // The watcher's last poll, whose config of each repository names its review bots (none once it is older than two polls).
-  const polled = readPolledPulls();
+  const polled = readPolledPulls(localOnly ? LOCAL_TTL : undefined);
   try {
-    [login, repos] = await Promise.all([host<string>('repository', 'login', null), watchedRepos(cfg, polled)]);
+    [login, repos] = await Promise.all([host<string>('repository', 'login', null), localOnly ? polledRepos(polled) : watchedRepos(cfg, polled)]);
     names = await labelsOf(repos);
     const good: string[] = [];
     for (const repo of repos) {
@@ -122,12 +124,12 @@ async function overview(since: number) {
   } catch (e) { login = ''; warn(`pull requests not read: ${(e as Error).message}`); }
   type Merged = { number: number; title: string; url: string; closedAt: string | null };
   const [open, mergedRead, itemRead, blockRead, headRead] = await Promise.all([
-    openRows(login ? repos : [], { login, names, polled, owned, watcher: (key) => current.get(key) ?? notes.get(key)?.text ?? null }),
+    openRows(login ? repos : [], { login, names, polled, owned, watcher: (key) => current.get(key) ?? notes.get(key)?.text ?? null, local: localOnly }),
     // shortcut: the newest 100 merged pull requests of the login in each repository; read on once the watcher merges more within since.
-    hostEach<Merged[]>('repository', 'pullRequests', login ? repos.map((repo) => ({ repo, args: [repo, { state: 'merged', author: login, limit: 100 }] })) : []),
-    hostEach<Item>('issues', 'read', ask(items)),
-    hostEach<{ repo: string; number: number; state: string }[]>('issues', 'blocking', ask(readyItems)),
-    hostEach<{ head: { state: string | null } | null } | null>('repository', 'defaultBranch', reds.map((repo) => ({ repo, args: [repo, []] }))),
+    read<Merged[]>('repository', 'pullRequests', login ? repos.map((repo) => ({ repo, args: [repo, { state: 'merged', author: login, limit: 100 }] })) : []),
+    read<Item>('issues', 'read', ask(items)),
+    read<{ repo: string; number: number; state: string }[]>('issues', 'blocking', ask(readyItems)),
+    read<{ head: { state: string | null } | null } | null>('repository', 'defaultBranch', reds.map((repo) => ({ repo, args: [repo, []] }))),
   ]);
   // A read that failed warns where it leaves a part empty; an item's, a default branch's or its blocked issues' only leaves it unread.
   const value = <T,>(answer: T | Error | undefined, what?: string): T | undefined => {
@@ -221,15 +223,16 @@ function printOverview(o: Overview) {
 }
 
 export default command({
-  help: { order: 440, text: `  overview [--json] [--since <t>]  the watcher's health, its limits' use, work in progress, open pull requests, merges within --since (24h; m, h or d), ready issues with their blockers, held and next starts` },
+  help: { order: 440, text: `  overview [--json] [--since <t>] [--local]
+                                   the watcher's health, its limits' use, work in progress, open pull requests, merges within --since (24h; m, h or d), ready issues with their blockers, held and next starts; --local reads only this machine's files, without the merges` },
   parse(args) {
-    const usage = 'overview [--json] [--since <number>m|h|d]', flags = scan(args, { json: { multiple: true }, since: { value: 'text', multiple: true } }, usage), text = flags.one('since');
+    const usage = 'overview [--json] [--since <number>m|h|d] [--local]', flags = scan(args, { json: { multiple: true }, local: {}, since: { value: 'text', multiple: true } }, usage), text = flags.one('since');
     const since = text === undefined ? null : /^([1-9]\d{0,5})([mhd])$/.exec(text);
     if (text !== undefined && !since) throw new Usage(usage);
-    return { name: 'overview', json: flags.has('json'), since: since ? Number(since[1]) * { m: HOUR / 60, h: HOUR, d: 24 * HOUR }[since[2] as 'm' | 'h' | 'd'] : 24 * HOUR };
+    return { name: 'overview', json: flags.has('json'), local: flags.has('local'), since: since ? Number(since[1]) * { m: HOUR / 60, h: HOUR, d: 24 * HOUR }[since[2] as 'm' | 'h' | 'd'] : 24 * HOUR };
   },
   async run(c) {
-    const o = await overview(c.since);
+    const o = await overview(c.since, c.local);
     if (c.json) console.log(JSON.stringify(o, null, 2));
     else printOverview(o);
   },

@@ -49,7 +49,6 @@ export const antigravity = {
   install: (ref) => [`agy plugin install https://github.com/${REPOSITORY}/tree/${ref}/plugins/antigravity`],
   repair: null,
   projectFolders: false,
-  benchesNewModels: false,
   marksSubagents: false,
   envVersion: () => null,
   stateFolder: antigravityFolder,

@@ -1,20 +1,15 @@
 import {
   ModelChoicesQuery,
-  type CostGroups,
   CostGroupsQuery,
-  type CostJobs,
-  type MergeCosts,
   ChoiceQuery,
   MeasureScope,
   MeasureWindow,
   TaskRunsQuery,
   TriageQuery,
-  Report,
   type ResourceReading,
   mergeResourceHistory,
-  type UsageReading,
-  usagePast,
 } from '@cedarloom/core';
+import type { Opened } from '@cedarloom/use-cases';
 import {
   attentionThresholds,
   healthReport,
@@ -46,7 +41,7 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { ERRORS } from './api.ts';
 import { replies } from './replies.ts';
-import { lastAnswer, type Remembered } from './last-answer.ts';
+import { type Kept, lastAnswer, type Remembered } from './last-answer.ts';
 import { type Machine } from './route-context.ts';
 import { BODIES, read } from './route-schema.ts';
 
@@ -65,7 +60,7 @@ export const choiceRoutes = (app: FastifyInstance, { exec, version }: Machine): 
   );
 };
 
-// GET /api/usage: each account's use against its usage lines, with the readings of the last 24 hours this server took.
+// GET /api/usage: each account's use against its usage lines, with the watcher's readings of the last 24 hours.
 // GET /api/watcher/runs: whether the watcher runs, since when, and its runs of the last 7 days. GET /api/health: each
 // check of cedarloom health. GET /api/export: the anonymous report, which the page shows before it saves it. All four read
 // only local files.
@@ -74,16 +69,8 @@ export const choiceRoutes = (app: FastifyInstance, { exec, version }: Machine): 
 export const usageRoutes = (app: FastifyInstance, { exec, version }: Machine): void => {
   const { answer } = replies(version);
   const routes = app.withTypeProvider<ZodTypeProvider>();
-  // shortcut: cedarloom usage gives only the last reading, so the readings live in this server's memory, taken while a
-  // page asks; read them from cedarloom once it prints its readings of the day.
-  let past: UsageReading[] = [];
   let resourceReadings: ResourceReading[] = [];
-  routes.get('/api/usage', read(BODIES.usage), async (_req, reply) => {
-    const done = await usageReport(exec);
-    if (!done.ok) return answer(reply, done);
-    past = usagePast(past, done.value);
-    return { ...done.value, past };
-  });
+  routes.get('/api/usage', read(BODIES.usage), async (_req, reply) => answer(reply, await usageReport(exec)));
   routes.get('/api/accounts', read(BODIES.accounts), async (_req, reply) => answer(reply, await accountsReport(exec)));
   routes.get('/api/health', read(BODIES.health), async (_req, reply) => answer(reply, await healthReport(exec)));
   routes.get('/api/export', read(BODIES.export), async (_req, reply) => answer(reply, await anonymousReport(exec)));
@@ -112,15 +99,21 @@ export const scopeOf = ({ repo, owner }: MeasureScope): { repos: string[]; owner
   owners: owner === undefined ? [] : [owner].flat(),
 });
 
-// The remembered read of a key, made at its first request.
-const rememberedAt = <K, T>(
-  reads: Map<K, { read: Remembered<T> }>,
-  key: K,
-  make: () => Remembered<T>,
-): { read: Remembered<T> } => {
-  const found = reads.get(key) ?? { read: make() };
-  reads.set(key, found);
-  return found;
+// The remembered reads of one route, one per key its request names, stored as `name` and that key.
+// shortcut: keeps one answer per key until the app ends, drop the oldest once keys grow past a user's picks.
+const readsOf = <T>(name: string, schema: z.ZodType<T>, { now, stored }: Machine) => {
+  // The read is a fixed method, so no call goes to a value a request's key looked up.
+  const reads = new Map<string, { read: Remembered<T> }>();
+  return {
+    answer: (key: string, readNew: () => Promise<Opened<T>>): Promise<Kept<T>> => {
+      const remembered = reads.get(key) ?? { read: lastAnswer(readNew, now, stored.of(`${name} ${key}`, schema)) };
+      reads.set(key, remembered);
+      return remembered.read();
+    },
+    reset: (log: (error: unknown) => void): void => {
+      for (const remembered of reads.values()) remembered.read.reset(log);
+    },
+  };
 };
 
 // GET /api/cost: what a merged pull request of a scope cost per week. GET /api/cost/jobs: the jobs that ended in a window.
@@ -128,24 +121,23 @@ const rememberedAt = <K, T>(
 // window per plugin, skill, subagent, MCP server, model or account. GET /api/report: the usage report's data of a window.
 export const measureRoutes = (
   app: FastifyInstance,
-  { exec, now, version }: Machine,
+  machine: Machine,
   reset: ((log: (error: unknown) => void) => void)[],
 ): void => {
-  const { answer, kept } = replies(version);
+  const { exec } = machine;
+  const { answer, kept } = replies(machine.version);
   const routes = app.withTypeProvider<ZodTypeProvider>();
   // The scope as ?repo=a/b&owner=c: only these values reach the command line. The cost of each scope asked answers with
   // its last read while a fresh one runs.
-  // shortcut: keeps one answer per scope until the app ends, drop the oldest once scopes grow past a user's picks.
-  const costs = new Map<string, { read: Remembered<MergeCosts> }>();
+  const costs = readsOf('cost', BODIES.cost, machine);
   const cost = { schema: { querystring: MeasureScope, response: { 200: BODIES.cost, ...ERRORS } } };
   routes.get('/api/cost', cost, async ({ query }, reply) => {
     const scoped = scopeOf(query);
-    const key = JSON.stringify(scoped);
-    return kept(reply, await rememberedAt(costs, key, () => lastAnswer(() => mergeCosts(exec, scoped), now)).read());
+    return kept(reply, await costs.answer(JSON.stringify(scoped), () => mergeCosts(exec, scoped)));
   });
-  const jobs = new Map<MeasureWindow, { read: Remembered<CostJobs> }>();
+  const jobs = readsOf('cost-jobs', BODIES.costJobs, machine);
   routes.get('/api/cost/jobs', windowRead(BODIES.costJobs), async ({ query: { since } }, reply) => {
-    return kept(reply, await rememberedAt(jobs, since, () => lastAnswer(() => costJobs(exec, since), now)).read());
+    return kept(reply, await jobs.answer(since, () => costJobs(exec, since)));
   });
   const window = {
     schema: {
@@ -156,25 +148,20 @@ export const measureRoutes = (
   routes.get('/api/metrics', window, async ({ query: { since, ...scope } }, reply) =>
     answer(reply, await flow(exec, since, scopeOf(scope))),
   );
-  // cedarloom report takes a minute or more, so each window answers with its last read while a fresh one runs. The read is
-  // a fixed method, so no call goes to a value a request's key looked up.
-  const reads = new Map<MeasureWindow, { read: Remembered<Report> }>();
+  // cedarloom report takes a minute or more, so each window answers with its last read while a fresh one runs.
+  const reports = readsOf('report', BODIES.report, machine);
   // Each window and group is a report of its own, remembered the same way.
-  const groups = new Map<string, { read: Remembered<CostGroups> }>();
-  reset.push((log) => {
-    for (const { read: remembered } of [...reads.values(), ...costs.values(), ...jobs.values(), ...groups.values()])
-      remembered.reset(log);
-  });
-  routes.get('/api/report', windowRead(BODIES.report), async ({ query: { since } }, reply) => {
-    return kept(reply, await rememberedAt(reads, since, () => lastAnswer(() => report(exec, since), now)).read());
-  });
+  const groups = readsOf('cost-groups', BODIES.costGroups, machine);
+  reset.push(costs.reset, jobs.reset, reports.reset, groups.reset);
+  routes.get('/api/report', windowRead(BODIES.report), async ({ query: { since } }, reply) =>
+    kept(reply, await reports.answer(since, () => report(exec, since))),
+  );
   const grouped = {
     schema: { querystring: CostGroupsQuery, response: { 200: BODIES.costGroups, ...ERRORS } },
   };
-  routes.get('/api/cost/groups', grouped, async ({ query }, reply) => {
-    const key = `${query.since} ${query.by}`;
-    return kept(reply, await rememberedAt(groups, key, () => lastAnswer(() => costGroups(exec, query), now)).read());
-  });
+  routes.get('/api/cost/groups', grouped, async ({ query }, reply) =>
+    kept(reply, await groups.answer(`${query.since} ${query.by}`, () => costGroups(exec, query))),
+  );
 };
 
 // GET /api/thresholds: what makes an entry ask for the owner. GET /api/attention: the owner's seen and resolved marks.
