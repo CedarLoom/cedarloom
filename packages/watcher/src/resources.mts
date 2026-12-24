@@ -135,10 +135,13 @@ function podmanContainers(worktrees: string[]): Containers | null {
   } catch { return null; }
 }
 
+// The machine's readings but its CPU use, which the resources do not give: a process that reads it once waits half a second for it.
+const withoutCpu = (): Readings => readings(undefined, () => null);
+
 // The resources now: one ps read, the working folders, the machine's readings, the gate's memory hold thresholds (null when host.json
 // is invalid or unreadable) and, while a Podman VM or a container monitor runs, the jobs' containers. self defaults to the reading
 // process and the one that started it; the watcher's own reading passes none.
-export function readResources(c: Pick<Parameters<typeof attribute>[1], 'jobs' | 'supervisor' | 'run' | 'plugin'> & { self?: number[] | undefined; folder?: string | undefined }, read: () => Readings = readings, ps = () => system('ps', ['-A', '-o', 'pid=,ppid=,rss=,%cpu=,command=']), cwd = processCwds, containers = podmanContainers): Resources {
+export function readResources(c: Pick<Parameters<typeof attribute>[1], 'jobs' | 'supervisor' | 'run' | 'plugin'> & { self?: number[] | undefined; folder?: string | undefined }, read = withoutCpu, ps = () => system('ps', ['-A', '-o', 'pid=,ppid=,rss=,%cpu=,command=']), cwd = processCwds, containers = podmanContainers): Resources {
   const rows = parseProcesses(ps());
   const worktrees = c.jobs.flatMap((j) => (j.worktree === null ? [] : [j.worktree]));
   const runtime = rows.some((r) => isVm(r.command) || name(r.command) === 'conmon');

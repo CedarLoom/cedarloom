@@ -297,7 +297,7 @@ const readCpu = (): number | null => {
 
 // The raw readings of this machine: one ps call, on macOS one vm_stat and one sysctl call, and the usage readers of the given agents.
 export type Readings = { platform: string; ps: () => string; vmStat: () => string; sysctl: () => string; procVmstat: () => string; usage: (agents: Agent[]) => AgentUsage[]; total: number; free: number; cpu: number | null; load: number; parallelism: number; diskFree: number };
-export const readings = (accounts?: AccountsConfig): Readings => {
+export const readings = (accounts?: AccountsConfig, cpu = readCpu): Readings => {
   const disk = statfsSync(homedir());
   return {
     platform: process.platform,
@@ -308,7 +308,7 @@ export const readings = (accounts?: AccountsConfig): Readings => {
     usage: (agents) => readAccounts(agents, accounts),
     total: totalmem(),
     free: freemem(),
-    cpu: readCpu(),
+    cpu: cpu(),
     load: loadavg()[0] ?? NaN,
     parallelism: availableParallelism(),
     diskFree: disk.bavail * disk.bsize,
