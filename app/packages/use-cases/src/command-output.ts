@@ -36,21 +36,27 @@ const shortened = (params: Params): Params =>
     Object.entries(params).map(([name, value]) => [name, typeof value === 'string' ? cut(value) : value]),
   );
 
-// A command that exited with another code than 0, with what it said on stderr (null when nothing), such as why it refused,
-// on one line and cut after SAID characters.
+// What a command said on stderr, on one line and cut after SAID characters; null when nothing.
+const saidOn = (stderr: string): string | null => {
+  const said = stderr
+    .trim()
+    .split(/\s*\n\s*/)
+    .join(' ');
+  return said === '' ? null : cut(said);
+};
+
+// A command that exited with another code than 0, with what it said, such as why it refused.
 export const failed = (
   command: Command,
   args: readonly string[],
   { exitCode, stderr }: { exitCode: number; stderr: string },
 ): { ok: false; refusal: Refusal } => {
-  const said = stderr
-    .trim()
-    .split(/\s*\n\s*/)
-    .join(' ');
-  const message = said === '' ? null : cut(said);
   return {
     ok: false,
-    refusal: { code: 'command.failed', params: { command: [command, ...args].join(' '), exitCode, message } },
+    refusal: {
+      code: 'command.failed',
+      params: { command: [command, ...args].join(' '), exitCode, message: saidOn(stderr) },
+    },
   };
 };
 
@@ -222,7 +228,7 @@ export const whole = async <T>(
   return read.value.exitCode === 0 ? { ok: true, value: read.value.data } : failed(command, args, read.value);
 };
 
-// The document of a cedarloom read that prints it whole, or with exit code 1 after a warning, and then a warning.
+// The document of a cedarloom read that prints it whole, or with exit code 1 after a warning, and then a finding with that warning.
 export const partial = async <T extends object>(
   exec: Exec,
   args: readonly string[],
@@ -230,8 +236,8 @@ export const partial = async <T extends object>(
 ): Promise<Opened<T & { findings: Finding[] }>> => {
   const read = await document(exec, 'cedarloom', args, schema);
   if (!read.ok) return read;
-  const { data, exitCode } = read.value;
-  const params = { command: ['cedarloom', ...args].join(' '), exitCode };
+  const { data, exitCode, stderr } = read.value;
+  const params = { command: ['cedarloom', ...args].join(' '), exitCode, message: saidOn(stderr) };
   const findings: Finding[] = exitCode === 0 ? [] : [{ code: 'command.partial', severity: 'warning', params }];
   return { ok: true, value: { ...data, findings } };
 };

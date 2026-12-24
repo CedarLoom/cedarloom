@@ -150,7 +150,8 @@
       ["command"],
       " stopped with exit code ",
       ["exitCode"],
-      " after a warning, so parts of this view may be missing. Run it in a terminal to see the warning."
+      " after a warning, so parts of this view may be missing",
+      ["message", "select", { "null": [". Run it in a terminal to see the warning."], "other": [": ", ["message"]] }]
     ],
     "command.shape": [
       ["command"],
