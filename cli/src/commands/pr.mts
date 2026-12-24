@@ -3,7 +3,7 @@ import { scan, Usage } from '../arguments.mts';
 import { command } from '../command.mts';
 import { checksState, followUpsOf, isBotCheck, needsHumanOf, openRows, ownerReasons } from '../open-pulls.mts';
 import { host, labelsFor, labelsOf, resolving } from '../plugin.mts';
-import { readPolledPulls } from '../polled-pulls.mts';
+import { LOCAL_TTL, readPolledPulls } from '../polled-pulls.mts';
 import { blocked, prOf, UNMERGEABLE } from '../pulls.mts';
 import { watchedRepos } from '../repositories.mts';
 import { startOrder, whatOf } from '../starts.mts';
@@ -12,7 +12,7 @@ import { jobsNow, jobsOn, type Ref, refOf, taskOf, type Worker, workerOf } from 
 import { printable, warn } from '../values.mts';
 import { watcherNotes } from '../watcher-state.mts';
 
-const USAGE = 'pr [<owner/repo#number>] [--json]';
+const USAGE = 'pr [<owner/repo#number> | --local] [--json]';
 
 // Local state that cannot be read warns and leaves its part empty, as in overview.
 function watcherState() {
@@ -22,9 +22,9 @@ function watcherState() {
   return { owned, watcher: (key: string): string | null => held.get(key) ?? notes.get(key)?.text ?? null };
 }
 
-async function list() {
-  const cfg = await resolving(), polled = readPolledPulls();
-  const [login, watched, jobs] = await Promise.all([host<string>('repository', 'login', null), watchedRepos(cfg, polled), jobsNow()]);
+async function list(local: boolean) {
+  const cfg = await resolving(), polled = readPolledPulls(local ? LOCAL_TTL : undefined);
+  const [login, watched, jobs] = await Promise.all([host<string>('repository', 'login', null), local ? polled?.known ?? [] : watchedRepos(cfg, polled), jobsNow()]);
   const names = await labelsOf(watched);
   const repos = watched.filter((repo) => {
     const own = names.get(repo);
@@ -32,7 +32,7 @@ async function list() {
     warn(`${repo}: labels not read: ${own instanceof Error ? own.message : 'no config printed'}`);
     return false;
   });
-  const rows = await openRows(repos, { login, names, polled, ...watcherState() });
+  const rows = await openRows(repos, { login, names, polled, ...watcherState(), local });
   const pullRequests = rows.map(({ row, branch }) => ({ ...row, workers: jobsOn(jobs, row.repo, { pr: row.number, branch }).map(workerOf) }));
   // A stable sort: within each part the order by repository and number stays.
   return { pullRequests: pullRequests.sort((a, b) => Number(b.needsOwner !== null) - Number(a.needsOwner !== null)) };
@@ -118,15 +118,17 @@ function print(p: Awaited<ReturnType<typeof view>>) {
 }
 
 export default command({
-  help: { order: 364, text: `  pr [<owner/repo#n>] [--json]     one pull request's status, checks, reviews, workers and timeline; without one, your open pull requests, those that need you first` },
+  help: { order: 364, text: `  pr [<owner/repo#n>] [--json]     one pull request's status, checks, reviews, workers and timeline; without one, your open pull requests, those that need you first
+                                   (--local as the watcher's last poll read them)` },
   parse(args) {
     const target = args[0]?.startsWith('-') ? undefined : args[0];
-    const json = scan(target === undefined ? args : args.slice(1), { json: {} }, USAGE).has('json');
+    const flags = target === undefined ? scan(args, { json: {}, local: {} }, USAGE) : scan(args.slice(1), { json: {} }, USAGE);
+    const json = flags.has('json');
     if (target === '') throw new Usage(USAGE);
-    return { name: 'pr', ref: target === undefined ? null : refOf(target, USAGE), json };
+    return { name: 'pr', ref: target === undefined ? null : refOf(target, USAGE), local: flags.has('local'), json };
   },
   async run(c) {
-    const out = c.ref ? await view(c.ref) : await list();
+    const out = c.ref ? await view(c.ref) : await list(c.local);
     if (c.json) console.log(JSON.stringify(out, null, 2));
     else if ('pullRequests' in out) printList(out);
     else print(out);

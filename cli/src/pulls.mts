@@ -6,7 +6,7 @@ import { REPO_NAME } from '@cedarloom/contracts/names';
 import { writeFileAtomic } from '@cedarloom/shared/atomic-write';
 import { Usage } from './arguments.mts';
 import { configIn, configsOf, host, hostEach, type Labels, labelsFor, labelsOf, pluginScript, repoConfigOf, type Resolved, resolving, stateFolder, watcherAsync } from './plugin.mts';
-import { type PolledBucket, type Pr, type PrCheck, readPolledPulls } from './polled-pulls.mts';
+import { LOCAL_TTL, type PolledBucket, type Pr, type PrCheck, readPolledPulls } from './polled-pulls.mts';
 import { gate, started } from './process.mts';
 import { cedarloomFile, cedarloomFiles, watchedRepos } from './repositories.mts';
 import { HOUR, isObject, printable, warn } from './values.mts';
@@ -35,11 +35,14 @@ type OpenRead = { count: number | null; prs: Omit<Pr, 'state' | 'files' | 'chang
 // at once, then the changed files of those that may be steps and the cedarloom.json of their repositories. A repository whose pull
 // requests are not read is left out, and a pull request whose files are not read, each named to notRead. Read once: both kinds that
 // list pull requests share it, and a failure reaches each.
+// After readPolledOnly, that file is the only source of openPrs, prOf and blocked: what it lacks is left out, and the host is not read.
+let polledOnly = false;
+export const readPolledOnly = () => { polledOnly = true; };
 export const openPrs = (notRead: (text: string) => void, refresh = false) => (listedPrs ??= readOpenPrs(notRead, refresh));
 async function readOpenPrs(notRead: (text: string) => void, refresh = false): Promise<string[]> {
   const userCfg = await resolving();
-  const cached = refresh ? null : readPolledPulls();
-  const repos = await watchedRepos(userCfg, cached);
+  const cached = refresh ? null : readPolledPulls(polledOnly ? LOCAL_TTL : undefined);
+  const repos = polledOnly ? cached?.known ?? [] : await watchedRepos(userCfg, cached);
   const resolvedLabels = await labelsOf(repos);
   const names = new Map<string, Labels>();
   const freshRepos: [string, PolledBucket][] = [];
@@ -75,7 +78,7 @@ async function readOpenPrs(notRead: (text: string) => void, refresh = false): Pr
     }
     byRepo.set(repo, targets);
   }
-  if (staleRepos.length) {
+  if (staleRepos.length && !polledOnly) {
     const read = await hostEach<(OpenRead | null)[]>('repository', 'openPullRequests', staleRepos.map((repo) => ({ repo, args: [[{ repo, list: 100 }]] })));
     const possible = staleRepos.flatMap((repo, i): [string, string, Pr][] => {
       const answer = read[i];
@@ -137,7 +140,7 @@ function keepHeads(heads: Map<number, RunHead>) {
 const runReads = new Map<number, Promise<string | null>>();
 async function readOwnChecks(repo: string, checks: PrCheck[]): Promise<PrCheck[]> {
   const heads = knownHeads();
-  const wanted = [...new Set(checks.flatMap((c) => (c.workflow && c.runId !== null && !heads.has(c.runId) ? [c.runId] : [])))];
+  const wanted = polledOnly ? [] : [...new Set(checks.flatMap((c) => (c.workflow && c.runId !== null && !heads.has(c.runId) ? [c.runId] : [])))];
   // The runs the host is asked for, at once; one read per run, though several pull requests report it.
   const unread = wanted.filter((id) => !runReads.has(id));
   const reading = unread.length ? hostEach<string>('repository', 'runHeadRepository', unread.map((id) => ({ repo, args: [repo, id] }))) : null;
@@ -174,7 +177,7 @@ async function readPr(target: string): Promise<[string, number, Pr]> {
     ]);
     pr = { ...read, checks, files: paths.map((path) => ({ path })), changedFiles: paths.length };
   // The listing gives the first 100 checks only.
-  } else if (pr.checks.length >= 100) pr = { ...pr, checks: await host<PrCheck[]>('repository', 'pullRequestChecks', repo, String(n), repo) };
+  } else if (pr.checks.length >= 100 && !polledOnly) pr = { ...pr, checks: await host<PrCheck[]>('repository', 'pullRequestChecks', repo, String(n), repo) };
   if (!pr.isCrossRepository) pr = { ...pr, checks: await readOwnChecks(repo, pr.checks) };
   return [repo, n, pr];
 }
@@ -227,6 +230,7 @@ export const UNMERGEABLE: Record<string, string> = { DIRTY: 'a merge conflict', 
 // What blocks a pull request the host reports BLOCKED: the branch rules it breaks, as the plugin's check script names them, with what it
 // could not check. A read that fails (a plan without rulesets, say) keeps the step, with what was not read, and warns.
 export async function blocked(repo: string, n: number): Promise<string> {
+  if (polledOnly) return 'blocked';
   const out = await scriptGate(() => started(process.execPath, [pluginScript('packages/watcher/src/branch-check.mts'), String(n), '-R', repo, '--json'], { timeout: 120_000, killSignal: 'SIGKILL' }));
   if (![0, 1, 3].includes(out.status ?? 2) || !out.stdout.trim()) {
     const why = printable(`its branch rules not read: ${out.stderr.trim() || 'no answer'}`);
