@@ -116,5 +116,5 @@ export const overrideOf = ({ home, ref }: ReadyList, i: ListedIssue) => i.labels
 // Whose text of home's issues counts, and which waits for the App bot's login.
 export const trustOf = ({ repo, home, cfg, writes, poll }: ReadyList) => issueTrust({ repo, home, cfg, writes, appBot: poll.appBot });
 // The issues whose start as the lead of a batch was held for a reason of their own (the owner's ready.before step, a size without a
-// runnable candidate, a template that is gone): they start alone, so the batch's other issues do not wait on them. Lasts until the watcher restarts.
+// runnable candidate, a template that is gone, an open pull request that closes it): they start alone, so the batch's other issues do not wait on them. Lasts until the watcher restarts.
 export const unbatched = new Set<string>();

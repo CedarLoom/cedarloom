@@ -33,6 +33,8 @@ const calls = join(root, 'gh.log');
 const unclassed = join(root, 'unclassed'), thin = join(root, 'thin');
 // While this file is there, the open issue 2 blocks issue 4.
 const blocked = join(root, 'blocked');
+// While the file closer-n=<number> is there, it is the answer on the pull requests that close that issue.
+const closer = join(root, 'closer-');
 writeFileSync(join(bin, 'gh'), `#!/bin/sh
 input=$(cat)
 echo "$*" >> '${calls}'
@@ -46,7 +48,7 @@ case "$*" in
   "api user --jq .login") echo me ;;
   *"r0: repository"*) echo '{"data":{"r0":{"defaultBranchRef":${head}}}}' ;;
   *"files(first: 100)"*) echo '{"data":{"repository":{}}}' ;;
-  *'issue(number: $n)'*) echo '{"data":{"repository":{"issue":{"state":"OPEN","labels":{"nodes":[]},"closedByPullRequestsReferences":{"nodes":[]}}}}}' ;;
+  *'issue(number: $n)'*) for last; do :; done; if [ -e '${closer}'"$last" ]; then cat '${closer}'"$last"; else echo '{"data":{"repository":{"issue":{"state":"OPEN","labels":{"nodes":[]},"closedByPullRequestsReferences":{"nodes":[]}}}}}'; fi ;;
   *defaultBranchRef*) echo '{"data":{"repository":{"defaultBranchRef":{"name":"main",${head.slice(1, -1)}},"f0":null,"f1":null,"f2":null,"f3":null}}}' ;;
   "issue list -R o/a --label cl:ready-for-agent "*) printf '%s\\n' '[{"number":2,"title":"Issue 2","labels":[{"name":"cl:batch:x"},{"name":"cl:risk:elevated"}],"createdAt":"2026-11-01T00:00:00Z","updatedAt":"2026-12-09T00:00:00Z","body":${JSON.stringify(SPEC)}},{"number":4,"title":"Issue 4","labels":[{"name":"cl:batch:x"}'"$risk4"'],"createdAt":"2026-11-02T00:00:00Z","updatedAt":"2026-12-09T00:00:00Z","body":'"$body4"'}]' ;;
   "issue list -R o/a"*) echo '[]' ;;
@@ -166,6 +168,29 @@ test('batch run: a ready issue with a risk label but without the ready form star
     assert.deepEqual(run().started, [2, 4]);
     assert.deepEqual(openFlowRuns().map((r) => [r.issue, r.batch, r.template]).sort((a, b) => String(a).localeCompare(String(b))), [[2, null, 'builtin/implement'], [4, null, 'builtin/implement']]);
   } finally { rmSync(thin); }
+  stopAll();
+}));
+
+test('ready issue with an open pull request: one of the repository that closes it holds its start and keeps it out of a batch, one of a fork or on its own branch does not', () => withOrigin(() => {
+  const closedBy = (n: number, headRefName: string, isCrossRepository: boolean) => writeFileSync(`${closer}n=${n}`, JSON.stringify({ data: { repository: { issue: { state: 'OPEN', labels: { nodes: [] }, closedByPullRequestsReferences: { nodes: [{ number: 7, state: 'OPEN', headRefName, headRefOid: 'e'.repeat(40), isCrossRepository }] } } } } }));
+  configure({ host: { maxWorkers: 2 }, repo: {} });
+  try {
+    closedBy(2, 'by-hand', false);
+    const { started, lines } = run();
+    assert.deepEqual(started, [4]);
+    assert.ok(lines.some((l) => l.startsWith('o/a#2: not started: an open pull request closes it')), lines.join('\n'));
+    stopAll();
+    for (const [branch, fork] of [['by-hand', true], ['feat/2-issue-2', false]] as const) {
+      closedBy(2, branch, fork);
+      assert.deepEqual(run().started, [2, 4], branch);
+      stopAll();
+    }
+    rmSync(`${closer}n=2`);
+    closedBy(4, 'by-hand', false);
+    configure({ host: { maxWorkers: 2 }, repo: {} }, true, { batch: { enabled: true, flow: 'builtin/implement-review' } });
+    assert.deepEqual(run().started, [2]);
+    assert.deepEqual(openFlowRuns().map((r) => [r.issue, r.batch]), [[2, null]]);
+  } finally { for (const n of [2, 4]) rmSync(`${closer}n=${n}`, { force: true }); }
   stopAll();
 }));
 
