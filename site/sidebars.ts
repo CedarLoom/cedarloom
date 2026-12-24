@@ -4,7 +4,7 @@ import type {SidebarsConfig} from '@docusaurus/plugin-content-docs';
 // Two sidebars: the guides, which the top bar's Guides opens, and one for every other docs page: the top bar holds the product
 // switcher, so the site's own pages are here.
 const sidebars: SidebarsConfig = {
-  guides: ['site/docs/guides/index', 'site/docs/guides/your-first-change', 'site/docs/guides/let-cedarloom-build-your-tickets', 'site/docs/guides/write-a-ticket'],
+  guides: ['site/docs/guides/index', 'site/docs/guides/your-first-change', 'site/docs/guides/let-cedarloom-build-your-tickets', 'site/docs/guides/write-a-ticket', 'site/docs/guides/decide-how-much-gets-checked', 'site/docs/guides/step-away-and-come-back', 'site/docs/guides/when-a-check-turns-red', 'site/docs/guides/keep-the-last-word', 'site/docs/guides/learn-from-mistakes', 'site/docs/guides/use-another-agent'],
   docs: [
     'site/docs/index',
     {

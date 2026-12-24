@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { delimiter, join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { test } from 'node:test';
 import Ajv2020 from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';
@@ -35,6 +36,13 @@ const clone = join(home, 'widget');
 execFileSync('git', ['init', '-q', clone]);
 execFileSync('git', ['-C', clone, 'remote', 'add', 'origin', `https://github.com/${REPO}.git`]);
 process.chdir(clone);
+// The repository of an extension ext add installs.
+const extensionFolder = join(home, 'extension'), extension = pathToFileURL(extensionFolder).href;
+mkdirSync(extensionFolder);
+writeFileSync(join(extensionFolder, 'cedarloom-extension.json'), JSON.stringify({ id: 'sample-ext', version: '1.0.0', description: 'Sample.' }));
+execFileSync('git', ['init', '-q', extensionFolder]);
+execFileSync('git', ['-C', extensionFolder, 'add', '.']);
+execFileSync('git', ['-C', extensionFolder, '-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', 'commit', '-q', '-m', 'init']);
 // The watcher's clone of acme/widget, its main fetched as a fetch would leave it: the fake git below fetches nothing into it offline, so the
 // flow run triggers run starts finds origin/main there.
 const watched = join(home, 'data', 'cedarloom', 'clones', 'acme', 'widget');
@@ -198,6 +206,7 @@ const DOCUMENTS = [
   ['bench-add-dry-run', () => ['bench', 'add', `${REPO}#1`, '--dry-run', '--json']],
   ['bench-run-dry-run', () => ['bench', 'run', '--dry-run', '--json']],
   ['bench-promote', () => ['bench', 'promote', '--json']],
+  ['ext-add', () => ['ext', 'add', extension, '--json']],
   ['ext-list', () => ['ext', 'list', '--json']],
   ['ext-catalog', () => ['ext', 'list', '--catalog', '--json']],
   ['run-list', () => ['run', 'list', '--json']],

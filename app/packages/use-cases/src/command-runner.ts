@@ -217,6 +217,70 @@ export const execIn =
     return done === null ? null : { ...done, stdout: done.stdout.toString(), stderr: done.stderr.toString() };
   };
 
+// The cedarloom commands that only read, by their first word or two. `watch list` is none: a write asks it which clones are watched now.
+const READS = new Set([
+  'accounts',
+  'capabilities',
+  'choices',
+  'doctor',
+  'export',
+  'health',
+  'improvements',
+  'inventory',
+  'list',
+  'logs',
+  'measures',
+  'mishaps',
+  'overview',
+  'report',
+  'resources',
+  'scores',
+  'status',
+  'tasks',
+  'todo',
+  'usage',
+  'attention list',
+  'bench list',
+  'config compare',
+  'config schema',
+  'config show',
+  'ext list',
+  'flow catalog',
+  'flow list',
+  'flow show',
+  'history --json',
+  'model --json',
+  'model choices',
+  'proposals list',
+  'queue --json',
+  'run list',
+  'run log',
+  'run show',
+  'triggers events',
+  'triggers list',
+]);
+const reads = (args: readonly string[]): boolean => READS.has(args[0] ?? '') || READS.has(args.slice(0, 2).join(' '));
+
+/**
+ * `execIn` whose equal cedarloom reads in one folder share the run that is under way. Any other cedarloom command may change what
+ * they read, so a read after it starts a run of its own.
+ */
+export const sharingReads = (exec: (cwd: string) => Exec): ((cwd: string) => Exec) => {
+  const running = new Map<string, ReturnType<Exec>>();
+  return (cwd) => async (command, args, input) => {
+    if (command !== 'cedarloom') return exec(cwd)(command, args, input);
+    if (!reads(args)) return exec(cwd)(command, args, input).finally(() => running.clear());
+    const key = JSON.stringify([cwd, args]);
+    const under = running.get(key);
+    if (under !== undefined) return under;
+    const begun = exec(cwd)(command, args, input).finally(() => {
+      if (running.get(key) === begun) running.delete(key);
+    });
+    running.set(key, begun);
+    return begun;
+  };
+};
+
 /** Runs a cedarloom command in cwd as `run` does, and answers its output as bytes and what it said as text. */
 export const execBytesIn =
   (cwd: string): ExecBytes =>

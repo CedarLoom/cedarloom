@@ -10,6 +10,7 @@ import {
   execIn,
   invocation,
   onPath,
+  sharingReads,
   spawnIn,
   startIn,
   timeoutFor,
@@ -219,5 +220,50 @@ describe('execIn stdin', () => {
       stdout: '',
       stderr: 'nope\n',
     });
+  });
+});
+
+// The runs started, each by its folder and arguments, and how to end the oldest one still running.
+const started = () => {
+  const runs: string[] = [];
+  const ends: (() => void)[] = [];
+  const execute = sharingReads((cwd) => (_command, args) => {
+    runs.push([cwd, ...args].join(' '));
+    const stdout = `run ${runs.length}`;
+    return new Promise((resolve) => ends.push(() => resolve({ exitCode: 0, stdout, stderr: '' })));
+  });
+  return { runs, end: () => ends.shift()?.(), execute };
+};
+
+describe('sharingReads', () => {
+  it('gives equal reads at once one run, and a read after it, of other arguments or in another folder its own', async () => {
+    const { runs, end, execute } = started();
+    const both = Promise.all([
+      execute('/home')('cedarloom', ['tasks', '--json']),
+      execute('/home')('cedarloom', ['tasks', '--json']),
+    ]);
+    void execute('/clone')('cedarloom', ['tasks', '--json']);
+    void execute('/home')('cedarloom', ['health', '--json']);
+    end();
+    expect((await both).map((done) => done?.stdout)).toEqual(['run 1', 'run 1']);
+    void execute('/home')('cedarloom', ['tasks', '--json']);
+    expect(runs).toEqual(['/home tasks --json', '/clone tasks --json', '/home health --json', '/home tasks --json']);
+  });
+
+  it('starts a new read after a change that ended while the read before it ran', async () => {
+    const { runs, end, execute } = started();
+    const change = execute('/home')('cedarloom', ['attention', 'seen', 'a']);
+    void execute('/home')('cedarloom', ['attention', 'list', '--json']);
+    end();
+    await change;
+    void execute('/home')('cedarloom', ['attention', 'list', '--json']);
+    expect(runs).toEqual(['/home attention seen a', '/home attention list --json', '/home attention list --json']);
+  });
+
+  it('never shares a change', () => {
+    const { runs, execute } = started();
+    void execute('/home')('cedarloom', ['poll']);
+    void execute('/home')('cedarloom', ['poll']);
+    expect(runs).toEqual(['/home poll', '/home poll']);
   });
 });

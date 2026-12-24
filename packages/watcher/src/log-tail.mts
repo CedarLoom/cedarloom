@@ -11,8 +11,9 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { escaped, printableJson } from '@cedarloom/shared/child';
 import { readJobs } from './common.mts';
+import { Failure, report } from '@cedarloom/shared/failure';
 import { help } from '@cedarloom/shared/help';
-import { validateRunId } from '@cedarloom/flow/journal';
+import { readJournal, validateRunId } from '@cedarloom/flow/journal';
 import { redact } from '@cedarloom/shared/redact';
 import { stateFolder } from '@cedarloom/shared/state';
 import { dashValues } from '@cedarloom/shared/dash-values';
@@ -67,7 +68,11 @@ export function tail(file: string, from: number): { text: string; next: number }
 // The output file of the run's step, or of its newest worker without a step.
 function outputOf(runId: string, step: string | undefined): { step: string; file: string } {
   const job = readJobs().jobs.findLast((j) => j.flow?.run === runId && (step === undefined || j.flow.step === step));
-  if (!job?.flow) throw new Error(`run ${runId}: no worker${step === undefined ? '' : ` of step ${step}`}`);
+  if (!job?.flow) {
+    const { events, recoveredTail } = readJournal(runId);
+    if (!events.length && !recoveredTail) throw new Failure(`run ${runId}: not found`, { code: 'run.unknown', params: { run: runId } });
+    throw new Error(`run ${runId}: no worker${step === undefined ? '' : ` of step ${step}`}`);
+  }
   if (job.sessionProvider !== 'plain' || !JOB_ID.test(job.job)) throw new Error(`run ${runId}: the worker of step ${job.flow.step} keeps no output file (${job.sessionProvider} provider)`);
   const dir = join(stateFolder(), 'session', 'plain', job.job);
   if (!lstatSync(dir, { throwIfNoEntry: false })?.isDirectory()) throw new Error(`run ${runId}: the worker of step ${job.flow.step} has no output yet`);
@@ -105,6 +110,7 @@ if (isMain() && !help(import.meta.url, process.argv.slice(2))) {
   try {
     process.exitCode = runCli(process.argv.slice(2), console.log);
   } catch (e) {
+    report(e, e instanceof BadInput);
     console.error(escaped((e as Error).message.split('\n')[0] ?? ''));
     process.exitCode = e instanceof BadInput ? 2 : 1;
   }
