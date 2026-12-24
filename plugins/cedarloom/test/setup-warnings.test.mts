@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { noRules } from '../../../packages/contracts/src/tracker.mts';
+import { compared } from '../../../packages/watcher/src/host-rules.mts';
 import { gather, rosettaWarnings, sandboxWarnings, warnings, type Facts } from '../skills/setup/scripts/warnings.mts';
 
 const ruleset = (target: Facts['rulesets'][number]['target'], include: string[], types: Facts['rulesets'][number]['rules'], extra = {}) => ({ target, active: true, bypassed: false, include, exclude: [], rules: types, ...extra });
@@ -64,4 +66,12 @@ test('setup warnings: workers.antigravityToken warns that container Antigravity 
   const lines = sandboxWarnings({ sandbox: 'podman', workers: { antigravityToken: { file: '/s/gemini' } } });
   assert.equal(lines.length, 1);
   assert.match(lines[0]!, /podman sandbox \(workers\.antigravityToken\) are experimental/);
+});
+
+test('setup warnings: the same facts give the same tag and stable lines in setup and in doctor\'s comparison', () => {
+  const tag = 'No active ruleset of acme/app blocks deleting and moving the release tag app-v1.2.0: add a tag ruleset with "Restrict deletions" and "Restrict updates".';
+  const stable = 'No active ruleset of acme/app blocks force pushes to and deletion of the branch stable: add a branch ruleset with "Restrict deletions" and "Block force pushes".';
+  const both = (facts: Facts) => [warnings(facts), Object.values(compared('github', { repo: facts.repo, branch: facts.defaultBranch, rules: noRules(), rulesets: facts.rulesets, tag: facts.tag ?? null, stable: facts.stable, settings: {} }).refs)];
+  assert.deepEqual(both(base), [[tag, stable], [tag, stable]]);
+  assert.deepEqual(both({ ...base, rulesets: [ruleset('tag', ['~ALL'], ['deletion', 'update'])] }), [[stable], [stable]]);
 });

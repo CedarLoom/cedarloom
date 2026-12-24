@@ -136,8 +136,8 @@ const forget = () => rmSync(join(dir, 'reruns.json'), { force: true });
 
 // What a red main leaves in the tracker: any issue write, and any needs-human label. Both none: the red state is the watcher's notes.
 const tracked = (gh) => gh.split('\n').filter((l) => /^issue (create|edit|reopen|close|comment) /.test(l) || (l.includes('needs-human') && !l.startsWith('label create ')));
-// The owner steps the watcher's notes hold for o/r's default branch.
-const ownerNotes = () => [...notes.values()].filter((n) => n.hold === 'owner' && n.key.startsWith('o/r main'));
+// The owner steps the watcher's notes hold for o/r's red default branch: not the one on its rules, as it requires no check.
+const ownerNotes = () => [...notes.values()].filter((n) => n.hold === 'owner' && n.key.startsWith('o/r main') && n.key !== 'o/r main rules');
 // The one of them for its red fix.
 const fixStep = () => ownerNotes().find((n) => n.key === 'o/r main red fix')?.text;
 
