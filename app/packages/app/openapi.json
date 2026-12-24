@@ -1142,7 +1142,12 @@
               "maxWorkers": {
                 "type": "object",
                 "properties": {
-                  "value": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 },
+                  "value": {
+                    "anyOf": [
+                      { "type": "integer", "minimum": 1, "maximum": 9007199254740991 },
+                      { "type": "string", "const": "auto" }
+                    ]
+                  },
                   "layer": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] },
                   "key": { "type": "array", "items": { "type": "string" } }
                 },
@@ -10481,7 +10486,12 @@
               "maxWorkers": {
                 "type": "object",
                 "properties": {
-                  "value": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 },
+                  "value": {
+                    "anyOf": [
+                      { "type": "integer", "minimum": 1, "maximum": 9007199254740991 },
+                      { "type": "string", "const": "auto" }
+                    ]
+                  },
                   "layer": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] },
                   "key": { "type": "array", "items": { "type": "string" } }
                 },

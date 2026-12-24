@@ -201,7 +201,7 @@ function printOverview(o: Overview) {
   // The tasks ended since o.since, as the merged section's.
   console.log(`ops waits: ${o.waits === null ? 'not read' : CAUSES.map((c) => `${c} ${o.waits![c]}h`).join(', ')}`);
   const section = (title: string, rows: unknown[], text: () => string) => console.log(`\n${title} (${rows.length})${rows.length ? `\n${text()}` : ''}`);
-  const limits = o.limits.map((l) => [l.name, `${l.workers}${l.maxWorkers === undefined ? '' : `/${l.maxWorkers}`}`, `${l.open}+${l.starting}/${l.maxOpenPullRequests}`]);
+  const limits = o.limits.map((l) => [l.name, `${l.workers}/${l.maxWorkers ?? (l.name === 'host' ? h.maxWorkers : 'auto')}`, `${l.open}+${l.starting}/${l.maxOpenPullRequests}`]);
   section('Limits: workers, open pull requests + starting ones', limits, () => table(['SCOPE', 'WORKERS', 'OPEN'], limits, 0));
   const work = o.inProgress.map((j) => [j.kind, j.sessionProvider, ago(j.started), j.status, usage(j), `${j.repo}${j.numbers.map((n) => ` #${n}`).join('')}`]);
   section('In progress', work, () => table(['KIND', 'SESSION', 'AGE', 'STATUS', 'USAGE', 'WHAT'], work, 5, o.inProgress.map((j) => [j.schedule, ...j.titles].filter(Boolean).join('; '))));

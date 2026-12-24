@@ -104,7 +104,7 @@ test('cli: overview joins the watcher\'s jobs, notes and needs-human reasons wit
   assert.match(text.stdout, /^o\/r#3 .* 2 .* https:\/\/github\.com\/o\/r\/pull\/3\n  cl:needs-human: 6 follow-ups ran and still a failed check\n/m);
   assert.match(text.stdout, /^o\/r#4 .* A title long enough[^.]*\.\.\. /m);
   assert.match(text.stdout, /^  worker f2 stopped at its cap; to go on: cedarloom cap o\/r#6 <x2\|unlimited>$/m);
-  assert.match(text.stdout, /^host +2 +3\+1\/20\nrepo o\/r +2\/2 +3\+1\/5$/m);
+  assert.match(text.stdout, /^host +2\/auto +3\+1\/20\nrepo o\/r +2\/2 +3\+1\/5$/m);
   assert.match(text.stdout, /^o\/r +2 +1 +.+ ago$/m);
   for (const line of text.stdout.split('\n')) assert.ok(line.replace(/ *(https:\/\/\S+|URL)$/, '').length <= 80, line);
 });

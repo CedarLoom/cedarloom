@@ -32,3 +32,15 @@ test('limits: a flow run\'s open pull request counts once toward maxOpenPullRequ
   assert.deepEqual(held(9, 1), [[5, 6], 'maxNeedsOwner 1 (1 wait for the owner)']);
   assert.deepEqual(held(2, 2), [[5, 6], null]);
 });
+
+test('limits: a repository without a number takes all 6 slots of the host whatever its priority, its number caps it, and a burst stops at the host\'s maxOpenPullRequests', () => {
+  const started = (entry: object, maxOpenPullRequests: number) => {
+    const poll = { cfg: { maxOpenPullRequests, maxNeedsOwner: 9, watch: { owners: { o: {} }, repos: { 'o/n': entry } } }, jobs: [], running: new Set<string>(), scoped: new Map(), committed: new Map(), appBot: null } as unknown as Poll;
+    for (let n = 1; n <= 6 && scopeHeld(poll, 'o/n', true) === null; n++) poll.running.add(`o/n@issue-${n}`);
+    return [poll.running.size, scopeHeld(poll, 'o/n', true)];
+  };
+  assert.deepEqual(started({ priority: 'normal' }, 20), [6, null]);
+  assert.deepEqual(started({ priority: 'low', maxWorkers: 'auto' }, 20), [6, null]);
+  assert.deepEqual(started({ priority: 'high', maxWorkers: 2 }, 20), [2, 'repo o/n maxWorkers 2 (2 running)']);
+  assert.deepEqual(started({ priority: 'normal' }, 4), [4, 'host maxOpenPullRequests 4 (0 open, 4 starting)']);
+});

@@ -1978,11 +1978,7 @@
       [
         "cap",
         "select",
-        {
-          "auto": [["used"], " von einer automatischen Grenze"],
-          "none": [["used"], ", ohne Grenze"],
-          "other": [["used"], " von ", ["cap"]]
-        }
+        { "auto": [["used"], " von einer automatischen Grenze"], "other": [["used"], " von ", ["cap"]] }
       ]
     ],
     "ui.health.checks": [
@@ -2789,6 +2785,7 @@
     "ui.priority": [
       ["priority", "select", { "high": ["Hoch"], "normal": ["Normal"], "low": ["Niedrig"], "other": [["priority"]] }]
     ],
+    "ui.project.automatic": ["Automatisch"],
     "ui.project.back": ["Alle Projekte"],
     "ui.project.change": [["name", "select", { "none": ["Ändern"], "other": [["name"], " ändern"] }]],
     "ui.project.copy": [

@@ -133,8 +133,8 @@ const projectOf = (reset: boolean) => ({
       Object.entries(site.settings).map(([name, setting]) => [name, { ...setting, key: [...ENTRY, name] }]),
     ),
     session: { value: 'terminal', layer: 'user', key: [...ENTRY, 'session'] },
-    maxWorkers: { value: reset ? 2 : 3, layer: reset ? 'default' : 'user', key: [...ENTRY, 'maxWorkers'] },
-    maxOpenPullRequests: { value: 2, layer: 'default', key: [...ENTRY, 'maxOpenPullRequests'] },
+    maxWorkers: { value: reset ? 'auto' : 3, layer: reset ? 'default' : 'user', key: [...ENTRY, 'maxWorkers'] },
+    maxOpenPullRequests: { value: 20, layer: 'default', key: [...ENTRY, 'maxOpenPullRequests'] },
   },
 });
 
@@ -235,6 +235,7 @@ test('project: the settings offer every setting the project may hold, each with 
   await workers.getByRole('button', { name: 'Use the default: maxWorkers' }).press('Enter');
   expect(sent).toEqual([]);
   await workers.getByRole('button', { name: 'Make the change' }).press('Enter');
+  await expect(workers).toContainText('Automatic');
   await expect(workers).toContainText('Default');
   await expect(workers.getByRole('button', { name: 'Use the default: maxWorkers' })).toHaveCount(0);
 

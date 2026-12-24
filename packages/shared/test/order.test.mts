@@ -46,16 +46,22 @@ test('start order: the queue\'s first entry goes first, then queue and label tak
   assert.deepEqual(ran('label', ['queued head', 'label cl:p1']), ['follow-up', 'queued head', 'label cl:p1', 'label cl:p2', 'queued second', 'label cl:p3', 'queued third', 'scheduled']);
 });
 
-test('limits: each priority brings its default worker and open pull request limits, an entry\'s own number wins, a committed priority only lowers a repository\'s, and an owner without an entry or a priority allows its largest repository\'s', () => {
-  const watch: Watch = { owners: { acme: { priority: 'high', maxWorkers: 6, repos: { 'acme/api': { priority: 'low', maxOpenPullRequests: 3 }, 'acme/web': {} } } }, repos: { 'me/a': { priority: 'low' }, 'me/b': { priority: 'high', maxWorkers: 6 }, 'you/c': {} } };
-  assert.deepEqual(limitsOf(watch, 'acme/api'), { owner: { maxWorkers: 6, maxOpenPullRequests: 4 }, repo: { maxWorkers: 1, maxOpenPullRequests: 3 } });
-  assert.deepEqual(limitsOf(watch, 'acme/web').repo, { maxWorkers: 4, maxOpenPullRequests: 4 });
-  assert.deepEqual(limitsOf(watch, 'acme/web', 'normal').repo, { maxWorkers: 2, maxOpenPullRequests: 2 });
-  assert.deepEqual(limitsOf(watch, 'me/a', 'high').repo, { maxWorkers: 1, maxOpenPullRequests: 1 });
-  assert.deepEqual(limitsOf(watch, 'me/a'), { owner: { maxWorkers: 6, maxOpenPullRequests: 4 }, repo: { maxWorkers: 1, maxOpenPullRequests: 1 } });
-  assert.deepEqual(limitsOf(watch, 'you/c'), { owner: { maxWorkers: 2, maxOpenPullRequests: 2 }, repo: { maxWorkers: 2, maxOpenPullRequests: 2 } });
-  // An owner entry without a priority allows what its repositories' entries allow, as one without an entry does.
-  assert.deepEqual(limitsOf({ owners: { me: { maxOpenPullRequests: 3, repos: { 'me/b': { priority: 'high' } } } }, repos: {} }, 'me/b').owner, { maxWorkers: 4, maxOpenPullRequests: 3 });
+test('start order: a repository with nothing in hand goes before one with work, whatever their priority, and a high one before both while neither has any', () => {
+  const starts = [1, 2, 3, 4, 5, 6].flatMap((n) => [start(`high ${n}`, 'ready', 'high', 0, `2026-12-0${n}`), start(`normal ${n}`, 'ready', 'normal', 0, `2026-12-0${n}`)]);
+  const startedWith = (room: number, taken: string[]) => {
+    const inHand = new Set(taken), repo = (s: Named) => s.name.split(' ')[0]!;
+    return startInOrder(starts, (s) => (room-- > 0 ? (inHand.add(repo(s)), null) : 'held'), 'label', (s) => inHand.has(repo(s))).filter((r) => r.held === null).map((r) => r.start.name);
+  };
+  assert.deepEqual(startedWith(1, []), ['high 1']);
+  assert.deepEqual(startedWith(1, ['high']), ['normal 1']);
+  assert.deepEqual(startedWith(6, []), ['high 1', 'normal 1', 'high 2', 'high 3', 'high 4', 'high 5']);
+});
+
+test('limits: an owner or a repository without a number has none of its own, whatever its priority, and its own number wins', () => {
+  const watch: Watch = { owners: { acme: { priority: 'low', maxWorkers: 6, repos: { 'acme/api': { maxWorkers: 'auto', maxOpenPullRequests: 3 }, 'acme/web': { maxWorkers: 1 } } } }, repos: {} };
+  assert.deepEqual(limitsOf(watch, 'acme/api', 20), { owner: { maxWorkers: 6, maxOpenPullRequests: 20 }, repo: { maxWorkers: 'auto', maxOpenPullRequests: 3 } });
+  assert.deepEqual(limitsOf(watch, 'acme/web', 20).repo, { maxWorkers: 1, maxOpenPullRequests: 20 });
+  assert.deepEqual(limitsOf(watch, 'me/a', 20), { owner: { maxWorkers: 'auto', maxOpenPullRequests: 20 }, repo: { maxWorkers: 'auto', maxOpenPullRequests: 20 } });
 });
 
 test('limits: a start needs room at every scope and the smallest room wins; a start that opens no pull request skips the open limits', () => {

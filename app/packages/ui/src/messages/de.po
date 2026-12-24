@@ -1649,7 +1649,7 @@ msgstr "{failed} fehlgeschlagen, {warned, plural, one {# Warnung} other {# Warnu
 
 #. js-lingui-explicit-id
 msgid "ui.health.cap"
-msgstr "{cap, select, auto {{used} von einer automatischen Grenze} none {{used}, ohne Grenze} other {{used} von {cap}}}"
+msgstr "{cap, select, auto {{used} von einer automatischen Grenze} other {{used} von {cap}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.health.folded"
@@ -2766,6 +2766,10 @@ msgstr "{on, select, true {An} other {Aus}}"
 #. js-lingui-explicit-id
 msgid "ui.project.unset"
 msgstr "Nicht gesetzt"
+
+#. js-lingui-explicit-id
+msgid "ui.project.automatic"
+msgstr "Automatisch"
 
 #. js-lingui-explicit-id
 msgid "ui.project.copy"

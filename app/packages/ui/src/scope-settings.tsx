@@ -35,6 +35,7 @@ const originText = (origin: ConfigLayer, owner: string, place: Place): string =>
 // A setting's value, one with parts of its own as its config writes it.
 const Value = ({ value }: { value: JsonValue | undefined }): ReactNode => {
   if (value === undefined) return text('ui.project.unset');
+  if (value === 'auto') return text('ui.project.automatic');
   const shown = valueText(value);
   return shown.startsWith('{') || shown.startsWith('[') ? <Code>{shown}</Code> : shown;
 };
