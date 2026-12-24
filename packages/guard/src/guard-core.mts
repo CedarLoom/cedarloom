@@ -10,12 +10,13 @@ import { parseArgs } from 'node:util';
 import { hookConfig } from '@cedarloom/config/hook-config';
 import type { Guarded } from '@cedarloom/config/config';
 import { readyClass } from '@cedarloom/config/settings-guard';
-import { logReady, readyDecision } from '@cedarloom/config/ready-label';
+import { logReady, readyDecision, type ReadyPass } from '@cedarloom/config/ready-label';
 import { logBodyEdit, logRemoval } from '@cedarloom/config/removal-log';
 import { ownerLabels } from '@cedarloom/config/guard-calls';
 import { DEFAULT_AGENT, HOSTS } from '@cedarloom/hosts/registry';
-import { HOST_SWITCH, NEXT, OVER, OWNER_FILE } from '@cedarloom/config/guard-names';
+import { OVER } from '@cedarloom/config/guard-names';
 import { logActions } from './action-log.mts';
+import type { Edited } from './body-edit.mts';
 import { unmarked } from './comment.mts';
 import { consented, dispatchAllowed, runGh } from './github.mts';
 import { switchedByFile } from './host-switches.mts';
@@ -23,31 +24,41 @@ import { actions, logged, removalTarget } from './logged.mts';
 import { disk, writesOwnerFile, writeTargets } from './owner-files.mts';
 import { type Added, readyCall, readyTargets } from './ready-call.mts';
 import { refusal } from './refusal.mts';
+import { refuse, type Refused } from './texts.mts';
 
-type GuardLoaded = Awaited<ReturnType<typeof hookConfig>>;
+export type GuardLoaded = Awaited<ReturnType<typeof hookConfig>>;
 export type GuardOptions = { argv?: string[]; env?: NodeJS.ProcessEnv; cwd?: string; loaded?: GuardLoaded };
 
-export async function runGuard(rawInput: string | (() => Promise<string>), options: GuardOptions = {}): Promise<{ stdout: string; stderr: string }> {
-  const loaded = options.loaded ?? await hookConfig('guard', options.cwd ?? '.', options.env ?? process.env, true);
-  const stderr = 'warning' in loaded ? `${loaded.warning}\n` : '';
+// What the guard decides of a call. refused: the rule that refuses it, with its text. removals, edited, readied: what it lets through that a log
+// keeps. calls: the calls of the command (line), for the action log. origin: the repository of the folder it runs in.
+export type Decision = {
+  refused: Refused | null;
+  removals: string[];
+  edited: Edited[];
+  readied: ReadyPass[];
+  calls: string[][];
+  line: string | null;
+  origin: () => string | undefined;
+};
+const failed = (error: unknown): Refused => (error === OVER ? refuse('shell-budget') : { rule: 'guard-error', text: `CedarLoom guard could not check this command (${(error as Error).message}), so it is refused.` });
+
+/** Judges a tool call, the hook's input, and writes nothing: runGuard logs what it finds, guard test shows it. */
+export async function decide(rawInput: string | (() => Promise<string>), loaded: GuardLoaded, options: Omit<GuardOptions, 'loaded'> = {}): Promise<Decision> {
   // A host whose hook input does not name the folder the shell command runs in dispatches nothing.
   const argv = options.argv ?? [];
   const { values: { agent } } = parseArgs({ args: argv, options: { agent: { type: 'string', default: DEFAULT_AGENT } }, strict: false });
   const unseen = !Object.entries(HOSTS).some(([name, host]) => name === agent && host.hooks.folder);
-  if (!('warning' in loaded || loaded.settings.features.guard)) return { stdout: '', stderr };
-  let reason = null;
   const env = options.env ?? process.env;
-  // The calls of the command, for the action log; a dispatch the settings allow is its one call.
-  const calls: string[][] = [];
-  let line: string | null = null;
+  // A dispatch the settings allow is its one call.
+  const decision: Decision = { refused: null, removals: [], edited: [], readied: [], calls: [], line: null, origin: () => undefined };
   try {
     const input = JSON.parse(typeof rawInput === 'function' ? await rawInput() : rawInput);
     // Codex's apply_patch carries its patch in command, which is no shell command.
     const command = input?.tool_name === 'apply_patch' ? undefined : input?.tool_input?.command;
-    if (typeof command === 'string') line = command;
+    if (typeof command === 'string') decision.line = command;
     const folders = [input?.cwd, input?.tool_input?.workdir, input?.tool_input?.cwd];
     const folder = resolve(typeof input?.cwd === 'string' ? input.cwd : options.cwd ?? '.', ...[input?.tool_input?.workdir, input?.tool_input?.cwd].filter((f) => typeof f === 'string'));
-    const origin = () => { try { return 'warning' in loaded ? undefined : loaded.config.originRepo(folder); } catch { return undefined; } };
+    decision.origin = () => { try { return 'warning' in loaded ? undefined : loaded.config.originRepo(folder); } catch { return undefined; } };
     const allow = (action: Guarded, thing?: string | null) => !('warning' in loaded) && loaded.settings.passes(action, thing);
     // A config it could not load names no owner's label: every label a call names counts as one.
     ownerLabels('warning' in loaded ? null : loaded.settings.owners);
@@ -60,30 +71,40 @@ export async function runGuard(rawInput: string | (() => Promise<string>), optio
         const decided = readyDecision(readyTargets(call.refs, added), logged(words), (labels, risks) => readyClass(owners, labels, risks), (thing, risk) => ('warning' in loaded ? { answer: 'ask', level: 'always' } : loaded.settings.ready(thing, risk)));
         return call.record ? decided : { ...decided, passes: [] };
       };
-      const found = await refusal(command, allow, (read) => (consent ??= consented(command, read, runGh)), ready, calls, (text, read) => unmarked(text, read, folder, 'warning' in loaded ? () => true : loaded.settings.watches, origin, env), env, folder);
-      reason = found.reason;
-      // Each removal that passes by actions.removals goes in the watcher log before it runs; a failed write refuses the command (the catch below).
-      for (const call of found.removals) logRemoval(...removalTarget(call, origin), call, options.env);
-      for (const e of 'edited' in found ? found.edited ?? [] : []) logBodyEdit(e.repo, e.n, e.change, options.env);
-      for (const pass of found.readied) logReady(pass, options.env);
-    } else if (typeof command === 'string') calls.push(command.trim().split(/ +/));
+      Object.assign(decision, await refusal(command, allow, (read) => (consent ??= consented(command, read, runGh)), ready, decision.calls, (text, read) => unmarked(text, read, folder, 'warning' in loaded ? () => true : loaded.settings.watches, decision.origin, env), env, folder));
+    } else if (typeof command === 'string') decision.calls.push(command.trim().split(/ +/));
     const tool = input?.tool_input;
     if (typeof command !== 'string' && tool !== null && typeof tool === 'object') {
       const keys = disk();
-      const refused = writesOwnerFile(writeTargets(input?.tool_name, tool), folder, env, keys) ? OWNER_FILE : switchedByFile(input?.tool_name, tool, folder, env, keys) ? HOST_SWITCH : null;
-      if (refused) reason = `CedarLoom guard refused ${refused}. ${NEXT[refused]}`;
+      const rule = writesOwnerFile(writeTargets(input?.tool_name, tool), folder, env, keys) ?? (switchedByFile(input?.tool_name, tool, folder, env, keys) ? 'guard-switch' : null);
+      if (rule) decision.refused = refuse(rule);
     }
   } catch (error) {
     // Fails closed: a call the guard could not check is refused.
-    reason = error === OVER
-      ? "CedarLoom guard refused a command too long or nested too deep for it to read. Split it into shorter commands, or quote a here-document's delimiter (<<'EOF') where its body needs no expansion."
-      : `CedarLoom guard could not check this command (${(error as Error).message}), so it is refused.`;
+    decision.refused = failed(error);
+  }
+  return decision;
+}
+
+export async function runGuard(rawInput: string | (() => Promise<string>), options: GuardOptions = {}): Promise<{ stdout: string; stderr: string }> {
+  const loaded = options.loaded ?? await hookConfig('guard', options.cwd ?? '.', options.env ?? process.env, true);
+  const stderr = 'warning' in loaded ? `${loaded.warning}\n` : '';
+  if (!('warning' in loaded || loaded.settings.features.guard)) return { stdout: '', stderr };
+  const { calls, line, origin, ...decision } = await decide(rawInput, loaded, options);
+  let { refused } = decision;
+  try {
+    // Each removal that passes by actions.removals goes in the watcher log before it runs; a failed write refuses the command.
+    for (const call of decision.removals) logRemoval(...removalTarget(call, origin), call, options.env);
+    for (const e of decision.edited) logBodyEdit(e.repo, e.n, e.change, options.env);
+    for (const pass of decision.readied) logReady(pass, options.env);
+  } catch (error) {
+    refused = failed(error);
   }
   // The action log only observes: a call it cannot classify changes no decision.
-  try { if (line !== null) logActions(actions(calls, line, reason !== null), env); } catch { /* not logged */ }
+  try { if (line !== null) logActions(actions(calls, line, refused?.rule), options.env ?? process.env); } catch { /* not logged */ }
   // The model gets the fixed notice, the user the warning with the error.
   const warned = 'warning' in loaded ? { systemMessage: loaded.warning } : {};
-  const denied = reason ? { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: 'warning' in loaded ? `${reason} ${loaded.notice}` : reason } } : {};
-  const stdout = reason || 'warning' in loaded ? JSON.stringify({ ...warned, ...denied }) : '';
+  const denied = refused ? { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: `${refused.text}${'warning' in loaded ? ` ${loaded.notice}` : ''} [${refused.rule}]` } } : {};
+  const stdout = refused || 'warning' in loaded ? JSON.stringify({ ...warned, ...denied }) : '';
   return { stdout, stderr };
 }

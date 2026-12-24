@@ -2,7 +2,17 @@
 // Data Center's /rest/api/2. Jira has no consent label, so a removal or description edit needs actions.removals to pass it; a transition's target the
 // guard cannot read (a REST transition id) counts as one that may close the work item as Won't Do.
 import { type ApiRequest, decode, holdsOwnerLabel, optionValues, ownerLabel, positionals, riskLabelIn } from '@cedarloom/config/guard-calls';
-import { FILLED, JR_ADMIN, JR_BODY, JR_REMOVAL, JR_TOKEN, LABEL } from '@cedarloom/config/guard-names';
+import { FILLED } from '@cedarloom/config/guard-names';
+import { type RuleTexts, SHARED } from '@cedarloom/config/guard-rules';
+
+// What each rule says, by its id (packages/guard/src/texts.mts).
+export const TEXTS: RuleTexts<'jira'> = {
+  'jira-admin': { description: 'a Jira admin operation', reason: SHARED.ownerDoes, match: 'Changes of projects, fields, filters, users and other settings' },
+  'jira-token': { description: 'a command that changes an Atlassian sign-in', reason: SHARED.ownerDoes, match: 'acli auth, but its status' },
+  'jira-removal': { description: "a removal of a Jira work item without the owner's consent (a delete, an archive, a transition that may close it as Won't Do, or a Duplicate link)", reason: 'Ask the owner: they do it on Jira, or the owner sets actions.removals to notify or allow in the user config.', match: "A delete, an archive, a transition that may close the item as Won't Do, and a Duplicate link" },
+  'jira-body': { description: 'a Jira work item description edit that may drop Done when items', reason: 'Ask the owner: they edit it on Jira, or the owner sets actions.removals to notify or allow in the user config.', match: "A write of a work item's description" },
+  'jira-owner-label': { ...SHARED.ownerLabel, reason: `${SHARED.ownerLabel.reason} \`cedarloom issue edit <KEY-n> --add-label <name>\` adds a label and keeps the others.`, match: "A label change that names an owner's label, may name one, or may take a risk label away" },
+};
 
 // Whether a value is one the guard cannot read: filled in by the shell.
 const unread = (value: string) => /[$`]/.test(value) || value.includes(FILLED);
@@ -35,7 +45,7 @@ const labelsRefused = (values: string[]) => values.some(unread) || ownerLabel(va
 // webhooks or the site's settings.
 const ADMIN = new Set(['project', 'projectcategory', 'permissionscheme', 'notificationscheme', 'issuesecurityschemes', 'workflow', 'workflows', 'workflowscheme', 'role', 'group', 'user', 'webhook', 'field', 'fieldconfiguration', 'screens', 'issuetype', 'issuetypescheme', 'status', 'statuses', 'resolution', 'priority', 'application-properties', 'settings']);
 
-// The category of a request to Jira's REST API, or null. endpoint: the path from rest/api/<version> on; own: the body's raw text,
+// The rule of a request to Jira's REST API, or null. endpoint: the path from rest/api/<version> on; own: the body's raw text,
 // read for labels, descriptions and link types.
 export function jiraApiCategory({ method, endpoint, fields, input, own }: ApiRequest, _command: string, allow: boolean) {
   if (method === 'GET' || method === 'HEAD') return null;
@@ -54,20 +64,20 @@ export function jiraApiCategory({ method, endpoint, fields, input, own }: ApiReq
     // A work item write (create, bulk create, edit, a transition's fields) sets labels from its body; on an existing one, a label set
     // or a risk label's removal may take a risk label off.
     const existing = (itself || sub === 'transitions') && method !== 'DELETE';
-    if ((existing || key === '' || key === 'bulk') && method !== 'DELETE' && (input || (setsLabels(text, body !== undefined) && holdsOwnerLabel(decoded)))) return LABEL;
-    if (existing && setsLabels(text, body !== undefined) && !keepsRisk(body)) return LABEL;
+    if ((existing || key === '' || key === 'bulk') && method !== 'DELETE' && (input || (setsLabels(text, body !== undefined) && holdsOwnerLabel(decoded)))) return 'jira-owner-label';
+    if (existing && setsLabels(text, body !== undefined) && !keepsRisk(body)) return 'jira-owner-label';
     if (allow) return null;
-    if ((itself && method === 'DELETE') || key === 'archive' || sub === 'transitions') return JR_REMOVAL;
-    if (itself && /"description"\s*:/.test(text)) return JR_BODY;
+    if ((itself && method === 'DELETE') || key === 'archive' || sub === 'transitions') return 'jira-removal';
+    if (itself && /"description"\s*:/.test(text)) return 'jira-body';
     return null;
   }
   // Cloud's bulk operations: an edit or move sets labels and descriptions, a delete or transition removes; any other but a watch counts
   // as a removal.
   if (resource === 'bulk' && key === 'issues') {
-    if (['fields', 'move'].includes(sub) && (input || (setsLabels(text, body !== undefined) && (holdsOwnerLabel(decoded) || !bulkAdds(text))))) return LABEL;
+    if (['fields', 'move'].includes(sub) && (input || (setsLabels(text, body !== undefined) && (holdsOwnerLabel(decoded) || !bulkAdds(text))))) return 'jira-owner-label';
     if (allow || ['watch', 'unwatch'].includes(sub)) return null;
     // A bulk edit names the description as a field id.
-    return ['fields', 'move'].includes(sub) ? (/"description"\s*:|"fieldid"\s*:\s*"description"/.test(text) ? JR_BODY : null) : JR_REMOVAL;
+    return ['fields', 'move'].includes(sub) ? (/"description"\s*:|"fieldid"\s*:\s*"description"/.test(text) ? 'jira-body' : null) : 'jira-removal';
   }
   // A link type by its name; one by id, from input or in a body that is no JSON may be Duplicate.
   if (resource === 'issuelink' && !allow) {
@@ -76,9 +86,9 @@ export function jiraApiCategory({ method, endpoint, fields, input, own }: ApiReq
     const typed = types.length === 1 ? types[0]!.slice('type='.length) : undefined;
     let type: unknown;
     try { type = typed === undefined ? undefined : (JSON.parse(typed) as { name?: unknown } | null)?.name; } catch { type = undefined; }
-    if (input || typeof type !== 'string' || closing([type])) return JR_REMOVAL;
+    if (input || typeof type !== 'string' || closing([type])) return 'jira-removal';
   }
-  return ADMIN.has(resource) ? JR_ADMIN : null;
+  return ADMIN.has(resource) ? 'jira-admin' : null;
 }
 
 // The endpoint of a request to a path as written and its query string where it is Jira's REST API, else null: from rest/api/2, 3 or
@@ -93,31 +103,34 @@ export function jiraEndpoint(_host: string, path: string, query = ''): string | 
 // acli's one-letter switches (editor, yes), which may stand bundled before an option with a value.
 const BOOLS = 'ey';
 
-// The category of one reading of an acli call, or null. -h and --help print help in every acli command.
+// The rule of one reading of an acli call, or null. -h and --help print help in every acli command.
 function acliJudge({ words, help, rest }: ReturnType<typeof positionals>, _command: string, allow: boolean) {
   const [product = '', group = '', sub = '', fourth = ''] = words;
   const values = (short: string, long: string) => optionValues(rest, short, long, BOOLS);
   if (help.size) return null;
-  if (group === 'auth' && sub !== 'status') return JR_TOKEN;
-  if (product === 'admin' && group === 'user') return JR_ADMIN;
+  if (group === 'auth' && sub !== 'status') return 'jira-token';
+  if (product === 'admin' && group === 'user') return 'jira-admin';
   if (product !== 'jira') return null;
   if (group === 'workitem') {
     // A work item definition from a file may carry labels; --generate-json only writes a template.
-    if (sub === 'create' && (labelsRefused(values('l', 'label')) || values('', 'from-json').length)) return LABEL;
-    if (sub === 'create-bulk' && (values('', 'from-json').length || values('', 'from-csv').length)) return LABEL;
-    // acli does not say whether --labels keeps the labels it does not name, so of the risk labels an edit sets critical alone.
-    if (sub === 'edit' && riskLabelIn(values('l', 'labels').flatMap((v) => v.split(',')).filter((v) => !v.trim().toLowerCase().endsWith(':critical')))) return LABEL;
-    if (sub === 'edit' && (labelsRefused(values('l', 'labels')) || riskLabelIn(values('', 'remove-labels')) || values('', 'from-json').length)) return LABEL;
+    if (sub === 'create' && (labelsRefused(values('l', 'label')) || values('', 'from-json').length)) return 'jira-owner-label';
+    if (sub === 'create-bulk' && (values('', 'from-json').length || values('', 'from-csv').length)) return 'jira-owner-label';
+    // acli does not say whether --labels keeps the labels it does not name, so an edit that sets them may drop a risk label: it names the
+    // critical one, and no other class.
+    const set = values('l', 'labels').flatMap((v) => v.split(','));
+    const critical = (v: string) => v.trim().toLowerCase().endsWith(':critical') && riskLabelIn([v]);
+    if (sub === 'edit' && set.length && (!set.some(critical) || riskLabelIn(set.filter((v) => !critical(v))))) return 'jira-owner-label';
+    if (sub === 'edit' && (labelsRefused(values('l', 'labels')) || riskLabelIn(values('', 'remove-labels')) || values('', 'from-json').length)) return 'jira-owner-label';
     if (allow) return null;
-    if (['delete', 'archive'].includes(sub) || (sub === 'transition' && closing(values('s', 'status')))) return JR_REMOVAL;
-    if (sub === 'link' && fourth === 'create' && (closing(values('', 'type')) || values('', 'from-json').length || values('', 'from-csv').length)) return JR_REMOVAL;
-    if (sub === 'edit' && (values('d', 'description').length || values('', 'description-file').length)) return JR_BODY;
+    if (['delete', 'archive'].includes(sub) || (sub === 'transition' && closing(values('s', 'status')))) return 'jira-removal';
+    if (sub === 'link' && fourth === 'create' && (closing(values('', 'type')) || values('', 'from-json').length || values('', 'from-csv').length)) return 'jira-removal';
+    if (sub === 'edit' && (values('d', 'description').length || values('', 'description-file').length)) return 'jira-body';
     return null;
   }
-  return (group === 'project' && ['create', 'update', 'delete', 'archive', 'restore'].includes(sub)) || (group === 'field' && ['create', 'delete', 'cancel-delete'].includes(sub)) || (group === 'filter' && sub === 'change-owner') ? JR_ADMIN : null;
+  return (group === 'project' && ['create', 'update', 'delete', 'archive', 'restore'].includes(sub)) || (group === 'field' && ['create', 'delete', 'cancel-delete'].includes(sub)) || (group === 'filter' && sub === 'change-owner') ? 'jira-admin' : null;
 }
 
-// The category of one acli call (its words after acli), or null. It refuses what either reading refuses, as gh's judge does.
+// The rule of one acli call (its words after acli), or null. It refuses what either reading refuses, as gh's judge does.
 export function acliCategory(args: string[], command: string, allow: boolean) {
   return acliJudge(positionals(args, false), command, allow) ?? acliJudge(positionals(args, true), command, allow);
 }

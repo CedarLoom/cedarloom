@@ -1,10 +1,10 @@
-// The category of cedarloom backlog apply --apply (packages/watcher/src/backlog.mts applyPlan), or null: each approved action of its plan is judged as
+// The rule of cedarloom backlog apply --apply (packages/watcher/src/backlog.mts applyPlan), or null: each approved action of its plan is judged as
 // the issue call it makes. A session can write the plan and its approvals itself, so they are no owner's consent.
 import { readFileSync } from 'node:fs';
 import { isAbsolute, resolve } from 'node:path';
 import { resolveConfig } from '@cedarloom/config/resolve';
 import { optionValues, ownerLabel, readyLabel, riskLabelIn, risksNamed } from '@cedarloom/config/guard-calls';
-import { BODY, CLI_FILES, CLI_PACKAGE, fill, heldEdit, LABEL, PLAN_UNREAD, program, READY, REMOVAL, RUNNERS, shown, SPLIT } from '@cedarloom/config/guard-names';
+import { CLI_FILES, CLI_PACKAGE, fill, heldEdit, program, RUNNERS, shown, SPLIT } from '@cedarloom/config/guard-names';
 import { sessionFolder } from './git-push.mts';
 import { issueRef, type ReadyRef, UNREAD_REF } from './ready.mts';
 
@@ -58,22 +58,22 @@ export function backlogReadyRefs(args: string[]): ReadyRef[] {
 export const backlogRisks = (args: string[]) => labelled(args).flatMap(({ ref, add }) => risksNamed(add).map((label) => ({ ...ref, label })));
 
 // args: the words after backlog apply; allow: whether actions.removals passes a removal or body edit.
-export function backlogCategory(args: string[], allow: boolean): string | null {
+export function backlogCategory(args: string[], allow: boolean) {
   if (!applies(args)) return null;
   let repo: unknown;
   let actions: Action[];
   try {
     ({ repo, actions } = approved(args));
   } catch {
-    return PLAN_UNREAD;
+    return 'cedarloom-plan-unread';
   }
   const labels = actions.filter((a) => a.kind === 'labels');
   const added = labels.flatMap((a) => a.add ?? []);
-  if (ownerLabel(added) || riskLabelIn(labels.flatMap((a) => a.remove ?? []))) return LABEL;
-  if (!allow && actions.some((a) => a.kind === 'close' && a.reason !== 'completed')) return REMOVAL;
+  if (ownerLabel(added) || riskLabelIn(labels.flatMap((a) => a.remove ?? []))) return 'cedarloom-owner-label';
+  if (!allow && actions.some((a) => a.kind === 'close' && a.reason !== 'completed')) return 'github-removal';
   // Another tracker's plan edits stay refused, as its own calls do.
   for (const a of actions.filter((a) => a.kind === 'edit' && a.body !== undefined)) {
-    if ((resolveConfig({ project: null, repo: String(repo) }).providers.issues !== 'github' || heldEdit({ refs: [issueRef(`${String(repo)}#${String(a.issue)}`)], exact: [String(a.body)] })) && !allow) return BODY;
+    if ((resolveConfig({ project: null, repo: String(repo) }).providers.issues !== 'github' || heldEdit({ refs: [issueRef(`${String(repo)}#${String(a.issue)}`)], exact: [String(a.body)] })) && !allow) return 'github-body';
   }
-  return readyLabel(added) ? READY : null;
+  return readyLabel(added) ? 'cedarloom-ready' : null;
 }

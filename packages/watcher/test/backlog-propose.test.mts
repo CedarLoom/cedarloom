@@ -12,6 +12,8 @@ import {
   fileProposal,
   foldProposals,
   listProposals,
+  type Proposal,
+  type ProposalEvent,
   proposalsFile,
   readProposalEvents,
   recordProposals,
@@ -21,7 +23,7 @@ import {
 const BACKLOG_SCRIPT = fileURLToPath(new URL('../src/backlog.mts', import.meta.url));
 const PROPOSALS_SCRIPT = fileURLToPath(new URL('../src/proposals.mts', import.meta.url));
 
-const card = (issues, overrides = {}) => ({
+const card = (issues: number[], overrides: object = {}) => ({
   title: `Handle issues ${issues.join(',')}`,
   issues,
   why: 'Duplicate work across tickets.',
@@ -31,6 +33,14 @@ const card = (issues, overrides = {}) => ({
   body: 'Consolidate into one issue.',
   ...overrides,
 });
+
+const isThread = (v: unknown): v is { nodes: { body: unknown }[] } => typeof v === 'object' && v !== null && 'nodes' in v && Array.isArray(v.nodes);
+
+// The event, which is a proposal.created one.
+const created = (e: ProposalEvent | undefined) => {
+  assert.ok(e?.event === 'proposal.created');
+  return e;
+};
 
 test('backlog.mts and proposals.mts print --help and exit 0', () => {
   for (const script of [BACKLOG_SCRIPT, PROPOSALS_SCRIPT]) {
@@ -51,7 +61,7 @@ test('backlog propose writes proposal.created (origin: backlog) to proposals.jso
     proposals: [card([5, 2], { title: 'Merge #5 and #2' }), card([9], { title: 'Split #9' })],
   }));
 
-  const env = { ...process.env, XDG_STATE_HOME: stateHome, PATH: `${bin}${delimiter}${process.env.PATH}` };
+  const env = { ...process.env, XDG_STATE_HOME: stateHome, PATH: `${bin}${delimiter}${process.env['PATH']}` };
 
   // Dry run writes nothing
   const dry = spawnSync(process.execPath, [BACKLOG_SCRIPT, 'propose', inputFile, '--dry-run'], { env, encoding: 'utf8' });
@@ -67,18 +77,18 @@ test('backlog propose writes proposal.created (origin: backlog) to proposals.jso
   const expectedFp1 = 'd5908d724bca6e865ccce56c7d03033154771ff060eaf75c19c263b0c44d5c23';
   const expectedFp2 = '52f1fe26a7253e854d018e9a6f4dcb0ada20b1f94bb65a09f33ee42396177140';
   assert.equal(out.file, join(stateHome, 'cedarloom', 'watcher', 'proposals.jsonl'));
-  assert.deepEqual(out.added.map((a) => a.fingerprint), [expectedFp1, expectedFp2]);
+  assert.deepEqual(out.added.map((a: Proposal) => a.fingerprint), [expectedFp1, expectedFp2]);
   assert.deepEqual(out.skipped, []);
 
   const events = readProposalEvents(proposalsFile(env));
   assert.equal(events.length, 2);
-  assert.equal(events[0].event, 'proposal.created');
-  assert.equal(events[0].origin, 'backlog');
-  assert.equal(events[0].fingerprint, expectedFp1);
-  assert.deepEqual(events[0].issues, [2, 5]);
-  assert.equal(events[1].event, 'proposal.created');
-  assert.equal(events[1].origin, 'backlog');
-  assert.equal(events[1].fingerprint, expectedFp2);
+  assert.equal(events[0]!.event, 'proposal.created');
+  assert.equal(created(events[0]).origin, 'backlog');
+  assert.equal(created(events[0]).fingerprint, expectedFp1);
+  assert.deepEqual(created(events[0]).issues, [2, 5]);
+  assert.equal(events[1]!.event, 'proposal.created');
+  assert.equal(created(events[1]).origin, 'backlog');
+  assert.equal(created(events[1]).fingerprint, expectedFp2);
 
   // Reordering issues or changing title/case yields the exact same fingerprint and is skipped
   const reorderedFile = join(stateHome, 'proposals-reordered.json');
@@ -105,7 +115,7 @@ test('dismissing a proposal suppresses its fingerprint permanently across future
   const { proposals } = parseProposals({ repo: 'acme/app', proposals: [card([3, 1])] });
   const first = recordProposals({ origin: 'backlog', repo: 'acme/app', items: proposals, now: t1, file });
   assert.equal(first.added.length, 1);
-  const id = first.added[0].id;
+  const id = first.added[0]!.id;
 
   const dismissed = dismissProposal({ id, reason: 'duplicate of roadmap', now: t2, file });
   assert.equal(dismissed.status, 'dismissed');
@@ -115,13 +125,13 @@ test('dismissing a proposal suppresses its fingerprint permanently across future
   assert.deepEqual(listProposals({ file }), []);
   const all = listProposals({ status: 'dismissed', file });
   assert.equal(all.length, 1);
-  assert.equal(all[0].dismissReason, 'duplicate of roadmap');
+  assert.equal(all[0]!.dismissReason, 'duplicate of roadmap');
 
   // Re-proposing same issue cluster is permanently suppressed
   const second = recordProposals({ origin: 'backlog', repo: 'acme/app', items: proposals, now: t3, file });
   assert.deepEqual(second.added, []);
   assert.equal(second.skipped.length, 1);
-  assert.equal(second.skipped[0].why, 'suppressed (dismissed)');
+  assert.equal(second.skipped[0]!.why, 'suppressed (dismissed)');
 
   // Filing or re-dismissing a dismissed proposal is refused
   assert.throws(() => dismissProposal({ id, file }), /already dismissed/);
@@ -132,18 +142,18 @@ test('restoring a dismissed proposal opens it again, and an open one is refused'
   const dir = mkdtempSync(join(tmpdir(), 'propose-restore-'));
   const file = join(dir, 'proposals.jsonl');
   const { proposals } = parseProposals({ repo: 'acme/app', proposals: [card([7])] });
-  const id = recordProposals({ origin: 'backlog', repo: 'acme/app', items: proposals, now: new Date('2026-12-16T09:00:00Z'), file }).added[0].id;
+  const id = recordProposals({ origin: 'backlog', repo: 'acme/app', items: proposals, now: new Date('2026-12-16T09:00:00Z'), file }).added[0]!.id;
   dismissProposal({ id, now: new Date('2026-12-16T09:05:00Z'), file });
 
   assert.equal(restoreProposal({ id, now: new Date('2026-12-16T09:10:00Z'), file }).status, 'open');
   const [open] = listProposals({ file });
-  assert.equal(open.id, id);
-  assert.equal(open.updatedAt, '2026-12-16T09:10:00.000Z');
+  assert.equal(open!.id, id);
+  assert.equal(open!.updatedAt, '2026-12-16T09:10:00.000Z');
   assert.throws(() => restoreProposal({ id, file }), /is open, not dismissed/);
 
   // Dismissed as fixed, it is replaced by its recurrence, which restore leaves to the recurrence.
   dismissProposal({ id, type: 'fixed', now: new Date('2026-12-16T09:15:00Z'), file });
-  const next = recordProposals({ origin: 'backlog', repo: 'acme/app', items: proposals, now: new Date('2026-12-16T09:20:00Z'), file }).added[0].id;
+  const next = recordProposals({ origin: 'backlog', repo: 'acme/app', items: proposals, now: new Date('2026-12-16T09:20:00Z'), file }).added[0]!.id;
   assert.throws(() => restoreProposal({ id, file }), new RegExp(`was replaced by ${next}`));
 });
 
@@ -155,10 +165,10 @@ test('filing an open proposal creates a tracker issue via IssueProvider, appends
     proposals: [card([4], { title: 'Close obsolete feature', removal: true, body: 'Remove deprecated hook.' })],
   });
   const created = recordProposals({ origin: 'backlog', repo: 'acme/app', items: proposals, now: new Date('2026-12-16T09:00:00Z'), file });
-  const id = created.added[0].id;
+  const id = created.added[0]!.id;
 
-  const calls = [];
-  const fakeGh = (args, input) => {
+  const calls: { args: string[]; input: string | undefined }[] = [];
+  const fakeGh = (args: string[], input?: string) => {
     calls.push({ args, input });
     if (args[0] === 'issue' && args[1] === 'create') return 'https://github.com/acme/app/issues/88\n';
     throw new Error(`unexpected gh ${args.join(' ')}`);
@@ -169,18 +179,18 @@ test('filing an open proposal creates a tracker issue via IssueProvider, appends
   assert.equal(filed.issue, 88);
   assert.equal(filed.url, 'https://github.com/acme/app/issues/88');
   assert.equal(calls.length, 1);
-  assert.match(calls[0].input, /Remove deprecated hook\./);
-  assert.match(calls[0].input, /cl:removal-ok/);
+  assert.match(calls[0]!.input!, /Remove deprecated hook\./);
+  assert.match(calls[0]!.input!, /cl:removal-ok/);
 
   // Folded state records filed metadata; double filing and re-proposing are prevented
   const folded = foldProposals(readProposalEvents(file));
   assert.equal(folded.length, 1);
-  assert.equal(folded[0].status, 'filed');
-  assert.equal(folded[0].issue, 88);
+  assert.equal(folded[0]!.status, 'filed');
+  assert.equal(folded[0]!.issue, 88);
   assert.throws(() => fileProposal({ id, gh: fakeGh, file }), /already filed/);
   const again = recordProposals({ origin: 'backlog', repo: 'acme/app', items: proposals, file });
   assert.deepEqual(again.added, []);
-  assert.equal(again.skipped[0].why, 'already filed as #88');
+  assert.equal(again.skipped[0]!.why, 'already filed as #88');
 
   // Verify JSONL has exactly proposal.created followed by proposal.filed
   const rawLines = readFileSync(file, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
@@ -195,7 +205,7 @@ test('proposals.jsonl rejects malformed proposal events on read and empty URLs o
 
   const goodFile = join(dir, 'good.jsonl');
   const { proposals } = parseProposals({ repo: 'acme/app', proposals: [card([7])] });
-  const id = recordProposals({ origin: 'backlog', repo: 'acme/app', items: proposals, file: goodFile }).added[0].id;
+  const id = recordProposals({ origin: 'backlog', repo: 'acme/app', items: proposals, file: goodFile }).added[0]!.id;
   assert.throws(() => fileProposal({ id, file: goodFile, gh: () => '' }), /returned no issue URL/);
 });
 
@@ -205,7 +215,7 @@ test('packages/watcher/src/backlog.mts fetch stops on RATE_LIMIT without retry a
   const inv = fetchIssues('acme/app', 'open', limited, () => new Date('2026-12-16T09:00:00Z'));
   assert.equal(calls, 1);
   assert.equal(inv.complete, false);
-  assert.match(inv.failures[0].error, /API rate limit exceeded/);
+  assert.match(inv.failures[0]!.error, /API rate limit exceeded/);
 
   const filtered = trustedOnly([
     { number: 1, title: 'Trusted', body: 'ok', author: { login: 'owner' }, editors: [], comments: { nodes: [{ author: { login: 'outsider' }, editors: [], body: 'evil' }, { author: { login: 'owner' }, editors: [], body: 'note' }, { author: { login: 'owner' }, editors: [{ author: 'outsider', association: 'NONE' }], body: 'changed' }] } },
@@ -214,10 +224,14 @@ test('packages/watcher/src/backlog.mts fetch stops on RATE_LIMIT without retry a
     // Its provider lists no editors, so it is read by itself.
     { number: 4, title: 'Listed', body: 'listed', author: { login: 'owner' }, comments: { nodes: [{ author: { login: 'owner' }, body: 'listed' }] } },
   ], issueTrust({ repo: 'acme/app', home: 'acme/app', cfg: { trustedAuthors: [], providers: { issues: 'gitlab', repository: 'gitlab' } }, writes: (login) => login === 'owner' }), {
-    read: () => ({ author: 'owner', association: 'NONE', editors: [], title: 'Read', body: 'read', at: '', url: '' }),
+    read: () => ({ author: 'owner', association: 'NONE', editors: [], number: 4, title: 'Read', state: 'OPEN', labels: [], repo: 'acme/app', pullRequest: false, body: 'read', at: '', url: '' }),
     comments: () => [{ author: 'owner', association: 'NONE', editors: [{ author: 'outsider', association: 'NONE' }], body: 'read', at: '', url: '' }],
   }, 'acme/app');
-  assert.deepEqual(filtered.map((i) => [i.title, i.body, i.comments.nodes.map((c) => c.body)]), [['Trusted', 'ok', [null, 'note', null]], [null, null, []], [null, null, []], ['Read', 'read', [null]]]);
+  assert.deepEqual(filtered.map((i) => {
+    const comments = i['comments'];
+    assert.ok(isThread(comments));
+    return [i['title'], i['body'], comments.nodes.map((c) => c.body)];
+  }), [['Trusted', 'ok', [null, 'note', null]], [null, null, []], [null, null, []], ['Read', 'read', [null]]]);
 });
 
 test('packages/watcher/src/backlog.mts preview and applyPlan handle dry-run and defer (cl:deferred)', () => {
@@ -233,20 +247,21 @@ test('packages/watcher/src/backlog.mts preview and applyPlan handle dry-run and 
   const dry = preview(p, []);
   assert.deepEqual(dry.map((a) => [a.id, a.status]), [['a1', 'would run'], ['a2', 'not approved']]);
 
-  const issue = { state: 'OPEN', stateReason: null, updatedAt: PLANNED, title: 'T', body: 'B', labels: [], milestone: null, comments: [] };
-  const gh = (args) => {
+  const labels: { name: string }[] = [];
+  const issue = { state: 'OPEN', stateReason: null, updatedAt: PLANNED, title: 'T', body: 'B', labels, milestone: null, comments: [] };
+  const gh = (args: string[]) => {
     if (args[1] === 'user') return 'me\n';
     if (args[0] === 'repo') return 'WRITE\n';
     if (args[0] === 'api') return '';
     if (args[1] === 'view') return JSON.stringify(issue);
     if (args[1] === 'edit') {
-      issue.labels.push({ name: args[args.indexOf('--add-label') + 1] });
+      issue.labels.push({ name: args[args.indexOf('--add-label') + 1]! });
       issue.updatedAt = '2026-12-01T09:00:01Z';
       return '';
     }
     throw new Error(`unexpected ${args.join(' ')}`);
   };
-  const recorded = [];
+  const recorded: object[] = [];
   const res = applyPlan(p, [], { gh, now: () => new Date('2026-12-01T10:00:00Z'), record: (e) => recorded.push(e) });
   assert.deepEqual(res.done, ['a1']);
   assert.deepEqual(res.notApproved, ['a2']);

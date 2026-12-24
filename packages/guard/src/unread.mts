@@ -1,5 +1,5 @@
 // Whether the shell builds a call in a form no judge reads.
-import { program, SHELL_UNREAD, shown, SPLIT } from '@cedarloom/config/guard-names';
+import { program, shown, SPLIT } from '@cedarloom/config/guard-names';
 import { GIT_VALUES } from './commands.mts';
 import { REPLY } from './github.mts';
 import { CLIENTS } from './http.mts';
@@ -10,7 +10,7 @@ const COMMAND_WORDS: Record<string, number> = { gh: 2, glab: 2, gt: 2, fj: 2, te
 const OPTION_VALUES: Record<string, Set<string>> = { gh: new Set(['-R', '--repo']), glab: new Set(['-R', '--repo']), gt: new Set(['-R', '--repo', '--host', '--remote', '--cwd']), tea: new Set(['-r', '--repo', '-l', '--login', '-R', '--remote']), git: GIT_VALUES };
 // The command words of the calls that only read, whatever options they get.
 const READS = new Set(['view', 'list', 'ls', 'status', 'diff', 'checks', 'show', 'search', 'watch']);
-// SHELL_UNREAD for a call the shell builds in a form no judge reads, else null:
+// shell-unread for a call the shell builds in a form no judge reads, else null:
 // - a program an unquoted expansion fills in, which may hold a whole command line;
 // - before a host CLI's last command word, a word the shell may split, or a command word it fills in (an option the guard does not know
 //   to take a value takes none, so a filled word after it is a command word);
@@ -20,18 +20,18 @@ const READS = new Set(['view', 'list', 'ls', 'status', 'diff', 'checks', 'show',
 // shortcut: a quoted "$value" stays one word and passes, though it may be one option (--add-label=x); refuse it too if sessions build options so.
 export function shellCategory(words: string[]) {
   const [first = '', ...args] = words;
-  if (first.includes(SPLIT)) return SHELL_UNREAD;
+  if (first.includes(SPLIT)) return 'shell-unread';
   const name = program(first);
   const depth = COMMAND_WORDS[name];
-  if (depth === undefined) return name in CLIENTS && args.some((w) => w.includes(SPLIT)) && !(name === 'curl' && readsOnly(args, CURL_WRITES)) ? SHELL_UNREAD : null;
+  if (depth === undefined) return name in CLIENTS && args.some((w) => w.includes(SPLIT)) && !(name === 'curl' && readsOnly(args, CURL_WRITES)) ? 'shell-unread' : null;
   const command: string[] = [];
   let k = 0;
   while (k < args.length && command.length < depth) {
     const w = args[k++]!;
-    if (w.includes(SPLIT) && (name !== 'git' || !w.startsWith('-'))) return SHELL_UNREAD;
+    if (w.includes(SPLIT) && (name !== 'git' || !w.startsWith('-'))) return 'shell-unread';
     if (w.startsWith('-')) {
       if (!w.includes('=') && OPTION_VALUES[name]?.has(w)) {
-        if (name !== 'git' && (args[k] ?? '').includes(SPLIT)) return SHELL_UNREAD;
+        if (name !== 'git' && (args[k] ?? '').includes(SPLIT)) return 'shell-unread';
         k++;
       }
       continue;
@@ -39,10 +39,10 @@ export function shellCategory(words: string[]) {
     command.push(w);
     if (['api', 'rest', 'invoke'].includes(w)) break;
   }
-  if (command.some(filled)) return SHELL_UNREAD;
+  if (command.some(filled)) return 'shell-unread';
   if (name === 'git' || command.some((w) => READS.has(w))) return null;
   const rest = args.slice(k);
-  return rest.some((w) => w.includes(SPLIT)) && !(name === 'gh' && command[0] === 'api' && (readsOnly(rest, GH_WRITES) || namedWrite(rest))) ? SHELL_UNREAD : null;
+  return rest.some((w) => w.includes(SPLIT)) && !(name === 'gh' && command[0] === 'api' && (readsOnly(rest, GH_WRITES) || namedWrite(rest))) ? 'shell-unread' : null;
 }
 // Whether a request only reads: no option that writes, and each word the shell may split starts as written and is filled by plain variables
 // alone, an id or a name within a path, or names curl's output file. A variable that stands alone, a substitution and a word that starts with one may be an option.

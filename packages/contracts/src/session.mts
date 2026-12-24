@@ -67,6 +67,8 @@ export type WorkerTools = {
   removeFolderImages: (parents: string[], engines: string[], now: number) => { images: string[]; kept: string[] };
   engine: (file: string, args: string[]) => string;
   operations: (worktree: string, git: Git) => string[];
+  // Whether the worktree of the job folder id of root lies, by its real path, where a start makes one: in the state folder or beside its clone; null: elsewhere.
+  placed: (root: string, id: string, job: { repo: string; worktree: string }) => 'state' | 'clone' | null;
   hiddenFiles: (git: Git) => number;
   clearRun: (worktree: string) => void;
   excludeIn: (worktree: string, excluded: string[]) => void;

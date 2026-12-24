@@ -1,11 +1,10 @@
 name: Skills pin auto-merge
 
-# On a pull request from skills-pin/<version> of this repository, turns on auto-merge (squash) when it changes the pin files
-# alone, each to what `node .github/scripts/skills-pin.mjs plan` writes for its release; the ruleset then merges it once `check` is
-# green. Any other change turns auto-merge off, also when the owner turned it on: the owner turns it on again after the last push.
-# Auto-merge is asked for the head commit the run checked; a later push runs this job again and cancels this one, and a run turns
-# auto-merge off only while the head is still the one it checked. The script runs from the default branch and reads the pull request
-# through the API: its commits never reach the runner.
+# skills-pin.yml turns auto-merge (squash) on for its pull request with the release App's token. On a pull request from
+# skills-pin/<version> of this repository that changes more than the pin files, each to what `node .github/scripts/skills-pin.mjs plan`
+# writes for its release, this turns auto-merge off, also when the owner turned it on: the owner turns it on again after the last push.
+# A run turns it off only while the head is still the one it checked; a later push runs this job again and cancels this one. The script
+# runs from the default branch and reads the pull request through the API: its commits never reach the runner.
 on:
   pull_request:
     types: [opened, reopened, synchronize]
@@ -33,15 +32,12 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26.13.0
-      - name: Turn auto-merge on for a change of the pin alone
+      - name: Turn auto-merge off for more than the pin
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           PR_ID: ${{ github.event.pull_request.node_id }}
           GH_TOKEN: ${{ github.token }}
-          ENABLE: >-
-            mutation($id: ID!, $head: GitObjectID!) { enablePullRequestAutoMerge(input: {pullRequestId: $id,
-            mergeMethod: SQUASH, expectedHeadOid: $head}) { clientMutationId } }
           DISABLE: >-
             mutation($id: ID!) { disablePullRequestAutoMerge(input: {pullRequestId: $id}) { clientMutationId } }
           STATE: >-
@@ -57,6 +53,4 @@ jobs:
             # A newer head is a newer run's to judge.
             on=$(gh api graphql -f id="$PR_ID" -f query="$STATE" --jq ".data.node.autoMergeRequest != null and .data.node.headRefOid == \"$HEAD_SHA\"")
             if [ "$on" = true ]; then gh api graphql -f id="$PR_ID" -f query="$DISABLE" > /dev/null && echo "Turned auto-merge off."; fi
-            exit 0
           fi
-          gh api graphql -f id="$PR_ID" -f head="$HEAD_SHA" -f query="$ENABLE"

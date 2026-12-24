@@ -1,7 +1,8 @@
 // Judges a shell command: the first rule one of its calls breaks, as the refusal, or what it passes that a log keeps.
 import type { Guarded } from '@cedarloom/config/config';
 import { ownersRead } from '@cedarloom/config/guard-calls';
-import { BODY, type BodyEdit, collectingEdits, COMMENT, HOST_SWITCH, LABEL, LABEL_UNREAD, NEXT, OWNER_FILE, passingFor, PLAN_UNREAD, READY, RELAXED, REMOVAL, REMOVALS, SHELL_UNREAD, shown, SPLIT } from '@cedarloom/config/guard-names';
+import { type BodyEdit, collectingEdits, passingFor, SPLIT } from '@cedarloom/config/guard-names';
+import { passedBy, type RuleId, RULES } from '@cedarloom/config/guard-rules';
 import type { readyDecision } from '@cedarloom/config/ready-label';
 import { unreadPlan } from './backlog.mts';
 import { type Edited, type Old, readEdits } from './body-edit.mts';
@@ -14,6 +15,7 @@ import { logged } from './logged.mts';
 import { disk, namesOwnerFile } from './owner-files.mts';
 import { type Added, riskRefs } from './ready-call.mts';
 import { reads } from './reads.mts';
+import { refuse, type Refused } from './texts.mts';
 import { shellCategory } from './unread.mts';
 
 // The refusal for a tool command with the values it gives its own variables written out (known-values.mts): what any of its texts is refused for.
@@ -24,24 +26,31 @@ export async function refusal(command: string, ...[allow, consent, ready, read, 
   const olds = new Map<string, Old>();
   for (const text of known(command, env, cwd ?? '.')) {
     const one = await textRefusal(text, allow, consent, ready, read, comment, env, cwd, until, olds);
-    if (one.reason) return one;
+    if (one.refused) return one;
     found.push(one);
   }
   const once = <T,>(things: T[]) => [...new Map(things.map((t) => [JSON.stringify(t), t])).values()];
-  return { reason: null, removals: once(found.flatMap((f) => f.removals)), readied: once(found.flatMap((f) => f.readied)), edited: once(found.flatMap((f) => f.edited ?? [])) };
+  return { refused: null, removals: once(found.flatMap((f) => f.removals)), readied: once(found.flatMap((f) => f.readied)), edited: once(found.flatMap((f) => f.edited)) };
 }
 type Tail<F extends (first: string, ...rest: never[]) => unknown> = Parameters<F> extends [string, ...infer R] ? R : never;
 
-// The refusal for one text of a tool command, or null, and each removal it lets through because allow passes its action (guard-names.mts RELAXED;
+// A change of labels while no owner's label was read, which counts every label: the label rule refuses it and says why.
+const LABEL_UNREAD = { description: 'a label change while the CedarLoom config could not be read', reason: "Until the config loads, every label change the guard reads is refused, whichever label it names; an owner's label stays refused after that. Fix the config error `cedarloom doctor` names, or update the CedarLoom plugin where the config holds keys it does not know." };
+const stop = (...of: Parameters<typeof refuse>): Found => ({ refused: refuse(...of), removals: [], readied: [], edited: [] });
+type Found = { refused: Refused | null; removals: string[]; readied: ReturnType<typeof readyDecision>['passes']; edited: Edited[] };
+const setsLabel = (id: RuleId) => id.endsWith('-owner-label') || RULES[id].action === 'ready';
+const isRemoval = (id: RuleId | null) => id !== null && RULES[id].action === 'removals';
+
+// The refusal for one text of a tool command, or null, and each removal it lets through because allow passes its action (guard-rules.mts action;
 // actions.<action> in every watched repository, packages/config/src/hook-settings.mts hookSettings). consent: whether the owner consented to the command's
 // removal. read: gets the command's calls, for the action log. comment: the call that posts an agent's comment unmarked. until: when the lookups of old texts end; olds: those read.
-async function textRefusal(command: string, allow: (action: Guarded, thing?: string | null) => boolean, consent: (calls: string[][]) => Promise<boolean>, ready: (words: string[], added: Added) => ReturnType<typeof readyDecision>, read: string[][], comment: (command: string, calls: string[][]) => string[] | undefined, env: NodeJS.ProcessEnv = process.env, cwd = '.', until = Infinity, olds = new Map<string, Old>()) {
+async function textRefusal(command: string, allow: (action: Guarded, thing?: string | null) => boolean, consent: (calls: string[][]) => Promise<boolean>, ready: (words: string[], added: Added) => ReturnType<typeof readyDecision>, read: string[][], comment: (command: string, calls: string[][]) => string[] | undefined, env: NodeJS.ProcessEnv = process.env, cwd = '.', until = Infinity, olds = new Map<string, Old>()): Promise<Found> {
   const removals = new Set<string>();
   // The calls that edit an issue's or a pull request's text, each with its edits (heldEdit).
   const edits: { words: string[]; held: BodyEdit[] }[] = [];
   folder(cwd);
   // The ready decision of each call as written: every shell reading gives the call again, and gh reads an issue once for it.
-  const readied = new Map<string, { words: string[]; decided: ReturnType<typeof ready> }>();
+  const readied = new Map<string, { rule: RuleId; words: string[]; decided: ReturnType<typeof ready> }>();
   // marked: each call's words with the SPLIT marks, which shellCategory reads; calls: as the judges read them.
   const { calls: marked, redirects, written } = readCalls(command);
   const calls = marked.map((words) => words.map((w) => w.replaceAll(SPLIT, '')));
@@ -49,14 +58,11 @@ async function textRefusal(command: string, allow: (action: Guarded, thing?: str
   await loadForges(marked);
   const writes = WRITE_REDIRECT.test(command.replace(QUIET_REDIRECT, ''));
   const plan = unreadPlan(command, marked, reads, writes);
-  if (plan) return { reason: `CedarLoom guard refused ${PLAN_UNREAD}: \`${shown(plan.join(' ')).slice(0, 120)}\`. ${NEXT[PLAN_UNREAD]}`, removals: [], readied: [] };
+  if (plan) return stop('cedarloom-plan-unread', plan.join(' '));
   const keys = disk();
-  if (namesOwnerFile(command, calls, redirects, cwd, env, keys) && (writes || calls.some((words) => !reads(words)))) {
-    return { reason: `CedarLoom guard refused ${OWNER_FILE}: \`${shown(command).slice(0, 120)}\`. ${NEXT[OWNER_FILE]}`, removals: [], readied: [] };
-  }
-  if (switchedByShell(command, calls, written, cwd, env, keys)) {
-    return { reason: `CedarLoom guard refused ${HOST_SWITCH}: \`${shown(command).slice(0, 120)}\`. ${NEXT[HOST_SWITCH]}`, removals: [], readied: [] };
-  }
+  const owned = namesOwnerFile(command, calls, redirects, cwd, env, keys);
+  if (owned && (writes || calls.some((words) => !reads(words)))) return stop(owned, command);
+  if (switchedByShell(command, calls, written, cwd, env, keys)) return stop('guard-switch', command);
   for (const [n, words] of calls.entries()) {
     const judge = judgeOf(marked[n]!);
     const held: BodyEdit[] = [];
@@ -65,31 +71,31 @@ async function textRefusal(command: string, allow: (action: Guarded, thing?: str
     // Only a removal, a release, a run or a config edit reads the actions, which resolves the config; passed, the call is judged again
     // with the passes, which go on to the rest of the call: what else it holds is still refused.
     // The strict reading names no thing: its pass reads the action's row alone, and the judge again each thing against its lists.
-    const pass = (category: string, thing?: string) => RELAXED[category] !== undefined && allow(RELAXED[category], thing);
-    const again = strict !== null && (REMOVALS.has(strict) || (RELAXED[strict] !== undefined && allow(RELAXED[strict], null)));
+    const pass = (id: RuleId, thing?: string) => { const action = passedBy(id); return action !== undefined && action !== 'removals' && allow(action, thing); };
+    const row = strict && passedBy(strict);
+    const again = row === 'removals' || (row != null && allow(row, null));
     const allowed = again && allow('removals');
     const rejudge = (removals: boolean) => collectingEdits([], () => passingFor(pass, () => judge?.(words.slice(1), command, removals) ?? null));
     const found = again ? rejudge(allowed) : strict;
-    if (found === REMOVAL && (await consent(calls))) continue;
+    if (found === 'github-removal' && (await consent(calls))) continue;
     // The ready label passes where actions.ready answers other than ask for each issue the call names, at its class.
     let passed = false;
-    if (found === READY) {
+    if (found && RULES[found].action === 'ready') {
       const text = logged(words);
       const decided = readied.get(text)?.decided ?? ready(words, new Map());
-      readied.set(text, { words, decided });
+      readied.set(text, { rule: found, words, decided });
       passed = !decided.refused;
     }
     // A label refused because no owner's label was read names the unread config, not an owner's label.
-    const named = passed ? null : (found === LABEL || found === READY) && !ownersRead() ? LABEL_UNREAD : found;
-    if (named) return { reason: `CedarLoom guard refused ${named}: \`${shown(words.join(' ')).slice(0, 120)}\`. ${NEXT[named] ?? 'The owner does this themselves.'}`, removals: [], readied: [] };
+    if (found && !passed) return stop(found, words.join(' '), !ownersRead() && setsLabel(found) ? LABEL_UNREAD : undefined);
     // A removal it passed, logged: the one the strict reading found, or one a passed release or run stood before.
-    if (allowed && (REMOVALS.has(strict ?? '') || REMOVALS.has(rejudge(false) ?? ''))) removals.add(logged(words));
+    if (allowed && (isRemoval(strict) || isRemoval(rejudge(false)))) removals.add(logged(words));
   }
   const plain = comment(command, calls);
-  if (plain) return { reason: `CedarLoom guard refused ${COMMENT}: \`${shown(plain.join(' ')).slice(0, 120)}\`. ${NEXT[COMMENT]}`, removals: [], readied: [] };
+  if (plain) return stop('comment-unmarked', plain.join(' '));
   // A call no judge refused but the shell builds unread, after the judges' refusals, which name more.
   const unread = calls.find((_, n) => shellCategory(marked[n]!) !== null);
-  if (unread) return { reason: `CedarLoom guard refused ${SHELL_UNREAD}: \`${shown(unread.join(' ')).slice(0, 120)}\`. ${NEXT[SHELL_UNREAD]}`, removals: [], readied: [] };
+  if (unread) return stop('shell-unread', unread.join(' '));
   // Last, as it asks GitHub for each item's old text.
   const edited = new Map<string, Edited>();
   const shell = { command, calls, reads, cwd, olds, until };
@@ -97,7 +103,7 @@ async function textRefusal(command: string, allow: (action: Guarded, thing?: str
     const read = readEdits(held, shell);
     if (read) for (const e of read) edited.set(JSON.stringify(e), e);
     else if (allow('removals')) removals.add(logged(words));
-    else return { reason: `CedarLoom guard refused ${BODY}: \`${shown(words.join(' ')).slice(0, 120)}\`. ${NEXT[BODY]}`, removals: [], readied: [] };
+    else return stop('github-body', words.join(' '));
   }
   // A risk label the command adds counts beside the ready label, in whatever order the two stand; one on an issue the guard cannot tell counts for each.
   let added: Added = new Map();
@@ -109,12 +115,12 @@ async function textRefusal(command: string, allow: (action: Guarded, thing?: str
       else if (edits && !created) added = null;
     }
   }
-  for (const [text, { words }] of added?.size === 0 ? [] : readied) {
+  for (const [text, { rule, words }] of added?.size === 0 ? [] : readied) {
     const decided = ready(words, added);
-    if (decided.refused) return { reason: `CedarLoom guard refused ${READY}: \`${shown(words.join(' ')).slice(0, 120)}\`. ${NEXT[READY]}`, removals: [], readied: [] };
-    readied.set(text, { words, decided });
+    if (decided.refused) return stop(rule, words.join(' '));
+    readied.set(text, { rule, words, decided });
   }
-  return { reason: null, removals: [...removals], readied: [...readied.values()].flatMap(({ decided }) => (decided.refused ? [] : decided.passes)), edited: [...edited.values()] };
+  return { refused: null, removals: [...removals], readied: [...readied.values()].flatMap(({ decided }) => (decided.refused ? [] : decided.passes)), edited: [...edited.values()] };
 }
 
 const QUIET_REDIRECT = />&\d+|>\s*\/dev\/null\b/g;

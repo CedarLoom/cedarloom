@@ -42,7 +42,7 @@ export function clonedRepo(root: string) {
 // clone at origin/HEAD, beside the clone: its id, worktree and git folder.
 export function plainJob(state: string, clone: string) {
   const id = randomUUID();
-  const worktree = `${clone}-${id.slice(0, 8)}`;
+  const worktree = `${clone}.worktrees/slot-${id.slice(0, 8)}`;
   gitAt(clone)('worktree', 'add', '-q', '--detach', worktree, 'origin/HEAD');
   const dir = join(state, 'cedarloom', 'session', 'plain', id);
   mkdirSync(dir, { recursive: true });

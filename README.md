@@ -30,7 +30,7 @@ It is one free plugin. You install it inside Claude Code; there is no separate a
 
    The first two lines add CedarLoom's plugin marketplaces (`@cedarloom/skills` and `cedarloom`); the third installs `cedarloom` and its `cedarloom-skills` dependency. When the install asks for a scope, "user" turns the plugin on in every project on this computer.
 3. Run `/reload-plugins`, or start a new session. Type `/cedarloom:` or `/cedarloom-skills:` to see the new commands.
-4. Ask for a change as you normally would, for example `Fix the broken link in the README`.
+4. Type `/workflow` with a change, for example `/workflow Fix the broken link in the README`. The guide [Your first change with CedarLoom](https://cedarloom.github.io/cedarloom/guides/your-first-change) takes you through one.
 5. Optional, once per repository: run `cedarloom setup` in its folder ([command](docs/cli/setup.md)). It shows one plan for this computer and the repository: the CedarLoom settings your user config lacks, with the suggested model roles for the agents it finds, the repository for the watcher and its labels. It changes nothing until you approve, then warns about unsafe settings. `/setup` runs it as one guided sequence: it finds what is missing on this computer and offers to install it, asks which areas to set up (CedarLoom's settings, sandbox, issue tracker, models, review bots, rules, dev container, `AGENTS.md`, releases) and in which scope (user, project or local, as in Claude Code), then asks only the questions your answers open. `/setup <area>` starts with that area, such as `agents-md`, `devcontainer` or `release`.
 
 ## What happens next
@@ -69,10 +69,11 @@ You can just describe a task. These commands start a specific kind of work:
 
 The orchestration part of the plugin starts a Claude Code, Codex or Antigravity worker for each issue you hand it, headless unless you pick another session provider, and its watcher looks after the pull requests.
 
-1. Start the [watcher](docs/watcher/index.md) with `cedarloom start` for a repository it watches: the default trigger `implement` is on, so an issue you label ready gets a run of the Implement flow at every risk class, which picks the build model by risk ([`flow.triggers.implement`](docs/watcher/config.md#flowtriggers)). Switch it off with `flow.triggers.implement.enabled` `false`.
-2. Mark an issue with the ready label (`cl:ready-for-agent` by default), yourself or through `/assistant`. The watcher starts one worker for it ([Ready issues](docs/watcher/start-order.md#ready-issues)).
-3. Each worker builds its issue in its own worktree and opens a pull request. On the Implement with review flow, fresh review subagents check the change first.
-4. The watcher follows up on failed checks and review comments, posts a worker's question on its pull request, and merges only where you turned `merge` on in your user config. It never merges a change to a sensitive path, or one that deletes a JS or TS test file or adds `.only(` or `.skip(` to one ([limits](docs/watcher/follow-ups.md#sensitive-paths)), and it holds or times each merge by a [merge grade](docs/watcher/follow-ups.md#merge-grade). Releases always stay yours. Switch the default trigger `maintain` or `backlog` on and it also runs that audit on its schedule.
+Step by step, from the setup to the first pull request: [Let CedarLoom build your tickets](https://cedarloom.github.io/cedarloom/guides/let-cedarloom-build-your-tickets).
+
+- An issue with the ready label (`cl:ready-for-agent` by default) starts one worker ([Ready issues](docs/watcher/start-order.md#ready-issues)). The trigger `implement` does this and is on; `flow.triggers.implement.enabled` `false` switches it off ([`flow.triggers`](docs/watcher/config.md#flowtriggers)).
+- The watcher merges only where you turned `merge` on in your user config, never a change to a [sensitive path](docs/watcher/follow-ups.md#sensitive-paths), and it holds or times each merge by a [merge grade](docs/watcher/follow-ups.md#merge-grade). Releases always stay yours.
+- With the trigger `maintain` or `backlog` on, it also runs that audit on its schedule.
 
 The Implement flow (`builtin/implement`) builds an issue by its labels: without a risk label a short model call sets one first and asks you where the text is too thin ([Triage and refine](docs/watcher/start-order.md#triage-and-refine)), then one worker builds by the repository's own rules, with no spec, review, fix round or recheck before the pull request. To run the Implement with review flow (`builtin/implement-review`) for every issue, set it with `cedarloom config set flow.default builtin/implement-review`; for some issues, add a [`flow.select`](docs/watcher/config.md#flowselect) rule.
 

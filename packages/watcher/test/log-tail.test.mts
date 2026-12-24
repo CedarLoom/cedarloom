@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { tail } from '../src/log-tail.mts';
 
-const file = (content) => {
+const file = (content: string) => {
   const path = join(mkdtempSync(join(tmpdir(), 'log-tail-')), 'output.jsonl');
   writeFileSync(path, content);
   return path;

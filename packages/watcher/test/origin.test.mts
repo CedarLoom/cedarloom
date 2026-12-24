@@ -6,11 +6,11 @@ import { test } from 'node:test';
 
 // One state folder per test file: the watcher reads XDG_STATE_HOME once, on import.
 const root = mkdtempSync(join(tmpdir(), 'origin-'));
-process.env.XDG_STATE_HOME = join(root, 'state');
+process.env['XDG_STATE_HOME'] = join(root, 'state');
 const watcher = join(root, 'state', 'cedarloom', 'watcher');
 mkdirSync(watcher, { recursive: true });
-mkdirSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom'), { recursive: true });
-writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ trustedAuthors: ['friend', 'helper[bot]'] }));
+mkdirSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom'), { recursive: true });
+writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ trustedAuthors: ['friend', 'helper[bot]'] }));
 
 // gh: the issues and pull requests of hub.json by number, the access of its logins, and the empty config of every default branch; each call is
 // logged on one line, and down fails them all.
@@ -32,7 +32,7 @@ else if (line.includes('issueOrPullRequest')) {
   if (numbers.some((n) => !hub.items[n])) { console.error('gh: Could not resolve to an issue or pull request'); process.exit(1); }
 } else { console.error('unexpected ' + line); process.exit(1); }
 `, { mode: 0o755 });
-process.env.PATH = `${bin}:${process.env.PATH}`;
+process.env['PATH'] = `${bin}:${process.env['PATH']}`;
 
 const { fillOrigins } = await import('../src/records/origin.mts');
 const { tasksNow } = await import('../src/tasks.mts');

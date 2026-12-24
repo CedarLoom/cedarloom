@@ -6,7 +6,7 @@ import { test } from 'node:test';
 
 // The watcher reads XDG_STATE_HOME once, on import.
 const root = mkdtempSync(join(tmpdir(), 'choices-'));
-process.env.XDG_STATE_HOME = join(root, 'state');
+process.env['XDG_STATE_HOME'] = join(root, 'state');
 const dir = join(root, 'state', 'cedarloom', 'watcher');
 mkdirSync(dir, { recursive: true });
 const file = join(dir, 'choices.jsonl');
@@ -21,7 +21,7 @@ case "$*" in
   *) echo 'HTTP 502' >&2; exit 1 ;;
 esac
 `, { mode: 0o755 });
-process.env.PATH = `${bin}${delimiter}${process.env.PATH}`;
+process.env['PATH'] = `${bin}${delimiter}${process.env['PATH']}`;
 
 const { mergedAtNever } = await import('../src/poll.mts');
 const { defaulted } = await import('../src/ends.mts');
