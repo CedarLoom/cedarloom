@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { testFolder } from '../../packages/shared/test/temp.mts';
-import { started } from '../src/process.mts';
+import { startedLine } from '../src/process.mts';
 
 // Starts a program that keeps stdout open, says so and waits for it.
 const LEAVER = 'sleep 300 & echo $! > pid; echo said; wait';
@@ -23,9 +23,9 @@ const leaver = (t: TestContext) => {
 const runs = (pid: number) => { try { process.kill(pid, 0); return true; } catch { return false; } };
 const ended = async (pid: number) => { for (let i = 0; i < 100 && runs(pid); i++) await new Promise((go) => setTimeout(go, 50)); return !runs(pid); };
 
-test('processes: at its time limit a started program ends with the one it left running on its output', { timeout: 20_000 }, async (t) => {
+test('processes: at its time limit a started command line ends with the one it left running on its output', { timeout: 20_000 }, async (t) => {
   const { folder, pid } = leaver(t);
-  const out = await started('/bin/sh', ['-c', LEAVER], { cwd: folder, timeout: 1_000, killSignal: 'SIGKILL' });
+  const out = await startedLine(LEAVER, { cwd: folder, timeout: 1_000, killSignal: 'SIGKILL' });
   assert.deepEqual(out, { status: 1, stdout: 'said\n', stderr: '' });
   assert.ok(await ended(pid()));
 });
@@ -33,7 +33,7 @@ test('processes: at its time limit a started program ends with the one it left r
 test('processes: a stop of the command ends what it started under a time limit', { timeout: 20_000 }, async (t) => {
   const { folder, pid } = leaver(t);
   const source = fileURLToPath(new URL('../src/process.mts', import.meta.url));
-  const command = spawn(process.execPath, ['--input-type=module', '-e', `const { started } = await import(${JSON.stringify(source)}); await started('/bin/sh', ['-c', ${JSON.stringify(LEAVER)}], { timeout: 60_000 });`], { cwd: folder, stdio: 'ignore' });
+  const command = spawn(process.execPath, ['--input-type=module', '-e', `const { startedLine } = await import(${JSON.stringify(source)}); await startedLine(${JSON.stringify(LEAVER)}, { timeout: 60_000 });`], { cwd: folder, stdio: 'ignore' });
   while (!pid()) await new Promise((go) => setTimeout(go, 50));
   command.kill('SIGTERM');
   assert.deepEqual(await once(command, 'exit'), [null, 'SIGTERM']);
