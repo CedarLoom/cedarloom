@@ -363,6 +363,20 @@ export const MESSAGE_IDS = [
   'ui.flows.canvas.zoom-in',
   'ui.flows.canvas.zoom-out',
   'ui.flows.chain-links',
+  'ui.flows.chain.add',
+  'ui.flows.chain.add-label',
+  'ui.flows.chain.custom-name',
+  'ui.flows.chain.delete-confirm',
+  'ui.flows.chain.delete-title',
+  'ui.flows.chain.id',
+  'ui.flows.chain.limit',
+  'ui.flows.chain.missing',
+  'ui.flows.chain.moved',
+  'ui.flows.chain.new',
+  'ui.flows.chain.next',
+  'ui.flows.chain.readonly',
+  'ui.flows.chain.settings',
+  'ui.flows.chain.steps',
   'ui.flows.chains-label',
   'ui.flows.check.checking',
   'ui.flows.check.idle',
@@ -494,6 +508,10 @@ export const MESSAGE_IDS = [
   'ui.flows.tab',
   'ui.flows.transitions',
   'ui.flows.triggers-link',
+  'ui.flows.uses.kind',
+  'ui.flows.uses.none',
+  'ui.flows.uses.reading',
+  'ui.flows.uses.some',
   'ui.gates.act',
   'ui.gates.ask',
   'ui.gates.confirm-title',
@@ -648,6 +666,7 @@ export const MESSAGE_IDS = [
   'ui.plugins.url.repo.label',
   'ui.plugins.url.warning',
   'ui.plugins.url.warning.label',
+  'ui.plugins.waiting',
   'ui.priority',
   'ui.projects.clone-branch',
   'ui.projects.default-branch',
@@ -1390,6 +1409,20 @@ export interface MessagePlaceholders {
   'ui.flows.canvas.zoom-in': never;
   'ui.flows.canvas.zoom-out': never;
   'ui.flows.chain-links': 'chain';
+  'ui.flows.chain.add': never;
+  'ui.flows.chain.add-label': never;
+  'ui.flows.chain.custom-name': never;
+  'ui.flows.chain.delete-confirm': 'id';
+  'ui.flows.chain.delete-title': never;
+  'ui.flows.chain.id': never;
+  'ui.flows.chain.limit': never;
+  'ui.flows.chain.missing': never;
+  'ui.flows.chain.moved': 'at' | 'flow' | 'total';
+  'ui.flows.chain.new': never;
+  'ui.flows.chain.next': 'flow';
+  'ui.flows.chain.readonly': never;
+  'ui.flows.chain.settings': never;
+  'ui.flows.chain.steps': 'flow';
   'ui.flows.chains-label': never;
   'ui.flows.check.checking': never;
   'ui.flows.check.idle': never;
@@ -1521,6 +1554,10 @@ export interface MessagePlaceholders {
   'ui.flows.tab': 'tab';
   'ui.flows.transitions': never;
   'ui.flows.triggers-link': never;
+  'ui.flows.uses.kind': 'kind';
+  'ui.flows.uses.none': never;
+  'ui.flows.uses.reading': never;
+  'ui.flows.uses.some': never;
   'ui.gates.act': 'decision';
   'ui.gates.ask': 'decision' | 'task';
   'ui.gates.confirm-title': 'decision';
@@ -1675,6 +1712,7 @@ export interface MessagePlaceholders {
   'ui.plugins.url.repo.label': never;
   'ui.plugins.url.warning': never;
   'ui.plugins.url.warning.label': never;
+  'ui.plugins.waiting': 'version';
   'ui.priority': 'priority';
   'ui.projects.clone-branch': never;
   'ui.projects.default-branch': never;

@@ -3,15 +3,18 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { noRules } from '@cedarloom/contracts/tracker';
+import { noRules, type RepositoryProvider } from '@cedarloom/contracts/tracker';
+import { hosted } from '@cedarloom/providers/registry';
 import { keptBranchRules, learnBranchRules, learnedBranchRules, refreshedBranchRules } from '../src/branch-rules.mts';
 import { refusedRules } from '../src/merge/rule-check.mts';
 
 const H = 3_600_000;
 const at = Date.parse('2026-12-21T10:00:00Z');
-const provider = (asked, fail = () => false) => ({
-  cloneUrl: (repo) => `https://git.example.com/${repo}.git`,
-  branchRules: (repo, branch) => {
+// A whole provider whose two reads of a branch's rules are the fake's; any other call of the host throws.
+const fake = (reads: Pick<RepositoryProvider, 'cloneUrl' | 'branchRules'>): RepositoryProvider => Object.assign(hosted({ repository: 'github', issues: 'github' }, () => { throw new Error('unexpected host call'); }).repository, reads);
+const provider = (asked: string[], fail = () => false) => fake({
+  cloneUrl: (repo: string) => `https://git.example.com/${repo}.git`,
+  branchRules: (repo: string, branch: string) => {
     asked.push(`${repo} ${branch}`);
     if (fail()) throw new Error('HTTP 502');
     return { ...noRules(), signedCommits: asked.length > 1 };
@@ -22,7 +25,7 @@ test('branch rules kept: a read within a day takes the kept rules of its login; 
   const dir = mkdtempSync(join(tmpdir(), 'branch-rules-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const file = join(dir, 'branch-rules.json');
-  const asked = [];
+  const asked: string[] = [];
   let fail = false;
   const host = provider(asked, () => fail);
   assert.equal(keptBranchRules(host, 'worker-bot', 'o/r', 'main', at, file).signedCommits, false);
@@ -49,13 +52,13 @@ test('branch rules kept: a read another process keeps while this one asks the ho
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const file = join(dir, 'branch-rules.json');
   const key = '["https://git.example.com/o/r.git","worker-bot","main"]';
-  const racing = {
-    cloneUrl: (repo) => `https://git.example.com/${repo}.git`,
+  const racing = fake({
+    cloneUrl: (repo: string) => `https://git.example.com/${repo}.git`,
     branchRules: () => {
       writeFileSync(file, JSON.stringify({ [key]: { at: '2026-12-21T10:05:00.000Z', rules: { ...noRules(), signedCommits: true } } }));
       return { ...noRules(), signedCommits: false };
     },
-  };
+  });
   assert.deepEqual(keptBranchRules(racing, 'worker-bot', 'o/r', 'main', at, file), { ...noRules(), signedCommits: false });
   assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { [key]: { at: '2026-12-21T10:05:00.000Z', rules: { ...noRules(), signedCommits: true } } });
 });
@@ -71,8 +74,8 @@ test('branch rules kept: an entry kept without a rule the watcher reads is read 
     commitPattern: [], branchPattern: [], pathLimits: { paths: [], extensions: [], maxPathLength: null, maxFileSize: null }, noDeletion: false, noForcePush: false, bypassed: [], other: [], unread: [],
   };
   writeFileSync(file, JSON.stringify({ [key]: { at: '2026-12-21T09:00:00.000Z', rules: old } }));
-  const now = { ...old, queue: null, bound: [{ check: 'test', app: 15368 }] };
-  const host = { cloneUrl: (repo) => `https://git.example.com/${repo}.git`, branchRules: () => now };
+  const now = { ...old, upToDate: false, queue: null, bound: [{ check: 'test', app: 15368 }] };
+  const host = fake({ cloneUrl: (repo) => `https://git.example.com/${repo}.git`, branchRules: () => now });
   assert.deepEqual(keptBranchRules(host, 'worker-bot', 'o/r', 'main', at, file), now);
   assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { [key]: { at: '2026-12-21T10:00:00.000Z', rules: now } });
 });
@@ -82,7 +85,7 @@ test('branch rules kept: an entry without rules is read again', (t) => {
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const file = join(dir, 'branch-rules.json');
   writeFileSync(file, JSON.stringify({ '["https://git.example.com/o/r.git","worker-bot","main"]': { at: '2026-12-21T09:00:00.000Z' }, '["https://git.example.com/o/r.git","worker-bot","dev"]': { at: '2026-12-21T09:00:00.000Z', rules: [] } }));
-  const asked = [];
+  const asked: string[] = [];
   assert.deepEqual(keptBranchRules(provider(asked), 'worker-bot', 'o/r', 'main', at, file), { ...noRules(), signedCommits: false });
   assert.deepEqual(keptBranchRules(provider(asked), 'worker-bot', 'o/r', 'dev', at, file), { ...noRules(), signedCommits: true });
   assert.deepEqual(asked, ['o/r main', 'o/r dev']);
@@ -93,7 +96,7 @@ test('branch rules kept: those of a branch the host does not have yet are read a
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const file = join(dir, 'state', 'branch-rules.json');
   let there = false;
-  const host = { cloneUrl: () => 'https://git.example.com/o/r.git', branchRules: () => ({ ...noRules(), signedCommits: there, unread: there ? [] : ['classic branch protection of a branch the host does not have yet'] }) };
+  const host = fake({ cloneUrl: () => 'https://git.example.com/o/r.git', branchRules: () => ({ ...noRules(), signedCommits: there, unread: there ? [] : ['classic branch protection of a branch the host does not have yet'] }) });
   assert.equal(keptBranchRules(host, 'worker-bot', 'o/r', 'feat', at, file).signedCommits, false);
   there = true;
   assert.equal(keptBranchRules(host, 'worker-bot', 'o/r', 'feat', at, file).signedCommits, true);
@@ -105,7 +108,7 @@ test('branch rules refreshed: the host is read again within the day, and what ch
   const dir = mkdtempSync(join(tmpdir(), 'branch-rules-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const file = join(dir, 'branch-rules.json');
-  const asked = [];
+  const asked: string[] = [];
   const host = provider(asked);
   assert.deepEqual(refreshedBranchRules(host, 'worker-bot', 'o/r', 'main', at, file), { rules: noRules(), changed: null });
   assert.deepEqual(refreshedBranchRules(host, 'worker-bot', 'o/r', 'main', at + H, file).changed, ['signedCommits']);
@@ -119,8 +122,8 @@ test('branch rules learned: a rule a refusal names is new once, and stays until 
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const file = join(dir, 'branch-rules.json');
   let unread = ['classic branch protection'];
-  const host = { cloneUrl: () => 'https://git.example.com/o/r.git', branchRules: () => ({ ...noRules(), unread }) };
-  const learn = (refused) => learnBranchRules(host, 'me', 'o/r', 'main', refused, at, file);
+  const host = fake({ cloneUrl: () => 'https://git.example.com/o/r.git', branchRules: () => ({ ...noRules(), unread }) });
+  const learn = (refused: Parameters<typeof learnBranchRules>[4]) => learnBranchRules(host, 'me', 'o/r', 'main', refused, at, file);
   // Without an entry there is nothing to keep it in.
   assert.deepEqual(learn({ signedCommits: true }), []);
   keptBranchRules(host, 'me', 'o/r', 'main', at, file);
@@ -136,7 +139,7 @@ test('branch rules learned: a rule a refusal names is new once, and stays until 
   keptBranchRules(host, 'me', 'o/r', 'main', at + 60 * H, file);
   assert.deepEqual(learned(), {});
   // A refusal that comes while the host is read is news to that read, though nothing of it is unread.
-  const during = { ...host, branchRules: () => { learnBranchRules(host, 'me', 'o/r', 'main', { signedCommits: true }, at + 91 * H, file); return noRules(); } };
+  const during = fake({ cloneUrl: host.cloneUrl, branchRules: () => { learnBranchRules(host, 'me', 'o/r', 'main', { signedCommits: true }, at + 91 * H, file); return noRules(); } });
   keptBranchRules(during, 'me', 'o/r', 'main', at + 90 * H, file);
   assert.deepEqual(learned(), { signedCommits: true });
   keptBranchRules(host, 'me', 'o/r', 'main', at + 120 * H, file);
@@ -156,8 +159,8 @@ test('branch rules learned: each rule a host names in its refusal is read from t
 test('branch rules kept: the next read gets the answers the last one kept', (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'branch-rules-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const file = join(dir, 'branch-rules.json'), sent = [];
-  const host = { cloneUrl: () => 'https://git.example.com/o/r.git', branchRules: (_repo, _branch, etags) => { sent.push(etags.get('rules')?.etag); etags.set('rules', { etag: 'W/"1"', out: '[]' }); return noRules(); } };
+  const file = join(dir, 'branch-rules.json'), sent: (string | undefined)[] = [];
+  const host = fake({ cloneUrl: () => 'https://git.example.com/o/r.git', branchRules: (_repo, _branch, etags) => { sent.push(etags!.get('rules')?.etag); etags!.set('rules', { etag: 'W/"1"', out: '[]' }); return noRules(); } });
   keptBranchRules(host, 'me', 'o/r', 'main', at, file);
   keptBranchRules(host, 'me', 'o/r', 'main', at + 25 * H, file);
   assert.deepEqual(sent, [undefined, 'W/"1"']);

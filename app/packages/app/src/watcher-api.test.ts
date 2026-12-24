@@ -2745,21 +2745,17 @@ describe('plugins page install routes', () => {
   it('installs an extension from its URL', async () => {
     const url = 'https://github.com/acme/cedarloom-notes.git';
     const standup = pluginRow('standup', false, 'https://github.com/acme/cedarloom-standup.git');
-    const notesApproved = pluginRow('notes', true, url);
+    const notes = pluginRow('notes', false, url);
     const { send } = await served({
-      'cedarloom ext list --json': JSON.stringify([standup, notesApproved]),
+      'cedarloom ext list --json': JSON.stringify([standup, notes]),
       [`cedarloom ext add ${url} --id notes --json`]: ADDED,
-      [`cedarloom ext approve notes --commit ${PLUGIN_BASE.commit} --confirm notes`]: 'Approved notes.\n',
     });
 
     expect(await send('POST', '/api/extensions/install-url', { url: 'http://bad.test/a.git', id: 'notes' })).toEqual([
       400,
       { code: 'api.bad-fields', params: { issues: ['url'] } },
     ]);
-    expect(await send('POST', '/api/extensions/install-url', { url, id: 'notes' })).toEqual([
-      200,
-      [standup, notesApproved],
-    ]);
+    expect(await send('POST', '/api/extensions/install-url', { url, id: 'notes' })).toEqual([200, [standup, notes]]);
   });
 });
 
@@ -2805,21 +2801,19 @@ describe('plugins page concurrency', () => {
     const first = Promise.withResolvers<string>();
     const urlA = 'https://github.com/acme/alpha.git';
     const urlB = 'https://github.com/acme/beta.git';
-    const alphaApproved = pluginRow('alpha', true, urlA);
-    const betaApproved = pluginRow('beta', true, urlB);
+    const alpha = pluginRow('alpha', false, urlA);
+    const beta = pluginRow('beta', false, urlB);
     const { send } = await served({
-      'cedarloom ext list --json': [JSON.stringify([alphaApproved]), JSON.stringify([alphaApproved, betaApproved])],
+      'cedarloom ext list --json': [JSON.stringify([alpha]), JSON.stringify([alpha, beta])],
       [`cedarloom ext add ${urlA} --id alpha --json`]: first.promise,
-      [`cedarloom ext approve alpha --commit ${PLUGIN_BASE.commit} --confirm alpha`]: 'Approved alpha.\n',
       [`cedarloom ext add ${urlB} --id beta --json`]: ADDED,
-      [`cedarloom ext approve beta --commit ${PLUGIN_BASE.commit} --confirm beta`]: 'Approved beta.\n',
     });
     const reqA = send('POST', '/api/extensions/install-url', { url: urlA, id: 'alpha' });
     const reqB = send('POST', '/api/extensions/install-url', { url: urlB, id: 'beta' });
     first.resolve(ADDED);
     expect(await Promise.all([reqA, reqB])).toEqual([
-      [200, [alphaApproved]],
-      [200, [alphaApproved, betaApproved]],
+      [200, [alpha]],
+      [200, [alpha, beta]],
     ]);
   });
 });

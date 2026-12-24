@@ -80,6 +80,7 @@ export {
   type Slotted,
   slotted,
   ExtensionPath,
+  ExtensionReviewPath,
   ExtensionSettingPath,
   ExtensionSettingSet,
   ExtensionViewData,
@@ -270,6 +271,7 @@ export {
 } from './settings.ts';
 export {
   FlowCatalog,
+  FlowChainShow,
   FlowDraftBody,
   FlowId,
   FlowList,

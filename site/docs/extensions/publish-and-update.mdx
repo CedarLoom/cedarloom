@@ -38,13 +38,29 @@ Contributions:
   commands: days-left (bin/countdown.mjs) - Print the days left until the date.
   views: countdown (stat -> days-left, slot home.widgets)
   settings: date - The date to count down to, as year-month-day.
+Characters a reader does not see: none
 WARNING: countdown is outside code. Only approve code you have reviewed.
 Type "countdown" to approve:
 ```
 
 Your descriptions stand in this list, so write them for a person who has never seen your code.
 
-In the app, Plugins has the tab Add from URL. It installs and approves in one step, after the same warning. The tab Installed shows each extension with Approve, Update and Remove.
+CedarLoom adds what it finds in your files:
+
+- **Agent plugins:** everything Claude Code loads of the plugin, with the front matter of each skill as you wrote it. What starts a command on their computer comes last, such as hooks and MCP servers, with the whole command.
+- **Characters a reader does not see**, such as zero-width ones, with the file and the line.
+- **After an update:** each file that you added, changed or removed.
+
+These are facts, not a verdict. `cedarloom ext approve countdown --dry-run` prints the same text and approves nothing, so you can read it before you publish.
+
+An agent plugin cannot be approved while:
+
+- two of its paths differ only in upper and lower case, or one looks like a folder Claude Code loads, such as `Hooks/` for `hooks/`;
+- a path in its `plugin.json` is absolute or has a `..` in it.
+
+[`cedarloom ext approve`](../../../docs/cli/ext.md) has every rule and limit.
+
+In the app, Plugins has the tab Add from URL. It only installs. The tab Installed shows each extension with Approve, Update and Remove, and Approve shows the text above before it asks for the name.
 
 ![The tab Installed of Plugins with an extension that waits for approval](../../../app/docs/screenshots/extension-installed-light.png#gh-light-mode-only)![The tab Installed of Plugins with an extension that waits for approval](../../../app/docs/screenshots/extension-installed-dark.png#gh-dark-mode-only)
 
@@ -65,7 +81,8 @@ cedarloom ext approve countdown
 
 What happens on their computer:
 
-- The new commit does not run until they approve it.
+- The commit they approved stays in use until they approve the new one. `cedarloom ext list` and the app name the one that waits.
+- `ext approve` shows them which files changed.
 - Their settings stay.
 - Actions they let run without asking ask again.
 
