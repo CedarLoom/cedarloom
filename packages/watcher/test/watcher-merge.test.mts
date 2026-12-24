@@ -193,7 +193,7 @@ const { ruleHashOf } = await import('@cedarloom/config/verdict');
 const run = (current, queue = false) => {
   writeFileSync(calls, '');
   writeFileSync(headFile, `${current}\n`);
-  const result = merge('o/r', 7, queue ? current : 'abc', 'main', queue, () => false);
+  const result = merge('o/r', 7, queue ? current : 'abc', '', 'main', queue, () => false);
   return { result, gh: readFileSync(calls, 'utf8').split('\n').filter(Boolean) };
 };
 
@@ -218,7 +218,7 @@ test('watcher merge: merge queue enqueue: a base that requires a merge queue get
 test('watcher merge: a queue entry that carries an auto-merge flag (a GitLab train car) keeps it: the flag is not turned off and the entry is not taken out', () => {
   writeFileSync(calls, '');
   writeFileSync(headFile, 'queue-armed\n');
-  assert.equal(merge('o/r', 7, 'queue-armed', 'main', true, () => false), 'queued queue-armed');
+  assert.equal(merge('o/r', 7, 'queue-armed', '', 'main', true, () => false), 'queued queue-armed');
   const gh = readFileSync(calls, 'utf8').split('\n').filter(Boolean);
   assert.deepEqual(gh.filter((c) => c.includes('--disable-auto') || c.includes('dequeuePullRequest')), []);
 });
@@ -226,7 +226,7 @@ test('watcher merge: a queue entry that carries an auto-merge flag (a GitLab tra
 test('watcher merge: an auto-merge the author turned on before the enqueue is turned off first, and the entry stays', () => {
   writeFileSync(calls, '');
   writeFileSync(headFile, 'queue-preset\n');
-  assert.equal(merge('o/r', 7, 'queue-preset', 'main', true, () => false), 'queued queue-preset');
+  assert.equal(merge('o/r', 7, 'queue-preset', '', 'main', true, () => false), 'queued queue-preset');
   const gh = readFileSync(calls, 'utf8').split('\n').filter(Boolean);
   const off = gh.findIndex((c) => c === 'pr merge 7 -R o/r --disable-auto'), on = gh.findIndex((c) => c.includes('enqueuePullRequest'));
   assert.ok(off >= 0 && off < on, gh.join('\n'));
@@ -237,7 +237,7 @@ test('watcher merge: auto-merge may be on after a read again or a turn-off that 
   for (const head of ['unread', 'armed']) {
     writeFileSync(calls, '');
     writeFileSync(headFile, `${head}\n`);
-    const result = merge('o/r', 7, head, 'main', false, () => false);
+    const result = merge('o/r', 7, head, '', 'main', false, () => false);
     const gh = readFileSync(calls, 'utf8').split('\n').filter(Boolean);
     assert.match(result, /^not confirmed merged \(.*\); auto-merge may be on: check it; labelled cl:needs-human$/, head);
     assert.equal(gh.filter((c) => c === 'pr merge 7 -R o/r --disable-auto').length, head === 'armed' ? 2 : 1, gh.join('\n'));
@@ -251,7 +251,7 @@ test('watcher merge: a refused merge gives the host\'s whole answer to learn, an
     writeFileSync(calls, '');
     writeFileSync(headFile, 'refused\n');
     let refusal = '';
-    const result = merge('o/r', 7, 'refused', 'main', false, () => false, undefined, undefined, false, (text) => { refusal = text; return learned; });
+    const result = merge('o/r', 7, 'refused', '', 'main', false, () => false, undefined, undefined, false, (text) => { refusal = text; return learned; });
     assert.match(refusal, /Commits must have verified signatures\./);
     assert.match(result, /Repository rule violations found Commits must have verified signatures\./);
     assert.equal(readFileSync(calls, 'utf8').split('\n').includes(label), learned.length === 0, result);
@@ -260,22 +260,22 @@ test('watcher merge: a refused merge gives the host\'s whole answer to learn, an
 
 test('watcher merge: a passing run a fork pull request started at the head does not hide its own failed run', () => {
   writeFileSync(headFile, 'fork\n');
-  assert.equal(merge('o/r', 7, 'fork', 'main', false, () => false), 'not merged: the checks changed');
+  assert.equal(merge('o/r', 7, 'fork', '', 'main', false, () => false), 'not merged: the checks changed');
 });
 
 test('watcher merge: a fork\'s passing run whose run id GitHub leaves null is judged by its details URL and hides no failed run', () => {
   writeFileSync(headFile, 'nullid\n');
-  assert.equal(merge('o/r', 7, 'nullid', 'main', false, () => false), 'not merged: the checks changed');
+  assert.equal(merge('o/r', 7, 'nullid', '', 'main', false, () => false), 'not merged: the checks changed');
 });
 
 test('watcher merge: a pending commit status beside a green check run is not merged', () => {
   writeFileSync(headFile, 'status\n');
-  assert.equal(merge('o/r', 7, 'status', 'main', false, () => false), 'not merged: the checks changed');
+  assert.equal(merge('o/r', 7, 'status', '', 'main', false, () => false), 'not merged: the checks changed');
 });
 
 test('watcher merge no checks: a clean head whose re-read shows no checks merges', () => {
   writeFileSync(headFile, 'bare\n');
-  assert.equal(merge('o/r', 7, 'bare', 'main', false, () => false), 'merged bare');
+  assert.equal(merge('o/r', 7, 'bare', '', 'main', false, () => false), 'merged bare');
 });
 
 test('watcher merge: the release lists judge the title the pull request has at the merge', () => {
@@ -284,7 +284,7 @@ test('watcher merge: the release lists judge the title the pull request has at t
     writeFileSync(calls, '');
     writeFileSync(headFile, 'abc\n');
     writeFileSync(titleFile, `${title}\n`);
-    assert.equal(merge('o/r', 7, 'abc', 'main', false, () => false, release), merged ? 'merged abc' : 'not merged: a release-please pull request: the owner merges it', title);
+    assert.equal(merge('o/r', 7, 'abc', '', 'main', false, () => false, release), merged ? 'merged abc' : 'not merged: a release-please pull request: the owner merges it', title);
   }
   writeFileSync(titleFile, 'chore: release 1.0\n');
 });
@@ -293,6 +293,11 @@ test('watcher merge: a head that moved since the gate judged it is not merged', 
   const { result, gh } = run('def');
   assert.equal(result, 'not merged: the head moved to def');
   assert.deepEqual(gh.filter((c) => c.startsWith('pr merge')), []);
+});
+
+test('watcher merge: a pull request whose held Done when rows changed since the gate judged its text is not merged', () => {
+  run('abc');
+  assert.equal(merge('o/r', 7, 'abc', '## Done when\n\n- Not met: x', 'main', false, () => false), 'not merged: the Done when rows changed');
 });
 
 const memory = () => ({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), readyWaits: new Map(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), refused: new Map(), machine: { incident: null } });

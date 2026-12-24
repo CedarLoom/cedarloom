@@ -19,6 +19,10 @@ test('heldRows: the rows a Done when section says are not met or not checked, in
     ['1. met: r\n   ```\n   code\n    ```\n2. not met: s', ['not met: s']],
     ['- met: t\n  <!-- note\n- Not met: u', ['Not met: u']],
     ['- The page loads: not\n  met, it needs 3 s\n- **Not\n  checked:** v', ['The page loads: not met, it needs 3 s', 'Not checked: v']],
+    ['- Rows marked (met) stay listed: not checked, w\n- `status.met` is written: not met', ['Rows marked (met) stay listed: not checked, w', '`status.met` is written: not met']],
+    ['  ```\nlog\n```\n\n- Not met: x', ['Not met: x']],
+    ['- ```\n  cmd\n  ```\n  - Not met: y', ['Not met: y']],
+    ['- the toast shows\n  done when the upload ends: met\n### Logo\n- Not met: z', ['Not met: z']],
     ['- **Met:** i, not met before\n- j: met, `t` passes (not checked on Windows)\n- [x] k: met.', []],
     ['```\n- Not met: l\n```\n<!--\n- Not met: m\n-->\n<!-- - Not met: n -->', []],
   ];
