@@ -32,6 +32,8 @@ export type TriggerSpec = {
   models?: TriggerModel[];
   // A command the watcher runs in the repository's clone before a run starts: exit 0 starts it, 1 skips it, anything else starts it.
   precheck?: string[];
+  // For the trigger alerts: the hours Dependabot has to bring a fix of its own before a run starts (packages/watcher/src/alerts.mts turnOf).
+  waitHours?: number;
 };
 type TriggerModel = { agent: string; model: string; effort?: string };
 export type TriggerLayer = 'user' | 'owner' | 'local' | 'project';
@@ -49,6 +51,7 @@ const RANGE = { runs: [1, 100], minutes: [1, 10_080] } as const;
 // The merges a merges trigger counts before it fires: no more than the newest 100 commits of the default branch, which the provider
 // reads, can show.
 const COUNT = [1, 100] as const;
+const WAIT_HOURS = [0, 168] as const;
 
 // A trigger map without its comment keys (`//`) at any depth, as every config section takes them.
 const bare = (o: Record<string, unknown>): Record<string, unknown> => Object.fromEntries(Object.entries(o).filter(([k]) => !k.startsWith('//')).map(([k, v]) => [k, isObject(v) ? bare(v) : v]));
@@ -79,12 +82,13 @@ export function triggerShapeErrors(spec: unknown, path: string): string[] {
   const found = fieldErrors(spec, path);
   for (const key of REQUIRED) if (spec[key] === undefined) found.push(`${path}.${key}: required`);
   if (found.length) return found;
-  const { trigger, at, count, filter } = spec as TriggerSpec;
+  const { trigger, at, count, filter, waitHours } = spec as TriggerSpec;
   const event = TRIGGER_EVENTS[trigger];
   if (event.capability === 'clock' && at === undefined) found.push(`${path}.at: required for a trigger on ${trigger}`);
   if (event.capability !== 'clock' && at !== undefined) found.push(`${path}.at: only for a schedule trigger`);
   if (trigger === 'merges' && count === undefined) found.push(`${path}.count: required for a trigger on merges`);
   if (trigger !== 'merges' && count !== undefined) found.push(`${path}.count: only for a merges trigger`);
+  if (trigger !== 'alert.opened' && waitHours !== undefined) found.push(`${path}.waitHours: only for the trigger alerts`);
   // Filter fields as the catalog declares them for the event: a required one, such as issue.labeled's labels, keeps a trigger from
   // starting a run for every such event.
   const declared: readonly string[] = event.filter.map((f) => f.key);
@@ -138,7 +142,7 @@ function within(inner: string, outer: string): boolean {
 function widening(prior: TriggerSpec, given: Partial<TriggerSpec>, path: string, shipped: boolean): string[] {
   const found: string[] = [];
   if (given.enabled === true) found.push(`${path}.enabled: a project config may only switch a trigger off; switch it on in the user or local config`);
-  for (const key of ['trigger', 'flow', 'step', 'timezone'] as const) {
+  for (const key of ['trigger', 'flow', 'step', 'timezone', 'waitHours'] as const) {
     if (given[key] !== undefined && (given[key] !== prior[key] || (shipped && key === 'flow'))) found.push(`${path}.${key}: a project config may not change it; set it in the user or local config`);
   }
   if (given.models !== undefined) found.push(`${path}.models: a project config may not set it, as its runs spend this machine's usage; set it in the user or local config`);
@@ -221,7 +225,7 @@ export function mergeTriggers(base: Readonly<Record<string, TriggerSpec>>, overr
 // the refine label without the ready one starts builtin/refine, and shape, where the shape label starts builtin/shape; the watcher's labelled-issue read starts them (packages/watcher/src/issues.mts), which the worker cap and limits
 // pace, so a layer sets only their switch, flow and activeHours, their event and label coming from labels. The fix triggers: red-main, where
 // a red default branch, and alerts, where a fixable security alert, starts a fix; the poll starts them (packages/watcher/src/select/red.mts,
-// alert-runs.mts) with safety rules of its own, so a layer sets the same three fields. Where no layer sets the flow of implement, red-main or
+// alert-runs.mts) with safety rules of its own, so a layer sets the same three fields, and for alerts waitHours. Where no layer sets the flow of implement, red-main or
 // alerts, flow.select and flow.default pick it (triggerState). The run triggers:
 // maintain and backlog start builtin/maintain and builtin/backlog weekly, and their merges twins after 25 merges; the poll fires them
 // (packages/watcher/src/trigger-runner.mts), and a layer sets their switch, flow, time or count, hours, zone, run limit, models and precheck.
@@ -266,13 +270,13 @@ export function defaultTriggers(labels: { ready: string; refine: string; shape: 
     refine: { enabled: true, trigger: 'issue.labeled', filter: { labels: [labels.refine] }, flow: 'builtin/refine' },
     shape: { enabled: true, trigger: 'issue.labeled', filter: { labels: [labels.shape] }, flow: 'builtin/shape' },
     'red-main': { enabled: true, trigger: 'branch.red', flow },
-    alerts: { enabled: true, trigger: 'alert.opened', flow },
+    alerts: { enabled: true, trigger: 'alert.opened', flow, waitHours: 2 },
     ...Object.fromEntries(runs),
     ...structuredClone(TRIAGE_TRIGGERS),
   };
 }
 // The errors of a layer's flow.triggers (override) at path against the default triggers: a field a default trigger does not take, a
-// label or fix trigger only its switch, flow and activeHours. The names whose switch it sets go into switched.
+// label or fix trigger only its switch, flow and activeHours, alerts waitHours too. The names whose switch it sets go into switched.
 export function defaultTriggerErrors(override: unknown, path: string, switched: Set<string>): string[] {
   if (!isObject(override)) return [];
   const found: string[] = [];
@@ -282,7 +286,8 @@ export function defaultTriggerErrors(override: unknown, path: string, switched: 
     if (typeof entry['enabled'] === 'boolean') switched.add(name);
     const label = (LABEL_TRIGGERS as readonly string[]).includes(name);
     const triage = Object.hasOwn(TRIAGE_TRIGGERS, name);
-    const takes = label || (FIX_TRIGGERS as readonly string[]).includes(name) ? EVENT_FIELDS : [...RUN_FIELDS.filter((f) => !triage || f !== 'models'), ...(name === 'triage-opened' ? [] : [name.endsWith('-merges') ? 'count' : 'at'])];
+    const takes = name === 'alerts' ? [...EVENT_FIELDS, 'waitHours'] : label || name === 'red-main' ? EVENT_FIELDS
+      : [...RUN_FIELDS.filter((f) => !triage || f !== 'models'), ...(name === 'triage-opened' ? [] : [name.endsWith('-merges') ? 'count' : 'at'])];
     for (const key of Object.keys(entry).filter((k) => !takes.includes(k) && !k.startsWith('//'))) {
       // A label trigger's filter comes from its label; a field another trigger takes does not apply to this one.
       const why = (label || key !== 'filter' ? BOUND[key] : undefined) ?? (Object.hasOwn(TRIGGER['properties'] as object, key) ? 'does not apply to it' : 'is not a trigger field');
@@ -344,5 +349,6 @@ export const TRIGGER: Schema = fields({
     type: 'array', minItems: 1, maxItems: MAX_FILTER, prefixItems: [{ type: 'string', pattern: PROGRAM.source }], items: { type: 'string', pattern: ARGUMENT.source },
     description: 'User config only: a program on PATH and its arguments the watcher runs in the repository\'s clone before a run starts. Exit 0 starts the run, exit 1 skips it, any other end starts it.',
   }),
+  waitHours: whole(WAIT_HOURS, 'For the trigger alerts: the hours after an alert in which Dependabot may open its own fix pull request before a fix run starts; 0 waits for none.'),
 }, 'Definition of one declarative flow trigger.');
 export const TRIGGERS_SCHEMA = keyed(TRIGGER_NAME, TRIGGER, 'Named declarative flow triggers, the default triggers implement, refine and red-main on and the others off, merged across the user, owner, local and project layers: the most specific of user, owner and local sets the switch and the flow, and the project config only narrows and switches off.');

@@ -82,6 +82,8 @@ const STACK_OP = (note: string, source?: string) => ({ level: 'unbuilt', note, .
 const NO_SETTINGS = { level: 'host', note: 'none of the settings doctor compares is read here' } as const;
 const NO_STACK_OP = (note: string) => ({ level: 'host', note }) as const;
 const RULES_LATER = (note: string) => ({ level: 'unbuilt', note, issue: 2575 }) as const;
+// GitLab and Azure DevOps: no alert of theirs gets a fix run, so none waits for a tool.
+const NO_ALERT_TOOL = { level: 'host', note: 'its alerts, as read, name no patched version, so no fix run waits for a tool that opens one' } as const;
 const GITEA_REPOSITORY_SUPPORT = (api: string): Partial<Record<RepositoryRow, Support>> => ({
   repositorySettings: NO_SETTINGS,
   requiredReviewers: { level: 'host', note: 'CODEOWNERS requests reviews and requires none', source: 'https://docs.gitea.com/usage/code-owners' },
@@ -99,6 +101,8 @@ const GITEA_REPOSITORY_SUPPORT = (api: string): Partial<Record<RepositoryRow, Su
   rateLimits: { level: 'host', note: 'no rate limit endpoint; a 429 answer holds the calls' },
   stoppedJobs: { level: 'host', note: 'a job no runner took ends cancelled, as one a person cancelled does, and the API gives no reason', source: api },
   alerts: { level: 'host', note: 'no security alert API', source: api },
+  alertTool: { level: 'host', note: 'no security alert API', source: api },
+  alertUpdates: { level: 'host', note: 'no security alert API', source: api },
   stacks: STACKS,
 });
 
@@ -119,6 +123,8 @@ export const REPOSITORY_PROVIDERS: Record<string, HostedProvider<RepositoryRow>>
     pathLimits: RULES_LATER("the push rule's file name pattern and largest file"),
     bypass: { level: 'host', note: 'protected branches name who may push and merge; no rule has a bypass list' },
     rateLimits: { level: 'host', note: 'limits come in response headers alone; a 429 answer holds the calls' },
+    alertTool: NO_ALERT_TOOL,
+    alertUpdates: NO_ALERT_TOOL,
     stoppedJobs: { level: 'emulated', note: "a job's failure_reason; each cancelled job counts as a person's, as the API names nobody", source: 'https://docs.gitlab.com/api/jobs/' },
     activeWorkflows: { level: 'emulated', note: "a project's pipeline counts as its one workflow" },
     stacks: STACKS,
@@ -146,6 +152,8 @@ export const REPOSITORY_PROVIDERS: Record<string, HostedProvider<RepositoryRow>>
   } },
   azure: { experimental: true, guarded: true, env: AZURE_ENV, supportedEvents: AZURE_EVENTS, support: {
     'release.published': { level: 'host', note: 'Azure Repos has no releases' },
+    alertTool: NO_ALERT_TOOL,
+    alertUpdates: NO_ALERT_TOOL,
     repositorySettings: NO_SETTINGS,
     latestRelease: { level: 'host', note: 'Azure Repos has no releases' },
     mergeQueue: { level: 'host', note: 'no merge queue' },
@@ -260,10 +268,15 @@ export type StoppedJob = { name: string; endedAt: string | null; by: 'runner' | 
 
 // The kinds of security alert, and an open alert of a kind: severity (low, medium, high, critical; null for none, as a code quality
 // finding or a secret has); for a dependency alert the package, its ecosystem, the manifest that names it and the first patched
-// version, else null. Each value is the provider's text, unchecked.
+// version, else null; createdAt: when it opened, an ISO time, null where the provider names none. Each value is the provider's text, unchecked.
 export const ALERT_KINDS = ['dependabot', 'code-scanning', 'secret-scanning'] as const;
 export type AlertKind = (typeof ALERT_KINDS)[number];
-export type SecurityAlert = { number: number; severity: string | null; ecosystem: string | null; package: string | null; manifest: string | null; patched: string | null };
+export type SecurityAlert = { number: number; severity: string | null; ecosystem: string | null; package: string | null; manifest: string | null; patched: string | null; createdAt: string | null };
+// The provider's own tool that opens a pull request for an alert (GitHub's Dependabot security updates) in a repository: on, off (or
+// paused), or none for a provider without one. What it did for an alert: the code of its error, null for none, and its newest pull request,
+// null for none.
+export type AlertTool = 'on' | 'off' | 'none';
+export type AlertUpdate = { error: string | null; pr: { number: number; state: 'open' | 'merged' | 'closed'; closedAt: string | null } | null };
 
 // A check of a commit: its name and the workflow (pipeline) whose run reports it, '' for a check outside one and null for a commit
 // status, which the name alone tells apart; its state, pending or completed, and once completed its conclusion: SUCCESS, SKIPPED,
@@ -456,6 +469,10 @@ export type RepositoryProvider = RepositoryLinks & {
   rerunFailed(repo: string, id: number): void;
   // The open alerts of a kind in repo (cached).
   alerts(repo: string, kind: AlertKind): SecurityAlert[];
+  // The provider's own tool in repo, and what it did for each open dependency alert, by the alert's number, one that did nothing yet too.
+  // Each throws where the answer cannot be read.
+  alertTool(repo: string): AlertTool;
+  alertUpdates(repo: string): Record<number, AlertUpdate>;
 
   // The repositories owner owns, without those of others it collaborates on.
   ownerRepositories(owner: string): OwnedRepository[];
