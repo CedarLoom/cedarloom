@@ -36,7 +36,7 @@ import { inventoryOf } from './records/inventory.mts';
 import { hasLabel } from './records/pull-request.mts';
 import { type Ended, runEnded, runStarted, stepEnded, takeMoved } from './run-journal.mts';
 import type { WorkerFailure } from '@cedarloom/flow/journal';
-import { isTaken, type Build, type Candidate, CAPS, commitWaitedOutContinuation, type Config, DIR, exec, type Hold, type Job, key, type Memory, labelsOf, LIMITS, live, log, message, note, ORDER, type Poll, type Queuing, readJson, record, type Role, SCAN, TASKS, VERSION, writeJobs, writeJson } from './common.mts';
+import { isTaken, type Build, type Candidate, CAPS, commitWaitedOutContinuation, type Config, DIR, exec, type Hold, type Job, key, type Memory, labelsOf, LIMITS, live, log, message, note, ORDER, type Poll, type Queuing, readJson, record, type Role, SCAN, TASKS, uncut, VERSION, writeJobs, writeJson } from './common.mts';
 
 // An agent whose last this many workers ended without a result and without a pull request gets no start for an hour (noResult).
 export const NO_RESULT_ENDS = 3;
@@ -168,6 +168,7 @@ export function reasonOf(job: Pick<Job, 'outOfTime' | 'stalled' | 'capped' | 'st
 // The JSON of a session provider (packages/providers/src/session/run.mts, docs/providers/session.md#choose-a-provider). cleanup refuses with exit 1 and still prints it.
 export function provider(name: string, ...args: string[]) {
   const [file, lead] = registered('session', name);
+  if (args[0] === 'start' || args[0] === 'continue') uncut();
   try { return JSON.parse(exec(file, [...lead, ...args])); } catch (e) {
     const out = (e as { status?: number; stdout?: string }).status === 1 ? (e as { stdout?: string }).stdout : undefined;
     if (out) return JSON.parse(out);

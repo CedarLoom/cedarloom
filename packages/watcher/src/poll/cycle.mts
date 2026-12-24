@@ -169,6 +169,7 @@ function retireUnpolled(poll: Poll, repos: Listed) {
   const { jobs } = poll;
   const polled = new Set(repos.map(([repo]) => repo.toLowerCase()));
   for (const repo of new Map(jobs.filter((j) => !polled.has(j.repo.toLowerCase())).map((j) => [j.repo.toLowerCase(), j.repo])).values()) {
+    poll.beat?.();
     try {
       retireClosed(repo, repositoryOf(repo).pullRequests(repo, { state: 'open', limit: 200 }), poll);
       poll.seen.delete(`${repo} jobs`);
@@ -195,6 +196,7 @@ export function cycle(memory: Memory) {
   const { all, jobs } = readJobs();
   for (const j of all.filter((j) => !jobs.includes(j))) log(`${j.repo}${j.pr === undefined ? '' : `#${j.pr}`} worker ${j.job}: dropped from jobs.json, it names no session provider to check, stop or clean it with`, 'warn');
   if (jobs.length < all.length) writeJobs(jobs);
+  memory.save = () => writeJobs(jobs);
   const caps = readCaps();
   uncapped(memory, jobs, caps);
   const takes = readActiveTakes();
@@ -249,6 +251,7 @@ export function cycle(memory: Memory) {
   endUnlisted(jobs, (j) => unlisted.has(j.repo.toLowerCase()));
   retireUnpolled(poll, repos);
   if (queueDue) try { endUnpolled(repos.map(([repo]) => repo), unread, poll); } catch (e) { note(poll, 'queued tasks', message(e), 'warn'); }
+  memory.beat?.();
   try { queueFlowSteps(poll, repos, { ...flowHooks, untrusted: (run) => unsandboxed(poll.jobs, run.startedAt ?? '') }); } catch (e) { note(poll, 'flow runs', `steps not started, tried again next poll: ${message(e)}`, 'error'); }
   continueLimited(poll);
   startAll(poll);
@@ -256,6 +259,8 @@ export function cycle(memory: Memory) {
   try { pollLeftover(poll, repos); } catch (e) { note(poll, 'leftover run', message(e), 'error'); }
   reapServers(poll);
   writeJobs(jobs);
+  delete memory.save;
+  memory.beat?.();
   // After the starts, so none waits for what is only shown.
   let answers: Map<string, HostAnswers> | undefined, own: HostAnswers | undefined;
   // The first poll read the login after it copied memory.

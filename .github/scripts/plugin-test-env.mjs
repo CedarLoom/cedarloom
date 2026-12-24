@@ -1,3 +1,4 @@
+import { spawn } from 'node:child_process';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { delimiter, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -53,6 +54,17 @@ if (!engineTest) {
 // A test that leaves a watcher or session process running from this folder (a supervisor detaches into a group of its own) fails its file:
 // at the end every process that names the folder is killed, and its ids are reported.
 const { reap } = await import('../../packages/shared/src/leftovers.mts');
+// A test process ended early (a signal, a closed session) runs no exit handler: a shell in a group of its own waits for the end of its
+// input, which comes with the end of this process, then kills what is left and removes the folder. It gets no variable of this process,
+// neither the folder nor the session tag by which Orca ends a session's processes.
+let keeper;
+if (process.platform !== 'win32') {
+  const cleanUp = `const { reap } = await import(${JSON.stringify(new URL('../../packages/shared/src/leftovers.mts', import.meta.url).href)}); reap(process.argv[1]); (await import('node:fs')).rmSync(process.argv[1], { recursive: true, force: true });`;
+  keeper = spawn('/bin/sh', ['-c', 'read -r _; exec "$0" --input-type=module -e "$1" "$2"', process.execPath, cleanUp, dir], { cwd: '/', env: {}, detached: true, stdio: ['pipe', 'ignore', 'ignore'] });
+  keeper.on('error', () => {});
+  keeper.unref();
+  keeper.stdin.unref();
+}
 process.on('exit', () => {
   const left = reap(dir, 3000);
   if (left.length) {
@@ -60,4 +72,5 @@ process.on('exit', () => {
     process.exitCode = 1;
   }
   rmSync(dir, { recursive: true, force: true });
+  keeper?.kill();
 });
